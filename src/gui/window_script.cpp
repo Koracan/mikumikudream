@@ -903,10 +903,10 @@ bool hand_the_pointers_over(mmdm::gui::MainWindow &window, const WindowScriptReq
         const mmdm::gui::MainWindow::ViewportLedger ledger = window.viewport_ledger();
         const std::string scene = viewport->scene().identity;
         std::printf("[POINTER] window pointer %zu sent=%s calls=%d name=%s params=%s ok=%d status=%s uploads=%zu"
-                    " scene=%s\n",
+                    " scene=%s drag_under_way=%d\n",
                     at, pointer.text.c_str(), arm.calls, arm.calls == 1 ? arm.name.c_str() : "-",
                     arm.calls == 1 ? arm.params.c_str() : "-", arm.ok ? 1 : 0, mmdm::call_status_name(arm.status),
-                    ledger.uploads, scene.empty() ? "-" : scene.c_str());
+                    ledger.uploads, scene.empty() ? "-" : scene.c_str(), viewport->a_drag_is_under_way() ? 1 : 0);
         std::fflush(stdout);
         failed = arm.calls != 1 || failed;
     }

@@ -22,19 +22,18 @@
 namespace mmdm {
 namespace gui {
 
-bool MainWindow::attach_the_time_view(bool seek, const session::AppState &state, const session::RowModel &rows) {
+bool MainWindow::attach_the_time_view(const session::AppState &state, const session::RowModel &rows) {
     if (time_view_ == nullptr)
         return false;
-    session::TimelineSession &live = host_.session().timeline_session();
     const int initial = state.frame >= 0 ? state.frame : state.start_frame;
     const long long generation = host_.session().session_generation();
     //   已经挂在这一份会话上时，"游标跟上"只是移游标：重挂会再走一次 set_range / sync_timer。
-    if (!seek && time_view_->attached_to(&live, generation)) {
+    if (time_view_->attached_to(generation)) {
         time_view_->show_frame(initial);
         return true;
     }
-    time_view_->attach_session(&live, rows, state.changes, state.start_frame, state.end_frame, initial, seek,
-                               generation, static_cast<int>(state.current_model.index));
+    time_view_->attach_session(rows, state.changes, state.start_frame, state.end_frame, initial, generation,
+                               static_cast<int>(state.current_model.index));
     return true;
 }
 
@@ -97,7 +96,7 @@ void MainWindow::refresh_the_widgets() {
         the_catch_up_is_running_ = false;
         return;
     }
-    const bool the_time_view_is_this_windows = attach_the_time_view(false, *state, *rows);
+    const bool the_time_view_is_this_windows = attach_the_time_view(*state, *rows);
     the_title_follows_the_save_point(*state);
     write_the_session_status_line(*state);
     sync_menu_states(*state, *display, *panels);
@@ -159,9 +158,7 @@ void MainWindow::the_beat_was_skipped(const cpu_render::DisplayOptions &display)
 bool MainWindow::the_window_is_on_screen() const { return isVisible() && !isMinimized(); }
 
 void MainWindow::the_project_changed() {
-    //  旧项目的画面作废：视口手里那一格选择住在旧层里，跟着换成新层的那一格；日程由宿主从现在重新锚定。
-    if (viewport_ != nullptr)
-        viewport_->set_gizmo_session(&host_.session().gizmo());
+    //  旧项目的画面作废：日程由宿主从现在重新锚定（视口问的那几格都从这一份会话现读，不挂旧层）。
     host_.the_project_changed();
 }
 

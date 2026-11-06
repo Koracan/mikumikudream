@@ -57,7 +57,7 @@ OperatorResult run_the_close_window(MainWindow &window, const std::string &name)
 //  它落到的那一帧上。播放那条算子与常驻拍那一条走的是这一处。
 bool the_playback_walks_a_beat(MainWindow &window, session::AppSession &session, TimeView &time_view) {
     const session::TimelineFrameSample *sample = session.the_playback_walks_a_beat();
-    time_view.the_beat_landed(sample, session.playing());
+    time_view.the_beat_landed(sample, session.playing(), session.timeline_session().last_error());
     return sample != nullptr;
 }
 
@@ -204,7 +204,23 @@ OperatorResult MainWindow::run_a_console_scrap(const std::string &name, const st
             " nowhere to run code");
         return the_answer_of_the_inner_command(land_the_inner_answer(refusal), name);
     }
-    const mmdm::ScriptReport report = panel->run(code);
+    //   这一段代码跑在别人那一层里（控制台算子从脚本里被叫到时就是如此）：里面那一层放掉之后，外面那一次的
+    //   绑定自己还在，于是外面接着调算子时"谁在问"不会丢；而且外面有一层时，这段代码就跑在**那一层**上，
+    //   换一份绑定会让外面把里面那些行算成自己的。但"谁在问"仍旧是控制台，所以借出去那一份 context 的
+    //   前台名在这一段里临时定成控制台绑定自己那个名字，跑完恢复。
+    mmdm::SessionAccess *outer = mmdm::OperatorDoor::instance().the_access_of_this_script();
+    const bool running_on_the_outer = outer != nullptr;
+    if (running_on_the_outer)
+        outer->set_the_borrowed_surface(console_binding_->the_surface());
+    mmdm::ScriptReport report;
+    {
+        //   控制台这一行是一个最外层作用域：里面那几条算子都不自己开火，这一行跑完才收敛一次。
+        mmdm::SessionAccess *the_one_running = running_on_the_outer ? outer : console_binding_.get();
+        const mmdm::OperatorDoor::ScriptScope the_scope(host_.session(), *the_one_running);
+        report = panel->run(code);
+    }
+    if (running_on_the_outer)
+        outer->restore_the_borrowed_surface();
     const mmdm::ScriptRecordLine line = mmdm::script_record_line(code, report);
     session::AppOutcome outcome = host_.session().note_console(line.code, line.verdict, line.judged_yes);
     OperatorResult answer = the_answer_of_the_inner_command(land_the_inner_answer(std::move(outcome)), name);

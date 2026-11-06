@@ -129,9 +129,9 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     HelpDisplayReport help_display_report() const;
     QString help_panel_text() const;
 
-    //  时间视图挂到会话上：游标跟上（seek=false）或把世界推到那一帧（seek=true）。返回这一块面板是不是这扇窗口的
-    //  会话（探针把自己的会话挂上去时不是，窗口既不重挂也不刷新它）。行模型与状态都是这一次刷新读出来的那两份答案。
-    bool attach_the_time_view(bool seek, const session::AppState &state, const session::RowModel &rows);
+    //  时间视图挂到会话上：游标跟上。返回这一块面板是不是这扇窗口的会话（探针把自己的会话挂上去时不是，
+    //  窗口既不重挂也不刷新它）。行模型与状态都是这一次刷新读出来的那两份答案。
+    bool attach_the_time_view(const session::AppState &state, const session::RowModel &rows);
     //   刷新控件：窗口把会话此刻的样子写进标题、状态行、菜单勾选、视图标志、进度格子、面板与时间视图。
     //   它不碰画面，也不踢拍：控件那一半只有这一处，画面那一半只有常驻拍与具名的泵。两个触发、同一个函数：
     //   最外层作用域的收尾（见 note_the_call / note_the_scope_closed）与那条算子（refresh_widgets）的显式调用。
@@ -215,7 +215,6 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     const session::AppOutcome &close_the_window_now();
     //  按一个菜单项（那个 QAction 自己的槽调的就是它）。
     void run_named_action(const QString &name);
-    WindowSessionAccess *console_binding() { return console_binding_.get(); }
     //  这一跑能对窗口做的那五件事：每一件的实现住在用它那一族算子旁边，不都在这一个文件里。
     OperatorResult capture_a_shot(const std::string &name, const std::string &path, const std::string &surface);
     OperatorResult pump_the_beat_once(const std::string &name, const std::string &surface);

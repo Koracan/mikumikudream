@@ -532,32 +532,12 @@ void TimeView::retranslate() {
     refresh_labels();
 }
 
-void TimeView::apply_frame(int frame, bool sync_text) {
-    frame_ = clamp_int(frame, start_, end_);
-    follow_the_cursor();
-    if (sync_text && frame_edit_ != nullptr && !frame_edit_->hasFocus()) {
-        const QSignalBlocker blocker(*frame_edit_);
-        frame_edit_->setText(QString::number(frame_));
-    }
-    if (session_ != nullptr) {
-        const session::TimelineFrameSample &sample = session_->go_to(static_cast<FrameIndex>(frame_));
-        report_.cache = sample.cache;
-        report_.identity = sample.identity.text();
-        report_.edit_identity = sample.edit_identity;
-        report_.error = session_->last_error();
-    }
-    sync_view();
-    refresh_labels();
-}
-
-void TimeView::attach_session(session::TimelineSession *session, const session::RowModel &rows, long long rows_version,
-                              int start_frame, int end_frame, int initial_frame, bool seek, long long generation,
-                              int model) {
-    const bool another_session = session_ != session || attached_generation_ != generation;
-    session_ = session;
+void TimeView::attach_session(const session::RowModel &rows, long long rows_version, int start_frame, int end_frame,
+                              int initial_frame, long long generation, int model) {
+    const bool another_session = attached_generation_ != generation;
     attached_generation_ = generation;
     load_end_frame_ = end_frame;
-    set_range(start_frame, session != nullptr ? static_cast<int>(session->timeline_end()) : end_frame);
+    set_range(start_frame, end_frame);
     if (another_session) {
         //   换一份会话就回默认：缩放、滚动与行过滤是这一扇窗口自己的状态，不跨会话。
         px_per_frame_ = kDefaultPxPerFrame;
@@ -570,16 +550,13 @@ void TimeView::attach_session(session::TimelineSession *session, const session::
     }
     frame_ = clamp_int(initial_frame, start_, end_);
     set_rows(rows, rows_version, model, true);
-    if (seek)
-        apply_frame(frame_, true);
-    else
-        show_frame(frame_);
+    show_frame(frame_);
     sync_view();
     refresh_labels();
 }
 
 void TimeView::refresh(const session::AppState &state, const session::RowModel &rows, bool playing) {
-    //   挂上来不等于推世界：refresh 只让控件跟上会话，把世界推到这一帧是装配的事（attach_the_time_view(false)）。
+    //   挂上来不等于推世界：refresh 只让控件跟上会话，把世界推到这一帧是装配的事。
     playing_ = playing;
     const int the_model = static_cast<int>(state.current_model.index);
     //   时间轴的起止是状态答案自己那两格：换了一段范围就按它重新划一遍（不另读会话的 scene）。
@@ -655,10 +632,10 @@ void TimeView::land_a_frame(int frame) {
         frame_move_(clamp_int(frame, start_, end_));
 }
 
-void TimeView::the_beat_landed(const session::TimelineFrameSample *sample, bool playing) {
+void TimeView::the_beat_landed(const session::TimelineFrameSample *sample, bool playing, const std::string &error) {
     playing_ = playing;
+    report_.error = error;
     if (sample == nullptr) {
-        report_.error = session_ != nullptr ? session_->last_error() : std::string();
         refresh_labels();
         return;
     }
@@ -671,7 +648,6 @@ void TimeView::land_the_beat(const session::TimelineFrameSample &sample) {
     report_.cache = sample.cache;
     report_.identity = sample.identity.text();
     report_.edit_identity = sample.edit_identity;
-    report_.error = session_->last_error();
     sync_view();
     refresh_labels();
 }
@@ -901,12 +877,12 @@ void TimeView::refresh_labels() {
     report_.seconds_text = session::frame_time_seconds_text(static_cast<FrameIndex>(frame_), session::kTimeBaseInteger);
     const std::string seconds_display = session::display_text(
         session::frame_time_seconds_value(static_cast<FrameIndex>(frame_), session::kTimeBaseInteger));
-    if (session_ == nullptr)
+    if (attached_generation_ < 0)
         report_.cache = "none";
 
     if (play_button_ != nullptr)
         play_button_->setText(playing() ? i18n::tr("time_view.pause") : i18n::tr("time_view.play"));
-    if (session_ == nullptr) {
+    if (attached_generation_ < 0) {
         if (frame_edit_ != nullptr && !frame_edit_->hasFocus()) {
             const QSignalBlocker blocker(*frame_edit_);
             frame_edit_->clear();

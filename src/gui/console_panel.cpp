@@ -18,13 +18,6 @@
 namespace mmdm {
 namespace gui {
 
-namespace {
-
-//  这段代码的前台名：与窗口那一份控制台绑定自己的名字相同（shell.cpp 建它时用的就是这一个）。
-const char *const kConsoleSurface = "console";
-
-}
-
 ConsolePanel::ConsolePanel(QWidget *parent) : QObject(nullptr) {
     dock_ = new QDockWidget(i18n::tr("dock.console"), parent);
     dock_->setObjectName(QString::fromUtf8("mmdm_dock_console"));
@@ -60,31 +53,20 @@ ConsolePanel::ConsolePanel(QWidget *parent) : QObject(nullptr) {
     dock_->setWidget(body);
     dock_->hide();
 
-    QObject::connect(run_button_, &QToolButton::clicked, this, [this]() {
-        const QString code = input_->text();
-        if (code.trimmed().isEmpty())
-            return;
-        input_->clear();
-        this->run(code.toStdString());
-    });
-    QObject::connect(input_, &QLineEdit::returnPressed, this, [this]() {
-        const QString code = input_->text();
-        if (code.trimmed().isEmpty())
-            return;
-        input_->clear();
-        this->run(code.toStdString());
-    });
+    QObject::connect(run_button_, &QToolButton::clicked, this, [this]() { this->hand_the_typed_line_over(); });
+    QObject::connect(input_, &QLineEdit::returnPressed, this, [this]() { this->hand_the_typed_line_over(); });
+}
+
+void ConsolePanel::hand_the_typed_line_over() {
+    const QString code = input_->text();
+    if (code.trimmed().isEmpty())
+        return;
+    input_->clear();
+    if (line_entered_)
+        line_entered_(code.toStdString());
 }
 
 ConsolePanel::~ConsolePanel() {}
-
-void ConsolePanel::set_target_provider(std::function<mmdm::SessionAccess *()> provider) {
-    target_provider_ = std::move(provider);
-}
-
-void ConsolePanel::set_session_provider(std::function<mmdm::Session *()> provider) {
-    session_provider_ = std::move(provider);
-}
 
 long long ConsolePanel::executions() const { return interpreter_.executions(); }
 
@@ -116,26 +98,7 @@ void ConsolePanel::retranslate() {
 void ConsolePanel::append(const QString &line) { output_->appendPlainText(line); }
 
 mmdm::ScriptReport ConsolePanel::run(const std::string &code) {
-    //   这一段代码跑在别人那一层里（控制台算子从脚本里被叫到时就是如此）：里面那一层放掉之后，外面那一次的
-    //   绑定自己还在（一段跑摞在另一段上），于是外面接着调算子时"谁在问"不会丢。
-    //   而且外面有一层时，这段代码就跑在**那一层**上：它落的行才是"它发起的那些调用"落的行（一次调用
-    //   恰好一行那条判词按这一格分自己的与内层的），换一份绑定会让外面把那些行算成自己的。用户手点控制台
-    //   时外面没有那一层，行为与原来逐字节相同。
-    //   但"谁在问"仍旧是控制台：脚本叫的是这条算子，是这段代码才去调那些算子。所以借出去那一份
-    //   context 的前台名在这一段里临时定成"console"，跑完恢复。
-    mmdm::SessionAccess *outer = mmdm::OperatorDoor::instance().the_access_of_this_script();
-    const bool running_on_the_outer = outer != nullptr;
-    if (running_on_the_outer)
-        outer->set_the_borrowed_surface(kConsoleSurface);
-    mmdm::SessionAccess &the_one_running = running_on_the_outer ? *outer : *target_provider_();
-    {
-        //   控制台这一行是一个最外层作用域：里面那几条算子都不自己开火，这一行跑完才收敛一次。
-        const mmdm::OperatorDoor::ScriptScope the_scope(*session_provider_(), the_one_running);
-        last_ = interpreter_.run(code);
-    }
-    if (running_on_the_outer)
-        outer->restore_the_borrowed_surface();
-
+    last_ = interpreter_.run(code);
     append(QString::fromUtf8((">>> " + code).c_str()));
     if (last_.refused) {
         append(QString::fromUtf8(last_.refusal.c_str()));
