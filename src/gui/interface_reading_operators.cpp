@@ -374,7 +374,7 @@ OperatorResult the_refreshed_widgets(const Params &params, ReadingContext &ctx) 
     return out;
 }
 
-OperatorResult the_catch_up(MainWindow &window, const std::string &surface) {
+OperatorResult the_catch_up(MainWindow &window, const session::AppSession &session, const std::string &surface) {
     OperatorResult out;
     Viewport *viewport = window.viewport();
     if (viewport == nullptr) {
@@ -391,7 +391,7 @@ OperatorResult the_catch_up(MainWindow &window, const std::string &surface) {
     //   控件此刻那一对与它是不是同一对。
     const int widget_width = viewport->width();
     const int widget_height = viewport->height();
-    const session::AppViewport &held = window.host().session().the_view();
+    const session::AppViewport &held = session.the_view();
     const bool the_pair_is_the_assemblys =
         widget_width > 0 && widget_height > 0 && held.width == widget_width && held.height == widget_height;
     out.ok = true;
@@ -792,8 +792,9 @@ Operator make_the_writing_reading(const char *name, const char *summary, std::ve
 
 } // namespace
 
-OperatorResult MainWindow::pump_the_beat_once(const std::string &, const std::string &surface) {
-    return the_catch_up(*this, surface);
+OperatorResult MainWindow::pump_the_beat_once(const session::AppSession &session, const std::string &,
+                                              const std::string &surface) {
+    return the_catch_up(*this, session, surface);
 }
 
 TheWindowAnswer the_window_answer(const MainWindow &window, const std::string &surface) {
@@ -853,7 +854,8 @@ std::vector<Operator> interface_reading_operators() {
                                      MainWindow *window = the_window_of_this_call();
                                      if (window == nullptr)
                                          return the_refusal(context.surface, missing_window_reason(kFlushOperatorName));
-                                     return window->pump_the_beat_once(kFlushOperatorName, context.surface);
+                                     return window->pump_the_beat_once(the_session_this_call_reads(context),
+                                                                       kFlushOperatorName, context.surface);
                                  }),
         make_the_reading(kRefreshWidgetsOperatorName,
                          "refresh this window's own cells (title, status line, menu ticks, view flags, progress"

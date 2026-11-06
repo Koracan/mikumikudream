@@ -52,9 +52,7 @@ class SessionHost {
   public:
     static SessionHost &the_one(mmdm::session::HostFacts session_facts);
 
-    mmdm::session::AppSession &session();
     ControlPort &port();
-    mmdm::SessionAccess &session_access();
     //  一次调用的借条：从这一份会话借出来，这一次的现场（像素）由这一跑的那一扇窗口说，前台名随调用者进来。
     mmdm::InteractionContext &borrow_a_ticket(const std::string &operator_name, const std::string &surface);
     //  界面层发起一次调用只有这一处：借条、口、判词都在这里，调用结束借条就放掉。
@@ -72,8 +70,6 @@ class SessionHost {
     void the_beat_arrived();
     //  这一跑的事件循环给的那一口钟：多久之后要这一拍由宿主的日程说。
     void use_the_beat_clock(std::unique_ptr<HostBeatClock> clock);
-    //  换了一份工程：日程与画面一起作废，从现在重新锚定。
-    void the_project_changed();
     std::size_t beat_hand_overs() const;
     int beat_count() const;
     int schedule_lag_ms() const;
@@ -84,9 +80,19 @@ class SessionHost {
     //   点名还给它们：这一台宿主比 QApplication 活得久，靠栈序释放就是在退出时用一块已经放下的设备。
     std::string let_go_of_the_offscreen_session();
 
+    //  一段脚本也是一个最外层作用域，与一次调用同一格：这一段骑在哪一份会话上由持有它的宿主说，
+    //  于是界面层与命令行不必拿得到会话。这一处只把会话借给作用域，不替调用者做任何一步。
+    mmdm::OperatorDoor::ScriptScope open_a_script_scope(mmdm::SessionAccess &access) {
+        return mmdm::OperatorDoor::ScriptScope(session_, access);
+    }
+
     ~SessionHost();
 
   private:
+    //  会话的实例只有这一处持有：宿主自己的管道（常驻拍的钟、控制端口的分派、收尾）从这里取它，
+    //  口外没有第二个地方把它交出去。
+    mmdm::session::AppSession &session();
+    mmdm::SessionAccess &session_access();
     explicit SessionHost(mmdm::session::HostFacts session_facts);
     SessionHost(const SessionHost &) = delete;
     SessionHost &operator=(const SessionHost &) = delete;

@@ -150,6 +150,7 @@ std::string handles_json(const std::string &surface, const AppGizmoReading &answ
     body = joined(body, field("camera_gizmo_drawn", truth(camera.drawn)));
     body = joined(body, field("camera_gizmo_frame", json::integer(camera.frame)));
     body = joined(body, field("camera_gizmo_ok", truth(camera.ok)));
+    body = joined(body, field("dragging", truth(answer.dragging)));
     body = joined(body, field("camera_gizmo_pixel",
                               "[" + json::number(camera.pixel.x) + "," + json::number(camera.pixel.y) + "]"));
     body = joined(body, field("camera_gizmo_radius", json::number(camera.radius)));

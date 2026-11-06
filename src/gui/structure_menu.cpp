@@ -93,9 +93,9 @@ void run_the_row_menu_item(MainWindow &window, const session::AppState &state, c
             return;
         }
     }
-    window.land_the_refusal(name, "mmdm_structure_tree",
-                            "the structure view's menu item '" + name + "' has nothing to act on for the row '" +
-                                identity + "'");
+    window.land_the_refusal_without_the_session(name, "mmdm_structure_tree",
+                                                "the structure view's menu item '" + name +
+                                                    "' has nothing to act on for the row '" + identity + "'");
 }
 
 std::string the_structure_menu_refusal(const std::string &name, const Params &values) {
@@ -120,8 +120,8 @@ std::string the_structure_menu_refusal(const std::string &name, const Params &va
 //   结构视图那一行的右键菜单：这一下先把那一行按控件自己的默认落成当前行，再问它那一行的菜单。
 //   不给 item 就是把菜单读出来（那一行没有可用项就不开菜单，这仍旧是一条成功的读数）；
 //   给了 item 就是选第几项，选中之后落到哪条命令由那件事自己的答案说。
-OperatorResult run_the_structure_menu(MainWindow &window, const Params &values, const std::string &name,
-                                      const std::string &surface) {
+OperatorResult run_the_structure_menu(MainWindow &window, session::AppSession &session, const Params &values,
+                                      const std::string &name, const std::string &surface) {
     OperatorResult out;
     const std::string text = param_text(values, "row");
     int item = -1;
@@ -134,7 +134,7 @@ OperatorResult run_the_structure_menu(MainWindow &window, const Params &values, 
     if (view == nullptr) {
         window.remember_the_row_menu(RowMenu{});
         return the_refusal(window,
-                           window.land_the_refusal("structure_menu", "mmdm_structure_tree",
+                           window.land_the_refusal(session, "structure_menu", "mmdm_structure_tree",
                                                    "structure menu '" + text +
                                                        "': this window has no structure view widget"
                                                        " (mmdm_structure_tree is gone from the skeleton)"
@@ -146,7 +146,7 @@ OperatorResult run_the_structure_menu(MainWindow &window, const Params &values, 
     if (!menu.found) {
         const StructureView::LiveReading reading = view->live_reading();
         return the_refusal(window,
-                           window.land_the_refusal("structure_menu", "mmdm_structure_tree",
+                           window.land_the_refusal(session, "structure_menu", "mmdm_structure_tree",
                                                    "structure row '" + text +
                                                        "' does NOT exist in the live structure view (it holds " +
                                                        std::to_string(reading.rows) +
@@ -166,12 +166,12 @@ OperatorResult run_the_structure_menu(MainWindow &window, const Params &values, 
                                                        " button still landed that row: the widget's own"
                                                        " default, not this menu)"))));
         out.data_json = the_row_menu_json(surface, menu);
-        window.note_what_this_call_did(name, out);
+        window.note_what_this_call_did(session, name, out);
         return out;
     }
     if (!menu.opened) {
         return the_refusal(window,
-                           window.land_the_refusal("structure_menu", "mmdm_structure_tree",
+                           window.land_the_refusal(session, "structure_menu", "mmdm_structure_tree",
                                                    "the row '" + text +
                                                        "' opens no menu (it has no applicable item), so there"
                                                        " is no item " +
@@ -185,7 +185,9 @@ OperatorResult run_the_structure_menu(MainWindow &window, const Params &values, 
                       std::to_string(menu.items.size()) + " item(s): " + the_row_menu_names(menu) + ")"
                 : "item " + std::to_string(item) + " of the row '" + text + "' is disabled (its landing is not there)";
         return the_refusal(
-            window, window.land_the_refusal("structure_menu", "mmdm_structure_tree", why + "; nothing was done"), name);
+            window,
+            window.land_the_refusal(session, "structure_menu", "mmdm_structure_tree", why + "; nothing was done"),
+            name);
     }
     menu.landed = window.the_answer_in_hand().command;
     window.remember_the_row_menu(menu);

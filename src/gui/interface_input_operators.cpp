@@ -353,8 +353,9 @@ OperatorResult run_the_window_focus(MainWindow &window, const Params &values, co
                              ",\"focus\":" + json::quote(focus_now) + "}";
     if (!handed) {
         OperatorResult answer = the_answer_of_the_inner_command(
-            window.land_the_refusal("window_focus", "mmdm_main_window",
-                                    name + ": " + (problem.empty() ? "the hand-over was refused" : problem)),
+            window.land_the_refusal_without_the_session("window_focus", "mmdm_main_window",
+                                                        name + ": " +
+                                                            (problem.empty() ? "the hand-over was refused" : problem)),
             name);
         answer.data_json = data;
         return answer;
@@ -366,7 +367,6 @@ OperatorResult run_the_window_focus(MainWindow &window, const Params &values, co
                                                  " cell alone: not one byte of the session, the project file or the"
                                                  " undo stack"));
     out.data_json = data;
-    window.note_what_this_call_did(name, out);
     return out;
 }
 
@@ -451,20 +451,20 @@ OperatorResult run_the_structure_key(MainWindow &window, const Params &values, c
     StructureView *view = window.structure();
     if (view == nullptr) {
         return the_answer_of_the_inner_command(
-            window.land_the_refusal("structure_key", "mmdm_structure_tree",
-                                    "structure key '" + key_name +
-                                        "': this window has no structure view widget"
-                                        " (mmdm_structure_tree is gone from the skeleton)"
-                                        " - there is nothing to type at"),
+            window.land_the_refusal_without_the_session("structure_key", "mmdm_structure_tree",
+                                                        "structure key '" + key_name +
+                                                            "': this window has no structure view widget"
+                                                            " (mmdm_structure_tree is gone from the skeleton)"
+                                                            " - there is nothing to type at"),
             name);
     }
     if (!view->send_key(Qt::Key_Delete)) {
         return the_answer_of_the_inner_command(
-            window.land_the_refusal("structure_key", "mmdm_structure_tree",
-                                    "structure key '" + key_name +
-                                        "': the widget did NOT take this key - the structure"
-                                        " view has no keyboard path at all, so it cannot"
-                                        " judge what a delete key would do"),
+            window.land_the_refusal_without_the_session("structure_key", "mmdm_structure_tree",
+                                                        "structure key '" + key_name +
+                                                            "': the widget did NOT take this key - the structure"
+                                                            " view has no keyboard path at all, so it cannot"
+                                                            " judge what a delete key would do"),
             name);
     }
     OperatorResult out;
@@ -473,7 +473,6 @@ OperatorResult run_the_structure_key(MainWindow &window, const Params &values, c
                    log_line(LogLevel::Ok, name + ": the structure view took the delete key and deleted nothing (it only"
                                                  " selects: not one key of the motion was touched)"));
     out.data_json = the_window_action_json(surface, std::string());
-    window.note_what_this_call_did(name, out);
     return out;
 }
 
@@ -483,10 +482,10 @@ OperatorResult run_the_structure_display(MainWindow &window, const Params &value
     StructureView *view = window.structure();
     if (view == nullptr) {
         return the_answer_of_the_inner_command(
-            window.land_the_refusal("structure_display", "mmdm_structure_tree",
-                                    "structure display: this window has no structure view"
-                                    " widget (mmdm_structure_tree is gone from the skeleton) -"
-                                    " there are no columns to set"),
+            window.land_the_refusal_without_the_session("structure_display", "mmdm_structure_tree",
+                                                        "structure display: this window has no structure view"
+                                                        " widget (mmdm_structure_tree is gone from the skeleton) -"
+                                                        " there are no columns to set"),
             name);
     }
     StructureView::Columns wanted;
@@ -510,7 +509,6 @@ OperatorResult run_the_structure_display(MainWindow &window, const Params &value
                                       std::to_string(StructureView::kDefaultKindWidth) + " / " +
                                       std::to_string(StructureView::kDefaultKeysWidth)));
     out.data_json = the_window_action_json(surface, std::string());
-    window.note_what_this_call_did(name, out);
     return out;
 }
 
@@ -610,10 +608,10 @@ OperatorResult run_the_time_display(MainWindow &window, const Params &values, co
     TimeView *view = window.time_view();
     if (view == nullptr) {
         return the_answer_of_the_inner_command(
-            window.land_the_refusal("time_display", "mmdm_time_view",
-                                    "time display: this window has no time view widget"
-                                    " (mmdm_time_view is gone from the skeleton) - there"
-                                    " is nothing to zoom or scroll"),
+            window.land_the_refusal_without_the_session("time_display", "mmdm_time_view",
+                                                        "time display: this window has no time view widget"
+                                                        " (mmdm_time_view is gone from the skeleton) - there"
+                                                        " is nothing to zoom or scroll"),
             name);
     }
     int zoom = -1;
@@ -643,7 +641,6 @@ OperatorResult run_the_time_display(MainWindow &window, const Params &values, co
                                       "); these cells are this window's own way of showing the panel: not one"
                                       " undo entry, not one byte of the project file"));
     out.data_json = the_window_action_json(surface, std::string());
-    window.note_what_this_call_did(name, out);
     return out;
 }
 
@@ -685,7 +682,6 @@ OperatorResult run_the_divider(MainWindow &window, const Params &values, const s
                     ",\"minimum\":" + json::integer(extent.minimum) + ",\"maximum\":" + json::integer(extent.maximum) +
                     ",\"viewport_height\":" + json::integer(viewport_height) +
                     ",\"time_view_height\":" + json::integer(time_view_height) + "}";
-    window.note_what_this_call_did(name, out);
     return out;
 }
 
@@ -891,7 +887,8 @@ std::vector<Operator> interface_input_operators() {
             return bad.empty() ? the_input_refusal(the_name, values) : bad;
         },
         [the_name = std::string(kStructureMenuOperatorName)](const Params &values, InteractionContext &context) {
-            return run_the_structure_menu(*the_window_of_this_call(), values, the_name, context.surface);
+            return run_the_structure_menu(*the_window_of_this_call(), the_session_of(context), values, the_name,
+                                          context.surface);
         }));
     ops.push_back(make_a_window_reading(
         kStructureKeyOperatorName,

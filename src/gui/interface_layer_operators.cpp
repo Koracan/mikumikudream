@@ -246,9 +246,6 @@ OperatorResult run_the_windows_own_action(const std::string &name, const Params 
                         ",\"has_window\":true,\"language\":" + json::quote(after) +
                         ",\"before\":" + json::quote(before) + ",\"changed\":" + (before == after ? "false" : "true") +
                         "}";
-        //   换语言改的是这扇窗口，会话自己记下这一次调用（一次调用一行账的唯一判词在窗口那一处数它）。
-        if (MainWindow *asking = the_window_of_this_call(); asking != nullptr)
-            asking->note_what_this_call_did(kSetLanguageOperatorName, out);
         return out;
     }
     MainWindow *window = the_window_of_this_call();

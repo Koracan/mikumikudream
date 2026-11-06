@@ -493,10 +493,6 @@ ProjectLayer::Hosting AppSession::the_layer_hosting() {
     return ProjectLayer::Hosting{*this, [this]() { return overlay_; }, [this]() { return view_attached_; }};
 }
 
-void AppSession::listen_for_the_project_changed(std::function<void()> listener) {
-    the_project_changed_ = std::move(listener);
-}
-
 void AppSession::swap_the_project(std::unique_ptr<ProjectLayer> next) {
     //   先建后换：走到这里时新层已经建好。旧层留到新层与机器层那几格都落定之后才析构。
     std::unique_ptr<ProjectLayer> going = std::move(the_project_);
@@ -509,15 +505,12 @@ void AppSession::swap_the_project(std::unique_ptr<ProjectLayer> next) {
 }
 
 void AppSession::note_the_project_changed() {
-    //   项目换了：机器层手里那一份画面说的是旧项目，标成过期；旧层那一侧的账与手势层数都回到地板；
-    //   这是一声单向通知，听见的人清他们自己手里那一份。
+    //   项目换了：机器层手里那一份画面说的是旧项目，标成过期；旧层那一侧的账与手势层数都回到地板。
     the_picture_version_is_held_ = false;
     picture_version_ = AppPictureVersion();
     phase_totals_reset();
     edit_gestures_ = 0;
     the_gesture_is_ours_ = false;
-    if (the_project_changed_)
-        the_project_changed_();
 }
 
 bool AppSession::the_preview_is_now(const std::string &name, PreviewSwitchReadings *moved, std::string *problem) {
@@ -538,15 +531,6 @@ bool AppSession::the_preview_is_now(const std::string &name, PreviewSwitchReadin
     }
     preview_ = name;
     return true;
-}
-
-void AppSession::use_the_surface(std::string surface) {
-    surface_ = std::move(surface);
-    borrow_.reset();
-}
-
-mmdm::InteractionContext &AppSession::borrow_interaction_context(const std::string &operator_name, ViewportSite site) {
-    return borrow_interaction_context(operator_name, site, surface_);
 }
 
 mmdm::InteractionContext &AppSession::borrow_interaction_context(const std::string &operator_name, ViewportSite site,
