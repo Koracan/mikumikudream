@@ -116,3 +116,24 @@ ADR 第 7 句说"口之外没有第二个地方把引用交出去"。今天 `Ses
 9. ADR 0034 里引的读数还有 `has_session=1` → 不改：ADR 记的是当时的决定与它依据的那份读数。
 
 **本批发现并修掉的文档漂移**（`docs:` 那笔提交）：`docs/glossary/operator-layer.md` 的「入口」词条换成「窗口程序的名字」（连同四处交叉引用）、`docs/agents/instrument-self-report.md` 的两行行形（少 `answer_carries_data` / `live_session` / `creates`，删 `ENTRY` 两行）、`docs/glossary/format-distribution.md` 的一句（`python` 入口 → `python --script`）、`GLOSSARY-MAP.md` 的节名。
+
+## 第二批：会话只在调用里（票 16–22）
+
+票面在 `issues/16…22`（`a6e39ab2`）。按"把改动变容易"的顺序排：16（重入合法）与 17（窗口不设防）是预置，19（导出是作业）与 20（控件不持有会话部件）互不依赖，18 等 16，21 等 18，22 收口（等 18/19/20/21）。
+
+- **16 派出**（`ticket/16`，2 核）：口删 `a_listener_may_not_call`，`a_listener_is_running_` 只留给 `listen`/`stop_listening`，`say_the_call` 照旧通知嵌套调用，刷新留在监听里、循环由监听者自防。
+- **17 派出**（`ticket/17`，3 核）：删 `WindowSide` 与借条上那一格、`HostView` 不再继承、`dynamic_cast<MainWindow*>` 消失，界面层自己持有这一跑的窗口（`the_window_of_this_call()`）。
+- **19 派出**（`ticket/19`，3 核）：导出成作业（start/progress/cancel），邮箱是快照，工作线程自己收尾删目录，窗口定时器轮询；泵与进度回调两条登记死。
+- **20/18/21/22 排队**（核数：三棵小树 9 核 + 16 的 2 + 19 的 3 + 17 的 3）。
+
+### 这一批落地的小账（已合入 main）
+
+- `debt/small`（`929c042c` → `08c5ca66`）：删无人读的 `the_row_model_version`、删 `render_frame_session_operator.cpp` 那条与代码相反的注释、两处计数消息不再列已删的 `python_module_gui`、README 包内容补 `python_scripts/`。
+- `debt/instrument`（`3573aead` → `d480000f`）：器械删 `TAG_ENTRY`/`TAG_ENTRY_PARAM` 死分支；`test_122_operator_answer_carries_data` 改名成 `test_122_the_answer_shape_is_one_declaration`（目标 `the_answer_shape_test`，`run_all_graph` 16 处引用）。**代价点名**：删掉 `test_no_operator_row_carries_the_answer_data_cell`（它的针就是已删的格名），快档例数 1360 → 1359。
+- 改名会在 `tests/__pycache__` 与 `build/` 留下旧名字的 `.pyc`/`.exe`，会让"grep 归零"与 runner 的构建图对账误报——收尾时统一清。
+
+### 文档（等代码落地后由 lead 改）
+
+- ADR 0047 第 10 句：撤掉"进程全局的窗口指针不存在"，只留会话那一半。
+- ADR 0026 那句"不进会话账"。
+- `docs/agents/instrument-self-report.md` 的行形（`reentry_refused` 那一格若删、`ENTRY` 两行已无发报者）。
