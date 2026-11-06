@@ -1,0 +1,136 @@
+#include "session/reading_json.h"
+
+#include "io/json_writer.h"
+#include "session/app_session.h"
+#include "session/gizmo.h"
+
+#include <string>
+#include <utility>
+
+namespace mmdm {
+namespace session {
+namespace {
+
+std::string truth(bool value) { return value ? "true" : "false"; }
+
+std::string field(const char *name, const std::string &written) { return json::quote(name) + ":" + written; }
+
+std::string joined(const std::string &left, const std::string &right) {
+    return left.empty() ? right : left + "," + right;
+}
+
+std::string pose_json(const AppPose &pose) {
+    std::string components;
+    for (const std::pair<std::string, double> &one : pose.components()) {
+        std::string cell = json::quote("name") + ":" + json::quote(one.first);
+        cell = joined(cell, field("value", json::number(one.second)));
+        components = joined(components, "{" + cell + "}");
+    }
+    std::string body = field("ok", truth(pose.ok));
+    body = joined(body, field("frame", json::integer(pose.frame)));
+    body = joined(body, field("bone", json::integer(pose.bone)));
+    body = joined(body, field("bone_name", json::quote(pose.bone_name)));
+    body = joined(body, field("translation", "[" + json::number(pose.tx) + "," + json::number(pose.ty) + "," +
+                                                 json::number(pose.tz) + "]"));
+    body = joined(body, field("rotation", "[" + json::number(pose.rx) + "," + json::number(pose.ry) + "," +
+                                              json::number(pose.rz) + "," + json::number(pose.rw) + "]"));
+    body = joined(body, field("can_translate", truth(pose.can_translate)));
+    body = joined(body, field("can_rotate", truth(pose.can_rotate)));
+    body = joined(body, field("components", "[" + components + "]"));
+    body = joined(body, field("problem", json::quote(pose.problem)));
+    return "{" + body + "}";
+}
+
+std::string morph_json(const AppMorphWeight &morph) {
+    std::string body = field("ok", truth(morph.ok));
+    body = joined(body, field("selected", truth(morph.selected)));
+    body = joined(body, field("index", json::integer(morph.index)));
+    body = joined(body, field("morph", json::quote(morph.morph)));
+    body = joined(body, field("frame", json::integer(morph.frame)));
+    body = joined(body, field("weight", json::number(morph.weight)));
+    body = joined(body, field("problem", json::quote(morph.problem)));
+    return "{" + body + "}";
+}
+
+std::string camera_json(const AppCameraFraming &camera) {
+    std::string body = field("selected", truth(camera.selected));
+    body = joined(body, field("frame", json::integer(camera.frame)));
+    body = joined(body, field("source", json::quote(camera.source)));
+    body = joined(body, field("look_at", "[" + json::number(camera.look_at.x) + "," + json::number(camera.look_at.y) +
+                                             "," + json::number(camera.look_at.z) + "]"));
+    body = joined(body, field("angle", "[" + json::number(camera.angle.x) + "," + json::number(camera.angle.y) + "," +
+                                           json::number(camera.angle.z) + "]"));
+    body = joined(body, field("distance", json::number(camera.distance)));
+    body = joined(body, field("fov_degrees", json::number(camera.fov_degrees)));
+    body = joined(body, field("perspective", truth(camera.perspective)));
+    return "{" + body + "}";
+}
+
+std::string candidate_json(const GizmoHitCandidate &candidate) {
+    std::string body = field("handle", json::quote(candidate.name));
+    body = joined(body, field("screen_a", "[" + json::number(candidate.screen_a.x) + "," +
+                                              json::number(candidate.screen_a.y) + "]"));
+    body = joined(body, field("screen_b", "[" + json::number(candidate.screen_b.x) + "," +
+                                              json::number(candidate.screen_b.y) + "]"));
+    body = joined(body, field("radius", json::number(candidate.radius)));
+    body = joined(body, field("degenerate", truth(candidate.degenerate)));
+    return "{" + body + "}";
+}
+
+std::string family_json(const GizmoHandleGeometry &family) {
+    std::string candidates;
+    for (const GizmoHitCandidate &candidate : family.candidates)
+        candidates = joined(candidates, candidate_json(candidate));
+    std::string body = field("ok", truth(family.ok));
+    body = joined(body, field("error", json::quote(family.error)));
+    body = joined(body, field("mode", json::quote(gizmo_handle_mode_name(family.mode))));
+    body = joined(body, field("width", json::integer(family.width)));
+    body = joined(body, field("height", json::integer(family.height)));
+    body = joined(body, field("pivot_screen", "[" + json::number(family.pivot_screen.x) + "," +
+                                                  json::number(family.pivot_screen.y) + "]"));
+    body = joined(body, field("degenerate_count", json::integer(family.degenerate_count)));
+    body = joined(body, field("candidates", "[" + candidates + "]"));
+    return "{" + body + "}";
+}
+
+}
+
+std::string timeline_json(const std::string &surface, const AppTimeline &timeline) {
+    std::string body = field("surface", json::quote(surface));
+    body = joined(body, field("generation", json::integer(timeline.generation)));
+    body = joined(body, field("end_frame", json::integer(timeline.end_frame)));
+    return "{" + body + "}";
+}
+
+std::string properties_json(const std::string &surface, const AppProperties &properties) {
+    std::string body = field("surface", json::quote(surface));
+    body = joined(body, field("pose", pose_json(properties.pose)));
+    body = joined(body, field("computed_pose", pose_json(properties.computed)));
+    body = joined(body, field("morph", morph_json(properties.morph)));
+    body = joined(body, field("camera", camera_json(properties.camera)));
+    return "{" + body + "}";
+}
+
+std::string status_json(const std::string &surface, const AppStatus &status) {
+    std::string body = field("surface", json::quote(surface));
+    body = joined(body, field("status", json::quote(status.status)));
+    body = joined(body, field("message", json::quote(status.message)));
+    return "{" + body + "}";
+}
+
+std::string handles_json(const std::string &surface, const GizmoHandleDrawing &handles) {
+    const GizmoHandleFamilyReading &reading = handles.reading;
+    std::string body = field("surface", json::quote(surface));
+    body = joined(body, field("selected", json::integer(reading.selected)));
+    body = joined(body, field("can_translate", json::integer(reading.can_translate)));
+    body = joined(body, field("can_rotate", json::integer(reading.can_rotate)));
+    body = joined(body, field("families_drawn", json::integer(reading.families_drawn)));
+    body = joined(body, field("translate_drawn", truth(reading.translate_drawn)));
+    body = joined(body, field("rotate_drawn", truth(reading.rotate_drawn)));
+    body = joined(body, field("translate", family_json(handles.translate)));
+    body = joined(body, field("rotate", family_json(handles.rotate)));
+    return "{" + body + "}";
+}
+
+}
+}

@@ -323,7 +323,7 @@ MainWindow::MainWindow(QWidget *parent)
         params["key"] = key;
         run_the_session_operator(kViewportKeyOperatorName, params, std::string("mmdm_viewport"));
     });
-    viewport->set_handle_provider([this]() { return host_.session().gizmo().drawn_handles(the_viewport_site()); });
+    viewport->set_handle_provider([this]() { return the_handles(); });
     //   骨骼叠加层的事实由装配交出来、由这一格递给离屏那一帧的渲染器入口（窗口这一侧的视口读 scene_）。
     set_the_bone_overlay_facts_provider([] { return session::the_handed_bone_overlay_facts(); });
     //   控件画的那些手柄读的是这一份会话：那条读数与拾取是同一处。
@@ -369,9 +369,15 @@ MainWindow::MainWindow(QWidget *parent)
     });
     //   右键菜单那两项读的仍是既有的事：哪几项由鼠标下那一行的身份与状态答案决定，选中之后走的就是菜单栏 / 算子那两条路。
     structure_->set_the_row_menu(
-        [this](const std::string &identity) { return the_menu_of_the_row(host_.session().state(), identity); },
+        [this](const std::string &identity) {
+            const OperatorAnswer state_answer = the_reading_answer(host_, kStateReadingName, kTheWindowSurface);
+            return state_answer.state() != nullptr ? the_menu_of_the_row(*state_answer.state(), identity)
+                                                   : std::vector<RowMenuItem>();
+        },
         [this](const std::string &name, const std::string &identity) {
-            run_the_row_menu_item(*this, host_.session().state(), name, identity);
+            const OperatorAnswer state_answer = the_reading_answer(host_, kStateReadingName, kTheWindowSurface);
+            if (state_answer.state() != nullptr)
+                run_the_row_menu_item(*this, *state_answer.state(), name, identity);
         });
 
     build_the_properties_dock();
@@ -515,7 +521,7 @@ MainWindow::~MainWindow() {
 }
 
 void MainWindow::retranslate_ui() {
-    const OperatorAnswer state_answer = session::state_answer(host_.session(), kTheWindowSurface);
+    const OperatorAnswer state_answer = the_reading_answer(host_, kStateReadingName, kTheWindowSurface);
     if (state_answer.state() != nullptr)
         the_title_follows_the_save_point(*state_answer.state());
     if (QMenuBar *bar = menuBar(); bar != nullptr) {
@@ -559,12 +565,15 @@ void MainWindow::retranslate_ui() {
         progress_cancel_->setText(i18n::tr("export.cancel"));
         progress_cancel_->setToolTip(i18n::tr("export.cancel_tooltip"));
     }
-    const OperatorAnswer rows_answer = session::row_model_answer(host_.session());
-    if (state_answer.state() == nullptr || rows_answer.row_model() == nullptr)
+    const OperatorAnswer rows_answer = the_reading_answer(host_, kRowModelReadingName, kTheWindowSurface);
+    const OperatorAnswer timeline_answer = the_reading_answer(host_, kTimelineReadingName, kTheWindowSurface);
+    if (state_answer.state() == nullptr || rows_answer.row_model() == nullptr || timeline_answer.timeline() == nullptr)
         return;
     const bool the_time_view_is_this_windows =
-        attach_the_time_view(false, *state_answer.state(), *rows_answer.row_model());
-    refresh_panels(state_answer, rows_answer, the_playback_running(), the_time_view_is_this_windows);
+        attach_the_time_view(*state_answer.state(), *rows_answer.row_model(), *timeline_answer.timeline());
+    the_properties_answer_ = the_reading_answer(host_, kPropertiesReadingName, kTheWindowSurface);
+    refresh_panels(state_answer, rows_answer, the_properties_answer_, the_playback_running(),
+                   the_time_view_is_this_windows);
 }
 
 void MainWindow::build_menus() {
@@ -606,18 +615,19 @@ void MainWindow::build_menus() {
         toggle->setCheckable(true);
         //   会话记着这一格，窗口在 apply_view_flags 里照着它显隐，勾选态读的是同一份面板开关答案。
         //   这一行也是翻面：读会话那一格、取反之后交给只说目标的算子（与动作表里那三行同一处翻法）。
-        QObject::connect(toggle, &QAction::triggered, this, [this](bool) {
-            const std::string panel = app_panel_name(session::AppPanel::Console);
+        //   这一行自己带着这一次的勾选态（它由面板开关那条读数写进来），所以这一次的靶子读它，
+        //   不再另开一次调用来问会话。
+        QObject::connect(toggle, &QAction::triggered, this, [this](bool on) {
             mmdm::Params params;
-            params["panel"] = panel;
-            params["on"] = mmdm::gui::the_switched_panel(host_.session(), panel);
+            params["panel"] = app_panel_name(session::AppPanel::Console);
+            params["on"] = on ? "on" : "off";
             this->run_the_session_operator("switch_panel", params);
         });
         action_console_ = toggle;
     }
-    const OperatorAnswer state_answer = session::state_answer(host_.session(), kTheWindowSurface);
-    const OperatorAnswer display_answer = the_display_switches_answer(host_.session(), kTheWindowSurface);
-    const OperatorAnswer panel_answer = the_panel_switches_answer(host_.session(), kTheWindowSurface);
+    const OperatorAnswer state_answer = the_reading_answer(host_, kStateReadingName, kTheWindowSurface);
+    const OperatorAnswer display_answer = the_reading_answer(host_, kDisplaySwitchesOperatorName, kTheWindowSurface);
+    const OperatorAnswer panel_answer = the_reading_answer(host_, kPanelSwitchesOperatorName, kTheWindowSurface);
     if (state_answer.state() != nullptr && display_answer.switches() != nullptr && panel_answer.switches() != nullptr)
         sync_menu_states(*state_answer.state(), *display_answer.switches(), *panel_answer.switches());
 }
@@ -928,7 +938,11 @@ void MainWindow::the_viewport_pixels_moved() {
     resyncing_pixels_ = true;
     //   控件改了尺寸要重交的是**手里那一批**：装配这一帧是谁点名的谁负责（具名的 flush / 被驱动那一侧），
     //   不是"控件变宽了"。这里若重新装配，导出预览里一条只挪游标的命令就会把世界跑一遍。
-    viewport_->set_display_options(host_.session().display_options());
+    //   尺寸变了：手柄那一份答案跟着这一对像素重读一次（画出来的手柄与拾取按的是同一对），显示开关那三格
+    //   读的是同一条读数。
+    const OperatorAnswer display_answer = the_reading_answer(host_, kDisplaySwitchesOperatorName, kTheWindowSurface);
+    viewport_->set_display_options(the_display_options(display_answer));
+    the_handles_answer_ = the_reading_answer(host_, kHandlesReadingName, kTheWindowSurface);
     ++geometry_handovers_;
     if (viewport_->scene_dirty())
         viewport_->set_scene(session::ViewportScene(viewport_->scene()));
@@ -1049,12 +1063,12 @@ std::string MainWindow::the_help_status_suffix(const session::AppOutcome &outcom
            one_line(outcome.help_payload);
 }
 
-void MainWindow::write_the_session_status_line(const session::AppState &state) {
-    if (status_ == nullptr)
+void MainWindow::write_the_session_status_line(const session::AppState &state, const OperatorAnswer &status_answer) {
+    if (status_ == nullptr || status_answer.status() == nullptr)
         return;
     //  这一格的两句话：这一条判词落了没有 — 落了失败的就是"failed: 那句话"，否则说的是"会话现在是什么样"
-    //  （只挑那五格，末尾挂着帮助那一份载荷）。两句话都取会话携带的证据，不从这一条调用的答案拿。
-    const session::AppCarriedEvidence &carried = host_.session().carried_evidence();
+    //  （只挑那五格，末尾挂着帮助那一份载荷）。两句话都取会话携带的证据那一条读数，不从这一条调用的答案拿。
+    const session::AppStatus &carried = *status_answer.status();
     //  还没有任何一条判词（这一扇窗口刚起来）时说的是"会话现在是什么样"，与失败无关。
     const bool it_failed = carried.status == "refused" || carried.status == "cancelled";
     const std::string text =
@@ -1084,7 +1098,9 @@ void MainWindow::apply_outcome(session::AppOutcome &outcome) {
         std::fprintf(stderr, "[FAIL] %s\n", outcome.message.c_str());
         std::fflush(stderr);
     }
-    outcome.pose = host_.session().selected_pose();
+    //  姿势那一格读的是跟上那一半刚才读回来的那份答案：这一步的调用已经把控件读新了，不必再开一次调用。
+    if (the_properties_answer_.properties() != nullptr)
+        outcome.pose = the_properties_answer_.properties()->pose;
     //   帮助那一份载荷挂在状态行末尾，它活得与它所在的那一句话一样久：下一个不帮助的判词把它清掉。
     if (outcome.help_payload.empty())
         status_help_suffix_.clear();
@@ -1237,16 +1253,17 @@ void MainWindow::apply_view_flags(const SwitchCells &panels) {
     }
 }
 
-void MainWindow::refresh_panels(const OperatorAnswer &state_answer, const OperatorAnswer &rows_answer, bool playing,
+void MainWindow::refresh_panels(const OperatorAnswer &state_answer, const OperatorAnswer &rows_answer,
+                                const OperatorAnswer &properties_answer, bool playing,
                                 bool the_time_view_is_this_windows) {
     const session::AppState *state = state_answer.state();
     const session::RowModel *rows = rows_answer.row_model();
     if (state == nullptr || rows == nullptr)
         return;
-    if (properties_ != nullptr) {
-        //   姿势读的是已经算好的那一份：刷新控件不推世界（选中姿势那一条会把世界推到这一帧）。
-        properties_->refresh(*state, host_.session().pose_if_computed(), host_.session().morph_weight(),
-                             host_.session().camera_framing());
+    if (properties_ != nullptr && properties_answer.properties() != nullptr) {
+        //   姿势读的是已经算好的那一份：刷新控件不推世界（properties 那条读数也不会）。
+        const session::AppProperties &cells = *properties_answer.properties();
+        properties_->refresh(*state, cells.computed, cells.morph, cells.camera);
     }
     if (structure_ != nullptr)
         structure_->refresh(rows_answer, state_answer);

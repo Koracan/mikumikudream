@@ -13,6 +13,13 @@ namespace mmdm {
 
 namespace session {
 struct AppState;
+struct AppMorphWeight;
+struct AppCameraFraming;
+struct AppPose;
+struct AppProperties;
+struct AppStatus;
+struct AppTimeline;
+struct GizmoHandleDrawing;
 struct RowModel;
 }
 
@@ -73,8 +80,8 @@ struct OperatorOutput {
 };
 
 //  一条算子的答案形状：None = 这条答案没有数据那一半；Text = 那一半是这一条自己写下的文本；
-//  State / RowModel / Switches = 这三个类型的答案本身，文本只是它的一个读者。声明与答案读的是同一格。
-enum class AnswerShape { None, Text, State, RowModel, Switches };
+//  其余的是那个类型的答案本身，文本只是它的一个读者。声明与答案读的是同一格。
+enum class AnswerShape { None, Text, State, RowModel, Switches, Handles, Timeline, Properties, Status };
 
 //  一条读数答的那几格开关：一格是写它的算子收的那个名字，值只分开关。读者按名字取，取不到就是这一份答案
 //  没有答那一格（不是答了"关"）。
@@ -95,14 +102,37 @@ class OperatorAnswer {
     OperatorAnswer() = default;
 
     static OperatorAnswer of_state(std::shared_ptr<const session::AppState> state, std::function<std::string()> text) {
-        return OperatorAnswer(AnswerShape::State, std::move(state), nullptr, nullptr, std::move(text));
+        return OperatorAnswer(AnswerShape::State, std::move(state), nullptr, nullptr, nullptr, nullptr, nullptr,
+                              nullptr, std::move(text));
     }
     static OperatorAnswer of_row_model(std::shared_ptr<const session::RowModel> rows,
                                        std::function<std::string()> text) {
-        return OperatorAnswer(AnswerShape::RowModel, nullptr, std::move(rows), nullptr, std::move(text));
+        return OperatorAnswer(AnswerShape::RowModel, nullptr, std::move(rows), nullptr, nullptr, nullptr, nullptr,
+                              nullptr, std::move(text));
     }
     static OperatorAnswer of_switches(std::shared_ptr<const SwitchCells> switches, std::function<std::string()> text) {
-        return OperatorAnswer(AnswerShape::Switches, nullptr, nullptr, std::move(switches), std::move(text));
+        return OperatorAnswer(AnswerShape::Switches, nullptr, nullptr, std::move(switches), nullptr, nullptr, nullptr,
+                              nullptr, std::move(text));
+    }
+    static OperatorAnswer of_handles(std::shared_ptr<const session::GizmoHandleDrawing> handles,
+                                     std::function<std::string()> text) {
+        return OperatorAnswer(AnswerShape::Handles, nullptr, nullptr, nullptr, std::move(handles), nullptr, nullptr,
+                              nullptr, std::move(text));
+    }
+    static OperatorAnswer of_timeline(std::shared_ptr<const session::AppTimeline> timeline,
+                                      std::function<std::string()> text) {
+        return OperatorAnswer(AnswerShape::Timeline, nullptr, nullptr, nullptr, nullptr, std::move(timeline), nullptr,
+                              nullptr, std::move(text));
+    }
+    static OperatorAnswer of_properties(std::shared_ptr<const session::AppProperties> properties,
+                                        std::function<std::string()> text) {
+        return OperatorAnswer(AnswerShape::Properties, nullptr, nullptr, nullptr, nullptr, nullptr,
+                              std::move(properties), nullptr, std::move(text));
+    }
+    static OperatorAnswer of_status(std::shared_ptr<const session::AppStatus> status,
+                                    std::function<std::string()> text) {
+        return OperatorAnswer(AnswerShape::Status, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                              std::move(status), std::move(text));
     }
 
     AnswerShape shape() const { return shape_; }
@@ -110,8 +140,12 @@ class OperatorAnswer {
     const session::AppState *state() const { return state_.get(); }
     const session::RowModel *row_model() const { return rows_.get(); }
     const SwitchCells *switches() const { return switches_.get(); }
-    //  这条答案的文本读者（data_json 由口在返回前写成它）；没有类型时是空的。
-    //  第一次读它才生成那一份，之后读的是同一份。
+    const session::GizmoHandleDrawing *handles() const { return handles_.get(); }
+    const session::AppTimeline *timeline() const { return timeline_.get(); }
+    const session::AppProperties *properties() const { return properties_.get(); }
+    const session::AppStatus *status() const { return status_.get(); }
+    //  这条答案的文本读者：谁要文本谁读它，口不替别人写。第一次读它才生成那一份，之后读的是同一份。
+    //  没有类型时是空的。
     const std::string &text() const {
         if (!text_written_) {
             if (text_)
@@ -125,14 +159,22 @@ class OperatorAnswer {
   private:
     OperatorAnswer(AnswerShape the_shape, std::shared_ptr<const session::AppState> state,
                    std::shared_ptr<const session::RowModel> rows, std::shared_ptr<const SwitchCells> switches,
-                   std::function<std::string()> text)
+                   std::shared_ptr<const session::GizmoHandleDrawing> handles,
+                   std::shared_ptr<const session::AppTimeline> timeline,
+                   std::shared_ptr<const session::AppProperties> properties,
+                   std::shared_ptr<const session::AppStatus> status, std::function<std::string()> text)
         : shape_(the_shape), state_(std::move(state)), rows_(std::move(rows)), switches_(std::move(switches)),
-          text_(std::move(text)) {}
+          handles_(std::move(handles)), timeline_(std::move(timeline)), properties_(std::move(properties)),
+          status_(std::move(status)), text_(std::move(text)) {}
 
     AnswerShape shape_ = AnswerShape::None;
     std::shared_ptr<const session::AppState> state_;
     std::shared_ptr<const session::RowModel> rows_;
     std::shared_ptr<const SwitchCells> switches_;
+    std::shared_ptr<const session::GizmoHandleDrawing> handles_;
+    std::shared_ptr<const session::AppTimeline> timeline_;
+    std::shared_ptr<const session::AppProperties> properties_;
+    std::shared_ptr<const session::AppStatus> status_;
     std::function<std::string()> text_;
     mutable std::string text_body_;
     mutable bool text_written_ = false;

@@ -310,6 +310,13 @@ struct AppCameraFraming {
     bool perspective = true;
 };
 
+//   时间线自己那一份：它属于哪一层工程（换一份工程才长一格的号，一份工程一条时间线），以及它此刻真的
+//   排到第几帧。时间视图的右端与"挂的是不是同一份"读的就是这两格。
+struct AppTimeline {
+    long long generation = 0;
+    int end_frame = 0;
+};
+
 struct AppMorphWeight {
     bool selected = false;
     int index = -1;
@@ -318,6 +325,21 @@ struct AppMorphWeight {
     bool ok = false;
     double weight = 0.0;
     std::string problem;
+};
+
+//   选择站在这一帧的几格：选中的那根骨的七格（这一帧算没算过各一份）、选中的那条形态的权重、场景相机这一帧
+//   的取景。属性面板读它们，一次调用收尾时那一份答案也读姿势那一格。
+struct AppProperties {
+    AppPose pose;
+    AppPose computed;
+    AppMorphWeight morph;
+    AppCameraFraming camera;
+};
+
+//   会话带在身上的最后一句：判词那一格与它的正文（状态行读这两格，读的是会话自己那一份）。
+struct AppStatus {
+    std::string status;
+    std::string message;
 };
 
 struct AppOutcome {
