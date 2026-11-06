@@ -132,12 +132,12 @@ def check_api_doc(root, payload=None):
                      % common.api_doc.API_DOC_PATH)
         return 2, lines
     lines.append("[OK] %s == that exit (byte for byte + both-way set check: %d visible operators, %d parameters,"
-                 " %d module block(s) and not the deleted %r block)"
+                 " %d module block(s), which can only be the %r block, and no %r block)"
                  % (common.api_doc.API_DOC_PATH, len(common.api_doc.visible_operators(payload)),
                     sum(len(entry.get("params") or [])
                         for entry in common.api_doc.visible_operators(payload)),
-                    len([key for key in ("python_module", "python_module_gui") if key in payload]),
-                    common.api_doc.DELETED_EXIT_KEY))
+                    len([key for key in (common.api_doc.API_DOC_MODULE_KEY,) if key in payload]),
+                    common.api_doc.API_DOC_MODULE_KEY, common.api_doc.DELETED_EXIT_KEY))
     return 0, lines
 
 

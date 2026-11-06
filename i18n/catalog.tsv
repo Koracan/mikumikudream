@@ -283,6 +283,8 @@ readme.contents.mcp	en	  mcp/                            the agent front end tha
 readme.contents.mcp	zh	  mcp/                            随包的 agent 前端（包装程序 + 两个 shim）：把这个目录放进 PATH，见下面那一节
 readme.contents.python	en	  CPython %cpython                the official embeddable runtime: python3XX.dll in the root, the standard library and ._pth in python/
 readme.contents.python	zh	  CPython %cpython                官方 embeddable 运行时：python3XX.dll 在根目录，标准库与 ._pth 在 python/
+readme.contents.python_scripts	en	  python_scripts/                 the built-in scripts that ship with the package: the menu rows point at them by file
+readme.contents.python_scripts	zh	  python_scripts/                 随包的内置脚本：菜单行按文件指向它们
 readme.contents.qt	en	  Qt %qt                      the runtime is in the root, the plugins in platforms/ styles/ imageformats/ generic/ tls/ networkinformation/
 readme.contents.qt	zh	  Qt %qt                     运行库在根目录，插件在 platforms/ styles/ imageformats/ generic/ tls/ networkinformation/
 readme.control_port.doc	en	  the wire protocol itself is written up in the document that ships inside the package: docs/CONTROL-PORT.md (how to find the port number, the shape of one exchange, every request and response field).

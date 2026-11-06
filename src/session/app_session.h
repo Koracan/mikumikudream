@@ -512,8 +512,6 @@ class AppSession : public mmdm::Session {
     //   模型"（每一份的号与身份、每一份自己的编辑版本、模型数、装载代数）——那张表读的正是它们，所以一份模型
     //   动一下，这一整版就作废；一次装配仍然只拼一次。
     const RowModel &the_row_model() const;
-    //   那一份行模型是第几次拼出来的（命中不换号，真拼一次才换）：读者靠它认出手里那一份是不是还站着。
-    long long the_row_model_version() const;
     //   当前模型就是选择里那一格；会话里一份模型也没有时 present=false（0 不冒充"没有"）。
     CurrentModel current_model() const;
     //   当前模型那一份 reference（工程里写下的那一段，或者读进来的那个文件）。

@@ -30,11 +30,6 @@ const RowModel &AppSession::the_row_model() const {
     return slot == nullptr ? kNoRows : slot->rows;
 }
 
-long long AppSession::the_row_model_version() const {
-    const SessionCache::RowModelSlot *slot = the_row_model_slot();
-    return slot == nullptr ? -1 : slot->version;
-}
-
 AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const std::string &action) {
     RowIdentity identity;
     if (!parse_row_identity(row, &identity)) {
