@@ -2,6 +2,7 @@
 
 #include "cpu_render/display_options.h"
 #include "operators/interaction_context.h"
+#include "session/app_export.h"
 #include "session/app_state.h"
 #include "session/file_dialogs.h"
 #include "session/gizmo_session.h"
@@ -17,6 +18,7 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -138,31 +140,6 @@ struct AppViewCamera {
     std::string picking_camera_sha256;
     std::string scene_camera_sha256;
     bool cameras_matched = false;
-};
-
-struct AppExportProgress {
-    bool frame_kind = true;
-    long long done = 0;
-    long long total = 0;
-    std::string stage;
-    long long step = 0;
-    long long steps = 0;
-};
-
-struct AppExportProgressReport {
-    long long frame_events = 0;
-    long long frame_first = 0;
-    long long frame_done = 0;
-    long long frame_total = 0;
-    bool frame_per_frame = true;
-    bool frame_monotone = true;
-    long long stage_events = 0;
-    std::string stage;
-    long long stage_step = 0;
-    long long stage_steps = 0;
-    long long callback_errors = 0;
-    std::string callback_error;
-    long long pumps = 0;
 };
 
 struct AppIkGraph {
@@ -408,7 +385,6 @@ struct AppOutcome {
 
     bool export_attempted = false;
     bool export_ok = false;
-    bool export_ran_operator = false;
     //   这一次导出点名的是哪一份模型（下标 + 身份）：产物与这一格说的是同一份。
     std::size_t export_model = 0;
     std::string export_model_identity;
@@ -418,14 +394,11 @@ struct AppOutcome {
     std::size_t export_motion_bytes = 0;
     std::string export_motion_sha256;
     std::string export_scratch;
-    std::size_t export_operator_lines = 0;
     std::string export_product_path;
     std::size_t export_product_bytes = 0;
     std::string export_product_sha256;
     std::string export_problem;
     AppExportProgressReport export_progress;
-    bool export_cancelled = false;
-    long long export_cancel_frame = 0;
     std::string product_summary;
 
     std::string help_payload;
@@ -513,12 +486,13 @@ class AppSession : public mmdm::Session {
 
     FileDialogResult ask_the_user_for_a_path(FileDialogKind kind);
     AppOutcome open_request(const TimelineRequest &request, const std::string &action = std::string());
-    using ExportProgressCallback = std::function<void(const AppExportProgress &)>;
-    void set_export_progress_callback(ExportProgressCallback callback);
-    void set_event_loop_pump(std::function<void()> pump);
     //  换人那一声是一条单向通知：听见的人清自己手里那一份，会话不留听者的身份，也不替谁比较新旧两层。
     void listen_for_the_project_changed(std::function<void()> listener);
-    bool export_in_progress() const { return export_in_progress_; }
+    //  这一跑有没有一次导出还开着（取消过的那一次也算：烘焙要走完自己的最后那一帧，读数才说 finished）。
+    bool export_in_progress() const;
+    //  导出的读数：一次只读快照，不写会话的任何一格。
+    AppExportProgressReport export_progress() const;
+    //  端口那一侧杀掉一个请求时顺手落的那一下：它只把作业的旗子立起来，不装任何产物。
     void request_export_cancel();
     AppOutcome mouse_op(const GizmoOp &op, ViewportSite site, const std::string &action = std::string());
     //   视口那条指针 / 键盘输入路：一次点击、一次移动、一次松开各是一条（不攒成一个 GizmoOp）。
@@ -774,6 +748,11 @@ class AppSession : public mmdm::Session {
     AppOutcome do_export_baked_vmd(std::size_t model, const std::string &resolved, const std::string &action,
                                    const FileDialogResult &origin);
     AppOutcome do_export_camera(const std::string &resolved, const std::string &action);
+    //  作业的收尸与放手：走完的线程从表里摘掉；收尾时把表里剩下的都标成放弃并取消，再一个个 join。
+    void reap_the_export_jobs() const;
+    //  读数的那一份快照本身：不经过判据钩子（发起那一次自己读自己的读数，按住它会把自己锁死）。
+    AppExportProgressReport export_progress_snapshot() const;
+    void abandon_the_export_jobs();
     std::string suggested_export_name(std::size_t model) const;
     std::string reevaluate_at_the_live_frame();
     void reevaluate_after_edit(AppOutcome *outcome);
@@ -858,10 +837,11 @@ class AppSession : public mmdm::Session {
         ViewPointerButton button = ViewPointerButton::Other;
         float x = 0.0f, y = 0.0f;
     } nav_drag_;
-    ExportProgressCallback export_progress_callback_;
-    std::function<void()> pump_;
-    bool export_in_progress_ = false;
-    std::atomic<bool> export_cancel_requested_{false};
+    //  这一次导出的读数与它的线程表：活作业那一份，和作业放手之后留下的上一份，都只在这三格里。
+    mutable std::mutex export_mutex_;
+    mutable std::shared_ptr<AppExportMailbox> export_last_;
+    mutable std::vector<std::shared_ptr<AppExportJob>> export_jobs_;
+    mutable bool export_hold_taken_ = false;
     AppViewFlags views_;
     ViewportScene handed_batch_;
     bool has_handed_batch_ = false;

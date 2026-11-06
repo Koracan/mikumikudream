@@ -157,5 +157,31 @@ std::string handles_json(const std::string &surface, const AppGizmoReading &answ
     return "{" + body + "}";
 }
 
+std::string export_progress_json(const std::string &surface, const AppExportProgressReport &progress) {
+    std::string body = field("surface", json::quote(surface));
+    body = joined(body, field("running", truth(progress.running())));
+    body = joined(body, field("started", truth(progress.started)));
+    body = joined(body, field("finished", truth(progress.finished)));
+    body = joined(body, field("ok", truth(progress.ok)));
+    body = joined(body, field("cancelled", truth(progress.cancelled)));
+    body = joined(body, field("frames", json::integer(progress.frame_events)));
+    body = joined(body, field("frame_first", json::integer(progress.frame_first)));
+    body = joined(body, field("frame_last", json::integer(progress.frame_done)));
+    body = joined(body, field("frame_total", json::integer(progress.frame_total)));
+    body = joined(body, field("per_frame", truth(progress.frame_per_frame)));
+    body = joined(body, field("monotone", truth(progress.frame_monotone)));
+    body = joined(body, field("stages", json::integer(progress.stage_events)));
+    body = joined(body, field("stage", json::quote(progress.stage)));
+    body = joined(body, field("stage_step", json::integer(progress.stage_step)));
+    body = joined(body, field("stage_steps", json::integer(progress.stage_steps)));
+    body = joined(body, field("cancel_frame", json::integer(progress.cancel_frame)));
+    body = joined(body, field("product", json::quote(progress.product_path)));
+    body = joined(body, field("bytes", json::integer(progress.product_bytes)));
+    body = joined(body, field("sha256", json::quote(progress.product_sha256)));
+    body = joined(body, field("scratch", json::quote(progress.scratch)));
+    body = joined(body, field("problem", json::quote(progress.problem)));
+    return "{" + body + "}";
+}
+
 }
 }

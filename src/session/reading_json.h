@@ -5,6 +5,7 @@
 namespace mmdm {
 namespace session {
 
+struct AppExportProgressReport;
 struct AppProperties;
 struct AppStatus;
 struct AppTimeline;
@@ -15,6 +16,7 @@ std::string timeline_json(const std::string &surface, const AppTimeline &timelin
 std::string properties_json(const std::string &surface, const AppProperties &properties);
 std::string status_json(const std::string &surface, const AppStatus &status);
 std::string handles_json(const std::string &surface, const AppGizmoReading &reading);
+std::string export_progress_json(const std::string &surface, const AppExportProgressReport &progress);
 
 }
 }

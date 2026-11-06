@@ -43,7 +43,7 @@ const session::AppSession &the_session_this_call_reads(const ReadingContext &tic
 const char *const kStateReadingName = "state";
 const char *const kRowModelReadingName = "row_model";
 const char *const kTimelineReadingName = "timeline";
-const char *const kExportJobReadingName = "export_job";
+const char *const kExportProgressReadingName = "export_progress";
 const char *const kHandlesReadingName = "handles";
 const char *const kPropertiesReadingName = "properties";
 const char *const kStatusReadingName = "status";

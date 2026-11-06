@@ -38,22 +38,22 @@ OperatorResult run_timeline(ReadingContext &ticket, const Params &, const std::s
     return result;
 }
 
-OperatorResult run_export_job(ReadingContext &ticket, const Params &, const std::string &surface) {
+OperatorResult run_export_progress(ReadingContext &ticket, const Params &, const std::string &surface) {
     AppSession &session = the_session_read(ticket);
-    const bool running = session.export_in_progress();
-    SwitchCells cells;
-    cells.cells = {{"running", running}};
+    const AppExportProgressReport progress = session.export_progress();
     OperatorResult result;
+    if (!progress.started) {
+        result.refuse("export_progress: refusing: no export has been started in this session, so there is no"
+                      " progress of one to read; nothing was read and nothing was written");
+        return result;
+    }
     result.ok = true;
-    result.answer =
-        OperatorAnswer::of_switches(std::make_shared<const SwitchCells>(std::move(cells)), [surface, running]() {
-            return std::string("{\"surface\":") + json::quote(surface) +
-                   ",\"running\":" + (running ? "true" : "false") + "}";
-        });
-    result.log.assign(1, log_line(LogLevel::Ok, std::string("export_job: ") +
-                                                    (running ? "an export job is running on this session"
-                                                             : "no export job is running on this session") +
-                                                    "; this is a reading: not one accounting line was written"));
+    result.answer = OperatorAnswer::of_export_progress(
+        std::make_shared<const AppExportProgressReport>(progress),
+        [progress, surface]() { return export_progress_json(surface, progress); });
+    result.log.assign(1, log_line(LogLevel::Ok,
+                                  std::string("export_progress: ") + export_progress_text(progress) +
+                                      "; this is a reading: not one accounting line was written"));
     return result;
 }
 
@@ -121,7 +121,7 @@ OperatorResult run_status(ReadingContext &ticket, const Params &, const std::str
     return result;
 }
 
-//  这五条读的都是窗口每一拍要的那几格，所以它们是 Internal：有名字、有参数表（一个参数都没有）、有答案形状，
+//  这几条读的都是窗口每一拍要的那几格，所以它们是 Internal：有名字、有参数表（一个参数都没有）、有答案形状，
 //  但不进承诺那一份清单。一条读数一个答案，一台"什么都答"的快照读数不存在。
 Operator a_reading(const char *name, AnswerShape shape, const char *summary,
                    OperatorResult (*run)(ReadingContext &, const Params &, const std::string &)) {
@@ -141,11 +141,14 @@ std::vector<Operator> reading_operators() {
                   " right edge the time view is drawn to. The time view mounts on these two cells; nothing here"
                   " assembles a picture or moves the cursor",
                   &run_timeline),
-        a_reading("export_job", AnswerShape::Switches,
-                  "the export job this session runs, read now: whether one is running at all (the one cell the"
-                  " window's progress row reads). The frames, the stage and the product of that job are the job's own"
-                  " reading, not this one's",
-                  &run_export_job),
+        a_reading("export_progress", AnswerShape::ExportProgress,
+                  "where the export this session is running (or the one it ran last) stands, read now: whether one is"
+                  " running at all, the frames delivered (+1 per frame, monotonically non-decreasing), the stage it is"
+                  " inside, whether it has finished, was cancelled or failed, the product path with its byte count and"
+                  " sha256 once one landed, the temporary directory, and the problem when it did not. It writes"
+                  " nothing, and the window's progress row is written from this one answer. With no export started in"
+                  " this session it is refused by name",
+                  &run_export_progress),
         a_reading("handles", AnswerShape::Handles,
                   "the gizmo layer's whole reading of this call's viewport, read now: the handles it draws over the"
                   " selection (which families, the screen-space geometry of each family - its pivot, the viewport it"

@@ -114,6 +114,52 @@ def one_step(proc, index):
             return step
     raise AssertionError("the probe printed no [STEP] line for op #%d:\n%s" % (index, text_of(proc)))
 
+
+#  导出的读数那两行：[PROGRESS] 是每一步采到的那一份，[EXPORT] 是脚本跑完之后顶层等待把这一跑最后一次
+#  导出结算下来的那一份。两行同形：它们是同一条读数的两个读者。
+EXPORT_READING = re.compile(
+    r"^\[(?P<kind>PROGRESS|EXPORT)\] window op (?P<index>\d+) op_ms=-?\d+ "
+    r"started=(?P<started>[01]) finished=(?P<finished>[01]) ok=(?P<ok>[01]) cancelled=(?P<cancelled>[01]) "
+    r"frames=(?P<frames>-?\d+) frame_first=(?P<frame_first>-?\d+) frame_last=(?P<frame_last>-?\d+) "
+    r"frame_total=(?P<frame_total>-?\d+) per_frame=(?P<per_frame>[01]) monotone=(?P<monotone>[01]) "
+    r"stages=(?P<stages>-?\d+) stage=(?P<stage>\S+) stage_step=(?P<stage_step>-?\d+)/(?P<stage_steps>-?\d+) "
+    r"cancel_frame=(?P<cancel_frame>-?\d+) product=(?P<product>\S+) product_bytes=(?P<product_bytes>-?\d+) "
+    r"product_sha256=(?P<product_sha256>\S+) scratch=(?P<scratch>\S+) problem='(?P<problem>.*)' "
+    r"polls=(?P<polls>-?\d+) frame_samples=(?P<frame_samples>\S+) sampled_monotone=(?P<sampled_monotone>[01]) "
+    r"widget_seen=(?P<widget_seen>[01]) widget_visible_during=(?P<widget_visible_during>[01]) "
+    r"widget_ahead_max=(?P<widget_ahead_max>-?\d+) widget_behind_max=(?P<widget_behind_max>-?\d+) "
+    r"widget_low=(?P<widget_low>-?\d+) widget_high=(?P<widget_high>-?\d+) widget_value=(?P<widget_value>-?\d+) "
+    r"widget_max=(?P<widget_max>-?\d+) widget_found=(?P<widget_found>[01]) widget_text='(?P<widget_text>.*)' "
+    r"widget_during_text='(?P<widget_during_text>.*)'$")
+
+
+def export_readings(proc, index=None, kind=None):
+    """这一跑印出来的读数行（按步号与种类过滤，最新的一条在后面）。"""
+    found = []
+    for line in (proc.stdout or "").splitlines():
+        match = EXPORT_READING.match(line.strip())
+        if match is None:
+            continue
+        fields = match.groupdict()
+        if kind is not None and fields["kind"] != kind:
+            continue
+        if index is not None and int(fields["index"]) != int(index):
+            continue
+        found.append(fields)
+    return found
+
+
+def export_reading(proc, kind="EXPORT"):
+    found = export_readings(proc, kind=kind)
+    if not found:
+        raise AssertionError("the probe printed no [%s] line: the export's own reading is where its accounting is"
+                             " now\n%s" % (kind, tail(text_of(proc), 2000)))
+    return found[-1]
+
+
+def steps_named(proc, name):
+    return [step for step in steps(proc) if step["op"].split(" ")[0] == name]
+
 SCRATCH_PREFIX = "mmdm-export-baked-vmd-"
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 SYSTEM_CODE = re.compile(r"(system error code|Win32 error|win32 error|errno)[^0-9]{0,4}\d+")
@@ -692,9 +738,13 @@ def release(token):
 
 
 def locked_product_verdict(proc, blob, product, reference_sha):
-    normalized = blob.replace(os.sep, "/")
-    step = steps(types.SimpleNamespace(stdout=blob))[-1]
-    if step["ok"] == "1":
+    readings = export_readings(types.SimpleNamespace(stdout=blob), kind="EXPORT")
+    if not readings:
+        return {"ok": False, "why": "the probe printed no [EXPORT] line: the export's own reading is where its"
+                                    " verdict lives now, and without it this criterion judges nothing"}
+    reading = readings[-1]
+    normalized = reading["problem"].replace(os.sep, "/")
+    if reading["ok"] == "1":
         if not os.path.isfile(product):
             return {"ok": False, "why": "it reported green, but that product is not on disk: %r" % product}
         try:
@@ -705,13 +755,13 @@ def locked_product_verdict(proc, blob, product, reference_sha):
             return {"ok": True, "why": "it still succeeded, and the bytes are identical to the reference"}
         return {"ok": False, "why": "it reported green, but the copy on disk differs from the reference: %r" % product}
     reasons = []
-    if step["status"] != "refused":
-        reasons.append("the export did not refuse the held-open target (status %r): %s" % (step["status"], step["raw"]))
+    if reading["finished"] != "1":
+        reasons.append("the export's reading never said it had finished: %r" % (reading,))
     if product.replace(os.sep, "/") not in normalized:
-        reasons.append("the naming text does not carry that file: %r" % product)
-    if not SYSTEM_CODE.search(blob):
+        reasons.append("the reading's naming text does not carry that file: %r" % product)
+    if not SYSTEM_CODE.search(reading["problem"]):
         reasons.append("no reason from the system layer was given (error code / errno)")
-    if "renaming the temporary file into the product" not in blob:
+    if "renaming the temporary file into the product" not in reading["problem"]:
         reasons.append("it did not name the step 'renaming the temporary file into the product'")
     if os.path.isfile(product) and os.path.getsize(product) != 0:
         reasons.append("the file that was held open is no longer the one that was there: %r" % product)

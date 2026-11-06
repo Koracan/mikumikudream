@@ -52,7 +52,7 @@ import fixture_bytes  # noqa: E402
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 from door_support import door  # noqa: E402
-from control_port_support import run_code  # noqa: E402
+from control_port_support import run_code, wait_for_the_export  # noqa: E402
 
 import tmp_root  # noqa: E402
 
@@ -318,6 +318,7 @@ class TheMorphWeightCanBeWritten(unittest.TestCase):
         baked = work("baked.vmd")
         exported = self.ask(port, "export_baked_vmd", path=baked)
         self.assertTrue(exported["ok"], "the export was refused: %r" % (exported.get("text"),))
+        wait_for_the_export(port)
         keys = morph_keys_of(baked)
         self.assertEqual(len(keys), len(rows),
                          "the baked product carries %d morph key(s) where the motion holds %d (%r): the morph section"

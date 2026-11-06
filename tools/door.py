@@ -29,5 +29,11 @@ def door_lines(model, motion=None):
                    for name, params in door(model, motion))
 
 
+def wait_for_the_export():
+    """The line a script writes after it starts an export: the product lands when the reading says finished,
+    which is a decidable event and not a duration."""
+    return "while not mmdm.invoke_operator('export_progress')['data'].get('finished'): pass\n"
+
+
 def _params(params):
     return "".join(", %s=%r" % (key, value) for key, value in sorted(params.items()))

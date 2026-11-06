@@ -10,6 +10,7 @@
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QEventLoop>
+#include <QtCore/QTimer>
 #include <QtCore/QString>
 
 #include <cstdint>
@@ -26,7 +27,7 @@ namespace {
 //  跟上那一半自己读的那几条：它们一格都不改会话，所以它们自己不再引发第二次跟上 —— 在读数里再读会绕回自己。
 bool a_catch_up_reading(const std::string &name) {
     return name == kStateReadingName || name == kRowModelReadingName || name == kTimelineReadingName ||
-           name == kExportJobReadingName || name == kHandlesReadingName || name == kPropertiesReadingName ||
+           name == kExportProgressReadingName || name == kHandlesReadingName || name == kPropertiesReadingName ||
            name == kStatusReadingName || name == kDisplaySwitchesOperatorName || name == kPanelSwitchesOperatorName ||
            name == kPlaybackOperatorName;
 }
@@ -55,9 +56,9 @@ bool MainWindow::the_playback_running() const {
 }
 
 bool MainWindow::the_export_job_is_running() const {
-    const OperatorAnswer answer = the_reading_answer(host_, kExportJobReadingName, kTheWindowSurface);
-    bool running = false;
-    return answer.switches() != nullptr && answer.switches()->the_cell("running", &running) && running;
+    const OperatorAnswer answer = the_reading_answer(host_, kExportProgressReadingName, kTheWindowSurface);
+    const session::AppExportProgressReport *progress = answer.export_progress();
+    return progress != nullptr && progress->running();
 }
 
 void MainWindow::note_the_call(const mmdm::OperatorCallEvent &the_call) {
@@ -77,7 +78,8 @@ void MainWindow::note_the_call(const mmdm::OperatorCallEvent &the_call) {
     //  菜单、状态行与面板整片再写一遍。
     if (the_call.name == kBeatOperatorName)
         return;
-    if ((the_call.status == mmdm::CallStatus::Ran && !the_call.readonly) || the_progress_cell_is_lit())
+    if ((the_call.status == mmdm::CallStatus::Ran && !the_call.readonly) || the_progress_cell_is_lit() ||
+        the_export_job_is_running())
         refresh_the_widgets();
 }
 
@@ -125,11 +127,11 @@ void MainWindow::refresh_the_widgets() {
     the_properties_answer_ = the_reading_answer(host_, kPropertiesReadingName, kTheWindowSurface);
     const OperatorAnswer status_answer = the_reading_answer(host_, kStatusReadingName, kTheWindowSurface);
     const bool the_time_view_is_this_windows = attach_the_time_view(*state, *rows, *timeline);
-    const bool the_export_job_runs = the_export_job_is_running();
     the_title_follows_the_save_point(*state);
     write_the_session_status_line(*state, status_answer);
     sync_menu_states(*state, *display, *panels);
     apply_view_flags(*panels);
+    const bool the_export_job_runs = write_the_progress_cell();
     if (progress_ != nullptr && !the_export_job_runs)
         progress_->setVisible(false);
     if (progress_cancel_ != nullptr && !the_export_job_runs)

@@ -1,8 +1,10 @@
 #include "core/env.h"
 
 #include <QtCore/QByteArray>
+#include <QtCore/QCoreApplication>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QEventLoop>
+#include <QtCore/QThread>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtCore/QPoint>
@@ -427,13 +429,14 @@ void print_console_evidence(const mmdm::gui::MainWindow &window, std::size_t ind
 }
 }
 namespace {
-struct ProgressInstrument {
-    long long ticks = 0;
-    QTimer timer;
-    QElapsedTimer clock;
-    std::vector<mmdm::session::AppExportProgress> events;
-    long long first_event_ms = 0;
-    long long last_event_ms = 0;
+//  One export's instrument: the reading sampled while the probe waits, and the progress cell as it was
+//  written, read after each write has happened (the probe reports facts; the tests judge them).
+struct ExportInstrument {
+    static constexpr long long kEverySample = 8;
+    long long polls = 0;
+    std::vector<long long> frames;
+    bool monotone = true;
+    long long last_frame = -1;
     bool widget_seen = false;
     bool widget_visible_during = false;
     int widget_value = 0;
@@ -442,24 +445,16 @@ struct ProgressInstrument {
     int widget_high = 0;
     long long widget_ahead_max = 0;
     long long widget_behind_max = 0;
-    std::string widget_text;
-    long long frames = 0;
-    long long frame_first = 0;
-    long long frame_last = 0;
-    long long frame_total = 0;
-    bool per_frame = true;
-    bool monotone = true;
-    long long stages = 0;
-    std::string stage;
-    long long stage_step = 0;
-    long long stage_steps = 0;
-    std::vector<long long> sequence;
+    std::string widget_during_text;
+    //  The step that started the export whose reading the top-level wait settles.
+    std::size_t the_export_step = 0;
+    bool an_export_was_started = false;
 
     void reset() {
-        ticks = 0;
-        events.clear();
-        first_event_ms = 0;
-        last_event_ms = 0;
+        polls = 0;
+        frames.clear();
+        monotone = true;
+        last_frame = -1;
         widget_seen = false;
         widget_visible_during = false;
         widget_value = 0;
@@ -468,126 +463,117 @@ struct ProgressInstrument {
         widget_high = 0;
         widget_ahead_max = 0;
         widget_behind_max = 0;
-        widget_text.clear();
-        frames = 0;
-        frame_first = 0;
-        frame_last = 0;
-        frame_total = 0;
-        per_frame = true;
-        monotone = true;
-        stages = 0;
-        stage.clear();
-        stage_step = 0;
-        stage_steps = 0;
-        sequence.clear();
+        widget_during_text.clear();
     }
-    void arm() {
-        clock.start();
-        timer.start();
+    void sample(const mmdm::session::AppExportProgressReport &reading) {
+        ++polls;
+        if (reading.frame_done < last_frame)
+            monotone = false;
+        last_frame = reading.frame_done;
+        if (polls % kEverySample == 1 || reading.finished)
+            frames.push_back(reading.frame_done);
     }
-    void disarm() { timer.stop(); }
-    long long op_ms() const { return clock.elapsed(); }
-    void observe(const mmdm::session::AppExportProgress &event, const mmdm::gui::MainWindow &window) {
-        if (events.empty())
-            first_event_ms = clock.elapsed();
-        last_event_ms = clock.elapsed();
-        events.push_back(event);
-        if (event.frame_kind) {
-            if (frames == 0)
-                frame_first = event.done;
-            else {
-                if (event.done < frame_last)
-                    monotone = false;
-                if (event.done != frame_last + 1)
-                    per_frame = false;
-            }
-            ++frames;
-            frame_last = event.done;
-            frame_total = event.total;
-            sequence.push_back(event.done);
-        } else {
-            ++stages;
-            stage = event.stage;
-            stage_step = event.step;
-            stage_steps = event.steps;
-        }
+    void observe(const mmdm::session::AppExportProgressReport &reading, const mmdm::gui::MainWindow &window) {
         const mmdm::gui::MainWindow::ExportProgressFeedback feedback = window.export_progress_feedback();
-        if (feedback.widget_writes > 0) {
-            if (!widget_seen)
-                widget_low = feedback.widget_value;
-            widget_seen = true;
-            widget_value = feedback.widget_value;
-            widget_max = feedback.widget_max;
-            widget_text = feedback.widget_text.toStdString();
-            widget_visible_during = widget_visible_during || feedback.widget_visible;
-            if (event.frame_kind) {
-                const long long ahead = static_cast<long long>(feedback.widget_value) - event.done;
-                const long long behind = event.done - static_cast<long long>(feedback.widget_value);
-                if (ahead > widget_ahead_max)
-                    widget_ahead_max = ahead;
-                if (behind > widget_behind_max)
-                    widget_behind_max = behind;
-                if (feedback.widget_value < widget_low)
-                    widget_low = feedback.widget_value;
-                if (feedback.widget_value > widget_high)
-                    widget_high = feedback.widget_value;
-            }
-        }
+        if (feedback.widget_writes == 0)
+            return;
+        if (!widget_seen)
+            widget_low = feedback.widget_value;
+        widget_seen = true;
+        widget_value = feedback.widget_value;
+        widget_max = feedback.widget_max;
+        widget_during_text = feedback.widget_text.toStdString();
+        widget_visible_during = widget_visible_during || feedback.widget_visible;
+        const long long ahead = static_cast<long long>(feedback.widget_value) - reading.frame_done;
+        const long long behind = reading.frame_done - static_cast<long long>(feedback.widget_value);
+        if (ahead > widget_ahead_max)
+            widget_ahead_max = ahead;
+        if (behind > widget_behind_max)
+            widget_behind_max = behind;
+        if (feedback.widget_value < widget_low)
+            widget_low = feedback.widget_value;
+        if (feedback.widget_value > widget_high)
+            widget_high = feedback.widget_value;
     }
 };
 
-void print_progress_evidence(const mmdm::gui::MainWindow &window, const mmdm::session::AppOutcome &outcome,
-                             std::size_t index, long long op_ms, const ProgressInstrument &instrument) {
-    const std::vector<long long> &sequence = instrument.sequence;
-    std::string seq_text;
-    const std::size_t n = sequence.size();
+std::string the_frame_samples(const std::vector<long long> &samples) {
+    if (samples.empty())
+        return "-";
+    std::string text;
+    const std::size_t n = samples.size();
     for (std::size_t k = 0; k < n; ++k) {
         bool take = n <= 64;
         if (!take) {
             const std::size_t stride = n / 8 == 0 ? 1 : n / 8;
-            take = k < 4 || k + 4 >= n || (stride != 0 && k % stride == 0);
+            take = k < 4 || k + 4 >= n || k % stride == 0;
         }
         if (!take)
             continue;
-        if (!seq_text.empty())
-            seq_text += ",";
-        seq_text += std::to_string(sequence[k]);
+        if (!text.empty())
+            text += ",";
+        text += std::to_string(samples[k]);
     }
-    if (!n)
-        seq_text = "-";
-    if (n > 64)
-        seq_text = seq_text + ",…(" + std::to_string(n) + " lines)";
+    return text;
+}
 
+//  One line per sample: the reading's own cells and what the progress cell holds next to them.
+void print_the_export_reading(const char *kind, const mmdm::gui::MainWindow &window, std::size_t index, long long op_ms,
+                              const mmdm::session::AppExportProgressReport &reading,
+                              const ExportInstrument &instrument) {
     const mmdm::gui::MainWindow::ExportProgressFeedback feedback = window.export_progress_feedback();
-    const std::string live_widget_text = feedback.widget_text.toStdString();
-    const mmdm::session::AppExportProgressReport &report = outcome.export_progress;
     std::printf(
-        "[PROGRESS] window op %d ticks=%lld op_ms=%lld events=%zu frames=%lld frame_first=%lld "
-        "frame_last=%lld frame_total=%lld per_frame=%d monotone=%d stages=%lld stage=%s "
-        "stage_step=%lld/%lld first_event_ms=%lld last_event_ms=%lld seq=%s "
-        "widget_seen=%d widget_visible_during=%d widget_ahead_max=%lld widget_behind_max=%lld "
-        "widget_low=%d widget_high=%d widget_during_value=%d "
-        "widget_during_max=%d widget_during_text='%s' widget_found=%d widget_value=%d "
-        "widget_max=%d widget_visible=%d widget_text='%s' feedback_wired=%d feedback_mode=%s "
-        "feedback_callbacks=%lld feedback_widget_writes=%lld feedback_thrown=%lld "
-        "session_frames=%lld session_first=%lld session_last=%lld session_total=%lld "
-        "session_per_frame=%d session_monotone=%d session_stages=%lld session_stage=%s "
-        "session_pumps=%lld session_callback_errors=%lld session_callback_error='%s'\n",
-        static_cast<int>(index), instrument.ticks, op_ms, instrument.events.size(), instrument.frames,
-        instrument.frame_first, instrument.frame_last, instrument.frame_total, instrument.per_frame ? 1 : 0,
-        instrument.monotone ? 1 : 0, instrument.stages, instrument.stage.empty() ? "-" : instrument.stage.c_str(),
-        instrument.stage_step, instrument.stage_steps, instrument.first_event_ms, instrument.last_event_ms,
-        seq_text.c_str(), instrument.widget_seen ? 1 : 0, instrument.widget_visible_during ? 1 : 0,
-        instrument.widget_ahead_max, instrument.widget_behind_max, instrument.widget_low, instrument.widget_high,
-        instrument.widget_value, instrument.widget_max, instrument.widget_text.c_str(), feedback.widget_found ? 1 : 0,
-        feedback.widget_value, feedback.widget_max, feedback.widget_visible ? 1 : 0, live_widget_text.c_str(),
-        feedback.wired ? 1 : 0, feedback.mode.c_str(), feedback.callbacks, feedback.widget_writes, feedback.thrown,
-        report.frame_events, report.frame_first, report.frame_done, report.frame_total, report.frame_per_frame ? 1 : 0,
-        report.frame_monotone ? 1 : 0, report.stage_events, report.stage.empty() ? "-" : report.stage.c_str(),
-        report.pumps, report.callback_errors, report.callback_error.empty() ? "-" : report.callback_error.c_str());
+        "[%s] window op %d op_ms=%lld started=%d finished=%d ok=%d cancelled=%d frames=%lld frame_first=%lld "
+        "frame_last=%lld frame_total=%lld per_frame=%d monotone=%d stages=%lld stage=%s stage_step=%lld/%lld "
+        "cancel_frame=%lld product=%s product_bytes=%lld product_sha256=%s scratch=%s problem='%s' "
+        "polls=%lld frame_samples=%s sampled_monotone=%d widget_seen=%d widget_visible_during=%d "
+        "widget_ahead_max=%lld widget_behind_max=%lld widget_low=%d widget_high=%d widget_value=%d widget_max=%d "
+        "widget_found=%d widget_text='%s' widget_during_text='%s'\n",
+        kind, static_cast<int>(index), op_ms, reading.started ? 1 : 0, reading.finished ? 1 : 0, reading.ok ? 1 : 0,
+        reading.cancelled ? 1 : 0, reading.frame_events, reading.frame_first, reading.frame_done, reading.frame_total,
+        reading.frame_per_frame ? 1 : 0, reading.frame_monotone ? 1 : 0, reading.stage_events,
+        reading.stage.empty() ? "-" : reading.stage.c_str(), reading.stage_step, reading.stage_steps,
+        reading.cancel_frame, reading.product_path.empty() ? "-" : reading.product_path.c_str(), reading.product_bytes,
+        reading.product_sha256.empty() ? "-" : reading.product_sha256.c_str(),
+        reading.scratch.empty() ? "-" : reading.scratch.c_str(),
+        reading.problem.empty() ? "-" : reading.problem.c_str(), instrument.polls,
+        the_frame_samples(instrument.frames).c_str(), instrument.monotone ? 1 : 0, instrument.widget_seen ? 1 : 0,
+        instrument.widget_visible_during ? 1 : 0, instrument.widget_ahead_max, instrument.widget_behind_max,
+        instrument.widget_low, instrument.widget_high, feedback.widget_value, feedback.widget_max,
+        feedback.widget_found ? 1 : 0, feedback.widget_text.toStdString().c_str(),
+        instrument.widget_during_text.c_str());
 }
 
 constexpr int kWindowProbeWaitMillis = 20000;
+
+//  After the script: the front end waits for the export it started, turning the Qt loop so the window's own
+//  progress cell keeps following the reading. The wait is bounded and the bound has a name.
+bool wait_for_the_export_to_finish(mmdm::gui::MainWindow &window, ExportInstrument *instrument) {
+    if (!instrument->an_export_was_started)
+        return true;
+    QElapsedTimer clock;
+    clock.start();
+    mmdm::session::AppExportProgressReport reading;
+    for (;;) {
+        reading = window.host().session().export_progress();
+        instrument->sample(reading);
+        if (!reading.started || reading.finished)
+            break;
+        if (clock.elapsed() >= kWindowProbeWaitMillis) {
+            std::fprintf(stderr,
+                         "[FAIL] gui window probe: the export did not finish within %d s; its reading says: %s\n",
+                         kWindowProbeWaitMillis / 1000, mmdm::session::export_progress_text(reading).c_str());
+            std::fflush(stderr);
+            return false;
+        }
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+        QThread::msleep(1);
+    }
+    window.refresh_the_widgets();
+    print_the_export_reading("EXPORT", window, instrument->the_export_step, 0, reading, *instrument);
+    std::fflush(stdout);
+    return true;
+}
 
 mmdm::gui::Viewport::ViewNavigationEvents the_navigation_events(mmdm::gui::MainWindow &window) {
     return window.viewport() != nullptr ? window.viewport()->view_navigation_events()
@@ -625,7 +611,7 @@ mmdm::session::AppOutcome the_step_of_the_answer(const std::string &name, const 
 //  一步的事实行只有这一份：脚本里每一条最外层调用都从这里印。
 StepReport print_the_facts_of_one_step(mmdm::gui::MainWindow &window, const TheReadings &reading, std::size_t index,
                                        const std::string &label, const mmdm::session::AppOutcome &outcome,
-                                       long long op_ms, const ProgressInstrument &instrument,
+                                       long long op_ms, ExportInstrument &instrument,
                                        const mmdm::gui::Viewport::ViewNavigationEvents &nav_before, bool headless,
                                        const mmdm::gui::RowMenu *row_menu = nullptr) {
     StepReport report;
@@ -645,7 +631,11 @@ StepReport print_the_facts_of_one_step(mmdm::gui::MainWindow &window, const TheR
                 viewport_identity(window).empty() ? "-" : viewport_identity(window).c_str(), vertices, indices,
                 picture.frame, mmdm::session::state_text_of(reading.state).c_str(),
                 upload_error.empty() ? "-" : upload_error.c_str(), outcome.message.c_str());
-    print_progress_evidence(window, outcome, index, op_ms, instrument);
+    print_the_export_reading("PROGRESS", window, index, op_ms, window.host().session().export_progress(), instrument);
+    if (outcome.ok && outcome.command == "export_baked_vmd") {
+        instrument.an_export_was_started = true;
+        instrument.the_export_step = index;
+    }
     {
         QStatusBar *bar = window.findChild<QStatusBar *>(QString::fromUtf8("mmdm_statusbar"));
         QString held = bar != nullptr ? bar->currentMessage() : QString();
@@ -711,7 +701,7 @@ struct ScriptArmReport {
 //  脚本那条输入：窗口那一条 Python 出口原样复用（binding 就是这扇窗口的 WindowSessionAccess），观测口只有一个，
 //  接在最外层、判词与同步缝之后 —— 所以脚本里每一条最外层调用都印出同一套事实行。
 bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const WindowScriptRequest &args, bool headless,
-                                       ProgressInstrument &instrument, std::size_t *calls_made, ScriptArmReport *arm) {
+                                       ExportInstrument &instrument, std::size_t *calls_made, ScriptArmReport *arm) {
     ScriptArmReport report;
     mmdm::gui::WindowSessionAccess binding(window.host(), std::string("script_entry"));
     std::printf("[INFO] gui window probe: the input of this run is one Python FILE (--script %s), run on this "
@@ -722,20 +712,18 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
     std::fflush(stdout);
     std::size_t index = 0;
     mmdm::gui::Viewport::ViewNavigationEvents nav_before = the_navigation_events(window);
-    instrument.reset();
-    instrument.arm();
     //  观察口就是口上的一个监听者：脚本里每一条最外层调用都从这里印出同一套事实行（内层那几条由最外层一起收）。
     struct TheScriptArm final : mmdm::OperatorCallListener {
         mmdm::gui::MainWindow &window;
         mmdm::gui::WindowSessionAccess &binding;
-        ProgressInstrument &instrument;
+        ExportInstrument &instrument;
         mmdm::gui::Viewport::ViewNavigationEvents &nav_before;
         std::size_t &index;
         ScriptArmReport &report;
         bool headless;
 
         TheScriptArm(mmdm::gui::MainWindow &the_window, mmdm::gui::WindowSessionAccess &the_binding,
-                     ProgressInstrument &the_instrument, mmdm::gui::Viewport::ViewNavigationEvents &the_nav_before,
+                     ExportInstrument &the_instrument, mmdm::gui::Viewport::ViewNavigationEvents &the_nav_before,
                      std::size_t &the_index, ScriptArmReport &the_report, bool the_headless)
             : window(the_window), binding(the_binding), instrument(the_instrument), nav_before(the_nav_before),
               index(the_index), report(the_report), headless(the_headless) {}
@@ -743,7 +731,6 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
         void note_the_call(const mmdm::OperatorCallEvent &the_call) override {
             if (the_call.depth != 1)
                 return;
-            instrument.disarm();
             //  这一步的答案照菜单行那一处收尾：判据那几族事实行读的是"窗口站在哪"那一份答案，而脚本的一次
             //  调用没有外层的 run_the_operator_call 替它把答案交给窗口 —— 不交，印出的就是一扇没被说过的窗口。
             //  答案自带这一次调用留下的那一份记录（它写下的话、点过的路径、挪过的相机、写回的那一笔）：
@@ -774,10 +761,6 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
             ++index;
             ++report.calls;
             nav_before = the_navigation_events(window);
-            //  进度那几格（first_event_ms / last_event_ms）要量的是"这一次调用期间"：印完这一条就把表重新起起来，
-            //  下一条最外层调用从这一刻量。
-            instrument.reset();
-            instrument.arm();
         }
     };
     TheScriptArm the_arm(window, binding, instrument, nav_before, index, report, headless);
@@ -785,8 +768,10 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
     const mmdm::OperatorDoor::ScriptAccess the_access(binding);
     const mmdm::ScriptReport script = binding.script_interpreter().run(args.script_source);
     mmdm::OperatorDoor::instance().stop_listening(the_arm);
-    instrument.disarm();
     std::fflush(stdout);
+    //  脚本跑完了才轮到这一跑的顶层等待：这扇窗口的进度格子由它自己的钟跟读数，探针只是把 Qt 循环转起来。
+    if (!wait_for_the_export_to_finish(window, &instrument))
+        report.failed = true;
     report.exit_code = script.exit_code;
     if (!script.ready) {
         std::fprintf(stderr, "[FAIL] %s\n", script.problem.c_str());
@@ -864,7 +849,7 @@ struct ThePointerArm final : mmdm::OperatorCallListener {
 //  这一跑把几次真实的指针输入交给视口控件（探针扮的是那台机器，不是算子那条路），交完之后器械自己经口点名
 //  一条 flush 再读一次那颗骨头的像素：画面只有常驻拍与点名两处换，器械要画面也算点名。
 bool hand_the_pointers_over(mmdm::gui::MainWindow &window, const WindowScriptRequest &args, QApplication &app,
-                            std::size_t &index, bool headless, ProgressInstrument &instrument) {
+                            std::size_t &index, bool headless, ExportInstrument &instrument) {
     if (args.pointers.empty())
         return false;
     mmdm::gui::Viewport *viewport = window.viewport();
@@ -1198,11 +1183,10 @@ int runWindowScript(const WindowScriptRequest &args, int argc, char **argv) {
         failed = true;
     }
 
-    ProgressInstrument instrument;
-    instrument.timer.setInterval(1);
-    QObject::connect(&instrument.timer, &QTimer::timeout, [&instrument]() { ++instrument.ticks; });
-    window.set_export_progress_observer(
-        [&instrument, &window](const mmdm::session::AppExportProgress &event) { instrument.observe(event, window); });
+    ExportInstrument instrument;
+    window.set_export_progress_observer([&instrument, &window](const session::AppExportProgressReport &reading) {
+        instrument.observe(reading, window);
+    });
 
     const int session_code = open_the_session_the_parameters_name(window, args);
     if (session_code != 0)

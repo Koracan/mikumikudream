@@ -27,6 +27,7 @@ class QPlainTextEdit;
 class QProgressBar;
 class QSplitter;
 class QStatusBar;
+class QTimer;
 class QToolButton;
 
 namespace mmdm {
@@ -45,6 +46,10 @@ struct KeyWidget {
 };
 
 const QVector<KeyWidget> &key_widgets();
+
+//  How often the window reads the export's progress while one is open: fine enough that a bake shorter
+//  than a blink still moves the bar frame by frame.
+constexpr int kTheProgressPollMillis = 1;
 
 //  这一扇窗口自己的前台名：控件那一半的读数不为某条调用答话，答案里写的就是这一串。
 extern const char *const kTheWindowSurface;
@@ -139,7 +144,7 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     void refresh_the_widgets();
     //  播放那一格：播放那条读数（写它的是 play_pause）交回来的那一格，控件不另读会话。
     bool the_playback_running() const;
-    //  导出作业在不在跑：export_job 那条读数交回来的那一格（进度格子亮没亮读的就是它）。
+    //  导出作业在不在跑：export_progress 那条读数答的 running 那一格（进度格子亮没亮、钟走不走读的就是它）。
     bool the_export_job_is_running() const;
     //  视口画手柄要的那一份：这一次跟上读回来的 handles 答案（控件只持上一次答案，一问一答都不新开）。
     const session::GizmoHandleDrawing *the_handles() const {
@@ -172,15 +177,13 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
 
     std::string live_widgets_json() const;
 
-    void set_export_progress_observer(std::function<void(const session::AppExportProgress &)> observer);
+    //  控件那一格的读者（探针）：每一次把读数写进进度条之后说一声，说出去的是它刚读到的那一份。
+    void set_export_progress_observer(std::function<void(const session::AppExportProgressReport &)> observer);
 
     struct ExportProgressFeedback {
-        bool wired = false;
-        std::string mode;
-        long long callbacks = 0;
+        long long polls = 0;
         long long widget_writes = 0;
         long long last_frame_drawn = 0;
-        long long thrown = 0;
         bool widget_found = false;
         int widget_value = 0;
         int widget_max = 0;
@@ -287,7 +290,9 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     QString the_window_title(const session::AppState &state) const;
     void the_title_follows_the_save_point(const session::AppState &state);
     void show_help_payload(const session::AppOutcome &outcome);
-    void on_export_progress(const session::AppExportProgress &event);
+    //  进度格子只有这一处写法：读一次 export_progress，写进度条与取消控件、起停那只钟，并说给探针听；
+    //  它答的就是刚才那一格里"作业还在跑"这件事，跟上那一半据此收起这一格。
+    bool write_the_progress_cell();
     //   上不上屏只问这一扇窗口现在看不看得见；装不装配与它无关。
     bool the_window_is_on_screen() const;
     //  项目换了（会话那一声单向通知）：这一扇窗口清掉自己手里那一份，日程交给宿主重新锚定。
@@ -338,9 +343,10 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     QProgressBar *progress_ = nullptr;
     QToolButton *progress_cancel_ = nullptr;
     int cancel_after_events_ = 0;
-    std::function<void(const session::AppExportProgress &)> export_progress_observer_;
+    bool cancel_injected_ = false;
+    QTimer *progress_timer_ = nullptr;
+    std::function<void(const session::AppExportProgressReport &)> export_progress_observer_;
     ExportProgressFeedback export_feedback_;
-    std::string export_progress_mode_;
     std::unique_ptr<StructureView> structure_;
     std::unique_ptr<PropertiesPanel> properties_;
     KeyDelivery last_key_delivery_;

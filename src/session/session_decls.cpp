@@ -793,9 +793,10 @@ const std::vector<SessionDecl> &session_decls() {
          session::kStepFrameRow},
         {"cancel_export",
          {},
-         "ask the export that is running to stop: it stops at the next frame boundary, installs nothing (the file"
-         " that was already there keeps its bytes) and the export's own verdict names where the cancel landed. With"
-         " no export running there is nothing to cancel, and the call is refused by name",
+         "ask the export that is running to stop: the worker notices at the next frame boundary, installs nothing"
+         " (the file that was already there keeps its bytes) and deletes its temporary directory as it winds down,"
+         " while the reading export_progress names where the cancel landed; the session is free for another export"
+         " right away. With no export running there is nothing to cancel, and the call is refused by name",
          SessionDeclKind::Action,
          /*readonly=*/false,
          "",

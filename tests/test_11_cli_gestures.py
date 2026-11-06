@@ -180,6 +180,8 @@ mmdm.invoke_operator("edit_pose", component="px", value=0.25)
 digest = mmdm.invoke_operator("digest", scope="edit_data", frame="None", start_frame="None",
                               preview="None")["data"]
 mmdm.invoke_operator("export_baked_vmd", path=product)
+while not mmdm.invoke_operator("export_progress")["data"].get("finished"):
+    pass
 print("DIGEST " + digest["digest_value"])
 print("PRODUCT %d" % os.path.getsize(product))
 print("SURFACE " + digest["surface"])

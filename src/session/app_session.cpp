@@ -447,7 +447,7 @@ AppSession::AppSession(HostFacts host) : host_(std::move(host)) {
     if (!start_the_project(&why))
         last_error_ = "the project this session starts on cannot be opened:" + why;
 }
-AppSession::~AppSession() = default;
+AppSession::~AppSession() { abandon_the_export_jobs(); }
 
 //   运行方式那三格由这一台宿主的形状推导：没有真窗口的一跑是离屏那一形（物理关、导出预览），没有窗的一跑
 //   连设备也不问（它自己的画布只兑现得了 cpu）。它是三格唯一的来源：出生与新建项目都问这一处，谁都不记

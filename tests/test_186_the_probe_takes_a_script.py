@@ -50,7 +50,7 @@ PROFILE = "none"
 #: 比的那些行：一步的 [STEP]，加上那六族各自的 print_*_evidence 行（结构视图 / 属性 / 帮助 / 控制台 / 视口 /
 #: 时间轴 / 像素），再加探针另外几条事实行。多比一条不是放宽，是收紧。
 FACT_TAGS = frozenset((
-    "STEP", "PROGRESS", "STATUS", "CONSOLE", "HELP", "HELP-PAYLOAD", "PHYSICS", "PROPS", "STRUCTURE",
+    "STEP", "PROGRESS", "EXPORT", "STATUS", "CONSOLE", "HELP", "HELP-PAYLOAD", "PHYSICS", "PROPS", "STRUCTURE",
     "GIZMO", "VIEWPORT", "TIMELINE", "TIMELINE-LIVE", "PIXELS", "NAV", "PIXEL-OF",
 ))
 
