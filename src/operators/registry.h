@@ -350,7 +350,7 @@ class OperatorDoor {
     bool session_written() const { return the_scope_.session_written; }
     //  这一次调用是谁在问：最近一层说得出的那条调用在借条上写的名字；没有作用域开着时是空的。
     const std::string &the_surface_of_this_call() const;
-    //  这一段脚本跑在哪一份绑定上：没有就对空（脚本里叫名字的那一处按名拒绝）。
+    //  这一段脚本跑在哪一份绑定上：这一段里叫名字的那一处从这里拿借条。
     SessionAccess *the_access_of_this_script() const;
     //  这一次最外层作用域的号：会话记下它那两份记录属于哪一次调用时读的就是这一格（0 = 没有作用域开着）。
     long long the_scope_of_this_call() const { return depth_ > 0 ? the_scope_number_ : 0; }
