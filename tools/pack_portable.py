@@ -117,8 +117,8 @@ def check_portable_build(exe_dir, cli_path):
 README_HEAD_KEYS = ("readme.intro", "readme.cli.lead", "readme.cli.help", "readme.cli.version",
                     "readme.cli.python_info", "readme.cli.data_dir")
 README_CONTENTS_KEYS = ("readme.contents.heading", "readme.contents.entry_points", "readme.contents.qt",
-                        "readme.contents.python", "readme.contents.crt", "readme.contents.licenses",
-                        "readme.contents.docs", "readme.contents.mcp",
+                        "readme.contents.python", "readme.contents.python_scripts", "readme.contents.crt",
+                        "readme.contents.licenses", "readme.contents.docs", "readme.contents.mcp",
                         "readme.contents.manifest")
 #: agent 那一面那一节（票 06）：位置在清单那一节**之后**、数据那一节之前（见 readme_text）。
 #: 它说两件事：包里那个客户端目录（mcp/）进 PATH，以及包里那两份文档复制到 skill 安装位置。
@@ -287,9 +287,10 @@ def api_exit(exe, qt_bin_dir=None, timeout=300):
         except ValueError as exc:
             return None, ["[FAIL] the output of %s --api-json is not JSON: %s" % (os.path.basename(exe), exc)]
         return payload, ["[OK] the machine-readable exit of the window program: %s --api-json (schema %s, %d operators,"
-                         " %d module block(s))"
+                         " %d module block(s), which can only be the %r block)"
                          % (os.path.basename(exe), payload.get("schema"), len(payload.get("operators") or []),
-                            len([key for key in ("python_module", "python_module_gui") if key in payload]))]
+                            len([key for key in (common.api_doc.API_DOC_MODULE_KEY,) if key in payload]),
+                            common.api_doc.API_DOC_MODULE_KEY)]
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
