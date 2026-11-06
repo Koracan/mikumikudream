@@ -13,6 +13,7 @@
 #include "session/session_action_door_internal.h"
 #include "session/session_state_json.h"
 
+#include <memory>
 #include <string>
 
 namespace mmdm {
@@ -53,6 +54,9 @@ OperatorResult the_answer(AppSession &session, const char *name, const AppOutcom
                                           (digest != nullptr && outcome.ok) ? digest : nullptr,
                                           (ik_graph != nullptr && outcome.ok) ? ik_graph : nullptr,
                                           (controller != nullptr && outcome.ok) ? controller : nullptr);
+    //  这一次调用在会话上留下的那一份（它写下的话、点过的路径、挪过的相机、写回的那一笔）跟着答案走：
+    //  读者不必再回去翻会话，答案自己就是那一次调用的记录。
+    result.record = std::make_shared<const AppOutcome>(outcome);
     return result;
 }
 
@@ -89,7 +93,13 @@ OperatorResult run_appearance(ReadingContext &ticket, const Params &params, cons
     AppSession &session = the_session(ticket);
     AppAppearance appearance;
     const AppOutcome outcome = session.appearance_command(&appearance, ticket.viewport);
-    return the_answer(session, "appearance", outcome, surface, nullptr, &appearance);
+    OperatorResult result = the_answer(session, "appearance", outcome, surface, nullptr, &appearance);
+    //  手里那一张画面按类型答：装配按哪一对像素、宽高比多少、试过没有、为什么没有，与它站哪一帧说的是同一张。
+    //  文本那一半就是这一次已经写下的那份机器 JSON，不为第二个读者再拼一遍。
+    const std::string text = result.data_json;
+    result.answer =
+        OperatorAnswer::of_appearance(std::make_shared<const AppAppearance>(appearance), [text]() { return text; });
+    return result;
 }
 
 //   The rows and the sentence come from session/model_usage_cells.h and from nowhere else: this row hands the
@@ -123,7 +133,12 @@ OperatorResult run_digest(ReadingContext &ticket, const Params &params, const st
     const AppOutcome outcome = session.digest_command(
         mmdm::param_text(params, "scope"), mmdm::param_text(params, "frame"), mmdm::param_text(params, "start_frame"),
         mmdm::param_text(params, "preview"), ticket.viewport, &digest);
-    return the_answer(session, "digest", outcome, surface, nullptr, nullptr, &digest);
+    OperatorResult result = the_answer(session, "digest", outcome, surface, nullptr, nullptr, &digest);
+    //  这一趟求出来的那一枚摘要按类型答（哪一段字节、值、帧、算了几份）：读者要一格就取一格，不必拆文本。
+    //  文本那一半就是这一次已经写下的那份机器 JSON。
+    const std::string text = result.data_json;
+    result.answer = OperatorAnswer::of_digest(std::make_shared<const AppDigest>(digest), [text]() { return text; });
+    return result;
 }
 
 OperatorResult run_ik_graph(ReadingContext &ticket, const Params &params, const std::string &surface) {

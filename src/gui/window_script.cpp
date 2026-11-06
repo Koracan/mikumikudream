@@ -30,7 +30,10 @@
 #include "gpu_render/viewport_rhi.h"
 #include "gui/control_port.h"
 #include "gui/interface_layer_operators.h"
+#include "gui/interface_reading_operators.h"
+#include "session/content_digest.h"
 #include "session/digest_sources.h"
+#include "session/session_state_json.h"
 #include "gui/platform_plugin.h"
 #include "gui/python_command.h"
 #include "gui/session_executor.h"
@@ -54,6 +57,60 @@ namespace main_detail {}
 }
 
 namespace {
+//  会话那一张行表里的两条读数：界面层那一份名单只报界面层注册的名字，这两条住在算子层。
+const char *const kAppearanceReadingName = "appearance";
+const char *const kDigestReadingName = "digest";
+
+//  这一跑问会话的每一处都从这里走：一条读数一次调用，答案按类型交回。谁要一格就取一格 —— 算子之外没有
+//  一处拿会话，也没有一处去拆答案的文本。
+struct TheReadings {
+    mmdm::session::AppState state;
+    mmdm::session::AppAppearance picture;
+    mmdm::session::AppProperties properties;
+    mmdm::session::AppGizmoReading gizmo;
+    std::string edit_digest;
+};
+
+mmdm::OperatorResult the_answer_of_a_reading(mmdm::SessionHost &host, mmdm::gui::WindowSessionAccess &binding,
+                                             const char *name, const mmdm::Params &params) {
+    mmdm::OperatorResult answer;
+    host.call(name, params, answer, binding.the_surface(), nullptr);
+    return answer;
+}
+
+//  驱动者的一次调用：口是唯一的地方，答案自带这一次调用留下的一切。
+mmdm::OperatorResult say_one_operator_call(mmdm::SessionHost &host, mmdm::gui::WindowSessionAccess &binding,
+                                           const std::string &name, const mmdm::Params &params) {
+    return the_answer_of_a_reading(host, binding, name.c_str(), params);
+}
+
+TheReadings read_the_session(mmdm::SessionHost &host, mmdm::gui::WindowSessionAccess &binding) {
+    TheReadings readings;
+    mmdm::OperatorResult answer = the_answer_of_a_reading(host, binding, mmdm::gui::kStateReadingName, mmdm::Params());
+    if (const mmdm::session::AppState *state = answer.answer.state())
+        readings.state = *state;
+    answer = the_answer_of_a_reading(host, binding, kAppearanceReadingName, mmdm::Params());
+    if (const mmdm::session::AppAppearance *picture = answer.answer.appearance())
+        readings.picture = *picture;
+    answer = the_answer_of_a_reading(host, binding, mmdm::gui::kPropertiesReadingName, mmdm::Params());
+    if (const mmdm::session::AppProperties *properties = answer.answer.properties())
+        readings.properties = *properties;
+    answer = the_answer_of_a_reading(host, binding, mmdm::gui::kHandlesReadingName, mmdm::Params());
+    if (const mmdm::session::AppGizmoReading *gizmo = answer.answer.handles())
+        readings.gizmo = *gizmo;
+    //  摘要那一条读的是"这一份会话此刻的字节"：帧、起帧与预览三格是钉子，探针交的就是它刚读到的那三格。
+    mmdm::Params digest;
+    digest["scope"] = mmdm::session::kDigestScopeEditData;
+    if (readings.state.frame >= 0)
+        digest["frame"] = std::to_string(readings.state.frame);
+    digest["start_frame"] = std::to_string(readings.state.start_frame);
+    digest["preview"] = readings.state.preview;
+    answer = the_answer_of_a_reading(host, binding, kDigestReadingName, digest);
+    if (const mmdm::session::AppDigest *reading = answer.answer.digest())
+        readings.edit_digest = reading->value;
+    return readings;
+}
+
 std::string viewport_identity(const mmdm::gui::MainWindow &window) {
     if (window.viewport() == nullptr)
         return std::string();
@@ -64,18 +121,18 @@ std::string number_text(double value);
 
 bool probe_is_headless() { return QGuiApplication::platformName() == QString::fromUtf8("offscreen"); }
 
-void print_viewport_evidence(mmdm::gui::MainWindow &window, std::size_t index, const mmdm::session::AppOutcome &outcome,
+void print_viewport_evidence(mmdm::gui::MainWindow &window, const TheReadings &reading, std::size_t index,
                              bool headless, bool flushed, const std::string &conclusion_batch_sha256) {
     mmdm::gui::Viewport *viewport = window.viewport();
     const mmdm::gui::MainWindow::ViewportLedger ledger = window.viewport_ledger();
-    const mmdm::session::AppViewport &held = window.host().session().the_view();
+    const mmdm::session::AppAppearance &held = reading.picture;
     const int width = viewport != nullptr ? viewport->width() : 0;
     const int height = viewport != nullptr ? viewport->height() : 0;
     const int scene_frame = viewport != nullptr ? viewport->scene().frame : -1;
     const std::string scene_upload =
         viewport != nullptr && !viewport->scene().identity.empty() ? viewport->scene().identity : std::string();
-    const std::string aspect = held.scene.aspect > 0.0f ? number_text(held.scene.aspect) : std::string();
-    const std::string camera = held.scene.camera_matrix_sha256;
+    const std::string aspect = held.aspect > 0.0f ? number_text(held.aspect) : std::string();
+    const std::string camera = held.camera_matrix_sha256;
     //   视口在整窗那张图里的位置：整窗成图带面板，读视口那一片像素要先知道它落在哪。
     const QPoint in_the_window = viewport != nullptr ? viewport->mapTo(&window, QPoint(0, 0)) : QPoint(0, 0);
     std::printf(
@@ -83,9 +140,9 @@ void print_viewport_evidence(mmdm::gui::MainWindow &window, std::size_t index, c
         "conclusion_frame=%d conclusion_upload=%s conclusion_batch_sha256=%s aspect=%s camera=%s uploads=%zu "
         "upload_identity=%s upload_frame=%d upload_vertex_bytes=%zu upload_bone_matrix_bytes=%zu"
         " upload_bone_matrix_rows=%zu upload_morph_weight_bytes=%zu dirty=%d ledger=%s flushed=%d\n",
-        static_cast<int>(index), width, height, in_the_window.x(), in_the_window.y(),
-        window.host().session().state().frame, scene_frame, scene_upload.empty() ? "-" : scene_upload.c_str(),
-        held.frame, held.scene.identity.empty() ? "-" : held.scene.identity.c_str(),
+        static_cast<int>(index), width, height, in_the_window.x(), in_the_window.y(), reading.state.frame, scene_frame,
+        scene_upload.empty() ? "-" : scene_upload.c_str(), held.frame,
+        held.identity.empty() ? "-" : held.identity.c_str(),
         conclusion_batch_sha256.empty() ? "-" : conclusion_batch_sha256.c_str(), aspect.empty() ? "-" : aspect.c_str(),
         camera.empty() ? "-" : camera.c_str(), ledger.uploads,
         ledger.last_identity.empty() ? "-" : ledger.last_identity.c_str(), ledger.last_scene_frame,
@@ -103,10 +160,9 @@ QString live_label_text(const mmdm::gui::MainWindow &window, const char *object_
     return text;
 }
 
-void print_time_view_evidence(mmdm::gui::MainWindow &window, std::size_t index) {
+void print_time_view_evidence(mmdm::gui::MainWindow &window, const TheReadings &reading, std::size_t index) {
     const mmdm::gui::TimeView *view = window.time_view();
-    const mmdm::session::AppState state = window.host().session().state();
-    const int session_frame = state.frame;
+    const int session_frame = reading.state.frame;
     const mmdm::gui::TimeView::Report report = view != nullptr ? view->report() : mmdm::gui::TimeView::Report{};
     const int cursor = view != nullptr ? view->frame() : -1;
     const bool matched = view != nullptr && cursor == session_frame;
@@ -130,16 +186,15 @@ void print_time_view_live_evidence(mmdm::gui::MainWindow &window, std::size_t in
                 report.frame, report.start_frame, report.end_frame);
 }
 
-void print_pixels_evidence(mmdm::gui::MainWindow &window, std::size_t index, const mmdm::session::AppOutcome &outcome) {
-    (void)outcome;
+void print_pixels_evidence(mmdm::gui::MainWindow &window, const TheReadings &reading, std::size_t index) {
     const mmdm::gui::Viewport *viewport = window.viewport();
     const int widget_width = viewport != nullptr ? viewport->width() : 0;
     const int widget_height = viewport != nullptr ? viewport->height() : 0;
     //  装配自己记下它按哪一对算出来的；拾取没有第二份可对 —— 它按次拿控件自己那一对。
-    const mmdm::session::AppViewport &held = window.host().session().the_view();
+    const mmdm::session::AppAppearance &held = reading.picture;
     const bool matched =
         widget_width > 0 && widget_height > 0 && held.width == widget_width && held.height == widget_height;
-    const std::string assembly_aspect = held.scene.aspect > 0.0f ? number_text(held.scene.aspect) : std::string("-");
+    const std::string assembly_aspect = held.aspect > 0.0f ? number_text(held.aspect) : std::string("-");
     std::printf("[PIXELS] window op %d widget=%dx%d assembly=%dx%d matched=%d assembly_aspect=%s\n",
                 static_cast<int>(index), widget_width, widget_height, held.width, held.height, matched ? 1 : 0,
                 assembly_aspect.c_str());
@@ -226,42 +281,18 @@ void print_structure_evidence(mmdm::gui::MainWindow &window, std::size_t index) 
                 reading.session_selected_identity.c_str(), reading.selection_matches_the_session ? 1 : 0);
 }
 
-//  编辑数据那一份摘要：探针是口的监听者，而监听者里不能再进一次口（那是一次点名的拒绝），所以这里读会话
-//  自己记下的那一份 —— 与内容摘要算子同一个来源、同一个值。
-void the_edit_digest_of(mmdm::session::TimelineSession &session, std::string *hex, std::string *problem) {
-    *hex = session.edit_digest_now();
-    if (hex->empty())
-        *problem = "this session has no edit-data digest to report";
-}
-
-void print_gizmo_evidence(mmdm::gui::MainWindow &window, std::size_t index, const mmdm::session::AppOutcome &outcome,
-                          const std::string &conclusion_upload_sha256) {
-    mmdm::session::AppSession &session = window.host().session();
-    const mmdm::session::AppViewport &held = session.the_view();
-    mmdm::session::GizmoSession &gizmo = session.gizmo();
-    std::string gizmo_digest;
-    std::string gizmo_digest_problem;
-    the_edit_digest_of(gizmo.timeline(), &gizmo_digest, &gizmo_digest_problem);
-    const int frame = session.state().frame >= 0 ? session.state().frame : 0;
-    std::string gizmo_upload;
-    if (session.state().has_model) {
-        const mmdm::ViewportSite site = window.the_viewport_site();
-        const mmdm::session::GizmoUploadEvidence evidence = gizmo.upload_evidence(frame, site.width, site.height);
-        if (evidence.ok)
-            gizmo_upload = evidence.digest;
-    }
-    std::string named_digest;
-    std::string named_problem;
-    the_edit_digest_of(session.timeline_session(), &named_digest, &named_problem);
+void print_gizmo_evidence(const TheReadings &reading, std::size_t index, const mmdm::session::AppOutcome &outcome) {
+    const mmdm::session::AppGizmoReading &gizmo = reading.gizmo;
+    const std::string &held_identity = reading.picture.identity;
+    const std::string &gizmo_digest = gizmo.edit_digest;
+    const std::string &named_digest = reading.edit_digest;
     const bool digest_same = !gizmo_digest.empty() && gizmo_digest == named_digest;
-    const bool upload_same =
-        !gizmo_upload.empty() && !conclusion_upload_sha256.empty() && gizmo_upload == conclusion_upload_sha256;
     //  画出来的手柄跟着选择里真正做得到的事：这一格是那一处决定自己报的，与画那一处同一个来源。
-    const mmdm::session::GizmoHandleDrawing handles = gizmo.drawn_handles(window.the_viewport_site());
+    const mmdm::session::GizmoHandleDrawing &handles = gizmo.handles;
     //  数值输入投影那几格读的是这次写回自己记下的那一份：没有写回的拍上（打字那一下）没有它，答案是那一拍
     //  自己的那句话。
     const mmdm::session::FixedAxisProjection projection =
-        outcome.edit_attempted ? session.last_write_back().projection : mmdm::session::FixedAxisProjection{};
+        outcome.edit_attempted ? outcome.edit_projection : mmdm::session::FixedAxisProjection{};
     int translate_handles = 0;
     int rotate_handles = 0;
     for (const mmdm::session::GizmoHitCandidate &candidate : handles.translate.candidates)
@@ -270,47 +301,44 @@ void print_gizmo_evidence(mmdm::gui::MainWindow &window, std::size_t index, cons
         rotate_handles += candidate.degenerate ? 0 : 1;
     std::printf(
         "[GIZMO] window op %zu gizmo_digest=%s conclusion_digest=%s digest_same=%d "
-        "gizmo_upload=%s conclusion_upload=%s upload_same=%d edit_attempted=%d edit_wrote=%d "
+        "conclusion_upload=%s edit_attempted=%d edit_wrote=%d "
         "edit_operator=%s edit_translation=%d edit_rotation=%d "
         "handles_selected=%d handles_can_translate=%d handles_can_rotate=%d handles_families_drawn=%d "
         "handles_translate_drawn=%d handles_rotate_drawn=%d handles_translate_count=%d"
         " handles_rotate_count=%d edit_projection=%d edit_fixed_axis=%s edit_kept_degrees=%s"
         " edit_dropped_degrees=%s\n",
         index, gizmo_digest.empty() ? "-" : gizmo_digest.c_str(), named_digest.empty() ? "-" : named_digest.c_str(),
-        digest_same ? 1 : 0, gizmo_upload.empty() ? "-" : gizmo_upload.c_str(),
-        held.scene.identity.empty() ? "-" : held.scene.identity.c_str(), upload_same ? 1 : 0,
-        outcome.edit_attempted ? 1 : 0, outcome.edit_wrote ? 1 : 0,
-        outcome.edit_operator.empty() ? "-" : outcome.edit_operator.c_str(), outcome.edit_has_translation ? 1 : 0,
-        outcome.edit_has_rotation ? 1 : 0, handles.reading.selected, handles.reading.can_translate,
-        handles.reading.can_rotate, handles.reading.families_drawn, handles.reading.translate_drawn ? 1 : 0,
-        handles.reading.rotate_drawn ? 1 : 0, translate_handles, rotate_handles, projection.applied ? 1 : 0,
+        digest_same ? 1 : 0, held_identity.empty() ? "-" : held_identity.c_str(), outcome.edit_attempted ? 1 : 0,
+        outcome.edit_wrote ? 1 : 0, outcome.edit_operator.empty() ? "-" : outcome.edit_operator.c_str(),
+        outcome.edit_has_translation ? 1 : 0, outcome.edit_has_rotation ? 1 : 0, handles.reading.selected,
+        handles.reading.can_translate, handles.reading.can_rotate, handles.reading.families_drawn,
+        handles.reading.translate_drawn ? 1 : 0, handles.reading.rotate_drawn ? 1 : 0, translate_handles,
+        rotate_handles, projection.applied ? 1 : 0,
         (number_text(projection.axis.x) + "," + number_text(projection.axis.y) + "," + number_text(projection.axis.z))
             .c_str(),
         number_text(projection.kept_degrees).c_str(), number_text(projection.dropped_degrees).c_str());
 }
 
-void print_physics_evidence(mmdm::gui::MainWindow &window, std::size_t index) {
-    const mmdm::session::AppPhysics physical = window.host().session().physics();
+void print_physics_evidence(const TheReadings &reading, std::size_t index) {
+    const mmdm::session::AppState &physical = reading.state;
     std::printf("[PHYSICS] window op %zu profile=%s origin=%s substeps=%d step_seconds=%s "
                 "stepper=%d advanced=%d frame=%d bones=%zu pose=%s\n",
                 index, physical.profile.empty() ? "-" : physical.profile.c_str(),
                 physical.profile_origin.empty() ? "-" : physical.profile_origin.c_str(), physical.substeps,
-                number_text(physical.step_seconds).c_str(), physical.stepper ? 1 : 0, physical.advanced ? 1 : 0,
+                number_text(physical.step_seconds).c_str(), physical.physics ? 1 : 0, physical.physics_advanced ? 1 : 0,
                 physical.frame, physical.bones, physical.pose_sha256.empty() ? "-" : physical.pose_sha256.c_str());
 }
 std::string vector3_text(const mmdm::Vec3 &value) {
     return number_text(value.x) + ", " + number_text(value.y) + ", " + number_text(value.z);
 }
 
-void print_navigation_evidence(mmdm::gui::MainWindow &window, std::size_t index,
+void print_navigation_evidence(mmdm::gui::MainWindow &window, const TheReadings &reading, std::size_t index,
                                const mmdm::session::AppOutcome &outcome,
                                const mmdm::gui::Viewport::ViewNavigationEvents &nav_before) {
-    const mmdm::session::AppViewCamera view = window.host().session().view_camera(window.the_viewport_site());
-    const mmdm::session::AppViewport &held = window.host().session().the_view();
-    const mmdm::session::AppState state = window.host().session().state();
-    std::string named_digest;
-    std::string named_problem;
-    the_edit_digest_of(window.host().session().timeline_session(), &named_digest, &named_problem);
+    const mmdm::session::AppViewCamera &view = reading.gizmo.view;
+    const mmdm::session::AppAppearance &held = reading.picture;
+    const mmdm::session::AppState &state = reading.state;
+    const std::string &named_digest = reading.edit_digest;
     const mmdm::gui::Viewport *viewport = window.viewport();
     const mmdm::gui::Viewport::ViewNavigationEvents nav =
         viewport != nullptr ? viewport->view_navigation_events() : mmdm::gui::Viewport::ViewNavigationEvents{};
@@ -334,7 +362,7 @@ void print_navigation_evidence(mmdm::gui::MainWindow &window, std::size_t index,
                 view.assembly_camera_sha256.empty() ? "-" : view.assembly_camera_sha256.c_str(),
                 view.picking_camera_sha256.empty() ? "-" : view.picking_camera_sha256.c_str(),
                 view.scene_camera_sha256.empty() ? "-" : view.scene_camera_sha256.c_str(), view.cameras_matched ? 1 : 0,
-                held.scene.camera_matrix_sha256.empty() ? "-" : held.scene.camera_matrix_sha256.c_str(),
+                held.camera_matrix_sha256.empty() ? "-" : held.camera_matrix_sha256.c_str(),
                 widget_camera.empty() ? "-" : widget_camera.c_str(), nav.events - nav_before.events,
                 nav.handled - nav_before.handled, nav.fell_through - nav_before.fell_through, nav.delivery_failures,
                 state.undo_depth, state.undo_cursor, named_digest.empty() ? "-" : named_digest.c_str());
@@ -342,16 +370,16 @@ void print_navigation_evidence(mmdm::gui::MainWindow &window, std::size_t index,
 
 //  相机图形那一条：这一帧画不画、选中没有、注视点落在哪个像素、圆点画多大，以及属性面板那一页读到的
 //  五个数（面板的读法：角度换成度、距离换成正的）。画它、点它、读它读的是同两条事实。
-void print_camera_evidence(mmdm::gui::MainWindow &window, std::size_t index) {
-    const mmdm::session::AppCameraGizmo gizmo = window.host().session().camera_gizmo(window.the_viewport_site());
-    const mmdm::session::AppCameraFraming framing = window.host().session().camera_framing();
+void print_camera_evidence(mmdm::gui::MainWindow &window, const TheReadings &reading, std::size_t index) {
+    const mmdm::session::AppCameraGizmo &gizmo = reading.gizmo.camera;
+    const mmdm::session::AppCameraFraming &framing = reading.properties.camera;
     const mmdm::gui::PropertiesPanel *panel = window.properties();
     mmdm::gui::PropertiesPanel::LiveFields live;
     if (panel != nullptr)
         live = panel->live_fields();
     std::printf("[CAMERA] window op %zu selected=%d has_camera=%d drawn=%d frame=%d source=%s look_at=(%s) "
                 "angle=(%s) distance=%s fov=%s perspective=%d pixel=(%s) radius=%s has_error=%d\n",
-                index, gizmo.selected ? 1 : 0, live.has_camera ? 1 : 0, gizmo.drawn ? 1 : 0, gizmo.frame,
+                index, reading.state.selected_camera ? 1 : 0, live.has_camera ? 1 : 0, gizmo.drawn ? 1 : 0, gizmo.frame,
                 gizmo.camera_source.empty() ? "-" : gizmo.camera_source.c_str(), vector3_text(framing.look_at).c_str(),
                 vector3_text(framing.angle).c_str(), number_text(framing.distance).c_str(),
                 number_text(framing.fov_degrees).c_str(), framing.perspective ? 1 : 0,
@@ -579,17 +607,32 @@ struct StepReport {
     bool failed = false;
 };
 
+//  一步的事实就是它那条答案：判词与"这一次调用留下了什么"都在答案里，探针不在会话上再问一遍。
+mmdm::session::AppOutcome the_step_of_the_answer(const std::string &name, const mmdm::OperatorResult &answer) {
+    mmdm::session::AppOutcome step = answer.record != nullptr ? *answer.record : mmdm::session::AppOutcome{};
+    if (answer.record == nullptr) {
+        step.command = name;
+        step.action = name;
+    }
+    step.ok = answer.ok;
+    step.status = answer.ok ? "ok" : "refused";
+    step.message = mmdm::session::one_line_verdict(answer.log);
+    if (!answer.ok && step.message.empty())
+        step.message = name + ": the operator ran and judged it no; nothing was done";
+    return step;
+}
+
 //  一步的事实行只有这一份：脚本里每一条最外层调用都从这里印。
-StepReport print_the_facts_of_one_step(mmdm::gui::MainWindow &window, std::size_t index, const std::string &label,
-                                       const mmdm::session::AppOutcome &outcome, long long op_ms,
-                                       const ProgressInstrument &instrument,
+StepReport print_the_facts_of_one_step(mmdm::gui::MainWindow &window, const TheReadings &reading, std::size_t index,
+                                       const std::string &label, const mmdm::session::AppOutcome &outcome,
+                                       long long op_ms, const ProgressInstrument &instrument,
                                        const mmdm::gui::Viewport::ViewNavigationEvents &nav_before, bool headless,
                                        const mmdm::gui::RowMenu *row_menu = nullptr) {
     StepReport report;
-    //  这一批的那几格读会话手里那一张画面（答案里不再夹带它）：探针与窗口交出去的是同一份。
-    const mmdm::session::AppViewport &picture = window.host().session().the_view();
-    const std::size_t vertices = picture.scene.instances.empty() ? 0 : picture.scene.instances[0].vertex_count;
-    const std::size_t indices = picture.scene.instances.empty() ? 0 : picture.scene.instances[0].still.indices.size();
+    //  这一批的那几格读的是"手里那一张画面"那条读数：探针与窗口交出去的是同一份。
+    const mmdm::session::AppAppearance &picture = reading.picture;
+    const std::size_t vertices = picture.vertices;
+    const std::size_t indices = picture.indices;
     const std::string upload_error = picture.attempted && !picture.ok ? picture.problem : std::string();
     for (const std::string &note : outcome.notes)
         std::printf("%s\n", note.c_str());
@@ -598,9 +641,9 @@ StepReport print_the_facts_of_one_step(mmdm::gui::MainWindow &window, std::size_
                 "upload_frame=%d state=%s upload_error=%s message=%s\n",
                 static_cast<int>(index), label.c_str(), outcome.ok ? 1 : 0, outcome.status.c_str(),
                 outcome.action.c_str(), outcome.command.c_str(),
-                picture.scene.identity.empty() ? "-" : picture.scene.identity.c_str(),
+                picture.identity.empty() ? "-" : picture.identity.c_str(),
                 viewport_identity(window).empty() ? "-" : viewport_identity(window).c_str(), vertices, indices,
-                picture.frame, window.host().session().state_text().c_str(),
+                picture.frame, mmdm::session::state_text_of(reading.state).c_str(),
                 upload_error.empty() ? "-" : upload_error.c_str(), outcome.message.c_str());
     print_progress_evidence(window, outcome, index, op_ms, instrument);
     {
@@ -619,24 +662,24 @@ StepReport print_the_facts_of_one_step(mmdm::gui::MainWindow &window, std::size_
     }
     print_console_evidence(window, index);
     print_help_evidence(window, index, outcome);
-    print_physics_evidence(window, index);
+    print_physics_evidence(reading, index);
     print_panel_evidence(window, index, outcome);
     print_structure_evidence(window, index);
     if (row_menu != nullptr)
         print_row_menu_evidence(index, *row_menu);
-    report.conclusion_upload_sha256 = picture.ok ? mmdm::session::viewport_scene_digest(picture.scene) : std::string();
-    print_gizmo_evidence(window, index, outcome, report.conclusion_upload_sha256);
+    report.conclusion_upload_sha256 = picture.ok ? picture.batch_sha256 : std::string();
+    print_gizmo_evidence(reading, index, outcome);
     bool flushed = false;
     if (!headless && window.viewport() != nullptr && window.viewport()->scene_dirty()) {
         flushed = window.flush_viewport_uploads(kWindowProbeWaitMillis);
     }
-    print_viewport_evidence(window, index, outcome, headless, flushed, report.conclusion_upload_sha256);
-    print_time_view_evidence(window, index);
+    print_viewport_evidence(window, reading, index, headless, flushed, report.conclusion_upload_sha256);
+    print_time_view_evidence(window, reading, index);
     print_time_view_live_evidence(window, index);
-    print_pixels_evidence(window, index, outcome);
-    print_navigation_evidence(window, index, outcome, nav_before);
+    print_pixels_evidence(window, reading, index);
+    print_navigation_evidence(window, reading, index, outcome, nav_before);
     print_bone_pixel_evidence(window, index, outcome);
-    print_camera_evidence(window, index);
+    print_camera_evidence(window, reading, index);
     if (window.viewport() != nullptr &&
         window.viewport()->view_navigation_events().delivery_failures > nav_before.delivery_failures) {
         std::fprintf(stderr, "[FAIL] window op %d %s: %s\n", static_cast<int>(index), label.c_str(),
@@ -665,35 +708,6 @@ struct ScriptArmReport {
     std::string conclusion;
 };
 
-//  脚本的一次调用没有外层的 run_the_operator_call 替它把这一次调用留下的两份记录抄进答案里，探针就照那一处
-//  的规矩在这里补：记录属于这一次调用的作用域才抄。不补，"两条输入读的是同一批格"这句话就不成立（[STATUS] 的
-//  path 那格、[NAV] 那一步、[GIZMO] 的 edit_* 都取自这两份记录）。
-void copy_the_records_the_call_left(mmdm::session::AppSession &session, mmdm::session::AppOutcome *outcome) {
-    const long long the_scope = mmdm::OperatorDoor::instance().the_scope_of_this_call();
-    const mmdm::session::AppCarriedEvidence &carried = session.carried_evidence();
-    if (carried.door_scope == the_scope && the_scope != 0) {
-        outcome->view_nav = carried.view_nav;
-        outcome->file_path = carried.file_path;
-        outcome->file_source = carried.file_source;
-        outcome->file_from_queue = carried.file_from_queue;
-        outcome->notes.insert(outcome->notes.end(), carried.notes.begin(), carried.notes.end());
-        outcome->product_summary = carried.product_summary;
-        outcome->export_progress = carried.export_progress;
-        outcome->log_line = carried.log_line;
-        outcome->status = carried.status;
-        outcome->help_kind = carried.help_kind;
-        outcome->help_payload = carried.help_payload;
-    }
-    const mmdm::session::AppWriteBack &write_back = session.last_write_back();
-    if (write_back.door_scope == the_scope && the_scope != 0) {
-        outcome->edit_attempted = write_back.attempted;
-        outcome->edit_wrote = write_back.wrote;
-        outcome->edit_operator = write_back.operator_name;
-        outcome->edit_has_translation = write_back.has_translation;
-        outcome->edit_has_rotation = write_back.has_rotation;
-    }
-}
-
 //  脚本那条输入：窗口那一条 Python 出口原样复用（binding 就是这扇窗口的 WindowSessionAccess），观测口只有一个，
 //  接在最外层、判词与同步缝之后 —— 所以脚本里每一条最外层调用都印出同一套事实行。
 bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const WindowScriptRequest &args, bool headless,
@@ -713,17 +727,18 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
     //  观察口就是口上的一个监听者：脚本里每一条最外层调用都从这里印出同一套事实行（内层那几条由最外层一起收）。
     struct TheScriptArm final : mmdm::OperatorCallListener {
         mmdm::gui::MainWindow &window;
+        mmdm::gui::WindowSessionAccess &binding;
         ProgressInstrument &instrument;
         mmdm::gui::Viewport::ViewNavigationEvents &nav_before;
         std::size_t &index;
         ScriptArmReport &report;
         bool headless;
 
-        TheScriptArm(mmdm::gui::MainWindow &the_window, ProgressInstrument &the_instrument,
-                     mmdm::gui::Viewport::ViewNavigationEvents &the_nav_before, std::size_t &the_index,
-                     ScriptArmReport &the_report, bool the_headless)
-            : window(the_window), instrument(the_instrument), nav_before(the_nav_before), index(the_index),
-              report(the_report), headless(the_headless) {}
+        TheScriptArm(mmdm::gui::MainWindow &the_window, mmdm::gui::WindowSessionAccess &the_binding,
+                     ProgressInstrument &the_instrument, mmdm::gui::Viewport::ViewNavigationEvents &the_nav_before,
+                     std::size_t &the_index, ScriptArmReport &the_report, bool the_headless)
+            : window(the_window), binding(the_binding), instrument(the_instrument), nav_before(the_nav_before),
+              index(the_index), report(the_report), headless(the_headless) {}
 
         void note_the_call(const mmdm::OperatorCallEvent &the_call) override {
             if (the_call.depth != 1)
@@ -731,20 +746,14 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
             instrument.disarm();
             //  这一步的答案照菜单行那一处收尾：判据那几族事实行读的是"窗口站在哪"那一份答案，而脚本的一次
             //  调用没有外层的 run_the_operator_call 替它把答案交给窗口 —— 不交，印出的就是一扇没被说过的窗口。
-            mmdm::session::AppOutcome folded =
-                mmdm::gui::fold_the_answer(window.host().session(), the_call.name, the_call.name, the_call.status,
-                                           the_call.answer, the_call.answer.refusal);
-            if (the_call.status == mmdm::CallStatus::Ran)
-                copy_the_records_the_call_left(window.host().session(), &folded);
-            //  组合型算子已经把内层那条命令的答案交出来了：读那一份。自己再 fold 一份把它盖掉，action= / command=
-            //  就与那条命令说的不同了。
-            const bool read_the_inner = the_call.status == mmdm::CallStatus::Ran && window.the_inner_command_landed();
-            mmdm::session::AppOutcome folded_here = std::move(folded);
+            //  答案自带这一次调用留下的那一份记录（它写下的话、点过的路径、挪过的相机、写回的那一笔）：
+            //  探针把它交给窗口那一处收尾，自己不再回去翻会话。
+            mmdm::session::AppOutcome step = the_step_of_the_answer(the_call.name, the_call.answer);
             //  pixel_of 那一行 [PIXEL-OF] 读的是算子刚刚算出来的那份投影：探针与算子从同一处取，谁都不重算。
             if (the_call.name == mmdm::gui::kPixelOfOperatorName && the_call.status == mmdm::CallStatus::Ran)
-                folded_here.bone_pixel = window.the_bone_pixel();
-            const mmdm::session::AppOutcome &outcome =
-                read_the_inner ? window.the_answer_in_hand() : window.land_the_inner_answer(std::move(folded_here));
+                step.bone_pixel = window.the_bone_pixel();
+            const mmdm::session::AppOutcome &outcome = window.land_the_inner_answer(std::move(step));
+            const TheReadings readings = read_the_session(window.host(), binding);
             const std::string label = the_label_of_a_call(the_call.name, the_call.params);
             //  探针只观察，不驱动画面：这一步改过会话也不替任何人取画面，要新画面的人在脚本里写一条 flush，
             //  那一条在这里同样有自己的事实行。
@@ -752,8 +761,9 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
                 the_call.name == mmdm::gui::kStructureMenuOperatorName && the_call.status == mmdm::CallStatus::Ran
                     ? &window.the_row_menu()
                     : nullptr;
-            const StepReport facts = print_the_facts_of_one_step(window, index, label, outcome, the_call.elapsed_ms,
-                                                                 instrument, nav_before, headless, row_menu);
+            const StepReport facts =
+                print_the_facts_of_one_step(window, readings, index, label, outcome, the_call.elapsed_ms, instrument,
+                                            nav_before, headless, row_menu);
             if (facts.failed)
                 report.failed = true;
             if (the_call.status != mmdm::CallStatus::Ran || !outcome.ok) {
@@ -770,7 +780,7 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
             instrument.arm();
         }
     };
-    TheScriptArm the_arm(window, instrument, nav_before, index, report, headless);
+    TheScriptArm the_arm(window, binding, instrument, nav_before, index, report, headless);
     mmdm::OperatorDoor::instance().listen(the_arm);
     const mmdm::OperatorDoor::ScriptAccess the_access(binding);
     const mmdm::ScriptReport script = binding.script_interpreter().run(args.script_source);
@@ -915,17 +925,19 @@ bool hand_the_pointers_over(mmdm::gui::MainWindow &window, const WindowScriptReq
     mmdm::gui::WindowSessionAccess binding(window.host(), std::string("pointer_arm"));
     const auto name_it = [&](const char *name, const mmdm::Params &params, bool the_projection) {
         const mmdm::gui::Viewport::ViewNavigationEvents nav_before = the_navigation_events(window);
-        mmdm::session::AppOutcome outcome =
-            mmdm::gui::run_the_operator_call(window.host(), binding, name, params, name);
+        const mmdm::OperatorResult answer = say_one_operator_call(window.host(), binding, name, params);
+        mmdm::session::AppOutcome outcome = the_step_of_the_answer(name, answer);
         if (outcome.ok && the_projection)
             outcome.bone_pixel = window.the_bone_pixel();
-        const StepReport facts = print_the_facts_of_one_step(window, index, the_label_of_a_call(name, params), outcome,
-                                                             0, instrument, nav_before, headless);
+        const TheReadings readings = read_the_session(window.host(), binding);
+        const StepReport facts = print_the_facts_of_one_step(window, readings, index, the_label_of_a_call(name, params),
+                                                             outcome, 0, instrument, nav_before, headless);
         failed = facts.failed || !outcome.ok || failed;
         ++index;
     };
     name_it(mmdm::gui::kFlushOperatorName, mmdm::Params(), false);
-    name_it("pixel_of", mmdm::Params{{"bone", std::to_string(window.host().session().state().selected_bone)}}, true);
+    const TheReadings after_the_flush = read_the_session(window.host(), binding);
+    name_it("pixel_of", mmdm::Params{{"bone", std::to_string(after_the_flush.state.selected_bone)}}, true);
     return failed;
 }
 
@@ -968,7 +980,28 @@ int open_the_session_the_parameters_name(mmdm::gui::MainWindow &window, const Wi
         open_the_session_said_so();
         return 0;
     }
-    const mmdm::session::AppOutcome opened = window.host().session().open_request(request);
+    //  会话的形状与工程路径都由算子说：工程文件走 open_project，空工程那几个格子走 open_session（它收的
+    //  就是这一跑在命令行上写下的那一份声明）。驱动者手里没有第二条开会话的路。
+    mmdm::Params opening;
+    if (!request.project_load_path.empty()) {
+        opening["path"] = request.project_load_path;
+    } else {
+        opening["profile"] = request.profile;
+        opening["preview"] = request.preview;
+        opening["start"] = std::to_string(request.start_frame);
+        opening["substeps"] = std::to_string(request.substeps);
+        opening["camera_aspect"] = number_text(static_cast<double>(request.camera_aspect));
+        opening["frame_cache"] = request.frame_cache ? "on" : "off";
+        opening["time_base"] = request.time_base;
+        if (request.end_pinned)
+            opening["end"] = std::to_string(request.end_frame);
+        if (!request.ik_graph_path.empty())
+            opening["ik_graph"] = request.ik_graph_path;
+    }
+    const std::string opening_name =
+        request.project_load_path.empty() ? std::string("open_session") : std::string("open_project");
+    const mmdm::OperatorResult opening_answer = say_one_operator_call(window.host(), binding, opening_name, opening);
+    const mmdm::session::AppOutcome opened = the_step_of_the_answer(opening_name, opening_answer);
     say_one_call(opened);
     if (!opened.ok) {
         std::fprintf(stderr, "[FAIL] mmdm_gui python: %s\n", opened.message.c_str());
@@ -982,8 +1015,8 @@ int open_the_session_the_parameters_name(mmdm::gui::MainWindow &window, const Wi
     const auto call_one_operator = [&](const char *name, const std::string &path) {
         mmdm::Params params;
         params["path"] = path;
-        const mmdm::session::AppOutcome outcome =
-            mmdm::gui::run_the_operator_call(window.host(), binding, name, params, name);
+        const mmdm::OperatorResult answer = say_one_operator_call(window.host(), binding, name, params);
+        const mmdm::session::AppOutcome outcome = the_step_of_the_answer(name, answer);
         say_one_call(outcome);
         if (!outcome.ok) {
             std::fprintf(stderr, "[FAIL] mmdm_gui python: %s\n", outcome.message.c_str());
@@ -1003,8 +1036,8 @@ int open_the_session_the_parameters_name(mmdm::gui::MainWindow &window, const Wi
     if (args.frame_given) {
         mmdm::Params params;
         params["frame"] = std::to_string(args.frame_hint);
-        const mmdm::session::AppOutcome moved =
-            mmdm::gui::run_the_operator_call(window.host(), binding, "set_frame", params, "set_frame");
+        const mmdm::OperatorResult moved_answer = say_one_operator_call(window.host(), binding, "set_frame", params);
+        const mmdm::session::AppOutcome moved = the_step_of_the_answer("set_frame", moved_answer);
         std::printf("%s\n", moved.log_line.c_str());
         if (!moved.ok) {
             std::fprintf(stderr, "[FAIL] mmdm_gui python: --frame %d: %s\n", args.frame_hint, moved.message.c_str());
@@ -1032,8 +1065,15 @@ int runWindowScript(const WindowScriptRequest &args, int argc, char **argv) {
     QApplication app(argc, argv);
 
     mmdm::gui::MainWindow window;
-    if (args.profile_given)
-        window.host().session().set_profile(args.profile);
+    {
+        //  这一跑点名的档位是一次算子调用：物理再打开时回到的就是它（与今天一样，它不动场景、不写账）。
+        mmdm::gui::WindowSessionAccess opening_binding(window.host(), std::string("script_entry"));
+        if (args.profile_given) {
+            mmdm::Params profile;
+            profile["profile"] = args.profile;
+            say_one_operator_call(window.host(), opening_binding, "set_profile", profile);
+        }
+    }
     const bool headless = probe_is_headless();
     if (!headless) {
         const char *env_rhi = mmdm::environment("MMDM_RHI_BACKEND");
@@ -1074,13 +1114,14 @@ int runWindowScript(const WindowScriptRequest &args, int argc, char **argv) {
                 static_cast<int>(mmdm::gui::key_widgets().size()), static_cast<int>(mmdm::gui::key_widgets().size()),
                 qPrintable(mmdm::gui::menu_titles(window)));
 
+    mmdm::gui::WindowSessionAccess binding(window.host(), std::string("script_entry"));
+    const std::string profile_now = read_the_session(window.host(), binding).state.profile;
     std::printf("[INFO] gui window probe: the session profile selection is '%s' (--profile was given=%d; not given = "
                 "the default '%s' -"
                 " the window default really advances physics. The physics preview item (View menu) can switch it in "
                 "the session; the state is in the"
                 " [PHYSICS] line of every op and in the profile= / physics= cells of state=)\n",
-                window.host().session().profile_choice().c_str(), args.profile_given ? 1 : 0,
-                mmdm::session::kAppSessionProfileDefault);
+                profile_now.c_str(), args.profile_given ? 1 : 0, mmdm::session::kAppSessionProfileDefault);
 
     std::printf("%s\n", qPrintable(mmdm::gui::i18n_report(window, QString::fromUtf8("window i18n"))));
     std::fflush(stdout);
@@ -1171,7 +1212,7 @@ int runWindowScript(const WindowScriptRequest &args, int argc, char **argv) {
     ScriptArmReport arm;
     if (args.script_given) {
         failed = run_the_script_through_the_window(window, args, headless, instrument, &script_calls, &arm) || failed;
-        const mmdm::session::AppState state = window.host().session().state();
+        const mmdm::session::AppState state = read_the_session(window.host(), binding).state;
         std::printf("[INFO] mmdm_gui python: the script ran on this session; changes=%lld "
                     "undo=%zu/%zu frame=%d\n",
                     state.changes, state.undo_depth, state.undo_cursor, state.frame);
@@ -1186,7 +1227,8 @@ int runWindowScript(const WindowScriptRequest &args, int argc, char **argv) {
     std::fflush(stdout);
 
     const std::string final_upload = viewport_identity(window);
-    std::printf("[STATE] window app-session %s upload=%s\n", window.host().session().state_text().c_str(),
+    std::printf("[STATE] window app-session %s upload=%s\n",
+                mmdm::session::state_text_of(read_the_session(window.host(), binding).state).c_str(),
                 final_upload.empty() ? "-" : final_upload.c_str());
     std::fflush(stdout);
 

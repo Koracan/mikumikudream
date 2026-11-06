@@ -358,6 +358,8 @@ OperatorResult the_answer_of_the_inner_command(const session::AppOutcome &outcom
     answer.data_json = std::string("{\"surface\":") + json::quote(surface) +
                        ",\"has_window\":true,\"landed\":" + json::quote(outcome.command) +
                        ",\"ok\":" + (outcome.ok ? "true" : "false") + "}";
+    //  内层那条命令留下的那一份跟着答案走：路径、那一步的手势、写回的那一笔都是这条答案自己的记录。
+    answer.record = std::make_shared<const session::AppOutcome>(outcome);
     return answer;
 }
 

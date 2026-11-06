@@ -118,7 +118,8 @@ const std::vector<SessionDecl> &session_decls() {
          /*readonly=*/true,
          "",
          OperatorVisibility::Visible,
-         session::kDigestRow},
+         session::kDigestRow,
+         AnswerShape::Digest},
         {"ik_graph",
          {{"model", the_model_named, "", false, ParamType::Text}},
          "the constraint graph this session holds right now, read now: how many constraints it has, how many of"

@@ -142,7 +142,10 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     //  导出作业在不在跑：export_job 那条读数交回来的那一格（进度格子亮没亮读的就是它）。
     bool the_export_job_is_running() const;
     //  视口画手柄要的那一份：这一次跟上读回来的 handles 答案（控件只持上一次答案，一问一答都不新开）。
-    const session::GizmoHandleDrawing *the_handles() const { return the_handles_answer_.handles(); }
+    const session::GizmoHandleDrawing *the_handles() const {
+        const session::AppGizmoReading *answer = the_handles_answer_.handles();
+        return answer == nullptr ? nullptr : &answer->handles;
+    }
     //   导出不改会话，却把窗口自己的进度格子点亮过：那盏灯要有人关，所以这一问与"改没改会话"分开问。
     bool the_progress_cell_is_lit() const;
     //   让宿主那一拍此刻发生，不等钟自己响：日程不重锚，所以踢一下不等于重置节拍。只有具名的泵走它。
