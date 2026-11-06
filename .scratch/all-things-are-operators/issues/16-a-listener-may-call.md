@@ -4,7 +4,13 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** landed（main `3a888769`）。
+
+**技术 lead 的独立复核**：
+- 口里那条拒绝与它的句子整段删掉；`a_listener_is_running_` 从 `bool` 变成深度计数（重入合法之后，嵌套报告结束会把一个 bool 清回 false，外层报告就放开了"改表"——那是在迭代 `listeners_` 中改它）。它给的读数：`listen_after_the_nested_report=0`。
+- 嵌套那一次调用照旧被说给监听者（`calls=2 deepest=2 ran=2 refused=0`，`cells=22 → 21`）；`reentry_refused` 那一格整格删（如今每个场景都是 0）。
+- 刷新仍在监听里、`the_catch_up_seam.cpp` 一个字节没动；刷新数跟着"要了几次刷新"走（三写 +1、一写 +1、三次具名刷新 +3），不跟着引起它的调用数走。
+- 快档整档绿；`test_384*`、`test_185*` 窄跑绿。ADR 0043 与 glossary 那两句"禁重入"由 lead 改掉（`10f107df`）。
 
 - [ ] 口不再拒绝监听者里的调用；那条拒绝句与它的名字不存在
 - [ ] 嵌套产生的那一次调用照旧被说给监听者（读数里看得见它，深度是 2，未被拒）

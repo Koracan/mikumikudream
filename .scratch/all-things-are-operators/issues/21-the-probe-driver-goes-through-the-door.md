@@ -4,7 +4,13 @@
 
 **Blocked by:** 18
 
-**Status:** ready-for-agent
+**Status:** landed（main `dca06d18`）。
+
+**技术 lead 的独立复核**：
+- 驱动者里 `host().session()` 归零（19 合流后那两处读进度又长回来，由 22 收掉）；三条探针总行数 300/270/318 与七族行数一格不差。
+- 新增两条 Internal 写路径：`open_session`（`open_request` 的唯一名字）与 `set_profile`（空会话那一支）；报告逐格说清 `open_project` 与 `open_session` **没有一格重叠**。
+- 加格而不是新算子：`state` +2、`appearance` +3（并给它形状）、`handles` 扩成"手柄那一层在这一对像素上的整份读数"、`digest` +1 typed；`OperatorResult.record` 让答案自带"这一次调用留下的那一份"，驱动者不再有"收下宿主去翻会话"的助手。
+- 删掉的输出逐条点名（`[GIZMO]` 两格上传证据、`[PROPS]` 一步的 matched、`[INFO]` profile 那一格改读答案、脚本侧被拒调用不再写会话账）。快档 + 五条窄跑 + lint 绿。
 
 - [ ] 驱动者里没有一处直接问会话
 - [ ] 三条探针脚本仍跑得出同一类证据（步骤行与各自那几族的行数不变）

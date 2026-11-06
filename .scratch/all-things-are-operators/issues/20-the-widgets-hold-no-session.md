@@ -4,7 +4,13 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** landed（main `c73f5d72`）。
+
+**技术 lead 的独立复核**：
+- 控制台只剩解释器（两个 provider 全删，`ScriptScope` 搬进 `run_a_console_scrap`；回车改成"这一行被输入了"的通知）；视口不留 `GizmoSession*`；时间视图不留 `TimelineSession*`。
+- 一处比票面更彻底：`TimeView::apply_frame`（里面是写游标的 `go_to`）在两个调用点都被 `seek=false` 挡住，今天已是死代码——它连同 `seek` 形参一起删，移游标只剩 `set_frame` 一条路。
+- 合流时两处冲突由 lead 解：`console_panel.cpp` 取 20 那一侧（作用域已搬走，覆盖 script-ticket 的无条件开），`shell.h` 取并集（17 的五条声明 + 删掉 20 指出的死访问器）。
+- ADR 0024 那句"视口自己接着会话"由 lead 改（`6e1058f3`）。快档整档 + 八条窄跑绿。
 
 - [ ] 三个控件里没有会话、时间线、手柄会话的指针
 - [ ] 控制台跑一行照旧（含它自己那一次"上一次结果"），它跑的代码落的格由那段代码自己写

@@ -4,7 +4,14 @@
 
 **Blocked by:** 18, 19, 20, 21
 
-**Status:** ready-for-agent
+**Status:** landed（main `4576f3cb`）。
+
+**技术 lead 的独立复核**：
+- `SessionHost::session()` 收私有，从 `src/gui` 写它编译不过（原文：`'session' is a private member of 'mmdm::SessionHost'`）；`grep host_.session() src/gui` = 0，全仓 `.session()` = 0。
+- 四个登记全不存在（`use_the_surface`、`listen_for_the_project_changed`、`set_drag_under_way_provider`，加上 19 已删的两个）；`AppSession` 的 `surface_` 与 `the_project_changed_` 一起删；宿主的重锚进 `ResidentBeat::the_beat_arrived()`（每拍比 `session_generation()`）。
+- 借条按次借：`session_executor.cpp` 里只剩两处 `AppSession&`（脚本那一段、一次调用那一段），各焊在一次开着的作用域里；`params_of_the_row` 读窗口手里已经持有的答案，**零新调用**（`test_160` 一字未改）。
+- 我退回了它第一版的 `the_session_this_call_writes(ReadingContext&)`（把只读借条 `static_cast` 回可写那一半，等于把 13 号的类型保证降成纪律）：删掉后六条只读算子一条会话引用都不带，只读调用**不留账**；没有判据因此变红。
+- 快档整档 1360/1354/6 绿 + 八条窄跑绿 + lint 绿；`--api-json` 声明源一处未动（`mmdm.exe` 68 / `mmdm_gui.exe` 109）。
 
 - [ ] 取会话的那一处收成私有；从界面层写它编译不过（贴编译器原文）
 - [ ] 界面层除算子实现外，搜不到会话、时间线、手柄会话的类型引用（前后对照）

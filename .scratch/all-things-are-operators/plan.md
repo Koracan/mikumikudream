@@ -137,3 +137,46 @@ ADR 第 7 句说"口之外没有第二个地方把引用交出去"。今天 `Ses
 - ADR 0047 第 10 句：撤掉"进程全局的窗口指针不存在"，只留会话那一半。
 - ADR 0026 那句"不进会话账"。
 - `docs/agents/instrument-self-report.md` 的行形（`reentry_refused` 那一格若删、`ENTRY` 两行已无发报者）。
+
+### 第二批收尾（七张票全部落地）
+
+| 票 | 合入 main | 一句话 |
+|---|---|---|
+| 16 监听者里再调算子合法 | `3a888769` | 口删那条拒绝；`a_listener_is_running_` 变深度计数；`reentry_refused` 格删（DOOR 22→21 格） |
+| 17 窗口不设防 | `8d7b1a4c` | `WindowSide` 与借条那一格删；界面层自己持窗口；`--api-json` 逐字节相等 |
+| 18 刷新读数过门 | `7ba29205` | 一次刷新 11→12 次调用；五条 Internal 读数；门不再写 `data_json`（state/row_model 同哈希，刷新 −45%） |
+| 20 控件不持有会话部件 | `c73f5d72` | 控制台只剩解释器；视口/时间视图不留会话；`apply_frame` 是死代码，删 |
+| 21 驱动者过门 | `dca06d18` | 22 处归零；`open_session`/`set_profile` 两条 Internal 写路径；答案自带 `record` |
+| 19 导出是作业 | `cf8fdb09` | start/progress/cancel；泵与进度回调死；`export_job` 并入 `export_progress`；已知限制写进报告 |
+| 22 访问器私有 | `4576f3cb` | 从 `src/gui` 写 `host_.session()` 编译不过；四个登记全消失；借条按次借 |
+
+四棵小树也合完了：`debt/small` `08c5ca66`、`debt/instrument` `d480000f`、`debt/has-session` `961f77bb`、`debt/script-ticket` `b36c7f87`。
+
+**读数（这一批收尾）**
+
+- 快档 `20261106T151650Z-fast-j8`：**1360/1360 绿** @`4576f3cb`（`exe-sha256=4cc61a7f…`）。
+- 全量档 `20261106T152430Z-full-j8`：**1493/1493 绿** @`1b22e0c3`。
+- 便携包：77 条、30589296 B、sha256 `e069a197…`；`test_06*` 14/14 绿。
+- 与上一轮收尾对照：快档 1359 → **1360**（+1，19 的作业那一族）、全量 1491 → **1493**（+2）；包 +125239 B。
+
+**判据改动（这批，逐条）**
+
+- 16：`test_384` 的 `reentering` 场景五格（calls/deepest/ran/scope_calls/implementations 各 +1）；`reentry_refused` 整格删；反证改名改落点。
+- 17：`test_148` 的库外见证改成带前台名的那一支（窗口参数没了）。
+- 18：`test_122` 加四个形状 case（handles/timeline/properties/status）；无别的判据钉住"刷新直读会话"。
+- 19：`test_68` 重写成四类（作业 / 调用不等 / 取消控件 / 反证），删 `session_pumps`、`seq=`、回调抛异常、两条"条比读数慢"的臂；`test_63`/`test_70` 改读 `[EXPORT]` 读数；`test_139`/`test_136` 前提反过来；`test_11/244/255/257/276/284` 加"等读数说 finished"。
+- 20：`test_160` 的 `[POINTER]` 行加一格 `drag_under_way`。
+- 21：`[GIZMO]` 删两格上传证据；`[PROPS]` 一步的 matched 0→1；`[INFO]` profile 改读答案。
+- 22：`test_148` 的 `ALLOWED_FACE` 删 `use_the_surface` 一行。
+
+**文档（这批）**：ADR 0047 第 10 句（窗口不设防）、ADR 0026（不记会话账）、ADR 0043 与 glossary（监听者可重入）、ADR 0024（视口不持会话）、glossary 借条那条（窗口那三件不经过借条）、glossary 新增**作业 (Job)**。
+
+**债表：这批消掉的**
+
+`SessionHost::session()` 公开（→ 私有）、三处交引用（控制台 provider / 视口 gizmo 指针 / `TimeView::session_`）、四个登记、`use_the_surface`、`listen_for_the_project_changed`、`WindowSide` 五格、`ticket.window`、那处 `dynamic_cast<MainWindow*>`、泵与进度回调、`export_job`（并入 `export_progress`）、`reentry_refused` 格、`has_session` 四格、`ENTRY`/`ENTRY_PARAM` 死分支。
+
+**债表：仍开着的**
+
+`SessionBorrow` 仍是 `AppSession` 的成员；`session_rows.cpp` 那处 `static_cast<AppSession&>`（要先让 11 条只读行的读命令变 const）；`g_interrupt_requested` 进程全局；`closeEvent` 自发分支无判据；`save_project.py` 与 `AppSession::save_project` 的空路径规则不一；help 载荷三个读者各抄一份格；`[GIZMO]` 的手柄上传证据整条路无读者；`TimeView::report_line()` 与 `ConsolePanel::last()` 死代码；`test_384` 的 `SCENES` 里 `script` 键写了两遍；`session_executor.cpp` 里 `carried_evidence()` 仍从脚本作用域读会话（合法，但记账）。
+
+**清理**：12 个工作树与分支删掉（`t16…t22`、`debt/*`）；三个 `exp/*`（`fix-ik-writeback`/`physfold`/`pole-probe`）留给用户确认。

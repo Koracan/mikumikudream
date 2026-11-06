@@ -4,7 +4,14 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** landed（main `cf8fdb09`）。
+
+**技术 lead 的独立复核**：
+- `export_baked_vmd`（写，立作业、起 `std::thread`、立刻答 STARTED + 帧总数）、`export_progress`（读，只答快照）、`cancel_export`（写，只立旗子）；工作线程逐帧看旗子，自己收尾并删临时目录。
+- 两条登记消失（`set_event_loop_pump`、`set_export_progress_callback`）；`[PROGRESS]` 行删掉 24 格；`test_68` 重写成四类（作业 / 调用不等 / 取消控件 / 反证），`test_63`/`test_70`/`test_139`/`test_136` 按行为改落点。
+- `export_job` 那条读数在合流时**删掉**（与 `export_progress.running` 同一事实两处来源）；`the_export_job_is_running()` 改读那一格。
+- 已知限制（取消只能被看见、烘焙要自己跑到尽头、期间再发起按名 `ALREADY RUNNING`）：接受，是 `progress.h` 契约的后果。
+- 顺手修的产品 bug：解释器打断被 `PyErr_Clear()` 吞掉后误报"文本不是 JSON"——现在打断原样交回（行为变化，已点名）。
 
 - [ ] 发起调用立刻返回；导出期间窗口可以点、可以取消；进度条跟着走
 - [ ] 进度读数只读（不写会话）；导出期间再发起一次按名拒绝

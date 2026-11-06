@@ -4,7 +4,13 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** landed（main `8d7b1a4c`）。
+
+**技术 lead 的独立复核**：
+- `WindowSide` 整个删（`grep WindowSide src tests` = 0）；借条上那一格 `window` 消失；`HostView` 不再继承；`dynamic_cast<MainWindow *>` = 0。
+- 界面层自己持有这一跑的窗口（`g_the_window` + `the_window_of_this_call()`，构造设、析构清）；五件事退回 `MainWindow` 的普通方法。
+- `--api-json` 改前改后**逐字节相等**；无窗口那一跑里 `screenshot/flush/beat/console/trigger_action/ask_path/ask_choice` 全 `unknown operator`（靠链接，不靠判空）。
+- 三处过期文档由 lead 改：ADR 0047 第 10 句（`628408fe`）、ADR 0026（同笔）、glossary 的借条那条（`dfeede04`）。
 
 - [ ] 借条上没有窗口这一格；五件事不再经过借条，界面层的算子直接用这一跑的窗口
 - [ ] 没有"把借条还原成窗口"的转换；界面层之外不出现窗口类型

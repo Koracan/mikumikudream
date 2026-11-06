@@ -4,7 +4,13 @@
 
 **Blocked by:** 16
 
-**Status:** ready-for-agent
+**Status:** landed（main `7ba29205`）。
+
+**技术 lead 的独立复核**：
+- 刷新那一半现在每读一格都是一次调用（一次 `refresh_widgets` = 11 次，19 合流后 12 次）；新加五条 Internal 读数：`timeline` / `export_job`（后由 19 并入 `export_progress`）/ `handles` / `properties` / `status`。
+- 门不再替类型化答案写 `data_json`：`state` 1202 B 与 `row_model` 3247 B 改前改后**同一个 sha256**；一次刷新 0.151 ms → 0.083 ms。我在真窗口里独立核过 Python 面拿到的 `data` 仍是解析好的字典。
+- 它补上了 16 留下的空位：`the_catch_up` 那十条读数不再引发第二次跟上。
+- 快档整档绿 + 五条窄跑绿；`--api-json` 102 → 107，原有 102 条逐字节没变。
 
 - [ ] 刷新（仍在监听里）里的每一份答案都由算子调用得来；界面层没有一处直接问会话
 - [ ] 新加的读数算子在机读清单里有名字、参数、答案形状、可见性：读数默认 `Internal`，脚本会用到的那几条 `Visible`
