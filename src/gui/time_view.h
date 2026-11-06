@@ -160,14 +160,15 @@ class TimeView : public QWidget {
     static constexpr int kMinPxPerFrame = 3;
     static constexpr int kMaxPxPerFrame = 48;
 
-    //   rows = 行模型那条读数的答案，rows_version = 它读的是哪一版（版号没动就不重抄一遍行）。
-    //   model = 这一扇面板跟的那一个模型（行身份里的号）：行模型只渲染它那一支行。
-    //   generation = 这扇窗口的会话那一格（AppSession::session_generation()）：面板记下它挂的是哪一份，
-    //   会话换了一份（装载 / 打开工程 / 新建工程）它就跟着换；同一份会话上 refresh 只是跟上，不重挂。
+    //   挂载读的是四面答案里的数：行模型那一份（rows）、状态那一份（行模型版号、区间、游标、当前模型）与
+    //   时间线那一份（它属于哪一层工程、它排到第几帧）。控件一格都不问会话。
+    //   rows_version = 它读的是哪一版（版号没动就不重抄一遍行）；model = 这一扇面板跟的那一个模型。
+    //   timeline_end = 时间线此刻真的排到的那一帧（右端画到它）；generation = 它属于哪一层工程：面板记下
+    //   它挂的是哪一份，换了一层（装载 / 打开工程 / 新建工程）它就跟着换；同一份上 refresh 只是跟上，不重挂。
     void attach_session(const session::RowModel &rows, long long rows_version, int start_frame, int end_frame,
-                        int initial_frame, long long generation, int model = 0);
+                        int timeline_end, int initial_frame, long long generation, int model = 0);
     void show_frame(int frame);
-    //   已经挂在这一份会话上时，"游标跟上"只是移游标：重挂会再走一次 set_range 与窗口那一侧的挂接，那不是移游标。
+    //   已经挂在这一份时间线上时，"游标跟上"只是移游标：重挂会再走一次 set_range 与窗口那一侧的挂接，那不是移游标。
     bool attached_to(long long generation) const { return attached_generation_ == generation; }
     //  刷新读的是会话交回来的答案：状态那一份、行模型那一份与播放那一格。它自己不向会话要一格。
     void refresh(const session::AppState &state, const session::RowModel &rows, bool playing);
@@ -328,7 +329,7 @@ class TimeView : public QWidget {
     void sync_scrollbars();
     void follow_the_cursor();
     void land_a_frame(int frame);
-    void land_the_beat(const session::TimelineFrameSample &sample);
+    void land_the_beat(const session::TimelineFrameSample &sample, const std::string &error);
     int clamp_scroll_frame(int frame) const;
     int clamp_scroll_row(int row) const;
 
@@ -356,7 +357,7 @@ class TimeView : public QWidget {
     int end_ = 0;
     int load_end_frame_ = 0;
     int frame_ = 0;
-    //   挂的是哪一代会话（AppSession::session_generation()）：-1 = 手里没有会话。
+    //   挂的是哪一层工程的时间线（timeline 那条读数的那一格）：-1 = 还没有挂上过。
     long long attached_generation_ = -1;
     bool playing_ = false;
     RowFilter filter_ = RowFilter::Selected;

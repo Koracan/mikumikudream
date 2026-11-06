@@ -5,6 +5,7 @@
 #include "gui/file_dialogs.h"
 #include "gui/i18n.h"
 #include "gui/interface_layer_operators.h"
+#include "gui/interface_reading_operators.h"
 #include "gui/screenshot.h"
 #include "gui/shell.h"
 #include "gui/usage_text.h"

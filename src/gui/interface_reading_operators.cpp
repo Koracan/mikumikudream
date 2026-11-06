@@ -40,6 +40,14 @@ const session::AppSession &the_session_this_call_reads(const ReadingContext &tic
     return static_cast<const session::AppSession &>(ticket.session);
 }
 
+const char *const kStateReadingName = "state";
+const char *const kRowModelReadingName = "row_model";
+const char *const kTimelineReadingName = "timeline";
+const char *const kExportJobReadingName = "export_job";
+const char *const kHandlesReadingName = "handles";
+const char *const kPropertiesReadingName = "properties";
+const char *const kStatusReadingName = "status";
+
 const char *const kPixelOfOperatorName = "pixel_of";
 const char *const kCameraGizmoOperatorName = "camera_gizmo";
 const char *const kViewportLedgerOperatorName = "viewport_ledger";
@@ -53,6 +61,13 @@ const char *const kCapabilityTableOperatorName = "capability_table";
 const char *const kDisplaySwitchesOperatorName = "display_switches";
 const char *const kPanelSwitchesOperatorName = "panel_switches";
 const char *const kPlaybackOperatorName = "playback";
+
+OperatorAnswer the_reading_answer(mmdm::SessionHost &host, const std::string &name, const std::string &surface) {
+    mmdm::OperatorResult answer;
+    std::string problem;
+    host.call(name, Params(), answer, surface, &problem);
+    return answer.answer;
+}
 
 namespace {
 
@@ -568,6 +583,16 @@ OperatorAnswer the_panel_switches_answer(const session::AppSession &session, con
                    {session::app_panel_name(session::AppPanel::Panels), views.panels},
                    {session::app_panel_name(session::AppPanel::Console), views.console}};
     return the_answer_of(std::make_shared<const SwitchCells>(std::move(cells)), surface);
+}
+
+cpu_render::DisplayOptions the_display_options(const OperatorAnswer &answer) {
+    cpu_render::DisplayOptions options;
+    if (answer.switches() == nullptr)
+        return options;
+    answer.switches()->the_cell("gizmo", &options.gizmo);
+    answer.switches()->the_cell("grid", &options.grid);
+    answer.switches()->the_cell("axes", &options.axes);
+    return options;
 }
 
 OperatorAnswer the_playback_answer(const session::AppSession &session, const std::string &surface) {

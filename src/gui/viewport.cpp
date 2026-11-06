@@ -133,8 +133,11 @@ std::vector<RenderCoreWire> Viewport::handle_wires(float to_device_pixels) {
     std::vector<RenderCoreWire> wires;
     if (!display_.gizmo || !handle_provider_)
         return wires;
-    //  会话说哪一族画、哪一族不画：选择里一根都做不到的那一族连一根线都不出。
-    const session::GizmoHandleDrawing drawing = handle_provider_();
+    //  那一份答案说哪一族画、哪一族不画：选择里一根都做不到的那一族连一根线都不出。
+    const session::GizmoHandleDrawing *held = handle_provider_();
+    if (held == nullptr)
+        return wires;
+    const session::GizmoHandleDrawing &drawing = *held;
     for (const session::GizmoHandleGeometry *family : {&drawing.translate, &drawing.rotate}) {
         if (!family->ok)
             continue;

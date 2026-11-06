@@ -533,11 +533,11 @@ void TimeView::retranslate() {
 }
 
 void TimeView::attach_session(const session::RowModel &rows, long long rows_version, int start_frame, int end_frame,
-                              int initial_frame, long long generation, int model) {
+                              int timeline_end, int initial_frame, long long generation, int model) {
     const bool another_session = attached_generation_ != generation;
     attached_generation_ = generation;
     load_end_frame_ = end_frame;
-    set_range(start_frame, end_frame);
+    set_range(start_frame, timeline_end);
     if (another_session) {
         //   换一份会话就回默认：缩放、滚动与行过滤是这一扇窗口自己的状态，不跨会话。
         px_per_frame_ = kDefaultPxPerFrame;
@@ -639,10 +639,10 @@ void TimeView::the_beat_landed(const session::TimelineFrameSample *sample, bool 
         refresh_labels();
         return;
     }
-    land_the_beat(*sample);
+    land_the_beat(*sample, error);
 }
 
-void TimeView::land_the_beat(const session::TimelineFrameSample &sample) {
+void TimeView::land_the_beat(const session::TimelineFrameSample &sample, const std::string &error) {
     frame_ = clamp_int(static_cast<int>(sample.frame), start_, end_);
     follow_the_cursor();
     report_.cache = sample.cache;
