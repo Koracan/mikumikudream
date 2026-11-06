@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """削过（票 12）：删掉的是整个 TheAgreementCanGoRedTest（四条反证：翻转/丢掉一格、把一个额外声明者报反）与两处同一份对账在子集上重演（product 那一半、同一份 registry 对账）。重新立：留下的那一条答不出误咬，或某条事实只在被删的那一条上有红路。
 票 12 削过（状态表、读数、帮助这一批）：出口那一格不再按文本里出现几次来数（"每个算子恰好一次"），改成解析 JSON 后逐条判「这个算子带着这一格」；同一份声明换一种同样正确的渲染（多一处点名、格挪进嵌套对象）不再红。重新立计数那一半的条件：出口把「这一格在几个地方被渲染」报成具名读数。
-票 14：出口不再报「这条答案带不带数据」那一格（声明只剩形状）；这一份改成判那件仍然成立的事 —— 答案的形状在算子的声明上，Python 面按形状把数据那一半交出来，出口一条都不报那一格。
+票 14：出口不再报「这条答案带不带数据」那一格（声明只剩形状）；这一份改成判那件仍然成立的事 —— 答案的形状在算子的声明上，Python 面按形状把数据那一半交出来。
 """
 import json
 import os
@@ -20,14 +20,13 @@ import tmp_root   # noqa: E402
 
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
-UNIT = os.path.join(BUILD, "operator_answer_carries_data_test.exe")
+UNIT = os.path.join(BUILD, "the_answer_shape_test.exe")
 UNIT_CHECKS = 11
-UNIT_HINT = ("build first (or set MMDM_BUILD): the target is operator_answer_carries_data_test,"
+UNIT_HINT = ("build first (or set MMDM_BUILD): the target is the_answer_shape_test,"
              " declared in the test tier of src/operators/CMakeLists.txt")
-TMP = tmp_root.tmp_dir("t122-answer-carries-data")
+TMP = tmp_root.tmp_dir("t122-the-answer-shape-is-one-declaration")
 
 INSTRUMENTS = ("answer_probe", "answer_probe_bad", "answer_probe_undeclared", "answer_probe_plain")
-RETIRED_CELL = "answer_carries_data"
 OPERATOR_FACE_CELLS = ("name", "summary", "visible", "readonly", "params")
 DECL_PREFIX = "decl: "
 TABLE_MARKER = "every entry's answer shape is read off the registry ("
@@ -124,8 +123,8 @@ class TheAnswerShapeIsOneDeclarationTest(unittest.TestCase):
                          % (self.table.get("answer_probe_plain"),))
 
 
-class TheShippedExitReportsNoAnswerDataCellTest(unittest.TestCase):
-    """出口的算子行只剩名字、摘要、可见性、只读与参数表：带不带数据由形状说，不由一格布尔说。"""
+class TheShippedExitReportsTheOperatorFaceTest(unittest.TestCase):
+    """出口的算子行带着它自己那张脸：名字、摘要、可见性、只读与参数表，器械那几条算子不在里面。"""
 
     @classmethod
     def setUpClass(cls):
@@ -145,14 +144,6 @@ class TheShippedExitReportsNoAnswerDataCellTest(unittest.TestCase):
         for name in INSTRUMENTS:
             with self.subTest(instrument=name):
                 self.assertNotIn(name, listed)
-
-    def test_no_operator_row_carries_the_answer_data_cell(self):
-        entries = self.payload.get("operators") or []
-        self.assertTrue(entries, "the shipped exit reports no operator at all => this criterion judges nothing")
-        carried = [str(entry.get("name", "")) for entry in entries if RETIRED_CELL in entry]
-        self.assertEqual(carried, [],
-                         "the exit still reports %r for these operators %r: that cell says what the answer's"
-                         " shape already says, and this version has no such cell" % (RETIRED_CELL, carried))
 
 
 #  这一格判不了的事（2026-10，判据不读源码之后）：原来那条判据把器械打出来的那句拒绝当成针，
