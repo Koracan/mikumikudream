@@ -385,7 +385,7 @@ def check_window_path_entry_name(root, work_root=None, timeout=WINDOW_PATH_TIMEO
         note(shape.get("state_fields", {}).get("has_model") in ("0", "1"),
              "the session-state field is still there (has_model=%r): the half the criterion reads has not changed"
              % shape.get("state_fields", {}).get("has_model"),
-             "the session state cannot be read in the probe output (the has_session field is missing): %r" % sorted(shape))
+             "the session state cannot be read in the probe output (the has_model field is missing): %r" % sorted(shape))
         note("upload" in shape,
              "the sha256-of-the-bytes-to-upload field is still there (upload=%r): the other half the criterion reads has not changed" % shape.get("upload"),
              "upload=%r cannot be read in the probe output => the half judge_window_path judges is gone" % shape.get("upload"))

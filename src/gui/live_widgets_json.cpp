@@ -16,8 +16,7 @@ std::string MainWindow::live_widgets_json() const {
         out += "null";
     } else {
         const TimeView::Report &report = time_view_->report();
-        out += "{" + json::quote("has_session") + ":" + std::string(report.has_session ? "true" : "false") + "," +
-               json::quote("frame") + ":" + json::integer(report.frame) + "," + json::quote("start_frame") + ":" +
+        out += "{" + json::quote("frame") + ":" + json::integer(report.frame) + "," + json::quote("start_frame") + ":" +
                json::integer(report.start_frame) + "," + json::quote("end_frame") + ":" +
                json::integer(report.end_frame) + "," + json::quote("rows") + ":" + json::integer(report.rows) + "," +
                json::quote("zoom") + ":" + json::integer(report.zoom) + "," + json::quote("scroll") + ":" +

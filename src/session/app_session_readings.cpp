@@ -46,7 +46,6 @@ OperatorAnswer state_answer(const AppSession &session, const std::string &surfac
 AppPhysics AppSession::physics() {
     AppPhysics evidence;
     const TimelineRun &meta = timeline_session().meta();
-    evidence.has_session = true;
     evidence.profile = meta.profile;
     evidence.profile_origin = meta.profile_origin;
     evidence.substeps = meta.substeps;

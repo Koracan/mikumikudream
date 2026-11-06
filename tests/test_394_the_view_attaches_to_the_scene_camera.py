@@ -91,7 +91,7 @@ STEP_LINE = re.compile(
     r"upload_frame=(?P<upload_frame>\d+) state=(?P<state>.*?) "
     r"upload_error=(?P<upload_error>.*?) message=(?P<message>.*)$")
 NAV_LINE = re.compile(
-    r"^\[NAV\] window op (?P<index>\d+) has_session=(?P<has_session>[01]) active=(?P<active>[01]) "
+    r"^\[NAV\] window op (?P<index>\d+) active=(?P<active>[01]) "
     r"attached=(?P<attached>[01]) source=(?P<source>\S+) scene_source=(?P<scene_source>\S+) "
     r"frame=(?P<frame>-?\d+) pivot=\((?P<pivot>[^)]*)\) yaw=(?P<yaw>\S+) pitch=(?P<pitch>\S+) "
     r"distance=(?P<distance>\S+) gesture=(?P<gesture>\S+) phase=(?P<phase>\S+) button=(?P<button>\S+) "

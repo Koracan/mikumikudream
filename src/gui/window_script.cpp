@@ -31,7 +31,6 @@
 #include "gui/control_port.h"
 #include "gui/interface_layer_operators.h"
 #include "session/digest_sources.h"
-#include "gui/i18n.h"
 #include "gui/platform_plugin.h"
 #include "gui/python_command.h"
 #include "gui/session_executor.h"
@@ -110,19 +109,14 @@ void print_time_view_evidence(mmdm::gui::MainWindow &window, std::size_t index) 
     const int session_frame = state.frame;
     const mmdm::gui::TimeView::Report report = view != nullptr ? view->report() : mmdm::gui::TimeView::Report{};
     const int cursor = view != nullptr ? view->frame() : -1;
-    const bool live_says_no_session =
-        live_label_text(window, mmdm::gui::TimeView::kRangeName) == mmdm::gui::i18n::tr("time_view.no_session_short");
-    const bool matched =
-        view != nullptr && (report.has_session ? (cursor == session_frame)
-                                               : (cursor == 0 && report.rows == 0 && report.start_frame == 0 &&
-                                                  report.end_frame == 0 && live_says_no_session));
+    const bool matched = view != nullptr && cursor == session_frame;
     std::printf("[TIME-VIEW] window op %d cursor=%d frame=%d session_frame=%d matched=%d start=%d end=%d "
-                "load_end=%d playing=%d has_session=%d rows=%d zoom=%d scroll=%d filter_all=%d line_x=%d cache=%s "
+                "load_end=%d playing=%d rows=%d zoom=%d scroll=%d filter_all=%d line_x=%d cache=%s "
                 "error=%s\n",
                 static_cast<int>(index), cursor, report.frame, session_frame, matched ? 1 : 0, report.start_frame,
-                report.end_frame, report.load_end_frame, report.playing ? 1 : 0, report.has_session ? 1 : 0,
-                report.rows, report.zoom, report.scroll_frame, report.filter_all ? 1 : 0, report.line_x,
-                report.cache.c_str(), report.error.empty() ? "-" : report.error.c_str());
+                report.end_frame, report.load_end_frame, report.playing ? 1 : 0, report.rows, report.zoom,
+                report.scroll_frame, report.filter_all ? 1 : 0, report.line_x, report.cache.c_str(),
+                report.error.empty() ? "-" : report.error.c_str());
 }
 
 void print_time_view_live_evidence(mmdm::gui::MainWindow &window, std::size_t index) {
@@ -131,12 +125,9 @@ void print_time_view_live_evidence(mmdm::gui::MainWindow &window, std::size_t in
     const QString range_label = live_label_text(window, mmdm::gui::TimeView::kRangeName);
     const QString time_label = live_label_text(window, mmdm::gui::TimeView::kTimeName);
     const QString data_label = live_label_text(window, mmdm::gui::TimeView::kDataName);
-    const bool says_no_session = range_label == mmdm::gui::i18n::tr("time_view.no_session_short");
-    const bool no_session = says_no_session && !report.has_session;
-    std::printf("[TIME-VIEW-LIVE] window op %d no_session=%d range_label=%s time_label=%s data_label=%s "
-                "cursor=%d range=%d..%d\n",
-                static_cast<int>(index), no_session ? 1 : 0, qPrintable(range_label), qPrintable(time_label),
-                qPrintable(data_label), report.frame, report.start_frame, report.end_frame);
+    std::printf("[TIME-VIEW-LIVE] window op %d range_label=%s time_label=%s data_label=%s cursor=%d range=%d..%d\n",
+                static_cast<int>(index), qPrintable(range_label), qPrintable(time_label), qPrintable(data_label),
+                report.frame, report.start_frame, report.end_frame);
 }
 
 void print_pixels_evidence(mmdm::gui::MainWindow &window, std::size_t index, const mmdm::session::AppOutcome &outcome) {
@@ -300,9 +291,9 @@ void print_gizmo_evidence(mmdm::gui::MainWindow &window, std::size_t index, cons
 
 void print_physics_evidence(mmdm::gui::MainWindow &window, std::size_t index) {
     const mmdm::session::AppPhysics physical = window.host().session().physics();
-    std::printf("[PHYSICS] window op %zu has_session=%d profile=%s origin=%s substeps=%d step_seconds=%s "
+    std::printf("[PHYSICS] window op %zu profile=%s origin=%s substeps=%d step_seconds=%s "
                 "stepper=%d advanced=%d frame=%d bones=%zu pose=%s\n",
-                index, physical.has_session ? 1 : 0, physical.profile.empty() ? "-" : physical.profile.c_str(),
+                index, physical.profile.empty() ? "-" : physical.profile.c_str(),
                 physical.profile_origin.empty() ? "-" : physical.profile_origin.c_str(), physical.substeps,
                 number_text(physical.step_seconds).c_str(), physical.stepper ? 1 : 0, physical.advanced ? 1 : 0,
                 physical.frame, physical.bones, physical.pose_sha256.empty() ? "-" : physical.pose_sha256.c_str());
@@ -327,13 +318,13 @@ void print_navigation_evidence(mmdm::gui::MainWindow &window, std::size_t index,
                                           ? viewport->scene().camera_matrix_sha256
                                           : std::string();
     const mmdm::session::AppView &step = outcome.view_nav;
-    std::printf("[NAV] window op %zu has_session=%d active=%d attached=%d source=%s scene_source=%s frame=%d "
+    std::printf("[NAV] window op %zu active=%d attached=%d source=%s scene_source=%s frame=%d "
                 "pivot=(%s) yaw=%s pitch=%s distance=%s "
                 "gesture=%s phase=%s button=%s dx=%s dy=%s steps=%d "
                 "assembly=%s picking=%s scene=%s cameras_matched=%d upload=%s widget_camera=%s "
                 "nav_events=%d handled=%d fell_through=%d delivery_failures=%d "
                 "undo_depth=%zu undo_cursor=%zu digest=%s\n",
-                index, view.has_session ? 1 : 0, view.editor_camera ? 1 : 0, view.view_attached ? 1 : 0,
+                index, view.editor_camera ? 1 : 0, view.view_attached ? 1 : 0,
                 view.camera_source.empty() ? "-" : view.camera_source.c_str(),
                 view.scene_camera_source.empty() ? "-" : view.scene_camera_source.c_str(), view.frame,
                 vector3_text(view.pivot).c_str(), number_text(view.yaw).c_str(), number_text(view.pitch).c_str(),

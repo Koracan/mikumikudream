@@ -102,7 +102,6 @@ struct AppPose {
 };
 
 struct AppPhysics {
-    bool has_session = false;
     std::string profile;
     std::string profile_origin;
     int substeps = 0;
@@ -127,7 +126,6 @@ struct AppView {
 };
 
 struct AppViewCamera {
-    bool has_session = false;
     bool editor_camera = false;
     bool view_attached = false;
     std::string camera_source;

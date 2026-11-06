@@ -137,7 +137,7 @@ ACTION_COUNT = re.compile(r"^\[OK\] gui window probe: actions=(?P<actions>\d+) o
                           re.MULTILINE)
 #   视口自己说它是不是附着着场景相机：菜单那一行的勾选态读的就是这一格，判"读的是会话"时两个读数要对上
 #   （菜单那一行是窗口自己抄的 [MENU]，这一格是视口装配时印的 [NAV]，两边不共享同一份抄写）。
-NAV_ATTACHED = re.compile(r"^\[NAV\] window op \d+ has_session=[01] active=[01] attached=(?P<attached>[01]) ",
+NAV_ATTACHED = re.compile(r"^\[NAV\] window op \d+ active=[01] attached=(?P<attached>[01]) ",
                           re.MULTILINE)
 
 

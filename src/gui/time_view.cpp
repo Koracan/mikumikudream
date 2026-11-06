@@ -893,7 +893,6 @@ void TimeView::refresh_labels() {
     report_.load_end_frame = load_end_frame_;
     report_.playing = playing();
     report_.interval_ms = session::nominal_beat_period_ms_text();
-    report_.has_session = session_ != nullptr;
     report_.frame_text_error = frame_text_error_;
     report_.rows = grid_ == nullptr ? 0 : grid_->visible_rows();
     report_.line_x = grid_ == nullptr ? 0 : grid_->line_x();
@@ -908,16 +907,10 @@ void TimeView::refresh_labels() {
     if (play_button_ != nullptr)
         play_button_->setText(playing() ? i18n::tr("time_view.pause") : i18n::tr("time_view.play"));
     if (session_ == nullptr) {
-        if (range_label_ != nullptr)
-            range_label_->setText(i18n::tr("time_view.no_session_short"));
-        if (time_label_ != nullptr)
-            time_label_->setText(i18n::tr("time_view.no_session_short"));
         if (frame_edit_ != nullptr && !frame_edit_->hasFocus()) {
             const QSignalBlocker blocker(*frame_edit_);
             frame_edit_->clear();
         }
-        if (data_label_ != nullptr)
-            data_label_->setText(i18n::tr("time_view.no_session"));
         return;
     }
     if (range_label_ != nullptr)
@@ -939,8 +932,8 @@ void TimeView::refresh_labels() {
 QString TimeView::report_line() const {
     return QString::fromUtf8("[OK] gui time view: rows=%1 zoom=%2 scroll=%3 scroll_row=%4 filter_all=%5 line_x=%6 "
                              "frame=%7 start=%8 end=%9 playing=%10 interval_ms=%11 "
-                             "time=%12 seconds=%13 cache=%14 has_session=%15 "
-                             "error=%16 load_end=%17 identity=%18 frame_error=%19")
+                             "time=%12 seconds=%13 cache=%14 "
+                             "error=%15 load_end=%16 identity=%17 frame_error=%18")
         .arg(report_.rows)
         .arg(report_.zoom)
         .arg(report_.scroll_frame)
@@ -955,7 +948,6 @@ QString TimeView::report_line() const {
         .arg(QString::fromStdString(report_.time_text))
         .arg(QString::fromStdString(report_.seconds_text))
         .arg(QString::fromStdString(report_.cache))
-        .arg(report_.has_session ? 1 : 0)
         .arg(QString::fromStdString(report_.error))
         .arg(report_.load_end_frame)
         .arg(QString::fromStdString(report_.identity))
