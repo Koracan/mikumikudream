@@ -281,8 +281,8 @@ session::GizmoOpResult the_pointer_lets_go(session::GizmoSession &gizmo, Viewpor
     return gizmo.release(site);
 }
 
-std::string the_viewport_input_refusal(const std::string &name, const Params &values, const ReadingContext &ticket) {
-    if (const std::string missing = the_window_is_missing(name, ticket); !missing.empty())
+std::string the_viewport_input_refusal(const std::string &name, const Params &values) {
+    if (const std::string missing = the_window_is_missing(name); !missing.empty())
         return missing;
     if (name == kViewMouseOperatorName) {
         session::ViewNavigationEvent event;

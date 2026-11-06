@@ -24,7 +24,6 @@
 #include "io/pmx_reader.h"
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
-#include "operators/window_side.h"
 #include "session/app_session.h"
 #include "session/viewport_scene.h"
 
@@ -67,8 +66,6 @@ std::string the_beat_cells_json(const MainWindow &window) {
            json::quote("schedule_lag_ms") + ":" + json::integer(host.schedule_lag_ms()) + "}";
 }
 
-MainWindow *the_shell_of(const ReadingContext &ticket) { return the_window_of(ticket); }
-
 //   这一族每一条都答一份文档（答案的数据那一半就是它），被拒的时候那一份只带"这一跑没有读数"，
 //   不带上任何一格读数：空的那几格会被读成"读到了零"，而零格正是这几条读数最不能给的答案。
 OperatorResult the_refusal(const std::string &surface, const std::string &why) {
@@ -81,7 +78,7 @@ OperatorResult the_refusal(const std::string &surface, const std::string &why) {
 
 OperatorResult the_bone_pixel(const Params &params, InteractionContext &ctx) {
     OperatorResult out;
-    MainWindow *window = the_shell_of(ctx);
+    MainWindow *window = the_window_of_this_call();
     if (window == nullptr) {
         return the_refusal(ctx.surface, missing_window_reason(kPixelOfOperatorName));
     }
@@ -131,7 +128,7 @@ OperatorResult the_camera_gizmo(const Params &params, ReadingContext &ctx) {
     OperatorResult out;
     const ReadingContext *session_context = &ctx;
     (void)session_context;
-    MainWindow *window = the_shell_of(ctx);
+    MainWindow *window = the_window_of_this_call();
     const session::AppSession &session = the_session_this_call_reads(ctx);
     if (window == nullptr)
         return the_refusal(ctx.surface, missing_window_reason(kCameraGizmoOperatorName));
@@ -196,7 +193,7 @@ std::string the_empty_ledger_is_not_green(const std::string &platform) {
 OperatorResult the_upload_ledger(const Params &params, ReadingContext &ctx) {
     (void)params; // 这条读数没有参数：它答的是这一扇窗口自己的那一份上传账。
     OperatorResult out;
-    MainWindow *window = the_shell_of(ctx);
+    MainWindow *window = the_window_of_this_call();
     if (window == nullptr) {
         return the_refusal(ctx.surface, missing_window_reason(kViewportLedgerOperatorName));
     }
@@ -327,7 +324,7 @@ std::string the_widgets_standing(const MainWindow &window) {
 OperatorResult the_live_widgets(const Params &params, ReadingContext &ctx) {
     (void)params; // 这条读数没有参数：它答的是这一份控件树此刻的读数。
     OperatorResult out;
-    MainWindow *window = the_shell_of(ctx);
+    MainWindow *window = the_window_of_this_call();
     if (window == nullptr)
         return the_refusal(ctx.surface, missing_window_reason(kWidgetsOperatorName));
     const std::string standing = the_widgets_standing(*window);
@@ -347,7 +344,7 @@ OperatorResult the_live_widgets(const Params &params, ReadingContext &ctx) {
 OperatorResult the_refreshed_widgets(const Params &params, ReadingContext &ctx) {
     (void)params; // 这条算子没有参数：它把这一扇窗口的控件收敛到会话此刻的样子。
     OperatorResult out;
-    MainWindow *window = the_shell_of(ctx);
+    MainWindow *window = the_window_of_this_call();
     if (window == nullptr)
         return the_refusal(ctx.surface, missing_window_reason(kRefreshWidgetsOperatorName));
     window->refresh_the_widgets();
@@ -412,7 +409,7 @@ OperatorResult the_catch_up(MainWindow &window, const std::string &surface) {
 
 OperatorResult the_structure_view(const Params &params, ReadingContext &ctx) {
     (void)params;
-    MainWindow *window = the_shell_of(ctx);
+    MainWindow *window = the_window_of_this_call();
     if (window == nullptr) {
         return the_refusal(ctx.surface, missing_window_reason(kStructureViewOperatorName));
     }
@@ -451,7 +448,7 @@ OperatorResult the_structure_view(const Params &params, ReadingContext &ctx) {
 //  两处读同一份表，所以这一条同时说明"表说要按什么"与"菜单上写着什么"。
 OperatorResult the_keymap(const Params &params, ReadingContext &ctx) {
     (void)params;
-    MainWindow *window = the_shell_of(ctx);
+    MainWindow *window = the_window_of_this_call();
     if (window == nullptr)
         return the_refusal(ctx.surface, missing_window_reason(kKeymapOperatorName));
     std::string table = "[";
@@ -502,7 +499,7 @@ OperatorResult the_keymap(const Params &params, ReadingContext &ctx) {
 
 OperatorResult the_time_view(const Params &params, ReadingContext &ctx) {
     (void)params;
-    MainWindow *window = the_shell_of(ctx);
+    MainWindow *window = the_window_of_this_call();
     const session::AppSession &session = the_session_this_call_reads(ctx);
     if (window == nullptr) {
         return the_refusal(ctx.surface, missing_window_reason(kTimeViewOperatorName));
@@ -690,7 +687,7 @@ CapabilityCellFacts the_facts_of_one_cell(const CapabilityRow &cell, const MainW
 
 OperatorResult the_capability_table(const Params &params, ReadingContext &ctx) {
     (void)params; // 这条读数没有参数：它答的是这一份声明与这一扇窗口对得上多少。
-    MainWindow *window = the_shell_of(ctx);
+    MainWindow *window = the_window_of_this_call();
     if (window == nullptr)
         return the_refusal(ctx.surface, missing_window_reason(kCapabilityTableOperatorName));
     std::string rows = "[";
@@ -828,9 +825,10 @@ std::vector<Operator> interface_reading_operators() {
                                  " that value, not a timeout",
                                  {},
                                  [](const Params &, InteractionContext &context) {
-                                     if (context.window == nullptr)
+                                     MainWindow *window = the_window_of_this_call();
+                                     if (window == nullptr)
                                          return the_refusal(context.surface, missing_window_reason(kFlushOperatorName));
-                                     return context.window->pump_the_beat_once(kFlushOperatorName, context.surface);
+                                     return window->pump_the_beat_once(kFlushOperatorName, context.surface);
                                  }),
         make_the_reading(kRefreshWidgetsOperatorName,
                          "refresh this window's own cells (title, status line, menu ticks, view flags, progress"

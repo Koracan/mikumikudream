@@ -544,11 +544,10 @@ class AppSession : public mmdm::Session {
     const std::string &render_device_cell() const { return the_render_device(); }
     //   前台名只说"这一跑是在哪个表面上问的"；窗口与它自己那一格不在这份会话上。
     void use_the_surface(std::string surface);
-    mmdm::InteractionContext &borrow_interaction_context(const std::string &operator_name, ViewportSite site,
-                                                         mmdm::WindowSide *window);
+    mmdm::InteractionContext &borrow_interaction_context(const std::string &operator_name, ViewportSite site);
     //   借条上那两格（现场与前台词）由调用者这一次说：一次调用一张借条，借条本身不重建。
     mmdm::InteractionContext &borrow_interaction_context(const std::string &operator_name, ViewportSite site,
-                                                         const std::string &surface, mmdm::WindowSide *window);
+                                                         const std::string &surface);
     //   实时预览那一拍照推世界：这一句就是那份预览门，推不推世界只有这一个答案（装配不装配与它无关）。
     bool resident_world_beat();
     //   这一张画面的版本（读的是各自主人已有的号，不装配）：常驻拍靠它答"这一拍要不要装配"。
