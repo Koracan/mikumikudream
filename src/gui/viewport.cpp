@@ -465,7 +465,6 @@ void Viewport::note_the_pointer_position(float x, float y) {
 //  探针与读数读的是这里，不是会话。
 void Viewport::note_the_gizmo_step(session::ViewPointerPhase phase, float x, float y,
                                    const session::GizmoOpResult &result) {
-    gizmo_events_.has_session = gizmo_ != nullptr;
     gizmo_events_.width = width();
     gizmo_events_.height = height();
     switch (phase) {
@@ -493,7 +492,6 @@ void Viewport::note_the_modal_drag_begins(bool started, bool rotate, char axis, 
     modal_dragging_ = started;
     modal_rotate_ = rotate;
     modal_axis_ = axis;
-    gizmo_events_.has_session = gizmo_ != nullptr;
     gizmo_events_.width = width();
     gizmo_events_.height = height();
     gizmo_events_.press = result;
@@ -502,7 +500,6 @@ void Viewport::note_the_modal_drag_begins(bool started, bool rotate, char axis, 
 
 void Viewport::note_the_modal_drag_ends(const session::GizmoOpResult &result) {
     modal_dragging_ = false;
-    gizmo_events_.has_session = gizmo_ != nullptr;
     gizmo_events_.width = width();
     gizmo_events_.height = height();
     gizmo_events_.release = result;

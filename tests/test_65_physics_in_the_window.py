@@ -62,7 +62,7 @@ MAX_UNITS_RATIO = 2.0
 TMP = tmp_root.tmp_dir("t65-physics-in-the-window")
 
 PHYSICS_LINE = re.compile(
-    r"^\[PHYSICS\] window op (?P<index>\d+) has_session=(?P<has_session>[01]) profile=(?P<profile>\S+) "
+    r"^\[PHYSICS\] window op (?P<index>\d+) profile=(?P<profile>\S+) "
     r"origin=(?P<origin>\S+) substeps=(?P<substeps>\d+) step_seconds=(?P<step_seconds>\S+) "
     r"stepper=(?P<stepper>[01]) advanced=(?P<advanced>[01]) frame=(?P<frame>-?\d+) bones=(?P<bones>\d+) "
     r"pose=(?P<pose>\S+)$")

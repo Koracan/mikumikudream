@@ -68,7 +68,7 @@ STEP = re.compile(
     r"upload_vertices=(?P<upload_vertices>[0-9]+) upload_indices=(?P<upload_indices>[0-9]+) "
     r"upload_frame=(?P<upload_frame>-?[0-9]+) ")
 PHYSICS = re.compile(
-    r"^\[PHYSICS\] window op (?P<index>[0-9]+) has_session=(?P<has_session>[01]) profile=(?P<profile>[^ ]+) "
+    r"^\[PHYSICS\] window op (?P<index>[0-9]+) profile=(?P<profile>[^ ]+) "
     r"origin=(?P<origin>[^ ]+) substeps=(?P<substeps>[0-9]+) step_seconds=(?P<step_seconds>[^ ]+) "
     r"stepper=(?P<stepper>[01]) advanced=(?P<advanced>[01]) frame=(?P<frame>-?[0-9]+) "
     r"bones=(?P<bones>[0-9]+) pose=(?P<pose>[^ ]+)")

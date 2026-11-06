@@ -97,7 +97,7 @@ VIEWPORT_CELLS = ("viewport", "viewport_at", "session_frame", "scene_frame", "sc
                   "upload_frame", "upload_vertex_bytes", "upload_bone_matrix_bytes", "upload_bone_matrix_rows",
                   "upload_morph_weight_bytes", "dirty", "ledger", "flushed")
 TIME_VIEW_CELLS = ("cursor", "frame", "session_frame", "matched", "start", "end", "load_end", "playing",
-                   "has_session", "rows", "zoom", "scroll", "filter_all", "line_x", "cache", "error")
+                   "rows", "zoom", "scroll", "filter_all", "line_x", "cache", "error")
 GUI_VIEWPORT_CELLS = ("requested", "backend")
 
 #   [STEP] 那一格是"这一次输入怎么写的"：--op 那条路交一个动词串，脚本那条路交算子名加参数（可能带空格）。
@@ -545,8 +545,7 @@ class ProbeCase(unittest.TestCase):
     这一次调用没有装配、没有交接。探针不打印相位账那几格，所以这里读的是同一个事实在探针上的那一面。
     """
 
-    def the_picture_at(self, proc, index, *, previous=None, advanced_by=None, ledger=None,
-                       timeline_has_session=None):
+    def the_picture_at(self, proc, index, *, previous=None, advanced_by=None, ledger=None):
         """一条 flush 之后的那一张：它就是会话此刻那一帧，装配按控件自己那一对装，时间轴跟着同一个帧号。"""
         blob = text_of(proc)
         step = steps(proc).get(index)
@@ -579,13 +578,10 @@ class ProbeCase(unittest.TestCase):
                                delta=1e-6,
                                msg="the assembly aspect=%s and the viewport widget's pixels %s are not the same"
                                    " pair\n%s" % (viewport["aspect"], pair, viewport["raw"]))
-        if timeline["has_session"] == "1":
-            self.assertEqual(timeline["matched"], "1",
-                             "the cursor of the timeline widget (%s) and the session's frame (%s) are not the same --"
-                             " **is the widget counting frames on its own**?\n%s"
-                             % (timeline["frame"], session_frame, timeline["raw"]))
-        if timeline_has_session is not None:
-            self.assertEqual(timeline["has_session"], "1" if timeline_has_session else "0", timeline["raw"])
+        self.assertEqual(timeline["matched"], "1",
+                         "the cursor of the timeline widget (%s) and the session's frame (%s) are not the same --"
+                         " **is the widget counting frames on its own**?\n%s"
+                         % (timeline["frame"], session_frame, timeline["raw"]))
         self.assertEqual(viewport["scene_upload"], viewport["conclusion_upload"],
                          "the copy the viewport widget holds (%s) and the copy in the conclusion (%s) are not the"
                          " same batch -- the widget and the probe must read the **same** assembly.\n%s"

@@ -636,7 +636,6 @@ AppCameraGizmo AppSession::camera_gizmo(ViewportSite site) const {
 
 AppViewCamera AppSession::view_camera(ViewportSite site) const {
     AppViewCamera view;
-    view.has_session = true;
     view.width = site.width;
     view.height = site.height;
     view.frame = timeline_session().display_frame();

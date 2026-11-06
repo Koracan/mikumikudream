@@ -85,7 +85,7 @@ THE_WIDGET_FAMILIES = (
     ("properties", ("has_bone", "bone", "bone_name", "frame", "fields", "pose_line", "visible", "values")),
     ("help", ("bytes", "lines", "sha256", "panel_visible", "display")),
     ("console", ("visible", "executions", "text_sha256")),
-    ("time_view", ("has_session", "frame", "start_frame", "end_frame", "rows", "zoom", "scroll",
+    ("time_view", ("frame", "start_frame", "end_frame", "rows", "zoom", "scroll",
                     "filter_all", "line_x", "interval_ms")),
 )
 

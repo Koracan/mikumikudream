@@ -8,7 +8,7 @@
 
 一、属性面板：两边的状态格行数相同，每一行都是本语言目录里 prop.state.* 的某一行填上取值，并且没有一行把
    取值留空（留空的那一格什么都没说）；
-二、时间视图：0 份模型的那一边照样挂着一份会话（no_session=0），范围、时刻、数据三格都有字，
+二、时间视图：0 份模型的那一边照样挂着会话，范围、时刻、数据三格都有字，
    范围是 start..end 且 start <= end；
 三、结构视图：两边树里的行数与行模型的行数相同、身份逐行对得上，并且 0 份模型时那一棵树不是空的；
 四、姿势那一格：0 份模型时它说的是"没有模型"，不是"没有选中骨" —— 同一个场景里缺的东西不同，两句话就不能
@@ -59,10 +59,10 @@ STRUCTURE = re.compile(
     r"identities_match=(?P<identities_match>[01]) ")
 TIME_VIEW = re.compile(
     r"^\[TIME-VIEW\] window op (?P<index>\d+) cursor=-?\d+ frame=-?\d+ session_frame=-?\d+ matched=[01] "
-    r"start=-?\d+ end=-?\d+ load_end=-?\d+ playing=[01] has_session=(?P<has_session>[01]) rows=\d+ "
+    r"start=-?\d+ end=-?\d+ load_end=-?\d+ playing=[01] rows=\d+ "
     r"zoom=\d+ scroll=-?\d+ filter_all=[01] line_x=-?\d+ cache=\S+ error=(?P<error>.*)$")
 TIME_VIEW_LIVE = re.compile(
-    r"^\[TIME-VIEW-LIVE\] window op (?P<index>\d+) no_session=(?P<no_session>[01]) "
+    r"^\[TIME-VIEW-LIVE\] window op (?P<index>\d+) "
     r"range_label=(?P<range_label>.*?) time_label=(?P<time_label>.*?) data_label=(?P<data_label>.*?) "
     r"cursor=-?\d+ range=(?P<range_start>-?\d+)[.][.](?P<range_end>-?\d+)$")
 
@@ -244,12 +244,6 @@ class ASessionWithNoModelReadsTheSame(unittest.TestCase):
                 problems.append("the %s call printed no [TIME-VIEW] / [TIME-VIEW-LIVE] reading: the time view"
                                 " shows the frame and the range of the session it is attached to" % label)
                 continue
-            if view["has_session"] != "1":
-                problems.append("the %s time view says has_session=%s: the panel is attached to the session the"
-                                " scene is in, whether or not the scene holds a model"
-                                % (label, view["has_session"]))
-            if live["no_session"] != "0":
-                problems.append("the %s time view says no_session=%s while the session is there" % (label, live["no_session"]))
             for cell in ("range_label", "time_label", "data_label"):
                 if not live[cell].strip() or live[cell].strip() == "-":
                     problems.append("the %s time view's %s cell is %r: a frame is a frame even when nothing is"

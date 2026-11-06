@@ -79,7 +79,6 @@ class Viewport : public QRhiWidget {
     session::GizmoSession *gizmo_session() const { return gizmo_; }
 
     struct GizmoEvents {
-        bool has_session = false;
         int events = 0;
         int width = 0;
         int height = 0;

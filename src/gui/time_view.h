@@ -240,7 +240,6 @@ class TimeView : public QWidget {
         std::string cache;
         std::string identity;
         std::string edit_identity;
-        bool has_session = false;
         std::string error;
         std::string frame_text_error;
         int rows = 0;

@@ -61,7 +61,7 @@ STEP = re.compile(
     r"upload_frame=(?P<upload_frame>-?[0-9]+) state=(?P<state>.*?) "
     r"upload_error=(?P<upload_error>.*?) message=(?P<message>.*)$")
 NAV = re.compile(
-    r"^\[NAV\] window op (?P<index>[0-9]+) has_session=(?P<has_session>[01]) active=(?P<active>[01]) "
+    r"^\[NAV\] window op (?P<index>[0-9]+) active=(?P<active>[01]) "
     r"attached=(?P<attached>[01]) "
     r"source=(?P<source>[^ ]+) scene_source=(?P<scene_source>[^ ]+) frame=(?P<frame>-?[0-9]+) "
     r"pivot=\((?P<pivot>[^)]*)\) yaw=(?P<yaw>\S+) pitch=(?P<pitch>\S+) distance=(?P<distance>\S+) "
@@ -81,7 +81,7 @@ PIXEL_OF = re.compile(
     r"camera=(?P<camera>[^ ]+) view=\[(?P<view>[^\]]*)\] projection=\[(?P<projection>[^\]]*)\] "
     r"error=(?P<error>.*)$")
 PHYSICS = re.compile(
-    r"^\[PHYSICS\] window op (?P<index>[0-9]+) has_session=(?P<has_session>[01]) profile=(?P<profile>[^ ]+) "
+    r"^\[PHYSICS\] window op (?P<index>[0-9]+) profile=(?P<profile>[^ ]+) "
     r"origin=(?P<origin>[^ ]+) substeps=(?P<substeps>-?[0-9]+) step_seconds=(?P<step_seconds>[^ ]+) "
     r"stepper=(?P<stepper>[01]) advanced=(?P<advanced>[01]) frame=(?P<frame>-?[0-9]+) "
     r"bones=(?P<bones>[0-9]+) pose=(?P<pose>[^ ]+)$")
@@ -826,11 +826,10 @@ class FailurePathTest(ProbeCase):
                          "a camera gesture on an empty project is a real command, not a refusal:\n%s" % blob)
         self.assertNotIn("[FAIL]", blob)
 
-        #   起跑线：这一跑真的是空工程（会话站得住、0 份模型），否则下面读的就不是"空工程里的相机"。
+        #   起跑线：这一跑真的是空工程（0 份模型），否则下面读的就不是"空工程里的相机"。
         reference_step = steps(proc)[0]
         self.assertIn("instances=0", reference_step["state"], reference_step["raw"])
         reference = navs(proc)[0]
-        self.assertEqual(reference["has_session"], "1", reference["raw"])
         self.assertEqual(reference["active"], "0",
                          "the empty project starts on the scene camera: %s" % reference["raw"])
         self.assertNotEqual(reference["scene"], "-", reference["raw"])
