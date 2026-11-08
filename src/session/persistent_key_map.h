@@ -20,6 +20,15 @@ constexpr std::size_t kKeyMapShift = 5;
 //   deep and a write rebuilds at most seven of them, whatever the track holds.
 constexpr std::size_t kKeyMapLevels = 7;
 
+//   The three records a frame reads out of one track, each the first record of its frame in canonical order: the
+//   last frame at or before it, the first frame after it, and the track's first frame. A side that has no record is
+//   null. This is the read a sampler makes every frame, so the map answers it without materialising the track.
+template <class T> struct KeyNeighbourhoodOf {
+    const T *at_or_before = nullptr;
+    const T *after = nullptr;
+    const T *first = nullptr;
+};
+
 //   An immutable map from a frame to the records that frame carries, structurally shared and sparse: an absent
 //   subtree is a null pointer and no element stands in for it. A frame carries one record in the common case and
 //   several only when a file repeated the frame; the first of them is held inline and the rest behind a shared
@@ -42,6 +51,10 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentKeyMap {
     const T *find(FrameIndex frame) const;
     //   How many records that frame carries: 0, 1, or more when a file repeated the frame.
     std::size_t count_at(FrameIndex frame) const;
+
+    //   The records a frame sits between, read straight off the frame path: at most seven levels of branching work,
+    //   whatever the track holds. A frame before the track's first has no record at or before it.
+    KeyNeighbourhoodOf<T> neighbourhood_of(FrameIndex frame) const;
 
     //   One write puts one record at that frame: whatever the frame carried becomes this record.
     PersistentKeyMap set(FrameIndex frame, const T &value) const;
@@ -83,6 +96,10 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentKeyMap {
     static std::shared_ptr<const Node> a_leaf(FrameIndex frame, const std::vector<T> &records);
     static const T *find_in(const std::shared_ptr<const Node> &node, std::size_t level, FrameIndex frame);
     static std::size_t count_in(const std::shared_ptr<const Node> &node, std::size_t level, FrameIndex frame);
+    static const T *at_or_before_in(const std::shared_ptr<const Node> &node, std::size_t level, FrameIndex frame);
+    static const T *after_in(const std::shared_ptr<const Node> &node, std::size_t level, FrameIndex frame);
+    static const T *the_first_in(const std::shared_ptr<const Node> &node, std::size_t level);
+    static const T *the_last_in(const std::shared_ptr<const Node> &node, std::size_t level);
     static std::shared_ptr<const Node> set_in(const std::shared_ptr<const Node> &node, std::size_t level,
                                               FrameIndex frame, const std::vector<T> &records, std::ptrdiff_t *delta);
     static std::shared_ptr<const Node> erase_in(const std::shared_ptr<const Node> &node, std::size_t level,
@@ -245,6 +262,107 @@ template <class T, class Bytes> const T *PersistentKeyMap<T, Bytes>::find(FrameI
 
 template <class T, class Bytes> std::size_t PersistentKeyMap<T, Bytes>::count_at(FrameIndex frame) const {
     return count_in(root_, kKeyMapLevels - 1, frame);
+}
+
+template <class T, class Bytes>
+const T *PersistentKeyMap<T, Bytes>::the_first_in(const std::shared_ptr<const Node> &node, std::size_t level) {
+    if (node == nullptr)
+        return nullptr;
+    if (level == 0) {
+        const auto &leaf = static_cast<const Leaf &>(*node);
+        for (std::size_t slot = 0; slot < kKeyMapBranching; slot++) {
+            if ((leaf.present & (1u << slot)) != 0)
+                return &leaf.slots[slot].first;
+        }
+        return nullptr;
+    }
+    const auto &inner = static_cast<const Inner &>(*node);
+    for (std::size_t slot = 0; slot < kKeyMapBranching; slot++) {
+        if (const T *found = the_first_in(inner.children[slot], level - 1))
+            return found;
+    }
+    return nullptr;
+}
+
+template <class T, class Bytes>
+const T *PersistentKeyMap<T, Bytes>::the_last_in(const std::shared_ptr<const Node> &node, std::size_t level) {
+    if (node == nullptr)
+        return nullptr;
+    if (level == 0) {
+        const auto &leaf = static_cast<const Leaf &>(*node);
+        for (std::size_t slot = kKeyMapBranching; slot-- > 0;) {
+            if ((leaf.present & (1u << slot)) != 0)
+                return &leaf.slots[slot].first;
+        }
+        return nullptr;
+    }
+    const auto &inner = static_cast<const Inner &>(*node);
+    for (std::size_t slot = kKeyMapBranching; slot-- > 0;) {
+        if (const T *found = the_last_in(inner.children[slot], level - 1))
+            return found;
+    }
+    return nullptr;
+}
+
+template <class T, class Bytes>
+const T *PersistentKeyMap<T, Bytes>::at_or_before_in(const std::shared_ptr<const Node> &node, std::size_t level,
+                                                     FrameIndex frame) {
+    if (node == nullptr)
+        return nullptr;
+    const std::size_t slot = slot_of(frame, level);
+    if (level == 0) {
+        const auto &leaf = static_cast<const Leaf &>(*node);
+        for (std::size_t at = slot + 1; at-- > 0;) {
+            if ((leaf.present & (1u << at)) != 0)
+                return &leaf.slots[at].first;
+        }
+        return nullptr;
+    }
+    const auto &inner = static_cast<const Inner &>(*node);
+    if (const T *found = at_or_before_in(inner.children[slot], level - 1, frame))
+        return found;
+    for (std::size_t at = slot; at-- > 0;) {
+        if (const T *found = the_last_in(inner.children[at], level - 1))
+            return found;
+    }
+    return nullptr;
+}
+
+template <class T, class Bytes>
+const T *PersistentKeyMap<T, Bytes>::after_in(const std::shared_ptr<const Node> &node, std::size_t level,
+                                              FrameIndex frame) {
+    if (node == nullptr)
+        return nullptr;
+    const std::size_t slot = slot_of(frame, level);
+    if (level == 0) {
+        const auto &leaf = static_cast<const Leaf &>(*node);
+        for (std::size_t at = slot + 1; at < kKeyMapBranching; at++) {
+            if ((leaf.present & (1u << at)) != 0)
+                return &leaf.slots[at].first;
+        }
+        return nullptr;
+    }
+    const auto &inner = static_cast<const Inner &>(*node);
+    if (const T *found = after_in(inner.children[slot], level - 1, frame))
+        return found;
+    for (std::size_t at = slot + 1; at < kKeyMapBranching; at++) {
+        if (const T *found = the_first_in(inner.children[at], level - 1))
+            return found;
+    }
+    return nullptr;
+}
+
+template <class T, class Bytes>
+KeyNeighbourhoodOf<T> PersistentKeyMap<T, Bytes>::neighbourhood_of(FrameIndex frame) const {
+    KeyNeighbourhoodOf<T> out;
+    out.first = the_first_in(root_, kKeyMapLevels - 1);
+    if (frame < 0) {
+        out.after = out.first;
+        return out;
+    }
+    out.at_or_before = at_or_before_in(root_, kKeyMapLevels - 1, frame);
+    out.after = after_in(root_, kKeyMapLevels - 1, frame);
+    return out;
 }
 
 template <class T, class Bytes>

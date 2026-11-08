@@ -67,6 +67,7 @@ TAG_READERS = "READERS"
 TAG_PROJECT = "PROJECT"
 TAG_VECTOR = "VECTOR"
 TAG_KEYMAP = "KEYMAP"
+TAG_KEYNEAR = "KEYNEAR"
 
 VISIBILITY_TOKENS = ("visible", "internal")
 WHEN_TOKENS = ("Always", "WhenEvidenceIsNamed", "WhenAppearanceIsNamed",
@@ -119,6 +120,8 @@ ROW_CELLS = {
                  "other_identity"),
     TAG_KEYMAP: ("case", "keys", "identity", "hashed", "copied", "made", "mismatches", "removed",
                  "other_identity"),
+    TAG_KEYNEAR: ("case", "frame", "before", "after", "first", "before_value", "after_value", "first_value",
+                  "mismatches"),
 }
 
 
@@ -270,6 +273,9 @@ class Reading(object):
 
     def keymaps(self):
         return self.rows(TAG_KEYMAP)
+
+    def keynears(self):
+        return self.rows(TAG_KEYNEAR)
 
     def params(self, operator=None):
         rows = self.rows(TAG_PARAM)

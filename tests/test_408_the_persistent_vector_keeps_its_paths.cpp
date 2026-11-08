@@ -454,12 +454,94 @@ void the_key_map() {
     keep_map("erase-20000-across-200-tracks", left, KeyMap(), 0, sweep, "-", 20000);
 }
 
+//   What a frame reads out of one track, by the definition a linear scan gives it: the first record of the last frame
+//   at or before the frame, the first record of the first frame after it, and the track's first record. The scan is
+//   the definition; the map's answer is the reading.
+struct NearFacts {
+    const Keyed *at_or_before = nullptr;
+    const Keyed *after = nullptr;
+    const Keyed *first = nullptr;
+};
+
+NearFacts scanned(const std::vector<Keyed> &canonical, mmdm::FrameIndex frame) {
+    NearFacts out;
+    for (const Keyed &key : canonical) {
+        if (out.first == nullptr)
+            out.first = &key;
+        if (key.frame <= frame) {
+            if (out.at_or_before == nullptr || key.frame > out.at_or_before->frame)
+                out.at_or_before = &key;
+        } else if (out.after == nullptr) {
+            out.after = &key;
+        }
+    }
+    return out;
+}
+
+std::string frame_cell(const Keyed *key) { return key == nullptr ? std::string("none") : std::to_string(key->frame); }
+
+std::string value_cell(const Keyed *key) { return key == nullptr ? std::string("none") : std::to_string(key->value); }
+
+void keep_near(const std::string &name, mmdm::FrameIndex frame, const KeyMap &map,
+               const std::vector<Keyed> &canonical) {
+    const NearFacts scan = scanned(canonical, frame);
+    const session::KeyNeighbourhoodOf<Keyed> asked = map.neighbourhood_of(frame);
+    long long bad = 0;
+    const Keyed *sides[3][2] = {{asked.at_or_before, scan.at_or_before},
+                                {asked.after, scan.after},
+                                {asked.first, scan.first}};
+    for (const auto &side : sides) {
+        const Keyed *taken = side[0];
+        const Keyed *mirror = side[1];
+        if ((taken == nullptr) != (mirror == nullptr)) {
+            bad++;
+        } else if (taken != nullptr && (taken->frame != mirror->frame || taken->value != mirror->value)) {
+            bad++;
+        }
+    }
+    char line[512];
+    std::snprintf(line, sizeof(line),
+                  "KEYNEAR case=%s frame=%d before=%s after=%s first=%s before_value=%s after_value=%s"
+                  " first_value=%s mismatches=%lld cells=9",
+                  name.c_str(), static_cast<int>(frame), frame_cell(asked.at_or_before).c_str(),
+                  frame_cell(asked.after).c_str(), frame_cell(asked.first).c_str(),
+                  value_cell(asked.at_or_before).c_str(), value_cell(asked.after).c_str(),
+                  value_cell(asked.first).c_str(), bad);
+    g_lines.push_back(line);
+}
+
+void a_neighbourhood_case(const std::string &name, const std::vector<Keyed> &values,
+                          const std::vector<mmdm::FrameIndex> &probes) {
+    std::vector<Keyed> canonical = values;
+    std::stable_sort(canonical.begin(), canonical.end(), by_frame);
+    const KeyMap map = KeyMap::from_a_sequence(values, by_frame);
+    for (mmdm::FrameIndex frame : probes)
+        keep_near(name, frame, map, canonical);
+}
+
+void the_neighbourhood() {
+    a_neighbourhood_case("empty", {}, {0, 5});
+    a_neighbourhood_case("one-key", {a_key(5, 50)}, {0, 4, 5, 6, -1});
+    std::vector<Keyed> zero_to_31;
+    for (mmdm::FrameIndex frame = 0; frame < 32; frame++)
+        zero_to_31.push_back(a_key(frame, static_cast<long long>(frame) * 10));
+    a_neighbourhood_case("zero-to-31", zero_to_31, {0, 15, 31, 32, -1});
+    a_neighbourhood_case("around-a-branch", {a_key(30, 300), a_key(31, 310), a_key(32, 320), a_key(33, 330)},
+                         {29, 30, 31, 32, 33, 34});
+    a_neighbourhood_case("far-apart", {a_key(0, 1), a_key(1000000, 2)}, {0, 1, 999999, 1000000, 1000001});
+    a_neighbourhood_case("repeated-frame",
+                         {a_key(5, 50), a_key(10, 101, 1), a_key(10, 103, 3), a_key(10, 109, 9), a_key(20, 200)},
+                         {4, 5, 9, 10, 11, 19, 20, 21});
+    a_neighbourhood_case("100000-keys", the_keys(100000), {0, 1, 49999, 50000, 99999, 100000});
+}
+
 }
 
 int main() {
     the_boundaries();
     the_writes();
     the_key_map();
+    the_neighbourhood();
     std::printf("INSTRUMENT version=1 lines=%zu cells=2\n", g_lines.size());
     for (const std::string &line : g_lines)
         std::printf("%s\n", line.c_str());
