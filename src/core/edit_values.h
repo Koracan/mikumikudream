@@ -10,7 +10,6 @@
 #include <vector>
 
 namespace mmdm {
-namespace session {
 
 //   The byte writer of every element a vector holds. An element that holds a container of its own writes that
 //   container's identity, not its bytes: a track's identity is its name and its key list's identity.
@@ -154,5 +153,4 @@ class GraphValue {
     Identity identity_;
 };
 
-}
 }

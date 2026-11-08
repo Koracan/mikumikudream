@@ -67,9 +67,13 @@ class ModelValue {
 
 //   A model inside the model vector: its identity is what the node above it composes, so the vector writes that
 //   identity and not the model's bytes.
-template <> struct VectorElementBytes<ModelValue> {
-    static void write(CanonicalBytes &out, const ModelValue &value);
+}
+
+template <> struct VectorElementBytes<session::ModelValue> {
+    static void write(CanonicalBytes &out, const session::ModelValue &value);
 };
+
+namespace session {
 
 //   The span of the timeline: where it starts, how fast it runs, and whether its end was pinned. The end itself
 //   is derived from the keys and the camera track, so it is not here.

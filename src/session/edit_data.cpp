@@ -54,9 +54,13 @@ void write_profile(CanonicalBytes &out, const PhysicsProfile &profile) {
 
 }
 
-void VectorElementBytes<ModelValue>::write(CanonicalBytes &out, const ModelValue &value) {
+}
+
+void VectorElementBytes<session::ModelValue>::write(CanonicalBytes &out, const session::ModelValue &value) {
     out.identity(value.identity());
 }
+
+namespace session {
 
 ModelRecord::ModelRecord() { identity_ = compute(); }
 

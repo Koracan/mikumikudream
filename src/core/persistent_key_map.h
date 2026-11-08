@@ -12,7 +12,6 @@
 #include <vector>
 
 namespace mmdm {
-namespace session {
 
 constexpr std::size_t kKeyMapBranching = 32;
 constexpr std::size_t kKeyMapShift = 5;
@@ -462,5 +461,4 @@ PersistentKeyMap<T, Bytes> PersistentKeyMap<T, Bytes>::from_a_sequence(std::vect
     return map;
 }
 
-}
 }

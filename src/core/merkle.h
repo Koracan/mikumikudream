@@ -9,7 +9,6 @@
 #include <vector>
 
 namespace mmdm {
-namespace session {
 
 //   A value's identity: 32 bytes that depend on every byte the value is made of, and on nothing else.
 struct Identity {
@@ -53,5 +52,4 @@ class CanonicalBytes {
 Identity merkle_identity(const char *label, const Identity *children, std::size_t child_count,
                          const std::string &payload);
 
-}
 }

@@ -14,7 +14,6 @@
 
 namespace {
 
-namespace session = mmdm::session;
 
 long long g_element_writes = 0;
 
@@ -23,13 +22,13 @@ struct Counted {
 };
 
 struct CountedBytes {
-    static void write(session::CanonicalBytes &out, const Counted &value) {
+    static void write(mmdm::CanonicalBytes &out, const Counted &value) {
         g_element_writes++;
         out.i64(value.value);
     }
 };
 
-using Vector = session::PersistentVector<Counted, CountedBytes>;
+using Vector = mmdm::PersistentVector<Counted, CountedBytes>;
 
 std::vector<std::string> g_lines;
 
@@ -264,14 +263,14 @@ Keyed a_key(mmdm::FrameIndex frame, long long value, int record = -1) {
 }
 
 struct KeyedBytes {
-    static void write(session::CanonicalBytes &out, const Keyed &value) {
+    static void write(mmdm::CanonicalBytes &out, const Keyed &value) {
         g_hashed++;
         out.i64(value.value);
         out.i64(value.record);
     }
 };
 
-using KeyMap = session::PersistentKeyMap<Keyed, KeyedBytes>;
+using KeyMap = mmdm::PersistentKeyMap<Keyed, KeyedBytes>;
 
 //   The canonical order a track's records are kept in: frame ascending, and two records at one frame decided by the
 //   record they came from (a record an edit wrote carries none and comes after the ones a file carried).
@@ -485,7 +484,7 @@ std::string value_cell(const Keyed *key) { return key == nullptr ? std::string("
 void keep_near(const std::string &name, mmdm::FrameIndex frame, const KeyMap &map,
                const std::vector<Keyed> &canonical) {
     const NearFacts scan = scanned(canonical, frame);
-    const session::KeyNeighbourhoodOf<Keyed> asked = map.neighbourhood_of(frame);
+    const mmdm::KeyNeighbourhoodOf<Keyed> asked = map.neighbourhood_of(frame);
     long long bad = 0;
     const Keyed *sides[3][2] = {{asked.at_or_before, scan.at_or_before},
                                 {asked.after, scan.after},

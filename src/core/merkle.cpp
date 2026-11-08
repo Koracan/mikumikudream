@@ -5,7 +5,6 @@
 #include <cstring>
 
 namespace mmdm {
-namespace session {
 
 namespace {
 
@@ -135,5 +134,4 @@ Identity merkle_identity(const char *label, const Identity *children, std::size_
     return out;
 }
 
-}
 }

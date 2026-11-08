@@ -3,7 +3,6 @@
 #include <utility>
 
 namespace mmdm {
-namespace session {
 
 namespace {
 
@@ -160,5 +159,4 @@ Identity GraphValue::compute() const {
     return merkle_identity("edit-data.graph", nullptr, 0, payload.value());
 }
 
-}
 }

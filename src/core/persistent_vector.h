@@ -10,7 +10,6 @@
 #include <vector>
 
 namespace mmdm {
-namespace session {
 
 constexpr std::size_t kVectorBranching = 32;
 constexpr std::size_t kVectorShift = 5;
@@ -337,5 +336,4 @@ PersistentVector<T, Bytes> PersistentVector<T, Bytes>::from_a_sequence(const std
     return PersistentVector(std::move(level[0]), height, values.size());
 }
 
-}
 }
