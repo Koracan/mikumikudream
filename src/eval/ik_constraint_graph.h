@@ -21,9 +21,10 @@ struct IkConstraintGraph {
 std::string ik_constraint_controller_name(const IkConstraint &constraint);
 
 // 这一份动作里由这张图的控制器驱动的帧：驱动 = 那一帧有没有那个控制器的键（升序、去重）。
-std::vector<FrameIndex> ik_constraint_graph_driven_frame_list(const IkConstraintGraph &graph, const Motion &motion);
+std::vector<FrameIndex> ik_constraint_graph_driven_frame_list(const IkConstraintGraph &graph,
+                                                              const MotionValue &motion);
 
-std::size_t ik_constraint_graph_driven_frames(const IkConstraintGraph &graph, const Motion &motion);
+std::size_t ik_constraint_graph_driven_frames(const IkConstraintGraph &graph, const MotionValue &motion);
 
 void ik_constraint_graph_capture_model(IkConstraintGraph &graph, const ModelInstance &model);
 

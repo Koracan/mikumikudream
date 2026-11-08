@@ -2,6 +2,7 @@
 
 #include "core/env.h"
 #include "core/physics_stepper.h"
+#include "core/value_doors.h"
 #include "eval/motion_edit.h"
 #include "eval/vmd_draft.h"
 #include "session/digest_sources.h"
@@ -405,7 +406,6 @@ bool TimelineSession::append_model(ModelInstance instance, std::size_t *index, s
     if (instance.identity == 0)
         instance.identity = allocate_model_identity();
     raise_the_identity_cursor(instance.identity);
-    instance.motion.max_frame = timeline_detail::max_motion_key_frame(instance.motion);
     scene_.models.push_back(std::move(instance));
     model_edit_versions_.push_back(0);
     const std::size_t landed = scene_.models.size() - 1;
@@ -578,7 +578,6 @@ bool TimelineSession::remove_the_model(std::size_t model, ModelRemoveDelta *take
 
 std::size_t TimelineSession::restore_the_model(const ModelRemoveDelta &taken) {
     ModelInstance instance = taken.model;
-    instance.motion.max_frame = timeline_detail::max_motion_key_frame(instance.motion);
     //   身份不回收也不重发：回来的是它自己那一个号，池的游标仍是发到过的最大值。
     raise_the_identity_cursor(instance.identity);
     const std::size_t index = std::min(taken.index, scene_.models.size());
@@ -590,7 +589,7 @@ std::size_t TimelineSession::restore_the_model(const ModelRemoveDelta &taken) {
         record.reference = taken.reference;
         record.motion_source = taken.motion_source;
         record.transform = taken.model.transform;
-        record.motion = taken.model.motion;
+        record.motion = the_motion_a_draft_writes(taken.model.motion);
         const std::size_t at = std::min(index, project_.models.size());
         project_.models.insert(project_.models.begin() + static_cast<std::ptrdiff_t>(at), std::move(record));
     }
@@ -614,7 +613,7 @@ std::size_t TimelineSession::restore_the_model(const ModelRemoveDelta &taken) {
 
 FrameIndex TimelineSession::true_max_key_frame(std::size_t model) const {
     PhaseTimer timer(Phase::OutlineAndLiveRange);
-    FrameIndex true_max = model < scene_.models.size() ? max_motion_key_frame(scene_.models[model].motion) : 0;
+    FrameIndex true_max = model < scene_.models.size() ? scene_.models[model].motion.max_frame() : 0;
     return std::max(true_max, camera_track_max_frame());
 }
 
@@ -629,7 +628,7 @@ FrameIndex TimelineSession::live_end_frame() const {
     PhaseTimer timer(Phase::OutlineAndLiveRange);
     FrameIndex live = camera_track_max_frame();
     for (const ModelInstance &instance : scene_.models)
-        live = std::max(live, max_motion_key_frame(instance.motion));
+        live = std::max(live, instance.motion.max_frame());
     return live;
 }
 
@@ -757,11 +756,10 @@ MotionRange TimelineSession::recompute_the_numbers(std::size_t model) {
     range.max_frame_before = motion_end(model);
     range.timeline_end_before = scene_.timeline.end;
 
-    Motion camera_motion;
-    camera_motion.camera_keyframes = scene_.camera_keyframes;
     const bool has_model = model < scene_.models.size();
-    const Motion &model_motion = has_model ? scene_.models[model].motion : camera_motion;
-    range.stale_before = stale_max_frame_warning(model_motion, camera_motion);
+    const MotionValue no_motion;
+    const MotionValue &model_motion = has_model ? scene_.models[model].motion : no_motion;
+    range.stale_before = stale_max_frame_warning(model_motion, scene_.camera_keyframes);
 
     const FrameIndex true_max = true_max_key_frame(model);
     const FrameIndex live_end = live_end_frame();
@@ -773,11 +771,9 @@ MotionRange TimelineSession::recompute_the_numbers(std::size_t model) {
     range.timeline_end_after = end_pinned_ ? scene_.timeline.end : std::max(live_end, scene_.timeline.start);
     range.changed =
         (range.max_frame_after != range.max_frame_before || range.timeline_end_after != range.timeline_end_before);
-    if (has_model)
-        scene_.models[model].motion.max_frame = true_max;
     if (!end_pinned_)
         scene_.timeline.end = range.timeline_end_after;
-    range.stale_after = stale_max_frame_warning(model_motion, camera_motion);
+    range.stale_after = stale_max_frame_warning(model_motion, scene_.camera_keyframes);
     return range;
 }
 
@@ -814,7 +810,7 @@ void TimelineSession::fill_project_document(const std::string &path, std::size_t
         if (index < scene_.models.size()) {
             written.identity = scene_.models[index].identity;
             written.transform = scene_.models[index].transform;
-            written.motion = scene_.models[index].motion;
+            written.motion = the_motion_a_draft_writes(scene_.models[index].motion);
             written.graph.present = has_ik_graph(index);
             written.graph.format = written.graph.present ? std::string(kProjectIkGraphFormat) : std::string();
             written.graph.source = written.graph.present ? ik_graph_source(index) : std::string();
@@ -912,7 +908,7 @@ bool TimelineSession::write_motion_bytes(std::size_t model, std::vector<std::uin
         return false;
     }
     const MotionReproduction reproduction =
-        reproduce_motion(scene_.models[model], Motion(), std::vector<std::uint8_t>(), UnkeyedPlacement::Anchored);
+        reproduce_motion(scene_.models[model], Motion(), std::vector<std::uint8_t>());
     if (!reproduction.ok) {
         if (error != nullptr)
             *error = "encoding this model's motion into VMD failed:" + reproduction.error;
@@ -973,25 +969,24 @@ ProjectEvidence TimelineSession::project_evidence(std::size_t model) const {
     }
     out.camera_keys = scene_.camera_keyframes.size();
     if (model < scene_.models.size()) {
-        const Motion &motion = scene_.models[model].motion;
+        const MotionValue &motion = scene_.models[model].motion;
         out.bone_keys = motion.bone_keyframe_count();
         out.morph_keys = motion.morph_keyframe_count();
-        for (const IkTrack &track : motion.ik_tracks)
-            out.ik_keys += track.keyframes.size();
-        for (const BoneTrack &track : motion.bone_tracks) {
-            for (const BoneKeyframe &key : track.keyframes) {
+        motion.ik_tracks().for_each([&out](const IkTrackValue &track) { out.ik_keys += track.keyframes.size(); });
+        motion.bone_tracks().for_each([&out](const BoneTrackValue &track) {
+            track.keyframes.for_each([&out](const BoneKeyframe &key) {
                 if (!key.raw_name_field.empty())
                     out.raw_name_fields++;
                 if (!key.raw_interpolation.empty())
                     out.raw_interpolations++;
-            }
-        }
-        for (const MorphTrack &track : motion.morph_tracks) {
-            for (const MorphKeyframe &key : track.keyframes) {
+            });
+        });
+        motion.morph_tracks().for_each([&out](const MorphTrackValue &track) {
+            track.keyframes.for_each([&out](const MorphKeyframe &key) {
                 if (!key.raw_name_field.empty())
                     out.raw_name_fields++;
-            }
-        }
+            });
+        });
     }
     out.preserved_unknown_members = count_unknown_members(project_);
     return out;

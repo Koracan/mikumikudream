@@ -73,16 +73,9 @@ void note_the_call(InteractionContext &ctx, const std::string &command, const Op
     ctx.writable_session.note_what_this_call_did(command, answer);
 }
 
-bool has_key_at(const Motion &motion, const std::string &bone, FrameIndex frame) {
-    for (const BoneTrack &track : motion.bone_tracks) {
-        if (track.bone_name != bone)
-            continue;
-        for (const BoneKeyframe &key : track.keyframes) {
-            if (key.frame == frame)
-                return true;
-        }
-    }
-    return false;
+bool has_key_at(const MotionValue &motion, const std::string &bone, FrameIndex frame) {
+    const BoneTrackValue *track = the_bone_track_named(motion, bone);
+    return track != nullptr && track->keyframes.count_at(frame) != 0;
 }
 
 OperatorResult key_one_controller(InteractionContext &ctx, const Scene &scene, std::size_t model_index,
@@ -172,9 +165,9 @@ OperatorResult run_ik_takeover_invoke_here(const Params &params, InteractionCont
             "taken over");
     }
     ModelInstance &model = ctx.scene->models[ctx.active_model];
-    if (frame > model.motion.max_frame) {
+    if (frame > model.motion.max_frame()) {
         return fail_quiet("ik_takeover: frame " + std::to_string(frame) + " is outside [0, " +
-                          std::to_string(model.motion.max_frame) +
+                          std::to_string(model.motion.max_frame()) +
                           "] (the session motion's max frame): extending a motion's "
                           "span is a separate operation -- nothing was written");
     }

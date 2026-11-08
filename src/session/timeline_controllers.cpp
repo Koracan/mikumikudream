@@ -73,7 +73,7 @@ bool TimelineSession::build_controllers_from_model(std::size_t index, bool force
 
     //   名字冲突在写之前问清：控制器名是 ASCII 的固定拼法，且一根骨都不许叫这个名字；同名轨道带键时更不许
     //   顶掉它（生成绝不改动作）。
-    std::vector<const ControllerTrack *> reuse(plan.tracks.size(), nullptr);
+    std::vector<const ControllerTrackValue *> reuse(plan.tracks.size(), nullptr);
     std::vector<char> replace(plan.tracks.size(), 0);
     for (std::size_t i = 0; i < plan.tracks.size(); i++) {
         const ControllerTrack &wanted = plan.tracks[i];
@@ -86,7 +86,7 @@ bool TimelineSession::build_controllers_from_model(std::size_t index, bool force
                         " cannot carry a controller - and this action does not rename it behind your back; nothing"
                         " was written");
         }
-        const ControllerTrack *existing = find_controller_track(model.motion, wanted.name);
+        const ControllerTrackValue *existing = find_controller_track(model.motion, wanted.name);
         if (existing == nullptr)
             continue;
         if (!existing->keyframes.empty()) {
@@ -136,21 +136,15 @@ bool TimelineSession::build_controllers_from_model(std::size_t index, bool force
     std::string match_error;
     {
         ModelInstance probe = model;
-        probe.motion = Motion{};
-        probe.motion.controller_tracks = model.motion.controller_tracks;
+        probe.motion = model.motion;
         for (std::size_t i = 0; i < plan.tracks.size(); i++) {
             if (reuse[i] != nullptr)
                 continue;
-            if (replace[i] != 0) {
-                for (std::size_t k = 0; k < probe.motion.controller_tracks.size(); k++) {
-                    if (probe.motion.controller_tracks[k].name != plan.tracks[i].name)
-                        continue;
-                    probe.motion.controller_tracks.erase(probe.motion.controller_tracks.begin() +
-                                                         static_cast<std::ptrdiff_t>(k));
-                    break;
-                }
-            }
-            probe.motion.controller_tracks.push_back(plan.tracks[i]);
+            if (replace[i] != 0)
+                probe.motion = the_motion_without_the_controller_track_named(probe.motion, plan.tracks[i].name);
+            probe.motion = the_motion_with_that_controller_track(
+                probe.motion, ControllerTrackValue{plan.tracks[i].name, plan.tracks[i].parent_bone, plan.tracks[i].rest,
+                                                   PersistentKeyMap<ControllerKeyframe>()});
         }
         if (!ik_constraint_graph_matches_model(built, probe, match_error)) {
             return fail("build_controllers: the graph this action would install does not match '" + model.name +
@@ -159,7 +153,7 @@ bool TimelineSession::build_controllers_from_model(std::size_t index, bool force
     }
 
     EditGesture gesture(undo_stack_, "build-controllers");
-    const std::vector<ControllerTrack> tracks_before = model.motion.controller_tracks;
+    const MotionValue motion_before = model.motion;
     std::vector<EditDelta> deltas;
     std::vector<std::string> created;
     for (std::size_t i = 0; i < plan.tracks.size(); i++) {
@@ -174,29 +168,26 @@ bool TimelineSession::build_controllers_from_model(std::size_t index, bool force
         delta.controller.parent_bone_after = plan.tracks[i].parent_bone;
         delta.controller.rest_after = plan.tracks[i].rest;
         if (replace[i] != 0) {
-            for (std::size_t k = 0; k < model.motion.controller_tracks.size(); k++) {
-                if (model.motion.controller_tracks[k].name != plan.tracks[i].name)
-                    continue;
-                delta.controller.parent_bone_before = model.motion.controller_tracks[k].parent_bone;
-                delta.controller.rest_before = model.motion.controller_tracks[k].rest;
-                model.motion.controller_tracks.erase(model.motion.controller_tracks.begin() +
-                                                     static_cast<std::ptrdiff_t>(k));
-                break;
+            if (const ControllerTrackValue *held = find_controller_track(model.motion, plan.tracks[i].name)) {
+                delta.controller.parent_bone_before = held->parent_bone;
+                delta.controller.rest_before = held->rest;
             }
+            model.motion = the_motion_without_the_controller_track_named(model.motion, plan.tracks[i].name);
         }
         const ControllerTrackCreate made =
             add_controller_track(model.motion, plan.tracks[i].name, plan.tracks[i].parent_bone, plan.tracks[i].rest);
         if (!made.ok) {
-            model.motion.controller_tracks = tracks_before;
+            model.motion = motion_before;
             return fail(made.message + " - nothing was written");
         }
+        model.motion = made.motion;
         created.push_back(plan.tracks[i].name);
         deltas.push_back(delta);
     }
 
     std::string install_error;
     if (!set_ik_graph_text(index, after, kIkGraphOriginController, kIkGraphOriginController, &install_error)) {
-        model.motion.controller_tracks = tracks_before;
+        model.motion = motion_before;
         return fail("build_controllers: the graph this action built cannot be installed into this session:" +
                     install_error + " - nothing was written");
     }

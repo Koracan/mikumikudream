@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/key_types.h"
+#include "core/edit_values.h"
 
 #include <array>
 #include <cstddef>
@@ -292,7 +293,7 @@ struct SoftBody {
     std::vector<std::uint32_t> pinned_vertices;
 };
 
-// 顺序 = 源文件里的原始出现顺序：VMD 只是交换格式，无损兼容承诺不重排序。
+// 交换格式那一份：键的次序是文件给的，写出口按值上的规范序重排（这里不是次序的第二个来源）。
 
 struct BoneTrack {
     std::string bone_name;
@@ -434,7 +435,7 @@ struct ModelInstance {
 
     InstanceTransform transform;
 
-    Motion motion;
+    MotionValue motion;
 
     std::vector<SceneWarning> warnings;
     void warn(const std::string &code, const std::string &message) { warnings.push_back({code, message}); }

@@ -157,6 +157,21 @@ class TheNeighbourhoodIsTheScan(unittest.TestCase):
             raise AssertionError("the judge has no key count for case %r: add it with the case" % name)
         return counted[name]
 
+    def test_the_edges_are_the_first_and_last_frame(self):
+        edges = {row["case"]: row for row in self.reading.keyedges()}
+        self.assertEqual(set(edges), set(PROBES),
+                         "the instrument printed edges for %d of the %d tracks" % (len(edges), len(PROBES)))
+        for name, row in sorted(edges.items()):
+            self.assertEqual(row["mismatches"], 0,
+                             "case %r: the first/last frame the map reports is not the one a linear scan finds"
+                             % name)
+        self.assertEqual((edges["empty"]["first"], edges["empty"]["last"]), ("none", "none"),
+                         "an empty track reports a frame it does not carry")
+        self.assertEqual((edges["one-key"]["first"], edges["one-key"]["last"]), ("5", "5"))
+        self.assertEqual((edges["repeated-frame"]["first"], edges["repeated-frame"]["last"]), ("5", "20"))
+        self.assertEqual((edges["far-apart"]["first"], edges["far-apart"]["last"]), ("0", "1000000"))
+        self.assertEqual((edges["100000-keys"]["first"], edges["100000-keys"]["last"]), ("0", "99999"))
+
     def test_the_first_side_is_the_tracks_first_record(self):
         self.assertEqual(frame_of(self.row("zero-to-31", 0)["first"]), 0)
         self.assertEqual(frame_of(self.row("around-a-branch", 29)["first"]), 30)

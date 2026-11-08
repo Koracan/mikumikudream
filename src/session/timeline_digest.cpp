@@ -179,16 +179,16 @@ void digest_camera_keys(Digest &digest, const std::vector<CameraKeyframe> &keys)
     }
 }
 
-void digest_motion(Digest &digest, const Motion &motion) {
-    digest.text(motion.target_model_name);
-    digest.f32(motion.preferred_fps);
-    digest.i64(motion.max_frame);
-    digest.bytes(motion.raw_model_name_field);
-    digest.size(motion.bone_tracks.size());
-    for (const BoneTrack &track : motion.bone_tracks) {
+void digest_motion(Digest &digest, const MotionValue &motion) {
+    digest.text(motion.target_model_name());
+    digest.f32(motion.preferred_fps());
+    digest.i64(motion.max_frame());
+    digest.bytes(motion.raw_model_name_field());
+    digest.size(motion.bone_tracks().size());
+    motion.bone_tracks().for_each([&digest](const BoneTrackValue &track) {
         digest.text(track.bone_name);
         digest.size(track.keyframes.size());
-        for (const BoneKeyframe &key : track.keyframes) {
+        track.keyframes.for_each([&digest](const BoneKeyframe &key) {
             digest.i64(key.frame);
             digest.vec3(key.translation);
             digest.vec4(key.rotation);
@@ -200,29 +200,28 @@ void digest_motion(Digest &digest, const Motion &motion) {
             digest.i64(key.file_record);
             digest.bytes(key.raw_name_field);
             digest.bytes(key.raw_interpolation);
-        }
-    }
-    digest.size(motion.morph_tracks.size());
-    for (const MorphTrack &track : motion.morph_tracks) {
+        });
+    });
+    digest.size(motion.morph_tracks().size());
+    motion.morph_tracks().for_each([&digest](const MorphTrackValue &track) {
         digest.text(track.morph_name);
         digest.size(track.keyframes.size());
-        for (const MorphKeyframe &key : track.keyframes) {
+        track.keyframes.for_each([&digest](const MorphKeyframe &key) {
             digest.i64(key.frame);
             digest.f32(key.weight);
             digest.i64(key.file_record);
             digest.bytes(key.raw_name_field);
-        }
-    }
-    digest.size(motion.ik_tracks.size());
-    for (const IkTrack &track : motion.ik_tracks) {
+        });
+    });
+    digest.size(motion.ik_tracks().size());
+    motion.ik_tracks().for_each([&digest](const IkTrackValue &track) {
         digest.text(track.bone_name);
         digest.size(track.keyframes.size());
-        for (const IkKeyframe &key : track.keyframes) {
+        track.keyframes.for_each([&digest](const IkKeyframe &key) {
             digest.i64(key.frame);
             digest.flag(key.enabled);
-        }
-    }
-    digest_camera_keys(digest, motion.camera_keyframes);
+        });
+    });
 }
 
 void digest_model(Digest &digest, const ModelInstance &model) {
@@ -383,7 +382,7 @@ void digest_model(Digest &digest, const ModelInstance &model) {
 
 }
 
-constexpr const char *kSceneEditDigestVersion = "mmdm.edit-digest/2";
+constexpr const char *kSceneEditDigestVersion = "mmdm.edit-digest/3";
 
 std::string scene_edit_digest(const Scene &scene) {
     Digest digest;

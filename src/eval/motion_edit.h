@@ -70,13 +70,13 @@ struct ControllerPlace {
     ControllerKind kind = ControllerKind::Missing;
     // Bone 时是那根骨的下标；其他时候是 -1。
     BoneIndex bone = -1;
-    // Controller 时是它在 Motion::controller_tracks 里的那一格；其他时候是 -1。
+    // Controller 时是它在动作的控制器轨列表里的那一格；其他时候是 -1。
     int track = -1;
 };
 
 // 「这个名字是不是一根骨」只有这一处判定：名字同时是一根形变骨时值住在骨键里，否则问动作里有没有
 // 这一条控制器轨道。两处都问到就是 Missing（不在这份动作里，也不在这份骨架上）。
-ControllerPlace locate_controller(const DeformSkeleton &skeleton, const Motion &motion, const std::string &name);
+ControllerPlace locate_controller(const DeformSkeleton &skeleton, const MotionValue &motion, const std::string &name);
 
 struct ControllerReading {
     ControllerPlace place;
@@ -120,13 +120,13 @@ struct ControllerTrackCreate {
     bool refused = false;
     bool created = false;
     std::string message;
-    ControllerTrack track;
+    MotionValue motion;
 };
 
 // 造一条非骨控制器轨道（零键）：按名字寻址的写入永不创建控制器，创建只有这一条路，走的是生成器。
 // 名字空、带换行或带 '=' 的按名拒绝；动作里已有同名轨道按名拒绝（不静默改写别人捕获的那一份）。
-ControllerTrackCreate add_controller_track(Motion &motion, const std::string &name, const std::string &parent_bone,
-                                           const Vec3 &rest);
+ControllerTrackCreate add_controller_track(const MotionValue &motion, const std::string &name,
+                                           const std::string &parent_bone, const Vec3 &rest);
 
 // 撤销那一笔落成的对象：一条控制器轨道在不在、捕获在哪个父骨空间里，以及这一帧有没有键。
 struct ControllerKeyRestore {
@@ -213,7 +213,7 @@ constexpr double kRotationNormWarningDelta = 1.0e-3;
 bool rotation_is_degenerate(const Vec4 &q);
 std::string rotation_norm_warning(const Vec4 &q);
 
-std::string stale_max_frame_warning(const Motion &motion, const Motion &camera_motion);
+std::string stale_max_frame_warning(const MotionValue &motion, const std::vector<CameraKeyframe> &camera_keys);
 
 Operator make_motion_restore_record_operator();
 

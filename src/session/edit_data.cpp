@@ -195,36 +195,8 @@ const GraphValue *EditData::graph_of(std::size_t position) const {
 }
 
 ModelValue model_value_of(const ModelInstance &instance, const GraphValue &graph, const ModelRecord &record) {
-    std::vector<BoneTrackValue> bone_tracks;
-    bone_tracks.reserve(instance.motion.bone_tracks.size());
-    for (const BoneTrack &track : instance.motion.bone_tracks)
-        bone_tracks.push_back(BoneTrackValue{track.bone_name, PersistentKeyMap<BoneKeyframe>::from_a_sequence(
-                                                                  track.keyframes, the_canonical_order<BoneKeyframe>)});
-    std::vector<MorphTrackValue> morph_tracks;
-    morph_tracks.reserve(instance.motion.morph_tracks.size());
-    for (const MorphTrack &track : instance.motion.morph_tracks)
-        morph_tracks.push_back(MorphTrackValue{
-            track.morph_name,
-            PersistentKeyMap<MorphKeyframe>::from_a_sequence(track.keyframes, the_canonical_order<MorphKeyframe>)});
-    std::vector<IkTrackValue> ik_tracks;
-    ik_tracks.reserve(instance.motion.ik_tracks.size());
-    for (const IkTrack &track : instance.motion.ik_tracks)
-        ik_tracks.push_back(IkTrackValue{track.bone_name, PersistentKeyMap<IkKeyframe>::from_a_sequence(
-                                                              track.keyframes, the_frame_order<IkKeyframe>)});
-    std::vector<ControllerTrackValue> controller_tracks;
-    controller_tracks.reserve(instance.motion.controller_tracks.size());
-    for (const ControllerTrack &track : instance.motion.controller_tracks)
-        controller_tracks.push_back(ControllerTrackValue{track.name, track.parent_bone, track.rest,
-                                                         PersistentKeyMap<ControllerKeyframe>::from_a_sequence(
-                                                             track.keyframes, the_frame_order<ControllerKeyframe>)});
-    MotionValue motion(instance.motion.target_model_name, instance.motion.preferred_fps,
-                       instance.motion.raw_model_name_field,
-                       PersistentVector<BoneTrackValue>::from_a_sequence(bone_tracks),
-                       PersistentVector<MorphTrackValue>::from_a_sequence(morph_tracks),
-                       PersistentVector<IkTrackValue>::from_a_sequence(ik_tracks),
-                       PersistentVector<ControllerTrackValue>::from_a_sequence(controller_tracks));
     const StaticValue static_half(instance.transform);
-    return ModelValue(instance.identity, std::move(static_half), std::move(motion), graph, record);
+    return ModelValue(instance.identity, static_half, instance.motion, graph, record);
 }
 
 EditData from_the_scene(const Scene &scene, const ProjectDocument &project, const LoadFacts &facts) {

@@ -44,11 +44,12 @@ struct SampledController {
 };
 
 // 按名字找一条控制器轨道（找不到 = nullptr）。这个名字是不是一根骨不在这里判。
-const ControllerTrack *find_controller_track(const Motion &motion, const std::string &name);
+const ControllerTrackValue *find_controller_track(const MotionValue &motion, const std::string &name);
 
 // 这一帧控制器的值：最近的一对键之间线性插值（位置线性、旋转 slerp），两头取最近的那个键。
 // 轨道在、键一个都没有 = has_keys false 与零偏移。False = 动作里没有这条轨道。
-bool sample_controller_track(const Motion &motion, const std::string &name, FrameIndex frame, SampledController *out);
+bool sample_controller_track(const MotionValue &motion, const std::string &name, FrameIndex frame,
+                             SampledController *out);
 
 struct ControllerWorld {
     Vec3 position;
@@ -56,7 +57,7 @@ struct ControllerWorld {
 };
 
 // 解到世界：父骨这一帧的世界变换由调用方给（parent_bone 空 = 单位阵）。
-ControllerWorld controller_in_world(const ControllerTrack &track, const SampledController &value,
+ControllerWorld controller_in_world(const ControllerTrackValue &track, const SampledController &value,
                                     const Mat4 &parent_world);
 
 struct MotionMatchStats {
@@ -67,13 +68,6 @@ struct MotionMatchStats {
     std::size_t morph_tracks = 0;
     std::size_t morph_tracks_unmatched = 0;
     std::size_t driven_bones = 0;
-};
-
-// 曲线归属表跟着键表身份走：键表换了旧表要作废，否则回答的是旧键表的下标。
-
-struct TrackKeyIndex {
-    const void *table = nullptr;
-    std::vector<std::pair<FrameIndex, std::uint32_t>> ordered;
 };
 
 class MotionSampler {
@@ -90,9 +84,6 @@ class MotionSampler {
     std::vector<int> bone_track_bone_;
     std::vector<int> morph_track_morph_;
     std::vector<int> ik_track_bone_;
-    std::vector<TrackKeyIndex> bone_track_index_;
-    std::vector<TrackKeyIndex> morph_track_index_;
-    std::vector<TrackKeyIndex> ik_track_index_;
     MotionMatchStats stats_;
 };
 

@@ -28,18 +28,10 @@ constexpr float kFoldReplayAngleTolerance = 1.0e-4f;
 // 这个名字在这一份动作里的键都在哪几帧（骨型的键住在骨键里，非骨住在控制器自己那一份里）。
 std::vector<FrameIndex> keyed_frames_of(const ModelInstance &model, const std::string &name) {
     std::vector<FrameIndex> frames;
-    for (const BoneTrack &track : model.motion.bone_tracks) {
-        if (track.bone_name != name)
-            continue;
-        for (const BoneKeyframe &key : track.keyframes)
-            frames.push_back(key.frame);
-    }
-    for (const ControllerTrack &track : model.motion.controller_tracks) {
-        if (track.name != name)
-            continue;
-        for (const ControllerKeyframe &key : track.keyframes)
-            frames.push_back(key.frame);
-    }
+    if (const BoneTrackValue *track = the_bone_track_named(model.motion, name))
+        track->keyframes.for_each([&frames](const BoneKeyframe &key) { frames.push_back(key.frame); });
+    if (const ControllerTrackValue *track = find_controller_track(model.motion, name))
+        track->keyframes.for_each([&frames](const ControllerKeyframe &key) { frames.push_back(key.frame); });
     std::sort(frames.begin(), frames.end());
     frames.erase(std::unique(frames.begin(), frames.end()), frames.end());
     return frames;
@@ -78,7 +70,7 @@ ResolvedPlace resolve_controller_place(const ModelInstance &model, const std::ve
         out.world = Vec3{source[index].world.m[3], source[index].world.m[7], source[index].world.m[11]};
         return out;
     }
-    ControllerTrack track;
+    ControllerTrackValue track;
     track.name = name;
     track.parent_bone = reading.parent_bone;
     track.rest = reading.rest;
@@ -203,7 +195,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
 
     ModelInstance &model = scene_.models[index];
     const DeformSkeleton &skeleton = model.skeleton();
-    const FrameIndex max_frame = model.motion.max_frame;
+    const FrameIndex max_frame = model.motion.max_frame();
     if (report != nullptr)
         report->constraints = graph.constraints.size();
 
@@ -602,20 +594,13 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
 
     std::size_t controller_keys = 0;
     for (const IntendedControllerDrop &drop : drops) {
-        const ControllerTrack *track = find_controller_track(scene_.models[index].motion, drop.name);
+        const ControllerTrackValue *track = find_controller_track(scene_.models[index].motion, drop.name);
         if (track == nullptr)
             continue;
-        ControllerKeyframe found;
-        bool has = false;
-        for (const ControllerKeyframe &key : track->keyframes) {
-            if (key.frame != drop.frame)
-                continue;
-            found = key;
-            has = true;
-            break;
-        }
-        if (!has)
+        const ControllerKeyframe *found_key = track->keyframes.find(drop.frame);
+        if (found_key == nullptr)
             continue;
+        const ControllerKeyframe found = *found_key;
         ControllerKeyRestore restore;
         restore.model = index;
         restore.name = drop.name;

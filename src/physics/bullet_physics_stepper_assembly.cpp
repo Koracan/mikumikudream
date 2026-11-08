@@ -195,14 +195,12 @@ void the_bones_a_morph_moves(const ModelInstance &model, int morph, std::vector<
 //   whole past is sampled from it).
 FrameIndex the_key_before(const ModelInstance &model, const std::string &bone, FrameIndex frame) {
     FrameIndex before = -1;
-    for (const BoneTrack &track : model.motion.bone_tracks) {
-        if (track.bone_name != bone)
-            continue;
-        for (const BoneKeyframe &key : track.keyframes) {
+    const BoneTrackValue *held = the_bone_track_named(model.motion, bone);
+    if (held != nullptr) {
+        held->keyframes.for_each([&before, frame](const BoneKeyframe &key) {
             if (key.frame < frame && key.frame > before)
                 before = key.frame;
-        }
-        break;
+        });
     }
     return before;
 }

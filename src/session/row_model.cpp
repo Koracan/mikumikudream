@@ -38,61 +38,44 @@ std::vector<FrameIndex> union_frames(const std::vector<Row> &rows) {
     return sorted_frames(std::move(out));
 }
 
-std::vector<FrameIndex> key_frames_of(const std::vector<BoneKeyframe> &keys) {
+template <class Key> std::vector<FrameIndex> key_frames_of(const PersistentKeyMap<Key> &keys) {
     std::vector<FrameIndex> out;
     out.reserve(keys.size());
-    for (const BoneKeyframe &key : keys)
-        out.push_back(key.frame);
+    keys.for_each([&out](const Key &key) { out.push_back(key.frame); });
     return sorted_frames(std::move(out));
 }
 
-std::vector<FrameIndex> key_frames_of(const std::vector<MorphKeyframe> &keys) {
-    std::vector<FrameIndex> out;
-    out.reserve(keys.size());
-    for (const MorphKeyframe &key : keys)
-        out.push_back(key.frame);
-    return sorted_frames(std::move(out));
-}
-
-std::vector<FrameIndex> key_frames_of(const std::vector<IkKeyframe> &keys) {
-    std::vector<FrameIndex> out;
-    out.reserve(keys.size());
-    for (const IkKeyframe &key : keys)
-        out.push_back(key.frame);
-    return sorted_frames(std::move(out));
-}
-
-std::map<std::string, std::vector<FrameIndex>> bone_track_frames(const Motion &motion) {
+std::map<std::string, std::vector<FrameIndex>> bone_track_frames(const MotionValue &motion) {
     std::map<std::string, std::vector<FrameIndex>> out;
-    for (const BoneTrack &track : motion.bone_tracks) {
+    motion.bone_tracks().for_each([&out](const BoneTrackValue &track) {
         std::vector<FrameIndex> &frames = out[track.bone_name];
         const std::vector<FrameIndex> keys = key_frames_of(track.keyframes);
         frames.insert(frames.end(), keys.begin(), keys.end());
-    }
+    });
     for (auto &entry : out)
         entry.second = sorted_frames(std::move(entry.second));
     return out;
 }
 
-std::map<std::string, std::vector<FrameIndex>> morph_track_frames(const Motion &motion) {
+std::map<std::string, std::vector<FrameIndex>> morph_track_frames(const MotionValue &motion) {
     std::map<std::string, std::vector<FrameIndex>> out;
-    for (const MorphTrack &track : motion.morph_tracks) {
+    motion.morph_tracks().for_each([&out](const MorphTrackValue &track) {
         std::vector<FrameIndex> &frames = out[track.morph_name];
         const std::vector<FrameIndex> keys = key_frames_of(track.keyframes);
         frames.insert(frames.end(), keys.begin(), keys.end());
-    }
+    });
     for (auto &entry : out)
         entry.second = sorted_frames(std::move(entry.second));
     return out;
 }
 
-std::map<std::string, std::vector<FrameIndex>> ik_track_frames(const Motion &motion) {
+std::map<std::string, std::vector<FrameIndex>> ik_track_frames(const MotionValue &motion) {
     std::map<std::string, std::vector<FrameIndex>> out;
-    for (const IkTrack &track : motion.ik_tracks) {
+    motion.ik_tracks().for_each([&out](const IkTrackValue &track) {
         std::vector<FrameIndex> &frames = out[track.bone_name];
         const std::vector<FrameIndex> keys = key_frames_of(track.keyframes);
         frames.insert(frames.end(), keys.begin(), keys.end());
-    }
+    });
     for (auto &entry : out)
         entry.second = sorted_frames(std::move(entry.second));
     return out;
@@ -272,7 +255,7 @@ std::vector<Row> a_model_tree(const Scene &scene, int which, RowModel &counts) {
     std::vector<Row> tree;
     const ModelInstance &instance = scene.models[static_cast<std::size_t>(which)];
     const DeformSkeleton &skeleton = instance.skeleton();
-    const Motion &motion = instance.motion;
+    const MotionValue &motion = instance.motion;
 
     const std::map<std::string, std::vector<FrameIndex>> bone_keys = bone_track_frames(motion);
     const std::map<std::string, std::vector<FrameIndex>> morph_keys = morph_track_frames(motion);
@@ -385,16 +368,12 @@ std::vector<Row> a_model_tree(const Scene &scene, int which, RowModel &counts) {
         //   控制器的身份是它的名字（0029），值住在它自己那一份里；名字同时是一根骨的那几条不进这一组，
         //   它们仍然只是骨那一行（值住在骨键里，不在控制器自己那份）。
         std::map<std::string, std::vector<FrameIndex>> controller_keys;
-        for (const ControllerTrack &track : motion.controller_tracks) {
-            std::vector<FrameIndex> frames;
-            frames.reserve(track.keyframes.size());
-            for (const ControllerKeyframe &key : track.keyframes)
-                frames.push_back(key.frame);
-            controller_keys[track.name] = sorted_frames(std::move(frames));
-        }
+        motion.controller_tracks().for_each([&controller_keys](const ControllerTrackValue &track) {
+            controller_keys[track.name] = key_frames_of(track.keyframes);
+        });
         std::vector<Row> children;
-        for (std::size_t slot = 0; slot < motion.controller_tracks.size(); ++slot) {
-            const ControllerTrack &track = motion.controller_tracks[slot];
+        for (std::size_t slot = 0; slot < motion.controller_tracks().size(); ++slot) {
+            const ControllerTrackValue &track = motion.controller_tracks().at(slot);
             if (locate_controller(skeleton, motion, track.name).kind != ControllerKind::Controller)
                 continue;
             Row child;

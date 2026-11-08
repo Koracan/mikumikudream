@@ -2,6 +2,7 @@
 
 #include "core/file_ops.h"
 #include "core/switch.h"
+#include "core/value_doors.h"
 #include "eval/append_source.h"
 #include "eval/key_space.h"
 #include "eval/math.h"
@@ -525,9 +526,14 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     std::size_t source_bone_keys = 0;
     if (!motion_path.empty()) {
         MotionLoadStats motion_stats;
-        if (!load_motion_file(motion_path, model, camera_motion, error, &motion_stats)) {
+        Motion loaded_motion;
+        std::vector<SceneWarning> motion_warnings;
+        if (!load_motion_file(motion_path, *model.asset, loaded_motion, camera_motion, &motion_warnings, error,
+                              &motion_stats)) {
             return fail("cannot read motion '" + motion_path + "': " + error);
         }
+        model.motion = the_value_of_a_loaded_motion(loaded_motion);
+        model.warnings.insert(model.warnings.end(), motion_warnings.begin(), motion_warnings.end());
         has_motion = true;
         source_bone_keys = model.motion.bone_keyframe_count();
     }
@@ -634,7 +640,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     const std::string substeps_source = request.substeps.empty() ? std::string("profile") : std::string("override");
 
     long long start = 0;
-    long long end = has_motion ? static_cast<long long>(model.motion.max_frame) : 0;
+    long long end = has_motion ? static_cast<long long>(model.motion.max_frame()) : 0;
     if (!request.start.empty() && !parse_int(request.start, start)) {
         return fail("--start must be an integer, got '" + request.start + "'");
     }
@@ -819,19 +825,21 @@ BakedProduct bake_the_model(const BakeRequest &request) {
 
     std::vector<int> source_track(bone_count, -1);
     std::size_t unmatched_tracks = 0;
-    for (std::size_t t = 0; t < baked_model.motion.bone_tracks.size(); t++) {
-        const BoneIndex bone = skeleton.find(baked_model.motion.bone_tracks[t].bone_name);
+    std::size_t track_at = 0;
+    baked_model.motion.bone_tracks().for_each([&](const BoneTrackValue &track) {
+        const std::size_t t = track_at++;
+        const BoneIndex bone = skeleton.find(track.bone_name);
         if (bone < 0) {
             unmatched_tracks++;
-            continue;
+            return;
         }
         if (source_track[static_cast<std::size_t>(bone)] < 0) {
             source_track[static_cast<std::size_t>(bone)] = static_cast<int>(t);
         }
-    }
+    });
     if (unmatched_tracks > 0) {
         warn("bake.motion_tracks_dropped: " + std::to_string(unmatched_tracks) + " of " +
-             std::to_string(baked_model.motion.bone_tracks.size()) +
+             std::to_string(baked_model.motion.bone_tracks().size()) +
              " bone tracks in the source motion name a bone this model does not have; they are inert for this "
              "instance and are not copied into the baked file");
     }
@@ -864,16 +872,14 @@ BakedProduct bake_the_model(const BakeRequest &request) {
         if (dense[i].any())
             continue;
         const int track = source_track[i];
-        if (track < 0 || baked_model.motion.bone_tracks[static_cast<std::size_t>(track)].keyframes.empty()) {
+        if (track < 0 || baked_model.motion.bone_tracks().at(static_cast<std::size_t>(track)).keyframes.empty()) {
             empty_bones++;
             continue;
         }
         sparse_bones++;
-        const BoneTrack &source = baked_model.motion.bone_tracks[static_cast<std::size_t>(track)];
-        keys.resize(source.keyframes.size());
-        for (std::size_t k = 0; k < source.keyframes.size(); k++) {
-            const BoneKeyframe &keyframe = source.keyframes[k];
-            BakedKey &key = keys[k];
+        const BoneTrackValue &source = baked_model.motion.bone_tracks().at(static_cast<std::size_t>(track));
+        source.keyframes.for_each([&keys](const BoneKeyframe &keyframe) {
+            BakedKey key;
             key.frame = keyframe.frame;
             key.pos = keyframe.translation;
             key.rot = quat_normalize(
@@ -882,7 +888,8 @@ BakedProduct bake_the_model(const BakeRequest &request) {
             key.curve[io::kVmdChannelY] = to_vmd_curve(keyframe.iy);
             key.curve[io::kVmdChannelZ] = to_vmd_curve(keyframe.iz);
             key.curve[io::kVmdChannelRotation] = to_vmd_curve(keyframe.irotation);
-        }
+            keys.push_back(key);
+        });
         sparse_keys_out += keys.size();
     }
 
@@ -950,8 +957,9 @@ BakedProduct bake_the_model(const BakeRequest &request) {
                   dense_bones, bone_count, count_physics_driver, count_physics_child, count_ik_link,
                   count_after_physics, count_append, sparse_bones, sparse_keys_out, empty_bones);
     info(buffer);
-    if (!baked_model.motion.ik_tracks.empty()) {
-        warn("bake.ik_keys_replaced: the source motion carries " + std::to_string(baked_model.motion.ik_tracks.size()) +
+    if (!baked_model.motion.ik_tracks().empty()) {
+        warn("bake.ik_keys_replaced: the source motion carries " +
+             std::to_string(baked_model.motion.ik_tracks().size()) +
              " IK on/off tracks; the bake does not copy them -- it writes a single IK-off key at frame 0 for "
              "every IK bone, because the baked bone values are already the solved ones");
     }
@@ -980,15 +988,15 @@ BakedProduct bake_the_model(const BakeRequest &request) {
                 file.bone_keys.push_back(out);
             }
         }
-        for (const MorphTrack &track : baked_model.motion.morph_tracks) {
-            for (const MorphKeyframe &key : track.keyframes) {
+        baked_model.motion.morph_tracks().for_each([&file](const MorphTrackValue &track) {
+            track.keyframes.for_each([&file, &track](const MorphKeyframe &key) {
                 io::VmdMorphKey out;
                 out.morph_name = track.morph_name;
                 out.frame = static_cast<std::uint32_t>(key.frame);
                 out.weight = key.weight;
                 file.morph_keys.push_back(out);
-            }
-        }
+            });
+        });
         if (!ik_bone_names.empty()) {
             io::VmdIkKey ik;
             ik.frame = 0;

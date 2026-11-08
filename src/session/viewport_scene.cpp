@@ -1,5 +1,6 @@
 #include "session/viewport_scene.h"
 #include "core/env.h"
+#include "core/value_doors.h"
 
 #include "eval/skeleton_evaluator.h"
 #include "session/phase_ledger.h"
@@ -516,10 +517,15 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     if (!request.motion_path.empty()) {
         MotionLoadStats motion_stats;
         std::string motion_error;
-        if (!load_motion_file(request.motion_path, model, camera_motion, motion_error, &motion_stats)) {
+        Motion loaded_motion;
+        std::vector<SceneWarning> motion_warnings;
+        if (!load_motion_file(request.motion_path, *model.asset, loaded_motion, camera_motion, &motion_warnings,
+                              motion_error, &motion_stats)) {
             scene.error = "[FAIL] viewport: cannot read motion '" + request.motion_path + "':" + motion_error;
             return scene;
         }
+        model.motion = the_value_of_a_loaded_motion(loaded_motion);
+        model.warnings.insert(model.warnings.end(), motion_warnings.begin(), motion_warnings.end());
         if (!camera_motion.camera_keyframes.empty())
             camera_source = "motion(" + request.motion_path + ")";
         scene.log.push_back("[INFO] viewport: motion '" + request.motion_path + "' parsed in " +
@@ -527,11 +533,14 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
                             std::to_string(camera_motion.camera_keyframes.size()));
     }
     if (!request.camera_path.empty()) {
-        ModelInstance camera_host;
+        ModelAsset camera_host;
+        Motion camera_half;
         Motion loaded_camera;
+        std::vector<SceneWarning> camera_warnings;
         MotionLoadStats camera_stats;
         std::string camera_error;
-        if (!load_motion_file(request.camera_path, camera_host, loaded_camera, camera_error, &camera_stats)) {
+        if (!load_motion_file(request.camera_path, camera_host, camera_half, loaded_camera, &camera_warnings,
+                              camera_error, &camera_stats)) {
             scene.error =
                 "[FAIL] viewport: cannot read the camera motion '" + request.camera_path + "':" + camera_error;
             return scene;

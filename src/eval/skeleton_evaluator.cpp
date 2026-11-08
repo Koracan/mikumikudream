@@ -822,22 +822,14 @@ SkeletonEvaluator::MotionIdentity SkeletonEvaluator::MotionIdentity::of(const Mo
     identity.bone_count = instance.skeleton().bones.size();
     identity.morphs = static_cast<const void *>(instance.morphs().data());
     identity.morph_count = instance.morphs().size();
-    identity.bone_tracks = static_cast<const void *>(instance.motion.bone_tracks.data());
-    identity.bone_track_count = instance.motion.bone_tracks.size();
-    identity.morph_tracks = static_cast<const void *>(instance.motion.morph_tracks.data());
-    identity.morph_track_count = instance.motion.morph_tracks.size();
-    identity.ik_tracks = static_cast<const void *>(instance.motion.ik_tracks.data());
-    identity.ik_track_count = instance.motion.ik_tracks.size();
+    identity.motion = instance.motion.identity();
     return identity;
 }
 
 bool SkeletonEvaluator::MotionIdentity::holds(const ModelInstance &instance) const {
     const MotionIdentity other = of(instance);
     return model == other.model && bones == other.bones && bone_count == other.bone_count && morphs == other.morphs &&
-           morph_count == other.morph_count && bone_tracks == other.bone_tracks &&
-           bone_track_count == other.bone_track_count && morph_tracks == other.morph_tracks &&
-           morph_track_count == other.morph_track_count && ik_tracks == other.ik_tracks &&
-           ik_track_count == other.ik_track_count;
+           morph_count == other.morph_count && motion == other.motion;
 }
 
 SkeletonEvaluator::SamplerCache::SamplerCache(const ModelInstance &instance)

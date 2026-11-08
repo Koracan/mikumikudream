@@ -215,21 +215,17 @@ class SkeletonEvaluator {
     //   Whether the trip above has to build this model's pose again instead of keeping the one that is resident.
     bool the_fk_pass_has_to_run(std::size_t index, const PoseSet &poses) const;
 
-    //   The motion a sampler is bound to: the five containers it read the names out of, by address and
-    //   count. A key's own value is not part of it -- the sampler reads the keys through those containers
-    //   on every sample, so a key that is edited inside one of them is picked up without a rebinding.
+    //   The model a sampler is bound to: the parsed asset by address (one shared, immutable object) and the action
+    //   by its own identity, so an edit rebinds the sampler and a value that did not change does not.
     struct MotionIdentity {
         const ModelInstance *model = nullptr;
         const void *bones = nullptr;
         std::size_t bone_count = 0;
         const void *morphs = nullptr;
         std::size_t morph_count = 0;
-        const void *bone_tracks = nullptr;
-        std::size_t bone_track_count = 0;
-        const void *morph_tracks = nullptr;
-        std::size_t morph_track_count = 0;
-        const void *ik_tracks = nullptr;
-        std::size_t ik_track_count = 0;
+        //   The action's identity is its content: a motion value is the same action whenever its bytes agree, so
+        //   nothing here has to remember which table it read.
+        Identity motion;
 
         static MotionIdentity of(const ModelInstance &model);
         bool holds(const ModelInstance &model) const;

@@ -13,53 +13,13 @@ std::size_t first_difference(const std::vector<std::uint8_t> &a, const std::vect
     return common;
 }
 
-std::int64_t draft_order_for_insert(const std::vector<DraftBoneKey> &keys, FrameIndex frame) {
-    std::int64_t previous = -1;
-    FrameIndex previous_frame = 0;
-    std::int64_t next = -1;
-    FrameIndex next_frame = 0;
-    for (const DraftBoneKey &entry : keys) {
-        const FrameIndex at = static_cast<FrameIndex>(entry.key.frame);
-        if (at < frame && (previous < 0 || at > previous_frame)) {
-            previous = entry.order;
-            previous_frame = at;
-        } else if (at > frame && (next < 0 || at < next_frame)) {
-            next = entry.order;
-            next_frame = at;
-        }
-    }
-    if (previous >= 0)
-        return previous;
-    if (next >= 0)
-        return next - 1;
-    return kAppendedOrder;
-}
-
 io::VmdFile VmdDraft::to_vmd_file() const {
     io::VmdFile file;
     file.version = 2;
     file.model_name = model_name;
     file.raw_model_name_field = raw_model_name_field;
-    std::vector<const DraftBoneKey *> flat;
-    flat.reserve(bone_groups.size() * 4);
-    for (const BoneKeyGroup &group : bone_groups) {
-        for (const DraftBoneKey &key : group.keys)
-            flat.push_back(&key);
-    }
-    std::stable_sort(flat.begin(), flat.end(),
-                     [](const DraftBoneKey *a, const DraftBoneKey *b) { return a->order < b->order; });
-    file.bone_keys.reserve(flat.size());
-    for (const DraftBoneKey *entry : flat)
-        file.bone_keys.push_back(entry->key);
-    std::vector<const DraftMorphKey *> morphs;
-    morphs.reserve(morph_keys.size());
-    for (const DraftMorphKey &key : morph_keys)
-        morphs.push_back(&key);
-    std::stable_sort(morphs.begin(), morphs.end(),
-                     [](const DraftMorphKey *a, const DraftMorphKey *b) { return a->file_record < b->file_record; });
-    file.morph_keys.reserve(morphs.size());
-    for (const DraftMorphKey *entry : morphs)
-        file.morph_keys.push_back(entry->key);
+    file.bone_keys = bone_keys;
+    file.morph_keys = morph_keys;
     file.camera_keys = camera_keys;
     for (const auto &entry : ik_frames) {
         io::VmdIkKey frame;
@@ -144,9 +104,8 @@ void set_curves(BoneKeyframe &key, const KeyCurves &curves) {
 
 namespace {
 
-DraftBoneKey make_draft_bone_key(const std::string &bone_name, const BoneKeyframe &keyframe) {
-    DraftBoneKey entry;
-    io::VmdBoneKey &key = entry.key;
+io::VmdBoneKey make_draft_bone_key(const std::string &bone_name, const BoneKeyframe &keyframe) {
+    io::VmdBoneKey key;
     key.bone_name = bone_name;
     key.frame = static_cast<std::uint32_t>(keyframe.frame);
     key.position[0] = keyframe.translation.x;
@@ -162,69 +121,37 @@ DraftBoneKey make_draft_bone_key(const std::string &bone_name, const BoneKeyfram
     key.curve[3] = to_vmd_curve(keyframe.irotation);
     key.raw_name_field = keyframe.raw_name_field;
     key.raw_interpolation = keyframe.raw_interpolation;
-    entry.file_record = keyframe.file_record;
-    return entry;
+    return key;
 }
 
 }
 
-VmdDraft draft_from_motion(const ModelInstance &model, const Motion &camera_motion, UnkeyedPlacement unkeyed) {
+VmdDraft draft_from_motion(const ModelInstance &model, const Motion &camera_motion) {
     VmdDraft draft;
-    draft.model_name = model.motion.target_model_name.empty() ? model.name : model.motion.target_model_name;
-    draft.raw_model_name_field = model.motion.raw_model_name_field;
-    std::int64_t grouped_order = kGroupedOrderBase;
-    for (const BoneTrack &track : model.motion.bone_tracks) {
-        BoneKeyGroup group;
-        group.name = track.bone_name;
-        group.keys.reserve(track.keyframes.size());
-        if (unkeyed == UnkeyedPlacement::Grouped) {
-            for (const BoneKeyframe &keyframe : track.keyframes) {
-                DraftBoneKey entry = make_draft_bone_key(track.bone_name, keyframe);
-                entry.order =
-                    keyframe.file_record >= 0 ? static_cast<std::int64_t>(keyframe.file_record) : grouped_order++;
-                group.keys.push_back(std::move(entry));
-            }
-        } else {
-            for (const BoneKeyframe &keyframe : track.keyframes) {
-                if (keyframe.file_record < 0)
-                    continue;
-                DraftBoneKey entry = make_draft_bone_key(track.bone_name, keyframe);
-                entry.order = static_cast<std::int64_t>(keyframe.file_record);
-                group.keys.push_back(std::move(entry));
-            }
-            std::vector<const BoneKeyframe *> unkeyed;
-            for (const BoneKeyframe &keyframe : track.keyframes) {
-                if (keyframe.file_record < 0)
-                    unkeyed.push_back(&keyframe);
-            }
-            std::stable_sort(unkeyed.begin(), unkeyed.end(),
-                             [](const BoneKeyframe *a, const BoneKeyframe *b) { return a->frame < b->frame; });
-            for (const BoneKeyframe *keyframe : unkeyed) {
-                DraftBoneKey entry = make_draft_bone_key(track.bone_name, *keyframe);
-                entry.order = draft_order_for_insert(group.keys, keyframe->frame);
-                group.keys.push_back(std::move(entry));
-            }
-        }
-        draft.bone_groups.push_back(std::move(group));
-    }
-    for (const MorphTrack &track : model.motion.morph_tracks) {
-        for (const MorphKeyframe &keyframe : track.keyframes) {
-            DraftMorphKey entry;
-            entry.key.morph_name = track.morph_name;
-            entry.key.frame = static_cast<std::uint32_t>(keyframe.frame);
-            entry.key.weight = keyframe.weight;
-            entry.key.raw_name_field = keyframe.raw_name_field;
-            entry.file_record = keyframe.file_record;
-            draft.morph_keys.push_back(std::move(entry));
-        }
-    }
+    draft.model_name = model.motion.target_model_name().empty() ? model.name : model.motion.target_model_name();
+    draft.raw_model_name_field = model.motion.raw_model_name_field();
+    model.motion.bone_tracks().for_each([&draft](const BoneTrackValue &track) {
+        track.keyframes.for_each([&draft, &track](const BoneKeyframe &keyframe) {
+            draft.bone_keys.push_back(make_draft_bone_key(track.bone_name, keyframe));
+        });
+    });
+    model.motion.morph_tracks().for_each([&draft](const MorphTrackValue &track) {
+        track.keyframes.for_each([&draft, &track](const MorphKeyframe &keyframe) {
+            io::VmdMorphKey key;
+            key.morph_name = track.morph_name;
+            key.frame = static_cast<std::uint32_t>(keyframe.frame);
+            key.weight = keyframe.weight;
+            key.raw_name_field = keyframe.raw_name_field;
+            draft.morph_keys.push_back(std::move(key));
+        });
+    });
     for (const CameraKeyframe &keyframe : camera_motion.camera_keyframes)
         draft.camera_keys.push_back(to_vmd_camera_key(keyframe));
-    for (const IkTrack &track : model.motion.ik_tracks) {
-        for (const IkKeyframe &keyframe : track.keyframes) {
+    model.motion.ik_tracks().for_each([&draft](const IkTrackValue &track) {
+        track.keyframes.for_each([&draft, &track](const IkKeyframe &keyframe) {
             draft.ik_frames[keyframe.frame].push_back(std::make_pair(track.bone_name, keyframe.enabled));
-        }
-    }
+        });
+    });
     return draft;
 }
 
@@ -242,8 +169,8 @@ MotionReproduction reproduce_motion(const VmdDraft &draft, const std::vector<std
 }
 
 MotionReproduction reproduce_motion(const ModelInstance &model, const Motion &camera_motion,
-                                    const std::vector<std::uint8_t> &source_bytes, UnkeyedPlacement unkeyed) {
-    return reproduce_motion(draft_from_motion(model, camera_motion, unkeyed), source_bytes);
+                                    const std::vector<std::uint8_t> &source_bytes) {
+    return reproduce_motion(draft_from_motion(model, camera_motion), source_bytes);
 }
 
 }

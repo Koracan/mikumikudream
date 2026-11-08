@@ -82,6 +82,12 @@ class MotionValue {
     const PersistentVector<IkTrackValue> &ik_tracks() const { return ik_tracks_; }
     const PersistentVector<ControllerTrackValue> &controller_tracks() const { return controller_tracks_; }
     bool empty() const;
+    //   The last frame any of the four track lists carries: one last-frame query per track, so its cost is the track
+    //   count and not the key count. The two counts below are readings (they are the size the track already knows).
+    FrameIndex max_frame() const;
+    std::size_t bone_keyframe_count() const;
+    std::size_t morph_keyframe_count() const;
+    std::size_t controller_keyframe_count() const;
 
   private:
     Identity compute() const;
@@ -96,17 +102,35 @@ class MotionValue {
     Identity identity_;
 };
 
-//   The bone track that names this bone; null when the motion carries none.
+//   The track that names this bone, morph or controller; null when the motion carries none.
 const BoneTrackValue *the_bone_track_named(const MotionValue &motion, const std::string &bone);
+const MorphTrackValue *the_morph_track_named(const MotionValue &motion, const std::string &morph);
+const IkTrackValue *the_ik_track_named(const MotionValue &motion, const std::string &bone);
+const ControllerTrackValue *the_controller_track_named(const MotionValue &motion, const std::string &name);
 
-//   That bone track replaced, or appended when the motion carries none: a write never reorders another track.
+//   That track replaced, or appended when the motion carries none: a write never reorders another track.
 MotionValue the_motion_with_that_bone_track(const MotionValue &motion, BoneTrackValue track);
+MotionValue the_motion_with_that_morph_track(const MotionValue &motion, MorphTrackValue track);
+MotionValue the_motion_with_that_ik_track(const MotionValue &motion, IkTrackValue track);
+MotionValue the_motion_with_that_controller_track(const MotionValue &motion, ControllerTrackValue track);
 
-//   One bone key written into a motion: the same old value and the same edit give the same value, and the old value
-//   keeps every byte it had. A frame the file repeated comes back as that frame's one record; removing a key a frame
-//   does not carry is not a write (the value comes back, and removed says nothing went).
+//   That track gone; a name the motion does not carry is not a write (the value comes back).
+MotionValue the_motion_without_the_bone_track_named(const MotionValue &motion, const std::string &bone);
+MotionValue the_motion_without_the_morph_track_named(const MotionValue &motion, const std::string &morph);
+MotionValue the_motion_without_the_ik_track_named(const MotionValue &motion, const std::string &bone);
+MotionValue the_motion_without_the_controller_track_named(const MotionValue &motion, const std::string &name);
+
+//   One key written into a motion: the same old value and the same edit give the same value, and the old value keeps
+//   every byte it had. A frame the file repeated comes back as that frame's one record; removing a key a frame does
+//   not carry is not a write (the value comes back, and removed says nothing went).
 MotionValue the_motion_with_a_bone_key(const MotionValue &old, const std::string &bone, FrameIndex frame,
                                        const BoneKeyframe &key, bool has_key, std::size_t *removed);
+MotionValue the_motion_with_a_morph_key(const MotionValue &old, const std::string &morph, FrameIndex frame,
+                                        const MorphKeyframe &key, bool has_key, std::size_t *removed);
+MotionValue the_motion_with_an_ik_key(const MotionValue &old, const std::string &bone, FrameIndex frame,
+                                      const IkKeyframe &key, bool has_key, std::size_t *removed);
+MotionValue the_motion_with_a_controller_key(const MotionValue &old, const std::string &name, FrameIndex frame,
+                                             const ControllerKeyframe &key, bool has_key, std::size_t *removed);
 
 //   The scene camera's track: its keys and the file they came from. One scene has one track.
 class CameraTrackValue {

@@ -779,7 +779,7 @@ class TimelineSession : public mmdm::Session {
     void follow_the_current_model(std::size_t model);
 
     FrameIndex motion_end(std::size_t model) const {
-        return model < scene_.models.size() ? scene_.models[model].motion.max_frame : 0;
+        return model < scene_.models.size() ? scene_.models[model].motion.max_frame() : 0;
     }
     FrameIndex timeline_end() const { return scene_.timeline.end; }
 

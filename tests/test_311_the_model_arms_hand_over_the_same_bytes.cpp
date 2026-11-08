@@ -1,5 +1,6 @@
 //  机读行：这一趟把产品的求值器按帧走一遍（两个模型、每帧每模型都 FK 与蒙皮），把交出去的字节写成
 //  盘上的产物，并自报这一趟的线程、轮次、计数与警告序列。判据只读这些行与那些字节，不读 src/ 下的文本。
+#include "core/value_doors.h"
 #include "eval/model_workers.h"
 #include "eval/skeleton_evaluator.h"
 #include "io/json_writer.h"
@@ -110,12 +111,17 @@ int main(int argc, char **argv) {
             return 2;
         }
         if (!inputs[at].motion.empty()) {
+            mmdm::Motion loaded_motion;
             mmdm::Motion camera_motion;
-            if (!mmdm::load_motion_file(inputs[at].motion, instance, camera_motion, error)) {
+            std::vector<mmdm::SceneWarning> motion_warnings;
+            if (!mmdm::load_motion_file(inputs[at].motion, *instance.asset, loaded_motion, camera_motion,
+                                        &motion_warnings, error)) {
                 std::fprintf(stderr, "[FAIL] cannot read motion '%s': %s\n", inputs[at].motion.c_str(),
                              error.c_str());
                 return 2;
             }
+            instance.motion = mmdm::the_value_of_a_loaded_motion(loaded_motion);
+            instance.warnings.insert(instance.warnings.end(), motion_warnings.begin(), motion_warnings.end());
         }
         //   两条实例不许叠在同一个位置上：叠在一起时"哪一份动了"在字节里看不出来。
         instance.transform.translation = mmdm::Vec3{2.5f * static_cast<float>(at), 0.0f, 0.0f};

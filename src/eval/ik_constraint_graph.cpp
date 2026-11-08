@@ -88,7 +88,8 @@ std::size_t IkConstraintGraph::count_with_source(IkConstraintSource source) cons
     return count;
 }
 
-std::vector<FrameIndex> ik_constraint_graph_driven_frame_list(const IkConstraintGraph &graph, const Motion &motion) {
+std::vector<FrameIndex> ik_constraint_graph_driven_frame_list(const IkConstraintGraph &graph,
+                                                              const MotionValue &motion) {
     std::set<std::string> controllers;
     for (const IkConstraint &constraint : graph.constraints) {
         const std::string name = ik_constraint_controller_name(constraint);
@@ -100,22 +101,20 @@ std::vector<FrameIndex> ik_constraint_graph_driven_frame_list(const IkConstraint
         return std::vector<FrameIndex>();
     //   骨型控制器的键住在骨键里，非骨控制器的键住在它自己那一份里：两处都读，否则「这一帧由控制器驱动」
     //   对生成出来的控制器永远答「没有」。
-    for (const BoneTrack &track : motion.bone_tracks) {
+    motion.bone_tracks().for_each([&](const BoneTrackValue &track) {
         if (controllers.count(track.bone_name) == 0)
-            continue;
-        for (const BoneKeyframe &key : track.keyframes)
-            frames.insert(key.frame);
-    }
-    for (const ControllerTrack &track : motion.controller_tracks) {
+            return;
+        track.keyframes.for_each([&](const BoneKeyframe &key) { frames.insert(key.frame); });
+    });
+    motion.controller_tracks().for_each([&](const ControllerTrackValue &track) {
         if (controllers.count(track.name) == 0)
-            continue;
-        for (const ControllerKeyframe &key : track.keyframes)
-            frames.insert(key.frame);
-    }
+            return;
+        track.keyframes.for_each([&](const ControllerKeyframe &key) { frames.insert(key.frame); });
+    });
     return std::vector<FrameIndex>(frames.begin(), frames.end());
 }
 
-std::size_t ik_constraint_graph_driven_frames(const IkConstraintGraph &graph, const Motion &motion) {
+std::size_t ik_constraint_graph_driven_frames(const IkConstraintGraph &graph, const MotionValue &motion) {
     return ik_constraint_graph_driven_frame_list(graph, motion).size();
 }
 
@@ -439,7 +438,7 @@ bool ik_constraint_graph_matches_model(const IkConstraintGraph &graph, const Mod
             return true;
         error = std::string(what) + " names controller '" + name + "', which is not a bone of this model ('" +
                 model.name + "') and the motion holds no controller track under that name (" +
-                std::to_string(model.motion.controller_tracks.size()) +
+                std::to_string(model.motion.controller_tracks().size()) +
                 " controller track(s)): the name resolves to nothing, so the constraint could never be solved -- "
                 "refusing instead of carrying a controller nothing drives";
         return false;

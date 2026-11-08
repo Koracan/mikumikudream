@@ -38,31 +38,18 @@ std::string curve_text(const InterpolationCurve &curve) {
     return buffer;
 }
 
-BoneTrack *find_track(Motion &motion, const std::string &name) {
-    for (BoneTrack &track : motion.bone_tracks) {
-        if (track.bone_name == name)
-            return &track;
-    }
-    return nullptr;
-}
-
-std::vector<std::size_t> keys_at(const BoneTrack &track, FrameIndex frame) {
-    std::vector<std::size_t> out;
-    for (std::size_t i = 0; i < track.keyframes.size(); i++) {
-        if (track.keyframes[i].frame == frame)
-            out.push_back(i);
-    }
-    return out;
-}
-
-std::string key_frames_text(const BoneTrack &track, std::size_t cap = 8) {
+std::string key_frames_text(const PersistentKeyMap<BoneKeyframe> &keys, std::size_t cap = 8) {
     std::string text;
-    for (std::size_t i = 0; i < track.keyframes.size() && i < cap; i++) {
-        if (i != 0)
+    std::size_t shown = 0;
+    keys.for_each([&](const BoneKeyframe &key) {
+        if (shown >= cap)
+            return;
+        if (shown != 0)
             text += ", ";
-        text += std::to_string(static_cast<long long>(track.keyframes[i].frame));
-    }
-    if (track.keyframes.size() > cap)
+        text += std::to_string(static_cast<long long>(key.frame));
+        shown++;
+    });
+    if (keys.size() > cap)
         text += ", ...";
     return text;
 }
@@ -115,35 +102,31 @@ EditOutcome apply_bone_key_curve(InteractionContext &ctx, const BoneKeyCurveEdit
                       " written");
     }
 
-    Motion &motion = model.motion;
-    BoneTrack *track = find_track(motion, edit.bone);
-    std::vector<std::size_t> at;
-    if (track != nullptr)
-        at = keys_at(*track, edit.frame);
-    if (at.size() >= 2) {
+    const BoneTrackValue *track = the_bone_track_named(model.motion, edit.bone);
+    const std::size_t at = track != nullptr ? track->keyframes.count_at(edit.frame) : 0;
+    if (at >= 2) {
         std::string indices;
-        for (std::size_t i = 0; i < at.size(); i++) {
-            if (i != 0)
+        track->keyframes.records_at(edit.frame, [&](const BoneKeyframe &key) {
+            if (!indices.empty())
                 indices += ", ";
-            const int file_record = track->keyframes[at[i]].file_record;
-            indices += file_record >= 0 ? ("record " + std::to_string(file_record)) : "record (inserted)";
-        }
-        return refuse(op + ": bone '" + edit.bone + "' has " + std::to_string(at.size()) + " records at frame " +
+            indices += key.file_record >= 0 ? ("record " + std::to_string(key.file_record)) : "record (inserted)";
+        });
+        return refuse(op + ": bone '" + edit.bone + "' has " + std::to_string(at) + " records at frame " +
                       std::to_string(static_cast<long long>(edit.frame)) + " (" + indices +
                       "). The key at this frame is AMBIGUOUS (the sampler would silently pick the later one), so"
                       " this operator refuses instead of picking for you -- nothing was written");
     }
-    if (at.empty()) {
+    if (at == 0) {
         const std::string keys = (track == nullptr || track->keyframes.empty())
                                      ? std::string("this track carries no key at all")
-                                     : ("this track's keys are on frames " + key_frames_text(*track));
+                                     : ("this track's keys are on frames " + key_frames_text(track->keyframes));
         return refuse(op + ": bone '" + edit.bone + "' has no key at frame " +
                       std::to_string(static_cast<long long>(edit.frame)) + " (" + keys +
                       "). A curve lives ON a key, and this operator never creates one (motion_set_key does that)"
                       " -- nothing was written");
     }
 
-    BoneKeyframe &key = track->keyframes[at[0]];
+    BoneKeyframe key = *track->keyframes.find(edit.frame);
     InterpolationCurve &slot = *channel_curve(key, edit.channel);
     const std::string channel = bone_curve_channel_name(edit.channel);
     if (same_curve(slot, edit.curve)) {
@@ -159,6 +142,7 @@ EditOutcome apply_bone_key_curve(InteractionContext &ctx, const BoneKeyCurveEdit
     slot = edit.curve;
     //   改过的键不再带自己那份原块：导出退回规范编码，"这条键被改过没有"于是只有这一个来源。
     key.raw_interpolation.clear();
+    model.motion = the_motion_with_a_bone_key(model.motion, edit.bone, edit.frame, key, true, nullptr);
 
     out.delta.kind = EditDeltaKind::BoneKey;
     out.delta.bone.model = edit.model;

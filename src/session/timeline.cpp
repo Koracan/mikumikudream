@@ -1,5 +1,6 @@
 #include "session/timeline.h"
 #include "core/env.h"
+#include "core/value_doors.h"
 
 #include "core/physics_stepper.h"
 #include "eval/motion_edit.h"
@@ -269,7 +270,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             load_stats.parse_ms += instance_stats.parse_ms;
             load_stats.convert_ms += instance_stats.convert_ms;
             instance.transform = record.transform;
-            instance.motion = record.motion;
+            instance.motion = the_value_of_a_loaded_motion(record.motion);
             instance.motion_source = record.motion_source.empty()
                                          ? std::string()
                                          : project_resolve_reference(request.project_load_path, record.motion_source);
@@ -324,8 +325,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             Motion camera_motion;
             camera_motion.camera_keyframes = scene_.camera_keyframes;
             if (nanoem_support::read_binary_file(source_path, source_bytes, source_error)) {
-                const MotionReproduction reproduction =
-                    reproduce_motion(scene_.models[0], camera_motion, source_bytes, UnkeyedPlacement::Anchored);
+                const MotionReproduction reproduction = reproduce_motion(scene_.models[0], camera_motion, source_bytes);
                 carrier_.checked = true;
                 carrier_.ok = reproduction.ok;
                 carrier_.error = reproduction.error;
@@ -744,11 +744,12 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
     }
     const ModelInstance &standing = scene_.models[model];
     //   先在旁边读：坏文件在读的时候失败，场景里的那一份动作一个字节都不动。
-    ModelInstance staging = standing;
+    Motion loaded_motion;
     Motion camera_motion;
+    std::vector<SceneWarning> motion_warnings;
     MotionLoadStats stats;
     std::string read_error;
-    if (!load_motion_file(path, staging, camera_motion, read_error, &stats)) {
+    if (!load_motion_file(path, *standing.asset, loaded_motion, camera_motion, &motion_warnings, read_error, &stats)) {
         if (error != nullptr)
             *error = read_error;
         return false;
@@ -757,9 +758,9 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
     {
         Scene &scene = scene_for_write_back();
         ModelInstance &target = scene.models[model];
-        target.motion = std::move(staging.motion);
+        target.motion = the_value_of_a_loaded_motion(loaded_motion);
         target.motion_source = path;
-        target.warnings.insert(target.warnings.end(), staging.warnings.begin(), staging.warnings.end());
+        target.warnings.insert(target.warnings.end(), motion_warnings.begin(), motion_warnings.end());
     }
     if (from_project() && model < project_.models.size())
         project_.models[model].motion_source =
@@ -771,8 +772,7 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
         //   逐字节复现判的是"这个文件能不能被原样写回去"，而一份 VMD 的两半同在一条文件里：复现因此用刚读出来的
         //   镜头那半，不用场景的镜头轨（这条门没碰它，它可能来自另一份动作）。
         if (nanoem_support::read_binary_file(path, source_bytes, source_error)) {
-            const MotionReproduction reproduction =
-                reproduce_motion(scene_.models[model], camera_motion, source_bytes, UnkeyedPlacement::Anchored);
+            const MotionReproduction reproduction = reproduce_motion(scene_.models[model], camera_motion, source_bytes);
             carrier_.checked = true;
             carrier_.ok = reproduction.ok;
             carrier_.error = reproduction.error;
@@ -827,17 +827,19 @@ bool TimelineSession::load_camera_track(const std::string &path, CameraTrackInst
     if (installed != nullptr)
         *installed = CameraTrackInstall{};
     //   先在旁边读：坏文件在读的时候失败，场景里那一份轨一个字节都不动。
-    ModelInstance staging;
+    ModelAsset no_model;
+    Motion loaded_motion;
     Motion camera_motion;
+    std::vector<SceneWarning> motion_warnings;
     MotionLoadStats stats;
     std::string read_error;
-    if (!load_motion_file(path, staging, camera_motion, read_error, &stats)) {
+    if (!load_motion_file(path, no_model, loaded_motion, camera_motion, &motion_warnings, read_error, &stats)) {
         if (error != nullptr)
             *error = read_error;
         return false;
     }
-    const std::size_t bone_keys = staging.motion.bone_keyframe_count();
-    const std::size_t morph_keys = staging.motion.morph_keyframe_count();
+    const std::size_t bone_keys = loaded_motion.bone_keyframe_count();
+    const std::size_t morph_keys = loaded_motion.morph_keyframe_count();
     scene_.camera_keyframes = std::move(camera_motion.camera_keyframes);
     camera_source_ = scene_.camera_keyframes.empty() ? std::string() : ("camera(" + path + ")");
     meta_.camera_track_source = camera_source_;

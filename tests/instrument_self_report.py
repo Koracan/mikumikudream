@@ -70,6 +70,8 @@ TAG_KEYMAP = "KEYMAP"
 TAG_KEYNEAR = "KEYNEAR"
 TAG_KEYWALK = "KEYWALK"
 TAG_BONEKEY = "BONEKEY"
+TAG_KEYEDGE = "KEYEDGE"
+TAG_VALUEDOOR = "VALUEDOOR"
 
 VISIBILITY_TOKENS = ("visible", "internal")
 WHEN_TOKENS = ("Always", "WhenEvidenceIsNamed", "WhenAppearanceIsNamed",
@@ -128,6 +130,8 @@ ROW_CELLS = {
     TAG_KEYWALK: ("case", "keys", "order_mismatches", "probes", "near_mismatches"),
     TAG_BONEKEY: ("case", "identity", "old_identity", "again_identity", "unchanged", "removed", "tracks", "keys",
                   "at_records", "key_frames", "problem"),
+    TAG_KEYEDGE: ("case", "first", "last", "mismatches"),
+    TAG_VALUEDOOR: ("case", "mismatches", "identity", "again_identity"),
 }
 
 
@@ -288,6 +292,12 @@ class Reading(object):
 
     def bonekeys(self):
         return self.rows(TAG_BONEKEY)
+
+    def keyedges(self):
+        return self.rows(TAG_KEYEDGE)
+
+    def valuedoors(self):
+        return self.rows(TAG_VALUEDOOR)
 
     def params(self, operator=None):
         rows = self.rows(TAG_PARAM)

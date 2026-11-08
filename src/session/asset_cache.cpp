@@ -69,19 +69,21 @@ std::size_t asset_bytes(const ModelAsset &asset) {
 }
 
 std::size_t instance_bytes(const ModelInstance &instance) {
-    const Motion &motion = instance.motion;
+    const MotionValue &motion = instance.motion;
     std::size_t total = 0;
-    for (const BoneTrack &track : motion.bone_tracks)
+    motion.bone_tracks().for_each([&total](const BoneTrackValue &track) {
         total += track.bone_name.size() + track.keyframes.size() * sizeof(BoneKeyframe);
-    for (const MorphTrack &track : motion.morph_tracks)
+    });
+    motion.morph_tracks().for_each([&total](const MorphTrackValue &track) {
         total += track.morph_name.size() + track.keyframes.size() * sizeof(MorphKeyframe);
-    for (const IkTrack &track : motion.ik_tracks)
+    });
+    motion.ik_tracks().for_each([&total](const IkTrackValue &track) {
         total += track.bone_name.size() + track.keyframes.size() * sizeof(IkKeyframe);
-    for (const ControllerTrack &track : motion.controller_tracks)
+    });
+    motion.controller_tracks().for_each([&total](const ControllerTrackValue &track) {
         total += track.name.size() + track.keyframes.size() * sizeof(ControllerKeyframe);
-    for (const CameraKeyframe &key : motion.camera_keyframes)
-        total += sizeof(CameraKeyframe);
-    total += motion.raw_model_name_field.size();
+    });
+    total += motion.raw_model_name_field().size();
     total += instance.name.size() + instance.name_en.size() + instance.comment.size() + instance.comment_en.size();
     total += instance.source_path.size() + instance.motion_source.size() + instance.format.size();
     for (const SceneWarning &warning : instance.warnings)

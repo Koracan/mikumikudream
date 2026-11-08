@@ -509,6 +509,18 @@ void keep_near(const std::string &name, mmdm::FrameIndex frame, const KeyMap &ma
     g_lines.push_back(line);
 }
 
+std::string edge_cell(std::optional<mmdm::FrameIndex> frame) {
+    return frame.has_value() ? std::to_string(*frame) : std::string("none");
+}
+
+void keep_edge(const std::string &name, std::optional<mmdm::FrameIndex> first, std::optional<mmdm::FrameIndex> last,
+               long long mismatches) {
+    char line[512];
+    std::snprintf(line, sizeof(line), "KEYEDGE case=%s first=%s last=%s mismatches=%lld cells=4", name.c_str(),
+                  edge_cell(first).c_str(), edge_cell(last).c_str(), mismatches);
+    g_lines.push_back(line);
+}
+
 void keep_walk(const std::string &name, std::size_t keys, long long order_mismatches, std::size_t probes,
                long long near_mismatches) {
     char line[512];
@@ -553,6 +565,17 @@ void a_neighbourhood_case(const std::string &name, const std::vector<Keyed> &val
         }
     }
     keep_walk(name, walked.size(), order_mismatches, probes.size(), near_mismatches);
+
+    const std::optional<mmdm::FrameIndex> first_frame = map.the_first_frame();
+    const std::optional<mmdm::FrameIndex> last_frame = map.the_last_frame();
+    const mmdm::FrameIndex scan_first = canonical.empty() ? -1 : canonical.front().frame;
+    const mmdm::FrameIndex scan_last = canonical.empty() ? -1 : canonical.back().frame;
+    long long edge_mismatches = 0;
+    if (first_frame.value_or(-1) != scan_first)
+        edge_mismatches++;
+    if (last_frame.value_or(-1) != scan_last)
+        edge_mismatches++;
+    keep_edge(name, first_frame, last_frame, edge_mismatches);
 }
 
 void the_neighbourhood() {

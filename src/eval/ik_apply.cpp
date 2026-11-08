@@ -36,7 +36,7 @@ Mat4 world_of(const IkBoneTransform &transform) { return mat4_from_trs(transform
 //  控制器捕获在哪个父骨的空间里：父骨这一帧的世界变换。父骨空 = 世界单位阵。
 Mat4 parent_world_of_controller(const ModelInstance &model, const ModelEvaluation &evaluation,
                                 const std::string &name) {
-    const ControllerTrack *track = find_controller_track(model.motion, name);
+    const ControllerTrackValue *track = find_controller_track(model.motion, name);
     if (track == nullptr || track->parent_bone.empty())
         return mat4_identity();
     const BoneIndex parent = model.skeleton().find(track->parent_bone);
@@ -98,7 +98,7 @@ bool world_position_of_reading(std::size_t model_index, const ModelInstance &mod
         }
         return true;
     }
-    const ControllerTrack *track = find_controller_track(model.motion, name);
+    const ControllerTrackValue *track = find_controller_track(model.motion, name);
     if (track == nullptr)
         return false;
     SampledController value;
