@@ -9,7 +9,7 @@
 
 #include <nanoem/nanoem.h>
 
-#include "core/scene.h"
+#include "core/model_asset.h"
 
 #include <cstdint>
 #include <string>

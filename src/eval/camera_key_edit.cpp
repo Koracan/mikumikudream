@@ -1,4 +1,5 @@
 #include "eval/camera_key_edit.h"
+#include "core/edit_data_write.h"
 
 #include "eval/camera_edit.h"
 
@@ -9,28 +10,32 @@
 namespace mmdm {
 namespace {
 
-std::string frames_text(const std::vector<CameraKeyframe> &track, std::size_t cap = 16) {
+std::string frames_text(const PersistentVector<CameraKeyframe> &track, std::size_t cap = 16) {
     if (track.empty())
         return "the track holds no key at all";
+    std::vector<FrameIndex> frames;
+    track.for_each([&frames](const CameraKeyframe &key) { frames.push_back(key.frame); });
     std::string text;
-    for (std::size_t i = 0; i < track.size() && i < cap; i++) {
+    for (std::size_t i = 0; i < frames.size() && i < cap; i++) {
         if (i != 0)
             text += ", ";
-        text += std::to_string(track[i].frame);
+        text += std::to_string(frames[i]);
     }
-    if (track.size() > cap)
-        text += ", ... (" + std::to_string(track.size() - cap) + " more)";
+    if (frames.size() > cap)
+        text += ", ... (" + std::to_string(frames.size() - cap) + " more)";
     return text;
 }
 
-std::string neighbours_text(const std::vector<CameraKeyframe> &track, FrameIndex frame) {
-    FrameIndex previous = -1, next = -1;
-    for (const CameraKeyframe &key : track) {
-        if (key.frame < frame && (previous < 0 || key.frame > previous))
+std::string neighbours_text(const PersistentVector<CameraKeyframe> &track, FrameIndex frame) {
+    //   这一条轨是一串记录：左右两层邻居就是扫一遍拿到的那两个帧号。
+    FrameIndex previous = -1;
+    FrameIndex next = -1;
+    track.for_each([&previous, &next, frame](const CameraKeyframe &key) {
+        if (key.frame <= frame && (previous < 0 || key.frame > previous))
             previous = key.frame;
         if (key.frame > frame && (next < 0 || key.frame < next))
             next = key.frame;
-    }
+    });
     return std::string("the nearest frames are ") +
            (previous >= 0 ? std::to_string(previous) : std::string("(none below)")) + " and " +
            (next >= 0 ? std::to_string(next) : std::string("(none above)"));
@@ -76,49 +81,57 @@ EditOutcome apply_camera_key_delete(InteractionContext &ctx, FrameIndex frame) {
         out.message = text;
         return out;
     };
-    if (ctx.scene == nullptr) {
-        return refuse(op + ": the interactive context carries no scene (ctx.scene == nullptr), so there is nothing"
+    if (ctx.edit == nullptr) {
+        return refuse(op + ": the interactive context carries no edit data (ctx.edit == nullptr), so there is nothing"
                            " to delete -- refusing instead of exiting 0 on a deletion that never happened");
     }
     if (frame < 0) {
         return refuse(op + ": frame " + std::to_string(frame) +
                       " is negative: the camera track has no position below zero -- nothing was written");
     }
-    std::vector<CameraKeyframe> &track = ctx.scene->camera_keyframes;
-    const std::vector<std::size_t> at = camera_keys_at(track, frame);
-    if (at.empty()) {
-        return refuse(op + ": this scene's camera track has no key at frame " + std::to_string(frame) + " (" +
+    const PersistentVector<CameraKeyframe> &track = ctx.edit->camera_keys();
+    std::size_t at = 0;
+    {
+        const std::vector<CameraKeyframe> rows = track.to_a_sequence();
+        for (const CameraKeyframe &key : rows) {
+            if (key.frame == frame)
+                at++;
+        }
+    }
+    if (at == 0) {
+        return refuse(op + ": this session's camera track has no key at frame " + std::to_string(frame) + " (" +
                       std::to_string(track.size()) + " key(s) at frames " + frames_text(track) + "; " +
                       neighbours_text(track, frame) +
                       "), so there is nothing to delete -- refusing instead of exiting 0 on a deletion that never"
                       " happened");
     }
-    if (at.size() > 1) {
+    if (at > 1) {
         std::string indices;
-        for (std::size_t i = 0; i < at.size(); i++) {
+        for (std::size_t i = 0; i < at; i++) {
             if (i != 0)
                 indices += ", ";
-            indices += std::to_string(at[i]);
+            indices += std::to_string(i);
         }
-        return refuse(op + ": the camera track holds " + std::to_string(at.size()) + " records at frame " +
+        return refuse(op + ": the camera track holds " + std::to_string(at) + " records at frame " +
                       std::to_string(frame) + " (indices " + indices +
                       "). The key at this frame is AMBIGUOUS: the sampler silently picks one of them, so this"
                       " operator refuses instead of picking for you -- nothing was written");
     }
-    out.delta.kind = EditDeltaKind::CameraKey;
-    out.delta.camera.frame = frame;
-    out.delta.camera.index = at[0];
-    out.delta.camera.had_key = true;
-    out.delta.camera.has_key = false;
-    out.delta.camera.before = track[at[0]];
-    track.erase(track.begin() + static_cast<std::ptrdiff_t>(at[0]));
+    CameraKeyWrite write;
+    write.frame = frame;
+    write.has_key = false;
+    std::string problem;
+    std::size_t removed = 0;
+    EditData next = write_a_camera_key(*ctx.edit, write, &out.delta, &removed, &problem);
+    if (!problem.empty())
+        return refuse(op + ": " + problem);
+    ctx.writable_session.take_the_edit(std::move(next), out.delta);
     out.ok = true;
     out.changed = true;
-    out.note = op + ": the scene camera track lost its key at frame " + std::to_string(frame) + " (it stood at" +
-               " index " + std::to_string(at[0]) + " and carried " + camera_key_text(out.delta.camera.before) +
-               "); the" + " track now holds " + std::to_string(track.size()) + " key(s)";
-    if (ctx.journal != nullptr)
-        ctx.journal->record(out.delta);
+    out.note = op + ": the session camera track lost its key at frame " + std::to_string(frame) + " (it stood at" +
+               " index " + std::to_string(out.delta.camera.index) + " and carried " +
+               camera_key_text(out.delta.camera.before) + "); the track now holds " +
+               std::to_string(ctx.edit->camera_keys().size()) + " key(s)";
     ctx.writable_session.note_the_camera_track_edit(frame);
     return out;
 }

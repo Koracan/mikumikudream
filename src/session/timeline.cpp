@@ -1,5 +1,6 @@
 #include "session/timeline.h"
 #include "core/env.h"
+#include "core/value_doors.h"
 
 #include "core/physics_stepper.h"
 #include "eval/motion_edit.h"
@@ -11,7 +12,7 @@
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
 #include "physics/physics_inputs.h"
-#include "physics/physics_profile.h"
+#include "core/physics_profile.h"
 #include "physics/physics_stepper_factory.h"
 #include "report/manifest.h"
 #include "report/digest.h"
@@ -149,15 +150,25 @@ TimelineSession::~TimelineSession() = default;
 
 //   The resident state and its versions are one fact: what the state that is resident now was made with.
 //   Every trip that leaves a state behind records them here, and nothing else writes them.
-void TimelineSession::the_resident_state_holds_this_edit_version() {
-    resident_edit_version_ = edit_version();
+void TimelineSession::the_resident_state_holds_this_version() {
+    resident_edit_identity_ = edit_.identity();
     resident_gesture_version_ = gesture_version_;
-    resident_model_edit_versions_ = model_edit_versions_;
+    resident_model_identities_.clear();
+    for (std::size_t at = 0; at < edit_.models(); at++) {
+        const ModelValue *model = edit_.model_at(at);
+        resident_model_identities_.push_back(model == nullptr ? Identity{} : model->identity());
+    }
 }
 
 void TimelineSession::begin_a_new_session_generation() { session_sequence_++; }
 
 bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
+    //   这一路把工程建成一份值：每一笔写都落在这一份上，而撤销栈在它建完之前不长。
+    close_the_history();
+    struct TheHistoryIsOpenAgain {
+        TimelineSession &session;
+        ~TheHistoryIsOpenAgain() { session.open_the_history(); }
+    } the_history_is_open_again{*this};
     request_ = request;
     begin_a_new_session_generation();
     meta_ = TimelineRun{};
@@ -169,14 +180,11 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     //   换一份会话 = 换模型：手势覆盖只属于一条手势，不跟到另一份会话里。
     put_the_gesture(GestureOverride{});
     resident_gesture_version_ = gesture_version_;
-    note_edit_data_may_have_changed();
+    edit_ = EditData{};
+    the_load_is_finished_ = false;
     undo_stack_.clear();
-    ik_graphs_.clear();
-    project_ = ProjectDocument{};
-    project_record_end_ = 0;
     editor_camera_ = EditorCamera{};
     editor_camera_.active = false;
-    end_pinned_ = request.end_pinned;
     meta_.start_frame = request.start_frame;
     meta_.frame_cache = request.frame_cache;
     meta_.fps = kTimelineFPS;
@@ -224,6 +232,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     }
 
     LoadStats load_stats;
+    ProjectDocument project;
     long long motion_frames = 0;
     if (!request.project_load_path.empty()) {
         std::vector<std::uint8_t> document_bytes;
@@ -233,34 +242,35 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         }
         const std::string document_text(document_bytes.begin(), document_bytes.end());
         std::string document_error;
-        if (!project_read(document_text, &project_, &document_error)) {
+        if (!project_read(document_text, &project, &document_error)) {
             return fail("the project file '" + request.project_load_path + "' cannot be used:" + document_error);
         }
-        project_.project_path = request.project_load_path;
-        if (project_.fps != kTimelineFPS) {
+        project.project_path = request.project_load_path;
+        if (project.fps != kTimelineFPS) {
             return fail(
-                "the timeline.fps= of the project file " + std::to_string(project_.fps) +
+                "the timeline.fps= of the project file " + std::to_string(project.fps) +
                 " does not match the time base of this program " + std::to_string(kTimelineFPS) +
                 ": there is one single implementation of frame number -> time, so interpreting these frame numbers by another fps is refused");
         }
         const bool profile_overridden = !request.profile_override.empty();
-        request_.profile = profile_overridden ? request.profile_override : project_.session.profile;
-        request_.substeps = profile_overridden ? request.substeps : project_.session.substeps;
-        request_.frame_cache = project_.session.frame_cache;
-        request_.camera_aspect = project_.viewport.camera_aspect;
-        request_.start_frame = project_.start_frame;
+        request_.profile = profile_overridden ? request.profile_override : project.session.profile;
+        request_.substeps = profile_overridden ? request.substeps : project.session.substeps;
+        request_.frame_cache = project.session.frame_cache;
+        request_.camera_aspect = project.viewport.camera_aspect;
+        request_.start_frame = project.start_frame;
         meta_.frame_cache = request_.frame_cache;
         meta_.camera_aspect = request_.camera_aspect;
         meta_.start_frame = request_.start_frame;
         std::vector<std::string> unreadable;
         std::string references_text;
-        for (std::size_t index = 0; index < project_.models.size(); index++) {
-            const ProjectModel &record = project_.models[index];
+        for (std::size_t index = 0; index < project.models.size(); index++) {
+            const ProjectModel &record = project.models[index];
             const std::string reference_path = project_resolve_reference(request.project_load_path, record.reference);
-            ModelInstance instance;
             std::string instance_error;
             LoadStats instance_stats;
-            if (!bind_the_model_file(reference_path, &instance, &instance_error, &instance_stats)) {
+            const std::shared_ptr<const ModelAsset> asset =
+                bind_the_model_file(reference_path, &instance_error, &instance_stats);
+            if (asset == nullptr) {
                 unreadable.push_back("scene.models[" + std::to_string(index) + "] reference '" + record.reference +
                                      "' (resolved to '" + reference_path + "') cannot be read:" + instance_error);
                 continue;
@@ -268,16 +278,19 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             load_stats.read_ms += instance_stats.read_ms;
             load_stats.parse_ms += instance_stats.parse_ms;
             load_stats.convert_ms += instance_stats.convert_ms;
-            instance.transform = record.transform;
-            instance.motion = record.motion;
-            instance.motion_source = record.motion_source.empty()
-                                         ? std::string()
-                                         : project_resolve_reference(request.project_load_path, record.motion_source);
-            //   身份来自文件：装载不从位置重新编号，存盘再写回的就是它。
-            instance.identity = record.identity;
+            const std::string motion_source =
+                record.motion_source.empty()
+                    ? std::string()
+                    : project_resolve_reference(request.project_load_path, record.motion_source);
+            const ModelRecord model_record(asset->key.path, record.reference, motion_source, record.unknown);
+            GraphValue graph;
+            if (record.graph.present)
+                graph = GraphValue(record.graph.bytes, record.graph.source, kIkGraphOriginProject);
+            ModelValue model(record.identity, StaticValue(record.transform),
+                             the_value_of_a_loaded_motion(record.motion), std::move(graph), model_record);
             std::size_t landed = 0;
             std::string append_error;
-            if (!append_model(std::move(instance), &landed, &append_error)) {
+            if (!append_the_model(std::move(model), &landed, nullptr, &append_error)) {
                 return fail("scene.models[" + std::to_string(index) + "] of the project file '" +
                             request.project_load_path + "' cannot be added:" + append_error);
             }
@@ -292,40 +305,43 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                 joined += problem;
             }
             return fail("the project file '" + request.project_load_path + "' names " +
-                        std::to_string(project_.models.size()) + " model reference(s) and " +
+                        std::to_string(project.models.size()) + " model reference(s) and " +
                         std::to_string(unreadable.size()) + " of them cannot be read: " + joined +
                         " (every reference the file names has to be loaded: taking only the ones that happen to be"
                         " readable would be a silent downgrade of the scene)");
         }
-        const std::size_t instance_count = scene_.models.size();
-        scene_.camera_keyframes = project_.scene_camera_keys;
-        scene_.objects = project_.objects;
-        scene_.physics.gravity = project_.gravity;
-        //   镜头轨是场景的：它的来源就是这份工程文件，不借某一份模型的动作来源说话。
-        camera_source_ =
-            scene_.camera_keyframes.empty() ? std::string() : ("project(" + request.project_load_path + ")");
-        meta_.camera_track_source = camera_source_;
-        meta_.camera_keyframes = scene_.camera_keyframes.size();
-        motion_frames = project_.end_record;
-        project_record_end_ = project_.end_record;
+        const std::size_t instance_count = edit_.models();
+        //   镜头轨是会话自己的编辑数据：它的来源就是这份工程文件，不借某一份模型的动作来源说话。
+        {
+            const PersistentVector<CameraKeyframe> keys =
+                PersistentVector<CameraKeyframe>::from_a_sequence(project.scene_camera_keys);
+            EditDelta camera_delta;
+            CameraTrackWrite camera_write;
+            camera_write.keys = keys;
+            camera_write.source = keys.empty() ? std::string() : ("project(" + request.project_load_path + ")");
+            take_the_edit(write_the_camera_track(edit_, camera_write, &camera_delta), camera_delta);
+        }
+        meta_.camera_track_source = edit_.camera_source();
+        meta_.camera_keyframes = edit_.camera_keys().size();
+        motion_frames = project.end_record;
         log_.push_back("[INFO] timeline: project file '" + request.project_load_path +
-                       "' loaded: format=" + project_.format + "; " + std::to_string(instance_count) +
+                       "' loaded: format=" + project.format + "; " + std::to_string(instance_count) +
                        " model instance(s): " + (references_text.empty() ? std::string("<none>") : references_text) +
-                       "; the motion is EMBEDDED: bone keys " + std::to_string(scene_bone_keys()) + " / morph keys " +
-                       std::to_string(scene_morph_keys()) + " / camera keys " +
-                       std::to_string(scene_.camera_keyframes.size()) + "; the load record in the file end=" +
-                       std::to_string(project_.end_record) + " end_live=" + std::to_string(project_.end_live) +
+                       "; the motion is EMBEDDED: bone keys " + std::to_string(bone_keys()) + " / morph keys " +
+                       std::to_string(morph_keys()) + " / camera keys " + std::to_string(edit_.camera_keys().size()) +
+                       "; the load record in the file end=" + std::to_string(project.end_record) +
+                       " end_live=" + std::to_string(project.end_live) +
                        " (the end frame is a DERIVED quantity: recomputed from the keys after loading)");
-        if (!project_.models.empty() && !project_.models[0].motion_source.empty()) {
+        if (!project.models.empty() && !project.models[0].motion_source.empty()) {
             const std::string source_path =
-                project_resolve_reference(request.project_load_path, project_.models[0].motion_source);
+                project_resolve_reference(request.project_load_path, project.models[0].motion_source);
             std::vector<std::uint8_t> source_bytes;
             std::string source_error;
-            Motion camera_motion;
-            camera_motion.camera_keyframes = scene_.camera_keyframes;
             if (nanoem_support::read_binary_file(source_path, source_bytes, source_error)) {
+                const ModelAsset *first = asset_of(0);
                 const MotionReproduction reproduction =
-                    reproduce_motion(scene_.models[0], camera_motion, source_bytes, UnkeyedPlacement::Anchored);
+                    reproduce_motion(*edit_.motion_of(0), first == nullptr ? std::string() : first->name,
+                                     edit_.camera_keys().to_a_sequence(), source_bytes);
                 carrier_.checked = true;
                 carrier_.ok = reproduction.ok;
                 carrier_.error = reproduction.error;
@@ -348,13 +364,13 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                 }
             } else {
                 carrier_.unchecked_reason =
-                    "the source motion reference motion_source='" + project_.models[0].motion_source +
+                    "the source motion reference motion_source='" + project.models[0].motion_source +
                     "' cannot be read (" + source_error +
                     "): it is only a DIAGNOSTIC reference (the motion itself is embedded in the project file and loading is unaffected)," +
                     " the reproducibility of the carrier has NO VERDICT (it is not passed)";
                 log_.push_back("[WARN] motion_edit.carrier: " + carrier_.unchecked_reason);
             }
-        } else if (project_.models.empty()) {
+        } else if (project.models.empty()) {
             //   自证一份动作要那一份模型的骨与顶点：0 份模型时没有可自证的东西，理由要说这一条，不冒充"文件里没记来源"。
             carrier_.unchecked_reason =
                 "this project file holds 0 model instance(s), so there is no motion of a model to reproduce => the"
@@ -371,8 +387,11 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             " a model after the session is open) => the carrier self-check has NO VERDICT (it is not passed)";
         log_.push_back("[INFO] timeline: " + carrier_.unchecked_reason);
     }
-    for (const ModelInstance &instance : scene_.models) {
-        for (const SceneWarning &warning : instance.warnings) {
+    for (std::size_t model = 0; model < edit_.models(); model++) {
+        const ModelAsset *asset = asset_of(model);
+        if (asset == nullptr)
+            continue;
+        for (const LoadWarning &warning : asset->warnings) {
             log_.push_back("[WARN] " + warning.code + ": " + warning.message);
         }
     }
@@ -390,27 +409,50 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     meta_.end_frame = static_cast<int>(end_frame);
     meta_.start_frame = static_cast<int>(request_.start_frame);
     //   名字这一格说的是装载之后会话站着的那一份（选择清成默认值，adopt 也清成它）；0 份时为空。
-    meta_.model_name = scene_.models.empty() ? std::string() : scene_.models.front().name;
-    scene_.timeline.start = static_cast<FrameIndex>(request_.start_frame);
-    scene_.timeline.end = static_cast<FrameIndex>(end_frame);
-    scene_.timeline.fps = kTimelineFPS;
+    {
+        const ModelAsset *first = asset_of(0);
+        meta_.model_name = first == nullptr ? std::string() : first->name;
+    }
     if (!request.project_load_path.empty()) {
         //   末尾是全部实例的键与镜头轨算出来的：场景里有几份，就有几份材料（不是"当前那一份"，也不是第 0 份）。
         const FrameIndex live = live_end_frame();
         const FrameIndex record = static_cast<FrameIndex>(end_frame);
-        scene_.timeline.end = live;
+        //   它自己带着的那几格（重力、对象、不认识的那几段）第一次落在这一份值里：重力不是从别处猜的，
+        //   它就是工程文件里写的那一格。
+        const ProjectValue from_the_file(edit_.project().timeline(), edit_.project().identity_cursor(), project.gravity,
+                                         project.objects, project.viewport, project.session, project.unknown,
+                                         project.transform_unknown, project.timeline_unknown, project.scene_unknown,
+                                         project.format, project.end_record, project.end_live);
+        EditDelta written;
+        take_the_edit(
+            write_the_project(
+                edit_,
+                the_project_with_the_timeline(
+                    from_the_file,
+                    TimelineValue(static_cast<FrameIndex>(request_.start_frame), kTimelineFPS, request_.end_pinned,
+                                  request_.end_pinned ? live : static_cast<FrameIndex>(end_frame))),
+                &written),
+            written);
         log_.push_back(
             "[INFO] timeline: project file loaded: the end frame is a DERIVED quantity - the live value recomputed from the keys = " +
             std::to_string(live) + "; the load record in the file end=" + std::to_string(record) +
-            " / end_live=" + std::to_string(project_.end_live) +
+            " / end_live=" + std::to_string(project.end_live) +
             " (the two records are diagnostics only and must NOT overwrite the live value - two values side by side)");
+    } else {
+        EditDelta written;
+        take_the_edit(write_the_project(edit_,
+                                        the_project_with_the_timeline(
+                                            edit_.project(),
+                                            TimelineValue(static_cast<FrameIndex>(request_.start_frame), kTimelineFPS,
+                                                          request_.end_pinned, static_cast<FrameIndex>(end_frame))),
+                                        &written),
+                      written);
     }
 
-    std::string loaded_line =
-        "[INFO] timeline: " + std::to_string(scene_.models.size()) + " model instance(s), frames ";
+    std::string loaded_line = "[INFO] timeline: " + std::to_string(edit_.models()) + " model instance(s), frames ";
     loaded_line += std::to_string(request_.start_frame) + ".." + std::to_string(end_frame) + " (" +
                    std::to_string(end_frame - request_.start_frame + 1) + " frames)";
-    if (!scene_.models.empty()) {
+    if (edit_.models() != 0) {
         loaded_line += ", skin=SkeletonEvaluator::skin (read " + std::to_string(load_stats.total_ms()) + " ms)";
     }
     log_.push_back(loaded_line);
@@ -454,13 +496,16 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                 profile_sha_error +
                 "): without a digest there is no identity and the export would degrade into resolving by name once again - refused, no session is created.");
         }
-        const Vec3 *gravity_override = from_project() ? &scene_.physics.gravity : nullptr;
+        const Vec3 held_gravity = edit_.project().gravity();
+        const Vec3 *gravity_override = from_project() ? &held_gravity : nullptr;
         inputs = resolve_physics_inputs(loaded.profile, substeps, gravity_override);
         meta_.gravity = inputs.gravity;
         PhysicsProfile world_profile = loaded.profile;
         world_profile.gravity = inputs.gravity;
         if (!from_project()) {
-            scene_.physics.gravity = inputs.gravity;
+            EditDelta written;
+            take_the_edit(write_the_project(edit_, the_project_with_gravity(edit_.project(), inputs.gravity), &written),
+                          written);
         }
         world_profile_ = world_profile;
         owned_stepper_ = make_bullet_physics_stepper(world_profile);
@@ -529,17 +574,11 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     //   图不在这里装：它按骨名与骨数对账到一份模型上，所以装它的时刻是那份模型落进场景的那一处
     //   （append_model -> install_the_graph_the_request_named）。这一格只跟着请求活下去。
     if (request.ik_graph_path.empty() && !request.project_load_path.empty()) {
-        //   工程文件里每一份模型各带一份图：装进它自己那一格（不按骨名加骨数去找一份对得上的：
-        //   两份模型可以同名同骨数，那样两张图会撞到同一格上）。
-        for (std::size_t model = 0; model < project_.models.size(); model++) {
-            const ProjectIkGraph &blob = project_.models[model].graph;
+        for (std::size_t model = 0; model < project.models.size() && model < edit_.models(); model++) {
+            const ProjectIkGraph &blob = project.models[model].graph;
             if (!blob.present)
                 continue;
-            std::string graph_error;
-            if (!set_ik_graph_text(model, blob.bytes, blob.source, kIkGraphOriginProject, &graph_error)) {
-                return fail("the constraint graph of scene.models[" + std::to_string(model) +
-                            "] in the project file '" + request.project_load_path + "' cannot be used:" + graph_error);
-            }
+            //   The graph is the model's own cell: it was reconciled and written by the door that landed it.
             const IkConstraintGraph *loaded = ik_graph_of(model);
             const std::string text_sha256 = ik_graph_sha256(model);
             log_.push_back(
@@ -571,7 +610,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
 bool TimelineSession::check_the_injected_frames(std::string *problem) const {
     if (problem != nullptr)
         problem->clear();
-    const long long end_frame = static_cast<long long>(scene_.timeline.end);
+    const long long end_frame = static_cast<long long>(timeline_end());
     if (inject_world_input_frame_ >= 0 &&
         (inject_world_input_frame_ < request_.start_frame || inject_world_input_frame_ > end_frame)) {
         if (problem != nullptr)
@@ -593,8 +632,8 @@ bool TimelineSession::finish_the_load(std::string *problem) {
     return check_the_injected_frames(problem);
 }
 
-bool TimelineSession::bind_the_model_file(const std::string &file, ModelInstance *instance, std::string *error,
-                                          LoadStats *stats) {
+std::shared_ptr<const ModelAsset> TimelineSession::bind_the_model_file(const std::string &file, std::string *error,
+                                                                       LoadStats *stats) {
     if (error != nullptr)
         error->clear();
     AssetKey key;
@@ -602,23 +641,19 @@ bool TimelineSession::bind_the_model_file(const std::string &file, ModelInstance
     if (!asset_key_of(file, &key, &read_error)) {
         if (error != nullptr)
             *error = "cannot read model '" + file + "':" + read_error;
-        return false;
+        return nullptr;
     }
     const std::shared_ptr<const ModelAsset> asset = assets_.asset_for(key, &read_error, stats);
     if (!asset) {
         if (error != nullptr)
             *error = "cannot read model '" + file + "':" + read_error;
-        return false;
+        return nullptr;
     }
-    if (instance != nullptr) {
-        *instance = ModelInstance{};
-        bind_the_asset(*instance, asset);
-    }
-    return true;
+    return asset;
 }
 
 std::vector<AssetSlotRow> TimelineSession::asset_slots() const {
-    std::vector<AssetSlotRow> rows = asset_slot_rows(scene_);
+    std::vector<AssetSlotRow> rows = asset_slot_rows(edit_, assets_);
     for (AssetSlotRow &row : rows)
         row.key = assets_.key_of(row.id);
     return rows;
@@ -627,31 +662,32 @@ std::vector<AssetSlotRow> TimelineSession::asset_slots() const {
 bool TimelineSession::load_the_model(const std::string &file, std::size_t *index, std::string *error) {
     if (error != nullptr)
         error->clear();
-    ModelInstance instance;
     LoadStats stats;
     std::string read_error;
-    //   先读：读不出来的文件在这里失败，场景里不会多出一份半成品实例；同一个文件第二次装进来时这一步不解析。
-    if (!bind_the_model_file(file, &instance, &read_error, &stats)) {
+    //   Read first: a file that cannot be read fails here, and no half-built value lands. A file this session already
+    //   parsed a second time is neither read nor parsed again.
+    const std::shared_ptr<const ModelAsset> asset = bind_the_model_file(file, &read_error, &stats);
+    if (asset == nullptr) {
         if (error != nullptr)
             *error = "cannot read model '" + file + "':" + read_error;
         return false;
     }
+    const ModelRecord record(asset->key.path, asset->key.path, std::string(), std::vector<ProjectUnknownMember>());
+    ModelValue model(0, StaticValue(InstanceTransform{}), MotionValue(), GraphValue(), record);
     std::size_t landed = 0;
-    if (!append_model(std::move(instance), &landed, error))
+    if (!append_the_model(std::move(model), &landed, nullptr, error))
         return false;
-    meta_.model_path = scene_.models[landed].source_path;
-    meta_.model_name = scene_.models[landed].name;
+    meta_.model_path = asset->key.path;
+    meta_.model_name = asset->name;
     if (index != nullptr)
         *index = landed;
     log_.push_back("[INFO] timeline: model '" + file + "' parsed in " + std::to_string(stats.total_ms()) +
-                   " ms and loaded into the scene as instance " + std::to_string(landed) + " (" +
-                   std::to_string(scene_.models[landed].skeleton().bones.size()) + " bones, " +
-                   std::to_string(scene_.models[landed].vertices().size()) +
-                   " vertices); where it came from is written on the instance itself");
+                   " ms and loaded into the session as model " + std::to_string(landed) + " (" +
+                   std::to_string(asset->skeleton.bones.size()) + " bones, " + std::to_string(asset->vertices.size()) +
+                   " vertices); where it came from is written on the model's own record");
     return true;
 }
 
-//   这一处就是"图什么时候装"的唯一答案：请求点名的那份图由落进场景的那一份模型装（骨名与骨数对得上它），
 //   别的路径不装第二遍。模型没落成时调用者把这一份退回去，于是对不上什么都没写。
 bool TimelineSession::install_the_graph_the_request_named(std::size_t model, std::string *error) {
     if (error != nullptr)
@@ -735,44 +771,57 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
         error->clear();
     if (installed != nullptr)
         *installed = MotionInstall{};
-    if (model >= scene_.models.size()) {
+    if (model >= edit_.models()) {
         if (error != nullptr)
-            *error = "this session holds " + std::to_string(scene_.models.size()) +
+            *error = "this session holds " + std::to_string(edit_.models()) +
                      " model instance(s) and the motion was asked for model " + std::to_string(model) +
                      " (there is no such instance to hang it on)";
         return false;
     }
-    const ModelInstance &standing = scene_.models[model];
-    //   先在旁边读：坏文件在读的时候失败，场景里的那一份动作一个字节都不动。
-    ModelInstance staging = standing;
+    const ModelAsset *asset = asset_of(model);
+    if (asset == nullptr) {
+        if (error != nullptr)
+            *error = "the model " + std::to_string(model) + " of this session has no asset this session parsed";
+        return false;
+    }
+    //   Read aside first: a bad file fails here and the action this session holds is not touched.
+    Motion loaded_motion;
     Motion camera_motion;
+    std::vector<LoadWarning> motion_warnings;
     MotionLoadStats stats;
     std::string read_error;
-    if (!load_motion_file(path, staging, camera_motion, read_error, &stats)) {
+    if (!load_motion_file(path, *asset, loaded_motion, camera_motion, &motion_warnings, read_error, &stats)) {
         if (error != nullptr)
             *error = read_error;
         return false;
     }
 
-    {
-        Scene &scene = scene_for_write_back();
-        ModelInstance &target = scene.models[model];
-        target.motion = std::move(staging.motion);
-        target.motion_source = path;
-        target.warnings.insert(target.warnings.end(), staging.warnings.begin(), staging.warnings.end());
+    MotionWrite write;
+    write.model = model;
+    write.motion = the_value_of_a_loaded_motion(loaded_motion);
+    write.motion_source = from_project() ? project_relative_reference(request_.project_load_path, path) : path;
+    EditDelta delta;
+    std::string problem;
+    const EditData next = write_the_motion(edit_, write, &delta, &problem);
+    if (!problem.empty()) {
+        if (error != nullptr)
+            *error = problem;
+        return false;
     }
-    if (from_project() && model < project_.models.size())
-        project_.models[model].motion_source =
-            request_.project_load_path.empty() ? path : project_relative_reference(request_.project_load_path, path);
+    take_the_edit(next, delta);
+    for (const LoadWarning &warning : motion_warnings)
+        log_.push_back("[WARN] " + warning.code + ": " + warning.message);
 
     {
         std::vector<std::uint8_t> source_bytes;
         std::string source_error;
-        //   逐字节复现判的是"这个文件能不能被原样写回去"，而一份 VMD 的两半同在一条文件里：复现因此用刚读出来的
-        //   镜头那半，不用场景的镜头轨（这条门没碰它，它可能来自另一份动作）。
+        //   The reproduction judges whether this file can be written back as it is, and one VMD carries both halves:
+        //   it therefore uses the camera half that was just read, not the session's camera track (this door does not
+        //   touch it, and it may come from another action).
         if (nanoem_support::read_binary_file(path, source_bytes, source_error)) {
+            const ModelValue *landed = edit_.model_at(model);
             const MotionReproduction reproduction =
-                reproduce_motion(scene_.models[model], camera_motion, source_bytes, UnkeyedPlacement::Anchored);
+                reproduce_motion(landed->motion(), asset->name, camera_motion.camera_keyframes, source_bytes);
             carrier_.checked = true;
             carrier_.ok = reproduction.ok;
             carrier_.error = reproduction.error;
@@ -782,7 +831,6 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
             carrier_.first_difference = reproduction.first_difference;
             for (const std::string &text : reproduction.warnings)
                 log_.push_back("[WARN] vmd: " + text);
-            //   这一趟的判词说出来（与打开一份工程那一路同一个说法）：读它的人要知道这一份能不能原样写回去。
             if (!reproduction.ok) {
                 log_.push_back(
                     "[WARN] motion_edit.carrier: the carrier self-check cannot run to the end (re-encoding failed:" +
@@ -802,20 +850,21 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
     }
 
     const MotionRange range = refresh_after_edit(model);
-    meta_.end_frame = static_cast<int>(scene_.timeline.end);
-    meta_.motion_path = scene_.models[model].motion_source;
+    meta_.end_frame = static_cast<int>(timeline_end());
+    const MotionValue *landed = edit_.motion_of(model);
+    meta_.motion_path = edit_.model_at(model)->record().motion_source();
     const std::size_t camera_keys = camera_motion.camera_keyframes.size();
     if (installed != nullptr) {
-        installed->bone_keys = scene_.models[model].motion.bone_keyframe_count();
-        installed->morph_keys = scene_.models[model].motion.morph_keyframe_count();
+        installed->bone_keys = landed->bone_keyframe_count();
+        installed->morph_keys = landed->morph_keyframe_count();
         installed->camera_keys_left_out = camera_keys;
     }
     log_.push_back(
         "[INFO] timeline: motion '" + path + "' parsed in " + std::to_string(stats.total_ms()) +
         " ms and loaded into model " + std::to_string(model) + " (bone keys " +
-        std::to_string(scene_.models[model].motion.bone_keyframe_count()) + " / morph keys " +
-        std::to_string(scene_.models[model].motion.morph_keyframe_count()) + "; the " + std::to_string(camera_keys) +
-        " camera key(s) of the file were NOT loaded - the camera track lives on the SCENE and this door does not"
+        std::to_string(landed->bone_keyframe_count()) + " / morph keys " +
+        std::to_string(landed->morph_keyframe_count()) + "; the " + std::to_string(camera_keys) +
+        " camera key(s) of the file were NOT loaded - the camera track belongs to the session and this door does not"
         " touch it); the other model instances keep their own motion; live end " +
         std::to_string(range.timeline_end_before) + " -> " + std::to_string(range.timeline_end_after));
     return true;
@@ -826,55 +875,64 @@ bool TimelineSession::load_camera_track(const std::string &path, CameraTrackInst
         error->clear();
     if (installed != nullptr)
         *installed = CameraTrackInstall{};
-    //   先在旁边读：坏文件在读的时候失败，场景里那一份轨一个字节都不动。
-    ModelInstance staging;
+    //   Read aside first: a bad file fails here and the session's camera track is not touched.
+    ModelAsset no_model;
+    Motion loaded_motion;
     Motion camera_motion;
+    std::vector<LoadWarning> motion_warnings;
     MotionLoadStats stats;
     std::string read_error;
-    if (!load_motion_file(path, staging, camera_motion, read_error, &stats)) {
+    if (!load_motion_file(path, no_model, loaded_motion, camera_motion, &motion_warnings, read_error, &stats)) {
         if (error != nullptr)
             *error = read_error;
         return false;
     }
-    const std::size_t bone_keys = staging.motion.bone_keyframe_count();
-    const std::size_t morph_keys = staging.motion.morph_keyframe_count();
-    scene_.camera_keyframes = std::move(camera_motion.camera_keyframes);
-    camera_source_ = scene_.camera_keyframes.empty() ? std::string() : ("camera(" + path + ")");
-    meta_.camera_track_source = camera_source_;
-    meta_.camera_keyframes = scene_.camera_keyframes.size();
-    //   末尾是按键算出来的派生量：这一轨能把末尾推后，不能把它提前（模型那几份的键不归这条门管）。
-    //   钉住的末尾是会话自己那一格，这条门也不推它。
-    if (!end_pinned_)
-        scene_.timeline.end = std::max(scene_.timeline.end, camera_track_max_frame());
-    meta_.end_frame = static_cast<int>(scene_.timeline.end);
-    //   镜头轨与末尾都是编辑数据（工程文件里写着它们）：场景自己这一处写点也要把版本推一格。
-    note_edit_data_may_have_changed();
+    const std::size_t bone_keys = loaded_motion.bone_keyframe_count();
+    const std::size_t morph_keys = loaded_motion.morph_keyframe_count();
+    const PersistentVector<CameraKeyframe> keys =
+        PersistentVector<CameraKeyframe>::from_a_sequence(camera_motion.camera_keyframes);
+    EditDelta camera_delta;
+    CameraTrackWrite camera_write;
+    camera_write.keys = keys;
+    camera_write.source = keys.empty() ? std::string() : ("camera(" + path + ")");
+    take_the_edit(write_the_camera_track(edit_, camera_write, &camera_delta), camera_delta);
+    meta_.camera_track_source = edit_.camera_source();
+    meta_.camera_keyframes = edit_.camera_keys().size();
+    meta_.end_frame = static_cast<int>(timeline_end());
+    for (const LoadWarning &warning : motion_warnings)
+        log_.push_back("[WARN] " + warning.code + ": " + warning.message);
     if (installed != nullptr) {
-        installed->camera_keys = scene_.camera_keyframes.size();
+        installed->camera_keys = edit_.camera_keys().size();
         installed->bone_keys_left_out = bone_keys;
         installed->morph_keys_left_out = morph_keys;
     }
     log_.push_back(
         "[INFO] timeline: camera track '" + path + "' parsed in " + std::to_string(stats.total_ms()) +
-        " ms and loaded into the SCENE (camera keys " + std::to_string(scene_.camera_keyframes.size()) +
-        " of the file landed on the scene; the " + std::to_string(bone_keys) + " bone key(s) and " +
+        " ms and loaded into the SESSION (camera keys " + std::to_string(edit_.camera_keys().size()) +
+        " of the file landed on the session's camera track; the " + std::to_string(bone_keys) + " bone key(s) and " +
         std::to_string(morph_keys) +
         " morph key(s) of the file were NOT loaded - a bone and a morph belong to one model instance, and this door"
-        " touches no model at all; the viewport and the pick both sample the scene track)");
+        " touches no model at all; the viewport and the pick both sample the session track)");
     return true;
 }
 
-std::size_t TimelineSession::scene_bone_keys() const {
+std::size_t TimelineSession::bone_keys() const {
     std::size_t keys = 0;
-    for (const ModelInstance &model : scene_.models)
-        keys += model.motion.bone_keyframe_count();
+    for (std::size_t model = 0; model < edit_.models(); model++) {
+        const MotionValue *motion = edit_.motion_of(model);
+        if (motion != nullptr)
+            keys += motion->bone_keyframe_count();
+    }
     return keys;
 }
 
-std::size_t TimelineSession::scene_morph_keys() const {
+std::size_t TimelineSession::morph_keys() const {
     std::size_t keys = 0;
-    for (const ModelInstance &model : scene_.models)
-        keys += model.motion.morph_keyframe_count();
+    for (std::size_t model = 0; model < edit_.models(); model++) {
+        const MotionValue *motion = edit_.motion_of(model);
+        if (motion != nullptr)
+            keys += motion->morph_keyframe_count();
+    }
     return keys;
 }
 
@@ -896,7 +954,7 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
     request.profile = profile;
     request.substeps = 0;
     request.start_frame = request_.start_frame;
-    request.end_frame = static_cast<int>(scene_.timeline.end);
+    request.end_frame = static_cast<int>(timeline_end());
     std::string fresh_error;
     TimelineSession fresh;
     if (!fresh.open(request, &fresh_error)) {
@@ -920,12 +978,18 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
     evaluator_ = std::move(fresh.evaluator_);
     evaluator_->set_gesture_override(gesture_);
     if (from_project()) {
-        const ResolvedPhysicsInputs inputs =
-            resolve_physics_inputs(world_profile_, request_.substeps, &scene_.physics.gravity);
+        const Vec3 held_gravity = edit_.project().gravity();
+        const ResolvedPhysicsInputs inputs = resolve_physics_inputs(world_profile_, request_.substeps, &held_gravity);
         meta_.gravity = inputs.gravity;
         world_profile_.gravity = inputs.gravity;
     } else {
-        scene_.physics.gravity = meta_.gravity;
+        //   The profile's own gravity is a cell of the document, so replacing it is one step that one undo takes
+        //   back; a profile whose gravity is the one the document carries writes nothing and lands no step.
+        EditGesture gesture(undo_stack_, edit_, "switch-profile");
+        EditDelta written;
+        EditData landed = write_the_project(edit_, the_project_with_gravity(edit_.project(), meta_.gravity), &written);
+        if (written.project.before != written.project.after)
+            take_the_edit(std::move(landed), written);
     }
 
     begin_a_new_session_generation();
@@ -941,14 +1005,16 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
     world_frame_ = -1;
     world_results_stale_ = false;
     //   旧的求值器连同它的候选姿态一起走了，手势本身还在（它属于那一条拖动，不属于某一个 profile）。
-    note_edit_data_may_have_changed();
+    the_resident_state_holds_this_version();
     apply_seed_preroll();
     log_.push_back(
         "[INFO] timeline: the profile switched to '" + meta_.profile + "' in place: the " +
-        std::to_string(scene_.models.size()) +
-        " model instance(s), their motions, their identities, the scene order, the undo stack (depth " +
+        std::to_string(edit_.models()) +
+        " model instance(s), their motions, their identities, the scene order and the selection were not touched;"
+        " the undo stack stands at depth " +
         std::to_string(undo_stack_.depth()) + ", cursor " + std::to_string(undo_stack_.cursor()) +
-        ") and the selection were not touched (the profile is the evaluator and the stepper, not the scene)");
+        " (the profile is the evaluator and the stepper, not the scene; only the gravity it resolves into is a cell"
+        " of the document, and that cell is one step when this profile carries another gravity)");
     return true;
 }
 
@@ -1019,12 +1085,12 @@ TimelineFrameState TimelineSession::frame_state(FrameIndex frame) const {
 }
 
 bool TimelineSession::frame_in_live_range(FrameIndex frame) const {
-    return frame >= static_cast<FrameIndex>(request_.start_frame) && frame <= scene_.timeline.end;
+    return frame >= static_cast<FrameIndex>(request_.start_frame) && frame <= timeline_end();
 }
 
 std::string TimelineSession::out_of_range_text(FrameIndex frame) const {
     return "[FAIL] timeline: frame " + std::to_string(frame) + " is not in [start, end] = [" +
-           std::to_string(request_.start_frame) + ", " + std::to_string(scene_.timeline.end) +
+           std::to_string(request_.start_frame) + ", " + std::to_string(timeline_end()) +
            "] (the timeline has only this segment; an out-of-range scrub must not be silently clamped. The end here is the LIVE range:"
            " the load record is " +
            std::to_string(meta_.end_frame) + ", and the two differ after an edit)";
@@ -1163,14 +1229,14 @@ const TimelineFrameSample &TimelineSession::advance() {
     if (display_frame_ < 0)
         return go_to(static_cast<FrameIndex>(request_.start_frame));
     const FrameIndex next = static_cast<FrameIndex>(display_frame_ + 1);
-    if (next > scene_.timeline.end) {
+    if (next > timeline_end()) {
         scratch_ = TimelineFrameSample{};
         scratch_.frame = next;
         scratch_.kind = "play";
         scratch_.cache = kCacheNone;
         last_error_ =
             "[FAIL] timeline: play went past the last frame (frame " + std::to_string(next) +
-            " > end=" + std::to_string(scene_.timeline.end) +
+            " > end=" + std::to_string(timeline_end()) +
             "): playing to the end MUST PAUSE, it must not continue (nor wrap). The end here is the LIVE range"
             " (Scene::timeline.end); the load record is " +
             std::to_string(meta_.end_frame) +

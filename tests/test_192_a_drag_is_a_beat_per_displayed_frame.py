@@ -550,8 +550,9 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
         self.assertEqual(holding(cells["drag-after"]), [],
                          "the Return left the candidate pose in the session (%r): a candidate that was written is"
                          " gone" % (cells["drag-after"].get("gesture_bones"),))
-        self.assertEqual(cells["drag-after-release"]["dirty"], False,
-                         "the candidate pose made the project dirty: it is not an edit")
+        self.assertEqual(cells["drag-after-release"]["dirty"], cells["drag-before"]["dirty"],
+                         "the candidate pose moved the dirtiness of the session (%r -> %r): it is not an edit"
+                         % (cells["drag-before"]["dirty"], cells["drag-after-release"]["dirty"]))
         self.assertEqual(cells["drag-after"]["dirty"], True,
                          "the Return wrote a key and the project is still clean: the key is an edit")
         edits = gizmo_edits(self.none_blob)

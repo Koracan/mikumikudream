@@ -95,20 +95,21 @@ std::string morph_delta_text(const MorphKeyDelta &morph) {
            record_text(morph.after) + "}]";
 }
 
+//   \u8fd9\u4e24\u53e5\u8bfb\u7684\u662f\u90a3\u4efd\u503c\u81ea\u5df1\uff1a\u8bb0\u5f55\u91cc\u4e0d\u518d\u5e26\u8d44\u4ea7\uff0c\u4e8e\u662f\u9aa8\u6570\u4e0e\u9876\u70b9\u6570\u4e0d\u5728\u8fd9\u91cc\uff08\u8bfb\u5b83\u4eec\u8981\u53bb\u95ee\u90a3\u4e00\u4efd\u8d44\u4ea7\uff09\u3002
 std::string model_append_delta_text(const ModelAppendDelta &appended) {
-    return "delta[kind=model_append,index=" + std::to_string(appended.index) + ",reference='" +
-           appended.model.source_path + "',bones=" + std::to_string(appended.model.skeleton().bones.size()) +
-           ",vertices=" + std::to_string(appended.model.vertices().size()) + "]";
+    return "delta[kind=model_append,index=" + std::to_string(appended.index) +
+           ",identity=" + model_identity_text(appended.model.model_identity()) + ",reference='" +
+           appended.model.record().source_path() +
+           "',graph_bytes=" + std::to_string(appended.model.graph().text().size()) + "]";
 }
 
 std::string model_remove_delta_text(const ModelRemoveDelta &taken) {
     return "delta[kind=model_remove,index=" + std::to_string(taken.index) +
-           ",identity=" + model_identity_text(taken.model.identity) + ",reference='" + taken.model.source_path +
-           "',bones=" + std::to_string(taken.model.skeleton().bones.size()) +
-           ",vertices=" + std::to_string(taken.model.vertices().size()) +
-           ",morph_keys=" + std::to_string(taken.model.motion.morph_keyframe_count()) +
-           ",bone_keys=" + std::to_string(taken.model.motion.bone_keyframe_count()) +
-           ",graph_bytes=" + std::to_string(taken.graph_text.size()) + "]";
+           ",identity=" + model_identity_text(taken.model.model_identity()) + ",reference='" +
+           taken.model.record().source_path() +
+           "',morph_keys=" + std::to_string(taken.model.motion().morph_keyframe_count()) +
+           ",bone_keys=" + std::to_string(taken.model.motion().bone_keyframe_count()) +
+           ",graph_bytes=" + std::to_string(taken.model.graph().text().size()) + "]";
 }
 
 std::string model_move_delta_text(const ModelMoveDelta &move) {
@@ -132,9 +133,28 @@ std::string camera_delta_text(const CameraKeyDelta &camera) {
            camera_key_text_of(camera.after) + "}]";
 }
 
+std::string motion_load_delta_text(const MotionLoadDelta &loaded) {
+    return "delta[kind=motion_load,model=" + std::to_string(loaded.model) + ",source='" + loaded.source +
+           "',bone_keys=" + std::to_string(loaded.bone_keys) + ",morph_keys=" + std::to_string(loaded.morph_keys) + "]";
+}
+
+std::string camera_track_load_delta_text(const CameraTrackLoadDelta &loaded) {
+    return "delta[kind=camera_track_load,source='" + loaded.source + "',keys=" + std::to_string(loaded.keys) + "]";
+}
+
+std::string project_delta_text(const ProjectDelta &project) {
+    return "delta[kind=project,before=" + project.before.hex() + ",after=" + project.after.hex() + "]";
+}
+
 std::string edit_delta_text(const EditDelta &delta) {
     if (delta.kind == EditDeltaKind::CameraKey)
         return camera_delta_text(delta.camera);
+    if (delta.kind == EditDeltaKind::Project)
+        return project_delta_text(delta.project);
+    if (delta.kind == EditDeltaKind::MotionLoad)
+        return motion_load_delta_text(delta.motion_load);
+    if (delta.kind == EditDeltaKind::CameraTrackLoad)
+        return camera_track_load_delta_text(delta.camera_track_load);
     if (delta.kind == EditDeltaKind::ModelAppend)
         return model_append_delta_text(delta.model_append);
     if (delta.kind == EditDeltaKind::ModelRemove)
@@ -167,7 +187,7 @@ std::string UndoEntry::serialized() const {
     return out;
 }
 
-void EditStack::begin_gesture(const std::string &label) {
+void EditStack::begin_gesture(std::string label, const EditData &value) {
     if (gesture_open_) {
         nested_gestures_++;
         if (nested_problem_.empty()) {
@@ -182,9 +202,10 @@ void EditStack::begin_gesture(const std::string &label) {
     gesture_label_ = label;
     pending_label_ = label;
     pending_.clear();
+    pending_before_ = value;
 }
 
-void EditStack::end_gesture() {
+void EditStack::end_gesture(const EditData &value) {
     if (!gesture_open_)
         return;
     gesture_open_ = false;
@@ -194,15 +215,30 @@ void EditStack::end_gesture() {
         pending_label_.clear();
         return;
     }
+    //   The value before the first step is a cell of the history too: it is where the first undo lands.
+    if (entries_.empty()) {
+        UndoEntry first;
+        first.value = pending_before_;
+        entries_.push_back(std::move(first));
+        cursor_ = 0;
+    }
+    //   A step taken after an undo ends the redo tail: the values above the cursor go away. The save point is an
+    //   identity, not a cell of this list, so nothing here can delete it.
+    if (cursor_ + 1 < entries_.size())
+        entries_.resize(cursor_ + 1);
     UndoEntry entry;
     entry.label = pending_label_.empty() ? gesture_label_ : pending_label_;
     entry.deltas = std::move(pending_);
+    entry.value = value;
     pending_.clear();
     pending_label_.clear();
-    if (cursor_ < entries_.size())
-        entries_.resize(cursor_);
     entries_.push_back(std::move(entry));
-    cursor_ = entries_.size();
+    cursor_ = entries_.size() - 1;
+    if (entries_.size() > kUndoHistoryCells + 1) {
+        const std::size_t dropped = entries_.size() - (kUndoHistoryCells + 1);
+        entries_.erase(entries_.begin(), entries_.begin() + static_cast<std::ptrdiff_t>(dropped));
+        cursor_ = cursor_ >= dropped ? cursor_ - dropped : 0;
+    }
 }
 
 void EditStack::record(const EditDelta &delta) {
@@ -224,22 +260,53 @@ void EditStack::record(const EditDelta &delta) {
 std::string EditStack::top_serialized() const {
     if (cursor_ == 0 || entries_.empty())
         return std::string();
-    return entries_[cursor_ - 1].serialized();
+    return entries_[cursor_].serialized();
 }
 
 const UndoEntry *EditStack::entry_above() const {
-    if (cursor_ == 0 || cursor_ > entries_.size())
-        return nullptr;
-    return &entries_[cursor_ - 1];
-}
-
-const UndoEntry *EditStack::entry_below() const {
-    if (cursor_ >= entries_.size())
+    if (cursor_ == 0 || cursor_ >= entries_.size())
         return nullptr;
     return &entries_[cursor_];
 }
 
-void EditStack::set_cursor(std::size_t cursor) { cursor_ = cursor > entries_.size() ? entries_.size() : cursor; }
+const UndoEntry *EditStack::entry_below() const {
+    if (cursor_ + 1 >= entries_.size())
+        return nullptr;
+    return &entries_[cursor_ + 1];
+}
+
+const EditData *EditStack::value_above() const {
+    if (cursor_ == 0 || cursor_ > entries_.size())
+        return nullptr;
+    return &entries_[cursor_ - 1].value;
+}
+
+const EditData *EditStack::value_below() const {
+    if (cursor_ + 1 >= entries_.size())
+        return nullptr;
+    return &entries_[cursor_ + 1].value;
+}
+
+//   The identity of the value the cursor stands on. A history that holds no cell yet answers the identity of the
+//   empty value it starts from: the first cell is made of that value, so the two are the same version.
+Identity EditStack::history_cell_identity() const {
+    static const Identity the_value_it_starts_from = EditData{}.identity();
+    if (entries_.empty())
+        return the_value_it_starts_from;
+    return entries_[cursor_].value.identity();
+}
+
+void EditStack::set_cursor(std::size_t cursor) {
+    cursor_ = entries_.empty() ? 0 : (cursor >= entries_.size() ? entries_.size() - 1 : cursor);
+}
+
+void EditStack::start_the_history_over(const EditData &value) {
+    clear();
+    UndoEntry first;
+    first.value = value;
+    entries_.push_back(std::move(first));
+    cursor_ = 0;
+}
 
 void EditStack::clear() {
     entries_.clear();
@@ -248,6 +315,7 @@ void EditStack::clear() {
     gesture_label_.clear();
     pending_.clear();
     pending_label_.clear();
+    pending_before_ = EditData{};
     record_calls_ = 0;
     dangling_deltas_ = 0;
     nested_gestures_ = 0;

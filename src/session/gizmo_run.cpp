@@ -62,12 +62,13 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request, ViewportSite site
         return run;
     }
     //   这一跑读的是哪两个文件：两份来源都从装进来的那一份实例上读，命令行的参数不再是它。
-    const Scene &loaded = timeline.scene();
     const std::size_t standing = session.model_index();
-    if (standing < loaded.models.size()) {
-        run.model_path = loaded.models[standing].source_path;
-        run.motion_path = loaded.models[standing].motion_source;
-        run.model_name = loaded.models[standing].name;
+    const ModelValue *loaded = timeline.model_at(standing);
+    const ModelAsset *loaded_asset = timeline.asset_of(standing);
+    if (loaded != nullptr && loaded_asset != nullptr) {
+        run.model_path = loaded->record().source_path();
+        run.motion_path = loaded->record().motion_source();
+        run.model_name = loaded_asset->name;
     }
     run.end_frame = session.meta().end_frame;
     run.profile = session.meta().profile;

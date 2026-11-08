@@ -1,11 +1,12 @@
 #pragma once
 
-#include "core/scene.h"
-#include "physics/physics_profile.h"
+#include "core/physics_stepper.h"
+#include "core/physics_profile.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace mmdm {
 
@@ -48,16 +49,16 @@ inline std::uint64_t digest_mix_vec4(std::uint64_t hash, const Vec4 &value) {
                             value.w);
 }
 
-inline std::uint64_t physics_instance_identity_digest(const Scene &scene) {
+inline std::uint64_t physics_instance_identity_digest(const std::vector<PhysicsModelSource> &models) {
     std::uint64_t hash = kPhysicsDigestSeed;
-    hash = digest_mix_u64(hash, static_cast<std::uint64_t>(scene.models.size()));
-    for (const ModelInstance &model : scene.models) {
-        hash = digest_mix_text(hash, model.name);
+    hash = digest_mix_u64(hash, static_cast<std::uint64_t>(models.size()));
+    for (const PhysicsModelSource &model : models) {
+        hash = digest_mix_text(hash, model.asset->name);
         hash = digest_mix_vec3(hash, model.transform.translation);
         hash = digest_mix_vec4(hash, model.transform.rotation);
-        hash = digest_mix_u64(hash, static_cast<std::uint64_t>(model.skeleton().bones.size()));
-        hash = digest_mix_u64(hash, static_cast<std::uint64_t>(model.rigid_bodies().size()));
-        hash = digest_mix_u64(hash, static_cast<std::uint64_t>(model.joints().size()));
+        hash = digest_mix_u64(hash, static_cast<std::uint64_t>(model.asset->skeleton.bones.size()));
+        hash = digest_mix_u64(hash, static_cast<std::uint64_t>(model.asset->rigid_bodies.size()));
+        hash = digest_mix_u64(hash, static_cast<std::uint64_t>(model.asset->joints.size()));
     }
     return hash;
 }
@@ -101,8 +102,9 @@ inline std::uint64_t physics_inputs_digest_of(const PhysicsProfile &profile, con
     return digest_mix_u64(hash, static_cast<std::uint64_t>(profile.preroll.hold_steps));
 }
 
-inline std::uint64_t physics_world_digest(const ResolvedPhysicsInputs &inputs, const Scene &scene) {
-    return digest_mix_u64(inputs.inputs_digest, physics_instance_identity_digest(scene));
+inline std::uint64_t physics_world_digest(const ResolvedPhysicsInputs &inputs,
+                                          const std::vector<PhysicsModelSource> &models) {
+    return digest_mix_u64(inputs.inputs_digest, physics_instance_identity_digest(models));
 }
 
 inline ResolvedPhysicsInputs resolve_physics_inputs(const PhysicsProfile &profile, int substeps,

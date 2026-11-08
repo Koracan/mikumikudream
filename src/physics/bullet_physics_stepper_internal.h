@@ -4,7 +4,7 @@
 #include "operators/registry.h"
 #include "physics/physics_feasibility.h"
 #include "physics/physics_inputs.h"
-#include "physics/physics_profile.h"
+#include "core/physics_profile.h"
 #include "physics/physics_stepper_impl.h"
 
 #include <btBulletDynamicsCommon.h>
@@ -77,15 +77,16 @@ inline btTransform pose_sample_to_world(const InstanceTransform &transform, cons
     return instance_bt_transform(transform) * local;
 }
 
-inline btTransform channel_bone_world(const ModelInstance &model, std::size_t bone) {
-    const BonePoseSample &sample = model.pose.bones[bone];
-    if (instance_transform_is_identity(model.transform)) {
+inline btTransform channel_bone_world(const InstanceTransform &transform, const PoseChannel &channel,
+                                      std::size_t bone) {
+    const BonePoseSample &sample = channel.bones[bone];
+    if (instance_transform_is_identity(transform)) {
         btTransform pose;
         pose.setOrigin(to_bt(sample.position));
         pose.setRotation(quaternion_from_vec4(sample.rotation));
         return pose;
     }
-    return pose_sample_to_world(model.transform, sample);
+    return pose_sample_to_world(transform, sample);
 }
 
 inline float axis_value(const Vec3 &value, int axis) {
@@ -248,15 +249,13 @@ struct BulletPhysicsStepper::Impl {
     std::vector<char> model_holds_bodies;
     std::vector<const bullet_stepper_detail::BodyBinding *> kinematic_bindings;
     std::vector<const bullet_stepper_detail::BodyBinding *> writeback_bindings;
-    // The scene the world was built on: the pose of a bone it does not drive lives in that scene's channel, not here.
-    const Scene *built_on = nullptr;
 
     std::vector<std::vector<btTransform>> rest_pose;
     std::vector<std::vector<btTransform>> blend_target;
 
     // What a named box snapshot is made of. The poses are everything every body's world transform was at the moment
     // the point was reached (cheap, and it cannot be recovered later: the world moves on). The joint geometry behind
-    // them depends on the scene's assets and on nothing this world moves, so it is computed by the first snapshot
+    // them depends on the models' assets and on nothing this world moves, so it is computed by the first snapshot
     // that needs it and reused by every later one -- including the snapshots of a world rebuilt on the same assets.
     JointBoxBodies preroll_end_poses;
     JointBoxBodies start_frame_poses;
@@ -347,7 +346,6 @@ struct BulletPhysicsStepper::Impl {
         model_holds_bodies.clear();
         kinematic_bindings.clear();
         writeback_bindings.clear();
-        built_on = nullptr;
         rest_pose.clear();
         blend_target.clear();
         preroll_end_poses.clear();
@@ -370,35 +368,46 @@ struct BulletPhysicsStepper::Impl {
         }
     }
 
-    void build(Scene &scene, const PhysicsProfile &profile, PhysicsRunReport &report);
+    void build(const std::vector<PhysicsModelSource> &models, const PoseSet &poses, const PhysicsProfile &profile,
+               PhysicsRunReport &report);
     void build_ground(PhysicsRunReport &report);
     void build_the_host_index();
-    bool the_edit_reaches_the_world(const Scene &scene, const PhysicsEditTouch &touch, FrameIndex world_frame) const;
-    bool the_channel_poses_the_model(const Scene &scene, std::size_t model) const;
+    bool the_edit_reaches_the_world(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
+                                    const PhysicsEditTouch &touch, FrameIndex world_frame) const;
+    bool the_channel_poses_the_model(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
+                                     std::size_t model) const;
     bool is_a_host_bone(std::size_t model, std::size_t bone) const;
-    btTransform pose_a_refresh_would_write(const Scene &scene, std::size_t model, std::size_t bone, bool posed) const;
-    void seed_bone_poses(Scene &scene);
-    void refresh_bone_poses(Scene &scene);
-    void walk_bone_poses(Scene &scene, bool the_whole_storage);
+    btTransform pose_a_refresh_would_write(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
+                                           std::size_t model, std::size_t bone, bool posed) const;
+    void seed_bone_poses(const std::vector<PhysicsModelSource> &models, const PoseSet &poses);
+    void refresh_bone_poses(const std::vector<PhysicsModelSource> &models, const PoseSet &poses);
+    void walk_bone_poses(const std::vector<PhysicsModelSource> &models, const PoseSet &poses, bool the_whole_storage);
     void place_kinematic_bodies();
-    void place_the_anchors(const Scene &scene);
-    void capture_blend_target(Scene &scene);
+    void place_the_anchors(const std::vector<PhysicsModelSource> &models, const PoseSet &poses);
+    void capture_blend_target(const std::vector<PhysicsModelSource> &models, const PoseSet &poses);
     void apply_blend_pose(double progress);
-    void run_preroll(Scene &scene, const PhysicsProfile &profile, PhysicsRunReport &report);
-    void preroll(Scene &scene, const PhysicsProfile &profile, PhysicsRunReport &report);
-    void capture_box_poses(const Scene &scene, JointBoxBodies &out) const;
-    void reach_the_preroll_end(Scene &scene);
-    void reach_the_start_frame(Scene &scene);
-    const JointBoxStatic &the_joint_geometry();
-    const JointBoxSnapshot &built_boxes(PhysicsBoxPoint point);
-    PhysicsFeasibilitySnapshot feasibility(PhysicsBoxPoint point);
-    void build_body(Scene &scene, const PhysicsProfile &profile, std::size_t model_index, int rigid_body_index);
-    void build_joint(Scene &scene, const PhysicsProfile &profile, std::size_t model_index, int joint_index);
-    void build_body_rows(PhysicsRunReport &report);
-    void build_joint_rows(PhysicsRunReport &report);
+    void run_preroll(const std::vector<PhysicsModelSource> &models, const PhysicsProfile &profile,
+                     PhysicsRunReport &report);
+    void preroll(const std::vector<PhysicsModelSource> &models, const PhysicsProfile &profile,
+                 PhysicsRunReport &report);
+    void capture_box_poses(const std::vector<PhysicsModelSource> &models, JointBoxBodies &out) const;
+    void reach_the_preroll_end(const std::vector<PhysicsModelSource> &models);
+    void reach_the_start_frame(const std::vector<PhysicsModelSource> &models);
+    const JointBoxStatic &the_joint_geometry(const std::vector<PhysicsModelSource> &models);
+    const JointBoxSnapshot &built_boxes(const std::vector<PhysicsModelSource> &models, PhysicsBoxPoint point);
+    PhysicsFeasibilitySnapshot feasibility(const std::vector<PhysicsModelSource> &models, PhysicsBoxPoint point);
+    void build_body(const std::vector<PhysicsModelSource> &models, const PhysicsProfile &profile,
+                    std::size_t model_index, int rigid_body_index);
+    void build_joint(const std::vector<PhysicsModelSource> &models, const PhysicsProfile &profile,
+                     std::size_t model_index, int joint_index);
+    void build_body_rows(const std::vector<PhysicsModelSource> &models, PhysicsRunReport &report);
+    void build_joint_rows(const std::vector<PhysicsModelSource> &models, PhysicsRunReport &report);
+    void build_bone_report(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
+                           PhysicsRunReport &report) const;
     btRigidBody *find_body(std::size_t model_index, int rigid_body_index) const;
 
-    std::uint64_t current_world_digest(const Scene &scene, const PhysicsProfile &profile) const;
+    std::uint64_t current_world_digest(const std::vector<PhysicsModelSource> &models,
+                                       const PhysicsProfile &profile) const;
 
     const btTransform &instance_of(std::size_t model) const {
         static const btTransform identity = btTransform::getIdentity();

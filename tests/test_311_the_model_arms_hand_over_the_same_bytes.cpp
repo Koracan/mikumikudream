@@ -1,12 +1,13 @@
 //  机读行：这一趟把产品的求值器按帧走一遍（两个模型、每帧每模型都 FK 与蒙皮），把交出去的字节写成
 //  盘上的产物，并自报这一趟的线程、轮次、计数与警告序列。判据只读这些行与那些字节，不读 src/ 下的文本。
+#include "core/value_doors.h"
 #include "eval/model_workers.h"
 #include "eval/skeleton_evaluator.h"
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
 #include "physics/physics_inputs.h"
-#include "physics/physics_profile.h"
+#include "core/physics_profile.h"
 #include "physics/physics_stepper_factory.h"
 
 #include <chrono>
@@ -99,34 +100,40 @@ int main(int argc, char **argv) {
         return 2;
     }
 
-    mmdm::Scene scene;
+    std::vector<mmdm::ModelAsset> assets;
+    std::vector<mmdm::MotionValue> motions;
+    std::vector<mmdm::InstanceTransform> transforms;
     std::vector<std::string> bone_cells;
     std::vector<std::string> vertex_cells;
+    assets.resize(inputs.size());
     for (std::size_t at = 0; at < inputs.size(); at++) {
-        mmdm::ModelInstance instance;
+        mmdm::ModelAsset &instance = assets[at];
         std::string error;
         if (!mmdm::load_model_file(inputs[at].model, instance, error)) {
             std::fprintf(stderr, "[FAIL] cannot read model '%s': %s\n", inputs[at].model.c_str(), error.c_str());
             return 2;
         }
         if (!inputs[at].motion.empty()) {
+            mmdm::Motion loaded_motion;
             mmdm::Motion camera_motion;
-            if (!mmdm::load_motion_file(inputs[at].motion, instance, camera_motion, error)) {
+            std::vector<mmdm::LoadWarning> motion_warnings;
+            if (!mmdm::load_motion_file(inputs[at].motion, instance, loaded_motion, camera_motion, &motion_warnings,
+                                        error)) {
                 std::fprintf(stderr, "[FAIL] cannot read motion '%s': %s\n", inputs[at].motion.c_str(),
                              error.c_str());
                 return 2;
             }
+            motions.push_back(mmdm::the_value_of_a_loaded_motion(loaded_motion));
+        } else {
+            motions.push_back(mmdm::MotionValue());
         }
         //   两条实例不许叠在同一个位置上：叠在一起时"哪一份动了"在字节里看不出来。
-        instance.transform.translation = mmdm::Vec3{2.5f * static_cast<float>(at), 0.0f, 0.0f};
-        instance.identity = static_cast<int>(at + 1);
-        bone_cells.push_back(std::to_string(instance.skeleton().bones.size()));
-        vertex_cells.push_back(std::to_string(instance.vertices().size()));
-        scene.models.push_back(std::move(instance));
+        mmdm::InstanceTransform transform;
+        transform.translation = mmdm::Vec3{2.5f * static_cast<float>(at), 0.0f, 0.0f};
+        transforms.push_back(transform);
+        bone_cells.push_back(std::to_string(instance.skeleton.bones.size()));
+        vertex_cells.push_back(std::to_string(instance.vertices.size()));
     }
-    scene.timeline.start = static_cast<mmdm::FrameIndex>(start);
-    scene.timeline.end = static_cast<mmdm::FrameIndex>(start + frames - 1);
-    scene.timeline.fps = mmdm::kTimelineFPS;
 
     std::unique_ptr<mmdm::PhysicsStepper> stepper;
     int substeps = 1;
@@ -148,13 +155,22 @@ int main(int argc, char **argv) {
     }
 
     mmdm::SkeletonEvaluator evaluator(stepper.get(), substeps, profile_label, step_seconds);
-    const std::size_t models = scene.models.size();
+    mmdm::PoseSet poses;
+    std::vector<mmdm::EvaluationModelSource> models;
+    for (std::size_t at = 0; at < assets.size(); at++) {
+        mmdm::EvaluationModelSource row;
+        row.asset = &assets[at];
+        row.motion = &motions[at];
+        row.transform = transforms[at];
+        models.push_back(row);
+    }
+    const std::size_t model_count = models.size();
     std::vector<float> bones;
     std::vector<float> skinned;
-    bones.reserve(static_cast<std::size_t>(frames) * models * 206 * 16);
+    bones.reserve(static_cast<std::size_t>(frames) * model_count * 206 * 16);
     for (long long frame = start; frame < start + frames; frame++) {
         const auto before = std::chrono::steady_clock::now();
-        evaluator.evaluate(scene, static_cast<mmdm::FrameIndex>(frame),
+        evaluator.evaluate(models, poses, static_cast<mmdm::FrameIndex>(frame),
                            wants_the_skin ? mmdm::SkeletonEvaluator::SkinTheModels::EveryModel
                                           : mmdm::SkeletonEvaluator::SkinTheModels::None);
         const auto after = std::chrono::steady_clock::now();
@@ -164,9 +180,9 @@ int main(int argc, char **argv) {
             std::printf("TIME label=%s frame=%lld us=%lld\n", label.c_str(), frame, micros);
         }
         const std::vector<mmdm::ModelEvaluation> &results = evaluator.results();
-        if (results.size() != models) {
+        if (results.size() != model_count) {
             std::fprintf(stderr, "[FAIL] the evaluator answered %zu row(s) for %zu model(s)\n", results.size(),
-                         models);
+                         model_count);
             return 2;
         }
         for (const mmdm::ModelEvaluation &row : results) {
@@ -202,7 +218,7 @@ int main(int argc, char **argv) {
     std::vector<std::string> pose_serials;
     const std::vector<mmdm::SkeletonEvaluator::ModelUsage> &usage = evaluator.model_usage();
     const std::vector<mmdm::ModelEvaluation> &results = evaluator.results();
-    for (std::size_t at = 0; at < models; at++) {
+    for (std::size_t at = 0; at < model_count; at++) {
         const mmdm::SkeletonEvaluator::ModelUsage row = at < usage.size() ? usage[at] : mmdm::SkeletonEvaluator::ModelUsage{};
         skins.push_back(std::to_string(row.skins));
         skinned_vertices.push_back(std::to_string(row.skinned_vertices));
@@ -211,7 +227,7 @@ int main(int argc, char **argv) {
     }
 
     std::printf("SHAPE label=%s frames=%lld start=%lld models=%zu bones=%s vertices=%s\n", label.c_str(), frames,
-                start, models, list_of(bone_cells).c_str(), list_of(vertex_cells).c_str());
+                start, model_count, list_of(bone_cells).c_str(), list_of(vertex_cells).c_str());
     std::printf("ARM label=%s threads=%d resident=%d starts=%lld rounds=%lld jobs=%lld fk=%lld write_backs=%lld"
                 " after_physics=%lld skins=%s skinned_vertices=%s runtime_builds=%s pose_serials=%s\n",
                 label.c_str(), evaluator.model_threads(), evaluator.resident_model_threads(),

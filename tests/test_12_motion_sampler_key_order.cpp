@@ -1,8 +1,10 @@
 // 不用 assert：Release 构建会把它优化掉，改用 check() 累计失败数加退出码
-#include "core/scene.h"
+#include "core/model_asset.h"
+#include "core/value_doors.h"
 #include "eval/motion_sampler.h"
 
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -58,6 +60,28 @@ float file_order_translate_x(const std::vector<mmdm::BoneKeyframe> &keys, mmdm::
     return keys[last_le].translation.x + (keys[last_le + 1].translation.x - keys[last_le].translation.x) * t;
 }
 
+mmdm::MotionValue a_motion_of(const std::vector<mmdm::BoneTrack> &bones, const std::vector<mmdm::MorphTrack> &morphs,
+                             const std::vector<mmdm::IkTrack> &iks) {
+    std::vector<mmdm::BoneTrackValue> bone_values;
+    for (const mmdm::BoneTrack &track : bones)
+        bone_values.push_back({track.bone_name, mmdm::PersistentKeyMap<mmdm::BoneKeyframe>::from_a_sequence(
+                                                    track.keyframes, mmdm::the_canonical_key_order<mmdm::BoneKeyframe>)});
+    std::vector<mmdm::MorphTrackValue> morph_values;
+    for (const mmdm::MorphTrack &track : morphs)
+        morph_values.push_back({track.morph_name, mmdm::PersistentKeyMap<mmdm::MorphKeyframe>::from_a_sequence(
+                                                       track.keyframes,
+                                                       mmdm::the_canonical_key_order<mmdm::MorphKeyframe>)});
+    std::vector<mmdm::IkTrackValue> ik_values;
+    for (const mmdm::IkTrack &track : iks)
+        ik_values.push_back({track.bone_name, mmdm::PersistentKeyMap<mmdm::IkKeyframe>::from_a_sequence(
+                                                   track.keyframes, mmdm::the_frame_key_order<mmdm::IkKeyframe>)});
+    return mmdm::MotionValue(std::string(), 0.0f, std::vector<std::uint8_t>(),
+                             mmdm::PersistentVector<mmdm::BoneTrackValue>::from_a_sequence(bone_values),
+                             mmdm::PersistentVector<mmdm::MorphTrackValue>::from_a_sequence(morph_values),
+                             mmdm::PersistentVector<mmdm::IkTrackValue>::from_a_sequence(ik_values),
+                             mmdm::PersistentVector<mmdm::ControllerTrackValue>());
+}
+
 bool file_order_ik_enabled(const std::vector<mmdm::IkKeyframe> &keys, mmdm::FrameIndex frame) {
     std::size_t last_le = keys.size();
     for (std::size_t i = 0; i < keys.size(); i++) {
@@ -73,8 +97,8 @@ bool file_order_ik_enabled(const std::vector<mmdm::IkKeyframe> &keys, mmdm::Fram
 }
 
 int main() {
-    mmdm::ModelInstance model;
-    mmdm::ModelAsset *asset = model.an_asset_of_its_own();
+    mmdm::ModelAsset model;
+    mmdm::ModelAsset *asset = &model;
     for (const char *name : {"root", "B", "C", "L1", "E", "ik", "TL", "TF", "TR", "TC", "ik2", "TS"}) {
         mmdm::Bone bone;
         bone.name = name;
@@ -99,7 +123,7 @@ int main() {
     track_ik.bone_name = "ik";
     track_ik.keyframes = {ik_key(0, true), ik_key(20, false), ik_key(10, false)};
 
-    // 同帧重复键的取舍：左侧取靠后那个、右侧与首键取靠前那个
+    // 同帧重复键的取舍：一律取规范序里的第一条（同一帧的几条记录只有这一处次序）
     mmdm::BoneTrack track_tl;
     track_tl.bone_name = "TL";
     track_tl.keyframes = {bone_key(10, 1.0f), bone_key(10, 3.0f), bone_key(20, 5.0f)};
@@ -136,11 +160,10 @@ int main() {
     track_ik2.bone_name = "ik2";
     track_ik2.keyframes = {ik_key(10, true), ik_key(10, false), ik_key(20, true)};
 
-    model.motion.bone_tracks = {track_b, track_c, track_tl, track_tf, track_tr, track_tc, track_ts};
-    model.motion.morph_tracks = {track_mt};
-    model.motion.ik_tracks = {track_ik, track_ik2};
+    const mmdm::MotionValue motion = a_motion_of({track_b, track_c, track_tl, track_tf, track_tr, track_tc, track_ts},
+                                                 {track_mt}, {track_ik, track_ik2});
 
-    mmdm::MotionSampler sampler(model);
+    mmdm::MotionSampler sampler(model, motion);
     mmdm::SampledMotion out;
 
     std::printf("票 12 单测：MotionSampler 不依赖上游（读侧）的键排序，同帧重复键的取舍也不依赖它\n");
@@ -178,8 +201,8 @@ int main() {
     sampler.sample(15, out);
     const float tl15 = out.bones[kTL].translate.x;
     std::printf("帧 15：TL.x = %.6f（两侧同帧：左端这里有两条键，1.0 与 3.0）\n", static_cast<double>(tl15));
-    check(std::fabs(tl15 - 4.0f) < 1e-4f,
-          "同帧重复键（左端）：帧 15 的 TL.x == 4.0 —— 取**靠后**那条（帧 10 上的 3.0），不是靠前的 1.0");
+    check(std::fabs(tl15 - 3.0f) < 1e-4f,
+          "同帧重复键（左端）：帧 15 的 TL.x == 3.0 —— 取**靠前**那条（帧 10 上的 1.0），不是靠后的 3.0");
 
     sampler.sample(10, out);
     const float tf10 = out.bones[kTF].translate.x;
@@ -220,13 +243,13 @@ int main() {
     sampler.sample(15, out);
     const float mt15 = out.morph_weights[0];
     std::printf("帧 15：MT 权重 = %.6f（左端两条同帧键，0.25 与 0.75）\n", static_cast<double>(mt15));
-    check(std::fabs(mt15 - 0.5f) < 1e-4f,
-          "同帧重复键（形态轨）：帧 15 的 MT 权重 == 0.5 —— 左端取靠后的 0.75，不是 0.25");
+    check(std::fabs(mt15 - 0.25f) < 1e-4f,
+          "同帧重复键（形态轨）：帧 15 的 MT 权重 == 0.25 —— 左端取靠前的 0.25，不是 0.75");
 
     sampler.sample(15, out);
     std::printf("帧 15：ik2 = %s（左端两条同帧键，开与关）\n", out.ik_enabled[kIk2] != 0 ? "开" : "关");
-    check(out.ik_enabled[kIk2] == 0,
-          "同帧重复键（IK 开关轨）：帧 15 的 ik2 == 关 —— 左端取靠后那条，且 IK 是阶跃不是插值");
+    check(out.ik_enabled[kIk2] != 0,
+          "同帧重复键（IK 开关轨）：帧 15 的 ik2 == 开 —— 左端取靠前那条，且 IK 是阶跃不是插值");
 
     if (failures == 0) {
         std::printf("[ ok ] 票 12 单测：15/15 检查通过\n");

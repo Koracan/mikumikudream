@@ -1,5 +1,7 @@
 #include "session/viewport_scene.h"
 #include "core/env.h"
+#include "core/evaluation_model_sources.h"
+#include "core/value_doors.h"
 
 #include "eval/skeleton_evaluator.h"
 #include "session/phase_ledger.h"
@@ -93,22 +95,22 @@ std::string sha256_of_the_bone_stream(const ViewportScene &scene) {
     return digest.hex();
 }
 
-AssetIdentity asset_identity_of(const ModelInstance &instance) {
+AssetIdentity asset_identity_of(const ModelAsset &asset) {
     AssetIdentity identity;
-    identity.source_path = instance.asset->key.path;
-    identity.source_bytes = instance.asset->key.size;
-    identity.source_written = instance.asset->key.modified;
-    identity.vertices = instance.vertices().size();
-    identity.indices = instance.indices().size();
-    identity.materials = instance.materials().size();
+    identity.source_path = asset.key.path;
+    identity.source_bytes = asset.key.size;
+    identity.source_written = asset.key.modified;
+    identity.vertices = asset.vertices.size();
+    identity.indices = asset.indices.size();
+    identity.materials = asset.materials.size();
     return identity;
 }
 
-void build_material_segments(const ModelInstance &instance, std::vector<cpu_render::MaterialSegment> *segments) {
-    segments->resize(instance.materials().size());
+void build_material_segments(const ModelAsset &asset, std::vector<cpu_render::MaterialSegment> *segments) {
+    segments->resize(asset.materials.size());
     std::uint32_t offset = 0;
-    for (std::size_t m = 0; m < instance.materials().size(); m++) {
-        const Material &material = instance.materials()[m];
+    for (std::size_t m = 0; m < asset.materials.size(); m++) {
+        const Material &material = asset.materials[m];
         cpu_render::MaterialSegment &segment = (*segments)[m];
         segment.name = material.name;
         segment.index_offset = offset;
@@ -150,12 +152,13 @@ void write_vertex_stream(VertexStreamPool &pool, std::shared_ptr<std::vector<flo
         std::copy(still.rest.begin(), still.rest.end(), buffer->begin());
 }
 
-bool fill_instance_data(std::size_t index, const ModelInstance &instance, const AssetGeometryRef &geometry,
-                        const VertexStream &vertices, ViewportInstanceData *data, std::string *error) {
-    if (geometry->still.vertex_count != instance.vertices().size() || vertices.size() != geometry->still.rest.size()) {
+bool fill_instance_data(std::size_t index, const ModelAsset &asset, const InstanceTransform &transform,
+                        const AssetGeometryRef &geometry, const VertexStream &vertices, ViewportInstanceData *data,
+                        std::string *error) {
+    if (geometry->still.vertex_count != asset.vertices.size() || vertices.size() != geometry->still.rest.size()) {
         *error = "[FAIL] viewport: instance " + std::to_string(index) +
                  " has a still mesh whose vertex count differs from the asset (the asset has " +
-                 std::to_string(instance.vertices().size()) + " vertices, the asset geometry " +
+                 std::to_string(asset.vertices.size()) + " vertices, the asset geometry " +
                  std::to_string(geometry->still.vertex_count) + ", the stream " + std::to_string(vertices.size()) +
                  " float(s)): refuse to upload half a geometry";
 
@@ -168,16 +171,16 @@ bool fill_instance_data(std::size_t index, const ModelInstance &instance, const 
         return false;
     }
     data->index = index;
-    data->name = instance.name + " #" + std::to_string(index);
-    data->transform = instance.transform;
-    data->model_matrix = instance_matrix(instance.transform);
+    data->name = asset.name + " #" + std::to_string(index);
+    data->transform = transform;
+    data->model_matrix = instance_matrix(transform);
     data->still.vertices = vertices;
     data->still.geometry = geometry;
     data->still.indices = IndexStream(geometry->indices.data(), geometry->indices.size());
     data->still.materials = MaterialSegments(geometry->materials.data(), geometry->materials.size());
-    data->model_path = instance.source_path;
-    data->textures.reserve(instance.textures().size());
-    for (const Texture &texture : instance.textures())
+    data->model_path = asset.key.path;
+    data->textures.reserve(asset.textures.size());
+    for (const Texture &texture : asset.textures)
         data->textures.push_back(texture.path);
     data->vertex_count = geometry->still.vertex_count;
     data->triangle_count = geometry->indices.size() / 3;
@@ -188,9 +191,9 @@ bool fill_instance_data(std::size_t index, const ModelInstance &instance, const 
 //   形态权重按每四个一行传（着色器里那一条 uniform 是四个 float 一行）：这一行的字节数就是行数乘四。
 std::size_t morph_weight_row_bytes(std::size_t count) { return ((count + 3) / 4) * 4 * sizeof(float); }
 
-void fill_the_beat_half(const ModelInstance &instance, const ModelEvaluation &evaluation, const std::string &version,
+void fill_the_beat_half(const ModelAsset &asset, const ModelEvaluation &evaluation, const std::string &version,
                         ViewportInstanceData *data) {
-    bone_matrix_stream(instance, evaluation.bones, &data->beat.bone_matrices);
+    bone_matrix_stream(asset, evaluation.bones, &data->beat.bone_matrices);
     data->beat.morph_weights = evaluation.morph_weights;
     data->beat.version = version;
 }
@@ -218,11 +221,12 @@ void fill_the_camera_gizmo(ViewportScene *scene, const CameraParameters &scene_c
 
 //   骨骼叠加层的事实与它自己那一句读数：两条装配路（文件那一路与会话那一路）都从这一处填，
 //   于是画出来的形状、颜色与"画了几根"永远出自装配的那一份骨架。
-void fill_the_bone_overlay(ViewportScene *scene, std::size_t model_index, const ModelInstance &model,
-                           const ModelEvaluation &evaluation, FrameIndex frame, const GestureOverride &candidate,
-                           const std::vector<int> &selected, const std::string &selected_controller, int main) {
-    scene->bone_overlay =
-        bone_overlay_facts_of(model_index, model, evaluation, frame, candidate, selected, selected_controller, main);
+void fill_the_bone_overlay(ViewportScene *scene, std::size_t model_index, const ModelAsset &asset,
+                           const MotionValue &motion, const ModelEvaluation &evaluation, FrameIndex frame,
+                           const GestureOverride &candidate, const std::vector<int> &selected,
+                           const std::string &selected_controller, int main) {
+    scene->bone_overlay = bone_overlay_facts_of(model_index, asset, motion, evaluation, frame, candidate, selected,
+                                                selected_controller, main);
     const BoneOverlayFacts &facts = scene->bone_overlay;
     if (!facts.refusal.empty()) {
         scene->log.push_back("[WARN] " + facts.refusal);
@@ -243,7 +247,7 @@ void fill_the_bone_overlay(ViewportScene *scene, std::size_t model_index, const 
 }
 
 ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string &preview, long long sequence,
-                                  long long edit_version) {
+                                  const std::string &edit_version) {
     ViewportBatchIdentity identity;
     identity.frame = scene.frame;
     identity.start_frame = scene.start_frame;
@@ -260,9 +264,9 @@ ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string 
 }
 
 //   一份实例这一拍的姿态身份：模型的号来自场景，姿态号来自求值器给那一份模型的那一格 —— 不自己凑。
-InstancePoseIdentity the_pose_identity_of(const ModelInstance &instance, const ModelEvaluation &evaluation) {
+InstancePoseIdentity the_pose_identity_of(const ModelValue &model, const ModelEvaluation &evaluation) {
     InstancePoseIdentity identity;
-    identity.model = instance.identity;
+    identity.model = model.model_identity();
     identity.pose = evaluation.pose_serial;
     return identity;
 }
@@ -306,7 +310,7 @@ namespace {
 //   这一半的版本由它的**内容**说了算：同样的骨矩阵与形态权重得到同一个号，于是"号没变"就是"这些字节没变"，
 //   而重算一遍同样的姿态（拖动的候选、写回一个键）不会被当成另一批字节。这一串盖住整批模型：
 //   反证注入要的就是这个形状（每拍把所有模型的骨矩阵读一遍）。
-std::string the_bone_stream_version(const std::vector<ModelInstance> &models,
+std::string the_bone_stream_version(const std::vector<const ModelAsset *> &models,
                                     const std::vector<ModelEvaluation> &results, std::size_t *rows_read) {
     DigestBuilder digest;
     digest.text("mmdm.bone-matrix-stream/1");
@@ -314,7 +318,9 @@ std::string the_bone_stream_version(const std::vector<ModelInstance> &models,
     for (std::size_t i = 0; i < models.size(); i++) {
         if (i >= results.size())
             break;
-        bone_matrix_stream(models[i], results[i].bones, &rows);
+        if (models[i] == nullptr)
+            break;
+        bone_matrix_stream(*models[i], results[i].bones, &rows);
         if (rows_read != nullptr)
             *rows_read += rows.size();
         digest.floats(reinterpret_cast<const float *>(rows.data()), rows.size() * sizeof(Mat4) / sizeof(float));
@@ -325,12 +331,12 @@ std::string the_bone_stream_version(const std::vector<ModelInstance> &models,
 
 //   一份实例自己那一串：同一个前缀、同一个摘要算法，只读这一份模型的骨矩阵与形态权重。场景里只有一份
 //   模型时它与上面那一串逐字相同，于是逐实例切分不会让那一份工程的字节变成另一份。
-std::string the_bone_stream_version_of_one(const ModelInstance &model, const ModelEvaluation &result,
+std::string the_bone_stream_version_of_one(const ModelAsset &asset, const ModelEvaluation &result,
                                            std::size_t *rows_read) {
     DigestBuilder digest;
     digest.text("mmdm.bone-matrix-stream/1");
     std::vector<Mat4> rows;
-    bone_matrix_stream(model, result.bones, &rows);
+    bone_matrix_stream(asset, result.bones, &rows);
     if (rows_read != nullptr)
         *rows_read += rows.size();
     digest.floats(reinterpret_cast<const float *>(rows.data()), rows.size() * sizeof(Mat4) / sizeof(float));
@@ -364,7 +370,7 @@ std::string AssetIdentity::text() const {
            "/indices:" + std::to_string(indices) + "/materials:" + std::to_string(materials);
 }
 
-AssetGeometryRef AssetGeometryCache::geometry_for(const ModelInstance &model, bool *reused) {
+AssetGeometryRef AssetGeometryCache::geometry_for(const ModelAsset &model, bool *reused) {
     const AssetIdentity wanted = asset_identity_of(model);
     for (GeometrySlot &slot : geometry_slots_) {
         if (!slot.identity.same_as(wanted))
@@ -376,7 +382,7 @@ AssetGeometryRef AssetGeometryCache::geometry_for(const ModelInstance &model, bo
     auto geometry = std::make_shared<AssetGeometry>();
     geometry->id = ++id_cursor_;
     build_skin_mesh(model, &geometry->still);
-    geometry->indices = model.indices();
+    geometry->indices = model.indices;
 
     build_material_segments(model, &geometry->materials);
     geometry_slots_.push_back(GeometrySlot{wanted, geometry});
@@ -452,7 +458,7 @@ std::size_t ViewportAssembly::vertex_buffer_writes_on_a_held_buffer() const {
 
 std::string ViewportBatchIdentity::text() const {
     return "frame:" + std::to_string(frame) + "/start:" + std::to_string(start_frame) + "/preview:" + preview +
-           "/pose:" + std::to_string(sequence) + "/edit:" + std::to_string(edit_version) +
+           "/pose:" + std::to_string(sequence) + "/edit:" + edit_version +
            "/instances:" + std::to_string(instances) + "/vertices:" + std::to_string(vertices) +
            "/indices:" + std::to_string(indices) +
            "/poses:" + (instance_poses.empty() ? std::string("-") : instance_poses);
@@ -504,22 +510,27 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     }
 
     std::string error;
-    ModelInstance model;
+    ModelAsset model;
     LoadStats load_stats;
     if (!load_model_file(request.model_path, model, error, &load_stats)) {
         scene.error = "[FAIL] viewport: cannot read model '" + request.model_path + "':" + error;
         return scene;
     }
+    MotionValue motion;
 
     Motion camera_motion;
     std::string camera_source = "vmd-key-defaults";
     if (!request.motion_path.empty()) {
         MotionLoadStats motion_stats;
         std::string motion_error;
-        if (!load_motion_file(request.motion_path, model, camera_motion, motion_error, &motion_stats)) {
+        Motion loaded_motion;
+        std::vector<LoadWarning> motion_warnings;
+        if (!load_motion_file(request.motion_path, model, loaded_motion, camera_motion, &motion_warnings,
+                              motion_error, &motion_stats)) {
             scene.error = "[FAIL] viewport: cannot read motion '" + request.motion_path + "':" + motion_error;
             return scene;
         }
+        motion = the_value_of_a_loaded_motion(loaded_motion);
         if (!camera_motion.camera_keyframes.empty())
             camera_source = "motion(" + request.motion_path + ")";
         scene.log.push_back("[INFO] viewport: motion '" + request.motion_path + "' parsed in " +
@@ -527,11 +538,14 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
                             std::to_string(camera_motion.camera_keyframes.size()));
     }
     if (!request.camera_path.empty()) {
-        ModelInstance camera_host;
+        ModelAsset camera_host;
+        Motion camera_half;
         Motion loaded_camera;
+        std::vector<LoadWarning> camera_warnings;
         MotionLoadStats camera_stats;
         std::string camera_error;
-        if (!load_motion_file(request.camera_path, camera_host, loaded_camera, camera_error, &camera_stats)) {
+        if (!load_motion_file(request.camera_path, camera_host, camera_half, loaded_camera, &camera_warnings,
+                              camera_error, &camera_stats)) {
             scene.error =
                 "[FAIL] viewport: cannot read the camera motion '" + request.camera_path + "':" + camera_error;
             return scene;
@@ -560,14 +574,18 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
         }
     }
 
-    Scene world;
+    //   The data path stands for two instances of one asset: the table the evaluator reads is built here and kept by
+    //   nobody, exactly as the session builds its own out of the edit data and the assets.
+    std::vector<EvaluationModelSource> models;
+    std::vector<const ModelAsset *> asset_list;
     for (std::size_t i = 0; i < kInstanceCount; i++) {
-        world.models.push_back(model);
-        world.models[i].transform = transforms[i];
+        EvaluationModelSource row;
+        row.asset = &model;
+        row.motion = &motion;
+        row.transform = transforms[i];
+        models.push_back(row);
+        asset_list.push_back(&model);
     }
-    world.timeline.start = static_cast<FrameIndex>(request.start_frame);
-    world.timeline.end = static_cast<FrameIndex>(request.frame);
-    world.timeline.fps = kTimelineFPS;
 
     for (std::size_t i = 0; i < kInstanceCount; i++) {
         scene.log.push_back("[INFO] viewport: instance " + std::to_string(i) + " transform " +
@@ -575,8 +593,9 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     }
 
     SkeletonEvaluator evaluator(nullptr, 1, std::string());
+    PoseSet poses;
     for (long long frame = request.start_frame; frame <= request.frame; frame++) {
-        evaluator.evaluate(world, static_cast<FrameIndex>(frame));
+        evaluator.evaluate(models, poses, static_cast<FrameIndex>(frame));
     }
     for (const EvalWarning &warning : evaluator.warnings()) {
         scene.log.push_back("[WARN] " + warning.code + ": " + warning.message);
@@ -592,9 +611,10 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     AssetGeometryCache assets;
     std::vector<VertexStreamPool> vertex_pools;
     const std::vector<ModelEvaluation> &after = evaluator.results();
-    const std::string version = the_bone_stream_version(world.models, after, nullptr);
+    const std::string version = the_bone_stream_version(asset_list, after, nullptr);
     for (std::size_t i = 0; i < kInstanceCount; i++) {
-        const ModelInstance &instance = world.models[i];
+        const ModelAsset &instance = model;
+        const InstanceTransform &transform = transforms[i];
 
         ViewportInstanceData data;
 
@@ -606,12 +626,14 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
         write_vertex_stream(vertex_pools[i], buffer, geometry->still);
 
         std::string fill_error;
-        if (!fill_instance_data(i, instance, geometry, VertexStream(buffer), &data, &fill_error)) {
+        if (!fill_instance_data(i, instance, transform, geometry, VertexStream(buffer), &data, &fill_error)) {
             scene.error = fill_error;
             return scene;
         }
         fill_the_beat_half(instance, after[i], version, &data);
-        data.pose = the_pose_identity_of(instance, after[i]);
+        //   这条数据路径没有工程里那些号：两份实例按位置编号（它们不会换位置）。
+        data.pose.model = static_cast<int>(i);
+        data.pose.pose = after[i].pose_serial;
         scene.written_instances.push_back(data.pose.model);
         data.asset_geometry_reused = geometry_reused;
         if (geometry_reused)
@@ -625,8 +647,10 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     }
     scene.bone_matrix_sha256 = sha256_of_the_bone_stream(scene);
 
-    const SceneCamera scene_camera =
-        scene_camera_at(camera_motion.camera_keyframes, camera_source, static_cast<FrameIndex>(request.frame));
+    //   这一条路径的镜头轨在一份动作里面：读它的那一处读的是一张按帧号排好的表，于是这里先把它摆成那一张表。
+    const SceneCamera scene_camera = scene_camera_at(
+        PersistentVector<CameraKeyframe>::from_a_sequence(camera_motion.camera_keyframes), camera_source,
+        static_cast<FrameIndex>(request.frame));
     if (!scene_camera.from_track) {
         scene.log.push_back(
             "[WARN] viewport: this motion has NOT ONE camera key, so the viewport uses the VMD camera KEY DEFAULTS"
@@ -646,17 +670,17 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
                           " instance(s) - an out of range index is refused instead of being read as instance 0";
             return scene;
         }
-        fill_the_bone_overlay(&scene, request.bones_model, world.models[request.bones_model],
-                              results[request.bones_model], static_cast<FrameIndex>(request.frame), GestureOverride{},
-                              std::vector<int>(), std::string(), -1);
+        fill_the_bone_overlay(&scene, request.bones_model, model, motion, results[request.bones_model],
+                              static_cast<FrameIndex>(request.frame), GestureOverride{}, std::vector<int>(),
+                              std::string(), -1);
     }
     //   这条数据路径没有编辑器相机：它的视口就是这台相机自己，于是相机图形不画（你在它里面）。
     fill_the_camera_gizmo(&scene, scene_camera.camera, false, false);
 
-    scene.identity = identity_of(scene, "data-path", 0, 0).text();
+    scene.identity = identity_of(scene, "data-path", 0, std::string()).text();
 
-    scene.log.push_back("[INFO] viewport: model '" + model.name + "' (" + std::to_string(model.vertices().size()) +
-                        " vertices, " + std::to_string(model.skeleton().bones.size()) + " bones) x " +
+    scene.log.push_back("[INFO] viewport: model '" + model.name + "' (" + std::to_string(model.vertices.size()) +
+                        " vertices, " + std::to_string(model.skeleton.bones.size()) + " bones) x " +
                         std::to_string(kInstanceCount) + " instances, frames " + std::to_string(request.start_frame) +
                         ".." + std::to_string(request.frame) + ", skin=the renderer's own (read " +
                         std::to_string(load_stats.total_ms()) + " ms)");
@@ -897,8 +921,9 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
         return scene;
     }
     //   0 份模型的会话照出一帧：这一批字节里一个实例都没有（顶点与索引都是 0），但帧号、相机与身份都在。
-    const Scene &world = session.scene();
-    const std::size_t instance_count = world.models.size();
+    const std::size_t instance_count = session.models();
+    //   The table the assembly reads: one row per model position, its asset and the transform it stands at.
+    const std::vector<EvaluationModelSource> world = evaluation_model_sources_of(session.edit(), session.assets());
     if (session.evaluator().results().size() != instance_count) {
         scene.error = "[FAIL] viewport: the evaluated result does not line up with the scene instance (" +
                       std::to_string(session.evaluator().results().size()) + " vs " + std::to_string(instance_count) +
@@ -912,7 +937,11 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
     geometries.reserve(instance_count);
     for (std::size_t i = 0; i < instance_count; i++) {
         bool reused = false;
-        geometries.push_back(assembly->assets.geometry_for(world.models[i], &reused));
+        if (world[i].asset == nullptr) {
+            scene.error = "[FAIL] viewport: model " + std::to_string(i) + " has no asset this session parsed";
+            return scene;
+        }
+        geometries.push_back(assembly->assets.geometry_for(*world[i].asset, &reused));
         geometry_reused[i] = reused ? 1 : 0;
     }
 
@@ -922,8 +951,9 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
     std::size_t version_rows = 0;
 
     for (std::size_t i = 0; i < instance_count; i++) {
-        const ModelInstance &instance = world.models[i];
-        const InstancePoseIdentity pose = the_pose_identity_of(instance, evaluations[i]);
+        const ModelAsset &instance = *world[i].asset;
+        const ModelValue *model_value = session.model_at(i);
+        const InstancePoseIdentity pose = the_pose_identity_of(*model_value, evaluations[i]);
         const ViewportInstanceData *held = the_bytes_the_batch_holds(assembly->resident_instances, pose.model);
         const bool the_pose_is_the_ones_the_batch_holds = held != nullptr && held->pose.same_as(pose);
         //   这一份实例这一拍的版本：姿态没动就是上一批那一个号；姿态动过才现算这一份自己的内容摘要
@@ -948,7 +978,8 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
             std::shared_ptr<std::vector<float>> &buffer = pool.take();
             write_vertex_stream(pool, buffer, geometries[i]->still);
             std::string fill_error;
-            if (!fill_instance_data(i, instance, geometries[i], VertexStream(buffer), &data, &fill_error)) {
+            if (!fill_instance_data(i, instance, world[i].transform, geometries[i], VertexStream(buffer), &data,
+                                    &fill_error)) {
                 scene.error = fill_error;
                 return scene;
             }
@@ -991,7 +1022,8 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
         assembly->skin_by_model.assign(instance_count, 0);
     for (const int model : assembly->stream_writes) {
         for (std::size_t i = 0; i < instance_count; i++) {
-            if (world.models[i].identity != model)
+            const ModelValue *held = session.model_at(i);
+            if (held == nullptr || held->model_identity() != model)
                 continue;
             assembly->skin_by_model[i] += 1;
             break;
@@ -1014,7 +1046,8 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
             return scene;
         }
         const std::size_t model = request.selected_model;
-        fill_the_bone_overlay(&scene, model, world.models[model], session.evaluator().results()[model],
+        const MotionValue *motion = session.motion_of(model);
+        fill_the_bone_overlay(&scene, model, *world[model].asset, *motion, session.evaluator().results()[model],
                               static_cast<FrameIndex>(request.frame), session.gesture_override(),
                               request.selected_bones, request.selected_controller, request.main_bone);
     }
@@ -1028,7 +1061,8 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
             "- the camera_source field and this line both say so.");
     }
     scene.identity =
-        identity_of(scene, session.preview_text(), session.evaluator().pose_serial(), session.edit_version()).text();
+        identity_of(scene, session.preview_text(), session.evaluator().pose_serial(),
+                    session.edit().identity().hex()).text();
     scene.log.push_back("[INFO] viewport(session): the CURRENT evaluation of session frame " +
                         std::to_string(request.frame) + " of the session (" + std::to_string(instance_count) +
                         " model instance(s)); the strips and the identity come from the same assembly implementation"

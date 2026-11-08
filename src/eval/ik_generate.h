@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/scene.h"
+#include "core/model_asset.h"
 #include "eval/internal_ik.h"
 
 #include <string>
@@ -32,6 +32,7 @@ struct IkControllerPlan {
 
 // 只读模型：按标准骨名与层级认链、算极向量那一侧、拼约束与控制器（都不带键）。
 // derived 是模型自己那一条派生：已经由它覆盖的骨一根都不碰。
-void ik_plan_controllers(const ModelInstance &model, const std::vector<IkConstraint> &derived, IkControllerPlan &plan);
+void ik_plan_controllers(const DeformSkeleton &skeleton, const MotionValue &motion,
+                         const std::vector<IkConstraint> &derived, IkControllerPlan &plan);
 
 }

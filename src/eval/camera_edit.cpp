@@ -1,4 +1,5 @@
 #include "eval/camera_edit.h"
+#include "core/edit_data_write.h"
 
 #include "eval/ik_cli_text.h"
 #include "eval/motion_sampler.h"
@@ -86,9 +87,9 @@ EditOutcome apply_camera_key_edit(InteractionContext &ctx, const CameraKeyEdit &
         out.message = text;
         return out;
     };
-    if (ctx.scene == nullptr)
+    if (ctx.edit == nullptr)
         return refuse(std::string(kCameraSetKeyOperatorName) +
-                      ": the interactive context carries no scene (ctx.scene == nullptr), so there is no camera"
+                      ": the interactive context carries no edit data (ctx.edit == nullptr), so there is no camera"
                       " track to write -- refusing instead of exiting 0 on an edit that never happened");
     if (edit.frame < 0 || edit.frame > kAbsurdFrame)
         return refuse(std::string(kCameraSetKeyOperatorName) + ": frame " + std::to_string(edit.frame) +
@@ -101,15 +102,21 @@ EditOutcome apply_camera_key_edit(InteractionContext &ctx, const CameraKeyEdit &
                       ": one of the six numbers is not a finite number: a camera key with a NaN in it would make"
                       " every frame it drives unrenderable, so nothing was written");
 
-    std::vector<CameraKeyframe> &keys = ctx.scene->camera_keyframes;
-    const std::vector<std::size_t> at = camera_keys_at(keys, edit.frame);
-    if (at.size() >= 2) {
+    const PersistentVector<CameraKeyframe> &keys = ctx.edit->camera_keys();
+    std::size_t at = 0;
+    {
+        const std::vector<CameraKeyframe> rows = keys.to_a_sequence();
+        for (const CameraKeyframe &key : rows) {
+            if (key.frame == edit.frame)
+                at++;
+        }
+    }
+    if (at >= 2) {
         std::string which;
-        for (std::size_t index = 0; index < at.size(); index++)
-            which += (index == 0 ? "" : ", ") + std::to_string(at[index]);
+        for (std::size_t index = 0; index < at; index++)
+            which += (index == 0 ? "" : ", ") + std::to_string(index);
         return refuse(std::string(kCameraSetKeyOperatorName) + ": the camera track already carries " +
-                      std::to_string(at.size()) + " keys at frame " + std::to_string(edit.frame) + " (records " +
-                      which +
+                      std::to_string(at) + " keys at frame " + std::to_string(edit.frame) + " (records " + which +
                       "). The key at this frame is AMBIGUOUS: the evaluator would silently pick the later"
                       " one, so this operator refuses instead of picking for you -- nothing was written");
     }
@@ -122,60 +129,43 @@ EditOutcome apply_camera_key_edit(InteractionContext &ctx, const CameraKeyEdit &
     written.fov = degrees_without_the_fraction(edit.fov_degrees);
     written.perspective = edit.perspective;
 
-    out.delta.kind = EditDeltaKind::CameraKey;
-    out.delta.camera.frame = edit.frame;
-    out.delta.camera.index = at.empty() ? keys.size() : at[0];
-    out.delta.camera.had_key = !at.empty();
-    if (!at.empty()) {
-        out.delta.camera.before = keys[at[0]];
-        if (the_same_key(keys[at[0]], written)) {
-            out.ok = true;
-            out.changed = false;
-            out.delta.camera.has_key = true;
-            out.delta.camera.after = keys[at[0]];
-            out.message = std::string(kCameraSetKeyOperatorName) + ": frame " + std::to_string(edit.frame) +
-                          " already carries exactly this key; nothing was written and no edit was recorded";
-            return out;
-        }
-        keys[at[0]] = written;
-    } else {
-        out.delta.camera.index = insert_in_frame_order(keys, written);
+    const CameraKeyframe *held = nullptr;
+    keys.for_each([&held, &edit](const CameraKeyframe &key) {
+        if (held == nullptr && key.frame == edit.frame)
+            held = &key;
+    });
+    if (held != nullptr && the_same_key(*held, written)) {
+        out.ok = true;
+        out.changed = false;
+        out.delta.kind = EditDeltaKind::CameraKey;
+        out.delta.camera.frame = edit.frame;
+        out.delta.camera.had_key = true;
+        out.delta.camera.has_key = true;
+        out.delta.camera.before = *held;
+        out.delta.camera.after = *held;
+        out.message = std::string(kCameraSetKeyOperatorName) + ": frame " + std::to_string(edit.frame) +
+                      " already carries exactly this key; nothing was written and no edit was recorded";
+        return out;
     }
+
+    CameraKeyWrite write;
+    write.frame = edit.frame;
+    write.has_key = true;
+    write.key = written;
+    std::string problem;
+    std::size_t removed = 0;
+    EditData next = write_a_camera_key(*ctx.edit, write, &out.delta, &removed, &problem);
+    if (!problem.empty())
+        return refuse(std::string(kCameraSetKeyOperatorName) + ": " + problem);
+    ctx.writable_session.take_the_edit(std::move(next), out.delta);
     out.ok = true;
     out.changed = true;
-    out.delta.camera.has_key = true;
-    out.delta.camera.after = written;
     out.note = std::string(kCameraSetKeyOperatorName) + ": frame " + std::to_string(edit.frame) + " " +
                (out.delta.camera.had_key ? "replaced" : "added") + " one camera key (" + camera_key_text(written) +
                "); the six curves are VMD's linear ones and the field of view landed as " +
                std::to_string(written.fov) + " whole degree(s)";
-    if (ctx.journal != nullptr)
-        ctx.journal->record(out.delta);
     ctx.writable_session.note_the_camera_track_edit(edit.frame);
     return out;
-}
-
-bool apply_camera_key_restore(Scene &scene, const CameraKeyRestore &restore, std::string &error) {
-    std::vector<CameraKeyframe> &keys = scene.camera_keyframes;
-    const std::vector<std::size_t> at = camera_keys_at(keys, restore.frame);
-    if (at.size() > 1) {
-        error = "the camera track carries " + std::to_string(at.size()) + " keys at frame " +
-                std::to_string(restore.frame) + " and a restore cannot say which of them it means";
-        return false;
-    }
-    if (!restore.record_present) {
-        if (at.empty())
-            return true;
-        keys.erase(keys.begin() + static_cast<std::ptrdiff_t>(at[0]));
-        return true;
-    }
-    if (at.empty()) {
-        const std::size_t landing = std::min(restore.index, keys.size());
-        keys.insert(keys.begin() + static_cast<std::ptrdiff_t>(landing), restore.record);
-        return true;
-    }
-    keys[at[0]] = restore.record;
-    return true;
 }
 
 namespace {

@@ -7,13 +7,13 @@
 
 namespace mmdm {
 
-void build_skin_mesh(const ModelInstance &model, SkinMesh *mesh) {
-    const std::size_t count = model.vertices().size();
+void build_skin_mesh(const ModelAsset &asset, SkinMesh *mesh) {
+    const std::size_t count = asset.vertices.size();
     mesh->vertex_count = count;
     mesh->rest.assign(count * cpu_render::kViewportVertexFloats, 0.0f);
     mesh->attributes.assign(count * cpu_render::kSkinAttributeFloats, 0.0f);
     for (std::size_t i = 0; i < count; i++) {
-        const Vertex &vertex = model.vertices()[i];
+        const Vertex &vertex = asset.vertices[i];
         float *rest = &mesh->rest[i * cpu_render::kViewportVertexFloats];
         rest[0] = vertex.origin.x;
         rest[1] = vertex.origin.y;
@@ -46,10 +46,10 @@ void build_skin_mesh(const ModelInstance &model, SkinMesh *mesh) {
     //   出来的和与逐顶点一个容器时逐位相同（同一个加法顺序），而容器只有一条。
     std::vector<std::uint32_t> start(count + 1, 0);
     std::size_t total = 0;
-    for (std::size_t m = 0; m < model.morphs().size(); m++) {
-        if (model.morphs()[m].type != MorphType::Vertex)
+    for (std::size_t m = 0; m < asset.morphs.size(); m++) {
+        if (asset.morphs[m].type != MorphType::Vertex)
             continue;
-        for (const MorphVertexOffset &offset : model.morphs()[m].vertices) {
+        for (const MorphVertexOffset &offset : asset.morphs[m].vertices) {
             if (offset.vertex >= count)
                 continue;
             start[offset.vertex + 1] += 1;
@@ -60,10 +60,10 @@ void build_skin_mesh(const ModelInstance &model, SkinMesh *mesh) {
         start[i + 1] += start[i];
     mesh->morph_hits.assign(total * static_cast<std::size_t>(cpu_render::kMorphHitFloats), 0.0f);
     std::vector<std::uint32_t> cursor(start.begin(), start.end() - 1);
-    for (std::size_t m = 0; m < model.morphs().size(); m++) {
-        if (model.morphs()[m].type != MorphType::Vertex)
+    for (std::size_t m = 0; m < asset.morphs.size(); m++) {
+        if (asset.morphs[m].type != MorphType::Vertex)
             continue;
-        for (const MorphVertexOffset &offset : model.morphs()[m].vertices) {
+        for (const MorphVertexOffset &offset : asset.morphs[m].vertices) {
             if (offset.vertex >= count)
                 continue;
             float *hit = &mesh->morph_hits[static_cast<std::size_t>(cursor[offset.vertex]++) *
@@ -81,18 +81,18 @@ void build_skin_mesh(const ModelInstance &model, SkinMesh *mesh) {
     }
 }
 
-void skin_vertices(const ModelInstance &model, const std::vector<Mat4> &worlds, const std::vector<float> &morph_weights,
+void skin_vertices(const ModelAsset &asset, const std::vector<Mat4> &worlds, const std::vector<float> &morph_weights,
                    std::vector<Vec3> &out_positions, std::vector<Vec3> *out_normals, SkinScratch *scratch) {
     SkinScratch allocated;
     SkinScratch &work = scratch != nullptr ? *scratch : allocated;
-    const bool the_mesh_holds = work.mesh.vertex_count == model.vertices().size() &&
-                                work.mesh_vertices == static_cast<const void *>(model.vertices().data()) &&
-                                work.mesh_count == model.vertices().size() && work.mesh_morphs == model.morphs().size();
+    const bool the_mesh_holds = work.mesh.vertex_count == asset.vertices.size() &&
+                                work.mesh_vertices == static_cast<const void *>(asset.vertices.data()) &&
+                                work.mesh_count == asset.vertices.size() && work.mesh_morphs == asset.morphs.size();
     if (!the_mesh_holds) {
-        build_skin_mesh(model, &work.mesh);
-        work.mesh_vertices = model.vertices().data();
-        work.mesh_count = model.vertices().size();
-        work.mesh_morphs = model.morphs().size();
+        build_skin_mesh(asset, &work.mesh);
+        work.mesh_vertices = asset.vertices.data();
+        work.mesh_count = asset.vertices.size();
+        work.mesh_morphs = asset.morphs.size();
         work.grown++;
     }
     cpu_render::SkinSource source;

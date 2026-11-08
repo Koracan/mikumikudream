@@ -17,13 +17,16 @@ bool the_batch_half_is_the_entry_s(const FrameCacheEntry &entry, const FrameCach
         return false;
     if (entry.model_keys.size() != beat.models.size())
         return false;
-    long long expected = held.edit_version;
+    //   整批那一格就是那份值的身份：合并不再是加法，一个字节不差才算同一拍。
+    if (held.edit_version != beat.edit_version)
+        return false;
     for (std::size_t at = 0; at < beat.models.size(); at++) {
         if (entry.model_keys[at].identity != beat.models[at].identity)
             return false;
-        expected += beat.models[at].edit_version - entry.model_keys[at].edit_version;
+        if (entry.model_keys[at].edit_version != beat.models[at].edit_version)
+            return false;
     }
-    return expected == beat.edit_version;
+    return true;
 }
 
 bool the_entry_carries_a_whole_frame(const FrameCacheEntry &entry) {

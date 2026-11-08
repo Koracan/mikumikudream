@@ -1,5 +1,7 @@
 #include "eval/motion_edit.h"
+#include "core/edit_data_write.h"
 
+#include "core/value_doors.h"
 #include "eval/vmd_draft.h"
 
 #include "eval/ik_pose.h"
@@ -45,27 +47,18 @@ std::string bone_name_list(const DeformSkeleton &skeleton, std::size_t cap = 16)
     return text;
 }
 
-BoneTrack *find_track(Motion &motion, const std::string &name) {
-    for (BoneTrack &track : motion.bone_tracks) {
-        if (track.bone_name == name)
-            return &track;
+void fill_inserted_curves(BoneKeyframe &key, const BoneTrackValue *track, FrameIndex frame) {
+    if (track == nullptr) {
+        set_curves(key, kDefaultInsertedKeyCurves);
+        return;
     }
-    return nullptr;
-}
-
-std::vector<std::size_t> keys_at(const BoneTrack &track, FrameIndex frame) {
-    std::vector<std::size_t> out;
-    for (std::size_t i = 0; i < track.keyframes.size(); i++) {
-        if (track.keyframes[i].frame == frame)
-            out.push_back(i);
-    }
-    return out;
-}
-
-void fill_inserted_curves(BoneKeyframe &key, const BoneTrack &track, FrameIndex frame) {
-    set_curves(key, inserted_key_curves(
-                        track.keyframes.size(), frame, [&](std::size_t i) { return track.keyframes[i].frame; },
-                        [&](std::size_t i) { return curves_of_key(track.keyframes[i]); }));
+    const KeyNeighbourhoodOf<BoneKeyframe> near = track->keyframes.neighbourhood_of(frame);
+    if (near.after != nullptr)
+        set_curves(key, curves_of_key(*near.after));
+    else if (near.at_or_before != nullptr)
+        set_curves(key, curves_of_key(*near.at_or_before));
+    else
+        set_curves(key, kDefaultInsertedKeyCurves);
 }
 
 bool same_vec3(const Vec3 &a, const Vec3 &b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
@@ -291,7 +284,7 @@ std::string rotation_norm_warning(const Vec4 &q) {
     return warning;
 }
 
-std::string stale_max_frame_warning(const Motion &motion, const Motion &camera_motion) {
+std::string stale_max_frame_warning(const MotionValue &motion, const std::vector<CameraKeyframe> &camera_keys) {
     FrameIndex true_max = 0;
     bool any = false;
     const auto note = [&](FrameIndex frame) {
@@ -300,25 +293,21 @@ std::string stale_max_frame_warning(const Motion &motion, const Motion &camera_m
             any = true;
         }
     };
-    for (const BoneTrack &track : motion.bone_tracks) {
-        for (const BoneKeyframe &key : track.keyframes)
-            note(key.frame);
-    }
-    for (const MorphTrack &track : motion.morph_tracks) {
-        for (const MorphKeyframe &key : track.keyframes)
-            note(key.frame);
-    }
-    for (const IkTrack &track : motion.ik_tracks) {
-        for (const IkKeyframe &key : track.keyframes)
-            note(key.frame);
-    }
+    motion.bone_tracks().for_each([&](const BoneTrackValue &track) {
+        track.keyframes.for_each([&](const BoneKeyframe &key) { note(key.frame); });
+    });
+    motion.morph_tracks().for_each([&](const MorphTrackValue &track) {
+        track.keyframes.for_each([&](const MorphKeyframe &key) { note(key.frame); });
+    });
+    motion.ik_tracks().for_each(
+        [&](const IkTrackValue &track) { track.keyframes.for_each([&](const IkKeyframe &key) { note(key.frame); }); });
     //   控制器键也是这份动作的键（末尾是它全部键的最大帧），漏掉一类就会把"末尾落后于自己的键"说成正常。
-    for (const ControllerTrack &track : motion.controller_tracks)
-        for (const ControllerKeyframe &key : track.keyframes)
-            note(key.frame);
-    for (const CameraKeyframe &key : camera_motion.camera_keyframes)
+    motion.controller_tracks().for_each([&](const ControllerTrackValue &track) {
+        track.keyframes.for_each([&](const ControllerKeyframe &key) { note(key.frame); });
+    });
+    for (const CameraKeyframe &key : camera_keys)
         note(key.frame);
-    if (true_max >= motion.max_frame)
+    if (true_max >= motion.max_frame())
         return {};
     char buffer[512];
     std::snprintf(buffer, sizeof(buffer),
@@ -328,8 +317,22 @@ std::string stale_max_frame_warning(const Motion &motion, const Motion &camera_m
                   "is a second thing. The session (tickets 16/17/20) must recompute max_frame / the timeline end "
                   "after an edit that moves the end (a key past it, or a deletion at it); reading the written file"
                   " back gives the true value",
-                  static_cast<int>(true_max), static_cast<int>(motion.max_frame));
+                  static_cast<int>(true_max), static_cast<int>(motion.max_frame()));
     return buffer;
+}
+
+namespace {
+
+//   The asset a call names: the position decides it, so a call whose position names no model answers null and its
+//   operator refuses by name instead of reading model 0.
+const ModelAsset *the_asset_named(const InteractionContext &ctx, std::size_t model) {
+    return ctx.edit != nullptr && model < ctx.assets.size() ? ctx.assets[model] : nullptr;
+}
+
+const MotionValue *the_motion_named(const InteractionContext &ctx, std::size_t model) {
+    return ctx.edit == nullptr ? nullptr : ctx.edit->motion_of(model);
+}
+
 }
 
 EditOutcome apply_bone_key_edit(InteractionContext &ctx, BoneKeyEditKind kind, const BoneKeyEdit &edit) {
@@ -343,68 +346,63 @@ EditOutcome apply_bone_key_edit(InteractionContext &ctx, BoneKeyEditKind kind, c
         return out;
     };
 
-    if (ctx.scene == nullptr) {
-        return refuse(op + ": the interactive context carries no scene (ctx.scene == nullptr), so there is nothing "
+    if (ctx.edit == nullptr) {
+        return refuse(op + ": the interactive context carries no edit data (ctx.edit == nullptr), so there is nothing "
                            "to edit -- refusing instead of exiting 0 on an edit that never happened");
     }
-    if (edit.model >= ctx.scene->models.size()) {
-        return refuse(op + ": model index " + std::to_string(edit.model) + " is out of range: the scene has " +
-                      std::to_string(ctx.scene->models.size()) + " model instance(s)");
+    const ModelAsset *asset = the_asset_named(ctx, edit.model);
+    const MotionValue *motion = the_motion_named(ctx, edit.model);
+    if (asset == nullptr || motion == nullptr) {
+        return refuse(op + ": model index " + std::to_string(edit.model) + " is out of range: the session holds " +
+                      std::to_string(ctx.edit->models()) + " model(s)");
     }
-    ModelInstance &model = ctx.scene->models[edit.model];
-    const BoneIndex bone = model.skeleton().find(edit.bone);
+    const BoneIndex bone = asset->skeleton.find(edit.bone);
     if (bone < 0) {
-        return refuse(op + ": bone '" + edit.bone + "' is not in model '" + model.name + "' (" +
-                      std::to_string(model.skeleton().bones.size()) + " bones: " + bone_name_list(model.skeleton()) +
+        return refuse(op + ": bone '" + edit.bone + "' is not in model '" + asset->name + "' (" +
+                      std::to_string(asset->skeleton.bones.size()) + " bones: " + bone_name_list(asset->skeleton) +
                       "); refusing instead of writing a key nothing can reach (VMD tracks are matched by name)");
     }
 
-    Motion &motion = model.motion;
     if (const std::string outside = refused_frame_text(op, edit.frame); !outside.empty())
         return refuse(outside);
 
-    BoneTrack *track = find_track(motion, edit.bone);
-    std::vector<std::size_t> at;
-    if (track != nullptr)
-        at = keys_at(*track, edit.frame);
-    if (at.size() >= 2) {
+    const BoneTrackValue *track = the_bone_track_named(*motion, edit.bone);
+    const std::size_t at = track != nullptr ? track->keyframes.count_at(edit.frame) : 0;
+    if (at >= 2) {
         std::string indices;
-        for (std::size_t i = 0; i < at.size(); i++) {
-            if (i != 0)
+        track->keyframes.records_at(edit.frame, [&](const BoneKeyframe &key) {
+            if (!indices.empty())
                 indices += ", ";
-            const int file_record = track->keyframes[at[i]].file_record;
-            indices += file_record >= 0 ? ("record " + std::to_string(file_record)) : "record (inserted)";
-        }
-        return refuse(op + ": bone '" + edit.bone + "' has " + std::to_string(at.size()) + " records at frame " +
+            indices += key.file_record >= 0 ? ("record " + std::to_string(key.file_record)) : "record (inserted)";
+        });
+        return refuse(op + ": bone '" + edit.bone + "' has " + std::to_string(at) + " records at frame " +
                       std::to_string(edit.frame) + " (" + indices +
-                      "). The key at this frame is AMBIGUOUS: the evaluator would silently pick the later one "
-                      "(motion_sampler.cpp locate_span), so this operator refuses instead of picking for you -- "
-                      "nothing was written");
+                      "). The key at this frame is AMBIGUOUS: the evaluator takes the frame's first record in"
+                      " canonical order, so this operator refuses instead of picking for you -- nothing was written");
     }
 
-    MotionSampler sampler(model);
+    MotionSampler sampler(*asset, *motion);
     SampledMotion sampled;
-    sampled.resize(model);
+    sampled.resize(*asset);
     sampler.sample(edit.frame, sampled);
     const SampledBoneMotion &sampled_bone = sampled.bones[static_cast<std::size_t>(bone)];
 
-    const IkKeyVerdict verdict = judge_ik_solved_key(model.skeleton(), sampled, kind, edit, at.empty());
+    const IkKeyVerdict verdict = judge_ik_solved_key(asset->skeleton, sampled, kind, edit, at == 0);
     if (verdict.refuse)
         return refuse(verdict.message);
     out.note = verdict.note;
 
     if (kind == BoneKeyEditKind::Delete) {
-        if (at.empty()) {
+        if (at == 0) {
             FrameIndex previous = -1, next = -1;
             std::size_t count = 0;
             if (track != nullptr) {
                 count = track->keyframes.size();
-                for (const BoneKeyframe &key : track->keyframes) {
-                    if (key.frame < edit.frame && (previous < 0 || key.frame > previous))
-                        previous = key.frame;
-                    if (key.frame > edit.frame && (next < 0 || key.frame < next))
-                        next = key.frame;
-                }
+                const KeyNeighbourhoodOf<BoneKeyframe> near = track->keyframes.neighbourhood_of(edit.frame);
+                if (near.at_or_before != nullptr)
+                    previous = near.at_or_before->frame;
+                if (near.after != nullptr)
+                    next = near.after->frame;
             }
             std::string nearest = "the track has no keys at all";
             if (count != 0) {
@@ -417,16 +415,17 @@ EditOutcome apply_bone_key_edit(InteractionContext &ctx, BoneKeyEditKind kind, c
                           "), so there is nothing to delete -- refusing instead of exiting 0 on a deletion that "
                           "never happened");
         }
-        out.delta.kind = EditDeltaKind::BoneKey;
-        out.delta.bone.model = edit.model;
-        out.delta.bone.bone = edit.bone;
-        out.delta.bone.frame = edit.frame;
-        out.delta.bone.track_created = false;
-        out.delta.bone.had_key = true;
-        out.delta.bone.has_key = false;
-        out.delta.bone.before = track->keyframes[at[0]];
-        out.delta.bone.after = BoneKeyframe{};
-        track->keyframes.erase(track->keyframes.begin() + static_cast<std::ptrdiff_t>(at[0]));
+        BoneKeyWrite write;
+        write.model = edit.model;
+        write.bone = edit.bone;
+        write.frame = edit.frame;
+        write.has_key = false;
+        std::string problem;
+        std::size_t removed = 0;
+        EditData next = write_a_bone_key(*ctx.edit, write, &out.delta, &removed, &problem);
+        if (!problem.empty())
+            return refuse(op + ": " + problem);
+        ctx.writable_session.take_the_edit(std::move(next), out.delta);
         out.ok = true;
         out.changed = true;
     } else {
@@ -443,8 +442,8 @@ EditOutcome apply_bone_key_edit(InteractionContext &ctx, BoneKeyEditKind kind, c
                           kRotationDegenerateNorm);
             return refuse(buffer);
         }
-        if (!at.empty()) {
-            BoneKeyframe &key = track->keyframes[at[0]];
+        if (at != 0) {
+            BoneKeyframe key = *track->keyframes.find(edit.frame);
             const BoneKeyframe before = key;
             if (edit.has_translation)
                 key.translation = edit.translation;
@@ -452,49 +451,46 @@ EditOutcome apply_bone_key_edit(InteractionContext &ctx, BoneKeyEditKind kind, c
                 key.rotation = edit.rotation;
             const bool changed = (edit.has_translation && !same_vec3(before.translation, key.translation)) ||
                                  (edit.has_rotation && !same_vec4(before.rotation, key.rotation));
-            out.delta.kind = EditDeltaKind::BoneKey;
-            out.delta.bone.model = edit.model;
-            out.delta.bone.bone = edit.bone;
-            out.delta.bone.frame = edit.frame;
-            out.delta.bone.track_created = false;
-            out.delta.bone.had_key = true;
-            out.delta.bone.has_key = true;
-            out.delta.bone.before = before;
-            out.delta.bone.after = key;
+            BoneKeyWrite write;
+            write.model = edit.model;
+            write.bone = edit.bone;
+            write.frame = edit.frame;
+            write.has_key = true;
+            write.key = key;
+            std::string problem;
+            std::size_t removed = 0;
+            EditData next = write_a_bone_key(*ctx.edit, write, &out.delta, &removed, &problem);
+            if (!problem.empty())
+                return refuse(op + ": " + problem);
             out.ok = true;
             out.changed = changed;
+            if (changed)
+                ctx.writable_session.take_the_edit(std::move(next), out.delta);
         } else {
-            const bool track_created = (track == nullptr);
-            if (track == nullptr) {
-                motion.bone_tracks.push_back(BoneTrack{});
-                motion.bone_tracks.back().bone_name = edit.bone;
-                track = &motion.bone_tracks.back();
-            }
             BoneKeyframe key;
             key.frame = edit.frame;
             key.translation = edit.has_translation ? edit.translation : sampled_bone.translate;
             key.rotation = edit.has_rotation ? edit.rotation
                                              : Vec4{sampled_bone.rotate.x, sampled_bone.rotate.y, sampled_bone.rotate.z,
                                                     sampled_bone.rotate.w};
-            fill_inserted_curves(key, *track, edit.frame);
+            fill_inserted_curves(key, track, edit.frame);
             key.file_record = -1;
-            out.delta.kind = EditDeltaKind::BoneKey;
-            out.delta.bone.model = edit.model;
-            out.delta.bone.bone = edit.bone;
-            out.delta.bone.frame = edit.frame;
-            out.delta.bone.track_created = track_created;
-            out.delta.bone.had_key = false;
-            out.delta.bone.has_key = true;
-            out.delta.bone.before = BoneKeyframe{};
-            out.delta.bone.after = key;
-            track->keyframes.push_back(key);
+            BoneKeyWrite write;
+            write.model = edit.model;
+            write.bone = edit.bone;
+            write.frame = edit.frame;
+            write.has_key = true;
+            write.key = key;
+            std::string problem;
+            std::size_t removed = 0;
+            EditData next = write_a_bone_key(*ctx.edit, write, &out.delta, &removed, &problem);
+            if (!problem.empty())
+                return refuse(op + ": " + problem);
+            ctx.writable_session.take_the_edit(std::move(next), out.delta);
             out.ok = true;
             out.changed = true;
         }
     }
-
-    if (out.changed && ctx.journal != nullptr)
-        ctx.journal->record(out.delta);
     return out;
 }
 
@@ -509,20 +505,21 @@ EditOutcome apply_bone_key_restore(InteractionContext &ctx, const BoneKeyRestore
         return out;
     };
 
-    if (ctx.scene == nullptr) {
-        return refuse(op + ": the interactive context carries no scene (ctx.scene == nullptr), so there is "
+    if (ctx.edit == nullptr) {
+        return refuse(op + ": the interactive context carries no edit data (ctx.edit == nullptr), so there is "
                            "nothing to restore -- refusing instead of exiting 0 on a restore that never "
                            "happened");
     }
-    if (restore.model >= ctx.scene->models.size()) {
-        return refuse(op + ": model index " + std::to_string(restore.model) + " is out of range: the scene has " +
-                      std::to_string(ctx.scene->models.size()) + " model instance(s)");
+    const ModelAsset *asset = the_asset_named(ctx, restore.model);
+    const MotionValue *motion = the_motion_named(ctx, restore.model);
+    if (asset == nullptr || motion == nullptr) {
+        return refuse(op + ": model index " + std::to_string(restore.model) + " is out of range: the session holds " +
+                      std::to_string(ctx.edit->models()) + " model(s)");
     }
-    ModelInstance &model = ctx.scene->models[restore.model];
-    const BoneIndex bone = model.skeleton().find(restore.bone);
+    const BoneIndex bone = asset->skeleton.find(restore.bone);
     if (bone < 0) {
-        return refuse(op + ": bone '" + restore.bone + "' is not in model '" + model.name + "' (" +
-                      std::to_string(model.skeleton().bones.size()) + " bones: " + bone_name_list(model.skeleton()) +
+        return refuse(op + ": bone '" + restore.bone + "' is not in model '" + asset->name + "' (" +
+                      std::to_string(asset->skeleton.bones.size()) + " bones: " + bone_name_list(asset->skeleton) +
                       "); refusing instead of restoring a record nothing can reach (VMD tracks are matched "
                       "by name)");
     }
@@ -534,20 +531,16 @@ EditOutcome apply_bone_key_restore(InteractionContext &ctx, const BoneKeyRestore
                       "one the payload names -- refusing instead of guessing which of the two is meant");
     }
 
-    Motion &motion = model.motion;
-    BoneTrack *track = find_track(motion, restore.bone);
-    std::vector<std::size_t> at;
-    if (track != nullptr)
-        at = keys_at(*track, restore.frame);
-    if (at.size() >= 2) {
+    const BoneTrackValue *track = the_bone_track_named(*motion, restore.bone);
+    const std::size_t at = track != nullptr ? track->keyframes.count_at(restore.frame) : 0;
+    if (at >= 2) {
         std::string indices;
-        for (std::size_t i = 0; i < at.size(); i++) {
-            if (i != 0)
+        track->keyframes.records_at(restore.frame, [&](const BoneKeyframe &key) {
+            if (!indices.empty())
                 indices += ", ";
-            const int file_record = track->keyframes[at[i]].file_record;
-            indices += file_record >= 0 ? ("record " + std::to_string(file_record)) : "record (inserted)";
-        }
-        return refuse(op + ": bone '" + restore.bone + "' has " + std::to_string(at.size()) + " records at frame " +
+            indices += key.file_record >= 0 ? ("record " + std::to_string(key.file_record)) : "record (inserted)";
+        });
+        return refuse(op + ": bone '" + restore.bone + "' has " + std::to_string(at) + " records at frame " +
                       std::to_string(restore.frame) + " (" + indices +
                       "). The slot to restore into is AMBIGUOUS (the evaluator would silently pick the later "
                       "one, motion_sampler.cpp locate_span), so this operator refuses instead of picking for "
@@ -555,77 +548,57 @@ EditOutcome apply_bone_key_restore(InteractionContext &ctx, const BoneKeyRestore
     }
 
     if (restore.record_present) {
-        out.delta.kind = EditDeltaKind::BoneKey;
-        out.delta.bone.model = restore.model;
-        out.delta.bone.bone = restore.bone;
-        out.delta.bone.frame = restore.frame;
-        out.delta.bone.track_created = false;
-        if (at.size() == 1) {
-            BoneKeyframe &slot = track->keyframes[at[0]];
-            const BoneKeyframe before = slot;
-            slot = restore.record;
-            out.delta.bone.had_key = true;
-            out.delta.bone.has_key = true;
-            out.delta.bone.before = before;
-            out.delta.bone.after = slot;
-            out.changed = !same_keyframe(before, slot);
-        } else {
-            if (track == nullptr) {
-                motion.bone_tracks.push_back(BoneTrack{});
-                motion.bone_tracks.back().bone_name = restore.bone;
-                track = &motion.bone_tracks.back();
-                out.delta.bone.track_created = true;
-            }
-            std::size_t position = track->keyframes.size();
-            if (restore.record.file_record >= 0) {
-                position = 0;
-                while (position < track->keyframes.size()) {
-                    const int record = track->keyframes[position].file_record;
-                    if (record >= 0 && record > restore.record.file_record)
-                        break;
-                    position++;
-                }
-            }
-            track->keyframes.insert(track->keyframes.begin() + static_cast<std::ptrdiff_t>(position), restore.record);
-            out.delta.bone.had_key = false;
-            out.delta.bone.has_key = true;
-            out.delta.bone.before = BoneKeyframe{};
-            out.delta.bone.after = restore.record;
-            out.changed = true;
-        }
+        BoneKeyWrite write;
+        write.model = restore.model;
+        write.bone = restore.bone;
+        write.frame = restore.frame;
+        write.has_key = true;
+        write.key = restore.record;
+        const bool changed = at == 1 ? !same_keyframe(*track->keyframes.find(restore.frame), restore.record) : true;
+        std::string problem;
+        std::size_t removed = 0;
+        EditData next = write_a_bone_key(*ctx.edit, write, &out.delta, &removed, &problem);
+        if (!problem.empty())
+            return refuse(op + ": " + problem);
         out.ok = true;
+        out.changed = changed;
         out.note = op + ".restored: bone '" + restore.bone + "' frame " + std::to_string(restore.frame) +
                    " record_present=" +
                    (out.delta.bone.had_key ? "true (overwrote the key that was there)" : "true (put the record back)") +
                    " file_record=" + std::to_string(restore.record.file_record) +
                    " drop_track_if_empty=" + (restore.drop_track_if_empty ? "true" : "false");
+        if (changed)
+            ctx.writable_session.take_the_edit(std::move(next), out.delta);
     } else {
-        if (at.empty()) {
+        if (at == 0) {
             return refuse(op + ": bone '" + restore.bone + "' has no key at frame " + std::to_string(restore.frame) +
                           ", but the payload says record_present=false (the session must have had a key there "
                           "for this restore to mean anything). The session and the recorded delta disagree -- "
                           "refusing instead of exiting 0 on a restore that did nothing");
         }
-        out.delta.kind = EditDeltaKind::BoneKey;
-        out.delta.bone.model = restore.model;
-        out.delta.bone.bone = restore.bone;
-        out.delta.bone.frame = restore.frame;
-        out.delta.bone.track_created = false;
-        out.delta.bone.had_key = true;
-        out.delta.bone.has_key = false;
-        out.delta.bone.before = track->keyframes[at[0]];
-        out.delta.bone.after = BoneKeyframe{};
-        track->keyframes.erase(track->keyframes.begin() + static_cast<std::ptrdiff_t>(at[0]));
-        bool dropped = false;
-        if (restore.drop_track_if_empty && track->keyframes.empty()) {
-            for (std::size_t i = 0; i < motion.bone_tracks.size(); i++) {
-                if (&motion.bone_tracks[i] == track) {
-                    motion.bone_tracks.erase(motion.bone_tracks.begin() + static_cast<std::ptrdiff_t>(i));
-                    dropped = true;
-                    break;
-                }
+        BoneKeyWrite write;
+        write.model = restore.model;
+        write.bone = restore.bone;
+        write.frame = restore.frame;
+        write.has_key = false;
+        std::string problem;
+        std::size_t removed = 0;
+        EditData next = write_a_bone_key(*ctx.edit, write, &out.delta, &removed, &problem);
+        if (!problem.empty())
+            return refuse(op + ": " + problem);
+        const bool dropped = restore.drop_track_if_empty && track->keyframes.size() == 1;
+        if (dropped) {
+            const MotionValue *after = next.motion_of(restore.model);
+            const ModelValue *landed = next.model_at(restore.model);
+            if (after != nullptr && landed != nullptr) {
+                MotionWrite write_back;
+                write_back.model = restore.model;
+                write_back.motion = the_motion_without_the_bone_track_named(*after, restore.bone);
+                write_back.motion_source = landed->record().motion_source();
+                next = write_the_motion(next, write_back, nullptr, nullptr);
             }
         }
+        ctx.writable_session.take_the_edit(std::move(next), out.delta);
         out.ok = true;
         out.changed = true;
         out.note = op + ".restored: bone '" + restore.bone + "' frame " + std::to_string(restore.frame) +
@@ -633,53 +606,37 @@ EditOutcome apply_bone_key_restore(InteractionContext &ctx, const BoneKeyRestore
                    (dropped ? " and the track it had created was dropped (it would have been left empty)"
                             : " (the track stays: it existed before that edit)");
     }
-
-    if (out.changed && ctx.journal != nullptr)
-        ctx.journal->record(out.delta);
     return out;
 }
 
 namespace {
 
-MorphTrack *find_morph_track(Motion &motion, const std::string &name) {
-    for (MorphTrack &track : motion.morph_tracks) {
-        if (track.morph_name == name)
-            return &track;
-    }
-    return nullptr;
-}
-
-bool the_model_carries_morph(const ModelInstance &model, const std::string &name) {
-    for (const Morph &morph : model.morphs()) {
+bool the_model_carries_morph(const ModelAsset *asset, const std::string &name) {
+    if (asset == nullptr)
+        return false;
+    for (const Morph &morph : asset->morphs) {
         if (morph.name == name)
             return true;
     }
     return false;
 }
 
-std::vector<std::size_t> morph_keys_at(const MorphTrack &track, FrameIndex frame) {
-    std::vector<std::size_t> out;
-    for (std::size_t i = 0; i < track.keyframes.size(); i++) {
-        if (track.keyframes[i].frame == frame)
-            out.push_back(i);
-    }
-    return out;
-}
-
 bool same_morph_key(const MorphKeyframe &a, const MorphKeyframe &b) {
     return a.frame == b.frame && a.weight == b.weight && a.raw_name_field == b.raw_name_field;
 }
 
-std::string morph_name_list(const ModelInstance &model, std::size_t cap = 16) {
+std::string morph_name_list(const ModelAsset *asset, std::size_t cap = 16) {
     std::string text;
-    const std::size_t shown = std::min(cap, model.morphs().size());
+    if (asset == nullptr)
+        return "(none)";
+    const std::size_t shown = std::min(cap, asset->morphs.size());
     for (std::size_t i = 0; i < shown; i++) {
         if (i != 0)
             text += ", ";
-        text += "'" + model.morphs()[i].name + "'";
+        text += "'" + asset->morphs[i].name + "'";
     }
-    if (model.morphs().size() > shown)
-        text += ", ... (" + std::to_string(model.morphs().size() - shown) + " more)";
+    if (asset->morphs.size() > shown)
+        text += ", ... (" + std::to_string(asset->morphs.size() - shown) + " more)";
     return text;
 }
 
@@ -696,22 +653,22 @@ EditOutcome apply_morph_key_edit(InteractionContext &ctx, const MorphKeyEdit &ed
         return out;
     };
 
-    if (ctx.scene == nullptr) {
-        return refuse(op + ": the interactive context carries no scene (ctx.scene == nullptr), so there is nothing to"
-                           " edit -- refusing instead of exiting 0 on an edit that never happened");
+    if (ctx.edit == nullptr) {
+        return refuse(op + ": the interactive context carries no edit data (ctx.edit == nullptr), so there is nothing "
+                           "to edit -- refusing instead of exiting 0 on an edit that never happened");
     }
-    if (edit.model >= ctx.scene->models.size()) {
-        return refuse(op + ": model index " + std::to_string(edit.model) + " is out of range: the scene has " +
-                      std::to_string(ctx.scene->models.size()) + " model instance(s)");
+    const ModelAsset *asset = the_asset_named(ctx, edit.model);
+    const MotionValue *motion = the_motion_named(ctx, edit.model);
+    if (asset == nullptr || motion == nullptr) {
+        return refuse(op + ": model index " + std::to_string(edit.model) + " is out of range: the session holds " +
+                      std::to_string(ctx.edit->models()) + " model(s)");
     }
-    ModelInstance &model = ctx.scene->models[edit.model];
-    if (!the_model_carries_morph(model, edit.morph)) {
-        return refuse(op + ": morph '" + edit.morph + "' is not in model '" + model.name + "' (" +
-                      std::to_string(model.morphs().size()) + " morph(s): " + morph_name_list(model) +
+    if (!the_model_carries_morph(asset, edit.morph)) {
+        return refuse(op + ": morph '" + edit.morph + "' is not in model '" + asset->name + "' (" +
+                      std::to_string(asset->morphs.size()) + " morph(s): " + morph_name_list(asset) +
                       "); refusing instead of writing a key nothing can reach (VMD tracks are matched by name, and"
                       " creating a morph is a separate operation)");
     }
-    Motion &motion = model.motion;
     if (const std::string outside = refused_frame_text(op, edit.frame); !outside.empty())
         return refuse(outside);
     if (!std::isfinite(edit.weight)) {
@@ -719,66 +676,48 @@ EditOutcome apply_morph_key_edit(InteractionContext &ctx, const MorphKeyEdit &ed
                            " written");
     }
 
-    MorphTrack *track = find_morph_track(motion, edit.morph);
-    std::vector<std::size_t> at;
-    if (track != nullptr)
-        at = morph_keys_at(*track, edit.frame);
-    if (at.size() >= 2) {
+    const MorphTrackValue *track = the_morph_track_named(*motion, edit.morph);
+    const std::size_t at = track != nullptr ? track->keyframes.count_at(edit.frame) : 0;
+    if (at >= 2) {
         std::string indices;
-        for (std::size_t i = 0; i < at.size(); i++) {
-            if (i != 0)
+        track->keyframes.records_at(edit.frame, [&](const MorphKeyframe &key) {
+            if (!indices.empty())
                 indices += ", ";
-            const int file_record = track->keyframes[at[i]].file_record;
-            indices += file_record >= 0 ? ("record " + std::to_string(file_record)) : "record (inserted)";
-        }
-        return refuse(op + ": morph '" + edit.morph + "' has " + std::to_string(at.size()) + " records at frame " +
+            indices += key.file_record >= 0 ? ("record " + std::to_string(key.file_record)) : "record (inserted)";
+        });
+        return refuse(op + ": morph '" + edit.morph + "' has " + std::to_string(at) + " records at frame " +
                       std::to_string(edit.frame) + " (" + indices +
-                      "). The key at this frame is AMBIGUOUS (the sampler would silently pick the later one), so this"
-                      " operator refuses instead of picking for you -- nothing was written");
+                      "). The key at this frame is AMBIGUOUS (the sampler takes the frame's first record in canonical"
+                      " order), so this operator refuses instead of picking for you -- nothing was written");
     }
 
-    if (!at.empty()) {
-        MorphKeyframe &key = track->keyframes[at[0]];
+    MorphKeyframe key;
+    bool changed = true;
+    if (at != 0) {
+        key = *track->keyframes.find(edit.frame);
         const MorphKeyframe before = key;
         key.weight = edit.weight;
-        out.delta.kind = EditDeltaKind::MorphKey;
-        out.delta.morph.model = edit.model;
-        out.delta.morph.morph = edit.morph;
-        out.delta.morph.frame = edit.frame;
-        out.delta.morph.track_created = false;
-        out.delta.morph.had_key = true;
-        out.delta.morph.has_key = true;
-        out.delta.morph.before = before;
-        out.delta.morph.after = key;
-        out.ok = true;
-        out.changed = !same_morph_key(before, key);
+        changed = !same_morph_key(before, key);
     } else {
-        const bool track_created = (track == nullptr);
-        if (track == nullptr) {
-            motion.morph_tracks.push_back(MorphTrack{});
-            motion.morph_tracks.back().morph_name = edit.morph;
-            track = &motion.morph_tracks.back();
-        }
-        MorphKeyframe key;
         key.frame = edit.frame;
         key.weight = edit.weight;
         key.file_record = -1;
-        out.delta.kind = EditDeltaKind::MorphKey;
-        out.delta.morph.model = edit.model;
-        out.delta.morph.morph = edit.morph;
-        out.delta.morph.frame = edit.frame;
-        out.delta.morph.track_created = track_created;
-        out.delta.morph.had_key = false;
-        out.delta.morph.has_key = true;
-        out.delta.morph.before = MorphKeyframe{};
-        out.delta.morph.after = key;
-        track->keyframes.push_back(key);
-        out.ok = true;
-        out.changed = true;
     }
-
-    if (out.changed && ctx.journal != nullptr)
-        ctx.journal->record(out.delta);
+    MorphKeyWrite write;
+    write.model = edit.model;
+    write.morph = edit.morph;
+    write.frame = edit.frame;
+    write.has_key = true;
+    write.key = key;
+    std::string problem;
+    std::size_t removed = 0;
+    EditData next = write_a_morph_key(*ctx.edit, write, &out.delta, &removed, &problem);
+    if (!problem.empty())
+        return refuse(op + ": " + problem);
+    out.ok = true;
+    out.changed = changed;
+    if (changed)
+        ctx.writable_session.take_the_edit(std::move(next), out.delta);
     return out;
 }
 
@@ -793,18 +732,19 @@ EditOutcome apply_morph_key_restore(InteractionContext &ctx, const MorphKeyResto
         return out;
     };
 
-    if (ctx.scene == nullptr) {
-        return refuse(op + ": the interactive context carries no scene (ctx.scene == nullptr), so there is nothing to"
-                           " restore -- refusing instead of exiting 0 on a restore that never happened");
+    if (ctx.edit == nullptr) {
+        return refuse(op + ": the interactive context carries no edit data (ctx.edit == nullptr), so there is nothing "
+                           "to restore -- refusing instead of exiting 0 on a restore that never happened");
     }
-    if (restore.model >= ctx.scene->models.size()) {
-        return refuse(op + ": model index " + std::to_string(restore.model) + " is out of range: the scene has " +
-                      std::to_string(ctx.scene->models.size()) + " model instance(s)");
+    const ModelAsset *asset = the_asset_named(ctx, restore.model);
+    const MotionValue *motion = the_motion_named(ctx, restore.model);
+    if (asset == nullptr || motion == nullptr) {
+        return refuse(op + ": model index " + std::to_string(restore.model) + " is out of range: the session holds " +
+                      std::to_string(ctx.edit->models()) + " model(s)");
     }
-    ModelInstance &model = ctx.scene->models[restore.model];
-    if (!the_model_carries_morph(model, restore.morph)) {
-        return refuse(op + ": morph '" + restore.morph + "' is not in model '" + model.name + "' (" +
-                      morph_name_list(model) + "); refusing instead of restoring a record nothing can reach");
+    if (!the_model_carries_morph(asset, restore.morph)) {
+        return refuse(op + ": morph '" + restore.morph + "' is not in model '" + asset->name + "' (" +
+                      morph_name_list(asset) + "); refusing instead of restoring a record nothing can reach");
     }
     if (restore.record_present && restore.record.frame != restore.frame) {
         return refuse(op + ": the payload contradicts itself: record_present=true but the record's own frame is " +
@@ -814,140 +754,81 @@ EditOutcome apply_morph_key_restore(InteractionContext &ctx, const MorphKeyResto
                       " instead of guessing which of the two is meant");
     }
 
-    Motion &motion = model.motion;
-    MorphTrack *track = find_morph_track(motion, restore.morph);
-    std::vector<std::size_t> at;
-    if (track != nullptr)
-        at = morph_keys_at(*track, restore.frame);
-    if (at.size() >= 2) {
-        return refuse(op + ": morph '" + restore.morph + "' has " + std::to_string(at.size()) + " records at frame " +
+    const MorphTrackValue *track = the_morph_track_named(*motion, restore.morph);
+    const std::size_t at = track != nullptr ? track->keyframes.count_at(restore.frame) : 0;
+    if (at >= 2) {
+        return refuse(op + ": morph '" + restore.morph + "' has " + std::to_string(at) + " records at frame " +
                       std::to_string(restore.frame) +
-                      ". The slot to restore into is AMBIGUOUS (the sampler would silently pick the later one), so"
-                      " this operator refuses instead of picking for you -- nothing was written");
+                      ". The slot to restore into is AMBIGUOUS (the sampler takes the frame's first record in canonical"
+                      " order), so this operator refuses instead of picking for you -- nothing was written");
     }
 
+    MorphKeyWrite write;
+    write.model = restore.model;
+    write.morph = restore.morph;
+    write.frame = restore.frame;
+    write.has_key = restore.record_present;
+    write.key = restore.record;
     if (restore.record_present) {
-        out.delta.kind = EditDeltaKind::MorphKey;
-        out.delta.morph.model = restore.model;
-        out.delta.morph.morph = restore.morph;
-        out.delta.morph.frame = restore.frame;
-        out.delta.morph.track_created = false;
-        if (at.size() == 1) {
-            MorphKeyframe &slot = track->keyframes[at[0]];
-            const MorphKeyframe before = slot;
-            slot = restore.record;
-            out.delta.morph.had_key = true;
-            out.delta.morph.has_key = true;
-            out.delta.morph.before = before;
-            out.delta.morph.after = slot;
-            out.changed = !same_morph_key(before, slot);
-        } else {
-            if (track == nullptr) {
-                motion.morph_tracks.push_back(MorphTrack{});
-                motion.morph_tracks.back().morph_name = restore.morph;
-                track = &motion.morph_tracks.back();
-                out.delta.morph.track_created = true;
-            }
-            std::size_t position = track->keyframes.size();
-            for (std::size_t i = 0; i < track->keyframes.size(); i++) {
-                if (track->keyframes[i].frame > restore.record.frame) {
-                    position = i;
-                    break;
-                }
-            }
-            out.delta.morph.had_key = false;
-            out.delta.morph.has_key = true;
-            out.delta.morph.before = MorphKeyframe{};
-            out.delta.morph.after = restore.record;
-            track->keyframes.insert(track->keyframes.begin() + static_cast<std::ptrdiff_t>(position), restore.record);
-            out.changed = true;
-        }
-        out.ok = true;
+        out.changed = at == 1 ? !same_morph_key(*track->keyframes.find(restore.frame), restore.record) : true;
     } else {
-        if (at.empty()) {
+        if (at == 0) {
             return refuse(op + ": morph '" + restore.morph + "' has no key at frame " + std::to_string(restore.frame) +
                           " (the track has " + std::to_string(track == nullptr ? 0 : track->keyframes.size()) +
                           " key(s)), so there is nothing to remove -- refusing instead of exiting 0 on a restore"
                           " that never happened");
         }
-        out.delta.kind = EditDeltaKind::MorphKey;
-        out.delta.morph.model = restore.model;
-        out.delta.morph.morph = restore.morph;
-        out.delta.morph.frame = restore.frame;
-        out.delta.morph.track_created = false;
-        out.delta.morph.had_key = true;
-        out.delta.morph.has_key = false;
-        out.delta.morph.before = track->keyframes[at[0]];
-        out.delta.morph.after = MorphKeyframe{};
-        track->keyframes.erase(track->keyframes.begin() + static_cast<std::ptrdiff_t>(at[0]));
-        bool dropped = false;
-        if (restore.drop_track_if_empty && track->keyframes.empty()) {
-            for (std::size_t i = 0; i < motion.morph_tracks.size(); i++) {
-                if (motion.morph_tracks[i].morph_name == restore.morph) {
-                    motion.morph_tracks.erase(motion.morph_tracks.begin() + static_cast<std::ptrdiff_t>(i));
-                    dropped = true;
-                    break;
-                }
-            }
-        }
-        out.ok = true;
         out.changed = true;
-        out.note = op + ".restored: morph '" + restore.morph + "' frame " + std::to_string(restore.frame) +
-                   " record_present=false (the key was removed)" +
-                   (dropped ? " and the track it had created was dropped (it would have been left empty)"
-                            : " (the track stays: it existed before that edit)");
     }
-
-    if (out.changed && ctx.journal != nullptr)
-        ctx.journal->record(out.delta);
+    std::string problem;
+    std::size_t removed = 0;
+    EditData next = write_a_morph_key(*ctx.edit, write, &out.delta, &removed, &problem);
+    if (!problem.empty())
+        return refuse(op + ": " + problem);
+    const bool dropped = !restore.record_present && restore.drop_track_if_empty && at == 1;
+    if (dropped) {
+        const MotionValue *after = next.motion_of(restore.model);
+        const ModelValue *landed = next.model_at(restore.model);
+        if (after != nullptr && landed != nullptr) {
+            MotionWrite write_back;
+            write_back.model = restore.model;
+            write_back.motion = the_motion_without_the_morph_track_named(*after, restore.morph);
+            write_back.motion_source = landed->record().motion_source();
+            next = write_the_motion(next, write_back, nullptr, nullptr);
+        }
+    }
+    out.ok = true;
+    if (out.changed) {
+        if (!restore.record_present)
+            out.note = op + ".restored: morph '" + restore.morph + "' frame " + std::to_string(restore.frame) +
+                       " record_present=false (the key was removed)" +
+                       (dropped ? " and the track it had created was dropped (it would have been left empty)"
+                                : " (the track stays: it existed before that edit)");
+        ctx.writable_session.take_the_edit(std::move(next), out.delta);
+    }
     return out;
 }
 
 namespace {
 
-bool a_bone_key_at_frame(const Motion &motion, const std::string &bone, FrameIndex frame) {
-    for (const BoneTrack &track : motion.bone_tracks) {
-        if (track.bone_name != bone)
-            continue;
-        for (const BoneKeyframe &key : track.keyframes) {
-            if (key.frame == frame)
-                return true;
-        }
-    }
-    return false;
+bool a_bone_key_at_frame(const MotionValue &motion, const std::string &bone, FrameIndex frame) {
+    const BoneTrackValue *track = the_bone_track_named(motion, bone);
+    return track != nullptr && track->keyframes.count_at(frame) != 0;
 }
 
-std::vector<std::size_t> controller_keys_at(const ControllerTrack &track, FrameIndex frame) {
-    std::vector<std::size_t> out;
-    for (std::size_t i = 0; i < track.keyframes.size(); i++) {
-        if (track.keyframes[i].frame == frame)
-            out.push_back(i);
-    }
-    return out;
-}
-
-bool drop_controller_track(Motion &motion, const std::string &name) {
-    for (std::size_t i = 0; i < motion.controller_tracks.size(); i++) {
-        if (motion.controller_tracks[i].name != name)
-            continue;
-        motion.controller_tracks.erase(motion.controller_tracks.begin() + static_cast<std::ptrdiff_t>(i));
-        return true;
-    }
-    return false;
-}
-
-std::string controller_name_list(const Motion &motion, std::size_t cap = 16) {
-    if (motion.controller_tracks.empty())
+std::string controller_name_list(const MotionValue &motion, std::size_t cap = 16) {
+    const PersistentVector<ControllerTrackValue> &tracks = motion.controller_tracks();
+    if (tracks.empty())
         return "(none)";
     std::string text;
-    const std::size_t shown = std::min(cap, motion.controller_tracks.size());
+    const std::size_t shown = std::min(cap, tracks.size());
     for (std::size_t i = 0; i < shown; i++) {
         if (i != 0)
             text += ", ";
-        text += "'" + motion.controller_tracks[i].name + "'";
+        text += "'" + tracks.at(i).name + "'";
     }
-    if (motion.controller_tracks.size() > shown)
-        text += ", ... (" + std::to_string(motion.controller_tracks.size() - shown) + " more)";
+    if (tracks.size() > shown)
+        text += ", ... (" + std::to_string(tracks.size() - shown) + " more)";
     return text;
 }
 
@@ -965,7 +846,7 @@ const char *controller_kind_name(ControllerKind kind) {
     return "missing";
 }
 
-ControllerPlace locate_controller(const DeformSkeleton &skeleton, const Motion &motion, const std::string &name) {
+ControllerPlace locate_controller(const DeformSkeleton &skeleton, const MotionValue &motion, const std::string &name) {
     ControllerPlace place;
     const BoneIndex bone = skeleton.find(name);
     if (bone >= 0) {
@@ -973,8 +854,9 @@ ControllerPlace locate_controller(const DeformSkeleton &skeleton, const Motion &
         place.bone = bone;
         return place;
     }
-    for (std::size_t i = 0; i < motion.controller_tracks.size(); i++) {
-        if (motion.controller_tracks[i].name == name) {
+    const PersistentVector<ControllerTrackValue> &tracks = motion.controller_tracks();
+    for (std::size_t i = 0; i < tracks.size(); i++) {
+        if (tracks.at(i).name == name) {
             place.kind = ControllerKind::Controller;
             place.track = static_cast<int>(i);
             return place;
@@ -983,11 +865,10 @@ ControllerPlace locate_controller(const DeformSkeleton &skeleton, const Motion &
     return place;
 }
 
-ControllerReading read_controller_value(const ModelInstance &model, const std::string &name, FrameIndex frame,
-                                        const MotionSampler *sampler) {
-    const Motion &motion = model.motion;
+ControllerReading read_controller_value(const ModelAsset &asset, const MotionValue &motion, const std::string &name,
+                                        FrameIndex frame, const MotionSampler *sampler) {
     ControllerReading out;
-    out.place = locate_controller(model.skeleton(), motion, name);
+    out.place = locate_controller(asset.skeleton, motion, name);
     if (out.place.kind == ControllerKind::Missing)
         return out;
 
@@ -997,7 +878,7 @@ ControllerReading read_controller_value(const ModelInstance &model, const std::s
         if (sampler != nullptr) {
             sampler->sample(frame, sampled);
         } else {
-            MotionSampler own(model);
+            MotionSampler own(asset, motion);
             own.sample(frame, sampled);
         }
         const BoneIndex bone = out.place.bone;
@@ -1013,10 +894,10 @@ ControllerReading read_controller_value(const ModelInstance &model, const std::s
         return out;
     }
 
-    const ControllerTrack &track = motion.controller_tracks[static_cast<std::size_t>(out.place.track)];
+    const ControllerTrackValue &track = motion.controller_tracks().at(static_cast<std::size_t>(out.place.track));
     SampledController value;
     sample_controller_track(motion, name, frame, &value);
-    out.has_key = !controller_keys_at(track, frame).empty();
+    out.has_key = track.keyframes.count_at(frame) != 0;
     out.value = value.offset;
     out.rotation = value.rotation;
     out.parent_bone = track.parent_bone;
@@ -1037,22 +918,23 @@ ControllerEditOutcome set_controller_value(InteractionContext &ctx, const std::s
         return out;
     };
 
-    if (ctx.scene == nullptr) {
-        return refuse(op + ": the interactive context carries no scene (ctx.scene == nullptr), so there is nothing"
+    if (ctx.edit == nullptr) {
+        return refuse(op + ": the interactive context carries no edit data (ctx.edit == nullptr), so there is nothing"
                            " to edit -- refusing instead of exiting 0 on an edit that never happened");
     }
-    if (ctx.active_model >= ctx.scene->models.size()) {
-        return refuse(op + ": model index " + std::to_string(ctx.active_model) + " is out of range: the scene has " +
-                      std::to_string(ctx.scene->models.size()) + " model instance(s)");
+    const ModelAsset *asset = the_asset_named(ctx, ctx.active_model);
+    const MotionValue *held_motion = the_motion_named(ctx, ctx.active_model);
+    if (asset == nullptr || held_motion == nullptr) {
+        return refuse(op + ": model index " + std::to_string(ctx.active_model) + " is out of range: the session has " +
+                      std::to_string(ctx.edit->models()) + " model(s)");
     }
-    ModelInstance &model = ctx.scene->models[ctx.active_model];
-    Motion &motion = model.motion;
-    out.place = locate_controller(model.skeleton(), motion, name);
+    const MotionValue &motion = *held_motion;
+    out.place = locate_controller(asset->skeleton, motion, name);
     if (out.place.kind == ControllerKind::Missing) {
-        return refuse(op + ": '" + name + "' is not a bone of model '" + model.name + "' (" +
-                      std::to_string(model.skeleton().bones.size()) + " bones: " + bone_name_list(model.skeleton()) +
+        return refuse(op + ": '" + name + "' is not a bone of model '" + asset->name + "' (" +
+                      std::to_string(asset->skeleton.bones.size()) + " bones: " + bone_name_list(asset->skeleton) +
                       ") and the motion holds no controller track under that name (" +
-                      std::to_string(motion.controller_tracks.size()) +
+                      std::to_string(motion.controller_tracks().size()) +
                       " controller track(s): " + controller_name_list(motion) +
                       "). A write never creates a controller track -- an empty shell nobody named is exactly what"
                       " this refuses; nothing was written");
@@ -1086,21 +968,19 @@ ControllerEditOutcome set_controller_value(InteractionContext &ctx, const std::s
             return out;
         }
         out.changed = bone.changed;
-        ControllerTrack shadow_before;
-        if (const ControllerTrack *shadow = find_controller_track(motion, name))
-            shadow_before = *shadow;
-        out.shadowed_dropped = drop_controller_track(motion, name);
-        if (out.shadowed_dropped && ctx.journal != nullptr) {
-            EditDelta delta;
-            delta.kind = EditDeltaKind::ControllerKeys;
-            delta.controller.model = ctx.active_model;
-            delta.controller.name = name;
-            delta.controller.had_track = true;
-            delta.controller.has_track = false;
-            delta.controller.parent_bone_before = shadow_before.parent_bone;
-            delta.controller.rest_before = shadow_before.rest;
-            delta.controller.keys_before = shadow_before.keyframes;
-            ctx.journal->record(delta);
+        //   One bone has one source: a controller track that carried the same name leaves the action in the same
+        //   call, and the write that drops it is a door of its own (see drop_the_controller_track_named).
+        const MotionValue *after_the_bone = ctx.edit->motion_of(ctx.active_model);
+        const ControllerTrackValue *shadow =
+            after_the_bone == nullptr ? nullptr : find_controller_track(*after_the_bone, name);
+        out.shadowed_dropped = shadow != nullptr;
+        if (out.shadowed_dropped) {
+            EditDelta dropped;
+            std::string drop_problem;
+            EditData next = drop_the_controller_track_named(*ctx.edit, ControllerTrackDrop{ctx.active_model, name},
+                                                            &dropped, &drop_problem);
+            if (drop_problem.empty())
+                ctx.writable_session.take_the_edit(std::move(next), dropped);
         }
         out.ok = true;
         out.note = op + ": '" + name + "' is a bone of this model, so its value lives in that bone's key -- frame " +
@@ -1117,67 +997,62 @@ ControllerEditOutcome set_controller_value(InteractionContext &ctx, const std::s
                            " and this operator never silently normalizes or substitutes one -- nothing was written");
     }
 
-    ControllerTrack &track = motion.controller_tracks[static_cast<std::size_t>(out.place.track)];
+    const ControllerTrackValue &track = motion.controller_tracks().at(static_cast<std::size_t>(out.place.track));
     SampledController sampled;
     sample_controller_track(motion, name, frame, &sampled);
-    const std::vector<std::size_t> at = controller_keys_at(track, frame);
-    if (at.size() >= 2) {
-        return refuse(op + ": the controller '" + name + "' has " + std::to_string(at.size()) + " keys at frame " +
+    const std::size_t at = track.keyframes.count_at(frame);
+    if (at >= 2) {
+        return refuse(op + ": the controller '" + name + "' has " + std::to_string(at) + " keys at frame " +
                       std::to_string(frame) +
                       ". The value at this frame is AMBIGUOUS (the reader would silently pick one of them), so this"
                       " operator refuses instead of picking for you -- nothing was written");
     }
-    out.had_key = !at.empty();
+    const std::string parent_bone = track.parent_bone;
+    const Vec3 rest = track.rest;
+    out.had_key = at != 0;
     ControllerKeyframe before_key;
+    ControllerKeyframe key;
     if (out.had_key) {
-        ControllerKeyframe &slot = track.keyframes[at[0]];
-        const ControllerKeyframe before = slot;
+        key = *track.keyframes.find(frame);
+        const ControllerKeyframe before = key;
         before_key = before;
         if (has_position)
-            slot.position = position;
+            key.position = position;
         if (has_rotation)
-            slot.rotation = rotation;
-        out.changed = (has_position && !same_vec3(before.position, slot.position)) ||
-                      (has_rotation && !same_vec4(before.rotation, slot.rotation));
+            key.rotation = rotation;
+        out.changed = (has_position && !same_vec3(before.position, key.position)) ||
+                      (has_rotation && !same_vec4(before.rotation, key.rotation));
     } else {
-        ControllerKeyframe key;
         key.frame = frame;
         key.position = has_position ? position : sampled.offset;
         key.rotation = has_rotation ? rotation : sampled.rotation;
-        track.keyframes.push_back(key);
         out.changed = true;
+    }
+    if (out.changed) {
+        ControllerKeyWrite write;
+        write.model = ctx.active_model;
+        write.name = name;
+        write.has_track = true;
+        write.parent_bone = parent_bone;
+        write.rest = rest;
+        write.frame = frame;
+        write.has_key = true;
+        write.key = key;
+        EditDelta made;
+        std::string problem;
+        std::size_t removed = 0;
+        EditData next = write_a_controller_key(*ctx.edit, write, &made, &removed, &problem);
+        if (!problem.empty())
+            return refuse(op + ": " + problem);
+        ctx.writable_session.take_the_edit(std::move(next), made);
     }
     out.has_key = true;
     out.ok = true;
     out.note = op + ": '" + name + "' is not a bone, so its value lives in its own track (parent bone '" +
-               (track.parent_bone.empty() ? std::string("(the world)") : track.parent_bone) + "') -- frame " +
+               (parent_bone.empty() ? std::string("(the world)") : parent_bone) + "') -- frame " +
                std::to_string(frame) + " had_key=" + (out.had_key ? "true" : "false") +
                " has_key=true changed=" + (out.changed ? "true" : "false") + "; the motion now holds " +
                std::to_string(motion.controller_keyframe_count()) + " controller key(s)";
-    if (out.changed && ctx.journal != nullptr) {
-        EditDelta delta;
-        delta.kind = EditDeltaKind::ControllerKeys;
-        delta.controller.model = ctx.active_model;
-        delta.controller.name = name;
-        delta.controller.had_track = true;
-        delta.controller.has_track = true;
-        delta.controller.parent_bone_before = track.parent_bone;
-        delta.controller.parent_bone_after = track.parent_bone;
-        delta.controller.rest_before = track.rest;
-        delta.controller.rest_after = track.rest;
-        delta.controller.frame = frame;
-        delta.controller.had_key = out.had_key;
-        delta.controller.has_key = true;
-        if (out.had_key)
-            delta.controller.before = before_key;
-        for (const ControllerKeyframe &key : track.keyframes) {
-            if (key.frame == frame) {
-                delta.controller.after = key;
-                break;
-            }
-        }
-        ctx.journal->record(delta);
-    }
     return out;
 }
 
@@ -1195,8 +1070,8 @@ std::string one_line_text_problem(const std::string &name) {
 
 }
 
-ControllerTrackCreate add_controller_track(Motion &motion, const std::string &name, const std::string &parent_bone,
-                                           const Vec3 &rest) {
+ControllerTrackCreate add_controller_track(const MotionValue &motion, const std::string &name,
+                                           const std::string &parent_bone, const Vec3 &rest) {
     ControllerTrackCreate out;
     const auto refuse = [&](const std::string &text) {
         out.ok = false;
@@ -1216,14 +1091,13 @@ ControllerTrackCreate add_controller_track(Motion &motion, const std::string &na
         return refuse("refusing to create the controller '" + name +
                       "': the motion already holds a controller track under that name. Creation is the generator's"
                       " path only, and it never rewrites a track somebody already holds");
-    ControllerTrack track;
+    ControllerTrackValue track;
     track.name = name;
     track.parent_bone = parent_bone;
     track.rest = rest;
-    motion.controller_tracks.push_back(track);
+    out.motion = the_motion_with_that_controller_track(motion, track);
     out.ok = true;
     out.created = true;
-    out.track = track;
     out.message = "add_controller_track: created the controller '" + name + "' (parent bone '" +
                   (parent_bone.empty() ? std::string("(the world)") : parent_bone) + "', captured position " +
                   std::to_string(static_cast<double>(rest.x)) + "," + std::to_string(static_cast<double>(rest.y)) +
@@ -1231,110 +1105,46 @@ ControllerTrackCreate add_controller_track(Motion &motion, const std::string &na
     return out;
 }
 
-bool apply_controller_key_restore(Scene &scene, const ControllerKeyRestore &restore, std::string &error) {
-    if (restore.model >= scene.models.size()) {
-        error = "the controller restore names model " + std::to_string(restore.model) + " but the scene holds " +
-                std::to_string(scene.models.size()) + " model instance(s)";
-        return false;
-    }
-    Motion &motion = scene.models[restore.model].motion;
-    std::size_t where = motion.controller_tracks.size();
-    for (std::size_t i = 0; i < motion.controller_tracks.size(); i++) {
-        if (motion.controller_tracks[i].name == restore.name) {
-            where = i;
-            break;
-        }
-    }
+MotionValue the_motion_with_the_controller_restore(const MotionValue &old, const ControllerKeyRestore &restore,
+                                                   bool *ok, std::string &error) {
+    if (ok != nullptr)
+        *ok = true;
+    MotionValue motion = old;
     if (!restore.track_present) {
-        if (where < motion.controller_tracks.size())
-            motion.controller_tracks.erase(motion.controller_tracks.begin() + static_cast<std::ptrdiff_t>(where));
-        return true;
+        motion = the_motion_without_the_controller_track_named(motion, restore.name);
+        return motion;
     }
-    if (where == motion.controller_tracks.size()) {
-        ControllerTrack track;
-        track.name = restore.name;
-        track.keyframes = restore.keys;
-        motion.controller_tracks.push_back(track);
-        where = motion.controller_tracks.size() - 1;
-    }
-    ControllerTrack &track = motion.controller_tracks[where];
+    const ControllerTrackValue *held = the_controller_track_named(motion, restore.name);
+    ControllerTrackValue track = held != nullptr ? *held : ControllerTrackValue{};
+    track.name = restore.name;
     track.parent_bone = restore.parent_bone;
     track.rest = restore.rest;
-    if (restore.frame < 0)
-        return true;
-    for (std::size_t i = 0; i < track.keyframes.size(); i++) {
-        if (track.keyframes[i].frame != restore.frame)
-            continue;
-        if (restore.record_present) {
-            track.keyframes[i] = restore.record;
-        } else {
-            track.keyframes.erase(track.keyframes.begin() + static_cast<std::ptrdiff_t>(i));
-        }
-        return true;
+    if (held == nullptr)
+        track.keyframes = PersistentKeyMap<ControllerKeyframe>::from_a_sequence(
+            restore.keys, the_frame_key_order<ControllerKeyframe>);
+    if (restore.frame >= 0) {
+        std::size_t removed = 0;
+        track.keyframes = restore.record_present ? track.keyframes.set(restore.frame, restore.record)
+                                                 : track.keyframes.erase(restore.frame, &removed);
     }
-    if (restore.record_present)
-        track.keyframes.push_back(restore.record);
-    return true;
+    motion = the_motion_with_that_controller_track(motion, track);
+    return motion;
 }
 
-namespace {
+namespace {}
 
-const IkTrack *find_ik_track(const Motion &motion, const std::string &bone) {
-    for (const IkTrack &track : motion.ik_tracks) {
-        if (track.bone_name == bone)
-            return &track;
-    }
-    return nullptr;
-}
-
-IkTrack *find_ik_track(Motion &motion, const std::string &bone) {
-    for (IkTrack &track : motion.ik_tracks) {
-        if (track.bone_name == bone)
-            return &track;
-    }
-    return nullptr;
-}
-
-std::vector<std::size_t> ik_keys_at(const IkTrack &track, FrameIndex frame) {
-    std::vector<std::size_t> out;
-    for (std::size_t i = 0; i < track.keyframes.size(); i++) {
-        if (track.keyframes[i].frame == frame)
-            out.push_back(i);
-    }
-    return out;
-}
-
-// 帧有序插进去：工程文件按这个顺序写盘，顺序变了「折两次 = 折一次」的字节就不等了。
-void insert_ik_key_in_frame_order(IkTrack &track, const IkKeyframe &key) {
-    std::size_t at = track.keyframes.size();
-    for (std::size_t i = 0; i < track.keyframes.size(); i++) {
-        if (track.keyframes[i].frame > key.frame) {
-            at = i;
-            break;
-        }
-    }
-    track.keyframes.insert(track.keyframes.begin() + static_cast<std::ptrdiff_t>(at), key);
-}
-
-}
-
-IkSwitchReading read_ik_switch(const ModelInstance &model, const std::string &bone, FrameIndex frame) {
+IkSwitchReading read_ik_switch(const ModelAsset &asset, const MotionValue &motion, const std::string &bone,
+                               FrameIndex frame) {
     IkSwitchReading out;
     out.bone = bone;
     out.frame = frame;
-    const BoneIndex index = model.skeleton().find(bone);
+    const BoneIndex index = asset.skeleton.find(bone);
     out.bone_found = index >= 0;
-    out.is_ik_bone = index >= 0 && model.skeleton().bones[static_cast<std::size_t>(index)].ik.enabled;
-    if (const IkTrack *track = find_ik_track(model.motion, bone)) {
-        for (const IkKeyframe &key : track->keyframes) {
-            if (key.frame == frame) {
-                out.has_key = true;
-                break;
-            }
-        }
-    }
+    out.is_ik_bone = index >= 0 && asset.skeleton.bones[static_cast<std::size_t>(index)].ik.enabled;
+    if (const IkTrackValue *track = the_ik_track_named(motion, bone))
+        out.has_key = track->keyframes.count_at(frame) != 0;
     if (index >= 0) {
-        MotionSampler sampler(model);
+        MotionSampler sampler(asset, motion);
         SampledMotion sampled;
         sampler.sample(frame, sampled);
         out.enabled = ik_switch_on(sampled, index);
@@ -1369,45 +1179,46 @@ IkSwitchEditOutcome set_ik_switch(InteractionContext &ctx, const std::string &bo
     };
     out.frame = frame;
 
-    if (ctx.scene == nullptr) {
-        return refuse(op + ": the interactive context carries no scene (ctx.scene == nullptr), so there is nothing to"
-                           " write -- refusing instead of exiting 0 on an edit that never happened");
+    if (ctx.edit == nullptr) {
+        return refuse(op +
+                      ": the interactive context carries no edit data (ctx.edit == nullptr), so there is nothing to"
+                      " write -- refusing instead of exiting 0 on an edit that never happened");
     }
-    if (ctx.active_model >= ctx.scene->models.size()) {
-        return refuse(op + ": model index " + std::to_string(ctx.active_model) + " is out of range: the scene has " +
-                      std::to_string(ctx.scene->models.size()) + " model instance(s)");
+    const ModelAsset *asset = the_asset_named(ctx, ctx.active_model);
+    const MotionValue *held_motion = the_motion_named(ctx, ctx.active_model);
+    if (asset == nullptr || held_motion == nullptr) {
+        return refuse(op + ": model index " + std::to_string(ctx.active_model) + " is out of range: the session has " +
+                      std::to_string(ctx.edit->models()) + " model(s)");
     }
-    ModelInstance &model = ctx.scene->models[ctx.active_model];
-    const BoneIndex index = model.skeleton().find(bone);
+    const BoneIndex index = asset->skeleton.find(bone);
     if (index < 0) {
-        return refuse(op + ": bone '" + bone + "' is not in model '" + model.name + "' (" +
-                      std::to_string(model.skeleton().bones.size()) + " bones: " + bone_name_list(model.skeleton()) +
+        return refuse(op + ": bone '" + bone + "' is not in model '" + asset->name + "' (" +
+                      std::to_string(asset->skeleton.bones.size()) + " bones: " + bone_name_list(asset->skeleton) +
                       "); refusing instead of writing a switch nothing can reach (VMD tracks are matched by name)");
     }
-    if (!model.skeleton().bones[static_cast<std::size_t>(index)].ik.enabled) {
+    if (!asset->skeleton.bones[static_cast<std::size_t>(index)].ik.enabled) {
         return refuse(op + ": '" + bone +
                       "' carries no IK in this model, so a switch record for it would say nothing"
                       " -- this writer writes the model's own IK switches only; nothing was written");
     }
-    Motion &motion = model.motion;
+    const MotionValue &motion = *held_motion;
     if (const std::string outside = refused_frame_text(op, frame); !outside.empty())
         return refuse(outside);
 
-    IkTrack *track = find_ik_track(motion, bone);
-    std::vector<std::size_t> at;
-    if (track != nullptr)
-        at = ik_keys_at(*track, frame);
-    if (at.size() >= 2) {
-        return refuse(op + ": '" + bone + "' has " + std::to_string(at.size()) + " switch records at frame " +
+    const IkTrackValue *track = the_ik_track_named(motion, bone);
+    const std::size_t at = track != nullptr ? track->keyframes.count_at(frame) : 0;
+    if (at >= 2) {
+        return refuse(op + ": '" + bone + "' has " + std::to_string(at) + " switch records at frame " +
                       std::to_string(frame) +
-                      ". The state at this frame is AMBIGUOUS (the sampler silently picks the later one), so this"
-                      " operator refuses instead of picking for you -- nothing was written");
+                      ". The state at this frame is AMBIGUOUS (the sampler takes the frame's first record in canonical"
+                      " order), so this operator refuses instead of picking for you -- nothing was written");
     }
 
-    if (!at.empty()) {
-        IkKeyframe &key = track->keyframes[at[0]];
-        const IkKeyframe before = key;
-        key.enabled = enabled;
+    IkKeyframe key;
+    key.frame = frame;
+    key.enabled = enabled;
+    if (at != 0) {
+        const IkKeyframe before = *track->keyframes.find(frame);
         out.had_key = true;
         out.has_key = true;
         out.changed = before.enabled != enabled;
@@ -1422,86 +1233,67 @@ IkSwitchEditOutcome set_ik_switch(InteractionContext &ctx, const std::string &bo
         out.delta.ik_switch.before = before;
         out.delta.ik_switch.after = key;
     } else {
-        const bool track_created = track == nullptr;
-        if (track == nullptr) {
-            motion.ik_tracks.push_back(IkTrack{});
-            motion.ik_tracks.back().bone_name = bone;
-            track = &motion.ik_tracks.back();
-        }
-        IkKeyframe key;
-        key.frame = frame;
-        key.enabled = enabled;
-        insert_ik_key_in_frame_order(*track, key);
         out.had_key = false;
         out.has_key = true;
         out.changed = true;
-        out.track_created = track_created;
+        out.track_created = track == nullptr;
         out.ok = true;
         out.delta.kind = EditDeltaKind::IkSwitch;
         out.delta.ik_switch.model = ctx.active_model;
         out.delta.ik_switch.bone = bone;
         out.delta.ik_switch.frame = frame;
-        out.delta.ik_switch.track_created = track_created;
+        out.delta.ik_switch.track_created = out.track_created;
         out.delta.ik_switch.had_key = false;
         out.delta.ik_switch.has_key = true;
         out.delta.ik_switch.before = IkKeyframe{};
         out.delta.ik_switch.after = key;
     }
+    if (out.changed) {
+        IkSwitchWrite write;
+        write.model = ctx.active_model;
+        write.bone = bone;
+        write.frame = frame;
+        write.has_key = true;
+        write.key = key;
+        EditDelta made;
+        std::string problem;
+        std::size_t removed = 0;
+        EditData next = write_an_ik_switch(*ctx.edit, write, &made, &removed, &problem);
+        if (!problem.empty())
+            return refuse(op + ": " + problem);
+        ctx.writable_session.take_the_edit(std::move(next), made);
+    }
     out.note = op + ": '" + bone + "' frame " + std::to_string(frame) + " is now " + (enabled ? "ON" : "OFF") +
                " (had_key=" + (out.had_key ? "true" : "false") + " changed=" + (out.changed ? "true" : "false") + ", " +
-               std::to_string(motion.ik_tracks.size()) + " IK switch track(s) in this motion)";
-    if (out.changed && ctx.journal != nullptr)
-        ctx.journal->record(out.delta);
+               std::to_string(motion.ik_tracks().size()) + " IK switch track(s) in this motion)";
     return out;
 }
 
-bool apply_ik_switch_restore(Scene &scene, const IkSwitchRestore &restore, std::string &error) {
-    if (restore.model >= scene.models.size()) {
-        error = "the IK switch restore names model " + std::to_string(restore.model) + " but the scene holds " +
-                std::to_string(scene.models.size()) + " model instance(s)";
-        return false;
-    }
+MotionValue the_motion_with_the_ik_switch_restore(const MotionValue &old, const IkSwitchRestore &restore, bool *ok,
+                                                  std::string &error) {
+    if (ok != nullptr)
+        *ok = true;
     if (restore.record_present && restore.record.frame != restore.frame) {
+        if (ok != nullptr)
+            *ok = false;
         error = "the IK switch restore contradicts itself: record_present=true but the record's own frame is " +
                 std::to_string(restore.record.frame) + " while this restore targets frame " +
                 std::to_string(restore.frame) + " -- refusing instead of guessing which of the two is meant";
-        return false;
+        return old;
     }
-    Motion &motion = scene.models[restore.model].motion;
-    if (restore.record_present) {
-        IkTrack *track = find_ik_track(motion, restore.bone);
-        if (track == nullptr) {
-            motion.ik_tracks.push_back(IkTrack{});
-            motion.ik_tracks.back().bone_name = restore.bone;
-            track = &motion.ik_tracks.back();
-        }
-        for (IkKeyframe &key : track->keyframes) {
-            if (key.frame == restore.frame) {
-                key = restore.record;
-                return true;
-            }
-        }
-        insert_ik_key_in_frame_order(*track, restore.record);
-        return true;
-    }
-    IkTrack *track = find_ik_track(motion, restore.bone);
-    if (track == nullptr)
-        return true;
-    for (std::size_t i = 0; i < track->keyframes.size(); i++) {
-        if (track->keyframes[i].frame != restore.frame)
-            continue;
-        track->keyframes.erase(track->keyframes.begin() + static_cast<std::ptrdiff_t>(i));
-        break;
-    }
-    if (!restore.drop_track_if_empty || !track->keyframes.empty())
-        return true;
-    for (std::size_t i = 0; i < motion.ik_tracks.size(); i++) {
-        if (&motion.ik_tracks[i] != track)
-            continue;
-        motion.ik_tracks.erase(motion.ik_tracks.begin() + static_cast<std::ptrdiff_t>(i));
-        break;
-    }
-    return true;
+    MotionValue motion = old;
+    const IkTrackValue *track = the_ik_track_named(motion, restore.bone);
+    if (track == nullptr && !restore.record_present)
+        return motion;
+    std::size_t removed = 0;
+    motion = the_motion_with_an_ik_key(motion, restore.bone, restore.frame, restore.record, restore.record_present,
+                                       &removed);
+    if (restore.record_present || !restore.drop_track_if_empty)
+        return motion;
+    track = the_ik_track_named(motion, restore.bone);
+    if (track != nullptr && track->keyframes.empty())
+        motion = the_motion_without_the_ik_track_named(motion, restore.bone);
+    return motion;
 }
 
 }

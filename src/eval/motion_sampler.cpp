@@ -92,130 +92,77 @@ template <typename Keys> KeySpan locate_span_by_scan(const Keys &keys, FrameInde
     return span;
 }
 
-template <typename Keys> TrackKeyIndex build_key_index(const Keys &keys) {
-    TrackKeyIndex index;
-    index.table = static_cast<const void *>(keys.data());
-    index.ordered.resize(keys.size());
-    for (std::size_t i = 0; i < keys.size(); i++) {
-        index.ordered[i] = std::make_pair(keys[i].frame, static_cast<std::uint32_t>(i));
-    }
-    std::sort(index.ordered.begin(), index.ordered.end());
-    return index;
 }
 
-KeySpan locate_span(const TrackKeyIndex &index, FrameIndex frame) {
-    KeySpan span;
-    const std::size_t size = index.ordered.size();
-    if (size == 0)
-        return span;
-    std::size_t lo = 0;
-    std::size_t hi = size;
-    while (lo < hi) {
-        const std::size_t mid = lo + (hi - lo) / 2;
-        if (index.ordered[mid].first <= frame) {
-            lo = mid + 1;
-        } else {
-            hi = mid;
-        }
-    }
-    span.first = index.ordered.front().second;
-    if (lo > 0) {
-        span.has_left = true;
-        span.left = index.ordered[lo - 1].second;
-    }
-    if (lo < size) {
-        span.has_right = true;
-        span.right = index.ordered[lo].second;
-    }
-    return span;
-}
+MotionSampler::MotionSampler(const ModelAsset &asset, const MotionValue &motion) : asset_(asset), motion_(motion) {
 
-template <typename Keys> KeySpan locate_span_in(const TrackKeyIndex &index, const Keys &keys, FrameIndex frame) {
-    if (index.table == static_cast<const void *>(keys.data()) && index.ordered.size() == keys.size()) {
-        return locate_span(index, frame);
-    }
-    return locate_span_by_scan(keys, frame);
-}
-
-}
-
-MotionSampler::MotionSampler(const ModelInstance &model) : model_(model) {
-    const Motion &motion = model.motion;
-
-    bone_track_bone_.reserve(motion.bone_tracks.size());
-    bone_track_index_.reserve(motion.bone_tracks.size());
-    for (const BoneTrack &track : motion.bone_tracks) {
-        const BoneIndex bone = model.skeleton().find(track.bone_name);
+    bone_track_bone_.reserve(motion.bone_tracks().size());
+    motion.bone_tracks().for_each([this](const BoneTrackValue &track) {
+        const BoneIndex bone = asset_.skeleton.find(track.bone_name);
         bone_track_bone_.push_back(bone);
-        bone_track_index_.push_back(build_key_index(track.keyframes));
         if (bone < 0) {
             stats_.bone_tracks_unmatched++;
         } else if (!track.keyframes.empty()) {
             stats_.driven_bones++;
         }
-    }
-    stats_.bone_tracks = motion.bone_tracks.size();
+    });
+    stats_.bone_tracks = motion.bone_tracks().size();
 
-    morph_track_morph_.reserve(motion.morph_tracks.size());
-    morph_track_index_.reserve(motion.morph_tracks.size());
-    for (const MorphTrack &track : motion.morph_tracks) {
+    morph_track_morph_.reserve(motion.morph_tracks().size());
+    motion.morph_tracks().for_each([this](const MorphTrackValue &track) {
         int index = -1;
-        for (std::size_t i = 0; i < model.morphs().size(); i++) {
-            if (model.morphs()[i].name == track.morph_name) {
+        for (std::size_t i = 0; i < asset_.morphs.size(); i++) {
+            if (asset_.morphs[i].name == track.morph_name) {
                 index = static_cast<int>(i);
                 break;
             }
         }
         morph_track_morph_.push_back(index);
-        morph_track_index_.push_back(build_key_index(track.keyframes));
         if (index < 0)
             stats_.morph_tracks_unmatched++;
-    }
-    stats_.morph_tracks = motion.morph_tracks.size();
+    });
+    stats_.morph_tracks = motion.morph_tracks().size();
 
-    ik_track_bone_.reserve(motion.ik_tracks.size());
-    ik_track_index_.reserve(motion.ik_tracks.size());
-    for (const IkTrack &track : motion.ik_tracks) {
-        const BoneIndex bone = model.skeleton().find(track.bone_name);
+    ik_track_bone_.reserve(motion.ik_tracks().size());
+    motion.ik_tracks().for_each([this](const IkTrackValue &track) {
+        const BoneIndex bone = asset_.skeleton.find(track.bone_name);
         ik_track_bone_.push_back(bone);
-        ik_track_index_.push_back(build_key_index(track.keyframes));
         if (bone < 0)
             stats_.ik_tracks_unmatched++;
-    }
-    stats_.ik_tracks = motion.ik_tracks.size();
+    });
+    stats_.ik_tracks = motion.ik_tracks().size();
 }
 
 void MotionSampler::sample(FrameIndex frame, SampledMotion &out) const {
-    out.resize(model_);
-    const Motion &motion = model_.motion;
+    out.resize(asset_);
+    const MotionValue &motion = motion_;
 
-    for (std::size_t t = 0; t < motion.bone_tracks.size(); t++) {
-        const BoneIndex bone = bone_track_bone_[t];
+    std::size_t bone_at = 0;
+    motion.bone_tracks().for_each([&](const BoneTrackValue &track) {
+        const BoneIndex bone = bone_track_bone_[bone_at++];
         if (bone < 0)
-            continue;
-        const std::vector<BoneKeyframe> &keys = motion.bone_tracks[t].keyframes;
-        if (keys.empty())
-            continue;
+            return;
+        const KeyNeighbourhoodOf<BoneKeyframe> near = track.keyframes.neighbourhood_of(frame);
+        if (near.first == nullptr)
+            return;
 
         SampledBoneMotion &dst = out.bones[static_cast<std::size_t>(bone)];
         dst.has_keys = true;
-
-        const KeySpan span = locate_span_in(bone_track_index_[t], keys, frame);
-        if (!span.has_left) {
-            dst.translate = keys[span.first].translation;
-            dst.rotate = quat_normalize(Quat{keys[span.first].rotation.x, keys[span.first].rotation.y,
-                                             keys[span.first].rotation.z, keys[span.first].rotation.w});
-            continue;
+        if (near.at_or_before == nullptr) {
+            dst.translate = near.first->translation;
+            dst.rotate = quat_normalize(
+                Quat{near.first->rotation.x, near.first->rotation.y, near.first->rotation.z, near.first->rotation.w});
+            return;
         }
-        if (!span.has_right) {
-            dst.translate = keys[span.left].translation;
-            dst.rotate = quat_normalize(Quat{keys[span.left].rotation.x, keys[span.left].rotation.y,
-                                             keys[span.left].rotation.z, keys[span.left].rotation.w});
-            continue;
+        if (near.after == nullptr) {
+            dst.translate = near.at_or_before->translation;
+            dst.rotate = quat_normalize(Quat{near.at_or_before->rotation.x, near.at_or_before->rotation.y,
+                                             near.at_or_before->rotation.z, near.at_or_before->rotation.w});
+            return;
         }
 
-        const BoneKeyframe &k0 = keys[span.left];
-        const BoneKeyframe &k1 = keys[span.right];
+        const BoneKeyframe &k0 = *near.at_or_before;
+        const BoneKeyframe &k1 = *near.after;
         const float range = static_cast<float>(k1.frame - k0.frame);
         const float time = range > 0.0f ? (static_cast<float>(frame) - static_cast<float>(k0.frame)) / range : 0.0f;
         const float yx = vmd_bezier_eval(k1.ix, time);
@@ -230,44 +177,43 @@ void MotionSampler::sample(FrameIndex frame, SampledMotion &out) const {
         const Quat q0 = quat_normalize(Quat{k0.rotation.x, k0.rotation.y, k0.rotation.z, k0.rotation.w});
         const Quat q1 = quat_normalize(Quat{k1.rotation.x, k1.rotation.y, k1.rotation.z, k1.rotation.w});
         dst.rotate = quat_slerp(q0, q1, yr);
-    }
+    });
 
-    for (std::size_t t = 0; t < motion.morph_tracks.size(); t++) {
-        const int morph = morph_track_morph_[t];
+    std::size_t morph_at = 0;
+    motion.morph_tracks().for_each([&](const MorphTrackValue &track) {
+        const int morph = morph_track_morph_[morph_at++];
         if (morph < 0)
-            continue;
-        const std::vector<MorphKeyframe> &keys = motion.morph_tracks[t].keyframes;
-        if (keys.empty())
-            continue;
+            return;
+        const KeyNeighbourhoodOf<MorphKeyframe> near = track.keyframes.neighbourhood_of(frame);
+        if (near.first == nullptr)
+            return;
 
-        const KeySpan span = locate_span_in(morph_track_index_[t], keys, frame);
         float weight = 0.0f;
-        if (!span.has_left) {
-            weight = keys[span.first].weight;
-        } else if (!span.has_right) {
-            weight = keys[span.left].weight;
+        if (near.at_or_before == nullptr) {
+            weight = near.first->weight;
+        } else if (near.after == nullptr) {
+            weight = near.at_or_before->weight;
         } else {
-            const MorphKeyframe &k0 = keys[span.left];
-            const MorphKeyframe &k1 = keys[span.right];
+            const MorphKeyframe &k0 = *near.at_or_before;
+            const MorphKeyframe &k1 = *near.after;
             const float range = static_cast<float>(k1.frame - k0.frame);
             const float time = range > 0.0f ? (static_cast<float>(frame) - static_cast<float>(k0.frame)) / range : 0.0f;
             weight = k0.weight + (k1.weight - k0.weight) * time;
         }
         out.morph_weights[static_cast<std::size_t>(morph)] = weight;
-    }
+    });
 
-    for (std::size_t t = 0; t < motion.ik_tracks.size(); t++) {
-        const BoneIndex bone = ik_track_bone_[t];
+    std::size_t ik_at = 0;
+    motion.ik_tracks().for_each([&](const IkTrackValue &track) {
+        const BoneIndex bone = ik_track_bone_[ik_at++];
         if (bone < 0)
-            continue;
-        const std::vector<IkKeyframe> &keys = motion.ik_tracks[t].keyframes;
-        if (keys.empty())
-            continue;
-
-        const KeySpan span = locate_span_in(ik_track_index_[t], keys, frame);
-        const bool enabled = span.has_left ? keys[span.left].enabled : keys[span.first].enabled;
+            return;
+        const KeyNeighbourhoodOf<IkKeyframe> near = track.keyframes.neighbourhood_of(frame);
+        if (near.first == nullptr)
+            return;
+        const bool enabled = near.at_or_before != nullptr ? near.at_or_before->enabled : near.first->enabled;
         out.ik_enabled[static_cast<std::size_t>(bone)] = enabled ? 1 : 0;
-    }
+    });
 }
 
 SampledCamera sample_camera(const std::vector<CameraKeyframe> &keys, FrameIndex frame) {
@@ -333,32 +279,28 @@ bool ik_switch_on(const SampledMotion &sampled, BoneIndex ik_bone) {
     return sampled.ik_enabled[static_cast<std::size_t>(ik_bone)] != 0;
 }
 
-const ControllerTrack *find_controller_track(const Motion &motion, const std::string &name) {
-    for (const ControllerTrack &track : motion.controller_tracks) {
-        if (track.name == name)
-            return &track;
-    }
-    return nullptr;
+const ControllerTrackValue *find_controller_track(const MotionValue &motion, const std::string &name) {
+    return the_controller_track_named(motion, name);
 }
 
-bool sample_controller_track(const Motion &motion, const std::string &name, FrameIndex frame, SampledController *out) {
+bool sample_controller_track(const MotionValue &motion, const std::string &name, FrameIndex frame,
+                             SampledController *out) {
     *out = SampledController{};
-    const ControllerTrack *track = find_controller_track(motion, name);
+    const ControllerTrackValue *track = find_controller_track(motion, name);
     if (track == nullptr)
         return false;
-    const std::vector<ControllerKeyframe> &keys = track->keyframes;
-    if (keys.empty())
+    const KeyNeighbourhoodOf<ControllerKeyframe> near = track->keyframes.neighbourhood_of(frame);
+    if (near.first == nullptr)
         return true;
     out->has_keys = true;
-    const KeySpan span = locate_span_by_scan(keys, frame);
-    if (!span.has_left || !span.has_right) {
-        const ControllerKeyframe &key = keys[span.has_left ? span.left : span.first];
+    if (near.at_or_before == nullptr || near.after == nullptr) {
+        const ControllerKeyframe &key = near.at_or_before != nullptr ? *near.at_or_before : *near.first;
         out->offset = key.position;
         out->rotation = key.rotation;
         return true;
     }
-    const ControllerKeyframe &k0 = keys[span.left];
-    const ControllerKeyframe &k1 = keys[span.right];
+    const ControllerKeyframe &k0 = *near.at_or_before;
+    const ControllerKeyframe &k1 = *near.after;
     const float range = static_cast<float>(k1.frame - k0.frame);
     const float time = range > 0.0f ? (static_cast<float>(frame) - static_cast<float>(k0.frame)) / range : 0.0f;
     out->offset = Vec3{k0.position.x + (k1.position.x - k0.position.x) * time,
@@ -371,7 +313,7 @@ bool sample_controller_track(const Motion &motion, const std::string &name, Fram
     return true;
 }
 
-ControllerWorld controller_in_world(const ControllerTrack &track, const SampledController &value,
+ControllerWorld controller_in_world(const ControllerTrackValue &track, const SampledController &value,
                                     const Mat4 &parent_world) {
     ControllerWorld out;
     out.position = mat4_transform_point(parent_world, track.rest + value.offset);

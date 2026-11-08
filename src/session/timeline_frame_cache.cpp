@@ -17,7 +17,7 @@ FrameCacheBeatKey TimelineSession::the_frame_cache_beat_key(FrameIndex frame) co
     beat.start_frame = request_.start_frame;
     beat.preview = world_start_point_text(world_policy_.start());
     beat.sequence = session_sequence_;
-    beat.edit_version = edit_version();
+    beat.edit_version = edit_.identity();
     beat.models = the_model_keys_of_this_beat();
     return beat;
 }
@@ -26,7 +26,7 @@ bool TimelineSession::the_frame_is_cached(FrameIndex frame) const {
     const FrameCacheEntry *entry = frame_cache_.find(static_cast<FrameIndex>(frame));
     if (entry == nullptr)
         return false;
-    if (evaluator_ == nullptr || entry->evaluation.size() != scene_.models.size())
+    if (evaluator_ == nullptr || entry->evaluation.size() != edit_.models())
         return false;
     return the_entry_still_answers(*entry, the_frame_cache_beat_key(frame), world_results_stale_);
 }
@@ -52,7 +52,8 @@ std::string TimelineSession::the_world_and_the_cursor_text() const {
 bool TimelineSession::hold_the_cached_frame(const FrameCacheEntry &entry) {
     if (evaluator_ == nullptr)
         return false;
-    if (!evaluator_->hold_the_frame(scene_, entry.evaluation, entry.poses, entry.state.frame))
+    if (!evaluator_->hold_the_frame(evaluation_model_sources_of(edit_, assets_), poses_, entry.evaluation,
+                                    entry.poses, entry.state.frame))
         return false;
     the_channel_is_behind_the_picture_ = false;
     return true;
@@ -73,20 +74,21 @@ void TimelineSession::remember_the_frame_in_the_cache(FrameIndex frame, const Ti
         one.skinned_positions.clear();
         one.skinned_normals.clear();
     }
-    entry.poses.reserve(scene_.models.size());
-    for (const ModelInstance &model : scene_.models)
-        entry.poses.push_back(model.pose);
+    entry.poses.reserve(poses_.size());
+    for (std::size_t at = 0; at < poses_.size(); at++)
+        entry.poses.push_back(poses_.at(at));
     entry.model_keys = the_model_keys_of_this_beat();
     frame_cache_.remember(std::move(entry));
 }
 
 std::vector<FrameCacheModelKey> TimelineSession::the_model_keys_of_this_beat() const {
     std::vector<FrameCacheModelKey> keys;
-    keys.reserve(scene_.models.size());
-    for (std::size_t at = 0; at < scene_.models.size(); at++) {
+    keys.reserve(edit_.models());
+    for (std::size_t at = 0; at < edit_.models(); at++) {
+        const ModelValue *model = edit_.model_at(at);
         FrameCacheModelKey key;
-        key.identity = scene_.models[at].identity;
-        key.edit_version = at < model_edit_versions_.size() ? model_edit_versions_[at] : 0;
+        key.identity = model == nullptr ? 0 : model->model_identity();
+        key.edit_version = model == nullptr ? Identity{} : model->identity();
         keys.push_back(key);
     }
     return keys;
@@ -104,16 +106,20 @@ void TimelineSession::count_the_models_the_cache_invalidated(FrameIndex frame, c
 std::vector<long long> TimelineSession::cache_hits_by_model(std::vector<std::string> *log) const {
     (void)log;
     std::vector<long long> rows;
-    for (const ModelInstance &model : scene_.models)
-        rows.push_back(frame_cache_.hits_of(model.identity));
+    for (std::size_t at = 0; at < edit_.models(); at++) {
+        const ModelValue *model = edit_.model_at(at);
+        rows.push_back(frame_cache_.hits_of(model == nullptr ? 0 : model->model_identity()));
+    }
     return rows;
 }
 
 std::vector<long long> TimelineSession::cache_invalidations_by_model(std::vector<std::string> *log) const {
     (void)log;
     std::vector<long long> rows;
-    for (const ModelInstance &model : scene_.models)
-        rows.push_back(frame_cache_.invalidations_of(model.identity));
+    for (std::size_t at = 0; at < edit_.models(); at++) {
+        const ModelValue *model = edit_.model_at(at);
+        rows.push_back(frame_cache_.invalidations_of(model == nullptr ? 0 : model->model_identity()));
+    }
     return rows;
 }
 

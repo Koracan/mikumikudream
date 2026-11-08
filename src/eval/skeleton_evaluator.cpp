@@ -2,6 +2,7 @@
 
 #include "core/env.h"
 #include "core/instance_transform.h"
+#include "core/physics_model_sources.h"
 #include "eval/append_source.h"
 #include "eval/skinning.h"
 #include "physics/physics_inputs.h"
@@ -102,9 +103,10 @@ Vec3 world_axis_to_parent(const Mat4 &parent_world, const Vec3 &axis_world) {
 }
 
 struct Runtime {
-    ModelInstance &model;
+    const ModelAsset &asset;
     const DeformSkeleton &skeleton;
     std::size_t model_index = 0;
+    PoseChannel &pose;
     std::size_t bone_count = 0;
 
     std::vector<BoneIndex> parent;
@@ -141,8 +143,8 @@ struct Runtime {
     bool the_fk_pass_built_this_state = false;
     bool the_gesture_is_in_this_state = false;
 
-    Runtime(std::size_t index, ModelInstance &instance, MotionSampler &sampler_in)
-        : model(instance), skeleton(instance.skeleton()), model_index(index), sampler(sampler_in) {
+    Runtime(std::size_t index, const ModelAsset &asset_in, PoseChannel &pose_in, MotionSampler &sampler_in)
+        : asset(asset_in), skeleton(asset_in.skeleton), model_index(index), pose(pose_in), sampler(sampler_in) {
         build();
     }
 
@@ -251,8 +253,8 @@ struct Runtime {
             for (const GestureOverrideMorph &entry : candidate.morphs) {
                 if (!entry.holds())
                     continue;
-                for (std::size_t m = 0; m < model.morphs().size(); m++) {
-                    if (model.morphs()[m].name == entry.name) {
+                for (std::size_t m = 0; m < asset.morphs.size(); m++) {
+                    if (asset.morphs[m].name == entry.name) {
                         morph_weights[m] = entry.weight;
                         break;
                     }
@@ -284,11 +286,11 @@ struct Runtime {
     }
 
     void apply_morphs() {
-        for (std::size_t m = 0; m < model.morphs().size(); m++) {
+        for (std::size_t m = 0; m < asset.morphs.size(); m++) {
             const float weight = morph_weights[m];
             if (weight == 0.0f)
                 continue;
-            const Morph &morph = model.morphs()[m];
+            const Morph &morph = asset.morphs[m];
             if (morph.type == MorphType::Group) {
                 for (const MorphGroupOffset &group : morph.groups) {
                     if (group.morph < 0 || static_cast<std::size_t>(group.morph) >= morph_weights.size())
@@ -352,7 +354,7 @@ struct Runtime {
             st.world = mat4_mul(parent_world, st.local);
         } else {
             Mat4 travel;
-            const bool travelled = the_pose_travelled(i, model.pose.bones[i], &travel);
+            const bool travelled = the_pose_travelled(i, pose.bones[i], &travel);
             if (st.physics_position) {
                 st.world = travelled ? mat4_mul(travel, st.physics_world) : st.physics_world;
             } else {
@@ -577,7 +579,7 @@ struct Runtime {
     }
 
     void publish_pose(FrameIndex frame) {
-        PoseChannel &channel = model.pose;
+        PoseChannel &channel = pose;
         channel.bones.resize(bone_count);
         for (std::size_t i = 0; i < bone_count; i++) {
             BonePoseSample &sample = channel.bones[i];
@@ -594,7 +596,7 @@ struct Runtime {
 
     long long apply_physics_pose() {
         world_writes = 0;
-        const PoseChannel &channel = model.pose;
+        const PoseChannel &channel = pose;
         if (!channel.aligned(bone_count))
             return world_writes;
         bool any = false;
@@ -632,9 +634,9 @@ struct Runtime {
     }
 
     //   交出去的这份姿态与上一份逐位相同吗：同一个循环里顺手判，不为它再走一遍、也不留第二份姿态。
-    void collect(std::vector<BonePose> &out, bool *moved) const {
-        const bool identity = instance_transform_is_identity(model.transform);
-        const Mat4 instance = identity ? Mat4{} : mat4_from_instance_transform(model.transform);
+    void collect(const InstanceTransform &transform, std::vector<BonePose> &out, bool *moved) const {
+        const bool identity = instance_transform_is_identity(transform);
+        const Mat4 instance = identity ? Mat4{} : mat4_from_instance_transform(transform);
         out.resize(bone_count);
         for (std::size_t i = 0; i < bone_count; i++) {
             const BonePose before = moved != nullptr ? out[i] : BonePose{};
@@ -656,15 +658,20 @@ struct Runtime {
     }
 };
 
-//   One model's slot: the runtime built for it, and the model it was built on. The identity is the same
-//   pointer and bone count the batch state used to ask about all models at once -- asked about this one.
+//   One model's slot: the runtime built for it, the model it was built on, and the pose row it writes into.
+//   The identity is the same pointers and bone count the batch state used to ask about all models at once --
+//   asked about this one.
 struct Slot {
     std::unique_ptr<Runtime> runtime;
-    const ModelInstance *model = nullptr;
+    const ModelAsset *asset = nullptr;
+    const PoseChannel *pose = nullptr;
     std::size_t bone_count = 0;
 
-    bool holds(const ModelInstance &instance) const {
-        return runtime != nullptr && model == &instance && bone_count == instance.skeleton().bones.size();
+    //   Whether this state is still the state of that model and that pose row: the asset is the one the bone table
+    //   was built from, and the row is the one the pose is published into.
+    bool holds(const EvaluationModelSource &source, const PoseChannel &channel) const {
+        return runtime != nullptr && asset == source.asset && pose == &channel &&
+               bone_count == source.asset->skeleton.bones.size();
     }
 };
 
@@ -686,8 +693,8 @@ bool the_gesture_reaches_the_fk_pass(const GestureOverride &gesture, std::size_t
 
 //   Whether this beat's physics wrote this model back at all: the pose channel carries a driven sample for the
 //   bones the bodies of this model moved.
-bool a_bone_of_this_model_was_written_back(const ModelInstance &model) {
-    for (const BonePoseSample &sample : model.pose.bones) {
+bool a_bone_of_this_model_was_written_back(const PoseChannel &channel) {
+    for (const BonePoseSample &sample : channel.bones) {
         if (sample.physics_driven)
             return true;
     }
@@ -697,12 +704,12 @@ bool a_bone_of_this_model_was_written_back(const ModelInstance &model) {
 //   One model's pose, published into the row that model owns. The 'compare' half answers "is this the same
 //   pose this model handed out before": it reads that row's previous bytes, so the two arms of the answer
 //   stay in the row and no second copy of a pose exists.
-void collect_one(std::size_t index, Slot &slot, ModelEvaluation *out, bool compare, bool everything_is_new,
-                 bool *moved) {
+void collect_one(std::size_t index, Slot &slot, const EvaluationModelSource &source, ModelEvaluation *out, bool compare,
+                 bool everything_is_new, bool *moved) {
     Runtime &runtime = *slot.runtime;
     out->model_index = index;
     bool this_model_moved = everything_is_new;
-    runtime.collect(out->bones, compare ? &this_model_moved : nullptr);
+    runtime.collect(source.transform, out->bones, compare ? &this_model_moved : nullptr);
     if (!compare) {
         out->morph_weights = runtime.morph_weights;
     } else if (out->morph_weights != runtime.morph_weights) {
@@ -727,15 +734,15 @@ void collect_one(std::size_t index, Slot &slot, ModelEvaluation *out, bool compa
 
 //   One model's share of the FK pass: the frame is sampled into that model's state, the pass over its bones
 //   runs, and the pose it produced lands in that model's row of the before-the-write-back half.
-void fk_pass_of(Slot &slot, std::size_t index, FrameIndex frame, const GestureOverride &gesture, ModelEvaluation *out,
-                SkeletonEvaluator::ModelUsage &usage) {
+void fk_pass_of(Slot &slot, std::size_t index, const EvaluationModelSource &source, FrameIndex frame,
+                const GestureOverride &gesture, ModelEvaluation *out, SkeletonEvaluator::ModelUsage &usage) {
     slot.runtime->prepare_frame(frame, gesture);
     usage.world_matrix_updates += slot.runtime->evaluate_pass(false);
     usage.fk_passes++;
     slot.runtime->the_fk_pass_ended();
     slot.runtime->the_fk_pass_built_this_state = true;
     slot.runtime->the_gesture_is_in_this_state = the_gesture_reaches_the_fk_pass(gesture, index);
-    collect_one(index, slot, out, false, false, nullptr);
+    collect_one(index, slot, source, out, false, false, nullptr);
 }
 
 bool this_beat_skins(SkeletonEvaluator::SkinTheModels skin, std::size_t named, std::size_t index) {
@@ -763,11 +770,11 @@ struct SkeletonEvaluator::Resident {
             slots[index] = Slot{};
     }
 
-    bool all_hold(const Scene &scene) const {
-        if (slots.size() != scene.models.size())
+    bool all_hold(const std::vector<EvaluationModelSource> &models, const PoseSet &poses) const {
+        if (slots.size() != models.size() || poses.size() < models.size())
             return false;
-        for (std::size_t i = 0; i < scene.models.size(); i++) {
-            if (!slots[i].holds(scene.models[i]))
+        for (std::size_t i = 0; i < models.size(); i++) {
+            if (!slots[i].holds(models[i], poses.at(i)))
                 return false;
         }
         return true;
@@ -811,39 +818,26 @@ void SkeletonEvaluator::add_warning(const std::string &code, const std::string &
     warnings_.push_back(EvalWarning{code, message});
 }
 
-SkeletonEvaluator::MotionIdentity SkeletonEvaluator::MotionIdentity::of(const ModelInstance &instance) {
+SkeletonEvaluator::MotionIdentity SkeletonEvaluator::MotionIdentity::of(const EvaluationModelSource &source) {
     MotionIdentity identity;
-    identity.model = &instance;
-    identity.bones = static_cast<const void *>(instance.skeleton().bones.data());
-    identity.bone_count = instance.skeleton().bones.size();
-    identity.morphs = static_cast<const void *>(instance.morphs().data());
-    identity.morph_count = instance.morphs().size();
-    identity.bone_tracks = static_cast<const void *>(instance.motion.bone_tracks.data());
-    identity.bone_track_count = instance.motion.bone_tracks.size();
-    identity.morph_tracks = static_cast<const void *>(instance.motion.morph_tracks.data());
-    identity.morph_track_count = instance.motion.morph_tracks.size();
-    identity.ik_tracks = static_cast<const void *>(instance.motion.ik_tracks.data());
-    identity.ik_track_count = instance.motion.ik_tracks.size();
+    identity.asset = source.asset;
+    identity.held = source.motion;
+    identity.motion = source.motion->identity();
     return identity;
 }
 
-bool SkeletonEvaluator::MotionIdentity::holds(const ModelInstance &instance) const {
-    const MotionIdentity other = of(instance);
-    return model == other.model && bones == other.bones && bone_count == other.bone_count && morphs == other.morphs &&
-           morph_count == other.morph_count && bone_tracks == other.bone_tracks &&
-           bone_track_count == other.bone_track_count && morph_tracks == other.morph_tracks &&
-           morph_track_count == other.morph_track_count && ik_tracks == other.ik_tracks &&
-           ik_track_count == other.ik_track_count;
+bool SkeletonEvaluator::MotionIdentity::holds(const EvaluationModelSource &source) const {
+    return asset == source.asset && held == source.motion && motion == source.motion->identity();
 }
 
-SkeletonEvaluator::SamplerCache::SamplerCache(const ModelInstance &instance)
-    : sampler(instance), identity(MotionIdentity::of(instance)) {}
+SkeletonEvaluator::SamplerCache::SamplerCache(const EvaluationModelSource &source)
+    : sampler(*source.asset, *source.motion), identity(MotionIdentity::of(source)) {}
 
-bool SkeletonEvaluator::the_samplers_hold(const Scene &scene) const {
-    if (samplers_.size() < scene.models.size())
+bool SkeletonEvaluator::the_samplers_hold(const std::vector<EvaluationModelSource> &models) const {
+    if (samplers_.size() < models.size())
         return false;
-    for (std::size_t i = 0; i < scene.models.size(); i++) {
-        if (samplers_[i] == nullptr || !samplers_[i]->matches(scene.models[i]))
+    for (std::size_t i = 0; i < models.size(); i++) {
+        if (samplers_[i] == nullptr || !samplers_[i]->matches(models[i]))
             return false;
     }
     return true;
@@ -911,17 +905,17 @@ long long SkeletonEvaluator::after_physics_world_matrix_updates() const {
     return sum_of(model_usage_, &ModelUsage::after_physics_world_matrix_updates);
 }
 
-MotionSampler &SkeletonEvaluator::sampler_for(std::size_t model_index, const ModelInstance &instance) {
+MotionSampler &SkeletonEvaluator::sampler_for(std::size_t model_index, const EvaluationModelSource &source) {
     if (model_index >= samplers_.size())
         samplers_.resize(model_index + 1);
     std::unique_ptr<SamplerCache> &slot = samplers_[model_index];
-    if (slot == nullptr || !slot->matches(instance)) {
+    if (slot == nullptr || !slot->matches(source)) {
         //   The state that was left behind samples through that cache, and a new cache is a new sampler: THAT
         //   model's state is dropped with the sampler it points at (the other models keep theirs), and it is
         //   dropped before the cache it points at goes away.
         resident_->drop(model_index);
         resident_frame_ = -1;
-        slot = std::make_unique<SamplerCache>(instance);
+        slot = std::make_unique<SamplerCache>(source);
         usage_of(model_index).sampler_builds++;
     }
     return slot->sampler;
@@ -967,24 +961,27 @@ void SkeletonEvaluator::merge_the_warnings() {
 //   motion, and built only when that model's identity moved. Building one slot is the whole per-bone pass (the
 //   parent chain with its loop walk, the draw order, the IK chains), so a beat that keeps a slot pays none of
 //   that for it. A beat that keeps every slot wakes no worker at all.
-void SkeletonEvaluator::keep_the_state(Scene &scene) {
-    reserve_the_per_model_rows(scene.models.size());
-    resident_->resize(scene.models.size());
+void SkeletonEvaluator::keep_the_state(const std::vector<EvaluationModelSource> &models, PoseSet &poses) {
+    reserve_the_per_model_rows(models.size());
+    poses.resize(models.size());
+    resident_->resize(models.size());
     //   The sampler of every model is asked about serially: rebinding one drops THAT model's state, and that
     //   answer decides which slots the round below has to build.
-    for (std::size_t i = 0; i < scene.models.size(); i++)
-        sampler_for(i, scene.models[i]);
+    for (std::size_t i = 0; i < models.size(); i++)
+        sampler_for(i, models[i]);
     std::vector<std::size_t> rebuild;
-    for (std::size_t i = 0; i < scene.models.size(); i++) {
-        if (!resident_->slots[i].holds(scene.models[i]))
+    for (std::size_t i = 0; i < models.size(); i++) {
+        if (!resident_->slots[i].holds(models[i], poses.at(i)))
             rebuild.push_back(i);
     }
-    workers_->run(rebuild.size(), [this, &scene, &rebuild](std::size_t at) {
+    workers_->run(rebuild.size(), [this, &models, &poses, &rebuild](std::size_t at) {
         const std::size_t index = rebuild[at];
         Slot &slot = resident_->slots[index];
-        slot.runtime = std::make_unique<Runtime>(index, scene.models[index], samplers_[index]->sampler);
-        slot.model = &scene.models[index];
-        slot.bone_count = scene.models[index].skeleton().bones.size();
+        slot.runtime =
+            std::make_unique<Runtime>(index, *models[index].asset, poses.at(index), samplers_[index]->sampler);
+        slot.asset = models[index].asset;
+        slot.pose = &poses.at(index);
+        slot.bone_count = models[index].asset->skeleton.bones.size();
         usage_of(index).runtime_builds++;
     });
     merge_the_warnings();
@@ -993,23 +990,25 @@ void SkeletonEvaluator::keep_the_state(Scene &scene) {
 //   One beat's frame per model, and the skin pass on the tail of the same round: the two halves that used to
 //   be woken apart share one round here, so a beat that wants both pays for two rounds (the FK pass, and the
 //   trip the physics write-back leaves behind) and never for one round per model.
-void SkeletonEvaluator::the_trip_after_the_write_back(const Scene &scene, SkinTheModels which_models,
+void SkeletonEvaluator::the_trip_after_the_write_back(const std::vector<EvaluationModelSource> &models,
+                                                      const PoseSet &poses, SkinTheModels which_models,
                                                       std::size_t skin_model) {
     std::vector<Slot> &slots = resident_->slots;
     const bool everything_is_new = results_.size() != slots.size();
     results_.resize(slots.size());
     write_backs_++;
     after_physics_passes_++;
-    workers_->run(slots.size(), [this, &scene, &slots, everything_is_new, which_models, skin_model](std::size_t index) {
-        Slot &slot = slots[index];
-        ModelUsage &usage = usage_of(index);
-        const long long wrote = slot.runtime->apply_physics_pose() + slot.runtime->evaluate_pass(true);
-        usage.world_matrix_updates += wrote;
-        usage.after_physics_world_matrix_updates += wrote;
-        collect_one(index, slot, &results_[index], true, everything_is_new, nullptr);
-        if (this_beat_skins(which_models, skin_model, index))
-            skin(scene, index);
-    });
+    workers_->run(slots.size(),
+                  [this, &models, &poses, &slots, everything_is_new, which_models, skin_model](std::size_t index) {
+                      Slot &slot = slots[index];
+                      ModelUsage &usage = usage_of(index);
+                      const long long wrote = slot.runtime->apply_physics_pose() + slot.runtime->evaluate_pass(true);
+                      usage.world_matrix_updates += wrote;
+                      usage.after_physics_world_matrix_updates += wrote;
+                      collect_one(index, slot, models[index], &results_[index], true, everything_is_new, nullptr);
+                      if (this_beat_skins(which_models, skin_model, index))
+                          skin(models, poses, index);
+                  });
     merge_the_warnings();
 }
 
@@ -1019,20 +1018,21 @@ long long SkeletonEvaluator::model_rounds() const { return workers_->rounds(); }
 long long SkeletonEvaluator::model_jobs() const { return workers_->jobs(); }
 long long SkeletonEvaluator::model_thread_starts() const { return workers_->starts(); }
 
-void SkeletonEvaluator::evaluate(Scene &scene, FrameIndex frame, SkinTheModels which_models, std::size_t skin_model) {
-    bool capture_bind = bind_origins_.size() != scene.models.size();
+void SkeletonEvaluator::evaluate(const std::vector<EvaluationModelSource> &models, PoseSet &poses, FrameIndex frame,
+                                 SkinTheModels which_models, std::size_t skin_model) {
+    bool capture_bind = bind_origins_.size() != models.size();
     if (!capture_bind) {
-        for (std::size_t i = 0; i < scene.models.size() && !capture_bind; i++) {
-            if (bind_origins_[i].size() != scene.models[i].skeleton().bones.size())
+        for (std::size_t i = 0; i < models.size() && !capture_bind; i++) {
+            if (bind_origins_[i].size() != models[i].asset->skeleton.bones.size())
                 capture_bind = true;
         }
     }
     if (capture_bind) {
-        bind_origins_.assign(scene.models.size(), {});
-        bind_worlds_.assign(scene.models.size(), {});
-        for (std::size_t i = 0; i < scene.models.size(); i++) {
-            bind_origins_[i].reserve(scene.models[i].skeleton().bones.size());
-            for (const Bone &bone : scene.models[i].skeleton().bones)
+        bind_origins_.assign(models.size(), {});
+        bind_worlds_.assign(models.size(), {});
+        for (std::size_t i = 0; i < models.size(); i++) {
+            bind_origins_[i].reserve(models[i].asset->skeleton.bones.size());
+            for (const Bone &bone : models[i].asset->skeleton.bones)
                 bind_origins_[i].push_back(bone.origin);
             bind_worlds_[i] = bind_world_matrices(bind_origins_[i]);
         }
@@ -1046,11 +1046,11 @@ void SkeletonEvaluator::evaluate(Scene &scene, FrameIndex frame, SkinTheModels w
                                 profile_.c_str(), substeps_, step_seconds()));
     }
 
-    keep_the_state(scene);
+    keep_the_state(models, poses);
     std::vector<Slot> &slots = resident_->slots;
     before_write_back_.resize(slots.size());
-    workers_->run(slots.size(), [this, &slots, frame](std::size_t index) {
-        fk_pass_of(slots[index], index, frame, gesture_, &before_write_back_[index], usage_of(index));
+    workers_->run(slots.size(), [this, &models, &slots, frame](std::size_t index) {
+        fk_pass_of(slots[index], index, models[index], frame, gesture_, &before_write_back_[index], usage_of(index));
     });
 
     for (Slot &slot : slots)
@@ -1060,25 +1060,36 @@ void SkeletonEvaluator::evaluate(Scene &scene, FrameIndex frame, SkinTheModels w
 
     NullPhysicsStepper null_stepper;
     PhysicsStepper *stepper = stepper_ != nullptr ? stepper_ : &null_stepper;
-    stepper->begin_frame(scene, frame);
+    //   The world reads the same three things this call reads, one row per model: what it needs is its own row
+    //   shape, so the table it is called with is built here rather than kept anywhere.
+    std::vector<PhysicsModelSource> physics;
+    physics.reserve(models.size());
+    for (const EvaluationModelSource &model : models) {
+        PhysicsModelSource row;
+        row.asset = model.asset;
+        row.motion = model.motion;
+        row.transform = model.transform;
+        physics.push_back(row);
+    }
+    stepper->begin_frame(physics, poses, frame);
     for (int substep = 0; substep < substeps_; substep++) {
         PhysicsStepContext context;
         context.frame = frame;
         context.substep_index = substep;
         context.substep_count = substeps_;
         context.step_seconds = step_seconds();
-        stepper->substep(scene, context);
+        stepper->substep(physics, poses, context);
     }
-    stepper->end_frame(scene, frame);
+    stepper->end_frame(physics, poses, frame);
 
-    the_trip_after_the_write_back(scene, which_models, skin_model);
+    the_trip_after_the_write_back(models, poses, which_models, skin_model);
     resident_frame_ = frame;
 }
 
 //   Which models cannot hand their pose over from the state the last evaluation left: the caller's own reasons
 //   are in the list it passes, and these are the trip's own -- a state this pass did not build, a state that
 //   still carries a physics pose, a candidate pose this pass reads or read, and a write-back of this beat.
-bool SkeletonEvaluator::the_fk_pass_has_to_run(std::size_t index) const {
+bool SkeletonEvaluator::the_fk_pass_has_to_run(std::size_t index, const PoseSet &poses) const {
     const Slot &slot = resident_->slots[index];
     if (slot.runtime == nullptr)
         return true;
@@ -1087,52 +1098,54 @@ bool SkeletonEvaluator::the_fk_pass_has_to_run(std::size_t index) const {
         return true;
     if (runtime.the_gesture_is_in_this_state || the_gesture_reaches_the_fk_pass(gesture_, index))
         return true;
-    return slot.model != nullptr && a_bone_of_this_model_was_written_back(*slot.model);
+    return index < poses.size() && a_bone_of_this_model_was_written_back(poses.at(index));
 }
 
-void SkeletonEvaluator::republish_after_physics(Scene &scene, FrameIndex frame, const std::vector<char> &the_pose_moved,
+void SkeletonEvaluator::republish_after_physics(const std::vector<EvaluationModelSource> &models, PoseSet &poses,
+                                                FrameIndex frame, const std::vector<char> &the_pose_moved,
                                                 SkinTheModels which_models, std::size_t skin_model) {
-    keep_the_state(scene);
+    keep_the_state(models, poses);
     std::vector<Slot> &slots = resident_->slots;
     before_write_back_.resize(slots.size());
     std::vector<std::size_t> recompute;
     for (std::size_t index = 0; index < slots.size(); index++) {
         const bool the_caller_says_so = index >= the_pose_moved.size() || the_pose_moved[index] != 0;
-        if (the_caller_says_so || the_fk_pass_has_to_run(index))
+        if (the_caller_says_so || the_fk_pass_has_to_run(index, poses))
             recompute.push_back(index);
     }
-    workers_->run(recompute.size(), [this, &slots, &recompute, frame](std::size_t at) {
+    workers_->run(recompute.size(), [this, &models, &slots, &recompute, frame](std::size_t at) {
         const std::size_t index = recompute[at];
-        fk_pass_of(slots[index], index, frame, gesture_, &before_write_back_[index], usage_of(index));
+        fk_pass_of(slots[index], index, models[index], frame, gesture_, &before_write_back_[index], usage_of(index));
     });
-    the_trip_after_the_write_back(scene, which_models, skin_model);
+    the_trip_after_the_write_back(models, poses, which_models, skin_model);
     resident_frame_ = frame;
 }
 
 //   同一帧的姿态又算了一遍，而世界读的是姿态通道：把这一趟显示的那一份写回去。刚体写回的那几行不改位置与
 //   旋转（那是物理自己的答案），只把"属于哪一份姿态"换成这一趟 FK 的那一份 —— 下一趟的刚性增量才是"从世界被
 //   摆过的那份姿态到现在"这一小段，而不是整段拖动。其余的行走这一趟显示的那一份（控制器那一半解完之后的）。
-void SkeletonEvaluator::publish_the_pose_the_world_reads(Scene &scene) {
+void SkeletonEvaluator::publish_the_pose_the_world_reads(const std::vector<EvaluationModelSource> &models,
+                                                         PoseSet &poses) {
     const auto the_same_position = [](const Vec3 &one, const Vec3 &other) {
         return one.x == other.x && one.y == other.y && one.z == other.z;
     };
     const auto the_same_rotation = [](const Vec4 &one, const Vec4 &other) {
         return one.x == other.x && one.y == other.y && one.z == other.z && one.w == other.w;
     };
-    const std::size_t models = results_.size() < scene.models.size() ? results_.size() : scene.models.size();
-    for (std::size_t index = 0; index < models; index++) {
-        ModelInstance &instance = scene.models[index];
-        PoseChannel &channel = instance.pose;
-        const std::size_t bones = instance.skeleton().bones.size();
+    poses.resize(models.size());
+    const std::size_t rows = results_.size() < models.size() ? results_.size() : models.size();
+    for (std::size_t index = 0; index < rows; index++) {
+        const InstanceTransform &transform = models[index].transform;
+        PoseChannel &channel = poses.at(index);
+        const std::size_t bones = models[index].asset->skeleton.bones.size();
         if (!channel.aligned(bones) || results_[index].bones.size() != bones)
             continue;
         const std::vector<Runtime::ChannelPose> *belongs_to = nullptr;
         if (index < resident_->slots.size() && resident_->slots[index].runtime != nullptr &&
             resident_->slots[index].runtime->the_fk_pose_of_this_pass.size() == bones)
             belongs_to = &resident_->slots[index].runtime->the_fk_pose_of_this_pass;
-        const bool identity = instance_transform_is_identity(instance.transform);
-        const Mat4 to_the_model =
-            identity ? Mat4{} : mat4_inverse_rigid(mat4_from_instance_transform(instance.transform));
+        const bool identity = instance_transform_is_identity(transform);
+        const Mat4 to_the_model = identity ? Mat4{} : mat4_inverse_rigid(mat4_from_instance_transform(transform));
         for (std::size_t bone = 0; bone < bones; bone++) {
             BonePoseSample &row = channel.bones[bone];
             if (belongs_to != nullptr) {
@@ -1157,30 +1170,31 @@ void SkeletonEvaluator::publish_the_pose_the_world_reads(Scene &scene) {
     }
 }
 
-bool SkeletonEvaluator::republish_the_physics_pass(Scene &scene) {
-    if (!resident_->all_hold(scene)) {
+bool SkeletonEvaluator::republish_the_physics_pass(const std::vector<EvaluationModelSource> &models, PoseSet &poses) {
+    if (!resident_->all_hold(models, poses)) {
         add_warning("eval.physics_pass_without_state",
                     "the trip after the physics write-back has no state of this scene to run on (the last"
                     " evaluation was on another scene or on another set of models); nothing was republished");
         return false;
     }
-    if (!the_samplers_hold(scene)) {
+    if (!the_samplers_hold(models)) {
         add_warning("eval.physics_pass_without_state",
                     "the motion this state was sampled from is not the motion of this scene any more (the"
                     " edit data moved); nothing was republished");
         return false;
     }
-    the_trip_after_the_write_back(scene, SkinTheModels::None, 0);
+    the_trip_after_the_write_back(models, poses, SkinTheModels::None, 0);
     return true;
 }
 
-bool SkeletonEvaluator::hold_the_frame(Scene &scene, const std::vector<ModelEvaluation> &results,
-                                       const std::vector<PoseChannel> &poses, FrameIndex frame) {
-    if (results.size() != scene.models.size() || poses.size() != scene.models.size())
+bool SkeletonEvaluator::hold_the_frame(const std::vector<EvaluationModelSource> &models, PoseSet &poses,
+                                       const std::vector<ModelEvaluation> &results,
+                                       const std::vector<PoseChannel> &rows, FrameIndex frame) {
+    if (results.size() != models.size() || rows.size() != models.size())
         return false;
-    for (std::size_t i = 0; i < scene.models.size(); i++) {
-        const std::size_t bones = scene.models[i].skeleton().bones.size();
-        if (results[i].bones.size() != bones || poses[i].bones.size() != bones)
+    for (std::size_t i = 0; i < models.size(); i++) {
+        const std::size_t bones = models[i].asset->skeleton.bones.size();
+        if (results[i].bones.size() != bones || rows[i].bones.size() != bones)
             return false;
     }
     const bool everything_is_new = results.size() != results_.size();
@@ -1212,8 +1226,7 @@ bool SkeletonEvaluator::hold_the_frame(Scene &scene, const std::vector<ModelEval
         //   THIS model's next number, never the number it carried when it was first computed.
         now.pose_serial = previous + (moved || previous == 0 ? 1 : 0);
     }
-    for (std::size_t i = 0; i < scene.models.size(); i++)
-        scene.models[i].pose = poses[i];
+    poses.adopt(rows, frame);
     //   The state behind those rows is not this frame's: it belongs to whatever the last evaluation ran on, so
     //   the trip after the physics write-back computes every model's pose again instead of handing one over.
     for (Slot &slot : resident_->slots) {
@@ -1224,10 +1237,10 @@ bool SkeletonEvaluator::hold_the_frame(Scene &scene, const std::vector<ModelEval
     return true;
 }
 
-void bone_matrix_stream(const ModelInstance &model, const std::vector<BonePose> &bones, std::vector<Mat4> *out) {
+void bone_matrix_stream(const ModelAsset &asset, const std::vector<BonePose> &bones, std::vector<Mat4> *out) {
     std::vector<Vec3> bind_origins;
-    bind_origins.reserve(model.skeleton().bones.size());
-    for (const Bone &bone : model.skeleton().bones)
+    bind_origins.reserve(asset.skeleton.bones.size());
+    for (const Bone &bone : asset.skeleton.bones)
         bind_origins.push_back(bone.origin);
     const std::vector<Mat4> bind_worlds = bind_world_matrices(bind_origins);
     out->resize(bones.size() + 1);
@@ -1244,9 +1257,10 @@ SkeletonEvaluator::KeptSkin &SkeletonEvaluator::kept_skin_of(std::size_t model_i
 }
 
 SkeletonEvaluator::SkinnedModel SkeletonEvaluator::the_skin_of(std::size_t model_index, const ModelEvaluation &row,
-                                                               const ModelInstance &model) {
+                                                               const ModelAsset &asset,
+                                                               const InstanceTransform &transform) {
     ModelEvaluation &out = results_[model_index];
-    const DeformSkeleton &skeleton = model.skeleton();
+    const DeformSkeleton &skeleton = asset.skeleton;
     const bool have_bind =
         model_index < bind_worlds_.size() && bind_worlds_[model_index].size() == skeleton.bones.size();
     //   绑定的那一份世界矩阵随骨表来（它只由 rest 位置决定），所以它跟着 bind_origins_ 一起留；
@@ -1279,34 +1293,36 @@ SkeletonEvaluator::SkinnedModel SkeletonEvaluator::the_skin_of(std::size_t model
     scratch.worlds[row.bones.size()] = Mat4();
     KeptSkin &kept = kept_skin_of(model_index);
     const bool the_kept_one_is_this_pose =
-        kept.held && kept.asset == model.asset.get() && kept.asset_vertices == model.vertices().size() &&
-        kept.asset_morphs == model.morphs().size() && kept.vertices == out.skinned_positions.size() &&
-        kept.vertices == out.skinned_normals.size() && the_same_instance(kept.transform, model.transform) &&
+        kept.held && kept.asset == &asset && kept.asset_vertices == asset.vertices.size() &&
+        kept.asset_morphs == asset.morphs.size() && kept.vertices == out.skinned_positions.size() &&
+        kept.vertices == out.skinned_normals.size() && the_same_instance(kept.transform, transform) &&
         kept.morph_weights == row.morph_weights && kept.bones.size() == scratch.worlds.size() &&
         std::memcmp(kept.bones.data(), scratch.worlds.data(), scratch.worlds.size() * sizeof(Mat4)) == 0;
     if (the_kept_one_is_this_pose)
         return SkinnedModel{&out.skinned_positions, &out.skinned_normals};
     kept.bones.swap(scratch.worlds);
     kept.morph_weights = row.morph_weights;
-    kept.transform = model.transform;
-    kept.asset = model.asset.get();
-    kept.asset_vertices = model.vertices().size();
-    kept.asset_morphs = model.morphs().size();
-    skin_vertices(model, kept.bones, kept.morph_weights, out.skinned_positions, &out.skinned_normals, &scratch);
+    kept.transform = transform;
+    kept.asset = &asset;
+    kept.asset_vertices = asset.vertices.size();
+    kept.asset_morphs = asset.morphs.size();
+    skin_vertices(asset, kept.bones, kept.morph_weights, out.skinned_positions, &out.skinned_normals, &scratch);
     ModelUsage &usage = usage_of(model_index);
     usage.skins++;
-    usage.skinned_vertices += static_cast<long long>(model.vertices().size());
+    usage.skinned_vertices += static_cast<long long>(asset.vertices.size());
     usage.skin_containers += scratch.grown;
     kept.serial = usage.skins;
-    kept.vertices = model.vertices().size();
+    kept.vertices = asset.vertices.size();
     kept.held = true;
     return SkinnedModel{&out.skinned_positions, &out.skinned_normals};
 }
 
-void SkeletonEvaluator::skin(const Scene &scene, std::size_t model_index) {
-    if (model_index >= scene.models.size() || model_index >= results_.size())
+void SkeletonEvaluator::skin(const std::vector<EvaluationModelSource> &models, const PoseSet &poses,
+                             std::size_t model_index) {
+    (void)poses;
+    if (model_index >= models.size() || model_index >= results_.size())
         return;
-    the_skin_of(model_index, results_[model_index], scene.models[model_index]);
+    the_skin_of(model_index, results_[model_index], *models[model_index].asset, models[model_index].transform);
 }
 
 }

@@ -1,4 +1,5 @@
 #include "eval/motion_edit.h"
+#include "core/edit_data_write.h"
 
 #include <cstdio>
 #include <string>
@@ -38,31 +39,18 @@ std::string curve_text(const InterpolationCurve &curve) {
     return buffer;
 }
 
-BoneTrack *find_track(Motion &motion, const std::string &name) {
-    for (BoneTrack &track : motion.bone_tracks) {
-        if (track.bone_name == name)
-            return &track;
-    }
-    return nullptr;
-}
-
-std::vector<std::size_t> keys_at(const BoneTrack &track, FrameIndex frame) {
-    std::vector<std::size_t> out;
-    for (std::size_t i = 0; i < track.keyframes.size(); i++) {
-        if (track.keyframes[i].frame == frame)
-            out.push_back(i);
-    }
-    return out;
-}
-
-std::string key_frames_text(const BoneTrack &track, std::size_t cap = 8) {
+std::string key_frames_text(const PersistentKeyMap<BoneKeyframe> &keys, std::size_t cap = 8) {
     std::string text;
-    for (std::size_t i = 0; i < track.keyframes.size() && i < cap; i++) {
-        if (i != 0)
+    std::size_t shown = 0;
+    keys.for_each([&](const BoneKeyframe &key) {
+        if (shown >= cap)
+            return;
+        if (shown != 0)
             text += ", ";
-        text += std::to_string(static_cast<long long>(track.keyframes[i].frame));
-    }
-    if (track.keyframes.size() > cap)
+        text += std::to_string(static_cast<long long>(key.frame));
+        shown++;
+    });
+    if (keys.size() > cap)
         text += ", ...";
     return text;
 }
@@ -93,19 +81,20 @@ EditOutcome apply_bone_key_curve(InteractionContext &ctx, const BoneKeyCurveEdit
         return out;
     };
 
-    if (ctx.scene == nullptr) {
-        return refuse(op + ": the interactive context carries no scene (ctx.scene == nullptr), so there is nothing"
+    if (ctx.edit == nullptr) {
+        return refuse(op + ": the interactive context carries no edit data (ctx.edit == nullptr), so there is nothing"
                            " to edit -- refusing instead of exiting 0 on an edit that never happened");
     }
-    if (edit.model >= ctx.scene->models.size()) {
-        return refuse(op + ": model index " + std::to_string(edit.model) + " is out of range: the scene has " +
-                      std::to_string(ctx.scene->models.size()) + " model instance(s)");
+    const ModelAsset *asset = edit.model < ctx.assets.size() ? ctx.assets[edit.model] : nullptr;
+    const MotionValue *held_motion = ctx.edit->motion_of(edit.model);
+    if (asset == nullptr || held_motion == nullptr) {
+        return refuse(op + ": model index " + std::to_string(edit.model) + " is out of range: the session holds " +
+                      std::to_string(ctx.edit->models()) + " model(s)");
     }
-    ModelInstance &model = ctx.scene->models[edit.model];
-    const BoneIndex bone = model.skeleton().find(edit.bone);
+    const BoneIndex bone = asset->skeleton.find(edit.bone);
     if (bone < 0) {
-        return refuse(op + ": bone '" + edit.bone + "' is not in model '" + model.name + "' (" +
-                      std::to_string(model.skeleton().bones.size()) +
+        return refuse(op + ": bone '" + edit.bone + "' is not in model '" + asset->name + "' (" +
+                      std::to_string(asset->skeleton.bones.size()) +
                       " bone(s)); a curve belongs to one of that bone's own keys and VMD tracks are matched by name"
                       " -- nothing was written");
     }
@@ -115,35 +104,31 @@ EditOutcome apply_bone_key_curve(InteractionContext &ctx, const BoneKeyCurveEdit
                       " written");
     }
 
-    Motion &motion = model.motion;
-    BoneTrack *track = find_track(motion, edit.bone);
-    std::vector<std::size_t> at;
-    if (track != nullptr)
-        at = keys_at(*track, edit.frame);
-    if (at.size() >= 2) {
+    const BoneTrackValue *track = the_bone_track_named(*held_motion, edit.bone);
+    const std::size_t at = track != nullptr ? track->keyframes.count_at(edit.frame) : 0;
+    if (at >= 2) {
         std::string indices;
-        for (std::size_t i = 0; i < at.size(); i++) {
-            if (i != 0)
+        track->keyframes.records_at(edit.frame, [&](const BoneKeyframe &key) {
+            if (!indices.empty())
                 indices += ", ";
-            const int file_record = track->keyframes[at[i]].file_record;
-            indices += file_record >= 0 ? ("record " + std::to_string(file_record)) : "record (inserted)";
-        }
-        return refuse(op + ": bone '" + edit.bone + "' has " + std::to_string(at.size()) + " records at frame " +
+            indices += key.file_record >= 0 ? ("record " + std::to_string(key.file_record)) : "record (inserted)";
+        });
+        return refuse(op + ": bone '" + edit.bone + "' has " + std::to_string(at) + " records at frame " +
                       std::to_string(static_cast<long long>(edit.frame)) + " (" + indices +
-                      "). The key at this frame is AMBIGUOUS (the sampler would silently pick the later one), so"
-                      " this operator refuses instead of picking for you -- nothing was written");
+                      "). The key at this frame is AMBIGUOUS (the sampler takes the frame's first record in canonical"
+                      " order), so this operator refuses instead of picking for you -- nothing was written");
     }
-    if (at.empty()) {
+    if (at == 0) {
         const std::string keys = (track == nullptr || track->keyframes.empty())
                                      ? std::string("this track carries no key at all")
-                                     : ("this track's keys are on frames " + key_frames_text(*track));
+                                     : ("this track's keys are on frames " + key_frames_text(track->keyframes));
         return refuse(op + ": bone '" + edit.bone + "' has no key at frame " +
                       std::to_string(static_cast<long long>(edit.frame)) + " (" + keys +
                       "). A curve lives ON a key, and this operator never creates one (motion_set_key does that)"
                       " -- nothing was written");
     }
 
-    BoneKeyframe &key = track->keyframes[at[0]];
+    BoneKeyframe key = *track->keyframes.find(edit.frame);
     InterpolationCurve &slot = *channel_curve(key, edit.channel);
     const std::string channel = bone_curve_channel_name(edit.channel);
     if (same_curve(slot, edit.curve)) {
@@ -159,11 +144,18 @@ EditOutcome apply_bone_key_curve(InteractionContext &ctx, const BoneKeyCurveEdit
     slot = edit.curve;
     //   改过的键不再带自己那份原块：导出退回规范编码，"这条键被改过没有"于是只有这一个来源。
     key.raw_interpolation.clear();
-
-    out.delta.kind = EditDeltaKind::BoneKey;
-    out.delta.bone.model = edit.model;
-    out.delta.bone.bone = edit.bone;
-    out.delta.bone.frame = edit.frame;
+    BoneKeyWrite write;
+    write.model = edit.model;
+    write.bone = edit.bone;
+    write.frame = edit.frame;
+    write.has_key = true;
+    write.key = key;
+    std::string problem;
+    std::size_t removed = 0;
+    EditData next = write_a_bone_key(*ctx.edit, write, &out.delta, &removed, &problem);
+    if (!problem.empty())
+        return refuse(op + ": " + problem);
+    ctx.writable_session.take_the_edit(std::move(next), out.delta);
     out.delta.bone.track_created = false;
     out.delta.bone.had_key = true;
     out.delta.bone.has_key = true;
@@ -177,8 +169,6 @@ EditOutcome apply_bone_key_curve(InteractionContext &ctx, const BoneKeyCurveEdit
                "->0 (a key is edited exactly when it no longer carries its own VMD"
                " block: the export now writes the canonical encoding of this curve, and undo puts the recorded"
                " block back byte for byte)";
-    if (ctx.journal != nullptr)
-        ctx.journal->record(out.delta);
     return out;
 }
 

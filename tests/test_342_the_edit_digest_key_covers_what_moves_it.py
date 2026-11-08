@@ -10,7 +10,7 @@
 零、开场：点名一次（这一版本第一次）—— edit_digest 涨 1；记下 state 的 end_frame / undo_depth 与
    model_usage 那几行里每一份模型自己的 edit_version。
 一、逐模型编辑版本：edit_pose 写一格姿态 —— 前置：那一条命令之后 undo_depth 涨了、model 0 的
-   edit_version 涨了；判据：值变了，这一次点名涨 1。
+   edit_version 是那份值自己的身份；判据：值变了，而点名一次不算任何东西。
 二、相机（场景的镜头轨）：open_camera 装上 camera-only.vmd —— 前置：**时间轴没动**（end_frame 一字不差，
    所以这一次不是末尾把它挪的）；判据：值变了，这一次点名涨 1。摘要里与相机有关的字节只有
    scene.camera_keyframes 那一份，末尾不动而值动了，说明镜头轨进了键。
@@ -150,9 +150,9 @@ def the_change_problems(record, before, moved_calls, where):
     if record["calls"] is None:
         problems.append("%s: this bracket carries no %r call count at all" % (where, DIGEST_PHASE))
     elif record["calls"] != moved_calls:
-        problems.append("%s: the version moved and the first naming after it computed the edit-data digest %d"
-                        " time(s) (expected %d): a naming of a version this session has not answered yet is"
-                        " exactly what has to compute it" % (where, record["calls"], moved_calls))
+        problems.append("%s: the version moved and naming it computed the edit-data digest %d time(s)"
+                        " (expected %d): the identity of a version is a cell of that value, so a naming"
+                        " computes nothing" % (where, record["calls"], moved_calls))
     value = record["value"]
     if not isinstance(value, str) or not HEX64.match(value):
         problems.append("%s: this bracket handed over %r where the digest of the edit data is a sha256"
@@ -182,13 +182,13 @@ def key_coverage_problems(run_records):
     problems = []
     opening, edit, camera, span, quiet = run_records["opening"], run_records["edit"], run_records["camera"], \
         run_records["span"], run_records["quiet"]
-    problems += the_change_problems(edit, opening, 1, "the per-model edit")
-    problems += the_change_problems(camera, edit, 1, "the camera track")
-    problems += the_change_problems(span, camera, 1, "the timeline span")
+    problems += the_change_problems(edit, opening, 0, "the per-model edit")
+    problems += the_change_problems(camera, edit, 0, "the camera track")
+    problems += the_change_problems(span, camera, 0, "the timeline span")
     problems += unchanged_problems(quiet, span, "the same version named again")
     problems += moved_cells(run_records, [
         ("the edit", "after_opening", "after_edit", ("undo_depth",), "grew"),
-        ("the edit", "after_opening", "after_edit", ("edit_versions",), "grew"),
+        ("the edit", "after_opening", "after_edit", ("edit_versions",), "moved"),
         ("the camera track", "after_edit", "after_camera", ("end_frame",), "held"),
         ("the timeline span", "after_camera", "after_span", ("end_frame",), "moved")])
     return problems
@@ -291,13 +291,13 @@ class TheKeyCoversWhatMovesTheValueTest(unittest.TestCase):
         self.assertIn("the camera track", " | ".join(red))
         print("[T342] B: %s" % red[0][:260])
 
-        remembered = dict(records)
-        remembered["span"] = dict(records["span"])
-        remembered["span"]["calls"] = 0
-        red = key_coverage_problems(remembered)
-        self.assertTrue(red, "a version the session never answered, answered without computing, is still judged"
-                            " as a new version")
-        self.assertIn("expected 1", " | ".join(red))
+        #   这一格现在什么时候都不涨：那份值自己就带着身份。反证因此换一直读数：同一版本名两次必须交出同一个值。
+        forgotten = dict(records)
+        forgotten["quiet"] = dict(records["quiet"])
+        forgotten["quiet"]["value"] = "0" * 64
+        red = key_coverage_problems(forgotten)
+        self.assertTrue(red, "同一个版本名两次交出两个不同的值，还是被当成同一版本")
+        self.assertIn("the same version named again", " | ".join(red))
         print("[T342] C: %s" % red[0][:260])
 
 

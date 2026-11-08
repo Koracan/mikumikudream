@@ -57,7 +57,9 @@ HEX64 = r"[0-9a-f]{64}"
 #   票 05 起尾部还有一格逐实例身份（poses:模型号=姿态号,...）：它答的不是"整批一个号"，所以不在 IDENTITY_NUMBERS
 #   那几个整数格里，但它是一批身份的一部分 —— 少了它这一串说的就不是这一批字节。
 IDENTITY_CELLS = ("frame", "start", "preview", "pose", "edit", "instances", "vertices", "indices", "poses")
-IDENTITY_NUMBERS = ("frame", "start", "pose", "edit", "instances", "vertices", "indices")
+IDENTITY_NUMBERS = ("frame", "start", "pose", "instances", "vertices", "indices")
+#   edit 那一格是那份编辑数据的身份：64 位小写十六进制。
+EDIT_IDENTITY = re.compile(r"^[0-9a-f]{64}$")
 
 
 def batch_of(viewport):
@@ -84,6 +86,9 @@ def identity_problems(identity):
         if name in cells and re.match(r"^-?\d+$", cells[name]) is None:
             problems.append("the %r domain of the batch identity reads %r, and that is not a whole number (%r)"
                             % (name, cells[name], identity))
+    if "edit" in cells and EDIT_IDENTITY.match(cells["edit"]) is None:
+        problems.append("the 'edit' domain of the batch identity reads %r, and that is not the identity of an"
+                        " edit data (%r)" % (cells["edit"], identity))
     return problems
 
 
@@ -117,7 +122,7 @@ LEDGER_MARKER = "this batch "
 CELL_NAME = re.compile(r"^[a-z_]+$")
 #   批身份里的那几个数：这一批带了多少实例、顶点与索引，以及尾部那一格逐实例身份。
 BATCH_NUMBERS = re.compile(
-    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:\d+/instances:(?P<instances>\d+)/"
+    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:[0-9a-f]{64}/instances:(?P<instances>\d+)/"
     r"vertices:(?P<vertices>\d+)/indices:(?P<indices>\d+)/poses:(?P<poses>-|\d+=\d+(?:,\d+=\d+)*)$")
 
 # 「这一行是不是我这一族」与「这一行长什么样」分开：前者认得出来、后者读不懂的时候要红。

@@ -65,6 +65,14 @@ TAG_DOOR = "DOOR"
 TAG_PICTURE = "PICTURE"
 TAG_READERS = "READERS"
 TAG_PROJECT = "PROJECT"
+TAG_VECTOR = "VECTOR"
+TAG_KEYMAP = "KEYMAP"
+TAG_KEYNEAR = "KEYNEAR"
+TAG_KEYWALK = "KEYWALK"
+TAG_BONEKEY = "BONEKEY"
+TAG_KEYEDGE = "KEYEDGE"
+TAG_VALUEDOOR = "VALUEDOOR"
+TAG_CTRLDROP = "CTRLDROP"
 
 VISIBILITY_TOKENS = ("visible", "internal")
 WHEN_TOKENS = ("Always", "WhenEvidenceIsNamed", "WhenAppearanceIsNamed",
@@ -80,11 +88,14 @@ COUNT_CELLS = ("version", "lines", "declarations", "params", "impl", "fk", "writ
                "listener", "calls", "deepest", "ran", "refused", "unknown", "scope_closed", "scope_calls",
                "implementations", "depth_after", "generation_before", "generation_after", "gestures", "scopes_told",
                "step", "assemblies", "site_width", "site_height", "width", "height",
-               "session_before", "session_after")
+               "session_before", "session_after",
+               "size", "mismatches", "rehashed", "old_mismatches",
+               "keys", "hashed", "copied", "made", "removed", "probes", "order_mismatches", "near_mismatches",
+              "tracks", "at_records", "bone_tracks", "had_track", "has_track", "keys_before")
 FLAG_CELLS = ("readonly", "required", "ok",
               "advanced", "same_frame", "edit_unchanged", "on_cursor",
               "watch_is_the_picture", "scope_wrote", "scope_one_call", "scope_writing_half", "refusal_agrees",
-              "recovered", "same")
+              "recovered", "same", "unchanged")
 ONE_OF_CELLS = {"visibility": VISIBILITY_TOKENS, "when": WHEN_TOKENS, "kind": KIND_TOKENS}
 ROW_CELLS = {
     TAG_INSTRUMENT: ("version", "lines"),
@@ -111,6 +122,19 @@ ROW_CELLS = {
     TAG_READERS: ("scenario", "assemblies", "site_width", "site_height", "width", "height", "same"),
     TAG_PROJECT: ("name", "generation_before", "generation_after", "session_before", "session_after",
                   "project_after", "status"),
+    TAG_VECTOR: ("case", "size", "identity", "mismatches", "rehashed", "old_identity", "old_mismatches",
+                 "other_identity"),
+    TAG_KEYMAP: ("case", "keys", "identity", "hashed", "copied", "made", "mismatches", "removed",
+                 "other_identity"),
+    TAG_KEYNEAR: ("case", "frame", "before", "after", "first", "before_value", "after_value", "first_value",
+                  "mismatches"),
+    TAG_KEYWALK: ("case", "keys", "order_mismatches", "probes", "near_mismatches"),
+    TAG_BONEKEY: ("case", "identity", "old_identity", "again_identity", "unchanged", "removed", "tracks", "keys",
+                  "at_records", "key_frames", "problem"),
+    TAG_KEYEDGE: ("case", "first", "last", "mismatches"),
+    TAG_VALUEDOOR: ("case", "mismatches", "identity", "again_identity"),
+    TAG_CTRLDROP: ("case", "identity", "old_identity", "again_identity", "unchanged", "tracks", "bone_tracks",
+                   "names", "had_track", "has_track", "keys_before", "problem"),
 }
 
 
@@ -256,6 +280,30 @@ class Reading(object):
 
     def projects(self):
         return self.rows(TAG_PROJECT)
+
+    def vectors(self):
+        return self.rows(TAG_VECTOR)
+
+    def keymaps(self):
+        return self.rows(TAG_KEYMAP)
+
+    def keynears(self):
+        return self.rows(TAG_KEYNEAR)
+
+    def keywalks(self):
+        return self.rows(TAG_KEYWALK)
+
+    def bonekeys(self):
+        return self.rows(TAG_BONEKEY)
+
+    def keyedges(self):
+        return self.rows(TAG_KEYEDGE)
+
+    def valuedoors(self):
+        return self.rows(TAG_VALUEDOOR)
+
+    def ctrldrops(self):
+        return self.rows(TAG_CTRLDROP)
 
     def params(self, operator=None):
         rows = self.rows(TAG_PARAM)

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/scene.h"
+#include "core/model_asset.h"
 #include "eval/ik_constraint_graph.h"
 
 #include <cstddef>

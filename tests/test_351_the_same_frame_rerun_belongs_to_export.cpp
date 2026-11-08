@@ -25,11 +25,11 @@ struct ArmReading {
 };
 
 //   第一根载着刚体的骨，以及载在这根骨上的刚体数：宿主骨这个说法在读数里自己站得住。
-int the_host_bone_of(const mmdm::ModelInstance &model, long long *bodies) {
+int the_host_bone_of(const mmdm::ModelAsset &model, long long *bodies) {
     int host = -1;
     *bodies = 0;
-    for (const mmdm::RigidBody &body : model.rigid_bodies()) {
-        if (body.bone < 0 || static_cast<std::size_t>(body.bone) >= model.skeleton().bones.size())
+    for (const mmdm::RigidBody &body : model.rigid_bodies) {
+        if (body.bone < 0 || static_cast<std::size_t>(body.bone) >= model.skeleton.bones.size())
             continue;
         if (host < 0)
             host = body.bone;
@@ -76,7 +76,7 @@ ArmReading run_arm(const std::string &name, const std::string &preview, const st
     const long long rewinds_before = session.rewinds();
     if (edit) {
         long long host_bodies = 0;
-        const int host = the_host_bone_of(session.scene().models[0], &host_bodies);
+        const int host = the_host_bone_of(*session.asset_of(0), &host_bodies);
         reading.host_bodies = host_bodies;
         if (host < 0) {
             std::fprintf(stderr, "[FAIL] %s: this model has no bone with a rigid body on it, so there is no host"
@@ -85,13 +85,13 @@ ArmReading run_arm(const std::string &name, const std::string &preview, const st
         }
         const mmdm::Quat turn = mmdm::quat_from_axis_angle(mmdm::Vec3{0.0f, 0.0f, 1.0f}, 0.35f);
         mmdm::InteractionContext ctx(session);
-        ctx.scene = &session.scene_for_write_back();
+        ctx.edit = &session.edit();
+        ctx.assets = mmdm::session::model_assets_of(session.edit(), session.assets());
         ctx.active_model = 0;
         ctx.frame = frame;
-        ctx.journal = &session.undo_stack();
         mmdm::BoneKeyEdit key;
         key.model = 0;
-        key.bone = session.scene().models[0].skeleton().bones[static_cast<std::size_t>(host)].name;
+        key.bone = session.asset_of(0)->skeleton.bones[static_cast<std::size_t>(host)].name;
         key.frame = frame;
         key.has_rotation = true;
         key.rotation = mmdm::Vec4{turn.x, turn.y, turn.z, turn.w};

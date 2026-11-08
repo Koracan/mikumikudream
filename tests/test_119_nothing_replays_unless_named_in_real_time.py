@@ -43,8 +43,9 @@ REAL_TIME = "real-time"
 REPLAY_PHASE = "evaluation_replay"
 DIGEST_PHASE = "edit_digest"
 #: 一条括号点名两次：两个新版本各算一次是上限，而下限是一次（同一次算出来的那份值可以再交出去一次）。
-DIGESTS_PER_NAMING_PAIR = 2
-DIGESTS_PER_NEW_VERSION = 1
+#   这一对点名不算：身份是那份值自己的一格。
+DIGESTS_PER_NAMING_PAIR = 0
+DIGESTS_PER_NEW_VERSION = 0
 CALLS_KEY = "calls"
 MS_KEY = "ms"
 PHASES_READ = "import mmdm\nresult = mmdm.invoke_operator('phases')['data']\n"

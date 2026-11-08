@@ -1,5 +1,8 @@
 #pragma once
 
+#include "core/key_types.h"
+#include "core/edit_values.h"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -9,28 +12,8 @@
 
 namespace mmdm {
 
-struct Vec2 {
-    float x = 0.0f, y = 0.0f;
-};
-struct Vec3 {
-    float x = 0.0f, y = 0.0f, z = 0.0f;
-};
-struct Vec4 {
-    float x = 0.0f, y = 0.0f, z = 0.0f, w = 0.0f;
-};
-
-using FrameIndex = std::int32_t;
-using BoneIndex = int;
-
 constexpr int kTimelineFPS = 30;
 constexpr int kMaxVertexBoneWeights = 4;
-
-struct Timeline {
-    int fps = kTimelineFPS;
-    FrameIndex start = 0;
-    FrameIndex end = 0;
-    FrameIndex length() const { return end >= start ? end - start + 1 : 0; }
-};
 
 struct IkJointLimit {
     BoneIndex bone = -1;
@@ -303,48 +286,7 @@ struct SoftBody {
     std::vector<std::uint32_t> pinned_vertices;
 };
 
-// VMD 插值曲线每条 4 组 8 位量化参数；(20,20,107,107) 是 MMD 线性曲线。
-
-struct InterpolationCurve {
-    std::uint8_t x1 = 20, y1 = 20, x2 = 107, y2 = 107;
-    bool linear() const { return x1 == 20 && y1 == 20 && x2 == 107 && y2 == 107; }
-};
-
-struct BoneKeyframe {
-    FrameIndex frame = 0;
-    Vec3 translation;
-    Vec4 rotation;
-    InterpolationCurve ix, iy, iz, irotation;
-    bool physics_simulation_enabled = true;
-
-    int file_record = -1;
-    std::vector<std::uint8_t> raw_name_field;
-    std::vector<std::uint8_t> raw_interpolation;
-};
-
-struct MorphKeyframe {
-    FrameIndex frame = 0;
-    float weight = 0.0f;
-    int file_record = -1;
-    std::vector<std::uint8_t> raw_name_field;
-};
-
-struct CameraKeyframe {
-    FrameIndex frame = 0;
-    Vec3 look_at;
-    Vec3 angle;
-    float distance = 0.0f;
-    int fov = 0;
-    bool perspective = true;
-    InterpolationCurve ix, iy, iz, irotation, idistance, ifov;
-};
-
-struct IkKeyframe {
-    FrameIndex frame = 0;
-    bool enabled = true;
-};
-
-// 顺序 = 源文件里的原始出现顺序：VMD 只是交换格式，无损兼容承诺不重排序。
+// 交换格式那一份：键的次序是文件给的，写出口按值上的规范序重排（这里不是次序的第二个来源）。
 
 struct BoneTrack {
     std::string bone_name;
@@ -357,13 +299,6 @@ struct MorphTrack {
 struct IkTrack {
     std::string bone_name;
     std::vector<IkKeyframe> keyframes;
-};
-
-// 控制器的值与骨键同义：一条键是「相对捕获位置 rest 的偏移」，活在 parent_bone 的空间里。
-struct ControllerKeyframe {
-    FrameIndex frame = 0;
-    Vec3 position;
-    Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
 };
 
 // 非骨控制器自己那一份。rest 是生成时捕获的位置，活在 parent_bone 的空间里；parent_bone 空 = 世界。
@@ -431,19 +366,10 @@ struct PoseChannel {
     bool aligned(std::size_t bone_count) const { return !bones.empty() && bones.size() == bone_count; }
 };
 
-struct SceneWarning {
+//   One sentence the loader said about an asset or an action it read: the code, and the words a reader prints.
+struct LoadWarning {
     std::string code;
     std::string message;
-};
-
-struct InstanceTransform {
-    Vec3 translation;
-    Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
-
-    bool is_identity() const {
-        return translation.x == 0.0f && translation.y == 0.0f && translation.z == 0.0f && rotation.x == 0.0f &&
-               rotation.y == 0.0f && rotation.z == 0.0f && rotation.w == 1.0f;
-    }
 };
 
 //   一份资产的身份：路径、盘上的字节数、盘上那一版几时写的。缓存按这一份认，不按内容摘要认。
@@ -481,109 +407,23 @@ struct ModelAsset {
     std::vector<RigidBody> rigid_bodies;
     std::vector<Joint> joints;
     std::vector<SoftBody> soft_bodies;
-    std::vector<SceneWarning> warnings;
+    std::vector<LoadWarning> warnings;
     void warn(const std::string &code, const std::string &message) { warnings.push_back({code, message}); }
 };
 
-//   一份实例：动作、姿态、变换，加上它指向的那一份共享资产。资产那一半是只读的，读者从下面这几格取。
-struct ModelInstance {
-    std::shared_ptr<const ModelAsset> asset = std::make_shared<const ModelAsset>();
-    std::string name, name_en;
-    std::string comment, comment_en;
-    std::string source_path;
-    //   这一份动作的来源：读进来的那个文件；空 = 这一份的动作不是从一个文件来的。
-    std::string motion_source;
-    //   模型身份：随工程存下来的那个整数，与它在 Scene::models 里的下标无关（0 = 这一份还没有身份）。
-    int identity = 0;
-
-    //   资产自带的标签与计数在装配时抄一份到实例上：它们是这一份实例的名字与来源，一个字节的资产也不带。
-    std::string format;
-    int text_encoding = 0;
-    std::size_t additional_uv_count = 0;
-
-    InstanceTransform transform;
-
-    PoseChannel pose;
-    Motion motion;
-
-    std::vector<SceneWarning> warnings;
-    void warn(const std::string &code, const std::string &message) { warnings.push_back({code, message}); }
-
-    const DeformSkeleton &skeleton() const { return asset->skeleton; }
-    const std::vector<Vertex> &vertices() const { return asset->vertices; }
-    const std::vector<std::uint32_t> &indices() const { return asset->indices; }
-    const std::vector<Vec4> &additional_uvs() const { return asset->additional_uvs; }
-    const std::vector<Texture> &textures() const { return asset->textures; }
-    const std::vector<Material> &materials() const { return asset->materials; }
-    const std::vector<Morph> &morphs() const { return asset->morphs; }
-    const std::vector<DisplayFrame> &display_frames() const { return asset->display_frames; }
-    const std::vector<RigidBody> &rigid_bodies() const { return asset->rigid_bodies; }
-    const std::vector<Joint> &joints() const { return asset->joints; }
-    const std::vector<SoftBody> &soft_bodies() const { return asset->soft_bodies; }
-    const std::vector<std::uint8_t> &source_bytes() const { return asset->source_bytes; }
-    const std::size_t source_byte_count() const { return asset->source_bytes.size(); }
-
-    Vec4 additional_uv(std::size_t vertex, std::size_t k) const {
-        const std::size_t n = additional_uv_count;
-        const std::size_t at = vertex * n + k;
-        return (n != 0 && at < asset->additional_uvs.size()) ? asset->additional_uvs[at] : Vec4{};
-    }
-
-    //   One instance's own copy of the shared half, for the probes that perturb an asset to prove a reading
-    //   reads it: the instance stops sharing, and every other instance of that file keeps the bytes it had.
-    ModelAsset *an_asset_of_its_own() {
-        auto copy = std::make_shared<ModelAsset>(*asset);
-        asset = copy;
-        return const_cast<ModelAsset *>(asset.get());
-    }
-};
-
-//   Hang one parsed asset on one instance: the instance keeps the asset's labels and its source, and the half
-//   that carries the bytes stays the one object every instance of that file points at.
-inline void bind_the_asset(ModelInstance &instance, std::shared_ptr<const ModelAsset> asset) {
-    instance.asset = std::move(asset);
-    instance.name = instance.asset->name;
-    instance.name_en = instance.asset->name_en;
-    instance.comment = instance.asset->comment;
-    instance.comment_en = instance.asset->comment_en;
-    instance.source_path = instance.asset->key.path;
-    instance.format = instance.asset->format;
-    instance.text_encoding = instance.asset->text_encoding;
-    instance.additional_uv_count = instance.asset->additional_uv_count;
-    instance.warnings = instance.asset->warnings;
-}
-
-//   身份写给人看的那一串只拼这一处：#3（界面与读数都读它，不是资产路径，也不是下标）。
+//   \u6a21\u578b\u884c\u4e0e\u6a21\u578b\u5217\u8868\u4e0a\u90a3\u4e00\u6761\u7684\u6587\u672c\uff08\u8eab\u4efd\u52a0\u540d\u5b57\uff09\uff1a\u4e24\u5904\u663e\u793a\u540c\u4e00\u4e32\uff0c\u6240\u4ee5\u53ea\u6709\u8fd9\u4e00\u5904\u62fc\u3002
 inline std::string model_identity_text(int identity) { return "#" + std::to_string(identity); }
 
-//   模型行与模型列表上那一条的文本（身份加名字）：两处显示同一串，所以只有这一处拼。
 inline std::string model_label_text(int identity, const std::string &name) {
     const std::string identity_text = model_identity_text(identity);
     return name.empty() ? identity_text : identity_text + " " + name;
 }
 
 struct SceneObject {
-    enum class Kind { ModelInstance, Accessory };
-    Kind kind = Kind::ModelInstance;
+    enum class Kind { Model, Accessory };
+    Kind kind = Kind::Model;
     std::size_t index = 0;
     std::string name;
-};
-
-struct PhysicsWorld {
-    // MMD 单位下重力写死 -98（1 单位约 8cm）；差 10 倍的默认值最难定位。
-
-    Vec3 gravity{0.0f, -98.0f, 0.0f};
-};
-
-struct Scene {
-    std::vector<ModelInstance> models;
-    std::vector<SceneObject> objects;
-    PhysicsWorld physics;
-    Timeline timeline;
-    std::vector<CameraKeyframe> camera_keyframes;
-    std::vector<SceneWarning> warnings;
-
-    void warn(const std::string &code, const std::string &message) { warnings.push_back({code, message}); }
 };
 
 }

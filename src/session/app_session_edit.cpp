@@ -248,7 +248,7 @@ std::string AppSession::refresh_after_edit() {
 
 AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string &action) {
     AppOutcome outcome = begin("delete_model", action);
-    const std::size_t held = timeline_session().scene().models.size();
+    const std::size_t held = timeline_session().models();
     if (held == 0) {
         outcome.status = "refused";
         outcome.message = "delete_model: this session holds 0 model instance(s) - there is nothing to take out (0 is"
@@ -263,13 +263,14 @@ AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string
     //   站在哪一份上是按身份说的：拿走的不是站着的那一份时，站着的仍是同一个实例（它只会因为前面的空位而挪下标）。
     const std::size_t standing = current_model().index;
     //   这几格在拿走之前读：那一下之后这一份就不在场景里了（答案要按名说出去的是它自己那一份）。
-    const ModelInstance &going = timeline_session().scene().models[target];
-    const int going_number = going.identity;
-    const std::string identity = model_identity_text(going.identity);
-    const std::string name = going.name;
+    const ModelValue &going = *timeline_session().edit().model_at(target);
+    const ModelAsset &going_asset = *timeline_session().asset_of(target);
+    const int going_number = going.model_identity();
+    const std::string identity = model_identity_text(going.model_identity());
+    const std::string name = going_asset.name;
     const std::string reference = timeline_session().model_reference(target);
-    const std::size_t bone_keys = going.motion.bone_keyframe_count();
-    const std::size_t morph_keys = going.motion.morph_keyframe_count();
+    const std::size_t bone_keys = going.motion().bone_keyframe_count();
+    const std::size_t morph_keys = going.motion().morph_keyframe_count();
     const bool had_graph = timeline_session().has_ik_graph(target);
     const std::size_t depth_before = timeline_session().undo_depth();
     ModelRemoveDelta taken;
@@ -281,16 +282,15 @@ AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    {
+    if (!timeline_session().undo_stack().in_gesture()) {
         EditDelta delta;
         delta.kind = EditDeltaKind::ModelRemove;
         delta.model_remove = std::move(taken);
         timeline_session().undo_stack().record(delta);
     }
-    timeline_session().note_edit_data_may_have_changed();
     //   这一份的号退场了：手里那一批不再有它那一格，它那一池也不再属于谁（号是一份工程自己的，不留着给下一份用）。
     cache().assembly.forget_the_model(going_number);
-    const std::size_t remaining = timeline_session().scene().models.size();
+    const std::size_t remaining = timeline_session().models();
     //   接替的规则只有这一句：拿走的就是站着的那一份时，同下标那一份（原来是后一个）接替它，拿走的是最后一份
     //   就由前一个接；拿走的不是站着的那一份时，站着的还是同一个实例，只因排在它前面的空位往前挪一格。
     std::size_t landed = standing;
@@ -325,12 +325,12 @@ AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string
             " model - an empty scene is still a project (the session stands and the project saves and opens);"
             " the selection was cleared with it";
     } else {
-        const ModelInstance &now = timeline_session().scene().models[landed];
+        const ModelValue *now = timeline_session().edit().model_at(landed);
         outcome.message +=
             "; the scene now holds " + std::to_string(remaining) +
             " model instance(s) and the current"
             " model is model " +
-            std::to_string(landed) + " (identity " + model_identity_text(now.identity) +
+            std::to_string(landed) + " (identity " + model_identity_text(now->model_identity()) +
             (timeline_session().model_reference(landed).empty()
                  ? std::string()
                  : (", reference '" + timeline_session().model_reference(landed) + "'")) +
@@ -354,10 +354,10 @@ AppOutcome AppSession::undo_or_redo(bool undo_direction, const std::string &acti
     //   撤销清空候选姿态：候选说的是"将要写进去的那一份"，编辑数据一被撤回去，它就不再是那一份了。
     timeline_session().clear_gesture_override();
     const std::size_t standing_before = current_model().index;
-    const std::size_t models_before = timeline_session().scene().models.size();
+    const std::size_t models_before = timeline_session().models();
     const UndoOutcome step =
         undo_direction ? timeline_session().undo(standing_before) : timeline_session().redo(standing_before);
-    const std::size_t models_after = timeline_session().scene().models.size();
+    const std::size_t models_after = timeline_session().models();
     outcome.undo_attempted = true;
     outcome.undo_depth_before = step.depth_before;
     outcome.undo_depth_after = step.depth_after;
@@ -392,7 +392,7 @@ AppOutcome AppSession::redo(const std::string &action) { return undo_or_redo(fal
 AppOutcome AppSession::select_index(int index, SelectMode mode, const char *command, const std::string &action,
                                     const std::string &extra, const ModelAddress &model) {
     AppOutcome outcome = begin(command, action);
-    if (timeline_session().scene().models.empty()) {
+    if (timeline_session().models() == 0) {
         outcome.status = "refused";
         outcome.message = "selected bone #" + std::to_string(index) +
                           ": this scene holds no model (a selection is a bone index of one model), so there is"
@@ -400,11 +400,11 @@ AppOutcome AppSession::select_index(int index, SelectMode mode, const char *comm
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const Scene &scene = timeline_session().scene();
+    const EditData &edit = timeline_session().edit();
     std::size_t target = 0;
     if (!the_model_this_call_names(model, command, &outcome, &target))
         return finish(std::move(outcome));
-    const DeformSkeleton &skeleton = scene.models[target].skeleton();
+    const DeformSkeleton &skeleton = timeline_session().asset_of(target)->skeleton;
     const int bones = static_cast<int>(skeleton.bones.size());
     if (index < 0 || index >= bones) {
         outcome.status = "refused";
@@ -459,17 +459,17 @@ void AppSession::stand_on_the_model(std::size_t model) {
 
 AppOutcome AppSession::select_model(std::size_t model, const std::string &action) {
     AppOutcome outcome = begin("select_model", action);
-    if (timeline_session().scene().models.empty()) {
+    if (timeline_session().models() == 0) {
         outcome.status = "refused";
         outcome.message = "select model: this scene holds no model, so there is no model row to select";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    if (model >= timeline_session().scene().models.size()) {
+    if (model >= timeline_session().models()) {
         outcome.status = "refused";
-        outcome.message =
-            "select model: refusing: model " + std::to_string(model) + " is not in this scene (it holds " +
-            std::to_string(timeline_session().scene().models.size()) + " model instance(s)); nothing was done";
+        outcome.message = "select model: refusing: model " + std::to_string(model) +
+                          " is not in this scene (it holds " + std::to_string(timeline_session().models()) +
+                          " model instance(s)); nothing was done";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -478,7 +478,7 @@ AppOutcome AppSession::select_model(std::size_t model, const std::string &action
     outcome.status = "ok";
     outcome.message =
         "the MODEL (not a bone) was selected: model " + std::to_string(model) + " (" +
-        model_identity_text(timeline_session().scene().models[model].identity) +
+        model_identity_text(timeline_session().edit().model_at(model)->model_identity()) +
         ") is the current model and the bone"
         " selection is cleared (selected_bone=-1, selected_bones=[]) - the model row of the structure view is the"
         " model itself, and the viewport and the structure view look at that one state; switching is not an edit,"
@@ -561,7 +561,7 @@ AppOutcome AppSession::edit_pose(const std::string &component, double value, con
     outcome.edit_component = component;
     outcome.edit_value = value;
     const std::string what = "change number (" + component + " = " + number_text(value) + ")";
-    if (timeline_session().scene().models.empty()) {
+    if (timeline_session().models() == 0) {
         outcome.status = "refused";
         outcome.message = what +
                           ": this scene holds no model - a pose component is a key of one model's motion, and there"
@@ -632,7 +632,7 @@ AppOutcome AppSession::preview_pose_component(const std::string &component, doub
     outcome.edit_component = component;
     outcome.edit_value = value;
     const std::string what = "preview number (" + component + " = " + number_text(value) + ")";
-    if (timeline_session().scene().models.empty()) {
+    if (timeline_session().models() == 0) {
         outcome.status = "refused";
         outcome.message = what +
                           ": this scene holds no model - a candidate pose is a rotation of a bone, and this scene"
@@ -665,11 +665,12 @@ AppOutcome AppSession::preview_pose_component(const std::string &component, doub
         return finish(std::move(outcome));
     }
     const bool rotation_component = pose_component_decls()[static_cast<std::size_t>(slot)].rotation;
-    const Scene &scene = timeline_session().scene();
+    const EditData &edit = timeline_session().edit();
     const std::size_t model = current_model().index;
-    if (model >= scene.models.size() || static_cast<std::size_t>(bone) >= scene.models[model].skeleton().bones.size() ||
-        !the_gesture_applies_to(scene.models[model].skeleton().bones[static_cast<std::size_t>(bone)],
-                                rotation_component)) {
+    const DeformSkeleton *the_skeleton =
+        model < edit.models() ? &timeline_session().asset_of(model)->skeleton : nullptr;
+    if (the_skeleton == nullptr || static_cast<std::size_t>(bone) >= the_skeleton->bones.size() ||
+        !the_gesture_applies_to(the_skeleton->bones[static_cast<std::size_t>(bone)], rotation_component)) {
         outcome.status = "refused";
         outcome.message = what + ": bone #" + std::to_string(bone) + " " + quote(bone_name) + " says " +
                           (rotation_component ? "it cannot be rotated" : "it cannot be moved") +
@@ -709,8 +710,7 @@ AppOutcome AppSession::preview_pose_component(const std::string &component, doub
         entry.rotation = pose.anim_rotate;
         (&entry.rotation.x)[slot - translation_slots] = static_cast<float>(value);
         //  落笔那一条走的是同一处投影：面板这一次预览看见的旋转就是回车写进键里的那一份。
-        projection = project_onto_the_fixed_axis(scene.models[model].skeleton().bones[static_cast<std::size_t>(bone)],
-                                                 entry.rotation);
+        projection = project_onto_the_fixed_axis(the_skeleton->bones[static_cast<std::size_t>(bone)], entry.rotation);
         entry.rotation = projection.rotation;
     }
     GestureOverride candidate;
@@ -743,7 +743,7 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
     const bool lands = phase == MorphPhase::Commit;
     const std::string what = std::string(lands ? "key morph weight (" : "hold morph weight (") + quote(morph) + " = " +
                              number_text(weight) + ")";
-    if (timeline_session().scene().models.empty()) {
+    if (timeline_session().models() == 0) {
         outcome.status = "refused";
         outcome.message = what +
                           ": this scene holds no model - a morph belongs to one model, so there is no weight of it to"
@@ -758,13 +758,13 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const Scene &scene = timeline_session().scene();
+    const EditData &edit = timeline_session().edit();
     std::size_t target = 0;
     if (!the_model_this_call_names(model, "edit_morph", &outcome, &target))
         return finish(std::move(outcome));
-    const ModelInstance &instance = scene.models[target];
+    const ModelAsset *instance = timeline_session().asset_of(target);
     bool found = false;
-    for (const Morph &one : instance.morphs()) {
+    for (const Morph &one : instance->morphs) {
         if (one.name == morph) {
             found = true;
             break;
@@ -775,7 +775,7 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
         outcome.message = what + ": " + model_cell(timeline_session(), target) +
                           " carries no morph"
                           " named " +
-                          quote(morph) + " (" + std::to_string(instance.morphs().size()) +
+                          quote(morph) + " (" + std::to_string(instance->morphs.size()) +
                           " morph(s)) - a weight is keyed by a morph this model wrote down, and creating one is a"
                           " separate operation; NOTHING was held and the undo stack did not move";
         last_error_ = outcome.message;
@@ -852,7 +852,7 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
     AppOutcome outcome = begin("keypose", action);
     //   场景相机不是任何一份模型的骨：它的键落在场景的镜头轨上，0 份模型的会话里照样写得成。
     const bool the_camera_is_the_target = gizmo().the_camera_is_the_write_target(bone_name);
-    if ((timeline_session().scene().models.empty() && !the_camera_is_the_target)) {
+    if ((timeline_session().models() == 0 && !the_camera_is_the_target)) {
         outcome.status = "refused";
         outcome.message =
             "key pose: this scene holds no model - a key is written into one model's motion, and there is none here";
@@ -1012,7 +1012,7 @@ AppOutcome AppSession::finish_the_camera_key(AppOutcome outcome, const GizmoOpRe
 AppOutcome AppSession::mouse_op(const GizmoOp &op, ViewportSite site, const std::string &action) {
     const char *command = op.kind == GizmoOp::Kind::Grab ? "grab_viewport" : "drag_viewport";
     AppOutcome outcome = begin(command, action);
-    if (timeline_session().scene().models.empty()) {
+    if (timeline_session().models() == 0) {
         outcome.status = "refused";
         outcome.message = std::string("viewport mouse (") + command +
                           "): this scene holds no model - dragging wants the bones a model's skeleton puts in the"
@@ -1168,11 +1168,14 @@ void AppSession::fill_edit(AppOutcome *outcome, const GizmoOpResult &result) {
 namespace {
 
 //  面板那七格的开合读的是这一门手势成不成立：与按 g / r 那条手势、与面板落笔那条拒绝是同一个判定。
-void name_the_cells_this_bone_can_hold(AppSession &owner, const Scene &scene, int bone, AppPose *pose) {
+void name_the_cells_this_bone_can_hold(AppSession &owner, int bone, AppPose *pose) {
     const std::size_t model = owner.current_model().index;
-    if (bone < 0 || model >= scene.models.size())
+    if (bone < 0 || model >= owner.timeline_session().models())
         return;
-    const DeformSkeleton &skeleton = scene.models[model].skeleton();
+    const ModelAsset *asset = owner.timeline_session().asset_of(model);
+    if (asset == nullptr)
+        return;
+    const DeformSkeleton &skeleton = asset->skeleton;
     if (static_cast<std::size_t>(bone) >= skeleton.bones.size())
         return;
     const Bone &one = skeleton.bones[static_cast<std::size_t>(bone)];
@@ -1185,7 +1188,7 @@ void name_the_cells_this_bone_can_hold(AppSession &owner, const Scene &scene, in
 AppPose AppSession::read_pose() {
     AppPose pose;
     //   差的可以是模型，不是会话：0 份模型的会话照样走到这里。
-    if (timeline_session().scene().models.empty()) {
+    if (timeline_session().models() == 0) {
         pose.problem = "this scene holds no model - a pose is one model's bone at this frame, so there is no bone to"
                        " read here (import a PMX, or open a project that carries one)";
         return pose;
@@ -1201,7 +1204,7 @@ AppPose AppSession::read_pose() {
     const GizmoPoseFields fields = gizmo().pose_fields(bone, frame, &error);
     pose.frame = frame;
     pose.bone = bone;
-    name_the_cells_this_bone_can_hold(*this, timeline_session().scene(), bone, &pose);
+    name_the_cells_this_bone_can_hold(*this, bone, &pose);
     if (!fields.ok) {
         pose.problem = fields.problem.empty() ? error : fields.problem;
         return pose;
@@ -1224,7 +1227,7 @@ AppPose AppSession::pose_if_computed() {
     //   控件那一侧刷新时走这条：这一帧没算过就报"还没算"，绝不用一次求值把世界推过去。
     AppPose pose;
     //   差的可以是模型，不是会话：0 份模型的会话照样走到这里。
-    if (timeline_session().scene().models.empty()) {
+    if (timeline_session().models() == 0) {
         pose.problem = "this scene holds no model - a pose is one model's bone at this frame, so there is no bone to"
                        " read here (import a PMX, or open a project that carries one)";
         return pose;
@@ -1238,7 +1241,7 @@ AppPose AppSession::pose_if_computed() {
     const int frame = timeline_session().display_frame();
     pose.frame = frame;
     pose.bone = bone;
-    name_the_cells_this_bone_can_hold(*this, timeline_session().scene(), bone, &pose);
+    name_the_cells_this_bone_can_hold(*this, bone, &pose);
     if (gizmo().evaluated_frame() != frame) {
         pose.problem = "this frame has not been computed yet (the picture is assembled for it later; the fields"
                        " show the last computed frame until then)";
@@ -1287,15 +1290,15 @@ std::vector<int> AppSession::selected_bone_indices() const {
 
 std::vector<int> AppSession::selected_morph_indices() const {
     std::vector<int> indices;
-    const Scene &scene = timeline_session().scene();
+    const EditData &edit = timeline_session().edit();
     const CurrentModel standing = current_model();
     if (!standing.present)
         return indices;
     //   名字是形态的身份，行身份里的下标由这一份模型回答：不在这一份模型里的那一条不算选中。
-    const ModelInstance &model = scene.models[standing.index];
+    const ModelAsset &model = *timeline_session().asset_of(standing.index);
     for (const std::string &name : gizmo().selection().morphs) {
-        for (std::size_t index = 0; index < model.morphs().size(); ++index) {
-            if (model.morphs()[index].name != name)
+        for (std::size_t index = 0; index < model.morphs.size(); ++index) {
+            if (model.morphs[index].name != name)
                 continue;
             indices.push_back(static_cast<int>(index));
             break;
@@ -1312,19 +1315,19 @@ std::vector<std::string> AppSession::the_morph_names_of(const std::vector<int> &
     std::vector<std::string> names;
     if (indices.empty())
         return names;
-    const Scene &scene = timeline_session().scene();
+    const EditData &edit = timeline_session().edit();
     const CurrentModel standing = current_model();
     if (!standing.present)
         return names;
-    const ModelInstance &model = scene.models[standing.index];
+    const ModelAsset &model = *timeline_session().asset_of(standing.index);
     for (const int index : indices)
-        names.push_back(model.morphs()[static_cast<std::size_t>(index)].name);
+        names.push_back(model.morphs[static_cast<std::size_t>(index)].name);
     return names;
 }
 
 AppMorphWeight AppSession::morph_weight() const {
     AppMorphWeight out;
-    if (timeline_session().scene().models.empty()) {
+    if (timeline_session().models() == 0) {
         out.problem = "this scene holds no model - a morph weight is one model's morph at this frame, so there is"
                       " no weight to read here (import a PMX, or open a project that carries one)";
         return out;
@@ -1336,9 +1339,9 @@ AppMorphWeight AppSession::morph_weight() const {
     }
     out.selected = true;
     out.index = selected.back();
-    const Scene &scene = timeline_session().scene();
+    const EditData &edit = timeline_session().edit();
     const std::size_t model = current_model().index;
-    out.morph = scene.models[model].morphs()[static_cast<std::size_t>(out.index)].name;
+    out.morph = timeline_session().asset_of(model)->morphs[static_cast<std::size_t>(out.index)].name;
     out.frame = timeline_session().display_frame();
     if (gizmo().evaluated_frame() != out.frame) {
         out.problem = "this frame has not been computed yet (the weight this panel shows is the number the picture"
@@ -1358,11 +1361,11 @@ AppMorphWeight AppSession::morph_weight() const {
 
 std::vector<std::string> AppSession::selected_bone_names() const {
     std::vector<std::string> names;
-    const Scene &scene = timeline_session().scene();
+    const EditData &edit = timeline_session().edit();
     const CurrentModel standing = current_model();
     if (!standing.present)
         return names;
-    const DeformSkeleton &skeleton = scene.models[standing.index].skeleton();
+    const DeformSkeleton &skeleton = timeline_session().asset_of(standing.index)->skeleton;
     for (const BoneIndex bone : gizmo().selected_bones()) {
         if (static_cast<std::size_t>(bone) < skeleton.bones.size())
             names.push_back(skeleton.bones[static_cast<std::size_t>(bone)].name);

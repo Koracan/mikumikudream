@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/scene.h"
+#include "core/model_asset.h"
 #include "eval/camera.h"
 #include "eval/gesture_override.h"
 #include "eval/math.h"
@@ -25,7 +25,7 @@ bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width,
 //  视口里操作得动的那一根骨：可见、可操作，且不是物理骨骼（挂在动态刚体上的宿主骨由物理驱动，人挪它不算数）。
 //  骨骼叠加层画哪几根与视口点得中哪一根读的是这一处，于是"画出来的"与"点得到的"永远是同一组骨；
 //  结构视图不读它：要选一根被滤掉的骨，走那条路。
-bool the_bone_can_be_handled(const ModelInstance &model, std::size_t bone);
+bool the_bone_can_be_handled(const ModelAsset &asset, std::size_t bone);
 
 //  能平移 / 能旋转：PMX 写在骨上的两个操作许可位。它们只说编辑面，求值、付与、IK、物理写回与 VMD 编码都不读，
 //  所以"动作与物理真的动了这根骨"不因为这两位而改变。
@@ -58,7 +58,7 @@ GestureScope the_gesture_scope_of(const Bone &bone, bool the_gesture_rotates, co
 //  叠加层的事实：画出来的骨就是上面那一组（同一处过滤），形状、颜色与尺寸由 session/bone_overlay.h 说。
 //  selected 与 main 是骨架里的号；不在这一层里的那几根不算标成选中，主选中也一样。
 //  非骨控制器也在这份事实里（它自成一档形状）：位置是它这一帧的世界位置，手势候选压过键。
-BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const ModelInstance &model,
+BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const ModelAsset &asset, const MotionValue &motion,
                                        const ModelEvaluation &evaluation, FrameIndex frame,
                                        const GestureOverride &candidate, const std::vector<int> &selected,
                                        const std::string &selected_controller, int main);
@@ -138,7 +138,8 @@ CameraGazePick pick_the_camera_gaze(const CameraParameters &view_camera, const V
 
 //  拾取只认"画出来的那个标记"：投影后的圆心加它的像素半径，于是点哪个标记就选哪根骨。它不读选中项：
 //  标记的尺寸与颜色都不随选中变，谁来点都一样。
-PickResult pick_bone(std::size_t model_index, const ModelInstance &model, const ModelEvaluation &eval,
+PickResult pick_bone(std::size_t model_index, const ModelAsset &asset, const MotionValue &motion,
+                     const ModelEvaluation &eval,
                      const CameraParameters &camera, int width, int height, float px, float py, FrameIndex frame,
                      const GestureOverride &candidate);
 

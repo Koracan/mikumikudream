@@ -17,7 +17,7 @@ ModelUsageTotals model_usage_totals(const SkeletonEvaluator &evaluator) {
 }
 
 std::vector<ModelUsageRow> model_usage_rows(const SkeletonEvaluator &evaluator,
-                                            const std::vector<long long> &model_edit_versions,
+                                            const std::vector<Identity> &model_identities,
                                             std::vector<std::string> *log) {
     const ModelUsageTotals totals = model_usage_totals(evaluator);
     std::vector<ModelUsageRow> rows;
@@ -31,7 +31,7 @@ std::vector<ModelUsageRow> model_usage_rows(const SkeletonEvaluator &evaluator,
         row.skins = usage[index].skins;
         row.world_matrix_updates = usage[index].world_matrix_updates;
         row.after_physics_world_matrix_updates = usage[index].after_physics_world_matrix_updates;
-        row.edit_version = index < model_edit_versions.size() ? model_edit_versions[index] : 0;
+        row.edit_version = index < model_identities.size() ? model_identities[index].hex() : std::string();
         if (index < results.size()) {
             row.pose_serial = results[index].pose_serial;
         }
@@ -52,7 +52,7 @@ std::string model_usage_json(const std::vector<ModelUsageRow> &rows) {
         out += ", \"world_matrix_updates\": " + json::integer(rows[at].world_matrix_updates);
         out +=
             ", \"after_physics_world_matrix_updates\": " + json::integer(rows[at].after_physics_world_matrix_updates);
-        out += ", \"edit_version\": " + json::integer(rows[at].edit_version);
+        out += ", \"edit_version\": " + json::quote(rows[at].edit_version);
         out += ", \"pose_serial\": " + json::integer(rows[at].pose_serial) + "}";
     }
     return out + "]";
@@ -66,7 +66,7 @@ std::string model_usage_rebuild_json(const std::vector<ModelUsageRow> &rows) {
         out += "{\"index\": " + json::integer(static_cast<long long>(rows[at].index));
         out += ", \"runtime_builds\": " + json::integer(rows[at].runtime_builds);
         out += ", \"sampler_builds\": " + json::integer(rows[at].sampler_builds);
-        out += ", \"edit_version\": " + json::integer(rows[at].edit_version);
+        out += ", \"edit_version\": " + json::quote(rows[at].edit_version);
         out += ", \"pose_serial\": " + json::integer(rows[at].pose_serial) + "}";
     }
     return out + "]";

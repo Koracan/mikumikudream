@@ -121,7 +121,8 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     built->note_the_format(built->timeline().project_format());
     built->note_the_reference(reference);
     built->note_the_frame(frame_note);
-    built->note_the_save_point(built->timeline().edit_version());
+    built->timeline().undo_stack().start_the_history_over(built->timeline().edit());
+    built->note_the_save_point(built->timeline().edit().identity());
     swap_the_project(std::move(built));
     return true;
 }
@@ -160,7 +161,8 @@ bool AppSession::open_an_empty_project(const TimelineRequest &shape, std::string
     //   0 份模型的一层也有拾取会话：它这一刻拾取不到任何东西，而"当前模型"那一格仍按"没有"回答，
     //   因为下标 0 上没有模型（那一格只由下标上有没有模型决定）。
     auto built = std::make_unique<ProjectLayer>(the_layer_hosting(), std::move(fresh), gizmo_request_for(*fresh));
-    built->note_the_save_point(built->timeline().edit_version());
+    built->timeline().undo_stack().start_the_history_over(built->timeline().edit());
+    built->note_the_save_point(built->timeline().edit().identity());
     swap_the_project(std::move(built));
     last_error_.clear();
     return true;
@@ -216,11 +218,11 @@ AppOutcome AppSession::do_add_model(const std::string &resolved, const std::stri
     outcome.notes = dialog_notes(origin);
     outcome.file_source = origin.source;
     outcome.file_from_queue = origin.from_queue;
-    ModelInstance instance;
     std::string error;
     LoadStats stats;
     //   这一份文件在本会话里装第二次时，下面这一步不读盘也不解析：拿回来的是同一个 asset（同一份共享资产）。
-    if (!timeline_session().bind_the_model_file(resolved, &instance, &error, &stats)) {
+    const std::shared_ptr<const ModelAsset> asset = timeline_session().bind_the_model_file(resolved, &error, &stats);
+    if (asset == nullptr) {
         outcome.status = "refused";
         outcome.message = "adding model " + quote(resolved) + " failed:" + error +
                           " (the scene is untouched: the file is read before anything is appended, and not one byte"
@@ -229,29 +231,28 @@ AppOutcome AppSession::do_add_model(const std::string &resolved, const std::stri
         return finish(std::move(outcome));
     }
     timeline_session().clear_gesture_override();
-    const std::size_t before = timeline_session().scene().models.size();
-    EditDelta appended;
-    appended.kind = EditDeltaKind::ModelAppend;
-    appended.model_append.index = before;
-    std::size_t index = before;
+    std::size_t index = 0;
     {
-        if (!timeline_session().append_model(std::move(instance), &index, &error)) {
+        ModelValue model(0, StaticValue(InstanceTransform{}), MotionValue(), GraphValue(),
+                         ModelRecord(asset->key.path, resolved, std::string(), std::vector<ProjectUnknownMember>()));
+        EditDelta appended;
+        if (!timeline_session().append_the_model(std::move(model), &index, &appended, &error)) {
             outcome.status = "refused";
             outcome.message = "adding model " + quote(resolved) + " failed:" + error +
                               " (the scene is untouched: not one byte was written)";
             last_error_ = outcome.message;
             return finish(std::move(outcome));
         }
-        //   记录带的是池刚发给这一份的那个号：重做按记录原样回来，不再向池要第二个。
-        appended.model_append.model = timeline_session().scene().models[index];
-        timeline_session().undo_stack().record(appended);
+        //   记录带的是池刚发给这一份的那个号：重做按记录原样回来，不再向池要第二个。这一步已经在一层手势里时，
+        //   那一笔由写吧台记过了，再记一次就是同一步在同一条里出现两次。
+        if (!timeline_session().undo_stack().in_gesture())
+            timeline_session().undo_stack().record(appended);
     }
-    timeline_session().note_edit_data_may_have_changed();
     //   场景多了一份实例：站在这一帧的那次求值只认得旧的几份，作废它，否则装配拿到 0 份结果对着 1 份实例，
     //   第一份模型就交不出可画的批次（下面这一处就是那次作废）。手里那一批字节不跟着作废：新的一份带着
     //   它自己的号，装配找不着那一格就只重写它自己那一份，别的实例的字节一个都不动。
     timeline_session().refresh_after_edit(index);
-    for (const SceneWarning &warning : timeline_session().scene().models[index].warnings)
+    for (const LoadWarning &warning : timeline_session().asset_of(index)->warnings)
         outcome.notes.push_back("[WARN] " + warning.code + ": " + warning.message);
     gizmo().stand_on_the_model(index);
     timeline_session().follow_the_current_model(index);
@@ -291,7 +292,7 @@ AppOutcome AppSession::move_model(const ModelAddress &identity, long long to, co
     std::size_t from = 0;
     if (!the_model_this_call_names(identity, "move_model", &outcome, &from))
         return finish(std::move(outcome));
-    const int identity_number = timeline_session().scene().models[from].identity;
+    const int identity_number = timeline_session().edit().model_at(from)->model_identity();
     if (to < 0) {
         outcome.status = "refused";
         outcome.message = "move_model: refusing: --to " + std::to_string(to) +
@@ -313,7 +314,8 @@ AppOutcome AppSession::move_model(const ModelAddress &identity, long long to, co
             recorded.model_move.identity = identity_number;
             recorded.model_move.from = from;
             recorded.model_move.to = static_cast<std::size_t>(to);
-            timeline_session().undo_stack().record(recorded);
+            if (!timeline_session().undo_stack().in_gesture())
+                timeline_session().undo_stack().record(recorded);
         }
     }
     if (!moved) {
@@ -344,22 +346,22 @@ AppOutcome AppSession::move_model(const ModelAddress &identity, long long to, co
 
 int AppSession::identity_of_the_current_model() const {
     const CurrentModel standing = current_model();
-    const Scene &scene = timeline_session().scene();
-    if (!standing.present || standing.index >= scene.models.size())
+    const EditData &edit = timeline_session().edit();
+    if (!standing.present || standing.index >= edit.models())
         return 0;
-    return scene.models[standing.index].identity;
+    return edit.model_at(standing.index)->model_identity();
 }
 
 std::size_t AppSession::follow_the_current_model_identity(int identity, std::size_t fallback) {
     const std::size_t found =
-        identity == 0 ? timeline_session().scene().models.size() : timeline_session().index_of_the_model(identity);
-    if (found < timeline_session().scene().models.size()) {
+        identity == 0 ? timeline_session().models() : timeline_session().index_of_the_model(identity);
+    if (found < timeline_session().models()) {
         if (found != gizmo().model_index())
             gizmo().the_current_model_moved_to(found);
         return found;
     }
     //   那一份实例不在了（撤销一次追加就是这条）：落到这一步之后还在的那一份上，选择跟着清空。
-    if (fallback < timeline_session().scene().models.size() && fallback != gizmo().model_index())
+    if (fallback < timeline_session().models() && fallback != gizmo().model_index())
         gizmo().stand_on_the_model(fallback);
     return fallback;
 }
@@ -387,7 +389,7 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
         outcome.message = "opening motion " + quote(resolved) +
                           ": this scene has no model to hang a motion on"
                           " (it holds " +
-                          std::to_string(timeline_session().scene().models.size()) +
+                          std::to_string(timeline_session().models()) +
                           " model instance(s), so there is no current model either) - a motion belongs to one model"
                           " instance, so there is nothing here to install these keys into; this one is a NAMED"
                           " REFUSAL: nothing was changed (first import a .pmx or open a project file, then import"
@@ -426,8 +428,6 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
         " door does not touch it); the other " +
         std::to_string(now.instances - 1) + " model instance(s) keep their own motion" + start_frame_hint(now);
     reevaluate_after_edit(&outcome);
-    //   导入动作是装载，不是一次编辑：存盘点落在这一步之后（与从前重开会话的读法一致），撤销栈不增长。
-    the_project_->note_the_save_point(timeline_session().edit_version());
     return finish(std::move(outcome));
 }
 
@@ -460,8 +460,6 @@ AppOutcome AppSession::do_open_camera(const std::string &resolved, const std::st
         std::to_string(installed.morph_keys_left_out) +
         " morph key(s) in the file were NOT loaded (a bone and a morph belong to one model instance, and the door"
         " for those is open_motion)";
-    //   导入一条轨是装载，不是一次编辑：存盘点落在这一步之后，撤销栈不增长。
-    the_project_->note_the_save_point(timeline_session().edit_version());
     return finish(std::move(outcome));
 }
 
@@ -573,7 +571,7 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
         return finish(std::move(outcome));
     }
     the_project_->the_project_is(resolved);
-    the_project_->note_the_save_point(timeline_session().edit_version());
+    the_project_->note_the_save_point(timeline_session().edit().identity());
     outcome.ok = true;
     outcome.status = "ok";
     const std::size_t written_model = current_model().index;
@@ -614,7 +612,7 @@ AppOutcome AppSession::do_export_camera(const std::string &resolved, const std::
         return refuse("export camera: this call names no path, and a camera track is written to a file - name one"
                       " (nothing was written)");
     }
-    const std::vector<CameraKeyframe> &track = timeline_session().scene().camera_keyframes;
+    const std::vector<CameraKeyframe> track = timeline_session().edit().camera_keys().to_a_sequence();
     if (track.empty()) {
         return refuse("export camera " + quote(resolved) +
                       ": this scene holds no camera track at all (0 camera keys), so there is nothing to write - the"
@@ -672,15 +670,15 @@ AppOutcome AppSession::do_export_camera(const std::string &resolved, const std::
                       " camera key(s) (frames " + std::to_string(track.front().frame) + ".." +
                       std::to_string(track.back().frame) +
                       ") and 0 bone keys, 0 morph keys - a camera track is the scene's, so not one key of the " +
-                      std::to_string(timeline_session().scene().models.size()) +
+                      std::to_string(timeline_session().models()) +
                       " model instance(s) here is in it, and no model had to be named to write it";
     return finish(std::move(outcome));
 }
 
 std::string AppSession::suggested_export_name(std::size_t model) const {
     //   建议的名字出自要点名那一份模型自己的来源：别的模型的文件名不该冒充这一份的产物名。
-    const Scene &scene = timeline_session().scene();
-    const std::string &source = model < scene.models.size() ? scene.models[model].source_path : std::string();
+    const EditData &edit = timeline_session().edit();
+    const std::string source = model < edit.models() ? edit.model_at(model)->record().source_path() : std::string();
     const std::string stem = file_stem(source.empty() ? std::string("model") : source);
     return stem + "_baked.vmd";
 }

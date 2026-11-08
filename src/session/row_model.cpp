@@ -4,6 +4,8 @@
 #include "eval/motion_edit.h"
 #include "io/json_writer.h"
 #include "session/app_state.h"
+#include "session/asset_cache.h"
+#include "session/model_assets.h"
 #include "session/phase_ledger.h"
 
 #include <algorithm>
@@ -38,61 +40,44 @@ std::vector<FrameIndex> union_frames(const std::vector<Row> &rows) {
     return sorted_frames(std::move(out));
 }
 
-std::vector<FrameIndex> key_frames_of(const std::vector<BoneKeyframe> &keys) {
+template <class Key> std::vector<FrameIndex> key_frames_of(const PersistentKeyMap<Key> &keys) {
     std::vector<FrameIndex> out;
     out.reserve(keys.size());
-    for (const BoneKeyframe &key : keys)
-        out.push_back(key.frame);
+    keys.for_each([&out](const Key &key) { out.push_back(key.frame); });
     return sorted_frames(std::move(out));
 }
 
-std::vector<FrameIndex> key_frames_of(const std::vector<MorphKeyframe> &keys) {
-    std::vector<FrameIndex> out;
-    out.reserve(keys.size());
-    for (const MorphKeyframe &key : keys)
-        out.push_back(key.frame);
-    return sorted_frames(std::move(out));
-}
-
-std::vector<FrameIndex> key_frames_of(const std::vector<IkKeyframe> &keys) {
-    std::vector<FrameIndex> out;
-    out.reserve(keys.size());
-    for (const IkKeyframe &key : keys)
-        out.push_back(key.frame);
-    return sorted_frames(std::move(out));
-}
-
-std::map<std::string, std::vector<FrameIndex>> bone_track_frames(const Motion &motion) {
+std::map<std::string, std::vector<FrameIndex>> bone_track_frames(const MotionValue &motion) {
     std::map<std::string, std::vector<FrameIndex>> out;
-    for (const BoneTrack &track : motion.bone_tracks) {
+    motion.bone_tracks().for_each([&out](const BoneTrackValue &track) {
         std::vector<FrameIndex> &frames = out[track.bone_name];
         const std::vector<FrameIndex> keys = key_frames_of(track.keyframes);
         frames.insert(frames.end(), keys.begin(), keys.end());
-    }
+    });
     for (auto &entry : out)
         entry.second = sorted_frames(std::move(entry.second));
     return out;
 }
 
-std::map<std::string, std::vector<FrameIndex>> morph_track_frames(const Motion &motion) {
+std::map<std::string, std::vector<FrameIndex>> morph_track_frames(const MotionValue &motion) {
     std::map<std::string, std::vector<FrameIndex>> out;
-    for (const MorphTrack &track : motion.morph_tracks) {
+    motion.morph_tracks().for_each([&out](const MorphTrackValue &track) {
         std::vector<FrameIndex> &frames = out[track.morph_name];
         const std::vector<FrameIndex> keys = key_frames_of(track.keyframes);
         frames.insert(frames.end(), keys.begin(), keys.end());
-    }
+    });
     for (auto &entry : out)
         entry.second = sorted_frames(std::move(entry.second));
     return out;
 }
 
-std::map<std::string, std::vector<FrameIndex>> ik_track_frames(const Motion &motion) {
+std::map<std::string, std::vector<FrameIndex>> ik_track_frames(const MotionValue &motion) {
     std::map<std::string, std::vector<FrameIndex>> out;
-    for (const IkTrack &track : motion.ik_tracks) {
+    motion.ik_tracks().for_each([&out](const IkTrackValue &track) {
         std::vector<FrameIndex> &frames = out[track.bone_name];
         const std::vector<FrameIndex> keys = key_frames_of(track.keyframes);
         frames.insert(frames.end(), keys.begin(), keys.end());
-    }
+    });
     for (auto &entry : out)
         entry.second = sorted_frames(std::move(entry.second));
     return out;
@@ -138,15 +123,16 @@ bool whole_number(const std::string &text, int *out) {
 }
 
 //  镜头那一行是场景自己的轨：它是顶级行，与每一份模型的模型行平级，不属于池里的任何一份。
-Row the_camera_row(const Scene &scene) {
+Row the_camera_row(const EditData &edit) {
     Row camera;
     camera.identity = RowIdentity{RowKind::Camera, 0, std::string(), 0};
     camera.name = "camera";
     camera.kind_text = "camera";
     camera.level = 0;
     std::vector<FrameIndex> frames;
-    frames.reserve(scene.camera_keyframes.size());
-    for (const CameraKeyframe &key : scene.camera_keyframes)
+    frames.reserve(edit.camera_keys().size());
+    const std::vector<CameraKeyframe> camera_keys = edit.camera_keys().to_a_sequence();
+    for (const CameraKeyframe &key : camera_keys)
         frames.push_back(key.frame);
     camera.key_frames = sorted_frames(std::move(frames));
     return camera;
@@ -268,11 +254,14 @@ bool parse_row_identity(const std::string &text, RowIdentity *out) {
 namespace {
 
 //  一份模型自己那一棵树：模型行在最前，它自己的行从 level 1 起；那几格计数落进 counts。
-std::vector<Row> a_model_tree(const Scene &scene, int which, RowModel &counts) {
+std::vector<Row> a_model_tree(const EditData &edit, const ParsedAssetCache &assets, int which, RowModel &counts) {
     std::vector<Row> tree;
-    const ModelInstance &instance = scene.models[static_cast<std::size_t>(which)];
-    const DeformSkeleton &skeleton = instance.skeleton();
-    const Motion &motion = instance.motion;
+    const ModelValue *held = edit.model_at(static_cast<std::size_t>(which));
+    if (held == nullptr)
+        return tree;
+    const ModelAsset *asset = asset_of_the_model(edit, assets, static_cast<std::size_t>(which));
+    const DeformSkeleton &skeleton = asset->skeleton;
+    const MotionValue &motion = held->motion();
 
     const std::map<std::string, std::vector<FrameIndex>> bone_keys = bone_track_frames(motion);
     const std::map<std::string, std::vector<FrameIndex>> morph_keys = morph_track_frames(motion);
@@ -284,8 +273,8 @@ std::vector<Row> a_model_tree(const Scene &scene, int which, RowModel &counts) {
     std::vector<bool> in_a_frame(skeleton.bones.size(), false);
     std::vector<bool> already_row(skeleton.bones.size(), false);
 
-    for (std::size_t frame_index = 0; frame_index < instance.display_frames().size(); ++frame_index) {
-        const DisplayFrame &frame = instance.display_frames()[frame_index];
+    for (std::size_t frame_index = 0; frame_index < asset->display_frames.size(); ++frame_index) {
+        const DisplayFrame &frame = asset->display_frames[frame_index];
         Row group;
         group.identity = RowIdentity{RowKind::Group, static_cast<int>(frame_index), std::string(), which};
         group.name = frame.name;
@@ -348,15 +337,15 @@ std::vector<Row> a_model_tree(const Scene &scene, int which, RowModel &counts) {
 
     std::vector<MorphCategory> categories = {MorphCategory::System, MorphCategory::Eyebrow, MorphCategory::Eye,
                                              MorphCategory::Mouth};
-    for (const Morph &morph : instance.morphs()) {
+    for (const Morph &morph : asset->morphs) {
         if (!a_standard_category(morph.category) &&
             std::find(categories.begin(), categories.end(), MorphCategory::Other) == categories.end())
             categories.push_back(MorphCategory::Other);
     }
     for (const MorphCategory category : categories) {
         std::vector<Row> children;
-        for (std::size_t index = 0; index < instance.morphs().size(); ++index) {
-            const Morph &morph = instance.morphs()[index];
+        for (std::size_t index = 0; index < asset->morphs.size(); ++index) {
+            const Morph &morph = asset->morphs[index];
             const bool belongs =
                 category == MorphCategory::Other ? !a_standard_category(morph.category) : morph.category == category;
             if (!belongs)
@@ -385,16 +374,12 @@ std::vector<Row> a_model_tree(const Scene &scene, int which, RowModel &counts) {
         //   控制器的身份是它的名字（0029），值住在它自己那一份里；名字同时是一根骨的那几条不进这一组，
         //   它们仍然只是骨那一行（值住在骨键里，不在控制器自己那份）。
         std::map<std::string, std::vector<FrameIndex>> controller_keys;
-        for (const ControllerTrack &track : motion.controller_tracks) {
-            std::vector<FrameIndex> frames;
-            frames.reserve(track.keyframes.size());
-            for (const ControllerKeyframe &key : track.keyframes)
-                frames.push_back(key.frame);
-            controller_keys[track.name] = sorted_frames(std::move(frames));
-        }
+        motion.controller_tracks().for_each([&controller_keys](const ControllerTrackValue &track) {
+            controller_keys[track.name] = key_frames_of(track.keyframes);
+        });
         std::vector<Row> children;
-        for (std::size_t slot = 0; slot < motion.controller_tracks.size(); ++slot) {
-            const ControllerTrack &track = motion.controller_tracks[slot];
+        for (std::size_t slot = 0; slot < motion.controller_tracks().size(); ++slot) {
+            const ControllerTrackValue &track = motion.controller_tracks().at(slot);
             if (locate_controller(skeleton, motion, track.name).kind != ControllerKind::Controller)
                 continue;
             Row child;
@@ -441,7 +426,7 @@ std::vector<Row> a_model_tree(const Scene &scene, int which, RowModel &counts) {
     Row model_row;
     model_row.identity = model_identity;
     //   模型行显示的是身份加名字：与窗口那一侧同一个拼法，不是第二套。
-    model_row.name = model_label_text(instance.identity, instance.name);
+    model_row.name = model_label_text(held->model_identity(), asset->name);
     model_row.kind_text = "model";
     model_row.level = 0;
     model_row.key_frames = union_frames(tree);
@@ -451,18 +436,18 @@ std::vector<Row> a_model_tree(const Scene &scene, int which, RowModel &counts) {
 
 }
 
-RowModel build_row_model(const Scene &scene) {
+RowModel build_row_model(const EditData &edit, const ParsedAssetCache &assets) {
     //  拼一份行模型只在这一处：相位账里那一格量的就是它，读者因此数得出"这一版一共拼了几份"。
     PhaseTimer timer(Phase::RowModel);
     RowModel model;
-    model.has_model = !scene.models.empty();
+    model.has_model = edit.models() != 0;
     //  镜头那一行是场景自己的轨：它站在顶级，与每一份模型的模型行平级。
-    Row camera = the_camera_row(scene);
+    Row camera = the_camera_row(edit);
     model.roots.push_back(camera.identity.text());
     model.rows.push_back(std::move(camera));
     ++model.camera_rows;
-    for (std::size_t which = 0; which < scene.models.size(); ++which) {
-        std::vector<Row> tree = a_model_tree(scene, static_cast<int>(which), model);
+    for (std::size_t which = 0; which < edit.models(); ++which) {
+        std::vector<Row> tree = a_model_tree(edit, assets, static_cast<int>(which), model);
         model.roots.push_back(tree.front().identity.text());
         for (Row &row : tree)
             model.rows.push_back(std::move(row));

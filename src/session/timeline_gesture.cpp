@@ -11,15 +11,19 @@ void TimelineSession::run_the_ik_half(FrameIndex frame) {
     if (evaluator_ == nullptr)
         return;
     std::vector<ModelEvaluation> &poses = evaluator_->pose_for_the_ik_half();
-    for (std::size_t i = 0; i < poses.size() && i < scene_.models.size(); i++) {
-        //   每一份模型只解它自己那一张图：一份模型的控制器不会去动另一份的骨。
-        const IkConstraintGraph *graph = ik_graph_of(i);
+    for (std::size_t i = 0; i < poses.size() && i < edit_.models(); i++) {
+        //   每一份模型只解它自己那一张图：一份模型的控制器不会去动另一份的骨；这张图是文档自己那一格
+        //   （按需从模型派生出来的那一半里没有控制器约束，解不出任何东西）。
+        const IkConstraintGraph *graph = the_document_graph(i);
         if (graph == nullptr)
             continue;
         //   这一拍求值器采这份模型用的就是它自己那一份采样器：这一半借它，不再为同一帧建第二份。
         const MotionSampler *sampler = evaluator_->the_sampler_of_the_beat(i);
-        const IkApplyReadings one =
-            apply_controller_ik(*graph, i, scene_.models[i], frame, gesture_, poses[i], sampler);
+        const ModelAsset *asset = asset_of(i);
+        const MotionValue *motion = edit_.motion_of(i);
+        if (asset == nullptr || motion == nullptr)
+            continue;
+        const IkApplyReadings one = apply_controller_ik(*graph, i, *asset, *motion, frame, gesture_, poses[i], sampler);
         if (!one.ran)
             continue;
         ik_half_totals_.pose_copies += static_cast<long long>(one.pose_copies);
@@ -80,11 +84,12 @@ bool TimelineSession::republish_the_frame(FrameIndex frame) {
     //   世界只在拍上读通道，若每一帧都把它推前，写回那一份"属于哪份姿态"就一帧一帧跟着走，拍与拍之间那几条
     //   拖动帧的增量会被吃掉（只剩最后一条）。版本号要在盖章之前取，盖完这两格就相等了。
     const bool the_candidate_moved = gesture_version_ != resident_gesture_version_;
-    evaluator_->republish_after_physics(scene_, frame, the_models_whose_pose_moved(frame));
+    evaluator_->republish_after_physics(evaluation_model_sources_of(edit_, assets_), poses_, frame,
+                                        the_models_whose_pose_moved(frame));
     run_the_ik_half(frame);
     if (the_candidate_moved)
         the_channel_is_behind_the_picture_ = true;
-    the_resident_state_holds_this_edit_version();
+    the_resident_state_holds_this_version();
     return true;
 }
 
@@ -102,7 +107,7 @@ bool TimelineSession::beat_the_gesture(FrameIndex frame, std::string *problem) {
             *problem = why;
         return false;
     };
-    if (evaluator_ == nullptr || scene_.models.empty())
+    if (evaluator_ == nullptr || edit_.models() == 0)
         return fail(
             "[FAIL] timeline: a drag frame asks to evaluate a session that holds no model (open a model first) - the"
             " candidate pose has nothing to be solved on");

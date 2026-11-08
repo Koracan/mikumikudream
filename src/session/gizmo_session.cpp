@@ -516,7 +516,7 @@ void GizmoSession::adopt(const GizmoSessionRequest &request) {
     drag_armed_ = false;
     grab_armed_ = false;
     const SceneCamera first_frame = camera_view();
-    note("[INFO] gizmo: " + std::to_string(timeline().scene().models.size()) + " model instance(s), frames " +
+    note("[INFO] gizmo: " + std::to_string(timeline().models()) + " model instance(s), frames " +
          std::to_string(timeline().meta().start_frame) + ".." + std::to_string(timeline().meta().end_frame) +
          " (picked at frame " + std::to_string(request_.frame) + " frame)");
     note(
@@ -647,13 +647,13 @@ GizmoSession::BonePixelProjection GizmoSession::project_bone_pixel(int bone, Vie
         return out;
     }
     const std::vector<ModelEvaluation> &results = timeline().evaluator().results();
-    const ModelInstance *model = the_model();
+    const GizmoModel model = the_model();
     const ModelEvaluation *evaluated = the_model_pose(results);
-    if (model == nullptr || evaluated == nullptr) {
+    if (model.asset == nullptr || evaluated == nullptr) {
         out.error = model_out_of_range_text();
         return out;
     }
-    const DeformSkeleton &skeleton = model->skeleton();
+    const DeformSkeleton &skeleton = model.asset->skeleton;
     if (bone < 0 || static_cast<std::size_t>(bone) >= evaluated->bones.size() ||
         static_cast<std::size_t>(bone) >= skeleton.bones.size()) {
         out.error = "[FAIL] bone pixel: the bone index " + std::to_string(bone) + " is out of range (this model has " +
@@ -705,10 +705,12 @@ bool GizmoSession::pixel_ray(float px, float py, Ray *out, std::string *error) c
     return true;
 }
 
-const ModelInstance *GizmoSession::the_model() const {
-    const Scene &scene = timeline().scene();
+GizmoSession::GizmoModel GizmoSession::the_model() const {
+    GizmoModel out;
     const std::size_t index = model_index();
-    return index < scene.models.size() ? &scene.models[index] : nullptr;
+    out.value = timeline().edit().model_at(index);
+    out.asset = timeline().asset_of(index);
+    return out;
 }
 
 const ModelEvaluation *GizmoSession::the_model_pose(const std::vector<ModelEvaluation> &poses) const {
@@ -717,7 +719,7 @@ const ModelEvaluation *GizmoSession::the_model_pose(const std::vector<ModelEvalu
 }
 
 std::string GizmoSession::model_out_of_range_text() const {
-    const std::size_t count = timeline().scene().models.size();
+    const std::size_t count = timeline().models();
     return "[FAIL] gizmo: the current model index " + std::to_string(model_index()) +
            " is out of range: the scene has " + std::to_string(count) + " model instance(s)";
 }
@@ -817,10 +819,10 @@ void GizmoSession::select_camera(SelectMode mode) { selection_.apply_camera(mode
 
 GizmoSession::TakeoverSubject GizmoSession::takeover_subject_of(const std::string &bone_name, int frame) const {
     TakeoverSubject subject;
-    const ModelInstance *model = the_model();
-    if (model == nullptr)
+    const GizmoModel model = the_model();
+    if (model.asset == nullptr)
         return subject;
-    const DeformSkeleton &skeleton = model->skeleton();
+    const DeformSkeleton &skeleton = model.asset->skeleton;
     const BoneIndex bone = skeleton.find(bone_name);
     if (bone < 0)
         return subject;
@@ -828,9 +830,9 @@ GizmoSession::TakeoverSubject GizmoSession::takeover_subject_of(const std::strin
     subject.is_ik_bone = skeleton.bones[static_cast<std::size_t>(bone)].ik.enabled;
     if (!subject.is_ik_bone)
         return subject;
-    MotionSampler sampler(*model);
+    MotionSampler sampler(*model.asset, model.value->motion());
     SampledMotion sampled;
-    sampled.resize(*model);
+    sampled.resize(*model.asset);
     sampler.sample(static_cast<FrameIndex>(frame), sampled);
     subject.ik_on_at_frame = ik_switch_on(sampled, bone);
     if (const IkConstraintGraph *graph = timeline().ik_graph_of(model_index())) {
@@ -996,9 +998,9 @@ void GizmoSession::capture_upload_before(GizmoOpResult &result) {
 //  所以选中控制器时两族都画——与上一批一样点得中。读的是与手势判定同一处的那两个位。
 GizmoHandleFamilyReading GizmoSession::the_families_to_draw() const {
     GizmoHandleFamilyReading reading;
-    const ModelInstance *model = the_model();
-    if (model != nullptr) {
-        const DeformSkeleton &skeleton = model->skeleton();
+    const GizmoModel model = the_model();
+    if (model.asset != nullptr) {
+        const DeformSkeleton &skeleton = model.asset->skeleton;
         for (const BoneIndex bone : selection_.bones) {
             if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size())
                 continue;

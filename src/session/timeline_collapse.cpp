@@ -7,6 +7,7 @@
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
 #include "session/edit_seam.h"
+#include "session/model_assets.h"
 
 #include <algorithm>
 #include <cmath>
@@ -25,21 +26,27 @@ constexpr float kFoldReplayTolerance = 1.0e-4f;
 // 朝向那一半的容差，单位是弧度：它与位置那一格不是同一个量，取同一个量级是刻意的。
 constexpr float kFoldReplayAngleTolerance = 1.0e-4f;
 
+//   折叠的探针：一份值加一个只接写吧台的壳。写进来的值落在它自己这一份上，于是"先写一笔
+//   再看这一帧是什么姿态"问的是真的那一份值，而真会话一个字节都没动，撤销栈也没动。
+class ProbeSession : public Session {
+  public:
+    explicit ProbeSession(EditData start) : value_(std::move(start)) {}
+
+    void take_the_edit(EditData edit, const EditDelta &) override { value_ = std::move(edit); }
+
+    const EditData &value() const { return value_; }
+
+  private:
+    EditData value_;
+};
+
 // 这个名字在这一份动作里的键都在哪几帧（骨型的键住在骨键里，非骨住在控制器自己那一份里）。
-std::vector<FrameIndex> keyed_frames_of(const ModelInstance &model, const std::string &name) {
+std::vector<FrameIndex> keyed_frames_of(const MotionValue &motion, const std::string &name) {
     std::vector<FrameIndex> frames;
-    for (const BoneTrack &track : model.motion.bone_tracks) {
-        if (track.bone_name != name)
-            continue;
-        for (const BoneKeyframe &key : track.keyframes)
-            frames.push_back(key.frame);
-    }
-    for (const ControllerTrack &track : model.motion.controller_tracks) {
-        if (track.name != name)
-            continue;
-        for (const ControllerKeyframe &key : track.keyframes)
-            frames.push_back(key.frame);
-    }
+    if (const BoneTrackValue *track = the_bone_track_named(motion, name))
+        track->keyframes.for_each([&frames](const BoneKeyframe &key) { frames.push_back(key.frame); });
+    if (const ControllerTrackValue *track = find_controller_track(motion, name))
+        track->keyframes.for_each([&frames](const ControllerKeyframe &key) { frames.push_back(key.frame); });
     std::sort(frames.begin(), frames.end());
     frames.erase(std::unique(frames.begin(), frames.end()), frames.end());
     return frames;
@@ -55,14 +62,14 @@ struct ResolvedPlace {
 
 // 一个控制器在哪（世界坐标）：值的唯一来源是 read_controller_value，落地的唯一解是 controller_in_world。
 // 骨型控制器的值就在那根骨里，MMD 的语义是「IK 目标 = 那根骨的世界位置」。
-ResolvedPlace resolve_controller_place(const ModelInstance &model, const std::vector<BonePose> &source,
-                                       const std::string &name, FrameIndex frame) {
+ResolvedPlace resolve_controller_place(const ModelAsset &model, const MotionValue &motion,
+                                       const std::vector<BonePose> &source, const std::string &name, FrameIndex frame) {
     ResolvedPlace out;
     if (name.empty()) {
         out.problem = "no controller is named";
         return out;
     }
-    const ControllerReading reading = read_controller_value(model, name, frame);
+    const ControllerReading reading = read_controller_value(model, motion, name, frame);
     if (reading.place.kind == ControllerKind::Missing) {
         out.problem = "'" + name + "' is neither a bone of this model nor a controller track of this motion";
         return out;
@@ -78,13 +85,13 @@ ResolvedPlace resolve_controller_place(const ModelInstance &model, const std::ve
         out.world = Vec3{source[index].world.m[3], source[index].world.m[7], source[index].world.m[11]};
         return out;
     }
-    ControllerTrack track;
+    ControllerTrackValue track;
     track.name = name;
     track.parent_bone = reading.parent_bone;
     track.rest = reading.rest;
     Mat4 parent_world = mat4_identity();
     if (!reading.parent_bone.empty()) {
-        const BoneIndex parent = model.skeleton().find(reading.parent_bone);
+        const BoneIndex parent = model.skeleton.find(reading.parent_bone);
         if (parent < 0 || static_cast<std::size_t>(parent) >= source.size()) {
             out.problem = "the controller '" + name + "' is captured in the parent bone '" + reading.parent_bone +
                           "', which this model does not carry";
@@ -187,23 +194,27 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
         problem->clear();
     if (report != nullptr)
         *report = ControllerFoldReport{};
-    if (scene_.models.empty())
+    if (edit_.models() == 0)
         return fail("collapse_controllers: this session holds no model instance, so there is no skeleton to fold a"
                     " controller into - nothing was written");
-    if (index >= scene_.models.size())
+    if (index >= edit_.models())
         return fail("collapse_controllers: there is no model " + std::to_string(index) + " in this session (" +
-                    std::to_string(scene_.models.size()) +
+                    std::to_string(edit_.models()) +
                     " model instance(s)) - the fold works on the graph of the model it names, and an out of range"
                     " index is not read as model 0; nothing was written");
-    if (!has_ik_graph(index) || ik_graph_of(index)->constraints.empty())
+    //   折叠解的是控制器那几条约束，而它们只住在文档自己那一格里（从模型按需派生出来的那一半只有模型自己的 IK）。
+    const IkConstraintGraph *document_graph = the_document_graph(index);
+    if (document_graph == nullptr || document_graph->constraints.empty())
         return fail("collapse_controllers: this session holds no constraint graph for model " + std::to_string(index) +
                     " (build_controllers or build_ik_graph first), so no controller drives any chain - nothing was"
                     " written");
-    const IkConstraintGraph &graph = *ik_graph_of(index);
+    const IkConstraintGraph &graph = *document_graph;
 
-    ModelInstance &model = scene_.models[index];
-    const DeformSkeleton &skeleton = model.skeleton();
-    const FrameIndex max_frame = model.motion.max_frame;
+    const ModelValue &model_value = *edit_.model_at(index);
+    const ModelAsset &model = *asset_of(index);
+    const MotionValue &motion = model_value.motion();
+    const DeformSkeleton &skeleton = model.skeleton;
+    const FrameIndex max_frame = motion.max_frame();
     if (report != nullptr)
         report->constraints = graph.constraints.size();
 
@@ -212,7 +223,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
         const std::string name = ik_constraint_controller_name(graph.constraints[at]);
         if (name.empty())
             continue;
-        for (FrameIndex frame : keyed_frames_of(model, name))
+        for (FrameIndex frame : keyed_frames_of(motion, name))
             driven[frame].push_back(at);
     }
     if (report != nullptr)
@@ -227,19 +238,22 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
     }
 
     //   采样与源姿态都要在写键之前做完：写进去的键会改这一帧的插值，之后读到的就不是折叠前所见的那一份。
-    MotionSampler sampler(model);
+    MotionSampler sampler(model, motion);
     std::map<FrameIndex, SampledMotion> samples;
     std::map<FrameIndex, std::vector<BonePose>> source_poses;
     {
-        Scene probe = scene_;
+        //   The table the evaluator reads comes out of the value this session holds: the same table the session
+        //   itself evaluates with, so the reading below is the reading the viewport would have.
+        const std::vector<EvaluationModelSource> probe_models = evaluation_model_sources_of(edit_, assets_);
         SkeletonEvaluator evaluator(nullptr, 1, std::string());
+        PoseSet poses;
         for (const auto &entry : driven) {
             const FrameIndex frame = entry.first;
             SampledMotion sampled;
             sampled.resize(model);
             sampler.sample(frame, sampled);
             samples.emplace(frame, std::move(sampled));
-            evaluator.evaluate(probe, frame);
+            evaluator.evaluate(probe_models, poses, frame);
             if (evaluator.results().empty() || evaluator.results().front().bones.size() != skeleton.bones.size()) {
                 return fail("collapse_controllers: the evaluator did not produce one world transform per bone for"
                             " frame " +
@@ -254,10 +268,14 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
     //   影子场景：这一遍把答案真的写进去，于是「上一节写下去之后下一节的父骨在哪、它自己的付与是什么」是从
     //   求值器读出来的，而不是从解算器那份世界姿态里猜的。写入者在这一遍就判过：模型自带 IK 驱动着链上的骨
     //   时，它按名拒绝，而此时会话里一处改动都还没发生。
-    Scene scratch = scene_;
+    //   折叠要先问"把这一笔写下去之后这一帧是什么姿态"：问的是那一份值，于是探针就是一份值
+    //   加一个只接写吧台的壳：它不压栈、不碰真会话，复算完就扔。
+    ProbeSession probe(edit_);
     SkeletonEvaluator scratch_evaluator(nullptr, 1, std::string());
+    PoseSet scratch_poses;
     const auto evaluate_scratch = [&](FrameIndex frame, std::vector<BonePose> &out, std::string &why) {
-        scratch_evaluator.evaluate(scratch, frame);
+        const std::vector<EvaluationModelSource> scratch_models = evaluation_model_sources_of(probe.value(), assets_);
+        scratch_evaluator.evaluate(scratch_models, scratch_poses, frame);
         if (scratch_evaluator.results().empty() ||
             scratch_evaluator.results().front().bones.size() != skeleton.bones.size()) {
             why = "the evaluator did not produce one world transform per bone for frame " +
@@ -289,7 +307,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
         if (constraint.goal_kind == IkGoalKind::kBone)
             ik_bone = constraint.goal_bone;
         else if (constraint.goal_kind == IkGoalKind::kController)
-            ik_bone = model.skeleton().find(constraint.goal_controller);
+            ik_bone = model.skeleton.find(constraint.goal_controller);
         if (ik_bone >= 0 && !ik_switch_on(samples.at(frame), ik_bone))
             return ik_bone;
         return -1;
@@ -322,13 +340,18 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
             const std::string name = skeleton.bones[static_cast<std::size_t>(ik_bone)].name;
             //   源动作在这两帧上的状态从 motion_edit 的那一处读法读：折叠帧上它开着（不然这条骨不会进 blocking），
             //   区间之后那一帧按它自己的源状态恢复。
-            const IkSwitchReading here = read_ik_switch(model, name, frame);
-            const IkSwitchReading after = read_ik_switch(model, name, frame + 1);
+            const IkSwitchReading here = read_ik_switch(
+                model, probe.value().motion_of(index) == nullptr ? motion : *probe.value().motion_of(index), name,
+                frame);
+            const IkSwitchReading after = read_ik_switch(
+                model, probe.value().motion_of(index) == nullptr ? motion : *probe.value().motion_of(index), name,
+                frame + 1);
             const IkSwitchConcession concession = ik_switch_concession(frame, here.enabled, after.enabled);
             if (!concession.writes)
                 continue;
-            InteractionContext ctx(*this);
-            ctx.scene = &scratch;
+            InteractionContext ctx(probe);
+            ctx.edit = &probe.value();
+            ctx.assets = model_assets_of(probe.value(), assets_);
             ctx.active_model = index;
             ctx.frame = concession.off_frame;
             const IkSwitchEditOutcome off = set_ik_switch(ctx, name, concession.off_frame, false);
@@ -387,7 +410,8 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
             IkConstraint to_solve = constraint;
             IkTurn turn;
             if (constraint.goal_kind == IkGoalKind::kController) {
-                const ResolvedPlace goal = resolve_controller_place(model, source, constraint.goal_controller, frame);
+                const ResolvedPlace goal =
+                    resolve_controller_place(model, motion, source, constraint.goal_controller, frame);
                 if (!goal.ok) {
                     return fail("collapse_controllers: frame " + std::to_string(static_cast<int>(frame)) +
                                 ": the goal of the constraint '" + constraint.name +
@@ -399,7 +423,8 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
             }
             IkPole pole;
             if (!constraint.pole_controller.empty()) {
-                const ResolvedPlace where = resolve_controller_place(model, source, constraint.pole_controller, frame);
+                const ResolvedPlace where =
+                    resolve_controller_place(model, motion, source, constraint.pole_controller, frame);
                 if (!where.ok) {
                     return fail("collapse_controllers: frame " + std::to_string(static_cast<int>(frame)) +
                                 ": the pole of the constraint '" + constraint.name +
@@ -457,11 +482,11 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
                 write.translation =
                     key_space_translate(now[bone].translate, now[bone].base_translate, now[bone].append_translate);
                 write.rotation = Vec4{anim_new.x, anim_new.y, anim_new.z, anim_new.w};
-                InteractionContext ctx(*this);
-                ctx.scene = &scratch;
+                InteractionContext ctx(probe);
+                ctx.edit = &probe.value();
+                ctx.assets = model_assets_of(probe.value(), assets_);
                 ctx.active_model = index;
                 ctx.frame = frame;
-                ctx.journal = nullptr;
                 BoneKeyEdit edit;
                 edit.model = index;
                 edit.bone = skeleton.bones[bone].name;
@@ -496,7 +521,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
             //   这一段里那些控制器的键跟着一起走。骨型的值住在骨键里，而那根骨这一帧的键也是作者的动画：
             //   它不在这里被删（模型自带 IK 开着时本函数更会先被写入者按名拒绝）。
             if (!controller.empty() && dropped.insert(std::make_pair(controller, frame)).second) {
-                if (locate_controller(skeleton, model.motion, controller).kind == ControllerKind::Controller) {
+                if (locate_controller(skeleton, motion, controller).kind == ControllerKind::Controller) {
                     drops.push_back(IntendedControllerDrop{controller, frame});
                     dropped_controllers.insert(controller);
                 }
@@ -562,12 +587,14 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
 
     //   开关先落：骨键的写入者在同一帧问的是这份动作自己的 IK 状态，先关掉它才写得进去。
     std::size_t ik_switches = 0;
+    //   这一整笔是一步撤销：开关、骨键、控制器键三半同进同退。
+    EditGesture gesture(undo_stack_, edit_, "collapse_controllers");
     for (const IntendedIkSwitch &write : switches) {
         InteractionContext ctx(*this);
-        ctx.scene = &scene_for_write_back();
+        ctx.edit = &edit_;
+        ctx.assets = model_assets_of(edit_, assets_);
         ctx.active_model = index;
         ctx.frame = write.frame;
-        ctx.journal = &undo_stack_;
         const IkSwitchEditOutcome outcome = set_ik_switch(ctx, write.bone, write.frame, write.enabled);
         if (!outcome.ok) {
             return fail("collapse_controllers: the IK switch of '" + write.bone + "' at frame " +
@@ -600,48 +627,28 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
 
     std::size_t controller_keys = 0;
     for (const IntendedControllerDrop &drop : drops) {
-        const ControllerTrack *track = find_controller_track(scene_.models[index].motion, drop.name);
+        const ControllerTrackValue *track = find_controller_track(edit_.model_at(index)->motion(), drop.name);
         if (track == nullptr)
             continue;
-        ControllerKeyframe found;
-        bool has = false;
-        for (const ControllerKeyframe &key : track->keyframes) {
-            if (key.frame != drop.frame)
-                continue;
-            found = key;
-            has = true;
-            break;
-        }
-        if (!has)
+        if (track->keyframes.find(drop.frame) == nullptr)
             continue;
-        ControllerKeyRestore restore;
-        restore.model = index;
-        restore.name = drop.name;
-        restore.track_present = true;
-        restore.parent_bone = track->parent_bone;
-        restore.rest = track->rest;
-        restore.frame = drop.frame;
-        restore.record_present = false;
+        ControllerKeyWrite write;
+        write.model = index;
+        write.name = drop.name;
+        write.has_track = true;
+        write.parent_bone = track->parent_bone;
+        write.rest = track->rest;
+        write.frame = drop.frame;
+        write.has_key = false;
         EditDelta delta;
-        delta.kind = EditDeltaKind::ControllerKeys;
-        delta.controller.model = index;
-        delta.controller.name = drop.name;
-        delta.controller.had_track = true;
-        delta.controller.has_track = true;
-        delta.controller.parent_bone_before = track->parent_bone;
-        delta.controller.parent_bone_after = track->parent_bone;
-        delta.controller.rest_before = track->rest;
-        delta.controller.rest_after = track->rest;
-        delta.controller.frame = drop.frame;
-        delta.controller.had_key = true;
-        delta.controller.has_key = false;
-        delta.controller.before = found;
-        undo_stack_.record(delta);
-        std::string restore_error;
-        if (!apply_controller_key_restore(scene_for_write_back(), restore, restore_error)) {
+        std::string problem;
+        std::size_t removed = 0;
+        EditData next = write_a_controller_key(edit_, write, &delta, &removed, &problem);
+        if (!problem.empty()) {
             return fail("collapse_controllers: the controller key of '" + drop.name + "' at frame " +
-                        std::to_string(static_cast<int>(drop.frame)) + " could not be dropped: " + restore_error);
+                        std::to_string(static_cast<int>(drop.frame)) + " could not be dropped: " + problem);
         }
+        take_the_edit(std::move(next), delta);
         controller_keys++;
     }
 

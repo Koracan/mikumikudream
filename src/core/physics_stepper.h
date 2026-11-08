@@ -4,11 +4,23 @@
 
 #include "core/physics_report.h"
 #include "core/physics_snapshot.h"
-#include "core/scene.h"
+#include "core/pose_set.h"
+#include "core/model_asset.h"
 
 #include <string>
+#include <vector>
 
 namespace mmdm {
+
+//   One model as a physics call reads it, aligned with the model index the world numbers its bindings by: the shared
+//   asset its rigid bodies, joints and skeleton come from, the motion value an edit against it is judged by, and the
+//   static transform the world places it by. A caller builds this table per call out of what it owns; the stepper
+//   keeps none of it -- what it keeps is the world those inputs built.
+struct PhysicsModelSource {
+    const ModelAsset *asset = nullptr;
+    const MotionValue *motion = nullptr;
+    InstanceTransform transform;
+};
 
 struct PhysicsStepContext {
     FrameIndex frame = 0;
@@ -66,12 +78,12 @@ struct PhysicsReportBuilds {
     long long bones = 0;
 };
 
-//   The rigid bodies the scene's assets declare, answered without building a report (one row per body the report
-//   would hold): this is the count-only entry point, and report() is the one that builds the rows.
-inline std::size_t physics_body_count(const Scene &scene) {
+//   The rigid bodies those assets declare, answered without building a report (one row per body the report would
+//   hold): this is the count-only entry point, and report() is the one that builds the rows.
+inline std::size_t physics_body_count(const std::vector<PhysicsModelSource> &models) {
     std::size_t count = 0;
-    for (const ModelInstance &model : scene.models)
-        count += model.rigid_bodies().size();
+    for (const PhysicsModelSource &model : models)
+        count += model.asset->rigid_bodies.size();
     return count;
 }
 
@@ -97,33 +109,44 @@ class PhysicsStepper {
   public:
     virtual ~PhysicsStepper() = default;
 
-    virtual void build_world(Scene &scene, FrameIndex seed_frame) = 0;
+    virtual void build_world(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
+                             FrameIndex seed_frame) = 0;
 
     virtual void request_rebuild(FrameIndex seed_frame, const PhysicsWorldRebuildNote &note) = 0;
 
     virtual void reset_world() = 0;
 
-    virtual void preroll(Scene &scene) = 0;
+    virtual void preroll(const std::vector<PhysicsModelSource> &models, const PoseSet &poses) = 0;
 
-    virtual void begin_frame(Scene &scene, FrameIndex frame) = 0;
+    virtual void begin_frame(const std::vector<PhysicsModelSource> &models, const PoseSet &poses, FrameIndex frame) = 0;
 
-    virtual void substep(Scene &scene, const PhysicsStepContext &context) = 0;
+    virtual void substep(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
+                         const PhysicsStepContext &context) = 0;
 
-    virtual void end_frame(Scene &scene, FrameIndex frame) = 0;
+    virtual void end_frame(const std::vector<PhysicsModelSource> &models, PoseSet &poses, FrameIndex frame) = 0;
 
-    virtual void continue_substeps(Scene &scene, int count, double step_seconds) = 0;
+    virtual void continue_substeps(const std::vector<PhysicsModelSource> &models, PoseSet &poses, int count,
+                                   double step_seconds) = 0;
 
     //   世界读的是姿态通道：同一帧的姿态又算了一遍（拖动、数值输入）时，通道在帧号不变的情况下前进了一格，
     //   而这一拍要按它摆锚。摆的那一份逐位没动就一次也不摆。不读姿态的 stepper 什么也不做。
-    virtual void place_the_anchors(const Scene &scene) { (void)scene; }
+    virtual void place_the_anchors(const std::vector<PhysicsModelSource> &models, const PoseSet &poses) {
+        (void)models;
+        (void)poses;
+    }
 
-    virtual const PhysicsRunReport &report() const = 0;
+    //   The report is built out of the world and of the models and the pose channel it was built on: the world is
+    //   asked for it after the frame that produced it, so those two arrive with the question instead of being kept.
+    virtual const PhysicsRunReport &report(const std::vector<PhysicsModelSource> &models,
+                                           const PoseSet &poses) const = 0;
     virtual PhysicsWorldReadings readings() const = 0;
     virtual PhysicsReportBuilds report_builds() const { return PhysicsReportBuilds{}; }
 
     //   The named feasibility reading of a point this run has reached: the poses the world was holding there, run
-    //   through the joint geometry of the scene's assets. Asking is what builds it, and asking twice builds once.
-    virtual PhysicsFeasibilitySnapshot feasibility(PhysicsBoxPoint point) const {
+    //   through the joint geometry of the assets. Asking is what builds it, and asking twice builds once.
+    virtual PhysicsFeasibilitySnapshot feasibility(const std::vector<PhysicsModelSource> &models,
+                                                   PhysicsBoxPoint point) const {
+        (void)models;
         (void)point;
         return PhysicsFeasibilitySnapshot{};
     }
@@ -131,9 +154,10 @@ class PhysicsStepper {
     //   Whether an edit can have moved what this world has already computed: the bones it drives and the ones above
     //   them (a driven bone inherits its ancestors' transforms), the morphs that drive one of those, and -- for a key
     //   that lies after the frame the world has walked -- whether that key can still move a frame the world has used.
-    virtual bool does_this_edit_reach_the_world(const Scene &scene, const PhysicsEditTouch &touch,
-                                                FrameIndex world_frame) const {
-        (void)scene;
+    virtual bool does_this_edit_reach_the_world(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
+                                                const PhysicsEditTouch &touch, FrameIndex world_frame) const {
+        (void)models;
+        (void)poses;
         (void)touch;
         (void)world_frame;
         return false;
@@ -153,15 +177,17 @@ class PhysicsStepper {
     virtual PhysicsContactStats contacts() const { return PhysicsContactStats{}; }
     virtual void current_body_samples(std::vector<PhysicsBodySample> &out) const { out.clear(); }
 
-    // The two holes a world state travels through: every number the world holds that also has a setter. The scene
-    // is a parameter because the pose channel a frame wrote back into is part of that state. A stepper that keeps
-    // no state of its own leaves both alone.
-    virtual void capture_world_snapshot(const Scene &scene, PhysicsWorldSnapshot &out) const {
-        (void)scene;
+    // The two holes a world state travels through: every number the world holds that also has a setter. The pose
+    // table is a parameter because the pose channel a frame wrote back into is part of that state; what a snapshot
+    // reads is the number of models the world was built on, and what a restore writes is the pose and nothing else.
+    virtual void capture_world_snapshot(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
+                                        PhysicsWorldSnapshot &out) const {
+        (void)models;
+        (void)poses;
         out = PhysicsWorldSnapshot{};
     }
-    virtual bool restore_world_snapshot(Scene &scene, const PhysicsWorldSnapshot &snapshot) {
-        (void)scene;
+    virtual bool restore_world_snapshot(PoseSet &poses, const PhysicsWorldSnapshot &snapshot) {
+        (void)poses;
         (void)snapshot;
         return false;
     }
@@ -171,8 +197,8 @@ class PhysicsStepper {
         return false;
     }
     // Puts the world back on the newest snapshot strictly before the target and answers its frame (-1: none).
-    virtual FrameIndex restore_nearest_snapshot(Scene &scene, FrameIndex target) {
-        (void)scene;
+    virtual FrameIndex restore_nearest_snapshot(PoseSet &poses, FrameIndex target) {
+        (void)poses;
         (void)target;
         return -1;
     }
@@ -182,16 +208,18 @@ class PhysicsStepper {
 
 class NullPhysicsStepper final : public PhysicsStepper {
   public:
-    void build_world(Scene &, FrameIndex) override {}
+    void build_world(const std::vector<PhysicsModelSource> &, const PoseSet &, FrameIndex) override {}
     void request_rebuild(FrameIndex, const PhysicsWorldRebuildNote &) override {}
     void reset_world() override {}
-    void preroll(Scene &) override {}
+    void preroll(const std::vector<PhysicsModelSource> &, const PoseSet &) override {}
     void set_substeps(int) override {}
-    void begin_frame(Scene &, FrameIndex) override {}
-    void substep(Scene &, const PhysicsStepContext &) override {}
-    void end_frame(Scene &, FrameIndex) override {}
-    void continue_substeps(Scene &, int, double) override {}
-    const PhysicsRunReport &report() const override { return empty_physics_run_report(); }
+    void begin_frame(const std::vector<PhysicsModelSource> &, const PoseSet &, FrameIndex) override {}
+    void substep(const std::vector<PhysicsModelSource> &, const PoseSet &, const PhysicsStepContext &) override {}
+    void end_frame(const std::vector<PhysicsModelSource> &, PoseSet &, FrameIndex) override {}
+    void continue_substeps(const std::vector<PhysicsModelSource> &, PoseSet &, int, double) override {}
+    const PhysicsRunReport &report(const std::vector<PhysicsModelSource> &, const PoseSet &) const override {
+        return empty_physics_run_report();
+    }
     PhysicsWorldReadings readings() const override { return PhysicsWorldReadings{}; }
 };
 

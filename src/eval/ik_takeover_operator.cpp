@@ -45,7 +45,7 @@ std::string ik_takeover_flag_scope_error(const Params &params) {
             return std::string("ik_takeover: --") + key +
                    " is not accepted by the interactive entry: the model, "
                    "the motion and the constraint graph come from the SESSION (the graph is the session's own "
-                   "object -- the session holds it, not the Scene and not the seam), "
+                   "object -- the session holds it, not the edit data and not the seam), "
                    "and the product is the host's to save. The file you named would be silently ignored, so this "
                    "refuses instead";
         }
@@ -73,33 +73,26 @@ void note_the_call(InteractionContext &ctx, const std::string &command, const Op
     ctx.writable_session.note_what_this_call_did(command, answer);
 }
 
-bool has_key_at(const Motion &motion, const std::string &bone, FrameIndex frame) {
-    for (const BoneTrack &track : motion.bone_tracks) {
-        if (track.bone_name != bone)
-            continue;
-        for (const BoneKeyframe &key : track.keyframes) {
-            if (key.frame == frame)
-                return true;
-        }
-    }
-    return false;
+bool has_key_at(const MotionValue &motion, const std::string &bone, FrameIndex frame) {
+    const BoneTrackValue *track = the_bone_track_named(motion, bone);
+    return track != nullptr && track->keyframes.count_at(frame) != 0;
 }
 
-OperatorResult key_one_controller(InteractionContext &ctx, const Scene &scene, std::size_t model_index,
-                                  const IkConstraint &constraint, FrameIndex frame) {
+OperatorResult key_one_controller(InteractionContext &ctx, const ModelAsset &asset, const MotionValue &motion,
+                                  std::size_t model_index, const IkConstraint &constraint, FrameIndex frame) {
     const std::string controller = ik_constraint_controller_name(constraint);
     if (controller.empty()) {
         return fail_quiet("ik_takeover: the constraint '" + constraint.name +
                           "' has an explicit goal point, so there is no controller to key on frame " +
                           std::to_string(frame) + " -- nothing was written");
     }
-    if (scene.models[model_index].skeleton().find(controller) < 0) {
+    if (asset.skeleton.find(controller) < 0) {
         return fail_quiet("ik_takeover: the constraint '" + constraint.name + "' hangs off the controller '" +
                           controller +
                           "', which is not a bone of this model and this build has no controller store "
                           "yet: the value has no home, so nothing was written");
     }
-    if (has_key_at(scene.models[model_index].motion, controller, frame)) {
+    if (has_key_at(motion, controller, frame)) {
         OperatorResult result;
         result.ok = true;
         result.changed_edit_data = false;
@@ -153,28 +146,33 @@ OperatorResult run_ik_takeover_invoke_here(const Params &params, InteractionCont
     }
     const FrameIndex frame = static_cast<FrameIndex>(frame_value);
 
-    if (ctx.scene == nullptr) {
-        return fail_quiet(
-            "ik_takeover: this call carries no writable scene (ctx.scene == nullptr), so there is nothing "
-            "to take over -- refusing instead of exiting 0 on a takeover that never happened");
+    if (ctx.edit == nullptr) {
+        return fail_quiet("ik_takeover: this call carries no edit data (ctx.edit == nullptr), so there is nothing "
+                          "to take over -- refusing instead of exiting 0 on a takeover that never happened");
     }
-    if (ctx.active_model >= ctx.scene->models.size()) {
+    if (ctx.active_model >= ctx.edit->models() || ctx.active_model >= ctx.assets.size() ||
+        ctx.assets[ctx.active_model] == nullptr) {
         return fail_quiet("ik_takeover: model index " + std::to_string(ctx.active_model) +
-                          " is out of range: the scene has " + std::to_string(ctx.scene->models.size()) +
+                          " is out of range: the session has " + std::to_string(ctx.edit->models()) +
                           " model instance(s)");
     }
-    if (ctx.ik_graph == nullptr) {
+    if (ctx.ik_graph_read == nullptr) {
         return fail_quiet(
-            "ik_takeover: this session carries NO constraint graph (InteractionContext::ik_graph == nullptr): "
-            "the graph is the SESSION's object (held next to the Scene, persisted as the "
-            "existing .ikgraph text, never inside the Scene and never inside the edit request). Derive one "
-            "with build_ik_graph and hand it to the session; refusing instead of pretending the frame was "
-            "taken over");
+            "ik_takeover: this model carries NO constraint graph (InteractionContext::ik_graph_read == nullptr): "
+            "the graph is the model's own edit data (its text), and the parsed graph is what reading that text "
+            "gives. Derive one with build_ik_graph and hand it to the session; refusing instead of pretending "
+            "the frame was taken over");
     }
-    ModelInstance &model = ctx.scene->models[ctx.active_model];
-    if (frame > model.motion.max_frame) {
+    const ModelAsset &model_asset = *ctx.assets[ctx.active_model];
+    const MotionValue *held_motion = ctx.edit->motion_of(ctx.active_model);
+    if (held_motion == nullptr) {
+        return fail_quiet("ik_takeover: model index " + std::to_string(ctx.active_model) +
+                          " names no motion in this session's edit data");
+    }
+    const MotionValue &model_motion = *held_motion;
+    if (frame > model_motion.max_frame()) {
         return fail_quiet("ik_takeover: frame " + std::to_string(frame) + " is outside [0, " +
-                          std::to_string(model.motion.max_frame) +
+                          std::to_string(model_motion.max_frame()) +
                           "] (the session motion's max frame): extending a motion's "
                           "span is a separate operation -- nothing was written");
     }
@@ -182,20 +180,21 @@ OperatorResult run_ik_takeover_invoke_here(const Params &params, InteractionCont
     std::size_t constraint = 0;
     BoneIndex ik_bone = -1;
     std::string error;
-    if (!ik_takeover_resolve_subject(*ctx.ik_graph, model.skeleton(), *chain, constraint, ik_bone, error)) {
+    if (!ik_takeover_resolve_subject(*ctx.ik_graph_read, model_asset.skeleton, *chain, constraint, ik_bone, error)) {
         return fail_quiet("ik_takeover: " + error + " (nothing was written)");
     }
 
-    MotionSampler sampler(model);
+    MotionSampler sampler(model_asset, model_motion);
     SampledMotion sampled;
-    sampled.resize(model);
+    sampled.resize(model_asset);
     sampler.sample(frame, sampled);
     if (!ik_switch_on(sampled, ik_bone)) {
-        return fail_quiet(ik_takeover_ik_off_message(model.skeleton(), *ctx.ik_graph, constraint, ik_bone, frame));
+        return fail_quiet(
+            ik_takeover_ik_off_message(model_asset.skeleton, *ctx.ik_graph_read, constraint, ik_bone, frame));
     }
 
-    OperatorResult keyed =
-        key_one_controller(ctx, *ctx.scene, ctx.active_model, ctx.ik_graph->constraints[constraint], frame);
+    OperatorResult keyed = key_one_controller(ctx, model_asset, model_motion, ctx.active_model,
+                                              ctx.ik_graph_read->constraints[constraint], frame);
     merge(result, keyed);
     if (!keyed.ok)
         return result;
@@ -204,14 +203,14 @@ OperatorResult run_ik_takeover_invoke_here(const Params &params, InteractionCont
     std::snprintf(buffer, sizeof(buffer),
                   "ik_takeover.invoke: active_model=%zu chain_requested='%s' constraint=%zu name=%s controller=%d(%s) "
                   "frame=%d wrote_key=%s",
-                  ctx.active_model, chain->c_str(), constraint, ctx.ik_graph->constraints[constraint].name.c_str(),
-                  ik_bone, ik_bone_label(model.skeleton(), ik_bone).c_str(), frame,
+                  ctx.active_model, chain->c_str(), constraint, ctx.ik_graph_read->constraints[constraint].name.c_str(),
+                  ik_bone, ik_bone_label(model_asset.skeleton, ik_bone).c_str(), frame,
                   keyed.changed_edit_data ? "true" : "false");
     info(buffer);
     std::snprintf(buffer, sizeof(buffer),
                   "ik_takeover: frame %d is driven by the controller %s on model '%s'; that controller's own key is "
                   "the whole record -- the constraint graph was not touched, and neither was any file on disk",
-                  frame, ik_bone_label(model.skeleton(), ik_bone).c_str(), model.name.c_str());
+                  frame, ik_bone_label(model_asset.skeleton, ik_bone).c_str(), model_asset.name.c_str());
     result.log.push_back(log_line(LogLevel::Ok, buffer));
     return result;
 }

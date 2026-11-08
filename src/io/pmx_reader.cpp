@@ -1012,17 +1012,14 @@ bool asset_key_of(const std::string &path, AssetKey *key, std::string *error) {
     return true;
 }
 
-bool load_model_file(const std::string &path, ModelInstance &out, std::string &error, LoadStats *stats) {
+bool load_model_file(const std::string &path, ModelAsset &out, std::string &error, LoadStats *stats) {
     AssetKey key;
     if (!asset_key_of(path, &key, &error)) {
         return false;
     }
-    std::shared_ptr<ModelAsset> asset = std::make_shared<ModelAsset>();
-    if (!load_model_asset(key, *asset, error, stats)) {
+    if (!load_model_asset(key, out, error, stats)) {
         return false;
     }
-    out = ModelInstance{};
-    bind_the_asset(out, std::move(asset));
     return true;
 }
 

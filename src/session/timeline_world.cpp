@@ -11,7 +11,7 @@
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
 #include "physics/physics_inputs.h"
-#include "physics/physics_profile.h"
+#include "core/physics_profile.h"
 #include "physics/physics_stepper_factory.h"
 #include "report/manifest.h"
 #include "report/digest.h"
@@ -95,7 +95,7 @@ WorldRebuildReason ExportWorldPolicy::rebuild_reason(const PhysicsStepper &stepp
     return reason;
 }
 
-WorldRebuildReason ExportWorldPolicy::apply(PhysicsStepper &stepper, Scene &scene, FrameIndex target,
+WorldRebuildReason ExportWorldPolicy::apply(PhysicsStepper &stepper, FrameIndex target,
                                             std::uint64_t wanted_inputs_digest, bool *tail_rejected) {
     const WorldRebuildReason reason = rebuild_reason(stepper, target, wanted_inputs_digest, tail_rejected);
     if (reason == WorldRebuildReason::None)
@@ -168,7 +168,8 @@ std::uint64_t TimelineSession::wanted_world_inputs_digest() const {
     const SeedPreroll seed = seed_preroll_for(world_policy_.start(), world_profile_);
     seeded.preroll.blend_steps = seed.blend_steps;
     seeded.preroll.hold_steps = seed.hold_steps;
-    return physics_world_digest(resolve_physics_inputs(seeded, request_.substeps), scene_);
+    return physics_world_digest(resolve_physics_inputs(seeded, request_.substeps),
+                                physics_model_sources_of(edit_, assets_));
 }
 
 PhysicsWorldReadings TimelineSession::world_readings() const {
@@ -190,7 +191,8 @@ bool TimelineSession::the_edit_at_hand_reaches_the_world() {
     //   track, which drives no bone, or something a pose is made of.
     if (owned_stepper_ == nullptr)
         return !touch.scene_camera;
-    return owned_stepper_->does_this_edit_reach_the_world(scene_, touch, static_cast<FrameIndex>(world_frame_));
+    return owned_stepper_->does_this_edit_reach_the_world(physics_model_sources_of(edit_, assets_), poses_, touch,
+                                                          static_cast<FrameIndex>(world_frame_));
 }
 
 WorldRebuildReason TimelineSession::advance_world_policy(FrameIndex seed_frame) {
@@ -198,8 +200,8 @@ WorldRebuildReason TimelineSession::advance_world_policy(FrameIndex seed_frame) 
         return WorldRebuildReason::None;
     apply_world_input_injection(seed_frame);
     apply_seed_preroll();
-    const WorldRebuildReason reason = world_policy_.apply(
-        *owned_stepper_, scene_, seed_frame, wanted_world_inputs_digest(), &cache_.the_world_tail_was_rejected);
+    const WorldRebuildReason reason = world_policy_.apply(*owned_stepper_, seed_frame, wanted_world_inputs_digest(),
+                                                          &cache_.the_world_tail_was_rejected);
     if (reason != WorldRebuildReason::None)
         rebuild_requests_++;
     return reason;
@@ -314,10 +316,10 @@ PhysicsResetReadings TimelineSession::reset_physics() {
 
     {
         PhaseTimer timer(Phase::RealTimeWorldAdvance);
-        evaluator_->evaluate(scene_, frame);
+        evaluator_->evaluate(evaluation_model_sources_of(edit_, assets_), poses_, frame);
         run_the_ik_half(frame);
         evaluations_++;
-        the_resident_state_holds_this_edit_version();
+        the_resident_state_holds_this_version();
         the_channel_is_behind_the_picture_ = false;
     }
     world_frame_ = static_cast<int>(frame);
@@ -350,29 +352,35 @@ bool TimelineSession::world_stands_on_the_cursor() const {
 TimelineSession::SameFrameConditions TimelineSession::same_frame_conditions(FrameIndex frame) const {
     SameFrameConditions conditions;
     conditions.same_frame = evaluator_ != nullptr && evaluator_->resident_frame() == frame;
-    conditions.edit_version_unchanged = resident_edit_version_ == edit_version();
+    conditions.edit_version_unchanged = resident_edit_identity_ == edit_.identity();
     conditions.gesture_unchanged = resident_gesture_version_ == gesture_version_;
     conditions.on_the_cursor = world_stands_on_the_cursor();
     return conditions;
 }
 
 std::vector<char> TimelineSession::the_models_whose_pose_moved(FrameIndex frame) const {
-    std::vector<char> moved(scene_.models.size(), 0);
+    std::vector<char> moved(edit_.models(), 0);
     if (evaluator_ == nullptr)
         return moved;
-    const auto held_version = [this](std::size_t model) -> long long {
-        return model < resident_model_edit_versions_.size() ? resident_model_edit_versions_[model] : -1;
+    const auto held_identity = [this](std::size_t model) -> Identity {
+        return model < resident_model_identities_.size() ? resident_model_identities_[model] : Identity{};
+    };
+    const auto its_identity = [this](std::size_t model) -> Identity {
+        const ModelValue *held = edit_.model_at(model);
+        return held == nullptr ? Identity{} : held->identity();
     };
     bool a_model_was_named = false;
     for (std::size_t model = 0; model < moved.size(); model++) {
-        if (edit_version_of(model) != held_version(model))
+        if (its_identity(model) != held_identity(model))
             a_model_was_named = true;
     }
-    const bool the_edit_named_no_model = edit_version() != resident_edit_version_ && !a_model_was_named;
+    const bool the_edit_named_no_model = edit_.identity() != resident_edit_identity_ && !a_model_was_named;
     const bool the_frame_moved = evaluator_->resident_frame() != frame;
     for (std::size_t model = 0; model < moved.size(); model++) {
-        const bool its_own_edit_moved = edit_version_of(model) != held_version(model);
-        if (the_frame_moved || the_edit_named_no_model || its_own_edit_moved || ik_graph_of(model) != nullptr)
+        const bool its_own_edit_moved = its_identity(model) != held_identity(model);
+        //   Only the document's own graph makes the IK half write into this row: a graph derived from the model on
+        //   demand carries no controller constraint, so that row is not written by it.
+        if (the_frame_moved || the_edit_named_no_model || its_own_edit_moved || the_document_graph(model) != nullptr)
             moved[model] = 1;
     }
     return moved;
@@ -392,20 +400,24 @@ bool TimelineSession::continue_the_world_one_beat() {
         PhaseTimer timer(Phase::RealTimeWorldAdvance);
         //   拍与拍之间那几条拖动帧只走到这里：世界这一拍才读通道，于是通道也在这一拍才往前走到画面那一份上。
         if (the_channel_is_behind_the_picture_) {
-            evaluator_->publish_the_pose_the_world_reads(scene_);
+            evaluator_->publish_the_pose_the_world_reads(evaluation_model_sources_of(edit_, assets_), poses_);
             the_channel_is_behind_the_picture_ = false;
         }
         //   帧号没动、姿态动过的那一拍（拖动、数值输入）：世界按姿态通道里此刻的那一份摆锚，再推这一拍的子步。
-        owned_stepper_->place_the_anchors(scene_);
-        owned_stepper_->continue_substeps(scene_, meta_.substeps, meta_.step_seconds);
+        const std::vector<PhysicsModelSource> models = physics_model_sources_of(edit_, assets_);
+        owned_stepper_->place_the_anchors(models, poses_);
+        owned_stepper_->continue_substeps(models, poses_, meta_.substeps, meta_.step_seconds);
         advanced = owned_stepper_->last_frame_advanced();
         if (advanced) {
             //   The fast path runs the trip after the physics write-back on the state the last
             //   evaluation left; the whole trip re-samples the motion and runs the FK pass again.
-            const bool fast = same_frame_conditions(frame).all_hold() && evaluator_->republish_the_physics_pass(scene_);
+            const bool fast =
+                same_frame_conditions(frame).all_hold() &&
+                evaluator_->republish_the_physics_pass(evaluation_model_sources_of(edit_, assets_), poses_);
             if (!fast) {
-                evaluator_->republish_after_physics(scene_, frame, the_models_whose_pose_moved(frame));
-                the_resident_state_holds_this_edit_version();
+                evaluator_->republish_after_physics(evaluation_model_sources_of(edit_, assets_), poses_, frame,
+                                                    the_models_whose_pose_moved(frame));
+                the_resident_state_holds_this_version();
             }
             run_the_ik_half(frame);
             world_results_stale_ = false;
@@ -439,6 +451,9 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
         return true;
     }
     FrameIndex replayed_from = from;
+    //   The models this seek reads do not move while it runs: the table is built once and every frame of the
+    //   replay is handed the same read-only view of it.
+    const std::vector<EvaluationModelSource> models = evaluation_model_sources_of(edit_, assets_);
     for (int attempt = 0; attempt < 2; attempt++) {
         FrameIndex mismatch = -1;
         {
@@ -453,10 +468,10 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
                         sample->world_rebuild_reason = world_rebuild_reason_text(rebuilt);
                     world_from_a_snapshot_ = false;
                 }
-                evaluator_->evaluate(scene_, frame);
+                evaluator_->evaluate(models, poses_, frame);
                 run_the_ik_half(frame);
                 evaluations_++;
-                the_resident_state_holds_this_edit_version();
+                the_resident_state_holds_this_version();
                 the_channel_is_behind_the_picture_ = false;
                 note_the_replayed_frame(frame, &mismatch);
             }

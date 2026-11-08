@@ -1,23 +1,21 @@
 #include "session/session_borrow.h"
 
 #include "session/app_session.h"
+#include "session/model_assets.h"
 #include "session/timeline.h"
 #include "operators/registry.h"
 
 namespace mmdm {
 namespace session {
 
-//  借条上"只读的那一份"永远摆出来；多出来的那一层（可写场景、可写约束图、撤销栈）只摆给会改会话的调用。
-//  一条只读算子的实现连这一层的名字都够不到（它收的是 ReadingContext），所以这里是照声明摆、而不是判词。
+//   The read half is always laid out; the ticket carries no writable half of its own any more (an edit lands through
+//   the session's single take-the-edit door), so a read-only operator and a writing one are handed the same fields.
 void borrow_session_for_operator(const std::string &operator_name, TimelineSession &session, InteractionContext &ctx) {
-    ctx.scene_read = &session.scene();
+    (void)operator_name;
+    ctx.edit = &session.edit();
+    ctx.assets = model_assets_of(session.edit(), session.assets());
+    ctx.poses = &session.poses();
     ctx.ik_graph_read = session.ik_graph_of(ctx.active_model);
-    const Operator *op = Registry::instance().find(operator_name);
-    if (op == nullptr || op->readonly())
-        return;
-    ctx.scene = &session.scene_for_write_back();
-    ctx.ik_graph = session.ik_graph_for_write_back(ctx.active_model);
-    ctx.journal = &session.undo_stack();
 }
 
 SessionBorrow::SessionBorrow(AppSession &session, std::string surface)

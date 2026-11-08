@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-#include "physics/physics_profile.h"
+#include "core/physics_profile.h"
 
 #include "gui/main_internal.h"
 

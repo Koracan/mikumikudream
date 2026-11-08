@@ -86,7 +86,7 @@ def said(name, **params):
 
 
 #   栈空那两条（以及键位表里那两个"按不动"的行）读的是还没装模型的那份会话：开场那几次调用
-#   （DOOR）会往撤销栈里记一条，所以它们排在它前面。
+#   （DOOR）会往撤销栈里记两条（装模型一次、装动作一次），所以它们排在它前面。
 say("KEYMAP empty", keymap())
 say("CELLS empty", cells())
 say("SAID empty_undo", said("window_key", key="z", ctrl=True))
@@ -125,8 +125,14 @@ say("SAID typing_c", said("window_key", key="c"))
 say("SAID console_off_c", said("switch_panel", panel="console", on="off"))
 say("SAID window_c_off", said("window_key", key="c"))
 say("CELLS afterc_off", cells())
-#   把游标退到底：这时"没有可撤销的、有一条可重做的"才是真的。
-say("SAID undo_before_last", said("window_key", key="z", ctrl=True))
+#   把游标退到底：这时"没有可撤销的、有一条可重做的"才是真的。开场那几次调用往撤销栈里记了两条
+#   （装模型一次、装动作一次），所以退到底要按几下由栈自己说，不写成一个数。
+_undo_last = None
+for _step in range(64):
+    if cells()["cursor"] == 0:
+        break
+    _undo_last = said("window_key", key="z", ctrl=True)
+say("SAID undo_before_last", _undo_last if _undo_last is not None else {"ok": True, "data": {"landed": "empty"}})
 say("KEYMAP last", keymap())
 say("CELLS last", cells())
 '''

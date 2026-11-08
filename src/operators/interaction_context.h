@@ -1,6 +1,9 @@
 #pragma once
 
-#include "core/scene.h"
+#include "core/edit_data.h"
+#include "core/edit_delta.h"
+#include "core/model_asset.h"
+#include "core/pose_set.h"
 
 #include <cstddef>
 #include <string>
@@ -31,142 +34,6 @@ struct MorphKeyEdit {
     std::string morph;
     FrameIndex frame = 0;
     float weight = 0.0f;
-};
-
-struct MorphKeyDelta {
-    std::size_t model = 0;
-    std::string morph;
-    FrameIndex frame = 0;
-    bool track_created = false;
-    bool had_key = false;
-    bool has_key = false;
-    MorphKeyframe before;
-    MorphKeyframe after;
-};
-
-enum class EditDeltaKind {
-    BoneKey,
-    IkGraph,
-    ControllerKeys,
-    IkSwitch,
-    MorphKey,
-    ModelAppend,
-    ModelRemove,
-    ModelMove,
-    CameraKey
-};
-
-//   场景的镜头轨上一条键的一笔：哪一帧、它在轨道上的第几个、这一帧原来有没有键、那一条键与写下去的这一条
-//   （整键，含六条曲线）。它没有模型维度 —— 镜头轨属于场景，一份场景一条。位置也记下来，因为工程文件按轨道
-//   顺序写盘：撤销放回去的必须是原来那一个位置上的那一条。
-struct CameraKeyDelta {
-    FrameIndex frame = 0;
-    std::size_t index = 0;
-    bool had_key = false;
-    bool has_key = false;
-    CameraKeyframe before;
-    CameraKeyframe after;
-};
-
-struct BoneKeyDelta {
-    std::size_t model = 0;
-    std::string bone;
-    FrameIndex frame = 0;
-    bool track_created = false;
-    bool had_key = false;
-    bool has_key = false;
-    BoneKeyframe before;
-    BoneKeyframe after;
-};
-
-// 非骨控制器的一笔：轨道在不在（以及它在父骨空间里捕获的那一份形状）与这一帧有没有键，两头都记下来。
-// frame < 0 = 这一笔只说了轨道的存在与形状（生成出来的控制器就是这样，它不写任何键）。
-struct ControllerKeyDelta {
-    std::size_t model = 0;
-    std::string name;
-    bool had_track = false;
-    bool has_track = true;
-    std::string parent_bone_before;
-    std::string parent_bone_after;
-    Vec3 rest_before;
-    Vec3 rest_after;
-    FrameIndex frame = -1;
-    bool had_key = false;
-    bool has_key = false;
-    ControllerKeyframe before;
-    ControllerKeyframe after;
-    // 整条轨道被丢掉的那一笔（同名轨道让位给骨键）：丢掉的那些键也进这笔账，撤销时才真的是原来那一份。
-    std::vector<ControllerKeyframe> keys_before;
-};
-
-// 一条模型自带 IK 开关的一笔：这一帧那条骨原来有没有开关记录、值是什么，两头都记下来。
-struct IkSwitchDelta {
-    std::size_t model = 0;
-    std::string bone;
-    FrameIndex frame = 0;
-    bool track_created = false;
-    bool had_key = false;
-    bool has_key = false;
-    IkKeyframe before;
-    IkKeyframe after;
-};
-
-// 一个模型进场景的那一笔：撤销就是按这一笔记下的下标把它拿掉，重做是把它原样放回来。
-struct ModelAppendDelta {
-    std::size_t index = 0;
-    ModelInstance model;
-};
-
-// 一个模型出场景的那一笔：它原来站在哪一个下标，以及出门时带走的全部东西（实例本身：身份、动作、形态权重、
-// 变换；它在工程文件里那一段的 reference 与动作来源；它自己那一张约束图）。撤销按这份记录原样放回原处。
-struct ModelRemoveDelta {
-    std::size_t index = 0;
-    ModelInstance model;
-    //   这一份在工程文件里有自己那一段吗（追加进来的那一份没有：它的 reference 是空的，不是"文件里那一段是空的"）。
-    bool had_project_record = false;
-    bool had_graph_slot = false;
-    std::string reference;
-    std::string motion_source;
-    std::string graph_text;
-    std::string graph_source;
-    std::string graph_origin;
-};
-
-//   一次重排的一笔：哪一份实例（按身份认，位置只说它原先站在哪儿）从哪个位置挪到了哪个位置。两个位置都记下来，
-//   所以撤销不必回到那一份场景去问它原来在哪儿：把这一份从 to 挪回 from 就是原来那一个顺序。
-struct ModelMoveDelta {
-    int identity = 0;
-    std::size_t from = 0;
-    std::size_t to = 0;
-};
-
-struct IkGraphDelta {
-    std::size_t model = 0;
-    std::string source_before;
-    std::string source_after;
-    std::string origin_before;
-    std::string origin_after;
-    std::string graph_before;
-    std::string graph_after;
-};
-
-struct EditDelta {
-    EditDeltaKind kind = EditDeltaKind::BoneKey;
-    BoneKeyDelta bone;
-    IkGraphDelta graph_image;
-    ControllerKeyDelta controller;
-    IkSwitchDelta ik_switch;
-    MorphKeyDelta morph;
-    ModelAppendDelta model_append;
-    ModelRemoveDelta model_remove;
-    ModelMoveDelta model_move;
-    CameraKeyDelta camera;
-};
-
-class EditJournal {
-  public:
-    virtual ~EditJournal() = default;
-    virtual void record(const EditDelta &delta) = 0;
 };
 
 struct BoneKeyRestore {
@@ -228,6 +95,10 @@ struct Session {
     virtual void end_an_edit_gesture() {}
     //  这一笔动的是场景自己的镜头轨：镜头不驱动任何一根骨，物理世界那一格因此答"碰不到"。
     virtual void note_the_camera_track_edit(FrameIndex) {}
+    //   The one place an edit lands: a write door handed over the new value and this edit's delta, and the session
+    //   keeps the value. A call inside an edit gesture hands the delta to the undo history; an undo, which runs so
+    //   that the entry it belongs to is the one being undone, records nothing.
+    virtual void take_the_edit(EditData edit, const EditDelta &delta) = 0;
     //  最外层作用域收尾：这一段写过会话时，会话自己重算一次派生格。
     virtual void note_the_scope_closed(const OperatorScopeReport &) {}
 };
@@ -239,7 +110,11 @@ struct ReadingContext {
 
     const Session &session;
 
-    const Scene *scene_read = nullptr;
+    //   The edit data this call reads, and the derived quantities it may read: the parsed asset of every model
+    //   position, the pose table, and the parsed graph of the model this call names. None of them is writable here.
+    const EditData *edit = nullptr;
+    std::vector<const ModelAsset *> assets;
+    PoseSet *poses = nullptr;
     const IkConstraintGraph *ik_graph_read = nullptr;
     std::size_t active_model = 0;
     FrameIndex frame = 0;
@@ -258,10 +133,6 @@ struct InteractionContext : ReadingContext {
     explicit InteractionContext(Session &the_session) : ReadingContext(the_session), writable_session(the_session) {}
 
     Session &writable_session;
-
-    Scene *scene = nullptr;
-    IkConstraintGraph *ik_graph = nullptr;
-    EditJournal *journal = nullptr;
 };
 
 }

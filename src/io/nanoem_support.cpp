@@ -1,6 +1,6 @@
 #include "io/nanoem_support.h"
 
-#include "core/scene.h"
+#include "core/model_asset.h"
 
 #include <cstdio>
 #include <cstring>

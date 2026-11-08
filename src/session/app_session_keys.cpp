@@ -1,4 +1,5 @@
 #include "session/app_session.h"
+#include "session/session_borrow.h"
 
 #include "eval/motion_edit.h"
 #include "session/edit_seam.h"
@@ -74,20 +75,20 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
                                             bool has_rotation, const Vec4 &rotation, const ModelAddress &model,
                                             const std::string &action) {
     AppOutcome outcome = begin("set_controller_value", action);
-    if (timeline_session().scene().models.empty()) {
+    if (timeline_session().models() == 0) {
         outcome.status = "refused";
         outcome.message = "set_controller_value: this scene holds no model - a controller value is written into one"
                           " model's motion, and there is none here; nothing was written";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const Scene &scene = timeline_session().scene();
+    const EditData &edit = timeline_session().edit();
     std::size_t target = 0;
     if (!the_model_this_call_names(model, "set_controller_value", &outcome, &target))
         return finish(std::move(outcome));
     //   名字先在这里问一次（只读）：不是骨、动作里也没有这条控制器时，写入点都不碰，什么都不改。
-    const ModelInstance &instance = scene.models[target];
-    if (locate_controller(instance.skeleton(), instance.motion, name).kind == ControllerKind::Missing) {
+    const ModelAsset &instance = *timeline_session().asset_of(target);
+    if (locate_controller(instance.skeleton, edit.model_at(target)->motion(), name).kind == ControllerKind::Missing) {
         outcome.status = "refused";
         outcome.message =
             "set_controller_value: refusing to write '" + name +
@@ -98,10 +99,9 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
         return finish(std::move(outcome));
     }
     InteractionContext ctx(*this);
-    ctx.scene = &timeline_session().scene_for_write_back();
     ctx.active_model = target;
     ctx.frame = static_cast<FrameIndex>(frame);
-    ctx.journal = &timeline_session().undo_stack();
+    borrow_session_for_operator("set_controller_value", timeline_session(), ctx);
     //   一条写入就是一条撤销项：骨型走骨键那一笔，非骨走控制器轨道那一笔 —— 那一条事务是口在这一次调用两头
     //   开的。
     const ControllerEditOutcome written = mmdm::set_controller_value(ctx, name, static_cast<FrameIndex>(frame),
@@ -152,7 +152,7 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
                              " playback has walked to by then, so it is not the frame you picked (stop the playback"
                              " first); NOTHING was written and the undo stack did not move");
     }
-    if (timeline_session().scene().models.empty()) {
+    if (timeline_session().models() == 0) {
         return refuse(what + ": this scene holds no model - a curve belongs to a key of one model's motion, and"
                              " there is no such key here; nothing was written");
     }
@@ -166,10 +166,9 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
                       "), and a key has no fifth curve - nothing was written");
     }
     InteractionContext ctx(*this);
-    ctx.scene = &timeline_session().scene_for_write_back();
     ctx.active_model = target;
     ctx.frame = static_cast<FrameIndex>(frame);
-    ctx.journal = &timeline_session().undo_stack();
+    borrow_session_for_operator("set_key_curve", timeline_session(), ctx);
     BoneKeyCurveEdit edit;
     edit.model = target;
     edit.bone = bone;
@@ -266,8 +265,6 @@ AppOutcome AppSession::delete_key(const std::string &action) {
     //   镜头轨是场景自己的编辑数据：它不动任何一份模型的动作，所以推进的是场景那一格版本，不是某一份模型的。
     const MotionRange range =
         timeline_session().refresh_after_edit(current_model().index, a_camera ? false : edit.wrote_edit);
-    if (a_camera && edit.wrote_edit)
-        timeline_session().note_edit_data_may_have_changed();
     const std::string note = reevaluate_at_the_live_frame();
     the_project_->select_the_key(AppSelectedKey{});
     AppOutcome outcome = begin("delete_key", action);

@@ -22,6 +22,8 @@ std::string session_state_json(const AppState &state, const std::string &surface
     cells.load_end = state.load_end_frame;
     cells.undo_depth = static_cast<long long>(state.undo_depth);
     cells.undo_cursor = static_cast<long long>(state.undo_cursor);
+    cells.edit_identity = state.edit_identity;
+    cells.history_cell_identity = state.history_cell_identity;
     cells.selected_bone = state.selected_bone;
     cells.selected_bone_name = state.selected_bone_name;
     cells.current_model = state.current_model;

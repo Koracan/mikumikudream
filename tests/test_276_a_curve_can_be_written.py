@@ -12,8 +12,9 @@ dump_bones 那份产物里的世界矩阵，以及盘上工程文件的字节。
 
 一、写下一条曲线之后中间帧的采样值变了（会话自己的求值器：dump_bones 在同一帧上前后两次读出不同的世界
    位置），而键自己那一帧的值不动（正控：改的是插值，不是键上的数）；答案点名通道名与那四条数。
-二、这条键的 VMD 原块消失，导出那 64 字节等于曲线的规范编码：导出字节的 sha256 等于"源文件只把那一个
-   记录的 64 字节换成规范编码"的 sha256，字节数不变。
+二、这条键的 VMD 原块消失，导出那 64 字节等于曲线的规范编码：导出字节的 sha256 等于"源文件按规范序
+   写出去、只把那一个记录的 64 字节换成规范编码"的 sha256，字节数不变。写回不承诺与源文件逐字节相同，
+   承诺的是"同一份内容写出同一份字节"与"写出的文件读回来是同一份内容"。
 三、同一份文件里没碰过的键逐字节不变：上一条的"只换那 64 字节"，加上盘上工程里那 106 份原块一份不少。
 四、撤销回到写之前，原块按记录原样回来（原块是非规范的，重算一定得到别的字节：回来的是原来那一份）。
 五、"写下与原曲线逐格相同的四条数"整条拒绝并点名：不写、不涨撤销、一个字节不动；正控是同一处换四条
@@ -172,6 +173,26 @@ def the_record(source, bone, frame):
         if one["name"] == bone and one["frame"] == frame:
             return one
     raise AssertionError("the fixture %s has no bone key for %r at frame %d" % (MOTION, bone, frame))
+
+
+def the_canonical_bone_order(source):
+    """源文件按规范序写出去的那一份：轨按首次出现的次序，轨内帧升序、同帧按文件里的记录序号，别的字节不动。"""
+    records = the_bone_records(source)
+    spans = [source[one["block_at"] - BLOCK_AT:one["block_at"] - BLOCK_AT + KEY_STRIDE] for one in records]
+    track_order = []
+    for one in records:
+        if one["name"] not in track_order:
+            track_order.append(one["name"])
+    order = []
+    for name in track_order:
+        mine = [index for index, one in enumerate(records) if one["name"] == name]
+        mine.sort(key=lambda index: (records[index]["frame"], records[index]["record"]))
+        order.extend(mine)
+    out = bytearray(source)
+    for placed, old in enumerate(order):
+        at = 54 + placed * KEY_STRIDE
+        out[at:at + KEY_STRIDE] = spans[old]
+    return bytes(out), {old: placed for placed, old in enumerate(order)}
 
 
 def the_export_if_only_that_block_changed(source, record, channel, curve):
@@ -417,11 +438,14 @@ class TheRawBlockGoesAwayTest(unittest.TestCase):
         if block == canonical_block(cls.curves_before):
             raise AssertionError("the premise of this arm is a key that carries a raw block: frame %d of %r is"
                                  " already canonical" % (RAW_KEY, BONE))
-        cls.source_sha = sha256_of(cls.source)
-        cls.expected_after = the_export_if_only_that_block_changed(cls.source, cls.record, CHANNEL, WRITTEN)
+        cls.canonical, cls.placed = the_canonical_bone_order(cls.source)
+        cls.canonical_sha = sha256_of(cls.canonical)
+        cls.canonical_record = dict(cls.record)
+        cls.canonical_record["block_at"] = 54 + cls.placed[cls.record["record"]] * KEY_STRIDE + BLOCK_AT
+        cls.expected_after = the_export_if_only_that_block_changed(cls.canonical, cls.canonical_record, CHANNEL, WRITTEN)
         cls.expected_sha = sha256_of(cls.expected_after)
-        if cls.expected_sha == cls.source_sha:
-            raise AssertionError("this arm's own expectation is the source bytes: it would judge nothing")
+        if cls.expected_sha == cls.canonical_sha:
+            raise AssertionError("this arm's own expectation is the unedited export: it would judge nothing")
         with AWindowlessSession("raw-block") as session:
             open_the_fixtures(session)
             cls.before = session.exported("raw-before")
@@ -434,19 +458,19 @@ class TheRawBlockGoesAwayTest(unittest.TestCase):
             cls.evidence_after = session.evidence()
             cls.project_after = session.save("raw-after")
 
-    def test_the_source_round_trips_before_any_edit(self):
-        if self.before[0] != MOTION_BYTES or self.before[1] != self.source_sha:
-            raise AssertionError("这一次编辑之前，这份动作导出的是 %d 字节 sha256=%s，而资产是 %d 字节 sha256=%s："
-                                 "这一臂的前提（没碰过的文件逐字节往返）不成立"
-                                 % (self.before[0], self.before[1], MOTION_BYTES, self.source_sha))
-        self.assertEqual(self.evidence_before.get("product_sha256"), self.source_sha,
+    def test_the_export_is_the_sources_content_in_the_canonical_order(self):
+        if self.before[0] != MOTION_BYTES or self.before[1] != self.canonical_sha:
+            raise AssertionError("这一次编辑之前，这份动作导出的是 %d 字节 sha256=%s，而'同一份内容按规范序写出去'"
+                                 "是 %d 字节 sha256=%s：这一臂的前提（没碰过的动作写出它自己那份内容）不成立"
+                                 % (self.before[0], self.before[1], MOTION_BYTES, self.canonical_sha))
+        self.assertEqual(self.evidence_before.get("product_sha256"), self.canonical_sha,
                          "evidence 那一格与导出那一行说的不是同一批字节：%r" % (self.evidence_before,))
 
     def test_the_edited_key_exported_as_the_canonical_encoding_of_its_curve(self):
         size, sha = self.after
         self.assertEqual(size, MOTION_BYTES,
                          "改一条曲线把导出撑成了 %d 字节（源文件 %d）：同一条记录还是 111 字节" % (size, MOTION_BYTES))
-        self.assertNotEqual(sha, self.source_sha, "改过一条曲线，导出的还是源文件那 13373 字节")
+        self.assertNotEqual(sha, self.canonical_sha, "改过一条曲线，导出的还是没编辑时那一份字节")
         self.assertEqual(sha, self.expected_sha,
                          "导出的 sha256 是 %s，而'只把那一条记录（%r 帧 %d）的 64 字节换成 %s = %r 的规范编码'"
                          "是 %s：导出的那 64 字节不是这条曲线的规范编码，或者还有别的字节被改了"
@@ -497,6 +521,7 @@ class TheUndoBringsTheBlockBackTest(unittest.TestCase):
         with AWindowlessSession("undo") as session:
             open_the_fixtures(session)
             cls.undo_before = session.state()
+            cls.before = session.exported("undo-before")
             session.write_curve(BONE, RAW_KEY, CHANNEL, WRITTEN,
                                 "the %s curve of %r at frame %d" % (CHANNEL, BONE, RAW_KEY))
             cls.written = session.exported("undo-written")
@@ -506,13 +531,13 @@ class TheUndoBringsTheBlockBackTest(unittest.TestCase):
             cls.undo_after = session.state()
             cls.project = session.save("undo")
 
-    def test_the_export_is_the_source_bytes_again(self):
-        self.assertNotEqual(self.written[1], sha256_of(self.source),
-                            "这一臂在撤销之前导出已经是源字节，撤销那一步判不到东西")
-        self.assertEqual(self.undone[1], sha256_of(self.source),
-                         "撤销之后导出的是 %d 字节 sha256=%s，源文件是 %d 字节 sha256=%s：撤销没有把原块放回导出"
+    def test_the_export_is_the_same_content_again(self):
+        self.assertNotEqual(self.written[1], self.before[1],
+                            "这一臂在撤销之前导出与写之前已经相同，撤销那一步判不到东西")
+        self.assertEqual(self.undone[1], self.before[1],
+                         "撤销之后导出的是 %d 字节 sha256=%s，写之前是 %d 字节 sha256=%s：撤销没有把原块放回导出"
                          " 里（或者放回的不是原先那一份字节）"
-                         % (self.undone[0], self.undone[1], MOTION_BYTES, sha256_of(self.source)))
+                         % (self.undone[0], self.undone[1], self.before[0], self.before[1]))
 
     def test_the_raw_block_came_back_as_recorded_not_recomputed(self):
         key = the_key_at(self.project, BONE, RAW_KEY)

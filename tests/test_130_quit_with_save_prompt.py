@@ -110,7 +110,9 @@ def a_run(key, lines, answers):
 
 
 def clean_run():
-    return a_run("clean", DOOR + [QUIT, HELLO], None)
+    #   门（开空工程 + 追加模型 + 装动作）自己就把会话置成未存盘：装载是一步，它改的是值。这一臂问的是
+    #   "不脏的时候一次也不问"，所以它开场先存一次盘，让会话真的站在存盘点上。
+    return a_run("clean", DOOR + [call("save_project", path=work("clean.project.json")), QUIT, HELLO], None)
 
 
 def save_run():

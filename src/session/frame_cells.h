@@ -1,6 +1,8 @@
 #pragma once
 
-#include "core/scene.h"
+#include "core/merkle.h"
+
+#include "core/model_asset.h"
 
 #include <cstddef>
 #include <string>
@@ -14,7 +16,7 @@ struct TimelineFrameIdentity {
     int start_frame = 0;
     std::string preview;
     long long sequence = 0;
-    long long edit_version = 0;
+    Identity edit_version;
     std::size_t bones = 0;
     std::size_t vertices = 0;
     std::string text() const;

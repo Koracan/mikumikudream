@@ -1,9 +1,10 @@
 #pragma once
 
-#include "core/scene.h"
+#include "core/model_asset.h"
 #include "io/vmd_file.h"
 
 #include <string>
+#include <vector>
 
 namespace mmdm {
 
@@ -14,7 +15,10 @@ struct MotionLoadStats {
     double total_ms() const { return read_ms + parse_ms + convert_ms; }
 };
 
-bool load_motion_file(const std::string &path, ModelInstance &model, Motion &camera_out, std::string &error,
-                      MotionLoadStats *stats = nullptr, io::VmdFile *file_out = nullptr);
+//   The reader hands back the file's own shape: the motion it carried, the camera half of it, and the warnings the
+//   file raised. What the model makes of it (which tracks match a bone or a morph) is read off the parsed asset.
+bool load_motion_file(const std::string &path, const ModelAsset &asset, Motion &motion_out, Motion &camera_out,
+                      std::vector<LoadWarning> *warnings, std::string &error, MotionLoadStats *stats = nullptr,
+                      io::VmdFile *file_out = nullptr);
 
 }

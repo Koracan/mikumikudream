@@ -1,7 +1,9 @@
 #include "session/timeline.h"
+#include "core/edit_data_write.h"
 
 #include "core/env.h"
 #include "core/physics_stepper.h"
+#include "core/value_doors.h"
 #include "eval/motion_edit.h"
 #include "eval/vmd_draft.h"
 #include "session/digest_sources.h"
@@ -11,7 +13,7 @@
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
 #include "physics/physics_inputs.h"
-#include "physics/physics_profile.h"
+#include "core/physics_profile.h"
 #include "physics/physics_stepper_factory.h"
 #include "report/manifest.h"
 #include "report/digest.h"
@@ -55,54 +57,67 @@ UndoSubject undo_subject(const UndoEntry &entry) {
 }
 
 namespace {
-ControllerKeyRestore controller_restore_target(const ControllerKeyDelta &controller, bool undo) {
-    ControllerKeyRestore restore;
-    restore.model = controller.model;
-    restore.name = controller.name;
-    restore.track_present = undo ? controller.had_track : controller.has_track;
-    restore.parent_bone = undo ? controller.parent_bone_before : controller.parent_bone_after;
-    restore.rest = undo ? controller.rest_before : controller.rest_after;
-    restore.frame = controller.frame;
-    restore.record_present = undo ? controller.had_key : controller.has_key;
-    restore.record = undo ? controller.before : controller.after;
-    //   一整条轨道被丢掉的那一笔：撤销时它要带着原来的那些键回来。
-    if (undo)
-        restore.keys = controller.keys_before;
-    return restore;
+
+//   Where the caller's model stands after this step lands. A step that takes a model out or puts one back moves the
+//   positions with it; the index it names is a reading of the step, never a replay of its writes.
+std::size_t the_landing_position(const UndoEntry &entry, bool undo_direction, std::size_t model,
+                                 std::size_t models_after) {
+    for (const EditDelta &delta : entry.deltas) {
+        if (delta.kind == EditDeltaKind::ModelAppend) {
+            const std::size_t at = delta.model_append.index;
+            return models_after == 0 ? 0 : std::min(at, models_after - 1);
+        }
+        if (delta.kind == EditDeltaKind::ModelRemove) {
+            const std::size_t at = delta.model_remove.index;
+            if (undo_direction) {
+                const std::size_t restored = models_after == 0 ? 0 : std::min(at, models_after - 1);
+                const std::size_t shifted = model + (model >= restored ? 1 : 0);
+                return models_after == 0 ? 0 : std::min(shifted, models_after - 1);
+            }
+            if (models_after == 0)
+                return 0;
+            if (model > at)
+                return model - 1;
+            if (model == at)
+                return std::min(at, models_after - 1);
+            return model;
+        }
+    }
+    return model;
 }
 
-MorphKeyRestore morph_restore_target(const MorphKeyDelta &morph, bool undo) {
-    MorphKeyRestore restore;
-    restore.model = morph.model;
-    restore.morph = morph.morph;
-    restore.frame = morph.frame;
-    if (undo) {
-        restore.record_present = morph.had_key;
-        restore.record = morph.before;
-        restore.drop_track_if_empty = (!morph.had_key && morph.track_created);
-    } else {
-        restore.record_present = morph.has_key;
-        restore.record = morph.after;
-        restore.drop_track_if_empty = false;
-    }
-    return restore;
+//   The camera track drives no bone: a step that moved only that leaf does not reach the world.
+bool only_the_camera_moved(const EditData &before, const EditData &after) {
+    return before.model_slots().identity() == after.model_slots().identity() &&
+           before.order().identity() == after.order().identity() &&
+           before.profile_identity() == after.profile_identity() &&
+           before.project().identity() == after.project().identity();
 }
 
-BoneKeyRestore restore_target(const BoneKeyDelta &bone, bool undo) {
-    BoneKeyRestore restore;
-    restore.model = bone.model;
-    restore.bone = bone.bone;
-    restore.frame = bone.frame;
-    if (undo) {
-        restore.record_present = bone.had_key;
-        restore.record = bone.before;
-        restore.drop_track_if_empty = (!bone.had_key && bone.track_created);
-    } else {
-        restore.record_present = bone.has_key;
-        restore.record = bone.after;
-        restore.drop_track_if_empty = false;
+FrameIndex the_camera_frame_of(const UndoEntry &entry) {
+    for (const EditDelta &delta : entry.deltas) {
+        if (delta.kind == EditDeltaKind::CameraKey)
+            return delta.camera.frame;
     }
-    return restore;
+    return 0;
+}
+
+bool the_step_moves_a_model(const UndoEntry &entry) {
+    for (const EditDelta &delta : entry.deltas) {
+        if (delta.kind == EditDeltaKind::ModelMove)
+            return true;
+    }
+    return false;
+}
+
+bool the_graph_step_names_a_model(const UndoEntry &entry, std::size_t *model) {
+    for (const EditDelta &delta : entry.deltas) {
+        if (delta.kind == EditDeltaKind::IkGraph) {
+            *model = delta.graph_image.model;
+            return true;
+        }
+    }
+    return false;
 }
 
 }
@@ -111,6 +126,17 @@ UndoOutcome TimelineSession::undo(std::size_t model) { return redo_or_undo(true,
 UndoOutcome TimelineSession::redo(std::size_t model) { return redo_or_undo(false, model); }
 
 UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model) {
+    //   This step lands a value the history already holds: it is not an edit, so this step adds no step of its own.
+    const bool the_history_was_closed = the_history_is_closed();
+    struct TheHistoryReopens {
+        TimelineSession &session;
+        bool was_closed;
+        ~TheHistoryReopens() {
+            if (!was_closed)
+                session.open_the_history();
+        }
+    } the_history_reopens{*this, the_history_was_closed};
+    close_the_history();
     UndoOutcome out;
     out.attempted = true;
     out.depth_before = undo_stack_.depth();
@@ -118,8 +144,9 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
     out.top_before = undo_stack_.top_serialized();
 
     const UndoEntry *entry = undo_direction ? undo_stack_.entry_above() : undo_stack_.entry_below();
+    const EditData *target = undo_direction ? undo_stack_.value_above() : undo_stack_.value_below();
     const std::string action = undo_direction ? "undo" : "redo";
-    if (entry == nullptr) {
+    if (entry == nullptr || target == nullptr) {
         out.problem =
             std::string("undo stack: there is nothing to ") + action + " (depth=" + std::to_string(out.depth_before) +
             ", cursor=" + std::to_string(out.cursor_before) +
@@ -137,254 +164,34 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
         out.bone = subject.bone;
         out.frame = static_cast<int>(subject.frame);
     }
+    std::size_t graph_model = 0;
+    if (the_graph_step_names_a_model(*entry, &graph_model)) {
+        out.graph_model = graph_model;
+        out.graph_restored = true;
+    }
     out.graph_sha256_before = ik_graph_sha256(model);
-    //   这一步之后的当前模型：调用者点名的那一格；撤销一次追加会把它改到还在的那一个上，
-    //   撤销一次重排会让它跟着自己那一份实例换位置（下面那一条 delta 自己算）。
-    out.landed_model = model;
-    const int standing_identity = model < scene_.models.size() ? scene_.models[model].identity : 0;
+    //   镜头轨是会话自己的编辑数据：撤回去不碰物理世界，与写它那一下同一句。
+    if (only_the_camera_moved(edit_, *target))
+        note_the_camera_track_edit(the_camera_frame_of(*entry));
+    const ModelValue *standing = edit_.model_at(model);
+    const int standing_identity = standing == nullptr ? 0 : standing->model_identity();
 
-    const std::size_t count = entry->deltas.size();
-    for (std::size_t step = 0; step < count; step++) {
-        const std::size_t index = undo_direction ? (count - 1 - step) : step;
-        const EditDelta &delta = entry->deltas[index];
-        if (delta.kind == EditDeltaKind::ModelAppend) {
-            const ModelAppendDelta &appended = delta.model_append;
-            if (undo_direction) {
-                std::string remove_error;
-                if (!remove_the_model(appended.index, nullptr, &remove_error)) {
-                    out.problem = std::string("undo stack: ") + action + " was refused while taking the " +
-                                  std::to_string(step + 1) + "/" + std::to_string(count) +
-                                  "-th delta (an appended model) back out (" + remove_error +
-                                  "). The cursor does NOT move (this step did not happen); the ones already applied"
-                                  " stay in the data truthfully";
-                    break;
-                }
-                //   场景空了就没有"落到的模型"：报一个越界下标（与"当前模型缺席"同一句），不报一个 0。
-                out.landed_model =
-                    scene_.models.empty() ? scene_.models.size() : std::min(appended.index, scene_.models.size() - 1);
-            } else {
-                std::size_t landed = 0;
-                std::string append_error;
-                if (!append_model(appended.model, &landed, &append_error)) {
-                    out.problem = std::string("undo stack: ") + action + " was refused while putting the " +
-                                  std::to_string(step + 1) + "/" + std::to_string(count) +
-                                  "-th delta (an appended model) back in (" + append_error +
-                                  "). The cursor does NOT move (this step did not happen); the ones already applied"
-                                  " stay in the data truthfully";
-                    break;
-                }
-                out.landed_model = landed;
-            }
-            note_edit_data_may_have_changed();
-            if (step + 1 == count)
-                out.ok = true;
-            continue;
-        }
-        if (delta.kind == EditDeltaKind::ModelRemove) {
-            const ModelRemoveDelta &taken = delta.model_remove;
-            if (undo_direction) {
-                const std::size_t restored = restore_the_model(taken);
-                //   回来的那一份站在它原来的下标上：调用者站着的那一份排在它后面时跟着往后挪一格，否则还是它自己。
-                out.landed_model = std::min(model + (model >= restored ? 1 : 0), scene_.models.size() - 1);
-            } else {
-                std::string remove_error;
-                if (!remove_the_model(taken.index, nullptr, &remove_error)) {
-                    out.problem = std::string("undo stack: ") + action + " was refused while taking the " +
-                                  std::to_string(step + 1) + "/" + std::to_string(count) +
-                                  "-th delta (a model that was taken out) back out again (" + remove_error +
-                                  "). The cursor does NOT move (this step did not happen); the ones already applied"
-                                  " stay in the data truthfully";
-                    break;
-                }
-                //   重做一次删除与那条手势同一句：拿走的就是站着的那一份时由同下标那一份接替（末位是前一个），
-                //   否则站着的还是同一个实例，只因前面的空位往前挪一格。
-                if (scene_.models.empty())
-                    out.landed_model = scene_.models.size();
-                else if (model > taken.index)
-                    out.landed_model = model - 1;
-                else if (model == taken.index)
-                    out.landed_model = std::min(taken.index, scene_.models.size() - 1);
-                else
-                    out.landed_model = model;
-            }
-            note_edit_data_may_have_changed();
-            if (step + 1 == count)
-                out.ok = true;
-            continue;
-        }
-        if (delta.kind == EditDeltaKind::ModelMove) {
-            const ModelMoveDelta &move = delta.model_move;
-            //   这一笔说的是哪一份实例、它从哪儿挪到哪儿：撤销把它从 to 挪回 from，重做把它从 from 挪到 to。
-            //   先按身份认它现在站在哪儿：记下来的位置若对不上，这一笔不是"再挪一次"就能恢复的那一份。
-            const std::size_t leaving = undo_direction ? move.to : move.from;
-            const std::size_t landing = undo_direction ? move.from : move.to;
-            const std::size_t standing = index_of_the_model(move.identity);
-            if (standing != leaving) {
-                out.problem = std::string("undo stack: ") + action + " was refused while restoring the " +
-                              std::to_string(step + 1) + "/" + std::to_string(count) +
-                              "-th delta (a model move): the model " + model_identity_text(move.identity) +
-                              " stands at position " + std::to_string(standing) + " and this record left it at " +
-                              std::to_string(leaving) + " (the scene holds " + std::to_string(scene_.models.size()) +
-                              " model instance(s)). The cursor does NOT move (this step did not happen); the ones"
-                              " already applied stay in the data truthfully";
-                break;
-            }
-            move_the_model_slot(leaving, landing);
-            note_edit_data_may_have_changed();
-            frame_cache_.clear();
-            frames_.clear();
-            replay_watermarks_.clear();
-            //   撤销一次重排之后会话该按哪一份回答：调用者站着的那一份实例（它自己也可能被这一次挪动搬走了）。
-            const std::size_t standing_after = index_of_the_model(standing_identity);
-            if (standing_after < scene_.models.size())
-                out.landed_model = standing_after;
-            if (step + 1 == count)
-                out.ok = true;
-            continue;
-        }
-        if (delta.kind == EditDeltaKind::IkGraph) {
-            const IkGraphDelta &image = delta.graph_image;
-            //   还原落在这一笔自己点名的那一份模型上：图绑到模型上仍按名字加骨数，落错一份当场按名拒绝。
-            const std::string &text = undo_direction ? image.graph_before : image.graph_after;
-            out.graph_model = image.model;
-            if (text.empty()) {
-                clear_ik_graph(image.model);
-                out.graph_restored = true;
-            } else {
-                std::string graph_error;
-                const std::string &source = undo_direction ? image.source_before : image.source_after;
-                const std::string &origin = undo_direction ? image.origin_before : image.origin_after;
-                out.graph_restored = set_ik_graph_text(image.model, text, source, origin, &graph_error);
-                if (!out.graph_restored)
-                    out.graph_problem = graph_error;
-            }
-            if (!out.graph_restored) {
-                out.problem = std::string("undo stack: ") + action + " was refused while restoring the " +
-                              std::to_string(step + 1) + "/" + std::to_string(count) +
-                              "-th delta (the constraint graph of model " + std::to_string(image.model) +
-                              ") (the session's single graph write point says:" + out.graph_problem +
-                              "). The cursor does NOT move (this step did not happen)";
-                break;
-            }
-            if (step + 1 == count)
-                out.ok = true;
-            continue;
-        }
-        if (delta.kind == EditDeltaKind::ControllerKeys) {
-            const ControllerKeyRestore restore = controller_restore_target(delta.controller, undo_direction);
-            std::string restore_error;
-            if (!apply_controller_key_restore(scene_for_write_back(), restore, restore_error)) {
-                out.restore_problem = restore_error;
-                out.problem = std::string("undo stack: ") + action + " was refused while restoring the " +
-                              std::to_string(step + 1) + "/" + std::to_string(count) +
-                              "-th delta (a controller track) (" + restore_error +
-                              "). The cursor does NOT move (this step did not happen); the ones already applied"
-                              " stay in the data truthfully";
-                break;
-            }
-            note_edit_data_may_have_changed(delta.controller.model);
-            if (step + 1 == count)
-                out.ok = true;
-            continue;
-        }
-        if (delta.kind == EditDeltaKind::IkSwitch) {
-            const IkSwitchDelta &ik = delta.ik_switch;
-            IkSwitchRestore restore;
-            restore.model = ik.model;
-            restore.bone = ik.bone;
-            restore.frame = ik.frame;
-            restore.record_present = undo_direction ? ik.had_key : ik.has_key;
-            restore.record = undo_direction ? ik.before : ik.after;
-            restore.drop_track_if_empty = (!ik.had_key && ik.track_created);
-            std::string restore_error;
-            if (!apply_ik_switch_restore(scene_for_write_back(), restore, restore_error)) {
-                out.restore_problem = restore_error;
-                out.problem = std::string("undo stack: ") + action + " was refused while restoring the " +
-                              std::to_string(step + 1) + "/" + std::to_string(count) +
-                              "-th delta (a model IK switch) (" + restore_error +
-                              "). The cursor does NOT move (this step did not happen); the ones already applied"
-                              " stay in the data truthfully";
-                break;
-            }
-            note_edit_data_may_have_changed(ik.model);
-            if (step + 1 == count)
-                out.ok = true;
-            continue;
-        }
-        if (delta.kind == EditDeltaKind::MorphKey) {
-            const MorphKeyRestore restore = morph_restore_target(delta.morph, undo_direction);
-            const EditOutcome seam = apply_morph_restore_request(*this, restore, &carrier_);
-            out.log = seam.log;
-            if (!seam.ok) {
-                out.restore_problem = seam.problem;
-                out.problem =
-                    std::string("undo stack: ") + action + " was refused while restoring the " +
-                    std::to_string(step + 1) + "/" + std::to_string(count) + "-th delta (a morph key) (operator '" +
-                    seam.operator_name + "' status=" + seam.status + "): " + seam.problem +
-                    ". The cursor does NOT move (this step did not happen); the ones already applied stay in the"
-                    " data truthfully";
-                break;
-            }
-            if (step + 1 == count)
-                out.ok = true;
-            continue;
-        }
-        if (delta.kind == EditDeltaKind::CameraKey) {
-            const CameraKeyDelta &camera = delta.camera;
-            CameraKeyRestore restore;
-            restore.frame = camera.frame;
-            restore.index = camera.index;
-            restore.record_present = undo_direction ? camera.had_key : camera.has_key;
-            restore.record = undo_direction ? camera.before : camera.after;
-            //   镜头不驱动任何一根骨：撤销这一笔也不碰物理世界，与写它 / 删它那一下同一句。
-            note_the_camera_track_edit(restore.frame);
-            std::string restore_error;
-            if (!apply_camera_key_restore(scene_for_write_back(), restore, restore_error)) {
-                out.restore_problem = restore_error;
-                out.problem = std::string("undo stack: ") + action + " was refused while restoring the " +
-                              std::to_string(step + 1) + "/" + std::to_string(count) +
-                              "-th delta (a camera key of the scene's track) (" + restore_error +
-                              "). The cursor does NOT move (this step did not happen); the ones already applied"
-                              " stay in the data truthfully";
-                break;
-            }
-            //   镜头轨是场景自己的编辑数据：没有哪一份模型的动作跟着变。
-            note_edit_data_may_have_changed();
-            if (step + 1 == count)
-                out.ok = true;
-            continue;
-        }
-        if (delta.kind != EditDeltaKind::BoneKey) {
-            out.problem =
-                std::string("undo stack: one delta in this transaction has a kind with no restore path (kind=") +
-                std::to_string(static_cast<int>(delta.kind)) + ")." + action +
-                " stopping here: THE ONES ALREADY APPLIED STAY IN THE DATA, and this function does not pretend to be atomic";
-            break;
-        }
-        const BoneKeyRestore restore = restore_target(delta.bone, undo_direction);
-        const EditOutcome seam = apply_restore_request(*this, restore, nullptr, &carrier_);
-        out.log = seam.log;
-        if (!seam.ok) {
-            out.restore_problem = seam.problem;
-            out.problem =
-                std::string("undo stack: ") + action + " was refused while restoring the " + std::to_string(step + 1) +
-                "/" + std::to_string(count) + " deltas (operator '" + seam.operator_name + "' status=" + seam.status +
-                "): " + seam.problem +
-                ". The cursor does NOT move (this step did not happen); the ones already applied stay in the data truthfully";
-            break;
-        }
-        if (step + 1 == count)
-            out.ok = true;
-    }
+    take_the_old_value(*target);
 
-    if (out.ok) {
-        //   这一笔动的是它自己点名的那一份模型（骨键 / 形态键 / 图）；没有点名的那几种 delta 是场景的
-        //   （一份模型进、出、挪位置），它们的版本在各自那一段里由场景那一处推进。
-        out.range = recompute_the_range(out.landed_model, std::string("after the ") + action, false);
-        if (subject.present && subject.model < scene_.models.size())
-            note_edit_data_may_have_changed(subject.model);
-        undo_stack_.set_cursor(undo_direction ? (out.cursor_before - 1) : (out.cursor_before + 1));
-    }
+    //   Where the caller's model stands now: a reorder moves that same instance, a model coming in or going out
+    //   moves the positions with it, and a key edit leaves both alone.
+    const std::size_t standing_after = index_of_the_model(standing_identity);
+    const std::size_t the_same_instance = standing_after < edit_.models()
+                                              ? standing_after
+                                              : (edit_.models() == 0 ? 0 : std::min(model, edit_.models() - 1));
+    out.landed_model = the_step_moves_a_model(*entry)
+                           ? the_same_instance
+                           : the_landing_position(*entry, undo_direction, model, edit_.models());
+    if (edit_.models() != 0 && out.landed_model >= edit_.models())
+        out.landed_model = edit_.models() - 1;
+    out.ok = true;
+    out.range = recompute_the_range(out.landed_model, std::string("after the ") + action, false);
+    undo_stack_.set_cursor(undo_direction ? (out.cursor_before - 1) : (out.cursor_before + 1));
     out.depth_after = undo_stack_.depth();
     out.cursor_after = undo_stack_.cursor();
     out.top_after = undo_stack_.top_serialized();
@@ -392,43 +199,44 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
     log_.push_back(std::string("[INFO] timeline: ") + action + " '" + out.label + "' graph half: sha256 " +
                    (out.graph_sha256_before.empty() ? std::string("absent") : out.graph_sha256_before) + " -> " +
                    (out.graph_sha256_after.empty() ? std::string("absent") : out.graph_sha256_after) +
-                   " (restored through the graph's single write point=" + (out.graph_restored ? "true" : "false") +
+                   " (the old value came back whole=" + (out.graph_restored ? "true" : "false") +
                    (out.graph_problem.empty() ? std::string() : (", named:" + out.graph_problem)) + ")");
     return out;
 }
 
-bool TimelineSession::append_model(ModelInstance instance, std::size_t *index, std::string *error) {
+bool TimelineSession::append_the_model(ModelValue model, std::size_t *index, EditDelta *delta, std::string *error) {
     if (error != nullptr)
         error->clear();
-    //   没有身份的那一份（装载 / 追加）在这里拿池发的一个号；带着身份回来的（工程文件、重做）就是它自己
-    //   那一个，池跟着长到至少它，于是下发的号不会再撞上场景里已有的。
-    if (instance.identity == 0)
-        instance.identity = allocate_model_identity();
-    raise_the_identity_cursor(instance.identity);
-    instance.motion.max_frame = timeline_detail::max_motion_key_frame(instance.motion);
-    scene_.models.push_back(std::move(instance));
-    model_edit_versions_.push_back(0);
-    const std::size_t landed = scene_.models.size() - 1;
-    //   装图是这一步的一部分（见 install_the_graph_the_request_named）：对不上这份模型时，刚落进来的这一份
-    //   连同它的图一起退回去，于是拒绝之后场景里一个字节都没变。
-    if (!install_the_graph_the_request_named(landed, error)) {
-        scene_.models.pop_back();
-        model_edit_versions_.pop_back();
+    //   A value that brings no number (loading, appending) takes the pool's next one; one that brings its own (a
+    //   project file, a redo) keeps it, and the pool rises to meet it, so no number is ever handed out twice.
+    const EditData before = edit_;
+    ModelAddWrite write;
+    write.model = std::move(model);
+    write.at = edit_.models();
+    write.has_an_identity = write.model.model_identity() != 0;
+    write.identity = write.model.model_identity();
+    EditDelta delta_cell;
+    std::string problem;
+    const EditData landed = add_a_model(edit_, write, &delta_cell, &problem);
+    if (!problem.empty()) {
+        if (error != nullptr)
+            *error = problem;
+        return false;
+    }
+    take_the_edit(landed, delta_cell);
+    const std::size_t at = edit_.models() - 1;
+    //   Installing the graph is part of this step: a graph that does not match the model that just landed takes the
+    //   model back out with it, so a refusal leaves the value exactly as it was.
+    if (!install_the_graph_the_request_named(at, error)) {
+        edit_ = before;
         return false;
     }
     if (index != nullptr)
-        *index = landed;
+        *index = at;
+    if (delta != nullptr)
+        *delta = delta_cell;
     return true;
 }
-
-//   The one place the pool's cursor moves: a number this scene already carries raises it to at least that
-//   number, and handing out the next one is the same move one step further. Nothing else writes it.
-int TimelineSession::raise_the_identity_cursor(int identity) {
-    identity_cursor_ = std::max(identity_cursor_, identity);
-    return identity_cursor_;
-}
-
-int TimelineSession::allocate_model_identity() { return raise_the_identity_cursor(identity_cursor_ + 1); }
 
 namespace {
 
@@ -451,39 +259,30 @@ std::string identities_text(const std::vector<std::string> &order) {
 }
 
 void TimelineSession::move_the_model_slot(std::size_t from, std::size_t to) {
-    move_the_entry(scene_.models, from, to);
-    //   每一份模型自己的编辑版本跟着它自己走，不跟着位置走。
-    model_edit_versions_.resize(std::max(model_edit_versions_.size(), scene_.models.size()));
-    move_the_entry(model_edit_versions_, from, to);
-    //   每一份模型自己那一张图住在它自己那一格：图跟着实例走，不跟着位置走。
-    ik_graphs_.resize(std::max(ik_graphs_.size(), scene_.models.size()));
-    move_the_entry(ik_graphs_, from, to);
-    //   工程文件里那一段（它的来源引用与动作来源）也是按位置写的，于是它跟着同一份实例走；工程里没有记过模型时
-    //   这一格是空的，挪它只会凭空造出几段空记录。
-    if (!project_.models.empty()) {
-        project_.models.resize(std::max(project_.models.size(), scene_.models.size()));
-        move_the_entry(project_.models, from, to);
-    }
+    //   The order is one leaf of the value: moving a model writes that leaf and nothing else. The delta is the
+    //   caller's (the gesture that asked for the move records it, an undo already carries it).
+    EditDelta delta;
+    take_the_edit(move_a_model(edit_, from, to, &delta, nullptr), delta);
 }
 
 std::size_t TimelineSession::index_of_the_model(int identity) const {
-    for (std::size_t index = 0; index < scene_.models.size(); index++) {
-        if (scene_.models[index].identity == identity)
+    for (std::size_t index = 0; index < edit_.models(); index++) {
+        const ModelValue *model = edit_.model_at(index);
+        if (model != nullptr && model->model_identity() == identity)
             return index;
     }
-    return scene_.models.size();
+    return edit_.models();
 }
 
 std::string TimelineSession::model_identity_cell(std::size_t index) const {
-    if (index >= scene_.models.size())
-        return std::string();
-    return model_identity_text(scene_.models[index].identity);
+    const ModelValue *model = edit_.model_at(index);
+    return model == nullptr ? std::string() : model_identity_text(model->model_identity());
 }
 
 std::vector<std::string> TimelineSession::model_order() const {
     std::vector<std::string> order;
-    order.reserve(scene_.models.size());
-    for (std::size_t index = 0; index < scene_.models.size(); index++)
+    order.reserve(edit_.models());
+    for (std::size_t index = 0; index < edit_.models(); index++)
         order.push_back(model_identity_cell(index));
     return order;
 }
@@ -497,19 +296,18 @@ bool TimelineSession::move_the_model(int identity, std::size_t to, std::string *
         return false;
     };
     const std::size_t from = index_of_the_model(identity);
-    if (from >= scene_.models.size()) {
-        return refuse("the scene holds " + std::to_string(scene_.models.size()) + " model instance(s) (" +
-                      (scene_.models.empty() ? std::string("none") : identities_text(model_order())) +
+    if (from >= edit_.models()) {
+        return refuse("the value holds " + std::to_string(edit_.models()) + " model instance(s) (" +
+                      (edit_.models() == 0 ? std::string("none") : identities_text(model_order())) +
                       ") and none of them carries the identity " + model_identity_text(identity) +
                       ": a position is not an identity, so this is refused by name instead of being read as the"
                       " model 0");
     }
-    if (to >= scene_.models.size()) {
-        return refuse("the scene holds " + std::to_string(scene_.models.size()) +
+    if (to >= edit_.models()) {
+        return refuse("the value holds " + std::to_string(edit_.models()) +
                       " model instance(s) and only the"
                       " positions 0.." +
-                      std::to_string(scene_.models.size() - 1) + " exist (asked for position " + std::to_string(to) +
-                      ")");
+                      std::to_string(edit_.models() - 1) + " exist (asked for position " + std::to_string(to) + ")");
     }
     if (from == to) {
         return refuse(model_identity_text(identity) + " already stands at position " + std::to_string(to) +
@@ -517,9 +315,9 @@ bool TimelineSession::move_the_model(int identity, std::size_t to, std::string *
                       " was made");
     }
     move_the_model_slot(from, to);
-    note_edit_data_may_have_changed();
-    //   顺序是世界输入（一份模型的刚体属于它站的那个位置），所以世界不能再按旧的位置把那几批刚体写回模型：
-    //   清掉这一帧的驻留状态，让下一次要世界的读按新的顺序重建它。
+    //   The order is a world input (a model's bodies are the bodies of the position it stands at), so the world
+    //   cannot write its bodies back by the old order: this frame's resident state goes and the next reader of the
+    //   world rebuilds it in the new order.
     frame_cache_.clear();
     frames_.clear();
     replay_watermarks_.clear();
@@ -538,99 +336,81 @@ bool TimelineSession::move_the_model(int identity, std::size_t to, std::string *
 bool TimelineSession::remove_the_model(std::size_t model, ModelRemoveDelta *taken, std::string *problem) {
     if (problem != nullptr)
         problem->clear();
-    if (model >= scene_.models.size()) {
+    const ModelValue *held = edit_.model_at(model);
+    if (held == nullptr) {
         if (problem != nullptr)
-            *problem = "the scene holds " + std::to_string(scene_.models.size()) +
+            *problem = "the value holds " + std::to_string(edit_.models()) +
                        " model instance(s), so there is no model " + std::to_string(model) +
                        " to take out (an out of range index is refused by name instead of being read as the last one)";
         return false;
     }
-    //   三处行李跟着这一份走：实例（动作、形态权重、变换、身份）、它自己那一张图、工程文件里它那一段。
-    const bool in_project = model < project_.models.size();
-    const bool has_slot = model < ik_graphs_.size();
-    if (taken != nullptr) {
-        *taken = ModelRemoveDelta{};
-        taken->index = model;
-        taken->had_project_record = in_project;
-        taken->had_graph_slot = has_slot;
-        if (in_project) {
-            taken->reference = project_.models[model].reference;
-            taken->motion_source = project_.models[model].motion_source;
-        }
-        if (has_slot) {
-            const IkGraphSlot &slot = ik_graphs_[model];
-            taken->graph_text = slot.has ? ik_constraint_graph_to_text(slot.graph) : std::string();
-            taken->graph_source = slot.source;
-            taken->graph_origin = slot.origin;
-        }
-        taken->model = std::move(scene_.models[model]);
-    }
-    if (in_project)
-        project_.models.erase(project_.models.begin() + static_cast<std::ptrdiff_t>(model));
-    if (has_slot)
-        ik_graphs_.erase(ik_graphs_.begin() + static_cast<std::ptrdiff_t>(model));
-    scene_.models.erase(scene_.models.begin() + static_cast<std::ptrdiff_t>(model));
-    if (model < model_edit_versions_.size())
-        model_edit_versions_.erase(model_edit_versions_.begin() + static_cast<std::ptrdiff_t>(model));
-    note_edit_data_may_have_changed();
+    EditDelta delta;
+    EditData next = remove_a_model(edit_, model, &delta, problem);
+    if (problem != nullptr && !problem->empty())
+        return false;
+    if (taken != nullptr)
+        *taken = delta.model_remove;
+    //   一笔编辑落在写吧台上：它在一层手势里时这一步自己就进撤销栈。
+    take_the_edit(std::move(next), delta);
     return true;
 }
 
 std::size_t TimelineSession::restore_the_model(const ModelRemoveDelta &taken) {
-    ModelInstance instance = taken.model;
-    instance.motion.max_frame = timeline_detail::max_motion_key_frame(instance.motion);
-    //   身份不回收也不重发：回来的是它自己那一个号，池的游标仍是发到过的最大值。
-    raise_the_identity_cursor(instance.identity);
-    const std::size_t index = std::min(taken.index, scene_.models.size());
-    scene_.models.insert(scene_.models.begin() + static_cast<std::ptrdiff_t>(index), std::move(instance));
-    model_edit_versions_.insert(model_edit_versions_.begin() + static_cast<std::ptrdiff_t>(index), 0);
-    if (taken.had_project_record) {
-        ProjectModel record;
-        record.identity = taken.model.identity;
-        record.reference = taken.reference;
-        record.motion_source = taken.motion_source;
-        record.transform = taken.model.transform;
-        record.motion = taken.model.motion;
-        const std::size_t at = std::min(index, project_.models.size());
-        project_.models.insert(project_.models.begin() + static_cast<std::ptrdiff_t>(at), std::move(record));
-    }
-    if (taken.had_graph_slot || !taken.graph_text.empty()) {
-        const std::size_t at = std::min(index, ik_graphs_.size());
-        ik_graphs_.insert(ik_graphs_.begin() + static_cast<std::ptrdiff_t>(at), IkGraphSlot{});
-        if (!taken.graph_text.empty()) {
-            std::string graph_error;
-            //   图从唯一那个写点回来（它自己那一份按骨名与骨数对账过，回来的是逐字节同一张图）。
-            if (!set_ik_graph_text(at, taken.graph_text,
-                                   taken.graph_source.empty() ? std::string("undo") : taken.graph_source,
-                                   taken.graph_origin, &graph_error))
-                log_.push_back("[WARN] timeline: the constraint graph of the model that came back could not be"
-                               " restored (" +
-                               graph_error + ")");
-        }
-    }
-    note_edit_data_may_have_changed();
+    const std::size_t index = std::min(taken.index, edit_.models());
+    //   The number is neither recycled nor handed out twice: the model comes back with its own, and the pool's
+    //   cursor still stands where it stood.
+    ModelAddWrite write;
+    write.model = taken.model;
+    write.at = index;
+    write.has_an_identity = true;
+    write.identity = taken.model.model_identity();
+    EditDelta delta;
+    std::string problem;
+    const EditData next = restore_a_model(edit_, write, &delta, &problem);
+    if (!problem.empty())
+        log_.push_back("[WARN] timeline: the model " + model_identity_text(taken.model.model_identity()) +
+                       " could not be put back (" + problem + ")");
+    else
+        take_the_edit(next, delta);
     return index;
 }
 
+//   这两格不再是"每条命令重算一次的大算盘"：每一份动作自己那一格最后一帧就在那份值里，
+//   这里只是把几份比一比，于是这一格相位账上不再有东西可读。
 FrameIndex TimelineSession::true_max_key_frame(std::size_t model) const {
-    PhaseTimer timer(Phase::OutlineAndLiveRange);
-    FrameIndex true_max = model < scene_.models.size() ? max_motion_key_frame(scene_.models[model].motion) : 0;
+    const MotionValue *motion = edit_.motion_of(model);
+    const FrameIndex true_max = motion == nullptr ? 0 : motion->max_frame();
     return std::max(true_max, camera_track_max_frame());
 }
 
 FrameIndex TimelineSession::camera_track_max_frame() const {
-    FrameIndex true_max = 0;
-    for (const CameraKeyframe &key : scene_.camera_keyframes)
-        true_max = std::max(true_max, key.frame);
-    return true_max;
+    FrameIndex last = 0;
+    bool any = false;
+    edit_.camera_keys().for_each([&last, &any](const CameraKeyframe &key) {
+        if (!any || key.frame > last)
+            last = key.frame;
+        any = true;
+    });
+    return any ? last : 0;
 }
 
 FrameIndex TimelineSession::live_end_frame() const {
-    PhaseTimer timer(Phase::OutlineAndLiveRange);
     FrameIndex live = camera_track_max_frame();
-    for (const ModelInstance &instance : scene_.models)
-        live = std::max(live, max_motion_key_frame(instance.motion));
+    for (std::size_t model = 0; model < edit_.models(); model++) {
+        const MotionValue *motion = edit_.motion_of(model);
+        if (motion != nullptr)
+            live = std::max(live, motion->max_frame());
+    }
     return live;
+}
+
+FrameIndex TimelineSession::timeline_end() const {
+    const TimelineValue &timeline = edit_.project().timeline();
+    if (timeline.end_pinned())
+        return timeline.pinned_end();
+    const FrameIndex start = edit_.start_frame();
+    const FrameIndex live = live_end_frame();
+    return live > start ? live : start;
 }
 
 MotionRange TimelineSession::refresh_after_edit(std::size_t model, bool the_edit_data_changed) {
@@ -638,15 +418,16 @@ MotionRange TimelineSession::refresh_after_edit(std::size_t model, bool the_edit
 }
 
 bool TimelineSession::write_the_asked_edit(const TimelineEditKey &key, std::string *problem) {
-    std::size_t model = scene_.models.size();
-    for (std::size_t index = 0; index < scene_.models.size() && model == scene_.models.size(); ++index) {
-        if (scene_.models[index].skeleton().find(key.bone) >= 0)
+    std::size_t model = edit_.models();
+    for (std::size_t index = 0; index < edit_.models() && model == edit_.models(); ++index) {
+        const ModelAsset *asset = asset_of(index);
+        if (asset != nullptr && asset->skeleton.find(key.bone) >= 0)
             model = index;
     }
-    if (model == scene_.models.size()) {
+    if (model == edit_.models()) {
         if (problem != nullptr) {
             *problem = "the bone '" + key.bone + "' this run was asked to write a key on is in none of the " +
-                       std::to_string(scene_.models.size()) +
+                       std::to_string(edit_.models()) +
                        " model(s) of this session, so there is no model to write it into; nothing was done";
         }
         return false;
@@ -686,7 +467,7 @@ void TimelineSession::follow_the_current_model(std::size_t model) {
     //   世界那一路的输入才是另一个，下一次 seek 自己重建。
     if (range.changed)
         world_results_stale_ = true;
-    const FrameIndex end = scene_.timeline.end;
+    const FrameIndex end = timeline_end();
     if (display_frame_ >= 0 && static_cast<FrameIndex>(display_frame_) > end)
         stand_on(end);
 }
@@ -725,8 +506,7 @@ MotionRange TimelineSession::recompute_the_range(std::size_t model, const std::s
     if (the_whole_entry_goes)
         frame_cache_.clear();
     range.cache_entries_dropped = the_whole_entry_goes ? the_entries_it_could_take : 0;
-    if (the_edit_data_changed)
-        note_edit_data_may_have_changed(model);
+    (void)the_edit_data_changed;
     log_.push_back("[INFO] timeline: the motion range recomputed " + why + ": model " + std::to_string(model) +
                    " max_frame " + std::to_string(range.max_frame_before) + " -> " +
                    std::to_string(range.max_frame_after) + "; timeline end frame " +
@@ -755,29 +535,22 @@ MotionRange TimelineSession::recompute_the_range(std::size_t model, const std::s
 MotionRange TimelineSession::recompute_the_numbers(std::size_t model) {
     MotionRange range;
     range.max_frame_before = motion_end(model);
-    range.timeline_end_before = scene_.timeline.end;
+    range.timeline_end_before = timeline_end();
 
-    Motion camera_motion;
-    camera_motion.camera_keyframes = scene_.camera_keyframes;
-    const bool has_model = model < scene_.models.size();
-    const Motion &model_motion = has_model ? scene_.models[model].motion : camera_motion;
-    range.stale_before = stale_max_frame_warning(model_motion, camera_motion);
+    const MotionValue *model_motion = edit_.motion_of(model);
+    static const MotionValue no_motion;
+    const MotionValue &held = model_motion != nullptr ? *model_motion : no_motion;
+    range.stale_before = stale_max_frame_warning(held, edit_.camera_keys().to_a_sequence());
 
     const FrameIndex true_max = true_max_key_frame(model);
-    const FrameIndex live_end = live_end_frame();
-
     range.max_frame_after = true_max;
-    //   末尾与装载这份工程时走同一处（live_end_frame）：全部实例的键与镜头轨里最大的那一帧，不是"当前那一份"，
-    //   于是换当前模型改不动它，删掉最长那一份的末尾键才让它缩。
-    //   钉住的末尾是会话自己那一格；没有钉住时也不早于起始帧（从第 100000 帧开始的会话不是负长度的一段）。
-    range.timeline_end_after = end_pinned_ ? scene_.timeline.end : std::max(live_end, scene_.timeline.start);
+    //   The end is derived on every read, so this function stores nothing: it only says where the span stands now.
+    //   A pinned end does not move; without one it is the largest key of every model and of the camera track, never
+    //   earlier than the start frame.
+    range.timeline_end_after = timeline_end();
     range.changed =
         (range.max_frame_after != range.max_frame_before || range.timeline_end_after != range.timeline_end_before);
-    if (has_model)
-        scene_.models[model].motion.max_frame = true_max;
-    if (!end_pinned_)
-        scene_.timeline.end = range.timeline_end_after;
-    range.stale_after = stale_max_frame_warning(model_motion, camera_motion);
+    range.stale_after = stale_max_frame_warning(held, edit_.camera_keys().to_a_sequence());
     return range;
 }
 
@@ -791,41 +564,55 @@ std::size_t count_unknown_members(const ProjectDocument &doc) {
     return count;
 }
 
+std::size_t count_unknown_members(const ProjectValue &project) {
+    return project.unknown().size() + project.scene_unknown().size() + project.viewport().unknown.size() +
+           project.session().unknown.size() + project.transform_unknown().size() + project.timeline_unknown().size();
+}
+
 }
 
 void TimelineSession::fill_project_document(const std::string &path, std::size_t model, ProjectDocument *doc) const {
-    doc->format = kProjectFormat;
+    (void)model;
+    const ProjectValue &project = edit_.project();
+    doc->format = project.format().empty() ? std::string(kProjectFormat) : project.format();
     doc->fps = kTimelineFPS;
-    doc->start_frame = static_cast<int>(scene_.timeline.start);
-    doc->end_record = meta_.end_frame;
-    doc->end_live = static_cast<int>(scene_.timeline.end);
-    doc->scene_camera_keys = scene_.camera_keyframes;
-    doc->objects = scene_.objects;
-    doc->gravity = scene_.physics.gravity;
+    doc->start_frame = static_cast<int>(edit_.start_frame());
+    //   The two end records are the ones this session read: a save writes them back, not a recomputation of them.
+    doc->end_record = project.end_record();
+    doc->end_live = project.end_live();
+    doc->scene_camera_keys = edit_.camera_keys().to_a_sequence();
+    doc->objects = project.objects();
+    doc->gravity = project.gravity();
+    doc->viewport = project.viewport();
     doc->viewport.camera_aspect = request_.camera_aspect;
     doc->viewport.frame = display_frame_ < 0 ? request_.start_frame : display_frame_;
+    doc->session = project.session();
     doc->session.profile = request_.profile;
     doc->session.substeps = request_.substeps;
     doc->session.frame_cache = request_.frame_cache;
-    //   0 份就写 0 份：存盘不发明模型。
-    doc->models.resize(scene_.models.size());
+    doc->unknown = project.unknown();
+    doc->transform_unknown = project.transform_unknown();
+    doc->timeline_unknown = project.timeline_unknown();
+    doc->scene_unknown = project.scene_unknown();
+    //   A save does not invent models: a value that holds none writes none.
+    doc->models.resize(edit_.models());
     for (std::size_t index = 0; index < doc->models.size(); index++) {
+        const ModelValue *held = edit_.model_at(index);
         ProjectModel &written = doc->models[index];
-        if (index < scene_.models.size()) {
-            written.identity = scene_.models[index].identity;
-            written.transform = scene_.models[index].transform;
-            written.motion = scene_.models[index].motion;
-            written.graph.present = has_ik_graph(index);
-            written.graph.format = written.graph.present ? std::string(kProjectIkGraphFormat) : std::string();
-            written.graph.source = written.graph.present ? ik_graph_source(index) : std::string();
-            written.graph.bytes = written.graph.present ? ik_graph_text(index) : std::string();
-        }
-        //   每一份的来源与它动作的来源都从那一份实例上取：一段模型一个来源，没有"第 0 份替别人说话"，
-        //   也没有"工程那一段优先、实例兜底"这一层。
-        const std::string source = index < scene_.models.size() ? scene_.models[index].source_path : std::string();
-        const std::string motion_source =
-            index < scene_.models.size() ? scene_.models[index].motion_source : std::string();
-        //   一份来源为空的模型（只有注入里那句"空就补一份"会造出来）不拿空路径去算相对路径。
+        if (held == nullptr)
+            continue;
+        written.identity = held->model_identity();
+        written.transform = held->static_half().transform();
+        written.motion = the_motion_a_draft_writes(held->motion());
+        written.unknown = held->record().unknown();
+        written.graph.present = held->graph().present();
+        written.graph.format = written.graph.present ? std::string(kProjectIkGraphFormat) : std::string();
+        written.graph.source = held->graph().source();
+        written.graph.bytes = held->graph().text();
+        //   The source of a model and the source of its action both come from that model's own record: a segment per
+        //   model, with no "the document's segment first and the instance as the fallback" layer.
+        const std::string &source = held->record().source_path();
+        const std::string &motion_source = held->record().motion_source();
         written.reference = source.empty() ? std::string() : project_relative_reference(path, source);
         written.motion_source = motion_source.empty() ? std::string() : project_relative_reference(path, motion_source);
     }
@@ -834,7 +621,7 @@ void TimelineSession::fill_project_document(const std::string &path, std::size_t
 bool TimelineSession::save_project(const std::string &path, std::size_t model, ProjectEvidence *evidence) {
     if (evidence != nullptr)
         evidence->error.clear();
-    ProjectDocument doc = project_;
+    ProjectDocument doc;
     fill_project_document(path, model, &doc);
     std::string text;
     std::string error;
@@ -890,8 +677,8 @@ bool TimelineSession::save_project(const std::string &path, std::size_t model, P
     log_.push_back(
         "[INFO] timeline: the project file was written: '" + path + "' " + std::to_string(text.size()) +
         " bytes sha256=" + sha256_of_text(text) + "; the edit data is EMBEDDED (bone keys " +
-        std::to_string(scene_bone_keys()) + " / morph keys " + std::to_string(scene_morph_keys()) + " / camera keys " +
-        std::to_string(scene_.camera_keyframes.size()) + "); the graph blob of model " + std::to_string(model) + " " +
+        std::to_string(bone_keys()) + " / morph keys " + std::to_string(morph_keys()) + " / camera keys " +
+        std::to_string(edit_.camera_keys().size()) + "); the graph blob of model " + std::to_string(model) + " " +
         (model < doc.models.size() && doc.models[model].graph.present
              ? (std::to_string(doc.models[model].graph.bytes.size()) + " bytes (carrier " +
                 std::string(project_blob_carrier(doc.models[model].graph.bytes)) + ")")
@@ -905,14 +692,16 @@ bool TimelineSession::save_project(const std::string &path, std::size_t model, P
 }
 
 bool TimelineSession::write_motion_bytes(std::size_t model, std::vector<std::uint8_t> *out, std::string *error) {
-    if (model >= scene_.models.size()) {
+    const ModelValue *held = edit_.model_at(model);
+    const ModelAsset *asset = asset_of(model);
+    if (held == nullptr || asset == nullptr) {
         if (error != nullptr)
-            *error = "this scene holds " + std::to_string(scene_.models.size()) +
-                     " model instance(s) and the one whose motion was asked for is not one of them";
+            *error = "this session holds " + std::to_string(edit_.models()) +
+                     " model(s) and the one whose motion was asked for is not one of them";
         return false;
     }
     const MotionReproduction reproduction =
-        reproduce_motion(scene_.models[model], Motion(), std::vector<std::uint8_t>(), UnkeyedPlacement::Anchored);
+        reproduce_motion(held->motion(), asset->name, std::vector<CameraKeyframe>(), std::vector<std::uint8_t>());
     if (!reproduction.ok) {
         if (error != nullptr)
             *error = "encoding this model's motion into VMD failed:" + reproduction.error;
@@ -927,9 +716,9 @@ bool TimelineSession::write_motion_bytes(std::size_t model, std::vector<std::uin
 bool TimelineSession::write_camera_bytes(std::vector<std::uint8_t> *out, std::string *error) {
     io::VmdFile file;
     file.version = 2;
-    file.camera_keys.reserve(scene_.camera_keyframes.size());
-    for (const CameraKeyframe &keyframe : scene_.camera_keyframes)
-        file.camera_keys.push_back(to_vmd_camera_key(keyframe));
+    file.camera_keys.reserve(edit_.camera_keys().size());
+    edit_.camera_keys().for_each(
+        [&file](const CameraKeyframe &keyframe) { file.camera_keys.push_back(to_vmd_camera_key(keyframe)); });
     std::vector<std::string> warnings;
     std::string write_error;
     if (!io::write_vmd_bytes(file, *out, &write_error, &warnings)) {
@@ -943,25 +732,25 @@ bool TimelineSession::write_camera_bytes(std::vector<std::uint8_t> *out, std::st
 }
 
 std::string TimelineSession::model_reference(std::size_t index) const {
-    if (index < project_.models.size())
-        return project_.models[index].reference;
-    if (index < scene_.models.size())
-        return scene_.models[index].source_path;
-    return std::string();
+    const ModelValue *held = edit_.model_at(index);
+    if (held == nullptr)
+        return std::string();
+    return held->record().reference().empty() ? held->record().source_path() : held->record().reference();
 }
 
 ProjectEvidence TimelineSession::project_evidence(std::size_t model) const {
     ProjectEvidence out;
     out.loaded = from_project();
     out.load_path = request_.project_load_path;
-    out.load_format = project_.format;
-    for (const ProjectModel &loaded : project_.models)
-        out.model_references.push_back(loaded.reference);
-    //   动作来源与下面的键数都是「当前模型那一份」的：工程里写下的那一段，或者读进来的那个文件。
-    if (model < project_.models.size())
-        out.motion_reference = project_.models[model].motion_source;
-    out.record_end = project_record_end_;
-    out.live_end = static_cast<int>(scene_.timeline.end);
+    out.load_format = edit_.project().format();
+    for (std::size_t index = 0; index < edit_.models(); index++)
+        out.model_references.push_back(model_reference(index));
+    //   The action's source is the one this model's record carries; a session that was not opened from a project file
+    //   has no document segment to report (a plain load writes its path on the record, not into a document).
+    if (from_project() && model < edit_.models() && edit_.model_at(model) != nullptr)
+        out.motion_reference = edit_.model_at(model)->record().motion_source();
+    out.record_end = edit_.project().end_record();
+    out.live_end = static_cast<int>(timeline_end());
     out.graph_source = ik_graph_source(model);
     if (has_ik_graph(model)) {
         const std::string text = ik_graph_text(model);
@@ -971,29 +760,28 @@ ProjectEvidence TimelineSession::project_evidence(std::size_t model) const {
     } else {
         out.graph_carrier = "absent";
     }
-    out.camera_keys = scene_.camera_keyframes.size();
-    if (model < scene_.models.size()) {
-        const Motion &motion = scene_.models[model].motion;
+    out.camera_keys = edit_.camera_keys().size();
+    if (const MotionValue *held_motion = edit_.motion_of(model)) {
+        const MotionValue &motion = *held_motion;
         out.bone_keys = motion.bone_keyframe_count();
         out.morph_keys = motion.morph_keyframe_count();
-        for (const IkTrack &track : motion.ik_tracks)
-            out.ik_keys += track.keyframes.size();
-        for (const BoneTrack &track : motion.bone_tracks) {
-            for (const BoneKeyframe &key : track.keyframes) {
+        motion.ik_tracks().for_each([&out](const IkTrackValue &track) { out.ik_keys += track.keyframes.size(); });
+        motion.bone_tracks().for_each([&out](const BoneTrackValue &track) {
+            track.keyframes.for_each([&out](const BoneKeyframe &key) {
                 if (!key.raw_name_field.empty())
                     out.raw_name_fields++;
                 if (!key.raw_interpolation.empty())
                     out.raw_interpolations++;
-            }
-        }
-        for (const MorphTrack &track : motion.morph_tracks) {
-            for (const MorphKeyframe &key : track.keyframes) {
+            });
+        });
+        motion.morph_tracks().for_each([&out](const MorphTrackValue &track) {
+            track.keyframes.for_each([&out](const MorphKeyframe &key) {
                 if (!key.raw_name_field.empty())
                     out.raw_name_fields++;
-            }
-        }
+            });
+        });
     }
-    out.preserved_unknown_members = count_unknown_members(project_);
+    out.preserved_unknown_members = count_unknown_members(edit_.project());
     return out;
 }
 

@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""票 19：编辑摘要按版本记住 —— 一个版本算一次，同一版本里第二次被点名是 O(1)。
+"""票 19：编辑摘要就是那份值自己的身份 —— 点名一个版本不算任何东西。
 
-EDIT_SCOPE 那一份摘要今天每被点名一次就整份重算（走一遍场景的字节：骨架、顶点、材质、形态、刚体、关节、
-镜头轨、时间轴）。这一条判的是"算几次"：**第一次**点名要算一次，**同一版本**里再点名一次不算（相位账
-edit_digest 那一格的 calls 不涨），而交出来的 64 位十六进制值逐位相同。
+EDIT_SCOPE 那一份摘要以前每被点名一次就整份重算。票 04 起它是一份值自己带着的一格（版本在建它的时候
+就算好了），于是这一条判的是两件事：**点名不算**（相位账 edit_digest 那一格在每一条括号里都不涨），
+而交出来的那 64 位十六进制值**同一版本逐位相同、编辑之后必变**。
 
 五条括号，一条会话，一条无窗口宿主（tests/windowless_host_support.py）：
 
-一、这一版本第一次被点名：edit_digest 涨 1，交出一个 sha256。
-二、同一版本再点名一次：涨 0，交出的值与第一条逐位相同（不涨的那一格是"记住"而不是"没算出来"）。
+一、这一版本第一次被点名：edit_digest 涨 0，交出一个 sha256。
+二、同一版本再点名一次：涨 0，交出的值与第一条逐位相同。
 三、一条什么都不动的命令（选另一根骨、切到同一帧）：涨 0。
-四、一次编辑与它之后那一次点名：涨 1，值变了（版本动了，值就得重算）。
+四、一次编辑与它之后那一次点名：涨 0，值变了（版本动了，值就得变）。
 五、编辑推进的那一版本再点名一次：涨 0，值与第四条逐位相同。
 
 反证两臂（都不碰产品）：同一条判据换上一份被改过的读数（把"第二次点名"那一格的 calls 写成 1，把两条
@@ -20,7 +20,7 @@ edit_digest 那一格的 calls 不涨），而交出来的 64 位十六进制值
 判不了什么
 
 - 不判算一份摘要用了多久（那是 bench 的事）；这里一格钟都不取。
-- 不判"记忆化之后摘要的算法没变"（值逐位相同由 tests/test_121 与既有的那几条字节判据守着）。
+- 不判"身份算法没变"（值逐位相同由 tests/test_121 与既有的那几条字节判据守着）。
 - 不判窗口里那条路：这一族只在这条无窗口宿主上判，窗口那一路的消费者是 test_121。
 """
 import json
@@ -59,11 +59,11 @@ DIGEST_CALL = ("mmdm.invoke_operator('digest', scope=%r, frame='None', start_fra
 EDIT_CALL = "mmdm.invoke_operator('edit_pose', component=%r, value=%r)['data']" % (EDIT_COMPONENT, EDIT_VALUE)
 QUIET_CALL = ("mmdm.invoke_operator('select_bone', index=%d)['data']\n"
               "mmdm.invoke_operator('set_frame', frame=%d)['data']" % (READ_BRACKET_BONE, WARM_FRAME))
-#: 一个版本算一次：第一次点名算一次，同一版本再点名不算，编辑推进版本之后的下一次再算一次。
-ONCE = (("the first naming of this version", "", 1),
+#: 身份是那份值自己带着的一格：点名一个版本不再算任何东西，五条括号因此都是 0。
+ONCE = (("the first naming of this version", "", 0),
         ("the same version named again", "", 0),
         ("a command that moved nothing", QUIET_CALL, 0),
-        ("an edit and the first naming of the version it made", EDIT_CALL, 1),
+        ("an edit and the first naming of the version it made", EDIT_CALL, 0),
         ("the version the edit made, named again", "", 0))
 #: 这两对括号点名的是同一个版本：它们交出的值必须逐位相同。
 TWINS = ((0, 1), (3, 4))
@@ -101,9 +101,8 @@ def count_problems(label, wanted, calls):
         return ["%s: this bracket carries no %s call count (the reading is %r): without it this criterion"
                 " cannot say whether the digest was computed or remembered" % (label, DIGEST_PHASE, calls)]
     if calls != wanted:
-        return ["%s: the edit-data digest was computed %d time(s) inside this bracket; one version is digested"
-                " once, so the first naming of a version computes it and any later naming of that same version"
-                " hands the value over without computing (expected %d, got %d)"
+        return ["%s: the edit-data digest was computed %d time(s) inside this bracket; the identity of a version"
+                " is a cell of that value, so naming it computes nothing (expected %d, got %d)"
                 % (label, calls, wanted, calls)]
     return []
 
@@ -209,7 +208,7 @@ def the_arm():
 
 
 class OneVersionIsDigestedOnceTest(unittest.TestCase):
-    """一到五：这一版本算了一次，再点名不再算，值逐位相同；编辑之后又算一次。"""
+    """一到五：点名一版本一次都不算，值逐位相同；编辑之后值必变。"""
 
     def test_a_version_is_computed_by_its_first_naming_and_remembered_after_it(self):
         records = the_arm()

@@ -1,6 +1,7 @@
 #include "session/asset_cache.h"
 
 #include "core/env.h"
+#include "session/model_assets.h"
 
 #include <cstring>
 #include <utility>
@@ -14,6 +15,14 @@ std::string ParsedAssetCache::key_of(std::size_t asset_id) const {
             return slot.key_text;
     }
     return std::string();
+}
+
+const ModelAsset *ParsedAssetCache::the_asset_parsed_for(const std::string &path) const {
+    for (const Slot &slot : slots_) {
+        if (slot.key.path == path)
+            return slot.asset.get();
+    }
+    return nullptr;
 }
 
 std::shared_ptr<const ModelAsset> ParsedAssetCache::asset_for(const AssetKey &key, std::string *error,
@@ -57,7 +66,7 @@ std::size_t asset_bytes(const ModelAsset &asset) {
     total += asset.soft_bodies.size() * sizeof(SoftBody);
     for (const Texture &texture : asset.textures)
         total += texture.path.size();
-    for (const SceneWarning &warning : asset.warnings)
+    for (const LoadWarning &warning : asset.warnings)
         total += warning.code.size() + warning.message.size();
     for (const Bone &bone : asset.skeleton.bones)
         total += bone.name.size() + bone.name_en.size();
@@ -68,60 +77,73 @@ std::size_t asset_bytes(const ModelAsset &asset) {
     return total;
 }
 
-std::size_t instance_bytes(const ModelInstance &instance) {
-    const Motion &motion = instance.motion;
+std::size_t model_bytes(const ModelValue &model) {
+    const MotionValue &motion = model.motion();
     std::size_t total = 0;
-    for (const BoneTrack &track : motion.bone_tracks)
+    motion.bone_tracks().for_each([&total](const BoneTrackValue &track) {
         total += track.bone_name.size() + track.keyframes.size() * sizeof(BoneKeyframe);
-    for (const MorphTrack &track : motion.morph_tracks)
+    });
+    motion.morph_tracks().for_each([&total](const MorphTrackValue &track) {
         total += track.morph_name.size() + track.keyframes.size() * sizeof(MorphKeyframe);
-    for (const IkTrack &track : motion.ik_tracks)
+    });
+    motion.ik_tracks().for_each([&total](const IkTrackValue &track) {
         total += track.bone_name.size() + track.keyframes.size() * sizeof(IkKeyframe);
-    for (const ControllerTrack &track : motion.controller_tracks)
+    });
+    motion.controller_tracks().for_each([&total](const ControllerTrackValue &track) {
         total += track.name.size() + track.keyframes.size() * sizeof(ControllerKeyframe);
-    for (const CameraKeyframe &key : motion.camera_keyframes)
-        total += sizeof(CameraKeyframe);
-    total += motion.raw_model_name_field.size();
-    total += instance.pose.bones.size() * sizeof(BonePoseSample);
-    total += instance.name.size() + instance.name_en.size() + instance.comment.size() + instance.comment_en.size();
-    total += instance.source_path.size() + instance.motion_source.size() + instance.format.size();
-    for (const SceneWarning &warning : instance.warnings)
-        total += warning.code.size() + warning.message.size();
+    });
+    total += motion.raw_model_name_field().size();
+    total += model.record().source_path().size() + model.record().reference().size();
+    total += model.record().motion_source().size();
+    total += model.graph().text().size() + model.graph().source().size();
+    for (const ProjectUnknownMember &member : model.record().unknown())
+        total += member.text.size();
     return total;
 }
 
-AssetByteAccount asset_bytes_of(const Scene &scene) {
+AssetByteAccount asset_bytes_of(const EditData &edit, const ParsedAssetCache &assets, const PoseSet &poses) {
     AssetByteAccount account;
     std::vector<const ModelAsset *> counted;
-    for (const ModelInstance &instance : scene.models) {
-        const ModelAsset *asset = instance.asset.get();
-        bool seen = false;
-        for (const ModelAsset *one : counted)
-            seen = seen || one == asset;
-        if (!seen) {
-            counted.push_back(asset);
-            account.shared += asset_bytes(*asset);
-            account.assets++;
+    for (std::size_t at = 0; at < edit.models(); at++) {
+        const ModelValue *model = edit.model_at(at);
+        if (model == nullptr)
+            continue;
+        const ModelAsset *asset = asset_of_the_model(edit, assets, at);
+        if (asset != nullptr) {
+            bool seen = false;
+            for (const ModelAsset *one : counted)
+                seen = seen || one == asset;
+            if (!seen) {
+                counted.push_back(asset);
+                account.shared += asset_bytes(*asset);
+                account.assets++;
+            }
         }
-        account.exclusive += instance_bytes(instance);
+        //   The bytes of this model's poses live in the session's pose table and are still counted on this row.
+        account.exclusive += model_bytes(*model);
+        if (at < poses.size())
+            account.exclusive += poses.at(at).bones.size() * sizeof(BonePoseSample);
     }
     return account;
 }
 
-std::vector<AssetSlotRow> asset_slot_rows(const Scene &scene) {
+std::vector<AssetSlotRow> asset_slot_rows(const EditData &edit, const ParsedAssetCache &assets) {
     std::vector<AssetSlotRow> rows;
-    for (const ModelInstance &instance : scene.models) {
+    for (std::size_t at = 0; at < edit.models(); at++) {
+        const ModelAsset *asset = asset_of_the_model(edit, assets, at);
+        if (asset == nullptr)
+            continue;
         AssetSlotRow *row = nullptr;
         for (AssetSlotRow &one : rows) {
-            if (one.id == instance.asset->id)
+            if (one.id == asset->id)
                 row = &one;
         }
         if (row == nullptr) {
             AssetSlotRow fresh;
-            fresh.id = instance.asset->id;
-            fresh.path = instance.asset->key.path;
-            fresh.source_bytes = instance.asset->source_bytes.size();
-            fresh.bytes = asset_bytes(*instance.asset);
+            fresh.id = asset->id;
+            fresh.path = asset->key.path;
+            fresh.source_bytes = asset->source_bytes.size();
+            fresh.bytes = asset_bytes(*asset);
             rows.push_back(fresh);
             row = &rows.back();
         }
@@ -130,15 +152,17 @@ std::vector<AssetSlotRow> asset_slot_rows(const Scene &scene) {
     return rows;
 }
 
-std::vector<ModelAssetRow> model_asset_rows(const Scene &scene) {
+std::vector<ModelAssetRow> model_asset_rows(const EditData &edit, const ParsedAssetCache &assets) {
     std::vector<ModelAssetRow> rows;
-    rows.reserve(scene.models.size());
-    for (std::size_t index = 0; index < scene.models.size(); index++) {
+    rows.reserve(edit.models());
+    for (std::size_t index = 0; index < edit.models(); index++) {
+        const ModelValue *model = edit.model_at(index);
+        const ModelAsset *asset = asset_of_the_model(edit, assets, index);
         ModelAssetRow row;
         row.index = index;
-        row.identity = scene.models[index].identity;
-        row.asset_id = scene.models[index].asset->id;
-        row.source_bytes = scene.models[index].asset->source_bytes.size();
+        row.identity = model == nullptr ? 0 : model->model_identity();
+        row.asset_id = asset == nullptr ? 0 : asset->id;
+        row.source_bytes = asset == nullptr ? 0 : asset->source_bytes.size();
         rows.push_back(row);
     }
     return rows;
