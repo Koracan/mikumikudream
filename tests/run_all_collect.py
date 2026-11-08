@@ -180,6 +180,10 @@ FULL_TIER_ONLY = {
     "test_04_crt_app_local": "the package may hold exactly one vcruntime: the evidence is the packaged artifact, same family as the one above",
     "test_06_portable_package": "whole-package acceptance: unpack, manifest, run the exe inside the package -- this one is part of the release action",
     "test_84b_packaged_api_doc": "the Python API document in the package and the whitelist of the text shipped with it: the evidence is the packaged artifact (and the exe inside it has to be run once)",
+    "test_379_the_artifact_claims_no_test_injection": "it judges the bytes of the three delivered artifacts, one of them from the"
+        " portable build: without that artifact its six cases would skip, and a silent skip turns the whole class of coverage into"
+        " zero, so it goes into the full tier together with the other packaging criteria (and the missing artifact is a"
+        " failure there, not a skip)",
     "test_65_physics_in_the_window": "physics in a real window: one case has to drive a string of ops before it can judge anything, one of the most expensive window paths",
     "test_66_viewport_navigation": "the window path of viewport navigation: same, one window cold start per case",
     "test_101_the_queued_request_gets_its_answer": "a request that really runs 220 s while a second request queues behind it: it has"
@@ -188,6 +192,8 @@ FULL_TIER_ONLY = {
     "test_93_control_port_notices_in_the_package": "the control-port section of the README inside the package against the notice ids the criteria declare (the"
         " section is generated from the packaged UI catalog): the evidence is the **packaged artifact**; in the fast tier it would make the whole run package first and build the portable binary first, every single time, "
         "while this one judges the release artifact, so it goes into the full tier together with the other packaging criteria",
+    "test_379_the_artifact_claims_no_test_injection": "it reads the bytes of the three delivered artifacts, the portable one"
+        " included, so the packaging stage has to be there first",
     "test_15_packaged_acceptance_extended": "the faces of package acceptance: the window path of the new entry name, the document inside the package and that exe's exit codes, "
         "reconciled both ways, a control port that really connects in a sanitized environment, and an agent that drives that same window through the package's own mcp shims in one too "
         "(each one starts the exe inside the package, the most expensive tier); "

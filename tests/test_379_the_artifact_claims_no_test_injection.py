@@ -144,7 +144,7 @@ def missing_reason(path):
 
 def artifact_bytes(path):
     if not os.path.isfile(path):
-        raise unittest.SkipTest(missing_reason(path))
+        raise AssertionError(missing_reason(path))
     with open(path, "rb") as handle:
         return handle.read()
 
