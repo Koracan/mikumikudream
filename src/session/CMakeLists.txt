@@ -35,6 +35,12 @@ add_executable(same_frame_rerun_test "${CMAKE_SOURCE_DIR}/tests/test_351_the_sam
 mmdm_apply_common_settings(same_frame_rerun_test)
 target_link_libraries(same_frame_rerun_test PRIVATE mmdm_session)
 
+#  器械：把两份输入底下那个不可变 32 叉向量按边界尺寸走一遍，自报每一份的内容、身份，以及一次写重算了
+#  几个元素的字节（判据是 tests/test_408_the_persistent_vector_keeps_its_paths.py）。它不进包。
+add_executable(persistent_vector_paths_test "${CMAKE_SOURCE_DIR}/tests/test_408_the_persistent_vector_keeps_its_paths.cpp")
+mmdm_apply_common_settings(persistent_vector_paths_test)
+target_link_libraries(persistent_vector_paths_test PRIVATE mmdm_session)
+
 #  器械：把产品的求值器按帧走一遍（两个模型、每帧每模型都 FK 与蒙皮），把交出去的字节写成盘上的产物，
 #  并自报这一趟的线程、轮次、逐模型计数与警告序列（判据是 tests/test_311..313）。它不进包。
 add_executable(model_arms_test "${CMAKE_SOURCE_DIR}/tests/test_311_the_model_arms_hand_over_the_same_bytes.cpp")
