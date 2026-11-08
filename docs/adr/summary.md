@@ -60,3 +60,4 @@
 - [0056](0056-the-window-takes-one-step.md)：窗口的一步收成两条正交算子，走一拍与只刷控件
 - [0057](0057-the-record-stream-is-a-function-of-the-value.md)：键的次序只有一处（值），写出去的记录流是内容的函数，编辑史不进身份
 - [0058](0058-a-write-back-need-not-reproduce-the-source-bytes.md)：写回不再承诺与源文件逐字节相同，承诺同一内容同一字节、解析回来同一内容
+- [0059](0059-one-write-is-one-cell.md)：一次写进一格，装载动作也算一步，装载工程让历史从头开始
