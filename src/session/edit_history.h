@@ -1,6 +1,6 @@
 #pragma once
 
-#include "session/edit_data.h"
+#include "core/edit_data.h"
 
 #include <cstddef>
 #include <vector>

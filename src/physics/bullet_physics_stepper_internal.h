@@ -4,7 +4,7 @@
 #include "operators/registry.h"
 #include "physics/physics_feasibility.h"
 #include "physics/physics_inputs.h"
-#include "physics/physics_profile.h"
+#include "core/physics_profile.h"
 #include "physics/physics_stepper_impl.h"
 
 #include <btBulletDynamicsCommon.h>

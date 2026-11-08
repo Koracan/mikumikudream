@@ -44,7 +44,7 @@
 #include "gui/time_view.h"
 #include "gui/usage_text.h"
 #include "report/digest.h"
-#include "physics/physics_profile.h"
+#include "core/physics_profile.h"
 
 #include "gui/main_internal.h"
 

@@ -11,7 +11,7 @@
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
 #include "physics/physics_inputs.h"
-#include "physics/physics_profile.h"
+#include "core/physics_profile.h"
 #include "physics/physics_stepper_factory.h"
 #include "report/manifest.h"
 #include "report/digest.h"

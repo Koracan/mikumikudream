@@ -1,10 +1,9 @@
-#include "session/edit_data_write.h"
+#include "core/edit_data_write.h"
 
 #include <algorithm>
 #include <utility>
 
 namespace mmdm {
-namespace session {
 
 namespace {
 
@@ -479,7 +478,5 @@ EditData restore_a_model(const EditData &old, const ModelAddWrite &write, EditDe
     landed.has_an_identity = true;
     landed.identity = write.model.model_identity();
     return add_a_model(old, landed, out, problem);
-}
-
 }
 }

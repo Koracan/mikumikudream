@@ -3,8 +3,8 @@
 // One bone key written through the value: the same old value and the same edit give the same value (same identity),
 // the old value keeps every byte it had, a frame a file repeated comes back as that frame's one record, and a write
 // that cannot land says why in the same words it says today. The door is the only road: these cases call it.
-#include "session/edit_data.h"
-#include "session/edit_data_write.h"
+#include "core/edit_data.h"
+#include "core/edit_data_write.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -14,7 +14,6 @@
 namespace {
 
 using namespace mmdm;
-using namespace mmdm::session;
 
 std::vector<std::string> g_lines;
 

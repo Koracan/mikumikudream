@@ -3,7 +3,7 @@
 #include "core/evaluation_model_sources.h"
 #include "core/physics_model_sources.h"
 #include "core/physics_stepper.h"
-#include "physics/physics_profile.h"
+#include "core/physics_profile.h"
 #include "core/pose_set.h"
 #include "core/scene.h"
 #include "eval/gesture_override.h"

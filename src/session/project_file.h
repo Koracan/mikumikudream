@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/project_value.h"
 #include "core/scene.h"
 
 #include <cstddef>
@@ -18,10 +19,6 @@ constexpr const char *kProjectFormat = "mmdm.project/3";
 //   读它的那个解析器与它的对账（骨名 + 骨数）一个字节没变，只有把行李挪了地方。
 constexpr const char *kProjectIkGraphFormat = "mmdm.project.ikgraph/2";
 
-struct ProjectUnknownMember {
-    std::string text;
-};
-
 struct ProjectIkGraph {
     bool present = false;
     std::string format;
@@ -38,19 +35,6 @@ struct ProjectModel {
     InstanceTransform transform;
     Motion motion;
     ProjectIkGraph graph;
-    std::vector<ProjectUnknownMember> unknown;
-};
-
-struct ProjectViewport {
-    float camera_aspect = 1.6f;
-    int frame = 0;
-    std::vector<ProjectUnknownMember> unknown;
-};
-
-struct ProjectSessionOptions {
-    std::string profile = "stable";
-    int substeps = 2;
-    bool frame_cache = true;
     std::vector<ProjectUnknownMember> unknown;
 };
 

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "physics/physics_profile.h"
+#include "core/physics_profile.h"
 
 #include <map>
 #include <string>

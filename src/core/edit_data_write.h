@@ -1,16 +1,14 @@
 #pragma once
 
-#include "core/scene.h"
-#include "operators/interaction_context.h"
-#include "physics/physics_profile.h"
-#include "session/edit_data.h"
+#include "core/edit_delta.h"
+#include "core/physics_profile.h"
+#include "core/edit_data.h"
 
 #include <cstddef>
 #include <string>
 #include <vector>
 
 namespace mmdm {
-namespace session {
 
 //   A write door: a pure function from the old edit data and one edit to the new edit data, handing back this
 //   edit's delta. There is no derived storage, no writable reference and no session in any of these signatures.
@@ -126,6 +124,4 @@ EditData write_the_camera_track(const EditData &old, const CameraTrackWrite &wri
 //   The document's other segments: the number pool's cursor, the timeline span, gravity, the object list, and the
 //   segments this version only writes back.
 EditData write_the_project(const EditData &old, const ProjectValue &project, EditDelta *out);
-
-}
 }

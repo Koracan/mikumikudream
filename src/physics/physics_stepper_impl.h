@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/physics_stepper.h"
-#include "physics/physics_profile.h"
+#include "core/physics_profile.h"
 
 #include <memory>
 #include <string>
