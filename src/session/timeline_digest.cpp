@@ -3,6 +3,7 @@
 
 #include "core/env.h"
 #include "core/physics_stepper.h"
+#include "eval/ik_derive.h"
 #include "eval/motion_edit.h"
 #include "eval/vmd_draft.h"
 #include "session/digest_sources.h"
@@ -404,14 +405,9 @@ std::string TimelineSession::pose_watermark() const {
 }
 
 //   The identity is made with the value, so naming a version never computes anything.
-std::string TimelineSession::edit_digest_now() const { return edit_.identity().hex(); }
+std::string TimelineSession::edit_digest_now() const { return edit_identity().hex(); }
 
-bool TimelineSession::has_ik_graph(std::size_t model) const {
-    const GraphValue *graph = edit_.graph_of(model);
-    return graph != nullptr && graph->present();
-}
-
-const IkConstraintGraph *TimelineSession::ik_graph_of(std::size_t model) const {
+const IkConstraintGraph *TimelineSession::the_document_graph(std::size_t model) const {
     const GraphValue *graph = edit_.graph_of(model);
     if (graph == nullptr || !graph->present())
         return nullptr;
@@ -428,9 +424,58 @@ const IkConstraintGraph *TimelineSession::ik_graph_of(std::size_t model) const {
     return cache_.the_graph_parsed_for(key);
 }
 
+//   The half the document does not carry, derived once per version of the model it belongs to. The key is the model
+//   value's identity plus the asset: a version whose own PMX IK or bone names moved derives its own graph.
+const TimelineSession::DerivedGraph *TimelineSession::the_derived_graph(std::size_t model) const {
+    const ModelValue *held = edit_.model_at(model);
+    const ModelAsset *asset = asset_of(model);
+    if (held == nullptr || asset == nullptr)
+        return nullptr;
+    const Identity identity = held->identity();
+    if (model < derived_graphs_.size()) {
+        const DerivedGraph &slot = derived_graphs_[model];
+        if (slot.asset == asset && slot.model_identity == identity)
+            return slot.graph == nullptr ? nullptr : &slot;
+    }
+    DerivedGraph made;
+    made.model_identity = identity;
+    made.asset = asset;
+    std::vector<IkConstraint> constraints;
+    IkDeriveReport derived;
+    std::string derive_error;
+    if (ik_derive_constraints(asset->skeleton, constraints, derived, derive_error)) {
+        IkConstraintGraph graph;
+        ik_constraint_graph_capture_model(graph, asset->skeleton, asset->name);
+        graph.constraints = constraints;
+        made.text = ik_constraint_graph_to_text(graph);
+        made.graph = std::make_shared<const IkConstraintGraph>(std::move(graph));
+    }
+    if (derived_graphs_.size() <= model)
+        derived_graphs_.resize(model + 1);
+    derived_graphs_[model] = std::move(made);
+    return derived_graphs_[model].graph == nullptr ? nullptr : &derived_graphs_[model];
+}
+
+bool TimelineSession::has_ik_graph(std::size_t model) const {
+    const GraphValue *graph = edit_.graph_of(model);
+    if (graph != nullptr && graph->present())
+        return true;
+    return the_derived_graph(model) != nullptr;
+}
+
+const IkConstraintGraph *TimelineSession::ik_graph_of(std::size_t model) const {
+    if (const IkConstraintGraph *held = the_document_graph(model))
+        return held;
+    const DerivedGraph *derived = the_derived_graph(model);
+    return derived == nullptr ? nullptr : derived->graph.get();
+}
+
 std::string TimelineSession::ik_graph_text(std::size_t model) const {
     const GraphValue *graph = edit_.graph_of(model);
-    return graph == nullptr || !graph->present() ? std::string() : graph->text();
+    if (graph != nullptr && graph->present())
+        return graph->text();
+    const DerivedGraph *derived = the_derived_graph(model);
+    return derived == nullptr ? std::string() : derived->text;
 }
 
 std::string TimelineSession::ik_graph_sha256(std::size_t model) const {
@@ -496,25 +541,31 @@ void TimelineSession::clear_ik_graph(std::size_t model) {
 
 std::string TimelineSession::ik_graph_source(std::size_t model) const {
     const GraphValue *graph = edit_.graph_of(model);
-    return graph == nullptr ? std::string() : graph->source();
+    if (graph != nullptr && graph->present())
+        return graph->source();
+    return the_derived_graph(model) == nullptr ? std::string() : std::string(kIkGraphOriginModel);
 }
 
 std::string TimelineSession::ik_graph_origin(std::size_t model) const {
     const GraphValue *graph = edit_.graph_of(model);
-    return graph == nullptr || graph->origin().empty() ? std::string(kIkGraphOriginNone) : graph->origin();
+    if (graph != nullptr && graph->present())
+        return graph->origin().empty() ? std::string(kIkGraphOriginNone) : graph->origin();
+    return the_derived_graph(model) == nullptr ? std::string(kIkGraphOriginNone) : std::string(kIkGraphOriginModel);
 }
 
 std::string TimelineSession::edit_graph_slot() const {
     //   With one graph this cell is that graph's own sha (the same sentence a one model session reads); with more
-    //   than one it names which model's graph each of them is.
+    //   than one it names which model's graph each of them is. Only the graphs the document carries count: the half
+    //   derived from a model on demand is not edit data, so it is not in this digest.
     std::string text;
     std::string one;
     std::size_t held = 0;
     for (std::size_t model = 0; model < edit_.models(); model++) {
-        if (!has_ik_graph(model))
+        const GraphValue *graph = edit_.graph_of(model);
+        if (graph == nullptr || !graph->present())
             continue;
         held++;
-        one = ik_graph_sha256(model);
+        one = sha256_of_text(graph->text());
         text += (text.empty() ? "" : "/") + std::to_string(model) + ":" + one;
     }
     if (held == 0)

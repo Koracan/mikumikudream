@@ -14,6 +14,10 @@ What this judges
 六，装载是一步：装一份动作之后 depth 与 cursor 各长一格，撤销一次回到装载之前那份值（同一格两次取回同一个
    身份）；装之后再编辑再撤销，顺序正确（装载那一步不被吞掉）。读一份工程文件是另一份文档：换掉值之后
    历史从头开始（undo_depth=0），撤销按名拒绝且拒词逐字相同。
+七，导入即脏：存过盘之后再导入一份动作，会话读未存盘；撤销一次回到存盘点那一份，会话读已存盘——装载是
+   一步，星跟着值走。
+八，换 profile 落的是文档里的重力那一格：换到一个自带重力的档位之后，存出来的工程写的是那个重力；撤销
+   一次，同一份工程写回旧的重力。
 
 反证（只改判据这一侧的读数）：把某一格的身份换成别处的、把脏位换成反的、把 cursor 差一，第二条必红并点名
 判什么 / 期望什么 / 实际拿到什么；把"撤销装载"那一格的身份换成装载之后那一份，第六条必红。
@@ -226,10 +230,11 @@ def history_problems(arm):
     if int(arm["undo_to_opened"]["state"]["undo_cursor"]) != opened_cursor:
         problems.append("undoing every step left the cursor at %d where the opening value is %d"
                         % (int(arm["undo_to_opened"]["state"]["undo_cursor"]), opened_cursor))
-    # The save point: dirty on an edit, clean on the value it was made of, dirty again on redo.
-    if arm["opened"]["dirty"] is not False:
-        problems.append("the opening value reads dirty=%r where the door left a save point on it"
-                        % (arm["opened"]["dirty"],))
+    # The save point: dirty on an edit, clean on the value it was made of, dirty again on redo. The door this arm
+    # opens through imports a motion, and an import changes the value: the session reads unsaved from that moment.
+    if arm["opened"]["dirty"] is not True:
+        problems.append("the value the door left reads dirty=%r where the door imported a motion, and an import is a"
+                        " step that changes the value" % (arm["opened"]["dirty"],))
     if arm["after_three"]["dirty"] is not True:
         problems.append("three edits left dirty=%r" % (arm["after_three"]["dirty"],))
     if arm["saved"]["dirty"] is not False:
@@ -340,6 +345,83 @@ def a_load_arm():
         port.close()
 
 
+def gravity_profile(port, name, gravity):
+    """A copy of the repository's stable profile with its own name and gravity, in this run's own directory."""
+    with open(os.path.join(ROOT, "profiles", "stable.json"), encoding="utf-8") as handle:
+        document = json.load(handle)
+    document["name"] = name
+    document["gravity"] = [float(value) for value in gravity]
+    path = os.path.join(port.data, name + ".json")
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(document, handle, ensure_ascii=False, indent=2)
+    return path
+
+
+def the_profile_gravity(name):
+    """The gravity a profile file of this repository declares: the expectation comes from that asset, not here."""
+    with open(os.path.join(ROOT, "profiles", name + ".json"), encoding="utf-8") as handle:
+        return [float(value) for value in json.load(handle)["gravity"]]
+
+
+def written_gravity(port, name):
+    """The gravity the product wrote into a project file: the document's own cell, read off disk."""
+    path = os.path.join(port.data, name)
+    with open(path, encoding="utf-8") as handle:
+        document = json.load(handle)
+    return [float(value) for value in document["scene"]["physics"]["gravity"]]
+
+
+def an_import_arm():
+    port = opened_port("t413-an-import-is-dirty")
+    try:
+        arm = {}
+        save_project(port, os.path.join(port.data, "t413-import.project.json"))
+        arm["saved"] = state(port)
+        load_motion(port, OTHER_MOTION)
+        arm["imported"] = state(port)
+        undo(port)
+        arm["undone"] = state(port)
+        return arm
+    finally:
+        port.close()
+
+
+def a_profile_arm():
+    """Opened on a profile that carries its own gravity, then the physics profile goes back to this run's one."""
+    port = PortOnAHostWithNoWindow(label="t413-the-gravity-of-a-profile")
+    if port.port is None:
+        port.close()
+        raise AssertionError("the host opened no control port at all")
+    try:
+        profile = gravity_profile(port, "t413-gravity-50", (0.0, -50.0, 0.0))
+        opened = run(port, "mmdm.invoke_operator('open_session', profile=%r)['data']" % profile)
+        if not ran(opened):
+            raise AssertionError("open_session did not run: " + fold(json.dumps(opened)))
+        for code in ("mmdm.invoke_operator('add_model', path=%r)['data']" % ground_truth.require_miku(),
+                     "mmdm.invoke_operator('open_motion', path=%r)['data']" % ground_truth.require_lamb()):
+            answer = run(port, code)
+            if not ran(answer):
+                raise AssertionError("the door did not run: " + fold(json.dumps(answer)))
+        save_project(port, os.path.join(port.data, "t413-gravity-before.project.json"))
+        before_state = state(port)
+        arm = {"written_before": written_gravity(port, "t413-gravity-before.project.json"),
+               "profile_before": before_state["profile"],
+               "written_before_depth": before_state["undo_depth"]}
+        answer = run(port, "mmdm.invoke_operator('switch_physics', on='on')['data']")
+        if not ran(answer):
+            raise AssertionError("switch_physics did not run: " + fold(json.dumps(answer)))
+        arm["switched"] = state(port)
+        save_project(port, os.path.join(port.data, "t413-gravity-new.project.json"))
+        arm["written_after_the_switch"] = written_gravity(port, "t413-gravity-new.project.json")
+        undo(port)
+        arm["undone"] = state(port)
+        save_project(port, os.path.join(port.data, "t413-gravity-undone.project.json"))
+        arm["written_after_the_undo"] = written_gravity(port, "t413-gravity-undone.project.json")
+        return arm
+    finally:
+        port.close()
+
+
 def a_project_arm():
     port = opened_port("t413-the-project-is-another-document")
     try:
@@ -368,6 +450,18 @@ def the_project_arm():
     if "project" not in _LOAD_ARMS:
         _LOAD_ARMS["project"] = a_project_arm()
     return _LOAD_ARMS["project"]
+
+
+def the_import_arm():
+    if "import" not in _LOAD_ARMS:
+        _LOAD_ARMS["import"] = an_import_arm()
+    return _LOAD_ARMS["import"]
+
+
+def the_profile_arm():
+    if "profile" not in _LOAD_ARMS:
+        _LOAD_ARMS["profile"] = a_profile_arm()
+    return _LOAD_ARMS["profile"]
 
 
 def load_problems(arm):
@@ -416,6 +510,55 @@ def load_order_problems(arm):
     if deeper["digest"] != arm["before"]["digest"]:
         problems.append("the second undo handed over %r where the value before the load is %r"
                         % (str(deeper["digest"])[:16], str(arm["before"]["digest"])[:16]))
+    return problems
+
+
+def import_problems(arm):
+    problems = []
+    if arm["saved"]["dirty"] is not False:
+        problems.append("the value this arm saved reads dirty=%r, so there is no save point to come back to"
+                        % (arm["saved"]["dirty"],))
+    if arm["imported"]["dirty"] is not True:
+        problems.append("after importing a motion the session reads dirty=%r where the import changed the value"
+                        % (arm["imported"]["dirty"],))
+    if int(arm["imported"]["undo_depth"]) != int(arm["saved"]["undo_depth"]) + 1:
+        problems.append("the import moved the depth from %d to %d where a load is one step (%d expected)"
+                        % (int(arm["saved"]["undo_depth"]), int(arm["imported"]["undo_depth"]),
+                           int(arm["saved"]["undo_depth"]) + 1))
+    if arm["imported"]["edit_identity"] == arm["saved"]["edit_identity"]:
+        problems.append("the import left the value identical (%r): this arm has no premise"
+                        % (str(arm["saved"]["edit_identity"])[:16],))
+    if arm["undone"]["dirty"] is not False:
+        problems.append("one undo after the import reads dirty=%r where it lands on the value the save point names"
+                        % (arm["undone"]["dirty"],))
+    if arm["undone"]["edit_identity"] != arm["saved"]["edit_identity"]:
+        problems.append("one undo after the import handed over %r where the saved value is %r"
+                        % (str(arm["undone"]["edit_identity"])[:16], str(arm["saved"]["edit_identity"])[:16]))
+    return problems
+
+
+def profile_problems(arm):
+    problems = []
+    before = [round(value, 3) for value in arm["written_before"]]
+    switched = [round(value, 3) for value in arm["written_after_the_switch"]]
+    undone = [round(value, 3) for value in arm["written_after_the_undo"]]
+    if switched == before:
+        problems.append("the profile switch wrote the gravity %r the document already carried: this arm has no"
+                        " premise" % (switched,))
+    if switched != [round(value, 3) for value in the_profile_gravity("stable")]:
+        problems.append("after switching to the profile of this run the project the session writes reads gravity %r"
+                        " where that profile declares %r" % (switched, the_profile_gravity("stable")))
+    if int(arm["switched"]["undo_depth"]) != int(arm["written_before_depth"]) + 1:
+        problems.append("the profile switch moved the depth from %d to %d where the gravity cell it replaced is one"
+                        " step (%d expected)"
+                        % (int(arm["written_before_depth"]), int(arm["switched"]["undo_depth"]),
+                           int(arm["written_before_depth"]) + 1))
+    if undone != before:
+        problems.append("one undo after the profile switch writes gravity %r where the document carried %r"
+                        % (undone, before))
+    if arm["undone"]["edit_identity"] == arm["switched"]["edit_identity"]:
+        problems.append("one undo after the profile switch left the value identical (%r)"
+                        % (str(arm["switched"]["edit_identity"])[:16],))
     return problems
 
 
@@ -582,6 +725,61 @@ class TheHistoryIsAStringOfValuesTest(unittest.TestCase):
         self.assertTrue(red, "an undo that left the derived reading on the edited frame is still judged refreshed")
         self.assertIn("derived", " | ".join(red))
         print("[T413] F: %s" % red[0][:240])
+
+
+class TheImportIsDirtyTest(unittest.TestCase):
+    """七：导入即脏——存过盘之后再导入一份动作，会话读未存盘；撤销一次回到存盘点那一份，会话读已存盘。"""
+
+    def test_an_import_dirties_the_session_and_one_undo_clears_it(self):
+        arm = the_import_arm()
+        problems = import_problems(arm)
+        print("[T413] N: dirty saved=%r imported=%r undone=%r; value %s -> %s -> %s"
+              % (arm["saved"]["dirty"], arm["imported"]["dirty"], arm["undone"]["dirty"],
+                 str(arm["saved"]["edit_identity"])[:12], str(arm["imported"]["edit_identity"])[:12],
+                 str(arm["undone"]["edit_identity"])[:12]))
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_doctored_reading_of_the_import_is_red(self):
+        arm = the_import_arm()
+        self.assertEqual(import_problems(arm), [], "the control arm is not green")
+        doctored = dict(arm)
+        doctored["imported"] = dict(arm["imported"])
+        doctored["imported"]["dirty"] = False
+        red = import_problems(doctored)
+        self.assertTrue(red, "an import that reads clean is still judged as an unsaved session")
+        self.assertIn("dirty", " | ".join(red))
+        print("[T413] O: %s" % red[0][:240])
+
+        doctored = dict(arm)
+        doctored["undone"] = dict(arm["undone"])
+        doctored["undone"]["dirty"] = True
+        red = import_problems(doctored)
+        self.assertTrue(red, "an undo that comes back to the save point while reading dirty is still judged clean")
+        self.assertIn("dirty", " | ".join(red))
+        print("[T413] P: %s" % red[0][:240])
+
+
+class TheProfileSwitchWritesTheGravityCellTest(unittest.TestCase):
+    """八：换 profile 落的是文档里的重力那一格，撤销一次把它换回旧的重力。"""
+
+    def test_the_switch_writes_the_gravity_and_one_undo_takes_it_back(self):
+        arm = the_profile_arm()
+        problems = profile_problems(arm)
+        print("[T413] Q: gravity before=%r after the switch=%r after the undo=%r; depth %r -> %r"
+              % (arm["written_before"], arm["written_after_the_switch"], arm["written_after_the_undo"],
+                 arm["written_before_depth"], arm["switched"]["undo_depth"]))
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_doctored_reading_of_the_gravity_is_red(self):
+        arm = the_profile_arm()
+        self.assertEqual(profile_problems(arm), [], "the control arm is not green")
+        doctored = dict(arm)
+        doctored["written_after_the_undo"] = arm["written_after_the_switch"]
+        red = profile_problems(doctored)
+        self.assertTrue(red, "an undo that leaves the gravity of the new profile in the document is still judged as"
+                             " the old gravity")
+        self.assertIn("gravity", " | ".join(red))
+        print("[T413] R: %s" % red[0][:240])
 
 
 class TheFrameAcrossTwoProcessesTest(unittest.TestCase):

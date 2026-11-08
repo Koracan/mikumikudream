@@ -222,7 +222,8 @@ class TheOneStatePerDoingCommandTest(unittest.TestCase):
         """二：那几格与资产、与下的命令对得上。"""
         problems = []
         opening = self.step_named("select the first bone")["state"]
-        problems += cell_problems(opening, {"dirty": False, "has_model": True, "has_motion": True,
+        #   门自己就把会话置成未存盘（装载是一步，它改的是值）：开场这一刻读的是未存盘。
+        problems += cell_problems(opening, {"dirty": True, "has_model": True, "has_motion": True,
                                             "model_name": self.asset["name"], "model_index": 0, "instances": 1,
                                             "selected_bone": BONE, "selected_bone_name": self.asset["bones"][BONE],
                                             "selected_bones": [self.asset["bones"][BONE]],

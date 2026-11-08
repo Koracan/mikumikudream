@@ -74,6 +74,10 @@ std::string cell_value(const SessionCellDecl &decl, const SessionState &state) {
         return json::integer(cells.undo_depth);
     case SessionCell::UndoCursor:
         return json::integer(cells.undo_cursor);
+    case SessionCell::EditIdentity:
+        return json::quote(cells.edit_identity);
+    case SessionCell::HistoryCellIdentity:
+        return json::quote(cells.history_cell_identity);
     case SessionCell::SelectedBone:
         return json::integer(cells.selected_bone);
     case SessionCell::SelectedBoneName:
@@ -257,6 +261,8 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::LoadEnd, "load_end", SessionCellWhen::Always},
         {SessionCell::UndoDepth, "undo_depth", SessionCellWhen::Always},
         {SessionCell::UndoCursor, "undo_cursor", SessionCellWhen::Always},
+        {SessionCell::EditIdentity, "edit_identity", SessionCellWhen::Always},
+        {SessionCell::HistoryCellIdentity, "history_cell_identity", SessionCellWhen::Always},
         {SessionCell::SelectedBone, "selected_bone", SessionCellWhen::Always},
         {SessionCell::SelectedBoneName, "selected_bone_name", SessionCellWhen::Always},
         {SessionCell::ModelIndex, "model_index", SessionCellWhen::WhenTheCurrentModelIsNamed},

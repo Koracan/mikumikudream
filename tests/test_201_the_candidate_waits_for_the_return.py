@@ -286,8 +286,9 @@ class TheCandidatePoseWaitsForTheReturn(unittest.TestCase):
                          % (opened.get("undo_depth"), held.get("undo_depth")))
         self.assertEqual(number(held, "undo_cursor"), number(opened, "undo_cursor"),
                          "the release moved the undo cursor")
-        self.assertEqual(held.get("dirty"), False,
-                         "the candidate pose made the project dirty: it is not an edit")
+        self.assertEqual(held.get("dirty"), opened.get("dirty"),
+                         "the candidate pose moved the dirtiness of the session (%r -> %r): it is not an edit"
+                         % (opened.get("dirty"), held.get("dirty")))
         self.assertIsInstance(held.get("keys"), list, held)
         self.assertEqual(held["keys"], opened["keys"],
                          "the release wrote a key: the row's key frames went %r -> %r"

@@ -142,9 +142,15 @@ std::string camera_track_load_delta_text(const CameraTrackLoadDelta &loaded) {
     return "delta[kind=camera_track_load,source='" + loaded.source + "',keys=" + std::to_string(loaded.keys) + "]";
 }
 
+std::string project_delta_text(const ProjectDelta &project) {
+    return "delta[kind=project,before=" + project.before.hex() + ",after=" + project.after.hex() + "]";
+}
+
 std::string edit_delta_text(const EditDelta &delta) {
     if (delta.kind == EditDeltaKind::CameraKey)
         return camera_delta_text(delta.camera);
+    if (delta.kind == EditDeltaKind::Project)
+        return project_delta_text(delta.project);
     if (delta.kind == EditDeltaKind::MotionLoad)
         return motion_load_delta_text(delta.motion_load);
     if (delta.kind == EditDeltaKind::CameraTrackLoad)
@@ -279,6 +285,15 @@ const EditData *EditStack::value_below() const {
     if (cursor_ + 1 >= entries_.size())
         return nullptr;
     return &entries_[cursor_ + 1].value;
+}
+
+//   The identity of the value the cursor stands on. A history that holds no cell yet answers the identity of the
+//   empty value it starts from: the first cell is made of that value, so the two are the same version.
+Identity EditStack::history_cell_identity() const {
+    static const Identity the_value_it_starts_from = EditData{}.identity();
+    if (entries_.empty())
+        return the_value_it_starts_from;
+    return entries_[cursor_].value.identity();
 }
 
 void EditStack::set_cursor(std::size_t cursor) {

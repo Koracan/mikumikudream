@@ -202,11 +202,13 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
                     std::to_string(edit_.models()) +
                     " model instance(s)) - the fold works on the graph of the model it names, and an out of range"
                     " index is not read as model 0; nothing was written");
-    if (!has_ik_graph(index) || ik_graph_of(index)->constraints.empty())
+    //   折叠解的是控制器那几条约束，而它们只住在文档自己那一格里（从模型按需派生出来的那一半只有模型自己的 IK）。
+    const IkConstraintGraph *document_graph = the_document_graph(index);
+    if (document_graph == nullptr || document_graph->constraints.empty())
         return fail("collapse_controllers: this session holds no constraint graph for model " + std::to_string(index) +
                     " (build_controllers or build_ik_graph first), so no controller drives any chain - nothing was"
                     " written");
-    const IkConstraintGraph &graph = *ik_graph_of(index);
+    const IkConstraintGraph &graph = *document_graph;
 
     const ModelValue &model_value = *edit_.model_at(index);
     const ModelAsset &model = *asset_of(index);

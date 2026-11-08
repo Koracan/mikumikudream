@@ -415,8 +415,12 @@ EditData write_the_camera_track(const EditData &old, const CameraTrackWrite &wri
 }
 
 EditData write_the_project(const EditData &old, const ProjectValue &project, EditDelta *out) {
-    if (out != nullptr)
+    if (out != nullptr) {
         *out = EditDelta{};
+        out->kind = EditDeltaKind::Project;
+        out->project.before = old.project().identity();
+        out->project.after = project.identity();
+    }
     return EditData(old.model_slots(), old.order(), CameraTrackValue(old.camera_source(), old.camera_keys()),
                     old.profile(), project);
 }

@@ -41,12 +41,16 @@ bool TimelineSession::build_ik_graph_from_model(std::size_t index, bool force, I
     ik_constraint_graph_capture_model(built, model->skeleton, model->name);
     built.constraints = constraints;
     const std::string after = ik_constraint_graph_to_text(built);
-    const std::string before = ik_graph_text(index);
-    const std::string source_before = ik_graph_source(index);
-    const std::string origin_before = ik_graph_origin(index);
+    //   比的是文档自己那一格，不是读者按需拿到的那半张图：文档里没有图时这一笔是"写进去"，不是"覆盖"。
+    const GraphValue *held = graph_of(index);
+    const bool the_document_holds_one = held != nullptr && held->present();
+    const std::string before = the_document_holds_one ? held->text() : std::string();
+    const std::string source_before = the_document_holds_one ? held->source() : std::string();
+    const std::string origin_before =
+        the_document_holds_one && !held->origin().empty() ? held->origin() : std::string(kIkGraphOriginNone);
     //   派生是确定性的：手上这份与此刻派生出来的那一份比一次文本就够（0027）。
     //   不一样就点名拒绝，显式的强制才覆盖，整体是一次事务、撤销得掉。
-    const bool differs = has_ik_graph(index) && (after != before);
+    const bool differs = the_document_holds_one && (after != before);
     if (differs && !force) {
         return fail("build_ik_graph: refusing: the graph held for '" + model->name +
                     "' is not the one a derivation from it produces. Something was changed after the last"
@@ -92,39 +96,6 @@ bool TimelineSession::build_ik_graph_from_model(std::size_t index, bool force, I
                             : std::string()) +
                    "; one undo step restores what this session held before");
     return true;
-}
-
-//   页面上"当前模型"落到哪一份，那一份就该有一张图可以回答：这一格就是它的填充处，而且只填空的。
-//   不是一次编辑，所以不进撤销栈；派生不出来的模型留空，并点名说清为什么。
-void TimelineSession::derive_the_ik_graph_for(std::size_t index) {
-    if (has_ik_graph(index))
-        return;
-    const ModelAsset *model = asset_of(index);
-    if (model == nullptr)
-        return;
-    std::vector<IkConstraint> constraints;
-    IkDeriveReport derived;
-    std::string derive_error;
-    if (!ik_derive_constraints(model->skeleton, constraints, derived, derive_error)) {
-        log_.push_back("[WARN] timeline: model " + std::to_string(index) + " ('" + model->name +
-                       "') keeps an empty constraint graph slot: its own PMX IK cannot be turned into a graph (" +
-                       derive_error + ")");
-        return;
-    }
-    IkConstraintGraph built;
-    ik_constraint_graph_capture_model(built, model->skeleton, model->name);
-    built.constraints = constraints;
-    const std::string text = ik_constraint_graph_to_text(built);
-    std::string install_error;
-    if (!set_ik_graph_text(index, text, kIkGraphOriginModel, kIkGraphOriginModel, &install_error)) {
-        log_.push_back("[WARN] timeline: model " + std::to_string(index) + " ('" + model->name +
-                       "') keeps an empty constraint graph slot: " + install_error);
-        return;
-    }
-    log_.push_back("[INFO] timeline: the graph of model " + std::to_string(index) + " ('" + model->name +
-                   "') was derived from its own PMX IK when it became the current model (" +
-                   std::to_string(derived.ik_bones) + " enabled PMX IK -> " + std::to_string(constraints.size()) +
-                   " constraint(s)); deriving is not an edit, so it is not on the undo stack");
 }
 
 }

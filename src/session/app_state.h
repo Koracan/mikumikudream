@@ -35,6 +35,9 @@ struct AppState {
     int load_end_frame = 0;
     std::size_t undo_depth = 0;
     std::size_t undo_cursor = 0;
+    //   手上的值那一份的身份与撤销史游标所站那一格的身份：两个相等就是不变量（值变了就必须有格子）。
+    std::string edit_identity;
+    std::string history_cell_identity;
     int selected_bone = -1;
     std::string selected_bone_name;
     //   整组选中的骨（身份 = 骨的名字，按点击顺序，最后一个就是主选中）：单值那一格是它的最后一个。

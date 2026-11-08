@@ -428,7 +428,6 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
         " door does not touch it); the other " +
         std::to_string(now.instances - 1) + " model instance(s) keep their own motion" + start_frame_hint(now);
     reevaluate_after_edit(&outcome);
-    the_project_->note_the_save_point(timeline_session().edit().identity());
     return finish(std::move(outcome));
 }
 
@@ -461,7 +460,6 @@ AppOutcome AppSession::do_open_camera(const std::string &resolved, const std::st
         std::to_string(installed.morph_keys_left_out) +
         " morph key(s) in the file were NOT loaded (a bone and a morph belong to one model instance, and the door"
         " for those is open_motion)";
-    the_project_->note_the_save_point(timeline_session().edit().identity());
     return finish(std::move(outcome));
 }
 

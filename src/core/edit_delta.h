@@ -30,7 +30,8 @@ enum class EditDeltaKind {
     ModelMove,
     CameraKey,
     MotionLoad,
-    CameraTrackLoad
+    CameraTrackLoad,
+    Project
 };
 
 //   A whole motion installed on one model (a load is one write, so it is one step): the file it came from and how
@@ -46,6 +47,13 @@ struct MotionLoadDelta {
 struct CameraTrackLoadDelta {
     std::string source;
     std::size_t keys = 0;
+};
+
+//   The project cell of the document replaced whole (the span of the timeline, the resolved gravity): the two
+//   versions of that cell, before and after.
+struct ProjectDelta {
+    Identity before;
+    Identity after;
 };
 
 //   One key of the camera track: which frame, its place on the track, whether that frame held a key, and the two
@@ -145,6 +153,7 @@ struct EditDelta {
     CameraKeyDelta camera;
     MotionLoadDelta motion_load;
     CameraTrackLoadDelta camera_track_load;
+    ProjectDelta project;
 };
 
 }

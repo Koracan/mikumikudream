@@ -88,8 +88,9 @@ GizmoOpResult GizmoSession::press(float px, float py, ViewportSite site, SelectM
         result.error = model_out_of_range_text();
         return result;
     }
-    const PickResult pick = pick_bone(model_index(), *model.asset, model.value->motion(), *eval, camera, site_.width, site_.height, px, py,
-                                      static_cast<FrameIndex>(request_.frame), timeline().gesture_override());
+    const PickResult pick =
+        pick_bone(model_index(), *model.asset, model.value->motion(), *eval, camera, site_.width, site_.height, px, py,
+                  static_cast<FrameIndex>(request_.frame), timeline().gesture_override());
     result.candidates = pick.pickable_count;
     result.hits = pick.hit_count;
     result.pick_detail = pick.candidates;
@@ -400,10 +401,10 @@ GizmoHandleHit GizmoSession::hit_test(float px, float py, GizmoHandleMode mode, 
         return fail(hit);
     const int selected = selection_.main();
     const GizmoModel model = the_model();
-    const std::string bone_name =
-        model.asset != nullptr && selected >= 0 && static_cast<std::size_t>(selected) < model.asset->skeleton.bones.size()
-            ? model.asset->skeleton.bones[static_cast<std::size_t>(selected)].name
-            : std::string();
+    const std::string bone_name = model.asset != nullptr && selected >= 0 &&
+                                          static_cast<std::size_t>(selected) < model.asset->skeleton.bones.size()
+                                      ? model.asset->skeleton.bones[static_cast<std::size_t>(selected)].name
+                                      : std::string();
     note("[INFO] gizmo hit: mode=" + std::string(gizmo_handle_mode_name(mode)) + " pixels (" + float_text(px) + ", " +
          float_text(py) + ") bone #" + std::to_string(selected) + " '" + bone_name +
          "' pivot=" + vec3_values_to_text(request.pivot) + " -> " +
@@ -817,9 +818,8 @@ GizmoOpResult GizmoSession::run_op_inner(const GizmoOp &op, int index) {
         selection_.model = model;
         selection_.apply(static_cast<BoneIndex>(op.bone), op.select_mode);
         if (was != model) {
-            //   当前模型换了一份：它自己的图与它自己的动作在这里第一次见面（派生不是一次编辑，只填空的那一格），
-            //   时间轴那几格派生量跟着它重算（动作末尾、真实最大键帧、游标落在新的 live range 里）。
-            timeline().derive_the_ik_graph_for(model);
+            //   当前模型换了一份：时间轴那几格派生量跟着它重算（动作末尾、真实最大键帧、游标落在新的 live range 里）。
+            //   图不在这里装：文档里没有图时，读图的那几处按需从这一份模型派生。
             timeline().follow_the_current_model(model);
         }
         result.ok = true;

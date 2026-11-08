@@ -118,11 +118,16 @@ bool TimelineSession::build_controllers_from_model(std::size_t index, bool force
     for (const IkConstraint &constraint : plan.constraints)
         built.constraints.push_back(constraint);
     const std::string after = ik_constraint_graph_to_text(built);
-    const std::string before = ik_graph_text(index);
-    const std::string source_before = ik_graph_source(index);
-    const std::string origin_before = ik_graph_origin(index);
+    //   比的是文档自己那一格，不是读者按需拿到的那半张图：文档里没有图时这一笔是"写进去"，不是"覆盖"。
+    const GraphValue *held_graph = graph_of(index);
+    const bool the_document_holds_one = held_graph != nullptr && held_graph->present();
+    const std::string before = the_document_holds_one ? held_graph->text() : std::string();
+    const std::string source_before = the_document_holds_one ? held_graph->source() : std::string();
+    const std::string origin_before = the_document_holds_one && !held_graph->origin().empty()
+                                          ? held_graph->origin()
+                                          : std::string(kIkGraphOriginNone);
     //   派生是确定性的：手上这份图与「派生 + 这一批合成」比一次文本就够。不一样就点名拒绝，显式的强制才覆盖。
-    const bool differs = has_ik_graph(index) && (after != before);
+    const bool differs = the_document_holds_one && (after != before);
     if (differs && !force) {
         return fail("build_controllers: refusing: the graph held for '" + asset->name +
                     "' is not the one a derivation from it plus these generated chains produces. Something was"

@@ -691,6 +691,8 @@ AppState AppSession::make_the_state() const {
     state.candidate_morphs = static_cast<int>(state.gesture_morphs.size());
     state.undo_depth = timeline_session().undo_depth();
     state.undo_cursor = timeline_session().undo_cursor();
+    state.edit_identity = timeline_session().edit_identity().hex();
+    state.history_cell_identity = timeline_session().undo_stack().history_cell_identity().hex();
     state.profile = meta.profile;
     state.profile_origin = meta.profile_origin;
     state.substeps = meta.substeps;

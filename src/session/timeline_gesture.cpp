@@ -12,8 +12,9 @@ void TimelineSession::run_the_ik_half(FrameIndex frame) {
         return;
     std::vector<ModelEvaluation> &poses = evaluator_->pose_for_the_ik_half();
     for (std::size_t i = 0; i < poses.size() && i < edit_.models(); i++) {
-        //   每一份模型只解它自己那一张图：一份模型的控制器不会去动另一份的骨。
-        const IkConstraintGraph *graph = ik_graph_of(i);
+        //   每一份模型只解它自己那一张图：一份模型的控制器不会去动另一份的骨；这张图是文档自己那一格
+        //   （按需从模型派生出来的那一半里没有控制器约束，解不出任何东西）。
+        const IkConstraintGraph *graph = the_document_graph(i);
         if (graph == nullptr)
             continue;
         //   这一拍求值器采这份模型用的就是它自己那一份采样器：这一半借它，不再为同一帧建第二份。

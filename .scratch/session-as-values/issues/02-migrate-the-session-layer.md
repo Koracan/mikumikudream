@@ -70,3 +70,12 @@ A（视图上会话）**未完成**，WIP 在 `mig/core-view-wip`（两个 WIP �
 3. 装载的存盘点：导入即脏。装载改了值，值不等于存盘点就该点亮星；`do_open_motion` 与 `do_open_camera` 里那两行 `note_the_save_point` 删掉。
 4. 面板与显示开关按 spec 属窗口、不属视图；A 只搬游标、编辑器相机、视角附着，余下三格另开票 16。
 5. 要立起来的判据：`edit_` 永远等于 `entries_[cursor_]`（值变了就必须有格子，格子变了值就必须跟着变）。
+
+落地（票 02 的第三刀：值变了就必须有格子，`mig/core`）：一个 squash 提交。
+
+1. `switch_profile` 的重力写走 `take_the_edit`、压一格（新 delta 种类 `project`，带 before/after 两个身份）；档位解析出来的重力与文档已载的那一格相同时不落步（于是"翻物理开关"这个常见动作不多一格）。`open()` 里那三处 `write_the_project` 也从直写改成走写吧台（建值那一段历史是关着的，于是照旧不压格）。
+2. `derive_the_ik_graph_for` 删掉。文档里没有图时，读图的那几条（`ik_graph` 读数、`state` 的图那几格、gizmo 的解析、产物证据）按需从那一份模型派生，结果住在会话的派生存储里（键 = 模型值的身份 + 资产指针），一个字节都不写回 `edit_`。求值那一半（`run_the_ik_half`、`the_models_whose_pose_moved`）、折叠与两个 build 的"手上这份对不上"仍只读文档自己那一格：派生出来的那一半没有控制器约束，解不出也折不掉。`edit_graph_slot` 只算文档里的图。
+3. 导入即脏：`do_open_motion` 与 `do_open_camera` 里那两行 `note_the_save_point` 删掉；`reload_with_profile` 那一行同一条理由也删掉（换档落的是重力那一格）。
+4. 不变量判据：新读数 `EditStack::history_cell_identity()` 与 `TimelineSession::edit_identity()`，`state` 因此多两格 `edit_identity` / `history_cell_identity`。新器械 `test_414` 在开场、写吧台、两种装载、撤销、重做、换档、另一份文档、按需取派生图每一步都比一次（取派生那一步还判值一个字节没动）。`test_413` 补两案：导入即脏且撤销一次回到存盘点那一份；换档之后撤销回旧的重力（重力从产品写出的工程文件里读）。反证：把 `switch_profile` 那一处改回直写 `edit_`，`test_414` 红并点名那一步的两份身份。
+5. 旧判据按新语义改（五条，理由都是"门自己就把会话置成未存盘"）：`test_413`（开场那一份读数改成未存盘）、`test_130`（清退那一臂先存一次盘才站在存盘点上）、`test_192`/`test_201`（候选姿态判"脏没变"，不再判"脏是假"）、`test_211`（两条 state 读数都挪到存盘之后）、`test_330`（开场那一格读未存盘）。
+6. 快档：cases=1420 passed=1414 failed=0 skip=6。

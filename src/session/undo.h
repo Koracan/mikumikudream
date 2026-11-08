@@ -39,6 +39,9 @@ class EditStack {
 
     std::size_t depth() const { return entries_.empty() ? 0 : entries_.size() - 1; }
     std::size_t cursor() const { return cursor_; }
+    //   The identity of the value the cursor stands on: the other half of the one invariant the history carries
+    //   (the session's edit data is always the cell its cursor names).
+    Identity history_cell_identity() const;
     bool in_gesture() const { return gesture_open_; }
     const std::string &pending_label() const { return pending_label_; }
     std::size_t pending_deltas() const { return pending_.size(); }

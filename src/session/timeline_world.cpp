@@ -378,7 +378,9 @@ std::vector<char> TimelineSession::the_models_whose_pose_moved(FrameIndex frame)
     const bool the_frame_moved = evaluator_->resident_frame() != frame;
     for (std::size_t model = 0; model < moved.size(); model++) {
         const bool its_own_edit_moved = its_identity(model) != held_identity(model);
-        if (the_frame_moved || the_edit_named_no_model || its_own_edit_moved || ik_graph_of(model) != nullptr)
+        //   Only the document's own graph makes the IK half write into this row: a graph derived from the model on
+        //   demand carries no controller constraint, so that row is not written by it.
+        if (the_frame_moved || the_edit_named_no_model || its_own_edit_moved || the_document_graph(model) != nullptr)
             moved[model] = 1;
     }
     return moved;
@@ -409,8 +411,9 @@ bool TimelineSession::continue_the_world_one_beat() {
         if (advanced) {
             //   The fast path runs the trip after the physics write-back on the state the last
             //   evaluation left; the whole trip re-samples the motion and runs the FK pass again.
-            const bool fast = same_frame_conditions(frame).all_hold() &&
-                              evaluator_->republish_the_physics_pass(evaluation_model_sources_of(edit_, assets_), poses_);
+            const bool fast =
+                same_frame_conditions(frame).all_hold() &&
+                evaluator_->republish_the_physics_pass(evaluation_model_sources_of(edit_, assets_), poses_);
             if (!fast) {
                 evaluator_->republish_after_physics(evaluation_model_sources_of(edit_, assets_), poses_, frame,
                                                     the_models_whose_pose_moved(frame));

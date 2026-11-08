@@ -323,7 +323,8 @@ bool AppSession::reload_with_profile(const std::string &profile, std::string *er
             *error = timeline_session().last_error();
         return false;
     }
-    the_project_->note_the_save_point(timeline_session().edit().identity());
+    //   The profile is machine state, but the gravity it resolves into is a cell of the document: a switch that
+    //   replaces it is a step of the history, and the star follows the value it wrote.
     return true;
 }
 
@@ -364,10 +365,12 @@ AppOutcome AppSession::switch_physics(bool on, const std::string &action) {
         "); the stepper and the evaluator are both the new profile's (the preview and the EXPORT use the same"
         " profile), and the switch was made IN PLACE: the " +
         std::to_string(now.instances) +
-        " model instance(s), their motions, their identities, the scene order, the undo stack (depth " +
+        " model instance(s), their motions, their identities, the scene order and the selection stayed exactly as"
+        " they were; the gravity this profile resolves to is a cell of the document, so the undo stack stands at"
+        " (depth " +
         std::to_string(now.undo_depth) + ", cursor " + std::to_string(now.undo_cursor) +
-        ") and the selection stayed exactly as they were, and the cursor stayed on frame " + std::to_string(now.frame) +
-        ".";
+        ") - one step more when that gravity is not the one the document carried - and the cursor stayed on frame " +
+        std::to_string(now.frame) + ".";
     return finish(std::move(outcome));
 }
 

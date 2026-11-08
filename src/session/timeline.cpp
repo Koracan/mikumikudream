@@ -423,25 +423,30 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                                          project.objects, project.viewport, project.session, project.unknown,
                                          project.transform_unknown, project.timeline_unknown, project.scene_unknown,
                                          project.format, project.end_record, project.end_live);
-        edit_ = write_the_project(
-            edit_,
-            the_project_with_the_timeline(
-                from_the_file,
-                TimelineValue(static_cast<FrameIndex>(request_.start_frame), kTimelineFPS, request_.end_pinned,
-                              request_.end_pinned ? live : static_cast<FrameIndex>(end_frame))),
-            nullptr);
+        EditDelta written;
+        take_the_edit(
+            write_the_project(
+                edit_,
+                the_project_with_the_timeline(
+                    from_the_file,
+                    TimelineValue(static_cast<FrameIndex>(request_.start_frame), kTimelineFPS, request_.end_pinned,
+                                  request_.end_pinned ? live : static_cast<FrameIndex>(end_frame))),
+                &written),
+            written);
         log_.push_back(
             "[INFO] timeline: project file loaded: the end frame is a DERIVED quantity - the live value recomputed from the keys = " +
             std::to_string(live) + "; the load record in the file end=" + std::to_string(record) +
             " / end_live=" + std::to_string(project.end_live) +
             " (the two records are diagnostics only and must NOT overwrite the live value - two values side by side)");
     } else {
-        edit_ = write_the_project(
-            edit_,
-            the_project_with_the_timeline(edit_.project(),
-                                          TimelineValue(static_cast<FrameIndex>(request_.start_frame), kTimelineFPS,
-                                                        request_.end_pinned, static_cast<FrameIndex>(end_frame))),
-            nullptr);
+        EditDelta written;
+        take_the_edit(write_the_project(edit_,
+                                        the_project_with_the_timeline(
+                                            edit_.project(),
+                                            TimelineValue(static_cast<FrameIndex>(request_.start_frame), kTimelineFPS,
+                                                          request_.end_pinned, static_cast<FrameIndex>(end_frame))),
+                                        &written),
+                      written);
     }
 
     std::string loaded_line = "[INFO] timeline: " + std::to_string(edit_.models()) + " model instance(s), frames ";
@@ -498,7 +503,9 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         PhysicsProfile world_profile = loaded.profile;
         world_profile.gravity = inputs.gravity;
         if (!from_project()) {
-            edit_ = write_the_project(edit_, the_project_with_gravity(edit_.project(), inputs.gravity), nullptr);
+            EditDelta written;
+            take_the_edit(write_the_project(edit_, the_project_with_gravity(edit_.project(), inputs.gravity), &written),
+                          written);
         }
         world_profile_ = world_profile;
         owned_stepper_ = make_bullet_physics_stepper(world_profile);
@@ -976,7 +983,13 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
         meta_.gravity = inputs.gravity;
         world_profile_.gravity = inputs.gravity;
     } else {
-        edit_ = write_the_project(edit_, the_project_with_gravity(edit_.project(), meta_.gravity), nullptr);
+        //   The profile's own gravity is a cell of the document, so replacing it is one step that one undo takes
+        //   back; a profile whose gravity is the one the document carries writes nothing and lands no step.
+        EditGesture gesture(undo_stack_, edit_, "switch-profile");
+        EditDelta written;
+        EditData landed = write_the_project(edit_, the_project_with_gravity(edit_.project(), meta_.gravity), &written);
+        if (written.project.before != written.project.after)
+            take_the_edit(std::move(landed), written);
     }
 
     begin_a_new_session_generation();
@@ -997,9 +1010,11 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
     log_.push_back(
         "[INFO] timeline: the profile switched to '" + meta_.profile + "' in place: the " +
         std::to_string(edit_.models()) +
-        " model instance(s), their motions, their identities, the scene order, the undo stack (depth " +
+        " model instance(s), their motions, their identities, the scene order and the selection were not touched;"
+        " the undo stack stands at depth " +
         std::to_string(undo_stack_.depth()) + ", cursor " + std::to_string(undo_stack_.cursor()) +
-        ") and the selection were not touched (the profile is the evaluator and the stepper, not the scene)");
+        " (the profile is the evaluator and the stepper, not the scene; only the gravity it resolves into is a cell"
+        " of the document, and that cell is one step when this profile carries another gravity)");
     return true;
 }
 

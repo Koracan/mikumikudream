@@ -76,8 +76,9 @@ def cell(tag, name):
 mmdm.invoke_operator("select_bone", index=1)
 
 view("VIEW", "loaded")
-cell("STATE", "loaded")
 said("SAID", "savebefore", "save_project", path=@PROJECT_BEFORE@)
+#   两条 state 读数都在存盘之后读：门自己就把会话置成未存盘，而这一臂判的是"列宽不落笔"，两读要站在存盘点的同一侧。
+cell("STATE", "loaded")
 
 said("SAID", "set", "structure_display", object=200, kind=120, keys=80)
 #   动一条、刷新一次、读一条：列宽算子只答它自己造成的那一下，窗口此刻的样子由 structure_view 那条读数答。

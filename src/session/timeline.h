@@ -530,6 +530,10 @@ class TimelineSession : public mmdm::Session {
     //   The edit data of this session: every fact an edit can change, and nothing an edit can only derive. Every
     //   write replaces it whole; two namings are the same version exactly when their identities are equal.
     const EditData &edit() const { return edit_; }
+    //   The identity of the value this session holds. The history answers the identity of the cell its cursor stands
+    //   on, and the two are the same version: a value that moved without a cell (or a cell without its value) is
+    //   the one thing this pair exists to name.
+    Identity edit_identity() const { return edit_.identity(); }
     std::size_t models() const { return edit_.models(); }
     const ModelValue *model_at(std::size_t position) const { return edit_.model_at(position); }
     const MotionValue *motion_of(std::size_t position) const { return edit_.motion_of(position); }
@@ -561,9 +565,10 @@ class TimelineSession : public mmdm::Session {
 
     std::string preview_text() const { return world_start_point_text(world_policy_.start()); }
 
-    //   A model's constraint graph: the text is edit data (the model's graph cell) and the parsed graph is what
-    //   reading that text gives. Which model a graph belongs to is the position, and the parse is remembered against
-    //   the text's own identity, so an old graph cannot answer for a new text.
+    //   A model's constraint graph as a reader gets it: the document's own cell when it holds one, otherwise the
+    //   half derived from that model's asset. Deriving is not an edit, so the derived half lives in the store below
+    //   and is never written back into the edit data; the parse of the document's text is remembered against that
+    //   text's own identity, so an old graph cannot answer for a new text.
     bool has_ik_graph(std::size_t model) const;
     const IkConstraintGraph *ik_graph_of(std::size_t model) const;
     std::string ik_graph_text(std::size_t model) const;
@@ -580,8 +585,6 @@ class TimelineSession : public mmdm::Session {
     std::string ik_graph_origin(std::size_t model) const;
     bool install_the_graph_the_request_named(std::size_t model, std::string *error);
     bool check_the_injected_frames(std::string *problem) const;
-    //   派生不是一次编辑：把这一份模型自己的 PMX IK 交出来的那一张图放进它自己那一格（已有的不动）。
-    void derive_the_ik_graph_for(std::size_t model);
     bool build_ik_graph_from_model(std::size_t model, bool force, IkGraphBuildReport *report, std::string *problem);
     bool build_controllers_from_model(std::size_t model, bool force, IkControllerBuildReport *report,
                                       std::string *problem);
@@ -837,6 +840,18 @@ class TimelineSession : public mmdm::Session {
     ProjectEvidence project_evidence(std::size_t model) const;
 
   private:
+    //   The graph half a reader gets when the document carries none: what that model's own PMX IK derives, kept by
+    //   the model value's identity and the asset the derivation read. It is derived data, never edit data.
+    struct DerivedGraph {
+        Identity model_identity;
+        const ModelAsset *asset = nullptr;
+        std::shared_ptr<const IkConstraintGraph> graph;
+        std::string text;
+    };
+    //   The parsed graph of the document's own cell: the evaluation half reads this one, because a graph derived from
+    //   a model carries no controller constraint and so nothing of it can be applied to a pose.
+    const IkConstraintGraph *the_document_graph(std::size_t model) const;
+    const DerivedGraph *the_derived_graph(std::size_t model) const;
     //   游标的唯一落点：换帧都从这里过，于是"一次换帧对一条手势覆盖做了什么"只写着一份，游标一动就丢候选姿态。
     void stand_on(FrameIndex frame);
     bool frame_in_live_range(FrameIndex frame) const;
@@ -961,6 +976,8 @@ class TimelineSession : public mmdm::Session {
     Identity resident_edit_identity_;
     std::vector<Identity> resident_model_identities_;
     bool history_closed_ = false;
+    //   One entry per model position: the derived graph that position answers with, and the key it was derived for.
+    mutable std::vector<DerivedGraph> derived_graphs_;
     mutable std::vector<std::pair<std::size_t, std::string>> log_parse_problems_;
     GestureOverride gesture_;
     IkApplyReadings ik_half_;
