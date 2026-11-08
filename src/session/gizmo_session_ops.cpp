@@ -967,8 +967,6 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
     result.timeline_end_before = static_cast<int>(outcome.range.timeline_end_before);
     result.timeline_end_after = static_cast<int>(outcome.range.timeline_end_after);
     result.cache_entries_dropped = outcome.range.cache_entries_dropped;
-    result.stale_max_frame_before = outcome.range.stale_before;
-    result.stale_max_frame_after = outcome.range.stale_after;
     for (const std::string &line : split(outcome.log, '\n')) {
         if (!line.empty())
             note(line);

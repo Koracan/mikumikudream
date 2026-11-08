@@ -21,13 +21,11 @@ struct TheProbeSession final : mmdm::Session {
 
     void take_the_edit(mmdm::EditData, const mmdm::EditDelta &) override {}
 
-    //  口在这条会话上开合过几次撤销手势，以及它有没有在最外层作用域收尾时说过一句。
+    //  口在这条会话上开合过几次撤销手势：作用域收尾对会话一个字都不说，于是这里没有第二格可数。
     long long gestures = 0;
-    long long scopes_told = 0;
 
     void begin_an_edit_gesture(const std::string &) override { gestures++; }
     void end_an_edit_gesture() override {}
-    void note_the_scope_closed(const mmdm::OperatorScopeReport &) override { scopes_told++; }
 };
 
 TheProbeSession &the_session() {
@@ -65,7 +63,6 @@ struct Seen {
     bool scope_one_call = false;
     bool scope_writing_half = false;
     long long gestures = 0;
-    long long scopes_told = 0;
     long long generation_before = 0;
     long long generation_after = 0;
     std::string status = "none";
@@ -165,7 +162,6 @@ struct Scene {
     int depth_after = 0;
     bool recovered = false;
     long long gestures_before = 0;
-    long long scopes_told_before = 0;
 };
 
 Scene begin_scene(const std::string &name, std::size_t listeners) {
@@ -173,7 +169,6 @@ Scene begin_scene(const std::string &name, std::size_t listeners) {
     scene.name = name;
     scene.seen.resize(listeners);
     scene.gestures_before = the_session().gestures;
-    scene.scopes_told_before = the_session().scopes_told;
     return scene;
 }
 
@@ -183,7 +178,6 @@ void finish(Scene &scene, const Answer &call, long long runs_before) {
     for (Seen &seen : scene.seen) {
         seen.refusal_agrees = seen.refusal == call.answer.refusal;
         seen.gestures = the_session().gestures - scene.gestures_before;
-        seen.scopes_told = the_session().scopes_told - scene.scopes_told_before;
     }
 }
 
@@ -366,12 +360,12 @@ void say(std::vector<std::string> &lines, const Scene &scene, int listener, cons
                   "DOOR scene=%s listener=%d calls=%lld deepest=%d ran=%lld refused=%lld unknown=%lld"
                   " scope_closed=%lld scope_calls=%lld scope_wrote=%d scope_one_call=%d scope_writing_half=%d"
                   " implementations=%lld status=%s refusal_agrees=%d depth_after=%d recovered=%d"
-                  " generation_before=%lld generation_after=%lld gestures=%lld scopes_told=%lld cells=21",
+                  " generation_before=%lld generation_after=%lld gestures=%lld cells=20",
                   scene.name.c_str(), listener, seen.calls, seen.deepest, seen.ran, seen.refused, seen.unknown,
                   seen.scope_closed, seen.scope_calls, seen.scope_wrote ? 1 : 0, seen.scope_one_call ? 1 : 0,
                   seen.scope_writing_half ? 1 : 0, scene.implementations, seen.status.c_str(),
                   seen.refusal_agrees ? 1 : 0, scene.depth_after, scene.recovered ? 1 : 0,
-                  seen.generation_before, seen.generation_after, seen.gestures, seen.scopes_told);
+                  seen.generation_before, seen.generation_after, seen.gestures);
     lines.push_back(buffer);
 }
 

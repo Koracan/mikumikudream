@@ -10,16 +10,14 @@ namespace mmdm {
 namespace session {
 
 const SessionCache::RowModelSlot *AppSession::the_row_model_slot() const {
-    SessionCache::RowModelSlot &slot = cache().row_model;
-    const std::string edit_version = timeline_session().edit().identity().hex();
-    const bool holds =
-        slot.holds && slot.session_generation == session_generation() && slot.edit_version == edit_version;
-    if (holds)
+    SessionCache::RowModelSlot &slot = derived_.readings.row_model;
+    const Identity edit_version = timeline_session().edit().identity();
+    if (slot.holds && slot.edit_version == edit_version)
         return &slot;
     slot.rows = build_row_model(timeline_session().edit(), timeline_session().assets());
     slot.holds = true;
-    slot.session_generation = session_generation();
     slot.edit_version = edit_version;
+    slot.cursor += 1;
     return &slot;
 }
 

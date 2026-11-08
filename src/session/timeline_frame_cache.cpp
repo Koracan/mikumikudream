@@ -23,7 +23,7 @@ FrameCacheBeatKey TimelineSession::the_frame_cache_beat_key(FrameIndex frame) co
 }
 
 bool TimelineSession::the_frame_is_cached(FrameIndex frame) const {
-    const FrameCacheEntry *entry = frame_cache_.find(static_cast<FrameIndex>(frame));
+    const FrameCacheEntry *entry = derived_.frames.find(static_cast<FrameIndex>(frame));
     if (entry == nullptr)
         return false;
     if (evaluator_ == nullptr || entry->evaluation.size() != edit_.models())
@@ -78,7 +78,7 @@ void TimelineSession::remember_the_frame_in_the_cache(FrameIndex frame, const Ti
     for (std::size_t at = 0; at < poses_.size(); at++)
         entry.poses.push_back(poses_.at(at));
     entry.model_keys = the_model_keys_of_this_beat();
-    frame_cache_.remember(std::move(entry));
+    derived_.frames.remember(std::move(entry));
 }
 
 std::vector<FrameCacheModelKey> TimelineSession::the_model_keys_of_this_beat() const {
@@ -95,12 +95,12 @@ std::vector<FrameCacheModelKey> TimelineSession::the_model_keys_of_this_beat() c
 }
 
 void TimelineSession::count_the_models_the_cache_invalidated(FrameIndex frame, const FrameCacheBeatKey &beat) {
-    const FrameCacheEntry *entry = frame_cache_.find(static_cast<FrameIndex>(frame));
+    const FrameCacheEntry *entry = derived_.frames.find(static_cast<FrameIndex>(frame));
     if (entry == nullptr)
         return;
     //   这一条还在，只是不再整条作答：键还是条目里那一个的模型仍然命中，其余的各算一次失效。
-    frame_cache_.note_the_models_it_answered(*entry, beat);
-    frame_cache_.note_the_models_it_lost(*entry, beat, world_results_stale_);
+    derived_.frames.note_the_models_it_answered(*entry, beat);
+    derived_.frames.note_the_models_it_lost(*entry, beat, world_results_stale_);
 }
 
 std::vector<long long> TimelineSession::cache_hits_by_model(std::vector<std::string> *log) const {
@@ -108,7 +108,7 @@ std::vector<long long> TimelineSession::cache_hits_by_model(std::vector<std::str
     std::vector<long long> rows;
     for (std::size_t at = 0; at < edit_.models(); at++) {
         const ModelValue *model = edit_.model_at(at);
-        rows.push_back(frame_cache_.hits_of(model == nullptr ? 0 : model->model_identity()));
+        rows.push_back(derived_.frames.hits_of(model == nullptr ? 0 : model->model_identity()));
     }
     return rows;
 }
@@ -118,7 +118,7 @@ std::vector<long long> TimelineSession::cache_invalidations_by_model(std::vector
     std::vector<long long> rows;
     for (std::size_t at = 0; at < edit_.models(); at++) {
         const ModelValue *model = edit_.model_at(at);
-        rows.push_back(frame_cache_.invalidations_of(model == nullptr ? 0 : model->model_identity()));
+        rows.push_back(derived_.frames.invalidations_of(model == nullptr ? 0 : model->model_identity()));
     }
     return rows;
 }

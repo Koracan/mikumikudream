@@ -943,8 +943,6 @@ void GizmoSession::fill_range_after_edit(GizmoOpResult &result) {
     result.timeline_end_before = static_cast<int>(range.timeline_end_before);
     result.timeline_end_after = static_cast<int>(range.timeline_end_after);
     result.cache_entries_dropped = range.cache_entries_dropped;
-    result.stale_max_frame_before = range.stale_before;
-    result.stale_max_frame_after = range.stale_after;
     evaluated_frame_ = -1;
     const int frame = result.frame;
     result.pose_after_sha256 = pose_digest_at(frame, result.bone, &result.bone_world_after);

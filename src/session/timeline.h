@@ -19,6 +19,7 @@
 #include "session/project_file.h"
 #include "session/model_assets.h"
 #include "session/model_usage_cells.h"
+#include "session/derived_store.h"
 #include "session/frame_cache.h"
 #include "session/frame_cells.h"
 #include "session/session_cache.h"
@@ -474,8 +475,6 @@ struct MotionRange {
     FrameIndex timeline_end_before = 0;
     FrameIndex timeline_end_after = 0;
     bool changed = false;
-    std::string stale_before;
-    std::string stale_after;
     std::size_t cache_entries_dropped = 0;
 };
 
@@ -528,7 +527,8 @@ struct CameraTrackInstall {
 //  时间线是一次会话的编辑状态那一半：它也是一份会话，于是库内那些要一张借条的地方就从它借。
 class TimelineSession : public mmdm::Session {
   public:
-    TimelineSession();
+    //   派生量不住在会话里：宿主那一份存储随会话出生一起进来，每一格都以值的身份为键。
+    explicit TimelineSession(DerivedStore &derived);
     ~TimelineSession();
 
     bool open(const TimelineRequest &request, std::string *error);
@@ -651,7 +651,7 @@ class TimelineSession : public mmdm::Session {
     }
     PhysicsSnapshotReadings snapshot_readings() const;
     //   这一趟里"恢复了快照之后重放的帧数"之和：快照路径与逐帧重放的代价差由这一格说。
-    long long replayed_after_snapshot() const { return replayed_after_snapshot_; }
+    long long replayed_after_snapshot() const { return derived_.world_rebuild.replayed_after_snapshot; }
     PreviewSwitchReadings switch_preview(WorldStartPoint point);
     PhysicsResetReadings reset_physics();
     bool continue_the_world_one_beat();
@@ -690,7 +690,8 @@ class TimelineSession : public mmdm::Session {
 
     bool world_stands_on_the_cursor() const;
     //   世界那一侧的账：编辑数据或跨度在它跑过之后动过，它这一份结果就是旧的（与"世界站在哪一帧"是两件事）。
-    bool world_results_are_stale() const { return world_results_stale_; }
+    //   世界那一份结果还答不答得了手上这份值：键是世界的投影发生了什么，不是"写完时有没有人替它标过一笔"。
+    bool world_results_are_stale() const;
     //   这一帧此刻能不能由缓存作答（于是不必推世界）：身份还是今天这一个、世界结果不陈旧、它也对得上这份场景。
     bool the_frame_is_cached(FrameIndex frame) const;
     //   这一帧与世界的三种关系：世界算的就是这一帧、缓存答得了这一帧、还没算过。说"世界与游标"的那一句读它。
@@ -699,7 +700,7 @@ class TimelineSession : public mmdm::Session {
     //   世界与游标的关系只有一句话：移动帧的每一处判词都从这一处说，不各自写一份。
     std::string the_world_and_the_cursor_text() const;
     bool cache_enabled() const { return request_.frame_cache; }
-    std::size_t cache_size() const { return frame_cache_.size(); }
+    std::size_t cache_size() const { return derived_.frames.size(); }
     long long evaluations() const { return evaluations_; }
     long long world_steps() const;
     SeedPreroll seed_preroll() const { return seed_preroll_for(world_policy_.start(), world_profile_); }
@@ -709,7 +710,7 @@ class TimelineSession : public mmdm::Session {
     //   于是这几行不是整批那两格的副本，它们答的是"哪一份模型"。log 非空时注入那一行写进它。
     std::vector<long long> cache_hits_by_model(std::vector<std::string> *log = nullptr) const;
     std::vector<long long> cache_invalidations_by_model(std::vector<std::string> *log = nullptr) const;
-    long long rewinds() const { return rewinds_; }
+    long long rewinds() const { return derived_.world_rebuild.rewinds; }
     long long edit_records_written() const { return edit_records_written_; }
     const std::string &last_error() const { return last_error_; }
     const std::string &violation() const { return violation_; }
@@ -948,8 +949,8 @@ class TimelineSession : public mmdm::Session {
     PhysicsProfile world_profile_;
     std::unique_ptr<SkeletonEvaluator> evaluator_;
     PoseSet poses_;
-    FrameCache frame_cache_;
-    std::map<FrameIndex, TimelineFrameState> frames_;
+    //   派生量一格都不在这张成员表上：帧缓存、每一帧的记名、一切拼好的读数、世界重建的账都住在宿主那一份存储里。
+    DerivedStore &derived_;
     std::vector<std::string> log_;
     int display_frame_ = -1;
     int world_frame_ = -1;
@@ -958,8 +959,6 @@ class TimelineSession : public mmdm::Session {
     //   世界只在拍上读通道，所以通道也只在拍上往前走。
     bool the_channel_is_behind_the_picture_ = false;
     bool named_frame_checks_ = false;
-    //   缓存只有这一格：编辑数据摘要、产物证据与相机摘要都在里面，键各自是这一版的身份。
-    mutable SessionCache cache_;
     std::string inject_world_input_mode_ = "none";
     FrameIndex inject_world_input_frame_ = -1;
     bool injected_world_input_ = false;
@@ -967,15 +966,10 @@ class TimelineSession : public mmdm::Session {
     long long evaluations_ = 0;
     long long cache_hits_ = 0;
     long long cache_misses_ = 0;
-    long long rewinds_ = 0;
-    long long rebuild_requests_ = 0;
     long long world_edits_touched_ = 0;
     long long world_edits_untouched_ = 0;
     //   The edit the next refresh is about.
     PhysicsEditTouch the_edit_being_refreshed_;
-    long long replayed_after_snapshot_ = 0;
-    //   这一棵树是"放回快照"来的还是重建来的：只有前者才需要为尾段自证。
-    bool world_from_a_snapshot_ = false;
     //   重放过的每一帧第一次算出来时的姿态水印：只给快照那条路的自证用。
     std::map<FrameIndex, std::string> replay_watermarks_;
     long long edit_records_written_ = 0;
@@ -986,6 +980,8 @@ class TimelineSession : public mmdm::Session {
     //   still the identity of the edit data (and, one model at a time, of that model's own value).
     Identity resident_edit_identity_;
     std::vector<Identity> resident_model_identities_;
+    //   世界写过的那一回站在哪一份投影上：它与手上这份值的投影不同，就是世界那一份已经旧了。
+    Identity world_projection_;
     bool history_closed_ = false;
     //   One entry per model position: the derived graph that position answers with, and the key it was derived for.
     mutable std::vector<DerivedGraph> derived_graphs_;
@@ -1010,6 +1006,10 @@ struct SessionFiles {
 //   动作落在它身上，它的镜头轨落在场景上。开会话与装模型不是一条路。
 bool open_and_load(TimelineSession &session, const TimelineRequest &request, const SessionFiles &files,
                    std::string *error);
+
+//   世界与求值读到的那几片叶子，按名字点出来：每一份模型的运动与它那一半静态事实、模型的顺序、物理档、
+//   工程的其它段。镜头轨不在里面 —— 它不驱动任何一根骨，于是写一条镜头键不会让世界换键。
+Identity the_projection_the_world_reads(const EditData &edit);
 
 //   图要挂在某一份模型上：点了图却没点模型的那一条调用，它就没有地方可挂。说这一句的地方只此一处。
 std::string graph_has_no_model_to_hang_on(const TimelineRequest &request, const std::string &model_file);

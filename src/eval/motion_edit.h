@@ -215,8 +215,6 @@ constexpr double kRotationNormWarningDelta = 1.0e-3;
 bool rotation_is_degenerate(const Vec4 &q);
 std::string rotation_norm_warning(const Vec4 &q);
 
-std::string stale_max_frame_warning(const MotionValue &motion, const std::vector<CameraKeyframe> &camera_keys);
-
 Operator make_motion_restore_record_operator();
 
 Operator make_motion_set_morph_key_operator();

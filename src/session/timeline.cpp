@@ -146,13 +146,14 @@ std::string nominal_beat_period_ms_text() {
     return std::string(buffer);
 }
 
-TimelineSession::TimelineSession() = default;
+TimelineSession::TimelineSession(DerivedStore &derived) : derived_(derived) {}
 TimelineSession::~TimelineSession() = default;
 
 //   The resident state and its versions are one fact: what the state that is resident now was made with.
 //   Every trip that leaves a state behind records them here, and nothing else writes them.
 void TimelineSession::the_resident_state_holds_this_version() {
     resident_edit_identity_ = edit_.identity();
+    world_projection_ = the_projection_the_world_reads(edit_);
     resident_gesture_version_ = gesture_version_;
     resident_model_identities_.clear();
     for (std::size_t at = 0; at < edit_.models(); at++) {
@@ -174,13 +175,16 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     begin_a_new_session_generation();
     meta_ = TimelineRun{};
     log_.clear();
-    //   换一份会话，上一份的答案就都不再答：缓存只有这一格，清它也只有这一处。
-    cache_ = SessionCache{};
+    //   不扫这一份存储：每一格自己记着是按哪一份值的身份算出来的，换一份会话之后上一份的答案自己就不再答。
+    //   于是"先建一份候选、建不起来就丢掉"这一路一个字节都碰不到现在这一份的读数。
     //   一次会话只留自己解析过的那几份资产：换一份会话，上一份会话的缓存与它一起走。
     assets_ = ParsedAssetCache{};
     //   换一份会话 = 换模型：手势覆盖只属于一条手势，不跟到另一份会话里。
     put_the_gesture(GestureOverride{});
     resident_gesture_version_ = gesture_version_;
+    resident_edit_identity_ = Identity{};
+    world_projection_ = Identity{};
+    resident_model_identities_.clear();
     edit_ = EditData{};
     the_load_is_finished_ = false;
     undo_stack_.clear();
@@ -981,7 +985,7 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
     //   document's gravity cell and replaces it only when the new profile declares another one.
     request.gravity = edit_.project().gravity();
     std::string fresh_error;
-    TimelineSession fresh;
+    TimelineSession fresh(derived_);
     if (!fresh.open(request, &fresh_error)) {
         if (error != nullptr)
             *error = fresh_error;
@@ -1028,11 +1032,11 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
     evaluations_ = 0;
     cache_hits_ = 0;
     cache_misses_ = 0;
-    rewinds_ = 0;
-    rebuild_requests_ = 0;
+    derived_.world_rebuild.rewinds = 0;
+    derived_.world_rebuild.rebuild_requests = 0;
     edit_records_written_ = 0;
-    frame_cache_.clear();
-    frames_.clear();
+    derived_.frames.clear();
+    derived_.records.clear();
     replay_watermarks_.clear();
     world_frame_ = -1;
     world_results_stale_ = false;
@@ -1075,11 +1079,11 @@ void TimelineSession::hand_the_view_back_to_the_editor_camera() {
 std::string TimelineSession::camera_matrix_sha256(FrameIndex frame, float aspect) const {
     const SceneCamera camera = camera_at(frame);
     const CameraViewProjection matrices = camera_view_projection(camera.camera, aspect);
-    const std::string *held = cache_.the_camera_digest_for(aspect, matrices);
+    const std::string *held = derived_.readings.the_camera_digest_for(aspect, matrices);
     if (held != nullptr)
         return *held;
-    cache_.note_the_camera_digest(aspect, matrices, scene_camera_matrix_sha256(camera.camera, aspect));
-    return *cache_.the_camera_digest_for(aspect, matrices);
+    derived_.readings.note_the_camera_digest(aspect, matrices, scene_camera_matrix_sha256(camera.camera, aspect));
+    return *derived_.readings.the_camera_digest_for(aspect, matrices);
 }
 
 long long TimelineSession::world_steps() const {
@@ -1099,20 +1103,22 @@ void TimelineSession::note_the_frame_as_reached(FrameIndex frame, const Timeline
     state.identity = identity;
     state.pose_sha256 = pose_sha256;
     state.physics_advanced = physics_advanced;
-    frames_[frame] = state;
+    derived_.records[frame] = state;
 }
 
 TimelineFrameState TimelineSession::frame_state(FrameIndex frame) const {
     TimelineFrameState state;
     state.frame = frame;
     if (request_.frame_cache) {
-        const FrameCacheEntry *cached = frame_cache_.find(static_cast<FrameIndex>(frame));
+        const FrameCacheEntry *cached = derived_.frames.find(static_cast<FrameIndex>(frame));
         if (cached != nullptr &&
             the_entry_still_answers(*cached, the_frame_cache_beat_key(frame), world_results_stale_))
             return cached->state;
     }
-    const auto seen = frames_.find(frame);
-    if (seen != frames_.end())
+    //   一条记名只在它记的是手上这份值的那一帧时还算答案：键是那份值的身份，帧号只是查它走的那条路。
+    const auto seen = derived_.records.find(frame);
+    if (seen != derived_.records.end() && seen->second.identity.edit_version == edit_.identity() &&
+        seen->second.identity.sequence == session_sequence_)
         return seen->second;
     return state;
 }
@@ -1163,7 +1169,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
     if (cache_in_play) {
         const int key = static_cast<int>(frame);
         sample.cache_key_frame = static_cast<FrameIndex>(key);
-        const FrameCacheEntry *found = frame_cache_.find(static_cast<FrameIndex>(key));
+        const FrameCacheEntry *found = derived_.frames.find(static_cast<FrameIndex>(key));
         //   一条缓存只在它还答得起这一帧时才算命中：身份（编辑版本、会话、起始帧）还是今天这一个、世界的
         //   结果不陈旧、并且它真的带着这一帧的姿态与蒙皮。陈旧的那一条不是命中，是"这一帧要重算"。
         const bool answers = found != nullptr && the_entry_still_answers(*found, beat, world_results_stale_);
@@ -1178,7 +1184,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
             sample.world_frame_after = static_cast<FrameIndex>(world_frame_);
             name_the_world_account(sample);
             cache_hits_++;
-            frame_cache_.note_the_models_it_answered(*found, beat);
+            derived_.frames.note_the_models_it_answered(*found, beat);
             if (named_frame_checks_ && found->state.frame != frame) {
                 sample.cache_mismatch = true;
                 const std::string text =
@@ -1226,8 +1232,9 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
         sample.frames.physics_advanced = owned_stepper_ != nullptr && owned_stepper_->last_frame_advanced();
         //   同一帧第二次到达必须交出同一份字节：这条自证由姿态水印回答（身份答不了"字节一样没有"）。
         //   只在世界从起始帧重建、并且这一趟点名要这些检查时判 —— 实时预览不重放历史，那一臂本来就会不同。
-        const auto seen = frames_.find(frame);
-        if (named_frame_checks_ && starts_over && seen != frames_.end() &&
+        const auto seen = derived_.records.find(frame);
+        if (named_frame_checks_ && starts_over && seen != derived_.records.end() &&
+            seen->second.identity.edit_version == edit_.identity() &&
             seen->second.pose_sha256 != sample.frames.pose_sha256) {
             sample.frame_mismatch = true;
             violation_ = "[FAIL] timeline: after going back to frame " + std::to_string(frame) +

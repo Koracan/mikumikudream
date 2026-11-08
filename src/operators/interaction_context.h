@@ -99,8 +99,6 @@ struct Session {
     //   keeps the value. A call inside an edit gesture hands the delta to the undo history; an undo, which runs so
     //   that the entry it belongs to is the one being undone, records nothing.
     virtual void take_the_edit(EditData edit, const EditDelta &delta) = 0;
-    //  最外层作用域收尾：这一段写过会话时，会话自己重算一次派生格。
-    virtual void note_the_scope_closed(const OperatorScopeReport &) {}
 };
 
 //  借条的只读视图：一条只读的算子收到的就是这一份。可写场景、可写约束图、撤销栈与可写的那一份会话都不在

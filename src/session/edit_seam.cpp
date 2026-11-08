@@ -139,13 +139,10 @@ const char *edit_operator_name(EditKind kind) {
 
 namespace {}
 
-std::string product_evidence_key(const TimelineSession &session, std::size_t model) {
-    return session.edit_digest_now() + "/" + std::to_string(model);
-}
-
 EditProductEvidence TimelineSession::product_evidence_now(std::size_t model) const {
-    const std::string key = product_evidence_key(*this, model);
-    const EditProductEvidence *held = cache_.the_product_evidence_for(model, key);
+    //   一份产物是这份编辑数据编出来的：它的键就是那份值的身份，逐模型各一格。
+    const Identity key = edit_.identity();
+    const EditProductEvidence *held = derived_.readings.the_product_evidence_for(model, key);
     if (held != nullptr)
         return *held;
     PhaseTimer timer(Phase::MotionEncode);
@@ -159,7 +156,7 @@ EditProductEvidence TimelineSession::product_evidence_now(std::size_t model) con
         evidence.bytes = encoded.size();
         evidence.sha256 = sha256_of_bytes(encoded);
     }
-    cache_.note_the_product_evidence(model, key, evidence);
+    derived_.readings.note_the_product_evidence(model, key, evidence);
     return evidence;
 }
 

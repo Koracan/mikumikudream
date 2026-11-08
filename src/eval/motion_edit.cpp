@@ -284,43 +284,6 @@ std::string rotation_norm_warning(const Vec4 &q) {
     return warning;
 }
 
-std::string stale_max_frame_warning(const MotionValue &motion, const std::vector<CameraKeyframe> &camera_keys) {
-    FrameIndex true_max = 0;
-    bool any = false;
-    const auto note = [&](FrameIndex frame) {
-        if (!any || frame > true_max) {
-            true_max = frame;
-            any = true;
-        }
-    };
-    motion.bone_tracks().for_each([&](const BoneTrackValue &track) {
-        track.keyframes.for_each([&](const BoneKeyframe &key) { note(key.frame); });
-    });
-    motion.morph_tracks().for_each([&](const MorphTrackValue &track) {
-        track.keyframes.for_each([&](const MorphKeyframe &key) { note(key.frame); });
-    });
-    motion.ik_tracks().for_each(
-        [&](const IkTrackValue &track) { track.keyframes.for_each([&](const IkKeyframe &key) { note(key.frame); }); });
-    //   控制器键也是这份动作的键（末尾是它全部键的最大帧），漏掉一类就会把"末尾落后于自己的键"说成正常。
-    motion.controller_tracks().for_each([&](const ControllerTrackValue &track) {
-        track.keyframes.for_each([&](const ControllerKeyframe &key) { note(key.frame); });
-    });
-    for (const CameraKeyframe &key : camera_keys)
-        note(key.frame);
-    if (true_max >= motion.max_frame())
-        return {};
-    char buffer[512];
-    std::snprintf(buffer, sizeof(buffer),
-                  "motion_edit.stale_max_frame: the motion's keys now end at frame %d but Motion::max_frame is still "
-                  "%d. max_frame is DERIVED (VMD has no such field: it is the max over the keyframes), and this "
-                  "operator does NOT recompute it -- recomputing it would also change the session's timeline, which "
-                  "is a second thing. The session (tickets 16/17/20) must recompute max_frame / the timeline end "
-                  "after an edit that moves the end (a key past it, or a deletion at it); reading the written file"
-                  " back gives the true value",
-                  static_cast<int>(true_max), static_cast<int>(motion.max_frame()));
-    return buffer;
-}
-
 namespace {
 
 //   The asset a call names: the position decides it, so a call whose position names no model answers null and its

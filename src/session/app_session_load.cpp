@@ -86,7 +86,7 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     request.preview = preview_;
     request.camera_aspect = kAppSessionAspect;
 
-    auto fresh = std::make_unique<TimelineSession>();
+    auto fresh = std::make_unique<TimelineSession>(derived_);
     if (!fresh->open(request, error))
         return false;
 
@@ -149,7 +149,7 @@ bool AppSession::open_an_empty_project(const TimelineRequest &shape, std::string
     request.frame_cache = shape.frame_cache;
     request.profile = profile_choice_;
     request.preview = preview_;
-    auto fresh = std::make_unique<TimelineSession>();
+    auto fresh = std::make_unique<TimelineSession>(derived_);
     if (!fresh->open(request, error))
         return false;
     fresh->go_to(static_cast<FrameIndex>(fresh->meta().start_frame));

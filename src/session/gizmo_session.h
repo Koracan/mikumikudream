@@ -165,8 +165,6 @@ struct GizmoOpResult {
     int max_frame_before = 0, max_frame_after = 0;
     int timeline_end_before = 0, timeline_end_after = 0;
     std::size_t cache_entries_dropped = 0;
-    std::string stale_max_frame_before;
-    std::string stale_max_frame_after;
     std::string pose_before_sha256;
     std::string pose_after_sha256;
     std::string bone_world_before;

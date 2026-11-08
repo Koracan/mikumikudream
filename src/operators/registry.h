@@ -471,7 +471,6 @@ class OperatorDoor {
     std::vector<std::string> surfaces_;
     //  这一段跑在哪一份绑定上，按开着的先后摞起来：最里面那一段是这一段脚本。
     std::vector<SessionAccess *> accesses_;
-    Session *the_session_of_this_scope_ = nullptr;
     //  说给监听者的事情正跑到第几层（监听者里再进口的那一次摞在它上面）。
     int a_listener_is_running_ = 0;
     OperatorScopeReport the_scope_;

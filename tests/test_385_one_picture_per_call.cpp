@@ -144,7 +144,8 @@ mmdm::Operator the_two_reader_probe() {
 }
 
 void the_scenario_with_two_readers(std::vector<std::string> &rows, int width, int height) {
-    mmdm::session::AppSession session{mmdm::session::HostFacts{}};
+    mmdm::session::DerivedStore derived;
+    mmdm::session::AppSession session{derived, mmdm::session::HostFacts{}};
     g_the_first_reader = Picture();
     g_the_second_reader = Picture();
     g_the_session = &session;
@@ -171,7 +172,8 @@ void the_scenario_with_two_readers(std::vector<std::string> &rows, int width, in
 
 //  两次调用各自要画面：两次之间那一对像素换掉（视口尺寸变了，而这不是一次调用）。
 void the_scenario_with_two_calls(std::vector<std::string> &rows, const std::string &directory, int width, int height) {
-    mmdm::session::AppSession session{mmdm::session::HostFacts{}};
+    mmdm::session::DerivedStore derived;
+    mmdm::session::AppSession session{derived, mmdm::session::HostFacts{}};
     const int wider = width + 160;
     const int taller = height + 90;
     const Step first = one_step(session, "render_frame",
@@ -185,7 +187,8 @@ void the_scenario_with_two_calls(std::vector<std::string> &rows, const std::stri
 //  一条装配的读数之后：尺寸换了，下一次调用要画面时必须按新的那一对装。
 void the_scenario_after_a_reading(std::vector<std::string> &rows, const std::string &directory, int width,
                                   int height) {
-    mmdm::session::AppSession session{mmdm::session::HostFacts{}};
+    mmdm::session::DerivedStore derived;
+    mmdm::session::AppSession session{derived, mmdm::session::HostFacts{}};
     const int wider = width + 200;
     const int taller = height + 120;
     const Step reading = one_step(session, "digest",

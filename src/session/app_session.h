@@ -3,6 +3,7 @@
 #include "cpu_render/display_options.h"
 #include "operators/interaction_context.h"
 #include "session/app_export.h"
+#include "session/derived_store.h"
 #include "session/app_state.h"
 #include "session/file_dialogs.h"
 #include "session/gizmo_session.h"
@@ -484,7 +485,8 @@ struct AppPictureVersion {
 
 class AppSession : public mmdm::Session {
   public:
-    explicit AppSession(HostFacts host = HostFacts());
+    //   派生存储由宿主持有一份，会话从出生起就把它接下来：它不属于任何一份输入，也不被它们可达。
+    explicit AppSession(DerivedStore &derived, HostFacts host = HostFacts());
     ~AppSession();
 
     FileDialogResult ask_the_user_for_a_path(FileDialogKind kind);
@@ -514,7 +516,7 @@ class AppSession : public mmdm::Session {
     //   这一笔动的是场景自己的镜头轨：时间线那一侧据此答"碰不到物理世界"。
     void note_the_camera_track_edit(FrameIndex frame) override;
     //   这一段最外层作用域写过会话：派生格重算一次（一次作用域至多一次）。
-    void note_the_scope_closed(const mmdm::OperatorScopeReport &the_scope) override;
+
     AppOutcome note_bone_pixel(int bone, ViewportSite site, const std::string &action = std::string());
     AppOutcome note_help_usage(const std::string &action = std::string());
     AppOutcome note_help_about(const std::string &action = std::string());
@@ -642,8 +644,9 @@ class AppSession : public mmdm::Session {
     void swap_the_project(std::unique_ptr<ProjectLayer> next);
     //   层里那几格的两个读者：拾取会话借的那一份会话与叠加层开关，都是机器层的。
     ProjectLayer::Hosting the_layer_hosting();
-    //   缓存那一格归层：状态快照、行模型、装配出来的那一份、两份摘要与产物证据都在里面，键各自是状态版本。
-    SessionCache &cache() const { return the_project_->cache(); }
+    //   读数那一格归宿主的派生存储：状态快照、行模型、装配出来的那一份、两份摘要与产物证据都在里面，
+    //   每一格的键是它按着算出来的那份值的身份。
+    SessionCache &cache() const { return derived_.readings; }
     //   项目换了那一声（单向）：机器层清掉自己手里那一份，再把这一声说给听见的人。
     void note_the_project_changed();
     AppOutcome new_project(const std::string &action = std::string());
@@ -815,6 +818,8 @@ class AppSession : public mmdm::Session {
     const std::string &the_render_device() const;
 
     HostFacts host_;
+    //   宿主那一份派生存储的引用：会话不拥有它，换一份项目也不换它。
+    DerivedStore &derived_;
     std::unique_ptr<SessionBorrow> borrow_;
     std::unique_ptr<ProjectLayer> the_project_;
     AppWriteBack write_back_;

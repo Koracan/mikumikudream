@@ -55,7 +55,8 @@ ArmReading run_arm(const std::string &name, const std::string &preview, const st
                    const std::string &motion, mmdm::FrameIndex frame, bool edit) {
     ArmReading reading;
     reading.name = name;
-    mmdm::session::TimelineSession session;
+    mmdm::session::DerivedStore derived;
+    mmdm::session::TimelineSession session(derived);
     std::string error;
     if (!open_session(session, preview, model, motion, &error)) {
         std::fprintf(stderr, "[FAIL] the session does not come up: %s\n", error.c_str());

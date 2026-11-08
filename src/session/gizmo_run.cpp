@@ -53,7 +53,9 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request, ViewportSite site
     run.aspect = site.known() ? site.aspect() : 1.6f;
     run.profile = request.profile;
 
-    TimelineSession timeline;
+    //   这一跑自己就是宿主：派生存储由它持有，只活这一跑。
+    DerivedStore derived;
+    TimelineSession timeline(derived);
     GizmoSession session(timeline);
     std::string error;
     if (!open_own_gizmo_session(session, request, files, &error)) {
@@ -131,10 +133,6 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request, ViewportSite site
         }
         if (result.upload_before.attempted && !result.upload_before.ok && run.violation.empty()) {
             run.violation = "before the edit the bytes-to-upload cannot be assembled:" + result.upload_before.error;
-        }
-        if (!result.stale_max_frame_after.empty() && run.violation.empty()) {
-            run.violation = "after the edit max_frame is still stale (the session did not recompute it correctly):" +
-                            result.stale_max_frame_after;
         }
         if (!result.edit.product_error.empty() && run.violation.empty()) {
             run.violation = result.edit.product_error;
@@ -384,8 +382,6 @@ std::string gizmo_run_json(const GizmoRun &run) {
         out += ",\"timeline_end_before\":" + json::integer(result.timeline_end_before);
         out += ",\"timeline_end_after\":" + json::integer(result.timeline_end_after);
         out += ",\"cache_entries_dropped\":" + json::integer(static_cast<long long>(result.cache_entries_dropped));
-        out += ",\"stale_max_frame_before\":" + json::quote(result.stale_max_frame_before);
-        out += ",\"stale_max_frame_after\":" + json::quote(result.stale_max_frame_after);
         out += ",\"pose_before_sha256\":" + json::quote(result.pose_before_sha256);
         out += ",\"pose_after_sha256\":" + json::quote(result.pose_after_sha256);
         out += ",\"bone_world_before\":" + json::quote(result.bone_world_before);
