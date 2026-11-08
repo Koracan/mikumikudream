@@ -27,20 +27,11 @@ With `--json` any of the three writes the whole answer to stdout instead: status
 
 ## The picture and the window stand on their own beat
 
-The world is refreshed by a beat of its own, not by the write this script just made: the frame a script draws,
-photographs or reads is the one the last beat published, so a picture asked for twice in a row inside one script
-can be the same picture twice. Ask `{{operator:flush}}` for the frame as it is now - it pumps one beat and lets it
-be drawn - and ask for the picture after that. Its answer carries the beat's own cells: whether it is dirty, how
-many frames it has handed over, which batch it still holds. So "it has not caught up yet" is a value the script
-reads, not a timeout it waits out.
+The world is refreshed by a beat of its own, not by the write this script just made. Use `{{operator:flush}}` to flush the world immediately and ask for the picture after that。
 
-The window's own cells are drawn once, when the script ends: menu ticks, panels, the status line and the time
-view keep showing the session as the script found it. A script a person is watching, or one that photographs
-the window with `shot`, calls `{{operator:refresh_widgets}}` first; that call assembles no picture and touches no
-byte of the session.
+The window's own cells are drawn once, when the script ends: menu ticks, panels, the status line and the time view keep showing the session as the script found it. Use `{{operator:refresh_widgets}}` to refresh them inside a script.
 
-Neither of the two exists in a host with no window, and that host publishes no beat of its own: its pictures are
-the batch it started with. Ask for a picture from the window the person sees.
+Neither of the two exists in a host with no window, and that host publishes no beat of its own: its pictures are the batch it started with. Ask for a picture from the window the person sees.
 
 ## Where the interfaces are written down
 
