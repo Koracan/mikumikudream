@@ -167,6 +167,14 @@ enum class WorldRebuildReason {
 
 std::string world_rebuild_reason_text(WorldRebuildReason reason);
 
+//   What the world has to be built with now: the digest that names those inputs (the profile, the substeps and
+//   the gravity, together with the models it holds), and the one input the stepper does not carry -- the gravity,
+//   which is the document's own cell.
+struct WantedWorldInputs {
+    std::uint64_t digest = 0;
+    Vec3 gravity;
+};
+
 class ExportWorldPolicy {
   public:
     explicit ExportWorldPolicy(WorldStartPoint start);
@@ -175,11 +183,12 @@ class ExportWorldPolicy {
     bool starts_over() const { return start_ == WorldStartPoint::StartFrame; }
 
     //   The tail a snapshot replayed did not reproduce a frame this session had already computed: a raised flag
-    //   answers that reason once and is put back down.
-    WorldRebuildReason rebuild_reason(const PhysicsStepper &stepper, FrameIndex target,
-                                      std::uint64_t wanted_inputs_digest, bool *tail_rejected) const;
+    //   answers that reason once and is put back down. The wanted inputs are the ones the session asks the world
+    //   for now; a world built on others is discarded and built again on these.
+    WorldRebuildReason rebuild_reason(const PhysicsStepper &stepper, FrameIndex target, const WantedWorldInputs &wanted,
+                                      bool *tail_rejected) const;
 
-    WorldRebuildReason apply(PhysicsStepper &stepper, FrameIndex target, std::uint64_t wanted_inputs_digest,
+    WorldRebuildReason apply(PhysicsStepper &stepper, FrameIndex target, const WantedWorldInputs &wanted,
                              bool *tail_rejected);
 
   private:
@@ -245,6 +254,9 @@ struct TimelineRequest {
     int end_frame = -1;
     //   这一格为真：上面那个末尾是会话自己的事实（时间轴属于会话），装一份动作只重算这一份模型的最大键帧，
     bool end_pinned = false;
+    //   The gravity the document this request opens on carries: an empty project opens with it (a project file
+    //   brings its own).
+    Vec3 gravity = kDefaultGravity;
     std::string profile = "stable";
     int substeps = 0;
     bool frame_cache = true;
@@ -373,7 +385,6 @@ struct TimelineRun {
     long long world_snapshot_retained = 0;
     double world_snapshot_capture_ms = 0.0;
     double world_snapshot_restore_ms = 0.0;
-    Vec3 gravity{0.0f, -98.0f, 0.0f};
     int substeps = 0;
     double step_seconds = 0.0;
     bool physics_advanced = false;
@@ -621,7 +632,7 @@ class TimelineSession : public mmdm::Session {
     int world_frame() const { return world_frame_; }
     bool world_starts_over() const { return world_policy_.starts_over(); }
     const ExportWorldPolicy &world_policy() const { return world_policy_; }
-    std::uint64_t wanted_world_inputs_digest() const;
+    WantedWorldInputs wanted_world_inputs() const;
     WorldRebuildReason advance_world_policy(FrameIndex seed_frame);
     PhysicsWorldReadings world_readings() const;
     PhysicsReportBuilds physics_report_builds() const;

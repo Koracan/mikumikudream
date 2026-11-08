@@ -61,7 +61,7 @@ std::string builtin_profile_canonical_text(const PhysicsProfile &profile) {
     std::snprintf(
         buffer, sizeof(buffer),
         "mmdm.builtin.physics.profile/3\nname=%s\nversion=%s\nframe_rate=%.9g\nsubsteps.default=%d\n"
-        "gravity=%.9g,%.9g,%.9g\nsolver.iterations=%d\nsolver.split_impulse=%d\n"
+        "solver.iterations=%d\nsolver.split_impulse=%d\n"
         "solver.split_impulse_penetration_threshold=%.9g\nerp=%.9g\nerp2=%.9g\n"
         "sleeping.linear_threshold=%.9g\nsleeping.angular_threshold_deg=%.9g\n"
         "sleeping.disable_deactivation=%d\nadditional_damping.enabled=%d\n"
@@ -70,8 +70,7 @@ std::string builtin_profile_canonical_text(const PhysicsProfile &profile) {
         "joints.disable_collisions_between_linked_bodies=%d\n"
         "preroll.blend_steps=%d\npreroll.hold_steps=%d\n",
         profile.name.c_str(), profile.version.c_str(), static_cast<double>(profile.frame_rate), profile.substeps,
-        static_cast<double>(profile.gravity.x), static_cast<double>(profile.gravity.y),
-        static_cast<double>(profile.gravity.z), profile.solver.iterations, profile.solver.split_impulse ? 1 : 0,
+        profile.solver.iterations, profile.solver.split_impulse ? 1 : 0,
         static_cast<double>(profile.solver.split_impulse_penetration_threshold), static_cast<double>(profile.erp),
         static_cast<double>(profile.erp2), static_cast<double>(profile.sleeping.linear_threshold),
         static_cast<double>(profile.sleeping.angular_threshold_deg), profile.sleeping.disable_deactivation ? 1 : 0,
@@ -86,6 +85,5 @@ std::string builtin_profile_canonical_text(const PhysicsProfile &profile) {
 bool is_documented_builtin_profile_name(const std::string &name_or_path) {
     return name_or_path == "stable" || name_or_path == "builtin" || name_or_path == "builtin-mmd";
 }
-
 
 }

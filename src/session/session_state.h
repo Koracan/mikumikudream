@@ -72,6 +72,7 @@ enum class SessionCell {
     ProfileOrigin,
     Substeps,
     StepSeconds,
+    Gravity,
     Physics,
     Preview,
     Dirty,
@@ -176,6 +177,7 @@ struct SessionStateCells {
     std::string profile_origin;
     long long substeps = 0;
     double step_seconds = 0.0;
+    Vec3 gravity;
     bool physics = false;
     std::string preview;
     bool dirty = false;

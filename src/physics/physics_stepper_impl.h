@@ -11,7 +11,7 @@ namespace mmdm {
 
 class BulletPhysicsStepper final : public PhysicsStepper {
   public:
-    explicit BulletPhysicsStepper(const PhysicsProfile &profile);
+    BulletPhysicsStepper(const PhysicsProfile &profile, Vec3 gravity);
     ~BulletPhysicsStepper() override;
 
     void build_world(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
@@ -64,6 +64,9 @@ class BulletPhysicsStepper final : public PhysicsStepper {
     struct Impl;
     std::unique_ptr<Impl> impl_;
     PhysicsProfile profile_;
+    //   The gravity this world is built with: not a second copy of the document's cell, but the world input that
+    //   cell resolved into when the world was (last) built.
+    Vec3 gravity_;
     mutable PhysicsRunReport report_;
     double step_seconds_ = 0.0;
     int seed_preroll_blend_ = 0;

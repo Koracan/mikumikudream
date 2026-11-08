@@ -139,6 +139,8 @@ std::string cell_value(const SessionCellDecl &decl, const SessionState &state) {
         return json::integer(cells.substeps);
     case SessionCell::StepSeconds:
         return json::number(cells.step_seconds);
+    case SessionCell::Gravity:
+        return vec3_json(cells.gravity);
     case SessionCell::Physics:
         return flag(cells.physics);
     case SessionCell::Preview:
@@ -283,6 +285,7 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::ProfileOrigin, "profile_origin", SessionCellWhen::Always},
         {SessionCell::Substeps, "substeps", SessionCellWhen::Always},
         {SessionCell::StepSeconds, "step_seconds", SessionCellWhen::Always},
+        {SessionCell::Gravity, "gravity", SessionCellWhen::Always},
         {SessionCell::Physics, "physics", SessionCellWhen::Always},
         {SessionCell::Preview, "preview", SessionCellWhen::Always},
         {SessionCell::Dirty, "dirty", SessionCellWhen::Always},

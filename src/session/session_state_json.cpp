@@ -44,6 +44,7 @@ std::string session_state_json(const AppState &state, const std::string &surface
     cells.profile_origin = state.profile_origin;
     cells.substeps = state.substeps;
     cells.step_seconds = state.step_seconds;
+    cells.gravity = state.gravity;
     cells.physics = state.physics;
     cells.preview = state.preview;
     cells.render_device = state.render_device;

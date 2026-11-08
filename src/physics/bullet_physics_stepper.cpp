@@ -23,11 +23,13 @@
 namespace mmdm {
 
 std::uint64_t BulletPhysicsStepper::Impl::current_world_digest(const std::vector<PhysicsModelSource> &models,
-                                                               const PhysicsProfile &profile) const {
-    return physics_world_digest(resolve_physics_inputs(profile, substeps), models);
+                                                               const PhysicsProfile &profile,
+                                                               const Vec3 &gravity) const {
+    return physics_world_digest(resolve_physics_inputs(profile, substeps, gravity), models);
 }
 
-BulletPhysicsStepper::BulletPhysicsStepper(const PhysicsProfile &profile) : impl_(new Impl()), profile_(profile) {
+BulletPhysicsStepper::BulletPhysicsStepper(const PhysicsProfile &profile, Vec3 gravity)
+    : impl_(new Impl()), profile_(profile), gravity_(gravity) {
     impl_->substeps = profile_.substeps;
     step_seconds_ = profile_.step_seconds(impl_->substeps);
     report_.substeps = impl_->substeps;
@@ -63,7 +65,7 @@ PhysicsProfile BulletPhysicsStepper::seeded_profile() const {
 
 void BulletPhysicsStepper::inject_world_inputs(const PhysicsWorldInputSwap &swap) {
     if (swap.has_gravity)
-        profile_.gravity = swap.gravity;
+        gravity_ = swap.gravity;
     if (swap.has_profile_identity)
         profile_.name = swap.profile_identity;
 }
@@ -76,8 +78,8 @@ void BulletPhysicsStepper::build_world(const std::vector<PhysicsModelSource> &mo
     report_.substeps = impl_->substeps;
     report_.step_seconds = step_seconds_;
     impl_->seed_frame = seed_frame;
-    impl_->build(models, poses, seeded_profile(), report_);
-    impl_->built_digest = impl_->current_world_digest(models, seeded_profile());
+    impl_->build(models, poses, seeded_profile(), gravity_, report_);
+    impl_->built_digest = impl_->current_world_digest(models, seeded_profile(), gravity_);
     capture_bone_names(models);
     bone_report_dirty_ = true;
     bone_state_at_frame_end_ = false;
@@ -93,8 +95,9 @@ void BulletPhysicsStepper::perform_rebuild(const std::vector<PhysicsModelSource>
     report_.step_seconds = step_seconds_;
     impl_->steps = 0;
     impl_->seed_frame = seed_frame;
-    impl_->build(models, poses, seeded_profile(), report_);
-    impl_->built_digest = impl_->current_world_digest(models, seeded_profile());
+    gravity_ = note.wanted_gravity;
+    impl_->build(models, poses, seeded_profile(), gravity_, report_);
+    impl_->built_digest = impl_->current_world_digest(models, seeded_profile(), gravity_);
     capture_bone_names(models);
     bone_report_dirty_ = true;
     bone_state_at_frame_end_ = false;
@@ -462,7 +465,7 @@ PhysicsContactStats BulletPhysicsStepper::contacts() const {
     return stats;
 }
 
-std::unique_ptr<PhysicsStepper> make_bullet_physics_stepper(const PhysicsProfile &profile) {
-    return std::unique_ptr<PhysicsStepper>(new BulletPhysicsStepper(profile));
+std::unique_ptr<PhysicsStepper> make_bullet_physics_stepper(const PhysicsProfile &profile, Vec3 gravity) {
+    return std::unique_ptr<PhysicsStepper>(new BulletPhysicsStepper(profile, gravity));
 }
 }

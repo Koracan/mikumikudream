@@ -1,5 +1,6 @@
 //  机读行：这一趟把产品的求值器按帧走一遍（两个模型、每帧每模型都 FK 与蒙皮），把交出去的字节写成
 //  盘上的产物，并自报这一趟的线程、轮次、计数与警告序列。判据只读这些行与那些字节，不读 src/ 下的文本。
+#include "core/project_value.h"
 #include "core/value_doors.h"
 #include "eval/model_workers.h"
 #include "eval/skeleton_evaluator.h"
@@ -7,7 +8,7 @@
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
 #include "physics/physics_inputs.h"
-#include "core/physics_profile.h"
+#include "physics/physics_profile_load.h"
 #include "physics/physics_stepper_factory.h"
 
 #include <chrono>
@@ -119,8 +120,7 @@ int main(int argc, char **argv) {
             std::vector<mmdm::LoadWarning> motion_warnings;
             if (!mmdm::load_motion_file(inputs[at].motion, instance, loaded_motion, camera_motion, &motion_warnings,
                                         error)) {
-                std::fprintf(stderr, "[FAIL] cannot read motion '%s': %s\n", inputs[at].motion.c_str(),
-                             error.c_str());
+                std::fprintf(stderr, "[FAIL] cannot read motion '%s': %s\n", inputs[at].motion.c_str(), error.c_str());
                 return 2;
             }
             motions.push_back(mmdm::the_value_of_a_loaded_motion(loaded_motion));
@@ -146,12 +146,13 @@ int main(int argc, char **argv) {
                          loaded.errors.empty() ? "(no line)" : loaded.errors.front().c_str());
             return 2;
         }
+        const mmdm::Vec3 gravity = loaded.declares_gravity ? loaded.gravity : mmdm::kDefaultGravity;
         const mmdm::ResolvedPhysicsInputs resolved =
-            mmdm::resolve_physics_inputs(loaded.profile, loaded.profile.substeps);
+            mmdm::resolve_physics_inputs(loaded.profile, loaded.profile.substeps, gravity);
         substeps = resolved.substeps;
         step_seconds = resolved.step_seconds;
         profile_label = loaded.profile.name;
-        stepper = mmdm::make_bullet_physics_stepper(loaded.profile);
+        stepper = mmdm::make_bullet_physics_stepper(loaded.profile, gravity);
     }
 
     mmdm::SkeletonEvaluator evaluator(stepper.get(), substeps, profile_label, step_seconds);
@@ -219,29 +220,30 @@ int main(int argc, char **argv) {
     const std::vector<mmdm::SkeletonEvaluator::ModelUsage> &usage = evaluator.model_usage();
     const std::vector<mmdm::ModelEvaluation> &results = evaluator.results();
     for (std::size_t at = 0; at < model_count; at++) {
-        const mmdm::SkeletonEvaluator::ModelUsage row = at < usage.size() ? usage[at] : mmdm::SkeletonEvaluator::ModelUsage{};
+        const mmdm::SkeletonEvaluator::ModelUsage row =
+            at < usage.size() ? usage[at] : mmdm::SkeletonEvaluator::ModelUsage{};
         skins.push_back(std::to_string(row.skins));
         skinned_vertices.push_back(std::to_string(row.skinned_vertices));
         runtime_builds.push_back(std::to_string(row.runtime_builds));
         pose_serials.push_back(std::to_string(at < results.size() ? results[at].pose_serial : 0));
     }
 
-    std::printf("SHAPE label=%s frames=%lld start=%lld models=%zu bones=%s vertices=%s\n", label.c_str(), frames,
-                start, model_count, list_of(bone_cells).c_str(), list_of(vertex_cells).c_str());
+    std::printf("SHAPE label=%s frames=%lld start=%lld models=%zu bones=%s vertices=%s\n", label.c_str(), frames, start,
+                model_count, list_of(bone_cells).c_str(), list_of(vertex_cells).c_str());
     std::printf("ARM label=%s threads=%d resident=%d starts=%lld rounds=%lld jobs=%lld fk=%lld write_backs=%lld"
                 " after_physics=%lld skins=%s skinned_vertices=%s runtime_builds=%s pose_serials=%s\n",
                 label.c_str(), evaluator.model_threads(), evaluator.resident_model_threads(),
                 evaluator.model_thread_starts(), evaluator.model_rounds(), evaluator.model_jobs(),
-                evaluator.fk_passes(), evaluator.write_backs(),
-                evaluator.after_physics_passes(), list_of(skins).c_str(), list_of(skinned_vertices).c_str(),
-                list_of(runtime_builds).c_str(), list_of(pose_serials).c_str());
+                evaluator.fk_passes(), evaluator.write_backs(), evaluator.after_physics_passes(),
+                list_of(skins).c_str(), list_of(skinned_vertices).c_str(), list_of(runtime_builds).c_str(),
+                list_of(pose_serials).c_str());
     const std::vector<mmdm::EvalWarning> &warnings = evaluator.warnings();
     for (std::size_t at = 0; at < warnings.size(); at++) {
         std::printf("WARN label=%s index=%zu code=%s message=%s\n", label.c_str(), at, warnings[at].code.c_str(),
                     mmdm::json::quote(warnings[at].message).c_str());
     }
     std::printf("WARNINGS label=%s count=%zu\n", label.c_str(), warnings.size());
-    std::printf("BYTES label=%s bones_bytes=%zu skinned_bytes=%zu\n", label.c_str(),
-                bones.size() * sizeof(float), skinned.size() * sizeof(float));
+    std::printf("BYTES label=%s bones_bytes=%zu skinned_bytes=%zu\n", label.c_str(), bones.size() * sizeof(float),
+                skinned.size() * sizeof(float));
     return 0;
 }

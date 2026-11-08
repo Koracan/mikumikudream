@@ -33,7 +33,7 @@ btRigidBody *BulletPhysicsStepper::Impl::find_body(std::size_t model_index, int 
 }
 
 void BulletPhysicsStepper::Impl::build(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
-                                       const PhysicsProfile &profile, PhysicsRunReport &report) {
+                                       const PhysicsProfile &profile, const Vec3 &gravity, PhysicsRunReport &report) {
     snapshots.clear();
     body_rows_dirty = true;
     joint_rows_dirty = true;
@@ -43,7 +43,7 @@ void BulletPhysicsStepper::Impl::build(const std::vector<PhysicsModelSource> &mo
     solver = std::make_unique<btSequentialImpulseConstraintSolver>();
     world = std::make_unique<btDiscreteDynamicsWorld>(dispatcher.get(), broadphase.get(), solver.get(), config.get());
 
-    world->setGravity(to_bt(profile.gravity));
+    world->setGravity(to_bt(gravity));
 
     btContactSolverInfo &info = world->getSolverInfo();
     info.m_numIterations = profile.solver.iterations;

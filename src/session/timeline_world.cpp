@@ -75,7 +75,7 @@ bool the_same_frame_rerun_is_the_export_previews(WorldStartPoint start) { return
 ExportWorldPolicy::ExportWorldPolicy(WorldStartPoint start) : start_(start) {}
 
 WorldRebuildReason ExportWorldPolicy::rebuild_reason(const PhysicsStepper &stepper, FrameIndex target,
-                                                     std::uint64_t wanted_inputs_digest, bool *tail_rejected) const {
+                                                     const WantedWorldInputs &wanted, bool *tail_rejected) const {
     if (tail_rejected != nullptr && *tail_rejected) {
         *tail_rejected = false;
         return WorldRebuildReason::SnapshotMismatch;
@@ -84,7 +84,7 @@ WorldRebuildReason ExportWorldPolicy::rebuild_reason(const PhysicsStepper &stepp
     if (readings.world_frame < 0)
         return WorldRebuildReason::None;
     WorldRebuildReason reason = WorldRebuildReason::None;
-    if (wanted_inputs_digest != readings.built_inputs_digest) {
+    if (wanted.digest != readings.built_inputs_digest) {
         reason = WorldRebuildReason::InputsChanged;
     } else if (starts_over() && target < readings.world_frame) {
         reason = stepper.can_rewind_to(target) ? WorldRebuildReason::None : WorldRebuildReason::NoSnapshot;
@@ -95,16 +95,17 @@ WorldRebuildReason ExportWorldPolicy::rebuild_reason(const PhysicsStepper &stepp
     return reason;
 }
 
-WorldRebuildReason ExportWorldPolicy::apply(PhysicsStepper &stepper, FrameIndex target,
-                                            std::uint64_t wanted_inputs_digest, bool *tail_rejected) {
-    const WorldRebuildReason reason = rebuild_reason(stepper, target, wanted_inputs_digest, tail_rejected);
+WorldRebuildReason ExportWorldPolicy::apply(PhysicsStepper &stepper, FrameIndex target, const WantedWorldInputs &wanted,
+                                            bool *tail_rejected) {
+    const WorldRebuildReason reason = rebuild_reason(stepper, target, wanted, tail_rejected);
     if (reason == WorldRebuildReason::None)
         return reason;
     const PhysicsWorldReadings before = stepper.readings();
     PhysicsWorldRebuildNote note;
     note.previous_frame = before.world_frame;
     note.previous_inputs_digest = before.built_inputs_digest;
-    note.wanted_inputs_digest = wanted_inputs_digest;
+    note.wanted_inputs_digest = wanted.digest;
+    note.wanted_gravity = wanted.gravity;
     stepper.request_rebuild(target, note);
     return reason;
 }
@@ -118,12 +119,7 @@ void TimelineSession::apply_world_input_injection(FrameIndex frame) {
     if (inject_world_input_mode_ == "none")
         return;
     PhysicsWorldInputSwap swap;
-    if (inject_world_input_mode_ == "gravity") {
-        swap.has_gravity = true;
-        swap.gravity = world_profile_.gravity;
-        swap.gravity.y += 20.0f;
-        world_profile_.gravity = swap.gravity;
-    } else if (inject_world_input_mode_ == "profile-identity") {
+    if (inject_world_input_mode_ == "profile-identity") {
         swap.has_profile_identity = true;
         swap.profile_identity = world_profile_.name + "+injected";
         world_profile_.name = swap.profile_identity;
@@ -161,15 +157,13 @@ void TimelineSession::apply_world_snapshots() {
     owned_stepper_->set_world_snapshots(request_.world_snapshots && world_policy_.starts_over());
 }
 
-std::uint64_t TimelineSession::wanted_world_inputs_digest() const {
-    if (owned_stepper_ == nullptr)
-        return 0;
+WantedWorldInputs TimelineSession::wanted_world_inputs() const {
     PhysicsProfile seeded = world_profile_;
     const SeedPreroll seed = seed_preroll_for(world_policy_.start(), world_profile_);
     seeded.preroll.blend_steps = seed.blend_steps;
     seeded.preroll.hold_steps = seed.hold_steps;
-    return physics_world_digest(resolve_physics_inputs(seeded, request_.substeps),
-                                physics_model_sources_of(edit_, assets_));
+    const ResolvedPhysicsInputs inputs = resolve_physics_inputs(seeded, request_.substeps, edit_.project().gravity());
+    return WantedWorldInputs{physics_world_digest(inputs, physics_model_sources_of(edit_, assets_)), inputs.gravity};
 }
 
 PhysicsWorldReadings TimelineSession::world_readings() const {
@@ -200,8 +194,8 @@ WorldRebuildReason TimelineSession::advance_world_policy(FrameIndex seed_frame) 
         return WorldRebuildReason::None;
     apply_world_input_injection(seed_frame);
     apply_seed_preroll();
-    const WorldRebuildReason reason = world_policy_.apply(*owned_stepper_, seed_frame, wanted_world_inputs_digest(),
-                                                          &cache_.the_world_tail_was_rejected);
+    const WorldRebuildReason reason =
+        world_policy_.apply(*owned_stepper_, seed_frame, wanted_world_inputs(), &cache_.the_world_tail_was_rejected);
     if (reason != WorldRebuildReason::None)
         rebuild_requests_++;
     return reason;
@@ -308,7 +302,9 @@ PhysicsResetReadings TimelineSession::reset_physics() {
     PhysicsWorldRebuildNote note;
     note.previous_frame = before.world_frame;
     note.previous_inputs_digest = before.built_inputs_digest;
-    note.wanted_inputs_digest = wanted_world_inputs_digest();
+    const WantedWorldInputs wanted = wanted_world_inputs();
+    note.wanted_inputs_digest = wanted.digest;
+    note.wanted_gravity = wanted.gravity;
     owned_stepper_->request_rebuild(frame, note);
     readings.requests = true;
     rebuild_requests_++;

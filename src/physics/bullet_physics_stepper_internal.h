@@ -369,7 +369,7 @@ struct BulletPhysicsStepper::Impl {
     }
 
     void build(const std::vector<PhysicsModelSource> &models, const PoseSet &poses, const PhysicsProfile &profile,
-               PhysicsRunReport &report);
+               const Vec3 &gravity, PhysicsRunReport &report);
     void build_ground(PhysicsRunReport &report);
     void build_the_host_index();
     bool the_edit_reaches_the_world(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
@@ -406,8 +406,8 @@ struct BulletPhysicsStepper::Impl {
                            PhysicsRunReport &report) const;
     btRigidBody *find_body(std::size_t model_index, int rigid_body_index) const;
 
-    std::uint64_t current_world_digest(const std::vector<PhysicsModelSource> &models,
-                                       const PhysicsProfile &profile) const;
+    std::uint64_t current_world_digest(const std::vector<PhysicsModelSource> &models, const PhysicsProfile &profile,
+                                       const Vec3 &gravity) const;
 
     const btTransform &instance_of(std::size_t model) const {
         static const btTransform identity = btTransform::getIdentity();

@@ -12,6 +12,7 @@
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
 #include "physics/physics_inputs.h"
+#include "physics/physics_profile_load.h"
 #include "core/physics_profile.h"
 #include "physics/physics_stepper_factory.h"
 #include "report/manifest.h"
@@ -439,14 +440,18 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             " / end_live=" + std::to_string(project.end_live) +
             " (the two records are diagnostics only and must NOT overwrite the live value - two values side by side)");
     } else {
+        //   An empty document opens on the gravity the request names (one cell): a project file brings its own.
         EditDelta written;
-        take_the_edit(write_the_project(edit_,
-                                        the_project_with_the_timeline(
-                                            edit_.project(),
-                                            TimelineValue(static_cast<FrameIndex>(request_.start_frame), kTimelineFPS,
-                                                          request_.end_pinned, static_cast<FrameIndex>(end_frame))),
-                                        &written),
-                      written);
+        take_the_edit(
+            write_the_project(
+                edit_,
+                the_project_with_gravity(
+                    the_project_with_the_timeline(
+                        edit_.project(), TimelineValue(static_cast<FrameIndex>(request_.start_frame), kTimelineFPS,
+                                                       request_.end_pinned, static_cast<FrameIndex>(end_frame))),
+                    request_.gravity),
+                &written),
+            written);
     }
 
     std::string loaded_line = "[INFO] timeline: " + std::to_string(edit_.models()) + " model instance(s), frames ";
@@ -496,19 +501,36 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                 profile_sha_error +
                 "): without a digest there is no identity and the export would degrade into resolving by name once again - refused, no session is created.");
         }
-        const Vec3 held_gravity = edit_.project().gravity();
-        const Vec3 *gravity_override = from_project() ? &held_gravity : nullptr;
-        inputs = resolve_physics_inputs(loaded.profile, substeps, gravity_override);
-        meta_.gravity = inputs.gravity;
-        PhysicsProfile world_profile = loaded.profile;
-        world_profile.gravity = inputs.gravity;
-        if (!from_project()) {
+        //   The gravity the world runs on is the document's own cell. A profile file that declares one imports its
+        //   value into that cell, through the one write gate and one cell; the cell a project file brought is not
+        //   replaced (a load is another document).
+        Vec3 gravity = edit_.project().gravity();
+        std::string gravity_source = "project";
+        if (loaded.declares_gravity && !from_project()) {
+            gravity_source = "profile";
             EditDelta written;
-            take_the_edit(write_the_project(edit_, the_project_with_gravity(edit_.project(), inputs.gravity), &written),
-                          written);
+            EditData landed =
+                write_the_project(edit_, the_project_with_gravity(edit_.project(), loaded.gravity), &written);
+            if (written.project.before != written.project.after)
+                take_the_edit(std::move(landed), written);
+            gravity = loaded.gravity;
+            log_.push_back("[INFO] timeline: the gravity " + reading_text(loaded.gravity.x) + "/" +
+                           reading_text(loaded.gravity.y) + "/" + reading_text(loaded.gravity.z) +
+                           " comes from the"
+                           " profile file '" +
+                           loaded.profile.name +
+                           "': a profile imports a gravity into the"
+                           " document's own cell (one cell), and from there the world reads it");
+        } else if (loaded.declares_gravity) {
+            log_.push_back("[INFO] timeline: the profile '" + loaded.profile.name + "' declares the gravity " +
+                           reading_text(loaded.gravity.x) + "/" + reading_text(loaded.gravity.y) + "/" +
+                           reading_text(loaded.gravity.z) +
+                           ", but this session was opened from a project file: that document's own gravity cell is"
+                           " kept (a load is another document, not an import)");
         }
-        world_profile_ = world_profile;
-        owned_stepper_ = make_bullet_physics_stepper(world_profile);
+        inputs = resolve_physics_inputs(loaded.profile, substeps, gravity, gravity_source.c_str());
+        world_profile_ = loaded.profile;
+        owned_stepper_ = make_bullet_physics_stepper(world_profile_, inputs.gravity);
         apply_seed_preroll();
 
         meta_.substeps = inputs.substeps;
@@ -549,11 +571,11 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     if (const char *world_input = mmdm::environment("MMDM_TIMELINE_WORLD_INPUT_FROM_ENV");
         world_input != nullptr && std::strcmp(world_input, "") != 0) {
         inject_world_input_mode_ = world_input;
-        if (inject_world_input_mode_ != "none" && inject_world_input_mode_ != "gravity" &&
-            inject_world_input_mode_ != "profile-identity") {
+        if (inject_world_input_mode_ != "none" && inject_world_input_mode_ != "profile-identity") {
             return fail("$MMDM_TIMELINE_WORLD_INPUT_FROM_ENV='" + inject_world_input_mode_ +
-                        "' is not recognised: only 'none' / 'gravity' / 'profile-identity' are (a mistyped value "
-                        "must not be silently ignored)");
+                        "' is not recognised: only 'none' / 'profile-identity' are (a mistyped value must not be "
+                        "silently ignored). The gravity is not a world input an outside world can swap: it is the "
+                        "document's own cell, and changing it is an edit of that cell");
         }
         const char *frame_text = mmdm::environment("MMDM_TIMELINE_WORLD_INPUT_FROM_ENV_FRAME");
         char *parsed_end = nullptr;
@@ -955,6 +977,9 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
     request.substeps = 0;
     request.start_frame = request_.start_frame;
     request.end_frame = static_cast<int>(timeline_end());
+    //   The document this switch leaves behind is the one it was opened on: the fresh session starts from this
+    //   document's gravity cell and replaces it only when the new profile declares another one.
+    request.gravity = edit_.project().gravity();
     std::string fresh_error;
     TimelineSession fresh;
     if (!fresh.open(request, &fresh_error)) {
@@ -969,7 +994,6 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
     meta_.profile_origin = fresh.meta_.profile_origin;
     meta_.profile_handover = fresh.meta_.profile_handover;
     meta_.profile_sha256 = fresh.meta_.profile_sha256;
-    meta_.gravity = fresh.meta_.gravity;
     meta_.substeps = fresh.meta_.substeps;
     meta_.step_seconds = fresh.meta_.step_seconds;
     meta_.physics_advanced = fresh.meta_.physics_advanced;
@@ -977,20 +1001,28 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
     world_profile_ = fresh.world_profile_;
     evaluator_ = std::move(fresh.evaluator_);
     evaluator_->set_gesture_override(gesture_);
-    if (from_project()) {
-        const Vec3 held_gravity = edit_.project().gravity();
-        const ResolvedPhysicsInputs inputs = resolve_physics_inputs(world_profile_, request_.substeps, &held_gravity);
-        meta_.gravity = inputs.gravity;
-        world_profile_.gravity = inputs.gravity;
-    } else {
-        //   The profile's own gravity is a cell of the document, so replacing it is one step that one undo takes
-        //   back; a profile whose gravity is the one the document carries writes nothing and lands no step.
+    //   The fresh session landed on one gravity (the one its profile declares, or the one this document already
+    //   carried); that value is this document's cell from here on, so replacing it is one write gate, one cell and
+    //   one step -- and no step at all when it is the value the document carries. The world that was just moved in
+    //   runs on that same value: one undo moves the cell, and the world follows it on the next read.
+    const Vec3 landed_gravity = fresh.edit_.project().gravity();
+    bool the_gravity_landed = false;
+    {
         EditGesture gesture(undo_stack_, edit_, "switch-profile");
         EditDelta written;
-        EditData landed = write_the_project(edit_, the_project_with_gravity(edit_.project(), meta_.gravity), &written);
-        if (written.project.before != written.project.after)
+        EditData landed = write_the_project(edit_, the_project_with_gravity(edit_.project(), landed_gravity), &written);
+        the_gravity_landed = written.project.before != written.project.after;
+        if (the_gravity_landed)
             take_the_edit(std::move(landed), written);
     }
+    const std::string gravity_text =
+        reading_text(landed_gravity.x) + "/" + reading_text(landed_gravity.y) + "/" + reading_text(landed_gravity.z);
+    log_.push_back(the_gravity_landed
+                       ? "[INFO] timeline: the profile '" + meta_.profile + "' brought the gravity " + gravity_text +
+                             ": it was imported into the document's gravity cell (one cell, one step) and the world"
+                             " runs on that value from here"
+                       : "[INFO] timeline: the document's gravity stays " + gravity_text +
+                             " (this profile brought no other gravity): no cell moved and no step landed");
 
     begin_a_new_session_generation();
     evaluations_ = 0;
@@ -1013,8 +1045,9 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
         " model instance(s), their motions, their identities, the scene order and the selection were not touched;"
         " the undo stack stands at depth " +
         std::to_string(undo_stack_.depth()) + ", cursor " + std::to_string(undo_stack_.cursor()) +
-        " (the profile is the evaluator and the stepper, not the scene; only the gravity it resolves into is a cell"
-        " of the document, and that cell is one step when this profile carries another gravity)");
+        " (the profile is the evaluator and the stepper, not the scene; the gravity this profile declares is"
+        " imported into the document's gravity cell -- one cell, one step when it is not the one the document"
+        " already carried, and none when it is)");
     return true;
 }
 

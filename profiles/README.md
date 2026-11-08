@@ -16,7 +16,8 @@
 ④ 一定会发 `[WARN]`：结果只能由二进制解释，不能由仓库里的具名文件解释。
 
 profile 文件是**严格**的：`schema` 必须是 `mmdm.physics.profile/3`，下面每个字段都必须出现（缺一个就报错退出，
-不许静默吃默认值），未知的键会发 `[WARN]`（提示拼写错误）。字段名的拼写就是契约。
+不许静默吃默认值），未知的键会发 `[WARN]`（提示拼写错误）。字段名的拼写就是契约。唯一的例外是
+`gravity`：它不是档位的参数，而是**导入**（见下表），可以整格不写。
 
 格式升版是一次**声明的 breaking change**：`schema` 与 `version` 一起升，旧版文件被**点名拒绝**
 （退出码非 0，消息里写明这是旧版本、这个构建要新版），**没有迁移逻辑** —— 载荷只走加载器的相等比较，
@@ -28,7 +29,7 @@ profile 文件是**严格**的：`schema` 必须是 `mmdm.physics.profile/3`，�
 |---|---|---|---|
 | `frame_rate` | 无（我们自己算 dt） | — | 时间轴帧率，30fps（`docs/glossary/physics-time.md`）。dt = 1/(frame_rate × N) |
 | `substeps.default` / `substeps.allowed` | 无（我们自己算 dt） | — | 每帧子步数 N。每子步调 `stepSimulation(dt, 1, dt)`，dt = 1/(30N) |
-| `gravity` | `btDiscreteDynamicsWorld::setGravity` | `(0,-9.8,0)`（Bullet） | MMD 单位下是 `(0,-98,0)`（MMD 的 1 单位 ≈ 8cm，物理重力按它的单位写成 9.8×10） |
+| `gravity` | `btDiscreteDynamicsWorld::setGravity` | `(0,-9.8,0)`（Bullet） | **不是档位自己的参数**：重力是文档（工程文件）里那一格，MMD 单位下是 `(0,-98,0)`（1 单位 ≈ 8cm，按它的单位写成 9.8×10）。档位文件写了这一键，就是换到它时把这份设置导入文档那一格（一道写门、一格、一步；与文档已有那一格相同时不落步）；没写就是不动文档那一格，工程文件自带的那一格也从不被覆盖 |
 | `solver.iterations` | `btContactSolverInfo::m_numIterations` | `10` | 顺序冲量求解器的迭代次数 |
 | `solver.split_impulse` | `btContactSolverInfo::m_splitImpulse` | `false` | 分裂冲量：把「穿透修正」从速度里分出来，接触更稳、不会因为 Baumgarte 项弹跳 |
 | `solver.split_impulse_penetration_threshold` | `btContactSolverInfo::m_splitImpulsePenetrationThreshold` | `-0.02` | 只有穿透深度小于这个值才用分裂冲量 |
@@ -58,7 +59,7 @@ profile 文件是**严格**的：`schema` 必须是 `mmdm.physics.profile/3`，�
 
 ## 为什么 stable 这套参数
 
-- **gravity / frame_rate / substeps**：MMD 约定（-98 重力、30fps、N=2 即 dt=1/60，等于 MMD 自己的物理频率）。
+- **gravity / frame_rate / substeps**：MMD 约定（-98 重力——这一格属于文档，档位只是把它导进去、30fps、N=2 即 dt=1/60，等于 MMD 自己的物理频率）。
 - **additional_damping 打开、factor/阈值取引擎默认值**：MMD 的实现是「打开附加阻尼、数值吃引擎默认」；
   打开是必须的（引擎默认是关的），数值我们显式抄下来而不是藏在引擎里。
 - **sleeping = (0.01, 0.1°, 关掉休眠)**：与 saba/MMD 一致。关掉休眠后这两个阈值只在
