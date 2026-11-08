@@ -51,11 +51,6 @@ MotionValue the_motion_with(const MotionValue &motion, PersistentVector<BoneTrac
                        std::move(controller_tracks));
 }
 
-MotionValue the_motion_with_bones(const MotionValue &motion, PersistentVector<BoneTrackValue> bone_tracks) {
-    return the_motion_with(motion, std::move(bone_tracks), motion.morph_tracks(), motion.ik_tracks(),
-                           motion.controller_tracks());
-}
-
 MotionValue the_motion_with_morphs(const MotionValue &motion, PersistentVector<MorphTrackValue> morph_tracks) {
     return the_motion_with(motion, motion.bone_tracks(), std::move(morph_tracks), motion.ik_tracks(),
                            motion.controller_tracks());
@@ -86,28 +81,21 @@ EditData write_a_bone_key(const EditData &old, const BoneKeyWrite &write, EditDe
     const ModelValue *model = nullptr;
     if (!the_slot_of(old, write.model, &slot, &model, problem))
         return old;
-    const PersistentVector<BoneTrackValue> &tracks = model->motion().bone_tracks();
-    const std::size_t track_index =
-        the_track(tracks, [&](const BoneTrackValue &track) { return track.bone_name == write.bone; });
-    BoneTrackValue track = track_index < tracks.size() ? tracks.at(track_index) : BoneTrackValue{};
-    const bool track_created = track_index >= tracks.size();
-    const BoneKeyframe *held = track.keyframes.find(write.frame);
+    const MotionValue &motion = model->motion();
+    const BoneTrackValue *held_track = the_bone_track_named(motion, write.bone);
+    const bool track_created = held_track == nullptr;
+    const BoneKeyframe *held = held_track != nullptr ? held_track->keyframes.find(write.frame) : nullptr;
     const bool had_key = held != nullptr;
     BoneKeyframe before;
     if (had_key)
         before = *held;
-    if (write.has_key) {
-        track.bone_name = write.bone;
-        track.keyframes = track.keyframes.set(write.frame, write.key);
-    } else if (had_key) {
-        track.keyframes = track.keyframes.erase(write.frame, removed);
-    } else {
+    if (!write.has_key && !had_key) {
         refuse(problem, "bone '" + write.bone + "' has no key at frame " + std::to_string(write.frame) +
                             ", so there is nothing to delete");
         return old;
     }
-    const PersistentVector<BoneTrackValue> new_tracks =
-        track_created ? tracks.push_back(track) : tracks.set(track_index, track);
+    const MotionValue next =
+        the_motion_with_a_bone_key(motion, write.bone, write.frame, write.key, write.has_key, removed);
     if (out != nullptr) {
         *out = EditDelta{};
         out->kind = EditDeltaKind::BoneKey;
@@ -120,7 +108,7 @@ EditData write_a_bone_key(const EditData &old, const BoneKeyWrite &write, EditDe
         out->bone.before = before;
         out->bone.after = write.has_key ? write.key : BoneKeyframe{};
     }
-    return with_a_model(old, slot, the_model_with(*model, the_motion_with_bones(model->motion(), new_tracks)));
+    return with_a_model(old, slot, the_model_with(*model, next));
 }
 
 EditData write_a_morph_key(const EditData &old, const MorphKeyWrite &write, EditDelta *out, std::size_t *removed,

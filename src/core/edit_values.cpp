@@ -117,6 +117,53 @@ bool MotionValue::empty() const {
     return bone_tracks_.empty() && morph_tracks_.empty() && ik_tracks_.empty() && controller_tracks_.empty();
 }
 
+const BoneTrackValue *the_bone_track_named(const MotionValue &motion, const std::string &bone) {
+    const PersistentVector<BoneTrackValue> &tracks = motion.bone_tracks();
+    for (std::size_t at = 0; at < tracks.size(); at++) {
+        if (tracks.at(at).bone_name == bone)
+            return &tracks.at(at);
+    }
+    return nullptr;
+}
+
+MotionValue the_motion_with_that_bone_track(const MotionValue &motion, BoneTrackValue track) {
+    const PersistentVector<BoneTrackValue> &tracks = motion.bone_tracks();
+    PersistentVector<BoneTrackValue> grown = tracks;
+    bool replaced = false;
+    for (std::size_t at = 0; at < tracks.size(); at++) {
+        if (tracks.at(at).bone_name != track.bone_name)
+            continue;
+        grown = grown.set(at, track);
+        replaced = true;
+        break;
+    }
+    if (!replaced)
+        grown = grown.push_back(track);
+    return MotionValue(motion.target_model_name(), motion.preferred_fps(), motion.raw_model_name_field(), grown,
+                       motion.morph_tracks(), motion.ik_tracks(), motion.controller_tracks());
+}
+
+MotionValue the_motion_with_a_bone_key(const MotionValue &old, const std::string &bone, FrameIndex frame,
+                                       const BoneKeyframe &key, bool has_key, std::size_t *removed) {
+    if (removed != nullptr)
+        *removed = 0;
+    const BoneTrackValue *held = the_bone_track_named(old, bone);
+    if (!has_key) {
+        if (held == nullptr)
+            return old;
+        BoneTrackValue track = *held;
+        std::size_t gone = 0;
+        track.keyframes = track.keyframes.erase(frame, &gone);
+        if (removed != nullptr)
+            *removed = gone;
+        return gone == 0 ? old : the_motion_with_that_bone_track(old, std::move(track));
+    }
+    BoneTrackValue track = held != nullptr ? *held : BoneTrackValue{};
+    track.bone_name = bone;
+    track.keyframes = track.keyframes.set(frame, key);
+    return the_motion_with_that_bone_track(old, std::move(track));
+}
+
 CameraTrackValue::CameraTrackValue() { identity_ = compute(); }
 
 CameraTrackValue::CameraTrackValue(std::string source, PersistentKeyMap<CameraKeyframe> keys)

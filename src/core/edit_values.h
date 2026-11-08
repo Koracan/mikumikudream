@@ -96,6 +96,18 @@ class MotionValue {
     Identity identity_;
 };
 
+//   The bone track that names this bone; null when the motion carries none.
+const BoneTrackValue *the_bone_track_named(const MotionValue &motion, const std::string &bone);
+
+//   That bone track replaced, or appended when the motion carries none: a write never reorders another track.
+MotionValue the_motion_with_that_bone_track(const MotionValue &motion, BoneTrackValue track);
+
+//   One bone key written into a motion: the same old value and the same edit give the same value, and the old value
+//   keeps every byte it had. A frame the file repeated comes back as that frame's one record; removing a key a frame
+//   does not carry is not a write (the value comes back, and removed says nothing went).
+MotionValue the_motion_with_a_bone_key(const MotionValue &old, const std::string &bone, FrameIndex frame,
+                                       const BoneKeyframe &key, bool has_key, std::size_t *removed);
+
 //   The scene camera's track: its keys and the file they came from. One scene has one track.
 class CameraTrackValue {
   public:

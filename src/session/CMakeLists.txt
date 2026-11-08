@@ -37,6 +37,12 @@ target_link_libraries(same_frame_rerun_test PRIVATE mmdm_session)
 
 #  器械：把两份输入底下那个不可变 32 叉向量按边界尺寸走一遍，自报每一份的内容、身份，以及一次写重算了
 #  几个元素的字节（判据是 tests/test_408_the_persistent_vector_keeps_its_paths.py）。它不进包。
+#  器械：把一条骨键的写门当成函数走一遍（同一份旧值同一笔编辑造出同一份新值、旧值一个字节不变、同帧多条
+#  记录写一条留规范序、拒绝文本逐字不变），自报成机读行（判据是 tests/test_410_*.py）。它不进包。
+add_executable(bone_key_door_test "${CMAKE_SOURCE_DIR}/tests/test_410_the_bone_key_door_is_a_function.cpp")
+mmdm_apply_common_settings(bone_key_door_test)
+target_link_libraries(bone_key_door_test PRIVATE mmdm_session)
+
 add_executable(persistent_vector_paths_test "${CMAKE_SOURCE_DIR}/tests/test_408_the_persistent_vector_keeps_its_paths.cpp")
 mmdm_apply_common_settings(persistent_vector_paths_test)
 target_link_libraries(persistent_vector_paths_test PRIVATE mmdm_session)

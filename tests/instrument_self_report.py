@@ -69,6 +69,7 @@ TAG_VECTOR = "VECTOR"
 TAG_KEYMAP = "KEYMAP"
 TAG_KEYNEAR = "KEYNEAR"
 TAG_KEYWALK = "KEYWALK"
+TAG_BONEKEY = "BONEKEY"
 
 VISIBILITY_TOKENS = ("visible", "internal")
 WHEN_TOKENS = ("Always", "WhenEvidenceIsNamed", "WhenAppearanceIsNamed",
@@ -86,11 +87,12 @@ COUNT_CELLS = ("version", "lines", "declarations", "params", "impl", "fk", "writ
                "step", "assemblies", "site_width", "site_height", "width", "height",
                "session_before", "session_after",
                "size", "mismatches", "rehashed", "old_mismatches",
-               "keys", "hashed", "copied", "made", "removed", "probes", "order_mismatches", "near_mismatches")
+               "keys", "hashed", "copied", "made", "removed", "probes", "order_mismatches", "near_mismatches",
+              "tracks", "at_records")
 FLAG_CELLS = ("readonly", "required", "ok",
               "advanced", "same_frame", "edit_unchanged", "on_cursor",
               "watch_is_the_picture", "scope_wrote", "scope_one_call", "scope_writing_half", "refusal_agrees",
-              "recovered", "same")
+              "recovered", "same", "unchanged")
 ONE_OF_CELLS = {"visibility": VISIBILITY_TOKENS, "when": WHEN_TOKENS, "kind": KIND_TOKENS}
 ROW_CELLS = {
     TAG_INSTRUMENT: ("version", "lines"),
@@ -124,6 +126,8 @@ ROW_CELLS = {
     TAG_KEYNEAR: ("case", "frame", "before", "after", "first", "before_value", "after_value", "first_value",
                   "mismatches"),
     TAG_KEYWALK: ("case", "keys", "order_mismatches", "probes", "near_mismatches"),
+    TAG_BONEKEY: ("case", "identity", "old_identity", "again_identity", "unchanged", "removed", "tracks", "keys",
+                  "at_records", "key_frames", "problem"),
 }
 
 
@@ -281,6 +285,9 @@ class Reading(object):
 
     def keywalks(self):
         return self.rows(TAG_KEYWALK)
+
+    def bonekeys(self):
+        return self.rows(TAG_BONEKEY)
 
     def params(self, operator=None):
         rows = self.rows(TAG_PARAM)
