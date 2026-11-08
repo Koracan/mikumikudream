@@ -43,14 +43,6 @@ template <class Track, class Matches> std::size_t the_track(const PersistentVect
     return tracks.size();
 }
 
-template <class Key> std::size_t the_key_at(const PersistentVector<Key> &keys, FrameIndex frame) {
-    for (std::size_t i = 0; i < keys.size(); i++) {
-        if (keys.at(i).frame == frame)
-            return i;
-    }
-    return keys.size();
-}
-
 MotionValue the_motion_with(const MotionValue &motion, PersistentVector<BoneTrackValue> bone_tracks,
                             PersistentVector<MorphTrackValue> morph_tracks, PersistentVector<IkTrackValue> ik_tracks,
                             PersistentVector<ControllerTrackValue> controller_tracks) {
@@ -96,16 +88,16 @@ EditData write_a_bone_key(const EditData &old, const BoneKeyWrite &write, EditDe
         the_track(tracks, [&](const BoneTrackValue &track) { return track.bone_name == write.bone; });
     BoneTrackValue track = track_index < tracks.size() ? tracks.at(track_index) : BoneTrackValue{};
     const bool track_created = track_index >= tracks.size();
-    const std::size_t key_index = the_key_at(track.keyframes, write.frame);
-    const bool had_key = key_index < track.keyframes.size();
+    const BoneKeyframe *held = track.keyframes.find(write.frame);
+    const bool had_key = held != nullptr;
     BoneKeyframe before;
     if (had_key)
-        before = track.keyframes.at(key_index);
+        before = *held;
     if (write.has_key) {
         track.bone_name = write.bone;
-        track.keyframes = had_key ? track.keyframes.set(key_index, write.key) : track.keyframes.push_back(write.key);
+        track.keyframes = track.keyframes.set(write.frame, write.key);
     } else if (had_key) {
-        track.keyframes = track.keyframes.erase(key_index);
+        track.keyframes = track.keyframes.erase(write.frame);
     } else {
         refuse(problem, "bone '" + write.bone + "' has no key at frame " + std::to_string(write.frame) +
                             ", so there is nothing to delete");
@@ -138,16 +130,16 @@ EditData write_a_morph_key(const EditData &old, const MorphKeyWrite &write, Edit
         the_track(tracks, [&](const MorphTrackValue &track) { return track.morph_name == write.morph; });
     MorphTrackValue track = track_index < tracks.size() ? tracks.at(track_index) : MorphTrackValue{};
     const bool track_created = track_index >= tracks.size();
-    const std::size_t key_index = the_key_at(track.keyframes, write.frame);
-    const bool had_key = key_index < track.keyframes.size();
+    const MorphKeyframe *held = track.keyframes.find(write.frame);
+    const bool had_key = held != nullptr;
     MorphKeyframe before;
     if (had_key)
-        before = track.keyframes.at(key_index);
+        before = *held;
     if (write.has_key) {
         track.morph_name = write.morph;
-        track.keyframes = had_key ? track.keyframes.set(key_index, write.key) : track.keyframes.push_back(write.key);
+        track.keyframes = track.keyframes.set(write.frame, write.key);
     } else if (had_key) {
-        track.keyframes = track.keyframes.erase(key_index);
+        track.keyframes = track.keyframes.erase(write.frame);
     } else {
         refuse(problem, "morph '" + write.morph + "' has no key at frame " + std::to_string(write.frame) +
                             ", so there is nothing to delete");
@@ -180,16 +172,16 @@ EditData write_an_ik_switch(const EditData &old, const IkSwitchWrite &write, Edi
         the_track(tracks, [&](const IkTrackValue &track) { return track.bone_name == write.bone; });
     IkTrackValue track = track_index < tracks.size() ? tracks.at(track_index) : IkTrackValue{};
     const bool track_created = track_index >= tracks.size();
-    const std::size_t key_index = the_key_at(track.keyframes, write.frame);
-    const bool had_key = key_index < track.keyframes.size();
+    const IkKeyframe *held = track.keyframes.find(write.frame);
+    const bool had_key = held != nullptr;
     IkKeyframe before;
     if (had_key)
-        before = track.keyframes.at(key_index);
+        before = *held;
     if (write.has_key) {
         track.bone_name = write.bone;
-        track.keyframes = had_key ? track.keyframes.set(key_index, write.key) : track.keyframes.push_back(write.key);
+        track.keyframes = track.keyframes.set(write.frame, write.key);
     } else if (had_key) {
-        track.keyframes = track.keyframes.erase(key_index);
+        track.keyframes = track.keyframes.erase(write.frame);
     } else {
         refuse(problem, "bone '" + write.bone + "' has no IK switch at frame " + std::to_string(write.frame) +
                             ", so there is nothing to delete");
@@ -239,19 +231,18 @@ EditData write_a_controller_key(const EditData &old, const ControllerKeyWrite &w
     delta.parent_bone_after = write.parent_bone;
     delta.rest_after = write.rest;
     if (write.frame >= 0) {
-        const std::size_t key_index = the_key_at(track.keyframes, write.frame);
-        const bool had_key = key_index < track.keyframes.size();
+        const ControllerKeyframe *held = track.keyframes.find(write.frame);
+        const bool had_key = held != nullptr;
         delta.frame = write.frame;
         delta.had_key = had_key;
         delta.has_key = write.has_key;
         if (had_key)
-            delta.before = track.keyframes.at(key_index);
+            delta.before = *held;
         if (write.has_key) {
-            track.keyframes =
-                had_key ? track.keyframes.set(key_index, write.key) : track.keyframes.push_back(write.key);
+            track.keyframes = track.keyframes.set(write.frame, write.key);
             delta.after = write.key;
         } else if (had_key) {
-            track.keyframes = track.keyframes.erase(key_index);
+            track.keyframes = track.keyframes.erase(write.frame);
         } else {
             refuse(problem, "controller '" + write.name + "' has no key at frame " + std::to_string(write.frame) +
                                 ", so there is nothing to delete");
@@ -327,17 +318,17 @@ EditData write_the_profile(const EditData &old, const PhysicsProfile &profile, E
 }
 
 EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, EditDelta *out, std::string *problem) {
-    const PersistentVector<CameraKeyframe> &keys = old.camera_keys();
-    const std::size_t at = the_key_at(keys, write.frame);
-    const bool had_key = at < keys.size();
+    const PersistentKeyMap<CameraKeyframe> &keys = old.camera_keys();
+    const CameraKeyframe *held = keys.find(write.frame);
+    const bool had_key = held != nullptr;
     CameraKeyframe before;
     if (had_key)
-        before = keys.at(at);
-    PersistentVector<CameraKeyframe> next = keys;
+        before = *held;
+    PersistentKeyMap<CameraKeyframe> next = keys;
     if (write.has_key)
-        next = had_key ? keys.set(at, write.key) : keys.push_back(write.key);
+        next = keys.set(write.frame, write.key);
     else if (had_key)
-        next = keys.erase(at);
+        next = keys.erase(write.frame);
     else {
         refuse(problem, "the camera track has no key at frame " + std::to_string(write.frame) +
                             ", so there is nothing to delete");
@@ -347,7 +338,14 @@ EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, Ed
         *out = EditDelta{};
         out->kind = EditDeltaKind::CameraKey;
         out->camera.frame = write.frame;
-        out->camera.index = at;
+        //   The ordinal position on the track: the project file writes the keys in track order, so an undo record
+        //   names the place the key stood, and a frame-keyed map answers it by counting the keys before it.
+        std::size_t ordinal = 0;
+        keys.for_each([&](const CameraKeyframe &key) {
+            if (key.frame < write.frame)
+                ordinal++;
+        });
+        out->camera.index = ordinal;
         out->camera.had_key = had_key;
         out->camera.has_key = write.has_key;
         out->camera.before = before;

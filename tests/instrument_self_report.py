@@ -66,6 +66,7 @@ TAG_PICTURE = "PICTURE"
 TAG_READERS = "READERS"
 TAG_PROJECT = "PROJECT"
 TAG_VECTOR = "VECTOR"
+TAG_KEYMAP = "KEYMAP"
 
 VISIBILITY_TOKENS = ("visible", "internal")
 WHEN_TOKENS = ("Always", "WhenEvidenceIsNamed", "WhenAppearanceIsNamed",
@@ -82,7 +83,8 @@ COUNT_CELLS = ("version", "lines", "declarations", "params", "impl", "fk", "writ
                "implementations", "depth_after", "generation_before", "generation_after", "gestures", "scopes_told",
                "step", "assemblies", "site_width", "site_height", "width", "height",
                "session_before", "session_after",
-               "size", "mismatches", "rehashed", "old_mismatches")
+               "size", "mismatches", "rehashed", "old_mismatches",
+               "keys", "hashed", "copied", "made")
 FLAG_CELLS = ("readonly", "required", "ok",
               "advanced", "same_frame", "edit_unchanged", "on_cursor",
               "watch_is_the_picture", "scope_wrote", "scope_one_call", "scope_writing_half", "refusal_agrees",
@@ -115,6 +117,7 @@ ROW_CELLS = {
                   "project_after", "status"),
     TAG_VECTOR: ("case", "size", "identity", "mismatches", "rehashed", "old_identity", "old_mismatches",
                  "other_identity"),
+    TAG_KEYMAP: ("case", "keys", "identity", "hashed", "copied", "made", "mismatches", "other_identity"),
 }
 
 
@@ -263,6 +266,9 @@ class Reading(object):
 
     def vectors(self):
         return self.rows(TAG_VECTOR)
+
+    def keymaps(self):
+        return self.rows(TAG_KEYMAP)
 
     def params(self, operator=None):
         rows = self.rows(TAG_PARAM)

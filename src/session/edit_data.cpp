@@ -21,6 +21,22 @@ void write_unknown(CanonicalBytes &out, const std::vector<ProjectUnknownMember> 
         out.text(member.text);
 }
 
+//   Canonical order inside one track: frame ascending, and two records at one frame decided by the record they came
+//   from (a key an edit wrote carries no record, and comes after the ones a file carried). The same keys therefore
+//   give the same value however they were reached.
+template <class Key> bool the_canonical_order(const Key &a, const Key &b) {
+    if (a.frame != b.frame)
+        return a.frame < b.frame;
+    const bool a_from_a_file = a.file_record >= 0;
+    const bool b_from_a_file = b.file_record >= 0;
+    if (a_from_a_file != b_from_a_file)
+        return a_from_a_file;
+    return a.file_record < b.file_record;
+}
+
+//   The keys that carry no record of their own are ordered by frame alone.
+template <class Key> bool the_frame_order(const Key &a, const Key &b) { return a.frame < b.frame; }
+
 void write_objects(CanonicalBytes &out, const std::vector<SceneObject> &objects) {
     out.size(objects.size());
     for (const SceneObject &object : objects) {
@@ -151,7 +167,7 @@ bool MotionValue::empty() const {
 
 CameraTrackValue::CameraTrackValue() { identity_ = compute(); }
 
-CameraTrackValue::CameraTrackValue(std::string source, PersistentVector<CameraKeyframe> keys)
+CameraTrackValue::CameraTrackValue(std::string source, PersistentKeyMap<CameraKeyframe> keys)
     : source_(std::move(source)), keys_(std::move(keys)) {
     identity_ = compute();
 }
@@ -327,24 +343,25 @@ ModelValue model_value_of(const ModelInstance &instance, const GraphValue &graph
     std::vector<BoneTrackValue> bone_tracks;
     bone_tracks.reserve(instance.motion.bone_tracks.size());
     for (const BoneTrack &track : instance.motion.bone_tracks)
-        bone_tracks.push_back(
-            BoneTrackValue{track.bone_name, PersistentVector<BoneKeyframe>::from_a_sequence(track.keyframes)});
+        bone_tracks.push_back(BoneTrackValue{track.bone_name, PersistentKeyMap<BoneKeyframe>::from_a_sequence(
+                                                                  track.keyframes, the_canonical_order<BoneKeyframe>)});
     std::vector<MorphTrackValue> morph_tracks;
     morph_tracks.reserve(instance.motion.morph_tracks.size());
     for (const MorphTrack &track : instance.motion.morph_tracks)
-        morph_tracks.push_back(
-            MorphTrackValue{track.morph_name, PersistentVector<MorphKeyframe>::from_a_sequence(track.keyframes)});
+        morph_tracks.push_back(MorphTrackValue{
+            track.morph_name,
+            PersistentKeyMap<MorphKeyframe>::from_a_sequence(track.keyframes, the_canonical_order<MorphKeyframe>)});
     std::vector<IkTrackValue> ik_tracks;
     ik_tracks.reserve(instance.motion.ik_tracks.size());
     for (const IkTrack &track : instance.motion.ik_tracks)
-        ik_tracks.push_back(
-            IkTrackValue{track.bone_name, PersistentVector<IkKeyframe>::from_a_sequence(track.keyframes)});
+        ik_tracks.push_back(IkTrackValue{track.bone_name, PersistentKeyMap<IkKeyframe>::from_a_sequence(
+                                                              track.keyframes, the_frame_order<IkKeyframe>)});
     std::vector<ControllerTrackValue> controller_tracks;
     controller_tracks.reserve(instance.motion.controller_tracks.size());
     for (const ControllerTrack &track : instance.motion.controller_tracks)
-        controller_tracks.push_back(
-            ControllerTrackValue{track.name, track.parent_bone, track.rest,
-                                 PersistentVector<ControllerKeyframe>::from_a_sequence(track.keyframes)});
+        controller_tracks.push_back(ControllerTrackValue{track.name, track.parent_bone, track.rest,
+                                                         PersistentKeyMap<ControllerKeyframe>::from_a_sequence(
+                                                             track.keyframes, the_frame_order<ControllerKeyframe>)});
     MotionValue motion(instance.motion.target_model_name, instance.motion.preferred_fps,
                        instance.motion.raw_model_name_field,
                        PersistentVector<BoneTrackValue>::from_a_sequence(bone_tracks),
@@ -379,8 +396,9 @@ EditData from_the_scene(const Scene &scene, const ProjectDocument &project, cons
     const ProjectValue document(timeline, identity_cursor, project.gravity, project.objects, project.viewport,
                                 project.session, project.unknown, project.transform_unknown, project.timeline_unknown,
                                 project.scene_unknown);
-    const CameraTrackValue camera_track(facts.camera_source,
-                                        PersistentVector<CameraKeyframe>::from_a_sequence(scene.camera_keyframes));
+    const CameraTrackValue camera_track(
+        facts.camera_source,
+        PersistentKeyMap<CameraKeyframe>::from_a_sequence(scene.camera_keyframes, the_frame_order<CameraKeyframe>));
     return EditData(PersistentVector<ModelValue>::from_a_sequence(slots), PersistentVector<int>::from_a_sequence(order),
                     camera_track, facts.profile, document);
 }

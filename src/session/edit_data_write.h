@@ -119,7 +119,7 @@ EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, Ed
                             std::string *problem = nullptr);
 
 struct CameraTrackWrite {
-    PersistentVector<CameraKeyframe> keys;
+    PersistentKeyMap<CameraKeyframe> keys;
 };
 EditData write_the_camera_track(const EditData &old, const CameraTrackWrite &write, EditDelta *out);
 

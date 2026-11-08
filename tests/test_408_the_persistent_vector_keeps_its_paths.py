@@ -42,11 +42,20 @@ LEAF = 32
 BOUNDARIES = (0, 1, 2, 31, 32, 33, 63, 64, 65, 1023, 1024, 1025, 32768, 32769)
 
 
+_READING = []
+
+
+def the_reading():
+    if not _READING:
+        _READING.append(instrument.read(UNIT, hint=UNIT_HINT))
+    return _READING[0]
+
+
 class TheVectorKeepsItsPaths(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.reading = instrument.read(UNIT, hint=UNIT_HINT)
+        cls.reading = the_reading()
         cls.rows = {row["case"]: row for row in cls.reading.vectors()}
 
     def row(self, name):
@@ -129,5 +138,79 @@ class TheVectorKeepsItsPaths(unittest.TestCase):
         self.assertEqual(row["size"], 100000)
 
 
+class TheKeyMapKeepsItsCost(unittest.TestCase):
+    """The frame-keyed map the key lists are made of: one key costs one path, whatever the track holds."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.reading = the_reading()
+        cls.rows = {row["case"]: row for row in cls.reading.keymaps()}
+
+    def row(self, name):
+        self.assertIn(name, self.rows, "the instrument printed no key map case named %r (it printed %s)"
+                      % (name, sorted(self.rows)))
+        return self.rows[name]
+
+    def test_every_case_matches_its_mirror(self):
+        for name, row in sorted(self.rows.items()):
+            self.assertEqual(row["mismatches"], 0,
+                             "key map case %r read back %d key(s) that are not what was written"
+                             % (name, row["mismatches"]))
+
+    def test_a_write_costs_one_path(self):
+        row = self.row("set-100000")
+        self.assertEqual(row["keys"], 100000)
+        # 一个叶最多三十二个键：一次写重算的是那一个叶的元素字节，不是十万个。
+        self.assertLessEqual(row["hashed"], LEAF,
+                             "one write into a 100000 key track hashed %d element(s) again" % row["hashed"])
+        self.assertLessEqual(row["copied"], LEAF,
+                             "one write into a 100000 key track copied %d element(s)" % row["copied"])
+        self.assertNotEqual(row["identity"], row["other_identity"],
+                            "the write left the identity where it was, so the content did not reach the root")
+
+    def test_a_delete_costs_the_same_at_every_length(self):
+        big = self.row("erase-100000")
+        small = self.row("erase-32")
+        for cell in ("hashed", "copied", "made"):
+            self.assertEqual(big[cell], small[cell],
+                             "one delete out of 100000 keys costs %s=%d and one out of 32 costs %d: the cost still"
+                             " grows with the track" % (cell, big[cell], small[cell]))
+        self.assertLessEqual(big["hashed"], LEAF, "one delete hashed %d element(s) again" % big["hashed"])
+        self.assertLessEqual(big["copied"], LEAF,
+                             "one delete copied %d element(s): a delete still moves elements" % big["copied"])
+
+    def test_the_sweep_costs_one_leaf_per_delete(self):
+        row = self.row("erase-20000-across-200-tracks")
+        self.assertEqual(row["keys"], 0, "the sweep left %d key(s) behind" % row["keys"])
+        deletes = 20000
+        self.assertLessEqual(row["copied"], deletes * LEAF,
+                             "twenty thousand deletes copied %d element(s): more than one leaf each"
+                             % row["copied"])
+        self.assertLessEqual(row["hashed"], deletes * LEAF,
+                             "twenty thousand deletes hashed %d element(s): more than one leaf each" % row["hashed"])
+        self.assertGreater(row["copied"], 0)
+
+    def test_a_delete_that_names_no_key_is_not_a_write(self):
+        row = self.row("erase-absent")
+        self.assertEqual(row["identity"], row["other_identity"],
+                         "deleting a frame that carries no key moved the value")
+        self.assertEqual((row["hashed"], row["copied"], row["made"]), (0, 0, 0),
+                         "deleting a frame that carries no key touched %d/%d/%d element(s)"
+                         % (row["hashed"], row["copied"], row["made"]))
+
+    def test_the_same_keys_are_one_value(self):
+        row = self.row("two-roads")
+        self.assertEqual(row["identity"], row["other_identity"],
+                         "the same hundred thousand keys written in the other order are two different values")
+        empty = self.row("empty")
+        erased = self.row("empty-reached-by-a-delete")
+        self.assertEqual(empty["identity"], erased["identity"],
+                         "the empty map reached by deleting the last key is not the empty map")
+        far = self.row("far-apart")
+        self.assertEqual(far["keys"], 2, "two keys a million frames apart are %d keys" % far["keys"])
+
+
+
 if __name__ == "__main__":
     unittest.main()
+

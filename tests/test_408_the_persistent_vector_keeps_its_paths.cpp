@@ -1,10 +1,13 @@
 // Machine-readable lines: one line per case, one fact per cell. The judge reads these lines only.
 //
-// This instrument exercises the immutable 32-way vector the two inputs are built out of. It reports, per case,
-// the element sequence against a std::vector mirror, the identity the container made for that content, and how
-// many element bytes one write had to hash again.
+// This instrument exercises the two containers the two inputs are built out of: the immutable 32-way vector (the
+// model list and the track list) and the immutable frame-keyed map (one track's keys). Per case it reports the
+// content against a std::vector mirror, the identity the container made for that content, and what one write or
+// one delete costs in elements touched, so a cost that grows with the length shows up as a number.
+#include "session/persistent_key_map.h"
 #include "session/persistent_vector.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -111,7 +114,6 @@ void the_writes() {
     const std::vector<Counted> before = the_numbers(size);
     const Vector vector = Vector::from_a_sequence(before);
 
-    // One element in the middle of a 100000 element sequence: one leaf is written again, not the sequence.
     std::vector<Counted> mirror = before;
     const std::size_t middle = size / 2;
     mirror[middle] = Counted{-1};
@@ -127,7 +129,6 @@ void the_writes() {
     set.old_mismatches = mismatches_against(vector, before);
     keep(set);
 
-    // Writing the value that is already there is the same value: the identity does not move.
     g_element_writes = 0;
     const Vector same_again = after_set.set(middle, Counted{-1});
     Case same;
@@ -140,7 +141,6 @@ void the_writes() {
     same.other_identity = after_set.identity().hex();
     keep(same);
 
-    // Appending one element past a tree whose last leaf is full.
     std::vector<Counted> longer = mirror;
     longer.push_back(Counted{12345});
     g_element_writes = 0;
@@ -155,7 +155,8 @@ void the_writes() {
     push.old_mismatches = mismatches_against(after_set, mirror);
     keep(push);
 
-    // Removing one element: every later element moves down one, so this one is the expensive write.
+    // The dense vector's red arm: deleting one element moves every later one, so this reading is the length of the
+    // track. The frame-keyed map's delete below is the same measurement on the container the key lists use.
     std::vector<Counted> removed = longer;
     removed.erase(removed.begin() + static_cast<std::ptrdiff_t>(middle));
     g_element_writes = 0;
@@ -170,7 +171,6 @@ void the_writes() {
     erase.old_mismatches = mismatches_against(after_push, longer);
     keep(erase);
 
-    // The first and the last element of a sequence, and every size around a branch boundary.
     for (std::size_t at : {std::size_t(0), std::size_t(31), std::size_t(32), std::size_t(33)}) {
         std::vector<Counted> small_mirror = the_numbers(at + 1);
         const Vector small = Vector::from_a_sequence(small_mirror);
@@ -199,7 +199,6 @@ void the_writes() {
         keep(gone);
     }
 
-    // Same content, two roads: the identity is the content, not the shape the writes left behind.
     const std::vector<Counted> one_road = the_numbers(40);
     const Vector pushed_one_road = built_by_pushing(one_road);
     const Vector written_back = Vector::from_a_sequence(the_numbers(41)).erase(40).set(39, one_road[39]);
@@ -210,7 +209,6 @@ void the_writes() {
     two_roads.other_identity = written_back.identity().hex();
     keep(two_roads);
 
-    // Order is content.
     const Vector forwards = Vector::from_a_sequence({Counted{1}, Counted{2}});
     const Vector backwards = Vector::from_a_sequence({Counted{2}, Counted{1}});
     Case order;
@@ -220,7 +218,6 @@ void the_writes() {
     order.other_identity = backwards.identity().hex();
     keep(order);
 
-    // The empty sequence is one value, however it was reached.
     const Vector emptied = Vector::from_a_sequence({Counted{9}}).erase(0);
     const Vector nothing;
     Case empty;
@@ -232,10 +229,187 @@ void the_writes() {
 }
 
 }
+// ---------------------------------------------------------------------------------------------------------------
+// The frame-keyed map the key lists are made of. Same shape of reading: content against a mirror, the identity the
+// container made, and what one write and one delete cost in elements touched, so a cost that grows with the track
+// length shows up as a number.
+namespace {
+
+long long g_hashed = 0;
+long long g_copied = 0;
+long long g_made = 0;
+
+struct Keyed {
+    long long value = 0;
+    mmdm::FrameIndex frame = 0;
+
+    Keyed() { g_made++; }
+    Keyed(const Keyed &other) : value(other.value), frame(other.frame) { g_copied++; }
+    Keyed &operator=(const Keyed &other) {
+        value = other.value;
+        frame = other.frame;
+        return *this;
+    }
+    ~Keyed() = default;
+};
+
+Keyed a_key(mmdm::FrameIndex frame, long long value) {
+    Keyed key;
+    key.frame = frame;
+    key.value = value;
+    return key;
+}
+
+struct KeyedBytes {
+    static void write(session::CanonicalBytes &out, const Keyed &value) {
+        g_hashed++;
+        out.i64(value.value);
+    }
+};
+
+using KeyMap = session::PersistentKeyMap<Keyed, KeyedBytes>;
+
+bool by_frame(const Keyed &a, const Keyed &b) { return a.frame < b.frame; }
+
+std::vector<Keyed> the_keys(std::size_t count) {
+    std::vector<Keyed> out;
+    out.reserve(count);
+    for (std::size_t i = 0; i < count; i++)
+        out.push_back(a_key(static_cast<mmdm::FrameIndex>(i), static_cast<long long>(i) * 3 + 1));
+    return out;
+}
+
+long long mismatches_against(const KeyMap &map, const std::vector<Keyed> &mirror) {
+    long long bad = 0;
+    for (const Keyed &key : mirror) {
+        const Keyed *held = map.find(key.frame);
+        if (held == nullptr || held->value != key.value)
+            bad++;
+    }
+    const std::vector<Keyed> ascending = map.to_a_sequence();
+    if (ascending.size() != mirror.size())
+        return bad + 1;
+    for (std::size_t i = 0; i < ascending.size(); i++) {
+        if (ascending[i].frame != mirror[i].frame || ascending[i].value != mirror[i].value)
+            bad++;
+    }
+    return bad;
+}
+
+struct Cost {
+    long long hashed = 0;
+    long long copied = 0;
+    long long made = 0;
+};
+
+void reset_the_counters() {
+    g_hashed = 0;
+    g_copied = 0;
+    g_made = 0;
+}
+
+Cost the_counters() { return Cost{g_hashed, g_copied, g_made}; }
+
+void keep_map(const char *name, std::size_t keys, const KeyMap &map, long long mismatches, Cost cost,
+              const std::string &other_identity = "-") {
+    char line[512];
+    std::snprintf(line, sizeof(line),
+                  "KEYMAP case=%s keys=%zu identity=%s hashed=%lld copied=%lld made=%lld mismatches=%lld"
+                  " other_identity=%s cells=8",
+                  name, keys, map.identity().hex().c_str(), cost.hashed, cost.copied, cost.made, mismatches,
+                  other_identity.c_str());
+    g_lines.push_back(line);
+}
+
+void the_key_map() {
+    const KeyMap nothing;
+    KeyMap emptied = nothing.set(7, a_key(7, 99));
+    reset_the_counters();
+    emptied = emptied.erase(7);
+    const Cost emptied_cost = the_counters();
+    keep_map("empty", nothing.size(), nothing, 0, Cost{});
+    keep_map("empty-reached-by-a-delete", emptied.size(), emptied, 0, emptied_cost, nothing.identity().hex());
+
+    reset_the_counters();
+    const KeyMap far = nothing.set(0, a_key(0, 1)).set(1000000, a_key(1000000, 2));
+    keep_map("far-apart", far.size(), far, mismatches_against(far, {a_key(0, 1), a_key(1000000, 2)}),
+             the_counters());
+
+    std::vector<Keyed> boundary;
+    for (mmdm::FrameIndex frame : {30, 31, 32, 33})
+        boundary.push_back(a_key(frame, static_cast<long long>(frame) * 10));
+    const KeyMap around = KeyMap::from_a_sequence(boundary, by_frame);
+    keep_map("around-a-branch", around.size(), around, mismatches_against(around, boundary), Cost{});
+
+    const std::vector<Keyed> many = the_keys(100000);
+    const KeyMap big = KeyMap::from_a_sequence(many, by_frame);
+    std::vector<Keyed> written_mirror = many;
+    written_mirror[50000] = a_key(many[50000].frame, -1);
+    reset_the_counters();
+    const KeyMap big_written = big.set(many[50000].frame, written_mirror[50000]);
+    const Cost big_write = the_counters();
+    keep_map("set-100000", big_written.size(), big_written, mismatches_against(big_written, written_mirror),
+             big_write, big.identity().hex());
+
+    const std::vector<Keyed> thirty_two = the_keys(32);
+    const KeyMap small = KeyMap::from_a_sequence(thirty_two, by_frame);
+    std::vector<Keyed> small_mirror = thirty_two;
+    small_mirror[16] = a_key(16, -1);
+    reset_the_counters();
+    const KeyMap small_written = small.set(16, small_mirror[16]);
+    const Cost small_write = the_counters();
+    keep_map("set-32", small_written.size(), small_written, mismatches_against(small_written, small_mirror),
+             small_write, small.identity().hex());
+
+    std::vector<Keyed> deleted_mirror = many;
+    deleted_mirror.erase(deleted_mirror.begin() + 50000);
+    reset_the_counters();
+    const KeyMap big_erased = big.erase(many[50000].frame);
+    const Cost big_erase = the_counters();
+    keep_map("erase-100000", big_erased.size(), big_erased, mismatches_against(big_erased, deleted_mirror),
+             big_erase, big.identity().hex());
+
+    std::vector<Keyed> small_deleted = thirty_two;
+    small_deleted.erase(small_deleted.begin() + 16);
+    reset_the_counters();
+    const KeyMap small_erased = small.erase(16);
+    const Cost small_erase = the_counters();
+    keep_map("erase-32", small_erased.size(), small_erased, mismatches_against(small_erased, small_deleted),
+             small_erase, small.identity().hex());
+
+    reset_the_counters();
+    const KeyMap untouched = big.erase(999999999);
+    keep_map("erase-absent", untouched.size(), untouched, 0, the_counters(), big.identity().hex());
+
+    const std::vector<Keyed> thousand = the_keys(1000);
+    const KeyMap forwards = KeyMap::from_a_sequence(thousand, by_frame);
+    std::vector<Keyed> backwards = thousand;
+    std::reverse(backwards.begin(), backwards.end());
+    const KeyMap from_backwards = KeyMap::from_a_sequence(backwards, by_frame);
+    keep_map("two-roads", from_backwards.size(), from_backwards, mismatches_against(from_backwards, thousand),
+             Cost{}, forwards.identity().hex());
+
+    std::vector<KeyMap> tracks;
+    for (std::size_t track = 0; track < 200; track++)
+        tracks.push_back(KeyMap::from_a_sequence(the_keys(100), by_frame));
+    reset_the_counters();
+    for (KeyMap &track : tracks) {
+        for (std::size_t key = 0; key < 100; key++)
+            track = track.erase(static_cast<mmdm::FrameIndex>(key));
+    }
+    const Cost sweep = the_counters();
+    std::size_t left = 0;
+    for (const KeyMap &track : tracks)
+        left += track.size();
+    keep_map("erase-20000-across-200-tracks", left, KeyMap(), 0, sweep);
+}
+
+}
 
 int main() {
     the_boundaries();
     the_writes();
+    the_key_map();
     std::printf("INSTRUMENT version=1 lines=%zu cells=2\n", g_lines.size());
     for (const std::string &line : g_lines)
         std::printf("%s\n", line.c_str());

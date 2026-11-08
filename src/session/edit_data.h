@@ -3,6 +3,7 @@
 #include "core/scene.h"
 #include "physics/physics_profile.h"
 #include "session/merkle.h"
+#include "session/persistent_key_map.h"
 #include "session/persistent_vector.h"
 #include "session/project_file.h"
 
@@ -37,21 +38,21 @@ template <> struct VectorElementBytes<CameraKeyframe> {
 
 struct BoneTrackValue {
     std::string bone_name;
-    PersistentVector<BoneKeyframe> keyframes;
+    PersistentKeyMap<BoneKeyframe> keyframes;
 };
 struct MorphTrackValue {
     std::string morph_name;
-    PersistentVector<MorphKeyframe> keyframes;
+    PersistentKeyMap<MorphKeyframe> keyframes;
 };
 struct IkTrackValue {
     std::string bone_name;
-    PersistentVector<IkKeyframe> keyframes;
+    PersistentKeyMap<IkKeyframe> keyframes;
 };
 struct ControllerTrackValue {
     std::string name;
     std::string parent_bone;
     Vec3 rest;
-    PersistentVector<ControllerKeyframe> keyframes;
+    PersistentKeyMap<ControllerKeyframe> keyframes;
 };
 template <> struct VectorElementBytes<BoneTrackValue> {
     static void write(CanonicalBytes &out, const BoneTrackValue &value);
@@ -103,17 +104,17 @@ class MotionValue {
 class CameraTrackValue {
   public:
     CameraTrackValue();
-    CameraTrackValue(std::string source, PersistentVector<CameraKeyframe> keys);
+    CameraTrackValue(std::string source, PersistentKeyMap<CameraKeyframe> keys);
 
     const Identity &identity() const { return identity_; }
     const std::string &source() const { return source_; }
-    const PersistentVector<CameraKeyframe> &keys() const { return keys_; }
+    const PersistentKeyMap<CameraKeyframe> &keys() const { return keys_; }
 
   private:
     Identity compute() const;
 
     std::string source_;
-    PersistentVector<CameraKeyframe> keys_;
+    PersistentKeyMap<CameraKeyframe> keys_;
     Identity identity_;
 };
 
@@ -287,7 +288,7 @@ class EditData {
     const ModelValue *model_at(std::size_t position) const;
     const MotionValue *motion_of(std::size_t position) const;
     const GraphValue *graph_of(std::size_t position) const;
-    const PersistentVector<CameraKeyframe> &camera_keys() const { return camera_track_.keys(); }
+    const PersistentKeyMap<CameraKeyframe> &camera_keys() const { return camera_track_.keys(); }
     const std::string &camera_source() const { return camera_track_.source(); }
     const PhysicsProfile &profile() const { return profile_; }
     const Identity &profile_identity() const { return profile_identity_; }
