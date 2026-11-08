@@ -216,8 +216,7 @@ BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const ModelAsset
         if (locate_controller(asset.skeleton, motion, track.name).kind != ControllerKind::Controller)
             return;
         Vec3 position;
-        if (!controller_world_position(model_index, asset, motion, evaluation, frame, candidate, track.name,
-                                      &position))
+        if (!controller_world_position(model_index, asset, motion, evaluation, frame, candidate, track.name, &position))
             return;
         BoneOverlayControllerFacts one;
         one.name = track.name;
@@ -337,9 +336,8 @@ CameraGazePick pick_the_camera_gaze(const CameraParameters &view_camera, const V
 }
 
 PickResult pick_bone(std::size_t model_index, const ModelAsset &asset, const MotionValue &motion,
-                     const ModelEvaluation &eval,
-                     const CameraParameters &camera, int width, int height, float px, float py, FrameIndex frame,
-                     const GestureOverride &candidate) {
+                     const ModelEvaluation &eval, const CameraParameters &camera, int width, int height, float px,
+                     float py, FrameIndex frame, const GestureOverride &candidate) {
     PickResult result;
     result.px = px;
     result.py = py;

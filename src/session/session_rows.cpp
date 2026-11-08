@@ -108,8 +108,7 @@ OperatorResult run_model_usage(ReadingContext &ticket, const Params &params, con
     AppSession &session = the_session(ticket);
     const TimelineSession &timeline = session.timeline_session();
     std::vector<std::string> notes;
-    const std::vector<ModelUsageRow> rows =
-        model_usage_rows(timeline.evaluator(), timeline.model_identities(), &notes);
+    const std::vector<ModelUsageRow> rows = model_usage_rows(timeline.evaluator(), timeline.model_identities(), &notes);
     const ModelUsageTotals totals = model_usage_totals(timeline.evaluator());
     SessionModelUsage row_cells;
     row_cells.rows = model_usage_rebuild_json(rows);

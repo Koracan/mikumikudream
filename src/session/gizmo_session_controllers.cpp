@@ -108,8 +108,8 @@ bool GizmoSession::controller_position(const std::string &name, Vec3 *out) const
     const ModelEvaluation *evaluated = the_model_pose(poses);
     if (model.asset == nullptr || evaluated == nullptr)
         return false;
-    return controller_world_position(model_index(), *model.asset, model.value->motion(), *evaluated, static_cast<FrameIndex>(request_.frame),
-                                     timeline().gesture_override(), name, out);
+    return controller_world_position(model_index(), *model.asset, model.value->motion(), *evaluated,
+                                     static_cast<FrameIndex>(request_.frame), timeline().gesture_override(), name, out);
 }
 
 bool GizmoSession::begin_controller_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOpResult *result) {

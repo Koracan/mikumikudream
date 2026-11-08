@@ -458,9 +458,8 @@ std::size_t ViewportAssembly::vertex_buffer_writes_on_a_held_buffer() const {
 
 std::string ViewportBatchIdentity::text() const {
     return "frame:" + std::to_string(frame) + "/start:" + std::to_string(start_frame) + "/preview:" + preview +
-           "/pose:" + std::to_string(sequence) + "/edit:" + edit_version +
-           "/instances:" + std::to_string(instances) + "/vertices:" + std::to_string(vertices) +
-           "/indices:" + std::to_string(indices) +
+           "/pose:" + std::to_string(sequence) + "/edit:" + edit_version + "/instances:" + std::to_string(instances) +
+           "/vertices:" + std::to_string(vertices) + "/indices:" + std::to_string(indices) +
            "/poses:" + (instance_poses.empty() ? std::string("-") : instance_poses);
 }
 
@@ -525,8 +524,8 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
         std::string motion_error;
         Motion loaded_motion;
         std::vector<LoadWarning> motion_warnings;
-        if (!load_motion_file(request.motion_path, model, loaded_motion, camera_motion, &motion_warnings,
-                              motion_error, &motion_stats)) {
+        if (!load_motion_file(request.motion_path, model, loaded_motion, camera_motion, &motion_warnings, motion_error,
+                              &motion_stats)) {
             scene.error = "[FAIL] viewport: cannot read motion '" + request.motion_path + "':" + motion_error;
             return scene;
         }
@@ -648,9 +647,9 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     scene.bone_matrix_sha256 = sha256_of_the_bone_stream(scene);
 
     //   这一条路径的镜头轨在一份动作里面：读它的那一处读的是一张按帧号排好的表，于是这里先把它摆成那一张表。
-    const SceneCamera scene_camera = scene_camera_at(
-        PersistentVector<CameraKeyframe>::from_a_sequence(camera_motion.camera_keyframes), camera_source,
-        static_cast<FrameIndex>(request.frame));
+    const SceneCamera scene_camera =
+        scene_camera_at(PersistentVector<CameraKeyframe>::from_a_sequence(camera_motion.camera_keyframes),
+                        camera_source, static_cast<FrameIndex>(request.frame));
     if (!scene_camera.from_track) {
         scene.log.push_back(
             "[WARN] viewport: this motion has NOT ONE camera key, so the viewport uses the VMD camera KEY DEFAULTS"
@@ -1061,8 +1060,8 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
             "- the camera_source field and this line both say so.");
     }
     scene.identity =
-        identity_of(scene, session.preview_text(), session.evaluator().pose_serial(),
-                    session.edit().identity().hex()).text();
+        identity_of(scene, session.preview_text(), session.evaluator().pose_serial(), session.edit().identity().hex())
+            .text();
     scene.log.push_back("[INFO] viewport(session): the CURRENT evaluation of session frame " +
                         std::to_string(request.frame) + " of the session (" + std::to_string(instance_count) +
                         " model instance(s)); the strips and the identity come from the same assembly implementation"

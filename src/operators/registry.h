@@ -193,16 +193,13 @@ class OperatorAnswer {
     bool typed() const { return shape_ != AnswerShape::None; }
 
   private:
-    OperatorAnswer(AnswerShape the_shape, std::shared_ptr<const session::AppState> state,
-                   std::shared_ptr<const session::RowModel> rows, std::shared_ptr<const SwitchCells> switches,
-                   std::shared_ptr<const session::AppGizmoReading> handles,
-                   std::shared_ptr<const session::AppTimeline> timeline,
-                   std::shared_ptr<const session::AppProperties> properties,
-                   std::shared_ptr<const session::AppStatus> status,
-                   std::shared_ptr<const session::AppAppearance> appearance,
-                   std::shared_ptr<const session::AppDigest> digest,
-                   std::shared_ptr<const session::AppExportProgressReport> export_progress,
-                   std::function<std::string()> text)
+    OperatorAnswer(
+        AnswerShape the_shape, std::shared_ptr<const session::AppState> state,
+        std::shared_ptr<const session::RowModel> rows, std::shared_ptr<const SwitchCells> switches,
+        std::shared_ptr<const session::AppGizmoReading> handles, std::shared_ptr<const session::AppTimeline> timeline,
+        std::shared_ptr<const session::AppProperties> properties, std::shared_ptr<const session::AppStatus> status,
+        std::shared_ptr<const session::AppAppearance> appearance, std::shared_ptr<const session::AppDigest> digest,
+        std::shared_ptr<const session::AppExportProgressReport> export_progress, std::function<std::string()> text)
         : shape_(the_shape), state_(std::move(state)), rows_(std::move(rows)), switches_(std::move(switches)),
           handles_(std::move(handles)), timeline_(std::move(timeline)), properties_(std::move(properties)),
           status_(std::move(status)), appearance_(std::move(appearance)), digest_(std::move(digest)),

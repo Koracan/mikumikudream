@@ -96,8 +96,8 @@ bool GestureValue::holds() const {
 
 View::View() { identity_ = compute(); }
 
-View::View(FrameIndex cursor, Selection selection, GestureValue gesture, std::string preview,
-           DisplaySwitches display, bool attached, EditorCamera editor_camera)
+View::View(FrameIndex cursor, Selection selection, GestureValue gesture, std::string preview, DisplaySwitches display,
+           bool attached, EditorCamera editor_camera)
     : cursor_(cursor), selection_(std::move(selection)), gesture_(std::move(gesture)), preview_(std::move(preview)),
       display_(display), attached_(attached), editor_camera_(editor_camera) {
     identity_ = compute();
