@@ -25,7 +25,7 @@ struct BoneKeyWrite {
     BoneKeyframe key;
 };
 EditData write_a_bone_key(const EditData &old, const BoneKeyWrite &write, EditDelta *out,
-                          std::string *problem = nullptr);
+                          std::size_t *removed = nullptr, std::string *problem = nullptr);
 
 struct MorphKeyWrite {
     std::size_t model = 0;
@@ -35,7 +35,7 @@ struct MorphKeyWrite {
     MorphKeyframe key;
 };
 EditData write_a_morph_key(const EditData &old, const MorphKeyWrite &write, EditDelta *out,
-                           std::string *problem = nullptr);
+                           std::size_t *removed = nullptr, std::string *problem = nullptr);
 
 struct ControllerKeyWrite {
     std::size_t model = 0;
@@ -51,7 +51,7 @@ struct ControllerKeyWrite {
     ControllerKeyframe key;
 };
 EditData write_a_controller_key(const EditData &old, const ControllerKeyWrite &write, EditDelta *out,
-                                std::string *problem = nullptr);
+                                std::size_t *removed = nullptr, std::string *problem = nullptr);
 
 struct IkSwitchWrite {
     std::size_t model = 0;
@@ -61,7 +61,7 @@ struct IkSwitchWrite {
     IkKeyframe key;
 };
 EditData write_an_ik_switch(const EditData &old, const IkSwitchWrite &write, EditDelta *out,
-                            std::string *problem = nullptr);
+                            std::size_t *removed = nullptr, std::string *problem = nullptr);
 
 //   A whole action loaded from a file. The file it came from goes into the model's record in the same write: it
 //   is the same fact.
@@ -116,7 +116,7 @@ struct CameraKeyWrite {
     CameraKeyframe key;
 };
 EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, EditDelta *out,
-                            std::string *problem = nullptr);
+                            std::size_t *removed = nullptr, std::string *problem = nullptr);
 
 struct CameraTrackWrite {
     PersistentKeyMap<CameraKeyframe> keys;

@@ -84,7 +84,7 @@ COUNT_CELLS = ("version", "lines", "declarations", "params", "impl", "fk", "writ
                "step", "assemblies", "site_width", "site_height", "width", "height",
                "session_before", "session_after",
                "size", "mismatches", "rehashed", "old_mismatches",
-               "keys", "hashed", "copied", "made")
+               "keys", "hashed", "copied", "made", "removed")
 FLAG_CELLS = ("readonly", "required", "ok",
               "advanced", "same_frame", "edit_unchanged", "on_cursor",
               "watch_is_the_picture", "scope_wrote", "scope_one_call", "scope_writing_half", "refusal_agrees",
@@ -117,7 +117,8 @@ ROW_CELLS = {
                   "project_after", "status"),
     TAG_VECTOR: ("case", "size", "identity", "mismatches", "rehashed", "old_identity", "old_mismatches",
                  "other_identity"),
-    TAG_KEYMAP: ("case", "keys", "identity", "hashed", "copied", "made", "mismatches", "other_identity"),
+    TAG_KEYMAP: ("case", "keys", "identity", "hashed", "copied", "made", "mismatches", "removed",
+                 "other_identity"),
 }
 
 

@@ -78,7 +78,10 @@ ModelValue the_model_with(const ModelValue &model, MotionValue motion) {
 
 }
 
-EditData write_a_bone_key(const EditData &old, const BoneKeyWrite &write, EditDelta *out, std::string *problem) {
+EditData write_a_bone_key(const EditData &old, const BoneKeyWrite &write, EditDelta *out, std::size_t *removed,
+                          std::string *problem) {
+    if (removed != nullptr)
+        *removed = 0;
     std::size_t slot = 0;
     const ModelValue *model = nullptr;
     if (!the_slot_of(old, write.model, &slot, &model, problem))
@@ -97,7 +100,7 @@ EditData write_a_bone_key(const EditData &old, const BoneKeyWrite &write, EditDe
         track.bone_name = write.bone;
         track.keyframes = track.keyframes.set(write.frame, write.key);
     } else if (had_key) {
-        track.keyframes = track.keyframes.erase(write.frame);
+        track.keyframes = track.keyframes.erase(write.frame, removed);
     } else {
         refuse(problem, "bone '" + write.bone + "' has no key at frame " + std::to_string(write.frame) +
                             ", so there is nothing to delete");
@@ -120,7 +123,10 @@ EditData write_a_bone_key(const EditData &old, const BoneKeyWrite &write, EditDe
     return with_a_model(old, slot, the_model_with(*model, the_motion_with_bones(model->motion(), new_tracks)));
 }
 
-EditData write_a_morph_key(const EditData &old, const MorphKeyWrite &write, EditDelta *out, std::string *problem) {
+EditData write_a_morph_key(const EditData &old, const MorphKeyWrite &write, EditDelta *out, std::size_t *removed,
+                           std::string *problem) {
+    if (removed != nullptr)
+        *removed = 0;
     std::size_t slot = 0;
     const ModelValue *model = nullptr;
     if (!the_slot_of(old, write.model, &slot, &model, problem))
@@ -139,7 +145,7 @@ EditData write_a_morph_key(const EditData &old, const MorphKeyWrite &write, Edit
         track.morph_name = write.morph;
         track.keyframes = track.keyframes.set(write.frame, write.key);
     } else if (had_key) {
-        track.keyframes = track.keyframes.erase(write.frame);
+        track.keyframes = track.keyframes.erase(write.frame, removed);
     } else {
         refuse(problem, "morph '" + write.morph + "' has no key at frame " + std::to_string(write.frame) +
                             ", so there is nothing to delete");
@@ -162,7 +168,10 @@ EditData write_a_morph_key(const EditData &old, const MorphKeyWrite &write, Edit
     return with_a_model(old, slot, the_model_with(*model, the_motion_with_morphs(model->motion(), new_tracks)));
 }
 
-EditData write_an_ik_switch(const EditData &old, const IkSwitchWrite &write, EditDelta *out, std::string *problem) {
+EditData write_an_ik_switch(const EditData &old, const IkSwitchWrite &write, EditDelta *out, std::size_t *removed,
+                            std::string *problem) {
+    if (removed != nullptr)
+        *removed = 0;
     std::size_t slot = 0;
     const ModelValue *model = nullptr;
     if (!the_slot_of(old, write.model, &slot, &model, problem))
@@ -181,7 +190,7 @@ EditData write_an_ik_switch(const EditData &old, const IkSwitchWrite &write, Edi
         track.bone_name = write.bone;
         track.keyframes = track.keyframes.set(write.frame, write.key);
     } else if (had_key) {
-        track.keyframes = track.keyframes.erase(write.frame);
+        track.keyframes = track.keyframes.erase(write.frame, removed);
     } else {
         refuse(problem, "bone '" + write.bone + "' has no IK switch at frame " + std::to_string(write.frame) +
                             ", so there is nothing to delete");
@@ -205,7 +214,9 @@ EditData write_an_ik_switch(const EditData &old, const IkSwitchWrite &write, Edi
 }
 
 EditData write_a_controller_key(const EditData &old, const ControllerKeyWrite &write, EditDelta *out,
-                                std::string *problem) {
+                                std::size_t *removed, std::string *problem) {
+    if (removed != nullptr)
+        *removed = 0;
     std::size_t slot = 0;
     const ModelValue *model = nullptr;
     if (!the_slot_of(old, write.model, &slot, &model, problem))
@@ -242,7 +253,7 @@ EditData write_a_controller_key(const EditData &old, const ControllerKeyWrite &w
             track.keyframes = track.keyframes.set(write.frame, write.key);
             delta.after = write.key;
         } else if (had_key) {
-            track.keyframes = track.keyframes.erase(write.frame);
+            track.keyframes = track.keyframes.erase(write.frame, removed);
         } else {
             refuse(problem, "controller '" + write.name + "' has no key at frame " + std::to_string(write.frame) +
                                 ", so there is nothing to delete");
@@ -317,7 +328,10 @@ EditData write_the_profile(const EditData &old, const PhysicsProfile &profile, E
                     old.project());
 }
 
-EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, EditDelta *out, std::string *problem) {
+EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, EditDelta *out, std::size_t *removed,
+                            std::string *problem) {
+    if (removed != nullptr)
+        *removed = 0;
     const PersistentKeyMap<CameraKeyframe> &keys = old.camera_keys();
     const CameraKeyframe *held = keys.find(write.frame);
     const bool had_key = held != nullptr;
@@ -328,7 +342,7 @@ EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, Ed
     if (write.has_key)
         next = keys.set(write.frame, write.key);
     else if (had_key)
-        next = keys.erase(write.frame);
+        next = keys.erase(write.frame, removed);
     else {
         refuse(problem, "the camera track has no key at frame " + std::to_string(write.frame) +
                             ", so there is nothing to delete");

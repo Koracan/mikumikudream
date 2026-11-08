@@ -242,21 +242,24 @@ long long g_made = 0;
 struct Keyed {
     long long value = 0;
     mmdm::FrameIndex frame = 0;
+    int record = -1;
 
     Keyed() { g_made++; }
-    Keyed(const Keyed &other) : value(other.value), frame(other.frame) { g_copied++; }
+    Keyed(const Keyed &other) : value(other.value), frame(other.frame), record(other.record) { g_copied++; }
     Keyed &operator=(const Keyed &other) {
         value = other.value;
         frame = other.frame;
+        record = other.record;
         return *this;
     }
     ~Keyed() = default;
 };
 
-Keyed a_key(mmdm::FrameIndex frame, long long value) {
+Keyed a_key(mmdm::FrameIndex frame, long long value, int record = -1) {
     Keyed key;
     key.frame = frame;
     key.value = value;
+    key.record = record;
     return key;
 }
 
@@ -264,12 +267,23 @@ struct KeyedBytes {
     static void write(session::CanonicalBytes &out, const Keyed &value) {
         g_hashed++;
         out.i64(value.value);
+        out.i64(value.record);
     }
 };
 
 using KeyMap = session::PersistentKeyMap<Keyed, KeyedBytes>;
 
-bool by_frame(const Keyed &a, const Keyed &b) { return a.frame < b.frame; }
+//   The canonical order a track's records are kept in: frame ascending, and two records at one frame decided by the
+//   record they came from (a record an edit wrote carries none and comes after the ones a file carried).
+bool by_frame(const Keyed &a, const Keyed &b) {
+    if (a.frame != b.frame)
+        return a.frame < b.frame;
+    const bool a_from_a_file = a.record >= 0;
+    const bool b_from_a_file = b.record >= 0;
+    if (a_from_a_file != b_from_a_file)
+        return a_from_a_file;
+    return a.record < b.record;
+}
 
 std::vector<Keyed> the_keys(std::size_t count) {
     std::vector<Keyed> out;
@@ -311,13 +325,13 @@ void reset_the_counters() {
 Cost the_counters() { return Cost{g_hashed, g_copied, g_made}; }
 
 void keep_map(const char *name, std::size_t keys, const KeyMap &map, long long mismatches, Cost cost,
-              const std::string &other_identity = "-") {
+              const std::string &other_identity = "-", std::size_t removed = 0) {
     char line[512];
     std::snprintf(line, sizeof(line),
                   "KEYMAP case=%s keys=%zu identity=%s hashed=%lld copied=%lld made=%lld mismatches=%lld"
-                  " other_identity=%s cells=8",
+                  " removed=%zu other_identity=%s cells=9",
                   name, keys, map.identity().hex().c_str(), cost.hashed, cost.copied, cost.made, mismatches,
-                  other_identity.c_str());
+                  removed, other_identity.c_str());
     g_lines.push_back(line);
 }
 
@@ -389,6 +403,42 @@ void the_key_map() {
     keep_map("two-roads", from_backwards.size(), from_backwards, mismatches_against(from_backwards, thousand),
              Cost{}, forwards.identity().hex());
 
+    // A frame a file repeated keeps every record it carried, in canonical order; a write replaces that frame's
+    // records with the one it writes, and a delete takes them all and says how many went.
+    std::vector<Keyed> repeated;
+    repeated.push_back(a_key(10, 5, 2));
+    repeated.push_back(a_key(10, 7, 0));
+    repeated.push_back(a_key(10, 9, 1));
+    repeated.push_back(a_key(11, 11, 0));
+    repeated.push_back(a_key(12, 13, 0));
+    const KeyMap with_a_group = KeyMap::from_a_sequence(repeated, by_frame);
+    const std::vector<Keyed> canonical = {a_key(10, 7, 0), a_key(10, 9, 1), a_key(10, 5, 2), a_key(11, 11, 0),
+                                          a_key(12, 13, 0)};
+    long long group_bad = 0;
+    if (with_a_group.count_at(10) != 3 || with_a_group.find(10) == nullptr || with_a_group.find(10)->value != 7)
+        group_bad++;
+    const std::vector<Keyed> group_order = with_a_group.to_a_sequence();
+    if (group_order.size() != canonical.size())
+        group_bad++;
+    for (std::size_t i = 0; i < group_order.size() && i < canonical.size(); i++) {
+        if (group_order[i].frame != canonical[i].frame || group_order[i].record != canonical[i].record)
+            group_bad++;
+    }
+    keep_map("repeated-frame", with_a_group.size(), with_a_group, group_bad, Cost{});
+
+    const KeyMap group_written = with_a_group.set(10, a_key(10, 21));
+    long long written_bad = with_a_group.count_at(10) == 3 ? 0 : 1;
+    if (group_written.size() != 3 || group_written.count_at(10) != 1 || group_written.find(10)->value != 21)
+        written_bad++;
+    keep_map("repeated-frame-after-a-write", group_written.size(), group_written, written_bad, Cost{},
+             with_a_group.identity().hex());
+
+    std::size_t took = 0;
+    const KeyMap group_erased = with_a_group.erase(10, &took);
+    long long erased_bad = group_erased.size() == 2 && group_erased.count_at(10) == 0 ? 0 : 1;
+    keep_map("repeated-frame-erased", group_erased.size(), group_erased, erased_bad, Cost{},
+             with_a_group.identity().hex(), took);
+
     std::vector<KeyMap> tracks;
     for (std::size_t track = 0; track < 200; track++)
         tracks.push_back(KeyMap::from_a_sequence(the_keys(100), by_frame));
@@ -401,7 +451,7 @@ void the_key_map() {
     std::size_t left = 0;
     for (const KeyMap &track : tracks)
         left += track.size();
-    keep_map("erase-20000-across-200-tracks", left, KeyMap(), 0, sweep);
+    keep_map("erase-20000-across-200-tracks", left, KeyMap(), 0, sweep, "-", 20000);
 }
 
 }

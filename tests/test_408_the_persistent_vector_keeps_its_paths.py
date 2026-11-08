@@ -163,7 +163,8 @@ class TheKeyMapKeepsItsCost(unittest.TestCase):
         # 一个叶最多三十二个键：一次写重算的是那一个叶的元素字节，不是十万个。
         self.assertLessEqual(row["hashed"], LEAF,
                              "one write into a 100000 key track hashed %d element(s) again" % row["hashed"])
-        self.assertLessEqual(row["copied"], LEAF,
+        # 一个叶的 32 格加上这一次写带进来的那一条。
+        self.assertLessEqual(row["copied"], LEAF + 1,
                              "one write into a 100000 key track copied %d element(s)" % row["copied"])
         self.assertNotEqual(row["identity"], row["other_identity"],
                             "the write left the identity where it was, so the content did not reach the root")
@@ -197,6 +198,26 @@ class TheKeyMapKeepsItsCost(unittest.TestCase):
         self.assertEqual((row["hashed"], row["copied"], row["made"]), (0, 0, 0),
                          "deleting a frame that carries no key touched %d/%d/%d element(s)"
                          % (row["hashed"], row["copied"], row["made"]))
+
+    def test_a_repeated_frame_keeps_every_record(self):
+        row = self.row("repeated-frame")
+        self.assertEqual(row["keys"], 5, "a frame a file repeated three times gave %d key(s) in all" % row["keys"])
+        self.assertEqual(row["mismatches"], 0,
+                         "the records of the repeated frame are not the ones the file carried, in canonical order")
+        written = self.row("repeated-frame-after-a-write")
+        self.assertEqual(written["keys"], 3,
+                         "one write at a frame that carried three records left %d key(s)" % written["keys"])
+        self.assertNotEqual(written["identity"], written["other_identity"],
+                            "the write left the identity where it was")
+        erased = self.row("repeated-frame-erased")
+        self.assertEqual(erased["removed"], 3,
+                         "one delete at a frame that carried three records said it took %d" % erased["removed"])
+        self.assertEqual(erased["keys"], 2)
+
+    def test_the_sweep_says_how_many_records_went(self):
+        row = self.row("erase-20000-across-200-tracks")
+        self.assertEqual(row["removed"], 20000,
+                         "twenty thousand deletes said they took %d record(s)" % row["removed"])
 
     def test_the_same_keys_are_one_value(self):
         row = self.row("two-roads")
