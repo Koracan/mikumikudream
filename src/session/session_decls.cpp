@@ -251,7 +251,8 @@ const std::vector<SessionDecl> &session_decls() {
            "", true, ParamType::Text}},
          "load a VMD's bone and morph keys into the current model: the models around it keep their own motions,"
          " and the camera keys the file carries are left out and counted (a camera track belongs to the scene and"
-         " has its own door, open_camera): open_motion(path)",
+         " has its own door, open_camera). One call is one step: undo takes the load back and lands on the value"
+         " the model carried before it: open_motion(path)",
          SessionDeclKind::Action,
          /*readonly=*/false,
          "",
@@ -266,8 +267,8 @@ const std::vector<SessionDecl> &session_decls() {
          " the viewport and the pick sample, so this works in a scene that holds no model at all and not one key of"
          " any model is touched. A scene has one camera track, so this one replaces the track that was there (the"
          " answer names the frames it now covers). A file that also carries bone and morph keys drops them and the"
-         " answer names how many - the door for those is open_motion. One call is one load, not an edit: no undo"
-         " entry is written: open_camera(path)",
+         " answer names how many - the door for those is open_motion. One call is one step: undo puts back the"
+         " camera track the value carried before it: open_camera(path)",
          SessionDeclKind::Action,
          /*readonly=*/false,
          "",

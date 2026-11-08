@@ -20,6 +20,7 @@ constexpr std::size_t kUndoHistoryCells = 1024;
 
 //   One value of the history: the edit data as it stood after that step, plus the deltas the step wrote (readings).
 //   The first entry is the value before the first step and carries no label and no deltas.
+//   A cell is the value at that moment: once it is written, nothing writes it again.
 struct UndoEntry {
     std::string label;
     std::vector<EditDelta> deltas;
@@ -57,6 +58,7 @@ class EditStack {
     void set_cursor(std::size_t cursor);
 
     void clear();
+    void start_the_history_over(const EditData &value);
 
   private:
     std::vector<UndoEntry> entries_;

@@ -97,10 +97,11 @@ PENDULUM = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 TRACK_FRAMES = (0, 15, 30)
 OTHER_TRACK_FRAMES = (0, 20, 40)
 
-#: The cells a load must not move: what the readings say about the models, their motions and the undo stack.
+#: The cells a load must not move: what the readings say about the models and their motions. The undo stack is
+#: not in this list: a load IS one step, so those two cells move by one (the test below says so).
 MODEL_CELLS = ("instances", "has_model", "model_index", "model_identity", "model_reference", "model_order",
                "has_motion", "motion_path", "model_path", "model_name", "bones", "selected_bones",
-               "selected_bone_name", "undo_depth", "undo_cursor")
+               "selected_bone_name")
 
 SOURCE_LINE = re.compile(r"\[INFO\] viewport\(session\): camera source=(?P<source>\S+) from_track=(?P<from_track>true|false)"
                          r" aspect=(?P<aspect>\S+) camera_matrix_sha256=(?P<sha>[0-9a-f]{64})")
@@ -251,7 +252,7 @@ class TheCameraDoorTouchesOnlyTheSceneTest(unittest.TestCase):
                          "loading a camera track moved a model's segment of the project file: the track is the"
                          " scene's and not one key of a model may change with it")
 
-    def test_no_state_cell_about_a_model_or_the_undo_stack_moved(self):
+    def test_no_state_cell_about_a_model_moved(self):
         moved = dict((cell, (self.before_state.get(cell), self.after_state.get(cell)))
                      for cell in MODEL_CELLS
                      if self.before_state.get(cell) != self.after_state.get(cell))
@@ -259,8 +260,16 @@ class TheCameraDoorTouchesOnlyTheSceneTest(unittest.TestCase):
               % (self.after_state.get("instances"), self.before_state.get("instances"),
                  self.after_state.get("undo_depth"), self.after_state.get("model_order")))
         self.assertEqual(moved, {},
-                         "loading a camera track moved these state cells: %r (a load is not an edit: no model"
-                         " cell and no undo cell may follow it)" % (moved,))
+                         "loading a camera track moved these state cells: %r (the track is the scene's: not one"
+                         " model cell may follow it)" % (moved,))
+
+    def test_the_load_is_one_step_on_the_undo_stack(self):
+        before = (self.before_state.get("undo_depth"), self.before_state.get("undo_cursor"))
+        after = (self.after_state.get("undo_depth"), self.after_state.get("undo_cursor"))
+        self.assertEqual(after, (before[0] + 1, before[1] + 1),
+                         "loading a camera track left the undo stack at depth %r / cursor %r where a load is one"
+                         " step (it was at %r / %r)" % (after[0], after[1], before[0], before[1]))
+        print("[T283-step] undo stack depth/cursor %r -> %r" % (before, after))
 
 
 class AZeroModelSessionTakesATrackTest(unittest.TestCase):

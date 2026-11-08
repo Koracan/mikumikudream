@@ -28,7 +28,24 @@ enum class EditDeltaKind {
     ModelAppend,
     ModelRemove,
     ModelMove,
-    CameraKey
+    CameraKey,
+    MotionLoad,
+    CameraTrackLoad
+};
+
+//   A whole motion installed on one model (a load is one write, so it is one step): the file it came from and how
+//   many keys of each kind landed.
+struct MotionLoadDelta {
+    std::size_t model = 0;
+    std::string source;
+    std::size_t bone_keys = 0;
+    std::size_t morph_keys = 0;
+};
+
+//   A whole camera track installed on the value: the file it came from and how many keys landed.
+struct CameraTrackLoadDelta {
+    std::string source;
+    std::size_t keys = 0;
 };
 
 //   One key of the camera track: which frame, its place on the track, whether that frame held a key, and the two
@@ -126,6 +143,8 @@ struct EditDelta {
     ModelRemoveDelta model_remove;
     ModelMoveDelta model_move;
     CameraKeyDelta camera;
+    MotionLoadDelta motion_load;
+    CameraTrackLoadDelta camera_track_load;
 };
 
 }

@@ -293,8 +293,14 @@ EditData write_the_motion(const EditData &old, const MotionWrite &write, EditDel
     const ModelValue *model = nullptr;
     if (!the_slot_of(old, write.model, &slot, &model, problem))
         return old;
-    if (out != nullptr)
+    if (out != nullptr) {
         *out = EditDelta{};
+        out->kind = EditDeltaKind::MotionLoad;
+        out->motion_load.model = write.model;
+        out->motion_load.source = write.motion_source;
+        out->motion_load.bone_keys = write.motion.bone_keyframe_count();
+        out->motion_load.morph_keys = write.motion.morph_keyframe_count();
+    }
     const ModelRecord record(model->record().source_path(), model->record().reference(), write.motion_source,
                              model->record().unknown());
     const ModelValue landed(model->model_identity(), model->static_half(), write.motion, model->graph(), record);
@@ -398,8 +404,12 @@ EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, Ed
 }
 
 EditData write_the_camera_track(const EditData &old, const CameraTrackWrite &write, EditDelta *out) {
-    if (out != nullptr)
+    if (out != nullptr) {
         *out = EditDelta{};
+        out->kind = EditDeltaKind::CameraTrackLoad;
+        out->camera_track_load.source = write.source;
+        out->camera_track_load.keys = write.keys.size();
+    }
     return EditData(old.model_slots(), old.order(), CameraTrackValue(write.source, write.keys), old.profile(),
                     old.project());
 }

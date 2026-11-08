@@ -133,9 +133,22 @@ std::string camera_delta_text(const CameraKeyDelta &camera) {
            camera_key_text_of(camera.after) + "}]";
 }
 
+std::string motion_load_delta_text(const MotionLoadDelta &loaded) {
+    return "delta[kind=motion_load,model=" + std::to_string(loaded.model) + ",source='" + loaded.source +
+           "',bone_keys=" + std::to_string(loaded.bone_keys) + ",morph_keys=" + std::to_string(loaded.morph_keys) + "]";
+}
+
+std::string camera_track_load_delta_text(const CameraTrackLoadDelta &loaded) {
+    return "delta[kind=camera_track_load,source='" + loaded.source + "',keys=" + std::to_string(loaded.keys) + "]";
+}
+
 std::string edit_delta_text(const EditDelta &delta) {
     if (delta.kind == EditDeltaKind::CameraKey)
         return camera_delta_text(delta.camera);
+    if (delta.kind == EditDeltaKind::MotionLoad)
+        return motion_load_delta_text(delta.motion_load);
+    if (delta.kind == EditDeltaKind::CameraTrackLoad)
+        return camera_track_load_delta_text(delta.camera_track_load);
     if (delta.kind == EditDeltaKind::ModelAppend)
         return model_append_delta_text(delta.model_append);
     if (delta.kind == EditDeltaKind::ModelRemove)
@@ -190,14 +203,6 @@ void EditStack::end_gesture(const EditData &value) {
     if (!gesture_open_)
         return;
     gesture_open_ = false;
-    //   A load moves the value without being an edit. The cell the cursor stands on is the value every later undo
-    //   comes back to, so that move is folded into it here - otherwise the first undo after a load would land on the
-    //   value from before the load.
-    if (!entries_.empty()) {
-        const EditData &the_value_this_cell_stands_for = pending_.empty() ? value : pending_before_;
-        if (entries_[cursor_].value.identity() != the_value_this_cell_stands_for.identity())
-            entries_[cursor_].value = the_value_this_cell_stands_for;
-    }
     if (pending_.empty()) {
         // 0 条 delta 的事务不压栈：一次「拖了没动」不许在历史里留空记录。
 
@@ -278,6 +283,14 @@ const EditData *EditStack::value_below() const {
 
 void EditStack::set_cursor(std::size_t cursor) {
     cursor_ = entries_.empty() ? 0 : (cursor >= entries_.size() ? entries_.size() - 1 : cursor);
+}
+
+void EditStack::start_the_history_over(const EditData &value) {
+    clear();
+    UndoEntry first;
+    first.value = value;
+    entries_.push_back(std::move(first));
+    cursor_ = 0;
 }
 
 void EditStack::clear() {

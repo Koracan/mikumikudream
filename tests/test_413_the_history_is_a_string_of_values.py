@@ -11,9 +11,12 @@ What this judges
    不脏（它不是历史里的一格）。
 四，撤销之后派生读数立刻对：同一条脚本里 undo 之后马上点名同一帧的 content digest，与编辑前那一帧逐字相同。
 五，跨进程：写一笔再撤销的进程与从未写过的那条路，在同一帧上交出同一个 content digest。
+六，装载是一步：装一份动作之后 depth 与 cursor 各长一格，撤销一次回到装载之前那份值（同一格两次取回同一个
+   身份）；装之后再编辑再撤销，顺序正确（装载那一步不被吞掉）。读一份工程文件是另一份文档：换掉值之后
+   历史从头开始（undo_depth=0），撤销按名拒绝且拒词逐字相同。
 
 反证（只改判据这一侧的读数）：把某一格的身份换成别处的、把脏位换成反的、把 cursor 差一，第二条必红并点名
-判什么 / 期望什么 / 实际拿到什么。
+判什么 / 期望什么 / 实际拿到什么；把"撤销装载"那一格的身份换成装载之后那一份，第六条必红。
 
 判不了什么
 ----------
@@ -22,6 +25,7 @@ What this judges
 """
 import json
 import os
+import struct
 import sys
 import unittest
 
@@ -38,6 +42,10 @@ from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
 FRAME = 9
 BONE = 1
+OTHER_MOTION = os.path.join(ROOT, "assets", "fixtures", "append-keys.vmd")
+NO_UNDO_TEXT = ("[FAIL] undo did not happen:undo stack: there is nothing to undo (depth=0, cursor=0). Note: what is"
+                " undone is an EDIT (one gesture = one step), and scrubbing does not go on the stack - so after a"
+                " scrub the stack is of course unchanged")
 VALUES = (2.25, 2.5, 2.75)
 AGAIN = 3.0
 WRITTEN_AGAIN = 2.25
@@ -257,6 +265,265 @@ def refresh_problems(arm):
                         " edit was %r: an undo did not refresh the derived reading"
                         % (str(arm["undo_to_save"]["frame"])[:16], str(arm["frame_of_save"])[:16]))
     return problems
+
+
+def load_motion(port, path):
+    answer = run(port, "mmdm.invoke_operator('open_motion', path=%r)['data']" % path)
+    if not ran(answer):
+        raise AssertionError("open_motion(%r) did not run: %s" % (path, fold(json.dumps(answer))))
+    return answer["result"]
+
+
+def save_project(port, path):
+    answer = run(port, "mmdm.invoke_operator('save_project', path=%r)['data']" % path)
+    if not ran(answer):
+        raise AssertionError("save_project did not run: " + fold(json.dumps(answer)))
+    return answer["result"]
+
+
+def open_project(port, path):
+    answer = run(port, "mmdm.invoke_operator('open_project', path=%r)['data']" % path)
+    if not ran(answer):
+        raise AssertionError("open_project did not run: " + fold(json.dumps(answer)))
+    return answer["result"]
+
+
+def write_one_bone_key(path, bone_name, frame, position):
+    """One VMD carrying a single bone key: the bone name comes from the product's own reading, not from here."""
+    out = bytearray()
+    out += b"Vocaloid Motion Data 0002".ljust(30, b"\x00")
+    out += b"t413".ljust(20, b"\x00")
+    out += struct.pack("<I", 1)
+    out += bone_name.encode("cp932")[:15].ljust(15, b"\x00")
+    out += struct.pack("<I", frame)
+    out += struct.pack("<3f", *position)
+    out += struct.pack("<4f", 0.0, 0.0, 0.0, 1.0)
+    out += bytes(64)
+    out += struct.pack("<I", 0)
+    for _ in range(3):
+        out += struct.pack("<I", 0)
+    with open(path, "wb") as handle:
+        handle.write(bytes(out))
+    return path
+
+
+def refused_undo(port):
+    answer = run(port, "try:\n"
+                       "    mmdm.invoke_operator('undo')\n"
+                       "    result = {'refused': False, 'text': ''}\n"
+                       "except mmdm.ContextRefusedError as exc:\n"
+                       "    result = {'refused': True, 'text': str(exc)}\n")
+    if not ran(answer):
+        raise AssertionError("the refused-undo arm could not run: " + fold(json.dumps(answer)))
+    return answer["result"]
+
+
+def a_load_arm():
+    port = opened_port("t413-the-load-is-a-step")
+    try:
+        arm = {"before": {"state": state(port), "digest": edit_digest(port)}}
+        load_motion(port, OTHER_MOTION)
+        arm["loaded"] = {"state": state(port), "digest": edit_digest(port)}
+        undo(port)
+        arm["undo_load"] = {"state": state(port), "digest": edit_digest(port)}
+        arm["undo_load_read_again"] = edit_digest(port)
+        redo(port)
+        arm["redo_load"] = {"state": state(port), "digest": edit_digest(port)}
+        edit(port, VALUES[0])
+        arm["edited"] = {"state": state(port), "digest": edit_digest(port)}
+        undo(port)
+        arm["undo_the_edit"] = {"state": state(port), "digest": edit_digest(port)}
+        undo(port)
+        arm["undo_the_load_after_the_edit"] = {"state": state(port), "digest": edit_digest(port)}
+        return arm
+    finally:
+        port.close()
+
+
+def a_project_arm():
+    port = opened_port("t413-the-project-is-another-document")
+    try:
+        path = os.path.join(port.data, "t413-history.mmmproject")
+        save_project(port, path)
+        edit(port, VALUES[0])
+        arm = {"edited": state(port)}
+        open_project(port, path)
+        arm["opened"] = state(port)
+        arm["refused"] = refused_undo(port)
+        return arm
+    finally:
+        port.close()
+
+
+_LOAD_ARMS = {}
+
+
+def the_load_arm():
+    if "load" not in _LOAD_ARMS:
+        _LOAD_ARMS["load"] = a_load_arm()
+    return _LOAD_ARMS["load"]
+
+
+def the_project_arm():
+    if "project" not in _LOAD_ARMS:
+        _LOAD_ARMS["project"] = a_project_arm()
+    return _LOAD_ARMS["project"]
+
+
+def load_problems(arm):
+    problems = []
+    before, loaded = arm["before"], arm["loaded"]
+    if loaded["digest"] == before["digest"]:
+        problems.append("loading a motion left the value identical (%r): this arm has no premise"
+                        % (str(before["digest"])[:16],))
+    if int(loaded["state"]["undo_depth"]) != int(before["state"]["undo_depth"]) + 1:
+        problems.append("the load moved the depth from %d to %d where a load is one step (%d expected)"
+                        % (int(before["state"]["undo_depth"]), int(loaded["state"]["undo_depth"]),
+                           int(before["state"]["undo_depth"]) + 1))
+    if int(loaded["state"]["undo_cursor"]) != int(before["state"]["undo_cursor"]) + 1:
+        problems.append("the load left the cursor at %d where its own cell is %d"
+                        % (int(loaded["state"]["undo_cursor"]), int(before["state"]["undo_cursor"]) + 1))
+    undone = arm["undo_load"]
+    if int(undone["state"]["undo_cursor"]) != int(before["state"]["undo_cursor"]):
+        problems.append("undoing the load left the cursor at %d where the value it lands on is %d"
+                        % (int(undone["state"]["undo_cursor"]), int(before["state"]["undo_cursor"])))
+    if undone["digest"] != before["digest"]:
+        problems.append("undoing the load handed over %r where the value the model carried before it is %r"
+                        % (str(undone["digest"])[:16], str(before["digest"])[:16]))
+    if arm["undo_load_read_again"] != undone["digest"]:
+        problems.append("the same cell read twice handed over %r and then %r"
+                        % (str(undone["digest"])[:16], str(arm["undo_load_read_again"])[:16]))
+    if arm["redo_load"]["digest"] != loaded["digest"]:
+        problems.append("redoing the load handed over %r where the loaded value is %r"
+                        % (str(arm["redo_load"]["digest"])[:16], str(loaded["digest"])[:16]))
+    return problems
+
+
+def load_order_problems(arm):
+    problems = []
+    loaded = arm["loaded"]["digest"]
+    if arm["edited"]["digest"] == loaded:
+        problems.append("the edit after the load moved nothing (%r): this arm has no premise" % (str(loaded)[:16],))
+    undo_edit = arm["undo_the_edit"]
+    if undo_edit["digest"] != loaded:
+        problems.append("undoing the edit after the load handed over %r where the loaded value is %r (the load step"
+                        " was swallowed or the edit was merged into it)"
+                        % (str(undo_edit["digest"])[:16], str(loaded)[:16]))
+    if int(undo_edit["state"]["undo_cursor"]) != int(arm["loaded"]["state"]["undo_cursor"]):
+        problems.append("undoing the edit left the cursor at %d where the loaded value stands at %d"
+                        % (int(undo_edit["state"]["undo_cursor"]), int(arm["loaded"]["state"]["undo_cursor"])))
+    deeper = arm["undo_the_load_after_the_edit"]
+    if deeper["digest"] != arm["before"]["digest"]:
+        problems.append("the second undo handed over %r where the value before the load is %r"
+                        % (str(deeper["digest"])[:16], str(arm["before"]["digest"])[:16]))
+    return problems
+
+
+def project_problems(arm):
+    problems = []
+    if int(arm["edited"]["undo_depth"]) < 1:
+        problems.append("this arm had no history to lose (depth %r after an edit)"
+                        % (int(arm["edited"]["undo_depth"]),))
+    if int(arm["opened"]["undo_depth"]) != 0:
+        problems.append("opening a project left the history at depth %d where a document opens with an empty one (0)"
+                        % (int(arm["opened"]["undo_depth"]),))
+    if int(arm["opened"]["undo_cursor"]) != 0:
+        problems.append("opening a project left the cursor at %d where an empty history stands at 0"
+                        % (int(arm["opened"]["undo_cursor"]),))
+    refused = arm["refused"]
+    if not refused["refused"]:
+        problems.append("undo after opening a project was accepted where there is nothing to undo")
+    elif refused["text"] != NO_UNDO_TEXT:
+        problems.append("the refusal after opening a project reads %r where it must read %r word for word"
+                        % (refused["text"], NO_UNDO_TEXT))
+    return problems
+
+
+class TheFrameOfALoadThatWasUndoneTest(unittest.TestCase):
+    """跨进程：装一份动作再撤销的进程，与从未装载的那条路，在同一帧上交出同一个 content digest。"""
+
+    def test_a_load_that_was_undone_is_the_frame_of_the_untouched_process(self):
+        loaded = opened_port("t413-load-frame")
+        try:
+            untouched_here = frame_digest(loaded, FRAME)
+            bone_name = state(loaded)["selected_bone_name"]
+            path = write_one_bone_key(os.path.join(loaded.data, "t413-one-key.vmd"), bone_name, FRAME,
+                                      (0.6, 0.0, 0.0))
+            load_motion(loaded, path)
+            after_load = frame_digest(loaded, FRAME)
+            undo(loaded)
+            after_undo = frame_digest(loaded, FRAME)
+            after_undo_again = frame_digest(loaded, FRAME)
+        finally:
+            loaded.close()
+        untouched = opened_port("t413-load-frame-untouched")
+        try:
+            same = frame_digest(untouched, FRAME)
+        finally:
+            untouched.close()
+        problems = []
+        if after_load == untouched_here:
+            problems.append("loading the motion moved nothing in this frame (%r): this arm has no premise"
+                            % (str(untouched_here)[:16],))
+        if after_undo != untouched_here:
+            problems.append("the load-then-undo process reads %r where its own value before the load is %r"
+                            % (str(after_undo)[:16], str(untouched_here)[:16]))
+        if after_undo_again != after_undo:
+            problems.append("the same frame asked twice handed over %r and then %r"
+                            % (str(after_undo)[:16], str(after_undo_again)[:16]))
+        if same != after_undo:
+            problems.append("the untouched process reads %r where the load-then-undo process reads %r"
+                            % (str(same)[:16], str(after_undo)[:16]))
+        self.assertEqual(problems, [], "\n".join(problems))
+        print("[T413] M: untouched=%s after the load=%s after the undo=%s"
+              % (str(same)[:16], str(after_load)[:16], str(after_undo)[:16]))
+
+
+class TheLoadIsOneStepTest(unittest.TestCase):
+
+    def test_loading_a_motion_is_one_step_and_undo_takes_it_back(self):
+        arm = the_load_arm()
+        problems = load_problems(arm)
+        self.assertEqual(problems, [], "\n".join(problems))
+        print("[T413] H: load moved depth %r -> %r, cursor %r -> %r -> %r"
+              % (arm["before"]["state"]["undo_depth"], arm["loaded"]["state"]["undo_depth"],
+                 arm["before"]["state"]["undo_cursor"], arm["loaded"]["state"]["undo_cursor"],
+                 arm["undo_load"]["state"]["undo_cursor"]))
+
+    def test_an_undo_after_a_load_then_an_edit_lands_in_order(self):
+        arm = the_load_arm()
+        problems = load_order_problems(arm)
+        self.assertEqual(problems, [], "\n".join(problems))
+        print("[T413] I: loaded=%s edited=%s undo-edit=%s undo-load=%s"
+              % (str(arm["loaded"]["digest"])[:12], str(arm["edited"]["digest"])[:12],
+                 str(arm["undo_the_edit"]["digest"])[:12], str(arm["undo_the_load_after_the_edit"]["digest"])[:12]))
+
+    def test_opening_a_project_starts_the_history_over(self):
+        arm = the_project_arm()
+        problems = project_problems(arm)
+        self.assertEqual(problems, [], "\n".join(problems))
+        print("[T413] J: depth before the load=%r after=%r; refusal=%r"
+              % (arm["edited"]["undo_depth"], arm["opened"]["undo_depth"], arm["refused"]["text"][:160]))
+
+    def test_a_doctored_reading_of_a_load_is_red(self):
+        arm = the_load_arm()
+        self.assertEqual(load_problems(arm), [], "the control arm is not green")
+        doctored = dict(arm)
+        doctored["undo_load"] = dict(arm["undo_load"])
+        doctored["undo_load"]["digest"] = arm["loaded"]["digest"]
+        red = load_problems(doctored)
+        self.assertTrue(red, "an undo of the load that hands over the loaded value is still judged as the value"
+                             " before it")
+        self.assertIn("undoing the load", " | ".join(red))
+        print("[T413] K: %s" % red[0][:240])
+
+        order = dict(arm)
+        order["undo_the_edit"] = dict(arm["undo_the_edit"])
+        order["undo_the_edit"]["digest"] = arm["before"]["digest"]
+        red = load_order_problems(order)
+        self.assertTrue(red, "an undo of the edit that jumps over the load step is still judged as landing on it")
+        self.assertIn("swallowed", " | ".join(red))
+        print("[T413] L: %s" % red[0][:240])
 
 
 class TheHistoryIsAStringOfValuesTest(unittest.TestCase):

@@ -121,6 +121,7 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     built->note_the_format(built->timeline().project_format());
     built->note_the_reference(reference);
     built->note_the_frame(frame_note);
+    built->timeline().undo_stack().start_the_history_over(built->timeline().edit());
     built->note_the_save_point(built->timeline().edit().identity());
     swap_the_project(std::move(built));
     return true;
@@ -160,6 +161,7 @@ bool AppSession::open_an_empty_project(const TimelineRequest &shape, std::string
     //   0 份模型的一层也有拾取会话：它这一刻拾取不到任何东西，而"当前模型"那一格仍按"没有"回答，
     //   因为下标 0 上没有模型（那一格只由下标上有没有模型决定）。
     auto built = std::make_unique<ProjectLayer>(the_layer_hosting(), std::move(fresh), gizmo_request_for(*fresh));
+    built->timeline().undo_stack().start_the_history_over(built->timeline().edit());
     built->note_the_save_point(built->timeline().edit().identity());
     swap_the_project(std::move(built));
     last_error_.clear();
@@ -426,7 +428,6 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
         " door does not touch it); the other " +
         std::to_string(now.instances - 1) + " model instance(s) keep their own motion" + start_frame_hint(now);
     reevaluate_after_edit(&outcome);
-    //   导入动作是装载，不是一次编辑：存盘点落在这一步之后（与从前重开会话的读法一致），撤销栈不增长。
     the_project_->note_the_save_point(timeline_session().edit().identity());
     return finish(std::move(outcome));
 }
@@ -460,7 +461,6 @@ AppOutcome AppSession::do_open_camera(const std::string &resolved, const std::st
         std::to_string(installed.morph_keys_left_out) +
         " morph key(s) in the file were NOT loaded (a bone and a morph belong to one model instance, and the door"
         " for those is open_motion)";
-    //   导入一条轨是装载，不是一次编辑：存盘点落在这一步之后，撤销栈不增长。
     the_project_->note_the_save_point(timeline_session().edit().identity());
     return finish(std::move(outcome));
 }

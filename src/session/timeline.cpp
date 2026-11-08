@@ -286,8 +286,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             GraphValue graph;
             if (record.graph.present)
                 graph = GraphValue(record.graph.bytes, record.graph.source, kIkGraphOriginProject);
-            ModelValue model(record.identity, StaticValue(record.transform), the_value_of_a_loaded_motion(record.motion),
-                             std::move(graph), model_record);
+            ModelValue model(record.identity, StaticValue(record.transform),
+                             the_value_of_a_loaded_motion(record.motion), std::move(graph), model_record);
             std::size_t landed = 0;
             std::string append_error;
             if (!append_the_model(std::move(model), &landed, nullptr, &append_error)) {
@@ -318,9 +318,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             EditDelta camera_delta;
             CameraTrackWrite camera_write;
             camera_write.keys = keys;
-            camera_write.source = keys.empty() ? std::string()
-                                               : ("project(" + request.project_load_path + ")");
-            edit_ = write_the_camera_track(edit_, camera_write, &camera_delta);
+            camera_write.source = keys.empty() ? std::string() : ("project(" + request.project_load_path + ")");
+            take_the_edit(write_the_camera_track(edit_, camera_write, &camera_delta), camera_delta);
         }
         meta_.camera_track_source = edit_.camera_source();
         meta_.camera_keyframes = edit_.camera_keys().size();
@@ -330,8 +329,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                        " model instance(s): " + (references_text.empty() ? std::string("<none>") : references_text) +
                        "; the motion is EMBEDDED: bone keys " + std::to_string(bone_keys()) + " / morph keys " +
                        std::to_string(morph_keys()) + " / camera keys " + std::to_string(edit_.camera_keys().size()) +
-                       "; the load record in the file end=" +
-                       std::to_string(project.end_record) + " end_live=" + std::to_string(project.end_live) +
+                       "; the load record in the file end=" + std::to_string(project.end_record) +
+                       " end_live=" + std::to_string(project.end_live) +
                        " (the end frame is a DERIVED quantity: recomputed from the keys after loading)");
         if (!project.models.empty() && !project.models[0].motion_source.empty()) {
             const std::string source_path =
@@ -420,17 +419,16 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         const FrameIndex record = static_cast<FrameIndex>(end_frame);
         //   它自己带着的那几格（重力、对象、不认识的那几段）第一次落在这一份值里：重力不是从别处猜的，
         //   它就是工程文件里写的那一格。
-        const ProjectValue from_the_file(
-            edit_.project().timeline(), edit_.project().identity_cursor(), project.gravity, project.objects,
-            project.viewport,
-            project.session, project.unknown, project.transform_unknown, project.timeline_unknown,
-            project.scene_unknown, project.format, project.end_record, project.end_live);
+        const ProjectValue from_the_file(edit_.project().timeline(), edit_.project().identity_cursor(), project.gravity,
+                                         project.objects, project.viewport, project.session, project.unknown,
+                                         project.transform_unknown, project.timeline_unknown, project.scene_unknown,
+                                         project.format, project.end_record, project.end_live);
         edit_ = write_the_project(
             edit_,
             the_project_with_the_timeline(
-                from_the_file, TimelineValue(static_cast<FrameIndex>(request_.start_frame), kTimelineFPS,
-                                             request_.end_pinned,
-                                             request_.end_pinned ? live : static_cast<FrameIndex>(end_frame))),
+                from_the_file,
+                TimelineValue(static_cast<FrameIndex>(request_.start_frame), kTimelineFPS, request_.end_pinned,
+                              request_.end_pinned ? live : static_cast<FrameIndex>(end_frame))),
             nullptr);
         log_.push_back(
             "[INFO] timeline: project file loaded: the end frame is a DERIVED quantity - the live value recomputed from the keys = " +
@@ -440,14 +438,13 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     } else {
         edit_ = write_the_project(
             edit_,
-            the_project_with_the_timeline(
-                edit_.project(), TimelineValue(static_cast<FrameIndex>(request_.start_frame), kTimelineFPS,
-                                               request_.end_pinned, static_cast<FrameIndex>(end_frame))),
+            the_project_with_the_timeline(edit_.project(),
+                                          TimelineValue(static_cast<FrameIndex>(request_.start_frame), kTimelineFPS,
+                                                        request_.end_pinned, static_cast<FrameIndex>(end_frame))),
             nullptr);
     }
 
-    std::string loaded_line =
-        "[INFO] timeline: " + std::to_string(edit_.models()) + " model instance(s), frames ";
+    std::string loaded_line = "[INFO] timeline: " + std::to_string(edit_.models()) + " model instance(s), frames ";
     loaded_line += std::to_string(request_.start_frame) + ".." + std::to_string(end_frame) + " (" +
                    std::to_string(end_frame - request_.start_frame + 1) + " frames)";
     if (edit_.models() != 0) {
@@ -629,7 +626,7 @@ bool TimelineSession::finish_the_load(std::string *problem) {
 }
 
 std::shared_ptr<const ModelAsset> TimelineSession::bind_the_model_file(const std::string &file, std::string *error,
-                                                                    LoadStats *stats) {
+                                                                       LoadStats *stats) {
     if (error != nullptr)
         error->clear();
     AssetKey key;
@@ -679,8 +676,7 @@ bool TimelineSession::load_the_model(const std::string &file, std::size_t *index
         *index = landed;
     log_.push_back("[INFO] timeline: model '" + file + "' parsed in " + std::to_string(stats.total_ms()) +
                    " ms and loaded into the session as model " + std::to_string(landed) + " (" +
-                   std::to_string(asset->skeleton.bones.size()) + " bones, " +
-                   std::to_string(asset->vertices.size()) +
+                   std::to_string(asset->skeleton.bones.size()) + " bones, " + std::to_string(asset->vertices.size()) +
                    " vertices); where it came from is written on the model's own record");
     return true;
 }
@@ -799,12 +795,13 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
     write.motion_source = from_project() ? project_relative_reference(request_.project_load_path, path) : path;
     EditDelta delta;
     std::string problem;
-    edit_ = write_the_motion(edit_, write, &delta, &problem);
+    const EditData next = write_the_motion(edit_, write, &delta, &problem);
     if (!problem.empty()) {
         if (error != nullptr)
             *error = problem;
         return false;
     }
+    take_the_edit(next, delta);
     for (const LoadWarning &warning : motion_warnings)
         log_.push_back("[WARN] " + warning.code + ": " + warning.message);
 
@@ -816,8 +813,8 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
         //   touch it, and it may come from another action).
         if (nanoem_support::read_binary_file(path, source_bytes, source_error)) {
             const ModelValue *landed = edit_.model_at(model);
-            const MotionReproduction reproduction = reproduce_motion(
-                landed->motion(), asset->name, camera_motion.camera_keyframes, source_bytes);
+            const MotionReproduction reproduction =
+                reproduce_motion(landed->motion(), asset->name, camera_motion.camera_keyframes, source_bytes);
             carrier_.checked = true;
             carrier_.ok = reproduction.ok;
             carrier_.error = reproduction.error;
@@ -891,7 +888,7 @@ bool TimelineSession::load_camera_track(const std::string &path, CameraTrackInst
     CameraTrackWrite camera_write;
     camera_write.keys = keys;
     camera_write.source = keys.empty() ? std::string() : ("camera(" + path + ")");
-    edit_ = write_the_camera_track(edit_, camera_write, &camera_delta);
+    take_the_edit(write_the_camera_track(edit_, camera_write, &camera_delta), camera_delta);
     meta_.camera_track_source = edit_.camera_source();
     meta_.camera_keyframes = edit_.camera_keys().size();
     meta_.end_frame = static_cast<int>(timeline_end());
