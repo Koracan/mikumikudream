@@ -56,3 +56,11 @@
 落地（B1 的第 3–6 刀）：`22ec1f1e`，单个 squash 提交。`Scene`、`ModelInstance`、`SceneWarning`（改叫 `LoadWarning`）都没了，`src/core/scene.h` 改名 `src/core/model_asset.h`；会话持 `edit_`，`take_the_edit` 是唯一落地点（28 处调用）。grep 复核：五项真零命中，剩下三项是别的名字（`ctx.ik_graph_read`、`save_point_edit_version()`、`SceneObject`/`SceneCamera`）。
 
 裁定（领队）：值的身份改成构造时算好（eager），不留 `mutable Identity` 记忆化。理由是 ADR 0050 写的就是「哈希随节点一起生成」，而且两个线程同时问身份写同一块内存是数据竞争（哪怕写的是同样的字节，那也是未定义行为）。值身份只由子身份合成，一次构造多一枚摘要，代价是常数。
+
+裁定（A 收口时）：
+
+1. `switch_profile` 里直写 `edit_ = write_the_project(...)` 是违反「一次写进一格」的一处，改成走 `take_the_edit`、压一格。
+2. `derive_the_ik_graph_for` 那一条不许压格，也不许再往文档里写：它把资产的 PMX IK 派生出一段图文本、再当作文档的一格装进去，那是把派生量搬进编辑数据（正是禁令里的镜像）。改成「文档里没有图时按需派生」，派生结果住在派生存储里、键是那份模型值的身份；读图的那几条从派生那一侧取。
+3. 装载的存盘点：导入即脏。装载改了值，值不等于存盘点就该点亮星；`do_open_motion` 与 `do_open_camera` 里那两行 `note_the_save_point` 删掉。
+4. 面板与显示开关按 spec 属窗口、不属视图；A 只搬游标、编辑器相机、视角附着，余下三格另开票 16。
+5. 要立起来的判据：`edit_` 永远等于 `entries_[cursor_]`（值变了就必须有格子，格子变了值就必须跟着变）。
