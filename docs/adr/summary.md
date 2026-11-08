@@ -57,3 +57,4 @@
 - [0053](0053-live-preview-is-a-call-per-beat.md)：实时预览是每拍一次调用，渲染帧只给可复现的图
 - [0054](0054-an-operator-declares-what-it-writes.md)：算子的可写面是一组，派生存储与撤销历史由宿主唯一持有
 - [0055](0055-the-diagnostics-are-not-the-answer.md)：答案里只有值，派生账住在诊断读数里
+- [0056](0056-the-window-takes-one-step.md)：窗口的一步收成两条正交算子，走一拍与只刷控件
