@@ -57,6 +57,12 @@
 
 裁定（领队）：值的身份改成构造时算好（eager），不留 `mutable Identity` 记忆化。理由是 ADR 0050 写的就是「哈希随节点一起生成」，而且两个线程同时问身份写同一块内存是数据竞争（哪怕写的是同样的字节，那也是未定义行为）。值身份只由子身份合成，一次构造多一枚摘要，代价是常数。
 
+落地（票 02 的第二刀：装载语义按 ADR 0059，`mig/core`）：一个 squash 提交。装一份动作、一条镜头轨现在**是一步**：走同一道门（`write_the_motion`/`write_the_camera_track`，两种新 delta：`motion_load`/`camera_track_load`）、经 `take_the_edit` 进一格；`EditStack::end_gesture` 里"把装载折进 cursor 当前格"那一段删掉；读一份工程文件时历史换成一格基线（`EditStack::start_the_history_over`）、存盘点设成那份身份。"格子写完不再修改"写进 `undo.h` 一句注释。判据：`test_413` 补三案（装动作后撤销回到装载之前那份值、同一格两次取回同一身份；装工程之后 `undo_depth`=0 且拒词逐字；装完再编辑再撤销顺序正确）与一条跨进程读数（装动作→撤销 与"从未装载"同帧 `content_digest(scope=frame)` 相同）。另改两条旧判据：`test_195`（退到栈底按几下不再写死，读栈自己）、`test_283`（撤销两格从"不许动"改成"长一格"）。快档 cases=1413 passed=1407 failed=0 skip=6。
+
+A（视图上会话）**未完成**，WIP 在 `mig/core-view-wip`（两个 WIP 提交，快档同样全绿）：`TimelineSession` 已持 `View view_`，唯一落地点 `take_the_view`（`view_` 私有，除它之外没有第二处写）。已搬三格：游标（原 `display_frame_`，经 `write_the_cursor`）、编辑器相机（原 `editor_camera_`，经 `write_the_editor_camera`）、视角附着（原 `view_attachment_` 读者与 `AppSession::view_attached_` 那一格，经 `write_the_view_attachment`；换文档时宿主把偏好再说一遍）。画面的版本键（`AppPictureVersion`）现在同时带编辑数据身份与视图身份。未搬：选择（`GizmoSession::selection_` 134 处；且 `GizmoSelection::model` 是位置而 `View::Selection::model_identity` 是号）、手势覆盖（`GestureOverride` 与 `GestureValue` 两型并存，264 处）、预览起点（与 `world_policy_` 同一处写）、显示开关（机器层偏好，换文档要宿主再说一遍）、面板（spec 第 60 行：面板与滚动位置属于窗口，不属于视图）。
+
+一处已知的洞（删折叠之后暴露）：`derive_the_ik_graph_for`（换当前模型时补图）与 `switch_profile` 的重力写仍是"值变了但没有格子"。折叠在时它顺手把 cursor 那一格改成新值，删掉之后这两处会让 `edit_` 与 `entries_[cursor_]` 分叉。修法只有两条：把它并进模型落地那一步（`append_the_model` 里补图），或让"值变了就压一格"（推导于是成为可撤销的一步）。
+
 裁定（A 收口时）：
 
 1. `switch_profile` 里直写 `edit_ = write_the_project(...)` 是违反「一次写进一格」的一处，改成走 `take_the_edit`、压一格。
