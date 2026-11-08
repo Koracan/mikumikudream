@@ -35,15 +35,6 @@ template <> struct VectorElementBytes<CameraKeyframe> {
     static void write(CanonicalBytes &out, const CameraKeyframe &value);
 };
 
-//   One morph's weight on this instance. It is the instance's own weight, not a key on a curve.
-struct MorphWeight {
-    std::string morph;
-    float weight = 0.0f;
-};
-template <> struct VectorElementBytes<MorphWeight> {
-    static void write(CanonicalBytes &out, const MorphWeight &value);
-};
-
 struct BoneTrackValue {
     std::string bone_name;
     PersistentVector<BoneKeyframe> keyframes;
@@ -83,8 +74,7 @@ class MotionValue {
     MotionValue();
     MotionValue(std::string target_model_name, float preferred_fps, std::vector<std::uint8_t> raw_model_name_field,
                 PersistentVector<BoneTrackValue> bone_tracks, PersistentVector<MorphTrackValue> morph_tracks,
-                PersistentVector<IkTrackValue> ik_tracks,
-                PersistentVector<ControllerTrackValue> controller_tracks);
+                PersistentVector<IkTrackValue> ik_tracks, PersistentVector<ControllerTrackValue> controller_tracks);
 
     const Identity &identity() const { return identity_; }
     const std::string &target_model_name() const { return target_model_name_; }
@@ -127,21 +117,19 @@ class CameraTrackValue {
     Identity identity_;
 };
 
-//   One model's static half: where the instance stands in the world, and the morph weights it holds of its own.
+//   One model's static half: where the instance stands in the world.
 class StaticValue {
   public:
     StaticValue();
-    StaticValue(InstanceTransform transform, PersistentVector<MorphWeight> morph_weights);
+    explicit StaticValue(InstanceTransform transform);
 
     const Identity &identity() const { return identity_; }
     const InstanceTransform &transform() const { return transform_; }
-    const PersistentVector<MorphWeight> &morph_weights() const { return morph_weights_; }
 
   private:
     Identity compute() const;
 
     InstanceTransform transform_;
-    PersistentVector<MorphWeight> morph_weights_;
     Identity identity_;
 };
 
@@ -168,14 +156,17 @@ class GraphValue {
     Identity identity_;
 };
 
-//   The part of the project file that talks about this model and nothing else: the reference it was loaded
-//   through, the file its motion came from, and whatever this version does not read.
+//   The part of the project file that talks about this model and nothing else, plus the file the model itself came
+//   from: where a model stands is one fact, and the reference in a saved project is that same fact written down. A
+//   model whose record carries no reference answers with its own source.
 class ModelRecord {
   public:
     ModelRecord();
-    ModelRecord(std::string reference, std::string motion_source, std::vector<ProjectUnknownMember> unknown);
+    ModelRecord(std::string source_path, std::string reference, std::string motion_source,
+                std::vector<ProjectUnknownMember> unknown);
 
     const Identity &identity() const { return identity_; }
+    const std::string &source_path() const { return source_path_; }
     const std::string &reference() const { return reference_; }
     const std::string &motion_source() const { return motion_source_; }
     const std::vector<ProjectUnknownMember> &unknown() const { return unknown_; }
@@ -183,6 +174,7 @@ class ModelRecord {
   private:
     Identity compute() const;
 
+    std::string source_path_;
     std::string reference_;
     std::string motion_source_;
     std::vector<ProjectUnknownMember> unknown_;
@@ -248,8 +240,8 @@ class ProjectValue {
   public:
     ProjectValue();
     ProjectValue(TimelineValue timeline, int identity_cursor, Vec3 gravity, std::vector<SceneObject> objects,
-                 ProjectViewport viewport, ProjectSessionOptions session,
-                 std::vector<ProjectUnknownMember> unknown, std::vector<ProjectUnknownMember> transform_unknown,
+                 ProjectViewport viewport, ProjectSessionOptions session, std::vector<ProjectUnknownMember> unknown,
+                 std::vector<ProjectUnknownMember> transform_unknown,
                  std::vector<ProjectUnknownMember> timeline_unknown, std::vector<ProjectUnknownMember> scene_unknown);
 
     const Identity &identity() const { return identity_; }

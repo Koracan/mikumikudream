@@ -92,11 +92,6 @@ void VectorElementBytes<CameraKeyframe>::write(CanonicalBytes &out, const Camera
     write_curve(out, value.ifov);
 }
 
-void VectorElementBytes<MorphWeight>::write(CanonicalBytes &out, const MorphWeight &value) {
-    out.text(value.morph);
-    out.f32(value.weight);
-}
-
 void VectorElementBytes<ModelValue>::write(CanonicalBytes &out, const ModelValue &value) {
     out.identity(value.identity());
 }
@@ -126,9 +121,8 @@ void VectorElementBytes<ControllerTrackValue>::write(CanonicalBytes &out, const 
 MotionValue::MotionValue() { identity_ = compute(); }
 
 MotionValue::MotionValue(std::string target_model_name, float preferred_fps,
-                         std::vector<std::uint8_t> raw_model_name_field,
-                         PersistentVector<BoneTrackValue> bone_tracks, PersistentVector<MorphTrackValue> morph_tracks,
-                         PersistentVector<IkTrackValue> ik_tracks,
+                         std::vector<std::uint8_t> raw_model_name_field, PersistentVector<BoneTrackValue> bone_tracks,
+                         PersistentVector<MorphTrackValue> morph_tracks, PersistentVector<IkTrackValue> ik_tracks,
                          PersistentVector<ControllerTrackValue> controller_tracks)
     : target_model_name_(std::move(target_model_name)), preferred_fps_(preferred_fps),
       raw_model_name_field_(std::move(raw_model_name_field)), bone_tracks_(std::move(bone_tracks)),
@@ -172,17 +166,13 @@ Identity CameraTrackValue::compute() const {
 
 StaticValue::StaticValue() { identity_ = compute(); }
 
-StaticValue::StaticValue(InstanceTransform transform, PersistentVector<MorphWeight> morph_weights)
-    : transform_(transform), morph_weights_(std::move(morph_weights)) {
-    identity_ = compute();
-}
+StaticValue::StaticValue(InstanceTransform transform) : transform_(transform) { identity_ = compute(); }
 
 Identity StaticValue::compute() const {
     CanonicalBytes payload;
     payload.vec3(transform_.translation);
     payload.vec4(transform_.rotation);
-    const Identity children[1] = {morph_weights_.identity()};
-    return merkle_identity("edit-data.static", children, 1, payload.value());
+    return merkle_identity("edit-data.static", nullptr, 0, payload.value());
 }
 
 GraphValue::GraphValue() { identity_ = compute(); }
@@ -203,14 +193,16 @@ Identity GraphValue::compute() const {
 
 ModelRecord::ModelRecord() { identity_ = compute(); }
 
-ModelRecord::ModelRecord(std::string reference, std::string motion_source,
+ModelRecord::ModelRecord(std::string source_path, std::string reference, std::string motion_source,
                          std::vector<ProjectUnknownMember> unknown)
-    : reference_(std::move(reference)), motion_source_(std::move(motion_source)), unknown_(std::move(unknown)) {
+    : source_path_(std::move(source_path)), reference_(std::move(reference)), motion_source_(std::move(motion_source)),
+      unknown_(std::move(unknown)) {
     identity_ = compute();
 }
 
 Identity ModelRecord::compute() const {
     CanonicalBytes payload;
+    payload.text(source_path_);
     payload.text(reference_);
     payload.text(motion_source_);
     write_unknown(payload, unknown_);
@@ -227,8 +219,7 @@ ModelValue::ModelValue(int model_identity, StaticValue static_half, MotionValue 
 }
 
 Identity ModelValue::compute() const {
-    const Identity children[4] = {static_half_.identity(), motion_.identity(), graph_.identity(),
-                                  record_.identity()};
+    const Identity children[4] = {static_half_.identity(), motion_.identity(), graph_.identity(), record_.identity()};
     CanonicalBytes payload;
     payload.i64(model_identity_);
     return merkle_identity("edit-data.model", children, 4, payload.value());
@@ -282,16 +273,15 @@ Identity ProjectValue::compute() const {
     return merkle_identity("edit-data.project", children, 1, payload.value());
 }
 
-EditData::EditData()
-    : profile_(builtin_physics_profile()), project_(ProjectValue()) {
+EditData::EditData() : profile_(builtin_physics_profile()), project_(ProjectValue()) {
     CanonicalBytes payload;
     write_profile(payload, profile_);
     profile_identity_ = merkle_identity("edit-data.profile", nullptr, 0, payload.value());
     identity_ = compute();
 }
 
-EditData::EditData(PersistentVector<ModelValue> model_slots, PersistentVector<int> order,
-                   CameraTrackValue camera_track, PhysicsProfile profile, ProjectValue project)
+EditData::EditData(PersistentVector<ModelValue> model_slots, PersistentVector<int> order, CameraTrackValue camera_track,
+                   PhysicsProfile profile, ProjectValue project)
     : model_slots_(std::move(model_slots)), order_(std::move(order)), camera_track_(std::move(camera_track)),
       profile_(std::move(profile)), project_(std::move(project)) {
     CanonicalBytes payload;
@@ -337,18 +327,18 @@ ModelValue model_value_of(const ModelInstance &instance, const GraphValue &graph
     std::vector<BoneTrackValue> bone_tracks;
     bone_tracks.reserve(instance.motion.bone_tracks.size());
     for (const BoneTrack &track : instance.motion.bone_tracks)
-        bone_tracks.push_back(BoneTrackValue{track.bone_name, PersistentVector<BoneKeyframe>::from_a_sequence(
-                                                                    track.keyframes)});
+        bone_tracks.push_back(
+            BoneTrackValue{track.bone_name, PersistentVector<BoneKeyframe>::from_a_sequence(track.keyframes)});
     std::vector<MorphTrackValue> morph_tracks;
     morph_tracks.reserve(instance.motion.morph_tracks.size());
     for (const MorphTrack &track : instance.motion.morph_tracks)
-        morph_tracks.push_back(MorphTrackValue{track.morph_name, PersistentVector<MorphKeyframe>::from_a_sequence(
-                                                                       track.keyframes)});
+        morph_tracks.push_back(
+            MorphTrackValue{track.morph_name, PersistentVector<MorphKeyframe>::from_a_sequence(track.keyframes)});
     std::vector<IkTrackValue> ik_tracks;
     ik_tracks.reserve(instance.motion.ik_tracks.size());
     for (const IkTrack &track : instance.motion.ik_tracks)
-        ik_tracks.push_back(IkTrackValue{track.bone_name, PersistentVector<IkKeyframe>::from_a_sequence(
-                                                              track.keyframes)});
+        ik_tracks.push_back(
+            IkTrackValue{track.bone_name, PersistentVector<IkKeyframe>::from_a_sequence(track.keyframes)});
     std::vector<ControllerTrackValue> controller_tracks;
     controller_tracks.reserve(instance.motion.controller_tracks.size());
     for (const ControllerTrack &track : instance.motion.controller_tracks)
@@ -361,7 +351,7 @@ ModelValue model_value_of(const ModelInstance &instance, const GraphValue &graph
                        PersistentVector<MorphTrackValue>::from_a_sequence(morph_tracks),
                        PersistentVector<IkTrackValue>::from_a_sequence(ik_tracks),
                        PersistentVector<ControllerTrackValue>::from_a_sequence(controller_tracks));
-    StaticValue static_half(instance.transform, PersistentVector<MorphWeight>());
+    const StaticValue static_half(instance.transform);
     return ModelValue(instance.identity, std::move(static_half), std::move(motion), graph, record);
 }
 
@@ -373,9 +363,9 @@ EditData from_the_scene(const Scene &scene, const ProjectDocument &project, cons
         const ModelInstance &instance = scene.models[i];
         const GraphValue graph = i < facts.graphs.size() ? facts.graphs[i] : GraphValue();
         const ModelRecord record = i < project.models.size()
-                                       ? ModelRecord(project.models[i].reference, project.models[i].motion_source,
-                                                     project.models[i].unknown)
-                                       : ModelRecord(std::string(), instance.motion_source,
+                                       ? ModelRecord(instance.source_path, project.models[i].reference,
+                                                     project.models[i].motion_source, project.models[i].unknown)
+                                       : ModelRecord(instance.source_path, std::string(), instance.motion_source,
                                                      std::vector<ProjectUnknownMember>());
         slots.push_back(model_value_of(instance, graph, record));
         identity_cursor = std::max(identity_cursor, instance.identity);
@@ -387,12 +377,12 @@ EditData from_the_scene(const Scene &scene, const ProjectDocument &project, cons
     const TimelineValue timeline(static_cast<FrameIndex>(project.start_frame), project.fps, facts.end_pinned,
                                  facts.pinned_end);
     const ProjectValue document(timeline, identity_cursor, project.gravity, project.objects, project.viewport,
-                                project.session, project.unknown, project.transform_unknown,
-                                project.timeline_unknown, project.scene_unknown);
+                                project.session, project.unknown, project.transform_unknown, project.timeline_unknown,
+                                project.scene_unknown);
     const CameraTrackValue camera_track(facts.camera_source,
                                         PersistentVector<CameraKeyframe>::from_a_sequence(scene.camera_keyframes));
-    return EditData(PersistentVector<ModelValue>::from_a_sequence(slots),
-                    PersistentVector<int>::from_a_sequence(order), camera_track, facts.profile, document);
+    return EditData(PersistentVector<ModelValue>::from_a_sequence(slots), PersistentVector<int>::from_a_sequence(order),
+                    camera_track, facts.profile, document);
 }
 
 }

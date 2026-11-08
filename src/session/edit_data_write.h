@@ -80,14 +80,6 @@ struct StaticWrite {
 EditData write_the_model_static(const EditData &old, const StaticWrite &write, EditDelta *out,
                                 std::string *problem = nullptr);
 
-struct MorphWeightWrite {
-    std::size_t model = 0;
-    std::string morph;
-    float weight = 0.0f;
-};
-EditData write_a_morph_weight(const EditData &old, const MorphWeightWrite &write, EditDelta *out,
-                              std::string *problem = nullptr);
-
 struct GraphWrite {
     std::size_t model = 0;
     bool present = true;
@@ -95,8 +87,7 @@ struct GraphWrite {
     std::string source;
     std::string origin;
 };
-EditData write_the_graph(const EditData &old, const GraphWrite &write, EditDelta *out,
-                         std::string *problem = nullptr);
+EditData write_the_graph(const EditData &old, const GraphWrite &write, EditDelta *out, std::string *problem = nullptr);
 
 //   A model entering the value. The number comes from the pool's cursor unless the write carries one (a model
 //   coming back from an undo has its own number and the cursor rises to meet it).
@@ -106,8 +97,7 @@ struct ModelAddWrite {
     bool has_an_identity = false;
     int identity = 0;
 };
-EditData add_a_model(const EditData &old, const ModelAddWrite &write, EditDelta *out,
-                     std::string *problem = nullptr);
+EditData add_a_model(const EditData &old, const ModelAddWrite &write, EditDelta *out, std::string *problem = nullptr);
 
 EditData remove_a_model(const EditData &old, std::size_t at, EditDelta *out, std::string *problem = nullptr);
 
