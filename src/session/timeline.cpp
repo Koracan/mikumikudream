@@ -322,10 +322,9 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                 project_resolve_reference(request.project_load_path, project_.models[0].motion_source);
             std::vector<std::uint8_t> source_bytes;
             std::string source_error;
-            Motion camera_motion;
-            camera_motion.camera_keyframes = scene_.camera_keyframes;
             if (nanoem_support::read_binary_file(source_path, source_bytes, source_error)) {
-                const MotionReproduction reproduction = reproduce_motion(scene_.models[0], camera_motion, source_bytes);
+                const MotionReproduction reproduction = reproduce_motion(scene_.models[0].motion, scene_.models[0].name,
+                                                                         scene_.camera_keyframes, source_bytes);
                 carrier_.checked = true;
                 carrier_.ok = reproduction.ok;
                 carrier_.error = reproduction.error;
@@ -772,7 +771,8 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
         //   逐字节复现判的是"这个文件能不能被原样写回去"，而一份 VMD 的两半同在一条文件里：复现因此用刚读出来的
         //   镜头那半，不用场景的镜头轨（这条门没碰它，它可能来自另一份动作）。
         if (nanoem_support::read_binary_file(path, source_bytes, source_error)) {
-            const MotionReproduction reproduction = reproduce_motion(scene_.models[model], camera_motion, source_bytes);
+            const MotionReproduction reproduction = reproduce_motion(
+                scene_.models[model].motion, scene_.models[model].name, camera_motion.camera_keyframes, source_bytes);
             carrier_.checked = true;
             carrier_.ok = reproduction.ok;
             carrier_.error = reproduction.error;

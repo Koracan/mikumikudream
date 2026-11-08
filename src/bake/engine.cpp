@@ -2,7 +2,6 @@
 
 #include "core/evaluation_model_sources.h"
 #include "core/file_ops.h"
-#include "core/physics_model_sources.h"
 #include "core/switch.h"
 #include "core/value_doors.h"
 #include "eval/append_source.h"
@@ -225,9 +224,6 @@ inline bool finite_of(const Mat4 &value) {
 
 constexpr std::size_t kMaxNonFiniteNames = 4;
 
-//   这一次烘焙自己的场景由这个算子就地建起来，只装它被交给的那一份模型：它的位置是这一趟的，不是池里的第几份。
-constexpr std::size_t the_one_model_of_this_bake = 0;
-
 struct LocalPose {
     Vec3 translate;
     Quat rotate;
@@ -269,17 +265,21 @@ std::string non_finite_eval_error(const EvalOutput &out, const char *pass) {
     return text;
 }
 
-EvalOutput evaluate_range(Scene &scene, std::size_t model, PhysicsStepper *stepper, const ResolvedPhysicsInputs &inputs,
+//   Everything one bake pass reads, named one by one: the shared asset (bones, morphs, rigid bodies, joints), the
+//   action value it samples, where the model stands, and the pose table the pass fills. The two per-call tables the
+//   evaluator and the stepper take are built here out of those three, and nowhere else in this layer.
+EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, InstanceTransform transform,
+                          PoseSet &poses, PhysicsStepper *stepper, const ResolvedPhysicsInputs &inputs,
                           const std::string &profile_name, long long start, long long end, bool want_worlds,
                           bool report_progress = false) {
     EvalOutput out;
-    const std::size_t bone_count = model < scene.models.size() ? scene.models[model].skeleton().bones.size() : 0;
+    const DeformSkeleton &skeleton = asset.skeleton;
+    const std::size_t bone_count = skeleton.bones.size();
     out.poses.assign(static_cast<std::size_t>(end - start + 1), std::vector<LocalPose>(bone_count));
     if (want_worlds)
         out.worlds.assign(static_cast<std::size_t>(end - start + 1), std::vector<Mat4>(bone_count));
     SkeletonEvaluator evaluator(stepper, inputs.substeps, profile_name, inputs.step_seconds);
     evaluator.set_start_frame(static_cast<FrameIndex>(start));
-    PoseSet poses;
     const long long total_frames = end - start + 1;
     NullPhysicsStepper null_stepper;
     PhysicsStepper &physics = stepper != nullptr ? *stepper : null_stepper;
@@ -287,15 +287,15 @@ EvalOutput evaluate_range(Scene &scene, std::size_t model, PhysicsStepper *stepp
     config.frames = static_cast<int>(total_frames);
     config.start_frame = static_cast<FrameIndex>(start);
     config.inputs = inputs;
-    const std::vector<EvaluationModelSource> models = evaluation_model_sources_of(scene);
+    const std::vector<EvaluationModelSource> models = {{&asset, &motion, transform}};
     config.drive_frame = [&evaluator, &poses, &models](FrameIndex frame) { evaluator.evaluate(models, poses, frame); };
     config.on_frame_end = [&](FrameIndex frame, int, double) {
         if (report_progress) {
             report_operator_progress(static_cast<long long>(frame) - start + 1, total_frames);
         }
-        if (model >= evaluator.results().size())
+        if (evaluator.results().empty())
             return;
-        const std::vector<BonePose> &bones = evaluator.results()[model].bones;
+        const std::vector<BonePose> &bones = evaluator.results()[0].bones;
         const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - start);
         std::vector<LocalPose> &row = out.poses[at];
         for (std::size_t i = 0; i < bone_count && i < bones.size(); i++) {
@@ -306,10 +306,7 @@ EvalOutput evaluate_range(Scene &scene, std::size_t model, PhysicsStepper *stepp
             if (!finite_position || !finite_rotation || !finite_world) {
                 out.non_finite_values++;
                 if (out.non_finite.size() < kMaxNonFiniteNames) {
-                    const std::string bone_name =
-                        model < scene.models.size() && i < scene.models[model].skeleton().bones.size()
-                            ? scene.models[model].skeleton().bones[i].name
-                            : std::string("(out of range)");
+                    const std::string &bone_name = skeleton.bones[i].name;
                     std::string what = "frame " + std::to_string(static_cast<long long>(frame)) + " bone " +
                                        std::to_string(i) + " '" + bone_name + "'";
                     if (!finite_position)
@@ -332,7 +329,7 @@ EvalOutput evaluate_range(Scene &scene, std::size_t model, PhysicsStepper *stepp
                 out.worlds[at][i] = bone.world;
         }
     };
-    const std::vector<PhysicsModelSource> physics_models = physics_model_sources_of(scene);
+    const std::vector<PhysicsModelSource> physics_models = {{&asset, &motion, transform}};
     drive_physics(physics, physics_models, poses, config);
     out.warnings = evaluator.warnings();
     const PhysicsRunReport &report = physics.report(physics_models, poses);
@@ -659,12 +656,6 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     if (bone_count == 0)
         return fail("bake: model '" + model_path + "' has no bones, there is nothing to bake");
 
-    Scene scene;
-    scene.models.push_back(std::move(model));
-    scene.timeline.start = static_cast<FrameIndex>(start);
-    scene.timeline.end = static_cast<FrameIndex>(end);
-    scene.timeline.fps = kTimelineFPS;
-
     std::unique_ptr<PhysicsStepper> stepper;
     if (physics_on)
         stepper = make_bullet_physics_stepper(profile);
@@ -672,13 +663,13 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     const ResolvedPhysicsInputs inputs = physics_on
                                              ? resolve_physics_inputs(profile, substeps, gravity_override, "override")
                                              : resolve_physics_inputs_without_physics(substeps);
-    const EvalOutput ground_truth = evaluate_range(scene, the_one_model_of_this_bake, stepper.get(), inputs,
-                                                   profile.name, start, end, !ground_truth_path.empty(), true);
+    PoseSet poses;
+    const EvalOutput ground_truth = evaluate_range(*model.asset, model.motion, model.transform, poses, stepper.get(),
+                                                   inputs, profile.name, start, end, !ground_truth_path.empty(), true);
     if (!ground_truth.non_finite.empty()) {
         return fail(non_finite_eval_error(ground_truth, "the baked frames"));
     }
-    const ModelInstance &baked_model = scene.models[the_one_model_of_this_bake];
-    const DeformSkeleton &skeleton = baked_model.skeleton();
+    const DeformSkeleton &skeleton = model.skeleton();
 
     std::snprintf(buffer, sizeof(buffer),
                   "bake: evaluated frames %lld..%lld (%lld frames) x %zu bones | physics %s (profile '%s', %d "
@@ -778,7 +769,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
 
     std::vector<DenseReasons> dense(bone_count);
     std::vector<char> host_physics_mode1(bone_count, 0);
-    for (const RigidBody &body : baked_model.rigid_bodies()) {
+    for (const RigidBody &body : model.rigid_bodies()) {
         if (body.bone < 0 || static_cast<std::size_t>(body.bone) >= bone_count)
             continue;
         const std::size_t at = static_cast<std::size_t>(body.bone);
@@ -828,7 +819,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     std::vector<int> source_track(bone_count, -1);
     std::size_t unmatched_tracks = 0;
     std::size_t track_at = 0;
-    baked_model.motion.bone_tracks().for_each([&](const BoneTrackValue &track) {
+    model.motion.bone_tracks().for_each([&](const BoneTrackValue &track) {
         const std::size_t t = track_at++;
         const BoneIndex bone = skeleton.find(track.bone_name);
         if (bone < 0) {
@@ -841,7 +832,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     });
     if (unmatched_tracks > 0) {
         warn("bake.motion_tracks_dropped: " + std::to_string(unmatched_tracks) + " of " +
-             std::to_string(baked_model.motion.bone_tracks().size()) +
+             std::to_string(model.motion.bone_tracks().size()) +
              " bone tracks in the source motion name a bone this model does not have; they are inert for this "
              "instance and are not copied into the baked file");
     }
@@ -874,12 +865,12 @@ BakedProduct bake_the_model(const BakeRequest &request) {
         if (dense[i].any())
             continue;
         const int track = source_track[i];
-        if (track < 0 || baked_model.motion.bone_tracks().at(static_cast<std::size_t>(track)).keyframes.empty()) {
+        if (track < 0 || model.motion.bone_tracks().at(static_cast<std::size_t>(track)).keyframes.empty()) {
             empty_bones++;
             continue;
         }
         sparse_bones++;
-        const BoneTrackValue &source = baked_model.motion.bone_tracks().at(static_cast<std::size_t>(track));
+        const BoneTrackValue &source = model.motion.bone_tracks().at(static_cast<std::size_t>(track));
         source.keyframes.for_each([&keys](const BoneKeyframe &keyframe) {
             BakedKey key;
             key.frame = keyframe.frame;
@@ -959,9 +950,8 @@ BakedProduct bake_the_model(const BakeRequest &request) {
                   dense_bones, bone_count, count_physics_driver, count_physics_child, count_ik_link,
                   count_after_physics, count_append, sparse_bones, sparse_keys_out, empty_bones);
     info(buffer);
-    if (!baked_model.motion.ik_tracks().empty()) {
-        warn("bake.ik_keys_replaced: the source motion carries " +
-             std::to_string(baked_model.motion.ik_tracks().size()) +
+    if (!model.motion.ik_tracks().empty()) {
+        warn("bake.ik_keys_replaced: the source motion carries " + std::to_string(model.motion.ik_tracks().size()) +
              " IK on/off tracks; the bake does not copy them -- it writes a single IK-off key at frame 0 for "
              "every IK bone, because the baked bone values are already the solved ones");
     }
@@ -977,7 +967,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
         remove_staging_file(vmd_staging_path);
         return fail(message);
     };
-    const std::string model_display_name = baked_model.name.empty() ? file_stem(model_path) : baked_model.name;
+    const std::string model_display_name = model.name.empty() ? file_stem(model_path) : model.name;
 
     auto build_file = [&](const std::vector<std::vector<BakedKey>> &tracks) {
         io::VmdFile file;
@@ -990,7 +980,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
                 file.bone_keys.push_back(out);
             }
         }
-        baked_model.motion.morph_tracks().for_each([&file](const MorphTrackValue &track) {
+        model.motion.morph_tracks().for_each([&file](const MorphTrackValue &track) {
             track.keyframes.for_each([&file, &track](const MorphKeyframe &key) {
                 io::VmdMorphKey out;
                 out.morph_name = track.morph_name;
@@ -1054,7 +1044,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
                   "bake: wrote %s (%lld bytes, sha256 %s): %zu bone keys (%zu on %zu per-frame-dense bones, %zu on "
                   "%zu FK bones), %zu morph keys, %zu IK-off key(s) covering %zu IK bone(s)",
                   vmd_path.c_str(), vmd_bytes, vmd_sha.c_str(), baked_bone_keys, dense_key_count, dense_bones,
-                  sparse_keys_out, sparse_bones, baked_model.motion.morph_keyframe_count(),
+                  sparse_keys_out, sparse_bones, model.motion.morph_keyframe_count(),
                   ik_bone_names.empty() ? static_cast<std::size_t>(0) : static_cast<std::size_t>(1),
                   ik_bone_names.size());
     info(buffer);
@@ -1216,7 +1206,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     info(buffer);
     std::snprintf(buffer, sizeof(buffer),
                   "bake (model '%s', %zu bones, frames %lld..%lld, profile '%s' v%lld, %d substep(s), physics %s)",
-                  baked_model.name.c_str(), bone_count, start, end, profile.name.c_str(), profile_version, substeps,
+                  model.name.c_str(), bone_count, start, end, profile.name.c_str(), profile_version, substeps,
                   physics_on ? "on" : "off");
     result.log.push_back(log_line(LogLevel::Ok, buffer));
     result.ok = true;

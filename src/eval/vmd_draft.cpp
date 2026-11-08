@@ -126,16 +126,17 @@ io::VmdBoneKey make_draft_bone_key(const std::string &bone_name, const BoneKeyfr
 
 }
 
-VmdDraft draft_from_motion(const ModelInstance &model, const Motion &camera_motion) {
+VmdDraft draft_from_motion(const MotionValue &motion, const std::string &model_name,
+                           const std::vector<CameraKeyframe> &camera_keys) {
     VmdDraft draft;
-    draft.model_name = model.motion.target_model_name().empty() ? model.name : model.motion.target_model_name();
-    draft.raw_model_name_field = model.motion.raw_model_name_field();
-    model.motion.bone_tracks().for_each([&draft](const BoneTrackValue &track) {
+    draft.model_name = motion.target_model_name().empty() ? model_name : motion.target_model_name();
+    draft.raw_model_name_field = motion.raw_model_name_field();
+    motion.bone_tracks().for_each([&draft](const BoneTrackValue &track) {
         track.keyframes.for_each([&draft, &track](const BoneKeyframe &keyframe) {
             draft.bone_keys.push_back(make_draft_bone_key(track.bone_name, keyframe));
         });
     });
-    model.motion.morph_tracks().for_each([&draft](const MorphTrackValue &track) {
+    motion.morph_tracks().for_each([&draft](const MorphTrackValue &track) {
         track.keyframes.for_each([&draft, &track](const MorphKeyframe &keyframe) {
             io::VmdMorphKey key;
             key.morph_name = track.morph_name;
@@ -145,9 +146,9 @@ VmdDraft draft_from_motion(const ModelInstance &model, const Motion &camera_moti
             draft.morph_keys.push_back(std::move(key));
         });
     });
-    for (const CameraKeyframe &keyframe : camera_motion.camera_keyframes)
+    for (const CameraKeyframe &keyframe : camera_keys)
         draft.camera_keys.push_back(to_vmd_camera_key(keyframe));
-    model.motion.ik_tracks().for_each([&draft](const IkTrackValue &track) {
+    motion.ik_tracks().for_each([&draft](const IkTrackValue &track) {
         track.keyframes.for_each([&draft, &track](const IkKeyframe &keyframe) {
             draft.ik_frames[keyframe.frame].push_back(std::make_pair(track.bone_name, keyframe.enabled));
         });
@@ -168,9 +169,10 @@ MotionReproduction reproduce_motion(const VmdDraft &draft, const std::vector<std
     return out;
 }
 
-MotionReproduction reproduce_motion(const ModelInstance &model, const Motion &camera_motion,
+MotionReproduction reproduce_motion(const MotionValue &motion, const std::string &model_name,
+                                    const std::vector<CameraKeyframe> &camera_keys,
                                     const std::vector<std::uint8_t> &source_bytes) {
-    return reproduce_motion(draft_from_motion(model, camera_motion), source_bytes);
+    return reproduce_motion(draft_from_motion(motion, model_name, camera_keys), source_bytes);
 }
 
 }

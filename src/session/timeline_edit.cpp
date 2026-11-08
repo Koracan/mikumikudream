@@ -910,7 +910,8 @@ bool TimelineSession::write_motion_bytes(std::size_t model, std::vector<std::uin
         return false;
     }
     const MotionReproduction reproduction =
-        reproduce_motion(scene_.models[model], Motion(), std::vector<std::uint8_t>());
+        reproduce_motion(scene_.models[model].motion, scene_.models[model].name, std::vector<CameraKeyframe>(),
+                         std::vector<std::uint8_t>());
     if (!reproduction.ok) {
         if (error != nullptr)
             *error = "encoding this model's motion into VMD failed:" + reproduction.error;

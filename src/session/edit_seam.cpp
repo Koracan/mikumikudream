@@ -76,7 +76,8 @@ bool encode_product(const Scene &scene, std::size_t model, std::vector<std::uint
                  " model instance(s) and the one whose product was asked for is not one of them";
         return false;
     }
-    const VmdDraft draft = draft_from_motion(scene.models[model], Motion());
+    const VmdDraft draft =
+        draft_from_motion(scene.models[model].motion, scene.models[model].name, std::vector<CameraKeyframe>());
     const io::VmdFile file = draft.to_vmd_file();
     std::string write_error;
     std::vector<std::string> write_warnings;

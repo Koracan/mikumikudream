@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/scene.h"
+#include "core/edit_values.h"
 #include "io/vmd_file.h"
 
 #include <array>
@@ -44,7 +44,11 @@ void set_curves(io::VmdBoneKey &key, const KeyCurves &curves);
 KeyCurves curves_of_key(const BoneKeyframe &key);
 void set_curves(BoneKeyframe &key, const KeyCurves &curves);
 
-VmdDraft draft_from_motion(const ModelInstance &model, const Motion &camera_motion);
+//   One motion value, the name the file carries for the model it moves, and the camera track that rides along in
+//   the same file: everything the record stream is a function of. The name falls back to the model's own when the
+//   motion names none.
+VmdDraft draft_from_motion(const MotionValue &motion, const std::string &model_name,
+                           const std::vector<CameraKeyframe> &camera_keys);
 
 struct MotionReproduction {
     bool ok = false;
@@ -55,7 +59,8 @@ struct MotionReproduction {
     std::size_t first_difference = 0;
 };
 
-MotionReproduction reproduce_motion(const ModelInstance &model, const Motion &camera_motion,
+MotionReproduction reproduce_motion(const MotionValue &motion, const std::string &model_name,
+                                    const std::vector<CameraKeyframe> &camera_keys,
                                     const std::vector<std::uint8_t> &source_bytes);
 MotionReproduction reproduce_motion(const VmdDraft &draft, const std::vector<std::uint8_t> &source_bytes);
 
