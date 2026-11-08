@@ -361,9 +361,8 @@ EditOutcome apply_bone_key_edit(InteractionContext &ctx, BoneKeyEditKind kind, c
         });
         return refuse(op + ": bone '" + edit.bone + "' has " + std::to_string(at) + " records at frame " +
                       std::to_string(edit.frame) + " (" + indices +
-                      "). The key at this frame is AMBIGUOUS: the evaluator would silently pick the later one "
-                      "(motion_sampler.cpp locate_span), so this operator refuses instead of picking for you -- "
-                      "nothing was written");
+                      "). The key at this frame is AMBIGUOUS: the evaluator takes the frame's first record in"
+                      " canonical order, so this operator refuses instead of picking for you -- nothing was written");
     }
 
     MotionSampler sampler(model);
@@ -669,8 +668,8 @@ EditOutcome apply_morph_key_edit(InteractionContext &ctx, const MorphKeyEdit &ed
         });
         return refuse(op + ": morph '" + edit.morph + "' has " + std::to_string(at) + " records at frame " +
                       std::to_string(edit.frame) + " (" + indices +
-                      "). The key at this frame is AMBIGUOUS (the sampler would silently pick the later one), so this"
-                      " operator refuses instead of picking for you -- nothing was written");
+                      "). The key at this frame is AMBIGUOUS (the sampler takes the frame's first record in canonical"
+                      " order), so this operator refuses instead of picking for you -- nothing was written");
     }
 
     if (at != 0) {
@@ -751,8 +750,8 @@ EditOutcome apply_morph_key_restore(InteractionContext &ctx, const MorphKeyResto
     if (at >= 2) {
         return refuse(op + ": morph '" + restore.morph + "' has " + std::to_string(at) + " records at frame " +
                       std::to_string(restore.frame) +
-                      ". The slot to restore into is AMBIGUOUS (the sampler would silently pick the later one), so"
-                      " this operator refuses instead of picking for you -- nothing was written");
+                      ". The slot to restore into is AMBIGUOUS (the sampler takes the frame's first record in canonical"
+                      " order), so this operator refuses instead of picking for you -- nothing was written");
     }
 
     if (restore.record_present) {
@@ -1224,8 +1223,8 @@ IkSwitchEditOutcome set_ik_switch(InteractionContext &ctx, const std::string &bo
     if (at >= 2) {
         return refuse(op + ": '" + bone + "' has " + std::to_string(at) + " switch records at frame " +
                       std::to_string(frame) +
-                      ". The state at this frame is AMBIGUOUS (the sampler silently picks the later one), so this"
-                      " operator refuses instead of picking for you -- nothing was written");
+                      ". The state at this frame is AMBIGUOUS (the sampler takes the frame's first record in canonical"
+                      " order), so this operator refuses instead of picking for you -- nothing was written");
     }
 
     IkKeyframe key;

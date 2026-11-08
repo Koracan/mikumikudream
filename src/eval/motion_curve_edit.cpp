@@ -113,8 +113,8 @@ EditOutcome apply_bone_key_curve(InteractionContext &ctx, const BoneKeyCurveEdit
         });
         return refuse(op + ": bone '" + edit.bone + "' has " + std::to_string(at) + " records at frame " +
                       std::to_string(static_cast<long long>(edit.frame)) + " (" + indices +
-                      "). The key at this frame is AMBIGUOUS (the sampler would silently pick the later one), so"
-                      " this operator refuses instead of picking for you -- nothing was written");
+                      "). The key at this frame is AMBIGUOUS (the sampler takes the frame's first record in canonical"
+                      " order), so this operator refuses instead of picking for you -- nothing was written");
     }
     if (at == 0) {
         const std::string keys = (track == nullptr || track->keyframes.empty())
