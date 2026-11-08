@@ -1,7 +1,7 @@
 #pragma once
 
-#include "session/merkle.h"
-#include "session/persistent_vector.h"
+#include "core/merkle.h"
+#include "core/persistent_vector.h"
 
 #include <algorithm>
 #include <array>

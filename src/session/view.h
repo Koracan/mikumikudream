@@ -4,7 +4,7 @@
 #include "cpu_render/display_options.h"
 #include "eval/gesture_override.h"
 #include "session/editor_camera.h"
-#include "session/merkle.h"
+#include "core/merkle.h"
 #include "session/session_state.h"
 
 #include <cstddef>

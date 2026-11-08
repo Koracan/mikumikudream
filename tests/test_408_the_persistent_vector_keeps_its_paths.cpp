@@ -4,8 +4,8 @@
 // model list and the track list) and the immutable frame-keyed map (one track's keys). Per case it reports the
 // content against a std::vector mirror, the identity the container made for that content, and what one write or
 // one delete costs in elements touched, so a cost that grows with the length shows up as a number.
-#include "session/persistent_key_map.h"
-#include "session/persistent_vector.h"
+#include "core/persistent_key_map.h"
+#include "core/persistent_vector.h"
 
 #include <algorithm>
 #include <cstdio>

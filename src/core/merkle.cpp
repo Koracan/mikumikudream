@@ -1,4 +1,4 @@
-#include "session/merkle.h"
+#include "core/merkle.h"
 
 #include "core/sha256.h"
 

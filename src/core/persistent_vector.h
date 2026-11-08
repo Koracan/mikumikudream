@@ -1,6 +1,6 @@
 #pragma once
 
-#include "session/merkle.h"
+#include "core/merkle.h"
 
 #include <array>
 #include <cstddef>
@@ -90,8 +90,8 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentVector {
     std::size_t size_ = 0;
 };
 
-template <class T, class Bytes> const std::shared_ptr<const typename PersistentVector<T, Bytes>::Node> &
-PersistentVector<T, Bytes>::the_empty_leaf() {
+template <class T, class Bytes>
+const std::shared_ptr<const typename PersistentVector<T, Bytes>::Node> &PersistentVector<T, Bytes>::the_empty_leaf() {
     static const std::shared_ptr<const Node> leaf = [] {
         auto empty = std::make_shared<Leaf>();
         empty->identity = merkle_identity("persistent-vector.leaf", nullptr, 0, std::string());
@@ -144,8 +144,7 @@ const T &PersistentVector<T, Bytes>::first_of(const std::shared_ptr<const Node> 
     return static_cast<const Leaf *>(held)->elements[0];
 }
 
-template <class T, class Bytes>
-const T &PersistentVector<T, Bytes>::at(std::size_t index) const {
+template <class T, class Bytes> const T &PersistentVector<T, Bytes>::at(std::size_t index) const {
     const Node *held = root_.get();
     for (std::size_t level = height_; level > 0; level--)
         held = static_cast<const Inner *>(held)->children[child_of(index, level)].get();
@@ -169,8 +168,8 @@ PersistentVector<T, Bytes>::set_in(const std::shared_ptr<const Node> &node, std:
     return inner;
 }
 
-template <class T, class Bytes> PersistentVector<T, Bytes>
-PersistentVector<T, Bytes>::set(std::size_t index, const T &value) const {
+template <class T, class Bytes>
+PersistentVector<T, Bytes> PersistentVector<T, Bytes>::set(std::size_t index, const T &value) const {
     return PersistentVector(set_in(root_, height_, index, value), height_, size_);
 }
 
@@ -209,8 +208,7 @@ PersistentVector<T, Bytes>::push_in(const std::shared_ptr<const Node> &node, std
     return out;
 }
 
-template <class T, class Bytes>
-PersistentVector<T, Bytes> PersistentVector<T, Bytes>::push_back(const T &value) const {
+template <class T, class Bytes> PersistentVector<T, Bytes> PersistentVector<T, Bytes>::push_back(const T &value) const {
     if (size_ == 0) {
         auto leaf = std::make_shared<Leaf>();
         leaf->elements[0] = value;
@@ -255,8 +253,7 @@ PersistentVector<T, Bytes>::erase_in(const std::shared_ptr<const Node> &node, st
     return out;
 }
 
-template <class T, class Bytes> PersistentVector<T, Bytes>
-PersistentVector<T, Bytes>::erase(std::size_t index) const {
+template <class T, class Bytes> PersistentVector<T, Bytes> PersistentVector<T, Bytes>::erase(std::size_t index) const {
     if (size_ == 0)
         return *this;
     if (size_ == 1)
@@ -270,8 +267,8 @@ PersistentVector<T, Bytes>::erase(std::size_t index) const {
     return PersistentVector(std::move(root), height, size_ - 1);
 }
 
-template <class T, class Bytes> void PersistentVector<T, Bytes>::collect(const std::shared_ptr<const Node> &node,
-                                                                        std::vector<T> *out) {
+template <class T, class Bytes>
+void PersistentVector<T, Bytes>::collect(const std::shared_ptr<const Node> &node, std::vector<T> *out) {
     if (node->leaf) {
         const auto &leaf = static_cast<const Leaf &>(*node);
         for (std::uint32_t i = 0; i < leaf.count; i++)
@@ -294,7 +291,8 @@ template <class T, class Bytes> template <class Fn> void PersistentVector<T, Byt
     visit(root_, fn);
 }
 
-template <class T, class Bytes> template <class Fn>
+template <class T, class Bytes>
+template <class Fn>
 void PersistentVector<T, Bytes>::visit(const std::shared_ptr<const Node> &node, Fn &fn) {
     if (node->leaf) {
         const auto &leaf = static_cast<const Leaf &>(*node);
