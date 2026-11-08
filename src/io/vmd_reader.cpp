@@ -330,13 +330,13 @@ void set_ik_track_name(IkTrack &track, const std::string &name) { track.bone_nam
 }
 
 bool load_motion_file(const std::string &path, const ModelAsset &asset, mmdm::Motion &motion_out,
-                      mmdm::Motion &camera_out, std::vector<SceneWarning> *warnings, std::string &error,
+                      mmdm::Motion &camera_out, std::vector<LoadWarning> *warnings, std::string &error,
                       MotionLoadStats *stats, io::VmdFile *file_out) {
     using clock = std::chrono::steady_clock;
     const auto t_start = clock::now();
     const auto warn = [warnings](const std::string &code, const std::string &message) {
         if (warnings != nullptr)
-            warnings->push_back(SceneWarning{code, message});
+            warnings->push_back(LoadWarning{code, message});
     };
 
     std::vector<std::uint8_t> bytes;

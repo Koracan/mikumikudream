@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/scene.h"
+#include "core/model_asset.h"
 #include "cpu_render/display_options.h"
 #include "eval/gesture_override.h"
 #include "session/editor_camera.h"

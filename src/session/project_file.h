@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/project_value.h"
-#include "core/scene.h"
+#include "core/model_asset.h"
 
 #include <cstddef>
 #include <cstdint>

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/scene.h"
+#include "core/model_asset.h"
 #include "eval/gesture_override.h"
 #include "eval/ik_constraint_graph.h"
 #include "eval/skeleton_evaluator.h"
@@ -60,15 +60,16 @@ std::string ik_apply_text(const IkApplyReadings &readings);
 
 //  「这一帧的目标在哪」只有一处：控制器名 -> 世界位置。手势候选压过键（拖动期间画面跟的是手上那一份），
 //  非骨控制器按 parent_bone 的世界变换把它捕获的 rest 与键上的偏移搬到世界，骨型控制器就是那根骨的头。
-bool controller_world_position(std::size_t model_index, const ModelInstance &model, const ModelEvaluation &evaluation,
-                               FrameIndex frame, const GestureOverride &candidate, const std::string &name, Vec3 *out);
+bool controller_world_position(std::size_t model_index, const ModelAsset &asset, const MotionValue &motion,
+                               const ModelEvaluation &evaluation, FrameIndex frame, const GestureOverride &candidate,
+                               const std::string &name, Vec3 *out);
 
 //  求值之后、蒙皮之前的那一半：解 source=kController 且这一帧目标有值的那几条约束，
 //  把解出来的链上骨旋转写进这一帧的姿态（写的是世界变换，蒙皮读的就是它）。
 //   The sampler is the evaluator's own (the one the beat already samples this model with); nullptr means this
 //   frame has none to borrow, and the half then builds one and says so in its sampler_builds cell.
-IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, std::size_t model_index, const ModelInstance &model,
-                                    FrameIndex frame, const GestureOverride &candidate, ModelEvaluation &evaluation,
-                                    const MotionSampler *sampler);
+IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, std::size_t model_index, const ModelAsset &asset,
+                                    const MotionValue &motion, FrameIndex frame, const GestureOverride &candidate,
+                                    ModelEvaluation &evaluation, const MotionSampler *sampler);
 
 }

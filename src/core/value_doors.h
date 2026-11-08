@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/edit_values.h"
-#include "core/scene.h"
+#include "core/model_asset.h"
 
 namespace mmdm {
 

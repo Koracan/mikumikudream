@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/scene.h"
+#include "core/model_asset.h"
 #include "eval/internal_ik.h"
 
 #include <string>
@@ -26,7 +26,8 @@ std::vector<FrameIndex> ik_constraint_graph_driven_frame_list(const IkConstraint
 
 std::size_t ik_constraint_graph_driven_frames(const IkConstraintGraph &graph, const MotionValue &motion);
 
-void ik_constraint_graph_capture_model(IkConstraintGraph &graph, const ModelInstance &model);
+void ik_constraint_graph_capture_model(IkConstraintGraph &graph, const DeformSkeleton &skeleton,
+                                       const std::string &model_name);
 
 std::string ik_constraint_graph_to_text(const IkConstraintGraph &graph);
 
@@ -34,7 +35,8 @@ std::string ik_constraint_graph_to_text(const IkConstraintGraph &graph);
 
 bool ik_constraint_graph_from_text(const std::string &text, IkConstraintGraph &graph, std::string &error);
 
-bool ik_constraint_graph_matches_model(const IkConstraintGraph &graph, const ModelInstance &model, std::string &error);
+bool ik_constraint_graph_matches_model(const IkConstraintGraph &graph, const DeformSkeleton &skeleton,
+                                       const std::string &model_name, const MotionValue &motion, std::string &error);
 
 // 限位盒属于链节：点名不在链上的骨一律失败，否则那个盒子永不生效。
 

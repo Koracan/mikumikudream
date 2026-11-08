@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/scene.h"
+#include "core/model_asset.h"
 #include "cpu_render/skinning.h"
 #include "eval/math.h"
 

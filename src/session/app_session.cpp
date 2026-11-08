@@ -558,14 +558,14 @@ CurrentModel AppSession::current_model() const {
     //   （0 份模型的会话正是它：拾取会话在，而它站在一个空的下标上）。
     const std::size_t index = gizmo().model_index();
     CurrentModel cell;
-    cell.present = index < timeline_session().scene().models.size();
+    cell.present = index < timeline_session().models();
     cell.index = index;
     return cell;
 }
 
 std::size_t AppSession::the_standing_model_or_none() const {
     const CurrentModel standing = current_model();
-    return standing.present ? standing.index : timeline_session().scene().models.size();
+    return standing.present ? standing.index : timeline_session().models();
 }
 
 bool AppSession::model_index_of(const ModelAddress &address, std::size_t *index) const {
@@ -597,9 +597,9 @@ std::string AppSession::current_model_reference() const {
 
 std::string AppSession::source_of_the_current_model() const {
     const CurrentModel standing = current_model();
-    if (!standing.present || standing.index >= timeline_session().scene().models.size())
+    if (!standing.present || standing.index >= timeline_session().models())
         return std::string();
-    return timeline_session().scene().models[standing.index].source_path;
+    return timeline_session().edit().model_at(standing.index)->record().source_path();
 }
 
 namespace {}
@@ -608,8 +608,8 @@ AppStateStamp AppSession::the_state_stamp() const {
     stamp.session_generation = session_generation();
     stamp.save_point = the_project_->save_point_edit_version();
     const TimelineSession &live = timeline_session();
-    stamp.models = live.scene().models.size();
-    stamp.edit_version = live.edit_version();
+    stamp.models = live.models();
+    stamp.edit_version = live.edit().identity();
     stamp.session_sequence = live.session_sequence();
     stamp.gesture_version = live.gesture_version();
     stamp.display_frame = live.display_frame();
@@ -658,8 +658,8 @@ AppState AppSession::make_the_state() const {
     state.render_device = the_render_device();
 
     const TimelineRun &meta = timeline_session().meta();
-    const Scene &scene = timeline_session().scene();
-    state.instances = scene.models.size();
+    const EditData &edit = timeline_session().edit();
+    state.instances = edit.models();
     state.from_project = timeline_session().from_project();
     state.project_path = project_path();
     //   顺序与"这第几份是谁"读的是会话的同一处：模型的向量只有一处，身份那一格只有一种拼法。
@@ -669,14 +669,15 @@ AppState AppSession::make_the_state() const {
     const CurrentModel &standing = state.current_model;
     state.has_model = standing.present;
     if (standing.present) {
-        const ModelInstance &model = scene.models[standing.index];
-        state.has_motion = !model.motion_source.empty() || !model.motion.empty();
-        state.model_path = model.source_path;
-        state.motion_path = model.motion_source;
-        state.model_name = model.name;
+        const ModelValue *held_model = edit.model_at(standing.index);
+        const ModelAsset *held_asset = timeline_session().asset_of(standing.index);
+        state.has_motion = !held_model->record().motion_source().empty() || !held_model->motion().empty();
+        state.model_path = held_model->record().source_path();
+        state.motion_path = held_model->record().motion_source();
+        state.model_name = held_asset->name;
         state.model_identity = timeline_session().model_identity_cell(standing.index);
         state.model_reference = timeline_session().model_reference(standing.index);
-        state.bones = model.skeleton().bones.size();
+        state.bones = held_asset->skeleton.bones.size();
     }
     state.start_frame = meta.start_frame;
     state.end_frame = static_cast<int>(timeline_session().timeline_end());
@@ -703,7 +704,7 @@ AppState AppSession::make_the_state() const {
             state.pose_sha256 = reached.pose_sha256;
         }
     }
-    state.dirty = timeline_session().edit_version() != the_project_->save_point_edit_version();
+    state.dirty = timeline_session().edit().identity() != the_project_->save_point_edit_version();
     return state;
 }
 
@@ -712,9 +713,10 @@ std::vector<std::string> AppSession::candidate_bone_names() const {
     const CurrentModel standing = current_model();
     if (!standing.present)
         return names;
-    const Scene &scene = timeline_session().scene();
+    const EditData &edit = timeline_session().edit();
     const GestureOverride &candidate = timeline_session().gesture_override();
-    const DeformSkeleton &skeleton = scene.models[standing.index].skeleton();
+    const ModelAsset *standing_asset = timeline_session().asset_of(standing.index);
+    const DeformSkeleton &skeleton = standing_asset->skeleton;
     //   候选属于一个模型：当前模型读的是自己那一份，别的模型的候选一格都不算（同号骨不是同一根骨）。
     for (const GestureOverrideBone &entry : candidate.bones) {
         if (!candidate.belongs_to(standing.index) || !entry.holds() ||
@@ -743,6 +745,10 @@ std::vector<std::string> AppSession::candidate_morph_names() const {
 std::string state_text_of(const AppState &state) { return describe_state(state); }
 
 std::string AppSession::state_text() const { return state_text_of(state()); }
+
+void AppSession::take_the_edit(EditData edit, const EditDelta &delta) {
+    timeline_session().take_the_edit(std::move(edit), delta);
+}
 
 void AppSession::begin_an_edit_gesture(const std::string &operator_name) {
     ++edit_gestures_;

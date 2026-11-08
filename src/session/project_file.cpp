@@ -360,7 +360,7 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
         if (!reader.get_text("kind", &kind, &message))
             return fail(message);
         if (kind == "model-instance") {
-            object.kind = SceneObject::Kind::ModelInstance;
+            object.kind = SceneObject::Kind::Model;
         } else if (kind == "accessory") {
             object.kind = SceneObject::Kind::Accessory;
         } else {

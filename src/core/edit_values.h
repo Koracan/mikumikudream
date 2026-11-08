@@ -73,7 +73,11 @@ class MotionValue {
                 PersistentVector<BoneTrackValue> bone_tracks, PersistentVector<MorphTrackValue> morph_tracks,
                 PersistentVector<IkTrackValue> ik_tracks, PersistentVector<ControllerTrackValue> controller_tracks);
 
-    const Identity &identity() const { return identity_; }
+    const Identity &identity() const {
+        if (identity_.empty())
+            identity_ = compute();
+        return identity_;
+    }
     const std::string &target_model_name() const { return target_model_name_; }
     float preferred_fps() const { return preferred_fps_; }
     const std::vector<std::uint8_t> &raw_model_name_field() const { return raw_model_name_field_; }
@@ -99,7 +103,7 @@ class MotionValue {
     PersistentVector<MorphTrackValue> morph_tracks_;
     PersistentVector<IkTrackValue> ik_tracks_;
     PersistentVector<ControllerTrackValue> controller_tracks_;
-    Identity identity_;
+    mutable Identity identity_;
 };
 
 //   The track that names this bone, morph or controller; null when the motion carries none.
@@ -136,18 +140,22 @@ MotionValue the_motion_with_a_controller_key(const MotionValue &old, const std::
 class CameraTrackValue {
   public:
     CameraTrackValue();
-    CameraTrackValue(std::string source, PersistentKeyMap<CameraKeyframe> keys);
+    CameraTrackValue(std::string source, PersistentVector<CameraKeyframe> keys);
 
-    const Identity &identity() const { return identity_; }
+    const Identity &identity() const {
+        if (identity_.empty())
+            identity_ = compute();
+        return identity_;
+    }
     const std::string &source() const { return source_; }
-    const PersistentKeyMap<CameraKeyframe> &keys() const { return keys_; }
+    const PersistentVector<CameraKeyframe> &keys() const { return keys_; }
 
   private:
     Identity compute() const;
 
     std::string source_;
-    PersistentKeyMap<CameraKeyframe> keys_;
-    Identity identity_;
+    PersistentVector<CameraKeyframe> keys_;
+    mutable Identity identity_;
 };
 
 //   One model's static half: where the instance stands in the world.
@@ -156,14 +164,18 @@ class StaticValue {
     StaticValue();
     explicit StaticValue(InstanceTransform transform);
 
-    const Identity &identity() const { return identity_; }
+    const Identity &identity() const {
+        if (identity_.empty())
+            identity_ = compute();
+        return identity_;
+    }
     const InstanceTransform &transform() const { return transform_; }
 
   private:
     Identity compute() const;
 
     InstanceTransform transform_;
-    Identity identity_;
+    mutable Identity identity_;
 };
 
 //   One model's constraint graph: the text it was read from, where it came from, and which road put it there.
@@ -173,7 +185,11 @@ class GraphValue {
     GraphValue();
     GraphValue(std::string text, std::string source, std::string origin);
 
-    const Identity &identity() const { return identity_; }
+    const Identity &identity() const {
+        if (identity_.empty())
+            identity_ = compute();
+        return identity_;
+    }
     bool present() const { return present_; }
     const std::string &text() const { return text_; }
     const std::string &source() const { return source_; }
@@ -186,7 +202,7 @@ class GraphValue {
     std::string text_;
     std::string source_;
     std::string origin_;
-    Identity identity_;
+    mutable Identity identity_;
 };
 
 }

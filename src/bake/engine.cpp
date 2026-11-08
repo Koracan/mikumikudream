@@ -513,7 +513,8 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     const bool stamp = request.stamp;
     const std::string ground_truth_path = request.ground_truth;
 
-    ModelInstance model;
+    ModelAsset model;
+    MotionValue motion;
     std::string error;
     LoadStats load_stats;
     if (!load_model_file(model_path, model, error, &load_stats)) {
@@ -526,26 +527,25 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     if (!motion_path.empty()) {
         MotionLoadStats motion_stats;
         Motion loaded_motion;
-        std::vector<SceneWarning> motion_warnings;
-        if (!load_motion_file(motion_path, *model.asset, loaded_motion, camera_motion, &motion_warnings, error,
+        std::vector<LoadWarning> motion_warnings;
+        if (!load_motion_file(motion_path, model, loaded_motion, camera_motion, &motion_warnings, error,
                               &motion_stats)) {
             return fail("cannot read motion '" + motion_path + "': " + error);
         }
-        model.motion = the_value_of_a_loaded_motion(loaded_motion);
-        model.warnings.insert(model.warnings.end(), motion_warnings.begin(), motion_warnings.end());
+        motion = the_value_of_a_loaded_motion(loaded_motion);
         has_motion = true;
-        source_bone_keys = model.motion.bone_keyframe_count();
+        source_bone_keys = motion.bone_keyframe_count();
     }
 
     char buffer[1024];
     std::snprintf(buffer, sizeof(buffer),
                   "bake: model '%s' (%zu bones, %zu rigid bodies, %zu joints)%s, motion '%s' (%zu bone keys, "
                   "%zu morph keys)",
-                  model.name.c_str(), model.skeleton().bones.size(), model.rigid_bodies().size(), model.joints().size(),
+                  model.name.c_str(), model.skeleton.bones.size(), model.rigid_bodies.size(), model.joints.size(),
                   has_motion ? "" : " and no motion (rest pose)", motion_path.empty() ? "(none)" : motion_path.c_str(),
-                  source_bone_keys, model.motion.morph_keyframe_count());
+                  source_bone_keys, motion.morph_keyframe_count());
     info(buffer);
-    for (const SceneWarning &warning : model.warnings) {
+    for (const LoadWarning &warning : model.warnings) {
         warn(warning.code + ": " + warning.message);
     }
 
@@ -639,7 +639,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     const std::string substeps_source = request.substeps.empty() ? std::string("profile") : std::string("override");
 
     long long start = 0;
-    long long end = has_motion ? static_cast<long long>(model.motion.max_frame()) : 0;
+    long long end = has_motion ? static_cast<long long>(motion.max_frame()) : 0;
     if (!request.start.empty() && !parse_int(request.start, start)) {
         return fail("--start must be an integer, got '" + request.start + "'");
     }
@@ -652,7 +652,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
         return fail("--end (" + std::to_string(end) + ") is before --start (" + std::to_string(start) + ")");
     }
     const long long frame_count = end - start + 1;
-    const std::size_t bone_count = model.skeleton().bones.size();
+    const std::size_t bone_count = model.skeleton.bones.size();
     if (bone_count == 0)
         return fail("bake: model '" + model_path + "' has no bones, there is nothing to bake");
 
@@ -664,12 +664,12 @@ BakedProduct bake_the_model(const BakeRequest &request) {
                                              ? resolve_physics_inputs(profile, substeps, gravity_override, "override")
                                              : resolve_physics_inputs_without_physics(substeps);
     PoseSet poses;
-    const EvalOutput ground_truth = evaluate_range(*model.asset, model.motion, model.transform, poses, stepper.get(),
-                                                   inputs, profile.name, start, end, !ground_truth_path.empty(), true);
+    const EvalOutput ground_truth = evaluate_range(model, motion, InstanceTransform{}, poses, stepper.get(), inputs,
+                                                   profile.name, start, end, !ground_truth_path.empty(), true);
     if (!ground_truth.non_finite.empty()) {
         return fail(non_finite_eval_error(ground_truth, "the baked frames"));
     }
-    const DeformSkeleton &skeleton = model.skeleton();
+    const DeformSkeleton &skeleton = model.skeleton;
 
     std::snprintf(buffer, sizeof(buffer),
                   "bake: evaluated frames %lld..%lld (%lld frames) x %zu bones | physics %s (profile '%s', %d "
@@ -769,7 +769,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
 
     std::vector<DenseReasons> dense(bone_count);
     std::vector<char> host_physics_mode1(bone_count, 0);
-    for (const RigidBody &body : model.rigid_bodies()) {
+    for (const RigidBody &body : model.rigid_bodies) {
         if (body.bone < 0 || static_cast<std::size_t>(body.bone) >= bone_count)
             continue;
         const std::size_t at = static_cast<std::size_t>(body.bone);
@@ -819,7 +819,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     std::vector<int> source_track(bone_count, -1);
     std::size_t unmatched_tracks = 0;
     std::size_t track_at = 0;
-    model.motion.bone_tracks().for_each([&](const BoneTrackValue &track) {
+    motion.bone_tracks().for_each([&](const BoneTrackValue &track) {
         const std::size_t t = track_at++;
         const BoneIndex bone = skeleton.find(track.bone_name);
         if (bone < 0) {
@@ -832,7 +832,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     });
     if (unmatched_tracks > 0) {
         warn("bake.motion_tracks_dropped: " + std::to_string(unmatched_tracks) + " of " +
-             std::to_string(model.motion.bone_tracks().size()) +
+             std::to_string(motion.bone_tracks().size()) +
              " bone tracks in the source motion name a bone this model does not have; they are inert for this "
              "instance and are not copied into the baked file");
     }
@@ -865,12 +865,12 @@ BakedProduct bake_the_model(const BakeRequest &request) {
         if (dense[i].any())
             continue;
         const int track = source_track[i];
-        if (track < 0 || model.motion.bone_tracks().at(static_cast<std::size_t>(track)).keyframes.empty()) {
+        if (track < 0 || motion.bone_tracks().at(static_cast<std::size_t>(track)).keyframes.empty()) {
             empty_bones++;
             continue;
         }
         sparse_bones++;
-        const BoneTrackValue &source = model.motion.bone_tracks().at(static_cast<std::size_t>(track));
+        const BoneTrackValue &source = motion.bone_tracks().at(static_cast<std::size_t>(track));
         source.keyframes.for_each([&keys](const BoneKeyframe &keyframe) {
             BakedKey key;
             key.frame = keyframe.frame;
@@ -950,8 +950,8 @@ BakedProduct bake_the_model(const BakeRequest &request) {
                   dense_bones, bone_count, count_physics_driver, count_physics_child, count_ik_link,
                   count_after_physics, count_append, sparse_bones, sparse_keys_out, empty_bones);
     info(buffer);
-    if (!model.motion.ik_tracks().empty()) {
-        warn("bake.ik_keys_replaced: the source motion carries " + std::to_string(model.motion.ik_tracks().size()) +
+    if (!motion.ik_tracks().empty()) {
+        warn("bake.ik_keys_replaced: the source motion carries " + std::to_string(motion.ik_tracks().size()) +
              " IK on/off tracks; the bake does not copy them -- it writes a single IK-off key at frame 0 for "
              "every IK bone, because the baked bone values are already the solved ones");
     }
@@ -980,7 +980,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
                 file.bone_keys.push_back(out);
             }
         }
-        model.motion.morph_tracks().for_each([&file](const MorphTrackValue &track) {
+        motion.morph_tracks().for_each([&file](const MorphTrackValue &track) {
             track.keyframes.for_each([&file, &track](const MorphKeyframe &key) {
                 io::VmdMorphKey out;
                 out.morph_name = track.morph_name;
@@ -1044,7 +1044,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
                   "bake: wrote %s (%lld bytes, sha256 %s): %zu bone keys (%zu on %zu per-frame-dense bones, %zu on "
                   "%zu FK bones), %zu morph keys, %zu IK-off key(s) covering %zu IK bone(s)",
                   vmd_path.c_str(), vmd_bytes, vmd_sha.c_str(), baked_bone_keys, dense_key_count, dense_bones,
-                  sparse_keys_out, sparse_bones, model.motion.morph_keyframe_count(),
+                  sparse_keys_out, sparse_bones, motion.morph_keyframe_count(),
                   ik_bone_names.empty() ? static_cast<std::size_t>(0) : static_cast<std::size_t>(1),
                   ik_bone_names.size());
     info(buffer);

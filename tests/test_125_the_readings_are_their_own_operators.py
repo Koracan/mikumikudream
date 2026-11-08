@@ -341,8 +341,10 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
         for reading in self.names:
             record = self.readings[reading]
             print("[T125] the %s bracket: %s" % (reading, json.dumps(record["delta"])))
+            #   编辑数据的身份是那份值自己的一格：点名它不付账，于是这一族许 0。
             problems += phase_problems("naming the %s reading" % reading, record["delta"],
-                                       quiet_phases(WORK_PHASE.get(reading)))
+                                       quiet_phases(WORK_PHASE.get(reading),
+                                                    exact=(0, None) if reading == "digest" else None))
         for name, record in sorted(self.actions.items()):
             problems += phase_problems("naming the action %s" % name, record["delta"], quiet_phases(None))
         self.assertEqual(problems, [], "\n".join(problems))
@@ -369,8 +371,9 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
                          "the assembly the appearance reading answered is not for the frame the session"
                          " stands on: %s" % json.dumps(appearance)[:400])
         arm = self.readings["digest"]
+        #   这一族不再付账：编辑数据的身份是那份值自己的一格，点名它不算任何东西。
         problems = phase_problems("naming the digest reading (edit_data)", arm["delta"],
-                                  quiet_phases(WORK_PHASE["digest"], exact=(1, 1)))
+                                  quiet_phases(WORK_PHASE["digest"], exact=(0, None)))
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertRegex(str(arm["operator"]["data"].get("digest_value")), HEX64,
                          "the digest reading answered no sha256: %s"

@@ -330,7 +330,13 @@ class GizmoSession {
     int motion_end() const { return static_cast<int>(timeline().motion_end(model_index())); }
     int display_frame() const { return timeline().display_frame(); }
     int timeline_end() const { return static_cast<int>(timeline().timeline_end()); }
-    const Scene &scene() const { return timeline().scene(); }
+    //   The model this call is about, as this layer reads it: its own value (the identity, the action, the static
+    //   half) and the asset that value's record names. Both are null when the position names no model.
+    struct GizmoModel {
+        const ModelValue *value = nullptr;
+        const ModelAsset *asset = nullptr;
+    };
+    EditData const &edit() const { return timeline().edit(); }
     //   图与动作的对账按当前模型回答：约束条数、这份动作里被驱动了几帧、图是谁的 —— 主语都是那一格模型。
     bool has_ik_graph() const { return timeline().has_ik_graph(model_index()); }
     const IkConstraintGraph *ik_graph() const { return timeline().ik_graph_of(model_index()); }
@@ -340,9 +346,10 @@ class GizmoSession {
     }
     std::size_t ik_graph_driven_frames() const {
         const IkConstraintGraph *graph = ik_graph();
-        if (graph == nullptr || model_index() >= timeline().scene().models.size())
+        const MotionValue *motion = timeline().edit().motion_of(model_index());
+        if (graph == nullptr || motion == nullptr)
             return 0;
-        return ik_constraint_graph_driven_frames(*graph, timeline().scene().models[model_index()].motion);
+        return ik_constraint_graph_driven_frames(*graph, *motion);
     }
     std::string ik_graph_text() const { return timeline().ik_graph_text(model_index()); }
     std::string ik_graph_sha256() const { return timeline().ik_graph_sha256(model_index()); }
@@ -525,7 +532,7 @@ class GizmoSession {
                           const mmdm::BoneSelection &view);
     mmdm::BoneSelection selection_view() const;
     //   当前模型那一份实例与那一份求值；没有这一号模型时是 nullptr，读者自己点名拒绝。
-    const ModelInstance *the_model() const;
+    GizmoModel the_model() const;
     const ModelEvaluation *the_model_pose(const std::vector<ModelEvaluation> &poses) const;
     std::string model_out_of_range_text() const;
     std::string pose_digest_at(int frame, int bone, std::string *bone_world);

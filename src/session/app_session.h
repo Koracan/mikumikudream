@@ -476,7 +476,8 @@ struct AppPictureVersion {
     SessionSceneRequest request;
     long long pose = 0;
     long long world_steps = 0;
-    long long edit = 0;
+    //   这一张图是哪一份编辑数据画出来的：那份值的身份。
+    Identity edit;
     std::string camera;
     bool the_same_version(const AppPictureVersion &other) const;
 };
@@ -507,6 +508,8 @@ class AppSession : public mmdm::Session {
     void note_what_this_call_did(const std::string &command, const mmdm::OperatorResult &answer) override;
     //   一条带着写那一半的调用就是一次撤销：口在这一次调用的两头说一声，事务由这里的撤销栈开合。
     void begin_an_edit_gesture(const std::string &operator_name) override;
+    //   \u4e00\u7b14\u7f16\u8f91\u843d\u5728\u65f6\u95f4\u7ebf\u90a3\u4e00\u4efd\u7f16\u8f91\u6570\u636e\u4e0a\uff1a\u4f1a\u8bdd\u6301\u6709\u5b83\uff0c\u6240\u4ee5\u8fd9\u4e00\u683c\u53ea\u8f6c\u4ea4\u3002
+    void take_the_edit(EditData edit, const EditDelta &delta) override;
     void end_an_edit_gesture() override;
     //   这一笔动的是场景自己的镜头轨：时间线那一侧据此答"碰不到物理世界"。
     void note_the_camera_track_edit(FrameIndex frame) override;

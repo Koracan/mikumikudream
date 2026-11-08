@@ -346,18 +346,38 @@ EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, Ed
                             std::string *problem) {
     if (removed != nullptr)
         *removed = 0;
-    const PersistentKeyMap<CameraKeyframe> &keys = old.camera_keys();
-    const CameraKeyframe *held = keys.find(write.frame);
-    const bool had_key = held != nullptr;
+    //   The track is a sequence in the order the file carries it: the first record at that frame is the one this
+    //   write names, and the place it stands is the place an undo puts it back at.
+    const PersistentVector<CameraKeyframe> &keys = old.camera_keys();
+    std::vector<CameraKeyframe> rows = keys.to_a_sequence();
+    std::size_t at = rows.size();
+    for (std::size_t index = 0; index < rows.size(); index++) {
+        if (rows[index].frame == write.frame) {
+            at = index;
+            break;
+        }
+    }
+    const bool had_key = at < rows.size();
     CameraKeyframe before;
     if (had_key)
-        before = *held;
-    PersistentKeyMap<CameraKeyframe> next = keys;
-    if (write.has_key)
-        next = keys.set(write.frame, write.key);
-    else if (had_key)
-        next = keys.erase(write.frame, removed);
-    else {
+        before = rows[at];
+    if (write.has_key) {
+        if (had_key) {
+            rows[at] = write.key;
+        } else {
+            //   A new key lands in frame order: the track the file carries is frame-sorted except for records the
+            //   file itself put out of order, and a write never reorders those.
+            std::size_t insert = 0;
+            while (insert < rows.size() && rows[insert].frame <= write.frame)
+                insert++;
+            rows.insert(rows.begin() + static_cast<std::ptrdiff_t>(insert), write.key);
+            at = insert;
+        }
+    } else if (had_key) {
+        rows.erase(rows.begin() + static_cast<std::ptrdiff_t>(at));
+        if (removed != nullptr)
+            *removed = 1;
+    } else {
         refuse(problem, "the camera track has no key at frame " + std::to_string(write.frame) +
                             ", so there is nothing to delete");
         return old;
@@ -366,27 +386,21 @@ EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, Ed
         *out = EditDelta{};
         out->kind = EditDeltaKind::CameraKey;
         out->camera.frame = write.frame;
-        //   The ordinal position on the track: the project file writes the keys in track order, so an undo record
-        //   names the place the key stood, and a frame-keyed map answers it by counting the keys before it.
-        std::size_t ordinal = 0;
-        keys.for_each([&](const CameraKeyframe &key) {
-            if (key.frame < write.frame)
-                ordinal++;
-        });
-        out->camera.index = ordinal;
+        out->camera.index = at;
         out->camera.had_key = had_key;
         out->camera.has_key = write.has_key;
         out->camera.before = before;
         out->camera.after = write.has_key ? write.key : CameraKeyframe{};
     }
-    return EditData(old.model_slots(), old.order(), CameraTrackValue(old.camera_source(), next), old.profile(),
-                    old.project());
+    return EditData(old.model_slots(), old.order(),
+                    CameraTrackValue(old.camera_source(), PersistentVector<CameraKeyframe>::from_a_sequence(rows)),
+                    old.profile(), old.project());
 }
 
 EditData write_the_camera_track(const EditData &old, const CameraTrackWrite &write, EditDelta *out) {
     if (out != nullptr)
         *out = EditDelta{};
-    return EditData(old.model_slots(), old.order(), CameraTrackValue(old.camera_source(), write.keys), old.profile(),
+    return EditData(old.model_slots(), old.order(), CameraTrackValue(write.source, write.keys), old.profile(),
                     old.project());
 }
 
@@ -436,13 +450,15 @@ EditData add_a_model(const EditData &old, const ModelAddWrite &write, EditDelta 
     const ProjectValue project(old.project().timeline(), std::max(old.project().identity_cursor(), identity),
                                old.project().gravity(), old.project().objects(), old.project().viewport(),
                                old.project().session(), old.project().unknown(), old.project().transform_unknown(),
-                               old.project().timeline_unknown(), old.project().scene_unknown());
+                               old.project().timeline_unknown(), old.project().scene_unknown(), old.project().format(),
+                               old.project().end_record(), old.project().end_live());
     if (out != nullptr) {
-        //   The instance's asset half is read from a file, not edited, so this delta names the position and leaves
-        //   the instance to the caller that has one.
+        //   The value that landed is what the delta carries: putting a model back is putting this value back, and the
+        //   asset half comes with it through the record's own source path.
         *out = EditDelta{};
         out->kind = EditDeltaKind::ModelAppend;
         out->model_append.index = write.at;
+        out->model_append.model = landed;
     }
     return with_the_order(old, order, slots, project);
 }
@@ -468,11 +484,7 @@ EditData remove_a_model(const EditData &old, std::size_t at, EditDelta *out, std
         out->model_remove.index = at;
         out->model_remove.had_project_record = !model->record().reference().empty();
         out->model_remove.had_graph_slot = model->graph().present();
-        out->model_remove.reference = model->record().reference();
-        out->model_remove.motion_source = model->record().motion_source();
-        out->model_remove.graph_text = model->graph().text();
-        out->model_remove.graph_source = model->graph().source();
-        out->model_remove.graph_origin = model->graph().origin();
+        out->model_remove.model = *model;
     }
     return with_the_order(old, PersistentVector<int>::from_a_sequence(order), slots, old.project());
 }

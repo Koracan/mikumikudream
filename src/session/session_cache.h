@@ -4,6 +4,7 @@
 #include "session/app_state.h"
 #include "session/edit_seam.h"
 #include "session/row_model.h"
+#include "eval/ik_constraint_graph.h"
 #include "session/viewport_scene.h"
 
 #include <cstddef>
@@ -41,9 +42,9 @@ struct SessionCache {
     struct RowModelSlot {
         RowModel rows;
         bool holds = false;
-        long long version = 0;
         long long session_generation = -1;
-        long long edit_version = -1;
+        //   这一份行模型是哪一份值拼出来的：那份值的身份。
+        std::string edit_version;
     };
     struct ProductEvidenceSlot {
         std::string key;
@@ -71,6 +72,38 @@ struct SessionCache {
     std::string camera_digest_value;
     //   世界尾段被驳回一次：下一次问重建理由时答它，答过就清。
     bool the_world_tail_was_rejected = false;
+    //   一份图的文本是值，解析出来的那一张是派生量：键是那份文本的身份，所以一份新的文本
+    //   永远不会读到一张旧图；同一份文本问第二次不解析第二遍。
+    struct ParsedGraphSlot {
+        std::string identity;
+        IkConstraintGraph graph;
+        bool holds = false;
+    };
+    std::vector<ParsedGraphSlot> parsed_graphs;
+
+    const IkConstraintGraph *the_graph_parsed_for(const std::string &identity) const {
+        for (const ParsedGraphSlot &slot : parsed_graphs) {
+            if (slot.holds && slot.identity == identity)
+                return &slot.graph;
+        }
+        return nullptr;
+    }
+
+    void note_the_graph_parsed_for(const std::string &identity, IkConstraintGraph graph) {
+        for (ParsedGraphSlot &slot : parsed_graphs) {
+            if (!slot.holds || slot.identity == identity) {
+                slot.identity = identity;
+                slot.graph = std::move(graph);
+                slot.holds = true;
+                return;
+            }
+        }
+        ParsedGraphSlot fresh;
+        fresh.identity = identity;
+        fresh.graph = std::move(graph);
+        fresh.holds = true;
+        parsed_graphs.push_back(std::move(fresh));
+    }
 
     bool the_state_still_answers(const AppStateStamp &now) const {
         return state.holds && state.stamp.the_same_version(now);

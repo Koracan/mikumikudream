@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/scene.h"
+#include "core/model_asset.h"
 #include "eval/math.h"
 
 namespace mmdm {

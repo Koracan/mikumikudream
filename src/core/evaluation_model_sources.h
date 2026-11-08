@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/scene.h"
+#include "core/model_asset.h"
 
 #include <vector>
 
@@ -15,18 +15,5 @@ struct EvaluationModelSource {
     const MotionValue *motion = nullptr;
     InstanceTransform transform;
 };
-
-inline std::vector<EvaluationModelSource> evaluation_model_sources_of(const Scene &scene) {
-    std::vector<EvaluationModelSource> models;
-    models.reserve(scene.models.size());
-    for (const ModelInstance &model : scene.models) {
-        EvaluationModelSource row;
-        row.asset = model.asset.get();
-        row.motion = &model.motion;
-        row.transform = model.transform;
-        models.push_back(row);
-    }
-    return models;
-}
 
 }

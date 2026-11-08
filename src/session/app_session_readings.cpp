@@ -68,16 +68,16 @@ AppPhysics AppSession::physics() {
 
 AppEvidence AppSession::evidence(std::size_t model) const {
     AppEvidence evidence;
-    const Scene &scene = timeline_session().scene();
-    if (model >= scene.models.size()) {
-        evidence.problem = "this scene holds " + std::to_string(scene.models.size()) +
+    const EditData &edit = timeline_session().edit();
+    if (model >= edit.models()) {
+        evidence.problem = "this scene holds " + std::to_string(edit.models()) +
                            " model instance(s) and this reading names none of them";
         return evidence;
     }
-    const ModelInstance &instance = scene.models[model];
+    const ModelAsset *asset = timeline_session().asset_of(model);
     evidence.model = model;
     evidence.model_identity = timeline_session().model_identity_cell(model);
-    evidence.bones = instance.skeleton().bones.size();
+    evidence.bones = asset->skeleton.bones.size();
     const EditProductEvidence product = timeline_session().product_evidence_now(model);
     evidence.product_ok = product.ok;
     evidence.product_bytes = product.bytes;
@@ -92,16 +92,18 @@ AppEvidence AppSession::evidence(std::size_t model) const {
 AppIkGraph AppSession::ik_graph(std::size_t model) const {
     AppIkGraph reading;
     //   主语是调用者点名的那一份：图、它的来源、它与这一份动作的对账都按它回答。
-    const Scene &scene = timeline_session().scene();
-    if (model >= scene.models.size()) {
-        reading.mismatch = "the scene holds " + std::to_string(scene.models.size()) +
+    const EditData &edit = timeline_session().edit();
+    if (model >= edit.models()) {
+        reading.mismatch = "the scene holds " + std::to_string(edit.models()) +
                            " model instance(s) and this reading names none of them";
         return reading;
     }
     reading.has_model = true;
     reading.model = model;
+    const ModelValue *held = edit.model_at(model);
+    const ModelAsset *asset = timeline_session().asset_of(model);
     reading.model_reference = timeline_session().model_reference(model);
-    reading.model_name = scene.models[model].name;
+    reading.model_name = timeline_session().asset_of(model)->name;
     reading.source = timeline_session().ik_graph_origin(model);
     const IkConstraintGraph *graph = timeline_session().ik_graph_of(model);
     if (graph == nullptr)
@@ -110,9 +112,10 @@ AppIkGraph AppSession::ik_graph(std::size_t model) const {
     reading.constraints = graph->constraints.size();
     reading.derived = graph->count_with_source(IkConstraintSource::kModel);
     reading.generated = graph->count_with_source(IkConstraintSource::kController);
-    reading.driven_frames = ik_constraint_graph_driven_frames(*graph, scene.models[model].motion);
+    reading.driven_frames = ik_constraint_graph_driven_frames(*graph, held->motion());
     reading.sha256 = timeline_session().ik_graph_sha256(model);
-    reading.matches_model = ik_constraint_graph_matches_model(*graph, scene.models[model], reading.mismatch);
+    reading.matches_model =
+        ik_constraint_graph_matches_model(*graph, asset->skeleton, asset->name, held->motion(), reading.mismatch);
     return reading;
 }
 
@@ -147,12 +150,13 @@ AppOutcome AppSession::ik_graph_command(AppIkGraph *reading, const ModelAddress 
 
 AppControllerValue AppSession::controller_value(const std::string &name, FrameIndex frame, std::size_t model) const {
     AppControllerValue reading;
-    const Scene &scene = timeline_session().scene();
-    if (model >= scene.models.size())
+    const EditData &edit = timeline_session().edit();
+    if (model >= edit.models())
         return reading;
     reading.has_model = true;
-    const ModelInstance &instance = scene.models[model];
-    const ControllerReading found = read_controller_value(instance, name, frame);
+    const ModelAsset *asset = timeline_session().asset_of(model);
+    const ModelValue *held = edit.model_at(model);
+    const ControllerReading found = read_controller_value(*asset, held->motion(), name, frame);
     reading.kind = controller_kind_name(found.place.kind);
     reading.name = name;
     reading.frame = frame;
@@ -162,7 +166,7 @@ AppControllerValue AppSession::controller_value(const std::string &name, FrameIn
     reading.parent = found.parent_bone;
     reading.rest = found.rest;
     reading.shadowed = found.shadowed;
-    reading.motion_empty = instance.motion.empty();
+    reading.motion_empty = held->motion().empty();
     return reading;
 }
 
@@ -319,7 +323,7 @@ bool AppSession::reload_with_profile(const std::string &profile, std::string *er
             *error = timeline_session().last_error();
         return false;
     }
-    the_project_->note_the_save_point(timeline_session().edit_version());
+    the_project_->note_the_save_point(timeline_session().edit().identity());
     return true;
 }
 
@@ -460,7 +464,7 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    if (timeline_session().scene().models.empty()) {
+    if (timeline_session().models() == 0) {
         outcome.status = "refused";
         outcome.bones_dump_problem =
             "the bone exit: this scene holds no model - there is no skeleton to hand over (import a .pmx first); not"
@@ -496,20 +500,20 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const Scene &scene = timeline_session().scene();
+    const EditData &edit = timeline_session().edit();
     const std::vector<ModelEvaluation> &results = timeline_session().evaluator().results();
     const std::size_t model = current_model().index;
-    if (model >= scene.models.size() || model >= results.size()) {
+    if (model >= edit.models() || model >= results.size()) {
         outcome.status = "refused";
         outcome.bones_dump_problem = "the bone exit " + quote(path) + ": the current model index " +
                                      std::to_string(model) + " is out of range: the scene has " +
-                                     std::to_string(scene.models.size()) + " model instance(s) and the evaluator " +
+                                     std::to_string(edit.models()) + " model instance(s) and the evaluator " +
                                      std::to_string(results.size()) + " result(s) - not one byte was written";
         outcome.message = outcome.bones_dump_problem;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const DeformSkeleton &skeleton = scene.models[model].skeleton();
+    const DeformSkeleton &skeleton = timeline_session().asset_of(model)->skeleton;
     const std::size_t skeleton_bones = skeleton.bones.size();
     if (results.empty() || results[model].bones.size() != skeleton_bones) {
         outcome.status = "refused";

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/scene.h"
+#include "core/edit_data.h"
 
 #include <cstddef>
 #include <string>
@@ -84,21 +84,19 @@ struct IkSwitchDelta {
     IkKeyframe after;
 };
 
+//   A model coming into the value or going out of it: the position it lands on and the value it is. The asset half
+//   is not in it (an asset is read from a file, not edited): a model coming back is put together again out of this
+//   value and the asset the record's source path answers with.
 struct ModelAppendDelta {
     std::size_t index = 0;
-    ModelInstance model;
+    ModelValue model;
 };
 
 struct ModelRemoveDelta {
     std::size_t index = 0;
-    ModelInstance model;
+    ModelValue model;
     bool had_project_record = false;
     bool had_graph_slot = false;
-    std::string reference;
-    std::string motion_source;
-    std::string graph_text;
-    std::string graph_source;
-    std::string graph_origin;
 };
 
 struct ModelMoveDelta {

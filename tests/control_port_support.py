@@ -55,7 +55,7 @@ NOTICE_IDS = ("no-authentication", "loopback-only", "not-a-security-boundary")
 
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 BATCH_IDENTITY = re.compile(
-    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:\d+/instances:\d+"
+    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:[0-9a-f]{64}/instances:\d+"
     r"/vertices:\d+/indices:\d+/poses:(?:-|\d+=\d+(?:,\d+=\d+)*)$")
 
 

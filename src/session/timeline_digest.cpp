@@ -1,4 +1,5 @@
 #include "session/timeline.h"
+#include "core/edit_data_write.h"
 
 #include "core/env.h"
 #include "core/physics_stepper.h"
@@ -224,20 +225,21 @@ void digest_motion(Digest &digest, const MotionValue &motion) {
     });
 }
 
-void digest_model(Digest &digest, const ModelInstance &model) {
-    digest.text(model.name);
-    digest.text(model.name_en);
-    digest.text(model.format);
-    digest.i64(model.text_encoding);
-    digest.size(model.additional_uv_count);
-    digest.bytes(model.source_bytes());
-    digest.vec3(model.transform.translation);
-    digest.vec4(model.transform.rotation);
-    digest_skeleton(digest, model.skeleton());
-    digest_vertices(digest, model.vertices());
-    digest.u32_stream(model.indices());
-    digest.size(model.materials().size());
-    for (const Material &material : model.materials()) {
+void digest_model(Digest &digest, const ModelAsset &asset, const InstanceTransform &transform,
+                  const MotionValue &motion) {
+    digest.text(asset.name);
+    digest.text(asset.name_en);
+    digest.text(asset.format);
+    digest.i64(asset.text_encoding);
+    digest.size(asset.additional_uv_count);
+    digest.bytes(asset.source_bytes);
+    digest.vec3(transform.translation);
+    digest.vec4(transform.rotation);
+    digest_skeleton(digest, asset.skeleton);
+    digest_vertices(digest, asset.vertices);
+    digest.u32_stream(asset.indices);
+    digest.size(asset.materials.size());
+    for (const Material &material : asset.materials) {
         digest.text(material.name);
         digest.text(material.name_en);
         digest.vec4(material.diffuse);
@@ -261,8 +263,8 @@ void digest_model(Digest &digest, const ModelInstance &model) {
         digest.flag(material.line_draw);
         digest.i64(static_cast<long long>(material.vertex_index_count));
     }
-    digest.size(model.morphs().size());
-    for (const Morph &morph : model.morphs()) {
+    digest.size(asset.morphs.size());
+    for (const Morph &morph : asset.morphs) {
         digest.text(morph.name);
         digest.text(morph.name_en);
         digest.i64(static_cast<long long>(morph.category));
@@ -317,8 +319,8 @@ void digest_model(Digest &digest, const ModelInstance &model) {
             digest.vec3(offset.torque);
         }
     }
-    digest.size(model.rigid_bodies().size());
-    for (const RigidBody &body : model.rigid_bodies()) {
+    digest.size(asset.rigid_bodies.size());
+    for (const RigidBody &body : asset.rigid_bodies) {
         digest.text(body.name);
         digest.i64(body.bone);
         digest.i64(body.collision_group);
@@ -335,8 +337,8 @@ void digest_model(Digest &digest, const ModelInstance &model) {
         digest.i64(static_cast<long long>(body.mode));
         digest.flag(body.bone_relative_position);
     }
-    digest.size(model.joints().size());
-    for (const Joint &joint : model.joints()) {
+    digest.size(asset.joints.size());
+    for (const Joint &joint : asset.joints) {
         digest.text(joint.name);
         digest.i64(joint.rigid_body_a);
         digest.i64(joint.rigid_body_b);
@@ -350,8 +352,8 @@ void digest_model(Digest &digest, const ModelInstance &model) {
         digest.vec3(joint.angular_stiffness);
         digest.i64(joint.type_byte);
     }
-    digest.size(model.soft_bodies().size());
-    for (const SoftBody &soft : model.soft_bodies()) {
+    digest.size(asset.soft_bodies.size());
+    for (const SoftBody &soft : asset.soft_bodies) {
         digest.text(soft.name);
         digest.i64(soft.shape);
         digest.i64(soft.material);
@@ -377,70 +379,65 @@ void digest_model(Digest &digest, const ModelInstance &model) {
         }
         digest.u32_stream(soft.pinned_vertices);
     }
-    digest_motion(digest, model.motion);
+    digest_motion(digest, motion);
 }
 
 }
 
-constexpr const char *kSceneEditDigestVersion = "mmdm.edit-digest/3";
 
-std::string scene_edit_digest(const Scene &scene) {
-    Digest digest;
-    digest.text(kSceneEditDigestVersion);
-    digest.size(scene.models.size());
-    for (const ModelInstance &model : scene.models)
-        digest_model(digest, model);
-    digest.size(scene.objects.size());
-    for (const SceneObject &object : scene.objects) {
-        digest.i64(static_cast<long long>(object.kind));
-        digest.size(object.index);
-        digest.text(object.name);
+//   The edit data's digest is the identity of the value itself: it is composed when the value is made, so two
+//   namings of one version answer the same 64 hex digits and the second one computes nothing.
+//   驻留的那份姿态表自己的水印：浮点与两个标志位逐位读，于是"没动"就是"这些字节没动"。
+std::string TimelineSession::pose_watermark() const {
+    Sha256 pose_hash;
+    for (std::size_t at = 0; at < poses_.size(); at++) {
+        for (const BonePoseSample &pose : poses_.at(at).bones) {
+            const float block[7] = {pose.position.x, pose.position.y, pose.position.z, pose.rotation.x,
+                                    pose.rotation.y, pose.rotation.z, pose.rotation.w};
+            pose_hash.update(block, sizeof(block));
+            const unsigned char driven = pose.physics_driven ? 1u : 0u;
+            pose_hash.update(&driven, 1);
+            const unsigned char position = pose.physics_position ? 1u : 0u;
+            pose_hash.update(&position, 1);
+        }
     }
-    digest_camera_keys(digest, scene.camera_keyframes);
-    digest.i64(scene.timeline.fps);
-    digest.i64(scene.timeline.start);
-    digest.i64(scene.timeline.end);
-    return digest.hex();
+    return pose_hash.hex_digest();
 }
 
-constexpr const char *kSessionEditDigestVersion = "mmdm.edit-digest.session/1";
-constexpr const char *kEditGraphAbsent = "graph=absent";
-
-namespace {}
-
-std::string TimelineSession::edit_digest_key() const {
-    std::string key = std::to_string(edit_version_) + "/" + std::to_string(scene_.models.size()) + "/" +
-                      std::to_string(model_edit_versions_.size());
-    for (const long long version : model_edit_versions_)
-        key += "/" + std::to_string(version);
-    return key;
+//   这一份值自己就带着身份：第一次问它时才算，之后那一份就是这一份的答案。
+std::string TimelineSession::edit_digest_now() const {
+    if (edit_.identity_is_computed())
+        return edit_.identity().hex();
+    PhaseTimer timer(Phase::EditDigest);
+    const Identity &identity = edit_.identity();
+    return identity.hex();
 }
 
-TimelineSession::IkGraphSlot &TimelineSession::slot_at(std::size_t model) {
-    if (ik_graphs_.size() <= model)
-        ik_graphs_.resize(model + 1);
-    return ik_graphs_[model];
+bool TimelineSession::has_ik_graph(std::size_t model) const {
+    const GraphValue *graph = edit_.graph_of(model);
+    return graph != nullptr && graph->present();
 }
-
-const TimelineSession::IkGraphSlot &TimelineSession::slot_at(std::size_t model) const {
-    static const IkGraphSlot kNoSlot;
-    return model < ik_graphs_.size() ? ik_graphs_[model] : kNoSlot;
-}
-
-bool TimelineSession::has_ik_graph(std::size_t model) const { return slot_at(model).has; }
 
 const IkConstraintGraph *TimelineSession::ik_graph_of(std::size_t model) const {
-    const IkGraphSlot &slot = slot_at(model);
-    return slot.has ? &slot.graph : nullptr;
+    const GraphValue *graph = edit_.graph_of(model);
+    if (graph == nullptr || !graph->present())
+        return nullptr;
+    const std::string key = graph->identity().hex();
+    if (const IkConstraintGraph *held = cache_.the_graph_parsed_for(key))
+        return held;
+    IkConstraintGraph parsed;
+    std::string parse_error;
+    if (!ik_constraint_graph_from_text(graph->text(), parsed, parse_error)) {
+        note_the_graph_parse_problem(model, parse_error);
+        return nullptr;
+    }
+    cache_.note_the_graph_parsed_for(key, std::move(parsed));
+    return cache_.the_graph_parsed_for(key);
 }
 
-const std::string &TimelineSession::ik_graph_source(std::size_t model) const { return slot_at(model).source; }
-
-const std::string &TimelineSession::ik_graph_origin(std::size_t model) const { return slot_at(model).origin; }
-
 std::string TimelineSession::ik_graph_text(std::size_t model) const {
-    const IkConstraintGraph *graph = ik_graph_of(model);
-    return graph != nullptr ? ik_constraint_graph_to_text(*graph) : std::string();
+    const GraphValue *graph = edit_.graph_of(model);
+    return graph == nullptr || !graph->present() ? std::string() : graph->text();
 }
 
 std::string TimelineSession::ik_graph_sha256(std::size_t model) const {
@@ -464,47 +461,63 @@ bool TimelineSession::set_ik_graph_text(std::size_t model, const std::string &te
     if (!ik_constraint_graph_from_text(text, graph, parse_error)) {
         return fail("the constraint graph does not parse (the SINGLE parser says:" + parse_error + ")");
     }
-    if (scene_.models.empty())
-        return fail(
-            "this scene holds no model: the constraint graph must be reconciled against the model that carries the"
-            " bone names and the bone count, and there is none here");
-    if (model >= scene_.models.size())
+    const ModelValue *held = edit_.model_at(model);
+    const ModelAsset *asset = asset_of(model);
+    if (held == nullptr || asset == nullptr) {
         return fail("there is no model " + std::to_string(model) + " in this session: it holds " +
-                    std::to_string(scene_.models.size()) +
+                    std::to_string(edit_.models()) +
                     " model instance(s), and a graph is put on the model it names - an out of range index is"
                     " refused instead of being read as model 0");
+    }
     std::string match_error;
-    if (!ik_constraint_graph_matches_model(graph, scene_.models[model], match_error)) {
-        return fail("the constraint graph does not match the model '" + scene_.models[model].name + "' (" +
-                    match_error +
+    if (!ik_constraint_graph_matches_model(graph, asset->skeleton, asset->name, held->motion(), match_error)) {
+        return fail("the constraint graph does not match the model '" + asset->name + "' (" + match_error +
                     ") - putting A's graph onto B would silently corrupt B's motion, so loading is refused here");
     }
-    IkGraphSlot &slot = slot_at(model);
-    slot.graph = std::move(graph);
-    slot.has = true;
-    slot.source = source;
-    slot.origin = origin;
-    note_edit_data_may_have_changed(model);
+    GraphWrite write;
+    write.model = model;
+    write.present = true;
+    write.text = text;
+    write.source = source;
+    write.origin = origin;
+    std::string problem;
+    const EditData next = write_the_graph(edit_, write, nullptr, &problem);
+    if (!problem.empty())
+        return fail(problem);
+    edit_ = next;
     return true;
 }
 
 void TimelineSession::clear_ik_graph(std::size_t model) {
-    IkGraphSlot &slot = slot_at(model);
-    if (!slot.has && slot.source.empty() && slot.origin == kIkGraphOriginNone)
+    const GraphValue *held = edit_.graph_of(model);
+    if (held == nullptr || (!held->present() && held->source().empty() && held->origin() == kIkGraphOriginNone))
         return;
-    slot.graph = IkConstraintGraph{};
-    slot.has = false;
-    slot.source.clear();
-    slot.origin = kIkGraphOriginNone;
-    note_edit_data_may_have_changed(model);
+    GraphWrite write;
+    write.model = model;
+    write.present = false;
+    std::string problem;
+    const EditData next = write_the_graph(edit_, write, nullptr, &problem);
+    if (problem.empty())
+        edit_ = next;
+}
+
+std::string TimelineSession::ik_graph_source(std::size_t model) const {
+    const GraphValue *graph = edit_.graph_of(model);
+    return graph == nullptr ? std::string() : graph->source();
+}
+
+std::string TimelineSession::ik_graph_origin(std::size_t model) const {
+    const GraphValue *graph = edit_.graph_of(model);
+    return graph == nullptr || graph->origin().empty() ? std::string(kIkGraphOriginNone) : graph->origin();
 }
 
 std::string TimelineSession::edit_graph_slot() const {
-    //   只有一格图时这一格就是它自己的 sha（与只有一份模型时的读数同一句）；不止一格时点出是哪一份模型的那一张。
+    //   With one graph this cell is that graph's own sha (the same sentence a one model session reads); with more
+    //   than one it names which model's graph each of them is.
     std::string text;
     std::string one;
     std::size_t held = 0;
-    for (std::size_t model = 0; model < ik_graphs_.size(); model++) {
+    for (std::size_t model = 0; model < edit_.models(); model++) {
         if (!has_ik_graph(model))
             continue;
         held++;
@@ -512,34 +525,29 @@ std::string TimelineSession::edit_graph_slot() const {
         text += (text.empty() ? "" : "/") + std::to_string(model) + ":" + one;
     }
     if (held == 0)
-        return std::string(kEditGraphAbsent);
+        return std::string("graph=absent");
     return "graph=" + (held == 1 ? one : text);
 }
 
-std::string TimelineSession::edit_digest_now() const {
-    const std::string key = edit_digest_key();
-    const std::string *held = cache_.the_edit_digest_for(key);
-    if (held != nullptr)
-        return *held;
-    PhaseTimer timer(Phase::EditDigest);
-    Digest digest;
-    digest.text(kSessionEditDigestVersion);
-    digest.text(scene_edit_digest(scene_));
-    digest.text(edit_graph_slot());
-    cache_.note_the_edit_digest(key, digest.hex());
-    return *cache_.the_edit_digest_for(key);
+void TimelineSession::take_the_edit(EditData edit, const EditDelta &delta) {
+    edit_ = std::move(edit);
+    //   A delta recorded outside an edit gesture would be merged into the previous transaction (or counted as
+    //   dangling): an undo lands outside one, so nothing is recorded for it. The loading road builds a value, not
+    //   an edit, so it closes the history while it runs.
+    if (!history_closed_ && undo_stack_.in_gesture())
+        undo_stack_.record(delta);
 }
 
 std::string TimelineSession::frame_identity(FrameIndex frame) const {
     return "frame=" + std::to_string(frame) + " start=" + std::to_string(request_.start_frame) +
            " preview=" + meta_.preview + " session=" + std::to_string(session_sequence_) +
-           " edit_version=" + std::to_string(edit_version());
+           " edit=" + edit_.identity().hex();
 }
 
 std::string TimelineFrameIdentity::text() const {
     return "frame:" + std::to_string(frame) + "/start:" + std::to_string(start_frame) + "/preview:" + preview +
-           "/open:" + std::to_string(sequence) + "/edit:" + std::to_string(edit_version) +
-           "/bones:" + std::to_string(bones) + "/vertices:" + std::to_string(vertices);
+           "/open:" + std::to_string(sequence) + "/edit:" + edit_version.hex() + "/bones:" + std::to_string(bones) +
+           "/vertices:" + std::to_string(vertices);
 }
 
 TimelineFrameIdentity TimelineSession::frame_identity_cells(FrameIndex frame) const {
@@ -547,36 +555,21 @@ TimelineFrameIdentity TimelineSession::frame_identity_cells(FrameIndex frame) co
     identity.frame = frame;
     identity.start_frame = request_.start_frame;
     identity.preview = world_start_point_text(world_policy_.start());
-    //   身份答的是"是不是同一份编辑数据上的同一帧"：会话序号 + 编辑版本 + 帧号就够了。驻留字节动过
-    //   没有回答在求值发布的那一份姿态的号上，不在这一格。
+    //   The identity answers "is this the same frame of the same edit data": the session's sequence, the edit data's
+    //   identity and the frame number are enough. Whether the resident bytes moved is answered by the pose the
+    //   evaluator published, not by this cell.
     identity.sequence = session_sequence_;
-    identity.edit_version = edit_version();
-    for (const ModelInstance &model : scene_.models) {
-        identity.bones += model.skeleton().bones.size();
-        identity.vertices += model.vertices().size();
+    identity.edit_version = edit_.identity();
+    for (std::size_t model = 0; model < edit_.models(); model++) {
+        const ModelAsset *asset = asset_of(model);
+        if (asset == nullptr)
+            continue;
+        identity.bones += asset->skeleton.bones.size();
+        identity.vertices += asset->vertices.size();
     }
     return identity;
 }
 
-//   姿态水印：每根骨 7 个 float 加两个标志，不蒙皮、不喂骨矩阵与顶点。它回答的是"这一帧的姿态变了没有"，
-//   是身份那一侧的廉价水印，不是内容摘要 —— 所以它留在默认路径上，而全模型内容摘要不在。
-std::string TimelineSession::pose_watermark() const {
-    Sha256 pose_hash;
-    for (std::size_t at = 0; at < poses_.size(); at++) {
-        for (const BonePoseSample &pose : poses_.at(at).bones) {
-            const float block[7] = {pose.position.x, pose.position.y, pose.position.z, pose.rotation.x,
-                                    pose.rotation.y, pose.rotation.z, pose.rotation.w};
-            pose_hash.update(block, sizeof(block));
-            const unsigned char driven = pose.physics_driven ? 1u : 0u;
-            pose_hash.update(&driven, 1);
-            const unsigned char position = pose.physics_position ? 1u : 0u;
-            pose_hash.update(&position, 1);
-        }
-    }
-    return pose_hash.hex_digest();
-}
-
-//   点名求摘要的那一处实现：这一帧的结果在缓存里就从缓存读，不然蒙一次皮读驻留的那一份。默认路径不走到这里。
 TimelineFrameDigests TimelineSession::named_frame_digest() {
     if (evaluator_ == nullptr)
         return TimelineFrameDigests{};
@@ -589,7 +582,7 @@ namespace {
 //   顶点与法线这两份不进条目：它们由那一份骨（骨矩阵流）与资产的静置网格算出来，两个读者走同一条算式。
 //   蒙皮不在这里算：求值器留着这一份的那一张，摘要读的就是它（装配那一处读的也是它）。
 TimelineFrameDigests digest_of_the_results(const std::vector<ModelEvaluation> &results,
-                                           const std::vector<ModelInstance> &models, const std::string &pose,
+                                           const std::vector<EvaluationModelSource> &models, const std::string &pose,
                                            SkeletonEvaluator &evaluator) {
     TimelineFrameDigests digests;
     Sha256 bone_hash;
@@ -609,7 +602,7 @@ TimelineFrameDigests digest_of_the_results(const std::vector<ModelEvaluation> &r
             local_hash.update(block + 16, 16 * sizeof(float));
             digests.bone_count++;
         }
-        if (i < models.size()) {
+        if (i < models.size() && models[i].asset != nullptr) {
             const SkeletonEvaluator::SkinnedModel skinned =
                 evaluator.the_skin_of(i, results[i], *models[i].asset, models[i].transform);
             if (!skinned.positions->empty()) {
@@ -647,11 +640,13 @@ TimelineFrameDigests TimelineSession::digest_frame() {
         if (entry != nullptr &&
             the_entry_still_answers(*entry, the_frame_cache_beat_key(frame), world_results_stale_)) {
             note_a_content_digest_was_computed();
-            return digest_of_the_results(entry->evaluation, scene_.models, entry->state.pose_sha256, *evaluator_);
+            return digest_of_the_results(entry->evaluation, evaluation_model_sources_of(edit_, assets_),
+                                         entry->state.pose_sha256, *evaluator_);
         }
     }
     note_a_content_digest_was_computed();
-    return digest_of_the_results(evaluator_->results(), scene_.models, pose_watermark(), *evaluator_);
+    return digest_of_the_results(evaluator_->results(), evaluation_model_sources_of(edit_, assets_), pose_watermark(),
+                                 *evaluator_);
 }
 
 }

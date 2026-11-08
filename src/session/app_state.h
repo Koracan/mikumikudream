@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/merkle.h"
+
 #include "session/session_state.h"
 
 #include <cstddef>
@@ -79,9 +81,9 @@ struct AppState {
 //   所以这里不另立第二个计数器。保存点是会话自己那一格，它一改，下一次状态就是新的一份。
 struct AppStateStamp {
     long long session_generation = 0;
-    long long save_point = 0;
+    Identity save_point;
     std::size_t models = 0;
-    long long edit_version = 0;
+    Identity edit_version;
     long long session_sequence = 0;
     long long gesture_version = 0;
     int display_frame = -1;

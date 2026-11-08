@@ -1,6 +1,7 @@
 #pragma once
 
 #include "session/gizmo_session.h"
+#include "core/merkle.h"
 #include "session/session_cache.h"
 
 #include <functional>
@@ -54,8 +55,9 @@ class ProjectLayer {
     const std::string &frame_note() const { return frame_note_; }
     void note_the_frame(const std::string &note) { frame_note_ = note; }
 
-    long long save_point_edit_version() const { return save_point_edit_version_; }
-    void note_the_save_point(long long version) { save_point_edit_version_ = version; }
+    //   \u5b58\u76d8\u70b9\u662f\u4e00\u4efd\u7f16\u8f91\u6570\u636e\u7684\u8eab\u4efd\uff1a\u810f\u4e0e\u4e0d\u810f\u5c31\u662f\u8fd9\u4e24\u4e2a\u5b57\u8282\u4e32\u76f8\u4e0d\u76f8\u7b49\u3002
+    const Identity &save_point_edit_version() const { return save_point_edit_version_; }
+    void note_the_save_point(const Identity &version) { save_point_edit_version_ = version; }
 
     SessionCache &cache() const { return cache_; }
 
@@ -74,7 +76,7 @@ class ProjectLayer {
     std::string format_note_;
     std::string reference_note_;
     std::string frame_note_;
-    long long save_point_edit_version_ = 0;
+    Identity save_point_edit_version_;
     mutable SessionCache cache_;
     long long session_generation_ = 0;
     bool playing_ = false;

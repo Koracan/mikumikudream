@@ -2,7 +2,8 @@
 
 #pragma once
 
-#include "core/scene.h"
+#include "core/model_asset.h"
+#include "eval/ik_takeover.h"
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
 
@@ -93,8 +94,8 @@ struct ControllerReading {
 
 //   A caller that already samples this model hands that sampler over instead of paying for a second one; the
 //   sample is the same bytes either way.
-ControllerReading read_controller_value(const ModelInstance &model, const std::string &name, FrameIndex frame,
-                                        const MotionSampler *sampler = nullptr);
+ControllerReading read_controller_value(const ModelAsset &asset, const MotionValue &motion, const std::string &name,
+                                        FrameIndex frame, const MotionSampler *sampler = nullptr);
 
 struct ControllerEditOutcome {
     bool ok = false;
@@ -143,25 +144,23 @@ struct ControllerKeyRestore {
     std::vector<ControllerKeyframe> keys;
 };
 
-// 把一笔控制器撤销项照着一个方向落下去（撤销读 before 那一头，重做读 after 那一头）。
-// motion_of_the_model 是这一笔点名的那份动作；空 = 这一份编辑数据里没有那个模型，于是按名拒绝。
-bool apply_controller_key_restore(MotionValue *motion_of_the_model, const ControllerKeyRestore &restore,
-                                  std::string &error);
+//   One action in, one action out: the restore of a controller track landed on the motion it names.
+//   A refusal hands the same motion back and says why in ok/error.
+MotionValue the_motion_with_the_controller_restore(const MotionValue &motion, const ControllerKeyRestore &restore,
+                                                   bool *ok, std::string &error);
 
-// 模型自带 IK 的开关（Motion::ik_tracks）：一次读、一次写，都是这一份。
+//   \u6a21\u578b\u81ea\u5e26 IK \u7684\u5f00\u5173\uff08Motion::ik_tracks\uff09\uff1a\u4e00\u6b21\u8bfb\u3001\u4e00\u6b21\u5199\uff0c\u90fd\u662f\u8fd9\u4e00\u4efd\u3002
 struct IkSwitchReading {
     bool bone_found = false;
-    // 那根骨自己带一条 IK：不带的骨写一条开关记录也没有人读。
     bool is_ik_bone = false;
     std::string bone;
     FrameIndex frame = 0;
-    // 这一帧有没有这条骨自己的开关记录。
     bool has_key = false;
-    // 这一帧这条 IK 是开还是关（最近一条不晚于这一帧的记录；一条都没有 = 开）。
     bool enabled = true;
 };
 
-IkSwitchReading read_ik_switch(const ModelInstance &model, const std::string &bone, FrameIndex frame);
+IkSwitchReading read_ik_switch(const ModelAsset &asset, const MotionValue &motion, const std::string &bone,
+                               FrameIndex frame);
 
 struct IkSwitchEditOutcome {
     bool ok = false;
@@ -204,7 +203,8 @@ struct IkSwitchRestore {
     bool drop_track_if_empty = false;
 };
 
-bool apply_ik_switch_restore(MotionValue *motion_of_the_model, const IkSwitchRestore &restore, std::string &error);
+MotionValue the_motion_with_the_ik_switch_restore(const MotionValue &motion, const IkSwitchRestore &restore, bool *ok,
+                                                  std::string &error);
 
 constexpr const char *kMotionRestoreRecordOperatorName = "motion_restore_record";
 

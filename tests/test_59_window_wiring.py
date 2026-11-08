@@ -112,7 +112,7 @@ TMP = tmp_root.tmp_dir("t59-window-wiring")
 
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 BATCH_IDENTITY = re.compile(
-    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:\d+/instances:\d+/vertices:\d+/indices:\d+"
+    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:[0-9a-f]{64}/instances:\d+/vertices:\d+/indices:\d+"
     r"/poses:(?:-|\d+=\d+(?:,\d+=\d+)*)$")
 HEX64 = r"[0-9a-f]{64}"
 

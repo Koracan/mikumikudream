@@ -1,4 +1,5 @@
 #include "eval/motion_edit.h"
+#include "core/edit_data_write.h"
 
 #include <cstdio>
 #include <string>
@@ -80,19 +81,20 @@ EditOutcome apply_bone_key_curve(InteractionContext &ctx, const BoneKeyCurveEdit
         return out;
     };
 
-    if (ctx.scene == nullptr) {
-        return refuse(op + ": the interactive context carries no scene (ctx.scene == nullptr), so there is nothing"
+    if (ctx.edit == nullptr) {
+        return refuse(op + ": the interactive context carries no edit data (ctx.edit == nullptr), so there is nothing"
                            " to edit -- refusing instead of exiting 0 on an edit that never happened");
     }
-    if (edit.model >= ctx.scene->models.size()) {
-        return refuse(op + ": model index " + std::to_string(edit.model) + " is out of range: the scene has " +
-                      std::to_string(ctx.scene->models.size()) + " model instance(s)");
+    const ModelAsset *asset = edit.model < ctx.assets.size() ? ctx.assets[edit.model] : nullptr;
+    const MotionValue *held_motion = ctx.edit->motion_of(edit.model);
+    if (asset == nullptr || held_motion == nullptr) {
+        return refuse(op + ": model index " + std::to_string(edit.model) + " is out of range: the session holds " +
+                      std::to_string(ctx.edit->models()) + " model(s)");
     }
-    ModelInstance &model = ctx.scene->models[edit.model];
-    const BoneIndex bone = model.skeleton().find(edit.bone);
+    const BoneIndex bone = asset->skeleton.find(edit.bone);
     if (bone < 0) {
-        return refuse(op + ": bone '" + edit.bone + "' is not in model '" + model.name + "' (" +
-                      std::to_string(model.skeleton().bones.size()) +
+        return refuse(op + ": bone '" + edit.bone + "' is not in model '" + asset->name + "' (" +
+                      std::to_string(asset->skeleton.bones.size()) +
                       " bone(s)); a curve belongs to one of that bone's own keys and VMD tracks are matched by name"
                       " -- nothing was written");
     }
@@ -102,7 +104,7 @@ EditOutcome apply_bone_key_curve(InteractionContext &ctx, const BoneKeyCurveEdit
                       " written");
     }
 
-    const BoneTrackValue *track = the_bone_track_named(model.motion, edit.bone);
+    const BoneTrackValue *track = the_bone_track_named(*held_motion, edit.bone);
     const std::size_t at = track != nullptr ? track->keyframes.count_at(edit.frame) : 0;
     if (at >= 2) {
         std::string indices;
@@ -142,12 +144,18 @@ EditOutcome apply_bone_key_curve(InteractionContext &ctx, const BoneKeyCurveEdit
     slot = edit.curve;
     //   改过的键不再带自己那份原块：导出退回规范编码，"这条键被改过没有"于是只有这一个来源。
     key.raw_interpolation.clear();
-    model.motion = the_motion_with_a_bone_key(model.motion, edit.bone, edit.frame, key, true, nullptr);
-
-    out.delta.kind = EditDeltaKind::BoneKey;
-    out.delta.bone.model = edit.model;
-    out.delta.bone.bone = edit.bone;
-    out.delta.bone.frame = edit.frame;
+    BoneKeyWrite write;
+    write.model = edit.model;
+    write.bone = edit.bone;
+    write.frame = edit.frame;
+    write.has_key = true;
+    write.key = key;
+    std::string problem;
+    std::size_t removed = 0;
+    EditData next = write_a_bone_key(*ctx.edit, write, &out.delta, &removed, &problem);
+    if (!problem.empty())
+        return refuse(op + ": " + problem);
+    ctx.writable_session.take_the_edit(std::move(next), out.delta);
     out.delta.bone.track_created = false;
     out.delta.bone.had_key = true;
     out.delta.bone.has_key = true;
@@ -161,8 +169,6 @@ EditOutcome apply_bone_key_curve(InteractionContext &ctx, const BoneKeyCurveEdit
                "->0 (a key is edited exactly when it no longer carries its own VMD"
                " block: the export now writes the canonical encoding of this curve, and undo puts the recorded"
                " block back byte for byte)";
-    if (ctx.journal != nullptr)
-        ctx.journal->record(out.delta);
     return out;
 }
 

@@ -33,10 +33,10 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
     std::string error;
     if (!evaluate_at(request.frame, &error))
         return fail(error);
-    const ModelInstance *model = the_model();
-    if (model == nullptr)
+    const GizmoModel model = the_model();
+    if (model.asset == nullptr)
         return fail(model_out_of_range_text());
-    const DeformSkeleton &skeleton = model->skeleton();
+    const DeformSkeleton &skeleton = model.asset->skeleton;
     const BoneIndex bone = skeleton.find(request.bone_name);
     if (bone < 0) {
         return fail("[FAIL] gizmo: the bone named by the number change '" + request.bone_name +

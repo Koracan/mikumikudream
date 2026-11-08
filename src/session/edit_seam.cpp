@@ -1,5 +1,6 @@
 #include "session/edit_seam.h"
 #include "core/env.h"
+#include "session/session_borrow.h"
 
 #include "eval/camera_key_edit.h"
 #include "eval/ik_constraint_graph.h"
@@ -69,15 +70,16 @@ std::string joined_log(const std::vector<std::string> &lines) {
 }
 
 //   一份模型的产物只有那一份的骨与形态：镜头轨是场景的事实，它在 write_camera_bytes 那一半。
-bool encode_product(const Scene &scene, std::size_t model, std::vector<std::uint8_t> *encoded,
+bool encode_product(const TimelineSession &session, std::size_t model, std::vector<std::uint8_t> *encoded,
                     EditProductEvidence *evidence, std::string *error) {
-    if (model >= scene.models.size()) {
-        *error = "this scene holds " + std::to_string(scene.models.size()) +
-                 " model instance(s) and the one whose product was asked for is not one of them";
+    const MotionValue *motion = session.motion_of(model);
+    const ModelAsset *asset = session.asset_of(model);
+    if (motion == nullptr || asset == nullptr) {
+        *error = "this session holds " + std::to_string(session.models()) +
+                 " model(s) and the one whose product was asked for is not one of them";
         return false;
     }
-    const VmdDraft draft =
-        draft_from_motion(scene.models[model].motion, scene.models[model].name, std::vector<CameraKeyframe>());
+    const VmdDraft draft = draft_from_motion(*motion, asset->name, std::vector<CameraKeyframe>());
     const io::VmdFile file = draft.to_vmd_file();
     std::string write_error;
     std::vector<std::string> write_warnings;
@@ -137,12 +139,12 @@ const char *edit_operator_name(EditKind kind) {
 
 namespace {}
 
-std::string TimelineSession::product_evidence_key(std::size_t model) const {
-    return edit_digest_key() + "/" + std::to_string(model);
+std::string product_evidence_key(const TimelineSession &session, std::size_t model) {
+    return session.edit_digest_now() + "/" + std::to_string(model);
 }
 
 EditProductEvidence TimelineSession::product_evidence_now(std::size_t model) const {
-    const std::string key = product_evidence_key(model);
+    const std::string key = product_evidence_key(*this, model);
     const EditProductEvidence *held = cache_.the_product_evidence_for(model, key);
     if (held != nullptr)
         return *held;
@@ -150,7 +152,7 @@ EditProductEvidence TimelineSession::product_evidence_now(std::size_t model) con
     EditProductEvidence evidence;
     std::vector<std::uint8_t> encoded;
     std::string error;
-    if (!encode_product(scene(), model, &encoded, &evidence, &error)) {
+    if (!encode_product(*this, model, &encoded, &evidence, &error)) {
         evidence.problem = "this model's motion cannot be encoded into VMD bytes (" + error + ")";
     } else {
         evidence.ok = true;
@@ -173,7 +175,6 @@ void fill_product_evidence(EditOutcome &outcome, const TimelineSession &session,
 
 EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &request,
                                const mmdm::BoneSelection *selection, const CarrierVerdict *carrier) {
-    Scene &scene = session.scene_for_write_back();
     EditOutcome outcome;
     outcome.attempted = true;
     outcome.carrier_checked = carrier != nullptr && carrier->checked;
@@ -197,10 +198,9 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
     }
 
     InteractionContext ctx(session);
-    ctx.scene = &scene;
     ctx.active_model = request.model;
+    borrow_session_for_operator(outcome.operator_name, session, ctx);
     ctx.frame = static_cast<FrameIndex>(request.frame);
-    ctx.journal = &session.undo_stack();
     ctx.selection = selection;
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
@@ -228,7 +228,6 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
 
 EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore &restore,
                                   const mmdm::BoneSelection *selection, const CarrierVerdict *carrier) {
-    Scene &scene = session.scene_for_write_back();
     EditOutcome outcome;
     outcome.attempted = true;
     outcome.operator_name = kEditOperatorRestoreName;
@@ -246,10 +245,9 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
     params["frame"] = std::to_string(restore.frame);
 
     InteractionContext ctx(session);
-    ctx.scene = &scene;
     ctx.active_model = restore.model;
+    borrow_session_for_operator(outcome.operator_name, session, ctx);
     ctx.frame = restore.frame;
-    ctx.journal = nullptr;
     ctx.selection = selection;
     ctx.restore = &restore;
 
@@ -278,7 +276,6 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
 
 EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRequest &request,
                                      const CarrierVerdict *carrier) {
-    Scene &scene = session.scene_for_write_back();
     EditOutcome outcome;
     outcome.attempted = true;
     outcome.operator_name = kMorphSetKeyOperatorName;
@@ -297,10 +294,9 @@ EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRe
     params["weight"] = float_text(request.weight);
 
     InteractionContext ctx(session);
-    ctx.scene = &scene;
     ctx.active_model = request.model;
+    borrow_session_for_operator(outcome.operator_name, session, ctx);
     ctx.frame = static_cast<FrameIndex>(request.frame);
-    ctx.journal = &session.undo_stack();
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
     OperatorResult result;
@@ -331,9 +327,8 @@ EditOutcome apply_camera_delete_request(TimelineSession &session, int frame) {
     params["frame"] = std::to_string(frame);
 
     InteractionContext ctx(session);
-    ctx.scene = &session.scene_for_write_back();
+    borrow_session_for_operator(outcome.operator_name, session, ctx);
     ctx.frame = static_cast<FrameIndex>(frame);
-    ctx.journal = &session.undo_stack();
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
     OperatorResult result;
@@ -350,7 +345,6 @@ EditOutcome apply_camera_delete_request(TimelineSession &session, int frame) {
 
 EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKeyRestore &restore,
                                         const CarrierVerdict *carrier, bool an_edit) {
-    Scene &scene = session.scene_for_write_back();
     EditOutcome outcome;
     outcome.attempted = true;
     outcome.operator_name = kMorphRestoreRecordOperatorName;
@@ -368,10 +362,11 @@ EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKey
     params["frame"] = std::to_string(restore.frame);
 
     InteractionContext ctx(session);
-    ctx.scene = &scene;
     ctx.active_model = restore.model;
+    borrow_session_for_operator(outcome.operator_name, session, ctx);
     ctx.frame = restore.frame;
-    ctx.journal = an_edit ? &session.undo_stack() : nullptr;
+    //   A restore that is not an edit runs while its own entry is the one being undone: the door still lands the
+    //   value, and the session must not record it as a new step.
     ctx.morph_restore = &restore;
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
@@ -395,7 +390,6 @@ EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKey
 }
 
 EditOutcome apply_camera_key_request(TimelineSession &session, const CameraKeyRequest &request) {
-    Scene &scene = session.scene_for_write_back();
     EditOutcome outcome;
     outcome.attempted = true;
     outcome.operator_name = kCameraSetKeyOperatorName;
@@ -408,9 +402,8 @@ EditOutcome apply_camera_key_request(TimelineSession &session, const CameraKeyRe
     params["perspective"] = request.perspective ? "on" : "off";
 
     InteractionContext ctx(session);
-    ctx.scene = &scene;
+    borrow_session_for_operator(outcome.operator_name, session, ctx);
     ctx.frame = static_cast<FrameIndex>(request.frame);
-    ctx.journal = &session.undo_stack();
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
     OperatorResult result;
@@ -422,8 +415,6 @@ EditOutcome apply_camera_key_request(TimelineSession &session, const CameraKeyRe
     outcome.ok = (status == CallStatus::Ran && result.ok);
     outcome.wrote_edit = outcome.ok && result.changed_edit_data;
     outcome.changed = outcome.wrote_edit;
-    if (outcome.wrote_edit && outcome.ok)
-        session.note_edit_data_may_have_changed();
     return outcome;
 }
 
@@ -433,12 +424,10 @@ EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverReq
     outcome.attempted = true;
     outcome.operator_name = kTakeoverOperatorName;
     InteractionContext ctx(session);
-    ctx.scene = &session.scene_for_write_back();
     ctx.active_model = request.model;
+    borrow_session_for_operator(outcome.operator_name, session, ctx);
     ctx.frame = static_cast<FrameIndex>(request.frame);
-    ctx.journal = &session.undo_stack();
     ctx.selection = selection;
-    ctx.ik_graph = session.ik_graph_for_write_back(ctx.active_model);
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
     Params params;

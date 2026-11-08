@@ -1,6 +1,7 @@
 #pragma once
 
 #include "operators/interaction_context.h"
+#include "core/edit_delta.h"
 
 #include <cstddef>
 #include <string>
@@ -17,11 +18,11 @@ struct UndoEntry {
     std::string serialized() const;
 };
 
-class EditStack : public EditJournal {
+class EditStack {
   public:
     void begin_gesture(const std::string &label);
     void end_gesture();
-    void record(const EditDelta &delta) override;
+    void record(const EditDelta &delta);
 
     std::size_t depth() const { return entries_.size(); }
     std::size_t cursor() const { return cursor_; }

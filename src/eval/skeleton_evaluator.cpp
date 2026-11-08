@@ -1237,10 +1237,10 @@ bool SkeletonEvaluator::hold_the_frame(const std::vector<EvaluationModelSource> 
     return true;
 }
 
-void bone_matrix_stream(const ModelInstance &model, const std::vector<BonePose> &bones, std::vector<Mat4> *out) {
+void bone_matrix_stream(const ModelAsset &asset, const std::vector<BonePose> &bones, std::vector<Mat4> *out) {
     std::vector<Vec3> bind_origins;
-    bind_origins.reserve(model.skeleton().bones.size());
-    for (const Bone &bone : model.skeleton().bones)
+    bind_origins.reserve(asset.skeleton.bones.size());
+    for (const Bone &bone : asset.skeleton.bones)
         bind_origins.push_back(bone.origin);
     const std::vector<Mat4> bind_worlds = bind_world_matrices(bind_origins);
     out->resize(bones.size() + 1);

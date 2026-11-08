@@ -37,19 +37,18 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     }
     if (the_camera_is_the_write_target(op.edit_bone))
         return key_the_camera(op);
-    const Scene &scene = timeline().scene();
-    if (scene.models.empty()) {
+    if (timeline().models() == 0) {
         result.error = "[FAIL] gizmo: the session has no model instance";
         return result;
     }
     if (selection_.bones.empty() && !selection_.controller.empty())
         return key_the_controller(op, result);
-    const ModelInstance *model = the_model();
-    if (model == nullptr) {
+    const GizmoModel model = the_model();
+    if (model.asset == nullptr) {
         result.error = model_out_of_range_text();
         return result;
     }
-    const DeformSkeleton &skeleton = model->skeleton();
+    const DeformSkeleton &skeleton = model.asset->skeleton;
     //   候选姿态里形态权重那几格也是这一次回车写的东西：候选姿态交出去说的就是"手上那一份"。
     const GestureOverride candidate = timeline().gesture_override();
     std::vector<GestureOverrideMorph> morph_targets;

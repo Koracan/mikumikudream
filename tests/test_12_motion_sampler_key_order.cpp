@@ -1,5 +1,5 @@
 // 不用 assert：Release 构建会把它优化掉，改用 check() 累计失败数加退出码
-#include "core/scene.h"
+#include "core/model_asset.h"
 #include "core/value_doors.h"
 #include "eval/motion_sampler.h"
 
@@ -97,8 +97,8 @@ bool file_order_ik_enabled(const std::vector<mmdm::IkKeyframe> &keys, mmdm::Fram
 }
 
 int main() {
-    mmdm::ModelInstance model;
-    mmdm::ModelAsset *asset = model.an_asset_of_its_own();
+    mmdm::ModelAsset model;
+    mmdm::ModelAsset *asset = &model;
     for (const char *name : {"root", "B", "C", "L1", "E", "ik", "TL", "TF", "TR", "TC", "ik2", "TS"}) {
         mmdm::Bone bone;
         bone.name = name;
@@ -160,10 +160,10 @@ int main() {
     track_ik2.bone_name = "ik2";
     track_ik2.keyframes = {ik_key(10, true), ik_key(10, false), ik_key(20, true)};
 
-    model.motion = a_motion_of({track_b, track_c, track_tl, track_tf, track_tr, track_tc, track_ts}, {track_mt},
-                               {track_ik, track_ik2});
+    const mmdm::MotionValue motion = a_motion_of({track_b, track_c, track_tl, track_tf, track_tr, track_tc, track_ts},
+                                                 {track_mt}, {track_ik, track_ik2});
 
-    mmdm::MotionSampler sampler(*model.asset, model.motion);
+    mmdm::MotionSampler sampler(model, motion);
     mmdm::SampledMotion out;
 
     std::printf("票 12 单测：MotionSampler 不依赖上游（读侧）的键排序，同帧重复键的取舍也不依赖它\n");

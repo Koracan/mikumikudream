@@ -1,11 +1,13 @@
 #pragma once
 
+#include "core/edit_data.h"
+#include "core/edit_data_write.h"
 #include "core/evaluation_model_sources.h"
 #include "core/physics_model_sources.h"
 #include "core/physics_stepper.h"
 #include "core/physics_profile.h"
 #include "core/pose_set.h"
-#include "core/scene.h"
+#include "core/model_asset.h"
 #include "eval/gesture_override.h"
 #include "eval/ik_apply.h"
 #include "eval/skeleton_evaluator.h"
@@ -15,6 +17,7 @@
 #include "eval/ik_constraint_graph.h"
 #include "session/undo.h"
 #include "session/project_file.h"
+#include "session/model_assets.h"
 #include "session/model_usage_cells.h"
 #include "session/frame_cache.h"
 #include "session/frame_cells.h"
@@ -241,7 +244,6 @@ struct TimelineRequest {
     int start_frame = 0;
     int end_frame = -1;
     //   这一格为真：上面那个末尾是会话自己的事实（时间轴属于会话），装一份动作只重算这一份模型的最大键帧，
-    //   不把 live 末尾推出去。为假：末尾是派生量，按下过的键重算。
     bool end_pinned = false;
     std::string profile = "stable";
     int substeps = 0;
@@ -455,8 +457,6 @@ struct TimelineRun {
     std::vector<std::string> log;
 };
 
-std::string scene_edit_digest(const Scene &scene);
-
 struct MotionRange {
     FrameIndex max_frame_before = 0;
     FrameIndex max_frame_after = 0;
@@ -521,74 +521,58 @@ class TimelineSession : public mmdm::Session {
     ~TimelineSession();
 
     bool open(const TimelineRequest &request, std::string *error);
-    //   装一份动作进一份模型（导入动作那一路）：相机轨仍归场景，别的一份模型一个字节不动。
     bool load_motion_into(std::size_t model, const std::string &path, MotionInstall *installed, std::string *error);
-    //   "这一次装载完成了"只有一个时刻：装载期的那几个注入（最后一帧的键、两格注入帧的边界）在这里落地。
-    //   一份空工程的模型与动作是之后几次调用装进来的，所以 open 不替那条路说它完成；调用它的那几条门说。
     bool finish_the_load(std::string *problem);
-    //   装一份 VMD 的镜头轨进场景（导入镜头那一路）：骨与形态那两半丢掉并按条数报出，一份模型都不碰。
     bool load_camera_track(const std::string &path, CameraTrackInstall *installed, std::string *error);
-    //   换 profile 就地重装求值器与步进器，场景里的模型与动作不跟着重开。
     bool switch_profile(const std::string &profile, std::string *error);
     const TimelineRun &meta() const { return meta_; }
 
-    //   The edit data's digest of this version. Two namings of one version hand over the same 64 hex digits
-    //   and only the first of them computes: the value is a function of the two version numbers the single
-    //   advancing point moves, so nothing else can make it stale.
+    //   The edit data of this session: every fact an edit can change, and nothing an edit can only derive. Every
+    //   write replaces it whole; two namings are the same version exactly when their identities are equal.
+    const EditData &edit() const { return edit_; }
+    std::size_t models() const { return edit_.models(); }
+    const ModelValue *model_at(std::size_t position) const { return edit_.model_at(position); }
+    const MotionValue *motion_of(std::size_t position) const { return edit_.motion_of(position); }
+    const GraphValue *graph_of(std::size_t position) const { return edit_.graph_of(position); }
+    //   The one place a model's asset is taken: the source path its record carries, answered by this session's cache.
+    //   A model whose record names no file this session parsed has no asset, and the readers that need one refuse.
+    const ModelAsset *asset_of(std::size_t position) const { return asset_of_the_model(edit_, assets_, position); }
+    //   The one place an edit lands: a write door handed over the new value and this edit's delta. A call inside an
+    //   edit gesture hands the delta to the undo history; a restore runs outside one and records nothing.
+    void take_the_edit(EditData edit, const EditDelta &delta) override;
+    //   加载那一路把一份工程建成一份值：它不是一笔编辑，于是那一路上撤销栈不长。
+    void close_the_history() { history_closed_ = true; }
+    void open_the_history() { history_closed_ = false; }
+    bool the_history_is_closed() const { return history_closed_; }
+
+    //   The edit data's digest of this version. Two namings of one version hand over the same 64 hex digits and only
+    //   the first of them computes: the value is a function of the edit data itself, so nothing can make it stale.
     std::string edit_digest_now() const;
-    //   The product evidence of one model. Two namings of one version hand over the same byte count and the
-    //   same sha256 and only the first of them encodes: the value is a function of the edit data that model
-    //   carries, and the key it is remembered by is the edit digest's key plus which model.
+    //   The product evidence of one model. Two namings of one version hand over the same byte count and the same
+    //   sha256 and only the first of them encodes: the value is a function of the edit data that model carries, and
+    //   the key it is remembered by is the edit digest's key plus which model.
     EditProductEvidence product_evidence_now(std::size_t model) const;
     std::string frame_identity(FrameIndex frame) const;
     long long session_sequence() const { return session_sequence_; }
     long long session_generation() const override { return session_sequence_; }
 
-    //   The one advancing point of the edit version: the edit data of the model named here is not what it
-    //   was, or (no model named) the scene's own edit data moved -- the order, the camera track, a model
-    //   coming or going. The model named moves its own number with the session's merged one; one door, so
-    //   the two can never drift apart.
-    void note_edit_data_may_have_changed(std::optional<std::size_t> model = std::nullopt) {
-        edit_version_++;
-        if (model && *model < model_edit_versions_.size())
-            model_edit_versions_[*model]++;
-    }
-
-    //   The merged edit version, which every reader that answers for the whole session keeps reading: "has
-    //   any model moved". It no longer decides which model is rebuilt -- that is each model's own identity.
-    long long edit_version() const { return edit_version_; }
-    //   One model's own edit version: an edit that names another model does not move it.
-    long long edit_version_of(std::size_t model) const {
-        return model < model_edit_versions_.size() ? model_edit_versions_[model] : 0;
-    }
-    //   One number per model, in scene order (the per-model rows of a reading).
-    const std::vector<long long> &model_edit_versions() const { return model_edit_versions_; }
     std::string preview_text() const { return world_start_point_text(world_policy_.start()); }
 
-    //   图与它自己的两个来源格：会话按模型各留一格（"哪一份模型的图"由下标说，"这张图是不是它的"
-    //   仍按名字加骨数说 —— 两份模型可以同名同骨数，所以两件事分开）。
-    struct IkGraphSlot {
-        bool has = false;
-        IkConstraintGraph graph;
-        std::string source;
-        std::string origin = kIkGraphOriginNone;
-    };
-
-    //   这一份模型的图在不在、是什么、从哪来。越界的下标按"没有"回答（写那一侧按名拒绝）。
+    //   A model's constraint graph: the text is edit data (the model's graph cell) and the parsed graph is what
+    //   reading that text gives. Which model a graph belongs to is the position, and the parse is remembered against
+    //   the text's own identity, so an old graph cannot answer for a new text.
     bool has_ik_graph(std::size_t model) const;
     const IkConstraintGraph *ik_graph_of(std::size_t model) const;
-    IkConstraintGraph *ik_graph_for_write_back(std::size_t model) {
-        return has_ik_graph(model) ? &slot_at(model).graph : nullptr;
-    }
     std::string ik_graph_text(std::size_t model) const;
+    //   一份图读不出来时这一句读者自己说一声（读的是一份值，它没变，所以这一格是可变的）。
+    void note_the_graph_parse_problem(std::size_t model, const std::string &problem) const { log_parse_problems_.push_back(std::pair<std::size_t, std::string>(model, problem)); }
     std::string ik_graph_sha256(std::size_t model) const;
+    //   The one graph write point: it parses the text, reconciles it against the model it names, and writes the value.
     bool set_ik_graph_text(std::size_t model, const std::string &text, const std::string &source,
                            const std::string &origin, std::string *error);
     void clear_ik_graph(std::size_t model);
-    const std::string &ik_graph_source(std::size_t model) const;
-    const std::string &ik_graph_origin(std::size_t model) const;
-    //   请求点名的那份图：它按骨名与骨数对账到这份模型上，于是它由这份模型落进场景的那一处装（append_model）。
-    //   一份也对不上、或者文件读不出来时按名拒绝，调用者把落了一半的那一份退回去。
+    std::string ik_graph_source(std::size_t model) const;
+    std::string ik_graph_origin(std::size_t model) const;
     bool install_the_graph_the_request_named(std::size_t model, std::string *error);
     bool check_the_injected_frames(std::string *problem) const;
     //   派生不是一次编辑：把这一份模型自己的 PMX IK 交出来的那一张图放进它自己那一格（已有的不动）。
@@ -711,25 +695,24 @@ class TimelineSession : public mmdm::Session {
     const std::string &last_error() const { return last_error_; }
     const std::string &violation() const { return violation_; }
     const std::vector<std::string> &log() const { return log_; }
-    const Scene &scene() const { return scene_; }
-    //   这一份会话的姿态表：求值发布的那一份就住在这里，场景上不再有一份。
+    //   这一份会话的姿态表：求值发布的那一份就住在这里。
     const PoseSet &poses() const { return poses_; }
     PoseSet &poses() { return poses_; }
     const SkeletonEvaluator &evaluator() const { return *evaluator_; }
     //   物理世界自己那一份报告（装配进去的刚体与关节）：没有步进器时是一份空报告。
     const PhysicsRunReport &physics_report() const {
-        return owned_stepper_ != nullptr ? owned_stepper_->report(physics_model_sources_of(scene_), poses_)
+        return owned_stepper_ != nullptr ? owned_stepper_->report(physics_model_sources_of(edit_, assets_), poses_)
                                          : empty_physics_run_report();
     }
 
     void skin_for_render(std::size_t instance) {
         if (evaluator_ != nullptr)
-            evaluator_->skin(evaluation_model_sources_of(scene_), poses_, instance);
+            evaluator_->skin(evaluation_model_sources_of(edit_, assets_), poses_, instance);
     }
 
     SceneCamera camera_at(FrameIndex frame) const;
     std::string camera_matrix_sha256(FrameIndex frame, float aspect) const;
-    const std::string &camera_source() const { return camera_source_; }
+    const std::string &camera_source() const { return edit_.camera_source(); }
 
     const EditorCamera &editor_camera() const { return editor_camera_; }
     void set_editor_camera(const EditorCamera &editor) { editor_camera_ = editor; }
@@ -745,14 +728,10 @@ class TimelineSession : public mmdm::Session {
         if (const GestureOverrideCamera *candidate = gesture_.camera_at();
             candidate != nullptr && candidate->camera.frame == frame)
             return SceneCamera{candidate->camera, false, "candidate"};
-        return scene_camera_at(scene_.camera_keyframes, camera_source_, frame);
+        return scene_camera_at(edit_.camera_keys(), camera_source(), frame);
     }
-    std::size_t camera_keyframes() const { return scene_.camera_keyframes.size(); }
+    std::size_t camera_keyframes() const { return edit_.camera_keys().size(); }
     float camera_aspect() const { return request_.camera_aspect; }
-
-    // 只许一个世界：GUI 里直接改 Scene/Motion/BoneTrack 的代码都是缺陷。
-
-    Scene &scene_for_write_back() { return scene_; }
 
     EditStack &undo_stack() { return undo_stack_; }
     const EditStack &undo_stack() const { return undo_stack_; }
@@ -778,45 +757,61 @@ class TimelineSession : public mmdm::Session {
     //   why), and the session is left as it was.
     bool write_the_asked_edit(const TimelineEditKey &key, std::string *problem);
 
-    //   换模型：这几格派生量按新的当前模型重算，游标若落在新的 live range 之外就停在它的末尾。
     void follow_the_current_model(std::size_t model);
 
     FrameIndex motion_end(std::size_t model) const {
-        return model < scene_.models.size() ? scene_.models[model].motion.max_frame() : 0;
+        const MotionValue *motion = edit_.motion_of(model);
+        return motion != nullptr ? motion->max_frame() : 0;
     }
-    FrameIndex timeline_end() const { return scene_.timeline.end; }
+    //   any key of any model or of the camera track carries, never earlier than the start. It is derived on every
+    //   read, so nothing can store a second one.
+    FrameIndex timeline_end() const;
 
     //   一份模型进场景的落点（装载、追加、重做都从这里过，落的是末尾）：它自己的 max_frame 由它自己的键算，
     //   没有身份的那一份（追加进来的）在这里拿到一个。撤销一次删除落的是记录里的那个下标，走 restore_the_model。
     //   请求点名的那份图也在这里装：图对账到一份模型上，所以"模型落进来"就是"图装上去"的那一个时刻。
-    bool append_model(ModelInstance instance, std::size_t *index, std::string *error);
-    //   一份模型文件的装载门：读它、给它一个身份、落在末尾。它的来源写在实例上（ModelInstance::source_path），
-    //   会话自己不留第二格（"这个会话的模型路径"没有地方可住）。
+    //   Where a model lands: the end of the order. The number is the pool's next one unless the value brings one
+    //   (a model coming back from an undo carries its own). The graph the request named is installed by the same
+    //   call: a graph is reconciled against the model it names, so "the model landed" is "the graph went on it".
+    bool append_the_model(ModelValue model, std::size_t *index, EditDelta *delta, std::string *error);
+    //   The loading door of one model file: read it, give it a number, land it at the end. Its source is written on
+    //   its record; the session keeps no second cell saying which file this session's model came from.
     bool load_the_model(const std::string &file, std::size_t *index, std::string *error);
-    //   一份模型文件的装载门：同一个文件在本会话里装第二次时，不读第二遍、不解析第二遍、不留第二份资产半边，
-    //   拿到的是同一份不可变资产（同一个 shared_ptr、同一个资产号）。
-    bool bind_the_model_file(const std::string &file, ModelInstance *instance, std::string *error,
-                             LoadStats *stats = nullptr);
+    //   The asset door: the same file loaded a second time in this session is not read, parsed or held twice.
+    std::shared_ptr<const ModelAsset> bind_the_model_file(const std::string &file, std::string *error,
+                                                          LoadStats *stats = nullptr);
     const ParsedAssetCache &assets() const { return assets_; }
     long long asset_parse_hits() const { return assets_.hits(); }
-    AssetByteAccount asset_bytes_now() const { return asset_bytes_of(scene_, poses_); }
+    AssetByteAccount asset_bytes_now() const { return asset_bytes_of(edit_, assets_, poses_); }
     std::vector<AssetSlotRow> asset_slots() const;
-    std::vector<ModelAssetRow> model_asset_rows_now() const { return model_asset_rows(scene_); }
-    //   一份模型出场景的唯一落点（删除手势、撤销一次追加、重做一次删除都从这里过）：它不认末位，认的是调用者
-    //   点名的那个下标。taken 非空时把拿走的全部东西（实例、工程里那一段、它自己那张图）交给调用者记账。
+    std::vector<ModelAssetRow> model_asset_rows_now() const { return model_asset_rows(edit_, assets_); }
+    //   The one place a model goes out (the delete gesture, undoing an append, redoing a delete): it names the
+    //   position the caller named, and hands the whole value it took out to the caller when asked.
     bool remove_the_model(std::size_t model, ModelRemoveDelta *taken, std::string *problem);
-    //   按记录把那一份放回它原来那个下标（撤销一次删除）：身份、动作、形态权重、约束图都是它自己那一份。
+    //   That value put back at the position it stood at (undoing a delete): its number, motion, static half, graph
+    //   and record are its own; the asset comes back through the record's source path.
     std::size_t restore_the_model(const ModelRemoveDelta &taken);
 
-    //   场景的次序是编辑数据：一份模型实例（连同它自己那一格约束图、工程文件里那一段）挪到另一个位置。
-    //   身份、动作、变换与图都不动，只有位置变；一次调用是一条记录（挪到自己已经在的位置按名拒绝）。
+    //   The order is edit data: one model moves to another position and nothing else about it moves. One call is one
+    //   record (a gesture that changes nothing is refused by name).
     bool move_the_model(int identity, std::size_t to, std::string *problem);
-    //   顺序的读法只此一处：场景里每一份的身份，按位置序（窗口、读数与工程文件读的是同一个向量）。
+    //   The one reading of the order: every model's number, in position order.
     std::vector<std::string> model_order() const;
-    //   身份是它自己的那一份住在哪儿；没有它时答 scene_.models.size()（读者按名拒绝，不读成 0）。
+    //   Where the model carrying that number stands; when none carries it, answers models().
     std::size_t index_of_the_model(int identity) const;
-    //   第 index 份的身份（#3 这种形式），状态行与顺序那一格读它。
+    //   The number of the model at that position ("#3"), which the status line and the order read.
     std::string model_identity_cell(std::size_t index) const;
+    //   The identity of every model's own value, in position order: what a reading that says "which version of this
+    //   model" means.
+    std::vector<Identity> model_identities() const {
+        std::vector<Identity> rows;
+        rows.reserve(edit_.models());
+        for (std::size_t at = 0; at < edit_.models(); at++) {
+            const ModelValue *model = edit_.model_at(at);
+            rows.push_back(model == nullptr ? Identity{} : model->identity());
+        }
+        return rows;
+    }
 
     const CarrierVerdict &carrier() const { return carrier_; }
 
@@ -826,9 +821,9 @@ class TimelineSession : public mmdm::Session {
     bool from_project() const { return !request_.project_load_path.empty(); }
     //   第 index 个模型的身份：工程里写下的那一段，或者没有工程时读进来的那个文件。
     std::string model_reference(std::size_t index) const;
-    const std::string &project_format() const { return project_.format; }
-    int project_record_end() const { return project_record_end_; }
-    int project_frame() const { return project_.viewport.frame; }
+    const std::string &project_format() const { return edit_.project().format(); }
+    int project_record_end() const { return edit_.project().end_record(); }
+    int project_frame() const { return edit_.project().viewport().frame; }
 
     //   这一份模型自己的动作落成 VMD 字节：那一份的骨与形态，镜头轨不在里面（它是场景的，另有 write_camera_bytes）。
     bool write_motion_bytes(std::size_t model, std::vector<std::uint8_t> *out, std::string *error);
@@ -857,8 +852,6 @@ class TimelineSession : public mmdm::Session {
     std::string pose_watermark() const;
     //   这一份摘要的键：那个唯一的编辑版本，加上逐模型的号（两者出自同一个写点）。场景里任何一处被摘要的
     //   字节动了，这两个号里至少有一个跟着动，所以键变了就是值可能变了。
-    std::string edit_digest_key() const;
-    std::string product_evidence_key(std::size_t model) const;
     TimelineFrameIdentity frame_identity_cells(FrameIndex frame) const;
     //   The cache answers this frame: the pose this session hands out becomes the entry's one (its bones, its
     //   morph weights, its skinning and the pose channel it published), and the world stays where it stands.
@@ -893,50 +886,38 @@ class TimelineSession : public mmdm::Session {
     MotionRange recompute_the_numbers(std::size_t model);
 
     FrameIndex true_max_key_frame(std::size_t model) const;
-    //   场景里全部实例的键条数之和：日志说"这一份工程"有多少键，不替某一份模型说话（0 份时是 0）。
-    std::size_t scene_bone_keys() const;
-    std::size_t scene_morph_keys() const;
+    //   全部模型的键条数之和。
+    std::size_t bone_keys() const;
+    std::size_t morph_keys() const;
     //   镜头轨自己那最后一个键：末尾是按键算出来的，这一半由装镜头轨那道门带进来。
     FrameIndex camera_track_max_frame() const;
-    //   这一份会话的 live 末尾：每一份实例自己那些键与镜头轨里最大的那一帧。末尾总是这几份材料算出来的，
     //   不读哪一份"当前模型"，也不读文件里那两格诊断记录。
     FrameIndex live_end_frame() const;
-    //   身份的分配器只此一处：池自己记着发到哪个号，只增不减，于是删除不回收、重做不发第二个。
-    int allocate_model_identity();
-    //   The cursor's only advancing point: a number the scene already carries raises it, and the next issue is
-    //   that same move one step further.
-    int raise_the_identity_cursor(int identity);
     //   The gesture's only advancing point: the candidate changes, and the version with it.
     void put_the_gesture(const GestureOverride &candidate);
     //   The resident state's only advancing point: what it was made with, recorded in one place.
-    void the_resident_state_holds_this_edit_version();
+    void the_resident_state_holds_this_version();
     //   The session's generation's only advancing point: open() and switch_profile() both replace the evaluator.
     void begin_a_new_session_generation();
     //   三处一起挪的那一处：场景的模型向量、逐模型那一格约束图、工程文件里按位置写的那一段。
     void move_the_model_slot(std::size_t from, std::size_t to);
+    //   The three restores an undo entry lands: the value the record came from is replaced, nothing is recorded (an
+    //   undo runs outside a gesture).
+    bool restore_the_controller_track(const ControllerKeyRestore &restore, std::string &error);
+    bool restore_the_ik_switch(const IkSwitchRestore &restore, std::string &error);
+    bool restore_the_camera_key(const CameraKeyRestore &restore, std::string &error);
     void fill_project_document(const std::string &path, std::size_t model, ProjectDocument *doc) const;
-    //   这一份模型那一格图：下标就是它住哪一格（越界在读者那一侧拒绝，这里不悄悄扩展成 0）。
-    IkGraphSlot &slot_at(std::size_t model);
-    const IkGraphSlot &slot_at(std::size_t model) const;
-    void grow_the_graph_slots();
 
     TimelineRequest request_;
-    //   这份会话的 live 末尾钉住了没有：开了它之后只有"再开一份会话"能改这一格，装动作改不动它。
-    bool end_pinned_ = false;
     TimelineRun meta_;
-    Scene scene_;
+    //   The one input an edit changes: every fact an edit can change, and nothing an edit can only derive.
+    EditData edit_;
     //   这一次会话解析过的资产：只活这一次会话（open() 重开时清空）。
     ParsedAssetCache assets_;
-    std::string camera_source_;
-    //   池发出去的最后一个号（0 = 还没发过）：一份实例进来时它跟着长到至少那一份的号。
-    int identity_cursor_ = 0;
     EditorCamera editor_camera_;
     std::function<bool()> view_attachment_;
-    std::vector<IkGraphSlot> ik_graphs_;
     EditStack undo_stack_;
     CarrierVerdict carrier_;
-    ProjectDocument project_;
-    int project_record_end_ = 0;
     std::unique_ptr<PhysicsStepper> owned_stepper_;
     PhysicsProfile world_profile_;
     std::unique_ptr<SkeletonEvaluator> evaluator_;
@@ -947,11 +928,11 @@ class TimelineSession : public mmdm::Session {
     int display_frame_ = -1;
     int world_frame_ = -1;
     bool world_results_stale_ = false;
-    //   画面已经换过、世界还没读过它：下一次推拍时先把它写回姿态通道，再按通道摆锚。世界只在拍上读通道，
-    //   所以通道也只在拍上往前走，拍与拍之间它停在上一拍世界读过的那一份上。
+    //   画面已经换过、世界还没读过它：下一次推拍时先把它写回姿态通道，再按通道摆锚。
+    //   世界只在拍上读通道，所以通道也只在拍上往前走。
     bool the_channel_is_behind_the_picture_ = false;
     bool named_frame_checks_ = false;
-    //   缓存只有这一格：编辑数据摘要、产物证据与相机摘要都在里面，键各自是这一版的号。
+    //   缓存只有这一格：编辑数据摘要、产物证据与相机摘要都在里面，键各自是这一版的身份。
     mutable SessionCache cache_;
     std::string inject_world_input_mode_ = "none";
     FrameIndex inject_world_input_frame_ = -1;
@@ -969,22 +950,18 @@ class TimelineSession : public mmdm::Session {
     long long replayed_after_snapshot_ = 0;
     //   这一棵树是"放回快照"来的还是重建来的：只有前者才需要为尾段自证。
     bool world_from_a_snapshot_ = false;
-    //   重放过的每一帧第一次算出来时的姿态水印：只给快照那条路的自证用（帧记事本 frames_ 只记被点名要过的帧，
-    //   两者的范围不同：这里记的是"这一趟算过的每一帧"）。
+    //   重放过的每一帧第一次算出来时的姿态水印：只给快照那条路的自证用。
     std::map<FrameIndex, std::string> replay_watermarks_;
     long long edit_records_written_ = 0;
     std::string last_error_;
     std::string violation_;
     bool the_load_is_finished_ = false;
-    long long edit_version_ = 0;
-    //   One entry per model, in scene order: that model's own edit version. It lives and moves with the model
-    //   list (the three doors that change that list keep it in step).
-    std::vector<long long> model_edit_versions_;
-    //   The edit version the resident state of the evaluator was made with: the fast path is legal
-    //   only while that is still the current one.
-    long long resident_edit_version_ = -1;
-    //   The same, one model at a time: which models' own edit data the resident state was made with.
-    std::vector<long long> resident_model_edit_versions_;
+    //   The identity the resident state of the evaluator was made with: the fast path is legal only while that is
+    //   still the identity of the edit data (and, one model at a time, of that model's own value).
+    Identity resident_edit_identity_;
+    std::vector<Identity> resident_model_identities_;
+    bool history_closed_ = false;
+    mutable std::vector<std::pair<std::size_t, std::string>> log_parse_problems_;
     GestureOverride gesture_;
     IkApplyReadings ik_half_;
     IkHalfTotals ik_half_totals_;

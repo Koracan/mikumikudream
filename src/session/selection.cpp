@@ -99,14 +99,14 @@ PickDecision decide_pick_core(const std::vector<PickCandidate> &candidates) {
     return best;
 }
 
-bool the_bone_can_be_handled(const ModelInstance &model, std::size_t bone) {
-    if (bone >= model.skeleton().bones.size())
+bool the_bone_can_be_handled(const ModelAsset &asset, std::size_t bone) {
+    if (bone >= asset.skeleton.bones.size())
         return false;
-    const Bone &candidate = model.skeleton().bones[bone];
+    const Bone &candidate = asset.skeleton.bones[bone];
     if (!candidate.visible || !candidate.user_handleable)
         return false;
     const BoneIndex index = static_cast<BoneIndex>(bone);
-    for (const RigidBody &body : model.rigid_bodies()) {
+    for (const RigidBody &body : asset.rigid_bodies) {
         if (body.bone != index)
             continue;
         if (body.mode == RigidBodyMode::Physics || body.mode == RigidBodyMode::PhysicsAndBone)
@@ -194,29 +194,30 @@ Vec3 bone_head_of(const ModelEvaluation &evaluation, std::size_t bone) {
 
 } // namespace
 
-BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const ModelInstance &model,
+BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const ModelAsset &asset, const MotionValue &motion,
                                        const ModelEvaluation &evaluation, FrameIndex frame,
                                        const GestureOverride &candidate, const std::vector<int> &selected,
                                        const std::string &selected_controller, int main) {
     BoneOverlayFacts facts;
-    const std::vector<Bone> &skeleton = model.skeleton().bones;
+    const std::vector<Bone> &skeleton = asset.skeleton.bones;
     if (skeleton.empty())
         return facts;
     std::vector<char> drawn(skeleton.size(), 0);
     std::size_t drawn_count = 0;
     for (std::size_t at = 0; at < skeleton.size(); at++) {
-        drawn[at] = the_bone_can_be_handled(model, at) ? 1 : 0;
+        drawn[at] = the_bone_can_be_handled(asset, at) ? 1 : 0;
         drawn_count += drawn[at] != 0 ? 1 : 0;
     }
     facts.refusal = bone_overlay_refusal(drawn_count);
     if (!facts.refusal.empty())
         return facts;
     //   非骨控制器：每一条控制器轨道一个标记。名字同时是一根骨的那几条不在这里（它只是那一行骨）。
-    model.motion.controller_tracks().for_each([&](const ControllerTrackValue &track) {
-        if (locate_controller(model.skeleton(), model.motion, track.name).kind != ControllerKind::Controller)
+    motion.controller_tracks().for_each([&](const ControllerTrackValue &track) {
+        if (locate_controller(asset.skeleton, motion, track.name).kind != ControllerKind::Controller)
             return;
         Vec3 position;
-        if (!controller_world_position(model_index, model, evaluation, frame, candidate, track.name, &position))
+        if (!controller_world_position(model_index, asset, motion, evaluation, frame, candidate, track.name,
+                                      &position))
             return;
         BoneOverlayControllerFacts one;
         one.name = track.name;
@@ -335,7 +336,8 @@ CameraGazePick pick_the_camera_gaze(const CameraParameters &view_camera, const V
     return out;
 }
 
-PickResult pick_bone(std::size_t model_index, const ModelInstance &model, const ModelEvaluation &eval,
+PickResult pick_bone(std::size_t model_index, const ModelAsset &asset, const MotionValue &motion,
+                     const ModelEvaluation &eval,
                      const CameraParameters &camera, int width, int height, float px, float py, FrameIndex frame,
                      const GestureOverride &candidate) {
     PickResult result;
@@ -351,7 +353,7 @@ PickResult pick_bone(std::size_t model_index, const ModelInstance &model, const 
         result.error = "[FAIL] pick: no ray for pixel (" + float_text(px) + ", " + float_text(py) + "): " + error;
         return result;
     }
-    const DeformSkeleton &skeleton = model.skeleton();
+    const DeformSkeleton &skeleton = asset.skeleton;
     if (eval.bones.size() != skeleton.bones.size()) {
         result.error = "[FAIL] pick: the evaluated result does not line up with the skeleton (" +
                        std::to_string(eval.bones.size()) + " vs " + std::to_string(skeleton.bones.size()) +
@@ -370,7 +372,7 @@ PickResult pick_bone(std::size_t model_index, const ModelInstance &model, const 
         candidate.sequence = static_cast<int>(i);
         candidate.name = bone.name;
         candidate.shape = marker_shape_of(the_bone_can_be_translated(bone));
-        candidate.pickable = the_bone_can_be_handled(model, i);
+        candidate.pickable = the_bone_can_be_handled(asset, i);
         //   标记在屏幕上恒定的那个半径：画那一份读的也是它，于是"画出来的"与"点得到的"是同一个数。
         candidate.marker_radius = kOuterRadiusLogicalPixels;
         candidate.marker_reach = candidate.marker_radius;
@@ -396,11 +398,11 @@ PickResult pick_bone(std::size_t model_index, const ModelInstance &model, const 
     }
 
     //   非骨控制器各占一条候选：与叠加层画出来的那些是同一份（同一条轨道、同一个世界位置、同一个半径）。
-    model.motion.controller_tracks().for_each([&](const ControllerTrackValue &track) {
-        if (locate_controller(model.skeleton(), model.motion, track.name).kind != ControllerKind::Controller)
+    motion.controller_tracks().for_each([&](const ControllerTrackValue &track) {
+        if (locate_controller(asset.skeleton, motion, track.name).kind != ControllerKind::Controller)
             return;
         Vec3 position;
-        if (!controller_world_position(model_index, model, eval, frame, candidate, track.name, &position))
+        if (!controller_world_position(model_index, asset, motion, eval, frame, candidate, track.name, &position))
             return;
         PickCandidate one;
         one.bone = -1;

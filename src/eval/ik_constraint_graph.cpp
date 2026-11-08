@@ -118,9 +118,10 @@ std::size_t ik_constraint_graph_driven_frames(const IkConstraintGraph &graph, co
     return ik_constraint_graph_driven_frame_list(graph, motion).size();
 }
 
-void ik_constraint_graph_capture_model(IkConstraintGraph &graph, const ModelInstance &model) {
-    graph.model_name = model.name;
-    graph.model_bone_count = model.skeleton().bones.size();
+void ik_constraint_graph_capture_model(IkConstraintGraph &graph, const DeformSkeleton &skeleton,
+                                       const std::string &model_name) {
+    graph.model_name = model_name;
+    graph.model_bone_count = skeleton.bones.size();
 }
 
 std::string ik_constraint_graph_to_text(const IkConstraintGraph &graph) {
@@ -402,16 +403,16 @@ bool ik_constraint_graph_from_text(const std::string &text, IkConstraintGraph &g
     return true;
 }
 
-bool ik_constraint_graph_matches_model(const IkConstraintGraph &graph, const ModelInstance &model, std::string &error) {
-    const DeformSkeleton &skeleton = model.skeleton();
+bool ik_constraint_graph_matches_model(const IkConstraintGraph &graph, const DeformSkeleton &skeleton,
+                                       const std::string &model_name, const MotionValue &motion, std::string &error) {
     if (graph.model_bone_count != skeleton.bones.size()) {
         error = "the constraint graph was built for a model with " + std::to_string(graph.model_bone_count) +
                 " bones but this model has " + std::to_string(skeleton.bones.size()) +
                 ": bone indices would point at different bones";
         return false;
     }
-    if (!graph.model_name.empty() && !model.name.empty() && graph.model_name != model.name) {
-        error = "the constraint graph was built for model '" + graph.model_name + "' but this model is '" + model.name +
+    if (!graph.model_name.empty() && !model_name.empty() && graph.model_name != model_name) {
+        error = "the constraint graph was built for model '" + graph.model_name + "' but this model is '" + model_name +
                 "': refusing to apply one model's constraint graph to another (re-derive it with build_ik_graph)";
         return false;
     }
@@ -434,11 +435,11 @@ bool ik_constraint_graph_matches_model(const IkConstraintGraph &graph, const Mod
     //   控制器按名字寻址：名字同时是一根骨时它住在骨键里，否则问动作里有没有这一条控制器轨道。
     //   两处都问不到就点名拒绝：静默丢掉一个谁也驱动不了的控制器，等于把一条约束读成了半条。
     const auto check_controller = [&](const std::string &name, const char *what) {
-        if (locate_controller(skeleton, model.motion, name).kind != ControllerKind::Missing)
+        if (locate_controller(skeleton, motion, name).kind != ControllerKind::Missing)
             return true;
         error = std::string(what) + " names controller '" + name + "', which is not a bone of this model ('" +
-                model.name + "') and the motion holds no controller track under that name (" +
-                std::to_string(model.motion.controller_tracks().size()) +
+                model_name + "') and the motion holds no controller track under that name (" +
+                std::to_string(motion.controller_tracks().size()) +
                 " controller track(s)): the name resolves to nothing, so the constraint could never be solved -- "
                 "refusing instead of carrying a controller nothing drives";
         return false;

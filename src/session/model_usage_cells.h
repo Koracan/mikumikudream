@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/merkle.h"
+
 #include "eval/skeleton_evaluator.h"
 
 #include <cstddef>
@@ -17,7 +19,8 @@ struct ModelUsageRow {
     long long runtime_builds = 0;
     long long sampler_builds = 0;
     long long skins = 0;
-    long long edit_version = 0;
+    //   \u8fd9\u4e00\u4efd\u6a21\u578b\u81ea\u5df1\u90a3\u4efd\u7f16\u8f91\u6570\u636e\u7684\u8eab\u4efd\uff1a\u90a3\u4efd\u503c\u7684\u5b57\u8282\u3002
+    std::string edit_version;
     long long pose_serial = 0;
     //   The world matrices this model's beats wrote, and the share the trip after the physics write-back wrote.
     long long world_matrix_updates = 0;
@@ -36,7 +39,7 @@ struct ModelUsageTotals {
 //   per model is the defect these rows exist to refuse. The edit versions are the session's own per-model
 //   numbers, in scene order.
 std::vector<ModelUsageRow> model_usage_rows(const SkeletonEvaluator &evaluator,
-                                            const std::vector<long long> &model_edit_versions,
+                                            const std::vector<Identity> &model_identities,
                                             std::vector<std::string> *log);
 
 //   The batch counts, each the sum of the rows above (there is no second count of the same thing).

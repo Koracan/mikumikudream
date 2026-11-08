@@ -1,6 +1,7 @@
 #pragma once
 
-#include "core/scene.h"
+#include "core/model_asset.h"
+#include "core/persistent_key_map.h"
 #include "cpu_render/renderer.h"
 #include "eval/camera.h"
 #include "session/editor_camera.h"
@@ -19,7 +20,8 @@ struct SceneCamera {
     std::string source;
 };
 
-SceneCamera scene_camera_at(const std::vector<CameraKeyframe> &keys, const std::string &source_label, FrameIndex frame);
+SceneCamera scene_camera_at(const PersistentVector<CameraKeyframe> &keys, const std::string &source_label,
+                            FrameIndex frame);
 
 std::string scene_camera_matrix_sha256(const CameraParameters &camera, float aspect);
 

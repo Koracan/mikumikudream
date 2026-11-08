@@ -1,6 +1,8 @@
 #pragma once
 
-#include "core/scene.h"
+#include "core/merkle.h"
+
+#include "core/model_asset.h"
 #include "eval/skeleton_evaluator.h"
 #include "session/frame_cells.h"
 
@@ -16,7 +18,7 @@ namespace session {
 //   整批那一格在一份模型动过时也会动，所以它答不出"换掉的是哪一份模型"。
 struct FrameCacheModelKey {
     int identity = 0;
-    long long edit_version = 0;
+    Identity edit_version;
     bool same_as(const FrameCacheModelKey &other) const {
         return identity == other.identity && edit_version == other.edit_version;
     }
@@ -30,7 +32,7 @@ struct FrameCacheBeatKey {
     int start_frame = 0;
     std::string preview;
     long long sequence = 0;
-    long long edit_version = 0;
+    Identity edit_version;
     std::vector<FrameCacheModelKey> models;
 };
 

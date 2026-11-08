@@ -1,4 +1,4 @@
-#include "core/scene.h"
+#include "core/model_asset.h"
 #include "core/value_doors.h"
 #include "io/text_encoding.h"
 #include "io/vmd_file.h"
@@ -219,26 +219,27 @@ void round_trip_file(const std::filesystem::path &out_dir, const std::string &pa
     if (again == source)
         std::printf("[INFO] %s: %zu bytes, byte for byte identical\n", label.c_str(), source.size());
 
-    mmdm::ModelInstance model;
+    mmdm::ModelAsset model;
+    mmdm::MotionValue motion;
     mmdm::Motion loaded_motion;
     mmdm::Motion camera;
     mmdm::io::VmdFile snapshot;
-    std::vector<mmdm::SceneWarning> motion_warnings;
-    const bool loaded = mmdm::load_motion_file(path, *model.asset, loaded_motion, camera, &motion_warnings, read_error,
-                                               nullptr, &snapshot);
+    std::vector<mmdm::LoadWarning> motion_warnings;
+    const bool loaded =
+        mmdm::load_motion_file(path, model, loaded_motion, camera, &motion_warnings, read_error, nullptr, &snapshot);
     check(loaded, label + ": load_motion_file (" + read_error + ")");
     if (!loaded)
         return;
-    model.motion = mmdm::the_value_of_a_loaded_motion(loaded_motion);
+    motion = mmdm::the_value_of_a_loaded_motion(loaded_motion);
     std::vector<std::pair<int, std::string>> bone_records;
-    model.motion.bone_tracks().for_each([&bone_records](const mmdm::BoneTrackValue &track) {
+    motion.bone_tracks().for_each([&bone_records](const mmdm::BoneTrackValue &track) {
         track.keyframes.for_each([&bone_records, &track](const mmdm::BoneKeyframe &key) {
             bone_records.push_back(
                 {key.file_record, trimmed_name(track.bone_name) + "@" + std::to_string(key.frame) + " "});
         });
     });
     std::vector<std::pair<int, std::string>> morph_records;
-    model.motion.morph_tracks().for_each([&morph_records](const mmdm::MorphTrackValue &track) {
+    motion.morph_tracks().for_each([&morph_records](const mmdm::MorphTrackValue &track) {
         track.keyframes.for_each([&morph_records, &track](const mmdm::MorphKeyframe &key) {
             morph_records.push_back(
                 {key.file_record, trimmed_name(track.morph_name) + "@" + std::to_string(key.frame) + " "});
@@ -588,12 +589,12 @@ int main(int argc, char **argv) {
     }
 
     {
-        mmdm::ModelInstance round_trip_model;
+        mmdm::ModelAsset round_trip_model;
         mmdm::Motion round_trip_motion;
         mmdm::Motion camera_motion;
-        std::vector<mmdm::SceneWarning> round_trip_warnings;
+        std::vector<mmdm::LoadWarning> round_trip_warnings;
         std::string read_error;
-        const bool loaded = mmdm::load_motion_file(vmd_path.string(), *round_trip_model.asset, round_trip_motion,
+        const bool loaded = mmdm::load_motion_file(vmd_path.string(), round_trip_model, round_trip_motion,
                                                    camera_motion, &round_trip_warnings, read_error, nullptr);
         check(loaded, "round trip: load_motion_file (" + read_error + ")");
         check(camera_motion.camera_keyframes.size() == spec.camera_keys.size(),

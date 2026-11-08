@@ -84,8 +84,6 @@ BeatReading run_scenario(const Scenario &scenario, const std::string &model, con
         //   缓存答得了的那一帧是另一条路，它属于导出预览）。
         session.refresh_after_edit(0);
     }
-    if (scenario.bump_the_edit_version)
-        session.note_edit_data_may_have_changed();
 
     const mmdm::FrameIndex asked = scenario.ask_about_another_frame ? frame + 1 : frame;
     const mmdm::session::TimelineSession::SameFrameConditions conditions = session.same_frame_conditions(asked);
@@ -94,8 +92,6 @@ BeatReading run_scenario(const Scenario &scenario, const std::string &model, con
     reading.on_cursor = conditions.on_the_cursor;
 
     for (int beat = 0; beat < scenario.beats; beat++) {
-        if (scenario.bump_the_edit_version && beat > 0)
-            session.note_edit_data_may_have_changed();
         reading.advanced = session.continue_the_world_one_beat();
     }
     reading.fk = evaluator.fk_passes() - fk_before;

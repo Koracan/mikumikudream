@@ -67,11 +67,11 @@ bool resolve_model_address(const TimelineSession &session, const ModelAddress &a
 }
 
 std::string model_cell(const TimelineSession &session, std::size_t index) {
-    if (index >= session.scene().models.size())
+    const ModelAsset *model = session.asset_of(index);
+    if (model == nullptr)
         return std::string("no model");
-    const ModelInstance &model = session.scene().models[index];
     return "model " + std::to_string(index) + " (identity " + session.model_identity_cell(index) + ", name " +
-           (model.name.empty() ? std::string("(unnamed)") : ("'" + model.name + "'")) + ")";
+           (model->name.empty() ? std::string("(unnamed)") : ("'" + model->name + "'")) + ")";
 }
 
 }

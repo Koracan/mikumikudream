@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/scene.h"
+#include "core/model_asset.h"
 
 #include <string>
 
@@ -23,7 +23,8 @@ bool load_model_asset(const AssetKey &key, ModelAsset &out, std::string &error, 
 
 //   Parse one file and hand back an instance that owns its own copy of that half (the readers that hold one
 //   model and no session go through here; a session hands its instances the shared half instead).
-bool load_model_file(const std::string &path, ModelInstance &out, std::string &error, LoadStats *stats = nullptr);
+//   The one read door of a model file: the asset it holds, already keyed by the file it came from.
+bool load_model_file(const std::string &path, ModelAsset &out, std::string &error, LoadStats *stats = nullptr);
 
 //   How many model files this process has parsed through the door above (a file parsed twice is two). It is
 //   the count of the parse itself, so a cache that answers without parsing does not move it.

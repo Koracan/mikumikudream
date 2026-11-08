@@ -1,6 +1,8 @@
 #pragma once
 
-#include "core/scene.h"
+#include "core/edit_data.h"
+#include "core/model_asset.h"
+#include "session/asset_cache.h"
 
 #include <cstddef>
 #include <string>
@@ -74,7 +76,7 @@ struct RowModel {
 
 //  这一份会话的全部行：镜头那一行在最前（level 0、parent 为空），随后每一份模型一棵树（模型行 level 0、
 //  parent 为空，它自己的行从 level 1 起，与只有一份模型时同一套）。0 份模型时只剩镜头那一行。
-RowModel build_row_model(const Scene &scene);
+RowModel build_row_model(const EditData &edit, const ParsedAssetCache &assets);
 //   这几行连同从模型行到它们的那条祖先链（模型 -> 组 -> 骨）：下标按行模型里的顺序给出，不重复。
 //   "祖先"只读 Row::parent，行身份与行序都不参与；读的就是那一串行，所以读者给行序或给整份行模型都行。
 std::vector<int> row_indices_with_ancestors(const std::vector<Row> &rows, const std::vector<std::string> &identities);

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/instance_transform.h"
-#include "core/scene.h"
+#include "core/model_asset.h"
 #include "cpu_render/material_segment.h"
 #include "cpu_render/renderer.h"
 #include "cpu_render/vertex_format.h"
@@ -98,7 +98,7 @@ struct AssetIdentity {
 class AssetGeometryCache {
   public:
     //   这一份模型的资产几何；reused = 这个身份已经在缓存里（上一批拿的就是它）。
-    AssetGeometryRef geometry_for(const ModelInstance &model, bool *reused);
+    AssetGeometryRef geometry_for(const ModelAsset &model, bool *reused);
     std::size_t slot_count() const { return geometry_slots_.size(); }
 
   private:
@@ -171,7 +171,8 @@ struct ViewportBatchIdentity {
     int start_frame = 0;
     std::string preview;
     long long sequence = 0;
-    long long edit_version = 0;
+    //   \u8fd9\u4e00\u6279\u5b57\u8282\u662f\u54ea\u4e00\u4efd\u7f16\u8f91\u6570\u636e\u7684\uff1a\u90a3\u4efd\u503c\u7684\u8eab\u4efd\u3002
+    std::string edit_version;
     std::size_t instances = 0;
     std::size_t vertices = 0;
     std::size_t indices = 0;

@@ -1,7 +1,9 @@
 #pragma once
 
+#include "core/edit_data.h"
 #include "core/edit_delta.h"
-#include "core/scene.h"
+#include "core/model_asset.h"
+#include "core/pose_set.h"
 
 #include <cstddef>
 #include <string>
@@ -32,12 +34,6 @@ struct MorphKeyEdit {
     std::string morph;
     FrameIndex frame = 0;
     float weight = 0.0f;
-};
-
-class EditJournal {
-  public:
-    virtual ~EditJournal() = default;
-    virtual void record(const EditDelta &delta) = 0;
 };
 
 struct BoneKeyRestore {
@@ -99,6 +95,10 @@ struct Session {
     virtual void end_an_edit_gesture() {}
     //  这一笔动的是场景自己的镜头轨：镜头不驱动任何一根骨，物理世界那一格因此答"碰不到"。
     virtual void note_the_camera_track_edit(FrameIndex) {}
+    //   The one place an edit lands: a write door handed over the new value and this edit's delta, and the session
+    //   keeps the value. A call inside an edit gesture hands the delta to the undo history; an undo, which runs so
+    //   that the entry it belongs to is the one being undone, records nothing.
+    virtual void take_the_edit(EditData edit, const EditDelta &delta) = 0;
     //  最外层作用域收尾：这一段写过会话时，会话自己重算一次派生格。
     virtual void note_the_scope_closed(const OperatorScopeReport &) {}
 };
@@ -110,7 +110,11 @@ struct ReadingContext {
 
     const Session &session;
 
-    const Scene *scene_read = nullptr;
+    //   The edit data this call reads, and the derived quantities it may read: the parsed asset of every model
+    //   position, the pose table, and the parsed graph of the model this call names. None of them is writable here.
+    const EditData *edit = nullptr;
+    std::vector<const ModelAsset *> assets;
+    PoseSet *poses = nullptr;
     const IkConstraintGraph *ik_graph_read = nullptr;
     std::size_t active_model = 0;
     FrameIndex frame = 0;
@@ -129,10 +133,6 @@ struct InteractionContext : ReadingContext {
     explicit InteractionContext(Session &the_session) : ReadingContext(the_session), writable_session(the_session) {}
 
     Session &writable_session;
-
-    Scene *scene = nullptr;
-    IkConstraintGraph *ik_graph = nullptr;
-    EditJournal *journal = nullptr;
 };
 
 }

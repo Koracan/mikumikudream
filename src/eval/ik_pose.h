@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/scene.h"
+#include "core/model_asset.h"
 #include "eval/internal_ik.h"
 #include "eval/math.h"
 #include "eval/skeleton_evaluator.h"

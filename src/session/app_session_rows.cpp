@@ -11,14 +11,13 @@ namespace session {
 
 const SessionCache::RowModelSlot *AppSession::the_row_model_slot() const {
     SessionCache::RowModelSlot &slot = cache().row_model;
-    const long long edit_version = timeline_session().edit_version();
+    const std::string edit_version = timeline_session().edit().identity().hex();
     const bool holds =
         slot.holds && slot.session_generation == session_generation() && slot.edit_version == edit_version;
     if (holds)
         return &slot;
-    slot.rows = build_row_model(timeline_session().scene());
+    slot.rows = build_row_model(timeline_session().edit(), timeline_session().assets());
     slot.holds = true;
-    slot.version = ++cache().row_model_cursor;
     slot.session_generation = session_generation();
     slot.edit_version = edit_version;
     return &slot;

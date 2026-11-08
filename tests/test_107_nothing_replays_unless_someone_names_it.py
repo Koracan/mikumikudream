@@ -78,10 +78,10 @@ VIEWPORT = re.compile(r"^\[VIEWPORT\] window op (?P<index>[0-9]+) .*"
 UPLOAD_CELLS = ("upload_frame", "upload", "batch_sha256")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 BATCH_IDENTITY = re.compile(
-    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:\d+/instances:\d+"
+    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:[0-9a-f]{64}/instances:\d+"
     r"/vertices:\d+/indices:\d+/poses:(?:-|\d+=\d+(?:,\d+=\d+)*)$")
 LIVE_RANGE = re.compile(r"\[start, end\] = \[(?P<low>-?\d+), (?P<high>-?\d+)\]")
-EDIT_VERSION = re.compile(r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:(?P<edit>\d+)/")
+EDIT_VERSION = re.compile(r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:(?P<edit>[0-9a-f]{64})/")
 EDIT_COMPONENT = "py"
 EDIT_VALUE = 12.3456789
 READ_FRAME = 5
@@ -119,20 +119,21 @@ def differs(before, after, cells):
 
 
 def edit_version_of(identity):
+    """这一格是那份编辑数据的身份：一个值的测序，不是一个计数器。"""
     match = EDIT_VERSION.match(str(identity or ""))
-    return int(match.group("edit")) if match else None
+    return match.group("edit") if match else None
 
 
 def read_kept_problems(label, before, after):
     was = edit_version_of(before)
     now = edit_version_of(after)
     if was is None or now is None:
-        return ["%s: the identity this read is judged on carries no edit version (%r -> %r)"
+        return ["%s: the identity this read is judged on carries no edit identity (%r -> %r)"
                 % (label, before, after)]
     if now == was:
         return []
-    return ["%s: naming a digest moved the identity's edit version from %d to %d (%r -> %r): the edit version"
-            " is bumped by a WRITE, and a request that only names a digest writes nothing - with this cell"
+    return ["%s: naming a digest moved the identity's edit identity from %s to %s (%r -> %r): that cell is"
+            " the identity of the value, and a request that only names a digest writes nothing - with this cell"
             " moving, the frame cache and the upload de-duplication would call the same bytes another batch"
             " only because somebody read a digest in between"
             % (label, was, now, before, after)]
@@ -142,14 +143,14 @@ def edit_moved_problems(label, before, after):
     was = edit_version_of(before)
     now = edit_version_of(after)
     if was is None or now is None:
-        return ["%s: the identity this edit is judged on carries no edit version (%r -> %r)"
+        return ["%s: the identity this edit is judged on carries no edit identity (%r -> %r)"
                 % (label, before, after)]
-    if now > was:
+    if now != was:
         return []
-    return ["%s: the edit changed the edit data and the identity's edit version stayed at %d (it was %d)"
+    return ["%s: the edit changed the edit data and the identity's edit identity stayed at %s"
             " (%r -> %r): the cell that says WHICH edit data these bytes belong to did not move, so the frame"
             " cache and the upload de-duplication would keep answering with the bytes of the old batch"
-            % (label, now, was, before, after)]
+            % (label, now, before, after)]
 
 
 def delta_of(before, after):

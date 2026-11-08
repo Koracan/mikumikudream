@@ -87,7 +87,7 @@ AppPictureVersion AppSession::the_picture_version(float aspect) const {
     version.request = the_picture_request();
     version.pose = timeline_session().evaluator().pose_serial();
     version.world_steps = timeline_session().world_steps();
-    version.edit = timeline_session().edit_version();
+    version.edit = timeline_session().edit().identity();
     version.camera = timeline_session().camera_matrix_sha256(static_cast<FrameIndex>(version.request.frame), aspect);
     return version;
 }
@@ -565,7 +565,7 @@ AppOutcome AppSession::note_bone_pixel(int bone, ViewportSite site, const std::s
     outcome.view_nav.gesture = "-";
     outcome.view_nav.phase = "-";
     outcome.view_nav.button = "-";
-    if (timeline_session().scene().models.empty()) {
+    if (timeline_session().models() == 0) {
         outcome.status = "refused";
         outcome.message =
             "bone pixel (pixel-of:" + std::to_string(bone) +

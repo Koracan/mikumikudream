@@ -19,6 +19,8 @@ constexpr long long kGeneration = 7;
 struct TheProbeSession final : mmdm::Session {
     long long session_generation() const override { return kGeneration; }
 
+    void take_the_edit(mmdm::EditData, const mmdm::EditDelta &) override {}
+
     //  口在这条会话上开合过几次撤销手势，以及它有没有在最外层作用域收尾时说过一句。
     long long gestures = 0;
     long long scopes_told = 0;

@@ -393,7 +393,7 @@ AppOutcome AppSession::export_baked_vmd(const ModelAddress &model, const std::st
     }
     AppOutcome addressed = begin("export_baked_vmd", action);
     std::size_t target = 0;
-    if (timeline_session().scene().models.empty()) {
+    if (timeline_session().models() == 0) {
         addressed.status = "refused";
         addressed.message =
             "export baked VMD: this scene holds no model - what is baked is the motion of ONE model, named by the"
@@ -405,8 +405,8 @@ AppOutcome AppSession::export_baked_vmd(const ModelAddress &model, const std::st
     }
     if (!the_model_this_call_names(model, "export_baked_vmd", &addressed, &target))
         return finish(std::move(addressed));
-    const ModelInstance &named_model = timeline_session().scene().models[target];
-    if (named_model.motion.empty() && named_model.motion_source.empty()) {
+    const ModelValue &named_model = *timeline_session().edit().model_at(target);
+    if (named_model.motion().empty() && named_model.record().motion_source().empty()) {
         addressed.status = "refused";
         addressed.message = "export baked VMD: " + model_cell(timeline_session(), target) +
                             " carries no motion yet - what is baked is that model's OWN motion, and with no motion"
@@ -464,7 +464,7 @@ AppOutcome AppSession::do_export_baked_vmd(std::size_t model, const std::string 
 
     outcome.export_model = model;
     outcome.export_model_identity = timeline_session().model_identity_cell(model);
-    const std::string export_model_path = timeline_session().scene().models[model].source_path;
+    const std::string export_model_path = timeline_session().edit().model_at(model)->record().source_path();
     if (export_model_path.empty()) {
         return refuse("export baked VMD " + quote(resolved) + ": " + model_cell(timeline_session(), model) +
                       " records no source file on disk, so the bones and shapes of that model cannot be read to"
@@ -613,7 +613,7 @@ AppOutcome AppSession::do_export_baked_vmd(std::size_t model, const std::string 
         std::to_string(outcome.export_motion_bytes) + " bytes sha256=" + outcome.export_motion_sha256 +
         ", the single encoder reproduce_motion) - its bone and morph keys and no camera key at all, because the"
         " scene's camera track is the scene's and has its own door (export_camera): " +
-        std::to_string(timeline_session().scene().camera_keyframes.size()) +
+        std::to_string(timeline_session().camera_keyframes()) +
         " of them stayed out of this product; * the product is installed by ONE rename when the bake finishes, and"
         " until then the file that is already there keeps its bytes *; * the byte count and the digest of the"
         " product are in the progress reading, not in this answer *; * this export CAN BE CANCELLED (the progress"

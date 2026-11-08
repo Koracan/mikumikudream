@@ -5,7 +5,7 @@
 #include "core/physics_report.h"
 #include "core/physics_snapshot.h"
 #include "core/pose_set.h"
-#include "core/scene.h"
+#include "core/model_asset.h"
 
 #include <string>
 #include <vector>

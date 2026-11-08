@@ -100,11 +100,14 @@ int main(int argc, char **argv) {
         return 2;
     }
 
-    mmdm::Scene scene;
+    std::vector<mmdm::ModelAsset> assets;
+    std::vector<mmdm::MotionValue> motions;
+    std::vector<mmdm::InstanceTransform> transforms;
     std::vector<std::string> bone_cells;
     std::vector<std::string> vertex_cells;
+    assets.resize(inputs.size());
     for (std::size_t at = 0; at < inputs.size(); at++) {
-        mmdm::ModelInstance instance;
+        mmdm::ModelAsset &instance = assets[at];
         std::string error;
         if (!mmdm::load_model_file(inputs[at].model, instance, error)) {
             std::fprintf(stderr, "[FAIL] cannot read model '%s': %s\n", inputs[at].model.c_str(), error.c_str());
@@ -113,26 +116,24 @@ int main(int argc, char **argv) {
         if (!inputs[at].motion.empty()) {
             mmdm::Motion loaded_motion;
             mmdm::Motion camera_motion;
-            std::vector<mmdm::SceneWarning> motion_warnings;
-            if (!mmdm::load_motion_file(inputs[at].motion, *instance.asset, loaded_motion, camera_motion,
-                                        &motion_warnings, error)) {
+            std::vector<mmdm::LoadWarning> motion_warnings;
+            if (!mmdm::load_motion_file(inputs[at].motion, instance, loaded_motion, camera_motion, &motion_warnings,
+                                        error)) {
                 std::fprintf(stderr, "[FAIL] cannot read motion '%s': %s\n", inputs[at].motion.c_str(),
                              error.c_str());
                 return 2;
             }
-            instance.motion = mmdm::the_value_of_a_loaded_motion(loaded_motion);
-            instance.warnings.insert(instance.warnings.end(), motion_warnings.begin(), motion_warnings.end());
+            motions.push_back(mmdm::the_value_of_a_loaded_motion(loaded_motion));
+        } else {
+            motions.push_back(mmdm::MotionValue());
         }
         //   两条实例不许叠在同一个位置上：叠在一起时"哪一份动了"在字节里看不出来。
-        instance.transform.translation = mmdm::Vec3{2.5f * static_cast<float>(at), 0.0f, 0.0f};
-        instance.identity = static_cast<int>(at + 1);
-        bone_cells.push_back(std::to_string(instance.skeleton().bones.size()));
-        vertex_cells.push_back(std::to_string(instance.vertices().size()));
-        scene.models.push_back(std::move(instance));
+        mmdm::InstanceTransform transform;
+        transform.translation = mmdm::Vec3{2.5f * static_cast<float>(at), 0.0f, 0.0f};
+        transforms.push_back(transform);
+        bone_cells.push_back(std::to_string(instance.skeleton.bones.size()));
+        vertex_cells.push_back(std::to_string(instance.vertices.size()));
     }
-    scene.timeline.start = static_cast<mmdm::FrameIndex>(start);
-    scene.timeline.end = static_cast<mmdm::FrameIndex>(start + frames - 1);
-    scene.timeline.fps = mmdm::kTimelineFPS;
 
     std::unique_ptr<mmdm::PhysicsStepper> stepper;
     int substeps = 1;
@@ -155,7 +156,14 @@ int main(int argc, char **argv) {
 
     mmdm::SkeletonEvaluator evaluator(stepper.get(), substeps, profile_label, step_seconds);
     mmdm::PoseSet poses;
-    const std::vector<mmdm::EvaluationModelSource> models = mmdm::evaluation_model_sources_of(scene);
+    std::vector<mmdm::EvaluationModelSource> models;
+    for (std::size_t at = 0; at < assets.size(); at++) {
+        mmdm::EvaluationModelSource row;
+        row.asset = &assets[at];
+        row.motion = &motions[at];
+        row.transform = transforms[at];
+        models.push_back(row);
+    }
     const std::size_t model_count = models.size();
     std::vector<float> bones;
     std::vector<float> skinned;
