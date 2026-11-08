@@ -2,7 +2,7 @@
 
 #include "core/persistent_key_map.h"
 #include "core/persistent_vector.h"
-#include "core/scene.h"
+#include "core/key_types.h"
 
 #include <cstddef>
 #include <cstdint>

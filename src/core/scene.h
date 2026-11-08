@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/key_types.h"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -8,19 +10,6 @@
 #include <vector>
 
 namespace mmdm {
-
-struct Vec2 {
-    float x = 0.0f, y = 0.0f;
-};
-struct Vec3 {
-    float x = 0.0f, y = 0.0f, z = 0.0f;
-};
-struct Vec4 {
-    float x = 0.0f, y = 0.0f, z = 0.0f, w = 0.0f;
-};
-
-using FrameIndex = std::int32_t;
-using BoneIndex = int;
 
 constexpr int kTimelineFPS = 30;
 constexpr int kMaxVertexBoneWeights = 4;
@@ -303,47 +292,6 @@ struct SoftBody {
     std::vector<std::uint32_t> pinned_vertices;
 };
 
-// VMD 插值曲线每条 4 组 8 位量化参数；(20,20,107,107) 是 MMD 线性曲线。
-
-struct InterpolationCurve {
-    std::uint8_t x1 = 20, y1 = 20, x2 = 107, y2 = 107;
-    bool linear() const { return x1 == 20 && y1 == 20 && x2 == 107 && y2 == 107; }
-};
-
-struct BoneKeyframe {
-    FrameIndex frame = 0;
-    Vec3 translation;
-    Vec4 rotation;
-    InterpolationCurve ix, iy, iz, irotation;
-    bool physics_simulation_enabled = true;
-
-    int file_record = -1;
-    std::vector<std::uint8_t> raw_name_field;
-    std::vector<std::uint8_t> raw_interpolation;
-};
-
-struct MorphKeyframe {
-    FrameIndex frame = 0;
-    float weight = 0.0f;
-    int file_record = -1;
-    std::vector<std::uint8_t> raw_name_field;
-};
-
-struct CameraKeyframe {
-    FrameIndex frame = 0;
-    Vec3 look_at;
-    Vec3 angle;
-    float distance = 0.0f;
-    int fov = 0;
-    bool perspective = true;
-    InterpolationCurve ix, iy, iz, irotation, idistance, ifov;
-};
-
-struct IkKeyframe {
-    FrameIndex frame = 0;
-    bool enabled = true;
-};
-
 // 顺序 = 源文件里的原始出现顺序：VMD 只是交换格式，无损兼容承诺不重排序。
 
 struct BoneTrack {
@@ -357,13 +305,6 @@ struct MorphTrack {
 struct IkTrack {
     std::string bone_name;
     std::vector<IkKeyframe> keyframes;
-};
-
-// 控制器的值与骨键同义：一条键是「相对捕获位置 rest 的偏移」，活在 parent_bone 的空间里。
-struct ControllerKeyframe {
-    FrameIndex frame = 0;
-    Vec3 position;
-    Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
 };
 
 // 非骨控制器自己那一份。rest 是生成时捕获的位置，活在 parent_bone 的空间里；parent_bone 空 = 世界。
@@ -434,16 +375,6 @@ struct PoseChannel {
 struct SceneWarning {
     std::string code;
     std::string message;
-};
-
-struct InstanceTransform {
-    Vec3 translation;
-    Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
-
-    bool is_identity() const {
-        return translation.x == 0.0f && translation.y == 0.0f && translation.z == 0.0f && rotation.x == 0.0f &&
-               rotation.y == 0.0f && rotation.z == 0.0f && rotation.w == 1.0f;
-    }
 };
 
 //   一份资产的身份：路径、盘上的字节数、盘上那一版几时写的。缓存按这一份认，不按内容摘要认。
