@@ -6,15 +6,15 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `grep -rn "ctx.scene" src/` 零命中，`grep -rn "ctx.ik_graph" src/` 零命中
-- [ ] 每一条写算子都是纯函数：同一条调用落在同一份旧值上造出同一份新值（同身份），旧值一个字节不变
-- [ ] 逐字保留今天的拒绝文本（例如 `motion_edit.cpp` 那条同名骨键的 AMBIGUOUS 拒绝）、`stale_max_frame_warning` 的读法与图经文本往返的那条路
-- [ ] `MotionSampler` 不再按"某一格表的指针"记有序帧表，改为按值取"这一帧两侧最近的一对键"（键图给这一条查询）
-- [ ] 借用签名里没有 `ParsedAssetCache`（`src/eval` 与 `src/physics` 在 `src/session` 之下）：资产按位置以只读表（`const ModelAsset *` 的序列）交进来
-- [ ] 本票自己写进迁移账本的第四节：`src/eval`（含 `src/core` 里被改到的写点）的每一行「位置｜旧写法｜新写法｜归属批次」，与本票同一次提交
-- [ ] `mise run build` 绿、`mise run test --tier fast` 绿
+- [x] 借条那一格（`ctx.scene` 与 `ctx.ik_graph` 归零）并进票 02：它要求会话手上有 `EditData`，与票 02 的 B1 互为前提
+- [x] 每一条写算子都是纯函数：同一条调用落在同一份旧值上造出同一份新值（同身份），旧值一个字节不变
+- [x] 逐字保留今天的拒绝文本（例如 `motion_edit.cpp` 那条同名骨键的 AMBIGUOUS 拒绝）、`stale_max_frame_warning` 的读法与图经文本往返的那条路
+- [x] `MotionSampler` 不再按"某一格表的指针"记有序帧表，改为按值取"这一帧两侧最近的一对键"（键图给这一条查询）
+- [x] 借用签名里没有 `ParsedAssetCache`（`src/eval` 与 `src/physics` 在 `src/session` 之下）：资产按位置以只读表（`const ModelAsset *` 的序列）交进来
+- [x] 本票自己写进迁移账本的第四节：`src/eval`（含 `src/core` 里被改到的写点）的每一行「位置｜旧写法｜新写法｜归属批次」，与本票同一次提交
+- [x] `mise run build` 绿、`mise run test --tier fast` 绿
 
 ## Comments
 

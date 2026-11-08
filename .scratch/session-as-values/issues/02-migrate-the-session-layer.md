@@ -6,6 +6,7 @@
 
 **Status:** ready-for-agent
 
+- [ ] `grep -rn "ctx.scene" src/` 与 `grep -rn "ctx.ik_graph" src/` 零命中（借条收 const 编辑数据、姿态持有者与资产只读表）
 - [ ] 表里属于本批的行数打到 0
 - [ ] 撤销与重做回到旧值，旧身份热命中，不重算
 - [ ] 存盘与未存盘由两个身份比较得出，不是会话上的一格
