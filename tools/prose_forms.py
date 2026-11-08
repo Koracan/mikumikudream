@@ -306,6 +306,7 @@ INLINE_KIND_OPERATOR = "operator"
 INLINE_KIND_PARAMETER = "parameter"
 INLINE_KIND_VALUE = "value"
 INLINE_KIND_OP = "op"
+INLINE_KIND_FIELD = "field"
 INLINE_KIND_EXIT_CODE = "exit_code"
 
 
@@ -397,6 +398,18 @@ def _inline_op(payload, key):
     return None
 
 
+def _inline_field(payload, key):
+    """答案的格子名：找法与 export_names 收的那一族同源（控制端口下每一张 `*_fields` 表）。"""
+    block = _control_port_block(payload)
+    for name, table in block.items():
+        if not name.endswith("_fields") or not isinstance(table, list):
+            continue
+        found = _named(_rows(table), key)
+        if found is not None:
+            return found
+    return None
+
+
 def _inline_exit_code(payload, key):
     """退出码：出口没有别的把柄抓住一个码，所以键是那一格**结果名**（`outcomes` 里那一个），
     回填的是出口给那个结果的那个码。"""
@@ -419,6 +432,7 @@ INLINE_LOOKUPS = (
     (INLINE_KIND_PARAMETER, _inline_parameter, False),
     (INLINE_KIND_VALUE, _inline_value, False),
     (INLINE_KIND_OP, _inline_op, False),
+    (INLINE_KIND_FIELD, _inline_field, False),
     (INLINE_KIND_EXIT_CODE, _inline_exit_code, True),
 )
 

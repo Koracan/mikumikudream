@@ -17,7 +17,7 @@ MikuMikuDream is an editor for MikuMikuDance data: models, motions, physics, bak
 
 Where the programs are: `mmdm-mcp` is located in `<mikumikudream>/mcp`. Ask the shell where that command is (`which` or `Get-Command`); its parent directory is the package. `<mikumikudream>/mmdm.exe` is the command-line program, and `<mikumikudream>/MikuMikuDream.exe` is the GUI program. Use `-h` for help. Run `MikuMikuDream.exe` with no argument will start a window with a session in it, and you can then reach it by `mmdm-mcp`.
 
-`run` is the one you will use almost always: `mmdm-mcp run <code>` runs inline code, `mmdm-mcp run -` takes the code from stdin (a shell that eats a bare `-` uses `--` instead), and `mmdm-mcp run --script <file>` reads a file. You should `import {{module:mmdm}}` yourself. What the script prints is the call's stdout, what it writes to stderr is the call's stderr. The predefined `result` global variable will be printed out as JSON. Print the output you need to stdout or put it into `result`.
+`run` is the one you will use almost always: `mmdm-mcp run <code>` runs inline code, `mmdm-mcp run -` takes the code from stdin (a shell that eats a bare `-` uses `--` instead), and `mmdm-mcp run --script <file>` reads a file. You should `import {{module:mmdm}}` yourself. What the script prints is the call's stdout, what it writes to stderr is the call's stderr. The predefined `{{field:result}}` global variable will be printed out as JSON. Print the output you need to stdout or put it into `{{field:result}}`.
 
 `shot` writes the window in front of that session into a PNG: `mmdm-mcp shot` takes the default name and `mmdm-mcp shot <path>` the one you give. An older file at that path is deleted first. Only works for a session with a real window.
 
