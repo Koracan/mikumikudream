@@ -24,3 +24,5 @@
 分层裁定（领队）：值层的叶子搬进 `src/core`，仍是既有库，不新开层。`merkle`、`CanonicalBytes`、`PersistentVector`、`PersistentKeyMap`、`VectorElementBytes` 的六族特化、四种轨道值与 `MotionValue`/`StaticValue`/`GraphValue`/`CameraTrackValue` 归 core（`src/eval` 与 `src/physics` 在 `src/session` 之下，看不见 session 的类型，而采样器与写算子必须在值上工作）。`EditData`/`ModelValue`/`ProjectValue`/`ModelRecord` 留在 session。搬家是一次纯搬：只改 include、文件路径与 CMake，不改一处行为，一次提交。
 
 命名空间裁定：搬进 `src/core` 的值层叶子不许继续住在 `mmdm::session`——目录与命名空间说的是两件事会迟早骗人。搬完单独来一条纯改名提交（改到 `mmdm`），只改限定名与 include，不改行为，然后才动 `ModelInstance::motion`。
+
+遍历裁定：值容器不给 `begin()/end()`。整条轨走一遍写成 `for_each`，要某一帧的键写 `find` 或 `neighbourhood_of`，按下标取写 `at`，只有确实要一份拷贝的地方（编码、交换格式、器械里的定义）才用 `to_a_sequence`。理由：范围 for 在一棵树上意味着一次遍历，而它的代价在调用处看不见；`for_each` 把这层意思写出来。它不是禁令那五种，但它会让「整条轨走一遍」看起来像 O(1)。
