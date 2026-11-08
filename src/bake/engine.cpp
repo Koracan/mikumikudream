@@ -2,6 +2,7 @@
 
 #include "core/evaluation_model_sources.h"
 #include "core/file_ops.h"
+#include "core/project_value.h"
 #include "core/switch.h"
 #include "core/value_doors.h"
 #include "eval/append_source.h"
@@ -18,7 +19,7 @@
 #include "operators/registry.h"
 #include "physics/physics_driver.h"
 #include "physics/physics_inputs.h"
-#include "core/physics_profile.h"
+#include "physics/physics_profile_load.h"
 #include "physics/physics_stepper_factory.h"
 #include "report/manifest.h"
 #include "report/digest.h"
@@ -627,13 +628,14 @@ BakedProduct bake_the_model(const BakeRequest &request) {
         profile.preroll.hold_steps = hold_steps;
         preroll_source = "override";
     }
-    std::string gravity_source = "profile";
+    //   The gravity this bake runs on: the one the profile file declares, or the one the command line names, or --
+    //   when neither says anything -- the value a document that says nothing starts from.
+    Vec3 gravity = profile_load.declares_gravity ? profile_load.gravity : kDefaultGravity;
+    std::string gravity_source = profile_load.declares_gravity ? "profile" : "default";
     if (!request.gravity.empty()) {
-        Vec3 gravity;
         std::string gravity_error;
         if (!parse_gravity_text(request.gravity, gravity, gravity_error))
             return fail(gravity_error);
-        profile.gravity = gravity;
         gravity_source = "override";
     }
     const std::string substeps_source = request.substeps.empty() ? std::string("profile") : std::string("override");
@@ -658,11 +660,10 @@ BakedProduct bake_the_model(const BakeRequest &request) {
 
     std::unique_ptr<PhysicsStepper> stepper;
     if (physics_on)
-        stepper = make_bullet_physics_stepper(profile);
-    const Vec3 *gravity_override = gravity_source == "override" ? &profile.gravity : nullptr;
-    const ResolvedPhysicsInputs inputs = physics_on
-                                             ? resolve_physics_inputs(profile, substeps, gravity_override, "override")
-                                             : resolve_physics_inputs_without_physics(substeps);
+        stepper = make_bullet_physics_stepper(profile, gravity);
+    const ResolvedPhysicsInputs inputs =
+        physics_on ? resolve_physics_inputs(profile, substeps, gravity, gravity_source.c_str())
+                   : resolve_physics_inputs_without_physics(substeps);
     PoseSet poses;
     const EvalOutput ground_truth = evaluate_range(model, motion, InstanceTransform{}, poses, stepper.get(), inputs,
                                                    profile.name, start, end, !ground_truth_path.empty(), true);
@@ -677,8 +678,8 @@ BakedProduct bake_the_model(const BakeRequest &request) {
                   start, end, frame_count, bone_count,
                   physics_on ? "on"
                              : "OFF: no stepper was supplied, so physics driven bones stay at their animated pose",
-                  profile.name.c_str(), substeps, ground_truth.physics_steps, static_cast<double>(profile.gravity.x),
-                  static_cast<double>(profile.gravity.y), static_cast<double>(profile.gravity.z));
+                  profile.name.c_str(), substeps, ground_truth.physics_steps, static_cast<double>(gravity.x),
+                  static_cast<double>(gravity.y), static_cast<double>(gravity.z));
     info(buffer);
     if (profile.preroll.blend_steps > 0 || profile.preroll.hold_steps > 0) {
         std::snprintf(buffer, sizeof(buffer),
@@ -1111,9 +1112,9 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     }
     manifest.physics.profile_version = profile_version;
     manifest.physics.substeps = substeps;
-    manifest.physics.gravity[0] = static_cast<double>(profile.gravity.x);
-    manifest.physics.gravity[1] = static_cast<double>(profile.gravity.y);
-    manifest.physics.gravity[2] = static_cast<double>(profile.gravity.z);
+    manifest.physics.gravity[0] = static_cast<double>(gravity.x);
+    manifest.physics.gravity[1] = static_cast<double>(gravity.y);
+    manifest.physics.gravity[2] = static_cast<double>(gravity.z);
     manifest.physics.has_start_frame = true;
     manifest.physics.start_frame = start;
 
@@ -1139,9 +1140,9 @@ BakedProduct bake_the_model(const BakeRequest &request) {
         profile.origin == PhysicsProfile::Origin::BuiltinDefault ? "builtin" : "file";
     manifest.physics_inputs.substeps = substeps;
     manifest.physics_inputs.substeps_source = substeps_source;
-    manifest.physics_inputs.gravity[0] = static_cast<double>(profile.gravity.x);
-    manifest.physics_inputs.gravity[1] = static_cast<double>(profile.gravity.y);
-    manifest.physics_inputs.gravity[2] = static_cast<double>(profile.gravity.z);
+    manifest.physics_inputs.gravity[0] = static_cast<double>(gravity.x);
+    manifest.physics_inputs.gravity[1] = static_cast<double>(gravity.y);
+    manifest.physics_inputs.gravity[2] = static_cast<double>(gravity.z);
     manifest.physics_inputs.gravity_source = gravity_source;
     manifest.physics_inputs.start_frame = start;
     manifest.physics_inputs.start_frame_source = "invocation";

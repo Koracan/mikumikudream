@@ -1,4 +1,4 @@
-#include "core/physics_profile.h"
+#include "physics/physics_profile_load.h"
 #include "core/env.h"
 
 #include "operators/registry.h"
@@ -15,7 +15,6 @@
 #endif
 
 namespace mmdm {
-
 
 namespace {
 
@@ -250,7 +249,10 @@ PhysicsProfileLoad load_from_text(const std::string &text, const std::string &di
         report_unknown_keys(*substeps, "profile.substeps", {"default", "allowed"}, result.log);
     }
 
-    read_vec3(root, "profile", "gravity", p.gravity, result.errors);
+    if (root.find("gravity") != nullptr) {
+        result.declares_gravity = true;
+        read_vec3(root, "profile", "gravity", result.gravity, result.errors);
+    }
 
     if (const pjson::Value *solver = require_object(root, "profile", "solver", result.errors)) {
         read_int(*solver, "profile.solver", "iterations", p.solver.iterations, result.errors);

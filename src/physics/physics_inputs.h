@@ -68,7 +68,7 @@ struct ResolvedPhysicsInputs {
     int substeps = 1;
     double frame_rate = 0.0;
     double step_seconds = 0.0;
-    Vec3 gravity{0.0f, -98.0f, 0.0f};
+    Vec3 gravity;
     std::string gravity_source;
     std::uint64_t inputs_digest = 0;
 };
@@ -107,16 +107,17 @@ inline std::uint64_t physics_world_digest(const ResolvedPhysicsInputs &inputs,
     return digest_mix_u64(inputs.inputs_digest, physics_instance_identity_digest(models));
 }
 
-inline ResolvedPhysicsInputs resolve_physics_inputs(const PhysicsProfile &profile, int substeps,
-                                                    const Vec3 *gravity_override = nullptr,
-                                                    const char *override_source = "project") {
+//   The gravity is not a setting of the profile: it is the document's own cell, and every caller hands over the
+//   one value its run stands on.
+inline ResolvedPhysicsInputs resolve_physics_inputs(const PhysicsProfile &profile, int substeps, const Vec3 &gravity,
+                                                    const char *gravity_source = "project") {
     ResolvedPhysicsInputs inputs;
     inputs.physics = true;
     inputs.substeps = substeps > 0 ? substeps : 1;
     inputs.frame_rate = static_cast<double>(profile.frame_rate);
     inputs.step_seconds = profile.step_seconds(inputs.substeps);
-    inputs.gravity = gravity_override != nullptr ? *gravity_override : profile.gravity;
-    inputs.gravity_source = gravity_override != nullptr ? override_source : "profile";
+    inputs.gravity = gravity;
+    inputs.gravity_source = gravity_source;
     inputs.inputs_digest = physics_inputs_digest_of(profile, inputs);
     return inputs;
 }

@@ -50,6 +50,9 @@ class TimelineValue {
     FrameIndex pinned_end_ = 0;
 };
 
+//   The gravity a document starts from: MMD's units write -9.8 as -9.8 x 10 (one unit is about 8cm).
+constexpr Vec3 kDefaultGravity{0.0f, -98.0f, 0.0f};
+
 //   The rest of the document: the number pool's cursor, gravity, the object list, and the segments of the project
 //   file this version reads only to write them back.
 class ProjectValue {
@@ -84,7 +87,7 @@ class ProjectValue {
     Identity identity_;
     TimelineValue timeline_;
     int identity_cursor_ = 0;
-    Vec3 gravity_{0.0f, -98.0f, 0.0f};
+    Vec3 gravity_ = kDefaultGravity;
     std::vector<SceneObject> objects_;
     ProjectViewport viewport_;
     ProjectSessionOptions session_;

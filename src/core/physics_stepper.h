@@ -91,6 +91,8 @@ struct PhysicsWorldRebuildNote {
     FrameIndex previous_frame = -1;
     std::uint64_t previous_inputs_digest = 0;
     std::uint64_t wanted_inputs_digest = 0;
+    //   One of the inputs that digest names: the gravity the world is built with from here on.
+    Vec3 wanted_gravity;
 };
 
 //   What one edit names: the model it writes in, the bone or the morph it names, and the frame its key lands on

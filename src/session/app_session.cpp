@@ -697,6 +697,7 @@ AppState AppSession::make_the_state() const {
     state.profile_origin = meta.profile_origin;
     state.substeps = meta.substeps;
     state.step_seconds = meta.step_seconds;
+    state.gravity = edit.project().gravity();
     state.physics = meta.physics_advanced;
     //   这一帧世界做了什么与它的姿态水印：没有这一帧时两格都是"没有"（空串与假），不拿上一帧的顶。
     if (state.frame >= 0) {

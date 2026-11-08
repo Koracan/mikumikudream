@@ -527,8 +527,8 @@ AppOutcome AppSession::do_export_baked_vmd(std::size_t model, const std::string 
         request.physics = mmdm::Switch::On;
         request.profile = meta.profile_handover.empty() ? meta.profile : meta.profile_handover;
         request.profile_sha256 = meta.profile_sha256;
-        request.gravity =
-            number_text(meta.gravity.x) + "," + number_text(meta.gravity.y) + "," + number_text(meta.gravity.z);
+        const Vec3 &gravity = timeline_session().edit().project().gravity();
+        request.gravity = number_text(gravity.x) + "," + number_text(gravity.y) + "," + number_text(gravity.z);
         request.substeps = std::to_string(meta.substeps);
     }
     std::string params_text;

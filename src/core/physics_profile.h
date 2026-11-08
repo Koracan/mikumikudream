@@ -46,8 +46,6 @@ struct PhysicsProfile {
     int substeps = 2;
     std::vector<int> allowed_substeps{1, 2, 4};
 
-    Vec3 gravity{0.0f, -98.0f, 0.0f};
-
     PhysicsSolverSettings solver;
     float erp = 0.2f;
     float erp2 = 0.1f;
@@ -77,23 +75,5 @@ const PhysicsProfile &builtin_physics_profile();
 std::string builtin_profile_canonical_text(const PhysicsProfile &profile);
 
 bool is_documented_builtin_profile_name(const std::string &name_or_path);
-
-struct PhysicsProfileLoad {
-    PhysicsProfile profile;
-    std::vector<std::string> log;
-    std::vector<std::string> errors;
-    bool ok() const { return errors.empty(); }
-};
-
-PhysicsProfileLoad resolve_physics_profile(const std::string &name_or_path);
-
-PhysicsProfileLoad resolve_physics_profile_from(const std::string &name_or_path, const std::string &exe_dir,
-                                                const std::string &env_profiles_dir);
-
-PhysicsProfileLoad load_physics_profile_file(const std::string &path);
-
-bool parse_preroll_override(const std::string &text, int &blend_steps, int &hold_steps, std::string &error);
-
-std::string current_executable_dir();
 
 }
