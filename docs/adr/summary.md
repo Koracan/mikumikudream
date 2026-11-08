@@ -58,3 +58,4 @@
 - [0054](0054-an-operator-declares-what-it-writes.md)：算子的可写面是一组，派生存储与撤销历史由宿主唯一持有
 - [0055](0055-the-diagnostics-are-not-the-answer.md)：答案里只有值，派生账住在诊断读数里
 - [0056](0056-the-window-takes-one-step.md)：窗口的一步收成两条正交算子，走一拍与只刷控件
+- [0057](0057-the-record-stream-is-a-function-of-the-value.md)：键的次序只有一处（值），写出去的记录流是内容的函数，编辑史不进身份
