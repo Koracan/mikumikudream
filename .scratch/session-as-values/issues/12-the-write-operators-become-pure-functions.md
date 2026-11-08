@@ -22,3 +22,5 @@
 (End of file - total 21 lines)
 
 分层裁定（领队）：值层的叶子搬进 `src/core`，仍是既有库，不新开层。`merkle`、`CanonicalBytes`、`PersistentVector`、`PersistentKeyMap`、`VectorElementBytes` 的六族特化、四种轨道值与 `MotionValue`/`StaticValue`/`GraphValue`/`CameraTrackValue` 归 core（`src/eval` 与 `src/physics` 在 `src/session` 之下，看不见 session 的类型，而采样器与写算子必须在值上工作）。`EditData`/`ModelValue`/`ProjectValue`/`ModelRecord` 留在 session。搬家是一次纯搬：只改 include、文件路径与 CMake，不改一处行为，一次提交。
+
+命名空间裁定：搬进 `src/core` 的值层叶子不许继续住在 `mmdm::session`——目录与命名空间说的是两件事会迟早骗人。搬完单独来一条纯改名提交（改到 `mmdm`），只改限定名与 include，不改行为，然后才动 `ModelInstance::motion`。
