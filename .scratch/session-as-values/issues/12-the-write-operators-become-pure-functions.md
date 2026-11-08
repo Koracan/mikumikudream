@@ -28,3 +28,5 @@
 遍历裁定：值容器不给 `begin()/end()`。整条轨走一遍写成 `for_each`，要某一帧的键写 `find` 或 `neighbourhood_of`，按下标取写 `at`，只有确实要一份拷贝的地方（编码、交换格式、器械里的定义）才用 `to_a_sequence`。理由：范围 for 在一棵树上意味着一次遍历，而它的代价在调用处看不见；`for_each` 把这层意思写出来。它不是禁令那五种，但它会让「整条轨走一遍」看起来像 O(1)。
 
 临时分支裁定：一次原子改动跨轮时，允许在 `mig/core-motion-wip` 这类临时分支上连续提交，条件是 `mig/core` 永远停在最后一个绿提交上；临时分支上每个提交的信息要写清「现在还编不过/还差哪几组」；回到 `mig/core` 时用 `merge --squash` 落成一条绿提交，判据要在那一条上跑过。不准把临时分支当长期分支留着：那一条落地后删掉它。
+
+追补裁定（票 02 的 B1 开工时）：`EditData` 与十五道写门下移到 `src/core`。理由是它顶替的那个类型（`Scene`）本来就在 core，而 ADR 0049 与 0054 要求「读上下文只含 const 编辑数据」——类型不可见就写不出这句话。一起下移的还有 `ModelValue`/`ModelRecord`/`ProjectValue` 与 `PhysicsProfile` 这类纯值头；工程文档（`ProjectDocument`）留在 session，它只服务装载与存盘。这句覆盖上文「留在 session」那一句。

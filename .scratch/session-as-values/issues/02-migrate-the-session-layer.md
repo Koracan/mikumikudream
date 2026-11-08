@@ -50,3 +50,5 @@
 **B0（姿态离场）的改动面**（数过的，不是估的）：真读 `ModelInstance::pose` 的 26 处（`skeleton_evaluator.cpp` 6、物理侧 9、`asset_cache.cpp`/`timeline_digest.cpp`/`timeline_frame_cache.cpp` 各 1、`test_265` 8）；决定工作量的是传参面：求值那 6 条方法的调用点 24 处散在 8 个文件，物理那 11 条签名（含快照两条）的调用点 48 处。合计约 100 处、约 30 个文件，一次原子提交。
 
 顺序：`core/pose_set.h/.cpp`（`resize`/at/adopt，行上的帧号只在 `adopt` 盖）→ 删 `ModelInstance::pose` → 求值器 6 条方法各加一格、内部 Runtime 改收 `PoseChannel &`（热路径不认识持有者）→ 物理 11 条签名各加一格 → 会话侧三处改读会话持有的那一份 → 两条器械改读 → 绿了再提交。
+
+裁定（B1 开工时）：①`EditData` 与十五道写门下移 `src/core`，借条因此收得到 const 编辑数据；②写门补一条：`set_controller_value` 今天会丢掉与骨同名的控制器轨，那是今天的第十六种写——给它一道自己的门（名与骨同名的控制器轨消失），不许塞进 `write_a_controller_key` 的某个布尔里，也不许在会话侧补一刀；③`Scene`/`ModelInstance` 的删除与「会话换地基」是同一次合并，不许切成两个绿提交。
