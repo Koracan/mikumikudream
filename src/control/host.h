@@ -99,6 +99,8 @@ class SessionHost {
     SessionHost(SessionHost &&) = delete;
     SessionHost &operator=(SessionHost &&) = delete;
 
+    //   这台宿主是派生存储唯一的主人：它在会话之前出生、在会话之后消失，换一份项目也不换它。
+    mmdm::session::DerivedStore derived_;
     mmdm::session::AppSession session_;
     mmdm::session::FileDialogAnswers answers_;
     std::unique_ptr<HostSessionAccess> session_access_;

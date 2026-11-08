@@ -606,7 +606,6 @@ void OperatorDoor::open_the_scope(Session &session, const std::string &surface, 
     the_depth_of_the_scope_ = depth_;
     the_scope_ = OperatorScopeReport{};
     the_scope_.it_was_one_call = it_is_a_call;
-    the_session_of_this_scope_ = &session;
     the_scope_.session_generation_before = session.session_generation();
     the_scope_.session_generation_after = the_scope_.session_generation_before;
 }
@@ -616,16 +615,10 @@ void OperatorDoor::shut_the_scope(bool tell_the_listeners) {
         surfaces_.pop_back();
     if (--depth_ > 0)
         return;
+    //  收尾不改任何东西：这一段写过什么，读的人下一次问时自己按值的身份取，不靠这里补一次刷新。
     const OperatorScopeReport the_scope = the_scope_;
-    Session *const session = the_session_of_this_scope_;
     the_scope_ = OperatorScopeReport{};
-    the_session_of_this_scope_ = nullptr;
-    if (!tell_the_listeners)
-        return;
-    //  这一段写过会话：会话自己重算一次派生格（一次最外层作用域至多一次），再轮到监听者听。
-    if (session != nullptr && the_scope.session_written)
-        session->note_the_scope_closed(the_scope);
-    if (listeners_.empty())
+    if (!tell_the_listeners || listeners_.empty())
         return;
     say_the_scope_closed(the_scope);
 }

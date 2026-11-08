@@ -411,8 +411,8 @@ const IkConstraintGraph *TimelineSession::the_document_graph(std::size_t model) 
     const GraphValue *graph = edit_.graph_of(model);
     if (graph == nullptr || !graph->present())
         return nullptr;
-    const std::string key = graph->identity().hex();
-    if (const IkConstraintGraph *held = cache_.the_graph_parsed_for(key))
+    const Identity key = graph->identity();
+    if (const IkConstraintGraph *held = derived_.readings.the_graph_parsed_for(key))
         return held;
     IkConstraintGraph parsed;
     std::string parse_error;
@@ -420,8 +420,8 @@ const IkConstraintGraph *TimelineSession::the_document_graph(std::size_t model) 
         note_the_graph_parse_problem(model, parse_error);
         return nullptr;
     }
-    cache_.note_the_graph_parsed_for(key, std::move(parsed));
-    return cache_.the_graph_parsed_for(key);
+    derived_.readings.note_the_graph_parsed_for(key, std::move(parsed));
+    return derived_.readings.the_graph_parsed_for(key);
 }
 
 //   The half the document does not carry, derived once per version of the model it belongs to. The key is the model
@@ -680,7 +680,7 @@ TimelineFrameDigests digest_of_the_results(const std::vector<ModelEvaluation> &r
 TimelineFrameDigests TimelineSession::digest_frame() {
     if (request_.frame_cache && display_frame_ >= 0) {
         const FrameIndex frame = static_cast<FrameIndex>(display_frame_);
-        const FrameCacheEntry *entry = frame_cache_.find(static_cast<FrameIndex>(frame));
+        const FrameCacheEntry *entry = derived_.frames.find(static_cast<FrameIndex>(frame));
         if (entry != nullptr &&
             the_entry_still_answers(*entry, the_frame_cache_beat_key(frame), world_results_stale_)) {
             note_a_content_digest_was_computed();

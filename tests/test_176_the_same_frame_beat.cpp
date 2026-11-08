@@ -67,7 +67,8 @@ BeatReading run_scenario(const Scenario &scenario, const std::string &model, con
                          mmdm::FrameIndex frame) {
     BeatReading reading;
     reading.name = scenario.name;
-    mmdm::session::TimelineSession session;
+    mmdm::session::DerivedStore derived;
+    mmdm::session::TimelineSession session(derived);
     std::string error;
     if (!open_session(session, model, motion, &error)) {
         std::fprintf(stderr, "[FAIL] the session does not come up: %s\n", error.c_str());

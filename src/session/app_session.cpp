@@ -441,7 +441,7 @@ const PanelToggle *find_panel_toggle(const std::string &name) {
     return nullptr;
 }
 
-AppSession::AppSession(HostFacts host) : host_(std::move(host)) {
+AppSession::AppSession(DerivedStore &derived, HostFacts host) : host_(std::move(host)), derived_(derived) {
     //   程序一起来就有一份空工程：项目出生只有这一条路，新建项目走的是同一个函数。
     std::string why;
     if (!start_the_project(&why))
@@ -494,6 +494,12 @@ ProjectLayer::Hosting AppSession::the_layer_hosting() {
 }
 
 void AppSession::swap_the_project(std::unique_ptr<ProjectLayer> next) {
+    //   一份新文档落定：上一份的帧、记名与装配说的是另一个项目，跟着它一起走。换不成的那一路走不到这里，
+    //   所以"先建候选、建不起来就丢掉"一个字节都碰不到现在这一份。
+    derived_.frames.clear();
+    derived_.records.clear();
+    derived_.readings.assembly = ViewportAssembly{};
+    derived_.readings.view = AppViewport{};
     //   先建后换：走到这里时新层已经建好。旧层留到新层与机器层那几格都落定之后才析构。
     std::unique_ptr<ProjectLayer> going = std::move(the_project_);
     the_project_ = std::move(next);
@@ -780,15 +786,6 @@ void AppSession::end_an_edit_gesture() {
 }
 
 void AppSession::note_the_camera_track_edit(FrameIndex frame) { timeline_session().note_the_camera_track_edit(frame); }
-
-void AppSession::note_the_scope_closed(const mmdm::OperatorScopeReport &the_scope) {
-    //  一段脚本自己不说它干了什么：这一段收尾时派生格重算一次。一条算子自己那一半已经刷过，不替它再来一遍；
-    //  这一笔改的是派生量，编辑数据本身没动（写的那一条调用自己记过那一笔）。
-    if (the_scope.it_was_one_call)
-        return;
-    //  这一段改的是派生量：编辑数据本身没动（写的那一条调用自己记过那一笔），所以这里不另记一次改动。
-    timeline_session().refresh_after_edit(current_model().index, false);
-}
 
 AppOutcome AppSession::finish(AppOutcome outcome) {
     //  一条命令的答案在这里画出来：它那一笔撤销也在这里落定，于是答案里那几格读的是落定之后的那一份。

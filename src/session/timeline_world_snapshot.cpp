@@ -29,7 +29,7 @@ FrameIndex TimelineSession::put_the_world_back(FrameIndex target, FrameIndex *re
     }
     if (restored != nullptr)
         *restored = snapshot;
-    world_from_a_snapshot_ = true;
+    derived_.world_rebuild.from_a_snapshot = true;
     log_.push_back("[INFO] timeline: scrubbing backwards (the world is at " + std::to_string(world_frame_) +
                    " frames, the target " + std::to_string(target) +
                    "): the world was KEPT and put back on its snapshot of frame " + std::to_string(snapshot) +
@@ -47,7 +47,7 @@ bool TimelineSession::note_the_replayed_frame(FrameIndex frame, FrameIndex *mism
         replay_watermarks_[frame] = watermark;
         return true;
     }
-    if (!world_from_a_snapshot_ || seen->second == watermark)
+    if (!derived_.world_rebuild.from_a_snapshot || seen->second == watermark)
         return true;
     if (mismatch != nullptr && *mismatch < 0)
         *mismatch = frame;

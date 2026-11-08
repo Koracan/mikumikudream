@@ -2,7 +2,6 @@
 
 #include "session/gizmo_session.h"
 #include "core/merkle.h"
-#include "session/session_cache.h"
 
 #include <functional>
 #include <memory>
@@ -59,8 +58,6 @@ class ProjectLayer {
     const Identity &save_point() const { return save_point_; }
     void note_the_save_point(const Identity &version) { save_point_ = version; }
 
-    SessionCache &cache() const { return cache_; }
-
     long long session_generation() const { return session_generation_; }
     //  会话内的每一次"这一份变了"取下一个号：层与层之间因此一定不同，而这一层不记别层的号。
     void note_the_generation_moved();
@@ -77,7 +74,6 @@ class ProjectLayer {
     std::string reference_note_;
     std::string frame_note_;
     Identity save_point_;
-    mutable SessionCache cache_;
     long long session_generation_ = 0;
     bool playing_ = false;
 };

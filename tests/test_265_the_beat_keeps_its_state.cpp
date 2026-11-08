@@ -103,7 +103,8 @@ struct Point {
 };
 
 struct Walk {
-    mmdm::session::TimelineSession session;
+    mmdm::session::DerivedStore derived;
+    mmdm::session::TimelineSession session{derived};
     mmdm::session::ViewportAssembly assembly;
     std::vector<Point> points;
     std::string last_identity;

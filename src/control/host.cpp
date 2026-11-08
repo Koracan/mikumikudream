@@ -15,7 +15,7 @@ SessionHost &SessionHost::the_one(mmdm::session::HostFacts session_facts) {
 }
 
 SessionHost::SessionHost(mmdm::session::HostFacts session_facts)
-    : session_(std::move(session_facts)),
+    : session_(derived_, std::move(session_facts)),
       session_access_(new HostSessionAccess(session_, std::string(kControlPortSurface))), port_(new ControlPort()) {
     port_->use_the_session(session_);
     port_->use_the_session_access(*session_access_);

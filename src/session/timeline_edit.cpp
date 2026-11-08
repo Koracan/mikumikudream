@@ -86,12 +86,10 @@ std::size_t the_landing_position(const UndoEntry &entry, bool undo_direction, st
     return model;
 }
 
-//   The camera track drives no bone: a step that moved only that leaf does not reach the world.
+//   The camera track drives no bone: a step that moved only that leaf does not reach the world. The leaves the
+//   world reads are named in one place (the_projection_the_world_reads), so this asks it rather than listing them.
 bool only_the_camera_moved(const EditData &before, const EditData &after) {
-    return before.model_slots().identity() == after.model_slots().identity() &&
-           before.order().identity() == after.order().identity() &&
-           before.profile_identity() == after.profile_identity() &&
-           before.project().identity() == after.project().identity();
+    return the_projection_the_world_reads(before) == the_projection_the_world_reads(after);
 }
 
 FrameIndex the_camera_frame_of(const UndoEntry &entry) {
@@ -318,8 +316,8 @@ bool TimelineSession::move_the_model(int identity, std::size_t to, std::string *
     //   The order is a world input (a model's bodies are the bodies of the position it stands at), so the world
     //   cannot write its bodies back by the old order: this frame's resident state goes and the next reader of the
     //   world rebuilds it in the new order.
-    frame_cache_.clear();
-    frames_.clear();
+    derived_.frames.clear();
+    derived_.records.clear();
     replay_watermarks_.clear();
     if (world_starts_over())
         world_frame_ = -1;
@@ -476,8 +474,8 @@ MotionRange TimelineSession::recompute_the_range(std::size_t model, const std::s
                                                  bool the_edit_data_changed) {
     MotionRange range = recompute_the_numbers(model);
     //   What this edit could take: read before the judgement, because the judgement decides whether it is taken.
-    const std::size_t the_entries_it_could_take = frame_cache_.size();
-    frames_.clear();
+    const std::size_t the_entries_it_could_take = derived_.frames.size();
+    derived_.records.clear();
     replay_watermarks_.clear();
     //   An edit is judged only while a world stands to be kept or discarded: before the first world exists there is
     //   nothing for it to reach, so neither cell moves and the session behaves the way it always did. With physics
@@ -504,7 +502,7 @@ MotionRange TimelineSession::recompute_the_range(std::size_t model, const std::s
     //   of every entry away -- that is what the entries' own per-model keys already say, so they stay.
     const bool the_whole_entry_goes = reaches;
     if (the_whole_entry_goes)
-        frame_cache_.clear();
+        derived_.frames.clear();
     range.cache_entries_dropped = the_whole_entry_goes ? the_entries_it_could_take : 0;
     (void)the_edit_data_changed;
     log_.push_back("[INFO] timeline: the motion range recomputed " + why + ": model " + std::to_string(model) +
@@ -519,8 +517,7 @@ MotionRange TimelineSession::recompute_the_range(std::size_t model, const std::s
                    "; this edit " +
                    (reaches ? "reaches the physics world, so the world is discarded and runs again from the start frame"
                             : "reaches no physics, so the world is KEPT where it stands and this frame is recomputed"
-                              " and republished from it") +
-                   (range.stale_before.empty() ? "" : "; the naming before the recompute: " + range.stale_before));
+                              " and republished from it"));
     //   The world still stands where it stood: what it wrote back into this frame is unchanged, so the frame is
     //   computed again on that write-back instead of on a world that ran again.
     if (!reaches && display_frame_ >= 0 && world_frame_ == display_frame_ && !world_results_stale_ &&
@@ -537,11 +534,6 @@ MotionRange TimelineSession::recompute_the_numbers(std::size_t model) {
     range.max_frame_before = motion_end(model);
     range.timeline_end_before = timeline_end();
 
-    const MotionValue *model_motion = edit_.motion_of(model);
-    static const MotionValue no_motion;
-    const MotionValue &held = model_motion != nullptr ? *model_motion : no_motion;
-    range.stale_before = stale_max_frame_warning(held, edit_.camera_keys().to_a_sequence());
-
     const FrameIndex true_max = true_max_key_frame(model);
     range.max_frame_after = true_max;
     //   The end is derived on every read, so this function stores nothing: it only says where the span stands now.
@@ -550,7 +542,6 @@ MotionRange TimelineSession::recompute_the_numbers(std::size_t model) {
     range.timeline_end_after = timeline_end();
     range.changed =
         (range.max_frame_after != range.max_frame_before || range.timeline_end_after != range.timeline_end_before);
-    range.stale_after = stale_max_frame_warning(held, edit_.camera_keys().to_a_sequence());
     return range;
 }
 

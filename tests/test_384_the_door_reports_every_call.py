@@ -97,8 +97,7 @@ SCENES = {
     "script": [(1, dict(calls=2, deepest=2, ran=2, refused=0, unknown=0, scope_closed=1, scope_calls=2,
                         scope_wrote=1, scope_one_call=0, scope_writing_half=1, implementations=2, status="Ran",
                         refusal_agrees=1, depth_after=0, recovered=0,
-                        generation_before=GENERATION, generation_after=GENERATION, gestures=1,
-                        scopes_told=1))],
+                        generation_before=GENERATION, generation_after=GENERATION, gestures=1))],
     #  一个监听者抛了异常（它那一行只数到抛出之前那一次），之后换一个监听者：口已经复原，下一个调用照常。
     "throwing": [(1, dict(calls=1, deepest=1, ran=1, refused=0, unknown=0, scope_closed=0, scope_calls=0,
                           scope_wrote=0, implementations=2, status="Ran", refusal_agrees=1, depth_after=0,
@@ -117,8 +116,7 @@ SCENES = {
     "script": [(1, dict(calls=2, deepest=2, ran=2, refused=0, unknown=0, scope_closed=1, scope_calls=2,
                         scope_wrote=1, scope_one_call=0, scope_writing_half=1, implementations=2, status="Ran",
                         refusal_agrees=1, depth_after=0, recovered=0,
-                        generation_before=GENERATION, generation_after=GENERATION, gestures=1,
-                        scopes_told=1))],
+                        generation_before=GENERATION, generation_after=GENERATION, gestures=1))],
 }
 
 
@@ -275,13 +273,6 @@ class TheDoorReportsEveryCallTest(unittest.TestCase):
         problems = door_problems(rows)
         self.assertTrue(problems, "a reading where a writing call opened no undo gesture is judged fine")
         self.assertIn("gestures reads 0", " ".join(problems))
-
-    def test_a_segment_that_never_told_the_session_is_red(self):
-        #  反证：这一段写过会话，收尾时却没有告诉会话（派生格重算没有落点）→ 红。
-        rows = doctor(self.rows, "script", 1, "scopes_told", 0)
-        problems = door_problems(rows)
-        self.assertTrue(problems, "a reading where a scope that wrote was never told to the session is judged fine")
-        self.assertIn("scopes_told reads 0", " ".join(problems))
 
     def test_a_reading_that_stayed_stuck_after_a_throwing_listener_is_red(self):
         rows = doctor(self.rows, "throwing", 2, "recovered", 0)
