@@ -144,7 +144,9 @@ struct ControllerKeyRestore {
 };
 
 // 把一笔控制器撤销项照着一个方向落下去（撤销读 before 那一头，重做读 after 那一头）。
-bool apply_controller_key_restore(Scene &scene, const ControllerKeyRestore &restore, std::string &error);
+// motion_of_the_model 是这一笔点名的那份动作；空 = 这一份编辑数据里没有那个模型，于是按名拒绝。
+bool apply_controller_key_restore(MotionValue *motion_of_the_model, const ControllerKeyRestore &restore,
+                                  std::string &error);
 
 // 模型自带 IK 的开关（Motion::ik_tracks）：一次读、一次写，都是这一份。
 struct IkSwitchReading {
@@ -202,7 +204,7 @@ struct IkSwitchRestore {
     bool drop_track_if_empty = false;
 };
 
-bool apply_ik_switch_restore(Scene &scene, const IkSwitchRestore &restore, std::string &error);
+bool apply_ik_switch_restore(MotionValue *motion_of_the_model, const IkSwitchRestore &restore, std::string &error);
 
 constexpr const char *kMotionRestoreRecordOperatorName = "motion_restore_record";
 

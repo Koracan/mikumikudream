@@ -45,7 +45,7 @@ std::string ik_takeover_flag_scope_error(const Params &params) {
             return std::string("ik_takeover: --") + key +
                    " is not accepted by the interactive entry: the model, "
                    "the motion and the constraint graph come from the SESSION (the graph is the session's own "
-                   "object -- the session holds it, not the Scene and not the seam), "
+                   "object -- the session holds it, not the edit data and not the seam), "
                    "and the product is the host's to save. The file you named would be silently ignored, so this "
                    "refuses instead";
         }
@@ -78,21 +78,21 @@ bool has_key_at(const MotionValue &motion, const std::string &bone, FrameIndex f
     return track != nullptr && track->keyframes.count_at(frame) != 0;
 }
 
-OperatorResult key_one_controller(InteractionContext &ctx, const Scene &scene, std::size_t model_index,
-                                  const IkConstraint &constraint, FrameIndex frame) {
+OperatorResult key_one_controller(InteractionContext &ctx, const ModelAsset &asset, const MotionValue &motion,
+                                  std::size_t model_index, const IkConstraint &constraint, FrameIndex frame) {
     const std::string controller = ik_constraint_controller_name(constraint);
     if (controller.empty()) {
         return fail_quiet("ik_takeover: the constraint '" + constraint.name +
                           "' has an explicit goal point, so there is no controller to key on frame " +
                           std::to_string(frame) + " -- nothing was written");
     }
-    if (scene.models[model_index].skeleton().find(controller) < 0) {
+    if (asset.skeleton.find(controller) < 0) {
         return fail_quiet("ik_takeover: the constraint '" + constraint.name + "' hangs off the controller '" +
                           controller +
                           "', which is not a bone of this model and this build has no controller store "
                           "yet: the value has no home, so nothing was written");
     }
-    if (has_key_at(scene.models[model_index].motion, controller, frame)) {
+    if (has_key_at(motion, controller, frame)) {
         OperatorResult result;
         result.ok = true;
         result.changed_edit_data = false;
@@ -159,8 +159,8 @@ OperatorResult run_ik_takeover_invoke_here(const Params &params, InteractionCont
     if (ctx.ik_graph == nullptr) {
         return fail_quiet(
             "ik_takeover: this session carries NO constraint graph (InteractionContext::ik_graph == nullptr): "
-            "the graph is the SESSION's object (held next to the Scene, persisted as the "
-            "existing .ikgraph text, never inside the Scene and never inside the edit request). Derive one "
+            "the graph is the SESSION's object (held next to the edit data, persisted as the "
+            "existing .ikgraph text, never inside the edit data and never inside the edit request). Derive one "
             "with build_ik_graph and hand it to the session; refusing instead of pretending the frame was "
             "taken over");
     }
@@ -179,16 +179,16 @@ OperatorResult run_ik_takeover_invoke_here(const Params &params, InteractionCont
         return fail_quiet("ik_takeover: " + error + " (nothing was written)");
     }
 
-    MotionSampler sampler(model);
+    MotionSampler sampler(*model.asset, model.motion);
     SampledMotion sampled;
-    sampled.resize(model);
+    sampled.resize(*model.asset);
     sampler.sample(frame, sampled);
     if (!ik_switch_on(sampled, ik_bone)) {
         return fail_quiet(ik_takeover_ik_off_message(model.skeleton(), *ctx.ik_graph, constraint, ik_bone, frame));
     }
 
-    OperatorResult keyed =
-        key_one_controller(ctx, *ctx.scene, ctx.active_model, ctx.ik_graph->constraints[constraint], frame);
+    OperatorResult keyed = key_one_controller(ctx, *model.asset, model.motion, ctx.active_model,
+                                              ctx.ik_graph->constraints[constraint], frame);
     merge(result, keyed);
     if (!keyed.ok)
         return result;

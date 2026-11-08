@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/evaluation_model_sources.h"
 #include "core/physics_model_sources.h"
 #include "core/physics_stepper.h"
 #include "physics/physics_profile.h"
@@ -723,7 +724,7 @@ class TimelineSession : public mmdm::Session {
 
     void skin_for_render(std::size_t instance) {
         if (evaluator_ != nullptr)
-            evaluator_->skin(scene_, poses_, instance);
+            evaluator_->skin(evaluation_model_sources_of(scene_), poses_, instance);
     }
 
     SceneCamera camera_at(FrameIndex frame) const;

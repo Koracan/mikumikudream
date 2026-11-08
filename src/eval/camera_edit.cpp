@@ -155,8 +155,7 @@ EditOutcome apply_camera_key_edit(InteractionContext &ctx, const CameraKeyEdit &
     return out;
 }
 
-bool apply_camera_key_restore(Scene &scene, const CameraKeyRestore &restore, std::string &error) {
-    std::vector<CameraKeyframe> &keys = scene.camera_keyframes;
+bool apply_camera_key_restore(std::vector<CameraKeyframe> &keys, const CameraKeyRestore &restore, std::string &error) {
     const std::vector<std::size_t> at = camera_keys_at(keys, restore.frame);
     if (at.size() > 1) {
         error = "the camera track carries " + std::to_string(at.size()) + " keys at frame " +

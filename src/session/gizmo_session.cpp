@@ -828,9 +828,9 @@ GizmoSession::TakeoverSubject GizmoSession::takeover_subject_of(const std::strin
     subject.is_ik_bone = skeleton.bones[static_cast<std::size_t>(bone)].ik.enabled;
     if (!subject.is_ik_bone)
         return subject;
-    MotionSampler sampler(*model);
+    MotionSampler sampler(*model->asset, model->motion);
     SampledMotion sampled;
-    sampled.resize(*model);
+    sampled.resize(*model->asset);
     sampler.sample(static_cast<FrameIndex>(frame), sampled);
     subject.ik_on_at_frame = ik_switch_on(sampled, bone);
     if (const IkConstraintGraph *graph = timeline().ik_graph_of(model_index())) {

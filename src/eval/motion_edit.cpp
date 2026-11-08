@@ -365,9 +365,9 @@ EditOutcome apply_bone_key_edit(InteractionContext &ctx, BoneKeyEditKind kind, c
                       " canonical order, so this operator refuses instead of picking for you -- nothing was written");
     }
 
-    MotionSampler sampler(model);
+    MotionSampler sampler(*model.asset, model.motion);
     SampledMotion sampled;
-    sampled.resize(model);
+    sampled.resize(*model.asset);
     sampler.sample(edit.frame, sampled);
     const SampledBoneMotion &sampled_bone = sampled.bones[static_cast<std::size_t>(bone)];
 
@@ -885,7 +885,7 @@ ControllerReading read_controller_value(const ModelInstance &model, const std::s
         if (sampler != nullptr) {
             sampler->sample(frame, sampled);
         } else {
-            MotionSampler own(model);
+            MotionSampler own(*model.asset, model.motion);
             own.sample(frame, sampled);
         }
         const BoneIndex bone = out.place.bone;
@@ -1119,13 +1119,14 @@ ControllerTrackCreate add_controller_track(const MotionValue &motion, const std:
     return out;
 }
 
-bool apply_controller_key_restore(Scene &scene, const ControllerKeyRestore &restore, std::string &error) {
-    if (restore.model >= scene.models.size()) {
-        error = "the controller restore names model " + std::to_string(restore.model) + " but the scene holds " +
-                std::to_string(scene.models.size()) + " model instance(s)";
+bool apply_controller_key_restore(MotionValue *motion_of_the_model, const ControllerKeyRestore &restore,
+                                  std::string &error) {
+    if (motion_of_the_model == nullptr) {
+        error = "the controller restore names model " + std::to_string(restore.model) +
+                " but the edit data holds no such model";
         return false;
     }
-    MotionValue &motion = scene.models[restore.model].motion;
+    MotionValue &motion = *motion_of_the_model;
     if (!restore.track_present) {
         motion = the_motion_without_the_controller_track_named(motion, restore.name);
         return true;
@@ -1159,7 +1160,7 @@ IkSwitchReading read_ik_switch(const ModelInstance &model, const std::string &bo
     if (const IkTrackValue *track = the_ik_track_named(model.motion, bone))
         out.has_key = track->keyframes.count_at(frame) != 0;
     if (index >= 0) {
-        MotionSampler sampler(model);
+        MotionSampler sampler(*model.asset, model.motion);
         SampledMotion sampled;
         sampler.sample(frame, sampled);
         out.enabled = ik_switch_on(sampled, index);
@@ -1271,10 +1272,10 @@ IkSwitchEditOutcome set_ik_switch(InteractionContext &ctx, const std::string &bo
     return out;
 }
 
-bool apply_ik_switch_restore(Scene &scene, const IkSwitchRestore &restore, std::string &error) {
-    if (restore.model >= scene.models.size()) {
-        error = "the IK switch restore names model " + std::to_string(restore.model) + " but the scene holds " +
-                std::to_string(scene.models.size()) + " model instance(s)";
+bool apply_ik_switch_restore(MotionValue *motion_of_the_model, const IkSwitchRestore &restore, std::string &error) {
+    if (motion_of_the_model == nullptr) {
+        error = "the IK switch restore names model " + std::to_string(restore.model) +
+                " but the edit data holds no such model";
         return false;
     }
     if (restore.record_present && restore.record.frame != restore.frame) {
@@ -1283,7 +1284,7 @@ bool apply_ik_switch_restore(Scene &scene, const IkSwitchRestore &restore, std::
                 std::to_string(restore.frame) + " -- refusing instead of guessing which of the two is meant";
         return false;
     }
-    MotionValue &motion = scene.models[restore.model].motion;
+    MotionValue &motion = *motion_of_the_model;
     const IkTrackValue *track = the_ik_track_named(motion, restore.bone);
     if (track == nullptr && !restore.record_present)
         return true;

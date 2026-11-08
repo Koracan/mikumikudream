@@ -32,8 +32,8 @@ struct SkinMesh {
     }
 };
 
-//   把一份模型的顶点与形态读成那一条静置网格（位置 / 法线 / uv、蒙皮属性、形态偏移表）。
-void build_skin_mesh(const ModelInstance &model, SkinMesh *mesh);
+//   把一份资产的顶点与形态读成那一条静置网格（位置 / 法线 / uv、蒙皮属性、形态偏移表）。
+void build_skin_mesh(const ModelAsset &asset, SkinMesh *mesh);
 
 //   一条蒙皮路径上的暂存：容器归调用方，所以同一份模型连蒙两拍只有第一拍要新建容器。grown 由调用方
 //   在开拍时清成 0，之后每一次分配加一。
@@ -48,7 +48,7 @@ struct SkinScratch {
 };
 
 //   worlds 是这一拍的骨矩阵流（每骨一行 world × inverse(bind world)）；蒙皮读的就是它。
-void skin_vertices(const ModelInstance &model, const std::vector<Mat4> &worlds, const std::vector<float> &morph_weights,
+void skin_vertices(const ModelAsset &asset, const std::vector<Mat4> &worlds, const std::vector<float> &morph_weights,
                    std::vector<Vec3> &out_positions, std::vector<Vec3> *out_normals, SkinScratch *scratch = nullptr);
 
 // 两次舍入不互为逆运算（single-leg-ik 实测 1.49011612e-08）。

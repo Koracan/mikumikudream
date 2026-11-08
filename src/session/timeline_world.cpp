@@ -315,7 +315,7 @@ PhysicsResetReadings TimelineSession::reset_physics() {
 
     {
         PhaseTimer timer(Phase::RealTimeWorldAdvance);
-        evaluator_->evaluate(scene_, poses_, frame);
+        evaluator_->evaluate(evaluation_model_sources_of(scene_), poses_, frame);
         run_the_ik_half(frame);
         evaluations_++;
         the_resident_state_holds_this_edit_version();
@@ -393,7 +393,7 @@ bool TimelineSession::continue_the_world_one_beat() {
         PhaseTimer timer(Phase::RealTimeWorldAdvance);
         //   拍与拍之间那几条拖动帧只走到这里：世界这一拍才读通道，于是通道也在这一拍才往前走到画面那一份上。
         if (the_channel_is_behind_the_picture_) {
-            evaluator_->publish_the_pose_the_world_reads(scene_, poses_);
+            evaluator_->publish_the_pose_the_world_reads(evaluation_model_sources_of(scene_), poses_);
             the_channel_is_behind_the_picture_ = false;
         }
         //   帧号没动、姿态动过的那一拍（拖动、数值输入）：世界按姿态通道里此刻的那一份摆锚，再推这一拍的子步。
@@ -404,10 +404,11 @@ bool TimelineSession::continue_the_world_one_beat() {
         if (advanced) {
             //   The fast path runs the trip after the physics write-back on the state the last
             //   evaluation left; the whole trip re-samples the motion and runs the FK pass again.
-            const bool fast =
-                same_frame_conditions(frame).all_hold() && evaluator_->republish_the_physics_pass(scene_, poses_);
+            const bool fast = same_frame_conditions(frame).all_hold() &&
+                              evaluator_->republish_the_physics_pass(evaluation_model_sources_of(scene_), poses_);
             if (!fast) {
-                evaluator_->republish_after_physics(scene_, poses_, frame, the_models_whose_pose_moved(frame));
+                evaluator_->republish_after_physics(evaluation_model_sources_of(scene_), poses_, frame,
+                                                    the_models_whose_pose_moved(frame));
                 the_resident_state_holds_this_edit_version();
             }
             run_the_ik_half(frame);
@@ -442,6 +443,9 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
         return true;
     }
     FrameIndex replayed_from = from;
+    //   The models this seek reads do not move while it runs: the table is built once and every frame of the
+    //   replay is handed the same read-only view of it.
+    const std::vector<EvaluationModelSource> models = evaluation_model_sources_of(scene_);
     for (int attempt = 0; attempt < 2; attempt++) {
         FrameIndex mismatch = -1;
         {
@@ -456,7 +460,7 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
                         sample->world_rebuild_reason = world_rebuild_reason_text(rebuilt);
                     world_from_a_snapshot_ = false;
                 }
-                evaluator_->evaluate(scene_, poses_, frame);
+                evaluator_->evaluate(models, poses_, frame);
                 run_the_ik_half(frame);
                 evaluations_++;
                 the_resident_state_holds_this_edit_version();

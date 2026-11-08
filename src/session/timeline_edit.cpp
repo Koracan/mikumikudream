@@ -274,7 +274,8 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
         if (delta.kind == EditDeltaKind::ControllerKeys) {
             const ControllerKeyRestore restore = controller_restore_target(delta.controller, undo_direction);
             std::string restore_error;
-            if (!apply_controller_key_restore(scene_for_write_back(), restore, restore_error)) {
+            MotionValue *motion = restore.model < scene_.models.size() ? &scene_.models[restore.model].motion : nullptr;
+            if (!apply_controller_key_restore(motion, restore, restore_error)) {
                 out.restore_problem = restore_error;
                 out.problem = std::string("undo stack: ") + action + " was refused while restoring the " +
                               std::to_string(step + 1) + "/" + std::to_string(count) +
@@ -298,7 +299,8 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
             restore.record = undo_direction ? ik.before : ik.after;
             restore.drop_track_if_empty = (!ik.had_key && ik.track_created);
             std::string restore_error;
-            if (!apply_ik_switch_restore(scene_for_write_back(), restore, restore_error)) {
+            MotionValue *motion = restore.model < scene_.models.size() ? &scene_.models[restore.model].motion : nullptr;
+            if (!apply_ik_switch_restore(motion, restore, restore_error)) {
                 out.restore_problem = restore_error;
                 out.problem = std::string("undo stack: ") + action + " was refused while restoring the " +
                               std::to_string(step + 1) + "/" + std::to_string(count) +
@@ -340,7 +342,7 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
             //   镜头不驱动任何一根骨：撤销这一笔也不碰物理世界，与写它 / 删它那一下同一句。
             note_the_camera_track_edit(restore.frame);
             std::string restore_error;
-            if (!apply_camera_key_restore(scene_for_write_back(), restore, restore_error)) {
+            if (!apply_camera_key_restore(scene_for_write_back().camera_keyframes, restore, restore_error)) {
                 out.restore_problem = restore_error;
                 out.problem = std::string("undo stack: ") + action + " was refused while restoring the " +
                               std::to_string(step + 1) + "/" + std::to_string(count) +

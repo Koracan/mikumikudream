@@ -27,10 +27,10 @@ struct SampledMotion {
     std::vector<float> morph_weights;
     std::vector<char> ik_enabled;
 
-    void resize(const ModelInstance &model) {
-        bones.assign(model.skeleton().bones.size(), SampledBoneMotion{});
-        morph_weights.assign(model.morphs().size(), 0.0f);
-        ik_enabled.assign(model.skeleton().bones.size(), 1);
+    void resize(const ModelAsset &asset) {
+        bones.assign(asset.skeleton.bones.size(), SampledBoneMotion{});
+        morph_weights.assign(asset.morphs.size(), 0.0f);
+        ik_enabled.assign(asset.skeleton.bones.size(), 1);
     }
 };
 
@@ -72,15 +72,17 @@ struct MotionMatchStats {
 
 class MotionSampler {
   public:
-    explicit MotionSampler(const ModelInstance &model);
+    //   The two things one sampling call reads: the asset the bone and morph names land on, and the motion value
+    //   the keys come from. Both are borrowed, so the caller keeps them where the sampler can read them.
+    MotionSampler(const ModelAsset &asset, const MotionValue &motion);
 
     void sample(FrameIndex frame, SampledMotion &out) const;
 
     const MotionMatchStats &stats() const { return stats_; }
-    const ModelInstance &model() const { return model_; }
 
   private:
-    const ModelInstance &model_;
+    const ModelAsset &asset_;
+    const MotionValue &motion_;
     std::vector<int> bone_track_bone_;
     std::vector<int> morph_track_morph_;
     std::vector<int> ik_track_bone_;

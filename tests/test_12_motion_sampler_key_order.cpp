@@ -163,7 +163,7 @@ int main() {
     model.motion = a_motion_of({track_b, track_c, track_tl, track_tf, track_tr, track_tc, track_ts}, {track_mt},
                                {track_ik, track_ik2});
 
-    mmdm::MotionSampler sampler(model);
+    mmdm::MotionSampler sampler(*model.asset, model.motion);
     mmdm::SampledMotion out;
 
     std::printf("票 12 单测：MotionSampler 不依赖上游（读侧）的键排序，同帧重复键的取舍也不依赖它\n");

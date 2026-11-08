@@ -155,13 +155,14 @@ int main(int argc, char **argv) {
 
     mmdm::SkeletonEvaluator evaluator(stepper.get(), substeps, profile_label, step_seconds);
     mmdm::PoseSet poses;
-    const std::size_t models = scene.models.size();
+    const std::vector<mmdm::EvaluationModelSource> models = mmdm::evaluation_model_sources_of(scene);
+    const std::size_t model_count = models.size();
     std::vector<float> bones;
     std::vector<float> skinned;
-    bones.reserve(static_cast<std::size_t>(frames) * models * 206 * 16);
+    bones.reserve(static_cast<std::size_t>(frames) * model_count * 206 * 16);
     for (long long frame = start; frame < start + frames; frame++) {
         const auto before = std::chrono::steady_clock::now();
-        evaluator.evaluate(scene, poses, static_cast<mmdm::FrameIndex>(frame),
+        evaluator.evaluate(models, poses, static_cast<mmdm::FrameIndex>(frame),
                            wants_the_skin ? mmdm::SkeletonEvaluator::SkinTheModels::EveryModel
                                           : mmdm::SkeletonEvaluator::SkinTheModels::None);
         const auto after = std::chrono::steady_clock::now();
@@ -171,9 +172,9 @@ int main(int argc, char **argv) {
             std::printf("TIME label=%s frame=%lld us=%lld\n", label.c_str(), frame, micros);
         }
         const std::vector<mmdm::ModelEvaluation> &results = evaluator.results();
-        if (results.size() != models) {
+        if (results.size() != model_count) {
             std::fprintf(stderr, "[FAIL] the evaluator answered %zu row(s) for %zu model(s)\n", results.size(),
-                         models);
+                         model_count);
             return 2;
         }
         for (const mmdm::ModelEvaluation &row : results) {
@@ -209,7 +210,7 @@ int main(int argc, char **argv) {
     std::vector<std::string> pose_serials;
     const std::vector<mmdm::SkeletonEvaluator::ModelUsage> &usage = evaluator.model_usage();
     const std::vector<mmdm::ModelEvaluation> &results = evaluator.results();
-    for (std::size_t at = 0; at < models; at++) {
+    for (std::size_t at = 0; at < model_count; at++) {
         const mmdm::SkeletonEvaluator::ModelUsage row = at < usage.size() ? usage[at] : mmdm::SkeletonEvaluator::ModelUsage{};
         skins.push_back(std::to_string(row.skins));
         skinned_vertices.push_back(std::to_string(row.skinned_vertices));
@@ -218,7 +219,7 @@ int main(int argc, char **argv) {
     }
 
     std::printf("SHAPE label=%s frames=%lld start=%lld models=%zu bones=%s vertices=%s\n", label.c_str(), frames,
-                start, models, list_of(bone_cells).c_str(), list_of(vertex_cells).c_str());
+                start, model_count, list_of(bone_cells).c_str(), list_of(vertex_cells).c_str());
     std::printf("ARM label=%s threads=%d resident=%d starts=%lld rounds=%lld jobs=%lld fk=%lld write_backs=%lld"
                 " after_physics=%lld skins=%s skinned_vertices=%s runtime_builds=%s pose_serials=%s\n",
                 label.c_str(), evaluator.model_threads(), evaluator.resident_model_threads(),

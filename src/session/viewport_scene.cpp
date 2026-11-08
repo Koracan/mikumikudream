@@ -1,5 +1,6 @@
 #include "session/viewport_scene.h"
 #include "core/env.h"
+#include "core/evaluation_model_sources.h"
 #include "core/value_doors.h"
 
 #include "eval/skeleton_evaluator.h"
@@ -376,7 +377,7 @@ AssetGeometryRef AssetGeometryCache::geometry_for(const ModelInstance &model, bo
     }
     auto geometry = std::make_shared<AssetGeometry>();
     geometry->id = ++id_cursor_;
-    build_skin_mesh(model, &geometry->still);
+    build_skin_mesh(*model.asset, &geometry->still);
     geometry->indices = model.indices();
 
     build_material_segments(model, &geometry->materials);
@@ -585,8 +586,9 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
 
     SkeletonEvaluator evaluator(nullptr, 1, std::string());
     PoseSet poses;
+    const std::vector<EvaluationModelSource> models = evaluation_model_sources_of(world);
     for (long long frame = request.start_frame; frame <= request.frame; frame++) {
-        evaluator.evaluate(world, poses, static_cast<FrameIndex>(frame));
+        evaluator.evaluate(models, poses, static_cast<FrameIndex>(frame));
     }
     for (const EvalWarning &warning : evaluator.warnings()) {
         scene.log.push_back("[WARN] " + warning.code + ": " + warning.message);

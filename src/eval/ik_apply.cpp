@@ -181,7 +181,7 @@ IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, std::size_t 
     std::unique_ptr<MotionSampler> own_sampler;
     const MotionSampler *reader = sampler;
     if (reader == nullptr) {
-        own_sampler = std::make_unique<MotionSampler>(model);
+        own_sampler = std::make_unique<MotionSampler>(*model.asset, model.motion);
         reader = own_sampler.get();
         out.sampler_builds++;
     }

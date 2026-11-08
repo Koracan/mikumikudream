@@ -610,7 +610,8 @@ TimelineFrameDigests digest_of_the_results(const std::vector<ModelEvaluation> &r
             digests.bone_count++;
         }
         if (i < models.size()) {
-            const SkeletonEvaluator::SkinnedModel skinned = evaluator.the_skin_of(i, results[i], models[i]);
+            const SkeletonEvaluator::SkinnedModel skinned =
+                evaluator.the_skin_of(i, results[i], *models[i].asset, models[i].transform);
             if (!skinned.positions->empty()) {
                 position_hash.update(skinned.positions->data(), skinned.positions->size() * sizeof(Vec3));
                 digests.vertex_count += skinned.positions->size();

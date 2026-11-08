@@ -52,7 +52,8 @@ std::string TimelineSession::the_world_and_the_cursor_text() const {
 bool TimelineSession::hold_the_cached_frame(const FrameCacheEntry &entry) {
     if (evaluator_ == nullptr)
         return false;
-    if (!evaluator_->hold_the_frame(scene_, poses_, entry.evaluation, entry.poses, entry.state.frame))
+    if (!evaluator_->hold_the_frame(evaluation_model_sources_of(scene_), poses_, entry.evaluation, entry.poses,
+                                    entry.state.frame))
         return false;
     the_channel_is_behind_the_picture_ = false;
     return true;

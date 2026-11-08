@@ -94,12 +94,11 @@ template <typename Keys> KeySpan locate_span_by_scan(const Keys &keys, FrameInde
 
 }
 
-MotionSampler::MotionSampler(const ModelInstance &model) : model_(model) {
-    const MotionValue &motion = model.motion;
+MotionSampler::MotionSampler(const ModelAsset &asset, const MotionValue &motion) : asset_(asset), motion_(motion) {
 
     bone_track_bone_.reserve(motion.bone_tracks().size());
-    motion.bone_tracks().for_each([this, &model](const BoneTrackValue &track) {
-        const BoneIndex bone = model.skeleton().find(track.bone_name);
+    motion.bone_tracks().for_each([this](const BoneTrackValue &track) {
+        const BoneIndex bone = asset_.skeleton.find(track.bone_name);
         bone_track_bone_.push_back(bone);
         if (bone < 0) {
             stats_.bone_tracks_unmatched++;
@@ -110,10 +109,10 @@ MotionSampler::MotionSampler(const ModelInstance &model) : model_(model) {
     stats_.bone_tracks = motion.bone_tracks().size();
 
     morph_track_morph_.reserve(motion.morph_tracks().size());
-    motion.morph_tracks().for_each([this, &model](const MorphTrackValue &track) {
+    motion.morph_tracks().for_each([this](const MorphTrackValue &track) {
         int index = -1;
-        for (std::size_t i = 0; i < model.morphs().size(); i++) {
-            if (model.morphs()[i].name == track.morph_name) {
+        for (std::size_t i = 0; i < asset_.morphs.size(); i++) {
+            if (asset_.morphs[i].name == track.morph_name) {
                 index = static_cast<int>(i);
                 break;
             }
@@ -125,8 +124,8 @@ MotionSampler::MotionSampler(const ModelInstance &model) : model_(model) {
     stats_.morph_tracks = motion.morph_tracks().size();
 
     ik_track_bone_.reserve(motion.ik_tracks().size());
-    motion.ik_tracks().for_each([this, &model](const IkTrackValue &track) {
-        const BoneIndex bone = model.skeleton().find(track.bone_name);
+    motion.ik_tracks().for_each([this](const IkTrackValue &track) {
+        const BoneIndex bone = asset_.skeleton.find(track.bone_name);
         ik_track_bone_.push_back(bone);
         if (bone < 0)
             stats_.ik_tracks_unmatched++;
@@ -135,8 +134,8 @@ MotionSampler::MotionSampler(const ModelInstance &model) : model_(model) {
 }
 
 void MotionSampler::sample(FrameIndex frame, SampledMotion &out) const {
-    out.resize(model_);
-    const MotionValue &motion = model_.motion;
+    out.resize(asset_);
+    const MotionValue &motion = motion_;
 
     std::size_t bone_at = 0;
     motion.bone_tracks().for_each([&](const BoneTrackValue &track) {

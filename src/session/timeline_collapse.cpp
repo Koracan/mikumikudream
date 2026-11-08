@@ -219,20 +219,21 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
     }
 
     //   采样与源姿态都要在写键之前做完：写进去的键会改这一帧的插值，之后读到的就不是折叠前所见的那一份。
-    MotionSampler sampler(model);
+    MotionSampler sampler(*model.asset, model.motion);
     std::map<FrameIndex, SampledMotion> samples;
     std::map<FrameIndex, std::vector<BonePose>> source_poses;
     {
         Scene probe = scene_;
+        const std::vector<EvaluationModelSource> probe_models = evaluation_model_sources_of(probe);
         SkeletonEvaluator evaluator(nullptr, 1, std::string());
         PoseSet poses;
         for (const auto &entry : driven) {
             const FrameIndex frame = entry.first;
             SampledMotion sampled;
-            sampled.resize(model);
+            sampled.resize(*model.asset);
             sampler.sample(frame, sampled);
             samples.emplace(frame, std::move(sampled));
-            evaluator.evaluate(probe, poses, frame);
+            evaluator.evaluate(probe_models, poses, frame);
             if (evaluator.results().empty() || evaluator.results().front().bones.size() != skeleton.bones.size()) {
                 return fail("collapse_controllers: the evaluator did not produce one world transform per bone for"
                             " frame " +
@@ -248,10 +249,11 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
     //   求值器读出来的，而不是从解算器那份世界姿态里猜的。写入者在这一遍就判过：模型自带 IK 驱动着链上的骨
     //   时，它按名拒绝，而此时会话里一处改动都还没发生。
     Scene scratch = scene_;
+    const std::vector<EvaluationModelSource> scratch_models = evaluation_model_sources_of(scratch);
     SkeletonEvaluator scratch_evaluator(nullptr, 1, std::string());
     PoseSet scratch_poses;
     const auto evaluate_scratch = [&](FrameIndex frame, std::vector<BonePose> &out, std::string &why) {
-        scratch_evaluator.evaluate(scratch, scratch_poses, frame);
+        scratch_evaluator.evaluate(scratch_models, scratch_poses, frame);
         if (scratch_evaluator.results().empty() ||
             scratch_evaluator.results().front().bones.size() != skeleton.bones.size()) {
             why = "the evaluator did not produce one world transform per bone for frame " +
@@ -625,7 +627,8 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
         delta.controller.before = found;
         undo_stack_.record(delta);
         std::string restore_error;
-        if (!apply_controller_key_restore(scene_for_write_back(), restore, restore_error)) {
+        MotionValue *motion_carrier = index < scene_.models.size() ? &scene_.models[index].motion : nullptr;
+        if (!apply_controller_key_restore(motion_carrier, restore, restore_error)) {
             return fail("collapse_controllers: the controller key of '" + drop.name + "' at frame " +
                         std::to_string(static_cast<int>(drop.frame)) + " could not be dropped: " + restore_error);
         }
