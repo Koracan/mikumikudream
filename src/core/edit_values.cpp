@@ -86,7 +86,7 @@ void VectorElementBytes<ControllerTrackValue>::write(CanonicalBytes &out, const 
     out.identity(value.keyframes.identity());
 }
 
-MotionValue::MotionValue() {}
+MotionValue::MotionValue() { identity_ = compute(); }
 
 MotionValue::MotionValue(std::string target_model_name, float preferred_fps,
                          std::vector<std::uint8_t> raw_model_name_field, PersistentVector<BoneTrackValue> bone_tracks,
@@ -95,7 +95,9 @@ MotionValue::MotionValue(std::string target_model_name, float preferred_fps,
     : target_model_name_(std::move(target_model_name)), preferred_fps_(preferred_fps),
       raw_model_name_field_(std::move(raw_model_name_field)), bone_tracks_(std::move(bone_tracks)),
       morph_tracks_(std::move(morph_tracks)), ik_tracks_(std::move(ik_tracks)),
-      controller_tracks_(std::move(controller_tracks)) {}
+      controller_tracks_(std::move(controller_tracks)) {
+    identity_ = compute();
+}
 
 Identity MotionValue::compute() const {
     const Identity children[4] = {bone_tracks_.identity(), morph_tracks_.identity(), ik_tracks_.identity(),
@@ -335,10 +337,12 @@ MotionValue the_motion_with_a_controller_key(const MotionValue &old, const std::
     return the_motion_with_that_controller_track(old, std::move(track));
 }
 
-CameraTrackValue::CameraTrackValue() {}
+CameraTrackValue::CameraTrackValue() { identity_ = compute(); }
 
 CameraTrackValue::CameraTrackValue(std::string source, PersistentVector<CameraKeyframe> keys)
-    : source_(std::move(source)), keys_(std::move(keys)) {}
+    : source_(std::move(source)), keys_(std::move(keys)) {
+    identity_ = compute();
+}
 
 Identity CameraTrackValue::compute() const {
     const Identity children[1] = {keys_.identity()};
@@ -348,9 +352,9 @@ Identity CameraTrackValue::compute() const {
     return merkle_identity("edit-data.camera-track", children, 1, payload.value());
 }
 
-StaticValue::StaticValue() {}
+StaticValue::StaticValue() { identity_ = compute(); }
 
-StaticValue::StaticValue(InstanceTransform transform) : transform_(transform) {}
+StaticValue::StaticValue(InstanceTransform transform) : transform_(transform) { identity_ = compute(); }
 
 Identity StaticValue::compute() const {
     CanonicalBytes payload;
@@ -359,10 +363,12 @@ Identity StaticValue::compute() const {
     return merkle_identity("edit-data.static", nullptr, 0, payload.value());
 }
 
-GraphValue::GraphValue() {}
+GraphValue::GraphValue() { identity_ = compute(); }
 
 GraphValue::GraphValue(std::string text, std::string source, std::string origin)
-    : present_(true), text_(std::move(text)), source_(std::move(source)), origin_(std::move(origin)) {}
+    : present_(true), text_(std::move(text)), source_(std::move(source)), origin_(std::move(origin)) {
+    identity_ = compute();
+}
 
 Identity GraphValue::compute() const {
     CanonicalBytes payload;

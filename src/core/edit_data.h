@@ -24,11 +24,7 @@ class ModelRecord {
     ModelRecord(std::string source_path, std::string reference, std::string motion_source,
                 std::vector<ProjectUnknownMember> unknown);
 
-    const Identity &identity() const {
-        if (identity_.empty())
-            identity_ = compute();
-        return identity_;
-    }
+    const Identity &identity() const { return identity_; }
     const std::string &source_path() const { return source_path_; }
     const std::string &reference() const { return reference_; }
     const std::string &motion_source() const { return motion_source_; }
@@ -37,11 +33,11 @@ class ModelRecord {
   private:
     Identity compute() const;
 
+    Identity identity_;
     std::string source_path_;
     std::string reference_;
     std::string motion_source_;
     std::vector<ProjectUnknownMember> unknown_;
-    mutable Identity identity_;
 };
 
 //   One model of the edit data: its number in the pool, its static half, its action, its graph and its record.
@@ -50,11 +46,7 @@ class ModelValue {
     ModelValue();
     ModelValue(int model_identity, StaticValue static_half, MotionValue motion, GraphValue graph, ModelRecord record);
 
-    const Identity &identity() const {
-        if (identity_.empty())
-            identity_ = compute();
-        return identity_;
-    }
+    const Identity &identity() const { return identity_; }
     int model_identity() const { return model_identity_; }
     const StaticValue &static_half() const { return static_half_; }
     const MotionValue &motion() const { return motion_; }
@@ -64,12 +56,12 @@ class ModelValue {
   private:
     Identity compute() const;
 
+    Identity identity_;
     int model_identity_ = 0;
     StaticValue static_half_;
     MotionValue motion_;
     GraphValue graph_;
     ModelRecord record_;
-    mutable Identity identity_;
 };
 
 //   The edit data: every fact an edit can change, and nothing an edit can only derive. Models are held in slot
@@ -80,13 +72,7 @@ class EditData {
     EditData(PersistentVector<ModelValue> model_slots, PersistentVector<int> order, CameraTrackValue camera_track,
              PhysicsProfile profile, ProjectValue project);
 
-    const Identity &identity() const {
-        if (identity_.empty())
-            identity_ = compute();
-        return identity_;
-    }
-    //   它算过了没有：问一句不引起算。
-    bool identity_is_computed() const { return !identity_.empty(); }
+    const Identity &identity() const { return identity_; }
 
     std::size_t models() const { return order_.size(); }
     //   Precondition: position < models(). Null means the position names no model.
@@ -106,13 +92,13 @@ class EditData {
   private:
     Identity compute() const;
 
+    Identity identity_;
     PersistentVector<ModelValue> model_slots_;
     PersistentVector<int> order_;
     CameraTrackValue camera_track_;
     PhysicsProfile profile_;
     Identity profile_identity_;
     ProjectValue project_;
-    mutable Identity identity_;
 };
 
 template <> struct VectorElementBytes<ModelValue> {

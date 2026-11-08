@@ -540,6 +540,9 @@ class TimelineSession : public mmdm::Session {
     //   The one place an edit lands: a write door handed over the new value and this edit's delta. A call inside an
     //   edit gesture hands the delta to the undo history; a restore runs outside one and records nothing.
     void take_the_edit(EditData edit, const EditDelta &delta) override;
+    //   The one place an old value lands: the history handed it back whole, so no delta is recorded and no write door
+    //   runs. Undo and redo both land here.
+    void take_the_old_value(EditData value) { edit_ = std::move(value); }
     //   加载那一路把一份工程建成一份值：它不是一笔编辑，于是那一路上撤销栈不长。
     void close_the_history() { history_closed_ = true; }
     void open_the_history() { history_closed_ = false; }
@@ -565,7 +568,9 @@ class TimelineSession : public mmdm::Session {
     const IkConstraintGraph *ik_graph_of(std::size_t model) const;
     std::string ik_graph_text(std::size_t model) const;
     //   一份图读不出来时这一句读者自己说一声（读的是一份值，它没变，所以这一格是可变的）。
-    void note_the_graph_parse_problem(std::size_t model, const std::string &problem) const { log_parse_problems_.push_back(std::pair<std::size_t, std::string>(model, problem)); }
+    void note_the_graph_parse_problem(std::size_t model, const std::string &problem) const {
+        log_parse_problems_.push_back(std::pair<std::size_t, std::string>(model, problem));
+    }
     std::string ik_graph_sha256(std::size_t model) const;
     //   The one graph write point: it parses the text, reconciles it against the model it names, and writes the value.
     bool set_ik_graph_text(std::size_t model, const std::string &text, const std::string &source,
@@ -901,11 +906,6 @@ class TimelineSession : public mmdm::Session {
     void begin_a_new_session_generation();
     //   三处一起挪的那一处：场景的模型向量、逐模型那一格约束图、工程文件里按位置写的那一段。
     void move_the_model_slot(std::size_t from, std::size_t to);
-    //   The three restores an undo entry lands: the value the record came from is replaced, nothing is recorded (an
-    //   undo runs outside a gesture).
-    bool restore_the_controller_track(const ControllerKeyRestore &restore, std::string &error);
-    bool restore_the_ik_switch(const IkSwitchRestore &restore, std::string &error);
-    bool restore_the_camera_key(const CameraKeyRestore &restore, std::string &error);
     void fill_project_document(const std::string &path, std::size_t model, ProjectDocument *doc) const;
 
     TimelineRequest request_;

@@ -43,12 +43,14 @@ void VectorElementBytes<ModelValue>::write(CanonicalBytes &out, const ModelValue
     out.identity(value.identity());
 }
 
-ModelRecord::ModelRecord() {}
+ModelRecord::ModelRecord() { identity_ = compute(); }
 
 ModelRecord::ModelRecord(std::string source_path, std::string reference, std::string motion_source,
                          std::vector<ProjectUnknownMember> unknown)
     : source_path_(std::move(source_path)), reference_(std::move(reference)), motion_source_(std::move(motion_source)),
-      unknown_(std::move(unknown)) {}
+      unknown_(std::move(unknown)) {
+    identity_ = compute();
+}
 
 Identity ModelRecord::compute() const {
     CanonicalBytes payload;
@@ -59,12 +61,14 @@ Identity ModelRecord::compute() const {
     return merkle_identity("edit-data.model-record", nullptr, 0, payload.value());
 }
 
-ModelValue::ModelValue() {}
+ModelValue::ModelValue() { identity_ = compute(); }
 
 ModelValue::ModelValue(int model_identity, StaticValue static_half, MotionValue motion, GraphValue graph,
                        ModelRecord record)
     : model_identity_(model_identity), static_half_(std::move(static_half)), motion_(std::move(motion)),
-      graph_(std::move(graph)), record_(std::move(record)) {}
+      graph_(std::move(graph)), record_(std::move(record)) {
+    identity_ = compute();
+}
 
 Identity ModelValue::compute() const {
     const Identity children[4] = {static_half_.identity(), motion_.identity(), graph_.identity(), record_.identity()};
@@ -77,6 +81,7 @@ EditData::EditData() : profile_(builtin_physics_profile()), project_(ProjectValu
     CanonicalBytes payload;
     write_profile(payload, profile_);
     profile_identity_ = merkle_identity("edit-data.profile", nullptr, 0, payload.value());
+    identity_ = compute();
 }
 
 EditData::EditData(PersistentVector<ModelValue> model_slots, PersistentVector<int> order, CameraTrackValue camera_track,
@@ -86,6 +91,7 @@ EditData::EditData(PersistentVector<ModelValue> model_slots, PersistentVector<in
     CanonicalBytes payload;
     write_profile(payload, profile_);
     profile_identity_ = merkle_identity("edit-data.profile", nullptr, 0, payload.value());
+    identity_ = compute();
 }
 
 Identity EditData::compute() const {

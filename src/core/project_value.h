@@ -34,11 +34,7 @@ class TimelineValue {
     TimelineValue();
     TimelineValue(FrameIndex start_frame, int fps, bool end_pinned, FrameIndex pinned_end);
 
-    const Identity &identity() const {
-        if (identity_.empty())
-            identity_ = compute();
-        return identity_;
-    }
+    const Identity &identity() const { return identity_; }
     FrameIndex start_frame() const { return start_frame_; }
     int fps() const { return fps_; }
     bool end_pinned() const { return end_pinned_; }
@@ -47,11 +43,11 @@ class TimelineValue {
   private:
     Identity compute() const;
 
+    Identity identity_;
     FrameIndex start_frame_ = 0;
     int fps_ = kTimelineFPS;
     bool end_pinned_ = false;
     FrameIndex pinned_end_ = 0;
-    mutable Identity identity_;
 };
 
 //   The rest of the document: the number pool's cursor, gravity, the object list, and the segments of the project
@@ -65,11 +61,7 @@ class ProjectValue {
                  std::vector<ProjectUnknownMember> timeline_unknown, std::vector<ProjectUnknownMember> scene_unknown,
                  std::string format, int end_record, int end_live);
 
-    const Identity &identity() const {
-        if (identity_.empty())
-            identity_ = compute();
-        return identity_;
-    }
+    const Identity &identity() const { return identity_; }
     const TimelineValue &timeline() const { return timeline_; }
     int identity_cursor() const { return identity_cursor_; }
     const Vec3 &gravity() const { return gravity_; }
@@ -89,6 +81,7 @@ class ProjectValue {
   private:
     Identity compute() const;
 
+    Identity identity_;
     TimelineValue timeline_;
     int identity_cursor_ = 0;
     Vec3 gravity_{0.0f, -98.0f, 0.0f};
@@ -102,7 +95,6 @@ class ProjectValue {
     std::string format_;
     int end_record_ = 0;
     int end_live_ = 0;
-    mutable Identity identity_;
 };
 
 //   The same document with one of the two cells a session writes on its own changed (the resolved gravity and the

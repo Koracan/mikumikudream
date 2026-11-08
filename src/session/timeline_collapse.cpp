@@ -63,8 +63,7 @@ struct ResolvedPlace {
 // 一个控制器在哪（世界坐标）：值的唯一来源是 read_controller_value，落地的唯一解是 controller_in_world。
 // 骨型控制器的值就在那根骨里，MMD 的语义是「IK 目标 = 那根骨的世界位置」。
 ResolvedPlace resolve_controller_place(const ModelAsset &model, const MotionValue &motion,
-                                       const std::vector<BonePose> &source, const std::string &name,
-                                       FrameIndex frame) {
+                                       const std::vector<BonePose> &source, const std::string &name, FrameIndex frame) {
     ResolvedPlace out;
     if (name.empty()) {
         out.problem = "no controller is named";
@@ -339,8 +338,12 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
             const std::string name = skeleton.bones[static_cast<std::size_t>(ik_bone)].name;
             //   源动作在这两帧上的状态从 motion_edit 的那一处读法读：折叠帧上它开着（不然这条骨不会进 blocking），
             //   区间之后那一帧按它自己的源状态恢复。
-            const IkSwitchReading here = read_ik_switch(model, probe.value().motion_of(index) == nullptr ? motion : *probe.value().motion_of(index), name, frame);
-            const IkSwitchReading after = read_ik_switch(model, probe.value().motion_of(index) == nullptr ? motion : *probe.value().motion_of(index), name, frame + 1);
+            const IkSwitchReading here = read_ik_switch(
+                model, probe.value().motion_of(index) == nullptr ? motion : *probe.value().motion_of(index), name,
+                frame);
+            const IkSwitchReading after = read_ik_switch(
+                model, probe.value().motion_of(index) == nullptr ? motion : *probe.value().motion_of(index), name,
+                frame + 1);
             const IkSwitchConcession concession = ik_switch_concession(frame, here.enabled, after.enabled);
             if (!concession.writes)
                 continue;
@@ -583,7 +586,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
     //   开关先落：骨键的写入者在同一帧问的是这份动作自己的 IK 状态，先关掉它才写得进去。
     std::size_t ik_switches = 0;
     //   这一整笔是一步撤销：开关、骨键、控制器键三半同进同退。
-    EditGesture gesture(undo_stack_, "collapse_controllers");
+    EditGesture gesture(undo_stack_, edit_, "collapse_controllers");
     for (const IntendedIkSwitch &write : switches) {
         InteractionContext ctx(*this);
         ctx.edit = &edit_;

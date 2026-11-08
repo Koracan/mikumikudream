@@ -606,7 +606,7 @@ namespace {}
 AppStateStamp AppSession::the_state_stamp() const {
     AppStateStamp stamp;
     stamp.session_generation = session_generation();
-    stamp.save_point = the_project_->save_point_edit_version();
+    stamp.save_point = the_project_->save_point();
     const TimelineSession &live = timeline_session();
     stamp.models = live.models();
     stamp.edit_version = live.edit().identity();
@@ -704,7 +704,7 @@ AppState AppSession::make_the_state() const {
             state.pose_sha256 = reached.pose_sha256;
         }
     }
-    state.dirty = timeline_session().edit().identity() != the_project_->save_point_edit_version();
+    state.dirty = timeline_session().edit().identity() != the_project_->save_point();
     return state;
 }
 
@@ -760,7 +760,7 @@ void AppSession::begin_an_edit_gesture(const std::string &operator_name) {
         the_gesture_is_ours_ = false;
         return;
     }
-    timeline.undo_stack().begin_gesture(operator_name);
+    timeline.undo_stack().begin_gesture(operator_name, timeline.edit());
     the_gesture_is_ours_ = true;
 }
 
@@ -773,7 +773,7 @@ void AppSession::end_an_edit_gesture() {
         return;
     the_gesture_is_ours_ = false;
     //  一次调用可以把整份会话换掉：收的时候问的是现在这一份。
-    timeline_session().undo_stack().end_gesture();
+    timeline_session().undo_stack().end_gesture(timeline_session().edit());
 }
 
 void AppSession::note_the_camera_track_edit(FrameIndex frame) { timeline_session().note_the_camera_track_edit(frame); }

@@ -384,7 +384,6 @@ void digest_model(Digest &digest, const ModelAsset &asset, const InstanceTransfo
 
 }
 
-
 //   The edit data's digest is the identity of the value itself: it is composed when the value is made, so two
 //   namings of one version answer the same 64 hex digits and the second one computes nothing.
 //   驻留的那份姿态表自己的水印：浮点与两个标志位逐位读，于是"没动"就是"这些字节没动"。
@@ -404,14 +403,8 @@ std::string TimelineSession::pose_watermark() const {
     return pose_hash.hex_digest();
 }
 
-//   这一份值自己就带着身份：第一次问它时才算，之后那一份就是这一份的答案。
-std::string TimelineSession::edit_digest_now() const {
-    if (edit_.identity_is_computed())
-        return edit_.identity().hex();
-    PhaseTimer timer(Phase::EditDigest);
-    const Identity &identity = edit_.identity();
-    return identity.hex();
-}
+//   The identity is made with the value, so naming a version never computes anything.
+std::string TimelineSession::edit_digest_now() const { return edit_.identity().hex(); }
 
 bool TimelineSession::has_ik_graph(std::size_t model) const {
     const GraphValue *graph = edit_.graph_of(model);
@@ -530,12 +523,12 @@ std::string TimelineSession::edit_graph_slot() const {
 }
 
 void TimelineSession::take_the_edit(EditData edit, const EditDelta &delta) {
-    edit_ = std::move(edit);
     //   A delta recorded outside an edit gesture would be merged into the previous transaction (or counted as
     //   dangling): an undo lands outside one, so nothing is recorded for it. The loading road builds a value, not
     //   an edit, so it closes the history while it runs.
     if (!history_closed_ && undo_stack_.in_gesture())
         undo_stack_.record(delta);
+    take_the_old_value(std::move(edit));
 }
 
 std::string TimelineSession::frame_identity(FrameIndex frame) const {

@@ -134,7 +134,7 @@ bool TimelineSession::build_controllers_from_model(std::size_t index, bool force
 
     //   装进去之前先对一次账：模型那一侧（骨数、骨名、控制器名解不解得开）在「计划中的那些控制器已经在那里」
     //   的那一份模型上看一遍，这样写下去的那一步不会在中途才发现对不上。
-    EditGesture gesture(undo_stack_, "build-controllers");
+    EditGesture gesture(undo_stack_, edit_, "build-controllers");
     EditData next = edit_;
     std::vector<EditDelta> deltas;
     std::vector<std::string> created;
@@ -145,7 +145,7 @@ bool TimelineSession::build_controllers_from_model(std::size_t index, bool force
         if (replace[i] != 0) {
             EditDelta dropped;
             next = drop_the_controller_track_named(next, ControllerTrackDrop{index, plan.tracks[i].name}, &dropped,
-                                                  &track_problem);
+                                                   &track_problem);
             if (!track_problem.empty()) {
                 return fail("build_controllers: " + track_problem + " - nothing was written");
             }
@@ -171,7 +171,8 @@ bool TimelineSession::build_controllers_from_model(std::size_t index, bool force
     //   looked at on the value that already carries these controller tracks, so the write cannot fail halfway.
     const MotionValue *probe = next.motion_of(index);
     std::string match_error;
-    if (probe == nullptr || !ik_constraint_graph_matches_model(built, asset->skeleton, asset->name, *probe, match_error)) {
+    if (probe == nullptr ||
+        !ik_constraint_graph_matches_model(built, asset->skeleton, asset->name, *probe, match_error)) {
         return fail("build_controllers: the graph this action would install does not match '" + asset->name +
                     "': " + match_error + " - nothing was written");
     }
