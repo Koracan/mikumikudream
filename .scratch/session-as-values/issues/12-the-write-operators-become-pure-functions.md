@@ -19,3 +19,6 @@
 ## Comments
 
 范围裁定（领队）：允许在同一分支上连续提交、合并前 squash 成一条；每一次提交都必须编译与快档绿，且只让旧写法变少。写门的 delta 不要求与今天算子产生的 delta 逐格相同——撤销史是一串旧值（票 02 的 B2），delta 只喂读数；判据上以"撤销/重做后状态逐字节相同"为准。
+(End of file - total 21 lines)
+
+分层裁定（领队）：值层的叶子搬进 `src/core`，仍是既有库，不新开层。`merkle`、`CanonicalBytes`、`PersistentVector`、`PersistentKeyMap`、`VectorElementBytes` 的六族特化、四种轨道值与 `MotionValue`/`StaticValue`/`GraphValue`/`CameraTrackValue` 归 core（`src/eval` 与 `src/physics` 在 `src/session` 之下，看不见 session 的类型，而采样器与写算子必须在值上工作）。`EditData`/`ModelValue`/`ProjectValue`/`ModelRecord` 留在 session。搬家是一次纯搬：只改 include、文件路径与 CMake，不改一处行为，一次提交。
