@@ -32,9 +32,11 @@ btRigidBody *BulletPhysicsStepper::Impl::find_body(std::size_t model_index, int 
     return nullptr;
 }
 
-void BulletPhysicsStepper::Impl::build(Scene &scene, const PhysicsProfile &profile, PhysicsRunReport &report) {
+void BulletPhysicsStepper::Impl::build(Scene &scene, PoseSet &poses, const PhysicsProfile &profile,
+                                       PhysicsRunReport &report) {
     snapshots.clear();
     built_on = &scene;
+    posed_from = &poses;
     body_rows_dirty = true;
     joint_rows_dirty = true;
     config = std::make_unique<btDefaultCollisionConfiguration>();
@@ -76,10 +78,10 @@ void BulletPhysicsStepper::Impl::build(Scene &scene, const PhysicsProfile &profi
     rest_pose = bone_pose;
     const bool preroll_on = profile.preroll.blend_steps > 0 || profile.preroll.hold_steps > 0;
     if (preroll_on) {
-        capture_blend_target(scene);
+        capture_blend_target(scene, poses);
     } else {
         // Seeded whole: what this world drives is not known until its bodies are built.
-        seed_bone_poses(scene);
+        seed_bone_poses(scene, poses);
     }
 
     for (std::size_t model = 0; model < scene.models.size(); ++model) {
@@ -159,10 +161,11 @@ void BulletPhysicsStepper::Impl::build_the_host_index() {
     }
 }
 
-bool BulletPhysicsStepper::Impl::the_channel_poses_the_model(const Scene &scene, std::size_t model) const {
-    if (model >= scene.models.size() || model >= bone_pose.size())
+bool BulletPhysicsStepper::Impl::the_channel_poses_the_model(const Scene &scene, const PoseSet &poses,
+                                                             std::size_t model) const {
+    if (model >= scene.models.size() || model >= bone_pose.size() || model >= poses.size())
         return false;
-    return scene.models[model].pose.aligned(scene.models[model].skeleton().bones.size());
+    return poses.at(model).aligned(scene.models[model].skeleton().bones.size());
 }
 
 bool BulletPhysicsStepper::Impl::is_a_host_bone(std::size_t model, std::size_t bone) const {
@@ -206,8 +209,10 @@ FrameIndex the_key_before(const ModelInstance &model, const std::string &bone, F
 
 }
 
-bool BulletPhysicsStepper::Impl::the_edit_reaches_the_world(const Scene &scene, const PhysicsEditTouch &touch,
+bool BulletPhysicsStepper::Impl::the_edit_reaches_the_world(const Scene &scene, const PoseSet &poses,
+                                                            const PhysicsEditTouch &touch,
                                                             FrameIndex world_frame) const {
+    (void)poses;
     //   镜头轨不驱动任何一根骨：它改的是取景，物理世界一格都不读它。
     if (touch.scene_camera)
         return false;

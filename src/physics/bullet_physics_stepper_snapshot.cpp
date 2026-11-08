@@ -120,15 +120,15 @@ FrameIndex BulletPhysicsStepper::Impl::snapshot_before(FrameIndex target) const 
     return -1;
 }
 
-void BulletPhysicsStepper::capture_world_snapshot(const Scene &scene, PhysicsWorldSnapshot &out) const {
+void BulletPhysicsStepper::capture_world_snapshot(const Scene &scene, PoseSet &poses, PhysicsWorldSnapshot &out) const {
     out = PhysicsWorldSnapshot{};
     if (impl_ == nullptr || !impl_->built)
         return;
     const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
     out.frame = impl_->has_last_frame ? impl_->last_frame : -1;
     out.channel.resize(scene.models.size());
-    for (std::size_t model = 0; model < scene.models.size(); ++model)
-        out.channel[model] = scene.models[model].pose.bones;
+    for (std::size_t model = 0; model < scene.models.size() && model < poses.size(); ++model)
+        out.channel[model] = poses.at(model).bones;
     out.steps = impl_->steps;
     out.steps_at_frame_begin = impl_->steps_at_begin_frame;
 
@@ -223,15 +223,16 @@ void BulletPhysicsStepper::capture_world_snapshot(const Scene &scene, PhysicsWor
     impl_->snapshot_capture_ms_last = milliseconds_since(started);
 }
 
-bool BulletPhysicsStepper::restore_world_snapshot(Scene &scene, const PhysicsWorldSnapshot &snapshot) {
+bool BulletPhysicsStepper::restore_world_snapshot(Scene &scene, PoseSet &poses, const PhysicsWorldSnapshot &snapshot) {
     if (impl_ == nullptr || !impl_->built)
         return false;
     const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
-    for (std::size_t model = 0; model < scene.models.size() && model < snapshot.channel.size(); ++model) {
-        if (scene.models[model].pose.bones.size() != snapshot.channel[model].size())
+    for (std::size_t model = 0; model < poses.size() && model < snapshot.channel.size(); ++model) {
+        PoseChannel &channel = poses.at(model);
+        if (channel.bones.size() != snapshot.channel[model].size())
             continue;
-        scene.models[model].pose.bones = snapshot.channel[model];
-        scene.models[model].pose.frame = snapshot.frame;
+        channel.bones = snapshot.channel[model];
+        channel.frame = snapshot.frame;
     }
     const std::size_t bodies =
         snapshot.bodies.size() < impl_->bindings.size() ? snapshot.bodies.size() : impl_->bindings.size();
@@ -325,14 +326,14 @@ bool BulletPhysicsStepper::can_rewind_to(FrameIndex target) const {
     return impl_ != nullptr && impl_->built && impl_->snapshot_before(target) >= 0;
 }
 
-FrameIndex BulletPhysicsStepper::restore_nearest_snapshot(Scene &scene, FrameIndex target) {
+FrameIndex BulletPhysicsStepper::restore_nearest_snapshot(Scene &scene, PoseSet &poses, FrameIndex target) {
     if (impl_ == nullptr || !impl_->built)
         return -1;
     for (auto it = impl_->snapshots.rbegin(); it != impl_->snapshots.rend(); ++it) {
         if (it->frame >= target)
             continue;
         const FrameIndex frame = it->frame;
-        return restore_world_snapshot(scene, *it) ? frame : -1;
+        return restore_world_snapshot(scene, poses, *it) ? frame : -1;
     }
     return -1;
 }

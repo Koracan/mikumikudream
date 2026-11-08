@@ -148,13 +148,14 @@ int main(int argc, char **argv) {
     }
 
     mmdm::SkeletonEvaluator evaluator(stepper.get(), substeps, profile_label, step_seconds);
+    mmdm::PoseSet poses;
     const std::size_t models = scene.models.size();
     std::vector<float> bones;
     std::vector<float> skinned;
     bones.reserve(static_cast<std::size_t>(frames) * models * 206 * 16);
     for (long long frame = start; frame < start + frames; frame++) {
         const auto before = std::chrono::steady_clock::now();
-        evaluator.evaluate(scene, static_cast<mmdm::FrameIndex>(frame),
+        evaluator.evaluate(scene, poses, static_cast<mmdm::FrameIndex>(frame),
                            wants_the_skin ? mmdm::SkeletonEvaluator::SkinTheModels::EveryModel
                                           : mmdm::SkeletonEvaluator::SkinTheModels::None);
         const auto after = std::chrono::steady_clock::now();

@@ -485,7 +485,7 @@ struct ModelAsset {
     void warn(const std::string &code, const std::string &message) { warnings.push_back({code, message}); }
 };
 
-//   一份实例：动作、姿态、变换，加上它指向的那一份共享资产。资产那一半是只读的，读者从下面这几格取。
+//   一份实例：动作、变换，加上它指向的那一份共享资产。资产那一半是只读的，读者从下面这几格取。
 struct ModelInstance {
     std::shared_ptr<const ModelAsset> asset = std::make_shared<const ModelAsset>();
     std::string name, name_en;
@@ -503,7 +503,6 @@ struct ModelInstance {
 
     InstanceTransform transform;
 
-    PoseChannel pose;
     Motion motion;
 
     std::vector<SceneWarning> warnings;

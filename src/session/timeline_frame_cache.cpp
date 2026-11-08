@@ -52,7 +52,7 @@ std::string TimelineSession::the_world_and_the_cursor_text() const {
 bool TimelineSession::hold_the_cached_frame(const FrameCacheEntry &entry) {
     if (evaluator_ == nullptr)
         return false;
-    if (!evaluator_->hold_the_frame(scene_, entry.evaluation, entry.poses, entry.state.frame))
+    if (!evaluator_->hold_the_frame(scene_, poses_, entry.evaluation, entry.poses, entry.state.frame))
         return false;
     the_channel_is_behind_the_picture_ = false;
     return true;
@@ -73,9 +73,9 @@ void TimelineSession::remember_the_frame_in_the_cache(FrameIndex frame, const Ti
         one.skinned_positions.clear();
         one.skinned_normals.clear();
     }
-    entry.poses.reserve(scene_.models.size());
-    for (const ModelInstance &model : scene_.models)
-        entry.poses.push_back(model.pose);
+    entry.poses.reserve(poses_.size());
+    for (std::size_t at = 0; at < poses_.size(); at++)
+        entry.poses.push_back(poses_.at(at));
     entry.model_keys = the_model_keys_of_this_beat();
     frame_cache_.remember(std::move(entry));
 }

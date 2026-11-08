@@ -703,7 +703,10 @@ bool GizmoSession::the_pose_is_physics_driven(int bone) const {
     const ModelInstance *model = the_model();
     if (model == nullptr || bone < 0)
         return false;
-    const PoseChannel &channel = model->pose;
+    const PoseSet &poses = timeline().poses();
+    if (model_index() >= poses.size())
+        return false;
+    const PoseChannel &channel = poses.at(model_index());
     if (!channel.aligned(model->skeleton().bones.size()))
         return false;
     return static_cast<std::size_t>(bone) < channel.bones.size() && channel.bones[bone].physics_driven;

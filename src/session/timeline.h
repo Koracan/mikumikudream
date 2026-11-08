@@ -2,6 +2,7 @@
 
 #include "core/physics_stepper.h"
 #include "physics/physics_profile.h"
+#include "core/pose_set.h"
 #include "core/scene.h"
 #include "eval/gesture_override.h"
 #include "eval/ik_apply.h"
@@ -709,6 +710,9 @@ class TimelineSession : public mmdm::Session {
     const std::string &violation() const { return violation_; }
     const std::vector<std::string> &log() const { return log_; }
     const Scene &scene() const { return scene_; }
+    //   这一份会话的姿态表：求值发布的那一份就住在这里，场景上不再有一份。
+    const PoseSet &poses() const { return poses_; }
+    PoseSet &poses() { return poses_; }
     const SkeletonEvaluator &evaluator() const { return *evaluator_; }
     //   物理世界自己那一份报告（装配进去的刚体与关节）：没有步进器时是一份空报告。
     const PhysicsRunReport &physics_report() const {
@@ -717,7 +721,7 @@ class TimelineSession : public mmdm::Session {
 
     void skin_for_render(std::size_t instance) {
         if (evaluator_ != nullptr)
-            evaluator_->skin(scene_, instance);
+            evaluator_->skin(scene_, poses_, instance);
     }
 
     SceneCamera camera_at(FrameIndex frame) const;
@@ -792,7 +796,7 @@ class TimelineSession : public mmdm::Session {
                              LoadStats *stats = nullptr);
     const ParsedAssetCache &assets() const { return assets_; }
     long long asset_parse_hits() const { return assets_.hits(); }
-    AssetByteAccount asset_bytes_now() const { return asset_bytes_of(scene_); }
+    AssetByteAccount asset_bytes_now() const { return asset_bytes_of(scene_, poses_); }
     std::vector<AssetSlotRow> asset_slots() const;
     std::vector<ModelAssetRow> model_asset_rows_now() const { return model_asset_rows(scene_); }
     //   一份模型出场景的唯一落点（删除手势、撤销一次追加、重做一次删除都从这里过）：它不认末位，认的是调用者
@@ -933,6 +937,7 @@ class TimelineSession : public mmdm::Session {
     std::unique_ptr<PhysicsStepper> owned_stepper_;
     PhysicsProfile world_profile_;
     std::unique_ptr<SkeletonEvaluator> evaluator_;
+    PoseSet poses_;
     FrameCache frame_cache_;
     std::map<FrameIndex, TimelineFrameState> frames_;
     std::vector<std::string> log_;

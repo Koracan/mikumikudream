@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/pose_set.h"
 #include "core/scene.h"
 #include "io/pmx_reader.h"
 
@@ -44,7 +45,7 @@ struct AssetByteAccount {
     std::size_t exclusive = 0;
     std::size_t assets = 0;
 };
-AssetByteAccount asset_bytes_of(const Scene &scene);
+AssetByteAccount asset_bytes_of(const Scene &scene, const PoseSet &poses);
 std::size_t asset_bytes(const ModelAsset &asset);
 std::size_t instance_bytes(const ModelInstance &instance);
 

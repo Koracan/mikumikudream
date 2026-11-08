@@ -17,7 +17,7 @@ FrameIndex TimelineSession::put_the_world_back(FrameIndex target, FrameIndex *re
     const FrameIndex start = static_cast<FrameIndex>(request_.start_frame);
     if (owned_stepper_ == nullptr)
         return start;
-    const FrameIndex snapshot = owned_stepper_->restore_nearest_snapshot(scene_, target);
+    const FrameIndex snapshot = owned_stepper_->restore_nearest_snapshot(scene_, poses_, target);
     if (snapshot < 0) {
         if (world_frame_ != -1 && target < world_frame_)
             log_.push_back("[INFO] timeline: scrubbing backwards (the world is at " + std::to_string(world_frame_) +

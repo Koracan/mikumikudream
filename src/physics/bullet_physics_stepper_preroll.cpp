@@ -41,7 +41,10 @@ void BulletPhysicsStepper::Impl::preroll(Scene &scene, const PhysicsProfile &pro
     reach_the_preroll_end(scene);
 }
 
-void BulletPhysicsStepper::preroll(Scene &scene) { impl_->preroll(scene, seeded_profile(), report_); }
+void BulletPhysicsStepper::preroll(Scene &scene, PoseSet &poses) {
+    (void)poses;
+    impl_->preroll(scene, seeded_profile(), report_);
+}
 
 void BulletPhysicsStepper::Impl::place_kinematic_bodies() {
     for (const bullet_stepper_detail::BodyBinding *binding : kinematic_bindings) {
@@ -54,17 +57,18 @@ void BulletPhysicsStepper::Impl::place_kinematic_bodies() {
 }
 
 //   跟随骨的锚只由姿态通道决定：通道此刻那一份逐位没动，锚就一次也不摆（body 自己记着上次摆的那一份）。
-void BulletPhysicsStepper::Impl::place_the_anchors(const Scene &scene) {
+void BulletPhysicsStepper::Impl::place_the_anchors(const Scene &scene, const PoseSet &poses) {
     if (!built)
         return;
     for (const bullet_stepper_detail::BodyBinding *binding : kinematic_bindings) {
-        if (binding->bone < 0 || binding->model >= scene.models.size())
+        if (binding->bone < 0 || binding->model >= scene.models.size() || binding->model >= poses.size())
             continue;
         const ModelInstance &instance = scene.models[binding->model];
+        const PoseChannel &channel = poses.at(binding->model);
         const std::size_t bone = static_cast<std::size_t>(binding->bone);
-        if (!instance.pose.aligned(instance.skeleton().bones.size()) || bone >= instance.pose.bones.size())
+        if (!channel.aligned(instance.skeleton().bones.size()) || bone >= channel.bones.size())
             continue;
-        const btTransform wanted = bullet_stepper_detail::channel_bone_world(instance, bone) * binding->offset;
+        const btTransform wanted = bullet_stepper_detail::channel_bone_world(instance, channel, bone) * binding->offset;
         btTransform held;
         binding->kinematic_state->getWorldTransform(held);
         if (held.getOrigin() == wanted.getOrigin() && held.getRotation() == wanted.getRotation())
@@ -73,15 +77,17 @@ void BulletPhysicsStepper::Impl::place_the_anchors(const Scene &scene) {
     }
 }
 
-void BulletPhysicsStepper::Impl::capture_blend_target(Scene &scene) {
+void BulletPhysicsStepper::Impl::capture_blend_target(Scene &scene, PoseSet &poses) {
     blend_target = rest_pose;
     for (std::size_t model = 0; model < scene.models.size() && model < rest_pose.size(); ++model) {
+        if (model >= poses.size())
+            continue;
         const ModelInstance &instance = scene.models[model];
-        const PoseChannel &channel = instance.pose;
+        const PoseChannel &channel = poses.at(model);
         if (!channel.aligned(instance.skeleton().bones.size()))
             continue;
         for (std::size_t bone = 0; bone < rest_pose[model].size() && bone < channel.bones.size(); ++bone) {
-            blend_target[model][bone] = bullet_stepper_detail::channel_bone_world(instance, bone);
+            blend_target[model][bone] = bullet_stepper_detail::channel_bone_world(instance, channel, bone);
         }
     }
 }
@@ -239,11 +245,12 @@ PhysicsFeasibilitySnapshot BulletPhysicsStepper::Impl::feasibility(PhysicsBoxPoi
     return out;
 }
 
-btTransform BulletPhysicsStepper::Impl::pose_a_refresh_would_write(const Scene &scene, std::size_t model,
-                                                                   std::size_t bone, bool posed) const {
+btTransform BulletPhysicsStepper::Impl::pose_a_refresh_would_write(const Scene &scene, const PoseSet &poses,
+                                                                   std::size_t model, std::size_t bone,
+                                                                   bool posed) const {
     const ModelInstance &instance = scene.models[model];
     if (posed)
-        return bullet_stepper_detail::channel_bone_world(instance, bone);
+        return bullet_stepper_detail::channel_bone_world(instance, poses.at(model), bone);
     btTransform pose = bone_pose[model][bone];
     if (!driven_position[model][bone])
         pose.setOrigin(to_bt(instance_transform_point(instance.transform, instance.skeleton().bones[bone].origin)));
@@ -254,16 +261,18 @@ btTransform BulletPhysicsStepper::Impl::pose_a_refresh_would_write(const Scene &
     return pose;
 }
 
-void BulletPhysicsStepper::Impl::seed_bone_poses(Scene &scene) { walk_bone_poses(scene, true); }
+void BulletPhysicsStepper::Impl::seed_bone_poses(Scene &scene, PoseSet &poses) { walk_bone_poses(scene, poses, true); }
 
-void BulletPhysicsStepper::Impl::refresh_bone_poses(Scene &scene) { walk_bone_poses(scene, false); }
+void BulletPhysicsStepper::Impl::refresh_bone_poses(Scene &scene, PoseSet &poses) {
+    walk_bone_poses(scene, poses, false);
+}
 
-void BulletPhysicsStepper::Impl::walk_bone_poses(Scene &scene, bool the_whole_storage) {
+void BulletPhysicsStepper::Impl::walk_bone_poses(Scene &scene, PoseSet &poses, bool the_whole_storage) {
     for (std::size_t model = 0; model < scene.models.size() && model < bone_pose.size(); ++model) {
         const DeformSkeleton &skeleton = scene.models[model].skeleton();
-        const bool posed = the_channel_poses_the_model(scene, model);
+        const bool posed = the_channel_poses_the_model(scene, poses, model);
         const auto write_one = [&](std::size_t bone) {
-            bone_pose[model][bone] = pose_a_refresh_would_write(scene, model, bone, posed);
+            bone_pose[model][bone] = pose_a_refresh_would_write(scene, poses, model, bone, posed);
             if (posed) {
                 driven_position[model][bone] = 0;
                 driven_rotation[model][bone] = 0;

@@ -22,7 +22,8 @@ struct PhysicsDriverResult {
     double step_seconds = 0.0;
 };
 
-inline PhysicsDriverResult drive_physics(PhysicsStepper &stepper, Scene &scene, const PhysicsDriverConfig &config) {
+inline PhysicsDriverResult drive_physics(PhysicsStepper &stepper, Scene &scene, PoseSet &poses,
+                                         const PhysicsDriverConfig &config) {
     PhysicsDriverResult result;
     result.substeps = config.inputs.substeps;
     result.step_seconds = config.inputs.step_seconds;
@@ -32,16 +33,16 @@ inline PhysicsDriverResult drive_physics(PhysicsStepper &stepper, Scene &scene, 
         if (config.drive_frame) {
             config.drive_frame(scene, frame);
         } else {
-            stepper.begin_frame(scene, frame);
+            stepper.begin_frame(scene, poses, frame);
             for (int k = 0; k < result.substeps; ++k) {
                 PhysicsStepContext context;
                 context.frame = frame;
                 context.substep_index = k;
                 context.substep_count = result.substeps;
                 context.step_seconds = result.step_seconds;
-                stepper.substep(scene, context);
+                stepper.substep(scene, poses, context);
             }
-            stepper.end_frame(scene, frame);
+            stepper.end_frame(scene, poses, frame);
         }
         result.steps += result.substeps;
         ++result.frames;

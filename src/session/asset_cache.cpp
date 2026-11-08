@@ -82,7 +82,6 @@ std::size_t instance_bytes(const ModelInstance &instance) {
     for (const CameraKeyframe &key : motion.camera_keyframes)
         total += sizeof(CameraKeyframe);
     total += motion.raw_model_name_field.size();
-    total += instance.pose.bones.size() * sizeof(BonePoseSample);
     total += instance.name.size() + instance.name_en.size() + instance.comment.size() + instance.comment_en.size();
     total += instance.source_path.size() + instance.motion_source.size() + instance.format.size();
     for (const SceneWarning &warning : instance.warnings)
@@ -90,10 +89,11 @@ std::size_t instance_bytes(const ModelInstance &instance) {
     return total;
 }
 
-AssetByteAccount asset_bytes_of(const Scene &scene) {
+AssetByteAccount asset_bytes_of(const Scene &scene, const PoseSet &poses) {
     AssetByteAccount account;
     std::vector<const ModelAsset *> counted;
-    for (const ModelInstance &instance : scene.models) {
+    for (std::size_t at = 0; at < scene.models.size(); at++) {
+        const ModelInstance &instance = scene.models[at];
         const ModelAsset *asset = instance.asset.get();
         bool seen = false;
         for (const ModelAsset *one : counted)
@@ -103,7 +103,10 @@ AssetByteAccount asset_bytes_of(const Scene &scene) {
             account.shared += asset_bytes(*asset);
             account.assets++;
         }
+        //   这一份实例那些姿态字节住在会话的姿态表里，仍记在这一行上。
         account.exclusive += instance_bytes(instance);
+        if (at < poses.size())
+            account.exclusive += poses.at(at).bones.size() * sizeof(BonePoseSample);
     }
     return account;
 }

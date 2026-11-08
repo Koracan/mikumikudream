@@ -4,6 +4,7 @@
 
 #include "core/physics_report.h"
 #include "core/physics_snapshot.h"
+#include "core/pose_set.h"
 #include "core/scene.h"
 
 #include <string>
@@ -97,25 +98,28 @@ class PhysicsStepper {
   public:
     virtual ~PhysicsStepper() = default;
 
-    virtual void build_world(Scene &scene, FrameIndex seed_frame) = 0;
+    virtual void build_world(Scene &scene, PoseSet &poses, FrameIndex seed_frame) = 0;
 
     virtual void request_rebuild(FrameIndex seed_frame, const PhysicsWorldRebuildNote &note) = 0;
 
     virtual void reset_world() = 0;
 
-    virtual void preroll(Scene &scene) = 0;
+    virtual void preroll(Scene &scene, PoseSet &poses) = 0;
 
-    virtual void begin_frame(Scene &scene, FrameIndex frame) = 0;
+    virtual void begin_frame(Scene &scene, PoseSet &poses, FrameIndex frame) = 0;
 
-    virtual void substep(Scene &scene, const PhysicsStepContext &context) = 0;
+    virtual void substep(Scene &scene, PoseSet &poses, const PhysicsStepContext &context) = 0;
 
-    virtual void end_frame(Scene &scene, FrameIndex frame) = 0;
+    virtual void end_frame(Scene &scene, PoseSet &poses, FrameIndex frame) = 0;
 
-    virtual void continue_substeps(Scene &scene, int count, double step_seconds) = 0;
+    virtual void continue_substeps(Scene &scene, PoseSet &poses, int count, double step_seconds) = 0;
 
     //   世界读的是姿态通道：同一帧的姿态又算了一遍（拖动、数值输入）时，通道在帧号不变的情况下前进了一格，
     //   而这一拍要按它摆锚。摆的那一份逐位没动就一次也不摆。不读姿态的 stepper 什么也不做。
-    virtual void place_the_anchors(const Scene &scene) { (void)scene; }
+    virtual void place_the_anchors(const Scene &scene, const PoseSet &poses) {
+        (void)scene;
+        (void)poses;
+    }
 
     virtual const PhysicsRunReport &report() const = 0;
     virtual PhysicsWorldReadings readings() const = 0;
@@ -131,9 +135,10 @@ class PhysicsStepper {
     //   Whether an edit can have moved what this world has already computed: the bones it drives and the ones above
     //   them (a driven bone inherits its ancestors' transforms), the morphs that drive one of those, and -- for a key
     //   that lies after the frame the world has walked -- whether that key can still move a frame the world has used.
-    virtual bool does_this_edit_reach_the_world(const Scene &scene, const PhysicsEditTouch &touch,
+    virtual bool does_this_edit_reach_the_world(const Scene &scene, const PoseSet &poses, const PhysicsEditTouch &touch,
                                                 FrameIndex world_frame) const {
         (void)scene;
+        (void)poses;
         (void)touch;
         (void)world_frame;
         return false;
@@ -154,14 +159,16 @@ class PhysicsStepper {
     virtual void current_body_samples(std::vector<PhysicsBodySample> &out) const { out.clear(); }
 
     // The two holes a world state travels through: every number the world holds that also has a setter. The scene
-    // is a parameter because the pose channel a frame wrote back into is part of that state. A stepper that keeps
-    // no state of its own leaves both alone.
-    virtual void capture_world_snapshot(const Scene &scene, PhysicsWorldSnapshot &out) const {
+    // and the pose table are parameters because the pose channel a frame wrote back into is part of that state. A
+    // stepper that keeps no state of its own leaves both alone.
+    virtual void capture_world_snapshot(const Scene &scene, PoseSet &poses, PhysicsWorldSnapshot &out) const {
         (void)scene;
+        (void)poses;
         out = PhysicsWorldSnapshot{};
     }
-    virtual bool restore_world_snapshot(Scene &scene, const PhysicsWorldSnapshot &snapshot) {
+    virtual bool restore_world_snapshot(Scene &scene, PoseSet &poses, const PhysicsWorldSnapshot &snapshot) {
         (void)scene;
+        (void)poses;
         (void)snapshot;
         return false;
     }
@@ -171,8 +178,9 @@ class PhysicsStepper {
         return false;
     }
     // Puts the world back on the newest snapshot strictly before the target and answers its frame (-1: none).
-    virtual FrameIndex restore_nearest_snapshot(Scene &scene, FrameIndex target) {
+    virtual FrameIndex restore_nearest_snapshot(Scene &scene, PoseSet &poses, FrameIndex target) {
         (void)scene;
+        (void)poses;
         (void)target;
         return -1;
     }
@@ -182,15 +190,15 @@ class PhysicsStepper {
 
 class NullPhysicsStepper final : public PhysicsStepper {
   public:
-    void build_world(Scene &, FrameIndex) override {}
+    void build_world(Scene &, PoseSet &, FrameIndex) override {}
     void request_rebuild(FrameIndex, const PhysicsWorldRebuildNote &) override {}
     void reset_world() override {}
-    void preroll(Scene &) override {}
+    void preroll(Scene &, PoseSet &) override {}
     void set_substeps(int) override {}
-    void begin_frame(Scene &, FrameIndex) override {}
-    void substep(Scene &, const PhysicsStepContext &) override {}
-    void end_frame(Scene &, FrameIndex) override {}
-    void continue_substeps(Scene &, int, double) override {}
+    void begin_frame(Scene &, PoseSet &, FrameIndex) override {}
+    void substep(Scene &, PoseSet &, const PhysicsStepContext &) override {}
+    void end_frame(Scene &, PoseSet &, FrameIndex) override {}
+    void continue_substeps(Scene &, PoseSet &, int, double) override {}
     const PhysicsRunReport &report() const override { return empty_physics_run_report(); }
     PhysicsWorldReadings readings() const override { return PhysicsWorldReadings{}; }
 };

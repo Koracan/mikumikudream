@@ -122,12 +122,13 @@ std::string batch_digest(const mmdm::session::ViewportScene &scene) {
 }
 
 //   这一拍的四格：世界（姿态通道）与画面（求值结果）在被看的那两根骨上各自在哪儿。四格都是产品的读数：
-//   通道那一份来自 scene.models[0].pose，画面那一份来自 evaluator().results()，这里只做逐位比较与两点距离。
+//   通道那一份来自会话那一份姿态表的第 0 格，画面那一份来自 evaluator().results()，这里只做逐位比较与两点距离。
 void fill_the_world_cells(Walk &walk, Point &point) {
     const mmdm::Scene &scene = walk.session.scene();
+    const mmdm::PoseSet &poses = walk.session.poses();
     const std::vector<mmdm::ModelEvaluation> &results = walk.session.evaluator().results();
-    if (scene.models.empty() || results.empty() || scene.models[0].pose.bones.empty() ||
-        results[0].bones.size() != scene.models[0].pose.bones.size()) {
+    if (scene.models.empty() || results.empty() || poses.size() == 0 || poses.at(0).bones.empty() ||
+        results[0].bones.size() != poses.at(0).bones.size()) {
         point.drag_root_channel_x = "no-channel";
         point.watch_channel_x = "no-channel";
         point.watch_picture_x = "no-channel";
@@ -137,7 +138,7 @@ void fill_the_world_cells(Walk &walk, Point &point) {
     }
     const mmdm::ModelInstance &instance = scene.models[0];
     const WatchedBones bones = watch_bones(instance);
-    const std::vector<mmdm::BonePoseSample> &channel = instance.pose.bones;
+    const std::vector<mmdm::BonePoseSample> &channel = poses.at(0).bones;
     const std::vector<mmdm::BonePose> &picture = results[0].bones;
     const bool identity = mmdm::instance_transform_is_identity(instance.transform);
     const mmdm::Vec3 root_world = mmdm::instance_transform_point(instance.transform, channel[bones.root].position);
@@ -341,13 +342,13 @@ bool the_same_channel(const std::vector<mmdm::BonePoseSample> &one, const std::v
 void probe_two_models(Walk &walk, const std::string &project, mmdm::FrameIndex frame, int steps) {
     if (!open_walk(walk, project, "", "", mmdm::session::kPreviewRealTime, frame))
         std::exit(2);
-    if (walk.session.scene().models.size() < 2) {
+    if (walk.session.scene().models.size() < 2 || walk.session.poses().size() < 2) {
         std::fprintf(stderr, "[PROBE] two models: this project holds %zu model(s), nothing to compare\n",
                      walk.session.scene().models.size());
         return;
     }
-    const std::vector<mmdm::BonePoseSample> untouched = walk.session.scene().models[1].pose.bones;
-    const std::vector<mmdm::BonePoseSample> touched = walk.session.scene().models[0].pose.bones;
+    const std::vector<mmdm::BonePoseSample> untouched = walk.session.poses().at(1).bones;
+    const std::vector<mmdm::BonePoseSample> touched = walk.session.poses().at(0).bones;
     const WatchedBones bones = watch_bones(walk.session.scene().models[0]);
     for (int beat = 1; beat <= steps; beat++) {
         mmdm::GestureOverride candidate;
@@ -364,13 +365,13 @@ void probe_two_models(Walk &walk, const std::string &project, mmdm::FrameIndex f
                          problem.c_str());
             std::exit(2);
         }
-        const bool untouched_after_the_frame = the_same_channel(untouched, walk.session.scene().models[1].pose.bones);
+        const bool untouched_after_the_frame = the_same_channel(untouched, walk.session.poses().at(1).bones);
         if (!walk.session.continue_the_world_one_beat()) {
             std::fprintf(stderr, "[PROBE] two models: beat %d did not advance the world\n", beat);
             std::exit(2);
         }
-        const bool untouched_after_the_beat = the_same_channel(untouched, walk.session.scene().models[1].pose.bones);
-        const bool touched_moved = !the_same_channel(touched, walk.session.scene().models[0].pose.bones);
+        const bool untouched_after_the_beat = the_same_channel(untouched, walk.session.poses().at(1).bones);
+        const bool touched_moved = !the_same_channel(touched, walk.session.poses().at(0).bones);
         std::fprintf(stderr, "[PROBE] two models beat=%d untouched_channel_identical=%d/%d dragged_channel_moved=%d\n",
                      beat, untouched_after_the_frame ? 1 : 0, untouched_after_the_beat ? 1 : 0, touched_moved ? 1 : 0);
     }
@@ -400,7 +401,7 @@ void midframe_drags(Walk &walk, const std::string &project, const std::string &m
             std::exit(2);
         }
         const std::vector<mmdm::ModelEvaluation> &results = walk.session.evaluator().results();
-        const std::vector<mmdm::BonePoseSample> &channel = walk.session.scene().models[0].pose.bones;
+        const std::vector<mmdm::BonePoseSample> &channel = walk.session.poses().at(0).bones;
         const mmdm::Vec3 root_picture = where(results[0].bones[bones.root].world);
         const mmdm::Vec3 watch_picture = where(results[0].bones[bones.watch].world);
         const mmdm::Vec3 watch_channel =
@@ -472,12 +473,15 @@ struct ProbeWhere {
 ProbeWhere read_where(const Walk &walk, const WatchedBones &bones) {
     ProbeWhere out;
     const mmdm::ModelInstance &instance = walk.session.scene().models[0];
+    const mmdm::PoseSet &poses = walk.session.poses();
+    if (poses.size() == 0)
+        return out;
     const std::vector<mmdm::ModelEvaluation> &results = walk.session.evaluator().results();
     const std::vector<mmdm::BonePose> &pose = results[0].bones;
     out.root_results = where(pose[bones.root].world);
     out.tail_results = where(pose[bones.watch].world);
-    out.root_channel = mmdm::instance_transform_point(instance.transform, instance.pose.bones[bones.root].position);
-    out.tail_channel = mmdm::instance_transform_point(instance.transform, instance.pose.bones[bones.watch].position);
+    out.root_channel = mmdm::instance_transform_point(instance.transform, poses.at(0).bones[bones.root].position);
+    out.tail_channel = mmdm::instance_transform_point(instance.transform, poses.at(0).bones[bones.watch].position);
     const mmdm::Vec3 away = out.tail_results - out.root_results;
     out.tail_from_root = std::sqrt(away.x * away.x + away.y * away.y + away.z * away.z);
     for (std::size_t bone : bones.driven) {
@@ -548,7 +552,7 @@ void probe_the_controller(Walk &walk, const std::string &project, const std::str
                          problem.c_str());
             std::exit(2);
         }
-        const std::vector<mmdm::BonePoseSample> &channel = walk.session.scene().models[0].pose.bones;
+        const std::vector<mmdm::BonePoseSample> &channel = walk.session.poses().at(0).bones;
         const std::vector<mmdm::ModelEvaluation> &results = walk.session.evaluator().results();
         const mmdm::Vec3 shown = where(results[0].bones[effector].world);
         const mmdm::Vec3 held = mmdm::instance_transform_point(instance.transform, channel[effector].position);

@@ -70,12 +70,12 @@ void BulletPhysicsStepper::inject_world_inputs(const PhysicsWorldInputSwap &swap
 
 bool BulletPhysicsStepper::last_frame_advanced() const { return impl_ != nullptr && impl_->advanced_this_frame; }
 
-void BulletPhysicsStepper::build_world(Scene &scene, FrameIndex seed_frame) {
+void BulletPhysicsStepper::build_world(Scene &scene, PoseSet &poses, FrameIndex seed_frame) {
     report_ = PhysicsRunReport{};
     report_.substeps = impl_->substeps;
     report_.step_seconds = step_seconds_;
     impl_->seed_frame = seed_frame;
-    impl_->build(scene, seeded_profile(), report_);
+    impl_->build(scene, poses, seeded_profile(), report_);
     impl_->built_digest = impl_->current_world_digest(scene, seeded_profile());
     capture_bone_names(scene);
     bone_report_dirty_ = true;
@@ -83,7 +83,8 @@ void BulletPhysicsStepper::build_world(Scene &scene, FrameIndex seed_frame) {
     report_.bone_report_builds = bone_report_builds_;
 }
 
-void BulletPhysicsStepper::perform_rebuild(Scene &scene, FrameIndex seed_frame, const PhysicsWorldRebuildNote &note) {
+void BulletPhysicsStepper::perform_rebuild(Scene &scene, PoseSet &poses, FrameIndex seed_frame,
+                                           const PhysicsWorldRebuildNote &note) {
     impl_->reset_world();
     impl_->has_last_frame = false;
     report_ = PhysicsRunReport{};
@@ -91,7 +92,7 @@ void BulletPhysicsStepper::perform_rebuild(Scene &scene, FrameIndex seed_frame, 
     report_.step_seconds = step_seconds_;
     impl_->steps = 0;
     impl_->seed_frame = seed_frame;
-    impl_->build(scene, seeded_profile(), report_);
+    impl_->build(scene, poses, seeded_profile(), report_);
     impl_->built_digest = impl_->current_world_digest(scene, seeded_profile());
     capture_bone_names(scene);
     bone_report_dirty_ = true;
@@ -139,30 +140,30 @@ void BulletPhysicsStepper::reset_world() {
     bone_state_at_frame_end_ = false;
 }
 
-void BulletPhysicsStepper::begin_frame(Scene &scene, FrameIndex frame) {
+void BulletPhysicsStepper::begin_frame(Scene &scene, PoseSet &poses, FrameIndex frame) {
     if (rebuild_pending_) {
         rebuild_pending_ = false;
-        perform_rebuild(scene, rebuild_seed_frame_, rebuild_note_);
+        perform_rebuild(scene, poses, rebuild_seed_frame_, rebuild_note_);
     } else if (!impl_->built) {
-        build_world(scene, frame);
+        build_world(scene, poses, frame);
     }
     impl_->last_frame = frame;
     impl_->has_last_frame = true;
     impl_->advanced_this_frame = false;
     impl_->steps_at_begin_frame = impl_->steps;
 
-    impl_->refresh_bone_poses(scene);
+    impl_->refresh_bone_poses(scene, poses);
     impl_->place_kinematic_bodies();
     bone_state_at_frame_end_ = false;
 }
 
-void BulletPhysicsStepper::place_the_anchors(const Scene &scene) {
+void BulletPhysicsStepper::place_the_anchors(const Scene &scene, const PoseSet &poses) {
     if (rebuild_pending_ || !impl_->built)
         return;
-    impl_->place_the_anchors(scene);
+    impl_->place_the_anchors(scene, poses);
 }
 
-void BulletPhysicsStepper::continue_substeps(Scene &scene, int count, double step_seconds) {
+void BulletPhysicsStepper::continue_substeps(Scene &scene, PoseSet &poses, int count, double step_seconds) {
     if (count <= 0)
         return;
     if (!impl_->built) {
@@ -178,9 +179,9 @@ void BulletPhysicsStepper::continue_substeps(Scene &scene, int count, double ste
         context.substep_index = index;
         context.substep_count = count;
         context.step_seconds = step_seconds;
-        substep(scene, context);
+        substep(scene, poses, context);
     }
-    end_frame(scene, frame);
+    end_frame(scene, poses, frame);
 }
 
 PhysicsWorldReadings BulletPhysicsStepper::readings() const {
@@ -211,11 +212,11 @@ PhysicsFeasibilitySnapshot BulletPhysicsStepper::feasibility(PhysicsBoxPoint poi
     return impl_->feasibility(point);
 }
 
-bool BulletPhysicsStepper::does_this_edit_reach_the_world(const Scene &scene, const PhysicsEditTouch &touch,
-                                                          FrameIndex world_frame) const {
+bool BulletPhysicsStepper::does_this_edit_reach_the_world(const Scene &scene, const PoseSet &poses,
+                                                          const PhysicsEditTouch &touch, FrameIndex world_frame) const {
     if (impl_ == nullptr || !impl_->built)
         return false;
-    return impl_->the_edit_reaches_the_world(scene, touch, world_frame);
+    return impl_->the_edit_reaches_the_world(scene, poses, touch, world_frame);
 }
 
 PhysicsReportBuilds BulletPhysicsStepper::report_builds() const {
@@ -228,12 +229,12 @@ PhysicsReportBuilds BulletPhysicsStepper::report_builds() const {
     return out;
 }
 
-void BulletPhysicsStepper::substep(Scene &scene, const PhysicsStepContext &context) {
+void BulletPhysicsStepper::substep(Scene &scene, PoseSet &poses, const PhysicsStepContext &context) {
     if (!impl_->built) {
         impl_->warn_once("no-begin-frame",
                          "substep() was called before begin_frame(); the world is built on the fly and mode-0 bodies "
                          "stay at their initial pose for this frame");
-        begin_frame(scene, context.frame);
+        begin_frame(scene, poses, context.frame);
     }
 
     if (context.substep_count < 1 || context.substep_index < 0 || context.substep_index >= context.substep_count) {
@@ -269,7 +270,7 @@ void BulletPhysicsStepper::substep(Scene &scene, const PhysicsStepContext &conte
     report_.steps = impl_->steps;
 }
 
-void BulletPhysicsStepper::end_frame(Scene &scene, FrameIndex frame) {
+void BulletPhysicsStepper::end_frame(Scene &scene, PoseSet &poses, FrameIndex frame) {
     if (!impl_->built)
         return;
 
@@ -311,8 +312,8 @@ void BulletPhysicsStepper::end_frame(Scene &scene, FrameIndex frame) {
         pose.setRotation(bone_world.getRotation());
         impl_->driven_rotation[binding->model][bone] = 1;
 
-        PoseChannel &channel = scene.models[binding->model].pose;
-        const bool posed = channel.aligned(impl_->bone_pose[binding->model].size());
+        PoseChannel *channel = binding->model < poses.size() ? &poses.at(binding->model) : nullptr;
+        const bool posed = channel != nullptr && channel->aligned(impl_->bone_pose[binding->model].size());
         const btTransform in_model = impl_->instance_inverse_of(binding->model) * bone_world;
         btTransform model_bone;
         model_bone.setOrigin(in_model.getOrigin());
@@ -321,12 +322,12 @@ void BulletPhysicsStepper::end_frame(Scene &scene, FrameIndex frame) {
             pose.setOrigin(bone_world.getOrigin());
             impl_->driven_position[binding->model][bone] = 1;
             if (posed)
-                channel.bones[bone].position = bullet_stepper_detail::to_vec3(model_bone.getOrigin());
+                channel->bones[bone].position = bullet_stepper_detail::to_vec3(model_bone.getOrigin());
         }
         if (posed) {
-            channel.bones[bone].rotation = bullet_stepper_detail::to_vec4(model_bone.getRotation());
-            channel.bones[bone].physics_driven = true;
-            channel.bones[bone].physics_position = binding->mode == RigidBodyMode::Physics;
+            channel->bones[bone].rotation = bullet_stepper_detail::to_vec4(model_bone.getRotation());
+            channel->bones[bone].physics_driven = true;
+            channel->bones[bone].physics_position = binding->mode == RigidBodyMode::Physics;
         }
     }
     if (impl_->want_start_snapshot) {
@@ -335,7 +336,7 @@ void BulletPhysicsStepper::end_frame(Scene &scene, FrameIndex frame) {
     }
     if (impl_->snapshots_on && impl_->snapshot_interval > 0 && frame % impl_->snapshot_interval == 0) {
         PhysicsWorldSnapshot snapshot;
-        capture_world_snapshot(scene, snapshot);
+        capture_world_snapshot(scene, poses, snapshot);
         impl_->keep_snapshot(std::move(snapshot));
     }
 
@@ -366,8 +367,10 @@ void BulletPhysicsStepper::build_bone_report() const {
     report_.bones.clear();
     if (impl_ != nullptr) {
         const Scene *const scene = impl_->built_on;
+        const PoseSet *const poses = impl_->posed_from;
         for (std::size_t model = 0; model < impl_->bone_pose.size(); ++model) {
-            const bool posed = scene != nullptr && impl_->the_channel_poses_the_model(*scene, model);
+            const bool posed =
+                scene != nullptr && poses != nullptr && impl_->the_channel_poses_the_model(*scene, *poses, model);
             for (std::size_t bone = 0; bone < impl_->bone_pose[model].size(); ++bone) {
                 PhysicsBonePose entry;
                 entry.model = model;
@@ -377,8 +380,8 @@ void BulletPhysicsStepper::build_bone_report() const {
                 }
                 // The bones this world does not drive are not in its storage any more; their pose is the one a
                 // refresh would write for them.
-                const btTransform pose = scene != nullptr && !impl_->is_a_host_bone(model, bone)
-                                             ? impl_->pose_a_refresh_would_write(*scene, model, bone, posed)
+                const btTransform pose = scene != nullptr && poses != nullptr && !impl_->is_a_host_bone(model, bone)
+                                             ? impl_->pose_a_refresh_would_write(*scene, *poses, model, bone, posed)
                                              : impl_->bone_pose[model][bone];
                 entry.position = bullet_stepper_detail::to_vec3(pose.getOrigin());
                 entry.rotation = bullet_stepper_detail::to_vec4(pose.getRotation());

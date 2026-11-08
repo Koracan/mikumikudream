@@ -233,13 +233,14 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
     {
         Scene probe = scene_;
         SkeletonEvaluator evaluator(nullptr, 1, std::string());
+        PoseSet poses;
         for (const auto &entry : driven) {
             const FrameIndex frame = entry.first;
             SampledMotion sampled;
             sampled.resize(model);
             sampler.sample(frame, sampled);
             samples.emplace(frame, std::move(sampled));
-            evaluator.evaluate(probe, frame);
+            evaluator.evaluate(probe, poses, frame);
             if (evaluator.results().empty() || evaluator.results().front().bones.size() != skeleton.bones.size()) {
                 return fail("collapse_controllers: the evaluator did not produce one world transform per bone for"
                             " frame " +
@@ -256,8 +257,9 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
     //   时，它按名拒绝，而此时会话里一处改动都还没发生。
     Scene scratch = scene_;
     SkeletonEvaluator scratch_evaluator(nullptr, 1, std::string());
+    PoseSet scratch_poses;
     const auto evaluate_scratch = [&](FrameIndex frame, std::vector<BonePose> &out, std::string &why) {
-        scratch_evaluator.evaluate(scratch, frame);
+        scratch_evaluator.evaluate(scratch, scratch_poses, frame);
         if (scratch_evaluator.results().empty() ||
             scratch_evaluator.results().front().bones.size() != skeleton.bones.size()) {
             why = "the evaluator did not produce one world transform per bone for frame " +

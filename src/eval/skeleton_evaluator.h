@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/physics_stepper.h"
+#include "core/pose_set.h"
 #include "core/scene.h"
 #include "eval/gesture_override.h"
 #include "eval/math.h"
@@ -78,35 +79,37 @@ class SkeletonEvaluator {
     //   the physics left behind with the skin on its tail), and never once per model.
     enum class SkinTheModels { None, EveryModel, TheOneThisCallNames };
 
-    void evaluate(Scene &scene, FrameIndex frame, SkinTheModels skin = SkinTheModels::None, std::size_t skin_model = 0);
+    void evaluate(Scene &scene, PoseSet &poses, FrameIndex frame, SkinTheModels skin = SkinTheModels::None,
+                  std::size_t skin_model = 0);
 
     //   The caller's half of "which models the pose cannot be taken from the resident state for": one entry
     //   per model, in scene order, 1 meaning that model's pose has to be computed again (the frame the state
     //   was sampled at moved, or that model's own edit data did). An entry this list does not carry is read as
     //   1, so a caller with nothing to say asks for every model.
-    void republish_after_physics(Scene &scene, FrameIndex frame, const std::vector<char> &the_pose_moved,
-                                 SkinTheModels skin = SkinTheModels::None, std::size_t skin_model = 0);
+    void republish_after_physics(Scene &scene, PoseSet &poses, FrameIndex frame,
+                                 const std::vector<char> &the_pose_moved, SkinTheModels skin = SkinTheModels::None,
+                                 std::size_t skin_model = 0);
 
     //   The trip that runs after the physics write-back: the physics pose and the pass over the bones
     //   that deform after it, on the state the last evaluation left. It never re-samples the motion,
     //   never runs the FK pass and never steps the physics. False means there is no state of that scene
     //   to run it on (nothing was republished).
-    bool republish_the_physics_pass(Scene &scene);
+    bool republish_the_physics_pass(Scene &scene, PoseSet &poses);
 
     //   世界读的是姿态通道，而"同一帧的姿态又算了一遍"（拖动、数值输入，含控制器那一半解完之后）这一趟不经过
     //   换帧，于是通道得由会话点名写一次：刚体写回的那几行只换"属于哪一份姿态"，其余行连位置一起换成这一趟
     //   显示的那一份。逐位已经相同的那一行一个字节也不写。
-    void publish_the_pose_the_world_reads(Scene &scene);
+    void publish_the_pose_the_world_reads(Scene &scene, PoseSet &poses);
 
     //   The frame the resident state belongs to (-1 when there is no resident state): the trip
     //   after the physics write-back runs on that state, so it is legal only for that frame.
     FrameIndex resident_frame() const { return resident_frame_; }
 
     //   A publish that was made earlier, held out as the resident one again: the pose this evaluator hands
-    //   out, the pose channel the scene carries and the frame they belong to become that publish's. False
+    //   out, the rows the pose table carries and the frame they belong to become that publish's. False
     //   (and nothing is put back) when it does not line up with this scene's models and bone counts.
-    bool hold_the_frame(Scene &scene, const std::vector<ModelEvaluation> &results,
-                        const std::vector<PoseChannel> &poses, FrameIndex frame);
+    bool hold_the_frame(Scene &scene, PoseSet &poses, const std::vector<ModelEvaluation> &results,
+                        const std::vector<PoseChannel> &rows, FrameIndex frame);
 
     //   What this evaluator has run: the FK pass (the pose work of a whole evaluation), the
     //   physics write-back, and the pass over the bones that deform after the physics.
@@ -168,7 +171,7 @@ class SkeletonEvaluator {
     //   one is the pose, the morph weights and the instance it was made for), made and kept otherwise.
     SkinnedModel the_skin_of(std::size_t model_index, const ModelEvaluation &row, const ModelInstance &model);
     //   The skin door of this evaluator: the result row of this model, skinned if the kept one is another pose's.
-    void skin(const Scene &scene, std::size_t model_index);
+    void skin(const Scene &scene, const PoseSet &poses, std::size_t model_index);
 
     //   The per-model work's threads: how many this evaluator may run on (the caller included), how many of
     //   them are threads of their own, and the rounds and per-model jobs that work has paid for so far.
@@ -207,9 +210,10 @@ class SkeletonEvaluator {
     void merge_the_warnings();
     //   The frame the per-model workers sample (the beat's own, unless a counter-proof arm asks otherwise).
     //   The trip the physics write-back leaves behind, with the skin pass on its tail: one round.
-    void the_trip_after_the_write_back(const Scene &scene, SkinTheModels skin, std::size_t skin_model);
+    void the_trip_after_the_write_back(const Scene &scene, const PoseSet &poses, SkinTheModels skin,
+                                       std::size_t skin_model);
     //   Whether the trip above has to build this model's pose again instead of keeping the one that is resident.
-    bool the_fk_pass_has_to_run(std::size_t index) const;
+    bool the_fk_pass_has_to_run(std::size_t index, const PoseSet &poses) const;
 
     //   The motion a sampler is bound to: the five containers it read the names out of, by address and
     //   count. A key's own value is not part of it -- the sampler reads the keys through those containers
@@ -247,7 +251,7 @@ class SkeletonEvaluator {
     //   trip on the same models keeps it: this is where a beat stops rebuilding what it could keep.
     struct Resident;
     std::unique_ptr<Resident> resident_;
-    void keep_the_state(Scene &scene);
+    void keep_the_state(Scene &scene, PoseSet &poses);
 
     PhysicsStepper *stepper_ = nullptr;
     int substeps_ = 1;

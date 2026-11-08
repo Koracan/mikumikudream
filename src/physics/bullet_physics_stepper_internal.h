@@ -77,8 +77,8 @@ inline btTransform pose_sample_to_world(const InstanceTransform &transform, cons
     return instance_bt_transform(transform) * local;
 }
 
-inline btTransform channel_bone_world(const ModelInstance &model, std::size_t bone) {
-    const BonePoseSample &sample = model.pose.bones[bone];
+inline btTransform channel_bone_world(const ModelInstance &model, const PoseChannel &channel, std::size_t bone) {
+    const BonePoseSample &sample = channel.bones[bone];
     if (instance_transform_is_identity(model.transform)) {
         btTransform pose;
         pose.setOrigin(to_bt(sample.position));
@@ -248,8 +248,10 @@ struct BulletPhysicsStepper::Impl {
     std::vector<char> model_holds_bodies;
     std::vector<const bullet_stepper_detail::BodyBinding *> kinematic_bindings;
     std::vector<const bullet_stepper_detail::BodyBinding *> writeback_bindings;
-    // The scene the world was built on: the pose of a bone it does not drive lives in that scene's channel, not here.
+    // The scene the world was built on and the pose table it read: the pose of a bone it does not drive lives in
+    // that table's channel, not here.
     const Scene *built_on = nullptr;
+    const PoseSet *posed_from = nullptr;
 
     std::vector<std::vector<btTransform>> rest_pose;
     std::vector<std::vector<btTransform>> blend_target;
@@ -348,6 +350,7 @@ struct BulletPhysicsStepper::Impl {
         kinematic_bindings.clear();
         writeback_bindings.clear();
         built_on = nullptr;
+        posed_from = nullptr;
         rest_pose.clear();
         blend_target.clear();
         preroll_end_poses.clear();
@@ -370,19 +373,21 @@ struct BulletPhysicsStepper::Impl {
         }
     }
 
-    void build(Scene &scene, const PhysicsProfile &profile, PhysicsRunReport &report);
+    void build(Scene &scene, PoseSet &poses, const PhysicsProfile &profile, PhysicsRunReport &report);
     void build_ground(PhysicsRunReport &report);
     void build_the_host_index();
-    bool the_edit_reaches_the_world(const Scene &scene, const PhysicsEditTouch &touch, FrameIndex world_frame) const;
-    bool the_channel_poses_the_model(const Scene &scene, std::size_t model) const;
+    bool the_edit_reaches_the_world(const Scene &scene, const PoseSet &poses, const PhysicsEditTouch &touch,
+                                    FrameIndex world_frame) const;
+    bool the_channel_poses_the_model(const Scene &scene, const PoseSet &poses, std::size_t model) const;
     bool is_a_host_bone(std::size_t model, std::size_t bone) const;
-    btTransform pose_a_refresh_would_write(const Scene &scene, std::size_t model, std::size_t bone, bool posed) const;
-    void seed_bone_poses(Scene &scene);
-    void refresh_bone_poses(Scene &scene);
-    void walk_bone_poses(Scene &scene, bool the_whole_storage);
+    btTransform pose_a_refresh_would_write(const Scene &scene, const PoseSet &poses, std::size_t model,
+                                           std::size_t bone, bool posed) const;
+    void seed_bone_poses(Scene &scene, PoseSet &poses);
+    void refresh_bone_poses(Scene &scene, PoseSet &poses);
+    void walk_bone_poses(Scene &scene, PoseSet &poses, bool the_whole_storage);
     void place_kinematic_bodies();
-    void place_the_anchors(const Scene &scene);
-    void capture_blend_target(Scene &scene);
+    void place_the_anchors(const Scene &scene, const PoseSet &poses);
+    void capture_blend_target(Scene &scene, PoseSet &poses);
     void apply_blend_pose(double progress);
     void run_preroll(Scene &scene, const PhysicsProfile &profile, PhysicsRunReport &report);
     void preroll(Scene &scene, const PhysicsProfile &profile, PhysicsRunReport &report);

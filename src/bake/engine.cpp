@@ -276,6 +276,7 @@ EvalOutput evaluate_range(Scene &scene, std::size_t model, PhysicsStepper *stepp
         out.worlds.assign(static_cast<std::size_t>(end - start + 1), std::vector<Mat4>(bone_count));
     SkeletonEvaluator evaluator(stepper, inputs.substeps, profile_name, inputs.step_seconds);
     evaluator.set_start_frame(static_cast<FrameIndex>(start));
+    PoseSet poses;
     const long long total_frames = end - start + 1;
     NullPhysicsStepper null_stepper;
     PhysicsStepper &physics = stepper != nullptr ? *stepper : null_stepper;
@@ -283,7 +284,9 @@ EvalOutput evaluate_range(Scene &scene, std::size_t model, PhysicsStepper *stepp
     config.frames = static_cast<int>(total_frames);
     config.start_frame = static_cast<FrameIndex>(start);
     config.inputs = inputs;
-    config.drive_frame = [&evaluator](Scene &target, FrameIndex frame) { evaluator.evaluate(target, frame); };
+    config.drive_frame = [&evaluator, &poses](Scene &target, FrameIndex frame) {
+        evaluator.evaluate(target, poses, frame);
+    };
     config.on_frame_end = [&](FrameIndex frame, int, double) {
         if (report_progress) {
             report_operator_progress(static_cast<long long>(frame) - start + 1, total_frames);
@@ -327,7 +330,7 @@ EvalOutput evaluate_range(Scene &scene, std::size_t model, PhysicsStepper *stepp
                 out.worlds[at][i] = bone.world;
         }
     };
-    drive_physics(physics, scene, config);
+    drive_physics(physics, scene, poses, config);
     out.warnings = evaluator.warnings();
     const PhysicsRunReport &report = physics.report();
     out.stepper_warnings = report.warnings;

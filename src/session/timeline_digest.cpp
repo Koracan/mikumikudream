@@ -563,8 +563,8 @@ TimelineFrameIdentity TimelineSession::frame_identity_cells(FrameIndex frame) co
 //   是身份那一侧的廉价水印，不是内容摘要 —— 所以它留在默认路径上，而全模型内容摘要不在。
 std::string TimelineSession::pose_watermark() const {
     Sha256 pose_hash;
-    for (const ModelInstance &model : scene_.models) {
-        for (const BonePoseSample &pose : model.pose.bones) {
+    for (std::size_t at = 0; at < poses_.size(); at++) {
+        for (const BonePoseSample &pose : poses_.at(at).bones) {
             const float block[7] = {pose.position.x, pose.position.y, pose.position.z, pose.rotation.x,
                                     pose.rotation.y, pose.rotation.z, pose.rotation.w};
             pose_hash.update(block, sizeof(block));
