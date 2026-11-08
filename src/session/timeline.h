@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/physics_model_sources.h"
 #include "core/physics_stepper.h"
 #include "physics/physics_profile.h"
 #include "core/pose_set.h"
@@ -174,8 +175,8 @@ class ExportWorldPolicy {
     WorldRebuildReason rebuild_reason(const PhysicsStepper &stepper, FrameIndex target,
                                       std::uint64_t wanted_inputs_digest, bool *tail_rejected) const;
 
-    WorldRebuildReason apply(PhysicsStepper &stepper, Scene &scene, FrameIndex target,
-                             std::uint64_t wanted_inputs_digest, bool *tail_rejected);
+    WorldRebuildReason apply(PhysicsStepper &stepper, FrameIndex target, std::uint64_t wanted_inputs_digest,
+                             bool *tail_rejected);
 
   private:
     WorldStartPoint start_;
@@ -716,7 +717,8 @@ class TimelineSession : public mmdm::Session {
     const SkeletonEvaluator &evaluator() const { return *evaluator_; }
     //   物理世界自己那一份报告（装配进去的刚体与关节）：没有步进器时是一份空报告。
     const PhysicsRunReport &physics_report() const {
-        return owned_stepper_ != nullptr ? owned_stepper_->report() : empty_physics_run_report();
+        return owned_stepper_ != nullptr ? owned_stepper_->report(physics_model_sources_of(scene_), poses_)
+                                         : empty_physics_run_report();
     }
 
     void skin_for_render(std::size_t instance) {

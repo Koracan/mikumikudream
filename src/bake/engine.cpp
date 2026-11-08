@@ -1,6 +1,7 @@
 #include "bake/engine.h"
 
 #include "core/file_ops.h"
+#include "core/physics_model_sources.h"
 #include "core/switch.h"
 #include "core/value_doors.h"
 #include "eval/append_source.h"
@@ -285,9 +286,7 @@ EvalOutput evaluate_range(Scene &scene, std::size_t model, PhysicsStepper *stepp
     config.frames = static_cast<int>(total_frames);
     config.start_frame = static_cast<FrameIndex>(start);
     config.inputs = inputs;
-    config.drive_frame = [&evaluator, &poses](Scene &target, FrameIndex frame) {
-        evaluator.evaluate(target, poses, frame);
-    };
+    config.drive_frame = [&evaluator, &poses, &scene](FrameIndex frame) { evaluator.evaluate(scene, poses, frame); };
     config.on_frame_end = [&](FrameIndex frame, int, double) {
         if (report_progress) {
             report_operator_progress(static_cast<long long>(frame) - start + 1, total_frames);
@@ -331,9 +330,10 @@ EvalOutput evaluate_range(Scene &scene, std::size_t model, PhysicsStepper *stepp
                 out.worlds[at][i] = bone.world;
         }
     };
-    drive_physics(physics, scene, poses, config);
+    const std::vector<PhysicsModelSource> models = physics_model_sources_of(scene);
+    drive_physics(physics, models, poses, config);
     out.warnings = evaluator.warnings();
-    const PhysicsRunReport &report = physics.report();
+    const PhysicsRunReport &report = physics.report(models, poses);
     out.stepper_warnings = report.warnings;
     out.physics_steps = physics.steps();
     out.settling = report.settling;
@@ -348,8 +348,8 @@ EvalOutput evaluate_range(Scene &scene, std::size_t model, PhysicsStepper *stepp
     note_settling("max_linear_velocity", out.settling.max_linear_velocity);
     note_settling("max_angular_velocity", out.settling.max_angular_velocity);
     note_settling("max_step_displacement", out.settling.max_step_displacement);
-    out.preroll_end = physics.feasibility(PhysicsBoxPoint::PrerollEnd);
-    out.start_frame = physics.feasibility(PhysicsBoxPoint::StartFrame);
+    out.preroll_end = physics.feasibility(models, PhysicsBoxPoint::PrerollEnd);
+    out.start_frame = physics.feasibility(models, PhysicsBoxPoint::StartFrame);
     return out;
 }
 

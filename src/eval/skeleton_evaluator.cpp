@@ -2,6 +2,7 @@
 
 #include "core/env.h"
 #include "core/instance_transform.h"
+#include "core/physics_model_sources.h"
 #include "eval/append_source.h"
 #include "eval/skinning.h"
 #include "physics/physics_inputs.h"
@@ -1061,16 +1062,17 @@ void SkeletonEvaluator::evaluate(Scene &scene, PoseSet &poses, FrameIndex frame,
 
     NullPhysicsStepper null_stepper;
     PhysicsStepper *stepper = stepper_ != nullptr ? stepper_ : &null_stepper;
-    stepper->begin_frame(scene, poses, frame);
+    const std::vector<PhysicsModelSource> models = physics_model_sources_of(scene);
+    stepper->begin_frame(models, poses, frame);
     for (int substep = 0; substep < substeps_; substep++) {
         PhysicsStepContext context;
         context.frame = frame;
         context.substep_index = substep;
         context.substep_count = substeps_;
         context.step_seconds = step_seconds();
-        stepper->substep(scene, poses, context);
+        stepper->substep(models, poses, context);
     }
-    stepper->end_frame(scene, poses, frame);
+    stepper->end_frame(models, poses, frame);
 
     the_trip_after_the_write_back(scene, poses, which_models, skin_model);
     resident_frame_ = frame;

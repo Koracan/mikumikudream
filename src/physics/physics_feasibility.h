@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/physics_report.h"
+#include "core/physics_stepper.h"
 
 #include <cstdint>
 #include <string>
@@ -34,9 +35,9 @@ struct JointBoxStatic {
     std::vector<JointBoxStaticJoint> joints;
 };
 
-std::uint64_t joint_box_assets_digest(const Scene &scene);
+std::uint64_t joint_box_assets_digest(const std::vector<PhysicsModelSource> &models);
 
-JointBoxStatic joint_box_static_geometry(const Scene &scene);
+JointBoxStatic joint_box_static_geometry(const std::vector<PhysicsModelSource> &models);
 
 JointBoxSnapshot joint_box_snapshot(const JointBoxStatic &geometry, const JointBoxBodies &bodies);
 

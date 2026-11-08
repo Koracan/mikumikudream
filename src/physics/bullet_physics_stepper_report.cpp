@@ -81,23 +81,23 @@ JointRowShape the_row_of_a_joint(const Joint &joint) {
 
 //   The two families of the run report that used to be built with the world are assembled here, when somebody asks for
 //   the report. What only the world build could answer was kept with the binding (BodyRowSeed); every other field is
-//   the scene's asset plus what Bullet made of it, so a row built now is the row the build would have written.
+//   the model's asset plus what Bullet made of it, so a row built now is the row the build would have written.
 
-void BulletPhysicsStepper::Impl::build_body_rows(PhysicsRunReport &report) {
+void BulletPhysicsStepper::Impl::build_body_rows(const std::vector<PhysicsModelSource> &models,
+                                                 PhysicsRunReport &report) {
     report.bodies.clear();
     body_rows_dirty = false;
-    const Scene *const scene = built_on;
-    if (scene == nullptr)
+    if (!built)
         return;
     report.bodies.reserve(bindings.size());
     for (const std::unique_ptr<bullet_stepper_detail::BodyBinding> &binding : bindings) {
-        if (binding->model >= scene->models.size() || binding->rigid_body_index < 0)
+        if (binding->model >= models.size() || binding->rigid_body_index < 0)
             continue;
-        const ModelInstance &model = scene->models[binding->model];
+        const ModelAsset &model = *models[binding->model].asset;
         const std::size_t index = static_cast<std::size_t>(binding->rigid_body_index);
-        if (index >= model.rigid_bodies().size())
+        if (index >= model.rigid_bodies.size())
             continue;
-        const RigidBody &rb = model.rigid_bodies()[index];
+        const RigidBody &rb = model.rigid_bodies[index];
 
         PhysicsBodyReport entry;
         entry.model = binding->model;
@@ -166,16 +166,16 @@ void BulletPhysicsStepper::Impl::build_body_rows(PhysicsRunReport &report) {
     }
 }
 
-void BulletPhysicsStepper::Impl::build_joint_rows(PhysicsRunReport &report) {
+void BulletPhysicsStepper::Impl::build_joint_rows(const std::vector<PhysicsModelSource> &models,
+                                                  PhysicsRunReport &report) {
     report.joints.clear();
     joint_rows_dirty = false;
-    const Scene *const scene = built_on;
-    if (scene == nullptr)
+    if (!built)
         return;
-    for (std::size_t model_index = 0; model_index < scene->models.size(); ++model_index) {
-        const ModelInstance &model = scene->models[model_index];
-        for (std::size_t index = 0; index < model.joints().size(); ++index) {
-            const Joint &joint = model.joints()[index];
+    for (std::size_t model_index = 0; model_index < models.size(); ++model_index) {
+        const ModelAsset &model = *models[model_index].asset;
+        for (std::size_t index = 0; index < model.joints.size(); ++index) {
+            const Joint &joint = model.joints[index];
             PhysicsJointReport entry;
             entry.model = model_index;
             entry.joint_index = static_cast<int>(index);

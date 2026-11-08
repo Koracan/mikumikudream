@@ -95,7 +95,7 @@ WorldRebuildReason ExportWorldPolicy::rebuild_reason(const PhysicsStepper &stepp
     return reason;
 }
 
-WorldRebuildReason ExportWorldPolicy::apply(PhysicsStepper &stepper, Scene &scene, FrameIndex target,
+WorldRebuildReason ExportWorldPolicy::apply(PhysicsStepper &stepper, FrameIndex target,
                                             std::uint64_t wanted_inputs_digest, bool *tail_rejected) {
     const WorldRebuildReason reason = rebuild_reason(stepper, target, wanted_inputs_digest, tail_rejected);
     if (reason == WorldRebuildReason::None)
@@ -168,7 +168,7 @@ std::uint64_t TimelineSession::wanted_world_inputs_digest() const {
     const SeedPreroll seed = seed_preroll_for(world_policy_.start(), world_profile_);
     seeded.preroll.blend_steps = seed.blend_steps;
     seeded.preroll.hold_steps = seed.hold_steps;
-    return physics_world_digest(resolve_physics_inputs(seeded, request_.substeps), scene_);
+    return physics_world_digest(resolve_physics_inputs(seeded, request_.substeps), physics_model_sources_of(scene_));
 }
 
 PhysicsWorldReadings TimelineSession::world_readings() const {
@@ -190,7 +190,8 @@ bool TimelineSession::the_edit_at_hand_reaches_the_world() {
     //   track, which drives no bone, or something a pose is made of.
     if (owned_stepper_ == nullptr)
         return !touch.scene_camera;
-    return owned_stepper_->does_this_edit_reach_the_world(scene_, poses_, touch, static_cast<FrameIndex>(world_frame_));
+    return owned_stepper_->does_this_edit_reach_the_world(physics_model_sources_of(scene_), poses_, touch,
+                                                          static_cast<FrameIndex>(world_frame_));
 }
 
 WorldRebuildReason TimelineSession::advance_world_policy(FrameIndex seed_frame) {
@@ -198,8 +199,8 @@ WorldRebuildReason TimelineSession::advance_world_policy(FrameIndex seed_frame) 
         return WorldRebuildReason::None;
     apply_world_input_injection(seed_frame);
     apply_seed_preroll();
-    const WorldRebuildReason reason = world_policy_.apply(
-        *owned_stepper_, scene_, seed_frame, wanted_world_inputs_digest(), &cache_.the_world_tail_was_rejected);
+    const WorldRebuildReason reason = world_policy_.apply(*owned_stepper_, seed_frame, wanted_world_inputs_digest(),
+                                                          &cache_.the_world_tail_was_rejected);
     if (reason != WorldRebuildReason::None)
         rebuild_requests_++;
     return reason;
@@ -396,8 +397,9 @@ bool TimelineSession::continue_the_world_one_beat() {
             the_channel_is_behind_the_picture_ = false;
         }
         //   帧号没动、姿态动过的那一拍（拖动、数值输入）：世界按姿态通道里此刻的那一份摆锚，再推这一拍的子步。
-        owned_stepper_->place_the_anchors(scene_, poses_);
-        owned_stepper_->continue_substeps(scene_, poses_, meta_.substeps, meta_.step_seconds);
+        const std::vector<PhysicsModelSource> models = physics_model_sources_of(scene_);
+        owned_stepper_->place_the_anchors(models, poses_);
+        owned_stepper_->continue_substeps(models, poses_, meta_.substeps, meta_.step_seconds);
         advanced = owned_stepper_->last_frame_advanced();
         if (advanced) {
             //   The fast path runs the trip after the physics write-back on the state the last

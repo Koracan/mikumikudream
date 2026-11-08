@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/scene.h"
+#include "core/key_types.h"
 
 #include <LinearMath/btMatrix3x3.h>
 #include <LinearMath/btQuaternion.h>

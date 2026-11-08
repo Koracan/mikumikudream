@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/scene.h"
+#include "core/key_types.h"
 
 #include <string>
 #include <vector>

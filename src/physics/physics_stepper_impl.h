@@ -14,21 +14,25 @@ class BulletPhysicsStepper final : public PhysicsStepper {
     explicit BulletPhysicsStepper(const PhysicsProfile &profile);
     ~BulletPhysicsStepper() override;
 
-    void build_world(Scene &scene, PoseSet &poses, FrameIndex seed_frame) override;
+    void build_world(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
+                     FrameIndex seed_frame) override;
     void request_rebuild(FrameIndex seed_frame, const PhysicsWorldRebuildNote &note) override;
     void reset_world() override;
-    void preroll(Scene &scene, PoseSet &poses) override;
-    void begin_frame(Scene &scene, PoseSet &poses, FrameIndex frame) override;
-    void substep(Scene &scene, PoseSet &poses, const PhysicsStepContext &context) override;
-    void end_frame(Scene &scene, PoseSet &poses, FrameIndex frame) override;
-    void continue_substeps(Scene &scene, PoseSet &poses, int count, double step_seconds) override;
-    void place_the_anchors(const Scene &scene, const PoseSet &poses) override;
-    const PhysicsRunReport &report() const override;
+    void preroll(const std::vector<PhysicsModelSource> &models, const PoseSet &poses) override;
+    void begin_frame(const std::vector<PhysicsModelSource> &models, const PoseSet &poses, FrameIndex frame) override;
+    void substep(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
+                 const PhysicsStepContext &context) override;
+    void end_frame(const std::vector<PhysicsModelSource> &models, PoseSet &poses, FrameIndex frame) override;
+    void continue_substeps(const std::vector<PhysicsModelSource> &models, PoseSet &poses, int count,
+                           double step_seconds) override;
+    void place_the_anchors(const std::vector<PhysicsModelSource> &models, const PoseSet &poses) override;
+    const PhysicsRunReport &report(const std::vector<PhysicsModelSource> &models, const PoseSet &poses) const override;
     PhysicsWorldReadings readings() const override;
     PhysicsReportBuilds report_builds() const override;
-    PhysicsFeasibilitySnapshot feasibility(PhysicsBoxPoint point) const override;
-    bool does_this_edit_reach_the_world(const Scene &scene, const PoseSet &poses, const PhysicsEditTouch &touch,
-                                        FrameIndex world_frame) const override;
+    PhysicsFeasibilitySnapshot feasibility(const std::vector<PhysicsModelSource> &models,
+                                           PhysicsBoxPoint point) const override;
+    bool does_this_edit_reach_the_world(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
+                                        const PhysicsEditTouch &touch, FrameIndex world_frame) const override;
 
     void set_substeps(int substeps) override;
     void set_seed_preroll(int blend_steps, int hold_steps) override;
@@ -43,18 +47,20 @@ class BulletPhysicsStepper final : public PhysicsStepper {
     void current_body_samples(std::vector<PhysicsBodySample> &out) const override;
     PhysicsContactStats contacts() const override;
 
-    void capture_world_snapshot(const Scene &scene, PoseSet &poses, PhysicsWorldSnapshot &out) const override;
-    bool restore_world_snapshot(Scene &scene, PoseSet &poses, const PhysicsWorldSnapshot &snapshot) override;
+    void capture_world_snapshot(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
+                                PhysicsWorldSnapshot &out) const override;
+    bool restore_world_snapshot(PoseSet &poses, const PhysicsWorldSnapshot &snapshot) override;
     bool can_rewind_to(FrameIndex target) const override;
-    FrameIndex restore_nearest_snapshot(Scene &scene, PoseSet &poses, FrameIndex target) override;
+    FrameIndex restore_nearest_snapshot(PoseSet &poses, FrameIndex target) override;
     PhysicsSnapshotReadings snapshot_readings() const override;
     void set_world_snapshots(bool on) override;
 
   private:
-    void perform_rebuild(Scene &scene, PoseSet &poses, FrameIndex seed_frame, const PhysicsWorldRebuildNote &note);
+    void perform_rebuild(const std::vector<PhysicsModelSource> &models, const PoseSet &poses, FrameIndex seed_frame,
+                         const PhysicsWorldRebuildNote &note);
     PhysicsProfile seeded_profile() const;
-    void capture_bone_names(const Scene &scene);
-    void build_bone_report() const;
+    void capture_bone_names(const std::vector<PhysicsModelSource> &models);
+    void build_bone_report(const std::vector<PhysicsModelSource> &models, const PoseSet &poses) const;
     struct Impl;
     std::unique_ptr<Impl> impl_;
     PhysicsProfile profile_;

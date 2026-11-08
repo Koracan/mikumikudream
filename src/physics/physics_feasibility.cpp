@@ -164,14 +164,14 @@ void mmd_rotation_matrix(const Vec3 &euler_rad, double out[9]) {
     mat_mul(tmp, rz, out);
 }
 
-std::uint64_t joint_box_assets_digest(const Scene &scene) {
+std::uint64_t joint_box_assets_digest(const std::vector<PhysicsModelSource> &models) {
     std::uint64_t hash = kPhysicsDigestSeed;
     hash = digest_mix_text(hash, "joint-box-assets");
-    hash = digest_mix_u64(hash, static_cast<std::uint64_t>(scene.models.size()));
-    for (const ModelInstance &model : scene.models) {
-        hash = digest_mix_u64(hash, static_cast<std::uint64_t>(model.joints().size()));
-        hash = digest_mix_u64(hash, static_cast<std::uint64_t>(model.rigid_bodies().size()));
-        for (const Joint &joint : model.joints()) {
+    hash = digest_mix_u64(hash, static_cast<std::uint64_t>(models.size()));
+    for (const PhysicsModelSource &model : models) {
+        hash = digest_mix_u64(hash, static_cast<std::uint64_t>(model.asset->joints.size()));
+        hash = digest_mix_u64(hash, static_cast<std::uint64_t>(model.asset->rigid_bodies.size()));
+        for (const Joint &joint : model.asset->joints) {
             hash = digest_mix_u64(hash, static_cast<std::uint64_t>(joint.rigid_body_a));
             hash = digest_mix_u64(hash, static_cast<std::uint64_t>(joint.rigid_body_b));
             hash = digest_mix_vec3(hash, joint.origin);
@@ -183,7 +183,7 @@ std::uint64_t joint_box_assets_digest(const Scene &scene) {
             hash = digest_mix_text(hash, joint.name);
             hash = digest_mix_text(hash, joint.name_en);
         }
-        for (const RigidBody &body : model.rigid_bodies()) {
+        for (const RigidBody &body : model.asset->rigid_bodies) {
             hash = digest_mix_vec3(hash, body.origin);
             hash = digest_mix_vec3(hash, body.orientation);
             hash = digest_mix_u64(hash, static_cast<std::uint64_t>(static_cast<int>(body.mode)));
@@ -192,21 +192,21 @@ std::uint64_t joint_box_assets_digest(const Scene &scene) {
     return hash;
 }
 
-JointBoxStatic joint_box_static_geometry(const Scene &scene) {
+JointBoxStatic joint_box_static_geometry(const std::vector<PhysicsModelSource> &models) {
     JointBoxStatic geometry;
-    for (std::size_t model_index = 0; model_index < scene.models.size(); ++model_index) {
-        const ModelInstance &model = scene.models[model_index];
-        for (const Joint &joint : model.joints()) {
+    for (std::size_t model_index = 0; model_index < models.size(); ++model_index) {
+        const ModelAsset &model = *models[model_index].asset;
+        for (const Joint &joint : model.joints) {
             const int index_a = joint.rigid_body_a;
             const int index_b = joint.rigid_body_b;
             if (index_a < 0 || index_b < 0 || index_a == index_b)
                 continue;
-            if (static_cast<std::size_t>(index_a) >= model.rigid_bodies().size() ||
-                static_cast<std::size_t>(index_b) >= model.rigid_bodies().size()) {
+            if (static_cast<std::size_t>(index_a) >= model.rigid_bodies.size() ||
+                static_cast<std::size_t>(index_b) >= model.rigid_bodies.size()) {
                 continue;
             }
-            const RigidBody &body_a = model.rigid_bodies()[static_cast<std::size_t>(index_a)];
-            const RigidBody &body_b = model.rigid_bodies()[static_cast<std::size_t>(index_b)];
+            const RigidBody &body_a = model.rigid_bodies[static_cast<std::size_t>(index_a)];
+            const RigidBody &body_b = model.rigid_bodies[static_cast<std::size_t>(index_b)];
             const bool angular_family =
                 body_a.mode == RigidBodyMode::PhysicsAndBone || body_b.mode == RigidBodyMode::PhysicsAndBone;
             const bool translation_family = follows_a_bone(body_a.mode) && follows_a_bone(body_b.mode);
