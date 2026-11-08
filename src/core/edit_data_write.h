@@ -51,6 +51,16 @@ struct ControllerKeyWrite {
 EditData write_a_controller_key(const EditData &old, const ControllerKeyWrite &write, EditDelta *out,
                                 std::size_t *removed = nullptr, std::string *problem = nullptr);
 
+//   A controller track going out because a bone key took its name: one bone has one source, so the track that
+//   carried the same name leaves whole and the delta carries the keys it held. This is a write of its own, not a
+//   flag on a controller key write.
+struct ControllerTrackDrop {
+    std::size_t model = 0;
+    std::string name;
+};
+EditData drop_the_controller_track_named(const EditData &old, const ControllerTrackDrop &write, EditDelta *out,
+                                         std::string *problem = nullptr);
+
 struct IkSwitchWrite {
     std::size_t model = 0;
     std::string bone;

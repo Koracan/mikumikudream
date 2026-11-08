@@ -261,6 +261,33 @@ EditData write_a_controller_key(const EditData &old, const ControllerKeyWrite &w
     return with_a_model(old, slot, the_model_with(*model, the_motion_with_controllers(model->motion(), new_tracks)));
 }
 
+EditData drop_the_controller_track_named(const EditData &old, const ControllerTrackDrop &write, EditDelta *out,
+                                         std::string *problem) {
+    std::size_t slot = 0;
+    const ModelValue *model = nullptr;
+    if (!the_slot_of(old, write.model, &slot, &model, problem))
+        return old;
+    const ControllerTrackValue *held = the_controller_track_named(model->motion(), write.name);
+    if (held == nullptr) {
+        refuse(problem, "controller '" + write.name + "' is not in this model's action, so there is no track to drop");
+        return old;
+    }
+    const ControllerTrackValue gone = *held;
+    if (out != nullptr) {
+        *out = EditDelta{};
+        out->kind = EditDeltaKind::ControllerKeys;
+        out->controller.model = write.model;
+        out->controller.name = write.name;
+        out->controller.had_track = true;
+        out->controller.has_track = false;
+        out->controller.parent_bone_before = gone.parent_bone;
+        out->controller.rest_before = gone.rest;
+        out->controller.keys_before = gone.keyframes.to_a_sequence();
+    }
+    const MotionValue next = the_motion_without_the_controller_track_named(model->motion(), write.name);
+    return with_a_model(old, slot, the_model_with(*model, next));
+}
+
 EditData write_the_motion(const EditData &old, const MotionWrite &write, EditDelta *out, std::string *problem) {
     std::size_t slot = 0;
     const ModelValue *model = nullptr;

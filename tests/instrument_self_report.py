@@ -72,6 +72,7 @@ TAG_KEYWALK = "KEYWALK"
 TAG_BONEKEY = "BONEKEY"
 TAG_KEYEDGE = "KEYEDGE"
 TAG_VALUEDOOR = "VALUEDOOR"
+TAG_CTRLDROP = "CTRLDROP"
 
 VISIBILITY_TOKENS = ("visible", "internal")
 WHEN_TOKENS = ("Always", "WhenEvidenceIsNamed", "WhenAppearanceIsNamed",
@@ -90,7 +91,7 @@ COUNT_CELLS = ("version", "lines", "declarations", "params", "impl", "fk", "writ
                "session_before", "session_after",
                "size", "mismatches", "rehashed", "old_mismatches",
                "keys", "hashed", "copied", "made", "removed", "probes", "order_mismatches", "near_mismatches",
-              "tracks", "at_records")
+              "tracks", "at_records", "bone_tracks", "had_track", "has_track", "keys_before")
 FLAG_CELLS = ("readonly", "required", "ok",
               "advanced", "same_frame", "edit_unchanged", "on_cursor",
               "watch_is_the_picture", "scope_wrote", "scope_one_call", "scope_writing_half", "refusal_agrees",
@@ -132,6 +133,8 @@ ROW_CELLS = {
                   "at_records", "key_frames", "problem"),
     TAG_KEYEDGE: ("case", "first", "last", "mismatches"),
     TAG_VALUEDOOR: ("case", "mismatches", "identity", "again_identity"),
+    TAG_CTRLDROP: ("case", "identity", "old_identity", "again_identity", "unchanged", "tracks", "bone_tracks",
+                   "names", "had_track", "has_track", "keys_before", "problem"),
 }
 
 
@@ -298,6 +301,9 @@ class Reading(object):
 
     def valuedoors(self):
         return self.rows(TAG_VALUEDOOR)
+
+    def ctrldrops(self):
+        return self.rows(TAG_CTRLDROP)
 
     def params(self, operator=None):
         rows = self.rows(TAG_PARAM)
