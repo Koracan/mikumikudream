@@ -11,6 +11,9 @@ What this judges
 三，两头：问在第一帧之前，之前那一侧是 none；问在最后一帧之后，之后那一侧是 none；空的轨三样都是 none。
 四，探点落在 32 叉的分支边界上（31/32/33 这一类）时，回答仍与扫描相同：分支之间那一格"往左找最近的
    祖先、往右找最早的后代"的算术错了，读回来的仍是三个合法的帧号，类型系统看不见。
+五，读键有两道路：把一条轨整条走一遍（`for_each`），与按帧问 `neighbourhood_of`。走一遍得到的那一串
+   与这份键的规范序逐条相同（帧号相同、同帧的记录在同一条位置上），而拿那一串做线性扫描再答同一个问题，
+   与 `neighbourhood_of` 的答案逐条相同。两道路说的是同一件事，这是这一票之后每个读键的人的前提。
 
 为什么编译器与结构保证不了这一条
 --------------------------------
@@ -120,6 +123,39 @@ class TheNeighbourhoodIsTheScan(unittest.TestCase):
         self.assertEqual(row["before_value"], "101",
                          "the record a repeated frame hands out is %s: the canonical order says the one with the"
                          " smallest file_record" % row["before_value"])
+
+    def test_the_walk_and_the_query_say_the_same_thing(self):
+        walks = {row["case"]: row for row in self.reading.keywalks()}
+        cases = set(PROBES)
+        self.assertEqual(set(walks), cases,
+                         "the instrument walked %d of the %d tracks this judge walks: %s"
+                         % (len(walks), len(cases), sorted(cases - set(walks))))
+        for name, row in sorted(walks.items()):
+            self.assertEqual(row["keys"], self.keys_in(name),
+                             "case %r walked %d key(s) where the track carries %d"
+                             % (name, row["keys"], self.keys_in(name)))
+            self.assertEqual(row["order_mismatches"], 0,
+                             "case %r walked its keys in an order that is not the canonical one (%d of them differ)"
+                             % (name, row["order_mismatches"]))
+            self.assertEqual(row["probes"], len(PROBES[name]))
+            self.assertEqual(row["near_mismatches"], 0,
+                             "case %r: a scan over what the walk collected answers %d of the three records"
+                             " differently from neighbourhood_of" % (name, row["near_mismatches"]))
+
+    @staticmethod
+    def keys_in(name):
+        counted = {
+            "empty": 0,
+            "one-key": 1,
+            "zero-to-31": 32,
+            "around-a-branch": 4,
+            "far-apart": 2,
+            "repeated-frame": 5,
+            "100000-keys": 100000,
+        }
+        if name not in counted:
+            raise AssertionError("the judge has no key count for case %r: add it with the case" % name)
+        return counted[name]
 
     def test_the_first_side_is_the_tracks_first_record(self):
         self.assertEqual(frame_of(self.row("zero-to-31", 0)["first"]), 0)

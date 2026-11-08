@@ -68,6 +68,7 @@ TAG_PROJECT = "PROJECT"
 TAG_VECTOR = "VECTOR"
 TAG_KEYMAP = "KEYMAP"
 TAG_KEYNEAR = "KEYNEAR"
+TAG_KEYWALK = "KEYWALK"
 
 VISIBILITY_TOKENS = ("visible", "internal")
 WHEN_TOKENS = ("Always", "WhenEvidenceIsNamed", "WhenAppearanceIsNamed",
@@ -85,7 +86,7 @@ COUNT_CELLS = ("version", "lines", "declarations", "params", "impl", "fk", "writ
                "step", "assemblies", "site_width", "site_height", "width", "height",
                "session_before", "session_after",
                "size", "mismatches", "rehashed", "old_mismatches",
-               "keys", "hashed", "copied", "made", "removed")
+               "keys", "hashed", "copied", "made", "removed", "probes", "order_mismatches", "near_mismatches")
 FLAG_CELLS = ("readonly", "required", "ok",
               "advanced", "same_frame", "edit_unchanged", "on_cursor",
               "watch_is_the_picture", "scope_wrote", "scope_one_call", "scope_writing_half", "refusal_agrees",
@@ -122,6 +123,7 @@ ROW_CELLS = {
                  "other_identity"),
     TAG_KEYNEAR: ("case", "frame", "before", "after", "first", "before_value", "after_value", "first_value",
                   "mismatches"),
+    TAG_KEYWALK: ("case", "keys", "order_mismatches", "probes", "near_mismatches"),
 }
 
 
@@ -276,6 +278,9 @@ class Reading(object):
 
     def keynears(self):
         return self.rows(TAG_KEYNEAR)
+
+    def keywalks(self):
+        return self.rows(TAG_KEYWALK)
 
     def params(self, operator=None):
         rows = self.rows(TAG_PARAM)

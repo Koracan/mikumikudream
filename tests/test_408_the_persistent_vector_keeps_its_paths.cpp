@@ -509,6 +509,15 @@ void keep_near(const std::string &name, mmdm::FrameIndex frame, const KeyMap &ma
     g_lines.push_back(line);
 }
 
+void keep_walk(const std::string &name, std::size_t keys, long long order_mismatches, std::size_t probes,
+               long long near_mismatches) {
+    char line[512];
+    std::snprintf(line, sizeof(line),
+                  "KEYWALK case=%s keys=%zu order_mismatches=%lld probes=%zu near_mismatches=%lld cells=5",
+                  name.c_str(), keys, order_mismatches, probes, near_mismatches);
+    g_lines.push_back(line);
+}
+
 void a_neighbourhood_case(const std::string &name, const std::vector<Keyed> &values,
                           const std::vector<mmdm::FrameIndex> &probes) {
     std::vector<Keyed> canonical = values;
@@ -516,6 +525,34 @@ void a_neighbourhood_case(const std::string &name, const std::vector<Keyed> &val
     const KeyMap map = KeyMap::from_a_sequence(values, by_frame);
     for (mmdm::FrameIndex frame : probes)
         keep_near(name, frame, map, canonical);
+
+    //   The other read road: walk the whole track once and let a scan over what came out answer the same question.
+    std::vector<Keyed> walked;
+    walked.reserve(map.size());
+    map.for_each([&walked](const Keyed &key) { walked.push_back(key); });
+    long long order_mismatches = walked.size() == canonical.size() ? 0 : 1;
+    for (std::size_t i = 0; i < walked.size() && i < canonical.size(); i++) {
+        if (walked[i].frame != canonical[i].frame || walked[i].value != canonical[i].value)
+            order_mismatches++;
+    }
+    long long near_mismatches = 0;
+    for (mmdm::FrameIndex frame : probes) {
+        const NearFacts by_walk = scanned(walked, frame);
+        const mmdm::KeyNeighbourhoodOf<Keyed> asked = map.neighbourhood_of(frame);
+        const Keyed *sides[3][2] = {{asked.at_or_before, by_walk.at_or_before},
+                                    {asked.after, by_walk.after},
+                                    {asked.first, by_walk.first}};
+        for (const auto &side : sides) {
+            const Keyed *taken = side[0];
+            const Keyed *mirror = side[1];
+            if ((taken == nullptr) != (mirror == nullptr)) {
+                near_mismatches++;
+            } else if (taken != nullptr && (taken->frame != mirror->frame || taken->value != mirror->value)) {
+                near_mismatches++;
+            }
+        }
+    }
+    keep_walk(name, walked.size(), order_mismatches, probes.size(), near_mismatches);
 }
 
 void the_neighbourhood() {
