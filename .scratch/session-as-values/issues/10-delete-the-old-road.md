@@ -4,7 +4,7 @@
 
 **Blocked by:** 07, 09
 
-**Status:** done
+**Status:** resolved
 
 - [x] 这张票开工时全树编译通过（若不然，回到对应的批票修）：开工那一棵是 `ddadd2db`，构造与快档 1474/1474 全绿
 - [x] 借条的第二份、会话下转、两半缝、旧的四条入口（常驻拍、flush、刷新控件、口上的监听者）换成 beat_viewport 与 refresh_widgets 之后剩下的空壳、会话上那些"收敛"全删（点名：`refresh_after_edit`、`recompute_the_range`、`write_the_asked_edit` 的收尾、`load_motion_into` 的收尾、`move_the_model` 手清 `derived_.frames`/`derived_.records`；以及 `go_to` 的 `scratch_` 引用、`clear_gesture_override` 的 republish、`drop_the_gesture`——账本批 02 的 B 五行与 E 三行）：点名的那几样都删了（`refresh_after_edit` 与 `recompute_the_range` 那两个门、`recompute_the_numbers` 那一对永远相等的数字、两处收尾、`move_the_model` 的两格手清、`go_to`/`advance` 的 `scratch_`、`clear_gesture_override` 的 republish 与 `drop_the_gesture`、`AppSession::refresh_after_edit` 那条公开的门、`reevaluate_at_the_live_frame`/`reevaluate_after_edit`、`it_may_write` 与 `a_writing_implementation`/`a_call_that_writes_ran`）。第三遍把票面那张表里属于这一票的五行走完了（`inputs.md:293-297`）：`the_world_and_the_cursor_text`（连它读的 `standing_of` 与 `the_frame_is_cached`）、`set_named_frame_checks` 与 `named_frame_checks_`（连它多判的那两条与它们写的两个格子）、`the_load_is_finished_` 与 `finish_the_load`/`check_the_injected_frames`、`inject_world_input_*` 与 `apply_world_input_injection`（连它穿过的那一格 `inject_world_inputs`）、`hand_the_batch_in` 与 `handed_batch_`/`has_handed_batch_`。还差那张表里的 298、299 两行（`the_picture_is_the_one_in_hand` 与 `assemble_the_view` 那一族）：那是画面那一族，归票 22，这一遍没有勾也没有碰。
@@ -102,4 +102,10 @@
 - 那两条自证今天在产品里没有：`同一帧第二次到达必须交出同一份字节`（原来只有 `named_frame_checks_` 打开时才判）与 `缓存交回的必须是这一帧`。前者判据那一侧由 `test_297` 的逐位比对拦，后者由世界重放那一路写的 `cache_mismatch` 与 `test_358` 那一族拦；没有判据去开那个开关，因为开关已经不在。
 - `世界输入只从编辑数据与物理档来` 这一句没有判据：从外面伪造不出来（产品里没有第二条改世界输入的路），由结构保证。它是 `test_379` 名字名单之外的另一半：名单判名字的字节，不判分支在不在。
 - 最可能被推翻的一个决定：把 `violation_` 与 `frame_mismatch` 连同那一族一起删。它们是批 09 表上的删除项，这一遍只是替它收尾（那条分支是它们唯一的写者）；另一种读法是那两条自证该常开、不该连格子一起删 —— 那样产品里会多一格永远为真、只有判据在乎的自证，而这张票要删的正是为判据存在的旋钮。我选删，记在这里。
+
+第三遍（`mig/d10b`，并入 main `c7ef8834`）：账本 293–297 五行全空——`the_world_and_the_cursor_text`（连带 `standing_of`/`FrameStanding`/`the_frame_is_cached`）、`set_named_frame_checks`/`named_frame_checks_`（连带 `frame_mismatch`、`violation_`）、`the_load_is_finished_`/`finish_the_load`/`check_the_injected_frames`、`apply_world_input_injection` 与两个环境变量（连带 `PhysicsStepper::inject_world_inputs` 与 `PhysicsWorldInputSwap`）、`hand_the_batch_in`/`handed_batch_`。`test_379` 的名单 7→9（加上那对旋钮名，臂一支没动）：红 `carries 1 judged switch name hit(s): the switch name MMDM_TIMELINE_WORLD_INPUT_FROM_ENV at offset 4817920`，绿 `not one of the 9 judged switch names is among them`。
+
+**结票口径**：本票的 4 框已完成（第 2 框标的是表里 293–297 五行）；剩下 298、299 两行（"手里那一张画面"那一族）已搬进**票 22**，不留在本票。`批 10` 在清单里仍是 10 行里落 8 行，尾句写明那两行进票 22。
+
+裁定：`violation_` 与 `frame_mismatch` 连带删掉是对的——它们是"永远为真、只有判据在乎"的自证，而这张票要删的正是为判据存在的旋钮。
 
