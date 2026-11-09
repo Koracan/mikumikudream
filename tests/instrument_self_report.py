@@ -98,7 +98,7 @@ COUNT_CELLS = ("version", "lines", "declarations", "params", "impl", "fk", "writ
               "tracks", "at_records", "bone_tracks", "had_track", "has_track", "keys_before")
 FLAG_CELLS = ("required", "ok",
               "advanced", "same_frame", "edit_unchanged", "on_cursor",
-              "watch_is_the_picture", "scope_one_call", "scope_writing_half", "refusal_agrees",
+              "watch_is_the_picture", "scope_one_call", "refusal_agrees",
               "recovered", "same", "unchanged")
 ONE_OF_CELLS = {"visibility": VISIBILITY_TOKENS, "when": WHEN_TOKENS, "kind": KIND_TOKENS}
 ROW_CELLS = {
@@ -119,7 +119,7 @@ ROW_CELLS = {
                "watch_from_root"),
     TAG_RERUN: ("name", "reason", "rewinds", "beats", "world_frame", "host_bodies"),
     TAG_DOOR: ("scene", "listener", "calls", "deepest", "ran", "refused", "unknown", "scope_closed",
-               "scope_calls", "scope_one_call", "scope_writing_half", "implementations",
+               "scope_calls", "scope_one_call", "implementations",
                "status", "refusal_agrees", "depth_after", "recovered", "generation_before",
                "generation_after", "gestures"),
     TAG_PICTURE: ("scenario", "step", "assemblies", "site_width", "site_height", "width", "height", "ok", "file"),

@@ -562,9 +562,9 @@ class AppSession : public mmdm::Session {
     //   落笔与起手势都读它（播放中那两件事各有一条点名拒绝）。
     bool playing() const { return the_project_->playing(); }
     void note_the_playback(bool playing) { the_project_->note_the_playback(playing); }
-    //   播放走一拍：游标与世界往前一格，走到末帧就让播放这一格停下（不绕回、不越界），并且那一拍答 nullptr
+    //   播放走一拍：游标与世界往前一格，走到末帧就让播放这一格停下（不绕回、不越界），并且那一拍答 false
     //   —— 这一拍没有帧可交。钟在窗口手里，走哪一拍由它问，所以末帧这件事只有这一处算。
-    const TimelineFrameSample *the_playback_walks_a_beat();
+    bool the_playback_walks_a_beat();
     std::string state_text() const;
     //   三个显示开关的读法（不进状态那几格）：它是视图里的一格，画与点得中读的是同一份值。
     const cpu_render::DisplayOptions &display_options() const { return timeline_session().view().display(); }

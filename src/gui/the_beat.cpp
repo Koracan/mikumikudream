@@ -97,8 +97,7 @@ OperatorResult run_the_beat_viewport(MainWindow &window, session::AppSession &se
         return out;
     }
     //   这一拍走的那一格：播放时是游标，停着的时候是实时预览的世界。两条都用同一份实现：这次调用。
-    const bool walked =
-        session.playing() ? session.the_playback_walks_a_beat() != nullptr : session.the_world_goes_on_one_beat();
+    const bool walked = session.playing() ? session.the_playback_walks_a_beat() : session.the_world_goes_on_one_beat();
     //   先把窗口上一刻已经排上的事走完（版式、尺寸、上一拍画完的那一下），再按它此刻那一对像素装：
     //   否则这一次装配是照尺寸变之前那一对装的，而读的人手里那一对已经是新的。只走已经排上的那些：定时器与
     //   套接字不在这里面转，于是别人的调用钻不进这一拍，这一拍也钻不进别人的。
