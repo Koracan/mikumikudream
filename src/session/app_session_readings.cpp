@@ -270,7 +270,6 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
     borrow_session_for_operator(kContentDigestOperatorName, timeline_session(), ctx);
     ctx.viewport = site;
     ctx.active_model = current_model().index;
-    ctx.frame = static_cast<FrameIndex>(timeline_session().display_frame());
     ctx.digest_sources = &sources;
 
     OperatorResult result;
@@ -376,7 +375,7 @@ AppOutcome AppSession::switch_physics(bool on, const std::string &action) {
 
 AppOutcome AppSession::set_preview(const std::string &name, const std::string &action) {
     AppOutcome outcome = begin("set_preview", action);
-    const std::string from = preview_;
+    const std::string from = timeline_session().view().preview();
     PreviewSwitchReadings moved;
     std::string problem;
     if (!the_preview_is_now(name, &moved, &problem)) {
@@ -427,11 +426,11 @@ AppOutcome AppSession::set_render_device(const std::string &name, const std::str
 // 可言 —— 那里点名拒绝（说清这一格此刻是什么、以及那个名字），什么都不做。
 AppOutcome AppSession::reset_physics(const std::string &action) {
     AppOutcome outcome = begin("reset_physics", action);
-    if (preview_ != kPreviewRealTime) {
+    const std::string preview = timeline_session().view().preview();
+    if (preview != kPreviewRealTime) {
         outcome.status = "refused";
-        outcome.message = "reset physics: this session is in the '" + preview_ + "' preview and only the '" +
-                          kPreviewRealTime + "' preview has a world that carries its own history - in the '" +
-                          preview_ +
+        outcome.message = "reset physics: this session is in the '" + preview + "' preview and only the '" +
+                          kPreviewRealTime + "' preview has a world that carries its own history - in the '" + preview +
                           "' preview every read that needs the world replays it from the start frame,"
                           " so there is nothing to reseed. Nothing was done (switch with set_preview('" +
                           kPreviewRealTime + "') first).";

@@ -240,7 +240,6 @@ struct OperatorResult {
 
 struct ReadingContext;
 struct InteractionContext;
-struct BoneSelection;
 struct Session;
 class OperatorDoor;
 
@@ -476,8 +475,5 @@ class OperatorDoor {
     OperatorScopeReport the_scope_;
     bool the_one_is_taken_ = false;
 };
-
-InteractionContext context_copy_at_frame(const InteractionContext &base, std::int32_t frame);
-InteractionContext context_copy_with_selection(const InteractionContext &base, const BoneSelection &selection);
 
 }

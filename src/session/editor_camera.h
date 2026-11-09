@@ -73,6 +73,9 @@ struct ViewNavigationEvent {
     bool ctrl = false;
     float x = 0.0f, y = 0.0f;
     int steps = 0;
+    //   指针现场随调用进来：上一个像素与"这条拖拽已经按下了没有"由窗口说，会话不留一格。
+    float last_x = 0.0f, last_y = 0.0f;
+    bool dragged = false;
 };
 
 }

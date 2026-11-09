@@ -23,11 +23,10 @@ struct AppSelectedKey {
 //  看的方式、跑的方式、手里那张画面、手势层数）不在里面；层永远有一份时间线会话，所以"没有项目"不在这里表达。
 class ProjectLayer {
   public:
-    //  层里那几格有三个外面的读者：拾取会话写控制器值时借的那一份会话、叠加层那个显示开关，以及视角附着
-    //  （后两格在机器层，层只拿读者，不留第二份）。
+    //  层里那几格只有一个外面的读者：拾取会话写控制器值时借的那一份会话。叠加层与视角附着住在视图里，
+    //  拾取会话直接读它自己那一份时间线的视图，层不留第二份。
     struct Hosting {
         mmdm::Session &the_operator_session;
-        std::function<bool()> overlay_switch;
     };
 
     ProjectLayer(const Hosting &hosting, std::unique_ptr<TimelineSession> timeline, const GizmoSessionRequest &request);

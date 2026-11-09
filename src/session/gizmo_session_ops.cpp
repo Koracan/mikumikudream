@@ -1080,10 +1080,9 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
     result.edit_has_translation = edit.has_translation;
     result.edit_has_rotation = edit.has_rotation;
 
-    const mmdm::BoneSelection view = selection_view();
-    result.edit = apply_edit_request(timeline(), edit, &view, &timeline().carrier());
+    result.edit = apply_edit_request(timeline(), edit, &timeline().carrier());
     if (result.edit.ok && subject.is_graph_chain) {
-        run_takeover_for(result, subject, op.edit_frame, view);
+        run_takeover_for(result, subject, op.edit_frame);
     } else if (result.edit.ok && subject.is_ik_bone) {
         note("[INFO] gizmo: this key write lands on an IK BONE THE MODEL ITSELF CARRIES ('" + op.edit_bone +
              "'), but this session's graph has no such chain => only the key is written (without a graph this"

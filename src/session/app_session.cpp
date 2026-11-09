@@ -467,7 +467,6 @@ AppSession::RunMode AppSession::the_offscreen_run_mode() {
 void AppSession::take_the_run_mode(const RunMode &mode) {
     profile_choice_ = mode.profile;
     physics_profile_ = mode.on_profile;
-    preview_ = mode.preview;
     render_device_ = mode.render_device;
     the_device_was_asked_ = false;
 }
@@ -489,9 +488,7 @@ const std::string &AppSession::the_render_device() const {
     return render_device_;
 }
 
-ProjectLayer::Hosting AppSession::the_layer_hosting() {
-    return ProjectLayer::Hosting{*this, [this]() { return overlay_; }};
-}
+ProjectLayer::Hosting AppSession::the_layer_hosting() { return ProjectLayer::Hosting{*this}; }
 
 void AppSession::swap_the_project(std::unique_ptr<ProjectLayer> next) {
     //   一份新文档落定：上一份的帧、记名与装配说的是另一个项目，跟着它一起走。换不成的那一路走不到这里，
@@ -535,7 +532,6 @@ bool AppSession::the_preview_is_now(const std::string &name, PreviewSwitchReadin
             *problem = "the session cannot move the world to the '" + name + "' preview:" + switched.problem;
         return false;
     }
-    preview_ = name;
     return true;
 }
 
@@ -649,7 +645,7 @@ AppState AppSession::make_the_state() const {
     state.selected_controller = gizmo().selection().controller;
     state.selected_camera = gizmo().selection().on_the_scene_camera;
     state.view_attached = view_attached();
-    state.preview = preview_;
+    state.preview = timeline_session().view().preview();
     state.current_model = current_model();
     //   它与"装载过什么"无关：一份 0 份模型的会话照样答它。
     state.render_device = the_render_device();
@@ -796,7 +792,6 @@ AppOutcome AppSession::finish(AppOutcome outcome) {
     carried_.help_kind = outcome.help_kind;
     carried_.help_payload = outcome.help_payload;
     carried_.view_nav = outcome.view_nav;
-    outcome.views = views_;
     return outcome;
 }
 void AppSession::note_what_this_call_did(const std::string &command, const mmdm::OperatorResult &answer) {

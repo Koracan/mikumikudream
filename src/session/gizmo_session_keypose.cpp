@@ -192,7 +192,6 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     }
 
     //   一次回车一条事务：组里每根骨各写一个键，撤销栈上只落一条（口在这一次调用两头开合的就是那条事务）。
-    const mmdm::BoneSelection view = selection_view();
     EditOutcome combined;
     bool first = true;
     //   一条事务里骨键与形态键都落下去：一条手势 = 一条撤销项，两个都写进去。
@@ -221,10 +220,10 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
         edit.transform = one.key_space;
         edit.has_translation = true;
         edit.has_rotation = true;
-        const EditOutcome outcome = apply_edit_request(timeline(), edit, &view, &timeline().carrier());
+        const EditOutcome outcome = apply_edit_request(timeline(), edit, &timeline().carrier());
         fold(outcome);
         if (outcome.ok && one.commits_a_candidate && one.subject.is_graph_chain) {
-            run_takeover_for(result, one.subject, op.edit_frame, view);
+            run_takeover_for(result, one.subject, op.edit_frame);
         } else if (outcome.ok && one.commits_a_candidate && one.subject.is_ik_bone) {
             note("[INFO] gizmo: this key write lands on an IK BONE THE MODEL ITSELF CARRIES ('" + one.name +
                  "'), but this session's graph has no such chain => only the key is written (without a graph"

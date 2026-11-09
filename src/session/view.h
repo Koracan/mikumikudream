@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model_asset.h"
+#include "cpu_render/display_options.h"
 #include "eval/gesture_override.h"
 #include "session/editor_camera.h"
 #include "core/merkle.h"
@@ -36,14 +37,31 @@ struct Selection {
     std::string main_morph() const { return morphs.empty() ? std::string() : morphs.back(); }
 };
 
+//   Which of the window's panes are shown. A panel has no scroll position here: that belongs to the window.
+struct AppViewFlags {
+    bool viewport = true;
+    bool timeline = true;
+    bool panels = true;
+    bool console = false;
+};
+
+enum class AppPanel { Viewport, Timeline, Panels, Console };
+const char *app_panel_name(AppPanel panel);
+bool app_panel_from_name(const std::string &name, AppPanel *out);
+std::string app_panel_names_text(const std::string &separator);
+const bool *the_panel_cell(const AppViewFlags *views, AppPanel panel);
+bool *the_panel_cell(AppViewFlags *views, AppPanel panel);
+std::string the_view_flags_text(const AppViewFlags &views);
+
 //   The view: where the cursor stands, what is selected, which candidate pose is in hand, where the preview
-//   starts, whether the viewport looks through the scene camera, and the editor camera. Every field is a value;
-//   the only way to another view is a write door that builds one.
+//   starts, whether the viewport looks through the scene camera, the editor camera, the panels that are shown and
+//   the display switches. Every field is a value; the only way to another view is a write door that builds one.
 class View {
   public:
     View();
     View(FrameIndex cursor, Selection selection, GestureOverride gesture, std::string preview, bool attached,
-         EditorCamera editor_camera);
+         EditorCamera editor_camera, AppViewFlags panels = AppViewFlags(),
+         cpu_render::DisplayOptions display = cpu_render::DisplayOptions(), bool overlay = false);
 
     const Identity &identity() const { return identity_; }
     FrameIndex cursor() const { return cursor_; }
@@ -54,6 +72,9 @@ class View {
     const std::string &preview() const { return preview_; }
     bool attached() const { return attached_; }
     const EditorCamera &editor_camera() const { return editor_camera_; }
+    const AppViewFlags &panels() const { return panels_; }
+    const cpu_render::DisplayOptions &display() const { return display_; }
+    bool overlay() const { return overlay_; }
     //   The projection a reader of one frame's bytes declares: the cells that change what that frame evaluates to.
     //   The cursor is not one of them -- the frame is already the key, so scrubbing back to a frame it has been on
     //   reads the answer that frame already has.
@@ -72,6 +93,9 @@ class View {
     std::string preview_ = kPreviewExport;
     bool attached_ = false;
     EditorCamera editor_camera_;
+    AppViewFlags panels_;
+    cpu_render::DisplayOptions display_;
+    bool overlay_ = false;
     Identity identity_;
     Identity frame_key_;
     Identity picture_key_;

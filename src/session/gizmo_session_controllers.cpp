@@ -299,7 +299,6 @@ GizmoOpResult GizmoSession::key_the_controller(const GizmoOp &op, GizmoOpResult 
         params["rotation"] = quat_plain_text(Vec4{rotation.x, rotation.y, rotation.z, rotation.w});
     InteractionContext ctx(the_operator_session());
     ctx.active_model = model_index();
-    ctx.frame = frame;
     borrow_session_for_operator("set_controller_value", timeline(), ctx);
     OperatorResult answer;
     std::string problem;

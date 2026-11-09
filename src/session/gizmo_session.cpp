@@ -726,13 +726,6 @@ std::string GizmoSession::model_out_of_range_text() const {
            " is out of range: the scene has " + std::to_string(count) + " model instance(s)";
 }
 
-mmdm::BoneSelection GizmoSession::selection_view() const {
-    mmdm::BoneSelection view;
-    view.model = model_index();
-    view.bones = selection().bones;
-    return view;
-}
-
 void GizmoSession::select_morph(const std::string &name, SelectMode mode) {
     timeline().take_the_view(
         write_the_selection(timeline().view(), the_selection_after_a_morph_click(selection(), name, mode)));
@@ -793,17 +786,16 @@ void GizmoSession::refuse_takeover(GizmoOpResult &result, const std::string &why
     note("[WARN] gizmo: " + why);
 }
 
-void GizmoSession::run_takeover_for(GizmoOpResult &result, const TakeoverSubject &subject, int frame,
-                                    const mmdm::BoneSelection &view) {
+void GizmoSession::run_takeover_for(GizmoOpResult &result, const TakeoverSubject &subject, int frame) {
     result.takeover_attempted = true;
     result.takeover_chain = subject.chain_token;
     result.graph_sha_before = timeline().ik_graph_sha256(model_index());
     result.graph_slot_before = timeline().edit_graph_slot();
     IkTakeoverRequest request;
-    request.model = view.model;
+    request.model = model_index();
     request.chain = subject.chain_token;
     request.frame = frame;
-    result.takeover = apply_takeover_request(timeline(), request, &view);
+    result.takeover = apply_takeover_request(timeline(), request);
     result.graph_sha_after = timeline().ik_graph_sha256(model_index());
     result.graph_slot_after = timeline().edit_graph_slot();
     note("[INFO] gizmo: the takeover half bone '" + result.bone_name + "' chain='" + subject.chain_token +

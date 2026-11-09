@@ -170,8 +170,7 @@ void fill_product_evidence(EditOutcome &outcome, const TimelineSession &session,
     outcome.product_sha256 = evidence.sha256;
 }
 
-EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &request,
-                               const mmdm::BoneSelection *selection, const CarrierVerdict *carrier) {
+EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &request, const CarrierVerdict *carrier) {
     EditOutcome outcome;
     outcome.attempted = true;
     outcome.carrier_checked = carrier != nullptr && carrier->checked;
@@ -197,8 +196,6 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
     InteractionContext ctx(session);
     ctx.active_model = request.model;
     borrow_session_for_operator(outcome.operator_name, session, ctx);
-    ctx.frame = static_cast<FrameIndex>(request.frame);
-    ctx.selection = selection;
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
 
@@ -217,7 +214,7 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
 }
 
 EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore &restore,
-                                  const mmdm::BoneSelection *selection, const CarrierVerdict *carrier) {
+                                  const CarrierVerdict *carrier) {
     EditOutcome outcome;
     outcome.attempted = true;
     outcome.operator_name = kEditOperatorRestoreName;
@@ -237,8 +234,6 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
     InteractionContext ctx(session);
     ctx.active_model = restore.model;
     borrow_session_for_operator(outcome.operator_name, session, ctx);
-    ctx.frame = restore.frame;
-    ctx.selection = selection;
     ctx.restore = &restore;
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
@@ -279,7 +274,6 @@ EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRe
     InteractionContext ctx(session);
     ctx.active_model = request.model;
     borrow_session_for_operator(outcome.operator_name, session, ctx);
-    ctx.frame = static_cast<FrameIndex>(request.frame);
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
     OperatorResult result;
@@ -304,7 +298,6 @@ EditOutcome apply_camera_delete_request(TimelineSession &session, int frame) {
 
     InteractionContext ctx(session);
     borrow_session_for_operator(outcome.operator_name, session, ctx);
-    ctx.frame = static_cast<FrameIndex>(frame);
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
     OperatorResult result;
@@ -340,7 +333,6 @@ EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKey
     InteractionContext ctx(session);
     ctx.active_model = restore.model;
     borrow_session_for_operator(outcome.operator_name, session, ctx);
-    ctx.frame = restore.frame;
     //   A restore that is not an edit runs while its own entry is the one being undone: the door still lands the
     //   value, and the session must not record it as a new step.
     ctx.morph_restore = &restore;
@@ -372,7 +364,6 @@ EditOutcome apply_camera_key_request(TimelineSession &session, const CameraKeyRe
 
     InteractionContext ctx(session);
     borrow_session_for_operator(outcome.operator_name, session, ctx);
-    ctx.frame = static_cast<FrameIndex>(request.frame);
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
     OperatorResult result;
@@ -387,16 +378,13 @@ EditOutcome apply_camera_key_request(TimelineSession &session, const CameraKeyRe
     return outcome;
 }
 
-EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverRequest &request,
-                                   const mmdm::BoneSelection *selection) {
+EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverRequest &request) {
     EditOutcome outcome;
     outcome.attempted = true;
     outcome.operator_name = kTakeoverOperatorName;
     InteractionContext ctx(session);
     ctx.active_model = request.model;
     borrow_session_for_operator(outcome.operator_name, session, ctx);
-    ctx.frame = static_cast<FrameIndex>(request.frame);
-    ctx.selection = selection;
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
     Params params;

@@ -360,9 +360,8 @@ class GizmoSession {
 
     //   播放这一格住在会话里：一条手势要在播放中起的时候由这一格回答（会话把那一个读者交给它，它不另存一份）。
     void set_the_playback_runs(std::function<bool()> runs) { playback_runs_ = std::move(runs); }
-    //   叠加层那个显示开关同理：画与点得中读的是同一格，于是这里也只拿一个读者，不留第二份。
-    void set_the_overlay_switch(std::function<bool()> reads) { overlay_on_ = std::move(reads); }
-    bool the_overlay_is_on() const { return overlay_on_ ? overlay_on_() : false; }
+    //   叠加层那个显示开关住在视图里：画与点得中读的是同一格。
+    bool the_overlay_is_on() const { return timeline().view().overlay(); }
 
     GizmoOpResult press(float px, float py, ViewportSite site, SelectMode mode = SelectMode::Replace);
     GizmoOpResult move(float px, float py, ViewportSite site);
@@ -505,9 +504,7 @@ class GizmoSession {
     };
     TakeoverSubject takeover_subject_of(const std::string &bone_name, int frame) const;
     void refuse_takeover(GizmoOpResult &result, const std::string &why);
-    void run_takeover_for(GizmoOpResult &result, const TakeoverSubject &subject, int frame,
-                          const mmdm::BoneSelection &view);
-    mmdm::BoneSelection selection_view() const;
+    void run_takeover_for(GizmoOpResult &result, const TakeoverSubject &subject, int frame);
     //   当前模型那一份实例与那一份求值；没有这一号模型时是 nullptr，读者自己点名拒绝。
     GizmoModel the_model() const;
     const ModelEvaluation *the_model_pose(const std::vector<ModelEvaluation> &poses) const;
@@ -528,8 +525,6 @@ class GizmoSession {
     std::vector<std::string> log_;
     std::size_t timeline_log_seen_ = 0;
     std::function<bool()> playback_runs_;
-    //   叠加层那个显示开关的读者：空 = 这一份会话没有那个开关，于是它按关着算。
-    std::function<bool()> overlay_on_;
     int evaluated_frame_ = -1;
 
     GizmoTransform transform_;

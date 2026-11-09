@@ -34,7 +34,6 @@ class SessionBorrow {
     std::string surface_;
     std::string operator_name_;
     AppSessionDigests digests_;
-    mmdm::BoneSelection selection_;
     std::optional<mmdm::InteractionContext> ticket_;
 };
 

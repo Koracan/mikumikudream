@@ -89,7 +89,6 @@ ArmReading run_arm(const std::string &name, const std::string &preview, const st
         ctx.edit = &session.edit();
         ctx.assets = mmdm::session::model_assets_of(session.edit(), session.assets());
         ctx.active_model = 0;
-        ctx.frame = frame;
         mmdm::BoneKeyEdit key;
         key.model = 0;
         key.bone = session.asset_of(0)->skeleton.bones[static_cast<std::size_t>(host)].name;

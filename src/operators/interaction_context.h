@@ -11,11 +11,6 @@
 
 namespace mmdm {
 
-struct BoneSelection {
-    std::size_t model = 0;
-    std::vector<BoneIndex> bones;
-};
-
 enum class BoneKeyEditKind { Set, Delete };
 
 struct BoneKeyEdit {
@@ -116,8 +111,6 @@ struct ReadingContext {
     PoseSet *poses = nullptr;
     const IkConstraintGraph *ik_graph_read = nullptr;
     std::size_t active_model = 0;
-    FrameIndex frame = 0;
-    const BoneSelection *selection = nullptr;
     const BoneKeyRestore *restore = nullptr;
     const MorphKeyRestore *morph_restore = nullptr;
     DigestSources *digest_sources = nullptr;

@@ -431,7 +431,7 @@ bool TimelineSession::write_the_asked_edit(const TimelineEditKey &key, std::stri
     edit.bone_name = key.bone;
     edit.transform.translate = key.translation;
     edit.has_translation = true;
-    const EditOutcome outcome = apply_edit_request(*this, edit, nullptr, &carrier_);
+    const EditOutcome outcome = apply_edit_request(*this, edit, &carrier_);
     if (!outcome.ok) {
         if (problem != nullptr) {
             *problem = "the key this run was asked to write (bone '" + key.bone + "', frame " +
