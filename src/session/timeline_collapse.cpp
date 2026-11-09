@@ -253,7 +253,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
             sampled.resize(model);
             sampler.sample(frame, sampled);
             samples.emplace(frame, std::move(sampled));
-            evaluator.evaluate(probe_models, poses, frame);
+            evaluator.evaluate(probe_models, poses, frame, GestureOverride{});
             if (evaluator.results().empty() || evaluator.results().front().bones.size() != skeleton.bones.size()) {
                 return fail("collapse_controllers: the evaluator did not produce one world transform per bone for"
                             " frame " +
@@ -275,7 +275,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
     PoseSet scratch_poses;
     const auto evaluate_scratch = [&](FrameIndex frame, std::vector<BonePose> &out, std::string &why) {
         const std::vector<EvaluationModelSource> scratch_models = evaluation_model_sources_of(probe.value(), assets_);
-        scratch_evaluator.evaluate(scratch_models, scratch_poses, frame);
+        scratch_evaluator.evaluate(scratch_models, scratch_poses, frame, GestureOverride{});
         if (scratch_evaluator.results().empty() ||
             scratch_evaluator.results().front().bones.size() != skeleton.bones.size()) {
             why = "the evaluator did not produce one world transform per bone for frame " +

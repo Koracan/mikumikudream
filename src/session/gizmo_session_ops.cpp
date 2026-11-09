@@ -1,4 +1,6 @@
 #include "session/gizmo_session.h"
+
+#include "session/view_write.h"
 #include "core/env.h"
 
 #include "eval/ik_apply.h"
@@ -53,7 +55,8 @@ GizmoOpResult GizmoSession::press(float px, float py, ViewportSite site, SelectM
     result.gaze_inside = gaze.inside && gizmo_drawn;
     if (result.gaze_inside) {
         if (drag_armed_) {
-            selection_.apply_camera(mode);
+            timeline().take_the_view(
+                write_the_selection(timeline().view(), the_selection_after_a_camera_click(selection(), mode)));
             if (!begin_camera_drag(drag_spec_, ray, &result))
                 return result;
             result.ok = true;
@@ -63,7 +66,8 @@ GizmoOpResult GizmoSession::press(float px, float py, ViewportSite site, SelectM
             result.marker_reach = gaze.radius;
             return result;
         }
-        selection_.apply_camera(mode);
+        timeline().take_the_view(
+            write_the_selection(timeline().view(), the_selection_after_a_camera_click(selection(), mode)));
         result.ok = true;
         result.picked = true;
         result.picked_camera = true;
@@ -75,9 +79,8 @@ GizmoOpResult GizmoSession::press(float px, float py, ViewportSite site, SelectM
     if (timeline().models() == 0) {
         //   场景里一份模型都没有：视口里没有可点的标记，于是这一下落在空白处（相机那个圆点已经在上头判过了）。
         if (mode != SelectMode::Add) {
-            selection_.bones.clear();
-            selection_.controller.clear();
-            selection_.camera = false;
+            timeline().take_the_view(
+                write_the_selection(timeline().view(), the_selection_without_its_marks(selection())));
         }
         result.ok = true;
         return result;
@@ -108,20 +111,20 @@ GizmoOpResult GizmoSession::press(float px, float py, ViewportSite site, SelectM
         return result;
     }
     if (pick.decision.hit && !pick.decision.controller.empty()) {
-        selection_.apply_controller(pick.decision.controller, mode);
+        timeline().take_the_view(write_the_selection(
+            timeline().view(), the_selection_after_a_controller_click(selection(), pick.decision.controller, mode)));
     } else if (pick.decision.hit) {
-        selection_.apply(pick.decision.bone, mode);
+        timeline().take_the_view(write_the_selection(
+            timeline().view(), the_selection_after_a_bone_click(selection(), pick.decision.bone, mode)));
     } else if (mode != SelectMode::Add) {
         //   点空白取消选择；Ctrl 那一次按空什么都不改（凑到一半按丢了不该把整组丢掉）。
-        selection_.bones.clear();
-        selection_.controller.clear();
-        selection_.camera = false;
+        timeline().take_the_view(write_the_selection(timeline().view(), the_selection_without_its_marks(selection())));
     }
     result.ok = true;
     if (!drag_armed_)
         return result;
 
-    if (selection_.empty()) {
+    if (selection().empty()) {
         result.ok = false;
         result.error = "[FAIL] gizmo: pixel (" + float_text(px) + ", " + float_text(py) + ") has no pickable bone (" +
                        std::to_string(pick.pickable_count) + " candidates, " + std::to_string(pick.hit_count) +
@@ -129,7 +132,7 @@ GizmoOpResult GizmoSession::press(float px, float py, ViewportSite site, SelectM
         return result;
     }
 
-    if (!selection_.bones.empty()) {
+    if (!selection().bones.empty()) {
         if (!begin_drag(drag_spec_, ray, &result)) {
             result.ok = false;
             return result;
@@ -159,7 +162,7 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
     if (!the_gesture_may_begin(*result))
         return false;
     drags_the_camera_ = false;
-    if (selection_.bones.empty()) {
+    if (selection().bones.empty()) {
         result->error = "[FAIL] gizmo: no bone is selected at begin_drag (the state machine is out of step)";
         return false;
     }
@@ -175,7 +178,7 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
         return false;
     }
     const ModelEvaluation &eval = *evaluated;
-    const int selected = selection_.main();
+    const int selected = selection().main_bone();
     const DeformSkeleton &skeleton = model.asset->skeleton;
     const bool the_gesture_rotates = gizmo_handle_is_rotate(spec.handle);
     drag_spec_ = spec;
@@ -214,7 +217,7 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
     //   一次拖拽对选中的全部骨生效：每根骨在按下那一刻记下它自己的键空间起点与父骨世界旋转
     //   （父骨那一格整条手势不变，与一根骨的拖拽同一个口径）。骨自己说这一门手势对它不成立的那几根
     //   不在这组里：它们的姿态就是它们自己的键，留下不写不会有第二个来源。
-    for (BoneIndex bone : selection_.bones) {
+    for (BoneIndex bone : selection().bones) {
         if (bone < 0 || static_cast<std::size_t>(bone) >= eval.bones.size() ||
             static_cast<std::size_t>(bone) >= skeleton.bones.size()) {
             continue;
@@ -319,17 +322,17 @@ bool GizmoSession::hit_request(GizmoHandleMode mode, GizmoHitRequest *out, std::
     request.width = site_.width;
     request.height = site_.height;
     request.mode = mode;
-    if (selection_.empty()) {
+    if (selection().empty()) {
         *error =
             "[FAIL] gizmo hit: no bone is selected yet - the origin of the handle is the world position of that bone,"
             " pick/select a bone first and only then grab a handle (without a bone there is no which-one-was-clicked)";
         return false;
     }
-    if (!selection_.controller.empty()) {
+    if (!selection().controller.empty()) {
         //   控制器上的手柄：支点是它这一帧的世界位置，局部空间是它捕获在其中的那根父骨。
         Vec3 pivot;
-        if (!controller_position(selection_.controller, &pivot)) {
-            *error = "[FAIL] gizmo hit: the selected controller '" + selection_.controller +
+        if (!controller_position(selection().controller, &pivot)) {
+            *error = "[FAIL] gizmo hit: the selected controller '" + selection().controller +
                      "' has no position on this frame";
             return false;
         }
@@ -346,7 +349,7 @@ bool GizmoSession::hit_request(GizmoHandleMode mode, GizmoHitRequest *out, std::
         *error = model_out_of_range_text();
         return false;
     }
-    const int selected = selection_.main();
+    const int selected = selection().main_bone();
     const DeformSkeleton &skeleton = model.asset->skeleton;
     if (static_cast<std::size_t>(selected) >= evaluated->bones.size() ||
         static_cast<std::size_t>(selected) >= skeleton.bones.size()) {
@@ -399,7 +402,7 @@ GizmoHandleHit GizmoSession::hit_test(float px, float py, GizmoHandleMode mode, 
     const GizmoHandleHit hit = gizmo_hit_handle(request, px, py);
     if (!hit.ok)
         return fail(hit);
-    const int selected = selection_.main();
+    const int selected = selection().main_bone();
     const GizmoModel model = the_model();
     const std::string bone_name = model.asset != nullptr && selected >= 0 &&
                                           static_cast<std::size_t>(selected) < model.asset->skeleton.bones.size()
@@ -438,7 +441,7 @@ GizmoOpResult GizmoSession::press_grab(float px, float py, ViewportSite site) {
         return result;
     }
     result.ray = ray;
-    if (!selection_.empty()) {
+    if (!selection().empty()) {
         const GizmoHandleHit hit = hit_test(px, py, grab_mode_, site_, &error);
         result.handle_hit = hit;
         if (!hit.ok || !hit.error.empty()) {
@@ -448,14 +451,14 @@ GizmoOpResult GizmoSession::press_grab(float px, float py, ViewportSite site) {
         if (hit.hit) {
             GizmoDragSpec spec = grab_spec_;
             spec.handle = hit.handle;
-            if (!selection_.controller.empty()) {
-                result.controller = selection_.controller;
+            if (!selection().controller.empty()) {
+                result.controller = selection().controller;
                 if (!begin_controller_drag(spec, ray, &result))
                     return result;
                 result.ok = true;
                 return result;
             }
-            const int selected = selection_.main();
+            const int selected = selection().main_bone();
             result.bone = selected;
             const GizmoModel model = the_model();
             if (model.asset != nullptr && static_cast<std::size_t>(selected) < model.asset->skeleton.bones.size())
@@ -478,7 +481,7 @@ GizmoOpResult GizmoSession::press_pointer(float px, float py, ViewportSite site,
     land_on_the_displayed_frame();
     if (drag_armed_) // 调用者已经点名了这次拖拽（探针的 drag op、脚本那一路）：照它说的拖
         return press(px, py, site_, mode);
-    if (!selection_.empty()) {
+    if (!selection().empty()) {
         std::string why;
         const GizmoHandleHit hit = hit_test(px, py, grab_mode_, site_, &why);
         if (hit.ok && hit.hit) {
@@ -515,26 +518,26 @@ GizmoOpResult GizmoSession::begin_modal(GizmoHandleMode mode, const GizmoDragSpe
         return result;
     }
     result.ray = ray;
-    if (selection_.empty()) {
+    if (selection().empty()) {
         result.error =
             "[FAIL] gizmo: no bone is selected yet - a grab writes the pose of the bone that is selected (click one"
             " first; the handles are drawn over it)";
         return result;
     }
-    if (selection_.camera && selection_.bones.empty() && selection_.controller.empty()) {
+    if (selection().on_the_scene_camera && selection().bones.empty() && selection().controller.empty()) {
         if (!begin_camera_drag(spec, ray, &result))
             return result;
         result.ok = true;
         return result;
     }
-    if (!selection_.controller.empty()) {
-        result.controller = selection_.controller;
+    if (!selection().controller.empty()) {
+        result.controller = selection().controller;
         if (!begin_controller_drag(spec, ray, &result))
             return result;
         result.ok = true;
         return result;
     }
-    result.bone = selection_.main();
+    result.bone = selection().main_bone();
     const GizmoModel model = the_model();
     if (model.asset != nullptr) {
         if (result.bone >= 0 && static_cast<std::size_t>(result.bone) < model.asset->skeleton.bones.size())
@@ -565,7 +568,7 @@ GizmoOpResult GizmoSession::cancel_drag() {
     candidate_seed_bone_ = -1;
     candidate_seed_pose_sha256_.clear();
     candidate_seed_bone_world_.clear();
-    result.controller = selection_.controller;
+    result.controller = selection().controller;
     //   取消丢掉候选姿态（拖拽还在也好、松手之后还握着也好）：画面回到编辑数据的那一份。
     timeline().clear_gesture_override();
     result.ok = true;
@@ -675,14 +678,14 @@ bool GizmoSession::hold_the_candidate_pose(GizmoOpResult &result) {
     const bool rotates = gizmo_handle_is_rotate(drag_spec_.handle);
     if (drags_a_controller_)
         return hold_the_controller_candidate();
-    if (selection_.bones.empty()) {
+    if (selection().bones.empty()) {
         result.ok = false;
         result.error =
             "[FAIL] gizmo: this drag frame has no bone selected - a candidate pose belongs to the selected group";
         return false;
     }
-    GestureOverride candidate;
-    candidate.model = model_index();
+    GestureOverride candidate =
+        GestureOverride{}.placed_on(static_cast<FrameIndex>(request_.frame), selection().model_identity);
     for (const GizmoBoneKey &one : gesture_group_) {
         GestureOverrideBone entry;
         entry.bone = static_cast<BoneIndex>(one.bone);
@@ -744,9 +747,9 @@ GizmoOpResult GizmoSession::release(ViewportSite site) {
     result.group = gesture_group_;
     result.bone = selected_bone();
     result.bone_name = selected_bone_name();
-    result.controller = selection_.controller;
-    if (!selection_.controller.empty())
-        result.bone_name = selection_.controller;
+    result.controller = selection().controller;
+    if (!selection().controller.empty())
+        result.bone_name = selection().controller;
     result.frame = request_.frame;
     result.amount = move_amount_;
     result.snapped = move_snapped_;
@@ -814,16 +817,21 @@ GizmoOpResult GizmoSession::run_op_inner(const GizmoOp &op, int index) {
                            std::to_string(skeleton.bones.size()) + " bones)";
             return result;
         }
-        const std::size_t was = selection_.model;
-        selection_.model = model;
-        selection_.apply(static_cast<BoneIndex>(op.bone), op.select_mode);
+        const std::size_t was = model_index();
+        const int identity = timeline().edit().model_at(model)->model_identity();
+        //   换模型就是换选择（骨只在一份模型里有名字）；同一个模型上再选一根只是把它并进那一组。
+        const Selection standing =
+            selection().model_identity == identity ? selection() : the_selection_on_the_model(selection(), identity);
+        const Selection landing =
+            the_selection_after_a_bone_click(standing, static_cast<BoneIndex>(op.bone), op.select_mode);
+        timeline().take_the_view(write_the_selection(timeline().view(), landing));
         if (was != model) {
             //   当前模型换了一份：时间轴那几格派生量跟着它重算（动作末尾、真实最大键帧、游标落在新的 live range 里）。
             //   图不在这里装：文档里没有图时，读图的那几处按需从这一份模型派生。
             timeline().follow_the_current_model(model);
         }
         result.ok = true;
-        result.bone = selection_.main();
+        result.bone = selection().main_bone();
         result.bone_name = skeleton.bones[static_cast<std::size_t>(op.bone)].name;
         return result;
     }
@@ -939,7 +947,7 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
     const UndoOutcome outcome = redo ? timeline().redo(model_index()) : timeline().undo(model_index());
     const std::size_t models_after = timeline().models();
     //   这一步可能让场景里的模型数变了（撤销一次追加）：当前模型那一格跟着落到这步之后还在的那一份上。
-    if (outcome.ok && (models_after != models_before || selection_.model >= models_after))
+    if (outcome.ok && (models_after != models_before || model_index() >= models_after))
         stand_on_the_model(outcome.landed_model);
     result.undo_attempted = outcome.attempted;
     result.undo_ok = outcome.ok;
@@ -1044,7 +1052,7 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
     }
     result.bone = static_cast<int>(bone);
     result.bone_name = op.edit_bone;
-    selection_.bones.assign(1, bone);
+    timeline().take_the_view(write_the_selection(timeline().view(), the_selection_with_one_bone(selection(), bone)));
 
     result.pose_before_sha256 = pose_digest_at(op.edit_frame, result.bone, &result.bone_world_before);
     capture_upload_before(result);
@@ -1146,10 +1154,10 @@ GizmoPoseFields GizmoSession::pose_fields(int bone, int frame, std::string *erro
 }
 
 std::string GizmoSession::selected_bone_name() const {
-    if (selection_.bones.empty())
+    if (selection().bones.empty())
         return std::string();
     const GizmoModel model = the_model();
-    const int bone = selection_.main();
+    const int bone = selection().main_bone();
     if (model.asset == nullptr || bone < 0 || static_cast<std::size_t>(bone) >= model.asset->skeleton.bones.size()) {
         return std::string();
     }
@@ -1157,20 +1165,22 @@ std::string GizmoSession::selected_bone_name() const {
 }
 
 void GizmoSession::clear_selection() {
-    const std::size_t model = selection_.model;
-    selection_ = GizmoSelection{};
-    selection_.model = model;
+    timeline().take_the_view(write_the_selection(timeline().view(), the_selection_cleared(selection())));
 }
 
 void GizmoSession::stand_on_the_model(std::size_t model) {
-    selection_ = GizmoSelection{};
-    selection_.model = model;
+    const ModelValue *value = timeline().edit().model_at(model);
+    if (value == nullptr)
+        return;
+    timeline().take_the_view(
+        write_the_selection(timeline().view(), the_selection_on_the_model(selection(), value->model_identity())));
 }
 
 void GizmoSession::select_controller(const std::string &name, SelectMode mode) {
     if (name.empty())
         return;
-    selection_.apply_controller(name, mode);
+    timeline().take_the_view(
+        write_the_selection(timeline().view(), the_selection_after_a_controller_click(selection(), name, mode)));
 }
 
 GizmoOpResult GizmoSession::run_hit_op(const GizmoOp &op, int index) {

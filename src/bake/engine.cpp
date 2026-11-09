@@ -289,7 +289,9 @@ EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, In
     config.start_frame = static_cast<FrameIndex>(start);
     config.inputs = inputs;
     const std::vector<EvaluationModelSource> models = {{&asset, &motion, transform}};
-    config.drive_frame = [&evaluator, &poses, &models](FrameIndex frame) { evaluator.evaluate(models, poses, frame); };
+    config.drive_frame = [&evaluator, &poses, &models](FrameIndex frame) {
+        evaluator.evaluate(models, poses, frame, GestureOverride{});
+    };
     config.on_frame_end = [&](FrameIndex frame, int, double) {
         if (report_progress) {
             report_operator_progress(static_cast<long long>(frame) - start + 1, total_frames);

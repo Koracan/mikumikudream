@@ -63,11 +63,8 @@ bool AppSession::resident_world_beat() {
 }
 
 bool AppPictureVersion::the_same_version(const AppPictureVersion &other) const {
-    return request.frame == other.request.frame && request.overlay == other.request.overlay &&
-           request.selected_model == other.request.selected_model &&
-           request.selected_bones == other.request.selected_bones && request.main_bone == other.request.main_bone &&
-           request.camera_selected == other.request.camera_selected && pose == other.pose &&
-           world_steps == other.world_steps && edit == other.edit && camera == other.camera;
+    return view == other.view && overlay == other.overlay && pose == other.pose && world_steps == other.world_steps &&
+           edit == other.edit && camera == other.camera;
 }
 
 SessionSceneRequest AppSession::the_picture_request() const {
@@ -75,20 +72,21 @@ SessionSceneRequest AppSession::the_picture_request() const {
     request.frame = timeline_session().display_frame();
     //   叠加层读会话自己那几格：开关是会话的，整组选中与主选中是拾取用的那一份（同一个骨架的号）。
     request.overlay = overlay_;
-    request.selected_model = gizmo().selection().model;
+    request.selected_model = gizmo().model_index();
     request.selected_bones.assign(gizmo().selected_bones().begin(), gizmo().selected_bones().end());
     request.main_bone = gizmo().selected_bone();
-    request.camera_selected = gizmo().selection().camera;
+    request.camera_selected = gizmo().selection().on_the_scene_camera;
     return request;
 }
 
 AppPictureVersion AppSession::the_picture_version(float aspect) const {
     AppPictureVersion version;
-    version.request = the_picture_request();
+    version.view = timeline_session().view().picture_key();
+    version.overlay = overlay_;
     version.pose = timeline_session().evaluator().pose_serial();
     version.world_steps = timeline_session().world_steps();
     version.edit = timeline_session().edit().identity();
-    version.camera = timeline_session().camera_matrix_sha256(static_cast<FrameIndex>(version.request.frame), aspect);
+    version.camera = timeline_session().camera_matrix_sha256(timeline_session().view().cursor(), aspect);
     return version;
 }
 
@@ -487,7 +485,7 @@ AppOutcome AppSession::navigate_view(const ViewNavigationEvent &event, ViewportS
 AppOutcome AppSession::apply_the_view_gesture(AppOutcome outcome, EditorCameraGesture gesture, float dx, float dy,
                                               int steps, ViewportSite site, const std::string &phase,
                                               const std::string &button) {
-    if (view_attached_)
+    if (timeline_session().the_view_is_attached())
         return hold_the_scene_camera(std::move(outcome), gesture, dx, dy, steps, site);
     EditorCamera editor = editor_camera_seeded();
     EditorCameraStep step;
@@ -597,7 +595,7 @@ AppOutcome AppSession::note_bone_pixel(int bone, ViewportSite site, const std::s
 
 AppCameraFraming AppSession::camera_framing() const {
     AppCameraFraming out;
-    out.selected = gizmo().selection().camera;
+    out.selected = gizmo().selection().on_the_scene_camera;
     const int displayed = timeline_session().display_frame();
     out.frame = displayed >= 0 ? displayed : timeline_session().meta().start_frame;
     const SceneCamera scene = timeline_session().scene_camera_only(static_cast<FrameIndex>(out.frame));
@@ -612,7 +610,7 @@ AppCameraFraming AppSession::camera_framing() const {
 
 AppCameraGizmo AppSession::camera_gizmo(ViewportSite site) const {
     AppCameraGizmo out;
-    out.selected = gizmo().selection().camera;
+    out.selected = gizmo().selection().on_the_scene_camera;
     const int displayed = timeline_session().display_frame();
     out.frame = displayed >= 0 ? displayed : timeline_session().meta().start_frame;
     const FrameIndex frame = static_cast<FrameIndex>(out.frame);
@@ -630,7 +628,8 @@ AppCameraGizmo AppSession::camera_gizmo(ViewportSite site) const {
         return out;
     }
     out.drawn = camera_gizmo_of(scene.camera, site.aspect(), out.selected).drawn &&
-                the_camera_gizmo_is_drawn(timeline_session().editor_camera(), view_attached_, overlay_);
+                the_camera_gizmo_is_drawn(timeline_session().editor_camera(), timeline_session().the_view_is_attached(),
+                                          overlay_);
     std::string error;
     if (!camera_gaze_pixel(timeline_session().camera_at(frame).camera, scene.camera.look_at, site.width, site.height,
                            &out.pixel, &error)) {
@@ -648,7 +647,7 @@ AppViewCamera AppSession::view_camera(ViewportSite site) const {
     view.frame = timeline_session().display_frame();
     const EditorCamera &editor = timeline_session().editor_camera();
     view.editor_camera = editor.active;
-    view.view_attached = view_attached_;
+    view.view_attached = timeline_session().the_view_is_attached();
     view.pivot = editor.pivot;
     view.yaw = editor.yaw;
     view.pitch = editor.pitch;
@@ -739,11 +738,15 @@ AppOutcome AppSession::move_view(EditorCameraGesture gesture, float dx, float dy
     return orbit_view(dx, dy, site, action);
 }
 
-bool AppSession::view_attached() const { return view_attached_; }
+bool AppSession::view_attached() const { return timeline_session().the_view_is_attached(); }
+
+bool AppSession::the_way_of_looking() const {
+    return the_project_ != nullptr && the_project_->timeline().the_view_is_attached();
+}
 
 AppOutcome AppSession::attach_view(bool wanted, bool named, const std::string &action) {
     AppOutcome outcome = begin("attach_view", action);
-    const bool was = view_attached_;
+    const bool was = timeline_session().the_view_is_attached();
     const bool now = named ? wanted : !was;
     if (now == was) {
         outcome.ok = true;
@@ -752,7 +755,7 @@ AppOutcome AppSession::attach_view(bool wanted, bool named, const std::string &a
                           " - nothing changed (attached=" + (now ? "true" : "false") + ")";
         return finish(std::move(outcome));
     }
-    view_attached_ = now;
+    timeline_session().set_the_view_attachment(now);
     if (!now)
         timeline_session().hand_the_view_back_to_the_editor_camera();
     outcome.ok = true;

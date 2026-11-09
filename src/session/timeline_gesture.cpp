@@ -1,5 +1,7 @@
 #include "session/timeline.h"
 
+#include "session/view_write.h"
+
 namespace mmdm {
 namespace session {
 
@@ -23,7 +25,8 @@ void TimelineSession::run_the_ik_half(FrameIndex frame) {
         const MotionValue *motion = edit_.motion_of(i);
         if (asset == nullptr || motion == nullptr)
             continue;
-        const IkApplyReadings one = apply_controller_ik(*graph, i, *asset, *motion, frame, gesture_, poses[i], sampler);
+        const IkApplyReadings one =
+            apply_controller_ik(*graph, i, *asset, *motion, frame, view_.gesture(), poses[i], sampler);
         if (!one.ran)
             continue;
         ik_half_totals_.pose_copies += static_cast<long long>(one.pose_copies);
@@ -49,29 +52,24 @@ void TimelineSession::run_the_ik_half(FrameIndex frame) {
     }
 }
 
-void TimelineSession::put_the_gesture(const GestureOverride &candidate) {
-    gesture_ = candidate;
-    gesture_version_++;
-    if (evaluator_ != nullptr)
-        evaluator_->set_gesture_override(gesture_);
+//   The candidate's only write point: the new value is built from the old view and lands in one place.
+void TimelineSession::set_gesture_override(const GestureOverride &candidate) {
+    take_the_view(write_the_gesture(view_, candidate));
 }
-
-void TimelineSession::set_gesture_override(const GestureOverride &candidate) { put_the_gesture(candidate); }
 
 //   游标的唯一落点，也是"一次换帧对一条手势覆盖做了什么"的唯一判词。放在这里而不是各调用点一个，
 //   是因为换帧的入口不止一个（移动帧的算子、播放那一格、读与装配），而候选姿态的生命周期只有一条：
 //   游标一动，候选姿态就不再是那个位置的姿态。
 void TimelineSession::stand_on(FrameIndex frame) {
-    const bool moved = display_frame_ != static_cast<int>(frame);
-    display_frame_ = frame;
-    if (moved)
-        drop_the_gesture();
+    if (view_.cursor() == frame)
+        return;
+    take_the_view(write_the_gesture(write_the_cursor(view_, frame), GestureOverride{}));
 }
 
 void TimelineSession::drop_the_gesture() {
-    if (!gesture_.holds())
+    if (!view_.gesture().holds())
         return;
-    put_the_gesture(GestureOverride{});
+    take_the_view(write_the_gesture(view_, GestureOverride{}));
 }
 
 bool TimelineSession::republish_the_frame(FrameIndex frame) {
@@ -85,8 +83,8 @@ bool TimelineSession::republish_the_frame(FrameIndex frame) {
     //   候选姿态变过的那一趟（含被丢掉的那一次）只记下"画面换过、通道还没跟上"：通道在下一拍摆锚之前才前进。
     //   世界只在拍上读通道，若每一帧都把它推前，写回那一份"属于哪份姿态"就一帧一帧跟着走，拍与拍之间那几条
     //   拖动帧的增量会被吃掉（只剩最后一条）。版本号要在盖章之前取，盖完这两格就相等了。
-    const bool the_candidate_moved = gesture_version_ != resident_gesture_version_;
-    evaluator_->republish_after_physics(evaluation_model_sources_of(edit_, assets_), poses_, frame,
+    const bool the_candidate_moved = resident_frame_key_ != view_.frame_key();
+    evaluator_->republish_after_physics(evaluation_model_sources_of(edit_, assets_), poses_, frame, view_.gesture(),
                                         the_models_whose_pose_moved(frame));
     run_the_ik_half(frame);
     if (the_candidate_moved)
@@ -96,11 +94,11 @@ bool TimelineSession::republish_the_frame(FrameIndex frame) {
 }
 
 void TimelineSession::clear_gesture_override() {
-    if (!gesture_.holds())
+    if (!view_.gesture().holds())
         return;
     drop_the_gesture();
     //   取消与切选择之后画面不能停在候选姿态上：这一帧回到编辑数据的那一份。
-    republish_the_frame(static_cast<FrameIndex>(display_frame_));
+    republish_the_frame(view_.cursor());
 }
 
 bool TimelineSession::beat_the_gesture(FrameIndex frame, std::string *problem) {
@@ -113,21 +111,21 @@ bool TimelineSession::beat_the_gesture(FrameIndex frame, std::string *problem) {
         return fail(
             "[FAIL] timeline: a drag frame asks to evaluate a session that holds no model (open a model first) - the"
             " candidate pose has nothing to be solved on");
-    if (!gesture_.holds())
+    if (!view_.gesture().holds())
         return fail(
             "[FAIL] timeline: a drag frame asks to evaluate without a candidate pose held (the state machine that"
             " drives the drag is out of step: it must hold one before it asks for a frame)");
-    if (display_frame_ != static_cast<int>(frame))
+    if (view_.cursor() != frame)
         return fail("[FAIL] timeline: a drag frame asks for frame " + std::to_string(frame) +
                     " while the session stands at " +
-                    (display_frame_ < 0 ? std::string("no frame") : ("frame " + std::to_string(display_frame_))) +
+                    (view_.cursor() < 0 ? std::string("no frame") : ("frame " + std::to_string(view_.cursor()))) +
                     " - a candidate pose belongs to the frame the drag runs on");
     if (republish_the_frame(frame))
         return true;
     go_to(frame);
     if (!last_error_.empty())
         return fail(last_error_);
-    resident_gesture_version_ = gesture_version_;
+    resident_frame_key_ = view_.frame_key();
     return true;
 }
 

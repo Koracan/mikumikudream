@@ -16,6 +16,7 @@
 #include "session/scene_camera.h"
 #include "eval/ik_constraint_graph.h"
 #include "session/undo.h"
+#include "session/view.h"
 #include "session/project_file.h"
 #include "session/model_assets.h"
 #include "session/model_usage_cells.h"
@@ -46,6 +47,9 @@ enum class WorldStartPoint {
 };
 
 bool world_start_point_for(const std::string &preview, WorldStartPoint *out);
+
+//   The preview cell a view carries, read as the point the world starts from.
+WorldStartPoint the_world_start_of(const std::string &preview);
 
 std::string world_start_point_text(WorldStartPoint point);
 
@@ -570,7 +574,7 @@ class TimelineSession : public mmdm::Session {
     long long session_sequence() const { return session_sequence_; }
     long long session_generation() const override { return session_sequence_; }
 
-    std::string preview_text() const { return world_start_point_text(world_policy_.start()); }
+    std::string preview_text() const { return view_.preview(); }
 
     //   A model's constraint graph as a reader gets it: the document's own cell when it holds one, otherwise the
     //   half derived from that model's asset. Deriving is not an edit, so the derived half lives in the store below
@@ -624,9 +628,16 @@ class TimelineSession : public mmdm::Session {
     const TimelineFrameSample &advance();
     TimelineFrameState frame_state(FrameIndex frame) const;
     void set_named_frame_checks(bool on) { named_frame_checks_ = on; }
-    int display_frame() const { return display_frame_; }
-    bool world_starts_over() const { return world_policy_.starts_over(); }
-    const ExportWorldPolicy &world_policy() const { return world_policy_; }
+    int display_frame() const { return static_cast<int>(view_.cursor()); }
+    bool world_starts_over() const { return the_world_start_of(view_.preview()) == WorldStartPoint::StartFrame; }
+    ExportWorldPolicy world_policy() const { return ExportWorldPolicy(the_world_start_of(view_.preview())); }
+
+    //   The second input: where the cursor stands, what is selected, which candidate is in hand, where the preview
+    //   starts, whether the viewport looks through the scene camera, and the editor camera.
+    const View &view() const { return view_; }
+    //   The one place a view lands: a write door built the new value from the old one, and nothing else writes any
+    //   cell of it.
+    void take_the_view(View view) { view_ = std::move(view); }
     //   世界只有一份，它住在那份存储里；会话手上没有第二份，也没有一格能说出它站在哪一帧。
     PhysicsStepper *the_world() const { return derived_.world.stepper.get(); }
     //   世界那把键的两半：物理输入摘要与按物理骨集投影的求值。手边这一把与它建的那一把相不相等，就是
@@ -654,9 +665,8 @@ class TimelineSession : public mmdm::Session {
     void clear_gesture_override();
     //   把这一帧照着此刻的那一份姿态再算一遍（不推世界、不重放）。False = 这一帧没有可重算的驻留状态。
     bool republish_the_frame(FrameIndex frame);
-    bool has_gesture_override() const { return gesture_.holds(); }
-    const GestureOverride &gesture_override() const { return gesture_; }
-    long long gesture_version() const { return gesture_version_; }
+    bool has_gesture_override() const { return view_.gesture().holds(); }
+    const GestureOverride &gesture_override() const { return view_.gesture(); }
     //   拖动的一个显示帧：这一帧重算成候选姿态那一份。世界就站在这一帧时只把这一帧再算一遍（不推世界、
     //   不重放历史：实时预览的物理由节拍推进，导出预览的世界本来就不动）；不站在这一帧时走读到这一帧的
     //   那一条路。False = 这一帧没有可用的状态，理由进 problem。
@@ -691,7 +701,7 @@ class TimelineSession : public mmdm::Session {
     std::size_t cache_size() const { return derived_.frames.size(); }
     long long evaluations() const { return evaluations_; }
     long long world_steps() const;
-    SeedPreroll seed_preroll() const { return seed_preroll_for(world_policy_.start(), world_profile_); }
+    SeedPreroll seed_preroll() const { return seed_preroll_for(the_world_start_of(view_.preview()), world_profile_); }
     long long cache_hits() const { return cache_hits_; }
     long long cache_misses() const { return cache_misses_; }
     //   逐模型的命中与逐模型的失效，按场景次序各一格：一次作答对条目里每一份模型都成立，一次丢掉也是，
@@ -722,18 +732,18 @@ class TimelineSession : public mmdm::Session {
     std::string camera_matrix_sha256(FrameIndex frame, float aspect) const;
     const std::string &camera_source() const { return edit_.camera_source(); }
 
-    const EditorCamera &editor_camera() const { return editor_camera_; }
-    void set_editor_camera(const EditorCamera &editor) { editor_camera_ = editor; }
-    //   视角附着是这台机器的偏好，它住在机器层：会话只拿一个读者，不留第二份。附着着的时候视口用的就是
-    //   场景相机这一帧的取景（键与候选那一处答案），关掉它就把取景交回编辑器相机。
-    void set_the_view_attachment(std::function<bool()> reads) { view_attachment_ = std::move(reads); }
-    bool the_view_is_attached() const { return view_attachment_ ? view_attachment_() : false; }
+    const EditorCamera &editor_camera() const { return view_.editor_camera(); }
+    void set_editor_camera(const EditorCamera &editor);
+    //   视角附着是视图的一格（宿主写它）。附着着的时候视口用的就是场景相机这一帧的取景（键与候选那一处
+    //   答案），关掉它就把取景交回编辑器相机。
+    void set_the_view_attachment(bool attached);
+    bool the_view_is_attached() const { return view_.attached(); }
     //   取消附着那一刻把这一刻的取景（候选也在内）种进编辑器相机，于是画面不跳；候选随之丢掉，一个字节都不写。
     void hand_the_view_back_to_the_editor_camera();
     //   场景相机在这一帧的取景，只有这一处答案：镜头轨（没有键时是默认相机）之上盖着一条手势握着的候选。
     //   装配、拾取与相机图形那一条读数都读它，所以候选与键分家这种事没有第二个地方可以发生。
     SceneCamera scene_camera_only(FrameIndex frame) const {
-        if (const GestureOverrideCamera *candidate = gesture_.camera_at();
+        if (const GestureOverrideCamera *candidate = view_.gesture().camera_at();
             candidate != nullptr && candidate->camera.frame == frame)
             return SceneCamera{candidate->camera, false, "candidate"};
         return scene_camera_at(edit_.camera_keys(), camera_source(), frame);
@@ -913,8 +923,7 @@ class TimelineSession : public mmdm::Session {
     FrameIndex camera_track_max_frame() const;
     //   不读哪一份"当前模型"，也不读文件里那两格诊断记录。
     FrameIndex live_end_frame() const;
-    //   The gesture's only advancing point: the candidate changes, and the version with it.
-    void put_the_gesture(const GestureOverride &candidate);
+
     //   The resident state's only advancing point: what it was made with, recorded in one place.
     void the_resident_state_holds_this_version();
     //   The session's generation's only advancing point: open() and switch_profile() both replace the evaluator.
@@ -929,8 +938,8 @@ class TimelineSession : public mmdm::Session {
     EditData edit_;
     //   这一次会话解析过的资产：只活这一次会话（open() 重开时清空）。
     ParsedAssetCache assets_;
-    EditorCamera editor_camera_;
-    std::function<bool()> view_attachment_;
+    //   第二份输入：游标、选择、候选、预览起点、视角附着与编辑器相机都住在它里面。
+    View view_;
     EditStack undo_stack_;
     CarrierVerdict carrier_;
     PhysicsProfile world_profile_;
@@ -939,7 +948,6 @@ class TimelineSession : public mmdm::Session {
     //   派生量一格都不在这张成员表上：帧缓存、每一帧的记名、一切拼好的读数、世界重建的账都住在宿主那一份存储里。
     DerivedStore &derived_;
     std::vector<std::string> log_;
-    int display_frame_ = -1;
     //   画面已经换过、世界还没读过它：下一次推拍时先把它写回姿态通道，再按通道摆锚。
     //   世界只在拍上读通道，所以通道也只在拍上往前走。
     bool the_channel_is_behind_the_picture_ = false;
@@ -947,7 +955,6 @@ class TimelineSession : public mmdm::Session {
     std::string inject_world_input_mode_ = "none";
     FrameIndex inject_world_input_frame_ = -1;
     bool injected_world_input_ = false;
-    ExportWorldPolicy world_policy_{WorldStartPoint::StartFrame};
     long long evaluations_ = 0;
     long long cache_hits_ = 0;
     long long cache_misses_ = 0;
@@ -963,11 +970,10 @@ class TimelineSession : public mmdm::Session {
     //   One entry per model position: the derived graph that position answers with, and the key it was derived for.
     mutable std::vector<DerivedGraph> derived_graphs_;
     mutable std::vector<std::pair<std::size_t, std::string>> log_parse_problems_;
-    GestureOverride gesture_;
     IkApplyReadings ik_half_;
     IkHalfTotals ik_half_totals_;
-    long long gesture_version_ = 0;
-    long long resident_gesture_version_ = 0;
+    //   驻留那一份状态是按哪一把帧键做出来的：它与视图此刻的帧键相不相等，就是"候选换过没有"的全部答案。
+    Identity resident_frame_key_;
     long long session_sequence_ = 0;
     TimelineFrameSample scratch_;
 };

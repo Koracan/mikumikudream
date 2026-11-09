@@ -15,6 +15,8 @@ struct TimelineFrameIdentity {
     FrameIndex frame = 0;
     int start_frame = 0;
     std::string preview;
+    //   The view's frame key: the cells of the view that change what this frame evaluates to.
+    Identity view;
     long long sequence = 0;
     Identity edit_version;
     std::size_t bones = 0;

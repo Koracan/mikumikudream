@@ -70,11 +70,6 @@ class SkeletonEvaluator {
     FrameIndex start_frame() const { return start_frame_; }
     bool start_frame_explicit() const { return start_frame_explicit_; }
 
-    //   手势覆盖：求值每算一帧都读它（动作之后、IK 与付与之前施加）。它不在求值结果里，也不是编辑数据。
-    void set_gesture_override(const GestureOverride &candidate) { gesture_ = candidate; }
-    void clear_gesture_override() { gesture_ = GestureOverride{}; }
-    const GestureOverride &gesture_override() const { return gesture_; }
-
     //   Which models want their skin in the SAME round as the trip after the physics write-back: a beat that
     //   needs both halves wakes the workers twice, never three times (once for the FK pass, once for the trip
     //   the physics left behind with the skin on its tail), and never once per model.
@@ -83,15 +78,16 @@ class SkeletonEvaluator {
     //   One call reads the models as the caller hands them over (one row per model index), the pose table it
     //   publishes into, and the frame. None of those inputs is kept: what is kept is the state they built.
     void evaluate(const std::vector<EvaluationModelSource> &models, PoseSet &poses, FrameIndex frame,
-                  SkinTheModels skin = SkinTheModels::None, std::size_t skin_model = 0);
+                  const GestureOverride &candidate, SkinTheModels skin = SkinTheModels::None,
+                  std::size_t skin_model = 0);
 
     //   The caller's half of "which models the pose cannot be taken from the resident state for": one entry
     //   per model, in model order, 1 meaning that model's pose has to be computed again (the frame the state
     //   was sampled at moved, or that model's own edit data did). An entry this list does not carry is read as
     //   1, so a caller with nothing to say asks for every model.
     void republish_after_physics(const std::vector<EvaluationModelSource> &models, PoseSet &poses, FrameIndex frame,
-                                 const std::vector<char> &the_pose_moved, SkinTheModels skin = SkinTheModels::None,
-                                 std::size_t skin_model = 0);
+                                 const GestureOverride &candidate, const std::vector<char> &the_pose_moved,
+                                 SkinTheModels skin = SkinTheModels::None, std::size_t skin_model = 0);
 
     //   The trip that runs after the physics write-back: the physics pose and the pass over the bones
     //   that deform after it, on the state the last evaluation left. It never re-samples the motion,
@@ -218,7 +214,9 @@ class SkeletonEvaluator {
     void the_trip_after_the_write_back(const std::vector<EvaluationModelSource> &models, const PoseSet &poses,
                                        SkinTheModels skin, std::size_t skin_model);
     //   Whether the trip above has to build this model's pose again instead of keeping the one that is resident.
-    bool the_fk_pass_has_to_run(std::size_t index, const PoseSet &poses) const;
+    bool the_fk_pass_has_to_run(std::size_t index, const PoseSet &poses,
+                                const std::vector<EvaluationModelSource> &models,
+                                const GestureOverride &candidate) const;
 
     //   What a sampler is bound to: the parsed asset by address (one shared, immutable object), the motion value it
     //   borrowed (by address, since it reads through that reference) and the action by its own identity, so an edit
@@ -258,7 +256,6 @@ class SkeletonEvaluator {
     std::string profile_;
     FrameIndex start_frame_ = kStartFrameAuto;
     bool start_frame_explicit_ = false;
-    GestureOverride gesture_;
     std::vector<EvalWarning> warnings_;
     std::vector<ModelEvaluation> results_;
     std::vector<ModelEvaluation> before_write_back_;

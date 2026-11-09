@@ -106,10 +106,10 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
             *error = fresh->last_error();
         return false;
     }
-    const std::vector<std::string> references = fresh->project_evidence(GizmoSelection{}.model).model_references;
+    const std::vector<std::string> references = fresh->project_evidence(0).model_references;
     //   打开一份工程之后站在新选择的那一格上（adopt 把选择清成默认值）：那条注记读它，
     //   不读"文件里的第一条 reference"。
-    const std::size_t standing_model = GizmoSelection{}.model;
+    const std::size_t standing_model = 0;
     const std::string reference = standing_model < references.size() ? references[standing_model] : std::string();
     //   装载这一条不问画布多大：像素随每一次调用进来，装配与拾取各自在自己那一次调用上拒绝 0x0。
     const GizmoSessionRequest gizmo_request = gizmo_request_for(*fresh);
@@ -123,6 +123,12 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     built->note_the_frame(frame_note);
     built->timeline().undo_stack().start_the_history_over(built->timeline().edit());
     built->note_the_save_point(built->timeline().edit().identity());
+    //   装载之后视图站在这一份文档的第一个模型上：换一份文档就是换一份视图，游标与选择都从头落定。
+    if (built->timeline().models() > 0 && built->timeline().model_at(0) != nullptr)
+        built->gizmo().stand_on_the_model(0);
+    //   换文档不换这台机器看的方式：附着那一格从此刻那一份视图搬进新的一份。
+    if (the_way_of_looking())
+        built->timeline().set_the_view_attachment(true);
     swap_the_project(std::move(built));
     return true;
 }
@@ -163,6 +169,9 @@ bool AppSession::open_an_empty_project(const TimelineRequest &shape, std::string
     auto built = std::make_unique<ProjectLayer>(the_layer_hosting(), std::move(fresh), gizmo_request_for(*fresh));
     built->timeline().undo_stack().start_the_history_over(built->timeline().edit());
     built->note_the_save_point(built->timeline().edit().identity());
+    //   新建一份工程也不换这台机器看的方式：附着那一格从此刻那一份视图搬进新的一份。
+    if (the_way_of_looking())
+        built->timeline().set_the_view_attachment(true);
     swap_the_project(std::move(built));
     last_error_.clear();
     return true;
@@ -355,11 +364,8 @@ int AppSession::identity_of_the_current_model() const {
 std::size_t AppSession::follow_the_current_model_identity(int identity, std::size_t fallback) {
     const std::size_t found =
         identity == 0 ? timeline_session().models() : timeline_session().index_of_the_model(identity);
-    if (found < timeline_session().models()) {
-        if (found != gizmo().model_index())
-            gizmo().the_current_model_moved_to(found);
+    if (found < timeline_session().models())
         return found;
-    }
     //   那一份实例不在了（撤销一次追加就是这条）：落到这一步之后还在的那一份上，选择跟着清空。
     if (fallback < timeline_session().models() && fallback != gizmo().model_index())
         gizmo().stand_on_the_model(fallback);

@@ -1,4 +1,6 @@
 #include "session/gizmo_session.h"
+
+#include "session/view_write.h"
 #include "core/env.h"
 
 #include "eval/camera_edit.h"
@@ -41,7 +43,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
         result.error = "[FAIL] gizmo: the session has no model instance";
         return result;
     }
-    if (selection_.bones.empty() && !selection_.controller.empty())
+    if (selection().bones.empty() && !selection().controller.empty())
         return key_the_controller(op, result);
     const GizmoModel model = the_model();
     if (model.asset == nullptr) {
@@ -52,7 +54,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     //   候选姿态里形态权重那几格也是这一次回车写的东西：候选姿态交出去说的就是"手上那一份"。
     const GestureOverride candidate = timeline().gesture_override();
     std::vector<GestureOverrideMorph> morph_targets;
-    if (candidate.belongs_to(model_index())) {
+    if (candidate.belongs_to(selection().model_identity)) {
         for (const GestureOverrideMorph &entry : candidate.morphs) {
             if (entry.holds())
                 morph_targets.push_back(entry);
@@ -63,7 +65,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     //   整组（选择就是写的目标）；它不在这组里时，那一下只写这一根（脚本那几条老 op 的形状）。
     std::vector<BoneIndex> targets;
     if (op.edit_bone.empty()) {
-        targets = selection_.bones;
+        targets = selection().bones;
         if (targets.empty() && morph_targets.empty()) {
             result.error =
                 "[FAIL] gizmo: no bone is selected - the selection IS the write target of the Return, so there is"
@@ -78,11 +80,12 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
                            "' is not in the model (this model has " + std::to_string(skeleton.bones.size()) + " bones)";
             return result;
         }
-        if (std::find(selection_.bones.begin(), selection_.bones.end(), named) != selection_.bones.end()) {
-            targets = selection_.bones;
+        if (std::find(selection().bones.begin(), selection().bones.end(), named) != selection().bones.end()) {
+            targets = selection().bones;
         } else {
-            selection_.bones.assign(1, named);
-            targets = selection_.bones;
+            timeline().take_the_view(
+                write_the_selection(timeline().view(), the_selection_with_one_bone(selection(), named)));
+            targets = selection().bones;
         }
     }
     const std::vector<ModelEvaluation> &results = edit_pose_pass(timeline());
@@ -103,7 +106,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     //   落笔那一下也结束手上那一条拖拽：候选姿态里装的就是它摆到的那一份数。
     dragging_ = false;
 
-    result.bone = static_cast<int>(selection_.main());
+    result.bone = static_cast<int>(selection().main_bone());
     if (!targets.empty())
         result.bone_name = skeleton.bones[static_cast<std::size_t>(result.bone)].name;
     result.group.clear();
@@ -162,7 +165,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
         one.name = skeleton.bones[static_cast<std::size_t>(bone)].name;
         one.key_space = result.group[target].transform;
         one.subject = takeover_subject_of(one.name, op.edit_frame);
-        one.commits_a_candidate = candidate.belongs_to(model_index()) && candidate.at(bone) != nullptr;
+        one.commits_a_candidate = candidate.belongs_to(selection().model_identity) && candidate.at(bone) != nullptr;
         result.takeover_considered = result.takeover_considered || one.subject.is_ik_bone;
         if (one.commits_a_candidate && one.subject.is_ik_bone && !one.subject.ik_on_at_frame)
             result.takeover_ik_off = true;
@@ -170,7 +173,8 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     }
     bool any_candidate = false;
     for (const PreparedBone &one : prepared) {
-        const GestureOverrideBone *entry = candidate.belongs_to(model_index()) ? candidate.at(one.bone) : nullptr;
+        const GestureOverrideBone *entry =
+            candidate.belongs_to(selection().model_identity) ? candidate.at(one.bone) : nullptr;
         if (entry == nullptr)
             continue;
         any_candidate = true;

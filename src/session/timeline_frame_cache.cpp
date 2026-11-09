@@ -1,5 +1,7 @@
 #include "session/timeline.h"
 
+#include "session/view_write.h"
+
 #include "core/env.h"
 #include "session/frame_cache.h"
 #include "session/phase_ledger.h"
@@ -15,7 +17,7 @@ FrameCacheBeatKey TimelineSession::the_frame_cache_beat_key(FrameIndex frame) co
     FrameCacheBeatKey beat;
     beat.frame = frame;
     beat.start_frame = request_.start_frame;
-    beat.preview = world_start_point_text(world_policy_.start());
+    beat.view = view_.frame_key();
     beat.sequence = session_sequence_;
     beat.edit_version = edit_.identity();
     beat.models = the_model_keys_of_this_beat();
@@ -39,8 +41,8 @@ TimelineSession::FrameStanding TimelineSession::standing_of(FrameIndex frame) co
 }
 
 std::string TimelineSession::the_world_and_the_cursor_text() const {
-    const FrameStanding standing = standing_of(static_cast<FrameIndex>(display_frame_));
-    return "the cursor stands at frame " + std::to_string(display_frame_) +
+    const FrameStanding standing = standing_of(static_cast<FrameIndex>(view_.cursor()));
+    return "the cursor stands at frame " + std::to_string(view_.cursor()) +
            (standing == FrameStanding::TheCacheAnswersIt
                 ? " (this frame is already computed: the frame cache answers it, and the world is not woken)"
                 : " (this frame has not been computed on the key this session holds)");

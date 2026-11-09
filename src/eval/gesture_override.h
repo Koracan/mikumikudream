@@ -54,18 +54,29 @@ struct GestureOverrideCamera {
 };
 
 //   一次拖拽动的是选中的那一组骨（或者那一个控制器）：每份一处键空间的候选值（同一个世界增量各按自己的父骨换算）。
-//   候选属于一个模型：两个模型的同号骨不是同一根骨，所以"这一份候选是谁的"由模型回答，求值与每一处读数都问这里。
+//   候选属于一帧与一个模型（号，不是位置）：换帧或换模型之后它自己就不再是那个位置的姿态，不靠谁记得丢掉它。
 //   场景相机不走这一句：它不是任何一份模型的（一份场景一台，镜头轨属于场景），所以"这一份候选是谁的"这个问题
 //   它答的是"这份场景的"；读它的那一处问 camera_at()，不问 belongs_to。
 struct GestureOverride {
-    std::size_t model = 0;
+    FrameIndex frame = 0;
+    int model_identity = 0;
     std::vector<GestureOverrideBone> bones;
     std::vector<GestureOverrideController> controllers;
     std::vector<GestureOverrideMorph> morphs;
     GestureOverrideCamera camera;
 
     //   The one place that answers "is this candidate this model's": the evaluator and every reading ask here.
-    bool belongs_to(std::size_t which) const { return which == model; }
+    bool belongs_to(int identity) const { return identity == model_identity; }
+
+    //   The same candidate placed on one frame and one model: those two cells are what make a candidate stop being
+    //   about the frame or the model that moved on.
+    GestureOverride placed_on(FrameIndex at, int identity) const {
+        GestureOverride next = *this;
+        next.frame = at;
+        next.model_identity = identity;
+        return next;
+    }
+    bool belongs_to_the_frame(FrameIndex at) const { return frame == at; }
 
     bool holds() const {
         if (camera.holds())

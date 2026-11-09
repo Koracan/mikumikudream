@@ -87,17 +87,11 @@ struct AppStateStamp {
     std::size_t models = 0;
     Identity edit_version;
     long long session_sequence = 0;
-    long long gesture_version = 0;
-    int display_frame = -1;
+    //   The second input's identity: the cursor, the selection, the candidate, the preview start, the attachment and
+    //   the editor camera are all one value, so one comparison answers "did any of them move".
+    Identity view;
     std::size_t undo_depth = 0;
     std::size_t undo_cursor = 0;
-    std::size_t gizmo_model = 0;
-    std::vector<BoneIndex> selected_bones;
-    std::vector<std::string> selected_morphs;
-    std::string selected_controller;
-    bool selected_camera = false;
-    bool view_attached = false;
-    std::string preview;
     std::string render_device;
     std::string project_path;
 
@@ -105,13 +99,9 @@ struct AppStateStamp {
     bool the_same_version(const AppStateStamp &other) const {
         return session_generation == other.session_generation && save_point == other.save_point &&
                models == other.models && edit_version == other.edit_version &&
-               session_sequence == other.session_sequence && gesture_version == other.gesture_version &&
-               display_frame == other.display_frame && undo_depth == other.undo_depth &&
-               undo_cursor == other.undo_cursor && gizmo_model == other.gizmo_model &&
-               selected_bones == other.selected_bones && selected_morphs == other.selected_morphs &&
-               selected_controller == other.selected_controller && selected_camera == other.selected_camera &&
-               view_attached == other.view_attached && preview == other.preview &&
-               render_device == other.render_device && project_path == other.project_path;
+               session_sequence == other.session_sequence && view == other.view && undo_depth == other.undo_depth &&
+               undo_cursor == other.undo_cursor && render_device == other.render_device &&
+               project_path == other.project_path;
     }
 };
 

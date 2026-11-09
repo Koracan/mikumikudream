@@ -490,7 +490,7 @@ const std::string &AppSession::the_render_device() const {
 }
 
 ProjectLayer::Hosting AppSession::the_layer_hosting() {
-    return ProjectLayer::Hosting{*this, [this]() { return overlay_; }, [this]() { return view_attached_; }};
+    return ProjectLayer::Hosting{*this, [this]() { return overlay_; }};
 }
 
 void AppSession::swap_the_project(std::unique_ptr<ProjectLayer> next) {
@@ -617,18 +617,10 @@ AppStateStamp AppSession::the_state_stamp() const {
     stamp.models = live.models();
     stamp.edit_version = live.edit().identity();
     stamp.session_sequence = live.session_sequence();
-    stamp.gesture_version = live.gesture_version();
-    stamp.display_frame = live.display_frame();
+    stamp.view = live.view().identity();
 
     stamp.undo_depth = live.undo_depth();
     stamp.undo_cursor = live.undo_cursor();
-    stamp.gizmo_model = gizmo().model_index();
-    stamp.selected_bones = gizmo().selected_bones();
-    stamp.selected_morphs = gizmo().selection().morphs;
-    stamp.selected_controller = gizmo().selection().controller;
-    stamp.selected_camera = gizmo().selection().camera;
-    stamp.view_attached = view_attached_;
-    stamp.preview = preview_;
     stamp.render_device = the_render_device();
     stamp.project_path = project_path();
     return stamp;
@@ -655,8 +647,8 @@ AppState AppSession::make_the_state() const {
     state.selected_morphs = the_morph_names_of(state.selected_morph_indices);
     state.selected_morph = state.selected_morphs.empty() ? std::string() : state.selected_morphs.back();
     state.selected_controller = gizmo().selection().controller;
-    state.selected_camera = gizmo().selection().camera;
-    state.view_attached = view_attached_;
+    state.selected_camera = gizmo().selection().on_the_scene_camera;
+    state.view_attached = view_attached();
     state.preview = preview_;
     state.current_model = current_model();
     //   它与"装载过什么"无关：一份 0 份模型的会话照样答它。
@@ -725,8 +717,9 @@ std::vector<std::string> AppSession::candidate_bone_names() const {
     const ModelAsset *standing_asset = timeline_session().asset_of(standing.index);
     const DeformSkeleton &skeleton = standing_asset->skeleton;
     //   候选属于一个模型：当前模型读的是自己那一份，别的模型的候选一格都不算（同号骨不是同一根骨）。
+    const int standing_identity = timeline_session().view().selection().model_identity;
     for (const GestureOverrideBone &entry : candidate.bones) {
-        if (!candidate.belongs_to(standing.index) || !entry.holds() ||
+        if (!candidate.belongs_to(standing_identity) || !entry.holds() ||
             static_cast<std::size_t>(entry.bone) >= skeleton.bones.size())
             continue;
         names.push_back(skeleton.bones[static_cast<std::size_t>(entry.bone)].name);
@@ -740,7 +733,7 @@ std::vector<std::string> AppSession::candidate_morph_names() const {
     if (!standing.present)
         return names;
     const GestureOverride &candidate = timeline_session().gesture_override();
-    if (!candidate.belongs_to(standing.index))
+    if (!candidate.belongs_to(timeline_session().view().selection().model_identity))
         return names;
     for (const GestureOverrideMorph &entry : candidate.morphs) {
         if (entry.holds())

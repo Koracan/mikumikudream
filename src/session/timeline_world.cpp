@@ -1,4 +1,6 @@
 #include "session/timeline.h"
+
+#include "session/view_write.h"
 #include "core/env.h"
 
 #include "core/physics_stepper.h"
@@ -19,6 +21,12 @@
 
 namespace mmdm {
 namespace session {
+
+WorldStartPoint the_world_start_of(const std::string &preview) {
+    WorldStartPoint point = WorldStartPoint::StartFrame;
+    world_start_point_for(preview, &point);
+    return point;
+}
 
 bool world_start_point_for(const std::string &preview, WorldStartPoint *out) {
     if (preview == kPreviewExport) {
@@ -89,7 +97,7 @@ SeedPreroll seed_preroll_for(WorldStartPoint start, const PhysicsProfile &profil
 void TimelineSession::apply_seed_preroll() {
     if (the_world() == nullptr)
         return;
-    const SeedPreroll seed = seed_preroll_for(world_policy_.start(), world_profile_);
+    const SeedPreroll seed = seed_preroll_for(the_world_start_of(view_.preview()), world_profile_);
     the_world()->set_seed_preroll(seed.blend_steps, seed.hold_steps);
     apply_world_snapshots();
 }
@@ -98,19 +106,19 @@ void TimelineSession::apply_seed_preroll() {
 void TimelineSession::apply_world_snapshots() {
     if (the_world() == nullptr)
         return;
-    the_world()->set_world_snapshots(request_.world_snapshots && world_policy_.starts_over());
+    the_world()->set_world_snapshots(request_.world_snapshots && world_starts_over());
 }
 
 WantedWorldInputs TimelineSession::wanted_world_inputs() const {
     PhysicsProfile seeded = world_profile_;
-    const SeedPreroll seed = seed_preroll_for(world_policy_.start(), world_profile_);
+    const SeedPreroll seed = seed_preroll_for(the_world_start_of(view_.preview()), world_profile_);
     seeded.preroll.blend_steps = seed.blend_steps;
     seeded.preroll.hold_steps = seed.hold_steps;
     const ResolvedPhysicsInputs inputs = resolve_physics_inputs(seeded, request_.substeps, edit_.project().gravity());
     std::uint64_t digest = physics_world_digest(inputs, physics_model_sources_of(edit_, assets_));
     //   种子是这一份世界路径的头一格：从哪一帧种下去、按哪一条预览起手，都是它的输入。它说的不是位置。
     digest = digest_mix_u64(digest, static_cast<std::uint64_t>(request_.start_frame));
-    digest = digest_mix_text(digest, world_start_point_text(world_policy_.start()));
+    digest = digest_mix_text(digest, view_.preview());
     return WantedWorldInputs{digest, inputs.gravity};
 }
 
@@ -230,12 +238,12 @@ WorldRebuildReason TimelineSession::advance_world_policy(FrameIndex seed_frame) 
 PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
     PreviewSwitchReadings readings;
     readings.to = world_start_point_text(point);
-    readings.from = world_start_point_text(world_policy_.start());
+    readings.from = view_.preview();
     if (evaluator_ == nullptr) {
         readings.problem = "[FAIL] timeline: this timeline session was never opened - there is no preview to switch";
         return readings;
     }
-    const FrameIndex frame = static_cast<FrameIndex>(display_frame_ >= 0 ? display_frame_ : request_.start_frame);
+    const FrameIndex frame = static_cast<FrameIndex>(view_.cursor() >= 0 ? view_.cursor() : request_.start_frame);
     if (!frame_in_live_range(frame)) {
         readings.problem = out_of_range_text(frame);
         return readings;
@@ -249,7 +257,7 @@ PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
     const long long requests_before = derived_.world_ledger.rebuilds;
     readings.steps_before = world_readings().steps;
 
-    world_policy_ = ExportWorldPolicy(point);
+    take_the_view(write_the_preview(view_, world_start_point_text(point)));
     meta_.world_start = world_start_point_text(point);
     derived_.records.clear();
     //   预览起点是这一份世界那把键的一段：换一条预览，键就换了，世界在下一次读的时候自己重建。这一句不替它
@@ -306,7 +314,7 @@ PhysicsResetReadings TimelineSession::reset_physics() {
                            " there is nothing to reseed. Nothing was done.";
         return readings;
     }
-    const FrameIndex frame = static_cast<FrameIndex>(display_frame_ >= 0 ? display_frame_ : request_.start_frame);
+    const FrameIndex frame = static_cast<FrameIndex>(view_.cursor() >= 0 ? view_.cursor() : request_.start_frame);
     if (!frame_in_live_range(frame)) {
         readings.problem = out_of_range_text(frame);
         return readings;
@@ -333,7 +341,7 @@ PhysicsResetReadings TimelineSession::reset_physics() {
 
     {
         PhaseTimer timer(Phase::RealTimeWorldAdvance);
-        evaluator_->evaluate(evaluation_model_sources_of(edit_, assets_), poses_, frame);
+        evaluator_->evaluate(evaluation_model_sources_of(edit_, assets_), poses_, frame, view_.gesture());
         run_the_ik_half(frame);
         evaluations_++;
         the_resident_state_holds_this_version();
@@ -354,21 +362,21 @@ PhysicsResetReadings TimelineSession::reset_physics() {
         " world_frame=" + std::to_string(readings.world_frame_before) + "->" +
         std::to_string(readings.world_frame_after) + " stepper_steps=" + std::to_string(readings.steps_before) + "->" +
         std::to_string(readings.steps_after) + " evaluations=" + std::to_string(readings.evaluations_before) + "->" +
-        std::to_string(readings.evaluations_after) + " world_start=" + world_start_point_text(world_policy_.start());
+        std::to_string(readings.evaluations_after) + " world_start=" + view_.preview();
     log_.push_back("[INFO] timeline: reset physics: " + readings.text);
     return readings;
 }
 
 bool TimelineSession::world_stands_on_the_cursor() const {
     return the_world() != nullptr && world_readings().world_frame >= 0 &&
-           world_readings().world_frame == display_frame_ && the_world_holds_the_wanted_key();
+           world_readings().world_frame == view_.cursor() && the_world_holds_the_wanted_key();
 }
 
 TimelineSession::SameFrameConditions TimelineSession::same_frame_conditions(FrameIndex frame) const {
     SameFrameConditions conditions;
     conditions.same_frame = evaluator_ != nullptr && evaluator_->resident_frame() == frame;
     conditions.edit_version_unchanged = resident_edit_identity_ == edit_.identity();
-    conditions.gesture_unchanged = resident_gesture_version_ == gesture_version_;
+    conditions.gesture_unchanged = resident_frame_key_ == view_.frame_key();
     conditions.on_the_cursor = world_stands_on_the_cursor();
     return conditions;
 }
@@ -406,13 +414,13 @@ bool TimelineSession::continue_the_world_one_beat() {
         //   一拍是"在游标上走一拍"：世界不在游标上时先把它带到游标（走移动游标那一条唯一的路），再走这一拍；
         //   否则钟照响、画面不动，而这一格没有判词说得出口。缓存答得起这一帧不等于世界走到了这里：这一拍要
         //   的世界就站在游标上，所以先把键让开一格，让它非重建/重放不可。
-        if (the_world() != nullptr && world_readings().world_frame != static_cast<FrameIndex>(display_frame_))
+        if (the_world() != nullptr && world_readings().world_frame != static_cast<FrameIndex>(view_.cursor()))
             derived_.world.built_on = WorldKey{};
-        go_to(static_cast<FrameIndex>(display_frame_));
+        go_to(static_cast<FrameIndex>(view_.cursor()));
         if (!last_error_.empty() || !world_stands_on_the_cursor())
             return false;
     }
-    const FrameIndex frame = static_cast<FrameIndex>(display_frame_);
+    const FrameIndex frame = static_cast<FrameIndex>(view_.cursor());
     bool advanced = false;
     {
         PhaseTimer timer(Phase::RealTimeWorldAdvance);
@@ -432,7 +440,7 @@ bool TimelineSession::continue_the_world_one_beat() {
                 evaluator_->republish_the_physics_pass(evaluation_model_sources_of(edit_, assets_), poses_);
             if (!fast) {
                 evaluator_->republish_after_physics(evaluation_model_sources_of(edit_, assets_), poses_, frame,
-                                                    the_models_whose_pose_moved(frame));
+                                                    view_.gesture(), the_models_whose_pose_moved(frame));
                 the_resident_state_holds_this_version();
             }
             run_the_ik_half(frame);
@@ -469,7 +477,7 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
     //   世界站在这一帧、它建的还是手边这把键、驻留的那一份求值也就是手上这份值算出来的：这一问的答案就是
     //   它写过的那一份，世界一步都不走。
     if (here == target && (world == nullptr || the_world_holds_the_wanted_key()) &&
-        resident_edit_identity_ == edit_.identity() && resident_gesture_version_ == gesture_version_) {
+        resident_edit_identity_ == edit_.identity() && resident_frame_key_ == view_.frame_key()) {
         derived_.world_ledger.hit = true;
         if (sample != nullptr) {
             sample->phys_world_frame = phys_before;
@@ -507,7 +515,7 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
                 if (sample != nullptr)
                     sample->world_rebuild_reason = world_rebuild_reason_text(rebuilt);
             }
-            evaluator_->evaluate(models, poses_, frame);
+            evaluator_->evaluate(models, poses_, frame, view_.gesture());
             run_the_ik_half(frame);
             evaluations_++;
             //   这一问向世界要了几拍：世界没建起来时要的是零。

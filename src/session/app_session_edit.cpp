@@ -302,10 +302,9 @@ AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string
         landed = std::min(target, remaining - 1);
     //   拿走的就是站着的那一份：选择清空，不去猜接替那一份里同号的骨是谁（号只在模型内有意义）。
     //   拿走的是别的模型：选择不动，只是它属于的那一份可能因前面的空位挪了一格。
+    //   拿走的是别的模型：选择不动 —— 它点名的是那一份实例的号，而号不随位置挪。
     if (remaining == 0 || target == standing)
         gizmo().stand_on_the_model(landed);
-    else
-        gizmo().the_current_model_moved_to(landed);
     //   一次删除是编辑数据：帧缓存与世界都得作废（否则装配拿到的还是删之前那一份求值结果）。
     timeline_session().refresh_after_edit(landed);
     outcome.ok = true;
@@ -713,8 +712,8 @@ AppOutcome AppSession::preview_pose_component(const std::string &component, doub
         projection = project_onto_the_fixed_axis(the_skeleton->bones[static_cast<std::size_t>(bone)], entry.rotation);
         entry.rotation = projection.rotation;
     }
-    GestureOverride candidate;
-    candidate.model = model;
+    const ModelValue *landing = timeline_session().edit().model_at(model);
+    GestureOverride candidate = GestureOverride{}.placed_on(frame, landing == nullptr ? 0 : landing->model_identity());
     candidate.put(entry);
     timeline_session().set_gesture_override(candidate);
     if (!timeline_session().beat_the_gesture(frame, &problem)) {
@@ -819,10 +818,12 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
         return finish(std::move(outcome));
     }
     //   候选姿态只有一份：它已经属于当前模型时把这一格加上去（骨与形态一起握着），否则从空的一份起手。
+    const ModelValue *landing = timeline_session().edit().model_at(target);
+    const int identity = landing == nullptr ? 0 : landing->model_identity();
     GestureOverride candidate = timeline_session().gesture_override();
-    if (!candidate.belongs_to(target))
+    if (!candidate.belongs_to(identity))
         candidate = GestureOverride{};
-    candidate.model = target;
+    candidate = candidate.placed_on(static_cast<FrameIndex>(frame), identity);
     GestureOverrideMorph entry;
     entry.name = morph;
     entry.weight = static_cast<float>(weight);

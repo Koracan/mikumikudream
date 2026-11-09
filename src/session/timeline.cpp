@@ -1,4 +1,6 @@
 #include "session/timeline.h"
+
+#include "session/view_write.h"
 #include "core/env.h"
 #include "core/value_doors.h"
 
@@ -156,7 +158,7 @@ TimelineSession::~TimelineSession() = default;
 void TimelineSession::the_resident_state_holds_this_version() {
     resident_edit_identity_ = edit_.identity();
 
-    resident_gesture_version_ = gesture_version_;
+    resident_frame_key_ = view_.frame_key();
     resident_model_identities_.clear();
     for (std::size_t at = 0; at < edit_.models(); at++) {
         const ModelValue *model = edit_.model_at(at);
@@ -165,6 +167,14 @@ void TimelineSession::the_resident_state_holds_this_version() {
 }
 
 void TimelineSession::begin_a_new_session_generation() { session_sequence_++; }
+
+void TimelineSession::set_editor_camera(const EditorCamera &editor) {
+    take_the_view(write_the_editor_camera(view_, editor));
+}
+
+void TimelineSession::set_the_view_attachment(bool attached) {
+    take_the_view(write_the_view_attachment(view_, attached));
+}
 
 bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     //   这一路把工程建成一份值：每一笔写都落在这一份上，而撤销栈在它建完之前不长。
@@ -181,17 +191,16 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     //   于是"先建一份候选、建不起来就丢掉"这一路一个字节都碰不到现在这一份的读数。
     //   一次会话只留自己解析过的那几份资产：换一份会话，上一份会话的缓存与它一起走。
     assets_ = ParsedAssetCache{};
-    //   换一份会话 = 换模型：手势覆盖只属于一条手势，不跟到另一份会话里。
-    put_the_gesture(GestureOverride{});
-    resident_gesture_version_ = gesture_version_;
+    //   换一份会话 = 换视图：游标、选择、候选、预览起点与编辑器相机都从头来，不跟到另一份会话里。
+    //   视角附着是这台机器看的方式，不是这份文档的：换文档之后它还站在那里。
+    take_the_view(write_the_view_attachment(View(), view_.attached()));
+    resident_frame_key_ = view_.frame_key();
     resident_edit_identity_ = Identity{};
 
     resident_model_identities_.clear();
     edit_ = EditData{};
     the_load_is_finished_ = false;
     undo_stack_.clear();
-    editor_camera_ = EditorCamera{};
-    editor_camera_.active = false;
     meta_.start_frame = request.start_frame;
     meta_.frame_cache = request.frame_cache;
     meta_.fps = kTimelineFPS;
@@ -214,8 +223,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                     " refused by name and no session is created");
     }
     meta_.preview = request.preview;
-    world_policy_ = ExportWorldPolicy(requested_start);
-    meta_.world_start = world_start_point_text(world_policy_.start());
+    take_the_view(write_the_preview(view_, request.preview));
+    meta_.world_start = world_start_point_text(requested_start);
     log_.push_back(
         "[INFO] timeline: preview '" + request.preview + "' -> the world starts from " + meta_.world_start +
         (world_starts_over()
@@ -1008,7 +1017,6 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
     meta_.physics_advanced = fresh.meta_.physics_advanced;
     world_profile_ = fresh.world_profile_;
     evaluator_ = std::move(fresh.evaluator_);
-    evaluator_->set_gesture_override(gesture_);
     //   The fresh session landed on one gravity (the one its profile declares, or the one this document already
     //   carried); that value is this document's cell from here on, so replacing it is one write gate, one cell and
     //   one step -- and no step at all when it is the value the document carries. The world that was just moved in
@@ -1056,24 +1064,20 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
 }
 
 SceneCamera TimelineSession::camera_at(FrameIndex frame) const {
-    if (the_view_is_attached() || !editor_camera_.active)
+    if (the_view_is_attached() || !view_.editor_camera().active)
         return scene_camera_only(frame);
     SceneCamera out;
-    out.camera = editor_camera_parameters(editor_camera_, frame);
+    out.camera = editor_camera_parameters(view_.editor_camera(), frame);
     out.from_track = false;
     out.source = "editor-camera";
     return out;
 }
 
 void TimelineSession::hand_the_view_back_to_the_editor_camera() {
-    const FrameIndex frame = static_cast<FrameIndex>(display_frame_ >= 0 ? display_frame_ : meta_.start_frame);
+    const FrameIndex frame = static_cast<FrameIndex>(view_.cursor() >= 0 ? view_.cursor() : meta_.start_frame);
     EditorCamera editor = editor_camera_from(scene_camera_only(frame).camera);
     editor.active = true;
-    editor_camera_ = editor;
-    if (gesture_.camera.held) {
-        gesture_.camera = GestureOverrideCamera{};
-        put_the_gesture(gesture_);
-    }
+    take_the_view(write_the_framing_handed_back(view_, editor));
 }
 
 std::string TimelineSession::camera_matrix_sha256(FrameIndex frame, float aspect) const {
@@ -1093,7 +1097,7 @@ long long TimelineSession::world_steps() const { return the_world() != nullptr ?
 //   写点（换到这一帧、把这一帧重新发布一遍）共用这一处。
 void TimelineSession::note_the_frame_as_reached(FrameIndex frame, const TimelineFrameIdentity &identity,
                                                 const std::string &pose_sha256, bool physics_advanced) {
-    if (gesture_.holds())
+    if (view_.gesture().holds())
         return;
     TimelineFrameState state;
     state.present = true;
@@ -1175,7 +1179,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
     const FrameCacheBeatKey beat = the_frame_cache_beat_key(frame);
     const bool starts_over = world_starts_over();
     //   手势覆盖期间这一帧的字节不是帧号的函数（候选姿态只活在这一条手势里）：缓存不许替它作答。
-    const bool cache_in_play = request_.frame_cache && starts_over && !gesture_.holds();
+    const bool cache_in_play = request_.frame_cache && starts_over && !view_.gesture().holds();
     if (cache_in_play) {
         const int key = static_cast<int>(frame);
         sample.cache_key_frame = static_cast<FrameIndex>(key);
@@ -1276,9 +1280,9 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
 const TimelineFrameSample &TimelineSession::advance() {
     //   节拍走的那一格：播放把游标往前推一格，与别的移动帧一样丢掉一条手势覆盖 —— 播放中起不了手势，所以那
     //   条覆盖只属于开播之前的那一条拖动。
-    if (display_frame_ < 0)
+    if (view_.cursor() < 0)
         return go_to(static_cast<FrameIndex>(request_.start_frame));
-    const FrameIndex next = static_cast<FrameIndex>(display_frame_ + 1);
+    const FrameIndex next = static_cast<FrameIndex>(view_.cursor() + 1);
     if (next > timeline_end()) {
         scratch_ = TimelineFrameSample{};
         scratch_.frame = next;

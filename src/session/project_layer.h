@@ -28,7 +28,6 @@ class ProjectLayer {
     struct Hosting {
         mmdm::Session &the_operator_session;
         std::function<bool()> overlay_switch;
-        std::function<bool()> view_attachment;
     };
 
     ProjectLayer(const Hosting &hosting, std::unique_ptr<TimelineSession> timeline, const GizmoSessionRequest &request);

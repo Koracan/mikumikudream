@@ -272,7 +272,8 @@ void dragged(Walk &walk, const std::string &project, const std::string &model, c
     measure(walk, "drag/opened");
     const std::size_t bones = walk.session.asset_of(0)->skeleton.bones.size();
     mmdm::GestureOverride candidate;
-    candidate.model = 0;
+    candidate.frame = frame;
+    candidate.model_identity = walk.session.model_at(0)->model_identity();
     mmdm::GestureOverrideBone entry;
     entry.bone = bones > 1 ? 1 : 0;
     entry.has_rotation = true;
@@ -299,7 +300,8 @@ void held_beats(Walk &walk, const std::string &project, const std::string &model
     const std::size_t bones = walk.session.asset_of(0)->skeleton.bones.size();
     for (int beat = 1; beat <= beats; beat++) {
         mmdm::GestureOverride candidate;
-        candidate.model = 0;
+        candidate.frame = frame;
+        candidate.model_identity = walk.session.model_at(0)->model_identity();
         mmdm::GestureOverrideBone entry;
         entry.bone = bones > 1 ? 1 : 0;
         entry.has_rotation = true;
@@ -354,7 +356,8 @@ void probe_two_models(Walk &walk, const std::string &project, mmdm::FrameIndex f
     const WatchedBones bones = watch_bones(*walk.session.asset_of(0));
     for (int beat = 1; beat <= steps; beat++) {
         mmdm::GestureOverride candidate;
-        candidate.model = 0;
+        candidate.frame = frame;
+        candidate.model_identity = walk.session.model_at(0)->model_identity();
         mmdm::GestureOverrideBone entry;
         entry.bone = static_cast<mmdm::BoneIndex>(bones.root);
         entry.has_translation = true;
@@ -390,7 +393,8 @@ void midframe_drags(Walk &walk, const std::string &project, const std::string &m
     std::string problem;
     for (std::size_t i = 0; i < deltas.size(); i++) {
         mmdm::GestureOverride candidate;
-        candidate.model = 0;
+        candidate.frame = frame;
+        candidate.model_identity = walk.session.model_at(0)->model_identity();
         mmdm::GestureOverrideBone entry;
         entry.bone = static_cast<mmdm::BoneIndex>(bones.root);
         entry.has_translation = true;
@@ -428,7 +432,8 @@ void dragged_beats(Walk &walk, const std::string &project, const std::string &mo
     const WatchedBones bones = watch_bones(*walk.session.asset_of(0));
     for (int beat = 1; beat <= beats; beat++) {
         mmdm::GestureOverride candidate;
-        candidate.model = 0;
+        candidate.frame = frame;
+        candidate.model_identity = walk.session.model_at(0)->model_identity();
         mmdm::GestureOverrideBone entry;
         entry.bone = static_cast<mmdm::BoneIndex>(bones.root);
         entry.has_translation = true;
@@ -543,7 +548,8 @@ void probe_the_controller(Walk &walk, const std::string &project, const std::str
     for (std::size_t beat = 0; beat < deltas.size(); beat++) {
         fed += deltas[beat];
         mmdm::GestureOverride candidate;
-        candidate.model = 0;
+        candidate.frame = frame;
+        candidate.model_identity = walk.session.model_at(0)->model_identity();
         mmdm::GestureOverrideController entry;
         entry.name = controller;
         entry.has_position = true;
@@ -595,7 +601,8 @@ void probe_the_drag(Walk &walk, const std::string &project, const std::string &m
         bool fed_the_candidate = false;
         if (!dropped && (deltas[beat] != 0.0f || beat == 0)) {
             mmdm::GestureOverride candidate;
-            candidate.model = 0;
+            candidate.frame = frame;
+            candidate.model_identity = walk.session.model_at(0)->model_identity();
             mmdm::GestureOverrideBone entry;
             entry.bone = static_cast<mmdm::BoneIndex>(bones.root);
             entry.has_translation = true;

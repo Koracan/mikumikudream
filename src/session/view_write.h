@@ -1,5 +1,6 @@
 #pragma once
 
+#include "session/gizmo.h"
 #include "session/view.h"
 
 #include <string>
@@ -14,11 +15,28 @@ View write_the_cursor(const View &old, FrameIndex frame);
 View write_the_selection(const View &old, const Selection &selection);
 //   An empty candidate is how a candidate is dropped: the value carries its own frame and model, so a cursor or a
 //   model that moved on has already dropped it without anyone writing anything.
-View write_the_gesture(const View &old, const GestureValue &gesture);
+View write_the_gesture(const View &old, const GestureOverride &gesture);
 View write_the_preview(const View &old, const std::string &preview);
-View write_the_display(const View &old, const DisplaySwitches &display);
 View write_the_view_attachment(const View &old, bool attached);
 View write_the_editor_camera(const View &old, const EditorCamera &camera);
+//   The framing handed back to the editor camera: the camera candidate is dropped and the camera that takes over
+//   is the one the caller sampled, in one value.
+View write_the_framing_handed_back(const View &old, const EditorCamera &camera);
+
+//   The selection after one click, as a function of the selection before it: a click names a bone, a controller, a
+//   morph or the scene camera, and the mode says whether it replaces the set, joins it or leaves it.
+Selection the_selection_after_a_bone_click(const Selection &old, BoneIndex bone, SelectMode mode);
+Selection the_selection_after_a_controller_click(const Selection &old, const std::string &name, SelectMode mode);
+Selection the_selection_after_a_morph_click(const Selection &old, const std::string &name, SelectMode mode);
+Selection the_selection_after_a_camera_click(const Selection &old, SelectMode mode);
+//   The selection cleared, on the model it already stood on: the reorder door lands here.
+Selection the_selection_cleared(const Selection &old);
+//   A click on nothing: the bones, the controller and the scene camera go; the morphs and the model stay.
+Selection the_selection_without_its_marks(const Selection &old);
+//   The selection standing on another model: bones belong to one model, so the set goes with the model it named.
+Selection the_selection_on_the_model(const Selection &old, int model_identity);
+//   The set narrowed to one bone (the key pose door names the bone it writes): the model does not move.
+Selection the_selection_with_one_bone(const Selection &old, BoneIndex bone);
 
 }
 }

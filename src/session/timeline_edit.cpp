@@ -1,4 +1,6 @@
 #include "session/timeline.h"
+
+#include "session/view_write.h"
 #include "core/edit_data_write.h"
 
 #include "core/env.h"
@@ -456,7 +458,7 @@ void TimelineSession::follow_the_current_model(std::size_t model) {
     //   11 的几何格与 09 的派生量都不该因为「现在站在谁身上」而重算一遍）。世界那把键也没有动。
     (void)range;
     const FrameIndex end = timeline_end();
-    if (display_frame_ >= 0 && static_cast<FrameIndex>(display_frame_) > end)
+    if (view_.cursor() >= 0 && static_cast<FrameIndex>(view_.cursor()) > end)
         stand_on(end);
 }
 
@@ -487,9 +489,9 @@ MotionRange TimelineSession::recompute_the_range(std::size_t model, const std::s
                         : "moved no world key (no physical bone carries it), so the world is not woken and this frame"
                           " is recomputed and republished from it"));
     //   世界那把键没动：它写回这一帧的那一份逐位没动，于是这一帧照着手上的值再算一遍、再发布一遍，世界一步不走。
-    if (!the_world_key_moved && display_frame_ >= 0 && world_readings().world_frame == display_frame_ &&
-        republish_the_frame(static_cast<FrameIndex>(display_frame_))) {
-        const FrameIndex frame = static_cast<FrameIndex>(display_frame_);
+    if (!the_world_key_moved && view_.cursor() >= 0 && world_readings().world_frame == view_.cursor() &&
+        republish_the_frame(static_cast<FrameIndex>(view_.cursor()))) {
+        const FrameIndex frame = static_cast<FrameIndex>(view_.cursor());
         note_the_frame_as_reached(frame, frame_identity_cells(frame), pose_watermark(),
                                   the_world() != nullptr && the_world()->last_frame_advanced());
     }
@@ -543,7 +545,7 @@ void TimelineSession::fill_project_document(const std::string &path, std::size_t
     doc->gravity = project.gravity();
     doc->viewport = project.viewport();
     doc->viewport.camera_aspect = request_.camera_aspect;
-    doc->viewport.frame = display_frame_ < 0 ? request_.start_frame : display_frame_;
+    doc->viewport.frame = view_.cursor() < 0 ? request_.start_frame : view_.cursor();
     doc->session = project.session();
     doc->session.profile = request_.profile;
     doc->session.substeps = request_.substeps;
