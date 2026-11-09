@@ -72,6 +72,14 @@ EXEMPTIONS = [
                " sha256_file reads.",
     ),
     dict(
+        path="tests/test_426_one_key_gives_the_same_bytes.py",
+        count=1,
+        reason="the digest is taken inside the **script payload** this module hands to the embedded interpreter: tools/hashing.py is"
+               " not importable there, and the two files it hashes are the ones the product just wrote on disk (the pose dump and"
+               " the picture) -- the same objects sha256_file reads. Every digest this module takes in its own process goes"
+               " through tools/hashing.py.",
+    ),
+    dict(
         path="tests/test_212_the_divider_between_the_viewport_and_the_time_view.py",
         count=1,
         reason="the digest is taken inside the **script payload** that the window program runs in its own embedded interpreter:"

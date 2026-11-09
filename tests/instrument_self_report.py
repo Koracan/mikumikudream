@@ -28,13 +28,6 @@
          scope_closed=<n> scope_calls=<n> implementations=<n> status=<判词>
          refusal_agrees=<0|1> depth_after=<n> recovered=<0|1>
          generation_before=<n> generation_after=<n> cells=18
-    PICTURE scenario=<这一段的名字> step=<第几步> assemblies=<这一次调用装了几次>
-         site_width=<这次调用带进来的那一对像素的宽> site_height=<高>
-         width=<交出去的那一张的宽> height=<高> ok=<0|1> file=<产品写下的那个文件名|->
-         cells=9
-    READERS scenario=<这一段的名字> assemblies=<整个调用装了几次>
-         site_width=<宽> site_height=<高> width=<第一个读者拿到的那一张的宽> height=<高>
-         same=<两个读者拿到的是不是同一张> cells=7
     PROJECT name=<这一段的名字> generation_before=<门在调用两头读到的代次> generation_after=<同一个号>
             session_before=<器械在调用前后直接读到的代次> session_after=<同一个号>
             project_after=<调用之后项目那一格|-> status=<判词> cells=7
@@ -64,8 +57,6 @@ TAG_BEAT = "BEAT"
 TAG_KEEP = "KEEP"
 TAG_RERUN = "RERUN"
 TAG_DOOR = "DOOR"
-TAG_PICTURE = "PICTURE"
-TAG_READERS = "READERS"
 TAG_PROJECT = "PROJECT"
 TAG_VIEW = "VIEW"
 TAG_VECTOR = "VECTOR"
@@ -90,7 +81,6 @@ COUNT_CELLS = ("version", "lines", "declarations", "params", "impl", "fk", "writ
                "rewinds", "host_bodies",
                "listener", "calls", "deepest", "ran", "refused", "unknown", "scope_closed", "scope_calls",
                "implementations", "depth_after", "generation_before", "generation_after", "gestures",
-               "step", "assemblies", "site_width", "site_height", "width", "height",
                "hits", "misses", "invalidations",
                "session_before", "session_after",
                "size", "mismatches", "rehashed", "old_mismatches",
@@ -99,7 +89,7 @@ COUNT_CELLS = ("version", "lines", "declarations", "params", "impl", "fk", "writ
 FLAG_CELLS = ("required", "ok",
               "advanced", "same_frame", "edit_unchanged", "on_cursor",
               "watch_is_the_picture", "scope_one_call", "refusal_agrees",
-              "recovered", "same", "unchanged")
+              "recovered", "unchanged")
 ONE_OF_CELLS = {"visibility": VISIBILITY_TOKENS, "when": WHEN_TOKENS, "kind": KIND_TOKENS}
 ROW_CELLS = {
     TAG_INSTRUMENT: ("version", "lines"),
@@ -122,8 +112,6 @@ ROW_CELLS = {
                "scope_calls", "scope_one_call", "implementations",
                "status", "refusal_agrees", "depth_after", "recovered", "generation_before",
                "generation_after", "gestures"),
-    TAG_PICTURE: ("scenario", "step", "assemblies", "site_width", "site_height", "width", "height", "ok", "file"),
-    TAG_READERS: ("scenario", "assemblies", "site_width", "site_height", "width", "height", "same"),
     TAG_PROJECT: ("name", "generation_before", "generation_after", "session_before", "session_after",
                   "project_after", "status"),
     TAG_VIEW: ("name", "frame", "cache", "view", "frame_key", "picture", "hits", "misses", "invalidations"),
@@ -276,12 +264,6 @@ class Reading(object):
 
     def doors(self):
         return self.rows(TAG_DOOR)
-
-    def pictures(self):
-        return self.rows(TAG_PICTURE)
-
-    def readers(self):
-        return self.rows(TAG_READERS)
 
     def projects(self):
         return self.rows(TAG_PROJECT)
