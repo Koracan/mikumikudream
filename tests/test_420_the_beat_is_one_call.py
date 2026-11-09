@@ -24,7 +24,6 @@ dump_bones 落盘的字节。它不读 src/ 下的任何文本、不取时间、
 判不了什么：不判一拍的时长（毫秒只进读数），不判世界内部（接触缓存、睡眠是它的内部账），也不判"钟该
 多准"—— 那一半由钟自己的判据（test_122）盯着。
 """
-import hashlib
 import json
 import os
 import re
@@ -38,6 +37,12 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import tmp_root                                              # noqa: E402
+
+_TOOLS = os.path.join(ROOT, "tools")
+if _TOOLS not in sys.path:
+    sys.path.insert(0, _TOOLS)
+
+import hashing  # noqa: E402
 from control_port_support import Port, run_code               # noqa: E402
 from door_support import door_script                          # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow    # noqa: E402
@@ -320,8 +325,7 @@ def the_bones(window, tag):
     if os.path.isfile(path):
         os.remove(path)
     ran(window, "mmdm.invoke_operator('dump_bones', output=%r)\n" % path, "dump_bones %s" % tag)
-    with open(path, "rb") as handle:
-        return hashlib.sha256(handle.read()).hexdigest()
+    return hashing.sha256_file(path)
 
 
 WINDOWLESS_SCRIPT = '''

@@ -19,7 +19,6 @@ This reads the same cells the criterion reads; 反证（只改判据这一侧的
 - 不判它等了多久（惰性不可见是决定，代价进诊断读数，不进判据）。
 - 不判物理世界那一格（那是票 05 的形状）；这里只用一篇没有物理档的工程。
 """
-import hashlib
 import json
 import os
 import sys
@@ -32,6 +31,12 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import tmp_root                                          # noqa: E402
+
+_TOOLS = os.path.join(ROOT, "tools")
+if _TOOLS not in sys.path:
+    sys.path.insert(0, _TOOLS)
+
+import hashing  # noqa: E402
 from control_port_support import run_code                # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
@@ -71,8 +76,7 @@ def cell():
 def bones(tag):
     path = __BONES__ % tag
     mmdm.invoke_operator("dump_bones", output=path)["data"]
-    with open(path, "rb") as handle:
-        return hashlib.sha256(handle.read()).hexdigest()
+    return hashing.sha256_file(path)
 
 
 def readings(tag):

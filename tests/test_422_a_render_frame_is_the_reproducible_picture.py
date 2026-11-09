@@ -21,7 +21,6 @@ beat_viewport 自己那一格 walked、无窗口宿主上那两条具名拒绝�
 判不了什么：不判耗时上限（elapsed_ms 只报出来，不设界：机器不同）；不判世界内部（接触缓存、睡眠是它的
 内部账）；不判"实时预览的拍恰好几拍"（那是票 08 的 test_420，本模块只借它当世界被推过的前提）。
 """
-import hashlib
 import json
 import os
 import re
@@ -35,6 +34,12 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import tmp_root                                              # noqa: E402
+
+_TOOLS = os.path.join(ROOT, "tools")
+if _TOOLS not in sys.path:
+    sys.path.insert(0, _TOOLS)
+
+import hashing  # noqa: E402
 from control_port_support import Port, run_code               # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow    # noqa: E402
 
@@ -89,8 +94,7 @@ def picture_of(arm):
 
 
 def sha256_of_disk(path):
-    with open(path, "rb") as handle:
-        return hashlib.sha256(handle.read()).hexdigest()
+    return hashing.sha256_file(path)
 
 
 SETUP = '''

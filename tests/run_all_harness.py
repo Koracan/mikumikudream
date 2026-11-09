@@ -251,8 +251,21 @@ def patch_repo(repo, edits):
     write_runner_family(tests_dir, apply_edits(texts, edits))
 
 
+PORTABLE_STUB = '''# the fake tree's packaging implementation: the artifact verdict asks it where the
+# delivered binaries live, and nothing else in a fake tree may reach the real one
+import os
+import types
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+PORTABLE_EXE_DIR = os.path.join(REPO, "build", "portable-build")
+PACKAGE_ZIP_ENV = "MMDM_TEST_PACK_ZIP"
+PACKAGE_STAGE_ENV = "MMDM_TEST_PACK_STAGE"
+common = types.SimpleNamespace(CLI_BUILD_NAME="mmdm.exe")
+'''
+
 def make_repo(name, modules, edits=(), ninja=("mmdm.exe",), gui_exe=False, src="// fake\n",
-              registries=None):
+              registries=None, portable=True):
     repo = os.path.join(TMP, name)
     shutil.rmtree(repo, ignore_errors=True)
     for part in ("tests", "build", "src"):
@@ -271,6 +284,16 @@ def make_repo(name, modules, edits=(), ninja=("mmdm.exe",), gui_exe=False, src="
     with open(exe, "wb") as handle:
         handle.write(b"not a real exe\n")
     os.utime(exe, (NEW, NEW))
+    if portable:
+        with open(os.path.join(repo, "tests", "portable_support.py"), "w",
+                  encoding="utf-8", newline="\n") as handle:
+            handle.write(PORTABLE_STUB)
+        exe_dir = os.path.join(repo, "build", "portable-build")
+        os.makedirs(exe_dir, exist_ok=True)
+        portable_exe = os.path.join(exe_dir, "mmdm.exe")
+        with open(portable_exe, "wb") as handle:
+            handle.write(b"not a real portable exe\n")
+        os.utime(portable_exe, (NEW, NEW))
     if gui_exe:
         leftover = os.path.join(repo, "build", "mmdm_gui.exe")
         with open(leftover, "wb") as handle:

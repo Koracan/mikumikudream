@@ -346,7 +346,7 @@ class RealBuildGraphTest(unittest.TestCase):
             return any(os.path.normcase(os.path.normpath(path)) == wanted for path in nodes)
 
         self.assertTrue(has(os.path.join("src", "cli", "main.cpp")), note)
-        self.assertTrue(has(os.path.join("src", "core", "scene.h")),
+        self.assertTrue(has(os.path.join("src", "core", "edit_data.h")),
                         "-t inputs cannot see headers: the headers have to be filled in from -t deps (%s)" % note)
         self.assertFalse(has(os.path.join("src", "gui", "main.cpp")),
                          "no Qt installed => src/gui does not belong to mmdm.exe (that is exactly the false red of ticket 22)")

@@ -14,6 +14,7 @@ for _path in (HERE, TOOLS):
         sys.path.insert(0, _path)
 
 import portable_support as support      # noqa: E402
+import run_all            # noqa: E402
 import run_all_harness as harness      # noqa: E402
 
 import tmp_root
@@ -33,7 +34,10 @@ class FakeCaseForClassLevelCalls(unittest.TestCase):
 
 
 class MissingThingStillSkipsTest(unittest.TestCase):
-    def test_a_missing_portable_build_skips_with_a_reason_and_a_retrieve_command(self):
+    def test_a_missing_portable_build_is_a_refusal_not_a_silent_skip(self):
+        """A run whose modules judge delivered artifacts cannot judge anything when the portable build is
+        absent: it refuses, names the directory and the command that puts it there, and judges nothing. A
+        skip would turn that whole class of coverage into zero while still printing a green line."""
         os.makedirs(EMPTY_EXE_DIR, exist_ok=True)
         env = dict(os.environ)
         env["MMDM_PACK_EXE_DIR"] = EMPTY_EXE_DIR
@@ -43,21 +47,17 @@ class MissingThingStillSkipsTest(unittest.TestCase):
                                "--tier", "full"],
                               cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=600, env=env)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        body = harness.result_body(proc)
-        counts = harness.result_line(proc)
-        skipped = int(re.search(r"skipped (\d+)", counts).group(1))
-        self.assertGreater(skipped, 0,
-                           "the portable build is missing yet not one case skipped (this family of modules collected %s cases):\n%s"
-                           % (self.collected(body), counts))
-        self.assertIn("errored 0", counts, "a missing asset must not turn into an error")
-        self.assertIn("failed 0", counts)
-        self.assertIn("[SKIP-CENSUS] skipped %d" % skipped, body,
-                      "the number of per-item skip reasons does not match the summary")
-        self.assertIn("paths searched", body, "the reason has to name the places it searched")
-        self.assertIn(EMPTY_EXE_DIR, body, "the reason has to name that directory by name")
-        self.assertIn('mise run portable-build', body, "the reason has to carry the fetch-back command")
-        self.assertNotIn("TypeError", body)
+        combined = proc.stdout + proc.stderr
+        self.assertNotEqual(proc.returncode, 0, combined)
+        self.assertNotEqual(proc.returncode, run_all.RUN_EXIT_PRODUCT_RED,
+                            "nothing was judged here: the product-red code would be a lie")
+        self.assertIn(EMPTY_EXE_DIR, combined, "the refusal has to name the directory it looked in")
+        self.assertIn('mise run portable-build', combined, "the refusal has to carry the fetch-back command")
+        self.assertIn("test_03_qt_whitelist", combined,
+                      "the refusal has to name the modules that need the artifact")
+        self.assertNotIn("TypeError", combined)
+        self.assertNotIn("[SKIP-CENSUS]", combined,
+                         "nothing may be skipped: the artifact criteria are either judged or refused")
 
     @staticmethod
     def collected(body):

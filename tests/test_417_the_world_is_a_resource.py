@@ -20,7 +20,6 @@ This reads only the product's own readings: world_diagnostics 的 rebuilds/hit/s
 - 不判世界内部（接触缓存、睡眠）：它是资源的内部账。
 - 不判快照环那一条（导出预览的长距离回退由别的判据盯着）。
 """
-import hashlib
 import json
 import os
 import sys
@@ -33,6 +32,12 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import tmp_root                                          # noqa: E402
+
+_TOOLS = os.path.join(ROOT, "tools")
+if _TOOLS not in sys.path:
+    sys.path.insert(0, _TOOLS)
+
+import hashing  # noqa: E402
 from control_port_support import run_code                # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
@@ -79,8 +84,7 @@ def world():
 def bones(tag):
     path = __BONES__ % tag
     call("dump_bones", output=path)
-    with open(path, "rb") as handle:
-        return hashlib.sha256(handle.read()).hexdigest()
+    return hashing.sha256_file(path)
 
 
 call("new_project")

@@ -30,6 +30,7 @@ import re
 import unittest
 
 import tmp_root
+import portable_support as support  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -176,6 +177,7 @@ class TheDeliveredArtifactsTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        support.package_once(cls)
         cls.artifacts = artifacts()
         for path, data in cls.artifacts:
             print("[T379] the artifact under judgement: %s (%d bytes)" % (path, len(data)))
