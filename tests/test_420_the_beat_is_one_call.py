@@ -263,7 +263,7 @@ def the_walk():
             if now["beats"] - before["beats"] >= MIN_BEATS:
                 break
         after = one_beat_reading(window)
-        print("[T418] one beat over %d beat(s): the phase table %s, hand-overs %d, refreshes %d"
+        print("[T420] one beat over %d beat(s): the phase table %s, hand-overs %d, refreshes %d"
               % (after["beats"] - before["beats"],
                  dict((name, calls_of(after["phases"], name) - calls_of(before["phases"], name))
                       for name in BEAT_CELLS),
@@ -302,12 +302,12 @@ def the_walk():
         ran(window, "result = mmdm.invoke_operator('set_preview', name='export')['data']\n", "export again")
         ran(window, "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME, "frame %d" % FRAME)
         seen["again"] = the_bones(window, "again")
-        print("[T418] the switch back: %s; rebuilds %d (live) -> %d (export) -> %d (back); one beat after it"
+        print("[T420] the switch back: %s; rebuilds %d (live) -> %d (export) -> %d (back); one beat after it"
               " advanced %d time(s)"
               % (dict((name, seen["switch"].get(name)) for name in SWITCH_CELLS),
                  seen["rebuilds_before_the_switch"], seen["rebuilds_in_export"],
                  seen["rebuilds_after_the_switch"], seen["one_more_beat"]))
-        print("[T418] the same frame three ways: straight %s / by the way %s / after the round trip %s"
+        print("[T420] the same frame three ways: straight %s / by the way %s / after the round trip %s"
               % (str(seen.get("straight"))[:16], str(seen.get("by_the_way"))[:16], str(seen.get("again"))[:16]))
     finally:
         window.close()
@@ -425,7 +425,7 @@ class TheBeatIsOneCallTest(unittest.TestCase):
         self.assertTrue(problems, "a beat that woke refresh_widgets twice went green")
         named = "\n".join(problems)
         self.assertIn("refresh", named, "the red has to name the refresh it judged: %s" % named[:900])
-        print("[T418] counter-proof arm (a beat that refreshes the widgets itself): red as it must be -- %s"
+        print("[T420] counter-proof arm (a beat that refreshes the widgets itself): red as it must be -- %s"
               % named[:900])
         doctored = json.loads(json.dumps(self.seen["one_beat"]))
         doctored["cells"][WORLD] = 2 * doctored["beats"]
@@ -433,7 +433,7 @@ class TheBeatIsOneCallTest(unittest.TestCase):
         self.assertTrue(problems, "a tick that paid for the world twice went green")
         named = "\n".join(problems)
         self.assertIn(WORLD, named, "the red has to name the advance cell: %s" % named[:900])
-        print("[T418] counter-proof arm (a tick that advances twice): red as it must be -- %s" % named[:900])
+        print("[T420] counter-proof arm (a tick that advances twice): red as it must be -- %s" % named[:900])
 
     def test_the_switch_back_carries_the_world_it_has_on(self):
         problems = carried_on_problems("the switch back to the live preview",
@@ -463,7 +463,7 @@ class TheBeatIsOneCallTest(unittest.TestCase):
                                        self.seen["one_more_beat"])
         self.assertTrue(problems, "a switch back that re-seeded the world went green")
         self.assertIn("step ledger moved", "\n".join(problems))
-        print("[T418] counter-proof arms (a switch back that rebuilt / re-seeded): red as it must be -- %s"
+        print("[T420] counter-proof arms (a switch back that rebuilt / re-seeded): red as it must be -- %s"
               % "\n".join(problems)[:900])
 
     def test_the_same_frame_is_the_same_bytes_however_it_was_reached(self):
@@ -484,7 +484,7 @@ class TheBeatIsOneCallTest(unittest.TestCase):
         problems = paths_problems(doctored)
         self.assertTrue(problems, "an arrival that depends on the live preview went green")
         self.assertIn("depends on what the live preview did", "\n".join(problems))
-        print("[T418] counter-proof arms (two different arrivals): red as it must be -- %s"
+        print("[T420] counter-proof arms (two different arrivals): red as it must be -- %s"
               % "\n".join(problems)[:900])
 
 
@@ -497,7 +497,7 @@ class AHostWithNoWindowHasNoBeatTest(unittest.TestCase):
     def test_nobody_subscribes_so_no_beat_is_paid_for(self):
         problems = no_window_beat_problems(self.block)
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T418] the windowless host: %d refused beat(s); the phase table %s"
+        print("[T420] the windowless host: %d refused beat(s); the phase table %s"
               % (len(self.block.get("beats") or []),
                  dict((name, calls_of(self.block.get("after"), name)) for name in BEAT_CELLS)))
 
@@ -519,7 +519,7 @@ class AHostWithNoWindowHasNoBeatTest(unittest.TestCase):
         problems = no_window_beat_problems(doctored)
         self.assertTrue(problems, "a beat that answered on a host with no window went green")
         self.assertIn("not there at all", "\n".join(problems))
-        print("[T418] counter-proof arms (a windowless beat that ran): red as it must be -- %s"
+        print("[T420] counter-proof arms (a windowless beat that ran): red as it must be -- %s"
               % "\n".join(problems)[:900])
 
 
