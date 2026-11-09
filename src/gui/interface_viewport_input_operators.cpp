@@ -332,7 +332,13 @@ OperatorResult run_the_view_mouse(MainWindow &window, session::AppSession &sessi
         navigation.button = viewport->the_view_drag_button();
         navigation.shift = viewport->the_view_drag_shift();
     }
+    //  指针现场随调用进来：上一个像素与"按下了没有"是窗口自己的那两格，会话不留一份。
+    viewport->the_last_pointer(&navigation.last_x, &navigation.last_y);
+    navigation.dragged = viewport->a_view_drag_is_under_way();
     session::AppOutcome outcome = session.navigate_view(navigation, site, std::string("mmdm_viewport"));
+    //  只有按下与拖动把锚点往前挪（滚轮与松开不动它），与那条拖拽从前记的是同一格。
+    if (event.phase == session::ViewPointerPhase::Press || event.phase == session::ViewPointerPhase::Drag)
+        viewport->note_the_pointer_position(event.x + the_pointer_offset(), event.y + the_pointer_offset());
     const bool handled = outcome.view_nav.handled;
     viewport->note_the_view_navigation(navigation, handled);
     if (event.phase == session::ViewPointerPhase::Press && handled)

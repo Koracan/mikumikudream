@@ -19,6 +19,10 @@ View write_the_gesture(const View &old, const GestureOverride &gesture);
 View write_the_preview(const View &old, const std::string &preview);
 View write_the_view_attachment(const View &old, bool attached);
 View write_the_editor_camera(const View &old, const EditorCamera &camera);
+View write_the_panels(const View &old, const AppViewFlags &panels);
+//   A new document keeps the machine's way of looking: the new view takes those cells from the standing one.
+View write_the_ways_of_looking(const View &fresh, const View &standing);
+View write_the_display(const View &old, const cpu_render::DisplayOptions &display, bool overlay);
 //   The framing handed back to the editor camera: the camera candidate is dropped and the camera that takes over
 //   is the one the caller sampled, in one value.
 View write_the_framing_handed_back(const View &old, const EditorCamera &camera);

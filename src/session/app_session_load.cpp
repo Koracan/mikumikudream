@@ -8,6 +8,7 @@
 #include "session/file_dialogs.h"
 #include "session/phase_ledger.h"
 #include "session/session_borrow.h"
+#include "session/view_write.h"
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"
 #include "io/pmx_reader.h"
@@ -44,6 +45,7 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
     TimelineRequest opening = request;
     std::string problem;
     const std::string preview = opening.preview.empty() ? the_run_mode_of_this_host().preview : opening.preview;
+    opening.preview = preview;
     if (!the_preview_is_now(preview, nullptr, &problem)) {
         outcome.status = "refused";
         outcome.message = "open session: " + problem +
@@ -56,7 +58,7 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
     //   （装载请求上已经没有它们的格子了）。
     std::string error;
     const bool loaded = !opening.project_load_path.empty()
-                            ? load_project(opening.project_load_path, &error, opening.profile)
+                            ? load_project(opening.project_load_path, &error, opening.profile, preview)
                             : open_an_empty_project(opening, &error);
     if (!loaded) {
         outcome.status = "refused";
@@ -75,7 +77,8 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
     return finish(std::move(outcome));
 }
 
-bool AppSession::load_project(const std::string &path, std::string *error, const std::string &profile_override) {
+bool AppSession::load_project(const std::string &path, std::string *error, const std::string &profile_override,
+                              const std::string &preview) {
     TimelineRequest request;
     request.project_load_path = path;
     request.start_frame = 0;
@@ -83,7 +86,7 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     request.frame_cache = true;
     request.profile = profile_choice_;
     request.profile_override = profile_override;
-    request.preview = preview_;
+    request.preview = preview;
     request.camera_aspect = kAppSessionAspect;
 
     auto fresh = std::make_unique<TimelineSession>(derived_);
@@ -126,11 +129,19 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     //   装载之后视图站在这一份文档的第一个模型上：换一份文档就是换一份视图，游标与选择都从头落定。
     if (built->timeline().models() > 0 && built->timeline().model_at(0) != nullptr)
         built->gizmo().stand_on_the_model(0);
-    //   换文档不换这台机器看的方式：附着那一格从此刻那一份视图搬进新的一份。
-    if (the_way_of_looking())
-        built->timeline().set_the_view_attachment(true);
+    //   换文档不换这台机器看的方式：面板、显示开关、叠加层与视角附着从此刻那一份视图搬进新的一份。
+    keep_the_ways_of_looking(built->timeline());
     swap_the_project(std::move(built));
     return true;
+}
+
+void AppSession::keep_the_ways_of_looking(TimelineSession &fresh) {
+    if (the_project_ == nullptr)
+        return;
+    const View &standing = the_project_->timeline().view();
+    if (standing.attached())
+        fresh.set_the_view_attachment(true);
+    fresh.take_the_view(write_the_ways_of_looking(fresh.view(), standing));
 }
 
 std::string AppSession::suggested_project_name() const {
@@ -154,7 +165,6 @@ bool AppSession::open_an_empty_project(const TimelineRequest &shape, std::string
     request.empty_project = true;
     request.frame_cache = shape.frame_cache;
     request.profile = profile_choice_;
-    request.preview = preview_;
     auto fresh = std::make_unique<TimelineSession>(derived_);
     if (!fresh->open(request, error))
         return false;
@@ -169,22 +179,28 @@ bool AppSession::open_an_empty_project(const TimelineRequest &shape, std::string
     auto built = std::make_unique<ProjectLayer>(the_layer_hosting(), std::move(fresh), gizmo_request_for(*fresh));
     built->timeline().undo_stack().start_the_history_over(built->timeline().edit());
     built->note_the_save_point(built->timeline().edit().identity());
-    //   新建一份工程也不换这台机器看的方式：附着那一格从此刻那一份视图搬进新的一份。
-    if (the_way_of_looking())
-        built->timeline().set_the_view_attachment(true);
+    //   新建一份工程也不换这台机器看的方式：面板、显示开关、叠加层与视角附着从此刻那一份视图搬进新的一份。
+    keep_the_ways_of_looking(built->timeline());
     swap_the_project(std::move(built));
     last_error_.clear();
     return true;
 }
 
 bool AppSession::start_the_project(std::string *error) {
-    take_the_run_mode(the_run_mode_of_this_host());
-    if (open_an_empty_project(error))
+    RunMode mode = the_run_mode_of_this_host();
+    take_the_run_mode(mode);
+    TimelineRequest shape;
+    shape.frame_cache = true;
+    shape.camera_aspect = kAppSessionAspect;
+    shape.preview = mode.preview;
+    if (open_an_empty_project(shape, error))
         return true;
     //   宿主形状兑现不了时项目仍然要有：出生值退回不读任何文件的那一形。
-    take_the_run_mode(the_offscreen_run_mode());
+    mode = the_offscreen_run_mode();
+    take_the_run_mode(mode);
+    shape.preview = mode.preview;
     std::string ignored;
-    return open_an_empty_project(&ignored);
+    return open_an_empty_project(shape, &ignored);
 }
 
 AppOutcome AppSession::new_project(const std::string &action) {
@@ -520,11 +536,9 @@ AppOutcome AppSession::open_project(const std::string &path, const std::string &
     outcome.notes = notes;
     outcome.file_source = origin.source;
     outcome.file_from_queue = origin.from_queue;
-    const std::string previous_preview = preview_;
-    preview_ = the_run_mode_of_this_host().preview;
+    const std::string wanted_preview = the_run_mode_of_this_host().preview;
     std::string error;
-    if (!load_project(resolved, &error)) {
-        preview_ = previous_preview;
+    if (!load_project(resolved, &error, std::string(), wanted_preview)) {
         outcome.status = "refused";
         outcome.message = "opening project " + quote(resolved) + " failed:" + error +
                           " (the project that was open is kept as it was: not one of its cells was touched)";

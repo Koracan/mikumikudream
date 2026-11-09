@@ -235,7 +235,7 @@ WorldRebuildReason TimelineSession::advance_world_policy(FrameIndex seed_frame) 
 PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
     PreviewSwitchReadings readings;
     readings.to = world_start_point_text(point);
-    readings.from = view_.preview();
+    readings.from = world_start_point_text(the_world_start_of(view_.preview()));
     if (evaluator_ == nullptr) {
         readings.problem = "[FAIL] timeline: this timeline session was never opened - there is no preview to switch";
         return readings;

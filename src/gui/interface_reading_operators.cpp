@@ -519,7 +519,7 @@ OperatorAnswer the_display_switches_answer(const session::AppSession &session, c
 }
 
 OperatorAnswer the_panel_switches_answer(const session::AppSession &session, const std::string &surface) {
-    const session::AppViewFlags views = session.views();
+    const session::AppViewFlags views = session.timeline_session().view().panels();
     SwitchCells cells;
     cells.cells = {{session::app_panel_name(session::AppPanel::Viewport), views.viewport},
                    {session::app_panel_name(session::AppPanel::Timeline), views.timeline},

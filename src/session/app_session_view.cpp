@@ -7,6 +7,7 @@
 #include "session/file_dialogs.h"
 #include "session/phase_ledger.h"
 #include "session/session_borrow.h"
+#include "session/view_write.h"
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"
 #include "session/content_digest.h"
@@ -57,21 +58,21 @@ std::string asset_geometry_cells(const std::vector<AppAssetGeometry> &geometries
 } // namespace
 
 bool AppSession::the_world_goes_on_one_beat() {
-    if (preview_ != kPreviewRealTime)
+    if (timeline_session().view().preview() != kPreviewRealTime)
         return false;
     return timeline_session().continue_the_world_one_beat();
 }
 
 bool AppPictureVersion::the_same_version(const AppPictureVersion &other) const {
-    return view == other.view && overlay == other.overlay && pose == other.pose && world_steps == other.world_steps &&
-           edit == other.edit && camera == other.camera;
+    return view == other.view && pose == other.pose && world_steps == other.world_steps && edit == other.edit &&
+           camera == other.camera;
 }
 
 SessionSceneRequest AppSession::the_picture_request() const {
     SessionSceneRequest request;
     request.frame = timeline_session().display_frame();
-    //   叠加层读会话自己那几格：开关是会话的，整组选中与主选中是拾取用的那一份（同一个骨架的号）。
-    request.overlay = overlay_;
+    //   叠加层那个开关读视图里那一格；整组选中与主选中是拾取用的那一份（同一个骨架的号）。
+    request.overlay = timeline_session().view().overlay();
     request.selected_model = gizmo().model_index();
     request.selected_bones.assign(gizmo().selected_bones().begin(), gizmo().selected_bones().end());
     request.main_bone = gizmo().selected_bone();
@@ -82,7 +83,6 @@ SessionSceneRequest AppSession::the_picture_request() const {
 AppPictureVersion AppSession::the_picture_version(float aspect) const {
     AppPictureVersion version;
     version.view = timeline_session().view().picture_key();
-    version.overlay = overlay_;
     version.pose = timeline_session().evaluator().pose_serial();
     version.world_steps = timeline_session().world_steps();
     version.edit = timeline_session().edit().identity();
@@ -440,8 +440,7 @@ AppOutcome AppSession::navigate_view(const ViewNavigationEvent &event, ViewportS
         return finish(std::move(outcome));
     }
     if (event.phase == ViewPointerPhase::Release) {
-        const bool was = nav_drag_.active;
-        nav_drag_.active = false;
+        const bool was = event.dragged;
         outcome.view_nav.handled = true;
         outcome.view_nav.changed = false;
         outcome.ok = true;
@@ -457,7 +456,7 @@ AppOutcome AppSession::navigate_view(const ViewNavigationEvent &event, ViewportS
     }
     float dx = 0.0f, dy = 0.0f;
     if (event.phase == ViewPointerPhase::Drag) {
-        if (!nav_drag_.active) {
+        if (!event.dragged) {
             outcome.view_nav.handled = true;
             outcome.status = "refused";
             outcome.message =
@@ -467,16 +466,8 @@ AppOutcome AppSession::navigate_view(const ViewNavigationEvent &event, ViewportS
             last_error_ = outcome.message;
             return finish(std::move(outcome));
         }
-        dx = event.x - nav_drag_.x;
-        dy = event.y - nav_drag_.y;
-    }
-    if (event.phase != ViewPointerPhase::Wheel) {
-        if (!nav_drag_.active) {
-            nav_drag_.active = true;
-            nav_drag_.button = event.button;
-        }
-        nav_drag_.x = event.x;
-        nav_drag_.y = event.y;
+        dx = event.x - event.last_x;
+        dy = event.y - event.last_y;
     }
     const EditorCameraGesture which = gesture == ViewGesture::Pan    ? EditorCameraGesture::Pan
                                       : gesture == ViewGesture::Zoom ? EditorCameraGesture::Zoom
@@ -631,7 +622,7 @@ AppCameraGizmo AppSession::camera_gizmo(ViewportSite site) const {
     }
     out.drawn = camera_gizmo_of(scene.camera, site.aspect(), out.selected).drawn &&
                 the_camera_gizmo_is_drawn(timeline_session().editor_camera(), timeline_session().the_view_is_attached(),
-                                          overlay_);
+                                          timeline_session().view().overlay());
     std::string error;
     if (!camera_gaze_pixel(timeline_session().camera_at(frame).camera, scene.camera.look_at, site.width, site.height,
                            &out.pixel, &error)) {
@@ -742,10 +733,6 @@ AppOutcome AppSession::move_view(EditorCameraGesture gesture, float dx, float dy
 
 bool AppSession::view_attached() const { return timeline_session().the_view_is_attached(); }
 
-bool AppSession::the_way_of_looking() const {
-    return the_project_ != nullptr && the_project_->timeline().the_view_is_attached();
-}
-
 AppOutcome AppSession::attach_view(bool wanted, bool named, const std::string &action) {
     AppOutcome outcome = begin("attach_view", action);
     const bool was = timeline_session().the_view_is_attached();
@@ -800,7 +787,9 @@ std::string the_view_flags_text(const AppViewFlags &views) {
 AppOutcome AppSession::switch_panel(AppPanel panel, bool on, const std::string &action) {
     const std::string which = app_panel_name(panel);
     AppOutcome outcome = begin("switch_panel", action);
-    bool *flag = the_panel_cell(&views_, panel);
+    const TimelineSession &timeline = timeline_session();
+    AppViewFlags panels = timeline.view().panels();
+    bool *flag = the_panel_cell(&panels, panel);
     if (flag == nullptr) {
         outcome.status = "refused";
         outcome.message = "view " + quote(which) + " has no cell in this session (that is a defect, not a typo)";
@@ -808,23 +797,25 @@ AppOutcome AppSession::switch_panel(AppPanel panel, bool on, const std::string &
         return finish(std::move(outcome));
     }
     *flag = on;
+    timeline_session().take_the_view(write_the_panels(timeline.view(), panels));
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = "view " + quote(which) + " -> " + (on ? "on" : "off") + " (the panel is " +
-                      (on ? "shown" : "hidden") + "); the four panel cells are " + the_view_flags_text(views_);
+                      (on ? "shown" : "hidden") + "); the four panel cells are " +
+                      the_view_flags_text(timeline_session().view().panels());
     return finish(std::move(outcome));
 }
 
 AppOutcome AppSession::render_display(const cpu_render::DisplayOptions &wanted, bool overlay,
                                       const std::string &action) {
     AppOutcome outcome = begin("render_display", action);
-    display_ = wanted;
-    overlay_ = overlay;
+    timeline_session().take_the_view(write_the_display(timeline_session().view(), wanted, overlay));
+    const cpu_render::DisplayOptions &display = timeline_session().view().display();
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "display: gizmo=" + std::string(display_.gizmo ? "on" : "off") +
-                      " grid=" + (display_.grid ? "on" : "off") + " axes=" + (display_.axes ? "on" : "off") +
-                      " overlay=" + (overlay_ ? "on" : "off");
+    outcome.message = "display: gizmo=" + std::string(display.gizmo ? "on" : "off") +
+                      " grid=" + (display.grid ? "on" : "off") + " axes=" + (display.axes ? "on" : "off") +
+                      " overlay=" + (timeline_session().view().overlay() ? "on" : "off");
     return finish(std::move(outcome));
 }
 

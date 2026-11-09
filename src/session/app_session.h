@@ -69,23 +69,6 @@ struct PanelToggle {
 const std::vector<PanelToggle> &panel_toggles();
 const PanelToggle *find_panel_toggle(const std::string &name);
 
-struct AppViewFlags {
-    bool viewport = true;
-    bool timeline = true;
-    bool panels = true;
-    bool console = false;
-};
-
-//   算子的闭集与分派读的是这一份表，于是"这一段文本翻哪一格"只有一处。
-enum class AppPanel { Viewport, Timeline, Panels, Console };
-const char *app_panel_name(AppPanel panel);
-bool app_panel_from_name(const std::string &name, AppPanel *out);
-std::string app_panel_names_text(const std::string &separator);
-//   一个面板名字在哪一格：读的人与翻的人都从这里问，第四次写那张对照表就是第二处来源。
-const bool *the_panel_cell(const AppViewFlags *views, AppPanel panel);
-bool *the_panel_cell(AppViewFlags *views, AppPanel panel);
-std::string the_view_flags_text(const AppViewFlags &views);
-
 //   形态的一个权重落在哪里：preview 只是候选姿态（求值与画面读它，一个字节都不写），commit 是这一帧
 //   的一个形态键（一次事务，一条撤销项）。
 enum class MorphPhase { Preview, Commit };
@@ -349,7 +332,6 @@ struct AppOutcome {
     bool file_from_queue = false;
     std::string file_source;
     AppState state;
-    AppViewFlags views;
 
     AppPose pose;
 
@@ -474,10 +456,9 @@ struct HostFacts {
 //   与物理世界上，编辑版本在编辑数据上，相机摘要是相机那一处算的 —— 所以"这一张会不会变"不另记一格计数器，
 //   这里只是把它们一起读一遍。宽高比不在里面：它属于交画面那一半（见 the_viewport_pixels_moved）。
 struct AppPictureVersion {
-    //   这一张图是照着哪一份视图画的：视图的投影（游标、选择、候选、附着与编辑器相机），不是抄下来的几格。
+    //   这一张图是照着哪一份视图画的：视图的画面投影（游标、选择、候选、附着、编辑器相机与显示开关），
+    //   不是抄下来的几格。
     Identity view;
-    //   这个开关是机器层的偏好，不是视图的一格，所以它与上面那一份并排说。
-    bool overlay = false;
     long long pose = 0;
     long long world_steps = 0;
     //   这一张图是哪一份编辑数据画出来的：那份值的身份。
@@ -554,11 +535,9 @@ class AppSession : public mmdm::Session {
     AppViewCamera view_camera(ViewportSite site) const;
     //   视角附着这一格（会话持有、算子可读写、不进撤销栈、不进工程文件）：View 菜单与状态读数读它。
     bool view_attached() const;
-    //   这台机器看的方式（视角附着）：它是会话此刻那一份视图里的一格，换文档时由宿主搬过去。
-    bool the_way_of_looking() const;
     void set_profile(const std::string &name);
     const std::string &profile_choice() const { return profile_choice_; }
-    const std::string &preview_cell() const { return preview_; }
+    const std::string &preview_cell() const { return timeline_session().view().preview(); }
     const std::string &render_device_cell() const { return the_render_device(); }
     //   借条上那两格（现场与前台词）由调用者这一次说：一次调用一张借条，借条本身不重建。
     mmdm::InteractionContext &borrow_interaction_context(const std::string &operator_name, ViewportSite site,
@@ -585,11 +564,10 @@ class AppSession : public mmdm::Session {
     //   —— 这一拍没有帧可交。钟在窗口手里，走哪一拍由它问，所以末帧这件事只有这一处算。
     const TimelineFrameSample *the_playback_walks_a_beat();
     std::string state_text() const;
-    AppViewFlags views() const { return views_; }
-    //   三个显示开关的读法（不进状态那几格）。
-    const cpu_render::DisplayOptions &display_options() const { return display_; }
+    //   三个显示开关的读法（不进状态那几格）：它是视图里的一格，画与点得中读的是同一份值。
+    const cpu_render::DisplayOptions &display_options() const { return timeline_session().view().display(); }
     //   叠加层那个开关不在一份显示声明里：它问的是画不画这一层（骨标记与相机图形），而这一层由 gpu 渲染器画。
-    bool overlay() const { return overlay_; }
+    bool overlay() const { return timeline_session().view().overlay(); }
     //  层永远有一份时间线会话，所以这里交出去的是引用："有没有项目"不再是一个可以问的问题。
     TimelineSession &timeline_session() const { return the_project_->timeline(); }
     const AppWriteBack &last_write_back() const { return write_back_; }
@@ -653,7 +631,7 @@ class AppSession : public mmdm::Session {
     void note_the_picture_is_in_hand();
     //   换人：新层已经建好才走到这里。旧层留到新层与机器层那几格都落定之后才析构。
     void swap_the_project(std::unique_ptr<ProjectLayer> next);
-    //   层里那几格的两个读者：拾取会话借的那一份会话与叠加层开关，都是机器层的。
+    //   层里那几格只有一个读者：拾取会话写控制器值时借的那一份会话，是机器层的。
     ProjectLayer::Hosting the_layer_hosting();
     //   读数那一格归宿主的派生存储：状态快照、行模型、装配出来的那一份、两份摘要与产物证据都在里面，
     //   每一格的键是它按着算出来的那份值的身份。
@@ -748,7 +726,10 @@ class AppSession : public mmdm::Session {
     FileDialogResult ask_for_a_path(const FileDialogRequest &request);
     AppOutcome undo_or_redo(bool undo_direction, const std::string &action);
     bool reload_with_profile(const std::string &profile, std::string *error);
-    bool load_project(const std::string &path, std::string *error, const std::string &profile_override = std::string());
+    bool load_project(const std::string &path, std::string *error, const std::string &profile_override,
+                      const std::string &preview);
+    //   换文档不换这台机器看的方式：面板、显示开关、叠加层与视角附着从此刻那一份视图搬进新的一份。
+    void keep_the_ways_of_looking(TimelineSession &fresh);
     //   一份空工程（有会话、有工程、没有模型）：启动窗口、新建工程与装载一份 0 份模型的工程都落到这一处。
     //   带 shape 的那一份从参数里取起止帧与 aspect，其余仍取会话自己的那两格（profile / preview）。
     bool open_an_empty_project(std::string *error);
@@ -840,26 +821,16 @@ class AppSession : public mmdm::Session {
     bool the_gesture_is_ours_ = false;
     std::string profile_choice_;
     std::string physics_profile_;
-    std::string preview_;
-    //   视角附着是这台机器的偏好（机器层）：层里的时间线会话只读它，换项目不动它。
     //   设备那一格是问出来的（见 the_render_device），所以读它的人可能是 const 的那几位。
     mutable std::string render_device_;
     mutable bool the_device_was_asked_ = false;
-    struct ViewNavigationDrag {
-        bool active = false;
-        ViewPointerButton button = ViewPointerButton::Other;
-        float x = 0.0f, y = 0.0f;
-    } nav_drag_;
     //  这一次导出的读数与它的线程表：活作业那一份，和作业放手之后留下的上一份，都只在这三格里。
     mutable std::mutex export_mutex_;
     mutable std::shared_ptr<AppExportMailbox> export_last_;
     mutable std::vector<std::shared_ptr<AppExportJob>> export_jobs_;
     mutable bool export_hold_taken_ = false;
-    AppViewFlags views_;
     ViewportScene handed_batch_;
     bool has_handed_batch_ = false;
-    cpu_render::DisplayOptions display_;
-    bool overlay_ = false;
     std::string last_error_;
     //   手里那一张画面是按哪一版装配出来的（装配那一处写它，常驻拍那一处读它）。
     AppPictureVersion picture_version_;
