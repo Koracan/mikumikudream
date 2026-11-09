@@ -2,6 +2,7 @@
 
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "operators/registry.h"
@@ -10,8 +11,11 @@ namespace mmdm {
 
 struct Session;
 struct ReadingContext;
+struct WritingContext;
 
 namespace session {
+
+class AppSession;
 
 enum class SessionDeclKind { Action, NamedReading, Count };
 
@@ -28,13 +32,32 @@ struct SessionDeclParam {
     ParamType type;
 };
 
-struct SessionDeclImpl {
-    SessionDeclImpl(OperatorResult (*the_run)(ReadingContext &, const Params &, const std::string &),
-                    std::string (*the_refusal)(const ReadingContext &, const Params &, const std::string &))
-        : run(the_run), refusal(the_refusal) {}
+//  一行的实现收哪一半，由它的类型说：不写输入的那一条收只读的那一半，会写的那一条收会话那一份与只读的那一半。
+//  声明表上没有第二个格子解释"这一行到底写不写"。
+struct SessionReadingImpl {
+    explicit SessionReadingImpl(OperatorResult (*the_run)(const ReadingContext &, const Params &)) : run(the_run) {}
 
-    //  这一行收的是借条：这一次调用的现场（画布那一对像素）与它动的那份会话都在上面。
-    OperatorResult (*run)(ReadingContext &, const Params &, const std::string &surface);
+    OperatorResult (*run)(const ReadingContext &, const Params &);
+};
+
+//  写的那一行拿到的那一份会话：AppSession 这个具体类型只在声明表这一处与 WritingContext 对上，别处都按名字取不着。
+struct SessionWritingImpl {
+    explicit SessionWritingImpl(OperatorResult (*the_run)(AppSession &, const ReadingContext &, const Params &))
+        : run(the_run) {}
+
+    OperatorResult (*run)(AppSession &, const ReadingContext &, const Params &);
+};
+
+struct SessionDeclImpl {
+    SessionDeclImpl(OperatorResult (*the_run)(const ReadingContext &, const Params &),
+                    std::string (*the_refusal)(const ReadingContext &, const Params &, const std::string &))
+        : run(SessionReadingImpl(the_run)), refusal(the_refusal) {}
+    SessionDeclImpl(OperatorResult (*the_run)(AppSession &, const ReadingContext &, const Params &),
+                    std::string (*the_refusal)(const ReadingContext &, const Params &, const std::string &))
+        : run(SessionWritingImpl(the_run)), refusal(the_refusal) {}
+
+    //  这一行的实现收的是借条上那一半（写的那一行还收会话那一份）：这一次调用的现场与它动的那份都在上面。
+    std::variant<SessionReadingImpl, SessionWritingImpl> run;
     std::string (*refusal)(const ReadingContext &, const Params &, const std::string &surface);
 };
 
@@ -52,10 +75,6 @@ struct SessionDecl {
     SessionDeclImpl impl;
     //   这一行在算子声明上的答案形状：Text 是这一行自己写下的文本，State 是会话状态那一个类型（文本由它序列化）。
     AnswerShape answer_shape = AnswerShape::Text;
-    //   迁移期那一格：这一行的实现今天仍从会话借可写的那一张借条（账本"今天带哪一半"那一列）。
-    //   它与 writes 不是一回事：writes 说这一条调用写哪一份输入，这一格说实现还站在旧上下文上。
-    //   一组一组搬完之后，这一格与该组的行一起删。
-    bool it_still_takes_the_writable_ticket = false;
 };
 
 const std::vector<SessionDecl> &session_decls();

@@ -63,7 +63,7 @@ std::string pin_problem(const std::string &what, const std::string &asked, const
            " set_preview); nothing was computed";
 }
 
-OperatorResult run_content_digest_invoke(const Params &params, ReadingContext &ctx) {
+OperatorResult run_content_digest_invoke(const Params &params, const ReadingContext &ctx) {
     const std::string op = kContentDigestOperatorName;
     DigestSources *sources = ctx.digest_sources;
     if (sources == nullptr) {
@@ -171,7 +171,7 @@ Operator make_content_digest_operator() {
          "", ParamType::Text},
     };
     op.set_the_implementation(
-        [](const Params &params, ReadingContext &ctx) { return run_content_digest_invoke(params, ctx); });
+        [](const Params &params, const ReadingContext &ctx) { return run_content_digest_invoke(params, ctx); });
     return op;
 }
 

@@ -70,7 +70,7 @@ bool bone_curve_channel_from_name(const std::string &name, BoneCurveChannel *out
     return false;
 }
 
-EditOutcome apply_bone_key_curve(InteractionContext &ctx, const BoneKeyCurveEdit &edit) {
+EditOutcome apply_bone_key_curve(WritingContext &ctx, const BoneKeyCurveEdit &edit) {
     EditOutcome out;
     const std::string op = "set_key_curve";
     const auto refuse = [&](const std::string &text) {
@@ -81,15 +81,16 @@ EditOutcome apply_bone_key_curve(InteractionContext &ctx, const BoneKeyCurveEdit
         return out;
     };
 
-    if (ctx.edit == nullptr) {
-        return refuse(op + ": the interactive context carries no edit data (ctx.edit == nullptr), so there is nothing"
-                           " to edit -- refusing instead of exiting 0 on an edit that never happened");
+    if (ctx.read.edit == nullptr) {
+        return refuse(op +
+                      ": the interactive context carries no edit data (ctx.read.edit == nullptr), so there is nothing"
+                      " to edit -- refusing instead of exiting 0 on an edit that never happened");
     }
-    const ModelAsset *asset = edit.model < ctx.assets.size() ? ctx.assets[edit.model] : nullptr;
-    const MotionValue *held_motion = ctx.edit->motion_of(edit.model);
+    const ModelAsset *asset = edit.model < ctx.read.assets.size() ? ctx.read.assets[edit.model] : nullptr;
+    const MotionValue *held_motion = ctx.read.edit->motion_of(edit.model);
     if (asset == nullptr || held_motion == nullptr) {
         return refuse(op + ": model index " + std::to_string(edit.model) + " is out of range: the session holds " +
-                      std::to_string(ctx.edit->models()) + " model(s)");
+                      std::to_string(ctx.read.edit->models()) + " model(s)");
     }
     const BoneIndex bone = asset->skeleton.find(edit.bone);
     if (bone < 0) {
@@ -152,10 +153,10 @@ EditOutcome apply_bone_key_curve(InteractionContext &ctx, const BoneKeyCurveEdit
     write.key = key;
     std::string problem;
     std::size_t removed = 0;
-    EditData next = write_a_bone_key(*ctx.edit, write, &out.delta, &removed, &problem);
+    EditData next = write_a_bone_key(*ctx.read.edit, write, &out.delta, &removed, &problem);
     if (!problem.empty())
         return refuse(op + ": " + problem);
-    ctx.writable_session.take_the_edit(std::move(next), out.delta);
+    ctx.session.take_the_edit(std::move(next), out.delta);
     out.delta.bone.track_created = false;
     out.delta.bone.had_key = true;
     out.delta.bone.has_key = true;

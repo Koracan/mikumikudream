@@ -34,9 +34,9 @@ TheProbeSession &the_session() {
 }
 
 //  这一段跑在哪一份绑定上：器械自己那一份，借出来的就是同一张借条。
-struct TheProbeAccess final : mmdm::SessionAccess {
-    mmdm::InteractionContext &borrow_interaction_context(const std::string &) override {
-        static mmdm::InteractionContext ticket(the_session());
+struct TheProbeAccess final : mmdm::SessionLender {
+    mmdm::WritingContext &borrow_writing_context(const std::string &) override {
+        static mmdm::WritingContext ticket(the_session());
         return ticket;
     }
 };
@@ -135,7 +135,7 @@ class Reentering final : public Counting {
             return;
         mmdm::OperatorResult inner;
         std::string problem;
-        mmdm::InteractionContext context(the_session());
+        mmdm::WritingContext context(the_session());
         mmdm::OperatorDoor::instance().call("door_probe_inner", {}, inner, context, &problem);
     }
 };
@@ -148,7 +148,7 @@ struct Answer {
 
 Answer call_the_door(const std::string &name, const mmdm::Params &params) {
     Answer out;
-    mmdm::InteractionContext context(the_session());
+    mmdm::WritingContext context(the_session());
     out.status = mmdm::OperatorDoor::instance().call(name, params, out.answer, context, &out.problem);
     return out;
 }
@@ -180,7 +180,8 @@ void finish(Scene &scene, const Answer &call, long long runs_before) {
 }
 
 mmdm::Operator probe_once() {
-    mmdm::Operator op{"door_probe_once", {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Visible, mmdm::kWritesNothing}};
+    mmdm::Operator op{"door_probe_once",
+                      {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Visible, mmdm::kWritesNothing}};
     op.summary = "acceptance instrument: one implementation, counted";
     op.set_the_implementation([](const mmdm::Params &, mmdm::ReadingContext &) -> mmdm::OperatorResult {
         g_runs++;
@@ -192,7 +193,8 @@ mmdm::Operator probe_once() {
 }
 
 mmdm::Operator probe_inner() {
-    mmdm::Operator op{"door_probe_inner", {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Visible, mmdm::kWritesNothing}};
+    mmdm::Operator op{"door_probe_inner",
+                      {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Visible, mmdm::kWritesNothing}};
     op.summary = "acceptance instrument: the operator an implementation calls through the door";
     op.set_the_implementation([](const mmdm::Params &, mmdm::ReadingContext &) -> mmdm::OperatorResult {
         g_runs++;
@@ -205,9 +207,10 @@ mmdm::Operator probe_inner() {
 
 //  一条实现里再调算子：这是嵌套那一条路，深度要长一层。
 mmdm::Operator probe_outer() {
-    mmdm::Operator op{"door_probe_outer", {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Visible, mmdm::kWritesTheView}};
+    mmdm::Operator op{"door_probe_outer",
+                      {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Visible, mmdm::kWritesTheView}};
     op.summary = "acceptance instrument: an implementation that calls another operator through the door";
-    op.set_the_implementation([](const mmdm::Params &, mmdm::InteractionContext &context) -> mmdm::OperatorResult {
+    op.set_the_implementation([](const mmdm::Params &, mmdm::WritingContext &context) -> mmdm::OperatorResult {
         g_runs++;
         mmdm::OperatorResult result;
         for (int call = 0; call < 2; call++) {
@@ -224,9 +227,10 @@ mmdm::Operator probe_outer() {
 
 //  一条改会话的算子：作用域收尾那一格要说出这一段里有人写过会话。
 mmdm::Operator probe_written() {
-    mmdm::Operator op{"door_probe_written", {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Visible, mmdm::kWritesTheDocument}};
+    mmdm::Operator op{"door_probe_written",
+                      {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Visible, mmdm::kWritesTheDocument}};
     op.summary = "acceptance instrument: an answer that says this call wrote the session";
-    op.set_the_implementation([](const mmdm::Params &, mmdm::InteractionContext &) -> mmdm::OperatorResult {
+    op.set_the_implementation([](const mmdm::Params &, mmdm::WritingContext &) -> mmdm::OperatorResult {
         g_runs++;
         mmdm::OperatorResult result;
         result.log.push_back(mmdm::log_line(mmdm::LogLevel::Ok, "door_probe_written: ran"));
@@ -359,10 +363,9 @@ void say(std::vector<std::string> &lines, const Scene &scene, int listener, cons
                   " implementations=%lld status=%s refusal_agrees=%d depth_after=%d recovered=%d"
                   " generation_before=%lld generation_after=%lld gestures=%lld cells=19",
                   scene.name.c_str(), listener, seen.calls, seen.deepest, seen.ran, seen.refused, seen.unknown,
-                  seen.scope_closed, seen.scope_calls, seen.scope_one_call ? 1 : 0,
-                  seen.scope_writing_half ? 1 : 0, scene.implementations, seen.status.c_str(),
-                  seen.refusal_agrees ? 1 : 0, scene.depth_after, scene.recovered ? 1 : 0,
-                  seen.generation_before, seen.generation_after, seen.gestures);
+                  seen.scope_closed, seen.scope_calls, seen.scope_one_call ? 1 : 0, seen.scope_writing_half ? 1 : 0,
+                  scene.implementations, seen.status.c_str(), seen.refusal_agrees ? 1 : 0, scene.depth_after,
+                  scene.recovered ? 1 : 0, seen.generation_before, seen.generation_after, seen.gestures);
     lines.push_back(buffer);
 }
 

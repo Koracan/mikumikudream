@@ -67,7 +67,7 @@ class TimeView;
 
 class TheBeatClock;
 
-class WindowSessionAccess;
+class WindowSessionLender;
 
 class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, private mmdm::HostView {
   public:
@@ -358,7 +358,7 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     HelpDisplayReport help_display_;
     QAction *action_console_ = nullptr;
     std::unique_ptr<ConsolePanel> console_;
-    std::unique_ptr<WindowSessionAccess> console_binding_;
+    std::unique_ptr<WindowSessionLender> console_binding_;
     QProgressBar *progress_ = nullptr;
     QToolButton *progress_cancel_ = nullptr;
     int cancel_after_events_ = 0;

@@ -43,8 +43,8 @@ class TheOutermostCall final : public mmdm::OperatorCallListener {
 
 mmdm::CallStatus call_the_door(mmdm::session::AppSession &session, const std::string &name,
                                const mmdm::Params &params) {
-    mmdm::InteractionContext context(session);
-    context.surface = "the generation instrument";
+    mmdm::WritingContext context(session);
+    context.read.surface = "the generation instrument";
     mmdm::OperatorResult answer;
     std::string problem;
     return mmdm::OperatorDoor::instance().call(name, params, answer, context, &problem);

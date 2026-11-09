@@ -199,10 +199,10 @@ bool named_frame_digest(TimelineSession &session, FrameIndex frame, std::string 
     TimelineSessionDigests sources(&session);
     Params params;
     params["scope"] = kDigestScopeFrame;
-    InteractionContext ctx(session);
+    WritingContext ctx(session);
     borrow_session_for_operator(kContentDigestOperatorName, session, ctx);
     //   摘要的字节是整份会话的（每一个模型都在里面），content_digest 不读"当前模型"那一格：这里没有它可读。
-    ctx.digest_sources = &sources;
+    ctx.read.digest_sources = &sources;
     OperatorResult result;
     std::string why;
     const CallStatus status = OperatorDoor::instance().call(kContentDigestOperatorName, params, result, ctx, &why);
@@ -231,10 +231,10 @@ bool named_edit_data_digest(TimelineSession &session, std::string *hex, std::str
     TimelineSessionDigests sources(&session);
     Params params;
     params["scope"] = kDigestScopeEditData;
-    InteractionContext ctx(session);
+    WritingContext ctx(session);
     borrow_session_for_operator(kContentDigestOperatorName, session, ctx);
     //   同上：编辑数据那一份摘要也是整份会话的字节，不按模型分。
-    ctx.digest_sources = &sources;
+    ctx.read.digest_sources = &sources;
     OperatorResult result;
     std::string why;
     const CallStatus status = OperatorDoor::instance().call(kContentDigestOperatorName, params, result, ctx, &why);

@@ -70,10 +70,10 @@ struct Call {
 //  一次调用：像素那一对与前台名随这一次调用进来（会话不拿着它们）。
 Call call_the_door(mmdm::session::AppSession &session, const std::string &name, const mmdm::Params &params, int width,
                    int height) {
-    mmdm::InteractionContext context(session);
-    context.surface = "one picture per call";
-    context.viewport.width = width;
-    context.viewport.height = height;
+    mmdm::WritingContext context(session);
+    context.read.surface = "one picture per call";
+    context.read.viewport.width = width;
+    context.read.viewport.height = height;
     Call out;
     out.status = mmdm::OperatorDoor::instance().call(name, params, out.answer, context, &out.problem);
     return out;
@@ -119,16 +119,17 @@ Picture g_the_first_reader;
 Picture g_the_second_reader;
 
 mmdm::Operator the_two_reader_probe() {
-    mmdm::Operator op{"picture_probe", {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Visible, mmdm::kWritesTheView}};
+    mmdm::Operator op{"picture_probe",
+                      {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Visible, mmdm::kWritesTheView}};
     op.summary = "acceptance instrument: one call whose two readers ask for the picture";
-    op.set_the_implementation([](const mmdm::Params &, mmdm::InteractionContext &context) -> mmdm::OperatorResult {
+    op.set_the_implementation([](const mmdm::Params &, mmdm::WritingContext &context) -> mmdm::OperatorResult {
         mmdm::OperatorResult result;
         if (g_the_session == nullptr) {
             result.refuse("picture_probe: this instrument has no session to ask");
             return result;
         }
         g_the_first_reader = picture_of(g_the_session->the_view_of_this_call(
-            context.viewport, g_the_session->timeline_session().the_start_point_of_the_preview()));
+            context.read.viewport, g_the_session->timeline_session().the_start_point_of_the_preview()));
         mmdm::OperatorResult inner;
         std::string problem;
         const mmdm::CallStatus status = mmdm::OperatorDoor::instance().call("appearance", {}, inner, context, &problem);
@@ -186,18 +187,14 @@ void the_scenario_with_two_calls(std::vector<std::string> &rows, const std::stri
 }
 
 //  一条装配的读数之后：尺寸换了，下一次调用要画面时必须按新的那一对装。
-void the_scenario_after_a_reading(std::vector<std::string> &rows, const std::string &directory, int width,
-                                  int height) {
+void the_scenario_after_a_reading(std::vector<std::string> &rows, const std::string &directory, int width, int height) {
     mmdm::session::DerivedStore derived;
     mmdm::session::AppSession session{derived, mmdm::session::HostFacts{}};
     const int wider = width + 200;
     const int taller = height + 120;
-    const Step reading = one_step(session, "digest",
-                                 {{"scope", "viewport_batch"},
-                                  {"frame", "None"},
-                                  {"start_frame", "None"},
-                                  {"preview", "None"}},
-                                 width, height);
+    const Step reading = one_step(
+        session, "digest",
+        {{"scope", "viewport_batch"}, {"frame", "None"}, {"start_frame", "None"}, {"preview", "None"}}, width, height);
     const Step picture = one_step(session, "render_frame",
                                   {{"output", directory + "/after-a-reading.png"}, {"device", "cpu"}}, wider, taller);
     rows.push_back(picture_row("after-a-reading", 1, reading, width, height));

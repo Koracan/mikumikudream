@@ -17,8 +17,6 @@ namespace {
 const char *const kOpenSessionOperatorName = "open_session";
 const char *const kSetProfileOperatorName = "set_profile";
 
-AppSession &the_session(InteractionContext &ticket) { return static_cast<AppSession &>(ticket.writable_session); }
-
 OperatorParam a_param(const char *name, bool required, const char *help, ParamType type, const char *values = "") {
     return OperatorParam{name, required, help, values, type};
 }
@@ -67,14 +65,14 @@ OperatorResult the_answer_of(const char *name, const AppOutcome &outcome, const 
     return result;
 }
 
-OperatorResult run_open_session(const Params &params, InteractionContext &ticket) {
-    AppSession &session = the_session(ticket);
+OperatorResult run_open_session(const Params &params, WritingContext &ticket) {
+    AppSession &session = static_cast<AppSession &>(ticket.session);
     return the_answer_of(kOpenSessionOperatorName, session.open_request(the_request_this_call_names(params)),
-                         ticket.surface);
+                         ticket.read.surface);
 }
 
-OperatorResult run_set_profile(const Params &params, InteractionContext &ticket) {
-    AppSession &session = the_session(ticket);
+OperatorResult run_set_profile(const Params &params, WritingContext &ticket) {
+    AppSession &session = static_cast<AppSession &>(ticket.session);
     session.set_profile(param_text(params, "profile"));
     OperatorResult result;
     result.ok = true;
@@ -125,7 +123,7 @@ Operator make_open_session_operator() {
                                 " declares)",
                                 ParamType::Text));
     op.set_the_implementation(
-        [](const Params &params, InteractionContext &ticket) { return run_open_session(params, ticket); });
+        [](const Params &params, WritingContext &ticket) { return run_open_session(params, ticket); });
     return op;
 }
 
@@ -140,7 +138,7 @@ Operator make_set_profile_operator() {
                                 " an empty name is the default profile",
                                 ParamType::Text));
     op.set_the_implementation(
-        [](const Params &params, InteractionContext &ticket) { return run_set_profile(params, ticket); });
+        [](const Params &params, WritingContext &ticket) { return run_set_profile(params, ticket); });
     return op;
 }
 

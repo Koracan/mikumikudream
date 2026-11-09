@@ -288,17 +288,17 @@ namespace {
 
 //   The asset a call names: the position decides it, so a call whose position names no model answers null and its
 //   operator refuses by name instead of reading model 0.
-const ModelAsset *the_asset_named(const InteractionContext &ctx, std::size_t model) {
-    return ctx.edit != nullptr && model < ctx.assets.size() ? ctx.assets[model] : nullptr;
+const ModelAsset *the_asset_named(const WritingContext &ctx, std::size_t model) {
+    return ctx.read.edit != nullptr && model < ctx.read.assets.size() ? ctx.read.assets[model] : nullptr;
 }
 
-const MotionValue *the_motion_named(const InteractionContext &ctx, std::size_t model) {
-    return ctx.edit == nullptr ? nullptr : ctx.edit->motion_of(model);
+const MotionValue *the_motion_named(const WritingContext &ctx, std::size_t model) {
+    return ctx.read.edit == nullptr ? nullptr : ctx.read.edit->motion_of(model);
 }
 
 }
 
-EditOutcome apply_bone_key_edit(InteractionContext &ctx, BoneKeyEditKind kind, const BoneKeyEdit &edit) {
+EditOutcome apply_bone_key_edit(WritingContext &ctx, BoneKeyEditKind kind, const BoneKeyEdit &edit) {
     EditOutcome out;
     const std::string op = bone_key_edit_operator_name(kind);
     const auto refuse = [&](const std::string &text) {
@@ -309,15 +309,16 @@ EditOutcome apply_bone_key_edit(InteractionContext &ctx, BoneKeyEditKind kind, c
         return out;
     };
 
-    if (ctx.edit == nullptr) {
-        return refuse(op + ": the interactive context carries no edit data (ctx.edit == nullptr), so there is nothing "
-                           "to edit -- refusing instead of exiting 0 on an edit that never happened");
+    if (ctx.read.edit == nullptr) {
+        return refuse(op +
+                      ": the interactive context carries no edit data (ctx.read.edit == nullptr), so there is nothing "
+                      "to edit -- refusing instead of exiting 0 on an edit that never happened");
     }
     const ModelAsset *asset = the_asset_named(ctx, edit.model);
     const MotionValue *motion = the_motion_named(ctx, edit.model);
     if (asset == nullptr || motion == nullptr) {
         return refuse(op + ": model index " + std::to_string(edit.model) + " is out of range: the session holds " +
-                      std::to_string(ctx.edit->models()) + " model(s)");
+                      std::to_string(ctx.read.edit->models()) + " model(s)");
     }
     const BoneIndex bone = asset->skeleton.find(edit.bone);
     if (bone < 0) {
@@ -385,10 +386,10 @@ EditOutcome apply_bone_key_edit(InteractionContext &ctx, BoneKeyEditKind kind, c
         write.has_key = false;
         std::string problem;
         std::size_t removed = 0;
-        EditData next = write_a_bone_key(*ctx.edit, write, &out.delta, &removed, &problem);
+        EditData next = write_a_bone_key(*ctx.read.edit, write, &out.delta, &removed, &problem);
         if (!problem.empty())
             return refuse(op + ": " + problem);
-        ctx.writable_session.take_the_edit(std::move(next), out.delta);
+        ctx.session.take_the_edit(std::move(next), out.delta);
         out.ok = true;
         out.changed = true;
     } else {
@@ -422,13 +423,13 @@ EditOutcome apply_bone_key_edit(InteractionContext &ctx, BoneKeyEditKind kind, c
             write.key = key;
             std::string problem;
             std::size_t removed = 0;
-            EditData next = write_a_bone_key(*ctx.edit, write, &out.delta, &removed, &problem);
+            EditData next = write_a_bone_key(*ctx.read.edit, write, &out.delta, &removed, &problem);
             if (!problem.empty())
                 return refuse(op + ": " + problem);
             out.ok = true;
             out.changed = changed;
             if (changed)
-                ctx.writable_session.take_the_edit(std::move(next), out.delta);
+                ctx.session.take_the_edit(std::move(next), out.delta);
         } else {
             BoneKeyframe key;
             key.frame = edit.frame;
@@ -446,10 +447,10 @@ EditOutcome apply_bone_key_edit(InteractionContext &ctx, BoneKeyEditKind kind, c
             write.key = key;
             std::string problem;
             std::size_t removed = 0;
-            EditData next = write_a_bone_key(*ctx.edit, write, &out.delta, &removed, &problem);
+            EditData next = write_a_bone_key(*ctx.read.edit, write, &out.delta, &removed, &problem);
             if (!problem.empty())
                 return refuse(op + ": " + problem);
-            ctx.writable_session.take_the_edit(std::move(next), out.delta);
+            ctx.session.take_the_edit(std::move(next), out.delta);
             out.ok = true;
             out.changed = true;
         }
@@ -457,7 +458,7 @@ EditOutcome apply_bone_key_edit(InteractionContext &ctx, BoneKeyEditKind kind, c
     return out;
 }
 
-EditOutcome apply_bone_key_restore(InteractionContext &ctx, const BoneKeyRestore &restore) {
+EditOutcome apply_bone_key_restore(WritingContext &ctx, const BoneKeyRestore &restore) {
     EditOutcome out;
     const std::string op = kMotionRestoreRecordOperatorName;
     const auto refuse = [&](const std::string &text) {
@@ -468,8 +469,8 @@ EditOutcome apply_bone_key_restore(InteractionContext &ctx, const BoneKeyRestore
         return out;
     };
 
-    if (ctx.edit == nullptr) {
-        return refuse(op + ": the interactive context carries no edit data (ctx.edit == nullptr), so there is "
+    if (ctx.read.edit == nullptr) {
+        return refuse(op + ": the interactive context carries no edit data (ctx.read.edit == nullptr), so there is "
                            "nothing to restore -- refusing instead of exiting 0 on a restore that never "
                            "happened");
     }
@@ -477,7 +478,7 @@ EditOutcome apply_bone_key_restore(InteractionContext &ctx, const BoneKeyRestore
     const MotionValue *motion = the_motion_named(ctx, restore.model);
     if (asset == nullptr || motion == nullptr) {
         return refuse(op + ": model index " + std::to_string(restore.model) + " is out of range: the session holds " +
-                      std::to_string(ctx.edit->models()) + " model(s)");
+                      std::to_string(ctx.read.edit->models()) + " model(s)");
     }
     const BoneIndex bone = asset->skeleton.find(restore.bone);
     if (bone < 0) {
@@ -520,7 +521,7 @@ EditOutcome apply_bone_key_restore(InteractionContext &ctx, const BoneKeyRestore
         const bool changed = at == 1 ? !same_keyframe(*track->keyframes.find(restore.frame), restore.record) : true;
         std::string problem;
         std::size_t removed = 0;
-        EditData next = write_a_bone_key(*ctx.edit, write, &out.delta, &removed, &problem);
+        EditData next = write_a_bone_key(*ctx.read.edit, write, &out.delta, &removed, &problem);
         if (!problem.empty())
             return refuse(op + ": " + problem);
         out.ok = true;
@@ -531,7 +532,7 @@ EditOutcome apply_bone_key_restore(InteractionContext &ctx, const BoneKeyRestore
                    " file_record=" + std::to_string(restore.record.file_record) +
                    " drop_track_if_empty=" + (restore.drop_track_if_empty ? "true" : "false");
         if (changed)
-            ctx.writable_session.take_the_edit(std::move(next), out.delta);
+            ctx.session.take_the_edit(std::move(next), out.delta);
     } else {
         if (at == 0) {
             return refuse(op + ": bone '" + restore.bone + "' has no key at frame " + std::to_string(restore.frame) +
@@ -546,7 +547,7 @@ EditOutcome apply_bone_key_restore(InteractionContext &ctx, const BoneKeyRestore
         write.has_key = false;
         std::string problem;
         std::size_t removed = 0;
-        EditData next = write_a_bone_key(*ctx.edit, write, &out.delta, &removed, &problem);
+        EditData next = write_a_bone_key(*ctx.read.edit, write, &out.delta, &removed, &problem);
         if (!problem.empty())
             return refuse(op + ": " + problem);
         const bool dropped = restore.drop_track_if_empty && track->keyframes.size() == 1;
@@ -561,7 +562,7 @@ EditOutcome apply_bone_key_restore(InteractionContext &ctx, const BoneKeyRestore
                 next = write_the_motion(next, write_back, nullptr, nullptr);
             }
         }
-        ctx.writable_session.take_the_edit(std::move(next), out.delta);
+        ctx.session.take_the_edit(std::move(next), out.delta);
         out.ok = true;
         out.changed = true;
         out.note = op + ".restored: bone '" + restore.bone + "' frame " + std::to_string(restore.frame) +
@@ -605,7 +606,7 @@ std::string morph_name_list(const ModelAsset *asset, std::size_t cap = 16) {
 
 }
 
-EditOutcome apply_morph_key_edit(InteractionContext &ctx, const MorphKeyEdit &edit) {
+EditOutcome apply_morph_key_edit(WritingContext &ctx, const MorphKeyEdit &edit) {
     EditOutcome out;
     const std::string op = kMorphSetKeyOperatorName;
     const auto refuse = [&](const std::string &text) {
@@ -616,15 +617,16 @@ EditOutcome apply_morph_key_edit(InteractionContext &ctx, const MorphKeyEdit &ed
         return out;
     };
 
-    if (ctx.edit == nullptr) {
-        return refuse(op + ": the interactive context carries no edit data (ctx.edit == nullptr), so there is nothing "
-                           "to edit -- refusing instead of exiting 0 on an edit that never happened");
+    if (ctx.read.edit == nullptr) {
+        return refuse(op +
+                      ": the interactive context carries no edit data (ctx.read.edit == nullptr), so there is nothing "
+                      "to edit -- refusing instead of exiting 0 on an edit that never happened");
     }
     const ModelAsset *asset = the_asset_named(ctx, edit.model);
     const MotionValue *motion = the_motion_named(ctx, edit.model);
     if (asset == nullptr || motion == nullptr) {
         return refuse(op + ": model index " + std::to_string(edit.model) + " is out of range: the session holds " +
-                      std::to_string(ctx.edit->models()) + " model(s)");
+                      std::to_string(ctx.read.edit->models()) + " model(s)");
     }
     if (!the_model_carries_morph(asset, edit.morph)) {
         return refuse(op + ": morph '" + edit.morph + "' is not in model '" + asset->name + "' (" +
@@ -674,17 +676,17 @@ EditOutcome apply_morph_key_edit(InteractionContext &ctx, const MorphKeyEdit &ed
     write.key = key;
     std::string problem;
     std::size_t removed = 0;
-    EditData next = write_a_morph_key(*ctx.edit, write, &out.delta, &removed, &problem);
+    EditData next = write_a_morph_key(*ctx.read.edit, write, &out.delta, &removed, &problem);
     if (!problem.empty())
         return refuse(op + ": " + problem);
     out.ok = true;
     out.changed = changed;
     if (changed)
-        ctx.writable_session.take_the_edit(std::move(next), out.delta);
+        ctx.session.take_the_edit(std::move(next), out.delta);
     return out;
 }
 
-EditOutcome apply_morph_key_restore(InteractionContext &ctx, const MorphKeyRestore &restore) {
+EditOutcome apply_morph_key_restore(WritingContext &ctx, const MorphKeyRestore &restore) {
     EditOutcome out;
     const std::string op = kMorphRestoreRecordOperatorName;
     const auto refuse = [&](const std::string &text) {
@@ -695,15 +697,16 @@ EditOutcome apply_morph_key_restore(InteractionContext &ctx, const MorphKeyResto
         return out;
     };
 
-    if (ctx.edit == nullptr) {
-        return refuse(op + ": the interactive context carries no edit data (ctx.edit == nullptr), so there is nothing "
-                           "to restore -- refusing instead of exiting 0 on a restore that never happened");
+    if (ctx.read.edit == nullptr) {
+        return refuse(op +
+                      ": the interactive context carries no edit data (ctx.read.edit == nullptr), so there is nothing "
+                      "to restore -- refusing instead of exiting 0 on a restore that never happened");
     }
     const ModelAsset *asset = the_asset_named(ctx, restore.model);
     const MotionValue *motion = the_motion_named(ctx, restore.model);
     if (asset == nullptr || motion == nullptr) {
         return refuse(op + ": model index " + std::to_string(restore.model) + " is out of range: the session holds " +
-                      std::to_string(ctx.edit->models()) + " model(s)");
+                      std::to_string(ctx.read.edit->models()) + " model(s)");
     }
     if (!the_model_carries_morph(asset, restore.morph)) {
         return refuse(op + ": morph '" + restore.morph + "' is not in model '" + asset->name + "' (" +
@@ -745,7 +748,7 @@ EditOutcome apply_morph_key_restore(InteractionContext &ctx, const MorphKeyResto
     }
     std::string problem;
     std::size_t removed = 0;
-    EditData next = write_a_morph_key(*ctx.edit, write, &out.delta, &removed, &problem);
+    EditData next = write_a_morph_key(*ctx.read.edit, write, &out.delta, &removed, &problem);
     if (!problem.empty())
         return refuse(op + ": " + problem);
     const bool dropped = !restore.record_present && restore.drop_track_if_empty && at == 1;
@@ -767,7 +770,7 @@ EditOutcome apply_morph_key_restore(InteractionContext &ctx, const MorphKeyResto
                        " record_present=false (the key was removed)" +
                        (dropped ? " and the track it had created was dropped (it would have been left empty)"
                                 : " (the track stays: it existed before that edit)");
-        ctx.writable_session.take_the_edit(std::move(next), out.delta);
+        ctx.session.take_the_edit(std::move(next), out.delta);
     }
     return out;
 }
@@ -868,7 +871,7 @@ ControllerReading read_controller_value(const ModelAsset &asset, const MotionVal
     return out;
 }
 
-ControllerEditOutcome set_controller_value(InteractionContext &ctx, const std::string &name, FrameIndex frame,
+ControllerEditOutcome set_controller_value(WritingContext &ctx, const std::string &name, FrameIndex frame,
                                            bool has_position, const Vec3 &position, bool has_rotation,
                                            const Vec4 &rotation) {
     ControllerEditOutcome out;
@@ -881,15 +884,16 @@ ControllerEditOutcome set_controller_value(InteractionContext &ctx, const std::s
         return out;
     };
 
-    if (ctx.edit == nullptr) {
-        return refuse(op + ": the interactive context carries no edit data (ctx.edit == nullptr), so there is nothing"
-                           " to edit -- refusing instead of exiting 0 on an edit that never happened");
+    if (ctx.read.edit == nullptr) {
+        return refuse(op +
+                      ": the interactive context carries no edit data (ctx.read.edit == nullptr), so there is nothing"
+                      " to edit -- refusing instead of exiting 0 on an edit that never happened");
     }
-    const ModelAsset *asset = the_asset_named(ctx, ctx.active_model);
-    const MotionValue *held_motion = the_motion_named(ctx, ctx.active_model);
+    const ModelAsset *asset = the_asset_named(ctx, ctx.read.active_model);
+    const MotionValue *held_motion = the_motion_named(ctx, ctx.read.active_model);
     if (asset == nullptr || held_motion == nullptr) {
-        return refuse(op + ": model index " + std::to_string(ctx.active_model) + " is out of range: the session has " +
-                      std::to_string(ctx.edit->models()) + " model(s)");
+        return refuse(op + ": model index " + std::to_string(ctx.read.active_model) +
+                      " is out of range: the session has " + std::to_string(ctx.read.edit->models()) + " model(s)");
     }
     const MotionValue &motion = *held_motion;
     out.place = locate_controller(asset->skeleton, motion, name);
@@ -915,7 +919,7 @@ ControllerEditOutcome set_controller_value(InteractionContext &ctx, const std::s
 
     if (out.place.kind == ControllerKind::Bone) {
         BoneKeyEdit edit;
-        edit.model = ctx.active_model;
+        edit.model = ctx.read.active_model;
         edit.bone = name;
         edit.frame = frame;
         edit.has_translation = has_position;
@@ -933,17 +937,17 @@ ControllerEditOutcome set_controller_value(InteractionContext &ctx, const std::s
         out.changed = bone.changed;
         //   One bone has one source: a controller track that carried the same name leaves the action in the same
         //   call, and the write that drops it is a door of its own (see drop_the_controller_track_named).
-        const MotionValue *after_the_bone = ctx.edit->motion_of(ctx.active_model);
+        const MotionValue *after_the_bone = ctx.read.edit->motion_of(ctx.read.active_model);
         const ControllerTrackValue *shadow =
             after_the_bone == nullptr ? nullptr : find_controller_track(*after_the_bone, name);
         out.shadowed_dropped = shadow != nullptr;
         if (out.shadowed_dropped) {
             EditDelta dropped;
             std::string drop_problem;
-            EditData next = drop_the_controller_track_named(*ctx.edit, ControllerTrackDrop{ctx.active_model, name},
-                                                            &dropped, &drop_problem);
+            EditData next = drop_the_controller_track_named(
+                *ctx.read.edit, ControllerTrackDrop{ctx.read.active_model, name}, &dropped, &drop_problem);
             if (drop_problem.empty())
-                ctx.writable_session.take_the_edit(std::move(next), dropped);
+                ctx.session.take_the_edit(std::move(next), dropped);
         }
         out.ok = true;
         out.note = op + ": '" + name + "' is a bone of this model, so its value lives in that bone's key -- frame " +
@@ -993,7 +997,7 @@ ControllerEditOutcome set_controller_value(InteractionContext &ctx, const std::s
     }
     if (out.changed) {
         ControllerKeyWrite write;
-        write.model = ctx.active_model;
+        write.model = ctx.read.active_model;
         write.name = name;
         write.has_track = true;
         write.parent_bone = parent_bone;
@@ -1004,10 +1008,10 @@ ControllerEditOutcome set_controller_value(InteractionContext &ctx, const std::s
         EditDelta made;
         std::string problem;
         std::size_t removed = 0;
-        EditData next = write_a_controller_key(*ctx.edit, write, &made, &removed, &problem);
+        EditData next = write_a_controller_key(*ctx.read.edit, write, &made, &removed, &problem);
         if (!problem.empty())
             return refuse(op + ": " + problem);
-        ctx.writable_session.take_the_edit(std::move(next), made);
+        ctx.session.take_the_edit(std::move(next), made);
     }
     out.has_key = true;
     out.ok = true;
@@ -1130,7 +1134,7 @@ IkSwitchConcession ik_switch_concession(FrameIndex frame, bool on_at_frame, bool
     return out;
 }
 
-IkSwitchEditOutcome set_ik_switch(InteractionContext &ctx, const std::string &bone, FrameIndex frame, bool enabled) {
+IkSwitchEditOutcome set_ik_switch(WritingContext &ctx, const std::string &bone, FrameIndex frame, bool enabled) {
     IkSwitchEditOutcome out;
     const std::string op = "set_ik_switch";
     const auto refuse = [&](const std::string &text) {
@@ -1142,16 +1146,16 @@ IkSwitchEditOutcome set_ik_switch(InteractionContext &ctx, const std::string &bo
     };
     out.frame = frame;
 
-    if (ctx.edit == nullptr) {
-        return refuse(op +
-                      ": the interactive context carries no edit data (ctx.edit == nullptr), so there is nothing to"
-                      " write -- refusing instead of exiting 0 on an edit that never happened");
+    if (ctx.read.edit == nullptr) {
+        return refuse(
+            op + ": the interactive context carries no edit data (ctx.read.edit == nullptr), so there is nothing to"
+                 " write -- refusing instead of exiting 0 on an edit that never happened");
     }
-    const ModelAsset *asset = the_asset_named(ctx, ctx.active_model);
-    const MotionValue *held_motion = the_motion_named(ctx, ctx.active_model);
+    const ModelAsset *asset = the_asset_named(ctx, ctx.read.active_model);
+    const MotionValue *held_motion = the_motion_named(ctx, ctx.read.active_model);
     if (asset == nullptr || held_motion == nullptr) {
-        return refuse(op + ": model index " + std::to_string(ctx.active_model) + " is out of range: the session has " +
-                      std::to_string(ctx.edit->models()) + " model(s)");
+        return refuse(op + ": model index " + std::to_string(ctx.read.active_model) +
+                      " is out of range: the session has " + std::to_string(ctx.read.edit->models()) + " model(s)");
     }
     const BoneIndex index = asset->skeleton.find(bone);
     if (index < 0) {
@@ -1187,7 +1191,7 @@ IkSwitchEditOutcome set_ik_switch(InteractionContext &ctx, const std::string &bo
         out.changed = before.enabled != enabled;
         out.ok = true;
         out.delta.kind = EditDeltaKind::IkSwitch;
-        out.delta.ik_switch.model = ctx.active_model;
+        out.delta.ik_switch.model = ctx.read.active_model;
         out.delta.ik_switch.bone = bone;
         out.delta.ik_switch.frame = frame;
         out.delta.ik_switch.track_created = false;
@@ -1202,7 +1206,7 @@ IkSwitchEditOutcome set_ik_switch(InteractionContext &ctx, const std::string &bo
         out.track_created = track == nullptr;
         out.ok = true;
         out.delta.kind = EditDeltaKind::IkSwitch;
-        out.delta.ik_switch.model = ctx.active_model;
+        out.delta.ik_switch.model = ctx.read.active_model;
         out.delta.ik_switch.bone = bone;
         out.delta.ik_switch.frame = frame;
         out.delta.ik_switch.track_created = out.track_created;
@@ -1213,7 +1217,7 @@ IkSwitchEditOutcome set_ik_switch(InteractionContext &ctx, const std::string &bo
     }
     if (out.changed) {
         IkSwitchWrite write;
-        write.model = ctx.active_model;
+        write.model = ctx.read.active_model;
         write.bone = bone;
         write.frame = frame;
         write.has_key = true;
@@ -1221,10 +1225,10 @@ IkSwitchEditOutcome set_ik_switch(InteractionContext &ctx, const std::string &bo
         EditDelta made;
         std::string problem;
         std::size_t removed = 0;
-        EditData next = write_an_ik_switch(*ctx.edit, write, &made, &removed, &problem);
+        EditData next = write_an_ik_switch(*ctx.read.edit, write, &made, &removed, &problem);
         if (!problem.empty())
             return refuse(op + ": " + problem);
-        ctx.writable_session.take_the_edit(std::move(next), made);
+        ctx.session.take_the_edit(std::move(next), made);
     }
     out.note = op + ": '" + bone + "' frame " + std::to_string(frame) + " is now " + (enabled ? "ON" : "OFF") +
                " (had_key=" + (out.had_key ? "true" : "false") + " changed=" + (out.changed ? "true" : "false") + ", " +

@@ -245,7 +245,7 @@ class TheHeadlessOpFeedsTheConsoleItselfTest(unittest.TestCase):
     """控制台那条 op 走到面板本身，面板里那个命名空间是跨执行留住的那一份。
 
     换形前这里还有三条读 src/gui 文本的判据（shell.cpp 里那一支 dispatch 是否交给 console_->run(、new
-    ConsolePanel( 只有一处、console_panel.h 里有没有那个 interpreter_ 成员、set_session_access( 只有一处）。
+    ConsolePanel( 只有一处、console_panel.h 里有没有那个 interpreter_ 成员、set_session_lender( 只有一处）。
     它们判不了什么：某个调用写在哪一行、某个成员叫什么，是源码文本的形状，判据不许读源码）。它们
     原来拦的那件事——探针那条 op 没走到面板、面板没有一份持久的命名空间——由下面这条用例按面板自己报的读
     数判：第二段代码算出的 1235 必须出现在面板的 live 文本里（TheNamespacePersistsTest 接着判命名空间跨

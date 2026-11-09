@@ -175,7 +175,7 @@ void ControlPort::Impl::run_the_code_request(const PendingRequest &item) {
     mmdm::ScriptReport report;
     {
         //  这一次请求就是一个最外层作用域：里面那几条算子都不自己开火，这一段跑完才收敛一次。
-        const mmdm::OperatorDoor::ScriptScope the_scope(*session, *session_access);
+        const mmdm::OperatorDoor::ScriptScope the_scope(*session, *session_lender);
         const BusyFlag busy_here(&busy);
         const ScriptRunningFlag script_running_here(&script_running);
         report = code_interpreter->run_fresh(item.text);

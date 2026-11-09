@@ -94,7 +94,7 @@ bool ControlPort::modal_up() const { return impl_ != nullptr && impl_->modal.loa
 
 void ControlPort::use_the_session(mmdm::session::AppSession &session) { impl_->session = &session; }
 
-void ControlPort::use_the_session_access(mmdm::SessionAccess &access) { impl_->session_access = &access; }
+void ControlPort::use_the_session_lender(mmdm::SessionLender &access) { impl_->session_lender = &access; }
 
 void ControlPort::attach_the_view(HostView *view) { impl_->window = view; }
 

@@ -98,8 +98,8 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    InteractionContext ctx(*this);
-    ctx.active_model = target;
+    WritingContext ctx(*this);
+    ctx.read.active_model = target;
     borrow_session_for_operator("set_controller_value", timeline_session(), ctx);
     //   一条写入就是一条撤销项：骨型走骨键那一笔，非骨走控制器轨道那一笔 —— 那一条事务是口在这一次调用两头
     //   开的。
@@ -164,8 +164,8 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
                       std::string(mmdm::kBoneCurveChannelNames) +
                       "), and a key has no fifth curve - nothing was written");
     }
-    InteractionContext ctx(*this);
-    ctx.active_model = target;
+    WritingContext ctx(*this);
+    ctx.read.active_model = target;
     borrow_session_for_operator("set_key_curve", timeline_session(), ctx);
     BoneKeyCurveEdit edit;
     edit.model = target;

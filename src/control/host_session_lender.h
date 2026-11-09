@@ -10,11 +10,11 @@
 
 namespace mmdm {
 
-class HostSessionAccess final : public mmdm::SessionAccess {
+class HostSessionLender final : public mmdm::SessionLender {
   public:
     //  这一份出借方只借给这一跑控制端口上跑的那几段脚本：借条上的前台名由构造它的那一处说，
     //  于是"谁在问"跟着这一次调用进来，不是会话上的一格。
-    HostSessionAccess(mmdm::session::AppSession &session, std::string surface, mmdm::session::GizmoGesture &gesture)
+    HostSessionLender(mmdm::session::AppSession &session, std::string surface, mmdm::session::GizmoGesture &gesture)
         : session_(session), surface_(std::move(surface)), gesture_(gesture) {}
 
     void attach_the_view(HostView *view) { view_ = view; }
@@ -28,7 +28,7 @@ class HostSessionAccess final : public mmdm::SessionAccess {
     mmdm::ViewportSite the_site_of_this_run() const { return view_ != nullptr ? view_->the_viewport_site() : canvas_; }
     HostView *the_view() const { return view_; }
 
-    mmdm::InteractionContext &borrow_interaction_context(const std::string &operator_name) override;
+    mmdm::WritingContext &borrow_writing_context(const std::string &operator_name) override;
 
   private:
     mmdm::session::AppSession &session_;

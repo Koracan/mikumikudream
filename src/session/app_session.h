@@ -27,7 +27,7 @@ namespace mmdm {
 namespace session {
 
 class SessionBorrow;
-struct SessionLibraryDoor;
+struct SessionRows;
 
 extern const char *const kAppSessionProfileDefault;
 //   档位那一格的另一半：'none' 就是纯 FK/IK（没有步进器），物理开关关掉时它落在这一格上。
@@ -542,8 +542,8 @@ class AppSession : public mmdm::Session {
     const std::string &preview_cell() const { return timeline_session().view().preview(); }
     const std::string &render_device_cell() const { return the_render_device(); }
     //   借条上那两格（现场与前台词）由调用者这一次说：一次调用一张借条，借条本身不重建。
-    mmdm::InteractionContext &borrow_interaction_context(const std::string &operator_name, ViewportSite site,
-                                                         const std::string &surface, GizmoGesture &gesture);
+    mmdm::WritingContext &borrow_writing_context(const std::string &operator_name, ViewportSite site,
+                                                 const std::string &surface, GizmoGesture &gesture);
     //   一条调用走完：存储按自己的预算结算一次。口在每一次调用的两头各说一声，与撤销手势那两声同一条路。
     void the_call_ended() override;
     void settle_the_derived_budget();
@@ -627,7 +627,7 @@ class AppSession : public mmdm::Session {
     std::string refresh_after_edit();
 
   private:
-    friend struct SessionLibraryDoor;
+    friend struct SessionRows;
     //   装配那一格：把这一对像素照着会话此刻那一版装进手里那一格。它不问这一张有没有人收到 —— 记账在交接那一处。
     const AppViewport &assemble_the_scene(ViewportSite site, session::WorldStartPoint world_start) const;
     //   "手里那一张"的记账：这一张就要交给控件了，版本在交接这一刻记（读数为了答案装的那一张不算）。

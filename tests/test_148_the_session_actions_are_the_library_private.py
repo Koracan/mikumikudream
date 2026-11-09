@@ -43,7 +43,6 @@ ALLOWED_FACE = (
         "mmdm::session::AppSession made{store, mmdm::session::HostFacts{}};",
         "session_.set_profile(\"witness\");",
         "mmdm::ViewportSite site;",
-        "mmdm::session::GizmoGesture gesture;",
         "site.width = 1280;",
         "site.height = 800;",
     )),
@@ -51,8 +50,8 @@ ALLOWED_FACE = (
         "session_.state();",
         "session_.state_text();",
         "session_.physics();",
-        "session_.selected_pose(gesture);",
-        "session_.view_camera(gesture, site);",
+        "session_.selected_pose();",
+        "session_.view_camera(site);",
         "session_.evidence(0);",
         "session_.appearance(site);",
         "session_.preview_cell();",
@@ -64,7 +63,7 @@ ALLOWED_FACE = (
         "session_.last_error();",
     )),
     ("borrow", (
-        "session_.borrow_interaction_context(\"witness\", site, \"witness\", gesture);",
+        "session_.borrow_writing_context(\"witness\", site, \"witness\");",
     )),
     ("ask", (
         "session_.ask_the_user_for_a_path(mmdm::session::FileDialogKind::OpenModel);",
@@ -72,7 +71,7 @@ ALLOWED_FACE = (
     ("bookkeeping", (
         "session_.note_refusal(\"witness\", \"witness\", \"witness\");",
         "session_.note_console(\"print(1)\", \"ok\", true);",
-        "session_.note_bone_pixel(gesture, 0, site);",
+        "session_.note_bone_pixel(0, site);",
         "session_.note_help_usage();",
         "session_.note_help_about();",
         "session_.note_quit(true, \"witness\");",
@@ -87,7 +86,7 @@ ALLOWED_FACE = (
     )),
     ("gesture", (
         "mmdm::session::GizmoOp op;",
-        "session_.mouse_op(gesture, op, site);",
+        "session_.mouse_op(op, site);",
     )),
     ("live objects", (
         "session_.timeline_session();",

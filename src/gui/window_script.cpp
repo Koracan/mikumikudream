@@ -74,7 +74,7 @@ struct TheReadings {
     std::string edit_digest;
 };
 
-mmdm::OperatorResult the_answer_of_a_reading(mmdm::SessionHost &host, mmdm::gui::WindowSessionAccess &binding,
+mmdm::OperatorResult the_answer_of_a_reading(mmdm::SessionHost &host, mmdm::gui::WindowSessionLender &binding,
                                              const char *name, const mmdm::Params &params) {
     mmdm::OperatorResult answer;
     host.call(name, params, answer, binding.the_surface(), nullptr);
@@ -82,12 +82,12 @@ mmdm::OperatorResult the_answer_of_a_reading(mmdm::SessionHost &host, mmdm::gui:
 }
 
 //  驱动者的一次调用：口是唯一的地方，答案自带这一次调用留下的一切。
-mmdm::OperatorResult say_one_operator_call(mmdm::SessionHost &host, mmdm::gui::WindowSessionAccess &binding,
+mmdm::OperatorResult say_one_operator_call(mmdm::SessionHost &host, mmdm::gui::WindowSessionLender &binding,
                                            const std::string &name, const mmdm::Params &params) {
     return the_answer_of_a_reading(host, binding, name.c_str(), params);
 }
 
-TheReadings read_the_session(mmdm::SessionHost &host, mmdm::gui::WindowSessionAccess &binding) {
+TheReadings read_the_session(mmdm::SessionHost &host, mmdm::gui::WindowSessionLender &binding) {
     TheReadings readings;
     mmdm::OperatorResult answer = the_answer_of_a_reading(host, binding, mmdm::gui::kStateReadingName, mmdm::Params());
     if (const mmdm::session::AppState *state = answer.answer.state())
@@ -707,12 +707,12 @@ struct ScriptArmReport {
     std::string conclusion;
 };
 
-//  脚本那条输入：窗口那一条 Python 出口原样复用（binding 就是这扇窗口的 WindowSessionAccess），观测口只有一个，
+//  脚本那条输入：窗口那一条 Python 出口原样复用（binding 就是这扇窗口的 WindowSessionLender），观测口只有一个，
 //  接在最外层、判词与同步缝之后 —— 所以脚本里每一条最外层调用都印出同一套事实行。
 bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const WindowScriptRequest &args, bool headless,
                                        ExportInstrument &instrument, std::size_t *calls_made, ScriptArmReport *arm) {
     ScriptArmReport report;
-    mmdm::gui::WindowSessionAccess binding(window.host(), std::string("script_entry"));
+    mmdm::gui::WindowSessionLender binding(window.host(), std::string("script_entry"));
     std::printf("[INFO] gui window probe: the input of this run is one Python FILE (--script %s), run on this "
                 "window through the same python exit the window has; the probe observes every OUTERMOST operator"
                 " call it makes and prints the facts of that call (the probe only reports facts; the expected"
@@ -724,14 +724,14 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
     //  观察口就是口上的一个监听者：脚本里每一条最外层调用都从这里印出同一套事实行（内层那几条由最外层一起收）。
     struct TheScriptArm final : mmdm::OperatorCallListener {
         mmdm::gui::MainWindow &window;
-        mmdm::gui::WindowSessionAccess &binding;
+        mmdm::gui::WindowSessionLender &binding;
         ExportInstrument &instrument;
         mmdm::gui::Viewport::ViewNavigationEvents &nav_before;
         std::size_t &index;
         ScriptArmReport &report;
         bool headless;
 
-        TheScriptArm(mmdm::gui::MainWindow &the_window, mmdm::gui::WindowSessionAccess &the_binding,
+        TheScriptArm(mmdm::gui::MainWindow &the_window, mmdm::gui::WindowSessionLender &the_binding,
                      ExportInstrument &the_instrument, mmdm::gui::Viewport::ViewNavigationEvents &the_nav_before,
                      std::size_t &the_index, ScriptArmReport &the_report, bool the_headless)
             : window(the_window), binding(the_binding), instrument(the_instrument), nav_before(the_nav_before),
@@ -917,7 +917,7 @@ bool hand_the_pointers_over(mmdm::gui::MainWindow &window, const WindowScriptReq
     //  交完之后器械经口点名一条 beat_viewport（与脚本里写一条 mmdm.invoke_operator("beat_viewport") 同一条
     //  入口），再点名一次
     //  那颗骨头的像素：这一步有自己的事实行，判据按名字取它。
-    mmdm::gui::WindowSessionAccess binding(window.host(), std::string("pointer_arm"));
+    mmdm::gui::WindowSessionLender binding(window.host(), std::string("pointer_arm"));
     const auto name_it = [&](const char *name, const mmdm::Params &params, bool the_projection) {
         const mmdm::gui::Viewport::ViewNavigationEvents nav_before = the_navigation_events(window);
         const mmdm::OperatorResult answer = say_one_operator_call(window.host(), binding, name, params);
@@ -958,7 +958,7 @@ void say_one_call(const mmdm::session::AppOutcome &outcome) {
 //  于是它由"装模型"那一次之后装，装的地方只有一处（会话里模型落进场景的那一处），这里既不装也不丢。
 int open_the_session_the_parameters_name(mmdm::gui::MainWindow &window, const WindowScriptRequest &args) {
     const mmdm::session::TimelineRequest &request = args.session_request;
-    mmdm::gui::WindowSessionAccess binding(window.host(), std::string("script_entry"));
+    mmdm::gui::WindowSessionLender binding(window.host(), std::string("script_entry"));
     const std::string graph_with_no_model = mmdm::session::graph_has_no_model_to_hang_on(request, args.files.model);
     if (!graph_with_no_model.empty()) {
         std::fprintf(stderr, "[FAIL] mmdm_gui python: %s\n", graph_with_no_model.c_str());
@@ -1062,7 +1062,7 @@ int runWindowScript(const WindowScriptRequest &args, int argc, char **argv) {
     mmdm::gui::MainWindow window;
     {
         //  这一跑点名的档位是一次算子调用：物理再打开时回到的就是它（与今天一样，它不动场景、不写账）。
-        mmdm::gui::WindowSessionAccess opening_binding(window.host(), std::string("script_entry"));
+        mmdm::gui::WindowSessionLender opening_binding(window.host(), std::string("script_entry"));
         if (args.profile_given) {
             mmdm::Params profile;
             profile["profile"] = args.profile;
@@ -1109,7 +1109,7 @@ int runWindowScript(const WindowScriptRequest &args, int argc, char **argv) {
                 static_cast<int>(mmdm::gui::key_widgets().size()), static_cast<int>(mmdm::gui::key_widgets().size()),
                 qPrintable(mmdm::gui::menu_titles(window)));
 
-    mmdm::gui::WindowSessionAccess binding(window.host(), std::string("script_entry"));
+    mmdm::gui::WindowSessionLender binding(window.host(), std::string("script_entry"));
     const std::string profile_now = read_the_session(window.host(), binding).state.profile;
     std::printf("[INFO] gui window probe: the session profile selection is '%s' (--profile was given=%d; not given = "
                 "the default '%s' -"

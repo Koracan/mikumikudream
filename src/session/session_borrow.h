@@ -11,17 +11,17 @@ namespace session {
 
 class AppSession;
 class TimelineSession;
+struct GizmoGesture;
 
-void borrow_session_for_operator(const std::string &operator_name, TimelineSession &session, InteractionContext &ctx);
+void borrow_session_for_operator(const std::string &operator_name, TimelineSession &session, WritingContext &ctx);
 
 //  借条的唯一起点：它属于会话，外面拿不到一个"先默认构造再填"的空壳。这一次调用的现场由借出会话的那一方
-//  在 borrow 这一处交进来 —— 尺寸不是会话的一格，于是它必须跟着每一张借条走一遍。
+//  在 borrow 这一处交进来 —— 尺寸不是会话的一格，于是它必须跟着每一张借条走一遍；手势现场也一样。
 class SessionBorrow {
   public:
     SessionBorrow(AppSession &session, std::string surface);
 
-    mmdm::InteractionContext &borrow(const std::string &operator_name, ViewportSite site,
-                                     session::GizmoGesture &gesture);
+    mmdm::WritingContext &borrow(const std::string &operator_name, ViewportSite site, session::GizmoGesture &gesture);
 
     //  这一段代码的前台名：默认是本绑定自己的那一个。控制台借外层那一份 access 跑一段代码时把它
     //  临时定成"console"（那段代码是控制台这个前台在跑），跑完由调用方恢复。
@@ -35,7 +35,7 @@ class SessionBorrow {
     std::string surface_;
     std::string operator_name_;
     AppSessionDigests digests_;
-    std::optional<mmdm::InteractionContext> ticket_;
+    std::optional<mmdm::WritingContext> ticket_;
 };
 
 }

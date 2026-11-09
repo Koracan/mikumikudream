@@ -535,8 +535,8 @@ bool AppSession::the_preview_is_now(const std::string &name, PreviewSwitchReadin
     return true;
 }
 
-mmdm::InteractionContext &AppSession::borrow_interaction_context(const std::string &operator_name, ViewportSite site,
-                                                                 const std::string &surface, GizmoGesture &gesture) {
+mmdm::WritingContext &AppSession::borrow_writing_context(const std::string &operator_name, ViewportSite site,
+                                                         const std::string &surface, GizmoGesture &gesture) {
     if (borrow_ == nullptr)
         borrow_.reset(new SessionBorrow(*this, surface));
     borrow_->set_surface(surface);

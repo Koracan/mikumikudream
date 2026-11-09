@@ -14,9 +14,9 @@
 namespace mmdm {
 
 class ControlPort;
-class SessionAccess;
-class HostSessionAccess;
-struct InteractionContext;
+class SessionLender;
+class HostSessionLender;
+struct WritingContext;
 
 class HostView {
   public:
@@ -26,7 +26,7 @@ class HostView {
 
     virtual bool modal_is_up() = 0;
 
-    //  这一条请求要画的那一对像素：有窗口的宿主问窗口，没有窗口的宿主交给 HostSessionAccess 那块画布。
+    //  这一条请求要画的那一对像素：有窗口的宿主问窗口，没有窗口的宿主交给 HostSessionLender 那块画布。
     virtual mmdm::ViewportSite the_viewport_site() const = 0;
 };
 
@@ -51,7 +51,7 @@ class SessionHost {
     //   这一跑的手势现场：它由宿主握着（会话一个字节都不留），每一次指针 / 按键调用把它带进会话。
     mmdm::session::GizmoGesture &gesture() { return gesture_; }
     //  一次调用的借条：从这一份会话借出来，这一次的现场（像素）由这一跑的那一扇窗口说，前台名随调用者进来。
-    mmdm::InteractionContext &borrow_a_ticket(const std::string &operator_name, const std::string &surface);
+    mmdm::WritingContext &borrow_a_ticket(const std::string &operator_name, const std::string &surface);
     //  界面层发起一次调用只有这一处：借条、口、判词都在这里，调用结束借条就放掉。
     mmdm::CallStatus call(const std::string &name, const mmdm::Params &params, mmdm::OperatorResult &out,
                           const std::string &surface, std::string *problem = nullptr);
@@ -71,7 +71,7 @@ class SessionHost {
 
     //  一段脚本也是一个最外层作用域，与一次调用同一格：这一段骑在哪一份会话上由持有它的宿主说，
     //  于是界面层与命令行不必拿得到会话。这一处只把会话借给作用域，不替调用者做任何一步。
-    mmdm::OperatorDoor::ScriptScope open_a_script_scope(mmdm::SessionAccess &access) {
+    mmdm::OperatorDoor::ScriptScope open_a_script_scope(mmdm::SessionLender &access) {
         return mmdm::OperatorDoor::ScriptScope(session_, access);
     }
 
@@ -81,7 +81,7 @@ class SessionHost {
     //  会话的实例只有这一处持有：宿主自己的管道（常驻拍的钟、控制端口的分派、收尾）从这里取它，
     //  口外没有第二个地方把它交出去。
     mmdm::session::AppSession &session();
-    mmdm::SessionAccess &session_access();
+    mmdm::SessionLender &session_lender();
     explicit SessionHost(mmdm::session::HostFacts session_facts);
     SessionHost(const SessionHost &) = delete;
     SessionHost &operator=(const SessionHost &) = delete;
@@ -92,7 +92,7 @@ class SessionHost {
     mmdm::session::DerivedStore derived_;
     mmdm::session::AppSession session_;
     mmdm::session::FileDialogAnswers answers_;
-    std::unique_ptr<HostSessionAccess> session_access_;
+    std::unique_ptr<HostSessionLender> session_lender_;
     std::unique_ptr<ControlPort> port_;
     std::unique_ptr<mmdm::session::OffscreenSession> offscreen_;
     //   手势现场：宿主是它的主人，会话与口都只按调用借它。

@@ -349,10 +349,10 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
             const IkSwitchConcession concession = ik_switch_concession(frame, here.enabled, after.enabled);
             if (!concession.writes)
                 continue;
-            InteractionContext ctx(probe);
-            ctx.edit = &probe.value();
-            ctx.assets = model_assets_of(probe.value(), assets_);
-            ctx.active_model = index;
+            WritingContext ctx(probe);
+            ctx.read.edit = &probe.value();
+            ctx.read.assets = model_assets_of(probe.value(), assets_);
+            ctx.read.active_model = index;
             const IkSwitchEditOutcome off = set_ik_switch(ctx, name, concession.off_frame, false);
             if (!off.ok) {
                 return fail("collapse_controllers: the fold would have to switch the model's own IK " +
@@ -480,10 +480,10 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
                 write.translation =
                     key_space_translate(now[bone].translate, now[bone].base_translate, now[bone].append_translate);
                 write.rotation = Vec4{anim_new.x, anim_new.y, anim_new.z, anim_new.w};
-                InteractionContext ctx(probe);
-                ctx.edit = &probe.value();
-                ctx.assets = model_assets_of(probe.value(), assets_);
-                ctx.active_model = index;
+                WritingContext ctx(probe);
+                ctx.read.edit = &probe.value();
+                ctx.read.assets = model_assets_of(probe.value(), assets_);
+                ctx.read.active_model = index;
                 BoneKeyEdit edit;
                 edit.model = index;
                 edit.bone = skeleton.bones[bone].name;
@@ -587,10 +587,10 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
     //   这一整笔是一步撤销：开关、骨键、控制器键三半同进同退。
     EditGesture gesture(undo_stack_, edit_, "collapse_controllers");
     for (const IntendedIkSwitch &write : switches) {
-        InteractionContext ctx(*this);
-        ctx.edit = &edit_;
-        ctx.assets = model_assets_of(edit_, assets_);
-        ctx.active_model = index;
+        WritingContext ctx(*this);
+        ctx.read.edit = &edit_;
+        ctx.read.assets = model_assets_of(edit_, assets_);
+        ctx.read.active_model = index;
         const IkSwitchEditOutcome outcome = set_ik_switch(ctx, write.bone, write.frame, write.enabled);
         if (!outcome.ok) {
             return fail("collapse_controllers: the IK switch of '" + write.bone + "' at frame " +

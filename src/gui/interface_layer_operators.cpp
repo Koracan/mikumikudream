@@ -9,7 +9,7 @@
 #include "gui/interface_input_operators.h"
 #include "gui/i18n.h"             // 语言目录与 set_language：换语言只有那一份实现
 #include "gui/screenshot.h"       // capture_screenshot：抓取只有那一份实现
-#include "gui/session_executor.h" // WindowSessionAccess：这一次调用是哪一张前台在问
+#include "gui/session_executor.h" // WindowSessionLender：这一次调用是哪一张前台在问
 #include "gui/shell.h"            // MainWindow：那个窗口（这一批上 GPU / 几何 / 控件的像素）
 
 #include <QtCore/QCoreApplication>
@@ -214,7 +214,7 @@ std::string the_windows_own_refusal(const std::string &name, const Params &param
     return {};
 }
 
-OperatorResult run_the_windows_own_action(const std::string &name, const Params &params, ReadingContext &ctx) {
+OperatorResult run_the_windows_own_action(const std::string &name, const Params &params, const ReadingContext &ctx) {
     OperatorResult out;
     const std::string early = the_windows_own_refusal(name, params);
     if (!early.empty()) {
@@ -288,7 +288,7 @@ Operator make_the_windows_own_operator(const char *name, Writes writes, const ch
     op.refuses = [the_name = std::string(name)](const Params &values, const ReadingContext &) {
         return the_windows_own_refusal(the_name, values);
     };
-    op.set_the_implementation([the_name = std::string(name)](const Params &values, ReadingContext &context) {
+    op.set_the_implementation([the_name = std::string(name)](const Params &values, const ReadingContext &context) {
         return run_the_windows_own_action(the_name, values, context);
     });
     return op;
@@ -329,7 +329,7 @@ Operator the_window_operator(const char *name, Writes writes, const char *summar
 
 Operator make_a_window_operator(const char *name, Writes writes, const char *summary, std::vector<OperatorParam> params,
                                 std::function<std::string(const Params &, const ReadingContext &)> refusal,
-                                std::function<OperatorResult(const Params &, InteractionContext &)> invoke) {
+                                std::function<OperatorResult(const Params &, WritingContext &)> invoke) {
     Operator op =
         the_window_operator(name, writes, summary, std::move(params), std::move(refusal), OperatorVisibility::Internal);
     op.set_the_implementation(std::move(invoke));
@@ -338,7 +338,7 @@ Operator make_a_window_operator(const char *name, Writes writes, const char *sum
 
 Operator make_a_window_reading(const char *name, Writes writes, const char *summary, std::vector<OperatorParam> params,
                                std::function<std::string(const Params &, const ReadingContext &)> refusal,
-                               std::function<OperatorResult(const Params &, ReadingContext &)> answer,
+                               std::function<OperatorResult(const Params &, const ReadingContext &)> answer,
                                OperatorVisibility visibility) {
     Operator op = the_window_operator(name, writes, summary, std::move(params), std::move(refusal), visibility);
     op.set_the_implementation(std::move(answer));
@@ -387,7 +387,7 @@ std::vector<Operator> interface_layer_operators() {
                            "which kind of file dialog to ask for (this build declares the kinds listed here)",
                            session::declared_file_dialog_kinds(","), ParamType::Text}},
             {},
-            [](const Params &values, ReadingContext &context) {
+            [](const Params &values, const ReadingContext &context) {
                 gui::MainWindow *window = gui::the_window_of_this_call();
                 if (window == nullptr)
                     return gui::the_missing_window(gui::kAskPathOperatorName);
@@ -406,7 +406,7 @@ std::vector<Operator> interface_layer_operators() {
                            " all, and a question with no answer is refused)",
                            "", ParamType::Text}},
             {},
-            [](const Params &values, ReadingContext &context) {
+            [](const Params &values, const ReadingContext &context) {
                 gui::MainWindow *window = gui::the_window_of_this_call();
                 if (window == nullptr)
                     return gui::the_missing_window(gui::kAskChoiceOperatorName);

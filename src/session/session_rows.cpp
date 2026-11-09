@@ -10,7 +10,6 @@
 #include "session/model_usage_cells.h"
 #include "session/editor_camera.h"
 #include "session/row_model.h"
-#include "session/session_action_door_internal.h"
 #include "session/session_state_json.h"
 
 #include <memory>
@@ -31,15 +30,10 @@ ModelAddress the_model_this_call_names(const Params &params, const char *param_n
 //  这一行没有前置拒绝：参数自己那一半校验在别的行里，这一行什么都不先拒。
 std::string nothing_to_refuse(const ReadingContext &, const Params &, const std::string &) { return {}; }
 
-//  会话行那两半共用一张实现表，而行要的那一份会话只在会改会话的那张借条上：两半都从借条那一格取它。
-AppSession &the_session(ReadingContext &ticket) {
-    return static_cast<AppSession &>(static_cast<InteractionContext &>(ticket).writable_session);
-}
-
-OperatorResult the_answer(AppSession &session, const char *name, const AppOutcome &outcome, const std::string &surface,
-                          const AppEvidence *evidence = nullptr, const AppAppearance *appearance = nullptr,
-                          const AppDigest *digest = nullptr, const AppIkGraph *ik_graph = nullptr,
-                          const AppControllerValue *controller = nullptr) {
+OperatorResult the_answer(const AppSession &session, const char *name, const AppOutcome &outcome,
+                          const std::string &surface, const AppEvidence *evidence = nullptr,
+                          const AppAppearance *appearance = nullptr, const AppDigest *digest = nullptr,
+                          const AppIkGraph *ik_graph = nullptr, const AppControllerValue *controller = nullptr) {
     OperatorResult result;
     if (!outcome.ok) {
         result.refuse(outcome.message.empty() ? std::string(name) + ": the action on this session refused it (status " +
@@ -66,86 +60,8 @@ OperatorResult the_refusal(const std::string &why) {
     return result;
 }
 
-OperatorResult run_state(ReadingContext &ticket, const Params &, const std::string &surface) {
-    AppSession &session = the_session(ticket);
-    const SessionDecl *row = find_session_decl("state");
-    OperatorResult result;
-    result.ok = true;
-    result.log.assign(1, mmdm::log_line(LogLevel::Ok, mmdm::one_line(std::string("state") + ": " +
-                                                                     (row != nullptr ? row->doc : std::string()))));
-    result.answer = state_answer(session, surface);
-    return result;
-}
-
-OperatorResult run_log(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    return the_refusal("log: this row has no operator face (it is only that one count of the "
-                       "session's own account); nothing was done");
-}
-
-OperatorResult run_evidence(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    AppSession &session = the_session(ticket);
-    AppEvidence evidence;
-    const AppOutcome outcome = session.evidence_command(&evidence, the_model_this_call_names(params));
-    return the_answer(session, "evidence", outcome, surface, &evidence);
-}
-
-OperatorResult run_appearance(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    AppSession &session = the_session(ticket);
-    AppAppearance appearance;
-    const AppOutcome outcome = session.appearance_command(&appearance, ticket.viewport);
-    OperatorResult result = the_answer(session, "appearance", outcome, surface, nullptr, &appearance);
-    //  手里那一张画面按类型答：装配按哪一对像素、宽高比多少、试过没有、为什么没有，与它站哪一帧说的是同一张。
-    //  文本那一半就是这一次已经写下的那份机器 JSON，不为第二个读者再拼一遍。
-    const std::string text = result.data_json;
-    result.answer =
-        OperatorAnswer::of_appearance(std::make_shared<const AppAppearance>(appearance), [text]() { return text; });
-    return result;
-}
-
 //   The rows and the sentence come from session/model_usage_cells.h and from nowhere else: this row hands the
 //   evaluator's own account to the script side instead of keeping a second copy of those counts.
-OperatorResult run_model_usage(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    AppSession &session = the_session(ticket);
-    const TimelineSession &timeline = session.timeline_session();
-    std::vector<std::string> notes;
-    const std::vector<ModelUsageRow> rows = model_usage_rows(timeline.evaluator(), timeline.model_identities(), &notes);
-    const ModelUsageTotals totals = model_usage_totals(timeline.evaluator());
-    SessionModelUsage row_cells;
-    row_cells.rows = model_usage_rebuild_json(rows);
-    row_cells.columns = model_usage_rebuild_columns(rows, totals);
-    OperatorResult result;
-    result.ok = true;
-    result.data_json = session_state_json(session, surface, nullptr, nullptr, nullptr, nullptr, nullptr, &row_cells);
-    result.log.push_back(log_line(
-        LogLevel::Ok, "model_usage: " + row_cells.columns +
-                          " (what the rebuild of each model of this scene cost so far: the state it was built with"
-                          " and the sampler bound to its motion - one row per model in scene order, with the"
-                          " two batch sums of those rows; the skin count is the assembly's own reading, not"
-                          " this one's; this is a reading: not one accounting line was written)"));
-    result.log.insert(result.log.end(), notes.begin(), notes.end());
-    return result;
-}
-
-OperatorResult run_digest(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    AppSession &session = the_session(ticket);
-    AppDigest digest;
-    const AppOutcome outcome = session.digest_command(
-        mmdm::param_text(params, "scope"), mmdm::param_text(params, "frame"), mmdm::param_text(params, "start_frame"),
-        mmdm::param_text(params, "preview"), ticket.viewport, &digest);
-    OperatorResult result = the_answer(session, "digest", outcome, surface, nullptr, nullptr, &digest);
-    //  这一趟求出来的那一枚摘要按类型答（哪一段字节、值、帧、算了几份）：读者要一格就取一格，不必拆文本。
-    //  文本那一半就是这一次已经写下的那份机器 JSON。
-    const std::string text = result.data_json;
-    result.answer = OperatorAnswer::of_digest(std::make_shared<const AppDigest>(digest), [text]() { return text; });
-    return result;
-}
-
-OperatorResult run_ik_graph(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    AppSession &session = the_session(ticket);
-    AppIkGraph reading;
-    const AppOutcome outcome = session.ik_graph_command(&reading, the_model_this_call_names(params));
-    return the_answer(session, "ik_graph", outcome, surface, nullptr, nullptr, nullptr, &reading);
-}
 
 std::string refusal_controller_value(const ReadingContext &ticket, const Params &params, const std::string &) {
     const std::string frame = mmdm::param_text(params, "frame");
@@ -154,51 +70,11 @@ std::string refusal_controller_value(const ReadingContext &ticket, const Params 
     int number = 0;
     return mmdm::param_integer(params, "controller_value", "frame", &number);
 }
-OperatorResult run_controller_value(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_controller_value(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    AppSession &session = the_session(ticket);
-    AppControllerValue reading;
-    const AppOutcome outcome =
-        session.controller_value_command(&reading, mmdm::param_text(params, "name"), mmdm::param_text(params, "frame"),
-                                         the_model_this_call_names(params));
-    return the_answer(session, "controller_value", outcome, surface, nullptr, nullptr, nullptr, nullptr, &reading);
-}
-
-OperatorResult run_new_project(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "new_project", SessionLibraryDoor::new_project(session), surface);
-}
-
-OperatorResult run_add_model(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "add_model", SessionLibraryDoor::add_model(session, mmdm::param_text(params, "path")),
-                      surface);
-}
 
 //   重排的寻址：一份模型的身份（#3）与一个位置。两个都写成数，但不是同一件事 —— 位置不是身份。
 std::string refusal_move_model(const ReadingContext &ticket, const Params &params, const std::string &) {
     int to = 0;
     return mmdm::param_integer(params, "move_model", "to", &to);
-}
-
-OperatorResult run_move_model(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_move_model(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    int to = 0;
-    (void)mmdm::param_integer(params, "move_model", "to", &to);
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "move_model",
-                      SessionLibraryDoor::move_model(session, the_model_this_call_names(params, "identity"), to),
-                      surface);
-}
-
-OperatorResult run_open_motion(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "open_motion",
-                      SessionLibraryDoor::open_motion(session, mmdm::param_text(params, "path")), surface);
 }
 
 std::string refusal_open_camera(const ReadingContext &ticket, const Params &params, const std::string &) {
@@ -209,34 +85,6 @@ std::string refusal_open_camera(const ReadingContext &ticket, const Params &para
     }
     return {};
 }
-OperatorResult run_open_camera(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_open_camera(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "open_camera",
-                      SessionLibraryDoor::open_camera(session, mmdm::param_text(params, "path")), surface);
-}
-
-OperatorResult run_open_project(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "open_project",
-                      SessionLibraryDoor::open_project(session, mmdm::param_text(params, "path")), surface);
-}
-
-OperatorResult run_save_project(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "save_project",
-                      SessionLibraryDoor::save_project(session, mmdm::param_text(params, "path")), surface);
-}
-
-OperatorResult run_export_baked_vmd(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "export_baked_vmd",
-                      SessionLibraryDoor::export_baked_vmd(session, the_model_this_call_names(params),
-                                                           mmdm::param_text(params, "path")),
-                      surface);
-}
 
 std::string refusal_export_camera(const ReadingContext &ticket, const Params &params, const std::string &) {
     if (mmdm::param_text(params, "path").empty()) {
@@ -244,14 +92,6 @@ std::string refusal_export_camera(const ReadingContext &ticket, const Params &pa
                " file to write it to; nothing was written";
     }
     return {};
-}
-OperatorResult run_export_camera(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_export_camera(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "export_camera",
-                      SessionLibraryDoor::export_camera(session, mmdm::param_text(params, "path")), surface);
 }
 
 std::string refusal_dump_bones(const ReadingContext &ticket, const Params &params, const std::string &) {
@@ -262,29 +102,10 @@ std::string refusal_dump_bones(const ReadingContext &ticket, const Params &param
     }
     return {};
 }
-OperatorResult run_dump_bones(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_dump_bones(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    AppSession &session = the_session(ticket);
-    return the_answer(
-        session, "dump_bones",
-        SessionLibraryDoor::dump_bones(session, mmdm::param_text(params, "output"), mmdm::param_text(params, "model")),
-        surface);
-}
 
 std::string refusal_set_frame(const ReadingContext &ticket, const Params &params, const std::string &) {
     int frame = 0;
     return mmdm::param_integer(params, "set_frame", "frame", &frame);
-}
-OperatorResult run_set_frame(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_set_frame(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    int frame = 0;
-    (void)mmdm::param_integer(params, "set_frame", "frame", &frame);
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "set_frame", SessionLibraryDoor::set_frame(session, frame), surface);
 }
 
 std::string refusal_select_bone(const ReadingContext &ticket, const Params &params, const std::string &) {
@@ -298,18 +119,6 @@ std::string refusal_select_bone(const ReadingContext &ticket, const Params &para
                mmdm::param_text(params, "index") + "'); nothing was done";
     }
     return {};
-}
-OperatorResult run_select_bone(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_select_bone(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    int index = 0;
-    (void)mmdm::param_integer(params, "select_bone", "index", &index);
-    AppSession &session = the_session(ticket);
-    return the_answer(
-        session, "select_bone",
-        SessionLibraryDoor::select_bone_on(session, *ticket.gesture, index, the_model_this_call_names(params)),
-        surface);
 }
 
 float pick_pixel_of(const Params &params, const char *name) {
@@ -325,21 +134,6 @@ std::string refusal_pick(const ReadingContext &ticket, const Params &params, con
     double y = 0.0;
     return mmdm::param_number(params, "pick", "y", &y);
 }
-OperatorResult run_pick(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_pick(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "pick",
-                      SessionLibraryDoor::pick(session, *ticket.gesture, pick_pixel_of(params, "x"),
-                                               pick_pixel_of(params, "y"), ticket.viewport),
-                      surface);
-}
-
-OperatorResult run_select_model(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "select_model", SessionLibraryDoor::select_model(session), surface);
-}
 
 std::string refusal_edit_pose(const ReadingContext &ticket, const Params &params, const std::string &) {
     const std::string phase = mmdm::param_text(params, "phase");
@@ -348,22 +142,6 @@ std::string refusal_edit_pose(const ReadingContext &ticket, const Params &params
     }
     double value = 0.0;
     return mmdm::param_number(params, "edit_pose", "value", &value);
-}
-OperatorResult run_edit_pose(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_edit_pose(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    double value = 0.0;
-    (void)mmdm::param_number(params, "edit_pose", "value", &value);
-    AppSession &session = the_session(ticket);
-    if (mmdm::param_text(params, "phase") == "preview") {
-        return the_answer(session, "edit_pose",
-                          SessionLibraryDoor::preview_pose(session, mmdm::param_text(params, "component"), value),
-                          surface);
-    }
-    return the_answer(
-        session, "edit_pose",
-        SessionLibraryDoor::edit_pose(session, *ticket.gesture, mmdm::param_text(params, "component"), value), surface);
 }
 
 std::string refusal_edit_morph(const ReadingContext &ticket, const Params &params, const std::string &) {
@@ -378,19 +156,6 @@ std::string refusal_edit_morph(const ReadingContext &ticket, const Params &param
     double weight = 0.0;
     return mmdm::param_number(params, "edit_morph", "weight", &weight);
 }
-OperatorResult run_edit_morph(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_edit_morph(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    double weight = 0.0;
-    (void)mmdm::param_number(params, "edit_morph", "weight", &weight);
-    AppSession &session = the_session(ticket);
-    const MorphPhase phase = mmdm::param_text(params, "phase") == "commit" ? MorphPhase::Commit : MorphPhase::Preview;
-    return the_answer(session, "edit_morph",
-                      SessionLibraryDoor::morph_weight(session, mmdm::param_text(params, "morph"), weight, phase,
-                                                       the_model_this_call_names(params)),
-                      surface);
-}
 
 std::string refusal_edit_camera(const ReadingContext &ticket, const Params &params, const std::string &) {
     const std::string phase = mmdm::param_text(params, "phase");
@@ -400,38 +165,10 @@ std::string refusal_edit_camera(const ReadingContext &ticket, const Params &para
     double value = 0.0;
     return mmdm::param_number(params, "edit_camera", "value", &value);
 }
-OperatorResult run_edit_camera(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_edit_camera(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    double value = 0.0;
-    (void)mmdm::param_number(params, "edit_camera", "value", &value);
-    AppSession &session = the_session(ticket);
-    if (mmdm::param_text(params, "phase") == "preview") {
-        return the_answer(session, "edit_camera",
-                          SessionLibraryDoor::preview_camera(session, mmdm::param_text(params, "component"), value),
-                          surface);
-    }
-    return the_answer(session, "edit_camera",
-                      SessionLibraryDoor::camera_number(session, mmdm::param_text(params, "component"), value),
-                      surface);
-}
 
 std::string refusal_keypose(const ReadingContext &ticket, const Params &params, const std::string &) {
     int frame = 0;
     return mmdm::param_integer(params, "keypose", "frame", &frame);
-}
-OperatorResult run_keypose(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_keypose(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    int frame = 0;
-    (void)mmdm::param_integer(params, "keypose", "frame", &frame);
-    AppSession &session = the_session(ticket);
-    const std::string bone = mmdm::param_text(params, "bone");
-    return the_answer(
-        session, "keypose",
-        SessionLibraryDoor::keypose(session, *ticket.gesture, bone == "None" ? std::string() : bone, frame), surface);
 }
 
 namespace {
@@ -490,18 +227,6 @@ std::string refusal_camera_set_key(const ReadingContext &ticket, const Params &p
     CameraKeyWriteRequest request;
     return parse_camera_key_write(params, &request);
 }
-OperatorResult run_camera_set_key(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_camera_set_key(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    CameraKeyWriteRequest request;
-    (void)parse_camera_key_write(params, &request);
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "camera_set_key",
-                      SessionLibraryDoor::camera_set_key(session, request.frame, request.look_at, request.angle,
-                                                         request.distance, request.fov_degrees, request.perspective),
-                      surface);
-}
 
 namespace {
 
@@ -554,18 +279,6 @@ std::string parse_curve_write(const Params &params, CurveWriteRequest *out) {
 std::string refusal_set_key_curve(const ReadingContext &ticket, const Params &params, const std::string &) {
     CurveWriteRequest request;
     return parse_curve_write(params, &request);
-}
-OperatorResult run_set_key_curve(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_set_key_curve(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    CurveWriteRequest request;
-    (void)parse_curve_write(params, &request);
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "set_key_curve",
-                      SessionLibraryDoor::set_key_curve(session, request.bone, request.frame, request.channel,
-                                                        request.curve, the_model_this_call_names(params)),
-                      surface);
 }
 
 namespace {
@@ -630,48 +343,8 @@ std::string refusal_set_controller_value(const ReadingContext &ticket, const Par
     ControllerWriteRequest request;
     return parse_controller_write(params, &request);
 }
-OperatorResult run_set_controller_value(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_set_controller_value(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    ControllerWriteRequest request;
-    (void)parse_controller_write(params, &request);
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "set_controller_value",
-                      SessionLibraryDoor::set_controller_value(
-                          session, request.name, request.frame, request.has_position, request.position,
-                          request.has_rotation, request.rotation, the_model_this_call_names(params)),
-                      surface);
-}
-
-OperatorResult run_undo(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "undo", SessionLibraryDoor::undo(session, *ticket.gesture), surface);
-}
-
-OperatorResult run_redo(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "redo", SessionLibraryDoor::redo(session, *ticket.gesture), surface);
-}
-
-OperatorResult run_set_preview(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "set_preview",
-                      SessionLibraryDoor::set_preview(session, mmdm::param_text(params, "name")), surface);
-}
 
 //   这一跑用哪个渲染器（设值，不是取反）：落不落得下去由会话那一侧问渲染器表，这一行只转名字。
-
-OperatorResult run_set_render_device(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "set_render_device",
-                      SessionLibraryDoor::set_render_device(session, mmdm::param_text(params, "device")), surface);
-}
-
-OperatorResult run_reset_physics(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "reset_physics", SessionLibraryDoor::reset_physics(session), surface);
-}
 
 std::string refusal_switch_physics(const ReadingContext &ticket, const Params &params, const std::string &) {
     mmdm::Switch value;
@@ -680,27 +353,6 @@ std::string refusal_switch_physics(const ReadingContext &ticket, const Params &p
                mmdm::param_text(params, "on") + "'); nothing was done";
     }
     return {};
-}
-OperatorResult run_switch_physics(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_switch_physics(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    AppSession &session = the_session(ticket);
-    mmdm::Switch value = mmdm::Switch::Off;
-    (void)mmdm::parse_switch(mmdm::param_text(params, "on"), &value);
-    return the_answer(session, "switch_physics", SessionLibraryDoor::switch_physics(session, value == mmdm::Switch::On),
-                      surface);
-}
-
-OperatorResult run_cancel_export(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "cancel_export", SessionLibraryDoor::cancel_export(session), surface);
-}
-
-OperatorResult run_discard_candidate_pose(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "discard_candidate_pose",
-                      SessionLibraryDoor::discard_candidate_pose(session, *ticket.gesture), surface);
 }
 
 bool param_is_given(const Params &params, const char *name) { return params.find(name) != params.end(); }
@@ -757,25 +409,6 @@ std::string refusal_move_view(const ReadingContext &ticket, const Params &params
     return {};
 }
 
-OperatorResult run_move_view(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_move_view(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    AppSession &session = the_session(ticket);
-    EditorCameraGesture gesture = EditorCameraGesture::Orbit;
-    (void)editor_camera_gesture_from(mmdm::param_text(params, "gesture"), &gesture);
-    double dx = 0.0;
-    double dy = 0.0;
-    int steps = 0;
-    (void)mmdm::param_number(params, "move_view", "dx", &dx);
-    (void)mmdm::param_number(params, "move_view", "dy", &dy);
-    (void)mmdm::param_integer(params, "move_view", "steps", &steps);
-    return the_answer(session, "move_view",
-                      SessionLibraryDoor::move_view(session, gesture, static_cast<float>(dx), static_cast<float>(dy),
-                                                    steps, ticket.viewport),
-                      surface);
-}
-
 std::string refusal_attach_view(const ReadingContext &ticket, const Params &params, const std::string &) {
     const std::string text = mmdm::param_text(params, "attached");
     if (text.empty())
@@ -786,20 +419,6 @@ std::string refusal_attach_view(const ReadingContext &ticket, const Params &para
                "'); nothing was done";
     }
     return {};
-}
-
-OperatorResult run_attach_view(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_attach_view(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    AppSession &session = the_session(ticket);
-    const std::string text = mmdm::param_text(params, "attached");
-    const bool named = mmdm::param_named(params, "attached");
-    mmdm::Switch value = mmdm::Switch::Off;
-    if (!text.empty())
-        (void)mmdm::parse_switch(text, &value);
-    return the_answer(session, "attach_view",
-                      SessionLibraryDoor::attach_view(session, value == mmdm::Switch::On, named), surface);
 }
 
 std::string refusal_switch_panel(const ReadingContext &ticket, const Params &params, const std::string &) {
@@ -816,19 +435,6 @@ std::string refusal_switch_panel(const ReadingContext &ticket, const Params &par
     return {};
 }
 
-OperatorResult run_switch_panel(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_switch_panel(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    AppSession &session = the_session(ticket);
-    AppPanel panel = AppPanel::Viewport;
-    (void)app_panel_from_name(mmdm::param_text(params, "panel"), &panel);
-    mmdm::Switch value = mmdm::Switch::Off;
-    (void)mmdm::parse_switch(mmdm::param_text(params, "on"), &value);
-    return the_answer(session, "switch_panel",
-                      SessionLibraryDoor::switch_panel(session, panel, value == mmdm::Switch::On), surface);
-}
-
 std::string refusal_build_ik_graph(const ReadingContext &ticket, const Params &params, const std::string &) {
     mmdm::Switch value;
     const std::string text = mmdm::param_text(params, "force");
@@ -838,21 +444,6 @@ std::string refusal_build_ik_graph(const ReadingContext &ticket, const Params &p
     return {};
 }
 
-OperatorResult run_build_ik_graph(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_build_ik_graph(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    AppSession &session = the_session(ticket);
-    mmdm::Switch value = mmdm::Switch::Off;
-    const std::string text = mmdm::param_text(params, "force");
-    if (!text.empty())
-        (void)mmdm::parse_switch(text, &value);
-    return the_answer(
-        session, "build_ik_graph",
-        SessionLibraryDoor::build_ik_graph(session, value == mmdm::Switch::On, the_model_this_call_names(params)),
-        surface);
-}
-
 std::string refusal_build_controllers(const ReadingContext &ticket, const Params &params, const std::string &) {
     mmdm::Switch value;
     const std::string text = mmdm::param_text(params, "force");
@@ -860,31 +451,6 @@ std::string refusal_build_controllers(const ReadingContext &ticket, const Params
         return "build_controllers: refusing: --force takes " + mmdm::switch_expectation() + "; nothing was done";
     }
     return {};
-}
-
-OperatorResult run_build_controllers(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_build_controllers(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    AppSession &session = the_session(ticket);
-    mmdm::Switch value = mmdm::Switch::Off;
-    const std::string text = mmdm::param_text(params, "force");
-    if (!text.empty())
-        (void)mmdm::parse_switch(text, &value);
-    const ModelAddress address = the_model_this_call_names(params);
-    const AppOutcome outcome = SessionLibraryDoor::build_controllers(session, value == mmdm::Switch::On, address);
-    std::size_t named = 0;
-    const AppIkGraph reading = session.model_index_of(address, &named) ? session.ik_graph(named) : AppIkGraph{};
-    return the_answer(session, "build_controllers", outcome, surface, nullptr, nullptr, nullptr, &reading);
-}
-
-OperatorResult run_collapse_controllers(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    AppSession &session = the_session(ticket);
-    const ModelAddress address = the_model_this_call_names(params);
-    const AppOutcome outcome = SessionLibraryDoor::collapse_controllers(session, address);
-    std::size_t named = 0;
-    const AppIkGraph reading = session.model_index_of(address, &named) ? session.ik_graph(named) : AppIkGraph{};
-    return the_answer(session, "collapse_controllers", outcome, surface, nullptr, nullptr, nullptr, &reading);
 }
 
 //   给了、而且读得出来才算点名（--grid 后面没跟值时读成空串，与"没给"同一支）。
@@ -906,25 +472,6 @@ std::string refusal_render_display(const ReadingContext &ticket, const Params &p
     return {};
 }
 
-OperatorResult run_render_display(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_render_display(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    AppSession &session = the_session(ticket);
-    cpu_render::DisplayOptions wanted = session.display_options();
-    bool overlay = session.overlay();
-    mmdm::Switch value = mmdm::Switch::On;
-    if (a_named_switch(params, "gizmo", &value))
-        wanted.gizmo = value == mmdm::Switch::On;
-    if (a_named_switch(params, "grid", &value))
-        wanted.grid = value == mmdm::Switch::On;
-    if (a_named_switch(params, "axes", &value))
-        wanted.axes = value == mmdm::Switch::On;
-    if (a_named_switch(params, "overlay", &value))
-        overlay = value == mmdm::Switch::On;
-    return the_answer(session, "render_display", SessionLibraryDoor::render_display(session, wanted, overlay), surface);
-}
-
 //   一行一行的寻址：这一格收的是一串身份（row_model 给出的那一串），它说的是"哪一行"，不是"第可见几行"。
 std::string refusal_select_row(const ReadingContext &ticket, const Params &params, const std::string &) {
     session::RowIdentity identity;
@@ -942,30 +489,7 @@ std::string refusal_select_row(const ReadingContext &ticket, const Params &param
     return {};
 }
 
-OperatorResult run_select_row(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_select_row(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    SelectMode mode = SelectMode::Replace;
-    const std::string mode_text = mmdm::param_text(params, "mode");
-    if (!mode_text.empty())
-        (void)parse_select_mode(mode_text, &mode);
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "select_row",
-                      SessionLibraryDoor::select_row(session, *ticket.gesture, mmdm::param_text(params, "row"), mode),
-                      surface);
-}
-
 std::string refusal_delete_model(const ReadingContext &ticket, const Params &params, const std::string &) { return {}; }
-
-OperatorResult run_delete_model(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_delete_model(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "delete_model",
-                      SessionLibraryDoor::delete_model(session, the_model_this_call_names(params)), surface);
-}
 
 //   一个键的寻址：行身份 + 帧。它选的是"那一行在那一帧的那一个键"，不是"第几个键"。
 std::string refusal_select_key(const ReadingContext &ticket, const Params &params, const std::string &) {
@@ -977,22 +501,6 @@ std::string refusal_select_key(const ReadingContext &ticket, const Params &param
     }
     int frame = 0;
     return mmdm::param_integer(params, "select_key", "frame", &frame);
-}
-
-OperatorResult run_select_key(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_select_key(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    int frame = 0;
-    (void)mmdm::param_integer(params, "select_key", "frame", &frame);
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "select_key",
-                      SessionLibraryDoor::select_key(session, mmdm::param_text(params, "row"), frame), surface);
-}
-
-OperatorResult run_delete_key(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "delete_key", SessionLibraryDoor::delete_key(session), surface);
 }
 
 std::string refusal_step_frame(const ReadingContext &ticket, const Params &params, const std::string &) {
@@ -1007,67 +515,520 @@ std::string refusal_step_frame(const ReadingContext &ticket, const Params &param
     return {};
 }
 
-OperatorResult run_step_frame(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_step_frame(ticket, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    int frames = 0;
-    (void)mmdm::param_integer(params, "step_frame", "frames", &frames);
-    AppSession &session = the_session(ticket);
-    return the_answer(session, "step_frame", SessionLibraryDoor::step_frame(session, frames), surface);
+OperatorResult run_state(const ReadingContext &read, const Params &) {
+    const AppSession &session = static_cast<const AppSession &>(read.session);
+    const SessionDecl *row = find_session_decl("state");
+    OperatorResult result;
+    result.ok = true;
+    result.log.assign(1, mmdm::log_line(LogLevel::Ok, mmdm::one_line(std::string("state") + ": " +
+                                                                     (row != nullptr ? row->doc : std::string()))));
+    result.answer = state_answer(session, read.surface);
+    return result;
 }
 
+OperatorResult run_log(const ReadingContext &, const Params &) {
+    return the_refusal("log: this row has no operator face (it is only that one count of the "
+                       "session's own account); nothing was done");
+}
+
+OperatorResult run_model_usage(const ReadingContext &read, const Params &params) {
+    const AppSession &session = static_cast<const AppSession &>(read.session);
+    const TimelineSession &timeline = session.timeline_session();
+    std::vector<std::string> notes;
+    const std::vector<ModelUsageRow> rows = model_usage_rows(timeline.evaluator(), timeline.model_identities(), &notes);
+    const ModelUsageTotals totals = model_usage_totals(timeline.evaluator());
+    SessionModelUsage row_cells;
+    row_cells.rows = model_usage_rebuild_json(rows);
+    row_cells.columns = model_usage_rebuild_columns(rows, totals);
+    OperatorResult result;
+    result.ok = true;
+    result.data_json =
+        session_state_json(session, read.surface, nullptr, nullptr, nullptr, nullptr, nullptr, &row_cells);
+    result.log.push_back(log_line(
+        LogLevel::Ok, "model_usage: " + row_cells.columns +
+                          " (what the rebuild of each model of this scene cost so far: the state it was built with"
+                          " and the sampler bound to its motion - one row per model in scene order, with the"
+                          " two batch sums of those rows; the skin count is the assembly's own reading, not"
+                          " this one's; this is a reading: not one accounting line was written)"));
+    result.log.insert(result.log.end(), notes.begin(), notes.end());
+    return result;
+}
 } // namespace
+
+//  声明表里会改会话的那几行：声明表在它那一处把会话这一份交进来，于是可写的那一半只在这一族的签名里出现，
+//  而几条会话动作只在这里够得到 —— 库外仍旧只剩算子这一条路。
+struct SessionRows {
+
+    static OperatorResult run_evidence(AppSession &session, const ReadingContext &read, const Params &params) {
+        AppEvidence evidence;
+        const AppOutcome outcome = session.evidence_command(&evidence, the_model_this_call_names(params));
+        return the_answer(session, "evidence", outcome, read.surface, &evidence);
+    }
+
+    static OperatorResult run_appearance(AppSession &session, const ReadingContext &read, const Params &params) {
+        AppAppearance appearance;
+        const AppOutcome outcome = session.appearance_command(&appearance, read.viewport);
+        OperatorResult result = the_answer(session, "appearance", outcome, read.surface, nullptr, &appearance);
+        //  手里那一张画面按类型答：装配按哪一对像素、宽高比多少、试过没有、为什么没有，与它站哪一帧说的是同一张。
+        //  文本那一半就是这一次已经写下的那份机器 JSON，不为第二个读者再拼一遍。
+        const std::string text = result.data_json;
+        result.answer =
+            OperatorAnswer::of_appearance(std::make_shared<const AppAppearance>(appearance), [text]() { return text; });
+        return result;
+    }
+
+    static OperatorResult run_digest(AppSession &session, const ReadingContext &read, const Params &params) {
+        AppDigest digest;
+        const AppOutcome outcome = session.digest_command(
+            mmdm::param_text(params, "scope"), mmdm::param_text(params, "frame"),
+            mmdm::param_text(params, "start_frame"), mmdm::param_text(params, "preview"), read.viewport, &digest);
+        OperatorResult result = the_answer(session, "digest", outcome, read.surface, nullptr, nullptr, &digest);
+        //  这一趟求出来的那一枚摘要按类型答（哪一段字节、值、帧、算了几份）：读者要一格就取一格，不必拆文本。
+        //  文本那一半就是这一次已经写下的那份机器 JSON。
+        const std::string text = result.data_json;
+        result.answer = OperatorAnswer::of_digest(std::make_shared<const AppDigest>(digest), [text]() { return text; });
+        return result;
+    }
+
+    static OperatorResult run_ik_graph(AppSession &session, const ReadingContext &read, const Params &params) {
+        AppIkGraph reading;
+        const AppOutcome outcome = session.ik_graph_command(&reading, the_model_this_call_names(params));
+        return the_answer(session, "ik_graph", outcome, read.surface, nullptr, nullptr, nullptr, &reading);
+    }
+
+    static OperatorResult run_controller_value(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_controller_value(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        AppControllerValue reading;
+        const AppOutcome outcome =
+            session.controller_value_command(&reading, mmdm::param_text(params, "name"),
+                                             mmdm::param_text(params, "frame"), the_model_this_call_names(params));
+        return the_answer(session, "controller_value", outcome, read.surface, nullptr, nullptr, nullptr, nullptr,
+                          &reading);
+    }
+
+    static OperatorResult run_new_project(AppSession &session, const ReadingContext &read, const Params &params) {
+        return the_answer(session, "new_project", session.new_project(), read.surface);
+    }
+
+    static OperatorResult run_add_model(AppSession &session, const ReadingContext &read, const Params &params) {
+        return the_answer(session, "add_model", session.add_model(mmdm::param_text(params, "path")), read.surface);
+    }
+
+    static OperatorResult run_move_model(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_move_model(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        int to = 0;
+        (void)mmdm::param_integer(params, "move_model", "to", &to);
+        return the_answer(session, "move_model", session.move_model(the_model_this_call_names(params, "identity"), to),
+                          read.surface);
+    }
+
+    static OperatorResult run_open_motion(AppSession &session, const ReadingContext &read, const Params &params) {
+        return the_answer(session, "open_motion", session.open_motion(mmdm::param_text(params, "path")), read.surface);
+    }
+
+    static OperatorResult run_open_camera(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_open_camera(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        return the_answer(session, "open_camera", session.open_camera(mmdm::param_text(params, "path")), read.surface);
+    }
+
+    static OperatorResult run_open_project(AppSession &session, const ReadingContext &read, const Params &params) {
+        return the_answer(session, "open_project", session.open_project(mmdm::param_text(params, "path")),
+                          read.surface);
+    }
+
+    static OperatorResult run_save_project(AppSession &session, const ReadingContext &read, const Params &params) {
+        return the_answer(session, "save_project", session.save_project(mmdm::param_text(params, "path")),
+                          read.surface);
+    }
+
+    static OperatorResult run_export_baked_vmd(AppSession &session, const ReadingContext &read, const Params &params) {
+        return the_answer(session, "export_baked_vmd",
+                          session.export_baked_vmd(the_model_this_call_names(params), mmdm::param_text(params, "path")),
+                          read.surface);
+    }
+
+    static OperatorResult run_export_camera(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_export_camera(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        return the_answer(session, "export_camera", session.export_camera(mmdm::param_text(params, "path")),
+                          read.surface);
+    }
+
+    static OperatorResult run_dump_bones(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_dump_bones(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        return the_answer(
+            session, "dump_bones",
+            session.dump_bones(mmdm::param_text(params, "output"), std::string(), mmdm::param_text(params, "model")),
+            read.surface);
+    }
+
+    static OperatorResult run_set_frame(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_set_frame(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        int frame = 0;
+        (void)mmdm::param_integer(params, "set_frame", "frame", &frame);
+        return the_answer(session, "set_frame", session.set_frame(frame), read.surface);
+    }
+
+    static OperatorResult run_select_bone(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_select_bone(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        int index = 0;
+        (void)mmdm::param_integer(params, "select_bone", "index", &index);
+        return the_answer(session, "select_bone",
+                          session.select_bone(*read.gesture, index, SelectMode::Replace, std::string(),
+                                              the_model_this_call_names(params)),
+                          read.surface);
+    }
+
+    static OperatorResult run_pick(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_pick(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        return the_answer(
+            session, "pick",
+            session.pick(*read.gesture, pick_pixel_of(params, "x"), pick_pixel_of(params, "y"), read.viewport),
+            read.surface);
+    }
+
+    static OperatorResult run_select_model(AppSession &session, const ReadingContext &read, const Params &params) {
+        return the_answer(session, "select_model", session.select_model(session.current_model().index), read.surface);
+    }
+
+    static OperatorResult run_edit_pose(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_edit_pose(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        double value = 0.0;
+        (void)mmdm::param_number(params, "edit_pose", "value", &value);
+        if (mmdm::param_text(params, "phase") == "preview") {
+            return the_answer(session, "edit_pose",
+                              session.preview_pose_component(mmdm::param_text(params, "component"), value),
+                              read.surface);
+        }
+        return the_answer(session, "edit_pose",
+                          session.edit_pose(*read.gesture, mmdm::param_text(params, "component"), value), read.surface);
+    }
+
+    static OperatorResult run_edit_morph(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_edit_morph(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        double weight = 0.0;
+        (void)mmdm::param_number(params, "edit_morph", "weight", &weight);
+        const MorphPhase phase =
+            mmdm::param_text(params, "phase") == "commit" ? MorphPhase::Commit : MorphPhase::Preview;
+        return the_answer(session, "edit_morph",
+                          session.hold_morph_weight(mmdm::param_text(params, "morph"), weight, phase,
+                                                    the_model_this_call_names(params)),
+                          read.surface);
+    }
+
+    static OperatorResult run_edit_camera(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_edit_camera(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        double value = 0.0;
+        (void)mmdm::param_number(params, "edit_camera", "value", &value);
+        if (mmdm::param_text(params, "phase") == "preview") {
+            return the_answer(session, "edit_camera",
+                              session.preview_camera_component(mmdm::param_text(params, "component"), value),
+                              read.surface);
+        }
+        return the_answer(session, "edit_camera", session.edit_camera(mmdm::param_text(params, "component"), value),
+                          read.surface);
+    }
+
+    static OperatorResult run_keypose(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_keypose(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        int frame = 0;
+        (void)mmdm::param_integer(params, "keypose", "frame", &frame);
+        const std::string bone = mmdm::param_text(params, "bone");
+        return the_answer(session, "keypose",
+                          session.keypose(*read.gesture, bone == "None" ? std::string() : bone, frame), read.surface);
+    }
+
+    static OperatorResult run_camera_set_key(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_camera_set_key(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        CameraKeyWriteRequest request;
+        (void)parse_camera_key_write(params, &request);
+        return the_answer(session, "camera_set_key",
+                          session.camera_set_key(request.frame, request.look_at, request.angle, request.distance,
+                                                 request.fov_degrees, request.perspective),
+                          read.surface);
+    }
+
+    static OperatorResult run_set_key_curve(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_set_key_curve(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        CurveWriteRequest request;
+        (void)parse_curve_write(params, &request);
+        return the_answer(session, "set_key_curve",
+                          session.set_key_curve(request.bone, request.frame, request.channel, request.curve,
+                                                the_model_this_call_names(params)),
+                          read.surface);
+    }
+
+    static OperatorResult run_set_controller_value(AppSession &session, const ReadingContext &read,
+                                                   const Params &params) {
+        const std::string early = refusal_set_controller_value(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        ControllerWriteRequest request;
+        (void)parse_controller_write(params, &request);
+        return the_answer(session, "set_controller_value",
+                          session.set_controller_value(request.name, request.frame, request.has_position,
+                                                       request.position, request.has_rotation, request.rotation,
+                                                       the_model_this_call_names(params)),
+                          read.surface);
+    }
+
+    static OperatorResult run_undo(AppSession &session, const ReadingContext &read, const Params &params) {
+        return the_answer(session, "undo", session.undo(*read.gesture), read.surface);
+    }
+
+    static OperatorResult run_redo(AppSession &session, const ReadingContext &read, const Params &params) {
+        return the_answer(session, "redo", session.redo(*read.gesture), read.surface);
+    }
+
+    static OperatorResult run_set_preview(AppSession &session, const ReadingContext &read, const Params &params) {
+        return the_answer(session, "set_preview", session.set_preview(mmdm::param_text(params, "name")), read.surface);
+    }
+
+    static OperatorResult run_set_render_device(AppSession &session, const ReadingContext &read, const Params &params) {
+        return the_answer(session, "set_render_device", session.set_render_device(mmdm::param_text(params, "device")),
+                          read.surface);
+    }
+
+    static OperatorResult run_reset_physics(AppSession &session, const ReadingContext &read, const Params &params) {
+        return the_answer(session, "reset_physics", session.reset_physics(), read.surface);
+    }
+
+    static OperatorResult run_switch_physics(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_switch_physics(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        mmdm::Switch value = mmdm::Switch::Off;
+        (void)mmdm::parse_switch(mmdm::param_text(params, "on"), &value);
+        return the_answer(session, "switch_physics", session.switch_physics(value == mmdm::Switch::On), read.surface);
+    }
+
+    static OperatorResult run_cancel_export(AppSession &session, const ReadingContext &read, const Params &params) {
+        return the_answer(session, "cancel_export", session.cancel_export(), read.surface);
+    }
+
+    static OperatorResult run_discard_candidate_pose(AppSession &session, const ReadingContext &read,
+                                                     const Params &params) {
+        return the_answer(session, "discard_candidate_pose", session.discard_candidate_pose(*read.gesture),
+                          read.surface);
+    }
+
+    static OperatorResult run_move_view(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_move_view(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        EditorCameraGesture gesture = EditorCameraGesture::Orbit;
+        (void)editor_camera_gesture_from(mmdm::param_text(params, "gesture"), &gesture);
+        double dx = 0.0;
+        double dy = 0.0;
+        int steps = 0;
+        (void)mmdm::param_number(params, "move_view", "dx", &dx);
+        (void)mmdm::param_number(params, "move_view", "dy", &dy);
+        (void)mmdm::param_integer(params, "move_view", "steps", &steps);
+        return the_answer(
+            session, "move_view",
+            session.move_view(gesture, static_cast<float>(dx), static_cast<float>(dy), steps, read.viewport),
+            read.surface);
+    }
+
+    static OperatorResult run_attach_view(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_attach_view(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        const std::string text = mmdm::param_text(params, "attached");
+        const bool named = mmdm::param_named(params, "attached");
+        mmdm::Switch value = mmdm::Switch::Off;
+        if (!text.empty())
+            (void)mmdm::parse_switch(text, &value);
+        return the_answer(session, "attach_view", session.attach_view(value == mmdm::Switch::On, named), read.surface);
+    }
+
+    static OperatorResult run_switch_panel(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_switch_panel(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        AppPanel panel = AppPanel::Viewport;
+        (void)app_panel_from_name(mmdm::param_text(params, "panel"), &panel);
+        mmdm::Switch value = mmdm::Switch::Off;
+        (void)mmdm::parse_switch(mmdm::param_text(params, "on"), &value);
+        return the_answer(session, "switch_panel", session.switch_panel(panel, value == mmdm::Switch::On),
+                          read.surface);
+    }
+
+    static OperatorResult run_build_ik_graph(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_build_ik_graph(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        mmdm::Switch value = mmdm::Switch::Off;
+        const std::string text = mmdm::param_text(params, "force");
+        if (!text.empty())
+            (void)mmdm::parse_switch(text, &value);
+        return the_answer(session, "build_ik_graph",
+                          session.build_ik_graph(value == mmdm::Switch::On, the_model_this_call_names(params)),
+                          read.surface);
+    }
+
+    static OperatorResult run_build_controllers(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_build_controllers(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        mmdm::Switch value = mmdm::Switch::Off;
+        const std::string text = mmdm::param_text(params, "force");
+        if (!text.empty())
+            (void)mmdm::parse_switch(text, &value);
+        const ModelAddress address = the_model_this_call_names(params);
+        const AppOutcome outcome = session.build_controllers(value == mmdm::Switch::On, address);
+        std::size_t named = 0;
+        const AppIkGraph reading = session.model_index_of(address, &named) ? session.ik_graph(named) : AppIkGraph{};
+        return the_answer(session, "build_controllers", outcome, read.surface, nullptr, nullptr, nullptr, &reading);
+    }
+
+    static OperatorResult run_collapse_controllers(AppSession &session, const ReadingContext &read,
+                                                   const Params &params) {
+        const ModelAddress address = the_model_this_call_names(params);
+        const AppOutcome outcome = session.collapse_controllers(address);
+        std::size_t named = 0;
+        const AppIkGraph reading = session.model_index_of(address, &named) ? session.ik_graph(named) : AppIkGraph{};
+        return the_answer(session, "collapse_controllers", outcome, read.surface, nullptr, nullptr, nullptr, &reading);
+    }
+
+    static OperatorResult run_render_display(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_render_display(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        cpu_render::DisplayOptions wanted = session.display_options();
+        bool overlay = session.overlay();
+        mmdm::Switch value = mmdm::Switch::On;
+        if (a_named_switch(params, "gizmo", &value))
+            wanted.gizmo = value == mmdm::Switch::On;
+        if (a_named_switch(params, "grid", &value))
+            wanted.grid = value == mmdm::Switch::On;
+        if (a_named_switch(params, "axes", &value))
+            wanted.axes = value == mmdm::Switch::On;
+        if (a_named_switch(params, "overlay", &value))
+            overlay = value == mmdm::Switch::On;
+        return the_answer(session, "render_display", session.render_display(wanted, overlay), read.surface);
+    }
+
+    static OperatorResult run_select_row(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_select_row(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        SelectMode mode = SelectMode::Replace;
+        const std::string mode_text = mmdm::param_text(params, "mode");
+        if (!mode_text.empty())
+            (void)parse_select_mode(mode_text, &mode);
+        return the_answer(session, "select_row",
+                          session.select_row(*read.gesture, mmdm::param_text(params, "row"), mode), read.surface);
+    }
+
+    static OperatorResult run_delete_model(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_delete_model(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        return the_answer(session, "delete_model", session.delete_model(the_model_this_call_names(params)),
+                          read.surface);
+    }
+
+    static OperatorResult run_select_key(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_select_key(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        int frame = 0;
+        (void)mmdm::param_integer(params, "select_key", "frame", &frame);
+        return the_answer(session, "select_key", session.select_key(mmdm::param_text(params, "row"), frame),
+                          read.surface);
+    }
+
+    static OperatorResult run_delete_key(AppSession &session, const ReadingContext &read, const Params &params) {
+        return the_answer(session, "delete_key", session.delete_key(), read.surface);
+    }
+
+    static OperatorResult run_step_frame(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_step_frame(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        int frames = 0;
+        (void)mmdm::param_integer(params, "step_frame", "frames", &frames);
+        return the_answer(session, "step_frame", session.step_frame(frames), read.surface);
+    }
+};
 
 const SessionDeclImpl kStateRow{run_state, nothing_to_refuse};
 const SessionDeclImpl kLogRow{run_log, nothing_to_refuse};
-const SessionDeclImpl kEvidenceRow{run_evidence, nothing_to_refuse};
-const SessionDeclImpl kAppearanceRow{run_appearance, nothing_to_refuse};
+const SessionDeclImpl kEvidenceRow{SessionRows::run_evidence, nothing_to_refuse};
+const SessionDeclImpl kAppearanceRow{SessionRows::run_appearance, nothing_to_refuse};
 const SessionDeclImpl kModelUsageRow{run_model_usage, nothing_to_refuse};
-const SessionDeclImpl kDigestRow{run_digest, nothing_to_refuse};
-const SessionDeclImpl kNewProjectRow{run_new_project, nothing_to_refuse};
-const SessionDeclImpl kAddModelRow{run_add_model, nothing_to_refuse};
-const SessionDeclImpl kMoveModelRow{run_move_model, refusal_move_model};
-const SessionDeclImpl kOpenMotionRow{run_open_motion, nothing_to_refuse};
-const SessionDeclImpl kOpenCameraRow{run_open_camera, refusal_open_camera};
-const SessionDeclImpl kOpenProjectRow{run_open_project, nothing_to_refuse};
-const SessionDeclImpl kSaveProjectRow{run_save_project, nothing_to_refuse};
-const SessionDeclImpl kExportBakedVmdRow{run_export_baked_vmd, nothing_to_refuse};
-const SessionDeclImpl kExportCameraRow{run_export_camera, refusal_export_camera};
-const SessionDeclImpl kDumpBonesRow{run_dump_bones, refusal_dump_bones};
-const SessionDeclImpl kSetFrameRow{run_set_frame, refusal_set_frame};
-const SessionDeclImpl kSelectBoneRow{run_select_bone, refusal_select_bone};
-const SessionDeclImpl kPickRow{run_pick, refusal_pick};
-const SessionDeclImpl kSelectModelRow{run_select_model, nothing_to_refuse};
-const SessionDeclImpl kDeleteModelRow{run_delete_model, refusal_delete_model};
-const SessionDeclImpl kEditPoseRow{run_edit_pose, refusal_edit_pose};
-const SessionDeclImpl kEditMorphRow{run_edit_morph, refusal_edit_morph};
-const SessionDeclImpl kEditCameraRow{run_edit_camera, refusal_edit_camera};
-const SessionDeclImpl kKeyposeRow{run_keypose, refusal_keypose};
-const SessionDeclImpl kCameraSetKeyRow{run_camera_set_key, refusal_camera_set_key};
-const SessionDeclImpl kSetControllerValueRow{run_set_controller_value, refusal_set_controller_value};
-const SessionDeclImpl kSetKeyCurveRow{run_set_key_curve, refusal_set_key_curve};
-const SessionDeclImpl kUndoRow{run_undo, nothing_to_refuse};
-const SessionDeclImpl kRedoRow{run_redo, nothing_to_refuse};
-const SessionDeclImpl kSetPreviewRow{run_set_preview, nothing_to_refuse};
-const SessionDeclImpl kSetRenderDeviceRow{run_set_render_device, nothing_to_refuse};
-const SessionDeclImpl kResetPhysicsRow{run_reset_physics, nothing_to_refuse};
-const SessionDeclImpl kSwitchPhysicsRow{run_switch_physics, refusal_switch_physics};
-const SessionDeclImpl kMoveViewRow{run_move_view, refusal_move_view};
-const SessionDeclImpl kAttachViewRow{run_attach_view, refusal_attach_view};
-const SessionDeclImpl kSwitchPanelRow{run_switch_panel, refusal_switch_panel};
-const SessionDeclImpl kRenderDisplayRow{run_render_display, refusal_render_display};
-const SessionDeclImpl kSelectRowRow{run_select_row, refusal_select_row};
-const SessionDeclImpl kIkGraphRow{run_ik_graph, nothing_to_refuse};
-const SessionDeclImpl kControllerValueRow{run_controller_value, refusal_controller_value};
-const SessionDeclImpl kBuildIkGraphRow{run_build_ik_graph, refusal_build_ik_graph};
-const SessionDeclImpl kBuildControllersRow{run_build_controllers, refusal_build_controllers};
-const SessionDeclImpl kCollapseControllersRow{run_collapse_controllers, nothing_to_refuse};
-const SessionDeclImpl kSelectKeyRow{run_select_key, refusal_select_key};
-const SessionDeclImpl kDeleteKeyRow{run_delete_key, nothing_to_refuse};
-const SessionDeclImpl kStepFrameRow{run_step_frame, refusal_step_frame};
-const SessionDeclImpl kCancelExportRow{run_cancel_export, nothing_to_refuse};
-const SessionDeclImpl kDiscardCandidatePoseRow{run_discard_candidate_pose, nothing_to_refuse};
+const SessionDeclImpl kDigestRow{SessionRows::run_digest, nothing_to_refuse};
+const SessionDeclImpl kNewProjectRow{SessionRows::run_new_project, nothing_to_refuse};
+const SessionDeclImpl kAddModelRow{SessionRows::run_add_model, nothing_to_refuse};
+const SessionDeclImpl kMoveModelRow{SessionRows::run_move_model, refusal_move_model};
+const SessionDeclImpl kOpenMotionRow{SessionRows::run_open_motion, nothing_to_refuse};
+const SessionDeclImpl kOpenCameraRow{SessionRows::run_open_camera, refusal_open_camera};
+const SessionDeclImpl kOpenProjectRow{SessionRows::run_open_project, nothing_to_refuse};
+const SessionDeclImpl kSaveProjectRow{SessionRows::run_save_project, nothing_to_refuse};
+const SessionDeclImpl kExportBakedVmdRow{SessionRows::run_export_baked_vmd, nothing_to_refuse};
+const SessionDeclImpl kExportCameraRow{SessionRows::run_export_camera, refusal_export_camera};
+const SessionDeclImpl kDumpBonesRow{SessionRows::run_dump_bones, refusal_dump_bones};
+const SessionDeclImpl kSetFrameRow{SessionRows::run_set_frame, refusal_set_frame};
+const SessionDeclImpl kSelectBoneRow{SessionRows::run_select_bone, refusal_select_bone};
+const SessionDeclImpl kPickRow{SessionRows::run_pick, refusal_pick};
+const SessionDeclImpl kSelectModelRow{SessionRows::run_select_model, nothing_to_refuse};
+const SessionDeclImpl kDeleteModelRow{SessionRows::run_delete_model, refusal_delete_model};
+const SessionDeclImpl kEditPoseRow{SessionRows::run_edit_pose, refusal_edit_pose};
+const SessionDeclImpl kEditMorphRow{SessionRows::run_edit_morph, refusal_edit_morph};
+const SessionDeclImpl kEditCameraRow{SessionRows::run_edit_camera, refusal_edit_camera};
+const SessionDeclImpl kKeyposeRow{SessionRows::run_keypose, refusal_keypose};
+const SessionDeclImpl kCameraSetKeyRow{SessionRows::run_camera_set_key, refusal_camera_set_key};
+const SessionDeclImpl kSetControllerValueRow{SessionRows::run_set_controller_value, refusal_set_controller_value};
+const SessionDeclImpl kSetKeyCurveRow{SessionRows::run_set_key_curve, refusal_set_key_curve};
+const SessionDeclImpl kUndoRow{SessionRows::run_undo, nothing_to_refuse};
+const SessionDeclImpl kRedoRow{SessionRows::run_redo, nothing_to_refuse};
+const SessionDeclImpl kSetPreviewRow{SessionRows::run_set_preview, nothing_to_refuse};
+const SessionDeclImpl kSetRenderDeviceRow{SessionRows::run_set_render_device, nothing_to_refuse};
+const SessionDeclImpl kResetPhysicsRow{SessionRows::run_reset_physics, nothing_to_refuse};
+const SessionDeclImpl kSwitchPhysicsRow{SessionRows::run_switch_physics, refusal_switch_physics};
+const SessionDeclImpl kMoveViewRow{SessionRows::run_move_view, refusal_move_view};
+const SessionDeclImpl kAttachViewRow{SessionRows::run_attach_view, refusal_attach_view};
+const SessionDeclImpl kSwitchPanelRow{SessionRows::run_switch_panel, refusal_switch_panel};
+const SessionDeclImpl kRenderDisplayRow{SessionRows::run_render_display, refusal_render_display};
+const SessionDeclImpl kSelectRowRow{SessionRows::run_select_row, refusal_select_row};
+const SessionDeclImpl kIkGraphRow{SessionRows::run_ik_graph, nothing_to_refuse};
+const SessionDeclImpl kControllerValueRow{SessionRows::run_controller_value, refusal_controller_value};
+const SessionDeclImpl kBuildIkGraphRow{SessionRows::run_build_ik_graph, refusal_build_ik_graph};
+const SessionDeclImpl kBuildControllersRow{SessionRows::run_build_controllers, refusal_build_controllers};
+const SessionDeclImpl kCollapseControllersRow{SessionRows::run_collapse_controllers, nothing_to_refuse};
+const SessionDeclImpl kSelectKeyRow{SessionRows::run_select_key, refusal_select_key};
+const SessionDeclImpl kDeleteKeyRow{SessionRows::run_delete_key, nothing_to_refuse};
+const SessionDeclImpl kStepFrameRow{SessionRows::run_step_frame, refusal_step_frame};
+const SessionDeclImpl kCancelExportRow{SessionRows::run_cancel_export, nothing_to_refuse};
+const SessionDeclImpl kDiscardCandidatePoseRow{SessionRows::run_discard_candidate_pose, nothing_to_refuse};
 
 }
 }

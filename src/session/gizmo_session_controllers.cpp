@@ -302,9 +302,9 @@ GizmoOpResult GizmoSession::key_the_controller(GizmoGesture &gesture, const Gizm
     if (has_rotation)
         params["rotation"] = quat_plain_text(Vec4{rotation.x, rotation.y, rotation.z, rotation.w});
     const Identity edit_before = timeline().edit_identity();
-    InteractionContext ctx(the_operator_session());
-    ctx.gesture = &gesture;
-    ctx.active_model = model_index();
+    WritingContext ctx(the_operator_session());
+    ctx.read.gesture = &gesture;
+    ctx.read.active_model = model_index();
     borrow_session_for_operator("set_controller_value", timeline(), ctx);
     OperatorResult answer;
     std::string problem;

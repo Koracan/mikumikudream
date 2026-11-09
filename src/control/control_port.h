@@ -25,7 +25,7 @@ class ControlPort final : public QueueDrainer {
 
     void use_the_session(mmdm::session::AppSession &session);
 
-    void use_the_session_access(mmdm::SessionAccess &access);
+    void use_the_session_lender(mmdm::SessionLender &access);
 
     void attach_the_view(HostView *view);
 

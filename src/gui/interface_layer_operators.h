@@ -7,7 +7,7 @@
 #include "operators/registry.h"
 
 namespace mmdm {
-struct InteractionContext;
+struct WritingContext;
 struct ReadingContext;
 
 namespace session {
@@ -60,7 +60,7 @@ extern const char *const kDividerOperatorName;
 
 //  借条上那一份会话：界面层这组算子的实现从这里拿到它（会话的引用只在一次调用里离开宿主）。
 //  会改会话的那一张借条交得出可写的那一份；只读的那一张只交得出只读的这一份。
-session::AppSession &the_session_of(InteractionContext &ticket);
+session::AppSession &the_session_of(WritingContext &ticket);
 const session::AppSession &the_session_this_call_reads(const ReadingContext &ticket);
 
 //  这一次调用没有一张带窗口的前台在问，就没有可动的东西：界面层按名拒绝。
@@ -71,13 +71,13 @@ std::string missing_window_reason(const std::string &operator_name);
 //  各家族给（参数的路在这里补齐，免得谁少写一格而装不上）。
 Operator make_a_window_operator(const char *name, Writes writes, const char *summary, std::vector<OperatorParam> params,
                                 std::function<std::string(const Params &, const ReadingContext &)> refusal,
-                                std::function<OperatorResult(const Params &, InteractionContext &)> invoke);
+                                std::function<OperatorResult(const Params &, WritingContext &)> invoke);
 
 //  窗口自己那几件事里只动窗口的那几条（三栏宽度 / 呈现那三格 / 分隔像素 / 键盘交给谁 / 被拿走的删除键）：
 //  它们收的是借条的只读视图，一条都改不到会话。
 Operator make_a_window_reading(const char *name, Writes writes, const char *summary, std::vector<OperatorParam> params,
                                std::function<std::string(const Params &, const ReadingContext &)> refusal,
-                               std::function<OperatorResult(const Params &, ReadingContext &)> answer,
+                               std::function<OperatorResult(const Params &, const ReadingContext &)> answer,
                                OperatorVisibility visibility);
 
 //  它们的答案就是内层那条命令的答案：那一行账由内层落，所以答案也只搬它说的话与它落的那个命令名。

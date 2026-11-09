@@ -283,7 +283,7 @@ MainWindow::MainWindow(QWidget *parent)
     resize(1280, 800);
 
     console_.reset(new ConsolePanel(this));
-    console_binding_ = std::make_unique<WindowSessionAccess>(host_, std::string("console"));
+    console_binding_ = std::make_unique<WindowSessionLender>(host_, std::string("console"));
     //   人按下的那一行交给窗口这一侧：跑它是控制台那条算子，开这一段作用域的也是那条算子的实现。
     console_->set_line_entered([this](const std::string &code) {
         mmdm::Params params;
