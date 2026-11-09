@@ -513,6 +513,28 @@ std::string edge_cell(std::optional<mmdm::FrameIndex> frame) {
     return frame.has_value() ? std::to_string(*frame) : std::string("none");
 }
 
+//   The same keys with every record of that frame gone, which is what one delete of that frame takes.
+std::vector<Keyed> without_the_frame(const std::vector<Keyed> &mirror, mmdm::FrameIndex frame) {
+    std::vector<Keyed> out;
+    for (const Keyed &key : mirror) {
+        if (key.frame != frame)
+            out.push_back(key);
+    }
+    return out;
+}
+
+//   How many of the two edges this map reports differ from the ones a scan over its mirror finds.
+long long edges_disagree(const KeyMap &map, const std::vector<Keyed> &mirror) {
+    const mmdm::FrameIndex first = mirror.empty() ? -1 : mirror.front().frame;
+    const mmdm::FrameIndex last = mirror.empty() ? -1 : mirror.back().frame;
+    long long bad = 0;
+    if (map.the_first_frame().value_or(-1) != first)
+        bad++;
+    if (map.the_last_frame().value_or(-1) != last)
+        bad++;
+    return bad;
+}
+
 void keep_edge(const std::string &name, std::optional<mmdm::FrameIndex> first, std::optional<mmdm::FrameIndex> last,
                long long mismatches) {
     char line[512];
@@ -568,13 +590,23 @@ void a_neighbourhood_case(const std::string &name, const std::vector<Keyed> &val
 
     const std::optional<mmdm::FrameIndex> first_frame = map.the_first_frame();
     const std::optional<mmdm::FrameIndex> last_frame = map.the_last_frame();
-    const mmdm::FrameIndex scan_first = canonical.empty() ? -1 : canonical.front().frame;
-    const mmdm::FrameIndex scan_last = canonical.empty() ? -1 : canonical.back().frame;
-    long long edge_mismatches = 0;
-    if (first_frame.value_or(-1) != scan_first)
-        edge_mismatches++;
-    if (last_frame.value_or(-1) != scan_last)
-        edge_mismatches++;
+    long long edge_mismatches = edges_disagree(map, canonical);
+    //   The last frame is a cell kept beside the size, so a write is where it can go stale: a key past the last moves
+    //   it, taking that key back walks it down to the one below, and so does taking the track's own last key back.
+    if (!canonical.empty()) {
+        std::vector<Keyed> mirror = canonical;
+        const mmdm::FrameIndex past = mirror.back().frame + 1000;
+        const KeyMap grown = map.set(past, a_key(past, -1));
+        mirror.push_back(a_key(past, -1));
+        edge_mismatches += edges_disagree(grown, mirror);
+        const KeyMap trimmed = grown.erase(past);
+        mirror.pop_back();
+        edge_mismatches += edges_disagree(trimmed, mirror);
+        edge_mismatches +=
+            edges_disagree(trimmed.erase(mirror.back().frame), without_the_frame(mirror, mirror.back().frame));
+        edge_mismatches +=
+            edges_disagree(trimmed.erase(mirror.front().frame), without_the_frame(mirror, mirror.front().frame));
+    }
     keep_edge(name, first_frame, last_frame, edge_mismatches);
 }
 
