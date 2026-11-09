@@ -99,6 +99,7 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
     }
     WritingContext ctx(*this);
     ctx.read.active_model = target;
+    const FrameIndex live_before = timeline_session().timeline_end();
     borrow_session_for_operator("set_controller_value", timeline_session(), ctx);
     //   一条写入就是一条撤销项：骨型走骨键那一笔，非骨走控制器轨道那一笔 —— 那一条事务是口在这一次调用两头
     //   开的。
@@ -110,7 +111,6 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const MotionRange range = timeline_session().refresh_after_edit(target, written.changed);
     const std::string note = reevaluate_at_the_live_frame();
     outcome.ok = true;
     outcome.status = "ok";
@@ -123,9 +123,8 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
     outcome.message = written.note + " (name '" + name + "' is " + controller_kind_name(written.place.kind) + " in " +
                       model_cell(timeline_session(), target) + ") | undo stack depth " +
                       std::to_string(timeline_session().undo_depth()) + " / cursor " +
-                      std::to_string(timeline_session().undo_cursor()) + ", live range " +
-                      std::to_string(range.timeline_end_before) + " -> " + std::to_string(range.timeline_end_after) +
-                      note;
+                      std::to_string(timeline_session().undo_cursor()) + ", live range " + std::to_string(live_before) +
+                      " -> " + std::to_string(timeline_session().timeline_end()) + note;
     return finish(std::move(outcome));
 }
 
@@ -165,6 +164,7 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
     }
     WritingContext ctx(*this);
     ctx.read.active_model = target;
+    const FrameIndex live_before = timeline_session().timeline_end();
     borrow_session_for_operator("set_key_curve", timeline_session(), ctx);
     BoneKeyCurveEdit edit;
     edit.model = target;
@@ -176,7 +176,6 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
     const mmdm::EditOutcome written = mmdm::apply_bone_key_curve(ctx, edit);
     if (!written.ok)
         return refuse(written.message);
-    const MotionRange range = timeline_session().refresh_after_edit(target, written.changed);
     const std::string note = reevaluate_at_the_live_frame();
     outcome.ok = true;
     outcome.status = "ok";
@@ -192,8 +191,8 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
         " more'; a key whose read block already was the canonical encoding reads as edited from the start) |"
         " undo stack depth " +
         std::to_string(timeline_session().undo_depth()) + " / cursor " +
-        std::to_string(timeline_session().undo_cursor()) + ", live range " + std::to_string(range.timeline_end_before) +
-        " -> " + std::to_string(range.timeline_end_after) + note;
+        std::to_string(timeline_session().undo_cursor()) + ", live range " + std::to_string(live_before) + " -> " +
+        std::to_string(timeline_session().timeline_end()) + note;
     return finish(std::move(outcome));
 }
 
@@ -230,6 +229,7 @@ AppOutcome AppSession::delete_key(const std::string &action) {
                                 " done rather than deleting something else");
     }
     const int frame = selected_key().frame;
+    const FrameIndex live_before = timeline_session().timeline_end();
     EditOutcome edit;
     if (a_morph) {
         //   形态键的删除走的是"把这一条记录拿掉"那一处实现（撤销一次形态写入走的是同一处的另一支）：
@@ -259,9 +259,6 @@ AppOutcome AppSession::delete_key(const std::string &action) {
                             "delete_key: refusing: the write-back seam did not delete the key (row '" + asked +
                                 "', frame " + std::to_string(frame) + "): " + edit.problem + "; nothing was written");
     }
-    //   镜头轨是场景自己的编辑数据：它不动任何一份模型的动作，所以推进的是场景那一格版本，不是某一份模型的。
-    const MotionRange range =
-        timeline_session().refresh_after_edit(current_model().index, a_camera ? false : edit.wrote_edit);
     const std::string note = reevaluate_at_the_live_frame();
     Selection selection = timeline_session().view().selection();
     selection.key = SelectedKey{};
@@ -282,9 +279,8 @@ AppOutcome AppSession::delete_key(const std::string &action) {
                       ") was deleted through the operator '" + edit.operator_name +
                       "' of the write-back seam: one key, one undo entry (undo stack depth " +
                       std::to_string(timeline_session().undo_depth()) + " / cursor " +
-                      std::to_string(timeline_session().undo_cursor()) + ", live range " +
-                      std::to_string(range.timeline_end_before) + " -> " + std::to_string(range.timeline_end_after) +
-                      ")" + note;
+                      std::to_string(timeline_session().undo_cursor()) + ", live range " + std::to_string(live_before) +
+                      " -> " + std::to_string(timeline_session().timeline_end()) + ")" + note;
     return finish(std::move(outcome));
 }
 

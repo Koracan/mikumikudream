@@ -103,7 +103,6 @@ ArmReading run_arm(const std::string &name, const std::string &preview, const st
                          written.message.c_str());
             std::exit(2);
         }
-        session.refresh_after_edit(0);
     }
     const mmdm::session::TimelineFrameSample &sample = session.go_to(frame, session.the_start_point_of_the_preview());
     if (!session.last_error().empty()) {

@@ -220,9 +220,12 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
                          "an ordinary edit command encoded the write-back product: that product is"
                          " supposed to be produced only when a request names it: %s"
                          % json.dumps(bracket["delta"]))
-        self.assertGreaterEqual(calls_of(bracket["delta"], REPLAY_PHASE) or 0, 1,
-                                "this bracket did not replay the world after the edit, so the edit was"
-                                " not visible: %s" % json.dumps(bracket["delta"]))
+        #   编辑这一条命令自己一格世界都不重放：它写下的是一份值。画面由读者按键取（"取画面"那一条
+        #   判据与 192 / 197 判的就是它），于是"编辑命令重放了世界"今天恰好是旧路的那一笔开销。
+        self.assertEqual(calls_of(bracket["delta"], REPLAY_PHASE) or 0, 0,
+                         "an ordinary edit command replayed the world %r time(s): an edit writes the value and"
+                         " the frame it stands on is derived again by whoever reads it: %s"
+                         % (calls_of(bracket["delta"], REPLAY_PHASE), json.dumps(bracket["delta"])))
         self.assertGreater(bracket["undo_depth_after"], bracket["undo_depth_before"],
                            "this edit produced no undo step at all (depth %d -> %d), so it changed"
                            " nothing and the zero above would mean nothing: %s"

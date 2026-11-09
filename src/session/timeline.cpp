@@ -843,6 +843,7 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
         return false;
     }
     //   Read aside first: a bad file fails here and the action this session holds is not touched.
+    const FrameIndex live_end_before = timeline_end();
     Motion loaded_motion;
     Motion camera_motion;
     std::vector<LoadWarning> motion_warnings;
@@ -907,7 +908,6 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
         }
     }
 
-    const MotionRange range = refresh_after_edit(model);
     meta_.end_frame = static_cast<int>(timeline_end());
     const MotionValue *landed = edit_.motion_of(model);
     const std::size_t camera_keys = camera_motion.camera_keyframes.size();
@@ -923,7 +923,7 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
         std::to_string(landed->morph_keyframe_count()) + "; the " + std::to_string(camera_keys) +
         " camera key(s) of the file were NOT loaded - the camera track belongs to the session and this door does not"
         " touch it); the other model instances keep their own motion; live end " +
-        std::to_string(range.timeline_end_before) + " -> " + std::to_string(range.timeline_end_after));
+        std::to_string(live_end_before) + " -> " + std::to_string(timeline_end()));
     return true;
 }
 

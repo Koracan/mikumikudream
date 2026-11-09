@@ -897,13 +897,9 @@ void GizmoSession::fill_range_after_edit(GizmoGesture &gesture, GizmoOpResult &r
         finish_upload();
         return;
     }
-    const MotionRange range = timeline().refresh_after_edit(model_index());
+    //   这一步的键换了：这一帧照着手上的值再算一遍（不推世界、不重放），画面读的就是它。
     result.range_recomputed = true;
-    result.max_frame_before = static_cast<int>(range.max_frame_before);
-    result.max_frame_after = static_cast<int>(range.max_frame_after);
-    result.timeline_end_before = static_cast<int>(range.timeline_end_before);
-    result.timeline_end_after = static_cast<int>(range.timeline_end_after);
-    result.cache_entries_dropped = range.cache_entries_dropped;
+    timeline().republish_the_frame(static_cast<FrameIndex>(result.frame));
     gesture.evaluated_frame = -1;
     const int frame = result.frame;
     result.pose_after_sha256 = pose_digest_at(frame, result.bone, &result.bone_world_after);
@@ -911,11 +907,10 @@ void GizmoSession::fill_range_after_edit(GizmoGesture &gesture, GizmoOpResult &r
                            result.pose_before_sha256 != result.pose_after_sha256);
     note("[INFO] gizmo: edit visible frame=" + std::to_string(frame) + " bone #" + std::to_string(result.bone) + " '" +
          result.bone_name + "' world=(" + result.bone_world_before + ") -> (" + result.bone_world_after +
-         ") pose_sha256=" + result.pose_before_sha256 + " -> " + result.pose_after_sha256 + " pose_changed=" +
-         (result.pose_changed ? "true" : "false") + "; range max_frame " + std::to_string(result.max_frame_before) +
-         " -> " + std::to_string(result.max_frame_after) + ", timeline end frame " +
-         std::to_string(result.timeline_end_before) + " -> " + std::to_string(result.timeline_end_after) +
-         " (frame cache invalidated " + std::to_string(result.cache_entries_dropped) + " entries)");
+         ") pose_sha256=" + result.pose_before_sha256 + " -> " + result.pose_after_sha256 +
+         " pose_changed=" + (result.pose_changed ? "true" : "false") + "; timeline end frame " +
+         std::to_string(static_cast<int>(timeline().timeline_end())) +
+         " (read from the value: no door refreshed anything)");
     finish_upload();
 }
 

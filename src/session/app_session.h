@@ -625,8 +625,6 @@ class AppSession : public mmdm::Session {
     //   结构视图里工程那一行的名字：它有文件时是那个文件的名字，还没有文件时就是存盘会建议的那个名字。
     std::string suggested_project_name() const;
 
-    std::string refresh_after_edit();
-
   private:
     friend struct SessionRows;
     //   装配那一格：把这一对像素照着会话此刻那一版装进手里那一格。它不问这一张有没有人收到 —— 记账在交接那一处。
