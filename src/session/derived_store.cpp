@@ -62,11 +62,7 @@ std::size_t bytes_of(const AppState &state) {
 }
 
 std::size_t bytes_of(const AppStateStamp &stamp) {
-    std::size_t total = stamp.selected_controller.size() + stamp.preview.size() + stamp.render_device.size() +
-                        stamp.project_path.size();
-    total += stamp.selected_bones.size() * sizeof(BoneIndex);
-    total += strings_bytes(stamp.selected_morphs);
-    return total;
+    return stamp.render_device.size() + stamp.project_path.size() + 2 * sizeof(Identity);
 }
 
 std::size_t bytes_of(const EditProductEvidence &evidence) { return evidence.sha256.size() + evidence.problem.size(); }
