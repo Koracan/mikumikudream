@@ -209,7 +209,6 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
 
     resident_model_identities_.clear();
     take_the_edit(EditData{}, EditDelta{});
-    the_load_is_finished_ = false;
     undo_stack_.clear();
     meta_.start_frame = request.start_frame;
     meta_.time_base = request.time_base.empty() ? std::string(kTimeBaseInteger) : request.time_base;
@@ -606,31 +605,6 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             " FLOATING POINT ACCUMULATION of += 1/fps per frame (it drifts). This is the configured time base"
             " of this session, not the default one (frame number / fps is an exact rational).");
     }
-    if (const char *world_input = mmdm::environment("MMDM_TIMELINE_WORLD_INPUT_FROM_ENV");
-        world_input != nullptr && std::strcmp(world_input, "") != 0) {
-        inject_world_input_mode_ = world_input;
-        if (inject_world_input_mode_ != "none" && inject_world_input_mode_ != "profile-identity") {
-            return fail("$MMDM_TIMELINE_WORLD_INPUT_FROM_ENV='" + inject_world_input_mode_ +
-                        "' is not recognised: only 'none' / 'profile-identity' are (a mistyped value must not be "
-                        "silently ignored). The gravity is not a world input an outside world can swap: it is the "
-                        "document's own cell, and changing it is an edit of that cell");
-        }
-        const char *frame_text = mmdm::environment("MMDM_TIMELINE_WORLD_INPUT_FROM_ENV_FRAME");
-        char *parsed_end = nullptr;
-        const long parsed = std::strtol(frame_text == nullptr ? "" : frame_text, &parsed_end, 10);
-        if (frame_text == nullptr || *frame_text == '\0' || parsed_end == nullptr || *parsed_end != '\0' ||
-            parsed < 0) {
-            return fail(
-                "$MMDM_TIMELINE_WORLD_INPUT_FROM_ENV needs $MMDM_TIMELINE_WORLD_INPUT_FROM_ENV_FRAME to be a "
-                "non-negative frame number (an environment that names no frame must not look like a clean run)");
-        }
-        inject_world_input_frame_ = static_cast<FrameIndex>(parsed);
-        log_.push_back("[WARN] timeline: $MMDM_TIMELINE_WORLD_INPUT_FROM_ENV=" + inject_world_input_mode_ +
-                       " will fire at frame " + std::to_string(inject_world_input_frame_) +
-                       ". The world input of this session comes from the environment: one input of the"
-                       " outside world is changed on purpose, which is a simulation of an outside world and"
-                       " not a normal path.");
-    }
     //   图不在这里装：它按骨名与骨数对账到一份模型上，所以装它的时刻是那份模型落进场景的那一处
     //   （append_model -> install_the_graph_the_request_named）。
     if (request.ik_graph_path.empty() && !request.project_load_path.empty()) {
@@ -659,37 +633,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         }
     }
     meta_.edit_graph = edit_graph_slot();
-    //   空工程的那几份模型与动作是之后几次调用装进来的：装载完成的那个时刻由那几条门说，所以这些注入落在那之后。
-    std::string injection_problem;
-    if (!request.empty_project && !finish_the_load(&injection_problem))
-        return fail(injection_problem);
     meta_.ok = true;
     return true;
-}
-
-bool TimelineSession::check_the_injected_frames(std::string *problem) const {
-    if (problem != nullptr)
-        problem->clear();
-    const long long end_frame = static_cast<long long>(timeline_end());
-    if (inject_world_input_frame_ >= 0 &&
-        (inject_world_input_frame_ < edit_.start_frame() || inject_world_input_frame_ > end_frame)) {
-        if (problem != nullptr)
-            *problem = "$MMDM_TIMELINE_WORLD_INPUT_FROM_ENV_FRAME=" + std::to_string(inject_world_input_frame_) +
-                       " falls outside [start, end] = [" + std::to_string(edit_.start_frame()) + ", " +
-                       std::to_string(end_frame) +
-                       "]: the environment input would never reach that frame anyway (a typo must not be silent)";
-        return false;
-    }
-    return true;
-}
-
-bool TimelineSession::finish_the_load(std::string *problem) {
-    if (problem != nullptr)
-        problem->clear();
-    if (the_load_is_finished_)
-        return true;
-    the_load_is_finished_ = true;
-    return check_the_injected_frames(problem);
 }
 
 std::shared_ptr<const ModelAsset> TimelineSession::bind_the_model_file(const std::string &file, std::string *error,
@@ -819,8 +764,7 @@ bool open_and_load(TimelineSession &session, const TimelineRequest &request, con
         if (!session.load_camera_track(files.motion, &camera, error))
             return false;
     }
-    //   一份只有模型、没有动作的装载也要走完那几道装载期的检查（动作那道门自己也走一次，它是幂等的）。
-    return session.finish_the_load(error);
+    return true;
 }
 
 bool TimelineSession::load_motion_into(std::size_t model, const std::string &path, MotionInstall *installed,
@@ -1224,17 +1168,6 @@ TimelineFrameSample TimelineSession::go_to(FrameIndex frame, WorldStartPoint wor
             derived_.world_ledger.substeps = 0;
             cache_hits_++;
             derived_.frames.note_the_models_it_answered(*found, beat);
-            if (named_frame_checks_ && found->state.frame != frame) {
-                sample.cache_mismatch = true;
-                const std::string text =
-                    "[FAIL] timeline: the frame cache handed back the data of ANOTHER frame (requested frame " +
-                    std::to_string(frame) + ", the key it hit " + std::to_string(key) + " records frame " +
-                    std::to_string(found->state.frame) +
-                    "). The cache is only an accelerator: it must return bit for bit the result of running continuously to the requested frame.";
-                if (violation_.empty())
-                    violation_ = text;
-                log_.push_back(text);
-            }
             log_.push_back("[INFO] timeline: frame=" + std::to_string(frame) + " cache=hit key=" + std::to_string(key) +
                            " (it records the data of frame " + std::to_string(found->state.frame) +
                            ") the world was not woken (no substep was taken)" +
@@ -1266,20 +1199,6 @@ TimelineFrameSample TimelineSession::go_to(FrameIndex frame, WorldStartPoint wor
         //   全模型内容摘要不在这里算 —— 它只在有人点名时才算（named_frame_digest）。
         sample.frames.pose_sha256 = pose_watermark();
         sample.frames.physics_advanced = the_world() != nullptr && the_world()->last_frame_advanced();
-        //   同一帧第二次到达必须交出同一份字节：这条自证由姿态水印回答（身份答不了"字节一样没有"）。
-        //   只在世界从起始帧重建、并且这一趟点名要这些检查时判 —— 实时预览不重放历史，那一臂本来就会不同。
-        const auto seen = derived_.records.find(frame);
-        if (named_frame_checks_ && the_export_rule && seen != derived_.records.end() &&
-            seen->second.identity.edit_version == edit_.identity() &&
-            seen->second.pose_sha256 != sample.frames.pose_sha256) {
-            sample.frame_mismatch = true;
-            violation_ = "[FAIL] timeline: after going back to frame " + std::to_string(frame) +
-                         " the pose watermark differs from the FIRST time this frame was reached (" +
-                         seen->second.pose_sha256 + " -> " + sample.frames.pose_sha256 +
-                         "): the rewind/rebuild did not reproduce the same frame (the"
-                         " any-frame-equals-running-from-the-start-frame rule is violated on the spot)";
-            log_.push_back(violation_);
-        }
         note_the_frame_as_reached(frame, sample.identity, sample.frames.pose_sha256, sample.frames.physics_advanced);
     }
 

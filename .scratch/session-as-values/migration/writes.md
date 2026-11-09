@@ -265,7 +265,7 @@
 - G9 可复现的图（2 条）。`render_frame` 从会话拿装配、设备与显示开关（`src/render/render_frame_session_operator.cpp:35`），`screenshot` 抓的是窗口。画面搬出会话之前，这两条只能继续向会话要一份画面。
 - G10 一拍一次（4 条）。`beat`/`play` 今天靠 `resident_gesture_version_` 与 `republish_the_frame` 把候选、世界与画面三者对齐；`refresh_widgets` 的触发挂在口上的监听者（`src/gui/the_catch_up_seam.cpp:69` 读 `readonly`）。ADR 0056 定的两条算子要的是「世界推一拍、姿态按帧取」，那是 05 与 08 的事；在那之前这一组继续收借条，否则「这一拍走完了没有」说不清。
 - G11 输入算子（12 条）。它们今天把控件与手势直接改在会话上（`run_the_view_mouse` 调 `navigate_view`，`run_the_gizmo_mouse` 调 `gizmo().press/drag/release`），手势现场那几组还在会话里。03 把现场从会话搬走之前，这一组必须继续收借条。
-- G12 flush（1 条）。它泵一拍再把一批字节交给窗口；`kFlushOperatorName` 的四个读者还在，删名是 10。
+- G12 flush（0 条）。它曾把一批字节泵给窗口；10 删掉了这条名字与它那四个读者（`kFlushOperatorName`），这一组今天一行都没有。
 - G13 世界（1 条）。`reset_physics` 重建的就是 `owned_stepper_` 与求值器；世界成为资源（05）之前，「重建」只在会话上说得通。
 
 ## 合并裁定
