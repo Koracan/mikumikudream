@@ -726,13 +726,6 @@ std::string GizmoSession::model_out_of_range_text() const {
            " is out of range: the scene has " + std::to_string(count) + " model instance(s)";
 }
 
-mmdm::BoneSelection GizmoSession::selection_view() const {
-    mmdm::BoneSelection view;
-    view.model = model_index();
-    view.bones = selection().bones;
-    return view;
-}
-
 void GizmoSession::select_morph(const std::string &name, SelectMode mode) {
     timeline().take_the_view(
         write_the_selection(timeline().view(), the_selection_after_a_morph_click(selection(), name, mode)));
