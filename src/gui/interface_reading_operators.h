@@ -13,6 +13,7 @@ class SessionHost;
 
 namespace session {
 class AppSession;
+class View;
 }
 
 namespace gui {
@@ -49,8 +50,8 @@ struct TheWindowAnswer {
 TheWindowAnswer the_window_answer(const MainWindow &window, const std::string &surface);
 
 //  这三格开关各有一份答案：写它们的那三条算子写的就是这几格，窗口那一半读的也是这几份（不是第二份）。
-OperatorAnswer the_display_switches_answer(const session::AppSession &session, const std::string &surface);
-OperatorAnswer the_panel_switches_answer(const session::AppSession &session, const std::string &surface);
+OperatorAnswer the_display_switches_answer(const session::View &view, const std::string &surface);
+OperatorAnswer the_panel_switches_answer(const session::View &view, const std::string &surface);
 OperatorAnswer the_playback_answer(const session::AppSession &session, const std::string &surface);
 
 std::vector<Operator> interface_reading_operators();

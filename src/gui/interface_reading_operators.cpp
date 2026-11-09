@@ -511,16 +511,16 @@ OperatorAnswer the_answer_of(std::shared_ptr<const SwitchCells> cells, const std
 
 } // namespace
 
-OperatorAnswer the_display_switches_answer(const session::AppSession &session, const std::string &surface) {
-    const cpu_render::DisplayOptions &display = session.display_options();
+OperatorAnswer the_display_switches_answer(const session::View &view, const std::string &surface) {
+    const cpu_render::DisplayOptions &display = view.display();
     SwitchCells cells;
     cells.cells = {
-        {"gizmo", display.gizmo}, {"grid", display.grid}, {"axes", display.axes}, {"overlay", session.overlay()}};
+        {"gizmo", display.gizmo}, {"grid", display.grid}, {"axes", display.axes}, {"overlay", view.overlay()}};
     return the_answer_of(std::make_shared<const SwitchCells>(std::move(cells)), surface);
 }
 
-OperatorAnswer the_panel_switches_answer(const session::AppSession &session, const std::string &surface) {
-    const session::AppViewFlags views = session.timeline_session().view().panels();
+OperatorAnswer the_panel_switches_answer(const session::View &view, const std::string &surface) {
+    const session::AppViewFlags views = view.panels();
     SwitchCells cells;
     cells.cells = {{session::app_panel_name(session::AppPanel::Viewport), views.viewport},
                    {session::app_panel_name(session::AppPanel::Timeline), views.timeline},
@@ -547,13 +547,13 @@ OperatorAnswer the_playback_answer(const session::AppSession &session, const std
 
 namespace {
 
-//  这三格读的都是会话自己那一格：写它们的算子（render_display、switch_panel、play_pause）写的就是这一格，
-//  窗口手上没有第二份可读的镜像。
+//  这两格读的是视图：写它们的算子（render_display、switch_panel）写的就是这一格，窗口手上没有第二份可读的镜像。
+//  播放那一格还住在会话上，所以那一条仍从会话读。
 OperatorResult the_display_switches(const Params &params, const ReadingContext &ctx) {
     (void)params;
     OperatorResult out;
     out.ok = true;
-    out.answer = the_display_switches_answer(the_session_this_call_reads(ctx), ctx.surface);
+    out.answer = the_display_switches_answer(*ctx.view, ctx.surface);
     out.log.assign(1, log_line(LogLevel::Ok, std::string(kDisplaySwitchesOperatorName) + ": " +
                                                  switches_said(*out.answer.switches()) +
                                                  "; this is a reading: not one accounting line was written"));
@@ -564,7 +564,7 @@ OperatorResult the_panel_switches(const Params &params, const ReadingContext &ct
     (void)params;
     OperatorResult out;
     out.ok = true;
-    out.answer = the_panel_switches_answer(the_session_this_call_reads(ctx), ctx.surface);
+    out.answer = the_panel_switches_answer(*ctx.view, ctx.surface);
     out.log.assign(1, log_line(LogLevel::Ok, std::string(kPanelSwitchesOperatorName) + ": " +
                                                  switches_said(*out.answer.switches()) +
                                                  "; this is a reading: not one accounting line was written"));
