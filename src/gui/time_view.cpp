@@ -911,7 +911,7 @@ QString TimeView::report_line() const {
 }
 
 TimeView::LiveReading TimeView::live_reading(const session::AppState &state, const session::RowModel &rows,
-                                             const session::AppSelectedKey &key, bool playing) const {
+                                             const session::SelectedKey &key, bool playing) const {
     LiveReading out;
     out.has_model = state.has_model;
     out.frame = frame_;

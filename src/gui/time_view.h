@@ -314,7 +314,7 @@ class TimeView : public QWidget {
     };
     //  这一条读数只读控件与交进来的那几份答案（状态、行模型、选中的键、播放），它自己不问会话。
     LiveReading live_reading(const session::AppState &state, const session::RowModel &rows,
-                             const session::AppSelectedKey &key, bool playing) const;
+                             const session::SelectedKey &key, bool playing) const;
 
   protected:
     void resizeEvent(QResizeEvent *event) override;

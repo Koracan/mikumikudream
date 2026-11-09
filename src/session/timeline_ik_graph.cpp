@@ -45,9 +45,6 @@ bool TimelineSession::build_ik_graph_from_model(std::size_t index, bool force, I
     const GraphValue *held = graph_of(index);
     const bool the_document_holds_one = held != nullptr && held->present();
     const std::string before = the_document_holds_one ? held->text() : std::string();
-    const std::string source_before = the_document_holds_one ? held->source() : std::string();
-    const std::string origin_before =
-        the_document_holds_one && !held->origin().empty() ? held->origin() : std::string(kIkGraphOriginNone);
     //   派生是确定性的：手上这份与此刻派生出来的那一份比一次文本就够（0027）。
     //   不一样就点名拒绝，显式的强制才覆盖，整体是一次事务、撤销得掉。
     const bool differs = the_document_holds_one && (after != before);
@@ -65,19 +62,6 @@ bool TimelineSession::build_ik_graph_from_model(std::size_t index, bool force, I
         return fail("build_ik_graph: the graph derived from '" + model->name +
                     "' cannot be installed into this session:" + install_error + " - nothing was written");
     }
-
-    IkGraphDelta delta;
-    delta.model = index;
-    delta.source_before = source_before;
-    delta.source_after = kIkGraphOriginModel;
-    delta.origin_before = origin_before;
-    delta.origin_after = kIkGraphOriginModel;
-    delta.graph_before = before;
-    delta.graph_after = after;
-    EditDelta tagged;
-    tagged.kind = EditDeltaKind::IkGraph;
-    tagged.graph_image = std::move(delta);
-    undo_stack_.record(tagged);
 
     if (report != nullptr) {
         report->ik_bones = derived.ik_bones;

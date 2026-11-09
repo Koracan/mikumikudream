@@ -197,9 +197,11 @@ bool TimelineSession::build_controllers_from_model(std::size_t index, bool force
         }
         deltas.push_back(made);
     }
-    edit_ = std::move(next);
-    for (const EditDelta &delta : deltas)
-        undo_stack_.record(delta);
+    //   The value lands once, through the one place; every write door's delta goes to the one history the same call
+    //   opened. The last delta rides with the landing and the rest are recorded beside it.
+    for (std::size_t index = 0; index + 1 < deltas.size(); index++)
+        undo_stack_.record(deltas[index]);
+    take_the_edit(std::move(next), deltas.back());
 
     if (report != nullptr) {
         report->constraints = built.constraints.size();

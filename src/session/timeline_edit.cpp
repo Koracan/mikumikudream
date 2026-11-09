@@ -173,7 +173,7 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
     const ModelValue *standing = edit_.model_at(model);
     const int standing_identity = standing == nullptr ? 0 : standing->model_identity();
 
-    take_the_old_value(*target);
+    take_the_edit(*target, EditDelta{});
 
     //   Where the caller's model stands now: a reorder moves that same instance, a model coming in or going out
     //   moves the positions with it, and a key edit leaves both alone.
@@ -225,7 +225,7 @@ bool TimelineSession::append_the_model(ModelValue model, std::size_t *index, Edi
     //   Installing the graph is part of this step: a graph that does not match the model that just landed takes the
     //   model back out with it, so a refusal leaves the value exactly as it was.
     if (!install_the_graph_the_request_named(at, error)) {
-        edit_ = before;
+        take_the_edit(before, EditDelta{});
         return false;
     }
     if (index != nullptr)
@@ -369,15 +369,12 @@ std::size_t TimelineSession::restore_the_model(const ModelRemoveDelta &taken) {
     return index;
 }
 
-//   这两格不再是"每条命令重算一次的大算盘"：每一份动作自己那一格最后一帧就在那份值里，
-//   这里只是把几份比一比，于是这一格相位账上不再有东西可读。
-FrameIndex TimelineSession::true_max_key_frame(std::size_t model) const {
-    const MotionValue *motion = edit_.motion_of(model);
-    const FrameIndex true_max = motion == nullptr ? 0 : motion->max_frame();
-    return std::max(true_max, camera_track_max_frame());
-}
-
+//   末尾只有两处答案：一份动作的末尾住在它自己那份值里（按轨数算，不按键数），镜头轨那一格与整份编辑数据
+//   合起来那一格各在派生存储里留一格，键是它们自己的身份。跨论的"把镜头轨的末尾混进一份模型的末尾"没有。
 FrameIndex TimelineSession::camera_track_max_frame() const {
+    const Identity key = edit_.camera_keys().identity();
+    if (derived_.readings.camera_track_end.holds && derived_.readings.camera_track_end.identity == key)
+        return derived_.readings.camera_track_end.frame;
     FrameIndex last = 0;
     bool any = false;
     edit_.camera_keys().for_each([&last, &any](const CameraKeyframe &key) {
@@ -385,16 +382,25 @@ FrameIndex TimelineSession::camera_track_max_frame() const {
             last = key.frame;
         any = true;
     });
-    return any ? last : 0;
+    derived_.readings.camera_track_end.identity = key;
+    derived_.readings.camera_track_end.frame = any ? last : 0;
+    derived_.readings.camera_track_end.holds = true;
+    return derived_.readings.camera_track_end.frame;
 }
 
 FrameIndex TimelineSession::live_end_frame() const {
+    const Identity key = edit_.identity();
+    if (derived_.readings.live_end.holds && derived_.readings.live_end.identity == key)
+        return derived_.readings.live_end.frame;
     FrameIndex live = camera_track_max_frame();
     for (std::size_t model = 0; model < edit_.models(); model++) {
         const MotionValue *motion = edit_.motion_of(model);
         if (motion != nullptr)
             live = std::max(live, motion->max_frame());
     }
+    derived_.readings.live_end.identity = key;
+    derived_.readings.live_end.frame = live;
+    derived_.readings.live_end.holds = true;
     return live;
 }
 
@@ -505,8 +511,8 @@ MotionRange TimelineSession::recompute_the_numbers(std::size_t model) {
     range.max_frame_before = motion_end(model);
     range.timeline_end_before = timeline_end();
 
-    const FrameIndex true_max = true_max_key_frame(model);
-    range.max_frame_after = true_max;
+    //   A model's own end is that model's action: the camera track's end is not part of it.
+    range.max_frame_after = motion_end(model);
     //   The end is derived on every read, so this function stores nothing: it only says where the span stands now.
     //   A pinned end does not move; without one it is the largest key of every model and of the camera track, never
     //   earlier than the start frame.
@@ -546,12 +552,12 @@ void TimelineSession::fill_project_document(const std::string &path, std::size_t
     doc->objects = project.objects();
     doc->gravity = project.gravity();
     doc->viewport = project.viewport();
-    doc->viewport.camera_aspect = request_.camera_aspect;
-    doc->viewport.frame = view_.cursor() < 0 ? request_.start_frame : view_.cursor();
+    //   视角那一格与档位那几格都住在文档自己的段里：宽高比随一次调用进来、落在那一格，物理档与帧缓存开关
+    //   是这一份值自己的选项；存盘读它们，不从会话上再抄一份。
+    doc->viewport.frame = view_.cursor() < 0 ? edit_.start_frame() : view_.cursor();
     doc->session = project.session();
-    doc->session.profile = request_.profile;
-    doc->session.substeps = request_.substeps;
-    doc->session.frame_cache = request_.frame_cache;
+    doc->session.profile = meta_.profile_request;
+    doc->session.substeps = meta_.substeps;
     doc->unknown = project.unknown();
     doc->transform_unknown = project.transform_unknown();
     doc->timeline_unknown = project.timeline_unknown();
@@ -703,7 +709,6 @@ std::string TimelineSession::model_reference(std::size_t index) const {
 ProjectEvidence TimelineSession::project_evidence(std::size_t model) const {
     ProjectEvidence out;
     out.loaded = from_project();
-    out.load_path = request_.project_load_path;
     out.load_format = edit_.project().format();
     for (std::size_t index = 0; index < edit_.models(); index++)
         out.model_references.push_back(model_reference(index));

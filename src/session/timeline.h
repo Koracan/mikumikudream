@@ -273,8 +273,6 @@ struct TimelineRequest {
     std::string project_graph_out;
 
     std::string time_base = kTimeBaseInteger;
-    //   Whether the world keeps snapshots of itself so that a scrub that goes back only replays the tail.
-    bool world_snapshots = true;
     //   The edit this run was asked for: absent means this run edits nothing.
     TimelineEditKey edit_key;
     //   这一趟点名要哪几帧的内容摘要（空 = 一份也不算）。
@@ -328,7 +326,7 @@ struct TimelineFrameSample {
 struct ProjectEvidence {
     bool loaded = false;
     bool saved = false;
-    std::string load_path, save_path;
+    std::string save_path;
     std::string load_format;
     std::vector<std::string> model_references;
     std::string motion_reference;
@@ -357,16 +355,13 @@ struct ProjectEvidence {
 struct TimelineRun {
     bool ok = false;
     std::string error;
-    std::string model_path, motion_path;
-    //   这一跑说的是那一份模型的名字（装载/追加时是刚装进来的那一份，拾取那一跑是它点名的那一份）：它不由第几号反推。
-    std::string model_name;
     //   装载进这一份场景的模型实例数（= Scene::models 的大小）与物理世界装配进去的刚体数（= 步进器自己那份报告）。
     std::size_t instances = 0;
     std::size_t physics_bodies = 0;
     int start_frame = 0;
     int end_frame = 0;
-    int fps = kTimelineFPS;
-    bool frame_cache = true;
+    //   这一跑点名的那一份档位（原文照录，存盘写回它）：解析出来的名字与来源在下面两格。
+    std::string profile_request;
     std::string profile;
     std::string profile_origin;
     std::string profile_handover;
@@ -554,9 +549,6 @@ class TimelineSession : public mmdm::Session {
     //   The one place an edit lands: a write door handed over the new value and this edit's delta. A call inside an
     //   edit gesture hands the delta to the undo history; a restore runs outside one and records nothing.
     void take_the_edit(EditData edit, const EditDelta &delta) override;
-    //   The one place an old value lands: the history handed it back whole, so no delta is recorded and no write door
-    //   runs. Undo and redo both land here.
-    void take_the_old_value(EditData value) { edit_ = std::move(value); }
     //   加载那一路把一份工程建成一份值：它不是一笔编辑，于是那一路上撤销栈不长。
     void close_the_history() { history_closed_ = true; }
     void open_the_history() { history_closed_ = false; }
@@ -700,7 +692,6 @@ class TimelineSession : public mmdm::Session {
     FrameStanding standing_of(FrameIndex frame) const;
     //   世界与游标的关系只有一句话：移动帧的每一处判词都从这一处说，不各自写一份。
     std::string the_world_and_the_cursor_text() const;
-    bool cache_enabled() const { return request_.frame_cache; }
     std::size_t cache_size() const { return derived_.frames.size(); }
     long long evaluations() const { return evaluations_; }
     long long world_steps() const;
@@ -752,7 +743,6 @@ class TimelineSession : public mmdm::Session {
         return scene_camera_at(edit_.camera_keys(), camera_source(), frame);
     }
     std::size_t camera_keyframes() const { return edit_.camera_keys().size(); }
-    float camera_aspect() const { return request_.camera_aspect; }
 
     EditStack &undo_stack() { return undo_stack_; }
     const EditStack &undo_stack() const { return undo_stack_; }
@@ -838,8 +828,8 @@ class TimelineSession : public mmdm::Session {
 
     //   工程文件里每一份模型各写自己那一张图（下标就是它住哪一格）。
     bool save_project(const std::string &path, std::size_t model, ProjectEvidence *evidence);
-    //   这一份会话是从一份工程文件开出来的：那一格就是装载请求自己，不由工程里记了几份模型回答。
-    bool from_project() const { return !request_.project_load_path.empty(); }
+    //   这一份会话是从一份工程文件开出来的：由那份文档自己的 format 回答，不由工程里记了几份模型回答。
+    bool from_project() const { return !edit_.project().format().empty(); }
     //   第 index 个模型的身份：工程里写下的那一段，或者没有工程时读进来的那个文件。
     std::string model_reference(std::size_t index) const;
     const std::string &project_format() const { return edit_.project().format(); }
@@ -922,13 +912,12 @@ class TimelineSession : public mmdm::Session {
     //   只重算数字（哪一份动作的末尾、live range 到哪里）：编辑之后要连缓存与世界一起作废，换模型不要。
     MotionRange recompute_the_numbers(std::size_t model);
 
-    FrameIndex true_max_key_frame(std::size_t model) const;
     //   全部模型的键条数之和。
     std::size_t bone_keys() const;
     std::size_t morph_keys() const;
-    //   镜头轨自己那最后一个键：末尾是按键算出来的，这一半由装镜头轨那道门带进来。
+    //   镜头轨自己那最后一个键：按镜头轨叶的身份作答，答过一次就住在派生存储里，不每次走查整条轨。
     FrameIndex camera_track_max_frame() const;
-    //   不读哪一份"当前模型"，也不读文件里那两格诊断记录。
+    //   不读哪一份"当前模型"，也不读文件里那两格诊断记录：全部动作叶的末尾与镜头轨那一格合起来的投影。
     FrameIndex live_end_frame() const;
 
     //   The resident state's only advancing point: what it was made with, recorded in one place.
@@ -939,8 +928,9 @@ class TimelineSession : public mmdm::Session {
     void move_the_model_slot(std::size_t from, std::size_t to);
     void fill_project_document(const std::string &path, std::size_t model, ProjectDocument *doc) const;
 
-    TimelineRequest request_;
     TimelineRun meta_;
+    //   这一次装载点名的那一份图文件：图按骨名对账到那一份刚落下的模型上，于是它只活到装上去之前。
+    std::string the_graph_file_this_load_names_;
     //   The one input an edit changes: every fact an edit can change, and nothing an edit can only derive.
     EditData edit_;
     //   这一次会话解析过的资产：只活这一次会话（open() 重开时清空）。

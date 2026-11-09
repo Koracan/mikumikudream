@@ -14,7 +14,7 @@ namespace session {
 FrameIndex TimelineSession::put_the_world_back(FrameIndex target, FrameIndex *restored) {
     if (restored != nullptr)
         *restored = -1;
-    const FrameIndex start = static_cast<FrameIndex>(request_.start_frame);
+    const FrameIndex start = edit_.start_frame();
     if (the_world() == nullptr)
         return start;
     const FrameIndex world_frame = world_readings().world_frame;

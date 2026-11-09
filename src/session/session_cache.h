@@ -72,6 +72,15 @@ struct SessionCache {
         bool holds = false;
     };
     std::vector<ParsedGraphSlot> parsed_graphs;
+    //   两份末尾各一格：镜头轨那一格按镜头轨叶的身份作答，live 那一格按整份编辑数据的身份作答。
+    //   末尾是派生量，不存进值里；一格答的是"手上这份值的末尾在哪一帧"，换一份值它就不再是答案。
+    struct EndSlot {
+        Identity identity;
+        FrameIndex frame = 0;
+        bool holds = false;
+    };
+    EndSlot camera_track_end;
+    EndSlot live_end;
 
     const IkConstraintGraph *the_graph_parsed_for(const Identity &identity) const {
         for (const ParsedGraphSlot &slot : parsed_graphs) {
