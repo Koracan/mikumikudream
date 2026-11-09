@@ -155,7 +155,7 @@
 | `src/session/app_session.cpp:549 AppSession::begin` 与 `:784 AppSession::finish` | 一次调用在 `finish` 里落 `carried_` 的七格（generation、door_scope、notes、log_line、status、message、file_path） | 派生值：这一次调用的账进诊断读数，键是这一次调用 | 03 |
 | `src/session/gizmo_run.cpp` 的 `GizmoRun` 与 `gizmo_run_json` | 一次无窗口的拾取跑把每一步、每一份读数攒进一份结构再序列化 | 派生值：一次跑的账进诊断读数，答案本体只留值 | 03 |
 
-本批 21 行。
+本批 21 行：已迁 11 / 未迁 10（票 03 第三遍重数）。
 
 
 ### 批 04：派生键与作用域收尾
@@ -831,7 +831,7 @@
 | src/session/reading_operators.cpp:19 the_session_read（物理上在 src/session，本行只记下转那一条路） | `const_cast<AppSession&>(static_cast<const AppSession&>(ticket.session))`：五条读数靠它拿可写会话。 | 删除：timeline / export_progress / handles / properties / status 五条读 const 两份值。 | 03 |
 | src/session/session_action_door_internal.h:15 SessionLibraryDoor | 四十个静态方法把 AppSession 的动作转给声明表那些行（new_project、add_model、undo、move_view、set_frame 等）。 | 删除：动作住在写门里，写门收旧值与一笔编辑，外面够不到 AppSession；这一格没有替代。 | 03 |
 
-本批 24 行。
+本批 24 行：已迁 12 / 未迁 8 / 表已过期 4（票 03 第三遍重数）。表已过期那四行是 O5（`EditJournal` 已删）、O7（`BoneSelection` 已进视图）、O13（`context_copy_at_frame` / `context_copy_with_selection` 已删）与 O20（指向会话层账本的重复记账）；它们的旧格都不在了，退场。
 
 #### 批 04：身份、派生键与作用域收尾
 
@@ -974,7 +974,7 @@
 | tools/check_portable_window.py:199 trigger_action / :203 set_frame | 经脚本拼 trigger_action 与 set_frame。 | 算子调用：名字不变。 | 03 |
 | src/gui/shell.cpp:281 OperatorDoor::instance().listen(*this) | 窗口造出来时把自己挂到口上当第一个听众，于是每一次调用它都先听见。 | 算子调用：仍在这一处挂上口；听的是 writes 那一组，不是一个布尔。 | 03 |
 
-本批 56 行。
+本批 56 行：已迁 36 / 未迁 20（票 03 第三遍重数）。
 
 #### 批 04：身份、派生键与作用域收尾
 

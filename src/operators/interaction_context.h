@@ -52,6 +52,7 @@ struct MorphKeyRestore {
 struct IkConstraintGraph;
 namespace session {
 struct GizmoGesture;
+class View;
 }
 
 struct DigestSources {
@@ -110,6 +111,9 @@ struct ReadingContext {
     //   The edit data this call reads, and the derived quantities it may read: the parsed asset of every model
     //   position, the pose table, and the parsed graph of the model this call names. None of them is writable here.
     const EditData *edit = nullptr;
+    //   The view this call reads: the cursor, the selection, the candidate pose, the preview, the editor camera,
+    //   the panels and the display switches. None of it is writable here either.
+    const session::View *view = nullptr;
     std::vector<const ModelAsset *> assets;
     PoseSet *poses = nullptr;
     const IkConstraintGraph *ik_graph_read = nullptr;
