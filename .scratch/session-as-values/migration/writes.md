@@ -2,9 +2,9 @@
 
 这份表是票 06 的账本，也是票 07 的分组依据：注册表里每一条算子占一行，写清它今天带哪一半、新的可写面是几份、这一面在哪一批落地，以及上下文从哪一处进到实现里。
 
-行取自产品自己，不手抄：`build/mmdm_gui.exe --api-json` 的 operators 那一份（这一跑带着界面层，是无窗口那一跑的父集）。文末有两条命令核行数与注册表。
+行取自产品自己，不手抄。注册表在这一棵树上报两个数：有窗口那一跑 110 条（`build/mmdm_gui.exe --api-json`），无窗口那一跑 69 条（`build/mmdm.exe --api-json`）；110 是 69 的父集。
 
-票上写的 108 是计划那一刻的号；这一棵树上注册表给的是两个数：有窗口那一跑 110 条，无窗口那一跑 69 条（`src/cli/interface_layer_operators.cpp:5` 交空表，界面层那 41 个名字在那里不存在）。本表按前一个数写行。
+差的 41 条全在界面层：`src/cli/interface_layer_operators.cpp:5` 交空表，那 41 个名字在无窗口那一跑里根本不存在。本表按 110 行写，并在那 41 行的名字后标一个 `†`。一条算子的可写面在两个宿主上相同（它写的是编辑数据与视图，不是屏幕），不同的是谁调它：带 `†` 的行只在有窗口那一跑里说得通，迁移与判据都按这个分辨。三个数（110 行、两条注册表的 69 与 110、41 个 `†`）各有文末一条命令核。
 
 ## 这一行的四格
 
@@ -21,7 +21,7 @@
 
 - 不收「等下一轮再收」。每一行都有批次；「还没轮到」不是一种面，是一条没写完的行。
 - 不收按文件分的组。`src/gui/interface_input_operators.cpp` 里十六个入口，落点是视图、编辑数据与窗口三处，于是它们住在三组里。
-- 不收把借条当可写面。借条是今天实现的签名，不是它写什么：`pixel_of`（`interface_reading_operators.cpp:819`）带着借条却只读一个像素，`structure_key`（`interface_input_operators.cpp:893`）带着读上下文却只把一次按键交给控件，两个字节都不写。
+- 不收把借条当可写面。借条是今天实现的签名，不是它写什么：`pixel_of`（`interface_reading_operators.cpp:819`）带着借条却只读一个像素，`structure_key`（`interface_input_operators.cpp:893`）带着读上下文却只把一次按键交给控件，一个字节都不写。
 - 不收「写文件」当写输入。出口那五条读输入、写外部字节，可写面是 `{}`。
 - 不收「写窗口」当写视图。面板、栏宽、焦点、语言属于窗口（宿主的事实），不因为宿主是会话就占视图一格。
 - 不收「都没有」那一格当作一条真行。注册表拒绝一条没有实现的名字（`src/registration/registration.cpp:29`），今天没有一行落在那里；`log`（`src/session/session_decls.cpp:53`）因为 `face_note` 非空而不装成算子，于是它不在注册表里，也不在本表里。
@@ -36,18 +36,18 @@
 | 算子 | 今天带哪一半 | 新可写面 | 归属批次 | 上下文调用点 |
 | --- | --- | --- | --- | --- |
 | appearance | 读上下文 | {} | 07 | `src/session/session_decls.cpp:74` / `src/session/session_rows.cpp:92` |
-| camera_gizmo | 读上下文 | {} | 07 | `src/gui/interface_reading_operators.cpp:825` |
+| camera_gizmo † | 读上下文 | {} | 07 | `src/gui/interface_reading_operators.cpp:825` |
 | content_digest | 读上下文 | {} | 07 | `src/session/content_digest_operator.cpp:173` |
 | controller_value | 读上下文 | {} | 07 | `src/session/session_decls.cpp:134` / `src/session/session_rows.cpp:157` |
 | digest | 读上下文 | {} | 07 | `src/session/session_decls.cpp:95` / `src/session/session_rows.cpp:129` |
-| display_switches | 读上下文 | {} | 07 | `src/gui/interface_reading_operators.cpp:891` |
+| display_switches † | 读上下文 | {} | 07 | `src/gui/interface_reading_operators.cpp:891` |
 | evidence | 读上下文 | {} | 07 | `src/session/session_decls.cpp:61` / `src/session/session_rows.cpp:85` |
 | handles | 读上下文 | {} | 07 | `src/session/reading_operators.cpp:152` |
 | ik_graph | 读上下文 | {} | 07 | `src/session/session_decls.cpp:123` / `src/session/session_rows.cpp:143` |
 | model_usage | 读上下文 | {} | 07 | `src/session/session_decls.cpp:84` / `src/session/session_rows.cpp:107` |
-| panel_switches | 读上下文 | {} | 07 | `src/gui/interface_reading_operators.cpp:896` |
-| pixel_of | 借条 | {} | 07 | `src/gui/interface_reading_operators.cpp:819` |
-| playback | 读上下文 | {} | 07 | `src/gui/interface_reading_operators.cpp:900` |
+| panel_switches † | 读上下文 | {} | 07 | `src/gui/interface_reading_operators.cpp:896` |
+| pixel_of † | 借条 | {} | 07 | `src/gui/interface_reading_operators.cpp:819` |
+| playback † | 读上下文 | {} | 07 | `src/gui/interface_reading_operators.cpp:900` |
 | properties | 读上下文 | {} | 07 | `src/session/reading_operators.cpp:161` |
 | row_model | 读上下文 | {} | 07 | `src/session/row_model_operator.cpp:59` |
 | state | 读上下文 | {} | 07 | `src/session/session_decls.cpp:44` / `src/session/session_rows.cpp:69` |
@@ -62,15 +62,15 @@
 | 算子 | 今天带哪一半 | 新可写面 | 归属批次 | 上下文调用点 |
 | --- | --- | --- | --- | --- |
 | cancel_export | 借条 | {} | 09 | `src/session/session_decls.cpp:795` / `src/session/session_rows.cpp:691` |
-| capability_table | 读上下文 | {} | 09 | `src/gui/interface_reading_operators.cpp:879` |
+| capability_table † | 读上下文 | {} | 09 | `src/gui/interface_reading_operators.cpp:879` |
 | export_progress | 读上下文 | {} | 09 | `src/session/reading_operators.cpp:144` |
-| keymap | 读上下文 | {} | 09 | `src/gui/interface_reading_operators.cpp:886` |
+| keymap † | 读上下文 | {} | 09 | `src/gui/interface_reading_operators.cpp:886` |
 | phases | 读上下文 | {} | 09 | `src/session/phases_operator.cpp:14` |
 | status | 读上下文 | {} | 09 | `src/session/reading_operators.cpp:167` |
-| structure_view | 读上下文 | {} | 09 | `src/gui/interface_reading_operators.cpp:872` |
-| time_view | 读上下文 | {} | 09 | `src/gui/interface_reading_operators.cpp:865` |
-| viewport_ledger | 读上下文 | {} | 09 | `src/gui/interface_reading_operators.cpp:831` |
-| widgets | 读上下文 | {} | 09 | `src/gui/interface_reading_operators.cpp:839` |
+| structure_view † | 读上下文 | {} | 09 | `src/gui/interface_reading_operators.cpp:872` |
+| time_view † | 读上下文 | {} | 09 | `src/gui/interface_reading_operators.cpp:865` |
+| viewport_ledger † | 读上下文 | {} | 09 | `src/gui/interface_reading_operators.cpp:831` |
+| widgets † | 读上下文 | {} | 09 | `src/gui/interface_reading_operators.cpp:839` |
 | world_diagnostics | 读上下文 | {} | 09 | `src/session/world_diagnostics_operator.cpp:26` |
 
 11 行。`cancel_export` 是这一组里唯一带借条的：它拍一次导出作业；作业成为宿主的事实之后，它一条输入都不写。
@@ -81,20 +81,20 @@
 
 | 算子 | 今天带哪一半 | 新可写面 | 归属批次 | 上下文调用点 |
 | --- | --- | --- | --- | --- |
-| ask_choice | 读上下文 | {} | 07 | `src/gui/interface_layer_operators.cpp:398` |
-| ask_path | 读上下文 | {} | 07 | `src/gui/interface_layer_operators.cpp:382` |
-| close_window | 借条 | {} | 07 | `src/gui/interface_action_operators.cpp:275` |
-| console | 借条 | {} | 07 | `src/gui/interface_action_operators.cpp:262` |
-| divider | 读上下文 | {} | 07 | `src/gui/interface_input_operators.cpp:1054` |
-| help_about | 借条 | {} | 07 | `src/gui/interface_action_operators.cpp:251` |
-| help_usage | 借条 | {} | 07 | `src/gui/interface_action_operators.cpp:240` |
-| set_language | 读上下文 | {} | 07 | `src/gui/interface_layer_operators.cpp:423` |
+| ask_choice † | 读上下文 | {} | 07 | `src/gui/interface_layer_operators.cpp:398` |
+| ask_path † | 读上下文 | {} | 07 | `src/gui/interface_layer_operators.cpp:382` |
+| close_window † | 借条 | {} | 07 | `src/gui/interface_action_operators.cpp:275` |
+| console † | 借条 | {} | 07 | `src/gui/interface_action_operators.cpp:262` |
+| divider † | 读上下文 | {} | 07 | `src/gui/interface_input_operators.cpp:1054` |
+| help_about † | 借条 | {} | 07 | `src/gui/interface_action_operators.cpp:251` |
+| help_usage † | 借条 | {} | 07 | `src/gui/interface_action_operators.cpp:240` |
+| set_language † | 读上下文 | {} | 07 | `src/gui/interface_layer_operators.cpp:423` |
 | set_render_device | 借条 | {} | 07 | `src/session/session_decls.cpp:582` / `src/session/session_rows.cpp:661` |
-| structure_display | 读上下文 | {} | 07 | `src/gui/interface_input_operators.cpp:906` |
+| structure_display † | 读上下文 | {} | 07 | `src/gui/interface_input_operators.cpp:906` |
 | switch_panel | 借条 | {} | 07 | `src/session/session_decls.cpp:677` / `src/session/session_rows.cpp:814` |
-| time_display | 读上下文 | {} | 07 | `src/gui/interface_input_operators.cpp:1030` |
-| window | 读上下文 | {} | 07 | `src/gui/interface_layer_operators.cpp:375` |
-| window_focus | 读上下文 | {} | 07 | `src/gui/interface_input_operators.cpp:964` |
+| time_display † | 读上下文 | {} | 07 | `src/gui/interface_input_operators.cpp:1030` |
+| window † | 读上下文 | {} | 07 | `src/gui/interface_layer_operators.cpp:375` |
+| window_focus † | 读上下文 | {} | 07 | `src/gui/interface_input_operators.cpp:964` |
 
 14 行。`divider`、`window_focus`、`structure_display`、`time_display` 四条今天只用上下文上的 `surface` 与窗口；`console`、`help_usage`、`help_about`、`close_window` 还各写会话的一句账（那一句由答案的 `record` 带回，10 收掉）。
 
@@ -119,7 +119,7 @@
 | 算子 | 今天带哪一半 | 新可写面 | 归属批次 | 上下文调用点 |
 | --- | --- | --- | --- | --- |
 | render_frame | 读上下文 | {} | 09 | `src/render/render_frame_session_operator.cpp:35` |
-| screenshot | 读上下文 | {} | 09 | `src/gui/interface_layer_operators.cpp:378` |
+| screenshot † | 读上下文 | {} | 09 | `src/gui/interface_layer_operators.cpp:378` |
 
 2 行。`screenshot` 是屏幕上那张图的唯一来源，只在有窗口时成立。
 
@@ -152,18 +152,18 @@
 
 | 算子 | 今天带哪一半 | 新可写面 | 归属批次 | 上下文调用点 |
 | --- | --- | --- | --- | --- |
-| gizmo_mouse | 借条 | {document, view} | 07 | `src/gui/interface_input_operators.cpp:803` |
-| properties_field | 借条 | {document, view} | 07 | `src/gui/interface_input_operators.cpp:923` |
-| structure_key | 读上下文 | {} | 07 | `src/gui/interface_input_operators.cpp:893` |
-| structure_menu | 借条 | {} | 07 | `src/gui/interface_input_operators.cpp:870` |
-| structure_row | 借条 | {view} | 07 | `src/gui/interface_input_operators.cpp:848` |
-| time_cell | 借条 | {view} | 07 | `src/gui/interface_input_operators.cpp:981` |
-| time_frame | 借条 | {view} | 07 | `src/gui/interface_input_operators.cpp:1016` |
-| time_key | 借条 | {} | 07 | `src/gui/interface_input_operators.cpp:1001` |
-| trigger_action | 借条 | {} | 07 | `src/gui/interface_input_operators.cpp:834` |
-| view_mouse | 借条 | {view} | 07 | `src/gui/interface_input_operators.cpp:779` |
-| viewport_key | 借条 | {document, view} | 07 | `src/gui/interface_input_operators.cpp:822` |
-| window_key | 借条 | {} | 07 | `src/gui/interface_input_operators.cpp:948` |
+| gizmo_mouse † | 借条 | {document, view} | 07 | `src/gui/interface_input_operators.cpp:803` |
+| properties_field † | 借条 | {document, view} | 07 | `src/gui/interface_input_operators.cpp:923` |
+| structure_key † | 读上下文 | {} | 07 | `src/gui/interface_input_operators.cpp:893` |
+| structure_menu † | 借条 | {} | 07 | `src/gui/interface_input_operators.cpp:870` |
+| structure_row † | 借条 | {view} | 07 | `src/gui/interface_input_operators.cpp:848` |
+| time_cell † | 借条 | {view} | 07 | `src/gui/interface_input_operators.cpp:981` |
+| time_frame † | 借条 | {view} | 07 | `src/gui/interface_input_operators.cpp:1016` |
+| time_key † | 借条 | {} | 07 | `src/gui/interface_input_operators.cpp:1001` |
+| trigger_action † | 借条 | {} | 07 | `src/gui/interface_input_operators.cpp:834` |
+| view_mouse † | 借条 | {view} | 07 | `src/gui/interface_input_operators.cpp:779` |
+| viewport_key † | 借条 | {document, view} | 07 | `src/gui/interface_input_operators.cpp:822` |
+| window_key † | 借条 | {} | 07 | `src/gui/interface_input_operators.cpp:948` |
 
 12 行。`structure_key`、`time_key`、`window_key`、`structure_menu`、`trigger_action` 五条自己一份输入不写：它们把这次输入交给控件或按名字交给内层算子，写哪一份由内层那一条的声明说。
 
@@ -173,10 +173,10 @@
 
 | 算子 | 今天带哪一半 | 新可写面 | 归属批次 | 上下文调用点 |
 | --- | --- | --- | --- | --- |
-| beat | 借条 | {view} | 08 | `src/gui/interface_action_operators.cpp:311` |
-| play | 借条 | {view} | 08 | `src/gui/interface_action_operators.cpp:286` |
-| play_pause | 借条 | {view} | 08 | `src/gui/interface_action_operators.cpp:300` |
-| refresh_widgets | 读上下文 | {} | 08 | `src/gui/interface_reading_operators.cpp:860` |
+| beat † | 借条 | {view} | 08 | `src/gui/interface_action_operators.cpp:311` |
+| play † | 借条 | {view} | 08 | `src/gui/interface_action_operators.cpp:286` |
+| play_pause † | 借条 | {view} | 08 | `src/gui/interface_action_operators.cpp:300` |
+| refresh_widgets † | 读上下文 | {} | 08 | `src/gui/interface_reading_operators.cpp:860` |
 
 4 行。`beat` 在这一批里落成 `beat_viewport`（ADR 0056）：它是钟里唯一能改游标的那一处（`src/control/resident_beat.cpp:13` 那个名字常量换成新的）。`refresh_widgets` 只写控件，不装配、不画、不泵事件、不推进游标。
 
@@ -184,7 +184,7 @@
 
 | 算子 | 今天带哪一半 | 新可写面 | 归属批次 | 上下文调用点 |
 | --- | --- | --- | --- | --- |
-| flush | 借条 | 删除 | 10 | `src/gui/interface_reading_operators.cpp:845` |
+| flush † | 借条 | 删除 | 10 | `src/gui/interface_reading_operators.cpp:845` |
 
 `flush` 是这一组唯一一条：它泵一拍再把画面交出去，无窗口那一跑里没有屏幕可画，于是它没有替代。四个读者（窗口、脚本、mcp、验收脚本）都改口之后才删（`kFlushOperatorName` 那个常量，`interface_reading_operators.cpp:56`）。
 
@@ -287,17 +287,23 @@
 
 ## 核对
 
-文末那两条命令核两件事：行数等于注册表的算子数、每一行的名字都在注册表里；每一行四格都不空、可写面只取那五个值。有窗口那一跑要 Qt 的 bin 在 `PATH` 上（`mise run build` 已经找到过它）。
+下面几条都在这一棵树的 mise 环境里跑（`python` 也由 mise 给；放进 `mise exec -- sh -c '...'` 一样跑得通）。有窗口那一跑要 Qt 的 bin 在 `PATH` 上，否则 Windows 起不来那个进程（缺 DLL 时退出码 127、stdout 空）。下面第一条就是这一条环境变量加那一次调用，原样可复现（`mise run build` 的日志里报过这台机器上 Qt 在 6.11.2/msvc2022_64）：
 
-    python -c "import json,os,subprocess; e=dict(os.environ); e['PATH']='D:/Koracan/source/cpp/mikumikudream/.dsh/qt/6.11.2/msvc2022_64/bin'+os.pathsep+os.environ['PATH']; g=json.loads(subprocess.run(['build/mmdm_gui.exe','--api-json'],capture_output=True,text=True,encoding='utf-8',env=e).stdout); rows=[l.split('|')[1].strip() for l in open('.scratch/session-as-values/migration/writes.md',encoding='utf-8') if l.startswith('| ') and l[2].islower()]; names=[o['name'] for o in g['operators']]; print('rows',len(rows),'registry',len(names),'same',sorted(rows)==sorted(names))"
+    PATH="/d/Koracan/source/cpp/mikumikudream/.dsh/qt/6.11.2/msvc2022_64/bin:$PATH" build/mmdm_gui.exe --api-json | python -c "import json,sys; print(len(json.load(sys.stdin)['operators']))"
 
-另一条判据是每一行四格都不空、可写面只取那五个值：
+它印 110。无窗口那一跑不需要那一段环境变量，印 69：
+
+    build/mmdm.exe --api-json | python -c "import json,sys; print(len(json.load(sys.stdin)['operators']))"
+
+然后是三条判据：行数与名字对得上有窗口那一跑、每一行四格都不空且可写面只取那五个值、`†` 恰好是那 41 条只在有窗口那一跑里存在的。
+
+    PATH="/d/Koracan/source/cpp/mikumikudream/.dsh/qt/6.11.2/msvc2022_64/bin:$PATH" build/mmdm_gui.exe --api-json | python -c "import json,sys; g=json.load(sys.stdin); rows=[l.split('|')[1].strip().rstrip(' †') for l in open('.scratch/session-as-values/migration/writes.md',encoding='utf-8') if l.startswith('| ') and l[2].islower()]; names=[o['name'] for o in g['operators']]; print('rows',len(rows),'registry',len(names),'same',sorted(rows)==sorted(names))"
 
     python -c "import re; cells=[l.split('|')[1:6] for l in open('.scratch/session-as-values/migration/writes.md',encoding='utf-8') if l.startswith('| ') and l[2].islower()]; print('rows',len(cells),'complete',all(all(c.strip() for c in row) and row[2].strip() in ('{}','{view}','{document}','{document, view}','删除') and re.fullmatch(r'02|03|04|05|07|08|09|10',row[3].strip()) for row in cells))"
 
-无窗口那一跑给 69 条，它是有窗口那一跑的子集（界面层那 41 个名字在那里不存在）：本表 110 行里那 69 行在那一边按同一个名字查得到，剩下 41 行只在有窗口那一跑里存在。
+    mkdir -p .scratch/tmp && PATH="/d/Koracan/source/cpp/mikumikudream/.dsh/qt/6.11.2/msvc2022_64/bin:$PATH" build/mmdm_gui.exe --api-json > .scratch/tmp/gui.json && build/mmdm.exe --api-json > .scratch/tmp/headless.json && python -c "import json; g=json.load(open('.scratch/tmp/gui.json',encoding='utf-8'))['operators']; h=json.load(open('.scratch/tmp/headless.json',encoding='utf-8'))['operators']; want=sorted(set(o['name'] for o in g)-set(o['name'] for o in h)); got=sorted(l.split('|')[1].strip().rstrip(' †') for l in open('.scratch/session-as-values/migration/writes.md',encoding='utf-8') if l.startswith('| ') and l[2].islower() and '†' in l.split('|')[1]); print('marked',len(got),'only_in_the_windowed_run',len(want),'same',got==want)"
 
-两条判据都改坏过一次，红过再改回：
+三条判据都改坏过一次，红过再改回：
 
     # 把一行算子的名字写错（add_model 写成 add_modek）
     rows 110 registry 110 same False
@@ -305,9 +311,12 @@
     rows 109 registry 110 same False
     # 把 pick 的新可写面留空
     rows 110 complete False
+    # 给一条两跑都有的算子加 †
+    marked 42 only_in_the_windowed_run 41 same False
     # 全部改回
     rows 110 registry 110 same True
     rows 110 complete True
+    marked 41 only_in_the_windowed_run 41 same True
 
 ## 总计
 
