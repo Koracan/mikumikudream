@@ -102,7 +102,7 @@ def api_doc_internal_problems(payload, text, prose=None):
       * 文档里每一节都要是出口报的内部算子（多一节 -> operator-extra，点名那一条）；
       * 可见算子的节一个都不许出现在这份文档里（other-half-section，点名那一条），反过来那份可见的
         文档里也不许出现内部算子的节（同一个函数的另一半）；
-      * 逐参数与"只读"那一格两个方向（出口那一格不在 -> readonly-cell-missing 并点名那一格）。
+      * 逐参数与可写面那一格两个方向（出口那一格不在 -> writes-cell-missing 并点名那一格）。
 
     prose 给定则散文源那一侧判给定那一份（判据的反证用它，不必去改磁盘上的散文源）。
     """

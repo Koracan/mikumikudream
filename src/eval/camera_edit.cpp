@@ -235,7 +235,6 @@ OperatorResult run_camera_set_key(const Params &params, InteractionContext &ctx)
     const EditOutcome outcome = apply_camera_key_edit(ctx, edit);
     if (!outcome.ok)
         return refused(outcome.message);
-    result.changed_edit_data = outcome.changed;
     if (!outcome.changed)
         result.log.push_back(log_line(LogLevel::Warn, outcome.message));
     else
@@ -259,7 +258,7 @@ std::string flag_scope_error(const Params &params) {
 }
 
 Operator make_camera_set_key_operator() {
-    Operator op{kCameraSetKeyOperatorName, {AnswerShape::None, OperatorVisibility::Visible}};
+    Operator op{kCameraSetKeyOperatorName, {AnswerShape::None, OperatorVisibility::Visible, kWritesTheDocument}};
     op.summary = "insert or replace one camera key of the scene's track: the whole key (look-at, angle, distance,"
                  " field of view, perspective), linear curves, a whole degree of field of view";
     op.params = {
@@ -284,7 +283,8 @@ Operator make_camera_set_key_operator() {
         {"output", false, "not accepted by the window: it leaves saving to the host", "", ParamType::Text},
     };
     op.rules_of_the_call = flag_scope_error;
-    op.set_does([](const Params &params, InteractionContext &ctx) { return run_camera_set_key(params, ctx); });
+    op.set_the_implementation(
+        [](const Params &params, InteractionContext &ctx) { return run_camera_set_key(params, ctx); });
     return op;
 }
 

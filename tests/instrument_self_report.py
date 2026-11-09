@@ -9,7 +9,7 @@
     MODULE name=<模块> declarations=<这一份清单有几条声明> cells=2
     DECLARATION name=<算子> module=<模块> cells=2
     OPERATOR name=<算子> visibility=<visible|internal>
-             readonly=<0|1> params=<n> cells=4
+             writes=<{}|{view}|{document}|{document, view}> params=<n> cells=4
     PARAM name=<参数> operator=<算子> required=<0|1> type=<参数类型> cells=4
     SESSIONCHECK name=<这一条自检> ok=<0|1> cells=2
     SESSIONCELL name=<会话状态那一格的格名> when=<Always|...> cells=2
@@ -25,7 +25,7 @@
     RERUN name=<这一段的名字> reason=<世界重建的理由> rewinds=<n> beats=<n> world_frame=<n>
           host_bodies=<n> cells=6
     DOOR scene=<场景> listener=<第几个监听者> calls=<n> deepest=<n> ran=<n> refused=<n> unknown=<n>
-         scope_closed=<n> scope_calls=<n> scope_wrote=<0|1> implementations=<n> status=<判词>
+         scope_closed=<n> scope_calls=<n> implementations=<n> status=<判词>
          refusal_agrees=<0|1> depth_after=<n> recovered=<0|1>
          generation_before=<n> generation_after=<n> cells=18
     PICTURE scenario=<这一段的名字> step=<第几步> assemblies=<这一次调用装了几次>
@@ -96,16 +96,16 @@ COUNT_CELLS = ("version", "lines", "declarations", "params", "impl", "fk", "writ
                "size", "mismatches", "rehashed", "old_mismatches",
                "keys", "hashed", "copied", "made", "removed", "probes", "order_mismatches", "near_mismatches",
               "tracks", "at_records", "bone_tracks", "had_track", "has_track", "keys_before")
-FLAG_CELLS = ("readonly", "required", "ok",
+FLAG_CELLS = ("required", "ok",
               "advanced", "same_frame", "edit_unchanged", "on_cursor",
-              "watch_is_the_picture", "scope_wrote", "scope_one_call", "scope_writing_half", "refusal_agrees",
+              "watch_is_the_picture", "scope_one_call", "scope_writing_half", "refusal_agrees",
               "recovered", "same", "unchanged")
 ONE_OF_CELLS = {"visibility": VISIBILITY_TOKENS, "when": WHEN_TOKENS, "kind": KIND_TOKENS}
 ROW_CELLS = {
     TAG_INSTRUMENT: ("version", "lines"),
     TAG_MODULE: ("name", "declarations"),
     TAG_DECLARATION: ("name", "module"),
-    TAG_OPERATOR: ("name", "visibility", "readonly", "params"),
+    TAG_OPERATOR: ("name", "visibility", "writes", "params"),
     TAG_PARAM: ("name", "operator", "required", "type"),
     TAG_SESSIONCHECK: ("name", "ok"),
     TAG_SESSIONCELL: ("name", "when"),
@@ -119,7 +119,7 @@ ROW_CELLS = {
                "watch_from_root"),
     TAG_RERUN: ("name", "reason", "rewinds", "beats", "world_frame", "host_bodies"),
     TAG_DOOR: ("scene", "listener", "calls", "deepest", "ran", "refused", "unknown", "scope_closed",
-               "scope_calls", "scope_wrote", "scope_one_call", "scope_writing_half", "implementations",
+               "scope_calls", "scope_one_call", "scope_writing_half", "implementations",
                "status", "refusal_agrees", "depth_after", "recovered", "generation_before",
                "generation_after", "gestures"),
     TAG_PICTURE: ("scenario", "step", "assemblies", "site_width", "site_height", "width", "height", "ok", "file"),

@@ -79,7 +79,9 @@ bool has_key_at(const MotionValue &motion, const std::string &bone, FrameIndex f
 }
 
 OperatorResult key_one_controller(InteractionContext &ctx, const ModelAsset &asset, const MotionValue &motion,
-                                  std::size_t model_index, const IkConstraint &constraint, FrameIndex frame) {
+                                  std::size_t model_index, const IkConstraint &constraint, FrameIndex frame,
+                                  bool *wrote_key) {
+    *wrote_key = false;
     const std::string controller = ik_constraint_controller_name(constraint);
     if (controller.empty()) {
         return fail_quiet("ik_takeover: the constraint '" + constraint.name +
@@ -95,7 +97,6 @@ OperatorResult key_one_controller(InteractionContext &ctx, const ModelAsset &ass
     if (has_key_at(motion, controller, frame)) {
         OperatorResult result;
         result.ok = true;
-        result.changed_edit_data = false;
         result.log.push_back(
             log_line(LogLevel::Info, "ik_takeover.key: frame=" + std::to_string(frame) + " controller='" + controller +
                                          "' already carries a key there (this frame is driven by that key)"));
@@ -108,7 +109,7 @@ OperatorResult key_one_controller(InteractionContext &ctx, const ModelAsset &ass
     const EditOutcome outcome = apply_bone_key_edit(ctx, BoneKeyEditKind::Set, edit);
     OperatorResult result;
     result.ok = outcome.ok;
-    result.changed_edit_data = outcome.changed;
+    *wrote_key = outcome.ok && outcome.changed;
     if (!outcome.ok) {
         result.log.push_back(log_line(LogLevel::Fail, "ik_takeover: " + outcome.message));
         return result;
@@ -120,7 +121,6 @@ OperatorResult key_one_controller(InteractionContext &ctx, const ModelAsset &ass
 
 void merge(OperatorResult &target, const OperatorResult &source) {
     target.ok = target.ok && source.ok;
-    target.changed_edit_data = target.changed_edit_data || source.changed_edit_data;
     for (const std::string &line : source.log)
         target.log.push_back(line);
 }
@@ -193,8 +193,9 @@ OperatorResult run_ik_takeover_invoke_here(const Params &params, InteractionCont
             ik_takeover_ik_off_message(model_asset.skeleton, *ctx.ik_graph_read, constraint, ik_bone, frame));
     }
 
+    bool wrote_key = false;
     OperatorResult keyed = key_one_controller(ctx, model_asset, model_motion, ctx.active_model,
-                                              ctx.ik_graph_read->constraints[constraint], frame);
+                                              ctx.ik_graph_read->constraints[constraint], frame, &wrote_key);
     merge(result, keyed);
     if (!keyed.ok)
         return result;
@@ -204,8 +205,7 @@ OperatorResult run_ik_takeover_invoke_here(const Params &params, InteractionCont
                   "ik_takeover.invoke: active_model=%zu chain_requested='%s' constraint=%zu name=%s controller=%d(%s) "
                   "frame=%d wrote_key=%s",
                   ctx.active_model, chain->c_str(), constraint, ctx.ik_graph_read->constraints[constraint].name.c_str(),
-                  ik_bone, ik_bone_label(model_asset.skeleton, ik_bone).c_str(), frame,
-                  keyed.changed_edit_data ? "true" : "false");
+                  ik_bone, ik_bone_label(model_asset.skeleton, ik_bone).c_str(), frame, wrote_key ? "true" : "false");
     info(buffer);
     std::snprintf(buffer, sizeof(buffer),
                   "ik_takeover: frame %d is driven by the controller %s on model '%s'; that controller's own key is "
@@ -224,7 +224,7 @@ OperatorResult run_ik_takeover_invoke(const Params &params, InteractionContext &
 }
 
 Operator make_ik_takeover_operator() {
-    Operator op{"ik_takeover", {AnswerShape::None, OperatorVisibility::Visible}};
+    Operator op{"ik_takeover", {AnswerShape::None, OperatorVisibility::Visible, kWritesTheDocument}};
     op.summary =
         "make sure the graph's controllers carry their own key on the frames you name (that key IS 'this frame is IK driven')";
     op.params = {
@@ -234,7 +234,8 @@ Operator make_ik_takeover_operator() {
          "", ParamType::Text},
     };
     op.rules_of_the_call = ik_takeover_flag_scope_error;
-    op.set_does([](const Params &params, InteractionContext &ctx) { return run_ik_takeover_invoke(params, ctx); });
+    op.set_the_implementation(
+        [](const Params &params, InteractionContext &ctx) { return run_ik_takeover_invoke(params, ctx); });
     return op;
 }
 

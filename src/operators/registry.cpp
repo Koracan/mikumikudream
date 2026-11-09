@@ -39,6 +39,17 @@ bool SwitchCells::the_cell(const std::string &name, bool *on) const {
     return false;
 }
 
+//  报告里那一格的那一行字。逗号后面不留空格：器械那一行的格子是按空白分开的，而这一格是一格。
+std::string writes_text(const Writes &writes) {
+    if (writes.document && writes.view)
+        return "{document,view}";
+    if (writes.document)
+        return "{document}";
+    if (writes.view)
+        return "{view}";
+    return "{}";
+}
+
 void OperatorResult::refuse(const std::string &why) {
     ok = false;
     refused = true;
@@ -631,8 +642,8 @@ CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &par
         reason = no_implementation_here(name);
         status = CallStatus::FlagScopeRefused;
     }
-    if (status == CallStatus::Ran && the_operator->rules_of_the_context) {
-        if (const std::string why = the_operator->rules_of_the_context(params, context); !why.empty()) {
+    if (status == CallStatus::Ran && the_operator->refuses) {
+        if (const std::string why = the_operator->refuses(params, context); !why.empty()) {
             reason = why;
             status = CallStatus::ContextRefused;
         }
@@ -641,20 +652,20 @@ CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &par
         out.refuse(reason);
         return status;
     }
-    //  带着会改会话的那一半，就把借条上多出来的那一层交给它；只带只看的那一半，它连那一层的名字都没有。
-    if (the_operator->does_) {
-        //  这一条带着写的那一半：这一次调用就是一次撤销，手势开在答案之前、收在答案之后（抛出去也收）。
+    //  一次调用只有一条路：存下来的那一条实现。它收哪一份上下文由它自己的签名说，口不替它再分一次。
+    //  会写的那一条开一层撤销手势：手势开在答案之前、收在答案之后（抛出去也收）。
+    const bool it_writes = !the_operator->declaration.writes.empty() || the_operator->a_writing_implementation();
+    if (it_writes)
         context.writable_session.begin_an_edit_gesture(name);
-        try {
-            out = the_operator->does_(params, context);
-        } catch (...) {
+    try {
+        out = the_operator->implementation_(params, context);
+    } catch (...) {
+        if (it_writes)
             context.writable_session.end_an_edit_gesture();
-            throw;
-        }
-        context.writable_session.end_an_edit_gesture();
-    } else {
-        out = the_operator->reads_(params, context);
+        throw;
     }
+    if (it_writes)
+        context.writable_session.end_an_edit_gesture();
     finish_the_answer(name, out);
     //  文本那一格是答案的一个读者：谁读文本谁生成它，口不替不读的人付那几字节。
     return CallStatus::Ran;
@@ -681,18 +692,16 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, Ope
             the_scope_.deepest = depth;
         //  这一段里跑过一条带着写那一半的算子（含它里面再调的），以及这一段自己那一条调用有没有写过会话：
         //  答案里那一格，与解释器读的是同一格，口不另判。里面那几笔写是那条算子的事，它自己收过尾。
-        if (status == CallStatus::Ran && op != nullptr && !op->readonly())
-            the_scope_.a_writing_half_ran = true;
-        const bool this_scopes_own_call =
-            the_scope_.it_was_one_call ? depth == the_depth_of_the_scope_ : depth == the_depth_of_the_scope_ + 1;
-        if (this_scopes_own_call && status == CallStatus::Ran && out.changed_edit_data)
-            the_scope_.session_written = true;
+        if (status == CallStatus::Ran && op != nullptr && !op->declaration.writes.empty())
+            the_scope_.a_call_that_writes_ran = true;
         the_scope_.session_generation_after = context.writable_session.session_generation();
         if (watched) {
             OperatorCallEvent the_call;
             the_call.name = name;
             the_call.params = params;
-            the_call.readonly = op == nullptr || op->readonly();
+            the_call.writes = op == nullptr ? kWritesNothing : op->declaration.writes;
+            the_call.it_may_write =
+                op != nullptr && (!op->declaration.writes.empty() || op->a_writing_implementation());
             the_call.depth = depth;
             the_call.status = status;
             the_call.answer = out;

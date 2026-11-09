@@ -280,14 +280,15 @@ std::vector<std::string> the_answers_of_this_question(const std::string &declare
     return options;
 }
 
-Operator make_the_windows_own_operator(const char *name, const char *summary, std::vector<OperatorParam> params) {
-    Operator op{name, {AnswerShape::Text, OperatorVisibility::Visible}};
+Operator make_the_windows_own_operator(const char *name, Writes writes, const char *summary,
+                                       std::vector<OperatorParam> params) {
+    Operator op{name, {AnswerShape::Text, OperatorVisibility::Visible, writes}};
     op.summary = summary;
     op.params = std::move(params);
-    op.rules_of_the_context = [the_name = std::string(name)](const Params &values, const InteractionContext &) {
+    op.refuses = [the_name = std::string(name)](const Params &values, const ReadingContext &) {
         return the_windows_own_refusal(the_name, values);
     };
-    op.set_reads([the_name = std::string(name)](const Params &values, ReadingContext &context) {
+    op.set_the_implementation([the_name = std::string(name)](const Params &values, ReadingContext &context) {
         return run_the_windows_own_action(the_name, values, context);
     });
     return op;
@@ -313,34 +314,34 @@ std::string the_window_is_missing(const std::string &name) {
 namespace {
 
 //  界面层那几条共用的那一份声明：只走交互那一条路、语义那几格由两条工厂各自决定。
-Operator the_window_operator(const char *name, const char *summary, std::vector<OperatorParam> params,
-                             std::function<std::string(const Params &, const InteractionContext &)> refusal,
+Operator the_window_operator(const char *name, Writes writes, const char *summary, std::vector<OperatorParam> params,
+                             std::function<std::string(const Params &, const ReadingContext &)> refusal,
                              OperatorVisibility visibility) {
-    Operator op{name, {AnswerShape::Text, visibility}};
+    Operator op{name, {AnswerShape::Text, visibility, writes}};
     op.summary = summary;
     for (OperatorParam &spec : params)
         op.params.push_back(std::move(spec));
-    op.rules_of_the_context = std::move(refusal);
+    op.refuses = std::move(refusal);
     return op;
 }
 
 }
 
-Operator make_a_window_operator(const char *name, const char *summary, std::vector<OperatorParam> params,
-                                std::function<std::string(const Params &, const InteractionContext &)> refusal,
+Operator make_a_window_operator(const char *name, Writes writes, const char *summary, std::vector<OperatorParam> params,
+                                std::function<std::string(const Params &, const ReadingContext &)> refusal,
                                 std::function<OperatorResult(const Params &, InteractionContext &)> invoke) {
     Operator op =
-        the_window_operator(name, summary, std::move(params), std::move(refusal), OperatorVisibility::Internal);
-    op.set_does(std::move(invoke));
+        the_window_operator(name, writes, summary, std::move(params), std::move(refusal), OperatorVisibility::Internal);
+    op.set_the_implementation(std::move(invoke));
     return op;
 }
 
-Operator make_a_window_reading(const char *name, const char *summary, std::vector<OperatorParam> params,
-                               std::function<std::string(const Params &, const InteractionContext &)> refusal,
+Operator make_a_window_reading(const char *name, Writes writes, const char *summary, std::vector<OperatorParam> params,
+                               std::function<std::string(const Params &, const ReadingContext &)> refusal,
                                std::function<OperatorResult(const Params &, ReadingContext &)> answer,
                                OperatorVisibility visibility) {
-    Operator op = the_window_operator(name, summary, std::move(params), std::move(refusal), visibility);
-    op.set_reads(std::move(answer));
+    Operator op = the_window_operator(name, writes, summary, std::move(params), std::move(refusal), visibility);
+    op.set_the_implementation(std::move(answer));
     return op;
 }
 
@@ -373,14 +374,14 @@ OperatorResult the_refusal(MainWindow &window, session::AppOutcome outcome, cons
 std::vector<Operator> interface_layer_operators() {
     std::vector<Operator> ops = {
         gui::make_the_windows_own_operator(
-            gui::kTheWindowReadingOperatorName,
+            gui::kTheWindowReadingOperatorName, kWritesNothing,
             "what the window in front of this session shows; refused by name when there is none", {}),
         gui::make_the_windows_own_operator(
-            gui::kTheScreenshotOperatorName,
+            gui::kTheScreenshotOperatorName, kWritesNothing,
             "write the whole window in front of this session as a PNG: screenshot(path)",
             {OperatorParam{"path", true, "where to write the PNG of the whole window", "", ParamType::Text}}),
         gui::make_a_window_reading(
-            gui::kAskPathOperatorName,
+            gui::kAskPathOperatorName, kWritesNothing,
             "ask the person for one path the way the window's own file dialog does: ask_path(kind)",
             {OperatorParam{"kind", /*required=*/true,
                            "which kind of file dialog to ask for (this build declares the kinds listed here)",
@@ -396,7 +397,7 @@ std::vector<Operator> interface_layer_operators() {
             },
             OperatorVisibility::Internal),
         gui::make_a_window_reading(
-            gui::kAskChoiceOperatorName,
+            gui::kAskChoiceOperatorName, kWritesNothing,
             "ask the person one question out of the answers you name and wait for the answer:"
             " ask_choice(question, options)",
             {OperatorParam{"question", /*required=*/true, "the question to put to the person", "", ParamType::Text},
@@ -421,7 +422,7 @@ std::vector<Operator> interface_layer_operators() {
             },
             OperatorVisibility::Internal),
         gui::make_the_windows_own_operator(
-            gui::kSetLanguageOperatorName,
+            gui::kSetLanguageOperatorName, kWritesNothing,
             "put this window into one of the languages it has (the window's own titles, menus, panel"
             " titles and action texts are redrawn in place): set_language(language)",
             {OperatorParam{"language", /*required=*/true,

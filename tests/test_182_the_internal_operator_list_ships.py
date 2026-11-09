@@ -65,9 +65,9 @@ def parameter(name, required, kind, values, help_text):
             "values": list(values), "type": kind}
 
 
-def operator(name, summary, visible, parameters, readonly):
+def operator(name, summary, visible, parameters, writes):
     return {"name": name, "summary": summary, "visible": visible,
-            "readonly": readonly, "params": parameters}
+            "writes": list(writes), "params": parameters}
 
 
 def fixture_payload():
@@ -95,21 +95,21 @@ def fixture_payload():
             "refusals": [],
         },
         "operators": [
-            operator("public_alpha", "the visible operator with no parameter at all", True, [], True),
+            operator("public_alpha", "the visible operator with no parameter at all", True, [], []),
             operator("public_beta", "the visible operator that needs the session and writes",
                      True,
                      [parameter("count", True, "integer", [],
                                 "how many steps this one takes")],
-                     False),
+                     ["document"]),
             operator("internal_alpha", "the internal operator that only reads a number", False,
                      [parameter("row", True, "integer", [],
                                 "which row this reading is about")],
-                     True),
+                     []),
             operator("internal_beta", "the internal operator that acts on the window", False,
                      [parameter("mode", False, "text", ["fast", "slow"],
                                 "how the action is paced")],
-                     False),
-            operator("internal_delta", "the internal operator that takes nothing at all", False, [], True),
+                     ["view"]),
+            operator("internal_delta", "the internal operator that takes nothing at all", False, [], []),
         ],
     }
 
@@ -278,7 +278,7 @@ class TheInternalHalfIsTheExportTest(unittest.TestCase):
         self.assertEqual(api_doc.other_half_section_problems(self.payload, self.text,
                                                             api_doc.OPERATOR_HALF_INTERNAL), [])
 
-    def test_a_missing_readonly_cell_is_named_and_no_document_is_rendered(self):
+    def test_a_missing_writes_cell_is_named_and_no_document_is_rendered(self):
         halves = (("internal_alpha", api_doc_internal.api_doc_internal_text,
                    api_doc_internal.api_doc_internal_problems, self.text),
                   ("public_alpha", api_doc.api_doc_text, api_doc.api_doc_problems,
@@ -287,15 +287,15 @@ class TheInternalHalfIsTheExportTest(unittest.TestCase):
             payload = copy.deepcopy(self.payload)
             for entry in payload["operators"]:
                 if entry["name"] == name:
-                    entry.pop("readonly")
+                    entry.pop("writes")
             with self.assertRaises(ValueError) as raised:
                 render(payload)
             message = str(raised.exception)
-            self.assertIn(api_doc.API_DOC_READONLY_KEY, message,
+            self.assertIn(api_doc.API_DOC_WRITES_KEY, message,
                           "the refusal has to name the cell it is missing: %s" % message)
             self.assertIn(name, message, "the refusal has to name that operator: %s" % message)
             problems = judge(payload, text)
-            self.assertIn("readonly-cell-missing", chr(10).join(problems),
+            self.assertIn("writes-cell-missing", chr(10).join(problems),
                           "a payload without that cell reconciled silently: %r" % problems)
             self.assertIn(name, chr(10).join(problems),
                           "the missing cell has to be named with its operator: %r" % problems)
@@ -354,7 +354,7 @@ class TheCommandWithoutAPackageTest(unittest.TestCase):
         require_the_command()
         payload = copy.deepcopy(self.payload)
         payload["operators"].append(
-            operator("internal_standin", "the operator only the stand-in program reports", False, [], True))
+            operator("internal_standin", "the operator only the stand-in program reports", False, [], []))
         directory, program = stand_in("stand-in-build", payload)
         env = task_environment()
         env[ENV_BUILD] = directory

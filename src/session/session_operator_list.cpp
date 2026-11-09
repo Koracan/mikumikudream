@@ -21,9 +21,8 @@ OperatorResult invoke_the_session_row(const SessionDecl &row, const Params &para
     return row.impl.run(ctx, params, ctx.surface);
 }
 
-std::function<std::string(const Params &, const InteractionContext &)>
-the_session_row_context_rule(const SessionDecl &row) {
-    return [&row](const Params &params, const InteractionContext &context) -> std::string {
+std::function<std::string(const Params &, const ReadingContext &)> the_session_row_refusal(const SessionDecl &row) {
+    return [&row](const Params &params, const ReadingContext &context) -> std::string {
         return row.impl.refusal(context, params, context.surface);
     };
 }
@@ -32,19 +31,19 @@ namespace {
 
 Operator make_the_row_operator(const SessionDecl &row) {
     //   露不露面由这一行的 visibility 说，这是这一格的唯一读者（内部动作仍可按名调用，只是不进清单）。
-    //   一次调用改不改会话由这一行的 readonly 说：它决定这一条算子带着哪一半答案（见下面的两臂）。
-    Operator op{row.name, {row.answer_shape, row.visibility}};
+    //   这一次调用写哪一份输入由这一行的 writes 说，声明里那一格就是它。
+    Operator op{row.name, {row.answer_shape, row.visibility, row.writes}};
     op.summary = row.doc;
     for (const SessionDeclParam &param : row.params) {
         op.params.push_back(OperatorParam{param.name, param.required, param.help, param.values, param.type});
     }
-    op.rules_of_the_context = the_session_row_context_rule(row);
-    if (row.readonly) {
-        op.set_reads(
-            [&row](const Params &params, ReadingContext &ctx) { return invoke_the_session_row(row, params, ctx); });
-    } else {
-        op.set_does(
+    //   这一行的实现今天收哪一张借条：账本"今天带哪一半"那一列说它，不是 writes 这一列说它。
+    if (row.it_still_takes_the_writable_ticket) {
+        op.set_the_implementation(
             [&row](const Params &params, InteractionContext &ctx) { return invoke_the_session_row(row, params, ctx); });
+    } else {
+        op.set_the_implementation(
+            [&row](const Params &params, ReadingContext &ctx) { return invoke_the_session_row(row, params, ctx); });
     }
     return op;
 }

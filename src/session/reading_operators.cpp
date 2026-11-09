@@ -123,11 +123,12 @@ OperatorResult run_status(ReadingContext &ticket, const Params &, const std::str
 
 //  这几条读的都是窗口每一拍要的那几格，所以它们是 Internal：有名字、有参数表（一个参数都没有）、有答案形状，
 //  但不进承诺那一份清单。一条读数一个答案，一台"什么都答"的快照读数不存在。
-Operator a_reading(const char *name, AnswerShape shape, const char *summary,
+Operator a_reading(const char *name, Writes writes, AnswerShape shape, const char *summary,
                    OperatorResult (*run)(ReadingContext &, const Params &, const std::string &)) {
-    Operator op{name, {shape, OperatorVisibility::Internal}};
+    Operator op{name, {shape, OperatorVisibility::Internal, writes}};
     op.summary = summary;
-    op.set_reads([run](const Params &params, ReadingContext &ticket) { return run(ticket, params, ticket.surface); });
+    op.set_the_implementation(
+        [run](const Params &params, ReadingContext &ticket) { return run(ticket, params, ticket.surface); });
     return op;
 }
 
@@ -135,13 +136,13 @@ Operator a_reading(const char *name, AnswerShape shape, const char *summary,
 
 std::vector<Operator> reading_operators() {
     return {
-        a_reading("timeline", AnswerShape::Timeline,
+        a_reading("timeline", kWritesNothing, AnswerShape::Timeline,
                   "the timeline this session holds, read now: which project layer it belongs to (a new project is a"
                   " new layer, and a new layer is a new timeline) and the frame it has really been laid out to - the"
                   " right edge the time view is drawn to. The time view mounts on these two cells; nothing here"
                   " assembles a picture or moves the cursor",
                   &run_timeline),
-        a_reading("export_progress", AnswerShape::ExportProgress,
+        a_reading("export_progress", kWritesNothing, AnswerShape::ExportProgress,
                   "where the export this session is running (or the one it ran last) stands, read now: whether one is"
                   " running at all, the frames delivered (+1 per frame, monotonically non-decreasing), the stage it is"
                   " inside, whether it has finished, was cancelled or failed, the product path with its byte count and"
@@ -149,7 +150,7 @@ std::vector<Operator> reading_operators() {
                   " nothing, and the window's progress row is written from this one answer. With no export started in"
                   " this session it is refused by name",
                   &run_export_progress),
-        a_reading("handles", AnswerShape::Handles,
+        a_reading("handles", kWritesNothing, AnswerShape::Handles,
                   "the gizmo layer's whole reading of this call's viewport, read now: the handles it draws over the"
                   " selection (which families, the screen-space geometry of each family - its pivot, the viewport it"
                   " was laid out on, every candidate's two points and radius, and whether it is degenerate - and how"
@@ -158,13 +159,13 @@ std::vector<Operator> reading_operators() {
                   " scene camera digests and whether they agree), and the edit data that layer holds. Drawing them and"
                   " picking them read this same reading",
                   &run_handles),
-        a_reading("properties", AnswerShape::Properties,
+        a_reading("properties", kWritesNothing, AnswerShape::Properties,
                   "the numbers the properties panel shows for the selection at this frame, read now: the selected"
                   " bone's seven cells (as they stand, and only if this frame has been computed), the selected morph's"
                   " weight, and the scene camera's framing. Reading them pushes no world: a frame that has not been"
                   " computed says so instead",
                   &run_properties),
-        a_reading("status", AnswerShape::Status,
+        a_reading("status", kWritesNothing, AnswerShape::Status,
                   "the last verdict this session carries, read now: its status word and the sentence the status line"
                   " shows (that row reads these two cells instead of the evidence record)",
                   &run_status),

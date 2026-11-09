@@ -59,7 +59,6 @@ struct Seen {
     long long scope_closed = 0;
     long long scope_calls = 0;
     int scope_deepest = 0;
-    bool scope_wrote = false;
     bool scope_one_call = false;
     bool scope_writing_half = false;
     long long gestures = 0;
@@ -106,9 +105,8 @@ class Counting : public mmdm::OperatorCallListener {
         seen_.scope_closed++;
         seen_.scope_calls = the_scope.calls;
         seen_.scope_deepest = the_scope.deepest;
-        seen_.scope_wrote = the_scope.session_written;
         seen_.scope_one_call = the_scope.it_was_one_call;
-        seen_.scope_writing_half = the_scope.a_writing_half_ran;
+        seen_.scope_writing_half = the_scope.a_call_that_writes_ran;
     }
 
   protected:
@@ -182,9 +180,9 @@ void finish(Scene &scene, const Answer &call, long long runs_before) {
 }
 
 mmdm::Operator probe_once() {
-    mmdm::Operator op{"door_probe_once", {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Visible}};
+    mmdm::Operator op{"door_probe_once", {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Visible, mmdm::kWritesNothing}};
     op.summary = "acceptance instrument: one implementation, counted";
-    op.set_reads([](const mmdm::Params &, mmdm::ReadingContext &) -> mmdm::OperatorResult {
+    op.set_the_implementation([](const mmdm::Params &, mmdm::ReadingContext &) -> mmdm::OperatorResult {
         g_runs++;
         mmdm::OperatorResult result;
         result.log.push_back(mmdm::log_line(mmdm::LogLevel::Ok, "door_probe_once: ran"));
@@ -194,9 +192,9 @@ mmdm::Operator probe_once() {
 }
 
 mmdm::Operator probe_inner() {
-    mmdm::Operator op{"door_probe_inner", {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Visible}};
+    mmdm::Operator op{"door_probe_inner", {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Visible, mmdm::kWritesNothing}};
     op.summary = "acceptance instrument: the operator an implementation calls through the door";
-    op.set_reads([](const mmdm::Params &, mmdm::ReadingContext &) -> mmdm::OperatorResult {
+    op.set_the_implementation([](const mmdm::Params &, mmdm::ReadingContext &) -> mmdm::OperatorResult {
         g_runs++;
         mmdm::OperatorResult result;
         result.log.push_back(mmdm::log_line(mmdm::LogLevel::Ok, "door_probe_inner: ran"));
@@ -207,9 +205,9 @@ mmdm::Operator probe_inner() {
 
 //  一条实现里再调算子：这是嵌套那一条路，深度要长一层。
 mmdm::Operator probe_outer() {
-    mmdm::Operator op{"door_probe_outer", {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Visible}};
+    mmdm::Operator op{"door_probe_outer", {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Visible, mmdm::kWritesTheView}};
     op.summary = "acceptance instrument: an implementation that calls another operator through the door";
-    op.set_does([](const mmdm::Params &, mmdm::InteractionContext &context) -> mmdm::OperatorResult {
+    op.set_the_implementation([](const mmdm::Params &, mmdm::InteractionContext &context) -> mmdm::OperatorResult {
         g_runs++;
         mmdm::OperatorResult result;
         for (int call = 0; call < 2; call++) {
@@ -226,12 +224,11 @@ mmdm::Operator probe_outer() {
 
 //  一条改会话的算子：作用域收尾那一格要说出这一段里有人写过会话。
 mmdm::Operator probe_written() {
-    mmdm::Operator op{"door_probe_written", {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Visible}};
+    mmdm::Operator op{"door_probe_written", {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Visible, mmdm::kWritesTheDocument}};
     op.summary = "acceptance instrument: an answer that says this call wrote the session";
-    op.set_does([](const mmdm::Params &, mmdm::InteractionContext &) -> mmdm::OperatorResult {
+    op.set_the_implementation([](const mmdm::Params &, mmdm::InteractionContext &) -> mmdm::OperatorResult {
         g_runs++;
         mmdm::OperatorResult result;
-        result.changed_edit_data = true;
         result.log.push_back(mmdm::log_line(mmdm::LogLevel::Ok, "door_probe_written: ran"));
         return result;
     });
@@ -358,11 +355,11 @@ void say(std::vector<std::string> &lines, const Scene &scene, int listener, cons
     char buffer[1024];
     std::snprintf(buffer, sizeof(buffer),
                   "DOOR scene=%s listener=%d calls=%lld deepest=%d ran=%lld refused=%lld unknown=%lld"
-                  " scope_closed=%lld scope_calls=%lld scope_wrote=%d scope_one_call=%d scope_writing_half=%d"
+                  " scope_closed=%lld scope_calls=%lld scope_one_call=%d scope_writing_half=%d"
                   " implementations=%lld status=%s refusal_agrees=%d depth_after=%d recovered=%d"
-                  " generation_before=%lld generation_after=%lld gestures=%lld cells=20",
+                  " generation_before=%lld generation_after=%lld gestures=%lld cells=19",
                   scene.name.c_str(), listener, seen.calls, seen.deepest, seen.ran, seen.refused, seen.unknown,
-                  seen.scope_closed, seen.scope_calls, seen.scope_wrote ? 1 : 0, seen.scope_one_call ? 1 : 0,
+                  seen.scope_closed, seen.scope_calls, seen.scope_one_call ? 1 : 0,
                   seen.scope_writing_half ? 1 : 0, scene.implementations, seen.status.c_str(),
                   seen.refusal_agrees ? 1 : 0, scene.depth_after, scene.recovered ? 1 : 0,
                   seen.generation_before, seen.generation_after, seen.gestures);

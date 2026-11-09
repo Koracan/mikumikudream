@@ -57,7 +57,6 @@ OperatorResult run_camera_delete_invoke(const Params &params, InteractionContext
     const EditOutcome outcome = apply_camera_key_delete(ctx, static_cast<FrameIndex>(frame));
     if (!outcome.ok)
         return fail(outcome.message);
-    result.changed_edit_data = outcome.changed;
     const CameraKeyframe &removed = outcome.delta.camera.before;
     result.log.push_back(log_line(LogLevel::Info, op + ": frame=" + std::to_string(frame) +
                                                       " index=" + std::to_string(outcome.delta.camera.index) + " " +
@@ -136,7 +135,7 @@ EditOutcome apply_camera_key_delete(InteractionContext &ctx, FrameIndex frame) {
 }
 
 Operator make_motion_delete_camera_key_operator() {
-    Operator op{kCameraKeyDeleteOperatorName, {AnswerShape::None, OperatorVisibility::Visible}};
+    Operator op{kCameraKeyDeleteOperatorName, {AnswerShape::None, OperatorVisibility::Visible, kWritesTheDocument}};
     op.summary = "delete one camera key of this scene's track at (--frame), leaving every other camera key untouched";
     op.params = {
         {"frame", true,
@@ -145,7 +144,8 @@ Operator make_motion_delete_camera_key_operator() {
          " session recomputes it after the write; one call is one undo entry",
          "", ParamType::Integer},
     };
-    op.set_does([](const Params &params, InteractionContext &ctx) { return run_camera_delete_invoke(params, ctx); });
+    op.set_the_implementation(
+        [](const Params &params, InteractionContext &ctx) { return run_camera_delete_invoke(params, ctx); });
     return op;
 }
 

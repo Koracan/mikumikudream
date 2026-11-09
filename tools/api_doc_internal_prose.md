@@ -6,7 +6,7 @@ Do not edit it - the next build overwrites it.
 
 This document is the other half of that one: the operators this build registers and does not
 list, each of them with the name it answers to, the parameters it takes, and the one cell
-that says whether a call is readonly. Every name and every value under it comes out of that
+that says which inputs a call may write. Every name and every value under it comes out of that
 machine-readable export, so a name written here is a name this build really has.
 
 It is not a compatibility promise. The internal names may be renamed, take other parameters
@@ -25,6 +25,6 @@ see how far a window can be driven without opening the source.
 
 One section per internal entry, in the order the export reports them: the heading is the
 operator's name, then the sentence it carries, its parameter table and the line that says
-whether a call is readonly.
+which inputs a call may write.
 <!-- values/open: (any value) -->
 {{operators}}

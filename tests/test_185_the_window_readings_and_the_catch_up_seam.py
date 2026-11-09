@@ -7,11 +7,11 @@
 判六件事，六件都读产品自报的读数（机读出口 / 算子答案 / 控制端口的答案），不读 src/ 下的任何文本、
 不取时间、也不看这台机器当时有多忙：
 
-一、三条读数在出口里：Internal（不是承诺）、只要 invoke 那条路、要一个窗口、readonly=true，
+一、三条读数在出口里：Internal（不是承诺）、只要 invoke 那条路、要一个窗口、可写面是空集，
     参数面与票面一致（pixel_of 一个必填整数，其余两条一个参数都没有）。期望值写在这份文件里，
     不是被测实现自己报的。beat_viewport 不在这一条里：它泵一拍、时间线因此往前走，所以它是带写那一半的算子
-    （票 13），它那一格 readonly 的读数在本文件的判读之外；pixel_of 与它同形：投影把世界推到这一帧，
-    所以它也不再是只读那一半，它那一格 readonly 的读数同样在本文件的判读之外。
+    （票 13），它那一格可写面的读数在本文件的判读之外；pixel_of 与它同形：投影把世界推到这一帧，
+    所以它也不再是只读那一半，它那一格可写面的读数同样在本文件的判读之外。
 二、"读数「上一次结果」那一格不写"：一台离屏窗口上，三条各调一次，会话的「上一次结果」那一格不动，而且它们都不是被
     "一次调用写一次「上一次结果」"那条判词拒的；viewport_ledger 在没有真窗口时具名拒绝，拒绝里说清为什么空账不是绿。
 三、"控件那一侧 vs 状态那一侧"写成两条算子答案的相等：一台真显示窗口上做完一串动作，逐格比
@@ -70,7 +70,7 @@ READINGS = tuple(sorted(PARAMETER_TABLES))
 
 #: 这三条里还把"只读"那一格判成真的那几条：pixel_of 的投影把世界推到这一帧，所以它拿的是带写那一半的
 #: 借条，与 beat_viewport 同一形状；它的参数面照旧在 PARAMETER_TABLES 里判。
-READONLY_READINGS = ("viewport_ledger", "widgets")
+NOTHING_WRITTEN = ("viewport_ledger", "widgets")
 
 #: 控件那一侧的顶层格：这条答案只许有这几个名字（一张集合，不是黑名单）。画面与拍子的格一个都进不来，
 #: 于是"再挂一格进去"必然要动这张表——那时它就得回答它凭什么住在控件那一侧。
@@ -182,13 +182,13 @@ def tearDownModule():
         _PORTS.pop(label).close()
 
 
-def declaration_problems(face, expected=None, readonly_names=READONLY_READINGS):
+def declaration_problems(face, expected=None, nothing_written=NOTHING_WRITTEN):
     """这几条读数对着票面那张表 -> [点名的行]（空 = 一致）。缺一条也点名。
 
-    readonly_names = 其中哪几条还要把"只读"那一格判成真：票 13 把 beat_viewport 挪到带写那一半之后，
+    nothing_written = 其中哪几条还要把可写面判成空集：票 13 把 beat_viewport 挪到写视图之后，
     它不在这一格里。"""
     expected = PARAMETER_TABLES if expected is None else expected
-    readonly = readonly_names
+    quiet = nothing_written
     problems = []
     if not face:
         return ["the operator face is EMPTY: every row below would be judged against nothing"]
@@ -201,9 +201,9 @@ def declaration_problems(face, expected=None, readonly_names=READONLY_READINGS):
             problems.append("%s: it reports visible=%r, and the four readings of this ticket are"
                             " Internal (a name with parameters and a sheet, but not a promise)"
                             % (name, entry.get("visible")))
-        if name in readonly and entry.get("readonly") is not True:
-            problems.append("%s: it reports readonly=%r, and this call hands back what is there and changes"
-                            " nothing at all" % (name, entry.get("readonly")))
+        if name in quiet and entry.get("writes"):
+            problems.append("%s: it reports writes=%r, and this call hands back what is there and changes"
+                            " nothing at all" % (name, entry.get("writes")))
         problems += parameter_problems(name, entry.get("params"), expected[name])
     return problems
 
@@ -495,8 +495,8 @@ class TheRefreshWidgetsOperatorTest(unittest.TestCase):
         self.assertIsNotNone(entry, "the operator face this run read carries no %r: the refresh of this window's"
                                     " own cells has no name" % REFRESH)
         self.assertIs(entry.get("visible"), False, "%s: it reports visible=%r" % (REFRESH, entry.get("visible")))
-        self.assertIs(entry.get("readonly"), True,
-                      "%s: it reports readonly=%r and it touches no session cell" % (REFRESH, entry.get("readonly")))
+        self.assertEqual(entry.get("writes"), [],
+                         "%s: it reports writes=%r and it touches no session cell" % (REFRESH, entry.get("writes")))
         self.assertEqual(entry.get("params") or [], [], "%s: it declares parameters" % REFRESH)
 
     def test_a_script_that_refreshes_mid_way_reads_the_cells_of_that_moment(self):

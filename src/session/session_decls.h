@@ -42,9 +42,9 @@ struct SessionDecl {
     std::string name;
     std::vector<SessionDeclParam> params;
     std::string doc;
-    //   这一行在算子声明上那一格：为真就是这一次调用不改会话（这一行自己说，没有缺省值）。
     SessionDeclKind kind = SessionDeclKind::Action;
-    bool readonly = false;
+    //   这一行在算子声明上那一格：这一次调用可以写哪几份输入（这一行自己说，没有缺省值）。
+    Writes writes;
     std::string face_note;
     //   这一行在算子表里露不露面（Visible = 进 --help 清单与随包文档，Internal = 仍可按名调用）。
     //   这是这一格的唯一来源：算子的可见性由 session_operator_list.cpp 读这一格装上，不另列名单。
@@ -52,6 +52,10 @@ struct SessionDecl {
     SessionDeclImpl impl;
     //   这一行在算子声明上的答案形状：Text 是这一行自己写下的文本，State 是会话状态那一个类型（文本由它序列化）。
     AnswerShape answer_shape = AnswerShape::Text;
+    //   迁移期那一格：这一行的实现今天仍从会话借可写的那一张借条（账本"今天带哪一半"那一列）。
+    //   它与 writes 不是一回事：writes 说这一条调用写哪一份输入，这一格说实现还站在旧上下文上。
+    //   一组一组搬完之后，这一格与该组的行一起删。
+    bool it_still_takes_the_writable_ticket = false;
 };
 
 const std::vector<SessionDecl> &session_decls();

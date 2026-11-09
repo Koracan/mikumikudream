@@ -297,6 +297,7 @@ GizmoOpResult GizmoSession::key_the_controller(const GizmoOp &op, GizmoOpResult 
         params["position"] = vec3_plain_text(value.translate);
     if (has_rotation)
         params["rotation"] = quat_plain_text(Vec4{rotation.x, rotation.y, rotation.z, rotation.w});
+    const Identity edit_before = timeline().edit_identity();
     InteractionContext ctx(the_operator_session());
     ctx.active_model = model_index();
     borrow_session_for_operator("set_controller_value", timeline(), ctx);
@@ -310,7 +311,7 @@ GizmoOpResult GizmoSession::key_the_controller(const GizmoOp &op, GizmoOpResult 
     result.edit.ok = status == CallStatus::Ran && answer.ok;
     result.edit.problem = result.edit.ok ? std::string() : (problem.empty() ? one_line_verdict(answer.log) : problem);
     result.edit.log = joined_answer_log(answer.log);
-    result.edit.wrote_edit = result.edit.ok && answer.changed_edit_data;
+    result.edit.wrote_edit = result.edit.ok && timeline().edit_identity() != edit_before;
     result.edit.changed = result.edit.wrote_edit;
     const bool written_ok = result.edit.ok;
     dragging_ = false;

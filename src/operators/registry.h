@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <type_traits>
 #include <map>
 #include <memory>
 #include <string>
@@ -225,7 +226,6 @@ struct OperatorResult {
     bool ok = true;
     std::vector<std::string> log;
     std::vector<OperatorOutput> outputs;
-    bool changed_edit_data = false;
     //  答案那一格；文本那一格（data_json）是它交出来的那一份，没有类型的答案仍然是这一条自己写下的文本。
     OperatorAnswer answer;
     std::string data_json;
@@ -276,12 +276,32 @@ enum class CallStatus {
     ContextRefused,
 };
 
+//  一条算子的可写面：这一次调用可以写哪几份输入。空集是一份都不写，与它写不写文件、写不写屏幕无关。
+struct Writes {
+    bool document = false;
+    bool view = false;
+
+    bool empty() const { return !document && !view; }
+    bool operator==(const Writes &other) const { return document == other.document && view == other.view; }
+    bool operator!=(const Writes &other) const { return !(*this == other); }
+};
+
+//  可写面的四个取值，声明与报告共用这一组名字。
+constexpr Writes kWritesNothing{};
+constexpr Writes kWritesTheView{false, true};
+constexpr Writes kWritesTheDocument{true, false};
+constexpr Writes kWritesBoth{true, true};
+
+//  报告里印的那一格：空集、只写视图、写编辑数据、两样都写。
+std::string writes_text(const Writes &writes);
+
 struct OperatorDeclaration {
-    OperatorDeclaration(AnswerShape the_answer_shape, OperatorVisibility the_visibility)
-        : answer_shape(the_answer_shape), visibility(the_visibility) {}
+    OperatorDeclaration(AnswerShape the_answer_shape, OperatorVisibility the_visibility, Writes the_writes)
+        : answer_shape(the_answer_shape), visibility(the_visibility), writes(the_writes) {}
 
     AnswerShape answer_shape;
     OperatorVisibility visibility;
+    Writes writes;
 };
 
 struct Operator {
@@ -295,29 +315,37 @@ struct Operator {
     OperatorDeclaration declaration;
 
     std::function<std::string(const Params &)> rules_of_the_call;
-    std::function<std::string(const Params &, const InteractionContext &)> rules_of_the_context;
+    //  这一次调用的前置拒绝：它在实现之前跑，读到的就是这一次调用读得到的那一份，写不到任何输入。
+    //  它是一条独立的结局（ContextRefused），不是实现自己开口说的一句拒绝。
+    std::function<std::string(const Params &, const ReadingContext &)> refuses;
 
-    //  一条算子的两半各收一份不同形状的借条：只读的那一半收得到只读视图，改会话的那一半才收得到
-    //  可写场景与撤销栈。两半的函数类型不同，所以"只读算子里写场景"在赋这一格的时候就编译不过。
-    //  这一格没有缺省值：一条算子带着哪一半，它就是哪一种。
-    void set_reads(std::function<OperatorResult(const Params &, ReadingContext &)> the_reading_half) {
-        reads_ = std::move(the_reading_half);
-    }
-    void set_does(std::function<OperatorResult(const Params &, InteractionContext &)> the_writing_half) {
-        does_ = std::move(the_writing_half);
+    //  一条实现，收的是哪一种上下文由它自己的签名说：写了一句都不写的那一条收只读的那一份，那个类型里
+    //  没有一条通往可写输入的路径，于是"在一次不写输入的调用里写输入"在赋这一格的时候就编译不过。
+    //  收可写那一份的那一条由写门唯一落地。
+    template <typename Implementation> void set_the_implementation(Implementation the_implementation) {
+        if constexpr (std::is_invocable_v<Implementation &, const Params &, ReadingContext &>) {
+            //  只读的那一条：口手上那一份从只读视图转过去（上转），不给它多一格。
+            a_writing_implementation_ = false;
+            implementation_ = [run = std::move(the_implementation)](const Params &params, InteractionContext &context) {
+                return run(params, context);
+            };
+        } else {
+            a_writing_implementation_ = true;
+            implementation_ = std::move(the_implementation);
+        }
     }
 
-    bool readonly() const { return !does_; }
-    bool has_an_invoke_answer() const { return reads_ || does_; }
-    bool has_a_reading_half() const { return static_cast<bool>(reads_); }
-    bool has_a_writing_half() const { return static_cast<bool>(does_); }
+    bool has_an_invoke_answer() const { return static_cast<bool>(implementation_); }
+    //  这一条实现收到的是哪一份：说的是实现被交到手上的那一种，不是声明那一格（那是 writes）。
+    //  窗口那一半看得出"这一次调用手里的东西可能变了"，靠的是这一格。
+    bool a_writing_implementation() const { return a_writing_implementation_; }
 
   private:
-    //  执行这两半的只有口：声明谁都能写，能调用的只有这一处。
+    //  执行它的只有口：声明谁都能写，能调用的只有这一处。
     friend class OperatorDoor;
 
-    std::function<OperatorResult(const Params &, ReadingContext &)> reads_;
-    std::function<OperatorResult(const Params &, InteractionContext &)> does_;
+    std::function<OperatorResult(const Params &, InteractionContext &)> implementation_;
+    bool a_writing_implementation_ = false;
 };
 
 class Registry {
@@ -370,7 +398,11 @@ const std::vector<RefusalDecl> &refusal_decls();
 struct OperatorCallEvent {
     std::string name;
     Params params;
-    bool readonly = true;
+    //  这一次调用声明的可写面：空集就是一份输入都不写。
+    Writes writes;
+    //  这一次调用可能写过会话：声明说它写一份输入，或者跑的那一条实现收到的是可写的那一份（一条声明空集
+    //  的算子今天仍可能拿着它，那几行是还没搬完的）。它不是声明那一格，声明那一格是 writes。
+    bool it_may_write = false;
     int depth = 0;
     CallStatus status = CallStatus::Ran;
     OperatorResult answer;
@@ -385,10 +417,8 @@ struct OperatorScopeReport {
     int deepest = 0;
     //  这一层最外层作用域是一次调用（不是一段脚本）。
     bool it_was_one_call = false;
-    //  这一段里跑过一条带着写那一半的算子。
-    bool a_writing_half_ran = false;
-    //  这一段里有人自报改过编辑数据。
-    bool session_written = false;
+    //  这一段里跑过一条声明写非空的算子。
+    bool a_call_that_writes_ran = false;
     long long session_generation_before = 0;
     long long session_generation_after = 0;
 };
@@ -432,7 +462,6 @@ class OperatorDoor {
     bool stop_listening(OperatorCallListener &listener);
 
     int depth() const { return depth_; }
-    bool session_written() const { return the_scope_.session_written; }
     //  这一次调用是谁在问：最近一层说得出的那条调用在借条上写的名字；没有作用域开着时是空的。
     const std::string &the_surface_of_this_call() const;
     //  这一段脚本跑在哪一份绑定上：这一段里叫名字的那一处从这里拿借条。

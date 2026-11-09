@@ -193,6 +193,7 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
             params["rotation"] = quat_text(request.transform.rotate);
     }
 
+    const Identity edit_before = session.edit_identity();
     InteractionContext ctx(session);
     ctx.active_model = request.model;
     borrow_session_for_operator(outcome.operator_name, session, ctx);
@@ -207,7 +208,7 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
     outcome.log = joined_log(result.log);
     outcome.ok = (status == CallStatus::Ran && result.ok);
     const bool ran_operator = (status == CallStatus::Ran && result.ok);
-    outcome.wrote_edit = ran_operator && result.changed_edit_data;
+    outcome.wrote_edit = ran_operator && session.edit_identity() != edit_before;
     outcome.changed = outcome.wrote_edit;
 
     return outcome;
@@ -231,6 +232,7 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
     params["bone"] = restore.bone;
     params["frame"] = std::to_string(restore.frame);
 
+    const Identity edit_before = session.edit_identity();
     InteractionContext ctx(session);
     ctx.active_model = restore.model;
     borrow_session_for_operator(outcome.operator_name, session, ctx);
@@ -246,7 +248,7 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
     outcome.log = joined_log(result.log);
     outcome.ok = (status == CallStatus::Ran && result.ok);
     const bool ran_operator = outcome.ok;
-    outcome.wrote_edit = ran_operator && result.changed_edit_data;
+    outcome.wrote_edit = ran_operator && session.edit_identity() != edit_before;
     outcome.changed = outcome.wrote_edit;
 
     return outcome;
@@ -271,6 +273,7 @@ EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRe
     params["frame"] = std::to_string(request.frame);
     params["weight"] = float_text(request.weight);
 
+    const Identity edit_before = session.edit_identity();
     InteractionContext ctx(session);
     ctx.active_model = request.model;
     borrow_session_for_operator(outcome.operator_name, session, ctx);
@@ -283,7 +286,7 @@ EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRe
     outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
     outcome.log = joined_log(result.log);
     outcome.ok = (status == CallStatus::Ran && result.ok);
-    outcome.wrote_edit = outcome.ok && result.changed_edit_data;
+    outcome.wrote_edit = outcome.ok && session.edit_identity() != edit_before;
     outcome.changed = outcome.wrote_edit;
     return outcome;
 }
@@ -296,6 +299,7 @@ EditOutcome apply_camera_delete_request(TimelineSession &session, int frame) {
     Params params;
     params["frame"] = std::to_string(frame);
 
+    const Identity edit_before = session.edit_identity();
     InteractionContext ctx(session);
     borrow_session_for_operator(outcome.operator_name, session, ctx);
 
@@ -307,7 +311,7 @@ EditOutcome apply_camera_delete_request(TimelineSession &session, int frame) {
     outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
     outcome.log = joined_log(result.log);
     outcome.ok = (status == CallStatus::Ran && result.ok);
-    outcome.wrote_edit = outcome.ok && result.changed_edit_data;
+    outcome.wrote_edit = outcome.ok && session.edit_identity() != edit_before;
     outcome.changed = outcome.wrote_edit;
     return outcome;
 }
@@ -330,6 +334,7 @@ EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKey
     params["morph"] = restore.morph;
     params["frame"] = std::to_string(restore.frame);
 
+    const Identity edit_before = session.edit_identity();
     InteractionContext ctx(session);
     ctx.active_model = restore.model;
     borrow_session_for_operator(outcome.operator_name, session, ctx);
@@ -345,7 +350,7 @@ EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKey
     outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
     outcome.log = joined_log(result.log);
     outcome.ok = (status == CallStatus::Ran && result.ok);
-    outcome.wrote_edit = outcome.ok && result.changed_edit_data;
+    outcome.wrote_edit = outcome.ok && session.edit_identity() != edit_before;
     outcome.changed = outcome.wrote_edit;
     return outcome;
 }
@@ -362,6 +367,7 @@ EditOutcome apply_camera_key_request(TimelineSession &session, const CameraKeyRe
     params["fov"] = float_text(request.fov_degrees);
     params["perspective"] = request.perspective ? "on" : "off";
 
+    const Identity edit_before = session.edit_identity();
     InteractionContext ctx(session);
     borrow_session_for_operator(outcome.operator_name, session, ctx);
 
@@ -373,7 +379,7 @@ EditOutcome apply_camera_key_request(TimelineSession &session, const CameraKeyRe
     outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
     outcome.log = joined_log(result.log);
     outcome.ok = (status == CallStatus::Ran && result.ok);
-    outcome.wrote_edit = outcome.ok && result.changed_edit_data;
+    outcome.wrote_edit = outcome.ok && session.edit_identity() != edit_before;
     outcome.changed = outcome.wrote_edit;
     return outcome;
 }
@@ -382,6 +388,7 @@ EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverReq
     EditOutcome outcome;
     outcome.attempted = true;
     outcome.operator_name = kTakeoverOperatorName;
+    const Identity edit_before = session.edit_identity();
     InteractionContext ctx(session);
     ctx.active_model = request.model;
     borrow_session_for_operator(outcome.operator_name, session, ctx);
@@ -397,7 +404,7 @@ EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverReq
     outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
     outcome.log += joined_log(result.log);
     outcome.ok = (status == CallStatus::Ran && result.ok);
-    outcome.wrote_edit = outcome.ok && result.changed_edit_data;
+    outcome.wrote_edit = outcome.ok && session.edit_identity() != edit_before;
     outcome.changed = outcome.wrote_edit;
     if (outcome.ok) {
         const std::string text = session.ik_graph_text(ctx.active_model);

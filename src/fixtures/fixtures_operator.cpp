@@ -10,14 +10,14 @@ namespace mmdm {
 namespace fixtures {
 
 Operator make_generate_fixtures_operator() {
-    Operator op{"generate_fixtures", {AnswerShape::None, OperatorVisibility::Internal}};
+    Operator op{"generate_fixtures", {AnswerShape::None, OperatorVisibility::Internal, kWritesNothing}};
     op.summary = "write the samples a spec directory declares: <id>.pmx and <id>.vmd for every .spec file";
     op.params = {OperatorParam{"output-dir", true, "directory to write the samples into (created if it does not exist)",
                                "", ParamType::Text},
                  OperatorParam{"spec-dir", false,
                                "directory of .spec files (default: <exe dir>/fixtures/specs, next to the executable)",
                                "", ParamType::Text}};
-    op.set_reads([](const Params &params, ReadingContext &) -> OperatorResult {
+    op.set_the_implementation([](const Params &params, ReadingContext &) -> OperatorResult {
         OperatorResult result;
         const std::string output_dir = params.at("output-dir");
         const auto named = params.find("spec-dir");

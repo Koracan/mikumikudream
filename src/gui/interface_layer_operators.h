@@ -69,14 +69,14 @@ std::string missing_window_reason(const std::string &operator_name);
 
 //  界面层这组算子共用这一份声明：只走交互那一条路、不落自己的账。参数面、上下文规则与实现由
 //  各家族给（参数的路在这里补齐，免得谁少写一格而装不上）。
-Operator make_a_window_operator(const char *name, const char *summary, std::vector<OperatorParam> params,
-                                std::function<std::string(const Params &, const InteractionContext &)> refusal,
+Operator make_a_window_operator(const char *name, Writes writes, const char *summary, std::vector<OperatorParam> params,
+                                std::function<std::string(const Params &, const ReadingContext &)> refusal,
                                 std::function<OperatorResult(const Params &, InteractionContext &)> invoke);
 
 //  窗口自己那几件事里只动窗口的那几条（三栏宽度 / 呈现那三格 / 分隔像素 / 键盘交给谁 / 被拿走的删除键）：
 //  它们收的是借条的只读视图，一条都改不到会话。
-Operator make_a_window_reading(const char *name, const char *summary, std::vector<OperatorParam> params,
-                               std::function<std::string(const Params &, const InteractionContext &)> refusal,
+Operator make_a_window_reading(const char *name, Writes writes, const char *summary, std::vector<OperatorParam> params,
+                               std::function<std::string(const Params &, const ReadingContext &)> refusal,
                                std::function<OperatorResult(const Params &, ReadingContext &)> answer,
                                OperatorVisibility visibility);
 

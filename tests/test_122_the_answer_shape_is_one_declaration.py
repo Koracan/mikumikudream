@@ -27,7 +27,7 @@ UNIT_HINT = ("build first (or set MMDM_BUILD): the target is the_answer_shape_te
 TMP = tmp_root.tmp_dir("t122-the-answer-shape-is-one-declaration")
 
 INSTRUMENTS = ("answer_probe", "answer_probe_bad", "answer_probe_undeclared", "answer_probe_plain")
-OPERATOR_FACE_CELLS = ("name", "summary", "visible", "readonly", "params")
+OPERATOR_FACE_CELLS = ("name", "summary", "visible", "writes", "params")
 DECL_PREFIX = "decl: "
 TABLE_MARKER = "every entry's answer shape is read off the registry ("
 

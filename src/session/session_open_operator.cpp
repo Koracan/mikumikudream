@@ -90,7 +90,7 @@ OperatorResult run_set_profile(const Params &params, InteractionContext &ticket)
 }
 
 Operator make_open_session_operator() {
-    Operator op{kOpenSessionOperatorName, {AnswerShape::Text, OperatorVisibility::Internal}};
+    Operator op{kOpenSessionOperatorName, {AnswerShape::Text, OperatorVisibility::Internal, kWritesTheDocument}};
     op.summary =
         "open the session this run's own declaration names: an empty project shaped by the profile / preview /"
         " start / end / substeps / ik graph / camera aspect / frame cache / time base cells, with no model in it"
@@ -124,12 +124,13 @@ Operator make_open_session_operator() {
                                 "which time base this session steps its world on (the two names the time base"
                                 " declares)",
                                 ParamType::Text));
-    op.set_does([](const Params &params, InteractionContext &ticket) { return run_open_session(params, ticket); });
+    op.set_the_implementation(
+        [](const Params &params, InteractionContext &ticket) { return run_open_session(params, ticket); });
     return op;
 }
 
 Operator make_set_profile_operator() {
-    Operator op{kSetProfileOperatorName, {AnswerShape::Text, OperatorVisibility::Internal}};
+    Operator op{kSetProfileOperatorName, {AnswerShape::Text, OperatorVisibility::Internal, kWritesTheDocument}};
     op.summary =
         "remember the profile this run names, so that switching the physics preview back on returns to it. The"
         " timeline keeps its own profile until a project is opened on this session (open_session / open_project"
@@ -138,7 +139,8 @@ Operator make_set_profile_operator() {
                                 "the profile this run names: a profile name, a .json path, or 'none' (plain FK/IK);"
                                 " an empty name is the default profile",
                                 ParamType::Text));
-    op.set_does([](const Params &params, InteractionContext &ticket) { return run_set_profile(params, ticket); });
+    op.set_the_implementation(
+        [](const Params &params, InteractionContext &ticket) { return run_set_profile(params, ticket); });
     return op;
 }
 
