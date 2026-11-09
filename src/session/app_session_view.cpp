@@ -101,26 +101,12 @@ bool AppSession::the_picture_is_the_one_in_hand(ViewportSite site) const {
     return the_picture_version(aspect).the_same_version(picture_version_);
 }
 
-void AppSession::hand_the_batch_in(ViewportScene batch) {
-    handed_batch_ = std::move(batch);
-    has_handed_batch_ = true;
-}
-
 const AppViewport &AppSession::assemble_the_scene(ViewportSite site, WorldStartPoint world_start) const {
     AppViewport &held = cache().view;
     held = AppViewport();
     held.width = site.width;
     held.height = site.height;
     OperatorDoor::instance().note_the_one_of_this_call_is_taken();
-    if (has_handed_batch_) {
-        //   外面装配好的那一批已经在会话里了：交出去的就是它（会话是唯一交画面的来源）。这一条排在最前：
-        //   会话现在总是有一份（空工程也是工程），重装配会把外面那一批悄悄换成会话自己那一份。
-        held.attempted = true;
-        held.ok = true;
-        held.frame = handed_batch_.frame;
-        held.scene = handed_batch_;
-        return cache().view;
-    }
     //   0 份模型仍然要出一帧：空场景画的是"什么都没有"，而这一帧是真的（帧号、相机、身份都在），
     //   所以这里不早退成"没有画面"。
     held.attempted = true;
@@ -149,7 +135,7 @@ const AppViewport &AppSession::assemble_the_scene(ViewportSite site, WorldStartP
 void AppSession::note_the_picture_is_in_hand() {
     //   这一张就要交给控件了：常驻拍下一次问"手里这一张还是不是会话此刻那一张"读的就是它。装配本身
     //   （一条读数为了它的答案装的那一张）还没有人收到，那一张不算在手里。
-    if (!cache().view.ok || has_handed_batch_)
+    if (!cache().view.ok)
         return;
     picture_version_ = the_picture_version(cache().view.scene.aspect);
     the_picture_version_is_held_ = true;

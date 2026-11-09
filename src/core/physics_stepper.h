@@ -34,13 +34,6 @@ inline const PhysicsRunReport &empty_physics_run_report() {
     return report;
 }
 
-struct PhysicsWorldInputSwap {
-    bool has_gravity = false;
-    Vec3 gravity;
-    bool has_profile_identity = false;
-    std::string profile_identity;
-};
-
 // The two points of a run a joint box snapshot is named after: the end of the pre-roll and the end of the first
 // visible frame.
 enum class PhysicsBoxPoint { PrerollEnd, StartFrame };
@@ -147,8 +140,6 @@ class PhysicsStepper {
         (void)blend_steps;
         (void)hold_steps;
     }
-
-    virtual void inject_world_inputs(const PhysicsWorldInputSwap &swap) { (void)swap; }
 
     virtual long long steps() const { return 0; }
     virtual bool last_frame_advanced() const { return false; }

@@ -39,15 +39,19 @@ TMP = tmp_root.tmp_dir("t379-the-artifact-claim")
 CLAIM = b"TEST INJECTION"
 ALLOWED = b"this export reads its own progress (a simulation of an outside world, not a normal path)"
 
-#   票 11 判成"错误逻辑分支"、连代码带臂一起删掉的那七个名字。这份名单是三份产物字节的判据，也是这一批
-#   "交付产物里不许出现任何一个注入名"那半句的守门人。
+#   票 11 判成"错误逻辑分支"、连代码带臂一起删掉的那七个名字，加上票 10 删掉的那一对世界输入旋钮
+#   （$MMDM_TIMELINE_WORLD_INPUT_FROM_ENV 与它的 _FRAME）：那一族是产品里为判据留的注入，判据这一侧今天
+#   没有它，产物的字节里也不许出现它的名字。这份名单是三份产物字节的判据，也是"交付产物里不许出现任何一个
+#   注入名"那半句的守门人。
 INJECTION_NAMES = (b"MMDM_PHYSICS_NO_WRITEBACK_GATE",
                    b"MMDM_PHYSICS_CONTINUE_RESETS",
                    b"MMDM_PHYSICS_SNAPSHOT_NUDGE",
                    b"MMDM_PHYSICS_NO_INERTIA_UPDATE",
                    b"MMDM_PHYSICS_SNAPSHOT_SKIP",
                    b"MMDM_PHYSICS_SNAPSHOT_LIFECYCLE",
-                   b"MMDM_BAKE_NO_NONFINITE_GATE")
+                   b"MMDM_BAKE_NO_NONFINITE_GATE",
+                   b"MMDM_TIMELINE_WORLD_INPUT_FROM_ENV",
+                   b"MMDM_TIMELINE_WORLD_INPUT_FROM_ENV_FRAME")
 
 #   留下来的旋钮之一（票 11 判成"只为取读数存在的切换"）：它就在产物字节里，C 臂用它证明这把尺子只认名单。
 KEPT_SWITCH = b"MMDM_PHYSICS_SNAPSHOT_INTERVAL"

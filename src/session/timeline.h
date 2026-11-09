@@ -298,9 +298,6 @@ struct TimelineFrameSample {
     long long world_steps = 0;
     long long world_steps_at_frame_begin = 0;
     int world_substeps = 0;
-    //   同一帧第二次到达时姿态水印与第一次不同：这一帧的字节不是帧号的函数。身份答不了"字节一样没有"，
-    //   水印能 —— 那条"任何一帧 == 从头跑到那一帧"的现场自证就立在它上面。
-    bool frame_mismatch = false;
     bool cache_mismatch = false;
     FrameIndex cached_frame = -1;
     std::string cached_identity;
@@ -517,7 +514,6 @@ class TimelineSession : public mmdm::Session {
 
     bool open(const TimelineRequest &request, std::string *error);
     bool load_motion_into(std::size_t model, const std::string &path, MotionInstall *installed, std::string *error);
-    bool finish_the_load(std::string *problem);
     bool load_camera_track(const std::string &path, CameraTrackInstall *installed, std::string *error);
     bool switch_profile(const std::string &profile, std::string *error);
     const TimelineRun &meta() const { return meta_; }
@@ -576,7 +572,6 @@ class TimelineSession : public mmdm::Session {
     std::string ik_graph_source(std::size_t model) const;
     std::string ik_graph_origin(std::size_t model) const;
     bool install_the_graph_the_request_named(std::size_t model, std::string *error);
-    bool check_the_injected_frames(std::string *problem) const;
     bool build_ik_graph_from_model(std::size_t model, bool force, IkGraphBuildReport *report, std::string *problem);
     bool build_controllers_from_model(std::size_t model, bool force, IkControllerBuildReport *report,
                                       std::string *problem);
@@ -610,7 +605,6 @@ class TimelineSession : public mmdm::Session {
     TimelineFrameSample go_to(FrameIndex frame, WorldStartPoint world_start);
     TimelineFrameSample advance();
     TimelineFrameState frame_state(FrameIndex frame) const;
-    void set_named_frame_checks(bool on) { named_frame_checks_ = on; }
     int display_frame() const { return static_cast<int>(view_.cursor()); }
     //   这一份会话此刻站着的那一套世界的起点（视图的预览那一格）：移动帧、播放、读数都点名它。
     WorldStartPoint the_start_point_of_the_preview() const { return the_world_start_of(view_.preview()); }
@@ -674,14 +668,6 @@ class TimelineSession : public mmdm::Session {
     std::vector<char> the_models_whose_pose_moved(FrameIndex frame) const;
 
     bool world_stands_on_the_cursor() const;
-    //   这一帧此刻能不能由缓存作答（于是不必推世界）：身份还是今天这一个、世界那把键还是它建的那一把、
-    //   它也对得上这份场景。
-    bool the_frame_is_cached(FrameIndex frame) const;
-    //   这一帧与世界的三种关系：世界算的就是这一帧、缓存答得了这一帧、还没算过。说"世界与游标"的那一句读它。
-    enum class FrameStanding { TheWorldProducedIt, TheCacheAnswersIt, NotRunYet };
-    FrameStanding standing_of(FrameIndex frame) const;
-    //   世界与游标的关系只有一句话：移动帧的每一处判词都从这一处说，不各自写一份。
-    std::string the_world_and_the_cursor_text() const;
     std::size_t cache_size() const { return derived_.frames.size(); }
     long long evaluations() const { return evaluations_; }
     long long world_steps() const;
@@ -695,7 +681,6 @@ class TimelineSession : public mmdm::Session {
     long long rewinds() const { return derived_.world_ledger.rebuilds; }
     long long edit_records_written() const { return edit_records_written_; }
     const std::string &last_error() const { return last_error_; }
-    const std::string &violation() const { return violation_; }
     const std::vector<std::string> &log() const { return log_; }
     //   这一份会话的姿态表：求值发布的那一份就住在这里。
     const PoseSet &poses() const { return poses_; }
@@ -879,7 +864,6 @@ class TimelineSession : public mmdm::Session {
     FrameCacheBeatKey the_frame_cache_beat_key(FrameIndex frame) const;
     //   这一帧那条还站着的条目已经答不了了：这一拍答得出来的模型各算一次命中，答不出来的各算一次失效。
     void count_the_models_the_cache_invalidated(FrameIndex frame, const FrameCacheBeatKey &beat);
-    void apply_world_input_injection(FrameIndex frame);
     //   世界种下去垫的那几拍预滚也是起点那一套的一部分：导出那一套垫，实时那一套不垫。
     void apply_seed_preroll(WorldStartPoint world_start);
     //   The one place a frame's own notebook entry (its pose watermark) is written: reaching the frame and
@@ -926,17 +910,11 @@ class TimelineSession : public mmdm::Session {
     //   画面已经换过、世界还没读过它：下一次推拍时先把它写回姿态通道，再按通道摆锚。
     //   世界只在拍上读通道，所以通道也只在拍上往前走。
     bool the_channel_is_behind_the_picture_ = false;
-    bool named_frame_checks_ = false;
-    std::string inject_world_input_mode_ = "none";
-    FrameIndex inject_world_input_frame_ = -1;
-    bool injected_world_input_ = false;
     long long evaluations_ = 0;
     long long cache_hits_ = 0;
     long long cache_misses_ = 0;
     long long edit_records_written_ = 0;
     std::string last_error_;
-    std::string violation_;
-    bool the_load_is_finished_ = false;
     //   The identity the resident state of the evaluator was made with: the fast path is legal only while that is
     //   still the identity of the edit data (and, one model at a time, of that model's own value).
     Identity resident_edit_identity_;

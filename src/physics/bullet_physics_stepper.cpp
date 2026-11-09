@@ -63,13 +63,6 @@ PhysicsProfile BulletPhysicsStepper::seeded_profile() const {
     return seeded;
 }
 
-void BulletPhysicsStepper::inject_world_inputs(const PhysicsWorldInputSwap &swap) {
-    if (swap.has_gravity)
-        gravity_ = swap.gravity;
-    if (swap.has_profile_identity)
-        profile_.name = swap.profile_identity;
-}
-
 bool BulletPhysicsStepper::last_frame_advanced() const { return impl_ != nullptr && impl_->advanced_this_frame; }
 
 void BulletPhysicsStepper::build_world(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,

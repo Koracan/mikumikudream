@@ -34,7 +34,6 @@ class BulletPhysicsStepper final : public PhysicsStepper {
 
     void set_substeps(int substeps) override;
     void set_seed_preroll(int blend_steps, int hold_steps) override;
-    void inject_world_inputs(const PhysicsWorldInputSwap &swap) override;
 
     int substeps() const;
     long long steps() const override;

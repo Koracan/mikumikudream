@@ -24,30 +24,6 @@ FrameCacheBeatKey TimelineSession::the_frame_cache_beat_key(FrameIndex frame) co
     return beat;
 }
 
-bool TimelineSession::the_frame_is_cached(FrameIndex frame) const {
-    const FrameCacheEntry *entry = derived_.frames.find(static_cast<FrameIndex>(frame));
-    if (entry == nullptr)
-        return false;
-    if (evaluator_ == nullptr || entry->evaluation.size() != edit_.models())
-        return false;
-    return the_entry_still_answers(*entry, the_frame_cache_beat_key(frame), the_world_results_are_old());
-}
-
-//   三种关系由键回答：这一帧的答案在不在这一把键上。位置不是这个答案的一段。
-TimelineSession::FrameStanding TimelineSession::standing_of(FrameIndex frame) const {
-    if (the_frame_is_cached(frame))
-        return FrameStanding::TheCacheAnswersIt;
-    return FrameStanding::NotRunYet;
-}
-
-std::string TimelineSession::the_world_and_the_cursor_text() const {
-    const FrameStanding standing = standing_of(static_cast<FrameIndex>(view_.cursor()));
-    return "the cursor stands at frame " + std::to_string(view_.cursor()) +
-           (standing == FrameStanding::TheCacheAnswersIt
-                ? " (this frame is already computed: the frame cache answers it, and the world is not woken)"
-                : " (this frame has not been computed on the key this session holds)");
-}
-
 bool TimelineSession::hold_the_cached_frame(const FrameCacheEntry &entry) {
     if (evaluator_ == nullptr)
         return false;

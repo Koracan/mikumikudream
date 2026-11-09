@@ -47,7 +47,7 @@ AppOutcome AppSession::set_frame(int frame, const std::string &action) {
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "set_frame(" + std::to_string(frame) + "): " + timeline_session().the_world_and_the_cursor_text();
+    outcome.message = "set_frame(" + std::to_string(frame) + ")";
     return finish(std::move(outcome));
 }
 
@@ -73,9 +73,8 @@ AppOutcome AppSession::step_frame(int frames, const std::string &action) {
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "step_frame(" + std::to_string(frames) +
-                      "): " + timeline_session().the_world_and_the_cursor_text() + " (the step went from frame " +
-                      std::to_string(before) + " to frame " + std::to_string(target) +
+    outcome.message = "step_frame(" + std::to_string(frames) + "): the step went from frame " + std::to_string(before) +
+                      " to frame " + std::to_string(target) +
                       (clamped ? ", asked for frame " + std::to_string(asked) + " and clamped to the " +
                                      (target == start ? std::string("first") : std::string("last")) + " frame"
                                : std::string()) +

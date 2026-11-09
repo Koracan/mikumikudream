@@ -62,31 +62,6 @@ std::string world_rebuild_reason_text(WorldRebuildReason reason) {
 
 ExportWorldPolicy::ExportWorldPolicy(WorldStartPoint start) : start_(start) {}
 
-void TimelineSession::apply_world_input_injection(FrameIndex frame) {
-    if (inject_world_input_frame_ < 0 || frame != inject_world_input_frame_)
-        return;
-    if (injected_world_input_)
-        return;
-    injected_world_input_ = true;
-    if (inject_world_input_mode_ == "none")
-        return;
-    PhysicsWorldInputSwap swap;
-    if (inject_world_input_mode_ == "profile-identity") {
-        swap.has_profile_identity = true;
-        swap.profile_identity = world_profile_.name + "+injected";
-        world_profile_.name = swap.profile_identity;
-    } else {
-        return;
-    }
-    if (the_world() != nullptr)
-        the_world()->inject_world_inputs(swap);
-    log_.push_back("[WARN] timeline: $MMDM_TIMELINE_WORLD_INPUT_FROM_ENV=" + inject_world_input_mode_ +
-                   " is set at frame " + std::to_string(frame) +
-                   ": the world input of this session comes from the environment, so ONE world input is changed"
-                   " on purpose and the world key must see a different input digest and rebuild the world (a"
-                   " simulation of an outside world, not a normal path).");
-}
-
 SeedPreroll seed_preroll_for(WorldStartPoint start, const PhysicsProfile &profile) {
     SeedPreroll seed;
     if (start == WorldStartPoint::StartFrame) {
@@ -207,7 +182,6 @@ WorldRebuildReason TimelineSession::advance_world_policy(FrameIndex seed_frame, 
     PhysicsStepper *world = the_world();
     if (world == nullptr)
         return WorldRebuildReason::None;
-    apply_world_input_injection(seed_frame);
     apply_seed_preroll(world_start);
     const WorldKey wanted = wanted_world_key();
     const PhysicsWorldReadings readings = world->readings();

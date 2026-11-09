@@ -597,11 +597,6 @@ class AppSession : public mmdm::Session {
     //   会话此刻手里那一张画面（探针与答案的那几格读它，装不装由上面两条决定）。
     const AppViewport &the_view() const { return cache().view; }
 
-    //   外面装配好、交给会话的那一批（数据路径那一批）：会话自己没有会话时，交出去的就是它。
-    //   交进来而不是直接塞给控件，是因为会话是唯一交画面的来源：窗口下一次重交画面时
-    //   交出来的还是这一批，不会被一份空装配盖掉。
-    void hand_the_batch_in(ViewportScene batch);
-
     //   资产几何按资产身份各留一份：这一批指向的每一份都在批次自己的实例里（AppAppearance::geometries）。
     std::size_t asset_geometry_slots() const { return cache().assembly.assets.slot_count(); }
     //   顶点流缓冲那几格：写了几次、新分配了几块、写进了别人还拿着的那一块的几次（不变量：永远是 0）。
@@ -833,8 +828,6 @@ class AppSession : public mmdm::Session {
     mutable std::shared_ptr<AppExportMailbox> export_last_;
     mutable std::vector<std::shared_ptr<AppExportJob>> export_jobs_;
     mutable bool export_hold_taken_ = false;
-    ViewportScene handed_batch_;
-    bool has_handed_batch_ = false;
     std::string last_error_;
     //   手里那一张画面是按哪一版装配出来的（装配那一处写它，常驻拍那一处读它）。
     AppPictureVersion picture_version_;
