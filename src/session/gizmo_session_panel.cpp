@@ -97,8 +97,7 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
     result.edit_has_translation = edit.has_translation;
     result.edit_has_rotation = edit.has_rotation;
 
-    const mmdm::BoneSelection view = selection_view();
-    result.edit = apply_edit_request(timeline(), edit, &view, &timeline().carrier());
+    result.edit = apply_edit_request(timeline(), edit, &timeline().carrier());
     fill_range_after_edit(result);
     result.ok = result.edit.ok;
     result.error = result.ok ? std::string() : result.edit.problem;

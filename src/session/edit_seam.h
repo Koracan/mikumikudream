@@ -104,14 +104,12 @@ struct IkTakeoverRequest {
     int frame = 0;
 };
 
-EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverRequest &request,
-                                   const mmdm::BoneSelection *selection = nullptr);
+EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverRequest &request);
 
 EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &request,
-                               const mmdm::BoneSelection *selection = nullptr, const CarrierVerdict *carrier = nullptr);
+                               const CarrierVerdict *carrier = nullptr);
 
 EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore &restore,
-                                  const mmdm::BoneSelection *selection = nullptr,
                                   const CarrierVerdict *carrier = nullptr);
 
 EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRequest &request,

@@ -505,9 +505,7 @@ class GizmoSession {
     };
     TakeoverSubject takeover_subject_of(const std::string &bone_name, int frame) const;
     void refuse_takeover(GizmoOpResult &result, const std::string &why);
-    void run_takeover_for(GizmoOpResult &result, const TakeoverSubject &subject, int frame,
-                          const mmdm::BoneSelection &view);
-    mmdm::BoneSelection selection_view() const;
+    void run_takeover_for(GizmoOpResult &result, const TakeoverSubject &subject, int frame);
     //   当前模型那一份实例与那一份求值；没有这一号模型时是 nullptr，读者自己点名拒绝。
     GizmoModel the_model() const;
     const ModelEvaluation *the_model_pose(const std::vector<ModelEvaluation> &poses) const;

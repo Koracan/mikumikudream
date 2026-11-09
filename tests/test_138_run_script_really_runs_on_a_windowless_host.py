@@ -140,12 +140,26 @@ def live_session_problems(script_answer, port_state, empty_state):
     return problems
 
 
+#  两台宿主逐格比的是值；唯一放行的是 state 的重建计数那一行：它记的是"这台宿主把同一份状态算过几次"，
+#  跟着这台宿主多读了哪几次走（诊断读数不是答案），而两台宿主本来就多读的不同。账本把那一格记在票 04。
+REBUILD_COUNT_LINE = "CHANGES "
+
+
+def without_the_rebuild_count(text):
+    if text is None:
+        return None
+    return [line for line in text.splitlines() if not line.startswith(REBUILD_COUNT_LINE)]
+
+
 def answer_problems(left, right, label):
     problems = []
     for cell in sorted(set(left) | set(right)):
-        if left.get(cell) != right.get(cell):
+        mine, theirs = left.get(cell), right.get(cell)
+        if cell == "stdout":
+            mine, theirs = without_the_rebuild_count(mine), without_the_rebuild_count(theirs)
+        if mine != theirs:
             problems.append("%s: the cell %r is not the same on the two hosts: %r vs %r"
-                            % (label, cell, left.get(cell), right.get(cell)))
+                            % (label, cell, mine, theirs))
     return problems
 
 

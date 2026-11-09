@@ -270,7 +270,6 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
     borrow_session_for_operator(kContentDigestOperatorName, timeline_session(), ctx);
     ctx.viewport = site;
     ctx.active_model = current_model().index;
-    ctx.frame = static_cast<FrameIndex>(timeline_session().display_frame());
     ctx.digest_sources = &sources;
 
     OperatorResult result;

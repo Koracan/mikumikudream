@@ -100,7 +100,6 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
     }
     InteractionContext ctx(*this);
     ctx.active_model = target;
-    ctx.frame = static_cast<FrameIndex>(frame);
     borrow_session_for_operator("set_controller_value", timeline_session(), ctx);
     //   一条写入就是一条撤销项：骨型走骨键那一笔，非骨走控制器轨道那一笔 —— 那一条事务是口在这一次调用两头
     //   开的。
@@ -167,7 +166,6 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
     }
     InteractionContext ctx(*this);
     ctx.active_model = target;
-    ctx.frame = static_cast<FrameIndex>(frame);
     borrow_session_for_operator("set_key_curve", timeline_session(), ctx);
     BoneKeyCurveEdit edit;
     edit.model = target;
@@ -255,7 +253,7 @@ AppOutcome AppSession::delete_key(const std::string &action) {
         request.bone = identity.index;
         request.bone_name = found->name;
         //   一条删键就是一条撤销项：那一条事务是口在这一次调用两头开的，撤销一次回到原样。
-        edit = apply_edit_request(timeline_session(), request, nullptr, &timeline_session().carrier());
+        edit = apply_edit_request(timeline_session(), request, &timeline_session().carrier());
     }
     if (!edit.ok) {
         return note_refusal("delete_key", action,

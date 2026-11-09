@@ -353,7 +353,6 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
             ctx.edit = &probe.value();
             ctx.assets = model_assets_of(probe.value(), assets_);
             ctx.active_model = index;
-            ctx.frame = concession.off_frame;
             const IkSwitchEditOutcome off = set_ik_switch(ctx, name, concession.off_frame, false);
             if (!off.ok) {
                 return fail("collapse_controllers: the fold would have to switch the model's own IK " +
@@ -363,7 +362,6 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
             }
             switches.push_back(IntendedIkSwitch{name, concession.off_frame, false});
             if (concession.restore_frame <= max_frame) {
-                ctx.frame = concession.restore_frame;
                 const IkSwitchEditOutcome back =
                     set_ik_switch(ctx, name, concession.restore_frame, concession.restore_enabled);
                 if (!back.ok) {
@@ -486,7 +484,6 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
                 ctx.edit = &probe.value();
                 ctx.assets = model_assets_of(probe.value(), assets_);
                 ctx.active_model = index;
-                ctx.frame = frame;
                 BoneKeyEdit edit;
                 edit.model = index;
                 edit.bone = skeleton.bones[bone].name;
@@ -594,7 +591,6 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
         ctx.edit = &edit_;
         ctx.assets = model_assets_of(edit_, assets_);
         ctx.active_model = index;
-        ctx.frame = write.frame;
         const IkSwitchEditOutcome outcome = set_ik_switch(ctx, write.bone, write.frame, write.enabled);
         if (!outcome.ok) {
             return fail("collapse_controllers: the IK switch of '" + write.bone + "' at frame " +
@@ -615,7 +611,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
         request.transform.rotate = Quat{write.rotation.x, write.rotation.y, write.rotation.z, write.rotation.w};
         request.has_translation = true;
         request.has_rotation = true;
-        const EditOutcome outcome = apply_edit_request(*this, request, nullptr, nullptr);
+        const EditOutcome outcome = apply_edit_request(*this, request);
         if (!outcome.ok) {
             return fail("collapse_controllers: the write point refused the folded key on " + request.bone_name +
                         " at frame " + std::to_string(request.frame) + " (" + outcome.problem +

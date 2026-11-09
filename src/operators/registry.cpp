@@ -79,18 +79,6 @@ std::string not_one_json_object_refusal(const std::string &what) {
            ": the text it produced is not one JSON object (this front end builds that text itself, so that is a bug, not a caller error); it is refused rather than handed back as text";
 }
 
-InteractionContext context_copy_at_frame(const InteractionContext &base, std::int32_t frame) {
-    InteractionContext copy = base;
-    copy.frame = frame;
-    return copy;
-}
-
-InteractionContext context_copy_with_selection(const InteractionContext &base, const BoneSelection &selection) {
-    InteractionContext copy = base;
-    copy.selection = &selection;
-    return copy;
-}
-
 namespace {
 
 bool is_reserved_none(const std::string &value) { return value == reserved_none_text(); }

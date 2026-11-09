@@ -793,17 +793,16 @@ void GizmoSession::refuse_takeover(GizmoOpResult &result, const std::string &why
     note("[WARN] gizmo: " + why);
 }
 
-void GizmoSession::run_takeover_for(GizmoOpResult &result, const TakeoverSubject &subject, int frame,
-                                    const mmdm::BoneSelection &view) {
+void GizmoSession::run_takeover_for(GizmoOpResult &result, const TakeoverSubject &subject, int frame) {
     result.takeover_attempted = true;
     result.takeover_chain = subject.chain_token;
     result.graph_sha_before = timeline().ik_graph_sha256(model_index());
     result.graph_slot_before = timeline().edit_graph_slot();
     IkTakeoverRequest request;
-    request.model = view.model;
+    request.model = model_index();
     request.chain = subject.chain_token;
     request.frame = frame;
-    result.takeover = apply_takeover_request(timeline(), request, &view);
+    result.takeover = apply_takeover_request(timeline(), request);
     result.graph_sha_after = timeline().ik_graph_sha256(model_index());
     result.graph_slot_after = timeline().edit_graph_slot();
     note("[INFO] gizmo: the takeover half bone '" + result.bone_name + "' chain='" + subject.chain_token +
