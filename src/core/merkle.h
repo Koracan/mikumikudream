@@ -33,9 +33,15 @@ class CanonicalBytes {
     void vec3(const Vec3 &value);
     void vec4(const Vec4 &value);
     void text(const std::string &value);
+    //   A label is a literal with its length already known: naming it here keeps that one string out of every
+    //   identity's path.
+    void text(const char *value, std::size_t size);
     void bytes(const std::vector<std::uint8_t> &value);
     void u32_stream(const std::vector<std::uint32_t> &value);
     void identity(const Identity &value);
+
+    //   Asking for the room a head is going to take keeps the growth of that buffer out of every identity.
+    void reserve(std::size_t size) { bytes_.reserve(size); }
 
     //   open_a_run reserves the length of a run and close_the_run fills it in: runs nest, closes go innermost first.
     std::size_t open_a_run();

@@ -351,16 +351,18 @@ std::size_t TimelineSession::restore_the_model(const ModelRemoveDelta &taken) {
     const std::size_t index = std::min(taken.index, edit_.models());
     //   The number is neither recycled nor handed out twice: the model comes back with its own, and the pool's
     //   cursor still stands where it stood.
+    if (!taken.model.has_value())
+        return index;
     ModelAddWrite write;
-    write.model = taken.model;
+    write.model = *taken.model;
     write.at = index;
     write.has_an_identity = true;
-    write.identity = taken.model.model_identity();
+    write.identity = taken.model->model_identity();
     EditDelta delta;
     std::string problem;
     const EditData next = restore_a_model(edit_, write, &delta, &problem);
     if (!problem.empty())
-        log_.push_back("[WARN] timeline: the model " + model_identity_text(taken.model.model_identity()) +
+        log_.push_back("[WARN] timeline: the model " + model_identity_text(taken.model->model_identity()) +
                        " could not be put back (" + problem + ")");
     else
         take_the_edit(next, delta);

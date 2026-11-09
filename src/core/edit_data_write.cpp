@@ -29,11 +29,6 @@ bool the_slot_of(const EditData &old, std::size_t position, std::size_t *slot, c
     return true;
 }
 
-EditData with_a_model(const EditData &old, std::size_t slot, ModelValue model) {
-    return EditData(old.model_slots().set(slot, model), old.order(),
-                    CameraTrackValue(old.camera_source(), old.camera_keys()), old.profile(), old.project());
-}
-
 template <class Track, class Matches> std::size_t the_track(const PersistentVector<Track> &tracks, Matches matches) {
     for (std::size_t i = 0; i < tracks.size(); i++) {
         if (matches(tracks.at(i)))
@@ -107,7 +102,7 @@ EditData write_a_bone_key(const EditData &old, const BoneKeyWrite &write, EditDe
         out->bone.before = before;
         out->bone.after = write.has_key ? write.key : BoneKeyframe{};
     }
-    return with_a_model(old, slot, the_model_with(*model, next));
+    return old.with_the_model_at(slot, the_model_with(*model, next));
 }
 
 EditData write_a_morph_key(const EditData &old, const MorphKeyWrite &write, EditDelta *out, std::size_t *removed,
@@ -152,7 +147,7 @@ EditData write_a_morph_key(const EditData &old, const MorphKeyWrite &write, Edit
         out->morph.before = before;
         out->morph.after = write.has_key ? write.key : MorphKeyframe{};
     }
-    return with_a_model(old, slot, the_model_with(*model, the_motion_with_morphs(model->motion(), new_tracks)));
+    return old.with_the_model_at(slot, the_model_with(*model, the_motion_with_morphs(model->motion(), new_tracks)));
 }
 
 EditData write_an_ik_switch(const EditData &old, const IkSwitchWrite &write, EditDelta *out, std::size_t *removed,
@@ -197,7 +192,7 @@ EditData write_an_ik_switch(const EditData &old, const IkSwitchWrite &write, Edi
         out->ik_switch.before = before;
         out->ik_switch.after = write.has_key ? write.key : IkKeyframe{};
     }
-    return with_a_model(old, slot, the_model_with(*model, the_motion_with_ik(model->motion(), new_tracks)));
+    return old.with_the_model_at(slot, the_model_with(*model, the_motion_with_ik(model->motion(), new_tracks)));
 }
 
 EditData write_a_controller_key(const EditData &old, const ControllerKeyWrite &write, EditDelta *out,
@@ -258,7 +253,8 @@ EditData write_a_controller_key(const EditData &old, const ControllerKeyWrite &w
         out->kind = EditDeltaKind::ControllerKeys;
         out->controller = delta;
     }
-    return with_a_model(old, slot, the_model_with(*model, the_motion_with_controllers(model->motion(), new_tracks)));
+    return old.with_the_model_at(slot,
+                                 the_model_with(*model, the_motion_with_controllers(model->motion(), new_tracks)));
 }
 
 EditData drop_the_controller_track_named(const EditData &old, const ControllerTrackDrop &write, EditDelta *out,
@@ -285,7 +281,7 @@ EditData drop_the_controller_track_named(const EditData &old, const ControllerTr
         out->controller.keys_before = gone.keyframes.to_a_sequence();
     }
     const MotionValue next = the_motion_without_the_controller_track_named(model->motion(), write.name);
-    return with_a_model(old, slot, the_model_with(*model, next));
+    return old.with_the_model_at(slot, the_model_with(*model, next));
 }
 
 EditData write_the_motion(const EditData &old, const MotionWrite &write, EditDelta *out, std::string *problem) {
@@ -304,7 +300,7 @@ EditData write_the_motion(const EditData &old, const MotionWrite &write, EditDel
     const ModelRecord record(model->record().source_path(), model->record().reference(), write.motion_source,
                              model->record().unknown());
     const ModelValue landed(model->model_identity(), model->static_half(), write.motion, model->graph(), record);
-    return with_a_model(old, slot, landed);
+    return old.with_the_model_at(slot, std::move(landed));
 }
 
 EditData write_the_model_static(const EditData &old, const StaticWrite &write, EditDelta *out, std::string *problem) {
@@ -316,7 +312,7 @@ EditData write_the_model_static(const EditData &old, const StaticWrite &write, E
         *out = EditDelta{};
     const StaticValue static_half(write.transform);
     const ModelValue landed(model->model_identity(), static_half, model->motion(), model->graph(), model->record());
-    return with_a_model(old, slot, landed);
+    return old.with_the_model_at(slot, std::move(landed));
 }
 
 EditData write_the_graph(const EditData &old, const GraphWrite &write, EditDelta *out, std::string *problem) {
@@ -338,7 +334,7 @@ EditData write_the_graph(const EditData &old, const GraphWrite &write, EditDelta
         out->graph_image.graph_after = after.text();
     }
     const ModelValue landed(model->model_identity(), model->static_half(), model->motion(), after, model->record());
-    return with_a_model(old, slot, landed);
+    return old.with_the_model_at(slot, std::move(landed));
 }
 
 EditData write_the_profile(const EditData &old, const PhysicsProfile &profile, EditDelta *out) {

@@ -12,6 +12,9 @@ class Sha256 {
 
     void update(const void *data, std::size_t size);
 
+    //   The digest as the 32 bytes it is: a reader that wants bytes never goes through the text form, and the text
+    //   form is written from these bytes.
+    void digest(std::uint8_t *out);
     std::string hex_digest();
 
   private:

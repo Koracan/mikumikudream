@@ -6,18 +6,6 @@
 
 namespace mmdm {
 
-namespace {
-
-int hex_digit(char c) {
-    if (c >= '0' && c <= '9')
-        return c - '0';
-    if (c >= 'a' && c <= 'f')
-        return c - 'a' + 10;
-    return -1;
-}
-
-}
-
 bool Identity::empty() const {
     for (std::uint8_t byte : bytes) {
         if (byte != 0)
@@ -90,6 +78,13 @@ void CanonicalBytes::text(const std::string &value) {
     close_the_run(at);
 }
 
+void CanonicalBytes::text(const char *value, std::size_t size) {
+    const std::size_t at = open_a_run();
+    if (size != 0)
+        bytes_.append(value, size);
+    close_the_run(at);
+}
+
 void CanonicalBytes::bytes(const std::vector<std::uint8_t> &value) {
     const std::size_t at = open_a_run();
     if (!value.empty())
@@ -116,8 +111,10 @@ void CanonicalBytes::identity(const Identity &value) {
 
 Identity merkle_identity(const char *label, const Identity *children, std::size_t child_count,
                          const std::string &payload) {
+    const std::size_t label_size = label == nullptr ? 0 : std::strlen(label);
     CanonicalBytes head;
-    head.text(std::string(label == nullptr ? "" : label));
+    head.reserve(8 + label_size + 8 + child_count * 32);
+    head.text(label == nullptr ? "" : label, label_size);
     head.size(child_count);
     for (std::size_t i = 0; i < child_count; i++)
         head.identity(children[i]);
@@ -126,11 +123,9 @@ Identity merkle_identity(const char *label, const Identity *children, std::size_
     hash.update(head.value().data(), head.value().size());
     if (!payload.empty())
         hash.update(payload.data(), payload.size());
-    const std::string hex = hash.hex_digest();
 
     Identity out;
-    for (std::size_t i = 0; i < out.bytes.size(); i++)
-        out.bytes[i] = static_cast<std::uint8_t>((hex_digit(hex[i * 2]) << 4) | hex_digit(hex[i * 2 + 1]));
+    hash.digest(out.bytes.data());
     return out;
 }
 
