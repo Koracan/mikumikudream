@@ -56,11 +56,13 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentKeyMap {
     //   whatever the track holds. A frame before the track's first has no record at or before it.
     KeyNeighbourhoodOf<T> neighbourhood_of(FrameIndex frame) const;
 
-    //   The first and the last frame this map carries, found by walking the leftmost / rightmost non-empty subtree
-    //   (at most seven levels, whatever the track holds -- never a walk over the keys). A map with no key answers
-    //   with nothing, not with a frame that could be one.
+    //   The first frame this map carries, found by walking the leftmost non-empty subtree (at most seven levels,
+    //   whatever the track holds -- never a walk over the keys). A map with no key answers with nothing, not with a
+    //   frame that could be one.
     std::optional<FrameIndex> the_first_frame() const;
-    std::optional<FrameIndex> the_last_frame() const;
+    //   The last frame it carries: a cell this map keeps beside its size, moved by the one write and the one erase
+    //   below, so a reader answers without walking the track at all.
+    std::optional<FrameIndex> the_last_frame() const { return last_frame_; }
 
     //   One write puts one record at that frame: whatever the frame carried becomes this record.
     PersistentKeyMap set(FrameIndex frame, const T &value) const;
@@ -93,8 +95,17 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentKeyMap {
         std::array<std::shared_ptr<const Node>, kKeyMapBranching> children;
     };
 
-    PersistentKeyMap(std::shared_ptr<const Node> root, std::size_t size) : root_(std::move(root)), size_(size) {}
+    PersistentKeyMap(std::shared_ptr<const Node> root, std::size_t size, std::optional<FrameIndex> last_frame)
+        : root_(std::move(root)), size_(size), last_frame_(last_frame) {}
 
+    //   What the cell holds after one write: this frame when it is past the last one, the old answer otherwise. Past
+    //   is the frame's own path order, not its sign, so a frame the path sorts high counts even when it is negative:
+    //   the cell has to answer what a walk down the rightmost subtree answers.
+    static std::optional<FrameIndex> the_last_after_writing(const std::optional<FrameIndex> &last, FrameIndex frame) {
+        return !last.has_value() || static_cast<std::uint32_t>(frame) > static_cast<std::uint32_t>(*last)
+                   ? std::optional<FrameIndex>(frame)
+                   : last;
+    }
     static std::size_t slot_of(FrameIndex frame, std::size_t level) {
         return (static_cast<std::uint32_t>(frame) >> (kKeyMapShift * level)) & (kKeyMapBranching - 1);
     }
@@ -117,6 +128,7 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentKeyMap {
 
     std::shared_ptr<const Node> root_;
     std::size_t size_ = 0;
+    std::optional<FrameIndex> last_frame_;
 };
 
 template <class T, class Bytes> const Identity &PersistentKeyMap<T, Bytes>::identity() const {
@@ -376,11 +388,6 @@ template <class T, class Bytes> std::optional<FrameIndex> PersistentKeyMap<T, By
     return first == nullptr ? std::nullopt : std::optional<FrameIndex>(first->frame);
 }
 
-template <class T, class Bytes> std::optional<FrameIndex> PersistentKeyMap<T, Bytes>::the_last_frame() const {
-    const T *last = the_last_in(root_, kKeyMapLevels - 1);
-    return last == nullptr ? std::nullopt : std::optional<FrameIndex>(last->frame);
-}
-
 template <class T, class Bytes>
 KeyNeighbourhoodOf<T> PersistentKeyMap<T, Bytes>::neighbourhood_of(FrameIndex frame) const {
     KeyNeighbourhoodOf<T> out;
@@ -399,7 +406,8 @@ PersistentKeyMap<T, Bytes> PersistentKeyMap<T, Bytes>::set(FrameIndex frame, con
     const std::vector<T> one(1, value);
     std::ptrdiff_t delta = 0;
     std::shared_ptr<const Node> root = set_in(root_, kKeyMapLevels - 1, frame, one, &delta);
-    return PersistentKeyMap(std::move(root), static_cast<std::size_t>(static_cast<std::ptrdiff_t>(size_) + delta));
+    return PersistentKeyMap(std::move(root), static_cast<std::size_t>(static_cast<std::ptrdiff_t>(size_) + delta),
+                            the_last_after_writing(last_frame_, frame));
 }
 
 template <class T, class Bytes>
@@ -410,7 +418,12 @@ PersistentKeyMap<T, Bytes> PersistentKeyMap<T, Bytes>::erase(FrameIndex frame, s
         *removed = gone;
     if (gone == 0)
         return *this;
-    return PersistentKeyMap(std::move(root), size_ - gone);
+    std::optional<FrameIndex> last_frame = last_frame_;
+    if (last_frame.has_value() && *last_frame == frame) {
+        const T *last = the_last_in(root, kKeyMapLevels - 1);
+        last_frame = last == nullptr ? std::nullopt : std::optional<FrameIndex>(last->frame);
+    }
+    return PersistentKeyMap(std::move(root), size_ - gone, last_frame);
 }
 
 template <class T, class Bytes>
@@ -503,7 +516,8 @@ PersistentKeyMap<T, Bytes> PersistentKeyMap<T, Bytes>::from_a_sequence(std::vect
         std::ptrdiff_t delta = 0;
         std::shared_ptr<const Node> root = set_in(map.root_, kKeyMapLevels - 1, values[at].frame, group, &delta);
         map =
-            PersistentKeyMap(std::move(root), static_cast<std::size_t>(static_cast<std::ptrdiff_t>(map.size_) + delta));
+            PersistentKeyMap(std::move(root), static_cast<std::size_t>(static_cast<std::ptrdiff_t>(map.size_) + delta),
+                             the_last_after_writing(map.last_frame_, values[at].frame));
         at = end;
     }
     return map;
