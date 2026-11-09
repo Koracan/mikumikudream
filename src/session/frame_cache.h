@@ -66,6 +66,8 @@ class FrameCache {
   public:
     const FrameCacheEntry *find(FrameIndex frame) const;
     void remember(FrameCacheEntry entry);
+    //   一条答案自己那一半被判掉：只丢这一条，别的条目与它们记着的字节一格不动。
+    void forget(FrameIndex frame);
     void clear();
     std::size_t size() const { return entries_.size(); }
     bool empty() const { return entries_.empty(); }

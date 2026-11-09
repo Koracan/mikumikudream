@@ -3,25 +3,15 @@
 
 #include "core/physics_stepper.h"
 #include "eval/motion_edit.h"
-#include "eval/vmd_draft.h"
+#include "eval/ik_constraint_graph.h"
+#include "physics/physics_inputs.h"
+#include "physics/physics_bone_set.h"
+#include "physics/physics_stepper_factory.h"
 #include "session/digest_sources.h"
 #include "session/phase_ledger.h"
-#include "io/json_writer.h"
-#include "io/nanoem_support.h"
-#include "io/pmx_reader.h"
-#include "io/vmd_reader.h"
-#include "physics/physics_inputs.h"
-#include "core/physics_profile.h"
-#include "physics/physics_stepper_factory.h"
-#include "report/manifest.h"
-#include "report/digest.h"
 
-#include <algorithm>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <filesystem>
-#include <fstream>
 #include <string>
 #include <vector>
 
@@ -52,63 +42,15 @@ std::string world_rebuild_reason_text(WorldRebuildReason reason) {
     switch (reason) {
     case WorldRebuildReason::NoSnapshot:
         return std::string("no-snapshot");
-    case WorldRebuildReason::SnapshotMismatch:
-        return std::string("snapshot-mismatch");
     case WorldRebuildReason::InputsChanged:
-        return std::string("world-inputs-changed");
-    case WorldRebuildReason::SameFrameRerun:
-        return std::string("same-frame-rerun");
+        return std::string("world-key-changed");
     case WorldRebuildReason::None:
         break;
     }
     return std::string(kWorldRebuildReasonNone);
 }
 
-namespace {
-
-//   The same-frame rerun belongs to the export preview: only a preview that rebuilds the world from the start
-//   frame has to discard a frame it already ran, while the real-time preview carries its world forward.
-bool the_same_frame_rerun_is_the_export_previews(WorldStartPoint start) { return start == WorldStartPoint::StartFrame; }
-
-}
-
 ExportWorldPolicy::ExportWorldPolicy(WorldStartPoint start) : start_(start) {}
-
-WorldRebuildReason ExportWorldPolicy::rebuild_reason(const PhysicsStepper &stepper, FrameIndex target,
-                                                     const WantedWorldInputs &wanted, bool *tail_rejected) const {
-    if (tail_rejected != nullptr && *tail_rejected) {
-        *tail_rejected = false;
-        return WorldRebuildReason::SnapshotMismatch;
-    }
-    const PhysicsWorldReadings readings = stepper.readings();
-    if (readings.world_frame < 0)
-        return WorldRebuildReason::None;
-    WorldRebuildReason reason = WorldRebuildReason::None;
-    if (wanted.digest != readings.built_inputs_digest) {
-        reason = WorldRebuildReason::InputsChanged;
-    } else if (starts_over() && target < readings.world_frame) {
-        reason = stepper.can_rewind_to(target) ? WorldRebuildReason::None : WorldRebuildReason::NoSnapshot;
-    } else if (the_same_frame_rerun_is_the_export_previews(start_) && target == readings.world_frame &&
-               readings.steps != readings.steps_at_frame_begin) {
-        reason = WorldRebuildReason::SameFrameRerun;
-    }
-    return reason;
-}
-
-WorldRebuildReason ExportWorldPolicy::apply(PhysicsStepper &stepper, FrameIndex target, const WantedWorldInputs &wanted,
-                                            bool *tail_rejected) {
-    const WorldRebuildReason reason = rebuild_reason(stepper, target, wanted, tail_rejected);
-    if (reason == WorldRebuildReason::None)
-        return reason;
-    const PhysicsWorldReadings before = stepper.readings();
-    PhysicsWorldRebuildNote note;
-    note.previous_frame = before.world_frame;
-    note.previous_inputs_digest = before.built_inputs_digest;
-    note.wanted_inputs_digest = wanted.digest;
-    note.wanted_gravity = wanted.gravity;
-    stepper.request_rebuild(target, note);
-    return reason;
-}
 
 void TimelineSession::apply_world_input_injection(FrameIndex frame) {
     if (inject_world_input_frame_ < 0 || frame != inject_world_input_frame_)
@@ -126,12 +68,13 @@ void TimelineSession::apply_world_input_injection(FrameIndex frame) {
     } else {
         return;
     }
-    owned_stepper_->inject_world_inputs(swap);
+    if (the_world() != nullptr)
+        the_world()->inject_world_inputs(swap);
     log_.push_back("[WARN] timeline: $MMDM_TIMELINE_WORLD_INPUT_FROM_ENV=" + inject_world_input_mode_ +
                    " is set at frame " + std::to_string(frame) +
                    ": the world input of this session comes from the environment, so ONE world input is changed"
-                   " on purpose and the export policy must see a different world-input watermark and rebuild the"
-                   " world (a simulation of an outside world, not a normal path).");
+                   " on purpose and the world key must see a different input digest and rebuild the world (a"
+                   " simulation of an outside world, not a normal path).");
 }
 
 SeedPreroll seed_preroll_for(WorldStartPoint start, const PhysicsProfile &profile) {
@@ -144,17 +87,18 @@ SeedPreroll seed_preroll_for(WorldStartPoint start, const PhysicsProfile &profil
 }
 
 void TimelineSession::apply_seed_preroll() {
-    if (owned_stepper_ == nullptr)
+    if (the_world() == nullptr)
         return;
     const SeedPreroll seed = seed_preroll_for(world_policy_.start(), world_profile_);
-    owned_stepper_->set_seed_preroll(seed.blend_steps, seed.hold_steps);
+    the_world()->set_seed_preroll(seed.blend_steps, seed.hold_steps);
     apply_world_snapshots();
 }
 
+//   快照环只服务导出预览：实时预览不保留现场。
 void TimelineSession::apply_world_snapshots() {
-    if (owned_stepper_ == nullptr)
+    if (the_world() == nullptr)
         return;
-    owned_stepper_->set_world_snapshots(request_.world_snapshots && world_policy_.starts_over());
+    the_world()->set_world_snapshots(request_.world_snapshots && world_policy_.starts_over());
 }
 
 WantedWorldInputs TimelineSession::wanted_world_inputs() const {
@@ -163,41 +107,123 @@ WantedWorldInputs TimelineSession::wanted_world_inputs() const {
     seeded.preroll.blend_steps = seed.blend_steps;
     seeded.preroll.hold_steps = seed.hold_steps;
     const ResolvedPhysicsInputs inputs = resolve_physics_inputs(seeded, request_.substeps, edit_.project().gravity());
-    return WantedWorldInputs{physics_world_digest(inputs, physics_model_sources_of(edit_, assets_)), inputs.gravity};
+    std::uint64_t digest = physics_world_digest(inputs, physics_model_sources_of(edit_, assets_));
+    //   种子是这一份世界路径的头一格：从哪一帧种下去、按哪一条预览起手，都是它的输入。它说的不是位置。
+    digest = digest_mix_u64(digest, static_cast<std::uint64_t>(request_.start_frame));
+    digest = digest_mix_text(digest, world_start_point_text(world_policy_.start()));
+    return WantedWorldInputs{digest, inputs.gravity};
+}
+
+//   物理骨集：读的时候算，按"约束图叶加物理叶"的哈希备忘。写门不付这笔账。
+const PhysicsBoneSet &TimelineSession::the_physical_bone_set() const {
+    const std::vector<PhysicsModelSource> models = physics_model_sources_of(edit_, assets_);
+    std::vector<Identity> graph_leaves(edit_.models());
+    std::vector<PhysicsGraphSource> graphs(edit_.models());
+    for (std::size_t model = 0; model < edit_.models(); model++) {
+        const GraphValue *graph = edit_.graph_of(model);
+        const bool present = graph != nullptr && graph->present();
+        graph_leaves[model] = present ? graph->identity() : Identity{};
+        if (!present)
+            continue;
+        const IkConstraintGraph *parsed = the_document_graph(model);
+        if (parsed == nullptr)
+            continue;
+        for (const IkConstraint &constraint : parsed->constraints) {
+            for (const IkConstraintLink &link : constraint.links) {
+                if (!link.bone_name.empty())
+                    graphs[model].writes.push_back(link.bone_name);
+            }
+            if (!constraint.end_name.empty())
+                graphs[model].reads.push_back(constraint.end_name);
+            if (!constraint.goal_bone_name.empty())
+                graphs[model].reads.push_back(constraint.goal_bone_name);
+            if (!constraint.pole_controller.empty()) {
+                graphs[model].reads.push_back(constraint.pole_controller);
+                graphs[model].controllers.push_back(constraint.pole_controller);
+            }
+            const std::string controller = ik_constraint_controller_name(constraint);
+            if (!controller.empty())
+                graphs[model].controllers.push_back(controller);
+        }
+    }
+    const Identity key = the_physics_bone_set_key(models, graph_leaves);
+    for (const std::pair<Identity, PhysicsBoneSet> &held : derived_.physical_bone_sets) {
+        if (held.first == key)
+            return held.second;
+    }
+    if (derived_.physical_bone_sets.size() >= 4)
+        derived_.physical_bone_sets.erase(derived_.physical_bone_sets.begin());
+    derived_.physical_bone_sets.emplace_back(key, physics_bone_set_of(models, graphs));
+    return derived_.physical_bone_sets.back().second;
+}
+
+WorldKey TimelineSession::wanted_world_key() const {
+    WorldKey key;
+    key.inputs = wanted_world_inputs().digest;
+    key.evaluation = the_evaluation_the_world_reads(edit_, the_physical_bone_set());
+    return key;
+}
+
+bool TimelineSession::the_world_holds_the_wanted_key() const {
+    return the_world() != nullptr && derived_.world.built_on == wanted_world_key();
+}
+
+bool TimelineSession::the_world_results_are_old() const {
+    PhysicsStepper *world = the_world();
+    if (world == nullptr || !world->readings().has_world)
+        return false;
+    return !the_world_holds_the_wanted_key();
 }
 
 PhysicsWorldReadings TimelineSession::world_readings() const {
-    return owned_stepper_ != nullptr ? owned_stepper_->readings() : PhysicsWorldReadings{};
+    return the_world() != nullptr ? the_world()->readings() : PhysicsWorldReadings{};
 }
 
 PhysicsReportBuilds TimelineSession::physics_report_builds() const {
-    return owned_stepper_ != nullptr ? owned_stepper_->report_builds() : PhysicsReportBuilds{};
+    return the_world() != nullptr ? the_world()->report_builds() : PhysicsReportBuilds{};
 }
 
 PhysicsSnapshotReadings TimelineSession::snapshot_readings() const {
-    return owned_stepper_ != nullptr ? owned_stepper_->snapshot_readings() : PhysicsSnapshotReadings{};
+    return the_world() != nullptr ? the_world()->snapshot_readings() : PhysicsSnapshotReadings{};
 }
 
-bool TimelineSession::the_edit_at_hand_reaches_the_world() {
-    const PhysicsEditTouch touch = the_edit_being_refreshed_;
-    the_edit_being_refreshed_ = PhysicsEditTouch{};
-    //   With physics off there is no stepper to ask: the touch still says whether this edit moved the scene's camera
-    //   track, which drives no bone, or something a pose is made of.
-    if (owned_stepper_ == nullptr)
-        return !touch.scene_camera;
-    return owned_stepper_->does_this_edit_reach_the_world(physics_model_sources_of(edit_, assets_), poses_, touch,
-                                                          static_cast<FrameIndex>(world_frame_));
-}
-
+//   世界的唯一重建点：两把键相不相等。键变了就重建，键没变就不动 —— 判词不读任何位置，也不读"谁在什么时候
+//   写过一笔"。重建要往哪一帧种下去是它自己的路径，不是它的键。
 WorldRebuildReason TimelineSession::advance_world_policy(FrameIndex seed_frame) {
-    if (owned_stepper_ == nullptr)
+    PhysicsStepper *world = the_world();
+    if (world == nullptr)
         return WorldRebuildReason::None;
     apply_world_input_injection(seed_frame);
     apply_seed_preroll();
-    const WorldRebuildReason reason =
-        world_policy_.apply(*owned_stepper_, seed_frame, wanted_world_inputs(), &derived_.readings.the_world_tail_was_rejected);
-    if (reason != WorldRebuildReason::None)
-        derived_.world_rebuild.rebuild_requests++;
+    apply_world_snapshots();
+    const WorldKey wanted = wanted_world_key();
+    const PhysicsWorldReadings readings = world->readings();
+    WorldRebuildReason reason = WorldRebuildReason::None;
+    if (readings.world_frame >= 0 && world_starts_over() && seed_frame < readings.world_frame &&
+        !world->can_rewind_to(seed_frame)) {
+        //   导出预览往回走到一棵够不着的快照之前：这一份世界的历史没有它要的那一格，从种子那一帧重跑。
+        reason = WorldRebuildReason::NoSnapshot;
+    } else if (derived_.world.built_on != wanted) {
+        //   实时预览不保留现场：世界读的是姿态通道，所以键里求值那一半跟着手上这把换，不为一笔编辑重跑历史。
+        //   输入那一半不能这么换 —— 它答的是"这是哪一个世界"（装着哪些模型也在里面）：换掉它就等于让一份建在
+        //   还没有模型那一刻的世界接着走，此后没有任何一拍写得回骨头。
+        if (world_starts_over() || derived_.world.built_on.inputs != wanted.inputs) {
+            reason = WorldRebuildReason::InputsChanged;
+        } else {
+            derived_.world.built_on = wanted;
+        }
+    }
+    if (reason == WorldRebuildReason::None)
+        return reason;
+    const WantedWorldInputs inputs = wanted_world_inputs();
+    PhysicsWorldRebuildNote note;
+    note.previous_frame = readings.world_frame;
+    note.previous_inputs_digest = readings.built_inputs_digest;
+    note.wanted_inputs_digest = inputs.digest;
+    note.wanted_gravity = inputs.gravity;
+    world->request_rebuild(seed_frame, note);
+    derived_.world.built_on = wanted;
+    derived_.world_ledger.rebuilds++;
     return reason;
 }
 
@@ -215,50 +241,44 @@ PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
         return readings;
     }
     readings.frame = frame;
-    readings.has_world = owned_stepper_ != nullptr;
-    readings.world_existed_before = world_frame_ >= 0;
-    readings.world_frame_before = world_frame_;
+    readings.has_world = the_world() != nullptr;
+    readings.world_existed_before = the_world() != nullptr && world_readings().has_world;
+    readings.world_frame_before = world_readings().world_frame;
     readings.evaluations_before = evaluations_;
-    readings.rewinds_before = derived_.world_rebuild.rewinds;
-    const long long requests_before = derived_.world_rebuild.rebuild_requests;
-    if (owned_stepper_ != nullptr)
-        readings.steps_before = owned_stepper_->readings().steps;
+    readings.rewinds_before = derived_.world_ledger.snapshot_restores;
+    const long long requests_before = derived_.world_ledger.rebuilds;
+    readings.steps_before = world_readings().steps;
 
     world_policy_ = ExportWorldPolicy(point);
     meta_.world_start = world_start_point_text(point);
     derived_.records.clear();
-    replay_watermarks_.clear();
-
-    if (point == WorldStartPoint::StartFrame) {
-        derived_.frames.clear();
-        world_frame_ = -1;
-        world_results_stale_ = false;
-        const TimelineFrameSample &sample = go_to(frame);
-        if (!last_error_.empty()) {
-            readings.problem = last_error_;
-            return readings;
-        }
-        readings.replayed = true;
-        readings.replay_from = static_cast<FrameIndex>(request_.start_frame);
-        readings.replay_to = frame;
-        readings.rebuild_reason = sample.world_rebuild_reason;
+    //   预览起点是这一份世界那把键的一段：换一条预览，键就换了，世界在下一次读的时候自己重建。这一句不替它
+    //   清任何东西，也不搬任何位置。
+    apply_seed_preroll();
+    derived_.frames.clear();
+    const TimelineFrameSample &sample = go_to(frame);
+    if (!last_error_.empty()) {
+        readings.problem = last_error_;
+        return readings;
     }
+    readings.replayed = sample.world_replayed > 0;
+    readings.replay_from = sample.world_restored_frame >= 0 ? sample.world_restored_frame + 1
+                                                            : static_cast<FrameIndex>(request_.start_frame);
+    readings.replay_to = frame;
+    readings.rebuild_reason = sample.world_rebuild_reason;
 
-    readings.world_frame_after = world_frame_;
+    readings.world_frame_after = world_readings().world_frame;
     readings.evaluations_after = evaluations_;
-    readings.rewinds_after = derived_.world_rebuild.rewinds;
-    readings.rebuild_requests = derived_.world_rebuild.rebuild_requests - requests_before;
+    readings.rewinds_after = derived_.world_ledger.snapshot_restores;
+    readings.rebuild_requests = derived_.world_ledger.rebuilds - requests_before;
     readings.rebuilt = readings.rebuild_requests > 0;
-    if (owned_stepper_ != nullptr)
-        readings.steps_after = owned_stepper_->readings().steps;
+    readings.steps_after = world_readings().steps;
     readings.ok = true;
     readings.text =
         std::string(point == WorldStartPoint::StartFrame
-                        ? "the world was REBUILT synchronously and ran continuously from the start frame " +
-                              std::to_string(request_.start_frame) + " to frame " + std::to_string(frame) +
-                              " (the pre-roll is part of that world's seed)"
-                        : "the world was KEPT (it carries the state it has: nothing was reseeded, nothing was"
-                          " replayed, the world frame did not move)") +
+                        ? "the world starts over from the start frame; it is rebuilt by its key on the next read"
+                        : "the world is seeded at the frame the session stands on; it is rebuilt by its key on the"
+                          " next read") +
         " | world_rebuilt=" + (readings.rebuilt ? "1" : "0") +
         " rebuild_requests=" + std::to_string(readings.rebuild_requests) +
         " rebuild_reason=" + readings.rebuild_reason + " replayed=" +
@@ -267,8 +287,7 @@ PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
         " world_frame=" + std::to_string(readings.world_frame_before) + "->" +
         std::to_string(readings.world_frame_after) + " stepper_steps=" + std::to_string(readings.steps_before) + "->" +
         std::to_string(readings.steps_after) + " evaluations=" + std::to_string(readings.evaluations_before) + "->" +
-        std::to_string(readings.evaluations_after) + " rewinds=" + std::to_string(readings.rewinds_before) + "->" +
-        std::to_string(readings.rewinds_after) + " has_world=" + (readings.has_world ? "1" : "0") +
+        std::to_string(readings.evaluations_after) + " has_world=" + (readings.has_world ? "1" : "0") +
         " world_start=" + readings.to;
     log_.push_back("[INFO] timeline: preview switch (world start " + readings.from + " -> " + readings.to +
                    "): " + readings.text);
@@ -281,7 +300,8 @@ PhysicsResetReadings TimelineSession::reset_physics() {
         readings.problem = "[FAIL] timeline: this timeline session was never opened - there is no physics to reset";
         return readings;
     }
-    if (owned_stepper_ == nullptr) {
+    PhysicsStepper *world = the_world();
+    if (world == nullptr) {
         readings.problem = "this session has no physics world at all (profile 'none' -> an empty stepper):"
                            " there is nothing to reseed. Nothing was done.";
         return readings;
@@ -292,22 +312,23 @@ PhysicsResetReadings TimelineSession::reset_physics() {
         return readings;
     }
     readings.frame = frame;
-    readings.world_frame_before = world_frame_;
+    readings.world_frame_before = world_readings().world_frame;
     readings.evaluations_before = evaluations_;
-    readings.steps_before = owned_stepper_->readings().steps;
+    readings.steps_before = world_readings().steps;
 
     apply_seed_preroll();
 
-    const PhysicsWorldReadings before = owned_stepper_->readings();
+    const PhysicsWorldReadings before = world->readings();
     PhysicsWorldRebuildNote note;
     note.previous_frame = before.world_frame;
     note.previous_inputs_digest = before.built_inputs_digest;
     const WantedWorldInputs wanted = wanted_world_inputs();
     note.wanted_inputs_digest = wanted.digest;
     note.wanted_gravity = wanted.gravity;
-    owned_stepper_->request_rebuild(frame, note);
+    world->request_rebuild(frame, note);
     readings.requests = true;
-    derived_.world_rebuild.rebuild_requests++;
+    derived_.world.built_on = wanted_world_key();
+    derived_.world_ledger.rebuilds++;
     readings.rebuild_requests = 1;
 
     {
@@ -318,14 +339,11 @@ PhysicsResetReadings TimelineSession::reset_physics() {
         the_resident_state_holds_this_version();
         the_channel_is_behind_the_picture_ = false;
     }
-    world_frame_ = static_cast<int>(frame);
-    world_results_stale_ = false;
     derived_.records.clear();
-    replay_watermarks_.clear();
-    readings.world_frame_after = world_frame_;
+    readings.world_frame_after = world_readings().world_frame;
     readings.evaluations_after = evaluations_;
-    readings.requests_total = derived_.world_rebuild.rebuild_requests;
-    readings.steps_after = owned_stepper_->readings().steps;
+    readings.requests_total = derived_.world_ledger.rebuilds;
+    readings.steps_after = world_readings().steps;
     readings.ok = true;
     readings.text =
         "the world was DISCARDED and reseeded at frame " + std::to_string(frame) +
@@ -342,7 +360,8 @@ PhysicsResetReadings TimelineSession::reset_physics() {
 }
 
 bool TimelineSession::world_stands_on_the_cursor() const {
-    return owned_stepper_ != nullptr && world_frame_ >= 0 && world_frame_ == display_frame_ && !world_results_stale_;
+    return the_world() != nullptr && world_readings().world_frame >= 0 &&
+           world_readings().world_frame == display_frame_ && the_world_holds_the_wanted_key();
 }
 
 TimelineSession::SameFrameConditions TimelineSession::same_frame_conditions(FrameIndex frame) const {
@@ -385,12 +404,15 @@ std::vector<char> TimelineSession::the_models_whose_pose_moved(FrameIndex frame)
 bool TimelineSession::continue_the_world_one_beat() {
     if (!world_stands_on_the_cursor()) {
         //   一拍是"在游标上走一拍"：世界不在游标上时先把它带到游标（走移动游标那一条唯一的路），再走这一拍；
-        //   否则钟照响、画面不动，而这一格没有判词说得出口。
+        //   否则钟照响、画面不动，而这一格没有判词说得出口。缓存答得起这一帧不等于世界走到了这里：这一拍要
+        //   的世界就站在游标上，所以先把键让开一格，让它非重建/重放不可。
+        if (the_world() != nullptr && world_readings().world_frame != static_cast<FrameIndex>(display_frame_))
+            derived_.world.built_on = WorldKey{};
         go_to(static_cast<FrameIndex>(display_frame_));
         if (!last_error_.empty() || !world_stands_on_the_cursor())
             return false;
     }
-    const FrameIndex frame = static_cast<FrameIndex>(world_frame_);
+    const FrameIndex frame = static_cast<FrameIndex>(display_frame_);
     bool advanced = false;
     {
         PhaseTimer timer(Phase::RealTimeWorldAdvance);
@@ -399,14 +421,12 @@ bool TimelineSession::continue_the_world_one_beat() {
             evaluator_->publish_the_pose_the_world_reads(evaluation_model_sources_of(edit_, assets_), poses_);
             the_channel_is_behind_the_picture_ = false;
         }
-        //   帧号没动、姿态动过的那一拍（拖动、数值输入）：世界按姿态通道里此刻的那一份摆锚，再推这一拍的子步。
         const std::vector<PhysicsModelSource> models = physics_model_sources_of(edit_, assets_);
-        owned_stepper_->place_the_anchors(models, poses_);
-        owned_stepper_->continue_substeps(models, poses_, meta_.substeps, meta_.step_seconds);
-        advanced = owned_stepper_->last_frame_advanced();
+        the_world()->place_the_anchors(models, poses_);
+        the_world()->continue_substeps(models, poses_, meta_.substeps, meta_.step_seconds);
+        derived_.world_ledger.substeps += meta_.substeps > 0 ? meta_.substeps : 1;
+        advanced = the_world()->last_frame_advanced();
         if (advanced) {
-            //   The fast path runs the trip after the physics write-back on the state the last
-            //   evaluation left; the whole trip re-samples the motion and runs the FK pass again.
             const bool fast =
                 same_frame_conditions(frame).all_hold() &&
                 evaluator_->republish_the_physics_pass(evaluation_model_sources_of(edit_, assets_), poses_);
@@ -416,106 +436,98 @@ bool TimelineSession::continue_the_world_one_beat() {
                 the_resident_state_holds_this_version();
             }
             run_the_ik_half(frame);
-            world_results_stale_ = false;
         }
     }
     return advanced;
 }
 
-Identity the_projection_the_world_reads(const EditData &edit) {
-    const Identity leaves[4] = {edit.model_slots().identity(), edit.order().identity(), edit.profile_identity(),
-                                edit.project().identity()};
-    return merkle_identity("session.world-projection", leaves, 4, std::string());
-}
-
-bool TimelineSession::world_results_are_stale() const {
-    //   世界写过一回的那一帧，只有在它写的是手上这份值的投影时还算答案：投影动了（哪怕只是一根带刚体的骨）
-    //   这一问就是"陈旧"，没有人需要在写完时替它标一笔。
-    return world_results_stale_ ||
-           (world_frame_ >= 0 && world_projection_ != the_projection_the_world_reads(edit_));
-}
-
 bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample) {
     const FrameIndex start = static_cast<FrameIndex>(request_.start_frame);
-    const FrameIndex phys_before = static_cast<FrameIndex>(world_frame_);
+    PhysicsStepper *world = the_world();
+    const FrameIndex world_frame = world_readings().world_frame;
+    //   没有世界时，"这一帧的姿态算过了没有"由求值器驻留的那一帧回答：它是这一份会话里唯一算过姿态的地方。
+    const FrameIndex here =
+        world != nullptr ? world_frame : (evaluator_ != nullptr ? evaluator_->resident_frame() : -1);
+    const FrameIndex phys_before = world_frame;
     const bool starts_over = world_starts_over();
     FrameIndex from = start;
     FrameIndex restored = -1;
-    if (world_frame_ == -1) {
+    if (here < 0) {
         from = start;
-    } else if (target > world_frame_) {
-        from = static_cast<FrameIndex>(world_frame_ + 1);
-    } else if (target == world_frame_) {
+    } else if (world != nullptr && starts_over && the_world_results_are_old()) {
+        //   导出预览：世界建的不是手边这把键，它这一份路径就不是从种子那一帧跑过来的，要整段重跑。
+        from = start;
+    } else if (target > here) {
+        from = static_cast<FrameIndex>(here + 1);
+    } else if (target == here) {
         from = target;
-    } else if (starts_over) {
+    } else if (starts_over && world != nullptr) {
         from = put_the_world_back(target, &restored);
     } else {
         from = target;
     }
-    //   世界站在这一帧、结果也不陈旧，这一问的答案就还是这一帧的字节 —— 但只有当驻留的那一份求值就是手上
-    //   这份值算出来的。键是值的身份：写完马上读，帧号没动而驻留的那一份还是上一份值的样子，于是这里不答，
-    //   下面那条重放把这一帧重新算一遍（同一份值重算出来还是同一份字节）。
-    if (world_frame_ == target && !world_results_stale_ && resident_edit_identity_ == edit_.identity()) {
+    //   世界站在这一帧、它建的还是手边这把键、驻留的那一份求值也就是手上这份值算出来的：这一问的答案就是
+    //   它写过的那一份，世界一步都不走。
+    if (here == target && (world == nullptr || the_world_holds_the_wanted_key()) &&
+        resident_edit_identity_ == edit_.identity() && resident_gesture_version_ == gesture_version_) {
+        derived_.world_ledger.hit = true;
         if (sample != nullptr) {
             sample->phys_world_frame = phys_before;
-            sample->world_frame_after = static_cast<FrameIndex>(world_frame_);
+            sample->world_frame_after = world_readings().world_frame;
         }
         return true;
     }
+    //   世界站在这一帧、建的还是手边这把键，而驻留的那一份不是手上这份值的样子：这一帧就地再算一遍
+    //   （不推世界、不重放）。世界一步都不走。
+    if (world != nullptr && world_frame == target && the_world_holds_the_wanted_key() && republish_the_frame(target)) {
+        derived_.world_ledger.hit = true;
+        if (sample != nullptr) {
+            sample->phys_world_frame = phys_before;
+            sample->world_frame_after = world_readings().world_frame;
+            sample->frames.pose_sha256 = pose_watermark();
+            sample->physics_advanced = world != nullptr && world->last_frame_advanced();
+        }
+        return true;
+    }
+    const bool the_tail_came_from_a_snapshot = restored >= 0;
+    if (the_tail_came_from_a_snapshot)
+        derived_.world_ledger.snapshot_restores++;
     FrameIndex replayed_from = from;
     //   The models this seek reads do not move while it runs: the table is built once and every frame of the
     //   replay is handed the same read-only view of it.
     const std::vector<EvaluationModelSource> models = evaluation_model_sources_of(edit_, assets_);
-    for (int attempt = 0; attempt < 2; attempt++) {
-        FrameIndex mismatch = -1;
-        {
-            PhaseTimer timer(Phase::EvaluationReplay);
-            for (FrameIndex frame = replayed_from; frame <= target; frame++) {
-                const WorldRebuildReason rebuilt = advance_world_policy(frame);
-                if (rebuilt != WorldRebuildReason::None) {
-                    derived_.world_rebuild.rewinds++;
-                    log_.push_back("[INFO] timeline: the physics world was rebuilt at frame " + std::to_string(frame) +
-                                   " (" + world_rebuild_reason_text(rebuilt) + ")");
-                    if (sample != nullptr)
-                        sample->world_rebuild_reason = world_rebuild_reason_text(rebuilt);
-                    derived_.world_rebuild.from_a_snapshot = false;
-                }
-                evaluator_->evaluate(models, poses_, frame);
-                run_the_ik_half(frame);
-                evaluations_++;
-                the_resident_state_holds_this_version();
-                the_channel_is_behind_the_picture_ = false;
-                note_the_replayed_frame(frame, &mismatch);
+    FrameIndex mismatch = -1;
+    {
+        PhaseTimer timer(Phase::EvaluationReplay);
+        for (FrameIndex frame = replayed_from; frame <= target; frame++) {
+            const WorldRebuildReason rebuilt = advance_world_policy(frame);
+            if (rebuilt != WorldRebuildReason::None) {
+                log_.push_back("[INFO] timeline: the physics world was rebuilt at frame " + std::to_string(frame) +
+                               " (" + world_rebuild_reason_text(rebuilt) + ")");
+                if (sample != nullptr)
+                    sample->world_rebuild_reason = world_rebuild_reason_text(rebuilt);
             }
+            evaluator_->evaluate(models, poses_, frame);
+            run_the_ik_half(frame);
+            evaluations_++;
+            //   这一问向世界要了几拍：世界没建起来时要的是零。
+            derived_.world_ledger.substeps += world_readings().substeps > 0 ? world_readings().substeps : 0;
+            the_resident_state_holds_this_version();
+            the_channel_is_behind_the_picture_ = false;
+            note_the_replayed_frame(frame, the_tail_came_from_a_snapshot, &mismatch);
         }
-        if (mismatch < 0 || !derived_.world_rebuild.from_a_snapshot || attempt != 0)
-            break;
-        //   A frame this session had already computed came out of the snapshot path with other bytes: the world
-        //   cannot be put back on that snapshot exactly, so it is discarded and this seek is run again from the
-        //   start frame - once - rather than handing back a frame that is not the frame it names.
-        log_.push_back("[WARN] timeline: the world snapshot could not be put back exactly (frame " +
-                       std::to_string(mismatch) +
-                       " no longer carries the bytes it had the first time): the physics world is discarded and this"
-                       " seek is run again from the start frame (" +
-                       std::to_string(start) + "), once");
-        if (sample != nullptr)
-            sample->world_rebuild_reason = world_rebuild_reason_text(WorldRebuildReason::SnapshotMismatch);
-        derived_.readings.the_world_tail_was_rejected = true;
-        restored = -1;
-        replayed_from = start;
     }
-    const long long replayed =
-        restored >= 0 && target >= replayed_from ? static_cast<long long>(target - replayed_from) + 1 : 0;
-    derived_.world_rebuild.from_a_snapshot = restored >= 0;
-    derived_.world_rebuild.replayed_after_snapshot += replayed;
-    world_frame_ = target;
-    world_results_stale_ = false;
+    const long long replayed = the_tail_came_from_a_snapshot && target >= replayed_from
+                                   ? static_cast<long long>(target - replayed_from) + 1
+                                   : 0;
+    derived_.world_ledger.replayed_frames += replayed;
     if (sample != nullptr) {
         sample->phys_world_frame = phys_before;
-        sample->world_frame_after = static_cast<FrameIndex>(world_frame_);
+        sample->world_frame_after = world_readings().world_frame;
         sample->world_restored_frame = restored;
         sample->world_replayed = replayed;
-        sample->physics_advanced = owned_stepper_ != nullptr && owned_stepper_->last_frame_advanced();
+        sample->cache_mismatch = mismatch >= 0;
+        sample->physics_advanced = world != nullptr && world->last_frame_advanced();
     }
     return true;
 }

@@ -42,11 +42,12 @@ MOTION = os.path.join("assets", "fixtures", "single-joint-pendulum.vmd")
 REPLAY_PHASE = "evaluation_replay"
 CALLS_KEY = "calls"
 CURSOR_CELL = "frame"
-WORLD_CELL = "world_frame"
-STALE_CELL = "world_results_stale"
 
 READ_PHASES = "import mmdm" + chr(10) + "result = mmdm.invoke_operator('phases')['data']" + chr(10)
 READ_STATE = "import mmdm" + chr(10) + "result = mmdm.invoke_operator('state')['data']" + chr(10)
+#   世界那一格只剩诊断读数：这一次读是不是命中、世界走了几拍。位置不是任何读者说得出的格（票 05）。
+READ_DIAGNOSTICS = ("import mmdm" + chr(10)
+                    + "result = mmdm.invoke_operator('world_diagnostics')['data']" + chr(10))
 #   装配由门里那条装配的读数点名（视口批次摘要）；appearance 只答手里那一张，它自己不装。
 READ_APPEARANCE = ("import mmdm" + chr(10)
                    + "mmdm.invoke_operator('digest', scope='viewport_batch', frame=None, start_frame=None,"
@@ -101,7 +102,15 @@ class Host(object):
         answer = self.script(door_script(MODEL, MOTION))
         if answer.get("status") != "ok":
             raise AssertionError("the door did not run: %s" % fold(json.dumps(answer)))
+        self.script("mmdm.invoke_operator('switch_physics', on=True)['data']")
         self.script("mmdm.invoke_operator('set_preview', name='export')['data']")
+
+    def diagnostics(self):
+        answer = run_code(self.port.port, READ_DIAGNOSTICS)
+        if answer.get("status") != "ok":
+            raise AssertionError("the world diagnostics reading did not run: %s" % fold(answer.get("message")))
+        block = answer.get("result")
+        return block if isinstance(block, dict) else {}
 
     def phases(self):
         answer = run_code(self.port.port, READ_PHASES)
@@ -123,7 +132,7 @@ class Host(object):
         before = self.phases()
         answer = self.script("mmdm.invoke_operator('set_frame', frame=%d)['data']" % frame)
         return {"answer": answer, "state": self.state(), "replay": self.replay_since(before),
-                "target": frame}
+                "world": self.diagnostics(), "target": frame}
 
     def appearance(self):
         before = self.phases()
@@ -133,7 +142,7 @@ class Host(object):
         cells = answer.get("result")
         if not isinstance(cells, dict):
             raise AssertionError("the appearance reading carries no cells: %s" % fold(json.dumps(answer)))
-        return {"answer": answer, "cells": cells, "state": self.state(),
+        return {"answer": answer, "cells": cells, "state": self.state(), "world": self.diagnostics(),
                 "replay": self.replay_since(before)}
 
 
@@ -142,15 +151,11 @@ def batch_of(read):
 
 
 def world_of(read):
-    return (read.get("state") or {}).get(WORLD_CELL)
+    return (read.get("world") or {})
 
 
 def cursor_of(read):
     return (read.get("state") or {}).get(CURSOR_CELL)
-
-
-def stale_of(read):
-    return (read.get("state") or {}).get(STALE_CELL)
 
 
 class TheWorldStandsElsewhereTest(unittest.TestCase):
@@ -169,8 +174,8 @@ class TheWorldStandsElsewhereTest(unittest.TestCase):
         cls.next = cls.host.appearance()
         for label, read in (("frame %d" % FRAME, cls.first), ("frame %d" % FAR_FRAME, cls.far),
                             ("frame %d again" % FRAME, cls.hit), ("frame %d" % NEXT_FRAME, cls.next)):
-            print("[T298] %-16s cursor=%r world=%r stale=%r replay=%r upload_frame=%r batch=%s"
-                  % (label, cursor_of(read), world_of(read), stale_of(read), read.get("replay"),
+            print("[T298] %-16s cursor=%r world=%r replay=%r upload_frame=%r batch=%s"
+                  % (label, cursor_of(read), world_of(read), read.get("replay"),
                      (read.get("cells") or {}).get("upload_frame"), str(batch_of(read))[:16]))
 
     @classmethod
@@ -178,28 +183,30 @@ class TheWorldStandsElsewhereTest(unittest.TestCase):
         cls.host.close()
 
     def test_the_first_read_runs_the_world_to_its_frame(self):
-        self.assertEqual(world_of(self.first), FRAME,
-                         "naming the batch digest at frame %d left the world on %r: nothing ran it there"
-                         % (FRAME, world_of(self.first)))
         self.assertGreater((self.first_move.get("replay") or 0) + (self.first.get("replay") or 0), 0,
                            "neither the move to frame %d nor the batch digest named after it replayed anything:"
                            " the world never ran" % FRAME)
+        self.assertGreater(world_of(self.first_move).get("substeps") or 0, 0,
+                           "moving the cursor to frame %d left the world taking no substep: nothing ran it"
+                           " there (%r)" % (FRAME, world_of(self.first_move)))
+        self.assertIs(world_of(self.first_move).get("hit"), False,
+                      "the move to frame %d was a hit although the world had not run that frame yet: %r"
+                      % (FRAME, world_of(self.first_move)))
         self.assertEqual((self.first.get("cells") or {}).get("upload_frame"), FRAME, self.first.get("cells"))
-        self.assertIs(stale_of(self.first), False,
-                      "the state answer does not carry the world_results_stale cell saying the world's results"
-                      " are fresh: %r" % (self.first.get("state"),))
 
     def test_a_frame_the_cache_answers_does_not_run_the_world(self):
         self.assertEqual(cursor_of(self.back), FRAME,
                          "the cursor was supposed to stand on frame %d and the answer says %r"
                          % (FRAME, cursor_of(self.back)))
-        self.assertEqual(world_of(self.back), FAR_FRAME,
-                         "moving the cursor back to a computed frame moved the world too (%r -> %r): a cursor move"
-                         " is not a read" % (FAR_FRAME, world_of(self.back)))
-        self.assertEqual(world_of(self.hit), FAR_FRAME,
-                         "the read at frame %d moved the world to %r: a frame the cache answers does not run the"
-                         " world, and world_frame is where the world really stands"
-                         % (FRAME, world_of(self.hit)))
+        self.assertEqual(world_of(self.back).get("substeps"), 0,
+                         "moving the cursor back to a computed frame woke the world (%r): a cursor move is not a"
+                         " read" % (world_of(self.back),))
+        self.assertIs(world_of(self.back).get("hit"), True,
+                      "moving the cursor back to frame %d was not a hit: a frame the cache answers does not run the"
+                      " world (%r)" % (FRAME, world_of(self.back)))
+        self.assertEqual(world_of(self.back).get("substeps"), 0,
+                         "moving the cursor back to frame %d took %r substep(s): a frame the cache answers does not"
+                         " run the world" % (FRAME, world_of(self.back).get("substeps")))
         self.assertEqual(self.hit.get("replay"), 0,
                          "the read at frame %d replayed the world %r time(s) although the frame was computed"
                          " already: %s" % (FRAME, self.hit.get("replay"), fold(json.dumps(self.hit.get("cells")))))
@@ -209,15 +216,16 @@ class TheWorldStandsElsewhereTest(unittest.TestCase):
         self.assertEqual(batch_of(self.hit), batch_of(self.first),
                          "the bytes a computed frame is handed over with the second time are not the bytes it was"
                          " handed over with the first time: %r vs %r" % (batch_of(self.hit), batch_of(self.first)))
-        self.assertIs(stale_of(self.hit), False,
-                      "the answer at frame %d says the world's results are stale, and nothing changed the edit"
-                      " data: %r" % (FRAME, self.hit.get("state")))
+
 
     def test_a_frame_the_cache_cannot_answer_runs_the_world_again(self):
         self.assertEqual(cursor_of(self.on), NEXT_FRAME, self.on.get("state"))
-        self.assertEqual(world_of(self.next), NEXT_FRAME,
-                         "frame %d was never computed, and naming it left the world on %r"
-                         % (NEXT_FRAME, world_of(self.next)))
+        self.assertIs(world_of(self.on).get("hit"), False,
+                      "frame %d was never computed, and moving to it answered as a hit: %r"
+                      % (NEXT_FRAME, world_of(self.on)))
+        self.assertGreater(world_of(self.on).get("substeps") or 0, 0,
+                           "moving to frame %d, which nothing had computed, took no substep: the world did not run"
+                           " (%r)" % (NEXT_FRAME, world_of(self.on)))
         self.assertGreater((self.on.get("replay") or 0) + (self.next.get("replay") or 0), 0,
                            "moving to a frame nobody computed replayed nothing, and neither did the batch digest"
                            " named after it: the world did not run")

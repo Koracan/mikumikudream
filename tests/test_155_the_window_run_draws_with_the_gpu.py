@@ -373,13 +373,9 @@ class TheHostWithoutAGraphicsBackendRefusesTheGpuTest(unittest.TestCase):
 
     def test_the_refusal_moved_no_cell_at_all(self):
         moved = [cell for cell in sorted(self.before)
-                 if cell != "world_frame" and self.before.get(cell) != self.after.get(cell)]
+                 if self.before.get(cell) != self.after.get(cell)]
         self.assertEqual(moved, [], "a refused choice moved %r in the session: %s"
                          % (moved, fold(json.dumps(self.after), 500)))
-        #   世界那一格另有一条口径：要一次世界的读会把它带到会话站着的那一帧上，那是装配的事，不是这一格。
-        self.assertEqual(self.after.get("world_frame"), self.after.get("frame"),
-                         "the world stands on frame %r while the session stands on %r"
-                         % (self.after.get("world_frame"), self.after.get("frame")))
 
     def test_the_same_request_without_the_device_still_draws(self):
         self.assertEqual(self.cpu_answer.get("exit_code"), 0,

@@ -513,8 +513,6 @@ class AppSession : public mmdm::Session {
     //   \u4e00\u7b14\u7f16\u8f91\u843d\u5728\u65f6\u95f4\u7ebf\u90a3\u4e00\u4efd\u7f16\u8f91\u6570\u636e\u4e0a\uff1a\u4f1a\u8bdd\u6301\u6709\u5b83\uff0c\u6240\u4ee5\u8fd9\u4e00\u683c\u53ea\u8f6c\u4ea4\u3002
     void take_the_edit(EditData edit, const EditDelta &delta) override;
     void end_an_edit_gesture() override;
-    //   这一笔动的是场景自己的镜头轨：时间线那一侧据此答"碰不到物理世界"。
-    void note_the_camera_track_edit(FrameIndex frame) override;
     //   这一段最外层作用域写过会话：派生格重算一次（一次作用域至多一次）。
 
     AppOutcome note_bone_pixel(int bone, ViewportSite site, const std::string &action = std::string());

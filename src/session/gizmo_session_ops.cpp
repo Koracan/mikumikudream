@@ -989,7 +989,8 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
          std::to_string(outcome.range.max_frame_before) + " -> " + std::to_string(outcome.range.max_frame_after) +
          ", timeline end frame " + std::to_string(outcome.range.timeline_end_before) + " -> " +
          std::to_string(outcome.range.timeline_end_after) + " (one refresh_after_edit, with " +
-         (timeline().world_starts_over() ? "world_frame_=-1" : "the world kept and only this frame recomputed") +
+         (timeline().world_starts_over() ? "the world key moved: it is rebuilt from the start frame"
+                                         : "the world key kept: only this frame is recomputed") +
          ");"
          " stack depth " +
          std::to_string(outcome.depth_before) + " -> " + std::to_string(outcome.depth_after) + ", cursor " +

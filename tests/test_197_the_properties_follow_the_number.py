@@ -128,7 +128,7 @@ def flush():
 def state():
     cells = named('state')
     return {"undo_depth": cells.get('undo_depth'), "undo_cursor": cells.get('undo_cursor'),
-            "frame": cells.get('frame'), "world_frame": cells.get('world_frame'),
+            "frame": cells.get('frame'),
             "preview": cells.get('preview'), "profile": cells.get('profile')}
 
 def digest():
@@ -417,9 +417,6 @@ class TheNumberFollowsThePanelTest(unittest.TestCase):
                                    % (cells["typed-2"]["panel_value"],))
         for tag in ("typed-1", "typed-2", "commit"):
             self.assertEqual(number(cells[tag], "frame"), FRAME, cells[tag])
-            self.assertEqual(number(cells[tag], "world_frame"), FRAME,
-                             "the world moved off the frame the field is being typed on (op %s): a typed number must"
-                             " not step or replay the world in the export preview" % tag)
             self.assertEqual(cells[tag]["preview"], "export", cells[tag])
         print("[t197] A: uploads %r, skin_count %r, child %r -> %r -> %r -> %r"
               % (uploaded, skins, rest, first, second, cells["commit"]["child"]))

@@ -682,7 +682,7 @@ TimelineFrameDigests TimelineSession::digest_frame() {
         const FrameIndex frame = static_cast<FrameIndex>(display_frame_);
         const FrameCacheEntry *entry = derived_.frames.find(static_cast<FrameIndex>(frame));
         if (entry != nullptr &&
-            the_entry_still_answers(*entry, the_frame_cache_beat_key(frame), world_results_stale_)) {
+            the_entry_still_answers(*entry, the_frame_cache_beat_key(frame), the_world_results_are_old())) {
             note_a_content_digest_was_computed();
             return digest_of_the_results(entry->evaluation, evaluation_model_sources_of(edit_, assets_),
                                          entry->state.pose_sha256, *evaluator_);

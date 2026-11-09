@@ -77,7 +77,9 @@ void TimelineSession::drop_the_gesture() {
 bool TimelineSession::republish_the_frame(FrameIndex frame) {
     if (evaluator_ == nullptr)
         return false;
-    if (world_frame_ != static_cast<int>(frame) || world_results_stale_)
+    //   没有世界这一份会话（profile none）上，这一帧的姿态就是求值器手上那一份；有世界时它要站在这一帧上。
+    if (the_world() != nullptr &&
+        (world_readings().world_frame != static_cast<FrameIndex>(frame) || the_world_results_are_old()))
         return false;
     //   只把这一帧再算一遍：不推世界（实时预览的物理由节拍推进）、不重放历史（导出预览的世界本来就不动）。
     //   候选姿态变过的那一趟（含被丢掉的那一次）只记下"画面换过、通道还没跟上"：通道在下一拍摆锚之前才前进。

@@ -388,7 +388,8 @@ def run_item():
     return {"command": declared_command(),
             "guest_exe": os.path.abspath(exe),
             "preview": state.get("preview"),
-            "world_frame": state.get("world_frame"),
+            "world_frame": "cursor frame %s (the world's own position is not a reading)"
+                           % state.get("frame"),
             "start_frame": state.get("start_frame"),
             "readings": readings}
 

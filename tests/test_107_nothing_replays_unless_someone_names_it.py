@@ -47,7 +47,6 @@ PHASES_OP = "phases"
 APPEARANCE_COMMAND = "appearance"
 BATCH_CELL = "upload_batch_sha256"
 APPEARANCE_CELLS = ("upload_identity", BATCH_CELL, "upload_frame", "upload_indices", "upload_vertices")
-WORLD_CELL = "world_frame"
 CURSOR_CELL = "frame"
 
 CURSOR_WALK = (5, 900, 100, 900, 200, 800, 900)
@@ -170,21 +169,22 @@ def replay_of(delta):
 
 
 def cursor_problems(label, before, after):
-    """移动帧之后游标落在它点名的那一帧上，而且世界被带到了那里。
+    """移动帧之后游标落在它点名的那一帧上，而且世界跟着走到了那里。
 
-    这一帧之前没在这趟里落过，缓存答不了它，所以世界必须站在它上面。
+    这一帧之前没在这趟里落过，缓存答不了它，所以世界必须被叫醒：判的是它重放了几次（位置不是任何一格说得出的，
+    票 05 把那一格删了）。
     """
     problems = []
     cursor = after.get(CURSOR_CELL)
     if cursor != after.get("target"):
         problems.append("%s: the cursor was supposed to stand on frame %r and the answer says %r"
                         % (label, after.get("target"), cursor))
-    world = after.get(WORLD_CELL)
-    if cursor not in (after.get("earlier") or ()) and world != cursor:
-        problems.append("%s: the cursor stands on frame %r while the world stands on frame %r (it was on %r before"
-                        " the move): a move carries the world to the frame it names, and %s replayed %r time(s)"
-                        " (%s)" % (label, cursor, world, before.get(WORLD_CELL), REPLAY_PHASE,
-                                   after.get("replay"), json.dumps(after.get("delta"))))
+    if cursor in (after.get("earlier") or ()):
+        return problems
+    if not isinstance(after.get("replay"), int) or after["replay"] <= 0:
+        problems.append("%s: the cursor moved to frame %r and %s replayed %r time(s) (%s): a move carries the"
+                        " world to the frame it names"
+                        % (label, cursor, REPLAY_PHASE, after.get("replay"), json.dumps(after.get("delta"))))
     return problems
 
 
@@ -213,20 +213,12 @@ def named_run_problems(label, after):
     if cursor in earlier and earlier[cursor] != batch:
         problems.append("%s: frame %r was handed over as %r earlier in this walk and as %r now: the same frame is"
                         " not the same bytes twice" % (label, cursor, earlier[cursor], batch))
-    world = after.get(WORLD_CELL)
-    if world == cursor:
-        already_there = after.get("world_before") == cursor
-        if not isinstance(replay, int) or (replay != 0 if already_there else replay <= 0):
-            problems.append("%s: naming it answered for frame %r while the world stood on frame %r and"
-                            " %s replayed %r time(s) of %s: naming is what runs the world to the frame the"
-                            " cursor stands on, and only when it is not there yet (state=%s)"
-                            % (label, cursor, after.get("world_before"),
-                               "it" if already_there else "it should have", replay, REPLAY_PHASE,
-                               json.dumps(after.get("state"))))
-    elif cursor not in earlier:
-        problems.append("%s: naming it answered frame %r while the world stands on frame %r, and this frame was"
-                        " never computed in this walk: neither the world nor the cache produced it (state=%s)"
-                        % (label, cursor, world, json.dumps(after.get("state"))))
+    if cursor in earlier:
+        if not isinstance(replay, int) or replay != 0:
+            problems.append("%s: naming frame %r, which this walk had already computed, replayed the world %r"
+                            " time(s) of %s: a frame the cache answers does not run the world (state=%s)"
+                            % (label, cursor, replay, REPLAY_PHASE, json.dumps(after.get("state"))))
+
     return problems
 
 
@@ -268,7 +260,6 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
             named["target"] = target
             named["cells"] = cls.named_cells()
             named["upload_frame"] = (named["cells"] or {}).get("upload_frame")
-            named["world_before"] = cursor["world"]
             named["earlier"] = dict(cls.batches)
             cls.batches.setdefault(target, (named["cells"] or {}).get(BATCH_CELL))
             cls.walk.append((cursor, named))
@@ -327,8 +318,7 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
     def snapshot(cls):
         answer = cls.run_script("result['state'] = mmdm.invoke_operator('state')['data']")
         state = (answer.get("result") or {}).get("state") or {}
-        return {"state": state, CURSOR_CELL: state.get(CURSOR_CELL),
-                WORLD_CELL: state.get(WORLD_CELL)}
+        return {"state": state, CURSOR_CELL: state.get(CURSOR_CELL)}
 
     @classmethod
     def bracket(cls, code):
@@ -345,11 +335,11 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
         delta = delta_of(before, after)
         record = {"code": code, "answer": answer, "delta": delta, "state": state,
                   "error": seen.get("error"), "text": seen.get("text") or "",
-                  CURSOR_CELL: state.get(CURSOR_CELL), WORLD_CELL: state.get(WORLD_CELL),
-                  "cursor": state.get(CURSOR_CELL), "world": state.get(WORLD_CELL),
+                  CURSOR_CELL: state.get(CURSOR_CELL),
+                  "cursor": state.get(CURSOR_CELL),
                   "replay": replay_of(delta), "upload_frame": None}
-        print("[T107] bracket %-34s error=%-22s cursor=%-5s world=%-5s replay=%-4s %s"
-              % (code, record["error"], record["cursor"], record["world"],
+        print("[T107] bracket %-34s error=%-22s cursor=%-5s replay=%-4s %s"
+              % (code, record["error"], record["cursor"],
                  record["replay"], json.dumps(delta)))
         return record
 
@@ -460,13 +450,11 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
                                         cursor)
         self.assertEqual(problems, [], "\n".join(problems))
         far = self.walk[1][0]
-        print("[T107] the far cursor move: cursor=%r world=%r replay=%r (was world=%r)"
-              % (far["cursor"], far["world"], far["replay"],
-                 (far["before"].get("state") or {}).get(WORLD_CELL)))
-        self.assertEqual(far["world"], far["cursor"],
-                         "the far cursor move left the world on frame %r while the cursor stands on frame %r:"
-                         " a frame nothing had computed yet is a frame the move runs the world to"
-                         % (far["world"], far["cursor"]))
+        print("[T107] the far cursor move: cursor=%r replay=%r" % (far["cursor"], far["replay"]))
+        self.assertGreater(far["replay"] or 0, 0,
+                           "the far cursor move replayed the world %r time(s) although the cursor moved to frame"
+                           " %r, which nothing had computed yet: such a frame is one the move runs the world to"
+                           % (far["replay"], far["cursor"]))
 
     def test_naming_it_hands_over_the_frame_the_cursor_stands_on(self):
         problems = []
@@ -503,10 +491,9 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
 
     def test_a_cursor_move_out_of_range_is_still_refused(self):
         record = self.out_of_range
-        print("[T107] set_frame(%d): error=%r cursor=%r world=%r"
+        print("[T107] set_frame(%d): error=%r cursor=%r"
               % (OUT_OF_RANGE_FRAME, record["error"],
-                 (self.out_of_range_after.get("state") or {}).get(CURSOR_CELL),
-                 (self.out_of_range_after.get("state") or {}).get(WORLD_CELL)))
+                 (self.out_of_range_after.get("state") or {}).get(CURSOR_CELL)))
         self.assertIsNotNone(record["error"], "an out-of-range cursor move was not refused: %s"
                              % fold(json.dumps(record["answer"])))
         said = record["text"]
@@ -531,9 +518,6 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
         self.assertEqual(after.get(CURSOR_CELL), before.get(CURSOR_CELL),
                          "the refused move still moved the cursor: %r -> %r"
                          % (before.get(CURSOR_CELL), after.get(CURSOR_CELL)))
-        self.assertEqual(after.get(WORLD_CELL), before.get(WORLD_CELL),
-                         "the refused move still moved the world: %r -> %r"
-                         % (before.get(WORLD_CELL), after.get(WORLD_CELL)))
         self.assertEqual(self.out_of_range["replay"], 0,
                          "the refused move ran the world: %s" % json.dumps(self.out_of_range["delta"]))
 

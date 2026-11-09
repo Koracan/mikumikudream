@@ -409,7 +409,8 @@ def idle_export_preview_load_readings():
     return {"command": declared_command("idle_export_preview_load_readings"),
             "guest_exe": os.path.abspath(gui_environment().exe),
             "preview": state.get("preview"),
-            "world_frame": state.get("world_frame"),
+            "world_frame": "cursor frame %s (the world's own position is not a reading)"
+                           % state.get("frame"),
             "start_frame": state.get("start_frame"),
             "readings": readings}
 

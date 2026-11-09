@@ -59,7 +59,7 @@ ARM_CELLS = (
     ("assembly.skin_count_by_model", "how many times it skinned each model"),
 )
 #: 身份四格：一条读数缺了它就不许当回归读数用（runner 判这一件事，这里判它真的在）。
-IDENTITY_CELLS = ("command", "preview", "world_frame", "start_frame")
+IDENTITY_CELLS = ("command", "preview", "start_frame")
 #: 两个合计（逐模型那几行的和就是它们）：蒙皮那一格属于 appearance 的读数，不在这一条里。
 TOTALS = ("runtime_builds", "sampler_builds")
 ROW_CELLS = ("index",) + TOTALS

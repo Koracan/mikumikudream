@@ -147,16 +147,6 @@ def unchanged_problems(label, before, after, cells=UNCHANGED_CELLS):
     return problems
 
 
-def world_problems(label, after):
-    """「不推世界」那一格：世界停在**会话站着的那一帧**上（不是别的帧）-> [问题]。"""
-    frame = after.get("frame")
-    world = after.get("world_frame")
-    if world == frame:
-        return []
-    return ["%s: the world stands on frame %r and the session stands on frame %r (a read must not"
-            " leave the world on another frame)" % (label, world, frame)]
-
-
 def product_problems(label, answer, path):
     """这一条请求跑完了，而且它被点名的那份文件真的落在盘上 -> [问题]。"""
     problems = []
@@ -326,7 +316,6 @@ class TheSessionWayWritesOneFrameTest(unittest.TestCase):
                         "the session carries no model, so the arms above spin on nothing: %s"
                         % fold(json.dumps(self.state_before)))
         problems = unchanged_problems("render_frame", self.state_before, self.state_after)
-        problems += world_problems("render_frame", self.state_after)
         self.assertEqual(problems, [], "\n".join(problems))
 
 

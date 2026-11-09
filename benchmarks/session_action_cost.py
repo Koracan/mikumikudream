@@ -45,8 +45,8 @@ from registry import bench_item                       # noqa: E402 —— 待测
 #: 这一条量的是**导出预览**：世界从起始帧连续跑到你那一帧（实时预览是另一个起点）。
 #: 窗口那边没有真显示 ⇒ 会话开起来就是它；但读数不靠缺省：这条读数把自己那一格记下来。
 PREVIEW_EXPORT = "export"
-#: 会话状态里"世界真的停在哪一帧"那一格（与游标那格分开报）。
-WORLD_CELL = "world_frame"
+#: 世界真的走过没有，那一问今天只有诊断读数答得起（位置不是任何读者说得出的格）。
+WORLD_READING = "world_diagnostics"
 #: 相位读数里那两格（分相累计）。
 CALLS_KEY = "calls"
 MS_KEY = "ms"
@@ -111,6 +111,13 @@ def phase_of(answer):
 
 def phase_block(port):
     block = run_code(port.port, "import mmdm\nresult = mmdm.invoke_operator('phases')['data']").get("result")
+    return block if isinstance(block, dict) else {}
+
+
+def world_block(port):
+    """世界自己的那本诊断账。位置本身不是任何读者说得出的格，这一条答的是"它真的走过没有"。"""
+    block = run_code(port.port,
+                     "import mmdm\nresult = mmdm.invoke_operator('world_diagnostics')['data']").get("result")
     return block if isinstance(block, dict) else {}
 
 
@@ -216,6 +223,8 @@ def command_phase_magnitude():
         before = phase_block(port)
         answer, duration_ms = send(port, MAGNITUDE_COMMAND)
         after = phase_block(port)
+        #   括号量完了才读这一格：它答的是"那个括号里的 set_frame 真的把世界走过一遍没有"。
+        world = world_block(port)
         if answer.get("status") != "ok":
             raise AssertionError("the read bracket did not run: %s" % fold(json.dumps(answer)))
         delta = delta_of(before, after)
@@ -237,10 +246,15 @@ def command_phase_magnitude():
     if state.get("preview") != PREVIEW_EXPORT:
         problems.append("%s: this reading is about the %s preview while the session reported %r"
                         % (label, PREVIEW_EXPORT, state.get("preview")))
-    if state.get("frame") != MAGNITUDE_FRAME or state.get(WORLD_CELL) != MAGNITUDE_FRAME:
-        problems.append("%s: the cursor stands on frame %r and the world on frame %r, not on the %d"
-                        " this bracket moves them to"
-                        % (label, state.get("frame"), state.get(WORLD_CELL), MAGNITUDE_FRAME))
+    if state.get("frame") != MAGNITUDE_FRAME:
+        problems.append("%s: the cursor stands on frame %r, not on the %d this bracket moves it to"
+                        % (label, state.get("frame"), MAGNITUDE_FRAME))
+    if world.get("hit") is not False or (world.get("substeps") or 0) <= 0:
+        problems.append("%s: the bracket left the world with %r substep(s), its last read %s (%s says %r):"
+                        " a frame the cache answers is not the replay + assembly this bracket is supposed"
+                        " to pay for"
+                        % (label, world.get("substeps"), "a hit" if world.get("hit") else "a miss",
+                           WORLD_READING, world))
     missing = sorted(set(PHASE_NAMES) - (set(before) & set(after)))
     if missing:
         problems.append("%s: the phase block carries no reading for %s (the sum this criterion divides"
@@ -279,7 +293,9 @@ def command_phase_magnitude():
     return {"command": MAGNITUDE_COMMAND,
             "guest_exe": os.path.abspath(gui_environment().exe),
             "preview": state.get("preview"),
-            "world_frame": state.get(WORLD_CELL),
+            "world_frame": "cursor frame %s; the world's own reading: %r rebuild(s), %r substep(s), hit=%r"
+                           % (state.get("frame"), world.get("rebuilds"), world.get("substeps"),
+                              world.get("hit")),
             "start_frame": state.get("start_frame"),
             "readings": readings}
 

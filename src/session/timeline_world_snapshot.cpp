@@ -15,42 +15,51 @@ FrameIndex TimelineSession::put_the_world_back(FrameIndex target, FrameIndex *re
     if (restored != nullptr)
         *restored = -1;
     const FrameIndex start = static_cast<FrameIndex>(request_.start_frame);
-    if (owned_stepper_ == nullptr)
+    if (the_world() == nullptr)
         return start;
-    const FrameIndex snapshot = owned_stepper_->restore_nearest_snapshot(poses_, target);
+    const FrameIndex world_frame = world_readings().world_frame;
+    const FrameIndex snapshot = the_world()->restore_nearest_snapshot(poses_, target);
     if (snapshot < 0) {
-        if (world_frame_ != -1 && target < world_frame_)
-            log_.push_back("[INFO] timeline: scrubbing backwards (the world is at " + std::to_string(world_frame_) +
-                           " frames, the target " + std::to_string(target) +
-                           "): no snapshot of this world lies before it, so the physics world is REBUILT from the"
-                           " start frame (" +
+        if (world_frame >= 0 && target < world_frame) {
+            log_.push_back("[INFO] timeline: scrubbing backwards (the target " + std::to_string(target) +
+                           " lies before the frame the world has walked to): no snapshot of this world lies before"
+                           " it, so the physics world is REBUILT from the start frame (" +
                            std::to_string(start) + ") and runs continuously to the target frame");
+        }
         return start;
     }
     if (restored != nullptr)
         *restored = snapshot;
-    derived_.world_rebuild.from_a_snapshot = true;
-    log_.push_back("[INFO] timeline: scrubbing backwards (the world is at " + std::to_string(world_frame_) +
-                   " frames, the target " + std::to_string(target) +
-                   "): the world was KEPT and put back on its snapshot of frame " + std::to_string(snapshot) +
-                   ", so only frames " + std::to_string(snapshot + 1) + ".." + std::to_string(target) + " (" +
-                   std::to_string(target - snapshot) + ") are replayed");
+    log_.push_back("[INFO] timeline: scrubbing backwards (the target " + std::to_string(target) +
+                   " lies before the frame the world has walked to): the world was KEPT and put back on its snapshot"
+                   " of frame " +
+                   std::to_string(snapshot) + ", so only frames " + std::to_string(snapshot + 1) + ".." +
+                   std::to_string(target) + " (" + std::to_string(target - snapshot) + ") are replayed");
     return static_cast<FrameIndex>(snapshot + 1);
 }
 
-bool TimelineSession::note_the_replayed_frame(FrameIndex frame, FrameIndex *mismatch) {
-    if (!world_starts_over() || owned_stepper_ == nullptr || owned_stepper_->snapshot_readings().interval <= 0)
+//   自证由那一条答案自己的门承担：这一帧已经有一条答案记着它第一次交出来的字节，而从快照回来重放的这一帧
+//   交出来的不是那一份 —— 就只丢那一条。这条判据里没有"整个世界废掉、这一趟重来"这一档：一条坏条目不上升
+//   为错误，也不让世界为它重建一次。
+bool TimelineSession::note_the_replayed_frame(FrameIndex frame, bool from_a_snapshot, FrameIndex *mismatch) {
+    if (!from_a_snapshot || the_world() == nullptr || the_world()->snapshot_readings().interval <= 0)
+        return true;
+    const FrameCacheEntry *entry = derived_.frames.find(frame);
+    if (entry == nullptr || entry->state.pose_sha256.empty())
         return true;
     const std::string watermark = pose_watermark();
-    const auto seen = replay_watermarks_.find(frame);
-    if (seen == replay_watermarks_.end()) {
-        replay_watermarks_[frame] = watermark;
+    if (entry->state.pose_sha256 == watermark)
         return true;
-    }
-    if (!derived_.world_rebuild.from_a_snapshot || seen->second == watermark)
-        return true;
+    const std::string held = entry->state.pose_sha256;
+    derived_.frames.forget(frame);
+    derived_.records.erase(frame);
     if (mismatch != nullptr && *mismatch < 0)
         *mismatch = frame;
+    log_.push_back("[INFO] timeline: frame " + std::to_string(frame) +
+                   " came back from a snapshot with other bytes than the answer already held for it (" + held + " -> " +
+                   watermark +
+                   "): that one answer is dropped and this frame is computed again; the world"
+                   " is not rebuilt and this is not an error");
     return false;
 }
 

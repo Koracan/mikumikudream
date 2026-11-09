@@ -226,10 +226,6 @@ def premise_problems(label, arm):
         if step.get("cursor") != step.get("frame"):
             problems.append("%s: the read after the edit at frame %s answered for frame %r"
                             % (label, step.get("frame"), step.get("cursor")))
-        if step.get("world_frame") != step.get("frame"):
-            problems.append("%s: after the read the cursor stands on frame %r while the world stands on %r:"
-                            " this criterion compares the frames the world already stands on"
-                            % (label, step.get("cursor"), step.get("world_frame")))
         if not HEX64.match(str(step.get("appearance") or "")):
             problems.append("%s: the read after the edit at frame %s answered no upload identityint (%r)"
                             % (label, step.get("frame"), step.get("appearance")))
@@ -392,7 +388,6 @@ def run_arm(preview):
                     "witness": (pending_edit or {}).get("witness"),
                     "replay": sum_deltas(pending_edit.get("replay"), row.get("replay")),
                     "cursor": row["state"].get("frame"),
-                    "world_frame": row["state"].get("world_frame"),
                     "appearance": (named_of(row["text"], APPEARANCE_MARK) or {}).get("upload_batch_sha256"),
                 })
         opened = report.get("opened") or {}
@@ -426,10 +421,9 @@ class TheSmallScriptInTheTwoPreviewsTest(unittest.TestCase):
                  os.path.basename(require_lamb()), list(DEPTHS)))
         for arm in (cls.real_time, cls.export):
             print("[T119] arm %-9s script %s (%d lines)  session: preview=%s has_model=%s frame=%s"
-                  " world_frame=%s end_frame=%s"
+                  " end_frame=%s"
                   % (arm["declared"], arm["script_sha256"][:12], arm["script_lines"], arm["preview"],
-                     arm["has_model"], (arm["opened"] or {}).get("frame"),
-                     (arm["opened"] or {}).get("world_frame"), arm["end_frame"]))
+                     arm["has_model"], (arm["opened"] or {}).get("frame"), arm["end_frame"]))
             for row in arm["rows"]:
                 print("[T119]   %-8s frame %-5s ok=%-5s %s"
                       % (row["kind"], row["frame"], row["ok"],

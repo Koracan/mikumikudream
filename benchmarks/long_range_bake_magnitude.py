@@ -20,7 +20,7 @@
 
 两臂的 N 是 3000 与 300，也就是 long 3001 帧、shallow 301 帧（与 `tests/test_79` 那两段跨度逐字相同）。
 
-`set_frame(N)` 就是那一段被量的物理工作：世界从 0 逐帧推进到 N（会话自己报的 `world_frame` 到 N，
+`set_frame(N)` 就是那一段被量的物理工作：世界从 0 逐帧推进到 N（会话自己报的 `frame` 到 N、
 `physics=true`、`profile=stable`、`substeps=2`，与原来那条命令的 `--physics on --profile stable
 --substeps 2` 同一套）。`export_baked_vmd` 是那条命令的另一半（写出烘焙后的 VMD）。
 
@@ -47,8 +47,9 @@
 
 原来那条命令写 `manifest.json`（`physics_inputs.profile_name` / `substeps` 与 `timeline.start/end`），
 这一条读它来证明「这一跑真是那一套输入、那一段跨度」。这一版没有 manifest，同一批事实由会话自己报：
-`state` 的 `profile` / `substeps` / `physics` / `profile_origin` / `start_frame` / `frame` /
-`world_frame`。其中 `profile_origin` 还必须不是 `builtin-default` —— 仓库里那份具名 profile 文件真的被读
+`state` 的 `profile` / `substeps` / `physics` / `profile_origin` / `start_frame` / `frame`，
+再加上 `world_diagnostics` 那本账（这一次读是不是命中、走了几个子步：位置本身不是任何读者说得出的格）。
+其中 `profile_origin` 还必须不是 `builtin-default` —— 仓库里那份具名 profile 文件真的被读
 到了，量到的数才由它解释得了（这一格原来那份 manifest 都没有）。
 
 ## 控制臂 + 反证臂
@@ -113,16 +114,18 @@ mmdm.invoke_operator("open_motion", path=motion)
 opened = time.perf_counter()
 mmdm.invoke_operator("set_frame", frame=end)
 advanced = time.perf_counter()
+world = mmdm.invoke_operator("world_diagnostics")["data"]
+export_began = time.perf_counter()
 mmdm.invoke_operator("export_baked_vmd", path=out)
 exported = time.perf_counter()
 state = mmdm.invoke_operator("state")["data"]
 print("ARM " + json.dumps({
     "open_ms": (opened - began) * 1000.0,
     "advance_ms": (advanced - opened) * 1000.0,
-    "export_ms": (exported - advanced) * 1000.0,
+    "export_ms": (exported - export_began) * 1000.0,
     "baked_bytes": os.path.getsize(out) if os.path.isfile(out) else -1,
     "frame": state["frame"],
-    "world_frame": state["world_frame"],
+    "world": world,
     "start_frame": state["start_frame"],
     "motion_frames": state["end_frame"],
     "profile": state["profile"],
@@ -235,7 +238,8 @@ def one_arm(name, end, scratch, script):
                              % (name, proc.returncode, fold((proc.stdout or "") + (proc.stderr or ""))))
     arm = arm_line(proc.stdout)
     return {"name": name, "frames": end - START + 1, "ms": arm["advance_ms"], "rc": proc.returncode,
-            "argv": argv, "command": " ".join(argv), "state": arm, "process_ms": process_ms,
+            "argv": argv, "command": " ".join(argv), "state": arm, "world": arm.get("world"),
+            "process_ms": process_ms,
             "open_ms": arm["open_ms"], "export_ms": arm["export_ms"],
             "baked_bytes": arm["baked_bytes"]}
 
@@ -253,11 +257,16 @@ def premise_problems(arm, end):
         problems.append("%s: the session's physics profile came from %r -- the numbers below have to be"
                         " explainable by the named profile file in this repository, not by a compiled"
                         " default" % (arm["name"], state.get("profile_origin")))
-    if [state.get("start_frame"), state.get("frame"), state.get("world_frame")] != [START, end, end]:
-        problems.append("%s: the session says it stands on %r (world %r) starting at %r while this arm"
-                        " stands for %d..%d"
-                        % (arm["name"], state.get("frame"), state.get("world_frame"),
-                           state.get("start_frame"), START, end))
+    if [state.get("start_frame"), state.get("frame")] != [START, end]:
+        problems.append("%s: the session says it stands on %r starting at %r while this arm stands for"
+                        " %d..%d" % (arm["name"], state.get("frame"), state.get("start_frame"), START, end))
+    #   世界真的走过那一段没有：位置本身不是读数，答这件事的是它自己那本诊断账（这一次读是不是命中、
+    #   走了几个子步）。命中就说明游标没让它干活，下面那个墙钟量的就不是一次推进。
+    world = arm.get("world") or {}
+    if world.get("hit") is not False or (world.get("substeps") or 0) <= 0:
+        problems.append("%s: after moving the cursor to frame %d the world's own reading is %r: a read the"
+                        " frame cache answers took no substep, so the advance clock below would be the"
+                        " clock of a world that never walked" % (arm["name"], end, world))
     if arm["baked_bytes"] is not None and arm["baked_bytes"] <= 0:
         problems.append("%s: the baked VMD it wrote holds %r byte(s)" % (arm["name"], arm["baked_bytes"]))
     return problems
@@ -431,7 +440,7 @@ def long_range_bake_magnitude():
             state.get("profile"), state.get("profile_origin"), state.get("substeps"),
             state.get("physics"))
         readings["session_frame.%s" % name] = "%r (world %r of a %r-frame motion)" % (
-            state.get("frame"), state.get("world_frame"), state.get("motion_frames"))
+            state.get("frame"), arm.get("world"), state.get("motion_frames"))
     readings["control_arm"] = ("green (this run's own two arms: %.3f x the shallow one, %.1f ms left"
                                 " over of a %.0f ms budget)" % (ratio, excess, budget_ms))
     readings["counter_proof_arm"] = "red as it must be -- %s" % fold(" | ".join(

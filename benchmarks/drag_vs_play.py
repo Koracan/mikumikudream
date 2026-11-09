@@ -211,7 +211,8 @@ def drag_vs_play():
     return {'command': COMMAND,
             'guest_exe': os.path.abspath(scene.gui_environment().exe),
             'preview': 'play: real-time / drag: export',
-            'world_frame': str((state or {}).get('world_frame')),
+            'world_frame': "cursor frame %s (the world's own position is not a reading)"
+                           % (state or {}).get('frame'),
             'start_frame': str((state or {}).get('start_frame')),
             'readings': readings}
 

@@ -28,12 +28,11 @@ bool TimelineSession::the_frame_is_cached(FrameIndex frame) const {
         return false;
     if (evaluator_ == nullptr || entry->evaluation.size() != edit_.models())
         return false;
-    return the_entry_still_answers(*entry, the_frame_cache_beat_key(frame), world_results_stale_);
+    return the_entry_still_answers(*entry, the_frame_cache_beat_key(frame), the_world_results_are_old());
 }
 
+//   三种关系由键回答：这一帧的答案在不在这一把键上。位置不是这个答案的一段。
 TimelineSession::FrameStanding TimelineSession::standing_of(FrameIndex frame) const {
-    if (world_frame_ == static_cast<int>(frame) && !world_results_stale_)
-        return FrameStanding::TheWorldProducedIt;
     if (the_frame_is_cached(frame))
         return FrameStanding::TheCacheAnswersIt;
     return FrameStanding::NotRunYet;
@@ -41,12 +40,10 @@ TimelineSession::FrameStanding TimelineSession::standing_of(FrameIndex frame) co
 
 std::string TimelineSession::the_world_and_the_cursor_text() const {
     const FrameStanding standing = standing_of(static_cast<FrameIndex>(display_frame_));
-    return "the cursor stands at frame " + std::to_string(display_frame_) + " and the world stands at frame " +
-           std::to_string(world_frame_) +
-           (standing == FrameStanding::TheWorldProducedIt ? " (this frame's readings are the ones the world produced)"
-            : standing == FrameStanding::TheCacheAnswersIt
-                ? " (this frame is already computed: the frame cache answers it, and the world stays where it stands)"
-                : " (the world is NOT on this frame)");
+    return "the cursor stands at frame " + std::to_string(display_frame_) +
+           (standing == FrameStanding::TheCacheAnswersIt
+                ? " (this frame is already computed: the frame cache answers it, and the world is not woken)"
+                : " (this frame has not been computed on the key this session holds)");
 }
 
 bool TimelineSession::hold_the_cached_frame(const FrameCacheEntry &entry) {
@@ -100,7 +97,7 @@ void TimelineSession::count_the_models_the_cache_invalidated(FrameIndex frame, c
         return;
     //   这一条还在，只是不再整条作答：键还是条目里那一个的模型仍然命中，其余的各算一次失效。
     derived_.frames.note_the_models_it_answered(*entry, beat);
-    derived_.frames.note_the_models_it_lost(*entry, beat, world_results_stale_);
+    derived_.frames.note_the_models_it_lost(*entry, beat, the_world_results_are_old());
 }
 
 std::vector<long long> TimelineSession::cache_hits_by_model(std::vector<std::string> *log) const {

@@ -27,9 +27,6 @@ struct AppState {
     //   场景的顺序（每一份的身份，位置序）：顺序是编辑数据，所以在读数里它自己是一格，不由下标反推。
     std::vector<std::string> model_order;
     int frame = -1;
-    int world_frame = -1;
-    //   世界自己那一份结果旧了没有：与 world_frame 是两件事（编辑之后世界还站在那一帧，结果已经旧了）。
-    bool world_results_stale = false;
     int start_frame = 0;
     int end_frame = 0;
     int load_end_frame = 0;
@@ -92,8 +89,6 @@ struct AppStateStamp {
     long long session_sequence = 0;
     long long gesture_version = 0;
     int display_frame = -1;
-    int world_frame = -1;
-    bool world_results_stale = false;
     std::size_t undo_depth = 0;
     std::size_t undo_cursor = 0;
     std::size_t gizmo_model = 0;
@@ -111,8 +106,7 @@ struct AppStateStamp {
         return session_generation == other.session_generation && save_point == other.save_point &&
                models == other.models && edit_version == other.edit_version &&
                session_sequence == other.session_sequence && gesture_version == other.gesture_version &&
-               display_frame == other.display_frame && world_frame == other.world_frame &&
-               world_results_stale == other.world_results_stale && undo_depth == other.undo_depth &&
+               display_frame == other.display_frame && undo_depth == other.undo_depth &&
                undo_cursor == other.undo_cursor && gizmo_model == other.gizmo_model &&
                selected_bones == other.selected_bones && selected_morphs == other.selected_morphs &&
                selected_controller == other.selected_controller && selected_camera == other.selected_camera &&
