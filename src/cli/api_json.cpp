@@ -17,16 +17,28 @@ namespace {
 
 //   这个号认的是这一份出口的形状。一次导出由三块组成：exit_codes（四个身份名，各带一个号、它收哪些结局
 //   与一句人话）；python_module（模块名、入口表与拒绝表 —— 一条入口报它要不要借条与一句摘要，一条拒绝
-//   报它带哪个异常名、哪个状态与哪个号）；operators（每条算子报名字、一句摘要、visible、readonly
+//   报它带哪个异常名、哪个状态与哪个号）；operators（每条算子报名字、一句摘要、visible、writes
 //   与参数表，每条参数报名字、required、help、values 与 type）；control_port（协议号、
 //   两条请求、答案那五格与三条限额）。随包只有一个内嵌模块，所以这里只有一块模块块。
-//   一条名字只有一种实现，所以这里没有「它属于哪一半」那一格；上下文无条件带着会话，也没有执行上下文那一
-//   格 —— 这一次调用改不改会话只由 readonly 一格说。
-const char kApiJsonSchema[] = "mmdm.api/23";
+//   一条名字只有一种实现，所以这里没有「它属于哪一半」那一格；这一次调用写哪几份输入只由 writes 一格说
+//   （一组名字：document 与 view 各一份，空数组就是一份都不写）。
+const char kApiJsonSchema[] = "mmdm.api/24";
 
 std::string quoted(const std::string &value) { return json::quote(value); }
 
 std::string boolean(bool value) { return value ? "true" : "false"; }
+
+//  可写面那一格：它写的那几份输入的名字，按声明里那两个格子的先后。空数组就是一份都不写。
+std::string writes_json(const Writes &writes) {
+    std::string out = "[";
+    if (writes.document)
+        out += "\"document\"";
+    if (writes.document && writes.view)
+        out += ", ";
+    if (writes.view)
+        out += "\"view\"";
+    return out + "]";
+}
 
 std::string integer(int value) { return json::integer(value); }
 
@@ -100,7 +112,7 @@ void append_operators(std::string &out) {
         out += "      \"name\": " + quoted(op->name) + ",\n";
         out += "      \"summary\": " + quoted(op->summary) + ",\n";
         out += "      \"visible\": " + boolean(op->declaration.visibility == OperatorVisibility::Visible) + ",\n";
-        out += "      \"readonly\": " + boolean(op->readonly()) + ",\n";
+        out += "      \"writes\": " + writes_json(op->declaration.writes) + ",\n";
         out += "      \"params\": ";
         append_params(out, *op);
         out += "\n    }";

@@ -2,9 +2,9 @@
 
 这份表是票 06 的账本，也是票 07 的分组依据：注册表里每一条算子占一行，写清它今天带哪一半、新的可写面是几份、这一面在哪一批落地，以及上下文从哪一处进到实现里。
 
-行取自产品自己，不手抄。注册表在这一棵树上报两个数：有窗口那一跑 110 条（`build/mmdm_gui.exe --api-json`），无窗口那一跑 69 条（`build/mmdm.exe --api-json`）；110 是 69 的父集。
+行取自产品自己，不手抄。注册表在这一棵树上报两个数：有窗口那一跑 111 条（`build/mmdm_gui.exe --api-json`），无窗口那一跑 71 条（`build/mmdm.exe --api-json`）；111 是 71 的父集。这一版这一行比 06 写这一份账时的 110 / 69 多了两行（17 那一票装进来的 `derived_store` 与 `derived_store_budget`），少了一行（10 删掉的 `flush`），并把 `beat` 换成它在 08 落地后的名字 `beat_viewport`：三处都记在文末。
 
-差的 41 条全在界面层：`src/cli/interface_layer_operators.cpp:5` 交空表，那 41 个名字在无窗口那一跑里根本不存在。本表按 110 行写，并在那 41 行的名字后标一个 `†`。一条算子的可写面在两个宿主上相同（它写的是编辑数据与视图，不是屏幕），不同的是谁调它：带 `†` 的行只在有窗口那一跑里说得通，迁移与判据都按这个分辨。三个数（110 行、两条注册表的 69 与 110、41 个 `†`）各有文末一条命令核。
+差的 41 条全在界面层：`src/cli/interface_layer_operators.cpp:5` 交空表，那 41 个名字在无窗口那一跑里根本不存在。本表按 111 行写，并在那 40 行的名字后标一个 `†`。一条算子的可写面在两个宿主上相同（它写的是编辑数据与视图，不是屏幕），不同的是谁调它：带 `†` 的行只在有窗口那一跑里说得通，迁移与判据都按这个分辨。三个数（111 行、两条注册表的 71 与 111、40 个 `†`）各有文末一条命令核。
 
 ## 这一行的四格
 
@@ -72,8 +72,10 @@
 | viewport_ledger † | 读上下文 | {} | 09 | `src/gui/interface_reading_operators.cpp:831` |
 | widgets † | 读上下文 | {} | 09 | `src/gui/interface_reading_operators.cpp:839` |
 | world_diagnostics | 读上下文 | {} | 09 | `src/session/world_diagnostics_operator.cpp:26` |
+| derived_store | 读上下文 | {} | 09 | `src/session/derived_store_operator.cpp:25` |
+| derived_store_budget | 借条 | {} | 09 | `src/session/derived_store_operator.cpp:48` |
 
-11 行。`cancel_export` 是这一组里唯一带借条的：它拍一次导出作业；作业成为宿主的事实之后，它一条输入都不写。
+13 行（其中 `derived_store` 与 `derived_store_budget` 是 17 那一票装进来的两格存储自己的账：一条读它、一条点它的上限；两条都不写输入）。`cancel_export` 是这一组里唯一带借条的：它拍一次导出作业；作业成为宿主的事实之后，它一条输入都不写。
 
 ### G3 窗口自己的格子与问答（空集，07）
 
@@ -173,20 +175,16 @@
 
 | 算子 | 今天带哪一半 | 新可写面 | 归属批次 | 上下文调用点 |
 | --- | --- | --- | --- | --- |
-| beat † | 借条 | {view} | 08 | `src/gui/interface_action_operators.cpp:311` |
+| beat_viewport † | 借条 | {view} | 08 | `src/gui/interface_reading_operators.cpp:787` |
 | play † | 借条 | {view} | 08 | `src/gui/interface_action_operators.cpp:286` |
 | play_pause † | 借条 | {view} | 08 | `src/gui/interface_action_operators.cpp:300` |
 | refresh_widgets † | 读上下文 | {} | 08 | `src/gui/interface_reading_operators.cpp:860` |
 
-4 行。`beat` 在这一批里落成 `beat_viewport`（ADR 0056）：它是钟里唯一能改游标的那一处（`src/control/resident_beat.cpp:13` 那个名字常量换成新的）。`refresh_widgets` 只写控件，不装配、不画、不泵事件、不推进游标。
+4 行。`beat` 在 08 这一批里落成了 `beat_viewport`（ADR 0056）：它是钟里唯一能改游标的那一处（`src/control/resident_beat.cpp:13` 那个名字常量换成了新的名字）。`refresh_widgets` 只写控件，不装配、不画、不泵事件、不推进游标。
 
-### G12 删旧路（1 行）
+### G12 删旧路（0 行）
 
-| 算子 | 今天带哪一半 | 新可写面 | 归属批次 | 上下文调用点 |
-| --- | --- | --- | --- | --- |
-| flush † | 借条 | 删除 | 10 | `src/gui/interface_reading_operators.cpp:845` |
-
-`flush` 是这一组唯一一条：它泵一拍再把画面交出去，无窗口那一跑里没有屏幕可画，于是它没有替代。四个读者（窗口、脚本、mcp、验收脚本）都改口之后才删（`kFlushOperatorName` 那个常量，`interface_reading_operators.cpp:56`）。
+`flush` 曾是这一组唯一一条：它泵一拍再把画面交出去，无窗口那一跑里没有屏幕可画，于是它没有替代。10 已把它删掉（`kFlushOperatorName` 那个常量与那四个读者一起），于是这一组今天一行都没有。
 
 ## 三、写编辑数据
 
@@ -323,16 +321,16 @@
 | 组 | 行数 | 可写面 | 批次 |
 | --- | --- | --- | --- |
 | G1 编辑数据与视图的读数 | 17 | {} | 07 |
-| G2 一次跑的诊断账 | 11 | {} | 09 |
+| G2 一次跑的诊断账 | 13 | {} | 09 |
 | G3 窗口自己的格子与问答 | 14 | {} | 07 |
 | G8 出口：读输入、写外部字节 | 5 | {} | 07 |
 | G9 可复现的图 | 2 | {} | 09 |
 | G4 视图的写 | 12 | {view} | 07 |
 | G11 输入算子 | 12 | {} / {view} / {document, view} | 07 |
 | G10 一拍一次 | 4 | {view} / {} | 08 |
-| G12 删旧路 | 1 | 删除 | 10 |
+| G12 删旧路 | 0 | 删除 | 10 |
 | G5 写编辑数据 | 27 | {document} / {document, view} | 07 |
 | G6 撤销与重做 | 2 | {document, view} | 07 |
 | G7 会话那一份值本身 | 2 | {document} | 07 |
 | G13 世界成为资源 | 1 | {} | 05 |
-| 全文 | 110 | | |
+| 全文 | 111 | | |

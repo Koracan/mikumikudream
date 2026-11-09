@@ -18,8 +18,7 @@ Operator make_set_profile_operator();
 
 OperatorResult invoke_the_session_row(const SessionDecl &row, const Params &params, ReadingContext &ctx);
 
-std::function<std::string(const Params &, const InteractionContext &)>
-the_session_row_context_rule(const SessionDecl &row);
+std::function<std::string(const Params &, const ReadingContext &)> the_session_row_refusal(const SessionDecl &row);
 
 } // namespace session
 }

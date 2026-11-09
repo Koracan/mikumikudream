@@ -17,13 +17,13 @@ constexpr const char *kWorldDiagnosticsOperatorName = "world_diagnostics";
 
 //   诊断读数：这一次调用把钱付在哪。它是世界自己的账，不是答案的一部分 —— 没有键、没有位置，也没有"算了没有"。
 Operator make_world_diagnostics_operator() {
-    Operator op{kWorldDiagnosticsOperatorName, {AnswerShape::Text, OperatorVisibility::Internal}};
+    Operator op{kWorldDiagnosticsOperatorName, {AnswerShape::Text, OperatorVisibility::Internal, kWritesNothing}};
     op.summary = "what this session's world has paid for, read now: how many times the world was built at all, how"
                  " many times a snapshot put it back, how many frames a snapshot's tail replayed, whether the last"
                  " read was a hit (the world took no substep), how many substeps the last read took, how many steps"
                  " the world has taken over its whole life, and how long the last read took in milliseconds. It is"
                  " not part of any answer: no key, no position; it is the cost's own reading";
-    op.set_reads([](const Params &, ReadingContext &ticket) -> OperatorResult {
+    op.set_the_implementation([](const Params &, ReadingContext &ticket) -> OperatorResult {
         AppSession &session = const_cast<AppSession &>(static_cast<const AppSession &>(ticket.session));
         const WorldLedger &ledger = session.timeline_session().world_ledger();
         const PhysicsWorldReadings world = session.timeline_session().world_readings();

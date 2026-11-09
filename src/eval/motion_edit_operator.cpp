@@ -142,7 +142,6 @@ OperatorResult run_motion_edit_invoke_here(BoneKeyEditKind kind, const Params &p
     const EditOutcome outcome = apply_bone_key_edit(ctx, kind, edit);
     if (!outcome.ok)
         return fail(outcome.message);
-    result.changed_edit_data = outcome.changed;
     if (!outcome.changed) {
         result.log.push_back(
             log_line(LogLevel::Warn, op + ".unchanged: bone '" + edit.bone + "' frame " + std::to_string(edit.frame) +
@@ -209,7 +208,6 @@ OperatorResult run_motion_restore_invoke_here(const Params &params, InteractionC
     const EditOutcome outcome = apply_bone_key_restore(ctx, *ctx.restore);
     if (!outcome.ok)
         return fail(outcome.message);
-    result.changed_edit_data = outcome.changed;
     if (!outcome.changed) {
         result.log.push_back(
             log_line(LogLevel::Warn, op + ".unchanged: bone '" + ctx.restore->bone + "' frame " +
@@ -239,7 +237,7 @@ OperatorResult run_motion_restore_invoke(const Params &params, InteractionContex
 }
 
 Operator make_motion_set_key_operator() {
-    Operator op{"motion_set_key", {AnswerShape::None, OperatorVisibility::Visible}};
+    Operator op{"motion_set_key", {AnswerShape::None, OperatorVisibility::Visible, kWritesTheDocument}};
     op.summary = "insert or replace one bone key at (--bone, --frame), leaving every other key untouched";
     op.params = {
         {"bone", true, "the bone name, matched the way MMD matches it", "", ParamType::Text},
@@ -255,14 +253,14 @@ Operator make_motion_set_key_operator() {
          "", ParamType::Numbers},
     };
     op.rules_of_the_call = motion_set_key_flag_scope_error;
-    op.set_does([](const Params &params, InteractionContext &ctx) {
+    op.set_the_implementation([](const Params &params, InteractionContext &ctx) {
         return run_motion_edit_invoke(BoneKeyEditKind::Set, params, ctx);
     });
     return op;
 }
 
 Operator make_motion_delete_key_operator() {
-    Operator op{"motion_delete_key", {AnswerShape::None, OperatorVisibility::Visible}};
+    Operator op{"motion_delete_key", {AnswerShape::None, OperatorVisibility::Visible, kWritesTheDocument}};
     op.summary = "delete one bone key at (--bone, --frame), leaving every other key untouched";
     op.params = {
         {"bone", true, "the bone name, matched the way MMD matches it", "", ParamType::Text},
@@ -271,7 +269,7 @@ Operator make_motion_delete_key_operator() {
          " shrinks the motion's end, and the session recomputes it after the write)",
          "", ParamType::Integer},
     };
-    op.set_does([](const Params &params, InteractionContext &ctx) {
+    op.set_the_implementation([](const Params &params, InteractionContext &ctx) {
         return run_motion_edit_invoke(BoneKeyEditKind::Delete, params, ctx);
     });
     return op;
@@ -333,7 +331,6 @@ OperatorResult run_morph_set_invoke(const Params &params, InteractionContext &ct
     const EditOutcome outcome = apply_morph_key_edit(ctx, edit);
     if (!outcome.ok)
         return fail(outcome.message);
-    result.changed_edit_data = outcome.changed;
     if (!outcome.changed) {
         result.log.push_back(log_line(LogLevel::Warn, op + ".unchanged: morph '" + edit.morph + "' frame " +
                                                           std::to_string(edit.frame) +
@@ -381,7 +378,6 @@ OperatorResult run_morph_restore_invoke(const Params &params, InteractionContext
     const EditOutcome outcome = apply_morph_key_restore(ctx, *ctx.morph_restore);
     if (!outcome.ok)
         return fail(outcome.message);
-    result.changed_edit_data = outcome.changed;
     if (!outcome.changed) {
         result.log.push_back(log_line(LogLevel::Warn, op + ".unchanged: morph '" + ctx.morph_restore->morph +
                                                           "' frame=" + std::to_string(ctx.morph_restore->frame) +
@@ -401,7 +397,7 @@ OperatorResult run_morph_restore_invoke(const Params &params, InteractionContext
 }
 
 Operator make_motion_set_morph_key_operator() {
-    Operator op{kMorphSetKeyOperatorName, {AnswerShape::None, OperatorVisibility::Visible}};
+    Operator op{kMorphSetKeyOperatorName, {AnswerShape::None, OperatorVisibility::Visible, kWritesTheDocument}};
     op.summary = "insert or replace one morph key at (--morph, --frame), leaving every other key untouched";
     op.params = {
         {"morph", true,
@@ -418,12 +414,13 @@ Operator make_motion_set_morph_key_operator() {
         {"output", false, "not accepted by the window: it leaves saving to the host", "", ParamType::Text},
     };
     op.rules_of_the_call = morph_set_flag_scope_error;
-    op.set_does([](const Params &params, InteractionContext &ctx) { return run_morph_set_invoke(params, ctx); });
+    op.set_the_implementation(
+        [](const Params &params, InteractionContext &ctx) { return run_morph_set_invoke(params, ctx); });
     return op;
 }
 
 Operator make_motion_restore_morph_record_operator() {
-    Operator op{kMorphRestoreRecordOperatorName, {AnswerShape::None, OperatorVisibility::Visible}};
+    Operator op{kMorphRestoreRecordOperatorName, {AnswerShape::None, OperatorVisibility::Visible, kWritesTheDocument}};
     op.summary = "put one recorded morph key back exactly as it was recorded";
     op.params = {
         {"morph", true, "the morph name; it must agree with the recorded key, otherwise the restore is refused", "",
@@ -437,12 +434,13 @@ Operator make_motion_restore_morph_record_operator() {
         {"output", false, "not accepted by the window: it leaves saving to the host", "", ParamType::Text},
     };
     op.rules_of_the_call = morph_restore_flag_scope_error;
-    op.set_does([](const Params &params, InteractionContext &ctx) { return run_morph_restore_invoke(params, ctx); });
+    op.set_the_implementation(
+        [](const Params &params, InteractionContext &ctx) { return run_morph_restore_invoke(params, ctx); });
     return op;
 }
 
 Operator make_motion_restore_record_operator() {
-    Operator op{kMotionRestoreRecordOperatorName, {AnswerShape::None, OperatorVisibility::Visible}};
+    Operator op{kMotionRestoreRecordOperatorName, {AnswerShape::None, OperatorVisibility::Visible, kWritesTheDocument}};
     op.summary = "put one recorded bone key back exactly as it was recorded";
     op.params = {
         {"bone", true, "the bone name; it must agree with the recorded key, otherwise the restore is refused", "",
@@ -455,7 +453,8 @@ Operator make_motion_restore_record_operator() {
         {"output", false, "not accepted by the window: it leaves saving to the host", "", ParamType::Text},
     };
     op.rules_of_the_call = motion_restore_record_flag_scope_error;
-    op.set_does([](const Params &params, InteractionContext &ctx) { return run_motion_restore_invoke(params, ctx); });
+    op.set_the_implementation(
+        [](const Params &params, InteractionContext &ctx) { return run_motion_restore_invoke(params, ctx); });
     return op;
 }
 

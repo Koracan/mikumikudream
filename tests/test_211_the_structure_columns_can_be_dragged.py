@@ -401,7 +401,7 @@ class TheOperatorFaceTest(unittest.TestCase):
             self.assertTrue(str(params[name].get("help") or "").strip(),
                             "%r's --%s carries no help text on the program's own declaration"
                             % (COLUMNS_OPERATOR, name))
-        self.assertIs(entry.get("readonly"), True,
+        self.assertEqual(entry.get("writes"), [],
                       "%r is declared as changing the session, and every one of its three cells is this"
                       " window's own layout" % (COLUMNS_OPERATOR,))
 

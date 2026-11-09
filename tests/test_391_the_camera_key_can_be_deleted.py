@@ -371,9 +371,9 @@ class TheNamedOperatorDeletesOneCameraKeyTest(unittest.TestCase):
                       "the product's own operator table has no %r: a camera key would have no named writer to call"
                       % OPERATOR)
         entry = face[OPERATOR]
-        self.assertIs(entry.get("readonly"), False,
-                      "%r is declared a reading (readonly=%r): a script could not delete a camera key through it"
-                      % (OPERATOR, entry.get("readonly")))
+        self.assertTrue(entry.get("writes"),
+                      "%r writes no input (writes=%r): a script could not delete a camera key through it"
+                      % (OPERATOR, entry.get("writes")))
         names = [str(param.get("name")) for param in entry.get("params") or []]
         self.assertEqual(names, ["frame"], "the operator declares the parameters %r and this module judges the"
                                            " one that names the frame" % (names,))

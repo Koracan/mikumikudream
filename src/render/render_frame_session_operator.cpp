@@ -31,10 +31,10 @@ OperatorResult refuse_with_the_state(const session::AppSession &session, const s
 } // namespace
 
 Operator make_render_frame_session_operator() {
-    Operator op{kName, {AnswerShape::Text, OperatorVisibility::Visible}};
+    Operator op{kName, {AnswerShape::Text, OperatorVisibility::Visible, kWritesNothing}};
     op.summary = render::kRenderFrameSummary;
     op.params = render::render_frame_params();
-    op.set_reads([](const Params &params, ReadingContext &ctx) -> OperatorResult {
+    op.set_the_implementation([](const Params &params, ReadingContext &ctx) -> OperatorResult {
         const session::AppSession &session = static_cast<const session::AppSession &>(ctx.session);
         const std::string output = param_text(params, "output");
         if (output.empty()) {

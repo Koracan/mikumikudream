@@ -23,9 +23,9 @@ void check(bool ok, const std::string& what) {
 const char kProbeData[] = "{\"probe\": \"answer_probe\", \"nested\": {\"n\": 7, \"flag\": true}}";
 
 mmdm::Operator make_instrument(const char* name, mmdm::AnswerShape shape, const std::string& data) {
-    mmdm::Operator op{name, {shape, mmdm::OperatorVisibility::Visible}};
+    mmdm::Operator op{name, {shape, mmdm::OperatorVisibility::Visible, mmdm::kWritesNothing}};
     op.summary = "acceptance instrument: the answer's data half, driven by its own criterion";
-    op.set_reads([name, data](const mmdm::Params&, mmdm::ReadingContext&) -> mmdm::OperatorResult {
+    op.set_the_implementation([name, data](const mmdm::Params&, mmdm::ReadingContext&) -> mmdm::OperatorResult {
         mmdm::OperatorResult result;
         result.log.push_back(mmdm::log_line(mmdm::LogLevel::Ok, std::string(name) + ": ran"));
         result.data_json = data;

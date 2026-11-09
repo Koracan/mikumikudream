@@ -62,7 +62,7 @@ bool MainWindow::the_export_job_is_running() const {
 
 void MainWindow::note_the_call(const mmdm::OperatorCallEvent &the_call) {
     //  这一次调用写过某一份输入：控件还没读过它。数着，读控件的那几条才有话可说。
-    if (the_call.status == mmdm::CallStatus::Ran && !the_call.readonly)
+    if (the_call.status == mmdm::CallStatus::Ran && the_call.it_may_write)
         ++writing_calls_since_the_refresh_;
     //  最外层的那一条调用跑完了（内层那几条由它一起收）：写过输入的、或者进度格子还亮着的，控件刷新一次。
     if (the_call.depth != 1)
@@ -70,7 +70,7 @@ void MainWindow::note_the_call(const mmdm::OperatorCallEvent &the_call) {
     //  跟上那一半自己读的那几条不引发第二次跟上：那几条什么都不写。
     if (a_catch_up_reading(the_call.name))
         return;
-    if ((the_call.status == mmdm::CallStatus::Ran && !the_call.readonly) || the_progress_cell_is_lit() ||
+    if ((the_call.status == mmdm::CallStatus::Ran && the_call.it_may_write) || the_progress_cell_is_lit() ||
         the_export_job_is_running())
         refresh_the_widgets();
 }
@@ -81,7 +81,7 @@ void MainWindow::note_the_scope_closed(const mmdm::OperatorScopeReport &the_scop
     if (the_scope.it_was_one_call)
         return;
     //  一段脚本自己不说它干了什么：这一段里跑过一条带写那一半的调用（或者点亮过进度格子），控件才刷新一次。
-    if (the_scope.a_writing_half_ran || the_progress_cell_is_lit())
+    if (the_scope.a_call_that_writes_ran || the_progress_cell_is_lit())
         refresh_the_widgets();
 }
 

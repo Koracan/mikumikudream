@@ -8,10 +8,10 @@ namespace mmdm {
 namespace session {
 
 Operator make_phases_operator() {
-    Operator op{kPhasesOperatorName, {AnswerShape::Text, OperatorVisibility::Internal}};
+    Operator op{kPhasesOperatorName, {AnswerShape::Text, OperatorVisibility::Internal, kWritesNothing}};
     op.summary = "how long each phase of this session's work has taken so far, read off the one ledger every host"
                  " keeps: a call count and a total in milliseconds per phase";
-    op.set_reads([](const Params &, ReadingContext &) -> OperatorResult {
+    op.set_the_implementation([](const Params &, ReadingContext &) -> OperatorResult {
         OperatorResult result;
         result.data_json = session::phase_totals_json();
         const session::PhaseTotals totals = session::phase_totals();

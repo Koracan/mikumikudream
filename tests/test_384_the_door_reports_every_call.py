@@ -64,57 +64,45 @@ GENERATION = 7
 
 #  每个场景里每个监听者该读到的那几格。键是场景名，值是 (第几个监听者, 那一行的格)。
 SCENES = {
-    "plain": [(1, dict(calls=1, deepest=1, ran=1, refused=0, unknown=0, scope_closed=1, scope_calls=1,
-                       scope_wrote=0, implementations=1, status="Ran", refusal_agrees=1, depth_after=0,
+    "plain": [(1, dict(calls=1, deepest=1, ran=1, refused=0, unknown=0, scope_closed=1, scope_calls=1, implementations=1, status="Ran", refusal_agrees=1, depth_after=0,
                        recovered=0, generation_before=GENERATION,
                        generation_after=GENERATION))],
-    "nested": [(1, dict(calls=3, deepest=2, ran=3, refused=0, unknown=0, scope_closed=1, scope_calls=3,
-                        scope_wrote=0, implementations=3, status="Ran", refusal_agrees=1, depth_after=0,
+    "nested": [(1, dict(calls=3, deepest=2, ran=3, refused=0, unknown=0, scope_closed=1, scope_calls=3, implementations=3, status="Ran", refusal_agrees=1, depth_after=0,
                         recovered=0, generation_before=GENERATION,
                         generation_after=GENERATION))],
-    "rejected": [(1, dict(calls=1, deepest=1, ran=0, refused=1, unknown=0, scope_closed=1, scope_calls=1,
-                          scope_wrote=0, implementations=0, status="InvalidParams", refusal_agrees=1,
+    "rejected": [(1, dict(calls=1, deepest=1, ran=0, refused=1, unknown=0, scope_closed=1, scope_calls=1, implementations=0, status="InvalidParams", refusal_agrees=1,
                           depth_after=0, recovered=0, generation_before=GENERATION,
                           generation_after=GENERATION))],
-    "unknown": [(1, dict(calls=1, deepest=1, ran=0, refused=0, unknown=1, scope_closed=1, scope_calls=1,
-                         scope_wrote=0, implementations=0, status="UnknownOperator", refusal_agrees=1,
+    "unknown": [(1, dict(calls=1, deepest=1, ran=0, refused=0, unknown=1, scope_closed=1, scope_calls=1, implementations=0, status="UnknownOperator", refusal_agrees=1,
                          depth_after=0, recovered=0, generation_before=GENERATION,
                          generation_after=GENERATION))],
-    "two": [(1, dict(calls=1, deepest=1, ran=1, refused=0, unknown=0, scope_closed=1, scope_calls=1,
-                     scope_wrote=0, implementations=1, status="Ran", refusal_agrees=1, depth_after=0,
+    "two": [(1, dict(calls=1, deepest=1, ran=1, refused=0, unknown=0, scope_closed=1, scope_calls=1, implementations=1, status="Ran", refusal_agrees=1, depth_after=0,
                      recovered=0, generation_before=GENERATION,
                      generation_after=GENERATION)),
-            (2, dict(calls=1, deepest=1, ran=1, refused=0, unknown=0, scope_closed=1, scope_calls=1,
-                     scope_wrote=0, implementations=1, status="Ran", refusal_agrees=1, depth_after=0,
+            (2, dict(calls=1, deepest=1, ran=1, refused=0, unknown=0, scope_closed=1, scope_calls=1, implementations=1, status="Ran", refusal_agrees=1, depth_after=0,
                      recovered=0, generation_before=GENERATION,
                      generation_after=GENERATION))],
-    "written": [(1, dict(calls=1, deepest=1, ran=1, refused=0, unknown=0, scope_closed=1, scope_calls=1,
-                         scope_wrote=1, implementations=1, status="Ran", refusal_agrees=1, depth_after=0,
+    "written": [(1, dict(calls=1, deepest=1, ran=1, refused=0, unknown=0, scope_closed=1, scope_calls=1, scope_writing_half=1, implementations=1, status="Ran", refusal_agrees=1, depth_after=0,
                          recovered=0, generation_before=GENERATION,
                          generation_after=GENERATION))],
     #  一段脚本：两条调用开在同一个最外层作用域里。那一段只收尾一次，里面那两条都不算新的一段；写着会话的
     #  那一条开了它自己那一层撤销手势，只读的那一条不开，而这一段收尾时会话被告知一次。
-    "script": [(1, dict(calls=2, deepest=2, ran=2, refused=0, unknown=0, scope_closed=1, scope_calls=2,
-                        scope_wrote=1, scope_one_call=0, scope_writing_half=1, implementations=2, status="Ran",
+    "script": [(1, dict(calls=2, deepest=2, ran=2, refused=0, unknown=0, scope_closed=1, scope_calls=2, scope_one_call=0, scope_writing_half=1, implementations=2, status="Ran",
                         refusal_agrees=1, depth_after=0, recovered=0,
                         generation_before=GENERATION, generation_after=GENERATION, gestures=1))],
     #  一个监听者抛了异常（它那一行只数到抛出之前那一次），之后换一个监听者：口已经复原，下一个调用照常。
-    "throwing": [(1, dict(calls=1, deepest=1, ran=1, refused=0, unknown=0, scope_closed=0, scope_calls=0,
-                          scope_wrote=0, implementations=2, status="Ran", refusal_agrees=1, depth_after=0,
+    "throwing": [(1, dict(calls=1, deepest=1, ran=1, refused=0, unknown=0, scope_closed=0, scope_calls=0, implementations=2, status="Ran", refusal_agrees=1, depth_after=0,
                           recovered=1, generation_before=GENERATION,
                           generation_after=GENERATION)),
-                 (2, dict(calls=1, deepest=1, ran=1, refused=0, unknown=0, scope_closed=1, scope_calls=1,
-                          scope_wrote=0, implementations=2, status="Ran", refusal_agrees=1, depth_after=0,
+                 (2, dict(calls=1, deepest=1, ran=1, refused=0, unknown=0, scope_closed=1, scope_calls=1, implementations=2, status="Ran", refusal_agrees=1, depth_after=0,
                           recovered=1, generation_before=GENERATION,
                           generation_after=GENERATION))],
     #  监听者里再进口：那一次调用照常执行，也被说给它听（两次事件、最深两层、判词 Ran），实现跑过两次。
-    "reentering": [(1, dict(calls=2, deepest=2, ran=2, refused=0, unknown=0, scope_closed=1, scope_calls=2,
-                            scope_wrote=0, implementations=2, status="Ran", refusal_agrees=1, depth_after=0,
+    "reentering": [(1, dict(calls=2, deepest=2, ran=2, refused=0, unknown=0, scope_closed=1, scope_calls=2, implementations=2, status="Ran", refusal_agrees=1, depth_after=0,
                             recovered=0, generation_before=GENERATION, generation_after=GENERATION))],
     #  一段脚本：两条调用开在同一个最外层作用域里。那一段只收尾一次，里面那两条都不算新的一段；写着会话的那一条
     #  开了它自己那一层撤销手势（只读的那一条不开），而这一段收尾时会话被告知一次。
-    "script": [(1, dict(calls=2, deepest=2, ran=2, refused=0, unknown=0, scope_closed=1, scope_calls=2,
-                        scope_wrote=1, scope_one_call=0, scope_writing_half=1, implementations=2, status="Ran",
+    "script": [(1, dict(calls=2, deepest=2, ran=2, refused=0, unknown=0, scope_closed=1, scope_calls=2, scope_one_call=0, scope_writing_half=1, implementations=2, status="Ran",
                         refusal_agrees=1, depth_after=0, recovered=0,
                         generation_before=GENERATION, generation_after=GENERATION, gestures=1))],
 }
@@ -254,11 +242,11 @@ class TheDoorReportsEveryCallTest(unittest.TestCase):
         self.assertTrue(problems, "a reading where every nested call closes a scope is still judged as fine")
         self.assertIn("scope_closed reads 3", " ".join(problems))
 
-    def test_a_reading_whose_scope_forgot_the_session_was_written_is_red(self):
-        rows = doctor(self.rows, "written", 1, "scope_wrote", 0)
+    def test_a_reading_whose_scope_forgot_a_writing_call_ran_is_red(self):
+        rows = doctor(self.rows, "written", 1, "scope_writing_half", 0)
         problems = door_problems(rows)
-        self.assertTrue(problems, "a reading whose scope says nobody wrote the session is still judged as fine")
-        self.assertIn("scope_wrote reads 0", " ".join(problems))
+        self.assertTrue(problems, "a reading whose scope says no writing call ran is still judged as fine")
+        self.assertIn("scope_writing_half reads 0", " ".join(problems))
 
     def test_a_segment_that_closed_one_scope_per_call_is_red(self):
         #  反证：一段脚本里那两条调用各收尾一次（真正的最外层是那一段，不是里面那两条）→ 红。

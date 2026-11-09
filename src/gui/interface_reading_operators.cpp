@@ -713,23 +713,24 @@ OperatorResult the_capability_table(const Params &params, ReadingContext &ctx) {
     return out;
 }
 
-Operator make_the_reading(const char *name, const char *summary, std::vector<OperatorParam> params,
+Operator make_the_reading(const char *name, Writes writes, const char *summary, std::vector<OperatorParam> params,
                           std::function<OperatorResult(const Params &, ReadingContext &)> answer,
                           AnswerShape shape = AnswerShape::Text) {
-    Operator op{name, {shape, OperatorVisibility::Internal}};
+    Operator op{name, {shape, OperatorVisibility::Internal, writes}};
     op.summary = summary;
     op.params = std::move(params);
-    op.set_reads(std::move(answer));
+    op.set_the_implementation(std::move(answer));
     return op;
 }
 
-//  推世界的那两条（beat_viewport 与 pixel_of）：它们带着写的那一半，因为借来的那一份会话是可写的那一张。
-Operator make_the_writing_reading(const char *name, const char *summary, std::vector<OperatorParam> params,
+//  推世界的那两条（beat_viewport 与 pixel_of）：它们的实现收可写的那一份，因为推世界要借一张可写的会话。
+Operator make_the_writing_reading(const char *name, Writes writes, const char *summary,
+                                  std::vector<OperatorParam> params,
                                   std::function<OperatorResult(const Params &, InteractionContext &)> answer) {
-    Operator op{name, {AnswerShape::Text, OperatorVisibility::Internal}};
+    Operator op{name, {AnswerShape::Text, OperatorVisibility::Internal, writes}};
     op.summary = summary;
     op.params = std::move(params);
-    op.set_does(std::move(answer));
+    op.set_the_implementation(std::move(answer));
     return op;
 }
 
@@ -755,18 +756,18 @@ TheWindowAnswer the_window_answer(const MainWindow &window, const std::string &s
 std::vector<Operator> interface_reading_operators() {
     return {
         make_the_writing_reading(
-            kPixelOfOperatorName,
+            kPixelOfOperatorName, kWritesNothing,
             "the pixel one bone lands on in the viewport in front of this session: pixel_of(bone)",
             {OperatorParam{"bone", /*required=*/true, "which bone, by the index the session's own bone list gives it",
                            "", ParamType::Integer}},
             &the_bone_pixel),
-        make_the_reading(kCameraGizmoOperatorName,
+        make_the_reading(kCameraGizmoOperatorName, kWritesNothing,
                          "the scene camera's gizmo as this window's viewport holds it: whether it is drawn, whether"
                          " it is the selection, the frame and camera source it is read from, the eye and look-at"
                          " points, and the pixel and radius of the gaze dot (the same radius the pick compares"
                          " against)",
                          {}, &the_camera_gizmo),
-        make_the_reading(kViewportLedgerOperatorName,
+        make_the_reading(kViewportLedgerOperatorName, kWritesNothing,
                          "the batches the GPU really took from this window's viewport, refused by name when this"
                          " host has no real window (an empty ledger is not green): what the last beat rebuilt"
                          " (the vertex, index, material, world-line and bone-overlay families), the bone overlay's"
@@ -774,7 +775,7 @@ std::vector<Operator> interface_reading_operators() {
                          " and the budget it was measured against),"
                          " how many bytes really went up and why something was skipped",
                          {}, &the_upload_ledger),
-        make_the_reading(kWidgetsOperatorName,
+        make_the_reading(kWidgetsOperatorName, kWritesNothing,
                          "what the live widgets hold right now: how many times they were refreshed, the"
                          " properties panel, the help panel, the console and the timeline cursor; the picture's"
                          " own cells are beat_viewport's and the viewport ledger's, not this answer's, and this"
@@ -782,7 +783,7 @@ std::vector<Operator> interface_reading_operators() {
                          " walks no beat",
                          {}, &the_live_widgets),
         make_the_writing_reading(
-            kBeatViewportOperatorName,
+            kBeatViewportOperatorName, kWritesTheView,
             "walk the live preview one beat and answer the picture that beat took: the cursor walks one frame when"
             " the playback runs and the world goes on when it does not, then this beat assembles the viewport, hands"
             " it to the window and pumps one event loop; the answer carries the picture's own cells (dirty / frames /"
@@ -797,47 +798,47 @@ std::vector<Operator> interface_reading_operators() {
                 return run_the_beat_viewport(*window, the_session_of(context), kBeatViewportOperatorName,
                                              context.surface);
             }),
-        make_the_reading(kRefreshWidgetsOperatorName,
+        make_the_reading(kRefreshWidgetsOperatorName, kWritesNothing,
                          "refresh this window's own cells (title, status line, menu ticks, view flags, progress"
                          " cells, panels, time view) to the session as it is now; it neither assembles the"
                          " picture, nor walks a beat, nor touches the session",
                          {}, &the_refreshed_widgets),
-        make_the_reading(kTimeViewOperatorName,
+        make_the_reading(kTimeViewOperatorName, kWritesNothing,
                          "what the live time view holds right now: the row identities it shows in their own order,"
                          " how many of them are on screen, every diamond it draws (identity, frame, the pixel it"
                          " stands on), the cursor line's own pixel, and the three window-private cells (px per"
                          " frame, the leftmost frame, the first visible row) plus the row filter, which is one of"
                          " selected / with_keys / all",
                          {}, &the_time_view),
-        make_the_reading(kStructureViewOperatorName,
+        make_the_reading(kStructureViewOperatorName, kWritesNothing,
                          "what the live structure view holds right now: the row identities in its own order, how"
                          " many of them are visible, which groups are folded, the row it has selected and whether"
                          " that is the row the session has selected, the three column widths and the horizontal"
                          " scroll of the header, and every name the object column cannot show whole next to the"
                          " hover text it carries",
                          {}, &the_structure_view),
-        make_the_reading(kCapabilityTableOperatorName,
+        make_the_reading(kCapabilityTableOperatorName, kWritesNothing,
                          "what this build's capability table says and how much of it this window really carries: every"
                          " cell (its stable name, the operator it lands on, how it is triggered and why the two are one"
                          " thing), whether that operator is in the registry with an implementation and a session way,"
                          " whether the trigger is there (the menu row and the live menu item, the input operator, the"
                          " window's own widget), and which of those a cell is missing",
                          {}, &the_capability_table),
-        make_the_reading(kKeymapOperatorName,
+        make_the_reading(kKeymapOperatorName, kWritesNothing,
                          "the keymap this window reads: every row (the combination, the menu item it names, the menu"
                          " that row sits in) next to the shortcut the live menu item actually carries, plus whether"
                          " the two readers agree",
                          {}, &the_keymap),
-        make_the_reading(kDisplaySwitchesOperatorName,
+        make_the_reading(kDisplaySwitchesOperatorName, kWritesNothing,
                          "the four display switches render_display writes, read back from the session's own cells:"
                          " whether the handles over the selected bone, the world grid, the three world axes and the"
                          " overlay layer are drawn",
                          {}, &the_display_switches, AnswerShape::Switches),
-        make_the_reading(kPanelSwitchesOperatorName,
+        make_the_reading(kPanelSwitchesOperatorName, kWritesNothing,
                          "the four panel switches switch_panel writes, read back from the session's own cells:"
                          " whether the viewport, the time view, the panels and the console are shown",
                          {}, &the_panel_switches, AnswerShape::Switches),
-        make_the_reading(kPlaybackOperatorName,
+        make_the_reading(kPlaybackOperatorName, kWritesNothing,
                          "the playback cell play_pause writes, read back from that same cell: whether the playback"
                          " is running",
                          {}, &the_playback, AnswerShape::Switches),
