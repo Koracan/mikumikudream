@@ -22,7 +22,7 @@
          fk_per_model=<逐模型逗号表> write_backs=<n>
          after_physics=<n> pose_serial=<n> skin_count=<n> skinned_vertices=<n> skin_containers=<n>
          bone_matrix_rows=<n> bone_matrix_bytes=<n> morph_weight_bytes=<n> streams=<n> batch=<摘要> cells=18
-    RERUN name=<这一段的名字> reason=<世界重建的理由> rewinds=<n> beats=<n> world_frame=<n>
+    RERUN name=<这一段的名字> reason=<世界重建的理由> rewinds=<n> beats=<n> on_cursor=<0|1>
           host_bodies=<n> cells=6
     DOOR scene=<场景> listener=<第几个监听者> calls=<n> deepest=<n> ran=<n> refused=<n> unknown=<n>
          scope_closed=<n> scope_calls=<n> implementations=<n> status=<判词>
@@ -87,7 +87,7 @@ COUNT_CELLS = ("version", "lines", "declarations", "params", "impl", "fk", "writ
                "after_physics", "frames", "beats", "runtime_builds", "sampler_builds", "pose_serial",
                "skin_count", "skinned_vertices", "skin_containers", "streams",
                "bone_matrix_rows", "bone_matrix_bytes", "morph_weight_bytes",
-               "rewinds", "world_frame", "host_bodies",
+               "rewinds", "host_bodies",
                "listener", "calls", "deepest", "ran", "refused", "unknown", "scope_closed", "scope_calls",
                "implementations", "depth_after", "generation_before", "generation_after", "gestures",
                "step", "assemblies", "site_width", "site_height", "width", "height",
@@ -117,7 +117,7 @@ ROW_CELLS = {
                "bone_matrix_rows", "bone_matrix_bytes", "morph_weight_bytes", "streams", "batch",
                "drag_root_channel_x", "watch_channel_x", "watch_picture_x", "watch_is_the_picture",
                "watch_from_root"),
-    TAG_RERUN: ("name", "reason", "rewinds", "beats", "world_frame", "host_bodies"),
+    TAG_RERUN: ("name", "reason", "rewinds", "beats", "on_cursor", "host_bodies"),
     TAG_DOOR: ("scene", "listener", "calls", "deepest", "ran", "refused", "unknown", "scope_closed",
                "scope_calls", "scope_one_call", "implementations",
                "status", "refusal_agrees", "depth_after", "recovered", "generation_before",

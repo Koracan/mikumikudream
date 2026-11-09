@@ -19,7 +19,7 @@ rewinds 涨了几格、世界站在哪一帧、以及被编辑的那根骨上载
 三，两条对照臂（同一份脚本去掉那一笔编辑）都是 none / 0：让世界变陈旧的是那一笔编辑，不是那一拍、
    也不是读这一帧本身。
 四，每一段都真的做了它说的事：那一拍真的把世界推进了一格（beats=1）、读完之后世界站在被编辑的那一帧
-   （world_frame 等于这一趟的帧号）、编辑的那根骨上至少载着一个刚体（host_bodies>=1，宿主骨这个说法自报）。
+   （on_cursor 为真：世界就站在这一帧上）、编辑的那根骨上至少载着一个刚体（host_bodies>=1，宿主骨这个说法自报）。
 五，两条预览在同一个脚本上答出不同的数（一条 none、一条 no-snapshot）：这一条判据不是空转。
 
 为什么它仍然绿（产品换一种同样正确的写法）
@@ -117,9 +117,9 @@ def judge(rows):
             problems.append("%s: the world advanced %d time(s) on the one beat that has to put it on the cursor"
                             " (expected 1): without that beat the same-frame read has nothing to rerun"
                             % (name, row["beats"]))
-        if row["world_frame"] != FRAME:
-            problems.append("%s: after the read the world stands on frame %d (expected %d, the frame this arm"
-                            " edited and read): another frame is another world" % (name, row["world_frame"], FRAME))
+        if not row["on_cursor"]:
+            problems.append("%s: after the read the world does not stand on the frame this arm edited and read"
+                            " (%r): another frame is another world" % (name, row["on_cursor"]))
     for name in EDITED:
         if table[name]["host_bodies"] < 1:
             problems.append("%s: the bone this arm edited carries %d rigid bod(ies) (expected at least 1): the"
