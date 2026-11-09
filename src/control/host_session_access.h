@@ -14,8 +14,8 @@ class HostSessionAccess final : public mmdm::SessionAccess {
   public:
     //  这一份出借方只借给这一跑控制端口上跑的那几段脚本：借条上的前台名由构造它的那一处说，
     //  于是"谁在问"跟着这一次调用进来，不是会话上的一格。
-    HostSessionAccess(mmdm::session::AppSession &session, std::string surface)
-        : session_(session), surface_(std::move(surface)) {}
+    HostSessionAccess(mmdm::session::AppSession &session, std::string surface, mmdm::session::GizmoGesture &gesture)
+        : session_(session), surface_(std::move(surface)), gesture_(gesture) {}
 
     void attach_the_view(HostView *view) { view_ = view; }
     //  这一台宿主装配的那块画布：没有窗口时，借条上那一对像素就是它（有窗口时由窗口自己回答）。
@@ -33,6 +33,8 @@ class HostSessionAccess final : public mmdm::SessionAccess {
   private:
     mmdm::session::AppSession &session_;
     std::string surface_;
+    //   这一跑的手势现场在宿主手上：这里只借用，不另存一份。
+    mmdm::session::GizmoGesture &gesture_;
     HostView *view_ = nullptr;
     mmdm::ViewportSite canvas_;
 };

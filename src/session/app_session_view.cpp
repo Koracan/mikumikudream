@@ -551,7 +551,7 @@ AppOutcome AppSession::hold_the_scene_camera(AppOutcome outcome, EditorCameraGes
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::note_bone_pixel(int bone, ViewportSite site, const std::string &action) {
+AppOutcome AppSession::note_bone_pixel(GizmoGesture &gesture, int bone, ViewportSite site, const std::string &action) {
     AppOutcome outcome = begin("pixel_of", action);
     outcome.view_nav.attempted = true;
     outcome.view_nav.gesture = "-";
@@ -566,7 +566,7 @@ AppOutcome AppSession::note_bone_pixel(int bone, ViewportSite site, const std::s
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const GizmoSession::BonePixelProjection projection = gizmo().project_bone_pixel(bone, site);
+    const GizmoSession::BonePixelProjection projection = gizmo().project_bone_pixel(gesture, bone, site);
     outcome.bone_pixel = projection;
     if (!projection.ok) {
         outcome.status = "refused";
@@ -602,7 +602,7 @@ AppCameraFraming AppSession::camera_framing() const {
     return out;
 }
 
-AppCameraGizmo AppSession::camera_gizmo(ViewportSite site) const {
+AppCameraGizmo AppSession::camera_gizmo(const GizmoGesture &gesture, ViewportSite site) const {
     AppCameraGizmo out;
     out.selected = gizmo().selection().on_the_scene_camera;
     const int displayed = timeline_session().display_frame();
@@ -634,7 +634,7 @@ AppCameraGizmo AppSession::camera_gizmo(ViewportSite site) const {
     return out;
 }
 
-AppViewCamera AppSession::view_camera(ViewportSite site) const {
+AppViewCamera AppSession::view_camera(const GizmoGesture &gesture, ViewportSite site) const {
     AppViewCamera view;
     view.width = site.width;
     view.height = site.height;
@@ -656,7 +656,7 @@ AppViewCamera AppSession::view_camera(ViewportSite site) const {
         const float aspect = site.aspect();
         view.assembly_camera_sha256 = scene_camera_matrix_sha256(current.camera, aspect);
         //   拾取相机是拾取会话的那一架：会话在，这一格就在，与场景里有几份模型无关。
-        view.picking_camera_sha256 = scene_camera_matrix_sha256(gizmo().camera(), aspect);
+        view.picking_camera_sha256 = scene_camera_matrix_sha256(gizmo().camera(gesture), aspect);
         view.scene_camera_sha256 = scene_camera_matrix_sha256(only.camera, aspect);
         view.cameras_matched =
             !view.assembly_camera_sha256.empty() && view.assembly_camera_sha256 == view.picking_camera_sha256;

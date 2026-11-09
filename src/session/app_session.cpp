@@ -536,11 +536,11 @@ bool AppSession::the_preview_is_now(const std::string &name, PreviewSwitchReadin
 }
 
 mmdm::InteractionContext &AppSession::borrow_interaction_context(const std::string &operator_name, ViewportSite site,
-                                                                 const std::string &surface) {
+                                                                 const std::string &surface, GizmoGesture &gesture) {
     if (borrow_ == nullptr)
         borrow_.reset(new SessionBorrow(*this, surface));
     borrow_->set_surface(surface);
-    return borrow_->borrow(operator_name, site);
+    return borrow_->borrow(operator_name, site, gesture);
 }
 
 void AppSession::set_profile(const std::string &name) {

@@ -59,11 +59,11 @@ OperatorResult run_export_progress(ReadingContext &ticket, const Params &, const
 OperatorResult run_handles(ReadingContext &ticket, const Params &, const std::string &surface) {
     AppSession &session = the_session_read(ticket);
     AppGizmoReading reading;
-    reading.handles = session.gizmo().drawn_handles(ticket.viewport);
-    reading.view = session.view_camera(ticket.viewport);
-    reading.camera = session.camera_gizmo(ticket.viewport);
+    reading.handles = session.gizmo().drawn_handles(*ticket.gesture, ticket.viewport);
+    reading.view = session.view_camera(*ticket.gesture, ticket.viewport);
+    reading.camera = session.camera_gizmo(*ticket.gesture, ticket.viewport);
     reading.edit_digest = session.gizmo().timeline().edit_digest_now();
-    reading.dragging = session.gizmo().dragging();
+    reading.dragging = session.gizmo().dragging(*ticket.gesture);
     const GizmoHandleDrawing &drawing = reading.handles;
     OperatorResult result;
     result.ok = true;
@@ -83,9 +83,9 @@ OperatorResult run_handles(ReadingContext &ticket, const Params &, const std::st
 OperatorResult run_properties(ReadingContext &ticket, const Params &, const std::string &surface) {
     AppSession &session = the_session_read(ticket);
     AppProperties reading;
-    reading.pose = session.selected_pose();
-    reading.computed = session.pose_if_computed();
-    reading.morph = session.morph_weight();
+    reading.pose = session.selected_pose(*ticket.gesture);
+    reading.computed = session.pose_if_computed(*ticket.gesture);
+    reading.morph = session.morph_weight(*ticket.gesture);
     reading.camera = session.camera_framing();
     OperatorResult result;
     result.ok = true;

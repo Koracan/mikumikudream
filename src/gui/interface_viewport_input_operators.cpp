@@ -247,10 +247,12 @@ std::string the_pointer_was_not_taken(const session::ViewNavigationEvent &event,
            " at pixel (" + the_pointer_number_text(event.x) + ", " + the_pointer_number_text(event.y) + "): " + why;
 }
 
-session::GizmoOpResult the_drag_is_dropped(session::GizmoSession &gizmo) { return gizmo.cancel_drag(); }
+session::GizmoOpResult the_drag_is_dropped(session::GizmoSession &gizmo, session::GizmoGesture &gesture) {
+    return gizmo.cancel_drag(gesture);
+}
 
-session::GizmoOpResult the_modal_drag_begins(session::GizmoSession &gizmo, bool rotate, char axis, float px, float py,
-                                             ViewportSite site) {
+session::GizmoOpResult the_modal_drag_begins(session::GizmoSession &gizmo, session::GizmoGesture &gesture, bool rotate,
+                                             char axis, float px, float py, ViewportSite site) {
     session::GizmoDragSpec spec;
     spec.space = session::GizmoSpace::World;
     if (axis == 0) {
@@ -260,25 +262,28 @@ session::GizmoOpResult the_modal_drag_begins(session::GizmoSession &gizmo, bool 
         spec.constraint = session::GizmoConstraint::Axis;
         spec.handle = rotate ? rotate_handle_of(axis) : translate_handle_of(axis);
     }
-    return gizmo.begin_modal(rotate ? session::GizmoHandleMode::Rotate : session::GizmoHandleMode::Translate, spec, px,
-                             py, site);
+    return gizmo.begin_modal(gesture, rotate ? session::GizmoHandleMode::Rotate : session::GizmoHandleMode::Translate,
+                             spec, px, py, site);
 }
 
 } // namespace
 
 float the_pointer_offset() { return widget_pixel_corrupt() ? 1.0f : 0.0f; }
 
-session::GizmoOpResult the_pointer_presses(session::GizmoSession &gizmo, bool grab_armed, float px, float py,
-                                           ViewportSite site, session::SelectMode mode) {
-    return grab_armed ? gizmo.press_grab(px, py, site) : gizmo.press_pointer(px, py, site, mode);
+session::GizmoOpResult the_pointer_presses(session::GizmoSession &gizmo, session::GizmoGesture &gesture, float px,
+                                           float py, ViewportSite site, session::SelectMode mode) {
+    return gesture.grab_armed ? gizmo.press_grab(gesture, px, py, site)
+                              : gizmo.press_pointer(gesture, px, py, site, mode);
 }
 
-session::GizmoOpResult the_pointer_drags(session::GizmoSession &gizmo, float px, float py, ViewportSite site) {
-    return gizmo.move(px, py, site);
+session::GizmoOpResult the_pointer_drags(session::GizmoSession &gizmo, session::GizmoGesture &gesture, float px,
+                                         float py, ViewportSite site) {
+    return gizmo.move(gesture, px, py, site);
 }
 
-session::GizmoOpResult the_pointer_lets_go(session::GizmoSession &gizmo, ViewportSite site) {
-    return gizmo.release(site);
+session::GizmoOpResult the_pointer_lets_go(session::GizmoSession &gizmo, session::GizmoGesture &gesture,
+                                           ViewportSite site) {
+    return gizmo.release(gesture, site);
 }
 
 std::string the_viewport_input_refusal(const std::string &name, const Params &values) {
@@ -366,6 +371,7 @@ OperatorResult run_the_gizmo_mouse(MainWindow &window, session::AppSession &sess
                                                 " - there is nothing to press"),
                            name);
     session::GizmoSession &gizmo = session.gizmo();
+    session::GizmoGesture &gesture = window.host().gesture();
     const float offset = the_pointer_offset();
     const float px = event.x + offset;
     const float py = event.y + offset;
@@ -374,35 +380,35 @@ OperatorResult run_the_gizmo_mouse(MainWindow &window, session::AppSession &sess
     case session::ViewPointerPhase::Press:
         if (viewport->a_modal_drag_is_under_way()) {
             //  模态拖拽里的一次点击就是确认：结束这一条拖拽，候选姿态仍留在会话里（写它的是键位表那条回车的动作）。
-            result = the_pointer_lets_go(gizmo, site);
+            result = the_pointer_lets_go(gizmo, gesture, site);
             viewport->note_the_modal_drag_ends(result);
             break;
         }
         viewport->note_the_pointer_position(px, py);
-        result = the_pointer_presses(gizmo, gizmo.grab_armed(), px, py, site,
+        result = the_pointer_presses(gizmo, gesture, px, py, site,
                                      event.ctrl ? session::SelectMode::Add : session::SelectMode::Replace);
         viewport->note_the_gizmo_step(event.phase, px, py, result);
         break;
     case session::ViewPointerPhase::Drag:
         viewport->note_the_pointer_position(px, py);
-        if (!gizmo.dragging())
+        if (!gizmo.dragging(gesture))
             return the_refusal(window,
                                session.note_refusal("gizmo_mouse", "mmdm_viewport",
                                                     the_pointer_was_not_taken(event, "this move had no drag to"
                                                                                      " follow (a drag starts with"
                                                                                      " a press)")),
                                name);
-        result = the_pointer_drags(gizmo, px, py, site);
+        result = the_pointer_drags(gizmo, gesture, px, py, site);
         viewport->note_the_gizmo_step(event.phase, px, py, result);
         break;
     case session::ViewPointerPhase::Release:
-        if (!gizmo.dragging())
+        if (!gizmo.dragging(gesture))
             return the_refusal(window,
                                session.note_refusal("gizmo_mouse", "mmdm_viewport",
                                                     the_pointer_was_not_taken(event, "this release ended no drag (no"
                                                                                      " press is held)")),
                                name);
-        result = the_pointer_lets_go(gizmo, site);
+        result = the_pointer_lets_go(gizmo, gesture, site);
         viewport->note_the_gizmo_step(event.phase, px, py, result);
         break;
     case session::ViewPointerPhase::Wheel:
@@ -433,6 +439,7 @@ OperatorResult run_the_viewport_key(MainWindow &window, session::AppSession &ses
                            name);
     const int before = viewport->gizmo_events().events;
     session::GizmoSession &gizmo = session.gizmo();
+    session::GizmoGesture &gesture = window.host().gesture();
     const ViewportSite site = window.the_viewport_site();
     float px = 0.0f;
     float py = 0.0f;
@@ -452,18 +459,18 @@ OperatorResult run_the_viewport_key(MainWindow &window, session::AppSession &ses
     case GestureKey::Translate:
     case GestureKey::Rotate: {
         const bool rotate = which == GestureKey::Rotate;
-        if (gizmo.dragging())
-            (void)the_drag_is_dropped(gizmo); // 再按一次是换成另一种拖拽，不是叠上去
-        result = the_modal_drag_begins(gizmo, rotate, 0, px, py, site);
+        if (gizmo.dragging(gesture))
+            (void)the_drag_is_dropped(gizmo, gesture); // 再按一次是换成另一种拖拽，不是叠上去
+        result = the_modal_drag_begins(gizmo, gesture, rotate, 0, px, py, site);
         viewport->note_the_modal_drag_begins(result.ok, rotate, 0, result);
         viewport->note_the_gesture_key(std::string(), false);
         the_gizmo_outcome_lands(window, session, result);
         break;
     }
     case GestureKey::Confirm: {
-        const bool ended = gizmo.dragging();
+        const bool ended = gizmo.dragging(gesture);
         if (ended)
-            result = the_pointer_lets_go(gizmo, site);
+            result = the_pointer_lets_go(gizmo, gesture, site);
         viewport->note_the_modal_drag_ends(result);
         viewport->note_the_gesture_key(std::string(), ended);
         window.run_named_action(QString::fromUtf8("mmdm_action_keypose"));
@@ -471,7 +478,7 @@ OperatorResult run_the_viewport_key(MainWindow &window, session::AppSession &ses
     }
     case GestureKey::Cancel: {
         if (viewport->a_modal_drag_is_under_way() || gizmo.holding_a_candidate()) {
-            result = the_drag_is_dropped(gizmo);
+            result = the_drag_is_dropped(gizmo, gesture);
             viewport->note_the_modal_drag_ends(result);
             the_gizmo_outcome_lands(window, session, result);
         }
@@ -481,8 +488,8 @@ OperatorResult run_the_viewport_key(MainWindow &window, session::AppSession &ses
     case GestureKey::Axis: {
         if (viewport->a_modal_drag_is_under_way()) {
             const bool rotate = viewport->the_modal_rotate();
-            (void)the_drag_is_dropped(gizmo);
-            result = the_modal_drag_begins(gizmo, rotate, key_name[0], px, py, site);
+            (void)the_drag_is_dropped(gizmo, gesture);
+            result = the_modal_drag_begins(gizmo, gesture, rotate, key_name[0], px, py, site);
             viewport->note_the_modal_drag_begins(result.ok, rotate, key_name[0], result);
             viewport->note_the_gesture_key(key_name, false);
             the_gizmo_outcome_lands(window, session, result);

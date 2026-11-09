@@ -20,7 +20,8 @@ class SessionBorrow {
   public:
     SessionBorrow(AppSession &session, std::string surface);
 
-    mmdm::InteractionContext &borrow(const std::string &operator_name, ViewportSite site);
+    mmdm::InteractionContext &borrow(const std::string &operator_name, ViewportSite site,
+                                     session::GizmoGesture &gesture);
 
     //  这一段代码的前台名：默认是本绑定自己的那一个。控制台借外层那一份 access 跑一段代码时把它
     //  临时定成"console"（那段代码是控制台这个前台在跑），跑完由调用方恢复。

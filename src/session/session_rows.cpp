@@ -306,8 +306,10 @@ OperatorResult run_select_bone(ReadingContext &ticket, const Params &params, con
     int index = 0;
     (void)mmdm::param_integer(params, "select_bone", "index", &index);
     AppSession &session = the_session(ticket);
-    return the_answer(session, "select_bone",
-                      SessionLibraryDoor::select_bone_on(session, index, the_model_this_call_names(params)), surface);
+    return the_answer(
+        session, "select_bone",
+        SessionLibraryDoor::select_bone_on(session, *ticket.gesture, index, the_model_this_call_names(params)),
+        surface);
 }
 
 float pick_pixel_of(const Params &params, const char *name) {
@@ -328,10 +330,10 @@ OperatorResult run_pick(ReadingContext &ticket, const Params &params, const std:
     if (!early.empty())
         return the_refusal(early);
     AppSession &session = the_session(ticket);
-    return the_answer(
-        session, "pick",
-        SessionLibraryDoor::pick(session, pick_pixel_of(params, "x"), pick_pixel_of(params, "y"), ticket.viewport),
-        surface);
+    return the_answer(session, "pick",
+                      SessionLibraryDoor::pick(session, *ticket.gesture, pick_pixel_of(params, "x"),
+                                               pick_pixel_of(params, "y"), ticket.viewport),
+                      surface);
 }
 
 OperatorResult run_select_model(ReadingContext &ticket, const Params &params, const std::string &surface) {
@@ -359,8 +361,9 @@ OperatorResult run_edit_pose(ReadingContext &ticket, const Params &params, const
                           SessionLibraryDoor::preview_pose(session, mmdm::param_text(params, "component"), value),
                           surface);
     }
-    return the_answer(session, "edit_pose",
-                      SessionLibraryDoor::edit_pose(session, mmdm::param_text(params, "component"), value), surface);
+    return the_answer(
+        session, "edit_pose",
+        SessionLibraryDoor::edit_pose(session, *ticket.gesture, mmdm::param_text(params, "component"), value), surface);
 }
 
 std::string refusal_edit_morph(const ReadingContext &ticket, const Params &params, const std::string &) {
@@ -426,8 +429,9 @@ OperatorResult run_keypose(ReadingContext &ticket, const Params &params, const s
     (void)mmdm::param_integer(params, "keypose", "frame", &frame);
     AppSession &session = the_session(ticket);
     const std::string bone = mmdm::param_text(params, "bone");
-    return the_answer(session, "keypose",
-                      SessionLibraryDoor::keypose(session, bone == "None" ? std::string() : bone, frame), surface);
+    return the_answer(
+        session, "keypose",
+        SessionLibraryDoor::keypose(session, *ticket.gesture, bone == "None" ? std::string() : bone, frame), surface);
 }
 
 namespace {
@@ -642,12 +646,12 @@ OperatorResult run_set_controller_value(ReadingContext &ticket, const Params &pa
 
 OperatorResult run_undo(ReadingContext &ticket, const Params &params, const std::string &surface) {
     AppSession &session = the_session(ticket);
-    return the_answer(session, "undo", SessionLibraryDoor::undo(session), surface);
+    return the_answer(session, "undo", SessionLibraryDoor::undo(session, *ticket.gesture), surface);
 }
 
 OperatorResult run_redo(ReadingContext &ticket, const Params &params, const std::string &surface) {
     AppSession &session = the_session(ticket);
-    return the_answer(session, "redo", SessionLibraryDoor::redo(session), surface);
+    return the_answer(session, "redo", SessionLibraryDoor::redo(session, *ticket.gesture), surface);
 }
 
 OperatorResult run_set_preview(ReadingContext &ticket, const Params &params, const std::string &surface) {
@@ -695,7 +699,8 @@ OperatorResult run_cancel_export(ReadingContext &ticket, const Params &params, c
 
 OperatorResult run_discard_candidate_pose(ReadingContext &ticket, const Params &params, const std::string &surface) {
     AppSession &session = the_session(ticket);
-    return the_answer(session, "discard_candidate_pose", SessionLibraryDoor::discard_candidate_pose(session), surface);
+    return the_answer(session, "discard_candidate_pose",
+                      SessionLibraryDoor::discard_candidate_pose(session, *ticket.gesture), surface);
 }
 
 bool param_is_given(const Params &params, const char *name) { return params.find(name) != params.end(); }
@@ -947,7 +952,8 @@ OperatorResult run_select_row(ReadingContext &ticket, const Params &params, cons
         (void)parse_select_mode(mode_text, &mode);
     AppSession &session = the_session(ticket);
     return the_answer(session, "select_row",
-                      SessionLibraryDoor::select_row(session, mmdm::param_text(params, "row"), mode), surface);
+                      SessionLibraryDoor::select_row(session, *ticket.gesture, mmdm::param_text(params, "row"), mode),
+                      surface);
 }
 
 std::string refusal_delete_model(const ReadingContext &ticket, const Params &params, const std::string &) { return {}; }

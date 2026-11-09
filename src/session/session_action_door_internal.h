@@ -32,25 +32,28 @@ struct SessionLibraryDoor {
         return session.dump_bones(path, std::string(), model_pin);
     }
     static AppOutcome set_frame(AppSession &session, int frame) { return session.set_frame(frame); }
-    static AppOutcome select_bone(AppSession &session, int index) { return session.select_bone(index); }
-    static AppOutcome select_bone_on(AppSession &session, int index, const ModelAddress &model) {
-        return session.select_bone(index, SelectMode::Replace, std::string(), model);
+    static AppOutcome select_bone(AppSession &session, GizmoGesture &gesture, int index) {
+        return session.select_bone(gesture, index);
     }
-    static AppOutcome select_bone(AppSession &session, int index, SelectMode mode) {
-        return session.select_bone(index, mode);
+    static AppOutcome select_bone_on(AppSession &session, GizmoGesture &gesture, int index, const ModelAddress &model) {
+        return session.select_bone(gesture, index, SelectMode::Replace, std::string(), model);
     }
-    static AppOutcome pick(AppSession &session, float px, float py, ViewportSite site) {
-        return session.pick(px, py, site);
+    static AppOutcome select_bone(AppSession &session, GizmoGesture &gesture, int index, SelectMode mode) {
+        return session.select_bone(gesture, index, mode);
+    }
+    static AppOutcome pick(AppSession &session, GizmoGesture &gesture, float px, float py, ViewportSite site) {
+        return session.pick(gesture, px, py, site);
     }
     static AppOutcome select_model(AppSession &session) { return session.select_model(session.current_model().index); }
     static AppOutcome delete_model(AppSession &session, const ModelAddress &model) {
         return session.delete_model(model);
     }
-    static AppOutcome select_row(AppSession &session, const std::string &row, SelectMode mode) {
-        return session.select_row(row, mode, "select_row");
+    static AppOutcome select_row(AppSession &session, GizmoGesture &gesture, const std::string &row, SelectMode mode) {
+        return session.select_row(gesture, row, mode, "select_row");
     }
-    static AppOutcome edit_pose(AppSession &session, const std::string &component, double value) {
-        return session.edit_pose(component, value);
+    static AppOutcome edit_pose(AppSession &session, GizmoGesture &gesture, const std::string &component,
+                                double value) {
+        return session.edit_pose(gesture, component, value);
     }
     static AppOutcome preview_pose(AppSession &session, const std::string &component, double value) {
         return session.preview_pose_component(component, value);
@@ -65,8 +68,8 @@ struct SessionLibraryDoor {
                                    const ModelAddress &model) {
         return session.hold_morph_weight(morph, weight, phase, model);
     }
-    static AppOutcome keypose(AppSession &session, const std::string &bone_name, int frame) {
-        return session.keypose(bone_name, frame);
+    static AppOutcome keypose(AppSession &session, GizmoGesture &gesture, const std::string &bone_name, int frame) {
+        return session.keypose(gesture, bone_name, frame);
     }
     static AppOutcome camera_set_key(AppSession &session, int frame, const Vec3 &look_at, const Vec3 &angle,
                                      float distance, float fov_degrees, bool perspective) {
@@ -81,8 +84,8 @@ struct SessionLibraryDoor {
                                     const InterpolationCurve &curve, const ModelAddress &model) {
         return session.set_key_curve(bone, frame, channel, curve, model);
     }
-    static AppOutcome undo(AppSession &session) { return session.undo(); }
-    static AppOutcome redo(AppSession &session) { return session.redo(); }
+    static AppOutcome undo(AppSession &session, GizmoGesture &gesture) { return session.undo(gesture); }
+    static AppOutcome redo(AppSession &session, GizmoGesture &gesture) { return session.redo(gesture); }
     static AppOutcome set_preview(AppSession &session, const std::string &name) { return session.set_preview(name); }
     static AppOutcome set_render_device(AppSession &session, const std::string &name) {
         return session.set_render_device(name);
@@ -119,7 +122,9 @@ struct SessionLibraryDoor {
     static AppOutcome delete_key(AppSession &session) { return session.delete_key(); }
     static AppOutcome step_frame(AppSession &session, int frames) { return session.step_frame(frames); }
     static AppOutcome cancel_export(AppSession &session) { return session.cancel_export(); }
-    static AppOutcome discard_candidate_pose(AppSession &session) { return session.discard_candidate_pose(); }
+    static AppOutcome discard_candidate_pose(AppSession &session, GizmoGesture &gesture) {
+        return session.discard_candidate_pose(gesture);
+    }
 };
 
 }

@@ -29,22 +29,22 @@ namespace session {
 
 using namespace mmdm::session::gizmo_session_detail;
 
-GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
-    GizmoOpResult result = prepare_result("keypose", index);
+GizmoOpResult GizmoSession::run_keypose_op(GizmoGesture &gesture, const GizmoOp &op, int index) {
+    GizmoOpResult result = prepare_result(gesture, "keypose", index);
     result.frame = op.edit_frame;
     std::string error;
-    if (!evaluate_at(op.edit_frame, &error)) {
+    if (!evaluate_at(gesture, op.edit_frame, &error)) {
         result.error = error;
         return result;
     }
     if (the_camera_is_the_write_target(op.edit_bone))
-        return key_the_camera(op);
+        return key_the_camera(gesture, op);
     if (timeline().models() == 0) {
         result.error = "[FAIL] gizmo: the session has no model instance";
         return result;
     }
     if (selection().bones.empty() && !selection().controller.empty())
-        return key_the_controller(op, result);
+        return key_the_controller(gesture, op, result);
     const GizmoModel model = the_model();
     if (model.asset == nullptr) {
         result.error = model_out_of_range_text();
@@ -104,7 +104,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
         }
     }
     //   落笔那一下也结束手上那一条拖拽：候选姿态里装的就是它摆到的那一份数。
-    dragging_ = false;
+    gesture.dragging = false;
 
     result.bone = static_cast<int>(selection().main_bone());
     if (!targets.empty())
@@ -133,13 +133,13 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     const BonePose *pose = targets.empty() ? nullptr : &evaluated->bones[static_cast<std::size_t>(result.bone)];
     const Bone *selected_bone = targets.empty() ? nullptr : &skeleton.bones[static_cast<std::size_t>(result.bone)];
     //   before 那一头是候选姿态压上去之前的姿态：按下那一刻读的那一份（没有候选时就是这一帧的编辑数据）。
-    if (pose != nullptr && candidate_seed_bone_ == result.bone && !candidate_seed_pose_sha256_.empty()) {
-        result.pose_before_sha256 = candidate_seed_pose_sha256_;
-        result.bone_world_before = candidate_seed_bone_world_;
+    if (pose != nullptr && gesture.candidate_seed_bone == result.bone && !gesture.candidate_seed_pose_sha256.empty()) {
+        result.pose_before_sha256 = gesture.candidate_seed_pose_sha256;
+        result.bone_world_before = gesture.candidate_seed_bone_world;
     } else {
         result.pose_before_sha256 = pose_digest_at(op.edit_frame, result.bone, &result.bone_world_before);
     }
-    capture_upload_before(result);
+    capture_upload_before(gesture, result);
 
     //   整条拒绝在写之前：组里夹着一根物理驱动的骨、摆着旋转的 IK 链头、IK 关掉的那一帧，三种情形各自
     //   点名那一根并一条键都不写（绝不半写）。
@@ -157,7 +157,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
         if (the_pose_is_physics_driven(bone)) {
             refuse_the_write(result,
                              physics_driven_refusal_text(skeleton, bone, static_cast<FrameIndex>(op.edit_frame)));
-            fill_range_after_edit(result);
+            fill_range_after_edit(gesture, result);
             return result;
         }
         PreparedBone one;
@@ -181,12 +181,12 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
         if (one.subject.is_ik_bone && entry->has_rotation) {
             refuse_takeover(result, rotate_handle_refusal_text(skeleton, one.subject.ik_bone,
                                                                static_cast<FrameIndex>(op.edit_frame)));
-            fill_range_after_edit(result);
+            fill_range_after_edit(gesture, result);
             return result;
         }
         if (one.subject.is_ik_bone && !one.subject.ik_on_at_frame) {
             refuse_takeover(result, one.subject.ik_off_message);
-            fill_range_after_edit(result);
+            fill_range_after_edit(gesture, result);
             return result;
         }
     }
@@ -241,13 +241,11 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
         any_candidate = true;
     }
     result.edit = combined;
-    fill_range_after_edit(result);
+    fill_range_after_edit(gesture, result);
     //   候选姿态交出给编辑数据：回车之后它不再存在（这一帧再算一遍读的就是刚写下的那几个键）。
     if (result.edit.ok && any_candidate) {
         timeline().clear_gesture_override();
-        candidate_seed_bone_ = -1;
-        candidate_seed_pose_sha256_.clear();
-        candidate_seed_bone_world_.clear();
+        forget_the_gesture(gesture);
     }
 
     result.ok = result.edit.ok && (result.takeover_attempted ? result.takeover.ok : true);
@@ -282,8 +280,8 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     return result;
 }
 
-GizmoOpResult GizmoSession::key_the_camera(const GizmoOp &op) {
-    GizmoOpResult result = prepare_result("keypose", -1);
+GizmoOpResult GizmoSession::key_the_camera(GizmoGesture &gesture, const GizmoOp &op) {
+    GizmoOpResult result = prepare_result(gesture, "keypose", -1);
     result.frame = op.edit_frame;
     const CameraParameters framing = timeline().scene_camera_only(static_cast<FrameIndex>(op.edit_frame)).camera;
     CameraKeyRequest request;
@@ -293,12 +291,11 @@ GizmoOpResult GizmoSession::key_the_camera(const GizmoOp &op) {
     request.distance = framing.distance;
     request.fov_degrees = framing.fov_degrees;
     request.perspective = framing.perspective;
-    dragging_ = false;
-    drags_the_camera_ = false;
+    forget_the_gesture(gesture);
     result.moved_camera = true;
     result.camera = framing;
     result.edit = apply_camera_key_request(timeline(), request);
-    fill_range_after_edit(result);
+    fill_range_after_edit(gesture, result);
     if (result.edit.ok && result.edit.wrote_edit) {
         timeline().clear_gesture_override();
         result.camera_replaced = true;
