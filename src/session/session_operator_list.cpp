@@ -12,6 +12,8 @@ namespace session {
 
 Operator make_phases_operator();
 Operator make_world_diagnostics_operator();
+Operator make_derived_store_operator();
+Operator make_derived_store_budget_operator();
 Operator make_content_digest_operator();
 Operator make_row_model_operator();
 
@@ -58,6 +60,8 @@ std::vector<Operator> session_operators() {
     }
     out.push_back(make_phases_operator());
     out.push_back(make_world_diagnostics_operator());
+    out.push_back(make_derived_store_operator());
+    out.push_back(make_derived_store_budget_operator());
     out.push_back(make_content_digest_operator());
     out.push_back(make_row_model_operator());
     out.push_back(make_open_session_operator());

@@ -100,6 +100,8 @@ class AssetGeometryCache {
     //   这一份模型的资产几何；reused = 这个身份已经在缓存里（上一批拿的就是它）。
     AssetGeometryRef geometry_for(const ModelAsset &model, bool *reused);
     std::size_t slot_count() const { return geometry_slots_.size(); }
+    //   每一份资产几何的静置网格、索引与材质段占的字节。
+    std::size_t resident_bytes() const;
 
   private:
     struct GeometrySlot {
@@ -239,6 +241,10 @@ struct ViewportSceneRequest {
 
 ViewportScene build_viewport_scene(const ViewportSceneRequest &request);
 
+//   一份实例 / 一整批自己占的字节：共享的顶点缓冲与资产几何不在里面（它们算在持有它们的那一处）。
+std::size_t viewport_instance_bytes(const ViewportInstanceData &instance);
+std::size_t viewport_scene_bytes(const ViewportScene &scene);
+
 struct SessionSceneRequest {
     int frame = 0;
     int width = 1280;
@@ -260,6 +266,8 @@ class VertexStreamPool {
   public:
     //   这一拍要写的那一块：挑一块没有别人拿着的；都有人拿着就新分配一块。
     std::shared_ptr<std::vector<float>> &take();
+    //   池子自己那几块缓冲占的字节（账的尺子见 session/derived_bytes.h）。
+    std::size_t resident_bytes() const;
     std::size_t writes = 0;
     std::size_t allocations = 0;
     //   写进了别人还拿着的那一块的次数：不变量说它永远是 0（这一格就是量它的那把尺）。
@@ -291,6 +299,9 @@ struct ViewportAssembly {
     void forget_the_batch();
     //   场景里少了这一份模型：它那一格与那一池不再属于谁。
     void forget_the_model(int model);
+
+    //   装配这一半常驻的字节：资产几何、逐池的顶点流、上一批那几份实例自己的那半。
+    std::size_t resident_bytes() const;
 
     std::size_t vertex_buffer_writes() const;
     std::size_t vertex_buffer_allocations() const;

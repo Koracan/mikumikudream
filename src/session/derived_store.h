@@ -7,8 +7,10 @@
 #include "session/session_cache.h"
 #include "session/world_key.h"
 
+#include <array>
 #include <map>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -33,21 +35,69 @@ struct WorldLedger {
     double elapsed_ms = 0.0;
 };
 
+//   淘汰序就是可重算性序：越容易重算的越先丢。世界与快照排在最后，而"最后"在这里是"预算一格也不动它"——
+//   世界只在它的投影身份变了时由它自己的键换掉。
+enum class DerivedKind : int {
+    picture_and_assembly = 0,
+    row_model_and_digests = 1,
+    frames_and_records = 2,
+    parsed_graphs = 3,
+    world_and_snapshot = 4,
+};
+
+constexpr int kDerivedKindCount = 5;
+//   一格相当宽的默认预算：它管的是"别让一份长编辑把进程吃掉"，不是省着用。
+constexpr long long kDefaultDerivedBudgetBytes = 256LL * 1024 * 1024;
+
+const char *derived_kind_name(DerivedKind kind);
+
+//   存储自己的账：每一类此刻占多少字节，以及在预算下丢过几格。字节按资产那一本同一条尺子量：
+//   容器算"元素数 × 元素大小"，字符串算自己的字节数，共享所有权的那一份只在持有它的那一处算一次。
+struct DerivedLedger {
+    std::array<long long, kDerivedKindCount> held{};
+    //   淘汰次数：单格的类丢一次算一次，帧缓存与记名按条目算，解析过的图按槽算。
+    std::array<long long, kDerivedKindCount> evicted{};
+    long long held_total() const;
+};
+
 //   派生存储：派生量只住在这里，一份，由宿主持有。它不是输入的一部分，两份输入既不许持有它，也不许可达它。
 //   每一格自己记着"我是按哪一份值算出来的"，于是回答"这一格还答不答得了"不靠任何版本号：键是值的身份。
+//   会话拿的是它的一份 const 引用：会话不拥有它、也不能整份换掉它；里面每一格是缓存这件事由 mutable 说 ——
+//   存储是这一条路上唯一可变的那一处。
 struct DerivedStore {
     //   算过的帧，按帧号索引；每一条带着它是在哪个身份下算出来的。
-    FrameCache frames;
+    mutable FrameCache frames;
     //   每一帧上一次真算出来时的记名（身份、姿态水印），按帧号：一条答案与它的键永远在同一处。
-    std::map<FrameIndex, TimelineFrameState> records;
+    mutable std::map<FrameIndex, TimelineFrameState> records;
     //   拼好的一切读数：行模型、状态快照、摘要、产物证据、解析过的图、画面与装配。
     mutable SessionCache readings;
     //   世界：一份。
-    WorldResource world;
+    mutable WorldResource world;
     //   世界那一笔账与这一次查询的诊断读数。
-    WorldLedger world_ledger;
+    mutable WorldLedger world_ledger;
     //   物理骨集按"约束图叶加物理叶"的哈希备忘：读的时候算，写门不付这笔账。
-    std::vector<std::pair<Identity, PhysicsBoneSet>> physical_bone_sets;
+    mutable std::vector<std::pair<Identity, PhysicsBoneSet>> physical_bone_sets;
+
+    mutable long long budget_bytes = kDefaultDerivedBudgetBytes;
+    mutable DerivedLedger ledger;
+    //   帧缓存问了几次、答了几次：这两格跨文档累计，命中率是它们除出来的。
+    mutable long long frames_asked = 0;
+    mutable long long frames_answered = 0;
+
+    //   按预算结算一次：超了就照淘汰序丢到不超为止；世界与快照不参与。
+    void settle() const;
+    void note_a_frame_query(bool answered) const;
+    std::string ledger_json() const;
+    std::string ledger_text() const;
+
+  private:
+    long long held_of(DerivedKind kind) const;
+    long long evict_one(DerivedKind kind) const;
+    long long drop_one_frame_or_record() const;
+
+    //   行模型是这些格子里唯一按行数长的：它的游标没动就不重量一遍。
+    mutable long long row_model_bytes = 0;
+    mutable long long row_model_measured_at = -1;
 };
 
 }

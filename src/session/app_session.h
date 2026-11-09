@@ -489,7 +489,7 @@ struct AppPictureVersion {
 class AppSession : public mmdm::Session {
   public:
     //   派生存储由宿主持有一份，会话从出生起就把它接下来：它不属于任何一份输入，也不被它们可达。
-    explicit AppSession(DerivedStore &derived, HostFacts host = HostFacts());
+    explicit AppSession(const DerivedStore &derived, HostFacts host = HostFacts());
     ~AppSession();
 
     FileDialogResult ask_the_user_for_a_path(FileDialogKind kind);
@@ -563,6 +563,14 @@ class AppSession : public mmdm::Session {
     //   借条上那两格（现场与前台词）由调用者这一次说：一次调用一张借条，借条本身不重建。
     mmdm::InteractionContext &borrow_interaction_context(const std::string &operator_name, ViewportSite site,
                                                          const std::string &surface);
+    //   一条调用走完：存储按自己的预算结算一次。口在每一次调用的两头各说一声，与撤销手势那两声同一条路。
+    void the_call_ended() override;
+    void settle_the_derived_budget();
+    //   存储自己的账：占了多少、丢过几格、帧缓存问过几次答过几次。它是读数，不是答案的一部分。
+    std::string derived_store_ledger_json() const;
+    std::string derived_store_ledger_text() const;
+    //   存储的字节预算：只收一个正数（"没有上限"不是一个预算，0 与负数按名拒绝）。
+    bool set_the_derived_store_budget(long long bytes, std::string *problem);
     //   实时预览那一拍照推世界：这一句就是那份预览门，推不推世界只有这一个答案（装配不装配与它无关）。
     bool resident_world_beat();
     //   这一张画面的版本（读的是各自主人已有的号，不装配）：常驻拍靠它答"这一拍要不要装配"。
@@ -821,8 +829,8 @@ class AppSession : public mmdm::Session {
     const std::string &the_render_device() const;
 
     HostFacts host_;
-    //   宿主那一份派生存储的引用：会话不拥有它，换一份项目也不换它。
-    DerivedStore &derived_;
+    //   宿主那一份派生存储的 const 引用：会话不拥有它，换一份项目也不换它，也不能把它整份换掉。
+    const DerivedStore &derived_;
     std::unique_ptr<SessionBorrow> borrow_;
     std::unique_ptr<ProjectLayer> the_project_;
     AppWriteBack write_back_;

@@ -441,7 +441,7 @@ const PanelToggle *find_panel_toggle(const std::string &name) {
     return nullptr;
 }
 
-AppSession::AppSession(DerivedStore &derived, HostFacts host) : host_(std::move(host)), derived_(derived) {
+AppSession::AppSession(const DerivedStore &derived, HostFacts host) : host_(std::move(host)), derived_(derived) {
     //   程序一起来就有一份空工程：项目出生只有这一条路，新建项目走的是同一个函数。
     std::string why;
     if (!start_the_project(&why))

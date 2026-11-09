@@ -715,9 +715,11 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, Ope
             say_the_call(the_call);
         }
     } catch (...) {
+        context.writable_session.the_call_ended();
         shut_the_scope(false);
         throw;
     }
+    context.writable_session.the_call_ended();
     shut_the_scope(true);
     return status;
 }

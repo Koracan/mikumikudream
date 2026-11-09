@@ -161,7 +161,9 @@ const AppViewport &AppSession::assemble_the_view(ViewportSite site) {
 }
 
 const AppViewport &AppSession::the_view_of_this_call(ViewportSite site) const {
-    if (OperatorDoor::instance().the_one_of_this_call_is_taken())
+    //   这一份被一个预算丢掉之后，"这一次的那一张已经取走"不再是"手上还有一张"：没有那张画，
+    //   同一段里再问一次就照同一份输入重装一份（字节不变），而不是把一格空答案交出去。
+    if (OperatorDoor::instance().the_one_of_this_call_is_taken() && cache().view.ok)
         return cache().view;
     //   一条读数为了它的答案装的那一张不是控件手里那一张：它不改那一格记账 —— 改了，下一拍的闸就判
     //   "手里已经是这一版"而整拍跳过交接，画面永远停在读数装的这一张之前。
