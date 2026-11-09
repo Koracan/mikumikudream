@@ -240,6 +240,49 @@ def pre_stage(modules):
     return _run_stage(argv, " ".join(argv), support.package_paths)
 
 
+def packed_artifacts_verdict(plan, args):
+    """The modules that judge delivered artifacts read the portable build, which the dev-build guard never
+    sees: the two live in different build directories, and only one of them is a target of this configuration.
+    So when such a module is in this run, the portable binaries are guarded here, after the packaging stage has
+    had its chance to put them there."""
+    consumers = [name for name in plan if name in PACKAGE_STAGE_CONSUMERS]
+    if not consumers:
+        return None
+    try:
+        sys.path.insert(0, TOOLS)
+        sys.path.insert(0, HERE)
+        import portable_support as support      # noqa: E402
+    except Exception as exc:      # noqa: BLE001
+        print("[FAIL] this run judges the delivered artifacts, but the packaging implementation is out of reach (%s):"
+              " %s" % (exc, ", ".join(sorted(consumers))), file=sys.stderr)
+        return RUN_EXIT_REFUSED
+    exe = os.path.join(support.PORTABLE_EXE_DIR, support.common.CLI_BUILD_NAME)
+    if not os.path.isfile(exe):
+        print("[FAIL] this run judges the bytes of the delivered artifacts, and the portable build is not there: %s"
+              % exe, file=sys.stderr)
+        print("[FAIL] mise run portable-build puts it there; mise run test --tier full stages the package first."
+              " The modules that need it: %s" % ", ".join(sorted(consumers)), file=sys.stderr)
+        return RUN_EXIT_REFUSED
+    stale, reason, detail = check_stale_binary(exe, os.path.join(ROOT, "src"), support.PORTABLE_EXE_DIR)
+    for warning in detail.get("warnings", []):
+        print(warning, file=sys.stderr)
+    unproven = detail.get("unproven")
+    if unproven and not args.allow_stale_binary:
+        print("[UNKNOWN] this run judges the delivered artifacts, and the portable build it would judge cannot be"
+              " tied to these sources: %s" % unproven, file=sys.stderr)
+        print("[UNKNOWN] so not one case was judged here, and this is not a verdict about the product.", file=sys.stderr)
+        return RUN_EXIT_NO_VERDICT
+    if stale:
+        if args.allow_stale_binary:
+            print("[WARN] stale portable build: %s" % reason, file=sys.stderr)
+        else:
+            print("[FAIL] refusing to run the artifact criteria on a stale portable build: %s" % reason, file=sys.stderr)
+            print("[FAIL] mise run portable-build rebuilds it; mise run test --tier full stages the package first.",
+                  file=sys.stderr)
+            return RUN_EXIT_REFUSED
+    return None
+
+
 def _run_stage(argv, command, paths_call):
     started = time.time()
     try:
@@ -577,6 +620,9 @@ def whole_run(args):
     prestage = pre_stage(plan)
     if prestage.get("fatal"):
         return short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs, stale)
+    packed = packed_artifacts_verdict(plan, args)
+    if packed is not None:
+        return packed
 
     started = time.time()
     results = schedule(items, plans, sources, args, mmdm, foreign, actual_jobs, prestage.get("env") or {})

@@ -192,8 +192,6 @@ FULL_TIER_ONLY = {
     "test_93_control_port_notices_in_the_package": "the control-port section of the README inside the package against the notice ids the criteria declare (the"
         " section is generated from the packaged UI catalog): the evidence is the **packaged artifact**; in the fast tier it would make the whole run package first and build the portable binary first, every single time, "
         "while this one judges the release artifact, so it goes into the full tier together with the other packaging criteria",
-    "test_379_the_artifact_claims_no_test_injection": "it reads the bytes of the three delivered artifacts, the portable one"
-        " included, so the packaging stage has to be there first",
     "test_15_packaged_acceptance_extended": "the faces of package acceptance: the window path of the new entry name, the document inside the package and that exe's exit codes, "
         "reconciled both ways, a control port that really connects in a sanitized environment, and an agent that drives that same window through the package's own mcp shims in one too "
         "(each one starts the exe inside the package, the most expensive tier); "
@@ -390,6 +388,8 @@ PACKAGE_STAGE_CONSUMERS = {
     "test_06_portable_package": "it accepts the whole package: unpack, manifest, run the exe inside the package",
     "test_84b_packaged_api_doc": "the Python API document inside the package: it judges \"document == the packaged window program's --api-json\""
         "plus the two-way whitelist of the text shipped with it; the evidence is the packaged artifact (and the packaged exe has to run once)",
+    "test_379_the_artifact_claims_no_test_injection": "it reads the bytes of the three delivered artifacts, the portable"
+        " one included, so the packaging stage has to put them there first",
     "test_15_packaged_acceptance_extended": "the faces of package acceptance: the window path of the new entry name, the rendering in a sanitized environment using the packaged "
         "UI catalog, a control port that really connects in a sanitized environment, and an agent driving that window through the package's own mcp shims -- every one of them has to **start the packaged exe** (the evidence is the packaged artifact)",
 }

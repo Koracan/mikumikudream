@@ -17,8 +17,7 @@ for _path in (HERE, TOOLS):
 import portable_common as common   # noqa: E402
 import portable_support as support  # noqa: E402
 
-MMDM_CANDIDATES = (os.path.join(support.PORTABLE_EXE_DIR, common.CLI_BUILD_NAME),
-                   os.path.join(ROOT, "build", common.CLI_BUILD_NAME))
+MMDM_CANDIDATES = (os.path.join(ROOT, "build", common.CLI_BUILD_NAME),)
 
 
 def cli_path(testcase):
