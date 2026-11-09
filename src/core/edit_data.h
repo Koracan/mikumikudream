@@ -89,6 +89,10 @@ class EditData {
     const PersistentVector<int> &order() const { return order_; }
     const PersistentVector<ModelValue> &model_slots() const { return model_slots_; }
 
+    //   The same value with one model in another slot. Every other part keeps the identity it already carries; only
+    //   the root is made again, because one of its children moved.
+    EditData with_the_model_at(std::size_t slot, ModelValue model) const;
+
   private:
     Identity compute() const;
 

@@ -96,20 +96,23 @@ std::string morph_delta_text(const MorphKeyDelta &morph) {
 }
 
 //   \u8fd9\u4e24\u53e5\u8bfb\u7684\u662f\u90a3\u4efd\u503c\u81ea\u5df1\uff1a\u8bb0\u5f55\u91cc\u4e0d\u518d\u5e26\u8d44\u4ea7\uff0c\u4e8e\u662f\u9aa8\u6570\u4e0e\u9876\u70b9\u6570\u4e0d\u5728\u8fd9\u91cc\uff08\u8bfb\u5b83\u4eec\u8981\u53bb\u95ee\u90a3\u4e00\u4efd\u8d44\u4ea7\uff09\u3002
+std::string model_text(const std::optional<ModelValue> &model) {
+    if (!model.has_value())
+        return "no-model";
+    return "identity=" + model_identity_text(model->model_identity()) + ",reference='" + model->record().source_path() +
+           "',graph_bytes=" + std::to_string(model->graph().text().size());
+}
+
 std::string model_append_delta_text(const ModelAppendDelta &appended) {
-    return "delta[kind=model_append,index=" + std::to_string(appended.index) +
-           ",identity=" + model_identity_text(appended.model.model_identity()) + ",reference='" +
-           appended.model.record().source_path() +
-           "',graph_bytes=" + std::to_string(appended.model.graph().text().size()) + "]";
+    return "delta[kind=model_append,index=" + std::to_string(appended.index) + "," + model_text(appended.model) + "]";
 }
 
 std::string model_remove_delta_text(const ModelRemoveDelta &taken) {
-    return "delta[kind=model_remove,index=" + std::to_string(taken.index) +
-           ",identity=" + model_identity_text(taken.model.model_identity()) + ",reference='" +
-           taken.model.record().source_path() +
-           "',morph_keys=" + std::to_string(taken.model.motion().morph_keyframe_count()) +
-           ",bone_keys=" + std::to_string(taken.model.motion().bone_keyframe_count()) +
-           ",graph_bytes=" + std::to_string(taken.model.graph().text().size()) + "]";
+    std::string text = "delta[kind=model_remove,index=" + std::to_string(taken.index) + "," + model_text(taken.model);
+    if (taken.model.has_value())
+        text += ",morph_keys=" + std::to_string(taken.model->motion().morph_keyframe_count()) +
+                ",bone_keys=" + std::to_string(taken.model->motion().bone_keyframe_count());
+    return text + "]";
 }
 
 std::string model_move_delta_text(const ModelMoveDelta &move) {
@@ -217,19 +220,14 @@ void EditStack::end_gesture(const EditData &value) {
     }
     //   The value before the first step is a cell of the history too: it is where the first undo lands.
     if (entries_.empty()) {
-        UndoEntry first;
-        first.value = pending_before_;
-        entries_.push_back(std::move(first));
+        entries_.push_back(UndoEntry{std::string(), std::vector<EditDelta>(), pending_before_});
         cursor_ = 0;
     }
     //   A step taken after an undo ends the redo tail: the values above the cursor go away. The save point is an
     //   identity, not a cell of this list, so nothing here can delete it.
     if (cursor_ + 1 < entries_.size())
         entries_.resize(cursor_ + 1);
-    UndoEntry entry;
-    entry.label = pending_label_.empty() ? gesture_label_ : pending_label_;
-    entry.deltas = std::move(pending_);
-    entry.value = value;
+    UndoEntry entry{pending_label_.empty() ? gesture_label_ : pending_label_, std::move(pending_), value};
     pending_.clear();
     pending_label_.clear();
     entries_.push_back(std::move(entry));

@@ -91,7 +91,7 @@ void Sha256::update(const void *data, std::size_t size) {
     }
 }
 
-std::string Sha256::hex_digest() {
+void Sha256::digest(std::uint8_t *out) {
     const std::uint64_t bits = total_bytes_ * 8u;
 
     unsigned char tail[128];
@@ -118,12 +118,21 @@ std::string Sha256::hex_digest() {
         remaining -= 64;
     }
 
+    for (int i = 0; i < 8; ++i) {
+        for (int byte = 0; byte < 4; ++byte)
+            out[i * 4 + byte] = static_cast<std::uint8_t>((h_[i] >> (24 - byte * 8)) & 0xFFu);
+    }
+}
+
+std::string Sha256::hex_digest() {
+    std::uint8_t bytes[32];
+    digest(bytes);
     static const char kHex[] = "0123456789abcdef";
     std::string out;
     out.reserve(64);
-    for (int i = 0; i < 8; ++i) {
-        for (int shift = 28; shift >= 0; shift -= 4)
-            out.push_back(kHex[(h_[i] >> shift) & 0xFu]);
+    for (std::uint8_t byte : bytes) {
+        out.push_back(kHex[byte >> 4]);
+        out.push_back(kHex[byte & 0xFu]);
     }
     return out;
 }

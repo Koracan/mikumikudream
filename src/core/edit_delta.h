@@ -3,6 +3,7 @@
 #include "core/edit_data.h"
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -114,12 +115,14 @@ struct IkSwitchDelta {
 //   value and the asset the record's source path answers with.
 struct ModelAppendDelta {
     std::size_t index = 0;
-    ModelValue model;
+    //   A step that carries no model carries none: an empty one would name a model that is not there, and making
+    //   one out of nothing is a whole identity per delta.
+    std::optional<ModelValue> model;
 };
 
 struct ModelRemoveDelta {
     std::size_t index = 0;
-    ModelValue model;
+    std::optional<ModelValue> model;
     bool had_project_record = false;
     bool had_graph_slot = false;
 };

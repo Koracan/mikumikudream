@@ -108,6 +108,13 @@ Identity EditData::compute() const {
     return merkle_identity("edit-data.root", children.data(), children.size(), payload.value());
 }
 
+EditData EditData::with_the_model_at(std::size_t slot, ModelValue model) const {
+    EditData next(*this);
+    next.model_slots_ = model_slots_.set(slot, model);
+    next.identity_ = next.compute();
+    return next;
+}
+
 const ModelValue *EditData::model_at(std::size_t position) const {
     if (position >= order_.size())
         return nullptr;
