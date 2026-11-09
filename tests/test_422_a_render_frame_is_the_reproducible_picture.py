@@ -40,6 +40,7 @@ if _TOOLS not in sys.path:
     sys.path.insert(0, _TOOLS)
 
 import hashing  # noqa: E402
+
 from control_port_support import Port, run_code               # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow    # noqa: E402
 

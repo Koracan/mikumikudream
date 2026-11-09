@@ -32,11 +32,6 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import tmp_root                                          # noqa: E402
 
-_TOOLS = os.path.join(ROOT, "tools")
-if _TOOLS not in sys.path:
-    sys.path.insert(0, _TOOLS)
-
-import hashing  # noqa: E402
 from control_port_support import run_code                # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
@@ -76,7 +71,8 @@ def cell():
 def bones(tag):
     path = __BONES__ % tag
     mmdm.invoke_operator("dump_bones", output=path)["data"]
-    return hashing.sha256_file(path)
+    with open(path, "rb") as handle:
+        return hashlib.sha256(handle.read()).hexdigest()
 
 
 def readings(tag):

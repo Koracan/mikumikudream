@@ -58,6 +58,20 @@ EXEMPTIONS = [
                "'s own criteria build (those trees hold no tools/ at all, so it cannot reach the one implementation).",
     ),
     dict(
+        path="tests/test_416_the_new_bytes_are_there_at_once.py",
+        count=1,
+        reason="the digest is taken inside the **script payload** this module hands to the embedded interpreter: tools/hashing.py is"
+               " not importable there, and the bytes it hashes are the file the product just wrote on disk -- the same object"
+               " sha256_file reads.",
+    ),
+    dict(
+        path="tests/test_417_the_world_is_a_resource.py",
+        count=1,
+        reason="the digest is taken inside the **script payload** this module hands to the embedded interpreter: tools/hashing.py is"
+               " not importable there, and the bytes it hashes are the file the product just wrote on disk -- the same object"
+               " sha256_file reads.",
+    ),
+    dict(
         path="tests/test_212_the_divider_between_the_viewport_and_the_time_view.py",
         count=1,
         reason="the digest is taken inside the **script payload** that the window program runs in its own embedded interpreter:"
