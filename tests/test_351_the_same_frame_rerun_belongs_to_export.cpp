@@ -62,7 +62,7 @@ ArmReading run_arm(const std::string &name, const std::string &preview, const st
         std::fprintf(stderr, "[FAIL] the session does not come up: %s\n", error.c_str());
         std::exit(2);
     }
-    session.go_to(frame);
+    session.go_to(frame, session.the_start_point_of_the_preview());
     if (!session.last_error().empty()) {
         std::fprintf(stderr, "[FAIL] the session cannot stand on frame %lld: %s\n", static_cast<long long>(frame),
                      session.last_error().c_str());
@@ -103,7 +103,8 @@ ArmReading run_arm(const std::string &name, const std::string &preview, const st
         }
         session.refresh_after_edit(0);
     }
-    const mmdm::session::TimelineFrameSample &sample = session.go_to(frame);
+    const mmdm::session::TimelineFrameSample &sample =
+        session.go_to(frame, session.the_start_point_of_the_preview());
     if (!session.last_error().empty()) {
         std::fprintf(stderr, "[FAIL] %s: the frame was not read again: %s\n", name.c_str(),
                      session.last_error().c_str());

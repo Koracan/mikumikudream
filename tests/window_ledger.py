@@ -616,6 +616,14 @@ WINDOW_COLD_START_BUDGETS = {
         " second launch would be another clock and another count. The host with no window is an mmdm.exe run"
         " (--session start), which costs no window at all. Every counter-proof is arithmetic over that one run's"
         " readings doctored in memory and starts no window"),
+    "test_421_a_render_frame_is_the_reproducible_picture": (1, "the two previews' one frame: ONE offscreen"
+        " control port carries the whole string (the export preview's picture at the frame the session stands on,"
+        " then the live preview walked beat by beat with beat_viewport, the world account on both sides of the live"
+        " picture, and one more beat after it) because the two arms have to be the SAME pair of widget pixels, the"
+        " SAME frame and the SAME world - a second launch would be another viewport size and another world, and the"
+        " byte comparison would be about two different things. The host with no window is an mmdm.exe run"
+        " (--session start), which costs no window at all; every counter-proof of this module is arithmetic over"
+        " that one run's readings"),
     "test_399_the_two_drags_do_not_fork": (1, "the two cameras' one drag and one dolly: ONE offscreen launch of"
         " the window program's script entry carries the whole string on one session (a model opened, the free"
         " view's 100 px horizontal and 100 px vertical drags, the view attached, the same two drags again, both"
@@ -1153,6 +1161,12 @@ WINDOW_HOST_REASONS = {
         " clock lives in the window (a host with no window has no beat to report), the viewport ledger refuses"
         " without a real window, and the two arrival paths are that one session's own history. Every counter-proof"
         " is arithmetic over that one run's readings doctored in memory and starts no window",
+    "test_421_a_render_frame_is_the_reproducible_picture": "[window-run] what it judges is a picture the window's"
+        " own viewport pixels are drawn for, the live preview's own beats (beat_viewport is that window's, and a host"
+        " with no window has no beat to walk the world with), and the world account around them: the two arms have to"
+        " be one session's own history at one pixel pair, and the screenshot refusal this module reads is a"
+        " LINK-TIME fact of the host that has no interface layer (an mmdm.exe run, which costs this row no window)."
+        " Every counter-proof is arithmetic over that one run's readings",
     "test_399_the_two_drags_do_not_fork": "[window-run] what it judges is that program's own probe rows: the"
         " [PIXEL-OF] line is the only place the two bones' pixels, the world positions they were projected from"
         " and the view matrix come together, and the [NAV] line is the only place the assembly camera and the"

@@ -74,7 +74,7 @@ BeatReading run_scenario(const Scenario &scenario, const std::string &model, con
         std::fprintf(stderr, "[FAIL] the session does not come up: %s\n", error.c_str());
         std::exit(2);
     }
-    session.go_to(frame);
+    session.go_to(frame, session.the_start_point_of_the_preview());
     const mmdm::SkeletonEvaluator &evaluator = session.evaluator();
     const long long fk_before = evaluator.fk_passes();
     const long long write_backs_before = evaluator.write_backs();
