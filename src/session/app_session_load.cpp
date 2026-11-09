@@ -286,7 +286,6 @@ AppOutcome AppSession::do_add_model(const std::string &resolved, const std::stri
         " bones; the scene now holds " + std::to_string(now.instances) +
         " model instance(s) and the current model is the added one (the models that were there keep their indices"
         " and their motion: nothing was removed, reordered or swapped); one undo step takes it back out";
-    reevaluate_after_edit(&outcome);
     return finish(std::move(outcome));
 }
 
@@ -361,7 +360,6 @@ AppOutcome AppSession::move_model(const ModelAddress &identity, long long to, co
         " (the current model is an instance, not a position, so a move never puts you on another model); one undo"
         " step puts the order back, and nothing else moved with it: every model keeps its own number, its own"
         " motion, its own transform and its own constraint graph";
-    reevaluate_after_edit(&outcome);
     return finish(std::move(outcome));
 }
 
@@ -445,7 +443,6 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
         " camera key(s) in the file were NOT loaded (a camera track belongs to the scene, not to a model, and this"
         " door does not touch it); the other " +
         std::to_string(now.instances - 1) + " model instance(s) keep their own motion" + start_frame_hint(now);
-    reevaluate_after_edit(&outcome);
     return finish(std::move(outcome));
 }
 

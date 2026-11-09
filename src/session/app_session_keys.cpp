@@ -111,7 +111,6 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const std::string note = reevaluate_at_the_live_frame();
     outcome.ok = true;
     outcome.status = "ok";
     outcome.edit_attempted = true;
@@ -124,7 +123,7 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
                       model_cell(timeline_session(), target) + ") | undo stack depth " +
                       std::to_string(timeline_session().undo_depth()) + " / cursor " +
                       std::to_string(timeline_session().undo_cursor()) + ", live range " + std::to_string(live_before) +
-                      " -> " + std::to_string(timeline_session().timeline_end()) + note;
+                      " -> " + std::to_string(timeline_session().timeline_end());
     return finish(std::move(outcome));
 }
 
@@ -176,7 +175,6 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
     const mmdm::EditOutcome written = mmdm::apply_bone_key_curve(ctx, edit);
     if (!written.ok)
         return refuse(written.message);
-    const std::string note = reevaluate_at_the_live_frame();
     outcome.ok = true;
     outcome.status = "ok";
     outcome.edit_attempted = true;
@@ -192,7 +190,7 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
         " undo stack depth " +
         std::to_string(timeline_session().undo_depth()) + " / cursor " +
         std::to_string(timeline_session().undo_cursor()) + ", live range " + std::to_string(live_before) + " -> " +
-        std::to_string(timeline_session().timeline_end()) + note;
+        std::to_string(timeline_session().timeline_end());
     return finish(std::move(outcome));
 }
 
@@ -259,7 +257,6 @@ AppOutcome AppSession::delete_key(const std::string &action) {
                             "delete_key: refusing: the write-back seam did not delete the key (row '" + asked +
                                 "', frame " + std::to_string(frame) + "): " + edit.problem + "; nothing was written");
     }
-    const std::string note = reevaluate_at_the_live_frame();
     Selection selection = timeline_session().view().selection();
     selection.key = SelectedKey{};
     timeline_session().take_the_view(write_the_selection(timeline_session().view(), selection));
@@ -280,7 +277,7 @@ AppOutcome AppSession::delete_key(const std::string &action) {
                       "' of the write-back seam: one key, one undo entry (undo stack depth " +
                       std::to_string(timeline_session().undo_depth()) + " / cursor " +
                       std::to_string(timeline_session().undo_cursor()) + ", live range " + std::to_string(live_before) +
-                      " -> " + std::to_string(timeline_session().timeline_end()) + ")" + note;
+                      " -> " + std::to_string(timeline_session().timeline_end()) + ")";
     return finish(std::move(outcome));
 }
 

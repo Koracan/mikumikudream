@@ -201,7 +201,6 @@ AppOutcome AppSession::collapse_controllers(const ModelAddress &model, const std
                           model_cell(timeline_session(), target);
         return finish(std::move(outcome));
     }
-    const std::string note = reevaluate_at_the_live_frame();
     outcome.ok = true;
     outcome.status = "ok";
     outcome.edit_attempted = true;
@@ -211,33 +210,8 @@ AppOutcome AppSession::collapse_controllers(const ModelAddress &model, const std
     outcome.edit_status = "ok";
     outcome.message = std::string(buffer) + " | " + model_cell(timeline_session(), target) + " | undo stack depth " +
                       std::to_string(timeline_session().undo_depth()) + " / cursor " +
-                      std::to_string(timeline_session().undo_cursor()) + note;
+                      std::to_string(timeline_session().undo_cursor());
     return finish(std::move(outcome));
-}
-
-std::string AppSession::reevaluate_at_the_live_frame() {
-    const int start = timeline_session().meta().start_frame;
-    const int live_end = static_cast<int>(timeline_session().timeline_end());
-    int target = timeline_session().display_frame();
-    std::string note;
-    if (target < start || target > live_end) {
-        const int old = target;
-        target = start;
-        note = "(this step made the live range [" + std::to_string(start) + ", " + std::to_string(live_end) +
-               "], and the frame it stood at before, " + std::to_string(old) +
-               ", is not inside it => the session stands at the start frame " + std::to_string(start) + ")";
-    }
-    timeline_session().go_to(static_cast<FrameIndex>(target), timeline_session().the_start_point_of_the_preview());
-    if (!timeline_session().last_error().empty()) {
-        note += "(the re-evaluation failed:" + timeline_session().last_error() + ")";
-    }
-    return note;
-}
-
-void AppSession::reevaluate_after_edit(AppOutcome *outcome) {
-    if (outcome == nullptr)
-        return;
-    outcome->message += reevaluate_at_the_live_frame();
 }
 
 AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string &action) {
@@ -335,7 +309,6 @@ AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string
                                            : std::string("; the last one was taken out, so the previous one is"
                                                          " current")));
     }
-    reevaluate_after_edit(&outcome);
     return finish(std::move(outcome));
 }
 
@@ -374,7 +347,6 @@ AppOutcome AppSession::undo_or_redo(GizmoGesture &gesture, bool undo_direction, 
                       std::to_string(step.deltas) + " deltas; depth " + std::to_string(step.depth_before) + " -> " +
                       std::to_string(step.depth_after) + ", cursor " + std::to_string(step.cursor_before) + " -> " +
                       std::to_string(step.cursor_after) + " (one step = one gesture)";
-    reevaluate_after_edit(&outcome);
     return finish(std::move(outcome));
 }
 
@@ -798,7 +770,6 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
             last_error_ = outcome.message;
             return finish(std::move(outcome));
         }
-        const std::string note = reevaluate_at_the_live_frame();
         outcome.ok = true;
         outcome.status = "ok";
         outcome.edit_attempted = true;
@@ -814,7 +785,7 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
             "' of the write-back seam: status=" + written.status + ", wrote_edit=" + (written.wrote_edit ? "1" : "0") +
             ") - one key, one undo entry (undo stack depth " + std::to_string(timeline_session().undo_depth()) +
             " / cursor " + std::to_string(timeline_session().undo_cursor()) + ", live range " +
-            std::to_string(live_before) + " -> " + std::to_string(timeline_session().timeline_end()) + ")" + note;
+            std::to_string(live_before) + " -> " + std::to_string(timeline_session().timeline_end()) + ")";
         return finish(std::move(outcome));
     }
     //   候选姿态只有一份：它已经属于当前模型时把这一格加上去（骨与形态一起握着），否则从空的一份起手。
@@ -951,7 +922,6 @@ AppOutcome AppSession::camera_set_key(int frame, const Vec3 &look_at, const Vec3
     request.perspective = perspective;
     const FrameIndex live_before = timeline_session().timeline_end();
     const EditOutcome written = apply_camera_key_request(timeline_session(), request);
-    const std::string note = reevaluate_at_the_live_frame();
     outcome.edit_attempted = written.attempted;
     outcome.edit_ok = written.ok;
     outcome.edit_wrote = written.wrote_edit;
@@ -978,7 +948,7 @@ AppOutcome AppSession::camera_set_key(int frame, const Vec3 &look_at, const Vec3
         ", wrote_edit=" + (written.wrote_edit ? "1" : "0") + ") - one key, one undo entry (undo stack depth " +
         std::to_string(timeline_session().undo_depth()) + " / cursor " +
         std::to_string(timeline_session().undo_cursor()) + ", live range " + std::to_string(live_before) + " -> " +
-        std::to_string(timeline_session().timeline_end()) + ")" + note;
+        std::to_string(timeline_session().timeline_end()) + ")";
     return finish(std::move(outcome));
 }
 

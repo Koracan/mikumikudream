@@ -100,7 +100,6 @@ AppOutcome AppSession::edit_camera(const std::string &component, double value, c
     request.perspective = framing.perspective;
     const FrameIndex live_before = timeline_session().timeline_end();
     const EditOutcome written = apply_camera_key_request(timeline_session(), request);
-    const std::string note = reevaluate_at_the_live_frame();
     outcome.edit_attempted = written.attempted;
     outcome.edit_ok = written.ok;
     outcome.edit_wrote = written.wrote_edit;
@@ -125,7 +124,7 @@ AppOutcome AppSession::edit_camera(const std::string &component, double value, c
                       (written.wrote_edit ? std::string("one key, one undo entry") : std::string("no undo entry")) +
                       " (undo stack depth " + std::to_string(timeline_session().undo_depth()) + " / cursor " +
                       std::to_string(timeline_session().undo_cursor()) + ", live range " + std::to_string(live_before) +
-                      " -> " + std::to_string(timeline_session().timeline_end()) + ")" + note;
+                      " -> " + std::to_string(timeline_session().timeline_end()) + ")";
     return finish(std::move(outcome));
 }
 

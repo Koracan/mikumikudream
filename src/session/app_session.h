@@ -754,8 +754,6 @@ class AppSession : public mmdm::Session {
     AppExportProgressReport export_progress_snapshot() const;
     void abandon_the_export_jobs();
     std::string suggested_export_name(std::size_t model) const;
-    std::string reevaluate_at_the_live_frame();
-    void reevaluate_after_edit(AppOutcome *outcome);
     void fill_edit(AppOutcome *outcome, const GizmoOpResult &result);
     //   当前模型按身份认：场景重排之后它跟着自己那一份实例换位置，找不到那一份时落到 fallback 上。
     //   答它这一步落在哪一份上。
