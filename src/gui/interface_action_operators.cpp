@@ -98,7 +98,7 @@ OperatorResult run_the_play(MainWindow &window, session::AppSession &session, co
 
 //   手还按着的时候开播：节拍第一拍就把游标走掉，候选姿态被收走，而指针还按着 —— 那条拖拽在指针底下消失。
 //   所以开播这一下在门口拒绝，判词点名挡在路上的那件事（手势握着哪几根骨）。
-std::string a_gesture_is_in_the_way(session::AppSession &session) {
+std::string a_gesture_is_in_the_way(session::AppSession &session, const session::GizmoGesture &gesture) {
     const session::AppState state = session.state();
     std::string what;
     for (const std::string &bone : state.gesture_bones)
@@ -111,7 +111,7 @@ std::string a_gesture_is_in_the_way(session::AppSession &session) {
         what += "'";
     const std::string standing = what.empty() ? "the gesture was opened on frame " + std::to_string(state.frame)
                                               : what + " held on frame " + std::to_string(state.frame);
-    if (session.gizmo().dragging())
+    if (session.gizmo().dragging(gesture))
         return "a drag is still held open (the pointer has not let go; " + standing + ")";
     if (session.gizmo().holding_a_candidate())
         return "a gesture still holds a candidate pose that has not been written to a key (" + standing + ")";
@@ -131,7 +131,7 @@ OperatorResult run_the_play_pause(MainWindow &window, session::AppSession &sessi
     //  播放这一格在会话里：算子写它，窗口在跟上那一处让钟与按钮读它。
     const bool was = session.playing();
     if (!was) {
-        const std::string in_the_way = a_gesture_is_in_the_way(session);
+        const std::string in_the_way = a_gesture_is_in_the_way(session, window.host().gesture());
         if (!in_the_way.empty()) {
             const session::AppOutcome refusal = session.note_refusal(
                 "playback_pause", "mmdm_time_view",

@@ -166,7 +166,18 @@ void TimelineSession::the_resident_state_holds_this_version() {
     }
 }
 
-void TimelineSession::begin_a_new_session_generation() { session_sequence_++; }
+namespace {
+
+//  这一号只从这一处发：每开一份会话取一个，永不复用 —— 于是"这一条手势属于哪一份会话"是一句可判的话，
+//  而不是两个各自从零数起的号碰巧相等。
+long long the_next_session_sequence() {
+    static long long the_last = 0;
+    return ++the_last;
+}
+
+} // namespace
+
+void TimelineSession::begin_a_new_session_generation() { session_sequence_ = the_next_session_sequence(); }
 
 void TimelineSession::set_editor_camera(const EditorCamera &editor) {
     take_the_view(write_the_editor_camera(view_, editor));

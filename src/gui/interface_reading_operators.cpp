@@ -94,7 +94,7 @@ OperatorResult the_bone_pixel(const Params &params, InteractionContext &ctx) {
     if (!problem.empty())
         return the_refusal(ctx.surface, problem);
     const session::GizmoSession::BonePixelProjection projection =
-        session.gizmo().project_bone_pixel(bone, ctx.viewport);
+        session.gizmo().project_bone_pixel(*ctx.gesture, bone, ctx.viewport);
     //  探针两条输入要印同一行 [PIXEL-OF]：那一行读的是"这一次算出来的那份投影"，两条路都从这一处取。
     window->remember_the_bone_pixel(projection);
     if (!projection.ok) {
@@ -137,7 +137,7 @@ OperatorResult the_camera_gizmo(const Params &params, ReadingContext &ctx) {
     const session::AppSession &session = the_session_this_call_reads(ctx);
     if (window == nullptr)
         return the_refusal(ctx.surface, missing_window_reason(kCameraGizmoOperatorName));
-    const session::AppCameraGizmo gizmo = session.camera_gizmo(ctx.viewport);
+    const session::AppCameraGizmo gizmo = session.camera_gizmo(*ctx.gesture, ctx.viewport);
     if (!gizmo.ok) {
         return the_refusal(ctx.surface, std::string(kCameraGizmoOperatorName) + ": refusing: " +
                                             (gizmo.problem.empty() ? std::string("this reading has no pixel to report")

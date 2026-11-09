@@ -16,7 +16,8 @@ SessionHost &SessionHost::the_one(mmdm::session::HostFacts session_facts) {
 
 SessionHost::SessionHost(mmdm::session::HostFacts session_facts)
     : session_(derived_, std::move(session_facts)),
-      session_access_(new HostSessionAccess(session_, std::string(kControlPortSurface))), port_(new ControlPort()) {
+      session_access_(new HostSessionAccess(session_, std::string(kControlPortSurface), gesture_)),
+      port_(new ControlPort()) {
     port_->use_the_session(session_);
     port_->use_the_session_access(*session_access_);
 }
@@ -30,7 +31,8 @@ ControlPort &SessionHost::port() { return *port_; }
 mmdm::SessionAccess &SessionHost::session_access() { return *session_access_; }
 
 mmdm::InteractionContext &SessionHost::borrow_a_ticket(const std::string &operator_name, const std::string &surface) {
-    return session_.borrow_interaction_context(operator_name, session_access_->the_site_of_this_run(), surface);
+    return session_.borrow_interaction_context(operator_name, session_access_->the_site_of_this_run(), surface,
+                                               gesture_);
 }
 
 mmdm::CallStatus SessionHost::call(const std::string &name, const mmdm::Params &params, mmdm::OperatorResult &out,

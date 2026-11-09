@@ -347,11 +347,12 @@ AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::undo_or_redo(bool undo_direction, const std::string &action) {
+AppOutcome AppSession::undo_or_redo(GizmoGesture &gesture, bool undo_direction, const std::string &action) {
     const char *command = undo_direction ? "undo" : "redo";
     AppOutcome outcome = begin(command, action);
     //   撤销清空候选姿态：候选说的是"将要写进去的那一份"，编辑数据一被撤回去，它就不再是那一份了。
     timeline_session().clear_gesture_override();
+    gizmo().forget_the_gesture(gesture);
     const std::size_t standing_before = current_model().index;
     const std::size_t models_before = timeline_session().models();
     const UndoOutcome step =
@@ -385,11 +386,15 @@ AppOutcome AppSession::undo_or_redo(bool undo_direction, const std::string &acti
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::undo(const std::string &action) { return undo_or_redo(true, action); }
-AppOutcome AppSession::redo(const std::string &action) { return undo_or_redo(false, action); }
+AppOutcome AppSession::undo(GizmoGesture &gesture, const std::string &action) {
+    return undo_or_redo(gesture, true, action);
+}
+AppOutcome AppSession::redo(GizmoGesture &gesture, const std::string &action) {
+    return undo_or_redo(gesture, false, action);
+}
 
-AppOutcome AppSession::select_index(int index, SelectMode mode, const char *command, const std::string &action,
-                                    const std::string &extra, const ModelAddress &model) {
+AppOutcome AppSession::select_index(GizmoGesture &gesture, int index, SelectMode mode, const char *command,
+                                    const std::string &action, const std::string &extra, const ModelAddress &model) {
     AppOutcome outcome = begin(command, action);
     if (timeline_session().models() == 0) {
         outcome.status = "refused";
@@ -418,7 +423,7 @@ AppOutcome AppSession::select_index(int index, SelectMode mode, const char *comm
     op.model = static_cast<int>(target);
     op.bone = index;
     op.select_mode = mode;
-    const GizmoOpResult result = gizmo().run_op(op, 0, ViewportSite());
+    const GizmoOpResult result = gizmo().run_op(gesture, op, 0, ViewportSite());
     if (!result.ok) {
         outcome.status = "refused";
         outcome.message = "selected bone #" + std::to_string(index) + ": the operator session refused:" + result.error;
@@ -440,8 +445,9 @@ AppOutcome AppSession::select_index(int index, SelectMode mode, const char *comm
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::select_bone(int index, SelectMode mode, const std::string &action, const ModelAddress &model) {
-    return select_index(index, mode, "select_bone", action, std::string(), model);
+AppOutcome AppSession::select_bone(GizmoGesture &gesture, int index, SelectMode mode, const std::string &action,
+                                   const ModelAddress &model) {
+    return select_index(gesture, index, mode, "select_bone", action, std::string(), model);
 }
 
 void AppSession::stand_on_the_model(std::size_t model) {
@@ -485,13 +491,13 @@ AppOutcome AppSession::select_model(std::size_t model, const std::string &action
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::pick(float px, float py, ViewportSite site, const std::string &action) {
+AppOutcome AppSession::pick(GizmoGesture &gesture, float px, float py, ViewportSite site, const std::string &action) {
     AppOutcome outcome = begin("pick", action);
     GizmoOp op;
     op.kind = GizmoOp::Kind::Pick;
     op.px = px;
     op.py = py;
-    const GizmoOpResult result = gizmo().run_op(op, 0, site);
+    const GizmoOpResult result = gizmo().run_op(gesture, op, 0, site);
     if (!result.ok) {
         outcome.status = "refused";
         outcome.message =
@@ -530,7 +536,7 @@ AppOutcome AppSession::pick(float px, float py, ViewportSite site, const std::st
                           " are not picked)";
         return finish(std::move(outcome));
     }
-    AppOutcome selected = select_index(result.bone, SelectMode::Replace, "pick", action, evidence);
+    AppOutcome selected = select_index(gesture, result.bone, SelectMode::Replace, "pick", action, evidence);
     selected.pick_hit = true;
     selected.pick_bone = result.bone;
     selected.pick_bone_name = result.bone_name;
@@ -555,7 +561,8 @@ std::string the_projection_clause(const FixedAxisProjection &projection) {
 
 } // namespace
 
-AppOutcome AppSession::edit_pose(const std::string &component, double value, const std::string &action) {
+AppOutcome AppSession::edit_pose(GizmoGesture &gesture, const std::string &component, double value,
+                                 const std::string &action) {
     AppOutcome outcome = begin("edit_pose", action);
     outcome.edit_component = component;
     outcome.edit_value = value;
@@ -585,7 +592,7 @@ AppOutcome AppSession::edit_pose(const std::string &component, double value, con
     request.bone_name = bone_name;
     request.component = component;
     request.value = value;
-    const GizmoOpResult result = gizmo().edit_pose_component(request, 0);
+    const GizmoOpResult result = gizmo().edit_pose_component(gesture, request, 0);
     fill_edit(&outcome, result);
     if (!result.ok) {
         outcome.status = "refused";
@@ -607,12 +614,13 @@ AppOutcome AppSession::edit_pose(const std::string &component, double value, con
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::discard_candidate_pose(const std::string &action) {
+AppOutcome AppSession::discard_candidate_pose(GizmoGesture &gesture, const std::string &action) {
     AppOutcome outcome = begin("discard_candidate_pose", action);
     const std::size_t bones = candidate_bone_names().size();
     const std::size_t morphs = candidate_morph_names().size();
     const bool camera = timeline_session().gesture_override().camera_at() != nullptr;
     timeline_session().clear_gesture_override();
+    gizmo().forget_the_gesture(gesture);
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = bones + morphs == 0 && !camera
@@ -849,7 +857,8 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const std::string &action) {
+AppOutcome AppSession::keypose(GizmoGesture &gesture, const std::string &bone_name, int frame,
+                               const std::string &action) {
     AppOutcome outcome = begin("keypose", action);
     //   场景相机不是任何一份模型的骨：它的键落在场景的镜头轨上，0 份模型的会话里照样写得成。
     const bool the_camera_is_the_target = gizmo().the_camera_is_the_write_target(bone_name);
@@ -892,7 +901,7 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
     op.kind = GizmoOp::Kind::KeyPose;
     op.edit_bone = name;
     op.edit_frame = target;
-    const GizmoOpResult result = gizmo().run_op(op, 0, ViewportSite());
+    const GizmoOpResult result = gizmo().run_op(gesture, op, 0, ViewportSite());
     fill_edit(&outcome, result);
     if (the_camera_is_the_target)
         return finish_the_camera_key(outcome, result, target);
@@ -1010,7 +1019,8 @@ AppOutcome AppSession::finish_the_camera_key(AppOutcome outcome, const GizmoOpRe
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::mouse_op(const GizmoOp &op, ViewportSite site, const std::string &action) {
+AppOutcome AppSession::mouse_op(GizmoGesture &gesture, const GizmoOp &op, ViewportSite site,
+                                const std::string &action) {
     const char *command = op.kind == GizmoOp::Kind::Grab ? "grab_viewport" : "drag_viewport";
     AppOutcome outcome = begin(command, action);
     if (timeline_session().models() == 0) {
@@ -1021,7 +1031,7 @@ AppOutcome AppSession::mouse_op(const GizmoOp &op, ViewportSite site, const std:
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const GizmoOpResult result = gizmo().run_op(op, 0, site);
+    const GizmoOpResult result = gizmo().run_op(gesture, op, 0, site);
     fill_edit(&outcome, result);
     if (!result.ok) {
         outcome.status = "refused";
@@ -1186,7 +1196,7 @@ void name_the_cells_this_bone_can_hold(AppSession &owner, int bone, AppPose *pos
 
 } // namespace
 
-AppPose AppSession::read_pose() {
+AppPose AppSession::read_pose(GizmoGesture &gesture) {
     AppPose pose;
     //   差的可以是模型，不是会话：0 份模型的会话照样走到这里。
     if (timeline_session().models() == 0) {
@@ -1202,7 +1212,7 @@ AppPose AppSession::read_pose() {
     }
     const int frame = timeline_session().display_frame();
     std::string error;
-    const GizmoPoseFields fields = gizmo().pose_fields(bone, frame, &error);
+    const GizmoPoseFields fields = gizmo().pose_fields(gesture, bone, frame, &error);
     pose.frame = frame;
     pose.bone = bone;
     name_the_cells_this_bone_can_hold(*this, bone, &pose);
@@ -1222,9 +1232,9 @@ AppPose AppSession::read_pose() {
     return pose;
 }
 
-AppPose AppSession::selected_pose() { return read_pose(); }
+AppPose AppSession::selected_pose(GizmoGesture &gesture) { return read_pose(gesture); }
 
-AppPose AppSession::pose_if_computed() {
+AppPose AppSession::pose_if_computed(GizmoGesture &gesture) {
     //   控件那一侧刷新时走这条：这一帧没算过就报"还没算"，绝不用一次求值把世界推过去。
     AppPose pose;
     //   差的可以是模型，不是会话：0 份模型的会话照样走到这里。
@@ -1243,13 +1253,13 @@ AppPose AppSession::pose_if_computed() {
     pose.frame = frame;
     pose.bone = bone;
     name_the_cells_this_bone_can_hold(*this, bone, &pose);
-    if (gizmo().evaluated_frame() != frame) {
+    if (gizmo().evaluated_frame(gesture) != frame) {
         pose.problem = "this frame has not been computed yet (the picture is assembled for it later; the fields"
                        " show the last computed frame until then)";
         return pose;
     }
     std::string error;
-    const GizmoPoseFields fields = gizmo().pose_fields(bone, frame, &error);
+    const GizmoPoseFields fields = gizmo().pose_fields(gesture, bone, frame, &error);
     if (!fields.ok) {
         pose.problem = fields.problem.empty() ? error : fields.problem;
         return pose;
@@ -1326,7 +1336,7 @@ std::vector<std::string> AppSession::the_morph_names_of(const std::vector<int> &
     return names;
 }
 
-AppMorphWeight AppSession::morph_weight() const {
+AppMorphWeight AppSession::morph_weight(const GizmoGesture &gesture) const {
     AppMorphWeight out;
     if (timeline_session().models() == 0) {
         out.problem = "this scene holds no model - a morph weight is one model's morph at this frame, so there is"
@@ -1344,7 +1354,7 @@ AppMorphWeight AppSession::morph_weight() const {
     const std::size_t model = current_model().index;
     out.morph = timeline_session().asset_of(model)->morphs[static_cast<std::size_t>(out.index)].name;
     out.frame = timeline_session().display_frame();
-    if (gizmo().evaluated_frame() != out.frame) {
+    if (gizmo().evaluated_frame(gesture) != out.frame) {
         out.problem = "this frame has not been computed yet (the weight this panel shows is the number the picture"
                       " reads, so it comes from the evaluation of that frame)";
         return out;

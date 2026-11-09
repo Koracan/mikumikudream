@@ -19,8 +19,9 @@ using namespace mmdm::session::gizmo_session_detail;
 
 //  属性面板的数值格：一个组件一次落笔。它是编辑面的一格，所以先问骨自己这一门手势成不成立
 //  （平移读"能平移"、旋转读"能旋转"）——与按 g / r 那条手势入口同一处判定。
-GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &request, int index) {
-    GizmoOpResult result = prepare_result("panel_edit", index);
+GizmoOpResult GizmoSession::edit_pose_component(GizmoGesture &gesture, const GizmoPoseEditRequest &request, int index) {
+    renew_the_gesture(gesture);
+    GizmoOpResult result = prepare_result(gesture, "panel_edit", index);
     result.frame = request.frame;
     const auto fail = [&](const std::string &why) {
         result.ok = false;
@@ -33,7 +34,7 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
                     pose_component_names_text(" / ") + ")");
     }
     std::string error;
-    if (!evaluate_at(request.frame, &error))
+    if (!evaluate_at(gesture, request.frame, &error))
         return fail(error);
     const GizmoModel model = the_model();
     if (model.asset == nullptr)
@@ -81,7 +82,7 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
     result.transform = key_space;
     result.transform_sha256 = gizmo_transform_sha256(key_space);
     result.pose_before_sha256 = pose_digest_at(request.frame, result.bone, &result.bone_world_before);
-    capture_upload_before(result);
+    capture_upload_before(gesture, result);
 
     EditRequest edit;
     edit.model = model_index();
@@ -98,7 +99,7 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
     result.edit_has_rotation = edit.has_rotation;
 
     result.edit = apply_edit_request(timeline(), edit, &timeline().carrier());
-    fill_range_after_edit(result);
+    fill_range_after_edit(gesture, result);
     result.ok = result.edit.ok;
     result.error = result.ok ? std::string() : result.edit.problem;
     note("[INFO] gizmo: panel number change bone #" + std::to_string(result.bone) + " '" + result.bone_name +

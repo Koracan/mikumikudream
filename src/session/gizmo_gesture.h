@@ -1,0 +1,85 @@
+#pragma once
+
+#include "operators/interaction_context.h"
+#include "session/gizmo.h"
+#include "session/scene_camera.h"
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+namespace mmdm {
+namespace session {
+
+//   一次手势开始时的模式：手势想动哪一根手柄、在哪个空间里、受哪一条约束、吸附多少。
+struct GizmoDragSpec {
+    GizmoHandle handle = GizmoHandle::TranslateX;
+    GizmoSpace space = GizmoSpace::World;
+    GizmoConstraint constraint = GizmoConstraint::Axis;
+    float snap = 0.0f;
+};
+
+//   手势里一根骨交给求值（或交给写回缝）的键空间那一份数：候选与落笔读的都是它。
+struct GizmoBoneKey {
+    int bone = -1;
+    std::string bone_name;
+    GizmoTransform transform;
+};
+
+//   一条拖拽动的那一根骨：按下那一刻它自己的键空间起点与父骨世界旋转（整条手势不变）。
+struct GizmoDragBone {
+    BoneIndex bone = -1;
+    GizmoTransform key_space;
+    Quat parent_world;
+};
+
+//   一条拖拽动的那一个非骨控制器：它自己的值（父骨空间里相对 rest 的偏移与旋转）、父骨世界旋转，
+//   以及它这一帧的世界位置（指针拖拽的支点）。0029：链上的骨一根也不写成键。
+struct GizmoDragController {
+    std::string name;
+    GizmoTransform key_space;
+    Quat parent_world;
+    Vec3 pivot;
+    Vec3 parent_origin;
+};
+
+//   一条手势的现场：按在哪、拖到哪、抓的哪几根骨与控制器、什么模式，以及这一跑算到哪一帧。
+//   它是一个纯值，由调用者握着：每一次调用带一份进来，会话一个字节都不留，下一次调用读到的是调用者
+//   手上那一份。另一份会话（另一份文档）里的手势不会被搬过来。
+struct GizmoGesture {
+    ViewportSite site;
+    //   这一条手势站在哪一帧；-1 表示还没落帧，就站在会话站的这一帧上。
+    int frame = -1;
+    int evaluated_frame = -1;
+    bool upload_evidence = false;
+    long long session_generation = 0;
+
+    GizmoTransform transform;
+    GizmoDragRequest drag_request;
+    GizmoTransform drag_start;
+    Quat drag_parent_world;
+    std::vector<GizmoDragBone> drag_bones;
+    std::size_t drag_main = 0;
+    GizmoDragController drag_controller;
+    bool drags_a_controller = false;
+    bool drags_the_camera = false;
+    CameraParameters camera_drag_start;
+    GizmoTransform controller_value;
+    std::vector<GizmoBoneKey> group;
+    GizmoDragSpec drag_spec;
+    bool drag_armed = false;
+    bool dragging = false;
+    GizmoDragSpec grab_spec;
+    GizmoHandleMode grab_mode = GizmoHandleMode::Translate;
+    bool grab_armed = false;
+    float move_amount = 0.0f;
+    bool move_snapped = false;
+    std::string move_axis_name;
+    Vec3 move_axis_vector;
+    int candidate_seed_bone = -1;
+    std::string candidate_seed_pose_sha256;
+    std::string candidate_seed_bone_world;
+};
+
+}
+}

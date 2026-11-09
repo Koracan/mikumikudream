@@ -481,7 +481,8 @@ class AppSession : public mmdm::Session {
     AppExportProgressReport export_progress() const;
     //  端口那一侧杀掉一个请求时顺手落的那一下：它只把作业的旗子立起来，不装任何产物。
     void request_export_cancel();
-    AppOutcome mouse_op(const GizmoOp &op, ViewportSite site, const std::string &action = std::string());
+    AppOutcome mouse_op(GizmoGesture &gesture, const GizmoOp &op, ViewportSite site,
+                        const std::string &action = std::string());
     //   视口那条指针 / 键盘输入路：一次点击、一次移动、一次松开各是一条（不攒成一个 GizmoOp）。
     AppOutcome note_gizmo_outcome(const GizmoOpResult &result, const std::string &command,
                                   const std::string &action = std::string());
@@ -499,7 +500,8 @@ class AppSession : public mmdm::Session {
     void end_an_edit_gesture() override;
     //   这一段最外层作用域写过会话：派生格重算一次（一次作用域至多一次）。
 
-    AppOutcome note_bone_pixel(int bone, ViewportSite site, const std::string &action = std::string());
+    AppOutcome note_bone_pixel(GizmoGesture &gesture, int bone, ViewportSite site,
+                               const std::string &action = std::string());
     AppOutcome note_help_usage(const std::string &action = std::string());
     AppOutcome note_help_about(const std::string &action = std::string());
     AppOutcome note_quit(bool closes, const std::string &note, const std::string &action = std::string());
@@ -532,7 +534,7 @@ class AppSession : public mmdm::Session {
     AppOutcome digest_command(const std::string &scope, const std::string &frame, const std::string &start_frame,
                               const std::string &preview, ViewportSite site, AppDigest *reading,
                               const std::string &action = std::string());
-    AppViewCamera view_camera(ViewportSite site) const;
+    AppViewCamera view_camera(const GizmoGesture &gesture, ViewportSite site) const;
     //   视角附着这一格（会话持有、算子可读写、不进撤销栈、不进工程文件）：View 菜单与状态读数读它。
     bool view_attached() const;
     void set_profile(const std::string &name);
@@ -541,7 +543,7 @@ class AppSession : public mmdm::Session {
     const std::string &render_device_cell() const { return the_render_device(); }
     //   借条上那两格（现场与前台词）由调用者这一次说：一次调用一张借条，借条本身不重建。
     mmdm::InteractionContext &borrow_interaction_context(const std::string &operator_name, ViewportSite site,
-                                                         const std::string &surface);
+                                                         const std::string &surface, GizmoGesture &gesture);
     //   一条调用走完：存储按自己的预算结算一次。口在每一次调用的两头各说一声，与撤销手势那两声同一条路。
     void the_call_ended() override;
     void settle_the_derived_budget();
@@ -575,15 +577,15 @@ class AppSession : public mmdm::Session {
     GizmoSession &gizmo() { return the_project_->gizmo(); }
     const GizmoSession &gizmo() const { return the_project_->gizmo(); }
     AppSelectedKey selected_key() const { return the_project_->selected_key(); }
-    AppPose selected_pose();
+    AppPose selected_pose(GizmoGesture &gesture);
     //   读已经算好的那一帧的姿势：没算过就答 ok=false 并说清这一帧还没算，不去把世界推一帧。
-    AppPose pose_if_computed();
+    AppPose pose_if_computed(GizmoGesture &gesture);
     //   选中的那一条形态在这一帧的权重（同一个形状：没算过就答 ok=false，不去推世界）。
-    AppMorphWeight morph_weight() const;
+    AppMorphWeight morph_weight(const GizmoGesture &gesture) const;
     //   场景相机这一帧的取景（选中相机时属性面板显示的那五个数就是它）。
     AppCameraFraming camera_framing() const;
     //   相机图形在这一对像素上的读数（画不画、选中没有、注视点的像素、圆点多大）。
-    AppCameraGizmo camera_gizmo(ViewportSite site) const;
+    AppCameraGizmo camera_gizmo(const GizmoGesture &gesture, ViewportSite site) const;
     //   现在这一张画面：装配一次、留在会话里，并且记成"手里这一张" —— 这一条是交接那一路（常驻拍那一拍与
     //   手给的"要这一帧的画面"），它交出去的就是刚装出来的那一张。像素那一对随调用来（它不住在会话上）。
     const AppViewport &assemble_the_view(ViewportSite site);
@@ -659,9 +661,10 @@ class AppSession : public mmdm::Session {
                           const std::string &model_pin = std::string());
     AppOutcome set_frame(int frame, const std::string &action = std::string());
     //   没点名就落在当前模型那一格上；点了一个名字就落在它上面（认不出与越界按名拒绝，不读成 0）。
-    AppOutcome select_bone(int index, SelectMode mode = SelectMode::Replace, const std::string &action = std::string(),
-                           const ModelAddress &model = ModelAddress());
-    AppOutcome pick(float px, float py, ViewportSite site, const std::string &action = std::string());
+    AppOutcome select_bone(GizmoGesture &gesture, int index, SelectMode mode = SelectMode::Replace,
+                           const std::string &action = std::string(), const ModelAddress &model = ModelAddress());
+    AppOutcome pick(GizmoGesture &gesture, float px, float py, ViewportSite site,
+                    const std::string &action = std::string());
     //   点模型行：站到那一份上（选择清空、当前模型换成它），不动编辑数据。
     AppOutcome select_model(std::size_t model, const std::string &action = std::string());
     //   换当前模型的那一处：选择清空，游标那一侧的派生量跟着落到那一份上（不进撤销栈、不写编辑数据）。
@@ -674,15 +677,17 @@ class AppSession : public mmdm::Session {
                                  const std::string &action = std::string());
     AppOutcome collapse_controllers(const ModelAddress &model = ModelAddress(),
                                     const std::string &action = std::string());
-    AppOutcome edit_pose(const std::string &component, double value, const std::string &action = std::string());
+    AppOutcome edit_pose(GizmoGesture &gesture, const std::string &component, double value,
+                         const std::string &action = std::string());
     //   相机那几个数：preview 只持候选（装配、拾取与相机图形读的就是这一份取景），commit 走回车那一条写入口。
     //   两条都只说数据层的语言：角度弧度、距离负数、视场角整数度。
     AppOutcome edit_camera(const std::string &component, double value, const std::string &action = std::string());
     AppOutcome preview_camera_component(const std::string &component, double value,
                                         const std::string &action = std::string());
     //   丢掉候选姿态：这一帧回到编辑数据那一份，一个键都不写、撤销栈不动。
-    AppOutcome discard_candidate_pose(const std::string &action = std::string());
-    AppOutcome keypose(const std::string &bone_name, int frame, const std::string &action = std::string());
+    AppOutcome discard_candidate_pose(GizmoGesture &gesture, const std::string &action = std::string());
+    AppOutcome keypose(GizmoGesture &gesture, const std::string &bone_name, int frame,
+                       const std::string &action = std::string());
     //   回车落在场景相机上：答案里说的是这一条镜头键（整键六个数、替换还是新增、写它的是哪条算子）。
     AppOutcome finish_the_camera_key(AppOutcome outcome, const GizmoOpResult &result, int frame);
     //   场景镜头轨上的一条键：写它的是同一条算子（camera_set_key），回车走的是这条路。
@@ -697,8 +702,8 @@ class AppSession : public mmdm::Session {
                              const std::string &action = std::string());
     AppOutcome select_key(const std::string &row, int frame, const std::string &action = std::string());
     AppOutcome delete_key(const std::string &action = std::string());
-    AppOutcome undo(const std::string &action = std::string());
-    AppOutcome redo(const std::string &action = std::string());
+    AppOutcome undo(GizmoGesture &gesture, const std::string &action = std::string());
+    AppOutcome redo(GizmoGesture &gesture, const std::string &action = std::string());
     AppOutcome set_preview(const std::string &name, const std::string &action = std::string());
     AppOutcome set_render_device(const std::string &name, const std::string &action = std::string());
     AppOutcome reset_physics(const std::string &action = std::string());
@@ -725,7 +730,7 @@ class AppSession : public mmdm::Session {
     //   收尾只有一条路径：读数与做一样从这里出去，这一次调用说了什么写在答案里，会话不记。
     AppOutcome finish(AppOutcome outcome);
     FileDialogResult ask_for_a_path(const FileDialogRequest &request);
-    AppOutcome undo_or_redo(bool undo_direction, const std::string &action);
+    AppOutcome undo_or_redo(GizmoGesture &gesture, bool undo_direction, const std::string &action);
     bool reload_with_profile(const std::string &profile, std::string *error);
     bool load_project(const std::string &path, std::string *error, const std::string &profile_override,
                       const std::string &preview);
@@ -766,9 +771,10 @@ class AppSession : public mmdm::Session {
     //   认不出、越界时按名拒绝：答案与 last_error 在这里写好，答 false。
     bool the_model_this_call_names(const ModelAddress &address, const char *command, AppOutcome *outcome,
                                    std::size_t *index);
-    AppOutcome select_index(int index, SelectMode mode, const char *command, const std::string &action,
-                            const std::string &extra, const ModelAddress &model = ModelAddress());
-    AppPose read_pose();
+    AppOutcome select_index(GizmoGesture &gesture, int index, SelectMode mode, const char *command,
+                            const std::string &action, const std::string &extra,
+                            const ModelAddress &model = ModelAddress());
+    AppPose read_pose(GizmoGesture &gesture);
     std::string about_text();
     std::string physics_state_text();
     bool view_gesture_ready(AppOutcome *outcome, const std::string &what, ViewportSite site);
@@ -838,7 +844,7 @@ class AppSession : public mmdm::Session {
     bool the_picture_version_is_held_ = false;
     //   那一格是不是还站着、站着时把哪一份交出去：两处读者（表与它的版号）都走这一处，所以键只比一遍。
     const SessionCache::RowModelSlot *the_row_model_slot() const;
-    AppOutcome select_row(const std::string &row, SelectMode mode = SelectMode::Replace,
+    AppOutcome select_row(GizmoGesture &gesture, const std::string &row, SelectMode mode = SelectMode::Replace,
                           const std::string &action = std::string());
     AppOutcome step_frame(int frames, const std::string &action = std::string());
 

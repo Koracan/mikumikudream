@@ -27,7 +27,8 @@ const RowModel &AppSession::the_row_model() const {
     return slot == nullptr ? kNoRows : slot->rows;
 }
 
-AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const std::string &action) {
+AppOutcome AppSession::select_row(GizmoGesture &gesture, const std::string &row, SelectMode mode,
+                                  const std::string &action) {
     RowIdentity identity;
     if (!parse_row_identity(row, &identity)) {
         return note_refusal("select_row", action,
@@ -68,7 +69,7 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
         return select_model(static_cast<std::size_t>(row_model), action);
     case RowKind::Bone:
     case RowKind::Ik:
-        return select_bone(found->identity.index, mode, action);
+        return select_bone(gesture, found->identity.index, mode, action);
     case RowKind::Group:
         return note_refusal("select_row", action,
                             "select_row: the row '" + asked +

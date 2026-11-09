@@ -2,6 +2,7 @@
 
 #include "operators/registry.h"
 #include "session/app_session.h"
+#include "session/gizmo_gesture.h"
 #include "session/offscreen_session.h"
 
 #include <cstddef>
@@ -47,6 +48,8 @@ class SessionHost {
     static SessionHost &the_one(mmdm::session::HostFacts session_facts);
 
     ControlPort &port();
+    //   这一跑的手势现场：它由宿主握着（会话一个字节都不留），每一次指针 / 按键调用把它带进会话。
+    mmdm::session::GizmoGesture &gesture() { return gesture_; }
     //  一次调用的借条：从这一份会话借出来，这一次的现场（像素）由这一跑的那一扇窗口说，前台名随调用者进来。
     mmdm::InteractionContext &borrow_a_ticket(const std::string &operator_name, const std::string &surface);
     //  界面层发起一次调用只有这一处：借条、口、判词都在这里，调用结束借条就放掉。
@@ -92,6 +95,8 @@ class SessionHost {
     std::unique_ptr<HostSessionAccess> session_access_;
     std::unique_ptr<ControlPort> port_;
     std::unique_ptr<mmdm::session::OffscreenSession> offscreen_;
+    //   手势现场：宿主是它的主人，会话与口都只按调用借它。
+    mmdm::session::GizmoGesture gesture_;
 };
 
 static_assert(!std::is_copy_constructible<SessionHost>::value,
