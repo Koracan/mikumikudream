@@ -1,5 +1,7 @@
 #include "session/frame_cache.h"
 
+#include "session/derived_bytes.h"
+
 #include <utility>
 
 namespace mmdm {
@@ -70,6 +72,22 @@ const FrameCacheEntry *FrameCache::find(FrameIndex frame) const {
 }
 
 void FrameCache::remember(FrameCacheEntry entry) { entries_[entry.state.frame] = std::move(entry); }
+
+const FrameCacheEntry *FrameCache::oldest() const { return entries_.empty() ? nullptr : &entries_.begin()->second; }
+
+bool FrameCache::evict_oldest() {
+    if (entries_.empty())
+        return false;
+    entries_.erase(entries_.begin());
+    return true;
+}
+
+std::size_t FrameCache::resident_bytes() const {
+    std::size_t total = 0;
+    for (const auto &one : entries_)
+        total += derived_bytes_of(one.second);
+    return total;
+}
 
 void FrameCache::clear() {
     for (const auto &one : entries_)

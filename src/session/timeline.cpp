@@ -148,7 +148,7 @@ std::string nominal_beat_period_ms_text() {
     return std::string(buffer);
 }
 
-TimelineSession::TimelineSession(DerivedStore &derived) : derived_(derived) {}
+TimelineSession::TimelineSession(const DerivedStore &derived) : derived_(derived) {}
 TimelineSession::~TimelineSession() = default;
 
 //   The resident state and its versions are one fact: what the state that is resident now was made with.
@@ -1183,7 +1183,9 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
         //   一条缓存只在它还答得起这一帧时才算命中：身份（编辑版本、会话、起始帧）还是今天这一个、世界的
         //   结果不陈旧、并且它真的带着这一帧的姿态与蒙皮。陈旧的那一条不是命中，是"这一帧要重算"。
         const bool answers = found != nullptr && the_entry_still_answers(*found, beat, the_world_results_are_old());
-        if (answers && hold_the_cached_frame(*found)) {
+        const bool held_the_frame = answers && hold_the_cached_frame(*found);
+        derived_.note_a_frame_query(held_the_frame);
+        if (held_the_frame) {
             sample.cache = kCacheHit;
             sample.frames.pose_sha256 = found->state.pose_sha256;
             sample.physics_advanced = found->state.physics_advanced;

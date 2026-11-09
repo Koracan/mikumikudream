@@ -56,6 +56,8 @@ void ResidentBeat::the_beat_arrived() {
     } else {
         hand_the_picture_over(site);
     }
+    //   这一拍装出来的画与它读的那几格也是派生量：结算一次，预算在这里同样说话。
+    session_.settle_the_derived_budget();
     advance_the_schedule();
 }
 

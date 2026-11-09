@@ -59,7 +59,8 @@ bool the_entry_answers_this_model(const FrameCacheEntry &entry, const FrameCache
 std::vector<char> the_models_the_entry_lost(const FrameCacheEntry &entry, const FrameCacheBeatKey &beat,
                                             bool world_stale);
 
-//   会话算过的帧，按帧号索引。没有一条被挤出去：一条就是它点名的那个帧的答案。
+//   会话算过的帧，按帧号索引。一条就是它点名的那个帧的答案；预算不够时从帧序最旧的那一条开始丢，
+//   丢掉的不是"答案错了"，只是这一条不在了。
 //   它自己记着两条账，逐模型各一格：命中（这个模型这一拍的键还是条目里那一个）与失效（这个模型在条目里
 //   的那一份答不出来了）。
 class FrameCache {
@@ -71,6 +72,12 @@ class FrameCache {
     void clear();
     std::size_t size() const { return entries_.size(); }
     bool empty() const { return entries_.empty(); }
+    //   帧序最旧的那一条：预算下第一个走的是它。
+    const FrameCacheEntry *oldest() const;
+    //   丢掉最旧的那一条：这不是失效（答案没有错，只是不在了），所以逐模型的失效账一格不动。
+    bool evict_oldest();
+    //   条目们此刻占的字节：账的尺子只有一处，见 session/derived_bytes.h。
+    std::size_t resident_bytes() const;
 
     //   这一拍问到了这一条：键还是条目里那一个的模型各算一次命中（整条答得了时就是每一份）。
     void note_the_models_it_answered(const FrameCacheEntry &entry, const FrameCacheBeatKey &beat);

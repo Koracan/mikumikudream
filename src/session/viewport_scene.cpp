@@ -348,6 +348,74 @@ std::string the_bone_stream_version_of_one(const ModelAsset &asset, const ModelE
 
 std::string InstancePoseIdentity::text() const { return std::to_string(model) + "=" + std::to_string(pose); }
 
+std::size_t viewport_instance_bytes(const ViewportInstanceData &instance) {
+    std::size_t total = instance.name.size() + instance.beat.version.size() + instance.vertex_bytes_sha256.size() +
+                        instance.index_bytes_sha256.size() + instance.model_path.size();
+    total += instance.beat.bone_matrices.size() * sizeof(Mat4);
+    total += instance.beat.morph_weights.size() * sizeof(float);
+    total += instance.textures.size() * sizeof(std::string);
+    for (const std::string &texture : instance.textures)
+        total += texture.size();
+    return total;
+}
+
+std::size_t viewport_scene_bytes(const ViewportScene &scene) {
+    std::size_t total = scene.error.size() + scene.camera_source.size() + scene.camera_matrix_sha256.size() +
+                        scene.identity.size() + scene.bone_matrix_sha256.size();
+    total += scene.instances.size() * sizeof(ViewportInstanceData);
+    for (const ViewportInstanceData &one : scene.instances)
+        total += viewport_instance_bytes(one);
+    total += scene.log.size() * sizeof(std::string);
+    for (const std::string &line : scene.log)
+        total += line.size();
+    total += scene.skin_by_model.size() * sizeof(std::size_t);
+    total += scene.written_instances.size() * sizeof(int);
+    total += scene.stream_standings.size() * sizeof(InstanceStreamStanding);
+    for (const InstanceStreamStanding &one : scene.stream_standings)
+        total += one.why.size();
+    total += scene.bone_overlay.bones.size() * sizeof(BoneOverlayBoneFacts);
+    total += scene.bone_overlay.controllers.size() * sizeof(BoneOverlayControllerFacts);
+    total += scene.bone_overlay.selected.size() * sizeof(int);
+    total += scene.bone_overlay.selected_controller.size() + scene.bone_overlay.refusal.size();
+    total += scene.bone_overlay.frustum.size() * sizeof(cpu_render::LineSegment);
+    return total;
+}
+
+std::size_t VertexStreamPool::resident_bytes() const {
+    std::size_t total = buffers_.size() * sizeof(std::shared_ptr<std::vector<float>>);
+    for (const std::shared_ptr<std::vector<float>> &buffer : buffers_)
+        total += buffer != nullptr ? buffer->size() * sizeof(float) : 0;
+    return total;
+}
+
+std::size_t AssetGeometryCache::resident_bytes() const {
+    std::size_t total = geometry_slots_.size() * sizeof(AssetGeometry);
+    for (const GeometrySlot &slot : geometry_slots_) {
+        total += slot.identity.source_path.size();
+        if (slot.geometry == nullptr)
+            continue;
+        total += slot.geometry->still.rest.size() * sizeof(float);
+        total += slot.geometry->still.attributes.size() * sizeof(float);
+        total += slot.geometry->still.morph_hits.size() * sizeof(float);
+        total += slot.geometry->indices.size() * sizeof(std::uint32_t);
+        total += slot.geometry->materials.size() * sizeof(cpu_render::MaterialSegment);
+    }
+    return total;
+}
+
+std::size_t ViewportAssembly::resident_bytes() const {
+    std::size_t total = assets.resident_bytes();
+    total += vertex_pools.size() * (sizeof(std::pair<const int, VertexStreamPool>) + 3 * sizeof(void *));
+    for (const auto &pool : vertex_pools)
+        total += pool.second.resident_bytes();
+    total += resident_instances.size() * sizeof(ViewportInstanceData);
+    for (const ViewportInstanceData &one : resident_instances)
+        total += viewport_instance_bytes(one);
+    total += stream_writes.size() * sizeof(int);
+    total += skin_by_model.size() * sizeof(std::size_t);
+    return total;
+}
+
 std::shared_ptr<std::vector<float>> &VertexStreamPool::take() {
     for (std::shared_ptr<std::vector<float>> &buffer : buffers_) {
         if (buffer.use_count() == 1)

@@ -524,7 +524,7 @@ struct CameraTrackInstall {
 class TimelineSession : public mmdm::Session {
   public:
     //   派生量不住在会话里：宿主那一份存储随会话出生一起进来，每一格都以值的身份为键。
-    explicit TimelineSession(DerivedStore &derived);
+    explicit TimelineSession(const DerivedStore &derived);
     ~TimelineSession();
 
     bool open(const TimelineRequest &request, std::string *error);
@@ -937,7 +937,7 @@ class TimelineSession : public mmdm::Session {
     std::unique_ptr<SkeletonEvaluator> evaluator_;
     PoseSet poses_;
     //   派生量一格都不在这张成员表上：帧缓存、每一帧的记名、一切拼好的读数、世界重建的账都住在宿主那一份存储里。
-    DerivedStore &derived_;
+    const DerivedStore &derived_;
     std::vector<std::string> log_;
     int display_frame_ = -1;
     //   画面已经换过、世界还没读过它：下一次推拍时先把它写回姿态通道，再按通道摆锚。
