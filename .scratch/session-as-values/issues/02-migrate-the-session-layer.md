@@ -6,17 +6,17 @@
 
 **Status:** claimed
 
-- [ ] `grep -rn "ctx.scene" src/` 与 `grep -rn "ctx.ik_graph" src/` 零命中（借条收 const 编辑数据、姿态持有者与资产只读表）
+- [x] `grep -rn "ctx.scene" src/` 与 `grep -rn "ctx.ik_graph" src/` 零命中（借条收 const 编辑数据、姿态持有者与资产只读表）
 - [ ] 表里属于本批的行数打到 0
-- [ ] 撤销与重做回到旧值，旧身份热命中，不重算
-- [ ] 存盘与未存盘由两个身份比较得出，不是会话上的一格
-- [ ] 不新增任何"写完再重算一遍哈希"的路径：哈希只在构造值的时候产生
-- [ ] 派生（求值结果、世界、帧缓存、画面）本批仍住在原处，但登记进表并指到 04 或 05 的批次，数量与 01 的表一致
-- [ ] 轨内的键表按帧键的稀疏持久 trie（32 叉、按帧号 5 位一层下降，缺席的子树是空指针、不留洞元素），不是稠密序列；取、写、删都不搬元素，成本与轨长无关
-- [ ] 键序是规范帧序（帧升序，同帧按 `file_record` 决胜，`file_record < 0` 排后）：同一组键经两条编辑路得到同一叶身份与同一根身份
-- [ ] 不给任何批量删除的门：两万个键就是两万次单键删除，产品负责让每次删除便宜
-- [ ] 撤销史按作用域记一个值、不按写记：两万次写只推一个撤销项，写门本身仍是纯函数
-- [ ] 世界保持惰性：循环里没有查询时，世界在下一次查询重建一次
+- [x] 撤销与重做回到旧值，旧身份热命中，不重算
+- [x] 存盘与未存盘由两个身份比较得出，不是会话上的一格
+- [x] 不新增任何"写完再重算一遍哈希"的路径：哈希只在构造值的时候产生
+- [x] 派生（求值结果、世界、帧缓存、画面）本批仍住在原处，但登记进表并指到 04 或 05 的批次，数量与 01 的表一致
+- [x] 轨内的键表按帧键的稀疏持久 trie（32 叉、按帧号 5 位一层下降，缺席的子树是空指针、不留洞元素），不是稠密序列；取、写、删都不搬元素，成本与轨长无关
+- [x] 键序是规范帧序（帧升序，同帧按 `file_record` 决胜，`file_record < 0` 排后）：同一组键经两条编辑路得到同一叶身份与同一根身份
+- [x] 不给任何批量删除的门：两万个键就是两万次单键删除，产品负责让每次删除便宜
+- [x] 撤销史按作用域记一个值、不按写记：两万次写只推一个撤销项，写门本身仍是纯函数
+- [x] 世界保持惰性：循环里没有查询时，世界在下一次查询重建一次
 (End of file - total 13 lines)
 
 ## Comments
@@ -79,3 +79,40 @@ A（视图上会话）**未完成**，WIP 在 `mig/core-view-wip`（两个 WIP �
 4. 不变量判据：新读数 `EditStack::history_cell_identity()` 与 `TimelineSession::edit_identity()`，`state` 因此多两格 `edit_identity` / `history_cell_identity`。新器械 `test_414` 在开场、写吧台、两种装载、撤销、重做、换档、另一份文档、按需取派生图每一步都比一次（取派生那一步还判值一个字节没动）。`test_413` 补两案：导入即脏且撤销一次回到存盘点那一份；换档之后撤销回旧的重力（重力从产品写出的工程文件里读）。反证：把 `switch_profile` 那一处改回直写 `edit_`，`test_414` 红并点名那一步的两份身份。
 5. 旧判据按新语义改（五条，理由都是"门自己就把会话置成未存盘"）：`test_413`（开场那一份读数改成未存盘）、`test_130`（清退那一臂先存一次盘才站在存盘点上）、`test_192`/`test_201`（候选姿态判"脏没变"，不再判"脏是假"）、`test_211`（两条 state 读数都挪到存盘之后）、`test_330`（开场那一格读未存盘）。
 6. 快档：cases=1420 passed=1414 failed=0 skip=6。
+
+## Comments
+
+核（结账审计，`mig/audit2`，树 `ab91f030`；`mise run build` 绿，快档 `cases=1471 passed=1471 failed=0 skip=0`，自检 `402/402`）。十一条逐条给今天的读数；跑得出来的贴读数，跑不出来的贴 `grep` 与行号。第 2 条不成立，票不结。
+
+1. 成立。`grep -rn "ctx.scene" src/` 零命中；`grep -rn "ctx.ik_graph" src/` 六处全是另一个名字 `ctx.ik_graph_read`（`src/eval/ik_takeover_operator.cpp:159/183/193/198/207`、`src/session/session_borrow.cpp:18`），与票面注释记的那一项一致；`ctx.journal` 也零命中。
+
+2. 不成立：101 行里 已迁 70 / 未迁 31。逐行看过代码，判据是"那一行点名的旧写法还在不在"。在的 31 行分六族，见下面的"还差什么"。
+
+3. 成立。两条独立进程上，同一帧 `content_digest(scope=frame)` 写前 / 写后 / 撤销后：`bb6b82b144ddbc89…` → `00cf6e65dbfd3632…` → `bb6b82b144ddbc89…`（重做回到 `00cf6e65dbfd3632…`），`state.edit_identity` 同步回到 `835d079ec65d4920…`；`state.history_cell_identity` 与同一刻的 `edit_identity` 逐字相同（`58b471c8…`）；派生存储 `frames_answered` 3 → 4（撤销之后那一帧由缓存作答）、`world_diagnostics.rebuilds` 全程 0。另一进程（带物理）：`c18d1438…` → `f551d362…` → `c18d1438…`，`edit_identity` 回到 `be2ca6c2…`。判据 `test_413` 的 A/B/G 三案今天绿。残留一处，记在第 2 条刷新那一族里，不改这一条的判词：撤销之后 `recompute_the_range` 仍把游标那一帧再发布一遍（`src/session/timeline_edit.cpp:492-497`）。
+
+4. 成立。`state.dirty = timeline_session().edit().identity() != the_project_->save_point()`（`src/session/app_session.cpp:702`）；存盘点那一格是 `Identity`（`src/session/project_layer.h:56`、`:74`），写它的三处都在存盘 / 开文档那一侧（`src/session/app_session_load.cpp:128/181/594`）；没有第二个"存过没有"的布尔。
+
+5. 成立。所有 `identity_ = compute()` 都在构造函数里（`src/core/edit_data.cpp:46/52/64/70/84/94`、`src/core/edit_values.cpp:89/99/340/344/355/357/366/370`、`src/core/project_value.cpp:26/30/42/56`、`src/session/view.cpp:87/96`）；`grep -rn "set_the_identity\|note_the_identity\|force_the_identity" src/` 零命中；`edit_digest_now()` 交的是已算好的身份（`src/session/timeline_digest.cpp:410`）。
+
+6. 成立。表里 04 = 27 行、05 = 21 行，会话层八批 101+21+27+21+11+9+17+10 = 217，与 01 的"会话层 217 行"一致；四类派生各自有行并指到 04/05：帧缓存 `inputs.md:165`、每帧记名 `:166`、求值器 `:174`、画面与装配 `:188-189`、世界 `:200`。今天它们已不在会话上——04/05 落地把它们搬进了 `DerivedStore`——所以这一条的"仍住在原处"按那张表读，不按代码读。
+
+7. 成立，两笔读数。形状：`kKeyMapBranching=32`、`kKeyMapShift=5`、`kKeyMapLevels=7`，缺席子树是空指针，叶子用 32 位 `present` 掩码不留洞（`src/core/persistent_key_map.h:17-21`、`:87-94`）。不搬元素：`test_408` 的 KEYMAP 读数里 32 键与 100,000 键上的一次写、一次删是同一组计数（`set-32 hashed=32 copied=33` 对 `set-100000 hashed=32 copied=33`；`erase-32 hashed=31 copied=32` 对 `erase-100000 hashed=31 copied=32`），删一个不存在的帧零成本且身份不变（`erase-absent hashed=0 copied=0`）。端到端与轨长无关（同一条轨、同一把尺子，只计那一次 `motion_set_key` / `motion_delete_key`，中位，25 次）：轻样机 `single-joint-pendulum`（`state` 底噪 19.0 / 19.2 / 54.2 µs）10 键 81.3 / 73.7 µs、1000 键 99.9 / 94.2 µs、5000 键 271.7 / 265.2 µs；`miku.pmx` 上 10 键 235.8 / 351.6、1000 键 268.9 / 383.4、5000 键 312.4 / 469.5。10 → 1000 键是 1.23 / 1.28 倍（`miku.pmx` 上 1.14 / 1.09 倍），不是票 19 那笔账的 4–5 倍，与 main 上新落的尺子 `benchmarks/the_single_key_write_cost.py`（`33e48ac9`）同一个结论——那一份量到 10 → 6400 键 1.01–1.19 倍、交接文件那 4.5 倍复现不出来（票 19 第一条自己这么写），所以这一条不转票 19。5000 键那一档涨到 3.3–3.6 倍，但同一档的 `state` 底噪也从 19 涨到 54 µs（撤销史上限 1024 格），这笔账留给票 19 用它的尺子重测。
+
+8. 成立。键序是 `the_canonical_order` / `the_canonical_key_order`（`src/core/edit_data.cpp:13-21`、`src/core/value_doors.h:18-26`：帧升序，`file_record>=0` 排前，同档按 `file_record` 升序，`file_record<0` 排后）。两条编辑路：同一组五个键按两种顺序写（`motion_set_key` 帧 13/5/9/21/7 与 7/21/9/5/13）得到同一枚 `digest(scope=edit_data)` = `428b18dd1c0b5db90e593d31b226014c36a8200c96eb0b6fa8e6d9e3e7207801`，空值那一份两边都是 `153bd1dc…`；容器那一层 `test_408` 的 `two-roads`（1000 键正序与逆序）两边都是 `a21577da77216ecf44317d8d61427e5069410e58b1bebbfb9a6be2fd894a805d`；同帧多条按规范序（`repeated-frame` 那一案，`find(10)` 是 `file_record` 最小的那条）。
+
+9. 成立。`PersistentKeyMap` 的写面只有 `set(frame, one)` 与 `erase(frame)`（`src/core/persistent_key_map.h:66`、`:68`），没有批量删除；`grep -rn "erase_all\|erase_every\|delete_the_keys\|bulk" src/` 零命中；算子表里带 delete 的只有 `motion_delete_key`（`src/eval/motion_edit_operator.cpp:263`）与 `camera_key_delete`（`src/eval/camera_key_edit.cpp:138`），都是一次一个键。两万键就是两万次单键删除这条形状由 `test_408` 的 `erase-20000-across-200-tracks` 那一案顶着（`made=20000 copied=640000 removed=20000`）。
+
+10. 成立。装一份 14,901 骨键的动作是一步（`undo_depth` 1 → 2、`undo_cursor` 1 → 2），一次 `build_controllers`（它写的是一条覆盖一千余帧的控制器轨）也是一步（2 → 3）；撤销一次把游标退回一格（`[depth, cursor]` 从 `[3, 3]` 到 `[3, 2]`），不是两万格；写门仍是纯函数（`src/core/edit_data_write.h:12-17`、`:25-29`）。
+
+11. 成立。带物理的会话上，在带刚体的那根骨上连写 50 个键、循环里一次查询都不做：`world_diagnostics.rebuilds` 2 → 2；接着一次 `set_frame` 查询 → 3（一次）；再查一次 → 3，`hit=true`、`substeps=0`。
+
+还差什么、由哪一票接（31 行 = 六族；A–D 与 F 没有别的票认领，留在票 02；E 接的是票 10）：
+
+- A 撤销史与事务边界 13 行（账本 `inputs.md:61-71`、`:81`、`:120`）：`undo_stack_` 仍是会话成员（`src/session/timeline.h:950`），`EditStack` 仍是带 `entries_/cursor_/gesture_open_/pending_` 的类（`src/session/undo.h:34`），`begin_gesture`/`end_gesture`/`record`/`set_cursor`/`clear` 全在（`src/session/undo.cpp:190/208/244/299/311`），`redo_or_undo` 照旧（`src/session/timeline_edit.cpp:128`），`save_project` 仍前后读栈三格（`src/session/timeline_edit.cpp:595-602`），`begin_an_edit_gesture`/`end_an_edit_gesture` 还在（`src/session/app_session.cpp:749/763`）；宿主持有的那一份值 `EditHistory`（`src/session/edit_history.h:14`）零调用者。
+- B 编辑之后统一刷新 5 行（`inputs.md:33/39/43/44/119`）：`refresh_after_edit`（`src/session/timeline.h:774`，调用点 `src/session/app_session_load.cpp:279`、`src/session/app_session_edit.cpp:204`）与 `recompute_the_range`（`src/session/timeline_edit.cpp:465`）还在，`write_the_asked_edit` 仍以它收尾（同文件 `:446`），`load_motion_into` 同（`src/session/timeline.cpp:905`），`move_the_model` 仍手清 `derived_.frames`/`derived_.records`（`src/session/timeline_edit.cpp:318-319`）。
+- C `request_` 4 行（`inputs.md:41/75/76/84`）：`TimelineRequest request_` 仍是会话成员（`src/session/timeline.h:942`），`cache_enabled()`/`camera_aspect()` 从它读（同文件 `:703`/`:755`），`from_project()` 读它的 `project_load_path`（同文件 `:842`），开会话时起始帧与 fps 落在它和 `meta_` 上（`src/session/timeline.cpp:197/215-219`、`:459`），`request_.start_frame` 二十余处读。
+- D 两个建造门与折叠 3 行（`inputs.md:53/55/56`）：`build_ik_graph_from_model` 仍是 `EditGesture` + `set_ik_graph_text` + `undo_stack_.record`（`src/session/timeline_ik_graph.cpp:62-80`），`build_controllers_from_model` 同形（`src/session/timeline_controllers.cpp:142/200/202`），`collapse_controllers_into_plain_fk` 同形（`src/session/timeline_collapse.cpp:588`）；三处都直接写 `edit_`，没走 `take_the_edit`。（顺带：`set_ik_graph_text`/`clear_ik_graph` 也是直接 `edit_ = next`，见 `src/session/timeline_digest.cpp:527/541`；那是账本行 20/21 的落地细节，本遍判它们已迁，记在这里供下一遍看。）
+- E 手势与派生残余 3 行（`inputs.md:87/92/93`）：`go_to` 仍把答案写进会话的 `scratch_` 再交引用（`src/session/timeline.h:985`、`src/session/timeline.cpp:1166-1167`），`clear_gesture_override` 仍 `republish_the_frame`（`src/session/timeline_gesture.cpp:96-102`），`drop_the_gesture` 还在（同文件 `:69`）。这三件与票 05 "留三件事"同族（`timeline_edit.cpp:490` 与 `timeline_gesture.cpp:82` 仍按 `world_readings().world_frame` 判），那一族留给票 10。
+- F 另 3 行：`load_the_model` 仍把 `meta_.model_path`/`meta_.model_name` 按刚落下的那一份改写（`inputs.md:38`，`src/session/timeline.cpp:733-734`）；选中的键仍住在工程层（`inputs.md:111`，`src/session/project_layer.h:16/43/69`，而 `View::Selection::key`（`src/session/view.h:33`）没有读者）；派生的三个末尾仍是每次现场走查（`inputs.md:124`，`src/session/timeline_edit.cpp:372-397`，`camera_track_max_frame` 每次都遍历整条镜头轨）——最后这一行的编织归派生存储（04/17），行留在票 02。
+
+对票 18 的那一勾：它搬走的是票 03 账本 S12–S18 那一组（手势现场），批 02 自己的 101 行当时就没到 0，今天还差 31 行——所以"勾掉批 02"这个动作不对，清单里已改回未勾。
