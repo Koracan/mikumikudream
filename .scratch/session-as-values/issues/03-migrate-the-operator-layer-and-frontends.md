@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 表里属于本批的行数打到 0
 - [ ] 控制端口、脚本口、命令行与界面对同一件事读写的是同一份值

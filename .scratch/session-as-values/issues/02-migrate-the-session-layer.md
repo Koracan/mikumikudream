@@ -4,7 +4,7 @@
 
 **Blocked by:** 01, 12, 13, 14, 15
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] `grep -rn "ctx.scene" src/` 与 `grep -rn "ctx.ik_graph" src/` 零命中（借条收 const 编辑数据、姿态持有者与资产只读表）
 - [ ] 表里属于本批的行数打到 0

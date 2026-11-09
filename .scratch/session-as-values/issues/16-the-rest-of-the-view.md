@@ -6,13 +6,13 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `grep` 复核三项各只剩 `View` 自己那一格
-- [ ] `GizmoSelection::model` 与 `View::Selection::model_identity` 只剩一处转换
-- [ ] 手势覆盖只剩一种形状
-- [ ] 画面与帧缓存的键随视图身份走，且来回擦帧仍热命中（给命中与失效计数）
-- [ ] `mise run build` 绿、`mise run test --tier fast` 绿；被动判据逐条列出
+- [x] `grep` 复核三项各只剩 `View` 自己那一格
+- [x] `GizmoSelection::model` 与 `View::Selection::model_identity` 只剩一处转换
+- [x] 手势覆盖只剩一种形状
+- [x] 画面与帧缓存的键随视图身份走，且来回擦帧仍热命中（给命中与失效计数）
+- [x] `mise run build` 绿、`mise run test --tier fast` 绿；被动判据逐条列出
 
 ## Comments
 

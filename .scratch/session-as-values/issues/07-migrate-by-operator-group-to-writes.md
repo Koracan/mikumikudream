@@ -4,7 +4,7 @@
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 表里每一组的行数打到 0
 - [ ] 不写输入的调用拿不到可写输入，这条由类型保证：编译期拒绝
