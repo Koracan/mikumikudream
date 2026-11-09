@@ -520,11 +520,12 @@ bool TimelineSession::set_ik_graph_text(std::size_t model, const std::string &te
     write.text = text;
     write.source = source;
     write.origin = origin;
+    EditDelta delta;
     std::string problem;
-    const EditData next = write_the_graph(edit_, write, nullptr, &problem);
+    EditData next = write_the_graph(edit_, write, &delta, &problem);
     if (!problem.empty())
         return fail(problem);
-    edit_ = next;
+    take_the_edit(std::move(next), delta);
     return true;
 }
 
@@ -535,10 +536,11 @@ void TimelineSession::clear_ik_graph(std::size_t model) {
     GraphWrite write;
     write.model = model;
     write.present = false;
+    EditDelta delta;
     std::string problem;
-    const EditData next = write_the_graph(edit_, write, nullptr, &problem);
+    EditData next = write_the_graph(edit_, write, &delta, &problem);
     if (problem.empty())
-        edit_ = next;
+        take_the_edit(std::move(next), delta);
 }
 
 std::string TimelineSession::ik_graph_source(std::size_t model) const {
@@ -581,11 +583,11 @@ void TimelineSession::take_the_edit(EditData edit, const EditDelta &delta) {
     //   an edit, so it closes the history while it runs.
     if (!history_closed_ && undo_stack_.in_gesture())
         undo_stack_.record(delta);
-    take_the_old_value(std::move(edit));
+    edit_ = std::move(edit);
 }
 
 std::string TimelineSession::frame_identity(FrameIndex frame) const {
-    return "frame=" + std::to_string(frame) + " start=" + std::to_string(request_.start_frame) +
+    return "frame=" + std::to_string(frame) + " start=" + std::to_string(edit_.start_frame()) +
            " preview=" + meta_.preview + " session=" + std::to_string(session_sequence_) +
            " edit=" + edit_.identity().hex();
 }
@@ -599,7 +601,7 @@ std::string TimelineFrameIdentity::text() const {
 TimelineFrameIdentity TimelineSession::frame_identity_cells(FrameIndex frame) const {
     TimelineFrameIdentity identity;
     identity.frame = frame;
-    identity.start_frame = request_.start_frame;
+    identity.start_frame = edit_.start_frame();
     identity.preview = view_.preview();
     identity.view = view_.frame_key();
     //   The identity answers "is this the same frame of the same edit data": the session's sequence, the edit data's
@@ -681,7 +683,7 @@ TimelineFrameDigests digest_of_the_results(const std::vector<ModelEvaluation> &r
 
 //   缓存答得了这一帧时，摘要读的就是缓存里那一份结果（骨与形态权重），与驻留求值停在哪一帧无关。
 TimelineFrameDigests TimelineSession::digest_frame() {
-    if (request_.frame_cache && view_.cursor() >= 0) {
+    if (edit_.project().session().frame_cache && view_.cursor() >= 0) {
         const FrameIndex frame = static_cast<FrameIndex>(view_.cursor());
         const FrameCacheEntry *entry = derived_.frames.find(static_cast<FrameIndex>(frame));
         if (entry != nullptr &&

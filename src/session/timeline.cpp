@@ -194,7 +194,6 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         TimelineSession &session;
         ~TheHistoryIsOpenAgain() { session.open_the_history(); }
     } the_history_is_open_again{*this};
-    request_ = request;
     begin_a_new_session_generation();
     meta_ = TimelineRun{};
     log_.clear();
@@ -209,14 +208,14 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     resident_edit_identity_ = Identity{};
 
     resident_model_identities_.clear();
-    edit_ = EditData{};
+    take_the_edit(EditData{}, EditDelta{});
     the_load_is_finished_ = false;
     undo_stack_.clear();
     meta_.start_frame = request.start_frame;
-    meta_.frame_cache = request.frame_cache;
-    meta_.fps = kTimelineFPS;
     meta_.time_base = request.time_base.empty() ? std::string(kTimeBaseInteger) : request.time_base;
-    meta_.camera_aspect = request.camera_aspect;
+    //   图按骨名与骨数对账到那一份刚落下的模型上，而"哪一份模型"是这次装载之后的那一条调用说的：这一格只是
+    //   "这一次装载点名了哪个文件"，装上去之后立刻清空（之后谁再落一份模型都不带它）。
+    the_graph_file_this_load_names_ = request.ik_graph_path;
 
     const auto fail = [&](const std::string &message) {
         last_error_ = message;
@@ -257,6 +256,13 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         return fail("--start must not be negative (the timeline is integer frames, the start frame " +
                     std::to_string(request.start_frame) + ")");
     }
+    //   这一跑的输入里"住进值"的那几格：起止帧、物理档、帧缓存开关、宽高比都随这一份编辑数据活下去，
+    //   于是它们在这里只是一次写门的材料，会话上不另留一格。工程文件带自己的就换成它带的那一份。
+    FrameIndex the_start_frame = static_cast<FrameIndex>(request.start_frame);
+    std::string requested_profile = request.profile;
+    int requested_substeps = request.substeps;
+    bool the_frame_cache_is_on = request.frame_cache;
+    float the_aspect = request.camera_aspect;
 
     LoadStats load_stats;
     ProjectDocument project;
@@ -280,14 +286,12 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                 ": there is one single implementation of frame number -> time, so interpreting these frame numbers by another fps is refused");
         }
         const bool profile_overridden = !request.profile_override.empty();
-        request_.profile = profile_overridden ? request.profile_override : project.session.profile;
-        request_.substeps = profile_overridden ? request.substeps : project.session.substeps;
-        request_.frame_cache = project.session.frame_cache;
-        request_.camera_aspect = project.viewport.camera_aspect;
-        request_.start_frame = project.start_frame;
-        meta_.frame_cache = request_.frame_cache;
-        meta_.camera_aspect = request_.camera_aspect;
-        meta_.start_frame = request_.start_frame;
+        requested_profile = profile_overridden ? request.profile_override : project.session.profile;
+        requested_substeps = profile_overridden ? request.substeps : project.session.substeps;
+        the_frame_cache_is_on = project.session.frame_cache;
+        the_aspect = project.viewport.camera_aspect;
+        the_start_frame = static_cast<FrameIndex>(project.start_frame);
+        meta_.start_frame = project.start_frame;
         std::vector<std::string> unreadable;
         std::string references_text;
         for (std::size_t index = 0; index < project.models.size(); index++) {
@@ -425,21 +429,16 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
 
     const bool have_motion_record = !request.project_load_path.empty();
     const long long end_frame =
-        request_.end_frame >= 0
-            ? request_.end_frame
-            : (have_motion_record ? std::max<long long>(motion_frames, static_cast<long long>(request_.start_frame))
-                                  : static_cast<long long>(request_.start_frame));
-    if (end_frame < request_.start_frame) {
+        request.end_frame >= 0
+            ? request.end_frame
+            : (have_motion_record ? std::max<long long>(motion_frames, static_cast<long long>(the_start_frame))
+                                  : static_cast<long long>(the_start_frame));
+    if (end_frame < the_start_frame) {
         return fail("--end (" + std::to_string(end_frame) + ") is earlier than --start (" +
-                    std::to_string(request_.start_frame) + ")");
+                    std::to_string(the_start_frame) + ")");
     }
     meta_.end_frame = static_cast<int>(end_frame);
-    meta_.start_frame = static_cast<int>(request_.start_frame);
-    //   名字这一格说的是装载之后会话站着的那一份（选择清成默认值，adopt 也清成它）；0 份时为空。
-    {
-        const ModelAsset *first = asset_of(0);
-        meta_.model_name = first == nullptr ? std::string() : first->name;
-    }
+    meta_.start_frame = static_cast<int>(the_start_frame);
     if (!request.project_load_path.empty()) {
         //   末尾是全部实例的键与镜头轨算出来的：场景里有几份，就有几份材料（不是"当前那一份"，也不是第 0 份）。
         const FrameIndex live = live_end_frame();
@@ -455,9 +454,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             write_the_project(
                 edit_,
                 the_project_with_the_timeline(
-                    from_the_file,
-                    TimelineValue(static_cast<FrameIndex>(request_.start_frame), kTimelineFPS, request_.end_pinned,
-                                  request_.end_pinned ? live : static_cast<FrameIndex>(end_frame))),
+                    from_the_file, TimelineValue(the_start_frame, kTimelineFPS, request.end_pinned,
+                                                 request.end_pinned ? live : static_cast<FrameIndex>(end_frame))),
                 &written),
             written);
         log_.push_back(
@@ -469,31 +467,29 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         //   An empty document opens on the gravity the request names (one cell): a project file brings its own.
         EditDelta written;
         take_the_edit(
-            write_the_project(
-                edit_,
-                the_project_with_gravity(
-                    the_project_with_the_timeline(
-                        edit_.project(), TimelineValue(static_cast<FrameIndex>(request_.start_frame), kTimelineFPS,
-                                                       request_.end_pinned, static_cast<FrameIndex>(end_frame))),
-                    request_.gravity),
-                &written),
+            write_the_project(edit_,
+                              the_project_with_gravity(
+                                  the_project_with_the_timeline(
+                                      edit_.project(), TimelineValue(the_start_frame, kTimelineFPS, request.end_pinned,
+                                                                     static_cast<FrameIndex>(end_frame))),
+                                  request.gravity),
+                              &written),
             written);
     }
 
     std::string loaded_line = "[INFO] timeline: " + std::to_string(edit_.models()) + " model instance(s), frames ";
-    loaded_line += std::to_string(request_.start_frame) + ".." + std::to_string(end_frame) + " (" +
-                   std::to_string(end_frame - request_.start_frame + 1) + " frames)";
+    loaded_line += std::to_string(the_start_frame) + ".." + std::to_string(end_frame) + " (" +
+                   std::to_string(end_frame - the_start_frame + 1) + " frames)";
     if (edit_.models() != 0) {
         loaded_line += ", skin=SkeletonEvaluator::skin (read " + std::to_string(load_stats.total_ms()) + " ms)";
     }
     log_.push_back(loaded_line);
 
-    std::string profile_label = request_.profile;
-    const int requested_substeps = request_.substeps;
+    std::string profile_label = requested_profile;
     ResolvedPhysicsInputs inputs =
         resolve_physics_inputs_without_physics(requested_substeps > 0 ? requested_substeps : kSubstepsWithoutPhysics);
-    if (request_.profile != "none") {
-        PhysicsProfileLoad loaded = resolve_physics_profile(request_.profile);
+    if (requested_profile != "none") {
+        PhysicsProfileLoad loaded = resolve_physics_profile(requested_profile);
         for (const std::string &line : loaded.log)
             log_.push_back(line);
         if (!loaded.ok()) {
@@ -504,7 +500,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                     joined += " | ";
                 joined += line;
             }
-            return fail("the physics profile '" + request_.profile + "' cannot be used:" + joined);
+            return fail("the physics profile '" + requested_profile + "' cannot be used:" + joined);
         }
         const int substeps = requested_substeps > 0 ? requested_substeps : loaded.profile.substeps;
         if (!loaded.profile.allows_substeps(substeps)) {
@@ -515,15 +511,16 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                 " profile makes the result incomparable with anything recorded");
         }
         profile_label = loaded.profile.name;
+        meta_.profile_request = requested_profile;
         meta_.profile = loaded.profile.name;
         meta_.profile_origin = loaded.profile.origin_name();
 
-        meta_.profile_handover = loaded.profile.is_named_file() ? loaded.profile.source_path : request_.profile;
+        meta_.profile_handover = loaded.profile.is_named_file() ? loaded.profile.source_path : requested_profile;
         std::string profile_sha_error;
         meta_.profile_sha256 = profile_source_sha256(loaded.profile, &profile_sha_error);
         if (meta_.profile_sha256.empty()) {
             return fail(
-                "the physics profile '" + request_.profile + "': the source digest of it cannot be computed (" +
+                "the physics profile '" + requested_profile + "': the source digest of it cannot be computed (" +
                 profile_sha_error +
                 "): without a digest there is no identity and the export would degrade into resolving by name once again - refused, no session is created.");
         }
@@ -571,6 +568,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             reading_text(inputs.gravity.z) + " (" + inputs.gravity_source + ")" +
             " -> physics really advances and the write-back lands on the pose channels (every visible frame, the start frame included, advances N substeps)");
     } else {
+        meta_.profile_request = requested_profile;
         meta_.profile = "none";
         meta_.profile_origin = "null-stepper";
         derived_.world.stepper.reset();
@@ -582,11 +580,20 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             "[INFO] timeline: physics: profile 'none' -> an empty stepper (pure FK/IK),"
             " physics-driven bones stay at the animated pose (the evaluator emits eval.physics_not_advanced)");
     }
-    request_.substeps = inputs.substeps;
     meta_.physics_advanced = the_world() != nullptr;
 
     evaluator_ = std::make_unique<SkeletonEvaluator>(the_world(), inputs.substeps, profile_label, inputs.step_seconds);
-    evaluator_->set_start_frame(static_cast<FrameIndex>(request_.start_frame));
+    evaluator_->set_start_frame(the_start_frame);
+    //   这一跑自己那几格选项落进文档的那一片叶：物理档、帧缓存开关与宽高比从这一刻起由值回答，会话上不留第二份。
+    //   起止帧在它上面那次写里已经落了。装载这一路历史是关着的，所以这几笔不压格。
+    {
+        EditDelta written;
+        take_the_edit(write_the_project(edit_,
+                                        the_project_with_the_run_options(edit_.project(), the_aspect, requested_profile,
+                                                                         inputs.substeps, the_frame_cache_is_on),
+                                        &written),
+                      written);
+    }
 
     log_.push_back("[INFO] timeline: time base: fps=" + std::to_string(kTimelineFPS) +
                    " integer frames; frame number -> time = frame number / " + std::to_string(kTimelineFPS) +
@@ -625,7 +632,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                        " not a normal path.");
     }
     //   图不在这里装：它按骨名与骨数对账到一份模型上，所以装它的时刻是那份模型落进场景的那一处
-    //   （append_model -> install_the_graph_the_request_named）。这一格只跟着请求活下去。
+    //   （append_model -> install_the_graph_the_request_named）。
     if (request.ik_graph_path.empty() && !request.project_load_path.empty()) {
         for (std::size_t model = 0; model < project.models.size() && model < edit_.models(); model++) {
             const ProjectIkGraph &blob = project.models[model].graph;
@@ -665,10 +672,10 @@ bool TimelineSession::check_the_injected_frames(std::string *problem) const {
         problem->clear();
     const long long end_frame = static_cast<long long>(timeline_end());
     if (inject_world_input_frame_ >= 0 &&
-        (inject_world_input_frame_ < request_.start_frame || inject_world_input_frame_ > end_frame)) {
+        (inject_world_input_frame_ < edit_.start_frame() || inject_world_input_frame_ > end_frame)) {
         if (problem != nullptr)
             *problem = "$MMDM_TIMELINE_WORLD_INPUT_FROM_ENV_FRAME=" + std::to_string(inject_world_input_frame_) +
-                       " falls outside [start, end] = [" + std::to_string(request_.start_frame) + ", " +
+                       " falls outside [start, end] = [" + std::to_string(edit_.start_frame()) + ", " +
                        std::to_string(end_frame) +
                        "]: the environment input would never reach that frame anyway (a typo must not be silent)";
         return false;
@@ -730,8 +737,6 @@ bool TimelineSession::load_the_model(const std::string &file, std::size_t *index
     std::size_t landed = 0;
     if (!append_the_model(std::move(model), &landed, nullptr, error))
         return false;
-    meta_.model_path = asset->key.path;
-    meta_.model_name = asset->name;
     if (index != nullptr)
         *index = landed;
     log_.push_back("[INFO] timeline: model '" + file + "' parsed in " + std::to_string(stats.total_ms()) +
@@ -745,9 +750,9 @@ bool TimelineSession::load_the_model(const std::string &file, std::size_t *index
 bool TimelineSession::install_the_graph_the_request_named(std::size_t model, std::string *error) {
     if (error != nullptr)
         error->clear();
-    if (request_.ik_graph_path.empty())
+    if (the_graph_file_this_load_names_.empty())
         return true;
-    const std::string file = request_.ik_graph_path;
+    const std::string file = the_graph_file_this_load_names_;
     std::vector<std::uint8_t> graph_bytes;
     std::string read_error;
     if (!nanoem_support::read_binary_file(file, graph_bytes, read_error)) {
@@ -762,7 +767,7 @@ bool TimelineSession::install_the_graph_the_request_named(std::size_t model, std
             *error = "the constraint graph '" + file + "' cannot be used:" + graph_error;
         return false;
     }
-    request_.ik_graph_path.clear();
+    the_graph_file_this_load_names_.clear();
     const IkConstraintGraph *graph = ik_graph_of(model);
     meta_.ik_graph_text_bytes = ik_graph_text(model).size();
     meta_.ik_graph_text_sha256 = ik_graph_sha256(model);
@@ -852,7 +857,7 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
     MotionWrite write;
     write.model = model;
     write.motion = the_value_of_a_loaded_motion(loaded_motion);
-    write.motion_source = from_project() ? project_relative_reference(request_.project_load_path, path) : path;
+    write.motion_source = path;
     EditDelta delta;
     std::string problem;
     const EditData next = write_the_motion(edit_, write, &delta, &problem);
@@ -905,7 +910,6 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
     const MotionRange range = refresh_after_edit(model);
     meta_.end_frame = static_cast<int>(timeline_end());
     const MotionValue *landed = edit_.motion_of(model);
-    meta_.motion_path = edit_.model_at(model)->record().motion_source();
     const std::size_t camera_keys = camera_motion.camera_keyframes.size();
     if (installed != nullptr) {
         installed->bone_keys = landed->bone_keyframe_count();
@@ -997,17 +1001,20 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
             *error = "this timeline session was never opened - there is no profile to switch";
         return false;
     }
-    TimelineRequest request = request_;
-    request.project_load_path.clear();
-    request.ik_graph_path.clear();
-    request.project_save_path.clear();
-    request.project_motion_out.clear();
-    request.project_graph_out.clear();
+    //   The request this switch is: an empty project that starts from the document's own cells (the span with its
+    //   pinned end, the frame cache switch, the aspect and the gravity) and from the two cells this run was opened
+    //   with (its preview and its time base), on the profile this call names.
+    TimelineRequest request;
     request.empty_project = true;
     request.profile = profile;
     request.substeps = 0;
-    request.start_frame = request_.start_frame;
+    request.start_frame = static_cast<int>(edit_.start_frame());
     request.end_frame = static_cast<int>(timeline_end());
+    request.end_pinned = edit_.project().timeline().end_pinned();
+    request.frame_cache = edit_.project().session().frame_cache;
+    request.camera_aspect = edit_.project().viewport().camera_aspect;
+    request.preview = meta_.preview;
+    request.time_base = meta_.time_base;
     //   The document this switch leaves behind is the one it was opened on: the fresh session starts from this
     //   document's gravity cell and replaces it only when the new profile declares another one.
     request.gravity = edit_.project().gravity();
@@ -1019,8 +1026,7 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
         return false;
     }
 
-    request_.profile = fresh.request_.profile;
-    request_.substeps = fresh.request_.substeps;
+    meta_.profile_request = fresh.meta_.profile_request;
     meta_.profile = fresh.meta_.profile;
     meta_.profile_origin = fresh.meta_.profile_origin;
     meta_.profile_handover = fresh.meta_.profile_handover;
@@ -1124,7 +1130,7 @@ void TimelineSession::note_the_frame_as_reached(FrameIndex frame, const Timeline
 TimelineFrameState TimelineSession::frame_state(FrameIndex frame) const {
     TimelineFrameState state;
     state.frame = frame;
-    if (request_.frame_cache) {
+    if (edit_.project().session().frame_cache) {
         const FrameCacheEntry *cached = derived_.frames.find(static_cast<FrameIndex>(frame));
         if (cached != nullptr &&
             the_entry_still_answers(*cached, the_frame_cache_beat_key(frame), the_world_results_are_old()))
@@ -1139,12 +1145,12 @@ TimelineFrameState TimelineSession::frame_state(FrameIndex frame) const {
 }
 
 bool TimelineSession::frame_in_live_range(FrameIndex frame) const {
-    return frame >= static_cast<FrameIndex>(request_.start_frame) && frame <= timeline_end();
+    return frame >= edit_.start_frame() && frame <= timeline_end();
 }
 
 std::string TimelineSession::out_of_range_text(FrameIndex frame) const {
     return "[FAIL] timeline: frame " + std::to_string(frame) + " is not in [start, end] = [" +
-           std::to_string(request_.start_frame) + ", " + std::to_string(timeline_end()) +
+           std::to_string(edit_.start_frame()) + ", " + std::to_string(timeline_end()) +
            "] (the timeline has only this segment; an out-of-range scrub must not be silently clamped. The end here is the LIVE range:"
            " the load record is " +
            std::to_string(meta_.end_frame) + ", and the two differ after an edit)";
@@ -1169,7 +1175,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, WorldStartPo
     sample.kind = "scrub";
     sample.identity = frame_identity_cells(frame);
     sample.time = frame_time(frame);
-    sample.seconds_text = frame_time_seconds_text(frame, request_.time_base);
+    sample.seconds_text = frame_time_seconds_text(frame, meta_.time_base);
     sample.camera = camera_at(frame);
     sample.camera_matrix_sha256.clear();
     last_error_.clear();
@@ -1194,7 +1200,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, WorldStartPo
     //   给的，不是帧号的函数。
     const bool the_export_rule = world_start == WorldStartPoint::StartFrame;
     //   手势覆盖期间这一帧的字节不是帧号的函数（候选姿态只活在这一条手势里）：缓存不许替它作答。
-    const bool cache_in_play = request_.frame_cache && the_export_rule && !view_.gesture().holds();
+    const bool cache_in_play = edit_.project().session().frame_cache && the_export_rule && !view_.gesture().holds();
     if (cache_in_play) {
         const int key = static_cast<int>(frame);
         sample.cache_key_frame = static_cast<FrameIndex>(key);
@@ -1298,7 +1304,7 @@ const TimelineFrameSample &TimelineSession::advance() {
     //   节拍走的那一格：播放把游标往前推一格，与别的移动帧一样丢掉一条手势覆盖 —— 播放中起不了手势，所以那
     //   条覆盖只属于开播之前的那一条拖动。
     if (view_.cursor() < 0)
-        return go_to(static_cast<FrameIndex>(request_.start_frame), the_start_point_of_the_preview());
+        return go_to(edit_.start_frame(), the_start_point_of_the_preview());
     const FrameIndex next = static_cast<FrameIndex>(view_.cursor() + 1);
     if (next > timeline_end()) {
         scratch_ = TimelineFrameSample{};

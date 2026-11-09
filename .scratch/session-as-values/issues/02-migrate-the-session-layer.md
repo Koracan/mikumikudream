@@ -4,10 +4,10 @@
 
 **Blocked by:** 01, 12, 13, 14, 15
 
-**Status:** claimed
+**Status:** resolved
 
 - [x] `grep -rn "ctx.scene" src/` 与 `grep -rn "ctx.ik_graph" src/` 零命中（借条收 const 编辑数据、姿态持有者与资产只读表）
-- [ ] 表里属于本批的行数打到 0
+- [x] 表里属于本批的行数打到 0
 - [x] 撤销与重做回到旧值，旧身份热命中，不重算
 - [x] 存盘与未存盘由两个身份比较得出，不是会话上的一格
 - [x] 不新增任何"写完再重算一遍哈希"的路径：哈希只在构造值的时候产生
@@ -116,3 +116,40 @@ A（视图上会话）**未完成**，WIP 在 `mig/core-view-wip`（两个 WIP �
 - F 另 3 行：`load_the_model` 仍把 `meta_.model_path`/`meta_.model_name` 按刚落下的那一份改写（`inputs.md:38`，`src/session/timeline.cpp:733-734`）；选中的键仍住在工程层（`inputs.md:111`，`src/session/project_layer.h:16/43/69`，而 `View::Selection::key`（`src/session/view.h:33`）没有读者）；派生的三个末尾仍是每次现场走查（`inputs.md:124`，`src/session/timeline_edit.cpp:372-397`，`camera_track_max_frame` 每次都遍历整条镜头轨）——最后这一行的编织归派生存储（04/17），行留在票 02。
 
 对票 18 的那一勾：它搬走的是票 03 账本 S12–S18 那一组（手势现场），批 02 自己的 101 行当时就没到 0，今天还差 31 行——所以"勾掉批 02"这个动作不对，清单里已改回未勾。
+
+## Comments
+
+第二遍（mig/s02）：A/B/E 按裁定改归属，C/D/F 落地；101 行重数是 已迁 80 / 按决定保留 13 / 接票 10 号 8 / 仍缺 0。
+
+逐族落点：
+
+- A 撤销史与事务边界 13 行（inputs.md:61-71、:81、:120）：不搬。账本里这 13 行的新写法改写成落地后的说法、归属写成「02（按决定保留）」，依据是 ADR 0054 第 26 行的追补——撤销史留在会话上，因为「手上的值就是游标站着的那一格」这条不变量跨两个持有者维护不了，搬出去的只有派生存储。代码一格未改。
+- B 编辑后统一刷新 5 行（inputs.md:33/39/43/44/119）：归属改成「10（删旧路：会话上那些收敛全删）」；票 10 的验收里点名 refresh_after_edit、recompute_the_range、write_the_asked_edit 的收尾、load_motion_into 的收尾、move_the_model 手清 derived_.frames/derived_.records。
+- C request_ 4 行（inputs.md:41/75/76/84）：TimelineRequest request_ 这个成员删掉。起始帧与 fps 由编辑数据的 timeline 叶回答（edit_.start_frame()/edit_.fps()，TimelineValue 早就在值里）；帧缓存开关、请求原文里的物理档与解析出来的子步在开场那一次 the_project_with_the_run_options 里落进文档自己的 session 段，宽高比落进 viewport 段，此后存盘与 go_to 都读值；from_project() 由文档自己的 format 回答；两个没有读者的读者（cache_enabled()、camera_aspect()）删掉；load_motion_into 写它读的那条路径（相对化留给存盘那一次）；「这次装载点名的那份图文件」是开场那一笔的一次性注记，图装上去就清空；switch_profile 的那一份请求从值与自己那两格（preview、time_base）重建，不再从旧请求抄。
+  读数：grep -rn "request_" src/session/ 是 24 行，全部是别的名字（request_export_cancel、request_for、request_index、request_json、request_named、request_named_the_axis、request_of、request_rebuild、request_this_call_names）；成员的点号形式 grep -rn "request\." src/session/ 是 0。
+- D 两个建造门与折叠 3 行（inputs.md:53/55/56）：set_ik_graph_text/clear_ik_graph 改成走 take_the_edit（delta 就是 write_the_graph 交出的那一份）；build_ik_graph_from_model 删掉手搭的 delta 与 undo_stack_.record，由写门自己记；build_controllers_from_model 的那一份值走 take_the_edit 落地；折叠本来就走 take_the_edit（ctx.edit 是 const，写经 writable_session）。take_the_old_value 删掉，撤销与重做调用 take_the_edit(值, 空 delta)（那一路上历史是关着的，不记 delta）。
+  读数：grep -n "edit_ =" src/session/ 只剩一行——src/session/timeline_digest.cpp:586 的 edit_ = std::move(edit);，在 take_the_edit 里面。
+- E 手势与派生残余 3 行（inputs.md:87/92/93）：归属改成「10（删旧路：会话上那些收敛全删）」；票 10 的验收里点名 go_to 的 scratch_ 引用、clear_gesture_override 的 republish、drop_the_gesture。
+- F 另 3 行（inputs.md:38/111/124）：meta_ 上的 model_path/model_name/motion_path 三格与三处写法删掉（来源读实例自己的 record，名字读资产）；选中的键从工程层搬进 View::Selection::key（AppSelectedKey 与 select_the_key 删掉，select_key/delete_key 经 write_the_selection 写视图，窗口读 SelectedKey）；true_max_key_frame 删掉（一份模型的末尾就是 MotionValue::max_frame()），镜头轨的末尾与 live 末尾各在派生存储里留一格、按身份作答（SessionCache::camera_track_end/live_end）。
+
+判据（新编号从 425 起；红/绿原文如下）：
+
+- 绿：tests/test_425_the_inputs_are_values_and_the_doors_are_one_place.py 三案，快档里
+  [T425] A: start=7 from_project=False document.start=7 document.aspect=2 document.cache=False; frames asked off=2->2, reopened=2->2, on=5->6
+  [T425] B: depth 2 -> 3 -> 3; value a9dd1bf4601d -> 7b2e216572d3 -> a9dd1bf4601d; cell a9dd1bf4601d -> 7b2e216572d3 -> a9dd1bf4601d
+  反证（判据这一侧改坏读数，必须红）：
+  [T425] D: the document reads session.frame_cache=True where the call asked for off
+  [T425] E: the value '7b2e216572d34564' stands away from the cell its cursor names 'a9dd1bf4601d04aa'
+- 红（C，改坏一处）：把 from_project() 改成恒真 → test_the_named_inputs_are_answered_by_the_values 红：
+  AssertionError: an empty project reads from_project=True
+  改回 !edit_.project().format().empty() 转绿。
+- 红（D，改坏一处）：把 set_ik_graph_text 改回直写 edit_ = next → test_one_graph_write_is_one_step_of_the_one_door 红：
+  [T425] B: depth 2 -> 2 -> 2; value a9dd1bf4601d -> 7b2e216572d3 -> 49a33b4e2e91; cell a9dd1bf4601d -> a9dd1bf4601d -> 49a33b4e2e91
+  the value '7b2e216572d34564' stands away from the cell its cursor names 'a9dd1bf4601d04aa'
+  改回 take_the_edit(std::move(next), delta) 转绿。
+- 红（F 的镜头轨末尾那一格，改坏一处）：把 camera_track_max_frame() 的身份判据去掉（只 holds 就答）→ test_283 红：
+  AssertionError: 0 != 30 : the session's end frame is 0 and the loaded track's last key is at 30: the end is derived from the keys, so a track that reaches further has to reach there
+  改回按身份作答转绿。
+- 判不了什么：F1（元数据不再另记一份）与 F2（选中的键搬进视图）在控制口上没有读者（状态那两格本来就读实例自己的来源；选中的键只有窗口的 live_reading 读），所以没有行为判据，只有结构。F3 里「镜头轨的末尾不混进一份模型的末尾」也没有控制口读数（状态只答 live end，range 那一对数只出现在会话自己的日志行里，没有算子读它），所以那一处只有结构，能判的只有镜头轨末尾那一格（test_283）。
+
+构建与两档：mise run build 绿；快档 cases=1474 passed=1474 failed=0 errored=0（-j 12，分支 mig/s02，exe sha256 2f5a5a603bf640f2）；自检档 cases=402 passed=402 failed=0 errored=0。

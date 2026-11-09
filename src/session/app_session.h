@@ -576,7 +576,8 @@ class AppSession : public mmdm::Session {
     const AppCarriedEvidence &carried_evidence() const { return carried_; }
     GizmoSession &gizmo() { return the_project_->gizmo(); }
     const GizmoSession &gizmo() const { return the_project_->gizmo(); }
-    AppSelectedKey selected_key() const { return the_project_->selected_key(); }
+    //   选中的那个键住在视图里（行身份与帧）：算子可读写、不进撤销栈、不进工程文件，随视图换掉。
+    SelectedKey selected_key() const { return timeline_session().view().selection().key; }
     AppPose selected_pose(GizmoGesture &gesture);
     //   读已经算好的那一帧的姿势：没算过就答 ok=false 并说清这一帧还没算，不去把世界推一帧。
     AppPose pose_if_computed(GizmoGesture &gesture);

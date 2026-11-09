@@ -12,13 +12,6 @@ namespace session {
 
 class TimelineSession;
 
-//   选中的那个键：行身份 + 帧。它跟着项目走：算子可读写、不进撤销栈、不进工程文件、也不跨项目。
-struct AppSelectedKey {
-    bool present = false;
-    std::string row;
-    int frame = -1;
-};
-
 //  项目层：会随项目一起消失的东西都住在这里，层由会话持有，于是换一个项目就是换掉整层。机器层（宿主事实、
 //  看的方式、跑的方式、手里那张画面、手势层数）不在里面；层永远有一份时间线会话，所以"没有项目"不在这里表达。
 class ProjectLayer {
@@ -39,9 +32,6 @@ class ProjectLayer {
     //  选择（骨 / 形态 / 行）住在拾取会话里，拾取会话跟着它那一份时间线会话走：换人时一起换掉，不必重新指向。
     GizmoSession &gizmo() { return gizmo_; }
     const GizmoSession &gizmo() const { return gizmo_; }
-
-    AppSelectedKey selected_key() const { return selected_key_; }
-    void select_the_key(const AppSelectedKey &key) { selected_key_ = key; }
 
     const std::string &project_path() const { return project_path_; }
     void the_project_is(const std::string &path) { project_path_ = path; }
@@ -66,7 +56,6 @@ class ProjectLayer {
   private:
     std::unique_ptr<TimelineSession> timeline_;
     GizmoSession gizmo_;
-    AppSelectedKey selected_key_;
     std::string project_path_;
     std::string format_note_;
     std::string reference_note_;

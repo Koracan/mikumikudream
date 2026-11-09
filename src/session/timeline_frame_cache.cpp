@@ -16,7 +16,7 @@ namespace {}
 FrameCacheBeatKey TimelineSession::the_frame_cache_beat_key(FrameIndex frame) const {
     FrameCacheBeatKey beat;
     beat.frame = frame;
-    beat.start_frame = request_.start_frame;
+    beat.start_frame = edit_.start_frame();
     beat.view = view_.frame_key();
     beat.sequence = session_sequence_;
     beat.edit_version = edit_.identity();

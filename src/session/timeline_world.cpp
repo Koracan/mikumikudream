@@ -108,16 +108,17 @@ void TimelineSession::apply_seed_preroll(WorldStartPoint world_start) {
 void TimelineSession::apply_world_snapshots(WorldStartPoint world_start) {
     if (the_world() == nullptr)
         return;
-    the_world()->set_world_snapshots(request_.world_snapshots && world_start == WorldStartPoint::StartFrame);
+    //   快照环只服务导出那一套：实时那一套不保留现场。
+    the_world()->set_world_snapshots(world_start == WorldStartPoint::StartFrame);
 }
 
 WantedWorldInputs TimelineSession::wanted_world_inputs() const {
     const ResolvedPhysicsInputs inputs =
-        resolve_physics_inputs(world_profile_, request_.substeps, edit_.project().gravity());
+        resolve_physics_inputs(world_profile_, meta_.substeps, edit_.project().gravity());
     std::uint64_t digest = physics_world_digest(inputs, physics_model_sources_of(edit_, assets_));
     //   键说的是"这是哪一个世界"：物理输入与它种下的那一帧。哪一条预览把它带到这里、种的时候垫了几步，
     //   都是这条世界走过的路，不是它是什么。
-    digest = digest_mix_u64(digest, static_cast<std::uint64_t>(request_.start_frame));
+    digest = digest_mix_u64(digest, static_cast<std::uint64_t>(edit_.start_frame()));
     return WantedWorldInputs{digest, inputs.gravity};
 }
 
@@ -252,7 +253,7 @@ PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
         readings.problem = "[FAIL] timeline: this timeline session was never opened - there is no preview to switch";
         return readings;
     }
-    const FrameIndex frame = static_cast<FrameIndex>(view_.cursor() >= 0 ? view_.cursor() : request_.start_frame);
+    const FrameIndex frame = view_.cursor() >= 0 ? view_.cursor() : edit_.start_frame();
     if (!frame_in_live_range(frame)) {
         readings.problem = out_of_range_text(frame);
         return readings;
@@ -282,8 +283,7 @@ PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
         return readings;
     }
     readings.replayed = sample.world_replayed > 0;
-    readings.replay_from = sample.world_restored_frame >= 0 ? sample.world_restored_frame + 1
-                                                            : static_cast<FrameIndex>(request_.start_frame);
+    readings.replay_from = sample.world_restored_frame >= 0 ? sample.world_restored_frame + 1 : edit_.start_frame();
     readings.replay_to = frame;
     readings.rebuild_reason = sample.world_rebuild_reason;
 
@@ -326,7 +326,7 @@ PhysicsResetReadings TimelineSession::reset_physics() {
                            " there is nothing to reseed. Nothing was done.";
         return readings;
     }
-    const FrameIndex frame = static_cast<FrameIndex>(view_.cursor() >= 0 ? view_.cursor() : request_.start_frame);
+    const FrameIndex frame = view_.cursor() >= 0 ? view_.cursor() : edit_.start_frame();
     if (!frame_in_live_range(frame)) {
         readings.problem = out_of_range_text(frame);
         return readings;
@@ -467,7 +467,7 @@ bool TimelineSession::continue_the_world_one_beat() {
 }
 
 bool TimelineSession::seek_world(FrameIndex target, WorldStartPoint world_start, TimelineFrameSample *sample) {
-    const FrameIndex start = static_cast<FrameIndex>(request_.start_frame);
+    const FrameIndex start = edit_.start_frame();
     PhysicsStepper *world = the_world();
     const FrameIndex world_frame = world_readings().world_frame;
     //   没有世界时，"这一帧的姿态算过了没有"由求值器驻留的那一帧回答：它是这一份会话里唯一算过姿态的地方。

@@ -5,6 +5,7 @@
 #include "session/edit_seam.h"
 #include "session/row_model.h"
 #include "session/timeline.h"
+#include "session/view_write.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -55,11 +56,9 @@ AppOutcome AppSession::select_key(const std::string &row, int frame, const std::
                             "select_key: refusing: the cursor could not move to frame " + std::to_string(frame) + ":" +
                                 timeline_session().last_error() + "; nothing was done");
     }
-    AppSelectedKey key = the_project_->selected_key();
-    key.present = true;
-    key.row = asked;
-    key.frame = frame;
-    the_project_->select_the_key(key);
+    Selection selection = timeline_session().view().selection();
+    selection.key = SelectedKey{true, asked, frame};
+    timeline_session().take_the_view(write_the_selection(timeline_session().view(), selection));
     AppOutcome outcome = begin("select_key", action);
     outcome.ok = true;
     outcome.status = "ok";
@@ -264,7 +263,9 @@ AppOutcome AppSession::delete_key(const std::string &action) {
     const MotionRange range =
         timeline_session().refresh_after_edit(current_model().index, a_camera ? false : edit.wrote_edit);
     const std::string note = reevaluate_at_the_live_frame();
-    the_project_->select_the_key(AppSelectedKey{});
+    Selection selection = timeline_session().view().selection();
+    selection.key = SelectedKey{};
+    timeline_session().take_the_view(write_the_selection(timeline_session().view(), selection));
     AppOutcome outcome = begin("delete_key", action);
     outcome.ok = true;
     outcome.status = "ok";
