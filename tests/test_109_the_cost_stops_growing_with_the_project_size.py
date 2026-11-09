@@ -149,13 +149,12 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
         record = {"label": label, "code": code, "status": answer.get("status"),
                   "undo_depth": state.get("undo_depth"),
                   "frame": state.get("frame"),
-                  "world_frame": state.get("world_frame"),
                   "delta": delta,
                   "digest_ms": float((delta.get("edit_digest") or {}).get(MS_KEY) or 0.0),
                   "replay_ms": float((delta.get("evaluation_replay") or {}).get(MS_KEY) or 0.0)}
         print("[T109] bracket %s: %s" % (label, code.replace("\n", " | ")))
-        print("[T109]   status=%r undo_depth=%r frame=%r world_frame=%r"
-              % (record["status"], record["undo_depth"], record["frame"], record["world_frame"]))
+        print("[T109]   status=%r undo_depth=%r frame=%r"
+              % (record["status"], record["undo_depth"], record["frame"]))
         for phase in PHASE_NAMES:
             reading = delta.get(phase) or {}
             print("[T109]   %-24s calls=%-4s ms=%s"

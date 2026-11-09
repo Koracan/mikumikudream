@@ -41,7 +41,6 @@ REBUILT = "world_rebuilt"
 REQUESTS = "rebuild_requests"
 REASON = "rebuild_reason"
 REPLAYED = "replayed"
-WORLD_FRAME = "world_frame"
 STEPPER_STEPS = "stepper_steps"
 WORLD_START = "world_start"
 RESEEDED_AT = "reseeded_at"
@@ -210,8 +209,8 @@ RESET_AT_THE_CURSOR_LINES = [
     "print('LOG ' + reset['log'][-1])",
     "mmdm.invoke_operator('dump_bones', output=os.path.join(out, tag + '-reset-frame.jsonl'))['data']",
     "state = mmdm.invoke_operator('state')['data']",
-    "print('CELL frame=%s world_frame=%s undo_depth=%s undo_cursor=%s'"
-    " % (state['frame'], state['world_frame'], state['undo_depth'], state['undo_cursor']))",
+    "print('CELL frame=%s undo_depth=%s undo_cursor=%s'"
+    " % (state['frame'], state['undo_depth'], state['undo_cursor']))",
 ]
 
 
