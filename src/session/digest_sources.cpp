@@ -40,7 +40,9 @@ bool AppSessionDigests::viewport_batch(std::string *hex, std::string *problem) {
         *problem = "this digest source is bound to no session, so there is nothing to assemble";
         return false;
     }
-    const AppViewport &view = session_->the_view_of_this_call(site_);
+    //   这一份摘要问的是"控件下一步会收到哪一批字节"，那一条装配走的与会话此刻预览是同一套。
+    const AppViewport &view =
+        session_->the_view_of_this_call(site_, session_->timeline_session().the_start_point_of_the_preview());
     if (!view.ok) {
         *problem = view.problem.empty() ? std::string("the batch of bytes the viewport would upload cannot"
                                                       " be assembled")
@@ -64,7 +66,7 @@ bool AppSessionDigests::one_frame(int frame, std::string *hex, std::string *prob
         return false;
     }
     const FrameIndex target = static_cast<FrameIndex>(frame);
-    session->go_to(target);
+    session->go_to(target, session->the_start_point_of_the_preview());
     if (!session->last_error().empty()) {
         *problem = session->last_error();
         return false;
@@ -138,7 +140,7 @@ bool TimelineSessionDigests::one_frame(int frame, std::string *hex, std::string 
         return false;
     }
     const FrameIndex target = static_cast<FrameIndex>(frame);
-    session_->go_to(target);
+    session_->go_to(target, session_->the_start_point_of_the_preview());
     if (!session_->last_error().empty()) {
         *problem = session_->last_error();
         return false;

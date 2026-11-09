@@ -10,6 +10,7 @@
 #include "eval/skinning.h"
 #include "session/bone_overlay.h"
 #include "session/scene_camera.h"
+#include "session/world_start.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -249,6 +250,9 @@ struct SessionSceneRequest {
     int frame = 0;
     int width = 1280;
     int height = 800;
+    //   这一份装配要世界按哪一套走到 frame：寻常那一条是会话此刻预览的那一套；渲染帧那一条永远点名 StartFrame
+    //   （它给的是可复现的那张图，世界被它拉走是接受的代价）。
+    WorldStartPoint world_start = WorldStartPoint::CurrentState;
     //   叠加层：开关、画哪一个模型、整组选中与主选中（后两者是骨架里的号）。
     bool overlay = false;
     std::size_t selected_model = 0;

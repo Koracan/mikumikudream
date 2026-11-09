@@ -103,7 +103,7 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
                      "] => standing at the start frame " + std::to_string(start) + ")";
         target = start;
     }
-    fresh->go_to(static_cast<FrameIndex>(target));
+    fresh->go_to(static_cast<FrameIndex>(target), fresh->the_start_point_of_the_preview());
     if (!fresh->last_error().empty()) {
         if (error != nullptr)
             *error = fresh->last_error();
@@ -168,7 +168,7 @@ bool AppSession::open_an_empty_project(const TimelineRequest &shape, std::string
     auto fresh = std::make_unique<TimelineSession>(derived_);
     if (!fresh->open(request, error))
         return false;
-    fresh->go_to(static_cast<FrameIndex>(fresh->meta().start_frame));
+    fresh->go_to(static_cast<FrameIndex>(fresh->meta().start_frame), fresh->the_start_point_of_the_preview());
     if (!fresh->last_error().empty()) {
         if (error != nullptr)
             *error = fresh->last_error();

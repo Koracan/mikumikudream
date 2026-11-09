@@ -1,5 +1,7 @@
 // render_frame：会话此刻那一帧、会话的视图相机，盘上一张 PNG 出。
-//   它不推世界、不上传、不改那一批字节的身份，也不收帧号 / 起始帧 / 预览态 / 尺寸。
+//   这一张永远按导出语义算：世界从起始帧带预滚一帧一帧跑到会话站的那一帧，因此实时预览下它照样是可复现的那一张，
+//   代价是它会把世界拉走、实时预览随后从新位置继续（接受的代价，不是缺陷）。它不上传、不改那一批字节的身份，
+//   也不收帧号 / 起始帧 / 预览态 / 尺寸。
 #include "io/json_writer.h"
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
@@ -42,7 +44,9 @@ Operator make_render_frame_session_operator() {
         }
         //   设备：点名了就只对这一跑生效（会话那一格不变），没点名就用会话那一格。
         const std::string named = param_text(params, "device");
-        const session::AppViewport &assembly = session.the_view_of_this_call(ctx.viewport);
+        //   这一条读数要世界按哪一套走到这一帧：永远导出那一套（可复现的那张图只由它算）。
+        const session::AppViewport &assembly =
+            session.the_view_of_this_call(ctx.viewport, session::WorldStartPoint::StartFrame);
         if (!assembly.ok) {
             return refuse_with_the_state(session, ctx.surface,
                                          "render_frame: the frame this session stands on cannot be"

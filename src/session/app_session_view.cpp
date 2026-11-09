@@ -106,7 +106,7 @@ void AppSession::hand_the_batch_in(ViewportScene batch) {
     has_handed_batch_ = true;
 }
 
-const AppViewport &AppSession::assemble_the_scene(ViewportSite site) const {
+const AppViewport &AppSession::assemble_the_scene(ViewportSite site, WorldStartPoint world_start) const {
     AppViewport &held = cache().view;
     held = AppViewport();
     held.width = site.width;
@@ -136,6 +136,7 @@ const AppViewport &AppSession::assemble_the_scene(ViewportSite site) const {
     SessionSceneRequest request = the_picture_request();
     request.width = site.width;
     request.height = site.height;
+    request.world_start = world_start;
     held.scene = assemble_viewport_scene(request, timeline_session(), &cache().assembly);
     if (!held.scene.ok) {
         held.problem = held.scene.error;
@@ -155,19 +156,19 @@ void AppSession::note_the_picture_is_in_hand() {
 }
 
 const AppViewport &AppSession::assemble_the_view(ViewportSite site) {
-    assemble_the_scene(site);
+    assemble_the_scene(site, timeline_session().the_start_point_of_the_preview());
     note_the_picture_is_in_hand();
     return cache().view;
 }
 
-const AppViewport &AppSession::the_view_of_this_call(ViewportSite site) const {
+const AppViewport &AppSession::the_view_of_this_call(ViewportSite site, WorldStartPoint world_start) const {
     //   这一份被一个预算丢掉之后，"这一次的那一张已经取走"不再是"手上还有一张"：没有那张画，
     //   同一段里再问一次就照同一份输入重装一份（字节不变），而不是把一格空答案交出去。
     if (OperatorDoor::instance().the_one_of_this_call_is_taken() && cache().view.ok)
         return cache().view;
     //   一条读数为了它的答案装的那一张不是控件手里那一张：它不改那一格记账 —— 改了，下一拍的闸就判
     //   "手里已经是这一版"而整拍跳过交接，画面永远停在读数装的这一张之前。
-    return assemble_the_scene(site);
+    return assemble_the_scene(site, world_start);
 }
 
 AppAppearance AppSession::appearance(ViewportSite site) {

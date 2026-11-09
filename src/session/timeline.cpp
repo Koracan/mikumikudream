@@ -548,7 +548,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         //   世界只有一份，它住在那份存储里：开一份会话就是把它换成这一份输入建出来的那一份，位置与键重新从零起。
         derived_.world.stepper = make_bullet_physics_stepper(world_profile_, inputs.gravity);
         derived_.world.built_on = WorldKey{};
-        apply_seed_preroll();
+        derived_.world.walked_from_the_start_frame = false;
+        apply_seed_preroll(the_start_point_of_the_preview());
 
         meta_.substeps = inputs.substeps;
         meta_.step_seconds = inputs.step_seconds;
@@ -563,6 +564,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         meta_.profile_origin = "null-stepper";
         derived_.world.stepper.reset();
         derived_.world.built_on = WorldKey{};
+        derived_.world.walked_from_the_start_frame = false;
         meta_.substeps = inputs.substeps;
         meta_.step_seconds = inputs.step_seconds;
         log_.push_back(
@@ -1050,7 +1052,7 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
     derived_.records.clear();
     //   旧的求值器连同它的候选姿态一起走了，手势本身还在（它属于那一条拖动，不属于某一个 profile）。
     the_resident_state_holds_this_version();
-    apply_seed_preroll();
+    apply_seed_preroll(the_start_point_of_the_preview());
     log_.push_back(
         "[INFO] timeline: the profile switched to '" + meta_.profile + "' in place: the " +
         std::to_string(edit_.models()) +
@@ -1137,7 +1139,7 @@ std::string TimelineSession::out_of_range_text(FrameIndex frame) const {
            std::to_string(meta_.end_frame) + ", and the two differ after an edit)";
 }
 
-const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
+const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, WorldStartPoint world_start) {
     //   这一次查询的诊断读数：世界走了几拍、是不是命中、花了多久。它不是答案的一段，答案里没有它。
     const std::chrono::steady_clock::time_point the_query_started = std::chrono::steady_clock::now();
     struct TheQueryIsTimed {
@@ -1177,9 +1179,11 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
 
     const std::string edit_identity = frame_identity(frame);
     const FrameCacheBeatKey beat = the_frame_cache_beat_key(frame);
-    const bool starts_over = world_starts_over();
+    //   导出那一套（从起始帧连续跑到这一帧）是这张缓存唯一答得起的那一种问：实时那一套的字节是这一份世界的路径
+    //   给的，不是帧号的函数。
+    const bool the_export_rule = world_start == WorldStartPoint::StartFrame;
     //   手势覆盖期间这一帧的字节不是帧号的函数（候选姿态只活在这一条手势里）：缓存不许替它作答。
-    const bool cache_in_play = request_.frame_cache && starts_over && !view_.gesture().holds();
+    const bool cache_in_play = request_.frame_cache && the_export_rule && !view_.gesture().holds();
     if (cache_in_play) {
         const int key = static_cast<int>(frame);
         sample.cache_key_frame = static_cast<FrameIndex>(key);
@@ -1231,7 +1235,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
         count_the_models_the_cache_invalidated(frame, beat);
     }
     const long long evaluations_before_the_seek = evaluations_;
-    if (!seek_world(frame, &sample)) {
+    if (!seek_world(frame, world_start, &sample)) {
         sample.evaluations = evaluations_;
         return sample;
     }
@@ -1249,7 +1253,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
         //   同一帧第二次到达必须交出同一份字节：这条自证由姿态水印回答（身份答不了"字节一样没有"）。
         //   只在世界从起始帧重建、并且这一趟点名要这些检查时判 —— 实时预览不重放历史，那一臂本来就会不同。
         const auto seen = derived_.records.find(frame);
-        if (named_frame_checks_ && starts_over && seen != derived_.records.end() &&
+        if (named_frame_checks_ && the_export_rule && seen != derived_.records.end() &&
             seen->second.identity.edit_version == edit_.identity() &&
             seen->second.pose_sha256 != sample.frames.pose_sha256) {
             sample.frame_mismatch = true;
@@ -1283,7 +1287,7 @@ const TimelineFrameSample &TimelineSession::advance() {
     //   节拍走的那一格：播放把游标往前推一格，与别的移动帧一样丢掉一条手势覆盖 —— 播放中起不了手势，所以那
     //   条覆盖只属于开播之前的那一条拖动。
     if (view_.cursor() < 0)
-        return go_to(static_cast<FrameIndex>(request_.start_frame));
+        return go_to(static_cast<FrameIndex>(request_.start_frame), the_start_point_of_the_preview());
     const FrameIndex next = static_cast<FrameIndex>(view_.cursor() + 1);
     if (next > timeline_end()) {
         scratch_ = TimelineFrameSample{};
@@ -1300,7 +1304,7 @@ const TimelineFrameSample &TimelineSession::advance() {
         log_.push_back(last_error_);
         return scratch_;
     }
-    go_to(next);
+    go_to(next, the_start_point_of_the_preview());
     scratch_.kind = "play";
     return scratch_;
 }

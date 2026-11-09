@@ -896,7 +896,8 @@ GizmoOpResult GizmoSession::run_scrub_op(const GizmoOp &op, int index) {
         result.error = error;
         return result;
     }
-    const TimelineFrameSample &sample = timeline().go_to(static_cast<FrameIndex>(op.edit_frame));
+    const TimelineFrameSample &sample =
+        timeline().go_to(static_cast<FrameIndex>(op.edit_frame), timeline().the_start_point_of_the_preview());
     result.pose_after_sha256 = sample.frames.pose_sha256;
     result.max_frame_before = static_cast<int>(timeline().motion_end(model_index()));
     result.timeline_end_before = static_cast<int>(timeline().timeline_end());
