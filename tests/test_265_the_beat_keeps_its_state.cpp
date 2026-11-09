@@ -219,7 +219,7 @@ bool open_walk(Walk &walk, const std::string &project, const std::string &model,
         std::fprintf(stderr, "[FAIL] the session does not come up: %s\n", error.c_str());
         return false;
     }
-    walk.session.go_to(frame);
+    walk.session.go_to(frame, walk.session.the_start_point_of_the_preview());
     if (!walk.session.last_error().empty()) {
         std::fprintf(stderr, "[FAIL] the session cannot stand on frame %lld: %s\n", static_cast<long long>(frame),
                      walk.session.last_error().c_str());
@@ -253,7 +253,7 @@ void frame_walk(Walk &walk, const std::string &project, const std::string &model
     for (int step = 1; step <= frames; step++) {
         if (frame + step > walk.session.timeline_end())
             break;
-        walk.session.go_to(frame + step);
+        walk.session.go_to(frame + step, walk.session.the_start_point_of_the_preview());
         if (!walk.session.last_error().empty()) {
             std::fprintf(stderr, "[FAIL] the session cannot stand on frame %lld: %s\n",
                          static_cast<long long>(frame + step), walk.session.last_error().c_str());

@@ -588,8 +588,9 @@ class AppSession : public mmdm::Session {
     //   手给的"要这一帧的画面"），它交出去的就是刚装出来的那一张。像素那一对随调用来（它不住在会话上）。
     const AppViewport &assemble_the_view(ViewportSite site);
     //   这一次调用的那一张画面：一次调用只装一次，装过之后谁来问都是同一张，于是"一次调用恰好一幅"是结构。
-    //   它为答案装配，控件没有收到这一张，所以它不动"手里这一张"那一格记账。
-    const AppViewport &the_view_of_this_call(ViewportSite site) const;
+    //   它为答案装配，控件没有收到这一张，所以它不动"手里这一张"那一格记账。world_start 是这一条读数要世界按
+    //   哪一套走到那一帧：寻常读数是会话此刻预览的那一套，渲染帧永远是 StartFrame。
+    const AppViewport &the_view_of_this_call(ViewportSite site, session::WorldStartPoint world_start) const;
     //   会话此刻手里那一张画面（探针与答案的那几格读它，装不装由上面两条决定）。
     const AppViewport &the_view() const { return cache().view; }
 
@@ -626,7 +627,7 @@ class AppSession : public mmdm::Session {
   private:
     friend struct SessionLibraryDoor;
     //   装配那一格：把这一对像素照着会话此刻那一版装进手里那一格。它不问这一张有没有人收到 —— 记账在交接那一处。
-    const AppViewport &assemble_the_scene(ViewportSite site) const;
+    const AppViewport &assemble_the_scene(ViewportSite site, session::WorldStartPoint world_start) const;
     //   "手里那一张"的记账：这一张就要交给控件了，版本在交接这一刻记（读数为了答案装的那一张不算）。
     void note_the_picture_is_in_hand();
     //   换人：新层已经建好才走到这里。旧层留到新层与机器层那几格都落定之后才析构。

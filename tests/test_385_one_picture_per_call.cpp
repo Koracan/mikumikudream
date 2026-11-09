@@ -127,7 +127,8 @@ mmdm::Operator the_two_reader_probe() {
             result.refuse("picture_probe: this instrument has no session to ask");
             return result;
         }
-        g_the_first_reader = picture_of(g_the_session->the_view_of_this_call(context.viewport));
+        g_the_first_reader = picture_of(g_the_session->the_view_of_this_call(
+            context.viewport, g_the_session->timeline_session().the_start_point_of_the_preview()));
         mmdm::OperatorResult inner;
         std::string problem;
         const mmdm::CallStatus status = mmdm::OperatorDoor::instance().call("appearance", {}, inner, context, &problem);

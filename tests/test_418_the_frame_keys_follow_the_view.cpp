@@ -104,15 +104,15 @@ int main(int argc, char **argv) {
     const FrameIndex b = a + 1;
     const int identity = walk.session.model_at(0)->model_identity();
 
-    note(walk, "scrub/at-a", walk.session.go_to(a));
-    note(walk, "scrub/at-b", walk.session.go_to(b));
-    note(walk, "scrub/back-at-a", walk.session.go_to(a));
+    note(walk, "scrub/at-a", walk.session.go_to(a, walk.session.the_start_point_of_the_preview()));
+    note(walk, "scrub/at-b", walk.session.go_to(b, walk.session.the_start_point_of_the_preview()));
+    note(walk, "scrub/back-at-a", walk.session.go_to(a, walk.session.the_start_point_of_the_preview()));
 
     walk.session.take_the_view(write_the_selection(
         walk.session.view(), the_selection_after_a_bone_click(walk.session.view().selection(), 0, SelectMode::Replace)));
-    note(walk, "selection/at-a", walk.session.go_to(a));
-    note(walk, "scrub/at-b-again", walk.session.go_to(b));
-    note(walk, "scrub/back-at-a-after-the-selection", walk.session.go_to(a));
+    note(walk, "selection/at-a", walk.session.go_to(a, walk.session.the_start_point_of_the_preview()));
+    note(walk, "scrub/at-b-again", walk.session.go_to(b, walk.session.the_start_point_of_the_preview()));
+    note(walk, "scrub/back-at-a-after-the-selection", walk.session.go_to(a, walk.session.the_start_point_of_the_preview()));
 
     GestureOverride candidate;
     GestureOverrideBone entry;
@@ -122,10 +122,10 @@ int main(int argc, char **argv) {
     candidate = candidate.placed_on(a, identity);
     candidate.put(entry);
     walk.session.set_gesture_override(candidate);
-    note(walk, "candidate/at-a", walk.session.go_to(a));
+    note(walk, "candidate/at-a", walk.session.go_to(a, walk.session.the_start_point_of_the_preview()));
 
     walk.session.clear_gesture_override();
-    note(walk, "candidate/dropped", walk.session.go_to(a));
+    note(walk, "candidate/dropped", walk.session.go_to(a, walk.session.the_start_point_of_the_preview()));
 
     //   抬头先写：读者先认这一行，再按它数的行数逐行认标签。
     std::printf("INSTRUMENT version=1 lines=%d cells=2\n", static_cast<int>(walk.rows.size()));

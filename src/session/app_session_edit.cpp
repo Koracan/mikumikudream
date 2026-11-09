@@ -38,7 +38,7 @@ namespace session {
 
 AppOutcome AppSession::set_frame(int frame, const std::string &action) {
     AppOutcome outcome = begin("set_frame", action);
-    timeline_session().go_to(static_cast<FrameIndex>(frame));
+    timeline_session().go_to(static_cast<FrameIndex>(frame), timeline_session().the_start_point_of_the_preview());
     if (!timeline_session().last_error().empty()) {
         outcome.status = "refused";
         outcome.message = "set_frame(" + std::to_string(frame) + ") was refused:" + timeline_session().last_error();
@@ -64,7 +64,7 @@ AppOutcome AppSession::step_frame(int frames, const std::string &action) {
     if (target > end)
         target = end;
     const bool clamped = target != asked;
-    timeline_session().go_to(static_cast<FrameIndex>(target));
+    timeline_session().go_to(static_cast<FrameIndex>(target), timeline_session().the_start_point_of_the_preview());
     if (!timeline_session().last_error().empty()) {
         outcome.status = "refused";
         outcome.message = "step_frame(" + std::to_string(frames) + ") was refused:" + timeline_session().last_error();
@@ -228,7 +228,7 @@ std::string AppSession::reevaluate_at_the_live_frame() {
                "], and the frame it stood at before, " + std::to_string(old) +
                ", is not inside it => the session stands at the start frame " + std::to_string(start) + ")";
     }
-    timeline_session().go_to(static_cast<FrameIndex>(target));
+    timeline_session().go_to(static_cast<FrameIndex>(target), timeline_session().the_start_point_of_the_preview());
     if (!timeline_session().last_error().empty()) {
         note += "(the re-evaluation failed:" + timeline_session().last_error() + ")";
     }
@@ -680,7 +680,7 @@ AppOutcome AppSession::preview_pose_component(const std::string &component, doub
     }
     const FrameIndex frame = static_cast<FrameIndex>(timeline_session().display_frame());
     std::string problem;
-    timeline_session().go_to(frame);
+    timeline_session().go_to(frame, timeline_session().the_start_point_of_the_preview());
     if (!timeline_session().last_error().empty()) {
         outcome.status = "refused";
         outcome.message = what + " was refused:" + timeline_session().last_error();

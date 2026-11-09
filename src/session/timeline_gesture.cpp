@@ -122,7 +122,7 @@ bool TimelineSession::beat_the_gesture(FrameIndex frame, std::string *problem) {
                     " - a candidate pose belongs to the frame the drag runs on");
     if (republish_the_frame(frame))
         return true;
-    go_to(frame);
+    go_to(frame, the_start_point_of_the_preview());
     if (!last_error_.empty())
         return fail(last_error_);
     resident_frame_key_ = view_.frame_key();

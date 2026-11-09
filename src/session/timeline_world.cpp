@@ -52,6 +52,8 @@ std::string world_rebuild_reason_text(WorldRebuildReason reason) {
         return std::string("no-snapshot");
     case WorldRebuildReason::InputsChanged:
         return std::string("world-key-changed");
+    case WorldRebuildReason::WalkedByTheOtherRule:
+        return std::string("walked-by-the-other-rule");
     case WorldRebuildReason::None:
         break;
     }
@@ -94,19 +96,19 @@ SeedPreroll seed_preroll_for(WorldStartPoint start, const PhysicsProfile &profil
     return seed;
 }
 
-void TimelineSession::apply_seed_preroll() {
+void TimelineSession::apply_seed_preroll(WorldStartPoint world_start) {
     if (the_world() == nullptr)
         return;
-    const SeedPreroll seed = seed_preroll_for(the_world_start_of(view_.preview()), world_profile_);
+    const SeedPreroll seed = seed_preroll_for(world_start, world_profile_);
     the_world()->set_seed_preroll(seed.blend_steps, seed.hold_steps);
-    apply_world_snapshots();
+    apply_world_snapshots(world_start);
 }
 
-//   快照环只服务导出预览：实时预览不保留现场。
-void TimelineSession::apply_world_snapshots() {
+//   快照环只服务导出那一套：实时那一套不保留现场。
+void TimelineSession::apply_world_snapshots(WorldStartPoint world_start) {
     if (the_world() == nullptr)
         return;
-    the_world()->set_world_snapshots(request_.world_snapshots && world_starts_over());
+    the_world()->set_world_snapshots(request_.world_snapshots && world_start == WorldStartPoint::StartFrame);
 }
 
 WantedWorldInputs TimelineSession::wanted_world_inputs() const {
@@ -180,6 +182,12 @@ bool TimelineSession::the_world_results_are_old() const {
     return !the_world_holds_the_wanted_key();
 }
 
+bool TimelineSession::the_world_in_hand_answers(WorldStartPoint world_start) const {
+    if (!the_world_holds_the_wanted_key())
+        return false;
+    return world_start == WorldStartPoint::CurrentState || derived_.world.walked_from_the_start_frame;
+}
+
 PhysicsWorldReadings TimelineSession::world_readings() const {
     return the_world() != nullptr ? the_world()->readings() : PhysicsWorldReadings{};
 }
@@ -192,28 +200,31 @@ PhysicsSnapshotReadings TimelineSession::snapshot_readings() const {
     return the_world() != nullptr ? the_world()->snapshot_readings() : PhysicsSnapshotReadings{};
 }
 
-//   世界的唯一重建点：两把键相不相等。键变了就重建，键没变就不动 —— 判词不读任何位置，也不读"谁在什么时候
-//   写过一笔"。重建要往哪一帧种下去是它自己的路径，不是它的键。
-WorldRebuildReason TimelineSession::advance_world_policy(FrameIndex seed_frame) {
+//   世界的唯一重建点：两把键相不相等，以及这一份世界是不是这一条读数要的那一套。键变了就重建，键没变就不动 ——
+//   判词不读任何位置，也不读"谁在什么时候写过一笔"。重建要往哪一帧种下去是它自己的路径，不是它的键。
+WorldRebuildReason TimelineSession::advance_world_policy(FrameIndex seed_frame, WorldStartPoint world_start) {
     PhysicsStepper *world = the_world();
     if (world == nullptr)
         return WorldRebuildReason::None;
     apply_world_input_injection(seed_frame);
-    apply_seed_preroll();
-    apply_world_snapshots();
+    apply_seed_preroll(world_start);
     const WorldKey wanted = wanted_world_key();
     const PhysicsWorldReadings readings = world->readings();
+    const bool the_rule_holds =
+        world_start == WorldStartPoint::CurrentState || derived_.world.walked_from_the_start_frame;
     WorldRebuildReason reason = WorldRebuildReason::None;
-    if (readings.world_frame >= 0 && world_starts_over() && seed_frame < readings.world_frame &&
+    if (readings.world_frame >= 0 && world_start == WorldStartPoint::StartFrame && seed_frame < readings.world_frame &&
         !world->can_rewind_to(seed_frame)) {
-        //   导出预览往回走到一棵够不着的快照之前：这一份世界的历史没有它要的那一格，从种子那一帧重跑。
+        //   导出那一套往回走到一棵够不着的快照之前：这一份世界的历史没有它要的那一格，从种子那一帧重跑。
         reason = WorldRebuildReason::NoSnapshot;
-    } else if (derived_.world.built_on != wanted) {
-        //   实时预览不保留现场：世界读的是姿态通道，所以键里求值那一半跟着手上这把换，不为一笔编辑重跑历史。
+    } else if (derived_.world.built_on != wanted || !the_rule_holds) {
+        //   实时那一套不保留现场：世界读的是姿态通道，所以键里求值那一半跟着手上这把换，不为一笔编辑重跑历史。
         //   输入那一半不能这么换 —— 它答的是"这是哪一个世界"（装着哪些模型也在里面）：换掉它就等于让一份建在
-        //   还没有模型那一刻的世界接着走，此后没有任何一拍写得回骨头。
-        if (world_starts_over() || derived_.world.built_on.inputs != wanted.inputs) {
-            reason = WorldRebuildReason::InputsChanged;
+        //   还没有模型那一刻的世界接着走，此后没有任何一拍写得回骨头。导出那一套要的那条路没有这一说：它是哪
+        //   一套就重建。
+        if (world_start == WorldStartPoint::StartFrame || derived_.world.built_on.inputs != wanted.inputs) {
+            reason = derived_.world.built_on == wanted ? WorldRebuildReason::WalkedByTheOtherRule
+                                                       : WorldRebuildReason::InputsChanged;
         } else {
             derived_.world.built_on = wanted;
         }
@@ -228,6 +239,7 @@ WorldRebuildReason TimelineSession::advance_world_policy(FrameIndex seed_frame) 
     note.wanted_gravity = inputs.gravity;
     world->request_rebuild(seed_frame, note);
     derived_.world.built_on = wanted;
+    derived_.world.walked_from_the_start_frame = world_start == WorldStartPoint::StartFrame;
     derived_.world_ledger.rebuilds++;
     return reason;
 }
@@ -260,11 +272,11 @@ PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
     derived_.records.clear();
     //   导出预览不接着实时那一份世界：它从种子那一帧重来，于是这一份世界不再是手边这把键要的那一个，下一次读
     //   自己重建并重放到游标。切回实时预览时键没换，世界因此一步都不动，接着当前状态走。
-    if (world_starts_over())
+    if (point == WorldStartPoint::StartFrame)
         derived_.world.built_on = WorldKey{};
-    apply_seed_preroll();
+    apply_seed_preroll(point);
     derived_.frames.clear();
-    const TimelineFrameSample &sample = go_to(frame);
+    const TimelineFrameSample &sample = go_to(frame, point);
     if (!last_error_.empty()) {
         readings.problem = last_error_;
         return readings;
@@ -324,7 +336,7 @@ PhysicsResetReadings TimelineSession::reset_physics() {
     readings.evaluations_before = evaluations_;
     readings.steps_before = world_readings().steps;
 
-    apply_seed_preroll();
+    apply_seed_preroll(the_start_point_of_the_preview());
 
     const PhysicsWorldReadings before = world->readings();
     PhysicsWorldRebuildNote note;
@@ -336,6 +348,8 @@ PhysicsResetReadings TimelineSession::reset_physics() {
     world->request_rebuild(frame, note);
     readings.requests = true;
     derived_.world.built_on = wanted_world_key();
+    //   重量在游标这一帧、按实时那一套垫的预滚：这一份世界此后不是导出那一套走路出来的。
+    derived_.world.walked_from_the_start_frame = false;
     derived_.world_ledger.rebuilds++;
     readings.rebuild_requests = 1;
 
@@ -417,7 +431,7 @@ bool TimelineSession::continue_the_world_one_beat() {
         //   的世界就站在游标上，所以先把键让开一格，让它非重建/重放不可。
         if (the_world() != nullptr && world_readings().world_frame != static_cast<FrameIndex>(view_.cursor()))
             derived_.world.built_on = WorldKey{};
-        go_to(static_cast<FrameIndex>(view_.cursor()));
+        go_to(static_cast<FrameIndex>(view_.cursor()), the_start_point_of_the_preview());
         if (!last_error_.empty() || !world_stands_on_the_cursor())
             return false;
     }
@@ -435,6 +449,8 @@ bool TimelineSession::continue_the_world_one_beat() {
         the_world()->continue_substeps(models, poses_, meta_.substeps, meta_.step_seconds);
         derived_.world_ledger.substeps += meta_.substeps > 0 ? meta_.substeps : 1;
         advanced = the_world()->last_frame_advanced();
+        //   一拍是这一条实时预览自己把世界往前推了一格：它这一份世界此后还是不是导出那一套走路出来的，由这一格说。
+        derived_.world.walked_from_the_start_frame = false;
         if (advanced) {
             const bool fast =
                 same_frame_conditions(frame).all_hold() &&
@@ -450,7 +466,7 @@ bool TimelineSession::continue_the_world_one_beat() {
     return advanced;
 }
 
-bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample) {
+bool TimelineSession::seek_world(FrameIndex target, WorldStartPoint world_start, TimelineFrameSample *sample) {
     const FrameIndex start = static_cast<FrameIndex>(request_.start_frame);
     PhysicsStepper *world = the_world();
     const FrameIndex world_frame = world_readings().world_frame;
@@ -458,13 +474,14 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
     const FrameIndex here =
         world != nullptr ? world_frame : (evaluator_ != nullptr ? evaluator_->resident_frame() : -1);
     const FrameIndex phys_before = world_frame;
-    const bool starts_over = world_starts_over();
+    const bool starts_over = world_start == WorldStartPoint::StartFrame;
     FrameIndex from = start;
     FrameIndex restored = -1;
     if (here < 0) {
         from = start;
-    } else if (world != nullptr && starts_over && the_world_results_are_old()) {
-        //   导出预览：世界建的不是手边这把键，它这一份路径就不是从种子那一帧跑过来的，要整段重跑。
+    } else if (world != nullptr && starts_over && !the_world_in_hand_answers(world_start)) {
+        //   导出那一套：手边这一份世界建的不是手边这把键，或者它这一份路径不是从种子那一帧跑过来的（实时那一套
+        //   走出来的世界、或者中间被推过几拍的那一份），都要整段重跑。
         from = start;
     } else if (target > here) {
         from = static_cast<FrameIndex>(here + 1);
@@ -475,9 +492,9 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
     } else {
         from = target;
     }
-    //   世界站在这一帧、它建的还是手边这把键、驻留的那一份求值也就是手上这份值算出来的：这一问的答案就是
-    //   它写过的那一份，世界一步都不走。
-    if (here == target && (world == nullptr || the_world_holds_the_wanted_key()) &&
+    //   世界站在这一帧、它建的还是手边这把键、它答得了这一条读数要的那一套、驻留的那一份求值也就是手上这份值
+    //   算出来的：这一问的答案就是它写过的那一份，世界一步都不走。
+    if (here == target && (world == nullptr || the_world_in_hand_answers(world_start)) &&
         resident_edit_identity_ == edit_.identity() && resident_frame_key_ == view_.frame_key()) {
         derived_.world_ledger.hit = true;
         if (sample != nullptr) {
@@ -486,9 +503,10 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
         }
         return true;
     }
-    //   世界站在这一帧、建的还是手边这把键，而驻留的那一份不是手上这份值的样子：这一帧就地再算一遍
-    //   （不推世界、不重放）。世界一步都不走。
-    if (world != nullptr && world_frame == target && the_world_holds_the_wanted_key() && republish_the_frame(target)) {
+    //   世界站在这一帧、建的还是手边这把键、答得了这一条读数要的那一套，而驻留的那一份不是手上这份值的样子：
+    //   这一帧就地再算一遍（不推世界、不重放）。世界一步都不走。
+    if (world != nullptr && world_frame == target && the_world_in_hand_answers(world_start) &&
+        republish_the_frame(target)) {
         derived_.world_ledger.hit = true;
         if (sample != nullptr) {
             sample->phys_world_frame = phys_before;
@@ -509,7 +527,7 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
     {
         PhaseTimer timer(Phase::EvaluationReplay);
         for (FrameIndex frame = replayed_from; frame <= target; frame++) {
-            const WorldRebuildReason rebuilt = advance_world_policy(frame);
+            const WorldRebuildReason rebuilt = advance_world_policy(frame, world_start);
             if (rebuilt != WorldRebuildReason::None) {
                 log_.push_back("[INFO] timeline: the physics world was rebuilt at frame " + std::to_string(frame) +
                                " (" + world_rebuild_reason_text(rebuilt) + ")");
@@ -526,6 +544,8 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
             note_the_replayed_frame(frame, the_tail_came_from_a_snapshot, &mismatch);
         }
     }
+    //   这一趟走出来的那一份世界是这一条读数要的那一套走出来的：从种子那一帧（或快照那一格）一帧一帧走到这里。
+    derived_.world.walked_from_the_start_frame = starts_over;
     const long long replayed = the_tail_came_from_a_snapshot && target >= replayed_from
                                    ? static_cast<long long>(target - replayed_from) + 1
                                    : 0;

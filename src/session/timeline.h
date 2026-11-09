@@ -17,6 +17,7 @@
 #include "eval/ik_constraint_graph.h"
 #include "session/undo.h"
 #include "session/view.h"
+#include "session/world_start.h"
 #include "session/project_file.h"
 #include "session/model_assets.h"
 #include "session/model_usage_cells.h"
@@ -40,11 +41,6 @@ namespace mmdm {
 namespace session {
 
 constexpr const char *kTimelineSchema = "mmdm_gui.timeline.dump/1";
-
-enum class WorldStartPoint {
-    StartFrame,
-    CurrentState,
-};
 
 bool world_start_point_for(const std::string &preview, WorldStartPoint *out);
 
@@ -164,6 +160,9 @@ enum class WorldRebuildReason {
     // the start frame.
     NoSnapshot,
     InputsChanged,
+    // The world in hand was walked by the other rule (a live preview's world asked to answer as the export does, or
+    // the other way round): its bytes are another run's, so it is discarded and run again from the seed frame.
+    WalkedByTheOtherRule,
 };
 
 std::string world_rebuild_reason_text(WorldRebuildReason reason);
@@ -624,13 +623,17 @@ class TimelineSession : public mmdm::Session {
 
     //   把世界带到这一帧：游标站过去（一条手势覆盖到这里就结束），缓存答得了这一帧时世界不动，答不了时世界
     //   跑到它上面。移动游标只有这一个入口，两条移动帧的算子、播放那一格、读与装配都走它；失败看 last_error()。
-    const TimelineFrameSample &go_to(FrameIndex frame);
+    //   world_start 是这一条读数要世界按哪一套走：移动游标与装配的寻常路都是 the_start_point_of_the_preview()，
+    //   渲染帧那一条永远点名 StartFrame（可复现的那张图只由导出那一套算出来）。
+    const TimelineFrameSample &go_to(FrameIndex frame, WorldStartPoint world_start);
     const TimelineFrameSample &advance();
     TimelineFrameState frame_state(FrameIndex frame) const;
     void set_named_frame_checks(bool on) { named_frame_checks_ = on; }
     int display_frame() const { return static_cast<int>(view_.cursor()); }
-    bool world_starts_over() const { return the_world_start_of(view_.preview()) == WorldStartPoint::StartFrame; }
-    ExportWorldPolicy world_policy() const { return ExportWorldPolicy(the_world_start_of(view_.preview())); }
+    //   这一份会话此刻站着的那一套世界的起点（视图的预览那一格）：移动帧、播放、读数都点名它。
+    WorldStartPoint the_start_point_of_the_preview() const { return the_world_start_of(view_.preview()); }
+    bool world_starts_over() const { return the_start_point_of_the_preview() == WorldStartPoint::StartFrame; }
+    ExportWorldPolicy world_policy() const { return ExportWorldPolicy(the_start_point_of_the_preview()); }
 
     //   The second input: where the cursor stands, what is selected, which candidate is in hand, where the preview
     //   starts, whether the viewport looks through the scene camera, and the editor camera.
@@ -647,7 +650,7 @@ class TimelineSession : public mmdm::Session {
     //   世界那一份结果还答不答得了手上这份值：两把键相不相等就是全部答案（没有世界时没有东西会旧）。
     bool the_world_results_are_old() const;
     WantedWorldInputs wanted_world_inputs() const;
-    WorldRebuildReason advance_world_policy(FrameIndex seed_frame);
+    WorldRebuildReason advance_world_policy(FrameIndex seed_frame, WorldStartPoint world_start);
     PhysicsWorldReadings world_readings() const;
     PhysicsReportBuilds physics_report_builds() const;
     PhysicsSnapshotReadings snapshot_readings() const;
@@ -866,12 +869,15 @@ class TimelineSession : public mmdm::Session {
     void stand_on(FrameIndex frame);
     bool frame_in_live_range(FrameIndex frame) const;
     std::string out_of_range_text(FrameIndex frame) const;
-    bool seek_world(FrameIndex target, TimelineFrameSample *sample);
+    bool seek_world(FrameIndex target, WorldStartPoint world_start, TimelineFrameSample *sample);
+    //   手边这一份世界答得了这一条读数要的那一套吗：实时那一套接着它当下这份走，只问键；导出那一套还要求它是
+    //   从起始帧带预滚跑过来的（键不说路径，于是路径由世界自己记着的那一格回答）。
+    bool the_world_in_hand_answers(WorldStartPoint world_start) const;
     //   后退只有一处答案：世界还在内存里就恢复最近的那份快照、只重放尾段；够不着快照就从起始帧重建。
     //   返回要重放的第一帧，restored 交出恢复的那一份快照的帧号（-1 = 没恢复，要重建）。
     FrameIndex put_the_world_back(FrameIndex target, FrameIndex *restored);
-    //   世界要不要留快照只有一处答案：请求点名的那一格，加上"这条预览会不会往回走"。
-    void apply_world_snapshots();
+    //   世界要不要留快照只有一处答案：请求点名的那一格，加上"这一条读数会不会往回走"（只有导出那一套会）。
+    void apply_world_snapshots(WorldStartPoint world_start);
     //   物理骨集：读的时候算，按"约束图叶加物理叶"的哈希备忘，写门不付它。
     const PhysicsBoneSet &the_physical_bone_set() const;
     //   这一请求之后世界自己那几格账：一个投影，不另存一份。
@@ -899,7 +905,8 @@ class TimelineSession : public mmdm::Session {
     //   这一帧那条还站着的条目已经答不了了：这一拍答得出来的模型各算一次命中，答不出来的各算一次失效。
     void count_the_models_the_cache_invalidated(FrameIndex frame, const FrameCacheBeatKey &beat);
     void apply_world_input_injection(FrameIndex frame);
-    void apply_seed_preroll();
+    //   世界种下去垫的那几拍预滚也是起点那一套的一部分：导出那一套垫，实时那一套不垫。
+    void apply_seed_preroll(WorldStartPoint world_start);
     //   覆盖本身丢掉（不带那一帧的重算）：用户换了帧（stand_on）与换模型走这一处，它们紧接着就要算别的。
     void drop_the_gesture();
     //   The one place a frame's own notebook entry (its pose watermark) is written: reaching the frame and

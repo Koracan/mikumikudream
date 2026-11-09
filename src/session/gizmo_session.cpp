@@ -605,7 +605,7 @@ bool GizmoSession::open(const GizmoSessionRequest &request, std::string *error) 
 bool GizmoSession::evaluate_at(int frame, std::string *error) {
     if (evaluated_frame_ == frame)
         return true;
-    timeline().go_to(static_cast<FrameIndex>(frame));
+    timeline().go_to(static_cast<FrameIndex>(frame), timeline().the_start_point_of_the_preview());
     if (!timeline().last_error().empty()) {
         if (error != nullptr)
             *error = timeline().last_error();
@@ -818,7 +818,8 @@ void GizmoSession::run_takeover_for(GizmoOpResult &result, const TakeoverSubject
 }
 
 std::string GizmoSession::pose_digest_at(int frame, int bone, std::string *bone_world) {
-    const TimelineFrameSample &sample = timeline().go_to(static_cast<FrameIndex>(frame));
+    const TimelineFrameSample &sample =
+        timeline().go_to(static_cast<FrameIndex>(frame), timeline().the_start_point_of_the_preview());
     if (bone_world != nullptr) {
         Mat4 world = Mat4{};
         const ModelEvaluation *evaluated = the_model_pose(timeline().evaluator().results());
@@ -890,6 +891,7 @@ ViewportScene GizmoSession::assemble_upload_scene(int frame, int width, int heig
     request.frame = frame;
     request.width = width;
     request.height = height;
+    request.world_start = timeline().the_start_point_of_the_preview();
     //   常驻那一份：索引流与材质段按资产身份共享，顶点流原地覆写（不每一拍新建第二份装配）。
     scene = assemble_viewport_scene(request, timeline(), &gesture_assembly_);
     for (const std::string &line : scene.log)

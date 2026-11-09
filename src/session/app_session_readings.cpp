@@ -316,7 +316,8 @@ bool AppSession::reload_with_profile(const std::string &profile, std::string *er
     const int start = timeline_session().meta().start_frame;
     const int end = static_cast<int>(timeline_session().timeline_end());
     const int cursor = timeline_session().display_frame();
-    timeline_session().go_to(static_cast<FrameIndex>(cursor >= start && cursor <= end ? cursor : start));
+    timeline_session().go_to(static_cast<FrameIndex>(cursor >= start && cursor <= end ? cursor : start),
+                             timeline_session().the_start_point_of_the_preview());
     if (!timeline_session().last_error().empty()) {
         if (error != nullptr)
             *error = timeline_session().last_error();
@@ -492,7 +493,7 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
     int frame = timeline_session().display_frame();
     if (frame < 0)
         frame = timeline_session().meta().start_frame;
-    timeline_session().go_to(static_cast<FrameIndex>(frame));
+    timeline_session().go_to(static_cast<FrameIndex>(frame), timeline_session().the_start_point_of_the_preview());
     if (!timeline_session().last_error().empty()) {
         outcome.status = "refused";
         outcome.bones_dump_problem = "the bone exit " + quote(path) + ": the session cannot reach frame " +

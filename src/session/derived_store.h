@@ -22,6 +22,9 @@ namespace session {
 struct WorldResource {
     std::unique_ptr<PhysicsStepper> stepper;
     WorldKey built_on;
+    //   这一份世界是被导出那一套走出来的（从起始帧带预滚、一帧一帧跑到这里）：键不说路径，于是"它答得了导出
+    //   那一问吗"由这一格回答。实时那一套接着它当下这份走，不问这一格。
+    bool walked_from_the_start_frame = false;
 };
 
 //   诊断读数：重建了几次、快照恢复几次、重放了几帧、这一次是不是命中（世界一步都没走）、走了几步、花了多久。
