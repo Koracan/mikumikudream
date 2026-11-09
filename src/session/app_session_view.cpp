@@ -663,61 +663,6 @@ AppViewCamera AppSession::view_camera(ViewportSite site) const {
     return view;
 }
 
-const bool *the_panel_cell(const AppViewFlags *flags, AppPanel panel) {
-    switch (panel) {
-    case AppPanel::Viewport:
-        return &flags->viewport;
-    case AppPanel::Timeline:
-        return &flags->timeline;
-    case AppPanel::Panels:
-        return &flags->panels;
-    case AppPanel::Console:
-        return &flags->console;
-    }
-    return nullptr;
-}
-
-bool *the_panel_cell(AppViewFlags *flags, AppPanel panel) {
-    return const_cast<bool *>(the_panel_cell(static_cast<const AppViewFlags *>(flags), panel));
-}
-
-const char *app_panel_name(AppPanel panel) {
-    switch (panel) {
-    case AppPanel::Viewport:
-        return "viewport";
-    case AppPanel::Timeline:
-        return "timeline";
-    case AppPanel::Panels:
-        return "panels";
-    case AppPanel::Console:
-        return "console";
-    }
-    return "";
-}
-
-bool app_panel_from_name(const std::string &name, AppPanel *out) {
-    static const AppPanel kThePanels[] = {AppPanel::Viewport, AppPanel::Timeline, AppPanel::Panels, AppPanel::Console};
-    for (AppPanel panel : kThePanels) {
-        if (name == app_panel_name(panel)) {
-            if (out != nullptr)
-                *out = panel;
-            return true;
-        }
-    }
-    return false;
-}
-
-std::string app_panel_names_text(const std::string &separator) {
-    static const AppPanel kThePanels[] = {AppPanel::Viewport, AppPanel::Timeline, AppPanel::Panels, AppPanel::Console};
-    std::string text;
-    for (AppPanel panel : kThePanels) {
-        if (!text.empty())
-            text += separator;
-        text += app_panel_name(panel);
-    }
-    return text;
-}
-
 AppOutcome AppSession::move_view(EditorCameraGesture gesture, float dx, float dy, int steps, ViewportSite site,
                                  const std::string &action) {
     switch (gesture) {
@@ -768,20 +713,6 @@ AppOutcome AppSession::attach_view(bool wanted, bool named, const std::string &a
              : "the editor camera again (immediate, no key)") +
         ". Attaching itself wrote nothing: not one entry of the undo stack, not one byte of the project file";
     return finish(std::move(outcome));
-}
-
-std::string the_view_flags_text(const AppViewFlags &views) {
-    static const AppPanel kThePanels[] = {AppPanel::Viewport, AppPanel::Timeline, AppPanel::Panels, AppPanel::Console};
-    std::string text;
-    for (AppPanel panel : kThePanels) {
-        const bool *cell = the_panel_cell(&views, panel);
-        if (cell == nullptr)
-            continue;
-        if (!text.empty())
-            text += " ";
-        text += std::string(app_panel_name(panel)) + "=" + (*cell ? "on" : "off");
-    }
-    return text;
 }
 
 AppOutcome AppSession::switch_panel(AppPanel panel, bool on, const std::string &action) {
