@@ -1156,7 +1156,7 @@ std::string TimelineSession::out_of_range_text(FrameIndex frame) const {
            std::to_string(meta_.end_frame) + ", and the two differ after an edit)";
 }
 
-const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, WorldStartPoint world_start) {
+TimelineFrameSample TimelineSession::go_to(FrameIndex frame, WorldStartPoint world_start) {
     //   这一次查询的诊断读数：世界走了几拍、是不是命中、花了多久。它不是答案的一段，答案里没有它。
     const std::chrono::steady_clock::time_point the_query_started = std::chrono::steady_clock::now();
     struct TheQueryIsTimed {
@@ -1169,8 +1169,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, WorldStartPo
     } the_query_is_timed{derived_.world_ledger, the_query_started};
     derived_.world_ledger.hit = false;
     derived_.world_ledger.substeps = 0;
-    scratch_ = TimelineFrameSample{};
-    TimelineFrameSample &sample = scratch_;
+    TimelineFrameSample sample;
     sample.frame = frame;
     sample.kind = "scrub";
     sample.identity = frame_identity_cells(frame);
@@ -1300,17 +1299,17 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, WorldStartPo
     return sample;
 }
 
-const TimelineFrameSample &TimelineSession::advance() {
+TimelineFrameSample TimelineSession::advance() {
     //   节拍走的那一格：播放把游标往前推一格，与别的移动帧一样丢掉一条手势覆盖 —— 播放中起不了手势，所以那
     //   条覆盖只属于开播之前的那一条拖动。
     if (view_.cursor() < 0)
         return go_to(edit_.start_frame(), the_start_point_of_the_preview());
     const FrameIndex next = static_cast<FrameIndex>(view_.cursor() + 1);
     if (next > timeline_end()) {
-        scratch_ = TimelineFrameSample{};
-        scratch_.frame = next;
-        scratch_.kind = "play";
-        scratch_.cache = kCacheNone;
+        TimelineFrameSample sample;
+        sample.frame = next;
+        sample.kind = "play";
+        sample.cache = kCacheNone;
         last_error_ =
             "[FAIL] timeline: play went past the last frame (frame " + std::to_string(next) +
             " > end=" + std::to_string(timeline_end()) +
@@ -1319,11 +1318,11 @@ const TimelineFrameSample &TimelineSession::advance() {
             std::to_string(meta_.end_frame) +
             ", and the two differ after an edit (the play range follows the live range)";
         log_.push_back(last_error_);
-        return scratch_;
+        return sample;
     }
-    go_to(next, the_start_point_of_the_preview());
-    scratch_.kind = "play";
-    return scratch_;
+    TimelineFrameSample sample = go_to(next, the_start_point_of_the_preview());
+    sample.kind = "play";
+    return sample;
 }
 
 }

@@ -66,12 +66,6 @@ void TimelineSession::stand_on(FrameIndex frame) {
     take_the_view(write_the_gesture(write_the_cursor(view_, frame), GestureOverride{}));
 }
 
-void TimelineSession::drop_the_gesture() {
-    if (!view_.gesture().holds())
-        return;
-    take_the_view(write_the_gesture(view_, GestureOverride{}));
-}
-
 bool TimelineSession::republish_the_frame(FrameIndex frame) {
     if (evaluator_ == nullptr)
         return false;
@@ -96,9 +90,7 @@ bool TimelineSession::republish_the_frame(FrameIndex frame) {
 void TimelineSession::clear_gesture_override() {
     if (!view_.gesture().holds())
         return;
-    drop_the_gesture();
-    //   取消与切选择之后画面不能停在候选姿态上：这一帧回到编辑数据的那一份。
-    republish_the_frame(view_.cursor());
+    take_the_view(write_the_gesture(view_, GestureOverride{}));
 }
 
 bool TimelineSession::beat_the_gesture(FrameIndex frame, std::string *problem) {

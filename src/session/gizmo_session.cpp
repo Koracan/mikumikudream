@@ -598,8 +598,14 @@ bool GizmoSession::open(const GizmoSessionRequest &request, std::string *error) 
 }
 
 bool GizmoSession::evaluate_at(GizmoGesture &gesture, int frame, std::string *error) {
-    if (gesture.evaluated_frame == frame)
+    //   这一帧算过了没有由驻留的那一份状态自己说（帧、编辑版本与视图的键）：记在手势上的那个帧号答不了
+    //   "算的是不是手上这份值"。键换了就在原地把这一帧再算一遍（不推世界、不重放、不挪游标）。
+    if (gesture.evaluated_frame == frame) {
+        const TimelineSession::SameFrameConditions held = timeline().same_frame_conditions(frame);
+        if (held.same_frame && !(held.edit_version_unchanged && held.gesture_unchanged))
+            timeline().republish_the_frame(static_cast<FrameIndex>(frame));
         return true;
+    }
     timeline().go_to(static_cast<FrameIndex>(frame), timeline().the_start_point_of_the_preview());
     if (!timeline().last_error().empty()) {
         if (error != nullptr)

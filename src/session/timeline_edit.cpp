@@ -312,11 +312,6 @@ bool TimelineSession::move_the_model(int identity, std::size_t to, std::string *
                       " was made");
     }
     move_the_model_slot(from, to);
-    //   The order is a world input (a model's bodies are the bodies of the position it stands at), so the world
-    //   cannot write its bodies back by the old order: this frame's resident state goes and the next reader of the
-    //   world rebuilds it in the new order.
-    derived_.frames.clear();
-    derived_.records.clear();
     log_.push_back("[INFO] timeline: the model " + model_identity_text(identity) + " moved from position " +
                    std::to_string(from) + " to " + std::to_string(to) + "; the order is now " +
                    identities_text(model_order()) +
