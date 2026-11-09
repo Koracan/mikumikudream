@@ -594,7 +594,7 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     SkeletonEvaluator evaluator(nullptr, 1, std::string());
     PoseSet poses;
     for (long long frame = request.start_frame; frame <= request.frame; frame++) {
-        evaluator.evaluate(models, poses, static_cast<FrameIndex>(frame));
+        evaluator.evaluate(models, poses, static_cast<FrameIndex>(frame), GestureOverride{});
     }
     for (const EvalWarning &warning : evaluator.warnings()) {
         scene.log.push_back("[WARN] " + warning.code + ": " + warning.message);

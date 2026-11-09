@@ -1,5 +1,7 @@
 #include "session/gizmo_session.h"
 
+#include "session/view_write.h"
+
 #include "eval/motion_edit.h"
 #include "eval/pose_components.h"
 #include "session/edit_seam.h"
@@ -58,7 +60,7 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
             "': this bone's own bits say it cannot be " + (rotation_component ? "rotated" : "moved") +
             ", so the panel's number does not apply to it; NOTHING was written and the undo stack did not move");
     }
-    selection_.bones.assign(1, bone);
+    timeline().take_the_view(write_the_selection(timeline().view(), the_selection_with_one_bone(selection(), bone)));
 
     const BonePose &pose = evaluated->bones[static_cast<std::size_t>(bone)];
     GizmoTransform key_space{key_space_translation(pose), key_space_rotation(pose)};

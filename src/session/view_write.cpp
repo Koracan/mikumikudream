@@ -1,40 +1,153 @@
 #include "session/view_write.h"
 
+#include <algorithm>
+
 namespace mmdm {
 namespace session {
 
 View write_the_cursor(const View &old, FrameIndex frame) {
-    return View(frame, old.selection(), old.gesture(), old.preview(), old.display(), old.attached(),
-                old.editor_camera());
+    if (old.cursor() == frame)
+        return old;
+    return View(frame, old.selection(), old.gesture(), old.preview(), old.attached(), old.editor_camera());
 }
 
 View write_the_selection(const View &old, const Selection &selection) {
-    return View(old.cursor(), selection, old.gesture(), old.preview(), old.display(), old.attached(),
-                old.editor_camera());
+    return View(old.cursor(), selection, old.gesture(), old.preview(), old.attached(), old.editor_camera());
 }
 
-View write_the_gesture(const View &old, const GestureValue &gesture) {
-    return View(old.cursor(), old.selection(), gesture, old.preview(), old.display(), old.attached(),
-                old.editor_camera());
+View write_the_gesture(const View &old, const GestureOverride &gesture) {
+    return View(old.cursor(), old.selection(), gesture, old.preview(), old.attached(), old.editor_camera());
 }
 
 View write_the_preview(const View &old, const std::string &preview) {
-    return View(old.cursor(), old.selection(), old.gesture(), preview, old.display(), old.attached(),
-                old.editor_camera());
-}
-
-View write_the_display(const View &old, const DisplaySwitches &display) {
-    return View(old.cursor(), old.selection(), old.gesture(), old.preview(), display, old.attached(),
-                old.editor_camera());
+    return View(old.cursor(), old.selection(), old.gesture(), preview, old.attached(), old.editor_camera());
 }
 
 View write_the_view_attachment(const View &old, bool attached) {
-    return View(old.cursor(), old.selection(), old.gesture(), old.preview(), old.display(), attached,
-                old.editor_camera());
+    return View(old.cursor(), old.selection(), old.gesture(), old.preview(), attached, old.editor_camera());
 }
 
 View write_the_editor_camera(const View &old, const EditorCamera &camera) {
-    return View(old.cursor(), old.selection(), old.gesture(), old.preview(), old.display(), old.attached(), camera);
+    return View(old.cursor(), old.selection(), old.gesture(), old.preview(), old.attached(), camera);
+}
+
+View write_the_framing_handed_back(const View &old, const EditorCamera &camera) {
+    GestureOverride gesture = old.gesture();
+    gesture.camera = GestureOverrideCamera{};
+    return View(old.cursor(), old.selection(), gesture, old.preview(), old.attached(), camera);
+}
+
+Selection the_selection_after_a_bone_click(const Selection &old, BoneIndex bone, SelectMode mode) {
+    if (bone < 0)
+        return old;
+    Selection next = old;
+    next.controller.clear();
+    next.morphs.clear();
+    next.on_the_scene_camera = false;
+    const auto found = std::find(next.bones.begin(), next.bones.end(), bone);
+    switch (mode) {
+    case SelectMode::Replace:
+        next.bones.assign(1, bone);
+        return next;
+    case SelectMode::Add:
+        //   A bone already in the set clicked again only becomes the main one: the set never grows a second copy.
+        if (found != next.bones.end())
+            next.bones.erase(found);
+        next.bones.push_back(bone);
+        return next;
+    case SelectMode::Remove:
+        if (found != next.bones.end())
+            next.bones.erase(found);
+        return next;
+    }
+    return next;
+}
+
+Selection the_selection_after_a_controller_click(const Selection &old, const std::string &name, SelectMode mode) {
+    if (name.empty())
+        return old;
+    Selection next = old;
+    switch (mode) {
+    case SelectMode::Remove:
+        if (next.controller == name)
+            next.controller.clear();
+        return next;
+    case SelectMode::Replace:
+    case SelectMode::Add:
+        next.bones.clear();
+        next.morphs.clear();
+        next.on_the_scene_camera = false;
+        next.controller = name;
+        return next;
+    }
+    return next;
+}
+
+Selection the_selection_after_a_morph_click(const Selection &old, const std::string &name, SelectMode mode) {
+    if (name.empty())
+        return old;
+    Selection next = old;
+    const auto found = std::find(next.morphs.begin(), next.morphs.end(), name);
+    switch (mode) {
+    case SelectMode::Remove:
+        if (found != next.morphs.end())
+            next.morphs.erase(found);
+        return next;
+    case SelectMode::Replace:
+        next.bones.clear();
+        next.controller.clear();
+        next.on_the_scene_camera = false;
+        next.morphs.assign(1, name);
+        return next;
+    case SelectMode::Add:
+        next.bones.clear();
+        next.controller.clear();
+        next.on_the_scene_camera = false;
+        if (found != next.morphs.end())
+            next.morphs.erase(found);
+        next.morphs.push_back(name);
+        return next;
+    }
+    return next;
+}
+
+Selection the_selection_after_a_camera_click(const Selection &old, SelectMode mode) {
+    Selection next = old;
+    if (mode == SelectMode::Remove) {
+        next.on_the_scene_camera = false;
+        return next;
+    }
+    next.bones.clear();
+    next.controller.clear();
+    next.morphs.clear();
+    next.on_the_scene_camera = true;
+    return next;
+}
+
+Selection the_selection_without_its_marks(const Selection &old) {
+    Selection next = old;
+    next.bones.clear();
+    next.controller.clear();
+    next.on_the_scene_camera = false;
+    return next;
+}
+
+Selection the_selection_cleared(const Selection &old) {
+    Selection next;
+    next.model_identity = old.model_identity;
+    return next;
+}
+
+Selection the_selection_on_the_model(const Selection &old, int model_identity) {
+    Selection next;
+    next.model_identity = model_identity;
+    return next;
+}
+
+Selection the_selection_with_one_bone(const Selection &old, BoneIndex bone) {
+    Selection next = old;
+    next.bones.assign(1, bone);
+    return next;
 }
 
 }

@@ -30,7 +30,8 @@ struct FrameCacheModelKey {
 struct FrameCacheBeatKey {
     FrameIndex frame = 0;
     int start_frame = 0;
-    std::string preview;
+    //   The view's frame key: what this frame evaluates to reads only those cells of the view (and not the cursor).
+    Identity view;
     long long sequence = 0;
     Identity edit_version;
     std::vector<FrameCacheModelKey> models;

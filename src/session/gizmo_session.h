@@ -221,25 +221,6 @@ struct GizmoOpResult {
     std::vector<std::string> controller_names;
 };
 
-struct GizmoSelection {
-    std::size_t model = 0;
-    //   按点击顺序排列：最后一个就是主选中（手柄与属性面板读它）。
-    std::vector<BoneIndex> bones;
-    //   选中的那一个非骨控制器（名字即身份）。骨型控制器不走这一格：它的名字就是一根骨，它在 bones 里。
-    std::string controller;
-    //   一组选中的形态（名字即身份，按点击顺序）：最后一个就是主选中，与骨那一组同形。
-    std::vector<std::string> morphs;
-    //   场景相机：一份场景一台，不是模型的骨，也不是模型池的成员。它进选择时骨那三组都清空。
-    bool camera = false;
-    bool empty() const { return bones.empty() && controller.empty() && morphs.empty() && !camera; }
-    BoneIndex main() const { return bones.empty() ? -1 : bones.back(); }
-    std::string main_morph() const { return morphs.empty() ? std::string() : morphs.back(); }
-    void apply(BoneIndex bone, SelectMode mode);
-    void apply_controller(const std::string &name, SelectMode mode);
-    void apply_morph(const std::string &name, SelectMode mode);
-    void apply_camera(SelectMode mode);
-};
-
 struct GizmoDragSpec {
     GizmoHandle handle = GizmoHandle::TranslateX;
     GizmoSpace space = GizmoSpace::World;
@@ -427,8 +408,6 @@ class GizmoSession {
     void clear_selection();
     //   当前模型换到另一份（追加之后、撤销把它拿掉之后）：骨属于另一份，所以选择清空。
     void stand_on_the_model(std::size_t model);
-    //   场景重排：当前模型还是那一份实例，只是它换了个位置 —— 选择属于那一份模型，所以骨一根不动，只换下标。
-    void the_current_model_moved_to(std::size_t model) { selection_.model = model; }
     //   结构视图里点一行控制器（或者脚本点名一个名字）：选中的是它自己，骨那一组不再兼任。
     void select_controller(const std::string &name, SelectMode mode);
     //   结构视图里点一行形态：选中的是这一组形态（名字即身份），骨与控制器那一格不再兼任。
@@ -440,10 +419,10 @@ class GizmoSession {
     std::string selected_bone_name() const;
     const GizmoTransform &transform() const { return transform_; }
     //   当前模型就是选择里那一格：它的下标只从这里读，越界由读者点名拒绝，不读成 0。
-    std::size_t model_index() const { return selection_.model; }
-    const GizmoSelection &selection() const { return selection_; }
-    int selected_bone() const { return selection_.main(); }
-    const std::vector<BoneIndex> &selected_bones() const { return selection_.bones; }
+    std::size_t model_index() const { return timeline().index_of_the_model(selection().model_identity); }
+    const Selection &selection() const { return timeline().view().selection(); }
+    int selected_bone() const { return selection().main_bone(); }
+    const std::vector<BoneIndex> &selected_bones() const { return selection().bones; }
 
     GizmoOpResult run_op(const GizmoOp &op, int index, ViewportSite site);
     void drain_timeline_log();
@@ -552,7 +531,7 @@ class GizmoSession {
     //   叠加层那个显示开关的读者：空 = 这一份会话没有那个开关，于是它按关着算。
     std::function<bool()> overlay_on_;
     int evaluated_frame_ = -1;
-    GizmoSelection selection_;
+
     GizmoTransform transform_;
     GizmoDragRequest drag_request_;
     GizmoTransform drag_start_;

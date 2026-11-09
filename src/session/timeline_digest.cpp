@@ -1,4 +1,6 @@
 #include "session/timeline.h"
+
+#include "session/view_write.h"
 #include "core/edit_data_write.h"
 
 #include "core/env.h"
@@ -590,15 +592,16 @@ std::string TimelineSession::frame_identity(FrameIndex frame) const {
 
 std::string TimelineFrameIdentity::text() const {
     return "frame:" + std::to_string(frame) + "/start:" + std::to_string(start_frame) + "/preview:" + preview +
-           "/open:" + std::to_string(sequence) + "/edit:" + edit_version.hex() + "/bones:" + std::to_string(bones) +
-           "/vertices:" + std::to_string(vertices);
+           "/view:" + view.hex() + "/open:" + std::to_string(sequence) + "/edit:" + edit_version.hex() +
+           "/bones:" + std::to_string(bones) + "/vertices:" + std::to_string(vertices);
 }
 
 TimelineFrameIdentity TimelineSession::frame_identity_cells(FrameIndex frame) const {
     TimelineFrameIdentity identity;
     identity.frame = frame;
     identity.start_frame = request_.start_frame;
-    identity.preview = world_start_point_text(world_policy_.start());
+    identity.preview = view_.preview();
+    identity.view = view_.frame_key();
     //   The identity answers "is this the same frame of the same edit data": the session's sequence, the edit data's
     //   identity and the frame number are enough. Whether the resident bytes moved is answered by the pose the
     //   evaluator published, not by this cell.
@@ -678,8 +681,8 @@ TimelineFrameDigests digest_of_the_results(const std::vector<ModelEvaluation> &r
 
 //   缓存答得了这一帧时，摘要读的就是缓存里那一份结果（骨与形态权重），与驻留求值停在哪一帧无关。
 TimelineFrameDigests TimelineSession::digest_frame() {
-    if (request_.frame_cache && display_frame_ >= 0) {
-        const FrameIndex frame = static_cast<FrameIndex>(display_frame_);
+    if (request_.frame_cache && view_.cursor() >= 0) {
+        const FrameIndex frame = static_cast<FrameIndex>(view_.cursor());
         const FrameCacheEntry *entry = derived_.frames.find(static_cast<FrameIndex>(frame));
         if (entry != nullptr &&
             the_entry_still_answers(*entry, the_frame_cache_beat_key(frame), the_world_results_are_old())) {

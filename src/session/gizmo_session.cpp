@@ -1,4 +1,6 @@
 #include "session/gizmo_session.h"
+
+#include "session/view_write.h"
 #include "core/env.h"
 
 #include "eval/ik_apply.h"
@@ -510,7 +512,7 @@ void GizmoSession::adopt(const GizmoSessionRequest &request) {
     gesture_assembly_ = ViewportAssembly{};
     log_.clear();
     timeline_log_seen_ = 0;
-    selection_ = GizmoSelection{};
+    timeline().take_the_view(write_the_selection(timeline().view(), the_selection_cleared(selection())));
     evaluated_frame_ = -1;
     dragging_ = false;
     drag_armed_ = false;
@@ -726,96 +728,20 @@ std::string GizmoSession::model_out_of_range_text() const {
 
 mmdm::BoneSelection GizmoSession::selection_view() const {
     mmdm::BoneSelection view;
-    view.model = selection_.model;
-    view.bones = selection_.bones;
+    view.model = model_index();
+    view.bones = selection().bones;
     return view;
 }
 
-//   一次点击落在控制器上：它就是选中项，同一组骨不再兼任（一次抓取只有一个主语，0029）。
-void GizmoSelection::apply_controller(const std::string &name, SelectMode mode) {
-    if (name.empty())
-        return;
-    switch (mode) {
-    case SelectMode::Remove:
-        if (controller == name)
-            controller.clear();
-        return;
-    case SelectMode::Replace:
-    case SelectMode::Add:
-        bones.clear();
-        morphs.clear();
-        camera = false;
-        controller = name;
-        return;
-    }
+void GizmoSession::select_morph(const std::string &name, SelectMode mode) {
+    timeline().take_the_view(
+        write_the_selection(timeline().view(), the_selection_after_a_morph_click(selection(), name, mode)));
 }
 
-//   一次点击落在形态行上：与控制器那一格同形——它就是这一组的主选中，骨与控制器都不再兼任。
-void GizmoSelection::apply_morph(const std::string &name, SelectMode mode) {
-    if (name.empty())
-        return;
-    const auto found = std::find(morphs.begin(), morphs.end(), name);
-    switch (mode) {
-    case SelectMode::Remove:
-        if (found != morphs.end())
-            morphs.erase(found);
-        return;
-    case SelectMode::Replace:
-        bones.clear();
-        controller.clear();
-        camera = false;
-        morphs.assign(1, name);
-        return;
-    case SelectMode::Add:
-        //   已经在里面的那一条再点一次只是成为主选中：集合不长出第二个同名形态（与骨那一条同形）。
-        bones.clear();
-        controller.clear();
-        camera = false;
-        if (found != morphs.end())
-            morphs.erase(found);
-        morphs.push_back(name);
-        return;
-    }
+void GizmoSession::select_camera(SelectMode mode) {
+    timeline().take_the_view(
+        write_the_selection(timeline().view(), the_selection_after_a_camera_click(selection(), mode)));
 }
-
-void GizmoSelection::apply(BoneIndex bone, SelectMode mode) {
-    if (bone < 0)
-        return;
-    controller.clear();
-    morphs.clear();
-    camera = false;
-    const auto found = std::find(bones.begin(), bones.end(), bone);
-    switch (mode) {
-    case SelectMode::Replace:
-        bones.assign(1, bone);
-        return;
-    case SelectMode::Add:
-        //   已经在里面的一根再点一次只是成为主选中：集合不长出第二个同一根骨。
-        if (found != bones.end())
-            bones.erase(found);
-        bones.push_back(bone);
-        return;
-    case SelectMode::Remove:
-        if (found != bones.end())
-            bones.erase(found);
-        return;
-    }
-}
-
-void GizmoSession::select_morph(const std::string &name, SelectMode mode) { selection_.apply_morph(name, mode); }
-
-void GizmoSelection::apply_camera(SelectMode mode) {
-    if (mode == SelectMode::Remove) {
-        camera = false;
-        return;
-    }
-    bones.clear();
-    controller.clear();
-    morphs.clear();
-    camera = true;
-}
-
-void GizmoSession::select_camera(SelectMode mode) { selection_.apply_camera(mode); }
 
 GizmoSession::TakeoverSubject GizmoSession::takeover_subject_of(const std::string &bone_name, int frame) const {
     TakeoverSubject subject;
@@ -999,7 +925,7 @@ GizmoHandleFamilyReading GizmoSession::the_families_to_draw() const {
     const GizmoModel model = the_model();
     if (model.asset != nullptr) {
         const DeformSkeleton &skeleton = model.asset->skeleton;
-        for (const BoneIndex bone : selection_.bones) {
+        for (const BoneIndex bone : selection().bones) {
             if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size())
                 continue;
             const Bone &one = skeleton.bones[static_cast<std::size_t>(bone)];
@@ -1008,7 +934,7 @@ GizmoHandleFamilyReading GizmoSession::the_families_to_draw() const {
             reading.can_rotate += the_bone_can_be_rotated(one) ? 1 : 0;
         }
     }
-    const bool the_controller_carries_no_bit = selection_.bones.empty() && !selection_.controller.empty();
+    const bool the_controller_carries_no_bit = selection().bones.empty() && !selection().controller.empty();
     reading.translate_drawn = the_controller_carries_no_bit || reading.can_translate > 0;
     reading.rotate_drawn = the_controller_carries_no_bit || reading.can_rotate > 0;
     reading.families_drawn = (reading.translate_drawn ? 1 : 0) + (reading.rotate_drawn ? 1 : 0);

@@ -244,12 +244,12 @@ struct Runtime {
         }
     }
 
-    void prepare_frame(FrameIndex frame, const GestureOverride &candidate) {
+    void prepare_frame(FrameIndex frame, const GestureOverride &candidate, int model_identity) {
         sampler.sample(frame, sampled);
         morph_weights = sampled.morph_weights;
         //   形态的候选权重与骨那条同义：它压在采样的权重上、组形态传播之前，所以拖滑块看到的画面就是那一帧
         //   把同一个数写成键之后算出来的画面。候选属于一个模型，别的模型一个字节也不读它。
-        if (candidate.belongs_to(model_index)) {
+        if (candidate.belongs_to(model_identity)) {
             for (const GestureOverrideMorph &entry : candidate.morphs) {
                 if (!entry.holds())
                     continue;
@@ -273,7 +273,7 @@ struct Runtime {
         //   候选姿态读的是键空间的那份数字，与求值自己从动作里读出来的是同一格：它压在动作之后、付与与 IK
         //   之前，所以那根骨的子骨、付与与 IK 都从它重解。候选属于一个模型，别的模型一个字节也不读它。
         for (const GestureOverrideBone &entry : candidate.bones) {
-            if (!candidate.belongs_to(model_index) || !entry.holds() ||
+            if (!candidate.belongs_to(model_identity) || !entry.holds() ||
                 static_cast<std::size_t>(entry.bone) >= bone_count)
                 continue;
             BoneState &st = state[static_cast<std::size_t>(entry.bone)];
@@ -677,8 +677,8 @@ struct Slot {
 
 //   The halves of a candidate pose the FK pass reads: its bone and its morph entries. A controller entry is read
 //   by the half that runs after the evaluation, so it never makes this pass run again.
-bool the_gesture_reaches_the_fk_pass(const GestureOverride &gesture, std::size_t model_index) {
-    if (!gesture.belongs_to(model_index))
+bool the_gesture_reaches_the_fk_pass(const GestureOverride &gesture, int model_identity) {
+    if (!gesture.belongs_to(model_identity))
         return false;
     for (const GestureOverrideBone &entry : gesture.bones) {
         if (entry.holds())
@@ -736,12 +736,12 @@ void collect_one(std::size_t index, Slot &slot, const EvaluationModelSource &sou
 //   runs, and the pose it produced lands in that model's row of the before-the-write-back half.
 void fk_pass_of(Slot &slot, std::size_t index, const EvaluationModelSource &source, FrameIndex frame,
                 const GestureOverride &gesture, ModelEvaluation *out, SkeletonEvaluator::ModelUsage &usage) {
-    slot.runtime->prepare_frame(frame, gesture);
+    slot.runtime->prepare_frame(frame, gesture, source.model_identity);
     usage.world_matrix_updates += slot.runtime->evaluate_pass(false);
     usage.fk_passes++;
     slot.runtime->the_fk_pass_ended();
     slot.runtime->the_fk_pass_built_this_state = true;
-    slot.runtime->the_gesture_is_in_this_state = the_gesture_reaches_the_fk_pass(gesture, index);
+    slot.runtime->the_gesture_is_in_this_state = the_gesture_reaches_the_fk_pass(gesture, source.model_identity);
     collect_one(index, slot, source, out, false, false, nullptr);
 }
 
@@ -1019,7 +1019,7 @@ long long SkeletonEvaluator::model_jobs() const { return workers_->jobs(); }
 long long SkeletonEvaluator::model_thread_starts() const { return workers_->starts(); }
 
 void SkeletonEvaluator::evaluate(const std::vector<EvaluationModelSource> &models, PoseSet &poses, FrameIndex frame,
-                                 SkinTheModels which_models, std::size_t skin_model) {
+                                 const GestureOverride &candidate, SkinTheModels which_models, std::size_t skin_model) {
     bool capture_bind = bind_origins_.size() != models.size();
     if (!capture_bind) {
         for (std::size_t i = 0; i < models.size() && !capture_bind; i++) {
@@ -1049,8 +1049,8 @@ void SkeletonEvaluator::evaluate(const std::vector<EvaluationModelSource> &model
     keep_the_state(models, poses);
     std::vector<Slot> &slots = resident_->slots;
     before_write_back_.resize(slots.size());
-    workers_->run(slots.size(), [this, &models, &slots, frame](std::size_t index) {
-        fk_pass_of(slots[index], index, models[index], frame, gesture_, &before_write_back_[index], usage_of(index));
+    workers_->run(slots.size(), [this, &models, &slots, frame, &candidate](std::size_t index) {
+        fk_pass_of(slots[index], index, models[index], frame, candidate, &before_write_back_[index], usage_of(index));
     });
 
     for (Slot &slot : slots)
@@ -1089,33 +1089,37 @@ void SkeletonEvaluator::evaluate(const std::vector<EvaluationModelSource> &model
 //   Which models cannot hand their pose over from the state the last evaluation left: the caller's own reasons
 //   are in the list it passes, and these are the trip's own -- a state this pass did not build, a state that
 //   still carries a physics pose, a candidate pose this pass reads or read, and a write-back of this beat.
-bool SkeletonEvaluator::the_fk_pass_has_to_run(std::size_t index, const PoseSet &poses) const {
+bool SkeletonEvaluator::the_fk_pass_has_to_run(std::size_t index, const PoseSet &poses,
+                                               const std::vector<EvaluationModelSource> &models,
+                                               const GestureOverride &candidate) const {
     const Slot &slot = resident_->slots[index];
     if (slot.runtime == nullptr)
         return true;
     const Runtime &runtime = *slot.runtime;
     if (!runtime.the_fk_pass_built_this_state || runtime.carries_the_physics_pose())
         return true;
-    if (runtime.the_gesture_is_in_this_state || the_gesture_reaches_the_fk_pass(gesture_, index))
+    if (runtime.the_gesture_is_in_this_state ||
+        the_gesture_reaches_the_fk_pass(candidate, models[index].model_identity))
         return true;
     return index < poses.size() && a_bone_of_this_model_was_written_back(poses.at(index));
 }
 
 void SkeletonEvaluator::republish_after_physics(const std::vector<EvaluationModelSource> &models, PoseSet &poses,
-                                                FrameIndex frame, const std::vector<char> &the_pose_moved,
-                                                SkinTheModels which_models, std::size_t skin_model) {
+                                                FrameIndex frame, const GestureOverride &candidate,
+                                                const std::vector<char> &the_pose_moved, SkinTheModels which_models,
+                                                std::size_t skin_model) {
     keep_the_state(models, poses);
     std::vector<Slot> &slots = resident_->slots;
     before_write_back_.resize(slots.size());
     std::vector<std::size_t> recompute;
     for (std::size_t index = 0; index < slots.size(); index++) {
         const bool the_caller_says_so = index >= the_pose_moved.size() || the_pose_moved[index] != 0;
-        if (the_caller_says_so || the_fk_pass_has_to_run(index, poses))
+        if (the_caller_says_so || the_fk_pass_has_to_run(index, poses, models, candidate))
             recompute.push_back(index);
     }
-    workers_->run(recompute.size(), [this, &models, &slots, &recompute, frame](std::size_t at) {
+    workers_->run(recompute.size(), [this, &models, &slots, &recompute, frame, &candidate](std::size_t at) {
         const std::size_t index = recompute[at];
-        fk_pass_of(slots[index], index, models[index], frame, gesture_, &before_write_back_[index], usage_of(index));
+        fk_pass_of(slots[index], index, models[index], frame, candidate, &before_write_back_[index], usage_of(index));
     });
     the_trip_after_the_write_back(models, poses, which_models, skin_model);
     resident_frame_ = frame;

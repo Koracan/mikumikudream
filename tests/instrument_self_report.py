@@ -38,6 +38,8 @@
     PROJECT name=<这一段的名字> generation_before=<门在调用两头读到的代次> generation_after=<同一个号>
             session_before=<器械在调用前后直接读到的代次> session_after=<同一个号>
             project_after=<调用之后项目那一格|-> status=<判词> cells=7
+    VIEW name=<测点> frame=<游标> cache=<这一帧答不答得了|hit/miss/off/-> view=<视图身份>
+         frame_key=<视图那把帧键> picture=<画面键> hits=<命中> misses=<失准> invalidations=<失效> cells=9
 
 每一行以 cells= 收尾，数的是它前面的格；PROBLEM 是唯一没有格的行，它那件事实就是一整句。
 一条行要么整份认得、要么整份拒绝：版本不是本读者读的那一版、格数与格对不上、多一格少一格，
@@ -65,6 +67,7 @@ TAG_DOOR = "DOOR"
 TAG_PICTURE = "PICTURE"
 TAG_READERS = "READERS"
 TAG_PROJECT = "PROJECT"
+TAG_VIEW = "VIEW"
 TAG_VECTOR = "VECTOR"
 TAG_KEYMAP = "KEYMAP"
 TAG_KEYNEAR = "KEYNEAR"
@@ -88,6 +91,7 @@ COUNT_CELLS = ("version", "lines", "declarations", "params", "impl", "fk", "writ
                "listener", "calls", "deepest", "ran", "refused", "unknown", "scope_closed", "scope_calls",
                "implementations", "depth_after", "generation_before", "generation_after", "gestures",
                "step", "assemblies", "site_width", "site_height", "width", "height",
+               "hits", "misses", "invalidations",
                "session_before", "session_after",
                "size", "mismatches", "rehashed", "old_mismatches",
                "keys", "hashed", "copied", "made", "removed", "probes", "order_mismatches", "near_mismatches",
@@ -122,6 +126,7 @@ ROW_CELLS = {
     TAG_READERS: ("scenario", "assemblies", "site_width", "site_height", "width", "height", "same"),
     TAG_PROJECT: ("name", "generation_before", "generation_after", "session_before", "session_after",
                   "project_after", "status"),
+    TAG_VIEW: ("name", "frame", "cache", "view", "frame_key", "picture", "hits", "misses", "invalidations"),
     TAG_VECTOR: ("case", "size", "identity", "mismatches", "rehashed", "old_identity", "old_mismatches",
                  "other_identity"),
     TAG_KEYMAP: ("case", "keys", "identity", "hashed", "copied", "made", "mismatches", "removed",
@@ -280,6 +285,9 @@ class Reading(object):
 
     def projects(self):
         return self.rows(TAG_PROJECT)
+
+    def views(self):
+        return self.rows(TAG_VIEW)
 
     def vectors(self):
         return self.rows(TAG_VECTOR)

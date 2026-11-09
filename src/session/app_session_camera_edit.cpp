@@ -52,7 +52,8 @@ AppOutcome AppSession::preview_camera_component(const std::string &component, do
     GestureOverrideCamera entry;
     entry.held = true;
     entry.camera = framing;
-    GestureOverride candidate = timeline_session().gesture_override();
+    GestureOverride candidate = timeline_session().gesture_override().placed_on(
+        static_cast<FrameIndex>(frame), timeline_session().view().selection().model_identity);
     candidate.put_camera(entry);
     timeline_session().set_gesture_override(candidate);
     outcome.ok = true;

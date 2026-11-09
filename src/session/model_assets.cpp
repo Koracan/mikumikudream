@@ -25,6 +25,7 @@ std::vector<EvaluationModelSource> evaluation_model_sources_of(const EditData &e
         row.asset = asset_of_the_model(edit, assets, position);
         row.motion = model == nullptr ? nullptr : &model->motion();
         row.transform = model == nullptr ? InstanceTransform{} : model->static_half().transform();
+        row.model_identity = model == nullptr ? 0 : model->model_identity();
         models.push_back(row);
     }
     return models;

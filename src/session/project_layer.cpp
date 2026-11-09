@@ -21,7 +21,6 @@ void ProjectLayer::note_the_generation_moved() { session_generation_ = the_next_
 ProjectLayer::ProjectLayer(const Hosting &hosting, std::unique_ptr<TimelineSession> timeline,
                            const GizmoSessionRequest &request)
     : timeline_(std::move(timeline)), gizmo_(*timeline_), session_generation_(the_next_generation()) {
-    timeline_->set_the_view_attachment(hosting.view_attachment);
     //  播放这一格住在层里，拾取会话只是它的读者：一条手势要在播放中起的时候，问的是这一格（唯一的来源）。
     gizmo_.set_the_playback_runs([this] { return playing_; });
     gizmo_.set_the_overlay_switch(hosting.overlay_switch);

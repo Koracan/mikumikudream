@@ -7,13 +7,13 @@ namespace session {
 
 namespace {
 
-//   整批那半是不是这一拍的：帧、开的那一份会话、起始帧、预览都对得上，模型的位置与号也一份不差，并且合并的
-//   编辑版本只多出逐模型那几个各自多出来的和。
+//   整批那半是不是这一拍的：帧、开的那一份会话、起始帧、视图那把帧键都对得上，模型的号也一份不差，并且
+//   编辑版本是同一份。
 bool the_batch_half_is_the_entry_s(const FrameCacheEntry &entry, const FrameCacheBeatKey &beat) {
     if (!entry.state.present || entry.state.frame != beat.frame)
         return false;
     const TimelineFrameIdentity &held = entry.state.identity;
-    if (held.start_frame != beat.start_frame || held.preview != beat.preview || held.sequence != beat.sequence)
+    if (held.start_frame != beat.start_frame || held.view != beat.view || held.sequence != beat.sequence)
         return false;
     if (entry.model_keys.size() != beat.models.size())
         return false;

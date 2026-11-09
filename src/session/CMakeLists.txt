@@ -52,3 +52,10 @@ target_link_libraries(persistent_vector_paths_test PRIVATE mmdm_session)
 add_executable(model_arms_test "${CMAKE_SOURCE_DIR}/tests/test_311_the_model_arms_hand_over_the_same_bytes.cpp")
 mmdm_apply_common_settings(model_arms_test)
 target_link_libraries(model_arms_test PRIVATE mmdm_eval)
+
+#  器械：把游标在相邻两帧之间来回擦，并在同一帧上换一次选择、握一份候选，自报每一步的视图身份、视图那把
+#  帧键、画面键与命中、失准、失效计数（判据是 tests/test_413_the_frame_keys_follow_the_view.py）。它不进包。
+add_executable(frame_keys_follow_the_view_test
+               "${CMAKE_SOURCE_DIR}/tests/test_413_the_frame_keys_follow_the_view.cpp")
+mmdm_apply_common_settings(frame_keys_follow_the_view_test)
+target_link_libraries(frame_keys_follow_the_view_test PRIVATE mmdm_session)

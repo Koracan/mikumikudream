@@ -474,7 +474,10 @@ struct HostFacts {
 //   与物理世界上，编辑版本在编辑数据上，相机摘要是相机那一处算的 —— 所以"这一张会不会变"不另记一格计数器，
 //   这里只是把它们一起读一遍。宽高比不在里面：它属于交画面那一半（见 the_viewport_pixels_moved）。
 struct AppPictureVersion {
-    SessionSceneRequest request;
+    //   这一张图是照着哪一份视图画的：视图的投影（游标、选择、候选、附着与编辑器相机），不是抄下来的几格。
+    Identity view;
+    //   这个开关是机器层的偏好，不是视图的一格，所以它与上面那一份并排说。
+    bool overlay = false;
     long long pose = 0;
     long long world_steps = 0;
     //   这一张图是哪一份编辑数据画出来的：那份值的身份。
@@ -551,6 +554,8 @@ class AppSession : public mmdm::Session {
     AppViewCamera view_camera(ViewportSite site) const;
     //   视角附着这一格（会话持有、算子可读写、不进撤销栈、不进工程文件）：View 菜单与状态读数读它。
     bool view_attached() const;
+    //   这台机器看的方式（视角附着）：它是会话此刻那一份视图里的一格，换文档时由宿主搬过去。
+    bool the_way_of_looking() const;
     void set_profile(const std::string &name);
     const std::string &profile_choice() const { return profile_choice_; }
     const std::string &preview_cell() const { return preview_; }
@@ -829,7 +834,6 @@ class AppSession : public mmdm::Session {
     std::string physics_profile_;
     std::string preview_;
     //   视角附着是这台机器的偏好（机器层）：层里的时间线会话只读它，换项目不动它。
-    bool view_attached_ = false;
     //   设备那一格是问出来的（见 the_render_device），所以读它的人可能是 const 的那几位。
     mutable std::string render_device_;
     mutable bool the_device_was_asked_ = false;

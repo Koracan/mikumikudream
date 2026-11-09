@@ -1,4 +1,6 @@
 #include "session/gizmo_session.h"
+
+#include "session/view_write.h"
 #include "core/env.h"
 
 #include "eval/camera.h"
@@ -15,10 +17,10 @@ namespace session {
 using namespace mmdm::session::gizmo_session_detail;
 
 bool GizmoSession::the_camera_is_the_write_target(const std::string &named_bone) const {
-    if (!named_bone.empty() || !selection_.bones.empty() || !selection_.controller.empty() ||
-        !selection_.morphs.empty())
+    if (!named_bone.empty() || !selection().bones.empty() || !selection().controller.empty() ||
+        !selection().morphs.empty())
         return false;
-    return selection_.camera || timeline().the_view_is_attached();
+    return selection().on_the_scene_camera || timeline().the_view_is_attached();
 }
 
 CameraParameters GizmoSession::the_framing_now() const {
@@ -86,7 +88,8 @@ bool GizmoSession::the_camera_drag_moved(const GizmoDragOutcome &outcome, GizmoO
     GestureOverrideCamera entry;
     entry.held = true;
     entry.camera = next;
-    GestureOverride candidate = timeline().gesture_override();
+    GestureOverride candidate =
+        timeline().gesture_override().placed_on(static_cast<FrameIndex>(request_.frame), selection().model_identity);
     candidate.put_camera(entry);
     timeline().set_gesture_override(candidate);
     result.moved_camera = true;
