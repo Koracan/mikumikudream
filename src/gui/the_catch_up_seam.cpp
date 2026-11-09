@@ -23,12 +23,13 @@ namespace gui {
 
 namespace {
 
-//  跟上那一半自己读的那几条：它们一格都不改会话，所以它们自己不再引发第二次跟上 —— 在读数里再读会绕回自己。
+//  跟上那一半自己读的那几条（以及它自己那条刷新）：它们已经让控件是此刻的样子，于是不再引发第二次跟上 ——
+//  在读数里再读会绕回自己。
 bool a_catch_up_reading(const std::string &name) {
     return name == kStateReadingName || name == kRowModelReadingName || name == kTimelineReadingName ||
            name == kExportProgressReadingName || name == kHandlesReadingName || name == kPropertiesReadingName ||
            name == kStatusReadingName || name == kDisplaySwitchesOperatorName || name == kPanelSwitchesOperatorName ||
-           name == kPlaybackOperatorName;
+           name == kPlaybackOperatorName || name == kRefreshWidgetsOperatorName;
 }
 
 }
@@ -61,17 +62,19 @@ bool MainWindow::the_export_job_is_running() const {
 }
 
 void MainWindow::note_the_call(const mmdm::OperatorCallEvent &the_call) {
-    //  这一次调用写过某一份输入：控件还没读过它。数着，读控件的那几条才有话可说。
-    if (the_call.status == mmdm::CallStatus::Ran && the_call.it_may_write)
+    //  这一次调用写过某一份输入（声明那一格说的）：控件还没读过它。数着，读控件的那几条才有话可说。
+    const bool it_wrote_an_input = the_call.status == mmdm::CallStatus::Ran && !the_call.writes.empty();
+    if (it_wrote_an_input)
         ++writing_calls_since_the_refresh_;
-    //  最外层的那一条调用跑完了（内层那几条由它一起收）：写过输入的、或者进度格子还亮着的，控件刷新一次。
+    //  最外层的那一条调用跑完了（内层那几条由它一起收）：可能动过会话的、或者进度格子还亮着的，控件刷新一次。
+    //  "可能动过"读的是口上那一格（迁移期的那一格，票 10 删）：声明写一份输入，或者实现收的是可写的那一半 ——
+    //  面板、帮助、存盘这些一格输入都不写的调用靠的正是后一半，它们改的是窗口自己读的那几格。
     if (the_call.depth != 1)
         return;
     //  跟上那一半自己读的那几条不引发第二次跟上：那几条什么都不写。
     if (a_catch_up_reading(the_call.name))
         return;
-    if ((the_call.status == mmdm::CallStatus::Ran && the_call.it_may_write) || the_progress_cell_is_lit() ||
-        the_export_job_is_running())
+    if (it_wrote_an_input || the_call.it_may_write || the_progress_cell_is_lit() || the_export_job_is_running())
         refresh_the_widgets();
 }
 
@@ -80,7 +83,7 @@ void MainWindow::note_the_scope_closed(const mmdm::OperatorScopeReport &the_scop
     forget_the_inner_answer();
     if (the_scope.it_was_one_call)
         return;
-    //  一段脚本自己不说它干了什么：这一段里跑过一条带写那一半的调用（或者点亮过进度格子），控件才刷新一次。
+    //  一段脚本自己不说它干了什么：这一段里跑过一条可能动过会话的调用（或者点亮过进度格子），控件才刷新一次。
     if (the_scope.a_call_that_writes_ran || the_progress_cell_is_lit())
         refresh_the_widgets();
 }

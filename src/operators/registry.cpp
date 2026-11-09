@@ -560,17 +560,17 @@ bool OperatorDoor::stop_listening(OperatorCallListener &listener) {
 
 void OperatorDoor::note_the_one_of_this_call_is_taken() { the_one_is_taken_ = true; }
 
-OperatorDoor::ScriptAccess::ScriptAccess(SessionAccess &access) {
-    OperatorDoor::instance().accesses_.push_back(&access);
+OperatorDoor::ScriptAccess::ScriptAccess(SessionLender &lender) {
+    OperatorDoor::instance().lenders_.push_back(&lender);
 }
 
 OperatorDoor::ScriptAccess::~ScriptAccess() {
-    std::vector<SessionAccess *> &accesses = OperatorDoor::instance().accesses_;
-    if (!accesses.empty())
-        accesses.pop_back();
+    std::vector<SessionLender *> &lenders = OperatorDoor::instance().lenders_;
+    if (!lenders.empty())
+        lenders.pop_back();
 }
 
-OperatorDoor::ScriptScope::ScriptScope(Session &session, SessionAccess &access) : ScriptAccess(access) {
+OperatorDoor::ScriptScope::ScriptScope(Session &session, SessionLender &lender) : ScriptAccess(lender) {
     OperatorDoor::instance().open_the_scope(session, std::string(), false);
 }
 
@@ -582,9 +582,7 @@ OperatorDoor::ScriptScope::~ScriptScope() {
     }
 }
 
-SessionAccess *OperatorDoor::the_access_of_this_script() const {
-    return accesses_.empty() ? nullptr : accesses_.back();
-}
+SessionLender *OperatorDoor::the_lender_of_this_script() const { return lenders_.empty() ? nullptr : lenders_.back(); }
 
 const std::string &OperatorDoor::the_surface_of_this_call() const {
     static const std::string kNone;
@@ -635,7 +633,7 @@ void OperatorDoor::say_the_call(const OperatorCallEvent &the_call) {
 }
 
 CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &params, OperatorResult &out,
-                                      InteractionContext &context, const Operator *&the_operator) {
+                                      WritingContext &context, const Operator *&the_operator) {
     std::string reason;
     CallStatus status = the_gate(name, params, &the_operator, &reason);
     if (status == CallStatus::Ran && !the_operator->has_an_invoke_answer()) {
@@ -643,7 +641,7 @@ CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &par
         status = CallStatus::FlagScopeRefused;
     }
     if (status == CallStatus::Ran && the_operator->refuses) {
-        if (const std::string why = the_operator->refuses(params, context); !why.empty()) {
+        if (const std::string why = the_operator->refuses(params, context.read); !why.empty()) {
             reason = why;
             status = CallStatus::ContextRefused;
         }
@@ -654,32 +652,32 @@ CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &par
     }
     //  一次调用只有一条路：存下来的那一条实现。它收哪一份上下文由它自己的签名说，口不替它再分一次。
     //  会写的那一条开一层撤销手势：手势开在答案之前、收在答案之后（抛出去也收）。
-    const bool it_writes = !the_operator->declaration.writes.empty() || the_operator->a_writing_implementation();
+    const bool it_writes = !the_operator->declaration.writes.empty();
     if (it_writes)
-        context.writable_session.begin_an_edit_gesture(name);
+        context.session.begin_an_edit_gesture(name);
     try {
         out = the_operator->implementation_(params, context);
     } catch (...) {
         if (it_writes)
-            context.writable_session.end_an_edit_gesture();
+            context.session.end_an_edit_gesture();
         throw;
     }
     if (it_writes)
-        context.writable_session.end_an_edit_gesture();
+        context.session.end_an_edit_gesture();
     finish_the_answer(name, out);
     //  文本那一格是答案的一个读者：谁读文本谁生成它，口不替不读的人付那几字节。
     return CallStatus::Ran;
 }
 
 CallStatus OperatorDoor::call(const std::string &name, const Params &params, OperatorResult &out,
-                              InteractionContext &context, std::string *problem) {
+                              WritingContext &context, std::string *problem) {
     if (problem != nullptr)
         problem->clear();
     const bool watched = !listeners_.empty();
     const std::chrono::steady_clock::time_point began =
         watched ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
-    const long long generation_before = context.writable_session.session_generation();
-    open_the_scope(context.writable_session, context.surface, true);
+    const long long generation_before = context.session.session_generation();
+    open_the_scope(context.session, context.read.surface, true);
     const int depth = depth_;
     const Operator *op = nullptr;
     CallStatus status = CallStatus::Ran;
@@ -694,7 +692,7 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, Ope
         //  答案里那一格，与解释器读的是同一格，口不另判。里面那几笔写是那条算子的事，它自己收过尾。
         if (status == CallStatus::Ran && op != nullptr && !op->declaration.writes.empty())
             the_scope_.a_call_that_writes_ran = true;
-        the_scope_.session_generation_after = context.writable_session.session_generation();
+        the_scope_.session_generation_after = context.session.session_generation();
         if (watched) {
             OperatorCallEvent the_call;
             the_call.name = name;
@@ -712,11 +710,11 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, Ope
             say_the_call(the_call);
         }
     } catch (...) {
-        context.writable_session.the_call_ended();
+        context.session.the_call_ended();
         shut_the_scope(false);
         throw;
     }
-    context.writable_session.the_call_ended();
+    context.session.the_call_ended();
     shut_the_scope(true);
     return status;
 }

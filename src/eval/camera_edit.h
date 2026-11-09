@@ -36,7 +36,7 @@ struct CameraKeyRestore {
 
 //   场景的镜头轨上一条键的写入口：同帧已有则整条替换（含六条曲线），没有则按帧序插入。
 //   视场角落成整数度、六条曲线取 VMD 的线性 —— 两条都是写者的事，窗口与脚本各说各的六个数。
-EditOutcome apply_camera_key_edit(InteractionContext &ctx, const CameraKeyEdit &edit);
+EditOutcome apply_camera_key_edit(WritingContext &ctx, const CameraKeyEdit &edit);
 //   一条键在不在这一帧、在的话是第几条：写者与还原读同一处（轨道允许同帧多条，写者按名拒绝）。
 std::vector<std::size_t> camera_keys_at(const std::vector<CameraKeyframe> &keys, FrameIndex frame);
 

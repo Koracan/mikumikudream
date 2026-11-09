@@ -14,14 +14,13 @@ namespace mmdm {
 namespace session {
 namespace {
 
-//  借条上那一份会话：只读算子收的是它的只读视图，而这几格（姿势、形态、取景、手柄）在会话那一侧没有
-//  只读重载 —— 读它们一个字节都不写。
-AppSession &the_session_read(ReadingContext &ticket) {
-    return const_cast<AppSession &>(static_cast<const AppSession &>(ticket.session));
+//  借条上那一份会话：只读算子收的是它的只读视图，于是它读到的每一格都是会话的 const 重载。
+const AppSession &the_session_read(const ReadingContext &ticket) {
+    return static_cast<const AppSession &>(ticket.session);
 }
 
-OperatorResult run_timeline(ReadingContext &ticket, const Params &, const std::string &surface) {
-    AppSession &session = the_session_read(ticket);
+OperatorResult run_timeline(const ReadingContext &ticket, const Params &, const std::string &surface) {
+    const AppSession &session = the_session_read(ticket);
     AppTimeline reading;
     reading.generation = session.session_generation();
     reading.end_frame = static_cast<int>(session.timeline_session().timeline_end());
@@ -38,8 +37,8 @@ OperatorResult run_timeline(ReadingContext &ticket, const Params &, const std::s
     return result;
 }
 
-OperatorResult run_export_progress(ReadingContext &ticket, const Params &, const std::string &surface) {
-    AppSession &session = the_session_read(ticket);
+OperatorResult run_export_progress(const ReadingContext &ticket, const Params &, const std::string &surface) {
+    const AppSession &session = the_session_read(ticket);
     const AppExportProgressReport progress = session.export_progress();
     OperatorResult result;
     if (!progress.started) {
@@ -56,14 +55,16 @@ OperatorResult run_export_progress(ReadingContext &ticket, const Params &, const
     return result;
 }
 
-OperatorResult run_handles(ReadingContext &ticket, const Params &, const std::string &surface) {
-    AppSession &session = the_session_read(ticket);
+//  手柄那一条读的是会话自己的现场（这一对像素落进手柄那一格），而它一个字节的输入都不写：它收可写的那一份，
+//  声明仍然是空集。
+OperatorResult run_handles(WritingContext &ticket, const Params &, const std::string &surface) {
+    AppSession &session = static_cast<AppSession &>(ticket.session);
     AppGizmoReading reading;
-    reading.handles = session.gizmo().drawn_handles(*ticket.gesture, ticket.viewport);
-    reading.view = session.view_camera(*ticket.gesture, ticket.viewport);
-    reading.camera = session.camera_gizmo(*ticket.gesture, ticket.viewport);
+    reading.handles = session.gizmo().drawn_handles(*ticket.read.gesture, ticket.read.viewport);
+    reading.view = session.view_camera(*ticket.read.gesture, ticket.read.viewport);
+    reading.camera = session.camera_gizmo(*ticket.read.gesture, ticket.read.viewport);
     reading.edit_digest = session.gizmo().timeline().edit_digest_now();
-    reading.dragging = session.gizmo().dragging(*ticket.gesture);
+    reading.dragging = session.gizmo().dragging(*ticket.read.gesture);
     const GizmoHandleDrawing &drawing = reading.handles;
     OperatorResult result;
     result.ok = true;
@@ -74,18 +75,20 @@ OperatorResult run_handles(ReadingContext &ticket, const Params &, const std::st
                                       " handle family(ies) are drawn over the selection (" +
                                       std::to_string(drawing.reading.can_translate) + " bone(s) can translate, " +
                                       std::to_string(drawing.reading.can_rotate) + " can rotate) on a " +
-                                      std::to_string(ticket.viewport.width) + "x" +
-                                      std::to_string(ticket.viewport.height) +
+                                      std::to_string(ticket.read.viewport.width) + "x" +
+                                      std::to_string(ticket.read.viewport.height) +
                                       " viewport; this is a reading: not one accounting line was written"));
     return result;
 }
 
-OperatorResult run_properties(ReadingContext &ticket, const Params &, const std::string &surface) {
-    AppSession &session = the_session_read(ticket);
+//  属性那一条读的是这一帧的姿态与取景，两者在会话那一侧都落在缓存上（还不是 const 的）：它同样收可写的那一份，
+//  声明是空集。
+OperatorResult run_properties(WritingContext &ticket, const Params &, const std::string &surface) {
+    AppSession &session = static_cast<AppSession &>(ticket.session);
     AppProperties reading;
-    reading.pose = session.selected_pose(*ticket.gesture);
-    reading.computed = session.pose_if_computed(*ticket.gesture);
-    reading.morph = session.morph_weight(*ticket.gesture);
+    reading.pose = session.selected_pose(*ticket.read.gesture);
+    reading.computed = session.pose_if_computed(*ticket.read.gesture);
+    reading.morph = session.morph_weight(*ticket.read.gesture);
     reading.camera = session.camera_framing();
     OperatorResult result;
     result.ok = true;
@@ -103,8 +106,8 @@ OperatorResult run_properties(ReadingContext &ticket, const Params &, const std:
     return result;
 }
 
-OperatorResult run_status(ReadingContext &ticket, const Params &, const std::string &surface) {
-    AppSession &session = the_session_read(ticket);
+OperatorResult run_status(const ReadingContext &ticket, const Params &, const std::string &surface) {
+    const AppSession &session = the_session_read(ticket);
     const AppCarriedEvidence &carried = session.carried_evidence();
     AppStatus reading;
     reading.status = carried.status;
@@ -124,11 +127,23 @@ OperatorResult run_status(ReadingContext &ticket, const Params &, const std::str
 //  这几条读的都是窗口每一拍要的那几格，所以它们是 Internal：有名字、有参数表（一个参数都没有）、有答案形状，
 //  但不进承诺那一份清单。一条读数一个答案，一台"什么都答"的快照读数不存在。
 Operator a_reading(const char *name, Writes writes, AnswerShape shape, const char *summary,
-                   OperatorResult (*run)(ReadingContext &, const Params &, const std::string &)) {
+                   OperatorResult (*run)(const ReadingContext &, const Params &, const std::string &)) {
     Operator op{name, {shape, OperatorVisibility::Internal, writes}};
     op.summary = summary;
     op.set_the_implementation(
-        [run](const Params &params, ReadingContext &ticket) { return run(ticket, params, ticket.surface); });
+        [run](const Params &params, const ReadingContext &ticket) { return run(ticket, params, ticket.surface); });
+    return op;
+}
+
+//  另外两条读的是会话自己那几格（手柄的现场、这一帧的姿态与取景），它们在会话那一侧还不是 const 的：
+//  于是它们收可写的那一半，声明仍旧是空集 —— 可写面说的是输入，不是"手里有没有会话"。
+Operator a_reading_of_the_session_own_cells(const char *name, Writes writes, AnswerShape shape, const char *summary,
+                                            OperatorResult (*run)(WritingContext &, const Params &,
+                                                                  const std::string &)) {
+    Operator op{name, {shape, OperatorVisibility::Internal, writes}};
+    op.summary = summary;
+    op.set_the_implementation(
+        [run](const Params &params, WritingContext &ticket) { return run(ticket, params, ticket.read.surface); });
     return op;
 }
 
@@ -150,21 +165,23 @@ std::vector<Operator> reading_operators() {
                   " nothing, and the window's progress row is written from this one answer. With no export started in"
                   " this session it is refused by name",
                   &run_export_progress),
-        a_reading("handles", kWritesNothing, AnswerShape::Handles,
-                  "the gizmo layer's whole reading of this call's viewport, read now: the handles it draws over the"
-                  " selection (which families, the screen-space geometry of each family - its pivot, the viewport it"
-                  " was laid out on, every candidate's two points and radius, and whether it is degenerate - and how"
-                  " many bones of the selection can carry each family), the camera gizmo it draws over the scene"
-                  " camera, the view those are laid out by (the editor camera's numbers, the assembly / picking /"
-                  " scene camera digests and whether they agree), and the edit data that layer holds. Drawing them and"
-                  " picking them read this same reading",
-                  &run_handles),
-        a_reading("properties", kWritesNothing, AnswerShape::Properties,
-                  "the numbers the properties panel shows for the selection at this frame, read now: the selected"
-                  " bone's seven cells (as they stand, and only if this frame has been computed), the selected morph's"
-                  " weight, and the scene camera's framing. Reading them pushes no world: a frame that has not been"
-                  " computed says so instead",
-                  &run_properties),
+        a_reading_of_the_session_own_cells(
+            "handles", kWritesNothing, AnswerShape::Handles,
+            "the gizmo layer's whole reading of this call's viewport, read now: the handles it draws over the"
+            " selection (which families, the screen-space geometry of each family - its pivot, the viewport it"
+            " was laid out on, every candidate's two points and radius, and whether it is degenerate - and how"
+            " many bones of the selection can carry each family), the camera gizmo it draws over the scene"
+            " camera, the view those are laid out by (the editor camera's numbers, the assembly / picking /"
+            " scene camera digests and whether they agree), and the edit data that layer holds. Drawing them and"
+            " picking them read this same reading",
+            &run_handles),
+        a_reading_of_the_session_own_cells(
+            "properties", kWritesNothing, AnswerShape::Properties,
+            "the numbers the properties panel shows for the selection at this frame, read now: the selected"
+            " bone's seven cells (as they stand, and only if this frame has been computed), the selected morph's"
+            " weight, and the scene camera's framing. Reading them pushes no world: a frame that has not been"
+            " computed says so instead",
+            &run_properties),
         a_reading("status", kWritesNothing, AnswerShape::Status,
                   "the last verdict this session carries, read now: its status word and the sentence the status line"
                   " shows (that row reads these two cells instead of the evidence record)",

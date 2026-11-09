@@ -1,6 +1,6 @@
 #include "cli/embedded_python.h"
 #include "io/json_writer.h"
-#include "no_session_access.h"
+#include "no_session_lender.h"
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
 
@@ -21,7 +21,8 @@ mmdm::OperatorResult this_run_was_asked_to_stop() {
 //  与这一次执行在同一条线程上、同一个时刻，判据不必去等一个墙钟。
 
 mmdm::Operator the_interrupt_instrument() {
-    mmdm::Operator op{kInterruptOperator, {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Internal, mmdm::kWritesNothing}};
+    mmdm::Operator op{kInterruptOperator,
+                      {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Internal, mmdm::kWritesNothing}};
     op.summary = "acceptance instrument: asks the host to interrupt the run that calls it";
     op.set_the_implementation([](const mmdm::Params &, mmdm::ReadingContext &) -> mmdm::OperatorResult {
         mmdm::interrupt_running_script();
@@ -111,7 +112,7 @@ int main() {
         say_the_report("fresh-second", interpreter.run_fresh(kFreshSecond));
     }
     {
-        static mmdm_test::NoSessionAccess access;
+        static mmdm_test::NoSessionLender access;
         const mmdm::OperatorDoor::ScriptAccess the_access(access);
         mmdm::ScriptInterpreter interpreter;
         say_the_report("interrupted-run", interpreter.run(kInterrupted));

@@ -22,7 +22,7 @@ Operator make_derived_store_operator() {
                  " assembly / row model and digests / frame cache and per-frame records / parsed graphs / world and"
                  " snapshot), how many slots a budget dropped per class, how frames are held, and how many frame"
                  " cache queries were asked and answered. It is a reading: no cache is filled or dropped by it";
-    op.set_the_implementation([](const Params &, ReadingContext &ticket) -> OperatorResult {
+    op.set_the_implementation([](const Params &, const ReadingContext &ticket) -> OperatorResult {
         const AppSession &session = static_cast<const AppSession &>(ticket.session);
         OperatorResult result;
         result.ok = true;
@@ -45,8 +45,8 @@ Operator make_derived_store_budget_operator() {
                                       "the cap in bytes (a positive whole number; 0 and negative are refused by"
                                       " name)",
                                       "", ParamType::Integer});
-    op.set_the_implementation([](const Params &params, InteractionContext &ticket) -> OperatorResult {
-        AppSession &session = static_cast<AppSession &>(ticket.writable_session);
+    op.set_the_implementation([](const Params &params, WritingContext &ticket) -> OperatorResult {
+        AppSession &session = static_cast<AppSession &>(ticket.session);
         OperatorResult result;
         int bytes = 0;
         const std::string problem = param_integer(params, kDerivedStoreBudgetOperatorName, "bytes", &bytes);

@@ -119,11 +119,11 @@ std::string text_float(float value) {
 
 //   这一条借了会话写回编辑数据：它自己不落账，由会话记下这一次调用做了什么（一次调用一行账的唯一判词
 //   在窗口那一处调用点上数它）。
-void note_the_call(InteractionContext &ctx, const std::string &command, const OperatorResult &answer) {
-    ctx.writable_session.note_what_this_call_did(command, answer);
+void note_the_call(WritingContext &ctx, const std::string &command, const OperatorResult &answer) {
+    ctx.session.note_what_this_call_did(command, answer);
 }
 
-OperatorResult run_motion_edit_invoke_here(BoneKeyEditKind kind, const Params &params, InteractionContext &ctx) {
+OperatorResult run_motion_edit_invoke_here(BoneKeyEditKind kind, const Params &params, WritingContext &ctx) {
     OperatorResult result;
     const std::string op = bone_key_edit_operator_name(kind);
     EditRequest request;
@@ -131,7 +131,7 @@ OperatorResult run_motion_edit_invoke_here(BoneKeyEditKind kind, const Params &p
     if (!parse_edit_request(kind, params, request, error))
         return fail(error);
     BoneKeyEdit edit;
-    edit.model = ctx.active_model;
+    edit.model = ctx.read.active_model;
     edit.bone = request.bone;
     edit.frame = request.frame;
     edit.has_translation = request.has_translation;
@@ -171,13 +171,13 @@ OperatorResult run_motion_edit_invoke_here(BoneKeyEditKind kind, const Params &p
     return result;
 }
 
-OperatorResult run_motion_edit_invoke(BoneKeyEditKind kind, const Params &params, InteractionContext &ctx) {
+OperatorResult run_motion_edit_invoke(BoneKeyEditKind kind, const Params &params, WritingContext &ctx) {
     const OperatorResult answer = run_motion_edit_invoke_here(kind, params, ctx);
     note_the_call(ctx, bone_key_edit_operator_name(kind), answer);
     return answer;
 }
 
-OperatorResult run_motion_restore_invoke_here(const Params &params, InteractionContext &ctx) {
+OperatorResult run_motion_restore_invoke_here(const Params &params, WritingContext &ctx) {
     OperatorResult result;
     const std::string op = kMotionRestoreRecordOperatorName;
     const std::string *bone = present(params, "bone");
@@ -190,37 +190,37 @@ OperatorResult run_motion_restore_invoke_here(const Params &params, InteractionC
     if (!ik_parse_int(*frame_text, frame) || frame < 0 || frame > 0x7fffffffLL) {
         return fail(op + ": --frame must be an integer in [0, 2147483647], got '" + *frame_text + "'");
     }
-    if (ctx.restore == nullptr) {
-        return fail(op + ": the interactive context carries no restore payload (ctx.restore == nullptr). "
+    if (ctx.read.restore == nullptr) {
+        return fail(op + ": the interactive context carries no restore payload (ctx.read.restore == nullptr). "
                          "motion_restore_record is an INVOKE-ONLY verb: the record it puts back is a whole "
                          "BoneKeyframe (its raw bytes do not fit the string parameter table), so it cannot be driven "
-                         "by --flags -- the host session hands it in through InteractionContext::restore. Nothing was "
+                         "by --flags -- the host session hands it in through WritingContext::restore. Nothing was "
                          "written");
     }
-    if (*bone != ctx.restore->bone || static_cast<FrameIndex>(frame) != ctx.restore->frame) {
+    if (*bone != ctx.read.restore->bone || static_cast<FrameIndex>(frame) != ctx.read.restore->frame) {
         return fail(op + ": the parameter table and the payload DISAGREE: --bone/--frame say '" + *bone + "'/" +
-                    std::to_string(frame) + " while ctx.restore says '" + ctx.restore->bone + "'/" +
-                    std::to_string(ctx.restore->frame) +
+                    std::to_string(frame) + " while ctx.read.restore says '" + ctx.read.restore->bone + "'/" +
+                    std::to_string(ctx.read.restore->frame) +
                     ". The two are meant to be the same fact (the flags are there to NAME the restore), so this "
                     "operator refuses instead of guessing which of the two is meant -- nothing was written");
     }
 
-    const EditOutcome outcome = apply_bone_key_restore(ctx, *ctx.restore);
+    const EditOutcome outcome = apply_bone_key_restore(ctx, *ctx.read.restore);
     if (!outcome.ok)
         return fail(outcome.message);
     if (!outcome.changed) {
         result.log.push_back(
-            log_line(LogLevel::Warn, op + ".unchanged: bone '" + ctx.restore->bone + "' frame " +
-                                         std::to_string(ctx.restore->frame) +
+            log_line(LogLevel::Warn, op + ".unchanged: bone '" + ctx.read.restore->bone + "' frame " +
+                                         std::to_string(ctx.read.restore->frame) +
                                          " already held exactly this record; nothing was written and no edit was "
                                          "recorded"));
     } else {
         result.log.push_back(log_line(
-            LogLevel::Info, op + ": model=" + std::to_string(ctx.restore->model) + " bone='" + ctx.restore->bone +
-                                "' frame=" + std::to_string(ctx.restore->frame) +
-                                " record_present=" + (ctx.restore->record_present ? "true" : "false") +
-                                " drop_track_if_empty=" + (ctx.restore->drop_track_if_empty ? "true" : "false") +
-                                " file_record=" + std::to_string(ctx.restore->record.file_record)));
+            LogLevel::Info, op + ": model=" + std::to_string(ctx.read.restore->model) + " bone='" +
+                                ctx.read.restore->bone + "' frame=" + std::to_string(ctx.read.restore->frame) +
+                                " record_present=" + (ctx.read.restore->record_present ? "true" : "false") +
+                                " drop_track_if_empty=" + (ctx.read.restore->drop_track_if_empty ? "true" : "false") +
+                                " file_record=" + std::to_string(ctx.read.restore->record.file_record)));
     }
     if (!outcome.note.empty())
         result.log.push_back(log_line(LogLevel::Info, outcome.note));
@@ -228,7 +228,7 @@ OperatorResult run_motion_restore_invoke_here(const Params &params, InteractionC
     return result;
 }
 
-OperatorResult run_motion_restore_invoke(const Params &params, InteractionContext &ctx) {
+OperatorResult run_motion_restore_invoke(const Params &params, WritingContext &ctx) {
     const OperatorResult answer = run_motion_restore_invoke_here(params, ctx);
     note_the_call(ctx, kMotionRestoreRecordOperatorName, answer);
     return answer;
@@ -253,7 +253,7 @@ Operator make_motion_set_key_operator() {
          "", ParamType::Numbers},
     };
     op.rules_of_the_call = motion_set_key_flag_scope_error;
-    op.set_the_implementation([](const Params &params, InteractionContext &ctx) {
+    op.set_the_implementation([](const Params &params, WritingContext &ctx) {
         return run_motion_edit_invoke(BoneKeyEditKind::Set, params, ctx);
     });
     return op;
@@ -269,7 +269,7 @@ Operator make_motion_delete_key_operator() {
          " shrinks the motion's end, and the session recomputes it after the write)",
          "", ParamType::Integer},
     };
-    op.set_the_implementation([](const Params &params, InteractionContext &ctx) {
+    op.set_the_implementation([](const Params &params, WritingContext &ctx) {
         return run_motion_edit_invoke(BoneKeyEditKind::Delete, params, ctx);
     });
     return op;
@@ -320,14 +320,14 @@ std::string morph_restore_flag_scope_error(const Params &params) {
 
 }
 
-OperatorResult run_morph_set_invoke(const Params &params, InteractionContext &ctx) {
+OperatorResult run_morph_set_invoke(const Params &params, WritingContext &ctx) {
     const std::string op = kMorphSetKeyOperatorName;
     OperatorResult result;
     MorphKeyEdit edit;
     std::string error;
     if (!parse_morph_set_request(params, &edit, error))
         return fail(error);
-    edit.model = ctx.active_model;
+    edit.model = ctx.read.active_model;
     const EditOutcome outcome = apply_morph_key_edit(ctx, edit);
     if (!outcome.ok)
         return fail(outcome.message);
@@ -349,7 +349,7 @@ OperatorResult run_morph_set_invoke(const Params &params, InteractionContext &ct
     return result;
 }
 
-OperatorResult run_morph_restore_invoke(const Params &params, InteractionContext &ctx) {
+OperatorResult run_morph_restore_invoke(const Params &params, WritingContext &ctx) {
     const std::string op = kMorphRestoreRecordOperatorName;
     OperatorResult result;
     const std::string *morph = present(params, "morph");
@@ -362,32 +362,34 @@ OperatorResult run_morph_restore_invoke(const Params &params, InteractionContext
     if (!ik_parse_int(*frame_text, frame) || frame < 0 || frame > 0x7fffffffLL) {
         return fail(op + ": --frame must be an integer in [0, 2147483647], got '" + *frame_text + "'");
     }
-    if (ctx.morph_restore == nullptr) {
-        return fail(op + ": the interactive context carries no restore payload (ctx.morph_restore == nullptr). This"
-                         " operator is an INVOKE-ONLY verb: the record it puts back is a whole MorphKeyframe (its raw"
-                         " bytes do not fit the string parameter table), so it cannot be driven by --flags -- the host"
-                         " session hands it in through InteractionContext::morph_restore. Nothing was written");
+    if (ctx.read.morph_restore == nullptr) {
+        return fail(op +
+                    ": the interactive context carries no restore payload (ctx.read.morph_restore == nullptr). This"
+                    " operator is an INVOKE-ONLY verb: the record it puts back is a whole MorphKeyframe (its raw"
+                    " bytes do not fit the string parameter table), so it cannot be driven by --flags -- the host"
+                    " session hands it in through WritingContext::morph_restore. Nothing was written");
     }
-    if (*morph != ctx.morph_restore->morph || static_cast<FrameIndex>(frame) != ctx.morph_restore->frame) {
+    if (*morph != ctx.read.morph_restore->morph || static_cast<FrameIndex>(frame) != ctx.read.morph_restore->frame) {
         return fail(op + ": the parameter table and the payload DISAGREE: --morph/--frame say '" + *morph + "'/" +
-                    std::to_string(frame) + " while the payload says '" + ctx.morph_restore->morph + "'/" +
-                    std::to_string(ctx.morph_restore->frame) +
+                    std::to_string(frame) + " while the payload says '" + ctx.read.morph_restore->morph + "'/" +
+                    std::to_string(ctx.read.morph_restore->frame) +
                     ". The two are meant to be the same fact (the flags are there to NAME the restore), so this"
                     " operator refuses instead of guessing which of the two is meant -- nothing was written");
     }
-    const EditOutcome outcome = apply_morph_key_restore(ctx, *ctx.morph_restore);
+    const EditOutcome outcome = apply_morph_key_restore(ctx, *ctx.read.morph_restore);
     if (!outcome.ok)
         return fail(outcome.message);
     if (!outcome.changed) {
-        result.log.push_back(log_line(LogLevel::Warn, op + ".unchanged: morph '" + ctx.morph_restore->morph +
-                                                          "' frame=" + std::to_string(ctx.morph_restore->frame) +
+        result.log.push_back(log_line(LogLevel::Warn, op + ".unchanged: morph '" + ctx.read.morph_restore->morph +
+                                                          "' frame=" + std::to_string(ctx.read.morph_restore->frame) +
                                                           " already held exactly this record; nothing was written"
                                                           " and no edit was recorded"));
     } else {
-        result.log.push_back(log_line(
-            LogLevel::Info, op + ": model=" + std::to_string(ctx.morph_restore->model) + " morph='" +
-                                ctx.morph_restore->morph + "' frame=" + std::to_string(ctx.morph_restore->frame) +
-                                " record_present=" + (ctx.morph_restore->record_present ? "true" : "false")));
+        result.log.push_back(
+            log_line(LogLevel::Info,
+                     op + ": model=" + std::to_string(ctx.read.morph_restore->model) + " morph='" +
+                         ctx.read.morph_restore->morph + "' frame=" + std::to_string(ctx.read.morph_restore->frame) +
+                         " record_present=" + (ctx.read.morph_restore->record_present ? "true" : "false")));
     }
     if (!outcome.note.empty())
         result.log.push_back(log_line(LogLevel::Info, outcome.note));
@@ -415,7 +417,7 @@ Operator make_motion_set_morph_key_operator() {
     };
     op.rules_of_the_call = morph_set_flag_scope_error;
     op.set_the_implementation(
-        [](const Params &params, InteractionContext &ctx) { return run_morph_set_invoke(params, ctx); });
+        [](const Params &params, WritingContext &ctx) { return run_morph_set_invoke(params, ctx); });
     return op;
 }
 
@@ -435,7 +437,7 @@ Operator make_motion_restore_morph_record_operator() {
     };
     op.rules_of_the_call = morph_restore_flag_scope_error;
     op.set_the_implementation(
-        [](const Params &params, InteractionContext &ctx) { return run_morph_restore_invoke(params, ctx); });
+        [](const Params &params, WritingContext &ctx) { return run_morph_restore_invoke(params, ctx); });
     return op;
 }
 
@@ -454,7 +456,7 @@ Operator make_motion_restore_record_operator() {
     };
     op.rules_of_the_call = motion_restore_record_flag_scope_error;
     op.set_the_implementation(
-        [](const Params &params, InteractionContext &ctx) { return run_motion_restore_invoke(params, ctx); });
+        [](const Params &params, WritingContext &ctx) { return run_motion_restore_invoke(params, ctx); });
     return op;
 }
 

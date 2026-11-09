@@ -124,12 +124,14 @@ struct ReadingContext {
     session::GizmoGesture *gesture = nullptr;
 };
 
-//  会改会话的调用借到的那一份：借条上多出来的这一层。它只交给这一条算子的那一半实现，
-//  而这一层在会话上只在一次撤销手势里成立（空手势不压栈）。可写的那一份会话只在这里。
-struct InteractionContext : ReadingContext {
-    explicit InteractionContext(Session &the_session) : ReadingContext(the_session), writable_session(the_session) {}
+//  会改会话的调用借到的那一份：只读的那一半原样在里面（组合，不是继承），多出来的这一格就是可写的那一份会话。
+//  两个名字各说一件事：read 是这一次调用读得到的东西，session 是它写得进去的那一份。只读的那一半造不出它，
+//  于是"从一张只读的借条变成一张可写的借条"没有一条路。
+struct WritingContext {
+    explicit WritingContext(Session &the_session) : read(the_session), session(the_session) {}
 
-    Session &writable_session;
+    ReadingContext read;
+    Session &session;
 };
 
 }

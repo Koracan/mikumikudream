@@ -17,7 +17,7 @@ Operator make_generate_fixtures_operator() {
                  OperatorParam{"spec-dir", false,
                                "directory of .spec files (default: <exe dir>/fixtures/specs, next to the executable)",
                                "", ParamType::Text}};
-    op.set_the_implementation([](const Params &params, ReadingContext &) -> OperatorResult {
+    op.set_the_implementation([](const Params &params, const ReadingContext &) -> OperatorResult {
         OperatorResult result;
         const std::string output_dir = params.at("output-dir");
         const auto named = params.find("spec-dir");

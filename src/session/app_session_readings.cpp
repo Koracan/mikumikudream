@@ -266,11 +266,11 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
     if (!preview.empty() && preview != "None")
         params["preview"] = preview;
 
-    InteractionContext ctx(*this);
+    WritingContext ctx(*this);
     borrow_session_for_operator(kContentDigestOperatorName, timeline_session(), ctx);
-    ctx.viewport = site;
-    ctx.active_model = current_model().index;
-    ctx.digest_sources = &sources;
+    ctx.read.viewport = site;
+    ctx.read.active_model = current_model().index;
+    ctx.read.digest_sources = &sources;
 
     OperatorResult result;
     std::string problem;

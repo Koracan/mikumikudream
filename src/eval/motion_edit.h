@@ -29,15 +29,15 @@ struct EditOutcome {
     std::string note;
 };
 
-EditOutcome apply_bone_key_edit(InteractionContext &ctx, BoneKeyEditKind kind, const BoneKeyEdit &edit);
+EditOutcome apply_bone_key_edit(WritingContext &ctx, BoneKeyEditKind kind, const BoneKeyEdit &edit);
 
-EditOutcome apply_bone_key_restore(InteractionContext &ctx, const BoneKeyRestore &restore);
+EditOutcome apply_bone_key_restore(WritingContext &ctx, const BoneKeyRestore &restore);
 
 // 写一个形态键的唯一入口：按名字（这个名字必须是这个模型自己的形态）、按帧、按权重落下去；
 // 不新建形态（形态的创作是另一件事）。帧只拒负帧与超过荒唐值上界的帧：末尾是派生量，写回之后由会话重算。
-EditOutcome apply_morph_key_edit(InteractionContext &ctx, const MorphKeyEdit &edit);
+EditOutcome apply_morph_key_edit(WritingContext &ctx, const MorphKeyEdit &edit);
 
-EditOutcome apply_morph_key_restore(InteractionContext &ctx, const MorphKeyRestore &restore);
+EditOutcome apply_morph_key_restore(WritingContext &ctx, const MorphKeyRestore &restore);
 
 constexpr const char *kMorphSetKeyOperatorName = "motion_set_morph_key";
 constexpr const char *kMorphRestoreRecordOperatorName = "motion_restore_morph_record";
@@ -62,7 +62,7 @@ struct BoneKeyCurveEdit {
 // 写一条已经存在的键的一条曲线：这个写入者从不新建键（曲线没有键就无处可放）。
 // 四条数与这条键原来那一条逐格相同 → 整条拒绝并点名，不写、不涨撤销（"一次不改动什么的那一下不算一次"）。
 // 写下去就清掉这份键的 VMD 原块：判"这条键被改过没有"只有"原块还在不在"这一个来源，导出于是退回规范编码。
-EditOutcome apply_bone_key_curve(InteractionContext &ctx, const BoneKeyCurveEdit &edit);
+EditOutcome apply_bone_key_curve(WritingContext &ctx, const BoneKeyCurveEdit &edit);
 
 enum class ControllerKind { Missing = 0, Bone, Controller };
 const char *controller_kind_name(ControllerKind kind);
@@ -112,7 +112,7 @@ struct ControllerEditOutcome {
 
 // 按名字写一帧的值：骨型走骨键（与 motion_set_key 同一份写入），非骨写它自己的轨道；
 // 动作里没有这个名字时按名拒绝——这个写入者从不新建控制器轨道。
-ControllerEditOutcome set_controller_value(InteractionContext &ctx, const std::string &name, FrameIndex frame,
+ControllerEditOutcome set_controller_value(WritingContext &ctx, const std::string &name, FrameIndex frame,
                                            bool has_position, const Vec3 &position, bool has_rotation,
                                            const Vec4 &rotation);
 
@@ -177,7 +177,7 @@ struct IkSwitchEditOutcome {
 
 // 写 Motion::ik_tracks 的唯一入口：值按「帧 + 骨 + 开关」落下去。不新建不是 IK 的骨的轨道。
 // 帧只拒负帧与超过荒唐值上界的帧：末尾是派生量，写回之后由会话重算。
-IkSwitchEditOutcome set_ik_switch(InteractionContext &ctx, const std::string &bone, FrameIndex frame, bool enabled);
+IkSwitchEditOutcome set_ik_switch(WritingContext &ctx, const std::string &bone, FrameIndex frame, bool enabled);
 
 // 折叠折掉一条 IK 时写哪几笔，只有这一份：折叠那一帧关掉、区间之后（下一帧）那一帧按源动作恢复。
 // 源动作在折叠帧上已经关着时什么也不写（消费者本来就不在那里解这条链）。

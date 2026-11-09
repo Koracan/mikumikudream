@@ -796,9 +796,9 @@ std::vector<Operator> interface_input_operators() {
         [the_name = std::string(kViewMouseOperatorName)](const Params &values, const ReadingContext &context) {
             return the_viewport_input_refusal(the_name, values);
         },
-        [the_name = std::string(kViewMouseOperatorName)](const Params &values, InteractionContext &context) {
+        [the_name = std::string(kViewMouseOperatorName)](const Params &values, WritingContext &context) {
             return run_the_view_mouse(*the_window_of_this_call(), the_session_of(context), values, the_name,
-                                      context.viewport);
+                                      context.read.viewport);
         }));
     ops.push_back(make_a_window_operator(
         kGizmoMouseOperatorName, kWritesBoth,
@@ -815,9 +815,9 @@ std::vector<Operator> interface_input_operators() {
         [the_name = std::string(kGizmoMouseOperatorName)](const Params &values, const ReadingContext &context) {
             return the_viewport_input_refusal(the_name, values);
         },
-        [the_name = std::string(kGizmoMouseOperatorName)](const Params &values, InteractionContext &context) {
+        [the_name = std::string(kGizmoMouseOperatorName)](const Params &values, WritingContext &context) {
             return run_the_gizmo_mouse(*the_window_of_this_call(), the_session_of(context), values, the_name,
-                                       context.viewport);
+                                       context.read.viewport);
         }));
     ops.push_back(make_a_window_operator(
         kViewportKeyOperatorName, kWritesBoth,
@@ -828,7 +828,7 @@ std::vector<Operator> interface_input_operators() {
         [the_name = std::string(kViewportKeyOperatorName)](const Params &values, const ReadingContext &context) {
             return the_viewport_input_refusal(the_name, values);
         },
-        [the_name = std::string(kViewportKeyOperatorName)](const Params &values, InteractionContext &context) {
+        [the_name = std::string(kViewportKeyOperatorName)](const Params &values, WritingContext &context) {
             return run_the_viewport_key(*the_window_of_this_call(), the_session_of(context), values, the_name);
         }));
     ops.push_back(make_a_window_operator(
@@ -842,8 +842,9 @@ std::vector<Operator> interface_input_operators() {
         [the_name = std::string(kTriggerActionOperatorName)](const Params &values, const ReadingContext &context) {
             return the_input_refusal(the_name, values);
         },
-        [the_name = std::string(kTriggerActionOperatorName)](const Params &values, InteractionContext &context) {
-            return the_window_of_this_call()->press_a_menu_row(the_name, param_text(values, "action"), context.surface);
+        [the_name = std::string(kTriggerActionOperatorName)](const Params &values, WritingContext &context) {
+            return the_window_of_this_call()->press_a_menu_row(the_name, param_text(values, "action"),
+                                                               context.read.surface);
         }));
     ops.push_back(make_a_window_operator(
         kStructureRowOperatorName, kWritesTheView,
@@ -863,9 +864,9 @@ std::vector<Operator> interface_input_operators() {
         [the_name = std::string(kStructureRowOperatorName)](const Params &values, const ReadingContext &context) {
             return the_input_refusal(the_name, values);
         },
-        [the_name = std::string(kStructureRowOperatorName)](const Params &values, InteractionContext &context) {
+        [the_name = std::string(kStructureRowOperatorName)](const Params &values, WritingContext &context) {
             return run_the_structure_row(*the_window_of_this_call(), the_session_of(context), values, the_name,
-                                         context.surface);
+                                         context.read.surface);
         }));
     ops.push_back(make_a_window_operator(
         kStructureMenuOperatorName, kWritesNothing,
@@ -886,9 +887,9 @@ std::vector<Operator> interface_input_operators() {
             const std::string bad = the_structure_menu_refusal(the_name, values);
             return bad.empty() ? the_input_refusal(the_name, values) : bad;
         },
-        [the_name = std::string(kStructureMenuOperatorName)](const Params &values, InteractionContext &context) {
+        [the_name = std::string(kStructureMenuOperatorName)](const Params &values, WritingContext &context) {
             return run_the_structure_menu(*the_window_of_this_call(), the_session_of(context), values, the_name,
-                                          context.surface);
+                                          context.read.surface);
         }));
     ops.push_back(make_a_window_reading(
         kStructureKeyOperatorName, kWritesNothing,
@@ -899,7 +900,7 @@ std::vector<Operator> interface_input_operators() {
         [the_name = std::string(kStructureKeyOperatorName)](const Params &values, const ReadingContext &context) {
             return the_input_refusal(the_name, values);
         },
-        [the_name = std::string(kStructureKeyOperatorName)](const Params &values, ReadingContext &context) {
+        [the_name = std::string(kStructureKeyOperatorName)](const Params &values, const ReadingContext &context) {
             return run_the_structure_key(*the_window_of_this_call(), values, the_name, context.surface);
         },
         OperatorVisibility::Internal));
@@ -917,7 +918,7 @@ std::vector<Operator> interface_input_operators() {
         [the_name = std::string(kStructureDisplayOperatorName)](const Params &values, const ReadingContext &context) {
             return the_input_refusal(the_name, values);
         },
-        [the_name = std::string(kStructureDisplayOperatorName)](const Params &values, ReadingContext &context) {
+        [the_name = std::string(kStructureDisplayOperatorName)](const Params &values, const ReadingContext &context) {
             return run_the_structure_display(*the_window_of_this_call(), values, the_name, context.surface);
         },
         OperatorVisibility::Internal));
@@ -944,7 +945,7 @@ std::vector<Operator> interface_input_operators() {
         [the_name = std::string(kPropertiesFieldOperatorName)](const Params &values, const ReadingContext &context) {
             return the_input_refusal(the_name, values);
         },
-        [the_name = std::string(kPropertiesFieldOperatorName)](const Params &values, InteractionContext &context) {
+        [the_name = std::string(kPropertiesFieldOperatorName)](const Params &values, WritingContext &context) {
             return run_the_properties_field(*the_window_of_this_call(), the_session_of(context), values, the_name);
         }));
     ops.push_back(make_a_window_operator(
@@ -960,7 +961,7 @@ std::vector<Operator> interface_input_operators() {
         [the_name = std::string(kWindowKeyOperatorName)](const Params &values, const ReadingContext &context) {
             return the_input_refusal(the_name, values);
         },
-        [the_name = std::string(kWindowKeyOperatorName)](const Params &values, InteractionContext &context) {
+        [the_name = std::string(kWindowKeyOperatorName)](const Params &values, WritingContext &context) {
             return run_the_window_key(*the_window_of_this_call(), the_session_of(context), values, the_name);
         }));
     ops.push_back(make_a_window_reading(
@@ -976,7 +977,7 @@ std::vector<Operator> interface_input_operators() {
         [the_name = std::string(kWindowFocusOperatorName)](const Params &values, const ReadingContext &context) {
             return the_input_refusal(the_name, values);
         },
-        [the_name = std::string(kWindowFocusOperatorName)](const Params &values, ReadingContext &context) {
+        [the_name = std::string(kWindowFocusOperatorName)](const Params &values, const ReadingContext &context) {
             return run_the_window_focus(*the_window_of_this_call(), values, the_name);
         },
         OperatorVisibility::Internal));
@@ -996,9 +997,9 @@ std::vector<Operator> interface_input_operators() {
         [the_name = std::string(kTimeCellOperatorName)](const Params &values, const ReadingContext &context) {
             return the_input_refusal(the_name, values);
         },
-        [the_name = std::string(kTimeCellOperatorName)](const Params &values, InteractionContext &context) {
+        [the_name = std::string(kTimeCellOperatorName)](const Params &values, WritingContext &context) {
             return run_the_time_cell(*the_window_of_this_call(), the_session_of(context), values, the_name,
-                                     context.surface);
+                                     context.read.surface);
         }));
     ops.push_back(make_a_window_operator(
         kTimeKeyOperatorName, kWritesNothing,
@@ -1011,9 +1012,9 @@ std::vector<Operator> interface_input_operators() {
         [the_name = std::string(kTimeKeyOperatorName)](const Params &values, const ReadingContext &context) {
             return the_input_refusal(the_name, values);
         },
-        [the_name = std::string(kTimeKeyOperatorName)](const Params &values, InteractionContext &context) {
+        [the_name = std::string(kTimeKeyOperatorName)](const Params &values, WritingContext &context) {
             return run_the_time_key(*the_window_of_this_call(), the_session_of(context), values, the_name,
-                                    context.surface);
+                                    context.read.surface);
         }));
     ops.push_back(make_a_window_operator(
         kTimeFrameOperatorName, kWritesTheView,
@@ -1025,9 +1026,9 @@ std::vector<Operator> interface_input_operators() {
         [the_name = std::string(kTimeFrameOperatorName)](const Params &values, const ReadingContext &context) {
             return the_input_refusal(the_name, values);
         },
-        [the_name = std::string(kTimeFrameOperatorName)](const Params &values, InteractionContext &context) {
+        [the_name = std::string(kTimeFrameOperatorName)](const Params &values, WritingContext &context) {
             return run_the_time_frame(*the_window_of_this_call(), the_session_of(context), values, the_name,
-                                      context.surface);
+                                      context.read.surface);
         }));
     ops.push_back(make_a_window_reading(
         kTimeDisplayOperatorName, kWritesNothing,
@@ -1049,7 +1050,7 @@ std::vector<Operator> interface_input_operators() {
         [the_name = std::string(kTimeDisplayOperatorName)](const Params &values, const ReadingContext &context) {
             return the_input_refusal(the_name, values);
         },
-        [the_name = std::string(kTimeDisplayOperatorName)](const Params &values, ReadingContext &context) {
+        [the_name = std::string(kTimeDisplayOperatorName)](const Params &values, const ReadingContext &context) {
             return run_the_time_display(*the_window_of_this_call(), values, the_name, context.surface);
         },
         OperatorVisibility::Internal));
@@ -1070,7 +1071,7 @@ std::vector<Operator> interface_input_operators() {
         [the_name = std::string(kDividerOperatorName)](const Params &values, const ReadingContext &context) {
             return the_input_refusal(the_name, values);
         },
-        [the_name = std::string(kDividerOperatorName)](const Params &values, ReadingContext &context) {
+        [the_name = std::string(kDividerOperatorName)](const Params &values, const ReadingContext &context) {
             return run_the_divider(*the_window_of_this_call(), values, the_name, context.surface);
         },
         OperatorVisibility::Internal));

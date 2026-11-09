@@ -363,9 +363,9 @@ PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
 
     OperatorResult result;
     std::string problem;
-    SessionAccess *access = OperatorDoor::instance().the_access_of_this_script();
+    SessionLender *access = OperatorDoor::instance().the_lender_of_this_script();
     const CallStatus status =
-        OperatorDoor::instance().call(name, params, result, access->borrow_interaction_context(name), &problem);
+        OperatorDoor::instance().call(name, params, result, access->borrow_writing_context(name), &problem);
     switch (status) {
     case CallStatus::UnknownOperator:
         raise_refusal(g_unknown_operator_error, name, result);

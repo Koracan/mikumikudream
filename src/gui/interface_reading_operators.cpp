@@ -32,8 +32,8 @@ namespace mmdm {
 namespace gui {
 
 //  借条上那一份会话：界面层这组算子的实现从借条拿到它，口之外没有第二个地方把那个引用交出来。
-session::AppSession &the_session_of(InteractionContext &ticket) {
-    return static_cast<session::AppSession &>(ticket.writable_session);
+session::AppSession &the_session_of(WritingContext &ticket) {
+    return static_cast<session::AppSession &>(ticket.session);
 }
 
 //  只读借条交出的会话：读得出来，写不出去（它上面没有可写的那一份）。
@@ -81,29 +81,30 @@ OperatorResult the_refusal(const std::string &surface, const std::string &why) {
     return out;
 }
 
-OperatorResult the_bone_pixel(const Params &params, InteractionContext &ctx) {
+OperatorResult the_bone_pixel(const Params &params, WritingContext &ctx) {
     OperatorResult out;
     MainWindow *window = the_window_of_this_call();
     if (window == nullptr) {
-        return the_refusal(ctx.surface, missing_window_reason(kPixelOfOperatorName));
+        return the_refusal(ctx.read.surface, missing_window_reason(kPixelOfOperatorName));
     }
     //  投影把世界推到这一帧并记下这一对像素，所以这一条拿的是带写那一半的借条。
     session::AppSession &session = the_session_of(ctx);
     int bone = -1;
     const std::string problem = param_integer(params, kPixelOfOperatorName, "bone", &bone);
     if (!problem.empty())
-        return the_refusal(ctx.surface, problem);
+        return the_refusal(ctx.read.surface, problem);
     const session::GizmoSession::BonePixelProjection projection =
-        session.gizmo().project_bone_pixel(*ctx.gesture, bone, ctx.viewport);
+        session.gizmo().project_bone_pixel(*ctx.read.gesture, bone, ctx.read.viewport);
     //  探针两条输入要印同一行 [PIXEL-OF]：那一行读的是"这一次算出来的那份投影"，两条路都从这一处取。
     window->remember_the_bone_pixel(projection);
     if (!projection.ok) {
-        return the_refusal(ctx.surface, std::string(kPixelOfOperatorName) + ": refusing: bone " + std::to_string(bone) +
-                                            " cannot be projected: " + projection.error + "; nothing was read");
+        return the_refusal(ctx.read.surface, std::string(kPixelOfOperatorName) + ": refusing: bone " +
+                                                 std::to_string(bone) + " cannot be projected: " + projection.error +
+                                                 "; nothing was read");
     }
     //   两格一对地写出来（世界坐标与像素各一对），一处口误只错一格。
     out.ok = true;
-    out.data_json = std::string("{\"surface\":") + json::quote(ctx.surface) +
+    out.data_json = std::string("{\"surface\":") + json::quote(ctx.read.surface) +
                     ",\"has_window\":true,\"bone\":" + json::integer(projection.bone) +
                     ",\"bone_name\":" + json::quote(projection.bone_name) +
                     ",\"frame\":" + json::integer(projection.frame) + ",\"width\":" + json::integer(projection.width) +
@@ -128,7 +129,7 @@ OperatorResult the_bone_pixel(const Params &params, InteractionContext &ctx) {
 
 //  相机图形那一条读数：画不画、选中没有、这一帧的注视点落在哪个像素、那个圆点画多大。画它、点它与读它
 //  读的是同两条事实（session/selection.h 的投影与 session/bone_overlay.h 的尺寸声明）。
-OperatorResult the_camera_gizmo(const Params &params, ReadingContext &ctx) {
+OperatorResult the_camera_gizmo(const Params &params, const ReadingContext &ctx) {
     (void)params; // 这条读数没有参数：它答的是这一扇窗口此刻的视口与场景相机。
     OperatorResult out;
     const ReadingContext *session_context = &ctx;
@@ -195,7 +196,7 @@ std::string the_empty_ledger_is_not_green(const std::string &platform) {
            " real ledger on a real display; nothing was read";
 }
 
-OperatorResult the_upload_ledger(const Params &params, ReadingContext &ctx) {
+OperatorResult the_upload_ledger(const Params &params, const ReadingContext &ctx) {
     (void)params; // 这条读数没有参数：它答的是这一扇窗口自己的那一份上传账。
     OperatorResult out;
     MainWindow *window = the_window_of_this_call();
@@ -326,7 +327,7 @@ std::string the_widgets_standing(const MainWindow &window) {
 
 //  这一条读数只答控件：画面那几格（那一批的身份、摘要、相机、两块像素）由 beat_viewport 与视口账本答，
 //  这条答案里一个都不放。它既不取画面、也不踢拍：读控件不该让世界往前走。
-OperatorResult the_live_widgets(const Params &params, ReadingContext &ctx) {
+OperatorResult the_live_widgets(const Params &params, const ReadingContext &ctx) {
     (void)params; // 这条读数没有参数：它答的是这一份控件树此刻的读数。
     OperatorResult out;
     MainWindow *window = the_window_of_this_call();
@@ -346,7 +347,7 @@ OperatorResult the_live_widgets(const Params &params, ReadingContext &ctx) {
 }
 
 //  刷新控件那条算子：与最外层作用域收尾那一次是同一个函数。它不碰画面，也不踢拍。
-OperatorResult the_refreshed_widgets(const Params &params, ReadingContext &ctx) {
+OperatorResult the_refreshed_widgets(const Params &params, const ReadingContext &ctx) {
     (void)params; // 这条算子没有参数：它把这一扇窗口的控件收敛到会话此刻的样子。
     OperatorResult out;
     MainWindow *window = the_window_of_this_call();
@@ -365,7 +366,7 @@ OperatorResult the_refreshed_widgets(const Params &params, ReadingContext &ctx) 
     return out;
 }
 
-OperatorResult the_structure_view(const Params &params, ReadingContext &ctx) {
+OperatorResult the_structure_view(const Params &params, const ReadingContext &ctx) {
     (void)params;
     MainWindow *window = the_window_of_this_call();
     if (window == nullptr) {
@@ -404,7 +405,7 @@ OperatorResult the_structure_view(const Params &params, ReadingContext &ctx) {
 
 //  键位表自己那条读数：表里每一行，与菜单项此刻真的带着的那个组合并排放出来。
 //  两处读同一份表，所以这一条同时说明"表说要按什么"与"菜单上写着什么"。
-OperatorResult the_keymap(const Params &params, ReadingContext &ctx) {
+OperatorResult the_keymap(const Params &params, const ReadingContext &ctx) {
     (void)params;
     MainWindow *window = the_window_of_this_call();
     if (window == nullptr)
@@ -455,7 +456,7 @@ OperatorResult the_keymap(const Params &params, ReadingContext &ctx) {
     return out;
 }
 
-OperatorResult the_time_view(const Params &params, ReadingContext &ctx) {
+OperatorResult the_time_view(const Params &params, const ReadingContext &ctx) {
     (void)params;
     MainWindow *window = the_window_of_this_call();
     const session::AppSession &session = the_session_this_call_reads(ctx);
@@ -548,7 +549,7 @@ namespace {
 
 //  这三格读的都是会话自己那一格：写它们的算子（render_display、switch_panel、play_pause）写的就是这一格，
 //  窗口手上没有第二份可读的镜像。
-OperatorResult the_display_switches(const Params &params, ReadingContext &ctx) {
+OperatorResult the_display_switches(const Params &params, const ReadingContext &ctx) {
     (void)params;
     OperatorResult out;
     out.ok = true;
@@ -559,7 +560,7 @@ OperatorResult the_display_switches(const Params &params, ReadingContext &ctx) {
     return out;
 }
 
-OperatorResult the_panel_switches(const Params &params, ReadingContext &ctx) {
+OperatorResult the_panel_switches(const Params &params, const ReadingContext &ctx) {
     (void)params;
     OperatorResult out;
     out.ok = true;
@@ -570,7 +571,7 @@ OperatorResult the_panel_switches(const Params &params, ReadingContext &ctx) {
     return out;
 }
 
-OperatorResult the_playback(const Params &params, ReadingContext &ctx) {
+OperatorResult the_playback(const Params &params, const ReadingContext &ctx) {
     (void)params;
     OperatorResult out;
     out.ok = true;
@@ -653,7 +654,7 @@ CapabilityCellFacts the_facts_of_one_cell(const CapabilityRow &cell, const MainW
     return facts;
 }
 
-OperatorResult the_capability_table(const Params &params, ReadingContext &ctx) {
+OperatorResult the_capability_table(const Params &params, const ReadingContext &ctx) {
     (void)params; // 这条读数没有参数：它答的是这一份声明与这一扇窗口对得上多少。
     MainWindow *window = the_window_of_this_call();
     if (window == nullptr)
@@ -714,7 +715,7 @@ OperatorResult the_capability_table(const Params &params, ReadingContext &ctx) {
 }
 
 Operator make_the_reading(const char *name, Writes writes, const char *summary, std::vector<OperatorParam> params,
-                          std::function<OperatorResult(const Params &, ReadingContext &)> answer,
+                          std::function<OperatorResult(const Params &, const ReadingContext &)> answer,
                           AnswerShape shape = AnswerShape::Text) {
     Operator op{name, {shape, OperatorVisibility::Internal, writes}};
     op.summary = summary;
@@ -726,7 +727,7 @@ Operator make_the_reading(const char *name, Writes writes, const char *summary, 
 //  推世界的那两条（beat_viewport 与 pixel_of）：它们的实现收可写的那一份，因为推世界要借一张可写的会话。
 Operator make_the_writing_reading(const char *name, Writes writes, const char *summary,
                                   std::vector<OperatorParam> params,
-                                  std::function<OperatorResult(const Params &, InteractionContext &)> answer) {
+                                  std::function<OperatorResult(const Params &, WritingContext &)> answer) {
     Operator op{name, {AnswerShape::Text, OperatorVisibility::Internal, writes}};
     op.summary = summary;
     op.params = std::move(params);
@@ -791,12 +792,12 @@ std::vector<Operator> interface_reading_operators() {
             " assembly's) and the beat's own cells (the hand-overs the beat made, the ones a resize made, and the"
             " clock's two numbers); 'it has not caught up' is that value, not a timeout",
             {},
-            [](const Params &, InteractionContext &context) {
+            [](const Params &, WritingContext &context) {
                 MainWindow *window = the_window_of_this_call();
                 if (window == nullptr)
-                    return the_refusal(context.surface, missing_window_reason(kBeatViewportOperatorName));
+                    return the_refusal(context.read.surface, missing_window_reason(kBeatViewportOperatorName));
                 return run_the_beat_viewport(*window, the_session_of(context), kBeatViewportOperatorName,
-                                             context.surface);
+                                             context.read.surface);
             }),
         make_the_reading(kRefreshWidgetsOperatorName, kWritesNothing,
                          "refresh this window's own cells (title, status line, menu ticks, view flags, progress"

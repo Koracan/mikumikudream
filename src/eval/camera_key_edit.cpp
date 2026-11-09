@@ -48,7 +48,7 @@ OperatorResult fail(const std::string &message) {
     return result;
 }
 
-OperatorResult run_camera_delete_invoke(const Params &params, InteractionContext &ctx) {
+OperatorResult run_camera_delete_invoke(const Params &params, WritingContext &ctx) {
     const std::string op = kCameraKeyDeleteOperatorName;
     OperatorResult result;
     int frame = 0;
@@ -64,13 +64,13 @@ OperatorResult run_camera_delete_invoke(const Params &params, InteractionContext
     if (!outcome.note.empty())
         result.log.push_back(log_line(LogLevel::Info, outcome.note));
     result.log.push_back(log_line(LogLevel::Ok, op + " (interactive entry)"));
-    ctx.writable_session.note_what_this_call_did(op, result);
+    ctx.session.note_what_this_call_did(op, result);
     return result;
 }
 
 }
 
-EditOutcome apply_camera_key_delete(InteractionContext &ctx, FrameIndex frame) {
+EditOutcome apply_camera_key_delete(WritingContext &ctx, FrameIndex frame) {
     EditOutcome out;
     const std::string op = kCameraKeyDeleteOperatorName;
     const auto refuse = [&](const std::string &text) {
@@ -80,15 +80,16 @@ EditOutcome apply_camera_key_delete(InteractionContext &ctx, FrameIndex frame) {
         out.message = text;
         return out;
     };
-    if (ctx.edit == nullptr) {
-        return refuse(op + ": the interactive context carries no edit data (ctx.edit == nullptr), so there is nothing"
-                           " to delete -- refusing instead of exiting 0 on a deletion that never happened");
+    if (ctx.read.edit == nullptr) {
+        return refuse(op +
+                      ": the interactive context carries no edit data (ctx.read.edit == nullptr), so there is nothing"
+                      " to delete -- refusing instead of exiting 0 on a deletion that never happened");
     }
     if (frame < 0) {
         return refuse(op + ": frame " + std::to_string(frame) +
                       " is negative: the camera track has no position below zero -- nothing was written");
     }
-    const PersistentVector<CameraKeyframe> &track = ctx.edit->camera_keys();
+    const PersistentVector<CameraKeyframe> &track = ctx.read.edit->camera_keys();
     std::size_t at = 0;
     {
         const std::vector<CameraKeyframe> rows = track.to_a_sequence();
@@ -121,16 +122,16 @@ EditOutcome apply_camera_key_delete(InteractionContext &ctx, FrameIndex frame) {
     write.has_key = false;
     std::string problem;
     std::size_t removed = 0;
-    EditData next = write_a_camera_key(*ctx.edit, write, &out.delta, &removed, &problem);
+    EditData next = write_a_camera_key(*ctx.read.edit, write, &out.delta, &removed, &problem);
     if (!problem.empty())
         return refuse(op + ": " + problem);
-    ctx.writable_session.take_the_edit(std::move(next), out.delta);
+    ctx.session.take_the_edit(std::move(next), out.delta);
     out.ok = true;
     out.changed = true;
     out.note = op + ": the session camera track lost its key at frame " + std::to_string(frame) + " (it stood at" +
                " index " + std::to_string(out.delta.camera.index) + " and carried " +
                camera_key_text(out.delta.camera.before) + "); the track now holds " +
-               std::to_string(ctx.edit->camera_keys().size()) + " key(s)";
+               std::to_string(ctx.read.edit->camera_keys().size()) + " key(s)";
     return out;
 }
 
@@ -145,7 +146,7 @@ Operator make_motion_delete_camera_key_operator() {
          "", ParamType::Integer},
     };
     op.set_the_implementation(
-        [](const Params &params, InteractionContext &ctx) { return run_camera_delete_invoke(params, ctx); });
+        [](const Params &params, WritingContext &ctx) { return run_camera_delete_invoke(params, ctx); });
     return op;
 }
 

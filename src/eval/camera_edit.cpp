@@ -78,7 +78,7 @@ std::string camera_key_text(const CameraKeyframe &key) {
     return buffer;
 }
 
-EditOutcome apply_camera_key_edit(InteractionContext &ctx, const CameraKeyEdit &edit) {
+EditOutcome apply_camera_key_edit(WritingContext &ctx, const CameraKeyEdit &edit) {
     EditOutcome out;
     const auto refuse = [&out](const std::string &text) {
         out.ok = false;
@@ -87,9 +87,9 @@ EditOutcome apply_camera_key_edit(InteractionContext &ctx, const CameraKeyEdit &
         out.message = text;
         return out;
     };
-    if (ctx.edit == nullptr)
+    if (ctx.read.edit == nullptr)
         return refuse(std::string(kCameraSetKeyOperatorName) +
-                      ": the interactive context carries no edit data (ctx.edit == nullptr), so there is no camera"
+                      ": the interactive context carries no edit data (ctx.read.edit == nullptr), so there is no camera"
                       " track to write -- refusing instead of exiting 0 on an edit that never happened");
     if (edit.frame < 0 || edit.frame > kAbsurdFrame)
         return refuse(std::string(kCameraSetKeyOperatorName) + ": frame " + std::to_string(edit.frame) +
@@ -102,7 +102,7 @@ EditOutcome apply_camera_key_edit(InteractionContext &ctx, const CameraKeyEdit &
                       ": one of the six numbers is not a finite number: a camera key with a NaN in it would make"
                       " every frame it drives unrenderable, so nothing was written");
 
-    const PersistentVector<CameraKeyframe> &keys = ctx.edit->camera_keys();
+    const PersistentVector<CameraKeyframe> &keys = ctx.read.edit->camera_keys();
     std::size_t at = 0;
     {
         const std::vector<CameraKeyframe> rows = keys.to_a_sequence();
@@ -154,10 +154,10 @@ EditOutcome apply_camera_key_edit(InteractionContext &ctx, const CameraKeyEdit &
     write.key = written;
     std::string problem;
     std::size_t removed = 0;
-    EditData next = write_a_camera_key(*ctx.edit, write, &out.delta, &removed, &problem);
+    EditData next = write_a_camera_key(*ctx.read.edit, write, &out.delta, &removed, &problem);
     if (!problem.empty())
         return refuse(std::string(kCameraSetKeyOperatorName) + ": " + problem);
-    ctx.writable_session.take_the_edit(std::move(next), out.delta);
+    ctx.session.take_the_edit(std::move(next), out.delta);
     out.ok = true;
     out.changed = true;
     out.note = std::string(kCameraSetKeyOperatorName) + ": frame " + std::to_string(edit.frame) + " " +
@@ -226,7 +226,7 @@ OperatorResult refused(const std::string &message) {
     return result;
 }
 
-OperatorResult run_camera_set_key(const Params &params, InteractionContext &ctx) {
+OperatorResult run_camera_set_key(const Params &params, WritingContext &ctx) {
     OperatorResult result;
     CameraKeyEdit edit;
     std::string error;
@@ -240,7 +240,7 @@ OperatorResult run_camera_set_key(const Params &params, InteractionContext &ctx)
     else
         result.log.push_back(log_line(LogLevel::Info, outcome.note));
     result.log.push_back(log_line(LogLevel::Ok, std::string(kCameraSetKeyOperatorName) + " (interactive entry)"));
-    ctx.writable_session.note_what_this_call_did(kCameraSetKeyOperatorName, result);
+    ctx.session.note_what_this_call_did(kCameraSetKeyOperatorName, result);
     return result;
 }
 
@@ -284,7 +284,7 @@ Operator make_camera_set_key_operator() {
     };
     op.rules_of_the_call = flag_scope_error;
     op.set_the_implementation(
-        [](const Params &params, InteractionContext &ctx) { return run_camera_set_key(params, ctx); });
+        [](const Params &params, WritingContext &ctx) { return run_camera_set_key(params, ctx); });
     return op;
 }
 

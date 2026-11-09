@@ -80,15 +80,17 @@ ArmReading run_arm(const std::string &name, const std::string &preview, const st
         const int host = the_host_bone_of(*session.asset_of(0), &host_bodies);
         reading.host_bodies = host_bodies;
         if (host < 0) {
-            std::fprintf(stderr, "[FAIL] %s: this model has no bone with a rigid body on it, so there is no host"
-                                 " bone to edit\n", name.c_str());
+            std::fprintf(stderr,
+                         "[FAIL] %s: this model has no bone with a rigid body on it, so there is no host"
+                         " bone to edit\n",
+                         name.c_str());
             std::exit(2);
         }
         const mmdm::Quat turn = mmdm::quat_from_axis_angle(mmdm::Vec3{0.0f, 0.0f, 1.0f}, 0.35f);
-        mmdm::InteractionContext ctx(session);
-        ctx.edit = &session.edit();
-        ctx.assets = mmdm::session::model_assets_of(session.edit(), session.assets());
-        ctx.active_model = 0;
+        mmdm::WritingContext ctx(session);
+        ctx.read.edit = &session.edit();
+        ctx.read.assets = mmdm::session::model_assets_of(session.edit(), session.assets());
+        ctx.read.active_model = 0;
         mmdm::BoneKeyEdit key;
         key.model = 0;
         key.bone = session.asset_of(0)->skeleton.bones[static_cast<std::size_t>(host)].name;
@@ -103,8 +105,7 @@ ArmReading run_arm(const std::string &name, const std::string &preview, const st
         }
         session.refresh_after_edit(0);
     }
-    const mmdm::session::TimelineFrameSample &sample =
-        session.go_to(frame, session.the_start_point_of_the_preview());
+    const mmdm::session::TimelineFrameSample &sample = session.go_to(frame, session.the_start_point_of_the_preview());
     if (!session.last_error().empty()) {
         std::fprintf(stderr, "[FAIL] %s: the frame was not read again: %s\n", name.c_str(),
                      session.last_error().c_str());
@@ -154,8 +155,8 @@ int main(int argc, char **argv) {
     std::printf("INSTRUMENT version=1 lines=%zu cells=2\n", readings.size());
     for (const ArmReading &reading : readings) {
         std::printf("RERUN name=%s reason=%s rewinds=%lld beats=%lld world_frame=%lld host_bodies=%lld cells=6\n",
-                    reading.name.c_str(), reading.reason.c_str(), reading.rewinds, reading.beats,
-                    reading.world_frame, reading.host_bodies);
+                    reading.name.c_str(), reading.reason.c_str(), reading.rewinds, reading.beats, reading.world_frame,
+                    reading.host_bodies);
     }
     return 0;
 }

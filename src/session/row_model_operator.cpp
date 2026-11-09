@@ -18,7 +18,7 @@ OperatorAnswer the_answer_of(std::shared_ptr<const session::RowModel> model) {
     return OperatorAnswer::of_row_model(model, [model]() { return row_model_json(*model); });
 }
 
-OperatorResult run_the_row_model(const Params &params, ReadingContext &ctx) {
+OperatorResult run_the_row_model(const Params &params, const ReadingContext &ctx) {
     (void)params;
     const session::AppSession &session = static_cast<const session::AppSession &>(ctx.session);
     //  同一次会话里这一问与两块视图那一问是同一个键：第二次问命中会话手里那一份，不再拼一遍。
@@ -56,7 +56,8 @@ Operator make_row_model_operator() {
                  " model's rows carry its prefix (model:1/bone:3) while the first model's keep the spelling they"
                  " always had (bone:3). Rows are addressed by identity, not by visible position, and each morph row"
                  " answers, for its own kind, whether a weight on it changes the picture";
-    op.set_the_implementation([](const Params &params, ReadingContext &ctx) { return run_the_row_model(params, ctx); });
+    op.set_the_implementation(
+        [](const Params &params, const ReadingContext &ctx) { return run_the_row_model(params, ctx); });
     return op;
 }
 

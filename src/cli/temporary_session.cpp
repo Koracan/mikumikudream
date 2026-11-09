@@ -6,7 +6,7 @@
 
 #include "cli/embedded_python.h"
 #include "cli/session_host.h"
-#include "control/host_session_access.h"
+#include "control/host_session_lender.h"
 #include "operators/registry.h"
 #include "session/app_session.h"
 
@@ -42,7 +42,7 @@ int run_a_script_in_a_temporary_session(const std::vector<std::string> &args) {
     session::AppSession session(derived);
     //   这一跑自己的手势现场：临时会话没有窗口，它就是这一段脚本的调用者。
     session::GizmoGesture gesture;
-    HostSessionAccess access(session, std::string(kTemporarySessionSurface), gesture);
+    HostSessionLender access(session, std::string(kTemporarySessionSurface), gesture);
     access.the_canvas_is(kCanvasWidth, kCanvasHeight);
     //  一次脚本运行是一个最外层作用域，开它的是持有这一份会话的这一跑；这一段跑在哪一份绑定上也由这里说。
     const mmdm::OperatorDoor::ScriptScope the_scope(session, access);

@@ -194,8 +194,8 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
     }
 
     const Identity edit_before = session.edit_identity();
-    InteractionContext ctx(session);
-    ctx.active_model = request.model;
+    WritingContext ctx(session);
+    ctx.read.active_model = request.model;
     borrow_session_for_operator(outcome.operator_name, session, ctx);
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
@@ -233,10 +233,10 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
     params["frame"] = std::to_string(restore.frame);
 
     const Identity edit_before = session.edit_identity();
-    InteractionContext ctx(session);
-    ctx.active_model = restore.model;
+    WritingContext ctx(session);
+    ctx.read.active_model = restore.model;
     borrow_session_for_operator(outcome.operator_name, session, ctx);
-    ctx.restore = &restore;
+    ctx.read.restore = &restore;
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
 
@@ -274,8 +274,8 @@ EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRe
     params["weight"] = float_text(request.weight);
 
     const Identity edit_before = session.edit_identity();
-    InteractionContext ctx(session);
-    ctx.active_model = request.model;
+    WritingContext ctx(session);
+    ctx.read.active_model = request.model;
     borrow_session_for_operator(outcome.operator_name, session, ctx);
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
@@ -300,7 +300,7 @@ EditOutcome apply_camera_delete_request(TimelineSession &session, int frame) {
     params["frame"] = std::to_string(frame);
 
     const Identity edit_before = session.edit_identity();
-    InteractionContext ctx(session);
+    WritingContext ctx(session);
     borrow_session_for_operator(outcome.operator_name, session, ctx);
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
@@ -335,12 +335,12 @@ EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKey
     params["frame"] = std::to_string(restore.frame);
 
     const Identity edit_before = session.edit_identity();
-    InteractionContext ctx(session);
-    ctx.active_model = restore.model;
+    WritingContext ctx(session);
+    ctx.read.active_model = restore.model;
     borrow_session_for_operator(outcome.operator_name, session, ctx);
     //   A restore that is not an edit runs while its own entry is the one being undone: the door still lands the
     //   value, and the session must not record it as a new step.
-    ctx.morph_restore = &restore;
+    ctx.read.morph_restore = &restore;
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
     OperatorResult result;
@@ -368,7 +368,7 @@ EditOutcome apply_camera_key_request(TimelineSession &session, const CameraKeyRe
     params["perspective"] = request.perspective ? "on" : "off";
 
     const Identity edit_before = session.edit_identity();
-    InteractionContext ctx(session);
+    WritingContext ctx(session);
     borrow_session_for_operator(outcome.operator_name, session, ctx);
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
@@ -389,8 +389,8 @@ EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverReq
     outcome.attempted = true;
     outcome.operator_name = kTakeoverOperatorName;
     const Identity edit_before = session.edit_identity();
-    InteractionContext ctx(session);
-    ctx.active_model = request.model;
+    WritingContext ctx(session);
+    ctx.read.active_model = request.model;
     borrow_session_for_operator(outcome.operator_name, session, ctx);
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
@@ -407,7 +407,7 @@ EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverReq
     outcome.wrote_edit = outcome.ok && session.edit_identity() != edit_before;
     outcome.changed = outcome.wrote_edit;
     if (outcome.ok) {
-        const std::string text = session.ik_graph_text(ctx.active_model);
+        const std::string text = session.ik_graph_text(ctx.read.active_model);
         outcome.product_bytes = text.size();
         outcome.product_sha256 = sha256_of_text(text);
     }

@@ -17,12 +17,12 @@ class SessionHost;
 namespace gui {
 
 class MainWindow;
-class WindowSessionAccess;
+class WindowSessionLender;
 
 mmdm::ScriptReport run_builtin_script(const std::string &file_under_the_data_root, mmdm::SessionHost &host,
-                                      WindowSessionAccess &binding);
+                                      WindowSessionLender &binding);
 
-session::AppOutcome run_menu_action(mmdm::SessionHost &host, WindowSessionAccess &binding,
+session::AppOutcome run_menu_action(mmdm::SessionHost &host, WindowSessionLender &binding,
                                     const session::AppAction &row);
 
 struct AskedFile {
@@ -32,7 +32,7 @@ struct AskedFile {
     std::vector<std::string> notes;
 };
 
-session::AppOutcome run_the_operator_call(mmdm::SessionHost &host, WindowSessionAccess &binding,
+session::AppOutcome run_the_operator_call(mmdm::SessionHost &host, WindowSessionLender &binding,
                                           const std::string &name, const mmdm::Params &params,
                                           const std::string &action, const AskedFile *asked = nullptr,
                                           mmdm::CallStatus *status = nullptr);
@@ -46,11 +46,11 @@ bool the_row_is_checked(const session::AppState &state, const SwitchCells &displ
 bool the_row_can_act(const session::AppState &state, const session::AppAction &row);
 bool the_landing_is_there(const session::AppAction &row);
 
-class WindowSessionAccess final : public mmdm::SessionAccess {
+class WindowSessionLender final : public mmdm::SessionLender {
   public:
-    WindowSessionAccess(mmdm::SessionHost &host, std::string surface);
+    WindowSessionLender(mmdm::SessionHost &host, std::string surface);
 
-    mmdm::InteractionContext &borrow_interaction_context(const std::string &operator_name) override;
+    mmdm::WritingContext &borrow_writing_context(const std::string &operator_name) override;
     //  控制台借这一份 access 跑一段代码时，那段代码的前台名仍旧是"console"（跑的是控制台这个前台），
     //  跑完恢复成这一份本来的名字。
     void set_the_borrowed_surface(const std::string &surface) override;

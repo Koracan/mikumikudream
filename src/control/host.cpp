@@ -2,7 +2,7 @@
 
 #include "control/control_port.h"
 #include "control/control_port_declaration.h"
-#include "control/host_session_access.h"
+#include "control/host_session_lender.h"
 #include "session/offscreen_session.h"
 
 #include <utility>
@@ -16,10 +16,10 @@ SessionHost &SessionHost::the_one(mmdm::session::HostFacts session_facts) {
 
 SessionHost::SessionHost(mmdm::session::HostFacts session_facts)
     : session_(derived_, std::move(session_facts)),
-      session_access_(new HostSessionAccess(session_, std::string(kControlPortSurface), gesture_)),
+      session_lender_(new HostSessionLender(session_, std::string(kControlPortSurface), gesture_)),
       port_(new ControlPort()) {
     port_->use_the_session(session_);
-    port_->use_the_session_access(*session_access_);
+    port_->use_the_session_lender(*session_lender_);
 }
 
 SessionHost::~SessionHost() = default;
@@ -28,11 +28,10 @@ mmdm::session::AppSession &SessionHost::session() { return session_; }
 
 ControlPort &SessionHost::port() { return *port_; }
 
-mmdm::SessionAccess &SessionHost::session_access() { return *session_access_; }
+mmdm::SessionLender &SessionHost::session_lender() { return *session_lender_; }
 
-mmdm::InteractionContext &SessionHost::borrow_a_ticket(const std::string &operator_name, const std::string &surface) {
-    return session_.borrow_interaction_context(operator_name, session_access_->the_site_of_this_run(), surface,
-                                               gesture_);
+mmdm::WritingContext &SessionHost::borrow_a_ticket(const std::string &operator_name, const std::string &surface) {
+    return session_.borrow_writing_context(operator_name, session_lender_->the_site_of_this_run(), surface, gesture_);
 }
 
 mmdm::CallStatus SessionHost::call(const std::string &name, const mmdm::Params &params, mmdm::OperatorResult &out,
@@ -57,17 +56,17 @@ std::string SessionHost::let_go_of_the_offscreen_session() {
 }
 
 void SessionHost::attach_the_view(HostView *view) {
-    session_access_->attach_the_view(view);
+    session_lender_->attach_the_view(view);
     port_->attach_the_view(view);
 }
 
 void SessionHost::forget_the_view(HostView *view) {
-    if (session_access_->the_view() != view)
+    if (session_lender_->the_view() != view)
         return;
     attach_the_view(nullptr);
 }
 
-void SessionHost::the_canvas_is(int width, int height) { session_access_->the_canvas_is(width, height); }
+void SessionHost::the_canvas_is(int width, int height) { session_lender_->the_canvas_is(width, height); }
 
 mmdm::session::OffscreenSession *session::the_offscreen_session() {
     return SessionHost::the_one(mmdm::session::HostFacts()).offscreen();

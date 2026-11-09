@@ -239,17 +239,18 @@ struct OperatorResult {
 };
 
 struct ReadingContext;
-struct InteractionContext;
+struct WritingContext;
 struct Session;
 class OperatorDoor;
 
 //  借条的出借方：一次调用从这里借一张借条（口只认这一格）。借出去的那一份只在这一次调用里成立。
-class SessionAccess {
+class SessionLender {
   public:
-    virtual ~SessionAccess() = default;
+    virtual ~SessionLender() = default;
 
-    //  借条只能从会话借出来：借出那一方手上才有构造它的那一格，于是这一条一定带着会话。
-    virtual InteractionContext &borrow_interaction_context(const std::string &operator_name) = 0;
+    //  借条只能从会话借出来：借出那一方手上才有构造它的那一格，于是这一条一定带着会话。它借的是可写的那一份
+    //  ——不写输入的调用由注册处只把只读的那一半交给实现，与这一格借出什么无关。
+    virtual WritingContext &borrow_writing_context(const std::string &operator_name) = 0;
 
     //  借出去那一份 context 的前台名（"谁在问"那一格）。默认由借出的那一方自己定；控制台借外层
     //  那一份跑一段代码时临时改成"console"，跑完恢复 —— 只有那一段代码用得上这两格。
@@ -323,28 +324,29 @@ struct Operator {
     //  没有一条通往可写输入的路径，于是"在一次不写输入的调用里写输入"在赋这一格的时候就编译不过。
     //  收可写那一份的那一条由写门唯一落地。
     template <typename Implementation> void set_the_implementation(Implementation the_implementation) {
-        if constexpr (std::is_invocable_v<Implementation &, const Params &, ReadingContext &>) {
-            //  只读的那一条：口手上那一份从只读视图转过去（上转），不给它多一格。
-            a_writing_implementation_ = false;
-            implementation_ = [run = std::move(the_implementation)](const Params &params, InteractionContext &context) {
-                return run(params, context);
-            };
-        } else {
+        if constexpr (std::is_invocable_v<Implementation &, const Params &, WritingContext &>) {
+            //  会写的那一条：它自己说它要可写的那一份，于是它拿到的是整张借条。
             a_writing_implementation_ = true;
             implementation_ = std::move(the_implementation);
+        } else {
+            //  不写的那一条：注册处把只读的那一半递过去，它手上没有一条通往可写输入的路。
+            a_writing_implementation_ = false;
+            implementation_ = [run = std::move(the_implementation)](const Params &params, WritingContext &context) {
+                return run(params, context.read);
+            };
         }
     }
 
     bool has_an_invoke_answer() const { return static_cast<bool>(implementation_); }
     //  这一条实现收到的是哪一份：说的是实现被交到手上的那一种，不是声明那一格（那是 writes）。
-    //  窗口那一半看得出"这一次调用手里的东西可能变了"，靠的是这一格。
+    //  迁移期的一格，票 10 与事件上那一格一起删：窗口的跟上今天还靠它（见 the_catch_up_seam.cpp）。
     bool a_writing_implementation() const { return a_writing_implementation_; }
 
   private:
     //  执行它的只有口：声明谁都能写，能调用的只有这一处。
     friend class OperatorDoor;
 
-    std::function<OperatorResult(const Params &, InteractionContext &)> implementation_;
+    std::function<OperatorResult(const Params &, WritingContext &)> implementation_;
     bool a_writing_implementation_ = false;
 };
 
@@ -400,8 +402,8 @@ struct OperatorCallEvent {
     Params params;
     //  这一次调用声明的可写面：空集就是一份输入都不写。
     Writes writes;
-    //  这一次调用可能写过会话：声明说它写一份输入，或者跑的那一条实现收到的是可写的那一份（一条声明空集
-    //  的算子今天仍可能拿着它，那几行是还没搬完的）。它不是声明那一格，声明那一格是 writes。
+    //  迁移期的一格：这一条调用手里的那一份实现可能动过会话（声明写一份输入，或者实现收的是可写的那一半）。
+    //  窗口跟上那一条缝读它，票 10 与 Operator::a_writing_implementation 一起删。
     bool it_may_write = false;
     int depth = 0;
     CallStatus status = CallStatus::Ran;
@@ -439,7 +441,7 @@ class OperatorDoor {
     //  拿得到；一段跑里可以再套一段（控制台那一段跑在别人那一层里），放掉时回到外面那一份。
     class ScriptAccess {
       public:
-        explicit ScriptAccess(SessionAccess &access);
+        explicit ScriptAccess(SessionLender &lender);
         ~ScriptAccess();
         ScriptAccess(const ScriptAccess &) = delete;
         ScriptAccess &operator=(const ScriptAccess &) = delete;
@@ -448,7 +450,7 @@ class OperatorDoor {
     //  一段脚本也是一个最外层作用域（与一次调用同一格）：构造里开、析构里收，跑完仍旧收敛一次。
     class ScriptScope : public ScriptAccess {
       public:
-        ScriptScope(Session &session, SessionAccess &access);
+        ScriptScope(Session &session, SessionLender &lender);
         ~ScriptScope();
         ScriptScope(const ScriptScope &) = delete;
         ScriptScope &operator=(const ScriptScope &) = delete;
@@ -465,7 +467,7 @@ class OperatorDoor {
     //  这一次调用是谁在问：最近一层说得出的那条调用在借条上写的名字；没有作用域开着时是空的。
     const std::string &the_surface_of_this_call() const;
     //  这一段脚本跑在哪一份绑定上：这一段里叫名字的那一处从这里拿借条。
-    SessionAccess *the_access_of_this_script() const;
+    SessionLender *the_lender_of_this_script() const;
     //  这一次最外层作用域的号：会话记下它那两份记录属于哪一次调用时读的就是这一格（0 = 没有作用域开着）。
     long long the_scope_of_this_call() const { return depth_ > 0 ? the_scope_number_ : 0; }
 
@@ -475,7 +477,7 @@ class OperatorDoor {
     void note_the_one_of_this_call_is_taken();
 
     //  一次调用只有一条路：借了会话的那一条（借条只能从会话借出来，于是它一定在）。
-    CallStatus call(const std::string &name, const Params &params, OperatorResult &out, InteractionContext &context,
+    CallStatus call(const std::string &name, const Params &params, OperatorResult &out, WritingContext &context,
                     std::string *problem = nullptr);
 
   private:
@@ -483,8 +485,8 @@ class OperatorDoor {
     OperatorDoor(const OperatorDoor &) = delete;
     OperatorDoor &operator=(const OperatorDoor &) = delete;
 
-    CallStatus run_the_call(const std::string &name, const Params &params, OperatorResult &out,
-                            InteractionContext &context, const Operator *&the_operator);
+    CallStatus run_the_call(const std::string &name, const Params &params, OperatorResult &out, WritingContext &context,
+                            const Operator *&the_operator);
     void open_the_scope(Session &session, const std::string &surface, bool it_is_a_call);
     void shut_the_scope(bool tell_the_listeners);
     void say_the_call(const OperatorCallEvent &the_call);
@@ -498,7 +500,7 @@ class OperatorDoor {
     //  每一层作用域各自记下借条上写的名字（一段脚本那一层没有借条，是空的）。
     std::vector<std::string> surfaces_;
     //  这一段跑在哪一份绑定上，按开着的先后摞起来：最里面那一段是这一段脚本。
-    std::vector<SessionAccess *> accesses_;
+    std::vector<SessionLender *> lenders_;
     //  说给监听者的事情正跑到第几层（监听者里再进口的那一次摞在它上面）。
     int a_listener_is_running_ = 0;
     OperatorScopeReport the_scope_;

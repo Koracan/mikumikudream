@@ -7,7 +7,7 @@
 
 namespace mmdm {
 
-struct InteractionContext;
+struct WritingContext;
 struct ViewportSite;
 
 namespace session {

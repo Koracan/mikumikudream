@@ -224,7 +224,7 @@ session::AppOutcome refuse_the_click(const session::AppAction &row, const std::s
     return outcome;
 }
 
-session::AppOutcome run_the_operator_row(mmdm::SessionHost &host, WindowSessionAccess &binding,
+session::AppOutcome run_the_operator_row(mmdm::SessionHost &host, WindowSessionLender &binding,
                                          const session::AppAction &row) {
     const CollectedParams args = params_of_the_row(host, row);
     if (!args.ok) {
@@ -267,10 +267,10 @@ void fill_the_verdict_of_a_script(session::AppOutcome *outcome, const mmdm::Scri
     outcome->message = the_verdict_of_a_script(report);
 }
 
-session::AppOutcome run_the_script_row(mmdm::SessionHost &host, WindowSessionAccess &binding,
+session::AppOutcome run_the_script_row(mmdm::SessionHost &host, WindowSessionLender &binding,
                                        const session::AppAction &row) {
     //  这一段跑在脚本作用域里（一次调用开着）：它最内层那一条调用在会话上记下的那一份从借条给的会话读。
-    session::AppSession &session = the_session_of(binding.borrow_interaction_context(row.command));
+    session::AppSession &session = the_session_of(binding.borrow_writing_context(row.command));
     const long long carried_before = session.carried_evidence().generation;
     const mmdm::ScriptReport report = run_builtin_script(row.command, host, binding);
     session::AppOutcome outcome;
@@ -324,12 +324,12 @@ session::AppOutcome fold_the_answer(const std::string &command, const std::strin
     return outcome;
 }
 
-session::AppOutcome run_the_operator_call(mmdm::SessionHost &host, WindowSessionAccess &binding,
+session::AppOutcome run_the_operator_call(mmdm::SessionHost &host, WindowSessionLender &binding,
                                           const std::string &name, const mmdm::Params &params,
                                           const std::string &action, const AskedFile *asked,
                                           mmdm::CallStatus *status_out) {
     //  这一次调用的借条：它给出的会话只用在这一条调用上（借在调之前，读完它留下的账就放手）。
-    session::AppSession &session = the_session_of(binding.borrow_interaction_context(name));
+    session::AppSession &session = the_session_of(binding.borrow_writing_context(name));
     const std::size_t write_back_before = session.last_write_back().generation;
     const long long carried_before = session.carried_evidence().generation;
     mmdm::OperatorResult result;
@@ -428,7 +428,7 @@ bool the_landing_is_there(const session::AppAction &row) {
 }
 
 mmdm::ScriptReport run_builtin_script(const std::string &file_under_the_data_root, mmdm::SessionHost &host,
-                                      WindowSessionAccess &binding) {
+                                      WindowSessionLender &binding) {
     mmdm::ScriptReport report;
     if (!a_path_under_the_data_root(file_under_the_data_root)) {
         report.refused = true;
@@ -457,7 +457,7 @@ mmdm::ScriptReport run_builtin_script(const std::string &file_under_the_data_roo
     return report;
 }
 
-session::AppOutcome run_menu_action(mmdm::SessionHost &host, WindowSessionAccess &binding,
+session::AppOutcome run_menu_action(mmdm::SessionHost &host, WindowSessionLender &binding,
                                     const session::AppAction &row) {
     if (row.ticket != 0) {
         return refuse_the_click(row, gui::not_implemented_text(row));
@@ -478,20 +478,20 @@ session::AppOutcome run_menu_action(mmdm::SessionHost &host, WindowSessionAccess
     }
 }
 
-WindowSessionAccess::WindowSessionAccess(mmdm::SessionHost &host, std::string surface)
+WindowSessionLender::WindowSessionLender(mmdm::SessionHost &host, std::string surface)
     : host_(host), surface_(std::move(surface)), borrowed_surface_(surface_) {}
 
-mmdm::InteractionContext &WindowSessionAccess::borrow_interaction_context(const std::string &operator_name) {
+mmdm::WritingContext &WindowSessionLender::borrow_writing_context(const std::string &operator_name) {
     //  这一次调用的现场就是这扇窗口此刻画视口的那一对像素：借条构造那一处是它唯一的读者，
     //  于是没有谁再"调用前先同步一次尺寸"。借条本身由宿主借出、这一次调用结束就放掉。
     return host_.borrow_a_ticket(operator_name, borrowed_surface_);
 }
 
-void WindowSessionAccess::set_the_borrowed_surface(const std::string &surface) { borrowed_surface_ = surface; }
+void WindowSessionLender::set_the_borrowed_surface(const std::string &surface) { borrowed_surface_ = surface; }
 
-void WindowSessionAccess::restore_the_borrowed_surface() { borrowed_surface_ = surface_; }
+void WindowSessionLender::restore_the_borrowed_surface() { borrowed_surface_ = surface_; }
 
-mmdm::ScriptInterpreter &WindowSessionAccess::script_interpreter() {
+mmdm::ScriptInterpreter &WindowSessionLender::script_interpreter() {
     if (scripts_ == nullptr)
         scripts_ = std::make_unique<mmdm::ScriptInterpreter>();
     return *scripts_;

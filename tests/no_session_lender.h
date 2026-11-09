@@ -17,15 +17,15 @@ struct NoSession : mmdm::Session {
     void take_the_edit(mmdm::EditData, const mmdm::EditDelta &) override {}
 };
 
-class NoSessionAccess final : public mmdm::SessionAccess {
+class NoSessionLender final : public mmdm::SessionLender {
   public:
-    NoSessionAccess() : context_(session_) {}
+    NoSessionLender() : context_(session_) {}
 
-    mmdm::InteractionContext &borrow_interaction_context(const std::string &) override { return context_; }
+    mmdm::WritingContext &borrow_writing_context(const std::string &) override { return context_; }
 
   private:
     NoSession session_;
-    mmdm::InteractionContext context_;
+    mmdm::WritingContext context_;
 };
 
 }

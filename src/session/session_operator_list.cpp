@@ -1,9 +1,12 @@
 #include "session/operator_list.h"
 
 #include <string>
+#include <type_traits>
 #include <utility>
+#include <variant>
 
 #include "operators/interaction_context.h"
+#include "session/app_session.h"
 #include "session/reading_operators.h"
 #include "session/session_decls.h"
 
@@ -16,10 +19,6 @@ Operator make_derived_store_operator();
 Operator make_derived_store_budget_operator();
 Operator make_content_digest_operator();
 Operator make_row_model_operator();
-
-OperatorResult invoke_the_session_row(const SessionDecl &row, const Params &params, ReadingContext &ctx) {
-    return row.impl.run(ctx, params, ctx.surface);
-}
 
 std::function<std::string(const Params &, const ReadingContext &)> the_session_row_refusal(const SessionDecl &row) {
     return [&row](const Params &params, const ReadingContext &context) -> std::string {
@@ -37,14 +36,21 @@ Operator make_the_row_operator(const SessionDecl &row) {
     for (const SessionDeclParam &param : row.params) {
         op.params.push_back(OperatorParam{param.name, param.required, param.help, param.values, param.type});
     }
-    //   这一行的实现今天收哪一张借条：账本"今天带哪一半"那一列说它，不是 writes 这一列说它。
-    if (row.it_still_takes_the_writable_ticket) {
-        op.set_the_implementation(
-            [&row](const Params &params, InteractionContext &ctx) { return invoke_the_session_row(row, params, ctx); });
-    } else {
-        op.set_the_implementation(
-            [&row](const Params &params, ReadingContext &ctx) { return invoke_the_session_row(row, params, ctx); });
-    }
+    //   这一行的实现收哪一半，由它自己的类型说。会写的那一行在声明表这一处把会话那一份取出来（它是唯一知道
+    //   "可写的那一半就是这一份会话"的地方），不写的那一行拿到的是借条上那半只读的。
+    std::visit(
+        [&op](const auto &impl) {
+            using Impl = std::decay_t<decltype(impl)>;
+            if constexpr (std::is_same_v<Impl, SessionReadingImpl>) {
+                op.set_the_implementation(
+                    [&impl](const Params &params, const ReadingContext &read) { return impl.run(read, params); });
+            } else {
+                op.set_the_implementation([&impl](const Params &params, WritingContext &context) {
+                    return impl.run(static_cast<AppSession &>(context.session), context.read, params);
+                });
+            }
+        },
+        row.impl.run);
     return op;
 }
 
