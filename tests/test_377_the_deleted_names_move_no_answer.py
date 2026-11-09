@@ -5,7 +5,7 @@
 """产品不再读那几条注入：把它们的名字放进环境里，一扇窗口的答案一格都不动。
 
 一条窗口进程，五个调用（set_frame / add_model / open_motion / set_frame / select_bone），每一条之后点名一张
-画面（探针不踢拍：要画面的人在脚本里点名 flush），启动时环境里带着五条已经删掉的名字（同步那一半、0x0
+画面（探针不踢拍：要画面的人在脚本里点名 beat_viewport），启动时环境里带着五条已经删掉的名字（同步那一半、0x0
 视口、控件像素、没有模型时的空名字、关窗那一问）。判两件事：
 
 一、那几条名字在这一跑里什么都没动：每一步之后 [PROPS] / [TIME-VIEW] / [PIXELS] 那三格 matched 都是 1
@@ -53,11 +53,11 @@ DELETED_NAMES = {
     "MMDM_QUIT_PROMPT": "off",
 }
 
-THE_FLUSH = "mmdm.invoke_operator('flush')"
+THE_FLUSH = "mmdm.invoke_operator('beat_viewport')"
 
-#   这一跑的五条调用，与每一条之后点名的那一张画面：探针不踢拍，要画面的人在脚本里点名 flush，于是
-#   "这一步之后画面是这一步的样子"是一条写调用加一次 flush 之后的事。版式在那一次 flush 里头还会再排
-#   一轮：选骨把属性面板那一块换掉，控件那一对像素就在这一次 flush 里变宽，而这一次装配是照变宽之前那一
+#   这一跑的五条调用，与每一条之后点名的那一张画面：探针不踢拍，要画面的人在脚本里点名 beat_viewport，于是
+#   "这一步之后画面是这一步的样子"是一条写调用加一次 beat_viewport 之后的事。版式在那一次 beat_viewport 里头还会再排
+#   一轮：选骨把属性面板那一块换掉，控件那一对像素就在这一次 beat_viewport 里变宽，而这一次装配是照变宽之前那一
 #   对装的（matched=0 说的是这件事，不是控件与状态给了两个答案）。所以那一处点名两次：第一次排的是版式
 #   （AT["settle"]），第二次装的才是控件此刻那一对；判据只判第二次起的每一步。
 THE_CALLS = (
@@ -69,7 +69,7 @@ THE_CALLS = (
 )
 LAYOUT_SHIFTS = ("select_bone",)
 
-#   第一条 flush 点名的是开场那一张（空工程自己那一帧）：在那之前手里一张画面都还没有。
+#   第一条 beat_viewport 点名的是开场那一张（空工程自己那一帧）：在那之前手里一张画面都还没有。
 SCRIPT_LINES = [THE_FLUSH]
 AT = {}
 for _name, _call in THE_CALLS:
@@ -180,7 +180,7 @@ class TheDeletedNamesMoveNoAnswerTest(unittest.TestCase):
         cls.worlds = the_two_worlds(cls.blocks)
 
     def judged(self):
-        """判的是每一步那三格，去掉排版式的那一次 flush：那一格 matched 说的是"版式在 flush 里头又排了一
+        """判的是每一步那三格，去掉排版式的那一次 beat_viewport：那一格 matched 说的是"版式在 beat_viewport 里头又排了一
         轮"，不是控件与状态给了两个答案（见 THE_CALLS 上面那一段）。"""
         return [cell for cell in self.cells if cell[1] != SETTLE]
 

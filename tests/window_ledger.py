@@ -262,10 +262,10 @@ WINDOW_COLD_START_BUDGETS = {
         " ledger on a shell with no real window, the 'assemble is not a name' arm, and the read-only"
         " requests' own field / block / limit sets - all of it one session, one window. ONE **real-display**"
         " window with its control port carries the comparison of the two answers (the widget side and the"
-        " state side after every step of one string of actions) together with the flush arm against the real"
+        " state side after every step of one string of actions) together with the beat_viewport arm against the real"
         " upload ledger. THREE is what the worker's own counter reads: every counter-proof of this module is"
         " arithmetic over readings the criterion builds itself (the widget side left on the step before, a"
-        " stale flush, a lying ledger), so none of them starts a window"),
+        " stale beat_viewport, a lying ledger), so none of them starts a window"),
     "test_191_the_structure_view_selects_only": (1, "the structure view only selects: ONE offscreen window"
         " carries the whole string (open the model and the motion, click a bone row by identity, fold a group,"
         " click a bone inside the folded group, click the model row, type the delete key at the widget, and ask"
@@ -581,11 +581,11 @@ WINDOW_COLD_START_BUDGETS = {
         " the camera row carries only exist together in that one session. Every counter-proof is arithmetic over"
         " that one run's readings doctored in memory and starts no window"),
     "test_393_the_camera_page_is_writable": (1, "the camera page of the properties panel lives only in the program"
-        " that links the interface layer (properties_field / widgets / flush are that window's own readings): ONE"
+        " that links the interface layer (properties_field / widgets / beat_viewport are that window's own readings): ONE"
         " offscreen launch carries the whole string (a model and a camera track opened, the camera row selected, a"
         " distance typed into its cell and the Enter, the same key written by the Return, one undo, an angle typed"
         " in degrees, a fractional field of view, and the perspective cell clicked), because every arm is a step of"
-        " one session's own history - the panel's live cells, the batch the flush hands over and the camera track"
+        " one session's own history - the panel's live cells, the batch the beat_viewport hands over and the camera track"
         " the session exports only exist together in that one process. Every counter-proof is arithmetic over that"
         " one run's readings or over the bytes on disk and starts no window"),
     "test_396_the_outline_has_a_context_menu": (1, "the context menu lives in the structure view: ONE offscreen"
@@ -610,6 +610,12 @@ WINDOW_COLD_START_BUDGETS = {
         " that is not there), because every arm is a step of that one session's own selection and a second launch"
         " would be another session. Every counter-proof is arithmetic over that one run's readings doctored in"
         " memory and starts no window"),
+    "test_420_the_beat_is_one_call": (1, "the beat is one call: ONE real-display control port carries the whole"
+        " string (the fixture opened, physics on, the live preview, then whatever number of beats the product's own"
+        " clock reports) because what is judged is that clock's own count next to the cells one beat charges - a"
+        " second launch would be another clock and another count. The host with no window is an mmdm.exe run"
+        " (--session start), which costs no window at all. Every counter-proof is arithmetic over that one run's"
+        " readings doctored in memory and starts no window"),
     "test_399_the_two_drags_do_not_fork": (1, "the two cameras' one drag and one dolly: ONE offscreen launch of"
         " the window program's script entry carries the whole string on one session (a model opened, the free"
         " view's 100 px horizontal and 100 px vertical drags, the view attached, the same two drags again, both"
@@ -823,7 +829,7 @@ WINDOW_HOST_REASONS = {
         " own live widgets and its own upload ledger: the properties panel's fields,"
         " the timeline cursor, the batch the viewport holds and the batches the GPU really took exist only"
         " where that widget tree is attached - a host with no window holds none of those and uploads nothing at all"
-        " (the ledger is refused by name there). The flush arm needs a **real display**: an offscreen shell"
+        " (the ledger is refused by name there). The beat_viewport arm needs a **real display**: an offscreen shell"
         " gets no RHI, so nothing is ever uploaded and 'the picture caught up' has nothing to be judged"
         " against. The declarations arm is that program's machine-readable exit (which of these names exist"
         " is a link-time fact), and the 'no accounting line' arm is one offscreen window of the same program"
@@ -1113,8 +1119,8 @@ WINDOW_HOST_REASONS = {
         " reach a screen, and the counter the beat's hand-overs are read by is the host's own",
     "test_393_the_camera_page_is_writable": "[window-run] what it judges is the properties panel's own camera"
         " page: the cells it holds while a number is being typed into them (their values in the units a person"
-        " reads), the perspective switch being clicked, and the picture the window's flush hands over - a host with"
-        " no window has no property panel and no flush, so neither half of 'the panel drove the framing' exists"
+        " reads), the perspective switch being clicked, and the picture the window's beat_viewport hands over - a host with"
+        " no window has no property panel and no beat_viewport, so neither half of 'the panel drove the framing' exists"
         " there. Every counter-proof is arithmetic over that one run's readings or over the bytes on disk and starts"
         " no window",
     "test_390_the_camera_drag_holds_a_candidate": "[window-run] what it judges is the grab-a-camera gesture on"
@@ -1141,6 +1147,12 @@ WINDOW_HOST_REASONS = {
         " when a script types into a cell of a page that is not there - a host with no window has no properties"
         " panel and no widgets to hide. Every counter-proof is arithmetic over that one run's readings doctored in"
         " memory and starts no window",
+    "test_420_the_beat_is_one_call": "[window-run] what it judges is that window's own clock: the beat count it"
+        " reports next to the cells one beat charges (the advance, the hand-over, the drawing and the widget"
+        " refresh), and the world diagnostics of that same session across a switch back to the live preview. The"
+        " clock lives in the window (a host with no window has no beat to report), the viewport ledger refuses"
+        " without a real window, and the two arrival paths are that one session's own history. Every counter-proof"
+        " is arithmetic over that one run's readings doctored in memory and starts no window",
     "test_399_the_two_drags_do_not_fork": "[window-run] what it judges is that program's own probe rows: the"
         " [PIXEL-OF] line is the only place the two bones' pixels, the world positions they were projected from"
         " and the view matrix come together, and the [NAV] line is the only place the assembly camera and the"

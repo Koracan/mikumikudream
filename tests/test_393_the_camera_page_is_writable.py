@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 属性面板那一页只住在链接了界面层的那个程序里（properties_field / widgets / flush 都是窗口那一
+# WINDOW-MODULE: 属性面板那一页只住在链接了界面层的那个程序里（properties_field / widgets / beat_viewport 都是窗口那一
 #   半的读数），所以本模块起一次窗口进程（一次脚本走完整串），预算在 tests/window_ledger.py 里。
 """属性面板里给相机的数打数：边打边看画面跟着走，回车走的是回车那一条写入口。
 
@@ -8,7 +8,7 @@
 （那里本来没有键）、把相机那一行选中，然后
 
 一、往距离那一格打 60（面板给人看的是正的距离）：撤销栈不涨、镜头轨不多键、面板那一格读 60、第 20 帧的取景
-   换成了候选（camera_gizmo 的来源）而 flush 交出去那一批的相机矩阵换了；回车之后撤销栈恰长一格、镜头轨这一帧
+   换成了候选（camera_gizmo 的来源）而 beat_viewport 交出去那一批的相机矩阵换了；回车之后撤销栈恰长一格、镜头轨这一帧
    恰多一条键、相机矩阵与打字那一步相同（键复现的就是你看见的那一份）。
 二、那一次落笔写出来的字节与回车自己写出来的字节逐位相同：先撤销，再握住同一个候选（edit_camera 的 preview
    用的是数据层的 -60），按一次回车，两份镜头轨的字节一致 —— 两条路写的是同一条键。
@@ -20,7 +20,7 @@
 
 期望值来自资产与规范：镜头轨那三条记录由 tests/fixture_bytes.py 从 camera-only.vmd 里读出来（0 / 15 / 30 帧，
 第 20 帧与它前后两条键之间是插值）；"度给人看、弧度写下去、负距离、整数度"是 ADR 0044 与票面说的。判据里没有
-一条读 src/ 下的文本，不取时间，不判任何像素（画面那一侧在这里判的是 flush 交出去那一批的相机矩阵与面板那几格）。
+一条读 src/ 下的文本，不取时间，不判任何像素（画面那一侧在这里判的是 beat_viewport 交出去那一批的相机矩阵与面板那几格）。
 相机那一页只在相机是选择时摆在面板上，所以每条打字臂同时读面板自己报的可见性：打进去的那一格真在面板上，
 而骨那一页不在（收起来的那一页里的格子由 test_397 判）。
 
@@ -98,7 +98,7 @@ def cells():
     for row in (named("row_model").get("data") or {}).get("rows") or []:
         if str(row.get("identity")) == "camera:0":
             frames = row.get("key_frames")
-    flushed = named("flush").get("data") or {}
+    flushed = named("beat_viewport").get("data") or {}
     return {"panel": dict((str(row.get("component")), row.get("value"))
                           for row in (camera.get("values") or [])),
             "visible": dict((name, pages.get(name)) for name in ("bone", "transform", "morph", "camera")),
@@ -322,7 +322,7 @@ def followed_problems(start, typed):
         problems.append("the frame's framing after typing is still the one it had before (%r): the picture did not"
                         " follow the number" % (typed.get("source"),))
     if not start.get("matrix") or typed.get("matrix") == start.get("matrix"):
-        problems.append("the batch the flush handed over carries the camera matrix %r after typing and %r before"
+        problems.append("the batch the beat_viewport handed over carries the camera matrix %r after typing and %r before"
                         " it: the picture did not follow the number"
                         % (typed.get("matrix"), start.get("matrix")))
     return problems

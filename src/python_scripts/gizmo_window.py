@@ -14,10 +14,10 @@ def call(name, **params):
 call('select_bone', index=BONE)
 here = call('pixel_of', bone=BONE)['data']
 px, py = here['pixel_x'], here['pixel_y']
-call('flush')
+call('beat_viewport')
 call('gizmo_mouse', phase='press', x=px, y=py)
 call('gizmo_mouse', phase='move', x=px + DRAG, y=py)
-call('flush')
+call('beat_viewport')
 call('gizmo_mouse', phase='release', x=px + DRAG, y=py)
 call('pixel_of', bone=BONE)
-call('flush')
+call('beat_viewport')

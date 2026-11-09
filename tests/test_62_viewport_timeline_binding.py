@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""视口那一侧的画面跟着会话走，而画面只有两个人取：常驻拍那一口钟，与脚本里点名的 flush。
+"""视口那一侧的画面跟着会话走，而画面只有两个人取：常驻拍那一口钟，与脚本里点名的 beat_viewport。
 
 探针是口的监听者，它自己既不踢拍、也不替任何人取画面。于是脚本里一条改会话的调用之后，画面仍是
-"手里那一张"（上一次装配交下来的那一份），要这一次的结果得在脚本里点名一条 flush。这个模块因此
+"手里那一张"（上一次装配交下来的那一份），要这一次的结果得在脚本里点名一条 beat_viewport。这个模块因此
 判两面：
 
-一，一条写调用 + 一次 flush 之后，画面就是这次编辑的样子：那一批的帧号、身份与摘要、装配的像素对、
+一，一条写调用 + 一次 beat_viewport 之后，画面就是这次编辑的样子：那一批的帧号、身份与摘要、装配的像素对、
    时间轴游标都跟着这一次编辑。
 二，一条写调用自己不装配、不交接：它自己那一行仍带着上一步手里那一张（同一个帧、同一份身份、同一份
    摘要），而被驳回的调用连这一张都不许动。这一面拦的是"调用替人取画面"那条路回来。
 三、一条读数为它的答案装配之后，控件仍要拿到那一张：写调用 → 视口批次摘要那条读数（它为答案装了一张，
-   控件没有收到它）→ 点名 flush，控件手里那一批必须换成此刻这一版。"手里这一张"只指控件收到的那一张，
-   那一格记账跟着交接走；记在装配那一刻，flush 那一拍就判"手里已经是这一版"而整拍跳过交接，画面便停在
+   控件没有收到它）→ 点名 beat_viewport，控件手里那一批必须换成此刻这一版。"手里这一张"只指控件收到的那一张，
+   那一格记账跟着交接走；记在装配那一刻，beat_viewport 那一拍就判"手里已经是这一版"而整拍跳过交接，画面便停在
    这次读数之前那一批（把这个记账挪回装配处，这一条红：控件手里仍是读数之前那一批）。
 
-flush 自己会跑一遍事件循环，版式可能在这一次里再排一格，于是它自己那一行 [PIXELS] 的 matched 会是 0、
-aspect 与控件此刻那一对不等。所以要点 name 一张画面就在同一处点名两条 flush：第一条把版式跑完、第二条
+beat_viewport 自己会跑一遍事件循环，版式可能在这一次里再排一格，于是它自己那一行 [PIXELS] 的 matched 会是 0、
+aspect 与控件此刻那一对不等。所以要点 name 一张画面就在同一处点名两条 beat_viewport：第一条把版式跑完、第二条
 装的才是控件此刻那一对；第一条那一步不进"这是一张画面"的名单。
 
 判不了什么：探针不打印相位账（viewport_assembly / viewport_beat_hand_over 各自的调用计数），所以
@@ -460,7 +460,7 @@ def state_cells(text):
     return cells
 
 
-#   脚本里的每一步都从这份表里取名：一条写调用自己一格，它之后那张画面两格（两条 flush）。
+#   脚本里的每一步都从这份表里取名：一条写调用自己一格，它之后那张画面两格（两条 beat_viewport）。
 #   开场有几条调用由 door() 说，这里按它说的写，不数它有几条 —— 手算下标正是上一版整体错位的地方。
 class Script:
     """一份脚本与它每一步的名字：写调用与画面分开点名，索引在构造时记下来。"""
@@ -477,14 +477,14 @@ class Script:
         return self.where[name]
 
     def picture(self, name):
-        """同一处点名两条 flush：第一条把这一次调用排下的版式跑完，第二条装的才是控件此刻那一对。
+        """同一处点名两条 beat_viewport：第一条把这一次调用排下的版式跑完，第二条装的才是控件此刻那一对。
 
         两条都有名字，但只有第二条进"这是一张画面"的名单：第一条那一行 [PIXELS] 的 matched 会是 0，
         它读的是版式排完之前的那一对，aspect 与控件此刻那一对也不是同一个数。
         """
-        self.step(name + "_relayout", call("flush"))
+        self.step(name + "_relayout", call("beat_viewport"))
         self.pictures.append(name + "_picture")
-        return self.step(name + "_picture", call("flush"))
+        return self.step(name + "_picture", call("beat_viewport"))
 
     def write(self, name, op):
         """一条改会话的调用：它自己不取画面（探针不踢拍），要画面就得在它后面点名。"""
@@ -524,12 +524,12 @@ for _frame in (5, 9, 0):
     SCRUB.write("frame_%d" % _frame, call("set_frame", frame=_frame))
 
 #   一条读数为它的答案装配了一张，而控件没有收到它：写调用（世界走到第 5 帧）→ 视口批次摘要那条读数
-#   （它为答案装了一张）→ 点名 flush。控件手里那一批必须换成这一张 —— "手里这一张"只指控件收到的那一张，
-#   记账跟着交接走；记在装配那一刻，flush 那一拍就会判"手里已经是这一版"而整拍跳过交接。
+#   （它为答案装了一张）→ 点名 beat_viewport。控件手里那一批必须换成这一张 —— "手里这一张"只指控件收到的那一张，
+#   记账跟着交接走；记在装配那一刻，beat_viewport 那一拍就会判"手里已经是这一版"而整拍跳过交接。
 READING = the_door_script(FIXTURE_MODEL, FIXTURE_MOTION)
 READING.step("frame_5", call("set_frame", frame=5))
 READING.step("batch_digest", call("content_digest", scope="viewport_batch"))
-READING.step("picture_after_the_reading", call("flush"))
+READING.step("picture_after_the_reading", call("beat_viewport"))
 
 #   真窗口那一趟：一条写调用之后点名一张画面，账在那之后读。两条臂读同一趟（同一串调用因此仍只起一次窗口）。
 WINDOWS = the_door_script(FIXTURE_MODEL, FIXTURE_MOTION)
@@ -551,7 +551,7 @@ class ProbeCase(unittest.TestCase):
     """
 
     def the_picture_at(self, proc, index, *, previous=None, advanced_by=None, ledger=None):
-        """一条 flush 之后的那一张：它就是会话此刻那一帧，装配按控件自己那一对装，时间轴跟着同一个帧号。"""
+        """一条 beat_viewport 之后的那一张：它就是会话此刻那一帧，装配按控件自己那一对装，时间轴跟着同一个帧号。"""
         blob = text_of(proc)
         step = steps(proc).get(index)
         viewport = viewports(proc).get(index)
@@ -560,7 +560,7 @@ class ProbeCase(unittest.TestCase):
         self.assertIsNotNone(step, "the probe printed no [STEP] line for op #%d:\n%s" % (index, blob))
         self.assertIsNotNone(viewport, "op #%d is missing its [VIEWPORT] line:\n%s" % (index, blob))
         self.assertIsNotNone(timeline, "op #%d is missing its [TIME-VIEW] line:\n%s" % (index, blob))
-        self.assertEqual(step["command"], "flush", step["raw"])
+        self.assertEqual(step["command"], "beat_viewport", step["raw"])
         self.assertEqual(step["ok"], "1", step["raw"])
         session_frame = viewport["session_frame"]
         self.assertEqual(viewport["conclusion_frame"], session_frame,
@@ -574,7 +574,7 @@ class ProbeCase(unittest.TestCase):
             self.assertEqual(viewport["upload_frame"], session_frame,
                              "the last entry of the upload ledger is frame %s while the session is at frame %s right"
                              " now:\n%s" % (viewport["upload_frame"], session_frame, viewport["raw"]))
-        #   装配那一对与控件此刻那一对是同一对：flush 里版式再排一格时，它自己那一行会说 matched=0。
+        #   装配那一对与控件此刻那一对是同一对：beat_viewport 里版式再排一格时，它自己那一行会说 matched=0。
         pair = "%sx%s" % (viewport["width"], viewport["height"])
         self.assertEqual(pixels.get("matched"), "1",
                          "the assembly of op #%d was not made for the widget's own pair: this is not the picture the"
@@ -648,7 +648,7 @@ class ProbeCase(unittest.TestCase):
                          "\nnow: %s" % (batch_of(viewport), viewport["raw"]))
         self.assertEqual(viewport["upload_identity"], before["upload_identity"],
                          "the call at op #%d handed a batch over to the widget: the batch it holds moved from %r to"
-                         " %r -- a project swap assembles nothing, and a caller that wants a picture names flush"
+                         " %r -- a project swap assembles nothing, and a caller that wants a picture names beat_viewport"
                          "\nbefore: %s\nnow: %s"
                          % (index, before["upload_identity"], viewport["upload_identity"], before["raw"],
                             viewport["raw"]))
@@ -669,7 +669,7 @@ class ProbeCase(unittest.TestCase):
         self.assertIsNotNone(viewport, "op #%d is missing its [VIEWPORT] line:\n%s" % (index, blob))
         self.assertEqual(batch_of(viewport), batch_of(before),
                          "the call at op #%d assembled a picture of its own: the picture in hand moved from %s to %s"
-                         " -- the probe must not ask anybody for a picture (a caller that wants one names flush)\n"
+                         " -- the probe must not ask anybody for a picture (a caller that wants one names beat_viewport)\n"
                          "before: %s\nnow: %s"
                          % (index, batch_of(before), batch_of(viewport), before["raw"], viewport["raw"]))
         self.assertEqual(viewport["conclusion_frame"], before["conclusion_frame"],
@@ -721,11 +721,11 @@ class ViewportPixelTest(ProbeCase):
 
 class ScrubbingTest(ProbeCase):
     def test_scrubbing_moves_the_bytes_and_the_widget_follows(self):
-        """一条写调用 + 一次 flush 之后画面是这一次编辑的样子；而那条写调用自己不取画面。
+        """一条写调用 + 一次 beat_viewport 之后画面是这一次编辑的样子；而那条写调用自己不取画面。
 
         改判（这一票）：原来这里逐步判"调用之后画面就是新的"（探针以前在每一条写调用之后都替人踢一拍）。
         现在两面分开：写调用那一行仍带着上一步手里那一张（拦的是"调用替人取画面"那条路回来），点名的
-        那一条 flush 之后画面才是这一帧的。"""
+        那一条 beat_viewport 之后画面才是这一帧的。"""
         proc = run_probe(*SCRUB.ops)
         self.assertEqual(proc.returncode, 0, text_of(proc))
         seen = []
@@ -774,7 +774,7 @@ class ScrubbingTest(ProbeCase):
         script.write("play", call("play", ticks=3))
         proc = run_probe(*script.ops)
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        #   播放那条调用自己不取画面：它之后手里仍是第 5 帧那一张，要新的那张得点名 flush。
+        #   播放那条调用自己不取画面：它之后手里仍是第 5 帧那一张，要新的那张得点名 beat_viewport。
         self.the_call_took_no_picture(proc, script.where["play"], script.where["frame_5_picture"])
         _, play_view, play_time = self.the_picture_at(
             proc, script.where["play_picture"],
@@ -858,7 +858,7 @@ class ReadingForItsAnswerTest(ProbeCase):
     """一条读数为它的答案装配之后，控件仍要拿到那一张。
 
     这条读数（视口批次摘要）为它的答案装配了一张：会话手里那一张换成了写调用之后那一版，而控件手里仍是
-    上一次交接来的那一批 —— 读数不交接。随后点名的那一条 flush 换批，控件拿到的必须是此刻这一版：
+    上一次交接来的那一批 —— 读数不交接。随后点名的那一条 beat_viewport 换批，控件拿到的必须是此刻这一版：
     "手里这一张"只指控件收到的那一张，那一格记账跟着交接走，不跟着装配走。
     """
 
@@ -870,11 +870,11 @@ class ReadingForItsAnswerTest(ProbeCase):
         reading = viewports(proc).get(READING.where["batch_digest"])
         picture = viewports(proc).get(READING.where["picture_after_the_reading"])
         for label, row in (("the picture before the reading", before), ("the reading", reading),
-                           ("the flush after it", picture)):
+                           ("the beat_viewport after it", picture)):
             self.assertIsNotNone(row, "the probe printed no [VIEWPORT] line for %s:\n%s" % (label, blob))
             self.assertRegex(batch_of(row), "^%s$" % HEX64,
                              "the %s carries no content digest of its own:\n%s" % (label, row["raw"]))
-        #   这条读数真的装了，而且它没有把这一张交给控件（交出去的是那条点名 flush 的事）。
+        #   这条读数真的装了，而且它没有把这一张交给控件（交出去的是那条点名 beat_viewport 的事）。
         self.assertNotEqual(batch_of(reading), batch_of(before),
                             "this reading assembled nothing: the session's picture is still the one from before it"
                             " (%s), so 'the reading did not take the picture in hand' would be empty\nbefore: %s\n"
@@ -883,20 +883,20 @@ class ReadingForItsAnswerTest(ProbeCase):
                          "the reading handed its picture to the widget: a reading answers a batch, and the picture"
                          " in the widget's hands changes on a hand-over only\nbefore: %s\nnow: %s"
                          % (before["raw"], reading["raw"]))
-        #   点名 flush 之后控件拿到的就是此刻这一版，而不是这次读数之前那一批。
+        #   点名 beat_viewport 之后控件拿到的就是此刻这一版，而不是这次读数之前那一批。
         problems = []
         if picture["scene_upload"] == "-":
-            problems.append("after the flush this window named, the widget holds no picture at all")
+            problems.append("after the beat_viewport this window named, the widget holds no picture at all")
         if picture["scene_upload"] == before["scene_upload"]:
-            problems.append("after the flush the widget still holds the batch from before the reading (%s): the"
+            problems.append("after the beat_viewport the widget still holds the batch from before the reading (%s): the"
                             " picture the reading assembled never reached it" % (before["scene_upload"],))
         if picture["scene_upload"] != picture["conclusion_upload"]:
-            problems.append("after the flush the widget holds %s while the batch this session assembled is %s: the"
+            problems.append("after the beat_viewport the widget holds %s while the batch this session assembled is %s: the"
                             " beat took 'the picture is the one already in hand' for an answer and skipped the"
                             " hand-over whole (a picture assembled for a reading is not in the widget's hands)"
                             % (picture["scene_upload"], picture["conclusion_upload"]))
         if batch_of(picture) in ("-", batch_of(before)):
-            problems.append("the batch the widget holds after the flush carries no content digest of its own (%s,"
+            problems.append("the batch the widget holds after the beat_viewport carries no content digest of its own (%s,"
                             " against %s before the reading)" % (batch_of(picture), batch_of(before)))
         if picture["conclusion_frame"] != picture["session_frame"]:
             problems.append("the picture the widget holds is frame %s while the session stands on frame %s"
@@ -934,7 +934,7 @@ class FailurePathTest(ProbeCase):
         self.assertEqual(step["command"], "viewport_ledger", step["raw"])
         self.assertEqual(viewport["ledger"], "unavailable(offscreen)", viewport["raw"])
         self.assertEqual(viewport["uploads"], "0", viewport["raw"])
-        #   读账那条也是纯读：它之后手里那一张仍是点名 flush 取来的那一张。
+        #   读账那条也是纯读：它之后手里那一张仍是点名 beat_viewport 取来的那一张。
         self.the_call_took_no_picture(proc, script.where["ledger"], script.where["frame_5_picture"])
 
 
@@ -965,7 +965,7 @@ class RealWindowUploadTest(ProbeCase):
         for left, right in zip(uploads, uploads[1:]):
             self.assertLessEqual(left, right,
                                  "in the real window the upload count must not go backwards: %s" % uploads)
-        #   一次换帧 + 一次点名 flush 之后，真窗口多收了一批：画面上传跟着这一次编辑走。
+        #   一次换帧 + 一次点名 beat_viewport 之后，真窗口多收了一批：画面上传跟着这一次编辑走。
         self.assertGreater(int(viewports(proc)[WINDOWS.where["frame_5_picture"]]["uploads"]),
                            int(viewports(proc)[WINDOWS.where["door_open_motion_picture"]]["uploads"]),
                            "in the real window from the beat that carried the geometry to frame:5 it **did not"

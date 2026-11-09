@@ -50,7 +50,7 @@ def the_door(model, motion):
 
 
 #   这一串 op 就是这个模块的现场：一次转视角、一次开关网格、一次换帧。探针不踢拍，所以每一条改会话的
-#   调用后面跟一条 flush（要画面的人在脚本里点名），只读的那几条后面不跟；每一步之后读一次上传账。
+#   调用后面跟一条 beat_viewport（要画面的人在脚本里点名），只读的那几条后面不跟；每一步之后读一次上传账。
 OPS = []
 AT = {}
 
@@ -60,7 +60,7 @@ def the_op(name, op, picture=True):
     OPS.append(op)
     if picture:
         AT[name + "_picture"] = len(OPS)
-        OPS.append(call("flush"))
+        OPS.append(call("beat_viewport"))
 
 
 def the_ledger(name):

@@ -65,6 +65,8 @@ class Viewport;
 
 class TimeView;
 
+class TheBeatClock;
+
 class WindowSessionAccess;
 
 class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, private mmdm::HostView {
@@ -155,10 +157,6 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     const OperatorAnswer &the_panel_answer() const { return the_panel_answer_; }
     //   导出不改会话，却把窗口自己的进度格子点亮过：那盏灯要有人关，所以这一问与"改没改会话"分开问。
     bool the_progress_cell_is_lit() const;
-    //   让宿主那一拍此刻发生，不等钟自己响：日程不重锚，所以踢一下不等于重置节拍。只有具名的泵走它。
-    void kick_the_beat();
-    //   "现在就要画面"的唯一一处：踢一拍、送上去、让事件循环画完。只有 flush 那一条算子泵。
-    bool pump_the_beat();
     //   窗口手里已经是这一批字节：交画面那一格数的是"换了一批"，所以这一问在交之前问一次。
     bool the_window_already_holds(const session::ViewportScene &next) const;
     //   控件上一次刷新之后跑过几条带写那一半的调用：读控件的那几条据此说清自己是不是上一拍的。
@@ -168,8 +166,16 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     void note_the_call(const mmdm::OperatorCallEvent &the_call) override;
     void note_the_scope_closed(const mmdm::OperatorScopeReport &the_scope) override;
 
-    //   控件尺寸变了交了几次（常驻拍那一拍交了几次由宿主自己数）。
+    //   控件尺寸变了交了几次（走一拍那一拍交了几次由这一扇窗口自己数）。
     std::size_t geometry_handovers() const { return geometry_handovers_; }
+    std::size_t beat_handovers() const { return beat_handovers_; }
+    //   这一扇窗口的钟自己那两个数：钟住在窗口里，没有窗口就没有拍，也没有这两格。
+    long long beat_count() const;
+    int schedule_lag_ms() const;
+    //   一拍那一次调用：钟响一次就走这一处，与脚本显式调 beat_viewport 是同一条路。
+    void beat_the_viewport_once();
+    //   这一拍的画面：按此刻那一对像素装配并交给视口，或者整拍跳过（手里已经是这一版）。
+    void take_the_picture_of_this_beat(session::AppSession &session);
     //   控件被写过几次：控件那一侧的账，搬画面那一侧一格都不读它。
     std::size_t the_widget_refreshes() const { return the_widget_refreshes_; }
 
@@ -237,8 +243,6 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     void run_named_action(const QString &name);
     //  这一跑能对窗口做的那五件事：每一件的实现住在用它那一族算子旁边，不都在这一个文件里。
     OperatorResult capture_a_shot(const std::string &name, const std::string &path, const std::string &surface);
-    OperatorResult pump_the_beat_once(const session::AppSession &session, const std::string &name,
-                                      const std::string &surface);
     OperatorResult run_a_console_scrap(session::AppSession &session, const std::string &name, const std::string &code,
                                        const std::string &surface);
     OperatorResult press_a_menu_row(const std::string &name, const std::string &action, const std::string &surface);
@@ -282,9 +286,9 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
   private:
     //  这一跑的那一扇窗口，从宿主那一侧看到的那一格：有没有模态挡着。
     bool modal_is_up() override;
-    //  一拍到手的那一批（装配与交接在宿主那一侧做完了），以及整拍跳过的那一下。
-    void take_the_batch(const session::ViewportScene &batch, const cpu_render::DisplayOptions &display) override;
-    void the_beat_was_skipped(const cpu_render::DisplayOptions &display) override;
+    //  一拍到手的那一批，以及整拍跳过的那一下。
+    void take_the_batch(const session::ViewportScene &batch, const cpu_render::DisplayOptions &display);
+    void the_beat_was_skipped(const cpu_render::DisplayOptions &display);
     //  缺省那条分隔位置：窗口第一次有了真实高度时按 72 / 28 摆一次，之后归鼠标与算子。
     void place_the_default_divider();
     //   属性面板那一格：停靠区、滚动区与它那三格回调（预览 / 落笔 / 取消）只在那一处装配。
@@ -325,6 +329,8 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     session::GizmoSession::BonePixelProjection the_bone_pixel_;
     RowMenu the_row_menu_;
     std::size_t geometry_handovers_ = 0;
+    std::size_t beat_handovers_ = 0;
+    std::unique_ptr<TheBeatClock> the_beat_;
     //   刷新自己在跑：这一格里跑出来的内层调用不再开第二次刷新。
     bool the_catch_up_is_running_ = false;
     std::size_t the_widget_refreshes_ = 0;

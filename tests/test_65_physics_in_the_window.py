@@ -114,9 +114,9 @@ def run_the_session(lines, profile, model, motion):
                    "--script", script_file(lines))
 
 
-#   探针不踢拍：要画面的一步自己点名一条 flush（一条写调用 + 一次 flush 之后画面才是这一步的样子）。
+#   探针不踢拍：要画面的一步自己点名一条 beat_viewport（一条写调用 + 一次 beat_viewport 之后画面才是这一步的样子）。
 def script_picture():
-    return "mmdm.invoke_operator('flush')"
+    return "mmdm.invoke_operator('beat_viewport')"
 
 
 #   那一段脚本的第一条是换帧、第二条点名要画面：画面那一格读的是第二条。

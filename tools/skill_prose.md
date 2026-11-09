@@ -27,7 +27,7 @@ With `--json` any of the three writes the whole answer to stdout instead: status
 
 ## The picture and the window stand on their own beat
 
-The world is refreshed by a beat of its own, not by the write this script just made. Use `{{operator:flush}}` to flush the world immediately and ask for the picture after that。
+The world is refreshed by a beat of its own, not by the write this script just made. Use `{{operator:beat_viewport}}` to walk that beat and ask for the picture after it: one call, one beat, the same one the window's own clock makes.
 
 The window's own cells are drawn once, when the script ends: menu ticks, panels, the status line and the time view keep showing the session as the script found it. Use `{{operator:refresh_widgets}}` to refresh them inside a script.
 

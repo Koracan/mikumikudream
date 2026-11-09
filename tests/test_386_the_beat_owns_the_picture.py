@@ -15,14 +15,14 @@
 三、相机在导出预览里动一下，画面跟着变：真显示窗口上暂停着，中键转一下视角，画面上那一份相机摘要变了、
    装配也真的又装了一次，而世界与游标没动（是相机动了，不是世界走了）。
 四、实时预览里世界照旧按现实时间走：世界那一格与装配那一格同步涨，"跳过的那一拍"在那一整段里一格不涨。
-五、拍子的钟住在宿主手里：那两格（beat_count / schedule_lag_ms）在画面那一侧的读数（flush）里，时间视图
+五、拍子的钟住在宿主手里：那两格（beat_count / schedule_lag_ms）在画面那一侧的读数（beat_viewport）里，时间视图
    那一块与活控件那一份都不报它们；开播之后游标由这同一道钟推着走，画面那一帧跟着游标。
 六、窗口藏起来的时候画面照样装配、照样交下去（交接那一格涨），而一帧也没上屏（上传+画那一格不涨）。
 
 判不了什么：没有时间视图的宿主上画面照样有来源 —— 今天每一扇窗口都带着一份时间视图，没有一个宿主能把它
 拿掉，所以那一半由结构说（钟不在时间视图手里，也不在这一扇窗口手里，见第五条读数），不由这一条判据说。
 
-读画面的那一条是 flush：这一份读数里"那一批的相机 / 身份 / 摘要"与拍子那几格（交接了几次、尺寸变了几次、
+读画面的那一条是 beat_viewport：这一份读数里"那一批的相机 / 身份 / 摘要"与拍子那几格（交接了几次、尺寸变了几次、
 钟的两个数）都只在它的答案里；活控件那条读数只答控件，它既不取画面也不踢拍，所以它一处都用不上。
 
 跑过的注入（各改一处、重编、跑一次、跑完改回去）：
@@ -69,7 +69,7 @@ HIDDEN_MS = 600000
 
 READ_PHASES = "result = mmdm.invoke_operator('phases')['data']\n"
 
-#   一条脚本里的两段：先刷新控件（写控件、不取画面），再 flush（取画面、不写控件）。脚本在跑的时候
+#   一条脚本里的两段：先刷新控件（写控件、不取画面），再 beat_viewport（取画面、不写控件）。脚本在跑的时候
 #   常驻拍那口钟响不了，所以两次相位读数之间涨的只可能是这一次调用自己做的。
 ORTHOGONAL = ("result = {}\n"
               "result['p0'] = mmdm.invoke_operator('phases')['data']\n"
@@ -77,11 +77,11 @@ ORTHOGONAL = ("result = {}\n"
               "result['refresh'] = bool(mmdm.invoke_operator('refresh_widgets').get('ok'))\n"
               "result['p1'] = mmdm.invoke_operator('phases')['data']\n"
               "result['w1'] = mmdm.invoke_operator('widgets')['data']\n"
-              "result['flush'] = mmdm.invoke_operator('flush')['data']\n"
+              "result['beat_viewport'] = mmdm.invoke_operator('beat_viewport')['data']\n"
               "result['p2'] = mmdm.invoke_operator('phases')['data']\n"
               "result['w2'] = mmdm.invoke_operator('widgets')['data']\n")
 READ_WIDGETS = "result = mmdm.invoke_operator('widgets')['data']\n"
-READ_FLUSH = "result = mmdm.invoke_operator('flush')['data']\n"
+READ_FLUSH = "result = mmdm.invoke_operator('beat_viewport')['data']\n"
 READ_STATE = "result = mmdm.invoke_operator('state')['data']\n"
 
 
@@ -111,10 +111,10 @@ def deltas_of(before, after):
     return dict((name, int(after.get(name, -1)) - int(before.get(name, -1))) for name in PHASE_CELLS)
 
 
-def picture_of(flush):
-    """画面那一批：身份、摘要、它被看着时的那一份相机，以及它站在哪一帧 —— 这几格只有 flush 答。"""
-    return {"identity": (flush or {}).get("identity"), "batch": (flush or {}).get("batch_sha256"),
-            "camera": (flush or {}).get("camera_matrix_sha256"), "frame": (flush or {}).get("frame")}
+def picture_of(beat_viewport):
+    """画面那一批：身份、摘要、它被看着时的那一份相机，以及它站在哪一帧 —— 这几格只有 beat_viewport 答。"""
+    return {"identity": (beat_viewport or {}).get("identity"), "batch": (beat_viewport or {}).get("batch_sha256"),
+            "camera": (beat_viewport or {}).get("camera_matrix_sha256"), "frame": (beat_viewport or {}).get("frame")}
 
 
 class AWindow(object):
@@ -147,7 +147,7 @@ class AWindow(object):
     def widgets(self):
         return self.asked(READ_WIDGETS, "the live widget reading")
 
-    def flush(self):
+    def beat_viewport_of_the_window(self):
         return self.asked(READ_FLUSH, "the picture's own reading")
 
     def state(self):
@@ -260,7 +260,7 @@ def camera_problems(label, turned, stood_on, world_stood_on):
 
 
 def clock_on_the_picture_problems(label, picture, widgets):
-    """那两格钟自己的数住在画面那一侧（flush 的答案里），时间视图那一块与活控件那一份都不报它们。"""
+    """那两格钟自己的数住在画面那一侧（beat_viewport 的答案里），时间视图那一块与活控件那一份都不报它们。"""
     clock = (picture or {}).get("beat_clock")
     if not isinstance(clock, dict):
         return ["%s: the picture's own reading carries no beat_clock block: the clock has no owner to be read from"
@@ -291,7 +291,7 @@ def refreshes_of(widgets):
 
 
 def orthogonal_problems(label, seen):
-    """一段脚本里两个方向的对照：刷新控件不动画面，flush 不动控件。"""
+    """一段脚本里两个方向的对照：刷新控件不动画面，beat_viewport 不动控件。"""
     if not isinstance(seen, dict) or not seen.get("p0"):
         return ["%s: the bracket answered no phase reading at all: this arm judges nothing" % label]
     problems = []
@@ -320,18 +320,18 @@ def orthogonal_problems(label, seen):
     if counted[1] - counted[0] != 1:
         problems.append("%s: one refresh_widgets call moved the widget side's own count by %+d: that call writes"
                         " this window's widgets exactly once" % (label, counted[1] - counted[0]))
-    #   方向二：flush 只取画面。
+    #   方向二：beat_viewport 只取画面。
     walked = stepped[HAND_OVER][1] + stepped[SKIPPED][1]
     if walked != 1:
-        problems.append("%s: one flush call walked %+d beat(s) (hand-over %+d, skipped %+d): flush is one pump,"
+        problems.append("%s: one beat_viewport call walked %+d beat(s) (hand-over %+d, skipped %+d): beat_viewport is one pump,"
                         " so exactly one of the two cells moves once"
                         % (label, walked, stepped[HAND_OVER][1], stepped[SKIPPED][1]))
     if stepped[ASSEMBLY][1] != stepped[HAND_OVER][1]:
-        problems.append("%s: that flush assembled %+d time(s) and handed %+d time(s) over: a beat that assembles"
+        problems.append("%s: that beat_viewport assembled %+d time(s) and handed %+d time(s) over: a beat that assembles"
                         " is a beat that hands the picture over"
                         % (label, stepped[ASSEMBLY][1], stepped[HAND_OVER][1]))
     if counted[2] - counted[1] != 0:
-        problems.append("%s: flush moved the widget side's own count (the refreshes cell) by %+d: taking the"
+        problems.append("%s: beat_viewport moved the widget side's own count (the refreshes cell) by %+d: taking the"
                         " picture writes no widget" % (label, counted[2] - counted[1]))
     return problems
 
@@ -390,7 +390,7 @@ def the_walk():
     seen = {}
     try:
         window.open_the_session()
-        #   两个方向的那一段：一段脚本之内，先刷新控件再 flush，两次相位读数之间只可能是这次调用自己做的。
+        #   两个方向的那一段：一段脚本之内，先刷新控件再 beat_viewport，两次相位读数之间只可能是这次调用自己做的。
         seen["orthogonal"] = window.a_command(ORTHOGONAL, "the two-direction bracket").get("result") or {}
         before = window.cells()
         window.wait_for_the_phase(WORLD, MIN_BEATS)
@@ -400,24 +400,24 @@ def the_walk():
         window.a_command("result = mmdm.invoke_operator('play_pause')['data']\n", "play")
         window.wait_for_the_cursor_to_move(stood_on)
         window.a_command("result = mmdm.invoke_operator('play_pause')['data']\n", "pause")
-        seen["playing"] = (stood_on, window.widgets(), window.flush(), window.state())
+        seen["playing"] = (stood_on, window.widgets(), window.beat_viewport_of_the_window(), window.state())
 
         window.a_command("result = mmdm.invoke_operator('set_preview', name='export')['data']\n", "set_preview")
         window.a_command("result = mmdm.invoke_operator('set_frame', frame=%d)['data']\n" % STAND_FRAME,
                          "set_frame(%d)" % STAND_FRAME)
-        first_flush = window.flush()
+        first_beat = window.beat_viewport_of_the_window()
         before = window.cells()
         window.wait_for_the_phase(SKIPPED, MIN_BEATS)
         after = window.cells()
         last_widgets = window.widgets()
-        last_flush = window.flush()
-        last_picture = last_flush
-        seen["export"] = {"before": before, "after": after, "first": picture_of(first_flush),
-                          "last": picture_of(last_flush), "stood_on": STAND_FRAME,
+        last_beat = window.beat_viewport_of_the_window()
+        last_picture = last_beat
+        seen["export"] = {"before": before, "after": after, "first": picture_of(first_beat),
+                          "last": picture_of(last_beat), "stood_on": STAND_FRAME,
                           "clock": clock_on_the_picture_problems("the visible window", last_picture,
                                                                 last_widgets)}
 
-        turned_widgets = window.flush()
+        turned_widgets = window.beat_viewport_of_the_window()
         turned_state = window.state()
         pixels = turned_widgets or {}
         width = int(pixels.get("pixel_width") or 0)
@@ -433,7 +433,7 @@ def the_walk():
             window.a_command(
                 "result = mmdm.invoke_operator('view_mouse', phase=%r, button='middle', x=%r, y=%r)['data']\n"
                 % (phase, at, y), "view_mouse(%s)" % phase)
-        turned = {"before": picture_of(turned_widgets), "after": picture_of(window.flush()),
+        turned = {"before": picture_of(turned_widgets), "after": picture_of(window.beat_viewport_of_the_window()),
                   "before_state": turned_state, "after_state": window.state(),
                   "assembled": window.cells()[ASSEMBLY] > assembled_before}
         seen["camera"] = turned
@@ -532,8 +532,8 @@ class TheTwoSidesAreOrthogonalTest(unittest.TestCase):
         for name in (ASSEMBLY, HAND_OVER, SKIPPED):
             was, now, later = (calls_of(seen.get("p0"), name), calls_of(seen.get("p1"), name),
                                calls_of(seen.get("p2"), name))
-            print("[T386] %-26s %d -> %d (after refresh_widgets) -> %d (after flush)" % (name, was, now, later))
-        print("[T386] the widget side's own count: %d -> %d (after refresh_widgets) -> %d (after flush)"
+            print("[T386] %-26s %d -> %d (after refresh_widgets) -> %d (after beat_viewport)" % (name, was, now, later))
+        print("[T386] the widget side's own count: %d -> %d (after refresh_widgets) -> %d (after beat_viewport)"
               % (refreshes_of(seen.get("w0")), refreshes_of(seen.get("w1")), refreshes_of(seen.get("w2"))))
 
     def test_a_refresh_that_walks_a_beat_turns_that_criterion_red(self):
@@ -553,16 +553,16 @@ class TheTwoSidesAreOrthogonalTest(unittest.TestCase):
         self.assertTrue(problems, "a refresh that took the picture went green")
         named = "\n".join(problems)
         self.assertIn(ASSEMBLY, named, "the red has to name the cell it judged: %s" % named[:900])
-        #   反证二：把 flush 那一段写成"它顺手刷了一次控件"——方向二必须红并点名控件那一侧的计数。
+        #   反证二：把 beat_viewport 那一段写成"它顺手刷了一次控件"——方向二必须红并点名控件那一侧的计数。
         doctored = dict(seen)
         refreshed = dict(seen.get("w2") or {})
         refreshed["refreshes"] = refreshes_of(seen.get("w1")) + 1
         doctored["w2"] = refreshed
-        problems = orthogonal_problems("a flush that also refreshed the widgets", doctored)
-        self.assertTrue(problems, "a flush that wrote the widgets went green")
+        problems = orthogonal_problems("a beat_viewport that also refreshed the widgets", doctored)
+        self.assertTrue(problems, "a beat_viewport that wrote the widgets went green")
         named = "\n".join(problems)
         self.assertIn("refreshes", named, "the red has to name the widget side's own count: %s" % named[:900])
-        print("[T386] counter-proof arms (a refresh that walked a beat / a flush that wrote the widgets):"
+        print("[T386] counter-proof arms (a refresh that walked a beat / a beat_viewport that wrote the widgets):"
               " red as it must be -- %s" % named[:900])
 
 
@@ -597,11 +597,11 @@ class TheRealTimePreviewStillWalksTheWorldTest(unittest.TestCase):
         print("[T386] counter-proof arm (a preview that pushed nothing): red as it must be -- %s" % named[:900])
 
     def test_playback_walks_the_cursor_on_the_same_clock(self):
-        stood_on, widgets, flush, state = self.seen["playing"]
-        problems = playing_problems("the playing window", stood_on, widgets, picture_of(flush), state)
+        stood_on, widgets, beat_viewport, state = self.seen["playing"]
+        problems = playing_problems("the playing window", stood_on, widgets, picture_of(beat_viewport), state)
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T386] after play: the cursor walked from frame %r to %r, and the picture stands on %r"
-              % (stood_on, state.get("frame"), picture_of(flush).get("frame")))
+              % (stood_on, state.get("frame"), picture_of(beat_viewport).get("frame")))
 
 
 class TheHiddenWindowKeepsItsPictureTest(unittest.TestCase):
@@ -612,11 +612,11 @@ class TheHiddenWindowKeepsItsPictureTest(unittest.TestCase):
         cls.window = AWindow("t386-hidden", env={"MMDM_WINDOW_HIDDEN_MS": str(HIDDEN_MS)})
         cls.notes = [line for line in cls.window.port.lines if "WINDOW_HIDDEN_MS" in line]
         cls.window.open_the_session()
-        cls.handed_before = int(cls.window.flush().get("beat_handovers") or 0)
+        cls.handed_before = int(cls.window.beat_viewport_of_the_window().get("beat_handovers") or 0)
         cls.before = cls.window.cells()
         cls.window.wait_for_the_phase(HAND_OVER, MIN_BEATS)
         cls.after = cls.window.cells()
-        cls.handed_after = int(cls.window.flush().get("beat_handovers") or 0)
+        cls.handed_after = int(cls.window.beat_viewport_of_the_window().get("beat_handovers") or 0)
 
     @classmethod
     def tearDownClass(cls):

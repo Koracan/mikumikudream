@@ -572,7 +572,7 @@ class AppSession : public mmdm::Session {
     //   存储的字节预算：只收一个正数（"没有上限"不是一个预算，0 与负数按名拒绝）。
     bool set_the_derived_store_budget(long long bytes, std::string *problem);
     //   实时预览那一拍照推世界：这一句就是那份预览门，推不推世界只有这一个答案（装配不装配与它无关）。
-    bool resident_world_beat();
+    bool the_world_goes_on_one_beat();
     //   这一张画面的版本（读的是各自主人已有的号，不装配）：常驻拍靠它答"这一拍要不要装配"。
     AppPictureVersion the_picture_version(float aspect) const;
     //   上一拍装配出来的那一张，还是这一拍会装配出来的那一张（按这一次调用带进来的那一对像素问）。

@@ -9,6 +9,7 @@
 #include <QtCore/QString>
 #include <QtWidgets/QWidget>
 
+#include <algorithm>
 #include <cstddef>
 #include <functional>
 #include <string>
@@ -169,7 +170,11 @@ class TimeView : public QWidget {
                         int timeline_end, int initial_frame, long long generation, int model = 0);
     void show_frame(int frame);
     //   已经挂在这一份时间线上时，"游标跟上"只是移游标：重挂会再走一次 set_range 与窗口那一侧的挂接，那不是移游标。
-    bool attached_to(long long generation) const { return attached_generation_ == generation; }
+    //   挂在同一条时间线上：世代与那两端都还是这一次挂上去的那一对。只比世代不够 —— 换一份工程时世代可以
+    //   从头数，而控件那一对区间还停在上一条时间线上。
+    bool attached_to(long long generation, int start_frame, int end_frame) const {
+        return attached_generation_ == generation && start_ == start_frame && end_ == std::max(start_frame, end_frame);
+    }
     //  刷新读的是会话交回来的答案：状态那一份、行模型那一份与播放那一格。它自己不向会话要一格。
     void refresh(const session::AppState &state, const session::RowModel &rows, bool playing);
     void retranslate();
@@ -188,9 +193,6 @@ class TimeView : public QWidget {
     int frame() const { return frame_; }
     //   播放这一格：播放那条读数（写它的是 play_pause）交回来的那一格，控件只持着它。
     bool playing() const { return playing_; }
-    //   走一拍那一步落在会话上之后（或者这一拍没有帧可走）控件跟着落到那一格上，播放那一格一起交进来：
-    //   走棋的那一处只有会话。
-    void the_beat_landed(const session::TimelineFrameSample *sample, bool playing, const std::string &error);
 
     //   窗口私有的那三格。它们是纯呈现：不进撤销栈、不进工程文件、也不进会话账。
     struct Display {
@@ -329,7 +331,6 @@ class TimeView : public QWidget {
     void sync_scrollbars();
     void follow_the_cursor();
     void land_a_frame(int frame);
-    void land_the_beat(const session::TimelineFrameSample &sample, const std::string &error);
     int clamp_scroll_frame(int frame) const;
     int clamp_scroll_row(int row) const;
 

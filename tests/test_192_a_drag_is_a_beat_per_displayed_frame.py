@@ -157,7 +157,7 @@ def picture():
             "frame": cells.get('frame')}
 
 def walk_the_beat():
-    cells = named('flush')
+    cells = named('beat_viewport')
     return {"uploads": cells.get('uploads'), "identity": cells.get('identity'),
             "frame": cells.get('frame'), "dirty": cells.get('dirty'),
             "pixels_matched": cells.get('pixels_matched')}
@@ -166,7 +166,7 @@ def the_step(tag, the_call, keyed=BONE_INDEX):
     """一条写调用，与它之后点名的那一张画面。
 
     脚本不泵事件循环，探针也不踢拍：这一次调用自己一格画面都不交（交接那一格不涨、手里那一张还是调用
-    之前那一张），画面要由这一条 flush 点名，带走一拍之后它才是这一步的结果。"""
+    之前那一张），画面要由这一条 beat_viewport 点名，带走一拍之后它才是这一步的结果。"""
     before_phases = phases()
     before_picture = picture()
     before_uploads = ledger().get('uploads')
@@ -176,9 +176,9 @@ def the_step(tag, the_call, keyed=BONE_INDEX):
     cells["call_picture_before"] = before_picture
     cells["call_picture_after"] = picture()
     cells["call_uploads"] = {"before": before_uploads, "after": ledger().get('uploads')}
-    before_flush = phases()
-    cells["flush"] = walk_the_beat()
-    cells["flush_phases"] = delta(before_flush, phases())
+    before_the_beat = phases()
+    cells["beat_viewport"] = walk_the_beat()
+    cells["beat_phases"] = delta(before_the_beat, phases())
     line(tag, child=world(CHILD), keys=keys(keyed), **state(), **ledger(), **cells)
     return answer
 
@@ -197,17 +197,17 @@ def played(ticks):
     return {"ok": answer.get('ok'), "ticks": cells.get('ticks'),
             "widget_frame": cells.get('widget_frame'), "session_frame": cells.get('session_frame')}
 
-#   开场那几条写调用也要点名（探针不踢拍）：只给后面那几条补 flush 会让"第一次拿到几何那一拍"落错位，
+#   开场那几条写调用也要点名（探针不踢拍）：只给后面那几条补 beat_viewport 会让"第一次拿到几何那一拍"落错位，
 #   上传账那几族随后错一格。
 for _name, _params in DOOR:
     named(_name, **_params)
-    named('flush')
+    named('beat_viewport')
 named('set_preview', name='export')
-named('flush')
+named('beat_viewport')
 named('set_frame', frame=DRAG_NUMBER)
-named('flush')
+named('beat_viewport')
 named('select_bone', index=BONE_INDEX)
-named('flush')
+named('beat_viewport')
 line("opened", **state())
 line("opened-ledger", **ledger())
 
@@ -287,7 +287,7 @@ def world_script(profile):
     if profile == "none":
         #   新建项目把档位换回这一台宿主形状推出来的那一档：物理关的那一臂自己把它关掉。
         switch = """named('switch_physics', on='off')
-named('flush')
+named('beat_viewport')
 """
         text = text.replace(SWITCH_ANCHOR, switch + SWITCH_ANCHOR, 1)
     return text
@@ -408,9 +408,9 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
     def test_the_picture_follows_every_dragged_frame_and_the_return_writes_what_you_saw(self):
         """一 + 三（第二类：判的是"这一次调用把画面带出来了"那一面，它被推翻了）。
 
-        今天画面只有两处来源：常驻拍那口钟与具名的 flush；这段脚本不泵事件循环，于是拖动与松手那几下调用
+        今天画面只有两处来源：常驻拍那口钟与具名的 beat_viewport；这段脚本不泵事件循环，于是拖动与松手那几下调用
         自己一格画面都不交（交接那一格不涨、上传账不涨、手里那一张还是调用之前那一张），画面由紧随其后的
-        那一条 flush 带走一拍才成为这一步的结果：一个显示帧恰好一批，松手那一拍整拍跳过，回车那一下再带
+        那一条 beat_viewport 带走一拍才成为这一步的结果：一个显示帧恰好一批，松手那一拍整拍跳过，回车那一下再带
         出一批。拦的仍是同一件事：画面跟着拖动走、松手不改画面、回车复现你看过的那一份、一次撤销回到拖动
         之前。"""
         cells = self.cells
@@ -424,23 +424,23 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
                              "%s put a batch on the device inside the call itself (uploads %r -> %r)"
                              % (tag, call["call_uploads"]["before"], call["call_uploads"]["after"]))
             self.assertEqual(call["call_picture_after"], call["call_picture_before"],
-                             "%s changed the picture in hand (%r -> %r): only the resident beat and flush may"
+                             "%s changed the picture in hand (%r -> %r): only the resident beat and beat_viewport may"
                              % (tag, call["call_picture_before"], call["call_picture_after"]))
         uploaded = [number(cells[tag], "uploads")
                     for tag in ("drag-before", "drag-frame-1", "drag-frame-2", "drag-after-release", "drag-after")]
         self.assertGreaterEqual(uploaded[0], 1, cells["drag-before"])
         self.assertEqual(uploaded[1], uploaded[0] + 1,
-                         "the flush named after the first dragged frame did not hand over exactly one batch"
+                         "the beat_viewport named after the first dragged frame did not hand over exactly one batch"
                          " (uploads %r): the picture does not follow the drag" % (uploaded,))
         self.assertEqual(uploaded[2], uploaded[1] + 1,
-                         "the flush named after the second dragged frame did not hand over exactly one batch"
+                         "the beat_viewport named after the second dragged frame did not hand over exactly one batch"
                          " (uploads %r)" % (uploaded,))
         self.assertEqual(uploaded[3], uploaded[2],
-                         "the flush named after the release handed over a batch of its own (uploads %r): a release"
+                         "the beat_viewport named after the release handed over a batch of its own (uploads %r): a release"
                          " changes nothing on the picture - the candidate pose is already the one that was drawn"
                          % (uploaded,))
         self.assertEqual(uploaded[4], uploaded[3] + 1,
-                         "the flush named after the Return did not hand over exactly one batch (uploads %r): the"
+                         "the beat_viewport named after the Return did not hand over exactly one batch (uploads %r): the"
                          " written pose never reached the picture" % (uploaded,))
         rest = cells["drag-before"]["child"]
         first = cells["drag-frame-1"]["child"]
@@ -476,8 +476,8 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
         只装配一次"的另一种说法，而那句话今天不再真。改判同一件事留下的两格：至多一次（从来没有两次），
         以及每个拖动帧在账本上恰好加一条上传记录、松手一条都不加 —— 画面在那一拍上确实换了。
 
-        第二类（这一条的另一半）：账本上那一条记录是紧随其后点名的那一条 flush 拍出来的，不是拖动调用
-        自己拍出来的；调用自己交接涨 0、手里那一张不变（那两格由第一条臂判），而松手那一条 flush 走的
+        第二类（这一条的另一半）：账本上那一条记录是紧随其后点名的那一条 beat_viewport 拍出来的，不是拖动调用
+        自己拍出来的；调用自己交接涨 0、手里那一张不变（那两格由第一条臂判），而松手那一条 beat_viewport 走的
         是一拍整拍跳过 —— 它没有第二份画面可装。
         """
         cells = self.cells
@@ -489,20 +489,20 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
         premove = number(cells["drag-before"], "uploads")
         for tag in ("drag-frame-1", "drag-frame-2"):
             self.assertEqual(number(cells[tag], "uploads"), premove + 1,
-                             "the flush named after the dragged frame %r added %r upload record(s) (%r -> %r): the"
+                             "the beat_viewport named after the dragged frame %r added %r upload record(s) (%r -> %r): the"
                              " picture of a displayed frame is handed over once"
                              % (tag, number(cells[tag], "uploads") - premove, premove,
                                 number(cells[tag], "uploads")))
             premove = number(cells[tag], "uploads")
         self.assertEqual(number(cells["drag-after-release"], "uploads"), premove,
-                         "the flush named after the release added an upload record of its own (%r -> %r): the beat"
+                         "the beat_viewport named after the release added an upload record of its own (%r -> %r): the beat"
                          " it walks finds the picture in hand already the session's own (the release only ends the"
                          " drag, and the pose it leaves is the one the last displayed frame handed over)"
                          % (premove, number(cells["drag-after-release"], "uploads")))
-        self.assertEqual(cells["drag-after-release"]["flush_phases"].get(SKIPPED_PHASE, 0), 1,
-                         "the beat the release's flush walked was not skipped (%r): that beat has nothing to"
+        self.assertEqual(cells["drag-after-release"]["beat_phases"].get(SKIPPED_PHASE, 0), 1,
+                         "the beat the release's beat_viewport walked was not skipped (%r): that beat has nothing to"
                          " assemble, so it has to record itself as skipped"
-                         % (cells["drag-after-release"]["flush_phases"],))
+                         % (cells["drag-after-release"]["beat_phases"],))
         self.assertEqual(counts[3], 0,
                          "the Return re-skinned the picture it had already drawn (skin_count=%r): the key it"
                          " writes reproduces the pose that was on the screen" % (counts,))

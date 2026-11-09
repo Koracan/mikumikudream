@@ -7,7 +7,7 @@
 判的都是产品自报的读数，同一次跑内两臂之差，不与任何存盘基线比：
 
 一、输入中画面跟手：一条写调用本身一格画面都不交（交接那一格不涨、手里那一张不变），紧随其后点名的那
-   一条 flush 交出去一批（uploads 涨 1）、那一批恰好蒙一次皮（skin_count = 1），被改那根骨的子骨世界位置跟
+   一条 beat_viewport 交出去一批（uploads 涨 1）、那一批恰好蒙一次皮（skin_count = 1），被改那根骨的子骨世界位置跟
    着变；落笔之后读到的子骨位置就是最后一个字打出来的那一份（写下的键复现了你看见的画面）。
 二、覆盖只喂求值：打字期间撤销栈深度一格不涨、编辑数据摘要一个字节不变、世界停在那一帧、导出预览里不重放。
 三、一次编辑一条撤销项：连打几个字是 0，回车之后恰 1；紧接着失焦不再落第二笔（不是 +2）；另一次编辑失焦
@@ -17,7 +17,7 @@
 五、取消（Esc）不写任何东西，画面回到编辑数据那一份。
 六、两次打字与落笔各自的相位账：打字那几拍 evaluation_replay 是 0，落笔那一拍涨（重放与整模型摘要只在
    落笔发生）。
-七、步进键（| 与箭头）走的是同一条路：它改的是这一格的数，预览跟手（同一条 flush 前提）、撤销栈不涨，
+七、步进键（| 与箭头）走的是同一条路：它改的是这一格的数，预览跟手（同一条 beat_viewport 前提）、撤销栈不涨，
    回车才落一笔。
 
 判不了的：跟随的帧率与落后（只进 mise run bench，绝对读数只记不判）；覆盖进不进工程文件、导出里看不看得
@@ -119,8 +119,8 @@ def picture():
     return {"identity": cells.get('identity'), "batch_sha256": cells.get('batch_sha256'),
             "frame": cells.get('frame')}
 
-def flush():
-    cells = named('flush')
+def beat_viewport():
+    cells = named('beat_viewport')
     return {"uploads": cells.get('uploads'), "identity": cells.get('identity'),
             "frame": cells.get('frame'), "dirty": cells.get('dirty'),
             "pixels_matched": cells.get('pixels_matched')}
@@ -152,7 +152,7 @@ def the_step(tag, the_call, component=COMPONENT):
     """一条写调用，与它之后点名的那一张画面。
 
     探针不踢拍：这一次调用自己一格画面都不交（交接那一格不涨，手里那一张还是调用之前那一张），
-    画面要由这一条 flush 点名，之后它才是这一步的结果。"""
+    画面要由这一条 beat_viewport 点名，之后它才是这一步的结果。"""
     before_phases = phases()
     before_picture = picture()
     before_uploads = ledger().get("uploads")
@@ -162,7 +162,7 @@ def the_step(tag, the_call, component=COMPONENT):
     cells["call_picture_before"] = before_picture
     cells["call_picture_after"] = picture()
     cells["call_uploads"] = {"before": before_uploads, "after": ledger().get("uploads")}
-    cells["flush"] = flush()
+    cells["beat_viewport"] = beat_viewport()
     value = (panel().get('values') or {}).get(component)
     cells["panel_value"] = value
     line(tag, child=world(CHILD), digest=digest(), **state(), **ledger(), **cells)
@@ -184,17 +184,17 @@ def field(phase, text=None):
 
 for _name, _params in DOOR:
     named(_name, **_params)
-    named('flush')
+    named('beat_viewport')
 #   这一臂点名了 physics off（--profile none）：新建项目把档位换回这一台宿主形状推出来的那一档（窗口这一跑
 #   是默认档），所以这一臂在门之后自己把它关掉。
 named('switch_physics', on='off')
-named('flush')
+named('beat_viewport')
 named('set_preview', name='export')
-named('flush')
+named('beat_viewport')
 named('set_frame', frame=FRAME_NUMBER)
-named('flush')
+named('beat_viewport')
 named('select_bone', index=BONE_INDEX)
-named('flush')
+named('beat_viewport')
 say("opened", {"ok": True})
 
 the_step("typed-1", typed(FIRST_TEXT))
@@ -355,9 +355,9 @@ class TheNumberFollowsThePanelTest(unittest.TestCase):
     def test_the_picture_follows_every_typed_number(self):
         """一（第二类：判的是"这一次调用把画面带出来了"那一面，它被推翻了）。
 
-        今天画面只有两处来源：常驻拍那口钟与具名的 flush。探针不踢拍，所以打字与落笔那三次调用自己
+        今天画面只有两处来源：常驻拍那口钟与具名的 beat_viewport。探针不踢拍，所以打字与落笔那三次调用自己
         一格画面都不交 —— 交接那一格不涨、上传账不涨、手里那一张还是调用之前那一张；画面是这一次
-        flush 点名之后才成为这一步的结果。于是"每个字一批上传、那批恰好蒙一次皮"读的是 flush 之后那一
+        beat_viewport 点名之后才成为这一步的结果。于是"每个字一批上传、那批恰好蒙一次皮"读的是 beat_viewport 之后那一
         拍。拦的仍是同一件事：一次编辑把画面带到这一格的新数上，落笔复现的就是你看过的那一份。"""
         cells = self.cells
         for tag in ("typed-1", "typed-2", "commit"):
@@ -370,18 +370,18 @@ class TheNumberFollowsThePanelTest(unittest.TestCase):
                              "%s put a batch on the device inside the call itself (uploads %r -> %r)"
                              % (tag, call["call_uploads"]["before"], call["call_uploads"]["after"]))
             self.assertEqual(call["call_picture_after"], call["call_picture_before"],
-                             "%s changed the picture in hand (%r -> %r): only the resident beat and flush may"
+                             "%s changed the picture in hand (%r -> %r): only the resident beat and beat_viewport may"
                              % (tag, call["call_picture_before"], call["call_picture_after"]))
         uploaded = [number(cells[tag], "uploads")
                     for tag in ("opened", "typed-1", "typed-2", "commit")]
         self.assertEqual(uploaded[1], uploaded[0] + 1,
-                         "the flush named after the first typed number did not hand over exactly one batch"
+                         "the beat_viewport named after the first typed number did not hand over exactly one batch"
                          " (uploads %r): the picture does not follow the field" % (uploaded,))
         self.assertEqual(uploaded[2], uploaded[1] + 1,
-                         "the flush named after the second typed number did not hand over exactly one batch"
+                         "the beat_viewport named after the second typed number did not hand over exactly one batch"
                          " (uploads %r)" % (uploaded,))
         self.assertEqual(uploaded[3], uploaded[2] + 1,
-                         "the flush named after the Enter did not hand over exactly one batch (uploads %r): the"
+                         "the beat_viewport named after the Enter did not hand over exactly one batch (uploads %r): the"
                          " written pose never reached the picture" % (uploaded,))
         #   改形（本票）：蒙皮次数数的"这一拍有没有组出一份新的骨矩阵流"。回车交出去的那一批字节与第二次打字那一批
         #   逐位相同（键复现的正是你看过的那一份姿态），骨矩阵流的版本因此没动 —— 它照样多了一条上传记录
@@ -549,7 +549,7 @@ class TheNumberFollowsThePanelTest(unittest.TestCase):
         """七（第二类：同一条被推翻的期待，步进键那一面）。
 
         步进也是这一格的一拍预览：这一次调用自己不交画面（交接涨 0、手里那一张不变），画面由紧随其后的
-        那一条 flush 带出来 —— 一批上传、恰好蒙一次皮；撤销栈不涨、摘要不动；回车才落一笔。"""
+        那一条 beat_viewport 带出来 —— 一批上传、恰好蒙一次皮；撤销栈不涨、摘要不动；回车才落一笔。"""
         cells = self.cells
         before = cells["cancel"]
         stepped = cells["stepped"]
@@ -558,7 +558,7 @@ class TheNumberFollowsThePanelTest(unittest.TestCase):
                          "the step handed the picture over inside the call itself (%s=%r): a picture has two"
                          " sources and neither of them is an editing call" % (BEAT_HAND_OVER, stepped["call_phases"]))
         self.assertEqual(stepped["call_picture_after"], stepped["call_picture_before"],
-                         "the step changed the picture in hand (%r -> %r): only the resident beat and flush may"
+                         "the step changed the picture in hand (%r -> %r): only the resident beat and beat_viewport may"
                          % (stepped["call_picture_before"], stepped["call_picture_after"]))
         self.assertTrue(moved(before["child"], stepped["child"]),
                         "the step key did not move the picture (%r -> %r): a step is a number typed into this field"
@@ -568,7 +568,7 @@ class TheNumberFollowsThePanelTest(unittest.TestCase):
                          % (before["undo_depth"], stepped["undo_depth"]))
         self.assertEqual(stepped["digest"], before["digest"], "a step wrote into the motion")
         self.assertEqual(number(stepped, "uploads"), number(before, "uploads") + 1,
-                         "the flush named after the step did not hand over exactly one batch (uploads %r): the"
+                         "the beat_viewport named after the step did not hand over exactly one batch (uploads %r): the"
                          " picture does not follow the step" % ([before["uploads"], stepped["uploads"]],))
         self.assertEqual(number(stepped, "skin_count"), 1,
                          "the batch a step handed over reports skin_count=%r, expected 1: one step is one beat"

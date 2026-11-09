@@ -37,6 +37,7 @@
 #include "session/digest_sources.h"
 #include "session/session_state_json.h"
 #include "gui/platform_plugin.h"
+#include "gui/the_beat.h"
 #include "gui/python_command.h"
 #include "gui/session_executor.h"
 #include "gui/viewport.h"
@@ -750,8 +751,8 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
             const mmdm::session::AppOutcome &outcome = window.land_the_inner_answer(std::move(step));
             const TheReadings readings = read_the_session(window.host(), binding);
             const std::string label = the_label_of_a_call(the_call.name, the_call.params);
-            //  探针只观察，不驱动画面：这一步改过会话也不替任何人取画面，要新画面的人在脚本里写一条 flush，
-            //  那一条在这里同样有自己的事实行。
+            //  探针只观察，不驱动画面：这一步改过会话也不替任何人取画面，要新画面的人在脚本里写一条
+            //  beat_viewport，那一条在这里同样有自己的事实行。
             const mmdm::gui::RowMenu *row_menu =
                 the_call.name == mmdm::gui::kStructureMenuOperatorName && the_call.status == mmdm::CallStatus::Ran
                     ? &window.the_row_menu()
@@ -855,7 +856,7 @@ struct ThePointerArm final : mmdm::OperatorCallListener {
 };
 
 //  这一跑把几次真实的指针输入交给视口控件（探针扮的是那台机器，不是算子那条路），交完之后器械自己经口点名
-//  一条 flush 再读一次那颗骨头的像素：画面只有常驻拍与点名两处换，器械要画面也算点名。
+//  一条 beat_viewport 再读一次那颗骨头的像素：画面只有钟与点名两处换，器械要画面也算点名。
 bool hand_the_pointers_over(mmdm::gui::MainWindow &window, const WindowScriptRequest &args, QApplication &app,
                             std::size_t &index, bool headless, ExportInstrument &instrument) {
     if (args.pointers.empty())
@@ -913,7 +914,8 @@ bool hand_the_pointers_over(mmdm::gui::MainWindow &window, const WindowScriptReq
         std::fflush(stdout);
         failed = arm.calls != 1 || failed;
     }
-    //  交完之后器械经口点名一条 flush（与脚本里写一条 mmdm.invoke_operator("flush") 同一条入口），再点名一次
+    //  交完之后器械经口点名一条 beat_viewport（与脚本里写一条 mmdm.invoke_operator("beat_viewport") 同一条
+    //  入口），再点名一次
     //  那颗骨头的像素：这一步有自己的事实行，判据按名字取它。
     mmdm::gui::WindowSessionAccess binding(window.host(), std::string("pointer_arm"));
     const auto name_it = [&](const char *name, const mmdm::Params &params, bool the_projection) {
@@ -928,9 +930,9 @@ bool hand_the_pointers_over(mmdm::gui::MainWindow &window, const WindowScriptReq
         failed = facts.failed || !outcome.ok || failed;
         ++index;
     };
-    name_it(mmdm::gui::kFlushOperatorName, mmdm::Params(), false);
-    const TheReadings after_the_flush = read_the_session(window.host(), binding);
-    name_it("pixel_of", mmdm::Params{{"bone", std::to_string(after_the_flush.state.selected_bone)}}, true);
+    name_it(mmdm::gui::kBeatViewportOperatorName, mmdm::Params(), false);
+    const TheReadings after_the_beat = read_the_session(window.host(), binding);
+    name_it("pixel_of", mmdm::Params{{"bone", std::to_string(after_the_beat.state.selected_bone)}}, true);
     return failed;
 }
 

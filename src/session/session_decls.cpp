@@ -75,7 +75,7 @@ const std::vector<SessionDecl> &session_decls() {
          {},
          "the picture in hand: the batch of bytes the last assembly handed over, with the frame and the"
          " camera it was assembled for and whether it is the session's current version. This reading assembles"
-         " nothing; a caller that wants the session as it is now calls flush first",
+         " nothing; a caller that wants the session as it is now calls beat_viewport first",
          SessionDeclKind::NamedReading,
          /*readonly=*/true,
          "",

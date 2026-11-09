@@ -632,26 +632,6 @@ void TimeView::land_a_frame(int frame) {
         frame_move_(clamp_int(frame, start_, end_));
 }
 
-void TimeView::the_beat_landed(const session::TimelineFrameSample *sample, bool playing, const std::string &error) {
-    playing_ = playing;
-    report_.error = error;
-    if (sample == nullptr) {
-        refresh_labels();
-        return;
-    }
-    land_the_beat(*sample, error);
-}
-
-void TimeView::land_the_beat(const session::TimelineFrameSample &sample, const std::string &error) {
-    frame_ = clamp_int(static_cast<int>(sample.frame), start_, end_);
-    follow_the_cursor();
-    report_.cache = sample.cache;
-    report_.identity = sample.identity.text();
-    report_.edit_identity = sample.edit_identity;
-    sync_view();
-    refresh_labels();
-}
-
 TimeView::Display TimeView::display() const {
     Display out;
     out.px_per_frame = px_per_frame_;

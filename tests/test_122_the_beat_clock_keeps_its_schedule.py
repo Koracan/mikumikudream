@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """第四刀（票 07）：删掉的 lag 增长一条原来是"这是读数不是判据"的自述，它只判读数的两个键名；重新立的条件：增长进了答案里的一格。
 
-常驻拍是宿主的钟，所以"这个钟自己报的两格"（beat_count、schedule_lag_ms）住在画面那一侧（flush 与
+常驻拍是宿主的钟，所以"这个钟自己报的两格"（beat_count、schedule_lag_ms）住在画面那一侧（beat_viewport 与
 视口账本的 beat_clock 那一格），不在时间视图那一块，也不在这一扇窗口手里。这一条判的东西一个字节没动
 （同一个钟、同一条绝对日程、被占住之后不追补），换的只是那两格的主人在哪一块 —— 钟跟主人走，读数才不撒谎。
 """
@@ -54,7 +54,7 @@ PHASES_AT_ITS_OWN_INSTANT = ("import time\n"
                              "import mmdm\n"
                              "taken = time.perf_counter()\n"
                              "result = {'taken': taken, 'table': mmdm.invoke_operator('phases')['data']}\n")
-#   钟那两格住在画面那一侧（视口账本与 flush 的答案里）：账本这一条是纯读，不踢拍、不写控件，所以拿它
+#   钟那两格住在画面那一侧（视口账本与 beat_viewport 的答案里）：账本这一条是纯读，不踢拍、不写控件，所以拿它
 #   当取样的读数不会顺手把这一条判据要量的那条拍子推一下。
 CLOCK_AT_ITS_OWN_INSTANT = ("import time\n"
                             "import mmdm\n"

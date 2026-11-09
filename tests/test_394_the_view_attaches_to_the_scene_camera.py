@@ -11,7 +11,7 @@
   1.6 弧度与距离 -600 都越过自由视角原来停的那两处（1.5 与 5..400），今天两台相机都不夹取，所以它
   就是"越界值原样落地"的那个样本，改完再用同一份字节读回来对账；
 * 附着之后 [CAMERA] 报的注视点 / 角度 / 距离 / 视场角 / 透视就是那个键的五个数（一个都没被夹到
-  边界上）；[NAV] 的 source 从 editor-camera 换成镜头轨，flush 之后 upload 那一格等于 assembly /
+  边界上）；[NAV] 的 source 从 editor-camera 换成镜头轨，beat_viewport 之后 upload 那一格等于 assembly /
   picking / scene（控件手里那一批就是场景相机这一帧）；
 * 中键拖 + Shift 加中键拖 + 滚轮各写一个数：轨道只动角度、平移只动注视点、推拉只动距离，
   另外两个数逐位不变，撤销栈一步都不动；回车那一下才涨一格，并且候选的五个数原样成了这一帧的键；
@@ -157,19 +157,19 @@ def script_lines():
         open_call + "('set_frame', frame=%d)" % KEY_FRAME,
         open_call + "('render_display', overlay='on')",
         open_call + "('move_view', gesture='orbit', dx='120', dy='40')",
-        open_call + "('flush')",
+        open_call + "('beat_viewport')",
         open_call + "('trigger_action', action=%r)" % MENU_ROW,
-        open_call + "('flush')",
+        open_call + "('beat_viewport')",
         "attached = " + open_call + "('camera_gizmo')['data']",
         open_call + "('pick', x=attached['pixel_x'], y=attached['pixel_y'])",
         open_call + "('select_model')",
         open_call + "('view_mouse', phase='press', x=%r, y=%r)" % PRESS_AT,
         open_call + "('view_mouse', phase='move', x=%r, y=%r)" % ORBIT_TO,
         open_call + "('view_mouse', phase='release', x=%r, y=%r)" % ORBIT_TO,
-        open_call + "('flush')",
+        open_call + "('beat_viewport')",
         open_call + "('window_key', key='escape')",
         open_call + "('move_view', gesture='orbit', dx='120', dy='40')",
-        open_call + "('flush')",
+        open_call + "('beat_viewport')",
         open_call + "('window_key', key='escape')",
         open_call + "('view_mouse', phase='press', x=%r, y=%r)" % PRESS_AT,
         open_call + "('view_mouse', phase='move', x=%r, y=%r)" % OUTWARD_TO,
@@ -178,13 +178,13 @@ def script_lines():
         open_call + "('view_mouse', phase='move', x=%r, y=%r, shift='on')" % PAN_TO,
         open_call + "('view_mouse', phase='release', x=%r, y=%r, shift='on')" % PAN_TO,
         open_call + "('view_mouse', phase='wheel', steps=%d)" % WHEEL_OUT,
-        open_call + "('flush')",
+        open_call + "('beat_viewport')",
         open_call + "('window_key', key='return')",
-        open_call + "('flush')",
+        open_call + "('beat_viewport')",
         open_call + "('render_frame', output=%r, device='cpu')" % NO_JUMP_BEFORE,
         open_call + "('trigger_action', action=%r)" % MENU_ROW,
         open_call + "('render_frame', output=%r, device='cpu')" % NO_JUMP_AFTER,
-        open_call + "('flush')",
+        open_call + "('beat_viewport')",
         "detached = " + open_call + "('camera_gizmo')['data']",
         open_call + "('pick', x=detached['pixel_x'], y=detached['pixel_y'])",
         open_call + "('select_model')",
@@ -193,12 +193,12 @@ def script_lines():
 
 
 #: 每一步的名字：位置就是窗口探针报的 op 序号（脚本里每条最外层调用各一步）。
-STEPS = ("model", "camera", "frame", "overlay", "away", "flush-away", "attach", "flush-attached",
+STEPS = ("model", "camera", "frame", "overlay", "away", "beat_viewport-away", "attach", "beat_viewport-attached",
          "gizmo-attached", "pick-attached", "clear", "orbit-press", "orbit-move", "orbit-release",
-         "flush-orbit", "drop-orbit", "parity", "flush-parity", "drop-parity", "outward-press",
+         "beat_viewport-orbit", "drop-orbit", "parity", "beat_viewport-parity", "drop-parity", "outward-press",
          "outward-move", "outward-release", "pan-press", "pan-move", "pan-release", "wheel",
-         "flush-gestures", "return", "flush-return", "render-before", "detach", "render-after",
-         "flush-detached", "gizmo-detached", "pick-detached", "clear-again", "attach-again")
+         "beat_viewport-gestures", "return", "beat_viewport-return", "render-before", "detach", "render-after",
+         "beat_viewport-detached", "gizmo-detached", "pick-detached", "clear-again", "attach-again")
 
 
 def run_the_window():
@@ -273,7 +273,7 @@ def framing_equal(left, right):
 
 # ---------------------------------------------------------------- 判定函数（正控与反证共用）
 
-def attach_problems(attach, flush_before, flush_after, key):
+def attach_problems(attach, beat_before, beat_after, key):
     """附着那一下：菜单那一行落的命令、视口那一台换成场景相机、交上去的那一批就是它。"""
     problems = []
     if (attach["step"].get("ok"), attach["step"].get("status")) != ("1", "ok"):
@@ -296,14 +296,14 @@ def attach_problems(attach, flush_before, flush_after, key):
     if not framing_equal(got, key):
         problems.append("the framing the viewport shows is %r, not the track's own %r (a clamped number is a"
                         " rewritten framing)" % (got, key))
-    after = flush_after["nav"]
+    after = beat_after["nav"]
     if not (after.get("upload") == after.get("assembly") == after.get("picking") == after.get("scene")):
         problems.append("the batch the widget holds is not the scene camera's: upload=%s assembly=%s picking=%s"
                         " scene=%s" % (after.get("upload"), after.get("assembly"), after.get("picking"),
                                        after.get("scene")))
     if after.get("cameras_matched") != "1":
         problems.append("the viewport and the pick do not sample the same camera after attaching")
-    if after.get("upload") == flush_before["nav"].get("upload"):
+    if after.get("upload") == beat_before["nav"].get("upload"):
         problems.append("the batch did not change when the view was attached to the scene camera"
                         " (upload stayed %s)" % after.get("upload"))
     return problems
@@ -446,11 +446,11 @@ class TheViewAttachesToTheSceneCameraTest(unittest.TestCase):
 
     def test_the_row_attaches_the_view_and_the_tick_reads_the_cell(self):
         attach = self.at("attach")
-        problems = attach_problems(attach, self.at("flush-away"), self.at("flush-attached"), self.key)
+        problems = attach_problems(attach, self.at("beat_viewport-away"), self.at("beat_viewport-attached"), self.key)
         problems = menu_problems(self.read["menu"], self.read["menu_after"]) + problems
         print("[T394-attach] attached framing %r drawn=%s source=%s upload=%s"
               % (framing(attach["camera"]), attach["camera"].get("drawn"),
-                 attach["nav"].get("source"), self.at("flush-attached")["nav"].get("upload")))
+                 attach["nav"].get("source"), self.at("beat_viewport-attached")["nav"].get("upload")))
         print("[T394-attach] menu checked before=%r after=%r"
               % (self.read["menu"].get(MENU_ROW, {}).get("checked"),
                  self.read["menu_after"].get(MENU_ROW, {}).get("checked")))
@@ -464,12 +464,12 @@ class TheViewAttachesToTheSceneCameraTest(unittest.TestCase):
                                             framing(self.at("pan-move")["camera"]), "look_at"))
         problems.extend(one_number_problems(framing(self.at("pan-move")["camera"]),
                                             framing(self.at("wheel")["camera"]), "distance"))
-        problems.extend(undo_problems([("the orbit drag", self.at("flush-orbit")["nav"]),
+        problems.extend(undo_problems([("the orbit drag", self.at("beat_viewport-orbit")["nav"]),
                                        ("the pan drag", self.at("pan-release")["nav"]),
-                                       ("the wheel", self.at("flush-gestures")["nav"])],
-                                      self.at("flush-return")["nav"], self.at("flush-attached")["nav"]))
+                                       ("the wheel", self.at("beat_viewport-gestures")["nav"])],
+                                      self.at("beat_viewport-return")["nav"], self.at("beat_viewport-attached")["nav"]))
         candidate = framing(self.at("wheel")["camera"])
-        landed = framing(self.at("flush-return")["camera"])
+        landed = framing(self.at("beat_viewport-return")["camera"])
         if not framing_equal(candidate, landed):
             problems.append("the Return did not land the candidate framing: %r vs %r" % (candidate, landed))
         print("[T394-gestures] orbit %r -> pan %r -> wheel %r; landed %r"
@@ -532,21 +532,21 @@ class TheCriterionCanGoRedTest(unittest.TestCase):
                     "assembly": "aa", "picking": "aa", "scene": "aa", "cameras_matched": "1",
                     "undo_depth": "1", "undo_cursor": "1"}
         self.attach = {"step": self.step, "nav": self.nav, "camera": self.attached_camera}
-        self.flush_before = {"nav": dict(self.nav, upload="bb", attached="0")}
-        self.flush_after = {"nav": dict(self.nav)}
+        self.beat_before = {"nav": dict(self.nav, upload="bb", attached="0")}
+        self.beat_after = {"nav": dict(self.nav)}
 
     def test_a_clamped_framing_is_red(self):
         clamped = dict(self.attached_camera, angle_tuple=(PITCH_LIMIT, 0.0, 0.0))
         problems = attach_problems({"step": self.step, "nav": self.nav, "camera": clamped},
-                                   self.flush_before, self.flush_after, self.key)
+                                   self.beat_before, self.beat_after, self.key)
         self.assertNotEqual(problems, [], "a framing clamped to 1.5 was accepted as the track's own")
         clamped = dict(self.attached_camera, distance_value=-DISTANCE_LIMIT)
         problems = attach_problems({"step": self.step, "nav": self.nav, "camera": clamped},
-                                   self.flush_before, self.flush_after, self.key)
+                                   self.beat_before, self.beat_after, self.key)
         self.assertNotEqual(problems, [], "a framing clamped to 400 was accepted as the track's own")
 
     def test_a_widget_holding_the_old_batch_is_red(self):
-        problems = attach_problems(self.attach, self.flush_before,
+        problems = attach_problems(self.attach, self.beat_before,
                                    {"nav": dict(self.nav, upload="cc")}, self.key)
         self.assertNotEqual(problems, [], "a batch that is not the assembled one was accepted")
 

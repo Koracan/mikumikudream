@@ -13,9 +13,9 @@
 #include "gui/session_executor.h"
 #include "gui/structure_menu.h"
 #include "gui/time_view.h"
+#include "gui/the_beat.h"
 #include "gui/usage_text.h"
 #include "gui/viewport.h"
-#include "gui/window_beat_clock.h"
 #include "gpu_render/gpu_frame.h"
 #include "io/json_writer.h"
 #include "session/bone_overlay.h"
@@ -492,13 +492,27 @@ MainWindow::MainWindow(QWidget *parent)
     apply_outcome(opened_with_no_session);
     language_hook_ = i18n::on_language_changed([this] { this->retranslate_ui(); });
     retranslate_ui();
-    //   这一扇窗口就是这一跑的那一份视口，而宿主的那口钟由这一跑的事件循环给。
+    //   这一扇窗口就是这一跑的那一份视口；拍子的钟住在这扇窗口里 —— 没有窗口就没有人叫它。
     host_.attach_the_view(this);
-    host_.use_the_beat_clock(std::make_unique<WindowBeatClock>());
+    the_beat_.reset(new TheBeatClock([this]() { this->beat_the_viewport_once(); }));
+    the_beat_->start();
+}
+
+long long MainWindow::beat_count() const { return the_beat_ != nullptr ? the_beat_->beat_count() : 0; }
+
+int MainWindow::schedule_lag_ms() const { return the_beat_ != nullptr ? the_beat_->schedule_lag_ms() : 0; }
+
+void MainWindow::beat_the_viewport_once() {
+    //   一拍 = 一条调用。日程由钟自己排，这一处不做任何决定：走的是什么由算子说，窗口只把这一拍问出去。
+    mmdm::OperatorResult answer;
+    std::string problem;
+    host_.call(kBeatViewportOperatorName, mmdm::Params(), answer, std::string(kTheBeatSurface), &problem);
 }
 
 MainWindow::~MainWindow() {
     forget_the_window(*this);
+    if (the_beat_ != nullptr)
+        the_beat_->stop();
     host_.forget_the_view(this);
     mmdm::OperatorDoor::instance().stop_listening(*this);
     if (console_ != nullptr && console_->dock() != nullptr) {
@@ -941,7 +955,7 @@ void MainWindow::the_viewport_pixels_moved() {
     pixels_width_ = site.width;
     pixels_height_ = site.height;
     resyncing_pixels_ = true;
-    //   控件改了尺寸要重交的是**手里那一批**：装配这一帧是谁点名的谁负责（具名的 flush / 被驱动那一侧），
+    //   控件改了尺寸要重交的是**手里那一批**：装配这一帧是谁点名的谁负责（钟那一条 / 被驱动那一侧），
     //   不是"控件变宽了"。这里若重新装配，导出预览里一条只挪游标的命令就会把世界跑一遍。
     //   尺寸变了：手柄那一份答案跟着这一对像素重读一次（画出来的手柄与拾取按的是同一对），显示开关那三格
     //   读的是同一条读数。

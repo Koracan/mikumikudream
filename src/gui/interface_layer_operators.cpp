@@ -258,7 +258,7 @@ OperatorResult run_the_windows_own_action(const std::string &name, const Params 
         out.data_json = answer.json;
         return out;
     }
-    //   抓窗口只抓此刻这一张：不踢拍、不泵事件循环。要新画面的人在脚本里先调 flush。
+    //   抓窗口只抓此刻这一张：不走一拍、不泵事件循环。要新画面的人在脚本里先调 beat_viewport。
     return window->capture_a_shot(name, mmdm::param_text(params, "path"), ctx.surface);
 }
 

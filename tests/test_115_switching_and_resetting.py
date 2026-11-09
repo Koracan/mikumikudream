@@ -85,7 +85,7 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
         #   一段历史，"切回来保留它原有的世界"那一条才有东西可保。
         for frame in WALK:
             cls.walk(cls.script("mmdm.invoke_operator('set_frame', frame=%d)['data']\n"
-                                "mmdm.invoke_operator('flush')['data']" % frame), frame)
+                                "mmdm.invoke_operator('beat_viewport')['data']" % frame), frame)
         cls.before_switch = state_of(cls.script("mmdm.invoke_operator('state')['data']"))
 
         cls.to_export = cls.act("set_preview", name=EXPORT)

@@ -68,7 +68,7 @@ def opened():
 
 
 def beat(name):
-    answer = call('flush')
+    answer = call('beat_viewport')
     cells = dict(answer.get('data') or {})
     cells['ok'] = bool(answer.get('ok'))
     say('BEAT', name, cells)
@@ -175,7 +175,7 @@ def ledger(name):
 def beat(name):
     reading = payload("BEAT", name)
     if not reading.get("ok"):
-        raise AssertionError("the %r beat's flush was refused (%s): %s"
+        raise AssertionError("the %r beat's beat_viewport was refused (%s): %s"
                              % (name, fold(str(reading), 300), the_run_text()))
     return reading
 

@@ -332,7 +332,7 @@ def entry_arm(tag, preview, start, walk):
     #   走一帧就点一张画面：探针不踢拍，而"手里那一张"那条读数在一张都没有时具名拒绝 —— 谁要画面谁点名。
     #   每一帧走过之后印一行 WALK（帧号与这一跑站的预览）：判据读它来证明这一段现场真的走过。
     walk_code = "".join("mmdm.invoke_operator('set_frame', frame=%d)['data']\n"
-                        "mmdm.invoke_operator('flush')['data']\n"
+                        "mmdm.invoke_operator('beat_viewport')['data']\n"
                         "walked = mmdm.invoke_operator('state')['data']\n"
                         "print('WALK frame=%%s preview=%%s' %% (walked['frame'], walked['preview']))\n" % frame
                         for frame in WALK) if walk else ""

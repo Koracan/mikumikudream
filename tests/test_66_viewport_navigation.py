@@ -10,12 +10,12 @@
 削过（票 05）：原来这里钉的是1 条英文句子断言（例如「not part of a drag」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。票 10 削过：删了7 条（四条探针是绿的材料臂、两条与 test_59 / test_87 重复的契约、一条动作表恰好长了一条的新旧对照、一条读走查笔记的措辞）；留下的这一族判的是轨转 / 平移 / 缩放、像素重算、按键与滚轮、以及导航不写工程。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
 票 07 削过：`accounting_line_problems`、`account_line_of_a_step` 与 `THE_LINE_LANDS_IN_THE_RECORD`（读一次零写、做一次恰好一次、`move_view` 落前台记录）—— 前两问对着产品自己的 `a_reading` 判，产品同一份判词已经当场拒绝。这一族今天不再判这件事，留下来的契约数在 test_61 / test_64 的"一次调用写一次「上一次结果」"。重新立的条件：产品自报这一行落在哪一侧。
 票 13 削过：帮助页参数表与入口声明的两向对账（两侧同一份源）、`assert_view_navigation_invariant` 的 `words` needle、`[OK] gui viewport:` 那一行的形状（改成只读 `backend` 一格）—— 措辞与排版不是产品面。重新立的条件：帮助变成机器消费的出口；结论把成因做成答案里的一格。
-每一步的判据只读这一步自己的格，控件手里那一张只在点名过 flush 的那一步判。探针那条 [NAV] 行也印控件此刻拿着
-那一张的相机（widget_camera），可一条手势调用一张画面都不交：那一格在没点名过 flush 的步上答的是常驻拍那一口钟
+每一步的判据只读这一步自己的格，控件手里那一张只在点名过 beat_viewport 的那一步判。探针那条 [NAV] 行也印控件此刻拿着
+那一张的相机（widget_camera），可一条手势调用一张画面都不交：那一格在没点名过 beat_viewport 的步上答的是常驻拍那一口钟
 按自己的日程排到了哪一下，而钟响在哪两步之间由负载决定 —— 把"这一格等于这一步的装配"当判据，判的就成了钟响
-没响（带负载时它落在两步之间，判据红而产品一步没错）。判得住的是具名 flush 那一步：它踢一拍、把会话此刻那一张
+没响（带负载时它落在两步之间，判据红而产品一步没错）。判得住的是具名 beat_viewport 那一步：它踢一拍、把会话此刻那一张
 交下去，于是 upload / assembly / widget_camera 三格说的是同一件事（控件手里那一张就是会话此刻这一版），而
-"控件手里什么都没有"在那一步是红的（没有点名 flush 的步上它只说明钟还没排到）。
+"控件手里什么都没有"在那一步是红的（没有点名 beat_viewport 的步上它只说明钟还没排到）。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import math
@@ -247,19 +247,19 @@ OPENED = len(FIXTURE)
 def the_steps(steps):
     """一串调用与它们每一步的序号：steps 是（名字, 调用, 要不要在它之后点名一张画面）。
 
-    探针不踢拍，要画面的人点名 flush；序号在构造时记下，判据按名字取，不手算位置。"""
+    探针不踢拍，要画面的人点名 beat_viewport；序号在构造时记下，判据按名字取，不手算位置。"""
     ops, at = [], {}
     for name, op, picture in steps:
         at[name] = len(ops)
         ops.append(op)
         if picture:
             at[name + "_picture"] = len(ops)
-            ops.append(call("flush"))
+            ops.append(call("beat_viewport"))
     return ops, at
 
 
 class ProbeCase(unittest.TestCase):
-    """一步的判据读这一步自己的格；控件手里那一张由 assert_the_widget_caught_up 在点名过 flush 的那一步判。"""
+    """一步的判据读这一步自己的格；控件手里那一张由 assert_the_widget_caught_up 在点名过 beat_viewport 的那一步判。"""
 
     def assert_view_navigation_invariant(self, proc, index, *, ok=True, status=None,
                                         gesture=None, active=None, source=None, phase=None, button=None,
@@ -295,7 +295,7 @@ class ProbeCase(unittest.TestCase):
             self.assertEqual(nav["cameras_matched"], "0",
                              "when the cameras used for assembly and for picking are **not** the same one, cameras_matched must be 0 "
                              "(treating the two as green is the worst kind of false green):\n%s" % nav["raw"])
-        #   控件手里那一张不在这里判：这一格在没点名过 flush 的步上说，是常驻拍那一口钟排到了哪一下，而钟响在哪
+        #   控件手里那一张不在这里判：这一格在没点名过 beat_viewport 的步上说，是常驻拍那一口钟排到了哪一下，而钟响在哪
         #   两步之间由负载决定。这一步做了什么，上面那几格已经说完了。
         if gesture is not None:
             self.assertEqual(nav["gesture"], gesture,
@@ -351,26 +351,26 @@ class ProbeCase(unittest.TestCase):
         return step, nav
 
     def assert_the_widget_caught_up(self, proc, index):
-        """点名过 flush 的那一步：控件手里那一张就是会话此刻这一版。
+        """点名过 beat_viewport 的那一步：控件手里那一张就是会话此刻这一版。
 
-        一条具名 flush 踢一拍（画面由拍子装、拍子交），所以这一行的三格说的是同一件事：会话此刻那一张的相机
+        一条具名 beat_viewport 踢一拍（画面由拍子装、拍子交），所以这一行的三格说的是同一件事：会话此刻那一张的相机
         （upload）、这一步的装配相机（assembly）、控件手里那一张的相机（widget_camera）。控件手里"什么都没有"
-        在这一步是红的 —— 在没有点名过 flush 的步上那一格只说明钟还没排到，不是"画面没跟上"。
+        在这一步是红的 —— 在没有点名过 beat_viewport 的步上那一格只说明钟还没排到，不是"画面没跟上"。
         """
         step, nav = self.assert_view_navigation_invariant(proc, index)
-        self.assertEqual(step["op"], "flush",
-                         "op %d is %r and not the flush a picture may be read on: only a step that names a flush"
+        self.assertEqual(step["op"], "beat_viewport",
+                         "op %d is %r and not the beat_viewport a picture may be read on: only a step that names a beat_viewport"
                          " pumps one beat and hands the session's picture over, so only there the widget's held"
                          " picture is a fact about the product\n%s" % (index, step["op"], step["raw"]))
         self.assertNotEqual(nav["widget_camera"], "-",
-                            "after the flush of op %d the widget holds no picture at all (widget_camera is empty):"
+                            "after the beat_viewport of op %d the widget holds no picture at all (widget_camera is empty):"
                             " that call handed nothing over\n%s" % (index, nav["raw"]))
         self.assertEqual(nav["widget_camera"], nav["assembly"],
-                         "after the flush of op %d the widget holds the camera %s while this step assembled with %s:"
-                         " the picture the flush handed over is not the one this step names\n%s"
+                         "after the beat_viewport of op %d the widget holds the camera %s while this step assembled with %s:"
+                         " the picture the beat_viewport handed over is not the one this step names\n%s"
                          % (index, nav["widget_camera"], nav["assembly"], nav["raw"]))
         self.assertEqual(nav["upload"], nav["widget_camera"],
-                         "after the flush of op %d the session's own picture is %s while the widget holds %s: the"
+                         "after the beat_viewport of op %d the session's own picture is %s while the widget holds %s: the"
                          " widget does not hold what the session took\n%s"
                          % (index, nav["upload"], nav["widget_camera"], nav["raw"]))
         return nav
@@ -419,7 +419,7 @@ class GestureTest(ProbeCase):
     @classmethod
     def setUpClass(cls):
         door = tuple(("door_%d" % index, line, False) for index, line in enumerate(FIXTURE))
-        cls.ops, cls.AT = the_steps(door + (("opened", call("flush"), False),) + cls._STEPS)
+        cls.ops, cls.AT = the_steps(door + (("opened", call("beat_viewport"), False),) + cls._STEPS)
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
         if cls.proc.returncode != 0:
@@ -440,10 +440,10 @@ class GestureTest(ProbeCase):
             self.assertEqual(nav["gesture"], "-", nav["raw"])
 
     def test_orbit_turns_the_camera_and_keeps_the_object_still(self):
-        """转视角那一步转的是相机：这一条读它自己的格，然后读它之后点名的那条 flush 交下去的那一张。
+        """转视角那一步转的是相机：这一条读它自己的格，然后读它之后点名的那条 beat_viewport 交下去的那一张。
 
         转视角那一步判它自己的格（手势、谁是画面来源、装配相机变了、姿态与要传的字节没变）；隔一步点名的那条
-        flush 判"控件手里那一张就是会话此刻这一版"，而它交的相机不是开场那一张的 —— 于是"这一次转的是相机"
+        beat_viewport 判"控件手里那一张就是会话此刻这一版"，而它交的相机不是开场那一张的 —— 于是"这一次转的是相机"
         有两条读数，一条是这一步自己说的，一条是点名之后控件手里那一张说的。"""
         step, nav = self.assert_view_navigation_invariant(
             self.proc, self.AT["orbit"], gesture="orbit", active=True, source="editor-camera",
@@ -463,7 +463,7 @@ class GestureTest(ProbeCase):
         caught_up = self.assert_the_widget_caught_up(self.proc, self.AT["orbit_picture"])
         self.assertEqual(caught_up["widget_camera"], nav["assembly"], caught_up["raw"])
         self.assertNotEqual(self.opened_picture, self.orbit_picture,
-                            "the flush after the orbit did not bring out a new camera (both read %s): that flush"
+                            "the beat_viewport after the orbit did not bring out a new camera (both read %s): that beat_viewport"
                             " hands over the picture of the camera the orbit left" % self.opened_picture)
         self.assertEqual(batch_digest(self.proc, self.AT["orbit_picture"]), batch_digest(self.proc, self.AT["opened"]),
                          "the camera was turned yet the bytes to be uploaded changed (the camera is not part of"
@@ -875,8 +875,8 @@ class FailurePathTest(ProbeCase):
 
 
 class RealWindowTest(ProbeCase):
-    #   真鼠标事件那几下都不交画面（一次事件里头没有地方点名 flush），所以每一次事件之后点名一条：
-    #   事件那一步判它自己的格（"事件真的到了控件"），紧随其后的 flush 那一步判"控件手里那一张就是会话
+    #   真鼠标事件那几下都不交画面（一次事件里头没有地方点名 beat_viewport），所以每一次事件之后点名一条：
+    #   事件那一步判它自己的格（"事件真的到了控件"），紧随其后的 beat_viewport 那一步判"控件手里那一张就是会话
     #   此刻这一版"。事件那一步的 widget_camera 不判：那一格由常驻拍那一口钟决定（见模块头）。
     _STEPS = (
         ("declare", call("set_preview", name="export"), True),
@@ -919,12 +919,12 @@ class RealWindowTest(ProbeCase):
                          " backend drew these pixels): %s" % (backend["backend"], backend["raw"]))
 
     def test_the_real_mouse_events_really_reach_the_widget(self):
-        """每一下真鼠标事件都到了控件，而它之后点名的那条 flush 交下去的是这一次手势的那一张。
+        """每一下真鼠标事件都到了控件，而它之后点名的那条 beat_viewport 交下去的是这一次手势的那一张。
 
         两件事分开判：事件那几步判它们自己的格（手势、相位、按钮、吃掉了几个事件、有几下没送到）；紧随其后的
-        那一条 flush 判"控件手里那一张就是会话此刻这一版"。哪一步动了相机由装配那一格说清 —— 中间键按下与
+        那一条 beat_viewport 判"控件手里那一张就是会话此刻这一版"。哪一步动了相机由装配那一格说清 —— 中间键按下与
         松开一格不动，拖那一格才转；滚轮转；左键按下不转。事件那几步的 widget_camera 一格不判：一次事件里头
-        没有地方点名 flush，而常驻拍那一口钟在探针跑事件循环时照走，它换批是它的日程，不是这一下事件的事。"""
+        没有地方点名 beat_viewport，而常驻拍那一口钟在探针跑事件循环时照走，它换批是它的日程，不是这一下事件的事。"""
         self.assertIn("ledger=real", self.blob, self.blob)
         press = self.assert_view_navigation_invariant(
             self.proc, self.PRESS, gesture="orbit", phase="press", button="middle", handled=1,

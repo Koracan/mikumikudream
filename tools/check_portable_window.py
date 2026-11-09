@@ -203,13 +203,13 @@ def window_path_scrub(frame):
     return "mmdm.invoke_operator('set_frame', frame=%d)" % frame
 
 
-def window_path_flush():
+def window_path_beat():
     """要画面的那一条调用：探针自己不踢拍，谁要画面谁在脚本里写这一条。"""
-    return "mmdm.invoke_operator('flush')"
+    return "mmdm.invoke_operator('beat_viewport')"
 
 
-def window_path_is_flush(line):
-    return line == window_path_flush()
+def window_path_is_beat(line):
+    return line == window_path_beat()
 
 
 def window_path_ops(inbox, project, scrub):
@@ -222,28 +222,28 @@ def window_path_ops(inbox, project, scrub):
     """
     return [
         window_path_entry("mmdm_action_import_pmx"),      # ① 菜单：导入 PMX 模型（答案队列 #1 = 模型）
-        window_path_flush(),                              #    这一条之后才有画面可读
+        window_path_beat(),                              #    这一条之后才有画面可读
         window_path_entry("mmdm_action_import_vmd"),      # ① 菜单：导入 VMD 动作（队列 #2 = 动作）
-        window_path_flush(),
+        window_path_beat(),
         window_path_scrub(scrub),                         # ② 擦洗（不是 0、也不是末帧）
-        window_path_flush(),
+        window_path_beat(),
         window_path_entry("mmdm_action_save_project"),    # ③ 菜单：保存工程（队列 #3 = 工程文件）
-        window_path_flush(),
+        window_path_beat(),
         window_path_scrub(0),                             #    回到第 0 帧（第 1 步的内容摘要应当逐字回来）
-        window_path_flush(),
+        window_path_beat(),
         window_path_entry("mmdm_action_open_project"),    # ③ 菜单：打开工程（队列 #4 = 同一个文件）
-        window_path_flush(),
+        window_path_beat(),
         window_path_scrub(scrub),                         # ③ 同一帧、同一批字节，必须逐字相同
-        window_path_flush(),
+        window_path_beat(),
         window_path_entry("mmdm_action_new_project"),     # ④ 菜单：新建工程（会话真的回到空）
-        window_path_flush(),
+        window_path_beat(),
     ]
 
 
 def window_path_pictures(ops):
     """{写调用的下标: 紧跟它的那条 flush 的下标}（按脚本自己的构造取，不手算序号）。"""
     return {index: index + 1 for index in range(len(ops) - 1)
-            if not window_path_is_flush(ops[index]) and window_path_is_flush(ops[index + 1])}
+            if not window_path_is_beat(ops[index]) and window_path_is_beat(ops[index + 1])}
 
 
 def window_path_picture(ops, index):
@@ -595,7 +595,7 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
         return step_at(picture(role))
 
     #   ---- 每一条写调用与它后面那条 flush：删掉一条 flush，那一次写调用就没有画面可读（这里点名，不静默）。
-    write_calls = [index for index, line in enumerate(ops) if not window_path_is_flush(line)]
+    write_calls = [index for index, line in enumerate(ops) if not window_path_is_beat(line)]
     unpictured = [index for index in write_calls if window_path_picture(ops, index) is None]
     note(not unpictured,
          "(0) every writing call of this script is followed by a flush (%d writing call(s), %d flush(es)), so every"
@@ -604,7 +604,7 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
          " picture followed it -- a script that writes and never asks for a picture judges nothing"
          % ", ".join(str(item) for item in unpictured))
     refused = [index for index in range(len(steps))
-               if window_path_is_flush(ops[index]) and steps[index]["ok"] != "1"]
+               if window_path_is_beat(ops[index]) and steps[index]["ok"] != "1"]
     note(not refused,
          "(0) every flush of this script ran (ok=1): the picture cells of every writing call are readings of this run",
          "(0) op(s) %s: this flush did not run (ok=%s message=%s) -- the picture cells of the writing call before it"

@@ -49,8 +49,8 @@ PENDULUM_MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 PENDULUM_MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 
 PHASES_READ = "import mmdm\nresult = mmdm.invoke_operator('phases')['data']\n"
-#   窗口自己数的交接住在画面那一侧：flush 的答案答它（控件那一侧一格都没有）。
-FLUSH_READ = "import mmdm\nresult = mmdm.invoke_operator('flush')['data']\n"
+#   窗口自己数的交接住在画面那一侧：beat_viewport 的答案答它（控件那一侧一格都没有）。
+FLUSH_READ = "import mmdm\nresult = mmdm.invoke_operator('beat_viewport')['data']\n"
 CALLS_KEY = "calls"
 MS_KEY = "ms"
 

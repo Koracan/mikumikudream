@@ -363,7 +363,7 @@ def cmd_run(root, rest, whole):
 def shot_code(path):
     """那段固定代码：调那一条截图算子，把窗口写进这个路径，并把它的读数留给 result。"""
     return ("import mmdm\n"
-            "mmdm.invoke_operator('flush')\n"
+            "mmdm.invoke_operator('beat_viewport')\n"
             "mmdm.invoke_operator('refresh_widgets')\n"
             "result = mmdm.invoke_operator('screenshot', path=%s)['data']\n"
             % json.dumps(path, ensure_ascii=False))

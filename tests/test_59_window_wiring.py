@@ -536,14 +536,14 @@ class TheRowLandsOnTheOperatorAndNotOnTheSessionItselfTest(unittest.TestCase):
         self.assertEqual(step["state_fields"]["undo_cursor"], "0", step["raw"])
 
 
-THE_FLUSH = "mmdm.invoke_operator('flush')"
+THE_FLUSH = "mmdm.invoke_operator('beat_viewport')"
 
 
 def the_steps(ops, no_picture=()):
     """一串调用的脚本行，与每一条写调用之后点名的那张画面的索引。
 
-    探针不踢拍：一条写调用之后画面还是上一张，所以每一步要读画面的地方都先点名一条 flush
-    （这一次写调用 + 一次 flush 之后画面才是这一步的样子）。只看会话状态的那几条不点名。
+    探针不踢拍：一条写调用之后画面还是上一张，所以每一步要读画面的地方都先点名一条 beat_viewport
+    （这一次写调用 + 一次 beat_viewport 之后画面才是这一步的样子）。只看会话状态的那几条不点名。
     索引在这里记下，判据里按名字取，不手算位置。"""
     lines = []
     at = {}
@@ -599,7 +599,7 @@ class SessionStateAndUploadBytesTest(unittest.TestCase):
     def test_scrubbing_moves_the_frame_and_the_bytes(self):
         """本意：擦洗把画面带到那一帧上（画面跟着游标走），控件要传的那一批与结论里那一批是同一批。
 
-        前提：一条写调用加一次 flush 之后画面才是这一步的样子 —— 探针不替任何人踢拍，所以这一步读的是
+        前提：一条写调用加一次 beat_viewport 之后画面才是这一步的样子 —— 探针不替任何人踢拍，所以这一步读的是
         两条 set_frame 之后点名的那一张，不是 set_frame 那一刻手里那一张。"""
         first = one_step(self.proc, SESSION_AT["frame_0_picture"])
         second = one_step(self.proc, SESSION_AT["frame_5_picture"])
@@ -623,7 +623,7 @@ class SessionStateAndUploadBytesTest(unittest.TestCase):
         self.assertGreaterEqual(checked, 4, "not one op reported the bytes to upload:\n%s" % self.blob)
 
     def test_the_real_character_and_the_real_motion_move_the_picture(self):
-        """同一条前提落在真资产上：一条写调用加一次 flush 之后，画面是那一帧的样子。
+        """同一条前提落在真资产上：一条写调用加一次 beat_viewport 之后，画面是那一帧的样子。
 
         真模型上要读的是"这一帧交出去的顶点有多少"与"两帧的字节不同" —— 那两格跟着画面走，所以读的
         是两条 set_frame 各自点名的那一张。"""
@@ -812,7 +812,7 @@ class TheRetiredSpellingsAndTheOtherFamiliesParametersTest(unittest.TestCase):
 #   HAND_OVER_FUNCTION / one_place_problems）、它的调用者名单、控制端口那一处转发，以及把 src/gui 与
 #   src/control 全树读进来做的那张对账。它们判的是源码逐字的写法（函数名、几处调用、某一句条件长什么样）。
 #   判不了：今天没有判据读得了"这个窗口只有一处把会话交给视口"——产品的自报里没有这一格。
-#   现在由谁拦：窗口到视口的那一次交接的行为面在被驱动的交画面计数（test_175）与 flush 那一条读数
+#   现在由谁拦：窗口到视口的那一次交接的行为面在被驱动的交画面计数（test_175）与 beat_viewport 那一条读数
 #   （test_185 的上传账）；"只有一处"这一形状的链接期形式（哪一份符号被谁链）属票 10 那一族，它要单独立一条
 #   带理由的决定（的替代次序：产品读数 > 器械/编译期/链接期 > 产品新开关 > 删掉）。
 

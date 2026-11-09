@@ -56,7 +56,7 @@ std::string asset_geometry_cells(const std::vector<AppAssetGeometry> &geometries
 
 } // namespace
 
-bool AppSession::resident_world_beat() {
+bool AppSession::the_world_goes_on_one_beat() {
     if (preview_ != kPreviewRealTime)
         return false;
     return timeline_session().continue_the_world_one_beat();
@@ -184,8 +184,8 @@ AppAppearance AppSession::appearance(ViewportSite site) {
     reading.aspect = assembly.scene.aspect;
     if (!assembly.ok) {
         reading.problem = assembly.problem.empty()
-                              ? std::string("there is no picture in hand yet: call flush first (this reading"
-                                            " re-assembles nothing and guesses no empty batch)")
+                              ? std::string("there is no picture in hand yet: call beat_viewport first (this"
+                                            " reading re-assembles nothing and guesses no empty batch)")
                               : assembly.problem;
         return reading;
     }
@@ -240,7 +240,7 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, ViewportSite s
                       (found.is_the_session_version
                            ? "; it is the session's current version (the version this call's pixel pair asks for)"
                            : "; it is NOT the session's current version (the session has moved since this picture was"
-                             " assembled: call flush first to take it as it is now)");
+                             " assembled: call beat_viewport first to take it as it is now)");
     outcome.message += "; " + asset_geometry_cells(found.geometries) +
                        " (the index stream and the material segments live in those shared objects: the same object"
                        " means they hit, a new one means they were rebuilt; each model of the scene has its own, so"

@@ -110,15 +110,12 @@ void TimelineSession::apply_world_snapshots() {
 }
 
 WantedWorldInputs TimelineSession::wanted_world_inputs() const {
-    PhysicsProfile seeded = world_profile_;
-    const SeedPreroll seed = seed_preroll_for(the_world_start_of(view_.preview()), world_profile_);
-    seeded.preroll.blend_steps = seed.blend_steps;
-    seeded.preroll.hold_steps = seed.hold_steps;
-    const ResolvedPhysicsInputs inputs = resolve_physics_inputs(seeded, request_.substeps, edit_.project().gravity());
+    const ResolvedPhysicsInputs inputs =
+        resolve_physics_inputs(world_profile_, request_.substeps, edit_.project().gravity());
     std::uint64_t digest = physics_world_digest(inputs, physics_model_sources_of(edit_, assets_));
-    //   种子是这一份世界路径的头一格：从哪一帧种下去、按哪一条预览起手，都是它的输入。它说的不是位置。
+    //   键说的是"这是哪一个世界"：物理输入与它种下的那一帧。哪一条预览把它带到这里、种的时候垫了几步，
+    //   都是这条世界走过的路，不是它是什么。
     digest = digest_mix_u64(digest, static_cast<std::uint64_t>(request_.start_frame));
-    digest = digest_mix_text(digest, view_.preview());
     return WantedWorldInputs{digest, inputs.gravity};
 }
 
@@ -257,11 +254,14 @@ PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
     const long long requests_before = derived_.world_ledger.rebuilds;
     readings.steps_before = world_readings().steps;
 
-    take_the_view(write_the_preview(view_, world_start_point_text(point)));
+    take_the_view(write_the_preview(view_, point == WorldStartPoint::StartFrame ? std::string(kPreviewExport)
+                                                                                : std::string(kPreviewRealTime)));
     meta_.world_start = world_start_point_text(point);
     derived_.records.clear();
-    //   预览起点是这一份世界那把键的一段：换一条预览，键就换了，世界在下一次读的时候自己重建。这一句不替它
-    //   清任何东西，也不搬任何位置。
+    //   导出预览不接着实时那一份世界：它从种子那一帧重来，于是这一份世界不再是手边这把键要的那一个，下一次读
+    //   自己重建并重放到游标。切回实时预览时键没换，世界因此一步都不动，接着当前状态走。
+    if (world_starts_over())
+        derived_.world.built_on = WorldKey{};
     apply_seed_preroll();
     derived_.frames.clear();
     const TimelineFrameSample &sample = go_to(frame);
@@ -362,7 +362,8 @@ PhysicsResetReadings TimelineSession::reset_physics() {
         " world_frame=" + std::to_string(readings.world_frame_before) + "->" +
         std::to_string(readings.world_frame_after) + " stepper_steps=" + std::to_string(readings.steps_before) + "->" +
         std::to_string(readings.steps_after) + " evaluations=" + std::to_string(readings.evaluations_before) + "->" +
-        std::to_string(readings.evaluations_after) + " world_start=" + view_.preview();
+        std::to_string(readings.evaluations_after) +
+        " world_start=" + world_start_point_text(the_world_start_of(view_.preview()));
     log_.push_back("[INFO] timeline: reset physics: " + readings.text);
     return readings;
 }

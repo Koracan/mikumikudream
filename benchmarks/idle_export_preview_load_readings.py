@@ -11,7 +11,7 @@ came from (that binary's sha256 is one premise of the run's header, and is not c
 The first reading brackets a span of no input. The phase table is read, the window's own beat clock is read, the
 bench waits STANDSTILL_SECONDS, and both are read again. The reading is the delta of the skipped beats next to the
 delta of the window's own beat count, with the deltas of assembly, hand-over and world advance beside them. The clock
-is read through flush, the one operator that asks for the picture now: it pumps one beat of its own, so one such
+is read through beat_viewport, the one operator that asks for the picture now: it pumps one beat of its own, so one such
 pump falls on each side of the phase bracket and both deltas count the same span.
 
 The second reading calls refresh_widgets a few times inside one script and times every call with the script's own
@@ -154,8 +154,8 @@ def ms_of(block, name):
 
 
 def beat_clock(port):
-    #   钟那两格住在画面那一侧：flush 答它们；它自己泵一拍，所以两头各一次，两头的读数落在同一把尺上。
-    clock = run_operator(port, "flush").get("beat_clock")
+    #   钟那两格住在画面那一侧：beat_viewport 答它们；它自己泵一拍，所以两头各一次，两头的读数落在同一把尺上。
+    clock = run_operator(port, "beat_viewport").get("beat_clock")
     if not isinstance(clock, dict):
         raise AssertionError("the picture's own reading carries no beat_clock block: this item reads the window's"
                              " own beat count from there and has no other reader for it")
@@ -310,13 +310,13 @@ def idle_export_preview_load_readings():
             raise AssertionError("the window opened no control port at all: %s"
                                  % " | ".join(port.lines[-6:]))
         run_script(port, LOAD_COMMAND, "the fixture session")
-        picture = run_operator(port, "flush")
+        picture = run_operator(port, "beat_viewport")
         state = run_operator(port, "state")
         if state.get("preview") != PREVIEW:
             raise AssertionError("this session reports the preview %r: these readings are the idle export"
                                  " preview's (no pointer, no key, no play)" % state.get("preview"))
         if picture.get("identity") is None or picture.get("batch_sha256") is None:
-            raise AssertionError("the flush reading carries no picture identity: the span has no picture to be"
+            raise AssertionError("the beat_viewport reading carries no picture identity: the span has no picture to be"
                                  " the one already in hand: %s" % fold(json.dumps(picture, ensure_ascii=False)))
         span = standstill(port)
         refresh = refresh_readings(port)
@@ -345,7 +345,7 @@ def idle_export_preview_load_readings():
                 "item_argv": self_command("idle_export_preview_load_readings"),
                 "phases.source": ("the phases operator of one real window, read twice around a no-input span and"
                                   " around every call bracket of the same session"),
-                "clock.source": ("the flush reading of that same window and session: the window's own two beat"
+                "clock.source": ("the beat_viewport reading of that same window and session: the window's own two beat"
                                  " clock cells and the beat count this span is read against (it pumps one beat of"
                                  " its own, and one such pump sits on each side of the phase bracket)"),
                 "state.source": ("the state operator of that same window and session: the preview and the frame"

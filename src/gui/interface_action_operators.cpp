@@ -1,6 +1,5 @@
 #include "gui/interface_action_operators.h"
 
-#include "control/resident_beat.h"
 #include "gui/console_panel.h"
 #include "gui/interface_layer_operators.h"
 #include "gui/session_executor.h"
@@ -53,13 +52,13 @@ OperatorResult run_the_close_window(MainWindow &window, session::AppSession &ses
     return answer;
 }
 
-//  播放走一拍：那一步是会话的（游标与世界往前一格，走到末帧就让播放这一格停下），控件只是跟着落在
-//  它落到的那一帧上。播放那条算子与常驻拍那一条走的是这一处。
-bool the_playback_walks_a_beat(MainWindow &window, session::AppSession &session, TimeView &time_view) {
-    const session::TimelineFrameSample *sample = session.the_playback_walks_a_beat();
-    //  时间线最后那一句话随这一次调用交给控件：控件不持有时间线，也不再问它。
-    time_view.the_beat_landed(sample, session.playing(), session.timeline_session().last_error());
-    return sample != nullptr;
+//  播放走一拍：那一步是会话的（游标与世界往前一格，走到末帧就让播放这一格停下），控件跟着落在会话站在的
+//  那一帧上 —— 它不持有时间线，也不再问它。这一处只有 play 那一条算子走：走一拍那条算子的收尾由窗口
+//  自己那一处刷新控件跟上。
+bool the_playback_walks_a_beat(session::AppSession &session, TimeView &time_view) {
+    const bool walked = session.the_playback_walks_a_beat() != nullptr;
+    time_view.show_frame(session.timeline_session().display_frame());
+    return walked;
 }
 
 OperatorResult run_the_play(MainWindow &window, session::AppSession &session, const Params &values,
@@ -81,7 +80,7 @@ OperatorResult run_the_play(MainWindow &window, session::AppSession &session, co
     const int from = time_view->frame();
     session.note_the_playback(true);
     for (int tick = 0; tick < ticks; ++tick)
-        the_playback_walks_a_beat(window, session, *time_view);
+        the_playback_walks_a_beat(session, *time_view);
     session.note_the_playback(false);
     session::AppOutcome outcome = session.note_playback(ticks, from, time_view->frame(), session.state().frame);
     const int session_frame = session.state().frame;
@@ -152,33 +151,6 @@ OperatorResult run_the_play_pause(MainWindow &window, session::AppSession &sessi
     out.data_json = std::string("{\"surface\":\"mmdm_time_view\",\"has_window\":true,\"playing\":") +
                     (now ? "true" : "false") + ",\"was_playing\":" + (was ? "true" : "false") +
                     ",\"frame\":" + json::integer(time_view->frame()) + "}";
-    session.note_what_this_call_did(name, out);
-    return out;
-}
-
-OperatorResult run_the_beat(MainWindow &window, session::AppSession &session, const std::string &name) {
-    TimeView *time_view = window.time_view();
-    if (time_view == nullptr) {
-        const session::AppOutcome refusal = session.note_refusal(
-            "beat", "mmdm_time_view",
-            "beat: this window has no time view widget (mmdm_time_view is gone from the skeleton) - there is"
-            " nothing to advance");
-        return the_answer_of_the_inner_command(window.land_the_inner_answer(refusal), name);
-    }
-    const int from = time_view->frame();
-    const bool walked = the_playback_walks_a_beat(window, session, *time_view);
-    const int frame = time_view->frame();
-    OperatorResult out;
-    out.ok = true;
-    const std::string said =
-        walked ? ": the playback walked one beat, the cursor stands on frame " + std::to_string(frame)
-               : ": the playback walked nothing (it is stopped, or it stands on the last frame), the cursor stands"
-                 " on frame " +
-                     std::to_string(frame);
-    out.log.assign(1, log_line(LogLevel::Ok, name + said));
-    out.data_json = std::string("{\"surface\":\"mmdm_time_view\",\"has_window\":true,\"walked\":") +
-                    (walked ? "true" : "false") + ",\"from_frame\":" + json::integer(from) +
-                    ",\"frame\":" + json::integer(frame) + "}";
     session.note_what_this_call_did(name, out);
     return out;
 }
@@ -307,17 +279,6 @@ std::vector<Operator> interface_action_operators() {
         },
         [the_name = std::string(kPlayPauseOperatorName)](const Params &, InteractionContext &context) {
             return run_the_play_pause(*the_window_of_this_call(), the_session_of(context), the_name);
-        }));
-    ops.push_back(make_a_window_operator(
-        kBeatOperatorName,
-        "walk the playback one beat: the cursor and the world move one frame forward, and the last frame stops"
-        " the playback instead of wrapping; the time view follows the frame the session lands on",
-        {},
-        [the_name = std::string(kBeatOperatorName)](const Params &values, const InteractionContext &) {
-            return the_action_refusal(the_name, values);
-        },
-        [the_name = std::string(kBeatOperatorName)](const Params &, InteractionContext &context) {
-            return run_the_beat(*the_window_of_this_call(), the_session_of(context), the_name);
         }));
     return ops;
 }

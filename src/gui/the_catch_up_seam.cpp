@@ -1,6 +1,5 @@
 #include "gui/shell.h"
 
-#include "control/resident_beat.h"
 #include "gui/interface_layer_operators.h"
 #include "gui/interface_reading_operators.h"
 #include "gui/session_executor.h"
@@ -40,7 +39,7 @@ bool MainWindow::attach_the_time_view(const session::AppState &state, const sess
         return false;
     const int initial = state.frame >= 0 ? state.frame : state.start_frame;
     //   已经挂在这一份时间线上时，"游标跟上"只是移游标：重挂会再走一次 set_range / sync_timer。
-    if (time_view_->attached_to(timeline.generation)) {
+    if (time_view_->attached_to(timeline.generation, state.start_frame, state.end_frame)) {
         time_view_->show_frame(initial);
         return true;
     }
@@ -62,21 +61,14 @@ bool MainWindow::the_export_job_is_running() const {
 }
 
 void MainWindow::note_the_call(const mmdm::OperatorCallEvent &the_call) {
-    //  具名 flush 泵的是画面那一侧：它不写控件，也不满"控件比会话旧了几条写调用"。
-    if (the_call.name == kFlushOperatorName)
-        return;
-    //  这一次调用改过会话：控件还没读过它。数着，读控件的那几条才有话可说。
+    //  这一次调用写过某一份输入：控件还没读过它。数着，读控件的那几条才有话可说。
     if (the_call.status == mmdm::CallStatus::Ran && !the_call.readonly)
         ++writing_calls_since_the_refresh_;
-    //  最外层的那一条调用跑完了（内层那几条由它一起收）：改过会话的、或者进度格子还亮着的，控件刷新一次。
+    //  最外层的那一条调用跑完了（内层那几条由它一起收）：写过输入的、或者进度格子还亮着的，控件刷新一次。
     if (the_call.depth != 1)
         return;
-    //  跟上那一半自己读的那几条不引发第二次跟上：那几条什么都不改。
+    //  跟上那一半自己读的那几条不引发第二次跟上：那几条什么都不写。
     if (a_catch_up_reading(the_call.name))
-        return;
-    //  拍子那一格自己收：它只把游标与世界往前带一格，时间视图在自己那一处跟着落帧，这一笔不在每一拍上把
-    //  菜单、状态行与面板整片再写一遍。
-    if (the_call.name == kBeatOperatorName)
         return;
     if ((the_call.status == mmdm::CallStatus::Ran && !the_call.readonly) || the_progress_cell_is_lit() ||
         the_export_job_is_running())
@@ -147,21 +139,6 @@ bool MainWindow::the_progress_cell_is_lit() const {
         return false;
     return (progress_ != nullptr && progress_->isVisible()) ||
            (progress_cancel_ != nullptr && progress_cancel_->isVisible());
-}
-
-bool MainWindow::pump_the_beat() {
-    //   读画面的三条读数共用的那一次泵：踢一拍（画面由宿主装、宿主交）、把这一批送上去、让事件循环画完。
-    if (viewport_ == nullptr)
-        return false;
-    kick_the_beat();
-    viewport_->update();
-    QCoreApplication::processEvents(QEventLoop::AllEvents);
-    return !viewport_->scene_dirty();
-}
-
-void MainWindow::kick_the_beat() {
-    //   让这一拍此刻发生，不等钟自己响：日程照旧，所以踢一下不等于重置节拍。钟没在走也算一拍。
-    host_.the_beat_arrived();
 }
 
 void MainWindow::take_the_batch(const session::ViewportScene &batch, const cpu_render::DisplayOptions &display) {
