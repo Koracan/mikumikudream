@@ -101,6 +101,12 @@ def the_models_root_bone():
 
 ROOT_BONE = the_models_root_bone()
 
+#   世界那一臂要一根真的碰得到物理的骨：content-rich 一个刚体都没有，所以那一臂换成振子样机，写它那根带刚体
+#   的骨的上一根（世界读得到它）。
+PHYSICS_MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
+PHYSICS_MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
+PHYSICS_BONE = u"\u652f\u70b9"
+
 
 def camera_keys_of(path):
     document = read_json(path)
@@ -147,7 +153,14 @@ def state_of(port):
     answer = run_operator(port, "state")
     if answer.get("exit_code") != 0:
         raise AssertionError("the state reading was refused: %s" % fold(answer.get("text")))
-    return answer.get("data") or {}
+    data = dict(answer.get("data") or {})
+    #   世界那一格只剩诊断读数：重建了几次。位置与世界旧不旧两格随票 05 一起删了（那是世界自己的内部账）。
+    rebuilt = run_operator(port, "world_diagnostics")
+    if rebuilt.get("exit_code") != 0:
+        raise AssertionError("the world diagnostics reading was refused: %s" % fold(rebuilt.get("text")))
+    data["world_rebuilds"] = (rebuilt.get("data") or {}).get("rebuilds")
+    data["world_substeps"] = (rebuilt.get("data") or {}).get("substeps")
+    return data
 
 
 def refused_or_ok(label, answer):
@@ -287,21 +300,18 @@ def the_unsorted_run():
 
 
 def world_problems(before, after, what):
-    """物理世界那一格：这一笔碰不到它时，世界站着的地方与陈旧标记都不许动。"""
+    """世界那一格：这一笔碰不到它时，它建过几次一格都不许动（镜头轨不驱动任何一根骨）。"""
     problems = []
-    if after.get("world_frame") != before.get("world_frame"):
-        problems.append("%s moved the world from frame %r to %r: a camera key drives no bone, so the world the"
-                        " session holds must stand where it stood"
-                        % (what, before.get("world_frame"), after.get("world_frame")))
-    if after.get("world_results_stale") is not before.get("world_results_stale"):
-        problems.append("%s moved the world's stale flag from %r to %r: no cell the physics reads comes from the"
-                        " camera track" % (what, before.get("world_results_stale"), after.get("world_results_stale")))
+    if after.get("world_rebuilds") != before.get("world_rebuilds"):
+        problems.append("%s moved the world's build count from %r to %r: a camera key drives no bone, so the world"
+                        " the session holds must not be rebuilt"
+                        % (what, before.get("world_rebuilds"), after.get("world_rebuilds")))
     return problems
 
 
-def the_world_was_discarded(reading):
-    """一条真的碰得到世界的编辑：世界被丢掉（帧回到 -1）或者它留下的结果被标成陈旧。"""
-    return int(reading.get("world_frame")) == -1 or reading.get("world_results_stale") is True
+def the_world_was_rebuilt(before, after):
+    """一条真的碰得到世界的编辑：世界被重建了一次（导出预览从种子那一帧重跑）。"""
+    return after.get("world_rebuilds") != before.get("world_rebuilds")
 
 
 _WORLD = []
@@ -316,8 +326,10 @@ def the_world_run():
         raise AssertionError("the background host opened no control port at all")
     try:
         run_operator(port, "new_project")
-        run_operator(port, "add_model", params={"path": CONTENT})
-        run_operator(port, "open_motion", params={"path": MOTION})
+        #   这一臂要判世界那一格：先把物理打开，世界才存在（没有世界时"碰不到它"这句话没有对象）。
+        run_operator(port, "switch_physics", params={"on": "on"})
+        run_operator(port, "add_model", params={"path": PHYSICS_MODEL})
+        run_operator(port, "open_motion", params={"path": PHYSICS_MOTION})
         run_operator(port, "open_camera", params={"path": CAMERA})
         walked = run_operator(port, "set_frame", params={"frame": WORLD_FRAME})
         standing = state_of(port)
@@ -332,7 +344,9 @@ def the_world_run():
         undid_the_delete = run_operator(port, "undo")
         after_delete_undo = state_of(port)
         bone = run_operator(port, "motion_set_key",
-                            params={"bone": ROOT_BONE, "frame": WORLD_FRAME, "translation": "0,0,0"})
+                            params={"bone": PHYSICS_BONE, "frame": WORLD_FRAME, "translation": "0.01,0,0"})
+        #   世界那一格只在有人要它的时候才动：这一问再读一次这一帧，键变没变由它自报。
+        run_operator(port, "set_frame", params={"frame": WORLD_FRAME})
         after_bone = state_of(port)
     finally:
         port.close()
@@ -440,16 +454,18 @@ class TheCameraTrackIsNotPhysicsTest(unittest.TestCase):
         refused_or_ok("set_frame", cls.measure["walked"])
 
     def test_the_world_stands_before_any_camera_edit(self):
-        print("[T391-world] standing %r" % (self.measure["standing"].get("world_frame"),))
-        self.assertFalse(the_world_was_discarded(self.measure["standing"]),
-                         "no camera edit has happened yet and the world is already gone: %r"
-                         % (self.measure["standing"].get("world_frame"),))
+        print("[T391-world] standing rebuilds=%r" % (self.measure["standing"].get("world_rebuilds"),))
+        self.assertGreaterEqual(self.measure["standing"].get("world_rebuilds") or 0, 1,
+                                "no camera edit has happened yet and the world was never built: %r"
+                                % (self.measure["standing"].get("world_rebuilds"),))
+        self.assertGreater(self.measure["standing"].get("world_substeps") or 0, 0,
+                           "no camera edit has happened yet and the world took no substep: the walk never ran it")
 
     def test_the_write_of_a_camera_key_keeps_the_world(self):
         refused_or_ok("camera_set_key", self.measure["wrote"])
         problems = world_problems(self.measure["standing"], self.measure["after_write"], "writing a camera key")
-        print("[T391-world] write %r -> %r" % (self.measure["standing"].get("world_frame"),
-                                               self.measure["after_write"].get("world_frame")))
+        print("[T391-world] write %r -> %r" % (self.measure["standing"].get("world_rebuilds"),
+                                               self.measure["after_write"].get("world_rebuilds")))
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_undo_of_that_write_keeps_the_world(self):
@@ -462,8 +478,8 @@ class TheCameraTrackIsNotPhysicsTest(unittest.TestCase):
         refused_or_ok(OPERATOR, self.measure["removed"])
         problems = world_problems(self.measure["after_write_undo"], self.measure["after_delete"],
                                   "deleting a camera key")
-        print("[T391-world] delete %r -> %r" % (self.measure["after_write_undo"].get("world_frame"),
-                                                self.measure["after_delete"].get("world_frame")))
+        print("[T391-world] delete %r -> %r" % (self.measure["after_write_undo"].get("world_rebuilds"),
+                                                self.measure["after_delete"].get("world_rebuilds")))
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_undo_of_that_delete_keeps_the_world(self):
@@ -474,13 +490,13 @@ class TheCameraTrackIsNotPhysicsTest(unittest.TestCase):
 
     def test_an_edit_that_really_reaches_the_world_moves_that_cell(self):
         refused_or_ok("motion_set_key", self.measure["bone"])
-        print("[T391-world] bone key at the root %r -> %r" % (ROOT_BONE,
-                                                              self.measure["after_bone"].get("world_frame")))
-        self.assertTrue(the_world_was_discarded(self.measure["after_bone"]),
-                        "a bone key on the root bone left the world standing at frame %r with stale=%r: this module's"
+        print("[T391-world] bone key at %r -> %r" % (PHYSICS_BONE,
+                                                              self.measure["after_bone"].get("world_rebuilds")))
+        self.assertTrue(the_world_was_rebuilt(self.measure["standing"], self.measure["after_bone"]),
+                        "a bone key on the root bone left the world's build count at %r (it was %r): this module's"
                         " control cannot move the cell it judges"
-                        % (self.measure["after_bone"].get("world_frame"),
-                           self.measure["after_bone"].get("world_results_stale")))
+                        % (self.measure["after_bone"].get("world_rebuilds"),
+                           self.measure["standing"].get("world_rebuilds")))
 
 
 SCRIPT = '''

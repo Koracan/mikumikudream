@@ -372,8 +372,6 @@ struct BulletPhysicsStepper::Impl {
                const Vec3 &gravity, PhysicsRunReport &report);
     void build_ground(PhysicsRunReport &report);
     void build_the_host_index();
-    bool the_edit_reaches_the_world(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
-                                    const PhysicsEditTouch &touch, FrameIndex world_frame) const;
     bool the_channel_poses_the_model(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
                                      std::size_t model) const;
     bool is_a_host_bone(std::size_t model, std::size_t bone) const;

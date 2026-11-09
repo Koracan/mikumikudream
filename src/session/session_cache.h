@@ -64,8 +64,6 @@ struct SessionCache {
     float camera_digest_aspect = 0.0f;
     CameraViewProjection camera_digest_matrices;
     std::string camera_digest_value;
-    //   世界尾段被驳回一次：下一次问重建理由时答它，答过就清。
-    bool the_world_tail_was_rejected = false;
     //   一份图的文本是值，解析出来的那一张是派生量：键是那份文本的身份，所以一份新的文本
     //   永远不会读到一张旧图；同一份文本问第二次不解析第二遍。
     struct ParsedGraphSlot {

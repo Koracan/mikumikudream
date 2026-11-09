@@ -112,7 +112,7 @@ ArmReading run_arm(const std::string &name, const std::string &preview, const st
     }
     reading.reason = sample.world_rebuild_reason;
     reading.rewinds = session.rewinds() - rewinds_before;
-    reading.world_frame = session.world_frame();
+    reading.world_frame = session.world_readings().world_frame;
     return reading;
 }
 

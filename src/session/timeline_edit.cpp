@@ -168,9 +168,6 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
         out.graph_restored = true;
     }
     out.graph_sha256_before = ik_graph_sha256(model);
-    //   镜头轨是会话自己的编辑数据：撤回去不碰物理世界，与写它那一下同一句。
-    if (only_the_camera_moved(edit_, *target))
-        note_the_camera_track_edit(the_camera_frame_of(*entry));
     const ModelValue *standing = edit_.model_at(model);
     const int standing_identity = standing == nullptr ? 0 : standing->model_identity();
 
@@ -318,11 +315,6 @@ bool TimelineSession::move_the_model(int identity, std::size_t to, std::string *
     //   world rebuilds it in the new order.
     derived_.frames.clear();
     derived_.records.clear();
-    replay_watermarks_.clear();
-    if (world_starts_over())
-        world_frame_ = -1;
-    else
-        world_results_stale_ = true;
     log_.push_back("[INFO] timeline: the model " + model_identity_text(identity) + " moved from position " +
                    std::to_string(from) + " to " + std::to_string(to) + "; the order is now " +
                    identities_text(model_order()) +
@@ -461,10 +453,8 @@ bool TimelineSession::write_the_asked_edit(const TimelineEditKey &key, std::stri
 void TimelineSession::follow_the_current_model(std::size_t model) {
     const MotionRange range = recompute_the_numbers(model);
     //   换模型不是一次编辑：动作数据一个字节没变，所以帧缓存不丢、编辑版本不动（同一帧的姿态还是那一份，
-    //   11 的几何格与 09 的派生量都不该因为「现在站在谁身上」而重算一遍）。只有 live range 真的换了跨度时，
-    //   世界那一路的输入才是另一个，下一次 seek 自己重建。
-    if (range.changed)
-        world_results_stale_ = true;
+    //   11 的几何格与 09 的派生量都不该因为「现在站在谁身上」而重算一遍）。世界那把键也没有动。
+    (void)range;
     const FrameIndex end = timeline_end();
     if (display_frame_ >= 0 && static_cast<FrameIndex>(display_frame_) > end)
         stand_on(end);
@@ -473,58 +463,35 @@ void TimelineSession::follow_the_current_model(std::size_t model) {
 MotionRange TimelineSession::recompute_the_range(std::size_t model, const std::string &why,
                                                  bool the_edit_data_changed) {
     MotionRange range = recompute_the_numbers(model);
-    //   What this edit could take: read before the judgement, because the judgement decides whether it is taken.
     const std::size_t the_entries_it_could_take = derived_.frames.size();
     derived_.records.clear();
-    replay_watermarks_.clear();
-    //   An edit is judged only while a world stands to be kept or discarded: before the first world exists there is
-    //   nothing for it to reach, so neither cell moves and the session behaves the way it always did. With physics
-    //   off there is no stepper, and the pose this session evaluated is the world an edit is judged against.
-    const bool a_world_stands =
-        owned_stepper_ != nullptr ? world_readings().has_world : (world_frame_ >= 0 && !world_results_stale_);
-    const bool it_reaches = the_edit_at_hand_reaches_the_world();
-    if (a_world_stands) {
-        if (it_reaches)
-            ++world_edits_touched_;
-        else
-            ++world_edits_untouched_;
-    }
-    const bool reaches = !a_world_stands || it_reaches;
-    if (reaches) {
-        if (world_starts_over()) {
-            world_frame_ = -1;
-        } else {
-            world_results_stale_ = true;
-        }
-    }
-    //   An edit that reaches the world takes every entry away: the bytes of a frame are a function of the world,
-    //   and the world is one for the whole scene. An edit that reaches nothing takes only the edited model's half
-    //   of every entry away -- that is what the entries' own per-model keys already say, so they stay.
-    const bool the_whole_entry_goes = reaches;
-    if (the_whole_entry_goes)
+    //   编辑之后没有"统一刷新"这一步：帧缓存那一条自己记着是按哪一份编辑数据算出来的，值一换它就不再作答；
+    //   世界那一份结果旧不旧由两把键相不相等回答，没有人替它标一笔。
+    const bool the_world_key_moved = the_world_results_are_old();
+    if (the_world_key_moved)
         derived_.frames.clear();
-    range.cache_entries_dropped = the_whole_entry_goes ? the_entries_it_could_take : 0;
+    range.cache_entries_dropped = the_world_key_moved ? the_entries_it_could_take : 0;
     (void)the_edit_data_changed;
     log_.push_back("[INFO] timeline: the motion range recomputed " + why + ": model " + std::to_string(model) +
                    " max_frame " + std::to_string(range.max_frame_before) + " -> " +
                    std::to_string(range.max_frame_after) + "; timeline end frame " +
                    std::to_string(range.timeline_end_before) + " -> " + std::to_string(range.timeline_end_after) +
                    "; frame cache " +
-                   (the_whole_entry_goes ? ("invalidated " + std::to_string(range.cache_entries_dropped) + " entries")
-                                         : ("kept " + std::to_string(the_entries_it_could_take) + ", and model " +
-                                            std::to_string(model) + "'s half of every one of them is gone")) +
+                   (the_world_key_moved ? ("invalidated " + std::to_string(range.cache_entries_dropped) + " entries")
+                                        : ("kept " + std::to_string(the_entries_it_could_take) +
+                                           " (their own keys already say which model moved)")) +
                    " (max_frame is a derived quantity: this function recomputes it and stores no second true value)" +
                    "; this edit " +
-                   (reaches ? "reaches the physics world, so the world is discarded and runs again from the start frame"
-                            : "reaches no physics, so the world is KEPT where it stands and this frame is recomputed"
-                              " and republished from it"));
-    //   The world still stands where it stood: what it wrote back into this frame is unchanged, so the frame is
-    //   computed again on that write-back instead of on a world that ran again.
-    if (!reaches && display_frame_ >= 0 && world_frame_ == display_frame_ && !world_results_stale_ &&
+                   (the_world_key_moved
+                        ? "moved the world key, so the world is rebuilt by it on the next read"
+                        : "moved no world key (no physical bone carries it), so the world is not woken and this frame"
+                          " is recomputed and republished from it"));
+    //   世界那把键没动：它写回这一帧的那一份逐位没动，于是这一帧照着手上的值再算一遍、再发布一遍，世界一步不走。
+    if (!the_world_key_moved && display_frame_ >= 0 && world_readings().world_frame == display_frame_ &&
         republish_the_frame(static_cast<FrameIndex>(display_frame_))) {
         const FrameIndex frame = static_cast<FrameIndex>(display_frame_);
         note_the_frame_as_reached(frame, frame_identity_cells(frame), pose_watermark(),
-                                  owned_stepper_ != nullptr && owned_stepper_->last_frame_advanced());
+                                  the_world() != nullptr && the_world()->last_frame_advanced());
     }
     return range;
 }

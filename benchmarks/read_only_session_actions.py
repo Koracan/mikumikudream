@@ -50,7 +50,8 @@ def _reading(label, code):
         state = answer.get("result") if isinstance(answer.get("result"), dict) else {}
         return {"command": json.dumps(a_run_request(code)),
                 "preview": state.get("preview"),
-                "world_frame": state.get("world_frame"),
+                "world_frame": "cursor frame %s (the world's own position is not a reading)"
+                               % state.get("frame"),
                 "start_frame": state.get("start_frame"),
                 #   这条读数的墙钟是**调用方**这一侧量的那一次往返：窗口进程自己报的那一格随旧答案一起没了。
                 #   （文件头的 exe / exe-sha256 说的是 --mmdm 那一份，那是入口建出来的命令行版；

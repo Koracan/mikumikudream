@@ -31,8 +31,6 @@ class BulletPhysicsStepper final : public PhysicsStepper {
     PhysicsReportBuilds report_builds() const override;
     PhysicsFeasibilitySnapshot feasibility(const std::vector<PhysicsModelSource> &models,
                                            PhysicsBoxPoint point) const override;
-    bool does_this_edit_reach_the_world(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
-                                        const PhysicsEditTouch &touch, FrameIndex world_frame) const override;
 
     void set_substeps(int substeps) override;
     void set_seed_preroll(int blend_steps, int hold_steps) override;

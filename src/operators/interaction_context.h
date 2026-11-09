@@ -93,8 +93,6 @@ struct Session {
     //  一条带着写那一半的调用开合一层撤销手势：撤销栈是会话的，口只在这条调用的两头说一声。
     virtual void begin_an_edit_gesture(const std::string &) {}
     virtual void end_an_edit_gesture() {}
-    //  这一笔动的是场景自己的镜头轨：镜头不驱动任何一根骨，物理世界那一格因此答"碰不到"。
-    virtual void note_the_camera_track_edit(FrameIndex) {}
     //   The one place an edit lands: a write door handed over the new value and this edit's delta, and the session
     //   keeps the value. A call inside an edit gesture hands the delta to the undo history; an undo, which runs so
     //   that the entry it belongs to is the one being undone, records nothing.

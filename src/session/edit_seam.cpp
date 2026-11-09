@@ -212,13 +212,6 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
     const bool ran_operator = (status == CallStatus::Ran && result.ok);
     outcome.wrote_edit = ran_operator && result.changed_edit_data;
     outcome.changed = outcome.wrote_edit;
-    if (outcome.wrote_edit && outcome.ok) {
-        PhysicsEditTouch touch;
-        touch.model = request.model;
-        touch.bone = request.bone_name;
-        touch.key_frame = static_cast<FrameIndex>(request.frame);
-        session.note_the_edit(touch);
-    }
 
     return outcome;
 }
@@ -260,13 +253,6 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
     const bool ran_operator = outcome.ok;
     outcome.wrote_edit = ran_operator && result.changed_edit_data;
     outcome.changed = outcome.wrote_edit;
-    if (outcome.wrote_edit && outcome.ok) {
-        PhysicsEditTouch touch;
-        touch.model = restore.model;
-        touch.bone = restore.bone;
-        touch.key_frame = static_cast<FrameIndex>(restore.frame);
-        session.note_the_edit(touch);
-    }
 
     return outcome;
 }
@@ -305,13 +291,6 @@ EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRe
     outcome.ok = (status == CallStatus::Ran && result.ok);
     outcome.wrote_edit = outcome.ok && result.changed_edit_data;
     outcome.changed = outcome.wrote_edit;
-    if (outcome.wrote_edit && outcome.ok) {
-        PhysicsEditTouch touch;
-        touch.model = request.model;
-        touch.morph = request.morph;
-        touch.key_frame = static_cast<FrameIndex>(request.frame);
-        session.note_the_edit(touch);
-    }
     return outcome;
 }
 
@@ -376,13 +355,6 @@ EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKey
     outcome.ok = (status == CallStatus::Ran && result.ok);
     outcome.wrote_edit = outcome.ok && result.changed_edit_data;
     outcome.changed = outcome.wrote_edit;
-    if (outcome.wrote_edit && outcome.ok) {
-        PhysicsEditTouch touch;
-        touch.model = restore.model;
-        touch.morph = restore.morph;
-        touch.key_frame = static_cast<FrameIndex>(restore.frame);
-        session.note_the_edit(touch);
-    }
     return outcome;
 }
 

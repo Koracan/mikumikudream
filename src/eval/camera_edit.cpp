@@ -164,7 +164,6 @@ EditOutcome apply_camera_key_edit(InteractionContext &ctx, const CameraKeyEdit &
                (out.delta.camera.had_key ? "replaced" : "added") + " one camera key (" + camera_key_text(written) +
                "); the six curves are VMD's linear ones and the field of view landed as " +
                std::to_string(written.fov) + " whole degree(s)";
-    ctx.writable_session.note_the_camera_track_edit(edit.frame);
     return out;
 }
 

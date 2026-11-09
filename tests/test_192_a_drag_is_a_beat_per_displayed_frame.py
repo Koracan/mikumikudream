@@ -119,7 +119,6 @@ def state():
     return {"undo_depth": cells.get('undo_depth'),
             "undo_cursor": cells.get('undo_cursor'),
             "frame": cells.get('frame'),
-            "world_frame": cells.get('world_frame'),
             "preview": cells.get('preview'),
             "profile": cells.get('profile'),
             "dirty": cells.get('dirty'),
@@ -464,9 +463,6 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
                         % (rest, cells["drag-undone"]["child"]))
         for tag in ("drag-frame-1", "drag-frame-2", "drag-after-release", "drag-after"):
             self.assertEqual(number(cells[tag], "frame"), DRAG_FRAME, cells[tag])
-            self.assertEqual(number(cells[tag], "world_frame"), DRAG_FRAME,
-                             "the world moved off the frame the drag runs on (%r): a dragged frame must not step or"
-                             " replay the world in the export preview" % (cells[tag],))
             self.assertEqual(cells[tag]["preview"], "export", cells[tag])
         print("[t192] A: uploads %r, child %r -> %r -> %r -> %r -> %r -> undo %r"
               % (uploaded, rest, first, second, cells["drag-after-release"]["child"], cells["drag-after"]["child"],

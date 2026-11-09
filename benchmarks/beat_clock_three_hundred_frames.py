@@ -141,7 +141,8 @@ def walk_three_hundred_frames():
         }
         return {"command": COMMAND,
                 "preview": "real-time",
-                "world_frame": "world frame %s of the loaded fixture" % state.get("world_frame"),
+                "world_frame": "cursor frame %s of the loaded fixture (the world's own position is not a"
+                               " reading)" % state.get("frame"),
                 "start_frame": "start frame %s" % state.get("start_frame"),
                 "guest_exe": os.path.abspath(gui_environment().exe),
                 "readings": readings}

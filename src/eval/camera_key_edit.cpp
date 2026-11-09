@@ -132,7 +132,6 @@ EditOutcome apply_camera_key_delete(InteractionContext &ctx, FrameIndex frame) {
                " index " + std::to_string(out.delta.camera.index) + " and carried " +
                camera_key_text(out.delta.camera.before) + "); the track now holds " +
                std::to_string(ctx.edit->camera_keys().size()) + " key(s)";
-    ctx.writable_session.note_the_camera_track_edit(frame);
     return out;
 }
 

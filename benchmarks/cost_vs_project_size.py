@@ -331,7 +331,7 @@ class Session(object):
                   "round_trip_ms": round(round_trip_ms, 3),
                   "ok": answer.get("status"),
                   "undo_depth": state.get("undo_depth"), "frame": state.get("frame"),
-                  "world_frame": state.get("world_frame"), "start_frame": state.get("start_frame"),
+                  "start_frame": state.get("start_frame"),
                   "preview": state.get("preview"),
                   "delta": delta, "digest_ms": float(digest.get(MS_KEY) or 0.0)}
         note("bracket %-14s round_trip_ms=%-7r edit_digest.calls=%-4s edit_digest.ms=%-9s undo_depth=%r"
@@ -484,7 +484,8 @@ def read_only_command_slope():
          " milliseconds above stay record-only" % (RESTAND_CELL, RESTAND_ON_READING))
     return {"command": declared_command("read_only_command_slope"),
             "guest_exe": os.path.abspath(gui_environment().exe),
-            "preview": arm.get("preview"), "world_frame": arm.get("world_frame"),
+            "preview": arm.get("preview"),
+            "world_frame": "cursor frame %s (the world's own position is not a reading)" % arm.get("frame"),
             "start_frame": arm.get("start_frame"), "readings": readings}
 
 
@@ -551,7 +552,8 @@ def edit_excess_over_digest_growth():
         readings["allowed_excess_growth_ms"] = round(EDIT_EXCESS_FRACTION * (last[3] - first[3]), 3)
     return {"command": declared_command("edit_excess_over_digest_growth"),
             "guest_exe": os.path.abspath(gui_environment().exe),
-            "preview": arm.get("preview"), "world_frame": arm.get("world_frame"),
+            "preview": arm.get("preview"),
+            "world_frame": "cursor frame %s (the world's own position is not a reading)" % arm.get("frame"),
             "start_frame": arm.get("start_frame"), "readings": readings}
 
 

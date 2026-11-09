@@ -95,18 +95,6 @@ struct PhysicsWorldRebuildNote {
     Vec3 wanted_gravity;
 };
 
-//   What one edit names: the model it writes in, the bone or the morph it names, and the frame its key lands on
-//   (key_frame < 0: the edit names no key). An edit that names neither a bone nor a morph can have changed anything
-//   in that model, so the world answers about it the conservative way - except an edit of the scene's camera track,
-//   which names no model and moves no bone at all.
-struct PhysicsEditTouch {
-    std::size_t model = 0;
-    std::string bone;
-    std::string morph;
-    FrameIndex key_frame = -1;
-    bool scene_camera = false;
-};
-
 class PhysicsStepper {
   public:
     virtual ~PhysicsStepper() = default;
@@ -151,18 +139,6 @@ class PhysicsStepper {
         (void)models;
         (void)point;
         return PhysicsFeasibilitySnapshot{};
-    }
-
-    //   Whether an edit can have moved what this world has already computed: the bones it drives and the ones above
-    //   them (a driven bone inherits its ancestors' transforms), the morphs that drive one of those, and -- for a key
-    //   that lies after the frame the world has walked -- whether that key can still move a frame the world has used.
-    virtual bool does_this_edit_reach_the_world(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
-                                                const PhysicsEditTouch &touch, FrameIndex world_frame) const {
-        (void)models;
-        (void)poses;
-        (void)touch;
-        (void)world_frame;
-        return false;
     }
 
     virtual void set_substeps(int substeps) { (void)substeps; }

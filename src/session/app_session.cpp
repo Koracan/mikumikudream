@@ -619,8 +619,7 @@ AppStateStamp AppSession::the_state_stamp() const {
     stamp.session_sequence = live.session_sequence();
     stamp.gesture_version = live.gesture_version();
     stamp.display_frame = live.display_frame();
-    stamp.world_frame = live.world_frame();
-    stamp.world_results_stale = live.world_results_are_stale();
+
     stamp.undo_depth = live.undo_depth();
     stamp.undo_cursor = live.undo_cursor();
     stamp.gizmo_model = gizmo().model_index();
@@ -689,8 +688,7 @@ AppState AppSession::make_the_state() const {
     state.end_frame = static_cast<int>(timeline_session().timeline_end());
     state.load_end_frame = meta.end_frame;
     state.frame = timeline_session().display_frame();
-    state.world_frame = timeline_session().world_frame();
-    state.world_results_stale = timeline_session().world_results_are_stale();
+
     state.gesture_bones = candidate_bone_names();
     state.candidate_poses = static_cast<int>(state.gesture_bones.size());
     state.gesture_morphs = candidate_morph_names();
@@ -784,8 +782,6 @@ void AppSession::end_an_edit_gesture() {
     //  一次调用可以把整份会话换掉：收的时候问的是现在这一份。
     timeline_session().undo_stack().end_gesture(timeline_session().edit());
 }
-
-void AppSession::note_the_camera_track_edit(FrameIndex frame) { timeline_session().note_the_camera_track_edit(frame); }
 
 AppOutcome AppSession::finish(AppOutcome outcome) {
     //  一条命令的答案在这里画出来：它那一笔撤销也在这里落定，于是答案里那几格读的是落定之后的那一份。

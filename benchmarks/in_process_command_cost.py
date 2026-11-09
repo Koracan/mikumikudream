@@ -468,7 +468,7 @@ def ordinary_command_in_process_cost():
     return {"command": declared_command(),
             "guest_exe": os.path.abspath(gui_environment().exe),
             "preview": world.get("preview"),
-            "world_frame": world.get("world_frame"),
+            "world_frame": "cursor frame %s (the world's own position is not a reading)" % world.get("frame"),
             "start_frame": world.get("start_frame"),
             "readings": readings}
 

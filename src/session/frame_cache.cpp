@@ -77,6 +77,14 @@ void FrameCache::clear() {
     entries_.clear();
 }
 
+void FrameCache::forget(FrameIndex frame) {
+    const auto held = entries_.find(frame);
+    if (held == entries_.end())
+        return;
+    note_every_model_it_carries_as_lost(held->second);
+    entries_.erase(held);
+}
+
 void FrameCache::note_the_models_it_answered(const FrameCacheEntry &entry, const FrameCacheBeatKey &beat) {
     for (const FrameCacheModelKey &key : beat.models) {
         if (the_entry_answers_this_model(entry, key))

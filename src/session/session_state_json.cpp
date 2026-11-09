@@ -15,8 +15,6 @@ std::string session_state_json(const AppState &state, const std::string &surface
     cells.motion_path = state.motion_path;
     cells.model_name = state.model_name;
     cells.frame = state.frame;
-    cells.world_frame = state.world_frame;
-    cells.world_results_stale = state.world_results_stale;
     cells.start_frame = state.start_frame;
     cells.end_frame = state.end_frame;
     cells.load_end = state.load_end_frame;

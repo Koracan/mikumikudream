@@ -351,7 +351,8 @@ def one_beat_occupancy():
                           "bytes": sample["bytes"], "sha256": sample["sha256"],
                           "load_command": first["script"].replace("\n", " | "),
                           "preview": first["state"].get("preview"),
-                          "world_frame": first["state"].get("world_frame"),
+                          "world_frame": "cursor frame %s (the world's own position is not a reading)"
+                                         % first["state"].get("frame"),
                           "start_frame": first["state"].get("start_frame")}
         for key, value in identity_cells.items():
             readings["arm.%s.%s" % (arm, key)] = "" if value is None else value
@@ -405,7 +406,8 @@ def one_beat_occupancy():
     return {"command": declared_command("one_beat_occupancy"),
             "guest_exe": os.path.abspath(gui_environment().exe),
             "preview": joined([(arm, passes[arm][0]["state"].get("preview")) for arm, _keys in ARM_KEYS]),
-            "world_frame": joined([(arm, passes[arm][0]["state"].get("world_frame")) for arm, _keys in ARM_KEYS]),
+            "world_frame": joined([(arm, "cursor frame %s (the world's own position is not a reading)"
+                                          % passes[arm][0]["state"].get("frame")) for arm, _keys in ARM_KEYS]),
             "start_frame": joined([(arm, passes[arm][0]["state"].get("start_frame")) for arm, _keys in ARM_KEYS]),
             "readings": readings}
 

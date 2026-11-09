@@ -30,6 +30,8 @@
 
 #include "session/timeline_internal.h"
 
+#include <chrono>
+
 namespace mmdm {
 namespace session {
 
@@ -153,7 +155,7 @@ TimelineSession::~TimelineSession() = default;
 //   Every trip that leaves a state behind records them here, and nothing else writes them.
 void TimelineSession::the_resident_state_holds_this_version() {
     resident_edit_identity_ = edit_.identity();
-    world_projection_ = the_projection_the_world_reads(edit_);
+
     resident_gesture_version_ = gesture_version_;
     resident_model_identities_.clear();
     for (std::size_t at = 0; at < edit_.models(); at++) {
@@ -183,7 +185,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     put_the_gesture(GestureOverride{});
     resident_gesture_version_ = gesture_version_;
     resident_edit_identity_ = Identity{};
-    world_projection_ = Identity{};
+
     resident_model_identities_.clear();
     edit_ = EditData{};
     the_load_is_finished_ = false;
@@ -534,7 +536,9 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         }
         inputs = resolve_physics_inputs(loaded.profile, substeps, gravity, gravity_source.c_str());
         world_profile_ = loaded.profile;
-        owned_stepper_ = make_bullet_physics_stepper(world_profile_, inputs.gravity);
+        //   世界只有一份，它住在那份存储里：开一份会话就是把它换成这一份输入建出来的那一份，位置与键重新从零起。
+        derived_.world.stepper = make_bullet_physics_stepper(world_profile_, inputs.gravity);
+        derived_.world.built_on = WorldKey{};
         apply_seed_preroll();
 
         meta_.substeps = inputs.substeps;
@@ -548,6 +552,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     } else {
         meta_.profile = "none";
         meta_.profile_origin = "null-stepper";
+        derived_.world.stepper.reset();
+        derived_.world.built_on = WorldKey{};
         meta_.substeps = inputs.substeps;
         meta_.step_seconds = inputs.step_seconds;
         log_.push_back(
@@ -555,10 +561,9 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             " physics-driven bones stay at the animated pose (the evaluator emits eval.physics_not_advanced)");
     }
     request_.substeps = inputs.substeps;
-    meta_.physics_advanced = owned_stepper_ != nullptr;
+    meta_.physics_advanced = the_world() != nullptr;
 
-    evaluator_ =
-        std::make_unique<SkeletonEvaluator>(owned_stepper_.get(), inputs.substeps, profile_label, inputs.step_seconds);
+    evaluator_ = std::make_unique<SkeletonEvaluator>(the_world(), inputs.substeps, profile_label, inputs.step_seconds);
     evaluator_->set_start_frame(static_cast<FrameIndex>(request_.start_frame));
 
     log_.push_back("[INFO] timeline: time base: fps=" + std::to_string(kTimelineFPS) +
@@ -1001,7 +1006,6 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
     meta_.substeps = fresh.meta_.substeps;
     meta_.step_seconds = fresh.meta_.step_seconds;
     meta_.physics_advanced = fresh.meta_.physics_advanced;
-    owned_stepper_ = std::move(fresh.owned_stepper_);
     world_profile_ = fresh.world_profile_;
     evaluator_ = std::move(fresh.evaluator_);
     evaluator_->set_gesture_override(gesture_);
@@ -1032,14 +1036,10 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
     evaluations_ = 0;
     cache_hits_ = 0;
     cache_misses_ = 0;
-    derived_.world_rebuild.rewinds = 0;
-    derived_.world_rebuild.rebuild_requests = 0;
+    derived_.world_ledger = WorldLedger{};
     edit_records_written_ = 0;
     derived_.frames.clear();
     derived_.records.clear();
-    replay_watermarks_.clear();
-    world_frame_ = -1;
-    world_results_stale_ = false;
     //   旧的求值器连同它的候选姿态一起走了，手势本身还在（它属于那一条拖动，不属于某一个 profile）。
     the_resident_state_holds_this_version();
     apply_seed_preroll();
@@ -1086,9 +1086,7 @@ std::string TimelineSession::camera_matrix_sha256(FrameIndex frame, float aspect
     return *derived_.readings.the_camera_digest_for(aspect, matrices);
 }
 
-long long TimelineSession::world_steps() const {
-    return owned_stepper_ != nullptr ? owned_stepper_->readings().steps : 0;
-}
+long long TimelineSession::world_steps() const { return the_world() != nullptr ? the_world()->readings().steps : 0; }
 
 //   手势覆盖期间这一帧的字节不是帧号的函数（候选姿态只活在那一拍里）：缓存不替它作答，这一份
 //   "这一帧的记号"的记事本也一样 —— 否则一次播放中的拖动会把候选姿态的姿态水印记成那一帧的。两个
@@ -1112,7 +1110,7 @@ TimelineFrameState TimelineSession::frame_state(FrameIndex frame) const {
     if (request_.frame_cache) {
         const FrameCacheEntry *cached = derived_.frames.find(static_cast<FrameIndex>(frame));
         if (cached != nullptr &&
-            the_entry_still_answers(*cached, the_frame_cache_beat_key(frame), world_results_stale_))
+            the_entry_still_answers(*cached, the_frame_cache_beat_key(frame), the_world_results_are_old()))
             return cached->state;
     }
     //   一条记名只在它记的是手上这份值的那一帧时还算答案：键是那份值的身份，帧号只是查它走的那条路。
@@ -1136,6 +1134,18 @@ std::string TimelineSession::out_of_range_text(FrameIndex frame) const {
 }
 
 const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
+    //   这一次查询的诊断读数：世界走了几拍、是不是命中、花了多久。它不是答案的一段，答案里没有它。
+    const std::chrono::steady_clock::time_point the_query_started = std::chrono::steady_clock::now();
+    struct TheQueryIsTimed {
+        WorldLedger &ledger;
+        std::chrono::steady_clock::time_point started;
+        ~TheQueryIsTimed() {
+            ledger.elapsed_ms =
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+        }
+    } the_query_is_timed{derived_.world_ledger, the_query_started};
+    derived_.world_ledger.hit = false;
+    derived_.world_ledger.substeps = 0;
     scratch_ = TimelineFrameSample{};
     TimelineFrameSample &sample = scratch_;
     sample.frame = frame;
@@ -1172,7 +1182,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
         const FrameCacheEntry *found = derived_.frames.find(static_cast<FrameIndex>(key));
         //   一条缓存只在它还答得起这一帧时才算命中：身份（编辑版本、会话、起始帧）还是今天这一个、世界的
         //   结果不陈旧、并且它真的带着这一帧的姿态与蒙皮。陈旧的那一条不是命中，是"这一帧要重算"。
-        const bool answers = found != nullptr && the_entry_still_answers(*found, beat, world_results_stale_);
+        const bool answers = found != nullptr && the_entry_still_answers(*found, beat, the_world_results_are_old());
         if (answers && hold_the_cached_frame(*found)) {
             sample.cache = kCacheHit;
             sample.frames.pose_sha256 = found->state.pose_sha256;
@@ -1180,9 +1190,12 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
             sample.cached_frame = found->state.frame;
             sample.cached_identity = found->state.identity.text();
             sample.edit_identity = edit_identity;
-            sample.phys_world_frame = static_cast<FrameIndex>(world_frame_);
-            sample.world_frame_after = static_cast<FrameIndex>(world_frame_);
+            sample.phys_world_frame = world_readings().world_frame;
+            sample.world_frame_after = world_readings().world_frame;
             name_the_world_account(sample);
+            //   命中就是世界一步都不走：这一问的答案在那一条里，世界没有被叫醒。
+            derived_.world_ledger.hit = true;
+            derived_.world_ledger.substeps = 0;
             cache_hits_++;
             derived_.frames.note_the_models_it_answered(*found, beat);
             if (named_frame_checks_ && found->state.frame != frame) {
@@ -1198,10 +1211,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
             }
             log_.push_back("[INFO] timeline: frame=" + std::to_string(frame) + " cache=hit key=" + std::to_string(key) +
                            " (it records the data of frame " + std::to_string(found->state.frame) +
-                           ") world=" + std::to_string(world_frame_) +
-                           (world_frame_ == static_cast<int>(frame)
-                                ? " (the world stands on this frame)"
-                                : " (the world stands on another frame: the picture came from the cache)") +
+                           ") the world was not woken (no substep was taken)" +
                            " evaluations=" + std::to_string(evaluations_));
             sample.evaluations = evaluations_;
             sample.results = evaluator_->results().size();
@@ -1223,13 +1233,13 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
     name_the_world_account(sample);
     //   这一拍之后求值器的结果集有几份：0 份模型的场景上它是 0，而这与"这一拍没有求值"（evaluations 不长）不同。
     sample.results = evaluator_->results().size();
-    const bool recomputed = evaluations_ != evaluations_before_the_seek;
+    const bool recomputed = evaluations_ != evaluations_before_the_seek || !sample.frames.pose_sha256.empty();
     if (recomputed) {
         PhaseTimer timer(Phase::EvaluationReplay);
         //   这一帧的记号只有两样：身份（帧号、起始帧、预览、内容序号、编辑版本、骨数/顶点数）与姿态水印。
         //   全模型内容摘要不在这里算 —— 它只在有人点名时才算（named_frame_digest）。
         sample.frames.pose_sha256 = pose_watermark();
-        sample.frames.physics_advanced = owned_stepper_ != nullptr && owned_stepper_->last_frame_advanced();
+        sample.frames.physics_advanced = the_world() != nullptr && the_world()->last_frame_advanced();
         //   同一帧第二次到达必须交出同一份字节：这条自证由姿态水印回答（身份答不了"字节一样没有"）。
         //   只在世界从起始帧重建、并且这一趟点名要这些检查时判 —— 实时预览不重放历史，那一臂本来就会不同。
         const auto seen = derived_.records.find(frame);

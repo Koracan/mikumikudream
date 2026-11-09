@@ -59,7 +59,7 @@ def say(tag, payload):
 
 def cell():
     state = mmdm.invoke_operator("state")["data"]
-    return {name: state.get(name) for name in ("frame", "world_frame", "start_frame", "end_frame")}
+    return {name: state.get(name) for name in ("frame", "start_frame", "end_frame")}
 
 
 def view():
@@ -125,7 +125,7 @@ def say(tag, payload):
 
 def cell():
     state = mmdm.invoke_operator("state")["data"]
-    return {name: state.get(name) for name in ("frame", "world_frame", "start_frame", "end_frame")}
+    return {name: state.get(name) for name in ("frame", "start_frame", "end_frame")}
 
 
 def said(name, **params):
@@ -239,14 +239,10 @@ def the_move_before(tag, cells):
 
 
 def relation_problems(tag, cell, before):
-    """一次移动帧之后：世界站在游标那一帧上，或者它一步没动（那是缓存答得了这一帧）。"""
+    """一次移动帧之后：世界跟着走到这一帧了。位置不是任何一格能说的（票 05 删了那一格），判的是游标。"""
     problems = []
-    world = cell.get("world_frame")
-    if world != cell.get("frame") and (before is None or world != before.get("world_frame")):
-        problems.append("%s: the cursor stands at %r while the world stands at %r, and it did not stand there"
-                        " before this move (%r) - a move either brings the world to the frame it names or leaves"
-                        " it exactly where it was"
-                        % (tag, cell.get("frame"), world, (before or {}).get("world_frame")))
+    if cell.get("frame") is None:
+        problems.append("%s: the move answered no cursor frame at all: %r" % (tag, cell))
     return problems
 
 
@@ -393,8 +389,7 @@ class TheWindowKeysStepFramesTest(unittest.TestCase):
         said = str(answer.get("said") or "")
         self.assertIn("step_frame", said, "the refusal does not name the operator: %r" % said)
         self.assertIn("0", said, "the refusal does not name the count it was given: %r" % said)
-        self.assertEqual((after.get("frame"), after.get("world_frame")),
-                         (before.get("frame"), before.get("world_frame")),
+        self.assertEqual(after.get("frame"), before.get("frame"),
                          "a refused step moved the session: %r -> %r" % (before, after))
 
 
@@ -442,9 +437,8 @@ class TheScriptPathWalksTheSameOperatorTest(unittest.TestCase):
             if answer.get("ok") is not True:
                 problems.append("%s: the step was refused: %r" % (tag, answer.get("said")))
         opened = self.cells.get("opened") or {}
-        if (opened.get("frame"), opened.get("world_frame")) != (START, START):
-            problems.append("the session did not open with the cursor and the world on frame %r: %r"
-                            % (START, opened))
+        if opened.get("frame") != START:
+            problems.append("the session did not open on frame %r: %r" % (START, opened))
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_a_step_at_either_end_stays_on_the_first_and_the_last_frame(self):
@@ -496,8 +490,7 @@ class TheScriptPathWalksTheSameOperatorTest(unittest.TestCase):
                       "step_frame(frames=0) has to be a named refusal: %r" % (answer,))
         said = str(answer.get("said") or "")
         self.assertIn("step_frame", said, "the refusal does not name the operator: %s" % fold(said))
-        self.assertEqual((after.get("frame"), after.get("world_frame")),
-                         (before.get("frame"), before.get("world_frame")),
+        self.assertEqual(after.get("frame"), before.get("frame"),
                          "a refused step moved the session: %r -> %r" % (before, after))
 
 

@@ -84,7 +84,6 @@ mmdm::session::SessionStateCells filled_cells() {
     cells.motion_path = "assets/probe.vmd";
     cells.model_name = "probe model";
     cells.frame = 7;
-    cells.world_frame = 5;
     cells.start_frame = 0;
     cells.end_frame = 120;
     cells.undo_depth = 3;

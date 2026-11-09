@@ -159,11 +159,7 @@ enum class WorldRebuildReason {
     // No snapshot lies before the frame the scrub goes back to: the world has to be discarded and run again from
     // the start frame.
     NoSnapshot,
-    // A snapshot was put back and the tail it replayed did not reproduce a frame this session had already
-    // computed: the world is discarded and the seek is run again from the start frame.
-    SnapshotMismatch,
     InputsChanged,
-    SameFrameRerun,
 };
 
 std::string world_rebuild_reason_text(WorldRebuildReason reason);
@@ -629,29 +625,23 @@ class TimelineSession : public mmdm::Session {
     TimelineFrameState frame_state(FrameIndex frame) const;
     void set_named_frame_checks(bool on) { named_frame_checks_ = on; }
     int display_frame() const { return display_frame_; }
-    int world_frame() const { return world_frame_; }
     bool world_starts_over() const { return world_policy_.starts_over(); }
     const ExportWorldPolicy &world_policy() const { return world_policy_; }
+    //   世界只有一份，它住在那份存储里；会话手上没有第二份，也没有一格能说出它站在哪一帧。
+    PhysicsStepper *the_world() const { return derived_.world.stepper.get(); }
+    //   世界那把键的两半：物理输入摘要与按物理骨集投影的求值。手边这一把与它建的那一把相不相等，就是
+    //   "这一份结果还答不答得了"的全部答案。
+    WorldKey wanted_world_key() const;
+    bool the_world_holds_the_wanted_key() const;
+    //   世界那一份结果还答不答得了手上这份值：两把键相不相等就是全部答案（没有世界时没有东西会旧）。
+    bool the_world_results_are_old() const;
     WantedWorldInputs wanted_world_inputs() const;
     WorldRebuildReason advance_world_policy(FrameIndex seed_frame);
     PhysicsWorldReadings world_readings() const;
     PhysicsReportBuilds physics_report_builds() const;
-    //   How many of the edits this session made were judged as reaching its world, and as not reaching it.
-    long long world_edits_touched() const { return world_edits_touched_; }
-    long long world_edits_untouched() const { return world_edits_untouched_; }
-    //   What the edit that is being written names, so the world can answer whether it reaches it. One note, consumed
-    //   by the refresh it belongs to: an edit nobody named is an edit of the whole model, and it reaches the world.
-    void note_the_edit(PhysicsEditTouch touch) { the_edit_being_refreshed_ = std::move(touch); }
-    //  镜头轨是场景自己的编辑数据：写它、删它、撤销重做它，物理世界那一格答的都是"碰不到"。
-    void note_the_camera_track_edit(FrameIndex frame) override {
-        PhysicsEditTouch touch;
-        touch.scene_camera = true;
-        touch.key_frame = frame;
-        note_the_edit(touch);
-    }
     PhysicsSnapshotReadings snapshot_readings() const;
-    //   这一趟里"恢复了快照之后重放的帧数"之和：快照路径与逐帧重放的代价差由这一格说。
-    long long replayed_after_snapshot() const { return derived_.world_rebuild.replayed_after_snapshot; }
+    //   诊断读数：重建次数、快照恢复、重放帧数、命中与否、这一步走了几拍、花了多久。没有位置。
+    const WorldLedger &world_ledger() const { return derived_.world_ledger; }
     PreviewSwitchReadings switch_preview(WorldStartPoint point);
     PhysicsResetReadings reset_physics();
     bool continue_the_world_one_beat();
@@ -689,10 +679,8 @@ class TimelineSession : public mmdm::Session {
     std::vector<char> the_models_whose_pose_moved(FrameIndex frame) const;
 
     bool world_stands_on_the_cursor() const;
-    //   世界那一侧的账：编辑数据或跨度在它跑过之后动过，它这一份结果就是旧的（与"世界站在哪一帧"是两件事）。
-    //   世界那一份结果还答不答得了手上这份值：键是世界的投影发生了什么，不是"写完时有没有人替它标过一笔"。
-    bool world_results_are_stale() const;
-    //   这一帧此刻能不能由缓存作答（于是不必推世界）：身份还是今天这一个、世界结果不陈旧、它也对得上这份场景。
+    //   这一帧此刻能不能由缓存作答（于是不必推世界）：身份还是今天这一个、世界那把键还是它建的那一把、
+    //   它也对得上这份场景。
     bool the_frame_is_cached(FrameIndex frame) const;
     //   这一帧与世界的三种关系：世界算的就是这一帧、缓存答得了这一帧、还没算过。说"世界与游标"的那一句读它。
     enum class FrameStanding { TheWorldProducedIt, TheCacheAnswersIt, NotRunYet };
@@ -710,7 +698,7 @@ class TimelineSession : public mmdm::Session {
     //   于是这几行不是整批那两格的副本，它们答的是"哪一份模型"。log 非空时注入那一行写进它。
     std::vector<long long> cache_hits_by_model(std::vector<std::string> *log = nullptr) const;
     std::vector<long long> cache_invalidations_by_model(std::vector<std::string> *log = nullptr) const;
-    long long rewinds() const { return derived_.world_rebuild.rewinds; }
+    long long rewinds() const { return derived_.world_ledger.rebuilds; }
     long long edit_records_written() const { return edit_records_written_; }
     const std::string &last_error() const { return last_error_; }
     const std::string &violation() const { return violation_; }
@@ -721,8 +709,8 @@ class TimelineSession : public mmdm::Session {
     const SkeletonEvaluator &evaluator() const { return *evaluator_; }
     //   物理世界自己那一份报告（装配进去的刚体与关节）：没有步进器时是一份空报告。
     const PhysicsRunReport &physics_report() const {
-        return owned_stepper_ != nullptr ? owned_stepper_->report(physics_model_sources_of(edit_, assets_), poses_)
-                                         : empty_physics_run_report();
+        return the_world() != nullptr ? the_world()->report(physics_model_sources_of(edit_, assets_), poses_)
+                                      : empty_physics_run_report();
     }
 
     void skin_for_render(std::size_t instance) {
@@ -874,11 +862,13 @@ class TimelineSession : public mmdm::Session {
     FrameIndex put_the_world_back(FrameIndex target, FrameIndex *restored);
     //   世界要不要留快照只有一处答案：请求点名的那一格，加上"这条预览会不会往回走"。
     void apply_world_snapshots();
+    //   物理骨集：读的时候算，按"约束图叶加物理叶"的哈希备忘，写门不付它。
+    const PhysicsBoneSet &the_physical_bone_set() const;
     //   这一请求之后世界自己那几格账：一个投影，不另存一份。
     void name_the_world_account(TimelineFrameSample &sample) const;
-    //   重放过的每一帧都记一笔"这一帧第一次到达时的字节"：快照路径靠它自证那一帧还是那一帧。
-    //   false = 这一帧与记录不符（记录不被覆盖，第一次那一份才是判据）。
-    bool note_the_replayed_frame(FrameIndex frame, FrameIndex *mismatch);
+    //   同一帧第二次到达必须交出同一份字节：从快照回来的这一趟与那一条已经记下的答案不同，就只丢掉那一条
+    //   （不是错误，也不重建世界）。false = 有一条被判掉了。
+    bool note_the_replayed_frame(FrameIndex frame, bool from_a_snapshot, FrameIndex *mismatch);
     TimelineFrameDigests digest_frame();
     //   廉价的姿态水印（每根骨 7 个 float + 两个标志，不蒙皮）：这一帧的姿态变了没有。
     std::string pose_watermark() const;
@@ -899,8 +889,6 @@ class TimelineSession : public mmdm::Session {
     //   这一帧那条还站着的条目已经答不了了：这一拍答得出来的模型各算一次命中，答不出来的各算一次失效。
     void count_the_models_the_cache_invalidated(FrameIndex frame, const FrameCacheBeatKey &beat);
     void apply_world_input_injection(FrameIndex frame);
-    //   Whether the edit being refreshed reaches the world: the one answer both previews read.
-    bool the_edit_at_hand_reaches_the_world();
     void apply_seed_preroll();
     //   覆盖本身丢掉（不带那一帧的重算）：用户换了帧（stand_on）与换模型走这一处，它们紧接着就要算别的。
     void drop_the_gesture();
@@ -945,7 +933,6 @@ class TimelineSession : public mmdm::Session {
     std::function<bool()> view_attachment_;
     EditStack undo_stack_;
     CarrierVerdict carrier_;
-    std::unique_ptr<PhysicsStepper> owned_stepper_;
     PhysicsProfile world_profile_;
     std::unique_ptr<SkeletonEvaluator> evaluator_;
     PoseSet poses_;
@@ -953,8 +940,6 @@ class TimelineSession : public mmdm::Session {
     DerivedStore &derived_;
     std::vector<std::string> log_;
     int display_frame_ = -1;
-    int world_frame_ = -1;
-    bool world_results_stale_ = false;
     //   画面已经换过、世界还没读过它：下一次推拍时先把它写回姿态通道，再按通道摆锚。
     //   世界只在拍上读通道，所以通道也只在拍上往前走。
     bool the_channel_is_behind_the_picture_ = false;
@@ -966,12 +951,6 @@ class TimelineSession : public mmdm::Session {
     long long evaluations_ = 0;
     long long cache_hits_ = 0;
     long long cache_misses_ = 0;
-    long long world_edits_touched_ = 0;
-    long long world_edits_untouched_ = 0;
-    //   The edit the next refresh is about.
-    PhysicsEditTouch the_edit_being_refreshed_;
-    //   重放过的每一帧第一次算出来时的姿态水印：只给快照那条路的自证用。
-    std::map<FrameIndex, std::string> replay_watermarks_;
     long long edit_records_written_ = 0;
     std::string last_error_;
     std::string violation_;
@@ -980,8 +959,6 @@ class TimelineSession : public mmdm::Session {
     //   still the identity of the edit data (and, one model at a time, of that model's own value).
     Identity resident_edit_identity_;
     std::vector<Identity> resident_model_identities_;
-    //   世界写过的那一回站在哪一份投影上：它与手上这份值的投影不同，就是世界那一份已经旧了。
-    Identity world_projection_;
     bool history_closed_ = false;
     //   One entry per model position: the derived graph that position answers with, and the key it was derived for.
     mutable std::vector<DerivedGraph> derived_graphs_;
