@@ -8,7 +8,6 @@
 #include "session/editor_camera.h"
 #include "session/app_session.h"
 #include "session/model_usage_cells.h"
-#include "session/editor_camera.h"
 #include "session/row_model.h"
 #include "session/session_state_json.h"
 
