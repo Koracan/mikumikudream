@@ -25,7 +25,8 @@ There is no root `GLOSSARY.md`: the map is the entry point, and each context own
 │   │   ├── rendering.md
 │   │   ├── interface.md
 │   │   ├── verification.md
-│   │   └── format-distribution.md
+│   │   ├── format-distribution.md
+│   │   └── build-toolchain.md
 │   └── adr/                           ← every decision
 └── src/
 ```

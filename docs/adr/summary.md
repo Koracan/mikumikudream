@@ -50,12 +50,12 @@
 - [0046](0046-the-pole-has-a-declared-direction.md)：极向量的方向是一条约定，门槛按链长判，兜底是背后偏下
 - [0047](0047-the-session-has-one-entry.md)：读写会话只有一条进路，界面只剩两种落点，脚本就是普通 Python
 - [0048](0048-what-a-new-project-resets.md)：新建项目换整层；会话内容与跑的方式重置，看的方式是机器偏好
-- [0049](0049-the-session-holds-only-inputs.md)：会话只装两份输入，派生住在宿主带进来的存储里
+- [0049](0049-the-session-holds-only-inputs.md)：会话只装两份输入，派生住在宿主持有的存储里、会话只拿它的引用
 - [0050](0050-the-inputs-are-two-values.md)：编辑数据与视图是不可变持久值，身份是内容哈希
 - [0051](0051-what-a-derived-key-covers.md)：叶子按事实分，投影按读者取，世界要两把键
 - [0052](0052-the-world-is-a-resource.md)：世界是一份资源不是值，它交出来的单位是姿态
 - [0053](0053-live-preview-is-a-call-per-beat.md)：实时预览是每拍一次调用，渲染帧只给可复现的图
-- [0054](0054-an-operator-declares-what-it-writes.md)：算子的可写面是一组，派生存储与撤销历史由宿主唯一持有
+- [0054](0054-an-operator-declares-what-it-writes.md)：算子的可写面是一组，派生存储由宿主唯一持有、会话只拿它的引用
 - [0055](0055-the-diagnostics-are-not-the-answer.md)：答案里只有值，派生账住在诊断读数里
 - [0056](0056-the-window-takes-one-step.md)：窗口的一步收成两条正交算子，走一拍与只刷控件
 - [0057](0057-the-record-stream-is-a-function-of-the-value.md)：键的次序只有一处（值），写出去的记录流是内容的函数，编辑史不进身份
