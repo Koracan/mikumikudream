@@ -56,7 +56,7 @@ OperatorResult run_the_close_window(MainWindow &window, session::AppSession &ses
 //  那一帧上 —— 它不持有时间线，也不再问它。这一处只有 play 那一条算子走：走一拍那条算子的收尾由窗口
 //  自己那一处刷新控件跟上。
 bool the_playback_walks_a_beat(session::AppSession &session, TimeView &time_view) {
-    const bool walked = session.the_playback_walks_a_beat() != nullptr;
+    const bool walked = session.the_playback_walks_a_beat();
     time_view.show_frame(session.timeline_session().display_frame());
     return walked;
 }

@@ -463,15 +463,6 @@ struct TimelineRun {
     std::vector<std::string> log;
 };
 
-struct MotionRange {
-    FrameIndex max_frame_before = 0;
-    FrameIndex max_frame_after = 0;
-    FrameIndex timeline_end_before = 0;
-    FrameIndex timeline_end_after = 0;
-    bool changed = false;
-    std::size_t cache_entries_dropped = 0;
-};
-
 struct UndoOutcome {
     bool attempted = false;
     bool ok = false;
@@ -484,7 +475,6 @@ struct UndoOutcome {
     std::size_t model = 0;
     std::string bone;
     int frame = 0;
-    MotionRange range;
     //   这一步之后会话该按哪一个模型回答：撤销一次追加之后，被拿掉的那一份不再是当前模型。
     std::size_t landed_model = 0;
     bool graph_restored = false;
@@ -617,8 +607,8 @@ class TimelineSession : public mmdm::Session {
     //   跑到它上面。移动游标只有这一个入口，两条移动帧的算子、播放那一格、读与装配都走它；失败看 last_error()。
     //   world_start 是这一条读数要世界按哪一套走：移动游标与装配的寻常路都是 the_start_point_of_the_preview()，
     //   渲染帧那一条永远点名 StartFrame（可复现的那张图只由导出那一套算出来）。
-    const TimelineFrameSample &go_to(FrameIndex frame, WorldStartPoint world_start);
-    const TimelineFrameSample &advance();
+    TimelineFrameSample go_to(FrameIndex frame, WorldStartPoint world_start);
+    TimelineFrameSample advance();
     TimelineFrameState frame_state(FrameIndex frame) const;
     void set_named_frame_checks(bool on) { named_frame_checks_ = on; }
     int display_frame() const { return static_cast<int>(view_.cursor()); }
@@ -758,11 +748,6 @@ class TimelineSession : public mmdm::Session {
     UndoOutcome undo(std::size_t model);
     UndoOutcome redo(std::size_t model);
 
-    //   The post-edit door: the edit data of this model moved (the_edit_data_changed says whether the operator
-    //   that ran names it as a change), so the derived quantities, the frame cache and the world are recomputed
-    //   and this model's edit version moves with them.
-    MotionRange refresh_after_edit(std::size_t model, bool the_edit_data_changed = true);
-
     //   The one edit a headless run can be asked for: one key, written through the same write-back seam the window
     //   writes through, on the first model whose skeleton has that bone. False = nothing was written (problem says
     //   why), and the session is left as it was.
@@ -897,8 +882,6 @@ class TimelineSession : public mmdm::Session {
     void apply_world_input_injection(FrameIndex frame);
     //   世界种下去垫的那几拍预滚也是起点那一套的一部分：导出那一套垫，实时那一套不垫。
     void apply_seed_preroll(WorldStartPoint world_start);
-    //   覆盖本身丢掉（不带那一帧的重算）：用户换了帧（stand_on）与换模型走这一处，它们紧接着就要算别的。
-    void drop_the_gesture();
     //   The one place a frame's own notebook entry (its pose watermark) is written: reaching the frame and
     //   publishing it again are the same fact about it.
     void note_the_frame_as_reached(FrameIndex frame, const TimelineFrameIdentity &identity,
@@ -907,11 +890,6 @@ class TimelineSession : public mmdm::Session {
     //   都要经过它，于是拖动、播放、换帧看到的画面是同一个解。
     void run_the_ik_half(FrameIndex frame);
     UndoOutcome redo_or_undo(bool undo_direction, std::size_t model);
-    //   时间轴那几格派生量的唯一重算点：编辑之后与换模型之后都走这里，两个入口只差日志里那一个词。
-    MotionRange recompute_the_range(std::size_t model, const std::string &why, bool the_edit_data_changed);
-    //   只重算数字（哪一份动作的末尾、live range 到哪里）：编辑之后要连缓存与世界一起作废，换模型不要。
-    MotionRange recompute_the_numbers(std::size_t model);
-
     //   全部模型的键条数之和。
     std::size_t bone_keys() const;
     std::size_t morph_keys() const;
@@ -972,7 +950,6 @@ class TimelineSession : public mmdm::Session {
     //   驻留那一份状态是按哪一把帧键做出来的：它与视图此刻的帧键相不相等，就是"候选换过没有"的全部答案。
     Identity resident_frame_key_;
     long long session_sequence_ = 0;
-    TimelineFrameSample scratch_;
 };
 
 //   一条命令点名要装进来的那两份文件。它不是会话的事实：会话把模型的来源与它动作的来源各写在实例上，

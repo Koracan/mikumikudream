@@ -382,11 +382,7 @@ std::string gizmo_run_json(const GizmoRun &run) {
         out += ",\"graph_restored\":" + std::string(result.graph_restored ? "true" : "false");
         out += ",\"graph_problem\":" + json::quote(result.graph_problem);
         out += ",\"range_recomputed\":" + std::string(result.range_recomputed ? "true" : "false");
-        out += ",\"max_frame_before\":" + json::integer(result.max_frame_before);
-        out += ",\"max_frame_after\":" + json::integer(result.max_frame_after);
-        out += ",\"timeline_end_before\":" + json::integer(result.timeline_end_before);
-        out += ",\"timeline_end_after\":" + json::integer(result.timeline_end_after);
-        out += ",\"cache_entries_dropped\":" + json::integer(static_cast<long long>(result.cache_entries_dropped));
+        out += ",\"timeline_end\":" + json::integer(result.timeline_end);
         out += ",\"pose_before_sha256\":" + json::quote(result.pose_before_sha256);
         out += ",\"pose_after_sha256\":" + json::quote(result.pose_after_sha256);
         out += ",\"bone_world_before\":" + json::quote(result.bone_world_before);
@@ -529,18 +525,16 @@ std::string gizmo_run_summary(const GizmoRun &run) {
                     "' deltas=" + std::to_string(result.undo_deltas) + " digest " + result.undo_digest_before + " -> " +
                     result.undo_digest_after + " stack depth " + std::to_string(result.undo_depth_before) + "->" +
                     std::to_string(result.undo_depth_after) + " cursor " + std::to_string(result.undo_cursor_before) +
-                    "->" + std::to_string(result.undo_cursor_after) + " range " +
-                    std::to_string(result.max_frame_before) + "->" + std::to_string(result.max_frame_after) +
-                    " visible=" + (result.pose_changed ? "true" : "false") + " product " +
-                    std::to_string(result.undo_product_bytes) + " bytes sha256=" + result.undo_product_sha256 +
-                    " upload " + result.upload_before.digest + " -> " + result.upload_after.digest +
-                    " changed=" + (result.upload_changed ? "true" : "false"));
+                    "->" + std::to_string(result.undo_cursor_after) + " timeline end " +
+                    std::to_string(result.timeline_end) + " visible=" + (result.pose_changed ? "true" : "false") +
+                    " product " + std::to_string(result.undo_product_bytes) +
+                    " bytes sha256=" + result.undo_product_sha256 + " upload " + result.upload_before.digest + " -> " +
+                    result.upload_after.digest + " changed=" + (result.upload_changed ? "true" : "false"));
         } else if (result.kind == "scrub") {
             line = log_line(LogLevel::Ok, "gizmo op " + std::to_string(result.index) +
                                               " scrub: frame=" + std::to_string(result.frame) +
-                                              " pose_sha256=" + result.pose_after_sha256 + " (motion end frame " +
-                                              std::to_string(result.max_frame_after) + ", timeline end frame " +
-                                              std::to_string(result.timeline_end_after) + ")");
+                                              " pose_sha256=" + result.pose_after_sha256 + " (timeline end frame " +
+                                              std::to_string(result.timeline_end) + ")");
         } else if (result.kind == "set_key" || result.kind == "delete_key") {
             line = log_line(LogLevel::Ok, "gizmo op " + std::to_string(result.index) + " " + result.kind + ": bone #" +
                                               std::to_string(result.bone) + " '" + result.bone_name +
@@ -548,9 +542,8 @@ std::string gizmo_run_summary(const GizmoRun &run) {
                                               result.edit.operator_name + " status=" + result.edit.status +
                                               " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") + " product " +
                                               std::to_string(result.edit.product_bytes) +
-                                              " bytes sha256=" + result.edit.product_sha256 + "]" + " range " +
-                                              std::to_string(result.max_frame_before) + "->" +
-                                              std::to_string(result.max_frame_after) +
+                                              " bytes sha256=" + result.edit.product_sha256 + "]" + " timeline end " +
+                                              std::to_string(result.timeline_end) +
                                               " visible=" + (result.pose_changed ? "true" : "false")) +
                    " upload " + result.upload_before.digest + " -> " + result.upload_after.digest +
                    " changed=" + (result.upload_changed ? "true" : "false");

@@ -357,7 +357,6 @@ GizmoOpResult GizmoSession::run_controllers_op(GizmoGesture &gesture, const Gizm
         return result;
     }
     //   图变了这一帧就要重解一次（求值之后那一半读的是图）。
-    timeline().refresh_after_edit(model_index());
     gesture.evaluated_frame = -1;
     if (!evaluate_at(gesture, the_frame_of(gesture), &error)) {
         result.ok = false;

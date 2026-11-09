@@ -81,9 +81,9 @@ BeatReading run_scenario(const Scenario &scenario, const std::string &model, con
     const long long after_physics_before = evaluator.after_physics_passes();
 
     if (scenario.leave_the_world_behind) {
-        //   一条够得着世界的编辑让世界那一份结果变旧：实时预览里世界因此不再站在游标上（移动帧现在把世界带过去，
-        //   缓存答得了的那一帧是另一条路，它属于导出预览）。
-        session.refresh_after_edit(0);
+        //   这一帧照着手上的值再算一遍（不推世界、不重放）：世界若不在游标上，这一下就被拒，下一拍只能把
+        //   世界带过去。
+        session.republish_the_frame(frame);
     }
 
     const mmdm::FrameIndex asked = scenario.ask_about_another_frame ? frame + 1 : frame;

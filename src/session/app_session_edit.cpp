@@ -201,8 +201,6 @@ AppOutcome AppSession::collapse_controllers(const ModelAddress &model, const std
                           model_cell(timeline_session(), target);
         return finish(std::move(outcome));
     }
-    timeline_session().refresh_after_edit(target);
-    const std::string note = reevaluate_at_the_live_frame();
     outcome.ok = true;
     outcome.status = "ok";
     outcome.edit_attempted = true;
@@ -212,38 +210,8 @@ AppOutcome AppSession::collapse_controllers(const ModelAddress &model, const std
     outcome.edit_status = "ok";
     outcome.message = std::string(buffer) + " | " + model_cell(timeline_session(), target) + " | undo stack depth " +
                       std::to_string(timeline_session().undo_depth()) + " / cursor " +
-                      std::to_string(timeline_session().undo_cursor()) + note;
+                      std::to_string(timeline_session().undo_cursor());
     return finish(std::move(outcome));
-}
-
-std::string AppSession::reevaluate_at_the_live_frame() {
-    const int start = timeline_session().meta().start_frame;
-    const int live_end = static_cast<int>(timeline_session().timeline_end());
-    int target = timeline_session().display_frame();
-    std::string note;
-    if (target < start || target > live_end) {
-        const int old = target;
-        target = start;
-        note = "(this step made the live range [" + std::to_string(start) + ", " + std::to_string(live_end) +
-               "], and the frame it stood at before, " + std::to_string(old) +
-               ", is not inside it => the session stands at the start frame " + std::to_string(start) + ")";
-    }
-    timeline_session().go_to(static_cast<FrameIndex>(target), timeline_session().the_start_point_of_the_preview());
-    if (!timeline_session().last_error().empty()) {
-        note += "(the re-evaluation failed:" + timeline_session().last_error() + ")";
-    }
-    return note;
-}
-
-void AppSession::reevaluate_after_edit(AppOutcome *outcome) {
-    if (outcome == nullptr)
-        return;
-    outcome->message += reevaluate_at_the_live_frame();
-}
-
-std::string AppSession::refresh_after_edit() {
-    timeline_session().refresh_after_edit(current_model().index);
-    return reevaluate_at_the_live_frame();
 }
 
 AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string &action) {
@@ -305,8 +273,6 @@ AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string
     //   拿走的是别的模型：选择不动 —— 它点名的是那一份实例的号，而号不随位置挪。
     if (remaining == 0 || target == standing)
         gizmo().stand_on_the_model(landed);
-    //   一次删除是编辑数据：帧缓存与世界都得作废（否则装配拿到的还是删之前那一份求值结果）。
-    timeline_session().refresh_after_edit(landed);
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = "delete_model: took model " + std::to_string(target) + " (identity " + identity +
@@ -343,7 +309,6 @@ AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string
                                            : std::string("; the last one was taken out, so the previous one is"
                                                          " current")));
     }
-    reevaluate_after_edit(&outcome);
     return finish(std::move(outcome));
 }
 
@@ -382,7 +347,6 @@ AppOutcome AppSession::undo_or_redo(GizmoGesture &gesture, bool undo_direction, 
                       std::to_string(step.deltas) + " deltas; depth " + std::to_string(step.depth_before) + " -> " +
                       std::to_string(step.depth_after) + ", cursor " + std::to_string(step.cursor_before) + " -> " +
                       std::to_string(step.cursor_after) + " (one step = one gesture)";
-    reevaluate_after_edit(&outcome);
     return finish(std::move(outcome));
 }
 
@@ -797,6 +761,7 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
         edit.frame = static_cast<int>(frame);
         edit.morph = morph;
         edit.weight = static_cast<float>(weight);
+        const FrameIndex live_before = timeline_session().timeline_end();
         //   这一笔写回是口在那一次调用两头开的那条事务里落的（一次调用一次撤销）。
         const EditOutcome written = apply_morph_edit_request(timeline_session(), edit, &timeline_session().carrier());
         if (!written.ok) {
@@ -805,8 +770,6 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
             last_error_ = outcome.message;
             return finish(std::move(outcome));
         }
-        const MotionRange range = timeline_session().refresh_after_edit(target, written.wrote_edit);
-        const std::string note = reevaluate_at_the_live_frame();
         outcome.ok = true;
         outcome.status = "ok";
         outcome.edit_attempted = true;
@@ -822,7 +785,7 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
             "' of the write-back seam: status=" + written.status + ", wrote_edit=" + (written.wrote_edit ? "1" : "0") +
             ") - one key, one undo entry (undo stack depth " + std::to_string(timeline_session().undo_depth()) +
             " / cursor " + std::to_string(timeline_session().undo_cursor()) + ", live range " +
-            std::to_string(range.timeline_end_before) + " -> " + std::to_string(range.timeline_end_after) + ")" + note;
+            std::to_string(live_before) + " -> " + std::to_string(timeline_session().timeline_end()) + ")";
         return finish(std::move(outcome));
     }
     //   候选姿态只有一份：它已经属于当前模型时把这一格加上去（骨与形态一起握着），否则从空的一份起手。
@@ -957,9 +920,8 @@ AppOutcome AppSession::camera_set_key(int frame, const Vec3 &look_at, const Vec3
     request.distance = distance;
     request.fov_degrees = fov_degrees;
     request.perspective = perspective;
+    const FrameIndex live_before = timeline_session().timeline_end();
     const EditOutcome written = apply_camera_key_request(timeline_session(), request);
-    const MotionRange range = timeline_session().refresh_after_edit(0, written.wrote_edit);
-    const std::string note = reevaluate_at_the_live_frame();
     outcome.edit_attempted = written.attempted;
     outcome.edit_ok = written.ok;
     outcome.edit_wrote = written.wrote_edit;
@@ -985,8 +947,8 @@ AppOutcome AppSession::camera_set_key(int frame, const Vec3 &look_at, const Vec3
         " (through the operator '" + written.operator_name + "' of the write-back seam: status=" + written.status +
         ", wrote_edit=" + (written.wrote_edit ? "1" : "0") + ") - one key, one undo entry (undo stack depth " +
         std::to_string(timeline_session().undo_depth()) + " / cursor " +
-        std::to_string(timeline_session().undo_cursor()) + ", live range " + std::to_string(range.timeline_end_before) +
-        " -> " + std::to_string(range.timeline_end_after) + ")" + note;
+        std::to_string(timeline_session().undo_cursor()) + ", live range " + std::to_string(live_before) + " -> " +
+        std::to_string(timeline_session().timeline_end()) + ")";
     return finish(std::move(outcome));
 }
 

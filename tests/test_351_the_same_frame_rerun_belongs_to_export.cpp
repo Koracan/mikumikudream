@@ -20,7 +20,7 @@ struct ArmReading {
     std::string reason;
     long long rewinds = 0;
     long long beats = 0;
-    long long world_frame = -1;
+    bool on_cursor = false;
     long long host_bodies = 0;
 };
 
@@ -103,7 +103,6 @@ ArmReading run_arm(const std::string &name, const std::string &preview, const st
                          written.message.c_str());
             std::exit(2);
         }
-        session.refresh_after_edit(0);
     }
     const mmdm::session::TimelineFrameSample &sample = session.go_to(frame, session.the_start_point_of_the_preview());
     if (!session.last_error().empty()) {
@@ -113,7 +112,8 @@ ArmReading run_arm(const std::string &name, const std::string &preview, const st
     }
     reading.reason = sample.world_rebuild_reason;
     reading.rewinds = session.rewinds() - rewinds_before;
-    reading.world_frame = session.world_readings().world_frame;
+    //   读完之后世界是不是就站在这一帧上：由产品自己那一句读数回答，位置本身不进这一行。
+    reading.on_cursor = session.world_stands_on_the_cursor();
     return reading;
 }
 
@@ -154,9 +154,9 @@ int main(int argc, char **argv) {
 
     std::printf("INSTRUMENT version=1 lines=%zu cells=2\n", readings.size());
     for (const ArmReading &reading : readings) {
-        std::printf("RERUN name=%s reason=%s rewinds=%lld beats=%lld world_frame=%lld host_bodies=%lld cells=6\n",
-                    reading.name.c_str(), reading.reason.c_str(), reading.rewinds, reading.beats, reading.world_frame,
-                    reading.host_bodies);
+        std::printf("RERUN name=%s reason=%s rewinds=%lld beats=%lld on_cursor=%d host_bodies=%lld cells=6\n",
+                    reading.name.c_str(), reading.reason.c_str(), reading.rewinds, reading.beats,
+                    reading.on_cursor ? 1 : 0, reading.host_bodies);
     }
     return 0;
 }

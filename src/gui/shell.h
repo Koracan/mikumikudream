@@ -146,6 +146,10 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     void refresh_the_widgets();
     //  播放那一格：播放那条读数（写它的是 play_pause）交回来的那一格，控件不另读会话。
     bool the_playback_running() const;
+    //   窗口自己读的那几格值拼成一串：状态、四个面板开关、四个显示开关、播放那一格、导出作业那一格。
+    //  "控件还是不是此刻的样子"读的是它与上一次跟上时记下的那一串，不是"这一次调用可能写了哪一半"。
+    std::string the_window_cells_text() const;
+    bool the_values_the_window_reads_moved() const;
     //  导出作业在不在跑：export_progress 那条读数答的 running 那一格（进度格子亮没亮、钟走不走读的就是它）。
     bool the_export_job_is_running() const;
     //  视口画手柄、判"手上那一条拖拽在不在"要的那一份：这一次跟上读回来的 handles 答案
@@ -335,6 +339,8 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     bool the_catch_up_is_running_ = false;
     std::size_t the_widget_refreshes_ = 0;
     long long writing_calls_since_the_refresh_ = 0;
+    //   上一次跟上时窗口读到的那些值（see the_window_cells_text）：控件写的就是这一份。
+    std::string the_cells_in_hand_;
     int hidden_for_ms_ = 0;
     bool hidden_scheduled_ = false;
     Viewport *viewport_ = nullptr;

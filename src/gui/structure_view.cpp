@@ -506,7 +506,7 @@ RowMenu StructureView::open_the_menu(const std::string &identity, int item) {
     const QRect cell = tree_->visualRect(index);
     if (cell.isValid()) {
         const QPoint at = cell.center();
-        //   右键那一下先交给控件自己：落哪一行、改不改选中是控件的默认，这一处不替它决定。
+        //   右键那一下交给控件自己：改不改选中是控件的默认，这一处不替它决定。
         QMouseEvent press(QEvent::MouseButtonPress, at, tree_->viewport()->mapToGlobal(at), Qt::RightButton,
                           Qt::RightButton, Qt::NoModifier);
         QCoreApplication::sendEvent(tree_->viewport(), &press);
@@ -519,6 +519,9 @@ RowMenu StructureView::open_the_menu(const std::string &identity, int item) {
     if (out.opened && item >= 0 && tree_->choose_the_menu_item(item))
         out.chosen = item;
     tree_->close_the_menu();
+    //   菜单开完，控件的当前行回到手里那一份状态答案说的那一行：右键不改选择，于是它也不该把当前行留在
+    //   一个没被选中的行上。
+    sync_the_selection();
     return out;
 }
 

@@ -14,17 +14,16 @@
   - [x] G4 视图的写（{view}，07） · `writes.md:130-150` · 批 07：12 行的声明与调用点都落在两种上下文上；游标、选择、候选仍住在会话的三格里（02/03）
   - [x] G11 输入算子：一次点击或一次按键（07） · `writes.md:151-171` · 批 07：12 行的声明与调用点都落在两种上下文上；控件与手势现场还在会话上（03/18）
   - [x] G10 一拍一次（08） · `writes.md:172-184` · 已完成（批 08）
-  - [ ] G12 删旧路（0 行） · `writes.md:183-190` · 未开工（等 10）（批 10）
+  - [x] G12 删旧路（0 行） · `writes.md:183-190` · 已完成（批 10）：这一组本来就是 0 行，10 删掉的是它的来处 —— 编辑之后那一条"刷新"的门（`TimelineSession::refresh_after_edit`、它的两处收尾、`recompute_the_range` 与那一对永远相等的 before/after 数字）
 - [x] 三、写编辑数据 · `writes.md:189-252`
   - [x] G5 写编辑数据：动作叶、形态叶、镜头轨、控制器轨、顺序与身份（{document}，07） · `writes.md:191-226` · 批 07：27 行的声明与调用点都落在两种上下文上（`SessionLibraryDoor` 已删，写的那一行由声明表交进会话那一份）；装载、存盘与撤销仍要一份 `AppSession`（02）
   - [x] G6 撤销与重做（{document, view}，07） · `writes.md:227-235` · 批 07：2 行的声明与调用点都落在两种上下文上；撤销史仍是会话的成员（02）
   - [x] G7 会话那一份值本身（{document}，07） · `writes.md:236-244` · 批 07：2 行的声明与调用点都落在两种上下文上；`open_session` / `set_profile` 落的仍是会话的请求那一格（03）
   - [x] G13 世界成为资源（空集，05） · `writes.md:245-252` · 已完成（批 05）
 
-## 这一遍留下的那一格
+## 这一遍留下的那一格：已删（批 10）
 
-`OperatorCallEvent::it_may_write` 没有删掉（它现在由 `Operator::a_writing_implementation` 与 `writes` 一起说）。窗口的跟上读它，
-而下面这些调用一格输入都不写、改的却是窗口自己读的那几格，删了它就掉判据：`switch_panel`、`save_project`、
-`set_render_device`、`console`、`help_usage`、`help_about`、`close_window`、`cancel_export`、`divider`、
-`window_focus`、`set_language`、`time_display`、`structure_display`、`trigger_action`、`window_key`、`structure_key`、
-`time_key`、`structure_menu`。票 10 与窗口自己那几格一起删：到那时窗口读的是宿主手上的值，"可能动过会话"不再需要一格说。
+`OperatorCallEvent::it_may_write` 与 `Operator::a_writing_implementation` 都删了，`OperatorScopeReport::a_call_that_writes_ran`
+跟着一起（它也只有那一条读者）。窗口的跟上现在读它自己展示的那几格值：状态、四个面板开关、四个显示开关、播放那一格、
+导出作业那一格，加"这一条调用留下了它自己那一份结局"（纯读数不留结局）。上面那 18 条调用因此不必再声明"我可能动过会话"：
+它们各自留下的结局就是窗口跟上的理由。

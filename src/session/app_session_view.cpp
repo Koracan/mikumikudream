@@ -289,17 +289,17 @@ AppOutcome AppSession::note_playback(int ticks, int from_frame, int to_frame, in
     return finish(std::move(outcome));
 }
 
-const TimelineFrameSample *AppSession::the_playback_walks_a_beat() {
+bool AppSession::the_playback_walks_a_beat() {
     if (!playing())
-        return nullptr;
+        return false;
     if (timeline_session().display_frame() >= static_cast<int>(timeline_session().timeline_end())) {
         note_the_playback(false);
-        return nullptr;
+        return false;
     }
-    const TimelineFrameSample &sample = timeline_session().advance();
+    timeline_session().advance();
     if (!timeline_session().last_error().empty())
         note_the_playback(false);
-    return &sample;
+    return true;
 }
 
 AppOutcome AppSession::note_console(const std::string &code, const std::string &verdict, bool ok,

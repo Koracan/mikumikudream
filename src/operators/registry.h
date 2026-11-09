@@ -326,11 +326,9 @@ struct Operator {
     template <typename Implementation> void set_the_implementation(Implementation the_implementation) {
         if constexpr (std::is_invocable_v<Implementation &, const Params &, WritingContext &>) {
             //  会写的那一条：它自己说它要可写的那一份，于是它拿到的是整张借条。
-            a_writing_implementation_ = true;
             implementation_ = std::move(the_implementation);
         } else {
             //  不写的那一条：注册处把只读的那一半递过去，它手上没有一条通往可写输入的路。
-            a_writing_implementation_ = false;
             implementation_ = [run = std::move(the_implementation)](const Params &params, WritingContext &context) {
                 return run(params, context.read);
             };
@@ -338,16 +336,12 @@ struct Operator {
     }
 
     bool has_an_invoke_answer() const { return static_cast<bool>(implementation_); }
-    //  这一条实现收到的是哪一份：说的是实现被交到手上的那一种，不是声明那一格（那是 writes）。
-    //  迁移期的一格，票 10 与事件上那一格一起删：窗口的跟上今天还靠它（见 the_catch_up_seam.cpp）。
-    bool a_writing_implementation() const { return a_writing_implementation_; }
 
   private:
     //  执行它的只有口：声明谁都能写，能调用的只有这一处。
     friend class OperatorDoor;
 
     std::function<OperatorResult(const Params &, WritingContext &)> implementation_;
-    bool a_writing_implementation_ = false;
 };
 
 class Registry {
@@ -402,9 +396,6 @@ struct OperatorCallEvent {
     Params params;
     //  这一次调用声明的可写面：空集就是一份输入都不写。
     Writes writes;
-    //  迁移期的一格：这一条调用手里的那一份实现可能动过会话（声明写一份输入，或者实现收的是可写的那一半）。
-    //  窗口跟上那一条缝读它，票 10 与 Operator::a_writing_implementation 一起删。
-    bool it_may_write = false;
     int depth = 0;
     CallStatus status = CallStatus::Ran;
     OperatorResult answer;
@@ -419,8 +410,6 @@ struct OperatorScopeReport {
     int deepest = 0;
     //  这一层最外层作用域是一次调用（不是一段脚本）。
     bool it_was_one_call = false;
-    //  这一段里跑过一条声明写非空的算子。
-    bool a_call_that_writes_ran = false;
     long long session_generation_before = 0;
     long long session_generation_after = 0;
 };

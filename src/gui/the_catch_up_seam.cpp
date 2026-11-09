@@ -3,6 +3,7 @@
 #include "gui/interface_layer_operators.h"
 #include "gui/interface_reading_operators.h"
 #include "gui/session_executor.h"
+#include "gui/the_beat.h"
 #include "gui/time_view.h"
 #include "gui/viewport.h"
 #include "session/operator_list.h"
@@ -24,7 +25,7 @@ namespace gui {
 namespace {
 
 //  跟上那一半自己读的那几条（以及它自己那条刷新）：它们已经让控件是此刻的样子，于是不再引发第二次跟上 ——
-//  在读数里再读会绕回自己。
+//  在读数里再读会绕回自己。常驻拍也在这一串里：它自己那一路就把控件写了一遍，一拍只付一次。
 bool a_catch_up_reading(const std::string &name) {
     return name == kStateReadingName || name == kRowModelReadingName || name == kTimelineReadingName ||
            name == kExportProgressReadingName || name == kHandlesReadingName || name == kPropertiesReadingName ||
@@ -66,15 +67,17 @@ void MainWindow::note_the_call(const mmdm::OperatorCallEvent &the_call) {
     const bool it_wrote_an_input = the_call.status == mmdm::CallStatus::Ran && !the_call.writes.empty();
     if (it_wrote_an_input)
         ++writing_calls_since_the_refresh_;
-    //  最外层的那一条调用跑完了（内层那几条由它一起收）：可能动过会话的、或者进度格子还亮着的，控件刷新一次。
-    //  "可能动过"读的是口上那一格（迁移期的那一格，票 10 删）：声明写一份输入，或者实现收的是可写的那一半 ——
-    //  面板、帮助、存盘这些一格输入都不写的调用靠的正是后一半，它们改的是窗口自己读的那几格。
+    //  最外层的那一条调用跑完了（内层那几条由它一起收）。跟着不上跟，问的是窗口自己读的那几格值：
+    //  它们还是窗口手里那一份，控件就是此刻的样子；换了，就刷新一次。这一问读的是值与那盏进度灯，
+    //  不是"这一次调用可能写了哪一半"。
     if (the_call.depth != 1)
         return;
     //  跟上那一半自己读的那几条不引发第二次跟上：那几条什么都不写。
     if (a_catch_up_reading(the_call.name))
         return;
-    if (it_wrote_an_input || the_call.it_may_write || the_progress_cell_is_lit() || the_export_job_is_running())
+    //   这一条调用留下了它自己那一份结局（写回缝那一笔、一句拒绝、一次点过的路径）：状态行与面板跟的就是它。
+    const bool it_left_an_outcome = the_call.answer.record != nullptr;
+    if (it_wrote_an_input || it_left_an_outcome || the_values_the_window_reads_moved() || the_progress_cell_is_lit())
         refresh_the_widgets();
 }
 
@@ -83,10 +86,20 @@ void MainWindow::note_the_scope_closed(const mmdm::OperatorScopeReport &the_scop
     forget_the_inner_answer();
     if (the_scope.it_was_one_call)
         return;
-    //  一段脚本自己不说它干了什么：这一段里跑过一条可能动过会话的调用（或者点亮过进度格子），控件才刷新一次。
-    if (the_scope.a_call_that_writes_ran || the_progress_cell_is_lit())
+    //  一段脚本自己不说它干了什么：这一段之后窗口读的那几格值换了（或者进度格子还亮着），控件才刷新一次。
+    if (the_values_the_window_reads_moved() || the_progress_cell_is_lit())
         refresh_the_widgets();
 }
+
+std::string MainWindow::the_window_cells_text() const {
+    return the_reading_answer(host_, kStateReadingName, kTheWindowSurface).text() +
+           the_reading_answer(host_, kDisplaySwitchesOperatorName, kTheWindowSurface).text() +
+           the_reading_answer(host_, kPanelSwitchesOperatorName, kTheWindowSurface).text() +
+           the_reading_answer(host_, kPlaybackOperatorName, kTheWindowSurface).text() +
+           the_reading_answer(host_, kExportProgressReadingName, kTheWindowSurface).text();
+}
+
+bool MainWindow::the_values_the_window_reads_moved() const { return the_window_cells_text() != the_cells_in_hand_; }
 
 void MainWindow::refresh_the_widgets() {
     if (the_catch_up_is_running_)
@@ -134,6 +147,9 @@ void MainWindow::refresh_the_widgets() {
     refresh_panels(the_state_answer_, rows_answer, the_properties_answer_, playing, the_time_view_is_this_windows);
     ++the_widget_refreshes_;
     writing_calls_since_the_refresh_ = 0;
+    //   控件写成了这几格值的样子：记下这一刻读到的这一份，下一次跟上先比它。
+    the_cells_in_hand_ =
+        the_state_answer_.text() + the_display_answer_.text() + the_panel_answer_.text() + playback_answer.text();
     the_catch_up_is_running_ = false;
 }
 

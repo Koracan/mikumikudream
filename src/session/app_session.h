@@ -562,9 +562,9 @@ class AppSession : public mmdm::Session {
     //   落笔与起手势都读它（播放中那两件事各有一条点名拒绝）。
     bool playing() const { return the_project_->playing(); }
     void note_the_playback(bool playing) { the_project_->note_the_playback(playing); }
-    //   播放走一拍：游标与世界往前一格，走到末帧就让播放这一格停下（不绕回、不越界），并且那一拍答 nullptr
+    //   播放走一拍：游标与世界往前一格，走到末帧就让播放这一格停下（不绕回、不越界），并且那一拍答 false
     //   —— 这一拍没有帧可交。钟在窗口手里，走哪一拍由它问，所以末帧这件事只有这一处算。
-    const TimelineFrameSample *the_playback_walks_a_beat();
+    bool the_playback_walks_a_beat();
     std::string state_text() const;
     //   三个显示开关的读法（不进状态那几格）：它是视图里的一格，画与点得中读的是同一份值。
     const cpu_render::DisplayOptions &display_options() const { return timeline_session().view().display(); }
@@ -624,8 +624,6 @@ class AppSession : public mmdm::Session {
     long long session_generation() const override { return the_project_->session_generation(); }
     //   结构视图里工程那一行的名字：它有文件时是那个文件的名字，还没有文件时就是存盘会建议的那个名字。
     std::string suggested_project_name() const;
-
-    std::string refresh_after_edit();
 
   private:
     friend struct SessionRows;
@@ -756,8 +754,6 @@ class AppSession : public mmdm::Session {
     AppExportProgressReport export_progress_snapshot() const;
     void abandon_the_export_jobs();
     std::string suggested_export_name(std::size_t model) const;
-    std::string reevaluate_at_the_live_frame();
-    void reevaluate_after_edit(AppOutcome *outcome);
     void fill_edit(AppOutcome *outcome, const GizmoOpResult &result);
     //   当前模型按身份认：场景重排之后它跟着自己那一份实例换位置，找不到那一份时落到 fallback 上。
     //   答它这一步落在哪一份上。

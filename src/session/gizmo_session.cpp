@@ -598,8 +598,14 @@ bool GizmoSession::open(const GizmoSessionRequest &request, std::string *error) 
 }
 
 bool GizmoSession::evaluate_at(GizmoGesture &gesture, int frame, std::string *error) {
-    if (gesture.evaluated_frame == frame)
+    //   这一帧算过了没有由驻留的那一份状态自己说（帧、编辑版本与视图的键）：记在手势上的那个帧号答不了
+    //   "算的是不是手上这份值"。键换了就在原地把这一帧再算一遍（不推世界、不重放、不挪游标）。
+    if (gesture.evaluated_frame == frame) {
+        const TimelineSession::SameFrameConditions held = timeline().same_frame_conditions(frame);
+        if (held.same_frame && !(held.edit_version_unchanged && held.gesture_unchanged))
+            timeline().republish_the_frame(static_cast<FrameIndex>(frame));
         return true;
+    }
     timeline().go_to(static_cast<FrameIndex>(frame), timeline().the_start_point_of_the_preview());
     if (!timeline().last_error().empty()) {
         if (error != nullptr)
@@ -891,13 +897,9 @@ void GizmoSession::fill_range_after_edit(GizmoGesture &gesture, GizmoOpResult &r
         finish_upload();
         return;
     }
-    const MotionRange range = timeline().refresh_after_edit(model_index());
+    //   这一步的键换了：这一帧照着手上的值再算一遍（不推世界、不重放），画面读的就是它。
     result.range_recomputed = true;
-    result.max_frame_before = static_cast<int>(range.max_frame_before);
-    result.max_frame_after = static_cast<int>(range.max_frame_after);
-    result.timeline_end_before = static_cast<int>(range.timeline_end_before);
-    result.timeline_end_after = static_cast<int>(range.timeline_end_after);
-    result.cache_entries_dropped = range.cache_entries_dropped;
+    timeline().republish_the_frame(static_cast<FrameIndex>(result.frame));
     gesture.evaluated_frame = -1;
     const int frame = result.frame;
     result.pose_after_sha256 = pose_digest_at(frame, result.bone, &result.bone_world_after);
@@ -905,11 +907,10 @@ void GizmoSession::fill_range_after_edit(GizmoGesture &gesture, GizmoOpResult &r
                            result.pose_before_sha256 != result.pose_after_sha256);
     note("[INFO] gizmo: edit visible frame=" + std::to_string(frame) + " bone #" + std::to_string(result.bone) + " '" +
          result.bone_name + "' world=(" + result.bone_world_before + ") -> (" + result.bone_world_after +
-         ") pose_sha256=" + result.pose_before_sha256 + " -> " + result.pose_after_sha256 + " pose_changed=" +
-         (result.pose_changed ? "true" : "false") + "; range max_frame " + std::to_string(result.max_frame_before) +
-         " -> " + std::to_string(result.max_frame_after) + ", timeline end frame " +
-         std::to_string(result.timeline_end_before) + " -> " + std::to_string(result.timeline_end_after) +
-         " (frame cache invalidated " + std::to_string(result.cache_entries_dropped) + " entries)");
+         ") pose_sha256=" + result.pose_before_sha256 + " -> " + result.pose_after_sha256 +
+         " pose_changed=" + (result.pose_changed ? "true" : "false") + "; timeline end frame " +
+         std::to_string(static_cast<int>(timeline().timeline_end())) +
+         " (read from the value: no door refreshed anything)");
     finish_upload();
 }
 

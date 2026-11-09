@@ -905,10 +905,7 @@ GizmoOpResult GizmoSession::run_scrub_op(GizmoGesture &gesture, const GizmoOp &o
     const TimelineFrameSample &sample =
         timeline().go_to(static_cast<FrameIndex>(op.edit_frame), timeline().the_start_point_of_the_preview());
     result.pose_after_sha256 = sample.frames.pose_sha256;
-    result.max_frame_before = static_cast<int>(timeline().motion_end(model_index()));
-    result.timeline_end_before = static_cast<int>(timeline().timeline_end());
-    result.max_frame_after = result.max_frame_before;
-    result.timeline_end_after = result.timeline_end_before;
+    result.timeline_end = static_cast<int>(timeline().timeline_end());
     result.ok = true;
     note("[INFO] gizmo: scrubbed to frame " + std::to_string(op.edit_frame) + ", pose_sha256=" +
          result.pose_after_sha256 + " (motion end frame " + std::to_string(timeline().motion_end(model_index())) +
@@ -978,11 +975,7 @@ GizmoOpResult GizmoSession::run_undo_op(GizmoGesture &gesture, const GizmoOp &op
     result.graph_restored = outcome.graph_restored;
     result.graph_problem = outcome.graph_problem;
     result.range_recomputed = outcome.ok;
-    result.max_frame_before = static_cast<int>(outcome.range.max_frame_before);
-    result.max_frame_after = static_cast<int>(outcome.range.max_frame_after);
-    result.timeline_end_before = static_cast<int>(outcome.range.timeline_end_before);
-    result.timeline_end_after = static_cast<int>(outcome.range.timeline_end_after);
-    result.cache_entries_dropped = outcome.range.cache_entries_dropped;
+    result.timeline_end = static_cast<int>(timeline().timeline_end());
     for (const std::string &line : split(outcome.log, '\n')) {
         if (!line.empty())
             note(line);
@@ -1001,13 +994,9 @@ GizmoOpResult GizmoSession::run_undo_op(GizmoGesture &gesture, const GizmoOp &op
     result.pose_changed = (!result.pose_before_sha256.empty() && !result.pose_after_sha256.empty() &&
                            result.pose_before_sha256 != result.pose_after_sha256);
     note(std::string("[INFO] gizmo: ") + (redo ? "redo" : "undo") + " '" + outcome.label + "' (" +
-         std::to_string(outcome.deltas) + " deltas): range max_frame " +
-         std::to_string(outcome.range.max_frame_before) + " -> " + std::to_string(outcome.range.max_frame_after) +
-         ", timeline end frame " + std::to_string(outcome.range.timeline_end_before) + " -> " +
-         std::to_string(outcome.range.timeline_end_after) + " (one refresh_after_edit, with " +
-         (timeline().world_starts_over() ? "the world key moved: it is rebuilt from the start frame"
-                                         : "the world key kept: only this frame is recomputed") +
-         ");"
+         std::to_string(outcome.deltas) + " deltas): timeline end frame " +
+         std::to_string(static_cast<int>(timeline().timeline_end())) +
+         " (read from the value: the cache entry and the world say by their own keys whether they answer);"
          " stack depth " +
          std::to_string(outcome.depth_before) + " -> " + std::to_string(outcome.depth_after) + ", cursor " +
          std::to_string(outcome.cursor_before) + " -> " + std::to_string(outcome.cursor_after) + "; visible " +

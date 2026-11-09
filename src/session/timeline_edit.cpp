@@ -187,7 +187,6 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
     if (edit_.models() != 0 && out.landed_model >= edit_.models())
         out.landed_model = edit_.models() - 1;
     out.ok = true;
-    out.range = recompute_the_range(out.landed_model, std::string("after the ") + action, false);
     undo_stack_.set_cursor(undo_direction ? (out.cursor_before - 1) : (out.cursor_before + 1));
     out.depth_after = undo_stack_.depth();
     out.cursor_after = undo_stack_.cursor();
@@ -312,11 +311,6 @@ bool TimelineSession::move_the_model(int identity, std::size_t to, std::string *
                       " was made");
     }
     move_the_model_slot(from, to);
-    //   The order is a world input (a model's bodies are the bodies of the position it stands at), so the world
-    //   cannot write its bodies back by the old order: this frame's resident state goes and the next reader of the
-    //   world rebuilds it in the new order.
-    derived_.frames.clear();
-    derived_.records.clear();
     log_.push_back("[INFO] timeline: the model " + model_identity_text(identity) + " moved from position " +
                    std::to_string(from) + " to " + std::to_string(to) + "; the order is now " +
                    identities_text(model_order()) +
@@ -413,10 +407,6 @@ FrameIndex TimelineSession::timeline_end() const {
     return live > start ? live : start;
 }
 
-MotionRange TimelineSession::refresh_after_edit(std::size_t model, bool the_edit_data_changed) {
-    return recompute_the_range(model, "after the edit", the_edit_data_changed);
-}
-
 bool TimelineSession::write_the_asked_edit(const TimelineEditKey &key, std::string *problem) {
     std::size_t model = edit_.models();
     for (std::size_t index = 0; index < edit_.models() && model == edit_.models(); ++index) {
@@ -451,75 +441,21 @@ bool TimelineSession::write_the_asked_edit(const TimelineEditKey &key, std::stri
         return false;
     }
     edit_records_written_++;
-    refresh_after_edit(model);
     const std::string line = "[INFO] timeline: this run was asked for one key and wrote it through the write-back"
                              " seam (bone '" +
                              key.bone + "', frame " + std::to_string(key.frame) + ", model " + std::to_string(model) +
-                             "); the world was judged on that edit and this frame was published again";
+                             "); the edit data moved and every derived quantity of it reads that value";
     log_.push_back(line);
     return true;
 }
 
 void TimelineSession::follow_the_current_model(std::size_t model) {
-    const MotionRange range = recompute_the_numbers(model);
+    (void)model;
     //   换模型不是一次编辑：动作数据一个字节没变，所以帧缓存不丢、编辑版本不动（同一帧的姿态还是那一份，
     //   11 的几何格与 09 的派生量都不该因为「现在站在谁身上」而重算一遍）。世界那把键也没有动。
-    (void)range;
     const FrameIndex end = timeline_end();
     if (view_.cursor() >= 0 && static_cast<FrameIndex>(view_.cursor()) > end)
         stand_on(end);
-}
-
-MotionRange TimelineSession::recompute_the_range(std::size_t model, const std::string &why,
-                                                 bool the_edit_data_changed) {
-    MotionRange range = recompute_the_numbers(model);
-    const std::size_t the_entries_it_could_take = derived_.frames.size();
-    derived_.records.clear();
-    //   编辑之后没有"统一刷新"这一步：帧缓存那一条自己记着是按哪一份编辑数据算出来的，值一换它就不再作答；
-    //   世界那一份结果旧不旧由两把键相不相等回答，没有人替它标一笔。
-    const bool the_world_key_moved = the_world_results_are_old();
-    if (the_world_key_moved)
-        derived_.frames.clear();
-    range.cache_entries_dropped = the_world_key_moved ? the_entries_it_could_take : 0;
-    (void)the_edit_data_changed;
-    log_.push_back("[INFO] timeline: the motion range recomputed " + why + ": model " + std::to_string(model) +
-                   " max_frame " + std::to_string(range.max_frame_before) + " -> " +
-                   std::to_string(range.max_frame_after) + "; timeline end frame " +
-                   std::to_string(range.timeline_end_before) + " -> " + std::to_string(range.timeline_end_after) +
-                   "; frame cache " +
-                   (the_world_key_moved ? ("invalidated " + std::to_string(range.cache_entries_dropped) + " entries")
-                                        : ("kept " + std::to_string(the_entries_it_could_take) +
-                                           " (their own keys already say which model moved)")) +
-                   " (max_frame is a derived quantity: this function recomputes it and stores no second true value)" +
-                   "; this edit " +
-                   (the_world_key_moved
-                        ? "moved the world key, so the world is rebuilt by it on the next read"
-                        : "moved no world key (no physical bone carries it), so the world is not woken and this frame"
-                          " is recomputed and republished from it"));
-    //   世界那把键没动：它写回这一帧的那一份逐位没动，于是这一帧照着手上的值再算一遍、再发布一遍，世界一步不走。
-    if (!the_world_key_moved && view_.cursor() >= 0 && world_readings().world_frame == view_.cursor() &&
-        republish_the_frame(static_cast<FrameIndex>(view_.cursor()))) {
-        const FrameIndex frame = static_cast<FrameIndex>(view_.cursor());
-        note_the_frame_as_reached(frame, frame_identity_cells(frame), pose_watermark(),
-                                  the_world() != nullptr && the_world()->last_frame_advanced());
-    }
-    return range;
-}
-
-MotionRange TimelineSession::recompute_the_numbers(std::size_t model) {
-    MotionRange range;
-    range.max_frame_before = motion_end(model);
-    range.timeline_end_before = timeline_end();
-
-    //   A model's own end is that model's action: the camera track's end is not part of it.
-    range.max_frame_after = motion_end(model);
-    //   The end is derived on every read, so this function stores nothing: it only says where the span stands now.
-    //   A pinned end does not move; without one it is the largest key of every model and of the camera track, never
-    //   earlier than the start frame.
-    range.timeline_end_after = timeline_end();
-    range.changed =
-        (range.max_frame_after != range.max_frame_before || range.timeline_end_after != range.timeline_end_before);
-    return range;
 }
 
 namespace {

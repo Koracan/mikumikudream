@@ -82,12 +82,12 @@ SCENES = {
             (2, dict(calls=1, deepest=1, ran=1, refused=0, unknown=0, scope_closed=1, scope_calls=1, implementations=1, status="Ran", refusal_agrees=1, depth_after=0,
                      recovered=0, generation_before=GENERATION,
                      generation_after=GENERATION))],
-    "written": [(1, dict(calls=1, deepest=1, ran=1, refused=0, unknown=0, scope_closed=1, scope_calls=1, scope_writing_half=1, implementations=1, status="Ran", refusal_agrees=1, depth_after=0,
+    "written": [(1, dict(calls=1, deepest=1, ran=1, refused=0, unknown=0, scope_closed=1, scope_calls=1, implementations=1, status="Ran", refusal_agrees=1, depth_after=0,
                          recovered=0, generation_before=GENERATION,
                          generation_after=GENERATION))],
     #  一段脚本：两条调用开在同一个最外层作用域里。那一段只收尾一次，里面那两条都不算新的一段；写着会话的
     #  那一条开了它自己那一层撤销手势，只读的那一条不开，而这一段收尾时会话被告知一次。
-    "script": [(1, dict(calls=2, deepest=2, ran=2, refused=0, unknown=0, scope_closed=1, scope_calls=2, scope_one_call=0, scope_writing_half=1, implementations=2, status="Ran",
+    "script": [(1, dict(calls=2, deepest=2, ran=2, refused=0, unknown=0, scope_closed=1, scope_calls=2, scope_one_call=0, implementations=2, status="Ran",
                         refusal_agrees=1, depth_after=0, recovered=0,
                         generation_before=GENERATION, generation_after=GENERATION, gestures=1))],
     #  一个监听者抛了异常（它那一行只数到抛出之前那一次），之后换一个监听者：口已经复原，下一个调用照常。
@@ -102,7 +102,7 @@ SCENES = {
                             recovered=0, generation_before=GENERATION, generation_after=GENERATION))],
     #  一段脚本：两条调用开在同一个最外层作用域里。那一段只收尾一次，里面那两条都不算新的一段；写着会话的那一条
     #  开了它自己那一层撤销手势（只读的那一条不开），而这一段收尾时会话被告知一次。
-    "script": [(1, dict(calls=2, deepest=2, ran=2, refused=0, unknown=0, scope_closed=1, scope_calls=2, scope_one_call=0, scope_writing_half=1, implementations=2, status="Ran",
+    "script": [(1, dict(calls=2, deepest=2, ran=2, refused=0, unknown=0, scope_closed=1, scope_calls=2, scope_one_call=0, implementations=2, status="Ran",
                         refusal_agrees=1, depth_after=0, recovered=0,
                         generation_before=GENERATION, generation_after=GENERATION, gestures=1))],
 }
@@ -242,11 +242,11 @@ class TheDoorReportsEveryCallTest(unittest.TestCase):
         self.assertTrue(problems, "a reading where every nested call closes a scope is still judged as fine")
         self.assertIn("scope_closed reads 3", " ".join(problems))
 
-    def test_a_reading_whose_scope_forgot_a_writing_call_ran_is_red(self):
-        rows = doctor(self.rows, "written", 1, "scope_writing_half", 0)
+    def test_a_reading_whose_scope_counted_fewer_calls_is_red(self):
+        rows = doctor(self.rows, "script", 1, "scope_calls", 1)
         problems = door_problems(rows)
-        self.assertTrue(problems, "a reading whose scope says no writing call ran is still judged as fine")
-        self.assertIn("scope_writing_half reads 0", " ".join(problems))
+        self.assertTrue(problems, "a reading whose scope counted one call of two is still judged as fine")
+        self.assertIn("scope_calls reads 1", " ".join(problems))
 
     def test_a_segment_that_closed_one_scope_per_call_is_red(self):
         #  反证：一段脚本里那两条调用各收尾一次（真正的最外层是那一段，不是里面那两条）→ 红。

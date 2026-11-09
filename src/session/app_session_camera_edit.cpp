@@ -98,9 +98,8 @@ AppOutcome AppSession::edit_camera(const std::string &component, double value, c
     request.distance = framing.distance;
     request.fov_degrees = framing.fov_degrees;
     request.perspective = framing.perspective;
+    const FrameIndex live_before = timeline_session().timeline_end();
     const EditOutcome written = apply_camera_key_request(timeline_session(), request);
-    const MotionRange range = timeline_session().refresh_after_edit(0, written.wrote_edit);
-    const std::string note = reevaluate_at_the_live_frame();
     outcome.edit_attempted = written.attempted;
     outcome.edit_ok = written.ok;
     outcome.edit_wrote = written.wrote_edit;
@@ -116,16 +115,16 @@ AppOutcome AppSession::edit_camera(const std::string &component, double value, c
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message =
-        what + ": frame " + std::to_string(frame) + " of the scene's own track " +
-        (written.wrote_edit ? "holds one camera key (" + the_framing_text(framing) + ")"
-                            : std::string("already carried exactly this key (nothing was written)")) +
-        " (through the operator '" + written.operator_name + "' of the write-back seam: status=" + written.status +
-        ", wrote_edit=" + (written.wrote_edit ? "1" : "0") + ") - " +
-        (written.wrote_edit ? std::string("one key, one undo entry") : std::string("no undo entry")) +
-        " (undo stack depth " + std::to_string(timeline_session().undo_depth()) + " / cursor " +
-        std::to_string(timeline_session().undo_cursor()) + ", live range " + std::to_string(range.timeline_end_before) +
-        " -> " + std::to_string(range.timeline_end_after) + ")" + note;
+    outcome.message = what + ": frame " + std::to_string(frame) + " of the scene's own track " +
+                      (written.wrote_edit ? "holds one camera key (" + the_framing_text(framing) + ")"
+                                          : std::string("already carried exactly this key (nothing was written)")) +
+                      " (through the operator '" + written.operator_name +
+                      "' of the write-back seam: status=" + written.status +
+                      ", wrote_edit=" + (written.wrote_edit ? "1" : "0") + ") - " +
+                      (written.wrote_edit ? std::string("one key, one undo entry") : std::string("no undo entry")) +
+                      " (undo stack depth " + std::to_string(timeline_session().undo_depth()) + " / cursor " +
+                      std::to_string(timeline_session().undo_cursor()) + ", live range " + std::to_string(live_before) +
+                      " -> " + std::to_string(timeline_session().timeline_end()) + ")";
     return finish(std::move(outcome));
 }
 

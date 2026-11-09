@@ -60,7 +60,6 @@ struct Seen {
     long long scope_calls = 0;
     int scope_deepest = 0;
     bool scope_one_call = false;
-    bool scope_writing_half = false;
     long long gestures = 0;
     long long generation_before = 0;
     long long generation_after = 0;
@@ -106,7 +105,6 @@ class Counting : public mmdm::OperatorCallListener {
         seen_.scope_calls = the_scope.calls;
         seen_.scope_deepest = the_scope.deepest;
         seen_.scope_one_call = the_scope.it_was_one_call;
-        seen_.scope_writing_half = the_scope.a_call_that_writes_ran;
     }
 
   protected:
@@ -359,11 +357,11 @@ void say(std::vector<std::string> &lines, const Scene &scene, int listener, cons
     char buffer[1024];
     std::snprintf(buffer, sizeof(buffer),
                   "DOOR scene=%s listener=%d calls=%lld deepest=%d ran=%lld refused=%lld unknown=%lld"
-                  " scope_closed=%lld scope_calls=%lld scope_one_call=%d scope_writing_half=%d"
+                  " scope_closed=%lld scope_calls=%lld scope_one_call=%d"
                   " implementations=%lld status=%s refusal_agrees=%d depth_after=%d recovered=%d"
-                  " generation_before=%lld generation_after=%lld gestures=%lld cells=19",
+                  " generation_before=%lld generation_after=%lld gestures=%lld cells=18",
                   scene.name.c_str(), listener, seen.calls, seen.deepest, seen.ran, seen.refused, seen.unknown,
-                  seen.scope_closed, seen.scope_calls, seen.scope_one_call ? 1 : 0, seen.scope_writing_half ? 1 : 0,
+                  seen.scope_closed, seen.scope_calls, seen.scope_one_call ? 1 : 0,
                   scene.implementations, seen.status.c_str(), seen.refusal_agrees ? 1 : 0, scene.depth_after,
                   scene.recovered ? 1 : 0, seen.generation_before, seen.generation_after, seen.gestures);
     lines.push_back(buffer);

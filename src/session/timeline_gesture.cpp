@@ -66,18 +66,12 @@ void TimelineSession::stand_on(FrameIndex frame) {
     take_the_view(write_the_gesture(write_the_cursor(view_, frame), GestureOverride{}));
 }
 
-void TimelineSession::drop_the_gesture() {
-    if (!view_.gesture().holds())
-        return;
-    take_the_view(write_the_gesture(view_, GestureOverride{}));
-}
-
 bool TimelineSession::republish_the_frame(FrameIndex frame) {
     if (evaluator_ == nullptr)
         return false;
-    //   没有世界这一份会话（profile none）上，这一帧的姿态就是求值器手上那一份；有世界时它要站在这一帧上。
-    if (the_world() != nullptr &&
-        (world_readings().world_frame != static_cast<FrameIndex>(frame) || the_world_results_are_old()))
+    //   没有世界这一份会话（profile none）上，这一帧的姿态就是求值器手上那一份；有世界时它要站在这一帧上
+    //   （重算读的是它写回的那一份姿态）。这一句读的是"世界站在游标上"那一条读数，不是它自己报的帧号。
+    if (the_world() != nullptr && (!world_stands_on_the_cursor() || static_cast<FrameIndex>(view_.cursor()) != frame))
         return false;
     //   只把这一帧再算一遍：不推世界（实时预览的物理由节拍推进）、不重放历史（导出预览的世界本来就不动）。
     //   候选姿态变过的那一趟（含被丢掉的那一次）只记下"画面换过、通道还没跟上"：通道在下一拍摆锚之前才前进。
@@ -90,15 +84,16 @@ bool TimelineSession::republish_the_frame(FrameIndex frame) {
     if (the_candidate_moved)
         the_channel_is_behind_the_picture_ = true;
     the_resident_state_holds_this_version();
+    //   把这一帧重新发布一遍与走到这一帧是同一件事：那一格记事本也在这里写。
+    note_the_frame_as_reached(frame, frame_identity_cells(frame), pose_watermark(),
+                              the_world() != nullptr && the_world()->last_frame_advanced());
     return true;
 }
 
 void TimelineSession::clear_gesture_override() {
     if (!view_.gesture().holds())
         return;
-    drop_the_gesture();
-    //   取消与切选择之后画面不能停在候选姿态上：这一帧回到编辑数据的那一份。
-    republish_the_frame(view_.cursor());
+    take_the_view(write_the_gesture(view_, GestureOverride{}));
 }
 
 bool TimelineSession::beat_the_gesture(FrameIndex frame, std::string *problem) {
