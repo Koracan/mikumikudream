@@ -56,7 +56,6 @@ bool TimelineSession::build_ik_graph_from_model(std::size_t index, bool force, I
                     " action - nothing was written");
     }
 
-    EditGesture gesture(undo_stack_, edit_, "build-ik-graph");
     std::string install_error;
     if (!set_ik_graph_text(index, after, kIkGraphOriginModel, kIkGraphOriginModel, &install_error)) {
         return fail("build_ik_graph: the graph derived from '" + model->name +

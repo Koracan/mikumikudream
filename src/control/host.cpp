@@ -4,6 +4,7 @@
 #include "control/control_port_declaration.h"
 #include "control/host_session_lender.h"
 #include "session/offscreen_session.h"
+#include "session/session_decls.h"
 
 #include <utility>
 
@@ -14,10 +15,43 @@ SessionHost &SessionHost::the_one(mmdm::session::HostFacts session_facts) {
     return the_host;
 }
 
+CheckpointOnScopeClose::CheckpointOnScopeClose(mmdm::SessionLender &the_lender) : lender_(the_lender) {
+    mmdm::OperatorDoor::instance().listen(*this);
+}
+
+CheckpointOnScopeClose::~CheckpointOnScopeClose() { mmdm::OperatorDoor::instance().stop_listening(*this); }
+
+void CheckpointOnScopeClose::push(const std::string &label) {
+    mmdm::Params params;
+    params["label"] = label;
+    mmdm::OperatorResult answer;
+    std::string problem;
+    //  把这一份值与它写下的账压进历史。压不压由值自己说（身份没动就不是一步）。
+    (void)mmdm::OperatorDoor::instance().call(
+        mmdm::session::kPushCheckpointOperatorName, params, answer,
+        lender_.borrow_writing_context(mmdm::session::kPushCheckpointOperatorName), lender_.the_landing_pad(),
+        &problem);
+}
+
+void CheckpointOnScopeClose::note_the_call(const mmdm::OperatorCallEvent &the_call) {
+    //  一条调用自己就是最外层作用域（界面上的一次点击就是这样一个作用域）：它跑完的那一刻这一层也收尾了。
+    //  盖在这时推，窗口那条监听者随后跟上，看到的就是压完的那一份。
+    if (the_call.depth != 1 || the_call.status != mmdm::CallStatus::Ran)
+        return;
+    push(the_call.name);
+}
+
+void CheckpointOnScopeClose::note_the_scope_closed(const mmdm::OperatorScopeReport &the_scope) {
+    //  一次调用的那一层已经在它自己收尾时推过了：这里只管一段脚本。
+    if (the_scope.it_was_one_call)
+        return;
+    push(the_scope.last_write);
+}
+
 SessionHost::SessionHost(mmdm::session::HostFacts session_facts)
     : session_(derived_, the_picture_, std::move(session_facts)),
       session_lender_(new HostSessionLender(session_, std::string(kControlPortSurface), gesture_)),
-      port_(new ControlPort()) {
+      checkpoint_(*session_lender_), port_(new ControlPort()) {
     port_->use_the_session_lender(*session_lender_);
 }
 

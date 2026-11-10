@@ -126,31 +126,36 @@ UndoOutcome TimelineSession::undo(std::size_t model) { return redo_or_undo(true,
 UndoOutcome TimelineSession::redo(std::size_t model) { return redo_or_undo(false, model); }
 
 UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model) {
-    //   This step lands a value the history already holds: it is not an edit, so this step adds no step of its own.
-    const bool the_history_was_closed = the_history_is_closed();
-    struct TheHistoryReopens {
-        TimelineSession &session;
-        bool was_closed;
-        ~TheHistoryReopens() {
-            if (!was_closed)
-                session.open_the_history();
-        }
-    } the_history_reopens{*this, the_history_was_closed};
-    close_the_history();
+    //   This step lands a value the history already holds: it is not an edit, so it notes no delta and the history
+    //   grows no step of its own - it only moves its cursor.
+    const std::string action = undo_direction ? "undo" : "redo";
     UndoOutcome out;
     out.attempted = true;
     out.depth_before = undo_stack_.depth();
     out.cursor_before = undo_stack_.cursor();
     out.top_before = undo_stack_.top_serialized();
+    //   手上的值还不是一格（这一层作用域写过、检查点还没来）：一步就是一层作用域，而这一层还没收尾，此刻没有
+    //   上一格可退，也没有下一格可进。要在一段脚本中途要一步，就按名喊一次推检查点。
+    if (edit_.identity() != undo_stack_.history_cell_identity()) {
+        out.problem = std::string("undo stack: there is no step to ") + action +
+                      " yet - this scope has written edit"
+                      " data and has not closed, and one step is one scope (a script can push a checkpoint of its"
+                      " own by name to make one sooner) (depth=" +
+                      std::to_string(out.depth_before) + ", cursor=" + std::to_string(out.cursor_before) + ")";
+        out.depth_after = out.depth_before;
+        out.cursor_after = out.cursor_before;
+        out.top_after = out.top_before;
+        return out;
+    }
 
     const UndoEntry *entry = undo_direction ? undo_stack_.entry_above() : undo_stack_.entry_below();
     const EditData *target = undo_direction ? undo_stack_.value_above() : undo_stack_.value_below();
-    const std::string action = undo_direction ? "undo" : "redo";
     if (entry == nullptr || target == nullptr) {
         out.problem =
             std::string("undo stack: there is nothing to ") + action + " (depth=" + std::to_string(out.depth_before) +
             ", cursor=" + std::to_string(out.cursor_before) +
-            "). Note: what is undone is an EDIT (one gesture = one step), and scrubbing does not go on the stack - so after a scrub the stack is of course unchanged";
+            "). Note: what is undone is an EDIT (one scope = one step: a call, or a whole script), and scrubbing does"
+            " not go on the stack - so after a scrub the stack is of course unchanged";
         out.depth_after = out.depth_before;
         out.cursor_after = out.cursor_before;
         out.top_after = out.top_before;
@@ -173,7 +178,7 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
     const ModelValue *standing = edit_.model_at(model);
     const int standing_identity = standing == nullptr ? 0 : standing->model_identity();
 
-    take_the_edit(*target, EditDelta{});
+    land_the_value(*target);
 
     //   Where the caller's model stands now: a reorder moves that same instance, a model coming in or going out
     //   moves the positions with it, and a key edit leaves both alone.

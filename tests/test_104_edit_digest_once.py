@@ -170,6 +170,9 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
         answer = cls.run_command(code)
         after = cls.phases()
         delta = delta_of(before, after)
+        #   一次编辑的撤销格在它那一层作用域收尾时压上去（推检查点），于是深度要在接着的那一次里读：
+        #   同一条脚本里读到的是还没压的那一份。
+        after_state = cls.state()
         record = {
             "label": label,
             "code": code,
@@ -178,7 +181,7 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
             "wanted": wanted,
             "digest_calls": calls_of(delta, DIGEST_PHASE),
             "undo_depth_before": int(before_state.get("undo_depth") or 0),
-            "undo_depth_after": int(state_of(answer).get("undo_depth") or 0),
+            "undo_depth_after": int(after_state.get("undo_depth") or 0),
         }
         print("[T104] bracket %s: %s" % (label, code.replace("\n", " | ")))
         print("[T104]   status=%r message=%r" % (answer.get("status"), answer.get("message")))
@@ -187,8 +190,7 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
             print("[T104]   %-24s calls=%-4s ms=%s"
                   % (phase, reading.get(CALLS_KEY), reading.get(MS_KEY)))
         print("[T104]   undo_depth %d -> %d state.frame=%r"
-              % (record["undo_depth_before"], record["undo_depth_after"],
-                 state_of(answer).get("frame")))
+              % (record["undo_depth_before"], record["undo_depth_after"], after_state.get("frame")))
         return record
 
     @classmethod

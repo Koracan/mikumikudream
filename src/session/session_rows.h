@@ -33,6 +33,7 @@ extern const SessionDeclImpl kKeyposeRow;
 extern const SessionDeclImpl kCameraSetKeyRow;
 extern const SessionDeclImpl kSetControllerValueRow;
 extern const SessionDeclImpl kSetKeyCurveRow;
+extern const SessionDeclImpl kPushCheckpointRow;
 extern const SessionDeclImpl kUndoRow;
 extern const SessionDeclImpl kRedoRow;
 extern const SessionDeclImpl kSetPreviewRow;

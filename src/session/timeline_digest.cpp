@@ -577,14 +577,27 @@ std::string TimelineSession::edit_graph_slot() const {
 }
 
 void TimelineSession::take_the_edit(EditData edit, const EditDelta &delta) {
-    //   A delta recorded outside an edit gesture would be merged into the previous transaction (or counted as
-    //   dangling): an undo lands outside one, so nothing is recorded for it. The loading road builds a value, not
-    //   an edit, so it closes the history while it runs.
-    if (!history_closed_ && undo_stack_.in_gesture())
-        undo_stack_.record(delta);
+    undo_stack_.note_the_delta_of_this_scope(delta);
+    land_the_value(std::move(edit), delta);
+}
+
+void TimelineSession::land_the_value(EditData edit, const EditDelta &delta) {
     edit_ = std::move(edit);
     //  行模型那一格的主人在存储里：这一份值换了，就把"新身份落在哪些行上"交给它自己算，落地点不多算一件事。
     derived_.row_model.the_value_moved_to(edit_.identity(), delta);
+}
+
+CheckpointOutcome TimelineSession::push_the_checkpoint(const std::string &label) {
+    CheckpointOutcome out;
+    out.label = label;
+    out.depth_before = undo_stack_.depth();
+    const std::size_t in_flight = undo_stack_.unclaimed_deltas();
+    out.pushed = undo_stack_.push_the_checkpoint(label, edit_);
+    //  这一格背了几笔：手上的值本来就在游标那一格上时，这一层写下的那几笔没有成格、一并作废，一格都不背。
+    out.deltas = out.pushed ? in_flight : 0;
+    out.depth_after = undo_stack_.depth();
+    out.cursor_after = undo_stack_.cursor();
+    return out;
 }
 
 std::string TimelineSession::frame_identity(FrameIndex frame) const {

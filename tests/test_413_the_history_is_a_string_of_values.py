@@ -48,8 +48,8 @@ FRAME = 9
 BONE = 1
 OTHER_MOTION = os.path.join(ROOT, "assets", "fixtures", "append-keys.vmd")
 NO_UNDO_TEXT = ("[FAIL] undo did not happen:undo stack: there is nothing to undo (depth=0, cursor=0). Note: what is"
-                " undone is an EDIT (one gesture = one step), and scrubbing does not go on the stack - so after a"
-                " scrub the stack is of course unchanged")
+                " undone is an EDIT (one scope = one step: a call, or a whole script), and scrubbing does not go on"
+                " the stack - so after a scrub the stack is of course unchanged")
 VALUES = (2.25, 2.5, 2.75)
 AGAIN = 3.0
 WRITTEN_AGAIN = 2.25

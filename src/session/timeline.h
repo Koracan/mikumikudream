@@ -413,8 +413,6 @@ struct TimelineRun {
     std::string ik_graph_text_sha256;
     std::size_t undo_depth = 0;
     std::size_t undo_cursor = 0;
-    long long undo_record_calls = 0;
-    long long undo_dangling_deltas = 0;
     std::size_t undo_top_bytes = 0;
     std::string undo_top_sha256;
     CarrierVerdict carrier;
@@ -471,6 +469,16 @@ struct UndoOutcome {
     std::string log;
 };
 
+//   推一次检查点的结局：压没压、压的是哪一格、这一刻的深与游标。它不碰 UndoOutcome —— 那一条说的是"退了一步
+//   什么"，而检查点说的是"这一步之后历史站在哪儿"。
+struct CheckpointOutcome {
+    bool pushed = false;
+    std::size_t deltas = 0;
+    std::size_t depth_before = 0, depth_after = 0;
+    std::size_t cursor_after = 0;
+    std::string label;
+};
+
 struct UndoSubject {
     bool present = false;
     std::size_t model = 0;
@@ -520,13 +528,14 @@ class TimelineSession : public mmdm::Session, public mmdm::LandTheEdit {
     //   The one place a model's asset is taken: the source path its record carries, answered by this session's cache.
     //   A model whose record names no file this session parsed has no asset, and the readers that need one refuse.
     const ModelAsset *asset_of(std::size_t position) const { return asset_of_the_model(edit_, assets_, position); }
-    //   The one place an edit lands: a write door handed over the new value and this edit's delta. A call inside an
-    //   edit gesture hands the delta to the undo history; a restore runs outside one and records nothing.
+    //   The one place an edit lands: a write door handed over the new value and this edit's delta. The value moves
+    //   here; the delta is noted as written and no cell is made of it (the checkpoint makes the cell, and it makes it
+    //   only when the value has moved by then).
     void take_the_edit(EditData edit, const EditDelta &delta) override;
-    //   加载那一路把一份工程建成一份值：它不是一笔编辑，于是那一路上撤销栈不长。
-    void close_the_history() { history_closed_ = true; }
-    void open_the_history() { history_closed_ = false; }
-    bool the_history_is_closed() const { return history_closed_; }
+    //   推一次检查点：这一份值动的不是游标站着的那一格才压一格。压的是这一份值与这一层作用域写下的那几笔账。
+    CheckpointOutcome push_the_checkpoint(const std::string &label);
+    //   一份值换进来而这一趟不是一笔编辑（撤销、重做、装载建值、换一份值）：它不写账，也就没有可成格的步骤记。
+    void land_the_value(EditData edit, const EditDelta &delta = EditDelta{});
 
     //   The edit data's digest of this version. Two namings of one version hand over the same 64 hex digits and only
     //   the first of them computes: the value is a function of the edit data itself, so nothing can make it stale.
@@ -722,8 +731,6 @@ class TimelineSession : public mmdm::Session, public mmdm::LandTheEdit {
     std::size_t undo_depth() const { return undo_stack_.depth(); }
     std::size_t undo_cursor() const { return undo_stack_.cursor(); }
     std::string undo_top_serialized() const { return undo_stack_.top_serialized(); }
-    long long undo_record_calls() const { return undo_stack_.record_calls(); }
-    long long undo_dangling_deltas() const { return undo_stack_.dangling_deltas(); }
 
     //   这几个派生量按「哪一个模型」回答：当前模型就是选择里那一格，由调用者（GizmoSession / AppSession）
     //   把它传进来，会话不另存一格。撤销改的是这一笔自己点名的那一份，这一格只点名报哪一份模型的图变了
@@ -910,7 +917,6 @@ class TimelineSession : public mmdm::Session, public mmdm::LandTheEdit {
     //   still the identity of the edit data (and, one model at a time, of that model's own value).
     Identity resident_edit_identity_;
     std::vector<Identity> resident_model_identities_;
-    bool history_closed_ = false;
     //   One entry per model position: the derived graph that position answers with, and the key it was derived for.
     mutable std::vector<DerivedGraph> derived_graphs_;
     mutable std::vector<std::pair<std::size_t, std::string>> log_parse_problems_;

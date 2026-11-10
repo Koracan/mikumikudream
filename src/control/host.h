@@ -43,6 +43,32 @@ class HostDrain {
     virtual void end() = 0;
 };
 
+//   一层最外层作用域收尾时推一次检查点：编辑史的三条写者之一。它只认识借条源 —— 借一张借条、按名喊那一条
+//   算子，于是"谁持有会话"不必知道这件事；一层里最后写过哪条命令只用来给这一格起名字。
+//
+//   "最外层收尾了"有两处看得到：一条调用自己就是最外层（界面上一次点击，它不在任何脚本里），与一段脚本收尾。
+//   两个观察点落在这个类里，落进同一个 push：事实是一处，观察点是两处。
+//
+//   重入在这里停住，不靠旗子：口在说给监听者听的时候这一层还开着，于是检查点那一条调用开出来的是内层；
+//   它收尾时口不再告诉任何人，它自己那一步也过不了"深度就是 1"这一关，递归就停在结构上。
+class CheckpointOnScopeClose final : public mmdm::OperatorCallListener {
+  public:
+    explicit CheckpointOnScopeClose(mmdm::SessionLender &the_lender);
+    ~CheckpointOnScopeClose();
+    CheckpointOnScopeClose(const CheckpointOnScopeClose &) = delete;
+    CheckpointOnScopeClose &operator=(const CheckpointOnScopeClose &) = delete;
+
+    //   口说的两处收尾：一条自己就是最外层作用域的调用，与一段脚本。两个都落在这一个函数上。
+    void note_the_call(const mmdm::OperatorCallEvent &the_call) override;
+    void note_the_scope_closed(const mmdm::OperatorScopeReport &the_scope) override;
+
+  private:
+    void push(const std::string &label);
+
+    mmdm::SessionLender &lender_;
+};
+
+//   这一台宿主是口的监听者里最先注册的那一个（检查点那条），于是窗口跟上时读到的是压完那一格之后的会话。
 class SessionHost {
   public:
     static SessionHost &the_one(mmdm::session::HostFacts session_facts);
@@ -98,6 +124,8 @@ class SessionHost {
     mmdm::session::AppSession session_;
     mmdm::session::FileDialogAnswers answers_;
     std::unique_ptr<HostSessionLender> session_lender_;
+    //   检查点那条监听者：它在借条源造好之后、窗口注册之前来，于是它是口上最先听见的那一个。
+    CheckpointOnScopeClose checkpoint_;
     std::unique_ptr<ControlPort> port_;
     std::unique_ptr<mmdm::session::OffscreenSession> offscreen_;
     //   手势现场：宿主是它的主人，会话与口都只按调用借它。

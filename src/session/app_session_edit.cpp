@@ -242,12 +242,6 @@ AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string
                           "; nothing was done and the undo stack did not move";
         return finish(std::move(outcome));
     }
-    if (!timeline_session().undo_stack().in_gesture()) {
-        EditDelta delta;
-        delta.kind = EditDeltaKind::ModelRemove;
-        delta.model_remove = std::move(taken);
-        timeline_session().undo_stack().record(delta);
-    }
     //   这一份的号退场了：手里那一批不再有它那一格，它那一池也不再属于谁（号是一份工程自己的，不留着给下一份用）。
     derived_.assembly.forget_the_model(going_number);
     const std::size_t remaining = timeline_session().models();
@@ -337,7 +331,7 @@ AppOutcome AppSession::undo_or_redo(GizmoGesture &gesture, bool undo_direction, 
     outcome.message = std::string(undo_direction ? "undo" : "redo") + " " + quote(step.label) + ":" +
                       std::to_string(step.deltas) + " deltas; depth " + std::to_string(step.depth_before) + " -> " +
                       std::to_string(step.depth_after) + ", cursor " + std::to_string(step.cursor_before) + " -> " +
-                      std::to_string(step.cursor_after) + " (one step = one gesture)";
+                      std::to_string(step.cursor_after) + " (one step = one scope: a call, or a whole script)";
     return finish(std::move(outcome));
 }
 

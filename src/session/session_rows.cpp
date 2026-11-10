@@ -10,6 +10,7 @@
 #include "session/app_session.h"
 #include "session/model_usage_cells.h"
 #include "session/row_model.h"
+#include "io/json_writer.h"
 #include "session/session_state_json.h"
 
 #include <memory>
@@ -799,6 +800,21 @@ struct SessionRows {
                           read.surface);
     }
 
+    //   推检查点：编辑史的三条写者之一。它读这一份编辑数据与它自己那一条史（游标站着的那一格），不读视图、
+    //   不碰画面；身份没动时它什么都不压，并把这件事说在答案里。
+    static OperatorResult run_push_checkpoint(AppSession &session, const ReadingContext &read, const Params &params) {
+        const CheckpointOutcome step = session.push_the_checkpoint(mmdm::param_text(params, "label"));
+        OperatorResult result;
+        result.ok = true;
+        //  它不说一句判词：这一条是作用域收尾时自动走的一步，会话上那句"上一次说了什么"不该被它盖掉。
+        result.data_json = std::string("{\"surface\":") + json::quote(read.surface) +
+                           ",\"checkpoint\":" + (step.pushed ? "true" : "false") +
+                           ",\"label\":" + json::quote(step.label) + ",\"deltas\":" + std::to_string(step.deltas) +
+                           ",\"undo_depth\":" + std::to_string(step.depth_after) +
+                           ",\"undo_cursor\":" + std::to_string(step.cursor_after) + "}";
+        return result;
+    }
+
     static OperatorResult run_undo(AppSession &session, const ReadingContext &read, const Params &params) {
         return the_answer(session, "undo", session.undo(*read.gesture), read.surface);
     }
@@ -1008,6 +1024,7 @@ const SessionDeclImpl kKeyposeRow{SessionRows::run_keypose, refusal_keypose};
 const SessionDeclImpl kCameraSetKeyRow{SessionRows::run_camera_set_key, refusal_camera_set_key};
 const SessionDeclImpl kSetControllerValueRow{SessionRows::run_set_controller_value, refusal_set_controller_value};
 const SessionDeclImpl kSetKeyCurveRow{SessionRows::run_set_key_curve, refusal_set_key_curve};
+const SessionDeclImpl kPushCheckpointRow{SessionRows::run_push_checkpoint, nothing_to_refuse};
 const SessionDeclImpl kUndoRow{SessionRows::run_undo, nothing_to_refuse};
 const SessionDeclImpl kRedoRow{SessionRows::run_redo, nothing_to_refuse};
 const SessionDeclImpl kSetPreviewRow{SessionRows::run_set_preview, nothing_to_refuse};

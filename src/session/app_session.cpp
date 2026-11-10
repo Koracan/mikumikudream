@@ -739,19 +739,13 @@ std::string state_text_of(const AppState &state) { return describe_state(state);
 
 std::string AppSession::state_text() const { return state_text_of(state()); }
 
-void AppSession::begin_an_edit_gesture(const std::string &operator_name) {
-    session::TimelineSession &timeline = timeline_session();
-    timeline.undo_stack().begin_a_call(operator_name, timeline.edit());
-}
-
-void AppSession::end_an_edit_gesture() {
-    //  一次调用可以把整份会话换掉：收的时候问的是现在这一份。
-    timeline_session().undo_stack().end_a_call(timeline_session().edit());
+session::CheckpointOutcome AppSession::push_the_checkpoint(const std::string &label) {
+    //  这一条不写会话的任何一格读数：它是这一层作用域收尾时说的一句话，不该盖掉用户上一条命令的判词。
+    return timeline_session().push_the_checkpoint(label.empty() ? std::string("checkpoint") : label);
 }
 
 AppOutcome AppSession::finish(AppOutcome outcome) {
-    //  一条命令的答案在这里画出来：它那一笔撤销也在这里落定，于是答案里那几格读的是落定之后的那一份。
-    end_an_edit_gesture();
+    //  一条命令的答案在这里画出来。
     outcome.state = state();
     outcome.log_line = std::string(outcome.ok ? "[OK]" : "[FAIL]") + " " + outcome.command + ": " + outcome.message +
                        " | " + describe_state(outcome.state);

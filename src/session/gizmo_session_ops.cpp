@@ -792,8 +792,6 @@ void GizmoSession::fill_stack_fields(GizmoOpResult &result) const {
     result.undo_depth = stack.depth();
     result.undo_cursor = stack.cursor();
     result.undo_top = stack.top_serialized();
-    result.undo_record_calls = stack.record_calls();
-    result.undo_dangling_deltas = stack.dangling_deltas();
 }
 
 GizmoOpResult GizmoSession::run_op_inner(GizmoGesture &gesture, const GizmoOp &op, int index) {

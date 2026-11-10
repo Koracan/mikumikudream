@@ -190,88 +190,34 @@ std::string UndoEntry::serialized() const {
     return out;
 }
 
-void EditStack::begin_gesture(std::string label, const EditData &value) {
-    if (gesture_open_) {
-        nested_gestures_++;
-        if (nested_problem_.empty()) {
-            nested_problem_ =
-                "undo stack: a gesture was opened inside a gesture (outer '" + gesture_label_ + "', inner '" + label +
-                "'). They are merged into ONE transaction (one gesture = one undo step), and the count is named here - "
-                "nesting is not a normal path";
-        }
-        return;
-    }
-    gesture_open_ = true;
-    gesture_label_ = label;
-    pending_label_ = label;
-    pending_.clear();
-    pending_before_ = value;
-}
+void EditStack::note_the_delta_of_this_scope(const EditDelta &delta) { unclaimed_.push_back(delta); }
 
-void EditStack::begin_a_call(const std::string &label, const EditData &value) {
-    ++calls_open_;
-    if (calls_open_ > 1 || gesture_open_)
-        return;
-    begin_gesture(label, value);
-    the_call_opened_the_gesture_ = true;
-}
-
-void EditStack::end_a_call(const EditData &value) {
-    if (calls_open_ == 0)
-        return;
-    const bool the_outermost = calls_open_ == 1;
-    --calls_open_;
-    if (!the_outermost || !the_call_opened_the_gesture_)
-        return;
-    the_call_opened_the_gesture_ = false;
-    end_gesture(value);
-}
-
-void EditStack::end_gesture(const EditData &value) {
-    if (!gesture_open_)
-        return;
-    gesture_open_ = false;
-    if (pending_.empty()) {
-        // 0 条 delta 的事务不压栈：一次「拖了没动」不许在历史里留空记录。
-
-        pending_label_.clear();
-        return;
+bool EditStack::push_the_checkpoint(std::string label, const EditData &value) {
+    //   The step's own value is what decides: a scope that landed the value the cursor already names is not a step,
+    //   and pushing it would leave a cell that undoes to itself (and would cut the redo tail for nothing).
+    if (value.identity() == history_cell_identity()) {
+        //  这一层写下的那几笔没有成格（值就停在游标那一格上）：账跟着作废，不许挂到下一格上去。
+        unclaimed_.clear();
+        return false;
     }
     //   The value before the first step is a cell of the history too: it is where the first undo lands.
     if (entries_.empty()) {
-        entries_.push_back(UndoEntry{std::string(), std::vector<EditDelta>(), pending_before_});
+        entries_.push_back(UndoEntry{std::string(), std::vector<EditDelta>(), value});
         cursor_ = 0;
     }
     //   A step taken after an undo ends the redo tail: the values above the cursor go away. The save point is an
     //   identity, not a cell of this list, so nothing here can delete it.
     if (cursor_ + 1 < entries_.size())
         entries_.resize(cursor_ + 1);
-    UndoEntry entry{pending_label_.empty() ? gesture_label_ : pending_label_, std::move(pending_), value};
-    pending_.clear();
-    pending_label_.clear();
-    entries_.push_back(std::move(entry));
+    entries_.push_back(UndoEntry{std::move(label), std::move(unclaimed_), value});
+    unclaimed_.clear();
     cursor_ = entries_.size() - 1;
     if (entries_.size() > kUndoHistoryCells + 1) {
         const std::size_t dropped = entries_.size() - (kUndoHistoryCells + 1);
         entries_.erase(entries_.begin(), entries_.begin() + static_cast<std::ptrdiff_t>(dropped));
         cursor_ = cursor_ >= dropped ? cursor_ - dropped : 0;
     }
-}
-
-void EditStack::record(const EditDelta &delta) {
-    record_calls_++;
-    if (!gesture_open_) {
-        dangling_deltas_++;
-        if (dangling_problem_.empty()) {
-            dangling_problem_ =
-                "undo stack: a delta arrived OUTSIDE any transaction (nothing wrapped it in begin_gesture/end_gesture)"
-                ":" +
-                edit_delta_text(delta) +
-                ". That record did NOT go on the stack (merging it silently into the previous transaction would make one undo step remove two records)";
-        }
-        return;
-    }
-    pending_.push_back(delta);
+    return true;
 }
 
 std::string EditStack::top_serialized() const {
@@ -328,16 +274,7 @@ void EditStack::start_the_history_over(const EditData &value) {
 void EditStack::clear() {
     entries_.clear();
     cursor_ = 0;
-    gesture_open_ = false;
-    gesture_label_.clear();
-    pending_.clear();
-    pending_label_.clear();
-    pending_before_ = EditData{};
-    record_calls_ = 0;
-    dangling_deltas_ = 0;
-    nested_gestures_ = 0;
-    dangling_problem_.clear();
-    nested_problem_.clear();
+    unclaimed_.clear();
 }
 
 }

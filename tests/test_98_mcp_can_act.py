@@ -722,8 +722,9 @@ class TheUndoStackMovesTest(unittest.TestCase):
         before = first
         self.assertTrue(os.path.isfile(before_dump), "dump_bones wrote nothing: %s" % fold(json.dumps(first)))
 
-        changed = mcp_call(self, act("edit_pose", component=EDIT_COMPONENT, value=EDIT_VALUE), self.data)
-        after = changed
+        mcp_call(self, act("edit_pose", component=EDIT_COMPONENT, value=EDIT_VALUE), self.data)
+        #   一次编辑那一格撤销史在它那一层作用域收尾时才落（推检查点），于是那几格取自它之后的这一条请求。
+        after = mcp_call(self, act("state"), self.data)
         self.assertGreater(after["undo_depth"], before["undo_depth"],
                            "a change made through the wrapper did not move the undo depth: %d -> %d"
                            % (before["undo_depth"], after["undo_depth"]))

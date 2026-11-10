@@ -94,8 +94,10 @@ def picture(tag):
 
 def cells():
     state = mmdm.invoke_operator("state")["data"]
+    #   三份值都在这里：编辑数据那一份（身份）、视图那一份（帧与起止）、编辑史那一份（深、游标、游标站着那一格）。
     return {"frame": state.get("frame"), "start": state.get("start_frame"), "end": state.get("end_frame"),
-            "edit": state.get("edit_identity")}
+            "edit": state.get("edit_identity"), "depth": state.get("undo_depth"),
+            "cursor": state.get("undo_cursor"), "cell": state.get("history_cell_identity")}
 
 
 def build(preview):
@@ -115,10 +117,15 @@ call("set_frame", frame=__KEPT__)
 kept = {"cells": cells(), "pose": pose("reference-kept")}
 call("set_frame", frame=__LAST__)
 before = {"cells": cells(), "pose": pose("before"), "picture": picture("before")}
+#   删之前先按名推一次检查点：一步就是一层作用域，而这一段要到跑完才收尾 —— 由此这一笔删除才是它自己的一步，
+#   下面那一次撤销退的就是它。推完这一格之后重读一次 cells：撤销退回来的游标就是此刻的这一格。
+call("push_checkpoint")
+before["cells"] = cells()
 call("select_key", row="bone:1", frame=__LAST__)
 deleted = call("delete_key")
 after = {"cells": cells(), "pose": pose("after"), "picture": picture("after"),
          "scrub": call("set_frame", frame=__LAST__)}
+call("push_checkpoint")
 call("undo")
 back = {"cells": cells(), "pose": pose("back"), "picture": picture("back")}
 result = {"zero": zero, "kept": kept, "before": before, "deleted": deleted, "after": after, "back": back}
@@ -130,11 +137,14 @@ call("switch_physics", on=True)
 call("set_frame", frame=__LAST__)
 warmed = call("beat_viewport")
 warm = {"cells": cells()}
+#   与上面那一臂同一个理由：删除与撤销各要一步，就各按名推一次检查点。
+call("push_checkpoint")
 call("select_key", row="bone:1", frame=__LAST__)
 deleted = call("delete_key")
 beat = call("beat_viewport")
 after = {"beat": beat, "state": call("state"), "appearance": call("appearance"),
          "scrub": call("set_frame", frame=__LAST__)}
+call("push_checkpoint")
 call("undo")
 back = {"cells": cells()}
 result = {"warm": warm, "deleted": deleted, "after": after, "back": back}
@@ -294,7 +304,7 @@ def pose_problems(label, block):
 
 
 def undo_problems(label, block):
-    """撤销之后与被删之前逐字节相同：姿态与那张图，还有 state 点的帧与编辑数据身份。"""
+    """撤销之后与被删之前相同：姿态、那张图与字节，以及三份值各自那一格（值是它、帧是它、史退了一格）。"""
     before = block.get("before") or {}
     back = block.get("back") or {}
     problems = []
@@ -304,6 +314,17 @@ def undo_problems(label, block):
         if before_cells.get(name) != back_cells.get(name):
             problems.append("%s: after the undo the state answers %s=%r where it answered %r before the key was"
                             " deleted" % (label, name, back_cells.get(name), before_cells.get(name)))
+    #   编辑史那一份也回到写之前：游标退一格，而它站着的那一格就是手上这一份值。
+    if before_cells.get("cursor") is None or back_cells.get("cursor") is None:
+        problems.append("%s: one of the two readings carries no undo cursor (%r -> %r): this arm judges the history"
+                        " with it" % (label, before_cells.get("cursor"), back_cells.get("cursor")))
+    elif int(back_cells["cursor"]) != int(before_cells["cursor"]):
+        problems.append("%s: the undo left the history cursor at %r where it stood at %r before the key was deleted"
+                        % (label, back_cells["cursor"], before_cells["cursor"]))
+    if back_cells.get("edit") != back_cells.get("cell"):
+        problems.append("%s: after the undo the value is %r and the cell its cursor names is %r: a value that is not"
+                        " its own cell is the one thing this pair exists to name"
+                        % (label, str(back_cells.get("edit"))[:16], str(back_cells.get("cell"))[:16]))
     for name in ("pose", "picture"):
         was = (before.get(name) or {}).get("sha")
         now = (back.get(name) or {}).get("sha")
@@ -395,10 +416,11 @@ class TheStateAndThePoseAnswerTogetherTest(unittest.TestCase):
     def test_the_undo_hands_back_the_bytes_of_before(self):
         problems = undo_problems("the session after the undo", self.block)
         self.assertEqual(problems, [], "\n".join(problems))
-        before = (self.block.get("before") or {}).get("pose") or {}
-        back = (self.block.get("back") or {}).get("pose") or {}
-        print("[T428] the pose before the edit %s, after the undo %s"
-              % (str(before.get("sha"))[:16], str(back.get("sha"))[:16]))
+        before = self.block.get("before") or {}
+        back = self.block.get("back") or {}
+        print("[T428] before the edit pose=%s picture=%s | after the undo pose=%s picture=%s"
+              % (str((before.get("pose") or {}).get("sha"))[:16], str((before.get("picture") or {}).get("sha"))[:16],
+                 str((back.get("pose") or {}).get("sha"))[:16], str((back.get("picture") or {}).get("sha"))[:16]))
 
 
 class TheDoctoredReadingsGoRedTest(unittest.TestCase):

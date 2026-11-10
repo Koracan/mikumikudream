@@ -154,8 +154,11 @@ class TheGestureEndsWithTheCallTest(unittest.TestCase):
             lambda port: try_it(port, "mmdm.invoke_operator('discard_candidate_pose')"))
 
         open_door(cls.port)
+        #   这一段脚本装的模型与动作是一步撤销：撤销一次连它们一起退回去，于是这一臂要像"换文档"那一臂一样把门
+        #   重新开一次，才按得下去（判的是手势的现场随调用走，不是撤销留了几个模型）。
         cls.arms["undo"] = one_arm(
-            cls.port, "undo", 200.0, lambda port: try_it(port, "mmdm.invoke_operator('undo')"))
+            cls.port, "undo", 200.0, lambda port: try_it(port, "mmdm.invoke_operator('undo')"),
+            reopen=open_door)
 
         open_door(cls.port)
         cls.arms["document"] = one_arm(

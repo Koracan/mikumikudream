@@ -259,10 +259,6 @@ AppOutcome AppSession::do_add_model(const std::string &resolved, const std::stri
                               " (the scene is untouched: not one byte was written)";
             return finish(std::move(outcome));
         }
-        //   记录带的是池刚发给这一份的那个号：重做按记录原样回来，不再向池要第二个。这一步已经在一层手势里时，
-        //   那一笔由写吧台记过了，再记一次就是同一步在同一条里出现两次。
-        if (!timeline_session().undo_stack().in_gesture())
-            timeline_session().undo_stack().record(appended);
     }
     for (const LoadWarning &warning : timeline_session().asset_of(index)->warnings)
         outcome.notes.push_back("[WARN] " + warning.code + ": " + warning.message);
@@ -316,14 +312,6 @@ AppOutcome AppSession::move_model(const ModelAddress &identity, long long to, co
     {
         if (timeline_session().move_the_model(identity_number, static_cast<std::size_t>(to), &problem)) {
             moved = true;
-            //   记录带的是身份与两个位置：撤销把它从 to 挪回 from，重做再挪过去。一次手势一条记录。
-            EditDelta recorded;
-            recorded.kind = EditDeltaKind::ModelMove;
-            recorded.model_move.identity = identity_number;
-            recorded.model_move.from = from;
-            recorded.model_move.to = static_cast<std::size_t>(to);
-            if (!timeline_session().undo_stack().in_gesture())
-                timeline_session().undo_stack().record(recorded);
         }
     }
     if (!moved) {
