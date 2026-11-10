@@ -7,8 +7,10 @@
 **Status:** open
 
 - [ ] 票 03 表里这 17 行归零：S2 `run_set_frame`、S3 `run_select_bone/run_pick/run_select_model`、S4 `run_undo/run_redo`、S6 `run_discard_candidate_pose/run_step_frame`、S19 `the_operator_session_/playback_runs_`、O4 `begin/end_an_edit_gesture`、O11 `OperatorDoor::call`、O12 `run_the_call`、O19 `SessionBorrow::borrow`、O21 `SessionBorrow`、F7 `the_session_of`（22 行）、F26 `a_gesture_is_in_the_way`、F30 `run_the_view_mouse`、F31 `run_the_gizmo_mouse`、F32 `run_the_viewport_key`、F40 `SessionHost::SessionHost`、F44 `clear_the_running_one_and_the_queue`；另加 F42 的 `use_the_session/use_the_session_lender/session_for_cancel`
-- [ ] `ReadingContext` 不再带 `const Session &`：视图与派生存储都随调用进来（票 03 第三遍点名的那条"最可能被推翻"，这里裁定为**随调用进来**）
-- [ ] 类型级：不写输入的调用拿不到可写输入（票 07 那一框的第二半）——`static_cast<AppSession &>(const_cast<Session &>(…)` 那条两步路也要关死，判据是它编不过
+- [x] 原第二点作废（见 Comments 的裁定）：只读算子拿 `const AppSession &` 是合理的，`const_cast` 才是要禁的那一句
+- [ ] 可写那一半直接拿 `AppSession &`（借条构造时就是它），于是 `src/` 里那 6 处非 const 的 `static_cast<AppSession &>` 全部删掉
+- [ ] `const_cast` 在 `src/` 里只剩白名单：Python C API 两处、Bullet 两处、Qt `sendEvent` 一处、`argv` 的 `c_str()` 一处；我们自己的 `the_panel_cell` 与 `view.cpp` 那处要改掉，判据扫全树
+- [ ] 借出一次上下文不分配：今天 `read.assets = model_assets_of(...)` 每次调用筑一个 `std::vector<const ModelAsset *>`（按值返回，必分配）；改由派生存储按编辑数据身份加资产身份作答，借条只持一个视图
 - [ ] 判据：拖动/播放/撤销的行为与今天逐条相同（192/197/278/413 原样绿），且 `the_session_of` 归零
 
 ## Comments
@@ -83,3 +85,18 @@
 
 F44：取消在控制端口的 wire 线程上直接进口（`OperatorDoor::instance().call("cancel_export", …)`），而口的作用域、深度与借条源都不是线程安全的。今天的 `test_383` 绿，是因为宿主线程卡在 Python 里、不在口里；如果一次 kill 落在宿主线程正跑另一条算子时，两层作用域会同时改 `depth_`/`surfaces_`。要么这条取消走一张端口到宿主线程的队列（宿主线程下一拍取走），要么等 12 给一个线程安全的取消门。
 
+## Comments（领队裁定，推翻本票原来的第二点）
+
+原来的第二点要求读上下文里没有会话、两步 `static_cast<AppSession &>(const_cast<Session &>(...)` 编不过。这条被推翻，理由是它把墙修在了错的地方：
+
+1. `const_cast` 拦不拦得住，与上下文里有没有会话无关。今天拦住它的只有 `const` 这一层，而 `const_cast` 本来就是用来翻这一层的。拿能不能翻回去反推该不该给算子读会话，是把纪律问题当成类型问题。
+2. 只读算子要读的东西绝大部分就在会话上（状态快照、末尾帧、导出作业、gizmo 驻留态、手柄与属性）。为了不给会话而一格一格搬进上下文是本末倒置：上下文该有的只有会话答不出的那几格（这一次调用的现场、手势、指挥名、恢复记录）。
+3. 正确的规矩是一句话：`src/` 里不许出现 `const_cast`，白名单只有跨出去的那几处（Python C API、Bullet、Qt `sendEvent`、`argv` 的 `c_str()`）。这条能扫、能红、能长期守着；而上下文里没有会话既拦不住 `const_cast`，还让每次调用多搬东西。
+
+于是 24b 改成三项，且都能量：
+
+- `ReadingContext` 持 `const AppSession &`，其余只留这一次调用自己的事实；
+- 可写那一半持 `AppSession &`（不是 `Session &`），6 处下转随之消失；
+- 借出一次上下文零分配：今天 `read.assets = model_assets_of(...)` 每次调用筑一个向量（按值返回必分配），改由派生存储按编辑数据身份加资产身份作答，借条只持视图。
+
+票 07 那两框、票 03 第三遍那条最可能被推翻的口径一并作废：编辑顺手挪游标那类约束与读上下文不带会话不是同一件事，别混着用。
