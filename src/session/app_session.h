@@ -442,7 +442,7 @@ struct HostFacts {
 //   为一条答案装的那一张不是 —— 控件一个字节都没收到它。
 enum class TheWidgetGetsIt { Yes, No };
 
-class AppSession : public mmdm::Session, public mmdm::LandTheEdit {
+class AppSession : public mmdm::Session {
   public:
     //   派生存储由宿主持有一份，会话从出生起就把它接下来：它不属于任何一份输入，也不被它们可达。
     explicit AppSession(const DerivedStore &derived, HostFacts host = HostFacts());
@@ -470,8 +470,6 @@ class AppSession : public mmdm::Session, public mmdm::LandTheEdit {
     void note_what_this_call_did(const std::string &command, const mmdm::OperatorResult &answer) override;
     //   一条带着写那一半的调用就是一次撤销：口在这一次调用的两头说一声，事务由这里的撤销栈开合。
     void begin_an_edit_gesture(const std::string &operator_name) override;
-    //   \u4e00\u7b14\u7f16\u8f91\u843d\u5728\u65f6\u95f4\u7ebf\u90a3\u4e00\u4efd\u7f16\u8f91\u6570\u636e\u4e0a\uff1a\u4f1a\u8bdd\u6301\u6709\u5b83\uff0c\u6240\u4ee5\u8fd9\u4e00\u683c\u53ea\u8f6c\u4ea4\u3002
-    void take_the_edit(EditData edit, const EditDelta &delta) override;
     void end_an_edit_gesture() override;
     //   这一段最外层作用域写过会话：派生格重算一次（一次作用域至多一次）。
 

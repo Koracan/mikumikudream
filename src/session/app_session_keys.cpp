@@ -108,7 +108,7 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
         outcome.message = written.message;
         return finish(std::move(outcome));
     }
-    written.the_edit.land(*this);
+    written.the_edit.land(timeline_session());
     outcome.ok = true;
     outcome.status = "ok";
     outcome.edit_attempted = true;
@@ -172,7 +172,7 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
     mmdm::EditOutcome written = mmdm::apply_bone_key_curve(ctx, edit);
     if (!written.ok)
         return refuse(written.message);
-    written.the_edit.land(*this);
+    written.the_edit.land(timeline_session());
     outcome.ok = true;
     outcome.status = "ok";
     outcome.edit_attempted = true;

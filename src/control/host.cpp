@@ -35,7 +35,8 @@ mmdm::WritingContext &SessionHost::borrow_a_ticket(const std::string &operator_n
 
 mmdm::CallStatus SessionHost::call(const std::string &name, const mmdm::Params &params, mmdm::OperatorResult &out,
                                    const std::string &surface, std::string *problem) {
-    return mmdm::OperatorDoor::instance().call(name, params, out, borrow_a_ticket(name, surface), session_, problem);
+    return mmdm::OperatorDoor::instance().call(name, params, out, borrow_a_ticket(name, surface), the_landing_pad(),
+                                               problem);
 }
 
 mmdm::session::FileDialogAnswers &SessionHost::file_dialog_answers() { return answers_; }

@@ -52,8 +52,9 @@ class SessionHost {
     mmdm::session::GizmoGesture &gesture() { return gesture_; }
     //  一次调用的借条：从这一份会话借出来，这一次的现场（像素）由这一跑的那一扇窗口说，前台名随调用者进来。
     mmdm::WritingContext &borrow_a_ticket(const std::string &operator_name, const std::string &surface);
-    //  这一份绑定写下的编辑数据落在宿主那一份会话上：给的就是它，界面层不另造一个。
-    mmdm::LandTheEdit &the_landing_pad() { return session_; }
+    //  这一份绑定写下的编辑数据落在宿主那一份会话此刻那一份文档上：落地点就是那一份文档自己的两个入口，
+    //  宿主与界面层都不另造一个。换文档的那条调用不交编辑数据，所以这一次调用里的落地点不会跨过一次换人。
+    mmdm::LandTheEdit &the_landing_pad() { return session_.timeline_session(); }
     //  界面层发起一次调用只有这一处：借条、口、判词都在这里，调用结束借条就放掉。
     mmdm::CallStatus call(const std::string &name, const mmdm::Params &params, mmdm::OperatorResult &out,
                           const std::string &surface, std::string *problem = nullptr);
