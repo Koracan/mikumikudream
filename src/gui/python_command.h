@@ -12,8 +12,8 @@ namespace gui {
 //  --pointer 的一格：探针扮的是那台机器，把一次按下 / 拖动 / 松开交给视口控件。
 struct ThePointerRequest {
     std::string text;
-    mmdm::session::ViewPointerPhase phase = mmdm::session::ViewPointerPhase::Press;
-    mmdm::session::ViewPointerButton button = mmdm::session::ViewPointerButton::Left;
+    mmdm::ViewPointerPhase phase = mmdm::ViewPointerPhase::Press;
+    mmdm::ViewPointerButton button = mmdm::ViewPointerButton::Left;
     float x = 0.0f;
     float y = 0.0f;
     bool shift = false;

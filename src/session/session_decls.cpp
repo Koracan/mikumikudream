@@ -27,7 +27,7 @@ const std::vector<SessionDecl> &session_decls() {
     static const std::string preview_names = std::string(kPreviewExport) + "," + kPreviewRealTime;
     static const std::string digest_scopes = digest_scope_names_text(",");
     static const std::string digest_preview_names = preview_names + ",None";
-    static const std::string gesture_names = session::editor_camera_gesture_names_text(",");
+    static const std::string gesture_names = editor_camera_gesture_names_text(",");
     //   这一跑用哪个渲染器的闭集：两个名字的拼法住在渲染那一侧（cpu_render/renderer.h），这里只借它。
     static const std::string render_device_names = render_device_names_text(",");
     //   追加一份模型那两行（导入 / 追加）共用的参数表：一个文件路径，两条入口读同一份。

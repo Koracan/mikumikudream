@@ -192,11 +192,11 @@ bool the_pointer_request(const std::string &text, ThePointerRequest *out, std::s
     }
     ThePointerRequest request;
     if (cells[0] == "press")
-        request.phase = mmdm::session::ViewPointerPhase::Press;
+        request.phase = mmdm::ViewPointerPhase::Press;
     else if (cells[0] == "move")
-        request.phase = mmdm::session::ViewPointerPhase::Drag;
+        request.phase = mmdm::ViewPointerPhase::Drag;
     else if (cells[0] == "release")
-        request.phase = mmdm::session::ViewPointerPhase::Release;
+        request.phase = mmdm::ViewPointerPhase::Release;
     else {
         *why = "its phase is '" + cells[0] + "' and the ones the product knows are press / move / release";
         return false;
@@ -214,11 +214,11 @@ bool the_pointer_request(const std::string &text, ThePointerRequest *out, std::s
     request.y = the_number_in(cells[2]);
     if (cells.size() >= 4 && !cells[3].empty()) {
         if (cells[3] == "left")
-            request.button = mmdm::session::ViewPointerButton::Left;
+            request.button = mmdm::ViewPointerButton::Left;
         else if (cells[3] == "middle")
-            request.button = mmdm::session::ViewPointerButton::Middle;
+            request.button = mmdm::ViewPointerButton::Middle;
         else if (cells[3] == "right")
-            request.button = mmdm::session::ViewPointerButton::Right;
+            request.button = mmdm::ViewPointerButton::Right;
         else {
             *why = "its button is '" + cells[3] + "' and the ones this window knows are left / middle / right";
             return false;

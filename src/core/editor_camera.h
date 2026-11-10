@@ -7,7 +7,6 @@
 #include <string>
 
 namespace mmdm {
-namespace session {
 
 struct EditorCamera {
     bool active = false;
@@ -78,5 +77,4 @@ struct ViewNavigationEvent {
     bool dragged = false;
 };
 
-}
 }

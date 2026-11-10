@@ -414,22 +414,22 @@ void Viewport::render(QRhiCommandBuffer *cb) {
 
 namespace {
 
-session::ViewPointerButton view_button_of(Qt::MouseButton button) {
+ViewPointerButton view_button_of(Qt::MouseButton button) {
     switch (button) {
     case Qt::LeftButton:
-        return session::ViewPointerButton::Left;
+        return ViewPointerButton::Left;
     case Qt::MiddleButton:
-        return session::ViewPointerButton::Middle;
+        return ViewPointerButton::Middle;
     case Qt::RightButton:
-        return session::ViewPointerButton::Right;
+        return ViewPointerButton::Right;
     default:
-        return session::ViewPointerButton::Other;
+        return ViewPointerButton::Other;
     }
 }
 
-session::ViewNavigationEvent the_pointer_event(const QPointF &local, session::ViewPointerPhase phase,
-                                               session::ViewPointerButton button, Qt::KeyboardModifiers modifiers) {
-    session::ViewNavigationEvent input;
+ViewNavigationEvent the_pointer_event(const QPointF &local, ViewPointerPhase phase, ViewPointerButton button,
+                                      Qt::KeyboardModifiers modifiers) {
+    ViewNavigationEvent input;
     input.phase = phase;
     input.button = button;
     input.shift = (modifiers & Qt::ShiftModifier) != 0;
@@ -463,26 +463,25 @@ void Viewport::note_the_pointer_position(float x, float y) {
 
 //  一次指针的那一步落在会话上之后，这一下自己造成的那几格（哪一相、落的是什么）写进控件手里那一批：
 //  探针与读数读的是这里，不是会话。
-void Viewport::note_the_gizmo_step(session::ViewPointerPhase phase, float x, float y,
-                                   const session::GizmoOpResult &result) {
+void Viewport::note_the_gizmo_step(ViewPointerPhase phase, float x, float y, const session::GizmoOpResult &result) {
     gizmo_events_.width = width();
     gizmo_events_.height = height();
     switch (phase) {
-    case session::ViewPointerPhase::Press:
+    case ViewPointerPhase::Press:
         last_px_ = x;
         last_py_ = y;
         setFocus(Qt::MouseFocusReason);
         gizmo_events_.press = result;
         break;
-    case session::ViewPointerPhase::Drag:
+    case ViewPointerPhase::Drag:
         last_px_ = x;
         last_py_ = y;
         gizmo_events_.move = result;
         break;
-    case session::ViewPointerPhase::Release:
+    case ViewPointerPhase::Release:
         gizmo_events_.release = result;
         break;
-    case session::ViewPointerPhase::Wheel:
+    case ViewPointerPhase::Wheel:
         break;
     }
     gizmo_events_.events += 1;
@@ -506,7 +505,7 @@ void Viewport::note_the_modal_drag_ends(const session::GizmoOpResult &result) {
     gizmo_events_.events += 1;
 }
 
-void Viewport::note_the_view_navigation(const session::ViewNavigationEvent &event, bool handled) {
+void Viewport::note_the_view_navigation(const ViewNavigationEvent &event, bool handled) {
     view_nav_events_.attempted += 1;
     view_nav_events_.last_event = std::string(view_pointer_phase_name(event.phase)) + ":" +
                                   view_pointer_button_name(event.button) +
@@ -519,7 +518,7 @@ void Viewport::note_the_view_navigation(const session::ViewNavigationEvent &even
         view_nav_events_.fell_through += 1;
 }
 
-void Viewport::note_the_view_drag(bool started, const session::ViewNavigationEvent &event) {
+void Viewport::note_the_view_drag(bool started, const ViewNavigationEvent &event) {
     nav_dragging_ = started;
     if (!started)
         return;
@@ -536,8 +535,8 @@ void Viewport::note_the_gesture_key(const std::string &axis, bool drag_ended) {
 //  不在拖拽里的移动不成其为一次输入（它什么都结束不了、什么都不动），只把指针停在哪记下来。
 void Viewport::mousePressEvent(QMouseEvent *event) {
     if (pointer_arrived_)
-        pointer_arrived_(the_pointer_event(event->position(), session::ViewPointerPhase::Press,
-                                           view_button_of(event->button()), event->modifiers()));
+        pointer_arrived_(the_pointer_event(event->position(), ViewPointerPhase::Press, view_button_of(event->button()),
+                                           event->modifiers()));
     event->accept();
 }
 
@@ -549,10 +548,9 @@ void Viewport::mouseMoveEvent(QMouseEvent *event) {
         return;
     }
     if (pointer_arrived_)
-        pointer_arrived_(
-            the_pointer_event(event->position(), session::ViewPointerPhase::Drag,
-                              nav_dragging_ ? nav_button_ : session::ViewPointerButton::Left,
-                              nav_dragging_ ? (nav_shift_ ? Qt::ShiftModifier : Qt::NoModifier) : event->modifiers()));
+        pointer_arrived_(the_pointer_event(
+            event->position(), ViewPointerPhase::Drag, nav_dragging_ ? nav_button_ : ViewPointerButton::Left,
+            nav_dragging_ ? (nav_shift_ ? Qt::ShiftModifier : Qt::NoModifier) : event->modifiers()));
     event->accept();
 }
 
@@ -564,8 +562,8 @@ void Viewport::mouseReleaseEvent(QMouseEvent *event) {
         return;
     }
     if (pointer_arrived_)
-        pointer_arrived_(the_pointer_event(event->position(), session::ViewPointerPhase::Release,
-                                           the_navigation_drag ? nav_button_ : session::ViewPointerButton::Left,
+        pointer_arrived_(the_pointer_event(event->position(), ViewPointerPhase::Release,
+                                           the_navigation_drag ? nav_button_ : ViewPointerButton::Left,
                                            the_navigation_drag && nav_shift_ ? Qt::ShiftModifier : event->modifiers()));
     event->accept();
 }
@@ -577,8 +575,8 @@ void Viewport::wheelEvent(QWheelEvent *event) {
         return;
     }
     if (pointer_arrived_) {
-        session::ViewNavigationEvent input = the_pointer_event(event->position(), session::ViewPointerPhase::Wheel,
-                                                               session::ViewPointerButton::Other, event->modifiers());
+        ViewNavigationEvent input =
+            the_pointer_event(event->position(), ViewPointerPhase::Wheel, ViewPointerButton::Other, event->modifiers());
         input.steps = steps;
         pointer_arrived_(input);
     }

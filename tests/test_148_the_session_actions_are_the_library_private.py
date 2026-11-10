@@ -82,7 +82,7 @@ ALLOWED_FACE = (
     #   实现 —— 库外经算子够到它们）。留在这里的是鼠标那条**输入路**：按下 / 拖动 / 滚轮是输入，不是
     #   能力，所以它仍然是宿主面的一条（它自己不改编辑数据，只把一条手势算进会话的相机里）。
     ("view-state", (
-        "mmdm::session::ViewNavigationEvent navigation;",
+        "mmdm::ViewNavigationEvent navigation;",
         "session_.navigate_view(navigation, site);",
     )),
     ("gesture", (

@@ -3,7 +3,6 @@
 #include <cmath>
 
 namespace mmdm {
-namespace session {
 
 //   竖拖右乘、横拖左乘：横拖绕世界上方向，竖拖绕相机自己的右轴（相机空间里的 x 轴）。两台相机读的都是这一条，
 //   越过顶上之后也照同一个方向继续转。共享的欧拉合成是 Rx·Ry·Rz，表达不了这件事。
@@ -46,5 +45,4 @@ float view_distance_dollied(float distance, int steps) {
     return steps > 0 ? kViewDistanceGuard : -kViewDistanceGuard;
 }
 
-}
 }

@@ -886,19 +886,16 @@ bool hand_the_pointers_over(mmdm::gui::MainWindow &window, const WindowScriptReq
         if (pointer.ctrl)
             modifiers |= Qt::ControlModifier;
         const QEvent::Type type =
-            pointer.phase == mmdm::session::ViewPointerPhase::Press
+            pointer.phase == mmdm::ViewPointerPhase::Press
                 ? QEvent::MouseButtonPress
-                : (pointer.phase == mmdm::session::ViewPointerPhase::Drag ? QEvent::MouseMove
-                                                                          : QEvent::MouseButtonRelease);
-        const Qt::MouseButton button =
-            pointer.phase == mmdm::session::ViewPointerPhase::Drag
-                ? Qt::NoButton
-                : (pointer.button == mmdm::session::ViewPointerButton::Left     ? Qt::LeftButton
-                   : pointer.button == mmdm::session::ViewPointerButton::Middle ? Qt::MiddleButton
-                   : pointer.button == mmdm::session::ViewPointerButton::Right  ? Qt::RightButton
-                                                                                : Qt::NoButton);
-        const Qt::MouseButtons buttons =
-            pointer.phase == mmdm::session::ViewPointerPhase::Release ? Qt::NoButton : button;
+                : (pointer.phase == mmdm::ViewPointerPhase::Drag ? QEvent::MouseMove : QEvent::MouseButtonRelease);
+        const Qt::MouseButton button = pointer.phase == mmdm::ViewPointerPhase::Drag
+                                           ? Qt::NoButton
+                                           : (pointer.button == mmdm::ViewPointerButton::Left     ? Qt::LeftButton
+                                              : pointer.button == mmdm::ViewPointerButton::Middle ? Qt::MiddleButton
+                                              : pointer.button == mmdm::ViewPointerButton::Right  ? Qt::RightButton
+                                                                                                  : Qt::NoButton);
+        const Qt::MouseButtons buttons = pointer.phase == mmdm::ViewPointerPhase::Release ? Qt::NoButton : button;
         QMouseEvent event(type, local, global, button, buttons, modifiers);
         ThePointerArm arm;
         mmdm::OperatorDoor::instance().listen(arm);
