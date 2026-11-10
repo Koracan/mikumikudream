@@ -676,6 +676,8 @@ AppState AppSession::make_the_state() const {
     state.end_frame = static_cast<int>(timeline_session().timeline_end());
     state.load_end_frame = meta.end_frame;
     state.frame = timeline_session().display_frame();
+    //   游标问的那一帧与它站着的那一帧：范围缩小时这两格不同，读到它们的人看得见"夹过"。
+    state.cursor = timeline_session().view().cursor();
 
     state.gesture_bones = candidate_bone_names();
     state.candidate_poses = static_cast<int>(state.gesture_bones.size());

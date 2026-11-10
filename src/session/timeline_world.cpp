@@ -227,11 +227,7 @@ PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
         readings.problem = "[FAIL] timeline: this timeline session was never opened - there is no preview to switch";
         return readings;
     }
-    const FrameIndex frame = view_.cursor() >= 0 ? view_.cursor() : edit_.start_frame();
-    if (!frame_in_live_range(frame)) {
-        readings.problem = out_of_range_text(frame);
-        return readings;
-    }
+    const FrameIndex frame = display_frame() >= 0 ? static_cast<FrameIndex>(display_frame()) : edit_.start_frame();
     readings.frame = frame;
     readings.has_world = the_world() != nullptr;
     readings.world_existed_before = the_world() != nullptr && world_readings().has_world;
@@ -300,11 +296,7 @@ PhysicsResetReadings TimelineSession::reset_physics() {
                            " there is nothing to reseed. Nothing was done.";
         return readings;
     }
-    const FrameIndex frame = view_.cursor() >= 0 ? view_.cursor() : edit_.start_frame();
-    if (!frame_in_live_range(frame)) {
-        readings.problem = out_of_range_text(frame);
-        return readings;
-    }
+    const FrameIndex frame = display_frame() >= 0 ? static_cast<FrameIndex>(display_frame()) : edit_.start_frame();
     readings.frame = frame;
     readings.world_frame_before = world_readings().world_frame;
     readings.evaluations_before = evaluations_;
@@ -358,7 +350,7 @@ PhysicsResetReadings TimelineSession::reset_physics() {
 
 bool TimelineSession::world_stands_on_the_cursor() const {
     return the_world() != nullptr && world_readings().world_frame >= 0 &&
-           world_readings().world_frame == view_.cursor() && the_world_holds_the_wanted_key();
+           world_readings().world_frame == display_frame() && the_world_holds_the_wanted_key();
 }
 
 TimelineSession::SameFrameConditions TimelineSession::same_frame_conditions(FrameIndex frame) const {
@@ -403,13 +395,13 @@ bool TimelineSession::continue_the_world_one_beat() {
         //   一拍是"在游标上走一拍"：世界不在游标上时先把它带到游标（走移动游标那一条唯一的路），再走这一拍；
         //   否则钟照响、画面不动，而这一格没有判词说得出口。缓存答得起这一帧不等于世界走到了这里：这一拍要
         //   的世界就站在游标上，所以先把键让开一格，让它非重建/重放不可。
-        if (the_world() != nullptr && world_readings().world_frame != static_cast<FrameIndex>(view_.cursor()))
+        if (the_world() != nullptr && world_readings().world_frame != static_cast<FrameIndex>(display_frame()))
             derived_.world.built_on = WorldKey{};
-        go_to(static_cast<FrameIndex>(view_.cursor()), the_start_point_of_the_preview());
+        go_to(static_cast<FrameIndex>(display_frame()), the_start_point_of_the_preview());
         if (!last_error_.empty() || !world_stands_on_the_cursor())
             return false;
     }
-    const FrameIndex frame = static_cast<FrameIndex>(view_.cursor());
+    const FrameIndex frame = static_cast<FrameIndex>(display_frame());
     bool advanced = false;
     {
         PhaseTimer timer(Phase::RealTimeWorldAdvance);

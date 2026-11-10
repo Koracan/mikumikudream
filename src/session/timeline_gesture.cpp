@@ -61,7 +61,7 @@ void TimelineSession::set_gesture_override(const GestureOverride &candidate) {
 //   是因为换帧的入口不止一个（移动帧的算子、播放那一格、读与装配），而候选姿态的生命周期只有一条：
 //   游标一动，候选姿态就不再是那个位置的姿态。
 void TimelineSession::stand_on(FrameIndex frame) {
-    if (view_.cursor() == frame)
+    if (display_frame() == frame)
         return;
     take_the_view(write_the_gesture(write_the_cursor(view_, frame), GestureOverride{}));
 }
@@ -71,7 +71,7 @@ bool TimelineSession::republish_the_frame(FrameIndex frame) {
         return false;
     //   没有世界这一份会话（profile none）上，这一帧的姿态就是求值器手上那一份；有世界时它要站在这一帧上
     //   （重算读的是它写回的那一份姿态）。这一句读的是"世界站在游标上"那一条读数，不是它自己报的帧号。
-    if (the_world() != nullptr && (!world_stands_on_the_cursor() || static_cast<FrameIndex>(view_.cursor()) != frame))
+    if (the_world() != nullptr && (!world_stands_on_the_cursor() || static_cast<FrameIndex>(display_frame()) != frame))
         return false;
     //   只把这一帧再算一遍：不推世界（实时预览的物理由节拍推进）、不重放历史（导出预览的世界本来就不动）。
     //   候选姿态变过的那一趟（含被丢掉的那一次）只记下"画面换过、通道还没跟上"：通道在下一拍摆锚之前才前进。
@@ -110,10 +110,10 @@ bool TimelineSession::beat_the_gesture(FrameIndex frame, std::string *problem) {
         return fail(
             "[FAIL] timeline: a drag frame asks to evaluate without a candidate pose held (the state machine that"
             " drives the drag is out of step: it must hold one before it asks for a frame)");
-    if (view_.cursor() != frame)
+    if (display_frame() != frame)
         return fail("[FAIL] timeline: a drag frame asks for frame " + std::to_string(frame) +
                     " while the session stands at " +
-                    (view_.cursor() < 0 ? std::string("no frame") : ("frame " + std::to_string(view_.cursor()))) +
+                    (display_frame() < 0 ? std::string("no frame") : ("frame " + std::to_string(display_frame()))) +
                     " - a candidate pose belongs to the frame the drag runs on");
     if (republish_the_frame(frame))
         return true;

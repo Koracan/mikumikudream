@@ -276,7 +276,6 @@ AppOutcome AppSession::do_add_model(const std::string &resolved, const std::stri
     for (const LoadWarning &warning : timeline_session().asset_of(index)->warnings)
         outcome.notes.push_back("[WARN] " + warning.code + ": " + warning.message);
     gizmo().stand_on_the_model(index);
-    timeline_session().follow_the_current_model(index);
     const AppState now = state();
     outcome.ok = true;
     outcome.status = "ok";
@@ -346,7 +345,6 @@ AppOutcome AppSession::move_model(const ModelAddress &identity, long long to, co
     }
     //   当前模型是那一份实例，不是那个位置：跟它自己走（被挪动的正是它时它仍是当前模型）。
     const std::size_t landing = follow_the_current_model_identity(standing_identity, static_cast<std::size_t>(to));
-    timeline_session().follow_the_current_model(landing);
     outcome.ok = true;
     outcome.status = "ok";
     const std::vector<std::string> order_after = timeline_session().model_order();

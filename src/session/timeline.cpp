@@ -1037,7 +1037,7 @@ SceneCamera TimelineSession::camera_at(FrameIndex frame) const {
 }
 
 void TimelineSession::hand_the_view_back_to_the_editor_camera() {
-    const FrameIndex frame = static_cast<FrameIndex>(view_.cursor() >= 0 ? view_.cursor() : meta_.start_frame);
+    const FrameIndex frame = static_cast<FrameIndex>(display_frame() >= 0 ? display_frame() : meta_.start_frame);
     EditorCamera editor = editor_camera_from(scene_camera_only(frame).camera);
     editor.active = true;
     take_the_view(write_the_framing_handed_back(view_, editor));
@@ -1221,9 +1221,9 @@ TimelineFrameSample TimelineSession::go_to(FrameIndex frame, WorldStartPoint wor
 TimelineFrameSample TimelineSession::advance() {
     //   节拍走的那一格：播放把游标往前推一格，与别的移动帧一样丢掉一条手势覆盖 —— 播放中起不了手势，所以那
     //   条覆盖只属于开播之前的那一条拖动。
-    if (view_.cursor() < 0)
+    if (display_frame() < 0)
         return go_to(edit_.start_frame(), the_start_point_of_the_preview());
-    const FrameIndex next = static_cast<FrameIndex>(view_.cursor() + 1);
+    const FrameIndex next = static_cast<FrameIndex>(display_frame() + 1);
     if (next > timeline_end()) {
         TimelineFrameSample sample;
         sample.frame = next;

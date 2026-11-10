@@ -27,6 +27,8 @@ struct AppState {
     //   场景的顺序（每一份的身份，位置序）：顺序是编辑数据，所以在读数里它自己是一格，不由下标反推。
     std::vector<std::string> model_order;
     int frame = -1;
+    //   游标问的那一帧：范围把它收进来时与 frame 相同，缩小之后两格不同（读它们的人看得见"夹过"）。
+    int cursor = -1;
     int start_frame = 0;
     int end_frame = 0;
     int load_end_frame = 0;

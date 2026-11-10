@@ -30,7 +30,9 @@ enum class SessionCell {
     ModelPath,
     MotionPath,
     ModelName,
+    //   会话站着的那一帧；游标那一格是它问的那一帧，两者只在范围缩小时不同（越界的那一格）。
     Frame,
+    Cursor,
     StartFrame,
     EndFrame,
     LoadEnd,
@@ -141,6 +143,7 @@ struct SessionStateCells {
     std::string motion_path;
     std::string model_name;
     long long frame = -1;
+    long long cursor = -1;
     long long start_frame = 0;
     long long end_frame = 0;
     long long load_end = 0;
