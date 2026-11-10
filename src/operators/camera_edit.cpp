@@ -1,4 +1,4 @@
-#include "eval/camera_edit.h"
+#include "operators/camera_edit.h"
 #include "core/edit_data_write.h"
 
 #include "eval/ik_cli_text.h"

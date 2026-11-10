@@ -5,7 +5,6 @@
 #include "core/model_asset.h"
 #include "eval/ik_takeover.h"
 #include "operators/interaction_context.h"
-#include "operators/registry.h"
 
 #include <string>
 #include <vector>
@@ -214,11 +213,5 @@ constexpr double kRotationDegenerateNorm = 1.0e-6;
 constexpr double kRotationNormWarningDelta = 1.0e-3;
 bool rotation_is_degenerate(const Vec4 &q);
 std::string rotation_norm_warning(const Vec4 &q);
-
-Operator make_motion_restore_record_operator();
-
-Operator make_motion_set_morph_key_operator();
-
-Operator make_motion_restore_morph_record_operator();
 
 }

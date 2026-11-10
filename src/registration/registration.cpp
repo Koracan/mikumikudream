@@ -9,9 +9,9 @@
 #include "cpu_render/interface_layer_image_decoder.h"
 #include "cpu_render/interface_layer_renderers.h"
 #include "cpu_render/renderer_registry.h"
-#include "eval/operator_list.h"
 #include "fixtures/operator_list.h"
 #include "operators/interface_layer_operators.h"
+#include "operators/operator_list.h"
 #include "render/operator_list.h"
 #include "session/operator_list.h"
 
@@ -72,7 +72,7 @@ std::vector<std::string> install_the_lists_once() {
 
 const std::vector<OperatorModule> &operator_modules() {
     static const std::vector<OperatorModule> table = {
-        {"eval", eval_operators},     {"fixtures", fixtures_operators},        {"interface", interface_layer_operators},
+        {"edit", edit_operators},     {"fixtures", fixtures_operators},        {"interface", interface_layer_operators},
         {"render", render_operators}, {"session", session::session_operators},
     };
     return table;

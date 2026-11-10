@@ -3,7 +3,6 @@
 #include "session/view_write.h"
 #include "core/env.h"
 
-#include "eval/camera_edit.h"
 #include "eval/ik_apply.h"
 #include "eval/ik_pose.h"
 #include "eval/ik_takeover.h"

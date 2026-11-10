@@ -137,7 +137,10 @@ def leaf_objects_problems(objects):
 def reader_table():
     return {
         "src\\io\\mmdm_io.lib": "PMX / VMD 的读与 log_line",
-        "src\\eval\\mmdm_eval.lib": "十二条算子的声明与 log_line",
+        "src\\eval\\mmdm_eval.lib":
+            "求值层自己一条算子都不认（那一族实现搬到了算子层）：这条边从 io 与 physics 的 log_line 那一侧过来",
+        "src\\operators\\mmdm_edit_operators.lib":
+            "求值层搬上来的那八条算子（镜头键、镜头删键、IK 接管、骨键与形态键的写与还原）：它读求值，所以不在叶子里",
         "src\\physics\\mmdm_physics.lib": "log_line 与算子表共用的那几个类型（它自己一条算子也不声明）",
         "src\\report\\mmdm_report.lib": "manifest 的读写与 log_line",
         "src\\bake\\mmdm_bake.lib": "bake 那条算子的声明",

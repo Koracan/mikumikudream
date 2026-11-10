@@ -2,7 +2,6 @@
 #include "core/env.h"
 #include "session/session_borrow.h"
 
-#include "eval/camera_key_edit.h"
 #include "eval/ik_constraint_graph.h"
 #include "eval/motion_edit.h"
 #include "eval/vmd_draft.h"
@@ -10,6 +9,8 @@
 #include "session/timeline.h"
 #include "io/json_writer.h"
 #include "io/vmd_file.h"
+#include "operators/camera_edit.h"
+#include "operators/camera_key_edit.h"
 #include "operators/registry.h"
 #include "report/digest.h"
 
