@@ -52,7 +52,6 @@ extern const char *const kPlayOperatorName;
 extern const char *const kWindowKeyOperatorName;
 //  把键盘交给点名的那个控件：窗口私有那一档，不进会话、不进工程、不进撤销栈。
 extern const char *const kWindowFocusOperatorName;
-extern const char *const kPlayPauseOperatorName;
 //  属性面板那一格数值输入：打字 / 回车 / 离开这一格，走的是控件自己那一条路。
 extern const char *const kPropertiesFieldOperatorName;
 //  分隔位置那一格：哪一块面板得到多少像素（上下与左右各一条分隔，同一条算子驱动）。

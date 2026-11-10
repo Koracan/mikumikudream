@@ -784,6 +784,22 @@ const std::vector<SessionDecl> &session_decls() {
             AnswerShape::Text,
         },
         {
+            "play_pause",
+            {},
+            "start or stop the playback: one cell of the view, written here. The View menu row, the P key and the"
+            " timeline's play button all land on this one operator, and so does a script - the cell a reader asks back"
+            " is the same one on all three fronts. It writes no edit data, so it is not an undo entry and not one byte"
+            " of the project file; a beat (the clock that walks the cursor while it runs) is the window's own fact and"
+            " is not this call. Starting is refused by name while a gesture is still held: a beat would walk the cursor"
+            " off the frame the gesture was started on and take the drag away under the pointer",
+            SessionDeclKind::Action,
+            /*writes=*/kWritesTheView,
+            "",
+            OperatorVisibility::Visible,
+            session::kPlayPauseRow,
+            AnswerShape::Text,
+        },
+        {
             "switch_panel",
             {
                 {"panel", "which panel this is about (the values cell lists the four cells a panel can be)",
