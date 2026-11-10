@@ -60,25 +60,18 @@ struct ControllerWorld {
 ControllerWorld controller_in_world(const ControllerTrackValue &track, const SampledController &value,
                                     const Mat4 &parent_world);
 
-struct MotionMatchStats {
-    std::size_t bone_tracks = 0;
-    std::size_t bone_tracks_unmatched = 0;
-    std::size_t ik_tracks = 0;
-    std::size_t ik_tracks_unmatched = 0;
-    std::size_t morph_tracks = 0;
-    std::size_t morph_tracks_unmatched = 0;
-    std::size_t driven_bones = 0;
-};
-
 class MotionSampler {
   public:
     //   The two things one sampling call reads: the asset the bone and morph names land on, and the motion value
     //   the keys come from. Both are borrowed, so the caller keeps them where the sampler can read them.
     MotionSampler(const ModelAsset &asset, const MotionValue &motion);
 
+    //   The whole pose: every track the motion carries is sampled.
     void sample(FrameIndex frame, SampledMotion &out) const;
 
-    const MotionMatchStats &stats() const { return stats_; }
+    //   One bone and one IK switch: only the track that carries that bone is sampled.
+    SampledBoneMotion bone_at(FrameIndex frame, BoneIndex bone) const;
+    bool ik_switch_at(FrameIndex frame, BoneIndex bone) const;
 
   private:
     const ModelAsset &asset_;
@@ -86,7 +79,6 @@ class MotionSampler {
     std::vector<int> bone_track_bone_;
     std::vector<int> morph_track_morph_;
     std::vector<int> ik_track_bone_;
-    MotionMatchStats stats_;
 };
 
 struct SampledCamera {
