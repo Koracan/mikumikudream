@@ -114,8 +114,6 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     const std::string reference = standing_model < references.size() ? references[standing_model] : std::string();
     //   装载这一条不问画布多大：像素随每一次调用进来，装配与拾取各自在自己那一次调用上拒绝 0x0。
     const GizmoSessionRequest gizmo_request = gizmo_request_for(*fresh);
-    if (!GizmoSession::validate_request(gizmo_request, false, error))
-        return false;
     //   这一层的每一格在换进来之前就落定：建不起来的那一层一格都碰不到现在这一份。
     auto built = std::make_unique<ProjectLayer>(the_layer_hosting(), std::move(fresh), gizmo_request);
     built->the_project_is(path);

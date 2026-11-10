@@ -207,19 +207,6 @@ void GizmoSession::drain_timeline_log() {
     timeline_log_seen_ = lines.size();
 }
 
-bool GizmoSession::validate_request(const GizmoSessionRequest &request, bool require_ops, std::string *error) {
-    const auto fail = [error](const std::string &message) {
-        if (error != nullptr)
-            *error = message;
-        return false;
-    };
-    if (require_ops && request.ops.empty()) {
-        return fail(
-            "not a single --gizmo-op was given: what picking/dragging should run has to be named (the syntax is in --help)");
-    }
-    return true;
-}
-
 void GizmoSession::adopt(const GizmoSessionRequest &request) {
     //   换模型清空手势覆盖：候选姿态属于某一根骨上的那一份姿态，另一份模型里没有它。
     timeline().clear_gesture_override();
@@ -270,46 +257,6 @@ void GizmoSession::adopt(const GizmoSessionRequest &request) {
         "[INFO] gizmo: one session (the session is normalised): this class BORROWS the caller's TimelineSession (the one and only Scene);"
         " this class does NOT open a second session (a second one of its own would give every reading here a"
         " different set of bytes, and the two sides could not be compared at all)");
-}
-
-TimelineRequest timeline_request_of(const GizmoSessionRequest &request) {
-    TimelineRequest timeline;
-    timeline.preview = request.preview;
-    timeline.start_frame = request.start_frame;
-    timeline.end_frame = request.end_frame;
-    timeline.profile = request.profile;
-    timeline.substeps = request.substeps;
-    timeline.frame_cache = true;
-    timeline.ik_graph_path = request.ik_graph_path;
-    return timeline;
-}
-
-bool open_own_gizmo_session(GizmoSession &session, const GizmoSessionRequest &request, const SessionFiles &files,
-                            std::string *error) {
-    if (!GizmoSession::validate_request(request, true, error))
-        return false;
-    if (files.model.empty()) {
-        if (error != nullptr)
-            *error = "--model <pmx> is required: what is picked is the skeleton world position and the skinned vertices"
-                     " computed by the evaluator, and without a model there are none";
-        return false;
-    }
-    //   开一份会话与装一份模型是两次调用：这一跑先开一份空工程，再把点名的这几份文件各自走自己的门。
-    std::string timeline_error;
-    if (!open_and_load(session.timeline(), timeline_request_of(request), files, &timeline_error)) {
-        if (error != nullptr)
-            *error = "cannot open an evaluation session:" + timeline_error;
-        return false;
-    }
-    session.adopt(request);
-    return true;
-}
-
-bool GizmoSession::open(const GizmoSessionRequest &request, std::string *error) {
-    if (!validate_request(request, true, error))
-        return false;
-    adopt(request);
-    return true;
 }
 
 bool GizmoSession::evaluate_at(GizmoGesture &gesture, int frame, std::string *error) {
