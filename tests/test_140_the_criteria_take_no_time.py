@@ -326,8 +326,6 @@ MACHINE_HALF = {
                          "了目标只记一行；test_run_all_perf 钉住它不许接到判决上）。",
     "test_run_all_bench_machine_face.py": "判 bench 那台机器那一面：它真的把 bench 入口与 runner 跑起来"
                                           "（子进程得有界），判的是退出码与两份产物。",
-    "test_run_all_lock.py": "判整跑锁：持锁那份是假模块，真正的整跑在这里被启动（子进程有界），还要伪造一份"
-                            "陈旧的锁文件。",
     "test_run_all_skip_path.py": "判「缺资产的用例记 skip」那条路：它真的在假仓库里跑一次整跑（子进程有界）。",
     "test_run_all_result_file.py": "判整跑写下的**读数文件**（每例那格 elapsed 的形状与量级）：它断言的是那个"
                                    "**记录下来的**读数（不是负数、不是零）—— 机器那半的读数属于测量，而"

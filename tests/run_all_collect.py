@@ -561,18 +561,10 @@ def transcript_of(scene_path):
     return os.path.splitext(scene_path)[0] + ".transcript.txt"
 
 
-def block_scene_paths(index, module, block):
-    scene = os.path.join(scene_dir(), "%03d-%s-%s.json"
-                         % (index, scene_token(module), scene_token(block)))
+def block_scene_paths(index, module, block, token):
+    scene = os.path.join(scene_dir(), "%03d-%s-%s-%s.json"
+                         % (index, scene_token(module), scene_token(block), scene_token(token)))
     return scene, transcript_of(scene)
-
-
-def clear_block_scene(scene_path):
-    for path in (scene_path, transcript_of(scene_path)):
-        try:
-            os.remove(path)
-        except OSError:
-            pass
 
 
 OUTPUT_TAIL_LINES = 20

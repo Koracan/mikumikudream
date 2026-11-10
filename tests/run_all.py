@@ -56,7 +56,6 @@ from run_all_collect import (
     buckets_text,
     case_count,
     case_name,
-    clear_block_scene,
     cpu_count,
     declared_self_test_modules,
     declared_window_modules,
@@ -356,8 +355,7 @@ class StallWatch(object):
 
 def run_one_block(watch, slot, item, index, total, plans, sources, args, mmdm, foreign, handoff, run_token):
     name = item["module"]
-    scene_path, transcript_path = block_scene_paths(slot, name, item["block"])
-    clear_block_scene(scene_path)
+    scene_path, transcript_path = block_scene_paths(slot, name, item["block"], run_token)
     # 规划只在父进程做一次：每块重算整档划分要 0.48 s（实测），块只拿父进程规划依据的源码摘要
     argv = [sys.executable, os.path.join(HERE, "run_all.py"),
             "--mmdm", mmdm, "--pattern", args.pattern or DEFAULT_PATTERN, "--tier", args.tier,
@@ -394,12 +392,6 @@ def run_one_block(watch, slot, item, index, total, plans, sources, args, mmdm, f
                 print(line, file=sys.stderr)
         rc, captured = proc.returncode, (out or "") + (err or "")
     report = read_report(scene_path) or {}
-    stale_scene = None
-    if report and report.get("run_token") != run_token:
-        stale_scene = ("the scene on disk at %s was written by another run (its run token is %r, this"
-                       " run's is %r) => it is not this block's account, so this block handed back nothing"
-                       % (scene_path, report.get("run_token"), run_token))
-        report = {}
     stall = watch.take_note(index)
     if stall and rc == 0 and report.get("status") == "done":
         stall = None
@@ -409,7 +401,6 @@ def run_one_block(watch, slot, item, index, total, plans, sources, args, mmdm, f
             "report": report, "elapsed": time.time() - started, "pid": report.get("pid"),
             "transcript": transcript_path if os.path.isfile(transcript_path) else None,
             "transcript_tail": read_tail(transcript_path) if dead else [],
-            "stale_scene": stale_scene,
             "stalled": stall, "planned_cases": list(item["cases"]) if item["cases"] is not None else None}
 
 

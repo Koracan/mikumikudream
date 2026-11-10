@@ -3,12 +3,13 @@
 转录留在 stdout」两条是搬运事实，照旧留着；原来那条 [FAIL] 行上逐字找首行理由的用例，现在读
 kind=case 的 status/reason；块死亡那一句 stdout 命名改读读数里的 [BLOCK-DEATH] 行（同一句已被搬进去）。
 
-票 17：删了 6 条。「手写一格 load 就红」「摘掉一条用例的 elapsed 就红」是弄坏内部读法的反证（把读数的字节造坏），红记在票 17 的注入表里；「失败与它的首行理由在那一行上可 grep」与「失败用例在 stdout 上带着它的首行理由被点名」是同一件；「类的 skip 落在那个类的每条用例上」与「类的 error 落在那个类的每条用例上」与「模块级 skip 落在那个模块的每条用例上」是同一件（哪一级的记账线；模块级那条留下）；「stage 那一行在真的跑过时留着它的 elapsed」与「run / block / stage 都带着自己的 elapsed」是同一件。留下的是读数文件的契约：一行一条用例、计数闭合、块死亡的现场、两份文件逐行一致。"""
+票 17：删了 6 条。「手写一格 load 就红」「摘掉一条用例的 elapsed 就红」是弄坏内部读法的反证（把读数的字节造坏），红记在票 17 的注入表里；「失败与它的首行理由在那一行上可 grep」与「失败用例在 stdout 上带着它的首行理由被点名」是同一件；「类的 skip 落在那个类的每条用例上」与「类的 error 落在那个类的每条用例上」与「模块级 skip 落在那个模块的每条用例上」是同一件（哪一级的记账线；模块级那条留下）；「stage 那一行在真的跑过时留着它的 elapsed」与「run / block / stage 都带着自己的 elapsed」是同一件。留下的是读数文件的契约：一行一条用例、计数闭合、块死亡的现场、两份文件逐行一致。
+
+票 23：块场景文件名现在自带这一趟整跑的 run token（同名的就是同一件事），于是四条靠猜出那个路径搭现场的判据没有了对象：删掉「别的跑留下的场景不算本趟的账」（那份身份比对跟着删）、「死在写下任何东西之前的那一块不许拿到上一趟的 transcript」、「一个被人开着的落点不许弄死这一块」，以及只判 transcript 写不出去的那一条；「落点写不进去要点名」改成把整个落点目录换成一份普通文件——这样不需要知道文件名。"""
 # SELF-TEST-MODULE: tests/run_all.py -- the result file shape
 import json
 import os
 import re
-import stat
 import sys
 import unittest
 
@@ -30,13 +31,11 @@ from run_all_result_file_support import (  # noqa: E402
     block_rows,
     case_row_problems,
     case_rows,
-    consumer_modules,
     death_row_of,
     death_rows,
     header_cell_problems,
     module_rows,
     records_of,
-    scene_landing_for,
     scratch_root_for,
 )
 
@@ -62,21 +61,6 @@ RUN_ROW = re.compile(r"^\[RUN\] tier=(?P<tier>\S+) jobs=(?P<jobs>\S+) elapsed=(?
                      r"error=(?P<error>\d+) skip=(?P<skip>\d+) unknown=(?P<unknown>\d+)$")
 STAGE_ROW = re.compile(r"^\[STAGE\] name=(?P<name>\S+) ran=(?P<ran>[01]) rc=(?P<rc>\S+) "
                        r"elapsed=(?P<elapsed>\S+) command=(?P<command>.*?) why=(?P<why>.*)$")
-
-
-NO_RUN_TOKEN_CHECK = (
-    '    if report and report.get("run_token") != run_token:',
-    '    if False:      # 反证臂：不认这一趟的身份')
-
-
-RENAME_THE_SCENE_AGAIN = (
-    '    with open(path, "w", encoding="utf-8", newline="\\n") as handle:\n'
-    '        handle.write(json.dumps(payload, ensure_ascii=False))\n'
-    '        handle.flush()',
-    '    tmp = path + ".tmp"\n'
-    '    with open(tmp, "w", encoding="utf-8", newline="\\n") as handle:\n'
-    '        json.dump(payload, handle, ensure_ascii=False)\n'
-    '    os.replace(tmp, path)')
 
 
 class ResultFileContractTest(unittest.TestCase):
@@ -394,13 +378,6 @@ NORMAL_EXIT_AFTER_THE_SCENE = (
     "    import sys as _the_arm\n"
     "    _the_arm.exit(7)\n")
 
-DIES_AT_ITS_VERY_START = (
-    "def worker_main(args):\n    audit = src_read_audit.install(ROOT)\n",
-    "def worker_main(args):\n"
-    "    #   反证臂：这一块在写下任何东西之前就死。\n"
-    "    raise SystemExit(9)\n"
-    "    audit = src_read_audit.install(ROOT)\n")
-
 UNCAUGHT_AFTER_THE_SCENE = (
     "    scene.start(payload)\n",
     "    scene.start(payload)\n"
@@ -529,32 +506,6 @@ class ADeadBlockLeavesAReadableSceneTest(unittest.TestCase):
         self.assertEqual(row["transcript"], record["transcript"])
         self.assertTrue(os.path.isfile(record["transcript"]), record)
 
-    def test_a_block_that_dies_before_writing_anything_is_not_given_a_stale_scene(self):
-        repo = harness.make_repo("death-stale", {"test_aaa_green.py": harness.trivial_module(cases=1)})
-        first = harness.run(repo, "-j", "1")
-        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
-        blocks = [record for record in records_of(first) if record["kind"] == "block"]
-        self.assertEqual(len(blocks), 1, blocks)
-        stale = blocks[0]["transcript"]
-        self.assertTrue(os.path.isfile(stale), "positive control: the first run left that file: %s" % blocks)
-        with open(stale, "w", encoding="utf-8") as handle:
-            handle.write("evidence from a previous run, not from this one" + chr(10))
-        harness.patch_repo(repo, [DIES_AT_ITS_VERY_START])
-        proc = harness.run(repo, "-j", "1")
-        self.assert_the_run_is_not_green(proc)
-        body = harness.result_body(proc)
-        row = self.assert_death_row(body, "test_aaa_green")
-        self.assertEqual(row["rc"], "9", row)
-        self.assertEqual(row["transcript"], "-",
-                         "a block that died before opening its own scene may not be handed the"
-                         " transcript of the previous run: %s" % row)
-        self.assertEqual(row["died_on"], "none",
-                         "it died before it could name any case, and the previous run's scene may not"
-                         " be read as this run's: %s" % row)
-        self.assertNotIn("evidence from a previous run", body,
-                         "the previous run bytes may not leak into this run result file: %s"
-                         % body[-2000:])
-
     def test_the_death_scene_does_not_change_with_the_job_count(self):
         repo = harness.make_repo("death-parallel", {
             "test_aaa_crash.py": CRASHING_CASE,
@@ -562,131 +513,31 @@ class ADeadBlockLeavesAReadableSceneTest(unittest.TestCase):
         one = harness.run(repo, "-j", "1")
         first_body = harness.result_body(one)
         many = harness.run(repo, "-j", "2")
+        #   [BLOCK-DEATH] 那一行就在这份正文里，所以逐行比过之后不必再单独比一次那一行。
         self.assertEqual(harness.normalise(first_body), harness.normalise(harness.result_body(many)),
-                         "apart from the [BLOCK] rows and the elapsed fields, the two runs have to agree")
-        self.assertEqual(death_row_of(first_body, "test_aaa_crash"),
-                         death_row_of(harness.result_body(many), "test_aaa_crash"),
-                         "the death scene is a fact about that block, not about the job count")
-
-    def test_a_holder_that_denies_delete_does_not_kill_the_block(self):
-        module = "test_aaa_green"
-        repo = harness.make_repo("scene-held", {module + ".py": harness.trivial_module(cases=2)})
-        directory, scene_path, _transcript = scene_landing_for(repo, module)
-        with open(scene_path, "w", encoding="utf-8") as handle:
-            handle.write('{"status": "stale"}')
-        holder = open(scene_path, "rb")
-        self.addCleanup(holder.close)
-        proc = harness.run(repo, "-j", "1")
-        self.assertEqual(proc.returncode, 0,
-                         "who is holding that file is not this block's verdict: %s" % (proc.stdout + proc.stderr))
-        body = harness.result_body(proc)
-        self.assertEqual(death_rows(body), [], body[-2000:])
-        self.assertEqual(harness.account(body)["problems"], [])
-        with open(scene_path, "r", encoding="utf-8") as handle:
-            scene = json.load(handle)
-        self.assertEqual(scene["status"], "done", scene.keys())
-        self.assertEqual(scene["run"], 2, scene)
-        self.assertEqual(len(scene["cases"]), 2, scene)
-        self.assertEqual(scene["scene_problems"], [], scene)
-        self.assertEqual([name for name in os.listdir(directory) if name.endswith(".tmp")], [],
-                         "an atomic replace would have left its staging file behind")
-        harness.patch_repo(repo, [RENAME_THE_SCENE_AGAIN])
-        broken = harness.run(repo, "-j", "1")
-        self.assertNotEqual(broken.returncode, 0,
-                            "with tmp+os.replace back, a held destination has to take the whole block down: %s"
-                            % broken.stdout)
-        broken_body = harness.result_body(broken)
-        self.assertEqual(len(death_row_of(broken_body, module)), 1, broken_body[-2000:])
-        self.assertIn("WinError 5", broken_body, broken_body[-2000:])
-        self.assertIn("written by another run", broken_body, broken_body[-2000:])
-        self.assertTrue([name for name in os.listdir(directory) if name.endswith(".tmp")],
-                        "the failed replace leaves its staging file behind: %s" % os.listdir(directory))
-
-    def test_a_transcript_that_cannot_be_streamed_is_named_and_the_verdict_stands(self):
-        module = "test_aaa_green"
-        repo = harness.make_repo("scene-transcript-locked",
-                                 {module + ".py": harness.trivial_module(cases=2)})
-        _directory, _scene_path, transcript = scene_landing_for(repo, module)
-        os.makedirs(transcript, exist_ok=True)
-        proc = harness.run(repo, "-j", "1")
-        self.assertEqual(proc.returncode, 0,
-                         "a transcript nobody can stream is not this block's verdict: %s"
-                         % (proc.stdout + proc.stderr))
-        body = harness.result_body(proc)
-        self.assertEqual([row["status"] for row in harness.case_rows(body)], ["pass", "pass"], body[-2000:])
-        self.assertEqual(harness.account(body)["problems"], [])
-        self.assertEqual(death_rows(body), [], body[-2000:])
-        named = [line for line in body.splitlines() if line.startswith("[BLOCK-SCENE]")]
-        self.assertEqual(len(named), 1, "this block's scenery problem has to be named once: %s" % body[-2000:])
-        self.assertIn(module, named[0], named)
-        self.assertIn(os.path.basename(transcript), named[0], named)
-        self.assertIn("... ok", harness.module_text(body, module), body[-2000:])
-        blocks = [record for record in records_of(proc) if record["kind"] == "block"]
-        self.assertEqual(len(blocks), 1, blocks)
-        self.assertEqual(len(blocks[0]["scene_problems"]), 1, blocks[0])
-        self.assertIn(os.path.basename(transcript), blocks[0]["scene_problems"][0], blocks[0])
+                         "apart from the [BLOCK] rows and the elapsed fields, the two runs have to agree,"
+                         " the death scene included: it is a fact about that block, not about the job count")
 
     def test_a_scene_that_cannot_be_written_is_named_before_the_verdict_disappears(self):
         module = "test_aaa_green"
         repo = harness.make_repo("scene-locked", {module + ".py": harness.trivial_module(cases=2)})
-        _directory, scene_path, _transcript = scene_landing_for(repo, module)
-        os.makedirs(scene_path, exist_ok=True)
+        #   场景落点那一整个目录被一份普通文件占掉：这一趟写不进去任何场景，也写不进去任何转录。
+        landing = os.path.join(scratch_root_for(repo), os.path.basename(run_all.scene_dir()))
+        os.makedirs(os.path.dirname(landing), exist_ok=True)
+        with open(landing, "w", encoding="utf-8") as handle:
+            handle.write("not a directory\n")
         proc = harness.run(repo, "-j", "1")
         self.assertNotEqual(proc.returncode, 0, proc.stdout)
         body = harness.result_body(proc)
         row = self.assert_death_row(body, module)
         self.assertEqual(row["died_on"], "none", row)
         self.assertIn("[WARN]", row["output"], "the reason has to travel with the block: %s" % row)
-        self.assertIn(os.path.basename(scene_path), row["output"], row)
+        self.assertIn(landing, row["output"], row)
         self.assertIn("could not be written", row["output"], row)
         self.assertIn("[BLOCK-OUTPUT]", body, body[-2000:])
-        self.assertIn(os.path.basename(scene_path), harness.module_text(body, module), body[-2000:])
-
-    def test_a_scene_left_by_another_run_is_not_taken_as_this_blocks_account(self):
-        module = "test_aaa_green"
-        repo = harness.make_repo("scene-stale", {module + ".py": harness.trivial_module(cases=2)})
-        _directory, scene_path, _transcript = scene_landing_for(repo, module)
-        first = harness.run(repo, "-j", "1")
-        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
-        with open(scene_path, "r", encoding="utf-8") as handle:
-            first_scene = json.load(handle)
-        first_token = first_scene["run_token"]
-        self.assertTrue(first_token, "the first run stamped its scene: %s" % first_scene.keys())
-        os.chmod(scene_path, stat.S_IREAD)
-        self.addCleanup(os.chmod, scene_path, stat.S_IWRITE)
-        proc = harness.run(repo, "-j", "1")
-        self.assert_the_run_is_not_green(proc)
-        body = harness.result_body(proc)
-        row = self.assert_death_row(body, module)
-        self.assertEqual(row["died_on"], "none", row)
-        self.assertFalse([item for item in harness.case_rows(body) if item.get("status") == "pass"],
-                         "the previous run's account may not become this run's verdict: %s" % body[-2000:])
-        self.assertIn("unknown 1", harness.result_line(proc), harness.result_line(proc))
-        self.assertIn("passed 0", harness.result_line(proc), harness.result_line(proc))
-        named = [line for line in body.splitlines() if line.startswith("[BLOCK-SCENE]")]
-        self.assertEqual(len(named), 1, body[-2000:])
-        self.assertIn("written by another run", named[0], named)
-        self.assertIn(os.path.basename(scene_path), named[0], named)
-        with open(scene_path, "r", encoding="utf-8") as handle:
-            self.assertEqual(json.load(handle)["run_token"], first_token,
-                             "positive control: that file really was never written by this run")
-        blocks = [record for record in records_of(proc) if record["kind"] == "block"]
-        self.assertEqual(len(blocks), 1, blocks)
-        self.assertIn("written by another run", " ".join(blocks[0]["scene_problems"]), blocks[0])
-        harness.patch_repo(repo, [NO_RUN_TOKEN_CHECK])
-        broken = harness.run(repo, "-j", "1")
-        self.assertEqual(broken.returncode, 0,
-                         "without the token check this run takes the previous account as its own: %s"
-                         % (broken.stdout + broken.stderr))
-        broken_body = harness.result_body(broken)
-        self.assertEqual([item.get("status") for item in harness.case_rows(broken_body)], ["pass", "pass"],
-                         "the stale account is accepted as this run's (that is the false green): %s"
-                         % broken_body[-2000:])
-        self.assertIn("passed 2", harness.result_line(broken), harness.result_line(broken))
-        self.assertIn("unknown 0", harness.result_line(broken), harness.result_line(broken))
-        with open(scene_path, "r", encoding="utf-8") as handle:
-            self.assertEqual(json.load(handle)["run_token"], first_token,
-                             "the false green came from that stale account: it was never rewritten")
+        self.assertIn(landing, harness.module_text(body, module), body[-2000:])
+        self.assertEqual([item["status"] for item in harness.case_rows(body)], ["unknown"],
+                         "the verdict is lost with its reason named, not turned into a pass: %s" % body[-2000:])
 
     def test_a_healthy_run_leaves_no_death_row(self):
         repo = harness.make_repo("death-control", {"test_aaa_green.py": harness.trivial_module(cases=2)})
@@ -713,10 +564,13 @@ class ADeadBlockLeavesAReadableSceneTest(unittest.TestCase):
     def test_the_block_scene_lands_under_the_one_scratch_root(self):
         self.assertEqual(run_all.scene_dir(), tmp_root.tmp_dir(run_all.SCENE_DIRNAME))
         self.assertTrue(run_all.scene_dir().startswith(tmp_root.TEST_TMP + os.sep), run_all.scene_dir())
-        scene, transcript = run_all.block_scene_paths(7, "test_aaa_x", "b/2")
+        scene, transcript = run_all.block_scene_paths(7, "test_aaa_x", "b/2", "1234-abcd")
         self.assertTrue(scene.startswith(run_all.scene_dir() + os.sep), scene)
         self.assertEqual(run_all.transcript_of(scene), transcript)
         self.assertTrue(os.path.basename(scene).startswith("007-test_aaa_x-"), scene)
+        self.assertIn("1234-abcd", os.path.basename(scene),
+                      "two whole runs in one checkout may not land on one scene file: the run's own"
+                      " token is part of the name (that is the identity, not a comparison inside): %s" % scene)
         self.assertNotIn("/", os.path.basename(scene).replace("\\", "/"),
                          "a block name may not smuggle a path separator into the landing: %s" % scene)
 
@@ -815,20 +669,16 @@ def block_partition():
               TimingsAreAllInTheFileTest.test_the_run_the_blocks_and_the_stage_all_carry_their_elapsed),
 
         block("the-death-scene",
-              "块死掉留下的现场那 13 条：death-<形状> / scene-<形状> 各一棵自己的假仓库（死在某一例、"
-              "没交回清单、正常退出但没写、未捕获异常、并发两趟的同一份现场、不许删的持有者、写不进去的"
-              "现场、上一次跑留下的现场不许冒领），一条一树，与其余十块不相交。",
+              "块死掉留下的现场那 9 条：death-<形状> / scene-<形状> 各一棵自己的假仓库（死在某一例、"
+              "没交回清单、正常退出但没写、未捕获异常、并发两趟的同一份现场、落点写不进去），一条一树，"
+              "与其余十块不相交。",
               ADeadBlockLeavesAReadableSceneTest.test_a_case_it_died_in_names_the_case_the_code_and_the_transcript,
               ADeadBlockLeavesAReadableSceneTest.test_a_block_that_never_hands_back_its_case_list_is_named,
               ADeadBlockLeavesAReadableSceneTest.test_a_normal_exit_after_the_case_list_is_recorded_as_a_death,
               ADeadBlockLeavesAReadableSceneTest.test_an_uncaught_exception_keeps_its_traceback_and_the_case_list,
               ADeadBlockLeavesAReadableSceneTest.test_both_result_files_carry_the_same_death_scene,
-              ADeadBlockLeavesAReadableSceneTest.test_a_block_that_dies_before_writing_anything_is_not_given_a_stale_scene,
               ADeadBlockLeavesAReadableSceneTest.test_the_death_scene_does_not_change_with_the_job_count,
-              ADeadBlockLeavesAReadableSceneTest.test_a_holder_that_denies_delete_does_not_kill_the_block,
-              ADeadBlockLeavesAReadableSceneTest.test_a_transcript_that_cannot_be_streamed_is_named_and_the_verdict_stands,
               ADeadBlockLeavesAReadableSceneTest.test_a_scene_that_cannot_be_written_is_named_before_the_verdict_disappears,
-              ADeadBlockLeavesAReadableSceneTest.test_a_scene_left_by_another_run_is_not_taken_as_this_blocks_account,
               ADeadBlockLeavesAReadableSceneTest.test_a_healthy_run_leaves_no_death_row,
               ADeadBlockLeavesAReadableSceneTest.test_the_block_scene_lands_under_the_one_scratch_root),
 
