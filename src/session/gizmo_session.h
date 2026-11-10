@@ -213,8 +213,6 @@ struct GizmoSessionRequest {
     std::vector<GizmoOp> ops;
 };
 
-bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error);
-
 class GizmoSession {
   public:
     //   只读地问一句：这一帧算过了吗（问它不会把世界推一帧）。

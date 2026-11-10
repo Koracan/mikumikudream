@@ -27,9 +27,6 @@ enum class GizmoConstraint { Axis, Plane, View };
 //   一次点击怎么改集合：替换（清空再加）、加选（并进去）、移除（拿掉那一根）。
 enum class SelectMode { Replace, Add, Remove };
 
-bool parse_gizmo_handle(const std::string &text, GizmoHandle *out);
-bool parse_gizmo_space(const std::string &text, GizmoSpace *out);
-bool parse_gizmo_constraint(const std::string &text, GizmoConstraint *out);
 bool parse_select_mode(const std::string &text, SelectMode *out);
 const char *gizmo_handle_name(GizmoHandle handle);
 const char *gizmo_space_name(GizmoSpace space);
@@ -102,14 +99,8 @@ constexpr float kGizmoHandlePixels = 90.0f;
 constexpr float kGizmoHitTolerancePixels = 8.0f;
 
 enum class GizmoHandleMode { Translate, Rotate };
-bool parse_gizmo_handle_mode(const std::string &text, GizmoHandleMode *out);
 const char *gizmo_handle_mode_name(GizmoHandleMode mode);
-std::string gizmo_handle_mode_list();
 std::vector<GizmoHandle> gizmo_handle_mode_handles(GizmoHandleMode mode);
-
-std::string gizmo_drag_grab_syntax_text();
-
-std::string gizmo_op_syntax_text();
 
 struct GizmoHitRequest {
     Mat4 view;
