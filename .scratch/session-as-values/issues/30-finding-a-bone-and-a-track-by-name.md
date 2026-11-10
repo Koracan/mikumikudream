@@ -2,7 +2,7 @@
 
 **What to build:** 写门里“骨名→骨号”与“轨名→轨”两次线性查找换成一次按键的寻址；容器选型必须由**本仓自己的数据形状**上的实测决定，不许因为“某个语言的实现理论上更快”就自造一个字典。
 
-**Blocked by:** 29
+**Blocked by:** 27（票 29 已并入本票）
 
 **Status:** resolved
 
@@ -71,6 +71,9 @@
 | (c') `unordered_map<string_view>` | 2.3 / 2.5 µs | 16.1 / 19.4 ns |
 | (d) 手写桶数组（连续条目 + 桶内拉链） | 1.3 / 1.4 µs | 11.2 / 13.5 ns |
 
+微基准没有落成 `benchmarks/` 的一条：它量的是解析资产时建一次的表，长期没有第二个人会盯它；这条改动
+长期要看的读数就是端到端那条尺子（已经在 `benchmarks/` 里登记过）。
+
 端到端：同一把尺子 `benchmarks/the_single_key_write_cost.py` 的 tracks-N 三档，80 样本/臂，
 四种构建交替跑（每档 3-4 次取中位），同一台机、同一份 miku.pmx：
 
@@ -82,8 +85,10 @@
 | (d) | 23.40 µs | 27.30 µs | 50.70 µs | 27.30 µs |
 
 最终构建上的官方一跑（40 样本/臂；被量的 `build/mmdm_gui.exe` 的 sha 在读数文件头里）：
-tracks-1 20.8 µs、tracks-10 23.8 µs、tracks-83 47.7 µs，`ratio.tracks_83_over_1 = 2.25`
-（做之前同一条读数 2.47）。
+tracks-1 20.6 µs、tracks-10 25.5 µs、tracks-83 46.6 µs（冷/暖取小），
+`ratio.tracks_83_over_1 = 2.262`。做之前同一条读数：tracks-1 21.8、tracks-83 53.9、2.47。
+上面那张 A/B 表在基线 fd315455 上量；收尾 rebase 到 67adde76（两次之间主干动的是画面那一族，
+不碰写门），官方一跑在两次基线上是同一档（tracks-83 47.7 → 46.6，比值 2.25 → 2.26）。
 
 ### 三，采纳 (c)
 
@@ -125,7 +130,13 @@ tracks-1 20.8 µs、tracks-10 23.8 µs、tracks-83 47.7 µs，`ratio.tracks_83_o
 
 改回 → 绿：`Ran 5 tests in 0.092s` / `OK`。
 
-### 六，留给票 29 的
+### 六，收货
+
+`mise run build`、`mise run test --tier fast`（1493 passed / 0 failed，提交 c9c83518，收尾 rebase 到
+d6157823 之后重跑）、`mise run test --tier self-test`（402 passed）、`mise run lint` 全绿。提交一行：
+`core: a bone's name answers with its own number from a table the asset builds once`。
+
+### 七，留给票 29 的
 
 斜率已经从 31 µs 降到 25 µs；剩下的 25 µs 几乎全是 `MotionSampler::sample()` 为了一根骨把 83 条轨
 每条都算一遍。一次临时构建里把那一趟关掉（已还原），tracks-83 的斜率从约 25 µs 掉到约 0 —— 名字表
