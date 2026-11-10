@@ -95,6 +95,14 @@ struct DerivedStore {
                 edit_version = version;
         }
     };
+    //   一份模型的产物证据与它是按哪一份值编出来的：编辑数据的身份、编它的是哪一份会话（模型名来自那一次
+    //   会话解析过的资产），一格一对。
+    struct ProductEvidenceSlot {
+        Identity edit_version;
+        long long session = 0;
+        EditProductEvidence evidence;
+        bool holds = false;
+    };
     //   算过的帧，按帧号索引；每一条带着它是在哪个身份下算出来的。
     mutable FrameCache frames;
     //   每一帧上一次真算出来时的记名（身份、姿态水印），按帧号：一条答案与它的键永远在同一处。
@@ -108,6 +116,8 @@ struct DerivedStore {
     //   装配出来的那一份：常驻的缓冲与资产几何。它不是一次问答的答案，而是一份资源：按模型的号（一份工程自己的）
     //   索引，于是换一份工程时要由换人那一处清掉它。
     mutable ViewportAssembly assembly;
+    //   每一份模型的产物证据，按下标一格：键是编辑数据的身份、那一份会话与这个下标。
+    mutable std::vector<ProductEvidenceSlot> product_evidence;
     //   世界：一份。
     mutable WorldResource world;
     //   世界那一笔账与这一次查询的诊断读数。
@@ -120,6 +130,11 @@ struct DerivedStore {
     //   帧缓存问了几次、答了几次：这两格跨文档累计，命中率是它们除出来的。
     mutable long long frames_asked = 0;
     mutable long long frames_answered = 0;
+
+    const EditProductEvidence *the_product_evidence_for(std::size_t model, const Identity &edit_version,
+                                                        long long session) const;
+    void note_the_product_evidence(std::size_t model, const Identity &edit_version, long long session,
+                                   EditProductEvidence evidence) const;
 
     bool the_state_still_answers(const AppStateStamp &now) const;
     void hold_the_state(const AppStateStamp &now, AppState snapshot) const;

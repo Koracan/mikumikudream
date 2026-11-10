@@ -56,15 +56,7 @@ struct AppPictureInHand {
 //   读数只有这一处：一个会话一格，算子可以借，不许自持。每一格都记得自己是按哪一份值算出来的 ——
 //   键不是"刚才用过没有"，而是那份值自己的身份：值不动，格子照旧答；值一动，格子自己就不是答案了。
 struct SessionCache {
-    struct ProductEvidenceSlot {
-        Identity edit_version;
-        EditProductEvidence evidence;
-        bool holds = false;
-    };
-
     AppPictureInHand picture;
-    //   每一份模型的产物证据与它是对哪一份编辑数据编出来的（一格一对）。
-    std::vector<ProductEvidenceSlot> product_evidence;
     //   相机摘要：这一对（宽高比、矩阵）交过的那一枚。
     bool camera_digest_valid = false;
     float camera_digest_aspect = 0.0f;
@@ -110,21 +102,6 @@ struct SessionCache {
         fresh.graph = std::move(graph);
         fresh.holds = true;
         parsed_graphs.push_back(std::move(fresh));
-    }
-
-    const EditProductEvidence *the_product_evidence_for(std::size_t model, const Identity &edit_version) const {
-        if (model >= product_evidence.size())
-            return nullptr;
-        const ProductEvidenceSlot &held = product_evidence[model];
-        return held.holds && held.edit_version == edit_version ? &held.evidence : nullptr;
-    }
-
-    void note_the_product_evidence(std::size_t model, const Identity &edit_version, EditProductEvidence evidence) {
-        if (product_evidence.size() <= model)
-            product_evidence.resize(model + 1);
-        product_evidence[model].edit_version = edit_version;
-        product_evidence[model].evidence = std::move(evidence);
-        product_evidence[model].holds = true;
     }
 
     const std::string *the_camera_digest_for(float aspect, const CameraViewProjection &matrices) const {

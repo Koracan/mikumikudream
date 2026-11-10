@@ -28,6 +28,24 @@ const char *derived_kind_name(DerivedKind kind) {
     return "unknown";
 }
 
+const EditProductEvidence *DerivedStore::the_product_evidence_for(std::size_t model, const Identity &edit_version,
+                                                                  long long session) const {
+    if (model >= product_evidence.size())
+        return nullptr;
+    const ProductEvidenceSlot &held = product_evidence[model];
+    return held.holds && held.edit_version == edit_version && held.session == session ? &held.evidence : nullptr;
+}
+
+void DerivedStore::note_the_product_evidence(std::size_t model, const Identity &edit_version, long long session,
+                                             EditProductEvidence evidence) const {
+    if (product_evidence.size() <= model)
+        product_evidence.resize(model + 1);
+    product_evidence[model].edit_version = edit_version;
+    product_evidence[model].session = session;
+    product_evidence[model].evidence = std::move(evidence);
+    product_evidence[model].holds = true;
+}
+
 bool DerivedStore::the_state_still_answers(const AppStateStamp &now) const {
     return state.holds && state.stamp.the_same_version(now);
 }
@@ -106,7 +124,7 @@ std::size_t bytes_of(const DerivedStore::StateSnapshot &snapshot) {
     return snapshot.holds ? bytes_of(snapshot.value) + bytes_of(snapshot.stamp) : 0;
 }
 
-std::size_t bytes_of(const SessionCache::ProductEvidenceSlot &slot) { return slot.holds ? bytes_of(slot.evidence) : 0; }
+std::size_t bytes_of(const DerivedStore::ProductEvidenceSlot &slot) { return slot.holds ? bytes_of(slot.evidence) : 0; }
 
 std::size_t bytes_of(const SessionCache::ParsedGraphSlot &slot) { return slot.holds ? bytes_of(slot.graph) : 0; }
 
@@ -135,7 +153,7 @@ long long DerivedStore::held_of(DerivedKind kind) const {
             row_model_measured_at = -1;
             row_model_bytes = 0;
         }
-        for (const SessionCache::ProductEvidenceSlot &slot : readings.product_evidence)
+        for (const ProductEvidenceSlot &slot : product_evidence)
             total += static_cast<long long>(bytes_of(slot));
         total += readings.camera_digest_valid ? static_cast<long long>(readings.camera_digest_value.size()) : 0;
         return total;
@@ -205,7 +223,7 @@ long long DerivedStore::evict_one(DerivedKind kind) const {
     case DerivedKind::row_model_and_digests: {
         const long long before = held_of(kind);
         row_model = RowModelSlot{};
-        readings.product_evidence.clear();
+        product_evidence.clear();
         readings.camera_digest_valid = false;
         readings.camera_digest_value.clear();
         row_model_measured_at = -1;
