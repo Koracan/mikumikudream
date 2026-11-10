@@ -1165,6 +1165,10 @@ TimelineFrameSample TimelineSession::go_to(FrameIndex frame, WorldStartPoint wor
             derived_.world_ledger.substeps = 0;
             cache_hits_++;
             derived_.frames.note_the_models_it_answered(*found, beat);
+            //   走到这一帧也算"到过这一帧"：记名记的是这一帧到过、带着哪一份状态，命中与重算都是到过，
+            //   于是那一格不随这条缓存被预算丢掉而缺一条（缺了会让"从没算过"与"算过"答成同一句）。
+            note_the_frame_as_reached(frame, found->state.identity, found->state.pose_sha256,
+                                      found->state.physics_advanced);
             log_.push_back("[INFO] timeline: frame=" + std::to_string(frame) + " cache=hit key=" + std::to_string(key) +
                            " (it records the data of frame " + std::to_string(found->state.frame) +
                            ") the world was not woken (no substep was taken)" +
