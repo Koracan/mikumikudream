@@ -55,6 +55,7 @@ std::shared_ptr<const ModelAsset> ParsedAssetCache::asset_for(const AssetKey &ke
 std::size_t asset_bytes(const ModelAsset &asset) {
     std::size_t total = asset.source_bytes.size();
     total += asset.skeleton.bones.size() * sizeof(Bone);
+    total += asset.skeleton.names.bytes();
     total += asset.vertices.size() * sizeof(Vertex);
     total += asset.indices.size() * sizeof(std::uint32_t);
     total += asset.additional_uvs.size() * sizeof(Vec4);

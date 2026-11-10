@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace mmdm {
@@ -65,10 +66,37 @@ struct Bone {
     Vec3 local_x_axis, local_z_axis;
 };
 
+//   The names a skeleton's bones answer to, so one name costs one probe instead of a walk. A model file
+//   builds it once and nothing changes the bones afterwards; a skeleton nobody built it for is still
+//   answered, by the walk this replaces.
+class BoneNames {
+  public:
+    void build(const std::vector<Bone> &bones) {
+        by_name_.reserve(bones.size());
+        for (std::size_t i = 0; i < bones.size(); i++)
+            by_name_.emplace(bones[i].name, static_cast<BoneIndex>(i));
+    }
+    bool built() const { return !by_name_.empty(); }
+    //   One entry is a name, its bone, and the two pointers a hash map's node keeps to be found again.
+    std::size_t bytes() const {
+        return by_name_.size() * (sizeof(std::string) + sizeof(BoneIndex) + 2 * sizeof(void *));
+    }
+    BoneIndex find(const std::string &name) const {
+        const auto found = by_name_.find(name);
+        return found == by_name_.end() ? -1 : found->second;
+    }
+
+  private:
+    std::unordered_map<std::string, BoneIndex> by_name_;
+};
+
 struct DeformSkeleton {
     std::vector<Bone> bones;
+    BoneNames names;
 
     BoneIndex find(const std::string &name) const {
+        if (names.built())
+            return names.find(name);
         for (std::size_t i = 0; i < bones.size(); i++) {
             if (bones[i].name == name)
                 return static_cast<BoneIndex>(i);

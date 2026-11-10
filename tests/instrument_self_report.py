@@ -67,6 +67,7 @@ TAG_BONEKEY = "BONEKEY"
 TAG_KEYEDGE = "KEYEDGE"
 TAG_VALUEDOOR = "VALUEDOOR"
 TAG_CTRLDROP = "CTRLDROP"
+TAG_BONENAMES = "BONENAMES"
 
 VISIBILITY_TOKENS = ("visible", "internal")
 WHEN_TOKENS = ("Always", "WhenEvidenceIsNamed", "WhenAppearanceIsNamed",
@@ -85,11 +86,12 @@ COUNT_CELLS = ("version", "lines", "declarations", "params", "impl", "fk", "writ
                "session_before", "session_after",
                "size", "mismatches", "rehashed", "old_mismatches",
                "keys", "hashed", "copied", "made", "removed", "probes", "order_mismatches", "near_mismatches",
-              "tracks", "at_records", "bone_tracks", "had_track", "has_track", "keys_before")
+              "tracks", "at_records", "bone_tracks", "had_track", "has_track", "keys_before",
+              "bones", "wrong", "walked_wrong")
 FLAG_CELLS = ("required", "ok",
               "advanced", "same_frame", "edit_unchanged", "on_cursor",
               "watch_is_the_picture", "scope_one_call", "refusal_agrees",
-              "recovered", "unchanged")
+              "recovered", "unchanged", "absent", "absent_walked")
 ONE_OF_CELLS = {"visibility": VISIBILITY_TOKENS, "when": WHEN_TOKENS, "kind": KIND_TOKENS}
 ROW_CELLS = {
     TAG_INSTRUMENT: ("version", "lines"),
@@ -128,6 +130,7 @@ ROW_CELLS = {
     TAG_VALUEDOOR: ("case", "mismatches", "identity", "again_identity"),
     TAG_CTRLDROP: ("case", "identity", "old_identity", "again_identity", "unchanged", "tracks", "bone_tracks",
                    "names", "had_track", "has_track", "keys_before", "problem"),
+    TAG_BONENAMES: ("case", "bones", "wrong", "walked_wrong", "absent", "absent_walked"),
 }
 
 
@@ -294,6 +297,9 @@ class Reading(object):
 
     def ctrldrops(self):
         return self.rows(TAG_CTRLDROP)
+
+    def bonenames(self):
+        return self.rows(TAG_BONENAMES)
 
     def params(self, operator=None):
         rows = self.rows(TAG_PARAM)
