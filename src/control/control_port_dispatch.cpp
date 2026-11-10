@@ -1,5 +1,6 @@
 #include "control/control_port.h"
 #include "core/env.h"
+#include "core/stop_request.h"
 
 #include "cli/embedded_python.h"
 #include "control/control_port_declaration.h"
@@ -35,8 +36,8 @@ namespace mmdm {
 
 using namespace mmdm::control_port_detail;
 
-// 解释器中断必须由端口线程发：宿主那条线程此刻可能正卡在一条不合作的长活里。取消不走这一条：它是一次按名调用，
-// 而口的作用域、深度与监听者都只属于宿主那条线程，于是这里只把这一笔取消记下来，宿主下一拍取走。
+// 打断与"请它停"都必须由端口线程发：宿主那条线程此刻可能正卡在一条不合作的长活里。答案那一半不走这一条——口的作用域、
+// 深度与监听者都只属于宿主那条线程，于是取消欠宿主一拍。
 
 ClearedWork ControlPort::Impl::clear_the_running_one_and_the_queue(ScriptKiller killer) {
     ClearedWork work;
@@ -55,6 +56,8 @@ ClearedWork ControlPort::Impl::clear_the_running_one_and_the_queue(ScriptKiller 
 
     work.interrupted = work.victim.active && script_running.load();
     if (work.victim.active) {
+        //  正在跑的那一段读这一格收场（解释器循环读 CPython 那条中断，等一个可判事件的那几处读这一格）。
+        mmdm::ask_the_running_call_to_stop();
         {
             std::lock_guard<std::mutex> lock(mutex);
             a_cancel_is_owed = true;
@@ -169,6 +172,8 @@ void ControlPort::Impl::run_the_code_request(const PendingRequest &item) {
         std::lock_guard<std::mutex> lock(mutex);
         killed_by = ScriptKiller::Nobody;
     }
+    //  没人按过的请停旗子不许落在这一条执行上。
+    mmdm::forget_the_stop_request();
     mmdm::ScriptReport report;
     {
         //  这一次请求就是一个最外层作用域：里面那几条算子都不自己开火，这一段跑完才收敛一次。
