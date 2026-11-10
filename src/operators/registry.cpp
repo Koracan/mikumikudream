@@ -655,7 +655,7 @@ CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &par
     out.the_edits.clear();
     finish_the_answer(name, out);
     //  写下了编辑数据的那一条调用在这里告诉会话它做了什么：这一句排在落下之后，于是它记下的那一份状态
-    //  是这一笔之后的那一份；排在实现体里就会在手势收之前问，读到的是这一笔之前的那一份。
+    //  是这一笔之后的那一份；排在实现体里就会在作用域收之前问，读到的是这一笔之前的那一份。
     if (it_wrote_the_edit)
         context.session.note_what_this_call_did(name, out);
     //  文本那一格是答案的一个读者：谁读文本谁生成它，口不替不读的人付那几字节。

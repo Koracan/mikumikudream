@@ -136,7 +136,7 @@ EditOutcome apply_bone_key_curve(WritingContext &ctx, const BoneKeyCurveEdit &ed
         return refuse(op + ": channel " + channel + " of bone '" + edit.bone + "' frame " +
                       std::to_string(static_cast<long long>(edit.frame)) +
                       " already carries exactly these four numbers (" + curve_text(edit.curve) +
-                      "): a curve write that changes nothing is refused whole -- it is not one gesture, so nothing"
+                      "): a curve write that changes nothing is refused whole -- it is no step of its own, so nothing"
                       " was written and the undo stack did not grow");
     }
 

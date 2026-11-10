@@ -193,7 +193,7 @@ GizmoOpResult GizmoSession::run_keypose_op(GizmoGesture &gesture, const GizmoOp 
     //   一次回车一条事务：组里每根骨各写一个键，撤销栈上只落一条（口在这一次调用两头开合的就是那条事务）。
     EditOutcome combined;
     bool first = true;
-    //   一条事务里骨键与形态键都落下去：一条手势 = 一条撤销项，两个都写进去。
+    //   一条事务里骨键与形态键都落下去：一次调用 = 一条撤销项，两个都写进去。
     const auto fold = [&combined, &first](const EditOutcome &outcome) {
         if (first) {
             combined = outcome;
