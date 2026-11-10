@@ -8,7 +8,7 @@
 #include "core/physics_profile.h"
 #include "core/pose_set.h"
 #include "core/model_asset.h"
-#include "eval/gesture_override.h"
+#include "core/gesture_override.h"
 #include "eval/ik_apply.h"
 #include "eval/skeleton_evaluator.h"
 #include "session/asset_cache.h"

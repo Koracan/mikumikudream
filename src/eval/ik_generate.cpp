@@ -2,7 +2,7 @@
 
 #include "eval/ik_constraint_graph.h"
 #include "eval/ik_pose.h"
-#include "eval/math.h"
+#include "core/math.h"
 #include "mmd/names.h"
 
 #include <algorithm>

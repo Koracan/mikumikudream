@@ -1,7 +1,7 @@
 #include "session/gizmo.h"
 #include "core/env.h"
 
-#include "eval/camera.h"
+#include "core/camera.h"
 #include "io/json_writer.h"
 #include "report/digest.h"
 

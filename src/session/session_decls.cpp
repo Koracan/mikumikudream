@@ -7,7 +7,7 @@
 #include "eval/pose_components.h"
 #include "session/app_session.h"
 #include "session/content_digest.h"
-#include "session/editor_camera.h"
+#include "core/editor_camera.h"
 #include "operators/registry.h"
 #include "session/session_state.h"
 

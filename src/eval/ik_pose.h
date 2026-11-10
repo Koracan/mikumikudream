@@ -2,7 +2,7 @@
 
 #include "core/model_asset.h"
 #include "eval/internal_ik.h"
-#include "eval/math.h"
+#include "core/math.h"
 #include "eval/skeleton_evaluator.h"
 
 #include <string>

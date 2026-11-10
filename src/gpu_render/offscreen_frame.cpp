@@ -1,7 +1,7 @@
 #include "gpu_render/offscreen_frame.h"
 #include "core/env.h"
 
-#include "cpu_render/display_options.h"
+#include "core/display_options.h"
 #include "cpu_render/raster.h"
 #include "cpu_render/vertex_format.h"
 #include "gpu_render/render_core.h"

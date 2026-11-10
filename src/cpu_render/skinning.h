@@ -1,7 +1,7 @@
 #pragma once
 
 #include "cpu_render/vertex_format.h"
-#include "eval/math.h"
+#include "core/math.h"
 
 #include <cstddef>
 #include <vector>

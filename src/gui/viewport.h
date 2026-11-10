@@ -1,9 +1,9 @@
 #pragma once
 
-#include "cpu_render/display_options.h"
+#include "core/display_options.h"
 #include "gui/keymap.h"
 #include "session/app_session.h"
-#include "session/editor_camera.h"
+#include "core/editor_camera.h"
 #include "session/gizmo_session.h"
 #include "gpu_render/render_core.h"
 #include "gpu_render/viewport_rhi.h"

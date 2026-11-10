@@ -1,6 +1,6 @@
-#include "session/editor_camera.h"
+#include "core/editor_camera.h"
 
-#include "session/view_orbit.h"
+#include "core/view_orbit.h"
 
 #include <cmath>
 

@@ -1,7 +1,7 @@
 #include "session/scene_camera.h"
 
 #include "eval/motion_sampler.h"
-#include "session/view_orbit.h"
+#include "core/view_orbit.h"
 #include "report/digest.h"
 #include "session/bone_overlay.h"
 

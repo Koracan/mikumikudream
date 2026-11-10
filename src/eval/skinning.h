@@ -2,7 +2,7 @@
 
 #include "core/model_asset.h"
 #include "cpu_render/skinning.h"
-#include "eval/math.h"
+#include "core/math.h"
 
 #include <cstddef>
 #include <cstdint>

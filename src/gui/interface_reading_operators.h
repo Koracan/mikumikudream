@@ -1,6 +1,6 @@
 #pragma once
 
-#include "cpu_render/display_options.h"
+#include "core/display_options.h"
 
 #include <string>
 #include <vector>

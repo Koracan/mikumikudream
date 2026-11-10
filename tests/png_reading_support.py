@@ -14,7 +14,7 @@ ROOT = os.path.dirname(HERE)
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 CLI_ENV = "MMDM_CLI_EXE"
 
-# 显示声明那一份背景色（cpu_render/display_options.h；以画面上量得到的为准）。
+# 显示声明那一份背景色（core/display_options.h；以画面上量得到的为准）。
 BACKGROUND = (63, 63, 63)
 
 # 两条臂共用的那份样机与帧：模型自带的那条动作没有相机关键帧，于是两个臂用的是同一台缺省相机。

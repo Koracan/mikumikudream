@@ -1,6 +1,6 @@
 #pragma once
 
-#include "eval/camera.h"
+#include "core/camera.h"
 
 #include <string>
 #include <vector>
