@@ -28,7 +28,7 @@ constexpr float kFoldReplayAngleTolerance = 1.0e-4f;
 
 //   折叠的探针：一份值加一个只接写吧台的壳。写进来的值落在它自己这一份上，于是"先写一笔
 //   再看这一帧是什么姿态"问的是真的那一份值，而真会话一个字节都没动，撤销栈也没动。
-class ProbeSession : public Session {
+class ProbeSession : public Session, public LandTheEdit {
   public:
     explicit ProbeSession(EditData start) : value_(std::move(start)) {}
 
@@ -353,16 +353,17 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
             ctx.read.edit = &probe.value();
             ctx.read.assets = model_assets_of(probe.value(), assets_);
             ctx.read.active_model = index;
-            const IkSwitchEditOutcome off = set_ik_switch(ctx, name, concession.off_frame, false);
+            IkSwitchEditOutcome off = set_ik_switch(ctx, name, concession.off_frame, false);
             if (!off.ok) {
                 return fail("collapse_controllers: the fold would have to switch the model's own IK " +
                             ik_bone_label(skeleton, ik_bone) + " OFF at frame " +
                             std::to_string(static_cast<int>(concession.off_frame)) +
                             " and the one write point refuses it: " + off.message + " - nothing was written");
             }
+            off.the_edit.land(probe);
             switches.push_back(IntendedIkSwitch{name, concession.off_frame, false});
             if (concession.restore_frame <= max_frame) {
-                const IkSwitchEditOutcome back =
+                IkSwitchEditOutcome back =
                     set_ik_switch(ctx, name, concession.restore_frame, concession.restore_enabled);
                 if (!back.ok) {
                     return fail("collapse_controllers: the fold would have to put the model's own IK " +
@@ -370,6 +371,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
                                 std::to_string(static_cast<int>(concession.restore_frame)) +
                                 " and the one write point refuses it: " + back.message + " - nothing was written");
                 }
+                back.the_edit.land(probe);
                 switches.push_back(IntendedIkSwitch{name, concession.restore_frame, concession.restore_enabled});
             } else {
                 log_.push_back("[INFO] timeline: collapse: frame " +
@@ -492,7 +494,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
                 edit.translation = write.translation;
                 edit.has_rotation = true;
                 edit.rotation = write.rotation;
-                const mmdm::EditOutcome dry = apply_bone_key_edit(ctx, BoneKeyEditKind::Set, edit);
+                mmdm::EditOutcome dry = apply_bone_key_edit(ctx, BoneKeyEditKind::Set, edit);
                 if (!dry.ok) {
                     return fail("collapse_controllers: the fold would have to write a key on " +
                                 ik_bone_label(skeleton, static_cast<BoneIndex>(bone)) + " at frame " +
@@ -500,6 +502,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
                                 " and the one write point refuses it: " + dry.message +
                                 " NOTHING was written (no half fold: bone keys and controller keys go together)");
                 }
+                dry.the_edit.land(probe);
                 writes.push_back(write);
                 written_bones.insert(skeleton.bones[bone].name);
                 any_here = true;
@@ -591,12 +594,13 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
         ctx.read.edit = &edit_;
         ctx.read.assets = model_assets_of(edit_, assets_);
         ctx.read.active_model = index;
-        const IkSwitchEditOutcome outcome = set_ik_switch(ctx, write.bone, write.frame, write.enabled);
+        IkSwitchEditOutcome outcome = set_ik_switch(ctx, write.bone, write.frame, write.enabled);
         if (!outcome.ok) {
             return fail("collapse_controllers: the IK switch of '" + write.bone + "' at frame " +
                         std::to_string(static_cast<int>(write.frame)) + " could not be written (" + outcome.message +
                         "); the ones already written stay in the data, and this transaction's deltas say which");
         }
+        outcome.the_edit.land(*this);
         if (outcome.changed)
             ik_switches++;
     }

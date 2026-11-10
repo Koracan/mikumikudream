@@ -156,7 +156,7 @@ EditOutcome apply_bone_key_curve(WritingContext &ctx, const BoneKeyCurveEdit &ed
     EditData next = write_a_bone_key(*ctx.read.edit, write, &out.delta, &removed, &problem);
     if (!problem.empty())
         return refuse(op + ": " + problem);
-    ctx.session.take_the_edit(std::move(next), out.delta);
+    out.the_edit.hand_over(std::move(next), out.delta);
     out.delta.bone.track_created = false;
     out.delta.bone.had_key = true;
     out.delta.bone.has_key = true;

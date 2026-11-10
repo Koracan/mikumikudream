@@ -118,12 +118,6 @@ std::string text_float(float value) {
     return buffer;
 }
 
-//   这一条借了会话写回编辑数据：它自己不落账，由会话记下这一次调用做了什么（一次调用一行账的唯一判词
-//   在窗口那一处调用点上数它）。
-void note_the_call(WritingContext &ctx, const std::string &command, const OperatorResult &answer) {
-    ctx.session.note_what_this_call_did(command, answer);
-}
-
 OperatorResult run_motion_edit_invoke_here(BoneKeyEditKind kind, const Params &params, WritingContext &ctx) {
     OperatorResult result;
     const std::string op = bone_key_edit_operator_name(kind);
@@ -140,9 +134,10 @@ OperatorResult run_motion_edit_invoke_here(BoneKeyEditKind kind, const Params &p
     edit.has_rotation = request.has_rotation;
     edit.rotation = request.rotation;
 
-    const EditOutcome outcome = apply_bone_key_edit(ctx, kind, edit);
+    EditOutcome outcome = apply_bone_key_edit(ctx, kind, edit);
     if (!outcome.ok)
         return fail(outcome.message);
+    outcome.the_edit.take_all_into(result.the_edits);
     if (!outcome.changed) {
         result.log.push_back(
             log_line(LogLevel::Warn, op + ".unchanged: bone '" + edit.bone + "' frame " + std::to_string(edit.frame) +
@@ -173,9 +168,7 @@ OperatorResult run_motion_edit_invoke_here(BoneKeyEditKind kind, const Params &p
 }
 
 OperatorResult run_motion_edit_invoke(BoneKeyEditKind kind, const Params &params, WritingContext &ctx) {
-    const OperatorResult answer = run_motion_edit_invoke_here(kind, params, ctx);
-    note_the_call(ctx, bone_key_edit_operator_name(kind), answer);
-    return answer;
+    return run_motion_edit_invoke_here(kind, params, ctx);
 }
 
 OperatorResult run_motion_restore_invoke_here(const Params &params, WritingContext &ctx) {
@@ -206,9 +199,10 @@ OperatorResult run_motion_restore_invoke_here(const Params &params, WritingConte
                     "operator refuses instead of guessing which of the two is meant -- nothing was written");
     }
 
-    const EditOutcome outcome = apply_bone_key_restore(ctx, *ctx.read.restore);
+    EditOutcome outcome = apply_bone_key_restore(ctx, *ctx.read.restore);
     if (!outcome.ok)
         return fail(outcome.message);
+    outcome.the_edit.take_all_into(result.the_edits);
     if (!outcome.changed) {
         result.log.push_back(
             log_line(LogLevel::Warn, op + ".unchanged: bone '" + ctx.read.restore->bone + "' frame " +
@@ -230,9 +224,7 @@ OperatorResult run_motion_restore_invoke_here(const Params &params, WritingConte
 }
 
 OperatorResult run_motion_restore_invoke(const Params &params, WritingContext &ctx) {
-    const OperatorResult answer = run_motion_restore_invoke_here(params, ctx);
-    note_the_call(ctx, kMotionRestoreRecordOperatorName, answer);
-    return answer;
+    return run_motion_restore_invoke_here(params, ctx);
 }
 
 }
@@ -329,9 +321,10 @@ OperatorResult run_morph_set_invoke(const Params &params, WritingContext &ctx) {
     if (!parse_morph_set_request(params, &edit, error))
         return fail(error);
     edit.model = ctx.read.active_model;
-    const EditOutcome outcome = apply_morph_key_edit(ctx, edit);
+    EditOutcome outcome = apply_morph_key_edit(ctx, edit);
     if (!outcome.ok)
         return fail(outcome.message);
+    outcome.the_edit.take_all_into(result.the_edits);
     if (!outcome.changed) {
         result.log.push_back(log_line(LogLevel::Warn, op + ".unchanged: morph '" + edit.morph + "' frame " +
                                                           std::to_string(edit.frame) +
@@ -346,7 +339,6 @@ OperatorResult run_morph_set_invoke(const Params &params, WritingContext &ctx) {
     if (!outcome.note.empty())
         result.log.push_back(log_line(LogLevel::Info, outcome.note));
     result.log.push_back(log_line(LogLevel::Ok, op + " (interactive entry)"));
-    note_the_call(ctx, op, result);
     return result;
 }
 
@@ -377,9 +369,10 @@ OperatorResult run_morph_restore_invoke(const Params &params, WritingContext &ct
                     ". The two are meant to be the same fact (the flags are there to NAME the restore), so this"
                     " operator refuses instead of guessing which of the two is meant -- nothing was written");
     }
-    const EditOutcome outcome = apply_morph_key_restore(ctx, *ctx.read.morph_restore);
+    EditOutcome outcome = apply_morph_key_restore(ctx, *ctx.read.morph_restore);
     if (!outcome.ok)
         return fail(outcome.message);
+    outcome.the_edit.take_all_into(result.the_edits);
     if (!outcome.changed) {
         result.log.push_back(log_line(LogLevel::Warn, op + ".unchanged: morph '" + ctx.read.morph_restore->morph +
                                                           "' frame=" + std::to_string(ctx.read.morph_restore->frame) +
@@ -395,7 +388,6 @@ OperatorResult run_morph_restore_invoke(const Params &params, WritingContext &ct
     if (!outcome.note.empty())
         result.log.push_back(log_line(LogLevel::Info, outcome.note));
     result.log.push_back(log_line(LogLevel::Ok, op + " (interactive entry)"));
-    note_the_call(ctx, op, result);
     return result;
 }
 

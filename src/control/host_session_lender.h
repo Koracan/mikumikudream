@@ -29,6 +29,8 @@ class HostSessionLender final : public mmdm::SessionLender {
     HostView *the_view() const { return view_; }
 
     mmdm::WritingContext &borrow_writing_context(const std::string &operator_name) override;
+    //  这一份绑定写下的编辑数据落在会话手里：给的就是它，不在这里另造一个。
+    mmdm::LandTheEdit &the_landing_pad() override { return session_; }
 
   private:
     mmdm::session::AppSession &session_;

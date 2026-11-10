@@ -1,5 +1,9 @@
 #pragma once
 
+#include "core/edit_data.h"
+#include "core/edit_delta.h"
+#include "operators/the_edit.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -230,6 +234,9 @@ struct OperatorResult {
     //  这一次调用在会话上留下的那几格（自己写下的话、点过的路径、挪过的相机、写回的那一笔）：造答案的那一处
     //  把会话动作交出来的那一份挂在这里，读者不必再回去翻会话。没有记录的动作（纯读数）这里是空的。
     std::shared_ptr<const session::AppOutcome> record;
+    //  这一次写下来的那一串编辑：造它的那一处把它们交出来，由口按顺序交给落地点。没有写编辑数据的调用这里
+    //  是空的（一份都不写）。
+    TheEdits the_edits;
 
     void refuse(const std::string &why);
 };
@@ -237,6 +244,7 @@ struct OperatorResult {
 struct ReadingContext;
 struct WritingContext;
 struct Session;
+class LandTheEdit;
 class OperatorDoor;
 
 //  借条的出借方：一次调用从这里借一张借条（口只认这一格）。借出去的那一份只在这一次调用里成立。
@@ -247,6 +255,9 @@ class SessionLender {
     //  借条只能从会话借出来：借出那一方手上才有构造它的那一格，于是这一条一定带着会话。它借的是可写的那一份
     //  ——不写输入的调用由注册处只把只读的那一半交给实现，与这一格借出什么无关。
     virtual WritingContext &borrow_writing_context(const std::string &operator_name) = 0;
+
+    //  这一份绑定写下的编辑数据落在哪儿：由持有会话的那一方给，借出的这一方不自己造一个。
+    virtual LandTheEdit &the_landing_pad() = 0;
 
     //  借出去那一份 context 的前台名（"谁在问"那一格）。默认由借出的那一方自己定；控制台借外层
     //  那一份跑一段代码时临时改成"console"，跑完恢复 —— 只有那一段代码用得上这两格。
@@ -465,7 +476,7 @@ class OperatorDoor {
 
     //  一次调用只有一条路：借了会话的那一条（借条只能从会话借出来，于是它一定在）。
     CallStatus call(const std::string &name, const Params &params, OperatorResult &out, WritingContext &context,
-                    std::string *problem = nullptr);
+                    LandTheEdit &landing, std::string *problem = nullptr);
 
   private:
     OperatorDoor() = default;
@@ -473,7 +484,7 @@ class OperatorDoor {
     OperatorDoor &operator=(const OperatorDoor &) = delete;
 
     CallStatus run_the_call(const std::string &name, const Params &params, OperatorResult &out, WritingContext &context,
-                            const Operator *&the_operator);
+                            LandTheEdit &landing, const Operator *&the_operator);
     void open_the_scope(const std::string &surface, bool it_is_a_call);
     void shut_the_scope(bool tell_the_listeners);
     void say_the_call(const OperatorCallEvent &the_call);

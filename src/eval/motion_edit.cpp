@@ -387,7 +387,7 @@ EditOutcome apply_bone_key_edit(WritingContext &ctx, BoneKeyEditKind kind, const
         EditData next = write_a_bone_key(*ctx.read.edit, write, &out.delta, &removed, &problem);
         if (!problem.empty())
             return refuse(op + ": " + problem);
-        ctx.session.take_the_edit(std::move(next), out.delta);
+        out.the_edit.hand_over(std::move(next), out.delta);
         out.ok = true;
         out.changed = true;
     } else {
@@ -427,7 +427,7 @@ EditOutcome apply_bone_key_edit(WritingContext &ctx, BoneKeyEditKind kind, const
             out.ok = true;
             out.changed = changed;
             if (changed)
-                ctx.session.take_the_edit(std::move(next), out.delta);
+                out.the_edit.hand_over(std::move(next), out.delta);
         } else {
             BoneKeyframe key;
             key.frame = edit.frame;
@@ -448,7 +448,7 @@ EditOutcome apply_bone_key_edit(WritingContext &ctx, BoneKeyEditKind kind, const
             EditData next = write_a_bone_key(*ctx.read.edit, write, &out.delta, &removed, &problem);
             if (!problem.empty())
                 return refuse(op + ": " + problem);
-            ctx.session.take_the_edit(std::move(next), out.delta);
+            out.the_edit.hand_over(std::move(next), out.delta);
             out.ok = true;
             out.changed = true;
         }
@@ -530,7 +530,7 @@ EditOutcome apply_bone_key_restore(WritingContext &ctx, const BoneKeyRestore &re
                    " file_record=" + std::to_string(restore.record.file_record) +
                    " drop_track_if_empty=" + (restore.drop_track_if_empty ? "true" : "false");
         if (changed)
-            ctx.session.take_the_edit(std::move(next), out.delta);
+            out.the_edit.hand_over(std::move(next), out.delta);
     } else {
         if (at == 0) {
             return refuse(op + ": bone '" + restore.bone + "' has no key at frame " + std::to_string(restore.frame) +
@@ -560,7 +560,7 @@ EditOutcome apply_bone_key_restore(WritingContext &ctx, const BoneKeyRestore &re
                 next = write_the_motion(next, write_back, nullptr, nullptr);
             }
         }
-        ctx.session.take_the_edit(std::move(next), out.delta);
+        out.the_edit.hand_over(std::move(next), out.delta);
         out.ok = true;
         out.changed = true;
         out.note = op + ".restored: bone '" + restore.bone + "' frame " + std::to_string(restore.frame) +
@@ -680,7 +680,7 @@ EditOutcome apply_morph_key_edit(WritingContext &ctx, const MorphKeyEdit &edit) 
     out.ok = true;
     out.changed = changed;
     if (changed)
-        ctx.session.take_the_edit(std::move(next), out.delta);
+        out.the_edit.hand_over(std::move(next), out.delta);
     return out;
 }
 
@@ -768,7 +768,7 @@ EditOutcome apply_morph_key_restore(WritingContext &ctx, const MorphKeyRestore &
                        " record_present=false (the key was removed)" +
                        (dropped ? " and the track it had created was dropped (it would have been left empty)"
                                 : " (the track stays: it existed before that edit)");
-        ctx.session.take_the_edit(std::move(next), out.delta);
+        out.the_edit.hand_over(std::move(next), out.delta);
     }
     return out;
 }
@@ -920,7 +920,7 @@ ControllerEditOutcome set_controller_value(WritingContext &ctx, const std::strin
         edit.translation = position;
         edit.has_rotation = has_rotation;
         edit.rotation = rotation;
-        const EditOutcome bone = apply_bone_key_edit(ctx, BoneKeyEditKind::Set, edit);
+        EditOutcome bone = apply_bone_key_edit(ctx, BoneKeyEditKind::Set, edit);
         out.had_key = bone.delta.bone.had_key;
         out.has_key = bone.delta.bone.has_key;
         if (!bone.ok) {
@@ -929,9 +929,12 @@ ControllerEditOutcome set_controller_value(WritingContext &ctx, const std::strin
             return out;
         }
         out.changed = bone.changed;
+        //  那一笔骨键先交上去，后一笔丢轨写在这一笔的值上：这一次调用落两笔，两个 delta。
+        bone.the_edit.take_all_into(out.the_edit.edits);
+        const EditData &after_the_write = out.the_edit.edits.empty() ? *ctx.read.edit : out.the_edit.edits.back().value;
         //   One bone has one source: a controller track that carried the same name leaves the action in the same
         //   call, and the write that drops it is a door of its own (see drop_the_controller_track_named).
-        const MotionValue *after_the_bone = ctx.read.edit->motion_of(ctx.read.active_model);
+        const MotionValue *after_the_bone = after_the_write.motion_of(ctx.read.active_model);
         const ControllerTrackValue *shadow =
             after_the_bone == nullptr ? nullptr : find_controller_track(*after_the_bone, name);
         out.shadowed_dropped = shadow != nullptr;
@@ -939,9 +942,9 @@ ControllerEditOutcome set_controller_value(WritingContext &ctx, const std::strin
             EditDelta dropped;
             std::string drop_problem;
             EditData next = drop_the_controller_track_named(
-                *ctx.read.edit, ControllerTrackDrop{ctx.read.active_model, name}, &dropped, &drop_problem);
+                after_the_write, ControllerTrackDrop{ctx.read.active_model, name}, &dropped, &drop_problem);
             if (drop_problem.empty())
-                ctx.session.take_the_edit(std::move(next), dropped);
+                out.the_edit.hand_over(std::move(next), dropped);
         }
         out.ok = true;
         out.note = op + ": '" + name + "' is a bone of this model, so its value lives in that bone's key -- frame " +
@@ -1005,7 +1008,7 @@ ControllerEditOutcome set_controller_value(WritingContext &ctx, const std::strin
         EditData next = write_a_controller_key(*ctx.read.edit, write, &made, &removed, &problem);
         if (!problem.empty())
             return refuse(op + ": " + problem);
-        ctx.session.take_the_edit(std::move(next), made);
+        out.the_edit.hand_over(std::move(next), made);
     }
     out.has_key = true;
     out.ok = true;
@@ -1221,7 +1224,7 @@ IkSwitchEditOutcome set_ik_switch(WritingContext &ctx, const std::string &bone, 
         EditData next = write_an_ik_switch(*ctx.read.edit, write, &made, &removed, &problem);
         if (!problem.empty())
             return refuse(op + ": " + problem);
-        ctx.session.take_the_edit(std::move(next), made);
+        out.the_edit.hand_over(std::move(next), made);
     }
     out.note = op + ": '" + bone + "' frame " + std::to_string(frame) + " is now " + (enabled ? "ON" : "OFF") +
                " (had_key=" + (out.had_key ? "true" : "false") + " changed=" + (out.changed ? "true" : "false") + ", " +

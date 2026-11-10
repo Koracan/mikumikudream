@@ -6,6 +6,7 @@
 #include "core/edit_payloads.h"
 #include "core/model_asset.h"
 #include "core/viewport_site.h"
+#include "operators/the_edit.h"
 
 #include <cstddef>
 #include <string>
@@ -38,9 +39,16 @@ struct Session {
     //  这条调用走完了：它留下的派生量在这一处结算一次（带预算的存储会在这一下丢几格）。只读的那一半
     //  也留派生量，所以两头都说，与读写无关。
     virtual void the_call_ended() {}
-    //   The one place an edit lands: a write door handed over the new value and this edit's delta, and the session
-    //   keeps the value. A call inside an edit gesture hands the delta to the undo history; an undo, which runs so
-    //   that the entry it belongs to is the one being undone, records nothing.
+};
+
+//  一次调用写下的那一份新的编辑数据落在哪儿：口把答案里的那一份交给它，谁持有会话谁实现它。它不在借条上 ——
+//  实现体拿不到它，于是"在一条只读的调用里写编辑数据"仍然是写不出来的一句话。
+class LandTheEdit {
+  public:
+    virtual ~LandTheEdit() = default;
+    //   The one place an edit lands: the new value and this edit's delta. A call inside an edit gesture hands the
+    //   delta to the undo history; an undo, which runs so that the entry it belongs to is the one being undone,
+    //   records nothing.
     virtual void take_the_edit(EditData edit, const EditDelta &delta) = 0;
 };
 

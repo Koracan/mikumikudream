@@ -308,7 +308,8 @@ GizmoOpResult GizmoSession::key_the_controller(GizmoGesture &gesture, const Gizm
     borrow_session_for_operator("set_controller_value", timeline(), ctx);
     OperatorResult answer;
     std::string problem;
-    const CallStatus status = OperatorDoor::instance().call("set_controller_value", params, answer, ctx, &problem);
+    const CallStatus status =
+        OperatorDoor::instance().call("set_controller_value", params, answer, ctx, timeline(), &problem);
     result.edit.attempted = true;
     result.edit.operator_found = Registry::instance().find("set_controller_value") != nullptr;
     result.edit.operator_name = "set_controller_value";

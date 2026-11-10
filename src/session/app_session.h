@@ -453,7 +453,7 @@ struct HostFacts {
 //   为一条答案装的那一张不是 —— 控件一个字节都没收到它。
 enum class TheWidgetGetsIt { Yes, No };
 
-class AppSession : public mmdm::Session {
+class AppSession : public mmdm::Session, public mmdm::LandTheEdit {
   public:
     //   派生存储由宿主持有一份，会话从出生起就把它接下来：它不属于任何一份输入，也不被它们可达。
     explicit AppSession(const DerivedStore &derived, HostFacts host = HostFacts());

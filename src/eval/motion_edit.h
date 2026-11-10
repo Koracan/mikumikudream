@@ -7,6 +7,7 @@
 #include "operators/interaction_context.h"
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace mmdm {
@@ -15,6 +16,28 @@ struct SampledMotion;
 class MotionSampler;
 struct MorphKeyEdit;
 struct MorphKeyRestore;
+
+//  这一笔造出来的那一份新值与它这一笔的账：造它的这一处只把它交出来，落在哪儿由落地点说。
+struct TheEditsThisCall {
+    TheEdits edits;
+
+    void hand_over(EditData edit, const EditDelta &the_delta) {
+        edits.push_back(TheEditThisCall{std::move(edit), the_delta});
+    }
+
+    void land(LandTheEdit &landing) {
+        for (TheEditThisCall &one : edits)
+            landing.take_the_edit(std::move(one.value), one.delta);
+        edits.clear();
+    }
+
+    //  这一串交给答案：造它的那一处把它们搬上去，不多造一份。
+    void take_all_into(TheEdits &target) {
+        for (TheEditThisCall &one : edits)
+            target.push_back(std::move(one));
+        edits.clear();
+    }
+};
 
 struct EditOutcome {
     bool ok = false;
@@ -26,6 +49,7 @@ struct EditOutcome {
     bool removed() const { return delta.bone.had_key && !delta.bone.has_key; }
     bool replaced() const { return delta.bone.had_key && delta.bone.has_key; }
     std::string note;
+    TheEditsThisCall the_edit;
 };
 
 EditOutcome apply_bone_key_edit(WritingContext &ctx, BoneKeyEditKind kind, const BoneKeyEdit &edit);
@@ -107,6 +131,7 @@ struct ControllerEditOutcome {
     bool shadowed_dropped = false;
     bool had_key = false;
     bool has_key = false;
+    TheEditsThisCall the_edit;
 };
 
 // 按名字写一帧的值：骨型走骨键（与 motion_set_key 同一份写入），非骨写它自己的轨道；
@@ -172,6 +197,7 @@ struct IkSwitchEditOutcome {
     bool has_key = false;
     bool track_created = false;
     FrameIndex frame = 0;
+    TheEditsThisCall the_edit;
 };
 
 // 写 Motion::ik_tracks 的唯一入口：值按「帧 + 骨 + 开关」落下去。不新建不是 IK 的骨的轨道。

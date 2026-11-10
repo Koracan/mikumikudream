@@ -481,6 +481,8 @@ mmdm::WritingContext &WindowSessionLender::borrow_writing_context(const std::str
     return host_.borrow_a_ticket(operator_name, borrowed_surface_);
 }
 
+mmdm::LandTheEdit &WindowSessionLender::the_landing_pad() { return host_.the_landing_pad(); }
+
 void WindowSessionLender::set_the_borrowed_surface(const std::string &surface) { borrowed_surface_ = surface; }
 
 void WindowSessionLender::restore_the_borrowed_surface() { borrowed_surface_ = surface_; }

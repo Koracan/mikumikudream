@@ -97,12 +97,14 @@ ArmReading run_arm(const std::string &name, const std::string &preview, const st
         key.frame = frame;
         key.has_rotation = true;
         key.rotation = mmdm::Vec4{turn.x, turn.y, turn.z, turn.w};
-        const mmdm::EditOutcome written = mmdm::apply_bone_key_edit(ctx, mmdm::BoneKeyEditKind::Set, key);
+        mmdm::EditOutcome written = mmdm::apply_bone_key_edit(ctx, mmdm::BoneKeyEditKind::Set, key);
         if (!written.ok || !written.changed) {
             std::fprintf(stderr, "[FAIL] %s: the bone key was not written (%s)\n", name.c_str(),
                          written.message.c_str());
             std::exit(2);
         }
+        //  这一笔落在会话上：走门的那条路上由口交出去，这一支自己造借条的器械于是自己交。
+        written.the_edit.land(session);
     }
     const mmdm::session::TimelineFrameSample &sample = session.go_to(frame, session.the_start_point_of_the_preview());
     if (!session.last_error().empty()) {

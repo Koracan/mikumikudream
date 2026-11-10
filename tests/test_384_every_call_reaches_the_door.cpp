@@ -17,7 +17,7 @@ namespace {
 //  这一支器械自己那份会话：它只报一个世代号，口要把它原样抄进事件里那两格。
 constexpr long long kGeneration = 7;
 
-struct TheProbeSession final : mmdm::Session {
+struct TheProbeSession final : mmdm::Session, mmdm::LandTheEdit {
     long long session_generation() const override { return kGeneration; }
 
     void take_the_edit(mmdm::EditData, const mmdm::EditDelta &) override {}
@@ -40,6 +40,7 @@ struct TheProbeAccess final : mmdm::SessionLender {
         static mmdm::WritingContext ticket(the_session());
         return ticket;
     }
+    mmdm::LandTheEdit &the_landing_pad() override { return the_session(); }
 };
 
 TheProbeAccess &the_access() {
@@ -135,7 +136,7 @@ class Reentering final : public Counting {
         mmdm::OperatorResult inner;
         std::string problem;
         mmdm::WritingContext context(the_session());
-        mmdm::OperatorDoor::instance().call("door_probe_inner", {}, inner, context, &problem);
+        mmdm::OperatorDoor::instance().call("door_probe_inner", {}, inner, context, the_session(), &problem);
     }
 };
 
@@ -148,7 +149,7 @@ struct Answer {
 Answer call_the_door(const std::string &name, const mmdm::Params &params) {
     Answer out;
     mmdm::WritingContext context(the_session());
-    out.status = mmdm::OperatorDoor::instance().call(name, params, out.answer, context, &out.problem);
+    out.status = mmdm::OperatorDoor::instance().call(name, params, out.answer, context, the_session(), &out.problem);
     return out;
 }
 
@@ -215,7 +216,7 @@ mmdm::Operator probe_outer() {
         for (int call = 0; call < 2; call++) {
             mmdm::OperatorResult inner;
             std::string problem;
-            mmdm::OperatorDoor::instance().call("door_probe_inner", {}, inner, context, &problem);
+            mmdm::OperatorDoor::instance().call("door_probe_inner", {}, inner, context, the_session(), &problem);
             for (const std::string &line : inner.log)
                 result.log.push_back(line);
         }

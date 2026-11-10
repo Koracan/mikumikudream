@@ -60,7 +60,8 @@ ClearedWork ControlPort::Impl::clear_the_running_one_and_the_queue(ScriptKiller 
             mmdm::OperatorResult ignored;
             const mmdm::Params no_params;
             mmdm::OperatorDoor::instance().call("cancel_export", no_params, ignored,
-                                                session_lender->borrow_writing_context("cancel_export"), nullptr);
+                                                session_lender->borrow_writing_context("cancel_export"),
+                                                session_lender->the_landing_pad(), nullptr);
         }
         if (work.interrupted) {
             {

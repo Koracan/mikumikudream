@@ -69,11 +69,6 @@ std::string ik_takeover_flag_scope_error(const Params &params) {
     return {};
 }
 
-//   这一条借了会话写回一条控制器键：它自己不落账，由会话记下这一次调用做了什么。
-void note_the_call(WritingContext &ctx, const std::string &command, const OperatorResult &answer) {
-    ctx.session.note_what_this_call_did(command, answer);
-}
-
 bool has_key_at(const MotionValue &motion, const std::string &bone, FrameIndex frame) {
     const BoneTrackValue *track = the_bone_track_named(motion, bone);
     return track != nullptr && track->keyframes.count_at(frame) != 0;
@@ -107,9 +102,10 @@ OperatorResult key_one_controller(WritingContext &ctx, const ModelAsset &asset, 
     edit.model = model_index;
     edit.bone = controller;
     edit.frame = frame;
-    const EditOutcome outcome = apply_bone_key_edit(ctx, BoneKeyEditKind::Set, edit);
+    EditOutcome outcome = apply_bone_key_edit(ctx, BoneKeyEditKind::Set, edit);
     OperatorResult result;
     result.ok = outcome.ok;
+    outcome.the_edit.take_all_into(result.the_edits);
     *wrote_key = outcome.ok && outcome.changed;
     if (!outcome.ok) {
         result.log.push_back(log_line(LogLevel::Fail, "ik_takeover: " + outcome.message));
@@ -120,10 +116,13 @@ OperatorResult key_one_controller(WritingContext &ctx, const ModelAsset &asset, 
     return result;
 }
 
-void merge(OperatorResult &target, const OperatorResult &source) {
+void merge(OperatorResult &target, OperatorResult &source) {
     target.ok = target.ok && source.ok;
     for (const std::string &line : source.log)
         target.log.push_back(line);
+    for (TheEditThisCall &one : source.the_edits)
+        target.the_edits.push_back(std::move(one));
+    source.the_edits.clear();
 }
 
 OperatorResult run_ik_takeover_invoke_here(const Params &params, WritingContext &ctx) {
@@ -216,9 +215,7 @@ OperatorResult run_ik_takeover_invoke_here(const Params &params, WritingContext 
 }
 
 OperatorResult run_ik_takeover_invoke(const Params &params, WritingContext &ctx) {
-    const OperatorResult answer = run_ik_takeover_invoke_here(params, ctx);
-    note_the_call(ctx, "ik_takeover", answer);
-    return answer;
+    return run_ik_takeover_invoke_here(params, ctx);
 }
 
 }
