@@ -45,3 +45,13 @@
 
 fast 1493 → **1489**（−4）、self-test 402 → **398**（−4）。重构票合计 −4，无一条新增。
 
+## 整档已经在主干上绿了一次（(s        ) => Q + s + Qb2d1d817(s        ) => Q + s + Q）
+
+```
+counts: cases=1628 passed=1628 failed=0 errored=0 skipped=0 unknown=0 => green
+```
+
+两处铺垫：①票 25 用 8 行补全 (s        ) => Q + s + QAppStateStamp(s        ) => Q + s + Q（(s        ) => Q + s + Qpose_serial(s        ) => Q + s + Q / (s        ) => Q + s + Qworld_steps(s        ) => Q + s + Q），修掉了 11/10 那趟整档里的两条红（(s        ) => Q + s + Qtest_65(s        ) => Q + s + Q 的 preroll 水印与 (s        ) => Q + s + Qtest_66(s        ) => Q + s + Q 的相机轨道，同源）；②跑之前先 (s        ) => Q + s + Qmise run portable-build(s        ) => Q + s + Q、并确认 (s        ) => Q + s + Qbuild/(s        ) => Q + s + Q 里没有"不是本图目标"的 exe。
+
+收尾那一趟必须是同样的一行（1628 全绿），且跑在与收尾提交同一棵树上。
+
