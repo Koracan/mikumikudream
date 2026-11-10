@@ -12,83 +12,107 @@
 
 ## Comments
 
-选了第一条：把取消排队交给宿主线程。选它的理由：线上那一条线程手上的答案簿（`clients`、`finished`）本来就只属于它自己，答案只写得出在那条线程上；能搬走的只有"进口"这一半。第二条（算子层给一个按名调用、线程安全的取消门）要动 `SessionLender` / `WritingContext` 那一套，那是 07 的正身，不碰。
+一次 kill 是两件事，只有第二件能搬：**取消要到达正在跑的那一段**（它收不了场就没人收得了），**答案与回调只许从宿主线程出来**。第一件留在端口那一条线程上（它是唯一知道 kill 来了的那一条），做法是设一格"请它停"的旗子——不进口、不调答案、不借借条；第二件欠宿主一拍，宿主下一次取队列时先取它。
+
+被推翻过的切法（记在这里，因为它是这一条最容易走错的地方）：先只把"取消"整个搬给宿主（端口那一条线程只记一笔欠账）。那样一来宿主正卡在一条长算子里面时没人来取这一拍，`test_139` 那一条（"产品自己的取消把飞行停住"）会挂死，`test_383` 那一条（"it answered is itself the reading that kill did not queue behind the thing it was asked to stop"）要判的东西也不存在了。这两条是这件的正控，不是旧形状。
 
 ### 洞（改之前，同一支器械的原文读数）
 
 ```
-INSTRUMENT version=1 lines=5 cells=2
-WIREHOST thread=321820 cells=1
-WIRECALL name=cancel_export thread=323720 depth=2 cells=3
-WIRESCOPE thread=321820 cells=1
-WIRESCOPE thread=321820 cells=1
-WIRESCOPE thread=321820 cells=1
+INSTRUMENT version=1 lines=7 cells=2
+WIREHOST thread=345468 cells=1
+WIRELONG stop_asked=0 cells=1
+WIRECALL name=cancel_export thread=321596 depth=3 cells=3
+WIRECALL name=wire_probe_long thread=345468 depth=2 cells=3
+WIRESCOPE thread=345468 cells=1
+WIRESCOPE thread=345468 cells=1
+WIRESCOPE thread=345468 cells=1
 ```
 
-宿主这一条线程是 321820，那一次取消的进口在 323720（端口那一条线程），深度 2 —— 它套在宿主那一段脚本作用域里，两层作用域同时在改口的 `depth_` / `surfaces_`。界面那一侧的跟上（`note_the_call` / `note_the_scope_closed`）就挂在这一次进口上，于是它落到了端口那条线程上。
+两件事一起红：那一条长算子`stop_asked=0`（kill 没到正在跑的那一段，是判据自己把它放出来的），而取消的进口在 321596 —— 端口那一条线程 —— 深度 3（套在宿主那一段脚本作用域与那一条长算子里面）。判据红成
 
-### 改了什么（只动控制口这一侧）
+```
+the kill's cancel reached the door on thread 321596 at depth 3, and the host turns its queue on thread 345468: the wire thread brought the door's callbacks (and with them the window's catch-up) onto a thread that is not the host's
+the long call a kill was asked to stop was never asked to stop (its own line says stop_asked=0): the kill did not reach the call that was running
+```
 
-- `src/control/control_port_internal.h`：`Impl` 多一格 `a_cancel_is_owed`（取消欠宿主一拍）。
-- `src/control/control_port_dispatch.cpp`：kill 在端口那一条线程上只做两件事——打断正在跑的那一条、把队里的点名拒掉，再记下"取消欠宿主一拍"；它不再进口，也不再向会话借借条。
-- `src/control/control_port.cpp`：`drain_once()` 在推请求之前先取这一笔欠账（`cancel_once()`），那就是 `cancel_export` 的一次按名调用，借条、落地点与监听者都在宿主这一条线程上；`busy`（这一条线程正在跑一段脚本）时它照旧让路。
-- 答案的措辞跟着改：原句"a cancellable long task was asked to cancel itself"换成"the cancel of a cancellable long task is owed to the host thread's next turn"——这一条线程此刻只知道欠账，不知道那次取消的下场。
-- `docs/adr/0018-control-port.md`：kill 那一段多两件事（不进口、取消欠宿主一拍）。
+### 改了什么
 
-不加大锁的理由：加在调用口上的锁要给每一次调用付钱（界面每拍十几条读数、脚本里每条都算），而它换不来这件事——回调仍然从端口那条线程进来，只是排着队进来；这条判据要的是"回调只出现在宿主线程"，锁给不了，只有把这一次进口整个搬走才给得了。端口自己那把 `mutex` 只在两处各锁一下就放（一次读写那一格欠账），从不跨着一次调用拿。
+- `src/core/stop_request.h` / `src/core/stop_request.cpp`：一格原子"有人请正在跑的那一段停下来"，三个入口——端口那一条线程提、正在跑那一段自己读、下一个请求开跑前清。它是进程级的事实（解释器那条中断是同一件事的另一半，读它的是 CPython），于是住在内核层，端口与会话都够得到它，谁也不必多一条通往会话的路。
+- `src/control/control_port_dispatch.cpp`：kill 在端口那一条线程上做三件事——提这一格、打断解释器（只能由它发）、清队并各自点名拒掉；再记下"取消欠宿主一拍"。它不进口。
+- `src/control/control_port.cpp`：`drain_once()` 在推请求之前先取那一笔欠账（`cancel_once()`），那就是 `cancel_export` 的一次按名调用——借条、落地点、监听者、窗口都在宿主这一条线程上。`busy` 时让路。
+- `src/session/app_export.cpp`：`$MMDM_EXPORT_HOLD` 那条缝的等待也读这一格（它就是"等一个可判事件的那一处"）。
+- 答案的措辞：原句"a cancellable long task was asked to cancel itself"换成"the cancel of a cancellable long task is owed to the host thread's next turn"——端口那一条线程此刻只知道欠账，不知道那次按名调用的下场。
+- `docs/adr/0018-control-port.md`：kill 那一段改成三件事，并写明"要停下一段长活靠的是那一格标志，不是那次按名调用"。
+
+没在调用口加锁：锁要给每一次调用付钱（界面每拍十几条读数、脚本里每条都算），而它换不来这件事——回调仍然从端口那条线程进来，只是排着队进来；要"回调只出现在宿主线程"，只有把这一次进口整个搬走。端口自己那把 `mutex` 只在读写那一格欠账时各锁一下就放。
+
+端口那条线程上不进口，是可查的：
+
+```
+$ grep -n 'OperatorDoor::instance().call\|borrow_writing_context' src/control/control_port_wire.cpp src/control/control_port_dispatch.cpp src/control/control_port_envelope.cpp
+(no match: no door call, no ticket, on the wire path)
+
+$ grep -n 'cancel_once\|OperatorDoor::instance().call\|ask_the_running_call_to_stop\|forget_the_stop_request\|interrupt_running_script' src/control/*.cpp src/session/app_export.cpp
+src/control/control_port.cpp:59:void ControlPort::Impl::cancel_once() {
+src/control/control_port.cpp:73:    mmdm::OperatorDoor::instance().call("cancel_export", no_params, ignored,
+src/control/control_port.cpp:84:    cancel_once();
+src/control/control_port_dispatch.cpp:60:        mmdm::ask_the_running_call_to_stop();
+src/control/control_port_dispatch.cpp:68:            mmdm::interrupt_running_script();
+src/control/control_port_dispatch.cpp:176:    mmdm::forget_the_stop_request();
+```
+
+只有一处 `call(`，在 `cancel_once()` 里；而 `cancel_once()` 只被 `drain_once()` 调一次（宿主那一拍）。
+
+### 改之后（同一支器械）的读数
+
+```
+INSTRUMENT version=1 lines=8 cells=2
+WIREHOST thread=346252 cells=1
+WIRELONG stop_asked=1 cells=1
+WIRECALL name=wire_probe_long thread=346252 depth=2 cells=3
+WIRESCOPE thread=346252 cells=1
+WIRECALL name=cancel_export thread=346252 depth=1 cells=3
+WIRESCOPE thread=346252 cells=1
+WIRESCOPE thread=346252 cells=1
+WIRESCOPE thread=346252 cells=1
+```
+
+那一条长算子`stop_asked=1`（kill 到了正在跑的那一段，它自己收场），取消在宿主那一条线程上、深度 1（没有和宿主那一段作用域套在一起）。
 
 ### 判据
 
-新的 `tests/test_430_the_cancel_never_enters_the_door_on_the_wire.py`（1 条用例）+ 器械 `tests/test_430_the_cancel_never_enters_the_door_on_the_wire.cpp`（自报 `WIREHOST` / `WIRECALL` / `WIRESCOPE` 三行，行形住 `tests/instrument_self_report.py`）：器械自己就是一台宿主，拿产品自己的控制端口、会话与算子调用口，自己在主线程上转宿主的队列；判据从线上发一段死循环（它先在 `--dir` 里落 `held` 再转），看到标记就发 kill，两条答案到手之后写 `done`。判的是：那次调用收场（答案说 kill 打断的、打断之前写下的 result / stdout 还在）、端口事后照旧服务、一次普通的脚本崩溃与 kill 读起来是两件事，以及取消与每一次作用域收尾都落在 `WIREHOST` 那条线程上。
+`tests/test_430_the_cancel_never_enters_the_door_on_the_wire.py`（1 条）+ 器械 `tests/test_430_the_cancel_never_enters_the_door_on_the_wire.cpp`（自报 `WIREHOST` / `WIRECALL` / `WIRESCOPE` / `WIRELONG` 四行，行形住 `tests/instrument_self_report.py`）。器械自己就是一台宿主，自己装一条长算子：那条算子先落 `held`，然后停在"请停"那一格上——这就是"宿主那条线程正卡在一条长算子里面"。判据从线上发一段脚本（调那条算子，然后转到被打断为止），看到 `held` 就发 kill，然后判：取消到了正在跑的那一段（`stop_asked=1`）、那一跑因此收场（error + kill/interrupt + 打断的 traceback）、端口事后照旧服务（普通请求与服务端自己抛的异常两条）、以及取消与每一次作用域收尾都落在 `WIREHOST` 那条线程上。
 
-改之后同一支器械（同一个现场）：
+反证：①把读数改坏——取消那一行的号、拿掉那一行、某一次收尾的号、拿掉 `WIREHOST`、把 `stop_asked` 改成 0、拿掉 `WIRELONG` 那一行，同一个判决函数各自叫出来；每行的号一起挪 1 则不许叫。②真红：把端口那一侧退回改之前（`src/control` 与 `src/session/app_export.cpp` 取 `b2d1d817` 那一版），判据红成上面那两条，并且它得自己写 `go` 才收得住（25.9 s 里那一次调用一直没回来）。
 
-```
-INSTRUMENT version=1 lines=6 cells=2
-WIREHOST thread=322588 cells=1
-WIRESCOPE thread=322588 cells=1
-WIRECALL name=cancel_export thread=322588 depth=1 cells=3
-WIRESCOPE thread=322588 cells=1
-WIRESCOPE thread=322588 cells=1
-WIRESCOPE thread=322588 cells=1
-```
-
-反证两路：①外面伪造读数——把取消那一行的线程号改掉、把那一行拿掉、把某一次收尾的线程号改掉、把 `WIREHOST` 拿掉，同一个判决函数各自叫出来（写在同一条用例里，为了不多一件；把每一条行的号一起挪 1 则不许叫）。②真红：改之前那一版产品上这条判据红成
-
-```
-the kill's cancel reached the door on thread 323720 at depth 2, and the host turns its queue on thread 321820: the wire thread brought the door's callbacks (and with them the window's catch-up) onto a thread that is not the host's
-```
-
-再把 `cancel_once()` 那一次取欠账拿掉（产品里一处，只为反证，反证完改回）：`test_430` 红，`test_139` 的 kill 那一条红成 `the kill left the export flying: … 'cancelled': False, 'frame_last': 7192, 'frame_total': 7192`（83 MB 产物也装上了）。
+`test_383` 与 `test_139` 原样（`git diff b2d1d817 -- tests/test_139* tests/test_383*` 为空），两条都绿——它们判的正是这一件功能的正控。
 
 ### 件数
 
-本票净 0：`test_430` +1 条；`test_383` 的 `test_a_kill_answers_through_a_dead_loop_and_that_run_says_it_was_killed` 删掉 −1 条。删掉那一条判的是：宿主线程卡在一段死循环里时 kill 仍答得出来、那次跑被打断并保住打断之前写下的 result / stdout / stderr、端口事后照旧服务、脚本自己的崩溃与 kill 是两件事。今天由两处保证：本票新判据用同一台器械宿主判同样这几件事（`settled_problems` / `after_the_kill_problems`），而真产品那条路（`mmdm.exe --session host`）由 `test_99_mcp_kill` 的真宿主一族与 `test_133/135/136` 保证。`test_139` 的件数不变（5）。
+本票净 +1：`test_430` 一条新判据；两条判据（`test_383` 的 kill 那一条、`test_139` 的 kill 那一条）原样留下，一件都没删。快档 1489 → 1490。
 
-### 三样绿（本树，收尾 rebase 之后：main `b2d1d817`；读数取自功能提交 `91e403c4` 之上的树，dirty=no，之后只多一条票面提交）
+### 三样绿（本树，main `b2d1d817` 之上）
 
 ```
 $ mise run build
 [OK] D:\Koracan\source\cpp\mikumikudream\.dsh\wt\t-v16\build\mmdm.exe
 
 $ mise run test --tier fast --no-build -j 3
-#20261110T190518Z-fast-j3 fast … @a08f14c3 (dirty=no, branch=mig/v16, exe-sha256=b15336f5995837ef …)
-counts: cases=1489 passed=1489 failed=0 errored=0 skipped=0 unknown=0 => green
+#20261110T192927Z-fast-j3 fast … @64fabbab (dirty=no, branch=mig/v16, exe-sha256=2e6103286657028b …)
+counts: cases=1490 passed=1490 failed=0 errored=0 skipped=0 unknown=0 => green
 
 $ mise run test --tier self-test --no-build
-#20261110T190751Z-self-test-j8 self-test … @a08f14c3 (dirty=no, branch=mig/v16, exe-sha256=b15336f5995837ef …)
+#20261110T193507Z-self-test-j8 self-test … @9ddd842c (dirty=no, branch=mig/v16, exe-sha256=2e6103286657028b …)
 counts: cases=398 passed=398 failed=0 errored=0 skipped=0 unknown=0 => green
 ```
 
-rebase 之前同一份改动（`2423af0f`）也是这两组数：fast 1489/1489（447.4 s）、self-test 398/398（180.3 s）。
-
 ### 最可能被推翻的一个决定
 
-`test_139` 的 kill 那一条原来靠"产品自己的取消把那个 park 放出来"：宿主那条线程正卡在 `export_progress` 这条读数的里面（`$MMDM_EXPORT_HOLD` 那条缝按住的正是它），旧实现能从端口那条线程把取消拍进去，park 就醒来。改成"取消欠宿主一拍"以后，宿主那条线程正卡着，没人来取这一拍——那一条会挂死（实测：40 s 不回来；整档里表现为 360 s 停滞、整块记未判定）。这一票的选择是让判据在 kill 之后自己写 `go` 把那条线程放出来，产品的取消仍然被判（`cancelled` 为真、取消落在整段范围之前、没有产物；把 `cancel_once()` 拿掉这条就红，见上）。
-
-被推翻的那一半是"宿主线程正卡在一条不合作的算子里的那一次调用也能被 kill 收场"：这一条今天做不到，也没人判。要它，就得走票面的第二条路——算子层一个按名调用、线程安全的取消门（`SessionLender` / `WritingContext` 那一套，07 的正身）。
+"请停"那一格住在内核层（`src/core/stop_request.h`），是一条进程级的事实，不是会话的一格、也不是借条上的一格：`SessionLender` / `WritingContext` / `ReadingContext` 一个字节没动，07 拆借条机器时不会跟这条撞。代价是它是一条"要有人读"的约定：正在跑的那一段不读它，kill 就收不了它——今天读它的有两处（CPython 的中断、`$MMDM_EXPORT_HOLD` 那条等待）。如果上游认为"谁都能读的全局格"比"算子层一个按名调用、线程安全的取消门"更坏，换法只有一个方向：把这一格搬到算子层当一条具名的门（那就进 07 的地盘）。
 
 ### 做不到的明写
 
-- 宿主线程卡在一条不合作的 C++ 算子里的那一次调用，这一版收不了场：取消欠宿主一拍，而它正卡在那儿取不了。今天没有判据判它（`test_430` 的 docstring 里写着这一条判不了什么）。
-- "端口那一条线程永远不进口"是靠这一次的搬动，不是靠类型：`Impl` 手上还拿着借条源（跑一段脚本要用它，而那是宿主线程上的事），所以将来谁在端口那条线程上写一次 `call` 仍然编得过。要把它变成结构，得把借条源只交给宿主那一侧的取队列路径——那是 07 把借条机器拆掉时顺手的事。
+- 一条不读"请停"那一格的长算子收不了场：取消到了它那儿也只是一个没人读的旗子。今天没有判据判"这样的算子有多坏"，因为判不了"哪一条算子该读它"。
+- "端口那条线程永远不进口"靠这一次搬动（可查的 `grep`），不是靠类型：`Impl` 手上还拿着借条源（跑一段脚本要用它，而那是宿主线程上的事），将来谁在那条线程上写一次 `call` 仍然编得过。
+- 那一格和"已排队的请求"是两份状态：kill 之后，`drain_once()` 先取取消、再取请求，靠的是一处次序，不是类型。
