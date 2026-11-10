@@ -5,7 +5,6 @@
 #include "core/edit_delta.h"
 #include "core/edit_payloads.h"
 #include "core/model_asset.h"
-#include "core/pose_set.h"
 #include "core/viewport_site.h"
 
 #include <cstddef>
@@ -59,7 +58,6 @@ struct ReadingContext {
     //   the panels and the display switches. None of it is writable here either.
     const session::View *view = nullptr;
     std::vector<const ModelAsset *> assets;
-    PoseSet *poses = nullptr;
     const IkConstraintGraph *ik_graph_read = nullptr;
     std::size_t active_model = 0;
     const BoneKeyRestore *restore = nullptr;
