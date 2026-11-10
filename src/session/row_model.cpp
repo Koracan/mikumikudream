@@ -436,6 +436,163 @@ std::vector<Row> a_model_tree(const EditData &edit, const ParsedAssetCache &asse
 
 }
 
+namespace {
+
+//  帧号数组按帧序排、无重复：写一格是二分插入，删一格是二分抹掉。
+void put_the_frame_in(std::vector<FrameIndex> &frames, FrameIndex frame) {
+    const auto at = std::lower_bound(frames.begin(), frames.end(), frame);
+    if (at == frames.end() || *at != frame)
+        frames.insert(at, frame);
+}
+
+void take_the_frame_out(std::vector<FrameIndex> &frames, FrameIndex frame) {
+    const auto at = std::lower_bound(frames.begin(), frames.end(), frame);
+    if (at != frames.end() && *at == frame)
+        frames.erase(at);
+}
+
+bool holds_the_frame(const std::vector<FrameIndex> &frames, FrameIndex frame) {
+    return std::binary_search(frames.begin(), frames.end(), frame);
+}
+
+bool a_leaf_row(const Row &row) {
+    return row.identity.kind == RowKind::Bone || row.identity.kind == RowKind::Morph ||
+           row.identity.kind == RowKind::Ik || row.identity.kind == RowKind::Controller;
+}
+
+//  行名即轨名：同名的每一行都带这条轨的帧号（一份模型里两根同名的骨共用一条轨），所以一格里写的帧号写给它
+//  们中的每一行。
+struct AKeyWrite {
+    RowKind kind = RowKind::Bone;
+    int model = 0;
+    std::string name;
+    FrameIndex frame = 0;
+    bool has_key = false;
+};
+
+bool the_same_row(const RowIdentity &left, const RowIdentity &right) {
+    return left.kind == right.kind && left.index == right.index && left.model == right.model && left.tag == right.tag;
+}
+
+//  组那一行带的是它孩子们的并集（一层），模型行带的是那份模型里每一片叶子的并集；一片叶子还带着这一帧时
+//  那一行就还带着它。
+bool still_holds_the_frame(const std::vector<Row> &rows, const Row &ancestor, const std::string &ancestor_text,
+                           FrameIndex frame) {
+    for (const Row &row : rows) {
+        if (ancestor.identity.kind == RowKind::Model) {
+            if (a_leaf_row(row) && row.identity.model == ancestor.identity.model &&
+                holds_the_frame(row.key_frames, frame))
+                return true;
+            continue;
+        }
+        if (row.parent == ancestor_text && holds_the_frame(row.key_frames, frame))
+            return true;
+    }
+    return false;
+}
+
+bool moves_the_rows(std::vector<Row> &rows, const AKeyWrite &write) {
+    std::vector<std::size_t> touched;
+    for (std::size_t index = 0; index < rows.size(); index++) {
+        const Row &row = rows[index];
+        if (row.identity.kind == write.kind && row.identity.model == write.model && row.name == write.name)
+            touched.push_back(index);
+    }
+    if (touched.empty())
+        return false;
+    for (const std::size_t index : touched) {
+        if (write.has_key)
+            put_the_frame_in(rows[index].key_frames, write.frame);
+        else
+            take_the_frame_out(rows[index].key_frames, write.frame);
+    }
+    //  它们上面那几行（组、模型行），各自只走一次：先问"这下面还有一片叶子带着这一帧吗"，再决定抹不抹。
+    //  身份在一条写里只解析一两次，随后逐行比那四格（行名是给读者看的，比它就得给每一行拼一次字符串）。
+    std::vector<std::pair<RowIdentity, std::string>> ancestors;
+    for (const std::size_t index : touched) {
+        std::string text = rows[index].parent;
+        while (!text.empty()) {
+            RowIdentity identity;
+            if (!parse_row_identity(text, &identity))
+                break;
+            bool known = false;
+            for (const std::pair<RowIdentity, std::string> &one : ancestors)
+                known = known || the_same_row(one.first, identity);
+            if (known)
+                break;
+            std::string above;
+            for (const Row &row : rows) {
+                if (!the_same_row(row.identity, identity))
+                    continue;
+                above = row.parent;
+                break;
+            }
+            ancestors.emplace_back(identity, text);
+            text = above;
+        }
+    }
+    for (Row &row : rows) {
+        const std::pair<RowIdentity, std::string> *ancestor = nullptr;
+        for (const std::pair<RowIdentity, std::string> &one : ancestors) {
+            if (the_same_row(row.identity, one.first))
+                ancestor = &one;
+        }
+        if (ancestor == nullptr)
+            continue;
+        if (write.has_key)
+            put_the_frame_in(row.key_frames, write.frame);
+        else if (!still_holds_the_frame(rows, row, ancestor->second, write.frame))
+            take_the_frame_out(row.key_frames, write.frame);
+    }
+    return true;
+}
+
+//  这一笔写的是一条轨上的哪一帧；答 false 的是"这一笔不是一次键的写"，或者它会改变站着哪几行
+//  （一条控制器轨出现 / 消失，以及只声明轨存在的那一笔）。
+bool the_write_of(const EditDelta &delta, AKeyWrite *out) {
+    switch (delta.kind) {
+    case EditDeltaKind::BoneKey:
+        *out = AKeyWrite{RowKind::Bone, static_cast<int>(delta.bone.model), delta.bone.bone, delta.bone.frame,
+                         delta.bone.has_key};
+        return true;
+    case EditDeltaKind::MorphKey:
+        *out = AKeyWrite{RowKind::Morph, static_cast<int>(delta.morph.model), delta.morph.morph, delta.morph.frame,
+                         delta.morph.has_key};
+        return true;
+    case EditDeltaKind::IkSwitch:
+        *out = AKeyWrite{RowKind::Ik, static_cast<int>(delta.ik_switch.model), delta.ik_switch.bone,
+                         delta.ik_switch.frame, delta.ik_switch.has_key};
+        return true;
+    case EditDeltaKind::CameraKey:
+        *out = AKeyWrite{RowKind::Camera, 0, std::string("camera"), delta.camera.frame, delta.camera.has_key};
+        return true;
+    case EditDeltaKind::ControllerKeys:
+        if (!delta.controller.had_track || !delta.controller.has_track || delta.controller.frame < 0)
+            return false;
+        *out = AKeyWrite{RowKind::Controller, static_cast<int>(delta.controller.model), delta.controller.name,
+                         delta.controller.frame, delta.controller.has_key};
+        return true;
+    case EditDeltaKind::IkGraph:
+    case EditDeltaKind::ModelAppend:
+    case EditDeltaKind::ModelRemove:
+    case EditDeltaKind::ModelMove:
+    case EditDeltaKind::MotionLoad:
+    case EditDeltaKind::CameraTrackLoad:
+    case EditDeltaKind::Project:
+        break;
+    }
+    return false;
+}
+
+}
+
+bool a_key_write_moves_the_rows(RowModel &model, const EditDelta &delta) {
+    AKeyWrite write;
+    if (!the_write_of(delta, &write))
+        return false;
+    return moves_the_rows(model.rows, write);
+}
+
 RowModel build_row_model(const EditData &edit, const ParsedAssetCache &assets) {
     //  拼一份行模型只在这一处：相位账里那一格量的就是它，读者因此数得出"这一版一共拼了几份"。
     PhaseTimer timer(Phase::RowModel);

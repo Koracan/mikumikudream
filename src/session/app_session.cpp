@@ -746,6 +746,7 @@ std::string AppSession::state_text() const { return state_text_of(state()); }
 
 void AppSession::take_the_edit(EditData edit, const EditDelta &delta) {
     timeline_session().take_the_edit(std::move(edit), delta);
+    the_rows_took_the_write(delta);
 }
 
 void AppSession::begin_an_edit_gesture(const std::string &operator_name) {
