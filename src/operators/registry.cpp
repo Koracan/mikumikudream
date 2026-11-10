@@ -620,7 +620,7 @@ void OperatorDoor::say_the_call(const OperatorCallEvent &the_call) {
 }
 
 CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &params, OperatorResult &out,
-                                      WritingContext &context, const Operator *&the_operator) {
+                                      WritingContext &context, LandTheEdit &landing, const Operator *&the_operator) {
     std::string reason;
     CallStatus status = the_gate(name, params, &the_operator, &reason);
     if (status == CallStatus::Ran && !the_operator->has_an_invoke_answer()) {
@@ -649,15 +649,25 @@ CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &par
             context.session.end_an_edit_gesture();
         throw;
     }
+    //  这一笔编辑落在手势里面：撤销栈的手势收在这一下之后，于是这一笔算进这一层手势里（落在外面就成了
+    //  一笔落在手势之外的编辑，撤销要多退一步）。
+    const bool it_wrote_the_edit = !out.the_edits.empty();
+    for (TheEditThisCall &one : out.the_edits)
+        landing.take_the_edit(std::move(one.value), one.delta);
+    out.the_edits.clear();
     if (it_writes)
         context.session.end_an_edit_gesture();
     finish_the_answer(name, out);
+    //  写下了编辑数据的那一条调用在这里告诉会话它做了什么：这一句排在落下之后，于是它记下的那一份状态
+    //  是这一笔之后的那一份；排在实现体里就会在手势收之前问，读到的是这一笔之前的那一份。
+    if (it_wrote_the_edit)
+        context.session.note_what_this_call_did(name, out);
     //  文本那一格是答案的一个读者：谁读文本谁生成它，口不替不读的人付那几字节。
     return CallStatus::Ran;
 }
 
 CallStatus OperatorDoor::call(const std::string &name, const Params &params, OperatorResult &out,
-                              WritingContext &context, std::string *problem) {
+                              WritingContext &context, LandTheEdit &landing, std::string *problem) {
     if (problem != nullptr)
         problem->clear();
     const bool watched = !listeners_.empty();
@@ -669,7 +679,7 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, Ope
     const Operator *op = nullptr;
     CallStatus status = CallStatus::Ran;
     try {
-        status = run_the_call(name, params, out, context, op);
+        status = run_the_call(name, params, out, context, landing, op);
         if (status != CallStatus::Ran && problem != nullptr)
             *problem = out.refusal;
         the_scope_.calls++;

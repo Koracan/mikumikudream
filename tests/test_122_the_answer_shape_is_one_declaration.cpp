@@ -133,10 +133,12 @@ int main() {
     mmdm_test::NoSessionLender access;
     const mmdm::OperatorDoor::ScriptAccess the_access(access);
     mmdm::OperatorResult carried;
-    mmdm::OperatorDoor::instance().call("answer_probe", {}, carried, access.borrow_writing_context("answer_probe"));
+    mmdm::OperatorDoor::instance().call("answer_probe", {}, carried, access.borrow_writing_context("answer_probe"),
+                                        access.the_landing_pad());
     const bool had_the_data = carried.data_json == kProbeData;
     mmdm::OperatorDoor::instance().call("answer_probe_plain", {}, carried,
-                                        access.borrow_writing_context("answer_probe_plain"));
+                                        access.borrow_writing_context("answer_probe_plain"),
+                                        access.the_landing_pad());
     check(had_the_data && carried.data_json.empty(),
           "decl: a call assigns the whole result (another entry leaves no stale data half behind)");
 

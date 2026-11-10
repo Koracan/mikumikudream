@@ -47,7 +47,7 @@ mmdm::CallStatus call_the_door(mmdm::session::AppSession &session, const std::st
     context.read.surface = "the generation instrument";
     mmdm::OperatorResult answer;
     std::string problem;
-    return mmdm::OperatorDoor::instance().call(name, params, answer, context, &problem);
+    return mmdm::OperatorDoor::instance().call(name, params, answer, context, session, &problem);
 }
 
 void say(std::vector<std::string> &rows, const char *name, const Watched &watched, long long session_before,

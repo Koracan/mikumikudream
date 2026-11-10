@@ -158,7 +158,7 @@ EditOutcome apply_camera_key_edit(WritingContext &ctx, const CameraKeyEdit &edit
     EditData next = write_a_camera_key(*ctx.read.edit, write, &out.delta, &removed, &problem);
     if (!problem.empty())
         return refuse(std::string(kCameraSetKeyOperatorName) + ": " + problem);
-    ctx.session.take_the_edit(std::move(next), out.delta);
+    out.the_edit.hand_over(std::move(next), out.delta);
     out.ok = true;
     out.changed = true;
     out.note = std::string(kCameraSetKeyOperatorName) + ": frame " + std::to_string(edit.frame) + " " +
@@ -233,15 +233,15 @@ OperatorResult run_camera_set_key(const Params &params, WritingContext &ctx) {
     std::string error;
     if (!parse_edit(params, &edit, error))
         return refused(error);
-    const EditOutcome outcome = apply_camera_key_edit(ctx, edit);
+    EditOutcome outcome = apply_camera_key_edit(ctx, edit);
     if (!outcome.ok)
         return refused(outcome.message);
+    outcome.the_edit.take_all_into(result.the_edits);
     if (!outcome.changed)
         result.log.push_back(log_line(LogLevel::Warn, outcome.message));
     else
         result.log.push_back(log_line(LogLevel::Info, outcome.note));
     result.log.push_back(log_line(LogLevel::Ok, std::string(kCameraSetKeyOperatorName) + " (interactive entry)"));
-    ctx.session.note_what_this_call_did(kCameraSetKeyOperatorName, result);
     return result;
 }
 

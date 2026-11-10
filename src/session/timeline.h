@@ -495,7 +495,7 @@ struct CameraTrackInstall {
 };
 
 //  时间线是一次会话的编辑状态那一半：它也是一份会话，于是库内那些要一张借条的地方就从它借。
-class TimelineSession : public mmdm::Session {
+class TimelineSession : public mmdm::Session, public mmdm::LandTheEdit {
   public:
     //   派生量不住在会话里：宿主那一份存储随会话出生一起进来，每一格都以值的身份为键。
     explicit TimelineSession(const DerivedStore &derived);

@@ -51,6 +51,8 @@ class WindowSessionLender final : public mmdm::SessionLender {
     WindowSessionLender(mmdm::SessionHost &host, std::string surface);
 
     mmdm::WritingContext &borrow_writing_context(const std::string &operator_name) override;
+    //  这一份绑定写下的编辑数据落在宿主那一份会话手里：给的就是它，不在这里另造一个。
+    mmdm::LandTheEdit &the_landing_pad() override;
     //  控制台借这一份 access 跑一段代码时，那段代码的前台名仍旧是"console"（跑的是控制台这个前台），
     //  跑完恢复成这一份本来的名字。
     void set_the_borrowed_surface(const std::string &surface) override;

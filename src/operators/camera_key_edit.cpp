@@ -55,9 +55,10 @@ OperatorResult run_camera_delete_invoke(const Params &params, WritingContext &ct
     int frame = 0;
     if (const std::string bad = param_integer(params, op, "frame", &frame); !bad.empty())
         return fail(bad);
-    const EditOutcome outcome = apply_camera_key_delete(ctx, static_cast<FrameIndex>(frame));
+    EditOutcome outcome = apply_camera_key_delete(ctx, static_cast<FrameIndex>(frame));
     if (!outcome.ok)
         return fail(outcome.message);
+    outcome.the_edit.take_all_into(result.the_edits);
     const CameraKeyframe &removed = outcome.delta.camera.before;
     result.log.push_back(log_line(LogLevel::Info, op + ": frame=" + std::to_string(frame) +
                                                       " index=" + std::to_string(outcome.delta.camera.index) + " " +
@@ -65,7 +66,6 @@ OperatorResult run_camera_delete_invoke(const Params &params, WritingContext &ct
     if (!outcome.note.empty())
         result.log.push_back(log_line(LogLevel::Info, outcome.note));
     result.log.push_back(log_line(LogLevel::Ok, op + " (interactive entry)"));
-    ctx.session.note_what_this_call_did(op, result);
     return result;
 }
 
@@ -126,7 +126,7 @@ EditOutcome apply_camera_key_delete(WritingContext &ctx, FrameIndex frame) {
     EditData next = write_a_camera_key(*ctx.read.edit, write, &out.delta, &removed, &problem);
     if (!problem.empty())
         return refuse(op + ": " + problem);
-    ctx.session.take_the_edit(std::move(next), out.delta);
+    out.the_edit.hand_over(std::move(next), out.delta);
     out.ok = true;
     out.changed = true;
     out.note = op + ": the session camera track lost its key at frame " + std::to_string(frame) + " (it stood at" +
