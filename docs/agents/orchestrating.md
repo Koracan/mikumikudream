@@ -1,5 +1,9 @@
 # 调度
 
+## 0. 提醒
+
+提醒子代理阅读 AGENTS.md 中要求的文档，尤其是 `PHILOSOPHY.md`。
+
 ## 1. 工作树
 
 - 工作树放在 `.dsh\wt`，主检出对子代理只读。子代理会写错路径，如果让子代理自己建 worktree，提醒它 `working_directory` 把工作目录改到 worktree；如果你帮子代理建，就在启动子代理时直接把它的工作目录指向 worktree。
