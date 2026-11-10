@@ -6,7 +6,6 @@
 
     INSTRUMENT version=<n> lines=<这一次一共打了几行> cells=2
     PROBLEM <一句话>
-    MODULE name=<模块> declarations=<这一份清单有几条声明> cells=2
     DECLARATION name=<算子> module=<模块> cells=2
     OPERATOR name=<算子> visibility=<visible|internal>
              writes=<{}|{view}|{document}|{document, view}> params=<n> cells=4
@@ -46,7 +45,6 @@ LINE_VERSION = 1
 
 TAG_INSTRUMENT = "INSTRUMENT"
 TAG_PROBLEM = "PROBLEM"
-TAG_MODULE = "MODULE"
 TAG_DECLARATION = "DECLARATION"
 TAG_OPERATOR = "OPERATOR"
 TAG_PARAM = "PARAM"
@@ -95,7 +93,6 @@ FLAG_CELLS = ("required", "ok",
 ONE_OF_CELLS = {"visibility": VISIBILITY_TOKENS, "when": WHEN_TOKENS, "kind": KIND_TOKENS}
 ROW_CELLS = {
     TAG_INSTRUMENT: ("version", "lines"),
-    TAG_MODULE: ("name", "declarations"),
     TAG_DECLARATION: ("name", "module"),
     TAG_OPERATOR: ("name", "visibility", "writes", "params"),
     TAG_PARAM: ("name", "operator", "required", "type"),
@@ -237,9 +234,6 @@ class Reading(object):
 
     def rows(self, tag):
         return [row for row in self.rows_all if row["tag"] == tag]
-
-    def modules(self):
-        return self.rows(TAG_MODULE)
 
     def declarations(self):
         return self.rows(TAG_DECLARATION)
