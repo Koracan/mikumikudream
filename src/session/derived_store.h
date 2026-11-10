@@ -113,6 +113,13 @@ struct DerivedStore {
         const std::string *the_one_for(float wanted_aspect, const CameraViewProjection &wanted) const;
         const std::string &note(float wanted_aspect, const CameraViewProjection &wanted, std::string digest);
     };
+    //   一份图的文本是值，解析出来的那一张是派生量：键是那份文本的身份，所以一份新的文本
+    //   永远不会读到一张旧图；同一份文本问第二次不解析第二遍。
+    struct ParsedGraphSlot {
+        Identity identity;
+        IkConstraintGraph graph;
+        bool holds = false;
+    };
     //   算过的帧，按帧号索引；每一条带着它是在哪个身份下算出来的。
     mutable FrameCache frames;
     //   每一帧上一次真算出来时的记名（身份、姿态水印），按帧号：一条答案与它的键永远在同一处。
@@ -130,6 +137,8 @@ struct DerivedStore {
     mutable std::vector<ProductEvidenceSlot> product_evidence;
     //   相机摘要那一格：键是相机矩阵与它按的那一对像素。
     mutable CameraDigest camera_digest;
+    //   解析过的图，按文本的身份各一格。
+    mutable std::vector<ParsedGraphSlot> parsed_graphs;
     //   世界：一份。
     mutable WorldResource world;
     //   世界那一笔账与这一次查询的诊断读数。
@@ -147,6 +156,9 @@ struct DerivedStore {
                                                         long long session) const;
     void note_the_product_evidence(std::size_t model, const Identity &edit_version, long long session,
                                    EditProductEvidence evidence) const;
+
+    const IkConstraintGraph *the_graph_parsed_for(const Identity &identity) const;
+    void note_the_graph_parsed_for(const Identity &identity, IkConstraintGraph graph) const;
 
     bool the_state_still_answers(const AppStateStamp &now) const;
     void hold_the_state(const AppStateStamp &now, AppState snapshot) const;

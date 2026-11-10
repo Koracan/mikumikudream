@@ -414,7 +414,7 @@ const IkConstraintGraph *TimelineSession::the_document_graph(std::size_t model) 
     if (graph == nullptr || !graph->present())
         return nullptr;
     const Identity key = graph->identity();
-    if (const IkConstraintGraph *held = derived_.readings.the_graph_parsed_for(key))
+    if (const IkConstraintGraph *held = derived_.the_graph_parsed_for(key))
         return held;
     IkConstraintGraph parsed;
     std::string parse_error;
@@ -422,8 +422,8 @@ const IkConstraintGraph *TimelineSession::the_document_graph(std::size_t model) 
         note_the_graph_parse_problem(model, parse_error);
         return nullptr;
     }
-    derived_.readings.note_the_graph_parsed_for(key, std::move(parsed));
-    return derived_.readings.the_graph_parsed_for(key);
+    derived_.note_the_graph_parsed_for(key, std::move(parsed));
+    return derived_.the_graph_parsed_for(key);
 }
 
 //   The half the document does not carry: every PMX IK link and every bone name it names live in the asset, so the

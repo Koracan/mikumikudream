@@ -57,14 +57,6 @@ struct AppPictureInHand {
 //   键不是"刚才用过没有"，而是那份值自己的身份：值不动，格子照旧答；值一动，格子自己就不是答案了。
 struct SessionCache {
     AppPictureInHand picture;
-    //   一份图的文本是值，解析出来的那一张是派生量：键是那份文本的身份，所以一份新的文本
-    //   永远不会读到一张旧图；同一份文本问第二次不解析第二遍。
-    struct ParsedGraphSlot {
-        Identity identity;
-        IkConstraintGraph graph;
-        bool holds = false;
-    };
-    std::vector<ParsedGraphSlot> parsed_graphs;
     //   两份末尾各一格：镜头轨那一格按镜头轨叶的身份作答，live 那一格按整份编辑数据的身份作答。
     //   末尾是派生量，不存进值里；一格答的是"手上这份值的末尾在哪一帧"，换一份值它就不再是答案。
     struct EndSlot {
@@ -74,30 +66,6 @@ struct SessionCache {
     };
     EndSlot camera_track_end;
     EndSlot live_end;
-
-    const IkConstraintGraph *the_graph_parsed_for(const Identity &identity) const {
-        for (const ParsedGraphSlot &slot : parsed_graphs) {
-            if (slot.holds && slot.identity == identity)
-                return &slot.graph;
-        }
-        return nullptr;
-    }
-
-    void note_the_graph_parsed_for(const Identity &identity, IkConstraintGraph graph) {
-        for (ParsedGraphSlot &slot : parsed_graphs) {
-            if (!slot.holds || slot.identity == identity) {
-                slot.identity = identity;
-                slot.graph = std::move(graph);
-                slot.holds = true;
-                return;
-            }
-        }
-        ParsedGraphSlot fresh;
-        fresh.identity = identity;
-        fresh.graph = std::move(graph);
-        fresh.holds = true;
-        parsed_graphs.push_back(std::move(fresh));
-    }
 };
 
 }

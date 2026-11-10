@@ -28,6 +28,30 @@ const char *derived_kind_name(DerivedKind kind) {
     return "unknown";
 }
 
+const IkConstraintGraph *DerivedStore::the_graph_parsed_for(const Identity &identity) const {
+    for (const ParsedGraphSlot &slot : parsed_graphs) {
+        if (slot.holds && slot.identity == identity)
+            return &slot.graph;
+    }
+    return nullptr;
+}
+
+void DerivedStore::note_the_graph_parsed_for(const Identity &identity, IkConstraintGraph graph) const {
+    for (ParsedGraphSlot &slot : parsed_graphs) {
+        if (!slot.holds || slot.identity == identity) {
+            slot.identity = identity;
+            slot.graph = std::move(graph);
+            slot.holds = true;
+            return;
+        }
+    }
+    ParsedGraphSlot fresh;
+    fresh.identity = identity;
+    fresh.graph = std::move(graph);
+    fresh.holds = true;
+    parsed_graphs.push_back(std::move(fresh));
+}
+
 const std::string *DerivedStore::CameraDigest::the_one_for(float wanted_aspect,
                                                            const CameraViewProjection &wanted) const {
     if (!holds || aspect != wanted_aspect)
@@ -142,7 +166,7 @@ std::size_t bytes_of(const DerivedStore::StateSnapshot &snapshot) {
 
 std::size_t bytes_of(const DerivedStore::ProductEvidenceSlot &slot) { return slot.holds ? bytes_of(slot.evidence) : 0; }
 
-std::size_t bytes_of(const SessionCache::ParsedGraphSlot &slot) { return slot.holds ? bytes_of(slot.graph) : 0; }
+std::size_t bytes_of(const DerivedStore::ParsedGraphSlot &slot) { return slot.holds ? bytes_of(slot.graph) : 0; }
 
 }
 
@@ -182,7 +206,7 @@ long long DerivedStore::held_of(DerivedKind kind) const {
     }
     case DerivedKind::parsed_graphs: {
         long long total = 0;
-        for (const SessionCache::ParsedGraphSlot &slot : readings.parsed_graphs)
+        for (const ParsedGraphSlot &slot : parsed_graphs)
             total += static_cast<long long>(bytes_of(slot));
         return total;
     }
@@ -213,8 +237,8 @@ long long DerivedStore::drop_one_frame_or_record() const {
 
 namespace {
 
-long long drop_one_parsed_graph(std::vector<SessionCache::ParsedGraphSlot> &slots) {
-    for (SessionCache::ParsedGraphSlot &slot : slots) {
+long long drop_one_parsed_graph(std::vector<DerivedStore::ParsedGraphSlot> &slots) {
+    for (DerivedStore::ParsedGraphSlot &slot : slots) {
         if (!slot.holds)
             continue;
         const long long freed = static_cast<long long>(bytes_of(slot));
@@ -248,7 +272,7 @@ long long DerivedStore::evict_one(DerivedKind kind) const {
     case DerivedKind::frames_and_records:
         return drop_one_frame_or_record();
     case DerivedKind::parsed_graphs:
-        return drop_one_parsed_graph(readings.parsed_graphs);
+        return drop_one_parsed_graph(parsed_graphs);
     case DerivedKind::world_and_snapshot:
         return 0;
     }
@@ -288,16 +312,16 @@ std::string DerivedStore::ledger_json() const {
         held += (at == 0 ? "" : ",") + json::quote(name) + ":" + json::integer(ledger.held[at]);
         evicted += (at == 0 ? "" : ",") + json::quote(name) + ":" + json::integer(ledger.evicted[at]);
     }
-    long long parsed_graphs = 0;
-    for (const SessionCache::ParsedGraphSlot &slot : readings.parsed_graphs)
-        parsed_graphs += slot.holds ? 1 : 0;
+    long long parsed_graphs_held = 0;
+    for (const ParsedGraphSlot &slot : parsed_graphs)
+        parsed_graphs_held += slot.holds ? 1 : 0;
     const double hit_rate =
         frames_asked > 0 ? static_cast<double>(frames_answered) / static_cast<double>(frames_asked) : 0.0;
     return "{\"budget_bytes\":" + json::integer(budget_bytes) +
            ",\"held_bytes\":" + json::integer(ledger.held_total()) + ",\"held\":{" + held + "},\"evicted\":{" +
            evicted + "},\"frames_held\":" + json::integer(static_cast<long long>(frames.size())) +
            ",\"records_held\":" + json::integer(static_cast<long long>(records.size())) +
-           ",\"parsed_graphs_held\":" + json::integer(parsed_graphs) +
+           ",\"parsed_graphs_held\":" + json::integer(parsed_graphs_held) +
            ",\"frames_asked\":" + json::integer(frames_asked) +
            ",\"frames_answered\":" + json::integer(frames_answered) + ",\"frame_hit_rate\":" + json::number(hit_rate) +
            "}";
