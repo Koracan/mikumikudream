@@ -68,12 +68,23 @@ struct DerivedLedger {
 //   会话拿的是它的一份 const 引用：会话不拥有它、也不能整份换掉它；里面每一格是缓存这件事由 mutable 说 ——
 //   存储是这一条路上唯一可变的那一处。
 struct DerivedStore {
+    //   一份状态与它是按哪几个号算出来的：戳把它读的每一格都说了出来（见 AppStateStamp），
+    //   于是"这一份还答不答得了"是一次比较，不另立第二个计数器。
+    struct StateSnapshot {
+        AppState value;
+        AppStateStamp stamp;
+        bool holds = false;
+        //   这一份状态算过几次：只有真的重算一格才长，读一次不动。
+        long long changes = 0;
+    };
     //   算过的帧，按帧号索引；每一条带着它是在哪个身份下算出来的。
     mutable FrameCache frames;
     //   每一帧上一次真算出来时的记名（身份、姿态水印），按帧号：一条答案与它的键永远在同一处。
     mutable std::map<FrameIndex, TimelineFrameState> records;
-    //   拼好的一切读数：行模型、状态快照、摘要、产物证据、解析过的图、画面与装配。
+    //   拼好的一切读数：行模型、摘要、产物证据、解析过的图、画面与装配。
     mutable SessionCache readings;
+    //   会话此刻那一份状态：键是它自己那一枚戳。
+    mutable StateSnapshot state;
     //   世界：一份。
     mutable WorldResource world;
     //   世界那一笔账与这一次查询的诊断读数。
@@ -86,6 +97,10 @@ struct DerivedStore {
     //   帧缓存问了几次、答了几次：这两格跨文档累计，命中率是它们除出来的。
     mutable long long frames_asked = 0;
     mutable long long frames_answered = 0;
+
+    bool the_state_still_answers(const AppStateStamp &now) const;
+    void hold_the_state(const AppStateStamp &now, AppState snapshot) const;
+    const AppState &the_held_state() const { return state.value; }
 
     //   按预算结算一次：超了就照淘汰序丢到不超为止；世界与快照不参与。
     void settle() const;

@@ -56,13 +56,6 @@ struct AppPictureInHand {
 //   读数只有这一处：一个会话一格，算子可以借，不许自持。每一格都记得自己是按哪一份值算出来的 ——
 //   键不是"刚才用过没有"，而是那份值自己的身份：值不动，格子照旧答；值一动，格子自己就不是答案了。
 struct SessionCache {
-    struct StateSnapshot {
-        AppState value;
-        AppStateStamp stamp;
-        bool holds = false;
-        //   这一份状态算过几次：只有真的重算一格才长，读一次不动。
-        long long changes = 0;
-    };
     //   一份行模型与它是对哪一份编辑数据拼出来的：那份值的身份就是它的键。
     struct RowModelSlot {
         RowModel rows;
@@ -85,7 +78,6 @@ struct SessionCache {
         bool holds = false;
     };
 
-    StateSnapshot state;
     RowModelSlot row_model;
     //   装配出来的那一份：常驻的缓冲与资产几何，以及交出去的那一张画面。
     ViewportAssembly assembly;
@@ -138,20 +130,6 @@ struct SessionCache {
         fresh.holds = true;
         parsed_graphs.push_back(std::move(fresh));
     }
-
-    bool the_state_still_answers(const AppStateStamp &now) const {
-        return state.holds && state.stamp.the_same_version(now);
-    }
-
-    void hold_the_state(const AppStateStamp &now, AppState snapshot) {
-        state.stamp = now;
-        state.changes += 1;
-        snapshot.changes = state.changes;
-        state.value = std::move(snapshot);
-        state.holds = true;
-    }
-
-    const AppState &the_held_state() const { return state.value; }
 
     const EditProductEvidence *the_product_evidence_for(std::size_t model, const Identity &edit_version) const {
         if (model >= product_evidence.size())

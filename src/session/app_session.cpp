@@ -618,13 +618,13 @@ AppStateStamp AppSession::the_state_stamp() const {
 
 AppState AppSession::state() const {
     const AppStateStamp now = the_state_stamp();
-    if (cache().the_state_still_answers(now))
-        return cache().the_held_state();
+    if (derived_.the_state_still_answers(now))
+        return derived_.the_held_state();
     {
         PhaseTimer timer(Phase::State);
-        cache().hold_the_state(now, make_the_state());
+        derived_.hold_the_state(now, make_the_state());
     }
-    return cache().the_held_state();
+    return derived_.the_held_state();
 }
 
 AppState AppSession::make_the_state() const {

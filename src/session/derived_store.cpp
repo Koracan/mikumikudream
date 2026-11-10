@@ -28,6 +28,18 @@ const char *derived_kind_name(DerivedKind kind) {
     return "unknown";
 }
 
+bool DerivedStore::the_state_still_answers(const AppStateStamp &now) const {
+    return state.holds && state.stamp.the_same_version(now);
+}
+
+void DerivedStore::hold_the_state(const AppStateStamp &now, AppState snapshot) const {
+    state.stamp = now;
+    state.changes += 1;
+    snapshot.changes = state.changes;
+    state.value = std::move(snapshot);
+    state.holds = true;
+}
+
 long long DerivedLedger::held_total() const {
     long long total = 0;
     for (const long long one : held)
@@ -90,7 +102,7 @@ std::size_t bytes_of(const PhysicsBoneSet &set) {
     return total;
 }
 
-std::size_t bytes_of(const SessionCache::StateSnapshot &snapshot) {
+std::size_t bytes_of(const DerivedStore::StateSnapshot &snapshot) {
     return snapshot.holds ? bytes_of(snapshot.value) + bytes_of(snapshot.stamp) : 0;
 }
 
@@ -142,7 +154,7 @@ long long DerivedStore::held_of(DerivedKind kind) const {
         return total;
     }
     case DerivedKind::world_and_snapshot: {
-        long long total = static_cast<long long>(bytes_of(readings.state));
+        long long total = static_cast<long long>(bytes_of(state));
         for (const std::pair<Identity, PhysicsBoneSet> &held : physical_bone_sets)
             total += static_cast<long long>(bytes_of(held.second));
         return total;
