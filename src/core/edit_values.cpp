@@ -344,10 +344,11 @@ CameraTrackValue::CameraTrackValue(std::string source, PersistentVector<CameraKe
     identity_ = compute();
 }
 
+//   The keys are the content; the source says which file they came from (this project, or the motion file they were
+//   read out of), a spelling that a save and an open rewrites.
 Identity CameraTrackValue::compute() const {
     const Identity children[1] = {keys_.identity()};
     CanonicalBytes payload;
-    payload.text(source_);
     payload.size(keys_.size());
     return merkle_identity("edit-data.camera-track", children, 1, payload.value());
 }
@@ -370,12 +371,12 @@ GraphValue::GraphValue(std::string text, std::string source, std::string origin)
     identity_ = compute();
 }
 
+//   The constraints' text is the content; the source and the origin say where that text came from (a file, the
+//   model's own IK, this project file), which a save and an open rewrites.
 Identity GraphValue::compute() const {
     CanonicalBytes payload;
     payload.flag(present_);
     payload.text(text_);
-    payload.text(source_);
-    payload.text(origin_);
     return merkle_identity("edit-data.graph", nullptr, 0, payload.value());
 }
 

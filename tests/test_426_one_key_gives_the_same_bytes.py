@@ -7,7 +7,7 @@ preview）。这一条从算子调用口进（无窗口宿主上的脚本与算�
 edit_data 与 viewport_batch 两个摘要、row_model 整份行表）与盘上的字节（dump_bones 写下那份姿态、
 render_frame 写下那张图）。相位计数、命中率、重建次数一格都不读：算两次与算零次在这里一样绿。
 
-同一把键分五路问（一共七份读数），分两组：
+同一把键分五路问（一共七份读数），五路都在同一组：
 
 一，同一个脚本里问两次：先问一次，中间写一根骨造出另一把键并问一次，撤销回来（编辑数据又变回原来
    那一份值、身份相同）把游标放回同一帧，再问一次。
@@ -17,8 +17,8 @@ render_frame 写下那张图）。相位计数、命中率、重建次数一格�
 四，另一个进程：一个新宿主从头建出同一把键（它的派生存储生来是空的），问一次。
 五，工程的另一个实例：另起两个宿主，各自打开第一趟存下那份工程文件、把游标放到同一帧，各问一次。
 
-第一组是同一个宿主建出来那把键（一、二、三、四）；第二组是同一份工程被打开两次（五）。组内每一次问都
-必须是同一把键（那四格逐格相等）并且答案里的值与盘上的字节逐字节相同。
+打开一份工程回到存盘那一份身份（票 26），所以第五路与前四路是同一把键：组内每一次问都必须那四格逐格
+相等，并且答案里的值与盘上的字节逐字节相同。
 
 反证只从判据这一侧伪造：把某一次读数里的一个值多加一个字节、把一把键的四格改掉一格、把某一次读数整份
 拿掉、把存储说成没丢干净、把中间那把键说成与它相同 —— 每一条都必须红并点名那一组、那一格与它该是什么。
@@ -26,8 +26,8 @@ render_frame 写下那张图）。相位计数、命中率、重建次数一格�
 判不了什么
 
 - 不判"算了没算"：把整条判据写成"同一把键算两次与算零次都绿"，所以计数那几格不在这条射程里。
-- 不判两把不同的键之间该有什么关系：工程文件打开之后编辑数据的身份与用命令建出来那一份并不相等，
-  所以第二组自成一组建在它自己那把键上，这一条不假设两组是同一把键。
+- 不判两把不同的键之间该有什么关系：这一条只判"同一份内容、同一把键"。打开工程那一份与命令建出来
+  那一份是同一把键，这件事由票 26 的判据（存盘再打开回到原处）钉住，这一条只读它的结论。
 - 不判会话自己那几格历时读数（changes、dirty、undo_depth、project_path 这些）：它们不是这把键的函数。
 - 不判控件手里那张图：这里的图是 render_frame 落盘的那一份，窗口的装配与像素在窗口那一侧。
 """
@@ -66,8 +66,7 @@ STORE_DROPPED = "the store dropped"
 ANOTHER_PROCESS = "another process"
 ANOTHER_INSTANCE = "another instance"
 EXPECTED = {ONE_CALL: 2, SECOND_SCRIPT: 1, STORE_DROPPED: 1, ANOTHER_PROCESS: 1, ANOTHER_INSTANCE: 2}
-GROUPS = (("the key one host built", (ONE_CALL, SECOND_SCRIPT, STORE_DROPPED, ANOTHER_PROCESS)),
-          ("one project opened twice", (ANOTHER_INSTANCE,)))
+GROUPS = (("the key one host built", (ONE_CALL, SECOND_SCRIPT, STORE_DROPPED, ANOTHER_PROCESS, ANOTHER_INSTANCE)),)
 
 
 def fold(text, limit=900):

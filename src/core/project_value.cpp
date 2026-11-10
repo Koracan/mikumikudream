@@ -70,9 +70,9 @@ Identity ProjectValue::compute() const {
     write_unknown(payload, transform_unknown_);
     write_unknown(payload, timeline_unknown_);
     write_unknown(payload, scene_unknown_);
-    //   The two end records and the format are written down, so they are part of what this value is: a document that
-    //   records another end is another document.
-    payload.text(format_);
+    //   The two end records are written down, so they are part of what this value is: a document that records another
+    //   end is another document. The format tag is not: it is the writer's (a value that never came from a file holds
+    //   an empty one), so hashing it would make the same project another document after its own save.
     payload.i64(end_record_);
     payload.i64(end_live_);
     return merkle_identity("edit-data.project", children, 1, payload.value());

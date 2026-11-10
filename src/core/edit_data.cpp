@@ -52,11 +52,12 @@ ModelRecord::ModelRecord(std::string source_path, std::string reference, std::st
     identity_ = compute();
 }
 
+//   Where the model file stands is the fact; the reference the project file spells and the motion's source are the
+//   same path written down twice (a save rewrites both from the source), so they stay out of the identity: hashing a
+//   spelling would make the same project answer differently from another directory or after a save and an open.
 Identity ModelRecord::compute() const {
     CanonicalBytes payload;
     payload.text(source_path_);
-    payload.text(reference_);
-    payload.text(motion_source_);
     write_unknown(payload, unknown_);
     return merkle_identity("edit-data.model-record", nullptr, 0, payload.value());
 }
