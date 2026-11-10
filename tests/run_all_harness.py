@@ -267,7 +267,21 @@ common = types.SimpleNamespace(CLI_BUILD_NAME="mmdm.exe")
 def make_repo(name, modules, edits=(), ninja=("mmdm.exe",), gui_exe=False, src="// fake\n",
               registries=None, portable=True):
     repo = os.path.join(TMP, name)
-    shutil.rmtree(repo, ignore_errors=True)
+    #  A run that was killed mid-block leaves its fake tree behind, and on Windows a file in it can stay held
+    #  for a moment. Move such a tree aside instead of waiting for it: a criterion may not sleep, and a leftover
+    #  tree must not turn into a bare FileExistsError from makedirs three lines later.
+    for attempt in range(20):
+        shutil.rmtree(repo, ignore_errors=True)
+        if not os.path.exists(repo):
+            break
+        aside = "%s-stale-%d-%d" % (repo, os.getpid(), attempt)
+        try:
+            os.replace(repo, aside)
+        except OSError:
+            continue
+        shutil.rmtree(aside, ignore_errors=True)
+    if os.path.exists(repo):
+        raise AssertionError("the fake tree %s is still there: a file in it is held by another process" % repo)
     for part in ("tests", "build", "src"):
         os.makedirs(os.path.join(repo, part))
     texts = apply_edits(apply_registries(clear_registries(runner_family_texts()), registries), edits)
