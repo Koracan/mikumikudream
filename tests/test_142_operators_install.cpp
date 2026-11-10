@@ -52,9 +52,7 @@ std::vector<std::string> operator_rows(const mmdm::Registry& registry) {
 std::vector<std::string> table_rows() {
     std::vector<std::string> lines;
     for (const mmdm::OperatorModule& module : mmdm::operator_modules()) {
-        const std::vector<mmdm::Operator> declaration_list = module.operators();
-        add_row(lines, "MODULE", {cell("name", module.module), cell("declarations", declaration_list.size())});
-        for (const mmdm::Operator& declaration : declaration_list) {
+        for (const mmdm::Operator& declaration : module.operators()) {
             add_row(lines, "DECLARATION",
                     {cell("name", declaration.name), cell("module", module.module)});
         }

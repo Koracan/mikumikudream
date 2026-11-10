@@ -89,11 +89,6 @@ class TheLinesHaveOneShapeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.reading = read_unit()
-        cls.lines = [line for line in cls.reading.text.splitlines() if line.strip()]
-        cls.first = cls.reading.modules()[0]["line"]
-
-    def doctored(self, change):
-        return "\n".join(change(line) if line == self.first else line for line in self.lines) + "\n"
 
     def test_the_reading_this_tree_printed_is_read_back_whole(self):
         again = instrument.parse(self.reading.text)
@@ -108,7 +103,6 @@ class TheModuleTableTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.reading = read_unit()
-        cls.modules = cls.reading.modules()
         cls.declarations = cls.reading.declarations()
         cls.operators = cls.reading.operators()
         cls.payload = api_json_payload()
