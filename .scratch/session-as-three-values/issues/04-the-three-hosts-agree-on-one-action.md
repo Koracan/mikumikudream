@@ -7,9 +7,9 @@
 **Status:** done
 
 - [x] 一张对照表：每个动作在三条路上的参数、收尾与失败处理，逐项标出相同与不同
-- [x] 不同的那些给出统一方案：一处第二个来源已删（动作表那一行的 path 参数），一处判据落地（430），两处形状改动留给票 14
+- [x] 不同的那些给出统一方案：动作表那一行的 path 参数（第二个来源）已删；两处形状改动留给票 14（理由见下）
 - [x] 不新增转发函数、不新增一格状态
-- [x] 读数：判据 430 自己印出来的那几行（见「读数」）
+- [x] 读数：三条路各一次调用的对照（见「读数」）；这一票**不新增判据**（理由见「这一票为什么一条判据也不加」）
 
 ## 量到了什么
 
@@ -39,81 +39,67 @@
 三条路的**答案形状**本来就不一样（窗口那一侧是 `AppOutcome` + 控件跟上，控制口是五格里的 result，
 命令行是 rc + 它印出来的行），这不是要统一的东西：三个调用者是三种协议。要统一的是它们**读到的值**。
 
-## 落地的两件事
+## 落地的一件事
 
-先说一句这一票量出来的、比判据更有用的话：**控制口与命令行是同一份代码（同一个 `ScriptInterpreter`、同一个
-`mmdm` 模块），它们逐字相同是结构保证，不需要判据**。所以没有一条臂去比这两条路之间的一致性；判据只把
-窗口的门摆到算子自己的落地旁边，期望值来自声明。
-
-一、动作表那一行现在是 path 参数的唯一来源。原先 `params_of_the_row` 里有一张按算子名认对话框的小表
+动作表那一行现在是 path 参数的唯一来源。原先 `params_of_the_row` 里有一张按算子名认对话框的小表
 （`if (command == "open_motion") … if (command == "open_project") …`，其余落到 `OpenModel`），它与动作表
 里"这一行有一个 path 参数"说的是同一个事实的两半。现在这一格写在那一行自己身上
 （`AppActionArg::dialog`，只有 `from == Path` 读它），窗口那一侧不再按名字认一遍。行为一个字节没变：
 四行各要的 kind 与从前逐字相同。三份文件的 diff 是 `+7 / -12`（净 -5 行）：`app_session.h` +2、
 `app_session.cpp` 4 处参数（+4 / -4）、`session_executor.cpp`（+1 / -8）。
 
-二、判据 430（`tests/test_430_the_three_paths_leave_one_value.py`）把「一个动作在三条路上留下同一份值」变成
-可复核的读数。它的**每一臂的期望值都来自声明**，不来自另一条路：
+这一格还是个**编译期**事实：改完之后"这一行要的 kind 是不是一个合法的 kind"由枚举保证，不再是运行期判据。
 
-| 臂 | 期望值来源 | 判什么 |
-| --- | --- | --- |
-| 打开工程 | 动作表那一行（`open_project` + path 从 `OpenProject` 来，队列里放的就是那份路径） | 三条路各打开一次：`project_path` / `model_path` / 帧范围 / 骨数都兑现那一份 |
-| 装载模型 | 同上（`add_model` + `OpenModel`） | 三条路各追加一次：场景一份、路径一份、帧 0 |
-| 装载动作 | 同上（`open_motion` + `OpenMotion`）+ 资产的帧范围 | 三条路各装一次：动作路径一份、0..40、游标 0 |
-| 步进 | 菜单行那一格写死的 `frames=1` 与开场（游标 0） | 三条路各一步都走到第 1 帧 |
-| 选行 | `row` 那个身份自己的语法（`bone:1` 就是第 1 把骨）与资产里的骨名 | 三条路都选中同一把 |
-| 视图导航 | 会话里唯一的落地（`apply_the_view_gesture`）：两条入口（事件门 / 手势门）读同一处 | 相机 `yaw` / `pitch` / `distance` / `pivot` 三条路一份（不判具体数） |
-| 播放 | 动作表那一行（View 菜单落到 `play_pause`，它开播） | 窗口两条入口（菜单行 / 控制端口）都留下 `playing` |
+## 这一票为什么一条判据也不加
 
-件数：4 例（2 正控 + 2 反证），7 行动作（6 个动作 × 三条路 + 播放那一格 × 两条入口）；新增 4 例，0 例被删
-（这一条是全新的判据）。
+我写过一版 4 例的判据（`test_430`：六个动作在三条路上兑现声明、菜单行留下 `playing`、两条反证），审过之后
+整条删掉了。逐例答"它拦的是哪件真实会出错的事，今天没有别的判据拦它吗"：
 
-删掉过两处，各写一行它判什么、今天由什么保证：
+| 那一例 | 它拦什么 | 今天谁拦 | 判决 |
+| --- | --- | --- | --- |
+| 六个动作在三条路上兑现声明 | 某个动作在窗口上落成别的值 | 控制口那两路是同一份代码（结构保证，不该占件数）；窗口那一路 = "这一行的参数凑对了没有"，而凑参数的三族各有判据：开关族 `test_161` / `test_196` / `test_394`，路径族 `test_59`（打开工程那一行要的工程文件真被读进来）/ `test_130`（保存那一问），帧族 `test_153`；"点下去落的就是表里那个算子"由 `test_199` 判 | 删 |
+| 菜单行留下 `playing=True` | 播放那一行没开播 | `test_199` 判那一行落到 `play_pause`；`test_201` / `test_276` 判 `play_pause` 让 `playing` 变真 | 删 |
+| 两条反证 | 判据自己会叫 | 没有正控就不需要反证 | 删 |
 
-- 指针那一臂（"窗口的左键按下与脚本的 pick 在 (4,4) 都没有拾到骨"）：两个宿主的视口与控制口画布不是同一对
-  像素，那个像素对不是同一件事，删。今天"指针落在同一处"由会话里唯一的落地（选中集那一格）保证，由
-  `test_160` / `test_220` 看着；"两条入口读同一处"这个形状由导航那一臂看着。
-- 播放的"命令行没有这个门"那一半（`unknown operator: play_pause`）：那是"某个算子不存在"，票 14 会给命令行
-  补上它的门，那时这一臂会咬合法改动，删。这一版"命令行没有播放的门"这件事写在票 14 的正文里。
+剩下**唯一**没被别处拦的事实是"这一行的 kind 与它落的那条算子相配"（`open_project` 要 `OpenProject`、
+`add_model` 要 `OpenModel` …）。它今天确实没有判据拦，但它**判不了**：
 
-第一版里还有一条"只断言两个手写 dict 不相等"的自证式反证，也删了（它什么也没判）。
+- 答案队列不认 kind（`FileDialogAnswers::next_answer` 只按顺序取），所以 kind 错了，那一行照样拿到答案、
+  照样打开正确的文件——行为上看不出来；
+- 它唯一的可见痕迹是对话框自己的标题与过滤器（要真窗口、要人去点）与 `report` 那一行（那一行的答案不带
+  `notes`），后者产品自己也不交给调用者；
+- 要在判据里判它，就得把"哪一行配哪个 kind"这张表**在判据里再抄一份**，那正是「两处要保持同步」；而换一种
+  同样正确的写法（给 kind 换名并带版本）会让它红，它咬的是合法改动。
+
+所以这一票不加判据。**这不是"没东西可判"，是"这件事今天只能靠看"**：它在 diff 里是四行枚举，审阅时一眼
+可核；行为那一半（每一行打开/保存的是不是它该打开的那个文件）已经由上面那几条判据拦着。
 
 ## 读数
 
-判据 430 这一跑（`mise run test --tier fast --no-build -j 5 --pattern test_430_the_three_paths_leave_one_value`）：
+三条路各一次调用（探针：一扇离屏窗口 + 它的控制端口 + `mmdm python`，同一份开场、同一个动作）。量的
+before（票面前）与 after（改完这一格之后）逐字相同——这一票没有改任何行为：
 
-    4 passed, 0 failed, 0 errored, 0 skipped
+    [OK] step_frame(1): the step went from frame 0 to frame 1)                控制口
+    [OK] step_frame(1): the step went from frame 0 to frame 1)                窗口的 View 菜单那一行
+    [OK] step_frame(1): the step went from frame 0 to frame 1)                命令行
 
-它印出来的每一臂（三条路一份，取控制端口那一份作代表）：
+    [OK] selected bone #1 '支点' of model 0 …                                 控制口 select_row
+    [OK] selected bone #1 '支点' of model 0 …                                 窗口 structure_row
 
-    [R430] open project: from_project True, has_model True, instances 1, project_path '…/one-action.mmdm',
-           model_path '…/single-joint-pendulum.pmx', bones 4, start_frame 0, end_frame 40, frame 0, cursor 0
-    [R430] load model: instances 1, has_model True, has_motion False, model_path '…/single-joint-pendulum.pmx',
-           bones 4, frame 0
-    [R430] load motion: instances 1, has_motion True, motion_path '…/single-joint-pendulum.vmd', start_frame 0,
-           end_frame 40, frame 0
-    [R430] step: frame 1, cursor 1, start_frame 0, end_frame 40
-    [R430] select a row: selected_bone 1, selected_bones ['支点'], selected_camera False
-    [R430] navigate the view: editor_camera True / the same place: yaw 1, pitch 0.5, distance -45, pivot [0, 10, 0]
-    [R430] the playback switch: the window's row True, the control port True
+    [OK] view navigation (orbit, middle button): yaw 1 -> 2, pitch 0.5 -> 0.99999994 (100, 50 pixels) …   窗口拖拽 (300,250)→(400,300)
+    [OK] view navigation (orbit, middle button): yaw 0 -> 1, pitch -0 -> 0.5 (100, 50 pixels) …           脚本 move_view(orbit, 100, 50)
 
-反证那一例里的三剂与播放那一剂（读数里的红，逐字）：
+    [OK] play_pause: the playback runs (it was stopped; the cursor stands on frame 0)      控制口
+    [OK] play_pause: the playback is stopped (it was running; the cursor stands on frame 1)  窗口的菜单行
 
-    [R430] step: the command line arm does not fulfil what that row declares: 'cursor' should be 1 and is 99
-    [R430] navigate the view: 'yaw' is not one value at the one place it lands: control port 1, window 1,
-           command line 3.5
-    [R430] select a row: the window arm was never read
-    [R430] the playback switch: the window arm left it False, and that row lands on play_pause, which switches it on
+最后两行是同一个算子被两条入口各按一次：一次开、一次停（开关类算子说目标不说变化量，两条入口都读同一格）。
 
-量的 before（票面前的探针，三条路各叫一次，只取句子）：
+四条 path 行在无答案队列下的具名拒绝（kind 就在句子里，这也是它唯一能被读到的场合）：
 
-- 步进：控制口 `[OK] step_frame(1): the step went from frame 0 to frame 1)`；窗口 File/View 菜单那一行
-  `[OK] step_frame(1): the step went from frame 0 to frame 1)`；命令行同一句。
-- 选行：控制口 `[OK] selected bone #1 '支点' of model 0 …`；窗口 `structure_row` 同一句。
-- 导航：窗口的 `view_mouse` 按下 + 拖动（(300,250) → (400,300)）`[OK] view navigation (orbit, middle button):
-  yaw 1 -> 2, pitch 0.5 -> 0.99999994 (100, 50 pixels) …`；脚本 `move_view(orbit, 100, 50)`
-  `[OK] view navigation (orbit, middle button): yaw 0 -> 1, pitch -0 -> 0.5 (100, 50 pixels) …` —— 同一份模板、
-  同一个增量。
+    [FAIL] file dialog (open-model): …        import PMX 那一行
+    [FAIL] file dialog (open-motion): …       import VMD 那一行
+    [FAIL] file dialog (open-project): …      open project 那一行
+    [FAIL] file dialog (export-baked-vmd): …  export 那一行
 
 ## 留给票 14 的两处形状问题
 
@@ -131,19 +117,18 @@
 
 ## 受影响的判据
 
-- 新判据 `test_430`：6 例（两条正控 + 四条反证），窗口预算两笔（`tests/window_ledger.py` 的两张表）原样绿。
+- 这一票没有新增、修改或删除任何判据；三份产品文件的改动只把"哪一行配哪个 kind"从窗口那一侧搬进动作表，
+  行为逐字不变。
 - 动作表那四行（打开工程 / 装载模型 / 装载动作 / 导出烘焙）的 path 参数改读那一行自己的 kind：
   `test_59`（窗口接线，含打开工程那一行要的那份工程文件）、`test_124`（会话动作是算子）、`test_128`（一个模块
-  与两个问人的算子）、`test_130`（退出时保存那一问）、`test_199`（能力表逐格点一遍）原样绿——它们要的
-  kind 与从前逐字相同。
+  与两个问人的算子）、`test_130`（退出时保存那一问）、`test_199`（能力表逐格点一遍）原样绿。
 - 其余动作各自的判据原样绿：步进 `test_153` / `test_184`；选行 `test_202` / `test_204` / `test_396`；
-  导航 `test_66` / `test_399` / `test_394`；指针 `test_160` / `test_220`；播放 `test_420`。
+  导航 `test_66` / `test_399` / `test_394`；指针 `test_160` / `test_220`；播放 `test_420` / `test_201`。
 
-三样绿（原文）：
+三样绿（原文，rebase 到 main 之后、工作树干净时）：
 
-    [OK] build/mmdm.exe                                    （mise run build，ccache 63 miss）
-    counts: cases=1493 passed=1493 failed=0 errored=0 skipped=0 unknown=0 => green   （tier=fast；主干 1489 + 这一条 4 例）
+    [OK] build/mmdm.exe
+    counts: cases=1489 passed=1489 failed=0 errored=0 skipped=0 unknown=0 => green   （tier=fast；主干 1489 + 这一条 0 例）
     counts: cases=402 passed=402 failed=0 errored=0 skipped=0 unknown=0 => green     （tier=self-test）
 
 没跑 `--tier full`：这一票的验收是上面三样（派单口径），整档留给收尾。
-(End of file - total 140 lines)

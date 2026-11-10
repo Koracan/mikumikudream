@@ -641,14 +641,6 @@ WINDOW_COLD_START_BUDGETS = {
         " have to be the same session's own history: a second launch would be a second framing and a second"
         " distance, and the whole judgement would be about two different things. Every counter-proof is that"
         " same run's readings doctored in memory and starts no window"),
-    "test_430_the_three_paths_leave_one_value": (2, "one action, three paths: TWO offscreen control ports, and"
-        " neither can share the other. ONE window carries the six actions' window-side and control-port arms on one"
-        " session, because every arm has to be that same session's own state (the row and the operator it lands on"
-        " are two readings of one session; a second launch would be a second session). The OTHER window is the"
-        " playback switch alone: its arm reads the switch's own reading after the menu row and after the control"
-        " port's own call, and that reading is a cell of the window that links the interface layer. The command"
-        " line's arms are mmdm.exe runs, which cost no window at all. Every counter-proof is arithmetic over those"
-        " readings doctored in memory and starts no window"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -1190,11 +1182,6 @@ WINDOW_HOST_REASONS = {
         " host with no window has no beat to judge. The byte products of that same edit are read on a host with"
         " no window (an mmdm.exe run, which costs this row no window). Every counter-proof is arithmetic over"
         " those two runs' readings doctored in memory and starts no window",
-    "test_430_the_three_paths_leave_one_value": "[window-run] what it judges is what that window's own row and"
-        " widget-level operators leave in the session: the menu row's landing and the structure view's row click"
-        " exist only in the program that links the interface layer, and the playback switch's own reading is a cell"
-        " that programs without that layer do not carry. The command line's arms are mmdm.exe runs; every"
-        " counter-proof is arithmetic over those readings doctored in memory and starts no window",
     "test_399_the_two_drags_do_not_fork": "[window-run] what it judges is that program's own probe rows: the"
         " [PIXEL-OF] line is the only place the two bones' pixels, the world positions they were projected from"
         " and the view matrix come together, and the [NAV] line is the only place the assembly camera and the"
