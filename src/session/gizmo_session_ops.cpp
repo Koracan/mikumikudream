@@ -845,9 +845,6 @@ GizmoOpResult GizmoSession::run_op_inner(GizmoGesture &gesture, const GizmoOp &o
         return run_controllers_op(gesture, op, index);
     if (op.kind == GizmoOp::Kind::Scrub)
         return run_scrub_op(gesture, op, index);
-    if (op.kind == GizmoOp::Kind::SetKey || op.kind == GizmoOp::Kind::DeleteKey) {
-        return run_edit_op(gesture, op, index);
-    }
     if (op.kind == GizmoOp::Kind::Hit)
         return run_hit_op(gesture, op, index);
     if (op.kind == GizmoOp::Kind::Grab)
@@ -1017,87 +1014,6 @@ GizmoOpResult GizmoSession::run_undo_op(GizmoGesture &gesture, const GizmoOp &op
              " changed=" + (result.upload_changed ? "true" : "false"));
     };
     finish_upload();
-    return result;
-}
-
-GizmoOpResult GizmoSession::run_edit_op(GizmoGesture &gesture, const GizmoOp &op, int index) {
-    const bool removing = (op.kind == GizmoOp::Kind::DeleteKey);
-    GizmoOpResult result = prepare_result(gesture, removing ? "delete_key" : "set_key", index);
-    result.frame = op.edit_frame;
-    std::string error;
-    if (!evaluate_at(gesture, op.edit_frame, &error)) {
-        result.error = error;
-        return result;
-    }
-    const GizmoModel model = the_model();
-    if (model.asset == nullptr) {
-        result.error = model_out_of_range_text();
-        return result;
-    }
-    const DeformSkeleton &skeleton = model.asset->skeleton;
-    const BoneIndex bone = skeleton.find(op.edit_bone);
-    if (bone < 0) {
-        result.error = "[FAIL] gizmo: the bone named by the edit '" + op.edit_bone +
-                       "' is not in the model (this model has " + std::to_string(skeleton.bones.size()) + " bones)";
-        return result;
-    }
-    result.bone = static_cast<int>(bone);
-    result.bone_name = op.edit_bone;
-    timeline().take_the_view(write_the_selection(timeline().view(), the_selection_with_one_bone(selection(), bone)));
-
-    result.pose_before_sha256 = pose_digest_at(op.edit_frame, result.bone, &result.bone_world_before);
-    capture_upload_before(gesture, result);
-
-    const TakeoverSubject subject = removing ? TakeoverSubject{} : takeover_subject_of(op.edit_bone, op.edit_frame);
-    result.takeover_considered = subject.is_ik_bone;
-    result.takeover_ik_off = subject.is_ik_bone && !subject.ik_on_at_frame;
-    if (subject.is_ik_bone && !subject.ik_on_at_frame) {
-        refuse_takeover(result, subject.ik_off_message);
-        fill_range_after_edit(gesture, result);
-        return result;
-    }
-
-    EditRequest edit;
-    edit.model = model_index();
-    edit.kind = removing ? EditKind::Delete : EditKind::Set;
-    edit.frame = op.edit_frame;
-    edit.bone = result.bone;
-    edit.bone_name = op.edit_bone;
-    edit.transform = op.edit_transform;
-    edit.has_translation = !removing;
-    edit.has_rotation = !removing;
-    result.edit_transform_given = true;
-    result.edit_transform = edit.transform;
-    result.edit_has_translation = edit.has_translation;
-    result.edit_has_rotation = edit.has_rotation;
-
-    result.edit = apply_edit_request(timeline(), edit, &timeline().carrier());
-    if (result.edit.ok && subject.is_graph_chain) {
-        run_takeover_for(result, subject, op.edit_frame);
-    } else if (result.edit.ok && subject.is_ik_bone) {
-        note("[INFO] gizmo: this key write lands on an IK BONE THE MODEL ITSELF CARRIES ('" + op.edit_bone +
-             "'), but this session's graph has no such chain => only the key is written (without a graph this"
-             " session does not know which chain that key drives)");
-    }
-    fill_range_after_edit(gesture, result);
-
-    result.ok = result.edit.ok && (result.takeover_attempted ? result.takeover.ok : true);
-    if (result.ok) {
-        result.error.clear();
-    } else if (result.takeover_attempted && !result.takeover.ok) {
-        result.error = "[FAIL] gizmo: the controller key half did not happen:" + result.takeover.problem;
-    } else {
-        result.error = result.edit.problem;
-    }
-    note(std::string("[INFO] gizmo: ") + (removing ? "delete key" : "write key") + " bone #" +
-         std::to_string(result.bone) + " '" + result.bone_name + "' frame=" + std::to_string(op.edit_frame) +
-         "; write-back seam: operator '" + result.edit.operator_name +
-         "' found=" + (result.edit.operator_found ? "1" : "0") + " status=" + result.edit.status +
-         " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0"));
-    for (const std::string &line : split(result.edit.log, '\n')) {
-        if (!line.empty())
-            note(line);
-    }
     return result;
 }
 

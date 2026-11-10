@@ -37,21 +37,7 @@ struct GizmoPoseEditRequest {
 
 struct GizmoOp {
     //   Cancel = Esc（丢掉候选姿态）；Controllers = 在这一次会话里按骨名与层级生成控制器（窗口里那一条菜单命令）。
-    enum class Kind {
-        Pick,
-        Drag,
-        SelectBone,
-        Scrub,
-        SetKey,
-        DeleteKey,
-        Hit,
-        Grab,
-        KeyPose,
-        Undo,
-        Redo,
-        Cancel,
-        Controllers
-    };
+    enum class Kind { Pick, Drag, SelectBone, Scrub, Hit, Grab, KeyPose, Undo, Redo, Cancel, Controllers };
     Kind kind = Kind::Pick;
     float px = 0.0f, py = 0.0f;
     int bone = -1;
@@ -392,7 +378,6 @@ class GizmoSession {
     bool the_frame_change_took_the_gesture(const GizmoGesture &gesture, int live) const;
     bool evaluate_at(GizmoGesture &gesture, int frame, std::string *error);
     //   只读地问一句：这一帧算过了吗（问它不会把世界推一帧）。
-    GizmoOpResult run_edit_op(GizmoGesture &gesture, const GizmoOp &op, int index);
     GizmoOpResult run_scrub_op(GizmoGesture &gesture, const GizmoOp &op, int index);
     GizmoOpResult run_hit_op(GizmoGesture &gesture, const GizmoOp &op, int index);
     GizmoOpResult run_grab_op(GizmoGesture &gesture, const GizmoOp &op, int index);
