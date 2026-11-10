@@ -1,5 +1,6 @@
 #include "control/control_port.h"
 #include "core/env.h"
+#include "core/stop_request.h"
 
 #include "cli/embedded_python.h"
 #include "control/control_port_declaration.h"
@@ -35,7 +36,8 @@ namespace mmdm {
 
 using namespace mmdm::control_port_detail;
 
-// 解释器中断必须由端口线程发：宿主那条线程此刻可能正卡在一条不合作的长活里。
+// 打断与"请它停"都必须由端口线程发：宿主那条线程此刻可能正卡在一条不合作的长活里。答案那一半不走这一条——口的作用域、
+// 深度与监听者都只属于宿主那条线程，于是取消欠宿主一拍。
 
 ClearedWork ControlPort::Impl::clear_the_running_one_and_the_queue(ScriptKiller killer) {
     ClearedWork work;
@@ -54,22 +56,16 @@ ClearedWork ControlPort::Impl::clear_the_running_one_and_the_queue(ScriptKiller 
 
     work.interrupted = work.victim.active && script_running.load();
     if (work.victim.active) {
-        //   A kill cancels a running export by one named call: the port does not hold the session, only the one
-        //   that lends a ticket. The answer is read by nobody here (the kill has its own answer).
-        if (session_lender != nullptr) {
-            mmdm::OperatorResult ignored;
-            const mmdm::Params no_params;
-            mmdm::OperatorDoor::instance().call("cancel_export", no_params, ignored,
-                                                session_lender->borrow_writing_context("cancel_export"),
-                                                session_lender->the_landing_pad(), nullptr);
-        }
-        if (work.interrupted) {
-            {
-                std::lock_guard<std::mutex> lock(mutex);
+        //  正在跑的那一段读这一格收场（解释器循环读 CPython 那条中断，等一个可判事件的那几处读这一格）。
+        mmdm::ask_the_running_call_to_stop();
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            a_cancel_is_owed = true;
+            if (work.interrupted)
                 killed_by = killer;
-            }
-            mmdm::interrupt_running_script();
         }
+        if (work.interrupted)
+            mmdm::interrupt_running_script();
     }
 
     for (const PendingRequest &queued : cleared) {
@@ -89,8 +85,8 @@ void ControlPort::Impl::answer_a_kill(const PendingRequest &item) {
         answer.message =
             "a kill stopped " + work.victim_text +
             (work.interrupted ? std::string(", raising one interpreter interrupt for it")
-                              : std::string("; it was not running Python, so no interpreter interrupt was raised "
-                                            "and a cancellable long task was asked to cancel itself")) +
+                              : std::string("; it was not running Python, so no interpreter interrupt was raised")) +
+            "; the cancel of a cancellable long task is owed to the host thread's next turn" +
             (work.cleared == 0
                  ? std::string("; nothing was waiting behind it")
                  : ("; " + std::to_string(work.cleared) +
@@ -176,6 +172,8 @@ void ControlPort::Impl::run_the_code_request(const PendingRequest &item) {
         std::lock_guard<std::mutex> lock(mutex);
         killed_by = ScriptKiller::Nobody;
     }
+    //  没人按过的请停旗子不许落在这一条执行上。
+    mmdm::forget_the_stop_request();
     mmdm::ScriptReport report;
     {
         //  这一次请求就是一个最外层作用域：里面那几条算子都不自己开火，这一段跑完才收敛一次。

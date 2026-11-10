@@ -32,6 +32,10 @@
             project_after=<调用之后项目那一格|-> status=<判词> cells=7
     VIEW name=<测点> frame=<游标> cache=<这一帧答不答得了|hit/miss/off/-> view=<视图身份>
          frame_key=<视图那把帧键> picture=<画面键> hits=<命中> misses=<失准> invalidations=<失效> cells=9
+    WIREHOST thread=<号> cells=1
+    WIRECALL name=<算子> thread=<号> depth=<层> cells=3
+    WIRESCOPE thread=<号> cells=1
+    WIRELONG stop_asked=<0|1> cells=1
 
 每一行以 cells= 收尾，数的是它前面的格；PROBLEM 是唯一没有格的行，它那件事实就是一整句。
 一条行要么整份认得、要么整份拒绝：版本不是本读者读的那一版、格数与格对不上、多一格少一格，
@@ -66,6 +70,10 @@ TAG_KEYEDGE = "KEYEDGE"
 TAG_VALUEDOOR = "VALUEDOOR"
 TAG_CTRLDROP = "CTRLDROP"
 TAG_BONENAMES = "BONENAMES"
+TAG_WIREHOST = "WIREHOST"
+TAG_WIRECALL = "WIRECALL"
+TAG_WIRESCOPE = "WIRESCOPE"
+TAG_WIRELONG = "WIRELONG"
 
 VISIBILITY_TOKENS = ("visible", "internal")
 WHEN_TOKENS = ("Always", "WhenEvidenceIsNamed", "WhenAppearanceIsNamed",
@@ -85,11 +93,11 @@ COUNT_CELLS = ("version", "lines", "declarations", "params", "impl", "fk", "writ
                "size", "mismatches", "rehashed", "old_mismatches",
                "keys", "hashed", "copied", "made", "removed", "probes", "order_mismatches", "near_mismatches",
               "tracks", "at_records", "bone_tracks", "had_track", "has_track", "keys_before",
-              "bones", "wrong", "walked_wrong")
+              "bones", "wrong", "walked_wrong", "thread", "depth")
 FLAG_CELLS = ("required", "ok",
               "advanced", "same_frame", "edit_unchanged", "on_cursor",
               "watch_is_the_picture", "scope_one_call", "refusal_agrees",
-              "recovered", "unchanged", "absent", "absent_walked")
+              "recovered", "unchanged", "absent", "absent_walked", "stop_asked")
 ONE_OF_CELLS = {"visibility": VISIBILITY_TOKENS, "when": WHEN_TOKENS, "kind": KIND_TOKENS}
 ROW_CELLS = {
     TAG_INSTRUMENT: ("version", "lines"),
@@ -128,6 +136,10 @@ ROW_CELLS = {
     TAG_CTRLDROP: ("case", "identity", "old_identity", "again_identity", "unchanged", "tracks", "bone_tracks",
                    "names", "had_track", "has_track", "keys_before", "problem"),
     TAG_BONENAMES: ("case", "bones", "wrong", "walked_wrong", "absent", "absent_walked"),
+    TAG_WIREHOST: ("thread",),
+    TAG_WIRECALL: ("name", "thread", "depth"),
+    TAG_WIRESCOPE: ("thread",),
+    TAG_WIRELONG: ("stop_asked",),
 }
 
 
@@ -294,6 +306,18 @@ class Reading(object):
 
     def bonenames(self):
         return self.rows(TAG_BONENAMES)
+
+    def wire_hosts(self):
+        return self.rows(TAG_WIREHOST)
+
+    def wire_calls(self):
+        return self.rows(TAG_WIRECALL)
+
+    def wire_scopes(self):
+        return self.rows(TAG_WIRESCOPE)
+
+    def wire_longs(self):
+        return self.rows(TAG_WIRELONG)
 
     def params(self, operator=None):
         rows = self.rows(TAG_PARAM)

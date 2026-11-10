@@ -4,6 +4,7 @@
 #include "bake/engine.h"
 #include "core/env.h"
 #include "core/file_ops.h"
+#include "core/stop_request.h"
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"
 #include "core/progress.h"
@@ -35,7 +36,7 @@ std::string the_export_hold_dir() {
 }
 
 //  A held reading simulates an outside world keeping the flight where it is: the reader that first
-//  sees a frame parks until the go file appears or the export is cancelled.
+//  sees a frame parks until the go file appears, the export is cancelled, or a kill asks the running call to stop.
 template <typename CancelRequested>
 void hold_here_until_the_criterion_says_go(const std::string &dir, bool *held,
                                            const CancelRequested &cancel_requested) {
@@ -59,6 +60,9 @@ void hold_here_until_the_criterion_says_go(const std::string &dir, bool *held,
         if (std::filesystem::exists(root / "go", error))
             return;
         if (cancel_requested())
+            return;
+        //  一次 kill 的请停旗子：等一个可判事件的那一处收场，与解释器那条中断同一件事的另一半。
+        if (mmdm::the_running_call_was_asked_to_stop())
             return;
         std::this_thread::yield();
     }

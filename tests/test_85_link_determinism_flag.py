@@ -48,6 +48,11 @@ EXTRA_LINKED_EXES = {
     "persistent_vector_paths_test.exe": "ticket 12's instrument: it links the core value layer alone and drives the 32-ary persistent vector through its edit paths, so tests/test_408_the_containers_are_persistent.py can judge the paths without reading the source. It does not go into the package",
     "value_doors_test.exe": "ticket 12's instrument: it links the core value layer alone and drives the sixteen pure write doors plus the undo history as a string of values, so tests/test_412_the_value_doors_round_trip.py can judge the round trip without reading the source. It does not go into the package",
     "the_door_reports_every_call_test.exe": "the door's instrument: it links the operator API library alone, registers four probe entries of its own (one of them calls another through the door) and hangs temporary listeners on the operator call door, so tests/test_384_the_door_reports_every_call.py can judge that every call (a refused one, an unknown operator, a nested one) is reported with its depth and verdict, and what the scope report says. It does not go into the package",
+    "the_cancel_never_enters_the_door_on_the_wire_test.exe": "the control port's instrument: it is a host of its"
+        " own (it links the composition root's whole operator table, the control port and Python, and it turns the"
+        " port's queue on its main thread), so tests/test_430_the_cancel_never_enters_the_door_on_the_wire.py can"
+        " judge that a kill's cancel and every scope closing reach the door on the host's own thread, with the host"
+        " inside a call when the kill goes out. It does not go into the package",
     "bone_names_test.exe": "the name table's instrument: it links the io layer alone and reads one model file the repository ships, then prints what a bone's name answers against what its own number is (and what the walk over the bones answers), so tests/test_429_a_bone_named_is_the_bone_numbered.py can judge that the two roads answer the same bone without reading the source. It does not go into the package",
 }
 
