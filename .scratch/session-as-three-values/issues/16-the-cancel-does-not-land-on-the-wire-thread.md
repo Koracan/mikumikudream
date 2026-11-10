@@ -92,18 +92,18 @@ WIRESCOPE thread=346252 cells=1
 
 本票净 +1：`test_430` 一条新判据；两条判据（`test_383` 的 kill 那一条、`test_139` 的 kill 那一条）原样留下，一件都没删。快档 1489 → 1490。
 
-### 三样绿（本树，main `b2d1d817` 之上）
+### 三样绿（本树，收尾 rebase 之后：main `6b91e85c`；读数取自 `00b61a13` 那一版，exe-sha256=`2e6103286657028b`，之后只多这一条票面的改动）
 
 ```
 $ mise run build
 [OK] D:\Koracan\source\cpp\mikumikudream\.dsh\wt\t-v16\build\mmdm.exe
 
 $ mise run test --tier fast --no-build -j 3
-#20261110T192927Z-fast-j3 fast … @64fabbab (dirty=no, branch=mig/v16, exe-sha256=2e6103286657028b …)
+#20261110T194342Z-fast-j3 fast … @00b61a13 (dirty=no, branch=mig/v16, exe-sha256=2e6103286657028b …)
 counts: cases=1490 passed=1490 failed=0 errored=0 skipped=0 unknown=0 => green
 
 $ mise run test --tier self-test --no-build
-#20261110T193507Z-self-test-j8 self-test … @9ddd842c (dirty=no, branch=mig/v16, exe-sha256=2e6103286657028b …)
+#20261110T194554Z-self-test-j8 self-test … @00b61a13 (dirty=no, branch=mig/v16, exe-sha256=2e6103286657028b …)
 counts: cases=398 passed=398 failed=0 errored=0 skipped=0 unknown=0 => green
 ```
 
