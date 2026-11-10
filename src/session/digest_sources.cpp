@@ -41,8 +41,8 @@ bool AppSessionDigests::viewport_batch(std::string *hex, std::string *problem) {
         return false;
     }
     //   这一份摘要问的是"控件下一步会收到哪一批字节"，那一条装配走的与会话此刻预览是同一套。
-    const AppViewport &view =
-        session_->the_view_of_this_call(site_, session_->timeline_session().the_start_point_of_the_preview());
+    const AppViewport &view = session_->assemble_the_view(
+        site_, session_->timeline_session().the_start_point_of_the_preview(), TheWidgetGetsIt::No);
     if (!view.ok) {
         *problem = view.problem.empty() ? std::string("the batch of bytes the viewport would upload cannot"
                                                       " be assembled")

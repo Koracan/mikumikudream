@@ -46,7 +46,7 @@ Operator make_render_frame_session_operator() {
         const std::string named = param_text(params, "device");
         //   这一条读数要世界按哪一套走到这一帧：永远导出那一套（可复现的那张图只由它算）。
         const session::AppViewport &assembly =
-            session.the_view_of_this_call(ctx.viewport, session::WorldStartPoint::StartFrame);
+            session.assemble_the_view(ctx.viewport, session::WorldStartPoint::StartFrame, session::TheWidgetGetsIt::No);
         if (!assembly.ok) {
             return refuse_with_the_state(session, ctx.surface,
                                          "render_frame: the frame this session stands on cannot be"

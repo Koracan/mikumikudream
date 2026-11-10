@@ -17,7 +17,7 @@
 namespace mmdm {
 namespace session {
 
-//   会话手里那一批字节（一张画面）：装配那一处写它，交画面与它的读数都读它 —— 窗口与答案都不再各持一份。
+//   一张画面（一批字节）的值：装配交出来的就是它，交出去之后谁也不欠谁。
 struct AppViewport {
     bool attempted = false;
     bool ok = false;
@@ -26,6 +26,30 @@ struct AppViewport {
     int frame = 0;
     int width = 0, height = 0;
     ViewportScene scene;
+};
+
+//   一张画面的版本：装配这一次会拿到的那一份请求（帧与叠加层那几格），加上它要的姿势、世界与编辑数据，
+//   以及它被看着时的那一份相机。每一格都是它那个主人已有的号 —— 帧在会话的游标上，姿态号与步数在求值器
+//   与物理世界上，编辑版本在编辑数据上，相机摘要是相机那一处算的 —— 所以"这一张会不会变"不另记一格计数器，
+//   这里只是把它们一起读一遍。宽高比不在里面：它属于交画面那一半（见 the_viewport_pixels_moved）。
+struct AppPictureVersion {
+    //   这一张图是照着哪一份视图画的：视图的画面投影（游标、选择、候选、附着、编辑器相机与显示开关），
+    //   不是抄下来的几格。
+    Identity view;
+    long long pose = 0;
+    long long world_steps = 0;
+    //   这一张图是哪一份编辑数据画出来的：那份值的身份。
+    Identity edit;
+    std::string camera;
+    bool the_same_version(const AppPictureVersion &other) const;
+};
+
+//   会话手里那一张画面：装配交出来的那一张、它自己的版本，以及它有没有交到控件手里。画面与版本同生共死
+//   （view.ok 为假时这一格不是任何一版），"交给控件了没有"是另一件事：为一条答案装的那一张不是控件手里那一张。
+struct AppPictureInHand {
+    AppViewport view;
+    AppPictureVersion version;
+    bool the_widget_has_it = false;
 };
 
 //   读数只有这一处：一个会话一格，算子可以借，不许自持。每一格都记得自己是按哪一份值算出来的 ——
@@ -54,9 +78,9 @@ struct SessionCache {
 
     StateSnapshot state;
     RowModelSlot row_model;
-    //   装配出来的那一份：常驻的缓冲与资产几何，以及最近装配出来的那一张画面。
+    //   装配出来的那一份：常驻的缓冲与资产几何，以及交出去的那一张画面。
     ViewportAssembly assembly;
-    AppViewport view;
+    AppPictureInHand picture;
     //   每一份模型的产物证据与它是对哪一份编辑数据编出来的（一格一对）。
     std::vector<ProductEvidenceSlot> product_evidence;
     //   相机摘要：这一对（宽高比、矩阵）交过的那一枚。

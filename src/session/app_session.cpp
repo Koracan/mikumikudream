@@ -496,7 +496,7 @@ void AppSession::swap_the_project(std::unique_ptr<ProjectLayer> next) {
     derived_.frames.clear();
     derived_.records.clear();
     derived_.readings.assembly = ViewportAssembly{};
-    derived_.readings.view = AppViewport{};
+    derived_.readings.picture = AppPictureInHand{};
     //   先建后换：走到这里时新层已经建好。旧层留到新层与机器层那几格都落定之后才析构。
     std::unique_ptr<ProjectLayer> going = std::move(the_project_);
     the_project_ = std::move(next);
@@ -508,9 +508,7 @@ void AppSession::swap_the_project(std::unique_ptr<ProjectLayer> next) {
 }
 
 void AppSession::note_the_project_changed() {
-    //   项目换了：机器层手里那一份画面说的是旧项目，标成过期；旧层那一侧的账与手势层数都回到地板。
-    the_picture_version_is_held_ = false;
-    picture_version_ = AppPictureVersion();
+    //   项目换了：旧层那一侧的账与手势层数都回到地板（手里那一格由换人那一处清）。
     phase_totals_reset();
     edit_gestures_ = 0;
     the_gesture_is_ours_ = false;

@@ -459,11 +459,6 @@ class OperatorDoor {
     //  这一次最外层作用域的号：会话记下它那两份记录属于哪一次调用时读的就是这一格（0 = 没有作用域开着）。
     long long the_scope_of_this_call() const { return depth_ > 0 ? the_scope_number_ : 0; }
 
-    //  这一次调用的那一份已经被取走了：口不认识那一份是什么，只保证一次调用恰好一份。没有作用域开着时
-    //  它读作"没被取走" —— 常驻拍与变尺寸那两条路每次都要装一张新的，它们不属于任何一次调用。
-    bool the_one_of_this_call_is_taken() const { return depth_ > 0 && the_one_is_taken_; }
-    void note_the_one_of_this_call_is_taken();
-
     //  一次调用只有一条路：借了会话的那一条（借条只能从会话借出来，于是它一定在）。
     CallStatus call(const std::string &name, const Params &params, OperatorResult &out, WritingContext &context,
                     std::string *problem = nullptr);
@@ -492,7 +487,6 @@ class OperatorDoor {
     //  说给监听者的事情正跑到第几层（监听者里再进口的那一次摞在它上面）。
     int a_listener_is_running_ = 0;
     OperatorScopeReport the_scope_;
-    bool the_one_is_taken_ = false;
 };
 
 }

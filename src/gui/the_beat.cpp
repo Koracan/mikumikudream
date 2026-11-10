@@ -80,7 +80,8 @@ void MainWindow::take_the_picture_of_this_beat(session::AppSession &session) {
     }
     {
         session::PhaseTimer timer(session::Phase::ViewportBeatHandOver);
-        const session::AppViewport &assembled = session.assemble_the_view(site);
+        const session::AppViewport &assembled = session.assemble_the_view(
+            site, session.timeline_session().the_start_point_of_the_preview(), session::TheWidgetGetsIt::Yes);
         if (assembled.ok)
             ++beat_handovers_;
         take_the_batch(session::ViewportScene(assembled.scene), session.display_options());
@@ -108,7 +109,7 @@ OperatorResult run_the_beat_viewport(MainWindow &window, session::AppSession &se
     const session::ViewportScene &scene = viewport->scene();
     const int widget_width = viewport->width();
     const int widget_height = viewport->height();
-    const session::AppViewport &held = session.the_view();
+    const session::AppViewport &held = session.the_picture_in_hand();
     const bool the_pair_is_the_assemblys =
         widget_width > 0 && widget_height > 0 && held.width == widget_width && held.height == widget_height;
     out.ok = true;

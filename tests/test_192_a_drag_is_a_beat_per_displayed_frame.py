@@ -152,9 +152,10 @@ def delta(before, after):
     return {name: after.get(name, 0) - before.get(name, 0) for name in set(before) | set(after)}
 
 def picture():
+    """手里那一张：装配交出去的那一批字节的身份、摘要与它站的那一帧（appearance 答的就是这几格）。"""
     cells = named('appearance')
-    return {"identity": cells.get('identity'), "batch_sha256": cells.get('batch_sha256'),
-            "frame": cells.get('frame')}
+    return {"identity": cells.get('upload_identity'), "batch_sha256": cells.get('upload_batch_sha256'),
+            "frame": cells.get('upload_frame')}
 
 def walk_the_beat():
     cells = named('beat_viewport')
