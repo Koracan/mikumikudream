@@ -443,10 +443,11 @@ const PanelToggle *find_panel_toggle(const std::string &name) {
 }
 
 AppSession::AppSession(const DerivedStore &derived, HostFacts host) : host_(std::move(host)), derived_(derived) {
-    //   程序一起来就有一份空工程：项目出生只有这一条路，新建项目走的是同一个函数。
+    //   程序一起来就有一份空工程：项目出生只有这一条路，新建项目走的是同一个函数。开不起来时这一句
+    //   报到宿主那一侧的 stderr：会话不替它记一格。
     std::string why;
     if (!start_the_project(&why))
-        last_error_ = "the project this session starts on cannot be opened:" + why;
+        std::fprintf(stderr, "[FAIL] the first project of this session cannot be opened: %s\n", why.c_str());
 }
 AppSession::~AppSession() { abandon_the_export_jobs(); }
 
@@ -509,10 +510,8 @@ void AppSession::swap_the_project(std::unique_ptr<ProjectLayer> next) {
 }
 
 void AppSession::note_the_project_changed() {
-    //   项目换了：旧层那一侧的账与手势层数都回到地板（手里那一格由换人那一处清）。
+    //   项目换了：旧层那一侧的账回到地板（手里那一格由换人那一处清）。
     phase_totals_reset();
-    edit_gestures_ = 0;
-    the_gesture_is_ours_ = false;
 }
 
 bool AppSession::the_preview_is_now(const std::string &name, PreviewSwitchReadings *moved, std::string *problem) {
@@ -585,7 +584,6 @@ bool AppSession::the_model_this_call_names(const ModelAddress &address, const ch
         return true;
     outcome->status = "refused";
     outcome->message = std::string(command) + ": refusing: " + refusal + "; nothing was done";
-    last_error_ = outcome->message;
     return false;
 }
 
@@ -745,33 +743,17 @@ std::string AppSession::state_text() const { return state_text_of(state()); }
 
 void AppSession::take_the_edit(EditData edit, const EditDelta &delta) {
     timeline_session().take_the_edit(std::move(edit), delta);
-    the_rows_took_the_write(delta);
+    derived_.readings.row_model.the_value_moved_to(timeline_session().edit().identity(), delta);
 }
 
 void AppSession::begin_an_edit_gesture(const std::string &operator_name) {
-    ++edit_gestures_;
-    if (edit_gestures_ > 1)
-        return;
     session::TimelineSession &timeline = timeline_session();
-    //  外面已经开着一层事务（一次拖拽、会话自己那一处写）时，这一次调用并进它，不再开第二层。
-    if (timeline.undo_stack().in_gesture()) {
-        the_gesture_is_ours_ = false;
-        return;
-    }
-    timeline.undo_stack().begin_gesture(operator_name, timeline.edit());
-    the_gesture_is_ours_ = true;
+    timeline.undo_stack().begin_a_call(operator_name, timeline.edit());
 }
 
 void AppSession::end_an_edit_gesture() {
-    if (edit_gestures_ == 0)
-        return;
-    const bool the_outermost = edit_gestures_ == 1;
-    --edit_gestures_;
-    if (!the_outermost || !the_gesture_is_ours_)
-        return;
-    the_gesture_is_ours_ = false;
     //  一次调用可以把整份会话换掉：收的时候问的是现在这一份。
-    timeline_session().undo_stack().end_gesture(timeline_session().edit());
+    timeline_session().undo_stack().end_a_call(timeline_session().edit());
 }
 
 AppOutcome AppSession::finish(AppOutcome outcome) {
@@ -809,7 +791,6 @@ AppOutcome AppSession::note_help_usage(const std::string &action) {
         AppOutcome refused = begin("help_usage", action);
         refused.status = "refused";
         refused.message = missing_interface_layer_reason("Help -> Usage");
-        last_error_ = refused.message;
         return finish(std::move(refused));
     }
     AppOutcome outcome = begin("help_usage", action);

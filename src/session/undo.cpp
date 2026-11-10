@@ -208,6 +208,25 @@ void EditStack::begin_gesture(std::string label, const EditData &value) {
     pending_before_ = value;
 }
 
+void EditStack::begin_a_call(const std::string &label, const EditData &value) {
+    ++calls_open_;
+    if (calls_open_ > 1 || gesture_open_)
+        return;
+    begin_gesture(label, value);
+    the_call_opened_the_gesture_ = true;
+}
+
+void EditStack::end_a_call(const EditData &value) {
+    if (calls_open_ == 0)
+        return;
+    const bool the_outermost = calls_open_ == 1;
+    --calls_open_;
+    if (!the_outermost || !the_call_opened_the_gesture_)
+        return;
+    the_call_opened_the_gesture_ = false;
+    end_gesture(value);
+}
+
 void EditStack::end_gesture(const EditData &value) {
     if (!gesture_open_)
         return;

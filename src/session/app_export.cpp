@@ -363,7 +363,6 @@ AppOutcome AppSession::cancel_export(const std::string &action) {
         outcome.message =
             "cancel export: the export is not under way in this session (no bake is running), so there is nothing"
             " to cancel; nothing was done";
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     outcome.ok = true;
@@ -387,7 +386,6 @@ AppOutcome AppSession::export_baked_vmd(const ModelAddress &model, const std::st
             " time, two bakes would land in the same temporary directory and trample the first product. Read"
             " export_progress for where it stands, or ask cancel_export to stop it, and come back once it has"
             " finished.";
-        last_error_ = outcome.message;
         outcome.export_problem = outcome.message;
         return finish(std::move(outcome));
     }
@@ -399,7 +397,6 @@ AppOutcome AppSession::export_baked_vmd(const ModelAddress &model, const std::st
             "export baked VMD: this scene holds no model - what is baked is the motion of ONE model, named by the"
             " identity the readings report, so with no model there is nothing to collapse into pure FK. Import a .pmx"
             " first, or open a project that carries one.";
-        last_error_ = addressed.message;
         addressed.export_problem = addressed.message;
         return finish(std::move(addressed));
     }
@@ -412,7 +409,6 @@ AppOutcome AppSession::export_baked_vmd(const ModelAddress &model, const std::st
                             " carries no motion yet - what is baked is that model's OWN motion, and with no motion"
                             " there is nothing to collapse into pure FK. Open a .vmd on it first, or open a project"
                             " whose file carries that model's keys.";
-        last_error_ = addressed.message;
         addressed.export_problem = addressed.message;
         return finish(std::move(addressed));
     }
@@ -441,7 +437,6 @@ AppOutcome AppSession::do_export_baked_vmd(std::size_t model, const std::string 
         outcome.status = "refused";
         outcome.message = why;
         outcome.export_problem = why;
-        last_error_ = why;
         return finish(outcome);
     };
 

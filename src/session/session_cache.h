@@ -5,6 +5,7 @@
 #include "session/app_state.h"
 #include "session/edit_seam.h"
 #include "session/row_model.h"
+#include "core/edit_delta.h"
 #include "eval/ik_constraint_graph.h"
 #include "session/viewport_scene.h"
 
@@ -69,6 +70,14 @@ struct SessionCache {
         Identity edit_version;
         //   这一份行模型是第几次拼出来的（命中不换号，真拼一次才换）。
         long long cursor = 0;
+        //   一次写之后行模型不整份重拼：被写的那一行与它上面那几行自己挪一格，那一格从此就是这一版编辑数据的
+        //   答案。拼不了的情形（不是一次键的写、这一笔会改变站着哪几行）留在旧身份上，下一个读者照旧整份拼一遍。
+        void the_value_moved_to(const Identity &version, const EditDelta &delta) {
+            if (!holds)
+                return;
+            if (a_key_write_moves_the_rows(rows, delta))
+                edit_version = version;
+        }
     };
     struct ProductEvidenceSlot {
         Identity edit_version;

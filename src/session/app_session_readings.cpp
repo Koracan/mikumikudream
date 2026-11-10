@@ -192,7 +192,6 @@ AppOutcome AppSession::controller_value_command(AppControllerValue *reading, con
             outcome.message =
                 "controller_value: the frame '" + frame_text +
                 "' is not a whole number (or None for the frame this session stands on); nothing was read";
-            last_error_ = outcome.message;
             return finish(std::move(outcome));
         }
         frame = static_cast<FrameIndex>(number);
@@ -234,7 +233,6 @@ AppOutcome AppSession::evidence_command(AppEvidence *reading, const ModelAddress
         outcome.status = "refused";
         outcome.message = "evidence: the product the motion of " + model_cell(timeline_session(), target) +
                           " encodes to right now cannot be produced (" + found.problem + "); nothing was done";
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     outcome.ok = true;
@@ -285,7 +283,6 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
                                                              std::string(kContentDigestOperatorName) +
                                                              "' did not run, so no digest was computed")
                                                           : ("digest: " + problem + " (nothing was computed)"));
-        last_error_ = outcome.message;
         if (reading != nullptr)
             *reading = found;
         return finish(std::move(outcome));
@@ -352,7 +349,6 @@ AppOutcome AppSession::switch_physics(bool on, const std::string &action) {
                           "' to it did not happen:" + error +
                           " (the switch and the profile the session stands on are both kept as they were -"
                           " switching the profile is a LOAD, and a failure must leave no half session behind)";
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     const AppState now = state();
@@ -384,7 +380,6 @@ AppOutcome AppSession::set_preview(const std::string &name, const std::string &a
         outcome.message = "set_preview: " + problem + " - nothing was done and the cell is STILL '" + from +
                           "' (the two must agree: a cell that says"
                           " one thing while the world is the other is exactly what must not happen).";
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     WorldStartPoint point = WorldStartPoint::StartFrame;
@@ -407,7 +402,6 @@ AppOutcome AppSession::set_render_device(const std::string &name, const std::str
         outcome.status = "refused";
         outcome.message = "set_render_device: choosing '" + name + "' would not be honoured - " + why +
                           " - nothing was done and the cell is STILL '" + from + "'.";
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     render_device_ = name;
@@ -435,14 +429,12 @@ AppOutcome AppSession::reset_physics(const std::string &action) {
                           "' preview every read that needs the world replays it from the start frame,"
                           " so there is nothing to reseed. Nothing was done (switch with set_preview('" +
                           kPreviewRealTime + "') first).";
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     const PhysicsResetReadings reset = timeline_session().reset_physics();
     if (!reset.ok) {
         outcome.status = "refused";
         outcome.message = "reset physics: " + reset.problem;
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     outcome.ok = true;
@@ -464,7 +456,6 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
         outcome.status = "refused";
         outcome.message = "the bone exit wants a PRODUCT PATH (the output= parameter of the dump_bones operator) -"
                           " without a path there is nothing to write; not one byte was written.";
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     if (timeline_session().models() == 0) {
@@ -473,7 +464,6 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
             "the bone exit: this scene holds no model - there is no skeleton to hand over (import a .pmx first); not"
             " one byte was written.";
         outcome.message = outcome.bones_dump_problem;
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     if (!model_pin.empty()) {
@@ -486,7 +476,6 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
                                          " different model would describe a different skeleton."
                                          " Not one byte was written.";
             outcome.message = outcome.bones_dump_problem;
-            last_error_ = outcome.message;
             return finish(std::move(outcome));
         }
     }
@@ -500,7 +489,6 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
                                      std::to_string(frame) + ":" + timeline_session().last_error() +
                                      " (not one byte was written)";
         outcome.message = outcome.bones_dump_problem;
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     const EditData &edit = timeline_session().edit();
@@ -513,7 +501,6 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
                                      std::to_string(edit.models()) + " model instance(s) and the evaluator " +
                                      std::to_string(results.size()) + " result(s) - not one byte was written";
         outcome.message = outcome.bones_dump_problem;
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     const DeformSkeleton &skeleton = timeline_session().asset_of(model)->skeleton;
@@ -526,7 +513,6 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
                                      std::to_string(results.empty() ? 0 : results[model].bones.size()) +
                                      ") - that is a defect, not no-model (not one byte was written)";
         outcome.message = outcome.bones_dump_problem;
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     const std::vector<BonePose> &bones = results[model].bones;
@@ -556,7 +542,6 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
         outcome.status = "refused";
         outcome.message = "the bone exit " + quote(path) + ": writing to disk failed:" + write_error +
                           " (the temporary file " + quote(part_path) + " has been deleted - NO half product is left)";
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     std::error_code fs_error;
@@ -568,7 +553,6 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
         outcome.message = "the bone exit " + quote(path) +
                           ": renaming the temporary file into the product failed:" + why +
                           " (the temporary file has been deleted - NO half product is left)";
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     const AppState now = state();

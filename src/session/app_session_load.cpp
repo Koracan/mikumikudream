@@ -51,7 +51,6 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
         outcome.message = "open session: " + problem +
                           " - nothing was loaded (the project that was open is kept as it was: not one of its cells was"
                           " touched).";
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     //   开一份会话只认会话自己的那一组参数：哪一份模型、哪一份动作各是一次调用，不在这条入口上
@@ -63,7 +62,6 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
     if (!loaded) {
         outcome.status = "refused";
         outcome.message = error;
-        last_error_ = error;
         return finish(std::move(outcome));
     }
     const AppState now = state();
@@ -182,7 +180,6 @@ bool AppSession::open_an_empty_project(const TimelineRequest &shape, std::string
     //   新建一份工程也不换这台机器看的方式：面板、显示开关、叠加层与视角附着从此刻那一份视图搬进新的一份。
     keep_the_ways_of_looking(built->timeline());
     swap_the_project(std::move(built));
-    last_error_.clear();
     return true;
 }
 
@@ -210,7 +207,6 @@ AppOutcome AppSession::new_project(const std::string &action) {
         outcome.status = "refused";
         outcome.message = "new project: an empty project cannot be opened:" + error +
                           " (the project that was there before is kept as it was: not one of its cells was touched)";
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     outcome.ok = true;
@@ -232,7 +228,6 @@ AppOutcome AppSession::dialog_outcome(const char *command, const std::string &ac
     }
     outcome.status = "refused";
     outcome.message = without_fail_prefix(answer.error);
-    last_error_ = outcome.message;
     return finish(std::move(outcome));
 }
 
@@ -252,7 +247,6 @@ AppOutcome AppSession::do_add_model(const std::string &resolved, const std::stri
         outcome.message = "adding model " + quote(resolved) + " failed:" + error +
                           " (the scene is untouched: the file is read before anything is appended, and not one byte"
                           " was written)";
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     timeline_session().clear_gesture_override();
@@ -265,7 +259,6 @@ AppOutcome AppSession::do_add_model(const std::string &resolved, const std::stri
             outcome.status = "refused";
             outcome.message = "adding model " + quote(resolved) + " failed:" + error +
                               " (the scene is untouched: not one byte was written)";
-            last_error_ = outcome.message;
             return finish(std::move(outcome));
         }
         //   记录带的是池刚发给这一份的那个号：重做按记录原样回来，不再向池要第二个。这一步已经在一层手势里时，
@@ -305,7 +298,6 @@ AppOutcome AppSession::move_model(const ModelAddress &identity, long long to, co
         outcome.status = "refused";
         outcome.message = "move_model: refusing: nobody named the model to move - a move names the model the way the"
                           " readings write it down (#3), and a position is not an identity; nothing was done";
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     std::size_t from = 0;
@@ -316,7 +308,6 @@ AppOutcome AppSession::move_model(const ModelAddress &identity, long long to, co
         outcome.status = "refused";
         outcome.message = "move_model: refusing: --to " + std::to_string(to) +
                           " is not a position (positions start at 0); nothing was done";
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     timeline_session().clear_gesture_override();
@@ -340,7 +331,6 @@ AppOutcome AppSession::move_model(const ModelAddress &identity, long long to, co
     if (!moved) {
         outcome.status = "refused";
         outcome.message = "move_model: refusing: " + problem + "; nothing was done";
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     //   当前模型是那一份实例，不是那个位置：跟它自己走（被挪动的正是它时它仍是当前模型）。
@@ -408,7 +398,6 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
                           " instance, so there is nothing here to install these keys into; this one is a NAMED"
                           " REFUSAL: nothing was changed (first import a .pmx or open a project file, then import"
                           " the motion onto the model it stands on).";
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     MotionInstall installed;
@@ -416,7 +405,6 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
     if (!timeline_session().load_motion_into(standing.index, resolved, &installed, &error)) {
         outcome.status = "refused";
         outcome.message = "opening motion " + quote(resolved) + " failed:" + error;
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     //   装动作换了一份模型的键：窗口那一侧靠这一格认出"我挂的那一份该重读了"（与从前重开会话同形）。
@@ -449,7 +437,6 @@ AppOutcome AppSession::do_open_camera(const std::string &resolved, const std::st
     if (!timeline_session().load_camera_track(resolved, &installed, &error)) {
         outcome.status = "refused";
         outcome.message = "opening the camera track of " + quote(resolved) + " failed:" + error;
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     the_project_->note_the_generation_moved();
@@ -526,7 +513,6 @@ AppOutcome AppSession::open_project(const std::string &path, const std::string &
         outcome.status = "refused";
         outcome.message = "opening project " + quote(resolved) + " failed:" + error +
                           " (the project that was open is kept as it was: not one of its cells was touched)";
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     const AppState now = state();
@@ -571,7 +557,6 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
         outcome.message =
             "saving project " + quote(resolved) + " failed:" + evidence.error +
             " (this one is NAMED; nothing at all was touched before the write - the project file is written in one go by the existing implementation)";
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     the_project_->the_project_is(resolved);
@@ -609,7 +594,6 @@ AppOutcome AppSession::do_export_camera(const std::string &resolved, const std::
         outcome.status = "refused";
         outcome.message = why;
         outcome.export_problem = why;
-        last_error_ = why;
         return finish(outcome);
     };
     if (resolved.empty()) {

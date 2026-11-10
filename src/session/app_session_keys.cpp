@@ -78,7 +78,6 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
         outcome.status = "refused";
         outcome.message = "set_controller_value: this scene holds no model - a controller value is written into one"
                           " model's motion, and there is none here; nothing was written";
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     const EditData &edit = timeline_session().edit();
@@ -94,7 +93,6 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
             "': it is not a bone of this model and the motion holds no controller track under that name - a write"
             " never creates a controller (an empty shell nobody named is exactly what this refuses), so nothing was"
             " written and the write point was not even touched";
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     WritingContext ctx(*this);
@@ -108,7 +106,6 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
     if (!written.ok) {
         outcome.status = "refused";
         outcome.message = written.message;
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     written.the_edit.land(*this);
@@ -140,7 +137,6 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
     const auto refuse = [&](const std::string &why) {
         outcome.status = "refused";
         outcome.message = why;
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     };
     //   播放中整条拒绝：读的是会话自己的播放那一格（与骨、形态那两条手势读同一格）。

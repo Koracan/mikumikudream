@@ -25,3 +25,13 @@
 
 票面"成员正好三份值"这条**标成未达成**，不许偷偷算过；没保证的就写"没人保证，靠看"。
 
+## 09-now 落地（实测）
+
+- 格：**17 → 13**。删掉的四格：`last_error_`（写 90 处、读 0）、`write_back_`（`AppWriteBack` 类型一并删；答案的 `record` 是唯一来源）、`edit_gestures_`、`the_gesture_is_ours_`。
+- 函数声明：**186 → 183**（删 `last_error()`、`last_write_back()`、`the_rows_took_the_write()`）；inline accessor **20 → 18**。
+- 手势层数进了 `EditStack`（`begin_a_call`/`end_a_call` + 两格私有状态）：同一事实不再有两份；换项目时不必把层数清零，旧栈随旧层一起走。
+- 行模型随写挪动进了 `SessionCache::RowModelSlot::the_value_moved_to`；`AppSession::take_the_edit` 只余转交与一次存储调用。
+- 判据改动：`test_148` 的 ALLOWED_FACE 删两行（`last_error()`、`last_write_back()`）。
+- 读数：fast **1489**、self-test **398**，与基线一致（净 0，删掉的两行属于编译清单、不是用例）。
+- 仍未达成：会话的成员是 13 格而不是三份值；`TimelineSession::take_the_edit` 仍把 delta 记进撤销栈（票 10）。余下 13 格按上面的去处表走 07/11/14。
+
