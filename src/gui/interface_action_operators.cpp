@@ -190,7 +190,7 @@ OperatorResult MainWindow::run_a_console_scrap(session::AppSession &session, con
     {
         //   控制台这一行是一个最外层作用域：里面那几条算子都不自己开火，这一行跑完才收敛一次。
         mmdm::SessionLender *the_one_running = running_on_the_outer ? outer : console_binding_.get();
-        const mmdm::OperatorDoor::ScriptScope the_scope(session, *the_one_running);
+        const mmdm::OperatorDoor::ScriptScope the_scope(*the_one_running);
         report = panel->run(code);
     }
     if (running_on_the_outer)

@@ -410,8 +410,6 @@ struct OperatorScopeReport {
     int deepest = 0;
     //  这一层最外层作用域是一次调用（不是一段脚本）。
     bool it_was_one_call = false;
-    long long session_generation_before = 0;
-    long long session_generation_after = 0;
 };
 
 //  监听者只在口上读，不能否决。注册与注销跟着它自己的作用域走（构造里来、析构里走），同一个线程里，
@@ -437,9 +435,10 @@ class OperatorDoor {
     };
 
     //  一段脚本也是一个最外层作用域（与一次调用同一格）：构造里开、析构里收，跑完仍旧收敛一次。
+    //  开它的地方只认识借条源，不认识会话：这一段跑在哪一份上由借条源说。
     class ScriptScope : public ScriptAccess {
       public:
-        ScriptScope(Session &session, SessionLender &lender);
+        explicit ScriptScope(SessionLender &lender);
         ~ScriptScope();
         ScriptScope(const ScriptScope &) = delete;
         ScriptScope &operator=(const ScriptScope &) = delete;
@@ -476,7 +475,7 @@ class OperatorDoor {
 
     CallStatus run_the_call(const std::string &name, const Params &params, OperatorResult &out, WritingContext &context,
                             const Operator *&the_operator);
-    void open_the_scope(Session &session, const std::string &surface, bool it_is_a_call);
+    void open_the_scope(const std::string &surface, bool it_is_a_call);
     void shut_the_scope(bool tell_the_listeners);
     void say_the_call(const OperatorCallEvent &the_call);
     void say_the_scope_closed(const OperatorScopeReport &the_scope);

@@ -3,8 +3,6 @@
 
 #include "cli/embedded_python.h"
 #include "control/control_port_declaration.h"
-#include "session/app_session.h"
-#include "session/session_borrow.h"
 #include "operators/registry.h"
 
 #include <atomic>
@@ -92,8 +90,6 @@ std::string ControlPort::address() const {
 }
 bool ControlPort::modal_up() const { return impl_ != nullptr && impl_->modal.load(); }
 
-void ControlPort::use_the_session(mmdm::session::AppSession &session) { impl_->session = &session; }
-
 void ControlPort::use_the_session_lender(mmdm::SessionLender &access) { impl_->session_lender = &access; }
 
 void ControlPort::attach_the_view(HostView *view) { impl_->window = view; }
@@ -106,7 +102,6 @@ PortWireStart ControlPort::start_the_wire(int wanted_port) {
     PortWireStart started;
     Impl &impl = *impl_;
     impl.wanted_port = wanted_port;
-    impl.session_for_cancel.store(impl.session);
     {
         const char *listed = mmdm::environment("MMDM_CONTROL_PORT_SEND_FAULT");
         const std::string rest = listed != nullptr ? listed : std::string();
@@ -153,7 +148,6 @@ void ControlPort::stop() {
         return;
     Impl &impl = *impl_;
     impl.stop_thread();
-    impl.session_for_cancel.store(nullptr);
     impl.code_interpreter.reset();
     impl.window = nullptr;
 }

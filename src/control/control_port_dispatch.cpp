@@ -4,8 +4,6 @@
 #include "cli/embedded_python.h"
 #include "control/control_port_declaration.h"
 #include "io/json_writer.h"
-#include "session/app_session.h"
-#include "session/session_borrow.h"
 #include "operators/registry.h"
 
 #include <atomic>
@@ -56,9 +54,14 @@ ClearedWork ControlPort::Impl::clear_the_running_one_and_the_queue(ScriptKiller 
 
     work.interrupted = work.victim.active && script_running.load();
     if (work.victim.active) {
-        mmdm::session::AppSession *session = session_for_cancel.load();
-        if (session != nullptr)
-            session->request_export_cancel();
+        //   A kill cancels a running export by one named call: the port does not hold the session, only the one
+        //   that lends a ticket. The answer is read by nobody here (the kill has its own answer).
+        if (session_lender != nullptr) {
+            mmdm::OperatorResult ignored;
+            const mmdm::Params no_params;
+            mmdm::OperatorDoor::instance().call("cancel_export", no_params, ignored,
+                                                session_lender->borrow_writing_context("cancel_export"), nullptr);
+        }
         if (work.interrupted) {
             {
                 std::lock_guard<std::mutex> lock(mutex);
@@ -175,13 +178,11 @@ void ControlPort::Impl::run_the_code_request(const PendingRequest &item) {
     mmdm::ScriptReport report;
     {
         //  这一次请求就是一个最外层作用域：里面那几条算子都不自己开火，这一段跑完才收敛一次。
-        const mmdm::OperatorDoor::ScriptScope the_scope(*session, *session_lender);
+        const mmdm::OperatorDoor::ScriptScope the_scope(*session_lender);
         const BusyFlag busy_here(&busy);
         const ScriptRunningFlag script_running_here(&script_running);
         report = code_interpreter->run_fresh(item.text);
     }
-    const mmdm::ScriptRecordLine line = mmdm::script_record_line(item.text, report);
-    session->note_console(line.code, line.verdict, line.judged_yes);
     ScriptAnswer answer = script_answer_of(report);
     if (report.interrupted) {
         std::lock_guard<std::mutex> lock(mutex);

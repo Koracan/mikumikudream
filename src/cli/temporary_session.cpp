@@ -45,7 +45,7 @@ int run_a_script_in_a_temporary_session(const std::vector<std::string> &args) {
     HostSessionLender access(session, std::string(kTemporarySessionSurface), gesture);
     access.the_canvas_is(kCanvasWidth, kCanvasHeight);
     //  一次脚本运行是一个最外层作用域，开它的是持有这一份会话的这一跑；这一段跑在哪一份绑定上也由这里说。
-    const mmdm::OperatorDoor::ScriptScope the_scope(session, access);
+    const mmdm::OperatorDoor::ScriptScope the_scope(access);
     return run_python_script(script, script_args);
 }
 

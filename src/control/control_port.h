@@ -23,8 +23,7 @@ class ControlPort final : public QueueDrainer {
     ControlPort(const ControlPort &) = delete;
     ControlPort &operator=(const ControlPort &) = delete;
 
-    void use_the_session(mmdm::session::AppSession &session);
-
+    //   The port knows the door and the one that lends a ticket; it does not hold the session.
     void use_the_session_lender(mmdm::SessionLender &access);
 
     void attach_the_view(HostView *view);
