@@ -367,8 +367,8 @@ std::size_t TimelineSession::restore_the_model(const ModelRemoveDelta &taken) {
 //   合起来那一格各在派生存储里留一格，键是它们自己的身份。跨论的"把镜头轨的末尾混进一份模型的末尾"没有。
 FrameIndex TimelineSession::camera_track_max_frame() const {
     const Identity key = edit_.camera_keys().identity();
-    if (derived_.readings.camera_track_end.holds && derived_.readings.camera_track_end.identity == key)
-        return derived_.readings.camera_track_end.frame;
+    if (derived_.camera_track_end.answers(key))
+        return derived_.camera_track_end.frame;
     FrameIndex last = 0;
     bool any = false;
     edit_.camera_keys().for_each([&last, &any](const CameraKeyframe &key) {
@@ -376,26 +376,20 @@ FrameIndex TimelineSession::camera_track_max_frame() const {
             last = key.frame;
         any = true;
     });
-    derived_.readings.camera_track_end.identity = key;
-    derived_.readings.camera_track_end.frame = any ? last : 0;
-    derived_.readings.camera_track_end.holds = true;
-    return derived_.readings.camera_track_end.frame;
+    return derived_.camera_track_end.note(key, any ? last : 0);
 }
 
 FrameIndex TimelineSession::live_end_frame() const {
     const Identity key = edit_.identity();
-    if (derived_.readings.live_end.holds && derived_.readings.live_end.identity == key)
-        return derived_.readings.live_end.frame;
+    if (derived_.live_end.answers(key))
+        return derived_.live_end.frame;
     FrameIndex live = camera_track_max_frame();
     for (std::size_t model = 0; model < edit_.models(); model++) {
         const MotionValue *motion = edit_.motion_of(model);
         if (motion != nullptr)
             live = std::max(live, motion->max_frame());
     }
-    derived_.readings.live_end.identity = key;
-    derived_.readings.live_end.frame = live;
-    derived_.readings.live_end.holds = true;
-    return live;
+    return derived_.live_end.note(key, live);
 }
 
 FrameIndex TimelineSession::timeline_end() const {

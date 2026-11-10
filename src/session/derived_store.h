@@ -120,6 +120,19 @@ struct DerivedStore {
         IkConstraintGraph graph;
         bool holds = false;
     };
+    //   一份值的末尾在哪一帧：键是那份值的身份。末尾是派生量，不存进值里，换一份值它就不再是答案。
+    struct EndSlot {
+        Identity identity;
+        FrameIndex frame = 0;
+        bool holds = false;
+        bool answers(const Identity &key) const { return holds && identity == key; }
+        FrameIndex note(const Identity &key, FrameIndex value) {
+            identity = key;
+            frame = value;
+            holds = true;
+            return value;
+        }
+    };
     //   算过的帧，按帧号索引；每一条带着它是在哪个身份下算出来的。
     mutable FrameCache frames;
     //   每一帧上一次真算出来时的记名（身份、姿态水印），按帧号：一条答案与它的键永远在同一处。
@@ -139,6 +152,9 @@ struct DerivedStore {
     mutable CameraDigest camera_digest;
     //   解析过的图，按文本的身份各一格。
     mutable std::vector<ParsedGraphSlot> parsed_graphs;
+    //   两份末尾各一格：镜头轨那一格按镜头轨叶的身份作答，live 那一格按整份编辑数据的身份作答。
+    mutable EndSlot camera_track_end;
+    mutable EndSlot live_end;
     //   世界：一份。
     mutable WorldResource world;
     //   世界那一笔账与这一次查询的诊断读数。
