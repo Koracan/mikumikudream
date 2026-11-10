@@ -8,6 +8,24 @@ target_include_directories(mmdm_operators PUBLIC "${CMAKE_SOURCE_DIR}/src")
 
 target_link_libraries(mmdm_operators PUBLIC mmdm_core)
 
+#   实现住在第二个目标里：mmdm_operators 是那一层的叶子（core 与求值都读它，它只读 core），而实现这一半读得到
+#   求值；合并成一个目标，叶子与求值之间那条边就成环。
+add_library(mmdm_edit_operators STATIC
+  camera_edit.cpp
+  camera_key_edit.cpp
+  ik_takeover_operator.cpp
+  motion_edit_operator.cpp
+  operator_list.cpp
+)
+
+mmdm_apply_common_settings(mmdm_edit_operators)
+
+target_include_directories(mmdm_edit_operators PUBLIC "${CMAKE_SOURCE_DIR}/src")
+
+target_link_libraries(mmdm_edit_operators PUBLIC mmdm_operators mmdm_core mmdm_eval)
+
+mmdm_register_module(edit_operators)
+
 add_executable(session_state_shape_test "${CMAKE_SOURCE_DIR}/tests/test_123_session_state_shape.cpp")
 mmdm_apply_common_settings(session_state_shape_test)
 target_link_libraries(session_state_shape_test PRIVATE mmdm_session mmdm_bake)

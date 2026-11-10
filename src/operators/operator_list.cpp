@@ -1,4 +1,4 @@
-#include "eval/operator_list.h"
+#include "operators/operator_list.h"
 
 namespace mmdm {
 
@@ -11,7 +11,7 @@ Operator make_motion_restore_record_operator();
 Operator make_motion_set_key_operator();
 Operator make_motion_set_morph_key_operator();
 
-std::vector<Operator> eval_operators() {
+std::vector<Operator> edit_operators() {
     return {
         make_camera_set_key_operator(),
         make_ik_takeover_operator(),

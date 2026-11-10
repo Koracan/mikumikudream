@@ -1,7 +1,6 @@
 #pragma once
 
 #include "core/model_asset.h"
-#include "eval/camera_edit.h"
 #include "session/gizmo.h"
 #include "operators/interaction_context.h"
 
