@@ -8,29 +8,16 @@ target_include_directories(mmdm_operators PUBLIC "${CMAKE_SOURCE_DIR}/src")
 
 target_link_libraries(mmdm_operators PUBLIC mmdm_core)
 
-#   实现住在第二个目标里：mmdm_operators 是那一层的叶子（core 与求值都读它，它只读 core），而实现这一半读得到
-#   求值；合并成一个目标，叶子与求值之间那条边就成环。
-add_library(mmdm_edit_operators STATIC
+#   算子层是一层：实现住在这一个目标里，不按它原来住在求值层还是会话层分家。它不进产品模块表：
+#   这一份由组合根显式链一次，两个宿主与三个器械都从那一处拿到整份算子表。
+add_library(mmdm_operator_implementations STATIC
   camera_edit.cpp
   camera_key_edit.cpp
+  content_digest_operator.cpp
+  derived_store_operator.cpp
   ik_takeover_operator.cpp
   motion_edit_operator.cpp
   operator_list.cpp
-)
-
-mmdm_apply_common_settings(mmdm_edit_operators)
-
-target_include_directories(mmdm_edit_operators PUBLIC "${CMAKE_SOURCE_DIR}/src")
-
-target_link_libraries(mmdm_edit_operators PUBLIC mmdm_operators mmdm_core mmdm_eval)
-
-mmdm_register_module(edit_operators)
-
-#  会话那十份实现同样在叶子之上：它们读会话，而 mmdm_operators 只读 core —— 合进那一份，叶子与叶子上的实现
-#  就成一个目标了。
-add_library(mmdm_session_operators STATIC
-  content_digest_operator.cpp
-  derived_store_operator.cpp
   phases_operator.cpp
   reading_operators.cpp
   row_model_operator.cpp
@@ -39,13 +26,23 @@ add_library(mmdm_session_operators STATIC
   world_diagnostics_operator.cpp
 )
 
-mmdm_apply_common_settings(mmdm_session_operators)
+mmdm_apply_common_settings(mmdm_operator_implementations)
 
-target_include_directories(mmdm_session_operators PUBLIC "${CMAKE_SOURCE_DIR}/src")
+target_include_directories(mmdm_operator_implementations PUBLIC "${CMAKE_SOURCE_DIR}/src")
 
-target_link_libraries(mmdm_session_operators PUBLIC mmdm_operators mmdm_session mmdm_core mmdm_io)
-
-mmdm_register_module(session_operators)
+#   每一条边为什么必须在：
+#   mmdm_operators 每条实现要造一份 Operator，并按名交出答案与拒绝；
+#   mmdm_core 编辑数据、值、帧号与 log_line 都住内核；
+#   mmdm_eval 镜头键与动作那八条要的采样、IK 与写门；
+#   mmdm_session 会话那几份实现读写会话、借条与声明表；
+#   mmdm_io 答案里的 JSON 文本由 io 写，镜头键那一族读的就是它。
+target_link_libraries(mmdm_operator_implementations PUBLIC
+  mmdm_operators
+  mmdm_core
+  mmdm_eval
+  mmdm_session
+  mmdm_io
+)
 
 add_executable(session_state_shape_test "${CMAKE_SOURCE_DIR}/tests/test_123_session_state_shape.cpp")
 mmdm_apply_common_settings(session_state_shape_test)

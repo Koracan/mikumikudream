@@ -6,6 +6,6 @@
 
 namespace mmdm {
 
-std::vector<Operator> edit_operators();
+std::vector<Operator> operator_implementations();
 
 }
