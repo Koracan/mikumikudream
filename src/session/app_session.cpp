@@ -736,11 +736,6 @@ std::string state_text_of(const AppState &state) { return describe_state(state);
 
 std::string AppSession::state_text() const { return state_text_of(state()); }
 
-void AppSession::take_the_edit(EditData edit, const EditDelta &delta) {
-    timeline_session().take_the_edit(std::move(edit), delta);
-    derived_.readings.row_model.the_value_moved_to(timeline_session().edit().identity(), delta);
-}
-
 void AppSession::begin_an_edit_gesture(const std::string &operator_name) {
     session::TimelineSession &timeline = timeline_session();
     timeline.undo_stack().begin_a_call(operator_name, timeline.edit());
