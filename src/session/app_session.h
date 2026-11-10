@@ -464,8 +464,7 @@ class AppSession : public mmdm::Session {
                                   const std::string &action = std::string());
     //   鼠标那条输入路：按下 / 拖动 / 滚轮是输入，不是能力，所以它留在公共面上；改相机与改面板
     //   那两条是会话操作（声明表里 move_view / switch_panel 两行的实现），已经搬到私有那一侧。
-    AppOutcome navigate_view(const ViewNavigationEvent &event, ViewportSite site,
-                             const std::string &action = std::string());
+    //   指针的相位（按下 / 拖动 / 松开、拖动要先按下）不是会话值：它由宿主拿着，会话只收一次手势与增量。
     AppOutcome note_refusal(const std::string &command, const std::string &action, const std::string &message);
     //   一条由界面层转手过来的算子走这一句收尾：它的答案说的是这一次调用做了什么。
     void note_what_this_call_did(const std::string &command, const mmdm::OperatorResult &answer) override;
@@ -674,9 +673,9 @@ class AppSession : public mmdm::Session {
     AppOutcome orbit_view(float dx, float dy, ViewportSite site, const std::string &action = std::string());
     AppOutcome pan_view(float dx, float dy, ViewportSite site, const std::string &action = std::string());
     AppOutcome zoom_view(int steps, ViewportSite site, const std::string &action = std::string());
-    //   三格手势的唯一落点：视口那条指针路与 move_view 都从这里进，"此刻在看哪台相机"只在这处分派。
+    //   三格手势的唯一落点：move_view 的三个分支都从这里进，"此刻在看哪台相机"只在这处分派。
     AppOutcome apply_the_view_gesture(AppOutcome outcome, EditorCameraGesture gesture, float dx, float dy, int steps,
-                                      ViewportSite site, const std::string &phase, const std::string &button);
+                                      ViewportSite site);
     //   附着时那一路：手势写场景相机，持候选，夹取不生效；回车才落键。
     AppOutcome hold_the_scene_camera(AppOutcome outcome, EditorCameraGesture gesture, float dx, float dy, int steps,
                                      ViewportSite site);
@@ -737,8 +736,7 @@ class AppSession : public mmdm::Session {
     std::string physics_state_text();
     bool view_gesture_ready(AppOutcome *outcome, const std::string &what, ViewportSite site);
     EditorCamera editor_camera_seeded();
-    AppOutcome apply_view_gesture(AppOutcome *outcome, const EditorCameraStep &step, const std::string &phase,
-                                  const std::string &button);
+    AppOutcome apply_view_gesture(AppOutcome *outcome, const EditorCameraStep &step);
     int selected_bone_index() const;
     std::string selected_bone_name() const;
     std::vector<std::string> selected_bone_names() const;
