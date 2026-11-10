@@ -82,7 +82,7 @@ struct IkLocalOwner {
     std::vector<BoneIndex> append_path;
 };
 
-IkLocalOwner joint_of_enabled_ik(const DeformSkeleton &skeleton, const SampledMotion &sampled, BoneIndex bone) {
+template <class IkOn> IkLocalOwner joint_of_enabled_ik(const DeformSkeleton &skeleton, IkOn &ik_on, BoneIndex bone) {
     IkLocalOwner out;
     if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size())
         return out;
@@ -90,7 +90,7 @@ IkLocalOwner joint_of_enabled_ik(const DeformSkeleton &skeleton, const SampledMo
         const BoneIk &ik = skeleton.bones[i].ik;
         if (!ik.enabled)
             continue;
-        if (!ik_switch_on(sampled, static_cast<BoneIndex>(i)))
+        if (!ik_on(static_cast<BoneIndex>(i)))
             continue;
         for (const IkJointLimit &limit : ik.joint_limits) {
             if (limit.bone != bone)
@@ -111,9 +111,9 @@ bool has_append_transform(const DeformSkeleton &skeleton, BoneIndex bone) {
            static_cast<std::size_t>(ap.parent) < skeleton.bones.size();
 }
 
-IkLocalOwner ik_local_owner(const DeformSkeleton &skeleton, const SampledMotion &sampled, BoneIndex bone,
-                            std::size_t depth) {
-    IkLocalOwner own = joint_of_enabled_ik(skeleton, sampled, bone);
+template <class IkOn>
+IkLocalOwner ik_local_owner(const DeformSkeleton &skeleton, IkOn &ik_on, BoneIndex bone, std::size_t depth) {
+    IkLocalOwner own = joint_of_enabled_ik(skeleton, ik_on, bone);
     if (own.ik_bone >= 0)
         return own;
     if (depth >= skeleton.bones.size())
@@ -128,9 +128,9 @@ IkLocalOwner ik_local_owner(const DeformSkeleton &skeleton, const SampledMotion 
     if (!has_append_transform(skeleton, bone))
         return own;
     const BoneIndex parent = ap.parent;
-    IkLocalOwner source = joint_of_enabled_ik(skeleton, sampled, parent);
+    IkLocalOwner source = joint_of_enabled_ik(skeleton, ik_on, parent);
     if (source.ik_bone < 0 && !ap.local && has_append_transform(skeleton, parent)) {
-        source = ik_local_owner(skeleton, sampled, parent, depth + 1);
+        source = ik_local_owner(skeleton, ik_on, parent, depth + 1);
     }
     if (source.ik_bone < 0)
         return own;
@@ -233,13 +233,14 @@ std::string ik_translation_only_note(const DeformSkeleton &skeleton, const std::
            " collapse_controllers)";
 }
 
-IkKeyVerdict judge_ik_solved_key(const DeformSkeleton &skeleton, const SampledMotion &sampled, BoneKeyEditKind kind,
-                                 const BoneKeyEdit &edit, bool will_insert) {
+IkKeyVerdict judge_ik_solved_key(const DeformSkeleton &skeleton, const MotionSampler &sampler, FrameIndex frame,
+                                 BoneKeyEditKind kind, const BoneKeyEdit &edit, bool will_insert) {
     IkKeyVerdict verdict;
     const BoneIndex bone = skeleton.find(edit.bone);
     if (bone < 0)
         return verdict;
-    const IkLocalOwner owner = ik_local_owner(skeleton, sampled, bone, 0);
+    const auto ik_on = [&](BoneIndex index) { return sampler.ik_switch_at(frame, index); };
+    const IkLocalOwner owner = ik_local_owner(skeleton, ik_on, bone, 0);
     if (owner.ik_bone < 0)
         return verdict;
     if (kind == BoneKeyEditKind::Set && !edit.has_rotation) {
@@ -346,12 +347,9 @@ EditOutcome apply_bone_key_edit(WritingContext &ctx, BoneKeyEditKind kind, const
     }
 
     MotionSampler sampler(*asset, *motion);
-    SampledMotion sampled;
-    sampled.resize(*asset);
-    sampler.sample(edit.frame, sampled);
-    const SampledBoneMotion &sampled_bone = sampled.bones[static_cast<std::size_t>(bone)];
+    const SampledBoneMotion sampled_bone = sampler.bone_at(edit.frame, bone);
 
-    const IkKeyVerdict verdict = judge_ik_solved_key(asset->skeleton, sampled, kind, edit, at == 0);
+    const IkKeyVerdict verdict = judge_ik_solved_key(asset->skeleton, sampler, edit.frame, kind, edit, at == 0);
     if (verdict.refuse)
         return refuse(verdict.message);
     out.note = verdict.note;
@@ -840,21 +838,17 @@ ControllerReading read_controller_value(const ModelAsset &asset, const MotionVal
 
     if (out.place.kind == ControllerKind::Bone) {
         //   骨型的值是那根骨这一帧的采样值：读的是求值器读的同一份（曲线与 slerp 不另写一遍）。
-        SampledMotion sampled;
+        SampledBoneMotion value;
         if (sampler != nullptr) {
-            sampler->sample(frame, sampled);
+            value = sampler->bone_at(frame, out.place.bone);
         } else {
             MotionSampler own(asset, motion);
-            own.sample(frame, sampled);
+            value = own.bone_at(frame, out.place.bone);
         }
-        const BoneIndex bone = out.place.bone;
         out.has_key = a_bone_key_at_frame(motion, name, frame);
-        if (bone >= 0 && static_cast<std::size_t>(bone) < sampled.bones.size()) {
-            const SampledBoneMotion &value = sampled.bones[static_cast<std::size_t>(bone)];
-            if (value.has_keys) {
-                out.value = value.translate;
-                out.rotation = Vec4{value.rotate.x, value.rotate.y, value.rotate.z, value.rotate.w};
-            }
+        if (value.has_keys) {
+            out.value = value.translate;
+            out.rotation = Vec4{value.rotate.x, value.rotate.y, value.rotate.z, value.rotate.w};
         }
         out.shadowed = find_controller_track(motion, name) != nullptr;
         return out;
@@ -1112,15 +1106,14 @@ IkSwitchReading read_ik_switch(const ModelAsset &asset, const MotionValue &motio
         out.has_key = track->keyframes.count_at(frame) != 0;
     if (index >= 0) {
         MotionSampler sampler(asset, motion);
-        SampledMotion sampled;
-        sampler.sample(frame, sampled);
-        out.enabled = ik_switch_on(sampled, index);
+        out.enabled = sampler.ik_switch_at(frame, index);
     }
     return out;
 }
 
 BoneIndex ik_bone_driving(const DeformSkeleton &skeleton, const SampledMotion &sampled, BoneIndex bone) {
-    return ik_local_owner(skeleton, sampled, bone, 0).ik_bone;
+    const auto ik_on = [&sampled](BoneIndex index) { return ik_switch_on(sampled, index); };
+    return ik_local_owner(skeleton, ik_on, bone, 0).ik_bone;
 }
 
 IkSwitchConcession ik_switch_concession(FrameIndex frame, bool on_at_frame, bool on_at_restore) {

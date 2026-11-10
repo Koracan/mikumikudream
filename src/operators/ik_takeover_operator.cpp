@@ -187,10 +187,7 @@ OperatorResult run_ik_takeover_invoke_here(const Params &params, WritingContext 
     }
 
     MotionSampler sampler(model_asset, model_motion);
-    SampledMotion sampled;
-    sampled.resize(model_asset);
-    sampler.sample(frame, sampled);
-    if (!ik_switch_on(sampled, ik_bone)) {
+    if (!sampler.ik_switch_at(frame, ik_bone)) {
         return fail_quiet(
             ik_takeover_ik_off_message(model_asset.skeleton, *ctx.read.ik_graph_read, constraint, ik_bone, frame));
     }

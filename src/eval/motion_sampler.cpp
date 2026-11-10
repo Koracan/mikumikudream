@@ -64,6 +64,54 @@ struct KeySpan {
     bool has_right = false;
 };
 
+//   The interpolation a bone key pair carries: one bone's value at one frame, read off that bone's own track.
+//   Both the one-bone query and the whole-pose sample call this, so the curves and the slerp live in one place.
+SampledBoneMotion the_bone_motion_at(const PersistentKeyMap<BoneKeyframe> &keys, FrameIndex frame) {
+    SampledBoneMotion out;
+    const KeyNeighbourhoodOf<BoneKeyframe> near = keys.neighbourhood_of(frame);
+    if (near.first == nullptr)
+        return out;
+    out.has_keys = true;
+    if (near.at_or_before == nullptr) {
+        out.translate = near.first->translation;
+        out.rotate = quat_normalize(
+            Quat{near.first->rotation.x, near.first->rotation.y, near.first->rotation.z, near.first->rotation.w});
+        return out;
+    }
+    if (near.after == nullptr) {
+        out.translate = near.at_or_before->translation;
+        out.rotate = quat_normalize(Quat{near.at_or_before->rotation.x, near.at_or_before->rotation.y,
+                                         near.at_or_before->rotation.z, near.at_or_before->rotation.w});
+        return out;
+    }
+    const BoneKeyframe &k0 = *near.at_or_before;
+    const BoneKeyframe &k1 = *near.after;
+    const float range = static_cast<float>(k1.frame - k0.frame);
+    const float time = range > 0.0f ? (static_cast<float>(frame) - static_cast<float>(k0.frame)) / range : 0.0f;
+    const float yx = vmd_bezier_eval(k1.ix, time);
+    const float yy = vmd_bezier_eval(k1.iy, time);
+    const float yz = vmd_bezier_eval(k1.iz, time);
+    const float yr = vmd_bezier_eval(k1.irotation, time);
+    out.translate = Vec3{
+        k0.translation.x + (k1.translation.x - k0.translation.x) * yx,
+        k0.translation.y + (k1.translation.y - k0.translation.y) * yy,
+        k0.translation.z + (k1.translation.z - k0.translation.z) * yz,
+    };
+    const Quat q0 = quat_normalize(Quat{k0.rotation.x, k0.rotation.y, k0.rotation.z, k0.rotation.w});
+    const Quat q1 = quat_normalize(Quat{k1.rotation.x, k1.rotation.y, k1.rotation.z, k1.rotation.w});
+    out.rotate = quat_slerp(q0, q1, yr);
+    return out;
+}
+
+//   That IK track's switch at that frame; a track with no key at all says on, which is what a motion that never
+//   wrote that switch means.
+bool the_ik_switch_at(const IkTrackValue &track, FrameIndex frame) {
+    const KeyNeighbourhoodOf<IkKeyframe> near = track.keyframes.neighbourhood_of(frame);
+    if (near.first == nullptr)
+        return true;
+    return near.at_or_before != nullptr ? near.at_or_before->enabled : near.first->enabled;
+}
+
 template <typename Keys> KeySpan locate_span_by_scan(const Keys &keys, FrameIndex frame) {
     KeySpan span;
     bool have_first = false;
@@ -95,18 +143,9 @@ template <typename Keys> KeySpan locate_span_by_scan(const Keys &keys, FrameInde
 }
 
 MotionSampler::MotionSampler(const ModelAsset &asset, const MotionValue &motion) : asset_(asset), motion_(motion) {
-
     bone_track_bone_.reserve(motion.bone_tracks().size());
-    motion.bone_tracks().for_each([this](const BoneTrackValue &track) {
-        const BoneIndex bone = asset_.skeleton.find(track.bone_name);
-        bone_track_bone_.push_back(bone);
-        if (bone < 0) {
-            stats_.bone_tracks_unmatched++;
-        } else if (!track.keyframes.empty()) {
-            stats_.driven_bones++;
-        }
-    });
-    stats_.bone_tracks = motion.bone_tracks().size();
+    motion.bone_tracks().for_each(
+        [this](const BoneTrackValue &track) { bone_track_bone_.push_back(asset_.skeleton.find(track.bone_name)); });
 
     morph_track_morph_.reserve(motion.morph_tracks().size());
     motion.morph_tracks().for_each([this](const MorphTrackValue &track) {
@@ -118,19 +157,11 @@ MotionSampler::MotionSampler(const ModelAsset &asset, const MotionValue &motion)
             }
         }
         morph_track_morph_.push_back(index);
-        if (index < 0)
-            stats_.morph_tracks_unmatched++;
     });
-    stats_.morph_tracks = motion.morph_tracks().size();
 
     ik_track_bone_.reserve(motion.ik_tracks().size());
-    motion.ik_tracks().for_each([this](const IkTrackValue &track) {
-        const BoneIndex bone = asset_.skeleton.find(track.bone_name);
-        ik_track_bone_.push_back(bone);
-        if (bone < 0)
-            stats_.ik_tracks_unmatched++;
-    });
-    stats_.ik_tracks = motion.ik_tracks().size();
+    motion.ik_tracks().for_each(
+        [this](const IkTrackValue &track) { ik_track_bone_.push_back(asset_.skeleton.find(track.bone_name)); });
 }
 
 void MotionSampler::sample(FrameIndex frame, SampledMotion &out) const {
@@ -142,41 +173,10 @@ void MotionSampler::sample(FrameIndex frame, SampledMotion &out) const {
         const BoneIndex bone = bone_track_bone_[bone_at++];
         if (bone < 0)
             return;
-        const KeyNeighbourhoodOf<BoneKeyframe> near = track.keyframes.neighbourhood_of(frame);
-        if (near.first == nullptr)
+        const SampledBoneMotion value = the_bone_motion_at(track.keyframes, frame);
+        if (!value.has_keys)
             return;
-
-        SampledBoneMotion &dst = out.bones[static_cast<std::size_t>(bone)];
-        dst.has_keys = true;
-        if (near.at_or_before == nullptr) {
-            dst.translate = near.first->translation;
-            dst.rotate = quat_normalize(
-                Quat{near.first->rotation.x, near.first->rotation.y, near.first->rotation.z, near.first->rotation.w});
-            return;
-        }
-        if (near.after == nullptr) {
-            dst.translate = near.at_or_before->translation;
-            dst.rotate = quat_normalize(Quat{near.at_or_before->rotation.x, near.at_or_before->rotation.y,
-                                             near.at_or_before->rotation.z, near.at_or_before->rotation.w});
-            return;
-        }
-
-        const BoneKeyframe &k0 = *near.at_or_before;
-        const BoneKeyframe &k1 = *near.after;
-        const float range = static_cast<float>(k1.frame - k0.frame);
-        const float time = range > 0.0f ? (static_cast<float>(frame) - static_cast<float>(k0.frame)) / range : 0.0f;
-        const float yx = vmd_bezier_eval(k1.ix, time);
-        const float yy = vmd_bezier_eval(k1.iy, time);
-        const float yz = vmd_bezier_eval(k1.iz, time);
-        const float yr = vmd_bezier_eval(k1.irotation, time);
-        dst.translate = Vec3{
-            k0.translation.x + (k1.translation.x - k0.translation.x) * yx,
-            k0.translation.y + (k1.translation.y - k0.translation.y) * yy,
-            k0.translation.z + (k1.translation.z - k0.translation.z) * yz,
-        };
-        const Quat q0 = quat_normalize(Quat{k0.rotation.x, k0.rotation.y, k0.rotation.z, k0.rotation.w});
-        const Quat q1 = quat_normalize(Quat{k1.rotation.x, k1.rotation.y, k1.rotation.z, k1.rotation.w});
-        dst.rotate = quat_slerp(q0, q1, yr);
+        out.bones[static_cast<std::size_t>(bone)] = value;
     });
 
     std::size_t morph_at = 0;
@@ -208,12 +208,28 @@ void MotionSampler::sample(FrameIndex frame, SampledMotion &out) const {
         const BoneIndex bone = ik_track_bone_[ik_at++];
         if (bone < 0)
             return;
-        const KeyNeighbourhoodOf<IkKeyframe> near = track.keyframes.neighbourhood_of(frame);
-        if (near.first == nullptr)
-            return;
-        const bool enabled = near.at_or_before != nullptr ? near.at_or_before->enabled : near.first->enabled;
-        out.ik_enabled[static_cast<std::size_t>(bone)] = enabled ? 1 : 0;
+        out.ik_enabled[static_cast<std::size_t>(bone)] = the_ik_switch_at(track, frame) ? 1 : 0;
     });
+}
+
+SampledBoneMotion MotionSampler::bone_at(FrameIndex frame, BoneIndex bone) const {
+    if (bone < 0)
+        return SampledBoneMotion{};
+    for (std::size_t at = 0; at < bone_track_bone_.size(); at++) {
+        if (bone_track_bone_[at] == bone)
+            return the_bone_motion_at(motion_.bone_tracks().at(at).keyframes, frame);
+    }
+    return SampledBoneMotion{};
+}
+
+bool MotionSampler::ik_switch_at(FrameIndex frame, BoneIndex bone) const {
+    if (bone < 0 || static_cast<std::size_t>(bone) >= asset_.skeleton.bones.size())
+        return false;
+    for (std::size_t at = 0; at < ik_track_bone_.size(); at++) {
+        if (ik_track_bone_[at] == bone)
+            return the_ik_switch_at(motion_.ik_tracks().at(at), frame);
+    }
+    return true;
 }
 
 SampledCamera sample_camera(const std::vector<CameraKeyframe> &keys, FrameIndex frame) {
