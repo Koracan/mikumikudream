@@ -120,12 +120,12 @@ long long DerivedStore::held_of(DerivedKind kind) const {
                                       readings.assembly.resident_bytes());
     case DerivedKind::row_model_and_digests: {
         long long total = 0;
-        if (readings.row_model.holds) {
-            if (readings.row_model.cursor != row_model_measured_at) {
-                row_model_measured_at = readings.row_model.cursor;
-                row_model_bytes = static_cast<long long>(strings_bytes(readings.row_model.rows.roots));
-                row_model_bytes += static_cast<long long>(readings.row_model.rows.rows.size() * sizeof(Row));
-                for (const Row &row : readings.row_model.rows.rows) {
+        if (row_model.holds) {
+            if (row_model.cursor != row_model_measured_at) {
+                row_model_measured_at = row_model.cursor;
+                row_model_bytes = static_cast<long long>(strings_bytes(row_model.rows.roots));
+                row_model_bytes += static_cast<long long>(row_model.rows.rows.size() * sizeof(Row));
+                for (const Row &row : row_model.rows.rows) {
                     row_model_bytes +=
                         static_cast<long long>(row.identity.tag.size() + row.name.size() + row.kind_text.size() +
                                                row.parent.size() + row.key_frames.size() * sizeof(FrameIndex));
@@ -205,7 +205,7 @@ long long DerivedStore::evict_one(DerivedKind kind) const {
     }
     case DerivedKind::row_model_and_digests: {
         const long long before = held_of(kind);
-        readings.row_model = SessionCache::RowModelSlot{};
+        row_model = RowModelSlot{};
         readings.product_evidence.clear();
         readings.camera_digest_valid = false;
         readings.camera_digest_value.clear();

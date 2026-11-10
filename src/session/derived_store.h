@@ -77,6 +77,24 @@ struct DerivedStore {
         //   这一份状态算过几次：只有真的重算一格才长，读一次不动。
         long long changes = 0;
     };
+    //   一份行模型与它是按哪一份值拼出来的：编辑数据的身份、拼它的是哪一份会话（解析过的资产随会话换），
+    //   以及拼了几次。这四格合起来就是它的键 —— 那把表读的正是它们。
+    struct RowModelSlot {
+        RowModel rows;
+        bool holds = false;
+        Identity edit_version;
+        long long session = 0;
+        //   这一份行模型是第几次拼出来的（命中不换号，真拼一次才换）。
+        long long cursor = 0;
+        //   一次写之后行模型不整份重拼：被写的那一行与它上面那几行自己挪一格，那一格从此就是这一版编辑数据的
+        //   答案。拼不了的情形（不是一次键的写、这一笔会改变站着哪几行）留在旧身份上，下一个读者照旧整份拼一遍。
+        void the_value_moved_to(const Identity &version, const EditDelta &delta) {
+            if (!holds)
+                return;
+            if (a_key_write_moves_the_rows(rows, delta))
+                edit_version = version;
+        }
+    };
     //   算过的帧，按帧号索引；每一条带着它是在哪个身份下算出来的。
     mutable FrameCache frames;
     //   每一帧上一次真算出来时的记名（身份、姿态水印），按帧号：一条答案与它的键永远在同一处。
@@ -85,6 +103,8 @@ struct DerivedStore {
     mutable SessionCache readings;
     //   会话此刻那一份状态：键是它自己那一枚戳。
     mutable StateSnapshot state;
+    //   拼好的行模型：键是编辑数据的身份与那一份会话。
+    mutable RowModelSlot row_model;
     //   世界：一份。
     mutable WorldResource world;
     //   世界那一笔账与这一次查询的诊断读数。

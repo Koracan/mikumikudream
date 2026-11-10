@@ -480,9 +480,9 @@ class AppSession : public mmdm::Session {
     AppOutcome note_quit(bool closes, const std::string &note, const std::string &action = std::string());
 
     AppState state() const;
-    //   这一份会话手里那一份行模型：全部模型与镜头都在里面，两块视图读的是同一格。键是"哪一份会话、这几份
-    //   模型"（每一份的号与身份、每一份自己的编辑版本、模型数、装载代数）——那张表读的正是它们，所以一份模型
-    //   动一下，这一整版就作废；一次装配仍然只拼一次。
+    //   这一份会话手里那一份行模型：全部模型与镜头都在里面，两块视图读的是同一格。键是那份编辑数据的身份
+    //   （它盖住每一份模型的号、身份与它自己的编辑版本，以及模型数）与拼它的那一份会话（资产按会话解析）——
+    //   那张表读的正是它们，所以一份模型动一下，这一整版就作废；一次装配仍然只拼一次。
     const RowModel &the_row_model() const;
     //   当前模型就是选择里那一格；会话里一份模型也没有时 present=false（0 不冒充"没有"）。
     CurrentModel current_model() const;
@@ -793,7 +793,7 @@ class AppSession : public mmdm::Session {
     mutable std::vector<std::shared_ptr<AppExportJob>> export_jobs_;
     mutable bool export_hold_taken_ = false;
     //   那一格是不是还站着、站着时把哪一份交出去：两处读者（表与它的版号）都走这一处，所以键只比一遍。
-    const SessionCache::RowModelSlot *the_row_model_slot() const;
+    const DerivedStore::RowModelSlot *the_row_model_slot() const;
     AppOutcome select_row(GizmoGesture &gesture, const std::string &row, SelectMode mode = SelectMode::Replace,
                           const std::string &action = std::string());
     AppOutcome step_frame(int frames, const std::string &action = std::string());

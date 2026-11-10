@@ -56,29 +56,12 @@ struct AppPictureInHand {
 //   读数只有这一处：一个会话一格，算子可以借，不许自持。每一格都记得自己是按哪一份值算出来的 ——
 //   键不是"刚才用过没有"，而是那份值自己的身份：值不动，格子照旧答；值一动，格子自己就不是答案了。
 struct SessionCache {
-    //   一份行模型与它是对哪一份编辑数据拼出来的：那份值的身份就是它的键。
-    struct RowModelSlot {
-        RowModel rows;
-        bool holds = false;
-        Identity edit_version;
-        //   这一份行模型是第几次拼出来的（命中不换号，真拼一次才换）。
-        long long cursor = 0;
-        //   一次写之后行模型不整份重拼：被写的那一行与它上面那几行自己挪一格，那一格从此就是这一版编辑数据的
-        //   答案。拼不了的情形（不是一次键的写、这一笔会改变站着哪几行）留在旧身份上，下一个读者照旧整份拼一遍。
-        void the_value_moved_to(const Identity &version, const EditDelta &delta) {
-            if (!holds)
-                return;
-            if (a_key_write_moves_the_rows(rows, delta))
-                edit_version = version;
-        }
-    };
     struct ProductEvidenceSlot {
         Identity edit_version;
         EditProductEvidence evidence;
         bool holds = false;
     };
 
-    RowModelSlot row_model;
     //   装配出来的那一份：常驻的缓冲与资产几何，以及交出去的那一张画面。
     ViewportAssembly assembly;
     AppPictureInHand picture;

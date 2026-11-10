@@ -586,7 +586,7 @@ void TimelineSession::take_the_edit(EditData edit, const EditDelta &delta) {
         undo_stack_.record(delta);
     edit_ = std::move(edit);
     //  行模型那一格的主人在存储里：这一份值换了，就把"新身份落在哪些行上"交给它自己算，落地点不多算一件事。
-    derived_.readings.row_model.the_value_moved_to(edit_.identity(), delta);
+    derived_.row_model.the_value_moved_to(edit_.identity(), delta);
 }
 
 std::string TimelineSession::frame_identity(FrameIndex frame) const {
