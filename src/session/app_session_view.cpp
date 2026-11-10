@@ -194,7 +194,6 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, ViewportSite s
     if (!found.ok) {
         outcome.status = "refused";
         outcome.message = "appearance: " + found.problem;
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     outcome.ok = true;
@@ -288,7 +287,6 @@ bool AppSession::view_gesture_ready(AppOutcome *outcome, const std::string &what
             " (size zero) - navigation changes the aspect "
             "of the camera matrix and reassembles; without pixels there is no such step (0x0 is always a named refusal,"
             " and a constant is never substituted)";
-        last_error_ = outcome->message;
         return false;
     }
     return true;
@@ -316,7 +314,6 @@ AppOutcome AppSession::apply_view_gesture(AppOutcome *outcome, const EditorCamer
     if (!step.ok) {
         outcome->status = "refused";
         outcome->message = step.problem;
-        last_error_ = outcome->message;
         return finish(std::move(*outcome));
     }
     const EditorCamera &now = timeline_session().editor_camera();
@@ -431,7 +428,6 @@ AppOutcome AppSession::navigate_view(const ViewNavigationEvent &event, ViewportS
                 "view navigation (" + phase + ":" + button +
                 ") was refused: it was NEVER PRESSED -"
                 " a drag starts with a press (without an anchor there is no delta; the last position is not guessed)";
-            last_error_ = outcome.message;
             return finish(std::move(outcome));
         }
         dx = event.x - event.last_x;
@@ -530,7 +526,6 @@ AppOutcome AppSession::note_bone_pixel(GizmoGesture &gesture, int bone, Viewport
             "bone pixel (pixel-of:" + std::to_string(bone) +
             "): this scene holds no model - a bone's world position is a bone's, and without an evaluated skeleton"
             " there is no pixel to project";
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     const GizmoSession::BonePixelProjection projection = gizmo().project_bone_pixel(gesture, bone, site);
@@ -538,7 +533,6 @@ AppOutcome AppSession::note_bone_pixel(GizmoGesture &gesture, int bone, Viewport
     if (!projection.ok) {
         outcome.status = "refused";
         outcome.message = "bone pixel (pixel-of:" + std::to_string(bone) + ") was refused:" + projection.error;
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     outcome.ok = true;
@@ -692,7 +686,6 @@ AppOutcome AppSession::switch_panel(AppPanel panel, bool on, const std::string &
     if (flag == nullptr) {
         outcome.status = "refused";
         outcome.message = "view " + quote(which) + " has no cell in this session (that is a defect, not a typo)";
-        last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     *flag = on;

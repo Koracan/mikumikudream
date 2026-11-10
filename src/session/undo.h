@@ -35,6 +35,10 @@ class EditStack {
     void begin_gesture(std::string label, const EditData &value);
     void end_gesture(const EditData &value);
     void record(const EditDelta &delta);
+    //   A call is the outer edge of one transaction: several calls inside one gesture join it, and only the
+    //   outermost call that opened it closes it. The count of calls is the history's own, like its cursor.
+    void begin_a_call(const std::string &label, const EditData &value);
+    void end_a_call(const EditData &value);
 
     std::size_t depth() const { return entries_.empty() ? 0 : entries_.size() - 1; }
     std::size_t cursor() const { return cursor_; }
@@ -66,6 +70,8 @@ class EditStack {
     std::vector<UndoEntry> entries_;
     std::size_t cursor_ = 0;
     bool gesture_open_ = false;
+    std::size_t calls_open_ = 0;
+    bool the_call_opened_the_gesture_ = false;
     std::string gesture_label_;
     std::vector<EditDelta> pending_;
     std::string pending_label_;

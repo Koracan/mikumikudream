@@ -408,17 +408,6 @@ struct AppOutcome {
     std::string undo_problem;
 };
 
-struct AppWriteBack {
-    std::size_t generation = 0;
-    bool attempted = false;
-    bool wrote = false;
-    std::string operator_name;
-    bool has_translation = false;
-    bool has_rotation = false;
-    //   这一次写回之前那一次数值输入的投影（预览那一拍不写账，它只在答案里说）。
-    FixedAxisProjection projection;
-};
-
 struct AppCarriedEvidence {
     long long generation = 0;
     std::vector<std::string> notes;
@@ -555,7 +544,6 @@ class AppSession : public mmdm::Session, public mmdm::LandTheEdit {
     bool overlay() const { return timeline_session().view().overlay(); }
     //  层永远有一份时间线会话，所以这里交出去的是引用："有没有项目"不再是一个可以问的问题。
     TimelineSession &timeline_session() const { return the_project_->timeline(); }
-    const AppWriteBack &last_write_back() const { return write_back_; }
     const AppCarriedEvidence &carried_evidence() const { return carried_; }
     GizmoSession &gizmo() { return the_project_->gizmo(); }
     const GizmoSession &gizmo() const { return the_project_->gizmo(); }
@@ -597,7 +585,6 @@ class AppSession : public mmdm::Session, public mmdm::LandTheEdit {
     AppOutcome note_console(const std::string &code, const std::string &verdict, bool ok,
                             const std::string &action = std::string());
 
-    const std::string &last_error() const { return last_error_; }
     const std::string &project_path() const { return the_project_->project_path(); }
     //   换一份会话（装载 / 打开工程 / 新建工程）这一格就长一格：控件靠它认出"我挂的那一份已经不是现在这一份"。
     //   指针不够：新建与装载都在旧的那一份还活着的时候申请新的，而控件手里那一份可能已经被换掉了。
@@ -796,11 +783,7 @@ class AppSession : public mmdm::Session, public mmdm::LandTheEdit {
     const DerivedStore &derived_;
     std::unique_ptr<SessionBorrow> borrow_;
     std::unique_ptr<ProjectLayer> the_project_;
-    AppWriteBack write_back_;
     AppCarriedEvidence carried_;
-    //  口开着几层手势，以及最外层那一层是不是这里开的（外面已经开着一层时并进去，不再开第二层）。
-    int edit_gestures_ = 0;
-    bool the_gesture_is_ours_ = false;
     std::string profile_choice_;
     std::string physics_profile_;
     //   设备那一格是问出来的（见 the_render_device），所以读它的人可能是 const 的那几位。
@@ -811,11 +794,8 @@ class AppSession : public mmdm::Session, public mmdm::LandTheEdit {
     mutable std::shared_ptr<AppExportMailbox> export_last_;
     mutable std::vector<std::shared_ptr<AppExportJob>> export_jobs_;
     mutable bool export_hold_taken_ = false;
-    std::string last_error_;
     //   那一格是不是还站着、站着时把哪一份交出去：两处读者（表与它的版号）都走这一处，所以键只比一遍。
     const SessionCache::RowModelSlot *the_row_model_slot() const;
-    //   一次键的写只挪行模型里被写的那一行与它上面那几行；挪不了的那几笔把这格留在旧身份上。
-    void the_rows_took_the_write(const EditDelta &delta);
     AppOutcome select_row(GizmoGesture &gesture, const std::string &row, SelectMode mode = SelectMode::Replace,
                           const std::string &action = std::string());
     AppOutcome step_frame(int frames, const std::string &action = std::string());

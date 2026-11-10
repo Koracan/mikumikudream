@@ -324,7 +324,6 @@ session::AppOutcome run_the_operator_call(mmdm::SessionHost &host, WindowSession
                                           mmdm::CallStatus *status_out) {
     //  这一次调用的借条：它给出的会话只用在这一条调用上（借在调之前，读完它留下的账就放手）。
     session::AppSession &session = the_session_of(binding.borrow_writing_context(name));
-    const std::size_t write_back_before = session.last_write_back().generation;
     const long long carried_before = session.carried_evidence().generation;
     mmdm::OperatorResult result;
     std::string problem;
@@ -359,15 +358,7 @@ session::AppOutcome run_the_operator_call(mmdm::SessionHost &host, WindowSession
         outcome.help_kind = carried.help_kind;
         outcome.help_payload = carried.help_payload;
     }
-    const session::AppWriteBack &write_back = session.last_write_back();
-    if (write_back.generation != write_back_before) {
-        outcome.edit_attempted = write_back.attempted;
-        outcome.edit_wrote = write_back.wrote;
-        outcome.edit_operator = write_back.operator_name;
-        outcome.edit_has_translation = write_back.has_translation;
-        outcome.edit_has_rotation = write_back.has_rotation;
-        outcome.edit_projection = write_back.projection;
-    }
+    //   这一次写回的那几格由答案自己带着（record 是那一次调用的完整记录），会话不再另存一份。
     return outcome;
 }
 
