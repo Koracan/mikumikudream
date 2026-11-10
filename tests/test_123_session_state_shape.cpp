@@ -2,7 +2,7 @@
 // 不带参数：这一次的读数（三条自检、会话状态那一格的声明表、会话动作的声明表）。
 // --answers：只打那几份文档本身（判据按产品自己的 JSON 读它们，不读别的）。
 #include "session/app_session.h"
-#include "session/session_decls.h"
+#include "operators/session_decls.h"
 #include "session/session_state.h"
 
 #include <cstdio>

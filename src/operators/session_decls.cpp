@@ -1,6 +1,6 @@
-#include "session/session_decls.h"
+#include "operators/session_decls.h"
 
-#include "session/session_rows.h"
+#include "operators/session_rows.h"
 
 #include "eval/camera_components.h"
 #include "eval/motion_edit.h"

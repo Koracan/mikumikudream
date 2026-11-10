@@ -88,7 +88,7 @@ class TheAgreementCanGoRedTest(unittest.TestCase):
 
 #  这一族判不了的事（2026-10，判据不读源码之后）：下面几条原来逐字读源码文本，被读的那件事实
 #  （某个记号在哪个文件里出现过几次）没有任何读数能替它说话，所以随源码扫描一起删掉：
-#  - 「实现符号在 src/session/session_rows.h 里有声明、在 .cpp 里有定义，且没有定义两份」：
+#  - 「实现符号在 src/operators/session_rows.h 里有声明、在 .cpp 里有定义，且没有定义两份」：
 #    现在只剩链接期那一半 —— 一行名字指到一个不存在的实现时，这支器械根本链不出来（上面
 #    test_the_instrument_ran_and_reported_the_table 会红）。反过来那一半判不了：一份实现被定义着、
 #    却没有一行用它，运行期读数看不见它（要判它得开链接期符号表，那是另一条带理由的决定）。

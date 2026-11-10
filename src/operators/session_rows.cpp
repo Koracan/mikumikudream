@@ -1,4 +1,4 @@
-#include "session/session_rows.h"
+#include "operators/session_rows.h"
 
 #include "core/switch.h"
 #include "core/log_line.h"

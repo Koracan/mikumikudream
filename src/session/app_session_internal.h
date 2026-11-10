@@ -16,7 +16,6 @@
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"
 #include "session/content_digest.h"
-#include "session/session_decls.h"
 #include "core/progress.h"
 #include "operators/registry.h"
 #include "report/digest.h"
