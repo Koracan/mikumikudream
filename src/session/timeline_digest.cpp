@@ -426,8 +426,9 @@ const IkConstraintGraph *TimelineSession::the_document_graph(std::size_t model) 
     return derived_.readings.the_graph_parsed_for(key);
 }
 
-//   The half the document does not carry, derived once per version of the model it belongs to. The key is the model
-//   value's identity plus the asset: a version whose own PMX IK or bone names moved derives its own graph.
+//   The half the document does not carry: every PMX IK link and every bone name it names live in the asset, so the
+//   asset is the whole of what this graph is derived from. The model value's identity moves on every key write, and
+//   keying the cell on it derived the same graph again for every write.
 const TimelineSession::DerivedGraph *TimelineSession::the_derived_graph(std::size_t model) const {
     const ModelValue *held = edit_.model_at(model);
     const ModelAsset *asset = asset_of(model);
@@ -436,7 +437,7 @@ const TimelineSession::DerivedGraph *TimelineSession::the_derived_graph(std::siz
     const Identity identity = held->identity();
     if (model < derived_graphs_.size()) {
         const DerivedGraph &slot = derived_graphs_[model];
-        if (slot.asset == asset && slot.model_identity == identity)
+        if (slot.asset == asset)
             return slot.graph == nullptr ? nullptr : &slot;
     }
     DerivedGraph made;

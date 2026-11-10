@@ -834,6 +834,8 @@ class AppSession : public mmdm::Session {
     bool the_picture_version_is_held_ = false;
     //   那一格是不是还站着、站着时把哪一份交出去：两处读者（表与它的版号）都走这一处，所以键只比一遍。
     const SessionCache::RowModelSlot *the_row_model_slot() const;
+    //   一次键的写只挪行模型里被写的那一行与它上面那几行；挪不了的那几笔把这格留在旧身份上。
+    void the_rows_took_the_write(const EditDelta &delta);
     AppOutcome select_row(GizmoGesture &gesture, const std::string &row, SelectMode mode = SelectMode::Replace,
                           const std::string &action = std::string());
     AppOutcome step_frame(int frames, const std::string &action = std::string());

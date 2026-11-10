@@ -21,6 +21,16 @@ const SessionCache::RowModelSlot *AppSession::the_row_model_slot() const {
     return &slot;
 }
 
+//  一次写之后行模型不整份重拼：被写的那一行与它上面那几行自己挪一格，那一格从此就是这一版编辑数据的答案。
+//  拼不了的情形（不是一次键的写、这一笔会改变站着哪几行）留在旧身份上，下一个读者照旧整份拼一遍。
+void AppSession::the_rows_took_the_write(const EditDelta &delta) {
+    SessionCache::RowModelSlot &slot = derived_.readings.row_model;
+    if (!slot.holds)
+        return;
+    if (a_key_write_moves_the_rows(slot.rows, delta))
+        slot.edit_version = timeline_session().edit().identity();
+}
+
 const RowModel &AppSession::the_row_model() const {
     static const RowModel kNoRows;
     const SessionCache::RowModelSlot *slot = the_row_model_slot();
