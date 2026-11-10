@@ -410,8 +410,6 @@ struct AppOutcome {
 
 struct AppWriteBack {
     std::size_t generation = 0;
-    //  这一笔写回落在口的那一个作用域里（0 = 不在任何一次调用里）：读者凭号认"这一次调用留下的"。
-    long long door_scope = 0;
     bool attempted = false;
     bool wrote = false;
     std::string operator_name;
@@ -423,8 +421,6 @@ struct AppWriteBack {
 
 struct AppCarriedEvidence {
     long long generation = 0;
-    //  这一份证据落在口的那一个作用域里（0 = 不在任何一次调用里）：读者凭号认"这一次调用留下的"。
-    long long door_scope = 0;
     std::vector<std::string> notes;
     std::string product_summary;
     AppExportProgressReport export_progress;

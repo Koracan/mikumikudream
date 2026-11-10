@@ -88,12 +88,12 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request, ViewportSite site
     run.camera_matrices = camera_view_projection(run.camera, run.aspect);
     run.camera_matrix_sha256 = scene_camera_matrix_sha256(run.camera, run.aspect);
 
-    std::string named_digest_problem;
-    bool named_before = named_edit_data_digest(timeline, &run.edit_before_sha256, &named_digest_problem);
+    run.edit_before_sha256 = timeline.edit_digest_now();
+    const bool named_before = !run.edit_before_sha256.empty();
     std::string naming_error;
     if (!named_before) {
-        naming_error =
-            "the edit-data digest this probe names before its first op cannot be computed: " + named_digest_problem;
+        naming_error = "the edit-data digest this probe names before its first op cannot be computed:"
+                       " this session's edit data carries no identity to name";
     }
     run.upload_before = session.upload_evidence(gesture, request.frame, site.width, site.height);
     if (run.upload_before.attempted && !run.upload_before.ok && run.violation.empty()) {
@@ -111,11 +111,10 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request, ViewportSite site
         note_naming_failure(naming_error);
     std::string named_value = run.edit_before_sha256;
     const auto name_the_digest_after = [&](GizmoOpResult &result) {
-        std::string now;
-        std::string why;
-        if (!named_edit_data_digest(timeline, &now, &why)) {
+        const std::string now = timeline.edit_digest_now();
+        if (now.empty()) {
             note_naming_failure("the edit-data digest this probe names after op " + std::to_string(result.index) +
-                                " cannot be computed: " + why);
+                                " cannot be computed: this session's edit data carries no identity to name");
             return;
         }
         if (result.edit.attempted) {
@@ -161,11 +160,11 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request, ViewportSite site
     if (run.upload_after.attempted && !run.upload_after.ok && run.violation.empty()) {
         run.violation = "after the run the bytes-to-upload cannot be assembled:" + run.upload_after.error;
     }
-    std::string after_digest_problem;
-    const bool named_after = named_edit_data_digest(timeline, &run.edit_after_sha256, &after_digest_problem);
+    run.edit_after_sha256 = timeline.edit_digest_now();
+    const bool named_after = !run.edit_after_sha256.empty();
     if (!named_after) {
-        note_naming_failure("the edit-data digest this probe names after its last op cannot be computed: " +
-                            after_digest_problem);
+        note_naming_failure("the edit-data digest this probe names after its last op cannot be computed:"
+                            " this session's edit data carries no identity to name");
     }
     run.edit_unchanged = (named_before && named_after && run.edit_before_sha256 == run.edit_after_sha256);
     run.edit_graph = session.meta().edit_graph;

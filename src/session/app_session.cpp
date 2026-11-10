@@ -781,7 +781,6 @@ AppOutcome AppSession::finish(AppOutcome outcome) {
     outcome.log_line = std::string(outcome.ok ? "[OK]" : "[FAIL]") + " " + outcome.command + ": " + outcome.message +
                        " | " + describe_state(outcome.state);
     carried_.generation += 1;
-    carried_.door_scope = mmdm::OperatorDoor::instance().the_scope_of_this_call();
     carried_.notes = outcome.notes;
     carried_.product_summary = outcome.product_summary;
     carried_.export_progress = outcome.export_progress;

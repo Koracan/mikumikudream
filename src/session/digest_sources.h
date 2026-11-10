@@ -56,12 +56,5 @@ class TimelineSessionDigests : public DigestSources {
     TimelineFrameDigests last_frame_digests_;
 };
 
-bool named_edit_data_digest(TimelineSession &session, std::string *hex, std::string *problem);
-
-//   点名求一帧的内容摘要（scope=frame），走 content_digest 算子那一条路：它要求会话正站在这一帧上。
-//   cells 非空时交出同一次计算的那六格（读者要比"这一帧的画面"时用它，不必再算一遍）。
-bool named_frame_digest(TimelineSession &session, FrameIndex frame, std::string *hex, std::string *problem,
-                        TimelineFrameDigests *cells = nullptr);
-
 }
 }
