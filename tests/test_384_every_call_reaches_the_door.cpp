@@ -302,7 +302,7 @@ Scene script_scene() {
     Counting listener(scene.seen[0]);
     Answer call;
     {
-        const mmdm::OperatorDoor::ScriptScope the_scope(the_session(), the_access());
+        const mmdm::OperatorDoor::ScriptScope the_scope(the_access());
         call = call_the_door("door_probe_once", {});
         call = call_the_door("door_probe_written", {});
     }

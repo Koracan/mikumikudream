@@ -72,7 +72,7 @@ class SessionHost {
     //  一段脚本也是一个最外层作用域，与一次调用同一格：这一段骑在哪一份会话上由持有它的宿主说，
     //  于是界面层与命令行不必拿得到会话。这一处只把会话借给作用域，不替调用者做任何一步。
     mmdm::OperatorDoor::ScriptScope open_a_script_scope(mmdm::SessionLender &access) {
-        return mmdm::OperatorDoor::ScriptScope(session_, access);
+        return mmdm::OperatorDoor::ScriptScope(access);
     }
 
     ~SessionHost();

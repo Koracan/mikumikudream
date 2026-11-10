@@ -18,7 +18,6 @@ SessionHost::SessionHost(mmdm::session::HostFacts session_facts)
     : session_(derived_, std::move(session_facts)),
       session_lender_(new HostSessionLender(session_, std::string(kControlPortSurface), gesture_)),
       port_(new ControlPort()) {
-    port_->use_the_session(session_);
     port_->use_the_session_lender(*session_lender_);
 }
 

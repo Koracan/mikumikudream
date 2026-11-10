@@ -570,8 +570,8 @@ OperatorDoor::ScriptAccess::~ScriptAccess() {
         lenders.pop_back();
 }
 
-OperatorDoor::ScriptScope::ScriptScope(Session &session, SessionLender &lender) : ScriptAccess(lender) {
-    OperatorDoor::instance().open_the_scope(session, std::string(), false);
+OperatorDoor::ScriptScope::ScriptScope(SessionLender &lender) : ScriptAccess(lender) {
+    OperatorDoor::instance().open_the_scope(std::string(), false);
 }
 
 OperatorDoor::ScriptScope::~ScriptScope() {
@@ -593,7 +593,7 @@ const std::string &OperatorDoor::the_surface_of_this_call() const {
     return kNone;
 }
 
-void OperatorDoor::open_the_scope(Session &session, const std::string &surface, bool it_is_a_call) {
+void OperatorDoor::open_the_scope(const std::string &surface, bool it_is_a_call) {
     depth_++;
     surfaces_.push_back(surface);
     if (depth_ > 1)
@@ -603,8 +603,6 @@ void OperatorDoor::open_the_scope(Session &session, const std::string &surface, 
     the_depth_of_the_scope_ = depth_;
     the_scope_ = OperatorScopeReport{};
     the_scope_.it_was_one_call = it_is_a_call;
-    the_scope_.session_generation_before = session.session_generation();
-    the_scope_.session_generation_after = the_scope_.session_generation_before;
 }
 
 void OperatorDoor::shut_the_scope(bool tell_the_listeners) {
@@ -677,7 +675,7 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, Ope
     const std::chrono::steady_clock::time_point began =
         watched ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
     const long long generation_before = context.session.session_generation();
-    open_the_scope(context.session, context.read.surface, true);
+    open_the_scope(context.read.surface, true);
     const int depth = depth_;
     const Operator *op = nullptr;
     CallStatus status = CallStatus::Ran;
@@ -688,7 +686,7 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, Ope
         the_scope_.calls++;
         if (depth > the_scope_.deepest)
             the_scope_.deepest = depth;
-        the_scope_.session_generation_after = context.session.session_generation();
+        const long long generation_after = context.session.session_generation();
         if (watched) {
             OperatorCallEvent the_call;
             the_call.name = name;
@@ -700,7 +698,7 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, Ope
             the_call.elapsed_ms =
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
             the_call.session_generation_before = generation_before;
-            the_call.session_generation_after = the_scope_.session_generation_after;
+            the_call.session_generation_after = generation_after;
             say_the_call(the_call);
         }
     } catch (...) {

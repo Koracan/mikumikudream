@@ -3,7 +3,6 @@
 #include "session/digest_sources.h"
 #include "operators/interaction_context.h"
 
-#include <optional>
 #include <string>
 
 namespace mmdm {
@@ -15,8 +14,9 @@ struct GizmoGesture;
 
 void borrow_session_for_operator(const std::string &operator_name, TimelineSession &session, WritingContext &ctx);
 
-//  借条的唯一起点：它属于会话，外面拿不到一个"先默认构造再填"的空壳。这一次调用的现场由借出会话的那一方
-//  在 borrow 这一处交进来 —— 尺寸不是会话的一格，于是它必须跟着每一张借条走一遍；手势现场也一样。
+//   The one place a ticket comes from: the host lays it down once when it hands the session out, and every call only
+//   fills the cells that belong to that call (who asks, the pixel pair, the gesture). The ticket is not optional:
+//   the host either has a session to lend or it has no door to call.
 class SessionBorrow {
   public:
     SessionBorrow(AppSession &session, std::string surface);
@@ -35,7 +35,7 @@ class SessionBorrow {
     std::string surface_;
     std::string operator_name_;
     AppSessionDigests digests_;
-    std::optional<mmdm::WritingContext> ticket_;
+    mmdm::WritingContext ticket_;
 };
 
 }

@@ -413,13 +413,11 @@ using namespace control_port_detail;
 
 struct ControlPort::Impl {
     HostView *window = nullptr;
-    mmdm::session::AppSession *session = nullptr;
     mmdm::SessionLender *session_lender = nullptr;
     std::unique_ptr<mmdm::ScriptInterpreter> code_interpreter;
     bool busy = false;
     std::atomic<bool> modal{false};
     std::atomic<bool> script_running{false};
-    std::atomic<mmdm::session::AppSession *> session_for_cancel{nullptr};
     enum class SendFault { Error, Zero };
     std::vector<SendFault> send_faults;
 
