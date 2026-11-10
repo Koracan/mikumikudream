@@ -1123,7 +1123,6 @@ void AppSession::fill_edit(AppOutcome *outcome, const GizmoOpResult &result) {
     outcome->edit_upload_changed = result.upload_changed;
     if (outcome->edit_attempted) {
         write_back_.generation += 1;
-        write_back_.door_scope = mmdm::OperatorDoor::instance().the_scope_of_this_call();
         write_back_.attempted = outcome->edit_attempted;
         write_back_.wrote = outcome->edit_wrote;
         write_back_.operator_name = outcome->edit_operator;
