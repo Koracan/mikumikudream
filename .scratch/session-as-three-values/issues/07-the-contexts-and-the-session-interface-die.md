@@ -12,14 +12,14 @@
 
 ## Comments
 
-实测（票 07 第一步，(s        ) => Q + s + Q97848dd3(s        ) => Q + s + Q）：
+实测（票 07 第一步，`97848dd3`）：
 
-- 在册算子 71 条（CLI）/ 111 条（GUI）；(s        ) => Q + s + Qset_the_implementation(s        ) => Q + s + Q 27 处调用点 = 27 个 lambda + 49 行声明表（(s        ) => Q + s + Qsession_decls.cpp(s        ) => Q + s + Q）+ 40 个界面层算子。
-- **51 个声明表实现体里 46 个收 (s        ) => Q + s + QAppSession&(s        ) => Q + s + Q**——这就是"会话被算子完全包裹"的实底。
-- (s        ) => Q + s + QSession::take_the_edit(s        ) => Q + s + Q 被调 **14 处**，唯一替代品是返回类型（08）。(s        ) => Q + s + QSession(s        ) => Q + s + Q 另外五个钩子只有门在调。
-- 门手上拿不到 (s        ) => Q + s + QEditStack(s        ) => Q + s + Q；要拿到只能加 accessor——那是硬要求禁的。所以 07 必须排在 08 之后。
+- 在册算子 71 条（CLI）/ 111 条（GUI）；`set_the_implementation` 27 处调用点 = 27 个 lambda + 49 行声明表（`session_decls.cpp`）+ 40 个界面层算子。
+- **51 个声明表实现体里 46 个收 `AppSession&`**——这就是"会话被算子完全包裹"的实底。
+- `Session::take_the_edit` 被调 **14 处**，唯一替代品是返回类型（08）。`Session` 另外五个钩子只有门在调。
+- 门手上拿不到 `EditStack`；要拿到只能加 accessor——那是硬要求禁的。所以 07 必须排在 08 之后。
 - 只读调用里其实写了东西的：8 条（其中 5 条写会话派生格、3 条写盘上的文件）。
-- 死格：(s        ) => Q + s + QReadingContext::poses(s        ) => Q + s + Q 零读者（且是只读借条上的可写指针）→ 删。
+- 死格：`ReadingContext::poses` 零读者（且是只读借条上的可写指针）→ 删。
 
 依赖修正：**08 → 07 → 09**；12/13/14 与 07 交织（46 个行实现体的签名要么一起换，要么 07 等它们）。
 
