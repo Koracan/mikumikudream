@@ -518,7 +518,7 @@ class AppSession : public mmdm::Session {
     //   借条上那两格（现场与前台词）由调用者这一次说：一次调用一张借条，借条本身不重建。
     mmdm::WritingContext &borrow_writing_context(const std::string &operator_name, ViewportSite site,
                                                  const std::string &surface, GizmoGesture &gesture);
-    //   一条调用走完：存储按自己的预算结算一次。口在每一次调用的两头各说一声，与撤销手势那两声同一条路。
+    //   一条调用走完：存储按自己的预算结算一次。口在每一次调用的两头各说一声，与作用域那两声同一条路。
     void the_call_ended() override;
     void settle_the_derived_budget();
     //   存储自己的账：占了多少、丢过几格、帧缓存问过几次答过几次。它是读数，不是答案的一部分。
@@ -603,7 +603,7 @@ class AppSession : public mmdm::Session {
     void note_the_project_changed();
     AppOutcome new_project(const std::string &action = std::string());
     AppOutcome add_model(const std::string &path, const std::string &action = std::string());
-    //   重排：把身份是 identity 的那一份挪到第 to 位（顺序是编辑数据：一次手势一条记录，可撤销、进工程文件）。
+    //   重排：把身份是 identity 的那一份挪到第 to 位（顺序是编辑数据：一次调用一条记录，可撤销、进工程文件）。
     AppOutcome move_model(const ModelAddress &identity, long long to, const std::string &action = std::string());
     AppOutcome open_motion(const std::string &path, const std::string &action = std::string());
     //   只装镜头轨那道门：它落在场景上（0 份模型的场景也照装），一份模型的键一个字节都不动。

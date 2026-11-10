@@ -107,8 +107,8 @@ action_tip.step_forward_one	en	View: move the cursor forward one frame (clamped 
 action_tip.step_forward_one	zh	View：游标前进一帧（到头就停在末帧）；不推进物理世界
 action_tip.step_forward_ten	en	View: move the cursor forward ten frames (clamped to the last frame); the world is not run
 action_tip.step_forward_ten	zh	View：游标前进十帧（到头就停在末帧）；不推进物理世界
-action_tip.undo	en	Edit: undo (one gesture = one step)
-action_tip.undo	zh	Edit：撤销（一次手势 = 一步）
+action_tip.undo	en	Edit: undo (one outermost scope = one step: a call, or a script)
+action_tip.undo	zh	Edit：撤销（一层最外层作用域 = 一步：一次调用，或一段脚本）
 action_tip.view_attach	en	View: look through the scene camera's own framing of this frame and let the middle button, Shift+middle button and the wheel write that camera - its angle, its look-at and its distance - holding a candidate until Return lands one camera key; turning it off hands the framing back to the editor camera without a jump
 action_tip.view_attach	zh	View：视口改看场景相机这一帧的取景，中键、Shift 加中键与滚轮直接写那台相机 —— 角度、注视点与距离 —— 持候选、回车落一条镜头键；关掉就把取景交回编辑器相机，画面不跳
 action_tip.view_axes	en	View: the three world axes (red x, green y, blue z) drawn in the viewport - turn them on / off
@@ -349,8 +349,8 @@ readme.walkthrough.note.step_forward_one	en	move the cursor forward one frame (i
 readme.walkthrough.note.step_forward_one	zh	游标前进一帧（到头就停在末帧）；不推进物理世界
 readme.walkthrough.note.step_forward_ten	en	move the cursor forward ten frames (it stops at the last frame); the world is not run
 readme.walkthrough.note.step_forward_ten	zh	游标前进十帧（到头就停在末帧）；不推进物理世界
-readme.walkthrough.note.undo	en	undo the last edit (one gesture = one step; scrubbing does not enter the undo stack)
-readme.walkthrough.note.undo	zh	退掉上一次编辑（一次手势 = 一步；擦洗不进撤销栈）
+readme.walkthrough.note.undo	en	undo the last edit (one outermost scope = one step: a call, or a script; scrubbing does not enter the undo stack)
+readme.walkthrough.note.undo	zh	退掉上一次编辑（一层最外层作用域 = 一步：一次调用，或一段脚本；擦洗不进撤销栈）
 readme.walkthrough.note.view_attach	en	attach the viewport to the scene camera: the picture then follows the camera track's own framing, the three mouse gestures write that camera instead of the editor camera, and Return lands this frame's framing as one camera key
 readme.walkthrough.note.view_attach	zh	把视口附着到场景相机上：画面改用镜头轨在这一帧自己的取景，三格鼠标手势写的就是那台相机（不是编辑器相机），回车把这一帧的取景落成一个镜头键
 readme.walkthrough.note.view_axes	en	draw the three world axes (red x, green y, blue z) in the viewport, or leave them out

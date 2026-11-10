@@ -764,7 +764,7 @@ class TimelineSession : public mmdm::Session, public mmdm::LandTheEdit {
     AssetByteAccount asset_bytes_now() const { return asset_bytes_of(edit_, assets_, poses_); }
     std::vector<AssetSlotRow> asset_slots() const;
     std::vector<ModelAssetRow> model_asset_rows_now() const { return model_asset_rows(edit_, assets_); }
-    //   The one place a model goes out (the delete gesture, undoing an append, redoing a delete): it names the
+    //   The one place a model goes out (the delete call, undoing an append, redoing a delete): it names the
     //   position the caller named, and hands the whole value it took out to the caller when asked.
     bool remove_the_model(std::size_t model, ModelRemoveDelta *taken, std::string *problem);
     //   That value put back at the position it stood at (undoing a delete): its number, motion, static half, graph
@@ -772,7 +772,7 @@ class TimelineSession : public mmdm::Session, public mmdm::LandTheEdit {
     std::size_t restore_the_model(const ModelRemoveDelta &taken);
 
     //   The order is edit data: one model moves to another position and nothing else about it moves. One call is one
-    //   record (a gesture that changes nothing is refused by name).
+    //   record (a move that changes nothing is refused by name).
     bool move_the_model(int identity, std::size_t to, std::string *problem);
     //   The one reading of the order: every model's number, in position order.
     std::vector<std::string> model_order() const;

@@ -267,7 +267,7 @@ AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string
                       ") out of the scene together with its motion (bone keys " + std::to_string(bone_keys) +
                       " / morph keys " + std::to_string(morph_keys) +
                       "), its morph weights and its constraint graph (" + (had_graph ? "one graph" : "none") +
-                      "); one gesture, one undo entry (undo stack depth " + std::to_string(depth_before) + " -> " +
+                      "); one call, one undo entry (undo stack depth " + std::to_string(depth_before) + " -> " +
                       std::to_string(timeline_session().undo_depth()) + ") puts it back at index " +
                       std::to_string(target) + " as it was";
     if (remaining == 0) {

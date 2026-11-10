@@ -91,7 +91,8 @@ const char *gesture_key_name(GestureKey key) {
 const std::vector<KeyRow> &keymap() {
     static const std::vector<KeyRow> rows = {
         {"z", true, false, false, "mmdm_action_undo",
-         "undo one step (one gesture = one step); on an empty stack the key answers by name instead of doing nothing"},
+         "undo one step (one outermost scope = one step: a call, or a script); on an empty stack the key answers by"
+         " name instead of doing nothing"},
         {"z", true, true, false, "mmdm_action_redo", "put the step that was undone back"},
         {"return", false, false, false, "mmdm_action_keypose",
          "write the pose this frame shows into a key: a drag only holds a candidate pose, this is what writes it"

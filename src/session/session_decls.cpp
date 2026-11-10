@@ -246,7 +246,7 @@ const std::vector<SessionDecl> &session_decls() {
                  "", true, ParamType::Integer},
             },
             "move one model instance to another position in the scene's order: the order is edit data, so one call is"
-            " one gesture = one undo entry, the order is what the project file saves, and undo puts it back. Nothing"
+            " one undo entry, the order is what the project file saves, and undo puts it back. Nothing"
             " but the order moves: every model keeps its own identity, its own motion, its own transform and its own"
             " constraint graph, and the current model stays the model it was - an instance, not a position - even when"
             " it is the one that moved. A swap is this same operator: two neighbouring models swap in ONE call (from"
@@ -422,7 +422,7 @@ const std::vector<SessionDecl> &session_decls() {
             "delete_model",
             {{"model", the_model_named, "", false, ParamType::Text}},
             "take exactly ONE model instance out of the scene, together with its motion, its morph weights, its own"
-            " constraint graph and its own segment of the project file: one gesture, one transaction, one undo entry."
+            " constraint graph and its own segment of the project file: one call, one transaction, one undo entry."
             " The models after it move up by one index and keep their identity, their motion and their graph; the"
             " identity of the one that was taken out is RETIRED (the pool never hands it out again). When it was the"
             " current model, the current model becomes the instance that took its index (the one after it, or the"

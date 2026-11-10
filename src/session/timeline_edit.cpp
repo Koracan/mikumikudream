@@ -261,7 +261,7 @@ std::string identities_text(const std::vector<std::string> &order) {
 
 void TimelineSession::move_the_model_slot(std::size_t from, std::size_t to) {
     //   The order is one leaf of the value: moving a model writes that leaf and nothing else. The delta is the
-    //   caller's (the gesture that asked for the move records it, an undo already carries it).
+    //   caller's (the call that asked for the move records it, an undo already carries it).
     EditDelta delta;
     take_the_edit(move_a_model(edit_, from, to, &delta, nullptr), delta);
 }
@@ -312,14 +312,13 @@ bool TimelineSession::move_the_model(int identity, std::size_t to, std::string *
     }
     if (from == to) {
         return refuse(model_identity_text(identity) + " already stands at position " + std::to_string(to) +
-                      ": a gesture that changes nothing is not a gesture, so nothing was moved and no undo entry"
-                      " was made");
+                      ": that is where it already stands, so nothing was moved and no undo entry was made");
     }
     move_the_model_slot(from, to);
     log_.push_back("[INFO] timeline: the model " + model_identity_text(identity) + " moved from position " +
                    std::to_string(from) + " to " + std::to_string(to) + "; the order is now " +
                    identities_text(model_order()) +
-                   " (the order is edit data: one gesture, one entry; the bodies of"
+                   " (the order is edit data: one call, one entry; the bodies of"
                    " a model are the bodies of its position, so the world is rebuilt on the next read)");
     return true;
 }
@@ -341,7 +340,6 @@ bool TimelineSession::remove_the_model(std::size_t model, ModelRemoveDelta *take
         return false;
     if (taken != nullptr)
         *taken = delta.model_remove;
-    //   一笔编辑落在写吧台上：它在一层手势里时这一步自己就进撤销栈。
     take_the_edit(std::move(next), delta);
     return true;
 }
