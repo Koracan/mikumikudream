@@ -431,6 +431,8 @@ struct ControlPort::Impl {
     std::deque<PendingRequest> queue;
     std::deque<FinishedAnswer> finished;
     RunningRequest running;
+    //  A kill's cancel is owed to the host's own turn: the wire thread writes this flag, drain_once takes it.
+    bool a_cancel_is_owed = false;
     ScriptKiller killed_by = ScriptKiller::Nobody;
     unsigned long long next_sequence = 1;
 
@@ -452,6 +454,7 @@ struct ControlPort::Impl {
     void answer_a_kill(const PendingRequest &item);
     void hand_a_new_request_over(const std::string &text, bool overflow, const PendingRequest &item);
     ClearedWork clear_the_running_one_and_the_queue(ScriptKiller killer);
+    void cancel_once();
     void answer_one_request();
     void drain_once();
     std::string cannot_listen_message(int port_number, const std::string &why) const;

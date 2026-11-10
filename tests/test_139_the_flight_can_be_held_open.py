@@ -103,8 +103,8 @@ def one_export(port, root, request, product, stop_the_flight=False):
     if seen["parked"]:
         if stop_the_flight:
             seen["kill"] = kill_the_wire(port.port)
-        else:
-            mark(root, GO)
+        #  取消是宿主那一拍的事（口只在宿主线程上进口），而这一下正把宿主那条线程按在读者里：先放它出来，取消才排得上。
+        mark(root, GO)
     worker.join()
     seen["reading_answer"] = answer.get("reading")
     try:

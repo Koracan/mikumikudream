@@ -56,11 +56,32 @@ void ControlPort::Impl::answer_one_request() {
     }
 }
 
+void ControlPort::Impl::cancel_once() {
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (!a_cancel_is_owed)
+            return;
+        a_cancel_is_owed = false;
+    }
+    if (session_lender == nullptr)
+        return;
+    //  A kill stops a cancellable long task by one named call, and that call is made here: this is the thread the
+    //  door's scopes, its listeners and the window are on. A cancel with no export under way answers a refusal,
+    //  which is nobody's answer here (the kill has its own).
+    mmdm::OperatorResult ignored;
+    const mmdm::Params no_params;
+    mmdm::OperatorDoor::instance().call("cancel_export", no_params, ignored,
+                                        session_lender->borrow_writing_context("cancel_export"),
+                                        session_lender->the_landing_pad(), nullptr);
+}
+
 void ControlPort::Impl::drain_once() {
     const bool modal_now = window != nullptr && window->modal_is_up();
     modal.store(modal_now);
     if (busy)
         return;
+    //  A kill's cancel is older than anything waiting in the queue, and it is this turn that owes it.
+    cancel_once();
     if (modal_now)
         return;
     answer_one_request();

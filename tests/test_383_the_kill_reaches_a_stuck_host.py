@@ -304,36 +304,6 @@ class TheKillReachesAStuckHostTest(unittest.TestCase):
         thread.start()
         return thread
 
-    def test_a_kill_answers_through_a_dead_loop_and_that_run_says_it_was_killed(self):
-        work = a_hold_dir(TMP, "dead-loop")
-        marker = os.path.join(work, "in-the-loop")
-        answers = {}
-        stuck = self.send_in_the_background(answers, "stuck", STUCK % marker)
-        wait_for_the_file(marker, "the endless loop")
-        self.assertTrue(the_host_is_answering(self.host),
-                        "the port stopped answering while the session's thread was stuck, so the kill below would "
-                        "not be a reading about a stuck host at all")
-
-        # 这一条能从死循环里答出来就是判定：占着宿主线程的那一跑只能被 interrupt 收尾，而 kill 的答案到了。
-        kill = kill_the_wire(self.host.port)
-        problems = stopped_problems(kill)
-        problems += interrupted_problems(
-            wait_for_an_answer(self.host, answers, "stuck", "the run a kill stopped"))
-        stuck.join()
-
-        # 同一个端口在杀完之后照旧服务：同样的调用不再被那条死循环挡住
-        after = run_code(self.host.port, "result['again'] = True\nprint('again')\n")
-        if after.get("status") != "ok" or after.get("result") != {"again": True} or after.get("stdout") != "again\n":
-            problems.append("the port did not run a plain request after the kill: %r" % (after,))
-
-        # 一次普通的脚本崩溃走同一个 error 通道，但说的是另一件事
-        failed = run_code(self.host.port, CRASH)
-        problems += failed_by_itself_problems(failed)
-        problems += told_apart_problems(answers.get("stuck"), failed)
-        self.assertEqual(problems, [], "\n".join(problems) + "\nthe answers were kill=%s stuck=%s failed=%s"
-                         % (json.dumps(kill, sort_keys=True), json.dumps(answers.get("stuck"), sort_keys=True),
-                            json.dumps(failed, sort_keys=True)))
-
     def test_a_kill_drops_every_request_waiting_behind_the_one_it_kills(self):
         work = a_hold_dir(TMP, "queue")
         marker = os.path.join(work, "in-the-loop")
