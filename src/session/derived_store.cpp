@@ -28,6 +28,22 @@ const char *derived_kind_name(DerivedKind kind) {
     return "unknown";
 }
 
+const std::string *DerivedStore::CameraDigest::the_one_for(float wanted_aspect,
+                                                           const CameraViewProjection &wanted) const {
+    if (!holds || aspect != wanted_aspect)
+        return nullptr;
+    return std::memcmp(&matrices, &wanted, sizeof(wanted)) == 0 ? &value : nullptr;
+}
+
+const std::string &DerivedStore::CameraDigest::note(float wanted_aspect, const CameraViewProjection &wanted,
+                                                    std::string digest) {
+    holds = true;
+    aspect = wanted_aspect;
+    matrices = wanted;
+    value = std::move(digest);
+    return value;
+}
+
 const EditProductEvidence *DerivedStore::the_product_evidence_for(std::size_t model, const Identity &edit_version,
                                                                   long long session) const {
     if (model >= product_evidence.size())
@@ -155,7 +171,7 @@ long long DerivedStore::held_of(DerivedKind kind) const {
         }
         for (const ProductEvidenceSlot &slot : product_evidence)
             total += static_cast<long long>(bytes_of(slot));
-        total += readings.camera_digest_valid ? static_cast<long long>(readings.camera_digest_value.size()) : 0;
+        total += camera_digest.holds ? static_cast<long long>(camera_digest.value.size()) : 0;
         return total;
     }
     case DerivedKind::frames_and_records: {
@@ -224,8 +240,7 @@ long long DerivedStore::evict_one(DerivedKind kind) const {
         const long long before = held_of(kind);
         row_model = RowModelSlot{};
         product_evidence.clear();
-        readings.camera_digest_valid = false;
-        readings.camera_digest_value.clear();
+        camera_digest = CameraDigest{};
         row_model_measured_at = -1;
         row_model_bytes = 0;
         return before - held_of(kind);

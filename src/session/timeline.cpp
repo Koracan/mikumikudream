@@ -1045,11 +1045,9 @@ void TimelineSession::hand_the_view_back_to_the_editor_camera() {
 std::string TimelineSession::camera_matrix_sha256(FrameIndex frame, float aspect) const {
     const SceneCamera camera = camera_at(frame);
     const CameraViewProjection matrices = camera_view_projection(camera.camera, aspect);
-    const std::string *held = derived_.readings.the_camera_digest_for(aspect, matrices);
-    if (held != nullptr)
+    if (const std::string *held = derived_.camera_digest.the_one_for(aspect, matrices))
         return *held;
-    derived_.readings.note_the_camera_digest(aspect, matrices, scene_camera_matrix_sha256(camera.camera, aspect));
-    return *derived_.readings.the_camera_digest_for(aspect, matrices);
+    return derived_.camera_digest.note(aspect, matrices, scene_camera_matrix_sha256(camera.camera, aspect));
 }
 
 long long TimelineSession::world_steps() const { return the_world() != nullptr ? the_world()->readings().steps : 0; }

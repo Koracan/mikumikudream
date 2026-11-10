@@ -103,6 +103,16 @@ struct DerivedStore {
         EditProductEvidence evidence;
         bool holds = false;
     };
+    //   相机摘要：这一对（宽高比、矩阵）交过的那一枚。矩阵由相机与宽高比唯一决定，摘要又只是矩阵的函数，
+    //   所以这一对就是它的全部输入 —— 换一台相机或换一对像素，这一格自己就不是答案了。
+    struct CameraDigest {
+        bool holds = false;
+        float aspect = 0.0f;
+        CameraViewProjection matrices;
+        std::string value;
+        const std::string *the_one_for(float wanted_aspect, const CameraViewProjection &wanted) const;
+        const std::string &note(float wanted_aspect, const CameraViewProjection &wanted, std::string digest);
+    };
     //   算过的帧，按帧号索引；每一条带着它是在哪个身份下算出来的。
     mutable FrameCache frames;
     //   每一帧上一次真算出来时的记名（身份、姿态水印），按帧号：一条答案与它的键永远在同一处。
@@ -118,6 +128,8 @@ struct DerivedStore {
     mutable ViewportAssembly assembly;
     //   每一份模型的产物证据，按下标一格：键是编辑数据的身份、那一份会话与这个下标。
     mutable std::vector<ProductEvidenceSlot> product_evidence;
+    //   相机摘要那一格：键是相机矩阵与它按的那一对像素。
+    mutable CameraDigest camera_digest;
     //   世界：一份。
     mutable WorldResource world;
     //   世界那一笔账与这一次查询的诊断读数。

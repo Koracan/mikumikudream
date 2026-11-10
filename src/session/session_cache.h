@@ -57,11 +57,6 @@ struct AppPictureInHand {
 //   键不是"刚才用过没有"，而是那份值自己的身份：值不动，格子照旧答；值一动，格子自己就不是答案了。
 struct SessionCache {
     AppPictureInHand picture;
-    //   相机摘要：这一对（宽高比、矩阵）交过的那一枚。
-    bool camera_digest_valid = false;
-    float camera_digest_aspect = 0.0f;
-    CameraViewProjection camera_digest_matrices;
-    std::string camera_digest_value;
     //   一份图的文本是值，解析出来的那一张是派生量：键是那份文本的身份，所以一份新的文本
     //   永远不会读到一张旧图；同一份文本问第二次不解析第二遍。
     struct ParsedGraphSlot {
@@ -102,19 +97,6 @@ struct SessionCache {
         fresh.graph = std::move(graph);
         fresh.holds = true;
         parsed_graphs.push_back(std::move(fresh));
-    }
-
-    const std::string *the_camera_digest_for(float aspect, const CameraViewProjection &matrices) const {
-        if (!camera_digest_valid || camera_digest_aspect != aspect)
-            return nullptr;
-        return std::memcmp(&camera_digest_matrices, &matrices, sizeof(matrices)) == 0 ? &camera_digest_value : nullptr;
-    }
-
-    void note_the_camera_digest(float aspect, const CameraViewProjection &matrices, std::string value) {
-        camera_digest_valid = true;
-        camera_digest_aspect = aspect;
-        camera_digest_matrices = matrices;
-        camera_digest_value = std::move(value);
     }
 };
 
