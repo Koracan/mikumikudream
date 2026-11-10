@@ -1,6 +1,6 @@
 #pragma once
 
-#include "operators/interaction_context.h"
+#include "core/viewport_site.h"
 #include "session/gizmo.h"
 #include "session/scene_camera.h"
 

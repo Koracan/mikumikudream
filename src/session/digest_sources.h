@@ -1,6 +1,7 @@
 #pragma once
 
-#include "operators/interaction_context.h"
+#include "core/digest_sources.h"
+#include "core/viewport_site.h"
 #include "session/frame_cells.h"
 
 #include <string>

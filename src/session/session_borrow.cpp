@@ -17,7 +17,6 @@ void borrow_session_for_operator(const std::string &operator_name, TimelineSessi
     read.edit = &session.edit();
     read.view = &session.view();
     read.assets = model_assets_of(session.edit(), session.assets());
-    read.poses = &session.poses();
     read.ik_graph_read = session.ik_graph_of(read.active_model);
 }
 
