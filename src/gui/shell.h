@@ -99,7 +99,7 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     bool the_pane_is_shown(session::AppPanel panel) const;
     bool put_the_pane_at(session::AppPanel panel, int pixels);
     //  一次真实的指针输入：它就是一次算子调用（与探针驱动控件的是同一批算子），口再把这一下交回控件。
-    void the_pointer_arrived(const session::ViewNavigationEvent &event);
+    void the_pointer_arrived(const ViewNavigationEvent &event);
     void the_viewport_pixels_moved();
     bool flush_viewport_uploads(int timeout_ms);
     bool wait_for_viewport_frames(int timeout_ms);

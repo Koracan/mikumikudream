@@ -2,6 +2,7 @@
 //
 // 这一支器械在口上挂临时监听者（构造里来、析构里走），把一次调用说给它的那几件事与注册表里那一条算子的
 // 实现真的跑过几次各报一格：两边对得上，才说明每一次调用都被观察到了。
+#include "core/log_line.h"
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
 

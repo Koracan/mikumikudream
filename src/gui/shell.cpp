@@ -1,5 +1,6 @@
 #include "gui/shell.h"
 #include "core/env.h"
+#include "core/log_line.h"
 
 #include "gui/i18n.h"
 #include "gui/interface_input_operators.h"
@@ -317,8 +318,7 @@ MainWindow::MainWindow(QWidget *parent)
         run_the_session_operator("set_frame", params, std::string("mmdm_time_view"));
     });
     //  真实的指针输入：控件交出来一次，窗口就开一次调用（与探针驱动控件的是同一批算子）。
-    viewport->set_pointer_callback(
-        [this](const session::ViewNavigationEvent &event) { this->the_pointer_arrived(event); });
+    viewport->set_pointer_callback([this](const ViewNavigationEvent &event) { this->the_pointer_arrived(event); });
     //  空格那条确认不在键位表里，它从控件自己那里来，走的是同一条口。
     viewport->set_key_callback([this](const std::string &key) {
         mmdm::Params params;
@@ -968,7 +968,7 @@ void MainWindow::the_viewport_pixels_moved() {
     resyncing_pixels_ = false;
 }
 
-void MainWindow::the_pointer_arrived(const session::ViewNavigationEvent &event) {
+void MainWindow::the_pointer_arrived(const ViewNavigationEvent &event) {
     const ThePointerCall call = the_pointer_call_of(event);
     run_the_session_operator(call.name, call.params, std::string("mmdm_viewport"));
 }

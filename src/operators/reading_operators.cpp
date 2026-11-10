@@ -1,4 +1,5 @@
 #include "operators/reading_operators.h"
+#include "core/log_line.h"
 
 #include "io/json_writer.h"
 #include "operators/interaction_context.h"

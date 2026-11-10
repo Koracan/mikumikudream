@@ -30,10 +30,6 @@ struct RowModel;
 
 using Params = std::map<std::string, std::string>;
 
-enum class LogLevel { Info, Ok, Warn, Fail };
-
-std::string log_line(LogLevel level, const std::string &text);
-
 enum class ParamType {
     Text,
     Integer,

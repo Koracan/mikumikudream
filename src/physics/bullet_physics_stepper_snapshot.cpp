@@ -2,8 +2,8 @@
 
 #include "core/env.h"
 #include "core/instance_transform.h"
+#include "core/log_line.h"
 #include "core/physics_snapshot.h"
-#include "operators/registry.h"
 #include "physics/math.h"
 #include "physics/physics_inputs.h"
 #include "physics/physics_text.h"

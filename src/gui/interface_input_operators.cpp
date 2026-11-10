@@ -1,4 +1,5 @@
 #include "gui/interface_input_operators.h"
+#include "core/log_line.h"
 
 #include "eval/camera_components.h"
 #include "gui/interface_layer_operators.h"

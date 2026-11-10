@@ -1,5 +1,6 @@
 #include "gui/interface_layer_operators.h"
 #include "gui/interface_reading_operators.h"
+#include "core/log_line.h"
 
 #include "gui/capability_table.h"
 #include "gui/keymap.h"

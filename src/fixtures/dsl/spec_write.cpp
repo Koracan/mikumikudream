@@ -1,6 +1,7 @@
 #include "fixtures/dsl/spec_write.h"
 
 #include "core/app_paths.h"
+#include "core/log_line.h"
 #include "fixtures/dsl/spec_language.h"
 #include "fixtures/fixture_specs.h"
 #include "fixtures/probe.h"

@@ -1,5 +1,6 @@
 #include "operators/camera_key_edit.h"
 #include "core/edit_data_write.h"
+#include "core/log_line.h"
 
 #include "operators/camera_edit.h"
 

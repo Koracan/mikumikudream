@@ -1,7 +1,7 @@
 #include "physics/physics_stepper_impl.h"
 
 #include "core/instance_transform.h"
-#include "operators/registry.h"
+#include "core/log_line.h"
 #include "physics/math.h"
 #include "physics/physics_feasibility.h"
 #include "physics/physics_inputs.h"

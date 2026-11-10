@@ -2,6 +2,7 @@
 //   这一张永远按导出语义算：世界从起始帧带预滚一帧一帧跑到会话站的那一帧，因此实时预览下它照样是可复现的那一张，
 //   代价是它会把世界拉走、实时预览随后从新位置继续（接受的代价，不是缺陷）。它不上传、不改那一批字节的身份，
 //   也不收帧号 / 起始帧 / 预览态 / 尺寸。
+#include "core/log_line.h"
 #include "io/json_writer.h"
 #include "operators/interaction_context.h"
 #include "operators/registry.h"

@@ -1,3 +1,4 @@
+#include "core/log_line.h"
 #include "eval/ik_cli_text.h"
 #include "eval/motion_edit.h"
 #include "operators/registry.h"

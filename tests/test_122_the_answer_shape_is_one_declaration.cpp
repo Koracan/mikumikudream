@@ -1,5 +1,6 @@
 // 故意不用 assert：Release 构建把它优化掉，判据里那句检查会静默消失
 #include "cli/embedded_python.h"
+#include "core/log_line.h"
 #include "no_session_lender.h"
 #include "operators/interaction_context.h"
 #include "operators/registry.h"

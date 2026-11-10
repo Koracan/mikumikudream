@@ -19,4 +19,4 @@ endif()
 
 add_subdirectory("${CMAKE_SOURCE_DIR}/third_party/nanoem" "${CMAKE_BINARY_DIR}/third_party/nanoem")
 
-target_link_libraries(mmdm_io PUBLIC mmdm_core nanoem mmdm_operators)
+target_link_libraries(mmdm_io PUBLIC mmdm_core nanoem)

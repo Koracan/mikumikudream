@@ -1,3 +1,4 @@
+#include "core/log_line.h"
 #include "eval/ik_cli_text.h"
 #include "eval/ik_constraint_graph.h"
 #include "eval/ik_pose.h"

@@ -9,9 +9,9 @@ namespace mmdm {
 
 struct WritingContext;
 struct ViewportSite;
+struct ViewNavigationEvent;
 
 namespace session {
-struct ViewNavigationEvent;
 class AppSession;
 }
 
@@ -26,7 +26,7 @@ struct ThePointerCall {
     const char *name;
     Params params;
 };
-ThePointerCall the_pointer_call_of(const session::ViewNavigationEvent &event);
+ThePointerCall the_pointer_call_of(const ViewNavigationEvent &event);
 
 //  视口那三条输入算子（把一次指针事件交给视口、把手柄上的一次指针事件交上去、按一个视口的键）的
 //  参数面、拒词与实现。表仍旧只有 interface_input_operators() 一处，所以这里是"那三条怎么做"的半边。

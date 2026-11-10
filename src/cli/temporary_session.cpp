@@ -6,6 +6,7 @@
 
 #include "cli/embedded_python.h"
 #include "cli/session_host.h"
+#include "core/log_line.h"
 #include "control/host_session_lender.h"
 #include "operators/registry.h"
 #include "session/app_session.h"

@@ -11,7 +11,6 @@ target_compile_definitions(mmdm_bake PRIVATE
   MMDM_VERSION="${PROJECT_VERSION}"
   MMDM_BUILD_KIND="${CMAKE_BUILD_TYPE}")
 
-target_link_libraries(mmdm_bake PUBLIC mmdm_core mmdm_io mmdm_eval mmdm_physics mmdm_report
-  mmdm_operators)
+target_link_libraries(mmdm_bake PUBLIC mmdm_core mmdm_io mmdm_eval mmdm_physics mmdm_report)
 
 mmdm_register_module(bake)

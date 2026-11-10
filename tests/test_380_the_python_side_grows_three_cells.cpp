@@ -1,4 +1,5 @@
 #include "cli/embedded_python.h"
+#include "core/log_line.h"
 #include "io/json_writer.h"
 #include "no_session_lender.h"
 #include "operators/interaction_context.h"

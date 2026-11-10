@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/physics_stepper.h"
-#include "operators/registry.h"
+#include "core/log_line.h"
 #include "physics/physics_feasibility.h"
 #include "physics/physics_inputs.h"
 #include "core/physics_profile.h"

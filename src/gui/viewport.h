@@ -92,7 +92,7 @@ class Viewport : public QRhiWidget {
 
     //  一条真实的指针输入从这条控件出去：窗口拿它开一次算子调用（the_pointer_call_of 说走哪一条），
     //  那一次调用自己落到会话上，回来只把控件那几格写一遍（note_the_*）。
-    void set_pointer_callback(std::function<void(const session::ViewNavigationEvent &)> callback) {
+    void set_pointer_callback(std::function<void(const ViewNavigationEvent &)> callback) {
         pointer_arrived_ = std::move(callback);
     }
     //  空格是一条模态拖拽的确认，它不在键位表里（它在树与表格上是通用键），所以这条控件自己把它交出去。
@@ -112,11 +112,11 @@ class Viewport : public QRhiWidget {
 
     //  一次输入的那一步落在会话上之后，把控件自己那几格交回来：控件只记自己的账（它手里没有一个会话）。
     void note_the_pointer_position(float x, float y);
-    void note_the_gizmo_step(session::ViewPointerPhase phase, float x, float y, const session::GizmoOpResult &result);
+    void note_the_gizmo_step(ViewPointerPhase phase, float x, float y, const session::GizmoOpResult &result);
     void note_the_modal_drag_begins(bool started, bool rotate, char axis, const session::GizmoOpResult &result);
     void note_the_modal_drag_ends(const session::GizmoOpResult &result);
-    void note_the_view_navigation(const session::ViewNavigationEvent &event, bool handled);
-    void note_the_view_drag(bool started, const session::ViewNavigationEvent &event);
+    void note_the_view_navigation(const ViewNavigationEvent &event, bool handled);
+    void note_the_view_drag(bool started, const ViewNavigationEvent &event);
 
     //  键位表那一行读到的那几格：这一下点的是哪一件事、换成了哪一根轴、有没有结束一条拖拽。
     struct GestureKeyAnswer {
@@ -129,7 +129,7 @@ class Viewport : public QRhiWidget {
     bool a_drag_is_under_way() const;
     bool a_view_drag_is_under_way() const { return nav_dragging_; }
     //  一条导航拖拽的手势由按下那一刻决定：按钮与 shift 在整条拖拽里不变。
-    session::ViewPointerButton the_view_drag_button() const { return nav_button_; }
+    ViewPointerButton the_view_drag_button() const { return nav_button_; }
     bool the_view_drag_shift() const { return nav_shift_; }
     bool a_modal_drag_is_under_way() const { return modal_dragging_; }
     bool the_modal_rotate() const { return modal_rotate_; }
@@ -182,11 +182,11 @@ class Viewport : public QRhiWidget {
     GestureKeyAnswer gesture_key_answer_;
 
     std::function<void()> pixels_moved_;
-    std::function<void(const session::ViewNavigationEvent &)> pointer_arrived_;
+    std::function<void(const ViewNavigationEvent &)> pointer_arrived_;
     std::function<void(const std::string &key)> key_arrived_;
     ViewNavigationEvents view_nav_events_;
     bool nav_dragging_ = false;
-    session::ViewPointerButton nav_button_ = session::ViewPointerButton::Other;
+    ViewPointerButton nav_button_ = ViewPointerButton::Other;
     bool nav_shift_ = false;
 };
 
