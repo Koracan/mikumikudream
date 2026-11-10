@@ -110,3 +110,27 @@
 | 借条机器 | 造票、开合手势、报账 | 删 | ~7 |
 
 于是 `mmdm_session` 从 5650 行缩到几百行（三份值、两个落地点、撤销史的自由函数），其余分散到算子文件与宿主里——是搬家，不是重写。
+
+## 定案：箭头转向（operators 依赖 session），值不上沉
+
+领队早先提的把 View 与 ticket 下沉 core 作废——那条的理由（保住算子看不见会话的那堵墙）被用户否了：没有人要求过那堵墙。定案是把箭头转向：
+
+`mmdm_operators` 依赖 `mmdm_session`（算子要两份输入的真身与撤销史），`mmdm_session` 不再依赖 `mmdm_operators`。`View` 留在原处。
+
+转箭头要求三个模块先摘掉对 operators 的依赖，摘不掉就成环：
+
+| 模块 | 今天为什么链 operators | 摘法 |
+| --- | --- | --- |
+| `eval` | 4 个算子实现文件（745 行） | 搬进 operators；eval 只留纯求值 |
+| `bake` | 只用了 `operators/progress.h`（值类型） | 把 progress.h 下沉到 core |
+| `session` | 10 个算子实现文件（865 行）加 12 处驱动（edit_seam 等） | 实现文件搬进 operators；12 处驱动搬去宿主 |
+
+上层的 `gui`（10 个文件 3445 行）、`control`、`cli`、`render` 自己的实现留在原处——它们本来就在 operators 上面，箭头转向不影响它们。
+
+## 五步，每步自己绿
+
+1. 值下沉（不动箭头）：`cpu_render/display_options.h`、`eval/math.h`、`eval/camera.h`、`eval/gesture_override.h`、`session/editor_camera.h` 与 `operators/progress.h` 搬进 core（都是纯值，各自只依赖 core 或彼此）。
+2. 实现搬家：eval 那 4 个文件、session 那 10 个文件搬进 `src/operators/`，CMake 跟着改；编译错误会精确指出剩下的驱动处。
+3. 驱动搬家：session 里 12 处 `OperatorDoor::call`（edit_seam 443 行、digest_sources 257 行、readings 与 view 那几处）搬到宿主（gui action、control dispatch、cli）。
+4. 翻箭头：CMake 里 `mmdm_operators` 依赖 `mmdm_session`，删掉 session/eval/bake 对 operators 的依赖，全树构建。
+5. 收形状：删 `ReadingContext`、`WritingContext`、`SessionBorrow`、`struct Session`；算子参数变成三份值与本次调用的参数；`AppSession` 只剩三份值；135 个方法按票面那张表分流。
