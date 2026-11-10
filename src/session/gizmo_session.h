@@ -227,48 +227,6 @@ struct GizmoSessionRequest {
     std::vector<GizmoOp> ops;
 };
 
-struct GizmoRun {
-    bool ok = false;
-    std::string error;
-    std::string violation;
-    std::string model_path, motion_path, model_name;
-    int frame = 0, start_frame = 0, end_frame = 0;
-    std::string profile;
-    std::string preview;
-    std::string world_start;
-    int width = 0, height = 0;
-    float aspect = 1.6f;
-    CameraParameters camera;
-    std::string camera_source;
-    bool camera_from_track = false;
-    CameraViewProjection camera_matrices;
-    std::string camera_matrix_sha256;
-    std::string edit_before_sha256, edit_after_sha256;
-    bool edit_unchanged = false;
-    std::string edit_graph;
-    std::size_t ik_graph_constraints = 0;
-    std::size_t ik_graph_driven_frames = 0;
-    std::size_t ik_graph_text_bytes = 0;
-    std::string ik_graph_text_sha256;
-    std::string ik_graph_text;
-    std::size_t undo_depth = 0;
-    std::size_t undo_cursor = 0;
-    std::string undo_top;
-    long long undo_record_calls = 0;
-    long long undo_dangling_deltas = 0;
-    std::string undo_dangling_problem;
-    std::string undo_nested_problem;
-    int max_frame = 0;
-    int timeline_end = 0;
-    //  这一跑最后的选择里画了几族手柄、每一族画了几根：与画那一处同一个决定。
-    GizmoHandleFamilyReading handles;
-    int handles_translate = 0, handles_rotate = 0;
-    GizmoUploadEvidence upload_before, upload_after;
-    bool upload_changed = false;
-    std::vector<GizmoOpResult> results;
-    std::vector<std::string> log;
-};
-
 bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error);
 
 class GizmoSession {
@@ -517,11 +475,6 @@ TimelineRequest timeline_request_of(const GizmoSessionRequest &request);
 
 bool open_own_gizmo_session(GizmoSession &session, const GizmoSessionRequest &request, const SessionFiles &files,
                             std::string *error);
-
-GizmoRun run_gizmo_session(const GizmoSessionRequest &request, ViewportSite site, const SessionFiles &files);
-
-std::string gizmo_run_json(const GizmoRun &run);
-std::string gizmo_run_summary(const GizmoRun &run);
 
 }
 }
