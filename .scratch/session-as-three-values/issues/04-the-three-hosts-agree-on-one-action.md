@@ -1,4 +1,3 @@
-D:\Koracan\source\cpp\mikumikudream\.dsh\wt\t-v04\.scratch\session-as-three-values\issues\04-the-three-hosts-agree-on-one-action.md
 # 04: 三个宿主的「一个动作 → 一次调用」先统一
 
 **What to build:** 界面动作、控制口分发、命令行今天各自把用户动作翻译成算子调用。先量这三条是否等价：同一个动作（打开、装载、指针、导航、选行、步进、播放）在三条路上的参数与收尾是否逐项相同。不等价先统一成一处，再谈搬家。
