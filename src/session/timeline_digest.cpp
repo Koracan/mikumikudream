@@ -434,14 +434,12 @@ const TimelineSession::DerivedGraph *TimelineSession::the_derived_graph(std::siz
     const ModelAsset *asset = asset_of(model);
     if (held == nullptr || asset == nullptr)
         return nullptr;
-    const Identity identity = held->identity();
     if (model < derived_graphs_.size()) {
         const DerivedGraph &slot = derived_graphs_[model];
         if (slot.asset == asset)
             return slot.graph == nullptr ? nullptr : &slot;
     }
     DerivedGraph made;
-    made.model_identity = identity;
     made.asset = asset;
     std::vector<IkConstraint> constraints;
     IkDeriveReport derived;

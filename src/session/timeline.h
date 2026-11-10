@@ -804,10 +804,11 @@ class TimelineSession : public mmdm::Session, public mmdm::LandTheEdit {
     ProjectEvidence project_evidence(std::size_t model) const;
 
   private:
-    //   The graph half a reader gets when the document carries none: what that model's own PMX IK derives, kept by
-    //   the model value's identity and the asset the derivation read. It is derived data, never edit data.
+    //   The graph half a reader gets when the document carries none: what that model's own PMX IK derives. The asset
+    //   the derivation read is the whole of its key — the model value's identity moves on every key write and says
+    //   nothing about the bones this graph is made of. It is derived data, never edit data, and it dies with the
+    //   assets: what a cell holds here is a pointer into this session's parsed assets.
     struct DerivedGraph {
-        Identity model_identity;
         const ModelAsset *asset = nullptr;
         std::shared_ptr<const IkConstraintGraph> graph;
         std::string text;
