@@ -277,11 +277,19 @@ enum class CallStatus {
 struct Writes {
     bool document = false;
     bool view = false;
+    bool history = false;
 
-    bool empty() const { return !document && !view; }
-    bool operator==(const Writes &other) const { return document == other.document && view == other.view; }
+    bool empty() const { return !document && !view && !history; }
+    bool operator==(const Writes &other) const {
+        return document == other.document && view == other.view && history == other.history;
+    }
     bool operator!=(const Writes &other) const { return !(*this == other); }
 };
+
+//  两份写面的并：一条调用可以同时写这几份值。
+constexpr Writes operator|(const Writes &left, const Writes &right) {
+    return Writes{left.document || right.document, left.view || right.view, left.history || right.history};
+}
 
 //  可写面的四个取值，声明与报告共用这一组名字。
 constexpr Writes kWritesNothing{};
@@ -289,7 +297,7 @@ constexpr Writes kWritesTheView{false, true};
 constexpr Writes kWritesTheDocument{true, false};
 constexpr Writes kWritesBoth{true, true};
 
-//  报告里印的那一格：空集、只写视图、写编辑数据、两样都写。
+//  报告里印的那一格：空集、只写视图、写编辑数据、两样都写、写编辑史。
 std::string writes_text(const Writes &writes);
 
 struct OperatorDeclaration {

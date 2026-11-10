@@ -1,4 +1,5 @@
 #include "operators/registry.h"
+#include "operators/answer.h"
 #include "core/env.h"
 
 #include "core/log_line.h"
@@ -24,12 +25,20 @@ bool SwitchCells::the_cell(const std::string &name, bool *on) const {
 
 //  报告里那一格的那一行字。逗号后面不留空格：器械那一行的格子是按空白分开的，而这一格是一格。
 std::string writes_text(const Writes &writes) {
+    if (writes.document && writes.view && writes.history)
+        return "{document,view,history}";
     if (writes.document && writes.view)
         return "{document,view}";
+    if (writes.document && writes.history)
+        return "{document,history}";
+    if (writes.view && writes.history)
+        return "{view,history}";
     if (writes.document)
         return "{document}";
     if (writes.view)
         return "{view}";
+    if (writes.history)
+        return "{history}";
     return "{}";
 }
 
