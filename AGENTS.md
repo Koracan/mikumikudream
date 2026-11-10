@@ -13,6 +13,7 @@ mise run pack               # 便携构建 + zip 包
 ```
 
 任务的声明与全部环境变量默认值在 `mise.toml`；需要分支与退出码的入口逻辑在 `mise-tasks/`（mise 的 file task）。
+手动运行 `build/mmdm_gui.exe` 需要先把 Qt (`.dsh/qt/6.11.2/msvc2022_64/bin`) 放入 `PATH`。
 
 ## Guidelines
 
