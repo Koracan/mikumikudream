@@ -86,51 +86,6 @@ std::string vec3_text(const Vec3 &value) {
 
 }
 
-bool parse_gizmo_handle(const std::string &text, GizmoHandle *out) {
-    static const struct {
-        const char *name;
-        GizmoHandle handle;
-    } kTable[] = {
-        {"translate_x", GizmoHandle::TranslateX},   {"translate_y", GizmoHandle::TranslateY},
-        {"translate_z", GizmoHandle::TranslateZ},   {"translate_yz", GizmoHandle::TranslateYZ},
-        {"translate_zx", GizmoHandle::TranslateZX}, {"translate_xy", GizmoHandle::TranslateXY},
-        {"rotate_x", GizmoHandle::RotateX},         {"rotate_y", GizmoHandle::RotateY},
-        {"rotate_z", GizmoHandle::RotateZ},         {"rotate_view", GizmoHandle::RotateView},
-    };
-    for (const auto &entry : kTable) {
-        if (text == entry.name) {
-            *out = entry.handle;
-            return true;
-        }
-    }
-    return false;
-}
-bool parse_gizmo_space(const std::string &text, GizmoSpace *out) {
-    if (text == "world") {
-        *out = GizmoSpace::World;
-        return true;
-    }
-    if (text == "local") {
-        *out = GizmoSpace::Local;
-        return true;
-    }
-    return false;
-}
-bool parse_gizmo_constraint(const std::string &text, GizmoConstraint *out) {
-    if (text == "axis") {
-        *out = GizmoConstraint::Axis;
-        return true;
-    }
-    if (text == "plane") {
-        *out = GizmoConstraint::Plane;
-        return true;
-    }
-    if (text == "view") {
-        *out = GizmoConstraint::View;
-        return true;
-    }
-    return false;
-}
 bool parse_select_mode(const std::string &text, SelectMode *out) {
     if (text == "replace") {
         *out = SelectMode::Replace;
@@ -441,33 +396,8 @@ float distance_point_segment_pixels(const Vec2 &p, const Vec2 &a, const Vec2 &b)
 
 }
 
-bool parse_gizmo_handle_mode(const std::string &text, GizmoHandleMode *out) {
-    if (text == "translate") {
-        *out = GizmoHandleMode::Translate;
-        return true;
-    }
-    if (text == "rotate") {
-        *out = GizmoHandleMode::Rotate;
-        return true;
-    }
-    return false;
-}
 const char *gizmo_handle_mode_name(GizmoHandleMode mode) {
     return mode == GizmoHandleMode::Translate ? "translate" : "rotate";
-}
-std::string gizmo_handle_mode_list() { return "translate|rotate"; }
-
-std::string gizmo_drag_grab_syntax_text() {
-    return "drag:<handle>:<space>:<constraint>:<snap>:<x0>,<y0>:<x1>,<y1> "
-           "grab:<mode>:<space>:<constraint>:<snap>:<x0>,<y0>:<x1>,<y1>";
-}
-
-std::string gizmo_op_syntax_text() {
-    return std::string("pick:<x>,<y> select:<bone> hit:<mode>:<x>,<y>") + gizmo_drag_grab_syntax_text() + " " +
-           std::string("scrub:<frame> keypose:<bone>:<frame> cancel controllers undo redo; ") +
-           "mode=" + gizmo_handle_mode_list() + " handle=" + gizmo_handle_list() +
-           " space=world|local constraint=axis|plane|view snap=0 means no snapping; cancel is Esc (drop the candidate"
-           " pose), controllers builds this model's controllers in this session";
 }
 
 std::vector<GizmoHandle> gizmo_handle_mode_handles(GizmoHandleMode mode) {

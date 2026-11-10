@@ -200,20 +200,8 @@ struct GizmoOpResult {
 };
 
 struct GizmoSessionRequest {
-    int start_frame = 0;
-    int end_frame = -1;
     int frame = 0;
-    std::string profile = "none";
-    std::string preview = kPreviewExport;
-    std::string ik_graph_path;
-    int substeps = 0;
-    //   上传证据只在被点名时算：读那一对字节的驱动脚本（gizmo_window.py）把它打开，
-    //   窗口里那条指针路不付这份钱。
-    bool upload_evidence = false;
-    std::vector<GizmoOp> ops;
 };
-
-bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error);
 
 class GizmoSession {
   public:
@@ -223,13 +211,11 @@ class GizmoSession {
     ~GizmoSession();
 
     void adopt(const GizmoSessionRequest &request);
-    bool open(const GizmoSessionRequest &request, std::string *error);
 
     //  这一层写会话时借的那一份会话：口只认会话，写控制器值那一条算子从它上面借条。由拥有它的那一方落一次。
     void set_the_operator_session(mmdm::Session &face) { the_operator_session_ = &face; }
     mmdm::Session &the_operator_session() const { return *the_operator_session_; }
 
-    static bool validate_request(const GizmoSessionRequest &request, bool require_ops, std::string *error);
     TimelineSession &timeline() { return timeline_; }
     const TimelineSession &timeline() const { return timeline_; }
     const std::vector<std::string> &log() const { return log_; }
@@ -455,11 +441,6 @@ class GizmoSession {
 GizmoOpResult combine_drag_results(const GizmoOpResult &press, const GizmoOpResult &released, int index);
 
 GizmoUploadEvidence upload_evidence_of(const ViewportScene &scene);
-
-TimelineRequest timeline_request_of(const GizmoSessionRequest &request);
-
-bool open_own_gizmo_session(GizmoSession &session, const GizmoSessionRequest &request, const SessionFiles &files,
-                            std::string *error);
 
 }
 }

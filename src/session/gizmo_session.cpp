@@ -139,28 +139,6 @@ Vec3 camera_forward(const CameraParameters &camera, float aspect) {
     return normalize(mat4_transform_direction(world, Vec3{0.0f, 0.0f, 1.0f}));
 }
 
-bool parse_float_text(const std::string &text, float *out) {
-    if (text.empty())
-        return false;
-    char *end = nullptr;
-    const float value = std::strtof(text.c_str(), &end);
-    if (end == nullptr || *end != '\0')
-        return false;
-    *out = value;
-    return true;
-}
-
-bool parse_int_text(const std::string &text, int *out) {
-    if (text.empty())
-        return false;
-    char *end = nullptr;
-    const long long value = std::strtoll(text.c_str(), &end, 10);
-    if (end == nullptr || *end != '\0')
-        return false;
-    *out = static_cast<int>(value);
-    return true;
-}
-
 std::vector<std::string> split(const std::string &text, char separator) {
     std::vector<std::string> parts;
     std::string current;
@@ -174,19 +152,6 @@ std::vector<std::string> split(const std::string &text, char separator) {
     }
     parts.push_back(current);
     return parts;
-}
-
-bool parse_pixel(const std::string &text, float *x, float *y, std::string *error) {
-    const std::vector<std::string> parts = split(text, ',');
-    if (parts.size() != 2) {
-        *error = "'" + text + "' is not a pair of pixels (syntax: <x>,<y>, for example 402.5,318)";
-        return false;
-    }
-    if (!parse_float_text(parts[0], x) || !parse_float_text(parts[1], y)) {
-        *error = "'" + text + "' has a coordinate that is not a decimal number (syntax: <x>,<y>)";
-        return false;
-    }
-    return true;
 }
 
 std::string vec3_values_to_text(const Vec3 &value) {
@@ -230,184 +195,6 @@ std::string upload_evidence_json(const GizmoUploadEvidence &evidence) {
 
 using namespace mmdm::session::gizmo_session_detail;
 
-bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error) {
-    const std::vector<std::string> parts = split(text, ':');
-    if (parts.empty() || parts[0].empty()) {
-        *error = "an empty op (only pick / select / drag are accepted)";
-        return false;
-    }
-    if (parts[0] == "pick") {
-        if (parts.size() != 2) {
-            *error = "the syntax of pick is pick:<x>,<y> (got " + std::to_string(parts.size() - 1) +
-                     " parts; hint: a pixel may not contain a ':')";
-            return false;
-        }
-        op->kind = GizmoOp::Kind::Pick;
-        return parse_pixel(parts[1], &op->px, &op->py, error);
-    }
-    if (parts[0] == "select") {
-        if (parts.size() != 2 && parts.size() != 3) {
-            *error = "the syntax of select is select:<bone index> or select:<model index>:<bone index>";
-            return false;
-        }
-        op->kind = GizmoOp::Kind::SelectBone;
-        const std::string bone_text = parts.back();
-        if (parts.size() == 3) {
-            if (!parse_int_text(parts[1], &op->model) || op->model < 0) {
-                *error = "the model index of select '" + parts[1] + "' is not a non-negative decimal integer";
-                return false;
-            }
-        }
-        if (!parse_int_text(bone_text, &op->bone)) {
-            *error = "the bone index of select '" + bone_text + "' is not a decimal integer";
-            return false;
-        }
-        if (op->bone < 0) {
-            *error = "the bone index of select must be >= 0 (got " + std::to_string(op->bone) + ")";
-            return false;
-        }
-        return true;
-    }
-    if (parts[0] == "drag") {
-        if (parts.size() != 7) {
-            *error = "the syntax of drag is drag:<handle>:<space>:<constraint>:<snap>:<x0>,<y0>:<x1>,<y1>"
-                     " (split on ':' into 7 parts, got " +
-                     std::to_string(parts.size()) + " parts; the handles are listed in " + gizmo_handle_list() +
-                     "; space=world|local; constraint=axis|plane|view; snap=0 means no snapping)";
-            return false;
-        }
-        op->kind = GizmoOp::Kind::Drag;
-        if (!parse_gizmo_handle(parts[1], &op->handle)) {
-            *error = "the handle '" + parts[1] + "' is not recognised (only " + gizmo_handle_list() + ")";
-            return false;
-        }
-        if (!parse_gizmo_space(parts[2], &op->space)) {
-            *error = "the space '" + parts[2] + "' is not recognised (only world / local)";
-            return false;
-        }
-        if (!parse_gizmo_constraint(parts[3], &op->constraint)) {
-            *error = "the constraint mode '" + parts[3] + "' is not recognised (only axis / plane / view)";
-            return false;
-        }
-        if (!parse_float_text(parts[4], &op->snap) || op->snap < 0.0f) {
-            *error = "the snap step '" + parts[4] + "' is not a non-negative decimal number";
-            return false;
-        }
-        std::string why;
-        if (!parse_pixel(parts[5], &op->x0, &op->y0, &why) || !parse_pixel(parts[6], &op->x1, &op->y1, &why)) {
-            *error = "there is a problem with the two pixel pairs of drag:" + why;
-            return false;
-        }
-        return true;
-    }
-    if (parts[0] == "keypose") {
-        if (parts.size() != 3) {
-            *error = "the syntax of keypose is keypose:<bone name>:<frame> (split on ':' into 3 parts, got " +
-                     std::to_string(parts.size()) + " parts; a bone name may not contain a ':')";
-            return false;
-        }
-        op->kind = GizmoOp::Kind::KeyPose;
-        op->edit_bone = parts[1];
-        if (!parse_int_text(parts[2], &op->edit_frame)) {
-            *error = "'" + parts[2] + "' is not an integer frame number (syntax: keypose:<bone name>:<frame>)";
-            return false;
-        }
-        return true;
-    }
-    if (parts[0] == "hit") {
-        if (parts.size() != 3) {
-            *error = "the syntax of hit is hit:<mode>:<x>,<y> (split on ':' into 3 parts, got " +
-                     std::to_string(parts.size()) + " parts; mode=" + gizmo_handle_mode_list() +
-                     "; a pixel may not contain a ':')";
-            return false;
-        }
-        op->kind = GizmoOp::Kind::Hit;
-        if (!parse_gizmo_handle_mode(parts[1], &op->mode)) {
-            *error = "the handle mode '" + parts[1] + "' is not recognised (only " + gizmo_handle_mode_list() + ")";
-            return false;
-        }
-        return parse_pixel(parts[2], &op->px, &op->py, error);
-    }
-    if (parts[0] == "grab") {
-        if (parts.size() != 7) {
-            *error = "the syntax of grab is grab:<mode>:<space>:<constraint>:<snap>:<x0>,<y0>:<x1>,<y1>"
-                     " (split on ':' into 7 parts, got " +
-                     std::to_string(parts.size()) + " parts; mode=" + gizmo_handle_mode_list() +
-                     "; space=world|local; constraint=axis|plane|view;"
-                     " snap=0 means no snapping)";
-            return false;
-        }
-        op->kind = GizmoOp::Kind::Grab;
-        if (!parse_gizmo_handle_mode(parts[1], &op->mode)) {
-            *error = "the handle mode '" + parts[1] + "' is not recognised (only " + gizmo_handle_mode_list() + ")";
-            return false;
-        }
-        if (!parse_gizmo_space(parts[2], &op->space)) {
-            *error = "the space '" + parts[2] + "' is not recognised (only world / local)";
-            return false;
-        }
-        if (!parse_gizmo_constraint(parts[3], &op->constraint)) {
-            *error = "the constraint mode '" + parts[3] + "' is not recognised (only axis / plane / view)";
-            return false;
-        }
-        if (!parse_float_text(parts[4], &op->snap) || op->snap < 0.0f) {
-            *error = "the snap step '" + parts[4] + "' is not a non-negative decimal number";
-            return false;
-        }
-        std::string why;
-        if (!parse_pixel(parts[5], &op->x0, &op->y0, &why) || !parse_pixel(parts[6], &op->x1, &op->y1, &why)) {
-            *error = "there is a problem with the two pixel pairs of grab:" + why;
-            return false;
-        }
-        return true;
-    }
-    if (parts[0] == "scrub") {
-        if (parts.size() != 2) {
-            *error = "the syntax of scrub is scrub:<frame> (got " + std::to_string(parts.size() - 1) + " parts)";
-            return false;
-        }
-        op->kind = GizmoOp::Kind::Scrub;
-        if (!parse_int_text(parts[1], &op->edit_frame) || op->edit_frame < 0) {
-            *error = "the frame number of scrub '" + parts[1] + "' is not a non-negative decimal integer";
-            return false;
-        }
-        return true;
-    }
-    if (parts[0] == "cancel") {
-        if (parts.size() != 1) {
-            *error = "cancel takes no argument (got " + std::to_string(parts.size() - 1) +
-                     " parts): it is Esc - it drops the candidate pose the drag is holding, and nothing else";
-            return false;
-        }
-        op->kind = GizmoOp::Kind::Cancel;
-        return true;
-    }
-    if (parts[0] == "controllers") {
-        if (parts.size() != 1) {
-            *error = "controllers takes no argument (got " + std::to_string(parts.size() - 1) +
-                     " parts): it builds this model's controllers from the bone names and the hierarchy, in this"
-                     " session (the same action the menu row runs), and one transaction";
-            return false;
-        }
-        op->kind = GizmoOp::Kind::Controllers;
-        return true;
-    }
-    if (parts[0] == "undo" || parts[0] == "redo") {
-        if (parts.size() != 1) {
-            *error =
-                parts[0] + " takes no argument (got " + std::to_string(parts.size() - 1) +
-                " parts); it undoes / redoes the PREVIOUS gesture (one gesture = one step) and there is nothing else to name";
-            return false;
-        }
-        op->kind = (parts[0] == "undo") ? GizmoOp::Kind::Undo : GizmoOp::Kind::Redo;
-        return true;
-    }
-    *error = "the op '" + parts[0] +
-             "' is not recognised (only pick / select / drag / hit / grab / scrub / keypose / cancel / controllers /"
-             " undo / redo)";
-    return false;
-}
-
 GizmoSession::GizmoSession(TimelineSession &session) : timeline_(session) {}
 GizmoSession::~GizmoSession() = default;
 
@@ -418,19 +205,6 @@ void GizmoSession::drain_timeline_log() {
     for (std::size_t i = timeline_log_seen_; i < lines.size(); i++)
         note(lines[i]);
     timeline_log_seen_ = lines.size();
-}
-
-bool GizmoSession::validate_request(const GizmoSessionRequest &request, bool require_ops, std::string *error) {
-    const auto fail = [error](const std::string &message) {
-        if (error != nullptr)
-            *error = message;
-        return false;
-    };
-    if (require_ops && request.ops.empty()) {
-        return fail(
-            "not a single --gizmo-op was given: what picking/dragging should run has to be named (the syntax is in --help)");
-    }
-    return true;
 }
 
 void GizmoSession::adopt(const GizmoSessionRequest &request) {
@@ -483,46 +257,6 @@ void GizmoSession::adopt(const GizmoSessionRequest &request) {
         "[INFO] gizmo: one session (the session is normalised): this class BORROWS the caller's TimelineSession (the one and only Scene);"
         " this class does NOT open a second session (a second one of its own would give every reading here a"
         " different set of bytes, and the two sides could not be compared at all)");
-}
-
-TimelineRequest timeline_request_of(const GizmoSessionRequest &request) {
-    TimelineRequest timeline;
-    timeline.preview = request.preview;
-    timeline.start_frame = request.start_frame;
-    timeline.end_frame = request.end_frame;
-    timeline.profile = request.profile;
-    timeline.substeps = request.substeps;
-    timeline.frame_cache = true;
-    timeline.ik_graph_path = request.ik_graph_path;
-    return timeline;
-}
-
-bool open_own_gizmo_session(GizmoSession &session, const GizmoSessionRequest &request, const SessionFiles &files,
-                            std::string *error) {
-    if (!GizmoSession::validate_request(request, true, error))
-        return false;
-    if (files.model.empty()) {
-        if (error != nullptr)
-            *error = "--model <pmx> is required: what is picked is the skeleton world position and the skinned vertices"
-                     " computed by the evaluator, and without a model there are none";
-        return false;
-    }
-    //   开一份会话与装一份模型是两次调用：这一跑先开一份空工程，再把点名的这几份文件各自走自己的门。
-    std::string timeline_error;
-    if (!open_and_load(session.timeline(), timeline_request_of(request), files, &timeline_error)) {
-        if (error != nullptr)
-            *error = "cannot open an evaluation session:" + timeline_error;
-        return false;
-    }
-    session.adopt(request);
-    return true;
-}
-
-bool GizmoSession::open(const GizmoSessionRequest &request, std::string *error) {
-    if (!validate_request(request, true, error))
-        return false;
-    adopt(request);
-    return true;
 }
 
 bool GizmoSession::evaluate_at(GizmoGesture &gesture, int frame, std::string *error) {

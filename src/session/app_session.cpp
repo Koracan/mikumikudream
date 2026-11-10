@@ -125,12 +125,7 @@ std::vector<std::string> dialog_notes(const FileDialogResult &answer) {
 
 GizmoSessionRequest gizmo_request_for(const TimelineSession &session) {
     GizmoSessionRequest request;
-    request.start_frame = session.meta().start_frame;
-    request.end_frame = -1;
     request.frame = session.display_frame() >= 0 ? session.display_frame() : session.meta().start_frame;
-    request.profile = session.meta().profile;
-    request.preview = session.meta().preview;
-    request.substeps = session.meta().substeps;
     return request;
 }
 
