@@ -313,10 +313,9 @@ bool AppSession::reload_with_profile(const std::string &profile, std::string *er
     the_project_->note_the_generation_moved();
     phase_totals_reset();
     cache().assembly.forget_the_batch();
-    const int start = timeline_session().meta().start_frame;
-    const int end = static_cast<int>(timeline_session().timeline_end());
-    const int cursor = timeline_session().display_frame();
-    timeline_session().go_to(static_cast<FrameIndex>(cursor >= start && cursor <= end ? cursor : start),
+    //   换档不是一笔编辑：游标不挪，会话仍旧站在它读得到的那个位置上（越界时那一格已经把它收进范围）。
+    const int frame = timeline_session().display_frame();
+    timeline_session().go_to(static_cast<FrameIndex>(frame >= 0 ? frame : timeline_session().meta().start_frame),
                              timeline_session().the_start_point_of_the_preview());
     if (!timeline_session().last_error().empty()) {
         if (error != nullptr)

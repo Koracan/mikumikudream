@@ -449,15 +449,6 @@ bool TimelineSession::write_the_asked_edit(const TimelineEditKey &key, std::stri
     return true;
 }
 
-void TimelineSession::follow_the_current_model(std::size_t model) {
-    (void)model;
-    //   换模型不是一次编辑：动作数据一个字节没变，所以帧缓存不丢、编辑版本不动（同一帧的姿态还是那一份，
-    //   11 的几何格与 09 的派生量都不该因为「现在站在谁身上」而重算一遍）。世界那把键也没有动。
-    const FrameIndex end = timeline_end();
-    if (view_.cursor() >= 0 && static_cast<FrameIndex>(view_.cursor()) > end)
-        stand_on(end);
-}
-
 namespace {
 
 std::size_t count_unknown_members(const ProjectDocument &doc) {
@@ -490,7 +481,7 @@ void TimelineSession::fill_project_document(const std::string &path, std::size_t
     doc->viewport = project.viewport();
     //   视角那一格与档位那几格都住在文档自己的段里：宽高比随一次调用进来、落在那一格，物理档与帧缓存开关
     //   是这一份值自己的选项；存盘读它们，不从会话上再抄一份。
-    doc->viewport.frame = view_.cursor() < 0 ? edit_.start_frame() : view_.cursor();
+    doc->viewport.frame = display_frame() < 0 ? edit_.start_frame() : static_cast<FrameIndex>(display_frame());
     doc->session = project.session();
     doc->session.profile = meta_.profile_request;
     doc->session.substeps = meta_.substeps;

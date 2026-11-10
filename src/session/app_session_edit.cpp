@@ -419,10 +419,6 @@ void AppSession::stand_on_the_model(std::size_t model) {
         gizmo().stand_on_the_model(model);
     else
         gizmo().clear_selection();
-    if (!moved)
-        return;
-    //   换模型只跟着它自己那一份的派生量走：派生一张约束图会写进工程文件，于是会亮未存盘，而换人不算编辑。
-    timeline_session().follow_the_current_model(model);
 }
 
 AppOutcome AppSession::select_model(std::size_t model, const std::string &action) {

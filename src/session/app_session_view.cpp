@@ -86,7 +86,8 @@ AppPictureVersion AppSession::the_picture_version(float aspect) const {
     version.pose = timeline_session().evaluator().pose_serial();
     version.world_steps = timeline_session().world_steps();
     version.edit = timeline_session().edit().identity();
-    version.camera = timeline_session().camera_matrix_sha256(timeline_session().view().cursor(), aspect);
+    version.camera =
+        timeline_session().camera_matrix_sha256(static_cast<FrameIndex>(timeline_session().display_frame()), aspect);
     return version;
 }
 

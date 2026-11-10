@@ -823,7 +823,6 @@ GizmoOpResult GizmoSession::run_op_inner(GizmoGesture &gesture, const GizmoOp &o
                            std::to_string(skeleton.bones.size()) + " bones)";
             return result;
         }
-        const std::size_t was = model_index();
         const int identity = timeline().edit().model_at(model)->model_identity();
         //   换模型就是换选择（骨只在一份模型里有名字）；同一个模型上再选一根只是把它并进那一组。
         const Selection standing =
@@ -831,11 +830,6 @@ GizmoOpResult GizmoSession::run_op_inner(GizmoGesture &gesture, const GizmoOp &o
         const Selection landing =
             the_selection_after_a_bone_click(standing, static_cast<BoneIndex>(op.bone), op.select_mode);
         timeline().take_the_view(write_the_selection(timeline().view(), landing));
-        if (was != model) {
-            //   当前模型换了一份：时间轴那几格派生量跟着它重算（动作末尾、真实最大键帧、游标落在新的 live range 里）。
-            //   图不在这里装：文档里没有图时，读图的那几处按需从这一份模型派生。
-            timeline().follow_the_current_model(model);
-        }
         result.ok = true;
         result.bone = selection().main_bone();
         result.bone_name = skeleton.bones[static_cast<std::size_t>(op.bone)].name;

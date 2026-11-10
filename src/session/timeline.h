@@ -605,7 +605,18 @@ class TimelineSession : public mmdm::Session {
     TimelineFrameSample go_to(FrameIndex frame, WorldStartPoint world_start);
     TimelineFrameSample advance();
     TimelineFrameState frame_state(FrameIndex frame) const;
-    int display_frame() const { return static_cast<int>(view_.cursor()); }
+    //   会话站着的那一帧：游标被收进实时范围，越界时落在最近的那一端。范围缩小不写游标（一笔编辑不挪游标），
+    //   于是这一格是读出来的：撤销把范围放回去，游标就在它一直站着的那个位置，一个字节都没有变。
+    int display_frame() const {
+        const FrameIndex cursor = view_.cursor();
+        if (cursor < 0)
+            return static_cast<int>(cursor);
+        const FrameIndex start = edit_.start_frame();
+        if (cursor < start)
+            return static_cast<int>(start);
+        const FrameIndex end = timeline_end();
+        return static_cast<int>(cursor > end ? end : cursor);
+    }
     //   这一份会话此刻站着的那一套世界的起点（视图的预览那一格）：移动帧、播放、读数都点名它。
     WorldStartPoint the_start_point_of_the_preview() const { return the_world_start_of(view_.preview()); }
     bool world_starts_over() const { return the_start_point_of_the_preview() == WorldStartPoint::StartFrame; }
@@ -737,8 +748,6 @@ class TimelineSession : public mmdm::Session {
     //   writes through, on the first model whose skeleton has that bone. False = nothing was written (problem says
     //   why), and the session is left as it was.
     bool write_the_asked_edit(const TimelineEditKey &key, std::string *problem);
-
-    void follow_the_current_model(std::size_t model);
 
     FrameIndex motion_end(std::size_t model) const {
         const MotionValue *motion = edit_.motion_of(model);

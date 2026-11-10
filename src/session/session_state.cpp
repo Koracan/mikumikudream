@@ -60,6 +60,8 @@ std::string cell_value(const SessionCellDecl &decl, const SessionState &state) {
         return json::quote(cells.model_name);
     case SessionCell::Frame:
         return json::integer(cells.frame);
+    case SessionCell::Cursor:
+        return json::integer(cells.cursor);
     case SessionCell::StartFrame:
         return json::integer(cells.start_frame);
     case SessionCell::EndFrame:
@@ -252,6 +254,7 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::MotionPath, "motion_path", SessionCellWhen::WhenTheCurrentModelIsNamed},
         {SessionCell::ModelName, "model_name", SessionCellWhen::WhenTheCurrentModelIsNamed},
         {SessionCell::Frame, "frame", SessionCellWhen::Always},
+        {SessionCell::Cursor, "cursor", SessionCellWhen::Always},
         {SessionCell::StartFrame, "start_frame", SessionCellWhen::Always},
         {SessionCell::EndFrame, "end_frame", SessionCellWhen::Always},
         {SessionCell::LoadEnd, "load_end", SessionCellWhen::Always},

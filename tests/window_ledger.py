@@ -624,6 +624,14 @@ WINDOW_COLD_START_BUDGETS = {
         " byte comparison would be about two different things. The host with no window is an mmdm.exe run"
         " (--session start), which costs no window at all; every counter-proof of this module is arithmetic over"
         " that one run's readings"),
+    "test_428_the_range_shrinks_and_the_cursor_stays": (1, "the beat after the edit that shrinks the live range:"
+        " ONE real-display control port carries the whole string (the three keys written, physics on, the live"
+        " preview, one beat, the last key deleted, one beat, the named scrub and the undo) because the beat that"
+        " must not print the range sentence is that window's own clock and its own viewport batch, and the batch"
+        " it hands over is one session's own history - a second launch would be another clock, another world and"
+        " another batch. The host with no window is an mmdm.exe run (--session start), which costs no window at"
+        " all and is where the byte products (the pose dump and the rendered picture) live. Every counter-proof is"
+        " arithmetic over those two runs' readings doctored in memory and starts no window"),
     "test_399_the_two_drags_do_not_fork": (1, "the two cameras' one drag and one dolly: ONE offscreen launch of"
         " the window program's script entry carries the whole string on one session (a model opened, the free"
         " view's 100 px horizontal and 100 px vertical drags, the view attached, the same two drags again, both"
@@ -1167,6 +1175,13 @@ WINDOW_HOST_REASONS = {
         " be one session's own history at one pixel pair, and the screenshot refusal this module reads is a"
         " LINK-TIME fact of the host that has no interface layer (an mmdm.exe run, which costs this row no window)."
         " Every counter-proof is arithmetic over that one run's readings",
+    "test_428_the_range_shrinks_and_the_cursor_stays": "[window-run] what it judges is that window's own beat:"
+        " after an edit that shrinks the live range, the batch the beat hands over (its frame, its instance count"
+        " and its identity), the picture in hand, and that the window process prints no out-of-range sentence -"
+        " beat_viewport and the viewport widget exist only in the program that links the interface layer, so a"
+        " host with no window has no beat to judge. The byte products of that same edit are read on a host with"
+        " no window (an mmdm.exe run, which costs this row no window). Every counter-proof is arithmetic over"
+        " those two runs' readings doctored in memory and starts no window",
     "test_399_the_two_drags_do_not_fork": "[window-run] what it judges is that program's own probe rows: the"
         " [PIXEL-OF] line is the only place the two bones' pixels, the world positions they were projected from"
         " and the view matrix come together, and the [NAV] line is the only place the assembly camera and the"
