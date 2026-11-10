@@ -19,10 +19,11 @@ constexpr const char *kDerivedStoreBudgetOperatorName = "derived_store_budget";
 //   存储自己的账：每一类占了多少字节、预算下丢过几格、帧缓存问过几次答过几次。它是读数，不是答案的一部分。
 Operator make_derived_store_operator() {
     Operator op{kDerivedStoreOperatorName, {AnswerShape::Text, OperatorVisibility::Internal, kWritesNothing}};
-    op.summary = "the derived store's own ledger, read now: the byte budget, the bytes held per class (picture and"
-                 " assembly / row model and digests / frame cache and per-frame records / parsed graphs / world and"
-                 " snapshot), how many slots a budget dropped per class, how frames are held, and how many frame"
-                 " cache queries were asked and answered. It is a reading: no cache is filled or dropped by it";
+    op.summary = "the derived store's own ledger, read now (version 2: the picture left the store, so the first"
+                 " class is the assembly alone): the byte budget, the bytes held per class (assembly / row model and"
+                 " digests / frame cache and per-frame records / parsed graphs / world and snapshot), how many slots a"
+                 " budget dropped per class, how frames are held, and how many frame cache queries were asked and"
+                 " answered. It is a reading: no cache is filled or dropped by it";
     op.set_the_implementation([](const Params &, const ReadingContext &ticket) -> OperatorResult {
         const AppSession &session = static_cast<const AppSession &>(ticket.session);
         OperatorResult result;
@@ -39,9 +40,10 @@ Operator make_derived_store_operator() {
 Operator make_derived_store_budget_operator() {
     Operator op{kDerivedStoreBudgetOperatorName, {AnswerShape::Text, OperatorVisibility::Internal, kWritesNothing}};
     op.summary = "set the byte budget of the derived store: bytes = the cap the store settles to after every call."
-                 " Over the cap it drops whole classes in the order picture and assembly, row model and digests,"
-                 " frame cache and per-frame records, parsed graphs; the world and its snapshot are never dropped by"
-                 " a budget (the world changes only with its own key). Answers the ledger after this settle";
+                 " Over the cap it drops whole classes in the order assembly, row model and digests, frame cache and"
+                 " per-frame records, parsed graphs; the world and its snapshot are never dropped by a budget (the"
+                 " world changes only with its own key), and neither is the picture the host holds. Answers the ledger"
+                 " after this settle";
     op.params.push_back(OperatorParam{"bytes", true,
                                       "the cap in bytes (a positive whole number; 0 and negative are refused by"
                                       " name)",

@@ -14,8 +14,8 @@ namespace session {
 
 const char *derived_kind_name(DerivedKind kind) {
     switch (kind) {
-    case DerivedKind::picture_and_assembly:
-        return "picture_and_assembly";
+    case DerivedKind::assembly:
+        return "assembly";
     case DerivedKind::row_model_and_digests:
         return "row_model_and_digests";
     case DerivedKind::frames_and_records:
@@ -26,6 +26,76 @@ const char *derived_kind_name(DerivedKind kind) {
         return "world_and_snapshot";
     }
     return "unknown";
+}
+
+const IkConstraintGraph *DerivedStore::the_graph_parsed_for(const Identity &identity) const {
+    for (const ParsedGraphSlot &slot : parsed_graphs) {
+        if (slot.holds && slot.identity == identity)
+            return &slot.graph;
+    }
+    return nullptr;
+}
+
+void DerivedStore::note_the_graph_parsed_for(const Identity &identity, IkConstraintGraph graph) const {
+    for (ParsedGraphSlot &slot : parsed_graphs) {
+        if (!slot.holds || slot.identity == identity) {
+            slot.identity = identity;
+            slot.graph = std::move(graph);
+            slot.holds = true;
+            return;
+        }
+    }
+    ParsedGraphSlot fresh;
+    fresh.identity = identity;
+    fresh.graph = std::move(graph);
+    fresh.holds = true;
+    parsed_graphs.push_back(std::move(fresh));
+}
+
+const std::string *DerivedStore::CameraDigest::the_one_for(float wanted_aspect,
+                                                           const CameraViewProjection &wanted) const {
+    if (!holds || aspect != wanted_aspect)
+        return nullptr;
+    return std::memcmp(&matrices, &wanted, sizeof(wanted)) == 0 ? &value : nullptr;
+}
+
+const std::string &DerivedStore::CameraDigest::note(float wanted_aspect, const CameraViewProjection &wanted,
+                                                    std::string digest) {
+    holds = true;
+    aspect = wanted_aspect;
+    matrices = wanted;
+    value = std::move(digest);
+    return value;
+}
+
+const EditProductEvidence *DerivedStore::the_product_evidence_for(std::size_t model, const Identity &edit_version,
+                                                                  long long session) const {
+    if (model >= product_evidence.size())
+        return nullptr;
+    const ProductEvidenceSlot &held = product_evidence[model];
+    return held.holds && held.edit_version == edit_version && held.session == session ? &held.evidence : nullptr;
+}
+
+void DerivedStore::note_the_product_evidence(std::size_t model, const Identity &edit_version, long long session,
+                                             EditProductEvidence evidence) const {
+    if (product_evidence.size() <= model)
+        product_evidence.resize(model + 1);
+    product_evidence[model].edit_version = edit_version;
+    product_evidence[model].session = session;
+    product_evidence[model].evidence = std::move(evidence);
+    product_evidence[model].holds = true;
+}
+
+bool DerivedStore::the_state_still_answers(const AppStateStamp &now) const {
+    return state.holds && state.stamp.the_same_version(now);
+}
+
+void DerivedStore::hold_the_state(const AppStateStamp &now, AppState snapshot) const {
+    state.stamp = now;
+    state.changes += 1;
+    snapshot.changes = state.changes;
+    state.value = std::move(snapshot);
+    state.holds = true;
 }
 
 long long DerivedLedger::held_total() const {
@@ -90,30 +160,28 @@ std::size_t bytes_of(const PhysicsBoneSet &set) {
     return total;
 }
 
-std::size_t bytes_of(const SessionCache::StateSnapshot &snapshot) {
+std::size_t bytes_of(const DerivedStore::StateSnapshot &snapshot) {
     return snapshot.holds ? bytes_of(snapshot.value) + bytes_of(snapshot.stamp) : 0;
 }
 
-std::size_t bytes_of(const SessionCache::ProductEvidenceSlot &slot) { return slot.holds ? bytes_of(slot.evidence) : 0; }
+std::size_t bytes_of(const DerivedStore::ProductEvidenceSlot &slot) { return slot.holds ? bytes_of(slot.evidence) : 0; }
 
-std::size_t bytes_of(const SessionCache::ParsedGraphSlot &slot) { return slot.holds ? bytes_of(slot.graph) : 0; }
+std::size_t bytes_of(const DerivedStore::ParsedGraphSlot &slot) { return slot.holds ? bytes_of(slot.graph) : 0; }
 
 }
 
 long long DerivedStore::held_of(DerivedKind kind) const {
     switch (kind) {
-    case DerivedKind::picture_and_assembly:
-        return static_cast<long long>(readings.picture.view.problem.size() +
-                                      viewport_scene_bytes(readings.picture.view.scene) +
-                                      readings.assembly.resident_bytes());
+    case DerivedKind::assembly:
+        return static_cast<long long>(assembly.resident_bytes());
     case DerivedKind::row_model_and_digests: {
         long long total = 0;
-        if (readings.row_model.holds) {
-            if (readings.row_model.cursor != row_model_measured_at) {
-                row_model_measured_at = readings.row_model.cursor;
-                row_model_bytes = static_cast<long long>(strings_bytes(readings.row_model.rows.roots));
-                row_model_bytes += static_cast<long long>(readings.row_model.rows.rows.size() * sizeof(Row));
-                for (const Row &row : readings.row_model.rows.rows) {
+        if (row_model.holds) {
+            if (row_model.cursor != row_model_measured_at) {
+                row_model_measured_at = row_model.cursor;
+                row_model_bytes = static_cast<long long>(strings_bytes(row_model.rows.roots));
+                row_model_bytes += static_cast<long long>(row_model.rows.rows.size() * sizeof(Row));
+                for (const Row &row : row_model.rows.rows) {
                     row_model_bytes +=
                         static_cast<long long>(row.identity.tag.size() + row.name.size() + row.kind_text.size() +
                                                row.parent.size() + row.key_frames.size() * sizeof(FrameIndex));
@@ -124,9 +192,9 @@ long long DerivedStore::held_of(DerivedKind kind) const {
             row_model_measured_at = -1;
             row_model_bytes = 0;
         }
-        for (const SessionCache::ProductEvidenceSlot &slot : readings.product_evidence)
+        for (const ProductEvidenceSlot &slot : product_evidence)
             total += static_cast<long long>(bytes_of(slot));
-        total += readings.camera_digest_valid ? static_cast<long long>(readings.camera_digest_value.size()) : 0;
+        total += camera_digest.holds ? static_cast<long long>(camera_digest.value.size()) : 0;
         return total;
     }
     case DerivedKind::frames_and_records: {
@@ -137,12 +205,12 @@ long long DerivedStore::held_of(DerivedKind kind) const {
     }
     case DerivedKind::parsed_graphs: {
         long long total = 0;
-        for (const SessionCache::ParsedGraphSlot &slot : readings.parsed_graphs)
+        for (const ParsedGraphSlot &slot : parsed_graphs)
             total += static_cast<long long>(bytes_of(slot));
         return total;
     }
     case DerivedKind::world_and_snapshot: {
-        long long total = static_cast<long long>(bytes_of(readings.state));
+        long long total = static_cast<long long>(bytes_of(state));
         for (const std::pair<Identity, PhysicsBoneSet> &held : physical_bone_sets)
             total += static_cast<long long>(bytes_of(held.second));
         return total;
@@ -168,8 +236,8 @@ long long DerivedStore::drop_one_frame_or_record() const {
 
 namespace {
 
-long long drop_one_parsed_graph(std::vector<SessionCache::ParsedGraphSlot> &slots) {
-    for (SessionCache::ParsedGraphSlot &slot : slots) {
+long long drop_one_parsed_graph(std::vector<DerivedStore::ParsedGraphSlot> &slots) {
+    for (DerivedStore::ParsedGraphSlot &slot : slots) {
         if (!slot.holds)
             continue;
         const long long freed = static_cast<long long>(bytes_of(slot));
@@ -185,18 +253,16 @@ long long drop_one_parsed_graph(std::vector<SessionCache::ParsedGraphSlot> &slot
 
 long long DerivedStore::evict_one(DerivedKind kind) const {
     switch (kind) {
-    case DerivedKind::picture_and_assembly: {
+    case DerivedKind::assembly: {
         const long long before = held_of(kind);
-        readings.picture = AppPictureInHand{};
-        readings.assembly = ViewportAssembly{};
+        assembly = ViewportAssembly{};
         return before - held_of(kind);
     }
     case DerivedKind::row_model_and_digests: {
         const long long before = held_of(kind);
-        readings.row_model = SessionCache::RowModelSlot{};
-        readings.product_evidence.clear();
-        readings.camera_digest_valid = false;
-        readings.camera_digest_value.clear();
+        row_model = RowModelSlot{};
+        product_evidence.clear();
+        camera_digest = CameraDigest{};
         row_model_measured_at = -1;
         row_model_bytes = 0;
         return before - held_of(kind);
@@ -204,7 +270,7 @@ long long DerivedStore::evict_one(DerivedKind kind) const {
     case DerivedKind::frames_and_records:
         return drop_one_frame_or_record();
     case DerivedKind::parsed_graphs:
-        return drop_one_parsed_graph(readings.parsed_graphs);
+        return drop_one_parsed_graph(parsed_graphs);
     case DerivedKind::world_and_snapshot:
         return 0;
     }
@@ -244,16 +310,16 @@ std::string DerivedStore::ledger_json() const {
         held += (at == 0 ? "" : ",") + json::quote(name) + ":" + json::integer(ledger.held[at]);
         evicted += (at == 0 ? "" : ",") + json::quote(name) + ":" + json::integer(ledger.evicted[at]);
     }
-    long long parsed_graphs = 0;
-    for (const SessionCache::ParsedGraphSlot &slot : readings.parsed_graphs)
-        parsed_graphs += slot.holds ? 1 : 0;
+    long long parsed_graphs_held = 0;
+    for (const ParsedGraphSlot &slot : parsed_graphs)
+        parsed_graphs_held += slot.holds ? 1 : 0;
     const double hit_rate =
         frames_asked > 0 ? static_cast<double>(frames_answered) / static_cast<double>(frames_asked) : 0.0;
-    return "{\"budget_bytes\":" + json::integer(budget_bytes) +
+    return "{\"version\":" + json::integer(kDerivedLedgerVersion) + ",\"budget_bytes\":" + json::integer(budget_bytes) +
            ",\"held_bytes\":" + json::integer(ledger.held_total()) + ",\"held\":{" + held + "},\"evicted\":{" +
            evicted + "},\"frames_held\":" + json::integer(static_cast<long long>(frames.size())) +
            ",\"records_held\":" + json::integer(static_cast<long long>(records.size())) +
-           ",\"parsed_graphs_held\":" + json::integer(parsed_graphs) +
+           ",\"parsed_graphs_held\":" + json::integer(parsed_graphs_held) +
            ",\"frames_asked\":" + json::integer(frames_asked) +
            ",\"frames_answered\":" + json::integer(frames_answered) + ",\"frame_hit_rate\":" + json::number(hit_rate) +
            "}";

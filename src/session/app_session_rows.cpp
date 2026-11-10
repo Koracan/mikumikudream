@@ -9,21 +9,23 @@
 namespace mmdm {
 namespace session {
 
-const SessionCache::RowModelSlot *AppSession::the_row_model_slot() const {
-    SessionCache::RowModelSlot &slot = derived_.readings.row_model;
+const DerivedStore::RowModelSlot *AppSession::the_row_model_slot() const {
+    DerivedStore::RowModelSlot &slot = derived_.row_model;
     const Identity edit_version = timeline_session().edit().identity();
-    if (slot.holds && slot.edit_version == edit_version)
+    //   拼它的是这份编辑数据与这一份会话解析过的资产：两格都还在原处，这一份行模型才算答案。
+    if (slot.holds && slot.edit_version == edit_version && slot.session == timeline_session().session_sequence())
         return &slot;
     slot.rows = build_row_model(timeline_session().edit(), timeline_session().assets());
     slot.holds = true;
     slot.edit_version = edit_version;
+    slot.session = timeline_session().session_sequence();
     slot.cursor += 1;
     return &slot;
 }
 
 const RowModel &AppSession::the_row_model() const {
     static const RowModel kNoRows;
-    const SessionCache::RowModelSlot *slot = the_row_model_slot();
+    const DerivedStore::RowModelSlot *slot = the_row_model_slot();
     return slot == nullptr ? kNoRows : slot->rows;
 }
 

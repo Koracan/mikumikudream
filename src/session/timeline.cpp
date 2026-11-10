@@ -199,8 +199,10 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     log_.clear();
     //   不扫这一份存储：每一格自己记着是按哪一份值的身份算出来的，换一份会话之后上一份的答案自己就不再答。
     //   于是"先建一份候选、建不起来就丢掉"这一路一个字节都碰不到现在这一份的读数。
-    //   一次会话只留自己解析过的那几份资产：换一份会话，上一份会话的缓存与它一起走。
+    //   一次会话只留自己解析过的那几份资产：换一份会话，上一份会话的缓存与它一起走。那张从资产推出来的图
+    //   记的是上一份资产的地址，与资产同一刻作废 —— 否则同一个地址被下一份会话的一份资产占去时，它会拿旧图作答。
     assets_ = ParsedAssetCache{};
+    derived_graphs_.clear();
     //   换一份会话 = 换视图：游标、选择、候选、预览起点与编辑器相机都从头来，不跟到另一份会话里。
     //   视角附着是这台机器看的方式，不是这份文档的：换文档之后它还站在那里。
     take_the_view(write_the_view_attachment(View(), view_.attached()));
@@ -1045,11 +1047,9 @@ void TimelineSession::hand_the_view_back_to_the_editor_camera() {
 std::string TimelineSession::camera_matrix_sha256(FrameIndex frame, float aspect) const {
     const SceneCamera camera = camera_at(frame);
     const CameraViewProjection matrices = camera_view_projection(camera.camera, aspect);
-    const std::string *held = derived_.readings.the_camera_digest_for(aspect, matrices);
-    if (held != nullptr)
+    if (const std::string *held = derived_.camera_digest.the_one_for(aspect, matrices))
         return *held;
-    derived_.readings.note_the_camera_digest(aspect, matrices, scene_camera_matrix_sha256(camera.camera, aspect));
-    return *derived_.readings.the_camera_digest_for(aspect, matrices);
+    return derived_.camera_digest.note(aspect, matrices, scene_camera_matrix_sha256(camera.camera, aspect));
 }
 
 long long TimelineSession::world_steps() const { return the_world() != nullptr ? the_world()->readings().steps : 0; }
@@ -1167,6 +1167,10 @@ TimelineFrameSample TimelineSession::go_to(FrameIndex frame, WorldStartPoint wor
             derived_.world_ledger.substeps = 0;
             cache_hits_++;
             derived_.frames.note_the_models_it_answered(*found, beat);
+            //   走到这一帧也算"到过这一帧"：记名记的是这一帧到过、带着哪一份状态，命中与重算都是到过，
+            //   于是那一格不随这条缓存被预算丢掉而缺一条（缺了会让"从没算过"与"算过"答成同一句）。
+            note_the_frame_as_reached(frame, found->state.identity, found->state.pose_sha256,
+                                      found->state.physics_advanced);
             log_.push_back("[INFO] timeline: frame=" + std::to_string(frame) + " cache=hit key=" + std::to_string(key) +
                            " (it records the data of frame " + std::to_string(found->state.frame) +
                            ") the world was not woken (no substep was taken)" +

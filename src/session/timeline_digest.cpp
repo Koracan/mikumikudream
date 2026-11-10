@@ -414,7 +414,7 @@ const IkConstraintGraph *TimelineSession::the_document_graph(std::size_t model) 
     if (graph == nullptr || !graph->present())
         return nullptr;
     const Identity key = graph->identity();
-    if (const IkConstraintGraph *held = derived_.readings.the_graph_parsed_for(key))
+    if (const IkConstraintGraph *held = derived_.the_graph_parsed_for(key))
         return held;
     IkConstraintGraph parsed;
     std::string parse_error;
@@ -422,8 +422,8 @@ const IkConstraintGraph *TimelineSession::the_document_graph(std::size_t model) 
         note_the_graph_parse_problem(model, parse_error);
         return nullptr;
     }
-    derived_.readings.note_the_graph_parsed_for(key, std::move(parsed));
-    return derived_.readings.the_graph_parsed_for(key);
+    derived_.note_the_graph_parsed_for(key, std::move(parsed));
+    return derived_.the_graph_parsed_for(key);
 }
 
 //   The half the document does not carry: every PMX IK link and every bone name it names live in the asset, so the
@@ -434,14 +434,12 @@ const TimelineSession::DerivedGraph *TimelineSession::the_derived_graph(std::siz
     const ModelAsset *asset = asset_of(model);
     if (held == nullptr || asset == nullptr)
         return nullptr;
-    const Identity identity = held->identity();
     if (model < derived_graphs_.size()) {
         const DerivedGraph &slot = derived_graphs_[model];
         if (slot.asset == asset)
             return slot.graph == nullptr ? nullptr : &slot;
     }
     DerivedGraph made;
-    made.model_identity = identity;
     made.asset = asset;
     std::vector<IkConstraint> constraints;
     IkDeriveReport derived;
@@ -586,7 +584,7 @@ void TimelineSession::take_the_edit(EditData edit, const EditDelta &delta) {
         undo_stack_.record(delta);
     edit_ = std::move(edit);
     //  行模型那一格的主人在存储里：这一份值换了，就把"新身份落在哪些行上"交给它自己算，落地点不多算一件事。
-    derived_.readings.row_model.the_value_moved_to(edit_.identity(), delta);
+    derived_.row_model.the_value_moved_to(edit_.identity(), delta);
 }
 
 std::string TimelineSession::frame_identity(FrameIndex frame) const {

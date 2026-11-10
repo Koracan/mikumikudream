@@ -9,8 +9,8 @@
 #include "session/gizmo_session.h"
 #include "session/model_address.h"
 #include "session/project_layer.h"
+#include "session/app_picture.h"
 #include "session/row_model.h"
-#include "session/session_cache.h"
 #include "session/session_state.h"
 #include "session/timeline.h"
 #include "session/viewport_scene.h"
@@ -444,8 +444,9 @@ enum class TheWidgetGetsIt { Yes, No };
 
 class AppSession : public mmdm::Session {
   public:
-    //   派生存储由宿主持有一份，会话从出生起就把它接下来：它不属于任何一份输入，也不被它们可达。
-    explicit AppSession(const DerivedStore &derived, HostFacts host = HostFacts());
+    //   派生存储与手里那一张画面都由宿主持有一份，会话从出生起就把它们接下来：派生量不属于任何一份输入，
+    //   画面是宿主交给控件的那一张，两者都不被输入可达。
+    explicit AppSession(const DerivedStore &derived, AppPictureInHand &the_picture, HostFacts host = HostFacts());
     ~AppSession();
 
     FileDialogResult ask_the_user_for_a_path(FileDialogKind kind);
@@ -480,9 +481,9 @@ class AppSession : public mmdm::Session {
     AppOutcome note_quit(bool closes, const std::string &note, const std::string &action = std::string());
 
     AppState state() const;
-    //   这一份会话手里那一份行模型：全部模型与镜头都在里面，两块视图读的是同一格。键是"哪一份会话、这几份
-    //   模型"（每一份的号与身份、每一份自己的编辑版本、模型数、装载代数）——那张表读的正是它们，所以一份模型
-    //   动一下，这一整版就作废；一次装配仍然只拼一次。
+    //   这一份会话手里那一份行模型：全部模型与镜头都在里面，两块视图读的是同一格。键是那份编辑数据的身份
+    //   （它盖住每一份模型的号、身份与它自己的编辑版本，以及模型数）与拼它的那一份会话（资产按会话解析）——
+    //   那张表读的正是它们，所以一份模型动一下，这一整版就作废；一次装配仍然只拼一次。
     const RowModel &the_row_model() const;
     //   当前模型就是选择里那一格；会话里一份模型也没有时 present=false（0 不冒充"没有"）。
     CurrentModel current_model() const;
@@ -556,7 +557,7 @@ class AppSession : public mmdm::Session {
     AppCameraFraming camera_framing() const;
     //   相机图形在这一对像素上的读数（画不画、选中没有、注视点的像素、圆点多大）。
     AppCameraGizmo camera_gizmo(const GizmoGesture &gesture, ViewportSite site) const;
-    //   画面：装配一次，装出来的那一张连同它的版本落进"手里这一张"那一格，然后交回去 —— 这是装配与那一格
+    //   画面：装配一次，装出来的那一张连同它的版本落进宿主那一格"手里这一张"，然后交回去 —— 这是装配与那一格
     //   唯一的一处。world_start 是这一次要世界按哪一套走到那一帧（寻常是会话此刻预览的那一套，渲染帧永远是
     //   StartFrame）；handed 说这一张有没有交给控件：交出去的那一张才是"控件手里那一张"，为答案装的那一张不是。
     const AppViewport &assemble_the_view(ViewportSite site, session::WorldStartPoint world_start,
@@ -566,15 +567,15 @@ class AppSession : public mmdm::Session {
     //   控件手里那一张还是不是会话此刻那一版：常驻拍那个闸按它答"这一拍要不要装配"。
     bool the_picture_is_the_one_in_hand(ViewportSite site) const;
     //   手里那一张画面（交画面那几格读数读它）。
-    const AppViewport &the_picture_in_hand() const { return cache().picture.view; }
+    const AppViewport &the_picture_in_hand() const { return the_picture_.view; }
 
     //   资产几何按资产身份各留一份：这一批指向的每一份都在批次自己的实例里（AppAppearance::geometries）。
-    std::size_t asset_geometry_slots() const { return cache().assembly.assets.slot_count(); }
+    std::size_t asset_geometry_slots() const { return derived_.assembly.assets.slot_count(); }
     //   顶点流缓冲那几格：写了几次、新分配了几块、写进了别人还拿着的那一块的几次（不变量：永远是 0）。
-    std::size_t vertex_buffer_writes() const { return cache().assembly.vertex_buffer_writes(); }
-    std::size_t vertex_buffer_allocations() const { return cache().assembly.vertex_buffer_allocations(); }
+    std::size_t vertex_buffer_writes() const { return derived_.assembly.vertex_buffer_writes(); }
+    std::size_t vertex_buffer_allocations() const { return derived_.assembly.vertex_buffer_allocations(); }
     std::size_t vertex_buffer_writes_on_a_held_buffer() const {
-        return cache().assembly.vertex_buffer_writes_on_a_held_buffer();
+        return derived_.assembly.vertex_buffer_writes_on_a_held_buffer();
     }
 
     AppOutcome note_playback(int ticks, int from_frame, int to_frame, int session_frame,
@@ -598,9 +599,6 @@ class AppSession : public mmdm::Session {
     void swap_the_project(std::unique_ptr<ProjectLayer> next);
     //   层里那几格只有一个读者：拾取会话写控制器值时借的那一份会话，是机器层的。
     ProjectLayer::Hosting the_layer_hosting();
-    //   读数那一格归宿主的派生存储：状态快照、行模型、装配出来的那一份、两份摘要与产物证据都在里面，
-    //   每一格的键是它按着算出来的那份值的身份。
-    SessionCache &cache() const { return derived_.readings; }
     //   项目换了那一声（单向）：机器层清掉自己手里那一份，再把这一声说给听见的人。
     void note_the_project_changed();
     AppOutcome new_project(const std::string &action = std::string());
@@ -779,6 +777,8 @@ class AppSession : public mmdm::Session {
     HostFacts host_;
     //   宿主那一份派生存储的 const 引用：会话不拥有它，换一份项目也不换它，也不能把它整份换掉。
     const DerivedStore &derived_;
+    //   宿主那一格"手里这一张"：装配往里面落，常驻拍那个闸按它答。宿主拥有它，会话只借。
+    AppPictureInHand &the_picture_;
     std::unique_ptr<SessionBorrow> borrow_;
     std::unique_ptr<ProjectLayer> the_project_;
     AppCarriedEvidence carried_;
@@ -793,7 +793,7 @@ class AppSession : public mmdm::Session {
     mutable std::vector<std::shared_ptr<AppExportJob>> export_jobs_;
     mutable bool export_hold_taken_ = false;
     //   那一格是不是还站着、站着时把哪一份交出去：两处读者（表与它的版号）都走这一处，所以键只比一遍。
-    const SessionCache::RowModelSlot *the_row_model_slot() const;
+    const DerivedStore::RowModelSlot *the_row_model_slot() const;
     AppOutcome select_row(GizmoGesture &gesture, const std::string &row, SelectMode mode = SelectMode::Replace,
                           const std::string &action = std::string());
     AppOutcome step_frame(int frames, const std::string &action = std::string());

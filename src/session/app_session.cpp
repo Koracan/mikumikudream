@@ -437,7 +437,8 @@ const PanelToggle *find_panel_toggle(const std::string &name) {
     return nullptr;
 }
 
-AppSession::AppSession(const DerivedStore &derived, HostFacts host) : host_(std::move(host)), derived_(derived) {
+AppSession::AppSession(const DerivedStore &derived, AppPictureInHand &the_picture, HostFacts host)
+    : host_(std::move(host)), derived_(derived), the_picture_(the_picture) {
     //   程序一起来就有一份空工程：项目出生只有这一条路，新建项目走的是同一个函数。开不起来时这一句
     //   报到宿主那一侧的 stderr：会话不替它记一格。
     std::string why;
@@ -492,8 +493,8 @@ void AppSession::swap_the_project(std::unique_ptr<ProjectLayer> next) {
     //   所以"先建候选、建不起来就丢掉"一个字节都碰不到现在这一份。
     derived_.frames.clear();
     derived_.records.clear();
-    derived_.readings.assembly = ViewportAssembly{};
-    derived_.readings.picture = AppPictureInHand{};
+    derived_.assembly = ViewportAssembly{};
+    the_picture_ = AppPictureInHand{};
     //   先建后换：走到这里时新层已经建好。旧层留到新层与机器层那几格都落定之后才析构。
     std::unique_ptr<ProjectLayer> going = std::move(the_project_);
     the_project_ = std::move(next);
@@ -618,13 +619,13 @@ AppStateStamp AppSession::the_state_stamp() const {
 
 AppState AppSession::state() const {
     const AppStateStamp now = the_state_stamp();
-    if (cache().the_state_still_answers(now))
-        return cache().the_held_state();
+    if (derived_.the_state_still_answers(now))
+        return derived_.the_held_state();
     {
         PhaseTimer timer(Phase::State);
-        cache().hold_the_state(now, make_the_state());
+        derived_.hold_the_state(now, make_the_state());
     }
-    return cache().the_held_state();
+    return derived_.the_held_state();
 }
 
 AppState AppSession::make_the_state() const {

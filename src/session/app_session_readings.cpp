@@ -310,7 +310,7 @@ bool AppSession::reload_with_profile(const std::string &profile, std::string *er
         return false;
     the_project_->note_the_generation_moved();
     phase_totals_reset();
-    cache().assembly.forget_the_batch();
+    derived_.assembly.forget_the_batch();
     //   换档不是一笔编辑：游标不挪，会话仍旧站在它读得到的那个位置上（越界时那一格已经把它收进范围）。
     const int frame = timeline_session().display_frame();
     timeline_session().go_to(static_cast<FrameIndex>(frame >= 0 ? frame : timeline_session().meta().start_frame),

@@ -1,10 +1,17 @@
 #pragma once
 
+#include "core/camera.h"
+#include "core/edit_delta.h"
+#include "core/merkle.h"
 #include "core/physics_stepper.h"
+#include "eval/ik_constraint_graph.h"
 #include "physics/physics_bone_set.h"
+#include "session/app_state.h"
+#include "session/edit_seam.h"
 #include "session/frame_cache.h"
 #include "session/frame_cells.h"
-#include "session/session_cache.h"
+#include "session/row_model.h"
+#include "session/viewport_scene.h"
 #include "session/world_key.h"
 
 #include <array>
@@ -40,8 +47,12 @@ struct WorldLedger {
 
 //   淘汰序就是可重算性序：越容易重算的越先丢。世界与快照排在最后，而"最后"在这里是"预算一格也不动它"——
 //   世界只在它的投影身份变了时由它自己的键换掉。
+//   这一份读数的版本：五类的名字与每一类装的是什么，上一版把画面与装配记成一类（"picture_and_assembly"），
+//   画面搬去宿主之后那一类只剩装配。
+constexpr long long kDerivedLedgerVersion = 2;
+
 enum class DerivedKind : int {
-    picture_and_assembly = 0,
+    assembly = 0,
     row_model_and_digests = 1,
     frames_and_records = 2,
     parsed_graphs = 3,
@@ -68,12 +79,91 @@ struct DerivedLedger {
 //   会话拿的是它的一份 const 引用：会话不拥有它、也不能整份换掉它；里面每一格是缓存这件事由 mutable 说 ——
 //   存储是这一条路上唯一可变的那一处。
 struct DerivedStore {
+    //   一份状态与它是按哪几个号算出来的：戳把它读的每一格都说了出来（见 AppStateStamp），
+    //   于是"这一份还答不答得了"是一次比较，不另立第二个计数器。
+    struct StateSnapshot {
+        AppState value;
+        AppStateStamp stamp;
+        bool holds = false;
+        //   这一份状态算过几次：只有真的重算一格才长，读一次不动。
+        long long changes = 0;
+    };
+    //   一份行模型与它是按哪一份值拼出来的：编辑数据的身份、拼它的是哪一份会话（解析过的资产随会话换），
+    //   以及拼了几次。这四格合起来就是它的键 —— 那把表读的正是它们。
+    struct RowModelSlot {
+        RowModel rows;
+        bool holds = false;
+        Identity edit_version;
+        long long session = 0;
+        //   这一份行模型是第几次拼出来的（命中不换号，真拼一次才换）。
+        long long cursor = 0;
+        //   一次写之后行模型不整份重拼：被写的那一行与它上面那几行自己挪一格，那一格从此就是这一版编辑数据的
+        //   答案。拼不了的情形（不是一次键的写、这一笔会改变站着哪几行）留在旧身份上，下一个读者照旧整份拼一遍。
+        void the_value_moved_to(const Identity &version, const EditDelta &delta) {
+            if (!holds)
+                return;
+            if (a_key_write_moves_the_rows(rows, delta))
+                edit_version = version;
+        }
+    };
+    //   一份模型的产物证据与它是按哪一份值编出来的：编辑数据的身份、编它的是哪一份会话（模型名来自那一次
+    //   会话解析过的资产），一格一对。
+    struct ProductEvidenceSlot {
+        Identity edit_version;
+        long long session = 0;
+        EditProductEvidence evidence;
+        bool holds = false;
+    };
+    //   相机摘要：这一对（宽高比、矩阵）交过的那一枚。矩阵由相机与宽高比唯一决定，摘要又只是矩阵的函数，
+    //   所以这一对就是它的全部输入 —— 换一台相机或换一对像素，这一格自己就不是答案了。
+    struct CameraDigest {
+        bool holds = false;
+        float aspect = 0.0f;
+        CameraViewProjection matrices;
+        std::string value;
+        const std::string *the_one_for(float wanted_aspect, const CameraViewProjection &wanted) const;
+        const std::string &note(float wanted_aspect, const CameraViewProjection &wanted, std::string digest);
+    };
+    //   一份图的文本是值，解析出来的那一张是派生量：键是那份文本的身份，所以一份新的文本
+    //   永远不会读到一张旧图；同一份文本问第二次不解析第二遍。
+    struct ParsedGraphSlot {
+        Identity identity;
+        IkConstraintGraph graph;
+        bool holds = false;
+    };
+    //   一份值的末尾在哪一帧：键是那份值的身份。末尾是派生量，不存进值里，换一份值它就不再是答案。
+    struct EndSlot {
+        Identity identity;
+        FrameIndex frame = 0;
+        bool holds = false;
+        bool answers(const Identity &key) const { return holds && identity == key; }
+        FrameIndex note(const Identity &key, FrameIndex value) {
+            identity = key;
+            frame = value;
+            holds = true;
+            return value;
+        }
+    };
     //   算过的帧，按帧号索引；每一条带着它是在哪个身份下算出来的。
     mutable FrameCache frames;
     //   每一帧上一次真算出来时的记名（身份、姿态水印），按帧号：一条答案与它的键永远在同一处。
     mutable std::map<FrameIndex, TimelineFrameState> records;
-    //   拼好的一切读数：行模型、状态快照、摘要、产物证据、解析过的图、画面与装配。
-    mutable SessionCache readings;
+    //   会话此刻那一份状态：键是它自己那一枚戳。
+    mutable StateSnapshot state;
+    //   拼好的行模型：键是编辑数据的身份与那一份会话。
+    mutable RowModelSlot row_model;
+    //   装配出来的那一份：常驻的缓冲与资产几何。它不是一次问答的答案，而是一份资源：按模型的号（一份工程自己的）
+    //   索引，于是换一份工程时要由换人那一处清掉它。
+    mutable ViewportAssembly assembly;
+    //   每一份模型的产物证据，按下标一格：键是编辑数据的身份、那一份会话与这个下标。
+    mutable std::vector<ProductEvidenceSlot> product_evidence;
+    //   相机摘要那一格：键是相机矩阵与它按的那一对像素。
+    mutable CameraDigest camera_digest;
+    //   解析过的图，按文本的身份各一格。
+    mutable std::vector<ParsedGraphSlot> parsed_graphs;
+    //   两份末尾各一格：镜头轨那一格按镜头轨叶的身份作答，live 那一格按整份编辑数据的身份作答。
+    mutable EndSlot camera_track_end;
+    mutable EndSlot live_end;
     //   世界：一份。
     mutable WorldResource world;
     //   世界那一笔账与这一次查询的诊断读数。
@@ -86,6 +176,18 @@ struct DerivedStore {
     //   帧缓存问了几次、答了几次：这两格跨文档累计，命中率是它们除出来的。
     mutable long long frames_asked = 0;
     mutable long long frames_answered = 0;
+
+    const EditProductEvidence *the_product_evidence_for(std::size_t model, const Identity &edit_version,
+                                                        long long session) const;
+    void note_the_product_evidence(std::size_t model, const Identity &edit_version, long long session,
+                                   EditProductEvidence evidence) const;
+
+    const IkConstraintGraph *the_graph_parsed_for(const Identity &identity) const;
+    void note_the_graph_parsed_for(const Identity &identity, IkConstraintGraph graph) const;
+
+    bool the_state_still_answers(const AppStateStamp &now) const;
+    void hold_the_state(const AppStateStamp &now, AppState snapshot) const;
+    const AppState &the_held_state() const { return state.value; }
 
     //   按预算结算一次：超了就照淘汰序丢到不超为止；世界与快照不参与。
     void settle() const;

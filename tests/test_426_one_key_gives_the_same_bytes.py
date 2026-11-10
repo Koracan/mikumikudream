@@ -13,7 +13,8 @@ render_frame 写下那张图）。相位计数、命中率、重建次数一格�
    那一份值、身份相同）把游标放回同一帧，再问一次。
 二，同一个宿主的第二个脚本再问一次。
 三，派生存储被删掉之后再问：同一个宿主上把它的字节预算压到 1 字节，于是四类可重算的格全归零（世界与
-   快照那一格按存储自己的声明不动），然后问同一把键。
+   快照那一格按存储自己的声明不动；画面不在这本账里 —— 它是宿主手里那一张，预算删不掉它），然后问同一
+   把键。
 四，另一个进程：一个新宿主从头建出同一把键（它的派生存储生来是空的），问一次。
 五，工程的另一个实例：另起两个宿主，各自打开第一趟存下那份工程文件、把游标放到同一帧，各问一次。
 
@@ -59,7 +60,7 @@ KEY_CELLS = ("edit_identity", "frame", "start_frame", "preview")
 VALUE_CELLS = ("edit_data", "batch", "rows", "bones", "picture")
 #   那把键自己的摘要换了是重言式：中间那把键必须至少挪动一项派生量，交旧值才看得见。
 DERIVED_CELLS = ("batch", "rows", "bones", "picture")
-HELD_KINDS = ("picture_and_assembly", "row_model_and_digests", "frames_and_records", "parsed_graphs")
+HELD_KINDS = ("assembly", "row_model_and_digests", "frames_and_records", "parsed_graphs")
 ONE_CALL = "one call, twice"
 SECOND_SCRIPT = "a second script"
 STORE_DROPPED = "the store dropped"

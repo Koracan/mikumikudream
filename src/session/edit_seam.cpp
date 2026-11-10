@@ -144,7 +144,8 @@ namespace {}
 EditProductEvidence TimelineSession::product_evidence_now(std::size_t model) const {
     //   一份产物是这份编辑数据编出来的：它的键就是那份值的身份，逐模型各一格。
     const Identity key = edit_.identity();
-    const EditProductEvidence *held = derived_.readings.the_product_evidence_for(model, key);
+    const long long session = session_sequence();
+    const EditProductEvidence *held = derived_.the_product_evidence_for(model, key, session);
     if (held != nullptr)
         return *held;
     PhaseTimer timer(Phase::MotionEncode);
@@ -158,7 +159,7 @@ EditProductEvidence TimelineSession::product_evidence_now(std::size_t model) con
         evidence.bytes = encoded.size();
         evidence.sha256 = sha256_of_bytes(encoded);
     }
-    derived_.readings.note_the_product_evidence(model, key, evidence);
+    derived_.note_the_product_evidence(model, key, session, evidence);
     return evidence;
 }
 

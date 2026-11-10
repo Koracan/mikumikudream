@@ -93,6 +93,8 @@ class SessionHost {
 
     //   这台宿主是派生存储唯一的主人：它在会话之前出生、在会话之后消失，换一份项目也不换它。
     mmdm::session::DerivedStore derived_;
+    //   手里那一张画面同样归宿主：常驻拍把它交给控件，一次装配往这里落，"交给控件了没有"也在这一格。
+    mmdm::session::AppPictureInHand the_picture_;
     mmdm::session::AppSession session_;
     mmdm::session::FileDialogAnswers answers_;
     std::unique_ptr<HostSessionLender> session_lender_;

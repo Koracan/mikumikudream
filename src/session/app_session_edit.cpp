@@ -249,7 +249,7 @@ AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string
         timeline_session().undo_stack().record(delta);
     }
     //   这一份的号退场了：手里那一批不再有它那一格，它那一池也不再属于谁（号是一份工程自己的，不留着给下一份用）。
-    cache().assembly.forget_the_model(going_number);
+    derived_.assembly.forget_the_model(going_number);
     const std::size_t remaining = timeline_session().models();
     //   接替的规则只有这一句：拿走的就是站着的那一份时，同下标那一份（原来是后一个）接替它，拿走的是最后一份
     //   就由前一个接；拿走的不是站着的那一份时，站着的还是同一个实例，只因排在它前面的空位往前挪一格。
