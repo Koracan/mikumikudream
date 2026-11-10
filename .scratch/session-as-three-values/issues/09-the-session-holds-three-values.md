@@ -35,3 +35,12 @@
 - 读数：fast **1489**、self-test **398**，与基线一致（净 0，删掉的两行属于编译清单、不是用例）。
 - 仍未达成：会话的成员是 13 格而不是三份值；`TimelineSession::take_the_edit` 仍把 delta 记进撤销栈（票 10）。余下 13 格按上面的去处表走 07/11/14。
 
+## 落地点那一层（实测）
+
+`AppSession::take_the_edit` 只是一个立面：它转交给当时那一份文档，再替行模型记一笔。落地点从来不是它，是文档自己的两个入口。于是：
+
+- `AppSession` 不再实现 `mmdm::LandTheEdit`，`take_the_edit` 声明与定义删除（函数声明 **183 → 182**）。
+- `SessionHost::the_landing_pad()` 与 `HostSessionLender::the_landing_pad()` 交出去的是 `session_.timeline_session()`；`SessionHost::call` 也走这一处；`app_session_keys` 那两条直接落地的路改成 `land(timeline_session())`；`test_405` 的探针同理。
+- 行模型那一笔进了 `TimelineSession::take_the_edit`：知识仍在存储里（`RowModelSlot::the_value_moved_to`），落地点只按顺序喊它一声。
+- 落地点是「这一次调用开始时那一份文档」：换文档的那条调用不交编辑数据（交编辑数据的几条都够不到会话），所以没有一条路会在换人之后落地。这条今天没人用判据守着，靠调用面：写编辑数据的算子收的只有值，换文档的算子只交答案。
+
