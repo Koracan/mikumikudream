@@ -1,9 +1,12 @@
 #pragma once
 
+#include "core/digest_sources.h"
 #include "core/edit_data.h"
 #include "core/edit_delta.h"
+#include "core/edit_payloads.h"
 #include "core/model_asset.h"
 #include "core/pose_set.h"
+#include "core/viewport_site.h"
 
 #include <cstddef>
 #include <string>
@@ -11,73 +14,14 @@
 
 namespace mmdm {
 
-enum class BoneKeyEditKind { Set, Delete };
-
-struct BoneKeyEdit {
-    std::size_t model = 0;
-    std::string bone;
-    FrameIndex frame = 0;
-    bool has_translation = false;
-    Vec3 translation;
-    bool has_rotation = false;
-    Vec4 rotation; // 四元数 (x,y,z,w) 与 VMD 文件同序：原样写入，不静默归一化。
-};
-
-// 一个形态键的一笔：这一次写下去的是哪一个形态、哪一帧，以及这一帧原来有没有键、值是多少。
-struct MorphKeyEdit {
-    std::size_t model = 0;
-    std::string morph;
-    FrameIndex frame = 0;
-    float weight = 0.0f;
-};
-
-struct BoneKeyRestore {
-    std::size_t model = 0;
-    std::string bone;
-    FrameIndex frame = 0;
-    bool record_present = false;
-    BoneKeyframe record;
-    bool drop_track_if_empty = false;
-};
-
-struct MorphKeyRestore {
-    std::size_t model = 0;
-    std::string morph;
-    FrameIndex frame = 0;
-    bool record_present = false;
-    MorphKeyframe record;
-    bool drop_track_if_empty = false;
-};
-
 struct IkConstraintGraph;
 namespace session {
 struct GizmoGesture;
 class View;
 }
 
-struct DigestSources {
-    virtual ~DigestSources() = default;
-    virtual int current_frame() const = 0;
-    virtual int start_frame() const = 0;
-    virtual std::string preview() const = 0;
-    virtual bool edit_data(std::string *hex, std::string *problem) = 0;
-    virtual bool viewport_batch(std::string *hex, std::string *problem) = 0;
-    virtual bool one_frame(int frame, std::string *hex, std::string *problem) = 0;
-};
-
 struct OperatorResult;
 struct OperatorScopeReport;
-
-//  这一次调用的现场：画它的那块画布有多大。它不是会话的一格 —— 同一份会话可以被两个不同尺寸问，
-//  两次调用各答各的。
-struct ViewportSite {
-    int width = 0;
-    int height = 0;
-
-    bool known() const { return width > 0 && height > 0; }
-    //  没有像素时它是 0（谁也没有交像素），不是一个默认比例：0 由读者点名拒绝。
-    float aspect() const { return known() ? static_cast<float>(width) / static_cast<float>(height) : 0.0f; }
-};
 
 //  会话在算子层的那一面：一次调用做了什么，由算子告诉会话。借条从会话借出来，于是它手上这一格一定在，
 //  谁也不必问"有没有会话"。

@@ -1,6 +1,5 @@
 #pragma once
 
-#include "operators/interaction_context.h"
 #include "core/edit_data.h"
 #include "core/edit_delta.h"
 

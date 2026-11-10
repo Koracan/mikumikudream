@@ -1,8 +1,8 @@
 #pragma once
 
+#include "core/edit_payloads.h"
 #include "core/model_asset.h"
 #include "session/gizmo.h"
-#include "operators/interaction_context.h"
 
 #include <cstddef>
 #include <string>
