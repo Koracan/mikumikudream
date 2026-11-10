@@ -13,7 +13,6 @@
 #include "operators/interface_layer_operators.h"
 #include "operators/operator_list.h"
 #include "render/operator_list.h"
-#include "operators/session_operator_list.h"
 
 namespace mmdm {
 namespace {
@@ -72,8 +71,10 @@ std::vector<std::string> install_the_lists_once() {
 
 const std::vector<OperatorModule> &operator_modules() {
     static const std::vector<OperatorModule> table = {
-        {"edit", edit_operators},     {"fixtures", fixtures_operators},        {"interface", interface_layer_operators},
-        {"render", render_operators}, {"session", session::session_operators},
+        {"fixtures", fixtures_operators},
+        {"interface", interface_layer_operators},
+        {"operators", operator_implementations},
+        {"render", render_operators},
     };
     return table;
 }
