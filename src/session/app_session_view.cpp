@@ -91,78 +91,58 @@ AppPictureVersion AppSession::the_picture_version(float aspect) const {
     return version;
 }
 
-bool AppSession::the_picture_is_the_one_in_hand(ViewportSite site) const {
-    if (!cache().view.ok || !the_picture_version_is_held_)
+bool AppSession::the_picture_is_the_session_version(ViewportSite site) const {
+    const AppPictureInHand &held = cache().picture;
+    if (!held.view.ok)
         return false;
     //   这一问答的是"照此刻这一对像素装出来的那一张，是不是手里这一张"：换了一对像素就不是同一张（相机矩阵按
     //   那一对装），所以它读的是这一次调用带进来的那一对，不是手里那一张自己记着的那一对。
-    const float aspect = (site.width > 0 && site.height > 0)
-                             ? static_cast<float>(site.width) / static_cast<float>(site.height)
-                             : cache().view.scene.aspect;
-    return the_picture_version(aspect).the_same_version(picture_version_);
+    const float aspect = site.known() ? site.aspect() : held.view.scene.aspect;
+    return the_picture_version(aspect).the_same_version(held.version);
 }
 
-const AppViewport &AppSession::assemble_the_scene(ViewportSite site, WorldStartPoint world_start) const {
-    AppViewport &held = cache().view;
-    held = AppViewport();
-    held.width = site.width;
-    held.height = site.height;
-    OperatorDoor::instance().note_the_one_of_this_call_is_taken();
+bool AppSession::the_picture_is_the_one_in_hand(ViewportSite site) const {
+    return cache().picture.the_widget_has_it && the_picture_is_the_session_version(site);
+}
+
+const AppViewport &AppSession::assemble_the_view(ViewportSite site, WorldStartPoint world_start,
+                                                 TheWidgetGetsIt handed) const {
+    AppPictureInHand &held = cache().picture;
+    held.view = AppViewport();
+    held.version = AppPictureVersion();
+    held.the_widget_has_it = handed == TheWidgetGetsIt::Yes;
+    held.view.width = site.width;
+    held.view.height = site.height;
     //   0 份模型仍然要出一帧：空场景画的是"什么都没有"，而这一帧是真的（帧号、相机、身份都在），
     //   所以这里不早退成"没有画面"。
-    held.attempted = true;
-    held.frame = timeline_session().display_frame();
+    held.view.attempted = true;
+    held.view.frame = timeline_session().display_frame();
     if (!site.known()) {
-        held.problem = "the real widget pixels of the viewport did not come with this call (now " +
-                       std::to_string(site.width) + "x" + std::to_string(site.height) +
-                       "): assembly wants a pair of pixels for the frame it builds - the pair rides the ticket"
-                       " of the call (the window hands the widget's own pair; a host with no widget of its own"
-                       " hands in the canvas it assembles for), and 0x0 is how a caller says it has none.";
-        return cache().view;
+        held.view.problem = "the real widget pixels of the viewport did not come with this call (now " +
+                            std::to_string(site.width) + "x" + std::to_string(site.height) +
+                            "): assembly wants a pair of pixels for the frame it builds - the pair rides the ticket"
+                            " of the call (the window hands the widget's own pair; a host with no widget of its own"
+                            " hands in the canvas it assembles for), and 0x0 is how a caller says it has none.";
+        return held.view;
     }
     SessionSceneRequest request = the_picture_request();
     request.width = site.width;
     request.height = site.height;
     request.world_start = world_start;
-    held.scene = assemble_viewport_scene(request, timeline_session(), &cache().assembly);
-    if (!held.scene.ok) {
-        held.problem = held.scene.error;
-        return cache().view;
+    held.view.scene = assemble_viewport_scene(request, timeline_session(), &cache().assembly);
+    if (!held.view.scene.ok) {
+        held.view.problem = held.view.scene.error;
+        return held.view;
     }
-    held.ok = true;
-    return cache().view;
-}
-
-void AppSession::note_the_picture_is_in_hand() {
-    //   这一张就要交给控件了：常驻拍下一次问"手里这一张还是不是会话此刻那一张"读的就是它。装配本身
-    //   （一条读数为了它的答案装的那一张）还没有人收到，那一张不算在手里。
-    if (!cache().view.ok)
-        return;
-    picture_version_ = the_picture_version(cache().view.scene.aspect);
-    the_picture_version_is_held_ = true;
-}
-
-const AppViewport &AppSession::assemble_the_view(ViewportSite site) {
-    assemble_the_scene(site, timeline_session().the_start_point_of_the_preview());
-    note_the_picture_is_in_hand();
-    return cache().view;
-}
-
-const AppViewport &AppSession::the_view_of_this_call(ViewportSite site, WorldStartPoint world_start) const {
-    //   这一份被一个预算丢掉之后，"这一次的那一张已经取走"不再是"手上还有一张"：没有那张画，
-    //   同一段里再问一次就照同一份输入重装一份（字节不变），而不是把一格空答案交出去。
-    if (OperatorDoor::instance().the_one_of_this_call_is_taken() && cache().view.ok)
-        return cache().view;
-    //   一条读数为了它的答案装的那一张不是控件手里那一张：它不改那一格记账 —— 改了，下一拍的闸就判
-    //   "手里已经是这一版"而整拍跳过交接，画面永远停在读数装的这一张之前。
-    return assemble_the_scene(site, world_start);
+    held.view.ok = true;
+    held.version = the_picture_version(held.view.scene.aspect);
+    return held.view;
 }
 
 AppAppearance AppSession::appearance(ViewportSite site) {
     AppAppearance reading;
-    //  只答手里那一张：最近一次装配/交接的那一份，一格都不重新装配。为答案现场装一张，会话记着的"手里那一张"
-    //  就换成了控件没收到的那一张，下一拍闸判"就是手里这张"，整拍跳过 —— 画面因此晚一拍。
-    const AppViewport &assembly = cache().view;
+    //  只答手里那一张：最近一次装配落进那一格的那一份，一格都不重新装配。
+    const AppViewport &assembly = cache().picture.view;
     //   装配试过没有、它按哪一对像素装的、站哪一帧：这几格是装配自己记下的，答"手里这一张是哪一张"时
     //   它们比"有没有一张"先到 —— 装配失败的那一拍也要说清它试过。
     reading.attempted = assembly.attempted;
@@ -180,7 +160,7 @@ AppAppearance AppSession::appearance(ViewportSite site) {
     reading.ok = true;
     //  这一张是照哪一版装的：帧号就是上面那一格，相机摘要与"是不是会话此刻那一版"在这里说清。
     reading.camera_matrix_sha256 = assembly.scene.camera_matrix_sha256;
-    reading.is_the_session_version = the_picture_is_the_one_in_hand(site);
+    reading.is_the_session_version = the_picture_is_the_session_version(site);
     reading.identity = assembly.scene.identity;
     reading.batch_sha256 = viewport_scene_digest(assembly.scene);
     reading.skins = assembly.scene.skin_count;
@@ -219,7 +199,7 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, ViewportSite s
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "appearance: the picture in hand (the one the last assembly this session handed over; this"
+    outcome.message = "appearance: the picture in hand (the one the last assembly this session produced; this"
                       " reading assembles nothing): frame " +
                       std::to_string(found.frame) + ", " + std::to_string(found.vertices) + " vertices + " +
                       std::to_string(found.indices) + " indices, identity " + found.identity + ", batch_sha256 " +

@@ -103,7 +103,8 @@ std::size_t bytes_of(const SessionCache::ParsedGraphSlot &slot) { return slot.ho
 long long DerivedStore::held_of(DerivedKind kind) const {
     switch (kind) {
     case DerivedKind::picture_and_assembly:
-        return static_cast<long long>(readings.view.problem.size() + viewport_scene_bytes(readings.view.scene) +
+        return static_cast<long long>(readings.picture.view.problem.size() +
+                                      viewport_scene_bytes(readings.picture.view.scene) +
                                       readings.assembly.resident_bytes());
     case DerivedKind::row_model_and_digests: {
         long long total = 0;
@@ -186,7 +187,7 @@ long long DerivedStore::evict_one(DerivedKind kind) const {
     switch (kind) {
     case DerivedKind::picture_and_assembly: {
         const long long before = held_of(kind);
-        readings.view = AppViewport{};
+        readings.picture = AppPictureInHand{};
         readings.assembly = ViewportAssembly{};
         return before - held_of(kind);
     }

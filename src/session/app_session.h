@@ -451,21 +451,9 @@ struct HostFacts {
     AskAPerson ask_a_path;
 };
 
-//   一张画面的版本：装配这一次会拿到的那一份请求（帧与叠加层那几格），加上它要的姿势、世界与编辑数据，
-//   以及它被看着时的那一份相机。每一格都是它那个主人已有的号 —— 帧在会话的游标上，姿态号与步数在求值器
-//   与物理世界上，编辑版本在编辑数据上，相机摘要是相机那一处算的 —— 所以"这一张会不会变"不另记一格计数器，
-//   这里只是把它们一起读一遍。宽高比不在里面：它属于交画面那一半（见 the_viewport_pixels_moved）。
-struct AppPictureVersion {
-    //   这一张图是照着哪一份视图画的：视图的画面投影（游标、选择、候选、附着、编辑器相机与显示开关），
-    //   不是抄下来的几格。
-    Identity view;
-    long long pose = 0;
-    long long world_steps = 0;
-    //   这一张图是哪一份编辑数据画出来的：那份值的身份。
-    Identity edit;
-    std::string camera;
-    bool the_same_version(const AppPictureVersion &other) const;
-};
+//   这一次装配出来的那一张有没有交给控件：交出去的那一张才是控件手里那一张（常驻拍那个闸按它答），
+//   为一条答案装的那一张不是 —— 控件一个字节都没收到它。
+enum class TheWidgetGetsIt { Yes, No };
 
 class AppSession : public mmdm::Session {
   public:
@@ -554,10 +542,7 @@ class AppSession : public mmdm::Session {
     bool set_the_derived_store_budget(long long bytes, std::string *problem);
     //   实时预览那一拍照推世界：这一句就是那份预览门，推不推世界只有这一个答案（装配不装配与它无关）。
     bool the_world_goes_on_one_beat();
-    //   这一张画面的版本（读的是各自主人已有的号，不装配）：常驻拍靠它答"这一拍要不要装配"。
-    AppPictureVersion the_picture_version(float aspect) const;
-    //   上一拍装配出来的那一张，还是这一拍会装配出来的那一张（按这一次调用带进来的那一对像素问）。
-    bool the_picture_is_the_one_in_hand(ViewportSite site) const;
+
     //   播放这一格：开播 / 停播由播放那条算子写，走到末帧由走一拍的那一处写 —— 写它的只有这一个函数。
     //   落笔与起手势都读它（播放中那两件事各有一条点名拒绝）。
     bool playing() const { return the_project_->playing(); }
@@ -587,15 +572,17 @@ class AppSession : public mmdm::Session {
     AppCameraFraming camera_framing() const;
     //   相机图形在这一对像素上的读数（画不画、选中没有、注视点的像素、圆点多大）。
     AppCameraGizmo camera_gizmo(const GizmoGesture &gesture, ViewportSite site) const;
-    //   现在这一张画面：装配一次、留在会话里，并且记成"手里这一张" —— 这一条是交接那一路（常驻拍那一拍与
-    //   手给的"要这一帧的画面"），它交出去的就是刚装出来的那一张。像素那一对随调用来（它不住在会话上）。
-    const AppViewport &assemble_the_view(ViewportSite site);
-    //   这一次调用的那一张画面：一次调用只装一次，装过之后谁来问都是同一张，于是"一次调用恰好一幅"是结构。
-    //   它为答案装配，控件没有收到这一张，所以它不动"手里这一张"那一格记账。world_start 是这一条读数要世界按
-    //   哪一套走到那一帧：寻常读数是会话此刻预览的那一套，渲染帧永远是 StartFrame。
-    const AppViewport &the_view_of_this_call(ViewportSite site, session::WorldStartPoint world_start) const;
-    //   会话此刻手里那一张画面（探针与答案的那几格读它，装不装由上面两条决定）。
-    const AppViewport &the_view() const { return cache().view; }
+    //   画面：装配一次，装出来的那一张连同它的版本落进"手里这一张"那一格，然后交回去 —— 这是装配与那一格
+    //   唯一的一处。world_start 是这一次要世界按哪一套走到那一帧（寻常是会话此刻预览的那一套，渲染帧永远是
+    //   StartFrame）；handed 说这一张有没有交给控件：交出去的那一张才是"控件手里那一张"，为答案装的那一张不是。
+    const AppViewport &assemble_the_view(ViewportSite site, session::WorldStartPoint world_start,
+                                         TheWidgetGetsIt handed) const;
+    //   这一张还是不是会话此刻那一版（appearance 那一句说的就是它）。
+    bool the_picture_is_the_session_version(ViewportSite site) const;
+    //   控件手里那一张还是不是会话此刻那一版：常驻拍那个闸按它答"这一拍要不要装配"。
+    bool the_picture_is_the_one_in_hand(ViewportSite site) const;
+    //   手里那一张画面（交画面那几格读数读它）。
+    const AppViewport &the_picture_in_hand() const { return cache().picture.view; }
 
     //   资产几何按资产身份各留一份：这一批指向的每一份都在批次自己的实例里（AppAppearance::geometries）。
     std::size_t asset_geometry_slots() const { return cache().assembly.assets.slot_count(); }
@@ -622,10 +609,8 @@ class AppSession : public mmdm::Session {
 
   private:
     friend struct SessionRows;
-    //   装配那一格：把这一对像素照着会话此刻那一版装进手里那一格。它不问这一张有没有人收到 —— 记账在交接那一处。
-    const AppViewport &assemble_the_scene(ViewportSite site, session::WorldStartPoint world_start) const;
-    //   "手里那一张"的记账：这一张就要交给控件了，版本在交接这一刻记（读数为了答案装的那一张不算）。
-    void note_the_picture_is_in_hand();
+    //   这一张画面的版本（读的是各自主人已有的号，不装配）：交画面那一刻记进手里那一格，闸按它答。
+    AppPictureVersion the_picture_version(float aspect) const;
     //   换人：新层已经建好才走到这里。旧层留到新层与机器层那几格都落定之后才析构。
     void swap_the_project(std::unique_ptr<ProjectLayer> next);
     //   层里那几格只有一个读者：拾取会话写控制器值时借的那一份会话，是机器层的。
@@ -829,9 +814,6 @@ class AppSession : public mmdm::Session {
     mutable std::vector<std::shared_ptr<AppExportJob>> export_jobs_;
     mutable bool export_hold_taken_ = false;
     std::string last_error_;
-    //   手里那一张画面是按哪一版装配出来的（装配那一处写它，常驻拍那一处读它）。
-    AppPictureVersion picture_version_;
-    bool the_picture_version_is_held_ = false;
     //   那一格是不是还站着、站着时把哪一份交出去：两处读者（表与它的版号）都走这一处，所以键只比一遍。
     const SessionCache::RowModelSlot *the_row_model_slot() const;
     //   一次键的写只挪行模型里被写的那一行与它上面那几行；挪不了的那几笔把这格留在旧身份上。

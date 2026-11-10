@@ -558,8 +558,6 @@ bool OperatorDoor::stop_listening(OperatorCallListener &listener) {
     return true;
 }
 
-void OperatorDoor::note_the_one_of_this_call_is_taken() { the_one_is_taken_ = true; }
-
 OperatorDoor::ScriptAccess::ScriptAccess(SessionLender &lender) {
     OperatorDoor::instance().lenders_.push_back(&lender);
 }
@@ -599,7 +597,6 @@ void OperatorDoor::open_the_scope(const std::string &surface, bool it_is_a_call)
     if (depth_ > 1)
         return;
     ++the_scope_number_;
-    the_one_is_taken_ = false;
     the_depth_of_the_scope_ = depth_;
     the_scope_ = OperatorScopeReport{};
     the_scope_.it_was_one_call = it_is_a_call;

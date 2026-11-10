@@ -295,8 +295,8 @@
 | `src/session/timeline.h:970 the_load_is_finished_`、`src/session/timeline.cpp:587 finish_the_load`、`:571 check_the_injected_frames` | 一格闩加两个检查函数：装载完成由调用者说，注入帧的边界在这里对账 | 删除：装载完成是那几条门的事实，没有一格拉住它 | 10 |
 | `src/session/timeline.h:948 inject_world_input_mode_`、`:949 inject_world_input_frame_`、`:950 injected_world_input_` 与 `src/session/timeline_world.cpp:112 apply_world_input_injection` | 从两个环境变量改一次世界输入（重力或 profile 名字），让导出策略看见不同的水印 | 删除：世界输入只从编辑数据与物理档来，模拟外部世界那一条路没有替代 | 10 |
 | `src/session/app_session_view.cpp:106 hand_the_batch_in`、`src/session/app_session.h:841 handed_batch_`、`:842 has_handed_batch_` | 外面装配好的一批交进会话，会话把它当成"手里这一张"再交出去 | 删除：画面不再从会话交给窗口 | 10 |
-| `src/session/app_session_view.cpp:95 the_picture_is_the_one_in_hand`、`src/session/app_session.h:847 picture_version_`、`:848 the_picture_version_is_held_` | 一格画面版本加一个布尔，答"手里这一张还是不是会话此刻那一张" | 删除：窗口每拍问一次、拿回一份姿态，没有"手里这一张"要记账 | 10 |
-| `src/session/app_session_view.cpp:159 assemble_the_view`、`:165 the_view_of_this_call`、`src/session/app_session.h:600 the_view` | 三条交画面的门，其中一条还改"手里这一张"的记账 | 删除：窗口从一次查询拿一份姿态，自己装配、自己画 | 10 |
+| `src/session/app_session_view.cpp:95 the_picture_is_the_one_in_hand`、`src/session/app_session.h:847 picture_version_`、`:848 the_picture_version_is_held_` | 一格画面版本加一个布尔，答"手里这一张还是不是会话此刻那一张" | 保留，但收进一格（票 22）：`SessionCache::AppPictureInHand` = 画面 + 它的版本 + 它有没有交到控件手里；`picture_version_` 与 `the_picture_version_is_held_` 两格删掉。判据要它（test_62 那一臂：一条读数为答案装配之后，控件手里仍是上一批，点名的那一条 beat_viewport 必须换批） | 10 |
+| `src/session/app_session_view.cpp:159 assemble_the_view`、`:165 the_view_of_this_call`、`src/session/app_session.h:600 the_view` | 三条交画面的门，其中一条还改"手里这一张"的记账 | 收成一条（票 22）：`assemble_the_view(site, world_start, TheWidgetGetsIt)` 是唯一的装配与唯一写那一格的地方；`the_view_of_this_call` 与它靠的口上"这一次已经取走"那一格删掉，`the_view` 改名 `the_picture_in_hand`（那一格的读者，不是第四条门） | 10 |
 
 本批 10 行。
 
@@ -320,7 +320,7 @@
 
 #### `src/session/app_session_view.cpp`
 
-- `assemble_the_scene` — 04
+- `assemble_the_view`（并进原 `assemble_the_scene`）— 04 / 10
 - `the_picture_version` — 04
 - `the_picture_request` — 04
 - `AppSession::resident_world_beat` — 08
@@ -328,12 +328,12 @@
 - `hand_the_batch_in` — 10
 - `handed_batch_` — 10
 - `has_handed_batch_` — 10
-- `the_picture_is_the_one_in_hand` — 10
+- `the_picture_is_the_one_in_hand` — 10（留）
 - `picture_version_` — 10
 - `the_picture_version_is_held_` — 10
-- `assemble_the_view` — 10
+- `assemble_the_view` — 10（留，收成唯一一条门）
 - `the_view_of_this_call` — 10
-- `the_view` — 10
+- `the_view` — 10（改名 `the_picture_in_hand`）
 
 #### `src/session/app_session.cpp`
 
