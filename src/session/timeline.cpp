@@ -1008,7 +1008,6 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
     cache_hits_ = 0;
     cache_misses_ = 0;
     derived_.world_ledger = WorldLedger{};
-    edit_records_written_ = 0;
     derived_.frames.clear();
     derived_.records.clear();
     //   旧的求值器连同它的候选姿态一起走了，手势本身还在（它属于那一条拖动，不属于某一个 profile）。

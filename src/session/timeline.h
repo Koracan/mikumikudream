@@ -239,16 +239,6 @@ struct TimelineRequestStep {
     FrameIndex last = 0;
 };
 
-//   The one edit a headless run can be asked for: the frame it stands on when the key is written, the frame the key
-//   lands on, the bone it names and how far that key moves the bone.
-struct TimelineEditKey {
-    bool present = false;
-    FrameIndex at = 0;
-    FrameIndex frame = 0;
-    std::string bone;
-    Vec3 translation;
-};
-
 struct TimelineRequest {
     int start_frame = 0;
     int end_frame = -1;
@@ -273,8 +263,6 @@ struct TimelineRequest {
     std::string project_graph_out;
 
     std::string time_base = kTimeBaseInteger;
-    //   The edit this run was asked for: absent means this run edits nothing.
-    TimelineEditKey edit_key;
     //   这一趟点名要哪几帧的内容摘要（空 = 一份也不算）。
     std::vector<FrameIndex> digest_frames;
 
@@ -690,7 +678,6 @@ class TimelineSession : public mmdm::Session {
     std::vector<long long> cache_hits_by_model(std::vector<std::string> *log = nullptr) const;
     std::vector<long long> cache_invalidations_by_model(std::vector<std::string> *log = nullptr) const;
     long long rewinds() const { return derived_.world_ledger.rebuilds; }
-    long long edit_records_written() const { return edit_records_written_; }
     const std::string &last_error() const { return last_error_; }
     const std::vector<std::string> &log() const { return log_; }
     //   这一份会话的姿态表：求值发布的那一份就住在这里。
@@ -743,11 +730,6 @@ class TimelineSession : public mmdm::Session {
     //   没有（两份模型各自的图之间没有第二处账）。
     UndoOutcome undo(std::size_t model);
     UndoOutcome redo(std::size_t model);
-
-    //   The one edit a headless run can be asked for: one key, written through the same write-back seam the window
-    //   writes through, on the first model whose skeleton has that bone. False = nothing was written (problem says
-    //   why), and the session is left as it was.
-    bool write_the_asked_edit(const TimelineEditKey &key, std::string *problem);
 
     FrameIndex motion_end(std::size_t model) const {
         const MotionValue *motion = edit_.motion_of(model);
@@ -922,7 +904,6 @@ class TimelineSession : public mmdm::Session {
     long long evaluations_ = 0;
     long long cache_hits_ = 0;
     long long cache_misses_ = 0;
-    long long edit_records_written_ = 0;
     std::string last_error_;
     //   The identity the resident state of the evaluator was made with: the fast path is legal only while that is
     //   still the identity of the edit data (and, one model at a time, of that model's own value).

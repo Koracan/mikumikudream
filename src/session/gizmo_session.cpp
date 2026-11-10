@@ -189,35 +189,6 @@ bool parse_pixel(const std::string &text, float *x, float *y, std::string *error
     return true;
 }
 
-bool parse_vec3_text(const std::string &text, Vec3 *out, std::string *error) {
-    const std::vector<std::string> parts = split(text, ',');
-    if (parts.size() != 3) {
-        *error = "'" + text + "' is not three decimal numbers (syntax: x,y,z)";
-        return false;
-    }
-    if (!parse_float_text(parts[0], &out->x) || !parse_float_text(parts[1], &out->y) ||
-        !parse_float_text(parts[2], &out->z)) {
-        *error = "'" + text + "' has one value that is not a decimal number (syntax: x,y,z)";
-        return false;
-    }
-    return true;
-}
-
-bool parse_quat_text(const std::string &text, Quat *out, std::string *error) {
-    const std::vector<std::string> parts = split(text, ',');
-    if (parts.size() != 4) {
-        *error = "'" + text +
-                 "' is not four decimal numbers (syntax: x,y,z,w - a quaternion, in the same order as in a VMD file)";
-        return false;
-    }
-    if (!parse_float_text(parts[0], &out->x) || !parse_float_text(parts[1], &out->y) ||
-        !parse_float_text(parts[2], &out->z) || !parse_float_text(parts[3], &out->w)) {
-        *error = "'" + text + "' has one value that is not a decimal number (syntax: x,y,z,w)";
-        return false;
-    }
-    return true;
-}
-
 std::string vec3_values_to_text(const Vec3 &value) {
     return float_text(value.x) + ", " + float_text(value.y) + ", " + float_text(value.z);
 }
@@ -402,48 +373,6 @@ bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error) {
         }
         return true;
     }
-    if (parts[0] == "setkey") {
-        if (parts.size() != 5) {
-            *error =
-                "the syntax of setkey is setkey:<bone name>:<frame>:<tx,ty,tz>:<rx,ry,rz,rw> (split on ':' into 5 parts, got " +
-                std::to_string(parts.size()) +
-                " parts; a bone name may not contain a ':'; the quaternion is in the same order as in a VMD file)";
-            return false;
-        }
-        op->kind = GizmoOp::Kind::SetKey;
-        if (parts[1].empty()) {
-            *error = "the bone name of setkey is empty";
-            return false;
-        }
-        op->edit_bone = parts[1];
-        if (!parse_int_text(parts[2], &op->edit_frame) || op->edit_frame < 0) {
-            *error = "the frame number of setkey '" + parts[2] + "' is not a non-negative decimal integer";
-            return false;
-        }
-        if (!parse_vec3_text(parts[3], &op->edit_transform.translate, error))
-            return false;
-        if (!parse_quat_text(parts[4], &op->edit_transform.rotate, error))
-            return false;
-        return true;
-    }
-    if (parts[0] == "delkey") {
-        if (parts.size() != 3) {
-            *error = "the syntax of delkey is delkey:<bone name>:<frame> (split on ':' into 3 parts, got " +
-                     std::to_string(parts.size()) + " parts)";
-            return false;
-        }
-        op->kind = GizmoOp::Kind::DeleteKey;
-        if (parts[1].empty()) {
-            *error = "the bone name of delkey is empty";
-            return false;
-        }
-        op->edit_bone = parts[1];
-        if (!parse_int_text(parts[2], &op->edit_frame) || op->edit_frame < 0) {
-            *error = "the frame number of delkey '" + parts[2] + "' is not a non-negative decimal integer";
-            return false;
-        }
-        return true;
-    }
     if (parts[0] == "cancel") {
         if (parts.size() != 1) {
             *error = "cancel takes no argument (got " + std::to_string(parts.size() - 1) +
@@ -473,10 +402,9 @@ bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error) {
         op->kind = (parts[0] == "undo") ? GizmoOp::Kind::Undo : GizmoOp::Kind::Redo;
         return true;
     }
-    *error =
-        "the op '" + parts[0] +
-        "' is not recognised (only pick / select / drag / hit / grab / scrub / setkey / delkey / keypose / cancel /"
-        " controllers / undo / redo)";
+    *error = "the op '" + parts[0] +
+             "' is not recognised (only pick / select / drag / hit / grab / scrub / keypose / cancel / controllers /"
+             " undo / redo)";
     return false;
 }
 

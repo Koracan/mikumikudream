@@ -216,46 +216,6 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
     return outcome;
 }
 
-EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore &restore,
-                                  const CarrierVerdict *carrier) {
-    EditOutcome outcome;
-    outcome.attempted = true;
-    outcome.operator_name = kEditOperatorRestoreName;
-    outcome.carrier_checked = carrier != nullptr && carrier->checked;
-    outcome.carrier_not_reproducible = carrier != nullptr && carrier->not_reproducible();
-    if (carrier != nullptr && carrier->checked) {
-        outcome.carrier_problem = outcome.carrier_not_reproducible ? carrier_not_reproducible_text(*carrier)
-                                                                   : carrier_identical_text(*carrier);
-        outcome.log =
-            log_line(outcome.carrier_not_reproducible ? LogLevel::Warn : LogLevel::Info, outcome.carrier_problem);
-    }
-
-    Params params;
-    params["bone"] = restore.bone;
-    params["frame"] = std::to_string(restore.frame);
-
-    const Identity edit_before = session.edit_identity();
-    WritingContext ctx(session);
-    ctx.read.active_model = restore.model;
-    borrow_session_for_operator(outcome.operator_name, session, ctx);
-    ctx.read.restore = &restore;
-
-    outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
-
-    OperatorResult result;
-    std::string problem;
-    const CallStatus status = OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, &problem);
-    outcome.status = status_text(status, result.ok);
-    outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
-    outcome.log = joined_log(result.log);
-    outcome.ok = (status == CallStatus::Ran && result.ok);
-    const bool ran_operator = outcome.ok;
-    outcome.wrote_edit = ran_operator && session.edit_identity() != edit_before;
-    outcome.changed = outcome.wrote_edit;
-
-    return outcome;
-}
-
 EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRequest &request,
                                      const CarrierVerdict *carrier) {
     EditOutcome outcome;

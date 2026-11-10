@@ -407,48 +407,6 @@ FrameIndex TimelineSession::timeline_end() const {
     return live > start ? live : start;
 }
 
-bool TimelineSession::write_the_asked_edit(const TimelineEditKey &key, std::string *problem) {
-    std::size_t model = edit_.models();
-    for (std::size_t index = 0; index < edit_.models() && model == edit_.models(); ++index) {
-        const ModelAsset *asset = asset_of(index);
-        if (asset != nullptr && asset->skeleton.find(key.bone) >= 0)
-            model = index;
-    }
-    if (model == edit_.models()) {
-        if (problem != nullptr) {
-            *problem = "the bone '" + key.bone + "' this run was asked to write a key on is in none of the " +
-                       std::to_string(edit_.models()) +
-                       " model(s) of this session, so there is no model to write it into; nothing was done";
-        }
-        return false;
-    }
-    EditRequest edit;
-    edit.model = model;
-    edit.kind = EditKind::Set;
-    edit.frame = static_cast<int>(key.frame);
-    edit.bone_name = key.bone;
-    edit.transform.translate = key.translation;
-    edit.has_translation = true;
-    const EditOutcome outcome = apply_edit_request(*this, edit, &carrier_);
-    if (!outcome.ok) {
-        if (problem != nullptr) {
-            *problem = "the key this run was asked to write (bone '" + key.bone + "', frame " +
-                       std::to_string(key.frame) + ") was refused by the write-back seam (operator '" +
-                       outcome.operator_name + "' status=" + outcome.status +
-                       "): " + (outcome.problem.empty() ? std::string("no reason was given") : outcome.problem) +
-                       "; nothing was done";
-        }
-        return false;
-    }
-    edit_records_written_++;
-    const std::string line = "[INFO] timeline: this run was asked for one key and wrote it through the write-back"
-                             " seam (bone '" +
-                             key.bone + "', frame " + std::to_string(key.frame) + ", model " + std::to_string(model) +
-                             "); the edit data moved and every derived quantity of it reads that value";
-    log_.push_back(line);
-    return true;
-}
-
 namespace {
 
 std::size_t count_unknown_members(const ProjectDocument &doc) {
