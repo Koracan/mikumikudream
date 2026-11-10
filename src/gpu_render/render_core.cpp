@@ -111,7 +111,7 @@ struct VSOutput
     float3 view_normal    : TEXCOORD3;
 };
 
-//   eval/math.h 那几个四元数运算的同一份算式：矩阵转四元数（按迹分四支）、单位化、slerp、绕四元数转。
+//   core/math.h 那几个四元数运算的同一份算式：矩阵转四元数（按迹分四支）、单位化、slerp、绕四元数转。
 float4 quat_from_matrix(row_major float4x4 m)
 {
     const float trace = m[0][0] + m[1][1] + m[2][2];

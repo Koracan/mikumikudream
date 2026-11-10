@@ -3,8 +3,8 @@
 #include "core/model_asset.h"
 #include "core/persistent_key_map.h"
 #include "cpu_render/renderer.h"
-#include "eval/camera.h"
-#include "session/editor_camera.h"
+#include "core/camera.h"
+#include "core/editor_camera.h"
 
 #include <string>
 #include <vector>

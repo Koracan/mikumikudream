@@ -5,7 +5,7 @@
 #include "eval/motion_edit.h"
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
-#include "session/editor_camera.h"
+#include "core/editor_camera.h"
 #include "session/app_session.h"
 #include "session/model_usage_cells.h"
 #include "session/row_model.h"

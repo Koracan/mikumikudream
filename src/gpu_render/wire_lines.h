@@ -1,6 +1,6 @@
 #pragma once
 
-#include "eval/math.h"
+#include "core/math.h"
 
 #include <rhi/qrhi.h>
 

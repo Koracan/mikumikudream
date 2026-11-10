@@ -5,7 +5,7 @@
 #include "eval/vmd_draft.h"
 
 #include "eval/ik_pose.h"
-#include "eval/math.h"
+#include "core/math.h"
 #include "eval/motion_sampler.h"
 
 #include <algorithm>

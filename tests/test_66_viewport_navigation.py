@@ -221,7 +221,7 @@ def numbers(text):
 def camera_frame(pixel):
     """[PIXEL-OF] 那一行报的视图矩阵里那三样几何：眼睛、右轴、前向。
 
-    视图矩阵是相机世界变换的刚性逆（src/eval/camera.cpp 的 mat4_inverse_rigid），所以它第 i 行就是那个
+    视图矩阵是相机世界变换的刚性逆（src/core/camera.cpp 的 mat4_inverse_rigid），所以它第 i 行就是那个
     旋转的第 i 列：右轴 = 第一列、前向 = 第三列，眼睛由那三列与平移解出来。判据因此只读产品自己报的
     矩阵，不重算相机。
     """
@@ -300,7 +300,7 @@ class ProbeCase(unittest.TestCase):
         if gesture is not None:
             self.assertEqual(nav["gesture"], gesture,
                              "the gesture of op '%s' is %s (expected %s) — there is exactly one truth table for which key is "
-                             "which gesture (session/editor_camera.h)\n%s" % (step["op"], nav["gesture"], gesture, nav["raw"]))
+                             "which gesture (core/editor_camera.h)\n%s" % (step["op"], nav["gesture"], gesture, nav["raw"]))
         if active is not None:
             self.assertEqual(nav["active"], "1" if active else "0", nav["raw"])
         if source is not None:

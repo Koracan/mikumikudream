@@ -6,7 +6,7 @@
 #include "core/file_ops.h"
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"
-#include "operators/progress.h"
+#include "core/progress.h"
 #include "operators/registry.h"
 #include "report/digest.h"
 #include "session/app_session_internal.h"

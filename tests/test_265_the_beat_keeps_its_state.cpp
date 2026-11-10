@@ -5,7 +5,7 @@
 // 多少东西：求值运行态建了几次、采样器绑了几次、蒙皮路径上写了几个顶点、为它们新建了几个容器、
 // 装配蒙了几次、这一批的身份与字节。
 #include "core/instance_transform.h"
-#include "eval/math.h"
+#include "core/math.h"
 #include "report/digest.h"
 #include "session/phase_ledger.h"
 #include "session/session_state.h"

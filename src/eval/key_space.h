@@ -2,7 +2,7 @@
 
 #pragma once
 
-#include "eval/math.h"
+#include "core/math.h"
 
 namespace mmdm {
 

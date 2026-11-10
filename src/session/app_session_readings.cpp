@@ -14,7 +14,7 @@
 #include "session/content_digest.h"
 #include "session/session_decls.h"
 #include "session/session_state_json.h"
-#include "operators/progress.h"
+#include "core/progress.h"
 #include "operators/registry.h"
 #include "report/digest.h"
 

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/merkle.h"
-#include "eval/camera.h"
+#include "core/camera.h"
 #include "session/app_state.h"
 #include "session/edit_seam.h"
 #include "session/row_model.h"

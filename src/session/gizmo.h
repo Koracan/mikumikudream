@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/model_asset.h"
-#include "eval/math.h"
+#include "core/math.h"
 #include "session/selection.h"
 
 #include <string>

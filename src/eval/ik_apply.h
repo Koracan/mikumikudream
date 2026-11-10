@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/model_asset.h"
-#include "eval/gesture_override.h"
+#include "core/gesture_override.h"
 #include "eval/ik_constraint_graph.h"
 #include "eval/skeleton_evaluator.h"
 

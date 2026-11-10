@@ -1,6 +1,6 @@
 #pragma once
 
-#include "cpu_render/display_options.h"
+#include "core/display_options.h"
 #include "operators/interaction_context.h"
 #include "session/app_export.h"
 #include "session/derived_store.h"

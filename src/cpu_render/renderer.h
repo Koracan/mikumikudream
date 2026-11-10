@@ -1,9 +1,9 @@
 #pragma once
 
-#include "cpu_render/display_options.h"
+#include "core/display_options.h"
 #include "cpu_render/material_segment.h"
 #include "cpu_render/skinning.h"
-#include "eval/math.h"
+#include "core/math.h"
 
 #include <cstddef>
 #include <cstdint>

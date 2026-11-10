@@ -60,7 +60,7 @@ FRAME = 5
 OTHER_FRAME = 11
 #: 那台后台宿主的画布那一对（src/cli/session_host.cpp 的 kCanvasWidth / kCanvasHeight）。
 CANVAS = (1280, 800)
-#: 显示声明那一份背景色（cpu_render/display_options.h；以画面上量得到的为准）。
+#: 显示声明那一份背景色（core/display_options.h；以画面上量得到的为准）。
 BACKGROUND = (63, 63, 63)
 #: 这一条请求**不许动**的会话状态那几格（"会话自己"那一半的其余全部）。
 #: world_frame 不在这张表里，它有自己的那一条：装配会把世界带到**会话站着的那一帧**上（每一次要世界的

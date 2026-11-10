@@ -1,9 +1,9 @@
 #pragma once
 
 #include "core/model_asset.h"
-#include "cpu_render/display_options.h"
-#include "eval/gesture_override.h"
-#include "session/editor_camera.h"
+#include "core/display_options.h"
+#include "core/gesture_override.h"
+#include "core/editor_camera.h"
 #include "core/merkle.h"
 #include "session/session_state.h"
 

@@ -11,7 +11,7 @@
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "session/app_session.h"
-#include "session/editor_camera.h"
+#include "core/editor_camera.h"
 
 #include <QtCore/QString>
 #include <QtGui/QKeyEvent>

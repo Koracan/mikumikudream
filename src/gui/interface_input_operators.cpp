@@ -29,7 +29,7 @@
 #include "operators/registry.h"
 #include "eval/pose_components.h"
 #include "session/app_session.h"
-#include "session/editor_camera.h"
+#include "core/editor_camera.h"
 
 namespace mmdm {
 namespace gui {

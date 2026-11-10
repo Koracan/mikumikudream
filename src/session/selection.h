@@ -1,9 +1,9 @@
 #pragma once
 
 #include "core/model_asset.h"
-#include "eval/camera.h"
-#include "eval/gesture_override.h"
-#include "eval/math.h"
+#include "core/camera.h"
+#include "core/gesture_override.h"
+#include "core/math.h"
 #include "eval/skeleton_evaluator.h"
 #include "session/bone_overlay.h"
 

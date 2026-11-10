@@ -1,8 +1,8 @@
 #pragma once
 
 #include "core/model_asset.h"
-#include "eval/camera.h"
-#include "eval/math.h"
+#include "core/camera.h"
+#include "core/math.h"
 
 #include <cstddef>
 #include <string>

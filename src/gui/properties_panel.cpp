@@ -1,7 +1,7 @@
 #include "gui/properties_panel.h"
 
 #include "eval/camera_components.h"
-#include "eval/math.h"
+#include "core/math.h"
 #include "eval/pose_components.h"
 #include "session/app_session.h"
 #include "gui/i18n.h"

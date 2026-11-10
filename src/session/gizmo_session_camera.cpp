@@ -3,8 +3,8 @@
 #include "session/view_write.h"
 #include "core/env.h"
 
-#include "eval/camera.h"
-#include "eval/math.h"
+#include "core/camera.h"
+#include "core/math.h"
 
 #include <cmath>
 #include <string>
