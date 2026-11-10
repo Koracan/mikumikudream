@@ -1,19 +1,9 @@
 #pragma once
 
 #include "core/merkle.h"
-#include "core/camera.h"
-#include "session/app_state.h"
-#include "session/edit_seam.h"
-#include "session/row_model.h"
-#include "core/edit_delta.h"
-#include "eval/ik_constraint_graph.h"
 #include "session/viewport_scene.h"
 
-#include <cstddef>
-#include <cstring>
 #include <string>
-#include <utility>
-#include <vector>
 
 namespace mmdm {
 namespace session {
@@ -45,18 +35,13 @@ struct AppPictureVersion {
     bool the_same_version(const AppPictureVersion &other) const;
 };
 
-//   会话手里那一张画面：装配交出来的那一张、它自己的版本，以及它有没有交到控件手里。画面与版本同生共死
+//   宿主手里那一张画面：装配交出来的那一张、它自己的版本，以及它有没有交到控件手里。画面与版本同生共死
 //   （view.ok 为假时这一格不是任何一版），"交给控件了没有"是另一件事：为一条答案装的那一张不是控件手里那一张。
+//   它是宿主的事实（常驻拍把它交给控件），不是派生量：一份预算删不掉它，换一份文档才清它。
 struct AppPictureInHand {
     AppViewport view;
     AppPictureVersion version;
     bool the_widget_has_it = false;
-};
-
-//   读数只有这一处：一个会话一格，算子可以借，不许自持。每一格都记得自己是按哪一份值算出来的 ——
-//   键不是"刚才用过没有"，而是那份值自己的身份：值不动，格子照旧答；值一动，格子自己就不是答案了。
-struct SessionCache {
-    AppPictureInHand picture;
 };
 
 }

@@ -25,7 +25,6 @@
 #include "session/derived_store.h"
 #include "session/frame_cache.h"
 #include "session/frame_cells.h"
-#include "session/session_cache.h"
 
 #include <cstddef>
 #include <cstdint>

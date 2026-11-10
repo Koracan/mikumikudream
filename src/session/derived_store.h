@@ -1,10 +1,17 @@
 #pragma once
 
+#include "core/camera.h"
+#include "core/edit_delta.h"
+#include "core/merkle.h"
 #include "core/physics_stepper.h"
+#include "eval/ik_constraint_graph.h"
 #include "physics/physics_bone_set.h"
+#include "session/app_state.h"
+#include "session/edit_seam.h"
 #include "session/frame_cache.h"
 #include "session/frame_cells.h"
-#include "session/session_cache.h"
+#include "session/row_model.h"
+#include "session/viewport_scene.h"
 #include "session/world_key.h"
 
 #include <array>
@@ -40,8 +47,12 @@ struct WorldLedger {
 
 //   淘汰序就是可重算性序：越容易重算的越先丢。世界与快照排在最后，而"最后"在这里是"预算一格也不动它"——
 //   世界只在它的投影身份变了时由它自己的键换掉。
+//   这一份读数的版本：五类的名字与每一类装的是什么，上一版把画面与装配记成一类（"picture_and_assembly"），
+//   画面搬去宿主之后那一类只剩装配。
+constexpr long long kDerivedLedgerVersion = 2;
+
 enum class DerivedKind : int {
-    picture_and_assembly = 0,
+    assembly = 0,
     row_model_and_digests = 1,
     frames_and_records = 2,
     parsed_graphs = 3,
@@ -137,8 +148,6 @@ struct DerivedStore {
     mutable FrameCache frames;
     //   每一帧上一次真算出来时的记名（身份、姿态水印），按帧号：一条答案与它的键永远在同一处。
     mutable std::map<FrameIndex, TimelineFrameState> records;
-    //   拼好的一切读数：行模型、摘要、产物证据、解析过的图、画面与装配。
-    mutable SessionCache readings;
     //   会话此刻那一份状态：键是它自己那一枚戳。
     mutable StateSnapshot state;
     //   拼好的行模型：键是编辑数据的身份与那一份会话。

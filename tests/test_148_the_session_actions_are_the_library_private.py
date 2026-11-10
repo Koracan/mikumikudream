@@ -40,7 +40,8 @@ FAKE_UNIT = os.path.join(TMP, "units", "unit_outside_reaches_every_action.cpp")
 ALLOWED_FACE = (
     ("construction", (
         "mmdm::session::DerivedStore store;",
-        "mmdm::session::AppSession made{store, mmdm::session::HostFacts{}};",
+        "mmdm::session::AppPictureInHand the_picture;",
+        "mmdm::session::AppSession made{store, the_picture, mmdm::session::HostFacts{}};",
         "session_.set_profile(\"witness\");",
         "mmdm::ViewportSite site;",
         "mmdm::session::GizmoGesture gesture;",

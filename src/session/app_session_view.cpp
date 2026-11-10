@@ -92,7 +92,7 @@ AppPictureVersion AppSession::the_picture_version(float aspect) const {
 }
 
 bool AppSession::the_picture_is_the_session_version(ViewportSite site) const {
-    const AppPictureInHand &held = cache().picture;
+    const AppPictureInHand &held = the_picture_;
     if (!held.view.ok)
         return false;
     //   这一问答的是"照此刻这一对像素装出来的那一张，是不是手里这一张"：换了一对像素就不是同一张（相机矩阵按
@@ -102,12 +102,12 @@ bool AppSession::the_picture_is_the_session_version(ViewportSite site) const {
 }
 
 bool AppSession::the_picture_is_the_one_in_hand(ViewportSite site) const {
-    return cache().picture.the_widget_has_it && the_picture_is_the_session_version(site);
+    return the_picture_.the_widget_has_it && the_picture_is_the_session_version(site);
 }
 
 const AppViewport &AppSession::assemble_the_view(ViewportSite site, WorldStartPoint world_start,
                                                  TheWidgetGetsIt handed) const {
-    AppPictureInHand &held = cache().picture;
+    AppPictureInHand &held = the_picture_;
     held.view = AppViewport();
     held.version = AppPictureVersion();
     held.the_widget_has_it = handed == TheWidgetGetsIt::Yes;
@@ -142,7 +142,7 @@ const AppViewport &AppSession::assemble_the_view(ViewportSite site, WorldStartPo
 AppAppearance AppSession::appearance(ViewportSite site) {
     AppAppearance reading;
     //  只答手里那一张：最近一次装配落进那一格的那一份，一格都不重新装配。
-    const AppViewport &assembly = cache().picture.view;
+    const AppViewport &assembly = the_picture_.view;
     //   装配试过没有、它按哪一对像素装的、站哪一帧：这几格是装配自己记下的，答"手里这一张是哪一张"时
     //   它们比"有没有一张"先到 —— 装配失败的那一拍也要说清它试过。
     reading.attempted = assembly.attempted;

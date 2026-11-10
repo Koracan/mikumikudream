@@ -14,8 +14,8 @@ namespace session {
 
 const char *derived_kind_name(DerivedKind kind) {
     switch (kind) {
-    case DerivedKind::picture_and_assembly:
-        return "picture_and_assembly";
+    case DerivedKind::assembly:
+        return "assembly";
     case DerivedKind::row_model_and_digests:
         return "row_model_and_digests";
     case DerivedKind::frames_and_records:
@@ -172,9 +172,8 @@ std::size_t bytes_of(const DerivedStore::ParsedGraphSlot &slot) { return slot.ho
 
 long long DerivedStore::held_of(DerivedKind kind) const {
     switch (kind) {
-    case DerivedKind::picture_and_assembly:
-        return static_cast<long long>(readings.picture.view.problem.size() +
-                                      viewport_scene_bytes(readings.picture.view.scene) + assembly.resident_bytes());
+    case DerivedKind::assembly:
+        return static_cast<long long>(assembly.resident_bytes());
     case DerivedKind::row_model_and_digests: {
         long long total = 0;
         if (row_model.holds) {
@@ -254,9 +253,8 @@ long long drop_one_parsed_graph(std::vector<DerivedStore::ParsedGraphSlot> &slot
 
 long long DerivedStore::evict_one(DerivedKind kind) const {
     switch (kind) {
-    case DerivedKind::picture_and_assembly: {
+    case DerivedKind::assembly: {
         const long long before = held_of(kind);
-        readings.picture = AppPictureInHand{};
         assembly = ViewportAssembly{};
         return before - held_of(kind);
     }
@@ -317,7 +315,7 @@ std::string DerivedStore::ledger_json() const {
         parsed_graphs_held += slot.holds ? 1 : 0;
     const double hit_rate =
         frames_asked > 0 ? static_cast<double>(frames_answered) / static_cast<double>(frames_asked) : 0.0;
-    return "{\"budget_bytes\":" + json::integer(budget_bytes) +
+    return "{\"version\":" + json::integer(kDerivedLedgerVersion) + ",\"budget_bytes\":" + json::integer(budget_bytes) +
            ",\"held_bytes\":" + json::integer(ledger.held_total()) + ",\"held\":{" + held + "},\"evicted\":{" +
            evicted + "},\"frames_held\":" + json::integer(static_cast<long long>(frames.size())) +
            ",\"records_held\":" + json::integer(static_cast<long long>(records.size())) +

@@ -437,7 +437,8 @@ const PanelToggle *find_panel_toggle(const std::string &name) {
     return nullptr;
 }
 
-AppSession::AppSession(const DerivedStore &derived, HostFacts host) : host_(std::move(host)), derived_(derived) {
+AppSession::AppSession(const DerivedStore &derived, AppPictureInHand &the_picture, HostFacts host)
+    : host_(std::move(host)), derived_(derived), the_picture_(the_picture) {
     //   程序一起来就有一份空工程：项目出生只有这一条路，新建项目走的是同一个函数。开不起来时这一句
     //   报到宿主那一侧的 stderr：会话不替它记一格。
     std::string why;
@@ -493,7 +494,7 @@ void AppSession::swap_the_project(std::unique_ptr<ProjectLayer> next) {
     derived_.frames.clear();
     derived_.records.clear();
     derived_.assembly = ViewportAssembly{};
-    derived_.readings.picture = AppPictureInHand{};
+    the_picture_ = AppPictureInHand{};
     //   先建后换：走到这里时新层已经建好。旧层留到新层与机器层那几格都落定之后才析构。
     std::unique_ptr<ProjectLayer> going = std::move(the_project_);
     the_project_ = std::move(next);

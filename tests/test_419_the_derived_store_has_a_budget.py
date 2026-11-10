@@ -4,10 +4,12 @@
 
 What this judges
 ----------------
-一，存储记着自己的账：五类（画面与装配 / 行模型与摘要 / 帧缓存与每帧记名 / 解析过的图 / 世界与快照）各占
+一，存储记着自己的账：五类（装配 / 行模型与摘要 / 帧缓存与每帧记名 / 解析过的图 / 世界与快照）各占
    多少字节，合计就是 held_bytes；帧缓存问了几次、答了几次（命中率）也在读数里。
-二，超预算按序淘汰：把上限一格一格压下去，每一次只丢下一位的那一类 —— 画面与装配先走，然后行模型与摘要，
+二，超预算按序淘汰：把上限一格一格压下去，每一次只丢下一位的那一类 —— 装配先走，然后行模型与摘要，
    然后帧缓存与每帧记名，然后解析过的图；世界与快照一格不动。
+   画面不在这一本账里：它是宿主手里那一张（常驻拍交给控件的那一张），不是派生量，预算删不掉它 ——
+   所以第一类只有装配，它是这一份读数第 2 版的名字（上一版叫 picture_and_assembly）。
 三，世界除非它的投影身份变了永不丢：一路压到上限比世界还小，held_bytes 停在世界那一格上（比上限大），
    世界自己的 rebuilds 不变；写一根带刚体的骨之后它才重建。
 四，预算上限下跑两千次编辑：每一次采样的驻留都不超过上限，淘汰次数在长，不随编辑次数长。
@@ -44,8 +46,7 @@ ROD = u"\u68d2"
 EDITS = 2000
 SAMPLE_EVERY = 200
 SMALL_BUDGET = 4096
-KINDS = ("picture_and_assembly", "row_model_and_digests", "frames_and_records", "parsed_graphs",
-         "world_and_snapshot")
+KINDS = ("assembly", "row_model_and_digests", "frames_and_records", "parsed_graphs", "world_and_snapshot")
 
 
 def fold(text, limit=900):
@@ -194,17 +195,17 @@ def order_problems(arm):
     """二：上限压下去，丢的次序就是可重算性次序。"""
     base, step1, step2, step3, step4 = (arm["base"], arm["step1"], arm["step2"], arm["step3"], arm["step4"])
     out = []
-    if not held(base, "picture_and_assembly"):
-        out.append("the picture and assembly hold no bytes before the budget is pressed: there is nothing to evict")
-    if held(step1, "picture_and_assembly") != 0:
-        out.append("after the cap fell below the held total the picture and assembly still hold %r bytes (the first"
-                   " class a budget drops)" % (held(step1, "picture_and_assembly"),))
+    if not held(base, "assembly"):
+        out.append("the assembly holds no bytes before the budget is pressed: there is nothing to evict")
+    if held(step1, "assembly") != 0:
+        out.append("after the cap fell below the held total the assembly still holds %r bytes (the first"
+                   " class a budget drops)" % (held(step1, "assembly"),))
     for kind in KINDS[1:]:
         if not (held(step1, kind) or 0) > 0:
             out.append("after the picture was dropped %r holds %r bytes: a class that is harder to compute again"
                        " went with it" % (kind, held(step1, kind)))
-    if not (evicted(step1, "picture_and_assembly") or 0) > 0:
-        out.append("the ledger says nothing was evicted after the picture and assembly were dropped")
+    if not (evicted(step1, "assembly") or 0) > 0:
+        out.append("the ledger says nothing was evicted after the assembly was dropped")
     if held(step2, "row_model_and_digests") != 0:
         out.append("the row model and digests still hold %r bytes after the cap fell below their total"
                    % (held(step2, "row_model_and_digests"),))
@@ -272,8 +273,8 @@ def long_edit_problems(arm):
             out.append("sample %r of %r: held %r bytes against a budget of %r"
                        % (at, len(samples) - 1, one.get("held_bytes"), budget))
     last = samples[-1]
-    if not (evicted(last, "picture_and_assembly") or 0) > 0:
-        out.append("two thousand edits under a small budget dropped no picture and assembly at all")
+    if not (evicted(last, "assembly") or 0) > 0:
+        out.append("two thousand edits under a small budget dropped no assembly at all")
     if not (evicted(last, "row_model_and_digests") or 0) > 0:
         out.append("two thousand edits under a small budget dropped no row model at all")
     return out
@@ -346,7 +347,7 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
         arm = dict(the_arm())
         arm["step1"] = dict(arm["step1"])
         arm["step1"]["held"] = dict(arm["step1"]["held"])
-        arm["step1"]["held"]["picture_and_assembly"] = 7
+        arm["step1"]["held"]["assembly"] = 7
         arm["step1"]["held"]["row_model_and_digests"] = 0
         red = order_problems(arm)
         self.assertTrue(red, "a row model dropped before the picture was accepted as the recomputability order")

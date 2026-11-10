@@ -81,7 +81,9 @@ int main(int argc, char **argv) {
     mmdm::install_the_operators_or_stop();
 
     mmdm::session::DerivedStore derived;
-    mmdm::session::AppSession session{derived, mmdm::session::HostFacts{}};
+    //  这一支器械也是宿主：手里那一张画面由它持有，与真的宿主同一条边。
+    mmdm::session::AppPictureInHand the_picture;
+    mmdm::session::AppSession session{derived, the_picture, mmdm::session::HostFacts{}};
     mmdm::Params opening;
     opening["path"] = project;
     if (call_the_door(session, "open_project", opening) != mmdm::CallStatus::Ran) {
