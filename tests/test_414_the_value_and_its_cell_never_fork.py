@@ -11,7 +11,7 @@ What this judges
   三 装载：open_motion 与 open_camera 之后；
   四 撤销与重做；
   五 换 profile：它替换文档里重力那一格；
-  六 另一份文档：open_project 之后（历史从头开始）；
+  六 另一份文档：open_project 之后（历史从头开始，而值回到存盘那一份）；
   七 按需取派生图：文档里没有图的一份模型被读一次 ik_graph——取派生不产生分叉，值一个字节都不动。
 
 除"两个身份逐字相同"之外还判两件事：值真的动过的那几步，格子跟着动（值变了就必须有格子）；一撤销，两个
@@ -43,8 +43,7 @@ MOTION = os.path.join(ROOT, "assets", "fixtures", "append-keys.vmd")
 CAMERA = os.path.join(ROOT, "assets", "fixtures", "camera-only.vmd")
 HEX64 = 64
 #   这几步之后值必须动过；派生的那一步之后值必须一个字节都没动。
-MOVES = ("the write bar", "a motion load", "a camera load", "an undo", "a redo", "a profile switch", "an undo",
-         "another document")
+MOVES = ("the write bar", "a motion load", "a camera load", "an undo", "a redo", "a profile switch", "an undo")
 HOLDS = ("the derived graph",)
 
 
@@ -181,6 +180,17 @@ def moves_problems(arm):
                             % (step["step"], step["edit"][:16], steps[index - 2]["edit"][:16]))
     if not any(step["path"] == "the derived graph" for step in steps):
         problems.append("this run never read a document's graph on demand: that arm judges nothing")
+    #   一份工程存出去再打开，交回来的就是存盘那一份值（票 26），历史却从头开始：值不换，格子换了一套。
+    for index, step in enumerate(steps):
+        if step["path"] != "another document":
+            continue
+        if step["edit"] != steps[index - 1]["edit"]:
+            problems.append("opening the file this arm had just saved answered %r where the value it was saved from"
+                            " is %r: the same content came back as another value"
+                            % (step["edit"][:16], steps[index - 1]["edit"][:16]))
+        if step["depth"] != 0 or step["cursor"] != 0:
+            problems.append("opening a project file left the history at depth %r cursor %r where a document opens"
+                            " with an empty one" % (step["depth"], step["cursor"]))
     return problems
 
 
