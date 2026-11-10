@@ -2,6 +2,7 @@
 
 #include "core/evaluation_model_sources.h"
 #include "core/file_ops.h"
+#include "core/log_line.h"
 #include "core/project_value.h"
 #include "core/switch.h"
 #include "core/value_doors.h"
@@ -16,7 +17,6 @@
 #include "io/vmd_file.h"
 #include "io/vmd_reader.h"
 #include "core/progress.h"
-#include "operators/registry.h"
 #include "physics/physics_driver.h"
 #include "physics/physics_inputs.h"
 #include "physics/physics_profile_load.h"

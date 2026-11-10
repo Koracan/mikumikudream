@@ -1,6 +1,7 @@
 #include "operators/registry.h"
 #include "core/env.h"
 
+#include "core/log_line.h"
 #include "core/switch.h"
 #include "operators/interaction_context.h"
 
@@ -9,24 +10,6 @@
 #include <cstdlib>
 
 namespace mmdm {
-
-std::string log_line(LogLevel level, const std::string &text) {
-    const char *tag = "INFO";
-    switch (level) {
-    case LogLevel::Ok:
-        tag = "OK";
-        break;
-    case LogLevel::Warn:
-        tag = "WARN";
-        break;
-    case LogLevel::Fail:
-        tag = "FAIL";
-        break;
-    case LogLevel::Info:
-        break;
-    }
-    return std::string("[") + tag + "] " + text;
-}
 
 bool SwitchCells::the_cell(const std::string &name, bool *on) const {
     for (const Cell &cell : cells) {

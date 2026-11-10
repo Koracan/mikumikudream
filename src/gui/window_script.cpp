@@ -1,4 +1,5 @@
 #include "core/env.h"
+#include "core/log_line.h"
 
 #include <QtCore/QByteArray>
 #include <QtCore/QCoreApplication>

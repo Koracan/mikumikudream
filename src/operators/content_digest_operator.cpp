@@ -1,4 +1,5 @@
 #include "session/content_digest.h"
+#include "core/log_line.h"
 
 #include "operators/interaction_context.h"
 #include "operators/registry.h"

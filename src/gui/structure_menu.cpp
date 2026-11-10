@@ -1,4 +1,5 @@
 #include "gui/structure_menu.h"
+#include "core/log_line.h"
 
 #include "gui/i18n.h"
 #include "gui/interface_layer_operators.h"

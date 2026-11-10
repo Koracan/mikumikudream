@@ -1,4 +1,5 @@
 #include "session/gizmo_session.h"
+#include "core/log_line.h"
 
 #include "eval/ik_pose.h"
 #include "eval/ik_takeover.h"

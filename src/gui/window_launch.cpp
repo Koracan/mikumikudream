@@ -5,6 +5,7 @@
 #include <string>
 
 #include "gui/control_port.h"
+#include "core/log_line.h"
 #include "gui/platform_plugin.h"
 #include "gui/shell.h"
 #include "report/digest.h"

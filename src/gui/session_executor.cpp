@@ -2,6 +2,7 @@
 
 #include "control/host.h"
 #include "core/app_paths.h"
+#include "core/log_line.h"
 #include "gui/file_dialogs.h"
 #include "gui/i18n.h"
 #include "gui/interface_layer_operators.h"

@@ -1,4 +1,5 @@
 #include "runtime/version_text.h"
+#include "core/log_line.h"
 
 #include <cstdio>
 #include <string>

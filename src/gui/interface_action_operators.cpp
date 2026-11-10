@@ -1,4 +1,5 @@
 #include "gui/interface_action_operators.h"
+#include "core/log_line.h"
 
 #include "gui/console_panel.h"
 #include "gui/interface_layer_operators.h"

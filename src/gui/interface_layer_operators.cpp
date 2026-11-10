@@ -1,4 +1,5 @@
 #include "operators/interface_layer_operators.h"
+#include "core/log_line.h"
 
 #include "gui/interface_layer_operators.h"
 #include "gui/i18n.h"

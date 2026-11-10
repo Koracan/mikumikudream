@@ -2,6 +2,7 @@
 #include "core/env.h"
 
 #include "core/file_ops.h"
+#include "core/log_line.h"
 #include "cpu_render/renderer.h"
 #include "cpu_render/renderer_registry.h"
 #include "eval/pose_components.h"

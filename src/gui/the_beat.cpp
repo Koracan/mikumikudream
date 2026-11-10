@@ -1,4 +1,5 @@
 #include "gui/the_beat.h"
+#include "core/log_line.h"
 
 #include "gui/shell.h"
 #include "gui/viewport.h"

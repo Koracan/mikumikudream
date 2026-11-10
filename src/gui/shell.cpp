@@ -1,5 +1,6 @@
 #include "gui/shell.h"
 #include "core/env.h"
+#include "core/log_line.h"
 
 #include "gui/i18n.h"
 #include "gui/interface_input_operators.h"

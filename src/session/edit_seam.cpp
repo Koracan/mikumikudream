@@ -1,5 +1,6 @@
 #include "session/edit_seam.h"
 #include "core/env.h"
+#include "core/log_line.h"
 #include "session/session_borrow.h"
 
 #include "eval/ik_constraint_graph.h"

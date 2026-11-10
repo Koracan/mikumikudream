@@ -139,14 +139,8 @@ def reader_table():
         "src\\operators\\mmdm_session_operators.lib":
             "会话那十份算子实现搬上来之后的那一份：实现读会话，于是它住在声明那一份（叶子）之上；"
             "声明那一份仍然只链 core",
-        "src\\io\\mmdm_io.lib": "PMX / VMD 的读与 log_line",
-        "src\\eval\\mmdm_eval.lib":
-            "求值层自己一条算子都不认（那一族实现搬到了算子层）：这条边从 io 与 physics 的 log_line 那一侧过来",
         "src\\operators\\mmdm_edit_operators.lib":
             "求值层搬上来的那八条算子（镜头键、镜头删键、IK 接管、骨键与形态键的写与还原）：它读求值，所以不在叶子里",
-        "src\\physics\\mmdm_physics.lib": "log_line 与算子表共用的那几个类型（它自己一条算子也不声明）",
-        "src\\report\\mmdm_report.lib": "manifest 的读写与 log_line",
-        "src\\bake\\mmdm_bake.lib": "bake 那条算子的声明",
         "src\\fixtures\\mmdm_fixtures.lib":
             "generate_fixtures 的声明（读一个规格目录，字节由 fixtures/dsl 与 io 写出）",
         "src\\runtime\\mmdm_runtime.lib": "version 那条算子的声明（它报的是这一份安装自己的事实）",
@@ -162,6 +156,14 @@ def non_reader_table():
     return {
         "src\\cpu_render\\mmdm_cpu_render.lib":
             "交错顶点格式那一处声明（位置 / 法线 / 材质色的九个 float 与那句格式文本）：它命名不了任何算子，也不该认识",
+        "src\\bake\\mmdm_bake.lib":
+            "烘焙引擎本身：它一条算子也不声明（bake 那条算子的声明在注册那一处），日志行搬进内核之后它不读算子层",
+        "src\\eval\\mmdm_eval.lib":
+            "求值层自己一条算子都不认（那一族实现搬到了算子层），日志行搬进内核之后它不读算子层",
+        "src\\io\\mmdm_io.lib": "PMX / VMD 的读：这一层命名不了任何算子，日志行搬进内核之后它不读算子层",
+        "src\\physics\\mmdm_physics.lib":
+            "刚体那一层自己一条算子也不声明，日志行搬进内核之后它不读算子层",
+        "src\\report\\mmdm_report.lib": "manifest 的读写：这一层命名不了任何算子，日志行搬进内核之后它不读算子层",
     }
 
 

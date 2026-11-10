@@ -1,5 +1,6 @@
 #include "cli/session_host.h"
 #include "core/env.h"
+#include "core/log_line.h"
 
 #ifdef _WIN32
 #include <winsock2.h>

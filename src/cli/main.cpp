@@ -4,6 +4,7 @@
 #include "cli/temporary_session.h"
 #include "core/env.h"
 #include "core/file_ops.h"
+#include "core/log_line.h"
 #include "operators/registry.h"
 #include "registration/registration.h"
 #include "runtime/data_dirs.h"

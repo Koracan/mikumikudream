@@ -1,6 +1,7 @@
 #include "session/session_rows.h"
 
 #include "core/switch.h"
+#include "core/log_line.h"
 #include "eval/ik_cli_text.h"
 #include "eval/motion_edit.h"
 #include "operators/interaction_context.h"

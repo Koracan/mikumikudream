@@ -1,7 +1,7 @@
 #include "physics/physics_profile_load.h"
 #include "core/env.h"
+#include "core/log_line.h"
 
-#include "operators/registry.h"
 #include "physics/json_value.h"
 
 #include <cstdlib>
