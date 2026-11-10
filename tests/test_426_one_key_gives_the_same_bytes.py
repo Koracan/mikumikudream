@@ -113,10 +113,14 @@ call("set_preview", name="export")
 call("set_frame", frame=__FRAME__)
 '''
 
+#   这一段脚本自己要三步：装好的场景、那一笔键、以及撤销之后。一步就是一层作用域，而这一层要到跑完才收尾，
+#   于是这两处按名喊一次推检查点（脚本作者要更早的一步时就这么喊；不喊就是整段一次）。
 ONE_HOST = BUILD + '''
+call("push_checkpoint")
 first = ask("one")
 call("motion_set_key", bone=__TIP__, frame=__FRAME__, translation="0.05,0,0")
 call("set_frame", frame=__FRAME__)
+call("push_checkpoint")
 between = ask("between")
 call("undo")
 call("set_frame", frame=__FRAME__)

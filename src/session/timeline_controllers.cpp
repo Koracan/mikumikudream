@@ -139,7 +139,6 @@ bool TimelineSession::build_controllers_from_model(std::size_t index, bool force
 
     //   装进去之前先对一次账：模型那一侧（骨数、骨名、控制器名解不解得开）在「计划中的那些控制器已经在那里」
     //   的那一份模型上看一遍，这样写下去的那一步不会在中途才发现对不上。
-    EditGesture gesture(undo_stack_, edit_, "build-controllers");
     EditData next = edit_;
     std::vector<EditDelta> deltas;
     std::vector<std::string> created;
@@ -200,7 +199,7 @@ bool TimelineSession::build_controllers_from_model(std::size_t index, bool force
     //   The value lands once, through the one place; every write door's delta goes to the one history the same call
     //   opened. The last delta rides with the landing and the rest are recorded beside it.
     for (std::size_t index = 0; index + 1 < deltas.size(); index++)
-        undo_stack_.record(deltas[index]);
+        undo_stack_.note_the_delta_of_this_scope(deltas[index]);
     take_the_edit(std::move(next), deltas.back());
 
     if (report != nullptr) {

@@ -124,6 +124,8 @@ class ANewProjectIsTheBirthState(unittest.TestCase):
             {"call": "switch_physics", "params": {"on": "on"}, "say": "a_physics"},
             {"call": "set_preview", "params": {"name": "real-time"}, "say": "a_preview"},
             {"call": "attach_view", "say": "a_attach"},
+            #   这一段计划整段是一条脚本作用域：要"新建之前已经有撤销史"这个前提成立，就在这里按名推一次检查点。
+            {"call": "push_checkpoint", "say": "a_step"},
             {"call": "state", "say": "before"},
             {"call": "new_project", "say": "a_new"},
             {"call": "state", "say": "after"},

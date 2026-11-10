@@ -33,9 +33,6 @@ struct Session {
     }
     //  换一份会话才长一格的号：口把它记进每一次调用的事件（调用前后各一次），算子层不另记一份。
     virtual long long session_generation() const { return 0; }
-    //  一条带着写那一半的调用开合一层撤销手势：撤销栈是会话的，口只在这条调用的两头说一声。
-    virtual void begin_an_edit_gesture(const std::string &) {}
-    virtual void end_an_edit_gesture() {}
     //  这条调用走完了：它留下的派生量在这一处结算一次（带预算的存储会在这一下丢几格）。只读的那一半
     //  也留派生量，所以两头都说，与读写无关。
     virtual void the_call_ended() {}
@@ -46,9 +43,9 @@ struct Session {
 class LandTheEdit {
   public:
     virtual ~LandTheEdit() = default;
-    //   The one place an edit lands: the new value and this edit's delta. A call inside an edit gesture hands the
-    //   delta to the undo history; an undo, which runs so that the entry it belongs to is the one being undone,
-    //   records nothing.
+    //   The one place an edit lands: the new value and this edit's delta. It moves the value and notes the delta as
+    //   written; it makes no history cell (the checkpoint does, at the close of the outermost scope), and an undo or a
+    //   redo lands a value without noting one.
     virtual void take_the_edit(EditData edit, const EditDelta &delta) = 0;
 };
 

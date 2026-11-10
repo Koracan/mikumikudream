@@ -617,11 +617,29 @@ const std::vector<SessionDecl> &session_decls() {
             AnswerShape::Text,
         },
         {
+            "push_checkpoint",
+            {{"label",
+              "what this cell is called in the history (the operator that wrote the value is the label the door hands"
+              " over at the close of a scope); left out means 'checkpoint'",
+              "", false, ParamType::Text}},
+            "append the edit data this session holds to its history, with every delta written since the last"
+            " checkpoint. It is the only writer of a history cell besides undo and redo: the door's listener calls it"
+            " once when the outermost scope of a call or of a script closes, and a value that did not move is not a"
+            " checkpoint (nothing is appended and the answer says so)",
+            SessionDeclKind::Action,
+            /*writes=*/kWritesTheHistory,
+            "",
+            OperatorVisibility::Visible,
+            session::kPushCheckpointRow,
+            AnswerShape::Text,
+        },
+        {
             "undo",
             {},
-            "undo one step of the session undo stack",
+            "step the history's cursor back one cell and land that cell's value, with its view cells; the cursor is"
+            " the third value this reads, and it is the only write that is not an edit",
             SessionDeclKind::Action,
-            /*writes=*/kWritesBoth,
+            /*writes=*/kWritesBoth | kWritesTheHistory,
             "",
             OperatorVisibility::Visible,
             session::kUndoRow,
@@ -630,9 +648,9 @@ const std::vector<SessionDecl> &session_decls() {
         {
             "redo",
             {},
-            "redo one step of the session undo stack",
+            "step the history's cursor forward one cell and land that cell's value; the other half of undo",
             SessionDeclKind::Action,
-            /*writes=*/kWritesBoth,
+            /*writes=*/kWritesBoth | kWritesTheHistory,
             "",
             OperatorVisibility::Visible,
             session::kRedoRow,

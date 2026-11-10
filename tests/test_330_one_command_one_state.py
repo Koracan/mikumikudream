@@ -199,24 +199,38 @@ class TheOneStatePerDoingCommandTest(unittest.TestCase):
         print("[T330] A: one edit_pose command charged %s %s time(s) (every other phase: %r)"
               % (PHASE, step["calls"], {name: value for name, value in step["delta"].items() if value}))
 
-    def test_the_reading_after_a_write_pays_for_no_second_snapshot(self):
-        """三：写完之后立刻读一次，那一格长 0，而那几格与写那一条答案里的逐字相同。"""
+    def test_the_reading_after_a_write_pays_only_for_the_checkpoint(self):
+        """三：写完之后立刻读一次：它为收尾那一格最多算一次快照，且两边的差别正好是撤销史那一格。"""
         problems = []
+        #   这几格本来就该不一样：撤销史那一格是在两条命令之间才落的，而 changes 是"这一份快照是第几份"——
+        #   它必然比上一条答案大，否则这一条根本没算快照。
+        history = ("undo_depth", "undo_cursor", "history_cell_identity", "changes")
         for write, read in (("one edit_pose command", "a state read after the edit"),
                             ("a morph row", "a state read after the morph row"),
                             ("a save_project command", "a state read after the save")):
             step = self.step_named(read)
-            if step["calls"] != 0:
-                problems.append("%s: the read charged %s %r time(s); the snapshot the command before it made is still"
-                                " the one this version answers with (expected 0, got %r)"
-                                % (read, PHASE, step["calls"], step["calls"]))
-            problems += same_cells_problems(self.step_named(write)["state"], step["state"],
-                                           "%s against %s" % (read, write))
+            if step["calls"] > 1:
+                problems.append("%s: the read charged %s %r time(s); the value did not move after the command before"
+                                " it, so at most the cell the checkpoint lands can make it compute again (expected at"
+                                " most 1, got %r)" % (read, PHASE, step["calls"], step["calls"]))
+            was = self.step_named(write)["state"]
+            now = step["state"]
+            for name in CELLS:
+                if name in history:
+                    continue
+                if was.get(name) != now.get(name):
+                    problems.append("%s: the %r cell reads %r in the command's answer and %r in the read after it,"
+                                    " and only the history cell may differ between them (the checkpoint is what"
+                                    " landed in between)" % (read, name, was.get(name), now.get(name)))
+            if step["calls"] == 1 and was.get("undo_depth") == now.get("undo_depth"):
+                problems.append("%s: the read recomputed the state once against %s, so the cell the checkpoint landed"
+                                " has to be in it, and the depth reads %r on both sides"
+                                % (read, write, now.get("undo_depth")))
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T330] B: three reads after a write charged %s %r and carried the same cells as the answers they follow"
-              % (PHASE, [self.step_named(label)["calls"] for label in
-                         ("a state read after the edit", "a state read after the morph row",
-                          "a state read after the save")]))
+        print("[T330] B: three reads after a write charged %s %r; only the history cell differs from the answers they"
+              " follow" % (PHASE, [self.step_named(label)["calls"] for label in
+                                   ("a state read after the edit", "a state read after the morph row",
+                                    "a state read after the save")]))
 
     def test_the_answer_cells_come_from_the_commands_and_the_asset(self):
         """二：那几格与资产、与下的命令对得上。"""
@@ -229,13 +243,16 @@ class TheOneStatePerDoingCommandTest(unittest.TestCase):
                                             "selected_bones": [self.asset["bones"][BONE]],
                                             "selected_morphs": [], "selected_morph": ""}, "after selecting the first bone")
         edit = self.step_named("one edit_pose command")["state"]
+        #   一条写编辑数据的命令的答案里，撤销史那一格读的是它自己那一步之前的那一份：那一格在它这一层作用域
+        #   收尾时才落（推检查点），而答案是在命令自己那一刻画出来的。下一步读到的才是它压出来的那一格。
         problems += cell_problems(edit, {"dirty": True, "selected_bone": BONE,
                                          "selected_bone_name": self.asset["bones"][BONE],
-                                         "undo_depth": opening["undo_depth"] + 1,
-                                         "undo_cursor": opening["undo_cursor"] + 1,
+                                         "undo_depth": opening["undo_depth"],
+                                         "undo_cursor": opening["undo_cursor"],
                                          "changes": opening["changes"] + 1}, "the edit's answer")
         framed = self.step_named("a set_frame command")["state"]
-        problems += cell_problems(framed, {"frame": FRAME, "changes": edit["changes"] + 1},
+        #   两条命令之间还坐着上一条命令收尾时的那一次推检查点，它自己也换一份快照：于是这里长两格。
+        problems += cell_problems(framed, {"frame": FRAME, "changes": edit["changes"] + 2},
                                   "the set_frame answer")
         real_time = self.step_named("a set_preview command (real-time)")["state"]
         problems += cell_problems(real_time, {"preview": PREVIEW_REAL_TIME, "frame": FRAME}, "the real-time answer")

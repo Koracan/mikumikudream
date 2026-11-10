@@ -127,8 +127,6 @@ struct GizmoOpResult {
     std::size_t undo_depth = 0;
     std::size_t undo_cursor = 0;
     std::string undo_top;
-    long long undo_record_calls = 0;
-    long long undo_dangling_deltas = 0;
     bool undo_attempted = false;
     bool undo_ok = false;
     std::string undo_problem;

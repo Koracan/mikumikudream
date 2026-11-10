@@ -307,6 +307,8 @@ constexpr Writes kWritesNothing{};
 constexpr Writes kWritesTheView{false, true};
 constexpr Writes kWritesTheDocument{true, false};
 constexpr Writes kWritesBoth{true, true};
+//   只写编辑史：推检查点压一格，撤销与重做把它那一个游标挪一格。两条都不写编辑数据的算子才有这一格。
+constexpr Writes kWritesTheHistory{false, false, true};
 
 //  报告里印的那一格：空集、只写视图、写编辑数据、两样都写、写编辑史。
 std::string writes_text(const Writes &writes);
@@ -423,6 +425,8 @@ struct OperatorCallEvent {
 struct OperatorScopeReport {
     long long calls = 0;
     int deepest = 0;
+    //  这一层作用域里最后一条声明写编辑数据的调用叫什么：收尾那一次检查点压出来的那一格就是它的名字。
+    std::string last_write;
     //  这一层最外层作用域是一次调用（不是一段脚本）。
     bool it_was_one_call = false;
 };

@@ -469,9 +469,9 @@ class AppSession : public mmdm::Session {
     AppOutcome note_refusal(const std::string &command, const std::string &action, const std::string &message);
     //   一条由界面层转手过来的算子走这一句收尾：它的答案说的是这一次调用做了什么。
     void note_what_this_call_did(const std::string &command, const mmdm::OperatorResult &answer) override;
-    //   一条带着写那一半的调用就是一次撤销：口在这一次调用的两头说一声，事务由这里的撤销栈开合。
-    void begin_an_edit_gesture(const std::string &operator_name) override;
-    void end_an_edit_gesture() override;
+    //   推一次检查点：编辑史的三条写者之一（另两条是 undo / redo）。这一份值动的不是游标站着的那一格才压一格，
+    //   压的是这一份值与这一层作用域写下的那几笔账。由口在最外层作用域收尾时说一声，谁也不用记得喊。
+    CheckpointOutcome push_the_checkpoint(const std::string &label);
     //   这一段最外层作用域写过会话：派生格重算一次（一次作用域至多一次）。
 
     AppOutcome note_bone_pixel(GizmoGesture &gesture, int bone, ViewportSite site,

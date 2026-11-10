@@ -587,8 +587,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
 
     //   开关先落：骨键的写入者在同一帧问的是这份动作自己的 IK 状态，先关掉它才写得进去。
     std::size_t ik_switches = 0;
-    //   这一整笔是一步撤销：开关、骨键、控制器键三半同进同退。
-    EditGesture gesture(undo_stack_, edit_, "collapse_controllers");
+    //   这一整笔是一步撤销：开关、骨键、控制器键三半同进同退（一步就是这一条调用所在的那一层作用域）。
     for (const IntendedIkSwitch &write : switches) {
         WritingContext ctx(*this);
         ctx.read.edit = &edit_;

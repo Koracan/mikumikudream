@@ -188,12 +188,8 @@ void TimelineSession::set_the_view_attachment(bool attached) {
 }
 
 bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
-    //   这一路把工程建成一份值：每一笔写都落在这一份上，而撤销栈在它建完之前不长。
-    close_the_history();
-    struct TheHistoryIsOpenAgain {
-        TimelineSession &session;
-        ~TheHistoryIsOpenAgain() { session.open_the_history(); }
-    } the_history_is_open_again{*this};
+    //   这一路把工程建成一份值：每一笔写都落在这一份上，而这一路不是一笔编辑 —— 它不记一笔账，撤销栈在它建完
+    //   之后从头开始。
     begin_a_new_session_generation();
     meta_ = TimelineRun{};
     log_.clear();
@@ -210,7 +206,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     resident_edit_identity_ = Identity{};
 
     resident_model_identities_.clear();
-    take_the_edit(EditData{}, EditDelta{});
+    land_the_value(EditData{});
     undo_stack_.clear();
     meta_.start_frame = request.start_frame;
     meta_.time_base = request.time_base.empty() ? std::string(kTimeBaseInteger) : request.time_base;
@@ -989,7 +985,6 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
     const Vec3 landed_gravity = fresh.edit_.project().gravity();
     bool the_gravity_landed = false;
     {
-        EditGesture gesture(undo_stack_, edit_, "switch-profile");
         EditDelta written;
         EditData landed = write_the_project(edit_, the_project_with_gravity(edit_.project(), landed_gravity), &written);
         the_gravity_landed = written.project.before != written.project.after;

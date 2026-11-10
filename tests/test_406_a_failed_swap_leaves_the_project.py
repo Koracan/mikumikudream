@@ -125,6 +125,8 @@ class AFailedSwapLeavesTheProject(unittest.TestCase):
             {"call": "set_frame", "params": {"frame": cls.other}, "say": "stand_on_a_frame"},
             {"call": "select_bone", "params": {"index": BONE}, "say": "select_the_bone"},
             {"call": "keypose", "params": {"bone": "None", "frame": cls.other}, "say": "write_a_key"},
+            #   这一段计划整段是一条脚本作用域：要"撤销栈里已经有一笔"这个前提成立，就在这里按名推一次检查点。
+            {"call": "push_checkpoint", "say": "a_step"},
             {"call": "state", "say": "state_before"},
             {"call": "dump_bones", "params": {"output": cls.before_dump}, "say": "dump_before"},
             {"call": "open_project", "params": {"path": cls.missing}, "say": "swap_to_a_missing_file"},

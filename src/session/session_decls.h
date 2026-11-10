@@ -77,6 +77,10 @@ struct SessionDecl {
     AnswerShape answer_shape = AnswerShape::Text;
 };
 
+//  编辑史那三条写者的名字。推检查点没有人按名喊它（喊它的是口在最外层作用域收尾时的那一声），而它压出来的
+//  那一格上的标签是写这一份值的算子的名字，所以这两个名字各有自己的来源。
+constexpr const char *kPushCheckpointOperatorName = "push_checkpoint";
+
 const std::vector<SessionDecl> &session_decls();
 
 const SessionDecl *find_session_decl(const std::string &name);

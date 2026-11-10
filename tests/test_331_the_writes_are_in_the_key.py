@@ -60,8 +60,8 @@ def state_of(answer, label):
     return state
 
 
-def changes_problems(before, written, label):
-    """一：这一条命令改的那一格进了它自己的答案（改动计数长一格）。"""
+def changes_problems(before, written, label, a_checkpoint_in_between=0):
+    """一：这一条命令改的那一格进了它自己的答案（改动计数长一格；上一条命令写编辑数据时它收尾还压一格）。"""
     problems = []
     was = before.get("changes")
     now = written.get("changes")
@@ -69,9 +69,11 @@ def changes_problems(before, written, label):
         if isinstance(cell, bool) or not isinstance(cell, int):
             return ["%s: changes is not a whole number (%r -> %r): the change counter is what this criterion is"
                     " about" % (label, was, now)]
-    if now != was + 1:
+    wanted = was + 1 + a_checkpoint_in_between
+    if now != wanted:
         problems.append("%s: one command that moved the session moved changes %r -> %r; the state it hands to its"
-                        " own answer is the one made after it (expected %r, got %r)" % (label, was, now, was + 1, now))
+                        " own answer is the one made after it, one per snapshot (expected %r, got %r)"
+                        % (label, was, now, wanted, now))
     return problems
 
 
@@ -156,7 +158,8 @@ class TheWritesAreInTheKeyTest(unittest.TestCase):
         arm = the_control_arm()
         problems = changes_problems(arm["read0"], arm["select"], "the select")
         problems += changes_problems(arm["read1"], arm["edit1"], "the first edit")
-        problems += changes_problems(arm["edit1"], arm["save1"], "the first save")
+        #   上一条命令写了编辑数据：它那一层作用域收尾时推的那一次检查点也换一份快照，于是这里长两格。
+        problems += changes_problems(arm["edit1"], arm["save1"], "the first save", a_checkpoint_in_between=1)
         self.assertEqual(problems, [], "\n".join(problems))
         problems = a_read_moves_nothing_problems(arm["select"], arm["read1"], "the read after the select")
         problems += a_read_moves_nothing_problems(arm["save2"], arm["read2"], "the read after the second save")

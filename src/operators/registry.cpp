@@ -597,14 +597,22 @@ void OperatorDoor::open_the_scope(const std::string &surface, bool it_is_a_call)
 void OperatorDoor::shut_the_scope(bool tell_the_listeners) {
     if (!surfaces_.empty())
         surfaces_.pop_back();
-    if (--depth_ > 0)
+    if (depth_ > 1) {
+        --depth_;
         return;
+    }
     //  收尾不改任何东西：这一段写过什么，读的人下一次问时自己按值的身份取，不靠这里补一次刷新。
     const OperatorScopeReport the_scope = the_scope_;
     the_scope_ = OperatorScopeReport{};
-    if (!tell_the_listeners || listeners_.empty())
-        return;
-    say_the_scope_closed(the_scope);
+    const bool tell = tell_the_listeners && !listeners_.empty();
+    //  说给监听者的时候这一层还开着：它在回调里再进口的那一次是这一层里的内层（深度 2），于是那一次收尾时
+    //  没有谁再被告知 —— 重入到这一层就停住，而它做的那件事算在这一层的收尾里。说完才放掉这一层。
+    struct TheDepthGoesDownAtTheEnd {
+        int &depth;
+        ~TheDepthGoesDownAtTheEnd() { --depth; }
+    } the_depth_goes_down_at_the_end{depth_};
+    if (tell)
+        say_the_scope_closed(the_scope);
 }
 
 void OperatorDoor::say_the_scope_closed(const OperatorScopeReport &the_scope) {
@@ -638,25 +646,13 @@ CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &par
         return status;
     }
     //  一次调用只有一条路：存下来的那一条实现。它收哪一份上下文由它自己的签名说，口不替它再分一次。
-    //  会写的那一条开一层撤销手势：手势开在答案之前、收在答案之后（抛出去也收）。
-    const bool it_writes = !the_operator->declaration.writes.empty();
-    if (it_writes)
-        context.session.begin_an_edit_gesture(name);
-    try {
-        out = the_operator->implementation_(params, context);
-    } catch (...) {
-        if (it_writes)
-            context.session.end_an_edit_gesture();
-        throw;
-    }
-    //  这一笔编辑落在手势里面：撤销栈的手势收在这一下之后，于是这一笔算进这一层手势里（落在外面就成了
-    //  一笔落在手势之外的编辑，撤销要多退一步）。
+    out = the_operator->implementation_(params, context);
+    //  这一笔编辑落在这里：写编辑数据的算子不压撤销格，它只把新值与这一笔的账交给落地点；成格的是这一层
+    //  作用域收尾时推的那一次检查点。
     const bool it_wrote_the_edit = !out.the_edits.empty();
     for (TheEditThisCall &one : out.the_edits)
         landing.take_the_edit(std::move(one.value), one.delta);
     out.the_edits.clear();
-    if (it_writes)
-        context.session.end_an_edit_gesture();
     finish_the_answer(name, out);
     //  写下了编辑数据的那一条调用在这里告诉会话它做了什么：这一句排在落下之后，于是它记下的那一份状态
     //  是这一笔之后的那一份；排在实现体里就会在手势收之前问，读到的是这一笔之前的那一份。
@@ -685,6 +681,11 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, Ope
         the_scope_.calls++;
         if (depth > the_scope_.deepest)
             the_scope_.deepest = depth;
+        //  这一层作用域里最后一条声明了写编辑数据的调用：收尾那一次检查点压出来的那一格就是它的名字。
+        //  推不推不看这一格 —— 值动没动是检查点自己的判据，而写编辑数据的调用未必这么自称（一条按键算子
+        //  转手去做的那一笔就不在它自己的写面上）。
+        if (status == CallStatus::Ran && op != nullptr && op->declaration.writes.document)
+            the_scope_.last_write = name;
         const long long generation_after = context.session.session_generation();
         if (watched) {
             OperatorCallEvent the_call;

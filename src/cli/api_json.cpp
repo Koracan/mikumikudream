@@ -21,14 +21,14 @@ namespace {
 //   与参数表，每条参数报名字、required、help、values 与 type）；control_port（协议号、
 //   两条请求、答案那五格与三条限额）。随包只有一个内嵌模块，所以这里只有一块模块块。
 //   一条名字只有一种实现，所以这里没有「它属于哪一半」那一格；这一次调用写哪几份输入只由 writes 一格说
-//   （一组名字：document 与 view 各一份，空数组就是一份都不写）。
-const char kApiJsonSchema[] = "mmdm.api/24";
+//   （一组名字：document、view 与 history 各一份，空数组就是一份都不写）。
+const char kApiJsonSchema[] = "mmdm.api/25";
 
 std::string quoted(const std::string &value) { return json::quote(value); }
 
 std::string boolean(bool value) { return value ? "true" : "false"; }
 
-//  可写面那一格：它写的那几份输入的名字，按声明里那两个格子的先后。空数组就是一份都不写。
+//  可写面那一格：它写的那几份输入的名字，按声明里那三个格子的先后。空数组就是一份都不写。
 std::string writes_json(const Writes &writes) {
     std::string out = "[";
     if (writes.document)
@@ -37,6 +37,10 @@ std::string writes_json(const Writes &writes) {
         out += ", ";
     if (writes.view)
         out += "\"view\"";
+    if ((writes.document || writes.view) && writes.history)
+        out += ", ";
+    if (writes.history)
+        out += "\"history\"";
     return out + "]";
 }
 

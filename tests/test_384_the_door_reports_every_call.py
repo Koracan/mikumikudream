@@ -89,7 +89,7 @@ SCENES = {
     #  那一条开了它自己那一层撤销手势，只读的那一条不开，而这一段收尾时会话被告知一次。
     "script": [(1, dict(calls=2, deepest=2, ran=2, refused=0, unknown=0, scope_closed=1, scope_calls=2, scope_one_call=0, implementations=2, status="Ran",
                         refusal_agrees=1, depth_after=0, recovered=0,
-                        generation_before=GENERATION, generation_after=GENERATION, gestures=1))],
+                        generation_before=GENERATION, generation_after=GENERATION))],
     #  一个监听者抛了异常（它那一行只数到抛出之前那一次），之后换一个监听者：口已经复原，下一个调用照常。
     "throwing": [(1, dict(calls=1, deepest=1, ran=1, refused=0, unknown=0, scope_closed=0, scope_calls=0, implementations=2, status="Ran", refusal_agrees=1, depth_after=0,
                           recovered=1, generation_before=GENERATION,
@@ -104,7 +104,7 @@ SCENES = {
     #  开了它自己那一层撤销手势（只读的那一条不开），而这一段收尾时会话被告知一次。
     "script": [(1, dict(calls=2, deepest=2, ran=2, refused=0, unknown=0, scope_closed=1, scope_calls=2, scope_one_call=0, implementations=2, status="Ran",
                         refusal_agrees=1, depth_after=0, recovered=0,
-                        generation_before=GENERATION, generation_after=GENERATION, gestures=1))],
+                        generation_before=GENERATION, generation_after=GENERATION))],
 }
 
 
@@ -254,13 +254,6 @@ class TheDoorReportsEveryCallTest(unittest.TestCase):
         problems = door_problems(rows)
         self.assertTrue(problems, "a reading where every call inside one script segment closed a scope is judged fine")
         self.assertIn("scope_closed reads 3", " ".join(problems))
-
-    def test_a_segment_where_the_writing_call_opened_no_gesture_is_red(self):
-        #  反证：写着会话的那一条没有开撤销手势（"一次调用就是一次撤销"没落下去）→ 红。
-        rows = doctor(self.rows, "script", 1, "gestures", 0)
-        problems = door_problems(rows)
-        self.assertTrue(problems, "a reading where a writing call opened no undo gesture is judged fine")
-        self.assertIn("gestures reads 0", " ".join(problems))
 
     def test_a_reading_that_stayed_stuck_after_a_throwing_listener_is_red(self):
         rows = doctor(self.rows, "throwing", 2, "recovered", 0)

@@ -288,11 +288,13 @@ def entries(preview):
             plan.append({"kind": "cursor", "frame": depth,
                          "lines": ["mmdm.invoke_operator('set_frame', frame=%d)['data']" % depth]})
             plan.append({"kind": "reach", "frame": depth, "lines": [appearance_request()]})
+        #   一次编辑的那一格撤销史在它那一层作用域收尾时才压上去（推检查点），于是"改完之后"的那一次
+        #   读数落在下一条脚本里：同一条脚本里读到的是还没压的那一份。
         plan.append({"kind": "edit", "frame": depth,
                      "lines": [edit_witness_request(),
-                               "mmdm.invoke_operator('edit_pose', component=%r, value=%r)['data']" % (EDIT_COMPONENT, EDIT_VALUES[index]),
-                               edit_witness_request()]})
-        plan.append({"kind": "read", "frame": depth, "lines": [appearance_request()]})
+                               "mmdm.invoke_operator('edit_pose', component=%r, value=%r)['data']" % (EDIT_COMPONENT, EDIT_VALUES[index])]})
+        plan.append({"kind": "read", "frame": depth,
+                     "lines": [edit_witness_request(), appearance_request()]})
     plan.append({"kind": "evidence", "frame": DEPTHS[-1], "lines": [evidence_request()]})
     return plan
 
@@ -385,7 +387,8 @@ def run_arm(preview):
             if entry["kind"] == "read":
                 report["steps"].append({
                     "frame": entry["frame"], "edit": pending_edit, "read": row,
-                    "witness": (pending_edit or {}).get("witness"),
+                    #   改前那一份在编辑那一条脚本里，改后那一份在收尾之后的下一条里（那一格撤销史那时才压上）。
+                    "witness": list((pending_edit or {}).get("witness") or []) + named_all(row["text"], EDIT_WITNESS_MARK),
                     "replay": sum_deltas(pending_edit.get("replay"), row.get("replay")),
                     "cursor": row["state"].get("frame"),
                     "appearance": (named_of(row["text"], APPEARANCE_MARK) or {}).get("upload_batch_sha256"),
