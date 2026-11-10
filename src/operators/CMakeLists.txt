@@ -26,6 +26,27 @@ target_link_libraries(mmdm_edit_operators PUBLIC mmdm_operators mmdm_core mmdm_e
 
 mmdm_register_module(edit_operators)
 
+#  会话那十份实现同样在叶子之上：它们读会话，而 mmdm_operators 只读 core —— 合进那一份，叶子与叶子上的实现
+#  就成一个目标了。
+add_library(mmdm_session_operators STATIC
+  content_digest_operator.cpp
+  derived_store_operator.cpp
+  phases_operator.cpp
+  reading_operators.cpp
+  row_model_operator.cpp
+  session_open_operator.cpp
+  session_operator_list.cpp
+  world_diagnostics_operator.cpp
+)
+
+mmdm_apply_common_settings(mmdm_session_operators)
+
+target_include_directories(mmdm_session_operators PUBLIC "${CMAKE_SOURCE_DIR}/src")
+
+target_link_libraries(mmdm_session_operators PUBLIC mmdm_operators mmdm_session mmdm_core mmdm_io)
+
+mmdm_register_module(session_operators)
+
 add_executable(session_state_shape_test "${CMAKE_SOURCE_DIR}/tests/test_123_session_state_shape.cpp")
 mmdm_apply_common_settings(session_state_shape_test)
 target_link_libraries(session_state_shape_test PRIVATE mmdm_session mmdm_bake)
