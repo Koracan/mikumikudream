@@ -1,4 +1,4 @@
-#include "session/operator_list.h"
+#include "operators/session_operator_list.h"
 
 #include <string>
 #include <type_traits>
@@ -7,7 +7,7 @@
 
 #include "operators/interaction_context.h"
 #include "session/app_session.h"
-#include "session/reading_operators.h"
+#include "operators/reading_operators.h"
 #include "session/session_decls.h"
 
 namespace mmdm {

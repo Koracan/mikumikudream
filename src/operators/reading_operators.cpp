@@ -1,4 +1,4 @@
-#include "session/reading_operators.h"
+#include "operators/reading_operators.h"
 
 #include "io/json_writer.h"
 #include "operators/interaction_context.h"

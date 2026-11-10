@@ -6,7 +6,7 @@
 #include "gui/the_beat.h"
 #include "gui/time_view.h"
 #include "gui/viewport.h"
-#include "session/operator_list.h"
+#include "operators/session_operator_list.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QEventLoop>

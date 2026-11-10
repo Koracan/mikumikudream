@@ -136,6 +136,9 @@ def leaf_objects_problems(objects):
 
 def reader_table():
     return {
+        "src\\operators\\mmdm_session_operators.lib":
+            "会话那十份算子实现搬上来之后的那一份：实现读会话，于是它住在声明那一份（叶子）之上；"
+            "声明那一份仍然只链 core",
         "src\\io\\mmdm_io.lib": "PMX / VMD 的读与 log_line",
         "src\\eval\\mmdm_eval.lib":
             "求值层自己一条算子都不认（那一族实现搬到了算子层）：这条边从 io 与 physics 的 log_line 那一侧过来",

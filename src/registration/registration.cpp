@@ -13,7 +13,7 @@
 #include "operators/interface_layer_operators.h"
 #include "operators/operator_list.h"
 #include "render/operator_list.h"
-#include "session/operator_list.h"
+#include "operators/session_operator_list.h"
 
 namespace mmdm {
 namespace {
