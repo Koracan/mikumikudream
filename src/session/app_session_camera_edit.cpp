@@ -2,7 +2,6 @@
 
 #include "eval/camera_components.h"
 #include "session/edit_seam.h"
-#include "session/session_decls.h"
 
 #include <string>
 #include <utility>

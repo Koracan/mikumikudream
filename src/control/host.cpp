@@ -4,7 +4,7 @@
 #include "control/control_port_declaration.h"
 #include "control/host_session_lender.h"
 #include "session/offscreen_session.h"
-#include "session/session_decls.h"
+#include "operators/session_decls.h"
 
 #include <utility>
 

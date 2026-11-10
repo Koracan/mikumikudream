@@ -1,6 +1,6 @@
 #pragma once
 
-#include "session/session_decls.h"
+#include "operators/session_decls.h"
 
 namespace mmdm {
 namespace session {
@@ -53,6 +53,7 @@ extern const SessionDeclImpl kCollapseControllersRow;
 extern const SessionDeclImpl kSelectKeyRow;
 extern const SessionDeclImpl kDeleteKeyRow;
 extern const SessionDeclImpl kStepFrameRow;
+extern const SessionDeclImpl kPlayPauseRow;
 extern const SessionDeclImpl kCancelExportRow;
 extern const SessionDeclImpl kDiscardCandidatePoseRow;
 

@@ -97,65 +97,6 @@ OperatorResult run_the_play(MainWindow &window, session::AppSession &session, co
 
 }
 
-//   手还按着的时候开播：节拍第一拍就把游标走掉，候选姿态被收走，而指针还按着 —— 那条拖拽在指针底下消失。
-//   所以开播这一下在门口拒绝，判词点名挡在路上的那件事（手势握着哪几根骨）。
-std::string a_gesture_is_in_the_way(session::AppSession &session, const session::GizmoGesture &gesture) {
-    const session::AppState state = session.state();
-    std::string what;
-    for (const std::string &bone : state.gesture_bones)
-        what += (what.empty() ? "bone(s) '" : "', '") + bone;
-    if (!state.gesture_bones.empty())
-        what += "'";
-    for (const std::string &morph : state.gesture_morphs)
-        what += (what.empty() ? "morph weight(s) '" : ", '") + morph;
-    if (!state.gesture_morphs.empty())
-        what += "'";
-    const std::string standing = what.empty() ? "the gesture was opened on frame " + std::to_string(state.frame)
-                                              : what + " held on frame " + std::to_string(state.frame);
-    if (session.gizmo().dragging(gesture))
-        return "a drag is still held open (the pointer has not let go; " + standing + ")";
-    if (session.gizmo().holding_a_candidate())
-        return "a gesture still holds a candidate pose that has not been written to a key (" + standing + ")";
-    return std::string();
-}
-
-OperatorResult run_the_play_pause(MainWindow &window, session::AppSession &session, const std::string &name) {
-    OperatorResult out;
-    TimeView *time_view = window.time_view();
-    if (time_view == nullptr) {
-        const session::AppOutcome refusal = session.note_refusal(
-            "playback_pause", "mmdm_time_view",
-            "play_pause: this window has no time view widget (mmdm_time_view is gone from the skeleton) - there is"
-            " nothing to start or stop");
-        return the_answer_of_the_inner_command(window.land_the_inner_answer(refusal), name);
-    }
-    //  播放这一格在会话里：算子写它，窗口在跟上那一处让钟与按钮读它。
-    const bool was = session.playing();
-    if (!was) {
-        const std::string in_the_way = a_gesture_is_in_the_way(session, window.host().gesture());
-        if (!in_the_way.empty()) {
-            const session::AppOutcome refusal = session.note_refusal(
-                "playback_pause", "mmdm_time_view",
-                "play_pause: the playback cannot start: " + in_the_way +
-                    " - a beat walks the cursor off the frame the gesture was started on, so the gesture would be"
-                    " taken away under the pointer; finish the drag (Return writes it, Esc drops it) or let go of"
-                    " the pointer first; nothing was done and the playback is still stopped");
-            return the_answer_of_the_inner_command(window.land_the_inner_answer(refusal), name);
-        }
-    }
-    session.note_the_playback(!was);
-    const bool now = session.playing();
-    out.ok = true;
-    out.log.assign(1, log_line(LogLevel::Ok, name + ": the playback " + (now ? "runs" : "is stopped") + " (it was " +
-                                                 (was ? "running" : "stopped") + "; the cursor stands on frame " +
-                                                 std::to_string(time_view->frame()) + ")"));
-    out.data_json = std::string("{\"surface\":\"mmdm_time_view\",\"has_window\":true,\"playing\":") +
-                    (now ? "true" : "false") + ",\"was_playing\":" + (was ? "true" : "false") +
-                    ",\"frame\":" + json::integer(time_view->frame()) + "}";
-    session.note_what_this_call_did(name, out);
-    return out;
-}
-
 OperatorResult run_the_help(MainWindow &window, session::AppSession &session, const std::string &name) {
     session::AppOutcome outcome =
         name == kHelpAboutOperatorName ? session.note_help_about(name) : session.note_help_usage(name);
@@ -269,17 +210,6 @@ std::vector<Operator> interface_action_operators() {
         },
         [the_name = std::string(kPlayOperatorName)](const Params &values, WritingContext &context) {
             return run_the_play(*the_window_of_this_call(), the_session_of(context), values, the_name);
-        }));
-    ops.push_back(make_a_window_operator(
-        kPlayPauseOperatorName, kWritesTheView,
-        "start or stop the playback: one cell of the session, written here (the View menu row, the P key and the"
-        " timeline's play button all land on this one operator; the play switch writes no edit data)",
-        {},
-        [the_name = std::string(kPlayPauseOperatorName)](const Params &values, const ReadingContext &) {
-            return the_action_refusal(the_name, values);
-        },
-        [the_name = std::string(kPlayPauseOperatorName)](const Params &, WritingContext &context) {
-            return run_the_play_pause(*the_window_of_this_call(), the_session_of(context), the_name);
         }));
     return ops;
 }

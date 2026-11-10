@@ -1,4 +1,4 @@
-#include "session/session_rows.h"
+#include "operators/session_rows.h"
 
 #include "core/switch.h"
 #include "core/log_line.h"
@@ -420,6 +420,42 @@ std::string refusal_attach_view(const ReadingContext &ticket, const Params &para
                "'); nothing was done";
     }
     return {};
+}
+
+//  开播前那一条拒绝：手还按着（或者还握着一份没落笔的候选）时开播，第一拍就把游标走掉、候选被收走，
+//  那条拖拽在指针底下消失。手势现场由调用者带着（read.gesture），会话一个字节都不留。
+std::string the_gesture_in_the_way(const AppSession &session, const GizmoGesture &gesture) {
+    const AppState state = session.state();
+    std::string what;
+    for (const std::string &bone : state.gesture_bones)
+        what += (what.empty() ? "bone(s) '" : "', '") + bone;
+    if (!state.gesture_bones.empty())
+        what += "'";
+    for (const std::string &morph : state.gesture_morphs)
+        what += (what.empty() ? "morph weight(s) '" : ", '") + morph;
+    if (!state.gesture_morphs.empty())
+        what += "'";
+    const std::string standing = what.empty() ? "the gesture was opened on frame " + std::to_string(state.frame)
+                                              : what + " held on frame " + std::to_string(state.frame);
+    if (session.gizmo().dragging(gesture))
+        return "a drag is still held open (the pointer has not let go; " + standing + ")";
+    if (session.gizmo().holding_a_candidate())
+        return "a gesture still holds a candidate pose that has not been written to a key (" + standing + ")";
+    return std::string();
+}
+
+std::string refusal_play_pause(const ReadingContext &ticket, const Params &, const std::string &) {
+    const AppSession &session = static_cast<const AppSession &>(ticket.session);
+    //  停播不问手势：这一格只挡"开播"。
+    if (session.playing() || ticket.gesture == nullptr)
+        return {};
+    const std::string in_the_way = the_gesture_in_the_way(session, *ticket.gesture);
+    if (in_the_way.empty())
+        return {};
+    return "play_pause: the playback cannot start: " + in_the_way +
+           " - a beat walks the cursor off the frame the gesture was started on, so the gesture would be"
+           " taken away under the pointer; finish the drag (Return writes it, Esc drops it) or let go of"
+           " the pointer first; nothing was done and the playback is still stopped";
 }
 
 std::string refusal_switch_panel(const ReadingContext &ticket, const Params &params, const std::string &) {
@@ -845,6 +881,29 @@ struct SessionRows {
         return the_answer(session, "switch_physics", session.switch_physics(value == mmdm::Switch::On), read.surface);
     }
 
+    //  播放这一格是视图的一格，所以开播 / 停播是会话的算子：菜单行、P 键、时间视图那个按钮、控制口与命令行
+    //  读到的是同一格。拍子不在这里走 —— 钟是宿主的事实，走一拍由窗口那一侧问。
+    static OperatorResult run_play_pause(AppSession &session, const ReadingContext &read, const Params &params) {
+        const std::string early = refusal_play_pause(read, params, read.surface);
+        if (!early.empty())
+            return the_refusal(early);
+        const bool was = session.playing();
+        session.note_the_playback(!was);
+        const bool now = session.playing();
+        const int frame = session.state().frame;
+        OperatorResult result;
+        result.ok = true;
+        result.log.assign(1, log_line(LogLevel::Ok, std::string("play_pause: the playback ") +
+                                                        (now ? "runs" : "is stopped") + " (it was " +
+                                                        (was ? "running" : "stopped") +
+                                                        "; the cursor stands on frame " + std::to_string(frame) + ")"));
+        result.data_json = std::string("{\"surface\":") + json::quote(read.surface) +
+                           ",\"playing\":" + (now ? "true" : "false") + ",\"was_playing\":" + (was ? "true" : "false") +
+                           ",\"frame\":" + json::integer(frame) + "}";
+        session.note_what_this_call_did("play_pause", result);
+        return result;
+    }
+
     static OperatorResult run_cancel_export(AppSession &session, const ReadingContext &read, const Params &params) {
         return the_answer(session, "cancel_export", session.cancel_export(), read.surface);
     }
@@ -1044,6 +1103,7 @@ const SessionDeclImpl kCollapseControllersRow{SessionRows::run_collapse_controll
 const SessionDeclImpl kSelectKeyRow{SessionRows::run_select_key, refusal_select_key};
 const SessionDeclImpl kDeleteKeyRow{SessionRows::run_delete_key, nothing_to_refuse};
 const SessionDeclImpl kStepFrameRow{SessionRows::run_step_frame, refusal_step_frame};
+const SessionDeclImpl kPlayPauseRow{SessionRows::run_play_pause, refusal_play_pause};
 const SessionDeclImpl kCancelExportRow{SessionRows::run_cancel_export, nothing_to_refuse};
 const SessionDeclImpl kDiscardCandidatePoseRow{SessionRows::run_discard_candidate_pose, nothing_to_refuse};
 

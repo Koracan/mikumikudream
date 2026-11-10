@@ -227,6 +227,23 @@ void the_gizmo_outcome_lands(MainWindow &window, session::AppSession &session, c
         session.note_gizmo_outcome(result, the_pointer_command(result), std::string("mmdm_viewport")));
 }
 
+//  这条窗口算子落到的那条会话算子：一次手势 + 增量。它按名走口，与脚本那条路是同一条。
+const char *const kMoveViewOperatorName = "move_view";
+
+//  一次指针事件的判词面：哪一相、哪个键、吃没吃、动了多少。会话值一格也不在里面 —— 相位是窗口的。
+session::AppOutcome the_pointer_verdict(const ViewNavigationEvent &event, ViewGesture gesture) {
+    session::AppOutcome outcome;
+    outcome.command = "view_navigation";
+    outcome.action = "mmdm_viewport";
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.view_nav.attempted = true;
+    outcome.view_nav.gesture = view_gesture_name(gesture);
+    outcome.view_nav.phase = view_pointer_phase_name(event.phase);
+    outcome.view_nav.button = view_pointer_button_name(event.button);
+    return outcome;
+}
+
 //  只答这一下自己造成的那一格（哪条内层命令落了、成没成）：窗口此刻的样子由那条读数算子答。
 OperatorResult the_view_mouse_answer(const std::string &name, const session::AppOutcome &outcome,
                                      const ViewNavigationEvent &event) {
@@ -340,7 +357,59 @@ OperatorResult run_the_view_mouse(MainWindow &window, session::AppSession &sessi
     //  指针现场随调用进来：上一个像素与"按下了没有"是窗口自己的那两格，会话不留一份。
     viewport->the_last_pointer(&navigation.last_x, &navigation.last_y);
     navigation.dragged = viewport->a_view_drag_is_under_way();
-    session::AppOutcome outcome = session.navigate_view(navigation, site, std::string("mmdm_viewport"));
+    const ViewGesture gesture = view_navigation_gesture(navigation.button, navigation.shift, navigation.phase);
+    session::AppOutcome outcome;
+    if (gesture == ViewGesture::Select || gesture == ViewGesture::None) {
+        //  没接住的输入这里不记账：一次输入一条判词，判词由接住它的那条路给（左键 = 拾取 / 手柄）。
+        outcome = the_pointer_verdict(navigation, gesture);
+        outcome.view_nav.handled = false;
+        outcome.message =
+            gesture == ViewGesture::Select
+                ? std::string("view navigation:") + outcome.view_nav.phase + ":" + outcome.view_nav.button +
+                      " is NOT navigation (as in Blender: the left button = select / operator) - this event goes to"
+                      " the pick / handle path, and the verdict of it is that path's own (one input, one verdict:"
+                      " this layer records nothing for a press it did not handle);"
+                      " not a single number of the camera changed (navigation is: middle button orbit / Shift+middle"
+                      " button pan / wheel zoom)"
+                : std::string("view navigation:") + outcome.view_nav.phase + ":" + outcome.view_nav.button +
+                      " is consumed by nobody (there is no context menu today) - the camera did not move and this"
+                      " does not go down the pick path either";
+    } else if (navigation.phase == ViewPointerPhase::Release) {
+        outcome = the_pointer_verdict(navigation, gesture);
+        outcome.view_nav.handled = true;
+        outcome.view_nav.changed = false;
+        outcome.message = std::string("view navigation (") + outcome.view_nav.gesture + "): this drag ended (release " +
+                          outcome.view_nav.button + ") - " +
+                          (navigation.dragged ? "the numbers of the camera stay at the moment of the release"
+                                              : "this button was NEVER pressed: this release is not the end of a drag"
+                                                " (the verdict only covers press/drag, this one is stated truthfully)");
+    } else {
+        //  一次手势 + 增量：按下这一相也有（增量是 0），滚轮的增量在 steps 上。这一条与脚本那条路同一个算子。
+        float dx = 0.0f, dy = 0.0f;
+        if (navigation.phase == ViewPointerPhase::Drag) {
+            dx = navigation.x - navigation.last_x;
+            dy = navigation.y - navigation.last_y;
+        }
+        const EditorCameraGesture which = gesture == ViewGesture::Pan    ? EditorCameraGesture::Pan
+                                          : gesture == ViewGesture::Zoom ? EditorCameraGesture::Zoom
+                                                                         : EditorCameraGesture::Orbit;
+        Params params;
+        params["gesture"] = editor_camera_gesture_name(which);
+        if (which == EditorCameraGesture::Zoom)
+            params["steps"] = std::to_string(navigation.steps);
+        else {
+            params["dx"] = the_pointer_number_text(dx);
+            params["dy"] = the_pointer_number_text(dy);
+        }
+        OperatorResult result;
+        std::string problem;
+        const CallStatus status = window.host().call(kMoveViewOperatorName, params, result, "mmdm_viewport", &problem);
+        outcome = fold_the_answer(kMoveViewOperatorName, std::string("mmdm_viewport"), status, result, problem);
+        //  相位与按钮这两格的所有者是宿主：会话只收这一次手势与增量，它答的那一份里这两格是脚本那一侧的名字。
+        outcome.view_nav.attempted = true;
+        outcome.view_nav.phase = view_pointer_phase_name(navigation.phase);
+        outcome.view_nav.button = view_pointer_button_name(navigation.button);
+    }
     //  只有按下与拖动把锚点往前挪（滚轮与松开不动它），与那条拖拽从前记的是同一格。
     if (event.phase == ViewPointerPhase::Press || event.phase == ViewPointerPhase::Drag)
         viewport->note_the_pointer_position(event.x + the_pointer_offset(), event.y + the_pointer_offset());

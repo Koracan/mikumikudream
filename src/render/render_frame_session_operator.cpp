@@ -20,7 +20,7 @@ namespace {
 const char *const kName = "render_frame";
 
 //   拒绝那一次也带着会话状态那一份（它说的是"这个会话现在长这样"，而这一次一个字节都没动）：
-//   与 session/session_rows.cpp 那一条收尾同一个口径。
+//   与 operators/session_rows.cpp 那一条收尾同一个口径。
 OperatorResult refuse_with_the_state(const session::AppSession &session, const std::string &surface,
                                      const std::string &why) {
     OperatorResult result;

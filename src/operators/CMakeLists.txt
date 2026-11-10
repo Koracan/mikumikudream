@@ -21,8 +21,10 @@ add_library(mmdm_operator_implementations STATIC
   phases_operator.cpp
   reading_operators.cpp
   row_model_operator.cpp
+  session_decls.cpp
   session_open_operator.cpp
   session_operator_list.cpp
+  session_rows.cpp
   world_diagnostics_operator.cpp
 )
 
@@ -34,7 +36,7 @@ target_include_directories(mmdm_operator_implementations PUBLIC "${CMAKE_SOURCE_
 #   mmdm_operators 每条实现要造一份 Operator，并按名交出答案与拒绝；
 #   mmdm_core 编辑数据、值、帧号与 log_line 都住内核；
 #   mmdm_eval 镜头键与动作那八条要的采样、IK 与写门；
-#   mmdm_session 会话那几份实现读写会话、借条与声明表；
+#   mmdm_session 会话那几份实现读写会话与借条（声明表与它指着的实现就在这一个目标里）；
 #   mmdm_io 答案里的 JSON 文本由 io 写，镜头键那一族读的就是它。
 target_link_libraries(mmdm_operator_implementations PUBLIC
   mmdm_operators
@@ -46,7 +48,7 @@ target_link_libraries(mmdm_operator_implementations PUBLIC
 
 add_executable(session_state_shape_test "${CMAKE_SOURCE_DIR}/tests/test_123_session_state_shape.cpp")
 mmdm_apply_common_settings(session_state_shape_test)
-target_link_libraries(session_state_shape_test PRIVATE mmdm_session mmdm_bake)
+target_link_libraries(session_state_shape_test PRIVATE mmdm_session mmdm_bake mmdm_operator_implementations)
 
 #  器械：在算子调用口上挂临时监听者，把「这一次调用被报了几次、深度多少、判词是什么、作用域收尾说了什么」
 #  与那几条探针算式真的跑过几次自报成机读行（判据是 tests/test_384_the_door_reports_every_call.py）。

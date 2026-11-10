@@ -8,7 +8,7 @@
 #include "operators/interaction_context.h"
 #include "session/app_session.h"
 #include "operators/reading_operators.h"
-#include "session/session_decls.h"
+#include "operators/session_decls.h"
 
 namespace mmdm {
 namespace session {

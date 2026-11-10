@@ -11,7 +11,6 @@
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"
 #include "session/content_digest.h"
-#include "session/session_decls.h"
 #include "core/progress.h"
 #include "operators/registry.h"
 #include "report/digest.h"
@@ -301,12 +300,9 @@ EditorCamera AppSession::editor_camera_seeded() {
     return editor_camera_from(timeline_session().scene_camera_only(static_cast<FrameIndex>(frame)).camera);
 }
 
-AppOutcome AppSession::apply_view_gesture(AppOutcome *outcome, const EditorCameraStep &step, const std::string &phase,
-                                          const std::string &button) {
+AppOutcome AppSession::apply_view_gesture(AppOutcome *outcome, const EditorCameraStep &step) {
     outcome->view_nav.attempted = true;
     outcome->view_nav.gesture = step.gesture;
-    outcome->view_nav.phase = phase;
-    outcome->view_nav.button = button;
     outcome->view_nav.dx = step.dx;
     outcome->view_nav.dy = step.dy;
     outcome->view_nav.steps = step.steps;
@@ -349,7 +345,7 @@ AppOutcome AppSession::orbit_view(float dx, float dy, ViewportSite site, const s
     outcome.view_nav.button = "middle";
     if (!view_gesture_ready(&outcome, "orbit", site))
         return finish(std::move(outcome));
-    return apply_the_view_gesture(std::move(outcome), EditorCameraGesture::Orbit, dx, dy, 0, site, "-", "middle");
+    return apply_the_view_gesture(std::move(outcome), EditorCameraGesture::Orbit, dx, dy, 0, site);
 }
 
 AppOutcome AppSession::pan_view(float dx, float dy, ViewportSite site, const std::string &action) {
@@ -358,7 +354,7 @@ AppOutcome AppSession::pan_view(float dx, float dy, ViewportSite site, const std
     outcome.view_nav.button = "middle";
     if (!view_gesture_ready(&outcome, "pan", site))
         return finish(std::move(outcome));
-    return apply_the_view_gesture(std::move(outcome), EditorCameraGesture::Pan, dx, dy, 0, site, "-", "middle");
+    return apply_the_view_gesture(std::move(outcome), EditorCameraGesture::Pan, dx, dy, 0, site);
 }
 
 AppOutcome AppSession::zoom_view(int steps, ViewportSite site, const std::string &action) {
@@ -367,81 +363,11 @@ AppOutcome AppSession::zoom_view(int steps, ViewportSite site, const std::string
     outcome.view_nav.button = "wheel";
     if (!view_gesture_ready(&outcome, "dolly (zoom)", site))
         return finish(std::move(outcome));
-    return apply_the_view_gesture(std::move(outcome), EditorCameraGesture::Zoom, 0.0f, 0.0f, steps, site, "-", "wheel");
-}
-
-AppOutcome AppSession::navigate_view(const ViewNavigationEvent &event, ViewportSite site, const std::string &action) {
-    const ViewGesture gesture = view_navigation_gesture(event.button, event.shift, event.phase);
-    const std::string phase = view_pointer_phase_name(event.phase);
-    const std::string button = view_pointer_button_name(event.button);
-    AppOutcome outcome = begin("view_navigation", action);
-    outcome.view_nav.attempted = true;
-    outcome.view_nav.gesture = view_gesture_name(gesture);
-    outcome.view_nav.phase = phase;
-    outcome.view_nav.button = button;
-    //   没接住的输入这里不记账：一次输入一条判词，判词由接住它的那条路给（左键 = 拾取 / 手柄）。
-    if (gesture == ViewGesture::Select) {
-        outcome.view_nav.handled = false;
-        outcome.ok = true;
-        outcome.status = "ok";
-        outcome.message =
-            std::string("view navigation:") + phase + ":" + button +
-            " is NOT navigation (as in Blender: the left button = select / operator) - this event goes to"
-            " the pick / handle path, and the verdict of it is that path's own (one input, one verdict:"
-            " this layer records nothing for a press it did not handle);"
-            " not a single number of the camera changed (navigation is: middle button orbit / Shift+middle button pan / wheel zoom)";
-        return outcome;
-    }
-    if (gesture == ViewGesture::None) {
-        outcome.view_nav.handled = false;
-        outcome.ok = true;
-        outcome.status = "ok";
-        outcome.message =
-            std::string("view navigation:") + phase + ":" + button +
-            " is consumed by nobody (there is no context menu today) - the camera did not move and this does not go down the pick path either";
-        return outcome;
-    }
-    if (!view_gesture_ready(&outcome, "view navigation (" + phase + ":" + button + ")", site)) {
-        return finish(std::move(outcome));
-    }
-    if (event.phase == ViewPointerPhase::Release) {
-        const bool was = event.dragged;
-        outcome.view_nav.handled = true;
-        outcome.view_nav.changed = false;
-        outcome.ok = true;
-        outcome.status = "ok";
-        outcome.message = std::string("view navigation (") + outcome.view_nav.gesture +
-                          "): this drag ended"
-                          " (release " +
-                          button + ") - " +
-                          (was ? "the numbers of the camera stay at the moment of the release"
-                               : "this button was NEVER pressed: this release is not the end of a drag"
-                                 " (the verdict only covers press/drag, this one is stated truthfully)");
-        return finish(std::move(outcome));
-    }
-    float dx = 0.0f, dy = 0.0f;
-    if (event.phase == ViewPointerPhase::Drag) {
-        if (!event.dragged) {
-            outcome.view_nav.handled = true;
-            outcome.status = "refused";
-            outcome.message =
-                "view navigation (" + phase + ":" + button +
-                ") was refused: it was NEVER PRESSED -"
-                " a drag starts with a press (without an anchor there is no delta; the last position is not guessed)";
-            return finish(std::move(outcome));
-        }
-        dx = event.x - event.last_x;
-        dy = event.y - event.last_y;
-    }
-    const EditorCameraGesture which = gesture == ViewGesture::Pan    ? EditorCameraGesture::Pan
-                                      : gesture == ViewGesture::Zoom ? EditorCameraGesture::Zoom
-                                                                     : EditorCameraGesture::Orbit;
-    return apply_the_view_gesture(std::move(outcome), which, dx, dy, event.steps, site, phase, button);
+    return apply_the_view_gesture(std::move(outcome), EditorCameraGesture::Zoom, 0.0f, 0.0f, steps, site);
 }
 
 AppOutcome AppSession::apply_the_view_gesture(AppOutcome outcome, EditorCameraGesture gesture, float dx, float dy,
-                                              int steps, ViewportSite site, const std::string &phase,
-                                              const std::string &button) {
+                                              int steps, ViewportSite site) {
     if (timeline_session().the_view_is_attached())
         return hold_the_scene_camera(std::move(outcome), gesture, dx, dy, steps, site);
     EditorCamera editor = editor_camera_seeded();
@@ -458,7 +384,7 @@ AppOutcome AppSession::apply_the_view_gesture(AppOutcome outcome, EditorCameraGe
         break;
     }
     timeline_session().set_editor_camera(editor);
-    return apply_view_gesture(&outcome, step, phase, button);
+    return apply_view_gesture(&outcome, step);
 }
 
 AppOutcome AppSession::hold_the_scene_camera(AppOutcome outcome, EditorCameraGesture gesture, float dx, float dy,
