@@ -105,6 +105,9 @@ struct DerivedStore {
     mutable StateSnapshot state;
     //   拼好的行模型：键是编辑数据的身份与那一份会话。
     mutable RowModelSlot row_model;
+    //   装配出来的那一份：常驻的缓冲与资产几何。它不是一次问答的答案，而是一份资源：按模型的号（一份工程自己的）
+    //   索引，于是换一份工程时要由换人那一处清掉它。
+    mutable ViewportAssembly assembly;
     //   世界：一份。
     mutable WorldResource world;
     //   世界那一笔账与这一次查询的诊断读数。

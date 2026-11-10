@@ -129,7 +129,7 @@ const AppViewport &AppSession::assemble_the_view(ViewportSite site, WorldStartPo
     request.width = site.width;
     request.height = site.height;
     request.world_start = world_start;
-    held.view.scene = assemble_viewport_scene(request, timeline_session(), &cache().assembly);
+    held.view.scene = assemble_viewport_scene(request, timeline_session(), &derived_.assembly);
     if (!held.view.scene.ok) {
         held.view.problem = held.view.scene.error;
         return held.view;

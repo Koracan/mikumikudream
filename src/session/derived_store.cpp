@@ -116,8 +116,7 @@ long long DerivedStore::held_of(DerivedKind kind) const {
     switch (kind) {
     case DerivedKind::picture_and_assembly:
         return static_cast<long long>(readings.picture.view.problem.size() +
-                                      viewport_scene_bytes(readings.picture.view.scene) +
-                                      readings.assembly.resident_bytes());
+                                      viewport_scene_bytes(readings.picture.view.scene) + assembly.resident_bytes());
     case DerivedKind::row_model_and_digests: {
         long long total = 0;
         if (row_model.holds) {
@@ -200,7 +199,7 @@ long long DerivedStore::evict_one(DerivedKind kind) const {
     case DerivedKind::picture_and_assembly: {
         const long long before = held_of(kind);
         readings.picture = AppPictureInHand{};
-        readings.assembly = ViewportAssembly{};
+        assembly = ViewportAssembly{};
         return before - held_of(kind);
     }
     case DerivedKind::row_model_and_digests: {

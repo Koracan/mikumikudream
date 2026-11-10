@@ -62,8 +62,6 @@ struct SessionCache {
         bool holds = false;
     };
 
-    //   装配出来的那一份：常驻的缓冲与资产几何，以及交出去的那一张画面。
-    ViewportAssembly assembly;
     AppPictureInHand picture;
     //   每一份模型的产物证据与它是对哪一份编辑数据编出来的（一格一对）。
     std::vector<ProductEvidenceSlot> product_evidence;

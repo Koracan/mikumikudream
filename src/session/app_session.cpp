@@ -492,7 +492,7 @@ void AppSession::swap_the_project(std::unique_ptr<ProjectLayer> next) {
     //   所以"先建候选、建不起来就丢掉"一个字节都碰不到现在这一份。
     derived_.frames.clear();
     derived_.records.clear();
-    derived_.readings.assembly = ViewportAssembly{};
+    derived_.assembly = ViewportAssembly{};
     derived_.readings.picture = AppPictureInHand{};
     //   先建后换：走到这里时新层已经建好。旧层留到新层与机器层那几格都落定之后才析构。
     std::unique_ptr<ProjectLayer> going = std::move(the_project_);

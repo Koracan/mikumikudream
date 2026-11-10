@@ -569,12 +569,12 @@ class AppSession : public mmdm::Session {
     const AppViewport &the_picture_in_hand() const { return cache().picture.view; }
 
     //   资产几何按资产身份各留一份：这一批指向的每一份都在批次自己的实例里（AppAppearance::geometries）。
-    std::size_t asset_geometry_slots() const { return cache().assembly.assets.slot_count(); }
+    std::size_t asset_geometry_slots() const { return derived_.assembly.assets.slot_count(); }
     //   顶点流缓冲那几格：写了几次、新分配了几块、写进了别人还拿着的那一块的几次（不变量：永远是 0）。
-    std::size_t vertex_buffer_writes() const { return cache().assembly.vertex_buffer_writes(); }
-    std::size_t vertex_buffer_allocations() const { return cache().assembly.vertex_buffer_allocations(); }
+    std::size_t vertex_buffer_writes() const { return derived_.assembly.vertex_buffer_writes(); }
+    std::size_t vertex_buffer_allocations() const { return derived_.assembly.vertex_buffer_allocations(); }
     std::size_t vertex_buffer_writes_on_a_held_buffer() const {
-        return cache().assembly.vertex_buffer_writes_on_a_held_buffer();
+        return derived_.assembly.vertex_buffer_writes_on_a_held_buffer();
     }
 
     AppOutcome note_playback(int ticks, int from_frame, int to_frame, int session_frame,
