@@ -609,6 +609,8 @@ AppStateStamp AppSession::the_state_stamp() const {
 
     stamp.undo_depth = live.undo_depth();
     stamp.undo_cursor = live.undo_cursor();
+    stamp.pose_serial = live.evaluator().pose_serial();
+    stamp.world_steps = live.world_steps();
     stamp.render_device = the_render_device();
     stamp.project_path = project_path();
     return stamp;
