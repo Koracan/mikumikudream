@@ -189,14 +189,7 @@ CollectedParams params_of_the_row(mmdm::SessionHost &host, const session::AppAct
         } else if (arg.from == session::AppArgFrom::PhysicsSwitch) {
             value = state != nullptr ? the_switched_physics(*state) : std::string();
         } else {
-            session::FileDialogKind kind = session::FileDialogKind::OpenModel;
-            if (std::string(row.command) == "open_motion")
-                kind = session::FileDialogKind::OpenMotion;
-            if (std::string(row.command) == "open_project")
-                kind = session::FileDialogKind::OpenProject;
-            if (std::string(row.command) == "export_baked_vmd")
-                kind = session::FileDialogKind::ExportBakedVmd;
-            const AskedPath asked = ask_for_a_path(host, kind);
+            const AskedPath asked = ask_for_a_path(host, arg.dialog);
             out.notes = asked.notes;
             out.source = asked.source;
             out.from_queue = asked.from_queue;

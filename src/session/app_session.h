@@ -44,6 +44,8 @@ struct AppActionArg {
     const char *name;
     AppArgFrom from = AppArgFrom::Literal;
     const char *value = "";
+    //  一条 path 参数从哪一种对话框来：这一行说，读者不再按算子名另认一遍（只有 from == Path 读它）。
+    FileDialogKind dialog = FileDialogKind::OpenModel;
 };
 
 struct AppAction {
