@@ -15,7 +15,9 @@
 四种都允许读写派生存储，也都允许读编辑数据与视图。所以不存在 readonly 与可写两种算子这种分法；那两个类型（`ReadingContext`、`WritingContext`）与那个接口（`struct Session`）一起删。
 
 - [ ] 算子参数统一成：编辑数据、视图、派生存储（都非 const）加本次调用自己的参数（surface、viewport、gesture、restore）。删掉 `ReadingContext`、`WritingContext`、`SessionBorrow`、`struct Session` 以及 readonly 那一层的全部残迹（`the_session_of` 22 行、`the_session_read`、`the_session_this_call_reads`）
-- [ ] 声明表那一格说的是这四种之一，而口在调用两头用两份值的身份比出真实移动：声明了没写允许（一次写可以是空写）；没声明却写了是红——这条就是 unauthored write 那个不变量，判据要能在今天红
+- [ ] 权限住在类型里，不在运行期的比较里。算子的返回类型就是它的写面：
+      `Answer`（两份都不写）、`AnswerWith<EditData>`（只写编辑数据）、`AnswerWith<View>`（只写视图）、`AnswerWith<EditData, View>`（两份都写）；声明表那一格由类型算出来（`writes_of<F>()`），没有第二个地方可以写错，也不存在运行期的 unauthored write 事故
+      —— 只读算子交不出 `EditData`，因为它的返回类型里没有那一格；声明要写却没交的人拿不到注册表的那一格
 - [ ] `AppSession` 的成员只剩 `edit_` 与 `view_`；今天另外 12 格按下表搬走或删掉
 - [ ] 依赖箭头翻正：`operators` 依赖 `session`（算子要两份值的真身），`session` 只依赖 `core`；环从 `bake` 那两处 include 断掉（它用的是 `OperatorProgress` 这个值类型，搬去 core）
 - [ ] 会话说不动算子就别说：12 处 `OperatorDoor::call`（`edit_seam.cpp` 5 处、`digest_sources.cpp` 2 处、`app_session_readings.cpp` 1 处、view 记账 2 处、`door_scope` 读 2 处）搬去宿主
@@ -71,3 +73,15 @@
 
 - **32a 值下沉与参数形状**：把 `View` 与本次调用的参数类型搬进 `core`；算子签名从 Context 改成值；删 `ReadingContext`、`WritingContext`、`SessionBorrow`、`struct Session`；声明表四种由调用两头比身份来守。做完这一票，(A) 的依赖图已经成立。
 - **32b 会话只剩两份输入**：`AppSession` 那 12 格按上表搬走或删掉；`SessionCache` 的派生格并进派生存储、画面那一格搬宿主；读数：会话说 `session_cache` 的行数归零、成员就是 `edit_` 与 `view_`。
+
+## 为什么不是运行期比身份（被否掉的那条）
+
+运行期比身份有两个毛病，都不是能用判据补的：①把编译期能定的事推到运行期；②它证明的是这一次调用在这个场景下没动那一面，永远证不出这个算子不改那一面——绿色只说明今天这条判据没走到会写的那条路。
+
+所以权限必须在签名里：
+
+- 写面等于返回类型。`Answer`、`AnswerWith<EditData>`、`AnswerWith<View>`、`AnswerWith<EditData, View>` 四种；注册时由类型映射出声明表那一格（一个 trait，两处不会打架）。
+- 编辑数据与视图在四个签名里都是 const 引用（读得到，改不了）；派生存储在四个里都是非 const（缓存不是输入）。
+- 于是这个算子不写文档是编译期结论：它写不出来。判据侧只需一条表等于 trait 的普查，加一个把只读算子改成返回值就编不过的反证。
+
+这一条同时决定了上一节那个岔口：(A) 只给值是唯一能这么表达的；(B) 手里握会话要靠四种会话引用类型来表达权限，那又变成了 Context。
