@@ -63,3 +63,20 @@ counts: cases=1628 passed=1628 failed=0 errored=0 skipped=0 unknown=0 => green
 - **读数带版本**：派生账第一类 `picture_and_assembly` → `assembly`（画面不再进这本账，它是宿主手里那一张），JSON 多一格 (s        ) => Q + s + Q"version":2(s        ) => Q + s + Q。名字与内容不一致时，改名字 + 带版本，而不是留一个说谎的名字。
 - 判据：0 增 0 删，5 条改动（类名、宿主面见证、两支自建会话的器械）。
 
+## `--api-json` 不再是逐字节相同的那一份（必须解释，不是"顺手变了"）
+
+这一轮从票 01 到票 24，(s        ) => Q + s + Q--api-json(s        ) => Q + s + Q 一直是 (s        ) => Q + s + Qa9aa73ede40bf69ff866217a65805c0f60bf628ab30a5b4c92527df29e86952a(s        ) => Q + s + Q（67763 字节），每一张票都拿它当"算子面没被动过"的证据。**到票 10 它变了**，现在主干的 sha256 是 (s        ) => Q + s + Qd55f2db732aba7f3cf9800dc7ddd4dc312fff1ba88baa78401e871e948a07018(s        ) => Q + s + Q，算子数 **72**。
+
+变化的两处，都要在收尾报告里逐条说清：
+
+1. **写面第三格**：票 08 把 (s        ) => Q + s + Qhistory(s        ) => Q + s + Q 加进 (s        ) => Q + s + QWrites(s        ) => Q + s + Q 时，机器可读那张表从来不印它，于是 (s        ) => Q + s + Qpush_checkpoint(s        ) => Q + s + Q 声明写史却报 (s        ) => Q + s + Q[](s        ) => Q + s + Q——一处**已存在的谎**，票 10 补上了第三格。
+2. **版本号** (s        ) => Q + s + Qmmdm.api/24(s        ) => Q + s + Q → (s        ) => Q + s + Q/25(s        ) => Q + s + Q：按"名字与内容不一致时改名字并带版本"，三处钉子同步（(s        ) => Q + s + Qtests/api_json_support.py(s        ) => Q + s + Q、(s        ) => Q + s + Qtest_180(s        ) => Q + s + Q、(s        ) => Q + s + Qtest_84(s        ) => Q + s + Q）。
+
+收尾时不许再说"逐字节相同"；要说"变了，变在这两处，其余算子面未动"，并给出：(s        ) => Q + s + Qapi(s        ) => Q + s + Q 字符串、算子数、以及三个新增算子的 (s        ) => Q + s + Qwrites(s        ) => Q + s + Q 数组原文。
+
+## 收尾还要做的（补）
+
+- **工位树清理**：(s        ) => Q + s + Qgit worktree list(s        ) => Q + s + Q 里这一轮留下的 (s        ) => Q + s + Qt-v*(s        ) => Q + s + Q／(s        ) => Q + s + Qt-bisect(s        ) => Q + s + Q／(s        ) => Q + s + Qt-base(s        ) => Q + s + Q 与上一段 slug 的 (s        ) => Q + s + Qt-c*(s        ) => Q + s + Q 全要删（先确认没有未合并的提交）。
+- **`docs/adr/` 与索引一致**：这一轮改掉的定论要么被取代（0010 ← 0061）、要么进索引（0060、0061 已补）。
+- **`gesture` 两个意思的残留**：CLI 自己那几条"手势"（(s        ) => Q + s + QSessionGesture(s        ) => Q + s + Q 仍在）判为第 2 类不动，写进"接受"清单。
+
