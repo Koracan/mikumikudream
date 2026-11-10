@@ -79,12 +79,12 @@ def write_products():
         handle.write("%d\n" % os.getpid())
 
 
-def hold_until_released(line):
+def hold_until_released():
     """产物与自报都写完之后才挂住这一趟：判据连上这句话里那个端口之前，它不会返回。"""
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
     listener.listen(1)
-    report(line % listener.getsockname()[1])
+    report("[HOLDING] port=%d" % listener.getsockname()[1])
     peer, _address = listener.accept()
     peer.recv(1)
     peer.close()
@@ -96,7 +96,7 @@ HOLD_MODULE = _PROBE + r'''
 class HoldTest(unittest.TestCase):
     def test_the_run_holds_the_lock_until_the_criterion_lets_it_go(self):
         write_products()
-        hold_until_released("[HOLDING] port=%d")
+        hold_until_released()
         self.assertTrue(True)
 '''
 

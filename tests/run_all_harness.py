@@ -436,6 +436,8 @@ def module_text(body, name):
 
 ELAPSED_FIELD = re.compile(r"(?<==)\s*[0-9.]+s\b")
 JOBS_FIELD = re.compile(r"(?<=jobs=)\d+")
+#   块场景的落点带着这一趟整跑自己的 run token（同名的就是同一件事）：它是身份，不是判词的一部分。
+SCENE_RUN_FIELD = re.compile(r"-[0-9]+-[0-9a-f]{8}(?=\.(?:json|transcript\.txt))")
 
 CASE_FIELD = re.compile(r"^\[CASE\] module=(?P<module>\S+) case=(?P<case>\S+) status=(?P<status>\S+) "
                         r"elapsed=(?P<elapsed>\S*)(?: reason=(?P<reason>.*))?$")
@@ -497,5 +499,5 @@ def normalise(body):
             continue
         if re.match(r"^Ran \d+ tests? in ", line):
             continue
-        lines.append(JOBS_FIELD.sub("<jobs>", ELAPSED_FIELD.sub("<elapsed>", line)))
+        lines.append(JOBS_FIELD.sub("<jobs>", ELAPSED_FIELD.sub("<elapsed>", SCENE_RUN_FIELD.sub("-<run>", line))))
     return lines

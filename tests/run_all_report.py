@@ -115,8 +115,7 @@ def classify(results, plans):
                  "log_tail": block_log_tail(result.get("transcript")),
                  "handed_back_cases": handed_back_cases,
                  "case": report.get("case") or "",
-                 "scene_problems": (([result["stale_scene"]] if result.get("stale_scene") else [])
-                                    + list(report.get("scene_problems") or [])),
+                 "scene_problems": list(report.get("scene_problems") or []),
                  "stall": result.get("stalled"),
                  "cases": list(report.get("cases") or result["planned_cases"] or []),
                  "text": report.get("text") or "",

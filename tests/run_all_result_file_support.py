@@ -83,15 +83,6 @@ def scratch_root_for(repo):
     return os.path.join(repo, "build", os.path.basename(tmp_root.TEST_TMP))
 
 
-def scene_landing_for(repo, module, index=1):
-    scene, transcript = run_all.block_scene_paths(index, module, run_all.WHOLE_MODULE_BLOCK)
-    directory = os.path.join(scratch_root_for(repo), os.path.basename(run_all.scene_dir()))
-    os.makedirs(directory, exist_ok=True)
-    return (directory,
-            os.path.join(directory, os.path.basename(scene)),
-            os.path.join(directory, os.path.basename(transcript)))
-
-
 def death_rows(body):
     rows = []
     for line in body.splitlines():
