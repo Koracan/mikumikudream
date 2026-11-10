@@ -96,6 +96,10 @@ struct AppStateStamp {
     std::size_t undo_cursor = 0;
     std::string render_device;
     std::string project_path;
+    //   The two the answer reads off the frame it stands on (its pose watermark and whether the world advanced):
+    //   the evaluator's pose serial and the world's step count, the same pair the picture version is keyed on.
+    long long pose_serial = 0;
+    long long world_steps = 0;
 
     //   两个戳说的是不是同一份状态：手里那一份还有效没有，问的就是这一句。
     bool the_same_version(const AppStateStamp &other) const {
@@ -103,7 +107,8 @@ struct AppStateStamp {
                models == other.models && edit_version == other.edit_version &&
                session_sequence == other.session_sequence && view == other.view && undo_depth == other.undo_depth &&
                undo_cursor == other.undo_cursor && render_device == other.render_device &&
-               project_path == other.project_path;
+               project_path == other.project_path && pose_serial == other.pose_serial &&
+               world_steps == other.world_steps;
     }
 };
 
