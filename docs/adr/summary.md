@@ -62,4 +62,5 @@
 - [0058](0058-a-write-back-need-not-reproduce-the-source-bytes.md)：写回不再承诺与源文件逐字节相同，承诺同一内容同一字节、解析回来同一内容
 - [0059](0059-one-write-is-one-cell.md)：一次写进一格，装载动作也算一步，装载工程让历史从头开始
 - [0060](0060-the-operators-take-three-values-not-the-session.md)：算子拿三份值不拿会话，写面等于返回类型，编辑史只由检查点与撤销重写
-
+- [0060](0060-the-operators-take-three-values-not-the-session.md)：算子收三份值与参数、交答案，会话面不再有落地点
+- [0061](0061-one-step-is-one-scope.md)：一步就是一层作用域，检查点是撤销史的唯一写者
