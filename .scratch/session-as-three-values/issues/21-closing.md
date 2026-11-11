@@ -132,3 +132,13 @@ counts: cases=1628 passed=1628 failed=0 errored=0 skipped=0 unknown=0 => green
 
 收尾报告要写成"变了，变在这两处，其余算子面未动"，并给每一步的原文读数；**不许再说"逐字节相同"**。
 
+## 整档在(s        ) => Q + s + Q cd464fcc (s        ) => Q + s + Q上又绿了一次（13 与 30 都落地之后）
+
+```
+counts: cases=1629 passed=1629 failed=0 errored=0 skipped=0 unknown=0 => green
+```
+
+这一趟复核的是：票 11（`SessionCache` 消失、画面归宿主）、12（三类读数变自由函数）、13（五类读数搬走、`digest` 不再经口）、14（动作搬宿主）、16（取消落宿主）、28（判词搬宿主、四个动作体搬走）、30（四格进键、`changes` 离开答案）。
+
+收尾那一趟必须**在与收尾提交同一棵树上**再绿一次，并贴 `counts:` 原文。
+
