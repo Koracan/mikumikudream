@@ -3,6 +3,7 @@
 #include "core/edit_data.h"
 #include "core/edit_delta.h"
 #include "core/operator_call.h"
+#include "operators/operator_call.h"
 
 #include <cstddef>
 #include <cstdint>

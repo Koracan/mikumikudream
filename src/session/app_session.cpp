@@ -18,6 +18,7 @@
 #include "session/content_digest.h"
 #include "core/progress.h"
 #include "core/operator_call.h"
+#include "operators/operator_call.h"
 #include "report/digest.h"
 
 #include <cctype>
