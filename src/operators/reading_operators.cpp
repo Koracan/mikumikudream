@@ -17,9 +17,7 @@ namespace session {
 namespace {
 
 //  借条上那一份会话：只读算子收的是它的只读视图，于是它读到的每一格都是会话的 const 重载。
-const AppSession &the_session_read(const ReadingContext &ticket) {
-    return static_cast<const AppSession &>(ticket.session);
-}
+const AppSession &the_session_read(const ReadingContext &ticket) { return ticket.session; }
 
 OperatorResult run_timeline(const ReadingContext &ticket, const Params &, const std::string &surface) {
     const AppSession &session = the_session_read(ticket);
@@ -60,7 +58,7 @@ OperatorResult run_export_progress(const ReadingContext &ticket, const Params &,
 //  手柄那一条读的是会话自己的现场（这一对像素落进手柄那一格），而它一个字节的输入都不写：它收可写的那一份，
 //  声明仍然是空集。
 OperatorResult run_handles(WritingContext &ticket, const Params &, const std::string &surface) {
-    AppSession &session = static_cast<AppSession &>(ticket.session);
+    AppSession &session = ticket.session;
     const AppGizmoReading reading = the_handles(session, *ticket.read.gesture, ticket.read.viewport);
     const GizmoHandleDrawing &drawing = reading.handles;
     OperatorResult result;
@@ -81,7 +79,7 @@ OperatorResult run_handles(WritingContext &ticket, const Params &, const std::st
 //  属性那一条读的是这一帧的姿态与取景，两者在会话那一侧都落在缓存上（还不是 const 的）：它同样收可写的那一份，
 //  声明是空集。
 OperatorResult run_properties(WritingContext &ticket, const Params &, const std::string &surface) {
-    AppSession &session = static_cast<AppSession &>(ticket.session);
+    AppSession &session = ticket.session;
     const AppProperties reading = the_properties(session, *ticket.read.gesture);
     OperatorResult result;
     result.ok = true;

@@ -380,7 +380,7 @@ GizmoOpResult GizmoSession::run_keypose_op(GizmoGesture &gesture, const GizmoOp 
         edit.transform = one.key_space;
         edit.has_translation = true;
         edit.has_rotation = true;
-        const EditOutcome outcome = apply_edit_request(timeline(), edit, &timeline().carrier());
+        const EditOutcome outcome = apply_edit_request(the_operator_session(), edit, &timeline().carrier());
         fold(outcome);
         if (outcome.ok && one.commits_a_candidate && one.subject.is_graph_chain) {
             run_takeover_for(result, one.subject, op.edit_frame);
@@ -397,7 +397,7 @@ GizmoOpResult GizmoSession::run_keypose_op(GizmoGesture &gesture, const GizmoOp 
         morph_edit.frame = op.edit_frame;
         morph_edit.morph = one.name;
         morph_edit.weight = one.weight;
-        fold(apply_morph_edit_request(timeline(), morph_edit, &timeline().carrier()));
+        fold(apply_morph_edit_request(the_operator_session(), morph_edit, &timeline().carrier()));
         any_candidate = true;
     }
     result.edit = combined;
@@ -454,7 +454,7 @@ GizmoOpResult GizmoSession::key_the_camera(GizmoGesture &gesture, const GizmoOp 
     forget_the_gesture(gesture);
     result.moved_camera = true;
     result.camera = framing;
-    result.edit = apply_camera_key_request(timeline(), request);
+    result.edit = apply_camera_key_request(the_operator_session(), request);
     fill_range_after_edit(gesture, result);
     if (result.edit.ok && result.edit.wrote_edit) {
         timeline().clear_gesture_override();
@@ -645,7 +645,7 @@ GizmoOpResult GizmoSession::edit_pose_component(GizmoGesture &gesture, const Giz
     result.edit_has_translation = edit.has_translation;
     result.edit_has_rotation = edit.has_rotation;
 
-    result.edit = apply_edit_request(timeline(), edit, &timeline().carrier());
+    result.edit = apply_edit_request(the_operator_session(), edit, &timeline().carrier());
     fill_range_after_edit(gesture, result);
     result.ok = result.edit.ok;
     result.error = result.ok ? std::string() : result.edit.problem;
@@ -708,7 +708,7 @@ void GizmoSession::run_takeover_for(GizmoOpResult &result, const TakeoverSubject
     request.model = model_index();
     request.chain = subject.chain_token;
     request.frame = frame;
-    result.takeover = apply_takeover_request(timeline(), request);
+    result.takeover = apply_takeover_request(the_operator_session(), request);
     result.graph_sha_after = timeline().ik_graph_sha256(model_index());
     result.graph_slot_after = timeline().edit_graph_slot();
     note("[INFO] gizmo: the takeover half bone '" + result.bone_name + "' chain='" + subject.chain_token +

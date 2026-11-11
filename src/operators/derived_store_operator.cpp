@@ -25,7 +25,7 @@ Operator make_derived_store_operator() {
                  " budget dropped per class, how frames are held, and how many frame cache queries were asked and"
                  " answered. It is a reading: no cache is filled or dropped by it";
     op.set_the_implementation([](const Params &, const ReadingContext &ticket) -> OperatorResult {
-        const AppSession &session = static_cast<const AppSession &>(ticket.session);
+        const AppSession &session = ticket.session;
         OperatorResult result;
         result.ok = true;
         result.data_json = session.derived_store_ledger_json();
@@ -49,7 +49,7 @@ Operator make_derived_store_budget_operator() {
                                       " name)",
                                       "", ParamType::Integer});
     op.set_the_implementation([](const Params &params, WritingContext &ticket) -> OperatorResult {
-        AppSession &session = static_cast<AppSession &>(ticket.session);
+        AppSession &session = ticket.session;
         OperatorResult result;
         int bytes = 0;
         const std::string problem = param_integer(params, kDerivedStoreBudgetOperatorName, "bytes", &bytes);

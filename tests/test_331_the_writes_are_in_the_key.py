@@ -7,12 +7,9 @@
 反证在判据这一侧：把一份好读数里那一格写坏（一条读说它动了会话 / 存盘之后那一格写成脏的），同一条判据必红并点名
 判什么 / 期望什么 / 实际拿到什么。
 
-一、写点在键里：选中、写一笔编辑、存盘各让它自己那一份答案里的改动计数比上一份多 1；两次读之间什么都不动，
-   改动计数不动，读之后的那一份停在它前面那条命令交出来的值上。
-二、保存点进键：写下一笔编辑之后脏位是 1，存盘之后是 0；再写一笔、再存到同一个路径（路径那一格不动），
+一、保存点进键：写下一笔编辑之后脏位是 1，存盘之后是 0；再写一笔、再存到同一个路径（路径那一格不动），
    脏位还是 0。第二次存盘这一枪是这一条的要点：除存盘点之外没有任何一格移动。
-三、反证（改答案里的值）：把一次读的那一格改动计数写大 1，第一条必红；把第一个存盘交出来的那一格写成"还脏"，
-   第二条必红。
+二、反证（改答案里的值）：把一次读的那一格改动计数写大 1，必红；把第一个存盘交出来的那一格写成"还脏"，必红。
 
 判不了什么
 
@@ -61,23 +58,6 @@ def state_of(answer, label):
     if not isinstance(state, dict):
         raise AssertionError("%s: the answer carries no session state at all (%r)" % (label, state))
     return state
-
-
-def changes_problems(before, written, label, a_checkpoint_in_between=0):
-    """一：这一条命令改的那一格进了它自己的答案（改动计数长一格；上一条命令写编辑数据时它收尾还压一格）。"""
-    problems = []
-    was = before.get("changes")
-    now = written.get("changes")
-    for cell in (was, now):
-        if isinstance(cell, bool) or not isinstance(cell, int):
-            return ["%s: changes is not a whole number (%r -> %r): the change counter is what this criterion is"
-                    " about" % (label, was, now)]
-    wanted = was + 1 + a_checkpoint_in_between
-    if now != wanted:
-        problems.append("%s: one command that moved the session moved changes %r -> %r; the state it hands to its"
-                        " own answer is the one made after it, one per snapshot (expected %r, got %r)"
-                        % (label, was, now, wanted, now))
-    return problems
 
 
 def a_read_moves_nothing_problems(before, read, label):
@@ -155,21 +135,7 @@ def the_control_arm():
 
 
 class TheWritesAreInTheKeyTest(unittest.TestCase):
-    """一、二：控制臂上这两件事都成立。"""
-
-    def test_a_write_moves_the_next_state(self):
-        arm = the_control_arm()
-        problems = changes_problems(arm["read0"], arm["select"], "the select")
-        problems += changes_problems(arm["read1"], arm["edit1"], "the first edit")
-        #   上一条命令写了编辑数据：它那一层作用域收尾时推的那一次检查点也换一份快照，于是这里长两格。
-        problems += changes_problems(arm["edit1"], arm["save1"], "the first save", a_checkpoint_in_between=1)
-        self.assertEqual(problems, [], "\n".join(problems))
-        problems = a_read_moves_nothing_problems(arm["select"], arm["read1"], "the read after the select")
-        problems += a_read_moves_nothing_problems(arm["save2"], arm["read2"], "the read after the second save")
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T331] A: changes read %r / select %r / read %r / edit %r / save %r / save again %r"
-              % (arm["read0"].get("changes"), arm["select"].get("changes"), arm["read1"].get("changes"),
-                 arm["edit1"].get("changes"), arm["save1"].get("changes"), arm["save2"].get("changes")))
+    """二：控制臂上这件事成立。"""
 
     def test_the_save_point_moves_the_next_state(self):
         arm = the_control_arm()

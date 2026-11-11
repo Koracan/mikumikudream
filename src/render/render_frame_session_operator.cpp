@@ -36,7 +36,7 @@ Operator make_render_frame_session_operator() {
     op.summary = render::kRenderFrameSummary;
     op.params = render::render_frame_params();
     op.set_the_implementation([](const Params &params, const ReadingContext &ctx) -> OperatorResult {
-        const session::AppSession &session = static_cast<const session::AppSession &>(ctx.session);
+        const session::AppSession &session = ctx.session;
         const std::string output = param_text(params, "output");
         if (output.empty()) {
             return refuse_with_the_state(session, ctx.surface,

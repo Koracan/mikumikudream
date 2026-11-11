@@ -46,7 +46,7 @@ Operator make_the_row_operator(const SessionDecl &row) {
                     [&impl](const Params &params, const ReadingContext &read) { return impl.run(read, params); });
             } else {
                 op.set_the_implementation([&impl](const Params &params, WritingContext &context) {
-                    return impl.run(static_cast<AppSession &>(context.session), context.read, params);
+                    return impl.run(context.session, context.read, params);
                 });
             }
         },

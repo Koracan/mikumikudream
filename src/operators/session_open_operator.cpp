@@ -67,13 +67,13 @@ OperatorResult the_answer_of(const char *name, const AppOutcome &outcome, const 
 }
 
 OperatorResult run_open_session(const Params &params, WritingContext &ticket) {
-    AppSession &session = static_cast<AppSession &>(ticket.session);
+    AppSession &session = ticket.session;
     return the_answer_of(kOpenSessionOperatorName, session.open_request(the_request_this_call_names(params)),
                          ticket.read.surface);
 }
 
 OperatorResult run_set_profile(const Params &params, WritingContext &ticket) {
-    AppSession &session = static_cast<AppSession &>(ticket.session);
+    AppSession &session = ticket.session;
     session.set_profile(param_text(params, "profile"));
     OperatorResult result;
     result.ok = true;

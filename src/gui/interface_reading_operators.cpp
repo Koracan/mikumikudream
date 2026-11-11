@@ -35,14 +35,10 @@ namespace mmdm {
 namespace gui {
 
 //  借条上那一份会话：界面层这组算子的实现从借条拿到它，口之外没有第二个地方把那个引用交出来。
-session::AppSession &the_session_of(WritingContext &ticket) {
-    return static_cast<session::AppSession &>(ticket.session);
-}
+session::AppSession &the_session_of(WritingContext &ticket) { return ticket.session; }
 
 //  只读借条交出的会话：读得出来，写不出去（它上面没有可写的那一份）。
-const session::AppSession &the_session_this_call_reads(const ReadingContext &ticket) {
-    return static_cast<const session::AppSession &>(ticket.session);
-}
+const session::AppSession &the_session_this_call_reads(const ReadingContext &ticket) { return ticket.session; }
 
 const char *const kStateReadingName = "state";
 const char *const kRowModelReadingName = "row_model";

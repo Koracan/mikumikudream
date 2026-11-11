@@ -68,7 +68,8 @@ const char *edit_operator_name(EditKind kind) {
 
 }
 
-EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &request, const CarrierVerdict *carrier) {
+EditOutcome apply_edit_request(AppSession &session, const EditRequest &request, const CarrierVerdict *carrier) {
+    TimelineSession &timeline = session.timeline_session();
     EditOutcome outcome;
     outcome.attempted = true;
     outcome.carrier_checked = carrier != nullptr && carrier->checked;
@@ -91,29 +92,30 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
             params["rotation"] = param_quat_text(request.transform.rotate);
     }
 
-    const Identity edit_before = session.edit_identity();
+    const Identity edit_before = timeline.edit_identity();
     WritingContext ctx(session);
     ctx.read.active_model = request.model;
-    borrow_session_for_operator(outcome.operator_name, session, ctx);
+    borrow_session_for_operator(outcome.operator_name, timeline, ctx);
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
 
     OperatorResult result;
     std::string problem;
     const CallStatus status =
-        OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, session, &problem);
+        OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, timeline, &problem);
     outcome.status = call_status_text(status, result.ok);
     outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
     outcome.log = joined_log_text(result.log);
     outcome.ok = (status == CallStatus::Ran && result.ok);
     const bool ran_operator = (status == CallStatus::Ran && result.ok);
-    outcome.wrote_edit = ran_operator && session.edit_identity() != edit_before;
+    outcome.wrote_edit = ran_operator && timeline.edit_identity() != edit_before;
     outcome.changed = outcome.wrote_edit;
 
     return outcome;
 }
 
-EditOutcome apply_camera_delete_request(TimelineSession &session, int frame) {
+EditOutcome apply_camera_delete_request(AppSession &session, int frame) {
+    TimelineSession &timeline = session.timeline_session();
     EditOutcome outcome;
     outcome.attempted = true;
     outcome.operator_name = kCameraKeyDeleteOperatorName;
@@ -121,26 +123,27 @@ EditOutcome apply_camera_delete_request(TimelineSession &session, int frame) {
     Params params;
     params["frame"] = std::to_string(frame);
 
-    const Identity edit_before = session.edit_identity();
+    const Identity edit_before = timeline.edit_identity();
     WritingContext ctx(session);
-    borrow_session_for_operator(outcome.operator_name, session, ctx);
+    borrow_session_for_operator(outcome.operator_name, timeline, ctx);
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
     OperatorResult result;
     std::string problem;
     const CallStatus status =
-        OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, session, &problem);
+        OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, timeline, &problem);
     outcome.status = call_status_text(status, result.ok);
     outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
     outcome.log = joined_log_text(result.log);
     outcome.ok = (status == CallStatus::Ran && result.ok);
-    outcome.wrote_edit = outcome.ok && session.edit_identity() != edit_before;
+    outcome.wrote_edit = outcome.ok && timeline.edit_identity() != edit_before;
     outcome.changed = outcome.wrote_edit;
     return outcome;
 }
 
-EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKeyRestore &restore,
+EditOutcome apply_morph_restore_request(AppSession &session, const MorphKeyRestore &restore,
                                         const CarrierVerdict *carrier, bool an_edit) {
+    TimelineSession &timeline = session.timeline_session();
     EditOutcome outcome;
     outcome.attempted = true;
     outcome.operator_name = kMorphRestoreRecordOperatorName;
@@ -157,10 +160,10 @@ EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKey
     params["morph"] = restore.morph;
     params["frame"] = std::to_string(restore.frame);
 
-    const Identity edit_before = session.edit_identity();
+    const Identity edit_before = timeline.edit_identity();
     WritingContext ctx(session);
     ctx.read.active_model = restore.model;
-    borrow_session_for_operator(outcome.operator_name, session, ctx);
+    borrow_session_for_operator(outcome.operator_name, timeline, ctx);
     //   A restore that is not an edit runs while its own entry is the one being undone: the door still lands the
     //   value, and the session must not record it as a new step.
     ctx.read.morph_restore = &restore;
@@ -169,17 +172,18 @@ EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKey
     OperatorResult result;
     std::string problem;
     const CallStatus status =
-        OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, session, &problem);
+        OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, timeline, &problem);
     outcome.status = call_status_text(status, result.ok);
     outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
     outcome.log = joined_log_text(result.log);
     outcome.ok = (status == CallStatus::Ran && result.ok);
-    outcome.wrote_edit = outcome.ok && session.edit_identity() != edit_before;
+    outcome.wrote_edit = outcome.ok && timeline.edit_identity() != edit_before;
     outcome.changed = outcome.wrote_edit;
     return outcome;
 }
 
-EditOutcome apply_camera_key_request(TimelineSession &session, const CameraKeyRequest &request) {
+EditOutcome apply_camera_key_request(AppSession &session, const CameraKeyRequest &request) {
+    TimelineSession &timeline = session.timeline_session();
     EditOutcome outcome;
     outcome.attempted = true;
     outcome.operator_name = kCameraSetKeyOperatorName;
@@ -191,26 +195,27 @@ EditOutcome apply_camera_key_request(TimelineSession &session, const CameraKeyRe
     params["fov"] = json::number(request.fov_degrees);
     params["perspective"] = request.perspective ? "on" : "off";
 
-    const Identity edit_before = session.edit_identity();
+    const Identity edit_before = timeline.edit_identity();
     WritingContext ctx(session);
-    borrow_session_for_operator(outcome.operator_name, session, ctx);
+    borrow_session_for_operator(outcome.operator_name, timeline, ctx);
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
     OperatorResult result;
     std::string problem;
     const CallStatus status =
-        OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, session, &problem);
+        OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, timeline, &problem);
     outcome.status = call_status_text(status, result.ok);
     outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
     outcome.log = joined_log_text(result.log);
     outcome.ok = (status == CallStatus::Ran && result.ok);
-    outcome.wrote_edit = outcome.ok && session.edit_identity() != edit_before;
+    outcome.wrote_edit = outcome.ok && timeline.edit_identity() != edit_before;
     outcome.changed = outcome.wrote_edit;
     return outcome;
 }
 
-EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRequest &request,
+EditOutcome apply_morph_edit_request(AppSession &session, const MorphEditRequest &request,
                                      const CarrierVerdict *carrier) {
+    TimelineSession &timeline = session.timeline_session();
     EditOutcome outcome;
     outcome.attempted = true;
     outcome.operator_name = kMorphSetKeyOperatorName;
@@ -228,33 +233,34 @@ EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRe
     params["frame"] = std::to_string(request.frame);
     params["weight"] = json::number(request.weight);
 
-    const Identity edit_before = session.edit_identity();
+    const Identity edit_before = timeline.edit_identity();
     WritingContext ctx(session);
     ctx.read.active_model = request.model;
-    borrow_session_for_operator(outcome.operator_name, session, ctx);
+    borrow_session_for_operator(outcome.operator_name, timeline, ctx);
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
     OperatorResult result;
     std::string problem;
     const CallStatus status =
-        OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, session, &problem);
+        OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, timeline, &problem);
     outcome.status = call_status_text(status, result.ok);
     outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
     outcome.log = joined_log_text(result.log);
     outcome.ok = (status == CallStatus::Ran && result.ok);
-    outcome.wrote_edit = outcome.ok && session.edit_identity() != edit_before;
+    outcome.wrote_edit = outcome.ok && timeline.edit_identity() != edit_before;
     outcome.changed = outcome.wrote_edit;
     return outcome;
 }
 
-EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverRequest &request) {
+EditOutcome apply_takeover_request(AppSession &session, const IkTakeoverRequest &request) {
+    TimelineSession &timeline = session.timeline_session();
     EditOutcome outcome;
     outcome.attempted = true;
     outcome.operator_name = kTakeoverOperatorName;
-    const Identity edit_before = session.edit_identity();
+    const Identity edit_before = timeline.edit_identity();
     WritingContext ctx(session);
     ctx.read.active_model = request.model;
-    borrow_session_for_operator(outcome.operator_name, session, ctx);
+    borrow_session_for_operator(outcome.operator_name, timeline, ctx);
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
     Params params;
@@ -263,15 +269,15 @@ EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverReq
     OperatorResult result;
     std::string problem;
     const CallStatus status =
-        OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, session, &problem);
+        OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, timeline, &problem);
     outcome.status = call_status_text(status, result.ok);
     outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
     outcome.log += joined_log_text(result.log);
     outcome.ok = (status == CallStatus::Ran && result.ok);
-    outcome.wrote_edit = outcome.ok && session.edit_identity() != edit_before;
+    outcome.wrote_edit = outcome.ok && timeline.edit_identity() != edit_before;
     outcome.changed = outcome.wrote_edit;
     if (outcome.ok) {
-        const std::string text = session.ik_graph_text(ctx.read.active_model);
+        const std::string text = timeline.ik_graph_text(ctx.read.active_model);
         outcome.product_bytes = text.size();
         outcome.product_sha256 = sha256_of_text(text);
     }
@@ -327,10 +333,9 @@ AppOutcome delete_key(AppSession &session, AppVerdict *verdict, const std::strin
         restore.record_present = false;
         //   删掉一条键之后它那条轨道空了就一起拿掉：动作回到写下这条键之前的那一份，不留一条空轨道。
         restore.drop_track_if_empty = true;
-        edit = apply_morph_restore_request(session.timeline_session(), restore, &session.timeline_session().carrier(),
-                                           true);
+        edit = apply_morph_restore_request(session, restore, &session.timeline_session().carrier(), true);
     } else if (a_camera) {
-        edit = apply_camera_delete_request(session.timeline_session(), frame);
+        edit = apply_camera_delete_request(session, frame);
     } else {
         EditRequest request;
         request.model = the_current_model(session.timeline_session()).index;
@@ -339,7 +344,7 @@ AppOutcome delete_key(AppSession &session, AppVerdict *verdict, const std::strin
         request.bone = identity.index;
         request.bone_name = found->name;
         //   一条删键就是一条撤销项：那一条事务是口在这一次调用两头开的，撤销一次回到原样。
-        edit = apply_edit_request(session.timeline_session(), request, &session.timeline_session().carrier());
+        edit = apply_edit_request(session, request, &session.timeline_session().carrier());
     }
     if (!edit.ok) {
         return session.note_refusal("delete_key", action,
@@ -438,7 +443,7 @@ AppOutcome edit_camera(AppSession &session, AppVerdict *verdict, const std::stri
     request.fov_degrees = framing.fov_degrees;
     request.perspective = framing.perspective;
     const FrameIndex live_before = session.timeline_session().timeline_end();
-    const EditOutcome written = apply_camera_key_request(session.timeline_session(), request);
+    const EditOutcome written = apply_camera_key_request(session, request);
     outcome.edit_attempted = written.attempted;
     outcome.edit_ok = written.ok;
     outcome.edit_wrote = written.wrote_edit;
@@ -485,7 +490,7 @@ AppOutcome camera_set_key(AppSession &session, AppVerdict *verdict, int frame, c
     request.fov_degrees = fov_degrees;
     request.perspective = perspective;
     const FrameIndex live_before = session.timeline_session().timeline_end();
-    const EditOutcome written = apply_camera_key_request(session.timeline_session(), request);
+    const EditOutcome written = apply_camera_key_request(session, request);
     outcome.edit_attempted = written.attempted;
     outcome.edit_ok = written.ok;
     outcome.edit_wrote = written.wrote_edit;

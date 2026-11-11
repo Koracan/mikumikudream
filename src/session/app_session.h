@@ -444,7 +444,7 @@ struct HostFacts {
 //   为一条答案装的那一张不是 —— 控件一个字节都没收到它。
 enum class TheWidgetGetsIt { Yes, No };
 
-class AppSession : public mmdm::Session {
+class AppSession {
   public:
     //   派生存储、手里那一张画面与"上一句判词"都由宿主持有一份，会话从出生起就把它们接下来：派生量不属于
     //   任何一份输入，画面是宿主交给控件的那一张，判词是宿主跨调用留住的那一条，三者都不被输入可达。
@@ -468,7 +468,7 @@ class AppSession : public mmdm::Session {
     //   指针的相位（按下 / 拖动 / 松开、拖动要先按下）不是会话值：它由宿主拿着，会话只收一次手势与增量。
     AppOutcome note_refusal(const std::string &command, const std::string &action, const std::string &message);
     //   一条由界面层转手过来的算子走这一句收尾：它的答案说的是这一次调用做了什么。
-    void note_what_this_call_did(const std::string &command, const mmdm::OperatorResult &answer) override;
+    void note_what_this_call_did(const std::string &command, const mmdm::OperatorResult &answer);
     //   推一次检查点：编辑史的三条写者之一（另两条是 undo / redo）。这一份值动的不是游标站着的那一格才压一格，
     //   压的是这一份值与这一层作用域写下的那几笔账。由口在最外层作用域收尾时说一声，谁也不用记得喊。
     CheckpointOutcome push_the_checkpoint(const std::string &label);
@@ -501,7 +501,7 @@ class AppSession : public mmdm::Session {
     mmdm::WritingContext &borrow_writing_context(const std::string &operator_name, ViewportSite site,
                                                  const std::string &surface, GizmoGesture &gesture);
     //   一条调用走完：存储按自己的预算结算一次。口在每一次调用的两头各说一声，与作用域那两声同一条路。
-    void the_call_ended() override;
+    void the_call_ended();
     void settle_the_derived_budget();
     //   存储自己的账：占了多少、丢过几格、帧缓存问过几次答过几次。它是读数，不是答案的一部分。
     std::string derived_store_ledger_json() const;
@@ -560,7 +560,7 @@ class AppSession : public mmdm::Session {
     const std::string &project_path() const { return the_project_->project_path(); }
     //   换一份会话（装载 / 打开工程 / 新建工程）这一格就长一格：控件靠它认出"我挂的那一份已经不是现在这一份"。
     //   指针不够：新建与装载都在旧的那一份还活着的时候申请新的，而控件手里那一份可能已经被换掉了。
-    long long session_generation() const override { return the_project_->session_generation(); }
+    long long session_generation() const { return the_project_->session_generation(); }
     //   结构视图里工程那一行的名字：它有文件时是那个文件的名字，还没有文件时就是存盘会建议的那个名字。
     std::string suggested_project_name() const;
 

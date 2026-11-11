@@ -22,7 +22,7 @@ OperatorAnswer the_answer_of(std::shared_ptr<const session::RowModel> model) {
 
 OperatorResult run_the_row_model(const Params &params, const ReadingContext &ctx) {
     (void)params;
-    const session::AppSession &session = static_cast<const session::AppSession &>(ctx.session);
+    const session::AppSession &session = ctx.session;
     //  同一次会话里这一问与两块视图那一问是同一个键：第二次问命中会话手里那一份，不再拼一遍。
     const OperatorAnswer answer = row_model_answer(session);
     const session::RowModel &model = *answer.row_model();

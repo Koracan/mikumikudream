@@ -5,6 +5,7 @@
 // 对照段是同一份脚本去掉那一笔编辑。
 #include "eval/motion_edit.h"
 #include "operators/interaction_context.h"
+#include "session/app_session.h"
 #include "session/session_state.h"
 #include "session/timeline.h"
 
@@ -87,7 +88,11 @@ ArmReading run_arm(const std::string &name, const std::string &preview, const st
             std::exit(2);
         }
         const mmdm::Quat turn = mmdm::quat_from_axis_angle(mmdm::Vec3{0.0f, 0.0f, 1.0f}, 0.35f);
-        mmdm::WritingContext ctx(session);
+        mmdm::session::DerivedStore app_derived;
+        mmdm::session::AppPictureInHand the_picture;
+        mmdm::session::AppVerdict verdict;
+        mmdm::session::AppSession app(app_derived, the_picture, verdict);
+        mmdm::WritingContext ctx(app);
         ctx.read.edit = &session.edit();
         ctx.read.assets = mmdm::session::model_assets_of(session.edit(), session.assets());
         ctx.read.active_model = 0;

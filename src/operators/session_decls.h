@@ -9,7 +9,6 @@
 
 namespace mmdm {
 
-struct Session;
 struct ReadingContext;
 struct WritingContext;
 
@@ -40,7 +39,6 @@ struct SessionReadingImpl {
     OperatorResult (*run)(const ReadingContext &, const Params &);
 };
 
-//  写的那一行拿到的那一份会话：AppSession 这个具体类型只在声明表这一处与 WritingContext 对上，别处都按名字取不着。
 struct SessionWritingImpl {
     explicit SessionWritingImpl(OperatorResult (*the_run)(AppSession &, const ReadingContext &, const Params &))
         : run(the_run) {}

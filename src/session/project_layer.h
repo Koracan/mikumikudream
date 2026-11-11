@@ -10,6 +10,7 @@
 namespace mmdm {
 namespace session {
 
+class AppSession;
 class TimelineSession;
 
 //  项目层：会随项目一起消失的东西都住在这里，层由会话持有，于是换一个项目就是换掉整层。机器层（宿主事实、
@@ -19,7 +20,7 @@ class ProjectLayer {
     //  层里那几格只有一个外面的读者：拾取会话写控制器值时借的那一份会话。叠加层与视角附着住在视图里，
     //  拾取会话直接读它自己那一份时间线的视图，层不留第二份。
     struct Hosting {
-        mmdm::Session &the_operator_session;
+        AppSession &the_operator_session;
     };
 
     ProjectLayer(const Hosting &hosting, std::unique_ptr<TimelineSession> timeline, const GizmoSessionRequest &request);

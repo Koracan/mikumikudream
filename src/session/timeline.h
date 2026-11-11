@@ -501,8 +501,8 @@ struct CameraTrackInstall {
     std::size_t morph_keys_left_out = 0;
 };
 
-//  时间线是一次会话的编辑状态那一半：它也是一份会话，于是库内那些要一张借条的地方就从它借。
-class TimelineSession : public mmdm::Session, public mmdm::LandTheEdit {
+//  时间线是一次会话的编辑状态那一半：一次调用写下的新编辑数据落在它身上。
+class TimelineSession : public mmdm::LandTheEdit {
   public:
     //   派生量不住在会话里：宿主那一份存储随会话出生一起进来，每一格都以值的身份为键。
     explicit TimelineSession(const DerivedStore &derived);
@@ -546,7 +546,7 @@ class TimelineSession : public mmdm::Session, public mmdm::LandTheEdit {
     EditProductEvidence product_evidence_now(std::size_t model) const;
     std::string frame_identity(FrameIndex frame) const;
     long long session_sequence() const { return session_sequence_; }
-    long long session_generation() const override { return session_sequence_; }
+    long long session_generation() const { return session_sequence_; }
 
     std::string preview_text() const { return view_.preview(); }
 
@@ -573,7 +573,8 @@ class TimelineSession : public mmdm::Session, public mmdm::LandTheEdit {
     bool build_controllers_from_model(std::size_t model, bool force, IkControllerBuildReport *report,
                                       std::string *problem);
     //   折叠：一次事务里把控制器这一帧的值解成链上的 FK 骨键，并删掉这一段里那些控制器的键。幂等。
-    bool collapse_controllers_into_plain_fk(std::size_t model, ControllerFoldReport *report, std::string *problem);
+    bool collapse_controllers_into_plain_fk(AppSession &the_session, std::size_t model, ControllerFoldReport *report,
+                                            std::string *problem);
     //   编辑数据的图那一格：每一份模型的图都算进去（摘要答的是"这份会话的编辑数据"）。
     std::string edit_graph_slot() const;
 

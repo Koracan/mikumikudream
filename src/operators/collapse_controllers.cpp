@@ -29,9 +29,9 @@ constexpr float kFoldReplayAngleTolerance = 1.0e-4f;
 
 //   折叠的探针：一份值加一个只接写吧台的壳。写进来的值落在它自己这一份上，于是"先写一笔
 //   再看这一帧是什么姿态"问的是真的那一份值，而真会话一个字节都没动，撤销栈也没动。
-class ProbeSession : public Session, public LandTheEdit {
+class ProbeValue : public LandTheEdit {
   public:
-    explicit ProbeSession(EditData start) : value_(std::move(start)) {}
+    explicit ProbeValue(EditData start) : value_(std::move(start)) {}
 
     void take_the_edit(EditData edit, const EditDelta &) override { value_ = std::move(edit); }
 
@@ -179,8 +179,8 @@ struct IntendedIkSwitch {
 
 }
 
-bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, ControllerFoldReport *report,
-                                                         std::string *problem) {
+bool TimelineSession::collapse_controllers_into_plain_fk(AppSession &the_session, std::size_t index,
+                                                         ControllerFoldReport *report, std::string *problem) {
     const auto fail = [this, report, problem](const std::string &message) {
         if (problem != nullptr)
             *problem = message;
@@ -271,7 +271,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
     //   时，它按名拒绝，而此时会话里一处改动都还没发生。
     //   折叠要先问"把这一笔写下去之后这一帧是什么姿态"：问的是那一份值，于是探针就是一份值
     //   加一个只接写吧台的壳：它不压栈、不碰真会话，复算完就扔。
-    ProbeSession probe(edit_);
+    ProbeValue probe(edit_);
     SkeletonEvaluator scratch_evaluator(nullptr, 1, std::string());
     PoseSet scratch_poses;
     const auto evaluate_scratch = [&](FrameIndex frame, std::vector<BonePose> &out, std::string &why) {
@@ -350,7 +350,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
             const IkSwitchConcession concession = ik_switch_concession(frame, here.enabled, after.enabled);
             if (!concession.writes)
                 continue;
-            WritingContext ctx(probe);
+            WritingContext ctx(the_session);
             ctx.read.edit = &probe.value();
             ctx.read.assets = model_assets_of(probe.value(), assets_);
             ctx.read.active_model = index;
@@ -483,7 +483,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
                 write.translation =
                     key_space_translate(now[bone].translate, now[bone].base_translate, now[bone].append_translate);
                 write.rotation = Vec4{anim_new.x, anim_new.y, anim_new.z, anim_new.w};
-                WritingContext ctx(probe);
+                WritingContext ctx(the_session);
                 ctx.read.edit = &probe.value();
                 ctx.read.assets = model_assets_of(probe.value(), assets_);
                 ctx.read.active_model = index;
@@ -590,7 +590,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
     std::size_t ik_switches = 0;
     //   这一整笔是一步撤销：开关、骨键、控制器键三半同进同退（一步就是这一条调用所在的那一层作用域）。
     for (const IntendedIkSwitch &write : switches) {
-        WritingContext ctx(*this);
+        WritingContext ctx(the_session);
         ctx.read.edit = &edit_;
         ctx.read.assets = model_assets_of(edit_, assets_);
         ctx.read.active_model = index;
@@ -615,7 +615,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
         request.transform.rotate = Quat{write.rotation.x, write.rotation.y, write.rotation.z, write.rotation.w};
         request.has_translation = true;
         request.has_rotation = true;
-        const EditOutcome outcome = apply_edit_request(*this, request);
+        const EditOutcome outcome = apply_edit_request(the_session, request);
         if (!outcome.ok) {
             return fail("collapse_controllers: the write point refused the folded key on " + request.bone_name +
                         " at frame " + std::to_string(request.frame) + " (" + outcome.problem +

@@ -4,6 +4,7 @@
 #include "core/log_line.h"
 #include "core/switch.h"
 #include "operators/interaction_context.h"
+#include "session/app_session.h"
 
 #include <algorithm>
 #include <chrono>

@@ -26,22 +26,22 @@ AppOutcome edit_pose(AppSession &session, AppVerdict *verdict, GizmoGesture &ges
 AppOutcome preview_pose_component(AppSession &session, AppVerdict *verdict, const std::string &component, double value,
                                   const std::string &action);
 
-EditOutcome apply_camera_key_request(TimelineSession &session, const CameraKeyRequest &request);
+EditOutcome apply_camera_key_request(AppSession &session, const CameraKeyRequest &request);
 
-EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverRequest &request);
+EditOutcome apply_takeover_request(AppSession &session, const IkTakeoverRequest &request);
 
-EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &request,
+EditOutcome apply_edit_request(AppSession &session, const EditRequest &request,
                                const CarrierVerdict *carrier = nullptr);
 
-EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRequest &request,
+EditOutcome apply_morph_edit_request(AppSession &session, const MorphEditRequest &request,
                                      const CarrierVerdict *carrier = nullptr);
 
 //   场景镜头轨上的一帧：这一笔走 motion_delete_camera_key，一条键一条撤销项（撤销项由那一次算子写进撤销栈）。
-EditOutcome apply_camera_delete_request(TimelineSession &session, int frame);
+EditOutcome apply_camera_delete_request(AppSession &session, int frame);
 
 //   形态键的"拿掉一条记录"与撤销共用这一处实现：an_edit=true 时这一笔记到撤销栈上（删一个键是一次编辑），
 //   false 时它什么都不记（撤销 / 重做自己那一趟不能再记一次）。
-EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKeyRestore &restore,
+EditOutcome apply_morph_restore_request(AppSession &session, const MorphKeyRestore &restore,
                                         const CarrierVerdict *carrier = nullptr, bool an_edit = false);
 
 }

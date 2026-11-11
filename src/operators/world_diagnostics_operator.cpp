@@ -25,7 +25,7 @@ Operator make_world_diagnostics_operator() {
                  " the world has taken over its whole life, and how long the last read took in milliseconds. It is"
                  " not part of any answer: no key, no position; it is the cost's own reading";
     op.set_the_implementation([](const Params &, const ReadingContext &ticket) -> OperatorResult {
-        const AppSession &session = static_cast<const AppSession &>(ticket.session);
+        const AppSession &session = ticket.session;
         const WorldLedger &ledger = session.timeline_session().world_ledger();
         const PhysicsWorldReadings world = session.timeline_session().world_readings();
         std::string text = std::string("{") + "\"rebuilds\":" + json::integer(world.world_builds) +

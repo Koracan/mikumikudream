@@ -454,7 +454,7 @@ std::string the_gesture_in_the_way(const AppSession &session, const GizmoGesture
 }
 
 std::string refusal_play_pause(const ReadingContext &ticket, const Params &, const std::string &) {
-    const AppSession &session = static_cast<const AppSession &>(ticket.session);
+    const AppSession &session = ticket.session;
     //  停播不问手势：这一格只挡"开播"。
     if (session.playing() || ticket.gesture == nullptr)
         return {};
@@ -562,7 +562,7 @@ std::string refusal_step_frame(const ReadingContext &ticket, const Params &param
 }
 
 OperatorResult run_state(const ReadingContext &read, const Params &) {
-    const AppSession &session = static_cast<const AppSession &>(read.session);
+    const AppSession &session = read.session;
     const SessionDecl *row = find_session_decl("state");
     OperatorResult result;
     result.ok = true;
@@ -598,7 +598,7 @@ std::string asset_geometry_cells(const std::vector<AppAssetGeometry> &geometries
 }
 
 OperatorResult run_model_usage(const ReadingContext &read, const Params &params) {
-    const AppSession &session = static_cast<const AppSession &>(read.session);
+    const AppSession &session = read.session;
     const TimelineSession &timeline = session.timeline_session();
     std::vector<std::string> notes;
     const std::vector<ModelUsageRow> rows = model_usage_rows(timeline.evaluator(), timeline.model_identities(), &notes);

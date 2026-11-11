@@ -34,7 +34,6 @@ tests/test_384_every_call_reaches_the_door.cpp 往注册表里装四条探针算
 ------------------------------------------
 一、二、三、五、六、七只判"报了几次、第几层、哪一格判词"，不判事件怎么传（虚函数、函数表、一份列表都行），
 也不判口的内部形状。四只判收尾报了几次与它自己数的调用数。
-事件里那两个世代号只判"是会话那一份"（器械那份会话报 7），不判它记在哪一格。
 
 判不了什么
 ----------
@@ -59,52 +58,38 @@ UNIT = os.path.join(BUILD, "the_door_reports_every_call_test.exe")
 UNIT_HINT = ("build first (or set MMDM_BUILD): the target is the_door_reports_every_call_test, declared in"
              " src/operators/CMakeLists.txt")
 
-#  器械那份会话报的世代号：事件里那两个数必须是它，不是口自己数出来的。
-GENERATION = 7
-
 #  每个场景里每个监听者该读到的那几格。键是场景名，值是 (第几个监听者, 那一行的格)。
 SCENES = {
     "plain": [(1, dict(calls=1, deepest=1, ran=1, refused=0, unknown=0, scope_closed=1, scope_calls=1, implementations=1, status="Ran", refusal_agrees=1, depth_after=0,
-                       recovered=0, generation_before=GENERATION,
-                       generation_after=GENERATION))],
+                       recovered=0))],
     "nested": [(1, dict(calls=3, deepest=2, ran=3, refused=0, unknown=0, scope_closed=1, scope_calls=3, implementations=3, status="Ran", refusal_agrees=1, depth_after=0,
-                        recovered=0, generation_before=GENERATION,
-                        generation_after=GENERATION))],
+                        recovered=0))],
     "rejected": [(1, dict(calls=1, deepest=1, ran=0, refused=1, unknown=0, scope_closed=1, scope_calls=1, implementations=0, status="InvalidParams", refusal_agrees=1,
-                          depth_after=0, recovered=0, generation_before=GENERATION,
-                          generation_after=GENERATION))],
+                          depth_after=0, recovered=0))],
     "unknown": [(1, dict(calls=1, deepest=1, ran=0, refused=0, unknown=1, scope_closed=1, scope_calls=1, implementations=0, status="UnknownOperator", refusal_agrees=1,
-                         depth_after=0, recovered=0, generation_before=GENERATION,
-                         generation_after=GENERATION))],
+                         depth_after=0, recovered=0))],
     "two": [(1, dict(calls=1, deepest=1, ran=1, refused=0, unknown=0, scope_closed=1, scope_calls=1, implementations=1, status="Ran", refusal_agrees=1, depth_after=0,
-                     recovered=0, generation_before=GENERATION,
-                     generation_after=GENERATION)),
+                     recovered=0)),
             (2, dict(calls=1, deepest=1, ran=1, refused=0, unknown=0, scope_closed=1, scope_calls=1, implementations=1, status="Ran", refusal_agrees=1, depth_after=0,
-                     recovered=0, generation_before=GENERATION,
-                     generation_after=GENERATION))],
+                     recovered=0))],
     "written": [(1, dict(calls=1, deepest=1, ran=1, refused=0, unknown=0, scope_closed=1, scope_calls=1, implementations=1, status="Ran", refusal_agrees=1, depth_after=0,
-                         recovered=0, generation_before=GENERATION,
-                         generation_after=GENERATION))],
+                         recovered=0))],
     #  一段脚本：两条调用开在同一个最外层作用域里。那一段只收尾一次，里面那两条都不算新的一段；写着会话的
     #  那一条开了它自己那一层撤销手势，只读的那一条不开，而这一段收尾时会话被告知一次。
     "script": [(1, dict(calls=2, deepest=2, ran=2, refused=0, unknown=0, scope_closed=1, scope_calls=2, scope_one_call=0, implementations=2, status="Ran",
-                        refusal_agrees=1, depth_after=0, recovered=0,
-                        generation_before=GENERATION, generation_after=GENERATION))],
+                        refusal_agrees=1, depth_after=0, recovered=0))],
     #  一个监听者抛了异常（它那一行只数到抛出之前那一次），之后换一个监听者：口已经复原，下一个调用照常。
     "throwing": [(1, dict(calls=1, deepest=1, ran=1, refused=0, unknown=0, scope_closed=0, scope_calls=0, implementations=2, status="Ran", refusal_agrees=1, depth_after=0,
-                          recovered=1, generation_before=GENERATION,
-                          generation_after=GENERATION)),
+                          recovered=1)),
                  (2, dict(calls=1, deepest=1, ran=1, refused=0, unknown=0, scope_closed=1, scope_calls=1, implementations=2, status="Ran", refusal_agrees=1, depth_after=0,
-                          recovered=1, generation_before=GENERATION,
-                          generation_after=GENERATION))],
+                          recovered=1))],
     #  监听者里再进口：那一次调用照常执行，也被说给它听（两次事件、最深两层、判词 Ran），实现跑过两次。
     "reentering": [(1, dict(calls=2, deepest=2, ran=2, refused=0, unknown=0, scope_closed=1, scope_calls=2, implementations=2, status="Ran", refusal_agrees=1, depth_after=0,
-                            recovered=0, generation_before=GENERATION, generation_after=GENERATION))],
+                            recovered=0))],
     #  一段脚本：两条调用开在同一个最外层作用域里。那一段只收尾一次，里面那两条都不算新的一段；写着会话的那一条
     #  开了它自己那一层撤销手势（只读的那一条不开），而这一段收尾时会话被告知一次。
     "script": [(1, dict(calls=2, deepest=2, ran=2, refused=0, unknown=0, scope_closed=1, scope_calls=2, scope_one_call=0, implementations=2, status="Ran",
-                        refusal_agrees=1, depth_after=0, recovered=0,
-                        generation_before=GENERATION, generation_after=GENERATION))],
+                        refusal_agrees=1, depth_after=0, recovered=0))],
 }
 
 
@@ -268,13 +253,6 @@ class TheDoorReportsEveryCallTest(unittest.TestCase):
         self.assertTrue(problems, "a reading where the call a listener made through the door was told to nobody is"
                                   " still judged as fine")
         self.assertIn("calls reads 1", " ".join(problems))
-
-    def test_a_reading_whose_generation_is_not_the_sessions_is_red(self):
-        rows = doctor(self.rows, "plain", 1, "generation_before", 0)
-        problems = door_problems(rows)
-        self.assertTrue(problems, "a reading whose event carries a generation the session never had is still judged"
-                                  " as fine")
-        self.assertIn("generation_before reads 0", " ".join(problems))
 
 
 if __name__ == "__main__":

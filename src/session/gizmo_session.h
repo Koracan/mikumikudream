@@ -16,6 +16,8 @@
 namespace mmdm {
 namespace session {
 
+class AppSession;
+
 constexpr const char *kGizmoSchema = "mmdm_gui.gizmo.dump/2";
 
 struct GizmoPoseFields {
@@ -223,8 +225,8 @@ class GizmoSession {
     void adopt(const GizmoSessionRequest &request);
 
     //  这一层写会话时借的那一份会话：口只认会话，写控制器值那一条算子从它上面借条。由拥有它的那一方落一次。
-    void set_the_operator_session(mmdm::Session &face) { the_operator_session_ = &face; }
-    mmdm::Session &the_operator_session() const { return *the_operator_session_; }
+    void set_the_operator_session(AppSession &face) { the_operator_session_ = &face; }
+    AppSession &the_operator_session() const { return *the_operator_session_; }
 
     TimelineSession &timeline() { return timeline_; }
     const TimelineSession &timeline() const { return timeline_; }
@@ -440,7 +442,7 @@ class GizmoSession {
     int the_frame_of(const GizmoGesture &gesture) const;
 
     TimelineSession &timeline_;
-    mmdm::Session *the_operator_session_ = nullptr;
+    AppSession *the_operator_session_ = nullptr;
     std::vector<std::string> log_;
     std::size_t timeline_log_seen_ = 0;
     std::function<bool()> playback_runs_;
