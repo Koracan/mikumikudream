@@ -3,7 +3,6 @@
 #include "session/app_session.h"
 #include "session/model_assets.h"
 #include "session/timeline.h"
-#include "operators/registry.h"
 
 namespace mmdm {
 namespace session {

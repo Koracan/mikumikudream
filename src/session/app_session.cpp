@@ -17,7 +17,7 @@
 #include "io/nanoem_support.h"
 #include "session/content_digest.h"
 #include "core/progress.h"
-#include "operators/registry.h"
+#include "core/operator_call.h"
 #include "report/digest.h"
 
 #include <cctype>

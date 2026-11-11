@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/display_options.h"
-#include "operators/interaction_context.h"
+#include "core/operator_call.h"
 #include "session/app_export.h"
 #include "session/derived_store.h"
 #include "session/app_state.h"

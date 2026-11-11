@@ -1,7 +1,7 @@
 #pragma once
 
 #include "session/digest_sources.h"
-#include "operators/interaction_context.h"
+#include "core/operator_call.h"
 
 #include <string>
 

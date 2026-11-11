@@ -4,7 +4,6 @@
 #include "session/session_borrow.h"
 #include "session/timeline.h"
 #include "session/content_digest.h"
-#include "operators/registry.h"
 
 #include <string>
 #include <vector>

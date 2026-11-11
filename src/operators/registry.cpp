@@ -1,5 +1,4 @@
 #include "operators/registry.h"
-#include "operators/answer.h"
 #include "core/env.h"
 
 #include "core/log_line.h"
@@ -11,17 +10,6 @@
 #include <cstdlib>
 
 namespace mmdm {
-
-bool SwitchCells::the_cell(const std::string &name, bool *on) const {
-    for (const Cell &cell : cells) {
-        if (cell.name != name)
-            continue;
-        if (on != nullptr)
-            *on = cell.on;
-        return true;
-    }
-    return false;
-}
 
 //  报告里那一格的那一行字。逗号后面不留空格：器械那一行的格子是按空白分开的，而这一格是一格。
 std::string writes_text(const Writes &writes) {
@@ -40,13 +28,6 @@ std::string writes_text(const Writes &writes) {
     if (writes.history)
         return "{history}";
     return "{}";
-}
-
-void OperatorResult::refuse(const std::string &why) {
-    ok = false;
-    refused = true;
-    refusal = why;
-    log.assign(1, log_line(LogLevel::Fail, why));
 }
 
 Registry &Registry::instance() {
@@ -71,11 +52,6 @@ std::vector<std::string> Registry::names() const {
 }
 
 bool add_operator(const Operator &op) { return Registry::instance().add(op); }
-
-std::string missing_interface_layer_reason(const std::string &what) {
-    return what +
-           ": refusing: this front end has no window layer at all (this version composes the interface layer into the front end that links it, and the one asking here does not link it), so the interface layer's own things are not here and nothing was done";
-}
 
 std::string not_one_json_object_refusal(const std::string &what) {
     return what +

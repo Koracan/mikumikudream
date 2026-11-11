@@ -13,7 +13,6 @@
 #include "session/digest_sources.h"
 #include "session/viewport_scene.h"
 #include "io/json_writer.h"
-#include "operators/registry.h"
 
 #include <cmath>
 #include <cstdlib>

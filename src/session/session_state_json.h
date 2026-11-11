@@ -1,6 +1,6 @@
 #pragma once
 
-#include "operators/registry.h"
+#include "core/operator_call.h"
 #include "session/app_session.h"
 
 #include <string>
