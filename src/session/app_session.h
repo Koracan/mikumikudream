@@ -408,7 +408,9 @@ struct AppOutcome {
     std::string undo_problem;
 };
 
-struct AppCarriedEvidence {
+//   宿主那一格"上一句判词"：最近一条答案里那几格需要跨调用留住的东西，加上一个随每次收尾长一格的号。
+//   它属于宿主（与派生存储、手里那张画面同一条边），会话只借；写它的只有一处（the_answer.cpp 的 finish）。
+struct AppVerdict {
     long long generation = 0;
     std::vector<std::string> notes;
     std::string product_summary;
@@ -418,7 +420,7 @@ struct AppCarriedEvidence {
     bool file_from_queue = false;
     std::string log_line;
     std::string status;
-    //   这一条判词正文：状态行那一格从会话这一份证据里取它，不从答案取（一次调用只有一处写这一行）。
+    //   这一条判词正文：状态行那一格从这一份证据里取它，不从答案取（一次调用只有一处写这一行）。
     std::string message;
     //   这一步是哪条手势、挪了多少、有没有夹到界：算子面只有文本与数据两半，带不走它。
     AppView view_nav;
@@ -444,9 +446,10 @@ enum class TheWidgetGetsIt { Yes, No };
 
 class AppSession : public mmdm::Session {
   public:
-    //   派生存储与手里那一张画面都由宿主持有一份，会话从出生起就把它们接下来：派生量不属于任何一份输入，
-    //   画面是宿主交给控件的那一张，两者都不被输入可达。
-    explicit AppSession(const DerivedStore &derived, AppPictureInHand &the_picture, HostFacts host = HostFacts());
+    //   派生存储、手里那一张画面与"上一句判词"都由宿主持有一份，会话从出生起就把它们接下来：派生量不属于
+    //   任何一份输入，画面是宿主交给控件的那一张，判词是宿主跨调用留住的那一条，三者都不被输入可达。
+    explicit AppSession(const DerivedStore &derived, AppPictureInHand &the_picture, AppVerdict &the_verdict,
+                        HostFacts host = HostFacts());
     ~AppSession();
 
     FileDialogResult ask_the_user_for_a_path(FileDialogKind kind);
@@ -532,7 +535,8 @@ class AppSession : public mmdm::Session {
     bool overlay() const { return timeline_session().view().overlay(); }
     //  层永远有一份时间线会话，所以这里交出去的是引用："有没有项目"不再是一个可以问的问题。
     TimelineSession &timeline_session() const { return the_project_->timeline(); }
-    const AppCarriedEvidence &carried_evidence() const { return carried_; }
+    //   宿主那一格"上一句判词"（读数：状态行与三条"内层调用落下了没有"都读它）。
+    const AppVerdict &the_last_verdict() const { return the_verdict_; }
     GizmoSession &gizmo() { return the_project_->gizmo(); }
     const GizmoSession &gizmo() const { return the_project_->gizmo(); }
     //   选中的那个键住在视图里（行身份与帧）：算子可读写、不进撤销栈、不进工程文件，随视图换掉。
@@ -631,22 +635,12 @@ class AppSession : public mmdm::Session {
                                  const std::string &action = std::string());
     AppOutcome collapse_controllers(const ModelAddress &model = ModelAddress(),
                                     const std::string &action = std::string());
-    AppOutcome edit_pose(GizmoGesture &gesture, const std::string &component, double value,
-                         const std::string &action = std::string());
-    //   相机那几个数：preview 只持候选（装配、拾取与相机图形读的就是这一份取景），commit 走回车那一条写入口。
-    //   两条都只说数据层的语言：角度弧度、距离负数、视场角整数度。
-    AppOutcome edit_camera(const std::string &component, double value, const std::string &action = std::string());
-    AppOutcome preview_camera_component(const std::string &component, double value,
-                                        const std::string &action = std::string());
     //   丢掉候选姿态：这一帧回到编辑数据那一份，一个键都不写、撤销栈不动。
     AppOutcome discard_candidate_pose(GizmoGesture &gesture, const std::string &action = std::string());
     AppOutcome keypose(GizmoGesture &gesture, const std::string &bone_name, int frame,
                        const std::string &action = std::string());
     //   回车落在场景相机上：答案里说的是这一条镜头键（整键六个数、替换还是新增、写它的是哪条算子）。
     AppOutcome finish_the_camera_key(AppOutcome outcome, const GizmoOpResult &result, int frame);
-    //   场景镜头轨上的一条键：写它的是同一条算子（camera_set_key），回车走的是这条路。
-    AppOutcome camera_set_key(int frame, const Vec3 &look_at, const Vec3 &angle, float distance, float fov_degrees,
-                              bool perspective, const std::string &action = std::string());
     AppOutcome set_controller_value(const std::string &name, int frame, bool has_position, const Vec3 &position,
                                     bool has_rotation, const Vec4 &rotation, const ModelAddress &model = ModelAddress(),
                                     const std::string &action = std::string());
@@ -655,7 +649,6 @@ class AppSession : public mmdm::Session {
                              const InterpolationCurve &curve, const ModelAddress &model = ModelAddress(),
                              const std::string &action = std::string());
     AppOutcome select_key(const std::string &row, int frame, const std::string &action = std::string());
-    AppOutcome delete_key(const std::string &action = std::string());
     AppOutcome undo(GizmoGesture &gesture, const std::string &action = std::string());
     AppOutcome redo(GizmoGesture &gesture, const std::string &action = std::string());
     AppOutcome set_preview(const std::string &name, const std::string &action = std::string());
@@ -680,9 +673,6 @@ class AppSession : public mmdm::Session {
     AppOutcome render_display(const cpu_render::DisplayOptions &wanted, bool overlay,
                               const std::string &action = std::string());
 
-    AppOutcome begin(const char *command, const std::string &action) const;
-    //   收尾只有一条路径：读数与做一样从这里出去，这一次调用说了什么写在答案里，会话不记。
-    AppOutcome finish(AppOutcome outcome);
     FileDialogResult ask_for_a_path(const FileDialogRequest &request);
     AppOutcome undo_or_redo(GizmoGesture &gesture, bool undo_direction, const std::string &action);
     bool reload_with_profile(const std::string &profile, std::string *error);
@@ -709,7 +699,6 @@ class AppSession : public mmdm::Session {
     AppExportProgressReport export_progress_snapshot() const;
     void abandon_the_export_jobs();
     std::string suggested_export_name(std::size_t model) const;
-    void fill_edit(AppOutcome *outcome, const GizmoOpResult &result);
     //   当前模型按身份认：场景重排之后它跟着自己那一份实例换位置，找不到那一份时落到 fallback 上。
     //   答它这一步落在哪一份上。
     std::size_t follow_the_current_model_identity(int identity, std::size_t fallback);
@@ -765,9 +754,10 @@ class AppSession : public mmdm::Session {
     const DerivedStore &derived_;
     //   宿主那一格"手里这一张"：装配往里面落，常驻拍那个闸按它答。宿主拥有它，会话只借。
     AppPictureInHand &the_picture_;
+    //   宿主那一格"上一句判词"：宿主拥有它，会话只借（写它的那一处是 the_answer.cpp 的 finish）。
+    AppVerdict &the_verdict_;
     std::unique_ptr<SessionBorrow> borrow_;
     std::unique_ptr<ProjectLayer> the_project_;
-    AppCarriedEvidence carried_;
     std::string profile_choice_;
     std::string physics_profile_;
     //   设备那一格是问出来的（见 the_render_device），所以读它的人可能是 const 的那几位。
@@ -783,10 +773,6 @@ class AppSession : public mmdm::Session {
     AppOutcome step_frame(int frames, const std::string &action = std::string());
 
   public:
-    //   属性面板里的一个数字还没落笔：它走的是拖动那一条手势覆盖（求值读它，子骨、付与与 IK 跟着重解），
-    //   不写键、不涨撤销栈、不重放、不进工程文件。
-    AppOutcome preview_pose_component(const std::string &component, double value,
-                                      const std::string &action = std::string());
     //   形态的一个权重还没落笔：它走的是同一条手势覆盖（求值在采样之后读它），不写键、不涨撤销栈、
     //   不重放、不进工程文件；回车那一下（keypose）才把它写成形态键。属性面板那一格落笔时直接给 Commit：
     //   同一个写回缝、同一条算子，一次事务写下这一帧的形态键。

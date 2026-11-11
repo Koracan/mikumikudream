@@ -42,12 +42,12 @@ AppOutcome AppSession::set_frame(int frame, const std::string &action) {
     if (!timeline_session().last_error().empty()) {
         outcome.status = "refused";
         outcome.message = "set_frame(" + std::to_string(frame) + ") was refused:" + timeline_session().last_error();
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = "set_frame(" + std::to_string(frame) + ")";
-    return finish(std::move(outcome));
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::step_frame(int frames, const std::string &action) {
@@ -67,7 +67,7 @@ AppOutcome AppSession::step_frame(int frames, const std::string &action) {
     if (!timeline_session().last_error().empty()) {
         outcome.status = "refused";
         outcome.message = "step_frame(" + std::to_string(frames) + ") was refused:" + timeline_session().last_error();
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     outcome.ok = true;
     outcome.status = "ok";
@@ -77,20 +77,20 @@ AppOutcome AppSession::step_frame(int frames, const std::string &action) {
                                      (target == start ? std::string("first") : std::string("last")) + " frame"
                                : std::string()) +
                       ")";
-    return finish(std::move(outcome));
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::build_ik_graph(bool force, const ModelAddress &model, const std::string &action) {
     AppOutcome outcome = begin("build_ik_graph", action);
     std::size_t target = 0;
     if (!the_model_this_call_names(model, "build_ik_graph", &outcome, &target))
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     IkGraphBuildReport report;
     std::string problem;
     if (!timeline_session().build_ik_graph_from_model(target, force, &report, &problem)) {
         outcome.status = "refused";
         outcome.message = problem;
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     outcome.ok = true;
     outcome.status = "ok";
@@ -106,20 +106,20 @@ AppOutcome AppSession::build_ik_graph(bool force, const ModelAddress &model, con
                       ". One undo step puts back the graph this session held before, source and all."
                       " What this does NOT say: that the solver's order matches MikuMikuDance's - it only says where"
                       " the graph comes from";
-    return finish(std::move(outcome));
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::build_controllers(bool force, const ModelAddress &model, const std::string &action) {
     AppOutcome outcome = begin("build_controllers", action);
     std::size_t target = 0;
     if (!the_model_this_call_names(model, "build_controllers", &outcome, &target))
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     IkControllerBuildReport report;
     std::string problem;
     if (!timeline_session().build_controllers_from_model(target, force, &report, &problem)) {
         outcome.status = "refused";
         outcome.message = problem;
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     outcome.ok = true;
     outcome.status = "ok";
@@ -147,20 +147,20 @@ AppOutcome AppSession::build_controllers(bool force, const ModelAddress &model, 
              : std::string()) +
         ". Generation writes no key: the action is untouched. One undo step puts back the graph and the controller"
         " tracks this session held before.";
-    return finish(std::move(outcome));
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::collapse_controllers(const ModelAddress &model, const std::string &action) {
     AppOutcome outcome = begin("collapse_controllers", action);
     std::size_t target = 0;
     if (!the_model_this_call_names(model, "collapse_controllers", &outcome, &target))
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     ControllerFoldReport report;
     std::string problem;
     if (!timeline_session().collapse_controllers_into_plain_fk(target, &report, &problem)) {
         outcome.status = "refused";
         outcome.message = problem;
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     std::string bones;
     for (const std::string &name : report.bones)
@@ -193,7 +193,7 @@ AppOutcome AppSession::collapse_controllers(const ModelAddress &model, const std
         outcome.status = "ok";
         outcome.message = std::string(buffer) + " (nothing was changed and no undo entry was made) | " +
                           model_cell(timeline_session(), target);
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     outcome.ok = true;
     outcome.status = "ok";
@@ -205,7 +205,7 @@ AppOutcome AppSession::collapse_controllers(const ModelAddress &model, const std
     outcome.message = std::string(buffer) + " | " + model_cell(timeline_session(), target) + " | undo stack depth " +
                       std::to_string(timeline_session().undo_depth()) + " / cursor " +
                       std::to_string(timeline_session().undo_cursor());
-    return finish(std::move(outcome));
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string &action) {
@@ -215,11 +215,11 @@ AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string
         outcome.status = "refused";
         outcome.message = "delete_model: this session holds 0 model instance(s) - there is nothing to take out (0 is"
                           " a legal scene, not a missing model); nothing was done and the undo stack did not move";
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     std::size_t target = 0;
     if (!the_model_this_call_names(model, "delete_model", &outcome, &target))
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     timeline_session().clear_gesture_override();
     //   站在哪一份上是按身份说的：拿走的不是站着的那一份时，站着的仍是同一个实例（它只会因为前面的空位而挪下标）。
     const std::size_t standing = the_current_model(timeline_session()).index;
@@ -240,7 +240,7 @@ AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string
         outcome.status = "refused";
         outcome.message = "delete_model: model " + std::to_string(target) + " was refused:" + problem +
                           "; nothing was done and the undo stack did not move";
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     //   这一份的号退场了：手里那一批不再有它那一格，它那一池也不再属于谁（号是一份工程自己的，不留着给下一份用）。
     derived_.assembly.forget_the_model(going_number);
@@ -295,7 +295,7 @@ AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string
                                            : std::string("; the last one was taken out, so the previous one is"
                                                          " current")));
     }
-    return finish(std::move(outcome));
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::undo_or_redo(GizmoGesture &gesture, bool undo_direction, const std::string &action) {
@@ -320,7 +320,7 @@ AppOutcome AppSession::undo_or_redo(GizmoGesture &gesture, bool undo_direction, 
     if (!step.ok) {
         outcome.status = "refused";
         outcome.message = std::string(undo_direction ? "undo" : "redo") + " did not happen:" + step.problem;
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     //   这一步可能让场景里的模型数变了（撤销一次追加）：当前模型那一格跟着落到这步之后还在的那一份上。
     //   一份模型都不剩时没有可站的那一份，于是也不去站：那一下会把选择（比如场景相机）顺手清掉。
@@ -332,7 +332,7 @@ AppOutcome AppSession::undo_or_redo(GizmoGesture &gesture, bool undo_direction, 
                       std::to_string(step.deltas) + " deltas; depth " + std::to_string(step.depth_before) + " -> " +
                       std::to_string(step.depth_after) + ", cursor " + std::to_string(step.cursor_before) + " -> " +
                       std::to_string(step.cursor_after) + " (one step = one scope: a call, or a whole script)";
-    return finish(std::move(outcome));
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::undo(GizmoGesture &gesture, const std::string &action) {
@@ -350,12 +350,12 @@ AppOutcome AppSession::select_index(GizmoGesture &gesture, int index, SelectMode
         outcome.message = "selected bone #" + std::to_string(index) +
                           ": this scene holds no model (a selection is a bone index of one model), so there is"
                           " nothing here to select a bone of - add a model first";
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     const EditData &edit = timeline_session().edit();
     std::size_t target = 0;
     if (!the_model_this_call_names(model, command, &outcome, &target))
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     const DeformSkeleton &skeleton = timeline_session().asset_of(target)->skeleton;
     const int bones = static_cast<int>(skeleton.bones.size());
     if (index < 0 || index >= bones) {
@@ -363,7 +363,7 @@ AppOutcome AppSession::select_index(GizmoGesture &gesture, int index, SelectMode
         outcome.message = "selected bone #" + std::to_string(index) + ": this model has only " + std::to_string(bones) +
                           " bones (legal indices 0.." + std::to_string(bones - 1) +
                           ") - an out of range index must not be silently clamped";
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     GizmoOp op;
     op.kind = GizmoOp::Kind::SelectBone;
@@ -374,7 +374,7 @@ AppOutcome AppSession::select_index(GizmoGesture &gesture, int index, SelectMode
     if (!result.ok) {
         outcome.status = "refused";
         outcome.message = "selected bone #" + std::to_string(index) + ": the operator session refused:" + result.error;
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     outcome.ok = true;
     outcome.status = "ok";
@@ -388,7 +388,7 @@ AppOutcome AppSession::select_index(GizmoGesture &gesture, int index, SelectMode
         " properties panel shows) is the last one clicked (a viewport pick and a structure view row click land on the"
         " SAME selected_bone and the same verdict)" +
         extra;
-    return finish(std::move(outcome));
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::select_bone(GizmoGesture &gesture, int index, SelectMode mode, const std::string &action,
@@ -409,14 +409,14 @@ AppOutcome AppSession::select_model(std::size_t model, const std::string &action
     if (timeline_session().models() == 0) {
         outcome.status = "refused";
         outcome.message = "select model: this scene holds no model, so there is no model row to select";
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     if (model >= timeline_session().models()) {
         outcome.status = "refused";
         outcome.message = "select model: refusing: model " + std::to_string(model) +
                           " is not in this scene (it holds " + std::to_string(timeline_session().models()) +
                           " model instance(s)); nothing was done";
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     stand_on_the_model(model);
     outcome.ok = true;
@@ -428,7 +428,7 @@ AppOutcome AppSession::select_model(std::size_t model, const std::string &action
         " selection is cleared (selected_bone=-1, selected_bones=[]) - the model row of the structure view is the"
         " model itself, and the viewport and the structure view look at that one state; switching is not an edit,"
         " so nothing was written and the undo stack did not move";
-    return finish(std::move(outcome));
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::pick(GizmoGesture &gesture, float px, float py, ViewportSite site, const std::string &action) {
@@ -442,7 +442,7 @@ AppOutcome AppSession::pick(GizmoGesture &gesture, float px, float py, ViewportS
         outcome.status = "refused";
         outcome.message =
             "viewport pick (" + number_text(px) + ", " + number_text(py) + ") was refused:" + result.error;
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     const std::string evidence = "; pixel (" + number_text(px) + ", " + number_text(py) + "): candidates " +
                                  std::to_string(result.candidates) + " bones / hit " + std::to_string(result.hits) +
@@ -463,7 +463,7 @@ AppOutcome AppSession::pick(GizmoGesture &gesture, float px, float py, ViewportS
             " px from that centre) => the selection is the scene camera (selected_camera=" +
             (now.selected_camera ? "true" : "false") + ", selected_bone=" + std::to_string(now.selected_bone) +
             ", the bone group holds " + std::to_string(now.selected_bones.size()) + " bone(s))";
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     if (!result.picked) {
         outcome.ok = true;
@@ -473,7 +473,7 @@ AppOutcome AppSession::pick(GizmoGesture &gesture, float px, float py, ViewportS
                           " => the selection is cleared (that is not a failure: clicking empty space selects nothing;"
                           " the bones whose influenced-vertex bounding boxes pass under this pixel are NOT markers and"
                           " are not picked)";
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     AppOutcome selected = select_index(gesture, result.bone, SelectMode::Replace, "pick", action, evidence);
     selected.pick_hit = true;
@@ -484,70 +484,6 @@ AppOutcome AppSession::pick(GizmoGesture &gesture, float px, float py, ViewportS
     selected.pick_candidates = result.candidates;
     selected.pick_hits = result.hits;
     return selected;
-}
-
-namespace {
-
-//  投影那一句话：答案说的数与窗口账行报的是同一组（轴、留下的角、丢掉的 swing）。没有写下固定轴的骨没有这一句。
-std::string the_projection_clause(const FixedAxisProjection &projection) {
-    if (!projection.applied)
-        return std::string();
-    return "; this bone wrote down the fixed axis (" + vec3_text(projection.axis) +
-           ") and turns around no other, so the typed rotation was projected onto it: " +
-           number_text(projection.kept_degrees) + " deg kept about that axis and " +
-           number_text(projection.dropped_degrees) + " deg of swing dropped (the key holds the projected rotation)";
-}
-
-} // namespace
-
-AppOutcome AppSession::edit_pose(GizmoGesture &gesture, const std::string &component, double value,
-                                 const std::string &action) {
-    AppOutcome outcome = begin("edit_pose", action);
-    outcome.edit_component = component;
-    outcome.edit_value = value;
-    const std::string what = "change number (" + component + " = " + number_text(value) + ")";
-    if (timeline_session().models() == 0) {
-        outcome.status = "refused";
-        outcome.message = what +
-                          ": this scene holds no model - a pose component is a key of one model's motion, and there"
-                          " is no such key to write";
-        return finish(std::move(outcome));
-    }
-    const std::string bone_name = selected_bone_name();
-    if (bone_name.empty()) {
-        outcome.status = "refused";
-        outcome.message =
-            what +
-            ": NO BONE IS SELECTED YET - on which bone should this number be written?"
-            " (click a bone in the viewport, or click a bone row in the structure view; the model row is the MODEL, not a bone)";
-        return finish(std::move(outcome));
-    }
-    //   候选姿态不是编辑数据：落笔之前先把它交还给编辑数据（与拖动松手同一个形状），写回缝读的是编辑数据。
-    timeline_session().clear_gesture_override();
-    GizmoPoseEditRequest request;
-    request.frame = timeline_session().display_frame();
-    request.bone_name = bone_name;
-    request.component = component;
-    request.value = value;
-    const GizmoOpResult result = gizmo().edit_pose_component(gesture, request, 0);
-    fill_edit(&outcome, result);
-    if (!result.ok) {
-        outcome.status = "refused";
-        outcome.message = what + " was refused:" + result.error;
-        return finish(std::move(outcome));
-    }
-    outcome.ok = true;
-    outcome.status = "ok";
-    outcome.edit_component = component;
-    outcome.edit_value = value;
-    outcome.message = what + ": bone #" + std::to_string(result.bone) + " " + quote(bone_name) + " frame " +
-                      std::to_string(result.frame) + " written into the motion (through the operator '" +
-                      result.edit.operator_name + "' of the write-back seam: status=" + result.edit.status +
-                      ", wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") + ", overwrote " +
-                      (result.edit_has_rotation ? "rotation" : "translation") + " component; undo stack depth " +
-                      std::to_string(timeline_session().undo_depth()) + " / cursor " +
-                      std::to_string(timeline_session().undo_cursor()) + ")" + the_projection_clause(result.projection);
-    return finish(std::move(outcome));
 }
 
 AppOutcome AppSession::discard_candidate_pose(GizmoGesture &gesture, const std::string &action) {
@@ -567,107 +503,7 @@ AppOutcome AppSession::discard_candidate_pose(GizmoGesture &gesture, const std::
                              (camera ? std::string(" and the scene camera's candidate framing") : std::string()) +
                              " was thrown away - nothing was written, the undo"
                              " stack did not move, and the picture is back on what the keys put there");
-    return finish(std::move(outcome));
-}
-
-AppOutcome AppSession::preview_pose_component(const std::string &component, double value, const std::string &action) {
-    AppOutcome outcome = begin("edit_pose", action);
-    outcome.edit_component = component;
-    outcome.edit_value = value;
-    const std::string what = "preview number (" + component + " = " + number_text(value) + ")";
-    if (timeline_session().models() == 0) {
-        outcome.status = "refused";
-        outcome.message = what +
-                          ": this scene holds no model - a candidate pose is a rotation of a bone, and this scene"
-                          " has none to preview it on";
-        return finish(std::move(outcome));
-    }
-    const int slot = pose_component_slot(component);
-    if (slot < 0) {
-        outcome.status = "refused";
-        outcome.message = what + ": that is not a pose component (only " + pose_component_names_text(" / ") + ")";
-        return finish(std::move(outcome));
-    }
-    if (!std::isfinite(value)) {
-        outcome.status = "refused";
-        outcome.message = what + ": that is not a finite number, and a candidate pose has to be one";
-        return finish(std::move(outcome));
-    }
-    const int bone = selected_bone_index();
-    const std::string bone_name = selected_bone_name();
-    if (bone < 0 || bone_name.empty()) {
-        outcome.status = "refused";
-        outcome.message = what +
-                          ": NO BONE IS SELECTED YET - on which bone should this number be previewed?"
-                          " (click a bone in the viewport, or click a bone row in the structure view; the model row is"
-                          " the MODEL, not a bone)";
-        return finish(std::move(outcome));
-    }
-    const bool rotation_component = pose_component_decls()[static_cast<std::size_t>(slot)].rotation;
-    const EditData &edit = timeline_session().edit();
-    const std::size_t model = the_current_model(timeline_session()).index;
-    const DeformSkeleton *the_skeleton =
-        model < edit.models() ? &timeline_session().asset_of(model)->skeleton : nullptr;
-    if (the_skeleton == nullptr || static_cast<std::size_t>(bone) >= the_skeleton->bones.size() ||
-        !the_gesture_applies_to(the_skeleton->bones[static_cast<std::size_t>(bone)], rotation_component)) {
-        outcome.status = "refused";
-        outcome.message = what + ": bone #" + std::to_string(bone) + " " + quote(bone_name) + " says " +
-                          (rotation_component ? "it cannot be rotated" : "it cannot be moved") +
-                          " in its own bits, so this number does not apply to it; NOTHING was written and the undo"
-                          " stack did not move";
-        return finish(std::move(outcome));
-    }
-    const FrameIndex frame = static_cast<FrameIndex>(timeline_session().display_frame());
-    std::string problem;
-    timeline_session().go_to(frame, timeline_session().the_start_point_of_the_preview());
-    if (!timeline_session().last_error().empty()) {
-        outcome.status = "refused";
-        outcome.message = what + " was refused:" + timeline_session().last_error();
-        return finish(std::move(outcome));
-    }
-    const std::vector<ModelEvaluation> &results = timeline_session().evaluator().poses_before_write_back();
-    if (model >= results.size() || static_cast<std::size_t>(bone) >= results[model].bones.size()) {
-        outcome.status = "refused";
-        outcome.message =
-            what + ": frame " + std::to_string(frame) + " has no evaluated pose for bone #" + std::to_string(bone);
-        return finish(std::move(outcome));
-    }
-    const BonePose &pose = results[model].bones[static_cast<std::size_t>(bone)];
-    GestureOverrideBone entry;
-    entry.bone = static_cast<BoneIndex>(bone);
-    FixedAxisProjection projection;
-    const int translation_slots = pose_translation_component_count();
-    if (slot < translation_slots) {
-        entry.has_translation = true;
-        entry.translation = pose.anim_translate;
-        (&entry.translation.x)[slot] = static_cast<float>(value);
-    } else {
-        entry.has_rotation = true;
-        entry.rotation = pose.anim_rotate;
-        (&entry.rotation.x)[slot - translation_slots] = static_cast<float>(value);
-        //  落笔那一条走的是同一处投影：面板这一次预览看见的旋转就是回车写进键里的那一份。
-        projection = project_onto_the_fixed_axis(the_skeleton->bones[static_cast<std::size_t>(bone)], entry.rotation);
-        entry.rotation = projection.rotation;
-    }
-    const ModelValue *landing = timeline_session().edit().model_at(model);
-    GestureOverride candidate = GestureOverride{}.placed_on(frame, landing == nullptr ? 0 : landing->model_identity());
-    candidate.put(entry);
-    timeline_session().set_gesture_override(candidate);
-    if (!timeline_session().beat_the_gesture(frame, &problem)) {
-        timeline_session().clear_gesture_override();
-        outcome.status = "refused";
-        outcome.message = what + " was refused:" + problem;
-        return finish(std::move(outcome));
-    }
-    outcome.ok = true;
-    outcome.status = "ok";
-    outcome.message = what + ": bone #" + std::to_string(bone) + " " + quote(bone_name) + " frame " +
-                      std::to_string(frame) +
-                      " is held as the gesture override (evaluation reads it after the motion and before the appends"
-                      " and the IK, so the child bones, the appends and the IK follow); no key, no undo entry, no"
-                      " replay, nothing in the project file" +
-                      the_projection_clause(projection);
-    return finish(std::move(outcome));
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight, MorphPhase phase,
@@ -683,18 +519,18 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
         outcome.message = what +
                           ": this scene holds no model - a morph belongs to one model, so there is no weight of it to"
                           " hold";
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     if (!std::isfinite(weight) || weight < 0.0 || weight > 1.0) {
         outcome.status = "refused";
         outcome.message = what + ": a morph weight is a number in [0, 1] (the slider's own range), and " +
                           number_text(weight) + " is not one; NOTHING was held and the undo stack did not move";
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     const EditData &edit = timeline_session().edit();
     std::size_t target = 0;
     if (!the_model_this_call_names(model, "edit_morph", &outcome, &target))
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     const ModelAsset *instance = timeline_session().asset_of(target);
     bool found = false;
     for (const Morph &one : instance->morphs) {
@@ -711,7 +547,7 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
                           quote(morph) + " (" + std::to_string(instance->morphs.size()) +
                           " morph(s)) - a weight is keyed by a morph this model wrote down, and creating one is a"
                           " separate operation; NOTHING was held and the undo stack did not move";
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     const FrameIndex frame = static_cast<FrameIndex>(timeline_session().display_frame());
     if (lands) {
@@ -728,7 +564,7 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
         if (!written.ok) {
             outcome.status = "refused";
             outcome.message = what + " was refused:" + written.problem + "; nothing was written";
-            return finish(std::move(outcome));
+            return finish(std::move(outcome), the_state(*this), &the_verdict_);
         }
         outcome.ok = true;
         outcome.status = "ok";
@@ -746,7 +582,7 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
             ") - one key, one undo entry (undo stack depth " + std::to_string(timeline_session().undo_depth()) +
             " / cursor " + std::to_string(timeline_session().undo_cursor()) + ", live range " +
             std::to_string(live_before) + " -> " + std::to_string(timeline_session().timeline_end()) + ")";
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     //   候选姿态只有一份：它已经属于当前模型时把这一格加上去（骨与形态一起握着），否则从空的一份起手。
     const ModelValue *landing = timeline_session().edit().model_at(target);
@@ -765,7 +601,7 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
         timeline_session().clear_gesture_override();
         outcome.status = "refused";
         outcome.message = what + " was refused:" + problem;
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     const AppState now = the_state(*this);
     outcome.ok = true;
@@ -776,7 +612,7 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
                       std::to_string(now.candidate_morphs) + " morph weight(s) and " +
                       std::to_string(now.candidate_poses) +
                       " bone(s); no key, no undo entry, no replay, nothing in the project file";
-    return finish(std::move(outcome));
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::keypose(GizmoGesture &gesture, const std::string &bone_name, int frame,
@@ -788,7 +624,7 @@ AppOutcome AppSession::keypose(GizmoGesture &gesture, const std::string &bone_na
         outcome.status = "refused";
         outcome.message =
             "key pose: this scene holds no model - a key is written into one model's motion, and there is none here";
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     if (playing()) {
         outcome.status = "refused";
@@ -796,7 +632,7 @@ AppOutcome AppSession::keypose(GizmoGesture &gesture, const std::string &bone_na
             "key pose: the PLAYBACK is RUNNING - the frame a key would land on is whichever frame the playback has"
             " walked to by then, so it is not the frame you picked (stop the playback first); NOTHING was written and"
             " the undo stack did not move";
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     std::string name = bone_name;
     if (name.empty())
@@ -813,7 +649,7 @@ AppOutcome AppSession::keypose(GizmoGesture &gesture, const std::string &bone_na
             "key pose: NO BONE IS SELECTED YET - the selection IS the write target, so there is no bone to write the"
             " pose seen on this frame into (click a bone in the viewport, or click a bone row in the structure view;"
             " the model row is the MODEL, not a bone); NOTHING was written and the undo stack did not move";
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     const int target = frame < 0 ? timeline_session().display_frame() : frame;
     GizmoOp op;
@@ -828,7 +664,7 @@ AppOutcome AppSession::keypose(GizmoGesture &gesture, const std::string &bone_na
     if (!result.ok) {
         outcome.status = "refused";
         outcome.message = "key pose (" + what + " frame " + std::to_string(target) + ") was refused:" + result.error;
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     outcome.ok = true;
     outcome.status = "ok";
@@ -853,56 +689,7 @@ AppOutcome AppSession::keypose(GizmoGesture &gesture, const std::string &bone_na
                                        " (identical => the frame you saw was not changed by this key write)")) +
                       "; undo stack depth " + std::to_string(timeline_session().undo_depth()) + " / cursor " +
                       std::to_string(timeline_session().undo_cursor()) + ")";
-    return finish(std::move(outcome));
-}
-
-AppOutcome AppSession::camera_set_key(int frame, const Vec3 &look_at, const Vec3 &angle, float distance,
-                                      float fov_degrees, bool perspective, const std::string &action) {
-    AppOutcome outcome = begin("camera_set_key", action);
-    if (playing()) {
-        outcome.status = "refused";
-        outcome.message =
-            "write a camera key: the PLAYBACK is RUNNING - the frame a key would land on is whichever frame the"
-            " playback has walked to by then, so it is not the frame you picked (stop the playback first); NOTHING"
-            " was written and the undo stack did not move";
-        return finish(std::move(outcome));
-    }
-    CameraKeyRequest request;
-    request.frame = frame;
-    request.look_at = look_at;
-    request.angle = angle;
-    request.distance = distance;
-    request.fov_degrees = fov_degrees;
-    request.perspective = perspective;
-    const FrameIndex live_before = timeline_session().timeline_end();
-    const EditOutcome written = apply_camera_key_request(timeline_session(), request);
-    outcome.edit_attempted = written.attempted;
-    outcome.edit_ok = written.ok;
-    outcome.edit_wrote = written.wrote_edit;
-    outcome.edit_frame = frame;
-    outcome.edit_operator = written.operator_name;
-    outcome.edit_status = written.status;
-    outcome.edit_problem = written.problem;
-    if (!written.ok) {
-        outcome.status = "refused";
-        outcome.message = "write a camera key at frame " + std::to_string(frame) + " was refused:" + written.problem;
-        return finish(std::move(outcome));
-    }
-    outcome.ok = true;
-    outcome.status = "ok";
-    outcome.message =
-        "write a camera key: frame " + std::to_string(frame) + " of the scene's own track " +
-        (written.wrote_edit
-             ? "holds one camera key (look-at (" + vec3_text(look_at) + "), angle (" + vec3_text(angle) +
-                   "), distance " + number_text(distance) + ", field of view " + number_text(fov_degrees) +
-                   " degrees rounded to whole degrees, perspective " + (perspective ? "on" : "off") + ")"
-             : std::string("already carried exactly this key (nothing was written)")) +
-        " (through the operator '" + written.operator_name + "' of the write-back seam: status=" + written.status +
-        ", wrote_edit=" + (written.wrote_edit ? "1" : "0") + ") - one key, one undo entry (undo stack depth " +
-        std::to_string(timeline_session().undo_depth()) + " / cursor " +
-        std::to_string(timeline_session().undo_cursor()) + ", live range " + std::to_string(live_before) + " -> " +
-        std::to_string(timeline_session().timeline_end()) + ")";
-    return finish(std::move(outcome));
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::finish_the_camera_key(AppOutcome outcome, const GizmoOpResult &result, int frame) {
@@ -910,7 +697,7 @@ AppOutcome AppSession::finish_the_camera_key(AppOutcome outcome, const GizmoOpRe
         outcome.status = "refused";
         outcome.message =
             "key pose (the scene camera, frame " + std::to_string(frame) + ") was refused:" + result.error;
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     outcome.ok = true;
     outcome.status = "ok";
@@ -930,7 +717,7 @@ AppOutcome AppSession::finish_the_camera_key(AppOutcome outcome, const GizmoOpRe
         (result.edit.wrote_edit ? "" : " (this frame already carried exactly this key)") + "; undo stack depth " +
         std::to_string(timeline_session().undo_depth()) + " / cursor " +
         std::to_string(timeline_session().undo_cursor()) + ")";
-    return finish(std::move(outcome));
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::mouse_op(GizmoGesture &gesture, const GizmoOp &op, ViewportSite site,
@@ -942,14 +729,14 @@ AppOutcome AppSession::mouse_op(GizmoGesture &gesture, const GizmoOp &op, Viewpo
         outcome.message = std::string("viewport mouse (") + command +
                           "): this scene holds no model - dragging wants the bones a model's skeleton puts in the"
                           " evaluator's hands";
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     const GizmoOpResult result = gizmo().run_op(gesture, op, 0, site);
     fill_edit(&outcome, result);
     if (!result.ok) {
         outcome.status = "refused";
         outcome.message = std::string("viewport mouse (") + command + "): " + result.error;
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     outcome.ok = true;
     outcome.status = "ok";
@@ -962,7 +749,7 @@ AppOutcome AppSession::mouse_op(GizmoGesture &gesture, const GizmoOp &op, Viewpo
                                   " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") +
                                   " the uploaded bytes changed=" + (result.upload_changed ? "1" : "0"))
                                : std::string("did NOT REACH THE WRITE-BACK (this grab produced no edit)"));
-    return finish(std::move(outcome));
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::note_gizmo_outcome(const GizmoOpResult &result, const std::string &command,
@@ -975,7 +762,7 @@ AppOutcome AppSession::note_gizmo_outcome(const GizmoOpResult &result, const std
         outcome.message =
             "viewport " + command + " at " + where + " was refused:" +
             (result.error.empty() ? std::string(" the pointer event produced no verdict at all") : result.error);
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     outcome.ok = true;
     outcome.status = "ok";
@@ -1048,32 +835,14 @@ AppOutcome AppSession::note_gizmo_outcome(const GizmoOpResult &result, const std
                 " of the selected bones: " + result.skipped_why;
     }
     outcome.message = "viewport " + command + at + ": " + what;
-    return finish(std::move(outcome));
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::note_refusal(const std::string &command, const std::string &action, const std::string &message) {
     AppOutcome outcome = begin(command.c_str(), action);
     outcome.status = "refused";
     outcome.message = message;
-    return finish(std::move(outcome));
-}
-
-void AppSession::fill_edit(AppOutcome *outcome, const GizmoOpResult &result) {
-    outcome->edit_attempted = result.edit.attempted;
-    outcome->edit_ok = result.edit.ok;
-    outcome->edit_wrote = result.edit.wrote_edit;
-    outcome->edit_bone = result.bone_name;
-    outcome->edit_bone_index = result.bone;
-    outcome->edit_frame = result.frame;
-    outcome->edit_operator = result.edit.operator_name;
-    outcome->edit_status = result.edit.status;
-    outcome->edit_problem = result.edit.problem.empty() ? result.error : result.edit.problem;
-    outcome->edit_has_translation = result.edit_has_translation;
-    outcome->edit_has_rotation = result.edit_has_rotation;
-    outcome->edit_projection = result.projection;
-    outcome->edit_pose_before_sha256 = result.pose_before_sha256;
-    outcome->edit_pose_after_sha256 = result.pose_after_sha256;
-    outcome->edit_upload_changed = result.upload_changed;
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 namespace {

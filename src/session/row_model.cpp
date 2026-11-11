@@ -656,6 +656,11 @@ const Row *find_row(const RowModel &model, const std::string &identity_text) {
     return find_row(model, identity);
 }
 
+bool row_holds_a_key(const Row &row, int frame) {
+    return std::find(row.key_frames.begin(), row.key_frames.end(), static_cast<FrameIndex>(frame)) !=
+           row.key_frames.end();
+}
+
 SelectionRows selection_rows_of(const AppState &state, const RowModel &model) {
     SelectionRows out;
     const int which = static_cast<int>(state.current_model.index);

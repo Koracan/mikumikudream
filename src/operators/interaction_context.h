@@ -16,6 +16,7 @@ namespace mmdm {
 
 struct IkConstraintGraph;
 namespace session {
+struct AppVerdict;
 struct GizmoGesture;
 class View;
 }
@@ -55,6 +56,9 @@ struct ReadingContext {
     explicit ReadingContext(const Session &the_session) : session(the_session) {}
 
     const Session &session;
+    //  宿主那一格"上一句判词"：由铺这张借条的那一方填上（SessionBorrow），一次调用收尾时往那里写。
+    //  库里自己铺的那些借条（写回缝落一笔写用的）上没有它：它们从不收尾一条调用。
+    session::AppVerdict *verdict = nullptr;
 
     //   The edit data this call reads, and the derived quantities it may read: the parsed asset of every model
     //   position, the pose table, and the parsed graph of the model this call names. None of them is writable here.

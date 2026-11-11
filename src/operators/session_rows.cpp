@@ -4,6 +4,7 @@
 #include "core/log_line.h"
 #include "eval/ik_cli_text.h"
 #include "eval/motion_edit.h"
+#include "operators/edit_actions.h"
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "core/editor_camera.h"
@@ -752,11 +753,14 @@ struct SessionRows {
         (void)mmdm::param_number(params, "edit_pose", "value", &value);
         if (mmdm::param_text(params, "phase") == "preview") {
             return the_answer(session, "edit_pose",
-                              session.preview_pose_component(mmdm::param_text(params, "component"), value),
+                              preview_pose_component(session, read.verdict, mmdm::param_text(params, "component"),
+                                                     value, std::string()),
                               read.surface);
         }
         return the_answer(session, "edit_pose",
-                          session.edit_pose(*read.gesture, mmdm::param_text(params, "component"), value), read.surface);
+                          edit_pose(session, read.verdict, *read.gesture, mmdm::param_text(params, "component"), value,
+                                    std::string()),
+                          read.surface);
     }
 
     static OperatorResult run_edit_morph(AppSession &session, const ReadingContext &read, const Params &params) {
@@ -781,11 +785,14 @@ struct SessionRows {
         (void)mmdm::param_number(params, "edit_camera", "value", &value);
         if (mmdm::param_text(params, "phase") == "preview") {
             return the_answer(session, "edit_camera",
-                              session.preview_camera_component(mmdm::param_text(params, "component"), value),
+                              preview_camera_component(session, read.verdict, mmdm::param_text(params, "component"),
+                                                       value, std::string()),
                               read.surface);
         }
-        return the_answer(session, "edit_camera", session.edit_camera(mmdm::param_text(params, "component"), value),
-                          read.surface);
+        return the_answer(
+            session, "edit_camera",
+            edit_camera(session, read.verdict, mmdm::param_text(params, "component"), value, std::string()),
+            read.surface);
     }
 
     static OperatorResult run_keypose(AppSession &session, const ReadingContext &read, const Params &params) {
@@ -806,8 +813,8 @@ struct SessionRows {
         CameraKeyWriteRequest request;
         (void)parse_camera_key_write(params, &request);
         return the_answer(session, "camera_set_key",
-                          session.camera_set_key(request.frame, request.look_at, request.angle, request.distance,
-                                                 request.fov_degrees, request.perspective),
+                          camera_set_key(session, read.verdict, request.frame, request.look_at, request.angle,
+                                         request.distance, request.fov_degrees, request.perspective, std::string()),
                           read.surface);
     }
 
@@ -1043,7 +1050,7 @@ struct SessionRows {
     }
 
     static OperatorResult run_delete_key(AppSession &session, const ReadingContext &read, const Params &params) {
-        return the_answer(session, "delete_key", session.delete_key(), read.surface);
+        return the_answer(session, "delete_key", delete_key(session, read.verdict, std::string()), read.surface);
     }
 
     static OperatorResult run_step_frame(AppSession &session, const ReadingContext &read, const Params &params) {

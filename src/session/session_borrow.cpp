@@ -20,10 +20,12 @@ void borrow_session_for_operator(const std::string &operator_name, TimelineSessi
     read.ik_graph_read = session.ik_graph_of(read.active_model);
 }
 
-SessionBorrow::SessionBorrow(AppSession &session, std::string surface)
+SessionBorrow::SessionBorrow(AppSession &session, std::string surface, AppVerdict &the_verdict)
     : session_(session), surface_(std::move(surface)), digests_(&session), ticket_(session) {
     ticket_.read.surface = surface_;
     ticket_.read.digest_sources = &digests_;
+    //  宿主那一格"上一句判词"也落在借条上：一条调用收尾时那一处要写它，会话不另开一个记账口。
+    ticket_.read.verdict = &the_verdict;
 }
 
 mmdm::WritingContext &SessionBorrow::borrow(const std::string &operator_name, ViewportSite site,

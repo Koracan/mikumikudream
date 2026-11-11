@@ -49,7 +49,7 @@ void CheckpointOnScopeClose::note_the_scope_closed(const mmdm::OperatorScopeRepo
 }
 
 SessionHost::SessionHost(mmdm::session::HostFacts session_facts)
-    : session_(derived_, the_picture_, std::move(session_facts)),
+    : session_(derived_, the_picture_, verdict_, std::move(session_facts)),
       session_lender_(new HostSessionLender(session_, std::string(kControlPortSurface), gesture_)),
       checkpoint_(*session_lender_), port_(new ControlPort()) {
     port_->use_the_session_lender(*session_lender_);

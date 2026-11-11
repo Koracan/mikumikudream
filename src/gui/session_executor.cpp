@@ -266,7 +266,7 @@ session::AppOutcome run_the_script_row(mmdm::SessionHost &host, WindowSessionLen
                                        const session::AppAction &row) {
     //  这一段跑在脚本作用域里（一次调用开着）：它最内层那一条调用在会话上记下的那一份从借条给的会话读。
     session::AppSession &session = the_session_of(binding.borrow_writing_context(row.command));
-    const long long carried_before = session.carried_evidence().generation;
+    const long long carried_before = session.the_last_verdict().generation;
     const mmdm::ScriptReport report = run_builtin_script(row.command, host, binding);
     session::AppOutcome outcome;
     outcome.command = row.command;
@@ -274,7 +274,7 @@ session::AppOutcome run_the_script_row(mmdm::SessionHost &host, WindowSessionLen
     fill_the_verdict_of_a_script(&outcome, report);
     //   这一步问过的路径与它来自哪一格由它内层那一次调用交出（与算子那一行走的是同一处取法）：
     //   窗口那一行"这个路径是谁给的"因此不因为它是一条脚本而缺席。
-    const session::AppCarriedEvidence &carried = session.carried_evidence();
+    const session::AppVerdict &carried = session.the_last_verdict();
     if (carried.generation != carried_before) {
         outcome.file_path = carried.file_path;
         outcome.file_source = carried.file_source;
@@ -325,7 +325,7 @@ session::AppOutcome run_the_operator_call(mmdm::SessionHost &host, WindowSession
                                           mmdm::CallStatus *status_out) {
     //  这一次调用的借条：它给出的会话只用在这一条调用上（借在调之前，读完它留下的账就放手）。
     session::AppSession &session = the_session_of(binding.borrow_writing_context(name));
-    const long long carried_before = session.carried_evidence().generation;
+    const long long carried_before = session.the_last_verdict().generation;
     mmdm::OperatorResult result;
     std::string problem;
     const mmdm::CallStatus status = host.call(name, params, result, binding.the_surface(), &problem);
@@ -342,7 +342,7 @@ session::AppOutcome run_the_operator_call(mmdm::SessionHost &host, WindowSession
     }
     if (status != mmdm::CallStatus::Ran)
         return outcome;
-    const session::AppCarriedEvidence &carried = session.carried_evidence();
+    const session::AppVerdict &carried = session.the_last_verdict();
     if (carried.generation != carried_before) {
         //   算子回不了这一步的读数（答案只有文本与数据两半），所以它跟着世代号走这条既有的取法。
         outcome.view_nav = carried.view_nav;

@@ -109,7 +109,7 @@ OperatorResult run_properties(WritingContext &ticket, const Params &, const std:
 
 OperatorResult run_status(const ReadingContext &ticket, const Params &, const std::string &surface) {
     const AppSession &session = the_session_read(ticket);
-    const AppCarriedEvidence &carried = session.carried_evidence();
+    const AppVerdict &carried = session.the_last_verdict();
     AppStatus reading;
     reading.status = carried.status;
     reading.message = carried.message;

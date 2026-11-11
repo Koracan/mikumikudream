@@ -19,7 +19,7 @@ void borrow_session_for_operator(const std::string &operator_name, TimelineSessi
 //   the host either has a session to lend or it has no door to call.
 class SessionBorrow {
   public:
-    SessionBorrow(AppSession &session, std::string surface);
+    SessionBorrow(AppSession &session, std::string surface, AppVerdict &the_verdict);
 
     mmdm::WritingContext &borrow(const std::string &operator_name, ViewportSite site, session::GizmoGesture &gesture);
 

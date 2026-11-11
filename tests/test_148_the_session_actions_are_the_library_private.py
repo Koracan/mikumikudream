@@ -41,7 +41,8 @@ ALLOWED_FACE = (
     ("construction", (
         "mmdm::session::DerivedStore store;",
         "mmdm::session::AppPictureInHand the_picture;",
-        "mmdm::session::AppSession made{store, the_picture, mmdm::session::HostFacts{}};",
+        "mmdm::session::AppVerdict verdict;",
+        "mmdm::session::AppSession made{store, the_picture, verdict, mmdm::session::HostFacts{}};",
         "session_.set_profile(\"witness\");",
         "mmdm::ViewportSite site;",
         "mmdm::session::GizmoGesture gesture;",
@@ -57,7 +58,7 @@ ALLOWED_FACE = (
         "session_.preview_cell();",
         "session_.profile_choice();",
         "session_.export_in_progress();",
-        "session_.carried_evidence();",
+        "session_.the_last_verdict();",
         "session_.project_path();",
     )),
     ("borrow", (
