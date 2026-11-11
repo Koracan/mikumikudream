@@ -194,7 +194,7 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, ViewportSite s
     if (!found.ok) {
         outcome.status = "refused";
         outcome.message = "appearance: " + found.problem;
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     outcome.ok = true;
     outcome.status = "ok";
@@ -231,7 +231,7 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, ViewportSite s
                        " whose pose moved are hashed again, the ones the batch already holds keep the version they"
                        " were written with)";
     outcome.message += "; " + vertex_buffer_cells(*this);
-    return finish(std::move(outcome), the_state(*this), the_verdict_);
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::note_playback(int ticks, int from_frame, int to_frame, int session_frame,
@@ -252,7 +252,7 @@ AppOutcome AppSession::note_playback(int ticks, int from_frame, int to_frame, in
         std::to_string(live) +
         " (the widget cursor == the session frame = " + (outcome.playback_widget_matches_session ? "1" : "0") +
         "; playing to the end pauses, it neither wraps nor goes out of range)";
-    return finish(std::move(outcome), the_state(*this), the_verdict_);
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 bool AppSession::the_playback_walks_a_beat() {
@@ -274,7 +274,7 @@ AppOutcome AppSession::note_console(const std::string &code, const std::string &
     outcome.ok = ok;
     outcome.status = ok ? "ok" : "refused";
     outcome.message = "python console (" + std::to_string(code.size()) + " bytes of code): " + verdict;
-    return finish(std::move(outcome), the_state(*this), the_verdict_);
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 bool AppSession::view_gesture_ready(AppOutcome *outcome, const std::string &what, ViewportSite site) {
@@ -311,7 +311,7 @@ AppOutcome AppSession::apply_view_gesture(AppOutcome *outcome, const EditorCamer
     if (!step.ok) {
         outcome->status = "refused";
         outcome->message = step.problem;
-        return finish(std::move(*outcome), the_state(*this), the_verdict_);
+        return finish(std::move(*outcome), the_state(*this), &the_verdict_);
     }
     const EditorCamera &now = timeline_session().editor_camera();
     outcome->view_nav.changed =
@@ -337,7 +337,7 @@ AppOutcome AppSession::apply_view_gesture(AppOutcome *outcome, const EditorCamer
         ") - the scene camera (" + std::string("track / default camera") +
         ") did not move by a single byte,"
         " and the export still uses it";
-    return finish(std::move(*outcome), the_state(*this), the_verdict_);
+    return finish(std::move(*outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::orbit_view(float dx, float dy, ViewportSite site, const std::string &action) {
@@ -345,7 +345,7 @@ AppOutcome AppSession::orbit_view(float dx, float dy, ViewportSite site, const s
     outcome.view_nav.phase = "-";
     outcome.view_nav.button = "middle";
     if (!view_gesture_ready(&outcome, "orbit", site))
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     return apply_the_view_gesture(std::move(outcome), EditorCameraGesture::Orbit, dx, dy, 0, site);
 }
 
@@ -354,7 +354,7 @@ AppOutcome AppSession::pan_view(float dx, float dy, ViewportSite site, const std
     outcome.view_nav.phase = "-";
     outcome.view_nav.button = "middle";
     if (!view_gesture_ready(&outcome, "pan", site))
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     return apply_the_view_gesture(std::move(outcome), EditorCameraGesture::Pan, dx, dy, 0, site);
 }
 
@@ -363,7 +363,7 @@ AppOutcome AppSession::zoom_view(int steps, ViewportSite site, const std::string
     outcome.view_nav.phase = "-";
     outcome.view_nav.button = "wheel";
     if (!view_gesture_ready(&outcome, "dolly (zoom)", site))
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     return apply_the_view_gesture(std::move(outcome), EditorCameraGesture::Zoom, 0.0f, 0.0f, steps, site);
 }
 
@@ -438,7 +438,7 @@ AppOutcome AppSession::hold_the_scene_camera(AppOutcome outcome, EditorCameraGes
                 std::to_string(steps) + " notches)")) +
         "; it is held as the gesture override on the scene camera (no key, no undo entry, nothing in the project"
         " file); Return lands this frame's framing as one camera key";
-    return finish(std::move(outcome), the_state(*this), the_verdict_);
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::note_bone_pixel(GizmoGesture &gesture, int bone, ViewportSite site, const std::string &action) {
@@ -453,14 +453,14 @@ AppOutcome AppSession::note_bone_pixel(GizmoGesture &gesture, int bone, Viewport
             "bone pixel (pixel-of:" + std::to_string(bone) +
             "): this scene holds no model - a bone's world position is a bone's, and without an evaluated skeleton"
             " there is no pixel to project";
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     const GizmoSession::BonePixelProjection projection = gizmo().project_bone_pixel(gesture, bone, site);
     outcome.bone_pixel = projection;
     if (!projection.ok) {
         outcome.status = "refused";
         outcome.message = "bone pixel (pixel-of:" + std::to_string(bone) + ") was refused:" + projection.error;
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     outcome.ok = true;
     outcome.status = "ok";
@@ -472,7 +472,7 @@ AppOutcome AppSession::note_bone_pixel(GizmoGesture &gesture, int bone, Viewport
         projection.camera_source + ", matrix_sha256=" + projection.camera_matrix_sha256 +
         "; the only projection implementation is "
         "project_world_to_pixel in session/gizmo.h - the inverse used by picking in session/selection.h is a SECOND INDEPENDENT implementation)";
-    return finish(std::move(outcome), the_state(*this), the_verdict_);
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppCameraFraming AppSession::camera_framing() const {
@@ -576,7 +576,7 @@ AppOutcome AppSession::attach_view(bool wanted, bool named, const std::string &a
         outcome.status = "ok";
         outcome.message = std::string("attach view: the view is ") + (now ? "already attached" : "already detached") +
                           " - nothing changed (attached=" + (now ? "true" : "false") + ")";
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     timeline_session().set_the_view_attachment(now);
     if (!now)
@@ -601,7 +601,7 @@ AppOutcome AppSession::attach_view(bool wanted, bool named, const std::string &a
         (now ? "the scene camera (they hold a candidate, Return lands one camera key)"
              : "the editor camera again (immediate, no key)") +
         ". Attaching itself wrote nothing: not one entry of the undo stack, not one byte of the project file";
-    return finish(std::move(outcome), the_state(*this), the_verdict_);
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::switch_panel(AppPanel panel, bool on, const std::string &action) {
@@ -613,7 +613,7 @@ AppOutcome AppSession::switch_panel(AppPanel panel, bool on, const std::string &
     if (flag == nullptr) {
         outcome.status = "refused";
         outcome.message = "view " + quote(which) + " has no cell in this session (that is a defect, not a typo)";
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     *flag = on;
     timeline_session().take_the_view(write_the_panels(timeline.view(), panels));
@@ -622,7 +622,7 @@ AppOutcome AppSession::switch_panel(AppPanel panel, bool on, const std::string &
     outcome.message = "view " + quote(which) + " -> " + (on ? "on" : "off") + " (the panel is " +
                       (on ? "shown" : "hidden") + "); the four panel cells are " +
                       the_view_flags_text(timeline_session().view().panels());
-    return finish(std::move(outcome), the_state(*this), the_verdict_);
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::render_display(const cpu_render::DisplayOptions &wanted, bool overlay,
@@ -635,7 +635,7 @@ AppOutcome AppSession::render_display(const cpu_render::DisplayOptions &wanted, 
     outcome.message = "display: gizmo=" + std::string(display.gizmo ? "on" : "off") +
                       " grid=" + (display.grid ? "on" : "off") + " axes=" + (display.axes ? "on" : "off") +
                       " overlay=" + (timeline_session().view().overlay() ? "on" : "off");
-    return finish(std::move(outcome), the_state(*this), the_verdict_);
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 }

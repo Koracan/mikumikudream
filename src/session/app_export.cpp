@@ -368,7 +368,7 @@ AppOutcome AppSession::cancel_export(const std::string &action) {
         outcome.message =
             "cancel export: the export is not under way in this session (no bake is running), so there is nothing"
             " to cancel; nothing was done";
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     outcome.ok = true;
     outcome.status = "ok";
@@ -379,7 +379,7 @@ AppOutcome AppSession::cancel_export(const std::string &action) {
         " the cancel landed; the session stays busy until that bake reaches its own end (the bake cannot be"
         " interrupted, so the worker only sees the cancel at a frame boundary) and is free for another export"
         " after that";
-    return finish(std::move(outcome), the_state(*this), the_verdict_);
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::export_baked_vmd(const ModelAddress &model, const std::string &path, const std::string &action) {
@@ -392,7 +392,7 @@ AppOutcome AppSession::export_baked_vmd(const ModelAddress &model, const std::st
             " export_progress for where it stands, or ask cancel_export to stop it, and come back once it has"
             " finished.";
         outcome.export_problem = outcome.message;
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     AppOutcome addressed = begin("export_baked_vmd", action);
     std::size_t target = 0;
@@ -403,10 +403,10 @@ AppOutcome AppSession::export_baked_vmd(const ModelAddress &model, const std::st
             " identity the readings report, so with no model there is nothing to collapse into pure FK. Import a .pmx"
             " first, or open a project that carries one.";
         addressed.export_problem = addressed.message;
-        return finish(std::move(addressed), the_state(*this), the_verdict_);
+        return finish(std::move(addressed), the_state(*this), &the_verdict_);
     }
     if (!the_model_this_call_names(model, "export_baked_vmd", &addressed, &target))
-        return finish(std::move(addressed), the_state(*this), the_verdict_);
+        return finish(std::move(addressed), the_state(*this), &the_verdict_);
     const ModelValue &named_model = *timeline_session().edit().model_at(target);
     if (named_model.motion().empty() && named_model.record().motion_source().empty()) {
         addressed.status = "refused";
@@ -415,7 +415,7 @@ AppOutcome AppSession::export_baked_vmd(const ModelAddress &model, const std::st
                             " there is nothing to collapse into pure FK. Open a .vmd on it first, or open a project"
                             " whose file carries that model's keys.";
         addressed.export_problem = addressed.message;
-        return finish(std::move(addressed), the_state(*this), the_verdict_);
+        return finish(std::move(addressed), the_state(*this), &the_verdict_);
     }
     std::string resolved = path;
     FileDialogResult origin;
@@ -442,7 +442,7 @@ AppOutcome AppSession::do_export_baked_vmd(std::size_t model, const std::string 
         outcome.status = "refused";
         outcome.message = why;
         outcome.export_problem = why;
-        return finish(outcome, the_state(*this), the_verdict_);
+        return finish(outcome, the_state(*this), &the_verdict_);
     };
 
     const std::filesystem::path fs_target = std::filesystem::u8path(resolved);
@@ -621,7 +621,7 @@ AppOutcome AppSession::do_export_baked_vmd(std::size_t model, const std::string 
         " half-written is left on disk, and the file that was already there is untouched byte for byte) *; the"
         " reading export_progress answers the frames, the stage, whether it is finished, the product path and any"
         " problem, and a second export while this one runs is refused by name";
-    return finish(std::move(outcome), the_state(*this), the_verdict_);
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 }

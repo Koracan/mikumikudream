@@ -635,22 +635,12 @@ class AppSession : public mmdm::Session {
                                  const std::string &action = std::string());
     AppOutcome collapse_controllers(const ModelAddress &model = ModelAddress(),
                                     const std::string &action = std::string());
-    AppOutcome edit_pose(GizmoGesture &gesture, const std::string &component, double value,
-                         const std::string &action = std::string());
-    //   相机那几个数：preview 只持候选（装配、拾取与相机图形读的就是这一份取景），commit 走回车那一条写入口。
-    //   两条都只说数据层的语言：角度弧度、距离负数、视场角整数度。
-    AppOutcome edit_camera(const std::string &component, double value, const std::string &action = std::string());
-    AppOutcome preview_camera_component(const std::string &component, double value,
-                                        const std::string &action = std::string());
     //   丢掉候选姿态：这一帧回到编辑数据那一份，一个键都不写、撤销栈不动。
     AppOutcome discard_candidate_pose(GizmoGesture &gesture, const std::string &action = std::string());
     AppOutcome keypose(GizmoGesture &gesture, const std::string &bone_name, int frame,
                        const std::string &action = std::string());
     //   回车落在场景相机上：答案里说的是这一条镜头键（整键六个数、替换还是新增、写它的是哪条算子）。
     AppOutcome finish_the_camera_key(AppOutcome outcome, const GizmoOpResult &result, int frame);
-    //   场景镜头轨上的一条键：写它的是同一条算子（camera_set_key），回车走的是这条路。
-    AppOutcome camera_set_key(int frame, const Vec3 &look_at, const Vec3 &angle, float distance, float fov_degrees,
-                              bool perspective, const std::string &action = std::string());
     AppOutcome set_controller_value(const std::string &name, int frame, bool has_position, const Vec3 &position,
                                     bool has_rotation, const Vec4 &rotation, const ModelAddress &model = ModelAddress(),
                                     const std::string &action = std::string());
@@ -659,7 +649,6 @@ class AppSession : public mmdm::Session {
                              const InterpolationCurve &curve, const ModelAddress &model = ModelAddress(),
                              const std::string &action = std::string());
     AppOutcome select_key(const std::string &row, int frame, const std::string &action = std::string());
-    AppOutcome delete_key(const std::string &action = std::string());
     AppOutcome undo(GizmoGesture &gesture, const std::string &action = std::string());
     AppOutcome redo(GizmoGesture &gesture, const std::string &action = std::string());
     AppOutcome set_preview(const std::string &name, const std::string &action = std::string());
@@ -710,7 +699,6 @@ class AppSession : public mmdm::Session {
     AppExportProgressReport export_progress_snapshot() const;
     void abandon_the_export_jobs();
     std::string suggested_export_name(std::size_t model) const;
-    void fill_edit(AppOutcome *outcome, const GizmoOpResult &result);
     //   当前模型按身份认：场景重排之后它跟着自己那一份实例换位置，找不到那一份时落到 fallback 上。
     //   答它这一步落在哪一份上。
     std::size_t follow_the_current_model_identity(int identity, std::size_t fallback);
@@ -785,10 +773,6 @@ class AppSession : public mmdm::Session {
     AppOutcome step_frame(int frames, const std::string &action = std::string());
 
   public:
-    //   属性面板里的一个数字还没落笔：它走的是拖动那一条手势覆盖（求值读它，子骨、付与与 IK 跟着重解），
-    //   不写键、不涨撤销栈、不重放、不进工程文件。
-    AppOutcome preview_pose_component(const std::string &component, double value,
-                                      const std::string &action = std::string());
     //   形态的一个权重还没落笔：它走的是同一条手势覆盖（求值在采样之后读它），不写键、不涨撤销栈、
     //   不重放、不进工程文件；回车那一下（keypose）才把它写成形态键。属性面板那一格落笔时直接给 Commit：
     //   同一个写回缝、同一条算子，一次事务写下这一帧的形态键。

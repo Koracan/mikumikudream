@@ -15,6 +15,7 @@ add_library(mmdm_operator_implementations STATIC
   camera_key_edit.cpp
   content_digest_operator.cpp
   derived_store_operator.cpp
+  edit_actions.cpp
   ik_takeover_operator.cpp
   motion_edit_operator.cpp
   operator_list.cpp

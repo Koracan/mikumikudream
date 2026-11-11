@@ -91,6 +91,8 @@ std::string row_model_json(const RowModel &model);
 OperatorAnswer row_model_answer(const AppSession &session);
 const Row *find_row(const RowModel &model, const RowIdentity &identity);
 const Row *find_row(const RowModel &model, const std::string &identity_text);
+//  这一行在这一帧有没有一条键：行模型自己记的那一串帧号里认，不去读动作。
+bool row_holds_a_key(const Row &row, int frame);
 
 struct AppState;
 

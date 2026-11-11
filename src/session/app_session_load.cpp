@@ -51,7 +51,7 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
         outcome.message = "open session: " + problem +
                           " - nothing was loaded (the project that was open is kept as it was: not one of its cells was"
                           " touched).";
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     //   开一份会话只认会话自己的那一组参数：哪一份模型、哪一份动作各是一次调用，不在这条入口上
     //   （装载请求上已经没有它们的格子了）。
@@ -62,7 +62,7 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
     if (!loaded) {
         outcome.status = "refused";
         outcome.message = error;
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     const AppState now = the_state(*this);
     outcome.ok = true;
@@ -72,7 +72,7 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
                       std::to_string(now.instances) + " model instance(s), frames " + std::to_string(now.start_frame) +
                       ".." + std::to_string(now.end_frame) + " profile '" + profile_choice_ + "'" +
                       start_frame_hint(now);
-    return finish(std::move(outcome), the_state(*this), the_verdict_);
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 bool AppSession::load_project(const std::string &path, std::string *error, const std::string &profile_override,
@@ -205,14 +205,14 @@ AppOutcome AppSession::new_project(const std::string &action) {
         outcome.status = "refused";
         outcome.message = "new project: an empty project cannot be opened:" + error +
                           " (the project that was there before is kept as it was: not one of its cells was touched)";
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = "new project: a project with no model is open (the model / motion / undo stack / selection /"
                       " key selection / project path are all cleared, and the session itself stands: this is an"
                       " empty project, not a missing one)";
-    return finish(std::move(outcome), the_state(*this), the_verdict_);
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::dialog_outcome(const char *command, const std::string &action, const FileDialogResult &answer) {
@@ -226,7 +226,7 @@ AppOutcome AppSession::dialog_outcome(const char *command, const std::string &ac
     }
     outcome.status = "refused";
     outcome.message = without_fail_prefix(answer.error);
-    return finish(std::move(outcome), the_state(*this), the_verdict_);
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::do_add_model(const std::string &resolved, const std::string &action,
@@ -245,7 +245,7 @@ AppOutcome AppSession::do_add_model(const std::string &resolved, const std::stri
         outcome.message = "adding model " + quote(resolved) + " failed:" + error +
                           " (the scene is untouched: the file is read before anything is appended, and not one byte"
                           " was written)";
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     timeline_session().clear_gesture_override();
     std::size_t index = 0;
@@ -257,7 +257,7 @@ AppOutcome AppSession::do_add_model(const std::string &resolved, const std::stri
             outcome.status = "refused";
             outcome.message = "adding model " + quote(resolved) + " failed:" + error +
                               " (the scene is untouched: not one byte was written)";
-            return finish(std::move(outcome), the_state(*this), the_verdict_);
+            return finish(std::move(outcome), the_state(*this), &the_verdict_);
         }
     }
     for (const LoadWarning &warning : timeline_session().asset_of(index)->warnings)
@@ -272,7 +272,7 @@ AppOutcome AppSession::do_add_model(const std::string &resolved, const std::stri
         " bones; the scene now holds " + std::to_string(now.instances) +
         " model instance(s) and the current model is the added one (the models that were there keep their indices"
         " and their motion: nothing was removed, reordered or swapped); one undo step takes it back out";
-    return finish(std::move(outcome), the_state(*this), the_verdict_);
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 namespace {
@@ -292,17 +292,17 @@ AppOutcome AppSession::move_model(const ModelAddress &identity, long long to, co
         outcome.status = "refused";
         outcome.message = "move_model: refusing: nobody named the model to move - a move names the model the way the"
                           " readings write it down (#3), and a position is not an identity; nothing was done";
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     std::size_t from = 0;
     if (!the_model_this_call_names(identity, "move_model", &outcome, &from))
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     const int identity_number = timeline_session().edit().model_at(from)->model_identity();
     if (to < 0) {
         outcome.status = "refused";
         outcome.message = "move_model: refusing: --to " + std::to_string(to) +
                           " is not a position (positions start at 0); nothing was done";
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     timeline_session().clear_gesture_override();
     const std::vector<std::string> order_before = timeline_session().model_order();
@@ -320,7 +320,7 @@ AppOutcome AppSession::move_model(const ModelAddress &identity, long long to, co
     if (!moved) {
         outcome.status = "refused";
         outcome.message = "move_model: refusing: " + problem + "; nothing was done";
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     //   当前模型是那一份实例，不是那个位置：跟它自己走（被挪动的正是它时它仍是当前模型）。
     const std::size_t landing = follow_the_current_model_identity(standing_identity, static_cast<std::size_t>(to));
@@ -337,7 +337,7 @@ AppOutcome AppSession::move_model(const ModelAddress &identity, long long to, co
         " (the current model is an instance, not a position, so a move never puts you on another model); one undo"
         " step puts the order back, and nothing else moved with it: every model keeps its own number, its own"
         " motion, its own transform and its own constraint graph";
-    return finish(std::move(outcome), the_state(*this), the_verdict_);
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 std::size_t AppSession::follow_the_current_model_identity(int identity, std::size_t fallback) {
@@ -379,14 +379,14 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
                           " instance, so there is nothing here to install these keys into; this one is a NAMED"
                           " REFUSAL: nothing was changed (first import a .pmx or open a project file, then import"
                           " the motion onto the model it stands on).";
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     MotionInstall installed;
     std::string error;
     if (!timeline_session().load_motion_into(standing.index, resolved, &installed, &error)) {
         outcome.status = "refused";
         outcome.message = "opening motion " + quote(resolved) + " failed:" + error;
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     //   装动作换了一份模型的键：窗口那一侧靠这一格认出"我挂的那一份该重读了"（与从前重开会话同形）。
     the_project_->note_the_generation_moved();
@@ -403,7 +403,7 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
         " camera key(s) in the file were NOT loaded (a camera track belongs to the scene, not to a model, and this"
         " door does not touch it); the other " +
         std::to_string(now.instances - 1) + " model instance(s) keep their own motion" + start_frame_hint(now);
-    return finish(std::move(outcome), the_state(*this), the_verdict_);
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::do_open_camera(const std::string &resolved, const std::string &action,
@@ -418,7 +418,7 @@ AppOutcome AppSession::do_open_camera(const std::string &resolved, const std::st
     if (!timeline_session().load_camera_track(resolved, &installed, &error)) {
         outcome.status = "refused";
         outcome.message = "opening the camera track of " + quote(resolved) + " failed:" + error;
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     the_project_->note_the_generation_moved();
     const AppState now = the_state(*this);
@@ -434,7 +434,7 @@ AppOutcome AppSession::do_open_camera(const std::string &resolved, const std::st
         std::to_string(installed.morph_keys_left_out) +
         " morph key(s) in the file were NOT loaded (a bone and a morph belong to one model instance, and the door"
         " for those is open_motion)";
-    return finish(std::move(outcome), the_state(*this), the_verdict_);
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::open_camera(const std::string &path, const std::string &action) {
@@ -494,7 +494,7 @@ AppOutcome AppSession::open_project(const std::string &path, const std::string &
         outcome.status = "refused";
         outcome.message = "opening project " + quote(resolved) + " failed:" + error +
                           " (the project that was open is kept as it was: not one of its cells was touched)";
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     const AppState now = the_state(*this);
     outcome.ok = true;
@@ -510,7 +510,7 @@ AppOutcome AppSession::open_project(const std::string &path, const std::string &
         std::to_string(now.end_frame) + " (LIVE range; the load record load_end=" + std::to_string(now.load_end_frame) +
         "), standing at frame " + std::to_string(now.frame) + " frame" + the_project_->frame_note() +
         start_frame_hint(now);
-    return finish(std::move(outcome), the_state(*this), the_verdict_);
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::save_project(const std::string &path, const std::string &action) {
@@ -538,7 +538,7 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
         outcome.message =
             "saving project " + quote(resolved) + " failed:" + evidence.error +
             " (this one is NAMED; nothing at all was touched before the write - the project file is written in one go by the existing implementation)";
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     the_project_->the_project_is(resolved);
     the_project_->note_the_save_point(timeline_session().edit().identity());
@@ -560,7 +560,7 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
                       "; * saving is not an undoable action (stack depth " +
                       std::to_string(evidence.stack_depth_before) + " -> " +
                       std::to_string(evidence.stack_depth_after) + " is bit-for-bit unchanged) *";
-    return finish(std::move(outcome), the_state(*this), the_verdict_);
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::export_camera(const std::string &path, const std::string &action) {
@@ -575,7 +575,7 @@ AppOutcome AppSession::do_export_camera(const std::string &resolved, const std::
         outcome.status = "refused";
         outcome.message = why;
         outcome.export_problem = why;
-        return finish(outcome, the_state(*this), the_verdict_);
+        return finish(outcome, the_state(*this), &the_verdict_);
     };
     if (resolved.empty()) {
         return refuse("export camera: this call names no path, and a camera track is written to a file - name one"
@@ -641,7 +641,7 @@ AppOutcome AppSession::do_export_camera(const std::string &resolved, const std::
                       ") and 0 bone keys, 0 morph keys - a camera track is the scene's, so not one key of the " +
                       std::to_string(timeline_session().models()) +
                       " model instance(s) here is in it, and no model had to be named to write it";
-    return finish(std::move(outcome), the_state(*this), the_verdict_);
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 std::string AppSession::suggested_export_name(std::size_t model) const {

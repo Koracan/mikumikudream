@@ -71,7 +71,7 @@ AppOutcome AppSession::select_row(GizmoGesture &gesture, const std::string &row,
             " morph(s), and its main one (the one the properties panel shows the weight of) is '" + now.selected_morph +
             "'. A morph is not a bone: the bone group and the model are not selected, and the weight this morph has on"
             " this frame is the number that panel shows; nothing was written";
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     case RowKind::Controller: {
         //   非骨控制器那一行：名字即身份，选中的是它自己（它不在骨架里，所以没有骨下标可给）。
@@ -82,7 +82,7 @@ AppOutcome AppSession::select_row(GizmoGesture &gesture, const std::string &row,
         outcome.message = "select_row: the row '" + asked + "' is the controller '" + found->name +
                           "' (a name, not a bone): it is the selection and the chain it drives is solved by the"
                           " evaluator, so the picture shows where that controller puts the chain; nothing was written";
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     case RowKind::Camera: {
         //   镜头那一行选中的是场景相机自己：它不在骨架里、也没有骨下标，所以骨、控制器与形态那三组都清空。
@@ -99,7 +99,7 @@ AppOutcome AppSession::select_row(GizmoGesture &gesture, const std::string &row,
             " bone(s)]) - the camera is one per"
             " scene, it is not a bone of any model and not a member of the model pool, so the bone group, the"
             " controller and the morph group are all empty while it is the selection; nothing was written";
-        return finish(std::move(outcome), the_state(*this), the_verdict_);
+        return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     }
 }

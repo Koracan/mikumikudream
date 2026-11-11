@@ -1,12 +1,11 @@
 #include "session/file_dialogs.h"
+#include "session/the_answer.h"
 
 #include "core/env.h"
 
 namespace mmdm {
 namespace session {
 namespace {
-
-std::string quote(const std::string &text) { return std::string("'") + text + "'"; }
 
 const FileDialogKind *all_file_dialog_kinds(std::size_t *count) {
     static const FileDialogKind kAll[] = {FileDialogKind::OpenModel, FileDialogKind::OpenMotion,

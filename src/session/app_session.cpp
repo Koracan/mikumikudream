@@ -46,8 +46,6 @@ namespace app_session_detail {
 
 std::string yes_no(bool value) { return value ? "1" : "0"; }
 
-std::string quote(const std::string &text) { return std::string("'") + text + "'"; }
-
 std::string describe_state(const AppState &state) {
     std::string text;
     text += "has_model=" + yes_no(state.has_model);
@@ -128,16 +126,6 @@ GizmoSessionRequest gizmo_request_for(const TimelineSession &session) {
     GizmoSessionRequest request;
     request.frame = session.display_frame() >= 0 ? session.display_frame() : session.meta().start_frame;
     return request;
-}
-
-std::string number_text(double value) {
-    char buffer[64];
-    std::snprintf(buffer, sizeof(buffer), "%.9g", value);
-    return std::string(buffer);
-}
-
-std::string vec3_text(const Vec3 &value) {
-    return number_text(value.x) + ", " + number_text(value.y) + ", " + number_text(value.z);
 }
 
 bool parse_float_text(const std::string &text, float *out) {
@@ -534,7 +522,7 @@ bool AppSession::the_preview_is_now(const std::string &name, PreviewSwitchReadin
 mmdm::WritingContext &AppSession::borrow_writing_context(const std::string &operator_name, ViewportSite site,
                                                          const std::string &surface, GizmoGesture &gesture) {
     if (borrow_ == nullptr)
-        borrow_.reset(new SessionBorrow(*this, surface));
+        borrow_.reset(new SessionBorrow(*this, surface, the_verdict_));
     borrow_->set_surface(surface);
     return borrow_->borrow(operator_name, site, gesture);
 }
@@ -616,7 +604,7 @@ void AppSession::note_what_this_call_did(const std::string &command, const mmdm:
     outcome.status = answer.ok ? "ok" : "refused";
     const std::string said = one_line_verdict_text(answer.log);
     outcome.message = said.empty() ? command + ": it ran and its answer carries no line" : said;
-    finish(std::move(outcome), the_state(*this), the_verdict_);
+    finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::note_help_usage(const std::string &action) {
@@ -624,7 +612,7 @@ AppOutcome AppSession::note_help_usage(const std::string &action) {
         AppOutcome refused = begin("help_usage", action);
         refused.status = "refused";
         refused.message = missing_interface_layer_reason("Help -> Usage");
-        return finish(std::move(refused), the_state(*this), the_verdict_);
+        return finish(std::move(refused), the_state(*this), &the_verdict_);
     }
     AppOutcome outcome = begin("help_usage", action);
     outcome.ok = true;
@@ -635,7 +623,7 @@ AppOutcome AppSession::note_help_usage(const std::string &action) {
         "Help -> Usage: the usage text = usage_text() (it is the SAME one that mmdm_gui --help prints;" +
         std::to_string(outcome.help_payload.size()) +
         " bytes) - the full text goes into the Help panel and the status bar line (under a headless platform no panel is shown, it is only logged).";
-    return finish(std::move(outcome), the_state(*this), the_verdict_);
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 std::string AppSession::physics_state_text() {
@@ -677,7 +665,7 @@ AppOutcome AppSession::note_help_about(const std::string &action) {
         physics_state_text() +
         " - the full text goes into the Help panel and the status bar line (under a headless platform no panel is shown, it is only logged;" +
         std::to_string(outcome.help_payload.size()) + " bytes).";
-    return finish(std::move(outcome), the_state(*this), the_verdict_);
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 AppOutcome AppSession::note_quit(bool closes, const std::string &note, const std::string &action) {
@@ -686,7 +674,7 @@ AppOutcome AppSession::note_quit(bool closes, const std::string &note, const std
     outcome.status = "ok";
     outcome.window_closes = closes;
     outcome.message = "quit: " + note;
-    return finish(std::move(outcome), the_state(*this), the_verdict_);
+    return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
 }
