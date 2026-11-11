@@ -121,6 +121,8 @@ class SessionHost {
     mmdm::session::DerivedStore derived_;
     //   手里那一张画面同样归宿主：常驻拍把它交给控件，一次装配往这里落，"交给控件了没有"也在这一格。
     mmdm::session::AppPictureInHand the_picture_;
+    //   上一句判词也归宿主：跨调用留住的那几格与"内层调用落下了没有"那个号都在这一处。
+    mmdm::session::AppVerdict verdict_;
     mmdm::session::AppSession session_;
     mmdm::session::FileDialogAnswers answers_;
     std::unique_ptr<HostSessionLender> session_lender_;

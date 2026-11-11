@@ -1,5 +1,6 @@
 #include "session/app_session.h"
 #include "session/readings.h"
+#include "session/the_answer.h"
 #include "core/env.h"
 
 #include "core/file_ops.h"
@@ -437,8 +438,9 @@ const PanelToggle *find_panel_toggle(const std::string &name) {
     return nullptr;
 }
 
-AppSession::AppSession(const DerivedStore &derived, AppPictureInHand &the_picture, HostFacts host)
-    : host_(std::move(host)), derived_(derived), the_picture_(the_picture) {
+AppSession::AppSession(const DerivedStore &derived, AppPictureInHand &the_picture, AppVerdict &the_verdict,
+                       HostFacts host)
+    : host_(std::move(host)), derived_(derived), the_picture_(the_picture), the_verdict_(the_verdict) {
     //   程序一起来就有一份空工程：项目出生只有这一条路，新建项目走的是同一个函数。开不起来时这一句
     //   报到宿主那一侧的 stderr：会话不替它记一格。
     std::string why;
@@ -542,13 +544,6 @@ void AppSession::set_profile(const std::string &name) {
     physics_profile_ = profile_choice_ == "none" ? std::string(kAppSessionProfileDefault) : profile_choice_;
 }
 
-AppOutcome AppSession::begin(const char *command, const std::string &action) const {
-    AppOutcome outcome;
-    outcome.command = command;
-    outcome.action = action.empty() ? std::string(command) : action;
-    return outcome;
-}
-
 std::size_t AppSession::the_standing_model_or_none() const {
     const CurrentModel standing = the_current_model(timeline_session());
     return standing.present ? standing.index : timeline_session().models();
@@ -615,33 +610,13 @@ session::CheckpointOutcome AppSession::push_the_checkpoint(const std::string &la
     return timeline_session().push_the_checkpoint(label.empty() ? std::string("checkpoint") : label);
 }
 
-AppOutcome AppSession::finish(AppOutcome outcome) {
-    //  一条命令的答案在这里画出来。
-    outcome.state = the_state(*this);
-    outcome.log_line = std::string(outcome.ok ? "[OK]" : "[FAIL]") + " " + outcome.command + ": " + outcome.message +
-                       " | " + describe_state(outcome.state);
-    carried_.generation += 1;
-    carried_.notes = outcome.notes;
-    carried_.product_summary = outcome.product_summary;
-    carried_.export_progress = outcome.export_progress;
-    carried_.file_path = outcome.file_path;
-    carried_.file_source = outcome.file_source;
-    carried_.file_from_queue = outcome.file_from_queue;
-    carried_.log_line = outcome.log_line;
-    carried_.status = outcome.status;
-    carried_.message = outcome.message;
-    carried_.help_kind = outcome.help_kind;
-    carried_.help_payload = outcome.help_payload;
-    carried_.view_nav = outcome.view_nav;
-    return outcome;
-}
 void AppSession::note_what_this_call_did(const std::string &command, const mmdm::OperatorResult &answer) {
     AppOutcome outcome = begin(command.c_str(), std::string());
     outcome.ok = answer.ok;
     outcome.status = answer.ok ? "ok" : "refused";
     const std::string said = one_line_verdict_text(answer.log);
     outcome.message = said.empty() ? command + ": it ran and its answer carries no line" : said;
-    finish(std::move(outcome));
+    finish(std::move(outcome), the_state(*this), the_verdict_);
 }
 
 AppOutcome AppSession::note_help_usage(const std::string &action) {
@@ -649,7 +624,7 @@ AppOutcome AppSession::note_help_usage(const std::string &action) {
         AppOutcome refused = begin("help_usage", action);
         refused.status = "refused";
         refused.message = missing_interface_layer_reason("Help -> Usage");
-        return finish(std::move(refused));
+        return finish(std::move(refused), the_state(*this), the_verdict_);
     }
     AppOutcome outcome = begin("help_usage", action);
     outcome.ok = true;
@@ -660,7 +635,7 @@ AppOutcome AppSession::note_help_usage(const std::string &action) {
         "Help -> Usage: the usage text = usage_text() (it is the SAME one that mmdm_gui --help prints;" +
         std::to_string(outcome.help_payload.size()) +
         " bytes) - the full text goes into the Help panel and the status bar line (under a headless platform no panel is shown, it is only logged).";
-    return finish(std::move(outcome));
+    return finish(std::move(outcome), the_state(*this), the_verdict_);
 }
 
 std::string AppSession::physics_state_text() {
@@ -702,7 +677,7 @@ AppOutcome AppSession::note_help_about(const std::string &action) {
         physics_state_text() +
         " - the full text goes into the Help panel and the status bar line (under a headless platform no panel is shown, it is only logged;" +
         std::to_string(outcome.help_payload.size()) + " bytes).";
-    return finish(std::move(outcome));
+    return finish(std::move(outcome), the_state(*this), the_verdict_);
 }
 
 AppOutcome AppSession::note_quit(bool closes, const std::string &note, const std::string &action) {
@@ -711,7 +686,7 @@ AppOutcome AppSession::note_quit(bool closes, const std::string &note, const std
     outcome.status = "ok";
     outcome.window_closes = closes;
     outcome.message = "quit: " + note;
-    return finish(std::move(outcome));
+    return finish(std::move(outcome), the_state(*this), the_verdict_);
 }
 
 }

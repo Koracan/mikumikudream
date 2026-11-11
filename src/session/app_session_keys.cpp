@@ -1,5 +1,6 @@
 #include "session/app_session.h"
 #include "session/readings.h"
+#include "session/the_answer.h"
 #include "session/session_borrow.h"
 
 #include "eval/motion_edit.h"
@@ -68,7 +69,7 @@ AppOutcome AppSession::select_key(const std::string &row, int frame, const std::
                       " no undo entry, not a byte of the project file); undo stack depth " +
                       std::to_string(timeline_session().undo_depth()) + " / cursor " +
                       std::to_string(timeline_session().undo_cursor());
-    return finish(std::move(outcome));
+    return finish(std::move(outcome), the_state(*this), the_verdict_);
 }
 
 AppOutcome AppSession::set_controller_value(const std::string &name, int frame, bool has_position, const Vec3 &position,
@@ -79,12 +80,12 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
         outcome.status = "refused";
         outcome.message = "set_controller_value: this scene holds no model - a controller value is written into one"
                           " model's motion, and there is none here; nothing was written";
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), the_verdict_);
     }
     const EditData &edit = timeline_session().edit();
     std::size_t target = 0;
     if (!the_model_this_call_names(model, "set_controller_value", &outcome, &target))
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), the_verdict_);
     //   名字先在这里问一次（只读）：不是骨、动作里也没有这条控制器时，写入点都不碰，什么都不改。
     const ModelAsset &instance = *timeline_session().asset_of(target);
     if (locate_controller(instance.skeleton, edit.model_at(target)->motion(), name).kind == ControllerKind::Missing) {
@@ -94,7 +95,7 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
             "': it is not a bone of this model and the motion holds no controller track under that name - a write"
             " never creates a controller (an empty shell nobody named is exactly what this refuses), so nothing was"
             " written and the write point was not even touched";
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), the_verdict_);
     }
     WritingContext ctx(*this);
     ctx.read.active_model = target;
@@ -107,7 +108,7 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
     if (!written.ok) {
         outcome.status = "refused";
         outcome.message = written.message;
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), the_verdict_);
     }
     written.the_edit.land(timeline_session());
     outcome.ok = true;
@@ -123,7 +124,7 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
                       std::to_string(timeline_session().undo_depth()) + " / cursor " +
                       std::to_string(timeline_session().undo_cursor()) + ", live range " + std::to_string(live_before) +
                       " -> " + std::to_string(timeline_session().timeline_end());
-    return finish(std::move(outcome));
+    return finish(std::move(outcome), the_state(*this), the_verdict_);
 }
 
 AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const std::string &channel,
@@ -138,7 +139,7 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
     const auto refuse = [&](const std::string &why) {
         outcome.status = "refused";
         outcome.message = why;
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), the_verdict_);
     };
     //   播放中整条拒绝：读的是会话自己的播放那一格（与骨、形态那两条手势读同一格）。
     if (playing()) {
@@ -152,7 +153,7 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
     }
     std::size_t target = 0;
     if (!the_model_this_call_names(model, "set_key_curve", &outcome, &target))
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), the_verdict_);
     BoneCurveChannel parsed = BoneCurveChannel::TranslationX;
     if (!mmdm::bone_curve_channel_from_name(channel, &parsed)) {
         return refuse(what + ": '" + channel + "' is not one of the four channels (" +
@@ -190,7 +191,7 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
         std::to_string(timeline_session().undo_depth()) + " / cursor " +
         std::to_string(timeline_session().undo_cursor()) + ", live range " + std::to_string(live_before) + " -> " +
         std::to_string(timeline_session().timeline_end());
-    return finish(std::move(outcome));
+    return finish(std::move(outcome), the_state(*this), the_verdict_);
 }
 
 AppOutcome AppSession::delete_key(const std::string &action) {
@@ -277,7 +278,7 @@ AppOutcome AppSession::delete_key(const std::string &action) {
                       std::to_string(timeline_session().undo_depth()) + " / cursor " +
                       std::to_string(timeline_session().undo_cursor()) + ", live range " + std::to_string(live_before) +
                       " -> " + std::to_string(timeline_session().timeline_end()) + ")";
-    return finish(std::move(outcome));
+    return finish(std::move(outcome), the_state(*this), the_verdict_);
 }
 
 }

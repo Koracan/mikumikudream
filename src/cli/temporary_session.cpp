@@ -43,7 +43,9 @@ int run_a_script_in_a_temporary_session(const std::vector<std::string> &args) {
     session::DerivedStore derived;
     //   这一跑也有一格"手里这一张"：没有窗口，装配出来的那张只有它自己的读数读得到。
     session::AppPictureInHand the_picture;
-    session::AppSession session(derived, the_picture);
+    //   没有窗口的这一跑同样有"上一句判词"那一格：它由这一跑持有，会话只借。
+    session::AppVerdict verdict;
+    session::AppSession session(derived, the_picture, verdict);
     //   这一跑自己的手势现场：临时会话没有窗口，它就是这一段脚本的调用者。
     session::GizmoGesture gesture;
     HostSessionLender access(session, std::string(kTemporarySessionSurface), gesture);

@@ -288,9 +288,9 @@ OperatorResult run_the_window_key(MainWindow &window, session::AppSession &sessi
         key_combination_text(ctrl == Switch::On, shift == Switch::On, alt == Switch::On, key_name);
     //  这个键交给了谁：键位表那一行与"焦点控件自己收下这个键"都会在内层真的落到会话上一次，
     //  两者都没有落下时这一条才说它自己那一句。携带证据的世代号随每一次收尾长一格，所以它是那一问。
-    const long long carried_before = session.carried_evidence().generation;
+    const long long carried_before = session.the_last_verdict().generation;
     const MainWindow::KeyDelivery delivery = window.deliver_the_key(key, modifiers);
-    const bool the_key_landed_on_the_session = session.carried_evidence().generation != carried_before;
+    const bool the_key_landed_on_the_session = session.the_last_verdict().generation != carried_before;
     const std::string data =
         std::string("{\"surface\":") + json::quote(name) + ",\"has_window\":true,\"key\":" + json::quote(key_name) +
         ",\"command\":" + json::quote(combination) + ",\"action\":" + json::quote(delivery.action) +
@@ -702,7 +702,7 @@ OperatorResult run_the_properties_field(MainWindow &window, session::AppSession 
                                                     " - there is nowhere to type"),
                            name);
     }
-    const long long carried_before = session.carried_evidence().generation;
+    const long long carried_before = session.the_last_verdict().generation;
     std::string problem;
     bool ok = false;
     if (phase == "typing")
@@ -720,7 +720,7 @@ OperatorResult run_the_properties_field(MainWindow &window, session::AppSession 
         ok = panel->cancel(component, &problem);
     //  这一下若已经走了会话那一条路（预览 / 落笔），答案就是它那一份；除了下面那一条（会话照做而这一格自己
     //  拒绝），这一次调用不再另说一句。携带证据的世代号随每一次收尾长一格，所以它是那一问。
-    const bool the_inner_call_landed = session.carried_evidence().generation != carried_before;
+    const bool the_inner_call_landed = session.the_last_verdict().generation != carried_before;
     const std::string text = panel->field_text(component);
     const std::string data = std::string("{\"surface\":") + json::quote(name) +
                              ",\"has_window\":true,\"component\":" + json::quote(component) +

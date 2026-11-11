@@ -1,4 +1,5 @@
 #include "session/app_session.h"
+#include "session/readings.h"
 
 #include "eval/camera_components.h"
 #include "session/edit_seam.h"
@@ -45,7 +46,7 @@ AppOutcome AppSession::preview_camera_component(const std::string &component, do
         outcome.message = what + " was refused: " + problem +
                           "; NOTHING was held, the undo stack did not move and the picture is the framing this"
                           " frame already has";
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), the_verdict_);
     }
     GestureOverrideCamera entry;
     entry.held = true;
@@ -60,7 +61,7 @@ AppOutcome AppSession::preview_camera_component(const std::string &component, do
                       the_framing_text(framing) +
                       "), and the assembly, the pick and the camera gizmo read that one framing; no key, no undo"
                       " entry, no replay, nothing in the project file";
-    return finish(std::move(outcome));
+    return finish(std::move(outcome), the_state(*this), the_verdict_);
 }
 
 AppOutcome AppSession::edit_camera(const std::string &component, double value, const std::string &action) {
@@ -74,7 +75,7 @@ AppOutcome AppSession::edit_camera(const std::string &component, double value, c
                           ": the PLAYBACK is RUNNING - the frame a key would land on is whichever frame the playback"
                           " has walked to by then, so it is not the frame this number was typed on (stop the playback"
                           " first); NOTHING was written and the undo stack did not move";
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), the_verdict_);
     }
     const int displayed = timeline_session().display_frame();
     const int frame = displayed >= 0 ? displayed : timeline_session().meta().start_frame;
@@ -83,7 +84,7 @@ AppOutcome AppSession::edit_camera(const std::string &component, double value, c
     if (!the_framing_with(timeline_session(), frame, component, value, &framing, &problem)) {
         outcome.status = "refused";
         outcome.message = what + " was refused: " + problem + "; NOTHING was written and the undo stack did not move";
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), the_verdict_);
     }
     //  候选不是编辑数据：这一帧的取景已经读出来了，把它交还给编辑数据再走写回缝。
     timeline_session().clear_gesture_override();
@@ -106,7 +107,7 @@ AppOutcome AppSession::edit_camera(const std::string &component, double value, c
     if (!written.ok) {
         outcome.status = "refused";
         outcome.message = what + " was refused:" + written.problem;
-        return finish(std::move(outcome));
+        return finish(std::move(outcome), the_state(*this), the_verdict_);
     }
     outcome.ok = true;
     outcome.status = "ok";
@@ -120,7 +121,7 @@ AppOutcome AppSession::edit_camera(const std::string &component, double value, c
                       " (undo stack depth " + std::to_string(timeline_session().undo_depth()) + " / cursor " +
                       std::to_string(timeline_session().undo_cursor()) + ", live range " + std::to_string(live_before) +
                       " -> " + std::to_string(timeline_session().timeline_end()) + ")";
-    return finish(std::move(outcome));
+    return finish(std::move(outcome), the_state(*this), the_verdict_);
 }
 
 }

@@ -5,6 +5,7 @@
 #define MMDM_SESSION_APP_SESSION_INTERNAL_H
 
 #include "session/app_session.h"
+#include "session/the_answer.h"
 
 #include "core/file_ops.h"
 #include "eval/pose_components.h"
