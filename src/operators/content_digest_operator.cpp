@@ -1,3 +1,5 @@
+#include "operators/content_digest_operator.h"
+
 #include "session/content_digest.h"
 #include "core/log_line.h"
 
@@ -64,7 +66,9 @@ std::string pin_problem(const std::string &what, const std::string &asked, const
            " set_preview); nothing was computed";
 }
 
-OperatorResult run_content_digest_invoke(const Params &params, const ReadingContext &ctx) {
+} // namespace
+
+OperatorResult run_the_content_digest(const Params &params, const ReadingContext &ctx) {
     const std::string op = kContentDigestOperatorName;
     DigestSources *sources = ctx.digest_sources;
     if (sources == nullptr) {
@@ -146,8 +150,6 @@ OperatorResult run_content_digest_invoke(const Params &params, const ReadingCont
     return result;
 }
 
-}
-
 Operator make_content_digest_operator() {
     Operator op{kContentDigestOperatorName, {AnswerShape::None, OperatorVisibility::Visible, kWritesNothing}};
     op.summary = "compute the content digest (sha256, 64 hex digits) of the bytes of one scope of this session;"
@@ -172,7 +174,7 @@ Operator make_content_digest_operator() {
          "", ParamType::Text},
     };
     op.set_the_implementation(
-        [](const Params &params, const ReadingContext &ctx) { return run_content_digest_invoke(params, ctx); });
+        [](const Params &params, const ReadingContext &ctx) { return run_the_content_digest(params, ctx); });
     return op;
 }
 

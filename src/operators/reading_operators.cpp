@@ -6,6 +6,7 @@
 #include "session/app_session.h"
 #include "session/gizmo.h"
 #include "session/reading_json.h"
+#include "operators/the_readings.h"
 
 #include <memory>
 #include <string>
@@ -40,7 +41,7 @@ OperatorResult run_timeline(const ReadingContext &ticket, const Params &, const 
 
 OperatorResult run_export_progress(const ReadingContext &ticket, const Params &, const std::string &surface) {
     const AppSession &session = the_session_read(ticket);
-    const AppExportProgressReport progress = session.export_progress();
+    const AppExportProgressReport progress = the_export_progress(session);
     OperatorResult result;
     if (!progress.started) {
         result.refuse("export_progress: refusing: no export has been started in this session, so there is no"
@@ -60,12 +61,7 @@ OperatorResult run_export_progress(const ReadingContext &ticket, const Params &,
 //  声明仍然是空集。
 OperatorResult run_handles(WritingContext &ticket, const Params &, const std::string &surface) {
     AppSession &session = static_cast<AppSession &>(ticket.session);
-    AppGizmoReading reading;
-    reading.handles = session.gizmo().drawn_handles(*ticket.read.gesture, ticket.read.viewport);
-    reading.view = session.view_camera(*ticket.read.gesture, ticket.read.viewport);
-    reading.camera = session.camera_gizmo(*ticket.read.gesture, ticket.read.viewport);
-    reading.edit_digest = session.gizmo().timeline().edit_digest_now();
-    reading.dragging = session.gizmo().dragging(*ticket.read.gesture);
+    const AppGizmoReading reading = the_handles(session, *ticket.read.gesture, ticket.read.viewport);
     const GizmoHandleDrawing &drawing = reading.handles;
     OperatorResult result;
     result.ok = true;
@@ -86,11 +82,7 @@ OperatorResult run_handles(WritingContext &ticket, const Params &, const std::st
 //  声明是空集。
 OperatorResult run_properties(WritingContext &ticket, const Params &, const std::string &surface) {
     AppSession &session = static_cast<AppSession &>(ticket.session);
-    AppProperties reading;
-    reading.pose = session.selected_pose(*ticket.read.gesture);
-    reading.computed = session.pose_if_computed(*ticket.read.gesture);
-    reading.morph = session.morph_weight(*ticket.read.gesture);
-    reading.camera = session.camera_framing();
+    const AppProperties reading = the_properties(session, *ticket.read.gesture);
     OperatorResult result;
     result.ok = true;
     result.answer = OperatorAnswer::of_properties(std::make_shared<const AppProperties>(reading),

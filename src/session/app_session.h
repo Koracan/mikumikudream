@@ -456,8 +456,6 @@ class AppSession : public mmdm::Session {
     AppOutcome open_request(const TimelineRequest &request, const std::string &action = std::string());
     //  这一跑有没有一次导出还开着（取消过的那一次也算：烘焙要走完自己的最后那一帧，读数才说 finished）。
     bool export_in_progress() const;
-    //  导出的读数：一次只读快照，不写会话的任何一格。
-    AppExportProgressReport export_progress() const;
     //  端口那一侧杀掉一个请求时顺手落的那一下：它只把作业的旗子立起来，不装任何产物。
     void request_export_cancel();
     AppOutcome mouse_op(GizmoGesture &gesture, const GizmoOp &op, ViewportSite site,
@@ -486,7 +484,6 @@ class AppSession : public mmdm::Session {
     //   读者要的是"这个答案说的是哪一份"（附在答案上的读数），拒绝的话由算子自己说。
     bool model_index_of(const ModelAddress &address, std::size_t *index) const;
     AppPhysics physics();
-    AppEvidence evidence(std::size_t model) const;
     AppIkGraph ik_graph(std::size_t model) const;
     AppOutcome ik_graph_command(AppIkGraph *reading, const ModelAddress &model = ModelAddress(),
                                 const std::string &action = std::string());
@@ -494,14 +491,6 @@ class AppSession : public mmdm::Session {
     AppOutcome controller_value_command(AppControllerValue *reading, const std::string &name, const std::string &frame,
                                         const ModelAddress &model = ModelAddress(),
                                         const std::string &action = std::string());
-    AppOutcome evidence_command(AppEvidence *reading, const ModelAddress &model = ModelAddress(),
-                                const std::string &action = std::string());
-    AppAppearance appearance(ViewportSite site);
-    AppOutcome appearance_command(AppAppearance *reading, ViewportSite site, const std::string &action = std::string());
-    AppOutcome digest_command(const std::string &scope, const std::string &frame, const std::string &start_frame,
-                              const std::string &preview, ViewportSite site, AppDigest *reading,
-                              const std::string &action = std::string());
-    AppViewCamera view_camera(const GizmoGesture &gesture, ViewportSite site) const;
     //   视角附着这一格（会话持有、算子可读写、不进撤销栈、不进工程文件）：View 菜单与状态读数读它。
     bool view_attached() const;
     void set_profile(const std::string &name);
@@ -541,15 +530,6 @@ class AppSession : public mmdm::Session {
     const GizmoSession &gizmo() const { return the_project_->gizmo(); }
     //   选中的那个键住在视图里（行身份与帧）：算子可读写、不进撤销栈、不进工程文件，随视图换掉。
     SelectedKey selected_key() const { return timeline_session().view().selection().key; }
-    AppPose selected_pose(GizmoGesture &gesture);
-    //   读已经算好的那一帧的姿势：没算过就答 ok=false 并说清这一帧还没算，不去把世界推一帧。
-    AppPose pose_if_computed(GizmoGesture &gesture);
-    //   选中的那一条形态在这一帧的权重（同一个形状：没算过就答 ok=false，不去推世界）。
-    AppMorphWeight morph_weight(const GizmoGesture &gesture) const;
-    //   场景相机这一帧的取景（选中相机时属性面板显示的那五个数就是它）。
-    AppCameraFraming camera_framing() const;
-    //   相机图形在这一对像素上的读数（画不画、选中没有、注视点的像素、圆点多大）。
-    AppCameraGizmo camera_gizmo(const GizmoGesture &gesture, ViewportSite site) const;
     //   画面：装配一次，装出来的那一张连同它的版本落进宿主那一格"手里这一张"，然后交回去 —— 这是装配与那一格
     //   唯一的一处。world_start 是这一次要世界按哪一套走到那一帧（寻常是会话此刻预览的那一套，渲染帧永远是
     //   StartFrame）；handed 说这一张有没有交给控件：交出去的那一张才是"控件手里那一张"，为答案装的那一张不是。
@@ -591,6 +571,10 @@ class AppSession : public mmdm::Session {
     friend AppState the_state(const AppSession &session);
     friend AppStateStamp the_state_stamp(const AppSession &session);
     friend const RowModel &the_row_model(const AppSession &session);
+    //  这一批里只剩这两处还要读会话自己的格：导出进度那一份读数要读它的作业表与那一格按住的旗子，属性那
+    //  一份读数要读会话自己算出来的选中形态。两处的实现都在算子在的那一层（operators/the_readings.cpp）。
+    friend AppExportProgressReport the_export_progress(const AppSession &session);
+    friend AppProperties the_properties(AppSession &session, GizmoGesture &gesture);
     //   这一张画面的版本（读的是各自主人已有的号，不装配）：交画面那一刻记进手里那一格，闸按它答。
     AppPictureVersion the_picture_version(float aspect) const;
     //   换人：新层已经建好才走到这里。旧层留到新层与机器层那几格都落定之后才析构。
@@ -711,7 +695,6 @@ class AppSession : public mmdm::Session {
     AppOutcome select_index(GizmoGesture &gesture, int index, SelectMode mode, const char *command,
                             const std::string &action, const std::string &extra,
                             const ModelAddress &model = ModelAddress());
-    AppPose read_pose(GizmoGesture &gesture);
     std::string about_text();
     std::string physics_state_text();
     bool view_gesture_ready(AppOutcome *outcome, const std::string &what, ViewportSite site);

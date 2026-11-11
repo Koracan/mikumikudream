@@ -26,6 +26,7 @@
 #include "io/pmx_reader.h"
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
+#include "operators/the_readings.h"
 #include "session/app_session.h"
 #include "session/readings.h"
 #include "session/viewport_scene.h"
@@ -140,7 +141,7 @@ OperatorResult the_camera_gizmo(const Params &params, const ReadingContext &ctx)
     const session::AppSession &session = the_session_this_call_reads(ctx);
     if (window == nullptr)
         return the_refusal(ctx.surface, missing_window_reason(kCameraGizmoOperatorName));
-    const session::AppCameraGizmo gizmo = session.camera_gizmo(*ctx.gesture, ctx.viewport);
+    const session::AppCameraGizmo gizmo = session::the_camera_gizmo(session, *ctx.gesture, ctx.viewport);
     if (!gizmo.ok) {
         return the_refusal(ctx.surface, std::string(kCameraGizmoOperatorName) + ": refusing: " +
                                             (gizmo.problem.empty() ? std::string("this reading has no pixel to report")

@@ -51,10 +51,6 @@ ALLOWED_FACE = (
     )),
     ("readings", (
         "session_.physics();",
-        "session_.selected_pose(gesture);",
-        "session_.view_camera(gesture, site);",
-        "session_.evidence(0);",
-        "session_.appearance(site);",
         "session_.preview_cell();",
         "session_.profile_choice();",
         "session_.export_in_progress();",

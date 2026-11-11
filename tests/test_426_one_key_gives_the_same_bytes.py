@@ -3,10 +3,10 @@
 """票 11：判据合成一条 —— 同一把键给出相同的字节。
 
 一把键是这一次调用面对的两份输入：编辑数据（答案里那一格 edit_identity）与视图（frame、start_frame、
-preview）。这一条从算子调用口进（无窗口宿主上的脚本与算子），只看两样东西：答案里的值（digest 的
-edit_data 与 viewport_batch 两个摘要、row_model 整份行表、state 那份答案整份减去下面点名说清的那几格）
-与盘上的字节（dump_bones 写下那份姿态、render_frame 写下那张图）。相位计数、命中率、重建次数一格都不读：
-算两次与算零次在这里一样绿。
+preview）。这一条从算子调用口进（无窗口宿主上的脚本与算子），只看两样东西：答案里的值（digest 的三个
+scope 摘要、row_model 整份行表、state 那份答案整份减去下面点名说清的那几格、evidence 与 appearance 各自
+点名的那几格、handles 与 properties 整份）与盘上的字节（dump_bones 写下那份姿态、render_frame 写下那张
+图）。相位计数、命中率、重建次数一格都不读：算两次与算零次在这里一样绿。
 
 同一把键分五路问（一共七份读数），五路都在同一组：
 
@@ -35,6 +35,14 @@ edit_data 与 viewport_batch 两个摘要、row_model 整份行表、state 那�
   自己（键比的是键，不是它的答案），或者是这一份会话自己的历时、来路与装载记录。逐格的理由写在
   NOT_THE_STATE_KEY 旁边。
 - 不判控件手里那张图：这里的图是 render_frame 落盘的那一份，窗口的装配与像素在窗口那一侧。
+- 不判画面外观里数"这一拍做了多少活"的那几格（逐实例写了几条顶点流、蒙了几次、版本读了多少行、几何缓存
+  命中没有、装配自己那个号 upload_identity）：派生存储被删掉之后同一张图要再蒙再写一次，它答的是"我又做
+  了一遍"，而这条判据问的是"这是不是同一张图"。同一张图由 upload_batch_sha256 判。
+- 不问 digest 的第三个 scope（frame）：它只答这一份会话还记着那一帧的摘要时算得出来的那一份，而"存储被
+  删掉"那一臂正是它答不出来的那一臂（那一趟被具名拒绝：这一帧没有记着的摘要）。于是它的字节不是这三份值
+  的函数：第三个输入是那一帧的驻留摘要。这一格没有没人守：那一条路自己的拒绝由 test_104 / test_341 判。
+- 不问导出进度：它不是这三份值的函数（那是宿主机跑的一次作业），而且它自报的临时目录名是这一趟现取的，
+  两个进程天然不同。它由那条飞行自己的判据（test_68）判，这一条一个字节都没动它。
 """
 import hashlib
 import json
@@ -61,7 +69,16 @@ FRAME = 12
 #   样机的骨架是 全ての親 / 支点 / 棒 / 先端：先端上没有刚体，写它的键才真会挪动这一帧的姿态。
 TIP = u"\u5148\u7aef"
 KEY_CELLS = ("edit_identity", "frame", "start_frame", "preview")
-VALUE_CELLS = ("edit_data", "batch", "rows", "state", "bones", "picture")
+VALUE_CELLS = ("edit_data", "batch", "rows", "state", "evidence", "appearance", "handles", "properties", "bones",
+               "picture")
+#  证据那一条读数报的那几格：点名那一份模型的产物字节、它们的 sha256、是哪一份模型、骨与键的条数。
+EVIDENCE_CELLS = ("product_bytes", "product_sha256", "evidence_model", "evidence_model_identity", "evidence_bones",
+                  "evidence_bone_keys", "evidence_morph_keys", "evidence_camera_keys")
+#  画面外观那一条读数报的那几格：这一批的字节摘要、相机矩阵、站哪一帧、多少个顶点与索引。
+#  upload_identity 不在里面：它是装配自己的号，盖住预览名与"这一帧求值了几次"（pose_serial），
+#  而后者是这一份会话的历时，不是这把键的四格；同一张画面的那几格由 upload_batch_sha256 判。
+APPEARANCE_CELLS = ("upload_batch_sha256", "upload_camera_matrix_sha256", "upload_frame", "upload_vertices",
+                    "upload_indices")
 #  状态那份答案整份比，减掉下面这几格：它们不是这把键的函数，逐格说清为什么（从外面改它们各自的那件
 #  事实，答案里这一格就变，而这把键的四格不动 —— 存盘、走一步撤销、开一份工程、换一次渲染设备都试过）。
 #  changes：派生存储自己重算了几次的计数，说的是算了几次，不是这一次调用面对的那两份输入。
@@ -110,6 +127,10 @@ def sha256_of(path):
         return hashlib.sha256(handle.read()).hexdigest()
 
 
+def cells(data, names):
+    return {name: data.get(name) for name in names}
+
+
 def ask(tag):
     state = call("digest", scope="edit_data", frame=None, start_frame=None, preview=None)["data"]
     doc = {"key": {cell: state.get(cell) for cell in __KEY_CELLS__}, "values": {}}
@@ -118,8 +139,12 @@ def ask(tag):
                                   preview=None)["data"]["digest_value"]
     doc["values"]["rows"] = call("row_model")["data"]
     doc["values"]["state"] = call("state")["data"]
+    doc["values"]["evidence"] = cells(call("evidence")["data"], __EVIDENCE_CELLS__)
+    doc["values"]["handles"] = call("handles")["data"]
+    doc["values"]["properties"] = call("properties")["data"]
     call("dump_bones", output=__OUT__ % ("bones-" + tag))
     call("render_frame", output=__OUT__ % ("picture-" + tag), device="cpu")
+    doc["values"]["appearance"] = cells(call("appearance")["data"], __APPEARANCE_CELLS__)
     doc["values"]["bones"] = sha256_of(__OUT__ % ("bones-" + tag))
     doc["values"]["picture"] = sha256_of(__OUT__ % ("picture-" + tag))
     return doc
@@ -172,6 +197,8 @@ result = {"readings": [ask("instance")]}
 
 def the_script(text, tag):
     return (PREAMBLE.replace("__KEY_CELLS__", repr(KEY_CELLS))
+            .replace("__EVIDENCE_CELLS__", repr(EVIDENCE_CELLS))
+            .replace("__APPEARANCE_CELLS__", repr(APPEARANCE_CELLS))
             .replace("__OUT__", repr(os.path.join(TMP, tag + "-%s.jsonl")))
             + text.replace("__MODEL__", repr(MODEL)).replace("__MOTION__", repr(MOTION))
                   .replace("__FRAME__", str(FRAME)).replace("__TIP__", repr(TIP))

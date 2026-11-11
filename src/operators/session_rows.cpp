@@ -4,14 +4,21 @@
 #include "core/log_line.h"
 #include "eval/ik_cli_text.h"
 #include "eval/motion_edit.h"
+#include "operators/content_digest_operator.h"
 #include "operators/edit_actions.h"
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
+#include "operators/the_readings.h"
 #include "core/editor_camera.h"
 #include "session/app_session.h"
+#include "session/content_digest.h"
+#include "session/digest_sources.h"
+#include "session/phase_ledger.h"
 #include "session/readings.h"
 #include "session/model_usage_cells.h"
 #include "session/row_model.h"
+#include "session/session_borrow.h"
+#include "session/the_answer.h"
 #include "io/json_writer.h"
 #include "session/session_state_json.h"
 
@@ -570,6 +577,26 @@ OperatorResult run_log(const ReadingContext &, const Params &) {
                        "session's own account); nothing was done");
 }
 
+//   顶点流缓冲那几格只有这一处说法：写了几次、新分配了几块、写进了别人还拿着的那一块的几次。
+std::string vertex_buffer_cells(const AppSession &session) {
+    return "vertex_buffer_writes=" + std::to_string(session.vertex_buffer_writes()) +
+           " vertex_buffer_allocations=" + std::to_string(session.vertex_buffer_allocations()) +
+           " vertex_buffer_writes_on_a_held_buffer=" + std::to_string(session.vertex_buffer_writes_on_a_held_buffer()) +
+           " (the session never writes a buffer somebody else is holding: the pool only hands out a block"
+           " nobody has, and the allocations are how many blocks it ever had to ask for)";
+}
+
+//   资产几何那几格：这一批每一条实例各说一句（同一个对象 = 索引流与材质段命中）。
+std::string asset_geometry_cells(const std::vector<AppAssetGeometry> &geometries) {
+    std::string text;
+    for (std::size_t at = 0; at < geometries.size(); at++) {
+        text += (text.empty() ? "" : "; ") + std::string("instance ") + std::to_string(at) +
+                " asset_geometry_id=" + std::to_string(geometries[at].id) +
+                " asset_geometry_reused=" + (geometries[at].reused ? "yes" : "no");
+    }
+    return text.empty() ? std::string("no instance was assembled") : text;
+}
+
 OperatorResult run_model_usage(const ReadingContext &read, const Params &params) {
     const AppSession &session = static_cast<const AppSession &>(read.session);
     const TimelineSession &timeline = session.timeline_session();
@@ -599,15 +626,84 @@ OperatorResult run_model_usage(const ReadingContext &read, const Params &params)
 struct SessionRows {
 
     static OperatorResult run_evidence(AppSession &session, const ReadingContext &read, const Params &params) {
+        AppOutcome outcome = begin("evidence", std::string());
         AppEvidence evidence;
-        const AppOutcome outcome = session.evidence_command(&evidence, the_model_this_call_names(params));
-        return the_answer(session, "evidence", outcome, read.surface, &evidence);
+        std::size_t target = 0;
+        if (!session.the_model_this_call_names(the_model_this_call_names(params), "evidence", &outcome, &target))
+            return the_answer(session, "evidence", finish(std::move(outcome), the_state(session), read.verdict),
+                              read.surface, &evidence);
+        evidence = the_evidence(session, target);
+        if (!evidence.product_ok) {
+            outcome.status = "refused";
+            outcome.message = "evidence: the product the motion of " + model_cell(session.timeline_session(), target) +
+                              " encodes to right now cannot be produced (" + evidence.problem + "); nothing was done";
+            return the_answer(session, "evidence", finish(std::move(outcome), the_state(session), read.verdict),
+                              read.surface, &evidence);
+        }
+        outcome.ok = true;
+        outcome.status = "ok";
+        outcome.message = "evidence: " + model_cell(session.timeline_session(), target) + " encodes to " +
+                          std::to_string(evidence.product_bytes) + " bytes, sha256=" + evidence.product_sha256 + " (" +
+                          std::to_string(evidence.bones) + " bones, " + std::to_string(evidence.bone_keys) +
+                          " bone key(s), " + std::to_string(evidence.morph_keys) + " morph key(s), " +
+                          std::to_string(evidence.camera_keys) +
+                          " camera key(s); named by this request (a model's product carries no camera track - the"
+                          " scene's track has its own door), and one version of that motion is encoded once: a version"
+                          " this session has already handed over answers this request without encoding it again)";
+        return the_answer(session, "evidence", finish(std::move(outcome), the_state(session), read.verdict),
+                          read.surface, &evidence);
     }
 
-    static OperatorResult run_appearance(AppSession &session, const ReadingContext &read, const Params &params) {
-        AppAppearance appearance;
-        const AppOutcome outcome = session.appearance_command(&appearance, read.viewport);
-        OperatorResult result = the_answer(session, "appearance", outcome, read.surface, nullptr, &appearance);
+    static OperatorResult run_appearance(AppSession &session, const ReadingContext &read, const Params &) {
+        AppOutcome outcome = begin("appearance", std::string());
+        const AppAppearance appearance = the_appearance(session, read.viewport);
+        if (!appearance.ok) {
+            outcome.status = "refused";
+            outcome.message = "appearance: " + appearance.problem;
+        } else {
+            outcome.ok = true;
+            outcome.status = "ok";
+            outcome.message =
+                "appearance: the picture in hand (the one the last assembly this session produced; this"
+                " reading assembles nothing): frame " +
+                std::to_string(appearance.frame) + ", " + std::to_string(appearance.vertices) + " vertices + " +
+                std::to_string(appearance.indices) + " indices, identity " + appearance.identity + ", batch_sha256 " +
+                appearance.batch_sha256 + ", camera_matrix_sha256 " +
+                (appearance.camera_matrix_sha256.empty() ? std::string("-") : appearance.camera_matrix_sha256) +
+                (appearance.is_the_session_version
+                     ? "; it is the session's current version (the version this call's pixel pair asks for)"
+                     : "; it is NOT the session's current version (the session has moved since this picture was"
+                       " assembled: call beat_viewport first to take it as it is now)");
+            outcome.message += "; " + asset_geometry_cells(appearance.geometries) +
+                               " (the index stream and the material segments live in those shared objects: the same"
+                               " object means they hit, a new one means they were rebuilt; each model of the scene has"
+                               " its own, so which one is current does not throw the other away)";
+            outcome.message += "; bone matrices " + std::to_string(appearance.bone_matrix_rows) +
+                               " x 64 = " + std::to_string(appearance.bone_matrix_bytes) + " bytes and morph weights " +
+                               std::to_string(appearance.morph_weight_bytes) +
+                               " bytes this beat (the half that changes every beat), batch digest version " +
+                               appearance.digest_version;
+            outcome.message +=
+                "; " + viewport_skin_cells(appearance.skins, appearance.skins_by_model, appearance.written_streams) +
+                " (how many times this assembly wrote a vertex stream for each model, the batch total, and"
+                " how many instances' vertex streams this beat wrote: one record, three readers; a beat"
+                " whose pose and asset did not change writes none)";
+            outcome.message +=
+                "; " + viewport_stream_cells(appearance.stream_standings) +
+                " (one row per instance in scene order: whether this beat wrote that instance's vertex"
+                " stream or the bytes the batch holds are still the device's, and which condition decided"
+                " it - the pose identity, this instance's own version and the asset identity each answer"
+                " half)";
+            outcome.message +=
+                "; " + viewport_version_cells(appearance.version_bone_matrix_rows) +
+                " (how many bone matrix rows this beat's versions were computed from: only the instances"
+                " whose pose moved are hashed again, the ones the batch already holds keep the version they"
+                " were written with)";
+            outcome.message += "; " + vertex_buffer_cells(session);
+        }
+        OperatorResult result =
+            the_answer(session, "appearance", finish(std::move(outcome), the_state(session), read.verdict),
+                       read.surface, nullptr, &appearance);
         //  手里那一张画面按类型答：装配按哪一对像素、宽高比多少、试过没有、为什么没有，与它站哪一帧说的是同一张。
         //  文本那一半就是这一次已经写下的那份机器 JSON，不为第二个读者再拼一遍。
         const std::string text = result.data_json;
@@ -617,16 +713,55 @@ struct SessionRows {
     }
 
     static OperatorResult run_digest(AppSession &session, const ReadingContext &read, const Params &params) {
+        AppOutcome outcome = begin("digest", std::string());
         AppDigest digest;
-        const AppOutcome outcome = session.digest_command(
-            mmdm::param_text(params, "scope"), mmdm::param_text(params, "frame"),
-            mmdm::param_text(params, "start_frame"), mmdm::param_text(params, "preview"), read.viewport, &digest);
-        OperatorResult result = the_answer(session, "digest", outcome, read.surface, nullptr, nullptr, &digest);
+        AppSessionDigests sources(&session);
+        sources.the_site_is(read.viewport);
+        const long long digests_before = content_digests_computed();
+        Params wanted;
+        wanted["scope"] = mmdm::param_text(params, "scope");
+        for (const char *name : {"frame", "start_frame", "preview"}) {
+            const std::string text = mmdm::param_text(params, name);
+            if (!text.empty() && text != "None")
+                wanted[name] = text;
+        }
+        WritingContext ctx(session);
+        borrow_session_for_operator(kContentDigestOperatorName, session.timeline_session(), ctx);
+        ctx.read.viewport = read.viewport;
+        ctx.read.active_model = the_current_model(session.timeline_session()).index;
+        ctx.read.digest_sources = &sources;
+
+        //  这一条读数问的就是内容摘要那一份实现本身：两条路在同一层里，经口那一次调用不再需要。
+        const OperatorResult result = run_the_content_digest(wanted, ctx.read);
+        if (!result.ok) {
+            outcome.status = "refused";
+            const std::string why = one_line_verdict(result.log);
+            outcome.message = !why.empty()
+                                  ? why
+                                  : ("digest: the content digest operator '" + std::string(kContentDigestOperatorName) +
+                                     "' did not run, so no digest was"
+                                     " computed");
+            return the_answer(session, "digest", finish(std::move(outcome), the_state(session), read.verdict),
+                              read.surface, nullptr, nullptr, &digest);
+        }
+        digest.scope = mmdm::param_text(params, "scope");
+        digest.value = sources.last_value();
+        if (digest.scope != std::string(kDigestScopeEditData))
+            digest.frame = session.timeline_session().display_frame();
+        //   这一趟算了几份内容摘要：这一条请求自己算出来的那几份（默认路径上一份都不算，所以它是 0；
+        //   点名一帧就是 1）。它不拿上一次的旧值，也不拿整个会话的累计数。
+        digest.content_digests = content_digests_computed() - digests_before;
+        outcome.ok = true;
+        outcome.status = "ok";
+        outcome.message = one_line_verdict(result.log);
+        OperatorResult answer =
+            the_answer(session, "digest", finish(std::move(outcome), the_state(session), read.verdict), read.surface,
+                       nullptr, nullptr, &digest);
         //  这一趟求出来的那一枚摘要按类型答（哪一段字节、值、帧、算了几份）：读者要一格就取一格，不必拆文本。
         //  文本那一半就是这一次已经写下的那份机器 JSON。
-        const std::string text = result.data_json;
-        result.answer = OperatorAnswer::of_digest(std::make_shared<const AppDigest>(digest), [text]() { return text; });
-        return result;
+        const std::string text = answer.data_json;
+        answer.answer = OperatorAnswer::of_digest(std::make_shared<const AppDigest>(digest), [text]() { return text; });
+        return answer;
     }
 
     static OperatorResult run_ik_graph(AppSession &session, const ReadingContext &read, const Params &params) {
