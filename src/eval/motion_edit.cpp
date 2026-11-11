@@ -257,7 +257,7 @@ IkKeyVerdict judge_ik_solved_key(const DeformSkeleton &skeleton, const MotionSam
 }
 
 const char *bone_key_edit_operator_name(BoneKeyEditKind kind) {
-    return kind == BoneKeyEditKind::Set ? "motion_set_key" : "motion_delete_key";
+    return kind == BoneKeyEditKind::Set ? kEditOperatorSetName : kEditOperatorDeleteName;
 }
 
 bool rotation_is_degenerate(const Vec4 &q) {

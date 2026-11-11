@@ -109,7 +109,8 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
     outcome.edit_wrote = written.changed;
     outcome.edit_bone = name;
     outcome.edit_frame = frame;
-    outcome.edit_status = written.place.kind == ControllerKind::Bone ? kEditOperatorSetName : "set_controller_value";
+    outcome.edit_status = written.place.kind == ControllerKind::Bone ? bone_key_edit_operator_name(BoneKeyEditKind::Set)
+                                                                     : "set_controller_value";
     outcome.message = written.note + " (name '" + name + "' is " + controller_kind_name(written.place.kind) + " in " +
                       model_cell(timeline_session(), target) + ") | undo stack depth " +
                       std::to_string(timeline_session().undo_depth()) + " / cursor " +

@@ -6,6 +6,7 @@
 #include "eval/key_space.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
+#include "operators/edit_actions.h"
 #include "session/edit_seam.h"
 #include "session/model_assets.h"
 

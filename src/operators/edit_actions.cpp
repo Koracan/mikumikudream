@@ -62,6 +62,10 @@ std::string the_projection_clause(const FixedAxisProjection &projection) {
            number_text(projection.dropped_degrees) + " deg of swing dropped (the key holds the projected rotation)";
 }
 
+const char *edit_operator_name(EditKind kind) {
+    return kind == EditKind::Set ? kEditOperatorSetName : kEditOperatorDeleteName;
+}
+
 }
 
 EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &request, const CarrierVerdict *carrier) {

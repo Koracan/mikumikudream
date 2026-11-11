@@ -7,7 +7,6 @@
 #include "eval/vmd_draft.h"
 #include "session/phase_ledger.h"
 #include "session/timeline.h"
-#include "io/json_writer.h"
 #include "io/vmd_file.h"
 #include "report/digest.h"
 
@@ -81,14 +80,6 @@ std::string carrier_identical_text(const CarrierVerdict &verdict) {
     return std::string(buffer);
 }
 
-const char *edit_kind_name(EditKind kind) { return kind == EditKind::Set ? "set" : "delete"; }
-
-const char *edit_operator_name(EditKind kind) {
-    return kind == EditKind::Set ? kEditOperatorSetName : kEditOperatorDeleteName;
-}
-
-namespace {}
-
 EditProductEvidence TimelineSession::product_evidence_now(std::size_t model) const {
     //   一份产物是这份编辑数据编出来的：它的键就是那份值的身份，逐模型各一格。
     const Identity key = edit_.identity();
@@ -109,41 +100,6 @@ EditProductEvidence TimelineSession::product_evidence_now(std::size_t model) con
     }
     derived_.note_the_product_evidence(model, key, session, evidence);
     return evidence;
-}
-
-void fill_product_evidence(EditOutcome &outcome, const TimelineSession &session, std::size_t model) {
-    const EditProductEvidence evidence = session.product_evidence_now(model);
-    if (!evidence.ok) {
-        outcome.product_error = evidence.problem;
-        return;
-    }
-    outcome.product_bytes = evidence.bytes;
-    outcome.product_sha256 = evidence.sha256;
-}
-
-std::string edit_request_json(const EditRequest &request) {
-    return "{\"kind\":" + json::quote(edit_kind_name(request.kind)) + ",\"frame\":" + json::integer(request.frame) +
-           ",\"bone\":" + json::integer(request.bone) + ",\"bone_name\":" + json::quote(request.bone_name) +
-           ",\"has_translation\":" + std::string(request.has_translation ? "true" : "false") +
-           ",\"has_rotation\":" + std::string(request.has_rotation ? "true" : "false") +
-           ",\"transform\":" + gizmo_transform_json(request.transform) + "}";
-}
-
-std::string edit_outcome_json(const EditOutcome &outcome) {
-    return "{\"attempted\":" + std::string(outcome.attempted ? "true" : "false") +
-           ",\"operator\":" + json::quote(outcome.operator_name) +
-           ",\"operator_found\":" + std::string(outcome.operator_found ? "true" : "false") +
-           ",\"ok\":" + std::string(outcome.ok ? "true" : "false") + ",\"status\":" + json::quote(outcome.status) +
-           ",\"problem\":" + json::quote(outcome.problem) + ",\"before_sha256\":" + json::quote(outcome.before_sha256) +
-           ",\"after_sha256\":" + json::quote(outcome.after_sha256) +
-           ",\"carrier_checked\":" + std::string(outcome.carrier_checked ? "true" : "false") +
-           ",\"carrier_not_reproducible\":" + std::string(outcome.carrier_not_reproducible ? "true" : "false") +
-           ",\"carrier_problem\":" + json::quote(outcome.carrier_problem) +
-           ",\"wrote_edit\":" + std::string(outcome.wrote_edit ? "true" : "false") +
-           ",\"changed\":" + std::string(outcome.changed ? "true" : "false") +
-           ",\"product_bytes\":" + json::integer(static_cast<long long>(outcome.product_bytes)) +
-           ",\"product_sha256\":" + json::quote(outcome.product_sha256) +
-           ",\"product_error\":" + json::quote(outcome.product_error) + ",\"log\":" + json::quote(outcome.log) + "}";
 }
 
 }

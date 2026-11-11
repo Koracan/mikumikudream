@@ -64,6 +64,10 @@ EditOutcome apply_morph_key_restore(WritingContext &ctx, const MorphKeyRestore &
 
 constexpr const char *kMorphSetKeyOperatorName = "motion_set_morph_key";
 constexpr const char *kMorphRestoreRecordOperatorName = "motion_restore_morph_record";
+constexpr const char *kEditOperatorSetName = "motion_set_key";
+constexpr const char *kEditOperatorDeleteName = "motion_delete_key";
+constexpr const char *kEditOperatorName = kEditOperatorSetName;
+constexpr const char *kTakeoverOperatorName = "ik_takeover";
 
 // 一条通道一条曲线：骨骼键的四条（平移 x/y/z、旋转），一次写一条。形态键本来没有插值，不在这一批；
 // 相机键的六条也不在这一批。

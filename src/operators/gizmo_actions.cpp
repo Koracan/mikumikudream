@@ -8,6 +8,7 @@
 #include "eval/motion_sampler.h"
 #include "eval/pose_components.h"
 #include "io/json_writer.h"
+#include "operators/edit_actions.h"
 #include "operators/registry.h"
 #include "report/digest.h"
 #include "session/app_session.h"

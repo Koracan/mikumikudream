@@ -11,16 +11,7 @@
 namespace mmdm {
 namespace session {
 
-class TimelineSession;
-
-constexpr const char *kEditOperatorSetName = "motion_set_key";
-constexpr const char *kEditOperatorDeleteName = "motion_delete_key";
-constexpr const char *kEditOperatorName = kEditOperatorSetName;
-
 enum class EditKind { Set, Delete };
-
-const char *edit_kind_name(EditKind kind);
-const char *edit_operator_name(EditKind kind);
 
 struct EditRequest {
     //   这一笔写进哪一个模型：调用者按当前模型那一格填它（与 BoneKeyRestore::model 同一个形状）。
@@ -91,31 +82,11 @@ struct CameraKeyRequest {
     bool perspective = true;
 };
 
-EditOutcome apply_camera_key_request(TimelineSession &session, const CameraKeyRequest &request);
-
-constexpr const char *kTakeoverOperatorName = "ik_takeover";
-
 struct IkTakeoverRequest {
     std::size_t model = 0;
     std::string chain;
     int frame = 0;
 };
-
-EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverRequest &request);
-
-EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &request,
-                               const CarrierVerdict *carrier = nullptr);
-
-EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRequest &request,
-                                     const CarrierVerdict *carrier = nullptr);
-
-//   场景镜头轨上的一帧：这一笔走 motion_delete_camera_key，一条键一条撤销项（撤销项由那一次算子写进撤销栈）。
-EditOutcome apply_camera_delete_request(TimelineSession &session, int frame);
-
-//   形态键的"拿掉一条记录"与撤销共用这一处实现：an_edit=true 时这一笔记到撤销栈上（删一个键是一次编辑），
-//   false 时它什么都不记（撤销 / 重做自己那一趟不能再记一次）。
-EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKeyRestore &restore,
-                                        const CarrierVerdict *carrier = nullptr, bool an_edit = false);
 
 struct EditProductEvidence {
     bool ok = false;
@@ -127,11 +98,6 @@ struct EditProductEvidence {
     std::size_t camera_keys = 0;
     std::string problem;
 };
-
-void fill_product_evidence(EditOutcome &outcome, const TimelineSession &session, std::size_t model);
-
-std::string edit_request_json(const EditRequest &request);
-std::string edit_outcome_json(const EditOutcome &outcome);
 
 }
 }

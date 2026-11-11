@@ -3,6 +3,7 @@
 #include "session/readings.h"
 #include "session/the_answer.h"
 
+#include "operators/edit_actions.h"
 #include "session/edit_seam.h"
 #include "session/gizmo.h"
 #include "session/model_address.h"

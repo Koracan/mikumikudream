@@ -230,7 +230,7 @@ OperatorResult run_motion_restore_invoke(const Params &params, WritingContext &c
 }
 
 Operator make_motion_set_key_operator() {
-    Operator op{"motion_set_key", {AnswerShape::None, OperatorVisibility::Visible, kWritesTheDocument}};
+    Operator op{kEditOperatorSetName, {AnswerShape::None, OperatorVisibility::Visible, kWritesTheDocument}};
     op.summary = "insert or replace one bone key at (--bone, --frame), leaving every other key untouched";
     op.params = {
         {"bone", true, "the bone name, matched the way MMD matches it", "", ParamType::Text},
@@ -253,7 +253,7 @@ Operator make_motion_set_key_operator() {
 }
 
 Operator make_motion_delete_key_operator() {
-    Operator op{"motion_delete_key", {AnswerShape::None, OperatorVisibility::Visible, kWritesTheDocument}};
+    Operator op{kEditOperatorDeleteName, {AnswerShape::None, OperatorVisibility::Visible, kWritesTheDocument}};
     op.summary = "delete one bone key at (--bone, --frame), leaving every other key untouched";
     op.params = {
         {"bone", true, "the bone name, matched the way MMD matches it", "", ParamType::Text},

@@ -210,11 +210,6 @@ void GizmoSession::adopt(const GizmoSessionRequest &request) {
             " (BoneIk + ik_switch_on)");
     }
     note(
-        "[INFO] gizmo: the write-back goes only through the operator '" + std::string(kEditOperatorSetName) + "' / '" +
-        std::string(kEditOperatorDeleteName) +
-        "' (the only write-back seam, session/edit_seam.h; it goes through the invoke entry - the Scene of the session is lent to the operator,"
-        " and the product is written by the session itself with the single encoder in eval/vmd_draft.h); there is no second path that changes data on the GUI side");
-    note(
         "[INFO] gizmo: one session (the session is normalised): this class BORROWS the caller's TimelineSession (the one and only Scene);"
         " this class does NOT open a second session (a second one of its own would give every reading here a"
         " different set of bytes, and the two sides could not be compared at all)");
