@@ -17,27 +17,23 @@ target_link_libraries(mmdm_session PUBLIC mmdm_operators mmdm_core mmdm_io mmdm_
 
 mmdm_register_module(session)
 
-#  会话里还没搬走的发起人（折叠复演、键姿态）叫的是算子层那四条写回缝：它们上移之前，
-#  会走到那四条的器械要连算子层一起链。
-set(MMDM_SESSION_HARNESS_LIBS mmdm_session mmdm_operator_implementations)
-
 #  器械：驱动会话自己的那一拍，把「这一拍跑了什么」自报成机读行（判据是
 #  tests/test_176_the_same_frame_beat.py）。它不进包，也不进任何一档的产品面。
 add_executable(same_frame_beat_test "${CMAKE_SOURCE_DIR}/tests/test_176_the_same_frame_beat.cpp")
 mmdm_apply_common_settings(same_frame_beat_test)
-target_link_libraries(same_frame_beat_test PRIVATE ${MMDM_SESSION_HARNESS_LIBS})
+target_link_libraries(same_frame_beat_test PRIVATE mmdm_session)
 
 #  器械：同一份会话走三种"这一拍"，把「这一拍重建了什么、蒙了几个顶点、交出去的是哪一批」自报成
 #  机读行（判据是 tests/test_265_the_beat_keeps_its_state.py）。它不进包，也不进任何一档的产品面。
 add_executable(beat_keeps_its_state_test "${CMAKE_SOURCE_DIR}/tests/test_265_the_beat_keeps_its_state.cpp")
 mmdm_apply_common_settings(beat_keeps_its_state_test)
-target_link_libraries(beat_keeps_its_state_test PRIVATE ${MMDM_SESSION_HARNESS_LIBS})
+target_link_libraries(beat_keeps_its_state_test PRIVATE mmdm_session)
 
 #  器械：两条预览各走一遍"同一帧上编辑一根宿主骨"，把这一次世界重建的理由与 rewinds 自报成机读行
 #  （判据是 tests/test_351_the_same_frame_rerun_belongs_to_export.py）。它不进包，也不进任何一档的产品面。
 add_executable(same_frame_rerun_test "${CMAKE_SOURCE_DIR}/tests/test_351_the_same_frame_rerun_belongs_to_export.cpp")
 mmdm_apply_common_settings(same_frame_rerun_test)
-target_link_libraries(same_frame_rerun_test PRIVATE ${MMDM_SESSION_HARNESS_LIBS})
+target_link_libraries(same_frame_rerun_test PRIVATE mmdm_session)
 
 #  器械：把两份输入底下那个不可变 32 叉向量按边界尺寸走一遍，自报每一份的内容、身份，以及一次写重算了
 #  几个元素的字节（判据是 tests/test_408_the_persistent_vector_keeps_its_paths.py）。它不进包。
@@ -62,4 +58,4 @@ target_link_libraries(model_arms_test PRIVATE mmdm_eval)
 add_executable(frame_keys_follow_the_view_test
                "${CMAKE_SOURCE_DIR}/tests/test_418_the_frame_keys_follow_the_view.cpp")
 mmdm_apply_common_settings(frame_keys_follow_the_view_test)
-target_link_libraries(frame_keys_follow_the_view_test PRIVATE ${MMDM_SESSION_HARNESS_LIBS})
+target_link_libraries(frame_keys_follow_the_view_test PRIVATE mmdm_session)
