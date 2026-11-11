@@ -110,3 +110,16 @@ counts: cases=1628 passed=1628 failed=0 errored=0 skipped=0 unknown=0 => green
 
 重构票一律净 ≤ 0；票 16 是**功能修复**（新增一条判据守新形状、一条正控都没删），+1 记在这里，不拿别处的删除来凑数。
 
+## 我自己说过、后来量出来是错的一条（收回）
+
+票 14 的 B 之后我说过：「**这类"报一个不存在的名字"的格子，之后每撞到一个都顺手修掉**。」按这条去扫，会扫到三处：`view_navigation`、`pointer_move`、`mmdm_action_gizmo_axis`。**量了之后这条要收回**：
+
+- `outcome.command = "view_navigation"`（`src/gui/interface_viewport_input_operators.cpp:236`）与 `pointer_<kind>`（`the_pointer_command`）报的是**窗口这一层的内层命令**，它们是 UI 步，不是算子调用；判据 `test_192` 正是按 `command == "pointer_move"` 找步的。
+- `mmdm_action_gizmo_axis` 是**动作 id**（`keymap.cpp`），动作与算子是两张表。
+
+真正要修的是**别的一种**：某一格报的名字**曾经是算子、现在不是了**（票 14 的 B 里 `view_navigation` 从"调会话方法的步"变成"走 `move_view` 算子"，于是那一格该报 `move_view`）。这两件事长得很像，判据不同：
+
+> 一格报的名字，若它**声称**"这条算子落了"，那名字必须在算子表里；若它说的是"这一步是什么"，它不必在表里。
+
+收尾报告里按这条写，不要按我原来那句。
+
