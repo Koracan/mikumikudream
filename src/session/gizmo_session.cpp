@@ -5,9 +5,7 @@
 
 #include "eval/ik_apply.h"
 #include "eval/ik_pose.h"
-#include "eval/ik_takeover.h"
 #include "eval/motion_edit.h"
-#include "eval/motion_sampler.h"
 #include "eval/pose_components.h"
 #include "session/digest_sources.h"
 #include "session/viewport_scene.h"
@@ -25,45 +23,9 @@ namespace session {
 
 namespace gizmo_session_detail {
 
-Vec3 rest_local_translation(const DeformSkeleton &skeleton, BoneIndex index) {
-    const Bone &bone = skeleton.bones[static_cast<std::size_t>(index)];
-    Vec3 parent_origin{};
-    if (bone.parent >= 0 && static_cast<std::size_t>(bone.parent) < skeleton.bones.size()) {
-        parent_origin = skeleton.bones[static_cast<std::size_t>(bone.parent)].origin;
-    }
-    return bone.origin - parent_origin;
-}
-
 Quat key_space_rotation(const BonePose &pose) { return pose.anim_rotate; }
 
 Vec3 key_space_translation(const BonePose &pose) { return pose.anim_translate; }
-
-std::string ik_off_without_graph_text(const DeformSkeleton &skeleton, BoneIndex bone, FrameIndex frame) {
-    return "gizmo: refusing to key " + ik_bone_label(skeleton, bone) + " at frame " + std::to_string(frame) +
-           ": this motion has that IK SWITCHED OFF at this frame (the judgement is motion_sampler.h's "
-           "ik_switch_on -- the only implementation of 'is this IK enabled at this frame'), and a bone only "
-           "drives its chain while its IK is enabled: the handle moves on screen and the picture does not "
-           "(ticket 19's silent no-op). This session also carries NO constraint graph (no --ik-graph), so "
-           "'grab the IK bone = take this frame over' is not available here either. NOTHING was written.";
-}
-
-std::string physics_driven_refusal_text(const DeformSkeleton &skeleton, BoneIndex bone, FrameIndex frame) {
-    return "gizmo: refusing to key " + ik_bone_label(skeleton, bone) + " at frame " + std::to_string(frame) +
-           ": this session's physics world drove that bone's pose on this frame (the write-back in the pose channel"
-           " says so), so the key would not reproduce - under physics that bone's pose comes from the world, not"
-           " from the key, and the same key would show a different pose the moment the world runs again."
-           " The drag itself followed the pointer (the candidate pose is a gesture override, not edit data), and"
-           " NOTHING was written: no key, no undo entry.";
-}
-
-std::string rotate_handle_refusal_text(const DeformSkeleton &skeleton, BoneIndex bone, FrameIndex frame) {
-    return "gizmo: refusing to grab the ROTATE handle of " + ik_bone_label(skeleton, bone) + " at frame " +
-           std::to_string(frame) +
-           ": MMD's IK is driven by the GOAL POINT's position (the chain follows that "
-           "bone's world position), so rotating it moves no link of the chain -- the key would be written and "
-           "the picture would not change by one pixel (the silent no-op measured in ticket 19). Move the goal "
-           "with the TRANSLATE handle (or key the translation); NOTHING was written.";
-}
 
 std::string float_text(float value) { return json::number(value); }
 
@@ -439,41 +401,6 @@ void GizmoSession::select_camera(SelectMode mode) {
         write_the_selection(timeline().view(), the_selection_after_a_camera_click(selection(), mode)));
 }
 
-GizmoSession::TakeoverSubject GizmoSession::takeover_subject_of(const std::string &bone_name, int frame) const {
-    TakeoverSubject subject;
-    const GizmoModel model = the_model();
-    if (model.asset == nullptr)
-        return subject;
-    const DeformSkeleton &skeleton = model.asset->skeleton;
-    const BoneIndex bone = skeleton.find(bone_name);
-    if (bone < 0)
-        return subject;
-    subject.ik_bone = bone;
-    subject.is_ik_bone = skeleton.bones[static_cast<std::size_t>(bone)].ik.enabled;
-    if (!subject.is_ik_bone)
-        return subject;
-    MotionSampler sampler(*model.asset, model.value->motion());
-    subject.ik_on_at_frame = sampler.ik_switch_at(static_cast<FrameIndex>(frame), bone);
-    if (const IkConstraintGraph *graph = timeline().ik_graph_of(model_index())) {
-        std::size_t constraint = 0;
-        BoneIndex resolved = -1;
-        std::string error;
-        if (ik_takeover_resolve_subject(*graph, skeleton, bone_name, constraint, resolved, error)) {
-            subject.is_graph_chain = true;
-            subject.constraint = constraint;
-            subject.chain_token = bone_name;
-        }
-    }
-    if (!subject.ik_on_at_frame) {
-        subject.ik_off_message =
-            subject.is_graph_chain
-                ? ik_takeover_ik_off_message(skeleton, *timeline().ik_graph_of(model_index()), subject.constraint, bone,
-                                             static_cast<FrameIndex>(frame))
-                : ik_off_without_graph_text(skeleton, bone, static_cast<FrameIndex>(frame));
-    }
-    return subject;
-}
-
 void GizmoSession::refuse_takeover(GizmoOpResult &result, const std::string &why) {
     result.graph_sha_before = timeline().ik_graph_sha256(model_index());
     result.graph_sha_after = result.graph_sha_before;
@@ -484,37 +411,6 @@ void GizmoSession::refuse_takeover(GizmoOpResult &result, const std::string &why
     result.ok = false;
     result.error = "[FAIL] " + why;
     note("[WARN] gizmo: " + why);
-}
-
-void GizmoSession::run_takeover_for(GizmoOpResult &result, const TakeoverSubject &subject, int frame) {
-    result.takeover_attempted = true;
-    result.takeover_chain = subject.chain_token;
-    result.graph_sha_before = timeline().ik_graph_sha256(model_index());
-    result.graph_slot_before = timeline().edit_graph_slot();
-    IkTakeoverRequest request;
-    request.model = model_index();
-    request.chain = subject.chain_token;
-    request.frame = frame;
-    result.takeover = apply_takeover_request(timeline(), request);
-    result.graph_sha_after = timeline().ik_graph_sha256(model_index());
-    result.graph_slot_after = timeline().edit_graph_slot();
-    note("[INFO] gizmo: the takeover half bone '" + result.bone_name + "' chain='" + subject.chain_token +
-         "' frame=" + std::to_string(frame) + "; operator '" + result.takeover.operator_name +
-         "' found=" + (result.takeover.operator_found ? "1" : "0") + " status=" + result.takeover.status +
-         " wrote_edit=" + (result.takeover.wrote_edit ? "1" : "0") + "; graph text sha256 " +
-         (result.graph_sha_before.empty() ? std::string("absent") : result.graph_sha_before) + " -> " +
-         (result.graph_sha_after.empty() ? std::string("absent") : result.graph_sha_after) + " (driven frames " +
-         std::to_string(ik_graph_driven_frames()) + "; the summary cell " + result.graph_slot_before + " -> " +
-         result.graph_slot_after + ")");
-    for (const std::string &line : split(result.takeover.log, '\n')) {
-        if (!line.empty())
-            note(line);
-    }
-    if (!result.takeover.ok) {
-        result.ok = false;
-        result.error = "[FAIL] gizmo: the controller key half did not happen:" + result.takeover.problem;
-        note(result.error);
-    }
 }
 
 std::string GizmoSession::pose_digest_at(int frame, int bone, std::string *bone_world) {

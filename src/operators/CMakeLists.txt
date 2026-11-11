@@ -13,15 +13,18 @@ target_link_libraries(mmdm_operators PUBLIC mmdm_core)
 add_library(mmdm_operator_implementations STATIC
   camera_edit.cpp
   camera_key_edit.cpp
+  collapse_controllers.cpp
   content_digest_operator.cpp
   derived_store_operator.cpp
   edit_actions.cpp
+  gizmo_actions.cpp
   ik_takeover_operator.cpp
   motion_edit_operator.cpp
   operator_list.cpp
   phases_operator.cpp
   reading_operators.cpp
   row_model_operator.cpp
+  session_actions.cpp
   session_decls.cpp
   session_open_operator.cpp
   session_operator_list.cpp

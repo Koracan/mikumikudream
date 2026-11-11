@@ -2,19 +2,16 @@
 
 #include "session/view_write.h"
 #include "core/env.h"
-#include "session/session_borrow.h"
 
 #include "eval/ik_apply.h"
 #include "eval/ik_pose.h"
 #include "eval/ik_takeover.h"
-#include "session/app_session.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
 #include "eval/pose_components.h"
 #include "session/digest_sources.h"
 #include "session/viewport_scene.h"
 #include "io/json_writer.h"
-#include "operators/registry.h"
 #include "report/digest.h"
 
 #include <algorithm>
@@ -29,31 +26,8 @@ namespace session {
 
 using namespace mmdm::session::gizmo_session_detail;
 
-//  这一层只放"控制器"那一半：它在哪、一次拖拽怎么落到它自己的值上、回车怎么把它写成键、
+//  这一层只放"控制器"那一半：它在哪、一次拖拽怎么落到它自己的值上、
 //  以及这一帧求值之后那一半（控制器那几条约束解到哪）。骨的拖拽与落笔在 gizmo_session_ops.cpp。
-
-namespace {
-
-//  那一条算子的参数是三个 / 四个用逗号分开的数（x,y,z 与 x,y,z,w），与脚本里写下来的是同一份字。
-std::string vec3_plain_text(const Vec3 &value) {
-    return float_text(value.x) + "," + float_text(value.y) + "," + float_text(value.z);
-}
-
-std::string quat_plain_text(const Vec4 &value) {
-    return float_text(value.x) + "," + float_text(value.y) + "," + float_text(value.z) + "," + float_text(value.w);
-}
-
-std::string joined_answer_log(const std::vector<std::string> &lines) {
-    std::string out;
-    for (const std::string &line : lines) {
-        if (!out.empty())
-            out += "\n";
-        out += line;
-    }
-    return out;
-}
-
-}
 
 bool GizmoSession::hold_the_controller_candidate(GizmoGesture &gesture) {
     const bool rotates = gizmo_handle_is_rotate(gesture.drag_spec.handle);
@@ -241,96 +215,6 @@ void GizmoSession::fill_ik_fields(const GizmoGesture &gesture, GizmoOpResult &re
         model_index(), *model.asset, model.value->motion(), *evaluated, static_cast<FrameIndex>(frame),
         timeline().gesture_override(), selection().bones, selection().controller, selection().main_bone());
     result.controller_markers = facts.controllers.size();
-}
-
-GizmoOpResult GizmoSession::key_the_controller(GizmoGesture &gesture, const GizmoOp &op, GizmoOpResult &result) {
-    const std::string name = selection().controller;
-    const FrameIndex frame = static_cast<FrameIndex>(op.edit_frame);
-    const GizmoModel current = the_model();
-    if (current.asset == nullptr) {
-        result.ok = false;
-        result.error = model_out_of_range_text();
-        return result;
-    }
-    const ControllerReading reading = read_controller_value(*current.asset, current.value->motion(), name, frame);
-    if (reading.place.kind != ControllerKind::Controller) {
-        result.ok = false;
-        result.error = "[FAIL] gizmo: the selected controller '" + name +
-                       "' is not a non-bone controller of this motion any more - nothing was written";
-        return result;
-    }
-    GizmoTransform value{reading.value,
-                         Quat{reading.rotation.x, reading.rotation.y, reading.rotation.z, reading.rotation.w}};
-    bool has_translation = true;
-    bool has_rotation = true;
-    const GestureOverride &candidate = timeline().gesture_override();
-    const GestureOverrideController *held =
-        candidate.belongs_to(selection().model_identity) ? candidate.controller_at(name) : nullptr;
-    if (held != nullptr && held->holds()) {
-        if (held->has_position)
-            value.translate = held->position;
-        if (held->has_rotation)
-            value.rotate = held->rotation;
-        has_rotation = held->has_rotation;
-        has_translation = held->has_position;
-    }
-    result.controller = name;
-    result.bone = -1;
-    result.bone_name = name;
-    result.transform = value;
-    result.transform_sha256 = gizmo_transform_sha256(value);
-    result.moved_bones = 0;
-    result.edit_transform_given = true;
-    result.edit_transform = value;
-    result.edit_has_translation = has_translation;
-    result.edit_has_rotation = has_rotation;
-    if (!gesture.candidate_seed_pose_sha256.empty())
-        result.pose_before_sha256 = gesture.candidate_seed_pose_sha256;
-    else
-        result.pose_before_sha256 = pose_digest_at(op.edit_frame, -1, &result.bone_world_before);
-    capture_upload_before(gesture, result);
-
-    const Quat rotation = has_rotation
-                              ? value.rotate
-                              : Quat{reading.rotation.x, reading.rotation.y, reading.rotation.z, reading.rotation.w};
-    //  这一笔写走的是那条算子自己的口：参数、判词与答案里那几格都从它来，于是账本对得上、监听者看得到。
-    Params params;
-    params["name"] = name;
-    params["frame"] = std::to_string(op.edit_frame);
-    if (has_translation)
-        params["position"] = vec3_plain_text(value.translate);
-    if (has_rotation)
-        params["rotation"] = quat_plain_text(Vec4{rotation.x, rotation.y, rotation.z, rotation.w});
-    const Identity edit_before = timeline().edit_identity();
-    WritingContext ctx(the_operator_session());
-    ctx.read.gesture = &gesture;
-    ctx.read.active_model = model_index();
-    borrow_session_for_operator("set_controller_value", timeline(), ctx);
-    OperatorResult answer;
-    std::string problem;
-    const CallStatus status =
-        OperatorDoor::instance().call("set_controller_value", params, answer, ctx, timeline(), &problem);
-    result.edit.attempted = true;
-    result.edit.operator_found = Registry::instance().find("set_controller_value") != nullptr;
-    result.edit.operator_name = "set_controller_value";
-    result.edit.status = status == CallStatus::Ran && answer.ok ? "ok" : "refused";
-    result.edit.ok = status == CallStatus::Ran && answer.ok;
-    result.edit.problem = result.edit.ok ? std::string() : (problem.empty() ? one_line_verdict(answer.log) : problem);
-    result.edit.log = joined_answer_log(answer.log);
-    result.edit.wrote_edit = result.edit.ok && timeline().edit_identity() != edit_before;
-    result.edit.changed = result.edit.wrote_edit;
-    const bool written_ok = result.edit.ok;
-    forget_the_gesture(gesture);
-    if (written_ok)
-        timeline().clear_gesture_override();
-    fill_range_after_edit(gesture, result);
-    result.ok = written_ok;
-    if (!result.ok)
-        result.error = result.edit.problem;
-    note("[INFO] gizmo: keypose controller '" + name + "' frame=" + std::to_string(op.edit_frame) + " value (" +
-         vec3_values_to_text(value.translate) + ") wrote=" + (result.edit.wrote_edit ? "1" : "0") +
-         " (the controller's own key; not one bone of the chain got a key)");
-    return result;
 }
 
 GizmoOpResult GizmoSession::run_controllers_op(GizmoGesture &gesture, const GizmoOp &op, int index) {

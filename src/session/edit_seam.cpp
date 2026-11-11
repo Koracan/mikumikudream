@@ -1,7 +1,6 @@
 #include "session/edit_seam.h"
 #include "core/env.h"
 #include "core/log_line.h"
-#include "session/session_borrow.h"
 
 #include "eval/ik_constraint_graph.h"
 #include "eval/motion_edit.h"
@@ -10,7 +9,6 @@
 #include "session/timeline.h"
 #include "io/json_writer.h"
 #include "io/vmd_file.h"
-#include "operators/registry.h"
 #include "report/digest.h"
 
 #include <cstdint>
@@ -121,75 +119,6 @@ void fill_product_evidence(EditOutcome &outcome, const TimelineSession &session,
     }
     outcome.product_bytes = evidence.bytes;
     outcome.product_sha256 = evidence.sha256;
-}
-
-EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRequest &request,
-                                     const CarrierVerdict *carrier) {
-    EditOutcome outcome;
-    outcome.attempted = true;
-    outcome.operator_name = kMorphSetKeyOperatorName;
-    outcome.carrier_checked = carrier != nullptr && carrier->checked;
-    outcome.carrier_not_reproducible = carrier != nullptr && carrier->not_reproducible();
-    if (carrier != nullptr && carrier->checked) {
-        outcome.carrier_problem = outcome.carrier_not_reproducible ? carrier_not_reproducible_text(*carrier)
-                                                                   : carrier_identical_text(*carrier);
-        outcome.log =
-            log_line(outcome.carrier_not_reproducible ? LogLevel::Warn : LogLevel::Info, outcome.carrier_problem);
-    }
-
-    Params params;
-    params["morph"] = request.morph;
-    params["frame"] = std::to_string(request.frame);
-    params["weight"] = json::number(request.weight);
-
-    const Identity edit_before = session.edit_identity();
-    WritingContext ctx(session);
-    ctx.read.active_model = request.model;
-    borrow_session_for_operator(outcome.operator_name, session, ctx);
-
-    outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
-    OperatorResult result;
-    std::string problem;
-    const CallStatus status =
-        OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, session, &problem);
-    outcome.status = call_status_text(status, result.ok);
-    outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
-    outcome.log = joined_log_text(result.log);
-    outcome.ok = (status == CallStatus::Ran && result.ok);
-    outcome.wrote_edit = outcome.ok && session.edit_identity() != edit_before;
-    outcome.changed = outcome.wrote_edit;
-    return outcome;
-}
-
-EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverRequest &request) {
-    EditOutcome outcome;
-    outcome.attempted = true;
-    outcome.operator_name = kTakeoverOperatorName;
-    const Identity edit_before = session.edit_identity();
-    WritingContext ctx(session);
-    ctx.read.active_model = request.model;
-    borrow_session_for_operator(outcome.operator_name, session, ctx);
-
-    outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
-    Params params;
-    params["chain"] = request.chain;
-    params["frame"] = std::to_string(request.frame);
-    OperatorResult result;
-    std::string problem;
-    const CallStatus status =
-        OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, session, &problem);
-    outcome.status = call_status_text(status, result.ok);
-    outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
-    outcome.log += joined_log_text(result.log);
-    outcome.ok = (status == CallStatus::Ran && result.ok);
-    outcome.wrote_edit = outcome.ok && session.edit_identity() != edit_before;
-    outcome.changed = outcome.wrote_edit;
-    if (outcome.ok) {
-        const std::string text = session.ik_graph_text(ctx.read.active_model);
-        outcome.product_bytes = text.size();
-        outcome.product_sha256 = sha256_of_text(text);
-    }
-    return outcome;
 }
 
 std::string edit_request_json(const EditRequest &request) {

@@ -777,109 +777,11 @@ GizmoOpResult GizmoSession::release(GizmoGesture &gesture, ViewportSite site) {
     return result;
 }
 
-GizmoOpResult GizmoSession::run_op(GizmoGesture &gesture, const GizmoOp &op, int index, ViewportSite site) {
-    renew_the_gesture(gesture);
-    gesture.site = site;
-    GizmoOpResult result = run_op_inner(gesture, op, index);
-    fill_stack_fields(result);
-    fill_ik_fields(gesture, result);
-    return result;
-}
-
 void GizmoSession::fill_stack_fields(GizmoOpResult &result) const {
     const EditStack &stack = timeline().undo_stack();
     result.undo_depth = stack.depth();
     result.undo_cursor = stack.cursor();
     result.undo_top = stack.top_serialized();
-}
-
-GizmoOpResult GizmoSession::run_op_inner(GizmoGesture &gesture, const GizmoOp &op, int index) {
-    if (op.kind == GizmoOp::Kind::Undo || op.kind == GizmoOp::Kind::Redo)
-        return run_undo_op(gesture, op, index);
-    if (op.kind == GizmoOp::Kind::Pick) {
-        disarm_drag(gesture);
-        GizmoOpResult result = press(gesture, op.px, op.py, gesture.site);
-        result.index = index;
-        result.kind = "pick";
-        return result;
-    }
-    if (op.kind == GizmoOp::Kind::SelectBone) {
-        GizmoOpResult result = prepare_result(gesture, "select_bone", index);
-        const std::size_t model = op.model >= 0 ? static_cast<std::size_t>(op.model) : model_index();
-        const ModelAsset *named = timeline().asset_of(model);
-        if (named == nullptr) {
-            result.error = "[FAIL] gizmo: the model index of select " + std::to_string(model) +
-                           " is out of range: the session has " + std::to_string(timeline().models()) +
-                           " model instance(s)";
-            return result;
-        }
-        const DeformSkeleton &skeleton = named->skeleton;
-        if (static_cast<std::size_t>(op.bone) >= skeleton.bones.size()) {
-            result.error = "[FAIL] gizmo: the bone index of select " + std::to_string(op.bone) +
-                           " is out of range (model " + std::to_string(model) + " has " +
-                           std::to_string(skeleton.bones.size()) + " bones)";
-            return result;
-        }
-        const int identity = timeline().edit().model_at(model)->model_identity();
-        //   换模型就是换选择（骨只在一份模型里有名字）；同一个模型上再选一根只是把它并进那一组。
-        const Selection standing =
-            selection().model_identity == identity ? selection() : the_selection_on_the_model(selection(), identity);
-        const Selection landing =
-            the_selection_after_a_bone_click(standing, static_cast<BoneIndex>(op.bone), op.select_mode);
-        timeline().take_the_view(write_the_selection(timeline().view(), landing));
-        result.ok = true;
-        result.bone = selection().main_bone();
-        result.bone_name = skeleton.bones[static_cast<std::size_t>(op.bone)].name;
-        return result;
-    }
-    if (op.kind == GizmoOp::Kind::Cancel) {
-        GizmoOpResult result = cancel_drag(gesture);
-        result.index = index;
-        result.kind = "cancel";
-        return result;
-    }
-    if (op.kind == GizmoOp::Kind::Controllers)
-        return run_controllers_op(gesture, op, index);
-    if (op.kind == GizmoOp::Kind::Scrub)
-        return run_scrub_op(gesture, op, index);
-    if (op.kind == GizmoOp::Kind::Hit)
-        return run_hit_op(gesture, op, index);
-    if (op.kind == GizmoOp::Kind::Grab)
-        return run_grab_op(gesture, op, index);
-    if (op.kind == GizmoOp::Kind::KeyPose)
-        return run_keypose_op(gesture, op, index);
-    GizmoDragSpec spec;
-    spec.handle = op.handle;
-    spec.space = op.space;
-    spec.constraint = op.constraint;
-    spec.snap = op.snap;
-    set_drag_spec(gesture, spec);
-    GizmoOpResult result = press(gesture, op.x0, op.y0, gesture.site);
-    result.index = index;
-    result.kind = "drag";
-    if (!result.ok) {
-        disarm_drag(gesture);
-        return result;
-    }
-    const GizmoOpResult moved = move(gesture, op.x1, op.y1, gesture.site);
-    if (!moved.ok) {
-        gesture.dragging = false;
-        disarm_drag(gesture);
-        GizmoOpResult failed = result;
-        failed.ok = false;
-        failed.error = moved.error;
-        failed.px2 = op.x1;
-        failed.py2 = op.y1;
-        return failed;
-    }
-    const GizmoOpResult released = release(gesture, gesture.site);
-    disarm_drag(gesture);
-    GizmoOpResult combined = combine_drag_results(result, released, index);
-    combined.px = op.x0;
-    combined.py = op.y0;
-    combined.px2 = op.x1;
-    combined.py2 = op.y1;
-    return combined;
 }
 
 GizmoOpResult GizmoSession::run_scrub_op(GizmoGesture &gesture, const GizmoOp &op, int index) {

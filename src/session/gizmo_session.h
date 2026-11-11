@@ -201,6 +201,18 @@ struct GizmoSessionRequest {
     int frame = 0;
 };
 
+//  算子层也叫这几个：声明在会话库不带闸的那一面上，定义仍留在会话库里。
+namespace gizmo_session_detail {
+
+const std::vector<ModelEvaluation> &edit_pose_pass(TimelineSession &session);
+std::string float_text(float value);
+Quat key_space_rotation(const BonePose &pose);
+Vec3 key_space_translation(const BonePose &pose);
+std::vector<std::string> split(const std::string &text, char separator);
+std::string vec3_values_to_text(const Vec3 &value);
+
+}
+
 class GizmoSession {
   public:
     //   只读地问一句：这一帧算过了吗（问它不会把世界推一帧）。
