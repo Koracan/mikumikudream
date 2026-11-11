@@ -10,66 +10,16 @@
 #include "session/timeline.h"
 #include "io/json_writer.h"
 #include "io/vmd_file.h"
-#include "operators/camera_edit.h"
-#include "operators/camera_key_edit.h"
 #include "operators/registry.h"
 #include "report/digest.h"
 
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 
 namespace mmdm {
 namespace session {
 namespace {
-
-std::string float_text(float value) { return json::number(value); }
-
-std::string vec3_text(const Vec3 &value) {
-    return float_text(value.x) + "," + float_text(value.y) + "," + float_text(value.z);
-}
-
-std::string quat_text(const Quat &value) {
-    return float_text(value.x) + "," + float_text(value.y) + "," + float_text(value.z) + "," + float_text(value.w);
-}
-
-std::string status_text(CallStatus status, bool ok) {
-    switch (status) {
-    case CallStatus::Ran:
-        return ok ? "ok" : "operator-failed";
-    case CallStatus::UnknownOperator:
-        return "unknown-operator";
-    case CallStatus::InvalidParams:
-        return "invalid-params";
-    case CallStatus::FlagScopeRefused:
-        return "flag-scope-refused";
-    case CallStatus::ContextRefused:
-        return "operator-failed";
-    }
-    return "?";
-}
-
-constexpr const char *kFailPrefix = "[FAIL] ";
-
-std::string first_fail_text(const std::vector<std::string> &lines) {
-    for (const std::string &line : lines) {
-        if (line.compare(0, std::strlen(kFailPrefix), kFailPrefix) == 0) {
-            return line.substr(std::strlen(kFailPrefix));
-        }
-    }
-    return std::string();
-}
-
-std::string joined_log(const std::vector<std::string> &lines) {
-    std::string out;
-    for (const std::string &line : lines) {
-        if (!out.empty())
-            out += "\n";
-        out += line;
-    }
-    return out;
-}
 
 //   一份模型的产物只有那一份的骨与形态：镜头轨是场景的事实，它在 write_camera_bytes 那一半。
 bool encode_product(const TimelineSession &session, std::size_t model, std::vector<std::uint8_t> *encoded,
@@ -173,51 +123,6 @@ void fill_product_evidence(EditOutcome &outcome, const TimelineSession &session,
     outcome.product_sha256 = evidence.sha256;
 }
 
-EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &request, const CarrierVerdict *carrier) {
-    EditOutcome outcome;
-    outcome.attempted = true;
-    outcome.carrier_checked = carrier != nullptr && carrier->checked;
-    outcome.carrier_not_reproducible = carrier != nullptr && carrier->not_reproducible();
-    if (carrier != nullptr && carrier->checked) {
-        outcome.carrier_problem = outcome.carrier_not_reproducible ? carrier_not_reproducible_text(*carrier)
-                                                                   : carrier_identical_text(*carrier);
-        outcome.log =
-            log_line(outcome.carrier_not_reproducible ? LogLevel::Warn : LogLevel::Info, outcome.carrier_problem);
-    }
-    outcome.operator_name = edit_operator_name(request.kind);
-
-    Params params;
-    params["bone"] = request.bone_name;
-    params["frame"] = std::to_string(request.frame);
-    if (request.kind == EditKind::Set) {
-        if (request.has_translation)
-            params["translation"] = vec3_text(request.transform.translate);
-        if (request.has_rotation)
-            params["rotation"] = quat_text(request.transform.rotate);
-    }
-
-    const Identity edit_before = session.edit_identity();
-    WritingContext ctx(session);
-    ctx.read.active_model = request.model;
-    borrow_session_for_operator(outcome.operator_name, session, ctx);
-
-    outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
-
-    OperatorResult result;
-    std::string problem;
-    const CallStatus status =
-        OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, session, &problem);
-    outcome.status = status_text(status, result.ok);
-    outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
-    outcome.log = joined_log(result.log);
-    outcome.ok = (status == CallStatus::Ran && result.ok);
-    const bool ran_operator = (status == CallStatus::Ran && result.ok);
-    outcome.wrote_edit = ran_operator && session.edit_identity() != edit_before;
-    outcome.changed = outcome.wrote_edit;
-
-    return outcome;
-}
-
 EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRequest &request,
                                      const CarrierVerdict *carrier) {
     EditOutcome outcome;
@@ -235,7 +140,7 @@ EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRe
     Params params;
     params["morph"] = request.morph;
     params["frame"] = std::to_string(request.frame);
-    params["weight"] = float_text(request.weight);
+    params["weight"] = json::number(request.weight);
 
     const Identity edit_before = session.edit_identity();
     WritingContext ctx(session);
@@ -247,105 +152,9 @@ EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRe
     std::string problem;
     const CallStatus status =
         OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, session, &problem);
-    outcome.status = status_text(status, result.ok);
+    outcome.status = call_status_text(status, result.ok);
     outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
-    outcome.log = joined_log(result.log);
-    outcome.ok = (status == CallStatus::Ran && result.ok);
-    outcome.wrote_edit = outcome.ok && session.edit_identity() != edit_before;
-    outcome.changed = outcome.wrote_edit;
-    return outcome;
-}
-
-EditOutcome apply_camera_delete_request(TimelineSession &session, int frame) {
-    EditOutcome outcome;
-    outcome.attempted = true;
-    outcome.operator_name = kCameraKeyDeleteOperatorName;
-
-    Params params;
-    params["frame"] = std::to_string(frame);
-
-    const Identity edit_before = session.edit_identity();
-    WritingContext ctx(session);
-    borrow_session_for_operator(outcome.operator_name, session, ctx);
-
-    outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
-    OperatorResult result;
-    std::string problem;
-    const CallStatus status =
-        OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, session, &problem);
-    outcome.status = status_text(status, result.ok);
-    outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
-    outcome.log = joined_log(result.log);
-    outcome.ok = (status == CallStatus::Ran && result.ok);
-    outcome.wrote_edit = outcome.ok && session.edit_identity() != edit_before;
-    outcome.changed = outcome.wrote_edit;
-    return outcome;
-}
-
-EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKeyRestore &restore,
-                                        const CarrierVerdict *carrier, bool an_edit) {
-    EditOutcome outcome;
-    outcome.attempted = true;
-    outcome.operator_name = kMorphRestoreRecordOperatorName;
-    outcome.carrier_checked = carrier != nullptr && carrier->checked;
-    outcome.carrier_not_reproducible = carrier != nullptr && carrier->not_reproducible();
-    if (carrier != nullptr && carrier->checked) {
-        outcome.carrier_problem = outcome.carrier_not_reproducible ? carrier_not_reproducible_text(*carrier)
-                                                                   : carrier_identical_text(*carrier);
-        outcome.log =
-            log_line(outcome.carrier_not_reproducible ? LogLevel::Warn : LogLevel::Info, outcome.carrier_problem);
-    }
-
-    Params params;
-    params["morph"] = restore.morph;
-    params["frame"] = std::to_string(restore.frame);
-
-    const Identity edit_before = session.edit_identity();
-    WritingContext ctx(session);
-    ctx.read.active_model = restore.model;
-    borrow_session_for_operator(outcome.operator_name, session, ctx);
-    //   A restore that is not an edit runs while its own entry is the one being undone: the door still lands the
-    //   value, and the session must not record it as a new step.
-    ctx.read.morph_restore = &restore;
-
-    outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
-    OperatorResult result;
-    std::string problem;
-    const CallStatus status =
-        OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, session, &problem);
-    outcome.status = status_text(status, result.ok);
-    outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
-    outcome.log = joined_log(result.log);
-    outcome.ok = (status == CallStatus::Ran && result.ok);
-    outcome.wrote_edit = outcome.ok && session.edit_identity() != edit_before;
-    outcome.changed = outcome.wrote_edit;
-    return outcome;
-}
-
-EditOutcome apply_camera_key_request(TimelineSession &session, const CameraKeyRequest &request) {
-    EditOutcome outcome;
-    outcome.attempted = true;
-    outcome.operator_name = kCameraSetKeyOperatorName;
-    Params params;
-    params["frame"] = std::to_string(request.frame);
-    params["look_at"] = vec3_text(request.look_at);
-    params["angle"] = vec3_text(request.angle);
-    params["distance"] = float_text(request.distance);
-    params["fov"] = float_text(request.fov_degrees);
-    params["perspective"] = request.perspective ? "on" : "off";
-
-    const Identity edit_before = session.edit_identity();
-    WritingContext ctx(session);
-    borrow_session_for_operator(outcome.operator_name, session, ctx);
-
-    outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
-    OperatorResult result;
-    std::string problem;
-    const CallStatus status =
-        OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, session, &problem);
-    outcome.status = status_text(status, result.ok);
-    outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
-    outcome.log = joined_log(result.log);
+    outcome.log = joined_log_text(result.log);
     outcome.ok = (status == CallStatus::Ran && result.ok);
     outcome.wrote_edit = outcome.ok && session.edit_identity() != edit_before;
     outcome.changed = outcome.wrote_edit;
@@ -369,9 +178,9 @@ EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverReq
     std::string problem;
     const CallStatus status =
         OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, session, &problem);
-    outcome.status = status_text(status, result.ok);
+    outcome.status = call_status_text(status, result.ok);
     outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
-    outcome.log += joined_log(result.log);
+    outcome.log += joined_log_text(result.log);
     outcome.ok = (status == CallStatus::Ran && result.ok);
     outcome.wrote_edit = outcome.ok && session.edit_identity() != edit_before;
     outcome.changed = outcome.wrote_edit;

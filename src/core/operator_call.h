@@ -281,6 +281,10 @@ enum class CallStatus {
     ContextRefused,
 };
 
+std::string call_status_text(CallStatus status, bool ok);
+std::string first_fail_text(const std::vector<std::string> &log);
+std::string joined_log_text(const std::vector<std::string> &log);
+
 //  会话在算子层的那一面：一次调用做了什么，由算子告诉会话。借条从会话借出来，于是它手上这一格一定在，
 //  谁也不必问"有没有会话"。
 struct Session {
