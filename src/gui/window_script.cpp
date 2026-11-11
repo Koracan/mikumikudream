@@ -1205,9 +1205,9 @@ int runWindowScript(const WindowScriptRequest &args, int argc, char **argv) {
     if (args.script_given) {
         failed = run_the_script_through_the_window(window, args, headless, instrument, &script_calls, &arm) || failed;
         const mmdm::session::AppState state = read_the_session(window.host(), binding).state;
-        std::printf("[INFO] mmdm_gui python: the script ran on this session; changes=%lld "
-                    "undo=%zu/%zu frame=%d\n",
-                    state.changes, state.undo_depth, state.undo_cursor, state.frame);
+        std::printf("[INFO] mmdm_gui python: the script ran on this session; edit=%s undo=%zu/%zu frame=%d\n",
+                    state.edit_identity.empty() ? "-" : state.edit_identity.c_str(), state.undo_depth,
+                    state.undo_cursor, state.frame);
         std::fflush(stdout);
     }
     //  脚本摆好了这一跑要按的那一份会话（选中的骨头就在那里），真实输入才落在它上面。

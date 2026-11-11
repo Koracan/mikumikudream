@@ -57,7 +57,7 @@ print('DATA_FRAME', answer['data']['frame'])
 print('DATA_SURFACE', answer['data']['surface'])
 print('TEXT', answer['log'][0][:60])
 print('OLD_FACE_FRAME', mmdm.invoke_operator("state")["data"]['frame'])
-print('CHANGES_BEFORE', mmdm.invoke_operator("state")["data"]['changes'])
+print('CHANGES_BEFORE', mmdm.invoke_operator("derived_store")["data"]['states_computed'])
 for name, params in (('window', {}), ('screenshot', {'path': 'only-if-real-window.png'})):
     try:
         mmdm.invoke_operator(name, **params)
@@ -66,7 +66,7 @@ for name, params in (('window', {}), ('screenshot', {'path': 'only-if-real-windo
         print('REFUSED', name, exc.exit_code)
     except BaseException as exc:
         print('OTHER', name, type(exc).__name__)
-print('CHANGES_AFTER', mmdm.invoke_operator("state")["data"]['changes'])
+print('CHANGES_AFTER', mmdm.invoke_operator("derived_store")["data"]['states_computed'])
 print('FRAME_AFTER', mmdm.invoke_operator("state")["data"]['frame'])
 '''
 

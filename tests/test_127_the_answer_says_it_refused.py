@@ -261,7 +261,6 @@ class TheRefusedRunIsARefusalTest(unittest.TestCase):
     def test_the_refused_runs_did_nothing(self):
         problems = nothing_done_problems("the five refusals", self.before, self.after)
         self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(self.after_state.get("changes"), self.before["state"].get("changes"))
         self.assertEqual(self.after_state.get(UNDO_DEPTH), self.before["state"].get(UNDO_DEPTH))
         self.assertEqual(self.after_state.get(UNDO_CURSOR), self.before["state"].get(UNDO_CURSOR))
         self.assertEqual(self.after_state.get(CURSOR), self.before["state"].get(CURSOR))

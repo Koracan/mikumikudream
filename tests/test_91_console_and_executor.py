@@ -549,8 +549,9 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
              "mmdm.invoke_operator('undo')['data']",
              "print(\"UNDO\", state()[\"undo_depth\"], state()[\"undo_cursor\"])",
              "print(\"DATA\", type(state()).__name__, mmdm.invoke_operator('set_frame', frame=3)['data'][\"frame\"])",
-             "print(\"CHANGES\", type(state()[\"changes\"]).__name__, "
-               "      state()[\"changes\"])", ""]
+             "print(\"CHANGES\", type(mmdm.invoke_operator('derived_store')['data']"
+               "[\"states_computed\"]).__name__, "
+               "      mmdm.invoke_operator('derived_store')['data'][\"states_computed\"])", ""]
 
     @classmethod
     def setUpClass(cls):
@@ -614,10 +615,11 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
 
     def test_a_refusal_caught_inside_the_script_still_left_the_session_alone(self):
         lines = ["import mmdm", "def state():", "    return mmdm.invoke_operator('state')['data']",
-                 "before = state()['changes']", "try:",
+                 "before = mmdm.invoke_operator('derived_store')['data']['states_computed']", "try:",
                  "    mmdm.invoke_operator('window')['data']", "    print('WINDOW', 'no refusal')",
                  "except mmdm.ContextRefusedError as exc:", "    print('REFUSED', exc.exit_code)",
-                 "after = state()['changes']", "print('LOG_DELTA', after - before)", ""]
+                 "after = mmdm.invoke_operator('derived_store')['data']['states_computed']",
+                 "print('LOG_DELTA', after - before)", ""]
         script = script_path("ask-window-caught.py", "\n".join(lines))
         proc = run_gui(SCRIPT_ENTRY, "--script", script, "--model", MODEL, "--motion", MOTION)
         self.assertEqual(proc.returncode, 0, "the script caught the refusal itself => that run passes (rc=0): %s"

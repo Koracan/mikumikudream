@@ -43,8 +43,6 @@ PROJECT = os.path.join(TMP, "the-project.json")
 THE_PROJECT = PROJECT
 #: 新建之前打开的那个档位：物理开关把它开起来就是它（test_403 判它不出现在新建后的任何一格）。
 OPENED_PROFILE = "stable"
-#: 这一格数的是"这份状态算过几次"，不是工程里的任何一格：换一份缓存它从头数。
-COMPUTATION_COUNTER = "changes"
 #: 看的方式：不随项目走，所以它与"新建之前"比，不与出生比。
 WAY_OF_LOOKING = ("view_attached",)
 
@@ -65,8 +63,6 @@ def birth_problems(label, birth, after, before):
     """新建之后的读数是不是"出生那一份"：逐格比，看的方式那一格与新建之前比 -> [问题]。"""
     problems = []
     for cell in sorted(set(birth) | set(after)):
-        if cell == COMPUTATION_COUNTER:
-            continue
         if cell in WAY_OF_LOOKING:
             if after.get(cell) != before.get(cell):
                 problems.append("%s: the way-of-looking cell %r reads %r after the new project and %r before it:"

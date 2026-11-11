@@ -45,8 +45,8 @@ bool MainWindow::attach_the_time_view(const session::AppState &state, const sess
         time_view_->show_frame(initial);
         return true;
     }
-    time_view_->attach_session(rows, state.changes, state.start_frame, state.end_frame, timeline.end_frame, initial,
-                               timeline.generation, static_cast<int>(state.current_model.index));
+    time_view_->attach_session(rows, state.edit_identity, state.start_frame, state.end_frame, timeline.end_frame,
+                               initial, timeline.generation, static_cast<int>(state.current_model.index));
     return true;
 }
 

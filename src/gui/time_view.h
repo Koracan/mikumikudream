@@ -163,10 +163,11 @@ class TimeView : public QWidget {
 
     //   挂载读的是四面答案里的数：行模型那一份（rows）、状态那一份（行模型版号、区间、游标、当前模型）与
     //   时间线那一份（它属于哪一层工程、它排到第几帧）。控件一格都不问会话。
-    //   rows_version = 它读的是哪一版（版号没动就不重抄一遍行）；model = 这一扇面板跟的那一个模型。
+    //   rows_source = 行模型是照哪一份编辑数据拼的（它的身份没动就不重抄一遍行）；model = 这一扇面板跟的
+    //   那一个模型。
     //   timeline_end = 时间线此刻真的排到的那一帧（右端画到它）；generation = 它属于哪一层工程：面板记下
     //   它挂的是哪一份，换了一层（装载 / 打开工程 / 新建工程）它就跟着换；同一份上 refresh 只是跟上，不重挂。
-    void attach_session(const session::RowModel &rows, long long rows_version, int start_frame, int end_frame,
+    void attach_session(const session::RowModel &rows, const std::string &rows_source, int start_frame, int end_frame,
                         int timeline_end, int initial_frame, long long generation, int model = 0);
     void show_frame(int frame);
     //   已经挂在这一份时间线上时，"游标跟上"只是移游标：重挂会再走一次 set_range 与窗口那一侧的挂接，那不是移游标。
@@ -321,9 +322,9 @@ class TimeView : public QWidget {
 
   private:
     void refresh_labels();
-    //   行模型只在版号（这一份答案自己那一版）或模型号动过时才抄一遍；可见行只在行模型或选中的那几行动过时
+    //   行模型只在这一份编辑数据的身份或模型号动过时才抄一遍；可见行只在行模型或选中的那几行动过时
     //   重算。两者真的变了才让 rows_revision_ 长一格，格子按它决定要不要重建。
-    void set_rows(const session::RowModel &rows, long long version, int model, bool selection_moved);
+    void set_rows(const session::RowModel &rows, const std::string &source, int model, bool selection_moved);
     //   行序不变、只换可见的那几行：三档过滤走它，不重新拼行模型。
     void choose_visible_rows();
     void sync_filter_buttons();
@@ -348,7 +349,7 @@ class TimeView : public QWidget {
     //   造出 rows_ 的那一份答案与它那一版：版号没换就不把手里的行再抄一遍，格子按 rows_revision_ 决定重不重建。
     long long rows_revision_ = 0;
     int rows_model_ = -1;
-    long long rows_version_ = -1;
+    std::string rows_source_;
     //   结构视图选中的那几行（没有选中任何骨时是模型行）：行过滤的前两档都读它。
     std::vector<std::string> selected_rows_;
     //   会话里整组选中的那几根（画成选中的行就是它们）与其中当家那一根。

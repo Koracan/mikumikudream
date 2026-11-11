@@ -30,7 +30,7 @@ edit_data 与 viewport_batch 两个摘要、row_model 整份行表、state 那�
 - 不判"算了没算"：把整条判据写成"同一把键算两次与算零次都绿"，所以计数那几格不在这条射程里。
 - 不判两把不同的键之间该有什么关系：这一条只判"同一份内容、同一把键"。打开工程那一份与命令建出来
   那一份是同一把键，这件事由票 26 的判据（存盘再打开回到原处）钉住，这一条只读它的结论。
-- 不判会话自己那几格（changes、dirty、edit_identity、from_project、history_cell_identity、load_end、
+- 不判会话自己那几格（dirty、edit_identity、from_project、history_cell_identity、load_end、
   model_reference、project_path、render_device、surface、undo_cursor、undo_depth）：它们或者是键里那一格
   自己（键比的是键，不是它的答案），或者是这一份会话自己的历时、来路与装载记录。逐格的理由写在
   NOT_THE_STATE_KEY 旁边。
@@ -62,20 +62,22 @@ FRAME = 12
 TIP = u"\u5148\u7aef"
 KEY_CELLS = ("edit_identity", "frame", "start_frame", "preview")
 VALUE_CELLS = ("edit_data", "batch", "rows", "state", "bones", "picture")
-#  状态那份答案整份比，减掉下面这几格：它们不是这把键的函数，逐格说清为什么（从外面改它们各自的那件
-#  事实，答案里这一格就变，而这把键的四格不动 —— 存盘、走一步撤销、开一份工程、换一次渲染设备都试过）。
-#  changes：派生存储自己重算了几次的计数，说的是算了几次，不是这一次调用面对的那两份输入。
+#  状态那份答案整份比，减掉下面这几格：它们不是这四格键（编辑数据与视图）的函数，逐格说清为什么（从外面
+#  改它们各自的那件事实，答案里这一格就变，而这把键的四格不动 —— 存盘、走一步撤销、开一份工程、换一次
+#  渲染设备都试过）。
 #  dirty：手上的值与存盘点比出来的，存盘点是这一份会话自己的事实（同一个键，脚本中途与存过一次之后答得不一样）。
 #  edit_identity：这把键自己那一格，键那一侧已经在比它。
 #  from_project：这一份编辑数据是谁写下的（命令建出来的，还是从工程文件里打开的），同一份身份两种来路。
-#  history_cell_identity：撤销游标站着那一格值的身份，撤销史自己的事实（键里是撤销几格与游标站在第几格）。
-#  load_end：这一次是怎么开出来的装载记录的末帧，装载记录不是编辑数据。
-#  model_reference：工程文件给这一份模型写下的来源，命令建出来的写绝对来源，打开的那一份写文件里的引用。
+#  history_cell_identity：撤销游标站着那一格值的身份。它在这一份会话的戳里有自己一格，而这几路都站在不变量
+#   上（手上那份值就是游标站着那一格）：它与键那一格 edit_identity 是同一个身份，比它是重言式。
+#  load_end：这一次是怎么开出来的装载记录的末帧。它在戳里有自己一格，而这七份读数是不同的装载记录。
+#  model_reference：工程文件给这一份模型写下的来源。它在戳里有自己一格，而命令建出来写绝对来源、打开的那一份
+#   写文件里的引用 —— 同一份内容两种拼法，两种拼法各是各的键。
 #  project_path：键里的同名那一格，它自己就是键。
 #  render_device：键里的同名那一格，而且这一版的无窗口宿主只答 cpu，比它等于比一个常量。
-#  surface：哪条门问的这一次，说的是这次调用，不是状态。
+#  surface：哪条门问的这一次，说的是这次调用，不是状态；它不在被记忆化的那一份里，问一次就答一次。
 #  undo_cursor / undo_depth：键里的那两格，两把键在这里不同就是两把键。
-NOT_THE_STATE_KEY = ("changes", "dirty", "edit_identity", "from_project", "history_cell_identity",
+NOT_THE_STATE_KEY = ("dirty", "edit_identity", "from_project", "history_cell_identity",
                      "load_end", "model_reference", "project_path", "render_device", "surface",
                      "undo_cursor", "undo_depth")
 #   那把键自己的摘要换了是重言式：中间那把键必须至少挪动一项派生量，交旧值才看得见。

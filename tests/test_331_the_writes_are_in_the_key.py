@@ -45,7 +45,10 @@ STEPS = ("read0", "select", "read1", "edit1", "save1", "save2", "read2", "edit2"
 
 
 
-STATE_READ = "\nresult = mmdm.invoke_operator('state')['data']\n"
+#  "这一份快照是第几份"住在那条诊断读数里（它说的是派生存储算了几次，不是会话的那一格）：这一条把它并进
+#  它读的那一份状态，格名与判法都不变。
+STATE_READ = ("\nresult = mmdm.invoke_operator('state')['data']\n"
+              "result['changes'] = mmdm.invoke_operator('derived_store')['data']['states_computed']\n")
 
 
 def fold(text, limit=900):
