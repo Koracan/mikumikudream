@@ -28,6 +28,7 @@
 #include "operators/interaction_context.h"
 #include "runtime/data_dirs.h"
 #include "session/session_state.h"
+#include "session/readings.h"
 #include "session/session_state_json.h"
 
 namespace mmdm {
@@ -281,12 +282,12 @@ session::AppOutcome run_the_script_row(mmdm::SessionHost &host, WindowSessionLen
         outcome.help_kind = carried.help_kind;
         outcome.help_payload = carried.help_payload;
     }
-    outcome.state = session.state();
+    outcome.state = session::the_state(session);
     //   一次拒绝也是这一跑里前端做的事：与算子那一行的 fold_the_answer 同一条规则。它不判"落了没有"，
     //   判的是这一行自己的结论；成功那一句由它内层那条算子给出。
     if (!outcome.ok) {
         outcome = refuse_the_click(row, outcome.message);
-        outcome.state = session.state();
+        outcome.state = session::the_state(session);
     }
     return outcome;
 }

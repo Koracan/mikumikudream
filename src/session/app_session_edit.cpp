@@ -1,4 +1,5 @@
 #include "session/app_session.h"
+#include "session/readings.h"
 
 #include "core/file_ops.h"
 #include "eval/pose_components.h"
@@ -221,7 +222,7 @@ AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string
         return finish(std::move(outcome));
     timeline_session().clear_gesture_override();
     //   站在哪一份上是按身份说的：拿走的不是站着的那一份时，站着的仍是同一个实例（它只会因为前面的空位而挪下标）。
-    const std::size_t standing = current_model().index;
+    const std::size_t standing = the_current_model(timeline_session()).index;
     //   这几格在拿走之前读：那一下之后这一份就不在场景里了（答案要按名说出去的是它自己那一份）。
     const ModelValue &going = *timeline_session().edit().model_at(target);
     const ModelAsset &going_asset = *timeline_session().asset_of(target);
@@ -303,7 +304,7 @@ AppOutcome AppSession::undo_or_redo(GizmoGesture &gesture, bool undo_direction, 
     //   撤销清空候选姿态：候选说的是"将要写进去的那一份"，编辑数据一被撤回去，它就不再是那一份了。
     timeline_session().clear_gesture_override();
     gizmo().forget_the_gesture(gesture);
-    const std::size_t standing_before = current_model().index;
+    const std::size_t standing_before = the_current_model(timeline_session()).index;
     const std::size_t models_before = timeline_session().models();
     const UndoOutcome step =
         undo_direction ? timeline_session().undo(standing_before) : timeline_session().redo(standing_before);
@@ -396,7 +397,7 @@ AppOutcome AppSession::select_bone(GizmoGesture &gesture, int index, SelectMode 
 }
 
 void AppSession::stand_on_the_model(std::size_t model) {
-    const bool moved = current_model().index != model;
+    const bool moved = the_current_model(timeline_session()).index != model;
     if (moved)
         gizmo().stand_on_the_model(model);
     else
@@ -451,7 +452,7 @@ AppOutcome AppSession::pick(GizmoGesture &gesture, float px, float py, ViewportS
                                  ", t=" + number_text(result.t) + ", marker reach " + number_text(result.marker_reach) +
                                  " px, pixel distance " + number_text(result.pixel_distance) + " px";
     if (result.picked_camera) {
-        const AppState now = state();
+        const AppState now = the_state(*this);
         outcome.ok = true;
         outcome.status = "ok";
         outcome.message =
@@ -604,7 +605,7 @@ AppOutcome AppSession::preview_pose_component(const std::string &component, doub
     }
     const bool rotation_component = pose_component_decls()[static_cast<std::size_t>(slot)].rotation;
     const EditData &edit = timeline_session().edit();
-    const std::size_t model = current_model().index;
+    const std::size_t model = the_current_model(timeline_session()).index;
     const DeformSkeleton *the_skeleton =
         model < edit.models() ? &timeline_session().asset_of(model)->skeleton : nullptr;
     if (the_skeleton == nullptr || static_cast<std::size_t>(bone) >= the_skeleton->bones.size() ||
@@ -766,7 +767,7 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
         outcome.message = what + " was refused:" + problem;
         return finish(std::move(outcome));
     }
-    const AppState now = state();
+    const AppState now = the_state(*this);
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = what + ": " + model_cell(timeline_session(), target) + " frame " + std::to_string(frame) +
@@ -1079,7 +1080,7 @@ namespace {
 
 //  面板那七格的开合读的是这一门手势成不成立：与按 g / r 那条手势、与面板落笔那条拒绝是同一个判定。
 void name_the_cells_this_bone_can_hold(AppSession &owner, int bone, AppPose *pose) {
-    const std::size_t model = owner.current_model().index;
+    const std::size_t model = the_current_model(owner.timeline_session()).index;
     if (bone < 0 || model >= owner.timeline_session().models())
         return;
     const ModelAsset *asset = owner.timeline_session().asset_of(model);
@@ -1201,7 +1202,7 @@ std::vector<int> AppSession::selected_bone_indices() const {
 std::vector<int> AppSession::selected_morph_indices() const {
     std::vector<int> indices;
     const EditData &edit = timeline_session().edit();
-    const CurrentModel standing = current_model();
+    const CurrentModel standing = the_current_model(timeline_session());
     if (!standing.present)
         return indices;
     //   名字是形态的身份，行身份里的下标由这一份模型回答：不在这一份模型里的那一条不算选中。
@@ -1217,16 +1218,12 @@ std::vector<int> AppSession::selected_morph_indices() const {
     return indices;
 }
 
-std::vector<std::string> AppSession::selected_morph_names() const {
-    return the_morph_names_of(selected_morph_indices());
-}
-
 std::vector<std::string> AppSession::the_morph_names_of(const std::vector<int> &indices) const {
     std::vector<std::string> names;
     if (indices.empty())
         return names;
     const EditData &edit = timeline_session().edit();
-    const CurrentModel standing = current_model();
+    const CurrentModel standing = the_current_model(timeline_session());
     if (!standing.present)
         return names;
     const ModelAsset &model = *timeline_session().asset_of(standing.index);
@@ -1250,7 +1247,7 @@ AppMorphWeight AppSession::morph_weight(const GizmoGesture &gesture) const {
     out.selected = true;
     out.index = selected.back();
     const EditData &edit = timeline_session().edit();
-    const std::size_t model = current_model().index;
+    const std::size_t model = the_current_model(timeline_session()).index;
     out.morph = timeline_session().asset_of(model)->morphs[static_cast<std::size_t>(out.index)].name;
     out.frame = timeline_session().display_frame();
     if (gizmo().evaluated_frame(gesture) != out.frame) {
@@ -1272,7 +1269,7 @@ AppMorphWeight AppSession::morph_weight(const GizmoGesture &gesture) const {
 std::vector<std::string> AppSession::selected_bone_names() const {
     std::vector<std::string> names;
     const EditData &edit = timeline_session().edit();
-    const CurrentModel standing = current_model();
+    const CurrentModel standing = the_current_model(timeline_session());
     if (!standing.present)
         return names;
     const DeformSkeleton &skeleton = timeline_session().asset_of(standing.index)->skeleton;

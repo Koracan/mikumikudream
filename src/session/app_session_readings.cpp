@@ -1,4 +1,5 @@
 #include "session/app_session.h"
+#include "session/readings.h"
 
 #include "core/file_ops.h"
 #include "cpu_render/renderer_registry.h"
@@ -37,7 +38,7 @@ namespace mmdm {
 namespace session {
 
 OperatorAnswer state_answer(const AppSession &session, const std::string &surface) {
-    const std::shared_ptr<const AppState> state = std::make_shared<const AppState>(session.state());
+    const std::shared_ptr<const AppState> state = std::make_shared<const AppState>(the_state(session));
     //  文本按需生成：控件那一侧只读这一份类型，只有按名调用那一条路才读它。
     return OperatorAnswer::of_state(state, [state, surface]() { return session_state_json(*state, surface); });
 }
@@ -266,7 +267,7 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
     WritingContext ctx(*this);
     borrow_session_for_operator(kContentDigestOperatorName, timeline_session(), ctx);
     ctx.read.viewport = site;
-    ctx.read.active_model = current_model().index;
+    ctx.read.active_model = the_current_model(timeline_session()).index;
     ctx.read.digest_sources = &sources;
 
     OperatorResult result;
@@ -350,7 +351,7 @@ AppOutcome AppSession::switch_physics(bool on, const std::string &action) {
                           " switching the profile is a LOAD, and a failure must leave no half session behind)";
         return finish(std::move(outcome));
     }
-    const AppState now = state();
+    const AppState now = the_state(*this);
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message =
@@ -438,7 +439,7 @@ AppOutcome AppSession::reset_physics(const std::string &action) {
     }
     outcome.ok = true;
     outcome.status = "ok";
-    const AppState now = state();
+    const AppState now = the_state(*this);
     outcome.message = "reset physics: " + reset.text +
                       " | it is NOT an edit and it moves nothing else: the motion is untouched (the action"
                       " bytes and their digest are one and the same), the cursor stays at frame " +
@@ -466,7 +467,7 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
         return finish(std::move(outcome));
     }
     if (!model_pin.empty()) {
-        const std::string current_model = state().model_path;
+        const std::string current_model = the_state(*this).model_path;
         if (model_pin != current_model) {
             outcome.status = "refused";
             outcome.bones_dump_problem = "the bone exit " + quote(path) + ": --model names " + quote(model_pin) +
@@ -492,7 +493,7 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
     }
     const EditData &edit = timeline_session().edit();
     const std::vector<ModelEvaluation> &results = timeline_session().evaluator().results();
-    const std::size_t model = current_model().index;
+    const std::size_t model = the_current_model(timeline_session()).index;
     if (model >= edit.models() || model >= results.size()) {
         outcome.status = "refused";
         outcome.bones_dump_problem = "the bone exit " + quote(path) + ": the current model index " +
@@ -554,7 +555,7 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
                           " (the temporary file has been deleted - NO half product is left)";
         return finish(std::move(outcome));
     }
-    const AppState now = state();
+    const AppState now = the_state(*this);
     outcome.bones_dump_ok = true;
     outcome.bones_dump_frame = frame;
     outcome.bones_dump_bones = bones.size();

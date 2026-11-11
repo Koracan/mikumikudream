@@ -1,5 +1,7 @@
 #include "session/session_state_json.h"
 
+#include "session/readings.h"
+
 #include "session/session_state.h"
 
 namespace mmdm {
@@ -118,7 +120,7 @@ std::string session_state_json(const AppState &state, const std::string &surface
 std::string session_state_json(const AppSession &session, const std::string &surface, const AppEvidence *evidence,
                                const AppAppearance *appearance, const AppDigest *digest, const AppIkGraph *ik_graph,
                                const AppControllerValue *controller, const SessionModelUsage *model_usage) {
-    return session_state_json(session.state(), surface, evidence, appearance, digest, ik_graph, controller,
+    return session_state_json(the_state(session), surface, evidence, appearance, digest, ik_graph, controller,
                               model_usage);
 }
 

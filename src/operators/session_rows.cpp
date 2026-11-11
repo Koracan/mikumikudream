@@ -8,6 +8,7 @@
 #include "operators/registry.h"
 #include "core/editor_camera.h"
 #include "session/app_session.h"
+#include "session/readings.h"
 #include "session/model_usage_cells.h"
 #include "session/row_model.h"
 #include "io/json_writer.h"
@@ -425,7 +426,7 @@ std::string refusal_attach_view(const ReadingContext &ticket, const Params &para
 //  开播前那一条拒绝：手还按着（或者还握着一份没落笔的候选）时开播，第一拍就把游标走掉、候选被收走，
 //  那条拖拽在指针底下消失。手势现场由调用者带着（read.gesture），会话一个字节都不留。
 std::string the_gesture_in_the_way(const AppSession &session, const GizmoGesture &gesture) {
-    const AppState state = session.state();
+    const AppState state = the_state(session);
     std::string what;
     for (const std::string &bone : state.gesture_bones)
         what += (what.empty() ? "bone(s) '" : "', '") + bone;
@@ -740,7 +741,7 @@ struct SessionRows {
     }
 
     static OperatorResult run_select_model(AppSession &session, const ReadingContext &read, const Params &params) {
-        return the_answer(session, "select_model", session.select_model(session.current_model().index), read.surface);
+        return the_answer(session, "select_model", session.select_model(read.active_model), read.surface);
     }
 
     static OperatorResult run_edit_pose(AppSession &session, const ReadingContext &read, const Params &params) {
@@ -890,7 +891,7 @@ struct SessionRows {
         const bool was = session.playing();
         session.note_the_playback(!was);
         const bool now = session.playing();
-        const int frame = session.state().frame;
+        const int frame = the_state(session).frame;
         OperatorResult result;
         result.ok = true;
         result.log.assign(1, log_line(LogLevel::Ok, std::string("play_pause: the playback ") +

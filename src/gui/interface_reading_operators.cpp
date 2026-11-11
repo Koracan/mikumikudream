@@ -27,6 +27,7 @@
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "session/app_session.h"
+#include "session/readings.h"
 #include "session/viewport_scene.h"
 
 namespace mmdm {
@@ -471,9 +472,9 @@ OperatorResult the_time_view(const Params &params, const ReadingContext &ctx) {
                                             " from the skeleton), so there are no rows, no diamonds and no cursor line"
                                             " to read; nothing was read");
     }
-    const session::AppState state = session.state();
+    const session::AppState state = session::the_state(session);
     const TimeView::LiveReading reading =
-        view->live_reading(state, session.the_row_model(), session.selected_key(), session.playing());
+        view->live_reading(state, session::the_row_model(session), session.selected_key(), session.playing());
     OperatorResult out;
     out.ok = true;
     out.data_json = time_view_reading_json(ctx.surface, reading);
