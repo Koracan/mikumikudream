@@ -38,7 +38,6 @@ std::string session_state_json(const AppState &state, const std::string &surface
     cells.selected_camera = state.selected_camera;
     cells.view_attached = state.view_attached;
     cells.bones = static_cast<long long>(state.bones);
-    cells.changes = state.changes;
     cells.from_project = state.from_project;
     cells.project_path = state.project_path;
     cells.profile = state.profile;

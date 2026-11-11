@@ -369,9 +369,9 @@ void StructureView::refresh(const OperatorAnswer &rows_answer, const OperatorAns
     //   形状对不上就是没有答案可读（口那一侧已经按名拒绝过），这个控件手里不留半份。
     if (rows == nullptr || state == nullptr)
         return;
-    //   手里这一份是不是此刻这一份：答案自己那一格说得出（读一次不动，会话改一次长一格），控件因此
-    //   没有第二个"该刷了"的标志；版本没换过，行与那几行文字就还是上一次写上去的那一份。
-    const bool moved = the_state_.state() == nullptr || the_state_.state()->changes != state->changes;
+    //   行模型是照哪一份编辑数据拼的，答案自己那一格说得出（它的身份没动，行与那几行文字就还是上一次写上去
+    //   的那一份），控件因此没有第二个"该刷了"的标志。
+    const bool moved = the_state_.state() == nullptr || the_state_.state()->edit_identity != state->edit_identity;
     the_rows_ = rows_answer;
     the_state_ = state_answer;
     const bool previous = updating_;

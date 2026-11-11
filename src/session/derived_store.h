@@ -48,8 +48,8 @@ struct WorldLedger {
 //   淘汰序就是可重算性序：越容易重算的越先丢。世界与快照排在最后，而"最后"在这里是"预算一格也不动它"——
 //   世界只在它的投影身份变了时由它自己的键换掉。
 //   这一份读数的版本：五类的名字与每一类装的是什么，上一版把画面与装配记成一类（"picture_and_assembly"），
-//   画面搬去宿主之后那一类只剩装配。
-constexpr long long kDerivedLedgerVersion = 2;
+//   画面搬去宿主之后那一类只剩装配；这一版多了"算过几份状态"那一格（它从状态答案搬到这里）。
+constexpr long long kDerivedLedgerVersion = 3;
 
 enum class DerivedKind : int {
     assembly = 0,
@@ -85,7 +85,8 @@ struct DerivedStore {
         AppState value;
         AppStateStamp stamp;
         bool holds = false;
-        //   这一份状态算过几次：只有真的重算一格才长，读一次不动。
+        //   这一份状态算过几次：只有真的重算一格才长，读一次不动。它说的是这一份存储算了几次，不是会话
+        //   此刻是哪一格，所以它由诊断读数回答，不进状态的答案。
         long long changes = 0;
     };
     //   一份行模型与它是按哪一份值拼出来的：编辑数据的身份、拼它的是哪一份会话（解析过的资产随会话换），

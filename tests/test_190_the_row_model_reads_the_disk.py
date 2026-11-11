@@ -300,11 +300,14 @@ class TheRowModelReadsTheDiskTest(unittest.TestCase):
         self.assertGreater(len(first), 100, "the data block is too short to be the row model: %r" % first[:120])
 
     def test_a_read_moves_the_session_not(self):
-        before = (self.account_before.get("data") or {}).get("changes")
-        after = (self.account_after.get("data") or {}).get("changes")
-        self.assertIsNotNone(before)
-        self.assertEqual(before, after,
-                         "the three reads moved the session: changes went %r -> %r" % (before, after))
+        before = self.account_before.get("data") or {}
+        after = self.account_after.get("data") or {}
+        self.assertTrue(before, "the state reading before the three reads answered nothing to compare")
+        differing = sorted(cell for cell in set(before) | set(after) if before.get(cell) != after.get(cell))
+        self.assertEqual(differing, [],
+                         "the three reads moved the session: the cell(s) %r went %r -> %r"
+                         % (differing, [before.get(cell) for cell in differing],
+                            [after.get(cell) for cell in differing]))
 
     def test_a_row_identity_selects_that_row_with_no_window_at_all(self):
         selected = entry_answer(self.port, "select_row", {"row": "bone:2"})

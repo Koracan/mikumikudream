@@ -55,8 +55,6 @@ struct AppState {
     //   同一组的形态下标（窗口那一侧的行身份读它；不进机读状态）。
     std::vector<int> selected_morph_indices;
     std::size_t bones = 0;
-    //   这一份状态是第几次算出来的：会话改一次长一格，读一次不动。手里那一份过没过期靠它判。
-    long long changes = 0;
     bool from_project = false;
     std::string project_path;
     std::string profile;
@@ -100,6 +98,14 @@ struct AppStateStamp {
     //   the evaluator's pose serial and the world's step count, the same pair the picture version is keyed on.
     long long pose_serial = 0;
     long long world_steps = 0;
+    //   The four cells of the answer whose owner is neither the edit data nor the view: the load record's end, the
+    //   tag the writer of this document left on it (the answer's from_project is read off that tag), the reference
+    //   the document spells for the model the selection stands on, and the identity of the value the history's
+    //   cursor names. Each is a fact of this session, so each says itself here instead of riding on another cell.
+    int load_end = 0;
+    std::string project_format;
+    std::string model_reference;
+    Identity history_cell;
 
     //   两个戳说的是不是同一份状态：手里那一份还有效没有，问的就是这一句。
     bool the_same_version(const AppStateStamp &other) const {
@@ -108,7 +114,9 @@ struct AppStateStamp {
                session_sequence == other.session_sequence && view == other.view && undo_depth == other.undo_depth &&
                undo_cursor == other.undo_cursor && render_device == other.render_device &&
                project_path == other.project_path && pose_serial == other.pose_serial &&
-               world_steps == other.world_steps;
+               world_steps == other.world_steps && load_end == other.load_end &&
+               project_format == other.project_format && model_reference == other.model_reference &&
+               history_cell == other.history_cell;
     }
 };
 

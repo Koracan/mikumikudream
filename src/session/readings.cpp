@@ -50,6 +50,14 @@ AppStateStamp the_state_stamp(const AppSession &session) {
     stamp.world_steps = live.world_steps();
     stamp.render_device = session.the_render_device();
     stamp.project_path = session.project_path();
+    stamp.load_end = live.meta().end_frame;
+    stamp.project_format = live.project_format();
+    //   The reference is the answer's cell for the model the selection stands on, so the key names the same model:
+    //   the selection itself is already keyed, but a document that spells its reference another way is another key
+    //   even when every edit of it is the same.
+    const CurrentModel standing = the_current_model(live);
+    stamp.model_reference = standing.present ? live.model_reference(standing.index) : std::string();
+    stamp.history_cell = live.undo_stack().history_cell_identity();
     return stamp;
 }
 

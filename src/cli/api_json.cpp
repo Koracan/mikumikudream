@@ -20,9 +20,11 @@ namespace {
 //   报它带哪个异常名、哪个状态与哪个号）；operators（每条算子报名字、一句摘要、visible、writes
 //   与参数表，每条参数报名字、required、help、values 与 type）；control_port（协议号、
 //   两条请求、答案那五格与三条限额）。随包只有一个内嵌模块，所以这里只有一块模块块。
-//   一条名字只有一种实现，所以这里没有「它属于哪一半」那一格；这一次调用写哪几份输入只由 writes 一格说
+//   一条名字只有一种来源，所以这里没有「它属于哪一半」那一格；这一次调用写哪几份输入只由 writes 一格说
 //   （一组名字：document、view 与 history 各一份，空数组就是一份都不写）。
-const char kApiJsonSchema[] = "mmdm.api/25";
+//   这个号也认机读答案的键：状态那一份不再答"算了几份"那一格（它说的是派生存储，不是会话），所以从 /25
+//   换成 /26 —— 拿旧号读新答案的人会少一格，不该让他自己猜。
+const char kApiJsonSchema[] = "mmdm.api/26";
 
 std::string quoted(const std::string &value) { return json::quote(value); }
 

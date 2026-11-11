@@ -93,7 +93,6 @@ bool DerivedStore::the_state_still_answers(const AppStateStamp &now) const {
 void DerivedStore::hold_the_state(const AppStateStamp &now, AppState snapshot) const {
     state.stamp = now;
     state.changes += 1;
-    snapshot.changes = state.changes;
     state.value = std::move(snapshot);
     state.holds = true;
 }
@@ -132,7 +131,9 @@ std::size_t bytes_of(const AppState &state) {
 }
 
 std::size_t bytes_of(const AppStateStamp &stamp) {
-    return stamp.render_device.size() + stamp.project_path.size() + 2 * sizeof(Identity);
+    //   Four identities (the save point, the edit data, the view, the history's cell) and the four strings.
+    return stamp.render_device.size() + stamp.project_path.size() + stamp.project_format.size() +
+           stamp.model_reference.size() + 4 * sizeof(Identity);
 }
 
 std::size_t bytes_of(const EditProductEvidence &evidence) { return evidence.sha256.size() + evidence.problem.size(); }
@@ -320,7 +321,7 @@ std::string DerivedStore::ledger_json() const {
            evicted + "},\"frames_held\":" + json::integer(static_cast<long long>(frames.size())) +
            ",\"records_held\":" + json::integer(static_cast<long long>(records.size())) +
            ",\"parsed_graphs_held\":" + json::integer(parsed_graphs_held) +
-           ",\"frames_asked\":" + json::integer(frames_asked) +
+           ",\"states_computed\":" + json::integer(state.changes) + ",\"frames_asked\":" + json::integer(frames_asked) +
            ",\"frames_answered\":" + json::integer(frames_answered) + ",\"frame_hit_rate\":" + json::number(hit_rate) +
            "}";
 }
@@ -334,8 +335,8 @@ std::string DerivedStore::ledger_text() const {
         evicted += (at == 0 ? "" : "/") + std::to_string(ledger.evicted[at]);
     }
     return "held " + std::to_string(ledger.held_total()) + " of " + std::to_string(budget_bytes) + " bytes (" + held +
-           "); evicted " + evicted + "; frames asked " + std::to_string(frames_asked) + " answered " +
-           std::to_string(frames_answered);
+           "); evicted " + evicted + "; states computed " + std::to_string(state.changes) + "; frames asked " +
+           std::to_string(frames_asked) + " answered " + std::to_string(frames_answered);
 }
 
 }

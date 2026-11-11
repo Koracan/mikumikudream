@@ -37,8 +37,9 @@ TMP = tmp_root.tmp_dir("t180-the-batch")
 
 #: The control port protocol number this delivery carries (the product declares it).
 DELIVERED_PROTOCOL = "mmdm.control/8"
-#: The schema number of the outward machine-readable document: the control port's block changed shape.
-DELIVERED_API_SCHEMA = "mmdm.api/25"
+#: The schema number of the outward machine-readable document: the state answer dropped the cell that counted
+#: how many times the derived store recomputed it.
+DELIVERED_API_SCHEMA = "mmdm.api/26"
 #: The retired phase cell: the hand-over and the upload-and-draw used to share one name.
 RETIRED_PHASE = "viewport_beat_present"
 

@@ -47,7 +47,9 @@ EDIT_VALUE = 1.5
 PREVIEW_REAL_TIME = "real-time"
 PREVIEW_EXPORT = "export"
 READ_PHASES = "import mmdm\nresult = mmdm.invoke_operator('phases')['data']\n"
-STATE_TAIL = "\nresult['state'] = mmdm.invoke_operator('state')['data']\n"
+#  "这一份快照是第几份"这一格住在那条诊断读数里（它说的是派生存储算了几次，不是会话的那一格）。
+STATE_TAIL = ("\nresult['state'] = mmdm.invoke_operator('state')['data']\n"
+              "result['store'] = mmdm.invoke_operator('derived_store')['data']\n")
 #: 这一条自己那两条读数臂要读的格：改前与改后逐字相同就是这几格。
 CELLS = ("has_model", "has_motion", "model_name", "model_index", "instances", "frame",
          "preview", "dirty", "changes", "undo_depth", "undo_cursor", "selected_bone",
@@ -64,6 +66,13 @@ ROW_MODEL = "".join(line + chr(10) for line in [
     "result['row_model'] = mmdm.invoke_operator('row_model')['data']",
     "result['state'] = mmdm.invoke_operator('state')['data']",
 ])
+
+
+def with_the_count(step):
+    """状态那一份答案的几格，加上那一格"算了几份"：两者的读法不变，只有它住的地方换了。"""
+    merged = dict(step["state"])
+    merged["changes"] = (step["store"] or {}).get("states_computed")
+    return merged
 
 
 def names_of(rows, kind):
@@ -162,9 +171,15 @@ class TheOneStatePerDoingCommandTest(unittest.TestCase):
         return block if isinstance(block, dict) else {}
 
     @classmethod
+    def store_of(cls, answer):
+        block = (answer.get("result") or {}).get("store")
+        return block if isinstance(block, dict) else {}
+
+    @classmethod
     def step(cls, label, code):
         answer = cls.run_script(code, label)
-        cls.steps.append({"label": label, "answer": answer, "state": cls.state_of(answer), "calls": None})
+        cls.steps.append({"label": label, "answer": answer, "state": cls.state_of(answer),
+                          "store": cls.store_of(answer), "calls": None})
         return cls.steps[-1]
 
     @classmethod
@@ -182,7 +197,7 @@ class TheOneStatePerDoingCommandTest(unittest.TestCase):
         after = calls_of(cls.phases())
         delta = {name: after[name] - before[name] for name in before}
         cls.steps.append({"label": label, "answer": answer, "state": cls.state_of(answer),
-                          "calls": delta.get(PHASE), "delta": delta})
+                          "store": cls.store_of(answer), "calls": delta.get(PHASE), "delta": delta})
         return cls.steps[-1]
 
     def step_named(self, label):
@@ -213,8 +228,8 @@ class TheOneStatePerDoingCommandTest(unittest.TestCase):
                 problems.append("%s: the read charged %s %r time(s); the value did not move after the command before"
                                 " it, so at most the cell the checkpoint lands can make it compute again (expected at"
                                 " most 1, got %r)" % (read, PHASE, step["calls"], step["calls"]))
-            was = self.step_named(write)["state"]
-            now = step["state"]
+            was = with_the_count(self.step_named(write))
+            now = with_the_count(step)
             for name in CELLS:
                 if name in history:
                     continue
@@ -235,14 +250,14 @@ class TheOneStatePerDoingCommandTest(unittest.TestCase):
     def test_the_answer_cells_come_from_the_commands_and_the_asset(self):
         """二：那几格与资产、与下的命令对得上。"""
         problems = []
-        opening = self.step_named("select the first bone")["state"]
+        opening = with_the_count(self.step_named("select the first bone"))
         #   门自己就把会话置成未存盘（装载是一步，它改的是值）：开场这一刻读的是未存盘。
         problems += cell_problems(opening, {"dirty": True, "has_model": True, "has_motion": True,
                                             "model_name": self.asset["name"], "model_index": 0, "instances": 1,
                                             "selected_bone": BONE, "selected_bone_name": self.asset["bones"][BONE],
                                             "selected_bones": [self.asset["bones"][BONE]],
                                             "selected_morphs": [], "selected_morph": ""}, "after selecting the first bone")
-        edit = self.step_named("one edit_pose command")["state"]
+        edit = with_the_count(self.step_named("one edit_pose command"))
         #   一条写编辑数据的命令的答案里，撤销史那一格读的是它自己那一步之前的那一份：那一格在它这一层作用域
         #   收尾时才落（推检查点），而答案是在命令自己那一刻画出来的。下一步读到的才是它压出来的那一格。
         problems += cell_problems(edit, {"dirty": True, "selected_bone": BONE,
@@ -250,25 +265,25 @@ class TheOneStatePerDoingCommandTest(unittest.TestCase):
                                          "undo_depth": opening["undo_depth"],
                                          "undo_cursor": opening["undo_cursor"],
                                          "changes": opening["changes"] + 1}, "the edit's answer")
-        framed = self.step_named("a set_frame command")["state"]
+        framed = with_the_count(self.step_named("a set_frame command"))
         #   两条命令之间还坐着上一条命令收尾时的那一次推检查点，它自己也换一份快照：于是这里长两格。
         problems += cell_problems(framed, {"frame": FRAME, "changes": edit["changes"] + 2},
                                   "the set_frame answer")
-        real_time = self.step_named("a set_preview command (real-time)")["state"]
+        real_time = with_the_count(self.step_named("a set_preview command (real-time)"))
         problems += cell_problems(real_time, {"preview": PREVIEW_REAL_TIME, "frame": FRAME}, "the real-time answer")
-        exported = self.step_named("a set_preview command (export)")["state"]
+        exported = with_the_count(self.step_named("a set_preview command (export)"))
         problems += cell_problems(exported, {"preview": PREVIEW_EXPORT, "frame": FRAME}, "the export answer")
-        undone = self.step_named("an undo command")["state"]
+        undone = with_the_count(self.step_named("an undo command"))
         problems += cell_problems(undone, {"undo_depth": framed["undo_depth"],
                                            "undo_cursor": framed["undo_cursor"] - 1}, "the undo answer")
-        morph = self.step_named("a morph row")["state"]
+        morph = with_the_count(self.step_named("a morph row"))
         problems += cell_problems(morph, {"selected_morphs": [self.asset["morphs"][MORPH_ROW]],
                                           "selected_morph": self.asset["morphs"][MORPH_ROW],
                                           "changes": undone["changes"] + 1}, "the morph row's answer")
-        saved = self.step_named("a save_project command")["state"]
+        saved = with_the_count(self.step_named("a save_project command"))
         problems += cell_problems(saved, {"dirty": False, "changes": morph["changes"] + 1},
                                   "the save answer")
-        read = self.step_named("a state read after the save")["state"]
+        read = with_the_count(self.step_named("a state read after the save"))
         problems += cell_problems(read, {"dirty": False, "changes": saved["changes"],
                                          "selected_morph": self.asset["morphs"][MORPH_ROW]}, "the read after the save")
         self.assertEqual(problems, [], "\n".join(problems))

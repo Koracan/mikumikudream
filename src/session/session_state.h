@@ -64,7 +64,6 @@ enum class SessionCell {
     //   手里那张画面是按哪一台相机装的（与装配自己那一行报的是同一个摘要）。
     UploadCameraMatrixSha256,
     Bones,
-    Changes,
     FromProject,
     ProjectPath,
     Profile,
@@ -167,8 +166,6 @@ struct SessionStateCells {
     bool selected_camera = false;
     bool view_attached = false;
     long long bones = 0;
-    //   这一份状态算过几次：改一次长一格、读一次不动，读者靠它认出手里那一份过期了没有。
-    long long changes = 0;
     bool from_project = false;
     std::string project_path;
     std::string profile;

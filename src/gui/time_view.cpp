@@ -532,8 +532,8 @@ void TimeView::retranslate() {
     refresh_labels();
 }
 
-void TimeView::attach_session(const session::RowModel &rows, long long rows_version, int start_frame, int end_frame,
-                              int timeline_end, int initial_frame, long long generation, int model) {
+void TimeView::attach_session(const session::RowModel &rows, const std::string &rows_source, int start_frame,
+                              int end_frame, int timeline_end, int initial_frame, long long generation, int model) {
     const bool another_session = attached_generation_ != generation;
     attached_generation_ = generation;
     load_end_frame_ = end_frame;
@@ -549,7 +549,7 @@ void TimeView::attach_session(const session::RowModel &rows, long long rows_vers
         sync_filter_buttons();
     }
     frame_ = clamp_int(initial_frame, start_, end_);
-    set_rows(rows, rows_version, model, true);
+    set_rows(rows, rows_source, model, true);
     show_frame(frame_);
     sync_view();
     refresh_labels();
@@ -589,7 +589,7 @@ void TimeView::refresh(const session::AppState &state, const session::RowModel &
     selected_rows_ = selection_;
     if (selected_rows_.empty() && state.has_model)
         selected_rows_.push_back(row_identity_text(session::RowKind::Model, 0, std::string(), the_model));
-    set_rows(rows, state.changes, the_model, selected_rows_ != previous_rows);
+    set_rows(rows, state.edit_identity, the_model, selected_rows_ != previous_rows);
     sync_view();
     refresh_labels();
 }
@@ -741,13 +741,13 @@ TimeView::FrameSubmission TimeView::submit_frame_text(const QString &text) {
 
 QString TimeView::frame_text() const { return frame_edit_ == nullptr ? QString() : frame_edit_->text(); }
 
-void TimeView::set_rows(const session::RowModel &rows, long long version, int model, bool selection_moved) {
-    //   版号没动就不把行再抄一遍：这一格与格子那一侧的 rows_revision_ 是同一个"换了一份"。
-    const bool source_moved = version != rows_version_ || model != rows_model_;
+void TimeView::set_rows(const session::RowModel &rows, const std::string &source, int model, bool selection_moved) {
+    //   编辑数据的身份没动就不把行再抄一遍：这一格与格子那一侧的 rows_revision_ 是同一个"换了一份"。
+    const bool source_moved = source != rows_source_ || model != rows_model_;
     if (source_moved) {
         rows_ = rows.rows;
         rows_model_ = model;
-        rows_version_ = version;
+        rows_source_ = source;
         ++rows_revision_;
     }
     if (source_moved || selection_moved)

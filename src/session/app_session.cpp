@@ -60,7 +60,6 @@ std::string describe_state(const AppState &state) {
     text += " selected_name=" + quote(state.selected_bone_name);
     text += " selected_camera=" + yes_no(state.selected_camera);
     text += " bones=" + std::to_string(state.bones);
-    text += " changes=" + std::to_string(state.changes);
     //   没有当前模型时这三格读 "-"：0 不冒充"没有"。
     text += " model=" + (state.current_model.present ? quote(state.model_name) : std::string("-"));
     text +=
