@@ -16,7 +16,7 @@
 #include "session/content_digest.h"
 #include "bake/engine.h"
 #include "core/progress.h"
-#include "core/operator_call.h"
+#include "core/__TO_REMOVE_operator_call.h"
 #include "report/digest.h"
 
 #include <cctype>

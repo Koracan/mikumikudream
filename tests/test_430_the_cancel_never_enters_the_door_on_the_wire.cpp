@@ -20,7 +20,6 @@
 #include "control/control_port_declaration.h"
 #include "control/host_session_lender.h"
 #include "core/stop_request.h"
-#include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "registration/registration.h"
 #include "session/app_session.h"

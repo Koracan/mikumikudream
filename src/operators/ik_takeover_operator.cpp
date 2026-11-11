@@ -5,7 +5,6 @@
 #include "eval/ik_takeover.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
-#include "operators/interaction_context.h"
 #include "operators/registry.h"
 
 #include <cstdio>

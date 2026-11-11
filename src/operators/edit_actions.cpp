@@ -7,7 +7,6 @@
 #include "io/json_writer.h"
 #include "operators/camera_edit.h"
 #include "operators/camera_key_edit.h"
-#include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "report/digest.h"
 #include "session/edit_seam.h"

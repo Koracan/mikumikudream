@@ -24,7 +24,6 @@
 
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
-#include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "operators/the_readings.h"
 #include "session/app_session.h"

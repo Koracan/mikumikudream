@@ -1,9 +1,10 @@
 #include "fixtures/fixtures_operator.h"
 
+#include "core/__TO_REMOVE_operator_call.h"
 #include "core/app_paths.h"
 #include "core/log_line.h"
 #include "fixtures/dsl/spec_write.h"
-#include "operators/interaction_context.h"
+#include "operators/operator_call.h"
 
 #include <string>
 

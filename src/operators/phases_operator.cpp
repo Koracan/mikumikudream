@@ -1,5 +1,4 @@
 #include "core/log_line.h"
-#include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "session/phase_ledger.h"
 

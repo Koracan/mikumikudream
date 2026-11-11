@@ -12,7 +12,6 @@
 #include <vector>
 
 #include "io/json_writer.h"
-#include "operators/interaction_context.h"
 #include "operators/registry.h"
 
 #include <Python.h>

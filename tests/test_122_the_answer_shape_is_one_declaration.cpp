@@ -2,7 +2,6 @@
 #include "cli/embedded_python.h"
 #include "core/log_line.h"
 #include "no_session_lender.h"
-#include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "registration/registration.h"
 

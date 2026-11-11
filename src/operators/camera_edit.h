@@ -2,7 +2,6 @@
 
 #include "core/model_asset.h"
 #include "eval/motion_edit.h"
-#include "operators/interaction_context.h"
 #include "operators/registry.h"
 
 #include <string>

@@ -1,8 +1,9 @@
 #include "operators/reading_operators.h"
 #include "core/log_line.h"
 
+#include "core/__TO_REMOVE_operator_call.h"
 #include "io/json_writer.h"
-#include "operators/interaction_context.h"
+#include "operators/operator_call.h"
 #include "session/app_session.h"
 #include "session/gizmo.h"
 #include "session/reading_json.h"

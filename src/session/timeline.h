@@ -11,7 +11,7 @@
 #include "core/gesture_override.h"
 #include "eval/ik_apply.h"
 #include "eval/skeleton_evaluator.h"
-#include "core/operator_call.h"
+#include "core/__TO_REMOVE_operator_call.h"
 #include "session/asset_cache.h"
 #include "session/edit_seam.h"
 #include "session/scene_camera.h"

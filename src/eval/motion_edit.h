@@ -2,9 +2,10 @@
 
 #pragma once
 
+#include "core/__TO_REMOVE_operator_call.h"
 #include "core/model_asset.h"
 #include "eval/ik_takeover.h"
-#include "operators/interaction_context.h"
+#include "operators/operator_call.h"
 
 #include <string>
 #include <utility>

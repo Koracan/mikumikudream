@@ -17,7 +17,7 @@
 #include "io/nanoem_support.h"
 #include "session/content_digest.h"
 #include "core/progress.h"
-#include "core/operator_call.h"
+#include "core/__TO_REMOVE_operator_call.h"
 #include "operators/operator_call.h"
 #include "report/digest.h"
 

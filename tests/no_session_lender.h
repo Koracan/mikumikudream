@@ -4,7 +4,6 @@
 #include <vector>
 
 #include "cli/embedded_python.h"
-#include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "session/app_session.h"
 

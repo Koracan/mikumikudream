@@ -6,7 +6,6 @@
 #include "eval/motion_edit.h"
 #include "operators/content_digest_operator.h"
 #include "operators/edit_actions.h"
-#include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "operators/the_readings.h"
 #include "core/editor_camera.h"

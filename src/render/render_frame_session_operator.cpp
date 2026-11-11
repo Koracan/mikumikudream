@@ -4,7 +4,6 @@
 //   也不收帧号 / 起始帧 / 预览态 / 尺寸。
 #include "core/log_line.h"
 #include "io/json_writer.h"
-#include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "render/frame_image.h"
 #include "render/render_frame_declaration.h"

@@ -24,7 +24,6 @@
 #include <vector>
 
 #include "io/json_writer.h"
-#include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "session/app_session.h" // AppOutcome：算子答案搬的那一份
 

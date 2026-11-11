@@ -1,7 +1,7 @@
 #pragma once
 
 #include "session/digest_sources.h"
-#include "core/operator_call.h"
+#include "core/__TO_REMOVE_operator_call.h"
 
 #include <string>
 

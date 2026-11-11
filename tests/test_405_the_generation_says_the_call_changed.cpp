@@ -3,7 +3,6 @@
 // 这一支器械拿产品自己的会话（窗口驱动的那一个 class）与算子调用口，把「一次调用前后代次差多少」自报成两行：
 // 一次只读的调用（代次不该动）与一次换掉项目层的调用（代次该动）。两个数都取自产品自己：
 // 一层是口在调用两头读到的那个号，另一层是器械在调用前后直接问会话拿到的号。
-#include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "registration/registration.h"
 #include "session/app_session.h"

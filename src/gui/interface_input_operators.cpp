@@ -27,7 +27,6 @@
 
 #include "core/switch.h"
 #include "io/json_writer.h"
-#include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "eval/pose_components.h"
 #include "session/app_session.h"

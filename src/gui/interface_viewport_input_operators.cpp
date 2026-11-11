@@ -8,7 +8,6 @@
 #include "gui/shell.h"
 #include "gui/viewport.h"
 #include "io/json_writer.h"
-#include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "session/app_session.h"
 #include "core/editor_camera.h"

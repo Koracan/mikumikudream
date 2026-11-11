@@ -7,7 +7,6 @@
 #include "core/switch.h"
 #include "core/log_line.h"
 #include "io/json_writer.h"
-#include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "session/app_session.h"
 

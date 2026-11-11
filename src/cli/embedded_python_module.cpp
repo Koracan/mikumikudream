@@ -5,7 +5,6 @@
 #include <vector>
 
 #include "core/switch.h"
-#include "operators/interaction_context.h"
 #include "operators/registry.h"
 
 #include <Python.h>

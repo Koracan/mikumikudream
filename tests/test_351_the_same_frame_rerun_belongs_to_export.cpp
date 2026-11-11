@@ -3,8 +3,8 @@
 // 这一支器械驱动产品自己的会话（窗口驱动的那一个 class）：以某一条预览开会话、读一帧、走一拍让世界站在
 // 游标上，然后在同一帧上编辑一根宿主骨，再读一次这一帧，报出这一次世界重建的理由与 rewinds 涨了几格。
 // 对照段是同一份脚本去掉那一笔编辑。
+#include "core/__TO_REMOVE_operator_call.h"
 #include "eval/motion_edit.h"
-#include "operators/interaction_context.h"
 #include "session/app_session.h"
 #include "session/session_state.h"
 #include "session/timeline.h"

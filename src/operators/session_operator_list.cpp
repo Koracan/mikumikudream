@@ -5,7 +5,8 @@
 #include <utility>
 #include <variant>
 
-#include "operators/interaction_context.h"
+#include "core/__TO_REMOVE_operator_call.h"
+#include "operators/operator_call.h"
 #include "session/app_session.h"
 #include "operators/reading_operators.h"
 #include "operators/session_decls.h"

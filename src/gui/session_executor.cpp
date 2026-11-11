@@ -24,8 +24,9 @@
 #include <string>
 #include <vector>
 
+#include "core/__TO_REMOVE_operator_call.h"
 #include "io/json_writer.h"
-#include "operators/interaction_context.h"
+#include "operators/operator_call.h"
 #include "runtime/data_dirs.h"
 #include "session/session_state.h"
 #include "session/readings.h"
