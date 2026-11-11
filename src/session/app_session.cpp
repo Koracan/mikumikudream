@@ -1,4 +1,5 @@
 #include "session/app_session.h"
+#include "session/readings.h"
 #include "core/env.h"
 
 #include "core/file_ops.h"
@@ -548,18 +549,8 @@ AppOutcome AppSession::begin(const char *command, const std::string &action) con
     return outcome;
 }
 
-CurrentModel AppSession::current_model() const {
-    //   整个会话里"现在没有当前模型"只在这里说：那个下标上没有模型就是 present=false
-    //   （0 份模型的会话正是它：拾取会话在，而它站在一个空的下标上）。
-    const std::size_t index = gizmo().model_index();
-    CurrentModel cell;
-    cell.present = index < timeline_session().models();
-    cell.index = index;
-    return cell;
-}
-
 std::size_t AppSession::the_standing_model_or_none() const {
-    const CurrentModel standing = current_model();
+    const CurrentModel standing = the_current_model(timeline_session());
     return standing.present ? standing.index : timeline_session().models();
 }
 
@@ -582,126 +573,9 @@ bool AppSession::the_model_this_call_names(const ModelAddress &address, const ch
     return false;
 }
 
-std::string AppSession::current_model_reference() const {
-    const CurrentModel standing = current_model();
-    if (!standing.present)
-        return std::string();
-    return timeline_session().model_reference(standing.index);
-}
-
-std::string AppSession::source_of_the_current_model() const {
-    const CurrentModel standing = current_model();
-    if (!standing.present || standing.index >= timeline_session().models())
-        return std::string();
-    return timeline_session().edit().model_at(standing.index)->record().source_path();
-}
-
-namespace {}
-AppStateStamp AppSession::the_state_stamp() const {
-    AppStateStamp stamp;
-    stamp.session_generation = session_generation();
-    stamp.save_point = the_project_->save_point();
-    const TimelineSession &live = timeline_session();
-    stamp.models = live.models();
-    stamp.edit_version = live.edit().identity();
-    stamp.session_sequence = live.session_sequence();
-    stamp.view = live.view().identity();
-
-    stamp.undo_depth = live.undo_depth();
-    stamp.undo_cursor = live.undo_cursor();
-    stamp.pose_serial = live.evaluator().pose_serial();
-    stamp.world_steps = live.world_steps();
-    stamp.render_device = the_render_device();
-    stamp.project_path = project_path();
-    return stamp;
-}
-
-AppState AppSession::state() const {
-    const AppStateStamp now = the_state_stamp();
-    if (derived_.the_state_still_answers(now))
-        return derived_.the_held_state();
-    {
-        PhaseTimer timer(Phase::State);
-        derived_.hold_the_state(now, make_the_state());
-    }
-    return derived_.the_held_state();
-}
-
-AppState AppSession::make_the_state() const {
-    AppState state;
-    state.selected_bone = selected_bone_index();
-    state.selected_bone_name = selected_bone_name();
-    state.selected_bones = selected_bone_names();
-    state.selected_bone_indices = selected_bone_indices();
-    state.selected_morph_indices = selected_morph_indices();
-    state.selected_morphs = the_morph_names_of(state.selected_morph_indices);
-    state.selected_morph = state.selected_morphs.empty() ? std::string() : state.selected_morphs.back();
-    state.selected_controller = gizmo().selection().controller;
-    state.selected_camera = gizmo().selection().on_the_scene_camera;
-    state.view_attached = view_attached();
-    state.preview = timeline_session().view().preview();
-    state.current_model = current_model();
-    //   它与"装载过什么"无关：一份 0 份模型的会话照样答它。
-    state.render_device = the_render_device();
-
-    const TimelineRun &meta = timeline_session().meta();
-    const EditData &edit = timeline_session().edit();
-    state.instances = edit.models();
-    state.from_project = timeline_session().from_project();
-    state.project_path = project_path();
-    //   顺序与"这第几份是谁"读的是会话的同一处：模型的向量只有一处，身份那一格只有一种拼法。
-    state.model_order = timeline_session().model_order();
-    //   有模型没有 / 有动作没有 / 模型路径 / 动作路径 / 模型名这五格说的是当前那一份模型：它们读的是
-    //   实例自己身上的来源与动作，会话不替任何一份说话，所以换一份当前模型它们就跟着换。
-    const CurrentModel &standing = state.current_model;
-    state.has_model = standing.present;
-    if (standing.present) {
-        const ModelValue *held_model = edit.model_at(standing.index);
-        const ModelAsset *held_asset = timeline_session().asset_of(standing.index);
-        state.has_motion = !held_model->record().motion_source().empty() || !held_model->motion().empty();
-        state.model_path = held_model->record().source_path();
-        state.motion_path = held_model->record().motion_source();
-        state.model_name = held_asset->name;
-        state.model_identity = timeline_session().model_identity_cell(standing.index);
-        state.model_reference = timeline_session().model_reference(standing.index);
-        state.bones = held_asset->skeleton.bones.size();
-    }
-    state.start_frame = meta.start_frame;
-    state.end_frame = static_cast<int>(timeline_session().timeline_end());
-    state.load_end_frame = meta.end_frame;
-    state.frame = timeline_session().display_frame();
-    //   游标问的那一帧与它站着的那一帧：范围缩小时这两格不同，读到它们的人看得见"夹过"。
-    state.cursor = timeline_session().view().cursor();
-
-    state.gesture_bones = candidate_bone_names();
-    state.candidate_poses = static_cast<int>(state.gesture_bones.size());
-    state.gesture_morphs = candidate_morph_names();
-    state.candidate_morphs = static_cast<int>(state.gesture_morphs.size());
-    state.undo_depth = timeline_session().undo_depth();
-    state.undo_cursor = timeline_session().undo_cursor();
-    state.edit_identity = timeline_session().edit_identity().hex();
-    state.history_cell_identity = timeline_session().undo_stack().history_cell_identity().hex();
-    state.profile = meta.profile;
-    state.profile_origin = meta.profile_origin;
-    state.substeps = meta.substeps;
-    state.step_seconds = meta.step_seconds;
-    state.gravity = edit.project().gravity();
-    state.physics = meta.physics_advanced;
-    //   这一帧世界做了什么与它的姿态水印：没有这一帧时两格都是"没有"（空串与假），不拿上一帧的顶。
-    if (state.frame >= 0) {
-        const TimelineFrameState reached = timeline_session().frame_state(static_cast<FrameIndex>(state.frame));
-        if (reached.present) {
-            state.physics_advanced = reached.physics_advanced;
-            state.pose_sha256 = reached.pose_sha256;
-        }
-    }
-    state.dirty = timeline_session().edit().identity() != the_project_->save_point();
-    return state;
-}
-
 std::vector<std::string> AppSession::candidate_bone_names() const {
     std::vector<std::string> names;
-    const CurrentModel standing = current_model();
+    const CurrentModel standing = the_current_model(timeline_session());
     if (!standing.present)
         return names;
     const EditData &edit = timeline_session().edit();
@@ -721,7 +595,7 @@ std::vector<std::string> AppSession::candidate_bone_names() const {
 
 std::vector<std::string> AppSession::candidate_morph_names() const {
     std::vector<std::string> names;
-    const CurrentModel standing = current_model();
+    const CurrentModel standing = the_current_model(timeline_session());
     if (!standing.present)
         return names;
     const GestureOverride &candidate = timeline_session().gesture_override();
@@ -736,8 +610,6 @@ std::vector<std::string> AppSession::candidate_morph_names() const {
 
 std::string state_text_of(const AppState &state) { return describe_state(state); }
 
-std::string AppSession::state_text() const { return state_text_of(state()); }
-
 session::CheckpointOutcome AppSession::push_the_checkpoint(const std::string &label) {
     //  这一条不写会话的任何一格读数：它是这一层作用域收尾时说的一句话，不该盖掉用户上一条命令的判词。
     return timeline_session().push_the_checkpoint(label.empty() ? std::string("checkpoint") : label);
@@ -745,7 +617,7 @@ session::CheckpointOutcome AppSession::push_the_checkpoint(const std::string &la
 
 AppOutcome AppSession::finish(AppOutcome outcome) {
     //  一条命令的答案在这里画出来。
-    outcome.state = state();
+    outcome.state = the_state(*this);
     outcome.log_line = std::string(outcome.ok ? "[OK]" : "[FAIL]") + " " + outcome.command + ": " + outcome.message +
                        " | " + describe_state(outcome.state);
     carried_.generation += 1;
@@ -792,7 +664,7 @@ AppOutcome AppSession::note_help_usage(const std::string &action) {
 }
 
 std::string AppSession::physics_state_text() {
-    const AppState now = state();
+    const AppState now = the_state(*this);
     const AppPhysics physical = physics();
     return "physics preview: profile='" + now.profile + "' (source " + now.profile_origin +
            ") physics=" + std::string(now.physics ? "on" : "off") + " substeps=" + std::to_string(now.substeps) +

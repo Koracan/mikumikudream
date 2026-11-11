@@ -4,8 +4,9 @@
 
 一把键是这一次调用面对的两份输入：编辑数据（答案里那一格 edit_identity）与视图（frame、start_frame、
 preview）。这一条从算子调用口进（无窗口宿主上的脚本与算子），只看两样东西：答案里的值（digest 的
-edit_data 与 viewport_batch 两个摘要、row_model 整份行表）与盘上的字节（dump_bones 写下那份姿态、
-render_frame 写下那张图）。相位计数、命中率、重建次数一格都不读：算两次与算零次在这里一样绿。
+edit_data 与 viewport_batch 两个摘要、row_model 整份行表、state 那几格由这把键决定的读数）与盘上的
+字节（dump_bones 写下那份姿态、render_frame 写下那张图）。相位计数、命中率、重建次数一格都不读：
+算两次与算零次在这里一样绿。
 
 同一把键分五路问（一共七份读数），五路都在同一组：
 
@@ -57,9 +58,20 @@ FRAME = 12
 #   样机的骨架是 全ての親 / 支点 / 棒 / 先端：先端上没有刚体，写它的键才真会挪动这一帧的姿态。
 TIP = u"\u5148\u7aef"
 KEY_CELLS = ("edit_identity", "frame", "start_frame", "preview")
-VALUE_CELLS = ("edit_data", "batch", "rows", "bones", "picture")
+VALUE_CELLS = ("edit_data", "batch", "rows", "state", "bones", "picture")
+#  状态那几格里由这把键决定的那些：has_model / 当前模型 / 顺序 / 游标 / 选择 / 档位 / 预览 / 候选。
+#  不在这张表里的（changes、dirty、undo_depth、undo_cursor、history_cell_identity、from_project、
+#  project_path、model_reference、load_end、render_device、surface）不是这把键的函数：它们说的是这一份
+#  会话自己的历时与来路（model_reference 是工程文件写下的那一段引用，命令建出来那一份写的是绝对来源；
+#  load_end 是这一次是怎么开出来的那一份装载记录），本判据开篇就写明不判它们。
+STATE_CELLS = ("has_model", "has_motion", "model_path", "motion_path", "model_name", "frame", "cursor",
+               "start_frame", "end_frame", "selected_bone", "selected_bone_name", "model_index",
+               "model_identity", "instances", "model_order", "selected_bones",
+               "selected_morphs", "selected_morph", "selected_camera", "view_attached", "bones", "profile",
+               "profile_origin", "substeps", "step_seconds", "gravity", "physics", "preview",
+               "gesture_bones", "candidate_poses", "gesture_morphs", "candidate_morphs")
 #   那把键自己的摘要换了是重言式：中间那把键必须至少挪动一项派生量，交旧值才看得见。
-DERIVED_CELLS = ("batch", "rows", "bones", "picture")
+DERIVED_CELLS = ("batch", "rows", "state", "bones", "picture")
 HELD_KINDS = ("assembly", "row_model_and_digests", "frames_and_records", "parsed_graphs")
 ONE_CALL = "one call, twice"
 SECOND_SCRIPT = "a second script"
@@ -97,6 +109,8 @@ def ask(tag):
     doc["values"]["batch"] = call("digest", scope="viewport_batch", frame=None, start_frame=None,
                                   preview=None)["data"]["digest_value"]
     doc["values"]["rows"] = call("row_model")["data"]
+    reading = call("state")["data"]
+    doc["values"]["state"] = {cell: reading.get(cell) for cell in __STATE_CELLS__}
     call("dump_bones", output=__OUT__ % ("bones-" + tag))
     call("render_frame", output=__OUT__ % ("picture-" + tag), device="cpu")
     doc["values"]["bones"] = sha256_of(__OUT__ % ("bones-" + tag))
@@ -150,7 +164,7 @@ result = {"readings": [ask("instance")]}
 
 
 def the_script(text, tag):
-    return (PREAMBLE.replace("__KEY_CELLS__", repr(KEY_CELLS))
+    return (PREAMBLE.replace("__KEY_CELLS__", repr(KEY_CELLS)).replace("__STATE_CELLS__", repr(STATE_CELLS))
             .replace("__OUT__", repr(os.path.join(TMP, tag + "-%s.jsonl")))
             + text.replace("__MODEL__", repr(MODEL)).replace("__MOTION__", repr(MOTION))
                   .replace("__FRAME__", str(FRAME)).replace("__TIP__", repr(TIP))
@@ -238,16 +252,26 @@ def key_problems(label, arm, got, want):
     return problems
 
 
+def the_cells_that_differ(got, want):
+    """两份读数里不一样的那几格：值是一份表时点名到格，否则点这一份值本身。"""
+    if not isinstance(got, dict) or not isinstance(want, dict):
+        return ""
+    cells = sorted(set(got) | set(want))
+    named = ["%s=%r != %r" % (cell, got.get(cell), want.get(cell)) for cell in cells if got.get(cell) != want.get(cell)]
+    return " (the cell(s): " + ", ".join(named) + ")" if named else ""
+
+
 def value_problems(label, arm, got, want):
     problems = []
     for name in VALUE_CELLS:
         if bytes_of(got.get(name)) != bytes_of(want.get(name)):
             problems.append("%r: %s answered %s=%s where the same key answered %s: one key gave two different"
-                            " values (a digest of what each names: %s vs %s)"
+                            " values (a digest of what each names: %s vs %s)%s"
                             % (label, arm, name, short(got.get(name)) if isinstance(got.get(name), (dict, list))
                                else repr(got.get(name))[:80], short(want.get(name))
                                if isinstance(want.get(name), (dict, list)) else repr(want.get(name))[:80],
-                               short(got.get(name)), short(want.get(name))))
+                               short(got.get(name)), short(want.get(name)),
+                               the_cells_that_differ(got.get(name), want.get(name))))
     return problems
 
 
@@ -340,6 +364,14 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
         self.assertTrue(problems, "the same key answering one more byte than itself was accepted as the same bytes")
         self.assertIn("rows", " ".join(problems))
         print("[T426] a value with one more byte: %s" % problems[0][:260])
+        #  同一个反证落在 state 那一份上：这台判据同样看见它、并且点名 state 与那一格。
+        readings[1]["doc"]["values"]["rows"] = json.loads(json.dumps(self.arm["readings"][1]["doc"]["values"]["rows"]))
+        readings[1]["doc"]["values"]["state"]["model_name"] = readings[1]["doc"]["values"]["state"]["model_name"] + " "
+        problems = group_problems(readings)
+        self.assertTrue(problems, "the same key answering one more byte of its state reading was accepted")
+        self.assertIn("state", " ".join(problems))
+        self.assertIn("model_name", " ".join(problems))
+        print("[T426] the state reading with one more byte: %s" % problems[0][:260])
 
     def test_a_key_cell_that_differs_is_red(self):
         readings = [dict(one) for one in self.arm["readings"]]

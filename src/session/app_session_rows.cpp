@@ -1,5 +1,6 @@
 #include "session/app_session.h"
 
+#include "session/readings.h"
 #include "session/row_model.h"
 #include "session/timeline.h"
 
@@ -8,26 +9,6 @@
 
 namespace mmdm {
 namespace session {
-
-const DerivedStore::RowModelSlot *AppSession::the_row_model_slot() const {
-    DerivedStore::RowModelSlot &slot = derived_.row_model;
-    const Identity edit_version = timeline_session().edit().identity();
-    //   拼它的是这份编辑数据与这一份会话解析过的资产：两格都还在原处，这一份行模型才算答案。
-    if (slot.holds && slot.edit_version == edit_version && slot.session == timeline_session().session_sequence())
-        return &slot;
-    slot.rows = build_row_model(timeline_session().edit(), timeline_session().assets());
-    slot.holds = true;
-    slot.edit_version = edit_version;
-    slot.session = timeline_session().session_sequence();
-    slot.cursor += 1;
-    return &slot;
-}
-
-const RowModel &AppSession::the_row_model() const {
-    static const RowModel kNoRows;
-    const DerivedStore::RowModelSlot *slot = the_row_model_slot();
-    return slot == nullptr ? kNoRows : slot->rows;
-}
 
 AppOutcome AppSession::select_row(GizmoGesture &gesture, const std::string &row, SelectMode mode,
                                   const std::string &action) {
@@ -38,7 +19,7 @@ AppOutcome AppSession::select_row(GizmoGesture &gesture, const std::string &row,
                                 "); nothing was done");
     }
     const std::string asked = identity.text();
-    const RowModel &model = the_row_model();
+    const RowModel &model = the_row_model(*this);
     const Row *found = find_row(model, identity);
     if (found == nullptr) {
         return note_refusal("select_row", action,
@@ -49,7 +30,7 @@ AppOutcome AppSession::select_row(GizmoGesture &gesture, const std::string &row,
                                 " bones and morphs under those groups); nothing was done");
     }
     const RowKind kind = found->identity.kind;
-    const CurrentModel standing = current_model();
+    const CurrentModel standing = the_current_model(timeline_session());
     const bool a_model_object =
         kind == RowKind::Bone || kind == RowKind::Ik || kind == RowKind::Morph || kind == RowKind::Controller;
     const int row_model = found->identity.model;
@@ -79,7 +60,7 @@ AppOutcome AppSession::select_row(GizmoGesture &gesture, const std::string &row,
                                 " the selection is unchanged; nothing was done");
     case RowKind::Morph: {
         gizmo().select_morph(found->name, mode);
-        const AppState now = state();
+        const AppState now = the_state(*this);
         AppOutcome outcome = begin("select_row", action);
         outcome.ok = true;
         outcome.status = "ok";
@@ -105,7 +86,7 @@ AppOutcome AppSession::select_row(GizmoGesture &gesture, const std::string &row,
     case RowKind::Camera: {
         //   镜头那一行选中的是场景相机自己：它不在骨架里、也没有骨下标，所以骨、控制器与形态那三组都清空。
         gizmo().select_camera(mode);
-        const AppState now = state();
+        const AppState now = the_state(*this);
         AppOutcome outcome = begin("select_row", action);
         outcome.ok = true;
         outcome.status = "ok";

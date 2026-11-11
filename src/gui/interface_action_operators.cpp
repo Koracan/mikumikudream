@@ -18,6 +18,7 @@
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "session/app_session.h"
+#include "session/readings.h"
 
 namespace mmdm {
 namespace gui {
@@ -83,8 +84,8 @@ OperatorResult run_the_play(MainWindow &window, session::AppSession &session, co
     for (int tick = 0; tick < ticks; ++tick)
         the_playback_walks_a_beat(session, *time_view);
     session.note_the_playback(false);
-    session::AppOutcome outcome = session.note_playback(ticks, from, time_view->frame(), session.state().frame);
-    const int session_frame = session.state().frame;
+    const int session_frame = session::the_state(session).frame;
+    session::AppOutcome outcome = session.note_playback(ticks, from, time_view->frame(), session_frame);
     const bool cursor_is_the_session_frame = outcome.playback_widget_matches_session;
     const std::string landed = outcome.command;
     OperatorResult answer = the_answer_of_the_inner_command(window.land_the_inner_answer(std::move(outcome)), name);

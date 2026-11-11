@@ -1,4 +1,5 @@
 #include "session/app_session.h"
+#include "session/readings.h"
 #include "core/env.h"
 
 #include "core/file_ops.h"
@@ -63,7 +64,7 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
         outcome.message = error;
         return finish(std::move(outcome));
     }
-    const AppState now = state();
+    const AppState now = the_state(*this);
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = "opened the session from the given parameters: " +
@@ -262,7 +263,7 @@ AppOutcome AppSession::do_add_model(const std::string &resolved, const std::stri
     for (const LoadWarning &warning : timeline_session().asset_of(index)->warnings)
         outcome.notes.push_back("[WARN] " + warning.code + ": " + warning.message);
     gizmo().stand_on_the_model(index);
-    const AppState now = state();
+    const AppState now = the_state(*this);
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message =
@@ -305,7 +306,10 @@ AppOutcome AppSession::move_model(const ModelAddress &identity, long long to, co
     }
     timeline_session().clear_gesture_override();
     const std::vector<std::string> order_before = timeline_session().model_order();
-    const int standing_identity = identity_of_the_current_model();
+    const CurrentModel standing_now = the_current_model(timeline_session());
+    const int standing_identity = (!standing_now.present || standing_now.index >= timeline_session().models())
+                                      ? 0
+                                      : timeline_session().edit().model_at(standing_now.index)->model_identity();
     std::string problem;
     bool moved = false;
     {
@@ -336,14 +340,6 @@ AppOutcome AppSession::move_model(const ModelAddress &identity, long long to, co
     return finish(std::move(outcome));
 }
 
-int AppSession::identity_of_the_current_model() const {
-    const CurrentModel standing = current_model();
-    const EditData &edit = timeline_session().edit();
-    if (!standing.present || standing.index >= edit.models())
-        return 0;
-    return edit.model_at(standing.index)->model_identity();
-}
-
 std::size_t AppSession::follow_the_current_model_identity(int identity, std::size_t fallback) {
     const std::size_t found =
         identity == 0 ? timeline_session().models() : timeline_session().index_of_the_model(identity);
@@ -372,7 +368,7 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
     outcome.notes = dialog_notes(origin);
     outcome.file_source = origin.source;
     outcome.file_from_queue = origin.from_queue;
-    const CurrentModel standing = current_model();
+    const CurrentModel standing = the_current_model(timeline_session());
     if (!standing.present) {
         outcome.status = "refused";
         outcome.message = "opening motion " + quote(resolved) +
@@ -394,7 +390,7 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
     }
     //   装动作换了一份模型的键：窗口那一侧靠这一格认出"我挂的那一份该重读了"（与从前重开会话同形）。
     the_project_->note_the_generation_moved();
-    const AppState now = state();
+    const AppState now = the_state(*this);
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message =
@@ -425,7 +421,7 @@ AppOutcome AppSession::do_open_camera(const std::string &resolved, const std::st
         return finish(std::move(outcome));
     }
     the_project_->note_the_generation_moved();
-    const AppState now = state();
+    const AppState now = the_state(*this);
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message =
@@ -460,7 +456,7 @@ FileDialogResult AppSession::ask_the_user_for_a_path(FileDialogKind kind) {
     if (kind == FileDialogKind::SaveProject)
         request.suggested = suggested_project_name();
     if (kind == FileDialogKind::ExportBakedVmd)
-        request.suggested = suggested_export_name(current_model().index);
+        request.suggested = suggested_export_name(the_current_model(timeline_session()).index);
     return ask_for_a_path(request);
 }
 
@@ -500,7 +496,7 @@ AppOutcome AppSession::open_project(const std::string &path, const std::string &
                           " (the project that was open is kept as it was: not one of its cells was touched)";
         return finish(std::move(outcome));
     }
-    const AppState now = state();
+    const AppState now = the_state(*this);
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message =
@@ -537,7 +533,7 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
     outcome.file_source = origin.source;
     outcome.file_from_queue = origin.from_queue;
     ProjectEvidence evidence;
-    if (!timeline_session().save_project(resolved, current_model().index, &evidence)) {
+    if (!timeline_session().save_project(resolved, the_current_model(timeline_session()).index, &evidence)) {
         outcome.status = "refused";
         outcome.message =
             "saving project " + quote(resolved) + " failed:" + evidence.error +
@@ -548,7 +544,7 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
     the_project_->note_the_save_point(timeline_session().edit().identity());
     outcome.ok = true;
     outcome.status = "ok";
-    const std::size_t written_model = current_model().index;
+    const std::size_t written_model = the_current_model(timeline_session()).index;
     const std::string written_reference =
         written_model < evidence.model_references.size() ? evidence.model_references[written_model] : std::string();
     outcome.message = "saving project " + quote(resolved) + ":" + std::to_string(evidence.document_bytes) +

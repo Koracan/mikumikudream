@@ -49,8 +49,6 @@ ALLOWED_FACE = (
         "site.height = 800;",
     )),
     ("readings", (
-        "session_.state();",
-        "session_.state_text();",
         "session_.physics();",
         "session_.selected_pose(gesture);",
         "session_.view_camera(gesture, site);",

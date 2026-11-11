@@ -4,6 +4,7 @@
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "session/app_session.h"
+#include "session/readings.h"
 
 #include <memory>
 #include <string>
@@ -43,7 +44,7 @@ OperatorResult run_the_row_model(const Params &params, const ReadingContext &ctx
 }
 
 OperatorAnswer row_model_answer(const AppSession &session) {
-    return the_answer_of(std::make_shared<const RowModel>(session.the_row_model()));
+    return the_answer_of(std::make_shared<const RowModel>(the_row_model(session)));
 }
 
 Operator make_row_model_operator() {

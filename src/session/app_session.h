@@ -479,15 +479,6 @@ class AppSession : public mmdm::Session {
     AppOutcome note_help_about(const std::string &action = std::string());
     AppOutcome note_quit(bool closes, const std::string &note, const std::string &action = std::string());
 
-    AppState state() const;
-    //   这一份会话手里那一份行模型：全部模型与镜头都在里面，两块视图读的是同一格。键是那份编辑数据的身份
-    //   （它盖住每一份模型的号、身份与它自己的编辑版本，以及模型数）与拼它的那一份会话（资产按会话解析）——
-    //   那张表读的正是它们，所以一份模型动一下，这一整版就作废；一次装配仍然只拼一次。
-    const RowModel &the_row_model() const;
-    //   当前模型就是选择里那一格；会话里一份模型也没有时 present=false（0 不冒充"没有"）。
-    CurrentModel current_model() const;
-    //   当前模型那一份 reference（工程里写下的那一段，或者读进来的那个文件）。
-    std::string current_model_reference() const;
     //   这一格点名的那一份模型此刻在场景里的下标（没点名就是当前模型）：认不出时答 false，不动 index。
     //   读者要的是"这个答案说的是哪一份"（附在答案上的读数），拒绝的话由算子自己说。
     bool model_index_of(const ModelAddress &address, std::size_t *index) const;
@@ -535,7 +526,6 @@ class AppSession : public mmdm::Session {
     //   播放走一拍：游标与世界往前一格，走到末帧就让播放这一格停下（不绕回、不越界），并且那一拍答 false
     //   —— 这一拍没有帧可交。钟在窗口手里，走哪一拍由它问，所以末帧这件事只有这一处算。
     bool the_playback_walks_a_beat();
-    std::string state_text() const;
     //   三个显示开关的读法（不进状态那几格）：它是视图里的一格，画与点得中读的是同一份值。
     const cpu_render::DisplayOptions &display_options() const { return timeline_session().view().display(); }
     //   叠加层那个开关不在一份显示声明里：它问的是画不画这一层（骨标记与相机图形），而这一层由 gpu 渲染器画。
@@ -592,6 +582,11 @@ class AppSession : public mmdm::Session {
 
   private:
     friend struct SessionRows;
+    //  这三份读数的实现住在 session/readings.cpp：它们是关于这一份会话的三份值与宿主那一份派生存储的函数，
+    //  于是它们读得到联合在外面看不见的那几格（派生存储、存盘点、渲染设备），而会话上不再有同名的方法。
+    friend AppState the_state(const AppSession &session);
+    friend AppStateStamp the_state_stamp(const AppSession &session);
+    friend const RowModel &the_row_model(const AppSession &session);
     //   这一张画面的版本（读的是各自主人已有的号，不装配）：交画面那一刻记进手里那一格，闸按它答。
     AppPictureVersion the_picture_version(float aspect) const;
     //   换人：新层已经建好才走到这里。旧层留到新层与机器层那几格都落定之后才析构。
@@ -718,10 +713,6 @@ class AppSession : public mmdm::Session {
     //   当前模型按身份认：场景重排之后它跟着自己那一份实例换位置，找不到那一份时落到 fallback 上。
     //   答它这一步落在哪一份上。
     std::size_t follow_the_current_model_identity(int identity, std::size_t fallback);
-    //   此刻站着的正是哪一份实例（没有当前模型时是 0）。
-    int identity_of_the_current_model() const;
-    //   当前那一份模型是从哪个文件读进来的：来源写在实例上，会话自己不留那两格。
-    std::string source_of_the_current_model() const;
     //   没点名时落在哪一份：当前模型那一格；它不在时给一个场景里没有的下标，解析那一处因此按名拒绝而不是读成 0。
     std::size_t the_standing_model_or_none() const;
     //   这一格点名的那一份模型落在场景的哪个下标：没点名就是当前模型（名字认成下标只在一处）。
@@ -746,12 +737,9 @@ class AppSession : public mmdm::Session {
     //   候选姿态里形态权重那几格的身份（形态的名字）：与骨头那一格同形，按当前模型回答。
     std::vector<std::string> candidate_morph_names() const;
     //   选中的那一组形态（名字，按点击顺序）与它们的下标：不在当前模型里的那几条不算选中，与骨那一对同形。
-    std::vector<std::string> selected_morph_names() const;
     std::vector<int> selected_morph_indices() const;
     std::vector<std::string> the_morph_names_of(const std::vector<int> &indices) const;
 
-    AppStateStamp the_state_stamp() const;
-    AppState make_the_state() const;
     //   画面要装配哪一帧、哪几格叠加层：这一份请求只有这一处拼（像素那一对不在这里，它随交接来）。
     SessionSceneRequest the_picture_request() const;
 
@@ -790,8 +778,6 @@ class AppSession : public mmdm::Session {
     mutable std::shared_ptr<AppExportMailbox> export_last_;
     mutable std::vector<std::shared_ptr<AppExportJob>> export_jobs_;
     mutable bool export_hold_taken_ = false;
-    //   那一格是不是还站着、站着时把哪一份交出去：两处读者（表与它的版号）都走这一处，所以键只比一遍。
-    const DerivedStore::RowModelSlot *the_row_model_slot() const;
     AppOutcome select_row(GizmoGesture &gesture, const std::string &row, SelectMode mode = SelectMode::Replace,
                           const std::string &action = std::string());
     AppOutcome step_frame(int frames, const std::string &action = std::string());

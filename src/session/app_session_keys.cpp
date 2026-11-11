@@ -1,4 +1,5 @@
 #include "session/app_session.h"
+#include "session/readings.h"
 #include "session/session_borrow.h"
 
 #include "eval/motion_edit.h"
@@ -30,7 +31,7 @@ AppOutcome AppSession::select_key(const std::string &row, int frame, const std::
                                 "); nothing was done");
     }
     const std::string asked = identity.text();
-    const RowModel &model = the_row_model();
+    const RowModel &model = the_row_model(*this);
     const Row *found = find_row(model, identity);
     if (found == nullptr) {
         return note_refusal("select_key", action,
@@ -206,7 +207,7 @@ AppOutcome AppSession::delete_key(const std::string &action) {
                                 "', which is not a row identity any more; nothing was done");
     }
     const std::string asked = identity.text();
-    const RowModel &model = the_row_model();
+    const RowModel &model = the_row_model(*this);
     const Row *found = find_row(model, identity);
     if (found == nullptr || !row_holds_a_key(*found, selected_key().frame)) {
         return note_refusal("delete_key", action,
@@ -231,7 +232,7 @@ AppOutcome AppSession::delete_key(const std::string &action) {
         //   形态键的删除走的是"把这一条记录拿掉"那一处实现（撤销一次形态写入走的是同一处的另一支）：
         //   一条键一条撤销项，撤销一次把那条记录原样放回去。
         MorphKeyRestore restore;
-        restore.model = current_model().index;
+        restore.model = the_current_model(timeline_session()).index;
         restore.morph = found->name;
         restore.frame = static_cast<FrameIndex>(frame);
         restore.record_present = false;
@@ -242,7 +243,7 @@ AppOutcome AppSession::delete_key(const std::string &action) {
         edit = apply_camera_delete_request(timeline_session(), frame);
     } else {
         EditRequest request;
-        request.model = current_model().index;
+        request.model = the_current_model(timeline_session()).index;
         request.kind = EditKind::Delete;
         request.frame = frame;
         request.bone = identity.index;

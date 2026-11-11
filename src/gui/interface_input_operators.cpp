@@ -10,6 +10,7 @@
 #include "gui/structure_menu.h"
 #include "gui/structure_view.h"
 #include "gui/time_view.h"
+#include "session/readings.h"
 #include "session/row_model.h"
 
 #include <QtCore/QCoreApplication>
@@ -531,8 +532,8 @@ OperatorResult run_the_time_cell(MainWindow &window, session::AppSession &sessio
     (void)param_integer(values, name, "frame", &frame);
     const TimeView::CellClick click = view->click_cell(row, frame);
     if (click == TimeView::CellClick::Unknown) {
-        const TimeView::LiveReading reading =
-            view->live_reading(session.state(), session.the_row_model(), session.selected_key(), session.playing());
+        const TimeView::LiveReading reading = view->live_reading(
+            session::the_state(session), session::the_row_model(session), session.selected_key(), session.playing());
         return the_refusal(
             window,
             session.note_refusal("time_cell", "mmdm_time_view",
