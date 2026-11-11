@@ -66,29 +66,6 @@ AppPhysics AppSession::physics() {
     return evidence;
 }
 
-AppEvidence AppSession::evidence(std::size_t model) const {
-    AppEvidence evidence;
-    const EditData &edit = timeline_session().edit();
-    if (model >= edit.models()) {
-        evidence.problem = "this scene holds " + std::to_string(edit.models()) +
-                           " model instance(s) and this reading names none of them";
-        return evidence;
-    }
-    const ModelAsset *asset = timeline_session().asset_of(model);
-    evidence.model = model;
-    evidence.model_identity = timeline_session().model_identity_cell(model);
-    evidence.bones = asset->skeleton.bones.size();
-    const EditProductEvidence product = timeline_session().product_evidence_now(model);
-    evidence.product_ok = product.ok;
-    evidence.product_bytes = product.bytes;
-    evidence.product_sha256 = product.sha256;
-    evidence.bone_keys = product.bone_keys;
-    evidence.morph_keys = product.morph_keys;
-    evidence.camera_keys = product.camera_keys;
-    evidence.problem = product.problem;
-    return evidence;
-}
-
 AppIkGraph AppSession::ik_graph(std::size_t model) const {
     AppIkGraph reading;
     //   主语是调用者点名的那一份：图、它的来源、它与这一份动作的对账都按它回答。
@@ -215,91 +192,6 @@ AppOutcome AppSession::controller_value_command(AppControllerValue *reading, con
                          ", motion_empty=" + (found.motion_empty ? "true" : "false") + ")")) +
         "; it is about " + model_cell(timeline_session(), target) +
         "; this is a reading: it wrote nothing and changed nothing";
-    return finish(std::move(outcome), the_state(*this), &the_verdict_);
-}
-
-AppOutcome AppSession::evidence_command(AppEvidence *reading, const ModelAddress &model, const std::string &action) {
-    AppOutcome outcome = begin("evidence", action);
-    std::size_t target = 0;
-    if (!the_model_this_call_names(model, "evidence", &outcome, &target)) {
-        if (reading != nullptr)
-            *reading = AppEvidence{};
-        return finish(std::move(outcome), the_state(*this), &the_verdict_);
-    }
-    const AppEvidence found = evidence(target);
-    if (reading != nullptr)
-        *reading = found;
-    if (!found.product_ok) {
-        outcome.status = "refused";
-        outcome.message = "evidence: the product the motion of " + model_cell(timeline_session(), target) +
-                          " encodes to right now cannot be produced (" + found.problem + "); nothing was done";
-        return finish(std::move(outcome), the_state(*this), &the_verdict_);
-    }
-    outcome.ok = true;
-    outcome.status = "ok";
-    outcome.message = "evidence: " + model_cell(timeline_session(), target) + " encodes to " +
-                      std::to_string(found.product_bytes) + " bytes, sha256=" + found.product_sha256 + " (" +
-                      std::to_string(found.bones) + " bones, " + std::to_string(found.bone_keys) + " bone key(s), " +
-                      std::to_string(found.morph_keys) + " morph key(s), " + std::to_string(found.camera_keys) +
-                      " camera key(s); named by this request (a model's product carries no camera track - the"
-                      " scene's track has its own door), and one version of that motion is encoded once: a version"
-                      " this session has already handed over answers this request without encoding it again)";
-    return finish(std::move(outcome), the_state(*this), &the_verdict_);
-}
-
-AppOutcome AppSession::digest_command(const std::string &scope, const std::string &frame,
-                                      const std::string &start_frame, const std::string &preview, ViewportSite site,
-                                      AppDigest *reading, const std::string &action) {
-    AppOutcome outcome = begin("digest", action);
-    AppDigest found;
-    AppSessionDigests sources(this);
-    sources.the_site_is(site);
-    const long long digests_before = content_digests_computed();
-    Params params;
-    params["scope"] = scope;
-    if (!frame.empty() && frame != "None")
-        params["frame"] = frame;
-    if (!start_frame.empty() && start_frame != "None")
-        params["start_frame"] = start_frame;
-    if (!preview.empty() && preview != "None")
-        params["preview"] = preview;
-
-    WritingContext ctx(*this);
-    borrow_session_for_operator(kContentDigestOperatorName, timeline_session(), ctx);
-    ctx.read.viewport = site;
-    ctx.read.active_model = the_current_model(timeline_session()).index;
-    ctx.read.digest_sources = &sources;
-
-    OperatorResult result;
-    std::string problem;
-    const CallStatus status =
-        OperatorDoor::instance().call(kContentDigestOperatorName, params, result, ctx, timeline_session(), &problem);
-    const bool refused = status != CallStatus::Ran || !result.ok;
-    if (refused) {
-        const std::string why = one_line_verdict_text(result.log);
-        outcome.status = "refused";
-        outcome.message = !why.empty() ? why
-                                       : (problem.empty() ? ("digest: the content digest operator '" +
-                                                             std::string(kContentDigestOperatorName) +
-                                                             "' did not run, so no digest was computed")
-                                                          : ("digest: " + problem + " (nothing was computed)"));
-        if (reading != nullptr)
-            *reading = found;
-        return finish(std::move(outcome), the_state(*this), &the_verdict_);
-    }
-    found.scope = scope;
-    found.value = sources.last_value();
-    if (found.scope != std::string(kDigestScopeEditData)) {
-        found.frame = timeline_session().display_frame();
-    }
-    //   这一趟算了几份内容摘要：这一条请求自己算出来的那几份（默认路径上一份都不算，所以它是 0；
-    //   点名一帧就是 1）。它不拿上一次的旧值，也不拿整个会话的累计数。
-    found.content_digests = content_digests_computed() - digests_before;
-    outcome.ok = true;
-    outcome.status = "ok";
-    outcome.message = one_line_verdict_text(result.log);
-    if (reading != nullptr)
-        *reading = found;
     return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 

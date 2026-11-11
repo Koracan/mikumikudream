@@ -26,6 +26,7 @@ add_library(mmdm_operator_implementations STATIC
   session_open_operator.cpp
   session_operator_list.cpp
   session_rows.cpp
+  the_readings.cpp
   world_diagnostics_operator.cpp
 )
 

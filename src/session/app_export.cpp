@@ -31,44 +31,6 @@ namespace session {
 
 namespace {
 
-std::string the_export_hold_dir() {
-    const char *const hold = mmdm::environment("MMDM_EXPORT_HOLD");
-    return (hold == nullptr || *hold == '\0') ? std::string() : std::string(hold);
-}
-
-//  A held reading simulates an outside world keeping the flight where it is: the reader that first
-//  sees a frame parks until the go file appears, the export is cancelled, or a kill asks the running call to stop.
-template <typename CancelRequested>
-void hold_here_until_the_criterion_says_go(const std::string &dir, bool *held,
-                                           const CancelRequested &cancel_requested) {
-    if (dir.empty() || *held)
-        return;
-    *held = true;
-    const std::filesystem::path root = std::filesystem::u8path(dir);
-    std::error_code error;
-    std::filesystem::create_directories(root, error);
-    const std::string go_path = (root / "go").u8string();
-    {
-        std::ofstream marker(root / "held", std::ios::binary | std::ios::trunc);
-    }
-    std::fprintf(stderr,
-                 "[WARN] $MMDM_EXPORT_HOLD=%s is set: the first progress reading of an export parks its reader"
-                 " until %s appears (a simulation of an outside world holding the flight where it is,"
-                 " not a normal path; it changes no answer, no product byte and no exit code).\n",
-                 dir.c_str(), go_path.c_str());
-    std::fflush(stderr);
-    for (;;) {
-        if (std::filesystem::exists(root / "go", error))
-            return;
-        if (cancel_requested())
-            return;
-        //  一次 kill 的请停旗子：等一个可判事件的那一处收场，与解释器那条中断同一件事的另一半。
-        if (mmdm::the_running_call_was_asked_to_stop())
-            return;
-        std::this_thread::yield();
-    }
-}
-
 std::string the_cancel_landing(const AppExportProgressReport &report) {
     const long long total = report.frame_total;
     if (report.frame_done <= 0) {
@@ -288,22 +250,6 @@ AppExportProgressReport AppSession::export_progress_snapshot() const {
         return AppExportProgressReport{};
     std::lock_guard<std::mutex> lock(mailbox->mutex);
     return mailbox->report;
-}
-
-AppExportProgressReport AppSession::export_progress() const {
-    const AppExportProgressReport report = export_progress_snapshot();
-    if (!report.started)
-        return report;
-    std::shared_ptr<AppExportMailbox> mailbox;
-    {
-        std::lock_guard<std::mutex> lock(export_mutex_);
-        mailbox = export_last_;
-    }
-    if (!mailbox)
-        return report;
-    hold_here_until_the_criterion_says_go(the_export_hold_dir(), &export_hold_taken_,
-                                          [&mailbox]() { return mailbox->cancel.load(); });
-    return report;
 }
 
 bool AppSession::export_in_progress() const {
