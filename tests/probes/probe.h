@@ -1,23 +1,59 @@
 #pragma once
 
+#include "core/display_options.h"
+#include "core/edit_data.h"
+#include "core/edit_values.h"
+#include "core/key_types.h"
+#include "core/persistent_vector.h"
+#include "core/project_value.h"
+#include "core/log_line.h"
 #include "core/merkle.h"
 #include "host_next/session_host.h"
 #include "operators_next/answer.h"
 #include "operators_next/derived_store.h"
+#include "operators_next/digest_family.h"
+#include "operators_next/edit_writes.h"
+#include "operators_next/door.h"
+#include "operators_next/frame_family.h"
+#include "operators_next/history_family.h"
+#include "operators_next/ledger_family.h"
+#include "operators_next/loaders_family.h"
 #include "operators_next/operator.h"
+#include "operators_next/picture.h"
+#include "operators_next/registry.h"
+#include "operators_next/rig_family.h"
+#include "operators_next/row_model.h"
+#include "operators_next/scene_family.h"
+#include "operators_next/state.h"
+#include "operators_next/state_family.h"
+#include "operators_next/view_writes.h"
+#include "operators_next/values.h"
+#include "operators_next/writing_family.h"
+#include "session/frame_cells.h"
 #include "session/undo.h"
 #include "session/view.h"
+#include "session/view_write.h"
 #include "session_next/session.h"
-
+#include <array>
+#include <cstddef>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <string>
+#include <system_error>
+#include <vector>
 
+using mmdm::CameraTrackValue;
+using mmdm::EditData;
 using mmdm::Identity;
 using mmdm::operators::AnswerShape;
+using mmdm::operators::AnswerWith;
 using mmdm::operators::CallStatus;
 using mmdm::operators::OperatorResult;
 using mmdm::operators::Params;
+using mmdm::session::EditStack;
 using mmdm::session::Session;
+using mmdm::session::View;
 
 inline const char *shape_name(AnswerShape shape) {
     switch (shape) {
@@ -158,3 +194,23 @@ class Probe {
     int failures_ = 0;
 };
 
+//   The state answer is one object, it names no cell that says the same thing twice, and the cell this layer appends
+//   (the save point) is in it: a cut that quietly stopped cutting shows up in the second line of this reading.
+inline void check_the_state_cells(Probe &probe, const OperatorResult &answer) {
+    const std::string &text = answer.reading.text;
+    const bool one_object = text.size() >= 2 && text.front() == '{' && text.back() == '}';
+    const bool no_load_end = text.find("\"load_end\"") == std::string::npos;
+    const bool the_save_point = text.find("\"save_point\"") != std::string::npos;
+    std::printf("state-cells-shape one_object=%s no_load_end=%s save_point=%s\n", yes_no(one_object),
+                yes_no(no_load_end), yes_no(the_save_point));
+    probe.check(one_object, "the state answer's text is one object");
+    probe.check(no_load_end, "the state answer names no load_end cell");
+    probe.check(the_save_point, "the state answer carries the save point this layer appends");
+}
+
+//   The two cells these probes read out of an answer: a count that may be absent (a reading that answered no text has
+//   none, and -1 is what a check then goes red on), and the scene's order as the identities a reader sees.
+inline long long the_count_cell(const Probe &probe, const std::string &text, const char *name) {
+    const std::string cell = probe.number_cell(text, name);
+    return cell == "-" ? -1 : std::stoll(cell);
+}

@@ -1,11 +1,11 @@
-#include "the_gizmo_probe.h"
+#include "probe_the_gizmo.h"
 
 #include "core/log_line.h"
 #include "operators_next/gizmo_machine.h"
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
 #include "operators_next/values.h"
-#include "the_probe.h"
+#include "probe.h"
 
 #include <string>
 
