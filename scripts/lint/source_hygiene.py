@@ -48,20 +48,15 @@ NEXT_LAYERS = ("src/session_next/", "src/operators_next/", "src/host_next/")
 
 #: 新层里已经披着冠词的类型名。只许变短：新名字不许进来，清掉一行就删一行。
 ARTICLE_TYPES_FROZEN = (
-    "TheAnswer",
     "TheAppearance",
-    "TheBoth",
-    "TheBothAndTheHistory",
     "TheBytesOfOneScope",
     "TheDepthGoesDownLast",
     "TheDigest",
     "TheDigestOfACall",
-    "TheEdit",
     "TheEvidence",
     "TheExportFlight",
     "TheExportProgress",
     "TheExportTable",
-    "TheHistory",
     "TheListenerIsRunning",
     "TheRenderDevice",
     "TheSample",
@@ -70,13 +65,10 @@ ARTICLE_TYPES_FROZEN = (
     "TheState",
     "TheStateStamp",
     "TheTimeline",
-    "TheView",
 )
 
 #: 新层里已经披着冠词的文件名。只许变短：新名字不许进来，清掉一行就删一行。
 ARTICLE_FILES_FROZEN = (
-    "the_answer.cpp",
-    "the_answer.h",
     "the_bytes_on_disk.cpp",
     "the_bytes_on_disk.h",
     "the_digest_family.cpp",
