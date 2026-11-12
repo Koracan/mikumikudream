@@ -12,6 +12,7 @@
 #include "session/frame_cells.h"
 #include "session/undo.h"
 #include "session/view.h"
+#include "session/view_write.h"
 #include "session_next/session.h"
 
 #include <cstddef>
@@ -124,11 +125,11 @@ std::string identity_cells(const Session &the_session) {
 }
 
 //   The temporary operator this run registers: it writes the view's cursor and nothing else, so the face the landing
-//   acts on is the one its own answer type names.
+//   acts on is the one its own answer type names. The new view comes from the view's own write door and not from a
+//   constructor with one argument per cell: a cell added to the view then costs this instrument nothing.
 AnswerTheView the_cursor_moves(const Params &, const EditData &, const View &view, const EditStack &) {
     AnswerTheView answer;
-    answer.written.view = View(view.cursor() + 1, view.selection(), view.gesture(), view.preview(), view.attached(),
-                               view.editor_camera(), view.panels(), view.display(), view.overlay(), view.playing());
+    answer.written.view = mmdm::session::write_the_cursor(view, view.cursor() + 1);
     answer.log.assign(1, mmdm::log_line(mmdm::LogLevel::Ok,
                                         "instrument: the cursor moved by one frame; this call wrote the view and"
                                         " nothing else"));
