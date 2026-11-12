@@ -52,13 +52,6 @@ AnswerWith<View> the_view_this_call_wrote(AnswerWith<View> answer, View next, co
     return answer;
 }
 
-//   The frame this session stands on: the cursor pulled into the timeline's own range, and the start frame when the
-//   cursor stands on no frame at all.
-FrameIndex the_frame_this_session_stands_on(const EditData &edit, const View &view) {
-    const int displayed = the_display_frame(edit, view);
-    return static_cast<FrameIndex>(displayed >= 0 ? displayed : static_cast<int>(edit.start_frame()));
-}
-
 //   The scene camera's framing at one frame, with the candidate a gesture holds laid over the track: one answer for
 //   the view writes, so a held candidate and the keys can never part company here.
 session::SceneCamera the_scene_camera_here(const EditData &edit, const View &view, FrameIndex frame) {

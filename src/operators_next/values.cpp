@@ -56,6 +56,11 @@ int the_display_frame(const EditData &edit, const session::View &view) {
     return static_cast<int>(cursor > end ? end : cursor);
 }
 
+FrameIndex the_frame_this_session_stands_on(const EditData &edit, const session::View &view) {
+    const int displayed = the_display_frame(edit, view);
+    return static_cast<FrameIndex>(displayed >= 0 ? displayed : static_cast<int>(edit.start_frame()));
+}
+
 std::size_t the_index_of_the_model(const EditData &edit, int identity) {
     for (std::size_t index = 0; index < edit.models(); index++) {
         const ModelValue *model = edit.model_at(index);

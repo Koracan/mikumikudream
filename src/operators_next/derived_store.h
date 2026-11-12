@@ -2,6 +2,7 @@
 
 #include "core/merkle.h"
 #include "core/physics_profile.h"
+#include "core/physics_stepper.h"
 #include "core/pose_set.h"
 #include "eval/ik_constraint_graph.h"
 #include "eval/skeleton_evaluator.h"
@@ -11,6 +12,7 @@
 #include "session/frame_cells.h"
 #include "session/row_model.h"
 #include "session/view.h"
+#include "session/world_key.h"
 
 #include <array>
 #include <cstddef>
@@ -40,9 +42,10 @@ struct StateStamp {
 //   account.
 constexpr long long kDefaultDerivedBudgetBytes = 256LL * 1024 * 1024;
 
-//   The cells a cap may drop, and the cells the account names: the droppable ones and the state snapshot a cap keeps.
+//   The cells a cap may drop, and the cells the account names: the droppable ones and the two cells a cap keeps - the
+//   state snapshot a later call asks for, and the world, whose rebuild is the most expensive thing this store holds.
 constexpr std::size_t kDroppableCellCount = 8;
-constexpr std::size_t kDerivedCellCount = kDroppableCellCount + 1;
+constexpr std::size_t kDerivedCellCount = kDroppableCellCount + 2;
 
 //   The ruler every cell reports itself with: a container costs its elements at their own size plus the bytes they
 //   point at, a lone cell costs what it carries, and a cell that holds nothing costs nothing. The struct a lone cell is
@@ -163,6 +166,24 @@ struct DerivedStore {
         long long bytes() const;
         bool let_it_go();
     };
+    //   The world: the machine that steps it, the key it was built on, the rule it was walked by, and its own account.
+    //   Its key is the physics inputs the document names together with the evaluation projected on the physical bone
+    //   set, so "does this world answer this value" is one comparison of two values and never a record of what was
+    //   written when. The stepper is the machine and outlives the world it built: the number it counts its builds with
+    //   is the world's whole life, not one build.
+    struct WorldSlot {
+        std::unique_ptr<PhysicsStepper> stepper;
+        session::WorldKey built_on;
+        bool walked_from_the_start_frame = false;
+        //   The account of the world this cell holds: whether the last read was a hit, and what the reads cost.
+        bool hit = false;
+        long long snapshot_restores = 0;
+        long long replayed_frames = 0;
+        long long substeps = 0;
+        double elapsed_ms = 0.0;
+
+        long long bytes() const;
+    };
 
     //   The assets this value's records name. The cache's own key is the file on disk, not a value's identity.
     session::ParsedAssetCache assets;
@@ -177,6 +198,7 @@ struct DerivedStore {
 
     StateSnapshot state;
     RigSlot rig;
+    WorldSlot world;
     std::vector<ParsedGraphSlot> parsed_graphs;
     std::vector<DerivedGraphSlot> derived_graphs;
 
@@ -234,6 +256,7 @@ struct DerivedStore {
         long long frames = 0;
         long long product_evidence = 0;
         long long rig = 0;
+        long long world = 0;
     };
     //   One row of the account: the name a reader sees, the bytes the cell holds right now, and how many times a cap
     //   dropped it.
@@ -242,8 +265,8 @@ struct DerivedStore {
         long long bytes;
         long long dropped;
     };
-    //   The store's own account: one row per cell in the order a cap drops them, and the sum of the rows. Parsing this
-    //   fills nothing and drops nothing.
+    //   The store's own account: one row per cell, the droppable ones in the order a cap drops them and the two cells a
+    //   cap keeps last, plus the sum of the rows. Parsing this fills nothing and drops nothing.
     struct Account {
         std::array<CellAccount, kDerivedCellCount> cells;
         long long total() const;
@@ -264,8 +287,10 @@ struct DerivedStore {
     //   parsed graph is one parse of a text, a derived graph is one pass over an asset's skeleton, a row model is one
     //   pass over the value and the files its records name, a frame notebook entry and the pose table are one
     //   evaluation each, and a product is an encode of a motion. The pose table goes last because letting it go lets go
-    //   of the answer and not of the machine that gave it. The state snapshot and the parsed assets are not in this
-    //   table: the first is what a later call asks for, the second has no door of its own to be dropped through.
+    //   of the answer and not of the machine that gave it. Two cells are not in this table at all. The state snapshot is
+    //   what a later call asks for. The world is not either: rebuilding it is the most expensive thing this store
+    //   holds - every body, every snapshot and every frame between the seed and where the session stands - so a cap
+    //   never takes it away. The parsed assets are not here for a third reason: they have no door of their own.
     static const std::array<ADroppedCell, kDroppableCellCount> &the_order_a_cap_drops_them();
 
     //   Settle the store to its budget: while it holds more than budget_bytes, walk that table and let cells go.
@@ -377,6 +402,15 @@ inline long long DerivedStore::TimelineEndSlot::bytes() const {
     return holds ? static_cast<long long>(sizeof(Identity) + sizeof(FrameIndex)) : 0;
 }
 
+inline long long DerivedStore::WorldSlot::bytes() const {
+    if (stepper == nullptr)
+        return 0;
+    //   The stepper's own byte count is the ring it last measured, so a ring that holds no snapshot costs nothing again:
+    //   the count of snapshots is what says whether that measurement still stands.
+    const PhysicsSnapshotReadings readings = stepper->snapshot_readings();
+    return readings.count == 0 ? 0 : static_cast<long long>(readings.bytes_retained);
+}
+
 inline bool DerivedStore::TimelineEndSlot::let_it_go() {
     if (!holds)
         return false;
@@ -457,7 +491,8 @@ inline DerivedStore::Account DerivedStore::the_account() const {
              CellAccount{"row_model", row_model.bytes(), dropped.row_model},
              CellAccount{"frames", the_bytes_of_the_frames(), dropped.frames},
              CellAccount{"product_evidence", the_bytes_of_the_product_evidence(), dropped.product_evidence},
-             CellAccount{"rig", rig.bytes(), dropped.rig}, CellAccount{"state", state.bytes(), 0}}};
+             CellAccount{"rig", rig.bytes(), dropped.rig}, CellAccount{"state", state.bytes(), 0},
+             CellAccount{"world", world.bytes(), dropped.world}}};
 }
 
 inline const std::array<DerivedStore::ADroppedCell, kDroppableCellCount> &DerivedStore::the_order_a_cap_drops_them() {
