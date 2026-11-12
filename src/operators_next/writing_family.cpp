@@ -1,4 +1,4 @@
-#include "operators_next/the_writing_family.h"
+#include "operators_next/writing_family.h"
 
 #include "core/app_paths.h"
 #include "core/edit_data.h"
@@ -17,9 +17,9 @@
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
 #include "operators_next/answer.h"
-#include "operators_next/the_bytes_on_disk.h"
-#include "operators_next/the_state.h"
-#include "operators_next/the_values.h"
+#include "operators_next/bytes_on_disk.h"
+#include "operators_next/state.h"
+#include "operators_next/values.h"
 #include "report/digest.h"
 #include "session/project_file.h"
 #include "session/the_answer.h"

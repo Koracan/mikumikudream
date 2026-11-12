@@ -1,4 +1,4 @@
-#include "operators_next/the_reading_text.h"
+#include "operators_next/reading_text.h"
 
 #include "io/json_writer.h"
 #include "session/session_state.h"

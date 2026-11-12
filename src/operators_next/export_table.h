@@ -1,6 +1,6 @@
 #pragma once
 
-#include "operators_next/the_reading_text.h"
+#include "operators_next/reading_text.h"
 
 #include <atomic>
 #include <memory>

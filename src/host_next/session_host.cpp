@@ -1,7 +1,7 @@
 #include "host_next/session_host.h"
 
 #include "operators_next/operator.h"
-#include "operators_next/the_door.h"
+#include "operators_next/door.h"
 
 #include <utility>
 

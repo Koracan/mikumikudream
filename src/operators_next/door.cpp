@@ -1,8 +1,8 @@
-#include "operators_next/the_door.h"
+#include "operators_next/door.h"
 
 #include "operators_next/derived_store.h"
 #include "operators_next/registry.h"
-#include "operators_next/the_state.h"
+#include "operators_next/state.h"
 
 #include <utility>
 

@@ -1,4 +1,4 @@
-#include "operators_next/the_state_family.h"
+#include "operators_next/state_family.h"
 
 #include "core/log_line.h"
 #include "cpu_render/renderer_registry.h"
@@ -8,8 +8,8 @@
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
 #include "operators_next/answer.h"
-#include "operators_next/the_reading_text.h"
-#include "operators_next/the_values.h"
+#include "operators_next/reading_text.h"
+#include "operators_next/values.h"
 #include "report/digest.h"
 #include "session/frame_cells.h"
 #include "session/phase_ledger.h"
