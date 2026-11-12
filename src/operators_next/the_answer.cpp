@@ -1,0 +1,49 @@
+#include "operators_next/the_answer.h"
+
+#include "core/log_line.h"
+
+#include <cstddef>
+
+namespace mmdm {
+namespace operators {
+
+namespace {
+
+constexpr const char *kFailPrefix = "[FAIL] ";
+constexpr std::size_t kFailPrefixLength = 7;
+
+}
+
+void OperatorResult::refuse(const std::string &why) {
+    ok = false;
+    refused = true;
+    refusal = why;
+    log.assign(1, log_line(LogLevel::Fail, why));
+}
+
+std::string call_status_text(CallStatus status, bool ok) {
+    switch (status) {
+    case CallStatus::Ran:
+        return ok ? "ok" : "operator-failed";
+    case CallStatus::UnknownOperator:
+        return "unknown-operator";
+    case CallStatus::InvalidParams:
+        return "invalid-params";
+    case CallStatus::FlagScopeRefused:
+        return "flag-scope-refused";
+    case CallStatus::ContextRefused:
+        return "context-refused";
+    }
+    return "unknown";
+}
+
+std::string first_fail_text(const std::vector<std::string> &log) {
+    for (const std::string &line : log) {
+        if (line.compare(0, kFailPrefixLength, kFailPrefix) == 0)
+            return line.substr(kFailPrefixLength);
+    }
+    return std::string();
+}
+
+}
+}
