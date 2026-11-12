@@ -168,7 +168,7 @@ bool the_two_axes_are_one_line(const Vec3 &one, const Vec3 &other) {
 
 GestureScope the_gesture_scope_of(const Bone &bone, bool the_gesture_rotates, const Vec3 &the_key_axis) {
     if (!(the_gesture_rotates ? the_bone_can_be_rotated(bone) : the_bone_can_be_translated(bone)))
-        return GestureScope::TheBitsSayNo;
+        return GestureScope::BitsSayNo;
     const Vec3 fixed = the_fixed_axis_of(bone);
     if (the_gesture_rotates && length(fixed) > 0.0f && length(the_key_axis) > 0.0f &&
         !the_two_axes_are_one_line(fixed, the_key_axis))
