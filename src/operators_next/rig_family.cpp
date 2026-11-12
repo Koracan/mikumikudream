@@ -4,10 +4,10 @@
 #include "core/log_line.h"
 #include "eval/ik_apply.h"
 #include "eval/ik_constraint_graph.h"
-#include "eval/ik_derive.h"
 #include "eval/motion_edit.h"
 #include "io/json_writer.h"
 #include "operators_next/derived_store.h"
+#include "operators_next/model_graphs.h"
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
 #include "operators_next/answer.h"
@@ -358,11 +358,6 @@ HandlesReading the_handles_of(const EditData &edit, const session::View &view, F
     return reading;
 }
 
-//   The two names this layer gives a graph it derived itself or found nowhere: the document's own origin cell answers
-//   for the graphs a document carries, and these answer for the half this layer made.
-constexpr const char *kTheGraphComesFromTheModel = "model";
-constexpr const char *kTheGraphComesFromNowhere = "none";
-
 ControllerValueReading the_controller_value_of(const EditData &edit, const session::View &view, std::size_t model,
                                                const std::string &name, FrameIndex frame) {
     ControllerValueReading out;
@@ -387,60 +382,6 @@ ControllerValueReading the_controller_value_of(const EditData &edit, const sessi
     out.rest = found.rest;
     out.shadowed = found.shadowed;
     out.motion_empty = held->motion().empty();
-    return out;
-}
-
-//   The graph a model stands on, with the text it was made from: the document's own text is parsed once by that text's
-//   identity, and the half a skeleton derives is derived once by the asset's file identity. Both cells live in the
-//   store, and neither key is a pointer into a cache a later session could refill.
-struct GraphCell {
-    const IkConstraintGraph *graph = nullptr;
-    std::string text;
-    std::string source;
-};
-
-GraphCell the_constraint_graph_of(const EditData &edit, std::size_t model) {
-    GraphCell out;
-    DerivedStore &derived = the_derived_store();
-    if (const GraphValue *carried = edit.graph_of(model); carried != nullptr && carried->present()) {
-        const Identity key = carried->identity();
-        if (derived.the_graph_parsed_for(key) == nullptr) {
-            IkConstraintGraph parsed;
-            std::string problem;
-            if (!ik_constraint_graph_from_text(carried->text(), parsed, problem))
-                return out;
-            derived.note_the_graph_parsed_for(key, std::move(parsed));
-        }
-        out.graph = derived.the_graph_parsed_for(key);
-        out.text = carried->text();
-        out.source = carried->origin().empty() ? std::string(kTheGraphComesFromNowhere) : carried->origin();
-        return out;
-    }
-    const ModelAsset *asset = the_asset_of(edit, model);
-    if (asset == nullptr)
-        return out;
-    const std::string key = asset->key.text();
-    if (derived.the_graph_derived_from(key) == nullptr) {
-        std::vector<IkConstraint> constraints;
-        IkDeriveReport report;
-        std::string problem;
-        std::shared_ptr<const IkConstraintGraph> made;
-        std::string text;
-        if (ik_derive_constraints(asset->skeleton, constraints, report, problem)) {
-            IkConstraintGraph graph;
-            ik_constraint_graph_capture_model(graph, asset->skeleton, asset->name);
-            graph.constraints = constraints;
-            text = ik_constraint_graph_to_text(graph);
-            made = std::make_shared<const IkConstraintGraph>(std::move(graph));
-        }
-        derived.note_the_graph_derived_from(key, std::move(text), std::move(made));
-    }
-    const DerivedStore::DerivedGraphSlot *slot = derived.the_graph_derived_from(key);
-    if (slot == nullptr || slot->graph == nullptr)
-        return out;
-    out.graph = slot->graph.get();
-    out.text = slot->text;
-    out.source = kTheGraphComesFromTheModel;
     return out;
 }
 
