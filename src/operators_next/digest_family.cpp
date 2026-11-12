@@ -21,7 +21,7 @@ namespace {
 
 //   The scopes a call may ask the digest of, in one table: a name that is not on it is refused by name rather than
 //   guessed, and the same table spells the parameter's closed set and the refusal that lists it.
-enum class ScopeReport { TheEditData, TheViewportBatch, TheFrame };
+enum class ScopeReport { EditData, ViewportBatch, Frame };
 
 struct ADigestScope {
     const char *name;
@@ -34,15 +34,15 @@ const std::vector<ADigestScope> &the_scopes_of_the_digest() {
         {"edit_data",
          "the whole edit data of this session: every model's source bytes, vertices, indices, morphs, bones and"
          " motion keys, the scene camera track, and the IK constraint graph slot",
-         ScopeReport::TheEditData},
+         ScopeReport::EditData},
         {"viewport_batch",
          "the batch of bytes the viewport would upload: the still mesh of every instance, followed by this beat's"
          " bone matrix stream and morph weights",
-         ScopeReport::TheViewportBatch},
+         ScopeReport::ViewportBatch},
         {"frame",
          "one frame: the bones, the vertices and the normals skinned from that frame's bone stream, the pose channel,"
          " and the digest those six are combined into",
-         ScopeReport::TheFrame},
+         ScopeReport::Frame},
     };
     return table;
 }
@@ -122,14 +122,14 @@ struct BytesOfOneScope {
 BytesOfOneScope the_bytes_of_one_scope(ScopeReport scope, const EditData &edit) {
     BytesOfOneScope out;
     switch (scope) {
-    case ScopeReport::TheEditData:
+    case ScopeReport::EditData:
         out.value = edit.identity().hex();
         return out;
-    case ScopeReport::TheViewportBatch:
+    case ScopeReport::ViewportBatch:
         out.problem = "the batch of bytes the viewport would upload is what an assembly of the picture produces, and"
                       " this layer assembles nothing";
         return out;
-    case ScopeReport::TheFrame:
+    case ScopeReport::Frame:
         out.problem = "the bytes of one frame are what an evaluation of that frame produces, and this layer holds no"
                       " evaluated frame";
         return out;
@@ -156,7 +156,7 @@ DigestOfACall the_digest_of_a_call(const Params &params, const EditData &edit, c
                       the_names_of_the_scopes(" / ") + "); nothing was computed";
         return out;
     }
-    ScopeReport scope = ScopeReport::TheEditData;
+    ScopeReport scope = ScopeReport::EditData;
     if (!the_scope_this_call_names(*named, &scope)) {
         out.ok = false;
         out.refusal =
@@ -208,7 +208,7 @@ DigestOfACall the_digest_of_a_call(const Params &params, const EditData &edit, c
     }
     out.cells.scope = *named;
     out.cells.value = bytes.value;
-    if (scope != ScopeReport::TheEditData)
+    if (scope != ScopeReport::EditData)
         out.cells.frame = standing;
     return out;
 }
