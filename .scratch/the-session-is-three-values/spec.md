@@ -156,7 +156,7 @@ answer_of_the_call(params, const EditData &document, const View &view,
 随之而来的三条要求（票 10 执行）：
 
 1. **搜索顺序只写一处**，并在答案里说明谁赢了：今天 `profile_origin` 已经报 `builtin-default` / `file-path` / `MMDM_PROFILES_DIR` / `exe-relative-profiles`，保持。
-2. **名字解析失败按名拒绝**，不许静默退回内置默认：用户点名了一个档位而它不在，报错比换一份数字诚实。
+2. **找到了但读不懂就按名拒绝**（坏 JSON、`schema` 不符、数字越界），**绝不静默换成内置默认**；找不到文件则退回内置默认，但 `profile_origin` 必须说出它退回了（今天已经是 `builtin-default`）。两者的区别是：**缺席是部署事实，读错是故障**。
 3. **同一名字的两份档位若数字不同，不合并、不折中**：那是部署问题，`state` 的 `profile_origin` 与 `substeps`/`gravity` 会把差异暴露出来；不引入版本比较，也不缓存解析结果。
 
 这条记在这里，是因为它是一条**决定**（谁负责、边界在哪），不是欠账。
