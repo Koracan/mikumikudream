@@ -876,29 +876,31 @@ void probe_the_scene(Probe &probe) {
         probe.check(host.the_session().edit().identity().hex() == before_the_models,
                     "a refused add left the edit data as it was, cell for cell");
 
-        //   Two models: the character the ticket names, and a sample this tree carries. Two instances of one file would
-        //   also do; two files make the order's two identities two different records as well.
-        Params the_character_file;
-        the_character_file["path"] = ".dsh/tda/miku.pmx";
-        const OperatorResult added = probe.ask_with(host, "add_model", the_character_file);
+        //   Two models, and both of them files this repository tracks: a chain that carries rigid bodies and joints,
+        //   and a sample without IK. Two instances of one file would also do; two files make the order's two identities
+        //   two different records as well. Nothing this probe reads depends on which of them it is: the row counts are
+        //   read as a difference against the counts that stood before the adds.
+        Params the_first_file;
+        the_first_file["path"] = "assets/fixtures/chain-hang.pmx";
+        const OperatorResult added = probe.ask_with(host, "add_model", the_first_file);
         const OperatorResult rows_after_the_first_add = probe.ask(host, "row_model");
         const long long rows_after_one_model =
             the_count_cell(probe, rows_after_the_first_add.reading.text, "rows_total");
         const long long bone_rows = the_count_cell(probe, rows_after_the_first_add.reading.text, "bone_rows");
 
-        Params the_sample_file;
-        the_sample_file["path"] = "assets/fixtures/arms-without-ik.pmx";
-        const OperatorResult added_the_sample = probe.ask_with(host, "add_model", the_sample_file);
+        Params the_second_file;
+        the_second_file["path"] = "assets/fixtures/arms-without-ik.pmx";
+        const OperatorResult added_the_second = probe.ask_with(host, "add_model", the_second_file);
         const long long rows_after_two_models =
             the_count_cell(probe, probe.ask(host, "row_model").reading.text, "rows_total");
         std::printf("step=%d scene when=added ok=%s models=%zu identity_before=%s identity_after=%s"
                     " rows_total_before=%lld rows_total_after=%lld bone_rows=%lld rows_total_with_both=%lld"
                     " order=%s\n",
-                    probe.next_step(), yes_no(added.ok && added_the_sample.ok), host.the_session().edit().models(),
+                    probe.next_step(), yes_no(added.ok && added_the_second.ok), host.the_session().edit().models(),
                     before_the_models.c_str(), host.the_session().edit().identity().hex().c_str(), rows_before,
                     rows_after_one_model, bone_rows, rows_after_two_models,
                     the_order_cell(host.the_session().edit()).c_str());
-        probe.check(added.ok && added_the_sample.ok, "add_model appended both model files this run named");
+        probe.check(added.ok && added_the_second.ok, "add_model appended both model files this run named");
         probe.check(host.the_session().edit().models() == 2, "the scene holds the two models that were added");
         probe.check(host.the_session().edit().identity().hex() != before_the_models,
                     "adding a model moved the edit data's identity");
