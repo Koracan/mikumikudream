@@ -34,7 +34,7 @@ void note(Walk &walk, const std::string &name, const TimelineFrameSample &sample
     TimelineSession &session = walk.session;
     char buffer[512];
     std::snprintf(buffer, sizeof(buffer),
-                  "VIEW name=%s frame=%d cache=%s view=%s frame_key=%s picture=%s invalidations=%lld cells=9",
+                  "VIEW name=%s frame=%d cache=%s view=%s frame_key=%s picture=%s invalidations=%lld cells=7",
                   name.c_str(), static_cast<int>(session.view().cursor()),
                   sample.cache.empty() ? "-" : sample.cache.c_str(), session.view().identity().hex().c_str(),
                   session.view().frame_key().hex().c_str(), session.view().picture_key().hex().c_str(),
