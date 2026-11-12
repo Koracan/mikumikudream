@@ -1,6 +1,6 @@
 # 07c1 报告：两张图与一条镜头键
 
-分支 `stageii/07c1-the-graphs-and-the-camera-key`，基线 `9e08b97a`。一次一个概念：`497d960c` 存储里多一格控制器图、`d707b424` 文档的"末尾"成为一个事实、`fdbe1418` 两张图各一族、`ef9abdfa` 镜头轨的写者、`6af0b71e` 器械的第十二个探针（连同共用件的搬家）、`d51e9111` 进度表与这份报告；最后这一笔只把验收表里那一趟测试的读数补成最终那一趟（`@d51e9111` 的树），不改任何源码。
+分支 `stageii/07c1-the-graphs-and-the-camera-key`，基线 `9e08b97a`。一次一个概念：`497d960c` 存储里多一格控制器图、`d707b424` 文档的"末尾"成为一个事实、`fdbe1418` 两张图各一族、`ef9abdfa` 镜头轨的写者、`6af0b71e` 器械的第十二个探针（连同共用件的搬家）、`d51e9111` 进度表与这份报告；最后两笔只改这份报告的文字（补上最终那一趟测试的读数与运行前要拷的那一份资产），不改任何源码。
 
 ## 一、三条的形状
 
@@ -123,6 +123,8 @@ step=28 graphs when=refused-a-frame-outside-the-segment refused=yes says-not-in-
 probe=graphs done steps=28 failures=0
 instrument done steps=207 failures=0
 ```
+
+跑之前从主检出把 `.dsh/tda/miku.pmx` 拷进工作树：`scene` 与 `world` 两个既有探针读它（被 gitignore，任何工作树都没有），第十二个探针读的全是仓库追踪的资产——这条区分是票面写的，读数是它自己的。
 
 读法：
 
