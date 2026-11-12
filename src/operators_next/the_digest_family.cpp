@@ -5,7 +5,7 @@
 #include "operators_next/derived_store.h"
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
-#include "operators_next/the_answer.h"
+#include "operators_next/answer.h"
 #include "operators_next/the_reading_text.h"
 #include "operators_next/the_values.h"
 
@@ -220,8 +220,8 @@ std::string the_line_of_the_digest(const TheDigest &digest) {
            " to name)";
 }
 
-AnswerNothing an_answer_of_the_digest(const TheDigestOfACall &computed, AnswerShape shape) {
-    AnswerNothing answer;
+Answer an_answer_of_the_digest(const TheDigestOfACall &computed, AnswerShape shape) {
+    Answer answer;
     answer.reading.shape = shape;
     answer.reading.text = the_digest_text(computed.cells);
     if (!computed.ok)
@@ -232,20 +232,19 @@ AnswerNothing an_answer_of_the_digest(const TheDigestOfACall &computed, AnswerSh
 }
 
 //   The reading-shaped face of the content digest: the scope, the value and the frame of it.
-AnswerNothing the_digest(const Params &params, const EditData &edit, const session::View &view,
-                         const session::EditStack &) {
+Answer the_digest(const Params &params, const EditData &edit, const session::View &view, const session::EditStack &) {
     return an_answer_of_the_digest(the_digest_of_a_call(params, edit, view), AnswerShape::Digest);
 }
 
 //   The operator's own face: one scope's bytes reduced to 64 hex digits, said in its one line.
-AnswerNothing the_content_digest(const Params &params, const EditData &edit, const session::View &view,
-                                 const session::EditStack &) {
+Answer the_content_digest(const Params &params, const EditData &edit, const session::View &view,
+                          const session::EditStack &) {
     return an_answer_of_the_digest(the_digest_of_a_call(params, edit, view), AnswerShape::Text);
 }
 
 //   The timeline itself: the span the document's own cell carries, the end derived from the keys of every motion and
 //   the camera track, and the track beside it. Nothing here assembles a picture or moves the cursor.
-AnswerNothing the_timeline(const Params &, const EditData &edit, const session::View &, const session::EditStack &) {
+Answer the_timeline(const Params &, const EditData &edit, const session::View &, const session::EditStack &) {
     const TimelineValue &timeline = edit.project().timeline();
     TheTimeline reading;
     reading.start_frame = static_cast<int>(edit.start_frame());
@@ -255,7 +254,7 @@ AnswerNothing the_timeline(const Params &, const EditData &edit, const session::
     reading.pinned_end = static_cast<int>(timeline.pinned_end());
     reading.camera_keys = the_camera_keys(edit);
     reading.camera_end = reading.camera_keys == 0 ? -1 : static_cast<int>(the_camera_track_end(edit));
-    AnswerNothing answer;
+    Answer answer;
     answer.reading.shape = AnswerShape::Timeline;
     answer.reading.text = the_timeline_text(reading);
     answer.log.assign(

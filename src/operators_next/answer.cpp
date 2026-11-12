@@ -1,4 +1,4 @@
-#include "operators_next/the_answer.h"
+#include "operators_next/answer.h"
 
 #include "core/log_line.h"
 
@@ -14,7 +14,7 @@ constexpr std::size_t kFailPrefixLength = 7;
 
 }
 
-void OperatorResult::refuse(const std::string &why) {
+void AnswerCommon::refuse(const std::string &why) {
     ok = false;
     refused = true;
     refusal = why;

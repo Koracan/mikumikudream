@@ -10,7 +10,7 @@
 #include "operators_next/derived_store.h"
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
-#include "operators_next/the_answer.h"
+#include "operators_next/answer.h"
 #include "operators_next/the_reading_text.h"
 #include "operators_next/the_values.h"
 #include "report/digest.h"
@@ -99,7 +99,7 @@ Vec3 the_world_position(const Mat4 &matrix) { return Vec3{matrix.m[3], matrix.m[
 //   One bone's seven cells: the translation and the rotation its keys carry, read in key space, which is the space the
 //   panel writes them back in.
 PoseReading the_pose_of_one_bone(const EditData &edit, const session::View &view, FrameIndex frame,
-                             bool the_frame_has_to_be_computed) {
+                                 bool the_frame_has_to_be_computed) {
     PoseReading pose;
     pose.frame = static_cast<int>(frame);
     pose.bone = view.selection().main_bone();
@@ -287,7 +287,7 @@ session::GizmoHandleGeometry the_handle_geometry_of(const EditData &edit, const 
 }
 
 ViewCameraReading the_view_camera_of(const EditData &edit, const session::View &view, FrameIndex frame,
-                                 const ViewportSite &site) {
+                                     const ViewportSite &site) {
     ViewCameraReading out;
     out.width = site.width;
     out.height = site.height;
@@ -316,7 +316,7 @@ ViewCameraReading the_view_camera_of(const EditData &edit, const session::View &
 }
 
 CameraGizmoReading the_camera_gizmo_of(const EditData &edit, const session::View &view, FrameIndex frame,
-                                   const ViewportSite &site) {
+                                       const ViewportSite &site) {
     CameraGizmoReading out;
     out.selected = view.selection().on_the_scene_camera;
     out.frame = static_cast<int>(frame);
@@ -345,7 +345,8 @@ CameraGizmoReading the_camera_gizmo_of(const EditData &edit, const session::View
     return out;
 }
 
-HandlesReading the_handles_of(const EditData &edit, const session::View &view, FrameIndex frame, const ViewportSite &site) {
+HandlesReading the_handles_of(const EditData &edit, const session::View &view, FrameIndex frame,
+                              const ViewportSite &site) {
     HandlesReading reading;
     reading.reading = the_families_to_draw(edit, view);
     if (reading.reading.translate_drawn) {
@@ -370,7 +371,7 @@ constexpr const char *kTheGraphComesFromTheModel = "model";
 constexpr const char *kTheGraphComesFromNowhere = "none";
 
 ControllerValueReading the_controller_value_of(const EditData &edit, const session::View &view, std::size_t model,
-                                           const std::string &name, FrameIndex frame) {
+                                               const std::string &name, FrameIndex frame) {
     ControllerValueReading out;
     out.name = name;
     out.frame = static_cast<int>(frame);
@@ -451,7 +452,7 @@ GraphCell the_constraint_graph_of(const EditData &edit, std::size_t model) {
 }
 
 ModelUsageReading the_model_usage_of(const EditData &edit, const session::View &view, FrameIndex frame,
-                                 std::vector<std::string> *notes) {
+                                     std::vector<std::string> *notes) {
     ModelUsageReading out;
     const SkeletonEvaluator &machine = the_machine_of(edit, view, frame);
     std::vector<Identity> identities;
@@ -475,7 +476,7 @@ ModelUsageReading the_model_usage_of(const EditData &edit, const session::View &
 //   The bones of one frame written out as one JSON object per line, the temporary file renamed into place only once the
 //   whole text is on disk: a half product is never left behind under the name the call asked for.
 BonesReading the_bones_of(const EditData &edit, const session::View &view, const std::string &path,
-                      const std::string &model_pin, const std::string &format) {
+                          const std::string &model_pin, const std::string &format) {
     BonesReading out;
     out.path = path;
     if (path.empty()) {
@@ -591,8 +592,8 @@ BonesReading the_bones_of(const EditData &edit, const session::View &view, const
 
 }
 
-AnswerNothing the_properties_of_the_selection(const Params &, const EditData &edit, const session::View &view,
-                                              const session::EditStack &) {
+Answer the_properties_of_the_selection(const Params &, const EditData &edit, const session::View &view,
+                                       const session::EditStack &) {
     bind_the_assets(edit);
     const FrameIndex frame = the_frame_this_session_stands_on(edit, view);
     PropertiesReading reading;
@@ -600,7 +601,7 @@ AnswerNothing the_properties_of_the_selection(const Params &, const EditData &ed
     reading.computed = the_pose_of_one_bone(edit, view, frame, false);
     reading.morph = the_morph_weight_of(edit, view, frame);
     reading.camera = the_camera_framing_of(edit, view, frame);
-    AnswerNothing answer;
+    Answer answer;
     answer.reading.shape = AnswerShape::Properties;
     answer.reading.text = the_properties_text(reading);
     std::string line = std::string("properties: ") +
@@ -616,15 +617,15 @@ AnswerNothing the_properties_of_the_selection(const Params &, const EditData &ed
 
 //   The pixel pair this reading lays its handles out on is the pair the call hands over: a reading writes nothing, so it
 //   cannot be the one that records where the pointer is.
-AnswerNothing the_handles_over_the_selection(const Params &params, const EditData &edit, const session::View &view,
-                                             const session::EditStack &) {
+Answer the_handles_over_the_selection(const Params &params, const EditData &edit, const session::View &view,
+                                      const session::EditStack &) {
     ViewportSite site;
     bind_the_assets(edit);
     (void)param_integer(params, "handles", "width", &site.width);
     (void)param_integer(params, "handles", "height", &site.height);
     const FrameIndex frame = the_frame_this_session_stands_on(edit, view);
     const HandlesReading reading = the_handles_of(edit, view, frame, site);
-    AnswerNothing answer;
+    Answer answer;
     answer.reading.shape = AnswerShape::Handles;
     answer.reading.text = the_handles_text(reading);
     answer.log.assign(
@@ -637,9 +638,9 @@ AnswerNothing the_handles_over_the_selection(const Params &params, const EditDat
     return answer;
 }
 
-AnswerNothing the_value_of_one_controller(const Params &params, const EditData &edit, const session::View &view,
-                                          const session::EditStack &) {
-    AnswerNothing answer;
+Answer the_value_of_one_controller(const Params &params, const EditData &edit, const session::View &view,
+                                   const session::EditStack &) {
+    Answer answer;
     answer.reading.shape = AnswerShape::Text;
     std::size_t model = 0;
     std::string refusal;
@@ -683,9 +684,9 @@ AnswerNothing the_value_of_one_controller(const Params &params, const EditData &
     return answer;
 }
 
-AnswerNothing the_graph_of_one_model(const Params &params, const EditData &edit, const session::View &view,
-                                     const session::EditStack &) {
-    AnswerNothing answer;
+Answer the_graph_of_one_model(const Params &params, const EditData &edit, const session::View &view,
+                              const session::EditStack &) {
+    Answer answer;
     answer.reading.shape = AnswerShape::Text;
     std::size_t model = 0;
     std::string refusal;
@@ -738,13 +739,13 @@ AnswerNothing the_graph_of_one_model(const Params &params, const EditData &edit,
     return answer;
 }
 
-AnswerNothing the_cost_of_each_model(const Params &, const EditData &edit, const session::View &view,
-                                     const session::EditStack &) {
+Answer the_cost_of_each_model(const Params &, const EditData &edit, const session::View &view,
+                              const session::EditStack &) {
     bind_the_assets(edit);
     const FrameIndex frame = the_frame_this_session_stands_on(edit, view);
     std::vector<std::string> notes;
     const ModelUsageReading reading = the_model_usage_of(edit, view, frame, &notes);
-    AnswerNothing answer;
+    Answer answer;
     answer.reading.shape = AnswerShape::Text;
     answer.reading.text = the_model_usage_text(reading);
     answer.log.assign(
@@ -758,13 +759,13 @@ AnswerNothing the_cost_of_each_model(const Params &, const EditData &edit, const
     return answer;
 }
 
-AnswerNothing the_bones_of_one_frame(const Params &params, const EditData &edit, const session::View &view,
-                                     const session::EditStack &) {
-    AnswerNothing answer;
+Answer the_bones_of_one_frame(const Params &params, const EditData &edit, const session::View &view,
+                              const session::EditStack &) {
+    Answer answer;
     answer.reading.shape = AnswerShape::Text;
     bind_the_assets(edit);
     const BonesReading reading = the_bones_of(edit, view, param_text(params, "output"), param_text(params, "model"),
-                                          param_text(params, "format"));
+                                              param_text(params, "format"));
     answer.reading.text = the_bones_text(reading);
     if (!reading.ok) {
         answer.refuse("dump_bones: " + reading.problem);

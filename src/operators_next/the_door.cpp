@@ -3,20 +3,13 @@
 #include "operators_next/derived_store.h"
 #include "operators_next/registry.h"
 #include "operators_next/the_state.h"
-#include "session_next/landing.h"
 
 #include <utility>
-#include <variant>
 
 namespace mmdm {
 namespace operators {
 
 namespace {
-
-//   The one place a landing happens: the session the call ran on, with the cells the answer wrote moved in.
-session::Session the_landed(session::Session &&onto, WrittenCells written) {
-    return std::visit([&onto](auto &cells) { return session::land(std::move(onto), std::move(cells)); }, written);
-}
 
 CallStatus the_gate(const std::string &name, const Params &params, const Operator **the_operator, std::string *reason) {
     *the_operator = Registry::instance().find(name);
@@ -161,10 +154,9 @@ CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &par
         out.refuse(reason);
         return status;
     }
-    out = the_operator->implementation_(params, the_session.edit(), the_session.view(), the_session.history(),
-                                        the_state());
-    the_session = the_landed(std::move(the_session), std::move(out.written));
-    out.written = session::Nothing{};
+    LandedAnswer landed = the_operator->implementation_(params, std::move(the_session), the_state());
+    the_session = std::move(landed.the_session);
+    out = std::move(landed.answer);
     return CallStatus::Ran;
 }
 
