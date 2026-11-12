@@ -191,7 +191,7 @@ $ ./build/shadow_tree_runs.exe
 instrument done steps=32 failures=0
 $ mise run test --tier fast --no-build -j 4
 counts: cases=134 passed=134 failed=0 errored=0 skipped=0 unknown=0 => green
-[FILE] build/test-results/20261112T155720Z-fast-j4.txt
+[FILE] build/test-results/20261112T160000Z-fast-j4.txt（HEAD f8f5ff69，dirty=no）
 ```
 
 两个 exe 的 sha256 与基线同一条（这一票之前先跑了一趟 `mise run build`，读数就是上面这两行）；产品这一轮不链接
