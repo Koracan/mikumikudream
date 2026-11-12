@@ -13,12 +13,12 @@
 #include "operators_next/row_model.h"
 #include "operators_next/values.h"
 #include "session/gizmo.h"
-#include "session/gizmo_gesture.h"
+#include "session_next/gizmo_gesture.h"
 #include "session/row_model.h"
 #include "session/scene_camera.h"
 #include "session/the_answer.h"
-#include "session/view.h"
-#include "session/view_write.h"
+#include "session_next/view.h"
+#include "session_next/view_write.h"
 
 #include <string>
 #include <utility>

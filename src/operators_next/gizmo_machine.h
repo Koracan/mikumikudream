@@ -4,10 +4,10 @@
 #include "core/merkle.h"
 #include "core/viewport_site.h"
 #include "session/gizmo.h"
-#include "session/gizmo_gesture.h"
-#include "session/selection.h"
-#include "session/undo.h"
-#include "session/view.h"
+#include "session_next/gizmo_gesture.h"
+#include "session_next/selection.h"
+#include "session_next/undo.h"
+#include "session_next/view.h"
 
 #include <cstddef>
 #include <string>

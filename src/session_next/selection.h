@@ -52,7 +52,7 @@ FixedAxisProjection project_onto_the_fixed_axis(const Bone &bone, const Quat &ro
 //  面板的数值输入都从这里问，视口点选不问它（它读的是上面那条可操作，一根骨可以既点得中又不能平移）。
 bool the_gesture_applies_to(const Bone &bone, bool the_gesture_rotates, const Vec3 &the_key_axis = Vec3{});
 //  它不成立的时候是哪一条说的：骨自己写下的位，还是骨只绕它自己写下的那一根轴转。
-enum class GestureScope { Applies, TheBitsSayNo, AnotherAxis };
+enum class GestureScope { Applies, BitsSayNo, AnotherAxis };
 GestureScope the_gesture_scope_of(const Bone &bone, bool the_gesture_rotates, const Vec3 &the_key_axis);
 
 //  叠加层的事实：画出来的骨就是上面那一组（同一处过滤），形状、颜色与尺寸由 session/bone_overlay.h 说。

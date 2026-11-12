@@ -5,7 +5,7 @@
 #include "core/key_types.h"
 #include "operators_next/answer.h"
 #include "operators_next/operator.h"
-#include "session/view.h"
+#include "session_next/view.h"
 
 #include <cstddef>
 #include <cstdint>

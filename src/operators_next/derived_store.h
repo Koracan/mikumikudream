@@ -11,7 +11,7 @@
 #include "session/edit_seam.h"
 #include "session/frame_cells.h"
 #include "session/row_model.h"
-#include "session/view.h"
+#include "session_next/view.h"
 #include "session/world_key.h"
 
 #include <array>

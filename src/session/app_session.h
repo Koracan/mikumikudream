@@ -12,9 +12,9 @@
 #include "session/project_layer.h"
 #include "session/app_picture.h"
 #include "session/row_model.h"
-#include "session/session_state.h"
+#include "session_next/session_state.h"
 #include "session/timeline.h"
-#include "session/view_write.h"
+#include "session_next/view_write.h"
 #include "session/viewport_scene.h"
 
 #include <atomic>
@@ -251,7 +251,7 @@ struct AppAppearance {
 //   选中的那一条形态（主选中）在这一帧的权重：读的是求值交出来的那一份（与画面同一个来源）；
 //   这一帧还没算过时 ok=false 并说清，绝不为了读它把世界推一帧。
 //   相机图形在这一对像素上的读数：画不画、选中没有、这一帧的注视点落在哪个像素、圆点画多大（与标记同一处
-//   尺寸声明）。拾取读的是同两条事实（session/selection.h），于是"画多大、点多大、读多大"是同一个数。
+//   尺寸声明）。拾取读的是同两条事实（session_next/selection.h），于是"画多大、点多大、读多大"是同一个数。
 struct AppCameraGizmo {
     bool ok = false;
     bool drawn = false;

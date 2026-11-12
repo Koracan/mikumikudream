@@ -5,8 +5,8 @@
 #include "operators_next/answer.h"
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
-#include "session/view.h"
-#include "session/view_write.h"
+#include "session_next/view.h"
+#include "session_next/view_write.h"
 #include "probe.h"
 
 #include <string>

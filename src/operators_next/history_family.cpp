@@ -6,8 +6,8 @@
 #include "operators_next/answer.h"
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
-#include "session/undo.h"
-#include "session/view.h"
+#include "session_next/undo.h"
+#include "session_next/view.h"
 
 #include <cstddef>
 #include <string>

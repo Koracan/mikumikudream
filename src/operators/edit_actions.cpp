@@ -13,11 +13,11 @@
 #include "session/gizmo.h"
 #include "session/readings.h"
 #include "session/row_model.h"
-#include "session/selection.h"
+#include "session_next/selection.h"
 #include "session/session_borrow.h"
 #include "session/the_answer.h"
 #include "session/timeline.h"
-#include "session/view_write.h"
+#include "session_next/view_write.h"
 
 #include <cmath>
 #include <string>

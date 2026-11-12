@@ -9,7 +9,7 @@
 #include "session/file_dialogs.h"
 #include "session/phase_ledger.h"
 #include "session/session_borrow.h"
-#include "session/view_write.h"
+#include "session_next/view_write.h"
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"
 #include "io/pmx_reader.h"

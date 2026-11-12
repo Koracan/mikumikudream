@@ -10,7 +10,7 @@
 #include "operators_next/values.h"
 #include "session/row_model.h"
 #include "session/the_answer.h"
-#include "session/view_write.h"
+#include "session_next/view_write.h"
 
 #include <cmath>
 #include <cstddef>

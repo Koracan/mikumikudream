@@ -18,7 +18,7 @@
 #include "session/model_assets.h"
 #include "session/model_usage_cells.h"
 #include "session/scene_camera.h"
-#include "session/selection.h"
+#include "session_next/selection.h"
 
 #include <cstddef>
 #include <filesystem>

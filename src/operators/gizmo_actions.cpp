@@ -14,11 +14,11 @@
 #include "session/app_session.h"
 #include "session/digest_sources.h"
 #include "session/edit_seam.h"
-#include "session/selection.h"
+#include "session_next/selection.h"
 #include "session/session_borrow.h"
 #include "session/the_answer.h"
 #include "session/viewport_scene.h"
-#include "session/view_write.h"
+#include "session_next/view_write.h"
 
 #include <algorithm>
 #include <cmath>

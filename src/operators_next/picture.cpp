@@ -18,9 +18,9 @@
 #include "report/manifest.h"
 #include "session/bone_overlay.h"
 #include "session/screenshot_limits.h"
-#include "session/selection.h"
+#include "session_next/selection.h"
 #include "session/the_answer.h"
-#include "session/view_write.h"
+#include "session_next/view_write.h"
 
 #include <cstddef>
 #include <cstdint>

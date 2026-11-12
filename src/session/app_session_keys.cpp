@@ -7,7 +7,7 @@
 #include "session/edit_seam.h"
 #include "session/row_model.h"
 #include "session/timeline.h"
-#include "session/view_write.h"
+#include "session_next/view_write.h"
 
 #include <algorithm>
 #include <cstdio>

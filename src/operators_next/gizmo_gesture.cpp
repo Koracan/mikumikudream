@@ -11,10 +11,10 @@
 #include "operators_next/values.h"
 #include "operators_next/world.h"
 #include "session/gizmo.h"
-#include "session/gizmo_gesture.h"
+#include "session_next/gizmo_gesture.h"
 #include "session/model_assets.h"
-#include "session/selection.h"
-#include "session/view_write.h"
+#include "session_next/selection.h"
+#include "session_next/view_write.h"
 
 #include <cstddef>
 #include <string>

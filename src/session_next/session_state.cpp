@@ -1,4 +1,4 @@
-#include "session/session_state.h"
+#include "session_next/session_state.h"
 
 #include "cpu_render/renderer.h" // 渲染器那两个名字的拼法（闭集那一份的唯一出处）
 #include "io/json_writer.h"
