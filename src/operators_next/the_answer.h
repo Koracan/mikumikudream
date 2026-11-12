@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/log_line.h"
 #include "session_next/written.h"
 
 #include <string>
@@ -68,6 +69,7 @@ enum class AnswerShape {
     Properties,
     Status,
     Appearance,
+    Evidence,
     Digest,
     ExportProgress,
 };
@@ -88,6 +90,10 @@ template <class Written> struct TheAnswer {
     bool refused = false;
     std::string refusal;
     OperatorAnswerReading reading;
+
+    //   A refusal is these three cells and nothing else: the answer is not ok, it says it refused, and its one line
+    //   says why.
+    void refuse(const std::string &why);
 };
 
 using AnswerNothing = TheAnswer<session::Nothing>;
@@ -138,6 +144,13 @@ enum class CallStatus {
 
 std::string call_status_text(CallStatus status, bool ok);
 std::string first_fail_text(const std::vector<std::string> &log);
+
+template <class Written> void TheAnswer<Written>::refuse(const std::string &why) {
+    ok = false;
+    refused = true;
+    refusal = why;
+    log.assign(1, log_line(LogLevel::Fail, why));
+}
 
 template <class Written> OperatorResult the_erased_answer(TheAnswer<Written> answer) {
     OperatorResult out;
