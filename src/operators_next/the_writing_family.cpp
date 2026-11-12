@@ -16,7 +16,7 @@
 #include "io/vmd_file.h"
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
-#include "operators_next/the_answer.h"
+#include "operators_next/answer.h"
 #include "operators_next/the_bytes_on_disk.h"
 #include "operators_next/the_state.h"
 #include "operators_next/the_values.h"
@@ -162,9 +162,9 @@ std::string the_target_is_a_directory(const std::string &what, const std::string
            " file (this layer does not guess which one you meant).";
 }
 
-AnswerNothing save_project(const Params &params, const EditData &edit, const session::View &view,
-                           const session::EditStack &history, State &state) {
-    AnswerNothing answer;
+Answer save_project(const Params &params, const EditData &edit, const session::View &view,
+                    const session::EditStack &history, State &state) {
+    Answer answer;
     answer.reading.shape = AnswerShape::Text;
     const std::string path = param_text(params, "path");
     if (path.empty()) {
@@ -223,9 +223,9 @@ AnswerNothing save_project(const Params &params, const EditData &edit, const ses
     return answer;
 }
 
-AnswerNothing export_camera(const Params &params, const EditData &edit, const session::View &,
-                            const session::EditStack &, State &) {
-    AnswerNothing answer;
+Answer export_camera(const Params &params, const EditData &edit, const session::View &, const session::EditStack &,
+                     State &) {
+    Answer answer;
     answer.reading.shape = AnswerShape::Text;
     const std::string path = param_text(params, "path");
     if (path.empty()) {
@@ -291,9 +291,9 @@ AnswerNothing export_camera(const Params &params, const EditData &edit, const se
     return answer;
 }
 
-AnswerNothing generate_fixtures(const Params &params, const EditData &, const session::View &,
-                                const session::EditStack &, State &) {
-    AnswerNothing answer;
+Answer generate_fixtures(const Params &params, const EditData &, const session::View &, const session::EditStack &,
+                         State &) {
+    Answer answer;
     answer.reading.shape = AnswerShape::None;
     const std::string output_dir = param_text(params, "output-dir");
     if (output_dir.empty()) {

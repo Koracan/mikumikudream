@@ -1,14 +1,13 @@
 #pragma once
 
+#include "operators_next/answer.h"
 #include "operators_next/derived_store.h"
-#include "operators_next/the_answer.h"
 #include "operators_next/the_state.h"
-#include "session_next/written.h"
+#include "session_next/landing.h"
 
 #include <functional>
 #include <map>
 #include <string>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -100,6 +99,18 @@ constexpr Writes writes_of_the_implementation = writes_of<typename the_answer_of
 template <class Implementation>
 constexpr bool touches_the_state_of_the_implementation = the_answer_of<Implementation>::touches_the_state;
 
+//   What one implementation hands the door: the session its answer landed on, and the half of that answer which is not
+//   cells. Which cells there were is gone from here on: the type of the answer stops at this pair.
+struct LandedAnswer {
+    session::Session the_session;
+    AnswerCommon answer;
+};
+
+template <class AnswerType> LandedAnswer the_landed_answer(AnswerType answer, session::Session &&onto) {
+    session::Session landed = session::land(std::move(onto), std::move(answer));
+    return LandedAnswer{std::move(landed), std::move(static_cast<AnswerCommon &>(answer))};
+}
+
 //   One operator: the parameters it declares, the rules and the pre-refusal that run before any implementation, and
 //   the one implementation the door runs. What it writes is never written here by hand.
 struct Operator {
@@ -107,16 +118,13 @@ struct Operator {
         : name(std::move(op_name)), declaration{Writes{}, the_visibility} {}
 
     template <class Implementation> void set_the_implementation(Implementation the_implementation) {
-        using Answer = typename the_answer_of<Implementation>::type;
-        using Written = typename the_written_of<Answer>::type;
         declaration.writes = writes_of_the_implementation<Implementation>;
-        implementation_ = [run = std::move(the_implementation)](const Params &params, const EditData &edit,
-                                                                const session::View &view,
-                                                                const session::EditStack &history, State &state) {
+        implementation_ = [run = std::move(the_implementation)](const Params &params, session::Session &&onto,
+                                                                State &state) {
             if constexpr (touches_the_state_of_the_implementation<Implementation>)
-                return the_erased_answer<Written>(run(params, edit, view, history, state));
+                return the_landed_answer(run(params, onto.edit(), onto.view(), onto.history(), state), std::move(onto));
             else
-                return the_erased_answer<Written>(run(params, edit, view, history));
+                return the_landed_answer(run(params, onto.edit(), onto.view(), onto.history()), std::move(onto));
         };
     }
 
@@ -138,9 +146,7 @@ struct Operator {
     //   The door is the only caller an implementation has.
     friend class OperatorDoor;
 
-    std::function<OperatorResult(const Params &, const EditData &, const session::View &, const session::EditStack &,
-                                 State &)>
-        implementation_;
+    std::function<LandedAnswer(const Params &, session::Session &&, State &)> implementation_;
 };
 
 std::string validate_params(const Operator &op, const Params &params);

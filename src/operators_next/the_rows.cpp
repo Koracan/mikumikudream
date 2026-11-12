@@ -5,7 +5,7 @@
 #include "operators_next/derived_store.h"
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
-#include "operators_next/the_answer.h"
+#include "operators_next/answer.h"
 #include "operators_next/the_reading_text.h"
 #include "session/phase_ledger.h"
 
@@ -339,10 +339,10 @@ const session::RowModel &the_rows_of(const EditData &edit) {
 
 namespace {
 
-AnswerNothing the_rows_this_value_shows(const Params &, const EditData &edit, const session::View &,
-                                        const session::EditStack &) {
+Answer the_rows_this_value_shows(const Params &, const EditData &edit, const session::View &,
+                                 const session::EditStack &) {
     const session::RowModel &rows = the_rows_of(edit);
-    AnswerNothing answer;
+    Answer answer;
     answer.reading.shape = AnswerShape::RowModel;
     answer.reading.text = the_rows_text(rows);
     answer.log.assign(

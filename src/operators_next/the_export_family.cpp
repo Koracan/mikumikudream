@@ -13,7 +13,7 @@
 #include "operators_next/derived_store.h"
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
-#include "operators_next/the_answer.h"
+#include "operators_next/answer.h"
 #include "operators_next/the_bytes_on_disk.h"
 #include "operators_next/the_export_table.h"
 #include "operators_next/the_reading_text.h"
@@ -277,9 +277,9 @@ BakeRequest the_bake_request(const EditData &edit, const std::string &model_sour
     return request;
 }
 
-AnswerNothing export_progress(const Params &, const EditData &, const session::View &, const session::EditStack &,
-                              State &state) {
-    AnswerNothing answer;
+Answer export_progress(const Params &, const EditData &, const session::View &, const session::EditStack &,
+                       State &state) {
+    Answer answer;
     answer.reading.shape = AnswerShape::ExportProgress;
     const TheExportProgress report = the_last_report(state.exports);
     answer.reading.text = the_export_progress_text(report);
@@ -293,9 +293,9 @@ AnswerNothing export_progress(const Params &, const EditData &, const session::V
     return answer;
 }
 
-AnswerNothing cancel_export(const Params &, const EditData &, const session::View &, const session::EditStack &,
-                            State &state) {
-    AnswerNothing answer;
+Answer cancel_export(const Params &, const EditData &, const session::View &, const session::EditStack &,
+                     State &state) {
+    Answer answer;
     answer.reading.shape = AnswerShape::ExportProgress;
     const bool asked = ask_the_flights_to_stop(state.exports);
     const TheExportProgress report = the_last_report(state.exports);
@@ -315,9 +315,9 @@ AnswerNothing cancel_export(const Params &, const EditData &, const session::Vie
     return answer;
 }
 
-AnswerNothing export_baked_vmd(const Params &params, const EditData &edit, const session::View &view,
-                               const session::EditStack &, State &state) {
-    AnswerNothing answer;
+Answer export_baked_vmd(const Params &params, const EditData &edit, const session::View &view,
+                        const session::EditStack &, State &state) {
+    Answer answer;
     answer.reading.shape = AnswerShape::ExportProgress;
     TheExportTable &table = state.exports;
     const TheExportProgress carried = the_last_report(table);

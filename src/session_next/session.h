@@ -3,7 +3,6 @@
 #include "core/edit_data.h"
 #include "session/undo.h"
 #include "session/view.h"
-#include "session_next/written.h"
 
 namespace mmdm {
 namespace session {
@@ -19,7 +18,7 @@ class Session {
     const EditStack &history() const;
 
   private:
-    template <class Written> friend Session land(Session &&onto, Written parcel);
+    template <class Given> friend Session land(Session &&onto, Given &&given);
 
     EditData edit_;
     View view_;

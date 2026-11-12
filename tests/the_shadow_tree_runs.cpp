@@ -5,7 +5,7 @@
 #include "operators_next/derived_store.h"
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
-#include "operators_next/the_answer.h"
+#include "operators_next/answer.h"
 #include "operators_next/the_door.h"
 #include "operators_next/the_state.h"
 #include "operators_next/rig_family.h"
@@ -20,14 +20,13 @@
 #include <cstddef>
 #include <cstdio>
 #include <string>
-#include <variant>
 
 namespace {
 
 using mmdm::EditData;
 using mmdm::Identity;
 using mmdm::operators::AnswerShape;
-using mmdm::operators::AnswerTheView;
+using mmdm::operators::AnswerWith;
 using mmdm::operators::CallStatus;
 using mmdm::operators::OperatorResult;
 using mmdm::operators::Params;
@@ -143,9 +142,9 @@ std::string identity_cells(const Session &the_session) {
 //   The temporary operator this run registers: it writes the view's cursor and nothing else, so the face the landing
 //   acts on is the one its own answer type names. The new view comes from the view's own write door and not from a
 //   constructor with one argument per cell: a cell added to the view then costs this instrument nothing.
-AnswerTheView the_cursor_moves(const Params &, const EditData &, const View &view, const EditStack &) {
-    AnswerTheView answer;
-    answer.written.view = mmdm::session::write_the_cursor(view, view.cursor() + 1);
+AnswerWith<View> the_cursor_moves(const Params &, const EditData &, const View &view, const EditStack &) {
+    AnswerWith<View> answer;
+    answer.view() = mmdm::session::write_the_cursor(view, view.cursor() + 1);
     answer.log.assign(1, mmdm::log_line(mmdm::LogLevel::Ok,
                                         "instrument: the cursor moved by one frame; this call wrote the view and"
                                         " nothing else"));
@@ -311,8 +310,6 @@ int main() {
         std::printf("step=%d landing when=before %s\n", next_step(), identity_cells(host.the_session()).c_str());
         const OperatorResult landed = ask(host, "instrument_move_the_cursor");
         std::printf("step=%d landing when=after %s\n", next_step(), identity_cells(host.the_session()).c_str());
-        check(std::holds_alternative<mmdm::session::Nothing>(landed.written),
-              "the door erased the written face after the landing");
         check(host.the_session().view().identity().hex() != view_before, "the landing replaced the view cell it wrote");
         check(host.the_session().edit().identity().hex() == edit_before,
               "the landing moved the edit data over unwritten");

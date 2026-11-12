@@ -7,7 +7,7 @@
 #include "operators_next/derived_store.h"
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
-#include "operators_next/the_answer.h"
+#include "operators_next/answer.h"
 #include "operators_next/the_reading_text.h"
 #include "operators_next/the_values.h"
 #include "report/digest.h"
@@ -194,14 +194,14 @@ TheAppearance the_appearance_version(const EditData &edit, const session::View &
 //   The state: the cells the three values decide, plus the three cells of this layer's own state (the save point, the
 //   project path, and whether the value moved since that save point). The state cells are read here and not kept in
 //   the snapshot, so the snapshot answers only what the three values decide.
-AnswerNothing state_of_the_session(const Params &, const EditData &edit, const session::View &view,
-                                   const session::EditStack &history, State &state) {
+Answer state_of_the_session(const Params &, const EditData &edit, const session::View &view,
+                            const session::EditStack &history, State &state) {
     TheState reading;
     reading.value = the_state_this_value_carries(edit, view, history);
     reading.save_point = state.save_point.identity;
     reading.value.project_path = state.project_path;
     reading.value.dirty = edit.identity() != state.save_point.identity;
-    AnswerNothing answer;
+    Answer answer;
     answer.reading.shape = AnswerShape::State;
     answer.reading.text = the_state_text(reading);
     answer.log.assign(1, log_line(LogLevel::Ok, std::string("state: the live state of this session, read now (") +
@@ -211,12 +211,12 @@ AnswerNothing state_of_the_session(const Params &, const EditData &edit, const s
     return answer;
 }
 
-AnswerNothing the_phase_ledger(const Params &, const EditData &, const session::View &, const session::EditStack &) {
+Answer the_phase_ledger(const Params &, const EditData &, const session::View &, const session::EditStack &) {
     const session::PhaseTotals totals = session::phase_totals();
     long long calls = 0;
     for (int phase = 0; phase < session::kPhaseCount; phase++)
         calls += totals.phase[phase].calls;
-    AnswerNothing answer;
+    Answer answer;
     answer.reading.shape = AnswerShape::Text;
     answer.reading.text = session::phase_totals_json();
     answer.log.assign(
@@ -227,9 +227,9 @@ AnswerNothing the_phase_ledger(const Params &, const EditData &, const session::
     return answer;
 }
 
-AnswerNothing the_picture(const Params &, const EditData &edit, const session::View &view, const session::EditStack &) {
+Answer the_picture(const Params &, const EditData &edit, const session::View &view, const session::EditStack &) {
     const TheAppearance reading = the_appearance_version(edit, view);
-    AnswerNothing answer;
+    Answer answer;
     answer.reading.shape = AnswerShape::Appearance;
     answer.reading.text = the_appearance_text(reading);
     answer.log.assign(
@@ -245,9 +245,9 @@ AnswerNothing the_picture(const Params &, const EditData &edit, const session::V
     return answer;
 }
 
-AnswerNothing the_product_of_one_model(const Params &params, const EditData &edit, const session::View &view,
-                                       const session::EditStack &) {
-    AnswerNothing answer;
+Answer the_product_of_one_model(const Params &params, const EditData &edit, const session::View &view,
+                                const session::EditStack &) {
+    Answer answer;
     answer.reading.shape = AnswerShape::Evidence;
     std::size_t model = 0;
     std::string refusal;
@@ -281,11 +281,11 @@ AnswerNothing the_product_of_one_model(const Params &params, const EditData &edi
 //   The renderer this run draws its frames with: the cell belongs to the front end, so the answer carries the name
 //   and this layer keeps none. What is checked here is the fact only the renderer table can answer - whether this build
 //   can bring that name up right now.
-AnswerNothing the_render_device_this_run_asks_for(const Params &params, const EditData &, const session::View &,
-                                                  const session::EditStack &) {
+Answer the_render_device_this_run_asks_for(const Params &params, const EditData &, const session::View &,
+                                           const session::EditStack &) {
     TheRenderDevice reading;
     reading.device = param_text(params, "device");
-    AnswerNothing answer;
+    Answer answer;
     answer.reading.shape = AnswerShape::RenderDevice;
     answer.reading.text = the_render_device_text(reading);
     const std::string why = cpu_render::RendererRegistry::instance().why_not_available(reading.device);
