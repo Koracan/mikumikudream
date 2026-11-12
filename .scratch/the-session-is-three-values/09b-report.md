@@ -1,14 +1,16 @@
 # 09b 报告：手势机器搬进算子层
 
-分支 `stageii/09b-the-gizmo-machine`，基线 `9e08b97a`。八个提交，一次一个概念：
+分支 `stageii/09b-the-gizmo-machine`，基线 `9e08b97a`。九个提交，一次一个概念：
 
 - `63a7fd7d` 手势那一步在存储里有一格（`DerivedStore::GestureSlot`，账与丢弃表跟着改，账的版本 5 → 6）。
 - `9808efdb` 手柄机器搬进算子层（`the_gizmo_machine()`、拖动开始/移动/结束、候选姿态、控制器拖动、相机拖动、拾取与手柄几何），并把相机与手柄的那几格收成一处，旧读数改读它。
 - `eaaf53e7` IK 抢占的规则是一个纯值决定与一次纯值写（`core/edit_data_write.h` 的骨键门）。
 - `0554decf` 控制器折叠整份落在**一份值**上（影子值里写、重放、通过才交出），不再需要"探针会话"。
 - `01f4c99e` 器械的第十二个探针 `probe_the_gizmo`。
-- 器械按族拆开：`Probe` 进 `tests/the_probe.h`，手柄那一族进 `tests/the_gizmo_probe.cpp`，`the_shadow_tree_runs.cpp` 回到 1500 行以内。
-- 本文件，以及最后那次绿的快档结果文件的名字。
+- `2db6851c` 相机拖动保留它没动的候选格（旧树同一条）。
+- `e99ea2dd` 器械按族拆开：`Probe` 进 `tests/the_probe.h`，手柄那一族进 `tests/the_gizmo_probe.cpp`，`the_shadow_tree_runs.cpp` 回到 1500 行以内。
+- `516805f2` 报告点名最后那次绿的快档结果文件。
+- 本文件。
 
 先说一条事实订正：**`GizmoGesture` 早就是 `View` 的一格**，由 `20d51f25`（"the gesture is a cell of the view, and the host's copy goes"）落在基线里。本票没有给 `View` 加格，也没有改它的身份投影；本票搬的是机器。下面第 1 节把那一格的现状逐行贴出来，并说明它为什么必须是值的一格。
 
@@ -240,7 +242,7 @@ instrument done steps=199 failures=0
 | 4 | `sha256sum build/mmdm.exe build/mmdm_gui.exe` | `bea4586b...`、`d73c62a1...`，与基线同一条 |
 | 5 | `./build/mmdm.exe --api-json \| ... len(operators)` | 73 |
 | 6 | `git diff --numstat -- src/session src/operators src/core` | 零行（旧树一个字节没动） |
-| 7 | `mise run test --tier fast --no-build -j 4` | `cases=134 passed=134 failed=0 errored=0 skipped=0`，exit 0，结果文件 `build/test-results/20261112T210931Z-fast-j4.txt` |
+| 7 | `mise run test --tier fast --no-build -j 4` | `cases=134 passed=134 failed=0 errored=0 skipped=0`，exit 0，结果文件 `build/test-results/20261112T211126Z-fast-j4.txt` |
 
 器械是从 worktree 根跑的；它需要的 `.dsh/tda/miku.pmx` 存在（世界探针的老依赖，09a1 已记）。第十二个探针自己用仓库里跟踪的 `assets/fixtures/arms-without-ik.pmx`，不新增依赖。
 
