@@ -196,3 +196,4 @@ Answer an_io_operator(const Params &, const EditData &, const View &, const Edit
 - **`the_xxx()` 这类函数保留冠词**：它读起来是散文（`the_state()`、`the_end_of_the_timeline(edit)`、`the_path_of(...)`），而且确实答"那一份"。
 - 守卫与旗子按"它做什么"命名，不按句子命名；作用域能嵌套的地方，冠词就是假的。
 - 读数的答案叫 `*Reading`；不是读数的类型不许借这个后缀。
+- **冠词是稀缺标记，不是装饰**：`the_` 泛滥起来，承重的那些（`the_catch_up_seam` 那样）就被淹没。所以 lint 里立两条——类型不许披冠词；文件名披冠词要占名额（显式名单，上限两枚）。名单每加一个都要改脚本，那点摩擦就是全部意义。
