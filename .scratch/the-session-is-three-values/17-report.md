@@ -22,7 +22,7 @@ tests/probes/probe_the_ledger.cpp      38   derived_store 的账与 derived_stor
 tests/probes/probe_the_history.cpp    121   史的三个写者、作用域收尾的检查点、撤销与重做
 tests/probes/probe_the_loaders.cpp    175   open_session、新开/存/开两次往返、pin、反证
 tests/probes/probe_the_writes.cpp      85   器械自己的视图写者落地、appearance 前后对照、店的结算
-tests/probes/probe_the_scene.cpp      201   add/delete/move_model 与三条按名拒绝
+tests/probes/probe_the_scene.cpp      202   add/delete/move_model 与三条按名拒绝
 tests/probes/probe_the_view_writes.cpp 162  十三个视图写者与三条按名拒绝
 tests/probes/probe_the_world.cpp      255   world_diagnostics 的建、回放、命中与上限
 tests/probes/probe_the_edit_writes.cpp 304  十三个编辑写者各一次与它们的排面
@@ -51,7 +51,7 @@ tests/probes/probe_the_gesture_writes.cpp 496 五个姿态写者与两个旧动�
 - 共用件只有两处落在 `probe.h`：`check_the_state_cells`（state 与 loaders 读同一个 state 答案）与 `the_count_cell`（scene、world、motion-loaders 三族都从答案文本里读计数）。只被一族用的读数（`the_order_cell`、`the_dropped_cell`、`the_first_name_listed`、`the_rows_holding_a_key`）留在那一族的 `.cpp` 的匿名命名空间里。
 - 两份旧文件的依赖集并进 `probe.h`，于是十五个族文件的开头都只有三行：自己的 `.h`、`probe.h`；gizmo、graphs、gesture-writes 三份保留它们自己带的额外 include（它们比别的族多用了 `operators_next/gizmo_machine.h`、`eval/*` 这些）。
 - `src/host_next/CMakeLists.txt` 改成 `file(GLOB ... CONFIGURE_DEPENDS tests/probes/*.cpp)`：下一票加一族是加一个文件，CMake 不用再动，`main` 只加一行。
-- 规模：主文件 139 行（目标 ≤300），最大的一份 496 行（上限 1500），全目录 3559 行。
+- 规模：主文件 139 行（目标 ≤300），最大的一份 496 行（上限 1500），`tests/probes/` 三十五份共 3560 行。
 
 ## 四、步数逐字不变的证据
 
@@ -127,7 +127,7 @@ instrument done steps=388 failures=0
 | 1 | `mise run build` | exit 0，`[OK] build/mmdm.exe` |
 | 1 | `mise run lint` | exit 0 |
 | 2 | 拆前/拆后同一份输出 | 两边 `instrument done steps=388 failures=0`，1190 行；掩掉耗时那一格后 `diff` 空（见第四节） |
-| 3 | `wc -l` | 主文件 139；最大一份 496；全目录 3559（见第一节） |
+| 3 | `wc -l` | 主文件 139；最大一份 496；`tests/probes/` 三十五份 3560（见第一节） |
 | 4 | 红证 | exit 2，`[FAIL] a call that is its own outermost scope pushed one cell`、`instrument done steps=388 failures=1`；恢复后 388/0 |
 | 5 | `git diff --stat main HEAD -- src/` | 只有 `src/host_next/CMakeLists.txt`（3 insertions, 4 deletions） |
 | 5 | `git diff --stat bae4c3cc HEAD -- src/` | `src/host_next/CMakeLists.txt` 与 07c2 带进来的三份 `src/operators_next/` 文件——后三份来自 main，不是本票写的 |
