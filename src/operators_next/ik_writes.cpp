@@ -1,4 +1,4 @@
-#include "operators_next/ik_writes.h"
+#include "operators_next/gesture_writes.h"
 
 #include "core/log_line.h"
 #include "core/switch.h"
@@ -130,10 +130,6 @@ template <class Implementation> Operator a_rule_write(const char *name, Implemen
     return op;
 }
 
-const char *the_model_named =
-    "which model this call is about, by the identity the readings report (#3); left out (or None) means the model this"
-    " session is on. A position is not an identity, and a name no model of this scene carries is refused by name";
-
 }
 
 void register_the_takeover_writes() {
@@ -158,7 +154,7 @@ void register_the_takeover_writes() {
         " the model's own IK is switched off is left alone (that IK drives nothing there). Idempotent: collapsing twice"
         " is collapsing once, byte for byte. One undo step puts the bone keys and the controller keys back together:"
         " collapse_controllers(model)";
-    fold.params = {OperatorParam{"model", false, the_model_named, "", ParamType::Text, false}};
+    fold.params = {OperatorParam{"model", false, kModelNamedHelp, "", ParamType::Text, false}};
     add_operator(fold);
 }
 

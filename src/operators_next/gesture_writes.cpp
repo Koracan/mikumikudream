@@ -253,12 +253,14 @@ AnswerWith<EditData, View> the_camera_number_written(const Params &params, const
     AnswerWith<EditData> written = the_camera_key_written(the_framing_as_a_key(framing), edit, view, history);
     if (!written.ok)
         return a_component_refusal(edit, view, what + " was refused:" + written.refusal);
+    const bool moved = written.edit().identity() != edit.identity();
     const View dropped = the_candidate_dropped(view);
     const std::string text =
-        what + ": frame " + std::to_string(static_cast<int>(frame)) +
-        " of the scene's own track holds one camera key (" + the_framing_text(framing) +
-        "), written by the one camera-key door ('motion_set_camera_key'); one key is one step, the candidate the gesture"
-        " held is gone, and the undo history is the one this session already had";
+        what + ": frame " + std::to_string(static_cast<int>(frame)) + " of the scene's own track " +
+        (moved ? "holds one camera key (" + the_framing_text(framing) +
+                     "), written by the one camera-key door ('motion_set_camera_key'); one key is one step,"
+               : "already carried exactly this framing, so no key was written and no step was made, and") +
+        " the candidate the gesture held is gone; the undo history is the one this session already had";
     return a_component_answer(written.edit(), dropped, text);
 }
 
@@ -307,14 +309,16 @@ AnswerWith<EditData, View> the_morph_weight_written(const Params &params, const 
         AnswerWith<EditData> written = the_morph_key_set(key, edit, view, history);
         if (!written.ok)
             return a_component_refusal(edit, view, what + " was refused:" + written.refusal);
+        const bool moved = written.edit().identity() != edit.identity();
         const View dropped = the_candidate_dropped(view);
         return a_component_answer(
             written.edit(), dropped,
             what + ": frame " + std::to_string(static_cast<int>(frame)) + " of " +
-                the_model_cell(edit, cells.asset, cells.index) + " holds one morph key (weight " +
-                session::number_text(weight) +
-                ", written by the one morph-key door 'motion_set_morph_key'); one key is one step, the candidate the"
-                " gesture held is gone, and the undo history is the one this session already had");
+                the_model_cell(edit, cells.asset, cells.index) +
+                (moved ? " holds one morph key (weight " + session::number_text(weight) +
+                             ", written by the one morph-key door 'motion_set_morph_key'); one key is one step,"
+                       : " already carried exactly this weight, so no key was written and no step was made, and") +
+                " the candidate the gesture held is gone; the undo history is the one this session already had");
     }
     const int identity = cells.model == nullptr ? 0 : cells.model->model_identity();
     GestureOverride candidate = view.candidate();
@@ -356,10 +360,6 @@ template <class Implementation> Operator a_component_write(const char *name, Imp
     op.set_the_implementation(run);
     return op;
 }
-
-const char *the_model_named =
-    "which model this call is about, by the identity the readings report (#3); left out (or None) means the model this"
-    " session is on. A position is not an identity, and a name no model of this scene carries is refused by name";
 
 }
 
@@ -419,7 +419,7 @@ void register_the_gesture_writes() {
                       " being typed (no key, no undo entry, no replay); commit writes it as this frame's"
                       " morph key and lands one undo entry through the same door the Return uses",
                       "preview,commit", ParamType::Text, false},
-        OperatorParam{"model", false, the_model_named, "", ParamType::Text, false}};
+        OperatorParam{"model", false, kModelNamedHelp, "", ParamType::Text, false}};
     add_operator(morph);
 }
 
