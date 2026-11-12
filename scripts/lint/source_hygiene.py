@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
-"""源码文本的两条卫生，一份实现：注释里不许出现票号与文档指针，字符串字面量里不许出现 CJK。
+"""源码文本的几条卫生，一份实现：注释里不许出现票号与文档指针，字符串字面量里不许出现 CJK，
+新层的名字不许披冠词。
 
-扫两片文件，两条规则在两边都成立：src/ 的 C/C++ 源文件，与 fixtures/specs/ 下的 .spec 规格文本（规格是
+扫两片文件，前两条规则在两边都成立：src/ 的 C/C++ 源文件，与 fixtures/specs/ 下的 .spec 规格文本（规格是
 运行时被读的输入，里面每一段引号括起来的文本都是要进字节的字面量，所以 CJK 在那里同样没有家）。CJK 那一条
 只开一个文件：src/mmd/names.h——会原样进 PMX/VMD 字节的日文名的家。两个入口调同一份实现：pre-commit 钩子
 （判这次提交里的文件，读暂存 blob）与 mise run lint（判这两片目录下被追踪与新增的全部文件，读工作树）。
+
+冠词那两条只管新层（NEXT_LAYERS 里那三片目录）：类型的名字不带冠词，文件的名字不带冠词。今天已经披着
+冠词的名字冻在 ARTICLE_TYPES_FROZEN 与 ARTICLE_FILES_FROZEN 里，两张表只许变短——新名字进不来，删掉的
+行不许回来。两张表加起来终局上限 2，票 14b 清到那一步；在那之前超员不报错：这一条要的是"不许再长"，
+不是"立刻变短"。
 
 用法
 ----
@@ -15,8 +21,8 @@
 （stdout 每行一条 path:line: 规则: 文本）；2 = 跑不起来（参数互斥、没有 git、读不到文件）——跑不起来必须
 红，因为空输出与"什么都没读到"在读数上分不开。
 
-边界：raw string（R"tag( ... )tag"）的正文两条规则都不看——里面嵌的是着色器源码，它自己的 // 注释还是
-注释；注释里的中文不管，那是本仓的惯例。
+边界：raw string（R"tag( ... )tag"）的正文注释与 CJK 两条都不看——里面嵌的是着色器源码，它自己的 // 注释
+还是注释；注释里的中文不管，那是本仓的惯例。冠词那两条只看 code，写在注释里的名字不算。
 """
 import argparse
 import os
@@ -36,6 +42,68 @@ SPEC_SUFFIXES = (".spec",)
 
 #: 文件级白名单：src/ 下唯一允许写 CJK 字面量的文件。表里多一行就是"又开了一个洞"。
 ALLOWED_FILES = ("src/mmd/names.h",)
+
+#: 冠词只管新层；这三片目录改名时，改的就是这一处。
+NEXT_LAYERS = ("src/session_next/", "src/operators_next/", "src/host_next/")
+
+#: 新层里已经披着冠词的类型名。只许变短：新名字不许进来，清掉一行就删一行。
+ARTICLE_TYPES_FROZEN = (
+    "TheAnswer",
+    "TheAppearance",
+    "TheBoth",
+    "TheBothAndTheHistory",
+    "TheBytesOfOneScope",
+    "TheDepthGoesDownLast",
+    "TheDigest",
+    "TheDigestOfACall",
+    "TheEdit",
+    "TheEvidence",
+    "TheExportFlight",
+    "TheExportProgress",
+    "TheExportTable",
+    "TheHistory",
+    "TheListenerIsRunning",
+    "TheRenderDevice",
+    "TheSample",
+    "TheSavePoint",
+    "TheScope",
+    "TheState",
+    "TheStateStamp",
+    "TheTimeline",
+    "TheView",
+)
+
+#: 新层里已经披着冠词的文件名。只许变短：新名字不许进来，清掉一行就删一行。
+ARTICLE_FILES_FROZEN = (
+    "the_answer.cpp",
+    "the_answer.h",
+    "the_bytes_on_disk.cpp",
+    "the_bytes_on_disk.h",
+    "the_digest_family.cpp",
+    "the_digest_family.h",
+    "the_door.cpp",
+    "the_door.h",
+    "the_export_family.cpp",
+    "the_export_family.h",
+    "the_export_table.cpp",
+    "the_export_table.h",
+    "the_reading_text.cpp",
+    "the_reading_text.h",
+    "the_rows.cpp",
+    "the_rows.h",
+    "the_state.cpp",
+    "the_state.h",
+    "the_state_family.cpp",
+    "the_state_family.h",
+    "the_values.cpp",
+    "the_values.h",
+    "the_writing_family.cpp",
+    "the_writing_family.h",
+)
+
+#: 声明里跟在关键字后面的名字。冠词长在名字头上就是一条。
+ARTICLE_DECLARATION = re.compile(
+    r"\b(?:struct|class|union|enum(?:\s+(?:class|struct))?|using)\s+(The[A-Z]\w*)")
 
 #: 整树那一遍的下界：扫到的文件少于这个数就红，免得"扫了个空"也算干净（src/ 现在有 300 多个）。
 MIN_FILES_ALL = 50
@@ -151,10 +219,30 @@ def line_of(text, offset):
     return text.count("\n", 0, offset) + 1
 
 
+def in_next_layer(path):
+    """冠词只管新层：那三片目录里的名字。"""
+    return path.startswith(NEXT_LAYERS)
+
+
+def article_noun(stem):
+    return stem[:1].lower() + stem[1:]
+
+
+def article_message(name, noun, shape):
+    """一句说清楚该怎么改：名字命那个东西，冠词留给"只有一份"的读者。"""
+    return "%s: the article marks the one %s in the program; a %s names the thing" % (name, noun, shape)
+
+
 def problems_of(path, text):
-    """一条文件的两条规则的命中：(行号, 规则名, 文本)。"""
+    """一条文件的几条规则的命中：(行号, 规则名, 文本)。"""
     out = []
     exempt = path in ALLOWED_FILES
+    next_layer = in_next_layer(path)
+    if next_layer:
+        name = os.path.basename(path)
+        if name.startswith("the_") and name not in ARTICLE_FILES_FROZEN:
+            stem = os.path.splitext(name)[0][len("the_"):]
+            out.append((1, "article-in-file-name", article_message(name, article_noun(stem), "file")))
     for kind, start, end in segments(text):
         body = text[start:end]
         if kind == COMMENT:
@@ -165,6 +253,13 @@ def problems_of(path, text):
             if match:
                 window = body[max(0, match.start() - 12):match.start() + 13].replace("\n", " ")
                 out.append((line_of(text, start + match.start()), "cjk-literal", window))
+        elif kind == CODE and next_layer:
+            for match in ARTICLE_DECLARATION.finditer(body):
+                name = match.group(1)
+                if name in ARTICLE_TYPES_FROZEN:
+                    continue
+                out.append((line_of(text, start + match.start(1)), "article-in-type-name",
+                            article_message(name, article_noun(name[len("The"):]), "type")))
     return out
 
 
