@@ -1,14 +1,14 @@
 # 05a6 报告：账那一族（存储的账与它的预算）
 
-分支 `stageii/05a6-the-ledger`，基线 `951f7380`，已并两次 main（`c08224c2` 那次带 05a4 摘要 / 05a5 行模型 / 13 落地收成一个；`92a675fc` 那次带 05a3 骨架一族）。旧树一个字节没动。
+分支 `stageii/05a6-the-ledger`，基线 `951f7380`，已并三次 main（`c08224c2` 那次带 05a4 摘要 / 05a5 行模型 / 13 落地收成一个；`92a675fc` 那次带 05a3 骨架一族；`23ca68a1` 那次带 14a 的取名棘轮）。旧树一个字节没动。
 
-四条射程里两条落地（`derived_store`、`derived_store_budget`），两条没写、并说清缺的是哪一格、由哪张票关（第九节）。
+四条射程里两条落地（`derived_store`、`derived_store_budget`），两条没写、并说清缺的是哪一格、由哪张票关（第十节）。
 
 顺带把这一票真正的结构收益做了：**尺子从 `derived_store.cpp` 里拆掉，每一格自己报自己的字节数、自己会松手，丢次序成了一份表**（第五节）。下一格（09a 的世界）进来时，`derived_store.cpp` 一个字都不用动。
 
 ## 一、注册了哪两条，写面与纯度怎么自证
 
-签名（`src/operators_next/the_ledger_family.cpp`，四个形参、没有第五个）：
+签名（`src/operators_next/ledger_family.cpp`，四个形参、没有第五个）：
 
 ```cpp
 AnswerNothing the_account_of_the_store(const Params &, const EditData &, const session::View &, const session::EditStack &);
@@ -29,7 +29,7 @@ static_assert(!touches_the_state_of_the_implementation<decltype(&the_account_of_
 static_assert(!touches_the_state_of_the_implementation<decltype(&the_cap_of_the_store)>);
 ```
 
-第二与第四条是同一条主张的两面：改预算这笔**写**不改三份值、也不碰 `State`（第三节）。两条都真跑过，见第八节第 8 条。
+第二与第四条是同一条主张的两面：改预算这笔**写**不改三份值、也不碰 `State`（第三节）。两条都真跑过，见第九节第 8 条。
 
 注册钩子今天没有调用者，与 `register_the_state_family()`/`register_the_rows_family()`/`register_the_rig_family()` 同命：装表那一段是前端搬过来那一票的事。
 
@@ -44,7 +44,7 @@ static_assert(!touches_the_state_of_the_implementation<decltype(&the_cap_of_the_
     long long held_bytes() const { return the_account().total(); }
 ```
 
-它把和交给账自己算（`TheAccount::total()` 把那九行加起来）。**没有写成 `profile.bytes() + timeline_end.bytes() + …` 那样的一行加法，是有意的**：那样的加法会把每一格再点名一次，于是"这一格占多少"就有两个来源——正是这一票要拔掉的那颗钉子。现在一格只在 `the_account()` 里出现一次。
+它把和交给账自己算（`Account::total()` 把那九行加起来）。**没有写成 `profile.bytes() + timeline_end.bytes() + …` 那样的一行加法，是有意的**：那样的加法会把每一格再点名一次，于是"这一格占多少"就有两个来源——正是这一票要拔掉的那颗钉子。现在一格只在 `the_account()` 里出现一次。
 
 答案的文本（`the_ledger_text`）真跑出来长这样（空会话跑过 `state`、`row_model`、`properties` 之后）：
 
@@ -113,7 +113,7 @@ void DerivedStore::settle() {
 
 | 文件 | 改了什么 |
 | --- | --- |
-| `derived_store.h` | 每一格在自己定义旁带 `bytes()`（`state`、`product_evidence`、`row_model`、`profile`、`rig`、`parsed_graphs`、`derived_graphs`、`timeline_end`），可丢的格子再带一个 `let_it_go()`；合成容器的那几格带一个称自己的成员与一个松手的成员；`kDroppableCellCount = 8`、`kDerivedCellCount = 9`；`the_account()`、`TheAccount::total()`、`held_bytes()`、丢次序表全在这一份头里 |
+| `derived_store.h` | 每一格在自己定义旁带 `bytes()`（`state`、`product_evidence`、`row_model`、`profile`、`rig`、`parsed_graphs`、`derived_graphs`、`timeline_end`），可丢的格子再带一个 `let_it_go()`；合成容器的那几格带一个称自己的成员与一个松手的成员；`kDroppableCellCount = 8`、`kDerivedCellCount = 9`；`the_account()`、`Account::total()`、`held_bytes()`、丢次序表全在这一份头里 |
 | `derived_store.cpp` | 尺子那一段（`the_bytes_of_the_*` 一族）整段删掉，`held_bytes()` 删掉（搬进头），`settle()` 变成上头的循环；其余取用器（`rig`、图那几格、行模型、帧记事本）一个字没动 |
 
 一处口径把 05a3 那边的算法对齐过来：`the_bytes_of_the_rig` 原本算 `sizeof(RigSlot)`、也不称姿态表；现在 `RigSlot::bytes()` 算它真正握着的东西（机器每一行求值 + 姿态表的每条通道 + 键那串），不算格子的头——与本票那条"账记内容不记结构"（`session/derived_bytes.h` 的头注释）同一条。
@@ -125,18 +125,30 @@ void DerivedStore::settle() {
 | `derived_store.cpp` | `held_bytes()` 的算法 | 把 05a5 的行尺子收进同一把尺子，成为一格 |
 | `derived_store.cpp` | `settle()` 的次序 | 取并集：行模型插在"便宜"那一侧 |
 | `derived_store.h` | `RowModelSlot` 与本票的账 | 计数、行数与实现都跟着长 |
-| `the_ledger_family.cpp` | 无冲突 | 账的文本仍在本族匿名名字空间里，`the_reading_text.*` 一个字节没动 |
+| `ledger_family.cpp` | 无冲突 | 账的文本仍在本族匿名名字空间里，`the_reading_text.*` 一个字节没动 |
 
 ### 没做的那一半
 
 设计稿里同一段还写着器械那处热点（每族自己提供 `probe_the_<family>`，器械按顺序调）。这一票没做：它要动的是每一个族文件与 `tests/the_shadow_tree_runs.cpp`，而族文件正是兄弟票在写的地方——那是另一张票的射程。要做的话，我下一票开头就做。
 
-## 六、热文件与器械
+## 六、取名：棘轮立起来之后的三处
 
-- `the_values.*` 与 `the_reading_text.*` 这一票没有改：本族的答案文本只有本族一个读者，住在 `the_ledger_family.cpp` 自己的匿名名字空间里。
+14a 的取名棘轮只对"它之后新建的名字"生效，而这一票早于它，于是三处成了新违规，红的是 `mise run lint`：
+
+| 旧名 | 新名 | 为什么 |
+| --- | --- | --- |
+| `the_ledger_family.h` / `.cpp` | `ledger_family.h` / `.cpp` | `the` 标"这个东西只有一份"，文件不披冠词（`git mv`；这一层的 CMakeLists 用 glob，没有名字要同步） |
+| `DerivedStore::TheAccount` | `DerivedStore::Account` | 同上：类型名不披冠词 |
+| `register_the_ledger_family()` | 不动 | 函数名读起来是散文，冠词照旧 |
+
+改完 `mise run lint` 零命中（exit 0）。
+
+## 七、热文件与器械
+
+- `the_values.*` 与 `the_reading_text.*` 这一票没有改：本族的答案文本只有本族一个读者，住在 `ledger_family.cpp` 自己的匿名名字空间里。
 - `tests/the_shadow_tree_runs.cpp` 改了一处：`shape_name` 的 `switch` 少了 `AnswerShape::RenderDevice`（05b 带来的 `-Wswitch`），补上那一格。器械是工具不是判据，三个新层零警告，它不该是唯一的例外。
 
-## 七、注释逐处理由
+## 八、注释逐处理由
 
 | 处 | 为什么非写不可 |
 | --- | --- |
@@ -147,23 +159,23 @@ void DerivedStore::settle() {
 | `derived_store.h` `the_account()` / `held_bytes()` | 行序就是丢弃序；`held_bytes()` 为什么把和交给账而不是再点名一遍 |
 | `derived_store.h` 丢次序表 | 为什么是这个次序、为什么 pose 表最后、为什么状态快照与资产不在表里 |
 | `derived_store.cpp` `settle()` | 这个循环只知道"格子说自己松没松手"，次序不在这里 |
-| `the_ledger_family.cpp` 版本号 / 文本 / 日志句 / 两条实现 / 自证 | 版本号为什么要动、文本的形状、日志说什么、为什么是缓存的账、为什么预算那笔仍是四形参、四行 `static_assert` 是自证 |
+| `ledger_family.cpp` 版本号 / 文本 / 日志句 / 两条实现 / 自证 | 版本号为什么要动、文本的形状、日志说什么、为什么是缓存的账、为什么预算那笔仍是四形参、四行 `static_assert` 是自证 |
 
-## 八、验收读数
+## 九、验收读数
 
 | # | 命令 | 读数 |
 | --- | --- | --- |
 | 1 | `mise run build` | exit 0（含 `shadow_tree_runs`），零编译警告；只剩配置期那条 Qt 私有模块的 CMake 警告（不是我们的代码） |
-| 2 | `mise run lint` | exit 0 |
+| 2 | `mise run lint` | exit 0（14a 的取名棘轮立起来之后先是三处红：`TheAccount`、`the_ledger_family.h`、`the_ledger_family.cpp`；按第六节改名后零命中） |
 | 3 | 注册与自证 | 见第一节 |
 | 4 | 预算的读写落在谁身上 | 见第三节；`settle` 八档表见第四节 |
 | 5 | 旧树零改动 | `git diff --numstat 951f7380 -- src/session src/gui src/cli src/operators src/core src/control` 零行；`-- tests` 只有器械（本票两行 `RenderDevice` + 并进来的 05a3/05a5 的步骤） |
 | 6 | 产品侧不变 | `./build/mmdm.exe --api-json` 的 `operators` 仍 **73** 条（`schema` 仍 `mmdm.api/26`）；`ninja -t commands mmdm.exe` 的链接行里 `next` 零匹配；两个 exe 与基线同一条 sha256：`build/mmdm.exe` `bea4586b…`、`build/mmdm_gui.exe` `d73c62a1…` |
-| 7 | `mise run test --tier fast --no-build -j 4` | `passed 134, failed 0, errored 0, skipped 0`，exit 0，`stale=no`、`exe-sha256=bea4586b…`；两趟：合并前 `build/test-results/20261112T162028Z-fast-j4.txt`（`dirty=yes`），合并提交之后 `build/test-results/20261112T162213Z-fast-j4.txt`（`dirty=no`、`@b22e3dd6`）；两趟同一条 exe、同一组读数；**红模块名清单：无** |
+| 7 | `mise run test --tier fast --no-build -j 4` | `passed 134, failed 0, errored 0, skipped 0`，exit 0，`stale=no`、`exe-sha256=bea4586b…`；三趟：合并前 `build/test-results/20261112T162028Z-fast-j4.txt`（`dirty=yes`），合并提交之后 `build/test-results/20261112T162213Z-fast-j4.txt`（`dirty=no`、`@b22e3dd6`），改名之后 `build/test-results/20261112T162613Z-fast-j4.txt`（`dirty=yes`，改名的提交之前）；三趟同一条 exe、同一组读数；**红模块名清单：无** |
 | 8 | 两条真跑一次 | 临时目标（跑完已删，源码与输出在 `build/tmp/05a6/`，未入库）。空存储：九行全 0、`held_bytes=0`。跑过 `state`+`row_model`+`properties` 之后：`held_bytes=553` = `profile` 120 / `timeline_end` 36 / `row_model` 236 / `state` 161（`rig` 为 0：那个会话没有模型，姿态表没有可算的一帧）。`derived_store_budget` 不给 `bytes`：`invalid-params`、`requires --bytes`。`bytes=1` 之后收尾丢掉 `profile` 1、`timeline_end` 1、`row_model` 1、`frames` 2，`held` 落到 161（只剩状态快照：预算一格也不动它） |
 | 9 | `build/shadow_tree_runs.exe` | exit 0，**32 步、0 失败**（05a3 与 05a5 各加了步）；称存储那两步：收尾前 `held_bytes=675 budget_bytes=323 frames=2`，收尾后 `held_bytes=167 budget_bytes=323 frames=0` |
 
-## 九、`reset_physics` 与 `world_diagnostics`：没写，缺的是同一格
+## 十、`reset_physics` 与 `world_diagnostics`：没写，缺的是同一格
 
 **派票那句前提与树上的事实不一致，主控已认下这条错误**：世界今天**不在**新树的派生存储里。05a1 搬进 `operators_next/derived_store.h` 的第一格是状态快照，不是世界。世界还在旧树的 `session::DerivedStore` 里（`src/session/derived_store.h:30` 的 `WorldResource`、`:40` 的 `WorldLedger`），由时间线机器持有。
 
@@ -174,7 +186,7 @@ void DerivedStore::settle() {
 
 **主控裁决（已定）**：世界那一格进 `DerivedStore`（`PhysicsStepper` + `PhysicsWorldReadings` + `WorldLedger`，按 `WorldKey` 命键），由 09a 落地；落地后这两条归本族补齐，形状照 `a_ledger_reading`。两条都没有在注册表里留名字、也没有留"暂不支持"的分支。
 
-## 十、下一票从这里接
+## 十一、下一票从这里接
 
 - 09a 加世界那一格，按这一票定下的形状只需要四处：`struct WorldSlot` 带自己的 `bytes()` 与 `let_it_go()`、成员一格、账里一行（`held`/`dropped` 各一处）、以及——若它参与丢弃——表里一行。**`derived_store.cpp` 不用动。** `world_diagnostics` 与 `reset_physics` 随后归本族补齐。
 - 装配、解析过的图那几格若要加，同上：格子自己报字节，账里加一行，`kDroppableCellCount` / `kDerivedCellCount` 各加一，`version` 加一。
