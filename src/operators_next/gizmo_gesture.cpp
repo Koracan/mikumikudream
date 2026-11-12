@@ -521,7 +521,7 @@ bool the_camera_drag_moved(const EditData &edit, const View &view, GizmoGesture 
     entry.held = true;
     entry.camera = camera;
     GestureOverride candidate =
-        GestureOverride{}.placed_on(static_cast<FrameIndex>(gesture.frame), view.selection().model_identity);
+        view.candidate().placed_on(static_cast<FrameIndex>(gesture.frame), view.selection().model_identity);
     candidate.put_camera(entry);
     next = session::write_the_candidate(next, candidate);
     gesture.move_amount = outcome.amount;
