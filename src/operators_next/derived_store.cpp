@@ -4,6 +4,7 @@
 #include "operators_next/the_values.h"
 #include "physics/physics_profile_load.h"
 #include "session/model_assets.h"
+#include "session/phase_ledger.h"
 
 #include <utility>
 
@@ -70,6 +71,92 @@ void DerivedStore::note_the_product_evidence(std::size_t model, const Identity &
     slot.holds = true;
 }
 
+bool DerivedStore::the_pose_stands_at(const Identity &edit_version, const Identity &frame_key, FrameIndex frame) const {
+    return rig.holds && rig.edit_version == edit_version && rig.frame_key == frame_key && rig.frame == frame;
+}
+
+const std::vector<ModelEvaluation> &DerivedStore::the_pose_at(const EditData &edit, const session::View &view,
+                                                              FrameIndex frame) {
+    bind_the_assets(edit);
+    const std::string &profile_name = edit.project().session().profile;
+    const int substeps = edit.project().session().substeps;
+    if (rig.machine == nullptr || rig.profile != profile_name || rig.substeps != substeps) {
+        const PhysicsProfile &profile = the_resolved_profile(edit);
+        //   The machine this cell holds is the bones' own: no physics stepper is handed to it, so a physics driven bone
+        //   stays at its animated pose. The world is a machine of its own, with its own history, and it is not this cell.
+        rig.machine =
+            std::make_unique<SkeletonEvaluator>(nullptr, substeps, profile_name, profile.step_seconds(substeps));
+        rig.profile = profile_name;
+        rig.substeps = substeps;
+        rig.holds = false;
+    }
+    const Identity edit_version = edit.identity();
+    const Identity frame_key = view.frame_key();
+    if (!the_pose_stands_at(edit_version, frame_key, frame)) {
+        session::PhaseTimer timer(session::Phase::EvaluationReplay);
+        rig.machine->evaluate(evaluation_model_sources_of(edit, assets), rig.poses, frame, view.candidate());
+        rig.edit_version = edit_version;
+        rig.frame_key = frame_key;
+        rig.frame = frame;
+        rig.holds = true;
+        rig.changes += 1;
+    }
+    return rig.machine->results();
+}
+
+const SkeletonEvaluator *DerivedStore::the_rig_machine() const { return rig.machine.get(); }
+
+const IkConstraintGraph *DerivedStore::the_graph_parsed_for(const Identity &identity) const {
+    for (const ParsedGraphSlot &slot : parsed_graphs) {
+        if (slot.holds && slot.identity == identity)
+            return &slot.graph;
+    }
+    return nullptr;
+}
+
+void DerivedStore::note_the_graph_parsed_for(const Identity &identity, IkConstraintGraph graph) {
+    for (ParsedGraphSlot &slot : parsed_graphs) {
+        if (!slot.holds || slot.identity == identity) {
+            slot.identity = identity;
+            slot.graph = std::move(graph);
+            slot.holds = true;
+            return;
+        }
+    }
+    ParsedGraphSlot fresh;
+    fresh.identity = identity;
+    fresh.graph = std::move(graph);
+    fresh.holds = true;
+    parsed_graphs.push_back(std::move(fresh));
+}
+
+const DerivedStore::DerivedGraphSlot *DerivedStore::the_graph_derived_from(const std::string &asset_key) const {
+    for (const DerivedGraphSlot &slot : derived_graphs) {
+        if (slot.holds && slot.asset_key == asset_key)
+            return &slot;
+    }
+    return nullptr;
+}
+
+void DerivedStore::note_the_graph_derived_from(const std::string &asset_key, std::string text,
+                                               std::shared_ptr<const IkConstraintGraph> graph) {
+    for (DerivedGraphSlot &slot : derived_graphs) {
+        if (!slot.holds || slot.asset_key == asset_key) {
+            slot.asset_key = asset_key;
+            slot.text = std::move(text);
+            slot.graph = std::move(graph);
+            slot.holds = true;
+            return;
+        }
+    }
+    DerivedGraphSlot fresh;
+    fresh.asset_key = asset_key;
+    fresh.text = std::move(text);
+    fresh.graph = std::move(graph);
+    fresh.holds = true;
+    derived_graphs.push_back(std::move(fresh));
+}
+
 bool DerivedStore::the_end_still_answers(const Identity &edit_version) const {
     return timeline_end.holds && timeline_end.edit_version == edit_version;
 }
@@ -100,10 +187,6 @@ long long the_bytes_of_the_product_evidence(const std::vector<DerivedStore::Prod
     return bytes;
 }
 
-}
-
-namespace {
-
 //   A row costs itself, the three texts it carries and the frames it names; the roots are one text each.
 long long the_bytes_of_the_rows(const DerivedStore::RowModelSlot &slot) {
     long long bytes = static_cast<long long>(sizeof(slot) + slot.assets.size());
@@ -116,19 +199,31 @@ long long the_bytes_of_the_rows(const DerivedStore::RowModelSlot &slot) {
     return bytes;
 }
 
+long long the_bytes_of_the_rig(const DerivedStore::RigSlot &rig) {
+    long long bytes = static_cast<long long>(sizeof(rig)) + static_cast<long long>(rig.profile.size());
+    if (rig.machine == nullptr)
+        return bytes;
+    for (const ModelEvaluation &row : rig.machine->results()) {
+        bytes += static_cast<long long>(sizeof(row)) + static_cast<long long>(row.bones.size() * sizeof(BonePose)) +
+                 static_cast<long long>(row.morph_weights.size() * sizeof(float));
+    }
+    return bytes;
+}
+
 }
 
 long long DerivedStore::held_bytes() const {
     return static_cast<long long>(sizeof(*this)) + the_bytes_of_the_frames(frames) +
            the_bytes_of_the_product_evidence(product_evidence) + static_cast<long long>(profile.name.size()) +
            static_cast<long long>(state.value.pose_sha256.size() + state.value.model_order.size()) +
-           the_bytes_of_the_rows(row_model);
+           the_bytes_of_the_rows(row_model) + the_bytes_of_the_rig(rig);
 }
 
 void DerivedStore::settle() {
-    //   The cheapest to rebuild goes first: a resolved profile, a walk to where the timeline ends, a row model (one
-    //   pass over the value and the assets its records name) or a state snapshot is one reading's work, a frame
-    //   notebook entry is an evaluation, and a product is an encode of a motion.
+    //   The cheapest to rebuild goes first: a resolved profile, a walk to where the timeline ends and a row model (one
+    //   pass over the value and the assets its records name) are one reading's work; then a frame notebook entry and
+    //   the pose table, one evaluation each; then a product, which is an encode of a motion. The state snapshot and the
+    //   parsed assets stay: the first is what a later call asks for, the second has no door of its own to be dropped.
     if (held_bytes() <= budget_bytes)
         return;
     profile.holds = false;
@@ -149,6 +244,11 @@ void DerivedStore::settle() {
             continue;
         slot = ProductEvidenceSlot{};
     }
+    if (held_bytes() <= budget_bytes)
+        return;
+    //   The pose table is one evaluation to rebuild and the machine's own account is what a reading answers, so what
+    //   settling drops is the answer and not the machine that gave it.
+    rig.holds = false;
 }
 
 DerivedStore &the_derived_store() {

@@ -2,14 +2,19 @@
 
 #include "core/merkle.h"
 #include "core/physics_profile.h"
+#include "core/pose_set.h"
+#include "eval/ik_constraint_graph.h"
+#include "eval/skeleton_evaluator.h"
 #include "session/app_state.h"
 #include "session/asset_cache.h"
 #include "session/edit_seam.h"
 #include "session/frame_cells.h"
 #include "session/row_model.h"
+#include "session/view.h"
 
 #include <cstddef>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -68,6 +73,35 @@ struct DerivedStore {
         PhysicsProfile profile;
         bool holds = false;
     };
+    //   The rig: the pose of one frame and the machine that computes it. Its key is the value, the view's frame key
+    //   and the frame, so "does the resident pose answer this frame" is one comparison and never a second counter.
+    //   The machine is built from the document's own profile cells: a switch of those is another machine.
+    struct RigSlot {
+        Identity edit_version;
+        Identity frame_key;
+        FrameIndex frame = -1;
+        bool holds = false;
+        long long changes = 0;
+        std::string profile;
+        int substeps = 1;
+        std::unique_ptr<SkeletonEvaluator> machine;
+        PoseSet poses;
+    };
+    //   A constraint graph parsed from a text: its key is that text's own identity, so one text is parsed once
+    //   however many readers ask for it.
+    struct ParsedGraphSlot {
+        Identity identity;
+        IkConstraintGraph graph;
+        bool holds = false;
+    };
+    //   The half a model's own skeleton derives, with the text it serializes to: its key is the asset's file
+    //   identity, never a pointer into a cache a later session could refill.
+    struct DerivedGraphSlot {
+        std::string asset_key;
+        std::string text;
+        std::shared_ptr<const IkConstraintGraph> graph;
+        bool holds = false;
+    };
     //   Where the timeline ends: a walk over the keys of every motion and the camera track, so the edit data the walk
     //   was made on is the whole of its key.
     struct TimelineEndSlot {
@@ -88,6 +122,9 @@ struct DerivedStore {
     RowModelSlot row_model;
 
     StateSnapshot state;
+    RigSlot rig;
+    std::vector<ParsedGraphSlot> parsed_graphs;
+    std::vector<DerivedGraphSlot> derived_graphs;
 
     bool the_state_still_answers(const TheStateStamp &now) const;
     void hold_the_state(const TheStateStamp &now, session::AppState snapshot);
@@ -104,6 +141,20 @@ struct DerivedStore {
     const session::EditProductEvidence *the_product_evidence_for(std::size_t model, const Identity &edit_version) const;
     void note_the_product_evidence(std::size_t model, const Identity &edit_version,
                                    session::EditProductEvidence evidence);
+
+    //   Whether the resident pose answers this value at this frame: the three cells that decide it, and nothing else.
+    bool the_pose_stands_at(const Identity &edit_version, const Identity &frame_key, FrameIndex frame) const;
+    //   The pose of one frame, one row per model: computed when the key moved, handed back otherwise.
+    const std::vector<ModelEvaluation> &the_pose_at(const EditData &edit, const session::View &view, FrameIndex frame);
+    //   The machine that computed it: its own account is what the model usage reading answers, and null says no pose
+    //   has been asked for yet (there is no account then, and nothing here invents one).
+    const SkeletonEvaluator *the_rig_machine() const;
+
+    const IkConstraintGraph *the_graph_parsed_for(const Identity &identity) const;
+    void note_the_graph_parsed_for(const Identity &identity, IkConstraintGraph graph);
+    const DerivedGraphSlot *the_graph_derived_from(const std::string &asset_key) const;
+    void note_the_graph_derived_from(const std::string &asset_key, std::string text,
+                                     std::shared_ptr<const IkConstraintGraph> graph);
 
     bool the_end_still_answers(const Identity &edit_version) const;
     void hold_the_end(const Identity &edit_version, FrameIndex end);
