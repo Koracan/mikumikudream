@@ -166,12 +166,9 @@ AnswerWith<EditData> the_camera_key_that_lands(const Params &params, const EditD
         return keep_the_document(std::move(answer), edit,
                                  "camera_set_key: refusing: " + problem +
                                      "; nothing was written and no edit was recorded");
-    //   The two end numbers live in the document's own project cell, and a key moves the end its keys reach: they are
-    //   written here as one fact, so a save writes the numbers the value already holds.
-    landing = write_the_project(
-        landing, the_project_with_its_ends(landing.project(), the_timeline_end(landing), the_live_end_of(landing)),
-        nullptr);
-    answer.edit() = std::move(landing);
+    //   A camera key moves the end its keys reach, and the end lives in the document's own project cell: the one settle
+    //   writes it, so a save writes the numbers this value already holds.
+    answer.edit() = the_value_with_its_ends_settled(landing);
     const std::string message =
         "camera_set_key: frame " + std::to_string(request.key.frame) + " " +
         (delta.camera.had_key ? "replaced" : "added") + " one camera key (look_at (" + vec3_text(request.key.look_at) +

@@ -20,6 +20,10 @@ FrameIndex the_timeline_end(const EditData &edit);
 //   own end cell are one fact, so they are written together. A write that can move where the keys end lands through
 //   this, and the file a save writes says the same numbers this value holds.
 ProjectValue the_project_with_its_ends(const ProjectValue &project, FrameIndex end_record, FrameIndex end_live);
+//   The value a write hands back once it may have moved where the keys end: the same value with its project cell
+//   settled to the ends its keys now give. Every writer that can move a key goes through this, so a save writes the
+//   numbers the value holds; a value whose ends already say this comes back with the identity it had.
+EditData the_value_with_its_ends_settled(const EditData &edit);
 //   The end the keys alone reach: the last key of the camera track and of every motion, and never earlier than the
 //   start frame. A timeline that pinned its end stands on the pinned frame instead, so this is the other half of the
 //   document's own two end numbers.

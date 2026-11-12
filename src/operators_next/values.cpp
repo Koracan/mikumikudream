@@ -1,5 +1,7 @@
 #include "operators_next/values.h"
 
+#include "core/edit_data_write.h"
+
 #include "session/undo.h"
 
 #include <algorithm>
@@ -51,6 +53,11 @@ ProjectValue the_project_with_its_ends(const ProjectValue &project, FrameIndex e
     return ProjectValue(settled, project.identity_cursor(), project.gravity(), project.objects(), project.viewport(),
                         project.session(), project.unknown(), project.transform_unknown(), project.timeline_unknown(),
                         project.scene_unknown(), project.format(), end_record, end_live);
+}
+
+EditData the_value_with_its_ends_settled(const EditData &edit) {
+    return write_the_project(
+        edit, the_project_with_its_ends(edit.project(), the_timeline_end(edit), the_live_end_of(edit)), nullptr);
 }
 
 int the_display_frame(const EditData &edit, const session::View &view) {

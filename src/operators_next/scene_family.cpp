@@ -61,7 +61,9 @@ AnswerWith<EditData> the_model_file_added(const Params &params, const EditData &
         return keep_the_document(std::move(answer), edit,
                                  "adding model " + session::quote(path) + " failed:" + problem +
                                      " (the scene is untouched: not one byte was written)");
-    answer.edit() = landing;
+    //   A model that comes back carrying an action can move where the keys end: the landing settles the document's end
+    //   cells, so a save writes what this value holds.
+    answer.edit() = the_value_with_its_ends_settled(landing);
     const std::string message =
         "adding model " + session::quote(path) + ": it is model " + std::to_string(add.at) + " (identity " +
         the_model_identity_cell(landing, add.at) + ", " + std::to_string(read.asset->skeleton.bones.size()) +
@@ -104,7 +106,8 @@ AnswerWith<EditData> the_model_taken_out(const Params &params, const EditData &e
         return keep_the_document(std::move(answer), edit,
                                  "delete_model: model " + std::to_string(model) + " was refused:" + problem +
                                      "; nothing was done");
-    answer.edit() = landing;
+    //   Taking a model out can shorten where the keys end, so the landing settles the document's end cells as well.
+    answer.edit() = the_value_with_its_ends_settled(landing);
     std::string message = "delete_model: took model " + std::to_string(model) + " (identity " + identity +
                           (reference.empty() ? std::string() : (", reference " + session::quote(reference))) +
                           ") out of the scene together with its motion (bone keys " + std::to_string(bone_keys) +
