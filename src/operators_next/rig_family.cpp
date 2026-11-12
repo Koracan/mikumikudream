@@ -7,6 +7,7 @@
 #include "eval/motion_edit.h"
 #include "io/json_writer.h"
 #include "operators_next/derived_store.h"
+#include "operators_next/gizmo_machine_detail.h"
 #include "operators_next/model_graphs.h"
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
@@ -30,40 +31,9 @@
 namespace mmdm {
 namespace operators {
 
+using namespace gizmo_detail;
+
 namespace {
-
-//   The frame the gesture stands on: its own cell when it landed on one, the frame the document recorded otherwise. A
-//   gesture nobody landed is the session's own frame, which is why this reads the view and not a counter.
-FrameIndex the_frame_the_gesture_stands_on(const EditData &edit, const session::View &view) {
-    if (view.gesture().frame >= 0)
-        return static_cast<FrameIndex>(view.gesture().frame);
-    const int recorded = edit.project().viewport().frame;
-    if (recorded >= 0)
-        return static_cast<FrameIndex>(recorded);
-    return the_frame_this_session_stands_on(edit, view);
-}
-
-//   The scene camera's framing at one frame, with the candidate a gesture holds laid over the track: one answer for the
-//   assembly, the picking and the gizmo, so the candidate and the keys cannot part company here.
-session::SceneCamera the_scene_camera_at(const EditData &edit, const session::View &view, FrameIndex frame) {
-    if (const GestureOverrideCamera *candidate = view.candidate().camera_at();
-        candidate != nullptr && candidate->camera.frame == frame)
-        return session::SceneCamera{candidate->camera, false, "candidate"};
-    return session::scene_camera_at(edit.camera_keys(), edit.camera_source(), frame);
-}
-
-//   The camera this viewport looks through: the scene camera while the view is attached to it or while the editor camera
-//   is not the one in use, the editor camera otherwise.
-session::SceneCamera the_camera_the_viewport_looks_through(const EditData &edit, const session::View &view,
-                                                           FrameIndex frame) {
-    if (view.attached() || !view.editor_camera().active)
-        return the_scene_camera_at(edit, view, frame);
-    session::SceneCamera out;
-    out.camera = editor_camera_parameters(view.editor_camera(), frame);
-    out.from_track = false;
-    out.source = "editor-camera";
-    return out;
-}
 
 //   The machine and the pose it holds for this frame: asking for the pose is what computes it, and the key on that cell
 //   is what makes a second ask free.
@@ -189,94 +159,6 @@ CameraFramingReading the_camera_framing_of(const EditData &edit, const session::
     out.fov_degrees = scene.camera.fov_degrees;
     out.perspective = scene.camera.perspective;
     return out;
-}
-
-//   Which families are drawn: one only when at least one selected bone can carry it. A controller is not a bone and
-//   holds neither bit, so a selected controller draws both.
-session::GizmoHandleFamilyReading the_families_to_draw(const EditData &edit, const session::View &view) {
-    session::GizmoHandleFamilyReading reading;
-    const std::size_t model = the_current_model(edit, view).index;
-    const ModelAsset *asset = model < edit.models() ? the_asset_of(edit, model) : nullptr;
-    if (asset != nullptr) {
-        const DeformSkeleton &skeleton = asset->skeleton;
-        for (const BoneIndex bone : view.selection().bones) {
-            if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size())
-                continue;
-            const Bone &one = skeleton.bones[static_cast<std::size_t>(bone)];
-            reading.selected += 1;
-            reading.can_translate += session::the_bone_can_be_translated(one) ? 1 : 0;
-            reading.can_rotate += session::the_bone_can_be_rotated(one) ? 1 : 0;
-        }
-    }
-    const bool the_controller_carries_no_bit = view.selection().bones.empty() && !view.selection().controller.empty();
-    reading.translate_drawn = the_controller_carries_no_bit || reading.can_translate > 0;
-    reading.rotate_drawn = the_controller_carries_no_bit || reading.can_rotate > 0;
-    reading.families_drawn = (reading.translate_drawn ? 1 : 0) + (reading.rotate_drawn ? 1 : 0);
-    return reading;
-}
-
-//   The screen geometry of one family: the request says where the pivot stands this frame and which space the local
-//   axes are read in, and the one geometry function turns that into pixels.
-session::GizmoHandleGeometry the_handle_geometry_of(const EditData &edit, const session::View &view, FrameIndex frame,
-                                                    const ViewportSite &site, session::GizmoHandleMode mode) {
-    session::GizmoHandleGeometry failed;
-    if (!site.known()) {
-        failed.error = "[FAIL] gizmo: the pixels used for the handles are " + std::to_string(site.width) + "x" +
-                       std::to_string(site.height) +
-                       " (both width and height must be > 0) - without a pixel pair there is no screen geometry";
-        return failed;
-    }
-    if (view.selection().empty()) {
-        failed.error =
-            "[FAIL] gizmo hit: no bone is selected yet - the origin of the handle is the world position of that bone,"
-            " pick/select a bone first and only then read the handles";
-        return failed;
-    }
-    const std::size_t model = the_current_model(edit, view).index;
-    const ModelAsset *asset = model < edit.models() ? the_asset_of(edit, model) : nullptr;
-    const std::vector<ModelEvaluation> &rows = the_machine_of(edit, view, frame).poses_before_write_back();
-    const CameraViewProjection matrices =
-        camera_view_projection(the_camera_the_viewport_looks_through(edit, view, frame).camera, site.aspect());
-    session::GizmoHitRequest request;
-    request.view = matrices.view;
-    request.projection = matrices.projection;
-    request.width = site.width;
-    request.height = site.height;
-    request.mode = mode;
-    if (!view.selection().controller.empty()) {
-        Vec3 pivot;
-        const MotionValue *motion = edit.motion_of(model);
-        if (asset == nullptr || motion == nullptr || model >= rows.size() ||
-            !controller_world_position(model, *asset, *motion, rows[model], frame, view.candidate(),
-                                       view.selection().controller, &pivot)) {
-            failed.error = "[FAIL] gizmo hit: the selected controller '" + view.selection().controller +
-                           "' has no position on this frame";
-            return failed;
-        }
-        request.pivot = pivot;
-        if (view.gesture().grab_spec.space == session::GizmoSpace::Local)
-            request.basis = view.gesture().drag_controller.parent_world;
-        return session::gizmo_handle_geometry(request);
-    }
-    if (asset == nullptr || model >= rows.size()) {
-        failed.error = "[FAIL] gizmo: the current model index " + std::to_string(model) +
-                       " is out of range: the scene" + " has " + std::to_string(edit.models()) + " model instance(s)";
-        return failed;
-    }
-    const int selected = view.selection().main_bone();
-    const DeformSkeleton &skeleton = asset->skeleton;
-    if (selected < 0 || static_cast<std::size_t>(selected) >= rows[model].bones.size() ||
-        static_cast<std::size_t>(selected) >= skeleton.bones.size()) {
-        failed.error = "[FAIL] gizmo hit: the selected bone index " + std::to_string(selected) + " is out of range";
-        return failed;
-    }
-    request.pivot = the_world_position(rows[model].bones[static_cast<std::size_t>(selected)].world);
-    if (view.gesture().grab_spec.space == session::GizmoSpace::Local) {
-        const BoneIndex parent = skeleton.bones[static_cast<std::size_t>(selected)].parent;
-        if (parent >= 0 && static_cast<std::size_t>(parent) < rows[model].bones.size())
-            request.basis = quat_normalize(quat_from_mat4(rows[model].bones[static_cast<std::size_t>(parent)].world));
-    }
-    return session::gizmo_handle_geometry(request);
 }
 
 ViewCameraReading the_view_camera_of(const EditData &edit, const session::View &view, FrameIndex frame,
