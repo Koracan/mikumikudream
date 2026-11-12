@@ -188,7 +188,13 @@ session::SessionStateCells the_cells_of(const session::AppState &state) {
 //   The end this document records is the end it stands on, so the answer carries that one cell and not a second
 //   spelling of it. The session's own serializer still spells it, so the cell is cut out of the text here; the ticket
 //   that takes that serializer's table over deletes this helper and the cell together.
+//   The cut is checked and never assumed: a text that is not one object, or one the cell cannot be taken whole out of,
+//   comes back as it came. The instrument's checks (one object, no such cell, and the save point there) are what go
+//   red then; an assertion is not, because this build is Release with NDEBUG and it would vanish into the same
+//   silence this helper exists to avoid.
 std::string without_the_load_end_cell(std::string text) {
+    if (text.size() < 2 || text.front() != '{' || text.back() != '}')
+        return text;
     const std::string key = std::string(",") + json::quote("load_end") + ":";
     const std::size_t at = text.find(key);
     if (at == std::string::npos)
@@ -196,7 +202,9 @@ std::string without_the_load_end_cell(std::string text) {
     const std::size_t end = text.find_first_of(",}", at + key.size());
     if (end == std::string::npos)
         return text;
-    return text.erase(at, end - at);
+    std::string cut = text;
+    cut.erase(at, end - at);
+    return cut.find("load_end") == std::string::npos ? cut : text;
 }
 
 }
@@ -209,6 +217,8 @@ std::string the_state_text(const StateReading &state) {
     //   The save point is the one cell of the state answer the session's own serializer does not know about: it is this
     //   layer's cell, so the answer's text appends it here instead of a second copy of the cells living elsewhere.
     std::string text = without_the_load_end_cell(session::session_state_text(answer));
+    if (text.size() < 2 || text.front() != '{' || text.back() != '}')
+        return text;
     text.pop_back();
     return text + (text.size() > 1 ? "," : "") + json::quote("save_point") + ":" + json::quote(state.save_point.hex()) +
            "}";

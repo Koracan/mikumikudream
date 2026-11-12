@@ -1,15 +1,19 @@
 # 14b 报告：名字说它是什么
 
 分支 `stageii/14b-the-names-are-their-own`，基线 `d5b9f2cf`（`lint: the six parcels and the_answer are gone, so their
-frozen names go too`，`git log --oneline -1` 确认）。三个提交，一个概念一个：
+frozen names go too`，`git log --oneline -1` 确认）。五个提交 + 这份报告，一个概念一个：
 
 | 提交 | 内容 |
 | --- | --- |
 | `95d7b7f1` | 22 个文件改名（`git mv`），27 个文件里 36 行 include 跟着改 |
 | `df792478` | 17 个类型改名，12 个文件 120 行替换 |
 | `80b2f4f2` | 两张冻结表删空，文件头那段「终局上限 2」改成已完成的口径 |
+| `4f090664` | `digest_family.cpp` 的三个枚举子改名：`TheEditData`/`TheViewportBatch`/`TheFrame` → `EditData`/`ViewportBatch`/`Frame` |
+| `ffe6255c` | 冠词那条规则从「声明里的名字」改成「名字」：code 里任何 `The[A-Z]` 标识符 |
 
-两次改名各自单独编译过一次（先文件、编译；再类型、编译），全绿。旧树零改动。
+前两次改名各自单独编译过一次（先文件、编译；再类型、编译），全绿；枚举子那一次编译一次。旧树零改动。
+最后一条读数值得单说：整条分支走完，`build/mmdm.exe` 与 `build/mmdm_gui.exe` 的 sha256 与主检出那份构建
+逐字相同（`bea4586b…`、`d73c62a1…`）——改名改到产物一个字节都没变，这就是「纯改名」。
 
 ## 一、文件：22 个
 
@@ -65,7 +69,7 @@ include 一律写全路径（`operators_next/row_model.h`），所以不冲突�
 
 ## 三、留下的冠词：零枚
 
-两张表都删空（`ARTICLE_TYPES_FROZEN = ()`、`ARTICLE_FILES_FROZEN = ()`），没有行使「留 ≤2」的例外。
+两张表都删空（`ARTICLE_NAMES_FROZEN = ()`、`ARTICLE_FILES_FROZEN = ()`），没有行使「留 ≤2」的例外。
 判的理由：新层里今天没有任何一个名字真的在说「程序里只有一份」。
 
 - `State &` / `OperatorDoor &` 是货真价实的单例，但它们的名字是 `State` 与 `OperatorDoor`——那个东西本来就
@@ -86,16 +90,23 @@ include 一律写全路径（`operators_next/row_model.h`），所以不冲突�
 
 ## 五、表删空，文件头改成已完成的说法
 
-`scripts/lint/source_hygiene.py` 三处：
+`scripts/lint/source_hygiene.py`：
 
 1. 文件头那段「两张表加起来终局上限 2，票 14b 清到那一步；在那之前超员不报错」换成今天的口径：两张表是
    棘轮，今天都是空的，一个名字要戴冠词只剩一种说法（真的标记「程序里只有一份」），并且得亲手写进表里、
    说清是哪一份；上限 2 仍然在，但留白是常态，不是欠账。
 2. 两条常量上面那句「已经披着冠词……只许变短」换成「允许披着冠词……今天没有一条」，各自补一句那个名额
    是为谁留的。
+3. 冠词那条规则从「声明」改成「名字」（`ffe6255c`）：`ARTICLE_DECLARATION`（`struct`/`class`/`union`/`enum`/
+   `using` 后面那个名字）换成 `ARTICLE_NAME = re.compile(r"\bThe[A-Z]\w*")`，扫的是 code 段里任何一个以
+   `The` 开头、紧跟大写的标识符——声明、枚举子、成员、局部一视同仁，藏进枚举子里的冠词与长在类型上的冠词
+   是同一件事。`The` 加小写（`Theorem`）不算，函数名是 `the_` 小写，也不受影响。规则名随之从
+   `article-in-type-name` 改成 `article-in-a-name`，命中文本的句式照旧（`the article marks the one X in the
+   program; a name names the thing`）。两张表的常量名一并从 `ARTICLE_TYPES_FROZEN` 改成
+   `ARTICLE_NAMES_FROZEN`——它管的是名字，不再是类型。文件名那条一个字没动。
 
-判定逻辑一行没动（`ARTICLE_DECLARATION`、`problems_of`、`NEXT_LAYERS` 原样），所以这一票只搬走了名单，
-没有松掉棘轮。
+冻结与判定结构（两张表、`problems_of`、`NEXT_LAYERS`）原样，所以这一票只搬走了名单、收紧了「什么算名字」，
+没有第二条判据。
 
 ## 六、棘轮还活着：红绿各一遍
 
@@ -115,16 +126,29 @@ src/operators_next/the_probe.h:1: article-in-file-name: the_probe.h: the article
 PROBE_STAGED_EXIT=1
 ```
 
-正控二：类型那一条。造 `src/operators_next/probe_article.cpp`，里面 `struct TheProbe {};` 与一个对照 `struct Probe {};`：
+正控二：名字那一条（不是声明）。造 `src/operators_next/probe_a_name.cpp`，内容只有一行普通定义
+`int TheProbe = 0;`：
 
 ```
 $ python scripts/lint/source_hygiene.py --all
-src/operators_next/probe_article.cpp:3: article-in-type-name: TheProbe: the article marks the one probe in the program; a type names the thing
-src/operators_next/the_probe.h:1: article-in-file-name: the_probe.h: the article marks the one probe in the program; a file names the thing
-TYPE_PROBE_EXIT=1
+src/operators_next/probe_a_name.cpp:1: article-in-a-name: TheProbe: the article marks the one probe in the program; a name names the thing
+PROBE_EXIT=1
+$ git add src/operators_next/probe_a_name.cpp && python scripts/lint/source_hygiene.py --staged
+src/operators_next/probe_a_name.cpp:1: article-in-a-name: TheProbe: the article marks the one probe in the program; a name names the thing
+PROBE_STAGED_EXIT=1
 ```
 
-对照 `Probe` 没有第三条，五行之后没有第六行。两个探针都删掉之后：
+反证：同一个文件换成 `int Probe = 0; int Theorem = 0; int the_lowercase = 0;` 三行，一条都不许有：
+
+```
+$ python scripts/lint/source_hygiene.py --all
+NEGATIVE_EXIT=0
+```
+
+`Theorem`（`The` 加小写）与 `the_lowercase`（小写 `the_`）都不红，说明这条规则盯的是冠词，不是那三个字母。
+在规则换成名字版之前，那条只看声明的规则对 `int TheProbe = 0;` 是沉默的——这就是收紧的原因。
+
+探针都删掉之后：
 
 ```
 $ python scripts/lint/source_hygiene.py --all
@@ -143,8 +167,10 @@ MISE_LINT_EXIT=0
 | 1 | `mise run build` | exit 0，全档 `[OK] ...\build\mmdm.exe`；新层 18 个 TU 强制真重编（`CCACHE_RECACHE=1`）零 error 零 warning |
 | 2 | `mise run lint` | exit 0，无输出 |
 | 3 | `./build/shadow_tree_runs.exe` | exit 0，`instrument done steps=32 failures=0`；写面那行照旧 `face name=instrument_move_the_cursor document=no view=yes history=no` |
-| 4 | `mise run test --tier fast` | `passed 134, failed 0, errored 0, skipped 0`，exit 0（`#20261112T164932Z-fast-j8`，`@80b2f4f2`，green） |
+| 4 | `mise run test --tier fast` | `passed 134, failed 0, errored 0, skipped 0`，exit 0（`#20261112T170054Z-fast-j8`，`@bc8a543c`，`dirty=no`，green） |
 | 5 | `./build/mmdm_gui.exe --api-json` | `operators 112`，与主检出（基线 `d5b9f2cf`）那份构建的计数相同（票面那个 73 是旧计数，不是这一票的判据） |
+| 6 | `sha256sum build/mmdm.exe build/mmdm_gui.exe` | `bea4586b…` 与 `d73c62a1…`，与主检出那份构建逐字相同——整条分支走了 22 个文件改名、17 个类型改名、3 个枚举子改名，产物一个字节没变 |
+| 7 | `git grep -ho '\bThe[A-Z][A-Za-z0-9_]*' -- src/session_next src/operators_next src/host_next` | 零匹配（exit 1） |
 
 器械末两行原文：
 
@@ -163,13 +189,29 @@ instrument done steps=32 failures=0
 - 旧树零改动：`git diff --stat d5b9f2cf -- src/session src/gui src/cli src/operators src/core src/eval src/render
   src/mmd src/io src/report src/bake src/physics src/cpu_render src/control` 零行。
 
-## 九、一处留给下一票的观察（这一票没动）
+## 九、枚举子：同一件事的第二处（第二轮补完）
 
-`digest_family.cpp:24` 现在是 `enum class ScopeReport { TheEditData, TheViewportBatch, TheFrame };`。三个枚举子
-仍披冠词，而作用域限定已经说了「哪一个」——冠词在那里是第二次说同一件事。它们不在票面那两张表里，
-`ARTICLE_DECLARATION` 那条正则也看不见枚举子（名字前面没有关键字），所以 lint 今天对它们沉默。
-要把这条也钉住，得给棘轮加第三条规则（枚举子、以及任何 `The[A-Z]` 标识符），那是 14a 那一类活，不是改名；
-按「纯改名、不许夹带」的规定，这一票留它在原地，写在这里供裁。
+第一轮做的是票面那两张表里的名字。做完之后 `digest_family.cpp:24` 还剩一处：
+
+```
+enum class ScopeReport { TheEditData, TheViewportBatch, TheFrame };
+```
+
+枚举子仍披冠词，而 `ScopeReport::` 这个作用域限定已经说了「哪一个」——冠词在那里是把同一件事说两遍，
+`ScopeReport::TheEditData` 读起来像「那个编辑数据」，其实是「编辑数据这个范围」。它当时不在票面的表里，
+只看声明的规则也看不见它（名字前面没有关键字），所以第一轮把它留在原地。
+
+用户裁决：这是同一件事，合并前补完。第二轮落在两个提交上：`4f090664` 改三个枚举子
+（`EditData`/`ViewportBatch`/`Frame`，全是 `ScopeReport::` 限定的引用，与 `mmdm::EditData` 那个类型不同命名空间
+也不冲突），`ffe6255c` 把规则从声明收到名字，于是「藏进枚举子/成员/局部」这条路一起没了。两处都做完之后：
+
+```
+$ git grep -ho '\bThe[A-Z][A-Za-z0-9_]*' -- src/session_next src/operators_next src/host_next
+GREP_EXIT=1
+```
+
+零匹配，一条都没有。规则也因此不再是「声明的一览表」，而是一句可以直接读的话：新层的 code 里不许有
+`The` 加大写。
 
 ## 十、注释
 

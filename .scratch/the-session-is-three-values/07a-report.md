@@ -74,8 +74,34 @@ doc.end_live = the_live_end_of(edit);        // 键够到的末尾
 两格一改定义，`state` 读数里的 `load_end` 就与 `end_frame` 永远是同一个数（前者读 `project().end_record()`，而它现在就是"站着的末尾"）。同一张票删掉，不记成下一张的账：
 
 - `state_family.cpp`：不再写 `state.load_end_frame`（旧树 `AppState` 的那个字段由旧产品自己的读数填，新层不碰它）；
-- `reading_text.cpp`：不再把那一格填进 `SessionStateCells`，并在序列化之后把它从文本里剪掉——**旧树那张格子表还写着它**（`session_state.cpp:258`，旧产品的 `state` 仍打这一格），而旧树一行不许动。这一处 `without_the_load_end_cell` 是那条边界上的删除，不是兼容口：把那张表接过来的票删掉这一格与这个帮手，两者一起走。
+- `reading_text.cpp`：不再把那一格填进 `SessionStateCells`，并在序列化之后把它从文本里剪掉——**旧树那张格子表还写着它**（`session_state.cpp:258`，旧产品的 `state` 仍打这一格），而旧树一行不许动。这一处 `without_the_load_end_cell` 是那条边界上的删除，不是兼容口。
 - 算子数不变（仍 73），只是那一格没了。
+
+### 剪的这一刀不许悄悄失效
+
+第一次写的剪法假设了三件事：`load_end` 前面一定有个逗号、后面一定有 `,` 或 `}`、旧序列化器的键序不变。任何一条变了，它就静默 no-op，`state` 又开始打一个死格，而没有东西会红。现在这一刀**要么切干净、要么把原文原样交回去**，交付物因此固定：
+
+- 入口：不是以 `{` 开头、以 `}` 结尾的一个对象，就原样返回；
+- 找不到 `"load_end":` 就原样返回（那是它已经没了，正常）；
+- 找得到、但找不到结束符，或切完还含 `load_end`，也原样返回——**不返回切了一半的东西**；
+- `the_state_text` 里那个 `pop_back()` 同理：不是 `}` 就不 pop，也不追加 `save_point`，把那个文本原样交出去。
+
+显式失败选的是"原样返回 + 器械那条断言红"，不是 `assert`。理由有两条，都是这台机器上的读数：这一跑的构建是 Release，`-DNDEBUG` 在编译行上（`build/CMakeCache.txt:49`），`assert` 会展开成空——那正好是这次要消灭的那种沉默；而且 `src/` 里 `assert(` 一处都没有（`git grep` 零匹配）。器械跑的是产品一样的 Release 二进制，它那三条断言在任何构建里都还在。
+
+器械加了 `check_the_state_cells`（两处 `state` 读数之后各调一次）：答案是一个对象（首 `{` 尾 `}`）、不含 `"load_end"`、含有这一层追加的 `"save_point"`。红绿各一次：
+
+```
+# 帮手短路成 return text; 的那一跑
+state-cells-shape one_object=yes no_load_end=no save_point=yes
+[FAIL] the state answer names no load_end cell
+instrument done steps=56 failures=2   (exit 2)
+
+# 恢复之后的那一跑
+state-cells-shape one_object=yes no_load_end=yes save_point=yes
+instrument done steps=56 failures=0   (exit 0)
+```
+
+票面的账记在 `.scratch/the-session-is-three-values/issues/10-the-front-ends-move-to-the-new-layers.md` 的清单里：把 `state` 的格子表搬进新层时，`load_end`（旧表那一行、`SessionStateCells::load_end`、`AppState::load_end_frame`）与 `without_the_load_end_cell` 一起删。
 
 ## 六、往返怎么证
 
@@ -137,6 +163,7 @@ candidate_poses gesture_morphs candidate_morphs save_point
 - `src/operators_next/state_family.cpp`：删掉写 `state.load_end_frame` 的那一行（第五节）。
 - `src/operators_next/reading_text.cpp`：不再把那一格填进 `SessionStateCells`，并加了 `without_the_load_end_cell` 把旧序列化器打出的那一格从文本里剪掉（第五节，含为什么只能这样做）。
 - `.scratch/the-session-is-three-values/spec.md`：新增一节「文件里那两格说不出的事」。
+- `.scratch/the-session-is-three-values/issues/10-the-front-ends-move-to-the-new-layers.md`：清单里加了一条——`state` 的格子表搬进新层时，`load_end` 与 `without_the_load_end_cell` 一起删。
 - `.scratch/the-session-is-three-values/progress.md`（23→26、50→47）与本报告。
 
 `reading_text.h`、`derived_store.h` 一行都没动。旧树一行未动。新层里没有 `WritingContext`/`ReadingContext`/`LandTheEdit`/`__TO_REMOVE`/`SessionLender`，没有 `next` 后缀的类型或函数名，没有 TODO 与欠账注释；字符串字面量全英文。
@@ -157,8 +184,8 @@ candidate_poses gesture_morphs candidate_morphs save_point
 10. `static_assert` 那两行上：与其余六族同一句话、同一条理由（写面与纯度是从实现的签名读出来的）。
 11. `writing_family.cpp` 存盘那三行：说清两格各自是什么意思、以及"钉住的末尾就是靠这一点穿过文件的"——改掉"抄回旧值"之后必须留下的那句。
 12. `values.h` 那一行声明上的三行：说清"键够到的末尾"与"时间轴立着的末尾"是两件事。
-13. `reading_text.cpp` 的 `without_the_load_end_cell` 三行：说清这一格为什么在这里剪掉（旧序列化器还写着它、旧树不许动）、以及接手表的那张票要把帮手与格子一起删。
-13. 器械四处：往返那一段为什么这么判（含二次往返）；`open_session` 那一段判的是"点名的格子落在文档自己的格子里"；pin 那一段为什么必须走一趟文件；反证那一段为什么必须从盘上伪造。
+13. `reading_text.cpp` 的 `without_the_load_end_cell` 七行：说清这一格为什么在这里剪掉（旧序列化器还写着它、旧树不许动），以及**这一刀为什么只允许"切干净或原样交回"、为什么不用 `assert`**（Release 的 `-DNDEBUG` 会把它变成空，正是要消灭的沉默）——三行代码里没有一处看得出这两条。
+14. 器械四处：往返那一段为什么这么判（含二次往返）；`open_session` 那一段判的是"点名的格子落在文档自己的格子里"；pin 那一段为什么必须走一趟文件；反证那一段为什么必须从盘上伪造。
 
 ## 十、验收
 
@@ -167,7 +194,7 @@ candidate_poses gesture_morphs candidate_morphs save_point
 | 1 | `mise run build` | exit 0；新层四个目标（`session_next`/`operators_next`/`host_next`/器械）重编后 `warning` 行 0 条。全档里仅有的两条 warning 是旧树 `core/persistent_key_map.h:91`，基线提交上就在，这个文件未改 |
 | 1 | `mise run lint` | exit 0 |
 | 2 | 注册行与自证 | 见第一节与第二节 |
-| 3 | `./build/shadow_tree_runs.exe` | exit 0，`steps=56 failures=0`，读数见第六节；`state` 的格子表见第五节 |
+| 3 | `./build/shadow_tree_runs.exe` | exit 0，`steps=56 failures=0`，读数见第六节；`state` 的格子表与那三条形状断言（`one_object=yes no_load_end=yes save_point=yes`，两处各一次）见第五节，红绿各一次也在那里 |
 | 4 | `git diff --stat 2c91183e -- src/session src/gui src/cli src/operators src/core src/control` | 空（零行） |
 | 5 | `./build/mmdm.exe --api-json` / `sha256sum build/mmdm.exe build/mmdm_gui.exe` | 73 条；`bea4586bd8aec77aa1d4040c2e1d00a5d59a5e70f16169b4d9e2be6fc0006859` 与 `d73c62a1684e703a5e879048551c34b20219d80f69fd48665eaf2a3df3c9fde9`，与 15 报告记下的基线两条逐字相同；两个 exe 这一票没有被重链 |
 | 6 | `mise run test --tier fast --no-build -j 4` | `passed 134, failed 0, errored 0, skipped 0`，exit 0，`dirty=no`，exe 的 sha256 与第 5 条同一条 |
@@ -178,7 +205,7 @@ candidate_poses gesture_morphs candidate_morphs save_point
 - **07（add_model）先接这一条**：装载器里"读一份工程里的模型"那一段（绑定引用的 `.pmx`、动作、图、号）**还没有被器械走到**——新层今天没有任何一条调用能把一份模型放进值里，所以带模型的工程文件只可能来自这棵树之外。`add_model` 落地时用同一段路（`asset_key_of` + 资产缓存 + `add_a_model` + `ModelRecord`），并把它作为第一次真正跑那种工程；那一票应当顺手在器械里补一份**带模型**的往返，那也顺便验证第四节那两格在有键的文档上的不动点。
 - **06（视图写）**：工程文件里的 `viewport.frame` 是游标该站的那一帧，`preview` 是视图那一格。这三条装载器都不写视图，所以"打开之后站在哪"由视图那一票（或前端）说。`open_session` 少掉的 `preview` 也在这里接。
 - **08（史）**：旧的装载把撤销史从头开始；这一层这条写在作用域收尾那一次检查点里，接口是 `OperatorDoor` 的监听者。三条装载器都不写史。
-- **11（前端搬家与接口表）**：`open_session` 的参数表从九格变成五格；`frame_cache` 与 `time_base` 是跑的方式，它们没有进三份值，也不再进 `State`——前端搬家时要么成为前端自己的格子，要么成为一条读数，不能回到 `State` 里。
+- **10（前端搬家与接口表）**：`open_session` 的参数表从九格变成五格；`frame_cache` 与 `time_base` 是跑的方式，它们没有进三份值，也不再进 `State`——前端搬家时要么成为前端自己的格子，要么成为一条读数，不能回到 `State` 里。另外，`state` 那张格子表搬进新层时，`load_end` 与 `without_the_load_end_cell` 一起删（已记进那张票的清单）。
 
 ## 提交
 

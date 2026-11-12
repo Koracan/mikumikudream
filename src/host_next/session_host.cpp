@@ -1,14 +1,49 @@
 #include "host_next/session_host.h"
 
-#include "operators_next/operator.h"
 #include "operators_next/door.h"
+#include "operators_next/history_family.h"
+#include "operators_next/operator.h"
 
 #include <utility>
 
 namespace mmdm {
 namespace host {
 
-SessionHost::SessionHost(session::Session the_session) : the_session_(std::move(the_session)) {}
+CheckpointOnClose::CheckpointOnClose(SessionHost &the_host) : the_host_(the_host) {
+    operators::OperatorDoor::instance().listen(*this);
+}
+
+CheckpointOnClose::~CheckpointOnClose() { operators::OperatorDoor::instance().stop_listening(*this); }
+
+void CheckpointOnClose::push(const std::string &label) {
+    //   The value answers whether this scope is a step: the history compares the edit data the scope landed with the
+    //   cell its cursor names, appends nothing when they are one value, and drops the deltas a scope that changed
+    //   nothing noted. Calling it once per scope and letting that comparison judge keeps the rule in the one place
+    //   that also holds the deltas.
+    operators::Params params;
+    params["label"] = label;
+    operators::OperatorResult answer;
+    (void)the_host_.call(operators::kCheckpointOperatorName, params, answer);
+}
+
+void CheckpointOnClose::note_the_call(const operators::OperatorCallEvent &the_call) {
+    //   A call that is its own outermost scope: the door is still at depth one here, so this call is the scope. Only
+    //   a face that can write the edit data can have moved it; an answer of any other shape is not a step.
+    if (the_call.depth != 1 || the_call.status != operators::CallStatus::Ran || !the_call.writes.document)
+        return;
+    push(the_call.name);
+}
+
+void CheckpointOnClose::note_the_scope_closed(const operators::OperatorScopeReport &the_scope) {
+    //   A script: the one-call scope pushed on its own broadcast above, so only a scope that was not one call pushes
+    //   here. The door names the last call in the scope that wrote the edit data; with none named, nothing could
+    //   have moved.
+    if (the_scope.it_was_one_call || the_scope.last_write.empty())
+        return;
+    push(the_scope.last_write);
+}
+
+SessionHost::SessionHost(session::Session the_session) : the_session_(std::move(the_session)), the_checkpoint_(*this) {}
 
 operators::CallStatus SessionHost::call(const std::string &name, const operators::Params &params,
                                         operators::OperatorResult &answer) {

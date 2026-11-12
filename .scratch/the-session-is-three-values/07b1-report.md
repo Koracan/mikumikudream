@@ -1,6 +1,6 @@
 # 07b1 报告：场景三兄弟（add_model / delete_model / move_model）
 
-分支 `stageii/07b1-the-scene-trio`，基线 `0209ae11`。一个提交：共用的模型文件读取、场景这一族、答案层那一条"拒绝要交回原值"、装载器改调共用路径、器械、进度表与这份报告。最终 sha 见回报。
+分支 `stageii/07b1-the-scene-trio`，基线 `0209ae11`。一个概念一个提交：共用的模型文件读取、场景这一族、答案层那一条"拒绝要交回原值"、装载器改调共用路径；随后并 `main`（16 的"一族一台探针"），把这一票的读数搬进 `probe_the_scene`，同一趟里改进度表与这份报告。最终 sha 见回报。
 
 ## 一、三条的签名与答案
 
@@ -33,7 +33,7 @@ AnswerWith<EditData> the_model_moved(const Params &, const EditData &, const ses
 - 按名拒绝（给位置、给不存在的身份）→ 走 `the_model_a_call_names`，文案就是旧树 `model_address.cpp` 里那一串（"… is not a model identity: a model is named the way the readings write it down (#3), and a position is not an identity …" 与 "no model of this scene carries the identity …"），前面加 "`<算子名>: refusing: `"、后面加 "; nothing was done"；
 - `move_model` 没给身份 → 旧树那一句 "nobody named the model to move …"；`to` 为负 → "the position -1 is negative, and a position in the scene's order is a whole number from 0"；`to` 超出场景 → 写值门自己那一句（"this value holds N model(s), so a move from X to Y names no two of them"）。
 
-拒绝时答案交回**进来时那一份值**（`keep_the_document`）：写面是类型说了算，落地跳不过答案写过的格子，所以"拒绝且什么都不改"的唯一写法是把原值原样交回。器械第 58 步就是这条的读数：被拒的 `add_model` 之后编辑数据身份逐字不动。
+拒绝时答案交回**进来时那一份值**（`keep_the_document`）：写面是类型说了算，落地跳不过答案写过的格子，所以"拒绝且什么都不改"的唯一写法是把原值原样交回。器械场景探针第 4 步就是这条的读数：被拒的 `add_model` 之后编辑数据身份逐字不动。
 
 ## 二、写面与纯度
 
@@ -105,29 +105,36 @@ step=66 scene when=assets-after-the-open parses=1 hits=1 assets=1
 
 ## 五、器械读数
 
-`tests/the_shadow_tree_runs.cpp` 在 07a 的工程往返之后接了一段"场景"，并且把它们那一族注册上（此前注册 state / rows / rig / writing / loaders 五族）。整份器械：`steps=78 failures=0`，exit 0（接之前是 `steps=56`）。
+`tests/the_shadow_tree_runs.cpp` 并了 16 之后是"每族一个探针、每族一台新 `SessionHost`"。这一票加的是第九个：`probe_the_scene`，自己 `new_project` + `add_model` 造它要的那一份值，不借别的探针留下的会话；`main` 里只多两行（`register_the_scene_family()` 与 `probe_the_scene(probes[8])`）。派生存储是进程内一份，所以这个探针开头把它读的那两格清掉（`store.assets = ParsedAssetCache{}`、`store.row_model = RowModelSlot{}`）：它印出来的解析次数是自己那两次调用造成的，不是别的探针留下的数。
+
+整份器械：`instrument done steps=102 failures=0`，exit 0；这个探针自己是 `probe=scene done steps=22 failures=0`。
 
 ```
-step=58 scene when=refused-a-missing-file refused=yes same=yes
-step=61 scene when=added ok=yes models=1 identity_before=dd3072a728a3c819c6347a126b3c87d5d9b8388820a3d8daf8cfdc0773b6d511 identity_after=1c2b3ab0872c0bb5e5986c0bf1b6679439d04350513777c9e607b8d17c5ba679 rows_total_before=1 rows_total_after=305 bone_rows=206
-step=62 scene when=assets parses=1 hits=0 assets=1
-step=65 scene when=round-trip identity=1c2b3ab0872c0bb5e5986c0bf1b6679439d04350513777c9e607b8d17c5ba679 same=yes models=1
-step=66 scene when=assets-after-the-open parses=1 hits=1 assets=1
-step=68 scene when=moved identity=#1 order_before=#1 order_after=#1 ok=yes
-step=70 scene when=refused-a-position refused=yes says-a-position-is-not-an-identity=yes
-step=72 scene when=refused-a-stranger refused=yes says-no-model-carries-it=yes
-step=76 scene when=deleted ok=yes models=0 instances=0 rows_total=1
-instrument done steps=78 failures=0
+probe=scene host=new view_identity=16b2295689d3558f2811514e93ee9ee514c6b372f6038cfd519794229086d633 edit_identity=dd3072a728a3c819c6347a126b3c87d5d9b8388820a3d8daf8cfdc0773b6d511 history_cell=dd3072a728a3c819c6347a126b3c87d5d9b8388820a3d8daf8cfdc0773b6d511 models=0 depth=0 cursor=0
+face name=add_model document=yes view=no history=no
+face name=delete_model document=yes view=no history=no
+face name=move_model document=yes view=no history=no
+step=4 scene when=refused-a-missing-file refused=yes same=yes
+step=7 scene when=added ok=yes models=1 identity_before=dd3072a728a3c819c6347a126b3c87d5d9b8388820a3d8daf8cfdc0773b6d511 identity_after=1c2b3ab0872c0bb5e5986c0bf1b6679439d04350513777c9e607b8d17c5ba679 rows_total_before=1 rows_total_after=305 bone_rows=206
+step=8 scene when=assets parses=1 hits=0 assets=1
+step=11 scene when=round-trip identity=1c2b3ab0872c0bb5e5986c0bf1b6679439d04350513777c9e607b8d17c5ba679 same=yes models=1
+step=12 scene when=assets-after-the-open parses=1 hits=1 assets=1
+step=14 scene when=moved identity=#1 order_before=#1 order_after=#1 ok=yes
+step=16 scene when=refused-a-position refused=yes says-a-position-is-not-an-identity=yes
+step=18 scene when=refused-a-stranger refused=yes says-no-model-carries-it=yes
+step=22 scene when=deleted ok=yes models=0 instances=0 rows_total=1
+probe=scene done steps=22 failures=0
+instrument done steps=102 failures=0
 ```
 
 读法，逐条对票面那四件事：
 
 - **加之前、加之后、`bones` 行数**：`rows_total` 1 → 305，其中 `bone_rows=206`（这份 PMX 的 206 根骨），编辑数据身份 `dd3072a7…` → `1c2b3ab0…`。1 行是空场景只剩镜头那一行。
-- **身份逐字相同**（第 65 步）：`new_project` + `add_model` 造出来的值，存盘再读回来，身份与存前**逐字相同**（`same=yes`）。这是"装载器与 add_model 走同一条解析路径"的证明：身份里有模型的记录，而记录里的 `source_path` 两路都是同一条绝对路径（装载器把文件里那条相对引用解析回来，落到的正是 `asset_key_path`）。
-- **挪**（第 68 步）：身份 `#1` 挪到位置 0，次序 `#1` → `#1`（一份模型的场景里它本来就站在那儿，见第四节第 1 条）。
-- **两种按名拒绝**（第 70、72 步）：给位置 `0` → "'0' is not a model identity: a model is named the way the readings write it down (#3), and a position is not an identity (this scene holds 1 model instance(s): #1); nothing was done"；给 `#99` → "no model of this scene carries the identity #99 (the scene holds 1 model instance(s): #1); nothing was done"。两条之后次序与挪完那一刻逐字相同。
-- **删**（第 76 步）：`models=0`，`state` 的 `instances=0`，`row_model` 的 `rows_total` 回到 1（与加之前同一个数）。
-- **反证**（第 58 步）：从外面伪造一个不存在的路径，`add_model` 按名拒绝，且编辑数据身份与拒绝之前逐字相同（`same=yes`）。
+- **身份逐字相同**（第 11 步）：`new_project` + `add_model` 造出来的值，存盘再读回来，身份与存前**逐字相同**（`same=yes`）。这是"装载器与 add_model 走同一条解析路径"的证明：身份里有模型的记录，而记录里的 `source_path` 两路都是同一条绝对路径（装载器把文件里那条相对引用解析回来，落到的正是 `asset_key_path`）。
+- **挪**（第 14 步）：身份 `#1` 挪到位置 0，次序 `#1` → `#1`（一份模型的场景里它本来就站在那儿，见第四节第 1 条）。
+- **两种按名拒绝**（第 16、18 步）：给位置 `0` → "'0' is not a model identity: a model is named the way the readings write it down (#3), and a position is not an identity (this scene holds 1 model instance(s): #1); nothing was done"；给 `#99` → "no model of this scene carries the identity #99 (the scene holds 1 model instance(s): #1); nothing was done"。两条之后次序与挪完那一刻逐字相同。
+- **删**（第 22 步）：`models=0`，`state` 的 `instances=0`，`row_model` 的 `rows_total` 回到 1（与加之前同一个数）。
+- **反证**（第 4 步）：从外面伪造一个不存在的路径，`add_model` 按名拒绝，且编辑数据身份与拒绝之前逐字相同（`same=yes`）。
 
 那份模型文件按票面是仓库相对的 `.dsh/tda/miku.pmx`（被 gitignore，1.8 MB）。工作树里没有 `.dsh`，所以跑之前从主检出拷了一份进去（`mkdir -p .dsh/tda && cp <main>/.dsh/tda/miku.pmx .dsh/tda/`）。文件不在时这一条不跳过：`add_model` 拒绝、器械报红并点名是哪个路径读不通——与仓里其他"少了这个资产就是红"的判据同一条口径。
 
@@ -147,13 +154,15 @@ instrument done steps=78 failures=0
 
 - `src/operators_next/model_files.h`、`model_files.cpp`（新）：第三节那条共用的路。
 - `src/operators_next/scene_family.h`、`scene_family.cpp`（新，226 行）：三条算子、三条写面断言、三条纯度断言、注册钩子。
-- `src/operators_next/answer.h`、`answer.cpp`：`keep_the_document`（第三节末尾的理由）。
+- `src/operators_next/answer.h`、`answer.cpp`：只多 `keep_the_document` 这一个自由函数（声明四行含三行注释，定义六行），**没有加新的 `AnswerShape`**，也没有动 `Answer` / `AnswerWith` / `writes_of` / 那三条形状断言里的一个字——`--api-json` 的 `shape` 那一格读的是各算子声明里的那一个枚举，与这里无关（产品仍是 73 条、两个 exe 的字节与基线相同）。它换掉的是装载器里那六行同名同义的私有帮手，于是"拒绝交回原值"只有一处；不放进 `scene_family.h` 是因为装载器不该为一个帮手去依赖场景那一族，而它说的是 `AnswerWith<EditData>` 这件事本身。
 - **热点文件 `loaders_family.cpp`**（逐行理由）：这一票的靶子就是它那一段"读工程里的模型"，所以非动不可。改动分三块：
   - include 五行去、一行来：`core/model_asset.h`、`io/pmx_reader.h`、`operators_next/derived_store.h`、`<algorithm>`、`<memory>` 在这一份里已经没有读者（资产类型、`asset_key_of`、`the_derived_store()`、`std::shared_ptr` 全跟着那一段搬进了 `model_files`）；来的一行是 `operators_next/model_files.h`。
   - 循环体：`asset_key_of` + 资产格 + `ModelValue`/`ModelRecord` 的构造搬走，留在这里的是只有工程文件才说得出的那几格（两条引用的解析、图那个 `project` 来源、文件给这一份模型的号），以及"有一条读不通就整份拒绝"那一条规则。行为逐字不变：错误句子、拒绝的理由、号与位置都对得上。
   - `the_load_refused` 那六行删掉（它的家在答案层了），三处调用点改叫 `keep_the_document`。
-- `tests/the_shadow_tree_runs.cpp`：只增不删（第五节）。
-- `.scratch/the-session-is-three-values/progress.md`（26→29、47→44，07 那一行去掉三个名字）与本报告。
+- `tests/the_shadow_tree_runs.cpp`：并 `main` 时整份取 16 的探针结构（冲突按"以 main 为准"解），这一票只加 `probe_the_scene` 一个函数、两个读格子的小帮手（`the_count_cell` / `the_order_cell`）、两行 include、`main` 里两行（注册与调用）与 `std::array<Probe, 9>` 那个数。没有往 `main` 里加有状态的步骤。
+- `.scratch/the-session-is-three-values/progress.md`（采用 main 那一版的新形状；29→32、44→41，`add_model` / `delete_model` / `move_model` 进"已搬"、去掉"07b1 场景三兄弟"那一行）与本报告。
+
+并 `main` 时另外两处冲突：`src/operators_next/reading_text.cpp`（16 加的那几处防御，这一票没碰过它，取 main）与 `.scratch/.../07a-report.md`（07a 的补记，取 main）。`loaders_family.cpp` 的 add/add 冲突取这一边的：main 上那一份与分支点逐字相同，这一票改的就是它。
 
 `values.h`、`reading_text.h`、`derived_store.h` 一行都没动。旧树一行未动（第八节第 4 行）。新层里没有 `next` 后缀的类型或函数名，没有忘记删的兼容口，没有 TODO 与欠账注释，字符串字面量全英文，CJK 一个字都没有加。
 
@@ -161,11 +170,11 @@ instrument done steps=78 failures=0
 
 | # | 命令 | 读数 |
 | --- | --- | --- |
-| 1 | `mise run build` | exit 0；改动涉及的 16 个 TU 重编，日志里 `warning` 0 条 |
+| 1 | `mise run build` | exit 0；并 main 之后那一次是 15 条编译请求（14 miss / 1 hit），编译器 `warning` 0 条（日志里那三行 `warning` 是 Qt 的配置脚本自己打的，改动之前就在） |
 | 1 | `mise run lint` | exit 0（`source_hygiene.py --all`） |
 | 2 | 三条注册 + 三条写面断言 + 三条纯度断言 | 第一、二节；器械 `face name=…` 三行 |
-| 3 | `./build/shadow_tree_runs.exe` | exit 0，`steps=78 failures=0`，读数见第五节 |
-| 4 | `git diff --stat 0209ae11 -- src/session src/gui src/cli src/operators src/core src/control` | 零行（空） |
+| 3 | `./build/shadow_tree_runs.exe` | exit 0，`probe=scene done steps=22 failures=0`，`instrument done steps=102 failures=0`，读数见第五节 |
+| 4 | `git diff --stat 0209ae11 -- src/session src/gui src/cli src/operators src/core src/control` | 零行（空）；对并进来的 `main`（`2c91183e`，两棵树的合并基）同样是零行 |
 | 5 | `./build/mmdm.exe --api-json` / `sha256sum build/mmdm.exe build/mmdm_gui.exe` | 73 条（`mmdm.api/26`）；`bea4586bd8aec77aa1d4040c2e1d00a5d59a5e70f16169b4d9e2be6fc0006859` 与 `d73c62a1684e703a5e879048551c34b20219d80f69fd48665eaf2a3df3c9fde9`，与 07a / 08 报告里记的基线两条逐字相同（两个 exe 这一票没有被重链） |
 | 6 | `mise run test --tier fast --no-build -j 4` | `passed 134, failed 0, errored 0, skipped 0`，exit 0，`dirty=yes`、`stale=no`、exe 的 sha256 与第 5 条同一条 |
 | 7 | 本文件 | — |
@@ -175,5 +184,6 @@ instrument done steps=78 failures=0
 - **06（视图写）**：`add_model` 不把新模型变成当前模型、`delete_model` 不清选择、`move_model` 不让选择跟着走。旧树这三件事都在 `gizmo().stand_on_the_model` 那一条上，"当前模型是实例不是位置"那套接替规则（拿走站着的那一份时同下标接替、拿走最后一份由前一个接、拿走别的那一份选择不动）写在 `app_session_edit.cpp:166-203` 与 `app_session_load.cpp:357-371`，是 06 的输入。`select_model` 与它同一张票。
 - **07 其余写**：它们要的形状这一票已经跑通了一次——写值门（`add_a_model` / `remove_a_model` / `move_a_model`）+ `AnswerWith<EditData>` + 拒绝时 `keep_the_document` + 位置与身份分开（`the_model_a_call_names`）。`set_frame` / `open_motion` / `camera_set_key` 这些只要不再多出第五形参，就都是同一副骨架。
 - **08（史）**：这三条都不写史；一步一层由宿主那个监听者按 `writes.document` 推。`move_model` 挪到原地那一条之所以敢做成 ok，就是因为身份没动、检查点因此不压——若 08 之后把"推"挪了地方，这一条要重看。
-- **09a1（世界进存储）与带模型的求值**：器械第 61 步那一份值（1 份模型、206 根骨、305 行）是新层第一次真的有一个带模型的编辑数据可以喂给 `world_diagnostics` / `set_frame` / `ik_takeover` / `collapse_controllers` 的地方；那一族接上时把这一段的 `new_project` + `add_model` 两步抄过去就是它的起点（不要另造一份"造模型"的器械）。
+- **09a1（世界进存储）与带模型的求值**：器械场景探针第 7 步那一份值（1 份模型、206 根骨、305 行）是新层第一次真的有一个带模型的编辑数据可以喂给 `world_diagnostics` / `set_frame` / `ik_takeover` / `collapse_controllers` 的地方；那一族接上时把这一段的 `new_project` + `add_model` 两步抄过去就是它的起点（不要另造一份"造模型"的器械）。
+- **16（一族一台探针）之后**：这一票的读数是第九个探针 `probe_the_scene`，`main` 里只多注册一行与调用一行；它自己清派生存储的资产格与行模型格，所以它印的解析次数不受别的探针影响。别的族要"一份带模型的会话"时，照它这两步（`new_project` → `add_model`）自己造，别再共享一台 `SessionHost`。
 - **11（前端搬家与接口表）**：`add_model` 的参数表与旧树同一个 `path`；`delete_model` 的 `model` 可省（省略 = 选择站着的那一份）；`move_model` 的 `identity` / `to` 都必填。前端那条"没给路径就弹文件框"的路在新层没有位置，搬家时归前端。
