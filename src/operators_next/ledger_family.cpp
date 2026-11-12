@@ -5,7 +5,7 @@
 #include "operators_next/derived_store.h"
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
-#include "operators_next/the_answer.h"
+#include "operators_next/answer.h"
 
 #include <string>
 
@@ -53,10 +53,9 @@ std::string the_account_line(const DerivedStore &store) {
 
 //   The store's own account, read now. Nothing here is one of the three values: the store belongs to this layer, so the
 //   answer is the account of a cache and not a cell of the session, and reading it fills and drops nothing.
-AnswerNothing the_account_of_the_store(const Params &, const EditData &, const session::View &,
-                                       const session::EditStack &) {
+Answer the_account_of_the_store(const Params &, const EditData &, const session::View &, const session::EditStack &) {
     const DerivedStore &store = the_derived_store();
-    AnswerNothing answer;
+    Answer answer;
     answer.reading.shape = AnswerShape::Text;
     answer.reading.text = the_ledger_text(store);
     answer.log.assign(1, log_line(LogLevel::Ok, "derived_store: " + the_account_line(store) +
@@ -68,10 +67,9 @@ AnswerNothing the_account_of_the_store(const Params &, const EditData &, const s
 //   its own door and not through a parameter: this call writes that cell and nothing else, which is what the
 //   four-parameter form says. The settle itself is the door's, once per scope, so the account this answer carries is
 //   the one that stands at the moment of the call.
-AnswerNothing the_cap_of_the_store(const Params &params, const EditData &, const session::View &,
-                                   const session::EditStack &) {
+Answer the_cap_of_the_store(const Params &params, const EditData &, const session::View &, const session::EditStack &) {
     DerivedStore &store = the_derived_store();
-    AnswerNothing answer;
+    Answer answer;
     answer.reading.shape = AnswerShape::Text;
     answer.reading.text = the_ledger_text(store);
     const std::string written = param_text(params, "bytes");
