@@ -1,4 +1,4 @@
-#include "operators_next/the_export_family.h"
+#include "operators_next/export_family.h"
 
 #include "bake/engine.h"
 #include "core/edit_data.h"
@@ -14,11 +14,11 @@
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
 #include "operators_next/answer.h"
-#include "operators_next/the_bytes_on_disk.h"
-#include "operators_next/the_export_table.h"
-#include "operators_next/the_reading_text.h"
-#include "operators_next/the_state.h"
-#include "operators_next/the_values.h"
+#include "operators_next/bytes_on_disk.h"
+#include "operators_next/export_table.h"
+#include "operators_next/reading_text.h"
+#include "operators_next/state.h"
+#include "operators_next/values.h"
 #include "report/digest.h"
 #include "report/manifest.h"
 #include "session/the_answer.h"
@@ -43,7 +43,7 @@ namespace {
 
 //   A flight whose worker has reached its own end is joined and let go of here: the table holds threads, and a
 //   thread nobody joins is one the process would end under.
-void reap_the_finished_flights(TheExportTable &table) {
+void reap_the_finished_flights(ExportTable &table) {
     for (auto it = table.flying.begin(); it != table.flying.end();) {
         if (!(*it)->done.load()) {
             ++it;
@@ -55,26 +55,26 @@ void reap_the_finished_flights(TheExportTable &table) {
     }
 }
 
-std::shared_ptr<TheExportFlight> the_one_in_flight(TheExportTable &table) {
+std::shared_ptr<ExportFlight> the_one_in_flight(ExportTable &table) {
     std::lock_guard<std::mutex> lock(table.mutex);
     reap_the_finished_flights(table);
     return table.flying.empty() ? nullptr : table.flying.back();
 }
 
-TheExportProgress the_last_report(TheExportTable &table) {
+ExportProgress the_last_report(ExportTable &table) {
     std::lock_guard<std::mutex> lock(table.mutex);
     reap_the_finished_flights(table);
     if (!table.last)
-        return TheExportProgress{};
+        return ExportProgress{};
     std::lock_guard<std::mutex> flight_lock(table.last->mutex);
     return table.last->report;
 }
 
-bool ask_the_flights_to_stop(TheExportTable &table) {
+bool ask_the_flights_to_stop(ExportTable &table) {
     std::lock_guard<std::mutex> lock(table.mutex);
     reap_the_finished_flights(table);
     bool asked = false;
-    for (const std::shared_ptr<TheExportFlight> &flight : table.flying) {
+    for (const std::shared_ptr<ExportFlight> &flight : table.flying) {
         std::lock_guard<std::mutex> flight_lock(flight->mutex);
         if (flight->report.finished)
             continue;
@@ -84,7 +84,7 @@ bool ask_the_flights_to_stop(TheExportTable &table) {
     return asked;
 }
 
-std::string the_cancel_landing(const TheExportProgress &report) {
+std::string the_cancel_landing(const ExportProgress &report) {
     if (report.frame_last <= 0)
         return "before frame 1 of " + std::to_string(report.frame_total);
     if (report.stages > 0 && !report.stage.empty() && report.frame_last >= report.frame_total) {
@@ -95,7 +95,7 @@ std::string the_cancel_landing(const TheExportProgress &report) {
     return "at frame " + std::to_string(report.frame_last) + " of " + std::to_string(report.frame_total);
 }
 
-std::string the_cancelled_verdict(const TheExportFlight &flight, const TheExportProgress &report) {
+std::string the_cancelled_verdict(const ExportFlight &flight, const ExportProgress &report) {
     return "export baked VMD " + session::quote(report.product_path) + ": CANCELLED " + the_cancel_landing(report) +
            " (a cancel was asked for while the bake was running) - NOTHING WAS INSTALLED: the target " +
            session::quote(report.product_path) +
@@ -110,9 +110,9 @@ std::string the_cancelled_verdict(const TheExportFlight &flight, const TheExport
 //   The worker's only entry into the flight: fold one event into the record, and notice a cancel at the next frame
 //   boundary - the frames after it are not progress of this flight. The cancel is not the end of the job: the bake
 //   still has to reach its own end, and only then does the record say finished.
-void fold_the_export_event(const std::shared_ptr<TheExportFlight> &flight, const OperatorProgress &event) {
+void fold_the_export_event(const std::shared_ptr<ExportFlight> &flight, const OperatorProgress &event) {
     std::lock_guard<std::mutex> lock(flight->mutex);
-    TheExportProgress &report = flight->report;
+    ExportProgress &report = flight->report;
     if (report.finished || report.cancelled)
         return;
     if (event.kind == OperatorProgress::Kind::Frames) {
@@ -140,9 +140,9 @@ void fold_the_export_event(const std::shared_ptr<TheExportFlight> &flight, const
     report.problem = the_cancelled_verdict(*flight, report);
 }
 
-void mark_the_cancel(const std::shared_ptr<TheExportFlight> &flight) {
+void mark_the_cancel(const std::shared_ptr<ExportFlight> &flight) {
     std::lock_guard<std::mutex> lock(flight->mutex);
-    TheExportProgress &report = flight->report;
+    ExportProgress &report = flight->report;
     if (report.finished)
         return;
     report.cancelled = true;
@@ -151,7 +151,7 @@ void mark_the_cancel(const std::shared_ptr<TheExportFlight> &flight) {
     report.problem = the_cancelled_verdict(*flight, report);
 }
 
-void note_the_flight_failed(const std::shared_ptr<TheExportFlight> &flight, const std::filesystem::path &scratch,
+void note_the_flight_failed(const std::shared_ptr<ExportFlight> &flight, const std::filesystem::path &scratch,
                             const std::string &why) {
     {
         std::lock_guard<std::mutex> lock(flight->mutex);
@@ -197,7 +197,7 @@ std::string install_the_baked_product(const BakedProduct &product, const std::fi
 }
 
 //   The worker's wrap-up: one verdict into the record, the temporary directory gone, none of the three values touched.
-void wrap_the_export_up(const std::shared_ptr<TheExportFlight> &flight, const BakedProduct &product,
+void wrap_the_export_up(const std::shared_ptr<ExportFlight> &flight, const BakedProduct &product,
                         const std::filesystem::path &scratch, const std::filesystem::path &target) {
     std::error_code cleanup_error;
     if (flight->cancel.load()) {
@@ -232,7 +232,7 @@ void wrap_the_export_up(const std::shared_ptr<TheExportFlight> &flight, const Ba
     std::filesystem::remove_all(scratch, cleanup_error);
 }
 
-void run_the_export(const std::shared_ptr<TheExportFlight> &flight, const BakeRequest &request,
+void run_the_export(const std::shared_ptr<ExportFlight> &flight, const BakeRequest &request,
                     const std::filesystem::path &scratch, const std::filesystem::path &target) {
     set_operator_progress_sink([flight](const OperatorProgress &event) { fold_the_export_event(flight, event); });
     BakedProduct product;
@@ -281,7 +281,7 @@ Answer export_progress(const Params &, const EditData &, const session::View &, 
                        State &state) {
     Answer answer;
     answer.reading.shape = AnswerShape::ExportProgress;
-    const TheExportProgress report = the_last_report(state.exports);
+    const ExportProgress report = the_last_report(state.exports);
     answer.reading.text = the_export_progress_text(report);
     if (!report.started) {
         answer.refuse("export_progress: refusing: no export has been started in this run, so there is no progress of"
@@ -298,7 +298,7 @@ Answer cancel_export(const Params &, const EditData &, const session::View &, co
     Answer answer;
     answer.reading.shape = AnswerShape::ExportProgress;
     const bool asked = ask_the_flights_to_stop(state.exports);
-    const TheExportProgress report = the_last_report(state.exports);
+    const ExportProgress report = the_last_report(state.exports);
     answer.reading.text = the_export_progress_text(report);
     if (!asked) {
         answer.refuse("cancel export: refusing: the export is not under way in this run (no bake is running), so there"
@@ -319,8 +319,8 @@ Answer export_baked_vmd(const Params &params, const EditData &edit, const sessio
                         const session::EditStack &, State &state) {
     Answer answer;
     answer.reading.shape = AnswerShape::ExportProgress;
-    TheExportTable &table = state.exports;
-    const TheExportProgress carried = the_last_report(table);
+    ExportTable &table = state.exports;
+    const ExportProgress carried = the_last_report(table);
     answer.reading.text = the_export_progress_text(carried);
     if (the_one_in_flight(table) != nullptr) {
         answer.refuse("export baked VMD: an export is ALREADY RUNNING (the previous one has not finished) - only one"
@@ -433,11 +433,11 @@ Answer export_baked_vmd(const Params &params, const EditData &edit, const sessio
         return answer;
     }
     const BakeRequest request = the_bake_request(edit, model_source, model_motion.string(), scratch.string());
-    const std::shared_ptr<TheExportFlight> flight = std::make_shared<TheExportFlight>();
+    const std::shared_ptr<ExportFlight> flight = std::make_shared<ExportFlight>();
     flight->target_existed = target_existed;
     {
         std::lock_guard<std::mutex> lock(flight->mutex);
-        TheExportProgress &report = flight->report;
+        ExportProgress &report = flight->report;
         report.started = true;
         report.frame_total =
             static_cast<long long>(the_timeline_end(edit)) - static_cast<long long>(edit.start_frame()) + 1;
@@ -471,7 +471,7 @@ Answer export_baked_vmd(const Params &params, const EditData &edit, const sessio
         table.flying.push_back(flight);
         table.last = flight;
     }
-    const TheExportProgress started = the_last_report(table);
+    const ExportProgress started = the_last_report(table);
     answer.reading.text = the_export_progress_text(started);
     answer.log.assign(
         1,

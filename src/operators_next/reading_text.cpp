@@ -1,4 +1,4 @@
-#include "operators_next/the_reading_text.h"
+#include "operators_next/reading_text.h"
 
 #include "io/json_writer.h"
 #include "session/session_state.h"
@@ -188,7 +188,7 @@ session::SessionStateCells the_cells_of(const session::AppState &state) {
 
 }
 
-std::string the_state_text(const TheState &state) {
+std::string the_state_text(const StateReading &state) {
     const session::SessionStateCells cells = the_cells_of(state.value);
     //   The surface names the caller and not this session: it is not one of the call's parameters, so it stays empty
     //   here and the seam that asked is the one that knows it.
@@ -224,7 +224,7 @@ std::string the_rows_text(const session::RowModel &rows) {
     return "{" + body + "}";
 }
 
-std::string the_evidence_text(const TheEvidence &evidence) {
+std::string the_evidence_text(const EvidenceReading &evidence) {
     std::string body = field("model", json::integer(static_cast<long long>(evidence.model)));
     body = joined(body, field("model_identity", json::quote(evidence.model_identity)));
     body = joined(body, field("bones", json::integer(static_cast<long long>(evidence.bones))));
@@ -238,14 +238,14 @@ std::string the_evidence_text(const TheEvidence &evidence) {
     return "{" + body + "}";
 }
 
-std::string the_digest_text(const TheDigest &digest) {
+std::string the_digest_text(const DigestReading &digest) {
     std::string body = field("scope", json::quote(digest.scope));
     body = joined(body, field("value", json::quote(digest.value)));
     body = joined(body, field("frame", json::integer(digest.frame)));
     return "{" + body + "}";
 }
 
-std::string the_timeline_text(const TheTimeline &timeline) {
+std::string the_timeline_text(const TimelineReading &timeline) {
     std::string body = field("start_frame", json::integer(timeline.start_frame));
     body = joined(body, field("end_frame", json::integer(timeline.end_frame)));
     body = joined(body, field("fps", json::integer(timeline.fps)));
@@ -256,7 +256,7 @@ std::string the_timeline_text(const TheTimeline &timeline) {
     return "{" + body + "}";
 }
 
-std::string the_appearance_text(const TheAppearance &appearance) {
+std::string the_appearance_text(const AppearanceReading &appearance) {
     std::string body = field("frame", json::integer(appearance.frame));
     body = joined(body, field("edit_identity", json::quote(appearance.edit_identity)));
     body = joined(body, field("view_key", json::quote(appearance.view_key)));
@@ -373,7 +373,7 @@ std::string the_bones_text(const BonesReading &bones) {
     return "{" + body + "}";
 }
 
-std::string the_export_progress_text(const TheExportProgress &progress) {
+std::string the_export_progress_text(const ExportProgress &progress) {
     std::string body = field("running", truth(progress.running()));
     body = joined(body, field("started", truth(progress.started)));
     body = joined(body, field("finished", truth(progress.finished)));
@@ -398,7 +398,7 @@ std::string the_export_progress_text(const TheExportProgress &progress) {
     return "{" + body + "}";
 }
 
-std::string the_export_progress_line(const TheExportProgress &progress) {
+std::string the_export_progress_line(const ExportProgress &progress) {
     if (!progress.started)
         return "no export has been started in this run";
     std::string text =
@@ -421,7 +421,7 @@ std::string the_export_progress_line(const TheExportProgress &progress) {
     return text;
 }
 
-std::string the_render_device_text(const TheRenderDevice &device) {
+std::string the_render_device_text(const RenderDeviceChoice &device) {
     return "{" + field("device", json::quote(device.device)) + "}";
 }
 

@@ -25,14 +25,14 @@ namespace operators {
 //   The cells the state answer is computed from, one per owner: the three values' own identities and the cells of the
 //   history it reads. Nothing a host or a machine holds is in here, so "does this snapshot still answer" is one
 //   comparison of identities and never a second counter.
-struct TheStateStamp {
+struct StateStamp {
     Identity edit_version;
     Identity view;
     std::size_t undo_depth = 0;
     std::size_t undo_cursor = 0;
     Identity history_cell;
 
-    bool the_same_version(const TheStateStamp &other) const;
+    bool the_same_version(const StateStamp &other) const;
 };
 
 //   The ceiling the store settles to once a scope closes: not a promise about how fast anything is, only a bound on
@@ -76,7 +76,7 @@ struct DerivedStore {
     //   The state: the answer, the stamp it was computed from, and how many times this slot computed it.
     struct StateSnapshot {
         session::AppState value;
-        TheStateStamp stamp;
+        StateStamp stamp;
         bool holds = false;
         long long changes = 0;
 
@@ -189,8 +189,8 @@ struct DerivedStore {
     long long the_bytes_of_the_derived_graphs() const;
     bool let_a_derived_graph_go();
 
-    bool the_state_still_answers(const TheStateStamp &now) const;
-    void hold_the_state(const TheStateStamp &now, session::AppState snapshot);
+    bool the_state_still_answers(const StateStamp &now) const;
+    void hold_the_state(const StateStamp &now, session::AppState snapshot);
     const session::AppState &the_held_state() const { return state.value; }
 
     //   Whether the rows this store holds were spelled from that value and those files, and the one door that puts a

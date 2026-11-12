@@ -7,10 +7,12 @@
 只开一个文件：src/mmd/names.h——会原样进 PMX/VMD 字节的日文名的家。两个入口调同一份实现：pre-commit 钩子
 （判这次提交里的文件，读暂存 blob）与 mise run lint（判这两片目录下被追踪与新增的全部文件，读工作树）。
 
-冠词那两条只管新层（NEXT_LAYERS 里那三片目录）：类型的名字不带冠词，文件的名字不带冠词。今天已经披着
-冠词的名字冻在 ARTICLE_TYPES_FROZEN 与 ARTICLE_FILES_FROZEN 里，两张表只许变短——新名字进不来，删掉的
-行不许回来。两张表加起来终局上限 2，票 14b 清到那一步；在那之前超员不报错：这一条要的是"不许再长"，
-不是"立刻变短"。
+冠词那两条只管新层（NEXT_LAYERS 里那三片目录）：名字不带冠词，文件的名字不带冠词。名字那条不认声明、只认
+名字：code 里任何一个以 The 开头且紧跟大写的标识符都算，声明、枚举子、成员、局部一视同仁——藏进枚举子或
+局部变量里的冠词与长在类型上的冠词是同一件事。ARTICLE_NAMES_FROZEN 与 ARTICLE_FILES_FROZEN 是这两条的棘轮：
+披着冠词的名字只许待在这两张表里，表只许变短——新名字进不来，删掉的行不许回来。两张表今天是空的：清完了
+那一批之后，一个名字要戴冠词只剩一种说法，它真的标记"程序里只有一份"，并且得亲手写进表里、说清是哪一份。
+两张表加起来上限 2，留白是常态，不是欠账。
 
 用法
 ----
@@ -22,7 +24,7 @@
 红，因为空输出与"什么都没读到"在读数上分不开。
 
 边界：raw string（R"tag( ... )tag"）的正文注释与 CJK 两条都不看——里面嵌的是着色器源码，它自己的 // 注释
-还是注释；注释里的中文不管，那是本仓的惯例。冠词那两条只看 code，写在注释里的名字不算。
+还是注释；注释里的中文不管，那是本仓的惯例。冠词那两条只看 code，写在注释与字符串里的名字不算。
 """
 import argparse
 import os
@@ -46,56 +48,14 @@ ALLOWED_FILES = ("src/mmd/names.h",)
 #: 冠词只管新层；这三片目录改名时，改的就是这一处。
 NEXT_LAYERS = ("src/session_next/", "src/operators_next/", "src/host_next/")
 
-#: 新层里已经披着冠词的类型名。只许变短：新名字不许进来，清掉一行就删一行。
-ARTICLE_TYPES_FROZEN = (
-    "TheAppearance",
-    "TheBytesOfOneScope",
-    "TheDepthGoesDownLast",
-    "TheDigest",
-    "TheDigestOfACall",
-    "TheEvidence",
-    "TheExportFlight",
-    "TheExportProgress",
-    "TheExportTable",
-    "TheListenerIsRunning",
-    "TheRenderDevice",
-    "TheSample",
-    "TheSavePoint",
-    "TheScope",
-    "TheState",
-    "TheStateStamp",
-    "TheTimeline",
-)
+#: 新层里允许披着冠词的标识符。今天没有一条：留在这里的名字得答"程序里只有那一份"这唯一一个问题。
+ARTICLE_NAMES_FROZEN = ()
 
-#: 新层里已经披着冠词的文件名。只许变短：新名字不许进来，清掉一行就删一行。
-ARTICLE_FILES_FROZEN = (
-    "the_bytes_on_disk.cpp",
-    "the_bytes_on_disk.h",
-    "the_digest_family.cpp",
-    "the_digest_family.h",
-    "the_door.cpp",
-    "the_door.h",
-    "the_export_family.cpp",
-    "the_export_family.h",
-    "the_export_table.cpp",
-    "the_export_table.h",
-    "the_reading_text.cpp",
-    "the_reading_text.h",
-    "the_rows.cpp",
-    "the_rows.h",
-    "the_state.cpp",
-    "the_state.h",
-    "the_state_family.cpp",
-    "the_state_family.h",
-    "the_values.cpp",
-    "the_values.h",
-    "the_writing_family.cpp",
-    "the_writing_family.h",
-)
+#: 新层里允许披着冠词的文件名。今天没有一条：说得出的唯一性才配得上这份名额。
+ARTICLE_FILES_FROZEN = ()
 
-#: 声明里跟在关键字后面的名字。冠词长在名字头上就是一条。
-ARTICLE_DECLARATION = re.compile(
-    r"\b(?:struct|class|union|enum(?:\s+(?:class|struct))?|using)\s+(The[A-Z]\w*)")
+#: 冠词长在名字头上就是一条。不看它前面有没有关键字：The 后面紧跟大写字母就算，The 加小写（Theorem）不算。
+ARTICLE_NAME = re.compile(r"\bThe[A-Z]\w*")
 
 #: 整树那一遍的下界：扫到的文件少于这个数就红，免得"扫了个空"也算干净（src/ 现在有 300 多个）。
 MIN_FILES_ALL = 50
@@ -246,12 +206,12 @@ def problems_of(path, text):
                 window = body[max(0, match.start() - 12):match.start() + 13].replace("\n", " ")
                 out.append((line_of(text, start + match.start()), "cjk-literal", window))
         elif kind == CODE and next_layer:
-            for match in ARTICLE_DECLARATION.finditer(body):
-                name = match.group(1)
-                if name in ARTICLE_TYPES_FROZEN:
+            for match in ARTICLE_NAME.finditer(body):
+                name = match.group(0)
+                if name in ARTICLE_NAMES_FROZEN:
                     continue
-                out.append((line_of(text, start + match.start(1)), "article-in-type-name",
-                            article_message(name, article_noun(name[len("The"):]), "type")))
+                out.append((line_of(text, start + match.start()), "article-in-a-name",
+                            article_message(name, article_noun(name[len("The"):]), "name")))
     return out
 
 

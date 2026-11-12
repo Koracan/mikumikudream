@@ -1,4 +1,4 @@
-#include "operators_next/the_state.h"
+#include "operators_next/state.h"
 
 namespace mmdm {
 namespace operators {

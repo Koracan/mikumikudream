@@ -1,4 +1,4 @@
-#include "operators_next/the_rows.h"
+#include "operators_next/row_model.h"
 
 #include "core/log_line.h"
 #include "eval/motion_edit.h"
@@ -6,7 +6,7 @@
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
 #include "operators_next/answer.h"
-#include "operators_next/the_reading_text.h"
+#include "operators_next/reading_text.h"
 #include "session/phase_ledger.h"
 
 #include <algorithm>

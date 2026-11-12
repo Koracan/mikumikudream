@@ -1,4 +1,4 @@
-#include "operators_next/the_digest_family.h"
+#include "operators_next/digest_family.h"
 
 #include "core/log_line.h"
 #include "core/switch.h"
@@ -6,8 +6,8 @@
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
 #include "operators_next/answer.h"
-#include "operators_next/the_reading_text.h"
-#include "operators_next/the_values.h"
+#include "operators_next/reading_text.h"
+#include "operators_next/values.h"
 
 #include <cstddef>
 #include <string>
@@ -21,12 +21,12 @@ namespace {
 
 //   The scopes a call may ask the digest of, in one table: a name that is not on it is refused by name rather than
 //   guessed, and the same table spells the parameter's closed set and the refusal that lists it.
-enum class TheScope { TheEditData, TheViewportBatch, TheFrame };
+enum class ScopeReport { EditData, ViewportBatch, Frame };
 
 struct ADigestScope {
     const char *name;
     const char *help;
-    TheScope scope;
+    ScopeReport scope;
 };
 
 const std::vector<ADigestScope> &the_scopes_of_the_digest() {
@@ -34,15 +34,15 @@ const std::vector<ADigestScope> &the_scopes_of_the_digest() {
         {"edit_data",
          "the whole edit data of this session: every model's source bytes, vertices, indices, morphs, bones and"
          " motion keys, the scene camera track, and the IK constraint graph slot",
-         TheScope::TheEditData},
+         ScopeReport::EditData},
         {"viewport_batch",
          "the batch of bytes the viewport would upload: the still mesh of every instance, followed by this beat's"
          " bone matrix stream and morph weights",
-         TheScope::TheViewportBatch},
+         ScopeReport::ViewportBatch},
         {"frame",
          "one frame: the bones, the vertices and the normals skinned from that frame's bone stream, the pose channel,"
          " and the digest those six are combined into",
-         TheScope::TheFrame},
+         ScopeReport::Frame},
     };
     return table;
 }
@@ -66,7 +66,7 @@ std::string the_help_of_the_scopes() {
     return out + "A name outside that set is refused by name rather than guessed";
 }
 
-bool the_scope_this_call_names(const std::string &name, TheScope *scope) {
+bool the_scope_this_call_names(const std::string &name, ScopeReport *scope) {
     for (const ADigestScope &one : the_scopes_of_the_digest()) {
         if (name != one.name)
             continue;
@@ -114,22 +114,22 @@ std::string the_pin_problem(const std::string &what, const std::string &asked, c
 //   built with, so naming that scope computes nothing and answers a version that is already this one. The two scopes
 //   whose bytes are what an assembly or an evaluation produces are refused here: this layer holds the three values
 //   and nothing else, so it has no picture to weigh and no frame to skin.
-struct TheBytesOfOneScope {
+struct BytesOfOneScope {
     std::string value;
     std::string problem;
 };
 
-TheBytesOfOneScope the_bytes_of_one_scope(TheScope scope, const EditData &edit) {
-    TheBytesOfOneScope out;
+BytesOfOneScope the_bytes_of_one_scope(ScopeReport scope, const EditData &edit) {
+    BytesOfOneScope out;
     switch (scope) {
-    case TheScope::TheEditData:
+    case ScopeReport::EditData:
         out.value = edit.identity().hex();
         return out;
-    case TheScope::TheViewportBatch:
+    case ScopeReport::ViewportBatch:
         out.problem = "the batch of bytes the viewport would upload is what an assembly of the picture produces, and"
                       " this layer assembles nothing";
         return out;
-    case TheScope::TheFrame:
+    case ScopeReport::Frame:
         out.problem = "the bytes of one frame are what an evaluation of that frame produces, and this layer holds no"
                       " evaluated frame";
         return out;
@@ -138,14 +138,14 @@ TheBytesOfOneScope the_bytes_of_one_scope(TheScope scope, const EditData &edit) 
 }
 
 //   One call's digest answer, filled once and said by both names this family answers to.
-struct TheDigestOfACall {
-    TheDigest cells;
+struct DigestOfACall {
+    DigestReading cells;
     bool ok = true;
     std::string refusal;
 };
 
-TheDigestOfACall the_digest_of_a_call(const Params &params, const EditData &edit, const session::View &view) {
-    TheDigestOfACall out;
+DigestOfACall the_digest_of_a_call(const Params &params, const EditData &edit, const session::View &view) {
+    DigestOfACall out;
     //   The refusal names the operator the digest is computed by, not the name this call came in on: one implementation
     //   answers both, and a line that named whichever name was asked would be two sources for one sentence.
     const std::string op = "content_digest";
@@ -156,7 +156,7 @@ TheDigestOfACall the_digest_of_a_call(const Params &params, const EditData &edit
                       the_names_of_the_scopes(" / ") + "); nothing was computed";
         return out;
     }
-    TheScope scope = TheScope::TheEditData;
+    ScopeReport scope = ScopeReport::EditData;
     if (!the_scope_this_call_names(*named, &scope)) {
         out.ok = false;
         out.refusal =
@@ -191,7 +191,7 @@ TheDigestOfACall the_digest_of_a_call(const Params &params, const EditData &edit
             return out;
         }
     }
-    const TheBytesOfOneScope bytes = the_bytes_of_one_scope(scope, edit);
+    const BytesOfOneScope bytes = the_bytes_of_one_scope(scope, edit);
     if (!bytes.problem.empty()) {
         out.ok = false;
         out.refusal =
@@ -208,19 +208,19 @@ TheDigestOfACall the_digest_of_a_call(const Params &params, const EditData &edit
     }
     out.cells.scope = *named;
     out.cells.value = bytes.value;
-    if (scope != TheScope::TheEditData)
+    if (scope != ScopeReport::EditData)
         out.cells.frame = standing;
     return out;
 }
 
-std::string the_line_of_the_digest(const TheDigest &digest) {
+std::string the_line_of_the_digest(const DigestReading &digest) {
     return "content_digest: scope=" + digest.scope + " value=" + digest.value +
            " (named by this request; the 64 hex digits are the sha256 of the bytes of that scope, and the edit-data"
            " scope answers the identity the value was built with, so a version that is still this one costs nothing"
            " to name)";
 }
 
-Answer an_answer_of_the_digest(const TheDigestOfACall &computed, AnswerShape shape) {
+Answer an_answer_of_the_digest(const DigestOfACall &computed, AnswerShape shape) {
     Answer answer;
     answer.reading.shape = shape;
     answer.reading.text = the_digest_text(computed.cells);
@@ -246,7 +246,7 @@ Answer the_content_digest(const Params &params, const EditData &edit, const sess
 //   the camera track, and the track beside it. Nothing here assembles a picture or moves the cursor.
 Answer the_timeline(const Params &, const EditData &edit, const session::View &, const session::EditStack &) {
     const TimelineValue &timeline = edit.project().timeline();
-    TheTimeline reading;
+    TimelineReading reading;
     reading.start_frame = static_cast<int>(edit.start_frame());
     reading.end_frame = static_cast<int>(the_end_of_the_timeline(edit));
     reading.fps = timeline.fps();

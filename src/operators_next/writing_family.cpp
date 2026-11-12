@@ -1,4 +1,4 @@
-#include "operators_next/the_writing_family.h"
+#include "operators_next/writing_family.h"
 
 #include "core/app_paths.h"
 #include "core/edit_data.h"
@@ -17,9 +17,9 @@
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
 #include "operators_next/answer.h"
-#include "operators_next/the_bytes_on_disk.h"
-#include "operators_next/the_state.h"
-#include "operators_next/the_values.h"
+#include "operators_next/bytes_on_disk.h"
+#include "operators_next/state.h"
+#include "operators_next/values.h"
 #include "report/digest.h"
 #include "session/project_file.h"
 #include "session/the_answer.h"
@@ -52,14 +52,14 @@ std::vector<std::uint8_t> the_bytes_of(const std::string &text) {
 
 //   One sample takes its name: a file that already holds these bytes is not written again, and a file that holds
 //   something else is not written over, because a file on disk is a fact this call does not stomp on.
-struct TheSample {
+struct Sample {
     bool ok = true;
     bool written = false;
     std::string why;
 };
 
-TheSample take_the_sample_name(const std::string &path, const std::vector<std::uint8_t> &bytes) {
-    TheSample sample;
+Sample take_the_sample_name(const std::string &path, const std::vector<std::uint8_t> &bytes) {
+    Sample sample;
     if (file_exists(path)) {
         std::vector<std::uint8_t> on_disk;
         std::string read_error;
@@ -340,7 +340,7 @@ Answer generate_fixtures(const Params &params, const EditData &, const session::
         const auto write_one = [&](const std::string &suffix, const std::vector<std::uint8_t> &bytes,
                                    const char *role) {
             const std::string path = joined_path(output_dir, spec.id + suffix);
-            const TheSample sample = take_the_sample_name(path, bytes);
+            const Sample sample = take_the_sample_name(path, bytes);
             if (!sample.ok) {
                 lines.push_back(log_line(LogLevel::Fail, spec.id + suffix + ": " + sample.why));
                 all_ok = false;

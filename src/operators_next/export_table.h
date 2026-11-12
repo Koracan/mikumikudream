@@ -1,6 +1,6 @@
 #pragma once
 
-#include "operators_next/the_reading_text.h"
+#include "operators_next/reading_text.h"
 
 #include <atomic>
 #include <memory>
@@ -13,9 +13,9 @@ namespace operators {
 
 //   One export flight: the record its worker folds events into, the stop it is asked for, and the thread it runs on.
 //   It outlives the call that started it, so the verdict it reached and the product it installed stay readable.
-struct TheExportFlight {
+struct ExportFlight {
     std::mutex mutex;
-    TheExportProgress report;
+    ExportProgress report;
     std::atomic<bool> cancel{false};
     std::atomic<bool> done{false};
     //   Whether the product's target was a file before this flight started: it decides what a cancel says was left
@@ -27,15 +27,15 @@ struct TheExportFlight {
 //   The export table: the flights still winding down, the one this run ran last, and - through each flight's own flag -
 //   the stop a cancel asks for. A flight owns a thread, so the table cancels and joins what it still holds before it
 //   goes: a joinable thread reaching its destructor is a terminate.
-struct TheExportTable {
-    TheExportTable() = default;
-    ~TheExportTable();
-    TheExportTable(const TheExportTable &) = delete;
-    TheExportTable &operator=(const TheExportTable &) = delete;
+struct ExportTable {
+    ExportTable() = default;
+    ~ExportTable();
+    ExportTable(const ExportTable &) = delete;
+    ExportTable &operator=(const ExportTable &) = delete;
 
     std::mutex mutex;
-    std::vector<std::shared_ptr<TheExportFlight>> flying;
-    std::shared_ptr<TheExportFlight> last;
+    std::vector<std::shared_ptr<ExportFlight>> flying;
+    std::shared_ptr<ExportFlight> last;
 };
 
 }

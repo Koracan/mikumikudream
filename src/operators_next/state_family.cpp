@@ -1,4 +1,4 @@
-#include "operators_next/the_state_family.h"
+#include "operators_next/state_family.h"
 
 #include "core/log_line.h"
 #include "cpu_render/renderer_registry.h"
@@ -8,8 +8,8 @@
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
 #include "operators_next/answer.h"
-#include "operators_next/the_reading_text.h"
-#include "operators_next/the_values.h"
+#include "operators_next/reading_text.h"
+#include "operators_next/values.h"
 #include "report/digest.h"
 #include "session/frame_cells.h"
 #include "session/phase_ledger.h"
@@ -27,8 +27,8 @@ namespace {
 
 //   The state's stamp is the three values' own identities and the history's cells, and nothing else: a snapshot
 //   answers while the value, the view and the history stand where they stood.
-TheStateStamp the_state_stamp(const EditData &edit, const session::View &view, const session::EditStack &history) {
-    TheStateStamp stamp;
+StateStamp the_state_stamp(const EditData &edit, const session::View &view, const session::EditStack &history) {
+    StateStamp stamp;
     stamp.edit_version = edit.identity();
     stamp.view = view.identity();
     stamp.undo_depth = history.depth();
@@ -42,7 +42,7 @@ TheStateStamp the_state_stamp(const EditData &edit, const session::View &view, c
 session::AppState the_state_this_value_carries(const EditData &edit, const session::View &view,
                                                const session::EditStack &history) {
     DerivedStore &derived = the_derived_store();
-    const TheStateStamp now = the_state_stamp(edit, view, history);
+    const StateStamp now = the_state_stamp(edit, view, history);
     if (!derived.the_state_still_answers(now)) {
         bind_the_assets(edit);
         session::AppState state;
@@ -120,10 +120,10 @@ session::AppState the_state_this_value_carries(const EditData &edit, const sessi
     return state;
 }
 
-TheEvidence the_evidence_of(const EditData &edit, std::size_t model) {
+EvidenceReading the_evidence_of(const EditData &edit, std::size_t model) {
     DerivedStore &derived = the_derived_store();
     const Identity key = edit.identity();
-    TheEvidence reading;
+    EvidenceReading reading;
     reading.model = model;
     reading.model_identity = the_model_identity_cell(edit, model);
     const ModelAsset *asset = the_asset_of(edit, model);
@@ -176,9 +176,9 @@ TheEvidence the_evidence_of(const EditData &edit, std::size_t model) {
 //   The version this session's picture is at, computed here and not read off any batch: the value, the view's picture
 //   key, and what the notebook says the pose of that frame was. Which batch the widget holds, and whether that batch is
 //   this version, is the interface layer's own comparison.
-TheAppearance the_appearance_version(const EditData &edit, const session::View &view) {
+AppearanceReading the_appearance_version(const EditData &edit, const session::View &view) {
     const DerivedStore &derived = the_derived_store();
-    TheAppearance reading;
+    AppearanceReading reading;
     const int displayed = the_display_frame(edit, view);
     reading.frame = displayed >= 0 ? displayed : static_cast<int>(edit.start_frame());
     reading.edit_identity = edit.identity().hex();
@@ -196,7 +196,7 @@ TheAppearance the_appearance_version(const EditData &edit, const session::View &
 //   the snapshot, so the snapshot answers only what the three values decide.
 Answer state_of_the_session(const Params &, const EditData &edit, const session::View &view,
                             const session::EditStack &history, State &state) {
-    TheState reading;
+    StateReading reading;
     reading.value = the_state_this_value_carries(edit, view, history);
     reading.save_point = state.save_point.identity;
     reading.value.project_path = state.project_path;
@@ -228,7 +228,7 @@ Answer the_phase_ledger(const Params &, const EditData &, const session::View &,
 }
 
 Answer the_picture(const Params &, const EditData &edit, const session::View &view, const session::EditStack &) {
-    const TheAppearance reading = the_appearance_version(edit, view);
+    const AppearanceReading reading = the_appearance_version(edit, view);
     Answer answer;
     answer.reading.shape = AnswerShape::Appearance;
     answer.reading.text = the_appearance_text(reading);
@@ -254,11 +254,11 @@ Answer the_product_of_one_model(const Params &params, const EditData &edit, cons
     if (!the_model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model,
                                 &refusal)) {
         answer.refuse("evidence: refusing: " + refusal + "; nothing was read");
-        answer.reading.text = the_evidence_text(TheEvidence{});
+        answer.reading.text = the_evidence_text(EvidenceReading{});
         return answer;
     }
     bind_the_assets(edit);
-    const TheEvidence reading = the_evidence_of(edit, model);
+    const EvidenceReading reading = the_evidence_of(edit, model);
     answer.reading.text = the_evidence_text(reading);
     const ModelAsset *asset = the_asset_of(edit, model);
     if (!reading.product_ok) {
@@ -283,7 +283,7 @@ Answer the_product_of_one_model(const Params &params, const EditData &edit, cons
 //   can bring that name up right now.
 Answer the_render_device_this_run_asks_for(const Params &params, const EditData &, const session::View &,
                                            const session::EditStack &) {
-    TheRenderDevice reading;
+    RenderDeviceChoice reading;
     reading.device = param_text(params, "device");
     Answer answer;
     answer.reading.shape = AnswerShape::RenderDevice;
