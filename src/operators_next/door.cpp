@@ -171,7 +171,10 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, ses
         ++the_scope_.calls;
         if (depth > the_scope_.deepest)
             the_scope_.deepest = depth;
-        if (status == CallStatus::Ran && the_operator != nullptr && the_operator->declaration.writes.document)
+        //   A refused answer did nothing, whatever its type may write: the name this scope would name a checkpoint
+        //   after is the last call that wrote the edit data and did not refuse.
+        if (status == CallStatus::Ran && !out.refused && the_operator != nullptr &&
+            the_operator->declaration.writes.document)
             the_scope_.last_write = name;
         if (!listeners_.empty()) {
             OperatorCallEvent the_call;

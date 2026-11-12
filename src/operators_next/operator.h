@@ -2,6 +2,7 @@
 
 #include "operators_next/answer.h"
 #include "operators_next/derived_store.h"
+#include "operators_next/history_family.h"
 #include "operators_next/state.h"
 #include "session_next/landing.h"
 
@@ -117,15 +118,21 @@ struct Operator {
     Operator(std::string op_name, OperatorVisibility the_visibility)
         : name(std::move(op_name)), declaration{Writes{}, the_visibility} {}
 
+    //   The ordinary door: a face that writes the edit history is refused here by a static assertion, so a fourth
+    //   writer cannot enter the table by accident.
     template <class Implementation> void set_the_implementation(Implementation the_implementation) {
-        declaration.writes = writes_of_the_implementation<Implementation>;
-        implementation_ = [run = std::move(the_implementation)](const Params &params, session::Session &&onto,
-                                                                State &state) {
-            if constexpr (touches_the_state_of_the_implementation<Implementation>)
-                return the_landed_answer(run(params, onto.edit(), onto.view(), onto.history(), state), std::move(onto));
-            else
-                return the_landed_answer(run(params, onto.edit(), onto.view(), onto.history()), std::move(onto));
-        };
+        static_assert(!writes_of_the_implementation<Implementation>.history,
+                      "a face that writes the edit history enters through set_the_history_implementation");
+        install_the_implementation(std::move(the_implementation));
+    }
+
+    //   The one door a history-writing face may enter by. The key has a private constructor and the history family's
+    //   hook is its only friend, so the three calls that family registers are the only ones that can come this way.
+    template <class Implementation>
+    void set_the_history_implementation(HistoryWriterKey, Implementation the_implementation) {
+        static_assert(writes_of_the_implementation<Implementation>.history,
+                      "this door is for the three calls that write the edit history");
+        install_the_implementation(std::move(the_implementation));
     }
 
     bool has_an_implementation() const { return static_cast<bool>(implementation_); }
@@ -145,6 +152,17 @@ struct Operator {
   private:
     //   The door is the only caller an implementation has.
     friend class OperatorDoor;
+
+    template <class Implementation> void install_the_implementation(Implementation the_implementation) {
+        declaration.writes = writes_of_the_implementation<Implementation>;
+        implementation_ = [run = std::move(the_implementation)](const Params &params, session::Session &&onto,
+                                                                State &state) {
+            if constexpr (touches_the_state_of_the_implementation<Implementation>)
+                return the_landed_answer(run(params, onto.edit(), onto.view(), onto.history(), state), std::move(onto));
+            else
+                return the_landed_answer(run(params, onto.edit(), onto.view(), onto.history()), std::move(onto));
+        };
+    }
 
     std::function<LandedAnswer(const Params &, session::Session &&, State &)> implementation_;
 };
