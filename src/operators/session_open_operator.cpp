@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 
+#include "core/project_value.h"
 #include "core/switch.h"
 #include "core/log_line.h"
 #include "io/json_writer.h"
@@ -75,6 +76,7 @@ OperatorResult run_set_profile(const Params &params, WritingContext &ticket) {
     AppSession &session = ticket.session;
     std::string problem;
     const bool ok = session.set_profile(param_text(params, "profile"), &problem);
+    const ProjectSessionOptions &options = session.timeline_session().edit().project().session();
     OperatorResult result;
     result.ok = ok;
     if (!ok) {
@@ -83,10 +85,14 @@ OperatorResult run_set_profile(const Params &params, WritingContext &ticket) {
     }
     result.log.assign(1, log_line(ok ? LogLevel::Ok : LogLevel::Fail,
                                   std::string(kSetProfileOperatorName) + ": the profile of this session is '" +
-                                      session.timeline_session().edit().project().session().profile + "'" +
-                                      (ok ? std::string(" (the new name, with the stepper and the evaluator, is the"
-                                                        " document's own cell from here on)")
+                                      options.profile + "' and its stepper is " + (options.physics ? "on" : "off") +
+                                      (ok ? std::string(" (the name and the physics cell are the document's own cells"
+                                                        " from here on)")
                                           : (": " + problem))));
+    result.data_json = std::string("{\"surface\":") + json::quote(ticket.read.surface) + ",\"operator\":\"" +
+                       kSetProfileOperatorName + "\",\"ok\":" + (ok ? "true" : "false") +
+                       ",\"profile\":" + json::quote(options.profile) +
+                       ",\"physics\":" + (options.physics ? "true" : "false") + "}";
     return result;
 }
 
