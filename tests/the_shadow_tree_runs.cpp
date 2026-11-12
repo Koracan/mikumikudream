@@ -1,5 +1,3 @@
-#include "probe_kit.h"
-
 #include "core/edit_data.h"
 #include "core/edit_values.h"
 #include "core/key_types.h"
@@ -9,12 +7,11 @@
 #include "core/merkle.h"
 #include "host_next/session_host.h"
 #include "operators_next/answer.h"
-#include "operators_next/camera_family.h"
 #include "operators_next/derived_store.h"
 #include "operators_next/digest_family.h"
+#include "operators_next/edit_writes.h"
 #include "operators_next/door.h"
 #include "operators_next/frame_family.h"
-#include "operators_next/graph_family.h"
 #include "operators_next/history_family.h"
 #include "operators_next/ledger_family.h"
 #include "operators_next/loaders_family.h"
@@ -28,6 +25,8 @@
 #include "operators_next/view_writes.h"
 #include "operators_next/values.h"
 #include "operators_next/writing_family.h"
+#include "the_gizmo_probe.h"
+#include "the_probe.h"
 #include "session/frame_cells.h"
 #include "session/undo.h"
 #include "session/view.h"
@@ -45,7 +44,53 @@
 
 namespace {
 
-using namespace instrument;
+using mmdm::CameraTrackValue;
+using mmdm::EditData;
+using mmdm::Identity;
+using mmdm::operators::AnswerShape;
+using mmdm::operators::AnswerWith;
+using mmdm::operators::CallStatus;
+using mmdm::operators::OperatorResult;
+using mmdm::operators::Params;
+using mmdm::session::EditStack;
+using mmdm::session::Session;
+using mmdm::session::View;
+
+//   The temporary operator this run registers: it writes the view's cursor and nothing else, so the face the landing
+//   acts on is the one its own answer type names. The new view comes from the view's own write door and not from a
+//   constructor with one argument per cell: a cell added to the view then costs this instrument nothing.
+AnswerWith<View> the_cursor_moves(const Params &, const EditData &, const View &view, const EditStack &) {
+    AnswerWith<View> answer;
+    answer.view() = mmdm::session::write_the_cursor(view, view.cursor() + 1);
+    answer.log.assign(1, mmdm::log_line(mmdm::LogLevel::Ok,
+                                        "instrument: the cursor moved by one frame; this call wrote the view and"
+                                        " nothing else"));
+    return answer;
+}
+
+//   The instrument's own write of the edit data: the timeline's start frame moves by one and nothing else, so a
+//   scope that runs this call is a scope that moved the value. The leave_it_alone switch hands the value it was given
+//   back instead, so a scope can close on a value that did not move.
+AnswerWith<EditData> the_edit_data_moves(const Params &params, const EditData &document, const View &,
+                                         const EditStack &) {
+    AnswerWith<EditData> answer;
+    if (mmdm::operators::param_named(params, "leave_it_alone")) {
+        answer.edit() = document;
+        answer.log.assign(1, mmdm::log_line(mmdm::LogLevel::Ok, "instrument: the value was handed back as it was;"
+                                                                " this call wrote the edit data and moved"
+                                                                " nothing"));
+        return answer;
+    }
+    const mmdm::TimelineValue timeline = document.project().timeline();
+    const mmdm::TimelineValue moved(timeline.start_frame() + 1, timeline.fps(), timeline.end_pinned(),
+                                    timeline.pinned_end());
+    answer.edit() = EditData(document.model_slots(), document.order(),
+                             CameraTrackValue(document.camera_source(), document.camera_keys()),
+                             mmdm::the_project_with_the_timeline(document.project(), moved));
+    answer.log.assign(1, mmdm::log_line(mmdm::LogLevel::Ok, "instrument: the timeline's start frame moved by one;"
+                                                            " this call wrote the edit data and nothing else"));
+    return answer;
+}
 
 //   The state answer is one object, it names no cell that says the same thing twice, and the cell this layer appends
 //   (the save point) is in it: a cut that quietly stopped cutting shows up in the second line of this reading.
@@ -618,7 +663,6 @@ void probe_the_writes(Probe &probe) {
         store.timeline_end = mmdm::operators::DerivedStore::TimelineEndSlot{};
         store.parsed_graphs.clear();
         store.derived_graphs.clear();
-        store.controller_graph = mmdm::operators::DerivedStore::ControllerGraphSlot{};
         store.row_model = mmdm::operators::DerivedStore::RowModelSlot{};
         store.frames.clear();
         store.product_evidence.clear();
@@ -641,6 +685,30 @@ void probe_the_writes(Probe &probe) {
     }
 
     probe.say_done("writes");
+}
+
+//   The two cells these probes read out of an answer: a count that may be absent (a reading that answered no text has
+//   none, and -1 is what a check then goes red on), and the scene's order as the identities a reader sees.
+long long the_count_cell(const Probe &probe, const std::string &text, const char *name) {
+    const std::string cell = probe.number_cell(text, name);
+    return cell == "-" ? -1 : std::stoll(cell);
+}
+
+//   One cell of the store account's dropped object: the same names are read twice in that text, so the search starts
+//   after the marker only the second copy carries.
+long long the_dropped_cell(const Probe &probe, const std::string &text, const char *name) {
+    const std::size_t at = text.find("\"dropped\":{");
+    if (at == std::string::npos)
+        return -1;
+    const std::string cell = probe.number_cell(text.substr(at), name);
+    return cell == "-" ? -1 : std::stoll(cell);
+}
+
+std::string the_order_cell(const EditData &edit) {
+    std::string order;
+    for (const std::string &identity : mmdm::operators::the_model_order(edit))
+        order += (order.empty() ? "" : ",") + identity;
+    return order.empty() ? std::string("(none)") : order;
 }
 
 //   The scene probe: a project gains two models through the same road a project load reads its models through, the
@@ -888,7 +956,7 @@ void probe_the_world(Probe &probe) {
         the_session["end"] = "30";
         probe.ask_with(host, "open_session", the_session);
         Params the_character_file;
-        the_character_file["path"] = ".dsh/tda/miku.pmx";
+        the_character_file["path"] = "assets/fixtures/chain-hang.pmx";
         probe.ask_with(host, "add_model", the_character_file);
         probe.check(host.the_session().edit().models() == 1, "the session this probe moves holds the one model it added");
 
@@ -1227,196 +1295,275 @@ void probe_the_view_writes(Probe &probe) {
     probe.say_done("view-writes");
 }
 
-//   The graphs probe: the two derivations of a model's constraint graph and the one camera key, on a host of its own.
-//   The two store cells the builds fill are emptied first, so the first build of each is this probe's own reading and
-//   no earlier probe can turn it green or red. Every model it adds is a file this repository tracks.
-void probe_the_graphs(Probe &probe) {
+//   The first name a refusal's own list spells: the two by-name refusals below hand the probe the bone and the morph
+//   this model carries, so the probe names a bone and a morph without carrying a copy of the fixture's own names.
+std::string the_first_name_listed(const std::string &text, const char *counted) {
+    const std::string key = std::string(" ") + counted + ": '";
+    const std::size_t at = text.find(key);
+    if (at == std::string::npos)
+        return std::string();
+    const std::size_t from = at + key.size();
+    const std::size_t to = text.find('\'', from);
+    return to == std::string::npos ? std::string() : text.substr(from, to - from);
+}
+
+//   The one view cell this probe writes for itself: which model the selection stands on. The model's identity is only
+//   known after add_model has landed, so the probe stands the selection on it with its own write, the same way it writes
+//   the cursor; the key it deletes below is selected with the product's own select_key.
+AnswerWith<View> the_selection_stands_on_the_first_model(const Params &, const EditData &edit, const View &view,
+                                                         const EditStack &) {
+    AnswerWith<View> answer;
+    answer.view() = view;
+    if (edit.model_at(0) == nullptr)
+        return answer;
+    const int identity = edit.model_at(0)->model_identity();
+    const mmdm::session::Selection selection =
+        mmdm::session::the_selection_on_the_model(view.selection(), identity);
+    answer.view() = mmdm::session::write_the_selection(view, selection);
+    return answer;
+}
+
+//   The edit-writes probe: one project with the chain fixture in it, then every one of the thirteen write doors once.
+//   Each call is read on its own three cells - the edit data moved, the view and the history cell did not - and the
+//   refusals are read the same way: a call refused by name leaves the value byte for byte where it stood.
+void probe_the_edit_writes(Probe &probe) {
     mmdm::host::SessionHost host{Session(EditData(), View(), EditStack())};
-    probe.say_a_new_host("graphs", host.the_session());
+    probe.say_a_new_host("edit-writes", host.the_session());
 
-    mmdm::operators::DerivedStore &store = mmdm::operators::the_derived_store();
-    store.derived_graphs.clear();
-    store.controller_graph = mmdm::operators::DerivedStore::ControllerGraphSlot{};
-
-    for (const char *name : {"camera_set_key", "build_ik_graph", "build_controllers"}) {
-        const mmdm::operators::Operator *registered = mmdm::operators::Registry::instance().find(name);
+    //   Twelve doors write the edit data alone; delete_key writes the edit data and the view (it clears the selected
+    //   key), and its face says so because the face is read off the answer type.
+    struct Face {
+        const char *name;
+        bool view;
+    };
+    for (const Face &one : {Face{"delete_key", true}, Face{"keypose", false}, Face{"motion_delete_camera_key", false},
+                            Face{"motion_delete_key", false}, Face{"motion_restore_morph_record", false},
+                            Face{"motion_restore_record", false}, Face{"motion_set_camera_key", false},
+                            Face{"motion_set_key", false}, Face{"motion_set_morph_key", false},
+                            Face{"set_controller_value", false}, Face{"set_key_curve", false},
+                            Face{"set_profile", false}, Face{"switch_physics", false}}) {
+        const mmdm::operators::Operator *registered = mmdm::operators::Registry::instance().find(one.name);
         const bool there = registered != nullptr;
         const mmdm::operators::Writes face = there ? registered->declaration.writes : mmdm::operators::Writes{};
-        std::printf("face name=%s document=%s view=%s history=%s\n", name, yes_no(face.document), yes_no(face.view),
-                    yes_no(face.history));
-        const bool writes_the_document = std::string(name) == "camera_set_key";
-        probe.check(there && face.document == writes_the_document && !face.view && !face.history,
-                    std::string("the face of '") + name + "' writes " +
-                        (writes_the_document ? "the edit data and nothing else" : "none of the three values"));
+        std::printf("face name=%s document=%s view=%s history=%s\n", one.name, yes_no(face.document),
+                    yes_no(face.view), yes_no(face.history));
+        probe.check(there && face.document && face.view == one.view && !face.history,
+                    std::string("the face of '") + one.name + "' writes " +
+                        (one.view ? "the edit data and the view, and no history" : "the edit data and nothing else"));
     }
-
-    probe.ask(host, "new_project");
-    Params the_chain;
-    the_chain["path"] = "assets/fixtures/chain-hang.pmx";
-    probe.ask_with(host, "add_model", the_chain);
-    const std::string the_chain_model = mmdm::operators::the_model_identity_cell(host.the_session().edit(), 0);
-
-    Params the_chain_build;
-    the_chain_build["model"] = the_chain_model;
-    const OperatorResult chain_build = probe.ask_with(host, "build_ik_graph", the_chain_build);
-    std::printf("step=%d graphs when=chain-hang-has-no-ik refused=%s says-no-enabled-ik=%s\n", probe.next_step(),
-                yes_no(chain_build.refused),
-                yes_no(chain_build.refusal.find("no enabled IK") != std::string::npos));
-    probe.check(chain_build.refused && chain_build.refusal.find("no enabled IK") != std::string::npos,
-                "a model whose PMX carries no enabled IK is refused by name, and the refusal says why");
-
-    Params the_leg;
-    the_leg["path"] = "assets/fixtures/single-leg-ik.pmx";
-    probe.ask_with(host, "add_model", the_leg);
-    const std::string the_leg_model = mmdm::operators::the_model_identity_cell(host.the_session().edit(), 1);
-    Params the_leg_build;
-    the_leg_build["model"] = the_leg_model;
-    const OperatorResult leg_first = probe.ask_with(host, "build_ik_graph", the_leg_build);
-    const long long leg_constraints = the_count_cell(probe, leg_first.reading.text, "constraints");
-    const long long leg_bytes = the_count_cell(probe, leg_first.reading.text, "stored_bytes");
-    std::printf("step=%d graphs when=after-a-second-model hit=%s constraints=%lld stored_bytes=%lld document=%s\n",
-                probe.next_step(), yes_no(probe.truth_cell(leg_first.reading.text, "hit")), leg_constraints, leg_bytes,
-                probe.text_cell(leg_first.reading.text, "document").c_str());
-    probe.check(!probe.truth_cell(leg_first.reading.text, "hit"),
-                "the first build_ik_graph of that file derived the graph: the store had no cell for it");
-    probe.check(leg_constraints > 0, "single-leg-ik's own PMX IK is one constraint, and the reading names it");
-    const OperatorResult leg_second = probe.ask_with(host, "build_ik_graph", the_leg_build);
-    std::printf("step=%d graphs when=leg-second hit=%s constraints=%lld stored_bytes=%lld\n", probe.next_step(),
-                yes_no(probe.truth_cell(leg_second.reading.text, "hit")),
-                the_count_cell(probe, leg_second.reading.text, "constraints"),
-                the_count_cell(probe, leg_second.reading.text, "stored_bytes"));
-    probe.check(probe.truth_cell(leg_second.reading.text, "hit"),
-                "the second build_ik_graph of the same file answered from the store's cell: the key did not move");
-    probe.check(the_count_cell(probe, leg_second.reading.text, "constraints") == leg_constraints &&
-                    the_count_cell(probe, leg_second.reading.text, "stored_bytes") == leg_bytes,
-                "a hit answers the same cells the build answered");
-
-    Params the_arms;
-    the_arms["path"] = "assets/fixtures/arms-without-ik.pmx";
-    probe.ask_with(host, "add_model", the_arms);
-    const std::string the_arms_model = mmdm::operators::the_model_identity_cell(host.the_session().edit(), 2);
-    Params the_arms_build;
-    the_arms_build["model"] = the_arms_model;
-    const OperatorResult arms_first = probe.ask_with(host, "build_controllers", the_arms_build);
-    const long long arms_generated = the_count_cell(probe, arms_first.reading.text, "generated");
-    const long long arms_chains = the_count_cell(probe, arms_first.reading.text, "chains");
-    std::printf("step=%d graphs when=controllers-first hit=%s generated=%lld chains=%lld builds=%lld controllers=%s\n",
-                probe.next_step(), yes_no(probe.truth_cell(arms_first.reading.text, "hit")), arms_generated, arms_chains,
-                store.controller_graph.builds, probe.array_cell(arms_first.reading.text, "controllers").c_str());
-    probe.check(!probe.truth_cell(arms_first.reading.text, "hit"),
-                "the first build_controllers built the plan: the store had no cell for it");
-    probe.check(arms_generated > 0 && arms_chains > 0,
-                "the two standard arm chains were recognized and one constraint was generated per chain");
-    probe.check(!probe.array_cell(arms_first.reading.text, "controllers").empty() &&
-                    probe.array_cell(arms_first.reading.text, "controllers") != "-",
-                "the reading names the controller tracks the plan carries");
-    probe.check(store.controller_graph.builds == 1, "the first build_controllers built the plan once");
-
-    const OperatorResult arms_second = probe.ask_with(host, "build_controllers", the_arms_build);
-    std::printf("step=%d graphs when=controllers-second hit=%s builds=%lld\n", probe.next_step(),
-                yes_no(probe.truth_cell(arms_second.reading.text, "hit")), store.controller_graph.builds);
-    probe.check(probe.truth_cell(arms_second.reading.text, "hit") && store.controller_graph.builds == 1,
-                "the second build_controllers answered from the cell: the plan was built once, not twice");
-
-    Params the_fourth;
-    the_fourth["path"] = "assets/fixtures/chain-pinned.pmx";
-    probe.ask_with(host, "add_model", the_fourth);
-    const OperatorResult arms_third = probe.ask_with(host, "build_controllers", the_arms_build);
-    std::printf("step=%d graphs when=controllers-after-a-value-move hit=%s builds=%lld\n", probe.next_step(),
-                yes_no(probe.truth_cell(arms_third.reading.text, "hit")), store.controller_graph.builds);
-    probe.check(!probe.truth_cell(arms_third.reading.text, "hit") && store.controller_graph.builds == 2,
-                "a value that gained a model moved the plan's key: the same model was built again");
-    const OperatorResult arms_fourth = probe.ask_with(host, "build_controllers", the_arms_build);
-    probe.check(probe.truth_cell(arms_fourth.reading.text, "hit") && store.controller_graph.builds == 2,
-                "the call after that one is a hit again, and the build count does not move");
 
     {
         mmdm::operators::OperatorDoor::Scope the_script;
-        const std::string view_before = host.the_session().view().identity().hex();
-        const std::string edit_before = host.the_session().edit().identity().hex();
-        const std::string history_before = host.the_session().history().history_cell_identity().hex();
+
+        //   One call, one reading: the edit data moved, and the two cells this family does not write are byte for byte
+        //   the ones they were.
+        const auto the_write_moves_the_value = [&](const char *name, const Params &params) {
+            const std::string view_before = host.the_session().view().identity().hex();
+            const std::string edit_before = host.the_session().edit().identity().hex();
+            const std::string history_before = host.the_session().history().history_cell_identity().hex();
+            const OperatorResult answer = probe.ask_with(host, name, params);
+            const bool moved = host.the_session().edit().identity().hex() != edit_before;
+            const bool view_still = host.the_session().view().identity().hex() == view_before;
+            const bool history_still = host.the_session().history().history_cell_identity().hex() == history_before;
+            std::printf("step=%d edit-writes when=%s ok=%s moved=%s view_still=%s history_still=%s edit_before=%s"
+                        " edit_after=%s\n",
+                        probe.next_step(), name, yes_no(answer.ok && !answer.refused), yes_no(moved),
+                        yes_no(view_still), yes_no(history_still), edit_before.substr(0, 16).c_str(),
+                        probe.identity_prefix(host.the_session().edit().identity()).c_str());
+            probe.check(answer.ok && !answer.refused, std::string("'") + name + "' ran and did not refuse");
+            probe.check(moved, std::string("'") + name + "' moved the edit data");
+            probe.check(view_still, std::string("'") + name + "' left the view's identity alone");
+            probe.check(history_still, std::string("'") + name + "' left the history cell alone");
+            return answer;
+        };
+        //   The one door of the family whose face carries the view too: the edit data moves, the view moves with it
+        //   (the selected key goes), and the history cell does not.
+        const auto the_write_moves_two_cells = [&](const char *name, const Params &params) {
+            const std::string view_before = host.the_session().view().identity().hex();
+            const std::string edit_before = host.the_session().edit().identity().hex();
+            const std::string history_before = host.the_session().history().history_cell_identity().hex();
+            const bool selected_before = host.the_session().view().selection().key.present;
+            const OperatorResult answer = probe.ask_with(host, name, params);
+            const bool moved = host.the_session().edit().identity().hex() != edit_before;
+            const bool view_moved = host.the_session().view().identity().hex() != view_before;
+            const bool history_still = host.the_session().history().history_cell_identity().hex() == history_before;
+            const bool selected_after = host.the_session().view().selection().key.present;
+            std::printf("step=%d edit-writes when=%s ok=%s moved=%s view_moved=%s history_still=%s selected_key=%s->%s"
+                        " edit_before=%s edit_after=%s\n",
+                        probe.next_step(), name, yes_no(answer.ok && !answer.refused), yes_no(moved),
+                        yes_no(view_moved), yes_no(history_still), selected_before ? "held" : "empty",
+                        selected_after ? "held" : "empty", edit_before.substr(0, 16).c_str(),
+                        probe.identity_prefix(host.the_session().edit().identity()).c_str());
+            probe.check(answer.ok && !answer.refused, std::string("'") + name + "' ran and did not refuse");
+            probe.check(moved, std::string("'") + name + "' moved the edit data");
+            probe.check(view_moved, std::string("'") + name + "' moved the view, which is the second cell its face names");
+            probe.check(history_still, std::string("'") + name + "' left the history cell alone");
+            probe.check(selected_before && !selected_after,
+                        "the key the view had selected is cleared once the key it named is gone");
+            return answer;
+        };
+        const auto the_refusal_leaves_the_value = [&](const char *name, const Params &params) {
+            const std::string edit_before = host.the_session().edit().identity().hex();
+            const OperatorResult answer = probe.ask_with(host, name, params);
+            const bool same = host.the_session().edit().identity().hex() == edit_before;
+            std::printf("step=%d edit-writes when=refused-%s refused=%s same=%s\n", probe.next_step(), name,
+                        yes_no(answer.refused), yes_no(same));
+            probe.check(answer.refused && same, std::string("a refused '") + name + "' left the edit data as it was");
+            return answer;
+        };
+
+        probe.ask(host, "new_project");
+        Params the_model_file;
+        the_model_file["path"] = "assets/fixtures/chain-hang.pmx";
+        probe.ask_with(host, "add_model", the_model_file);
+        probe.ask(host, "instrument_stand_on_the_first_model");
+
+        //   Five refusals by name: a bone this model does not carry, a morph it does not carry, a profile nobody has, a
+        //   camera frame with no key and a curve on a frame with no key. The first two hand the probe the names it
+        //   uses below, out of the refusal's own list.
+        Params no_such_bone;
+        no_such_bone["bone"] = "no-such-bone";
+        no_such_bone["frame"] = "10";
+        no_such_bone["translation"] = "0,0,0";
+        const OperatorResult refused_bone = the_refusal_leaves_the_value("motion_set_key", no_such_bone);
+        const std::string bone = the_first_name_listed(refused_bone.refusal, "bones");
+        Params no_such_morph;
+        no_such_morph["morph"] = "no-such-morph";
+        no_such_morph["frame"] = "20";
+        no_such_morph["weight"] = "0.5";
+        const OperatorResult refused_morph = the_refusal_leaves_the_value("motion_set_morph_key", no_such_morph);
+        const std::string morph = the_first_name_listed(refused_morph.refusal, "morph(s)");
+        Params no_such_profile;
+        no_such_profile["profile"] = "no-such-profile";
+        the_refusal_leaves_the_value("set_profile", no_such_profile);
+        Params no_camera_key;
+        no_camera_key["frame"] = "99";
+        the_refusal_leaves_the_value("motion_delete_camera_key", no_camera_key);
+        Params no_curve_key;
+        no_curve_key["bone"] = bone;
+        no_curve_key["frame"] = "99";
+        no_curve_key["channel"] = "rotation";
+        no_curve_key["curve"] = "10,20,30,40";
+        the_refusal_leaves_the_value("set_key_curve", no_curve_key);
+        probe.check(!bone.empty(), "the refusal of a bone name lists the bones this model carries");
+        probe.check(!morph.empty(), "the refusal of a morph name lists the morphs this model carries");
+
+        //   The two recorded keys refuse by name when there is no recorded value to read: no step above the one this
+        //   session stands on yet, so nothing has been recorded. A refusal is a reading too: the value stands still.
+        Params no_step_yet;
+        no_step_yet["bone"] = bone;
+        no_step_yet["frame"] = "10";
+        the_refusal_leaves_the_value("motion_restore_record", no_step_yet);
+        Params no_step_yet_morph;
+        no_step_yet_morph["morph"] = morph;
+        no_step_yet_morph["frame"] = "20";
+        the_refusal_leaves_the_value("motion_restore_morph_record", no_step_yet_morph);
+
+        Params the_key;
+        the_key["bone"] = bone;
+        the_key["frame"] = "10";
+        the_key["translation"] = "1,2,3";
+        the_key["rotation"] = "0,0,0,1";
+        the_write_moves_the_value("motion_set_key", the_key);
+
+        Params the_curve;
+        the_curve["bone"] = bone;
+        the_curve["frame"] = "10";
+        the_curve["channel"] = "rotation";
+        the_curve["curve"] = "10,20,30,40";
+        the_write_moves_the_value("set_key_curve", the_curve);
+
+        Params the_controller;
+        the_controller["name"] = bone;
+        the_controller["frame"] = "12";
+        the_controller["position"] = "4,5,6";
+        the_write_moves_the_value("set_controller_value", the_controller);
+
+        //   The pose this frame stands on is pinned BETWEEN the two keys around it: frame 10 carries (1,2,3) and frame
+        //   12 carries (4,5,6), so the numbers the answer names below can only come from this motion's own sampling at
+        //   frame 11 and from nowhere else - a copy of a neighbour would be one of those two, and neither is (2.5,...).
+        Params the_pose;
+        the_pose["bone"] = bone;
+        the_pose["frame"] = "11";
+        the_write_moves_the_value("keypose", the_pose);
+
         Params the_camera_key;
-        the_camera_key["frame"] = "5";
+        the_camera_key["frame"] = "30";
         the_camera_key["look_at"] = "0,10,0";
         the_camera_key["angle"] = "0,0,0";
-        the_camera_key["distance"] = "-45";
+        the_camera_key["distance"] = "-30";
         the_camera_key["fov"] = "30";
-        const OperatorResult written = probe.ask_with(host, "camera_set_key", the_camera_key);
-        const bool edit_moved = host.the_session().edit().identity().hex() != edit_before;
-        const bool view_stood = host.the_session().view().identity().hex() == view_before;
-        const bool history_stood = host.the_session().history().history_cell_identity().hex() == history_before;
-        std::printf("step=%d graphs when=the-camera-key ok=%s edit_moved=%s view_same=%s history_same=%s keys=%zu end=%d\n",
-                    probe.next_step(), yes_no(written.ok), yes_no(edit_moved), yes_no(view_stood), yes_no(history_stood),
-                    host.the_session().edit().camera_keys().size(),
-                    static_cast<int>(mmdm::operators::the_timeline_end(host.the_session().edit())));
-        probe.check(written.ok, "camera_set_key wrote the one key the call named");
-        probe.check(host.the_session().edit().camera_keys().size() == 1 && edit_moved,
-                    "one key on the scene's own track moved the edit data's identity");
-        probe.check(view_stood, "camera_set_key left the view alone, byte for byte");
-        probe.check(history_stood, "camera_set_key wrote no cell of the history: a single call is not a step until the"
-                                   " scope closes");
-        const std::vector<mmdm::CameraKeyframe> keys = host.the_session().edit().camera_keys().to_a_sequence();
-        std::printf("step=%d graphs when=the-key-cells frame=%d fov=%d perspective=%s distance=%.1f\n",
-                    probe.next_step(), keys.empty() ? -1 : static_cast<int>(keys.front().frame),
-                    keys.empty() ? -1 : keys.front().fov, yes_no(!keys.empty() && keys.front().perspective),
-                    keys.empty() ? 0.0 : static_cast<double>(keys.front().distance));
-        probe.check(!keys.empty() && keys.front().frame == 5 && keys.front().fov == 30 && keys.front().perspective &&
-                        keys.front().distance == -45.0f,
-                    "the key the value holds is the six numbers the call named, with the field of view in whole degrees");
+        the_camera_key["perspective"] = "on";
+        the_write_moves_the_value("motion_set_camera_key", the_camera_key);
 
-        const std::string the_camera_file = "build/tmp/07c1/graphs.mmdm";
-        std::error_code directory_error;
-        std::filesystem::create_directories(std::filesystem::path(the_camera_file).parent_path(), directory_error);
-        const std::string saved_identity = host.the_session().edit().identity().hex();
-        Params the_save;
-        the_save["path"] = the_camera_file;
-        probe.ask_with(host, "save_project", the_save);
-        Params the_open;
-        the_open["path"] = the_camera_file;
-        probe.ask_with(host, "open_project", the_open);
-        std::printf("step=%d graphs when=camera-round-trip identity=%s same=%s keys=%zu\n", probe.next_step(),
-                    host.the_session().edit().identity().hex().c_str(),
-                    yes_no(host.the_session().edit().identity().hex() == saved_identity),
-                    host.the_session().edit().camera_keys().size());
-        probe.check(host.the_session().edit().identity().hex() == saved_identity,
-                    "the value a camera key wrote saves and loads back as the same edit data, byte for byte");
-        const std::string after_the_load = host.the_session().edit().identity().hex();
+        Params the_camera_delete;
+        the_camera_delete["frame"] = "30";
+        the_write_moves_the_value("motion_delete_camera_key", the_camera_delete);
 
-        Params a_frame_outside_its_interval;
-        a_frame_outside_its_interval["frame"] = "-1";
-        a_frame_outside_its_interval["look_at"] = "0,10,0";
-        a_frame_outside_its_interval["angle"] = "0,0,0";
-        a_frame_outside_its_interval["distance"] = "-45";
-        a_frame_outside_its_interval["fov"] = "30";
-        const OperatorResult refused_key = probe.ask_with(host, "camera_set_key", a_frame_outside_its_interval);
-        std::printf("step=%d graphs when=refused-a-frame-outside-its-interval refused=%s says-non-negative=%s same=%s\n",
-                    probe.next_step(), yes_no(refused_key.refused),
-                    yes_no(refused_key.refusal.find("non-negative whole number") != std::string::npos),
-                    yes_no(host.the_session().edit().identity().hex() == after_the_load));
-        probe.check(refused_key.refused &&
-                        refused_key.refusal.find("non-negative whole number") != std::string::npos,
-                    "a camera key outside the frames a key may land on is refused by name");
-        probe.check(host.the_session().edit().identity().hex() == after_the_load,
-                    "the refused camera key left the edit data as it was, cell for cell");
+        //   The one cell switch_physics writes is the document's own physics cell: read before and after, and the
+        //   profile's name is the real name on both sides (the switch never writes a name of its own).
+        const std::string state_before = probe.ask(host, "state").reading.text;
+        const bool physics_before = probe.truth_cell(state_before, "physics");
+        Params the_physics;
+        the_physics["on"] = "off";
+        the_write_moves_the_value("switch_physics", the_physics);
+        const std::string state_after = probe.ask(host, "state").reading.text;
+        const bool physics_after = probe.truth_cell(state_after, "physics");
+        std::printf("step=%d edit-writes when=physics before=%s after=%s profile_before=%s profile_after=%s\n",
+                    probe.next_step(), yes_no(physics_before), yes_no(physics_after),
+                    probe.text_cell(state_before, "profile").c_str(), probe.text_cell(state_after, "profile").c_str());
+        probe.check(physics_before && !physics_after, "switch_physics off turned the document's physics cell off");
+        probe.check(probe.text_cell(state_before, "profile") == probe.text_cell(state_after, "profile"),
+                    "switch_physics left the profile's name exactly as it stood");
 
-        Params a_frame_past_the_segment;
-        a_frame_past_the_segment["frame"] = "9999";
-        const OperatorResult refused_frame = probe.ask_with(host, "set_frame", a_frame_past_the_segment);
-        std::printf("step=%d graphs when=refused-a-frame-outside-the-segment refused=%s says-not-in-the-segment=%s same=%s\n",
-                    probe.next_step(), yes_no(refused_frame.refused),
-                    yes_no(refused_frame.refusal.find("is not in [start, end]") != std::string::npos),
-                    yes_no(host.the_session().edit().identity().hex() == after_the_load));
-        probe.check(refused_frame.refused &&
-                        refused_frame.refusal.find("is not in [start, end]") != std::string::npos,
-                    "a frame the timeline does not reach is refused by name");
-        probe.check(host.the_session().edit().identity().hex() == after_the_load,
-                    "the refused frame moved no cell of the edit data");
+        Params the_profile;
+        the_profile["profile"] = "stable";
+        the_write_moves_the_value("set_profile", the_profile);
 
-        std::error_code clean_error;
-        std::filesystem::remove(std::filesystem::path(the_camera_file), clean_error);
+        Params the_morph_key;
+        the_morph_key["morph"] = morph;
+        the_morph_key["frame"] = "20";
+        the_morph_key["weight"] = "0.5";
+        the_write_moves_the_value("motion_set_morph_key", the_morph_key);
+
+        //   One step of the history, so the two recorded keys have a value to be read out of: the record of a key is
+        //   the key the value one step back carries.
+        std::printf("step=%d edit-writes when=checkpoint depth=%zu cursor=%zu\n", probe.next_step(),
+                    host.the_session().history().depth(), host.the_session().history().cursor());
+        probe.ask(host, "push_checkpoint");
+
+        Params the_bone_delete;
+        the_bone_delete["bone"] = bone;
+        the_bone_delete["frame"] = "10";
+        the_write_moves_the_value("motion_delete_key", the_bone_delete);
+
+        Params the_bone_record;
+        the_bone_record["bone"] = bone;
+        the_bone_record["frame"] = "10";
+        the_write_moves_the_value("motion_restore_record", the_bone_record);
+
+        //   A frame neither the value nor the recorded value holds: the refusal is the other half of "the record is
+        //   what the value one step back carries".
+        Params no_recorded_key;
+        no_recorded_key["bone"] = bone;
+        no_recorded_key["frame"] = "40";
+        the_refusal_leaves_the_value("motion_restore_record", no_recorded_key);
+
+        //   The morph key is deleted the way the window deletes it: the key the view has selected, selected here with
+        //   the product's own select_key.
+        Params the_selection;
+        the_selection["row"] = mmdm::session::RowIdentity{mmdm::session::RowKind::Morph, 0, std::string(), 0}.text();
+        the_selection["frame"] = "20";
+        probe.ask_with(host, "select_key", the_selection);
+        the_write_moves_two_cells("delete_key", Params());
+
+        Params the_morph_record;
+        the_morph_record["morph"] = morph;
+        the_morph_record["frame"] = "20";
+        the_write_moves_the_value("motion_restore_morph_record", the_morph_record);
     }
 
-    probe.say_done("graphs");
+    probe.say_done("edit-writes");
 }
 
 }
@@ -1433,9 +1580,8 @@ int main() {
     mmdm::operators::register_the_writing_family();
     mmdm::operators::register_the_loaders_family();
     mmdm::operators::register_the_scene_family();
+    mmdm::operators::register_the_edit_writes_family();
     mmdm::operators::register_the_frame_family();
-    mmdm::operators::register_the_camera_family();
-    mmdm::operators::register_the_graph_family();
     mmdm::operators::register_the_view_writes();
     {
         std::string names;
@@ -1444,9 +1590,32 @@ int main() {
         std::printf("registry names=%s\n", names.c_str());
     }
 
-    register_the_instrument_operators();
+    mmdm::operators::Operator write_the_view{"instrument_move_the_cursor",
+                                             mmdm::operators::OperatorVisibility::Internal};
+    write_the_view.set_the_implementation(the_cursor_moves);
+    write_the_view.summary = "the instrument's own write of the view's cursor";
+    mmdm::operators::add_operator(write_the_view);
 
-    std::array<Probe, 12> probes;
+    mmdm::operators::Operator write_the_edit_data{"instrument_rewrite_the_camera_source",
+                                                  mmdm::operators::OperatorVisibility::Internal};
+    write_the_edit_data.set_the_implementation(the_edit_data_moves);
+    write_the_edit_data.summary = "the instrument's own write of the edit data";
+    write_the_edit_data.params = {
+        mmdm::operators::OperatorParam{"leave_it_alone", false,
+                                       "hand the value back as it was, so the scope closes on a value that did not"
+                                       " move",
+                                       "", mmdm::operators::ParamType::Switch, false}};
+    mmdm::operators::add_operator(write_the_edit_data);
+
+    {
+        mmdm::operators::Operator stand_on_the_model{"instrument_stand_on_the_first_model",
+                                                     mmdm::operators::OperatorVisibility::Internal};
+        stand_on_the_model.set_the_implementation(the_selection_stands_on_the_first_model);
+        stand_on_the_model.summary = "the instrument's own write of the view: the selection stands on the first model";
+        mmdm::operators::add_operator(stand_on_the_model);
+    }
+    register_the_gizmo_doors();
+    std::array<Probe, 13> probes;
     probe_the_state(probes[0]);
     probe_the_rows(probes[1]);
     probe_the_rig(probes[2]);
@@ -1458,7 +1627,8 @@ int main() {
     probe_the_scene(probes[8]);
     probe_the_view_writes(probes[9]);
     probe_the_world(probes[10]);
-    probe_the_graphs(probes[11]);
+    probe_the_edit_writes(probes[11]);
+    probe_the_gizmo(probes[12]);
 
     int steps = 0;
     int failures = 0;

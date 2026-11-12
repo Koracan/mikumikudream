@@ -1,27 +1,23 @@
 # 进度：73 条算子搬了多少
 
-测量方式（可复算）：对产品侧 `mmdm.exe --api-json` 的每个名字，看它在 `src/operators_next` 里是否有同名串（注册处的字面量或常量定义都算）：
+测量方式（可复算）：对产品侧 `mmdm.exe --api-json` 的每个名字，看它在 `src/operators_next` 里是否有同名串：
 
 ```bash
-./build/mmdm.exe --api-json | python -c "import json,sys;print('\n'.join(o['name'] for o in json.load(sys.stdin)['operators']))" | tr -d '\r' | while read -r n; do git grep -q --untracked "\"$n\"" -- src/operators_next && echo "yes $n" || echo "no  $n"; done | sort | uniq -c -w3
+./build/mmdm.exe --api-json | python -c "import json,sys;print('\n'.join(o['name'] for o in json.load(sys.stdin)['operators']))" | tr -d '\r' | while read -r n; do git grep -q "\"$n\"" -- src/operators_next && echo "yes $n" || echo "no  $n"; done | sort | uniq -c -w3
 ```
 
 | | 数 |
 | --- | --- |
 | 产品侧（今天） | 73 |
-| 已在新层注册 | **49** |
-| 还剩 | **24** |
+| 已在新层注册 | **62** |
+| 还剩 | **11** |
 
-## 已搬（49）
+## 还剩的 11，按什么挡着它们
 
-add_model attach_view build_controllers build_ik_graph camera_set_key cancel_export content_digest controller_value delete_model derived_store derived_store_budget digest discard_candidate_pose dump_bones evidence export_baked_vmd export_camera export_progress generate_fixtures handles ik_graph model_usage move_model move_view new_project open_project open_session phases play_pause properties push_checkpoint redo reset_physics row_model save_project select_bone select_key select_model select_row set_frame set_preview state step_frame switch_panel timeline undo world_diagnostics
-
-## 还剩（24），按票分
-
-| 票 | 算子 |
-| --- | --- |
-| 07b2 值级编辑（在飞） | delete_key keypose motion_delete_camera_key motion_delete_key motion_restore_morph_record motion_restore_record motion_set_camera_key motion_set_key motion_set_morph_key set_controller_value set_key_curve set_profile switch_physics |
-| 07c 要机器 | collapse_controllers edit_camera edit_morph edit_pose ik_takeover render_frame |
-| 06b 要机器 | pick render_display |
-| 装载器的另一半 | open_motion open_camera |
-| 10 前端搬家时删 | status（删掉后产品 72 条） |
+| 挡着什么 | 算子 | 票 |
+| --- | --- | --- |
+| 手势（在飞） | collapse_controllers edit_camera edit_morph edit_pose ik_takeover | 09b → 07c2 |
+| 画面与拾取 | pick render_display | 06b |
+| 渲染设备（前端） | render_frame | 10 |
+| 装载器的另一半 | open_motion open_camera | 07a 后半 |
+| 搬家时删 | status | 10 |

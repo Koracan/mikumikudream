@@ -1,39 +1,23 @@
 #pragma once
 
-#include "core/edit_data.h"
-#include "core/edit_values.h"
-#include "core/key_types.h"
-#include "core/log_line.h"
-#include "core/project_value.h"
+#include "core/merkle.h"
 #include "host_next/session_host.h"
 #include "operators_next/answer.h"
 #include "operators_next/derived_store.h"
 #include "operators_next/operator.h"
-#include "operators_next/registry.h"
-#include "operators_next/values.h"
 #include "session/undo.h"
 #include "session/view.h"
-#include "session/view_write.h"
 #include "session_next/session.h"
 
-#include <cstddef>
 #include <cstdio>
 #include <string>
-#include <vector>
 
-namespace instrument {
-
-using mmdm::CameraTrackValue;
-using mmdm::EditData;
 using mmdm::Identity;
 using mmdm::operators::AnswerShape;
-using mmdm::operators::AnswerWith;
 using mmdm::operators::CallStatus;
 using mmdm::operators::OperatorResult;
 using mmdm::operators::Params;
-using mmdm::session::EditStack;
 using mmdm::session::Session;
-using mmdm::session::View;
 
 inline const char *shape_name(AnswerShape shape) {
     switch (shape) {
@@ -174,85 +158,3 @@ class Probe {
     int failures_ = 0;
 };
 
-//   The temporary operator this run registers: it writes the view's cursor and nothing else, so the face the landing
-//   acts on is the one its own answer type names. The new view comes from the view's own write door and not from a
-//   constructor with one argument per cell: a cell added to the view then costs this instrument nothing.
-inline AnswerWith<View> the_cursor_moves(const Params &, const EditData &, const View &view, const EditStack &) {
-    AnswerWith<View> answer;
-    answer.view() = mmdm::session::write_the_cursor(view, view.cursor() + 1);
-    answer.log.assign(1, mmdm::log_line(mmdm::LogLevel::Ok,
-                                        "instrument: the cursor moved by one frame; this call wrote the view and"
-                                        " nothing else"));
-    return answer;
-}
-
-//   The instrument's own write of the edit data: the timeline's start frame moves by one and nothing else, so a scope
-//   that runs this call is a scope that moved the value. The leave_it_alone switch hands the value it was given back
-//   instead, so a scope can close on a value that did not move.
-inline AnswerWith<EditData> the_edit_data_moves(const Params &params, const EditData &document, const View &,
-                                                const EditStack &) {
-    AnswerWith<EditData> answer;
-    if (mmdm::operators::param_named(params, "leave_it_alone")) {
-        answer.edit() = document;
-        answer.log.assign(1, mmdm::log_line(mmdm::LogLevel::Ok, "instrument: the value was handed back as it was;"
-                                                                " this call wrote the edit data and moved"
-                                                                " nothing"));
-        return answer;
-    }
-    const mmdm::TimelineValue timeline = document.project().timeline();
-    const mmdm::TimelineValue moved(timeline.start_frame() + 1, timeline.fps(), timeline.end_pinned(),
-                                    timeline.pinned_end());
-    answer.edit() = EditData(document.model_slots(), document.order(),
-                             CameraTrackValue(document.camera_source(), document.camera_keys()),
-                             mmdm::the_project_with_the_timeline(document.project(), moved));
-    answer.log.assign(1, mmdm::log_line(mmdm::LogLevel::Ok, "instrument: the timeline's start frame moved by one;"
-                                                            " this call wrote the edit data and nothing else"));
-    return answer;
-}
-
-//   The instrument's two own operators enter the registry here: the kit owns their implementations, so main names
-//   one call and holds no second copy of their parameter tables.
-inline void register_the_instrument_operators() {
-    mmdm::operators::Operator write_the_view{"instrument_move_the_cursor",
-                                             mmdm::operators::OperatorVisibility::Internal};
-    write_the_view.set_the_implementation(the_cursor_moves);
-    write_the_view.summary = "the instrument's own write of the view's cursor";
-    mmdm::operators::add_operator(write_the_view);
-
-    mmdm::operators::Operator write_the_edit_data{"instrument_rewrite_the_camera_source",
-                                                  mmdm::operators::OperatorVisibility::Internal};
-    write_the_edit_data.set_the_implementation(the_edit_data_moves);
-    write_the_edit_data.summary = "the instrument's own write of the edit data";
-    write_the_edit_data.params = {
-        mmdm::operators::OperatorParam{"leave_it_alone", false,
-                                       "hand the value back as it was, so the scope closes on a value that did not"
-                                       " move",
-                                       "", mmdm::operators::ParamType::Switch, false}};
-    mmdm::operators::add_operator(write_the_edit_data);
-}
-
-//   The two cells these probes read out of an answer: a count that may be absent (a reading that answered no text has
-//   none, and -1 is what a check then goes red on), and the scene's order as the identities a reader sees.
-inline long long the_count_cell(const Probe &probe, const std::string &text, const char *name) {
-    const std::string cell = probe.number_cell(text, name);
-    return cell == "-" ? -1 : std::stoll(cell);
-}
-
-//   One cell of the store account's dropped object: the same names are read twice in that text, so the search starts
-//   after the marker only the second copy carries.
-inline long long the_dropped_cell(const Probe &probe, const std::string &text, const char *name) {
-    const std::size_t at = text.find("\"dropped\":{");
-    if (at == std::string::npos)
-        return -1;
-    const std::string cell = probe.number_cell(text.substr(at), name);
-    return cell == "-" ? -1 : std::stoll(cell);
-}
-
-inline std::string the_order_cell(const EditData &edit) {
-    std::string order;
-    for (const std::string &identity : mmdm::operators::the_model_order(edit))
-        order += (order.empty() ? "" : ",") + identity;
-    return order.empty() ? std::string("(none)") : order;
-}
-
-}
