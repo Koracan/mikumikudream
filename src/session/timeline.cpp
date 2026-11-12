@@ -170,14 +170,14 @@ namespace {
 
 //  这一号只从这一处发：每开一份会话取一个，永不复用 —— 于是"这一条手势属于哪一份会话"是一句可判的话，
 //  而不是两个各自从零数起的号碰巧相等。
-long long the_next_session_sequence() {
+long long the_next_value_sequence() {
     static long long the_last = 0;
     return ++the_last;
 }
 
 } // namespace
 
-void TimelineSession::begin_a_new_session_generation() { session_sequence_ = the_next_session_sequence(); }
+void TimelineSession::begin_a_new_value_sequence() { the_value_sequence_ = the_next_value_sequence(); }
 
 void TimelineSession::set_editor_camera(const EditorCamera &editor) {
     take_the_view(write_the_editor_camera(view_, editor));
@@ -190,7 +190,7 @@ void TimelineSession::set_the_view_attachment(bool attached) {
 bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     //   这一路把工程建成一份值：每一笔写都落在这一份上，而这一路不是一笔编辑 —— 它不记一笔账，撤销栈在它建完
     //   之后从头开始。
-    begin_a_new_session_generation();
+    begin_a_new_value_sequence();
     meta_ = TimelineRun{};
     //   不扫这一份存储：每一格自己记着是按哪一份值的身份算出来的，换一份会话之后上一份的答案自己就不再答。
     //   于是"先建一份候选、建不起来就丢掉"这一路一个字节都碰不到现在这一份的读数。
@@ -828,7 +828,7 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
             take_the_edit(std::move(landed), written);
     }
 
-    begin_a_new_session_generation();
+    begin_a_new_value_sequence();
     evaluations_ = 0;
     cache_hits_ = 0;
     cache_misses_ = 0;
@@ -896,7 +896,7 @@ TimelineFrameState TimelineSession::frame_state(FrameIndex frame) const {
     //   一条记名只在它记的是手上这份值的那一帧时还算答案：键是那份值的身份，帧号只是查它走的那条路。
     const auto seen = derived_.records.find(frame);
     if (seen != derived_.records.end() && seen->second.identity.edit_version == edit_.identity() &&
-        seen->second.identity.sequence == session_sequence_)
+        seen->second.identity.sequence == the_value_sequence_)
         return seen->second;
     return state;
 }

@@ -69,19 +69,20 @@ const std::string &DerivedStore::CameraDigest::note(float wanted_aspect, const C
 }
 
 const EditProductEvidence *DerivedStore::the_product_evidence_for(std::size_t model, const Identity &edit_version,
-                                                                  long long session) const {
+                                                                  long long value_sequence) const {
     if (model >= product_evidence.size())
         return nullptr;
     const ProductEvidenceSlot &held = product_evidence[model];
-    return held.holds && held.edit_version == edit_version && held.session == session ? &held.evidence : nullptr;
+    return held.holds && held.edit_version == edit_version && held.value_sequence == value_sequence ? &held.evidence
+                                                                                                    : nullptr;
 }
 
-void DerivedStore::note_the_product_evidence(std::size_t model, const Identity &edit_version, long long session,
+void DerivedStore::note_the_product_evidence(std::size_t model, const Identity &edit_version, long long value_sequence,
                                              EditProductEvidence evidence) const {
     if (product_evidence.size() <= model)
         product_evidence.resize(model + 1);
     product_evidence[model].edit_version = edit_version;
-    product_evidence[model].session = session;
+    product_evidence[model].value_sequence = value_sequence;
     product_evidence[model].evidence = std::move(evidence);
     product_evidence[model].holds = true;
 }

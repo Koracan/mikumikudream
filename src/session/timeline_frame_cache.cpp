@@ -18,7 +18,7 @@ FrameCacheBeatKey TimelineSession::the_frame_cache_beat_key(FrameIndex frame) co
     beat.frame = frame;
     beat.start_frame = edit_.start_frame();
     beat.view = view_.frame_key();
-    beat.sequence = session_sequence_;
+    beat.sequence = the_value_sequence_;
     beat.edit_version = edit_.identity();
     beat.models = the_model_keys_of_this_beat();
     return beat;

@@ -201,12 +201,12 @@ void GizmoSession::forget_the_gesture(GizmoGesture &gesture) const {
 }
 
 void GizmoSession::renew_the_gesture(GizmoGesture &gesture) const {
-    if (gesture.session_generation == timeline().session_generation())
+    if (gesture.the_value_sequence == timeline().the_value_sequence())
         return;
     const ViewportSite site = gesture.site;
     gesture = GizmoGesture{};
     gesture.site = site;
-    gesture.session_generation = timeline().session_generation();
+    gesture.the_value_sequence = timeline().the_value_sequence();
 }
 
 int GizmoSession::the_frame_of(const GizmoGesture &gesture) const {

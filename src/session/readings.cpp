@@ -25,11 +25,11 @@ const RowModel &the_row_model(const AppSession &session) {
     DerivedStore::RowModelSlot &slot = session.derived_.row_model;
     const Identity edit_version = live.edit().identity();
     //  拼它的是这份编辑数据与这一份会话解析过的资产：两格都还在原处，这一份行模型才算答案。
-    if (!slot.holds || slot.edit_version != edit_version || slot.session != live.session_sequence()) {
+    if (!slot.holds || slot.edit_version != edit_version || slot.value_sequence != live.the_value_sequence()) {
         slot.rows = build_row_model(live.edit(), live.assets());
         slot.holds = true;
         slot.edit_version = edit_version;
-        slot.session = live.session_sequence();
+        slot.value_sequence = live.the_value_sequence();
         slot.cursor += 1;
     }
     return slot.rows;
@@ -42,7 +42,7 @@ AppStateStamp the_state_stamp(const AppSession &session) {
     stamp.save_point = session.the_project_->save_point();
     stamp.models = live.models();
     stamp.edit_version = live.edit().identity();
-    stamp.session_sequence = live.session_sequence();
+    stamp.the_value_sequence = live.the_value_sequence();
     stamp.view = live.view().identity();
     stamp.undo_depth = live.undo_depth();
     stamp.undo_cursor = live.undo_cursor();

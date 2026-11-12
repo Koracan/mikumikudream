@@ -452,8 +452,10 @@ class TimelineSession : public mmdm::LandTheEdit {
     //   the key it is remembered by is the edit digest's key plus which model.
     EditProductEvidence product_evidence_now(std::size_t model) const;
     std::string frame_identity(FrameIndex frame) const;
-    long long session_sequence() const { return session_sequence_; }
-    long long session_generation() const { return session_sequence_; }
+    //   This value's own ordinal: a fresh value is a fresh ordinal, and the derived store keys what it computed for
+    //   one value on it. It is not the session generation - that one lives in the project layer, which is the one cell
+    //   a reader asks "is this still the session I attached to".
+    long long the_value_sequence() const { return the_value_sequence_; }
 
     std::string preview_text() const { return view_.preview(); }
 
@@ -777,8 +779,8 @@ class TimelineSession : public mmdm::LandTheEdit {
 
     //   The resident state's only advancing point: what it was made with, recorded in one place.
     void the_resident_state_holds_this_version();
-    //   The session's generation's only advancing point: open() and switch_profile() both replace the evaluator.
-    void begin_a_new_session_generation();
+    //   This value's ordinal advances in one place: open() and switch_profile() both replace the evaluator.
+    void begin_a_new_value_sequence();
     //   三处一起挪的那一处：场景的模型向量、逐模型那一格约束图、工程文件里按位置写的那一段。
     void move_the_model_slot(std::size_t from, std::size_t to);
     void fill_project_document(const std::string &path, std::size_t model, ProjectDocument *doc) const;
@@ -814,7 +816,7 @@ class TimelineSession : public mmdm::LandTheEdit {
     IkApplyReadings ik_half_;
     //   驻留那一份状态是按哪一把帧键做出来的：它与视图此刻的帧键相不相等，就是"候选换过没有"的全部答案。
     Identity resident_frame_key_;
-    long long session_sequence_ = 0;
+    long long the_value_sequence_ = 0;
 };
 
 //   一条命令点名要装进来的那两份文件。它不是会话的事实：会话把模型的来源与它动作的来源各写在实例上，

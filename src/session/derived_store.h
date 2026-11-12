@@ -96,7 +96,7 @@ struct DerivedStore {
         RowModel rows;
         bool holds = false;
         Identity edit_version;
-        long long session = 0;
+        long long value_sequence = 0;
         //   这一份行模型是第几次拼出来的（命中不换号，真拼一次才换）。
         long long cursor = 0;
         //   一次写之后行模型不整份重拼：被写的那一行与它上面那几行自己挪一格，那一格从此就是这一版编辑数据的
@@ -112,7 +112,7 @@ struct DerivedStore {
     //   会话解析过的资产），一格一对。
     struct ProductEvidenceSlot {
         Identity edit_version;
-        long long session = 0;
+        long long value_sequence = 0;
         EditProductEvidence evidence;
         bool holds = false;
     };
@@ -187,8 +187,8 @@ struct DerivedStore {
     mutable long long frames_answered = 0;
 
     const EditProductEvidence *the_product_evidence_for(std::size_t model, const Identity &edit_version,
-                                                        long long session) const;
-    void note_the_product_evidence(std::size_t model, const Identity &edit_version, long long session,
+                                                        long long value_sequence) const;
+    void note_the_product_evidence(std::size_t model, const Identity &edit_version, long long value_sequence,
                                    EditProductEvidence evidence) const;
 
     const IkConstraintGraph *the_graph_parsed_for(const Identity &identity) const;
