@@ -108,6 +108,31 @@ const std::vector<ModelEvaluation> &DerivedStore::the_pose_at(const EditData &ed
 
 const SkeletonEvaluator *DerivedStore::the_rig_machine() const { return rig.machine.get(); }
 
+bool DerivedStore::the_gesture_step_answers(const Identity &edit_version, const Identity &drag,
+                                            FrameIndex frame) const {
+    return gesture.holds && gesture.edit_version == edit_version && gesture.drag == drag && gesture.frame == frame;
+}
+
+const session::GizmoGesture *DerivedStore::the_held_gesture_step() const {
+    return gesture.holds ? &gesture.step : nullptr;
+}
+
+void DerivedStore::hold_the_gesture_step(const Identity &edit_version, const Identity &drag, FrameIndex frame,
+                                         session::GizmoGesture step) {
+    gesture.edit_version = edit_version;
+    gesture.drag = drag;
+    gesture.frame = frame;
+    gesture.step = std::move(step);
+    gesture.holds = true;
+    gesture.hit = false;
+    gesture.builds += 1;
+}
+
+void DerivedStore::note_the_gesture_step_hit() {
+    gesture.hit = true;
+    gesture.hits += 1;
+}
+
 const IkConstraintGraph *DerivedStore::the_graph_parsed_for(const Identity &identity) const {
     for (const ParsedGraphSlot &slot : parsed_graphs) {
         if (slot.holds && slot.identity == identity)

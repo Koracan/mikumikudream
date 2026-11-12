@@ -44,7 +44,7 @@ constexpr long long kDefaultDerivedBudgetBytes = 256LL * 1024 * 1024;
 
 //   The cells a cap may drop, and the cells the account names: the droppable ones and the two cells a cap keeps - the
 //   state snapshot a later call asks for, and the world, whose rebuild is the most expensive thing this store holds.
-constexpr std::size_t kDroppableCellCount = 8;
+constexpr std::size_t kDroppableCellCount = 9;
 constexpr std::size_t kDerivedCellCount = kDroppableCellCount + 2;
 
 //   The ruler every cell reports itself with: a container costs its elements at their own size plus the bytes they
@@ -184,6 +184,24 @@ struct DerivedStore {
 
         long long bytes() const;
     };
+    //   The gesture step: what one pointer position of a held drag computes - the candidate pose that step holds and
+    //   every cell the gesture takes from it. Its key is the gesture's own stable inputs (the drag request, the bones it
+    //   grabbed, the frame and the pointer), never the view's identity: the step writes the view, so the identity it
+    //   would be keyed by has already moved when a replay of the same pointer position asks again.
+    struct GestureSlot {
+        Identity edit_version;
+        Identity drag;
+        FrameIndex frame = -1;
+        bool holds = false;
+        //   Whether the last step asked was answered from this cell instead of computed.
+        bool hit = false;
+        long long builds = 0;
+        long long hits = 0;
+        session::GizmoGesture step;
+
+        long long bytes() const;
+        bool let_it_go();
+    };
 
     //   The assets this value's records name. The cache's own key is the file on disk, not a value's identity.
     session::ParsedAssetCache assets;
@@ -199,6 +217,7 @@ struct DerivedStore {
     StateSnapshot state;
     RigSlot rig;
     WorldSlot world;
+    GestureSlot gesture;
     std::vector<ParsedGraphSlot> parsed_graphs;
     std::vector<DerivedGraphSlot> derived_graphs;
 
@@ -241,6 +260,14 @@ struct DerivedStore {
     void note_the_graph_derived_from(const std::string &asset_key, std::string text,
                                      std::shared_ptr<const IkConstraintGraph> graph);
 
+    //   Whether this gesture step still answers that value at that frame with those drag inputs, and the two doors that
+    //   put a computed step in or count a replay of one.
+    bool the_gesture_step_answers(const Identity &edit_version, const Identity &drag, FrameIndex frame) const;
+    const session::GizmoGesture *the_held_gesture_step() const;
+    void hold_the_gesture_step(const Identity &edit_version, const Identity &drag, FrameIndex frame,
+                               session::GizmoGesture step);
+    void note_the_gesture_step_hit();
+
     bool the_end_still_answers(const Identity &edit_version) const;
     void hold_the_end(const Identity &edit_version, FrameIndex end);
     FrameIndex the_held_end() const { return timeline_end.end; }
@@ -257,6 +284,7 @@ struct DerivedStore {
         long long product_evidence = 0;
         long long rig = 0;
         long long world = 0;
+        long long gesture = 0;
     };
     //   One row of the account: the name a reader sees, the bytes the cell holds right now, and how many times a cap
     //   dropped it.
@@ -283,14 +311,15 @@ struct DerivedStore {
         long long DroppedCells::*dropped;
     };
     //   The order a cap drops cells in, the cheapest to rebuild first. This table is the only place that order is
-    //   written: a name resolves in one lookup, a walk to where the timeline ends is one pass over the value's keys, a
-    //   parsed graph is one parse of a text, a derived graph is one pass over an asset's skeleton, a row model is one
-    //   pass over the value and the files its records name, a frame notebook entry and the pose table are one
-    //   evaluation each, and a product is an encode of a motion. The pose table goes last because letting it go lets go
-    //   of the answer and not of the machine that gave it. Two cells are not in this table at all. The state snapshot is
-    //   what a later call asks for. The world is not either: rebuilding it is the most expensive thing this store
-    //   holds - every body, every snapshot and every frame between the seed and where the session stands - so a cap
-    //   never takes it away. The parsed assets are not here for a third reason: they have no door of their own.
+    //   written: a gesture step is one drag and one candidate, a name resolves in one lookup, a walk to where the
+    //   timeline ends is one pass over the value's keys, a parsed graph is one parse of a text, a derived graph is one
+    //   pass over an asset's skeleton, a row model is one pass over the value and the files its records name, a frame
+    //   notebook entry and the pose table are one evaluation each, and a product is an encode of a motion. The pose
+    //   table goes last because letting it go lets go of the answer and not of the machine that gave it. Two cells are
+    //   not in this table at all. The state snapshot is what a later call asks for. The world is not either: rebuilding
+    //   it is the most expensive thing this store holds - every body, every snapshot and every frame between the seed
+    //   and where the session stands - so a cap never takes it away. The parsed assets are not here for a third reason:
+    //   they have no door of their own.
     static const std::array<ADroppedCell, kDroppableCellCount> &the_order_a_cap_drops_them();
 
     //   Settle the store to its budget: while it holds more than budget_bytes, walk that table and let cells go.
@@ -411,6 +440,25 @@ inline long long DerivedStore::WorldSlot::bytes() const {
     return readings.count == 0 ? 0 : static_cast<long long>(readings.bytes_retained);
 }
 
+inline long long DerivedStore::GestureSlot::bytes() const {
+    if (!holds)
+        return 0;
+    long long bytes = static_cast<long long>(sizeof(*this));
+    bytes += static_cast<long long>(step.move_axis_name.size() + step.candidate_seed_pose_sha256.size() +
+                                    step.candidate_seed_bone_world.size() + step.drag_controller.name.size());
+    bytes += static_cast<long long>(step.drag_bones.size() * sizeof(session::GizmoDragBone));
+    for (const session::GizmoBoneKey &key : step.group)
+        bytes += static_cast<long long>(sizeof(key) + key.bone_name.size());
+    return bytes;
+}
+
+inline bool DerivedStore::GestureSlot::let_it_go() {
+    if (!holds)
+        return false;
+    *this = GestureSlot{};
+    return true;
+}
+
 inline bool DerivedStore::TimelineEndSlot::let_it_go() {
     if (!holds)
         return false;
@@ -484,7 +532,8 @@ inline long long DerivedStore::Account::total() const {
 }
 
 inline DerivedStore::Account DerivedStore::the_account() const {
-    return {{CellAccount{"profile", profile.bytes(), dropped.profile},
+    return {{CellAccount{"gesture", gesture.bytes(), dropped.gesture},
+             CellAccount{"profile", profile.bytes(), dropped.profile},
              CellAccount{"timeline_end", timeline_end.bytes(), dropped.timeline_end},
              CellAccount{"parsed_graphs", the_bytes_of_the_parsed_graphs(), dropped.parsed_graphs},
              CellAccount{"derived_graphs", the_bytes_of_the_derived_graphs(), dropped.derived_graphs},
@@ -497,6 +546,7 @@ inline DerivedStore::Account DerivedStore::the_account() const {
 
 inline const std::array<DerivedStore::ADroppedCell, kDroppableCellCount> &DerivedStore::the_order_a_cap_drops_them() {
     static const std::array<ADroppedCell, kDroppableCellCount> table = {{
+        {[](DerivedStore &store) { return store.gesture.let_it_go(); }, &DroppedCells::gesture},
         {[](DerivedStore &store) { return store.profile.let_it_go(); }, &DroppedCells::profile},
         {[](DerivedStore &store) { return store.timeline_end.let_it_go(); }, &DroppedCells::timeline_end},
         {[](DerivedStore &store) { return store.let_a_parsed_graph_go(); }, &DroppedCells::parsed_graphs},
