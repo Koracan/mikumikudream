@@ -693,7 +693,7 @@ TimelineFrameDigests digest_of_the_results(const std::vector<ModelEvaluation> &r
 
 //   缓存答得了这一帧时，摘要读的就是缓存里那一份结果（骨与形态权重），与驻留求值停在哪一帧无关。
 TimelineFrameDigests TimelineSession::digest_frame() {
-    if (edit_.project().session().frame_cache && display_frame() >= 0) {
+    if (meta_.frame_cache && display_frame() >= 0) {
         const FrameIndex frame = static_cast<FrameIndex>(display_frame());
         const FrameCacheEntry *entry = derived_.frames.find(static_cast<FrameIndex>(frame));
         if (entry != nullptr &&

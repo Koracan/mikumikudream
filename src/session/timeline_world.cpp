@@ -72,22 +72,13 @@ SeedPreroll seed_preroll_for(WorldStartPoint start, const PhysicsProfile &profil
     return seed;
 }
 
-namespace {
-
-//   The one name that stands for "run no world at all": a session whose document carries it has no stepper, so no
-//   profile is resolved for it.
-constexpr const char *kNoPhysicsProfile = "none";
-
-}
-
 //   档位解析只有这一个入口：键是文档叶那串名字，所以同一份文档永远解析出同一份物理输入，换一个名字就重解析。
 const PhysicsProfile &TimelineSession::the_resolved_profile() const {
     const std::string &name = edit_.project().session().profile;
     DerivedStore::ProfileSlot &slot = derived_.profile;
     if (slot.holds && slot.name == name)
         return slot.profile;
-    slot.profile =
-        name.empty() || name == kNoPhysicsProfile ? builtin_physics_profile() : resolve_physics_profile(name).profile;
+    slot.profile = name.empty() ? builtin_physics_profile() : resolve_physics_profile(name).profile;
     slot.name = name;
     slot.holds = true;
     return slot.profile;
@@ -114,6 +105,9 @@ WantedWorldInputs TimelineSession::wanted_world_inputs() const {
     const ResolvedPhysicsInputs inputs =
         resolve_physics_inputs(the_resolved_profile(), options.substeps, edit_.project().gravity());
     std::uint64_t digest = physics_world_digest(inputs, physics_model_sources_of(edit_, assets_));
+    //   Whether this document runs a stepper is part of which world this is: the same profile with the cell off is
+    //   not a world that was stepped zero times.
+    digest = digest_mix_u64(digest, options.physics ? 1u : 0u);
     //   键说的是"这是哪一个世界"：物理输入与它种下的那一帧。哪一条预览把它带到这里、种的时候垫了几步，
     //   都是这条世界走过的路，不是它是什么。
     digest = digest_mix_u64(digest, static_cast<std::uint64_t>(edit_.start_frame()));

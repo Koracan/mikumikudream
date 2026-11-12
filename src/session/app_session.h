@@ -652,7 +652,7 @@ class AppSession {
 
     FileDialogResult ask_for_a_path(const FileDialogRequest &request);
     AppOutcome undo_or_redo(GizmoGesture &gesture, bool undo_direction, const std::string &action);
-    bool reload_with_profile(const std::string &profile, std::string *error);
+    bool reload_with_profile(const std::string &profile, bool physics, std::string *error);
     //   What a load observed about the document it opened: its format tag, the reference of the model the session
     //   stands on, and the note about the frame the cursor was recorded on. They are that step's answer.
     struct ProjectLoadNotes {
@@ -721,7 +721,6 @@ class AppSession {
     //   运行方式那三格：一台宿主的形状说出它们该是什么，出生与新建项目都只问这一处。
     struct RunMode {
         std::string profile;
-        std::string on_profile;
         std::string preview;
         std::string render_device;
     };

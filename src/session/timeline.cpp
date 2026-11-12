@@ -246,6 +246,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error, C
     FrameIndex the_start_frame = static_cast<FrameIndex>(request.start_frame);
     std::string requested_profile = request.profile;
     int requested_substeps = request.substeps;
+    bool the_physics_is_on = request.physics;
     bool the_frame_cache_is_on = request.frame_cache;
     float the_aspect = request.camera_aspect;
 
@@ -273,7 +274,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error, C
         const bool profile_overridden = !request.profile_override.empty();
         requested_profile = profile_overridden ? request.profile_override : project.session.profile;
         requested_substeps = profile_overridden ? request.substeps : project.session.substeps;
-        the_frame_cache_is_on = project.session.frame_cache;
+        the_physics_is_on = project.session.physics;
         the_aspect = project.viewport.camera_aspect;
         the_start_frame = static_cast<FrameIndex>(project.start_frame);
         meta_.start_frame = project.start_frame;
@@ -434,10 +435,16 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error, C
         loaded_line += ", skin=SkeletonEvaluator::skin (read " + std::to_string(load_stats.total_ms()) + " ms)";
     }
 
+    //   "none" is not a profile name: it is this document's physics cell, off. The name the cells land on is the
+    //   default one, so switching the stepper off and on again returns to the name the document already carried.
+    if (requested_profile == kTheProfileNone) {
+        requested_profile = kTheProfileDefault;
+        the_physics_is_on = false;
+    }
     std::string profile_label = requested_profile;
     ResolvedPhysicsInputs inputs =
         resolve_physics_inputs_without_physics(requested_substeps > 0 ? requested_substeps : kSubstepsWithoutPhysics);
-    if (requested_profile != "none") {
+    if (the_physics_is_on) {
         PhysicsProfileLoad loaded = resolve_physics_profile(requested_profile);
         if (!loaded.ok()) {
             std::string joined;
@@ -484,7 +491,9 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error, C
         }
         inputs = resolve_physics_inputs(loaded.profile, substeps, gravity, gravity_source.c_str());
         //   世界只有一份，它住在那份存储里：开一份会话就是把它换成这一份输入建出来的那一份，位置与键重新从零起。
-        derived_.world.stepper = make_bullet_physics_stepper(loaded.profile, inputs.gravity);
+        derived_.world.stepper.reset();
+        if (the_physics_is_on)
+            derived_.world.stepper = make_bullet_physics_stepper(loaded.profile, inputs.gravity);
         derived_.world.built_on = WorldKey{};
         derived_.world.walked_from_the_start_frame = false;
         apply_seed_preroll(the_start_point_of_the_preview());
@@ -496,7 +505,6 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error, C
         derived_.world.walked_from_the_start_frame = false;
         meta_.step_seconds = inputs.step_seconds;
     }
-    meta_.physics_advanced = the_world() != nullptr;
 
     evaluator_ = std::make_unique<SkeletonEvaluator>(the_world(), inputs.substeps, profile_label, inputs.step_seconds);
     evaluator_->set_start_frame(the_start_frame);
@@ -506,10 +514,11 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error, C
         EditDelta written;
         take_the_edit(write_the_project(edit_,
                                         the_project_with_the_run_options(edit_.project(), the_aspect, requested_profile,
-                                                                         inputs.substeps, the_frame_cache_is_on),
+                                                                         inputs.substeps, the_physics_is_on),
                                         &written),
                       written);
     }
+    meta_.frame_cache = the_frame_cache_is_on;
 
     //   图不在这里装：它按骨名与骨数对账到一份模型上，所以装它的时刻是那份模型落进场景的那一处
     //   （append_model -> install_the_graph_the_request_named）。
@@ -778,7 +787,7 @@ std::size_t TimelineSession::morph_keys() const {
     return keys;
 }
 
-bool TimelineSession::switch_profile(const std::string &profile, std::string *error) {
+bool TimelineSession::switch_profile(const std::string &profile, bool physics, std::string *error) {
     if (error != nullptr)
         error->clear();
     if (evaluator_ == nullptr) {
@@ -793,10 +802,11 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
     request.empty_project = true;
     request.profile = profile;
     request.substeps = 0;
+    request.physics = physics;
     request.start_frame = static_cast<int>(edit_.start_frame());
     request.end_frame = static_cast<int>(timeline_end());
     request.end_pinned = edit_.project().timeline().end_pinned();
-    request.frame_cache = edit_.project().session().frame_cache;
+    request.frame_cache = meta_.frame_cache;
     request.camera_aspect = edit_.project().viewport().camera_aspect;
     request.preview = meta_.preview;
     request.time_base = meta_.time_base;
@@ -812,7 +822,6 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
     }
 
     meta_.step_seconds = fresh.meta_.step_seconds;
-    meta_.physics_advanced = fresh.meta_.physics_advanced;
     evaluator_ = std::move(fresh.evaluator_);
     //   The name this call names, the substeps the profile resolves to and the gravity that profile declares are the
     //   document's own cells: they are written in one step, and no step lands at all when the document already carries
@@ -824,7 +833,7 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
             edit_,
             the_project_with_the_run_options(the_project_with_gravity(edit_.project(), fresh.edit_.project().gravity()),
                                              edit_.project().viewport().camera_aspect, landed_options.profile,
-                                             landed_options.substeps, edit_.project().session().frame_cache),
+                                             landed_options.substeps, landed_options.physics),
             &written);
         if (written.project.before != written.project.after)
             take_the_edit(std::move(landed), written);
@@ -887,7 +896,7 @@ void TimelineSession::note_the_frame_as_reached(FrameIndex frame, const Timeline
 TimelineFrameState TimelineSession::frame_state(FrameIndex frame) const {
     TimelineFrameState state;
     state.frame = frame;
-    if (edit_.project().session().frame_cache) {
+    if (meta_.frame_cache) {
         const FrameCacheEntry *cached = derived_.frames.find(static_cast<FrameIndex>(frame));
         if (cached != nullptr &&
             the_entry_still_answers(*cached, the_frame_cache_beat_key(frame), the_world_results_are_old()))
@@ -954,7 +963,7 @@ TimelineFrameSample TimelineSession::go_to(FrameIndex frame, WorldStartPoint wor
     //   给的，不是帧号的函数。
     const bool the_export_rule = world_start == WorldStartPoint::StartFrame;
     //   手势覆盖期间这一帧的字节不是帧号的函数（候选姿态只活在这一条手势里）：缓存不许替它作答。
-    const bool cache_in_play = edit_.project().session().frame_cache && the_export_rule && !view_.gesture().holds();
+    const bool cache_in_play = meta_.frame_cache && the_export_rule && !view_.gesture().holds();
     if (cache_in_play) {
         const int key = static_cast<int>(frame);
         sample.cache_key_frame = static_cast<FrameIndex>(key);

@@ -48,11 +48,12 @@ AppPhysics AppSession::physics() {
     const TimelineRun &meta = timeline_session().meta();
     const std::string &profile = timeline_session().edit().project().session().profile;
     evidence.profile = profile;
-    evidence.profile_origin =
-        profile == "none" ? std::string("null-stepper") : timeline_session().the_resolved_profile().origin_name();
+    evidence.profile_origin = timeline_session().the_resolved_profile().origin_name();
     evidence.substeps = timeline_session().edit().project().session().substeps;
     evidence.step_seconds = meta.step_seconds;
-    evidence.stepper = meta.physics_advanced;
+    //   A stepper exists exactly when the document's own cell says the world runs: the profile it names is resolved
+    //   either way (a name that resolves is what the cell points at), so this is the one cell that answers it.
+    evidence.stepper = timeline_session().edit().project().session().physics;
     const int frame = timeline_session().display_frame();
     if (frame < 0)
         return evidence;
@@ -197,15 +198,16 @@ AppOutcome AppSession::controller_value_command(AppControllerValue *reading, con
     return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
-bool AppSession::reload_with_profile(const std::string &profile, std::string *error) {
+bool AppSession::reload_with_profile(const std::string &profile, bool physics, std::string *error) {
     //   换 profile 换的是求值器与步进器，不是场景：模型、动作、身份、顺序、撤销栈与选择一个都不动，
     //   所以这条路对从工程文件开出来的会话与从模型文件开出来的会话是同一条。
-    if (!timeline_session().switch_profile(profile, error))
+    if (!timeline_session().switch_profile(profile, physics, error))
         return false;
     the_project_->note_the_generation_moved();
     phase_totals_reset();
     derived_.assembly.forget_the_batch();
-    //   换档不是一笔编辑：游标不挪，会话仍旧站在它读得到的那个位置上（越界时那一格已经把它收进范围）。
+    //   A switch is one edit of the document's own cells, and the cursor does not move: the session still stands where
+    //   it can read. A frame it can no longer read is pulled into range by that read.
     const int frame = timeline_session().display_frame();
     const TimelineFrameSample reached =
         timeline_session().go_to(static_cast<FrameIndex>(frame >= 0 ? frame : timeline_session().meta().start_frame),
@@ -215,32 +217,31 @@ bool AppSession::reload_with_profile(const std::string &profile, std::string *er
             *error = reached.problem;
         return false;
     }
-    //   The profile is machine state, but the gravity it declares is imported into a cell of the document: a
-    //   switch that replaces that cell is a step of the history, and the star follows the value it wrote.
+    //   The name, the substeps, the physics cell and the gravity the profile declares are the document's own cells:
+    //   switch_profile() writes them in one step, and no step lands when the document already carries them.
     return true;
 }
 
 AppOutcome AppSession::switch_physics(bool on, const std::string &action) {
     AppOutcome outcome = begin("switch_physics", action);
-    const TimelineRun &meta = timeline_session().meta();
-    const std::string from = timeline_session().edit().project().session().profile;
-    const std::string target = on ? std::string(kAppSessionProfileDefault) : std::string(kAppSessionProfileNone);
-    if (from == target) {
+    const ProjectSessionOptions &options = timeline_session().edit().project().session();
+    const std::string from = options.profile;
+    if (options.physics == on) {
         outcome.ok = true;
         outcome.status = "ok";
         outcome.message = "physics preview: on=" + std::string(on ? "on" : "off") +
-                          " - the profile of the session is already '" + target +
-                          "', so nothing changed (physics=" + std::string(meta.physics_advanced ? "on" : "off") + ")";
+                          " - this document's physics cell already reads that, so nothing changed (physics=" +
+                          std::string(options.physics ? "on" : "off") + ", profile '" + from + "')";
         return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     std::string error;
-    if (!reload_with_profile(target, &error)) {
+    if (!reload_with_profile(from, on, &error)) {
         outcome.status = "refused";
-        outcome.message = "physics preview: on=" + std::string(on ? "on" : "off") + " asks for the profile '" + target +
-                          "', and switching the profile of the session from '" + from +
-                          "' to it did not happen:" + error +
-                          " (the switch and the profile the session stands on are both kept as they were -"
-                          " switching the profile is a LOAD, and a failure must leave no half session behind)";
+        outcome.message = "physics preview: on=" + std::string(on ? "on" : "off") + " asks for the profile '" + from +
+                          "' with the stepper " + std::string(on ? "on" : "off") +
+                          ", and that switch did not happen:" + error +
+                          " (the switch and the cells the document stands on are both kept as they were -"
+                          " switching is a LOAD, and a failure must leave no half session behind)";
         return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     const AppState now = the_state(*this);

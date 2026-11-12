@@ -249,6 +249,7 @@ struct TimelineRequest {
     Vec3 gravity = kDefaultGravity;
     std::string profile = "stable";
     int substeps = 0;
+    bool physics = true;
     bool frame_cache = true;
     std::string preview = kPreviewExport;
     std::string ik_graph_path;
@@ -340,18 +341,23 @@ struct ProjectEvidence {
     std::string error;
 };
 
-//   What a run of this session is: the frame span it opened on, where its world starts from, on which time base and
-//   what one frame costs it in physics steps. Everything else a run could report is the value's own (the span's end,
-//   the preview, the substeps) or the world's own reading.
+//   What a run of this session is: the frame span it opened on, where its world starts from, on which time base, what
+//   one frame costs it in physics steps and whether it keeps a frame cache. Everything else a run could report is the
+//   value's own (the span's end, the preview, the substeps, the stepper) or the world's own reading.
 struct TimelineRun {
     int start_frame = 0;
     int end_frame = 0;
     double step_seconds = 0.0;
-    bool physics_advanced = false;
+    bool frame_cache = true;
     std::string preview;
     std::string world_start;
     std::string time_base;
 };
+
+//   The two names a run mode spells and a document never holds: "none" is the document's physics cell read as off, and
+//   a document that names no other profile opens on this one.
+inline constexpr const char *kTheProfileNone = "none";
+inline constexpr const char *kTheProfileDefault = "stable";
 
 struct UndoOutcome {
     bool attempted = false;
@@ -421,7 +427,7 @@ class TimelineSession : public mmdm::LandTheEdit {
     bool load_motion_into(std::size_t model, const std::string &path, MotionInstall *installed, std::string *error,
                           CarrierVerdict *carrier = nullptr);
     bool load_camera_track(const std::string &path, CameraTrackInstall *installed, std::string *error);
-    bool switch_profile(const std::string &profile, std::string *error);
+    bool switch_profile(const std::string &profile, bool physics, std::string *error);
     const TimelineRun &meta() const { return meta_; }
     //   The physics input the document's own cell names, resolved through the one resolution door. A session whose
     //   document names "none" runs no world, and answers with the built-in profile (nothing reads it then).
