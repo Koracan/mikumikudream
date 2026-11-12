@@ -1,4 +1,8 @@
 #include "core/edit_data.h"
+#include "core/edit_values.h"
+#include "core/key_types.h"
+#include "core/persistent_vector.h"
+#include "core/project_value.h"
 #include "core/log_line.h"
 #include "core/merkle.h"
 #include "host_next/session_host.h"
@@ -7,6 +11,7 @@
 #include "operators_next/digest_family.h"
 #include "operators_next/edit_writes.h"
 #include "operators_next/door.h"
+#include "operators_next/frame_family.h"
 #include "operators_next/history_family.h"
 #include "operators_next/ledger_family.h"
 #include "operators_next/loaders_family.h"
@@ -17,6 +22,7 @@
 #include "operators_next/scene_family.h"
 #include "operators_next/state.h"
 #include "operators_next/state_family.h"
+#include "operators_next/view_writes.h"
 #include "operators_next/values.h"
 #include "operators_next/writing_family.h"
 #include "session/frame_cells.h"
@@ -818,10 +824,20 @@ void probe_the_writes(Probe &probe) {
     probe.say_done("writes");
 }
 
-//   The two cells this probe reads out of the scene: a count that may be absent (a reading that answered no text has
+//   The two cells these probes read out of an answer: a count that may be absent (a reading that answered no text has
 //   none, and -1 is what a check then goes red on), and the scene's order as the identities a reader sees.
 long long the_count_cell(const Probe &probe, const std::string &text, const char *name) {
     const std::string cell = probe.number_cell(text, name);
+    return cell == "-" ? -1 : std::stoll(cell);
+}
+
+//   One cell of the store account's dropped object: the same names are read twice in that text, so the search starts
+//   after the marker only the second copy carries.
+long long the_dropped_cell(const Probe &probe, const std::string &text, const char *name) {
+    const std::size_t at = text.find("\"dropped\":{");
+    if (at == std::string::npos)
+        return -1;
+    const std::string cell = probe.number_cell(text.substr(at), name);
     return cell == "-" ? -1 : std::stoll(cell);
 }
 
@@ -872,29 +888,31 @@ void probe_the_scene(Probe &probe) {
         probe.check(host.the_session().edit().identity().hex() == before_the_models,
                     "a refused add left the edit data as it was, cell for cell");
 
-        //   Two models: the character the ticket names, and a sample this tree carries. Two instances of one file would
-        //   also do; two files make the order's two identities two different records as well.
-        Params the_character_file;
-        the_character_file["path"] = ".dsh/tda/miku.pmx";
-        const OperatorResult added = probe.ask_with(host, "add_model", the_character_file);
+        //   Two models, and both of them files this repository tracks: a chain that carries rigid bodies and joints,
+        //   and a sample without IK. Two instances of one file would also do; two files make the order's two identities
+        //   two different records as well. Nothing this probe reads depends on which of them it is: the row counts are
+        //   read as a difference against the counts that stood before the adds.
+        Params the_first_file;
+        the_first_file["path"] = "assets/fixtures/chain-hang.pmx";
+        const OperatorResult added = probe.ask_with(host, "add_model", the_first_file);
         const OperatorResult rows_after_the_first_add = probe.ask(host, "row_model");
         const long long rows_after_one_model =
             the_count_cell(probe, rows_after_the_first_add.reading.text, "rows_total");
         const long long bone_rows = the_count_cell(probe, rows_after_the_first_add.reading.text, "bone_rows");
 
-        Params the_sample_file;
-        the_sample_file["path"] = "assets/fixtures/arms-without-ik.pmx";
-        const OperatorResult added_the_sample = probe.ask_with(host, "add_model", the_sample_file);
+        Params the_second_file;
+        the_second_file["path"] = "assets/fixtures/arms-without-ik.pmx";
+        const OperatorResult added_the_second = probe.ask_with(host, "add_model", the_second_file);
         const long long rows_after_two_models =
             the_count_cell(probe, probe.ask(host, "row_model").reading.text, "rows_total");
         std::printf("step=%d scene when=added ok=%s models=%zu identity_before=%s identity_after=%s"
                     " rows_total_before=%lld rows_total_after=%lld bone_rows=%lld rows_total_with_both=%lld"
                     " order=%s\n",
-                    probe.next_step(), yes_no(added.ok && added_the_sample.ok), host.the_session().edit().models(),
+                    probe.next_step(), yes_no(added.ok && added_the_second.ok), host.the_session().edit().models(),
                     before_the_models.c_str(), host.the_session().edit().identity().hex().c_str(), rows_before,
                     rows_after_one_model, bone_rows, rows_after_two_models,
                     the_order_cell(host.the_session().edit()).c_str());
-        probe.check(added.ok && added_the_sample.ok, "add_model appended both model files this run named");
+        probe.check(added.ok && added_the_second.ok, "add_model appended both model files this run named");
         probe.check(host.the_session().edit().models() == 2, "the scene holds the two models that were added");
         probe.check(host.the_session().edit().identity().hex() != before_the_models,
                     "adding a model moved the edit data's identity");
@@ -1017,6 +1035,403 @@ void probe_the_scene(Probe &probe) {
     probe.say_done("scene");
 }
 
+//   The world probe: a session with one model standing on a timeline that reaches the frames this probe moves to, the
+//   world brought to a frame, its account read, a frame behind the world reached from a snapshot, a cap that may not
+//   take the world away, the reset the old front end allowed only in the real-time preview, the world built again after
+//   it, the same frame reached twice, and one relative step of the cursor. The seven cells are read out of
+//   world_diagnostics' own text: the account is the answer, and this probe keeps no second copy of it. Nothing here is
+//   emptied first: no other probe moves a frame, so the build count this probe reads a difference from is the one its
+//   own moves make.
+void probe_the_world(Probe &probe) {
+    mmdm::host::SessionHost host{Session(EditData(), View(), EditStack())};
+    probe.say_a_new_host("world", host.the_session());
+
+    struct Face {
+        const char *name;
+        bool view;
+    };
+    for (const Face &one : {Face{"world_diagnostics", false}, Face{"reset_physics", false}, Face{"set_frame", true},
+                            Face{"step_frame", true}}) {
+        const mmdm::operators::Operator *registered = mmdm::operators::Registry::instance().find(one.name);
+        const bool there = registered != nullptr;
+        const mmdm::operators::Writes face = there ? registered->declaration.writes : mmdm::operators::Writes{};
+        std::printf("face name=%s document=%s view=%s history=%s\n", one.name, yes_no(face.document), yes_no(face.view),
+                    yes_no(face.history));
+        probe.check(there && !face.document && face.view == one.view && !face.history,
+                    std::string("the face of '") + one.name + "' writes " +
+                        (one.view ? "the view and nothing else" : "none of the three values"));
+    }
+
+    //   The build count everything below is read as a difference against: one, because the first move in the scope
+    //   built the world once, and the calls after the scope close are read against the same number.
+    long long builds_after_the_first = 0;
+    {
+        mmdm::operators::OperatorDoor::Scope the_script;
+
+        //   A new project stands with its end on its start frame, so frame 10 is outside its timeline and the call is
+        //   refused by name. That refusal is why this probe opens a session whose end it names, and it is read here so
+        //   the step is the product's own sentence and not a reason written down in the instrument.
+        probe.ask(host, "new_project");
+        Params a_frame_a_new_project_cannot_reach;
+        a_frame_a_new_project_cannot_reach["frame"] = "10";
+        const OperatorResult past_the_end_of_a_new_project =
+            probe.ask_with(host, "set_frame", a_frame_a_new_project_cannot_reach);
+        std::printf("step=%d world when=a-new-project-at-frame-10 refused=%s says-it-not-in-the-segment=%s\n",
+                    probe.next_step(), yes_no(past_the_end_of_a_new_project.refused),
+                    yes_no(past_the_end_of_a_new_project.refusal.find("is not in [start, end] = [0, 0]") !=
+                           std::string::npos));
+        probe.check(past_the_end_of_a_new_project.refused &&
+                        past_the_end_of_a_new_project.refusal.find("is not in [start, end] = [0, 0]") !=
+                            std::string::npos,
+                    "a new project's timeline ends on its start frame: set_frame(10) is refused by name, so the session"
+                    " this probe moves opens with an end it names");
+
+        //   A session whose end reaches the frames this probe moves to, and one model: the world is what the model's
+        //   rigid bodies make of this frame's pose.
+        Params the_session;
+        the_session["start"] = "0";
+        the_session["end"] = "30";
+        probe.ask_with(host, "open_session", the_session);
+        Params the_character_file;
+        the_character_file["path"] = "assets/fixtures/chain-hang.pmx";
+        probe.ask_with(host, "add_model", the_character_file);
+        probe.check(host.the_session().edit().models() == 1, "the session this probe moves holds the one model it added");
+
+        const std::string before = probe.ask(host, "world_diagnostics").reading.text;
+        const long long builds_before = the_count_cell(probe, before, "world_builds");
+        std::printf("step=%d world when=before-any-move world_builds=%lld steps=%lld substeps=%lld hit=%s\n",
+                    probe.next_step(), builds_before, the_count_cell(probe, before, "steps"),
+                    the_count_cell(probe, before, "substeps"), yes_no(probe.truth_cell(before, "hit")));
+        probe.check(builds_before == 0 && the_count_cell(probe, before, "steps") == 0,
+                    "a session nobody moved holds no world: no build and no step");
+        //   The two refusals reset_physics can answer, read where each of them is the one that fires: the preview gate
+        //   in the export preview (below), and the empty store in the real-time preview, where the call is allowed to
+        //   do the work. The preview is put back where it stood so the rest of this phase is read under the export rule.
+        Params the_real_time;
+        the_real_time["name"] = mmdm::session::kPreviewRealTime;
+        probe.ask_with(host, "set_preview", the_real_time);
+        const OperatorResult refused_reset = probe.ask(host, "reset_physics");
+        std::printf("step=%d world when=reset-without-a-world refused=%s says-there-is-nothing-to-reseed=%s\n",
+                    probe.next_step(), yes_no(refused_reset.refused),
+                    yes_no(refused_reset.refusal.find("nothing to reseed") != std::string::npos));
+        probe.check(refused_reset.refused && refused_reset.refusal.find("nothing to reseed") != std::string::npos,
+                    "in the real-time preview a store that holds no world has nothing to reseed: refused by name");
+        Params the_export;
+        the_export["name"] = mmdm::session::kPreviewExport;
+        probe.ask_with(host, "set_preview", the_export);
+
+        Params the_first_frame;
+        the_first_frame["frame"] = "10";
+        probe.ask_with(host, "set_frame", the_first_frame);
+        const std::string after_the_first = probe.ask(host, "world_diagnostics").reading.text;
+        builds_after_the_first = the_count_cell(probe, after_the_first, "world_builds");
+        const long long steps_after_the_first = the_count_cell(probe, after_the_first, "steps");
+        std::printf("step=%d world when=after-the-first-move world_builds=%lld steps=%lld substeps=%lld hit=%s\n",
+                    probe.next_step(), builds_after_the_first, steps_after_the_first,
+                    the_count_cell(probe, after_the_first, "substeps"), yes_no(probe.truth_cell(after_the_first, "hit")));
+        probe.check(host.the_session().view().cursor() == 10, "set_frame put the cursor on the frame it named");
+        probe.check(builds_after_the_first == builds_before + 1,
+                    "the first move built the world once: world_builds grew by one");
+        probe.check(steps_after_the_first > 0 && the_count_cell(probe, after_the_first, "substeps") > 0,
+                    "the world walked that segment and took substeps under it");
+
+        //   The reset the old front end allowed only in the real-time preview: this session is in the export preview,
+        //   where every read that needs the world replays it from the start frame, so there is no history to reseed.
+        const OperatorResult refused_in_export = probe.ask(host, "reset_physics");
+        std::printf("step=%d world when=reset-in-the-export-preview refused=%s names-the-preview=%s names-the-other=%s\n",
+                    probe.next_step(), yes_no(refused_in_export.refused),
+                    yes_no(refused_in_export.refusal.find("'export'") != std::string::npos),
+                    yes_no(refused_in_export.refusal.find("'real-time'") != std::string::npos));
+        probe.check(refused_in_export.refused &&
+                        refused_in_export.refusal.find("'export'") != std::string::npos &&
+                        refused_in_export.refusal.find("'real-time'") != std::string::npos,
+                    "in the export preview reset_physics is refused by name, and the refusal names both previews");
+
+        //   A frame behind the world: the snapshot ring puts the world back on the newest one before it and the frames
+        //   in between are walked again, this one included.
+        Params a_frame_behind;
+        a_frame_behind["frame"] = "5";
+        probe.ask_with(host, "set_frame", a_frame_behind);
+        const std::string after_the_rewind = probe.ask(host, "world_diagnostics").reading.text;
+        std::printf("step=%d world when=a-frame-behind snapshot_restores=%lld replayed_frames=%lld substeps=%lld"
+                    " world_builds=%lld cursor=%d\n",
+                    probe.next_step(), the_count_cell(probe, after_the_rewind, "snapshot_restores"),
+                    the_count_cell(probe, after_the_rewind, "replayed_frames"),
+                    the_count_cell(probe, after_the_rewind, "substeps"),
+                    the_count_cell(probe, after_the_rewind, "world_builds"), host.the_session().view().cursor());
+        probe.check(the_count_cell(probe, after_the_rewind, "snapshot_restores") == 1,
+                    "a frame behind the world was reached from a snapshot: the ring put it back once");
+        probe.check(the_count_cell(probe, after_the_rewind, "replayed_frames") == 5,
+                    "the frames between that snapshot and the target were walked again, the target included");
+        probe.check(the_count_cell(probe, after_the_rewind, "world_builds") == builds_after_the_first,
+                    "the snapshot answered the rewind: the world was not built again");
+        probe.check(host.the_session().view().cursor() == 5, "the rewind put the cursor on the frame it named");
+
+        //   The counter-proof, forged from outside: a frame the timeline does not reach is refused by name and the
+        //   cursor stays where it stood.
+        Params a_frame_past_the_end;
+        a_frame_past_the_end["frame"] = "9999";
+        const OperatorResult refused = probe.ask_with(host, "set_frame", a_frame_past_the_end);
+        probe.check(refused.refused && host.the_session().view().cursor() == 5,
+                    "a frame past the timeline's end is refused by name and moves no cursor");
+        std::printf("step=%d world when=refused-a-frame-past-the-end refused=%s says-it-is-not-in-the-segment=%s\n",
+                    probe.next_step(), yes_no(refused.refused),
+                    yes_no(refused.refusal.find("is not in [start, end]") != std::string::npos));
+    }
+
+    //   A cap does not take the world away. These calls stand outside the scope above, so each one settles the store at
+    //   its own close: with the cap at one byte everything the table names is dropped, and the world's row stands where
+    //   it stood, counted as dropped no time at all. It is read while the export rule holds, because that is the rule
+    //   that keeps a snapshot ring for the world to hold bytes in.
+    const OperatorResult the_account_before_the_cap = probe.ask(host, "derived_store");
+    const long long the_world_bytes = the_count_cell(probe, the_account_before_the_cap.reading.text, "world");
+    Params a_tiny_cap;
+    a_tiny_cap["bytes"] = "1";
+    probe.ask_with(host, "derived_store_budget", a_tiny_cap);
+    const std::string the_settled_account = probe.ask(host, "derived_store").reading.text;
+    std::printf("step=%d world when=a-cap-of-one-byte world=%lld world_before=%lld dropped_world=%lld"
+                " dropped_row_model=%lld held_bytes=%s budget_bytes=%s\n",
+                probe.next_step(), the_count_cell(probe, the_settled_account, "world"), the_world_bytes,
+                the_dropped_cell(probe, the_settled_account, "world"),
+                the_dropped_cell(probe, the_settled_account, "row_model"),
+                probe.number_cell(the_settled_account, "held_bytes").c_str(),
+                probe.number_cell(the_settled_account, "budget_bytes").c_str());
+    probe.check(the_world_bytes > 0, "the store's account carries a world row, and this world holds bytes");
+    probe.check(the_count_cell(probe, the_settled_account, "world") == the_world_bytes,
+                "a cap of one byte drops nothing of the world: its row stands where it stood");
+    probe.check(the_dropped_cell(probe, the_settled_account, "world") == 0,
+                "the world is counted as dropped no time at all: it is not in the table a cap walks");
+    probe.check(the_dropped_cell(probe, the_settled_account, "row_model") > 0,
+                "the same settle did drop the cells that table names");
+    Params the_default_cap;
+    the_default_cap["bytes"] = std::to_string(mmdm::operators::kDefaultDerivedBudgetBytes);
+    probe.ask_with(host, "derived_store_budget", the_default_cap);
+
+    //   The same store under the real-time preview: that rule keeps its own history, so the reset is the one the old
+    //   front end allowed, and the next move builds the world again.
+    Params the_real_time_preview;
+    the_real_time_preview["name"] = mmdm::session::kPreviewRealTime;
+    probe.ask_with(host, "set_preview", the_real_time_preview);
+    probe.check(host.the_session().view().preview() == mmdm::session::kPreviewRealTime,
+                "set_preview put the view's preview cell on the real-time one");
+    const OperatorResult the_reset = probe.ask(host, "reset_physics");
+    std::printf("step=%d world when=reset-in-the-real-time-preview ok=%s refused=%s\n", probe.next_step(),
+                yes_no(the_reset.ok), yes_no(the_reset.refused));
+    probe.check(the_reset.ok && !the_reset.refused, "in the real-time preview reset_physics throws the world away");
+    const std::string after_the_reset = probe.ask(host, "world_diagnostics").reading.text;
+    std::printf("step=%d world when=after-the-reset world_builds=%lld steps=%lld substeps=%lld\n",
+                probe.next_step(), the_count_cell(probe, after_the_reset, "world_builds"),
+                the_count_cell(probe, after_the_reset, "steps"),
+                the_count_cell(probe, after_the_reset, "substeps"));
+    probe.check(the_count_cell(probe, after_the_reset, "world_builds") == builds_after_the_first,
+                "the store holds no world after the reset, and the build count it dropped is the same number");
+    probe.check(the_count_cell(probe, after_the_reset, "substeps") == 0,
+                "the account of the world that was dropped went with it: no substep of that world stands");
+
+    Params the_next_frame;
+    the_next_frame["frame"] = "11";
+    probe.ask_with(host, "set_frame", the_next_frame);
+    const std::string after_the_rebuild = probe.ask(host, "world_diagnostics").reading.text;
+    const long long builds_after_the_rebuild = the_count_cell(probe, after_the_rebuild, "world_builds");
+    std::printf("step=%d world when=after-the-second-move world_builds=%lld steps=%lld substeps=%lld hit=%s\n",
+                probe.next_step(), builds_after_the_rebuild, the_count_cell(probe, after_the_rebuild, "steps"),
+                the_count_cell(probe, after_the_rebuild, "substeps"),
+                yes_no(probe.truth_cell(after_the_rebuild, "hit")));
+    probe.check(host.the_session().view().cursor() == 11, "set_frame put the cursor on the frame it named");
+    probe.check(builds_after_the_rebuild == builds_after_the_first + 1,
+                "the move after the reset built the world again: world_builds grew by one more");
+    probe.check(the_count_cell(probe, after_the_rebuild, "substeps") > 0,
+                "the rebuilt world walked the frame it was built on");
+
+    probe.ask_with(host, "set_frame", the_next_frame);
+    const std::string the_same_frame = probe.ask(host, "world_diagnostics").reading.text;
+    std::printf("step=%d world when=the-same-frame-again world_builds=%lld steps=%lld substeps=%lld hit=%s\n",
+                probe.next_step(), the_count_cell(probe, the_same_frame, "world_builds"),
+                the_count_cell(probe, the_same_frame, "steps"),
+                the_count_cell(probe, the_same_frame, "substeps"), yes_no(probe.truth_cell(the_same_frame, "hit")));
+    probe.check(probe.truth_cell(the_same_frame, "hit"),
+                "a frame the world already stands on is a hit: it takes no substep");
+    probe.check(the_count_cell(probe, the_same_frame, "substeps") == 0, "a hit takes no substep at all");
+    probe.check(the_count_cell(probe, the_same_frame, "world_builds") == builds_after_the_rebuild,
+                "a hit builds nothing");
+
+    Params one_frame_on;
+    one_frame_on["frames"] = "1";
+    probe.ask_with(host, "step_frame", one_frame_on);
+    const std::string after_the_step = probe.ask(host, "world_diagnostics").reading.text;
+    std::printf("step=%d world when=after-one-step cursor=%d world_builds=%lld steps=%lld substeps=%lld\n",
+                probe.next_step(), host.the_session().view().cursor(),
+                the_count_cell(probe, after_the_step, "world_builds"),
+                the_count_cell(probe, after_the_step, "steps"),
+                the_count_cell(probe, after_the_step, "substeps"));
+    probe.check(host.the_session().view().cursor() == 12, "step_frame moved the cursor one frame on");
+    probe.check(the_count_cell(probe, after_the_step, "world_builds") == builds_after_the_rebuild,
+                "one frame on needs no second build");
+    probe.check(the_count_cell(probe, after_the_step, "substeps") > 0,
+                "one frame on is one frame of the world, so its account took substeps");
+
+    probe.say_done("world");
+}
+
+//   The view writes probe: the ten calls whose answer carries the view and nothing else, on a host of its own. The
+//   session it makes carries one model and one camera key, because a bone selection and a key selection need a value
+//   that holds them; that value is built here and nothing else about it moves. Every call of the ten moves the view's
+//   identity and leaves the edit data and the history a byte as they stood, and the two refusals leave the view as it
+//   stood.
+void probe_the_view_writes(Probe &probe) {
+    mmdm::CameraKeyframe the_camera_key;
+    the_camera_key.frame = 5;
+    the_camera_key.look_at = mmdm::Vec3{0.0f, 10.0f, 0.0f};
+    the_camera_key.distance = -45.0f;
+    the_camera_key.fov = 30;
+    const std::vector<mmdm::CameraKeyframe> the_camera_keys{the_camera_key};
+    const EditData the_value(
+        mmdm::PersistentVector<mmdm::ModelValue>(), mmdm::PersistentVector<int>(),
+        mmdm::CameraTrackValue("instrument",
+                               mmdm::PersistentVector<mmdm::CameraKeyframe>::from_a_sequence(the_camera_keys)),
+        mmdm::ProjectValue());
+    //   The view this probe starts on is attached and its document is empty: attached, so that the one attach_view
+    //   call it makes is the direction that also seats the editor camera, and empty, so that every cell the ten write
+    //   is written by one of them and not by the value this run built.
+    const View the_standing_view(-1, mmdm::session::Selection(), mmdm::GestureOverride(), mmdm::session::kPreviewExport,
+                                 true, mmdm::EditorCamera());
+    mmdm::host::SessionHost host{Session(the_value, the_standing_view, EditStack())};
+    probe.say_a_new_host("view-writes", host.the_session());
+
+    for (const char *name : {"attach_view", "discard_candidate_pose", "move_view", "play_pause", "select_bone",
+                             "select_key", "select_model", "select_row", "set_preview", "switch_panel"}) {
+        const mmdm::operators::Operator *registered = mmdm::operators::Registry::instance().find(name);
+        const bool there = registered != nullptr;
+        const mmdm::operators::Writes face = there ? registered->declaration.writes : mmdm::operators::Writes{};
+        std::printf("face name=%s document=%s view=%s history=%s\n", name, yes_no(face.document), yes_no(face.view),
+                    yes_no(face.history));
+        probe.check(there && face.view && !face.document && !face.history,
+                    std::string("the face of '") + name +
+                        "' writes the view and nothing else (it is read off the answer's own type)");
+    }
+
+    const auto the_view_wrote = [&probe, &host](const char *name, const Params &params) {
+        const std::string view_before = host.the_session().view().identity().hex();
+        const std::string edit_before = host.the_session().edit().identity().hex();
+        const std::string history_before = host.the_session().history().history_cell_identity().hex();
+        const OperatorResult answer = probe.ask_with(host, name, params);
+        const bool the_view_moved = host.the_session().view().identity().hex() != view_before;
+        const bool the_edit_stood = host.the_session().edit().identity().hex() == edit_before;
+        const bool the_history_stood = host.the_session().history().history_cell_identity().hex() == history_before;
+        std::printf("step=%d view-write name=%s ok=%s view_moved=%s edit_same=%s history_same=%s\n", probe.next_step(),
+                    name, yes_no(answer.ok), yes_no(the_view_moved), yes_no(the_edit_stood), yes_no(the_history_stood));
+        probe.check(answer.ok, std::string("the door ran '") + name + "' and it answered yes");
+        probe.check(the_view_moved, std::string("'") + name + "' wrote the view: its identity moved");
+        probe.check(the_edit_stood, std::string("'") + name + "' left the edit data alone, byte for byte");
+        probe.check(the_history_stood, std::string("'") + name + "' left the history alone, byte for byte");
+    };
+    const auto the_view_was_held = [&probe, &host](const char *name, const Params &params) {
+        const std::string view_before = host.the_session().view().identity().hex();
+        const OperatorResult answer = probe.ask_with(host, name, params);
+        const bool the_view_stood = host.the_session().view().identity().hex() == view_before;
+        std::printf("step=%d view-write name=%s ok=%s refused=%s view_same=%s\n", probe.next_step(), name,
+                    yes_no(answer.ok), yes_no(answer.refused), yes_no(the_view_stood));
+        probe.check(answer.refused, std::string("'") + name + "' was refused by name");
+        probe.check(the_view_stood, std::string("the refusal of '") + name + "' left the view where it stood");
+    };
+
+    Params the_model_file;
+    the_model_file["path"] = "assets/fixtures/arms-without-ik.pmx";
+    const OperatorResult added = probe.ask_with(host, "add_model", the_model_file);
+    const std::string model = mmdm::operators::the_model_identity_cell(host.the_session().edit(), 0);
+    std::printf("step=%d view-writes when=model ok=%s models=%zu identity=%s\n", probe.next_step(), yes_no(added.ok),
+                host.the_session().edit().models(), model.c_str());
+    probe.check(added.ok && host.the_session().edit().models() == 1,
+                "the model whose bones and rows this probe names is in the scene");
+
+    Params the_preview;
+    the_preview["name"] = "real-time";
+    the_view_wrote("set_preview", the_preview);
+
+    Params the_orbit;
+    the_orbit["gesture"] = "orbit";
+    the_orbit["dx"] = "12";
+    the_orbit["dy"] = "-6";
+    the_view_wrote("move_view", the_orbit);
+    probe.check(host.the_session().view().candidate().camera_at() != nullptr,
+                "the attached gesture is held as a candidate framing on the scene camera");
+
+    the_view_wrote("discard_candidate_pose", Params());
+    probe.check(host.the_session().view().candidate().camera_at() == nullptr, "the candidate the orbit held is gone");
+
+    //   The one attach_view call this probe makes goes the other way: attached to detached, which also seats the editor
+    //   camera on the framing the scene camera had.
+    the_view_wrote("attach_view", Params());
+    probe.check(!host.the_session().view().attached() && host.the_session().view().editor_camera().active,
+                "the detach let the view go and seated the editor camera on that framing");
+
+    the_view_wrote("play_pause", Params());
+    probe.check(host.the_session().view().playing(), "the playback cell the call wrote is the one this run reads");
+
+    Params the_bone;
+    the_bone["index"] = "0";
+    the_bone["model"] = model;
+    the_view_wrote("select_bone", the_bone);
+    probe.check(host.the_session().view().selection().main_bone() == 0,
+                "the bone the call named is the main selection");
+
+    Params the_stranger = the_bone;
+    the_stranger["index"] = "9999";
+    the_view_was_held("select_bone", the_stranger);
+
+    Params the_row;
+    the_row["row"] = "bone:1";
+    the_row["mode"] = "replace";
+    the_view_wrote("select_row", the_row);
+    probe.check(host.the_session().view().selection().main_bone() == 1,
+                "the bone row the call named is the main selection");
+
+    the_view_wrote("select_model", Params());
+    probe.check(host.the_session().view().selection().empty(),
+                "the model row cleared every mark of the selection and kept the model");
+
+    Params the_key;
+    the_key["row"] = "camera:0";
+    the_key["frame"] = "5";
+    the_view_wrote("select_key", the_key);
+    std::printf(
+        "step=%d view-writes when=key cursor=%d selected_key=%s/%d\n", probe.next_step(),
+        static_cast<int>(host.the_session().view().cursor()),
+        host.the_session().view().selection().key.present ? host.the_session().view().selection().key.row.c_str() : "-",
+        static_cast<int>(host.the_session().view().selection().key.frame));
+    probe.check(host.the_session().view().selection().key.present &&
+                    host.the_session().view().selection().key.row == "camera:0" &&
+                    host.the_session().view().selection().key.frame == 5,
+                "the key the row holds at that frame is the selected key");
+    probe.check(host.the_session().view().cursor() == 5, "the cursor stands on the frame that key stands on");
+
+    Params the_panel;
+    the_panel["panel"] = "viewport";
+    the_panel["on"] = "off";
+    const std::string panels_before = mmdm::session::the_view_flags_text(host.the_session().view().panels());
+    the_view_wrote("switch_panel", the_panel);
+    const std::string panels_after = mmdm::session::the_view_flags_text(host.the_session().view().panels());
+    std::printf("step=%d view-writes when=panel-closed before=%s after=%s\n", probe.next_step(), panels_before.c_str(),
+                panels_after.c_str());
+    probe.check(!host.the_session().view().panels().viewport && panels_before != panels_after,
+                "switch_panel off hid the viewport panel and the cells say so");
+
+    the_panel["on"] = "on";
+    const std::string panels_reopened_from = mmdm::session::the_view_flags_text(host.the_session().view().panels());
+    the_view_wrote("switch_panel", the_panel);
+    const std::string panels_reopened_to = mmdm::session::the_view_flags_text(host.the_session().view().panels());
+    std::printf("step=%d view-writes when=panel-opened before=%s after=%s\n", probe.next_step(),
+                panels_reopened_from.c_str(), panels_reopened_to.c_str());
+    probe.check(host.the_session().view().panels().viewport, "switch_panel on showed the viewport panel again");
+
+    Params no_such_panel;
+    no_such_panel["panel"] = "no-such-panel";
+    no_such_panel["on"] = "on";
+    the_view_was_held("switch_panel", no_such_panel);
+
+    probe.say_done("view-writes");
+}
+
 //   The first name a refusal's own list spells: the two by-name refusals below hand the probe the bone and the morph
 //   this model carries, so the probe names a bone and a morph without carrying a copy of the fixture's own names.
 std::string the_first_name_listed(const std::string &text, const char *counted) {
@@ -1029,9 +1444,9 @@ std::string the_first_name_listed(const std::string &text, const char *counted) 
     return to == std::string::npos ? std::string() : text.substr(from, to - from);
 }
 
-//   The two view cells this probe writes for itself: which model the selection stands on, and which key the view has
-//   selected. A call that writes the edit data leaves the view alone, so these two are the probe's own (the same shape
-//   as the cursor writer above).
+//   The one view cell this probe writes for itself: which model the selection stands on. The model's identity is only
+//   known after add_model has landed, so the probe stands the selection on it with its own write, the same way it writes
+//   the cursor; the key it deletes below is selected with the product's own select_key.
 AnswerWith<View> the_selection_stands_on_the_first_model(const Params &, const EditData &edit, const View &view,
                                                          const EditStack &) {
     AnswerWith<View> answer;
@@ -1041,16 +1456,6 @@ AnswerWith<View> the_selection_stands_on_the_first_model(const Params &, const E
     const int identity = edit.model_at(0)->model_identity();
     const mmdm::session::Selection selection =
         mmdm::session::the_selection_on_the_model(view.selection(), identity);
-    answer.view() = mmdm::session::write_the_selection(view, selection);
-    return answer;
-}
-
-AnswerWith<View> the_key_is_selected(const Params &params, const EditData &, const View &view, const EditStack &) {
-    mmdm::session::Selection selection = view.selection();
-    selection.key.present = true;
-    selection.key.row = mmdm::operators::param_text(params, "row");
-    selection.key.frame = static_cast<mmdm::FrameIndex>(std::stoi(mmdm::operators::param_text(params, "frame")));
-    AnswerWith<View> answer;
     answer.view() = mmdm::session::write_the_selection(view, selection);
     return answer;
 }
@@ -1154,11 +1559,6 @@ void probe_the_edit_writes(Probe &probe) {
         the_key["rotation"] = "0,0,0,1";
         the_write_moves_the_value("motion_set_key", the_key);
 
-        Params the_pose;
-        the_pose["bone"] = bone;
-        the_pose["frame"] = "11";
-        the_write_moves_the_value("keypose", the_pose);
-
         Params the_curve;
         the_curve["bone"] = bone;
         the_curve["frame"] = "10";
@@ -1171,6 +1571,14 @@ void probe_the_edit_writes(Probe &probe) {
         the_controller["frame"] = "12";
         the_controller["position"] = "4,5,6";
         the_write_moves_the_value("set_controller_value", the_controller);
+
+        //   The pose this frame stands on is pinned BETWEEN the two keys around it: frame 10 carries (1,2,3) and frame
+        //   12 carries (4,5,6), so the numbers the answer names below can only come from this motion's own sampling at
+        //   frame 11 and from nowhere else - a copy of a neighbour would be one of those two, and neither is (2.5,...).
+        Params the_pose;
+        the_pose["bone"] = bone;
+        the_pose["frame"] = "11";
+        the_write_moves_the_value("keypose", the_pose);
 
         Params the_camera_key;
         the_camera_key["frame"] = "30";
@@ -1227,11 +1635,12 @@ void probe_the_edit_writes(Probe &probe) {
         the_bone_record["frame"] = "10";
         the_write_moves_the_value("motion_restore_record", the_bone_record);
 
-        //   The morph key is deleted the way the window deletes it: the key the view has selected.
+        //   The morph key is deleted the way the window deletes it: the key the view has selected, selected here with
+        //   the product's own select_key.
         Params the_selection;
         the_selection["row"] = mmdm::session::RowIdentity{mmdm::session::RowKind::Morph, 0, std::string(), 0}.text();
         the_selection["frame"] = "20";
-        probe.ask_with(host, "instrument_select_a_key", the_selection);
+        probe.ask_with(host, "select_key", the_selection);
         the_write_moves_the_value("delete_key", Params());
 
         Params the_morph_record;
@@ -1258,6 +1667,8 @@ int main() {
     mmdm::operators::register_the_loaders_family();
     mmdm::operators::register_the_scene_family();
     mmdm::operators::register_the_edit_writes_family();
+    mmdm::operators::register_the_frame_family();
+    mmdm::operators::register_the_view_writes();
     {
         std::string names;
         for (const std::string &one : mmdm::operators::Registry::instance().names())
@@ -1288,21 +1699,9 @@ int main() {
         stand_on_the_model.set_the_implementation(the_selection_stands_on_the_first_model);
         stand_on_the_model.summary = "the instrument's own write of the view: the selection stands on the first model";
         mmdm::operators::add_operator(stand_on_the_model);
-
-        mmdm::operators::Operator select_a_key{"instrument_select_a_key",
-                                               mmdm::operators::OperatorVisibility::Internal};
-        select_a_key.set_the_implementation(the_key_is_selected);
-        select_a_key.summary = "the instrument's own write of the view: the key this row and frame name is the selected"
-                               " key";
-        select_a_key.params = {
-            mmdm::operators::OperatorParam{"row", true, "the row identity of the key this probe selects", "",
-                                           mmdm::operators::ParamType::Text, false},
-            mmdm::operators::OperatorParam{"frame", true, "the frame of the key this probe selects", "",
-                                           mmdm::operators::ParamType::Integer, false}};
-        mmdm::operators::add_operator(select_a_key);
     }
 
-    std::array<Probe, 10> probes;
+    std::array<Probe, 12> probes;
     probe_the_state(probes[0]);
     probe_the_rows(probes[1]);
     probe_the_rig(probes[2]);
@@ -1312,7 +1711,9 @@ int main() {
     probe_the_loaders(probes[6]);
     probe_the_writes(probes[7]);
     probe_the_scene(probes[8]);
-    probe_the_edit_writes(probes[9]);
+    probe_the_view_writes(probes[9]);
+    probe_the_world(probes[10]);
+    probe_the_edit_writes(probes[11]);
 
     int steps = 0;
     int failures = 0;

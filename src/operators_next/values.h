@@ -24,6 +24,9 @@ FrameIndex the_live_end_of(const EditData &edit);
 std::size_t the_camera_keys(const EditData &edit);
 FrameIndex the_camera_track_end(const EditData &edit);
 int the_display_frame(const EditData &edit, const session::View &view);
+//   The frame this session stands on: the cursor pulled into the timeline's own range, or the start frame when there is
+//   no frame to stand on at all.
+FrameIndex the_frame_this_session_stands_on(const EditData &edit, const session::View &view);
 std::size_t the_index_of_the_model(const EditData &edit, int identity);
 std::string the_model_identity_cell(const EditData &edit, std::size_t index);
 std::string the_model_reference(const EditData &edit, std::size_t index);
