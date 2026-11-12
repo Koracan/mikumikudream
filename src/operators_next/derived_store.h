@@ -83,7 +83,7 @@ struct DerivedStore {
     //   The parsed assets are the asset cache's own account (session::asset_bytes), not this one's.
     long long held_bytes() const;
     //   Settle the store to its budget: while it holds more than budget_bytes, drop whole cells, the cheapest to
-    //   rebuild first. The state snapshot and the parsed assets stay: the first is what the next call asks for, the
+    //   rebuild first. The state snapshot and the parsed assets stay: the first is what a later call asks for, the
     //   second has no door of its own to be dropped through.
     void settle();
 
