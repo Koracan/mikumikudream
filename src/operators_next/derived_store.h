@@ -244,11 +244,11 @@ struct DerivedStore {
     };
     //   The store's own account: one row per cell in the order a cap drops them, and the sum of the rows. Parsing this
     //   fills nothing and drops nothing.
-    struct TheAccount {
+    struct Account {
         std::array<CellAccount, kDerivedCellCount> cells;
         long long total() const;
     };
-    TheAccount the_account() const;
+    Account the_account() const;
     //   The bytes the cells hold: the account's own sum, so a cell is counted in one place only.
     long long held_bytes() const { return the_account().total(); }
 
@@ -279,11 +279,11 @@ inline long long DerivedStore::StateSnapshot::bytes() const {
     if (!holds)
         return 0;
     long long bytes = 0;
-    for (const std::string *text : {&value.model_path, &value.motion_path, &value.model_name, &value.model_identity,
-                                    &value.model_reference, &value.edit_identity, &value.history_cell_identity,
-                                    &value.selected_bone_name, &value.selected_morph, &value.selected_controller,
-                                    &value.project_path, &value.profile, &value.profile_origin, &value.pose_sha256,
-                                    &value.preview, &value.render_device})
+    for (const std::string *text :
+         {&value.model_path, &value.motion_path, &value.model_name, &value.model_identity, &value.model_reference,
+          &value.edit_identity, &value.history_cell_identity, &value.selected_bone_name, &value.selected_morph,
+          &value.selected_controller, &value.project_path, &value.profile, &value.profile_origin, &value.pose_sha256,
+          &value.preview, &value.render_device})
         bytes += static_cast<long long>(text->size());
     bytes += the_bytes_of_the_texts(value.model_order) + the_bytes_of_the_texts(value.selected_bones) +
              the_bytes_of_the_texts(value.selected_morphs) + the_bytes_of_the_texts(value.gesture_bones) +
@@ -311,9 +311,9 @@ inline long long DerivedStore::RowModelSlot::bytes() const {
         return 0;
     long long bytes = static_cast<long long>(assets.size()) + the_bytes_of_the_texts(rows.roots);
     for (const session::Row &row : rows.rows)
-        bytes += static_cast<long long>(sizeof(session::Row) + row.name.size() + row.kind_text.size() +
-                                        row.parent.size() + row.identity.tag.size() +
-                                        row.key_frames.size() * sizeof(FrameIndex));
+        bytes +=
+            static_cast<long long>(sizeof(session::Row) + row.name.size() + row.kind_text.size() + row.parent.size() +
+                                   row.identity.tag.size() + row.key_frames.size() * sizeof(FrameIndex));
     return bytes;
 }
 
@@ -442,14 +442,14 @@ inline bool DerivedStore::let_a_derived_graph_go() {
     return true;
 }
 
-inline long long DerivedStore::TheAccount::total() const {
+inline long long DerivedStore::Account::total() const {
     long long bytes = 0;
     for (const CellAccount &cell : cells)
         bytes += cell.bytes;
     return bytes;
 }
 
-inline DerivedStore::TheAccount DerivedStore::the_account() const {
+inline DerivedStore::Account DerivedStore::the_account() const {
     return {{CellAccount{"profile", profile.bytes(), dropped.profile},
              CellAccount{"timeline_end", timeline_end.bytes(), dropped.timeline_end},
              CellAccount{"parsed_graphs", the_bytes_of_the_parsed_graphs(), dropped.parsed_graphs},
@@ -457,12 +457,10 @@ inline DerivedStore::TheAccount DerivedStore::the_account() const {
              CellAccount{"row_model", row_model.bytes(), dropped.row_model},
              CellAccount{"frames", the_bytes_of_the_frames(), dropped.frames},
              CellAccount{"product_evidence", the_bytes_of_the_product_evidence(), dropped.product_evidence},
-             CellAccount{"rig", rig.bytes(), dropped.rig},
-             CellAccount{"state", state.bytes(), 0}}};
+             CellAccount{"rig", rig.bytes(), dropped.rig}, CellAccount{"state", state.bytes(), 0}}};
 }
 
-inline const std::array<DerivedStore::ADroppedCell, kDroppableCellCount> &
-DerivedStore::the_order_a_cap_drops_them() {
+inline const std::array<DerivedStore::ADroppedCell, kDroppableCellCount> &DerivedStore::the_order_a_cap_drops_them() {
     static const std::array<ADroppedCell, kDroppableCellCount> table = {{
         {[](DerivedStore &store) { return store.profile.let_it_go(); }, &DroppedCells::profile},
         {[](DerivedStore &store) { return store.timeline_end.let_it_go(); }, &DroppedCells::timeline_end},
