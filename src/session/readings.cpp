@@ -122,9 +122,10 @@ AppState the_state(const AppSession &session) {
         state.undo_cursor = live.undo_cursor();
         state.edit_identity = live.edit_identity().hex();
         state.history_cell_identity = live.undo_stack().history_cell_identity().hex();
-        state.profile = meta.profile;
-        state.profile_origin = meta.profile_origin;
-        state.substeps = meta.substeps;
+        state.profile = edit.project().session().profile;
+        state.substeps = edit.project().session().substeps;
+        state.profile_origin =
+            meta.physics_advanced ? live.the_resolved_profile().origin_name() : std::string("null-stepper");
         state.step_seconds = meta.step_seconds;
         state.gravity = edit.project().gravity();
         state.physics = meta.physics_advanced;

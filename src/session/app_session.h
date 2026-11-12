@@ -494,8 +494,8 @@ class AppSession {
                                         const std::string &action = std::string());
     //   视角附着这一格（会话持有、算子可读写、不进撤销栈、不进工程文件）：View 菜单与状态读数读它。
     bool view_attached() const;
-    void set_profile(const std::string &name);
-    const std::string &profile_choice() const { return profile_choice_; }
+    //   The one profile door: the name lands in the document's own cell and the stepper and the evaluator with it.
+    bool set_profile(const std::string &name, std::string *problem);
     const std::string &preview_cell() const { return timeline_session().view().preview(); }
     const std::string &render_device_cell() const { return the_render_device(); }
     //   借条上那两格（现场与前台词）由调用者这一次说：一次调用一张借条，借条本身不重建。
@@ -742,8 +742,6 @@ class AppSession {
     AppVerdict &the_verdict_;
     std::unique_ptr<SessionBorrow> borrow_;
     std::unique_ptr<ProjectLayer> the_project_;
-    std::string profile_choice_;
-    std::string physics_profile_;
     //   设备那一格是问出来的（见 the_render_device），所以读它的人可能是 const 的那几位。
     mutable std::string render_device_;
     mutable bool the_device_was_asked_ = false;

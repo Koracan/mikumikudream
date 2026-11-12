@@ -3,6 +3,7 @@
 #include "core/camera.h"
 #include "core/edit_delta.h"
 #include "core/merkle.h"
+#include "core/physics_profile.h"
 #include "core/physics_stepper.h"
 #include "eval/ik_constraint_graph.h"
 #include "physics/physics_bone_set.h"
@@ -169,6 +170,13 @@ struct DerivedStore {
     mutable WorldResource world;
     //   世界那一笔账与这一次查询的诊断读数。
     mutable WorldLedger world_ledger;
+    //   解析出来的档位：键是文档叶那串名字。它是派生量 —— 一份名字解析出一份物理输入，换一个名字它就不是答案。
+    struct ProfileSlot {
+        std::string name;
+        PhysicsProfile profile;
+        bool holds = false;
+    };
+    mutable ProfileSlot profile;
     //   物理骨集按"约束图叶加物理叶"的哈希备忘：读的时候算，写门不付这笔账。
     mutable std::vector<std::pair<Identity, PhysicsBoneSet>> physical_bone_sets;
 

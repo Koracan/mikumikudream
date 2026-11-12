@@ -255,9 +255,7 @@ bool GizmoSession::begin_drag(GizmoGesture &gesture, const GizmoDragSpec &spec, 
         return false;
     }
     if (!result->skipped.empty())
-        note(gesture_scope_note_text(the_gesture_rotates, result->skipped.size(), result->skipped_why,
-                                     gesture.drag_bones.size()));
-    gesture.drag_start = gesture.drag_bones[gesture.drag_main].key_space;
+        gesture.drag_start = gesture.drag_bones[gesture.drag_main].key_space;
     gesture.candidate_seed_bone = selected;
     gesture.candidate_seed_pose_sha256 =
         pose_digest_at(the_frame_of(gesture), selected, &gesture.candidate_seed_bone_world);
@@ -281,13 +279,6 @@ bool GizmoSession::begin_drag(GizmoGesture &gesture, const GizmoDragSpec &spec, 
     result->moved_bones = gesture.drag_bones.size();
     result->axis_name =
         length(gesture.drag_request.turn_around) > 0.0f ? "fixed" : gizmo_handle_name(gesture.drag_request.handle);
-    note("[INFO] gizmo: drag start bone #" + std::to_string(selected) + " '" + result->bone_name + "' handle=" +
-         gizmo_handle_name(gesture.drag_request.handle) + " space=" + gizmo_space_name(gesture.drag_request.space) +
-         " constraint=" + gizmo_constraint_name(gesture.drag_request.constraint) + " pivot=(" +
-         vec3_values_to_text(gesture.drag_request.pivot) + ") initial transform translate=(" +
-         vec3_values_to_text(gesture.drag_start.translate) + ") rotate=(" + float_text(gesture.drag_start.rotate.x) +
-         ", " + float_text(gesture.drag_start.rotate.y) + ", " + float_text(gesture.drag_start.rotate.z) + ", " +
-         float_text(gesture.drag_start.rotate.w) + ")");
     return true;
 }
 
@@ -414,19 +405,6 @@ GizmoHandleHit GizmoSession::hit_test(GizmoGesture &gesture, float px, float py,
                                           static_cast<std::size_t>(selected) < model.asset->skeleton.bones.size()
                                       ? model.asset->skeleton.bones[static_cast<std::size_t>(selected)].name
                                       : std::string();
-    note("[INFO] gizmo hit: mode=" + std::string(gizmo_handle_mode_name(mode)) + " pixels (" + float_text(px) + ", " +
-         float_text(py) + ") bone #" + std::to_string(selected) + " '" + bone_name +
-         "' pivot=" + vec3_values_to_text(request.pivot) + " -> " +
-         (hit.hit ? ("grabbed " + hit.handle_name + " (distance " + float_text(hit.distance) + " pixels, tolerance " +
-                     float_text(hit.tolerance_pixels) + ")")
-                  : ("grabbed NO handle at all (the nearest " +
-                     (hit.winner_index >= 0 ? (hit.candidates[static_cast<std::size_t>(hit.winner_index)].name +
-                                               " is at distance " + float_text(hit.distance) + " pixels > tolerance " +
-                                               float_text(hit.tolerance_pixels) + " pixels")
-                                            : std::string("- there was no candidate")) +
-                     ")")) +
-         "; candidates " + std::to_string(hit.candidates.size()) + " bones (" + std::to_string(hit.degenerate_count) +
-         " degenerate retirements)");
     return hit;
 }
 
@@ -574,7 +552,6 @@ GizmoOpResult GizmoSession::cancel_drag(GizmoGesture &gesture) {
     //   取消丢掉候选姿态（拖拽还在也好、松手之后还握着也好）：画面回到编辑数据的那一份。
     timeline().clear_gesture_override();
     result.ok = true;
-    note("[INFO] gizmo: the candidate pose was dropped - nothing was written, the pose is the one the keys put there");
     //   这一拍再装配一次：判据读的就是这一份"丢掉之后"的画面（它该与拖之前那一份逐字节相同）。
     fill_range_after_edit(gesture, result);
     return result;
@@ -665,11 +642,6 @@ GizmoOpResult GizmoSession::move(GizmoGesture &gesture, float px, float py, View
         result.error = beat_problem;
         return result;
     }
-    note("[INFO] gizmo: drag frame pixel(" + float_text(px) + ", " + float_text(py) + ") axis=" + outcome.axis_name +
-         " amount=" + float_text(outcome.amount) + (outcome.snapped ? " (snapped)" : "") +
-         " -> transform_sha256=" + result.transform_sha256 +
-         " (the candidate pose is held as the gesture override and this frame was evaluated with it: no key, no"
-         " undo entry, no digest, no replay)");
     return result;
 }
 
@@ -722,7 +694,6 @@ bool GizmoSession::the_pose_is_physics_driven(int bone) const {
 void GizmoSession::refuse_the_write(GizmoOpResult &result, const std::string &why) {
     result.ok = false;
     result.error = "[FAIL] " + why;
-    note("[WARN] gizmo: " + why);
 }
 
 GizmoOpResult GizmoSession::release(GizmoGesture &gesture, ViewportSite site) {
@@ -768,9 +739,6 @@ GizmoOpResult GizmoSession::release(GizmoGesture &gesture, ViewportSite site) {
                                                          std::to_string(result.bone) + " '" + result.bone_name + "'");
     if (gesture.drags_the_camera)
         result.moved_camera = true;
-    note("[INFO] gizmo: drag end " + what + " transform_sha256=" + result.transform_sha256 +
-         "; nothing was written: the candidate framing is held (Return writes what the drag holds into a key, Esc"
-         " drops it)");
     //   松手是这条手势的收尾：这一帧照旧装配一次（拖动帧那几拍留下的是只跑了物理的那一份结果，它不带
     //   蒙皮顶点，而拾取读的就是它）；不写键，所以不重算区间。
     fill_range_after_edit(gesture, result);
@@ -797,9 +765,6 @@ GizmoOpResult GizmoSession::run_scrub_op(GizmoGesture &gesture, const GizmoOp &o
     result.pose_after_sha256 = sample.frames.pose_sha256;
     result.timeline_end = static_cast<int>(timeline().timeline_end());
     result.ok = true;
-    note("[INFO] gizmo: scrubbed to frame " + std::to_string(op.edit_frame) + ", pose_sha256=" +
-         result.pose_after_sha256 + " (motion end frame " + std::to_string(timeline().motion_end(model_index())) +
-         ", timeline end frame " + std::to_string(timeline().timeline_end()) + ")");
     return result;
 }
 
@@ -817,12 +782,7 @@ GizmoOpResult GizmoSession::run_undo_op(GizmoGesture &gesture, const GizmoOp &op
     }
     result.frame = target_frame;
     std::string error;
-    if (!evaluate_at(gesture, target_frame, &error)) {
-        note(
-            "[INFO] gizmo: " + std::string(redo ? "redo" : "undo") + " cannot be read before undoing: frame " +
-            std::to_string(target_frame) + " (" + error +
-            ") - the pose copy from before the undo is left empty (that is exactly what this step repairs), it is read after the undo");
-    } else {
+    if (evaluate_at(gesture, target_frame, &error)) {
         const ModelAsset *held = timeline().asset_of(subject.model);
         if (subject.present && !subject.bone.empty() && held != nullptr) {
             const BoneIndex bone = held->skeleton.find(subject.bone);
@@ -866,14 +826,9 @@ GizmoOpResult GizmoSession::run_undo_op(GizmoGesture &gesture, const GizmoOp &op
     result.graph_problem = outcome.graph_problem;
     result.range_recomputed = outcome.ok;
     result.timeline_end = static_cast<int>(timeline().timeline_end());
-    for (const std::string &line : split(outcome.log, '\n')) {
-        if (!line.empty())
-            note(line);
-    }
     if (!outcome.ok) {
         result.ok = false;
         result.error = outcome.problem;
-        note(std::string("[FAIL] gizmo: ") + (redo ? "redo" : "undo") + " did not happen:" + outcome.problem);
         return result;
     }
 
@@ -883,19 +838,6 @@ GizmoOpResult GizmoSession::run_undo_op(GizmoGesture &gesture, const GizmoOp &op
     }
     result.pose_changed = (!result.pose_before_sha256.empty() && !result.pose_after_sha256.empty() &&
                            result.pose_before_sha256 != result.pose_after_sha256);
-    note(std::string("[INFO] gizmo: ") + (redo ? "redo" : "undo") + " '" + outcome.label + "' (" +
-         std::to_string(outcome.deltas) + " deltas): timeline end frame " +
-         std::to_string(static_cast<int>(timeline().timeline_end())) +
-         " (read from the value: the cache entry and the world say by their own keys whether they answer);"
-         " stack depth " +
-         std::to_string(outcome.depth_before) + " -> " + std::to_string(outcome.depth_after) + ", cursor " +
-         std::to_string(outcome.cursor_before) + " -> " + std::to_string(outcome.cursor_after) + "; visible " +
-         std::to_string(target_frame) + " frames pose " + result.pose_before_sha256 + " -> " +
-         result.pose_after_sha256 + " changed=" + (result.pose_changed ? "true" : "false") + "; the graph half " +
-         (result.graph_sha_before.empty() ? std::string("absent") : result.graph_sha_before) + " -> " +
-         (result.graph_sha_after.empty() ? std::string("absent") : result.graph_sha_after) +
-         " (restored through the operator=" + (result.graph_restored ? "true" : "false") +
-         (result.graph_problem.empty() ? std::string() : (", named:" + result.graph_problem)) + ")");
     result.ok = true;
     const auto finish_upload = [&]() {
         if (!gesture.upload_evidence)
@@ -905,12 +847,8 @@ GizmoOpResult GizmoSession::run_undo_op(GizmoGesture &gesture, const GizmoOp &op
             (result.upload_before.ok && result.upload_after.ok && !result.upload_before.digest.empty() &&
              result.upload_before.digest != result.upload_after.digest);
         if (result.upload_after.attempted && !result.upload_after.ok) {
-            note("[FAIL] gizmo: after the undo the bytes-to-upload cannot be assembled:" + result.upload_after.error);
             return;
         }
-        note("[INFO] gizmo: the uploaded bytes frame=" + std::to_string(result.upload_after.frame) +
-             " sha256=" + result.upload_before.digest + " -> " + result.upload_after.digest +
-             " changed=" + (result.upload_changed ? "true" : "false"));
     };
     finish_upload();
     return result;

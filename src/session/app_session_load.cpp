@@ -40,8 +40,6 @@ namespace session {
 
 AppOutcome AppSession::open_request(const TimelineRequest &request, const std::string &action) {
     AppOutcome outcome = begin("open_request", action);
-    if (!request.profile.empty())
-        profile_choice_ = request.profile;
     TimelineRequest opening = request;
     std::string problem;
     const std::string preview = opening.preview.empty() ? the_run_mode_of_this_host().preview : opening.preview;
@@ -70,8 +68,8 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
     outcome.message = "opened the session from the given parameters: " +
                       (now.from_project ? ("project '" + project_path() + "', ") : std::string("an empty project, ")) +
                       std::to_string(now.instances) + " model instance(s), frames " + std::to_string(now.start_frame) +
-                      ".." + std::to_string(now.end_frame) + " profile '" + profile_choice_ + "'" +
-                      start_frame_hint(now);
+                      ".." + std::to_string(now.end_frame) + " profile '" +
+                      timeline_session().edit().project().session().profile + "'" + start_frame_hint(now);
     return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
@@ -82,7 +80,7 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     request.start_frame = 0;
     request.end_frame = -1;
     request.frame_cache = true;
-    request.profile = profile_choice_;
+    request.profile = timeline_session().edit().project().session().profile;
     request.profile_override = profile_override;
     request.preview = preview;
     request.camera_aspect = kAppSessionAspect;
@@ -160,7 +158,7 @@ bool AppSession::open_an_empty_project(const TimelineRequest &shape, std::string
     request.project_load_path.clear();
     request.empty_project = true;
     request.frame_cache = shape.frame_cache;
-    request.profile = profile_choice_;
+    request.profile = shape.profile.empty() ? timeline_session().edit().project().session().profile : shape.profile;
     auto fresh = std::make_unique<TimelineSession>(derived_);
     if (!fresh->open(request, error))
         return false;

@@ -159,60 +159,11 @@ using namespace mmdm::session::gizmo_session_detail;
 GizmoSession::GizmoSession(TimelineSession &session) : timeline_(session) {}
 GizmoSession::~GizmoSession() = default;
 
-void GizmoSession::note(const std::string &line) { log_.push_back(line); }
-
-void GizmoSession::drain_timeline_log() {
-    const std::vector<std::string> &lines = timeline().log();
-    for (std::size_t i = timeline_log_seen_; i < lines.size(); i++)
-        note(lines[i]);
-    timeline_log_seen_ = lines.size();
-}
-
 void GizmoSession::adopt(const GizmoSessionRequest &request) {
     //   换模型清空手势覆盖：候选姿态属于某一根骨上的那一份姿态，另一份模型里没有它。
     timeline().clear_gesture_override();
     gesture_assembly_ = ViewportAssembly{};
-    log_.clear();
-    timeline_log_seen_ = 0;
     timeline().take_the_view(write_the_selection(timeline().view(), the_selection_cleared(selection())));
-    const SceneCamera first_frame = timeline().camera_at(static_cast<FrameIndex>(request.frame));
-    note("[INFO] gizmo: " + std::to_string(timeline().models()) + " model instance(s), frames " +
-         std::to_string(timeline().meta().start_frame) + ".." + std::to_string(timeline().meta().end_frame) +
-         " (picked at frame " + std::to_string(request.frame) + " frame)");
-    note(
-        "[INFO] gizmo: scene camera source=" + first_frame.source +
-        " from_track=" + (first_frame.from_track ? "true" : "false") + " frame=" + std::to_string(request.frame) +
-        " (the viewport and the pick use the SAME scene camera - with a camera track that frame is sampled, without one it falls back to the default camera;"
-        " the sampling is one single sample_camera() from eval/motion_sampler.h)" +
-        " look_at=" + vec3_values_to_text(first_frame.camera.look_at) +
-        " distance=" + float_text(first_frame.camera.distance) + " fov=" + float_text(first_frame.camera.fov_degrees) +
-        " eye=" + vec3_values_to_text(first_frame.camera.eye));
-    if (!first_frame.from_track) {
-        note(
-            "[WARN] gizmo: the motion has NOT ONE camera key => the pick uses the VMD camera KEY DEFAULTS"
-            " (viewport_default_camera: look_at=(0,10,0) distance=-45 fov=30). This is not a default camera that was read,"
-            " it is no camera that was read - the source and this line both say so (the same accounting as in the viewport work).");
-    }
-    note("[INFO] gizmo: the pixels the pick reads are handed in with each gesture (they are not a cell of this"
-         " session): the dump and the pick use the same camera and the pair the call brought");
-    if (timeline().has_ik_graph(model_index())) {
-        note(
-            "[INFO] gizmo: this session holds a CONSTRAINT GRAPH for model " + std::to_string(model_index()) + ":" +
-            std::to_string(ik_graph_constraints()) + " constraints / " + std::to_string(ik_graph_driven_frames()) +
-            " frame(s) driven by its controllers, text sha256=" + ik_graph_sha256() +
-            " (it is a sibling of Scene, it is not in Scene and not in an edit request; a grab keys the controller and never writes this graph)");
-    } else {
-        note(
-            "[INFO] gizmo: this session has NO constraint graph (--ik-graph was not given) => the graph cell of the summary names " +
-            timeline().edit_graph_slot() +
-            ", while the grab-an-IK-bone-take-over-a-frame gesture does not hold here"
-            " (it says so by name); but the NAMED REFUSAL for this IK being off on this frame is independent of the graph - it is a fact of the model"
-            " (BoneIk + ik_switch_on)");
-    }
-    note(
-        "[INFO] gizmo: one session (the session is normalised): this class BORROWS the caller's TimelineSession (the one and only Scene);"
-        " this class does NOT open a second session (a second one of its own would give every reading here a"
-        " different set of bytes, and the two sides could not be compared at all)");
 }
 
 bool GizmoSession::evaluate_at(GizmoGesture &gesture, int frame, std::string *error) {
@@ -405,7 +356,6 @@ void GizmoSession::refuse_takeover(GizmoOpResult &result, const std::string &why
     result.takeover_problem = why;
     result.ok = false;
     result.error = "[FAIL] " + why;
-    note("[WARN] gizmo: " + why);
 }
 
 std::string GizmoSession::pose_digest_at(int frame, int bone, std::string *bone_world) {
@@ -431,15 +381,8 @@ void GizmoSession::fill_range_after_edit(GizmoGesture &gesture, GizmoOpResult &r
             (result.upload_before.ok && result.upload_after.ok && !result.upload_before.digest.empty() &&
              result.upload_before.digest != result.upload_after.digest);
         if (result.upload_after.attempted && !result.upload_after.ok) {
-            note("[FAIL] gizmo: after the edit the bytes-to-upload cannot be assembled:" + result.upload_after.error);
             return;
         }
-        note("[INFO] gizmo: the uploaded bytes frame=" + std::to_string(result.upload_after.frame) +
-             " sha256=" + result.upload_before.digest + " -> " + result.upload_after.digest +
-             " changed=" + (result.upload_changed ? "true" : "false") +
-             " (instance 0 vertices sha256=" + result.upload_before.instance0_vertex_sha256 + " -> " +
-             result.upload_after.instance0_vertex_sha256 + "; " + std::to_string(result.upload_after.vertex_bytes) +
-             " bytes of vertices + " + std::to_string(result.upload_after.index_bytes) + " bytes of indices)");
     };
     const bool wrote = result.edit.wrote_edit || (result.takeover_attempted && result.takeover.wrote_edit);
     if (!wrote) {
@@ -454,12 +397,6 @@ void GizmoSession::fill_range_after_edit(GizmoGesture &gesture, GizmoOpResult &r
     result.pose_after_sha256 = pose_digest_at(frame, result.bone, &result.bone_world_after);
     result.pose_changed = (!result.pose_before_sha256.empty() && !result.pose_after_sha256.empty() &&
                            result.pose_before_sha256 != result.pose_after_sha256);
-    note("[INFO] gizmo: edit visible frame=" + std::to_string(frame) + " bone #" + std::to_string(result.bone) + " '" +
-         result.bone_name + "' world=(" + result.bone_world_before + ") -> (" + result.bone_world_after +
-         ") pose_sha256=" + result.pose_before_sha256 + " -> " + result.pose_after_sha256 +
-         " pose_changed=" + (result.pose_changed ? "true" : "false") + "; timeline end frame " +
-         std::to_string(static_cast<int>(timeline().timeline_end())) +
-         " (read from the value: no door refreshed anything)");
     finish_upload();
 }
 
@@ -482,8 +419,6 @@ ViewportScene GizmoSession::assemble_upload_scene(GizmoGesture &gesture, int fra
     request.world_start = timeline().the_start_point_of_the_preview();
     //   常驻那一份：索引流与材质段按资产身份共享，顶点流原地覆写（不每一拍新建第二份装配）。
     scene = assemble_viewport_scene(request, timeline(), &gesture_assembly_);
-    for (const std::string &line : scene.log)
-        note(line);
     if (!scene.ok && error != nullptr)
         *error = scene.error;
     return scene;

@@ -10,6 +10,7 @@
 #include "io/nanoem_support.h"
 #include "core/progress.h"
 #include "report/digest.h"
+#include "report/manifest.h"
 #include "session/app_session_internal.h"
 #include "session/model_address.h"
 
@@ -466,15 +467,18 @@ AppOutcome AppSession::do_export_baked_vmd(std::size_t model, const std::string 
     request.output_dir = scratch.string();
     request.start = std::to_string(start_frame);
     request.end = std::to_string(end_frame);
-    if (meta.profile == "none" || meta.profile.empty()) {
+    const ProjectSessionOptions &options = timeline_session().edit().project().session();
+    if (options.profile == "none" || options.profile.empty()) {
         request.physics = mmdm::Switch::Off;
     } else {
+        const PhysicsProfile &profile = timeline_session().the_resolved_profile();
         request.physics = mmdm::Switch::On;
-        request.profile = meta.profile_handover.empty() ? meta.profile : meta.profile_handover;
-        request.profile_sha256 = meta.profile_sha256;
+        request.profile = profile.is_named_file() ? profile.source_path : options.profile;
+        std::string digest_error;
+        request.profile_sha256 = profile_source_sha256(profile, &digest_error);
         const Vec3 &gravity = timeline_session().edit().project().gravity();
         request.gravity = number_text(gravity.x) + "," + number_text(gravity.y) + "," + number_text(gravity.z);
-        request.substeps = std::to_string(meta.substeps);
+        request.substeps = std::to_string(options.substeps);
     }
     std::string params_text;
     const auto note_param = [&params_text](const char *key, const std::string &value) {

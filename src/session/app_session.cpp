@@ -453,8 +453,6 @@ AppSession::RunMode AppSession::the_offscreen_run_mode() {
 }
 
 void AppSession::take_the_run_mode(const RunMode &mode) {
-    profile_choice_ = mode.profile;
-    physics_profile_ = mode.on_profile;
     render_device_ = mode.render_device;
     the_device_was_asked_ = false;
 }
@@ -527,9 +525,8 @@ mmdm::WritingContext &AppSession::borrow_writing_context(const std::string &oper
     return borrow_->borrow(operator_name, site, gesture);
 }
 
-void AppSession::set_profile(const std::string &name) {
-    profile_choice_ = name.empty() ? std::string(kAppSessionProfileDefault) : name;
-    physics_profile_ = profile_choice_ == "none" ? std::string(kAppSessionProfileDefault) : profile_choice_;
+bool AppSession::set_profile(const std::string &name, std::string *problem) {
+    return reload_with_profile(name.empty() ? std::string(kAppSessionProfileDefault) : name, problem);
 }
 
 std::size_t AppSession::the_standing_model_or_none() const {

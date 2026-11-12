@@ -46,9 +46,11 @@ OperatorAnswer state_answer(const AppSession &session, const std::string &surfac
 AppPhysics AppSession::physics() {
     AppPhysics evidence;
     const TimelineRun &meta = timeline_session().meta();
-    evidence.profile = meta.profile;
-    evidence.profile_origin = meta.profile_origin;
-    evidence.substeps = meta.substeps;
+    const std::string &profile = timeline_session().edit().project().session().profile;
+    evidence.profile = profile;
+    evidence.profile_origin =
+        profile == "none" ? std::string("null-stepper") : timeline_session().the_resolved_profile().origin_name();
+    evidence.substeps = timeline_session().edit().project().session().substeps;
     evidence.step_seconds = meta.step_seconds;
     evidence.stepper = meta.physics_advanced;
     const int frame = timeline_session().display_frame();
@@ -220,8 +222,8 @@ bool AppSession::reload_with_profile(const std::string &profile, std::string *er
 AppOutcome AppSession::switch_physics(bool on, const std::string &action) {
     AppOutcome outcome = begin("switch_physics", action);
     const TimelineRun &meta = timeline_session().meta();
-    const std::string from = meta.profile;
-    const std::string target = on ? physics_profile_ : std::string(kAppSessionProfileNone);
+    const std::string from = timeline_session().edit().project().session().profile;
+    const std::string target = on ? std::string(kAppSessionProfileDefault) : std::string(kAppSessionProfileNone);
     if (from == target) {
         outcome.ok = true;
         outcome.status = "ok";
@@ -230,11 +232,8 @@ AppOutcome AppSession::switch_physics(bool on, const std::string &action) {
                           "', so nothing changed (physics=" + std::string(meta.physics_advanced ? "on" : "off") + ")";
         return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
-    const std::string previous_choice = profile_choice_;
-    profile_choice_ = target;
     std::string error;
     if (!reload_with_profile(target, &error)) {
-        profile_choice_ = previous_choice;
         outcome.status = "refused";
         outcome.message = "physics preview: on=" + std::string(on ? "on" : "off") + " asks for the profile '" + target +
                           "', and switching the profile of the session from '" + from +

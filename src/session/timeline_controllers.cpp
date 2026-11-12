@@ -219,15 +219,6 @@ bool TimelineSession::build_controllers_from_model(std::size_t index, bool force
         report->forced = force && differs;
         report->source = kIkGraphOriginController;
     }
-    log_.push_back("[INFO] timeline: controllers were built from the bone names and the hierarchy of '" + asset->name +
-                   "': " + std::to_string(plan.constraints.size()) + " generated constraint(s) over " +
-                   std::to_string(plan.usable) + " chain(s), " + std::to_string(created.size()) +
-                   " controller(s) created, " + std::to_string(derived.size()) +
-                   " constraint(s) derived from the model's own IK left as they were; every generated constraint"
-                   " says source=controller" +
-                   (differs ? std::string(" (the graph it replaced was not the derived one, and force was asked for)")
-                            : std::string()) +
-                   "; one undo step puts back the graph and the controller tracks this session held before");
     return true;
 }
 

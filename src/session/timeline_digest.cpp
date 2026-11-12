@@ -418,10 +418,8 @@ const IkConstraintGraph *TimelineSession::the_document_graph(std::size_t model) 
         return held;
     IkConstraintGraph parsed;
     std::string parse_error;
-    if (!ik_constraint_graph_from_text(graph->text(), parsed, parse_error)) {
-        note_the_graph_parse_problem(model, parse_error);
+    if (!ik_constraint_graph_from_text(graph->text(), parsed, parse_error))
         return nullptr;
-    }
     derived_.note_the_graph_parsed_for(key, std::move(parsed));
     return derived_.the_graph_parsed_for(key);
 }

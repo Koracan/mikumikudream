@@ -19,22 +19,10 @@ FrameIndex TimelineSession::put_the_world_back(FrameIndex target, FrameIndex *re
         return start;
     const FrameIndex world_frame = world_readings().world_frame;
     const FrameIndex snapshot = the_world()->restore_nearest_snapshot(poses_, target);
-    if (snapshot < 0) {
-        if (world_frame >= 0 && target < world_frame) {
-            log_.push_back("[INFO] timeline: scrubbing backwards (the target " + std::to_string(target) +
-                           " lies before the frame the world has walked to): no snapshot of this world lies before"
-                           " it, so the physics world is REBUILT from the start frame (" +
-                           std::to_string(start) + ") and runs continuously to the target frame");
-        }
+    if (snapshot < 0)
         return start;
-    }
     if (restored != nullptr)
         *restored = snapshot;
-    log_.push_back("[INFO] timeline: scrubbing backwards (the target " + std::to_string(target) +
-                   " lies before the frame the world has walked to): the world was KEPT and put back on its snapshot"
-                   " of frame " +
-                   std::to_string(snapshot) + ", so only frames " + std::to_string(snapshot + 1) + ".." +
-                   std::to_string(target) + " (" + std::to_string(target - snapshot) + ") are replayed");
     return static_cast<FrameIndex>(snapshot + 1);
 }
 
@@ -55,11 +43,6 @@ bool TimelineSession::note_the_replayed_frame(FrameIndex frame, bool from_a_snap
     derived_.records.erase(frame);
     if (mismatch != nullptr && *mismatch < 0)
         *mismatch = frame;
-    log_.push_back("[INFO] timeline: frame " + std::to_string(frame) +
-                   " came back from a snapshot with other bytes than the answer already held for it (" + held + " -> " +
-                   watermark +
-                   "): that one answer is dropped and this frame is computed again; the world"
-                   " is not rebuilt and this is not an error");
     return false;
 }
 

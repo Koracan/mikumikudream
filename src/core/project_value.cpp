@@ -65,6 +65,11 @@ Identity ProjectValue::compute() const {
     //   The document's viewport carries the frame the cursor stands on and the aspect the call brings in; neither
     //   is an input of the document, so only what this version does not read goes in here.
     write_unknown(payload, viewport_.unknown);
+    //   The two session cells that change what a frame evaluates to are part of what this document is: a document
+    //   run on another profile or on another substep count answers with other bytes. The frame cache switch does not
+    //   (it changes only how fast), so it is not here.
+    payload.text(session_.profile);
+    payload.i64(session_.substeps);
     write_unknown(payload, session_.unknown);
     write_unknown(payload, unknown_);
     write_unknown(payload, transform_unknown_);

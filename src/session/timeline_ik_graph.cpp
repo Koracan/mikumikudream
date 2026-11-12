@@ -71,13 +71,6 @@ bool TimelineSession::build_ik_graph_from_model(std::size_t index, bool force, I
         report->forced = force && differs;
         report->source = kIkGraphOriginModel;
     }
-    log_.push_back("[INFO] timeline: the constraint graph was derived from the model '" + model->name + "' (" +
-                   std::to_string(derived.ik_bones) + " enabled PMX IK -> " + std::to_string(constraints.size()) +
-                   " constraint(s), " + std::to_string(derived.links) + " chain link(s), " +
-                   std::to_string(derived.limit_boxes) + " limit box(es)); every constraint says source=model" +
-                   (differs ? std::string(" (the graph it replaced was not the derived one, and force was asked for)")
-                            : std::string()) +
-                   "; one undo step restores what this session held before");
     return true;
 }
 
