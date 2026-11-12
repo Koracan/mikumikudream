@@ -96,7 +96,7 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     request.start_frame = 0;
     request.end_frame = -1;
     request.frame_cache = true;
-    request.profile = timeline_session().edit().project().session().profile;
+    request.profile = the_run_mode_of_this_host().profile;
     request.profile_override = profile_override;
     request.preview = preview;
     request.camera_aspect = kAppSessionAspect;
@@ -177,7 +177,8 @@ bool AppSession::open_an_empty_project(const TimelineRequest &shape, std::string
     request.project_load_path.clear();
     request.empty_project = true;
     request.frame_cache = shape.frame_cache;
-    request.profile = shape.profile.empty() ? timeline_session().edit().project().session().profile : shape.profile;
+    //   A new document is born on the run mode this host's shape derives; a caller that names one in the shape wins.
+    request.profile = shape.profile.empty() ? the_run_mode_of_this_host().profile : shape.profile;
     auto fresh = std::make_unique<TimelineSession>(derived_);
     if (!fresh->open(request, error))
         return false;

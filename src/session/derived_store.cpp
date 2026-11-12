@@ -170,6 +170,11 @@ std::size_t bytes_of(const DerivedStore::ProductEvidenceSlot &slot) { return slo
 
 std::size_t bytes_of(const DerivedStore::ParsedGraphSlot &slot) { return slot.holds ? bytes_of(slot.graph) : 0; }
 
+//   A derivation that could not run leaves no graph: it still costs the text it was asked for and nothing else.
+std::size_t bytes_of(const DerivedGraph &slot) {
+    return slot.asset.size() + slot.text.size() + (slot.graph == nullptr ? 0 : bytes_of(*slot.graph));
+}
+
 }
 
 long long DerivedStore::held_of(DerivedKind kind) const {
@@ -210,7 +215,7 @@ long long DerivedStore::held_of(DerivedKind kind) const {
         for (const ParsedGraphSlot &slot : parsed_graphs)
             total += static_cast<long long>(bytes_of(slot));
         for (const DerivedGraph &slot : derived_graphs)
-            total += static_cast<long long>(slot.asset.size() + slot.text.size() + bytes_of(*slot.graph));
+            total += static_cast<long long>(bytes_of(slot));
         return total;
     }
     case DerivedKind::world_and_snapshot: {
@@ -243,8 +248,7 @@ namespace {
 long long drop_one_derived_graph(std::vector<DerivedGraph> &slots) {
     if (slots.empty())
         return 0;
-    const DerivedGraph &one = slots.front();
-    const long long freed = static_cast<long long>(one.asset.size() + one.text.size() + bytes_of(*one.graph));
+    const long long freed = static_cast<long long>(bytes_of(slots.front()));
     slots.erase(slots.begin());
     return freed;
 }
