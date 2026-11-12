@@ -12,7 +12,7 @@ namespace operators {
 namespace {
 
 //   The one place a landing happens: the session the call ran on, with the cells the answer wrote moved in.
-session::Session the_landed(session::Session onto, WrittenCells written) {
+session::Session the_landed(session::Session &&onto, WrittenCells written) {
     return std::visit([&onto](auto &cells) { return session::land(std::move(onto), std::move(cells)); }, written);
 }
 
