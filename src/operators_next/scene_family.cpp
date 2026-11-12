@@ -146,6 +146,18 @@ AnswerWith<EditData> the_model_moved(const Params &params, const EditData &edit,
                                  "move_model: refusing: the position " + std::to_string(to) +
                                      " is negative, and a position in the scene's order is a whole number from 0;"
                                      " nothing was done");
+    if (static_cast<std::size_t>(to) >= edit.models())
+        return keep_the_document(std::move(answer), edit,
+                                 "move_model: refusing: the value holds " + std::to_string(edit.models()) +
+                                     " model instance(s) and only the positions 0.." +
+                                     std::to_string(edit.models() - 1) + " exist (asked for position " +
+                                     std::to_string(to) + "); nothing was done");
+    if (from == static_cast<std::size_t>(to))
+        return keep_the_document(std::move(answer), edit,
+                                 "move_model: refusing: " + identity + " already stands at position " +
+                                     std::to_string(to) +
+                                     ": that is where it already stands, so nothing was moved and no undo entry was"
+                                     " made; nothing was done");
     std::string problem;
     const EditData landing = move_a_model(edit, from, static_cast<std::size_t>(to), nullptr, &problem);
     if (!problem.empty())
@@ -154,9 +166,6 @@ AnswerWith<EditData> the_model_moved(const Params &params, const EditData &edit,
     const std::string message =
         "move_model: identity " + identity + " moved from " + std::to_string(from) + " to " + std::to_string(to) +
         "; the order before: " + before + "; the order after: " + the_order_text(landing) +
-        (from == static_cast<std::size_t>(to)
-             ? "; it already stood there, so the order did not move and not one model left its place"
-             : std::string()) +
         "; every model keeps its own number, its motion, its transform and its own constraint graph" +
         kTheCellsThisCallLeftAlone;
     answer.reading.text = message;
@@ -209,7 +218,8 @@ void register_the_scene_family() {
     Operator move = a_scene_operator("move_model", OperatorVisibility::Visible, the_model_moved);
     move.summary = "move one model instance to another position in the scene's order: the order is edit data, so one"
                    " call is one step, and nothing but the order moves - every model keeps its own number, its"
-                   " motion, its transform and its own constraint graph: move_model(identity, to)";
+                   " motion, its transform and its own constraint graph. A move to the position the model already"
+                   " stands on moves nothing and is refused by name: move_model(identity, to)";
     move.params = {
         OperatorParam{"identity", true,
                       "the model to move, by the identity the readings report (#3): a position is not an identity, so"
@@ -217,7 +227,8 @@ void register_the_scene_family() {
                       "", ParamType::Text, false},
         OperatorParam{"to", true,
                       "the position in the scene's order that model moves to, as a whole number (0 is the first); a"
-                      " position this scene does not have is refused by name",
+                      " position this scene does not have, and the one the model already stands on, are refused by"
+                      " name",
                       "", ParamType::Integer, false}};
     add_operator(move);
 }
