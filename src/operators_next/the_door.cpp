@@ -1,5 +1,6 @@
 #include "operators_next/the_door.h"
 
+#include "operators_next/derived_store.h"
 #include "operators_next/registry.h"
 #include "operators_next/the_state.h"
 #include "session_next/landing.h"
@@ -123,6 +124,9 @@ void OperatorDoor::shut_the_scope(bool tell_the_listeners) {
     TheDepthGoesDownLast the_depth_goes_down_last{depth_};
     if (tell_the_listeners && !listeners_.empty())
         say_the_scope_closed(the_scope);
+    //   The store is settled once per outermost scope and not once per call: what one call left is weighed together
+    //   with what the calls beside it left.
+    the_derived_store().settle();
 }
 
 void OperatorDoor::say_the_scope_closed(const OperatorScopeReport &the_scope) {

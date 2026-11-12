@@ -28,6 +28,11 @@ struct TheStateStamp {
     bool the_same_version(const TheStateStamp &other) const;
 };
 
+//   The ceiling the store settles to once a scope closes: not a promise about how fast anything is, only a bound on
+//   what one long edit may keep alive. It is this layer's cell; the reading that moves it arrives with the store's own
+//   account.
+constexpr long long kDefaultDerivedBudgetBytes = 256LL * 1024 * 1024;
+
 //   The derived store: what is computed from the three values and is not one of them, one copy, held by this layer.
 //   Every slot names the cells it was computed from, so a slot that still answers is one comparison.
 struct DerivedStore {
@@ -73,6 +78,16 @@ struct DerivedStore {
     const session::EditProductEvidence *the_product_evidence_for(std::size_t model, const Identity &edit_version) const;
     void note_the_product_evidence(std::size_t model, const Identity &edit_version,
                                    session::EditProductEvidence evidence);
+
+    //   The bytes this store holds, measured with one ruler: a container costs its elements, a string its own bytes.
+    //   The parsed assets are the asset cache's own account (session::asset_bytes), not this one's.
+    long long held_bytes() const;
+    //   Settle the store to its budget: while it holds more than budget_bytes, drop whole cells, the cheapest to
+    //   rebuild first. The state snapshot and the parsed assets stay: the first is what the next call asks for, the
+    //   second has no door of its own to be dropped through.
+    void settle();
+
+    long long budget_bytes = kDefaultDerivedBudgetBytes;
 };
 
 //   The one instance: the store lives in this layer, one per process, and an implementation takes it here instead of

@@ -56,9 +56,6 @@ enum class OperatorVisibility { Visible, Internal };
 
 struct OperatorDeclaration {
     Writes writes;
-    //   Whether the implementation this declaration was read off takes the state: a call touches the outside world or
-    //   it does not, and the signature is the one place that says which.
-    bool touches_the_state = false;
     OperatorVisibility visibility = OperatorVisibility::Visible;
 };
 
@@ -107,13 +104,12 @@ constexpr bool touches_the_state_of_the_implementation = the_answer_of<Implement
 //   the one implementation the door runs. What it writes is never written here by hand.
 struct Operator {
     Operator(std::string op_name, OperatorVisibility the_visibility)
-        : name(std::move(op_name)), declaration{Writes{}, false, the_visibility} {}
+        : name(std::move(op_name)), declaration{Writes{}, the_visibility} {}
 
     template <class Implementation> void set_the_implementation(Implementation the_implementation) {
         using Answer = typename the_answer_of<Implementation>::type;
         using Written = typename the_written_of<Answer>::type;
         declaration.writes = writes_of_the_implementation<Implementation>;
-        declaration.touches_the_state = touches_the_state_of_the_implementation<Implementation>;
         implementation_ = [run = std::move(the_implementation)](const Params &params, const EditData &edit,
                                                                 const session::View &view,
                                                                 const session::EditStack &history, State &state) {

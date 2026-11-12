@@ -57,6 +57,55 @@ void DerivedStore::note_the_product_evidence(std::size_t model, const Identity &
     slot.holds = true;
 }
 
+namespace {
+
+//   The ruler: a container costs its elements, a string costs its own bytes. Nothing here walks a payload it does not
+//   already hold.
+long long the_bytes_of_the_frames(const std::map<FrameIndex, session::TimelineFrameState> &frames) {
+    long long bytes = 0;
+    for (const auto &entry : frames)
+        bytes +=
+            static_cast<long long>(sizeof(entry.second)) + static_cast<long long>(entry.second.identity.preview.size());
+    return bytes;
+}
+
+long long the_bytes_of_the_product_evidence(const std::vector<DerivedStore::ProductEvidenceSlot> &slots) {
+    long long bytes = 0;
+    for (const DerivedStore::ProductEvidenceSlot &slot : slots)
+        bytes += static_cast<long long>(sizeof(slot)) +
+                 static_cast<long long>(slot.evidence.sha256.size() + slot.evidence.problem.size());
+    return bytes;
+}
+
+}
+
+long long DerivedStore::held_bytes() const {
+    return static_cast<long long>(sizeof(*this)) + the_bytes_of_the_frames(frames) +
+           the_bytes_of_the_product_evidence(product_evidence) + static_cast<long long>(profile.name.size()) +
+           static_cast<long long>(state.value.pose_sha256.size() + state.value.model_order.size());
+}
+
+void DerivedStore::settle() {
+    //   The cheapest to rebuild goes first: a resolved profile or a state snapshot is one reading's work, a frame
+    //   notebook entry is an evaluation, and a product is an encode of a motion.
+    if (held_bytes() <= budget_bytes)
+        return;
+    profile.holds = false;
+    if (held_bytes() <= budget_bytes)
+        return;
+    while (!frames.empty() && held_bytes() > budget_bytes)
+        frames.erase(frames.begin());
+    if (held_bytes() <= budget_bytes)
+        return;
+    for (ProductEvidenceSlot &slot : product_evidence) {
+        if (held_bytes() <= budget_bytes)
+            break;
+        if (!slot.holds)
+            continue;
+        slot = ProductEvidenceSlot{};
+    }
+}
+
 DerivedStore &the_derived_store() {
     static DerivedStore store;
     return store;
