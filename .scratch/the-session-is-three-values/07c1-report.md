@@ -1,6 +1,6 @@
 # 07c1 报告：两张图与一条镜头键
 
-分支 `stageii/07c1-the-graphs-and-the-camera-key`，基线 `9e08b97a`。六个提交，一次一个概念：存储里多一格控制器图、文档的"末尾"成为一个事实、两张图各一族、镜头轨的写者、器械的第十二个探针（连同共用件的搬家）、进度表与这份报告。
+分支 `stageii/07c1-the-graphs-and-the-camera-key`，基线 `9e08b97a`。一次一个概念：`497d960c` 存储里多一格控制器图、`d707b424` 文档的"末尾"成为一个事实、`fdbe1418` 两张图各一族、`ef9abdfa` 镜头轨的写者、`6af0b71e` 器械的第十二个探针（连同共用件的搬家）、`d51e9111` 进度表与这份报告；最后这一笔只把验收表里那一趟测试的读数补成最终那一趟（`@d51e9111` 的树），不改任何源码。
 
 ## 一、三条的形状
 
@@ -174,7 +174,7 @@ instrument done steps=207 failures=0
 | 3 | `./build/shadow_tree_runs.exe` | exit 0，`probe=graphs done steps=28 failures=0`，`instrument done steps=207 failures=0`；读数见第五节 |
 | 4 | `git diff --stat 9e08b97a -- src/session src/gui src/cli src/operators src/core src/control` | 零行（空） |
 | 4 | `build/mmdm.exe --api-json` / `sha256sum build/mmdm.exe build/mmdm_gui.exe` | **73** 条；`bea4586bd8aec77aa1d4040c2e1d00a5d59a5e70f16169b4d9e2be6fc0006859` 与 `d73c62a1684e703a5e879048551c34b20219d80f69fd48665eaf2a3df3c9fde9`，与基线同一条 |
-| 5 | `mise run test --tier fast --no-build -j 4` | `passed 134, failed 0, errored 0, skipped 0`，exit 0；`dirty=yes`、`stale=no`、`exe-sha256=bea4586b…`，结果文件 `build/test-results/20261112T210658Z-fast-j4.txt` |
+| 5 | `mise run test --tier fast --no-build -j 4` | `passed 134, failed 0, errored 0, skipped 0`，exit 0；树干净（`dirty=no`、`stale=no`，`@d51e9111`）、`exe-sha256=bea4586b…`，结果文件 `build/test-results/20261112T211307Z-fast-j4.txt` |
 | 6 | 本文件 | — |
 
 进度表：已搬 **49** / 还剩 **24**（三条从 07c 那一行进"已搬"）。
