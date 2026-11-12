@@ -1,6 +1,7 @@
 #include "probes/probe.h"
 #include "probes/probe_the_digest.h"
 #include "probes/probe_the_edit_writes.h"
+#include "probes/probe_the_gesture_writes.h"
 #include "probes/probe_the_gizmo.h"
 #include "probes/probe_the_graphs.h"
 #include "probes/probe_the_history.h"
@@ -73,6 +74,8 @@ int main() {
     mmdm::operators::register_the_frame_family();
     mmdm::operators::register_the_view_writes();
     mmdm::operators::register_the_picture_family();
+    mmdm::operators::register_the_gesture_writes();
+    mmdm::operators::register_the_takeover_writes();
     {
         std::string names;
         for (const std::string &one : mmdm::operators::Registry::instance().names())
@@ -101,8 +104,9 @@ int main() {
     register_the_gizmo_doors();
 
     register_the_picture_doors();
+    register_the_gesture_writes_doors();
 
-    std::array<Probe, 16> probes;
+    std::array<Probe, 17> probes;
     probe_the_state(probes[0]);
     probe_the_rows(probes[1]);
     probe_the_rig(probes[2]);
@@ -119,6 +123,7 @@ int main() {
     probe_the_graphs(probes[13]);
     probe_the_picture(probes[14]);
     probe_the_motion_loaders(probes[15]);
+    probe_the_gesture_writes(probes[16]);
 
     int steps = 0;
     int failures = 0;

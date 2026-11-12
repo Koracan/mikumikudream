@@ -1,25 +1,28 @@
 # 进度：73 条算子搬了多少
 
-测量方式（可复算）：对产品侧 `mmdm.exe --api-json` 的每个名字，看它在 `src/operators_next` 里是否有同名串：
-
-```bash
-./build/mmdm.exe --api-json | python -c "import json,sys;print('\n'.join(o['name'] for o in json.load(sys.stdin)['operators']))" | tr -d '\r' | while read -r n; do git grep -q "\"$n\"" -- src/operators_next && echo "yes $n" || echo "no  $n"; done | sort | uniq -c -w3
-```
+测量方式（可复算）：对产品侧 `mmdm.exe --api-json` 的每个名字，看它在 `src/operators_next` 里是否有同名串。
 
 | | 数 |
 | --- | --- |
 | 产品侧（今天） | 73 |
-| 已在新层注册 | **64** |
-| 还剩 | **9** |
+| 已在新层注册 | **72** |
+| 还剩 | **1**（`status`，票 10b 删掉 → 产品 72 条） |
 
-## 还剩的 9，按什么挡着它们
+## 里程碑（2026-11-13）
 
-| 挡着什么 | 算子 | 票 |
-| --- | --- | --- |
-| 手势（在飞） | collapse_controllers edit_camera edit_morph edit_pose ik_takeover | 09b → 07c2 |
-| 装载器的另一半 | open_motion open_camera | 07a 后半 |
-| 画面与拾取 | pick render_display | 06b |
-| 渲染设备（前端） | render_frame | 10 |
-| 搬家时删 | status | 10 |
+**除 `status` 之外，产品里每一条算子都在新层上有了一条实现。** `status` 不是要搬的东西：它的内容（这一跑的面貌）现在是 `state` 的读数，前端改读它自己收到的上一条答案。
 
-`render_frame` 这个名字这一票进了新层（画面那一条）；它剩下的那一半是前端的事实：设备的格、以及无窗口那一跑把画布尺寸落进视图（10）。
+## 器械
+
+十七台探针，`instrument done steps=388 failures=0`。主文件仍超 1500 行——票 17 在拆（每族一份文件，主文件只剩注册与总账）。
+
+## 接下来
+
+| 票 | 内容 |
+| --- | --- |
+| 17 | 器械拆到 1500 行内（在飞） |
+| 09a3 | 物理写回求值器（否则 `pick`/`render_frame`/`keypose` 读的是动画姿态） |
+| 10a | 三份值搬进新会话层，临时边消失 |
+| 10b | 39 条界面算子改指新层、删 `status`、`render_frame` 的无窗口画布 |
+| 10c | 命令行与控制端口搬过去，三条承诺在新层上跑绿 |
+| 11 | 删旧层（纯删除） |

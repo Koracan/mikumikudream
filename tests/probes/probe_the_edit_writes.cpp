@@ -1,6 +1,22 @@
 #include "probe_the_edit_writes.h"
 
+#include "core/edit_data.h"
+#include "core/log_line.h"
+#include "operators_next/answer.h"
+#include "operators_next/operator.h"
+#include "operators_next/registry.h"
+#include "session/view.h"
+#include "session/view_write.h"
 #include "probe.h"
+
+#include <string>
+
+using mmdm::EditData;
+using mmdm::operators::AnswerWith;
+using mmdm::operators::OperatorResult;
+using mmdm::operators::Params;
+using mmdm::session::EditStack;
+using mmdm::session::View;
 
 namespace {
 
@@ -14,8 +30,6 @@ std::string the_first_name_listed(const std::string &text, const char *counted) 
     const std::size_t from = at + key.size();
     const std::size_t to = text.find('\'', from);
     return to == std::string::npos ? std::string() : text.substr(from, to - from);
-}
-
 }
 
 //   The one view cell this probe writes for itself: which model the selection stands on. The model's identity is only
@@ -34,12 +48,6 @@ AnswerWith<View> the_selection_stands_on_the_first_model(const Params &, const E
     return answer;
 }
 
-void register_the_edit_writes_doors() {
-    mmdm::operators::Operator stand_on_the_model{"instrument_stand_on_the_first_model",
-                                                 mmdm::operators::OperatorVisibility::Internal};
-    stand_on_the_model.set_the_implementation(the_selection_stands_on_the_first_model);
-    stand_on_the_model.summary = "the instrument's own write of the view: the selection stands on the first model";
-    mmdm::operators::add_operator(stand_on_the_model);
 }
 
 //   The edit-writes probe: one project with the chain fixture in it, then every one of the thirteen write doors once.
@@ -283,4 +291,14 @@ void probe_the_edit_writes(Probe &probe) {
     }
 
     probe.say_done("edit-writes");
+}
+
+//   The one view cell this probe writes for itself, registered as an instrument door beside the other families' own:
+//   which model the selection stands on.
+void register_the_edit_writes_doors() {
+    mmdm::operators::Operator stand_on_the_model{"instrument_stand_on_the_first_model",
+                                                 mmdm::operators::OperatorVisibility::Internal};
+    stand_on_the_model.set_the_implementation(the_selection_stands_on_the_first_model);
+    stand_on_the_model.summary = "the instrument's own write of the view: the selection stands on the first model";
+    mmdm::operators::add_operator(stand_on_the_model);
 }

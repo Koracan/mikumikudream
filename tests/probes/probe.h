@@ -15,6 +15,7 @@
 #include "operators_next/edit_writes.h"
 #include "operators_next/door.h"
 #include "operators_next/frame_family.h"
+#include "operators_next/gesture_writes.h"
 #include "operators_next/history_family.h"
 #include "operators_next/ledger_family.h"
 #include "operators_next/loaders_family.h"
