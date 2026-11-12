@@ -4,7 +4,7 @@
 
 ## 一、器械跑了什么
 
-源码 `tests/test_12_the_shadow_tree_runs.cpp`，目标 `shadow_tree_runs` 写在 `src/host_next/CMakeLists.txt`。为什么不在 `src/operators_next/CMakeLists.txt`：顶层最后才 `add_subdirectory(src/host_next)`，写在下面那两层时 `mmdm_host_next` 还不是一个 target，`target_link_libraries` 会把它当成盘上一个库文件名。它是一支 exe，不是一条层边——没有任何层链它。
+源码 `tests/the_shadow_tree_runs.cpp`（不是 `test_NNN_*`：那个前缀在本仓意味着判据，这是一支工具器械），目标 `shadow_tree_runs` 写在 `src/host_next/CMakeLists.txt`。为什么不在 `src/operators_next/CMakeLists.txt`：顶层最后才 `add_subdirectory(src/host_next)`，写在下面那两层时 `mmdm_host_next` 还不是一个 target，`target_link_libraries` 会把它当成盘上一个库文件名。它是一支 exe，不是一条层边——没有任何层链它。
 
 它按顺序做六件事：
 
@@ -23,7 +23,7 @@
 | --- | --- | --- |
 | 1 | `mise run build` | exit 0；器械 `build/shadow_tree_runs.exe` |
 | 2 | `build/shadow_tree_runs.exe` | exit 0，13 步、0 失败；完整输出见下 |
-| 3 | `git diff --stat` | 只有 `src/host_next/CMakeLists.txt`，+10 行（`git diff` 不看新文件，器械源码 `tests/test_12_the_shadow_tree_runs.cpp` 是这一笔新加的）。旧树那几片全空：`git diff --stat -- src/session src/gui src/cli src/operators src/core src/control tests` 零行；档位登记表（`tests/run_all_collect.py`、`tests/window_ledger.py`、`tests/run_all*.py`）一个字节没动 |
+| 3 | `git diff --stat` | 只有 `src/host_next/CMakeLists.txt`，+10 行（`git diff` 不看新文件，器械源码 `tests/the_shadow_tree_runs.cpp` 是这一笔新加的）。旧树那几片全空：`git diff --stat -- src/session src/gui src/cli src/operators src/core src/control tests` 零行；档位登记表（`tests/run_all_collect.py`、`tests/window_ledger.py`、`tests/run_all*.py`）一个字节没动 |
 | 4 | `mise run lint` | exit 0 |
 | 5 | `mise run test --tier fast --no-build -j 3` | `passed 134, failed 0, errored 0, skipped 0`，exit 0，`stale=no`，结果文件 `build/test-results/20261112T150240Z-fast-j3.txt`；`build/mmdm.exe` sha256 `be81056c…b7e1`，与基线同一条——产品没有被碰到 |
 | 6 | 反证（退码 2） | 把源码复制到 `build/test-tmp/`，只把判据这一侧的那一句期望改成 `"forged-elsewhere"`，用同一套编译与链接命令编出第二支 exe 跑：`[FAIL] the state answer carries the project path this run wrote`、`instrument done steps=13 failures=1`、exit 2。树里没有留开关，跑完把现场删掉 |
