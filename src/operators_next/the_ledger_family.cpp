@@ -65,45 +65,34 @@ AnswerNothing the_account_of_the_store(const Params &, const EditData &, const s
     return answer;
 }
 
-//   The cap the store settles to, read or moved. The cell belongs to the store, and the store is reached through its
-//   own door and not through a parameter: this call writes that cell and nothing else, which is what the four-parameter
-//   form says. The settle itself is the door's, once per scope, so the account this answer carries is the one that
-//   stands at the moment of the call.
+//   The cap the store settles to, moved by this call. The cell belongs to the store, and the store is reached through
+//   its own door and not through a parameter: this call writes that cell and nothing else, which is what the
+//   four-parameter form says. The settle itself is the door's, once per scope, so the account this answer carries is
+//   the one that stands at the moment of the call.
 AnswerNothing the_cap_of_the_store(const Params &params, const EditData &, const session::View &,
                                    const session::EditStack &) {
     DerivedStore &store = the_derived_store();
-    std::string refusal;
-    bool moved = false;
-    if (param_named(params, "bytes")) {
-        const std::string written = param_text(params, "bytes");
-        int bytes = 0;
-        const std::string problem = param_integer(params, "derived_store_budget", "bytes", &bytes);
-        if (!problem.empty() || bytes <= 0) {
-            refusal = "derived_store_budget: refusing: " +
+    AnswerNothing answer;
+    answer.reading.shape = AnswerShape::Text;
+    answer.reading.text = the_ledger_text(store);
+    const std::string written = param_text(params, "bytes");
+    int bytes = 0;
+    const std::string problem = param_integer(params, "derived_store_budget", "bytes", &bytes);
+    if (!problem.empty() || bytes <= 0) {
+        answer.refuse("derived_store_budget: refusing: " +
                       (problem.empty() ? "a cap of '" + written +
                                              "' bytes is not one - the store settles to a positive whole number of"
                                              " bytes, and a store with no cap is not this store"
                                        : problem) +
-                      "; nothing was done";
-        } else {
-            store.budget_bytes = bytes;
-            moved = true;
-        }
-    }
-    AnswerNothing answer;
-    answer.reading.shape = AnswerShape::Text;
-    answer.reading.text = the_ledger_text(store);
-    if (!refusal.empty()) {
-        answer.refuse(refusal);
+                      "; nothing was done");
         return answer;
     }
-    answer.log.assign(
-        1,
-        log_line(LogLevel::Ok, moved ? "derived_store_budget: the cap is now " + std::to_string(store.budget_bytes) +
-                                           " byte(s), and the store settles to it when this call's scope closes; " +
-                                           the_account_line(store)
-                                     : "derived_store_budget: the cap stands at " + std::to_string(store.budget_bytes) +
-                                           " byte(s) and this call moved nothing; " + the_account_line(store)));
+    store.budget_bytes = bytes;
+    answer.reading.text = the_ledger_text(store);
+    answer.log.assign(1, log_line(LogLevel::Ok, "derived_store_budget: the cap is now " + std::to_string(bytes) +
+                                                    " byte(s), and the store settles to it when this call's scope"
+                                                    " closes; " +
+                                                    the_account_line(store)));
     return answer;
 }
 
@@ -136,14 +125,13 @@ void register_the_ledger_family() {
     Operator derived_store_budget =
         a_ledger_reading("derived_store_budget", OperatorVisibility::Internal, the_cap_of_the_store);
     derived_store_budget.summary =
-        "the cap this layer's store settles to, read or moved: bytes = the cap in bytes (a positive whole number; 0"
-        " and negative are refused by name), or left out for the cap it stands at now. A cap over the store drops whole"
-        " cells the cheapest to rebuild first - the resolved profile, where the timeline ends, the frame notebook, then"
-        " a model's product evidence - and the store settles when the call's scope closes. It writes none of the three"
-        " values";
-    derived_store_budget.params = {OperatorParam{"bytes", false,
+        "set the cap this layer's store settles to: bytes = the cap in bytes (a positive whole number; 0 and negative"
+        " are refused by name). A cap over the store drops whole cells the cheapest to rebuild first - the resolved"
+        " profile, where the timeline ends, the frame notebook, then a model's product evidence - and the store settles"
+        " when the call's scope closes. It writes none of the three values";
+    derived_store_budget.params = {OperatorParam{"bytes", true,
                                                  "the cap in bytes, a positive whole number; 0 and negative are refused"
-                                                 " by name. Left out, this call reads the cap and moves nothing",
+                                                 " by name",
                                                  "", ParamType::Integer, false}};
     add_operator(derived_store_budget);
 }

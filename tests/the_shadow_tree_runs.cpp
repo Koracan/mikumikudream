@@ -68,6 +68,8 @@ const char *shape_name(AnswerShape shape) {
         return "Digest";
     case AnswerShape::ExportProgress:
         return "ExportProgress";
+    case AnswerShape::RenderDevice:
+        return "RenderDevice";
     }
     return "Unknown";
 }
