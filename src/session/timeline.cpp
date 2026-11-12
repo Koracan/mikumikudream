@@ -274,7 +274,9 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error, C
         const bool profile_overridden = !request.profile_override.empty();
         requested_profile = profile_overridden ? request.profile_override : project.session.profile;
         requested_substeps = profile_overridden ? request.substeps : project.session.substeps;
-        the_physics_is_on = project.session.physics;
+        //   A profile this call names overrides the document's physics shape as a whole: the name and whether the
+        //   stepper runs are the same declaration, so one of them alone would be a half answer.
+        the_physics_is_on = profile_overridden ? request.physics : project.session.physics;
         the_aspect = project.viewport.camera_aspect;
         the_start_frame = static_cast<FrameIndex>(project.start_frame);
         meta_.start_frame = project.start_frame;

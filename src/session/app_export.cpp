@@ -468,7 +468,9 @@ AppOutcome AppSession::do_export_baked_vmd(std::size_t model, const std::string 
     request.start = std::to_string(start_frame);
     request.end = std::to_string(end_frame);
     const ProjectSessionOptions &options = timeline_session().edit().project().session();
-    if (options.profile == "none" || options.profile.empty()) {
+    //   Whether the bake runs a stepper is the document's own cell, and the profile it runs is the name that cell
+    //   points at: a document with the cell off bakes the plain FK motion whatever profile it names.
+    if (!options.physics) {
         request.physics = mmdm::Switch::Off;
     } else {
         const PhysicsProfile &profile = timeline_session().the_resolved_profile();

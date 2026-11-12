@@ -208,7 +208,17 @@ bool AppSession::start_the_project(std::string *error) {
     shape.frame_cache = true;
     shape.camera_aspect = kAppSessionAspect;
     shape.preview = mode.preview;
-    shape.profile = mode.profile;
+    //   The physics shape of a new document is the one this session already runs: a profile named on the command line
+    //   is a declaration of the run, and a new project inside that run keeps it. A session that has no document yet
+    //   (the birth) takes the host's shape.
+    if (the_project_ != nullptr) {
+        const ProjectSessionOptions &current = timeline_session().edit().project().session();
+        shape.profile = current.profile;
+        shape.substeps = current.substeps;
+        shape.physics = current.physics;
+    } else {
+        shape.profile = mode.profile;
+    }
     if (open_an_empty_project(shape, error))
         return true;
     //   宿主形状兑现不了时项目仍然要有：出生值退回不读任何文件的那一形。
