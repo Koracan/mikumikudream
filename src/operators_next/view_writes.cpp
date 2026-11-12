@@ -666,6 +666,46 @@ AnswerWith<View> the_panel_this_call_puts_in_place(const Params &params, const E
     return the_view_this_call_wrote(std::move(answer), session::write_the_panels(view, panels), message);
 }
 
+//   The four display switches: the handles over the selected bone, the world grid, the three world axes and the overlay
+//   layer (the selected model's bone markers together with the scene camera's gizmo). They are one cell of the view, so
+//   they are written through that cell's door; the answer says all four as they now stand, and a call that names none of
+//   them is refused rather than counted as a press.
+AnswerWith<View> the_display_this_call_shows(const Params &params, const EditData &, const View &view,
+                                             const session::EditStack &) {
+    AnswerWith<View> answer;
+    cpu_render::DisplayOptions wanted = view.display();
+    bool overlay = view.overlay();
+    bool named = false;
+    mmdm::Switch value = mmdm::Switch::On;
+    if (a_named_switch(params, "gizmo", &value)) {
+        wanted.gizmo = value == mmdm::Switch::On;
+        named = true;
+    }
+    if (a_named_switch(params, "grid", &value)) {
+        wanted.grid = value == mmdm::Switch::On;
+        named = true;
+    }
+    if (a_named_switch(params, "axes", &value)) {
+        wanted.axes = value == mmdm::Switch::On;
+        named = true;
+    }
+    if (a_named_switch(params, "overlay", &value)) {
+        overlay = value == mmdm::Switch::On;
+        named = true;
+    }
+    if (!named)
+        return keep_the_view(std::move(answer), view,
+                             "render_display: refusing: it has to name at least one of --gizmo / --grid / --axes /"
+                             " --overlay (a call that changes nothing is refused rather than counted as a press);"
+                             " nothing was done");
+    const auto on_off = [](bool cell) { return std::string(cell ? "on" : "off"); };
+    const std::string message = "display: gizmo=" + on_off(wanted.gizmo) + " grid=" + on_off(wanted.grid) +
+                                " axes=" + on_off(wanted.axes) + " overlay=" + on_off(overlay) +
+                                "; this call wrote the view and nothing else: not one entry of the undo stack, not one"
+                                " byte of a project file";
+    return the_view_this_call_wrote(std::move(answer), session::write_the_display(view, wanted, overlay), message);
+}
+
 using AttachViewWrite = decltype(&the_view_attachment_this_call_names);
 using DiscardCandidateWrite = decltype(&the_candidate_pose_thrown_away);
 using MoveViewWrite = decltype(&the_camera_this_call_moves);
@@ -676,6 +716,7 @@ using SelectModelWrite = decltype(&the_model_the_selection_stands_on);
 using SelectRowWrite = decltype(&the_row_this_call_names);
 using SetPreviewWrite = decltype(&the_preview_this_call_names);
 using SwitchPanelWrite = decltype(&the_panel_this_call_puts_in_place);
+using RenderDisplayWrite = decltype(&the_display_this_call_shows);
 
 //   The face and the form are read off the implementations, never written in a declaration: these lines are what
 //   proves it. Every one of the ten writes the view alone, and none of them touches a cell of this layer's state.
@@ -689,6 +730,7 @@ static_assert(writes_of_the_implementation<SelectModelWrite> == Writes{false, tr
 static_assert(writes_of_the_implementation<SelectRowWrite> == Writes{false, true, false});
 static_assert(writes_of_the_implementation<SetPreviewWrite> == Writes{false, true, false});
 static_assert(writes_of_the_implementation<SwitchPanelWrite> == Writes{false, true, false});
+static_assert(writes_of_the_implementation<RenderDisplayWrite> == Writes{false, true, false});
 
 static_assert(!touches_the_state_of_the_implementation<AttachViewWrite>);
 static_assert(!touches_the_state_of_the_implementation<DiscardCandidateWrite>);
@@ -700,6 +742,7 @@ static_assert(!touches_the_state_of_the_implementation<SelectModelWrite>);
 static_assert(!touches_the_state_of_the_implementation<SelectRowWrite>);
 static_assert(!touches_the_state_of_the_implementation<SetPreviewWrite>);
 static_assert(!touches_the_state_of_the_implementation<SwitchPanelWrite>);
+static_assert(!touches_the_state_of_the_implementation<RenderDisplayWrite>);
 
 template <class Implementation>
 Operator a_view_write(const char *name, OperatorVisibility visibility, Implementation run) {
@@ -861,6 +904,37 @@ void register_the_view_writes() {
                       " has is not an error",
                       "", ParamType::Switch, false}};
     add_operator(panel);
+
+    Operator display = a_view_write("render_display", OperatorVisibility::Visible, the_display_this_call_shows);
+    display.summary =
+        "switch the four display switches - the handles over the selected bone, the world grid, the world axes and the"
+        " overlay layer (the bone markers of the selected model and the scene camera's gizmo; the gpu renderer draws"
+        " that one) - which is what drawing a frame looks like and not what the edit data is:"
+        " render_display(gizmo, grid, axes, overlay), where naming none of them is refused. It changes a way of looking,"
+        " not the edit data: not one entry of the undo stack, not one byte of the project file";
+    display.params = {
+        OperatorParam{"gizmo", false,
+                      "on = draw the handles over the selected bone, off = leave them out, and not naming it leaves the"
+                      " switch as it is; name at least one of the four",
+                      "", ParamType::Switch},
+        OperatorParam{"grid", false,
+                      "on = draw the world grid, off = leave it out, and not naming it leaves the switch as it is; name"
+                      " at least one of the four",
+                      "", ParamType::Switch},
+        OperatorParam{"axes", false,
+                      "on = draw the three world axes (red x, green y, blue z), off = leave them out, and not naming it"
+                      " leaves the switch as it is; name at least one of the four",
+                      "", ParamType::Switch},
+        OperatorParam{
+            "overlay", false,
+            "on = draw the overlay layer of the selected model (one bone marker per bone - a circle for a bone"
+            " that cannot translate, a square for one that can, both facing the camera - a line to each child"
+            " and the IK bone's gap filled - together with the scene camera's gizmo, the frustum at its eye"
+            " and the gaze dot at its look-at), off = leave both out (it is off unless somebody names it), and"
+            " not naming it leaves the switch as it is; the gpu renderer draws it, the cpu renderer does not;"
+            " name at least one of the four",
+            "", ParamType::Switch}};
+    add_operator(display);
 }
 
 }
