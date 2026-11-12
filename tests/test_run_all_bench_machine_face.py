@@ -26,14 +26,14 @@ for _path in (TOOLS, HERE):
 import hashing  # noqa: E402
 import tmp_root  # noqa: E402
 from run_all import block  # noqa: E402
-from test_13_gui_shell import EXE_ENV as GUI_EXE_ENV  # noqa: E402
-from test_13_gui_shell import QT_ARCH, QT_ENV, QT_VERSION  # noqa: E402
+from gui_shell_support import EXE_ENV as GUI_EXE_ENV  # noqa: E402
+from gui_shell_support import QT_ARCH, QT_ENV, QT_VERSION  # noqa: E402
 
 PYTHON = sys.executable
 PYTHON_PREFIX = os.path.dirname(os.path.abspath(sys.executable))
 
 BENCH_RUNNER_PARTS = ("registry.py", "report.py", "premises.py", "run_bench.py")
-WINDOW_PARTS = ("test_13_gui_shell.py",)
+WINDOW_PARTS = ("gui_shell_support.py",)
 TOOL_PARTS = ("dsh_root.py",)
 ENTRY_PARTS = (os.path.join("tools", "pinned_python.py"),
               os.path.join("tools", "verify_python_pin.py"),

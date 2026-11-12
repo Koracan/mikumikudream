@@ -38,7 +38,7 @@ from control_port_support import (                    # noqa: E402 —— 起窗
     ask_the_wire,
     run_code,
 )
-from test_13_gui_shell import gui_environment         # noqa: E402 —— 窗口二进制在哪：只有一份实现
+from gui_shell_support import gui_environment          # noqa: E402 —— 窗口二进制在哪：只有一份实现
 from door import door_codes                           # noqa: E402 —— 开场那两次调用只有一份实现
 from registry import bench_item                       # noqa: E402 —— 待测项的声明：只有一份实现
 

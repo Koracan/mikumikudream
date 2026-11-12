@@ -80,7 +80,7 @@ for _path in (HERE, ROOT, os.path.join(ROOT, "tests"), os.path.join(ROOT, "tools
 import ground_truth                              # noqa: E402 —— 真资产的定位与红契约
 import tmp_root                                  # noqa: E402 —— 临时文件的唯一落点
 from control_port_support import Port, run_code  # noqa: E402 —— 起窗口 / 发一条请求：只有一份实现
-from test_13_gui_shell import gui_environment    # noqa: E402 —— 窗口二进制在哪：只有一份实现
+from gui_shell_support import gui_environment     # noqa: E402 —— 窗口二进制在哪：只有一份实现
 from mmd_harness import scale_motion, vmd        # noqa: E402 —— VMD 字节布局与倍数样本：只有一份实现
 
 from registry import bench_item                  # noqa: E402 —— 待测项那份声明的唯一实现

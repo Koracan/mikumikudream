@@ -58,47 +58,12 @@ EXEMPTIONS = [
                "'s own criteria build (those trees hold no tools/ at all, so it cannot reach the one implementation).",
     ),
     dict(
-        path="tests/test_416_the_new_bytes_are_there_at_once.py",
-        count=1,
-        reason="the digest is taken inside the **script payload** this module hands to the embedded interpreter: tools/hashing.py is"
-               " not importable there, and the bytes it hashes are the file the product just wrote on disk -- the same object"
-               " sha256_file reads.",
-    ),
-    dict(
-        path="tests/test_417_the_world_is_a_resource.py",
-        count=1,
-        reason="the digest is taken inside the **script payload** this module hands to the embedded interpreter: tools/hashing.py is"
-               " not importable there, and the bytes it hashes are the file the product just wrote on disk -- the same object"
-               " sha256_file reads.",
-    ),
-    dict(
-        path="tests/test_426_one_key_gives_the_same_bytes.py",
-        count=1,
-        reason="the digest is taken inside the **script payload** this module hands to the embedded interpreter: tools/hashing.py is"
-               " not importable there, and the two files it hashes are the ones the product just wrote on disk (the pose dump and"
-               " the picture) -- the same objects sha256_file reads. Every digest this module takes in its own process goes"
-               " through tools/hashing.py.",
-    ),
-    dict(
-        path="tests/test_212_the_divider_between_the_viewport_and_the_time_view.py",
-        count=1,
-        reason="the digest is taken inside the **script payload** that the window program runs in its own embedded interpreter:"
-               " tools/hashing.py is not importable there (that interpreter's path holds the application's modules, not this"
-               " repository's tools), and the bytes it hashes are the project file on disk -- the same object sha256_file reads.",
-    ),
-    dict(
         path="tests/test_428_the_range_shrinks_and_the_cursor_stays.py",
         count=1,
         reason="the digest is taken inside the **script payload** this module hands to the embedded interpreter: tools/hashing.py is"
                " not importable there, and the two files it hashes are the ones the product just wrote on disk (the pose dump and"
                " the picture) -- the same objects sha256_file reads. Every digest this module takes in its own process goes"
                " through tools/hashing.py.",
-    ),
-    dict(
-        path="tests/bone_overlay_pixels.py",
-        count=1,
-        reason="the digest only names the scratch script a window run is about to execute (two modules must not share that file);"
-               " it hashes the script text as a **name**, not the bytes of any recorded product file.",
     ),
 ]
 

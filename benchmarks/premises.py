@@ -26,7 +26,7 @@
   是给读的人的尺 —— 同一次跑别的读数可以摆在它旁边看，而「这台机器当时忙不忙」不必由人声明；
 * 被量二进制：**两份**。exe / exe-sha256 是命令行那一份（--mmdm 给的那一个，缺省是入口
   建出来的开发版），window-exe / window-exe-sha256 是**窗口那一族真正被量的那一份**
-  （tests/test_13_gui_shell.py 的 gui_environment()：benchmarks/read_only_session_actions.py
+  （tests/gui_shell_support.py 的 gui_environment()：benchmarks/read_only_session_actions.py
   起的就是那种进程）。一份 sha 说不清"这些数是谁产的"：窗口待测项的墙钟来自窗口进程，而 --mmdm
   缺省点的是命令行那一份。两份都记、两份都判 —— 少了哪一份都拒绝跑。
 """
@@ -225,17 +225,17 @@ def exe_sha_cell(exe):
 
 
 def _resolve_window_exe():
-    """窗口那一族真被量的那一份二进制：**既有那一份解析**（tests/test_13_gui_shell.py 的
+    """窗口那一族真被量的那一份二进制：**既有那一份解析**（tests/gui_shell_support.py 的
     gui_environment）—— bench 不自己造第二份「窗口二进制在哪」。
 
     缺了就把那一族自己的判词原文转交（它逐条列出找过的每一个候选路径与怎么补）。
     -> (ok, 路径, 该给什么)
     """
     try:
-        from test_13_gui_shell import gui_environment
+        from gui_shell_support import gui_environment
     except Exception as exc:  # noqa: BLE001 —— 取不到解析器也是结论（点名它，不抛给上层）
         return (False, "cannot be resolved (%s: %s)" % (type(exc).__name__, exc),
-                "run bench in a tree where tests/test_13_gui_shell.py can be imported: it is the"
+                "run bench in a tree where tests/gui_shell_support.py can be imported: it is the"
                 " one implementation of where the window binary lives")
     try:
         environment = gui_environment()

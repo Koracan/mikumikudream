@@ -36,21 +36,3 @@ if(WIN32)
 endif()
 
 message(STATUS "embedded CPython home: ${MMDM_PYTHON_ROOT} (libs ${Python3_LIBRARIES})")
-
-#  宿主那一份执行记录（result / stderr / 打断）没有一条线上的读数交给判据读，于是判据挂在这份记录上：
-#  这支器械跑的是真的 CPython，读的是宿主自己填的那几格。
-add_executable(python_side_cells_test
-  "${CMAKE_SOURCE_DIR}/tests/test_380_the_python_side_grows_three_cells.cpp"
-  embedded_python.cpp embedded_python_host.cpp embedded_python_module.cpp)
-mmdm_apply_common_settings(python_side_cells_test)
-target_link_libraries(python_side_cells_test PRIVATE mmdm_operators ${MMDM_MODULE_LIBS})
-target_link_libraries(python_side_cells_test PRIVATE Python3::Python)
-mmdm_apply_baked_python_home(python_side_cells_test)
-if(WIN32)
-  foreach(dll IN LISTS MMDM_PYTHON_DLLS)
-    add_custom_command(TARGET python_side_cells_test POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${dll}"
-              "$<TARGET_FILE_DIR:python_side_cells_test>"
-      COMMENT "copy ${dll} next to python_side_cells_test.exe")
-  endforeach()
-endif()

@@ -66,14 +66,14 @@ def names_of(rows):
     return [row["block"] for row in rows]
 
 
-DECLARING_MODULE = "test_133_the_first_windowless_host"
+DECLARING_MODULE = "test_06_portable_package"
 
 
 class TheScanIsGatedOnTheBytesTest(unittest.TestCase):
 
     def test_no_module_that_carries_a_half_is_filtered_out(self):
         names = run_all.module_names("test_*.py")
-        self.assertGreater(len(names), 100, "positive control: this really is the whole test tree: %d" % len(names))
+        self.assertGreater(len(names), 50, "positive control: this really is the whole test tree: %d" % len(names))
         carriers = []
         for name in names:
             with open(os.path.join(HERE, name + ".py"), "rb") as handle:

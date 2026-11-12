@@ -28,8 +28,8 @@ import run_all_subtree   # noqa: E402
 import run_all_harness as harness  # noqa: E402
 import tmp_root          # noqa: E402
 from not_judged import NotJudged  # noqa: E402
-from test_59_window_wiring import gui_environment  # noqa: E402
-from test_133_the_first_windowless_host import process_image_name  # noqa: E402
+from gui_shell_support import gui_environment  # noqa: E402
+from windowless_host_launcher import process_image_name  # noqa: E402
 
 WINDOW_ENV = "MMDM_SELFTEST_WINDOW_EXE"
 WINDOW_IS_UP = "[PORT] listening=1"

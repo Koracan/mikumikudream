@@ -40,7 +40,7 @@
 fault_shot()）。命令慢了不会红 —— 慢是读数的含义，不是判决；这一条今天没有判据可红。
 
 harness 不新造：真资产定位 = tests/ground_truth.py（缺 ⇒ 红，不 skip）；窗口二进制在哪 =
-tests/test_13_gui_shell.py 的 gui_environment()；起窗口 / 发一条请求 = tests/control_port_support.py 的
+tests/gui_shell_support.py 的 gui_environment()；起窗口 / 发一条请求 = tests/control_port_support.py 的
 Port 与 run_code；临时根 = tests/tmp_root.py 那一个。
 """
 import json
@@ -61,7 +61,7 @@ for _path in (HERE, ROOT, os.path.join(ROOT, "tests"), os.path.join(ROOT, "tools
 import ground_truth                                   # noqa: E402 —— 真资产的定位与红契约
 import tmp_root                                       # noqa: E402 —— 临时文件的唯一落点
 from control_port_support import Port, run_code       # noqa: E402 —— 起窗口 / 发一条请求：只有一份实现
-from test_13_gui_shell import gui_environment         # noqa: E402 —— 窗口二进制在哪：只有一份实现
+from gui_shell_support import gui_environment          # noqa: E402 —— 窗口二进制在哪：只有一份实现
 
 from door import door_codes                           # noqa: E402 —— 开场那两次调用只有一份实现
 from registry import bench_item                       # noqa: E402 —— 待测项的声明只有那一份实现

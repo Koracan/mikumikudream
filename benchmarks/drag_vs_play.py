@@ -23,7 +23,11 @@ for _path in (HERE, ROOT, os.path.join(ROOT, 'tests'), os.path.join(ROOT, 'tools
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import test_192_a_drag_is_a_beat_per_displayed_frame as scene  # noqa: E402 - 夹具、像素与那条指针路只有那一份
+from control_port_support import MODEL, MOTION  # noqa: E402 - 夹具的位置只有那一份
+from gui_shell_support import gui_environment  # noqa: E402 - 窗口二进制在哪：只有一份实现
+
+#: 拖的那根骨：这台样机的 1 号骨（支点），手柄与像素都落在它上面
+BONE = 1
 from control_port_support import (  # noqa: E402 - 起窗口 / 发一条请求只有那一份
     Port,
     ask_the_wire,
@@ -52,9 +56,9 @@ REAL_DISPLAY = {'QT_QPA_PLATFORM': 'windows'}
 
 #: 装载：只装模型与动作，**不**移游标 —— 播放那一臂要世界从它会走的地方开始走（一次跳帧之后常驻拍会停，
 #: 那是别的一票在管的事，不是这一条读数）。
-LOAD = ("import mmdm\n" + door_script(scene.MODEL, scene.MOTION) +
+LOAD = ("import mmdm\n" + door_script(MODEL, MOTION) +
         "mmdm.invoke_operator('select_bone', index=%d)['data']\n"
-        "print('loaded')" % scene.BONE)
+        "print('loaded')" % BONE)
 
 
 def calls_of(block, name):
@@ -152,7 +156,7 @@ def drag_vs_play():
         #   臂二：拖动。导出预览下世界不动，于是那些拍不会掺进这一臂的账里。
         run(port, "mmdm.invoke_operator('set_preview', name='export')\nprint('x')")
         pixel = run(port, "p = mmdm.invoke_operator('pixel_of', bone=%d)['data']\n"
-                          "print('PIXEL', p['pixel_x'], p['pixel_y'])" % scene.BONE)
+                          "print('PIXEL', p['pixel_x'], p['pixel_y'])" % BONE)
         text = pixel.get('stdout') or ''
         if 'PIXEL' not in text:
             raise AssertionError('the session never reported the pixel of the handle: %r' % (pixel,))
@@ -209,7 +213,7 @@ def drag_vs_play():
           % (readings['drag']['harness.request_ms_per_frame'], readings['drag']['harness.request_ms_empty'],
              readings['drag']['harness.request_ms_per_frame_less_empty']))
     return {'command': COMMAND,
-            'guest_exe': os.path.abspath(scene.gui_environment().exe),
+            'guest_exe': os.path.abspath(gui_environment().exe),
             'preview': 'play: real-time / drag: export',
             'world_frame': "cursor frame %s (the world's own position is not a reading)"
                            % (state or {}).get('frame'),
