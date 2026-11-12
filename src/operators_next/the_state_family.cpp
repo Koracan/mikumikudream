@@ -7,13 +7,11 @@
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
 #include "operators_next/the_answer.h"
-#include "operators_next/the_picture.h"
 #include "operators_next/the_reading_text.h"
 #include "operators_next/the_values.h"
 #include "report/digest.h"
 #include "session/frame_cells.h"
 #include "session/phase_ledger.h"
-#include "session/viewport_scene.h"
 
 #include <cstdint>
 #include <string>
@@ -173,46 +171,20 @@ TheEvidence the_evidence_of(const EditData &edit, std::size_t model) {
     return reading;
 }
 
-//   The version the session is at, built out of the same cells the picture records: the value, the view, and what the
-//   notebook says the pose of that frame was.
-ThePictureVersion the_picture_version_now(const EditData &edit, const session::View &view, FrameIndex frame) {
+//   The version this session's picture is at, computed here and not read off any batch: the value, the view's picture
+//   key, and what the notebook says the pose of that frame was. Which batch the widget holds, and whether that batch is
+//   this version, is the interface layer's own comparison.
+TheAppearance the_appearance_version(const EditData &edit, const session::View &view) {
     const DerivedStore &derived = the_derived_store();
-    ThePictureVersion version;
-    version.view = view.picture_key();
-    version.edit = edit.identity();
-    if (const session::TimelineFrameState *record = derived.the_frame_recorded_at(frame, edit.identity())) {
-        version.pose = record->pose_sha256;
-        version.physics_advanced = record->physics_advanced;
-    }
-    return version;
-}
-
-TheAppearance the_picture_cells(const EditData &edit, const session::View &view) {
-    const DerivedStore &derived = the_derived_store();
-    const ThePicture &picture = the_picture_in_hand();
-    const session::AppViewport &assembly = picture.view;
     TheAppearance reading;
-    reading.attempted = assembly.attempted;
-    reading.frame = assembly.frame;
-    reading.width = assembly.width;
-    reading.height = assembly.height;
-    reading.aspect = assembly.scene.aspect;
-    if (!assembly.ok) {
-        reading.problem = assembly.problem.empty()
-                              ? std::string("there is no picture in hand yet: this session has assembled none (this"
-                                            " reading assembles nothing and guesses no empty batch)")
-                              : assembly.problem;
-        return reading;
-    }
-    reading.ok = true;
-    reading.camera_matrix_sha256 = assembly.scene.camera_matrix_sha256;
-    reading.identity = assembly.scene.identity;
-    reading.batch_sha256 = session::viewport_scene_digest(assembly.scene);
-    reading.is_the_session_version =
-        picture.version.the_same_version(the_picture_version_now(edit, view, static_cast<FrameIndex>(assembly.frame)));
-    if (!assembly.scene.instances.empty()) {
-        reading.vertices = assembly.scene.instances[0].vertex_count;
-        reading.indices = assembly.scene.instances[0].still.indices.size();
+    const int displayed = the_display_frame(edit, view);
+    reading.frame = displayed >= 0 ? displayed : static_cast<int>(edit.start_frame());
+    reading.edit_identity = edit.identity().hex();
+    reading.view_key = view.picture_key().hex();
+    if (const session::TimelineFrameState *record =
+            derived.the_frame_recorded_at(static_cast<FrameIndex>(reading.frame), edit.identity())) {
+        reading.pose_sha256 = record->pose_sha256;
+        reading.physics_advanced = record->physics_advanced;
     }
     return reading;
 }
@@ -254,28 +226,20 @@ AnswerNothing the_phase_ledger(const Params &, const EditData &, const session::
 }
 
 AnswerNothing the_picture(const Params &, const EditData &edit, const session::View &view, const session::EditStack &) {
-    const TheAppearance reading = the_picture_cells(edit, view);
+    const TheAppearance reading = the_appearance_version(edit, view);
     AnswerNothing answer;
     answer.reading.shape = AnswerShape::Appearance;
     answer.reading.text = the_appearance_text(reading);
-    if (!reading.ok) {
-        answer.refuse("appearance: " + reading.problem);
-        return answer;
-    }
-    const std::string versions =
-        reading.is_the_session_version
-            ? std::string("; it is the version this session is at (the value, the view and the pose of that frame)")
-            : std::string("; it is NOT the version this session is at (the value, the view or the pose of that frame"
-                          " moved since it was assembled)");
     answer.log.assign(
         1, log_line(LogLevel::Ok,
-                    "appearance: the picture in hand (the one the last assembly this session produced;"
-                    " this reading assembles nothing): frame " +
-                        std::to_string(reading.frame) + ", " + std::to_string(reading.vertices) + " vertices + " +
-                        std::to_string(reading.indices) + " indices, identity " + reading.identity + ", batch_sha256 " +
-                        reading.batch_sha256 + ", camera_matrix_sha256 " +
-                        (reading.camera_matrix_sha256.empty() ? std::string("-") : reading.camera_matrix_sha256) +
-                        versions));
+                    "appearance: the version this session's picture is at, computed now (this reading assembles"
+                    " nothing and holds no batch): frame " +
+                        std::to_string(reading.frame) + ", edit_identity " + reading.edit_identity + ", view_key " +
+                        reading.view_key + ", pose_sha256 " +
+                        (reading.pose_sha256.empty() ? std::string("-") : reading.pose_sha256) + ", physics " +
+                        (reading.physics_advanced ? "advanced" : "not advanced") +
+                        "; which batch the widget holds and whether it is this version is the interface layer's own"
+                        " reading"));
     return answer;
 }
 

@@ -95,19 +95,11 @@ std::string the_evidence_text(const TheEvidence &evidence) {
 }
 
 std::string the_appearance_text(const TheAppearance &appearance) {
-    std::string body = field("attempted", truth(appearance.attempted));
-    body = joined(body, field("ok", truth(appearance.ok)));
-    body = joined(body, field("frame", json::integer(appearance.frame)));
-    body = joined(body, field("width", json::integer(appearance.width)));
-    body = joined(body, field("height", json::integer(appearance.height)));
-    body = joined(body, field("aspect", json::number(appearance.aspect)));
-    body = joined(body, field("vertices", json::integer(static_cast<long long>(appearance.vertices))));
-    body = joined(body, field("indices", json::integer(static_cast<long long>(appearance.indices))));
-    body = joined(body, field("identity", json::quote(appearance.identity)));
-    body = joined(body, field("batch_sha256", json::quote(appearance.batch_sha256)));
-    body = joined(body, field("camera_matrix_sha256", json::quote(appearance.camera_matrix_sha256)));
-    body = joined(body, field("is_the_session_version", truth(appearance.is_the_session_version)));
-    body = joined(body, field("problem", json::quote(appearance.problem)));
+    std::string body = field("frame", json::integer(appearance.frame));
+    body = joined(body, field("edit_identity", json::quote(appearance.edit_identity)));
+    body = joined(body, field("view_key", json::quote(appearance.view_key)));
+    body = joined(body, field("pose_sha256", json::quote(appearance.pose_sha256)));
+    body = joined(body, field("physics_advanced", truth(appearance.physics_advanced)));
     return "{" + body + "}";
 }
 
