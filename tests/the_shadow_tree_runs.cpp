@@ -1467,19 +1467,26 @@ void probe_the_edit_writes(Probe &probe) {
     mmdm::host::SessionHost host{Session(EditData(), View(), EditStack())};
     probe.say_a_new_host("edit-writes", host.the_session());
 
-    const char *const the_writers[] = {"delete_key",          "keypose",              "motion_delete_camera_key",
-                                       "motion_delete_key",   "motion_restore_morph_record", "motion_restore_record",
-                                       "motion_set_camera_key", "motion_set_key",     "motion_set_morph_key",
-                                       "set_controller_value", "set_key_curve",      "set_profile",
-                                       "switch_physics"};
-    for (const char *name : the_writers) {
-        const mmdm::operators::Operator *registered = mmdm::operators::Registry::instance().find(name);
+    //   Twelve doors write the edit data alone; delete_key writes the edit data and the view (it clears the selected
+    //   key), and its face says so because the face is read off the answer type.
+    struct Face {
+        const char *name;
+        bool view;
+    };
+    for (const Face &one : {Face{"delete_key", true}, Face{"keypose", false}, Face{"motion_delete_camera_key", false},
+                            Face{"motion_delete_key", false}, Face{"motion_restore_morph_record", false},
+                            Face{"motion_restore_record", false}, Face{"motion_set_camera_key", false},
+                            Face{"motion_set_key", false}, Face{"motion_set_morph_key", false},
+                            Face{"set_controller_value", false}, Face{"set_key_curve", false},
+                            Face{"set_profile", false}, Face{"switch_physics", false}}) {
+        const mmdm::operators::Operator *registered = mmdm::operators::Registry::instance().find(one.name);
         const bool there = registered != nullptr;
         const mmdm::operators::Writes face = there ? registered->declaration.writes : mmdm::operators::Writes{};
-        std::printf("face name=%s document=%s view=%s history=%s\n", name, yes_no(face.document), yes_no(face.view),
-                    yes_no(face.history));
-        probe.check(there && face.document && !face.view && !face.history,
-                    std::string("the face of '") + name + "' writes the edit data and nothing else");
+        std::printf("face name=%s document=%s view=%s history=%s\n", one.name, yes_no(face.document),
+                    yes_no(face.view), yes_no(face.history));
+        probe.check(there && face.document && face.view == one.view && !face.history,
+                    std::string("the face of '") + one.name + "' writes " +
+                        (one.view ? "the edit data and the view, and no history" : "the edit data and nothing else"));
     }
 
     {
@@ -1504,6 +1511,32 @@ void probe_the_edit_writes(Probe &probe) {
             probe.check(moved, std::string("'") + name + "' moved the edit data");
             probe.check(view_still, std::string("'") + name + "' left the view's identity alone");
             probe.check(history_still, std::string("'") + name + "' left the history cell alone");
+            return answer;
+        };
+        //   The one door of the family whose face carries the view too: the edit data moves, the view moves with it
+        //   (the selected key goes), and the history cell does not.
+        const auto the_write_moves_two_cells = [&](const char *name, const Params &params) {
+            const std::string view_before = host.the_session().view().identity().hex();
+            const std::string edit_before = host.the_session().edit().identity().hex();
+            const std::string history_before = host.the_session().history().history_cell_identity().hex();
+            const bool selected_before = host.the_session().view().selection().key.present;
+            const OperatorResult answer = probe.ask_with(host, name, params);
+            const bool moved = host.the_session().edit().identity().hex() != edit_before;
+            const bool view_moved = host.the_session().view().identity().hex() != view_before;
+            const bool history_still = host.the_session().history().history_cell_identity().hex() == history_before;
+            const bool selected_after = host.the_session().view().selection().key.present;
+            std::printf("step=%d edit-writes when=%s ok=%s moved=%s view_moved=%s history_still=%s selected_key=%s->%s"
+                        " edit_before=%s edit_after=%s\n",
+                        probe.next_step(), name, yes_no(answer.ok && !answer.refused), yes_no(moved),
+                        yes_no(view_moved), yes_no(history_still), selected_before ? "held" : "empty",
+                        selected_after ? "held" : "empty", edit_before.substr(0, 16).c_str(),
+                        probe.identity_prefix(host.the_session().edit().identity()).c_str());
+            probe.check(answer.ok && !answer.refused, std::string("'") + name + "' ran and did not refuse");
+            probe.check(moved, std::string("'") + name + "' moved the edit data");
+            probe.check(view_moved, std::string("'") + name + "' moved the view, which is the second cell its face names");
+            probe.check(history_still, std::string("'") + name + "' left the history cell alone");
+            probe.check(selected_before && !selected_after,
+                        "the key the view had selected is cleared once the key it named is gone");
             return answer;
         };
         const auto the_refusal_leaves_the_value = [&](const char *name, const Params &params) {
@@ -1551,6 +1584,17 @@ void probe_the_edit_writes(Probe &probe) {
         the_refusal_leaves_the_value("set_key_curve", no_curve_key);
         probe.check(!bone.empty(), "the refusal of a bone name lists the bones this model carries");
         probe.check(!morph.empty(), "the refusal of a morph name lists the morphs this model carries");
+
+        //   The two recorded keys refuse by name when there is no recorded value to read: no step above the one this
+        //   session stands on yet, so nothing has been recorded. A refusal is a reading too: the value stands still.
+        Params no_step_yet;
+        no_step_yet["bone"] = bone;
+        no_step_yet["frame"] = "10";
+        the_refusal_leaves_the_value("motion_restore_record", no_step_yet);
+        Params no_step_yet_morph;
+        no_step_yet_morph["morph"] = morph;
+        no_step_yet_morph["frame"] = "20";
+        the_refusal_leaves_the_value("motion_restore_morph_record", no_step_yet_morph);
 
         Params the_key;
         the_key["bone"] = bone;
@@ -1635,13 +1679,20 @@ void probe_the_edit_writes(Probe &probe) {
         the_bone_record["frame"] = "10";
         the_write_moves_the_value("motion_restore_record", the_bone_record);
 
+        //   A frame neither the value nor the recorded value holds: the refusal is the other half of "the record is
+        //   what the value one step back carries".
+        Params no_recorded_key;
+        no_recorded_key["bone"] = bone;
+        no_recorded_key["frame"] = "40";
+        the_refusal_leaves_the_value("motion_restore_record", no_recorded_key);
+
         //   The morph key is deleted the way the window deletes it: the key the view has selected, selected here with
         //   the product's own select_key.
         Params the_selection;
         the_selection["row"] = mmdm::session::RowIdentity{mmdm::session::RowKind::Morph, 0, std::string(), 0}.text();
         the_selection["frame"] = "20";
         probe.ask_with(host, "select_key", the_selection);
-        the_write_moves_the_value("delete_key", Params());
+        the_write_moves_two_cells("delete_key", Params());
 
         Params the_morph_record;
         the_morph_record["morph"] = morph;

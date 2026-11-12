@@ -103,8 +103,8 @@ AnswerWith<EditData> the_bone_key_deleted(const Params &, const EditData &, cons
                                           const session::EditStack &);
 AnswerWith<EditData> the_pose_pinned(const Params &, const EditData &, const session::View &,
                                      const session::EditStack &);
-AnswerWith<EditData> the_selected_key_deleted(const Params &, const EditData &, const session::View &,
-                                              const session::EditStack &);
+AnswerWith<EditData, session::View> the_selected_key_deleted(const Params &, const EditData &, const session::View &,
+                                                             const session::EditStack &);
 AnswerWith<EditData> the_key_curve_rewritten(const Params &, const EditData &, const session::View &,
                                              const session::EditStack &);
 AnswerWith<EditData> the_morph_key_set(const Params &, const EditData &, const session::View &,

@@ -10,6 +10,7 @@
 #include "operators_next/values.h"
 #include "session/row_model.h"
 #include "session/the_answer.h"
+#include "session/view_write.h"
 
 #include <cmath>
 #include <cstddef>
@@ -147,34 +148,53 @@ AnswerWith<EditData> the_pose_pinned(const Params &params, const EditData &edit,
 }
 
 //   ---- the key the view has selected is deleted by the writer its row names -------------------------------------
-AnswerWith<EditData> the_selected_key_deleted(const Params &params, const EditData &edit, const session::View &view,
-                                              const session::EditStack &) {
+//   This is the one door of the family that writes two cells: it deletes the key AND clears the view's selected key (the
+//   key that was deleted is not the key the view still holds), so its face is the edit data and the view.
+AnswerWith<EditData, session::View> the_selected_key_deleted(const Params &params, const EditData &edit,
+                                                             const session::View &view, const session::EditStack &) {
     const std::string op = "delete_key";
+    const auto refused = [&](const std::string &why) {
+        AnswerWith<EditData, session::View> answer;
+        return keep_both(std::move(answer), edit, view, why);
+    };
+    const std::string the_cells_this_call_wrote =
+        "; this call wrote the edit data and the view as well (the deleted key is not the key the view still holds, so"
+        " the selected key is cleared), and the undo history is the one this session already had";
     const session::SelectedKey &selected = view.selection().key;
     if (!selected.present)
-        return a_refusal(edit, "delete_key: refusing: NO KEY IS SELECTED - a key is selected by clicking its diamond in"
-                               " the time view, and only that key would be deleted (never a whole bone); nothing was"
-                               " done");
+        return refused("delete_key: refusing: NO KEY IS SELECTED - a key is selected by clicking its diamond in"
+                       " the time view, and only that key would be deleted (never a whole bone); nothing was done");
     session::RowIdentity identity;
     if (!session::parse_row_identity(selected.row, &identity))
-        return a_refusal(edit, "delete_key: refusing: the selected key names the row '" + selected.row +
-                                   "', which is not a row identity any more; nothing was done");
+        return refused("delete_key: refusing: the selected key names the row '" + selected.row +
+                       "', which is not a row identity any more; nothing was done");
     const std::string asked = identity.text();
     const FrameIndex frame = selected.frame;
     const bool a_morph = identity.kind == session::RowKind::Morph;
     const bool a_camera = identity.kind == session::RowKind::Camera;
     if (identity.kind != session::RowKind::Bone && !a_morph && !a_camera)
-        return a_refusal(edit, "delete_key: refusing: the selected key is on the row '" + asked +
-                                   "', and this layer has three key writers: motion_delete_key deletes a BONE key,"
-                                   " motion_restore_morph_record removes a MORPH key and motion_delete_camera_key"
-                                   " deletes a CAMERA key. IK and controller keys have no writer here, so nothing was"
-                                   " done rather than deleting something else");
+        return refused("delete_key: refusing: the selected key is on the row '" + asked +
+                       "', and this layer has three key writers: motion_delete_key deletes a BONE key,"
+                       " motion_restore_morph_record removes a MORPH key and motion_delete_camera_key deletes a CAMERA"
+                       " key. IK and controller keys have no writer here, so nothing was done rather than deleting"
+                       " something else");
+    //   The view cell this call writes: the selected key goes with the key it named. It is the same write door
+    //   select_model lands a cleared selection through, so "what a cleared selection is" stays in one place.
+    const session::Selection the_selection_after = session::the_selection_cleared(view.selection());
+    const auto wrote = [&](EditData landing, const std::string &text) {
+        AnswerWith<EditData, session::View> answer;
+        answer.reading.shape = AnswerShape::Text;
+        answer.reading.text = text;
+        answer.log.assign(1, log_line(LogLevel::Ok, text));
+        answer.edit() = std::move(landing);
+        answer.view() = session::write_the_selection(view, the_selection_after);
+        return answer;
+    };
     if (a_camera) {
         if (camera_keys_at(edit, frame) == 0)
-            return a_refusal(edit, "delete_key: refusing: the selected key (row '" + asked + "', frame " +
-                                       std::to_string(frame) +
-                                       ") is not in this session any more (the motion changed under it); nothing was"
-                                       " done");
+            return refused("delete_key: refusing: the selected key (row '" + asked + "', frame " +
+                           std::to_string(frame) +
+                           ") is not in this session any more (the motion changed under it); nothing was done");
         CameraKeyWrite write;
         write.frame = frame;
         write.has_key = false;
@@ -182,31 +202,30 @@ AnswerWith<EditData> the_selected_key_deleted(const Params &params, const EditDa
         std::size_t removed = 0;
         const EditData landing = write_a_camera_key(edit, write, nullptr, &removed, &problem);
         if (!problem.empty())
-            return a_refusal(edit, "delete_key: refusing: the write door did not delete the key (row '" + asked +
-                                       "', frame " + std::to_string(frame) + "): " + problem + "; nothing was written");
-        return an_answer(landing, "delete_key: the selected key (row '" + asked + "', frame " + std::to_string(frame) +
-                                      ") was deleted through motion_delete_camera_key: one key, one step, and the"
-                                      " scene's own track now holds " +
-                                      std::to_string(edit.camera_keys().size() - 1) +
-                                      " key(s); the cursor stayed on frame " +
-                                      std::to_string(the_display_frame(edit, view)) + kTheCellsThisCallLeftAlone);
+            return refused("delete_key: refusing: the write door did not delete the key (row '" + asked + "', frame " +
+                           std::to_string(frame) + "): " + problem + "; nothing was written");
+        return wrote(landing, "delete_key: the selected key (row '" + asked + "', frame " + std::to_string(frame) +
+                                  ") was deleted through motion_delete_camera_key: one key, one step, and the scene's"
+                                  " own track now holds " +
+                                  std::to_string(edit.camera_keys().size() - 1) +
+                                  " key(s); the cursor stayed on frame " +
+                                  std::to_string(the_display_frame(edit, view)) + the_cells_this_call_wrote);
     }
     ModelCells cells;
     std::string why;
     if (!the_model_of_this_call(params, edit, view, &cells, &why))
-        return a_refusal(edit, the_model_refused(op, why));
+        return refused(the_model_refused(op, why));
     if (a_morph) {
         if (identity.index < 0 || static_cast<std::size_t>(identity.index) >= cells.asset->morphs.size())
-            return a_refusal(edit, "delete_key: refusing: the selected key names a morph of " +
-                                       the_model_cell(edit, cells.asset, cells.index) +
-                                       ", and this action carries no such morph any more; nothing was done");
+            return refused("delete_key: refusing: the selected key names a morph of " +
+                           the_model_cell(edit, cells.asset, cells.index) +
+                           ", and this action carries no such morph any more; nothing was done");
         const std::string morph = cells.asset->morphs[static_cast<std::size_t>(identity.index)].name;
         const MorphTrackValue *track = the_morph_track_named(*cells.motion, morph);
         if (track == nullptr || track->keyframes.count_at(frame) == 0)
-            return a_refusal(edit, "delete_key: refusing: the selected key (row '" + asked + "', frame " +
-                                       std::to_string(frame) +
-                                       ") is not in this session any more (the motion changed under it); nothing was"
-                                       " done");
+            return refused("delete_key: refusing: the selected key (row '" + asked + "', frame " +
+                           std::to_string(frame) +
+                           ") is not in this session any more (the motion changed under it); nothing was done");
         MorphKeyWrite write;
         write.model = cells.index;
         write.morph = morph;
@@ -216,34 +235,32 @@ AnswerWith<EditData> the_selected_key_deleted(const Params &params, const EditDa
         std::size_t removed = 0;
         EditData landing = write_a_morph_key(edit, write, nullptr, &removed, &problem);
         if (!problem.empty())
-            return a_refusal(edit, "delete_key: refusing: the write door did not delete the key (row '" + asked +
-                                       "', frame " + std::to_string(frame) + "): " + problem + "; nothing was written");
+            return refused("delete_key: refusing: the write door did not delete the key (row '" + asked + "', frame " +
+                           std::to_string(frame) + "): " + problem + "; nothing was written");
         landing = the_morph_track_dropped_if_empty(landing, cells.index, morph);
-        return an_answer(landing, "delete_key: the selected key (row '" + asked + "', frame " + std::to_string(frame) +
-                                      ") was deleted through motion_restore_morph_record: one key, one step (the morph"
-                                      " key of '" +
-                                      morph + "' of " + the_model_cell(edit, cells.asset, cells.index) +
-                                      "; a track left empty by that key leaves the action with it)" +
-                                      kTheCellsThisCallLeftAlone);
+        return wrote(landing, "delete_key: the selected key (row '" + asked + "', frame " + std::to_string(frame) +
+                                  ") was deleted through motion_restore_morph_record: one key, one step (the morph key"
+                                  " of '" +
+                                  morph + "' of " + the_model_cell(edit, cells.asset, cells.index) +
+                                  "; a track left empty by that key leaves the action with it)" +
+                                  the_cells_this_call_wrote);
     }
     if (identity.index < 0 || static_cast<std::size_t>(identity.index) >= cells.asset->skeleton.bones.size())
-        return a_refusal(edit, "delete_key: refusing: the selected key names a bone of " +
-                                   the_model_cell(edit, cells.asset, cells.index) +
-                                   ", and this model carries no such bone any more; nothing was done");
+        return refused("delete_key: refusing: the selected key names a bone of " +
+                       the_model_cell(edit, cells.asset, cells.index) +
+                       ", and this model carries no such bone any more; nothing was done");
     const std::string bone = cells.asset->skeleton.bones[static_cast<std::size_t>(identity.index)].name;
     const BoneTrackValue *track = the_bone_track_named(*cells.motion, bone);
     if (track == nullptr || track->keyframes.count_at(frame) == 0)
-        return a_refusal(edit, "delete_key: refusing: the selected key (row '" + asked + "', frame " +
-                                   std::to_string(frame) +
-                                   ") is not in this session any more (the motion changed under it); nothing was"
-                                   " done");
+        return refused("delete_key: refusing: the selected key (row '" + asked + "', frame " + std::to_string(frame) +
+                       ") is not in this session any more (the motion changed under it); nothing was done");
     const BoneKeyOutcome outcome =
         the_bone_key_written(edit, cells, op, BoneKeyEditKind::Delete, bone, frame, false, Vec3{}, false, Vec4{});
     if (!outcome.ok)
-        return a_refusal(edit, outcome.refusal);
-    return an_answer(outcome.value, "delete_key: the selected key (row '" + asked + "', frame " +
-                                        std::to_string(frame) + ") was deleted through motion_delete_key: " +
-                                        outcome.note + ", and one key is one step" + kTheCellsThisCallLeftAlone);
+        return refused(outcome.refusal);
+    return wrote(outcome.value, "delete_key: the selected key (row '" + asked + "', frame " + std::to_string(frame) +
+                                    ") was deleted through motion_delete_key: " + outcome.note +
+                                    ", and one key is one step" + the_cells_this_call_wrote);
 }
 
 //   ---- one curve of one key that already exists ----------------------------------------------------------------
@@ -349,7 +366,8 @@ using CurveWriter = decltype(&the_key_curve_rewritten);
 static_assert(writes_of_the_implementation<BoneKeySetWriter> == Writes{true, false, false});
 static_assert(writes_of_the_implementation<BoneKeyDeleteWriter> == Writes{true, false, false});
 static_assert(writes_of_the_implementation<PoseWriter> == Writes{true, false, false});
-static_assert(writes_of_the_implementation<KeyDeleteWriter> == Writes{true, false, false});
+//   The one door of the family whose face carries a second cell: it deletes the key and clears the selected one.
+static_assert(writes_of_the_implementation<KeyDeleteWriter> == Writes{true, true, false});
 static_assert(writes_of_the_implementation<CurveWriter> == Writes{true, false, false});
 static_assert(!touches_the_state_of_the_implementation<BoneKeySetWriter>);
 static_assert(!touches_the_state_of_the_implementation<BoneKeyDeleteWriter>);

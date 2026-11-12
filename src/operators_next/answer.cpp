@@ -28,6 +28,15 @@ AnswerWith<EditData> keep_the_document(AnswerWith<EditData> answer, const EditDa
     return answer;
 }
 
+AnswerWith<EditData, session::View> keep_both(AnswerWith<EditData, session::View> answer, const EditData &edit,
+                                              const session::View &view, const std::string &why) {
+    answer.edit() = edit;
+    answer.view() = view;
+    answer.refuse(why);
+    answer.reading.text = answer.refusal;
+    return answer;
+}
+
 std::string call_status_text(CallStatus status, bool ok) {
     switch (status) {
     case CallStatus::Ran:
