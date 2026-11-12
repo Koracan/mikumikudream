@@ -183,12 +183,6 @@ View::View(FrameIndex cursor, Selection selection, GestureOverride candidate, st
     picture_key_ = compute_picture_key();
 }
 
-const GestureOverride *View::the_candidate_at(FrameIndex frame, int model_identity) const {
-    if (!candidate_.belongs_to_the_frame(frame) || !candidate_.belongs_to(model_identity))
-        return nullptr;
-    return candidate_.holds() ? &candidate_ : nullptr;
-}
-
 Identity View::compute() const {
     CanonicalBytes payload;
     payload.i64(cursor_);

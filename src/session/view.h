@@ -70,8 +70,6 @@ class View {
     FrameIndex cursor() const { return cursor_; }
     const Selection &selection() const { return selection_; }
     const GestureOverride &candidate() const { return candidate_; }
-    //   The candidate, but only while it is this frame's and this model's.
-    const GestureOverride *the_candidate_at(FrameIndex frame, int model_identity) const;
     //   The gesture the pointer is in the middle of: it has one home, this cell, so a new value is a new view and
     //   no one has to ask whether the gesture still belongs to the value it was started on.
     const GizmoGesture &gesture() const { return gesture_; }

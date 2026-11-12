@@ -11,9 +11,8 @@
 
 - 加一格 `GizmoGesture gesture_`，访问器 `const GizmoGesture &gesture() const`。
 - 名字冲突的处置：`gesture_` 原来是候选姿态那一格（`GestureOverride`）。那一格改叫 `candidate_`，
-  访问器 `candidate()`，按帧 / 模型取候选的那个函数从 `the_gesture_at` 改叫 `the_candidate_at`；
-  它的写门从 `write_the_gesture` 改叫 `write_the_candidate`。于是"手势"这个词在视图上只指一件事，
-  票面写的那句 `view().gesture()` 就是字面。
+  访问器 `candidate()`，它的写门从 `write_the_gesture` 改叫 `write_the_candidate`。于是"手势"这个词在
+  视图上只指一件事，票面写的那句 `view().gesture()` 就是字面。
 - 构造多一个末位形参 `GizmoGesture gesture = GizmoGesture()`；`view_write.cpp` 里每一道门都把它显式带过去
   （`write_the_ways_of_looking` 取新视图那一格：新文档的手势是空的）。
 - 新写门 `write_the_gesture(const View &old, const GizmoGesture &gesture)`，样式与其余门一致：
@@ -90,7 +89,7 @@ Identity View::compute_picture_key() const {
 | `ReadingContext::gesture` 指针 | `src/core/__TO_REMOVE_operator_call.h:62` | 删（前向声明也删） |
 | `AppSession::borrow_writing_context(..., gesture)` | `src/session/app_session.h:492`、`.cpp:520` | 形参删 |
 | `temporary_session` 栈上那一份手势 | `src/cli/temporary_session.cpp:50` | 删（没有窗口的那一跑不再自己造一份） |
-| `TheHostCells::gesture`（新树宿主面那一格） | `src/operators_next/the_host_cells.h:54` | 删（它在新树里是第二批要死的东西，这一票顺手剪掉，否则它是第二个持有者） |
+| `TheHostCells::gesture`（新树宿主面那一格） | `src/operators_next/the_host_cells.h:54` | 删（它在那一份里是第二个持有者；合 main 时那一份文件本身已被删，按"保留删除"解） |
 
 `gizmo_actions.cpp` 里那条 `ctx.read.gesture = &gesture;`（为 `set_controller_value` 铺借条）一并删掉：
 借条上不再有手势这一格。
