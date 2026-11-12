@@ -19,6 +19,52 @@ std::string joined(const std::string &left, const std::string &right) {
 
 //   One cell at a time, from the answer to the shape the one state serializer reads: the names of those cells and the
 //   order they stand in are session_state_cells()' business, not this projection's.
+std::string frames_json(const std::vector<FrameIndex> &frames) {
+    std::string out = "[";
+    for (std::size_t index = 0; index < frames.size(); ++index) {
+        if (index != 0)
+            out += ",";
+        out += json::integer(frames[index]);
+    }
+    return out + "]";
+}
+
+std::string strings_json(const std::vector<std::string> &values) {
+    std::string out = "[";
+    for (std::size_t index = 0; index < values.size(); ++index) {
+        if (index != 0)
+            out += ",";
+        out += json::quote(values[index]);
+    }
+    return out + "]";
+}
+
+//   The morph row's own cell: yes, no, or null for a row that is not a morph row.
+std::string picture_json(session::MorphPicture picture) {
+    switch (picture) {
+    case session::MorphPicture::Changes:
+        return "true";
+    case session::MorphPicture::DoesNotChange:
+        return "false";
+    case session::MorphPicture::NotAMorph:
+        break;
+    }
+    return "null";
+}
+
+std::string row_json(const session::Row &row) {
+    std::string body = field("identity", json::quote(row.identity.text()));
+    body = joined(body, field("kind", json::quote(session::row_kind_name(row.identity.kind))));
+    body = joined(body, field("name", json::quote(row.name)));
+    body = joined(body, field("kind_text", json::quote(row.kind_text)));
+    body = joined(body, field("level", json::integer(row.level)));
+    body = joined(body, field("parent", json::quote(row.parent)));
+    body = joined(body, field("special", truth(row.special)));
+    body = joined(body, field("changes_the_picture", picture_json(row.picture)));
+    body = joined(body, field("key_frames", frames_json(row.key_frames)));
+    return "{" + body + "}";
+}
+
 session::SessionStateCells the_cells_of(const session::AppState &state) {
     session::SessionStateCells cells;
     cells.has_model = state.has_model;
@@ -79,6 +125,29 @@ std::string the_state_text(const TheState &state) {
     text.pop_back();
     return text + (text.size() > 1 ? "," : "") + json::quote("save_point") + ":" + json::quote(state.save_point.hex()) +
            "}";
+}
+
+std::string the_rows_text(const session::RowModel &rows) {
+    std::string body = field("schema", json::quote(session::kRowModelSchema));
+    body = joined(body, field("has_model", truth(rows.has_model)));
+    body = joined(body, field("roots", strings_json(rows.roots)));
+    std::string written;
+    for (const session::Row &row : rows.rows)
+        written = joined(written, row_json(row));
+    body = joined(body, field("rows", "[" + written + "]"));
+    body = joined(body, field("rows_total", json::integer(static_cast<long long>(rows.rows.size()))));
+    body = joined(body, field("groups", json::integer(static_cast<long long>(rows.groups))));
+    body = joined(body, field("bone_rows", json::integer(static_cast<long long>(rows.bone_rows))));
+    body = joined(body, field("morph_rows", json::integer(static_cast<long long>(rows.morph_rows))));
+    body = joined(body, field("camera_rows", json::integer(static_cast<long long>(rows.camera_rows))));
+    body = joined(body, field("ik_rows", json::integer(static_cast<long long>(rows.ik_rows))));
+    body = joined(body, field("controller_rows", json::integer(static_cast<long long>(rows.controller_rows))));
+    body = joined(body, field("ungrouped_bones", json::integer(static_cast<long long>(rows.ungrouped_bones))));
+    body =
+        joined(body, field("duplicate_bone_items", json::integer(static_cast<long long>(rows.duplicate_bone_items))));
+    body = joined(body, field("morph_items_under_display_frames",
+                              json::integer(static_cast<long long>(rows.morph_items_under_display_frames))));
+    return "{" + body + "}";
 }
 
 std::string the_evidence_text(const TheEvidence &evidence) {

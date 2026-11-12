@@ -25,6 +25,18 @@ void DerivedStore::hold_the_state(const TheStateStamp &now, session::AppState sn
     state.changes += 1;
 }
 
+bool DerivedStore::the_rows_still_answer(const Identity &edit_version, const std::string &assets) const {
+    return row_model.holds && row_model.edit_version == edit_version && row_model.assets == assets;
+}
+
+void DerivedStore::hold_the_rows(const Identity &edit_version, const std::string &assets, session::RowModel rows) {
+    row_model.rows = std::move(rows);
+    row_model.edit_version = edit_version;
+    row_model.assets = assets;
+    row_model.holds = true;
+    row_model.builds += 1;
+}
+
 const session::TimelineFrameState *DerivedStore::the_frame_recorded_at(FrameIndex frame,
                                                                        const Identity &edit_version) const {
     const auto seen = frames.find(frame);
@@ -79,18 +91,39 @@ long long the_bytes_of_the_product_evidence(const std::vector<DerivedStore::Prod
 
 }
 
+namespace {
+
+//   A row costs itself, the three texts it carries and the frames it names; the roots are one text each.
+long long the_bytes_of_the_rows(const DerivedStore::RowModelSlot &slot) {
+    long long bytes = static_cast<long long>(sizeof(slot) + slot.assets.size());
+    for (const std::string &root : slot.rows.roots)
+        bytes += static_cast<long long>(sizeof(std::string) + root.size());
+    for (const session::Row &row : slot.rows.rows)
+        bytes +=
+            static_cast<long long>(sizeof(session::Row) + row.name.size() + row.kind_text.size() + row.parent.size() +
+                                   row.identity.tag.size() + row.key_frames.size() * sizeof(FrameIndex));
+    return bytes;
+}
+
+}
+
 long long DerivedStore::held_bytes() const {
     return static_cast<long long>(sizeof(*this)) + the_bytes_of_the_frames(frames) +
            the_bytes_of_the_product_evidence(product_evidence) + static_cast<long long>(profile.name.size()) +
-           static_cast<long long>(state.value.pose_sha256.size() + state.value.model_order.size());
+           static_cast<long long>(state.value.pose_sha256.size() + state.value.model_order.size()) +
+           the_bytes_of_the_rows(row_model);
 }
 
 void DerivedStore::settle() {
-    //   The cheapest to rebuild goes first: a resolved profile or a state snapshot is one reading's work, a frame
-    //   notebook entry is an evaluation, and a product is an encode of a motion.
+    //   The cheapest to rebuild goes first: a resolved profile, a row model (one pass over the value and the assets its
+    //   records name) or a state snapshot is one reading's work, a frame notebook entry is an evaluation, and a product
+    //   is an encode of a motion.
     if (held_bytes() <= budget_bytes)
         return;
     profile.holds = false;
+    if (held_bytes() <= budget_bytes)
+        return;
+    row_model = RowModelSlot{};
     if (held_bytes() <= budget_bytes)
         return;
     while (!frames.empty() && held_bytes() > budget_bytes)

@@ -8,6 +8,7 @@
 #include "operators_next/the_answer.h"
 #include "operators_next/the_door.h"
 #include "operators_next/the_state.h"
+#include "operators_next/the_rows.h"
 #include "operators_next/the_state_family.h"
 #include "session/frame_cells.h"
 #include "session/undo.h"
@@ -96,6 +97,16 @@ std::string number_cell(const std::string &text, const char *name) {
     return to == std::string::npos ? std::string("-") : text.substr(from, to - from);
 }
 
+std::string array_cell(const std::string &text, const char *name) {
+    const std::string key = std::string("\"") + name + "\":[";
+    const std::size_t at = text.find(key);
+    if (at == std::string::npos)
+        return std::string("-");
+    const std::size_t from = at + key.size() - 1;
+    const std::size_t to = text.find(']', from);
+    return to == std::string::npos ? std::string("-") : text.substr(from, to - from + 1);
+}
+
 bool truth_cell(const std::string &text, const char *name) {
     return text.find(std::string("\"") + name + "\":true") != std::string::npos;
 }
@@ -157,6 +168,7 @@ int main() {
     mmdm::operators::the_state().project_path = the_known_project_path;
 
     mmdm::operators::register_the_state_family();
+    mmdm::operators::register_the_rows_family();
     {
         std::string names;
         for (const std::string &one : mmdm::operators::Registry::instance().names())
@@ -201,6 +213,31 @@ int main() {
         check(project_path == the_known_project_path, "the state answer carries the project path this run wrote");
         check(dirty, "the state answer says the value moved since that save point");
 
+        const OperatorResult rows_first = ask(host, "row_model");
+        std::printf("step=%d row-model-cells has_model=%s rows_total=%s camera_rows=%s roots=%s\n", next_step(),
+                    yes_no(truth_cell(rows_first.reading.text, "has_model")),
+                    number_cell(rows_first.reading.text, "rows_total").c_str(),
+                    number_cell(rows_first.reading.text, "camera_rows").c_str(),
+                    array_cell(rows_first.reading.text, "roots").c_str());
+        check(!truth_cell(rows_first.reading.text, "has_model"),
+              "the row model of the empty session says it holds no model");
+        check(number_cell(rows_first.reading.text, "rows_total") == "1" &&
+                  number_cell(rows_first.reading.text, "camera_rows") == "1",
+              "the row model of the empty session is the scene's camera lane and nothing else");
+        ask(host, "row_model");
+        const mmdm::operators::DerivedStore::RowModelSlot &held_rows = mmdm::operators::the_derived_store().row_model;
+        std::printf("step=%d row-model-builds builds=%lld rows=%zu\n", next_step(), held_rows.builds,
+                    held_rows.rows.rows.size());
+        check(held_rows.builds == 1, "two row model readings spelled the rows once: the store answered the second");
+
+        //   The key, forged from outside: one cell of it moves and the store has to spell the rows again.
+        mmdm::operators::the_derived_store().row_model.assets = "forged-by-this-run";
+        ask(host, "row_model");
+        std::printf("step=%d row-model-builds after-forge=%lld\n", next_step(),
+                    mmdm::operators::the_derived_store().row_model.builds);
+        check(mmdm::operators::the_derived_store().row_model.builds == 2,
+              "a forged key cell made the store spell the rows again");
+
         ask(host, "phases");
 
         const OperatorResult appearance_before = ask(host, "appearance");
@@ -232,8 +269,11 @@ int main() {
               "the second appearance reading answers the view the landing wrote");
         check(view_key_after != view_key_before, "the second appearance reading is not the first one");
 
+        //   The rows are the cheapest cell this store rebuilds, so the settle below pays with them first: this run
+        //   empties that cell too, and what is left to drop is the notebook it noted two entries in.
         mmdm::operators::DerivedStore &store = mmdm::operators::the_derived_store();
         store.frames.clear();
+        store.row_model = mmdm::operators::DerivedStore::RowModelSlot{};
         const long long the_budget = store.held_bytes();
         store.budget_bytes = the_budget;
         store.frames[0] = mmdm::session::TimelineFrameState{};
