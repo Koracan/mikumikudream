@@ -20,17 +20,6 @@ template <class Key> bool the_canonical_order(const Key &a, const Key &b) {
     return a.file_record < b.file_record;
 }
 
-//   The profile file's own bytes, plus the three fields that text leaves out: two profiles that differ only in
-//   one of those are two different physics inputs, so they must not share an identity.
-void write_profile(CanonicalBytes &out, const PhysicsProfile &profile) {
-    out.text(builtin_profile_canonical_text(profile));
-    out.i64(static_cast<long long>(profile.origin));
-    out.text(profile.source_path);
-    out.size(profile.allowed_substeps.size());
-    for (int substeps : profile.allowed_substeps)
-        out.i64(substeps);
-}
-
 void write_unknown(CanonicalBytes &out, const std::vector<ProjectUnknownMember> &members) {
     out.size(members.size());
     for (const ProjectUnknownMember &member : members)
@@ -78,30 +67,21 @@ Identity ModelValue::compute() const {
     return merkle_identity("edit-data.model", children, 4, payload.value());
 }
 
-EditData::EditData() : profile_(builtin_physics_profile()), project_(ProjectValue()) {
-    CanonicalBytes payload;
-    write_profile(payload, profile_);
-    profile_identity_ = merkle_identity("edit-data.profile", nullptr, 0, payload.value());
-    identity_ = compute();
-}
+EditData::EditData() : project_(ProjectValue()) { identity_ = compute(); }
 
 EditData::EditData(PersistentVector<ModelValue> model_slots, PersistentVector<int> order, CameraTrackValue camera_track,
-                   PhysicsProfile profile, ProjectValue project)
+                   ProjectValue project)
     : model_slots_(std::move(model_slots)), order_(std::move(order)), camera_track_(std::move(camera_track)),
-      profile_(std::move(profile)), project_(std::move(project)) {
-    CanonicalBytes payload;
-    write_profile(payload, profile_);
-    profile_identity_ = merkle_identity("edit-data.profile", nullptr, 0, payload.value());
+      project_(std::move(project)) {
     identity_ = compute();
 }
 
 Identity EditData::compute() const {
     std::vector<Identity> children;
-    children.reserve(model_slots_.size() + 4);
+    children.reserve(model_slots_.size() + 3);
     model_slots_.for_each([&children](const ModelValue &model) { children.push_back(model.identity()); });
     children.push_back(order_.identity());
     children.push_back(camera_track_.identity());
-    children.push_back(profile_identity_);
     children.push_back(project_.identity());
     CanonicalBytes payload;
     payload.size(model_slots_.size());

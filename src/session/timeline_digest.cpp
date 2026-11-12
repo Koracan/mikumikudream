@@ -418,29 +418,26 @@ const IkConstraintGraph *TimelineSession::the_document_graph(std::size_t model) 
         return held;
     IkConstraintGraph parsed;
     std::string parse_error;
-    if (!ik_constraint_graph_from_text(graph->text(), parsed, parse_error)) {
-        note_the_graph_parse_problem(model, parse_error);
+    if (!ik_constraint_graph_from_text(graph->text(), parsed, parse_error))
         return nullptr;
-    }
     derived_.note_the_graph_parsed_for(key, std::move(parsed));
     return derived_.the_graph_parsed_for(key);
 }
 
 //   The half the document does not carry: every PMX IK link and every bone name it names live in the asset, so the
 //   asset is the whole of what this graph is derived from. The model value's identity moves on every key write, and
-//   keying the cell on it derived the same graph again for every write.
-const TimelineSession::DerivedGraph *TimelineSession::the_derived_graph(std::size_t model) const {
-    const ModelValue *held = edit_.model_at(model);
+//   keying the cell on it derived the same graph again for every write; the asset's own file identity is the key.
+const DerivedGraph *TimelineSession::the_derived_graph(std::size_t model) const {
     const ModelAsset *asset = asset_of(model);
-    if (held == nullptr || asset == nullptr)
+    if (edit_.model_at(model) == nullptr || asset == nullptr)
         return nullptr;
-    if (model < derived_graphs_.size()) {
-        const DerivedGraph &slot = derived_graphs_[model];
-        if (slot.asset == asset)
+    const std::string key = asset->key.text();
+    for (const DerivedGraph &slot : derived_.derived_graphs) {
+        if (slot.asset == key)
             return slot.graph == nullptr ? nullptr : &slot;
     }
     DerivedGraph made;
-    made.asset = asset;
+    made.asset = key;
     std::vector<IkConstraint> constraints;
     IkDeriveReport derived;
     std::string derive_error;
@@ -451,10 +448,9 @@ const TimelineSession::DerivedGraph *TimelineSession::the_derived_graph(std::siz
         made.text = ik_constraint_graph_to_text(graph);
         made.graph = std::make_shared<const IkConstraintGraph>(std::move(graph));
     }
-    if (derived_graphs_.size() <= model)
-        derived_graphs_.resize(model + 1);
-    derived_graphs_[model] = std::move(made);
-    return derived_graphs_[model].graph == nullptr ? nullptr : &derived_graphs_[model];
+    derived_.derived_graphs.push_back(std::move(made));
+    const DerivedGraph &slot = derived_.derived_graphs.back();
+    return slot.graph == nullptr ? nullptr : &slot;
 }
 
 bool TimelineSession::has_ik_graph(std::size_t model) const {
@@ -602,7 +598,7 @@ CheckpointOutcome TimelineSession::push_the_checkpoint(const std::string &label)
 
 std::string TimelineSession::frame_identity(FrameIndex frame) const {
     return "frame=" + std::to_string(frame) + " start=" + std::to_string(edit_.start_frame()) +
-           " preview=" + meta_.preview + " session=" + std::to_string(session_sequence_) +
+           " preview=" + meta_.preview + " value=" + std::to_string(the_value_sequence_) +
            " edit=" + edit_.identity().hex();
 }
 
@@ -621,7 +617,7 @@ TimelineFrameIdentity TimelineSession::frame_identity_cells(FrameIndex frame) co
     //   The identity answers "is this the same frame of the same edit data": the session's sequence, the edit data's
     //   identity and the frame number are enough. Whether the resident bytes moved is answered by the pose the
     //   evaluator published, not by this cell.
-    identity.sequence = session_sequence_;
+    identity.sequence = the_value_sequence_;
     identity.edit_version = edit_.identity();
     for (std::size_t model = 0; model < edit_.models(); model++) {
         const ModelAsset *asset = asset_of(model);
@@ -697,7 +693,7 @@ TimelineFrameDigests digest_of_the_results(const std::vector<ModelEvaluation> &r
 
 //   缓存答得了这一帧时，摘要读的就是缓存里那一份结果（骨与形态权重），与驻留求值停在哪一帧无关。
 TimelineFrameDigests TimelineSession::digest_frame() {
-    if (edit_.project().session().frame_cache && display_frame() >= 0) {
+    if (meta_.frame_cache && display_frame() >= 0) {
         const FrameIndex frame = static_cast<FrameIndex>(display_frame());
         const FrameCacheEntry *entry = derived_.frames.find(static_cast<FrameIndex>(frame));
         if (entry != nullptr &&

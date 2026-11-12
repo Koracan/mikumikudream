@@ -40,8 +40,8 @@ using namespace mmdm::session::app_session_detail;
 namespace mmdm {
 namespace session {
 
-const char *const kAppSessionProfileDefault = "stable";
-const char *const kAppSessionProfileNone = "none";
+const char *const kAppSessionProfileDefault = kTheProfileDefault;
+const char *const kAppSessionProfileNone = kTheProfileNone;
 
 namespace app_session_detail {
 
@@ -441,20 +441,18 @@ AppSession::~AppSession() { abandon_the_export_jobs(); }
 //   连设备也不问（它自己的画布只兑现得了 cpu）。它是三格唯一的来源：出生与新建项目都问这一处，谁都不记
 //   一份出生值。
 AppSession::RunMode AppSession::the_run_mode_of_this_host() const {
-    return RunMode{
-        host_.real_window ? std::string(kAppSessionProfileDefault) : std::string(kAppSessionProfileNone),
-        kAppSessionProfileDefault, host_.real_window ? std::string(kPreviewRealTime) : std::string(kPreviewExport),
-        host_.has_a_window ? std::string(cpu_render::kGpuRendererName) : std::string(cpu_render::kCpuRendererName)};
+    return RunMode{host_.real_window ? std::string(kAppSessionProfileDefault) : std::string(kAppSessionProfileNone),
+                   host_.real_window ? std::string(kPreviewRealTime) : std::string(kPreviewExport),
+                   host_.has_a_window ? std::string(cpu_render::kGpuRendererName)
+                                      : std::string(cpu_render::kCpuRendererName)};
 }
 
 //  离屏那一形不读任何文件（空步进器 + 导出预览 + cpu），所以它一定建得起来。
 AppSession::RunMode AppSession::the_offscreen_run_mode() {
-    return RunMode{kAppSessionProfileNone, kAppSessionProfileDefault, kPreviewExport, cpu_render::kCpuRendererName};
+    return RunMode{kAppSessionProfileNone, kPreviewExport, cpu_render::kCpuRendererName};
 }
 
 void AppSession::take_the_run_mode(const RunMode &mode) {
-    profile_choice_ = mode.profile;
-    physics_profile_ = mode.on_profile;
     render_device_ = mode.render_device;
     the_device_was_asked_ = false;
 }
@@ -527,9 +525,11 @@ mmdm::WritingContext &AppSession::borrow_writing_context(const std::string &oper
     return borrow_->borrow(operator_name, site, gesture);
 }
 
-void AppSession::set_profile(const std::string &name) {
-    profile_choice_ = name.empty() ? std::string(kAppSessionProfileDefault) : name;
-    physics_profile_ = profile_choice_ == "none" ? std::string(kAppSessionProfileDefault) : profile_choice_;
+bool AppSession::set_profile(const std::string &name, std::string *problem) {
+    //   "none" is not a name a document carries: it is the document's physics cell, off.
+    const bool physics = name != kTheProfileNone;
+    const std::string profile = name.empty() || !physics ? std::string(kTheProfileDefault) : name;
+    return reload_with_profile(profile, physics, problem);
 }
 
 std::size_t AppSession::the_standing_model_or_none() const {

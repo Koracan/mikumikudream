@@ -29,11 +29,6 @@ void TimelineSession::run_the_ik_half(FrameIndex frame) {
             apply_controller_ik(*graph, i, *asset, *motion, frame, view_.gesture(), poses[i], sampler);
         if (!one.ran)
             continue;
-        ik_half_totals_.pose_copies += static_cast<long long>(one.pose_copies);
-        ik_half_totals_.sampler_builds += static_cast<long long>(one.sampler_builds);
-        ik_half_totals_.controller_samples += static_cast<long long>(one.controller_samples);
-        ik_half_totals_.hierarchy_builds += static_cast<long long>(one.hierarchy_builds);
-        ik_half_totals_.internal_pose_copies += static_cast<long long>(one.internal_pose_copies);
         if (!ik_half_.ran) {
             ik_half_ = one;
             continue;
@@ -117,9 +112,9 @@ bool TimelineSession::beat_the_gesture(FrameIndex frame, std::string *problem) {
                     " - a candidate pose belongs to the frame the drag runs on");
     if (republish_the_frame(frame))
         return true;
-    go_to(frame, the_start_point_of_the_preview());
-    if (!last_error_.empty())
-        return fail(last_error_);
+    const TimelineFrameSample reached = go_to(frame, the_start_point_of_the_preview());
+    if (!reached.problem.empty())
+        return fail(reached.problem);
     resident_frame_key_ = view_.frame_key();
     return true;
 }

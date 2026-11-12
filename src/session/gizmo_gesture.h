@@ -52,7 +52,8 @@ struct GizmoGesture {
     int frame = -1;
     int evaluated_frame = -1;
     bool upload_evidence = false;
-    long long session_generation = 0;
+    //   This gesture belongs to one value: the value's own ordinal says whether it is still that one.
+    long long the_value_sequence = 0;
 
     GizmoTransform transform;
     GizmoDragRequest drag_request;

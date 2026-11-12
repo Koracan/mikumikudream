@@ -3,6 +3,7 @@
 #include "core/camera.h"
 #include "core/edit_delta.h"
 #include "core/merkle.h"
+#include "core/physics_profile.h"
 #include "core/physics_stepper.h"
 #include "eval/ik_constraint_graph.h"
 #include "physics/physics_bone_set.h"
@@ -74,6 +75,14 @@ struct DerivedLedger {
     long long held_total() const;
 };
 
+//   从一份资产派生出来的那张图（模型自带的 IK 链）：键是资产自己的身份（盘上那个文件），不是它的地址 ——
+//   同一个地址被下一份资产占去时，这张图不该再作答。它不是编辑数据，随资产那一份解析结果一起住在存储里。
+struct DerivedGraph {
+    std::string asset;
+    std::shared_ptr<const IkConstraintGraph> graph;
+    std::string text;
+};
+
 //   派生存储：派生量只住在这里，一份，由宿主持有。它不是输入的一部分，两份输入既不许持有它，也不许可达它。
 //   每一格自己记着"我是按哪一份值算出来的"，于是回答"这一格还答不答得了"不靠任何版本号：键是值的身份。
 //   会话拿的是它的一份 const 引用：会话不拥有它、也不能整份换掉它；里面每一格是缓存这件事由 mutable 说 ——
@@ -95,7 +104,7 @@ struct DerivedStore {
         RowModel rows;
         bool holds = false;
         Identity edit_version;
-        long long session = 0;
+        long long value_sequence = 0;
         //   这一份行模型是第几次拼出来的（命中不换号，真拼一次才换）。
         long long cursor = 0;
         //   一次写之后行模型不整份重拼：被写的那一行与它上面那几行自己挪一格，那一格从此就是这一版编辑数据的
@@ -111,7 +120,7 @@ struct DerivedStore {
     //   会话解析过的资产），一格一对。
     struct ProductEvidenceSlot {
         Identity edit_version;
-        long long session = 0;
+        long long value_sequence = 0;
         EditProductEvidence evidence;
         bool holds = false;
     };
@@ -162,6 +171,8 @@ struct DerivedStore {
     mutable CameraDigest camera_digest;
     //   解析过的图，按文本的身份各一格。
     mutable std::vector<ParsedGraphSlot> parsed_graphs;
+    //   从资产派生出来的图，按资产的身份各一格。
+    mutable std::vector<DerivedGraph> derived_graphs;
     //   两份末尾各一格：镜头轨那一格按镜头轨叶的身份作答，live 那一格按整份编辑数据的身份作答。
     mutable EndSlot camera_track_end;
     mutable EndSlot live_end;
@@ -169,6 +180,13 @@ struct DerivedStore {
     mutable WorldResource world;
     //   世界那一笔账与这一次查询的诊断读数。
     mutable WorldLedger world_ledger;
+    //   解析出来的档位：键是文档叶那串名字。它是派生量 —— 一份名字解析出一份物理输入，换一个名字它就不是答案。
+    struct ProfileSlot {
+        std::string name;
+        PhysicsProfile profile;
+        bool holds = false;
+    };
+    mutable ProfileSlot profile;
     //   物理骨集按"约束图叶加物理叶"的哈希备忘：读的时候算，写门不付这笔账。
     mutable std::vector<std::pair<Identity, PhysicsBoneSet>> physical_bone_sets;
 
@@ -179,8 +197,8 @@ struct DerivedStore {
     mutable long long frames_answered = 0;
 
     const EditProductEvidence *the_product_evidence_for(std::size_t model, const Identity &edit_version,
-                                                        long long session) const;
-    void note_the_product_evidence(std::size_t model, const Identity &edit_version, long long session,
+                                                        long long value_sequence) const;
+    void note_the_product_evidence(std::size_t model, const Identity &edit_version, long long value_sequence,
                                    EditProductEvidence evidence) const;
 
     const IkConstraintGraph *the_graph_parsed_for(const Identity &identity) const;

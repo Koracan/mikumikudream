@@ -86,7 +86,8 @@ struct AppStateStamp {
     Identity save_point;
     std::size_t models = 0;
     Identity edit_version;
-    long long session_sequence = 0;
+    //   This value's own ordinal (the derived store keys what it computed for one value on it).
+    long long the_value_sequence = 0;
     //   The second input's identity: the cursor, the selection, the candidate, the preview start, the attachment and
     //   the editor camera are all one value, so one comparison answers "did any of them move".
     Identity view;
@@ -111,7 +112,7 @@ struct AppStateStamp {
     bool the_same_version(const AppStateStamp &other) const {
         return session_generation == other.session_generation && save_point == other.save_point &&
                models == other.models && edit_version == other.edit_version &&
-               session_sequence == other.session_sequence && view == other.view && undo_depth == other.undo_depth &&
+               the_value_sequence == other.the_value_sequence && view == other.view && undo_depth == other.undo_depth &&
                undo_cursor == other.undo_cursor && render_device == other.render_device &&
                project_path == other.project_path && pose_serial == other.pose_serial &&
                world_steps == other.world_steps && load_end == other.load_end &&

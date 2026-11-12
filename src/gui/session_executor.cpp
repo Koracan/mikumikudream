@@ -267,22 +267,11 @@ session::AppOutcome run_the_script_row(mmdm::SessionHost &host, WindowSessionLen
                                        const session::AppAction &row) {
     //  这一段跑在脚本作用域里（一次调用开着）：它最内层那一条调用在会话上记下的那一份从借条给的会话读。
     session::AppSession &session = the_session_of(binding.borrow_writing_context(row.command));
-    const long long carried_before = session.the_last_verdict().generation;
     const mmdm::ScriptReport report = run_builtin_script(row.command, host, binding);
     session::AppOutcome outcome;
     outcome.command = row.command;
     outcome.action = row.name;
     fill_the_verdict_of_a_script(&outcome, report);
-    //   这一步问过的路径与它来自哪一格由它内层那一次调用交出（与算子那一行走的是同一处取法）：
-    //   窗口那一行"这个路径是谁给的"因此不因为它是一条脚本而缺席。
-    const session::AppVerdict &carried = session.the_last_verdict();
-    if (carried.generation != carried_before) {
-        outcome.file_path = carried.file_path;
-        outcome.file_source = carried.file_source;
-        outcome.file_from_queue = carried.file_from_queue;
-        outcome.help_kind = carried.help_kind;
-        outcome.help_payload = carried.help_payload;
-    }
     outcome.state = session::the_state(session);
     //   一次拒绝也是这一跑里前端做的事：与算子那一行的 fold_the_answer 同一条规则。它不判"落了没有"，
     //   判的是这一行自己的结论；成功那一句由它内层那条算子给出。
@@ -326,7 +315,6 @@ session::AppOutcome run_the_operator_call(mmdm::SessionHost &host, WindowSession
                                           mmdm::CallStatus *status_out) {
     //  这一次调用的借条：它给出的会话只用在这一条调用上（借在调之前，读完它留下的账就放手）。
     session::AppSession &session = the_session_of(binding.borrow_writing_context(name));
-    const long long carried_before = session.the_last_verdict().generation;
     mmdm::OperatorResult result;
     std::string problem;
     const mmdm::CallStatus status = host.call(name, params, result, binding.the_surface(), &problem);
@@ -341,26 +329,7 @@ session::AppOutcome run_the_operator_call(mmdm::SessionHost &host, WindowSession
             outcome.file_from_queue = asked->from_queue;
         }
     }
-    if (status != mmdm::CallStatus::Ran)
-        return outcome;
-    const session::AppVerdict &carried = session.the_last_verdict();
-    if (carried.generation != carried_before) {
-        //   算子回不了这一步的读数（答案只有文本与数据两半），所以它跟着世代号走这条既有的取法。
-        outcome.view_nav = carried.view_nav;
-        if (asked == nullptr) {
-            outcome.file_path = carried.file_path;
-            outcome.file_source = carried.file_source;
-            outcome.file_from_queue = carried.file_from_queue;
-        }
-        outcome.notes.insert(outcome.notes.end(), carried.notes.begin(), carried.notes.end());
-        outcome.product_summary = carried.product_summary;
-        outcome.export_progress = carried.export_progress;
-        outcome.log_line = carried.log_line;
-        outcome.status = carried.status;
-        outcome.help_kind = carried.help_kind;
-        outcome.help_payload = carried.help_payload;
-    }
-    //   这一次写回的那几格由答案自己带着（record 是那一次调用的完整记录），会话不再另存一份。
+    //   这一次调用的每一格都由答案自己带着（record 是那一次调用的完整记录）：判词里没有它们的副本可抄。
     return outcome;
 }
 

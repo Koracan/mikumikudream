@@ -142,8 +142,7 @@ bool AppSession::the_playback_walks_a_beat() {
         note_the_playback(false);
         return false;
     }
-    timeline_session().advance();
-    if (!timeline_session().last_error().empty())
+    if (!timeline_session().advance().problem.empty())
         note_the_playback(false);
     return true;
 }

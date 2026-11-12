@@ -249,6 +249,7 @@ struct TimelineRequest {
     Vec3 gravity = kDefaultGravity;
     std::string profile = "stable";
     int substeps = 0;
+    bool physics = true;
     bool frame_cache = true;
     std::string preview = kPreviewExport;
     std::string ik_graph_path;
@@ -272,6 +273,9 @@ struct TimelineRequest {
 struct TimelineFrameSample {
     int request_index = 0;
     std::string kind;
+    //   Why this step did not reach the frame it names (empty = it did). It is this step's answer, so it travels with
+    //   it instead of standing on the session for the next reader to find.
+    std::string problem;
     FrameIndex frame = 0;
     std::string cache;
     FrameIndex cache_key_frame = 0;
@@ -337,114 +341,23 @@ struct ProjectEvidence {
     std::string error;
 };
 
+//   What a run of this session is: the frame span it opened on, where its world starts from, on which time base, what
+//   one frame costs it in physics steps and whether it keeps a frame cache. Everything else a run could report is the
+//   value's own (the span's end, the preview, the substeps, the stepper) or the world's own reading.
 struct TimelineRun {
-    bool ok = false;
-    std::string error;
-    //   装载进这一份场景的模型实例数（= Scene::models 的大小）与物理世界装配进去的刚体数（= 步进器自己那份报告）。
-    std::size_t instances = 0;
-    std::size_t physics_bodies = 0;
     int start_frame = 0;
     int end_frame = 0;
-    //   这一跑点名的那一份档位（原文照录，存盘写回它）：解析出来的名字与来源在下面两格。
-    std::string profile_request;
-    std::string profile;
-    std::string profile_origin;
-    std::string profile_handover;
-    std::string profile_sha256;
-    std::uint64_t world_inputs_digest = 0;
-    int world_substeps = 0;
-    int world_snapshots = 0;
-    int world_snapshot_interval = 0;
-    long long world_restores = 0;
-    FrameIndex world_restored_frame = -1;
-    long long world_replayed_frames = 0;
-    //   The size of one snapshot of this world and of the ones it still holds. Only a world that carries the contact
-    //   state set measures them: a snapshot without it holds another state.
-    bool world_snapshot_measured = false;
-    PhysicsSnapshotBytes world_snapshot_bytes;
-    long long world_snapshot_retained = 0;
-    double world_snapshot_capture_ms = 0.0;
-    double world_snapshot_restore_ms = 0.0;
-    int substeps = 0;
     double step_seconds = 0.0;
-    bool physics_advanced = false;
+    bool frame_cache = true;
     std::string preview;
     std::string world_start;
     std::string time_base;
-    std::string camera_track_source;
-    std::size_t camera_keyframes = 0;
-    float camera_aspect = 1.6f;
-    long long evaluations = 0;
-    long long world_steps = 0;
-    int seed_preroll_blend_steps = 0;
-    int seed_preroll_hold_steps = 0;
-    long long cache_hits = 0;
-    long long cache_misses = 0;
-    //   逐模型的命中与失效，按场景次序各一格（与上面那两格同一个来源，不是它们的副本：一次作答对条目里
-    //   每一份模型都成立，所以它们的和是整批那两格乘以模型数）。
-    std::vector<long long> cache_hits_by_model;
-    std::vector<long long> cache_invalidations_by_model;
-    long long rewinds = 0;
-    //   How many times this run's world was built at all (the first build counts, and so does every rebuild), how many
-    //   times each family of its run report was built, and how many of the edits this session made were judged as
-    //   reaching the world against those judged as not reaching it.
-    long long world_builds = 0;
-    PhysicsReportBuilds report_builds;
-    //   The joint box snapshots this run's world built, and the joint geometry they are made of: a preview never asks
-    //   for a named reading, so it builds no snapshot and no geometry.
-    long long box_snapshots = 0;
-    long long joint_geometry_builds = 0;
-    long long joint_geometry_reuses = 0;
-    long long world_edits_touched = 0;
-    long long world_edits_untouched = 0;
-    //   The edit this run was asked for (the text the request named, empty when it was asked for none): the edit data
-    //   of this run moved because of it.
-    std::string edit_key;
-    std::size_t cache_size = 0;
-    std::string edit_before_sha256;
-    std::string edit_after_sha256;
-    bool edit_unchanged = false;
-    long long edit_records_before = 0;
-    long long edit_records_after = 0;
-    std::string edit_graph;
-    std::size_t ik_graph_constraints = 0;
-    std::size_t ik_graph_driven_frames = 0;
-    std::size_t ik_graph_text_bytes = 0;
-    std::string ik_graph_text_sha256;
-    std::size_t undo_depth = 0;
-    std::size_t undo_cursor = 0;
-    std::size_t undo_top_bytes = 0;
-    std::string undo_top_sha256;
-    CarrierVerdict carrier;
-    int live_end_frame = 0;
-    int live_max_frame = 0;
-    ProjectEvidence project;
-    std::vector<TimelineFrameSample> samples;
-    std::map<int, std::string> named_digests;
-    long long digests_computed = 0;
-    //   What each model of this run cost (the evaluator's own rows) and the three batch sums of them; the
-    //   counts belong to the models, and a run of N models answers with N rows.
-    std::vector<ModelUsageRow> model_usage;
-    ModelUsageTotals usage_totals;
-    //   How many model files this process parsed for this run (the parse door's own count).
-    long long asset_parses = 0;
-    //   How many of those requests this session answered from the asset it had already parsed.
-    long long asset_parse_hits = 0;
-    //   What the IK half paid for over this run: the whole poses it copied, the samplers it built to read a
-    //   controller, the controller values it sampled, and what the internal solver cost on the way (the hierarchies
-    //   it built, the poses it copied).
-    long long ik_half_pose_copies = 0;
-    long long ik_half_sampler_builds = 0;
-    long long ik_half_controller_samples = 0;
-    long long internal_ik_hierarchy_builds = 0;
-    long long internal_ik_pose_copies = 0;
-    //   The model memory split in two: the asset halves (each one once) and what the instances hold themselves.
-    std::size_t asset_bytes_shared = 0;
-    std::size_t asset_bytes_exclusive = 0;
-    std::vector<AssetSlotRow> asset_slots;
-    std::vector<ModelAssetRow> model_assets;
-    std::vector<std::string> log;
 };
+
+//   The two names a run mode spells and a document never holds: "none" is the document's physics cell read as off, and
+//   a document that names no other profile opens on this one.
+inline constexpr const char *kTheProfileNone = "none";
+inline constexpr const char *kTheProfileDefault = "stable";
 
 struct UndoOutcome {
     bool attempted = false;
@@ -508,11 +421,17 @@ class TimelineSession : public mmdm::LandTheEdit {
     explicit TimelineSession(const DerivedStore &derived);
     ~TimelineSession();
 
-    bool open(const TimelineRequest &request, std::string *error);
-    bool load_motion_into(std::size_t model, const std::string &path, MotionInstall *installed, std::string *error);
+    //   The carrier verdict the load arrived at (whether an untouched motion re-encodes to the bytes it came from) is
+    //   the load step's own answer: it is handed back here and travels no further than that answer.
+    bool open(const TimelineRequest &request, std::string *error, CarrierVerdict *carrier = nullptr);
+    bool load_motion_into(std::size_t model, const std::string &path, MotionInstall *installed, std::string *error,
+                          CarrierVerdict *carrier = nullptr);
     bool load_camera_track(const std::string &path, CameraTrackInstall *installed, std::string *error);
-    bool switch_profile(const std::string &profile, std::string *error);
+    bool switch_profile(const std::string &profile, bool physics, std::string *error);
     const TimelineRun &meta() const { return meta_; }
+    //   The physics input the document's own cell names, resolved through the one resolution door. A session whose
+    //   document names "none" runs no world, and answers with the built-in profile (nothing reads it then).
+    const PhysicsProfile &the_resolved_profile() const;
 
     //   The edit data of this session: every fact an edit can change, and nothing an edit can only derive. Every
     //   write replaces it whole; two namings are the same version exactly when their identities are equal.
@@ -545,8 +464,10 @@ class TimelineSession : public mmdm::LandTheEdit {
     //   the key it is remembered by is the edit digest's key plus which model.
     EditProductEvidence product_evidence_now(std::size_t model) const;
     std::string frame_identity(FrameIndex frame) const;
-    long long session_sequence() const { return session_sequence_; }
-    long long session_generation() const { return session_sequence_; }
+    //   This value's own ordinal: a fresh value is a fresh ordinal, and the derived store keys what it computed for
+    //   one value on it. It is not the session generation - that one lives in the project layer, which is the one cell
+    //   a reader asks "is this still the session I attached to".
+    long long the_value_sequence() const { return the_value_sequence_; }
 
     std::string preview_text() const { return view_.preview(); }
 
@@ -557,10 +478,6 @@ class TimelineSession : public mmdm::LandTheEdit {
     bool has_ik_graph(std::size_t model) const;
     const IkConstraintGraph *ik_graph_of(std::size_t model) const;
     std::string ik_graph_text(std::size_t model) const;
-    //   一份图读不出来时这一句读者自己说一声（读的是一份值，它没变，所以这一格是可变的）。
-    void note_the_graph_parse_problem(std::size_t model, const std::string &problem) const {
-        log_parse_problems_.push_back(std::pair<std::size_t, std::string>(model, problem));
-    }
     std::string ik_graph_sha256(std::size_t model) const;
     //   The one graph write point: it parses the text, reconciles it against the model it names, and writes the value.
     bool set_ik_graph_text(std::size_t model, const std::string &text, const std::string &source,
@@ -581,23 +498,12 @@ class TimelineSession : public mmdm::LandTheEdit {
     //   求值之后、蒙皮之前那一半的读数（控制器那几条约束解到哪、残差多少）。默认路径每一帧都跑它，
     //   没有图时它报 ran=false。
     const IkApplyReadings &ik_half() const { return ik_half_; }
-    //   What the IK half has paid for over this session, one cell per kind: the whole poses it copied, the
-    //   samplers it built to read a controller, the controller values it sampled, and what the internal solver cost
-    //   on the way.
-    struct IkHalfTotals {
-        long long pose_copies = 0;
-        long long sampler_builds = 0;
-        long long controller_samples = 0;
-        long long hierarchy_builds = 0;
-        long long internal_pose_copies = 0;
-    };
-    const IkHalfTotals &ik_half_totals() const { return ik_half_totals_; }
     //   点名求这一帧的内容摘要（六个 sha256 与它们的合并）：唯一按请求算摘要的入口，调用方是
     //   content_digest 算子（scope=frame）。默认路径从不走到这里。
     TimelineFrameDigests named_frame_digest();
 
     //   把世界带到这一帧：游标站过去（一条手势覆盖到这里就结束），缓存答得了这一帧时世界不动，答不了时世界
-    //   跑到它上面。移动游标只有这一个入口，两条移动帧的算子、播放那一格、读与装配都走它；失败看 last_error()。
+    //   跑到它上面。移动游标只有这一个入口，两条移动帧的算子、播放那一格、读与装配都走它；失败看这一份答案的 problem。
     //   world_start 是这一条读数要世界按哪一套走：移动游标与装配的寻常路都是 the_start_point_of_the_preview()，
     //   渲染帧那一条永远点名 StartFrame（可复现的那张图只由导出那一套算出来）。
     TimelineFrameSample go_to(FrameIndex frame, WorldStartPoint world_start);
@@ -680,16 +586,14 @@ class TimelineSession : public mmdm::LandTheEdit {
     std::size_t cache_size() const { return derived_.frames.size(); }
     long long evaluations() const { return evaluations_; }
     long long world_steps() const;
-    SeedPreroll seed_preroll() const { return seed_preroll_for(the_world_start_of(view_.preview()), world_profile_); }
-    long long cache_hits() const { return cache_hits_; }
-    long long cache_misses() const { return cache_misses_; }
+    SeedPreroll seed_preroll() const {
+        return seed_preroll_for(the_world_start_of(view_.preview()), the_resolved_profile());
+    }
     //   逐模型的命中与逐模型的失效，按场景次序各一格：一次作答对条目里每一份模型都成立，一次丢掉也是，
     //   于是这几行不是整批那两格的副本，它们答的是"哪一份模型"。log 非空时注入那一行写进它。
     std::vector<long long> cache_hits_by_model(std::vector<std::string> *log = nullptr) const;
     std::vector<long long> cache_invalidations_by_model(std::vector<std::string> *log = nullptr) const;
     long long rewinds() const { return derived_.world_ledger.rebuilds; }
-    const std::string &last_error() const { return last_error_; }
-    const std::vector<std::string> &log() const { return log_; }
     //   这一份会话的姿态表：求值发布的那一份就住在这里。
     const PoseSet &poses() const { return poses_; }
     PoseSet &poses() { return poses_; }
@@ -793,8 +697,6 @@ class TimelineSession : public mmdm::LandTheEdit {
         return rows;
     }
 
-    const CarrierVerdict &carrier() const { return carrier_; }
-
     //   工程文件里每一份模型各写自己那一张图（下标就是它住哪一格）。
     bool save_project(const std::string &path, std::size_t model, ProjectEvidence *evidence);
     //   这一份会话是从一份工程文件开出来的：由那份文档自己的 format 回答，不由工程里记了几份模型回答。
@@ -812,18 +714,11 @@ class TimelineSession : public mmdm::LandTheEdit {
     ProjectEvidence project_evidence(std::size_t model) const;
 
   private:
-    //   The graph half a reader gets when the document carries none: what that model's own PMX IK derives. The asset
-    //   the derivation read is the whole of its key — the model value's identity moves on every key write and says
-    //   nothing about the bones this graph is made of. It is derived data, never edit data, and it dies with the
-    //   assets: what a cell holds here is a pointer into this session's parsed assets.
-    struct DerivedGraph {
-        const ModelAsset *asset = nullptr;
-        std::shared_ptr<const IkConstraintGraph> graph;
-        std::string text;
-    };
     //   The parsed graph of the document's own cell: the evaluation half reads this one, because a graph derived from
     //   a model carries no controller constraint and so nothing of it can be applied to a pose.
     const IkConstraintGraph *the_document_graph(std::size_t model) const;
+    //   The graph half a reader gets when the document carries none: what that model's own PMX IK derives, keyed by the
+    //   asset it was derived from (its own file, not this session's address for it).
     const DerivedGraph *the_derived_graph(std::size_t model) const;
     //   游标的唯一落点：换帧都从这里过，于是"一次换帧对一条手势覆盖做了什么"只写着一份，游标一动就丢候选姿态。
     void stand_on(FrameIndex frame);
@@ -884,8 +779,8 @@ class TimelineSession : public mmdm::LandTheEdit {
 
     //   The resident state's only advancing point: what it was made with, recorded in one place.
     void the_resident_state_holds_this_version();
-    //   The session's generation's only advancing point: open() and switch_profile() both replace the evaluator.
-    void begin_a_new_session_generation();
+    //   This value's ordinal advances in one place: open() and switch_profile() both replace the evaluator.
+    void begin_a_new_value_sequence();
     //   三处一起挪的那一处：场景的模型向量、逐模型那一格约束图、工程文件里按位置写的那一段。
     void move_the_model_slot(std::size_t from, std::size_t to);
     void fill_project_document(const std::string &path, std::size_t model, ProjectDocument *doc) const;
@@ -900,32 +795,22 @@ class TimelineSession : public mmdm::LandTheEdit {
     //   第二份输入：游标、选择、候选、预览起点、视角附着与编辑器相机都住在它里面。
     View view_;
     EditStack undo_stack_;
-    CarrierVerdict carrier_;
-    PhysicsProfile world_profile_;
     std::unique_ptr<SkeletonEvaluator> evaluator_;
     PoseSet poses_;
     //   派生量一格都不在这张成员表上：帧缓存、每一帧的记名、一切拼好的读数、世界重建的账都住在宿主那一份存储里。
     const DerivedStore &derived_;
-    std::vector<std::string> log_;
     //   画面已经换过、世界还没读过它：下一次推拍时先把它写回姿态通道，再按通道摆锚。
     //   世界只在拍上读通道，所以通道也只在拍上往前走。
     bool the_channel_is_behind_the_picture_ = false;
     long long evaluations_ = 0;
-    long long cache_hits_ = 0;
-    long long cache_misses_ = 0;
-    std::string last_error_;
     //   The identity the resident state of the evaluator was made with: the fast path is legal only while that is
     //   still the identity of the edit data (and, one model at a time, of that model's own value).
     Identity resident_edit_identity_;
     std::vector<Identity> resident_model_identities_;
-    //   One entry per model position: the derived graph that position answers with, and the key it was derived for.
-    mutable std::vector<DerivedGraph> derived_graphs_;
-    mutable std::vector<std::pair<std::size_t, std::string>> log_parse_problems_;
     IkApplyReadings ik_half_;
-    IkHalfTotals ik_half_totals_;
     //   驻留那一份状态是按哪一把帧键做出来的：它与视图此刻的帧键相不相等，就是"候选换过没有"的全部答案。
     Identity resident_frame_key_;
-    long long session_sequence_ = 0;
+    long long the_value_sequence_ = 0;
 };
 
 //   一条命令点名要装进来的那两份文件。它不是会话的事实：会话把模型的来源与它动作的来源各写在实例上，
@@ -938,7 +823,7 @@ struct SessionFiles {
 //   一次装载是几次调用：先开会话（或打开一份工程），再把这两份文件各自走自己的门——模型进池，
 //   动作落在它身上，它的镜头轨落在场景上。开会话与装模型不是一条路。
 bool open_and_load(TimelineSession &session, const TimelineRequest &request, const SessionFiles &files,
-                   std::string *error);
+                   std::string *error, CarrierVerdict *carrier = nullptr);
 
 //   世界与求值读到的那几片叶子，按名字点出来：每一份模型的运动与它那一半静态事实、模型的顺序、物理档、
 //   工程的其它段。镜头轨不在里面 —— 它不驱动任何一根骨，于是写一条镜头键不会让世界换键。

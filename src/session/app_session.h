@@ -14,6 +14,7 @@
 #include "session/row_model.h"
 #include "session/session_state.h"
 #include "session/timeline.h"
+#include "session/view_write.h"
 #include "session/viewport_scene.h"
 
 #include <atomic>
@@ -324,6 +325,9 @@ struct AppStatus {
 
 struct AppOutcome {
     bool ok = false;
+    //   What the load step arrived at when it judged that an untouched motion re-encodes to the bytes it came from.
+    //   It is that step's answer, so it rides here and on nothing else.
+    CarrierVerdict carrier;
     std::string action;
     std::string command;
     std::string status;
@@ -409,25 +413,11 @@ struct AppOutcome {
     std::string undo_problem;
 };
 
-//   宿主那一格"上一句判词"：最近一条答案里那几格需要跨调用留住的东西，加上一个随每次收尾长一格的号。
-//   它属于宿主（与派生存储、手里那张画面同一条边），会话只借；写它的只有一处（the_answer.cpp 的 finish）。
+//   宿主那一格"上一句判词"：这个会话上一次收尾说的是哪一 status、哪一句正文。它属于宿主（与派生存储、手里那张
+//   画面同一条边），会话只借；写它的只有一处（the_answer.cpp 的 finish）。这一条答案的其余每一格都随答案走。
 struct AppVerdict {
-    long long generation = 0;
-    std::vector<std::string> notes;
-    std::string product_summary;
-    AppExportProgressReport export_progress;
-    std::string file_path;
-    std::string file_source;
-    bool file_from_queue = false;
-    std::string log_line;
     std::string status;
-    //   这一条判词正文：状态行那一格从这一份证据里取它，不从答案取（一次调用只有一处写这一行）。
     std::string message;
-    //   这一步是哪条手势、挪了多少、有没有夹到界：算子面只有文本与数据两半，带不走它。
-    AppView view_nav;
-    //   帮助那一条写进状态行的那一段与它的类别：同一个理由，带不走它。
-    std::string help_kind;
-    std::string help_payload;
 };
 
 struct HostFacts {
@@ -494,8 +484,8 @@ class AppSession {
                                         const std::string &action = std::string());
     //   视角附着这一格（会话持有、算子可读写、不进撤销栈、不进工程文件）：View 菜单与状态读数读它。
     bool view_attached() const;
-    void set_profile(const std::string &name);
-    const std::string &profile_choice() const { return profile_choice_; }
+    //   The one profile door: the name lands in the document's own cell and the stepper and the evaluator with it.
+    bool set_profile(const std::string &name, std::string *problem);
     const std::string &preview_cell() const { return timeline_session().view().preview(); }
     const std::string &render_device_cell() const { return the_render_device(); }
     //   借条上那两格（现场与前台词）由调用者这一次说：一次调用一张借条，借条本身不重建。
@@ -512,10 +502,12 @@ class AppSession {
     //   实时预览那一拍照推世界：这一句就是那份预览门，推不推世界只有这一个答案（装配不装配与它无关）。
     bool the_world_goes_on_one_beat();
 
-    //   播放这一格：开播 / 停播由播放那条算子写，走到末帧由走一拍的那一处写 —— 写它的只有这一个函数。
+    //   播放这一格住在视图里：开播 / 停播由播放那条算子写，走到末帧由走一拍的那一处写 —— 写它的只有这一个函数。
     //   落笔与起手势都读它（播放中那两件事各有一条点名拒绝）。
-    bool playing() const { return the_project_->playing(); }
-    void note_the_playback(bool playing) { the_project_->note_the_playback(playing); }
+    bool playing() const { return timeline_session().view().playing(); }
+    void note_the_playback(bool playing) {
+        timeline_session().take_the_view(write_the_playback(timeline_session().view(), playing));
+    }
     //   播放走一拍：游标与世界往前一格，走到末帧就让播放这一格停下（不绕回、不越界），并且那一拍答 false
     //   —— 这一拍没有帧可交。钟在窗口手里，走哪一拍由它问，所以末帧这件事只有这一处算。
     bool the_playback_walks_a_beat();
@@ -660,9 +652,16 @@ class AppSession {
 
     FileDialogResult ask_for_a_path(const FileDialogRequest &request);
     AppOutcome undo_or_redo(GizmoGesture &gesture, bool undo_direction, const std::string &action);
-    bool reload_with_profile(const std::string &profile, std::string *error);
+    bool reload_with_profile(const std::string &profile, bool physics, std::string *error);
+    //   What a load observed about the document it opened: its format tag, the reference of the model the session
+    //   stands on, and the note about the frame the cursor was recorded on. They are that step's answer.
+    struct ProjectLoadNotes {
+        std::string format;
+        std::string reference;
+        std::string frame;
+    };
     bool load_project(const std::string &path, std::string *error, const std::string &profile_override,
-                      const std::string &preview);
+                      const std::string &preview, ProjectLoadNotes *notes = nullptr, CarrierVerdict *carrier = nullptr);
     //   换文档不换这台机器看的方式：面板、显示开关、叠加层与视角附着从此刻那一份视图搬进新的一份。
     void keep_the_ways_of_looking(TimelineSession &fresh);
     //   一份空工程（有会话、有工程、没有模型）：启动窗口、新建工程与装载一份 0 份模型的工程都落到这一处。
@@ -722,7 +721,6 @@ class AppSession {
     //   运行方式那三格：一台宿主的形状说出它们该是什么，出生与新建项目都只问这一处。
     struct RunMode {
         std::string profile;
-        std::string on_profile;
         std::string preview;
         std::string render_device;
     };
@@ -742,8 +740,6 @@ class AppSession {
     AppVerdict &the_verdict_;
     std::unique_ptr<SessionBorrow> borrow_;
     std::unique_ptr<ProjectLayer> the_project_;
-    std::string profile_choice_;
-    std::string physics_profile_;
     //   设备那一格是问出来的（见 the_render_device），所以读它的人可能是 const 的那几位。
     mutable std::string render_device_;
     mutable bool the_device_was_asked_ = false;

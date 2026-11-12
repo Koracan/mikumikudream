@@ -23,7 +23,7 @@ struct ProjectViewport {
 struct ProjectSessionOptions {
     std::string profile = "stable";
     int substeps = 2;
-    bool frame_cache = true;
+    bool physics = true;
     std::vector<ProjectUnknownMember> unknown;
 };
 
@@ -105,9 +105,8 @@ class ProjectValue {
 ProjectValue the_project_with_gravity(const ProjectValue &value, Vec3 gravity);
 ProjectValue the_project_with_the_timeline(const ProjectValue &value, TimelineValue timeline);
 //   The run's own options land in the document's own two segments: the viewport (the aspect a call brings in) and
-//   the session options (the profile the call named, the substeps it resolved and the frame cache switch). None of
-//   them is part of the document's identity, so a write that only moves these cells is still the same document.
+//   the session options (the profile the call named, the substeps it resolved and whether the stepper runs).
 ProjectValue the_project_with_the_run_options(const ProjectValue &value, float camera_aspect,
-                                              const std::string &profile, int substeps, bool frame_cache);
+                                              const std::string &profile, int substeps, bool physics);
 
 }

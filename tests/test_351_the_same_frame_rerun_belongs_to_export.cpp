@@ -63,10 +63,11 @@ ArmReading run_arm(const std::string &name, const std::string &preview, const st
         std::fprintf(stderr, "[FAIL] the session does not come up: %s\n", error.c_str());
         std::exit(2);
     }
-    session.go_to(frame, session.the_start_point_of_the_preview());
-    if (!session.last_error().empty()) {
+    const mmdm::session::TimelineFrameSample reached =
+        session.go_to(frame, session.the_start_point_of_the_preview());
+    if (!reached.problem.empty()) {
         std::fprintf(stderr, "[FAIL] the session cannot stand on frame %lld: %s\n", static_cast<long long>(frame),
-                     session.last_error().c_str());
+                     reached.problem.c_str());
         std::exit(2);
     }
     if (!session.continue_the_world_one_beat()) {
@@ -111,10 +112,11 @@ ArmReading run_arm(const std::string &name, const std::string &preview, const st
         //  这一笔落在会话上：走门的那条路上由口交出去，这一支自己造借条的器械于是自己交。
         written.the_edit.land(session);
     }
-    const mmdm::session::TimelineFrameSample &sample = session.go_to(frame, session.the_start_point_of_the_preview());
-    if (!session.last_error().empty()) {
+    const mmdm::session::TimelineFrameSample &sample =
+        session.go_to(frame, session.the_start_point_of_the_preview());
+    if (!sample.problem.empty()) {
         std::fprintf(stderr, "[FAIL] %s: the frame was not read again: %s\n", name.c_str(),
-                     session.last_error().c_str());
+                     sample.problem.c_str());
         std::exit(2);
     }
     reading.reason = sample.world_rebuild_reason;

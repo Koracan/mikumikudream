@@ -197,11 +197,6 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
     out.cursor_after = undo_stack_.cursor();
     out.top_after = undo_stack_.top_serialized();
     out.graph_sha256_after = ik_graph_sha256(model);
-    log_.push_back(std::string("[INFO] timeline: ") + action + " '" + out.label + "' graph half: sha256 " +
-                   (out.graph_sha256_before.empty() ? std::string("absent") : out.graph_sha256_before) + " -> " +
-                   (out.graph_sha256_after.empty() ? std::string("absent") : out.graph_sha256_after) +
-                   " (the old value came back whole=" + (out.graph_restored ? "true" : "false") +
-                   (out.graph_problem.empty() ? std::string() : (", named:" + out.graph_problem)) + ")");
     return out;
 }
 
@@ -315,11 +310,6 @@ bool TimelineSession::move_the_model(int identity, std::size_t to, std::string *
                       ": that is where it already stands, so nothing was moved and no undo entry was made");
     }
     move_the_model_slot(from, to);
-    log_.push_back("[INFO] timeline: the model " + model_identity_text(identity) + " moved from position " +
-                   std::to_string(from) + " to " + std::to_string(to) + "; the order is now " +
-                   identities_text(model_order()) +
-                   " (the order is edit data: one call, one entry; the bodies of"
-                   " a model are the bodies of its position, so the world is rebuilt on the next read)");
     return true;
 }
 
@@ -358,10 +348,7 @@ std::size_t TimelineSession::restore_the_model(const ModelRemoveDelta &taken) {
     EditDelta delta;
     std::string problem;
     const EditData next = restore_a_model(edit_, write, &delta, &problem);
-    if (!problem.empty())
-        log_.push_back("[WARN] timeline: the model " + model_identity_text(taken.model->model_identity()) +
-                       " could not be put back (" + problem + ")");
-    else
+    if (problem.empty())
         take_the_edit(next, delta);
     return index;
 }
@@ -438,8 +425,6 @@ void TimelineSession::fill_project_document(const std::string &path, std::size_t
     //   是这一份值自己的选项；存盘读它们，不从会话上再抄一份。
     doc->viewport.frame = display_frame() < 0 ? edit_.start_frame() : static_cast<FrameIndex>(display_frame());
     doc->session = project.session();
-    doc->session.profile = meta_.profile_request;
-    doc->session.substeps = meta_.substeps;
     doc->unknown = project.unknown();
     doc->transform_unknown = project.transform_unknown();
     doc->timeline_unknown = project.timeline_unknown();
@@ -478,8 +463,6 @@ bool TimelineSession::save_project(const std::string &path, std::size_t model, P
     if (!project_write(doc, &text, &error)) {
         if (evidence != nullptr)
             evidence->error = error;
-        log_.push_back(error);
-        last_error_ = error;
         return false;
     }
     const std::size_t depth_before = undo_stack_.depth();
@@ -493,8 +476,6 @@ bool TimelineSession::save_project(const std::string &path, std::size_t model, P
     if (!wrote) {
         if (evidence != nullptr)
             evidence->error = write_error;
-        log_.push_back(write_error);
-        last_error_ = write_error;
         return false;
     }
     if (evidence != nullptr) {
@@ -524,20 +505,6 @@ bool TimelineSession::save_project(const std::string &path, std::size_t model, P
         evidence->record_end = doc.end_record;
         evidence->live_end = doc.end_live;
     }
-    log_.push_back(
-        "[INFO] timeline: the project file was written: '" + path + "' " + std::to_string(text.size()) +
-        " bytes sha256=" + sha256_of_text(text) + "; the edit data is EMBEDDED (bone keys " +
-        std::to_string(bone_keys()) + " / morph keys " + std::to_string(morph_keys()) + " / camera keys " +
-        std::to_string(edit_.camera_keys().size()) + "); the graph blob of model " + std::to_string(model) + " " +
-        (model < doc.models.size() && doc.models[model].graph.present
-             ? (std::to_string(doc.models[model].graph.bytes.size()) + " bytes (carrier " +
-                std::string(project_blob_carrier(doc.models[model].graph.bytes)) + ")")
-             : std::string("absent")) +
-        "; end frame: the load record end=" + std::to_string(doc.end_record) + " the live value end_live=" +
-        std::to_string(doc.end_live) + "; * saving is NOT an undoable action: depth=" + std::to_string(depth_before) +
-        " cursor=" + std::to_string(cursor_before) + " top of stack " + std::to_string(top_before.size()) +
-        " bytes sha256=" + (top_before.empty() ? std::string("<no top of stack>") : sha256_of_text(top_before)) +
-        " - bit-for-bit unchanged before and after the write (the stack does NOT go into the project file) *");
     return true;
 }
 
@@ -557,8 +524,6 @@ bool TimelineSession::write_motion_bytes(std::size_t model, std::vector<std::uin
             *error = "encoding this model's motion into VMD failed:" + reproduction.error;
         return false;
     }
-    for (const std::string &line : reproduction.warnings)
-        log_.push_back("[WARN] vmd: " + line);
     *out = reproduction.bytes;
     return true;
 }
@@ -576,8 +541,6 @@ bool TimelineSession::write_camera_bytes(std::vector<std::uint8_t> *out, std::st
             *error = "encoding this scene's camera track into VMD failed:" + write_error;
         return false;
     }
-    for (const std::string &line : warnings)
-        log_.push_back("[WARN] vmd: " + line);
     return true;
 }
 

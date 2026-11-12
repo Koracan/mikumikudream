@@ -230,7 +230,6 @@ class GizmoSession {
 
     TimelineSession &timeline() { return timeline_; }
     const TimelineSession &timeline() const { return timeline_; }
-    const std::vector<std::string> &log() const { return log_; }
     const TimelineRun &meta() const { return timeline().meta(); }
     int motion_end() const { return static_cast<int>(timeline().motion_end(model_index())); }
     int display_frame() const { return timeline().display_frame(); }
@@ -358,7 +357,6 @@ class GizmoSession {
     //   手上那一条拖拽到此为止（放弃、撤销、落笔、换一份文档）：候选姿态的种子也一起丢掉，
     //   于是下一次按下之前，任何一次调用都读不到"上一次拖到哪儿"。
     void forget_the_gesture(GizmoGesture &gesture) const;
-    void drain_timeline_log();
 
   private:
     bool hit_request(GizmoGesture &gesture, GizmoHandleMode mode, GizmoHitRequest *out, std::string *error);
@@ -433,7 +431,6 @@ class GizmoSession {
     SceneCamera camera_view(const GizmoGesture &gesture) const;
     float viewport_aspect(const GizmoGesture &gesture) const { return gesture.site.aspect(); }
     GizmoOpResult prepare_result(const GizmoGesture &gesture, const char *kind, int index) const;
-    void note(const std::string &line);
     //   另一份会话（另一份文档）里的手势在这里就地作废：像素之外一格都不留。
     void renew_the_gesture(GizmoGesture &gesture) const;
     //   另一份会话（另一份文档）里的手势在这里就地作废：像素之外一格都不留。
@@ -443,8 +440,6 @@ class GizmoSession {
 
     TimelineSession &timeline_;
     AppSession *the_operator_session_ = nullptr;
-    std::vector<std::string> log_;
-    std::size_t timeline_log_seen_ = 0;
     std::function<bool()> playback_runs_;
     //   上传证据那一份装配的常驻输出：同一个对象每一拍原地覆写，不每次新建第二份。
     ViewportAssembly gesture_assembly_;

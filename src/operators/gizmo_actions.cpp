@@ -364,7 +364,6 @@ GizmoOpResult GizmoSession::run_keypose_op(GizmoGesture &gesture, const GizmoOp 
         combined.ok = combined.ok && outcome.ok;
         combined.wrote_edit = combined.wrote_edit || outcome.wrote_edit;
         combined.changed = combined.changed || outcome.changed;
-        combined.carrier_checked = combined.carrier_checked || outcome.carrier_checked;
         if (combined.problem.empty())
             combined.problem = outcome.problem;
         if (!outcome.log.empty())
@@ -380,15 +379,10 @@ GizmoOpResult GizmoSession::run_keypose_op(GizmoGesture &gesture, const GizmoOp 
         edit.transform = one.key_space;
         edit.has_translation = true;
         edit.has_rotation = true;
-        const EditOutcome outcome = apply_edit_request(the_operator_session(), edit, &timeline().carrier());
+        const EditOutcome outcome = apply_edit_request(the_operator_session(), edit);
         fold(outcome);
-        if (outcome.ok && one.commits_a_candidate && one.subject.is_graph_chain) {
+        if (outcome.ok && one.commits_a_candidate && one.subject.is_graph_chain)
             run_takeover_for(result, one.subject, op.edit_frame);
-        } else if (outcome.ok && one.commits_a_candidate && one.subject.is_ik_bone) {
-            note("[INFO] gizmo: this key write lands on an IK BONE THE MODEL ITSELF CARRIES ('" + one.name +
-                 "'), but this session's graph has no such chain => only the key is written (without a graph"
-                 " this session does not know which chain that key drives)");
-        }
     }
     //   形态权重那几格：同一个事务、同一个写回缝的另一条算子（motion_set_morph_key）。
     for (const GestureOverrideMorph &one : morph_targets) {
@@ -397,7 +391,7 @@ GizmoOpResult GizmoSession::run_keypose_op(GizmoGesture &gesture, const GizmoOp 
         morph_edit.frame = op.edit_frame;
         morph_edit.morph = one.name;
         morph_edit.weight = one.weight;
-        fold(apply_morph_edit_request(the_operator_session(), morph_edit, &timeline().carrier()));
+        fold(apply_morph_edit_request(the_operator_session(), morph_edit));
         any_candidate = true;
     }
     result.edit = combined;
@@ -415,27 +409,6 @@ GizmoOpResult GizmoSession::run_keypose_op(GizmoGesture &gesture, const GizmoOp 
         result.error = "[FAIL] gizmo: the controller key half did not happen:" + result.takeover.problem;
     } else {
         result.error = result.edit.problem;
-    }
-    if (pose != nullptr && selected_bone != nullptr) {
-        note("[INFO] gizmo: keypose " + std::to_string(result.group.size()) +
-             " bone(s) frame=" + std::to_string(op.edit_frame) + ", main #" + std::to_string(result.bone) + " '" +
-             result.bone_name + "' seen pose translate=(" + vec3_values_to_text(pose->translate) +
-             ") -> key space numbers (" + vec3_values_to_text(main_key_space.translate) + ")" + " (bone origin (" +
-             vec3_values_to_text(selected_bone->origin) + "), rest local translation (" +
-             vec3_values_to_text(rest_local_translation(skeleton, static_cast<BoneIndex>(result.bone))) +
-             "), the key space takes the animated translation; write-back seam:" + " the operator '" +
-             result.edit.operator_name + "' status=" + result.edit.status +
-             " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") +
-             (any_candidate ? " (this write wrote the candidate values and the candidate is gone)" : ""));
-    } else {
-        note("[INFO] gizmo: keypose " + std::to_string(morph_targets.size()) +
-             " morph weight(s) frame=" + std::to_string(op.edit_frame) +
-             ", no bone in this write; write-back seam: the operator '" + result.edit.operator_name +
-             "' status=" + result.edit.status + " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0"));
-    }
-    for (const std::string &line : split(result.edit.log, '\n')) {
-        if (!line.empty())
-            note(line);
     }
     return result;
 }
@@ -464,15 +437,6 @@ GizmoOpResult GizmoSession::key_the_camera(GizmoGesture &gesture, const GizmoOp 
     if (!result.ok)
         result.error = result.edit.problem.empty() ? std::string("[FAIL] gizmo: the camera key was not written")
                                                    : result.edit.problem;
-    note("[INFO] gizmo: keypose the scene camera at frame=" + std::to_string(op.edit_frame) + " look_at=(" +
-         vec3_values_to_text(framing.look_at) + ") angle=(" + vec3_values_to_text(framing.angle) +
-         ") distance=" + float_text(framing.distance) + " fov=" + float_text(framing.fov_degrees) +
-         "; write-back seam: the operator '" + result.edit.operator_name + "' status=" + result.edit.status +
-         " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0"));
-    for (const std::string &line : split(result.edit.log, '\n')) {
-        if (!line.empty())
-            note(line);
-    }
     return result;
 }
 
@@ -560,9 +524,6 @@ GizmoOpResult GizmoSession::key_the_controller(GizmoGesture &gesture, const Gizm
     result.ok = written_ok;
     if (!result.ok)
         result.error = result.edit.problem;
-    note("[INFO] gizmo: keypose controller '" + name + "' frame=" + std::to_string(op.edit_frame) + " value (" +
-         vec3_values_to_text(value.translate) + ") wrote=" + (result.edit.wrote_edit ? "1" : "0") +
-         " (the controller's own key; not one bone of the chain got a key)");
     return result;
 }
 
@@ -645,22 +606,10 @@ GizmoOpResult GizmoSession::edit_pose_component(GizmoGesture &gesture, const Giz
     result.edit_has_translation = edit.has_translation;
     result.edit_has_rotation = edit.has_rotation;
 
-    result.edit = apply_edit_request(the_operator_session(), edit, &timeline().carrier());
+    result.edit = apply_edit_request(the_operator_session(), edit);
     fill_range_after_edit(gesture, result);
     result.ok = result.edit.ok;
     result.error = result.ok ? std::string() : result.edit.problem;
-    note("[INFO] gizmo: panel number change bone #" + std::to_string(result.bone) + " '" + result.bone_name +
-         "' frame=" + std::to_string(request.frame) + " component " + request.component + " = " +
-         float_text(static_cast<float>(request.value)) + " (the pose seen on this frame translate=(" +
-         vec3_values_to_text(key_space.translate) + ") rotate=(" + float_text(key_space.rotate.x) + ", " +
-         float_text(key_space.rotate.y) + ", " + float_text(key_space.rotate.z) + ", " +
-         float_text(key_space.rotate.w) + ")" + "); write-back seam: operator '" + result.edit.operator_name +
-         "' found=" + (result.edit.operator_found ? "1" : "0") + " status=" + result.edit.status +
-         " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0"));
-    for (const std::string &line : split(result.edit.log, '\n')) {
-        if (!line.empty())
-            note(line);
-    }
     return result;
 }
 
@@ -711,22 +660,9 @@ void GizmoSession::run_takeover_for(GizmoOpResult &result, const TakeoverSubject
     result.takeover = apply_takeover_request(the_operator_session(), request);
     result.graph_sha_after = timeline().ik_graph_sha256(model_index());
     result.graph_slot_after = timeline().edit_graph_slot();
-    note("[INFO] gizmo: the takeover half bone '" + result.bone_name + "' chain='" + subject.chain_token +
-         "' frame=" + std::to_string(frame) + "; operator '" + result.takeover.operator_name +
-         "' found=" + (result.takeover.operator_found ? "1" : "0") + " status=" + result.takeover.status +
-         " wrote_edit=" + (result.takeover.wrote_edit ? "1" : "0") + "; graph text sha256 " +
-         (result.graph_sha_before.empty() ? std::string("absent") : result.graph_sha_before) + " -> " +
-         (result.graph_sha_after.empty() ? std::string("absent") : result.graph_sha_after) + " (driven frames " +
-         std::to_string(ik_graph_driven_frames()) + "; the summary cell " + result.graph_slot_before + " -> " +
-         result.graph_slot_after + ")");
-    for (const std::string &line : split(result.takeover.log, '\n')) {
-        if (!line.empty())
-            note(line);
-    }
     if (!result.takeover.ok) {
         result.ok = false;
         result.error = "[FAIL] gizmo: the controller key half did not happen:" + result.takeover.problem;
-        note(result.error);
     }
 }
 

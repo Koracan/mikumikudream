@@ -1,7 +1,6 @@
 #pragma once
 
 #include "core/edit_delta.h"
-#include "core/physics_profile.h"
 #include "core/edit_data.h"
 
 #include <cstddef>
@@ -81,13 +80,6 @@ struct MotionWrite {
 EditData write_the_motion(const EditData &old, const MotionWrite &write, EditDelta *out,
                           std::string *problem = nullptr);
 
-struct StaticWrite {
-    std::size_t model = 0;
-    InstanceTransform transform;
-};
-EditData write_the_model_static(const EditData &old, const StaticWrite &write, EditDelta *out,
-                                std::string *problem = nullptr);
-
 struct GraphWrite {
     std::size_t model = 0;
     bool present = true;
@@ -115,8 +107,6 @@ EditData move_a_model(const EditData &old, std::size_t from, std::size_t to, Edi
 //   Putting a model back where it was: the same write as adding one, except the number it carries is its own.
 EditData restore_a_model(const EditData &old, const ModelAddWrite &write, EditDelta *out,
                          std::string *problem = nullptr);
-
-EditData write_the_profile(const EditData &old, const PhysicsProfile &profile, EditDelta *out);
 
 struct CameraKeyWrite {
     FrameIndex frame = 0;

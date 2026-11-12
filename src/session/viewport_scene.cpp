@@ -973,9 +973,9 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
                        ? static_cast<float>(request.width) / static_cast<float>(request.height)
                        : 1.6f;
 
-    session.go_to(static_cast<FrameIndex>(request.frame), request.world_start);
-    if (!session.last_error().empty()) {
-        scene.error = session.last_error();
+    const TimelineFrameSample reached = session.go_to(static_cast<FrameIndex>(request.frame), request.world_start);
+    if (!reached.problem.empty()) {
+        scene.error = reached.problem;
         return scene;
     }
     if (session.display_frame() != request.frame) {

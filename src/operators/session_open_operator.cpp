@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 
+#include "core/project_value.h"
 #include "core/switch.h"
 #include "core/log_line.h"
 #include "io/json_writer.h"
@@ -73,15 +74,25 @@ OperatorResult run_open_session(const Params &params, WritingContext &ticket) {
 
 OperatorResult run_set_profile(const Params &params, WritingContext &ticket) {
     AppSession &session = ticket.session;
-    session.set_profile(param_text(params, "profile"));
+    std::string problem;
+    const bool ok = session.set_profile(param_text(params, "profile"), &problem);
+    const ProjectSessionOptions &options = session.timeline_session().edit().project().session();
     OperatorResult result;
-    result.ok = true;
-    result.log.assign(1, log_line(LogLevel::Ok, std::string(kSetProfileOperatorName) +
-                                                    ": this run's profile selection"
-                                                    " is '" +
-                                                    session.profile_choice() +
-                                                    "' (physics returns to it when it is switched on; the timeline"
-                                                    " keeps its own profile until a project is opened on it)"));
+    result.ok = ok;
+    if (!ok) {
+        result.refused = true;
+        result.refusal = problem;
+    }
+    result.log.assign(1, log_line(ok ? LogLevel::Ok : LogLevel::Fail,
+                                  std::string(kSetProfileOperatorName) + ": the profile of this session is '" +
+                                      options.profile + "' and its stepper is " + (options.physics ? "on" : "off") +
+                                      (ok ? std::string(" (the name and the physics cell are the document's own cells"
+                                                        " from here on)")
+                                          : (": " + problem))));
+    result.data_json = std::string("{\"surface\":") + json::quote(ticket.read.surface) + ",\"operator\":\"" +
+                       kSetProfileOperatorName + "\",\"ok\":" + (ok ? "true" : "false") +
+                       ",\"profile\":" + json::quote(options.profile) +
+                       ",\"physics\":" + (options.physics ? "true" : "false") + "}";
     return result;
 }
 
@@ -130,9 +141,9 @@ Operator make_open_session_operator() {
 Operator make_set_profile_operator() {
     Operator op{kSetProfileOperatorName, {AnswerShape::Text, OperatorVisibility::Internal, kWritesTheDocument}};
     op.summary =
-        "remember the profile this run names, so that switching the physics preview back on returns to it. The"
-        " timeline keeps its own profile until a project is opened on this session (open_session / open_project"
-        " carry it there); this call moves no scene and writes no accounting line";
+        "put this session on the profile this call names: the name lands in the document's own cell, and the"
+        " stepper and the evaluator are rebuilt on it in place - model instances, their motions, their identities,"
+        " the scene order, the selection and the undo stack stay as they were; one step lands when the cell moves";
     op.params.push_back(a_param("profile", false,
                                 "the profile this run names: a profile name, a .json path, or 'none' (plain FK/IK);"
                                 " an empty name is the default profile",

@@ -74,9 +74,6 @@ bool GizmoSession::the_controller_drag_moved(GizmoGesture &gesture, const GizmoD
         return false;
     }
     result.ok = true;
-    note("[INFO] gizmo: controller drag axis=" + outcome.axis_name + " amount=" + float_text(outcome.amount) +
-         " -> value translate=(" + vec3_values_to_text(gesture.transform.translate) +
-         ") transform_sha256=" + result.transform_sha256 + "; " + ik_apply_text(timeline().ik_half()));
     return true;
 }
 
@@ -172,11 +169,6 @@ bool GizmoSession::begin_controller_drag(GizmoGesture &gesture, const GizmoDragS
     result->transform_sha256 = gizmo_transform_sha256(gesture.transform);
     result->moved_bones = 0;
     result->axis_name = gizmo_handle_name(gesture.drag_request.handle);
-    note("[INFO] gizmo: controller drag start '" + name + "' handle=" + gizmo_handle_name(gesture.drag_request.handle) +
-         " space=" + gizmo_space_name(gesture.drag_request.space) + " pivot=(" + vec3_values_to_text(pivot) +
-         ") value translate=(" + vec3_values_to_text(gesture.drag_start.translate) +
-         ") (the chain's bones are the solver's;"
-         " nothing is written on them)");
     return true;
 }
 
@@ -229,10 +221,6 @@ GizmoOpResult GizmoSession::run_controllers_op(GizmoGesture &gesture, const Gizm
     IkControllerBuildReport report;
     std::string problem;
     const bool ok = timeline().build_controllers_from_model(model_index(), false, &report, &problem);
-    for (const std::string &line : report.chain_lines)
-        note(line);
-    for (const std::string &line : report.refused)
-        note(line);
     result.ok = ok;
     result.controllers_built = report.controllers.size();
     result.controller_names = report.controllers;

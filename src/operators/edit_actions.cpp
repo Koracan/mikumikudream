@@ -67,18 +67,10 @@ const char *edit_operator_name(EditKind kind) {
 
 }
 
-EditOutcome apply_edit_request(AppSession &session, const EditRequest &request, const CarrierVerdict *carrier) {
+EditOutcome apply_edit_request(AppSession &session, const EditRequest &request) {
     TimelineSession &timeline = session.timeline_session();
     EditOutcome outcome;
     outcome.attempted = true;
-    outcome.carrier_checked = carrier != nullptr && carrier->checked;
-    outcome.carrier_not_reproducible = carrier != nullptr && carrier->not_reproducible();
-    if (carrier != nullptr && carrier->checked) {
-        outcome.carrier_problem = outcome.carrier_not_reproducible ? carrier_not_reproducible_text(*carrier)
-                                                                   : carrier_identical_text(*carrier);
-        outcome.log =
-            log_line(outcome.carrier_not_reproducible ? LogLevel::Warn : LogLevel::Info, outcome.carrier_problem);
-    }
     outcome.operator_name = edit_operator_name(request.kind);
 
     Params params;
@@ -140,20 +132,11 @@ EditOutcome apply_camera_delete_request(AppSession &session, int frame) {
     return outcome;
 }
 
-EditOutcome apply_morph_restore_request(AppSession &session, const MorphKeyRestore &restore,
-                                        const CarrierVerdict *carrier, bool an_edit) {
+EditOutcome apply_morph_restore_request(AppSession &session, const MorphKeyRestore &restore, bool an_edit) {
     TimelineSession &timeline = session.timeline_session();
     EditOutcome outcome;
     outcome.attempted = true;
     outcome.operator_name = kMorphRestoreRecordOperatorName;
-    outcome.carrier_checked = carrier != nullptr && carrier->checked;
-    outcome.carrier_not_reproducible = carrier != nullptr && carrier->not_reproducible();
-    if (carrier != nullptr && carrier->checked) {
-        outcome.carrier_problem = outcome.carrier_not_reproducible ? carrier_not_reproducible_text(*carrier)
-                                                                   : carrier_identical_text(*carrier);
-        outcome.log =
-            log_line(outcome.carrier_not_reproducible ? LogLevel::Warn : LogLevel::Info, outcome.carrier_problem);
-    }
 
     Params params;
     params["morph"] = restore.morph;
@@ -212,20 +195,11 @@ EditOutcome apply_camera_key_request(AppSession &session, const CameraKeyRequest
     return outcome;
 }
 
-EditOutcome apply_morph_edit_request(AppSession &session, const MorphEditRequest &request,
-                                     const CarrierVerdict *carrier) {
+EditOutcome apply_morph_edit_request(AppSession &session, const MorphEditRequest &request) {
     TimelineSession &timeline = session.timeline_session();
     EditOutcome outcome;
     outcome.attempted = true;
     outcome.operator_name = kMorphSetKeyOperatorName;
-    outcome.carrier_checked = carrier != nullptr && carrier->checked;
-    outcome.carrier_not_reproducible = carrier != nullptr && carrier->not_reproducible();
-    if (carrier != nullptr && carrier->checked) {
-        outcome.carrier_problem = outcome.carrier_not_reproducible ? carrier_not_reproducible_text(*carrier)
-                                                                   : carrier_identical_text(*carrier);
-        outcome.log =
-            log_line(outcome.carrier_not_reproducible ? LogLevel::Warn : LogLevel::Info, outcome.carrier_problem);
-    }
 
     Params params;
     params["morph"] = request.morph;
@@ -332,7 +306,7 @@ AppOutcome delete_key(AppSession &session, AppVerdict *verdict, const std::strin
         restore.record_present = false;
         //   删掉一条键之后它那条轨道空了就一起拿掉：动作回到写下这条键之前的那一份，不留一条空轨道。
         restore.drop_track_if_empty = true;
-        edit = apply_morph_restore_request(session, restore, &session.timeline_session().carrier(), true);
+        edit = apply_morph_restore_request(session, restore, true);
     } else if (a_camera) {
         edit = apply_camera_delete_request(session, frame);
     } else {
@@ -343,7 +317,7 @@ AppOutcome delete_key(AppSession &session, AppVerdict *verdict, const std::strin
         request.bone = identity.index;
         request.bone_name = found->name;
         //   一条删键就是一条撤销项：那一条事务是口在这一次调用两头开的，撤销一次回到原样。
-        edit = apply_edit_request(session, request, &session.timeline_session().carrier());
+        edit = apply_edit_request(session, request);
     }
     if (!edit.ok) {
         return session.note_refusal("delete_key", action,
@@ -620,10 +594,11 @@ AppOutcome preview_pose_component(AppSession &session, AppVerdict *verdict, cons
     }
     const FrameIndex frame = static_cast<FrameIndex>(session.timeline_session().display_frame());
     std::string problem;
-    session.timeline_session().go_to(frame, session.timeline_session().the_start_point_of_the_preview());
-    if (!session.timeline_session().last_error().empty()) {
+    const TimelineFrameSample reached =
+        session.timeline_session().go_to(frame, session.timeline_session().the_start_point_of_the_preview());
+    if (!reached.problem.empty()) {
         outcome.status = "refused";
-        outcome.message = what + " was refused:" + session.timeline_session().last_error();
+        outcome.message = what + " was refused:" + reached.problem;
         return finish(std::move(outcome), the_state(session), verdict);
     }
     const std::vector<ModelEvaluation> &results = session.timeline_session().evaluator().poses_before_write_back();

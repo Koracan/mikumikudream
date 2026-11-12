@@ -8,6 +8,7 @@
 #include "eval/ik_constraint_graph.h"
 #include "physics/physics_inputs.h"
 #include "physics/physics_bone_set.h"
+#include "physics/physics_profile_load.h"
 #include "physics/physics_stepper_factory.h"
 #include "session/digest_sources.h"
 #include "session/phase_ledger.h"
@@ -71,10 +72,22 @@ SeedPreroll seed_preroll_for(WorldStartPoint start, const PhysicsProfile &profil
     return seed;
 }
 
+//   档位解析只有这一个入口：键是文档叶那串名字，所以同一份文档永远解析出同一份物理输入，换一个名字就重解析。
+const PhysicsProfile &TimelineSession::the_resolved_profile() const {
+    const std::string &name = edit_.project().session().profile;
+    DerivedStore::ProfileSlot &slot = derived_.profile;
+    if (slot.holds && slot.name == name)
+        return slot.profile;
+    slot.profile = name.empty() ? builtin_physics_profile() : resolve_physics_profile(name).profile;
+    slot.name = name;
+    slot.holds = true;
+    return slot.profile;
+}
+
 void TimelineSession::apply_seed_preroll(WorldStartPoint world_start) {
     if (the_world() == nullptr)
         return;
-    const SeedPreroll seed = seed_preroll_for(world_start, world_profile_);
+    const SeedPreroll seed = seed_preroll_for(world_start, the_resolved_profile());
     the_world()->set_seed_preroll(seed.blend_steps, seed.hold_steps);
     apply_world_snapshots(world_start);
 }
@@ -88,9 +101,13 @@ void TimelineSession::apply_world_snapshots(WorldStartPoint world_start) {
 }
 
 WantedWorldInputs TimelineSession::wanted_world_inputs() const {
+    const ProjectSessionOptions &options = edit_.project().session();
     const ResolvedPhysicsInputs inputs =
-        resolve_physics_inputs(world_profile_, meta_.substeps, edit_.project().gravity());
+        resolve_physics_inputs(the_resolved_profile(), options.substeps, edit_.project().gravity());
     std::uint64_t digest = physics_world_digest(inputs, physics_model_sources_of(edit_, assets_));
+    //   Whether this document runs a stepper is part of which world this is: the same profile with the cell off is
+    //   not a world that was stepped zero times.
+    digest = digest_mix_u64(digest, options.physics ? 1u : 0u);
     //   键说的是"这是哪一个世界"：物理输入与它种下的那一帧。哪一条预览把它带到这里、种的时候垫了几步，
     //   都是这条世界走过的路，不是它是什么。
     digest = digest_mix_u64(digest, static_cast<std::uint64_t>(edit_.start_frame()));
@@ -247,9 +264,9 @@ PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
         derived_.world.built_on = WorldKey{};
     apply_seed_preroll(point);
     derived_.frames.clear();
-    const TimelineFrameSample &sample = go_to(frame, point);
-    if (!last_error_.empty()) {
-        readings.problem = last_error_;
+    const TimelineFrameSample sample = go_to(frame, point);
+    if (!sample.problem.empty()) {
+        readings.problem = sample.problem;
         return readings;
     }
     readings.replayed = sample.world_replayed > 0;
@@ -279,8 +296,6 @@ PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
         std::to_string(readings.steps_after) + " evaluations=" + std::to_string(readings.evaluations_before) + "->" +
         std::to_string(readings.evaluations_after) + " has_world=" + (readings.has_world ? "1" : "0") +
         " world_start=" + readings.to;
-    log_.push_back("[INFO] timeline: preview switch (world start " + readings.from + " -> " + readings.to +
-                   "): " + readings.text);
     return readings;
 }
 
@@ -344,7 +359,6 @@ PhysicsResetReadings TimelineSession::reset_physics() {
         std::to_string(readings.steps_after) + " evaluations=" + std::to_string(readings.evaluations_before) + "->" +
         std::to_string(readings.evaluations_after) +
         " world_start=" + world_start_point_text(the_world_start_of(view_.preview()));
-    log_.push_back("[INFO] timeline: reset physics: " + readings.text);
     return readings;
 }
 
@@ -397,8 +411,9 @@ bool TimelineSession::continue_the_world_one_beat() {
         //   的世界就站在游标上，所以先把键让开一格，让它非重建/重放不可。
         if (the_world() != nullptr && world_readings().world_frame != static_cast<FrameIndex>(display_frame()))
             derived_.world.built_on = WorldKey{};
-        go_to(static_cast<FrameIndex>(display_frame()), the_start_point_of_the_preview());
-        if (!last_error_.empty() || !world_stands_on_the_cursor())
+        const TimelineFrameSample reached =
+            go_to(static_cast<FrameIndex>(display_frame()), the_start_point_of_the_preview());
+        if (!reached.problem.empty() || !world_stands_on_the_cursor())
             return false;
     }
     const FrameIndex frame = static_cast<FrameIndex>(display_frame());
@@ -412,8 +427,9 @@ bool TimelineSession::continue_the_world_one_beat() {
         }
         const std::vector<PhysicsModelSource> models = physics_model_sources_of(edit_, assets_);
         the_world()->place_the_anchors(models, poses_);
-        the_world()->continue_substeps(models, poses_, meta_.substeps, meta_.step_seconds);
-        derived_.world_ledger.substeps += meta_.substeps > 0 ? meta_.substeps : 1;
+        const int substeps = edit_.project().session().substeps;
+        the_world()->continue_substeps(models, poses_, substeps, meta_.step_seconds);
+        derived_.world_ledger.substeps += substeps > 0 ? substeps : 1;
         advanced = the_world()->last_frame_advanced();
         //   一拍是这一条实时预览自己把世界往前推了一格：它这一份世界此后还是不是导出那一套走路出来的，由这一格说。
         derived_.world.walked_from_the_start_frame = false;
@@ -495,8 +511,6 @@ bool TimelineSession::seek_world(FrameIndex target, WorldStartPoint world_start,
         for (FrameIndex frame = replayed_from; frame <= target; frame++) {
             const WorldRebuildReason rebuilt = advance_world_policy(frame, world_start);
             if (rebuilt != WorldRebuildReason::None) {
-                log_.push_back("[INFO] timeline: the physics world was rebuilt at frame " + std::to_string(frame) +
-                               " (" + world_rebuild_reason_text(rebuilt) + ")");
                 if (sample != nullptr)
                     sample->world_rebuild_reason = world_rebuild_reason_text(rebuilt);
             }

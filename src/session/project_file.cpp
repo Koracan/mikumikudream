@@ -148,7 +148,7 @@ bool project_write(const ProjectDocument &doc, std::string *out, std::string *er
     JsonNode session = j_object();
     add_text_or_hex(&session, "profile", doc.session.profile);
     add_member(&session, "substeps", j_int(doc.session.substeps));
-    add_member(&session, "frame_cache", j_bool(doc.session.frame_cache));
+    add_member(&session, "physics", j_bool(doc.session.physics));
     add_unknowns(&session, doc.session.unknown);
     add_member(&root, "session", std::move(session));
 
@@ -448,14 +448,15 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
     {
         ObjReader session = child(top, "session", *session_value);
         std::string message;
-        static const std::vector<std::string> session_keys = {"profile", "profile_hex", "substeps", "frame_cache"};
+        static const std::vector<std::string> session_keys = {"profile", "profile_hex", "substeps", "physics"};
         if (!session.get_text_or_hex("profile", &doc.session.profile, &message))
             return fail(message);
         long long number = 0;
         if (!session.get_int("substeps", &number, &message))
             return fail(message);
         doc.session.substeps = static_cast<int>(number);
-        if (!session.get_bool("frame_cache", &doc.session.frame_cache, &message))
+        //   A file written before the stepper had a cell of its own says nothing here: it runs with the stepper on.
+        if (session.find("physics") != nullptr && !session.get_bool("physics", &doc.session.physics, &message))
             return fail(message);
         doc.session.unknown = collect_unknown(*session_value, session_keys);
     }

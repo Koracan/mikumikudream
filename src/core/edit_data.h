@@ -5,7 +5,6 @@
 #include "core/merkle.h"
 #include "core/persistent_key_map.h"
 #include "core/persistent_vector.h"
-#include "core/physics_profile.h"
 #include "core/project_value.h"
 
 #include <cstddef>
@@ -70,7 +69,7 @@ class EditData {
   public:
     EditData();
     EditData(PersistentVector<ModelValue> model_slots, PersistentVector<int> order, CameraTrackValue camera_track,
-             PhysicsProfile profile, ProjectValue project);
+             ProjectValue project);
 
     const Identity &identity() const { return identity_; }
 
@@ -81,8 +80,6 @@ class EditData {
     const GraphValue *graph_of(std::size_t position) const;
     const PersistentVector<CameraKeyframe> &camera_keys() const { return camera_track_.keys(); }
     const std::string &camera_source() const { return camera_track_.source(); }
-    const PhysicsProfile &profile() const { return profile_; }
-    const Identity &profile_identity() const { return profile_identity_; }
     const ProjectValue &project() const { return project_; }
     FrameIndex start_frame() const { return project_.timeline().start_frame(); }
     int fps() const { return project_.timeline().fps(); }
@@ -100,8 +97,6 @@ class EditData {
     PersistentVector<ModelValue> model_slots_;
     PersistentVector<int> order_;
     CameraTrackValue camera_track_;
-    PhysicsProfile profile_;
-    Identity profile_identity_;
     ProjectValue project_;
 };
 

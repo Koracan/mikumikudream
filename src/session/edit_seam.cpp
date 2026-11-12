@@ -62,15 +62,6 @@ std::string carrier_not_reproducible_text(const CarrierVerdict &verdict) {
     return std::string(buffer);
 }
 
-std::string carrier_stays_in_the_session_text() {
-    return "[WARN] timeline: this verdict from loading stays in the session (carrier); the write-back path"
-           " says it again verbatim - the GUI does NOT refuse to save: destroying what the user just did is worse than a few"
-           " bytes changing while saying so clearly (the CLI motion_set_key does refuse on the same file, that is a deliberate"
-           " difference; the naming on the GUI side is produced by"
-           " carrier_not_reproducible_text() in src/session/edit_seam.h). What is compared here is the SOURCE MOTION FILE,"
-           " and the motion embedded in the project file is that source AFTER the edits";
-}
-
 std::string carrier_identical_text(const CarrierVerdict &verdict) {
     char buffer[512];
     std::snprintf(buffer, sizeof(buffer),
@@ -83,8 +74,8 @@ std::string carrier_identical_text(const CarrierVerdict &verdict) {
 EditProductEvidence TimelineSession::product_evidence_now(std::size_t model) const {
     //   一份产物是这份编辑数据编出来的：它的键就是那份值的身份，逐模型各一格。
     const Identity key = edit_.identity();
-    const long long session = session_sequence();
-    const EditProductEvidence *held = derived_.the_product_evidence_for(model, key, session);
+    const long long value_sequence = the_value_sequence();
+    const EditProductEvidence *held = derived_.the_product_evidence_for(model, key, value_sequence);
     if (held != nullptr)
         return *held;
     PhaseTimer timer(Phase::MotionEncode);
@@ -98,7 +89,7 @@ EditProductEvidence TimelineSession::product_evidence_now(std::size_t model) con
         evidence.bytes = encoded.size();
         evidence.sha256 = sha256_of_bytes(encoded);
     }
-    derived_.note_the_product_evidence(model, key, session, evidence);
+    derived_.note_the_product_evidence(model, key, value_sequence, evidence);
     return evidence;
 }
 

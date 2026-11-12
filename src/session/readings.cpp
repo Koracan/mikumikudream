@@ -25,11 +25,11 @@ const RowModel &the_row_model(const AppSession &session) {
     DerivedStore::RowModelSlot &slot = session.derived_.row_model;
     const Identity edit_version = live.edit().identity();
     //  拼它的是这份编辑数据与这一份会话解析过的资产：两格都还在原处，这一份行模型才算答案。
-    if (!slot.holds || slot.edit_version != edit_version || slot.session != live.session_sequence()) {
+    if (!slot.holds || slot.edit_version != edit_version || slot.value_sequence != live.the_value_sequence()) {
         slot.rows = build_row_model(live.edit(), live.assets());
         slot.holds = true;
         slot.edit_version = edit_version;
-        slot.session = live.session_sequence();
+        slot.value_sequence = live.the_value_sequence();
         slot.cursor += 1;
     }
     return slot.rows;
@@ -42,7 +42,7 @@ AppStateStamp the_state_stamp(const AppSession &session) {
     stamp.save_point = session.the_project_->save_point();
     stamp.models = live.models();
     stamp.edit_version = live.edit().identity();
-    stamp.session_sequence = live.session_sequence();
+    stamp.the_value_sequence = live.the_value_sequence();
     stamp.view = live.view().identity();
     stamp.undo_depth = live.undo_depth();
     stamp.undo_cursor = live.undo_cursor();
@@ -122,12 +122,13 @@ AppState the_state(const AppSession &session) {
         state.undo_cursor = live.undo_cursor();
         state.edit_identity = live.edit_identity().hex();
         state.history_cell_identity = live.undo_stack().history_cell_identity().hex();
-        state.profile = meta.profile;
-        state.profile_origin = meta.profile_origin;
-        state.substeps = meta.substeps;
+        state.profile = edit.project().session().profile;
+        state.substeps = edit.project().session().substeps;
+        state.profile_origin =
+            state.profile == "none" ? std::string("null-stepper") : live.the_resolved_profile().origin_name();
         state.step_seconds = meta.step_seconds;
         state.gravity = edit.project().gravity();
-        state.physics = meta.physics_advanced;
+        state.physics = edit.project().session().physics;
         //  这一帧世界做了什么与它的姿态水印：没有这一帧时两格都是"没有"（空串与假），不拿上一帧的顶。
         if (state.frame >= 0) {
             const TimelineFrameState reached = live.frame_state(static_cast<FrameIndex>(state.frame));

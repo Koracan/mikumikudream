@@ -81,6 +81,8 @@ void write_display(CanonicalBytes &out, const cpu_render::DisplayOptions &displa
     out.flag(overlay);
 }
 
+void write_playback(CanonicalBytes &out, bool playing) { out.flag(playing); }
+
 }
 
 View::View() {
@@ -90,9 +92,11 @@ View::View() {
 }
 
 View::View(FrameIndex cursor, Selection selection, GestureOverride gesture, std::string preview, bool attached,
-           EditorCamera editor_camera, AppViewFlags panels, cpu_render::DisplayOptions display, bool overlay)
+           EditorCamera editor_camera, AppViewFlags panels, cpu_render::DisplayOptions display, bool overlay,
+           bool playing)
     : cursor_(cursor), selection_(std::move(selection)), gesture_(std::move(gesture)), preview_(std::move(preview)),
-      attached_(attached), editor_camera_(editor_camera), panels_(panels), display_(display), overlay_(overlay) {
+      attached_(attached), editor_camera_(editor_camera), panels_(panels), display_(display), overlay_(overlay),
+      playing_(playing) {
     identity_ = compute();
     frame_key_ = compute_frame_key();
     picture_key_ = compute_picture_key();
@@ -114,6 +118,7 @@ Identity View::compute() const {
     write_editor_camera(payload, editor_camera_);
     write_panels(payload, panels_);
     write_display(payload, display_, overlay_);
+    write_playback(payload, playing_);
     return merkle_identity("view.root", nullptr, 0, payload.value());
 }
 

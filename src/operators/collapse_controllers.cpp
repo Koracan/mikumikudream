@@ -188,7 +188,6 @@ bool TimelineSession::collapse_controllers_into_plain_fk(AppSession &the_session
             report->ok = false;
             report->problem = message;
         }
-        log_.push_back("[FAIL] timeline: " + message);
         return false;
     };
     if (problem != nullptr)
@@ -232,9 +231,6 @@ bool TimelineSession::collapse_controllers_into_plain_fk(AppSession &the_session
     if (driven.empty()) {
         if (report != nullptr)
             report->ok = true;
-        log_.push_back("[INFO] timeline: collapse: no controller of this graph carries a key in this motion, so no"
-                       " frame is solved and the motion keeps its own values (that is what 'generate then collapse is"
-                       " byte identical' means)");
         return true;
     }
 
@@ -374,15 +370,6 @@ bool TimelineSession::collapse_controllers_into_plain_fk(AppSession &the_session
                 }
                 back.the_edit.land(probe);
                 switches.push_back(IntendedIkSwitch{name, concession.restore_frame, concession.restore_enabled});
-            } else {
-                log_.push_back("[INFO] timeline: collapse: frame " +
-                               std::to_string(static_cast<int>(concession.restore_frame)) +
-                               " is past this motion's"
-                               " last frame (" +
-                               std::to_string(static_cast<int>(max_frame)) + "), so the restore record of " +
-                               ik_bone_label(skeleton, ik_bone) +
-                               " is not written: there is no frame after the folded one to restore, and a record"
-                               " past the last key would stretch the motion");
             }
             switched_bones.insert(name);
         }
@@ -539,9 +526,6 @@ bool TimelineSession::collapse_controllers_into_plain_fk(AppSession &the_session
                 report->skipped.push_back("nothing was folded: every driven frame is one the model's own IK leaves"
                                           " alone");
         }
-        log_.push_back("[INFO] timeline: collapse: " + std::to_string(driven.size()) +
-                       " frame(s) carry a controller key and not one of them could be folded (the model's own IK is"
-                       " switched off there), so the motion keeps its own values");
         return true;
     }
 
@@ -681,7 +665,6 @@ bool TimelineSession::collapse_controllers_into_plain_fk(AppSession &the_session
                   static_cast<double>(worst_residual), ik_switches, name_list(switched_bones).c_str(), controller_keys,
                   name_list(dropped_controllers).c_str(), replay_samples, static_cast<double>(worst_replay),
                   static_cast<double>(worst_replay_angle), frames_text(skipped_frames).c_str());
-    log_.push_back(line);
     return true;
 }
 

@@ -668,6 +668,7 @@ void MainWindow::run_named_action(const QString &name) {
         return;
     }
     last_outcome_ = mmdm::gui::run_menu_action(host_, *console_binding_, *spec);
+    the_inner_command_landed_ = true;
     apply_outcome(last_outcome_);
 }
 
@@ -675,6 +676,7 @@ const session::AppOutcome &MainWindow::run_the_session_operator(const char *name
                                                                 const std::string &action) {
     last_outcome_ = mmdm::gui::run_the_operator_call(host_, *console_binding_, name, params,
                                                      action.empty() ? std::string(name) : action);
+    the_inner_command_landed_ = true;
     apply_outcome(last_outcome_);
     return last_outcome_;
 }

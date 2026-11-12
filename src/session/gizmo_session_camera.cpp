@@ -68,10 +68,6 @@ bool GizmoSession::begin_camera_drag(GizmoGesture &gesture, const GizmoDragSpec 
     result->transform_sha256 = gizmo_transform_sha256(gesture.transform);
     result->moved_bones = 0;
     result->axis_name = gizmo_handle_name(spec.handle);
-    note("[INFO] gizmo: camera drag start frame=" + std::to_string(the_frame_of(gesture)) +
-         " handle=" + gizmo_handle_name(spec.handle) + " space=" + gizmo_space_name(spec.space) + " constraint=" +
-         gizmo_constraint_name(spec.constraint) + " pivot=(" + vec3_values_to_text(gesture.camera_drag_start.look_at) +
-         ") distance=" + float_text(gesture.camera_drag_start.distance));
     return true;
 }
 
@@ -111,12 +107,6 @@ bool GizmoSession::the_camera_drag_moved(GizmoGesture &gesture, const GizmoDragO
     gesture.move_axis_name = outcome.axis_name;
     gesture.move_axis_vector = outcome.axis;
     result.ok = true;
-    note("[INFO] gizmo: camera drag frame=" + std::to_string(the_frame_of(gesture)) + " axis=" + outcome.axis_name +
-         " amount=" + float_text(outcome.amount) + (outcome.snapped ? " (snapped)" : "") + " -> look_at=(" +
-         vec3_values_to_text(next.look_at) + ") angle=(" + vec3_values_to_text(next.angle) +
-         ") distance=" + float_text(next.distance) +
-         " (the candidate framing is held as the gesture override:"
-         " no key, no undo entry)");
     return true;
 }
 

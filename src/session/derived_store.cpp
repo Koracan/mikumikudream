@@ -69,19 +69,20 @@ const std::string &DerivedStore::CameraDigest::note(float wanted_aspect, const C
 }
 
 const EditProductEvidence *DerivedStore::the_product_evidence_for(std::size_t model, const Identity &edit_version,
-                                                                  long long session) const {
+                                                                  long long value_sequence) const {
     if (model >= product_evidence.size())
         return nullptr;
     const ProductEvidenceSlot &held = product_evidence[model];
-    return held.holds && held.edit_version == edit_version && held.session == session ? &held.evidence : nullptr;
+    return held.holds && held.edit_version == edit_version && held.value_sequence == value_sequence ? &held.evidence
+                                                                                                    : nullptr;
 }
 
-void DerivedStore::note_the_product_evidence(std::size_t model, const Identity &edit_version, long long session,
+void DerivedStore::note_the_product_evidence(std::size_t model, const Identity &edit_version, long long value_sequence,
                                              EditProductEvidence evidence) const {
     if (product_evidence.size() <= model)
         product_evidence.resize(model + 1);
     product_evidence[model].edit_version = edit_version;
-    product_evidence[model].session = session;
+    product_evidence[model].value_sequence = value_sequence;
     product_evidence[model].evidence = std::move(evidence);
     product_evidence[model].holds = true;
 }
@@ -169,6 +170,11 @@ std::size_t bytes_of(const DerivedStore::ProductEvidenceSlot &slot) { return slo
 
 std::size_t bytes_of(const DerivedStore::ParsedGraphSlot &slot) { return slot.holds ? bytes_of(slot.graph) : 0; }
 
+//   A derivation that could not run leaves no graph: it still costs the text it was asked for and nothing else.
+std::size_t bytes_of(const DerivedGraph &slot) {
+    return slot.asset.size() + slot.text.size() + (slot.graph == nullptr ? 0 : bytes_of(*slot.graph));
+}
+
 }
 
 long long DerivedStore::held_of(DerivedKind kind) const {
@@ -208,6 +214,8 @@ long long DerivedStore::held_of(DerivedKind kind) const {
         long long total = 0;
         for (const ParsedGraphSlot &slot : parsed_graphs)
             total += static_cast<long long>(bytes_of(slot));
+        for (const DerivedGraph &slot : derived_graphs)
+            total += static_cast<long long>(bytes_of(slot));
         return total;
     }
     case DerivedKind::world_and_snapshot: {
@@ -236,6 +244,14 @@ long long DerivedStore::drop_one_frame_or_record() const {
 }
 
 namespace {
+
+long long drop_one_derived_graph(std::vector<DerivedGraph> &slots) {
+    if (slots.empty())
+        return 0;
+    const long long freed = static_cast<long long>(bytes_of(slots.front()));
+    slots.erase(slots.begin());
+    return freed;
+}
 
 long long drop_one_parsed_graph(std::vector<DerivedStore::ParsedGraphSlot> &slots) {
     for (DerivedStore::ParsedGraphSlot &slot : slots) {
@@ -271,7 +287,7 @@ long long DerivedStore::evict_one(DerivedKind kind) const {
     case DerivedKind::frames_and_records:
         return drop_one_frame_or_record();
     case DerivedKind::parsed_graphs:
-        return drop_one_parsed_graph(parsed_graphs);
+        return drop_one_parsed_graph(parsed_graphs) + drop_one_derived_graph(derived_graphs);
     case DerivedKind::world_and_snapshot:
         return 0;
     }

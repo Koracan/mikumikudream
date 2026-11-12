@@ -54,19 +54,10 @@ AppOutcome finish(AppOutcome outcome, const AppState &state, AppVerdict *verdict
                        " | " + app_session_detail::describe_state(outcome.state);
     if (verdict == nullptr)
         return outcome;
-    verdict->generation += 1;
-    verdict->notes = outcome.notes;
-    verdict->product_summary = outcome.product_summary;
-    verdict->export_progress = outcome.export_progress;
-    verdict->file_path = outcome.file_path;
-    verdict->file_source = outcome.file_source;
-    verdict->file_from_queue = outcome.file_from_queue;
-    verdict->log_line = outcome.log_line;
+    //   The host keeps the last sentence and its word, and nothing else: every other cell of this answer belongs to the
+    //   answer itself, and a reader that wants it reads the answer rather than a copy of it.
     verdict->status = outcome.status;
     verdict->message = outcome.message;
-    verdict->help_kind = outcome.help_kind;
-    verdict->help_payload = outcome.help_payload;
-    verdict->view_nav = outcome.view_nav;
     return outcome;
 }
 

@@ -36,12 +36,6 @@ class ProjectLayer {
 
     const std::string &project_path() const { return project_path_; }
     void the_project_is(const std::string &path) { project_path_ = path; }
-    const std::string &format_note() const { return format_note_; }
-    void note_the_format(const std::string &note) { format_note_ = note; }
-    const std::string &reference_note() const { return reference_note_; }
-    void note_the_reference(const std::string &note) { reference_note_ = note; }
-    const std::string &frame_note() const { return frame_note_; }
-    void note_the_frame(const std::string &note) { frame_note_ = note; }
 
     //   \u5b58\u76d8\u70b9\u662f\u4e00\u4efd\u7f16\u8f91\u6570\u636e\u7684\u8eab\u4efd\uff1a\u810f\u4e0e\u4e0d\u810f\u5c31\u662f\u8fd9\u4e24\u4e2a\u5b57\u8282\u4e32\u76f8\u4e0d\u76f8\u7b49\u3002
     const Identity &save_point() const { return save_point_; }
@@ -51,19 +45,12 @@ class ProjectLayer {
     //  会话内的每一次"这一份变了"取下一个号：层与层之间因此一定不同，而这一层不记别层的号。
     void note_the_generation_moved();
 
-    bool playing() const { return playing_; }
-    void note_the_playback(bool playing) { playing_ = playing; }
-
   private:
     std::unique_ptr<TimelineSession> timeline_;
     GizmoSession gizmo_;
     std::string project_path_;
-    std::string format_note_;
-    std::string reference_note_;
-    std::string frame_note_;
     Identity save_point_;
     long long session_generation_ = 0;
-    bool playing_ = false;
 };
 
 }
