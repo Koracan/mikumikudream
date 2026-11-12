@@ -159,7 +159,7 @@ void DerivedStore::settle() {
 | 4 | 预算的读写落在谁身上 | 见第三节；`settle` 八档表见第四节 |
 | 5 | 旧树零改动 | `git diff --numstat 951f7380 -- src/session src/gui src/cli src/operators src/core src/control` 零行；`-- tests` 只有器械（本票两行 `RenderDevice` + 并进来的 05a3/05a5 的步骤） |
 | 6 | 产品侧不变 | `./build/mmdm.exe --api-json` 的 `operators` 仍 **73** 条（`schema` 仍 `mmdm.api/26`）；`ninja -t commands mmdm.exe` 的链接行里 `next` 零匹配；两个 exe 与基线同一条 sha256：`build/mmdm.exe` `bea4586b…`、`build/mmdm_gui.exe` `d73c62a1…` |
-| 7 | `mise run test --tier fast --no-build -j 4` | `passed 134, failed 0, errored 0, skipped 0`，exit 0，`stale=no`、`exe-sha256=bea4586b…`；结果文件 `build/test-results/20261112T162028Z-fast-j4.txt`；**红模块名清单：无** |
+| 7 | `mise run test --tier fast --no-build -j 4` | `passed 134, failed 0, errored 0, skipped 0`，exit 0，`stale=no`、`exe-sha256=bea4586b…`；两趟：合并前 `build/test-results/20261112T162028Z-fast-j4.txt`（`dirty=yes`），合并提交之后 `build/test-results/20261112T162213Z-fast-j4.txt`（`dirty=no`、`@b22e3dd6`）；两趟同一条 exe、同一组读数；**红模块名清单：无** |
 | 8 | 两条真跑一次 | 临时目标（跑完已删，源码与输出在 `build/tmp/05a6/`，未入库）。空存储：九行全 0、`held_bytes=0`。跑过 `state`+`row_model`+`properties` 之后：`held_bytes=553` = `profile` 120 / `timeline_end` 36 / `row_model` 236 / `state` 161（`rig` 为 0：那个会话没有模型，姿态表没有可算的一帧）。`derived_store_budget` 不给 `bytes`：`invalid-params`、`requires --bytes`。`bytes=1` 之后收尾丢掉 `profile` 1、`timeline_end` 1、`row_model` 1、`frames` 2，`held` 落到 161（只剩状态快照：预算一格也不动它） |
 | 9 | `build/shadow_tree_runs.exe` | exit 0，**32 步、0 失败**（05a3 与 05a5 各加了步）；称存储那两步：收尾前 `held_bytes=675 budget_bytes=323 frames=2`，收尾后 `held_bytes=167 budget_bytes=323 frames=0` |
 
