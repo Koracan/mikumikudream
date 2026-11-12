@@ -114,9 +114,9 @@ ArmReading run_arm(const std::string &name, const std::string &preview, const st
     }
     const mmdm::session::TimelineFrameSample &sample =
         session.go_to(frame, session.the_start_point_of_the_preview());
-    if (!reached.problem.empty()) {
+    if (!sample.problem.empty()) {
         std::fprintf(stderr, "[FAIL] %s: the frame was not read again: %s\n", name.c_str(),
-                     reached.problem.c_str());
+                     sample.problem.c_str());
         std::exit(2);
     }
     reading.reason = sample.world_rebuild_reason;
