@@ -198,7 +198,6 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error, C
     //   一次会话只留自己解析过的那几份资产：换一份会话，上一份会话的缓存与它一起走。那张从资产推出来的图
     //   记的是上一份资产的地址，与资产同一刻作废 —— 否则同一个地址被下一份会话的一份资产占去时，它会拿旧图作答。
     assets_ = ParsedAssetCache{};
-    derived_graphs_.clear();
     //   换一份会话 = 换视图：游标、选择、候选、预览起点与编辑器相机都从头来，不跟到另一份会话里。
     //   视角附着是这台机器看的方式，不是这份文档的：换文档之后它还站在那里。
     take_the_view(write_the_view_attachment(View(), view_.attached()));
@@ -688,8 +687,6 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
         return false;
     }
     take_the_edit(next, delta);
-    for (const LoadWarning &warning : motion_warnings)
-
     {
         std::vector<std::uint8_t> source_bytes;
         std::string source_error;
@@ -835,8 +832,6 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
 
     begin_a_new_value_sequence();
     evaluations_ = 0;
-    cache_hits_ = 0;
-    cache_misses_ = 0;
     derived_.world_ledger = WorldLedger{};
     derived_.frames.clear();
     derived_.records.clear();
@@ -982,7 +977,6 @@ TimelineFrameSample TimelineSession::go_to(FrameIndex frame, WorldStartPoint wor
             //   命中就是世界一步都不走：这一问的答案在那一条里，世界没有被叫醒。
             derived_.world_ledger.hit = true;
             derived_.world_ledger.substeps = 0;
-            cache_hits_++;
             derived_.frames.note_the_models_it_answered(*found, beat);
             //   走到这一帧也算"到过这一帧"：记名记的是这一帧到过、带着哪一份状态，命中与重算都是到过，
             //   于是那一格不随这条缓存被预算丢掉而缺一条（缺了会让"从没算过"与"算过"答成同一句）。
@@ -996,7 +990,6 @@ TimelineFrameSample TimelineSession::go_to(FrameIndex frame, WorldStartPoint wor
 
     sample.cache = cache_in_play ? kCacheMiss : kCacheOff;
     if (cache_in_play) {
-        cache_misses_++;
         count_the_models_the_cache_invalidated(frame, beat);
     }
     const long long evaluations_before_the_seek = evaluations_;

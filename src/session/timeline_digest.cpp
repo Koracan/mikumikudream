@@ -426,19 +426,18 @@ const IkConstraintGraph *TimelineSession::the_document_graph(std::size_t model) 
 
 //   The half the document does not carry: every PMX IK link and every bone name it names live in the asset, so the
 //   asset is the whole of what this graph is derived from. The model value's identity moves on every key write, and
-//   keying the cell on it derived the same graph again for every write.
-const TimelineSession::DerivedGraph *TimelineSession::the_derived_graph(std::size_t model) const {
-    const ModelValue *held = edit_.model_at(model);
+//   keying the cell on it derived the same graph again for every write; the asset's own file identity is the key.
+const DerivedGraph *TimelineSession::the_derived_graph(std::size_t model) const {
     const ModelAsset *asset = asset_of(model);
-    if (held == nullptr || asset == nullptr)
+    if (edit_.model_at(model) == nullptr || asset == nullptr)
         return nullptr;
-    if (model < derived_graphs_.size()) {
-        const DerivedGraph &slot = derived_graphs_[model];
-        if (slot.asset == asset)
+    const std::string key = asset->key.text();
+    for (const DerivedGraph &slot : derived_.derived_graphs) {
+        if (slot.asset == key)
             return slot.graph == nullptr ? nullptr : &slot;
     }
     DerivedGraph made;
-    made.asset = asset;
+    made.asset = key;
     std::vector<IkConstraint> constraints;
     IkDeriveReport derived;
     std::string derive_error;
@@ -449,10 +448,9 @@ const TimelineSession::DerivedGraph *TimelineSession::the_derived_graph(std::siz
         made.text = ik_constraint_graph_to_text(graph);
         made.graph = std::make_shared<const IkConstraintGraph>(std::move(graph));
     }
-    if (derived_graphs_.size() <= model)
-        derived_graphs_.resize(model + 1);
-    derived_graphs_[model] = std::move(made);
-    return derived_graphs_[model].graph == nullptr ? nullptr : &derived_graphs_[model];
+    derived_.derived_graphs.push_back(std::move(made));
+    const DerivedGraph &slot = derived_.derived_graphs.back();
+    return slot.graph == nullptr ? nullptr : &slot;
 }
 
 bool TimelineSession::has_ik_graph(std::size_t model) const {

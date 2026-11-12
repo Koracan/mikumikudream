@@ -583,8 +583,6 @@ class TimelineSession : public mmdm::LandTheEdit {
     SeedPreroll seed_preroll() const {
         return seed_preroll_for(the_world_start_of(view_.preview()), the_resolved_profile());
     }
-    long long cache_hits() const { return cache_hits_; }
-    long long cache_misses() const { return cache_misses_; }
     //   逐模型的命中与逐模型的失效，按场景次序各一格：一次作答对条目里每一份模型都成立，一次丢掉也是，
     //   于是这几行不是整批那两格的副本，它们答的是"哪一份模型"。log 非空时注入那一行写进它。
     std::vector<long long> cache_hits_by_model(std::vector<std::string> *log = nullptr) const;
@@ -710,18 +708,11 @@ class TimelineSession : public mmdm::LandTheEdit {
     ProjectEvidence project_evidence(std::size_t model) const;
 
   private:
-    //   The graph half a reader gets when the document carries none: what that model's own PMX IK derives. The asset
-    //   the derivation read is the whole of its key — the model value's identity moves on every key write and says
-    //   nothing about the bones this graph is made of. It is derived data, never edit data, and it dies with the
-    //   assets: what a cell holds here is a pointer into this session's parsed assets.
-    struct DerivedGraph {
-        const ModelAsset *asset = nullptr;
-        std::shared_ptr<const IkConstraintGraph> graph;
-        std::string text;
-    };
     //   The parsed graph of the document's own cell: the evaluation half reads this one, because a graph derived from
     //   a model carries no controller constraint and so nothing of it can be applied to a pose.
     const IkConstraintGraph *the_document_graph(std::size_t model) const;
+    //   The graph half a reader gets when the document carries none: what that model's own PMX IK derives, keyed by the
+    //   asset it was derived from (its own file, not this session's address for it).
     const DerivedGraph *the_derived_graph(std::size_t model) const;
     //   游标的唯一落点：换帧都从这里过，于是"一次换帧对一条手势覆盖做了什么"只写着一份，游标一动就丢候选姿态。
     void stand_on(FrameIndex frame);
@@ -806,14 +797,10 @@ class TimelineSession : public mmdm::LandTheEdit {
     //   世界只在拍上读通道，所以通道也只在拍上往前走。
     bool the_channel_is_behind_the_picture_ = false;
     long long evaluations_ = 0;
-    long long cache_hits_ = 0;
-    long long cache_misses_ = 0;
     //   The identity the resident state of the evaluator was made with: the fast path is legal only while that is
     //   still the identity of the edit data (and, one model at a time, of that model's own value).
     Identity resident_edit_identity_;
     std::vector<Identity> resident_model_identities_;
-    //   One entry per model position: the derived graph that position answers with, and the key it was derived for.
-    mutable std::vector<DerivedGraph> derived_graphs_;
     IkApplyReadings ik_half_;
     //   驻留那一份状态是按哪一把帧键做出来的：它与视图此刻的帧键相不相等，就是"候选换过没有"的全部答案。
     Identity resident_frame_key_;

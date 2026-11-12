@@ -254,8 +254,7 @@ bool GizmoSession::begin_drag(GizmoGesture &gesture, const GizmoDragSpec &spec, 
                   " skeleton disagree: the state machine is out of step)";
         return false;
     }
-    if (!result->skipped.empty())
-        gesture.drag_start = gesture.drag_bones[gesture.drag_main].key_space;
+    gesture.drag_start = gesture.drag_bones[gesture.drag_main].key_space;
     gesture.candidate_seed_bone = selected;
     gesture.candidate_seed_pose_sha256 =
         pose_digest_at(the_frame_of(gesture), selected, &gesture.candidate_seed_bone_world);

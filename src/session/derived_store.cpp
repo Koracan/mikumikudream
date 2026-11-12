@@ -209,6 +209,8 @@ long long DerivedStore::held_of(DerivedKind kind) const {
         long long total = 0;
         for (const ParsedGraphSlot &slot : parsed_graphs)
             total += static_cast<long long>(bytes_of(slot));
+        for (const DerivedGraph &slot : derived_graphs)
+            total += static_cast<long long>(slot.asset.size() + slot.text.size() + bytes_of(*slot.graph));
         return total;
     }
     case DerivedKind::world_and_snapshot: {
@@ -237,6 +239,15 @@ long long DerivedStore::drop_one_frame_or_record() const {
 }
 
 namespace {
+
+long long drop_one_derived_graph(std::vector<DerivedGraph> &slots) {
+    if (slots.empty())
+        return 0;
+    const DerivedGraph &one = slots.front();
+    const long long freed = static_cast<long long>(one.asset.size() + one.text.size() + bytes_of(*one.graph));
+    slots.erase(slots.begin());
+    return freed;
+}
 
 long long drop_one_parsed_graph(std::vector<DerivedStore::ParsedGraphSlot> &slots) {
     for (DerivedStore::ParsedGraphSlot &slot : slots) {
@@ -272,7 +283,7 @@ long long DerivedStore::evict_one(DerivedKind kind) const {
     case DerivedKind::frames_and_records:
         return drop_one_frame_or_record();
     case DerivedKind::parsed_graphs:
-        return drop_one_parsed_graph(parsed_graphs);
+        return drop_one_parsed_graph(parsed_graphs) + drop_one_derived_graph(derived_graphs);
     case DerivedKind::world_and_snapshot:
         return 0;
     }

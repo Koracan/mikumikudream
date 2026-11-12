@@ -75,6 +75,14 @@ struct DerivedLedger {
     long long held_total() const;
 };
 
+//   从一份资产派生出来的那张图（模型自带的 IK 链）：键是资产自己的身份（盘上那个文件），不是它的地址 ——
+//   同一个地址被下一份资产占去时，这张图不该再作答。它不是编辑数据，随资产那一份解析结果一起住在存储里。
+struct DerivedGraph {
+    std::string asset;
+    std::shared_ptr<const IkConstraintGraph> graph;
+    std::string text;
+};
+
 //   派生存储：派生量只住在这里，一份，由宿主持有。它不是输入的一部分，两份输入既不许持有它，也不许可达它。
 //   每一格自己记着"我是按哪一份值算出来的"，于是回答"这一格还答不答得了"不靠任何版本号：键是值的身份。
 //   会话拿的是它的一份 const 引用：会话不拥有它、也不能整份换掉它；里面每一格是缓存这件事由 mutable 说 ——
@@ -163,6 +171,8 @@ struct DerivedStore {
     mutable CameraDigest camera_digest;
     //   解析过的图，按文本的身份各一格。
     mutable std::vector<ParsedGraphSlot> parsed_graphs;
+    //   从资产派生出来的图，按资产的身份各一格。
+    mutable std::vector<DerivedGraph> derived_graphs;
     //   两份末尾各一格：镜头轨那一格按镜头轨叶的身份作答，live 那一格按整份编辑数据的身份作答。
     mutable EndSlot camera_track_end;
     mutable EndSlot live_end;

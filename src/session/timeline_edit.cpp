@@ -524,8 +524,7 @@ bool TimelineSession::write_motion_bytes(std::size_t model, std::vector<std::uin
             *error = "encoding this model's motion into VMD failed:" + reproduction.error;
         return false;
     }
-    for (const std::string &line : reproduction.warnings)
-        *out = reproduction.bytes;
+    *out = reproduction.bytes;
     return true;
 }
 
@@ -542,8 +541,7 @@ bool TimelineSession::write_camera_bytes(std::vector<std::uint8_t> *out, std::st
             *error = "encoding this scene's camera track into VMD failed:" + write_error;
         return false;
     }
-    for (const std::string &line : warnings)
-        return true;
+    return true;
 }
 
 std::string TimelineSession::model_reference(std::size_t index) const {
