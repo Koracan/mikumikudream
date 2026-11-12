@@ -11,7 +11,9 @@
 #include "operators_next/state.h"
 #include "operators_next/rig_family.h"
 #include "operators_next/row_model.h"
+#include "operators_next/scene_family.h"
 #include "operators_next/state_family.h"
+#include "operators_next/values.h"
 #include "operators_next/writing_family.h"
 #include "session/frame_cells.h"
 #include "session/undo.h"
@@ -118,6 +120,18 @@ bool truth_cell(const std::string &text, const char *name) {
     return text.find(std::string("\"") + name + "\":true") != std::string::npos;
 }
 
+long long count_cell(const std::string &text, const char *name) {
+    const std::string cell = number_cell(text, name);
+    return cell == "-" ? -1 : std::stoll(cell);
+}
+
+std::string order_cell(const EditData &edit) {
+    std::string order;
+    for (const std::string &identity : mmdm::operators::the_model_order(edit))
+        order += (order.empty() ? "" : ",") + identity;
+    return order.empty() ? std::string("(none)") : order;
+}
+
 int next_step() { return ++steps; }
 
 //   One line per call: the name it was made by, the shape it answered with, how the door judged it, the cells this
@@ -140,8 +154,9 @@ OperatorResult ask_with(mmdm::host::SessionHost &host, const char *name, const P
 OperatorResult ask(mmdm::host::SessionHost &host, const char *name) { return ask_with(host, name, Params()); }
 
 std::string identity_cells(const Session &the_session) {
-    return "view_identity=" + the_session.view().identity().hex() + " edit_identity=" +
-           the_session.edit().identity().hex() + " history_cell=" + the_session.history().history_cell_identity().hex();
+    return "view_identity=" + the_session.view().identity().hex() +
+           " edit_identity=" + the_session.edit().identity().hex() +
+           " history_cell=" + the_session.history().history_cell_identity().hex();
 }
 
 //   The temporary operator this run registers: it writes the view's cursor and nothing else, so the face the landing
@@ -181,6 +196,7 @@ int main() {
     mmdm::operators::register_the_rig_family();
     mmdm::operators::register_the_writing_family();
     mmdm::operators::register_the_loaders_family();
+    mmdm::operators::register_the_scene_family();
     {
         std::string names;
         for (const std::string &one : mmdm::operators::Registry::instance().names())
@@ -195,7 +211,7 @@ int main() {
     check(host.the_session().edit().models() == 0, "the session this run made holds no model");
 
     mmdm::operators::Operator write_the_view{"instrument_move_the_cursor",
-                                            mmdm::operators::OperatorVisibility::Internal};
+                                             mmdm::operators::OperatorVisibility::Internal};
     write_the_view.set_the_implementation(the_cursor_moves);
     write_the_view.summary = "the instrument's own write of the view's cursor";
     check(mmdm::operators::add_operator(write_the_view), "the registry took the temporary view-writing operator");
@@ -263,8 +279,8 @@ int main() {
         the_pixels["width"] = "800";
         the_pixels["height"] = "600";
         const OperatorResult handles = ask_with(host, "handles", the_pixels);
-        std::printf("step=%d handles-cells families_drawn=%s camera_gizmo_ok=%s camera_gizmo_pixel=%s\n",
-                    next_step(), number_cell(handles.reading.text, "families_drawn").c_str(),
+        std::printf("step=%d handles-cells families_drawn=%s camera_gizmo_ok=%s camera_gizmo_pixel=%s\n", next_step(),
+                    number_cell(handles.reading.text, "families_drawn").c_str(),
                     yes_no(truth_cell(handles.reading.text, "camera_gizmo_ok")),
                     array_cell(handles.reading.text, "camera_gizmo_pixel").c_str());
         check(number_cell(handles.reading.text, "families_drawn") == "0",
@@ -299,8 +315,7 @@ int main() {
         ask(host, "model_usage");
         std::printf("step=%d rig-evaluations after-forge=%lld\n", next_step(),
                     mmdm::operators::the_derived_store().rig.changes);
-        check(mmdm::operators::the_derived_store().rig.changes == 2,
-              "a forged key cell made the rig evaluate again");
+        check(mmdm::operators::the_derived_store().rig.changes == 2, "a forged key cell made the rig evaluate again");
 
         ask(host, "phases");
 
@@ -309,8 +324,8 @@ int main() {
         const std::string edit_before = host.the_session().edit().identity().hex();
         const std::string history_before = host.the_session().history().history_cell_identity().hex();
         const std::string view_key_before = text_cell(appearance_before.reading.text, "view_key");
-        std::printf("step=%d appearance-cells when=before view_key=%s frame=%s\n", next_step(),
-                    view_key_before.c_str(), number_cell(appearance_before.reading.text, "frame").c_str());
+        std::printf("step=%d appearance-cells when=before view_key=%s frame=%s\n", next_step(), view_key_before.c_str(),
+                    number_cell(appearance_before.reading.text, "frame").c_str());
 
         ask(host, "evidence");
 
@@ -453,8 +468,7 @@ int main() {
                                    came_back.project().timeline().pinned_end() == 20 &&
                                    came_back.identity().hex() == pinned_identity;
         std::printf("step=%d pinned-round-trip start=%d end_pinned=%s pinned_end=%d same=%s\n", next_step(),
-                    static_cast<int>(came_back.start_frame()),
-                    yes_no(came_back.project().timeline().end_pinned()),
+                    static_cast<int>(came_back.start_frame()), yes_no(came_back.project().timeline().end_pinned()),
                     static_cast<int>(came_back.project().timeline().pinned_end()),
                     yes_no(came_back.identity().hex() == pinned_identity));
         check(the_same_span,
@@ -487,6 +501,138 @@ int main() {
         check(!std::filesystem::exists(round_trip) && !std::filesystem::exists(not_a_project) &&
                   !std::filesystem::exists(pinned_path),
               "the temporary project files this run wrote are gone");
+
+        //   The scene trio: a project gains a model through the same door a project load reads its models through, the
+        //   bytes it saves load back as the same value, the model moves, two calls that name a model the way a position
+        //   does are refused by name, and the model leaves the scene again.
+        {
+            for (const char *name : {"add_model", "delete_model", "move_model"}) {
+                const mmdm::operators::Operator *registered = mmdm::operators::Registry::instance().find(name);
+                const bool there = registered != nullptr;
+                const mmdm::operators::Writes face = there ? registered->declaration.writes : mmdm::operators::Writes{};
+                std::printf("face name=%s document=%s view=%s history=%s\n", name, yes_no(face.document),
+                            yes_no(face.view), yes_no(face.history));
+                check(there && face.document && !face.view && !face.history,
+                      std::string("the face of '") + name + "' writes the edit data and nothing else");
+            }
+
+            ask(host, "new_project");
+            const std::string before_the_model = host.the_session().edit().identity().hex();
+            const OperatorResult rows_before_the_model = ask(host, "row_model");
+            const long long rows_before = count_cell(rows_before_the_model.reading.text, "rows_total");
+
+            //   The counter-proof, forged from outside: a path that names no file is refused by name, and the empty
+            //   project that was open is the value it was.
+            Params a_missing_file;
+            a_missing_file["path"] = "build/tmp/07b1/no-such-model.pmx";
+            const OperatorResult refused_add = ask_with(host, "add_model", a_missing_file);
+            std::printf("step=%d scene when=refused-a-missing-file refused=%s same=%s\n", next_step(),
+                        yes_no(refused_add.refused),
+                        yes_no(host.the_session().edit().identity().hex() == before_the_model));
+            check(refused_add.refused, "a model file this tree does not hold is refused by name");
+            check(host.the_session().edit().identity().hex() == before_the_model,
+                  "a refused add left the edit data as it was, cell for cell");
+
+            Params the_model_file;
+            the_model_file["path"] = ".dsh/tda/miku.pmx";
+            const OperatorResult added = ask_with(host, "add_model", the_model_file);
+            const OperatorResult rows_after_the_model = ask(host, "row_model");
+            const long long rows_after = count_cell(rows_after_the_model.reading.text, "rows_total");
+            const long long bone_rows = count_cell(rows_after_the_model.reading.text, "bone_rows");
+            std::printf("step=%d scene when=added ok=%s models=%zu identity_before=%s identity_after=%s"
+                        " rows_total_before=%lld rows_total_after=%lld bone_rows=%lld\n",
+                        next_step(), yes_no(added.ok), host.the_session().edit().models(), before_the_model.c_str(),
+                        host.the_session().edit().identity().hex().c_str(), rows_before, rows_after, bone_rows);
+            check(added.ok, "add_model appended the model this run named");
+            check(host.the_session().edit().models() == 1, "the scene the new project opened holds one model");
+            check(host.the_session().edit().identity().hex() != before_the_model,
+                  "adding a model moved the edit data's identity");
+            check(rows_after > rows_before, "the row model grew by the rows the added model's own skeleton spells");
+            check(bone_rows > 0, "the added model brought its bones into the row model");
+            const mmdm::session::ParsedAssetCache &assets_after_the_add = mmdm::operators::the_derived_store().assets;
+            const long long parses_after_the_add = assets_after_the_add.parses();
+            std::printf("step=%d scene when=assets parses=%lld hits=%lld assets=%zu\n", next_step(),
+                        parses_after_the_add, assets_after_the_add.hits(), assets_after_the_add.asset_count());
+            check(parses_after_the_add == 1 && assets_after_the_add.asset_count() == 1,
+                  "the file add_model read is the one parsed asset the store holds");
+
+            const std::string the_scene_file = "build/tmp/07b1/scene.mmdm";
+            std::error_code scene_error;
+            std::filesystem::create_directories(std::filesystem::path(the_scene_file).parent_path(), scene_error);
+            Params the_scene_save;
+            the_scene_save["path"] = the_scene_file;
+            ask_with(host, "save_project", the_scene_save);
+            const std::string saved_with_a_model = host.the_session().edit().identity().hex();
+            Params the_scene_open;
+            the_scene_open["path"] = the_scene_file;
+            ask_with(host, "open_project", the_scene_open);
+            const std::string opened_with_a_model = host.the_session().edit().identity().hex();
+            std::printf("step=%d scene when=round-trip identity=%s same=%s models=%zu\n", next_step(),
+                        opened_with_a_model.c_str(), yes_no(opened_with_a_model == saved_with_a_model),
+                        host.the_session().edit().models());
+            check(opened_with_a_model == saved_with_a_model,
+                  "the model this run added travels through a project file and comes back as the same edit data");
+            const mmdm::session::ParsedAssetCache &assets_after_the_open = mmdm::operators::the_derived_store().assets;
+            std::printf("step=%d scene when=assets-after-the-open parses=%lld hits=%lld assets=%zu\n", next_step(),
+                        assets_after_the_open.parses(), assets_after_the_open.hits(),
+                        assets_after_the_open.asset_count());
+            check(assets_after_the_open.parses() == parses_after_the_add,
+                  "the load read the file a model names through the cache add_model filled, not a second parse");
+
+            const std::string the_named_model = mmdm::operators::the_model_order(host.the_session().edit()).front();
+            Params the_move;
+            the_move["identity"] = the_named_model;
+            the_move["to"] = "0";
+            const std::string order_before_the_move = order_cell(host.the_session().edit());
+            const OperatorResult moved = ask_with(host, "move_model", the_move);
+            std::printf("step=%d scene when=moved identity=%s order_before=%s order_after=%s ok=%s\n", next_step(),
+                        the_named_model.c_str(), order_before_the_move.c_str(),
+                        order_cell(host.the_session().edit()).c_str(), yes_no(moved.ok));
+            check(moved.ok && host.the_session().edit().models() == 1,
+                  "the move of the one model this scene holds ran and kept the scene");
+            const std::string standing_order = order_cell(host.the_session().edit());
+
+            Params by_position;
+            by_position["identity"] = "0";
+            by_position["to"] = "0";
+            const OperatorResult refused_position = ask_with(host, "move_model", by_position);
+            const bool position_is_not_an_identity =
+                refused_position.refusal.find("position is not an identity") != std::string::npos;
+            std::printf("step=%d scene when=refused-a-position refused=%s says-a-position-is-not-an-identity=%s\n",
+                        next_step(), yes_no(refused_position.refused), yes_no(position_is_not_an_identity));
+            check(refused_position.refused && position_is_not_an_identity,
+                  "a move that names a position instead of an identity is refused by name");
+
+            Params a_stranger;
+            a_stranger["identity"] = "#99";
+            a_stranger["to"] = "0";
+            const OperatorResult refused_stranger = ask_with(host, "move_model", a_stranger);
+            const bool no_such_identity =
+                refused_stranger.refusal.find("no model of this scene carries the identity") != std::string::npos;
+            std::printf("step=%d scene when=refused-a-stranger refused=%s says-no-model-carries-it=%s\n", next_step(),
+                        yes_no(refused_stranger.refused), yes_no(no_such_identity));
+            check(refused_stranger.refused && no_such_identity,
+                  "a move that names an identity this scene does not carry is refused by name");
+            check(order_cell(host.the_session().edit()) == standing_order,
+                  "the two refused moves left the scene's order exactly as it stood");
+
+            Params the_deletion;
+            the_deletion["model"] = the_named_model;
+            const OperatorResult removed = ask_with(host, "delete_model", the_deletion);
+            const OperatorResult state_after_the_deletion = ask(host, "state");
+            const OperatorResult rows_after_the_deletion = ask(host, "row_model");
+            std::printf("step=%d scene when=deleted ok=%s models=%zu instances=%s rows_total=%lld\n", next_step(),
+                        yes_no(removed.ok), host.the_session().edit().models(),
+                        number_cell(state_after_the_deletion.reading.text, "instances").c_str(),
+                        count_cell(rows_after_the_deletion.reading.text, "rows_total"));
+            check(removed.ok && host.the_session().edit().models() == 0,
+                  "delete_model took the one model out of the scene");
+            check(number_cell(state_after_the_deletion.reading.text, "instances") == "0",
+                  "the state reading says the scene holds 0 model instances again");
+            check(count_cell(rows_after_the_deletion.reading.text, "rows_total") == rows_before,
+                  "the row model is back to the rows an empty scene has");
+            std::filesystem::remove(std::filesystem::path(the_scene_file), scene_error);
+        }
 
         //   The rows are the cheapest cell this store rebuilds, so the settle below pays with them first: this run
         //   empties that cell too, and what is left to drop is the notebook it noted two entries in.
