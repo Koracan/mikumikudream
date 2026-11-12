@@ -31,7 +31,7 @@
 | 05a3 | 摘要 | `digest`、`content_digest`、`timeline` |
 | 05a4 | 行模型 | `row_model` |
 | 05a5 | 账 | `world_diagnostics`、`derived_store`、`derived_store_budget`、`reset_physics`、`switch_panel` |
-| 05b | 伸手到宿主的那一族 | `save_project`、`export_progress`、`cancel_export`、`export_baked_vmd`、`export_camera`、`generate_fixtures`、`set_render_device` |
+| 05b | 伸手到 `State` 的那一族 | `save_project`、`export_progress`、`cancel_export`、`export_baked_vmd`、`export_camera`、`generate_fixtures`、`set_render_device` |
 
 05a1 先做，因为它把"答案的形状 + 派生存储的第一格 + 宿主面形参"三件事一次立起来，后面五张照它写。
 
@@ -58,7 +58,9 @@
 | 票 | 状态 | 读数 |
 | --- | --- | --- |
 | 05a1 状态那一族 | 已并（`d54c648d`） | 五条读数在新树注册；旧树零改动；fast 134 绿 |
-| 05a2 形状 | 进行中 | 派生存储进算子层、两副签名、`State` |
+| 05a2 形状 | 已并（`c1d288ae`） | 派生存储进算子层、两副签名、`State` |
+| 05b 伸手到 `State` 的那一族 | 已并 | 七条在新树注册、导出表填成真的；旧树零改动；产品仍 73 条、两个 exe 字节不变；fast 134 绿 |
+
 
 ### 05a3 开工前必须知道的两条（来自 05a0 的交接）
 
