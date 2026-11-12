@@ -15,6 +15,10 @@ namespace operators {
 //   The arithmetic the three values carry and the readouts read the same way: where the timeline ends, which frame
 //   the session stands on, which model is current, and the names a selection or a candidate holds.
 FrameIndex the_timeline_end(const EditData &edit);
+//   The camera track's span: how many keys it holds, and the frame its last one stands on (0 for a track that holds
+//   none). The track is one of the two things the timeline's end is derived from.
+std::size_t the_camera_keys(const EditData &edit);
+FrameIndex the_camera_track_end(const EditData &edit);
 int the_display_frame(const EditData &edit, const session::View &view);
 std::size_t the_index_of_the_model(const EditData &edit, int identity);
 std::string the_model_identity_cell(const EditData &edit, std::size_t index);

@@ -83,7 +83,7 @@ session::AppState the_state_this_value_carries(const EditData &edit, const sessi
 
             const ProjectSessionOptions &options = edit.project().session();
             state.start_frame = static_cast<int>(edit.start_frame());
-            state.end_frame = static_cast<int>(the_timeline_end(edit));
+            state.end_frame = static_cast<int>(the_end_of_the_timeline(edit));
             state.load_end_frame = edit.project().end_record();
             state.frame = the_display_frame(edit, view);
             state.cursor = static_cast<int>(view.cursor());

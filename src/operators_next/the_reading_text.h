@@ -74,6 +74,24 @@ struct TheExportProgress {
 //   front end's, so the answer is where the name goes and this layer keeps no copy of it.
 struct TheRenderDevice {
     std::string device;
+//   What the two digest readings answer: one scope of this session's bytes reduced to the 64 hex digits of its
+//   sha256, and the frame the answer is about.
+struct TheDigest {
+    std::string scope;
+    std::string value;
+    int frame = -1;
+};
+
+//   What the timeline reading answers: the span the document's own cell carries and the end derived from the keys of
+//   every motion and the camera track, beside where the camera track itself ends.
+struct TheTimeline {
+    int start_frame = 0;
+    int end_frame = 0;
+    int fps = 0;
+    bool end_pinned = false;
+    int pinned_end = 0;
+    std::size_t camera_keys = 0;
+    int camera_end = -1;
 };
 
 std::string the_state_text(const TheState &state);
@@ -83,6 +101,8 @@ std::string the_export_progress_text(const TheExportProgress &progress);
 //   The one sentence a log line and a refusal both read: the cells of the answer in prose, said once.
 std::string the_export_progress_line(const TheExportProgress &progress);
 std::string the_render_device_text(const TheRenderDevice &device);
+std::string the_digest_text(const TheDigest &digest);
+std::string the_timeline_text(const TheTimeline &timeline);
 
 }
 }

@@ -95,6 +95,24 @@ std::string the_evidence_text(const TheEvidence &evidence) {
     return "{" + body + "}";
 }
 
+std::string the_digest_text(const TheDigest &digest) {
+    std::string body = field("scope", json::quote(digest.scope));
+    body = joined(body, field("value", json::quote(digest.value)));
+    body = joined(body, field("frame", json::integer(digest.frame)));
+    return "{" + body + "}";
+}
+
+std::string the_timeline_text(const TheTimeline &timeline) {
+    std::string body = field("start_frame", json::integer(timeline.start_frame));
+    body = joined(body, field("end_frame", json::integer(timeline.end_frame)));
+    body = joined(body, field("fps", json::integer(timeline.fps)));
+    body = joined(body, field("end_pinned", truth(timeline.end_pinned)));
+    body = joined(body, field("pinned_end", json::integer(timeline.pinned_end)));
+    body = joined(body, field("camera_keys", json::integer(static_cast<long long>(timeline.camera_keys))));
+    body = joined(body, field("camera_end", json::integer(timeline.camera_end)));
+    return "{" + body + "}";
+}
+
 std::string the_appearance_text(const TheAppearance &appearance) {
     std::string body = field("frame", json::integer(appearance.frame));
     body = joined(body, field("edit_identity", json::quote(appearance.edit_identity)));

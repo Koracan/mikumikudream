@@ -1,6 +1,7 @@
 #include "operators_next/derived_store.h"
 
 #include "io/pmx_reader.h"
+#include "operators_next/the_values.h"
 #include "physics/physics_profile_load.h"
 #include "session/model_assets.h"
 
@@ -57,6 +58,16 @@ void DerivedStore::note_the_product_evidence(std::size_t model, const Identity &
     slot.holds = true;
 }
 
+bool DerivedStore::the_end_still_answers(const Identity &edit_version) const {
+    return timeline_end.holds && timeline_end.edit_version == edit_version;
+}
+
+void DerivedStore::hold_the_end(const Identity &edit_version, FrameIndex end) {
+    timeline_end.end = end;
+    timeline_end.edit_version = edit_version;
+    timeline_end.holds = true;
+}
+
 namespace {
 
 //   The ruler: a container costs its elements, a string costs its own bytes. Nothing here walks a payload it does not
@@ -86,11 +97,12 @@ long long DerivedStore::held_bytes() const {
 }
 
 void DerivedStore::settle() {
-    //   The cheapest to rebuild goes first: a resolved profile or a state snapshot is one reading's work, a frame
-    //   notebook entry is an evaluation, and a product is an encode of a motion.
+    //   The cheapest to rebuild goes first: a resolved profile or a walk to where the timeline ends is one reading's
+    //   work, a frame notebook entry is an evaluation, and a product is an encode of a motion.
     if (held_bytes() <= budget_bytes)
         return;
     profile.holds = false;
+    timeline_end.holds = false;
     if (held_bytes() <= budget_bytes)
         return;
     while (!frames.empty() && held_bytes() > budget_bytes)
@@ -129,6 +141,15 @@ void bind_the_assets(const EditData &edit) {
 
 const ModelAsset *the_asset_of(const EditData &edit, std::size_t index) {
     return asset_of_the_model(edit, the_derived_store().assets, index);
+}
+
+FrameIndex the_end_of_the_timeline(const EditData &edit) {
+    DerivedStore &derived = the_derived_store();
+    if (derived.the_end_still_answers(edit.identity()))
+        return derived.the_held_end();
+    const FrameIndex end = the_timeline_end(edit);
+    derived.hold_the_end(edit.identity(), end);
+    return end;
 }
 
 const PhysicsProfile &the_resolved_profile(const EditData &edit) {
