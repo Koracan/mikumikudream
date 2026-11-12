@@ -6,7 +6,7 @@
 #include "session/digest_sources.h"
 #include "session/file_dialogs.h"
 #include "session/phase_ledger.h"
-#include "session/selection.h"
+#include "session_next/selection.h"
 #include "session/session_borrow.h"
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"

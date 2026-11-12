@@ -3,8 +3,8 @@
 #include "core/edit_data.h"
 #include "core/model_asset.h"
 #include "core/project_value.h"
-#include "session/session_state.h"
-#include "session/view.h"
+#include "session_next/session_state.h"
+#include "session_next/view.h"
 
 #include <cstddef>
 #include <string>

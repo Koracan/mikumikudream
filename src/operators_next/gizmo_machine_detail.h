@@ -5,10 +5,10 @@
 #include "core/viewport_site.h"
 #include "eval/skeleton_evaluator.h"
 #include "session/gizmo.h"
-#include "session/gizmo_gesture.h"
+#include "session_next/gizmo_gesture.h"
 #include "session/scene_camera.h"
-#include "session/selection.h"
-#include "session/view.h"
+#include "session_next/selection.h"
+#include "session_next/view.h"
 
 #include <cstddef>
 #include <string>

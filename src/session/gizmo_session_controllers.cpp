@@ -1,6 +1,6 @@
 #include "session/gizmo_session.h"
 
-#include "session/view_write.h"
+#include "session_next/view_write.h"
 #include "core/env.h"
 
 #include "eval/ik_apply.h"

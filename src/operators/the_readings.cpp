@@ -6,7 +6,7 @@
 #include "session/gizmo.h"
 #include "session/readings.h"
 #include "session/scene_camera.h"
-#include "session/selection.h"
+#include "session_next/selection.h"
 #include "session/timeline.h"
 #include "session/viewport_scene.h"
 

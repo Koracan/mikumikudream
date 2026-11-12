@@ -2,7 +2,7 @@
 
 #include "core/edit_data_write.h"
 
-#include "session/undo.h"
+#include "session_next/undo.h"
 
 #include <algorithm>
 

@@ -126,7 +126,7 @@ OperatorResult the_bone_pixel(const Params &params, WritingContext &ctx) {
 }
 
 //  相机图形那一条读数：画不画、选中没有、这一帧的注视点落在哪个像素、那个圆点画多大。画它、点它与读它
-//  读的是同两条事实（session/selection.h 的投影与 session/bone_overlay.h 的尺寸声明）。
+//  读的是同两条事实（session_next/selection.h 的投影与 session/bone_overlay.h 的尺寸声明）。
 OperatorResult the_camera_gizmo(const Params &params, const ReadingContext &ctx) {
     (void)params; // 这条读数没有参数：它答的是这一扇窗口此刻的视口与场景相机。
     OperatorResult out;

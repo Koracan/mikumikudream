@@ -31,9 +31,9 @@
 #include "operators_next/values.h"
 #include "operators_next/writing_family.h"
 #include "session/frame_cells.h"
-#include "session/undo.h"
-#include "session/view.h"
-#include "session/view_write.h"
+#include "session_next/undo.h"
+#include "session_next/view.h"
+#include "session_next/view_write.h"
 #include "session_next/session.h"
 #include <array>
 #include <cstddef>

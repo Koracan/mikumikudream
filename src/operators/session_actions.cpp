@@ -8,7 +8,7 @@
 #include "session/gizmo.h"
 #include "session/model_address.h"
 #include "session/row_model.h"
-#include "session/selection.h"
+#include "session_next/selection.h"
 #include "session/timeline.h"
 #include "io/json_writer.h"
 

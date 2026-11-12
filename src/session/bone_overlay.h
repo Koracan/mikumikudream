@@ -36,9 +36,9 @@ constexpr float kCameraSelectedColour[3] = {255.0f / 255.0f, 155.0f / 255.0f, 0.
 constexpr float kCameraPlainColour[3] = {90.0f / 255.0f, 90.0f / 255.0f, 120.0f / 255.0f};
 
 //   骨两档：能平移的骨是方，不能平移的是圆；两者都在屏幕平面上，所以形状本身就是那个多边形。
-//   中间那块的记号另有一档：资产写下了固定轴的骨画一个叉，没写的画那块实心（session/selection.cpp 填这一位，
+//   中间那块的记号另有一档：资产写下了固定轴的骨画一个叉，没写的画那块实心（session_next/selection.cpp 填这一位，
 //   画它的仍是同一处）。控制器自成一档（菱形：转了 45 度的方）。画出来的那一处（gpu_render/render_core.cpp）
-//   与点得中的那一处（session/selection.cpp）读的都是这两个函数，于是"画多大、画成什么样"与"点多大、点到什么"
+//   与点得中的那一处（session_next/selection.cpp）读的都是这两个函数，于是"画多大、画成什么样"与"点多大、点到什么"
 //   是同一个数。
 enum class BoneMarkerShape { Circle, Square, Diamond };
 constexpr BoneMarkerShape marker_shape_of(bool movable) {

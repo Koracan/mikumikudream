@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/edit_data.h"
-#include "session/view.h"
+#include "session_next/view.h"
 
 #include <string>
 

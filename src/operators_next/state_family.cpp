@@ -13,7 +13,7 @@
 #include "report/digest.h"
 #include "session/frame_cells.h"
 #include "session/phase_ledger.h"
-#include "session/session_state.h"
+#include "session_next/session_state.h"
 
 #include <cstdint>
 #include <string>

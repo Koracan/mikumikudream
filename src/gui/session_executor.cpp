@@ -28,7 +28,7 @@
 #include "io/json_writer.h"
 #include "operators/operator_call.h"
 #include "runtime/data_dirs.h"
-#include "session/session_state.h"
+#include "session_next/session_state.h"
 #include "session/readings.h"
 #include "session/session_state_json.h"
 

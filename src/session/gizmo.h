@@ -2,7 +2,7 @@
 
 #include "core/model_asset.h"
 #include "core/math.h"
-#include "session/selection.h"
+#include "session_next/selection.h"
 
 #include <string>
 #include <vector>

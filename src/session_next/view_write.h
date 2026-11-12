@@ -1,7 +1,7 @@
 #pragma once
 
 #include "session/gizmo.h"
-#include "session/view.h"
+#include "session_next/view.h"
 
 #include <string>
 

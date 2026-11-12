@@ -1,4 +1,4 @@
-#include "session/view_write.h"
+#include "session_next/view_write.h"
 
 #include <algorithm>
 

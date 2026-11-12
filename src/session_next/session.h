@@ -1,8 +1,8 @@
 #pragma once
 
 #include "core/edit_data.h"
-#include "session/undo.h"
-#include "session/view.h"
+#include "session_next/undo.h"
+#include "session_next/view.h"
 
 namespace mmdm {
 namespace session {

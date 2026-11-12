@@ -5,8 +5,8 @@
 #include "core/gesture_override.h"
 #include "core/editor_camera.h"
 #include "core/merkle.h"
-#include "session/gizmo_gesture.h"
-#include "session/session_state.h"
+#include "session_next/gizmo_gesture.h"
+#include "session_next/session_state.h"
 
 #include <cstddef>
 #include <string>

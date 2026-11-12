@@ -1,7 +1,7 @@
 #include "operators_next/reading_text.h"
 
 #include "io/json_writer.h"
-#include "session/session_state.h"
+#include "session_next/session_state.h"
 #include "session/the_answer.h"
 
 namespace mmdm {

@@ -2,7 +2,7 @@
 
 #include "session/app_state.h"
 #include "session/row_model.h"
-#include "session/session_state.h"
+#include "session_next/session_state.h"
 
 namespace mmdm {
 namespace session {

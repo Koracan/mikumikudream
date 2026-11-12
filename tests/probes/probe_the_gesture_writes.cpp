@@ -12,7 +12,7 @@
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
 #include "operators_next/values.h"
-#include "session/selection.h"
+#include "session_next/selection.h"
 #include "session/the_answer.h"
 #include "probe.h"
 

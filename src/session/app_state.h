@@ -2,7 +2,7 @@
 
 #include "core/merkle.h"
 
-#include "session/session_state.h"
+#include "session_next/session_state.h"
 
 #include <cstddef>
 #include <string>

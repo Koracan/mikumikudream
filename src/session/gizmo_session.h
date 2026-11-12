@@ -1,10 +1,10 @@
 #pragma once
 
 #include "session/edit_seam.h"
-#include "session/view_write.h"
+#include "session_next/view_write.h"
 #include "session/gizmo.h"
-#include "session/gizmo_gesture.h"
-#include "session/selection.h"
+#include "session_next/gizmo_gesture.h"
+#include "session_next/selection.h"
 #include "session/scene_camera.h"
 #include "session/timeline.h"
 #include "session/viewport_scene.h"
