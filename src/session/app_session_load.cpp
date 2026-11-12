@@ -177,8 +177,9 @@ bool AppSession::open_an_empty_project(const TimelineRequest &shape, std::string
     request.project_load_path.clear();
     request.empty_project = true;
     request.frame_cache = shape.frame_cache;
-    //   A new document is born on the run mode this host's shape derives; a caller that names one in the shape wins.
-    request.profile = shape.profile.empty() ? the_run_mode_of_this_host().profile : shape.profile;
+    //   The profile of a new document is the one the shape names: the birth names this host's run mode, an
+    //   open_session names what that call named.
+    request.profile = shape.profile;
     auto fresh = std::make_unique<TimelineSession>(derived_);
     if (!fresh->open(request, error))
         return false;
@@ -207,12 +208,14 @@ bool AppSession::start_the_project(std::string *error) {
     shape.frame_cache = true;
     shape.camera_aspect = kAppSessionAspect;
     shape.preview = mode.preview;
+    shape.profile = mode.profile;
     if (open_an_empty_project(shape, error))
         return true;
     //   宿主形状兑现不了时项目仍然要有：出生值退回不读任何文件的那一形。
     mode = the_offscreen_run_mode();
     take_the_run_mode(mode);
     shape.preview = mode.preview;
+    shape.profile = mode.profile;
     std::string ignored;
     return open_an_empty_project(shape, &ignored);
 }
