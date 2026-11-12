@@ -303,18 +303,6 @@ EditData write_the_motion(const EditData &old, const MotionWrite &write, EditDel
     return old.with_the_model_at(slot, std::move(landed));
 }
 
-EditData write_the_model_static(const EditData &old, const StaticWrite &write, EditDelta *out, std::string *problem) {
-    std::size_t slot = 0;
-    const ModelValue *model = nullptr;
-    if (!the_slot_of(old, write.model, &slot, &model, problem))
-        return old;
-    if (out != nullptr)
-        *out = EditDelta{};
-    const StaticValue static_half(write.transform);
-    const ModelValue landed(model->model_identity(), static_half, model->motion(), model->graph(), model->record());
-    return old.with_the_model_at(slot, std::move(landed));
-}
-
 EditData write_the_graph(const EditData &old, const GraphWrite &write, EditDelta *out, std::string *problem) {
     std::size_t slot = 0;
     const ModelValue *model = nullptr;
@@ -335,13 +323,6 @@ EditData write_the_graph(const EditData &old, const GraphWrite &write, EditDelta
     }
     const ModelValue landed(model->model_identity(), model->static_half(), model->motion(), after, model->record());
     return old.with_the_model_at(slot, std::move(landed));
-}
-
-EditData write_the_profile(const EditData &old, const PhysicsProfile &profile, EditDelta *out) {
-    if (out != nullptr)
-        *out = EditDelta{};
-    return EditData(old.model_slots(), old.order(), CameraTrackValue(old.camera_source(), old.camera_keys()), profile,
-                    old.project());
 }
 
 EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, EditDelta *out, std::size_t *removed,
@@ -396,7 +377,7 @@ EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, Ed
     }
     return EditData(old.model_slots(), old.order(),
                     CameraTrackValue(old.camera_source(), PersistentVector<CameraKeyframe>::from_a_sequence(rows)),
-                    old.profile(), old.project());
+                    old.project());
 }
 
 EditData write_the_camera_track(const EditData &old, const CameraTrackWrite &write, EditDelta *out) {
@@ -406,8 +387,7 @@ EditData write_the_camera_track(const EditData &old, const CameraTrackWrite &wri
         out->camera_track_load.source = write.source;
         out->camera_track_load.keys = write.keys.size();
     }
-    return EditData(old.model_slots(), old.order(), CameraTrackValue(write.source, write.keys), old.profile(),
-                    old.project());
+    return EditData(old.model_slots(), old.order(), CameraTrackValue(write.source, write.keys), old.project());
 }
 
 EditData write_the_project(const EditData &old, const ProjectValue &project, EditDelta *out) {
@@ -417,8 +397,7 @@ EditData write_the_project(const EditData &old, const ProjectValue &project, Edi
         out->project.before = old.project().identity();
         out->project.after = project.identity();
     }
-    return EditData(old.model_slots(), old.order(), CameraTrackValue(old.camera_source(), old.camera_keys()),
-                    old.profile(), project);
+    return EditData(old.model_slots(), old.order(), CameraTrackValue(old.camera_source(), old.camera_keys()), project);
 }
 
 namespace {
@@ -432,7 +411,7 @@ PersistentVector<int> the_order_with_a_slot(const PersistentVector<int> &order, 
 EditData with_the_order(const EditData &old, PersistentVector<int> order, PersistentVector<ModelValue> slots,
                         ProjectValue project) {
     return EditData(std::move(slots), std::move(order), CameraTrackValue(old.camera_source(), old.camera_keys()),
-                    old.profile(), std::move(project));
+                    std::move(project));
 }
 
 }

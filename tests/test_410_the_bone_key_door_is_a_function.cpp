@@ -62,7 +62,7 @@ EditData an_edit(const MotionValue &motion) {
     const std::vector<ModelValue> models{model};
     const std::vector<int> order{0};
     return EditData(PersistentVector<ModelValue>::from_a_sequence(models), PersistentVector<int>::from_a_sequence(order),
-                    CameraTrackValue(), builtin_physics_profile(), ProjectValue());
+                    CameraTrackValue(), ProjectValue());
 }
 
 std::string spaced(const std::string &text) {
