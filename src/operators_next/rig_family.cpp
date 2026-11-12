@@ -32,13 +32,6 @@ namespace operators {
 
 namespace {
 
-//   The frame this session stands on: the cursor pulled into the timeline's own range, or the start frame when there is
-//   no frame to stand on at all.
-FrameIndex the_frame_this_session_stands_on(const EditData &edit, const session::View &view) {
-    const int displayed = the_display_frame(edit, view);
-    return static_cast<FrameIndex>(displayed >= 0 ? displayed : static_cast<int>(edit.start_frame()));
-}
-
 //   The frame the gesture stands on: its own cell when it landed on one, the frame the document recorded otherwise. A
 //   gesture nobody landed is the session's own frame, which is why this reads the view and not a counter.
 FrameIndex the_frame_the_gesture_stands_on(const EditData &edit, const session::View &view) {
