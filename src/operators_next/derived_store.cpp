@@ -5,6 +5,8 @@
 #include "physics/physics_profile_load.h"
 #include "session/model_assets.h"
 
+#include <array>
+#include <initializer_list>
 #include <utility>
 
 namespace mmdm {
@@ -70,30 +72,92 @@ void DerivedStore::hold_the_end(const Identity &edit_version, FrameIndex end) {
 
 namespace {
 
-//   The ruler: a container costs its elements, a string costs its own bytes. Nothing here walks a payload it does not
-//   already hold.
+//   The ruler: a container costs its elements, a string its own bytes, an identity the bytes it is, and a cell that
+//   holds nothing costs nothing. The struct a cell is declared with is not in the account: those bytes are the shape of
+//   the thing that keeps the store, not the store's cost. Nothing here walks a payload it does not already hold.
 long long the_bytes_of_the_frames(const std::map<FrameIndex, session::TimelineFrameState> &frames) {
     long long bytes = 0;
     for (const auto &entry : frames)
-        bytes +=
-            static_cast<long long>(sizeof(entry.second)) + static_cast<long long>(entry.second.identity.preview.size());
+        bytes += static_cast<long long>(sizeof(entry.second)) +
+                 static_cast<long long>(entry.second.identity.preview.size() + entry.second.pose_sha256.size());
     return bytes;
 }
 
 long long the_bytes_of_the_product_evidence(const std::vector<DerivedStore::ProductEvidenceSlot> &slots) {
     long long bytes = 0;
-    for (const DerivedStore::ProductEvidenceSlot &slot : slots)
+    for (const DerivedStore::ProductEvidenceSlot &slot : slots) {
+        if (!slot.holds)
+            continue;
         bytes += static_cast<long long>(sizeof(slot)) +
                  static_cast<long long>(slot.evidence.sha256.size() + slot.evidence.problem.size());
+    }
+    return bytes;
+}
+
+long long the_bytes_of_the_profile(const DerivedStore::ProfileSlot &slot) {
+    if (!slot.holds)
+        return 0;
+    return static_cast<long long>(slot.name.size() + slot.profile.schema.size() + slot.profile.name.size() +
+                                  slot.profile.version.size() + slot.profile.source_path.size() +
+                                  slot.profile.allowed_substeps.size() * sizeof(int));
+}
+
+long long the_bytes_of_the_end(const DerivedStore::TimelineEndSlot &slot) {
+    return slot.holds ? static_cast<long long>(sizeof(Identity) + sizeof(FrameIndex)) : 0;
+}
+
+long long the_bytes_of_the_texts(std::initializer_list<const std::string *> texts) {
+    long long bytes = 0;
+    for (const std::string *text : texts)
+        bytes += static_cast<long long>(text->size());
+    return bytes;
+}
+
+long long the_bytes_of_the_text_lists(std::initializer_list<const std::vector<std::string> *> lists) {
+    long long bytes = 0;
+    for (const std::vector<std::string> *list : lists) {
+        bytes += static_cast<long long>(list->size() * sizeof(std::string));
+        for (const std::string &text : *list)
+            bytes += static_cast<long long>(text.size());
+    }
+    return bytes;
+}
+
+//   The state snapshot is the answer of one reading, so its cost is every cell that answer carries and not the two a
+//   reader happens to ask for.
+long long the_bytes_of_the_state(const DerivedStore::StateSnapshot &slot) {
+    if (!slot.holds)
+        return 0;
+    const session::AppState &state = slot.value;
+    long long bytes = 0;
+    bytes += the_bytes_of_the_texts({&state.model_path, &state.motion_path, &state.model_name, &state.model_identity,
+                                     &state.model_reference, &state.edit_identity, &state.history_cell_identity,
+                                     &state.selected_bone_name, &state.selected_morph, &state.selected_controller,
+                                     &state.project_path, &state.profile, &state.profile_origin, &state.pose_sha256,
+                                     &state.preview, &state.render_device});
+    bytes += the_bytes_of_the_text_lists({&state.model_order, &state.selected_bones, &state.selected_morphs,
+                                          &state.gesture_bones, &state.gesture_morphs});
+    bytes += static_cast<long long>(state.selected_bone_indices.size() * sizeof(int));
+    bytes += static_cast<long long>(state.selected_morph_indices.size() * sizeof(int));
     return bytes;
 }
 
 }
 
+std::array<DerivedStore::CellAccount, kDerivedCellCount> DerivedStore::the_account() const {
+    return {
+        {CellAccount{"profile", the_bytes_of_the_profile(profile), dropped.profile},
+         CellAccount{"timeline_end", the_bytes_of_the_end(timeline_end), dropped.timeline_end},
+         CellAccount{"frames", the_bytes_of_the_frames(frames), dropped.frames},
+         CellAccount{"product_evidence", the_bytes_of_the_product_evidence(product_evidence), dropped.product_evidence},
+         CellAccount{"state", the_bytes_of_the_state(state), 0}}};
+}
+
 long long DerivedStore::held_bytes() const {
-    return static_cast<long long>(sizeof(*this)) + the_bytes_of_the_frames(frames) +
-           the_bytes_of_the_product_evidence(product_evidence) + static_cast<long long>(profile.name.size()) +
-           static_cast<long long>(state.value.pose_sha256.size() + state.value.model_order.size());
+    long long bytes = 0;
+    for (const CellAccount &cell : the_account())
+        bytes += cell.bytes;
+    return bytes;
 }
 
 void DerivedStore::settle() {
@@ -101,12 +165,20 @@ void DerivedStore::settle() {
     //   work, a frame notebook entry is an evaluation, and a product is an encode of a motion.
     if (held_bytes() <= budget_bytes)
         return;
-    profile.holds = false;
-    timeline_end.holds = false;
+    if (profile.holds) {
+        profile = ProfileSlot{};
+        dropped.profile += 1;
+    }
+    if (timeline_end.holds) {
+        timeline_end = TimelineEndSlot{};
+        dropped.timeline_end += 1;
+    }
     if (held_bytes() <= budget_bytes)
         return;
-    while (!frames.empty() && held_bytes() > budget_bytes)
+    while (!frames.empty() && held_bytes() > budget_bytes) {
         frames.erase(frames.begin());
+        dropped.frames += 1;
+    }
     if (held_bytes() <= budget_bytes)
         return;
     for (ProductEvidenceSlot &slot : product_evidence) {
@@ -115,6 +187,7 @@ void DerivedStore::settle() {
         if (!slot.holds)
             continue;
         slot = ProductEvidenceSlot{};
+        dropped.product_evidence += 1;
     }
 }
 

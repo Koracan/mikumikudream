@@ -7,6 +7,7 @@
 #include "session/edit_seam.h"
 #include "session/frame_cells.h"
 
+#include <array>
 #include <cstddef>
 #include <map>
 #include <string>
@@ -32,6 +33,9 @@ struct TheStateStamp {
 //   what one long edit may keep alive. It is this layer's cell; the reading that moves it arrives with the store's own
 //   account.
 constexpr long long kDefaultDerivedBudgetBytes = 256LL * 1024 * 1024;
+
+//   How many cells the account names: one row per cell a reader may ask about.
+constexpr std::size_t kDerivedCellCount = 5;
 
 //   The derived store: what is computed from the three values and is not one of them, one copy, held by this layer.
 //   Every slot names the cells it was computed from, so a slot that still answers is one comparison.
@@ -91,8 +95,28 @@ struct DerivedStore {
     void hold_the_end(const Identity &edit_version, FrameIndex end);
     FrameIndex the_held_end() const { return timeline_end.end; }
 
-    //   The bytes this store holds, measured with one ruler: a container costs its elements, a string its own bytes.
-    //   The parsed assets are the asset cache's own account (session::asset_bytes), not this one's.
+    //   What a cap has dropped so far, one counter per cell: the price a settle charged, which no answer of the three
+    //   values can say.
+    struct DroppedCells {
+        long long profile = 0;
+        long long timeline_end = 0;
+        long long frames = 0;
+        long long product_evidence = 0;
+    };
+    //   One cell of the account: the name a reader sees, the bytes it holds right now, and how many times a settle
+    //   dropped it.
+    struct CellAccount {
+        const char *name;
+        long long bytes;
+        long long dropped;
+    };
+
+    //   The account, one row per cell in the order a settle drops them. The ruler lives here, so "what does this store
+    //   cost" and "what does a cap drop first" are read off the same five rows. The parsed assets are the asset cache's
+    //   own account (session::asset_bytes) and are not one of these rows: they have no door to be dropped through.
+    std::array<CellAccount, kDerivedCellCount> the_account() const;
+    //   The bytes the cells hold, summed off the account: a container costs its elements, a string its own bytes, and a
+    //   cell that holds nothing costs nothing.
     long long held_bytes() const;
     //   Settle the store to its budget: while it holds more than budget_bytes, drop whole cells, the cheapest to
     //   rebuild first. The state snapshot and the parsed assets stay: the first is what a later call asks for, the
@@ -100,6 +124,7 @@ struct DerivedStore {
     void settle();
 
     long long budget_bytes = kDefaultDerivedBudgetBytes;
+    DroppedCells dropped;
 };
 
 //   The one instance: the store lives in this layer, one per process, and an implementation takes it here instead of
