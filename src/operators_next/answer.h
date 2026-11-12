@@ -91,6 +91,11 @@ using OperatorResult = AnswerCommon;
 //   value a refusal of an edit-data writer can carry is the one that stood when the call came in.
 AnswerWith<EditData> keep_the_document(AnswerWith<EditData> answer, const EditData &edit, const std::string &why);
 
+//   The same for a call that writes two cells: a refusal hands both of them back as they came in, because a landing has
+//   no way to skip a cell an answer wrote.
+AnswerWith<EditData, session::View> keep_both(AnswerWith<EditData, session::View> answer, const EditData &edit,
+                                              const session::View &view, const std::string &why);
+
 //   The face an answer type names: read off its own arguments, so a declaration has no second place to be wrong.
 template <class AnswerType> struct writes_of;
 
