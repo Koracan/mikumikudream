@@ -4,6 +4,7 @@
 
 namespace {
 
+//   The scene's order as the identities a reader sees.
 std::string the_order_cell(const EditData &edit) {
     std::string order;
     for (const std::string &identity : mmdm::operators::the_model_order(edit))

@@ -209,8 +209,8 @@ inline void check_the_state_cells(Probe &probe, const OperatorResult &answer) {
     probe.check(the_save_point, "the state answer carries the save point this layer appends");
 }
 
-//   The two cells these probes read out of an answer: a count that may be absent (a reading that answered no text has
-//   none, and -1 is what a check then goes red on), and the scene's order as the identities a reader sees.
+//   The cell these probes read out of an answer: a count that may be absent (a reading that answered no text has
+//   none, and -1 is what a check then goes red on).
 inline long long the_count_cell(const Probe &probe, const std::string &text, const char *name) {
     const std::string cell = probe.number_cell(text, name);
     return cell == "-" ? -1 : std::stoll(cell);
