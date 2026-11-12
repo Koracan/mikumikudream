@@ -111,8 +111,11 @@ session::ProjectDocument the_project_document(const EditData &edit, const sessio
     doc.project_path = path;
     doc.fps = kTimelineFPS;
     doc.start_frame = static_cast<int>(edit.start_frame());
-    doc.end_record = project.end_record();
-    doc.end_live = project.end_live();
+    //   The two end numbers are what a load reads back: the end this document stands on, and the end its keys reach.
+    //   They are equal when the end follows the keys and differ when the document pinned it, which is the whole of how
+    //   a pinned end travels through a file.
+    doc.end_record = the_timeline_end(edit);
+    doc.end_live = the_live_end_of(edit);
     doc.scene_camera_keys = edit.camera_keys().to_a_sequence();
     doc.objects = project.objects();
     doc.gravity = project.gravity();
@@ -214,8 +217,8 @@ Answer save_project(const Params &params, const EditData &edit, const session::V
                                           " thing this value does - not one model was invented)")
                             : ("; model reference " + session::quote(reference)));
     message += "; the motion is EMBEDDED (camera keys " + std::to_string(doc.scene_camera_keys.size()) +
-               "); end frame: the load record end=" + std::to_string(doc.end_record) +
-               " the live value end_live=" + std::to_string(doc.end_live) +
+               "); end frame: the end this document stands on=" + std::to_string(doc.end_record) +
+               " the end its keys reach=" + std::to_string(doc.end_live) +
                "; * saving is not an undoable action (undo depth " + std::to_string(history.depth()) + ", cursor " +
                std::to_string(history.cursor()) + " are bit-for-bit unchanged) *";
     answer.reading.text = message;

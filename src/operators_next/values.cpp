@@ -34,13 +34,15 @@ FrameIndex the_live_end(const EditData &edit) {
 
 }
 
-FrameIndex the_timeline_end(const EditData &edit) {
-    const TimelineValue &timeline = edit.project().timeline();
-    if (timeline.end_pinned())
-        return timeline.pinned_end();
+FrameIndex the_live_end_of(const EditData &edit) {
     const FrameIndex start = edit.start_frame();
     const FrameIndex live = the_live_end(edit);
     return live > start ? live : start;
+}
+
+FrameIndex the_timeline_end(const EditData &edit) {
+    const TimelineValue &timeline = edit.project().timeline();
+    return timeline.end_pinned() ? timeline.pinned_end() : the_live_end_of(edit);
 }
 
 int the_display_frame(const EditData &edit, const session::View &view) {
