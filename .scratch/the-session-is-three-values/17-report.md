@@ -4,6 +4,7 @@
 
 - `04d6e211` 拆开：十六族各一份，外加共用件；主文件 2063 → 134 行。
 - `abf21a3d` 合并 main（07c2 在这期间落地）：第十七族 gesture-writes 一并搬进同一套命名；主文件 139 行。
+- `1f914ce3` 一处注释跟着它描述的函数走（见第七节）。
 - 本报告与 `docs/agents/test-disciplines.md` 的第 6 节。
 
 拆分是搬运：没有一条断言、一个步号、一行文案被改写。唯一动过的非测试文件是 `src/host_next/CMakeLists.txt`（把三份手写源文件换成 `tests/probes/*.cpp` 的 GLOB）。
@@ -130,7 +131,7 @@ instrument done steps=388 failures=0
 | 4 | 红证 | exit 2，`[FAIL] a call that is its own outermost scope pushed one cell`、`instrument done steps=388 failures=1`；恢复后 388/0 |
 | 5 | `git diff --stat main HEAD -- src/` | 只有 `src/host_next/CMakeLists.txt`（3 insertions, 4 deletions） |
 | 5 | `git diff --stat bae4c3cc HEAD -- src/` | `src/host_next/CMakeLists.txt` 与 07c2 带进来的三份 `src/operators_next/` 文件——后三份来自 main，不是本票写的 |
-| 6 | `mise run test --tier fast --no-build -j 4` | `counts: cases=134 passed=134 failed=0 errored=0 skipped=0 unknown=0 => green`（`main@abf21a3d`，dirty=no） |
+| 6 | `mise run test --tier fast --no-build -j 4` | `counts: cases=134 passed=134 failed=0 errored=0 skipped=0 unknown=0 => green`（`@1f914ce3`，dirty=no） |
 | 7 | 本文件与 `docs/agents/test-disciplines.md` 第 6 节 | — |
 
 ## 七、卫生
@@ -138,4 +139,5 @@ instrument done steps=388 failures=0
 - 每份都 ≤1500 行（最大 496），主文件 139 ≤ 300。
 - 字符串字面量全英文，没有 CJK；没有 TODO、FIXME 或欠账注释；没有一条注释点名票号或文档。
 - 没有新增、删除或合并任何探针：十七族与拆前一一对应，步数逐条相同。
+- 注释只有一处动过：`the_count_cell` 上面那段原本同时描述紧挨着它的 `the_order_cell`，拆开之后那半句跟 `the_order_cell` 一起搬进 scene 那一份。文案与读数都没动。
 - 没进任何档，没登记进测试机器的清单；它不是判据。
