@@ -1,4 +1,4 @@
-#include "the_graphs_probe.h"
+#include "probe_the_graphs.h"
 
 #include "core/model_asset.h"
 #include "operators_next/camera_family.h"
@@ -7,7 +7,7 @@
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
 #include "operators_next/values.h"
-#include "the_probe.h"
+#include "probe.h"
 
 #include <cstddef>
 #include <filesystem>

@@ -1,4 +1,4 @@
-#include "the_edit_writes_probe.h"
+#include "probe_the_edit_writes.h"
 
 #include "core/edit_data.h"
 #include "core/log_line.h"
@@ -7,7 +7,7 @@
 #include "operators_next/registry.h"
 #include "session/view.h"
 #include "session/view_write.h"
-#include "the_probe.h"
+#include "probe.h"
 
 #include <string>
 

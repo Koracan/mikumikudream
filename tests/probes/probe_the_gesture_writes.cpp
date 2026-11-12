@@ -1,4 +1,4 @@
-#include "the_gesture_writes_probe.h"
+#include "probe_the_gesture_writes.h"
 
 #include "core/edit_data.h"
 #include "core/edit_data_write.h"
@@ -14,7 +14,7 @@
 #include "operators_next/values.h"
 #include "session/selection.h"
 #include "session/the_answer.h"
-#include "the_probe.h"
+#include "probe.h"
 
 #include <algorithm>
 #include <cstddef>
