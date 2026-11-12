@@ -2,6 +2,7 @@
 
 #include "operators_next/derived_store.h"
 #include "operators_next/the_answer.h"
+#include "operators_next/the_state.h"
 #include "session_next/written.h"
 
 #include <functional>
@@ -58,14 +59,46 @@ struct OperatorDeclaration {
     OperatorVisibility visibility = OperatorVisibility::Visible;
 };
 
-//   What an implementation answers with, and the face that answer names: the declaration reads both off one type.
-template <class Implementation> struct the_answer_of {
-    using type = std::invoke_result_t<Implementation, const Params &, const EditData &, const session::View &,
-                                      const session::EditStack &, DerivedStore &>;
+//   The two forms a call may take: a pure implementation reads the three values, an impure one is handed the state it
+//   may write beside them. Which one it has is decided by its own signature, so neither is ever written by hand.
+struct A_pure_form {};
+struct An_impure_form {};
+
+template <class Implementation>
+auto the_call_form(int)
+    -> decltype(std::declval<Implementation &>()(std::declval<const Params &>(), std::declval<const EditData &>(),
+                                                 std::declval<const session::View &>(),
+                                                 std::declval<const session::EditStack &>()),
+                A_pure_form{});
+
+template <class Implementation>
+auto the_call_form(long)
+    -> decltype(std::declval<Implementation &>()(std::declval<const Params &>(), std::declval<const EditData &>(),
+                                                 std::declval<const session::View &>(),
+                                                 std::declval<const session::EditStack &>(), std::declval<State &>()),
+                An_impure_form{});
+
+template <class Implementation, class Form = decltype(the_call_form<Implementation>(0))> struct the_answer_of;
+
+template <class Implementation> struct the_answer_of<Implementation, A_pure_form> {
+    using type = decltype(std::declval<Implementation &>()(
+        std::declval<const Params &>(), std::declval<const EditData &>(), std::declval<const session::View &>(),
+        std::declval<const session::EditStack &>()));
+    static constexpr bool touches_the_state = false;
+};
+
+template <class Implementation> struct the_answer_of<Implementation, An_impure_form> {
+    using type = decltype(std::declval<Implementation &>()(
+        std::declval<const Params &>(), std::declval<const EditData &>(), std::declval<const session::View &>(),
+        std::declval<const session::EditStack &>(), std::declval<State &>()));
+    static constexpr bool touches_the_state = true;
 };
 
 template <class Implementation>
 constexpr Writes writes_of_the_implementation = writes_of<typename the_answer_of<Implementation>::type>::value;
+
+template <class Implementation>
+constexpr bool touches_the_state_of_the_implementation = the_answer_of<Implementation>::touches_the_state;
 
 //   One operator: the parameters it declares, the rules and the pre-refusal that run before any implementation, and
 //   the one implementation the door runs. What it writes is never written here by hand.
@@ -77,11 +110,14 @@ struct Operator {
         using Answer = typename the_answer_of<Implementation>::type;
         using Written = typename the_written_of<Answer>::type;
         declaration.writes = writes_of_the_implementation<Implementation>;
-        implementation_ =
-            [run = std::move(the_implementation)](const Params &params, const EditData &edit, const session::View &view,
-                                                  const session::EditStack &history, DerivedStore &derived) {
-                return the_erased_answer<Written>(run(params, edit, view, history, derived));
-            };
+        implementation_ = [run = std::move(the_implementation)](const Params &params, const EditData &edit,
+                                                                const session::View &view,
+                                                                const session::EditStack &history, State &state) {
+            if constexpr (touches_the_state_of_the_implementation<Implementation>)
+                return the_erased_answer<Written>(run(params, edit, view, history, state));
+            else
+                return the_erased_answer<Written>(run(params, edit, view, history));
+        };
     }
 
     bool has_an_implementation() const { return static_cast<bool>(implementation_); }
@@ -95,8 +131,7 @@ struct Operator {
     std::function<std::string(const Params &)> rules_of_the_call;
     //   The pre-refusal of one call: it runs before the implementation and reads what that call reads, so it has no
     //   way to write anything.
-    std::function<std::string(const Params &, const EditData &, const session::View &, const session::EditStack &,
-                              const DerivedStore &)>
+    std::function<std::string(const Params &, const EditData &, const session::View &, const session::EditStack &)>
         refuses;
 
   private:
@@ -104,7 +139,7 @@ struct Operator {
     friend class OperatorDoor;
 
     std::function<OperatorResult(const Params &, const EditData &, const session::View &, const session::EditStack &,
-                                 DerivedStore &)>
+                                 State &)>
         implementation_;
 };
 

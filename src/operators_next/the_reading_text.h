@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/merkle.h"
 #include "session/app_state.h"
 
 #include <cstddef>
@@ -7,6 +8,13 @@
 
 namespace mmdm {
 namespace operators {
+
+//   What the state reading answers: the cells the three values decide, plus the save point the layer's own state
+//   carries beside them (the value at which the document on disk stands, and what makes the answer dirty or not).
+struct TheState {
+    session::AppState value;
+    Identity save_point;
+};
 
 //   What the evidence reading answers: the product one model's motion encodes to right now, named by this request.
 struct TheEvidence {
@@ -22,26 +30,18 @@ struct TheEvidence {
     std::string problem;
 };
 
-//   What the appearance reading answers: the picture in hand, the frame and the camera it was assembled for, and
-//   whether it is the version this session is at.
+//   What the appearance reading answers: the version this session's picture is at, computed now from the three values
+//   (the value, the view's picture key, and the notebook's pose watermark of that frame). Which batch the widget holds
+//   and whether that batch is this version are the interface layer's own cells: this reading answers no batch.
 struct TheAppearance {
-    bool attempted = false;
-    bool ok = false;
-    int frame = 0;
-    int width = 0;
-    int height = 0;
-    float aspect = 0.0f;
-    std::size_t vertices = 0;
-    std::size_t indices = 0;
-    std::string identity;
-    std::string batch_sha256;
-    std::string camera_matrix_sha256;
-    bool is_the_session_version = false;
-    std::string problem;
+    int frame = -1;
+    std::string edit_identity;
+    std::string view_key;
+    std::string pose_sha256;
+    bool physics_advanced = false;
 };
 
-std::string the_state_text(const session::AppState &state);
-std::string the_status_text(const std::string &status, const std::string &message);
+std::string the_state_text(const TheState &state);
 std::string the_evidence_text(const TheEvidence &evidence);
 std::string the_appearance_text(const TheAppearance &appearance);
 

@@ -67,7 +67,6 @@ enum class AnswerShape {
     Handles,
     Timeline,
     Properties,
-    Status,
     Appearance,
     Evidence,
     Digest,

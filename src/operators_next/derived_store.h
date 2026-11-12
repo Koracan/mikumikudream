@@ -15,31 +15,25 @@
 namespace mmdm {
 namespace operators {
 
-//   The cells the state answer is computed from, one per owner. Every cell the answer reads is named here, so "does
-//   this snapshot still answer" is one comparison and never a second counter.
+//   The cells the state answer is computed from, one per owner: the three values' own identities and the cells of the
+//   history it reads. Nothing a host or a machine holds is in here, so "does this snapshot still answer" is one
+//   comparison of identities and never a second counter.
 struct TheStateStamp {
-    //   The host's cells.
-    long long session_generation = 0;
-    Identity save_point;
-    std::string render_device;
-    std::string project_path;
-    //   The three values, each named by its own identity: every cell of theirs the answer reads is under one of these.
     Identity edit_version;
     Identity view;
     std::size_t undo_depth = 0;
     std::size_t undo_cursor = 0;
     Identity history_cell;
-    //   The frame the answer stands on as the notebook answered it: whether that frame was ever reached, under which
-    //   version, and the two cells the answer reads off it.
-    bool frame_recorded = false;
-    std::string frame_identity;
-    std::string frame_pose_sha256;
-    bool frame_physics_advanced = false;
 
     bool the_same_version(const TheStateStamp &other) const;
 };
 
-//   The derived store: what is computed from the three values and is not one of them, one copy, held by the host.
+//   The ceiling the store settles to once a scope closes: not a promise about how fast anything is, only a bound on
+//   what one long edit may keep alive. It is this layer's cell; the reading that moves it arrives with the store's own
+//   account.
+constexpr long long kDefaultDerivedBudgetBytes = 256LL * 1024 * 1024;
+
+//   The derived store: what is computed from the three values and is not one of them, one copy, held by this layer.
 //   Every slot names the cells it was computed from, so a slot that still answers is one comparison.
 struct DerivedStore {
     //   The state: the answer, the stamp it was computed from, and how many times this slot computed it.
@@ -84,15 +78,29 @@ struct DerivedStore {
     const session::EditProductEvidence *the_product_evidence_for(std::size_t model, const Identity &edit_version) const;
     void note_the_product_evidence(std::size_t model, const Identity &edit_version,
                                    session::EditProductEvidence evidence);
+
+    //   The bytes this store holds, measured with one ruler: a container costs its elements, a string its own bytes.
+    //   The parsed assets are the asset cache's own account (session::asset_bytes), not this one's.
+    long long held_bytes() const;
+    //   Settle the store to its budget: while it holds more than budget_bytes, drop whole cells, the cheapest to
+    //   rebuild first. The state snapshot and the parsed assets stay: the first is what a later call asks for, the
+    //   second has no door of its own to be dropped through.
+    void settle();
+
+    long long budget_bytes = kDefaultDerivedBudgetBytes;
 };
+
+//   The one instance: the store lives in this layer, one per process, and an implementation takes it here instead of
+//   carrying it as a parameter.
+DerivedStore &the_derived_store();
 
 //   Every asset this value's model records name, bound into the store's one cache: a record's source path is the one
 //   naming of "which file this model came from", and the cache is the one place that path becomes a parsed asset.
-void bind_the_assets(DerivedStore &derived, const EditData &edit);
+void bind_the_assets(const EditData &edit);
 //   The asset one position stands for: null when its record names no file this session could parse.
-const ModelAsset *the_asset_of(const DerivedStore &derived, const EditData &edit, std::size_t index);
+const ModelAsset *the_asset_of(const EditData &edit, std::size_t index);
 //   The physics profile the document's own cell names, resolved once per name it spells.
-const PhysicsProfile &the_resolved_profile(DerivedStore &derived, const EditData &edit);
+const PhysicsProfile &the_resolved_profile(const EditData &edit);
 
 }
 }
