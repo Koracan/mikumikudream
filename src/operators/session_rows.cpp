@@ -431,8 +431,8 @@ std::string refusal_attach_view(const ReadingContext &ticket, const Params &para
 }
 
 //  开播前那一条拒绝：手还按着（或者还握着一份没落笔的候选）时开播，第一拍就把游标走掉、候选被收走，
-//  那条拖拽在指针底下消失。手势现场由调用者带着（read.gesture），会话一个字节都不留。
-std::string the_gesture_in_the_way(const AppSession &session, const GizmoGesture &gesture) {
+//  那条拖拽在指针底下消失。手势住在视图里，于是这一问读的是会话此刻那一份视图。
+std::string the_gesture_in_the_way(const AppSession &session) {
     const AppState state = the_state(session);
     std::string what;
     for (const std::string &bone : state.gesture_bones)
@@ -445,7 +445,7 @@ std::string the_gesture_in_the_way(const AppSession &session, const GizmoGesture
         what += "'";
     const std::string standing = what.empty() ? "the gesture was opened on frame " + std::to_string(state.frame)
                                               : what + " held on frame " + std::to_string(state.frame);
-    if (session.gizmo().dragging(gesture))
+    if (session.gizmo().dragging())
         return "a drag is still held open (the pointer has not let go; " + standing + ")";
     if (session.gizmo().holding_a_candidate())
         return "a gesture still holds a candidate pose that has not been written to a key (" + standing + ")";
@@ -455,9 +455,9 @@ std::string the_gesture_in_the_way(const AppSession &session, const GizmoGesture
 std::string refusal_play_pause(const ReadingContext &ticket, const Params &, const std::string &) {
     const AppSession &session = ticket.session;
     //  停播不问手势：这一格只挡"开播"。
-    if (session.playing() || ticket.gesture == nullptr)
+    if (session.playing())
         return {};
-    const std::string in_the_way = the_gesture_in_the_way(session, *ticket.gesture);
+    const std::string in_the_way = the_gesture_in_the_way(session);
     if (in_the_way.empty())
         return {};
     return "play_pause: the playback cannot start: " + in_the_way +
@@ -859,20 +859,19 @@ struct SessionRows {
             return the_refusal(early);
         int index = 0;
         (void)mmdm::param_integer(params, "select_bone", "index", &index);
-        return the_answer(session, "select_bone",
-                          session.select_bone(*read.gesture, index, SelectMode::Replace, std::string(),
-                                              the_model_this_call_names(params)),
-                          read.surface);
+        return the_answer(
+            session, "select_bone",
+            session.select_bone(index, SelectMode::Replace, std::string(), the_model_this_call_names(params)),
+            read.surface);
     }
 
     static OperatorResult run_pick(AppSession &session, const ReadingContext &read, const Params &params) {
         const std::string early = refusal_pick(read, params, read.surface);
         if (!early.empty())
             return the_refusal(early);
-        return the_answer(
-            session, "pick",
-            session.pick(*read.gesture, pick_pixel_of(params, "x"), pick_pixel_of(params, "y"), read.viewport),
-            read.surface);
+        return the_answer(session, "pick",
+                          session.pick(pick_pixel_of(params, "x"), pick_pixel_of(params, "y"), read.viewport),
+                          read.surface);
     }
 
     static OperatorResult run_select_model(AppSession &session, const ReadingContext &read, const Params &params) {
@@ -892,8 +891,7 @@ struct SessionRows {
                               read.surface);
         }
         return the_answer(session, "edit_pose",
-                          edit_pose(session, read.verdict, *read.gesture, mmdm::param_text(params, "component"), value,
-                                    std::string()),
+                          edit_pose(session, read.verdict, mmdm::param_text(params, "component"), value, std::string()),
                           read.surface);
     }
 
@@ -936,8 +934,8 @@ struct SessionRows {
         int frame = 0;
         (void)mmdm::param_integer(params, "keypose", "frame", &frame);
         const std::string bone = mmdm::param_text(params, "bone");
-        return the_answer(session, "keypose",
-                          session.keypose(*read.gesture, bone == "None" ? std::string() : bone, frame), read.surface);
+        return the_answer(session, "keypose", session.keypose(bone == "None" ? std::string() : bone, frame),
+                          read.surface);
     }
 
     static OperatorResult run_camera_set_key(AppSession &session, const ReadingContext &read, const Params &params) {
@@ -994,11 +992,11 @@ struct SessionRows {
     }
 
     static OperatorResult run_undo(AppSession &session, const ReadingContext &read, const Params &params) {
-        return the_answer(session, "undo", session.undo(*read.gesture), read.surface);
+        return the_answer(session, "undo", session.undo(), read.surface);
     }
 
     static OperatorResult run_redo(AppSession &session, const ReadingContext &read, const Params &params) {
-        return the_answer(session, "redo", session.redo(*read.gesture), read.surface);
+        return the_answer(session, "redo", session.redo(), read.surface);
     }
 
     static OperatorResult run_set_preview(AppSession &session, const ReadingContext &read, const Params &params) {
@@ -1052,8 +1050,7 @@ struct SessionRows {
 
     static OperatorResult run_discard_candidate_pose(AppSession &session, const ReadingContext &read,
                                                      const Params &params) {
-        return the_answer(session, "discard_candidate_pose", session.discard_candidate_pose(*read.gesture),
-                          read.surface);
+        return the_answer(session, "discard_candidate_pose", session.discard_candidate_pose(), read.surface);
     }
 
     static OperatorResult run_move_view(AppSession &session, const ReadingContext &read, const Params &params) {
@@ -1161,8 +1158,8 @@ struct SessionRows {
         const std::string mode_text = mmdm::param_text(params, "mode");
         if (!mode_text.empty())
             (void)parse_select_mode(mode_text, &mode);
-        return the_answer(session, "select_row",
-                          session.select_row(*read.gesture, mmdm::param_text(params, "row"), mode), read.surface);
+        return the_answer(session, "select_row", session.select_row(mmdm::param_text(params, "row"), mode),
+                          read.surface);
     }
 
     static OperatorResult run_delete_model(AppSession &session, const ReadingContext &read, const Params &params) {

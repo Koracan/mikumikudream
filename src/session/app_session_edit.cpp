@@ -240,12 +240,12 @@ AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string
     return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
-AppOutcome AppSession::undo_or_redo(GizmoGesture &gesture, bool undo_direction, const std::string &action) {
+AppOutcome AppSession::undo_or_redo(bool undo_direction, const std::string &action) {
     const char *command = undo_direction ? "undo" : "redo";
     AppOutcome outcome = begin(command, action);
     //   撤销清空候选姿态：候选说的是"将要写进去的那一份"，编辑数据一被撤回去，它就不再是那一份了。
     timeline_session().clear_gesture_override();
-    gizmo().forget_the_gesture(gesture);
+    gizmo().forget_the_gesture();
     const std::size_t standing_before = the_current_model(timeline_session()).index;
     const std::size_t models_before = timeline_session().models();
     const UndoOutcome step =
@@ -277,12 +277,8 @@ AppOutcome AppSession::undo_or_redo(GizmoGesture &gesture, bool undo_direction, 
     return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
-AppOutcome AppSession::undo(GizmoGesture &gesture, const std::string &action) {
-    return undo_or_redo(gesture, true, action);
-}
-AppOutcome AppSession::redo(GizmoGesture &gesture, const std::string &action) {
-    return undo_or_redo(gesture, false, action);
-}
+AppOutcome AppSession::undo(const std::string &action) { return undo_or_redo(true, action); }
+AppOutcome AppSession::redo(const std::string &action) { return undo_or_redo(false, action); }
 
 void AppSession::stand_on_the_model(std::size_t model) {
     const bool moved = the_current_model(timeline_session()).index != model;
@@ -319,13 +315,13 @@ AppOutcome AppSession::select_model(std::size_t model, const std::string &action
     return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
-AppOutcome AppSession::discard_candidate_pose(GizmoGesture &gesture, const std::string &action) {
+AppOutcome AppSession::discard_candidate_pose(const std::string &action) {
     AppOutcome outcome = begin("discard_candidate_pose", action);
     const std::size_t bones = candidate_bone_names().size();
     const std::size_t morphs = candidate_morph_names().size();
     const bool camera = timeline_session().gesture_override().camera_at() != nullptr;
     timeline_session().clear_gesture_override();
-    gizmo().forget_the_gesture(gesture);
+    gizmo().forget_the_gesture();
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = bones + morphs == 0 && !camera

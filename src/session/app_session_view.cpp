@@ -320,7 +320,7 @@ AppOutcome AppSession::hold_the_scene_camera(AppOutcome outcome, EditorCameraGes
     return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
-AppOutcome AppSession::note_bone_pixel(GizmoGesture &gesture, int bone, ViewportSite site, const std::string &action) {
+AppOutcome AppSession::note_bone_pixel(int bone, ViewportSite site, const std::string &action) {
     AppOutcome outcome = begin("pixel_of", action);
     outcome.view_nav.attempted = true;
     outcome.view_nav.gesture = "-";
@@ -334,7 +334,7 @@ AppOutcome AppSession::note_bone_pixel(GizmoGesture &gesture, int bone, Viewport
             " there is no pixel to project";
         return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
-    const GizmoSession::BonePixelProjection projection = gizmo().project_bone_pixel(gesture, bone, site);
+    const GizmoSession::BonePixelProjection projection = gizmo().project_bone_pixel(bone, site);
     outcome.bone_pixel = projection;
     if (!projection.ok) {
         outcome.status = "refused";

@@ -26,7 +26,7 @@ void TimelineSession::run_the_ik_half(FrameIndex frame) {
         if (asset == nullptr || motion == nullptr)
             continue;
         const IkApplyReadings one =
-            apply_controller_ik(*graph, i, *asset, *motion, frame, view_.gesture(), poses[i], sampler);
+            apply_controller_ik(*graph, i, *asset, *motion, frame, view_.candidate(), poses[i], sampler);
         if (!one.ran)
             continue;
         if (!ik_half_.ran) {
@@ -49,7 +49,7 @@ void TimelineSession::run_the_ik_half(FrameIndex frame) {
 
 //   The candidate's only write point: the new value is built from the old view and lands in one place.
 void TimelineSession::set_gesture_override(const GestureOverride &candidate) {
-    take_the_view(write_the_gesture(view_, candidate));
+    take_the_view(write_the_candidate(view_, candidate));
 }
 
 //   游标的唯一落点，也是"一次换帧对一条手势覆盖做了什么"的唯一判词。放在这里而不是各调用点一个，
@@ -58,7 +58,7 @@ void TimelineSession::set_gesture_override(const GestureOverride &candidate) {
 void TimelineSession::stand_on(FrameIndex frame) {
     if (display_frame() == frame)
         return;
-    take_the_view(write_the_gesture(write_the_cursor(view_, frame), GestureOverride{}));
+    take_the_view(write_the_candidate(write_the_cursor(view_, frame), GestureOverride{}));
 }
 
 bool TimelineSession::republish_the_frame(FrameIndex frame) {
@@ -73,7 +73,7 @@ bool TimelineSession::republish_the_frame(FrameIndex frame) {
     //   世界只在拍上读通道，若每一帧都把它推前，写回那一份"属于哪份姿态"就一帧一帧跟着走，拍与拍之间那几条
     //   拖动帧的增量会被吃掉（只剩最后一条）。版本号要在盖章之前取，盖完这两格就相等了。
     const bool the_candidate_moved = resident_frame_key_ != view_.frame_key();
-    evaluator_->republish_after_physics(evaluation_model_sources_of(edit_, assets_), poses_, frame, view_.gesture(),
+    evaluator_->republish_after_physics(evaluation_model_sources_of(edit_, assets_), poses_, frame, view_.candidate(),
                                         the_models_whose_pose_moved(frame));
     run_the_ik_half(frame);
     if (the_candidate_moved)
@@ -86,9 +86,9 @@ bool TimelineSession::republish_the_frame(FrameIndex frame) {
 }
 
 void TimelineSession::clear_gesture_override() {
-    if (!view_.gesture().holds())
+    if (!view_.candidate().holds())
         return;
-    take_the_view(write_the_gesture(view_, GestureOverride{}));
+    take_the_view(write_the_candidate(view_, GestureOverride{}));
 }
 
 bool TimelineSession::beat_the_gesture(FrameIndex frame, std::string *problem) {
@@ -101,7 +101,7 @@ bool TimelineSession::beat_the_gesture(FrameIndex frame, std::string *problem) {
         return fail(
             "[FAIL] timeline: a drag frame asks to evaluate a session that holds no model (open a model first) - the"
             " candidate pose has nothing to be solved on");
-    if (!view_.gesture().holds())
+    if (!view_.candidate().holds())
         return fail(
             "[FAIL] timeline: a drag frame asks to evaluate without a candidate pose held (the state machine that"
             " drives the drag is out of step: it must hold one before it asks for a frame)");

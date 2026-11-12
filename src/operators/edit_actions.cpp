@@ -493,8 +493,8 @@ AppOutcome camera_set_key(AppSession &session, AppVerdict *verdict, int frame, c
     return finish(std::move(outcome), the_state(session), verdict);
 }
 
-AppOutcome edit_pose(AppSession &session, AppVerdict *verdict, GizmoGesture &gesture, const std::string &component,
-                     double value, const std::string &action) {
+AppOutcome edit_pose(AppSession &session, AppVerdict *verdict, const std::string &component, double value,
+                     const std::string &action) {
     AppOutcome outcome = begin("edit_pose", action);
     outcome.edit_component = component;
     outcome.edit_value = value;
@@ -522,7 +522,7 @@ AppOutcome edit_pose(AppSession &session, AppVerdict *verdict, GizmoGesture &ges
     request.bone_name = bone_name;
     request.component = component;
     request.value = value;
-    const GizmoOpResult result = session.gizmo().edit_pose_component(gesture, request, 0);
+    const GizmoOpResult result = session.gizmo().edit_pose_component(request, 0);
     fill_edit(&outcome, result);
     if (!result.ok) {
         outcome.status = "refused";

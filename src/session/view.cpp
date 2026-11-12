@@ -7,7 +7,7 @@ namespace session {
 
 namespace {
 
-void write_selection(CanonicalBytes &out, const Selection &selection) {
+void write_the_selection(CanonicalBytes &out, const Selection &selection) {
     out.i64(selection.model_identity);
     out.size(selection.bones.size());
     for (BoneIndex bone : selection.bones)
@@ -22,41 +22,122 @@ void write_selection(CanonicalBytes &out, const Selection &selection) {
     out.i64(selection.key.frame);
 }
 
-void write_gesture(CanonicalBytes &out, const GestureOverride &gesture) {
-    out.i64(gesture.frame);
-    out.i64(gesture.model_identity);
-    out.size(gesture.bones.size());
-    for (const GestureOverrideBone &bone : gesture.bones) {
+void write_the_transform(CanonicalBytes &out, const GizmoTransform &transform) {
+    out.vec3(transform.translate);
+    out.vec4(Vec4{transform.rotate.x, transform.rotate.y, transform.rotate.z, transform.rotate.w});
+}
+
+void write_the_drag_spec(CanonicalBytes &out, const GizmoDragSpec &spec) {
+    out.i64(static_cast<long long>(spec.handle));
+    out.i64(static_cast<long long>(spec.space));
+    out.i64(static_cast<long long>(spec.constraint));
+    out.f32(spec.snap);
+}
+
+void write_the_candidate(CanonicalBytes &out, const GestureOverride &candidate) {
+    out.i64(candidate.frame);
+    out.i64(candidate.model_identity);
+    out.size(candidate.bones.size());
+    for (const GestureOverrideBone &bone : candidate.bones) {
         out.i64(bone.bone);
         out.flag(bone.has_translation);
         out.vec3(bone.translation);
         out.flag(bone.has_rotation);
         out.vec4(Vec4{bone.rotation.x, bone.rotation.y, bone.rotation.z, bone.rotation.w});
     }
-    out.size(gesture.controllers.size());
-    for (const GestureOverrideController &controller : gesture.controllers) {
+    out.size(candidate.controllers.size());
+    for (const GestureOverrideController &controller : candidate.controllers) {
         out.text(controller.name);
         out.flag(controller.has_position);
         out.vec3(controller.position);
         out.flag(controller.has_rotation);
         out.vec4(Vec4{controller.rotation.x, controller.rotation.y, controller.rotation.z, controller.rotation.w});
     }
-    out.size(gesture.morphs.size());
-    for (const GestureOverrideMorph &morph : gesture.morphs) {
+    out.size(candidate.morphs.size());
+    for (const GestureOverrideMorph &morph : candidate.morphs) {
         out.text(morph.name);
         out.f32(morph.weight);
     }
-    out.flag(gesture.camera.held);
-    out.i64(gesture.camera.camera.frame);
-    out.vec3(gesture.camera.camera.look_at);
-    out.vec3(gesture.camera.camera.angle);
-    out.f32(gesture.camera.camera.distance);
-    out.f32(gesture.camera.camera.fov_degrees);
-    out.flag(gesture.camera.camera.perspective);
-    out.vec3(gesture.camera.camera.eye);
+    out.flag(candidate.camera.held);
+    out.i64(candidate.camera.camera.frame);
+    out.vec3(candidate.camera.camera.look_at);
+    out.vec3(candidate.camera.camera.angle);
+    out.f32(candidate.camera.camera.distance);
+    out.f32(candidate.camera.camera.fov_degrees);
+    out.flag(candidate.camera.camera.perspective);
+    out.vec3(candidate.camera.camera.eye);
 }
 
-void write_editor_camera(CanonicalBytes &out, const EditorCamera &camera) {
+//   Every cell of the gesture, in the order the struct declares them: the picture is drawn while the pointer is in
+//   the middle of a gesture (the handles it moves), so "the picture did not change" must be read off the whole cell
+//   and not off a list somebody keeps up to date by hand.
+void write_the_gesture(CanonicalBytes &out, const GizmoGesture &gesture) {
+    out.i64(gesture.site.width);
+    out.i64(gesture.site.height);
+    out.i64(gesture.frame);
+    out.i64(gesture.evaluated_frame);
+    out.flag(gesture.upload_evidence);
+    write_the_transform(out, gesture.transform);
+    out.i64(static_cast<long long>(gesture.drag_request.handle));
+    out.i64(static_cast<long long>(gesture.drag_request.space));
+    out.i64(static_cast<long long>(gesture.drag_request.constraint));
+    out.vec3(gesture.drag_request.pivot);
+    out.vec4(Vec4{gesture.drag_request.basis.x, gesture.drag_request.basis.y, gesture.drag_request.basis.z,
+                  gesture.drag_request.basis.w});
+    out.vec3(gesture.drag_request.view_forward);
+    write_the_transform(out, gesture.drag_request.start);
+    out.vec3(gesture.drag_request.start_ray.origin);
+    out.vec3(gesture.drag_request.start_ray.direction);
+    out.f32(gesture.drag_request.snap);
+    out.vec3(gesture.drag_request.turn_around);
+    write_the_transform(out, gesture.drag_start);
+    out.vec4(Vec4{gesture.drag_parent_world.x, gesture.drag_parent_world.y, gesture.drag_parent_world.z,
+                  gesture.drag_parent_world.w});
+    out.size(gesture.drag_bones.size());
+    for (const GizmoDragBone &bone : gesture.drag_bones) {
+        out.i64(bone.bone);
+        write_the_transform(out, bone.key_space);
+        out.vec4(Vec4{bone.parent_world.x, bone.parent_world.y, bone.parent_world.z, bone.parent_world.w});
+    }
+    out.size(gesture.drag_main);
+    out.text(gesture.drag_controller.name);
+    write_the_transform(out, gesture.drag_controller.key_space);
+    out.vec4(Vec4{gesture.drag_controller.parent_world.x, gesture.drag_controller.parent_world.y,
+                  gesture.drag_controller.parent_world.z, gesture.drag_controller.parent_world.w});
+    out.vec3(gesture.drag_controller.pivot);
+    out.vec3(gesture.drag_controller.parent_origin);
+    out.flag(gesture.drags_a_controller);
+    out.flag(gesture.drags_the_camera);
+    out.i64(gesture.camera_drag_start.frame);
+    out.vec3(gesture.camera_drag_start.look_at);
+    out.vec3(gesture.camera_drag_start.angle);
+    out.f32(gesture.camera_drag_start.distance);
+    out.f32(gesture.camera_drag_start.fov_degrees);
+    out.flag(gesture.camera_drag_start.perspective);
+    out.vec3(gesture.camera_drag_start.eye);
+    write_the_transform(out, gesture.controller_value);
+    out.size(gesture.group.size());
+    for (const GizmoBoneKey &key : gesture.group) {
+        out.i64(key.bone);
+        out.text(key.bone_name);
+        write_the_transform(out, key.transform);
+    }
+    write_the_drag_spec(out, gesture.drag_spec);
+    out.flag(gesture.drag_armed);
+    out.flag(gesture.dragging);
+    write_the_drag_spec(out, gesture.grab_spec);
+    out.i64(static_cast<long long>(gesture.grab_mode));
+    out.flag(gesture.grab_armed);
+    out.f32(gesture.move_amount);
+    out.flag(gesture.move_snapped);
+    out.text(gesture.move_axis_name);
+    out.vec3(gesture.move_axis_vector);
+    out.i64(gesture.candidate_seed_bone);
+    out.text(gesture.candidate_seed_pose_sha256);
+    out.text(gesture.candidate_seed_bone_world);
+}
+
+void write_the_editor_camera(CanonicalBytes &out, const EditorCamera &camera) {
     out.flag(camera.active);
     out.vec3(camera.pivot);
     out.f32(camera.yaw);
@@ -67,21 +148,21 @@ void write_editor_camera(CanonicalBytes &out, const EditorCamera &camera) {
     out.flag(camera.perspective);
 }
 
-void write_panels(CanonicalBytes &out, const AppViewFlags &panels) {
+void write_the_panels(CanonicalBytes &out, const AppViewFlags &panels) {
     out.flag(panels.viewport);
     out.flag(panels.timeline);
     out.flag(panels.panels);
     out.flag(panels.console);
 }
 
-void write_display(CanonicalBytes &out, const cpu_render::DisplayOptions &display, bool overlay) {
+void write_the_display(CanonicalBytes &out, const cpu_render::DisplayOptions &display, bool overlay) {
     out.flag(display.gizmo);
     out.flag(display.grid);
     out.flag(display.axes);
     out.flag(overlay);
 }
 
-void write_playback(CanonicalBytes &out, bool playing) { out.flag(playing); }
+void write_the_playback(CanonicalBytes &out, bool playing) { out.flag(playing); }
 
 }
 
@@ -91,40 +172,34 @@ View::View() {
     picture_key_ = compute_picture_key();
 }
 
-View::View(FrameIndex cursor, Selection selection, GestureOverride gesture, std::string preview, bool attached,
+View::View(FrameIndex cursor, Selection selection, GestureOverride candidate, std::string preview, bool attached,
            EditorCamera editor_camera, AppViewFlags panels, cpu_render::DisplayOptions display, bool overlay,
-           bool playing)
-    : cursor_(cursor), selection_(std::move(selection)), gesture_(std::move(gesture)), preview_(std::move(preview)),
+           bool playing, GizmoGesture gesture)
+    : cursor_(cursor), selection_(std::move(selection)), candidate_(std::move(candidate)), preview_(std::move(preview)),
       attached_(attached), editor_camera_(editor_camera), panels_(panels), display_(display), overlay_(overlay),
-      playing_(playing) {
+      playing_(playing), gesture_(std::move(gesture)) {
     identity_ = compute();
     frame_key_ = compute_frame_key();
     picture_key_ = compute_picture_key();
 }
 
-const GestureOverride *View::the_gesture_at(FrameIndex frame, int model_identity) const {
-    if (!gesture_.belongs_to_the_frame(frame) || !gesture_.belongs_to(model_identity))
-        return nullptr;
-    return gesture_.holds() ? &gesture_ : nullptr;
-}
-
 Identity View::compute() const {
     CanonicalBytes payload;
     payload.i64(cursor_);
-    write_selection(payload, selection_);
-    write_gesture(payload, gesture_);
+    write_the_selection(payload, selection_);
+    write_the_candidate(payload, candidate_);
     payload.text(preview_);
     payload.flag(attached_);
-    write_editor_camera(payload, editor_camera_);
-    write_panels(payload, panels_);
-    write_display(payload, display_, overlay_);
-    write_playback(payload, playing_);
+    write_the_editor_camera(payload, editor_camera_);
+    write_the_panels(payload, panels_);
+    write_the_display(payload, display_, overlay_);
+    write_the_playback(payload, playing_);
     return merkle_identity("view.root", nullptr, 0, payload.value());
 }
 
 Identity View::compute_frame_key() const {
     CanonicalBytes payload;
-    write_gesture(payload, gesture_);
+    write_the_candidate(payload, candidate_);
     payload.text(preview_);
     return merkle_identity("view.frame", nullptr, 0, payload.value());
 }
@@ -132,11 +207,12 @@ Identity View::compute_frame_key() const {
 Identity View::compute_picture_key() const {
     CanonicalBytes payload;
     payload.i64(cursor_);
-    write_selection(payload, selection_);
-    write_gesture(payload, gesture_);
+    write_the_selection(payload, selection_);
+    write_the_candidate(payload, candidate_);
+    write_the_gesture(payload, gesture_);
     payload.flag(attached_);
-    write_editor_camera(payload, editor_camera_);
-    write_display(payload, display_, overlay_);
+    write_the_editor_camera(payload, editor_camera_);
+    write_the_display(payload, display_, overlay_);
     return merkle_identity("view.picture", nullptr, 0, payload.value());
 }
 

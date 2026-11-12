@@ -46,9 +46,7 @@ int run_a_script_in_a_temporary_session(const std::vector<std::string> &args) {
     //   没有窗口的这一跑同样有"上一句判词"那一格：它由这一跑持有，会话只借。
     session::AppVerdict verdict;
     session::AppSession session(derived, the_picture, verdict);
-    //   这一跑自己的手势现场：临时会话没有窗口，它就是这一段脚本的调用者。
-    session::GizmoGesture gesture;
-    HostSessionLender access(session, std::string(kTemporarySessionSurface), gesture);
+    HostSessionLender access(session, std::string(kTemporarySessionSurface));
     access.the_canvas_is(kCanvasWidth, kCanvasHeight);
     //  这一段脚本收尾时推一次检查点：监听者比作用域先来，于是它一定听得见那一下。
     const mmdm::CheckpointOnScopeClose the_checkpoint(access);

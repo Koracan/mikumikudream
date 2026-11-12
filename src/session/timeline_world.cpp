@@ -336,7 +336,7 @@ PhysicsResetReadings TimelineSession::reset_physics() {
 
     {
         PhaseTimer timer(Phase::RealTimeWorldAdvance);
-        evaluator_->evaluate(evaluation_model_sources_of(edit_, assets_), poses_, frame, view_.gesture());
+        evaluator_->evaluate(evaluation_model_sources_of(edit_, assets_), poses_, frame, view_.candidate());
         run_the_ik_half(frame);
         evaluations_++;
         the_resident_state_holds_this_version();
@@ -439,7 +439,7 @@ bool TimelineSession::continue_the_world_one_beat() {
                 evaluator_->republish_the_physics_pass(evaluation_model_sources_of(edit_, assets_), poses_);
             if (!fast) {
                 evaluator_->republish_after_physics(evaluation_model_sources_of(edit_, assets_), poses_, frame,
-                                                    view_.gesture(), the_models_whose_pose_moved(frame));
+                                                    view_.candidate(), the_models_whose_pose_moved(frame));
                 the_resident_state_holds_this_version();
             }
             run_the_ik_half(frame);
@@ -514,7 +514,7 @@ bool TimelineSession::seek_world(FrameIndex target, WorldStartPoint world_start,
                 if (sample != nullptr)
                     sample->world_rebuild_reason = world_rebuild_reason_text(rebuilt);
             }
-            evaluator_->evaluate(models, poses_, frame, view_.gesture());
+            evaluator_->evaluate(models, poses_, frame, view_.candidate());
             run_the_ik_half(frame);
             evaluations_++;
             //   这一问向世界要了几拍：世界没建起来时要的是零。

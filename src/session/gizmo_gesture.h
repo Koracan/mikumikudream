@@ -44,16 +44,14 @@ struct GizmoDragController {
 };
 
 //   一条手势的现场：按在哪、拖到哪、抓的哪几根骨与控制器、什么模式，以及这一跑算到哪一帧。
-//   它是一个纯值，由调用者握着：每一次调用带一份进来，会话一个字节都不留，下一次调用读到的是调用者
-//   手上那一份。另一份会话（另一份文档）里的手势不会被搬过来。
+//   它住在视图里，是视图的一格：写它走视图那道门，读它读视图那一格。于是"这条手势还属于这份值吗"
+//   不用谁来说——另一份值就是另一份视图，手势随着它一起没了。
 struct GizmoGesture {
     ViewportSite site;
     //   这一条手势站在哪一帧；-1 表示还没落帧，就站在会话站的这一帧上。
     int frame = -1;
     int evaluated_frame = -1;
     bool upload_evidence = false;
-    //   This gesture belongs to one value: the value's own ordinal says whether it is still that one.
-    long long the_value_sequence = 0;
 
     GizmoTransform transform;
     GizmoDragRequest drag_request;

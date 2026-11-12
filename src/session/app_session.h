@@ -449,8 +449,7 @@ class AppSession {
     bool export_in_progress() const;
     //  端口那一侧杀掉一个请求时顺手落的那一下：它只把作业的旗子立起来，不装任何产物。
     void request_export_cancel();
-    AppOutcome mouse_op(GizmoGesture &gesture, const GizmoOp &op, ViewportSite site,
-                        const std::string &action = std::string());
+    AppOutcome mouse_op(const GizmoOp &op, ViewportSite site, const std::string &action = std::string());
     //   视口那条指针 / 键盘输入路：一次点击、一次移动、一次松开各是一条（不攒成一个 GizmoOp）。
     AppOutcome note_gizmo_outcome(const GizmoOpResult &result, const std::string &command,
                                   const std::string &action = std::string());
@@ -465,8 +464,7 @@ class AppSession {
     CheckpointOutcome push_the_checkpoint(const std::string &label);
     //   这一段最外层作用域写过会话：派生格重算一次（一次作用域至多一次）。
 
-    AppOutcome note_bone_pixel(GizmoGesture &gesture, int bone, ViewportSite site,
-                               const std::string &action = std::string());
+    AppOutcome note_bone_pixel(int bone, ViewportSite site, const std::string &action = std::string());
     AppOutcome note_help_usage(const std::string &action = std::string());
     AppOutcome note_help_about(const std::string &action = std::string());
     AppOutcome note_quit(bool closes, const std::string &note, const std::string &action = std::string());
@@ -490,7 +488,7 @@ class AppSession {
     const std::string &render_device_cell() const { return the_render_device(); }
     //   借条上那两格（现场与前台词）由调用者这一次说：一次调用一张借条，借条本身不重建。
     mmdm::WritingContext &borrow_writing_context(const std::string &operator_name, ViewportSite site,
-                                                 const std::string &surface, GizmoGesture &gesture);
+                                                 const std::string &surface);
     //   一条调用走完：存储按自己的预算结算一次。口在每一次调用的两头各说一声，与作用域那两声同一条路。
     void the_call_ended();
     void settle_the_derived_budget();
@@ -567,7 +565,7 @@ class AppSession {
     //  这一批里只剩这两处还要读会话自己的格：导出进度那一份读数要读它的作业表与那一格按住的旗子，属性那
     //  一份读数要读会话自己算出来的选中形态。两处的实现都在算子在的那一层（operators/the_readings.cpp）。
     friend AppExportProgressReport the_export_progress(const AppSession &session);
-    friend AppProperties the_properties(AppSession &session, GizmoGesture &gesture);
+    friend AppProperties the_properties(AppSession &session);
     //   这一张画面的版本（读的是各自主人已有的号，不装配）：交画面那一刻记进手里那一格，闸按它答。
     AppPictureVersion the_picture_version(float aspect) const;
     //   换人：新层已经建好才走到这里。旧层留到新层与机器层那几格都落定之后才析构。
@@ -596,10 +594,9 @@ class AppSession {
                           const std::string &model_pin = std::string());
     AppOutcome set_frame(int frame, const std::string &action = std::string());
     //   没点名就落在当前模型那一格上；点了一个名字就落在它上面（认不出与越界按名拒绝，不读成 0）。
-    AppOutcome select_bone(GizmoGesture &gesture, int index, SelectMode mode = SelectMode::Replace,
-                           const std::string &action = std::string(), const ModelAddress &model = ModelAddress());
-    AppOutcome pick(GizmoGesture &gesture, float px, float py, ViewportSite site,
-                    const std::string &action = std::string());
+    AppOutcome select_bone(int index, SelectMode mode = SelectMode::Replace, const std::string &action = std::string(),
+                           const ModelAddress &model = ModelAddress());
+    AppOutcome pick(float px, float py, ViewportSite site, const std::string &action = std::string());
     //   点模型行：站到那一份上（选择清空、当前模型换成它），不动编辑数据。
     AppOutcome select_model(std::size_t model, const std::string &action = std::string());
     //   换当前模型的那一处：选择清空，游标那一侧的派生量跟着落到那一份上（不进撤销栈、不写编辑数据）。
@@ -613,9 +610,8 @@ class AppSession {
     AppOutcome collapse_controllers(const ModelAddress &model = ModelAddress(),
                                     const std::string &action = std::string());
     //   丢掉候选姿态：这一帧回到编辑数据那一份，一个键都不写、撤销栈不动。
-    AppOutcome discard_candidate_pose(GizmoGesture &gesture, const std::string &action = std::string());
-    AppOutcome keypose(GizmoGesture &gesture, const std::string &bone_name, int frame,
-                       const std::string &action = std::string());
+    AppOutcome discard_candidate_pose(const std::string &action = std::string());
+    AppOutcome keypose(const std::string &bone_name, int frame, const std::string &action = std::string());
     //   回车落在场景相机上：答案里说的是这一条镜头键（整键六个数、替换还是新增、写它的是哪条算子）。
     AppOutcome finish_the_camera_key(AppOutcome outcome, const GizmoOpResult &result, int frame);
     AppOutcome set_controller_value(const std::string &name, int frame, bool has_position, const Vec3 &position,
@@ -626,8 +622,8 @@ class AppSession {
                              const InterpolationCurve &curve, const ModelAddress &model = ModelAddress(),
                              const std::string &action = std::string());
     AppOutcome select_key(const std::string &row, int frame, const std::string &action = std::string());
-    AppOutcome undo(GizmoGesture &gesture, const std::string &action = std::string());
-    AppOutcome redo(GizmoGesture &gesture, const std::string &action = std::string());
+    AppOutcome undo(const std::string &action = std::string());
+    AppOutcome redo(const std::string &action = std::string());
     AppOutcome set_preview(const std::string &name, const std::string &action = std::string());
     AppOutcome set_render_device(const std::string &name, const std::string &action = std::string());
     AppOutcome reset_physics(const std::string &action = std::string());
@@ -651,7 +647,7 @@ class AppSession {
                               const std::string &action = std::string());
 
     FileDialogResult ask_for_a_path(const FileDialogRequest &request);
-    AppOutcome undo_or_redo(GizmoGesture &gesture, bool undo_direction, const std::string &action);
+    AppOutcome undo_or_redo(bool undo_direction, const std::string &action);
     bool reload_with_profile(const std::string &profile, bool physics, std::string *error);
     //   What a load observed about the document it opened: its format tag, the reference of the model the session
     //   stands on, and the note about the frame the cursor was recorded on. They are that step's answer.
@@ -692,9 +688,8 @@ class AppSession {
     //   认不出、越界时按名拒绝：答案与 last_error 在这里写好，答 false。
     bool the_model_this_call_names(const ModelAddress &address, const char *command, AppOutcome *outcome,
                                    std::size_t *index);
-    AppOutcome select_index(GizmoGesture &gesture, int index, SelectMode mode, const char *command,
-                            const std::string &action, const std::string &extra,
-                            const ModelAddress &model = ModelAddress());
+    AppOutcome select_index(int index, SelectMode mode, const char *command, const std::string &action,
+                            const std::string &extra, const ModelAddress &model = ModelAddress());
     std::string about_text();
     std::string physics_state_text();
     bool view_gesture_ready(AppOutcome *outcome, const std::string &what, ViewportSite site);
@@ -748,7 +743,7 @@ class AppSession {
     mutable std::shared_ptr<AppExportMailbox> export_last_;
     mutable std::vector<std::shared_ptr<AppExportJob>> export_jobs_;
     mutable bool export_hold_taken_ = false;
-    AppOutcome select_row(GizmoGesture &gesture, const std::string &row, SelectMode mode = SelectMode::Replace,
+    AppOutcome select_row(const std::string &row, SelectMode mode = SelectMode::Replace,
                           const std::string &action = std::string());
     AppOutcome step_frame(int frames, const std::string &action = std::string());
 

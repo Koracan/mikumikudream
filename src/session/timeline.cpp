@@ -884,7 +884,7 @@ long long TimelineSession::world_steps() const { return the_world() != nullptr ?
 //   写点（换到这一帧、把这一帧重新发布一遍）共用这一处。
 void TimelineSession::note_the_frame_as_reached(FrameIndex frame, const TimelineFrameIdentity &identity,
                                                 const std::string &pose_sha256, bool physics_advanced) {
-    if (view_.gesture().holds())
+    if (view_.candidate().holds())
         return;
     TimelineFrameState state;
     state.present = true;
@@ -965,7 +965,7 @@ TimelineFrameSample TimelineSession::go_to(FrameIndex frame, WorldStartPoint wor
     //   给的，不是帧号的函数。
     const bool the_export_rule = world_start == WorldStartPoint::StartFrame;
     //   手势覆盖期间这一帧的字节不是帧号的函数（候选姿态只活在这一条手势里）：缓存不许替它作答。
-    const bool cache_in_play = meta_.frame_cache && the_export_rule && !view_.gesture().holds();
+    const bool cache_in_play = meta_.frame_cache && the_export_rule && !view_.candidate().holds();
     if (cache_in_play) {
         const int key = static_cast<int>(frame);
         sample.cache_key_frame = static_cast<FrameIndex>(key);

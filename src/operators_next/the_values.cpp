@@ -209,7 +209,7 @@ std::vector<std::string> the_candidate_bone_names(const session::View &view, con
     std::vector<std::string> names;
     if (standing == nullptr)
         return names;
-    const GestureOverride &candidate = view.gesture();
+    const GestureOverride &candidate = view.candidate();
     const DeformSkeleton &skeleton = standing->skeleton;
     const int standing_identity = view.selection().model_identity;
     for (const GestureOverrideBone &entry : candidate.bones) {
@@ -223,7 +223,7 @@ std::vector<std::string> the_candidate_bone_names(const session::View &view, con
 
 std::vector<std::string> the_candidate_morph_names(const session::View &view) {
     std::vector<std::string> names;
-    const GestureOverride &candidate = view.gesture();
+    const GestureOverride &candidate = view.candidate();
     if (!candidate.belongs_to(view.selection().model_identity))
         return names;
     for (const GestureOverrideMorph &entry : candidate.morphs) {

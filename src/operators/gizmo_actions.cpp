@@ -91,27 +91,26 @@ std::string joined_answer_log(const std::vector<std::string> &lines) {
 
 }
 
-GizmoOpResult GizmoSession::run_op(GizmoGesture &gesture, const GizmoOp &op, int index, ViewportSite site) {
-    renew_the_gesture(gesture);
-    gesture.site = site;
-    GizmoOpResult result = run_op_inner(gesture, op, index);
+GizmoOpResult GizmoSession::run_op(const GizmoOp &op, int index, ViewportSite site) {
+    the_gesture_moves([&](GizmoGesture &gesture) { gesture.site = site; });
+    GizmoOpResult result = run_op_inner(op, index);
     fill_stack_fields(result);
-    fill_ik_fields(gesture, result);
+    fill_ik_fields(result);
     return result;
 }
 
-GizmoOpResult GizmoSession::run_op_inner(GizmoGesture &gesture, const GizmoOp &op, int index) {
+GizmoOpResult GizmoSession::run_op_inner(const GizmoOp &op, int index) {
     if (op.kind == GizmoOp::Kind::Undo || op.kind == GizmoOp::Kind::Redo)
-        return run_undo_op(gesture, op, index);
+        return run_undo_op(op, index);
     if (op.kind == GizmoOp::Kind::Pick) {
-        disarm_drag(gesture);
-        GizmoOpResult result = press(gesture, op.px, op.py, gesture.site);
+        disarm_drag();
+        GizmoOpResult result = press(op.px, op.py, the_gesture().site);
         result.index = index;
         result.kind = "pick";
         return result;
     }
     if (op.kind == GizmoOp::Kind::SelectBone) {
-        GizmoOpResult result = prepare_result(gesture, "select_bone", index);
+        GizmoOpResult result = prepare_result("select_bone", index);
         const std::size_t model = op.model >= 0 ? static_cast<std::size_t>(op.model) : model_index();
         const ModelAsset *named = timeline().asset_of(model);
         if (named == nullptr) {
@@ -140,38 +139,38 @@ GizmoOpResult GizmoSession::run_op_inner(GizmoGesture &gesture, const GizmoOp &o
         return result;
     }
     if (op.kind == GizmoOp::Kind::Cancel) {
-        GizmoOpResult result = cancel_drag(gesture);
+        GizmoOpResult result = cancel_drag();
         result.index = index;
         result.kind = "cancel";
         return result;
     }
     if (op.kind == GizmoOp::Kind::Controllers)
-        return run_controllers_op(gesture, op, index);
+        return run_controllers_op(op, index);
     if (op.kind == GizmoOp::Kind::Scrub)
-        return run_scrub_op(gesture, op, index);
+        return run_scrub_op(op, index);
     if (op.kind == GizmoOp::Kind::Hit)
-        return run_hit_op(gesture, op, index);
+        return run_hit_op(op, index);
     if (op.kind == GizmoOp::Kind::Grab)
-        return run_grab_op(gesture, op, index);
+        return run_grab_op(op, index);
     if (op.kind == GizmoOp::Kind::KeyPose)
-        return run_keypose_op(gesture, op, index);
+        return run_keypose_op(op, index);
     GizmoDragSpec spec;
     spec.handle = op.handle;
     spec.space = op.space;
     spec.constraint = op.constraint;
     spec.snap = op.snap;
-    set_drag_spec(gesture, spec);
-    GizmoOpResult result = press(gesture, op.x0, op.y0, gesture.site);
+    set_drag_spec(spec);
+    GizmoOpResult result = press(op.x0, op.y0, the_gesture().site);
     result.index = index;
     result.kind = "drag";
     if (!result.ok) {
-        disarm_drag(gesture);
+        disarm_drag();
         return result;
     }
-    const GizmoOpResult moved = move(gesture, op.x1, op.y1, gesture.site);
+    const GizmoOpResult moved = move(op.x1, op.y1, the_gesture().site);
     if (!moved.ok) {
-        gesture.dragging = false;
-        disarm_drag(gesture);
+        the_gesture_moves([&](GizmoGesture &gesture) { gesture.dragging = false; });
+        disarm_drag();
         GizmoOpResult failed = result;
         failed.ok = false;
         failed.error = moved.error;
@@ -179,8 +178,8 @@ GizmoOpResult GizmoSession::run_op_inner(GizmoGesture &gesture, const GizmoOp &o
         failed.py2 = op.y1;
         return failed;
     }
-    const GizmoOpResult released = release(gesture, gesture.site);
-    disarm_drag(gesture);
+    const GizmoOpResult released = release(the_gesture().site);
+    disarm_drag();
     GizmoOpResult combined = combine_drag_results(result, released, index);
     combined.px = op.x0;
     combined.py = op.y0;
@@ -189,22 +188,22 @@ GizmoOpResult GizmoSession::run_op_inner(GizmoGesture &gesture, const GizmoOp &o
     return combined;
 }
 
-GizmoOpResult GizmoSession::run_keypose_op(GizmoGesture &gesture, const GizmoOp &op, int index) {
-    GizmoOpResult result = prepare_result(gesture, "keypose", index);
+GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
+    GizmoOpResult result = prepare_result("keypose", index);
     result.frame = op.edit_frame;
     std::string error;
-    if (!evaluate_at(gesture, op.edit_frame, &error)) {
+    if (!evaluate_at(op.edit_frame, &error)) {
         result.error = error;
         return result;
     }
     if (the_camera_is_the_write_target(op.edit_bone))
-        return key_the_camera(gesture, op);
+        return key_the_camera(op);
     if (timeline().models() == 0) {
         result.error = "[FAIL] gizmo: the session has no model instance";
         return result;
     }
     if (selection().bones.empty() && !selection().controller.empty())
-        return key_the_controller(gesture, op, result);
+        return key_the_controller(op, result);
     const GizmoModel model = the_model();
     if (model.asset == nullptr) {
         result.error = model_out_of_range_text();
@@ -264,7 +263,7 @@ GizmoOpResult GizmoSession::run_keypose_op(GizmoGesture &gesture, const GizmoOp 
         }
     }
     //   落笔那一下也结束手上那一条拖拽：候选姿态里装的就是它摆到的那一份数。
-    gesture.dragging = false;
+    the_gesture_moves([&](GizmoGesture &gesture) { gesture.dragging = false; });
 
     result.bone = static_cast<int>(selection().main_bone());
     if (!targets.empty())
@@ -293,13 +292,14 @@ GizmoOpResult GizmoSession::run_keypose_op(GizmoGesture &gesture, const GizmoOp 
     const BonePose *pose = targets.empty() ? nullptr : &evaluated->bones[static_cast<std::size_t>(result.bone)];
     const Bone *selected_bone = targets.empty() ? nullptr : &skeleton.bones[static_cast<std::size_t>(result.bone)];
     //   before 那一头是候选姿态压上去之前的姿态：按下那一刻读的那一份（没有候选时就是这一帧的编辑数据）。
-    if (pose != nullptr && gesture.candidate_seed_bone == result.bone && !gesture.candidate_seed_pose_sha256.empty()) {
-        result.pose_before_sha256 = gesture.candidate_seed_pose_sha256;
-        result.bone_world_before = gesture.candidate_seed_bone_world;
+    if (pose != nullptr && the_gesture().candidate_seed_bone == result.bone &&
+        !the_gesture().candidate_seed_pose_sha256.empty()) {
+        result.pose_before_sha256 = the_gesture().candidate_seed_pose_sha256;
+        result.bone_world_before = the_gesture().candidate_seed_bone_world;
     } else {
         result.pose_before_sha256 = pose_digest_at(op.edit_frame, result.bone, &result.bone_world_before);
     }
-    capture_upload_before(gesture, result);
+    capture_upload_before(result);
 
     //   整条拒绝在写之前：组里夹着一根物理驱动的骨、摆着旋转的 IK 链头、IK 关掉的那一帧，三种情形各自
     //   点名那一根并一条键都不写（绝不半写）。
@@ -317,7 +317,7 @@ GizmoOpResult GizmoSession::run_keypose_op(GizmoGesture &gesture, const GizmoOp 
         if (the_pose_is_physics_driven(bone)) {
             refuse_the_write(result,
                              physics_driven_refusal_text(skeleton, bone, static_cast<FrameIndex>(op.edit_frame)));
-            fill_range_after_edit(gesture, result);
+            fill_range_after_edit(result);
             return result;
         }
         PreparedBone one;
@@ -341,12 +341,12 @@ GizmoOpResult GizmoSession::run_keypose_op(GizmoGesture &gesture, const GizmoOp 
         if (one.subject.is_ik_bone && entry->has_rotation) {
             refuse_takeover(result, rotate_handle_refusal_text(skeleton, one.subject.ik_bone,
                                                                static_cast<FrameIndex>(op.edit_frame)));
-            fill_range_after_edit(gesture, result);
+            fill_range_after_edit(result);
             return result;
         }
         if (one.subject.is_ik_bone && !one.subject.ik_on_at_frame) {
             refuse_takeover(result, one.subject.ik_off_message);
-            fill_range_after_edit(gesture, result);
+            fill_range_after_edit(result);
             return result;
         }
     }
@@ -395,11 +395,11 @@ GizmoOpResult GizmoSession::run_keypose_op(GizmoGesture &gesture, const GizmoOp 
         any_candidate = true;
     }
     result.edit = combined;
-    fill_range_after_edit(gesture, result);
+    fill_range_after_edit(result);
     //   候选姿态交出给编辑数据：回车之后它不再存在（这一帧再算一遍读的就是刚写下的那几个键）。
     if (result.edit.ok && any_candidate) {
         timeline().clear_gesture_override();
-        forget_the_gesture(gesture);
+        forget_the_gesture();
     }
 
     result.ok = result.edit.ok && (result.takeover_attempted ? result.takeover.ok : true);
@@ -413,8 +413,8 @@ GizmoOpResult GizmoSession::run_keypose_op(GizmoGesture &gesture, const GizmoOp 
     return result;
 }
 
-GizmoOpResult GizmoSession::key_the_camera(GizmoGesture &gesture, const GizmoOp &op) {
-    GizmoOpResult result = prepare_result(gesture, "keypose", -1);
+GizmoOpResult GizmoSession::key_the_camera(const GizmoOp &op) {
+    GizmoOpResult result = prepare_result("keypose", -1);
     result.frame = op.edit_frame;
     const CameraParameters framing = timeline().scene_camera_only(static_cast<FrameIndex>(op.edit_frame)).camera;
     CameraKeyRequest request;
@@ -424,11 +424,11 @@ GizmoOpResult GizmoSession::key_the_camera(GizmoGesture &gesture, const GizmoOp 
     request.distance = framing.distance;
     request.fov_degrees = framing.fov_degrees;
     request.perspective = framing.perspective;
-    forget_the_gesture(gesture);
+    forget_the_gesture();
     result.moved_camera = true;
     result.camera = framing;
     result.edit = apply_camera_key_request(the_operator_session(), request);
-    fill_range_after_edit(gesture, result);
+    fill_range_after_edit(result);
     if (result.edit.ok && result.edit.wrote_edit) {
         timeline().clear_gesture_override();
         result.camera_replaced = true;
@@ -440,7 +440,7 @@ GizmoOpResult GizmoSession::key_the_camera(GizmoGesture &gesture, const GizmoOp 
     return result;
 }
 
-GizmoOpResult GizmoSession::key_the_controller(GizmoGesture &gesture, const GizmoOp &op, GizmoOpResult &result) {
+GizmoOpResult GizmoSession::key_the_controller(const GizmoOp &op, GizmoOpResult &result) {
     const std::string name = selection().controller;
     const FrameIndex frame = static_cast<FrameIndex>(op.edit_frame);
     const GizmoModel current = the_model();
@@ -481,11 +481,11 @@ GizmoOpResult GizmoSession::key_the_controller(GizmoGesture &gesture, const Gizm
     result.edit_transform = value;
     result.edit_has_translation = has_translation;
     result.edit_has_rotation = has_rotation;
-    if (!gesture.candidate_seed_pose_sha256.empty())
-        result.pose_before_sha256 = gesture.candidate_seed_pose_sha256;
+    if (!the_gesture().candidate_seed_pose_sha256.empty())
+        result.pose_before_sha256 = the_gesture().candidate_seed_pose_sha256;
     else
         result.pose_before_sha256 = pose_digest_at(op.edit_frame, -1, &result.bone_world_before);
-    capture_upload_before(gesture, result);
+    capture_upload_before(result);
 
     const Quat rotation = has_rotation
                               ? value.rotate
@@ -500,7 +500,6 @@ GizmoOpResult GizmoSession::key_the_controller(GizmoGesture &gesture, const Gizm
         params["rotation"] = quat_plain_text(Vec4{rotation.x, rotation.y, rotation.z, rotation.w});
     const Identity edit_before = timeline().edit_identity();
     WritingContext ctx(the_operator_session());
-    ctx.read.gesture = &gesture;
     ctx.read.active_model = model_index();
     borrow_session_for_operator("set_controller_value", timeline(), ctx);
     OperatorResult answer;
@@ -517,19 +516,18 @@ GizmoOpResult GizmoSession::key_the_controller(GizmoGesture &gesture, const Gizm
     result.edit.wrote_edit = result.edit.ok && timeline().edit_identity() != edit_before;
     result.edit.changed = result.edit.wrote_edit;
     const bool written_ok = result.edit.ok;
-    forget_the_gesture(gesture);
+    forget_the_gesture();
     if (written_ok)
         timeline().clear_gesture_override();
-    fill_range_after_edit(gesture, result);
+    fill_range_after_edit(result);
     result.ok = written_ok;
     if (!result.ok)
         result.error = result.edit.problem;
     return result;
 }
 
-GizmoOpResult GizmoSession::edit_pose_component(GizmoGesture &gesture, const GizmoPoseEditRequest &request, int index) {
-    renew_the_gesture(gesture);
-    GizmoOpResult result = prepare_result(gesture, "panel_edit", index);
+GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &request, int index) {
+    GizmoOpResult result = prepare_result("panel_edit", index);
     result.frame = request.frame;
     const auto fail = [&](const std::string &why) {
         result.ok = false;
@@ -542,7 +540,7 @@ GizmoOpResult GizmoSession::edit_pose_component(GizmoGesture &gesture, const Giz
                     pose_component_names_text(" / ") + ")");
     }
     std::string error;
-    if (!evaluate_at(gesture, request.frame, &error))
+    if (!evaluate_at(request.frame, &error))
         return fail(error);
     const GizmoModel model = the_model();
     if (model.asset == nullptr)
@@ -590,7 +588,7 @@ GizmoOpResult GizmoSession::edit_pose_component(GizmoGesture &gesture, const Giz
     result.transform = key_space;
     result.transform_sha256 = gizmo_transform_sha256(key_space);
     result.pose_before_sha256 = pose_digest_at(request.frame, result.bone, &result.bone_world_before);
-    capture_upload_before(gesture, result);
+    capture_upload_before(result);
 
     EditRequest edit;
     edit.model = model_index();
@@ -607,7 +605,7 @@ GizmoOpResult GizmoSession::edit_pose_component(GizmoGesture &gesture, const Giz
     result.edit_has_rotation = edit.has_rotation;
 
     result.edit = apply_edit_request(the_operator_session(), edit);
-    fill_range_after_edit(gesture, result);
+    fill_range_after_edit(result);
     result.ok = result.edit.ok;
     result.error = result.ok ? std::string() : result.edit.problem;
     return result;

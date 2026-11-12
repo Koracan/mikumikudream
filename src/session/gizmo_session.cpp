@@ -166,10 +166,10 @@ void GizmoSession::adopt(const GizmoSessionRequest &request) {
     timeline().take_the_view(write_the_selection(timeline().view(), the_selection_cleared(selection())));
 }
 
-bool GizmoSession::evaluate_at(GizmoGesture &gesture, int frame, std::string *error) {
+bool GizmoSession::evaluate_at(int frame, std::string *error) {
     //   这一帧算过了没有由驻留的那一份状态自己说（帧、编辑版本与视图的键）：记在手势上的那个帧号答不了
     //   "算的是不是手上这份值"。键换了就在原地把这一帧再算一遍（不推世界、不重放、不挪游标）。
-    if (gesture.evaluated_frame == frame) {
+    if (the_gesture().evaluated_frame == frame) {
         const TimelineSession::SameFrameConditions held = timeline().same_frame_conditions(frame);
         if (held.same_frame && !(held.edit_version_unchanged && held.gesture_unchanged))
             timeline().republish_the_frame(static_cast<FrameIndex>(frame));
@@ -182,37 +182,30 @@ bool GizmoSession::evaluate_at(GizmoGesture &gesture, int frame, std::string *er
             *error = reached.problem;
         return false;
     }
-    gesture.evaluated_frame = frame;
+    the_gesture_moves([&](GizmoGesture &gesture) { gesture.evaluated_frame = frame; });
     return true;
 }
 
-void GizmoSession::forget_the_gesture(GizmoGesture &gesture) const {
-    gesture.dragging = false;
-    gesture.transform = GizmoTransform{};
-    gesture.drag_start = GizmoTransform{};
-    gesture.drag_bones.clear();
-    gesture.drag_main = 0;
-    gesture.drags_a_controller = false;
-    gesture.drags_the_camera = false;
-    gesture.drag_controller = GizmoDragController{};
-    gesture.group.clear();
-    gesture.candidate_seed_bone = -1;
-    gesture.candidate_seed_pose_sha256.clear();
-    gesture.candidate_seed_bone_world.clear();
+void GizmoSession::forget_the_gesture() {
+    the_gesture_moves([&](GizmoGesture &gesture) {
+        gesture.dragging = false;
+        gesture.transform = GizmoTransform{};
+        gesture.drag_start = GizmoTransform{};
+        gesture.drag_bones.clear();
+        gesture.drag_main = 0;
+        gesture.drags_a_controller = false;
+        gesture.drags_the_camera = false;
+        gesture.drag_controller = GizmoDragController{};
+        gesture.group.clear();
+        gesture.candidate_seed_bone = -1;
+        gesture.candidate_seed_pose_sha256.clear();
+        gesture.candidate_seed_bone_world.clear();
+    });
 }
 
-void GizmoSession::renew_the_gesture(GizmoGesture &gesture) const {
-    if (gesture.the_value_sequence == timeline().the_value_sequence())
-        return;
-    const ViewportSite site = gesture.site;
-    gesture = GizmoGesture{};
-    gesture.site = site;
-    gesture.the_value_sequence = timeline().the_value_sequence();
-}
-
-int GizmoSession::the_frame_of(const GizmoGesture &gesture) const {
-    if (gesture.frame >= 0)
-        return gesture.frame;
+int GizmoSession::the_frame_of() const {
+    if (the_gesture().frame >= 0)
+        return the_gesture().frame;
     //   还没落帧的那一条手势站在这一份文档打开时站的那一帧上（工程自己记下的那一格）：游标此刻走到哪
     //   都不带走它，与指针那几个入口落帧之后是同一条规矩。
     const int recorded = timeline().project_frame();
@@ -222,40 +215,37 @@ int GizmoSession::the_frame_of(const GizmoGesture &gesture) const {
     return standing >= 0 ? standing : timeline().meta().start_frame;
 }
 
-void GizmoSession::land_on_the_displayed_frame(GizmoGesture &gesture) {
+void GizmoSession::land_on_the_displayed_frame() {
     if (timeline().display_frame() >= 0)
-        gesture.frame = timeline().display_frame();
+        the_gesture_moves([&](GizmoGesture &gesture) { gesture.frame = timeline().display_frame(); });
 }
 
-bool GizmoSession::ensure_frame(GizmoGesture &gesture, std::string *error) {
+bool GizmoSession::ensure_frame(std::string *error) {
     //   视口那条路没有"打开时定好帧"这回事：这个类不自己持有一个当前帧。这一条手势还没落过帧，就落在
     //   它第一次算的这一帧上；落过之后它自己站在那一帧上，会话的游标再走也不带走它。
-    if (gesture.frame < 0)
-        gesture.frame = the_frame_of(gesture);
-    return evaluate_at(gesture, gesture.frame, error);
+    if (the_gesture().frame < 0)
+        the_gesture_moves([&](GizmoGesture &gesture) { gesture.frame = the_frame_of(); });
+    return evaluate_at(the_gesture().frame, error);
 }
 
-SceneCamera GizmoSession::camera_view(const GizmoGesture &gesture) const {
-    return timeline().camera_at(static_cast<FrameIndex>(the_frame_of(gesture)));
-}
+SceneCamera GizmoSession::camera_view() const { return timeline().camera_at(static_cast<FrameIndex>(the_frame_of())); }
 
-CameraParameters GizmoSession::camera(const GizmoGesture &gesture) const { return camera_view(gesture).camera; }
-std::string GizmoSession::camera_source(const GizmoGesture &gesture) const { return camera_view(gesture).source; }
-bool GizmoSession::camera_from_track(const GizmoGesture &gesture) const { return camera_view(gesture).from_track; }
+CameraParameters GizmoSession::camera() const { return camera_view().camera; }
+std::string GizmoSession::camera_source() const { return camera_view().source; }
+bool GizmoSession::camera_from_track() const { return camera_view().from_track; }
 
-GizmoSession::BonePixelProjection GizmoSession::project_bone_pixel(GizmoGesture &gesture, int bone, ViewportSite site) {
-    renew_the_gesture(gesture);
-    gesture.site = site;
+GizmoSession::BonePixelProjection GizmoSession::project_bone_pixel(int bone, ViewportSite site) {
+    the_gesture_moves([&](GizmoGesture &gesture) { gesture.site = site; });
     BonePixelProjection out;
     out.bone = bone;
     std::string error;
-    if (!ensure_frame(gesture, &error)) {
+    if (!ensure_frame(&error)) {
         out.error = "[FAIL] bone pixel: this frame cannot be evaluated:" + error;
         return out;
     }
-    if (gesture.site.width <= 0 || gesture.site.height <= 0) {
+    if (the_gesture().site.width <= 0 || the_gesture().site.height <= 0) {
         out.error = "[FAIL] bone pixel: the pixels used for picking / projection are " +
-                    std::to_string(gesture.site.width) + "x" + std::to_string(gesture.site.height) +
+                    std::to_string(the_gesture().site.width) + "x" + std::to_string(the_gesture().site.height) +
                     " (both width and height must be > 0) - without pixels there is no projection"
                     " (the only source on the window path is the viewport widget's own width()/height())";
         return out;
@@ -274,14 +264,14 @@ GizmoSession::BonePixelProjection GizmoSession::project_bone_pixel(GizmoGesture 
                     std::to_string(skeleton.bones.size()) + " bones)";
         return out;
     }
-    const SceneCamera view = camera_view(gesture);
-    out.frame = the_frame_of(gesture);
+    const SceneCamera view = camera_view();
+    out.frame = the_frame_of();
     out.bone_name = skeleton.bones[static_cast<std::size_t>(bone)].name;
-    out.width = gesture.site.width;
-    out.height = gesture.site.height;
+    out.width = the_gesture().site.width;
+    out.height = the_gesture().site.height;
     out.camera_source = view.source;
-    out.matrices = camera_view_projection(view.camera, viewport_aspect(gesture));
-    out.camera_matrix_sha256 = scene_camera_matrix_sha256(view.camera, viewport_aspect(gesture));
+    out.matrices = camera_view_projection(view.camera, viewport_aspect());
+    out.camera_matrix_sha256 = scene_camera_matrix_sha256(view.camera, viewport_aspect());
     out.world = world_translation(evaluated->bones[static_cast<std::size_t>(bone)].world);
     if (!project_world_to_pixel(out.matrices.view, out.matrices.projection, out.width, out.height, out.world,
                                 &out.pixel, &error)) {
@@ -298,20 +288,20 @@ GizmoSession::BonePixelProjection GizmoSession::project_bone_pixel(GizmoGesture 
     return out;
 }
 
-bool GizmoSession::pixel_ray(const GizmoGesture &gesture, float px, float py, Ray *out, std::string *error) const {
-    if (gesture.site.width <= 0 || gesture.site.height <= 0) {
+bool GizmoSession::pixel_ray(float px, float py, Ray *out, std::string *error) const {
+    if (the_gesture().site.width <= 0 || the_gesture().site.height <= 0) {
         if (error != nullptr) {
-            *error = "[FAIL] gizmo: the pixels used for picking are " + std::to_string(gesture.site.width) + "x" +
-                     std::to_string(gesture.site.height) +
+            *error = "[FAIL] gizmo: the pixels used for picking are " + std::to_string(the_gesture().site.width) + "x" +
+                     std::to_string(the_gesture().site.height) +
                      " (both width and height must be > 0) - without pixels there is no ray."
                      " the only source on the window path is the VIEWPORT WIDGET'S OWN width()/height(), handed in with"
                      " each gesture (the placeholder that stood here is gone).";
         }
         return false;
     }
-    const float aspect = viewport_aspect(gesture);
-    const CameraParameters camera = camera_view(gesture).camera;
-    if (!viewport_pixel_ray(camera, aspect, gesture.site.width, gesture.site.height, px, py, out, error)) {
+    const float aspect = viewport_aspect();
+    const CameraParameters camera = camera_view().camera;
+    if (!viewport_pixel_ray(camera, aspect, the_gesture().site.width, the_gesture().site.height, px, py, out, error)) {
         if (error != nullptr)
             *error = "[FAIL] gizmo: no ray for pixel (" + float_text(px) + ", " + float_text(py) + "): " + *error;
         return false;
@@ -373,11 +363,11 @@ std::string GizmoSession::pose_digest_at(int frame, int bone, std::string *bone_
     return sample.frames.pose_sha256;
 }
 
-void GizmoSession::fill_range_after_edit(GizmoGesture &gesture, GizmoOpResult &result) {
+void GizmoSession::fill_range_after_edit(GizmoOpResult &result) {
     const auto finish_upload = [&]() {
-        if (!gesture.upload_evidence)
+        if (!the_gesture().upload_evidence)
             return;
-        result.upload_after = upload_evidence(gesture, result.frame, gesture.site.width, gesture.site.height);
+        result.upload_after = upload_evidence(result.frame, the_gesture().site.width, the_gesture().site.height);
         result.upload_changed =
             (result.upload_before.ok && result.upload_after.ok && !result.upload_before.digest.empty() &&
              result.upload_before.digest != result.upload_after.digest);
@@ -393,7 +383,7 @@ void GizmoSession::fill_range_after_edit(GizmoGesture &gesture, GizmoOpResult &r
     //   这一步的键换了：这一帧照着手上的值再算一遍（不推世界、不重放），画面读的就是它。
     result.range_recomputed = true;
     timeline().republish_the_frame(static_cast<FrameIndex>(result.frame));
-    gesture.evaluated_frame = -1;
+    the_gesture_moves([&](GizmoGesture &gesture) { gesture.evaluated_frame = -1; });
     const int frame = result.frame;
     result.pose_after_sha256 = pose_digest_at(frame, result.bone, &result.bone_world_after);
     result.pose_changed = (!result.pose_before_sha256.empty() && !result.pose_after_sha256.empty() &&
@@ -401,13 +391,11 @@ void GizmoSession::fill_range_after_edit(GizmoGesture &gesture, GizmoOpResult &r
     finish_upload();
 }
 
-ViewportScene GizmoSession::assemble_upload_scene(GizmoGesture &gesture, int frame, int width, int height,
-                                                  std::string *error) {
-    renew_the_gesture(gesture);
+ViewportScene GizmoSession::assemble_upload_scene(int frame, int width, int height, std::string *error) {
     ViewportScene scene;
     scene.frame = frame;
     std::string eval_error;
-    if (!evaluate_at(gesture, frame, &eval_error)) {
+    if (!evaluate_at(frame, &eval_error)) {
         scene.error = eval_error;
         if (error != nullptr)
             *error = eval_error;
@@ -425,16 +413,15 @@ ViewportScene GizmoSession::assemble_upload_scene(GizmoGesture &gesture, int fra
     return scene;
 }
 
-GizmoUploadEvidence GizmoSession::upload_evidence(GizmoGesture &gesture, int frame, int width, int height) {
-    renew_the_gesture(gesture);
-    const ViewportScene scene = assemble_upload_scene(gesture, frame, width, height, nullptr);
+GizmoUploadEvidence GizmoSession::upload_evidence(int frame, int width, int height) {
+    const ViewportScene scene = assemble_upload_scene(frame, width, height, nullptr);
     return upload_evidence_of(scene);
 }
 
-void GizmoSession::capture_upload_before(GizmoGesture &gesture, GizmoOpResult &result) {
-    if (!gesture.upload_evidence)
+void GizmoSession::capture_upload_before(GizmoOpResult &result) {
+    if (!the_gesture().upload_evidence)
         return;
-    result.upload_before = upload_evidence(gesture, result.frame, gesture.site.width, gesture.site.height);
+    result.upload_before = upload_evidence(result.frame, the_gesture().site.width, the_gesture().site.height);
 }
 
 //  这一族画不画：选择里至少一根骨能做到它才画。控制器不是骨（它自己不带这两个位，两个手势对它都成立），
@@ -460,32 +447,31 @@ GizmoHandleFamilyReading GizmoSession::the_families_to_draw() const {
     return reading;
 }
 
-GizmoHandleDrawing GizmoSession::drawn_handles(GizmoGesture &gesture, ViewportSite site) {
-    renew_the_gesture(gesture);
-    gesture.site = site;
+GizmoHandleDrawing GizmoSession::drawn_handles(ViewportSite site) {
+    the_gesture_moves([&](GizmoGesture &gesture) { gesture.site = site; });
     GizmoHandleDrawing out;
     out.reading = the_families_to_draw();
     std::string why;
     if (out.reading.translate_drawn) {
-        out.translate = handle_geometry(gesture, GizmoHandleMode::Translate, &why);
+        out.translate = handle_geometry(GizmoHandleMode::Translate, &why);
         out.reading.translate_drawn = out.translate.ok;
     }
     if (out.reading.rotate_drawn) {
-        out.rotate = handle_geometry(gesture, GizmoHandleMode::Rotate, &why);
+        out.rotate = handle_geometry(GizmoHandleMode::Rotate, &why);
         out.reading.rotate_drawn = out.rotate.ok;
     }
     out.reading.families_drawn = (out.reading.translate_drawn ? 1 : 0) + (out.reading.rotate_drawn ? 1 : 0);
     return out;
 }
 
-GizmoOpResult GizmoSession::prepare_result(const GizmoGesture &gesture, const char *kind, int index) const {
+GizmoOpResult GizmoSession::prepare_result(const char *kind, int index) const {
     GizmoOpResult result;
     result.index = index;
     result.kind = kind;
-    result.frame = the_frame_of(gesture);
-    result.handle = gizmo_handle_name(gesture.drag_spec.handle);
-    result.space = gizmo_space_name(gesture.drag_spec.space);
-    result.constraint = gizmo_constraint_name(gesture.drag_spec.constraint);
+    result.frame = the_frame_of();
+    result.handle = gizmo_handle_name(the_gesture().drag_spec.handle);
+    result.space = gizmo_space_name(the_gesture().drag_spec.space);
+    result.constraint = gizmo_constraint_name(the_gesture().drag_spec.constraint);
     return result;
 }
 
