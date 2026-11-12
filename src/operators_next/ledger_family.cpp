@@ -1,4 +1,4 @@
-#include "operators_next/the_ledger_family.h"
+#include "operators_next/ledger_family.h"
 
 #include "core/log_line.h"
 #include "io/json_writer.h"
@@ -21,7 +21,7 @@ constexpr long long kTheLedgerVersion = 4;
 //   The account as the text it is answered with: one row per cell, the same rows read twice (what each cell costs now
 //   and what a cap has dropped of it), plus the cap, the total, and the three counts a byte figure cannot say.
 std::string the_ledger_text(const DerivedStore &store) {
-    const DerivedStore::TheAccount account = store.the_account();
+    const DerivedStore::Account account = store.the_account();
     std::string held;
     std::string dropped;
     for (const DerivedStore::CellAccount &cell : account.cells) {
@@ -38,7 +38,7 @@ std::string the_ledger_text(const DerivedStore &store) {
 
 //   The same account in one sentence: what the store holds, what it settles to, and what a cap has cost it so far.
 std::string the_account_line(const DerivedStore &store) {
-    const DerivedStore::TheAccount account = store.the_account();
+    const DerivedStore::Account account = store.the_account();
     long long dropped = 0;
     std::string names;
     for (const DerivedStore::CellAccount &cell : account.cells) {
