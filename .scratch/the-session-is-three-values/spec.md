@@ -87,6 +87,30 @@ Status: ready-for-agent
 - 影子树的最低门槛是编译：临时目标要编过，且不引用旧树里要死的那些类型（借条、抽象会话、落地点接口）。
 - 每换完一个概念，贴两条读数：旧树一行未动（`git diff` 为空的证据）、临时目标仍编得过。
 
+## 算子的返回类型（照抄 `.dsh/dream.md` 第 34–42 行，不许另发明）
+
+```
+answer_of_the_call(params, const EditData &document, const View &view,
+                   const EditStack &history)
+    -> Answer | AnswerWith<EditData> | AnswerWith<View> | AnswerWith<EditData, View>
+             | AnswerWith<EditStack>           // 只有 push_a_checkpoint
+             | AnswerWith<EditData, EditStack>  // 只有 undo 与 redo
+```
+
+写面等于返回类型：注册处由类型算出可写面，与声明不符就编不过。八种组合里今天用得上六种。
+
+（差异一处，是后来的裁决：派生存储不进形参——它归算子层，实现按层内取用点拿；牵扯输入输出的实现多一个 `State &`。除这两件事，上面那行形状逐字照抄。）
+
+## 后来的裁决取代了梦里的哪几处
+
+| 梦里的说法 | 被什么取代 |
+| --- | --- |
+| 第 20 行"派生存储由宿主唯一持有，口把它当第四形参" | 用户裁决：存储归算子层，**不进形参** |
+| 第 25 行宿主持有存盘点、会话代号、上一句判词、手里那张画面 | 存盘点与工程路径进 `State`；会话代号删（前端比身份）；判词不存（那一步的答案自己带）；画面归界面层 |
+| 第 138 行"判词由口写进宿主那一格" | 同上：判词不存 |
+| 第 148 行"写面第三格（写史）进表" | 仍是目标，但 `--api-json` 的 `writes` 一格照旧；纯不纯**不进表**（用户：暂不暴露） |
+| 第 192 行"派生存储是会话层的一个类型" | 同第一行：搬到算子层 |
+
 ## Out of Scope
 
 - 一段脚本成为一次原子操作（用户明确推迟）。

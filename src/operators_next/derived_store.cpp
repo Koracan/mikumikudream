@@ -6,6 +6,8 @@
 #include "session/model_assets.h"
 #include "session/phase_ledger.h"
 
+#include <array>
+#include <initializer_list>
 #include <utility>
 
 namespace mmdm {
@@ -167,88 +169,15 @@ void DerivedStore::hold_the_end(const Identity &edit_version, FrameIndex end) {
     timeline_end.holds = true;
 }
 
-namespace {
-
-//   The ruler: a container costs its elements, a string costs its own bytes. Nothing here walks a payload it does not
-//   already hold.
-long long the_bytes_of_the_frames(const std::map<FrameIndex, session::TimelineFrameState> &frames) {
-    long long bytes = 0;
-    for (const auto &entry : frames)
-        bytes +=
-            static_cast<long long>(sizeof(entry.second)) + static_cast<long long>(entry.second.identity.preview.size());
-    return bytes;
-}
-
-long long the_bytes_of_the_product_evidence(const std::vector<DerivedStore::ProductEvidenceSlot> &slots) {
-    long long bytes = 0;
-    for (const DerivedStore::ProductEvidenceSlot &slot : slots)
-        bytes += static_cast<long long>(sizeof(slot)) +
-                 static_cast<long long>(slot.evidence.sha256.size() + slot.evidence.problem.size());
-    return bytes;
-}
-
-//   A row costs itself, the three texts it carries and the frames it names; the roots are one text each.
-long long the_bytes_of_the_rows(const DerivedStore::RowModelSlot &slot) {
-    long long bytes = static_cast<long long>(sizeof(slot) + slot.assets.size());
-    for (const std::string &root : slot.rows.roots)
-        bytes += static_cast<long long>(sizeof(std::string) + root.size());
-    for (const session::Row &row : slot.rows.rows)
-        bytes +=
-            static_cast<long long>(sizeof(session::Row) + row.name.size() + row.kind_text.size() + row.parent.size() +
-                                   row.identity.tag.size() + row.key_frames.size() * sizeof(FrameIndex));
-    return bytes;
-}
-
-long long the_bytes_of_the_rig(const DerivedStore::RigSlot &rig) {
-    long long bytes = static_cast<long long>(sizeof(rig)) + static_cast<long long>(rig.profile.size());
-    if (rig.machine == nullptr)
-        return bytes;
-    for (const ModelEvaluation &row : rig.machine->results()) {
-        bytes += static_cast<long long>(sizeof(row)) + static_cast<long long>(row.bones.size() * sizeof(BonePose)) +
-                 static_cast<long long>(row.morph_weights.size() * sizeof(float));
-    }
-    return bytes;
-}
-
-}
-
-long long DerivedStore::held_bytes() const {
-    return static_cast<long long>(sizeof(*this)) + the_bytes_of_the_frames(frames) +
-           the_bytes_of_the_product_evidence(product_evidence) + static_cast<long long>(profile.name.size()) +
-           static_cast<long long>(state.value.pose_sha256.size() + state.value.model_order.size()) +
-           the_bytes_of_the_rows(row_model) + the_bytes_of_the_rig(rig);
-}
-
+//   The order the cells go in is the table's, and the table is in the header beside the cells: this loop knows one thing
+//   only, that a cell answers whether it had something to let go.
 void DerivedStore::settle() {
-    //   The cheapest to rebuild goes first: a resolved profile, a walk to where the timeline ends and a row model (one
-    //   pass over the value and the assets its records name) are one reading's work; then a frame notebook entry and
-    //   the pose table, one evaluation each; then a product, which is an encode of a motion. The state snapshot and the
-    //   parsed assets stay: the first is what a later call asks for, the second has no door of its own to be dropped.
     if (held_bytes() <= budget_bytes)
         return;
-    profile.holds = false;
-    timeline_end.holds = false;
-    if (held_bytes() <= budget_bytes)
-        return;
-    row_model = RowModelSlot{};
-    if (held_bytes() <= budget_bytes)
-        return;
-    while (!frames.empty() && held_bytes() > budget_bytes)
-        frames.erase(frames.begin());
-    if (held_bytes() <= budget_bytes)
-        return;
-    for (ProductEvidenceSlot &slot : product_evidence) {
-        if (held_bytes() <= budget_bytes)
-            break;
-        if (!slot.holds)
-            continue;
-        slot = ProductEvidenceSlot{};
+    for (const ADroppedCell &cell : the_order_a_cap_drops_them()) {
+        while (held_bytes() > budget_bytes && cell.let_one_go(*this))
+            dropped.*(cell.dropped) += 1;
     }
-    if (held_bytes() <= budget_bytes)
-        return;
-    //   The pose table is one evaluation to rebuild and the machine's own account is what a reading answers, so what
-    //   settling drops is the answer and not the machine that gave it.
-    rig.holds = false;
 }
 
 DerivedStore &the_derived_store() {
