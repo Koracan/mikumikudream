@@ -40,3 +40,5 @@
 - [ ] `profiles` 在哪必须在票 10 之前说清：`the_resolved_profile` 的 `profile_origin` 随 exe 所在目录变（`build/` 下是 `exe-relative-profiles`，换目录跑变 `builtin-default`）。切过去之后同一份文档在两台机器上会解析出两份物理档——那正是"同一份内容同一份字节"要防的事。
 - [ ] 新层的注册钩子要有产品注册点（今天 `register_the_state_family()` 只有器械自己调）。
 - [ ] `state` 那张格子表搬进新层时，把旧表的 `load_end` 一格（`src/session/session_state.cpp` 的 `session_state_cells()` 里那一行、`SessionStateCells::load_end`、`AppState::load_end_frame`）与 `src/operators_next/reading_text.cpp` 的 `without_the_load_end_cell` 帮手**一起删**：07a 把那一格从答案里删了，帮手是把旧序列化器打出的那一格剪掉的边界删除，两者同生同死。
+
+- [ ] `render_frame` 是最后一条没搬的产品算子，它要**渲染设备**——设备归前端，所以这一条在搬前端时落地：算子拿设备（界面层给的那一份）、画一帧、把画面交给答案的 `outputs`。搬完这一条，产品 72 条里 71 条在新层上（`status` 已删）。
