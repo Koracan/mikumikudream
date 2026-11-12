@@ -108,6 +108,28 @@ const std::vector<ModelEvaluation> &DerivedStore::the_pose_at(const EditData &ed
 
 const SkeletonEvaluator *DerivedStore::the_rig_machine() const { return rig.machine.get(); }
 
+bool DerivedStore::WorldSlot::hold_the_write_back(const PoseSet &poses, FrameIndex frame) {
+    written_back.clear();
+    settled_frame = -1;
+    for (std::size_t model = 0; model < poses.size(); model++) {
+        const PoseChannel &channel = poses.at(model);
+        for (std::size_t bone = 0; bone < channel.bones.size(); bone++) {
+            if (!channel.bones[bone].physics_driven)
+                continue;
+            written_back.push_back(WrittenBackBone{model, bone, channel.bones[bone]});
+        }
+    }
+    if (written_back.empty())
+        return false;
+    settled_frame = frame;
+    return true;
+}
+
+void DerivedStore::WorldSlot::let_the_write_back_go() {
+    written_back.clear();
+    settled_frame = -1;
+}
+
 bool DerivedStore::the_gesture_step_answers(const Identity &edit_version, const Identity &drag,
                                             FrameIndex frame) const {
     return gesture.holds && gesture.edit_version == edit_version && gesture.drag == drag && gesture.frame == frame;

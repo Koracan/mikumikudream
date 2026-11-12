@@ -186,6 +186,14 @@ struct DerivedStore {
         long long bytes() const;
         bool let_it_go();
     };
+    //   One bone the world's write-back wrote: the model it stands in, the bone, and the row it wrote. The pose it
+    //   settles on and the frame's own pose it was written from are both in that row, which is what lets a pose
+    //   computed again carry the settled one along with it.
+    struct WrittenBackBone {
+        std::size_t model = 0;
+        std::size_t bone = 0;
+        BonePoseSample sample;
+    };
     //   The world: the machine that steps it, the key it was built on, the rule it was walked by, and its own account.
     //   Its key is the physics inputs the document names together with the evaluation projected on the physical bone
     //   set, so "does this world answer this value" is one comparison of two values and never a record of what was
@@ -195,6 +203,11 @@ struct DerivedStore {
         std::unique_ptr<PhysicsStepper> stepper;
         session::WorldKey built_on;
         bool walked_from_the_start_frame = false;
+        //   The frame the write-back settled and the rows it wrote there. A pose this store computes again for that
+        //   frame is folded onto those rows, so a reader of the pose reads the settled one and never the animation one.
+        //   They go with the world: a world built again or thrown away has settled nothing.
+        FrameIndex settled_frame = -1;
+        std::vector<WrittenBackBone> written_back;
         //   The account of the world this cell holds: whether the last read was a hit, and what the reads cost.
         bool hit = false;
         long long snapshot_restores = 0;
@@ -203,6 +216,12 @@ struct DerivedStore {
         double elapsed_ms = 0.0;
 
         long long bytes() const;
+        //   What the write-back just wrote into the channel, taken as this world's answer for that frame: one row per
+        //   bone a rigid body drives. False when it wrote nothing, which is what a frame the world advanced no step on
+        //   leaves behind.
+        bool hold_the_write_back(const PoseSet &poses, FrameIndex frame);
+        //   The rows go with the world: a world built again, thrown away or stepped past that frame has no settled pose.
+        void let_the_write_back_go();
     };
     //   The gesture step: what one pointer position of a held drag computes - the candidate pose that step holds and
     //   every cell the gesture takes from it. Its key is the gesture's own stable inputs (the drag request, the bones it
@@ -479,12 +498,13 @@ inline long long DerivedStore::TimelineEndSlot::bytes() const {
 }
 
 inline long long DerivedStore::WorldSlot::bytes() const {
+    const long long written_back_bytes = static_cast<long long>(written_back.size() * sizeof(WrittenBackBone));
     if (stepper == nullptr)
-        return 0;
+        return written_back_bytes;
     //   The stepper's own byte count is the ring it last measured, so a ring that holds no snapshot costs nothing again:
     //   the count of snapshots is what says whether that measurement still stands.
     const PhysicsSnapshotReadings readings = stepper->snapshot_readings();
-    return readings.count == 0 ? 0 : static_cast<long long>(readings.bytes_retained);
+    return written_back_bytes + (readings.count == 0 ? 0 : static_cast<long long>(readings.bytes_retained));
 }
 
 inline long long DerivedStore::GestureSlot::bytes() const {
