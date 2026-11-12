@@ -26,6 +26,7 @@
 #include "operators_next/values.h"
 #include "operators_next/writing_family.h"
 #include "the_gizmo_probe.h"
+#include "the_graphs_probe.h"
 #include "the_probe.h"
 #include "session/frame_cells.h"
 #include "session/undo.h"
@@ -663,6 +664,7 @@ void probe_the_writes(Probe &probe) {
         store.timeline_end = mmdm::operators::DerivedStore::TimelineEndSlot{};
         store.parsed_graphs.clear();
         store.derived_graphs.clear();
+        store.controller_graph = mmdm::operators::DerivedStore::ControllerGraphSlot{};
         store.row_model = mmdm::operators::DerivedStore::RowModelSlot{};
         store.frames.clear();
         store.product_evidence.clear();
@@ -1581,6 +1583,7 @@ int main() {
     mmdm::operators::register_the_loaders_family();
     mmdm::operators::register_the_scene_family();
     mmdm::operators::register_the_edit_writes_family();
+    register_the_graphs_families();
     mmdm::operators::register_the_frame_family();
     mmdm::operators::register_the_view_writes();
     {
@@ -1615,7 +1618,7 @@ int main() {
         mmdm::operators::add_operator(stand_on_the_model);
     }
     register_the_gizmo_doors();
-    std::array<Probe, 13> probes;
+    std::array<Probe, 14> probes;
     probe_the_state(probes[0]);
     probe_the_rows(probes[1]);
     probe_the_rig(probes[2]);
@@ -1629,6 +1632,7 @@ int main() {
     probe_the_world(probes[10]);
     probe_the_edit_writes(probes[11]);
     probe_the_gizmo(probes[12]);
+    probe_the_graphs(probes[13]);
 
     int steps = 0;
     int failures = 0;
