@@ -1,0 +1,257 @@
+#include "core/edit_data.h"
+#include "core/log_line.h"
+#include "core/merkle.h"
+#include "host_next/session_host.h"
+#include "operators_next/derived_store.h"
+#include "operators_next/operator.h"
+#include "operators_next/registry.h"
+#include "operators_next/the_answer.h"
+#include "operators_next/the_door.h"
+#include "operators_next/the_state.h"
+#include "operators_next/the_state_family.h"
+#include "session/frame_cells.h"
+#include "session/undo.h"
+#include "session/view.h"
+#include "session_next/session.h"
+
+#include <cstddef>
+#include <cstdio>
+#include <string>
+#include <variant>
+
+namespace {
+
+using mmdm::EditData;
+using mmdm::Identity;
+using mmdm::operators::AnswerShape;
+using mmdm::operators::AnswerTheView;
+using mmdm::operators::CallStatus;
+using mmdm::operators::OperatorResult;
+using mmdm::operators::Params;
+using mmdm::session::EditStack;
+using mmdm::session::Session;
+using mmdm::session::View;
+
+int failures = 0;
+int steps = 0;
+
+void check(bool ok, const std::string &what) {
+    std::printf("[%s] %s\n", ok ? " ok " : "FAIL", what.c_str());
+    if (!ok)
+        failures++;
+}
+
+const char *shape_name(AnswerShape shape) {
+    switch (shape) {
+    case AnswerShape::None:
+        return "None";
+    case AnswerShape::Text:
+        return "Text";
+    case AnswerShape::State:
+        return "State";
+    case AnswerShape::RowModel:
+        return "RowModel";
+    case AnswerShape::Switches:
+        return "Switches";
+    case AnswerShape::Handles:
+        return "Handles";
+    case AnswerShape::Timeline:
+        return "Timeline";
+    case AnswerShape::Properties:
+        return "Properties";
+    case AnswerShape::Appearance:
+        return "Appearance";
+    case AnswerShape::Evidence:
+        return "Evidence";
+    case AnswerShape::Digest:
+        return "Digest";
+    case AnswerShape::ExportProgress:
+        return "ExportProgress";
+    }
+    return "Unknown";
+}
+
+const char *yes_no(bool value) { return value ? "yes" : "no"; }
+
+//   The instrument reads the answer's own text instead of keeping a second copy of the cells beside it: the text is
+//   the answer.
+std::string text_cell(const std::string &text, const char *name) {
+    const std::string key = std::string("\"") + name + "\":\"";
+    const std::size_t at = text.find(key);
+    if (at == std::string::npos)
+        return std::string("-");
+    const std::size_t from = at + key.size();
+    const std::size_t to = text.find('"', from);
+    return to == std::string::npos ? std::string("-") : text.substr(from, to - from);
+}
+
+std::string number_cell(const std::string &text, const char *name) {
+    const std::string key = std::string("\"") + name + "\":";
+    const std::size_t at = text.find(key);
+    if (at == std::string::npos)
+        return std::string("-");
+    const std::size_t from = at + key.size();
+    const std::size_t to = text.find_first_of(",}", from);
+    return to == std::string::npos ? std::string("-") : text.substr(from, to - from);
+}
+
+bool truth_cell(const std::string &text, const char *name) {
+    return text.find(std::string("\"") + name + "\":true") != std::string::npos;
+}
+
+int next_step() { return ++steps; }
+
+//   One line per call: the name it was made by, the shape it answered with, how the door judged it, the cells this
+//   run names as that reading's key, and the answer's own text.
+void say_reading(int step, const char *name, CallStatus status, const OperatorResult &answer) {
+    const std::string why = answer.refusal.empty() ? std::string("-") : answer.refusal;
+    std::printf("step=%d reading name=%s shape=%s door=%s ok=%s refused=%s refusal=\"%s\" text=%s\n", step, name,
+                shape_name(answer.reading.shape), mmdm::operators::call_status_text(status, answer.ok).c_str(),
+                yes_no(answer.ok), yes_no(answer.refused), why.c_str(), answer.reading.text.c_str());
+}
+
+OperatorResult ask(mmdm::host::SessionHost &host, const char *name) {
+    OperatorResult answer;
+    const CallStatus status = host.call(name, Params(), answer);
+    say_reading(next_step(), name, status, answer);
+    check(status == CallStatus::Ran, std::string("the door ran '") + name + "'");
+    return answer;
+}
+
+std::string identity_cells(const Session &the_session) {
+    return "view_identity=" + the_session.view().identity().hex() + " edit_identity=" +
+           the_session.edit().identity().hex() + " history_cell=" + the_session.history().history_cell_identity().hex();
+}
+
+//   The temporary operator this run registers: it writes the view's cursor and nothing else, so the face the landing
+//   acts on is the one its own answer type names.
+AnswerTheView the_cursor_moves(const Params &, const EditData &, const View &view, const EditStack &) {
+    AnswerTheView answer;
+    answer.written.view = View(view.cursor() + 1, view.selection(), view.gesture(), view.preview(), view.attached(),
+                               view.editor_camera(), view.panels(), view.display(), view.overlay(), view.playing());
+    answer.log.assign(1, mmdm::log_line(mmdm::LogLevel::Ok,
+                                        "instrument: the cursor moved by one frame; this call wrote the view and"
+                                        " nothing else"));
+    return answer;
+}
+
+void say_store(int step, const char *when) {
+    const mmdm::operators::DerivedStore &store = mmdm::operators::the_derived_store();
+    std::printf("step=%d store when=%s held_bytes=%lld budget_bytes=%lld frames=%zu\n", step, when, store.held_bytes(),
+                store.budget_bytes, store.frames.size());
+}
+
+}
+
+int main() {
+    std::printf("instrument: one session, one host, four readings, one landing and one settle, on the new layers\n");
+
+    const Identity the_known_save_point = [] {
+        Identity identity;
+        identity.bytes.fill(0x12);
+        return identity;
+    }();
+    const std::string the_known_project_path = "instrument/project.mmdm";
+    mmdm::operators::the_state().save_point.identity = the_known_save_point;
+    mmdm::operators::the_state().project_path = the_known_project_path;
+
+    mmdm::operators::register_the_state_family();
+    {
+        std::string names;
+        for (const std::string &one : mmdm::operators::Registry::instance().names())
+            names += (names.empty() ? "" : ",") + one;
+        std::printf("registry names=%s\n", names.c_str());
+        check(mmdm::operators::Registry::instance().find("state") != nullptr, "the registry holds 'state'");
+    }
+
+    mmdm::host::SessionHost host{Session(EditData(), View(), EditStack())};
+    std::printf("session %s models=%zu\n", identity_cells(host.the_session()).c_str(),
+                host.the_session().edit().models());
+    check(host.the_session().edit().models() == 0, "the session this run made holds no model");
+
+    mmdm::operators::Operator write_the_view{"instrument_move_the_cursor",
+                                            mmdm::operators::OperatorVisibility::Internal};
+    write_the_view.set_the_implementation(the_cursor_moves);
+    write_the_view.summary = "the instrument's own write of the view's cursor";
+    check(mmdm::operators::add_operator(write_the_view), "the registry took the temporary view-writing operator");
+    {
+        const mmdm::operators::Operator *registered =
+            mmdm::operators::Registry::instance().find("instrument_move_the_cursor");
+        const bool there = registered != nullptr;
+        check(there, "the temporary operator is in the registry by name");
+        const mmdm::operators::Writes face = there ? registered->declaration.writes : mmdm::operators::Writes{};
+        std::printf("face name=instrument_move_the_cursor document=%s view=%s history=%s\n", yes_no(face.document),
+                    yes_no(face.view), yes_no(face.history));
+        check(face.view && !face.document && !face.history,
+              "the face was read off the answer's own type: it writes the view and nothing else");
+    }
+
+    {
+        mmdm::operators::OperatorDoor::Scope the_script;
+
+        const OperatorResult state = ask(host, "state");
+        const std::string state_text = state.reading.text;
+        const std::string save_point = text_cell(state_text, "save_point");
+        const std::string project_path = text_cell(state_text, "project_path");
+        const bool dirty = truth_cell(state_text, "dirty");
+        std::printf("step=%d state-cells save_point=%s project_path=%s dirty=%s\n", next_step(), save_point.c_str(),
+                    project_path.c_str(), yes_no(dirty));
+        check(save_point == the_known_save_point.hex(), "the state answer carries the save point this run wrote");
+        check(project_path == the_known_project_path, "the state answer carries the project path this run wrote");
+        check(dirty, "the state answer says the value moved since that save point");
+
+        ask(host, "phases");
+
+        const OperatorResult appearance_before = ask(host, "appearance");
+        const std::string view_before = host.the_session().view().identity().hex();
+        const std::string edit_before = host.the_session().edit().identity().hex();
+        const std::string history_before = host.the_session().history().history_cell_identity().hex();
+        const std::string view_key_before = text_cell(appearance_before.reading.text, "view_key");
+        std::printf("step=%d appearance-cells when=before view_key=%s frame=%s\n", next_step(),
+                    view_key_before.c_str(), number_cell(appearance_before.reading.text, "frame").c_str());
+
+        ask(host, "evidence");
+
+        std::printf("step=%d landing when=before %s\n", next_step(), identity_cells(host.the_session()).c_str());
+        const OperatorResult landed = ask(host, "instrument_move_the_cursor");
+        std::printf("step=%d landing when=after %s\n", next_step(), identity_cells(host.the_session()).c_str());
+        check(std::holds_alternative<mmdm::session::Nothing>(landed.written),
+              "the door erased the written face after the landing");
+        check(host.the_session().view().identity().hex() != view_before, "the landing replaced the view cell it wrote");
+        check(host.the_session().edit().identity().hex() == edit_before,
+              "the landing moved the edit data over unwritten");
+        check(host.the_session().history().history_cell_identity().hex() == history_before,
+              "the landing moved the history over unwritten");
+
+        const OperatorResult appearance_after = ask(host, "appearance");
+        const std::string view_key_after = text_cell(appearance_after.reading.text, "view_key");
+        std::printf("step=%d appearance-cells when=after view_key=%s frame=%s\n", next_step(), view_key_after.c_str(),
+                    number_cell(appearance_after.reading.text, "frame").c_str());
+        check(view_key_after == host.the_session().view().picture_key().hex(),
+              "the second appearance reading answers the view the landing wrote");
+        check(view_key_after != view_key_before, "the second appearance reading is not the first one");
+
+        mmdm::operators::DerivedStore &store = mmdm::operators::the_derived_store();
+        store.frames.clear();
+        const long long the_budget = store.held_bytes();
+        store.budget_bytes = the_budget;
+        store.frames[0] = mmdm::session::TimelineFrameState{};
+        store.frames[1] = mmdm::session::TimelineFrameState{};
+        say_store(next_step(), "before");
+        check(store.held_bytes() > store.budget_bytes, "the store holds more than its budget before the scope closes");
+        check(store.frames.size() == 2, "the store's notebook holds the two entries this run noted");
+    }
+
+    say_store(next_step(), "after");
+    {
+        const mmdm::operators::DerivedStore &store = mmdm::operators::the_derived_store();
+        check(store.frames.empty(), "the outermost close dropped the notebook entries");
+        check(store.held_bytes() <= store.budget_bytes, "the outermost close settled the store to its budget");
+    }
+
+    std::printf("instrument done steps=%d failures=%d\n", steps, failures);
+    if (failures == 0)
+        return 0;
+    std::printf("[FAIL] instrument: %d step(s) reported failure\n", failures);
+    return 2;
+}
