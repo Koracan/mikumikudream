@@ -44,7 +44,7 @@ constexpr long long kDefaultDerivedBudgetBytes = 256LL * 1024 * 1024;
 
 //   The cells a cap may drop, and the cells the account names: the droppable ones and the two cells a cap keeps - the
 //   state snapshot a later call asks for, and the world, whose rebuild is the most expensive thing this store holds.
-constexpr std::size_t kDroppableCellCount = 8;
+constexpr std::size_t kDroppableCellCount = 9;
 constexpr std::size_t kDerivedCellCount = kDroppableCellCount + 2;
 
 //   The ruler every cell reports itself with: a container costs its elements at their own size plus the bytes they
@@ -156,6 +156,26 @@ struct DerivedStore {
 
         long long bytes() const;
     };
+    //   The graph a controller build produced: the half the model's skeleton derives together with the constraints the
+    //   plan generated, and the controller tracks that came with them. Its key is the value the plan was read on and
+    //   the model position, because which tracks this model's motion already carries is part of what the build answers.
+    struct ControllerGraphSlot {
+        Identity edit_version;
+        std::size_t model = 0;
+        std::string asset_key;
+        std::string text;
+        std::shared_ptr<const IkConstraintGraph> graph;
+        std::vector<std::string> controllers;
+        std::size_t derived = 0;
+        std::size_t generated = 0;
+        std::size_t chains = 0;
+        bool holds = false;
+        //   How many times this slot built the plan: a hit does not move it.
+        long long builds = 0;
+
+        long long bytes() const;
+        bool let_it_go();
+    };
     //   Where the timeline ends: a walk over the keys of every motion and the camera track, so the edit data the walk
     //   was made on is the whole of its key.
     struct TimelineEndSlot {
@@ -201,6 +221,7 @@ struct DerivedStore {
     WorldSlot world;
     std::vector<ParsedGraphSlot> parsed_graphs;
     std::vector<DerivedGraphSlot> derived_graphs;
+    ControllerGraphSlot controller_graph;
 
     long long the_bytes_of_the_frames() const;
     bool let_a_frame_go();
@@ -240,6 +261,13 @@ struct DerivedStore {
     const DerivedGraphSlot *the_graph_derived_from(const std::string &asset_key) const;
     void note_the_graph_derived_from(const std::string &asset_key, std::string text,
                                      std::shared_ptr<const IkConstraintGraph> graph);
+    //   Whether the controller graph this store holds was built on that value and that model, and the one door that
+    //   puts a freshly built one in.
+    bool the_controller_graph_answers(const Identity &edit_version, std::size_t model) const;
+    void hold_the_controller_graph(const Identity &edit_version, std::size_t model, std::string asset_key,
+                                   std::string text, std::shared_ptr<const IkConstraintGraph> graph,
+                                   std::vector<std::string> controllers, std::size_t derived, std::size_t generated,
+                                   std::size_t chains);
 
     bool the_end_still_answers(const Identity &edit_version) const;
     void hold_the_end(const Identity &edit_version, FrameIndex end);
@@ -252,6 +280,7 @@ struct DerivedStore {
         long long timeline_end = 0;
         long long parsed_graphs = 0;
         long long derived_graphs = 0;
+        long long controller_graph = 0;
         long long row_model = 0;
         long long frames = 0;
         long long product_evidence = 0;
@@ -284,8 +313,9 @@ struct DerivedStore {
     };
     //   The order a cap drops cells in, the cheapest to rebuild first. This table is the only place that order is
     //   written: a name resolves in one lookup, a walk to where the timeline ends is one pass over the value's keys, a
-    //   parsed graph is one parse of a text, a derived graph is one pass over an asset's skeleton, a row model is one
-    //   pass over the value and the files its records name, a frame notebook entry and the pose table are one
+    //   parsed graph is one parse of a text, a derived graph is one pass over an asset's skeleton, a controller graph is
+    //   that pass plus one plan over the same skeleton, a row model is one pass over the value and the files its records
+    //   name, a frame notebook entry and the pose table are one
     //   evaluation each, and a product is an encode of a motion. The pose table goes last because letting it go lets go
     //   of the answer and not of the machine that gave it. Two cells are not in this table at all. The state snapshot is
     //   what a later call asks for. The world is not either: rebuilding it is the most expensive thing this store
@@ -398,6 +428,24 @@ inline long long DerivedStore::DerivedGraphSlot::bytes() const {
     return bytes;
 }
 
+inline long long DerivedStore::ControllerGraphSlot::bytes() const {
+    if (!holds)
+        return 0;
+    long long bytes = static_cast<long long>(sizeof(*this) + asset_key.size() + text.size());
+    for (const std::string &name : controllers)
+        bytes += static_cast<long long>(name.size());
+    if (graph != nullptr)
+        bytes += the_bytes_of_a_graph(*graph);
+    return bytes;
+}
+
+inline bool DerivedStore::ControllerGraphSlot::let_it_go() {
+    if (!holds)
+        return false;
+    *this = ControllerGraphSlot{};
+    return true;
+}
+
 inline long long DerivedStore::TimelineEndSlot::bytes() const {
     return holds ? static_cast<long long>(sizeof(Identity) + sizeof(FrameIndex)) : 0;
 }
@@ -488,6 +536,7 @@ inline DerivedStore::Account DerivedStore::the_account() const {
              CellAccount{"timeline_end", timeline_end.bytes(), dropped.timeline_end},
              CellAccount{"parsed_graphs", the_bytes_of_the_parsed_graphs(), dropped.parsed_graphs},
              CellAccount{"derived_graphs", the_bytes_of_the_derived_graphs(), dropped.derived_graphs},
+             CellAccount{"controller_graph", controller_graph.bytes(), dropped.controller_graph},
              CellAccount{"row_model", row_model.bytes(), dropped.row_model},
              CellAccount{"frames", the_bytes_of_the_frames(), dropped.frames},
              CellAccount{"product_evidence", the_bytes_of_the_product_evidence(), dropped.product_evidence},
@@ -501,6 +550,7 @@ inline const std::array<DerivedStore::ADroppedCell, kDroppableCellCount> &Derive
         {[](DerivedStore &store) { return store.timeline_end.let_it_go(); }, &DroppedCells::timeline_end},
         {[](DerivedStore &store) { return store.let_a_parsed_graph_go(); }, &DroppedCells::parsed_graphs},
         {[](DerivedStore &store) { return store.let_a_derived_graph_go(); }, &DroppedCells::derived_graphs},
+        {[](DerivedStore &store) { return store.controller_graph.let_it_go(); }, &DroppedCells::controller_graph},
         {[](DerivedStore &store) { return store.row_model.let_it_go(); }, &DroppedCells::row_model},
         {[](DerivedStore &store) { return store.let_a_frame_go(); }, &DroppedCells::frames},
         {[](DerivedStore &store) { return store.let_an_evidence_go(); }, &DroppedCells::product_evidence},

@@ -17,7 +17,7 @@ namespace {
 
 //   Which edition of this reading a reader is looking at: the cells it names and what each of them holds. A number that
 //   never moves would leave two runs of the program comparing two different accounts as if they were one.
-constexpr long long kTheLedgerVersion = 5;
+constexpr long long kTheLedgerVersion = 6;
 
 //   The account as the text it is answered with: one row per cell, the same rows read twice (what each cell costs now
 //   and what a cap has dropped of it), plus the cap, the total, and the three counts a byte figure cannot say.
