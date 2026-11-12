@@ -8,7 +8,15 @@
 
 **Blocked by:** 09
 
-**Status:** ready-for-agent
+**Status:** split into 10a / 10b / 10c（2026-11-13：一张票放不下三个概念，且它们各自的判据不同）
+
+拆成三张顺序票：
+
+- `10a-the-values-move-into-the-new-session-layer.md`：值搬进新会话层，临时边消失，两个 exe 字节不变
+- `10b-the-interface-layer-moves.md`：39 条改指新层、`status` 删、`render_frame` 落地
+- `10c-the-command-line-and-the-control-port.md`：命令行与控制端口搬过去、三条承诺在新层上跑绿
+
+本票剩下的部分是这三张的**验收总纲**（下面的勾选清单仍然有效，由 10c 收尾时逐条对）。
 
 - [ ] 39 条的名字、参数与写面在 mmdm_gui.exe 的接口表里逐条不变（重新构建后比对，贴结果；摘要文本允许改）
 - [ ] 界面层与命令行里搜不到会话对象、借条、旧宿主的方法（读数）
