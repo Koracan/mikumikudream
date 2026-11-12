@@ -187,3 +187,12 @@ Answer an_io_operator(const Params &, const EditData &, const View &, const Edit
 - **`state` 是不纯的**，并且要报 `State` 的内容（存盘点、工程路径、脏不脏）。于是 `mmdm.exe` 的条数是 73 − 1（删 `status`）= **72**，不新开算子。
 - 手势进 `View` 的键归属：装配计划**不进 `frame_key`**（它不改变这一帧求值出来的东西），**不进 `identity`**（否则每次鼠标移动重算状态快照），**进 `picture_key`**（视口拖动时确实画它）。
 - 手势原来的 `the_value_sequence` 那格（"这条手势还属于这份值吗"）在手势住进 `View` 之后由结构回答，删掉。
+
+## 命名（用户 2026-11-13 的判据）
+
+`the` 标记"这个东西只有一份"。
+
+- **文件与类型命名那个东西**，不带冠词：`state.h`、`door.h`、`ExportTable`、`StateReading`。
+- **`the_xxx()` 这类函数保留冠词**：它读起来是散文（`the_state()`、`the_end_of_the_timeline(edit)`、`the_path_of(...)`），而且确实答"那一份"。
+- 守卫与旗子按"它做什么"命名，不按句子命名；作用域能嵌套的地方，冠词就是假的。
+- 读数的答案叫 `*Reading`；不是读数的类型不许借这个后缀。
