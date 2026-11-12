@@ -2,13 +2,11 @@
 
 #include "core/edit_data_write.h"
 #include "core/log_line.h"
-#include "core/model_asset.h"
 #include "core/project_value.h"
 #include "core/value_doors.h"
 #include "io/nanoem_support.h"
-#include "io/pmx_reader.h"
 #include "operators_next/answer.h"
-#include "operators_next/derived_store.h"
+#include "operators_next/model_files.h"
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
 #include "operators_next/state.h"
@@ -17,9 +15,7 @@
 #include "session/project_file.h"
 #include "session/the_answer.h"
 
-#include <algorithm>
 #include <cstdint>
-#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -197,28 +193,26 @@ ProjectLoad the_document_a_project_file_holds(const std::string &path) {
     std::vector<std::string> unreadable;
     for (std::size_t index = 0; index < doc.models.size(); index++) {
         const session::ProjectModel &record = doc.models[index];
-        const std::string source = session::project_resolve_reference(path, record.reference);
-        AssetKey key;
-        std::string asset_error;
-        std::shared_ptr<const ModelAsset> asset;
-        if (asset_key_of(source, &key, &asset_error))
-            asset = the_derived_store().assets.asset_for(key, &asset_error, nullptr);
-        if (asset == nullptr) {
+        ModelFileCells cells;
+        cells.path = session::project_resolve_reference(path, record.reference);
+        cells.reference = record.reference;
+        cells.motion_source = record.motion_source.empty()
+                                  ? std::string()
+                                  : session::project_resolve_reference(path, record.motion_source);
+        cells.unknown = record.unknown;
+        cells.transform = record.transform;
+        cells.motion = the_value_of_a_loaded_motion(record.motion);
+        if (record.graph.present)
+            cells.graph = GraphValue(record.graph.bytes, record.graph.source, kTheGraphCameInWithTheProject);
+        const ModelFileRead read = the_model_a_file_holds(cells);
+        if (read.asset == nullptr) {
             unreadable.push_back("scene.models[" + std::to_string(index) + "] reference " +
-                                 session::quote(record.reference) + " (resolved to " + session::quote(source) +
-                                 ") cannot be read:" + asset_error);
+                                 session::quote(record.reference) + " (resolved to " + session::quote(cells.path) +
+                                 ") cannot be read:" + read.problem);
             continue;
         }
-        const std::string motion_source = record.motion_source.empty()
-                                              ? std::string()
-                                              : session::project_resolve_reference(path, record.motion_source);
-        GraphValue graph;
-        if (record.graph.present)
-            graph = GraphValue(record.graph.bytes, record.graph.source, kTheGraphCameInWithTheProject);
         ModelAddWrite add;
-        add.model =
-            ModelValue(record.identity, StaticValue(record.transform), the_value_of_a_loaded_motion(record.motion),
-                       std::move(graph), ModelRecord(asset->key.path, record.reference, motion_source, record.unknown));
+        add.model = read.model;
         add.at = index;
         add.has_an_identity = true;
         add.identity = record.identity;
@@ -249,15 +243,6 @@ ProjectLoad the_document_a_project_file_holds(const std::string &path) {
     return load;
 }
 
-//   A refused call still hands its cell back: a landing has no way to skip a cell an answer wrote, so the value a
-//   refusal carries is the one that stood when the call came in, and the session is the value it was.
-AnswerWith<EditData> the_load_refused(AnswerWith<EditData> answer, const EditData &edit, const std::string &why) {
-    answer.edit() = edit;
-    answer.refuse(why);
-    answer.reading.text = answer.refusal;
-    return answer;
-}
-
 AnswerWith<EditData> the_new_project(const Params &, const EditData &edit, const session::View &,
                                      const session::EditStack &, State &state) {
     AnswerWith<EditData> answer;
@@ -285,7 +270,7 @@ AnswerWith<EditData> the_session_this_call_names(const Params &params, const Edi
     SessionShape shape;
     const std::string problem = the_shape_this_call_names(params, &shape);
     if (!problem.empty())
-        return the_load_refused(std::move(answer), edit, problem);
+        return keep_the_document(std::move(answer), edit, problem);
     const EditData opened = the_empty_session_of(shape);
     state.project_path.clear();
     state.save_point.identity = opened.identity();
@@ -310,14 +295,14 @@ AnswerWith<EditData> the_project_this_call_names(const Params &params, const Edi
     answer.reading.shape = AnswerShape::Text;
     const std::string path = param_text(params, "path");
     if (path.empty())
-        return the_load_refused(std::move(answer), edit,
-                                "open_project: refusing: this call names no path, and a project is read from a file -"
-                                " name one (nothing was read, and the project that is open is kept as it was)");
+        return keep_the_document(std::move(answer), edit,
+                                 "open_project: refusing: this call names no path, and a project is read from a file -"
+                                 " name one (nothing was read, and the project that is open is kept as it was)");
     ProjectLoad load = the_document_a_project_file_holds(path);
     if (!load.problem.empty())
-        return the_load_refused(std::move(answer), edit,
-                                load.problem + " (the project that is open is kept as it was: not one of its cells"
-                                               " was touched)");
+        return keep_the_document(std::move(answer), edit,
+                                 load.problem + " (the project that is open is kept as it was: not one of its cells"
+                                                " was touched)");
     state.project_path = path;
     state.save_point.identity = load.edit.identity();
     answer.edit() = std::move(load.edit);

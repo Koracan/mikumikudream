@@ -87,6 +87,10 @@ template <class... Written> struct AnswerWith : AnswerCommon {
 
 using OperatorResult = AnswerCommon;
 
+//   The answer a call that wrote nothing hands back: a landing has no way to skip a cell an answer wrote, so the only
+//   value a refusal of an edit-data writer can carry is the one that stood when the call came in.
+AnswerWith<EditData> keep_the_document(AnswerWith<EditData> answer, const EditData &edit, const std::string &why);
+
 //   The face an answer type names: read off its own arguments, so a declaration has no second place to be wrong.
 template <class AnswerType> struct writes_of;
 

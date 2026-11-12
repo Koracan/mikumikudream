@@ -21,6 +21,13 @@ void AnswerCommon::refuse(const std::string &why) {
     log.assign(1, log_line(LogLevel::Fail, why));
 }
 
+AnswerWith<EditData> keep_the_document(AnswerWith<EditData> answer, const EditData &edit, const std::string &why) {
+    answer.edit() = edit;
+    answer.refuse(why);
+    answer.reading.text = answer.refusal;
+    return answer;
+}
+
 std::string call_status_text(CallStatus status, bool ok) {
     switch (status) {
     case CallStatus::Ran:
