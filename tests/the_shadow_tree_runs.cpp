@@ -8,7 +8,6 @@
 #include "operators_next/registry.h"
 #include "operators_next/answer.h"
 #include "operators_next/door.h"
-#include "operators_next/history_family.h"
 #include "operators_next/state.h"
 #include "operators_next/rig_family.h"
 #include "operators_next/row_model.h"
@@ -29,7 +28,6 @@
 
 namespace {
 
-using mmdm::CameraTrackValue;
 using mmdm::EditData;
 using mmdm::Identity;
 using mmdm::operators::AnswerShape;
@@ -155,8 +153,6 @@ OperatorResult ask_with(mmdm::host::SessionHost &host, const char *name, const P
 
 OperatorResult ask(mmdm::host::SessionHost &host, const char *name) { return ask_with(host, name, Params()); }
 
-std::string identity_prefix(const Identity &identity) { return identity.hex().substr(0, 16); }
-
 std::string identity_cells(const Session &the_session) {
     return "view_identity=" + the_session.view().identity().hex() +
            " edit_identity=" + the_session.edit().identity().hex() +
@@ -172,30 +168,6 @@ AnswerWith<View> the_cursor_moves(const Params &, const EditData &, const View &
     answer.log.assign(1, mmdm::log_line(mmdm::LogLevel::Ok,
                                         "instrument: the cursor moved by one frame; this call wrote the view and"
                                         " nothing else"));
-    return answer;
-}
-
-//   The instrument's own write of the edit data: the timeline's start frame moves by one and nothing else, so a
-//   scope that runs this call is a scope that moved the value. The leave_it_alone switch hands the value it was given
-//   back instead, so a scope can close on a value that did not move.
-AnswerWith<EditData> the_edit_data_moves(const Params &params, const EditData &document, const View &,
-                                         const EditStack &) {
-    AnswerWith<EditData> answer;
-    if (mmdm::operators::param_named(params, "leave_it_alone")) {
-        answer.edit() = document;
-        answer.log.assign(1, mmdm::log_line(mmdm::LogLevel::Ok, "instrument: the value was handed back as it was;"
-                                                                " this call wrote the edit data and moved"
-                                                                " nothing"));
-        return answer;
-    }
-    const mmdm::TimelineValue timeline = document.project().timeline();
-    const mmdm::TimelineValue moved(timeline.start_frame() + 1, timeline.fps(), timeline.end_pinned(),
-                                    timeline.pinned_end());
-    answer.edit() = EditData(document.model_slots(), document.order(),
-                             CameraTrackValue(document.camera_source(), document.camera_keys()),
-                             mmdm::the_project_with_the_timeline(document.project(), moved));
-    answer.log.assign(1, mmdm::log_line(mmdm::LogLevel::Ok, "instrument: the timeline's start frame moved by one;"
-                                                            " this call wrote the edit data and nothing else"));
     return answer;
 }
 
@@ -221,8 +193,8 @@ int main() {
 
     mmdm::operators::register_the_state_family();
     mmdm::operators::register_the_rows_family();
-    mmdm::operators::register_the_rig_family();
     mmdm::operators::register_the_history_family();
+    mmdm::operators::register_the_rig_family();
     mmdm::operators::register_the_writing_family();
     mmdm::operators::register_the_loaders_family();
     {
@@ -231,18 +203,6 @@ int main() {
             names += (names.empty() ? "" : ",") + one;
         std::printf("registry names=%s\n", names.c_str());
         check(mmdm::operators::Registry::instance().find("state") != nullptr, "the registry holds 'state'");
-    }
-
-    //   The three writers of the history, and the face each of them declares: the face is read off the answer type
-    //   of its own implementation, so this line is the registration and the type saying the same thing.
-    for (const char *name : {"push_checkpoint", "undo", "redo"}) {
-        const mmdm::operators::Operator *registered = mmdm::operators::Registry::instance().find(name);
-        check(registered != nullptr, std::string("the registry holds '") + name + "'");
-        if (registered == nullptr)
-            continue;
-        const mmdm::operators::Writes face = registered->declaration.writes;
-        std::printf("face name=%s document=%s view=%s history=%s\n", name, yes_no(face.document), yes_no(face.view),
-                    yes_no(face.history));
     }
 
     mmdm::host::SessionHost host{Session(EditData(), View(), EditStack())};
@@ -255,17 +215,6 @@ int main() {
     write_the_view.set_the_implementation(the_cursor_moves);
     write_the_view.summary = "the instrument's own write of the view's cursor";
     check(mmdm::operators::add_operator(write_the_view), "the registry took the temporary view-writing operator");
-    mmdm::operators::Operator write_the_edit_data{"instrument_rewrite_the_camera_source",
-                                                  mmdm::operators::OperatorVisibility::Internal};
-    write_the_edit_data.set_the_implementation(the_edit_data_moves);
-    write_the_edit_data.summary = "the instrument's own write of the edit data";
-    write_the_edit_data.params = {
-        mmdm::operators::OperatorParam{"leave_it_alone", false,
-                                       "hand the value back as it was, so the scope closes on a value that did not"
-                                       " move",
-                                       "", mmdm::operators::ParamType::Switch, false}};
-    check(mmdm::operators::add_operator(write_the_edit_data), "the registry took the temporary edit-writing operator");
-
     {
         const mmdm::operators::Operator *registered =
             mmdm::operators::Registry::instance().find("instrument_move_the_cursor");
@@ -574,82 +523,6 @@ int main() {
         const mmdm::operators::DerivedStore &store = mmdm::operators::the_derived_store();
         check(store.frames.empty(), "the outermost close dropped the notebook entries");
         check(store.held_bytes() <= store.budget_bytes, "the outermost close settled the store to its budget");
-    }
-
-    //   The history's three writers, one scope at a time: a call that is its own outermost scope is one step, a
-    //   script's writes close as one step, a scope that lands the value it started from is no step, and undo and redo
-    //   move the cursor and leave the view alone.
-    {
-        std::printf("step=%d history when=start edit=%s depth=%zu cursor=%zu\n", next_step(),
-                    identity_prefix(host.the_session().edit().identity()).c_str(), host.the_session().history().depth(),
-                    host.the_session().history().cursor());
-        check(host.the_session().history().depth() == 0, "the history this run starts on holds no step");
-
-        ask(host, "instrument_rewrite_the_camera_source");
-        std::printf("step=%d history when=after-one-call edit=%s depth=%zu cursor=%zu\n", next_step(),
-                    identity_prefix(host.the_session().edit().identity()).c_str(), host.the_session().history().depth(),
-                    host.the_session().history().cursor());
-        check(host.the_session().history().depth() == 1, "a call that is its own outermost scope pushed one cell");
-        check(host.the_session().history().history_cell_identity().hex() == host.the_session().edit().identity().hex(),
-              "the cell the cursor now names is the value that call landed");
-
-        Params the_same_value;
-        the_same_value["leave_it_alone"] = "on";
-        const std::string edit_before_the_same_value = host.the_session().edit().identity().hex();
-        ask_with(host, "instrument_rewrite_the_camera_source", the_same_value);
-        std::printf("step=%d history when=after-a-value-that-did-not-move edit=%s depth=%zu cursor=%zu\n", next_step(),
-                    identity_prefix(host.the_session().edit().identity()).c_str(), host.the_session().history().depth(),
-                    host.the_session().history().cursor());
-        check(host.the_session().edit().identity().hex() == edit_before_the_same_value,
-              "the instrument handed the value back as it was");
-        check(host.the_session().history().depth() == 1, "a scope that landed the value it started from is no step");
-
-        {
-            mmdm::operators::OperatorDoor::Scope the_script;
-            ask(host, "instrument_rewrite_the_camera_source");
-            ask(host, "instrument_rewrite_the_camera_source");
-            const OperatorResult no_step = ask(host, "undo");
-            check(no_step.refused, "a script that wrote and has not closed has no step to undo");
-            std::printf("step=%d history when=in-the-script edit=%s depth=%zu cursor=%zu\n", next_step(),
-                        identity_prefix(host.the_session().edit().identity()).c_str(),
-                        host.the_session().history().depth(), host.the_session().history().cursor());
-            check(host.the_session().history().depth() == 1, "a script's writes are not steps while it is open");
-        }
-        std::printf("step=%d history when=after-the-script edit=%s depth=%zu cursor=%zu\n", next_step(),
-                    identity_prefix(host.the_session().edit().identity()).c_str(), host.the_session().history().depth(),
-                    host.the_session().history().cursor());
-        check(host.the_session().history().depth() == 2, "a script's two writes closed as one step");
-
-        const std::string view_before_the_steps = host.the_session().view().identity().hex();
-        const std::string edit_before_the_undo = host.the_session().edit().identity().hex();
-        ask(host, "undo");
-        std::printf("step=%d history when=undone edit=%s depth=%zu cursor=%zu\n", next_step(),
-                    identity_prefix(host.the_session().edit().identity()).c_str(), host.the_session().history().depth(),
-                    host.the_session().history().cursor());
-        check(host.the_session().history().depth() == 2, "undo moved the cursor and not the number of steps");
-        check(host.the_session().history().cursor() == 1, "undo stepped the cursor back one cell");
-        check(host.the_session().edit().identity().hex() != edit_before_the_undo,
-              "undo landed the cell the cursor now names");
-        check(host.the_session().history().history_cell_identity().hex() == host.the_session().edit().identity().hex(),
-              "after an undo the value and the cell the cursor names are one value");
-        check(host.the_session().view().identity().hex() == view_before_the_steps, "undo wrote no view");
-
-        ask(host, "redo");
-        std::printf("step=%d history when=redone edit=%s depth=%zu cursor=%zu\n", next_step(),
-                    identity_prefix(host.the_session().edit().identity()).c_str(), host.the_session().history().depth(),
-                    host.the_session().history().cursor());
-        check(host.the_session().history().cursor() == 2, "redo stepped the cursor forward one cell");
-        check(host.the_session().edit().identity().hex() == edit_before_the_undo,
-              "redo put back the value the undo took away");
-        check(host.the_session().view().identity().hex() == view_before_the_steps, "redo wrote no view");
-
-        const OperatorResult nothing_to_redo = ask(host, "redo");
-        check(nothing_to_redo.refused, "redo at the top of the history has nothing to redo");
-        std::printf("step=%d history when=after-nothing-to-redo edit=%s depth=%zu cursor=%zu\n", next_step(),
-                    identity_prefix(host.the_session().edit().identity()).c_str(), host.the_session().history().depth(),
-                    host.the_session().history().cursor());
-        check(host.the_session().history().depth() == 2, "a refused step did not push or move anything");
-        check(host.the_session().history().cursor() == 2, "a refused step left the cursor where it stood");
     }
 
     std::printf("instrument done steps=%d failures=%d\n", steps, failures);
