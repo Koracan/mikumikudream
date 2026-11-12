@@ -1,0 +1,44 @@
+#pragma once
+
+#include "core/edit_data.h"
+#include "core/model_asset.h"
+#include "session/session_state.h"
+#include "session/view.h"
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+namespace mmdm {
+namespace operators {
+
+//   The arithmetic the three values carry and the readouts read the same way: where the timeline ends, which frame
+//   the session stands on, which model is current, and the names a selection or a candidate holds.
+FrameIndex the_timeline_end(const EditData &edit);
+int the_display_frame(const EditData &edit, const session::View &view);
+std::size_t the_index_of_the_model(const EditData &edit, int identity);
+std::string the_model_identity_cell(const EditData &edit, std::size_t index);
+std::string the_model_reference(const EditData &edit, std::size_t index);
+std::vector<std::string> the_model_order(const EditData &edit);
+//   The model the selection stands on: the identity in the view, resolved against this value's own order.
+session::CurrentModel the_current_model(const EditData &edit, const session::View &view);
+
+//   The names a selection holds. The asset is the one the standing model's record names; a session that stands on no
+//   model holds no selection, and a bone index the skeleton does not carry is not a name.
+//   Which model a call names: written the way the readings write it down (#3), or nothing for the model the selection
+//   stands on. A position is not an identity, so nothing here reads one as another.
+bool the_model_a_call_names(const EditData &edit, const session::View &view, bool written, const std::string &text,
+                            std::size_t *index, std::string *refusal);
+//   The answer's cell for "which model this is": the position, the identity and the name, all of one model.
+std::string the_model_cell(const EditData &edit, const ModelAsset *asset, std::size_t index);
+
+std::string the_main_bone_name(const session::View &view, const ModelAsset *standing);
+std::vector<std::string> the_selected_bone_names(const session::View &view, const ModelAsset *standing);
+std::vector<int> the_selected_morph_indices(const session::View &view, const ModelAsset *standing);
+std::vector<std::string> the_morph_names_of(const std::vector<int> &indices, const ModelAsset *standing);
+//   The candidate a gesture is holding: it belongs to one model, so another model's candidate is not this model's.
+std::vector<std::string> the_candidate_bone_names(const session::View &view, const ModelAsset *standing);
+std::vector<std::string> the_candidate_morph_names(const session::View &view);
+
+}
+}
