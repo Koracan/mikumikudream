@@ -12,6 +12,7 @@
 #include "session/row_model.h"
 #include "session/view.h"
 
+#include <array>
 #include <cstddef>
 #include <map>
 #include <memory>
@@ -39,8 +40,38 @@ struct TheStateStamp {
 //   account.
 constexpr long long kDefaultDerivedBudgetBytes = 256LL * 1024 * 1024;
 
+//   The cells a cap may drop, and the cells the account names: the droppable ones and the state snapshot a cap keeps.
+constexpr std::size_t kDroppableCellCount = 8;
+constexpr std::size_t kDerivedCellCount = kDroppableCellCount + 1;
+
+//   The ruler every cell reports itself with: a container costs its elements at their own size plus the bytes they
+//   point at, a lone cell costs what it carries, and a cell that holds nothing costs nothing. The struct a lone cell is
+//   declared with is not in the account: those bytes are the shape of the thing that keeps the store, not its cost.
+inline long long the_bytes_of_the_texts(const std::vector<std::string> &texts) {
+    long long bytes = static_cast<long long>(texts.size() * sizeof(std::string));
+    for (const std::string &text : texts)
+        bytes += static_cast<long long>(text.size());
+    return bytes;
+}
+
+//   A constraint graph: the model it names, and per constraint the texts it spells and the links it carries.
+inline long long the_bytes_of_a_graph(const IkConstraintGraph &graph) {
+    long long bytes = static_cast<long long>(graph.model_name.size());
+    bytes += static_cast<long long>(graph.constraints.size() * sizeof(IkConstraint));
+    for (const IkConstraint &constraint : graph.constraints) {
+        bytes += static_cast<long long>(constraint.name.size() + constraint.end_name.size() +
+                                        constraint.goal_bone_name.size() + constraint.goal_controller.size() +
+                                        constraint.pole_controller.size());
+        bytes += static_cast<long long>(constraint.links.size() * sizeof(IkConstraintLink));
+        for (const IkConstraintLink &link : constraint.links)
+            bytes += static_cast<long long>(link.bone_name.size());
+    }
+    return bytes;
+}
+
 //   The derived store: what is computed from the three values and is not one of them, one copy, held by this layer.
-//   Every slot names the cells it was computed from, so a slot that still answers is one comparison.
+//   Every slot names the cells it was computed from, so a slot that still answers is one comparison. Every slot also
+//   reports the bytes it holds and, when a cap may drop it, the one door that lets it go.
 struct DerivedStore {
     //   The state: the answer, the stamp it was computed from, and how many times this slot computed it.
     struct StateSnapshot {
@@ -48,6 +79,8 @@ struct DerivedStore {
         TheStateStamp stamp;
         bool holds = false;
         long long changes = 0;
+
+        long long bytes() const;
     };
     //   A model's product evidence: the product is a function of that model's motion and its asset, so the value it
     //   was encoded from is its whole key.
@@ -55,6 +88,9 @@ struct DerivedStore {
         Identity edit_version;
         session::EditProductEvidence evidence;
         bool holds = false;
+
+        long long bytes() const;
+        bool let_it_go();
     };
     //   The row model: the panel's rows, and the two cells they were spelled from. The value's identity carries every
     //   edit the rows are spelled from; the assets cell carries the files those rows' names came out of. A row model
@@ -66,12 +102,18 @@ struct DerivedStore {
         bool holds = false;
         //   How many times this slot spelled the rows: a hit does not move it.
         long long builds = 0;
+
+        long long bytes() const;
+        bool let_it_go();
     };
     //   The physics profile the document's own name resolves to.
     struct ProfileSlot {
         std::string name;
         PhysicsProfile profile;
         bool holds = false;
+
+        long long bytes() const;
+        bool let_it_go();
     };
     //   The rig: the pose of one frame and the machine that computes it. Its key is the value, the view's frame key
     //   and the frame, so "does the resident pose answer this frame" is one comparison and never a second counter.
@@ -86,6 +128,11 @@ struct DerivedStore {
         int substeps = 1;
         std::unique_ptr<SkeletonEvaluator> machine;
         PoseSet poses;
+
+        long long bytes() const;
+        //   Letting this answer go is not letting the machine go: the machine is the bones' own, and the next read hands
+        //   it the same buffers a cap cannot take away.
+        bool let_it_go();
     };
     //   A constraint graph parsed from a text: its key is that text's own identity, so one text is parsed once
     //   however many readers ask for it.
@@ -93,6 +140,8 @@ struct DerivedStore {
         Identity identity;
         IkConstraintGraph graph;
         bool holds = false;
+
+        long long bytes() const;
     };
     //   The half a model's own skeleton derives, with the text it serializes to: its key is the asset's file
     //   identity, never a pointer into a cache a later session could refill.
@@ -101,6 +150,8 @@ struct DerivedStore {
         std::string text;
         std::shared_ptr<const IkConstraintGraph> graph;
         bool holds = false;
+
+        long long bytes() const;
     };
     //   Where the timeline ends: a walk over the keys of every motion and the camera track, so the edit data the walk
     //   was made on is the whole of its key.
@@ -108,6 +159,9 @@ struct DerivedStore {
         Identity edit_version;
         FrameIndex end = 0;
         bool holds = false;
+
+        long long bytes() const;
+        bool let_it_go();
     };
 
     //   The assets this value's records name. The cache's own key is the file on disk, not a value's identity.
@@ -125,6 +179,15 @@ struct DerivedStore {
     RigSlot rig;
     std::vector<ParsedGraphSlot> parsed_graphs;
     std::vector<DerivedGraphSlot> derived_graphs;
+
+    long long the_bytes_of_the_frames() const;
+    bool let_a_frame_go();
+    long long the_bytes_of_the_product_evidence() const;
+    bool let_an_evidence_go();
+    long long the_bytes_of_the_parsed_graphs() const;
+    bool let_a_parsed_graph_go();
+    long long the_bytes_of_the_derived_graphs() const;
+    bool let_a_derived_graph_go();
 
     bool the_state_still_answers(const TheStateStamp &now) const;
     void hold_the_state(const TheStateStamp &now, session::AppState snapshot);
@@ -160,16 +223,258 @@ struct DerivedStore {
     void hold_the_end(const Identity &edit_version, FrameIndex end);
     FrameIndex the_held_end() const { return timeline_end.end; }
 
-    //   The bytes this store holds, measured with one ruler: a container costs its elements, a string its own bytes.
-    //   The parsed assets are the asset cache's own account (session::asset_bytes), not this one's.
-    long long held_bytes() const;
-    //   Settle the store to its budget: while it holds more than budget_bytes, drop whole cells, the cheapest to
-    //   rebuild first. The state snapshot and the parsed assets stay: the first is what a later call asks for, the
-    //   second has no door of its own to be dropped through.
+    //   What a cap has dropped so far, one counter per cell: the price a settle charged, which no answer of the three
+    //   values can say.
+    struct DroppedCells {
+        long long profile = 0;
+        long long timeline_end = 0;
+        long long parsed_graphs = 0;
+        long long derived_graphs = 0;
+        long long row_model = 0;
+        long long frames = 0;
+        long long product_evidence = 0;
+        long long rig = 0;
+    };
+    //   One row of the account: the name a reader sees, the bytes the cell holds right now, and how many times a cap
+    //   dropped it.
+    struct CellAccount {
+        const char *name;
+        long long bytes;
+        long long dropped;
+    };
+    //   The store's own account: one row per cell in the order a cap drops them, and the sum of the rows. Parsing this
+    //   fills nothing and drops nothing.
+    struct TheAccount {
+        std::array<CellAccount, kDerivedCellCount> cells;
+        long long total() const;
+    };
+    TheAccount the_account() const;
+    //   The bytes the cells hold: the account's own sum, so a cell is counted in one place only.
+    long long held_bytes() const { return the_account().total(); }
+
+    //   One cell a cap may drop: the one door that lets a unit of it go, and the counter a drop is counted on. A slot
+    //   that holds one answer answers true once and false after that; a notebook lets one entry go per call. So the
+    //   ladder a settle used to be is a loop over one table.
+    struct ADroppedCell {
+        bool (*let_one_go)(DerivedStore &);
+        long long DroppedCells::*dropped;
+    };
+    //   The order a cap drops cells in, the cheapest to rebuild first. This table is the only place that order is
+    //   written: a name resolves in one lookup, a walk to where the timeline ends is one pass over the value's keys, a
+    //   parsed graph is one parse of a text, a derived graph is one pass over an asset's skeleton, a row model is one
+    //   pass over the value and the files its records name, a frame notebook entry and the pose table are one
+    //   evaluation each, and a product is an encode of a motion. The pose table goes last because letting it go lets go
+    //   of the answer and not of the machine that gave it. The state snapshot and the parsed assets are not in this
+    //   table: the first is what a later call asks for, the second has no door of its own to be dropped through.
+    static const std::array<ADroppedCell, kDroppableCellCount> &the_order_a_cap_drops_them();
+
+    //   Settle the store to its budget: while it holds more than budget_bytes, walk that table and let cells go.
     void settle();
 
     long long budget_bytes = kDefaultDerivedBudgetBytes;
+    DroppedCells dropped;
 };
+
+inline long long DerivedStore::StateSnapshot::bytes() const {
+    if (!holds)
+        return 0;
+    long long bytes = 0;
+    for (const std::string *text : {&value.model_path, &value.motion_path, &value.model_name, &value.model_identity,
+                                    &value.model_reference, &value.edit_identity, &value.history_cell_identity,
+                                    &value.selected_bone_name, &value.selected_morph, &value.selected_controller,
+                                    &value.project_path, &value.profile, &value.profile_origin, &value.pose_sha256,
+                                    &value.preview, &value.render_device})
+        bytes += static_cast<long long>(text->size());
+    bytes += the_bytes_of_the_texts(value.model_order) + the_bytes_of_the_texts(value.selected_bones) +
+             the_bytes_of_the_texts(value.selected_morphs) + the_bytes_of_the_texts(value.gesture_bones) +
+             the_bytes_of_the_texts(value.gesture_morphs);
+    bytes += static_cast<long long>((value.selected_bone_indices.size() + value.selected_morph_indices.size()) *
+                                    sizeof(int));
+    return bytes;
+}
+
+inline long long DerivedStore::ProductEvidenceSlot::bytes() const {
+    if (!holds)
+        return 0;
+    return static_cast<long long>(sizeof(*this) + evidence.sha256.size() + evidence.problem.size());
+}
+
+inline bool DerivedStore::ProductEvidenceSlot::let_it_go() {
+    if (!holds)
+        return false;
+    *this = ProductEvidenceSlot{};
+    return true;
+}
+
+inline long long DerivedStore::RowModelSlot::bytes() const {
+    if (!holds)
+        return 0;
+    long long bytes = static_cast<long long>(assets.size()) + the_bytes_of_the_texts(rows.roots);
+    for (const session::Row &row : rows.rows)
+        bytes += static_cast<long long>(sizeof(session::Row) + row.name.size() + row.kind_text.size() +
+                                        row.parent.size() + row.identity.tag.size() +
+                                        row.key_frames.size() * sizeof(FrameIndex));
+    return bytes;
+}
+
+inline bool DerivedStore::RowModelSlot::let_it_go() {
+    if (!holds)
+        return false;
+    *this = RowModelSlot{};
+    return true;
+}
+
+inline long long DerivedStore::ProfileSlot::bytes() const {
+    if (!holds)
+        return 0;
+    return static_cast<long long>(name.size() + profile.schema.size() + profile.name.size() + profile.version.size() +
+                                  profile.source_path.size() + profile.allowed_substeps.size() * sizeof(int));
+}
+
+inline bool DerivedStore::ProfileSlot::let_it_go() {
+    if (!holds)
+        return false;
+    *this = ProfileSlot{};
+    return true;
+}
+
+inline long long DerivedStore::RigSlot::bytes() const {
+    long long bytes = static_cast<long long>(profile.size());
+    if (machine != nullptr) {
+        for (const ModelEvaluation &row : machine->results())
+            bytes += static_cast<long long>(sizeof(row) + row.bones.size() * sizeof(BonePose) +
+                                            row.morph_weights.size() * sizeof(float) +
+                                            (row.skinned_positions.size() + row.skinned_normals.size()) * sizeof(Vec3));
+    }
+    for (std::size_t model = 0; model < poses.size(); model++) {
+        const PoseChannel &channel = poses.at(model);
+        bytes += static_cast<long long>(sizeof(PoseChannel) + channel.bones.size() * sizeof(BonePoseSample));
+    }
+    return bytes;
+}
+
+inline bool DerivedStore::RigSlot::let_it_go() {
+    if (!holds)
+        return false;
+    holds = false;
+    return true;
+}
+
+inline long long DerivedStore::ParsedGraphSlot::bytes() const {
+    return holds ? static_cast<long long>(sizeof(*this)) + the_bytes_of_a_graph(graph) : 0;
+}
+
+inline long long DerivedStore::DerivedGraphSlot::bytes() const {
+    if (!holds)
+        return 0;
+    long long bytes = static_cast<long long>(sizeof(*this) + asset_key.size() + text.size());
+    if (graph != nullptr)
+        bytes += the_bytes_of_a_graph(*graph);
+    return bytes;
+}
+
+inline long long DerivedStore::TimelineEndSlot::bytes() const {
+    return holds ? static_cast<long long>(sizeof(Identity) + sizeof(FrameIndex)) : 0;
+}
+
+inline bool DerivedStore::TimelineEndSlot::let_it_go() {
+    if (!holds)
+        return false;
+    *this = TimelineEndSlot{};
+    return true;
+}
+
+inline long long DerivedStore::the_bytes_of_the_frames() const {
+    long long bytes = 0;
+    for (const auto &entry : frames)
+        bytes += static_cast<long long>(sizeof(entry.second)) +
+                 static_cast<long long>(entry.second.identity.preview.size() + entry.second.pose_sha256.size());
+    return bytes;
+}
+
+inline bool DerivedStore::let_a_frame_go() {
+    if (frames.empty())
+        return false;
+    frames.erase(frames.begin());
+    return true;
+}
+
+inline long long DerivedStore::the_bytes_of_the_product_evidence() const {
+    long long bytes = 0;
+    for (const ProductEvidenceSlot &slot : product_evidence)
+        bytes += slot.bytes();
+    return bytes;
+}
+
+inline bool DerivedStore::let_an_evidence_go() {
+    for (ProductEvidenceSlot &slot : product_evidence) {
+        if (slot.let_it_go())
+            return true;
+    }
+    return false;
+}
+
+inline long long DerivedStore::the_bytes_of_the_parsed_graphs() const {
+    long long bytes = 0;
+    for (const ParsedGraphSlot &slot : parsed_graphs)
+        bytes += slot.bytes();
+    return bytes;
+}
+
+inline bool DerivedStore::let_a_parsed_graph_go() {
+    if (parsed_graphs.empty())
+        return false;
+    parsed_graphs.erase(parsed_graphs.begin());
+    return true;
+}
+
+inline long long DerivedStore::the_bytes_of_the_derived_graphs() const {
+    long long bytes = 0;
+    for (const DerivedGraphSlot &slot : derived_graphs)
+        bytes += slot.bytes();
+    return bytes;
+}
+
+inline bool DerivedStore::let_a_derived_graph_go() {
+    if (derived_graphs.empty())
+        return false;
+    derived_graphs.erase(derived_graphs.begin());
+    return true;
+}
+
+inline long long DerivedStore::TheAccount::total() const {
+    long long bytes = 0;
+    for (const CellAccount &cell : cells)
+        bytes += cell.bytes;
+    return bytes;
+}
+
+inline DerivedStore::TheAccount DerivedStore::the_account() const {
+    return {{CellAccount{"profile", profile.bytes(), dropped.profile},
+             CellAccount{"timeline_end", timeline_end.bytes(), dropped.timeline_end},
+             CellAccount{"parsed_graphs", the_bytes_of_the_parsed_graphs(), dropped.parsed_graphs},
+             CellAccount{"derived_graphs", the_bytes_of_the_derived_graphs(), dropped.derived_graphs},
+             CellAccount{"row_model", row_model.bytes(), dropped.row_model},
+             CellAccount{"frames", the_bytes_of_the_frames(), dropped.frames},
+             CellAccount{"product_evidence", the_bytes_of_the_product_evidence(), dropped.product_evidence},
+             CellAccount{"rig", rig.bytes(), dropped.rig},
+             CellAccount{"state", state.bytes(), 0}}};
+}
+
+inline const std::array<DerivedStore::ADroppedCell, kDroppableCellCount> &
+DerivedStore::the_order_a_cap_drops_them() {
+    static const std::array<ADroppedCell, kDroppableCellCount> table = {{
+        {[](DerivedStore &store) { return store.profile.let_it_go(); }, &DroppedCells::profile},
+        {[](DerivedStore &store) { return store.timeline_end.let_it_go(); }, &DroppedCells::timeline_end},
+        {[](DerivedStore &store) { return store.let_a_parsed_graph_go(); }, &DroppedCells::parsed_graphs},
+        {[](DerivedStore &store) { return store.let_a_derived_graph_go(); }, &DroppedCells::derived_graphs},
+        {[](DerivedStore &store) { return store.row_model.let_it_go(); }, &DroppedCells::row_model},
+        {[](DerivedStore &store) { return store.let_a_frame_go(); }, &DroppedCells::frames},
+        {[](DerivedStore &store) { return store.let_an_evidence_go(); }, &DroppedCells::product_evidence},
+        {[](DerivedStore &store) { return store.rig.let_it_go(); }, &DroppedCells::rig},
+    }};
+    return table;
+}
 
 //   The one instance: the store lives in this layer, one per process, and an implementation takes it here instead of
 //   carrying it as a parameter.
