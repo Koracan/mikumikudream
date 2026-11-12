@@ -74,6 +74,8 @@ struct TheExportProgress {
 //   front end's, so the answer is where the name goes and this layer keeps no copy of it.
 struct TheRenderDevice {
     std::string device;
+};
+
 //   What the two digest readings answer: one scope of this session's bytes reduced to the 64 hex digits of its
 //   sha256, and the frame the answer is about.
 struct TheDigest {
