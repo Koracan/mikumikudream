@@ -1,7 +1,8 @@
 #pragma once
 
-#include "operators_next/operator.h"
 #include "operators_next/answer.h"
+#include "operators_next/door.h"
+#include "operators_next/operator.h"
 #include "session_next/session.h"
 
 #include <string>
@@ -9,9 +10,40 @@
 namespace mmdm {
 namespace host {
 
+class SessionHost;
+
+//   The checkpoint an outermost scope closes with. The host owns this listener and registers it when the host is
+//   made, because the three values are the host's and the call that lands the checkpoint is the host's own call; a
+//   listener that held no session would have to fetch one from the environment, and there is nowhere to fetch it
+//   from.
+//
+//   The door reports the end of an outermost scope twice - a call that is its own scope says so in its own
+//   broadcast, a script says so when it closes - and both reports land in one push. A scope asks for the checkpoint
+//   only when some call in it declared writing the edit data: no other face can have moved the value. A one-call
+//   scope pushes on its broadcast, before the listeners registered after this one hear it, so they look at a session
+//   the checkpoint has already landed on.
+//
+//   Recursion stops in the door's depth and not in a flag here: while a listener hears a close the scope is still
+//   open, so the checkpoint's own call runs one level deeper and its close is told to nobody.
+class CheckpointOnClose final : public operators::OperatorCallListener {
+  public:
+    explicit CheckpointOnClose(SessionHost &the_host);
+    ~CheckpointOnClose() override;
+    CheckpointOnClose(const CheckpointOnClose &) = delete;
+    CheckpointOnClose &operator=(const CheckpointOnClose &) = delete;
+
+    void note_the_call(const operators::OperatorCallEvent &the_call) override;
+    void note_the_scope_closed(const operators::OperatorScopeReport &the_scope) override;
+
+  private:
+    void push(const std::string &label);
+
+    SessionHost &the_host_;
+};
+
 //   The host: the three values this run stands on, and the one call an interface or a script makes. It holds no
 //   accounting cells and no store: what an operator may read or write beyond the values belongs to the layer that
-//   answers for it.
+//   answers for it. Its one listener is the checkpoint: a step is a scope, and the scope closes here.
 class SessionHost {
   public:
     explicit SessionHost(session::Session the_session);
@@ -28,6 +60,7 @@ class SessionHost {
 
   private:
     session::Session the_session_;
+    CheckpointOnClose the_checkpoint_;
 };
 
 }
