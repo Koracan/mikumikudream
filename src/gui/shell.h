@@ -304,7 +304,7 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     std::string the_status_cells_text(const session::AppState &state) const;
     //  帮助那一份载荷挂在状态行末尾的那一段（没有就是空的）：两个写手共用它，否则后写的那个会把它抹掉。
     std::string the_help_status_suffix(const session::AppOutcome &outcome) const;
-    void write_the_session_status_line(const session::AppState &state, const OperatorAnswer &status_answer);
+    void write_the_session_status_line(const session::AppState &state);
     //  标题栏那颗星读的是会话那一格"未存盘"；标题只在它变了的时候重设一次。
     QString the_window_title(const session::AppState &state) const;
     void the_title_follows_the_save_point(const session::AppState &state);
@@ -355,6 +355,9 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     QDockWidget *dock_properties_ = nullptr;
     QStatusBar *status_ = nullptr;
     std::string status_help_suffix_;
+    //  口说给这一扇窗口听的最后一句：那一条答案自己带着它的 status 与 message，状态行读这一份。
+    std::string the_last_answer_status_;
+    std::string the_last_answer_message_;
     QToolButton *status_language_ = nullptr;
     QLabel *status_port_ = nullptr;
     QString window_title_;

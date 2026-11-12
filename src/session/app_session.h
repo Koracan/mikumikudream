@@ -317,12 +317,6 @@ struct AppProperties {
     AppCameraFraming camera;
 };
 
-//   会话带在身上的最后一句：判词那一格与它的正文（状态行读这两格，读的是会话自己那一份）。
-struct AppStatus {
-    std::string status;
-    std::string message;
-};
-
 struct AppOutcome {
     bool ok = false;
     //   What the load step arrived at when it judged that an untouched motion re-encodes to the bytes it came from.
@@ -515,8 +509,6 @@ class AppSession {
     bool overlay() const { return timeline_session().view().overlay(); }
     //  层永远有一份时间线会话，所以这里交出去的是引用："有没有项目"不再是一个可以问的问题。
     TimelineSession &timeline_session() const { return the_project_->timeline(); }
-    //   宿主那一格"上一句判词"（读数：状态行与三条"内层调用落下了没有"都读它）。
-    const AppVerdict &the_last_verdict() const { return the_verdict_; }
     GizmoSession &gizmo() { return the_project_->gizmo(); }
     const GizmoSession &gizmo() const { return the_project_->gizmo(); }
     //   选中的那个键住在视图里（行身份与帧）：算子可读写、不进撤销栈、不进工程文件，随视图换掉。

@@ -29,7 +29,7 @@ namespace {
 bool a_catch_up_reading(const std::string &name) {
     return name == kStateReadingName || name == kRowModelReadingName || name == kTimelineReadingName ||
            name == kExportProgressReadingName || name == kHandlesReadingName || name == kPropertiesReadingName ||
-           name == kStatusReadingName || name == kDisplaySwitchesOperatorName || name == kPanelSwitchesOperatorName ||
+           name == kDisplaySwitchesOperatorName || name == kPanelSwitchesOperatorName ||
            name == kPlaybackOperatorName || name == kRefreshWidgetsOperatorName;
 }
 
@@ -63,6 +63,11 @@ bool MainWindow::the_export_job_is_running() const {
 }
 
 void MainWindow::note_the_call(const mmdm::OperatorCallEvent &the_call) {
+    //  这一次调用自己留下的那一句（status 与 message 随答案走）：状态行读的就是它，不再回去问一条读数。
+    if (the_call.answer.record != nullptr) {
+        the_last_answer_status_ = the_call.answer.record->status;
+        the_last_answer_message_ = the_call.answer.record->message;
+    }
     //  这一次调用写过某一份输入（声明那一格说的）：控件还没读过它。数着，读控件的那几条才有话可说。
     const bool it_wrote_an_input = the_call.status == mmdm::CallStatus::Ran && !the_call.writes.empty();
     if (it_wrote_an_input)
@@ -133,10 +138,9 @@ void MainWindow::refresh_the_widgets() {
     }
     the_handles_answer_ = the_reading_answer(host_, kHandlesReadingName, kTheWindowSurface);
     the_properties_answer_ = the_reading_answer(host_, kPropertiesReadingName, kTheWindowSurface);
-    const OperatorAnswer status_answer = the_reading_answer(host_, kStatusReadingName, kTheWindowSurface);
     const bool the_time_view_is_this_windows = attach_the_time_view(*state, *rows, *timeline);
     the_title_follows_the_save_point(*state);
-    write_the_session_status_line(*state, status_answer);
+    write_the_session_status_line(*state);
     sync_menu_states(*state, *display, *panels);
     apply_view_flags(*panels);
     const bool the_export_job_runs = write_the_progress_cell();

@@ -25,14 +25,13 @@ class MainWindow;
 OperatorAnswer the_reading_answer(mmdm::SessionHost &host, const std::string &name, const std::string &surface);
 
 //  窗口那一侧按名字读的那几条（声明在算子层那张表里，这里只是把同一串名字拿给它）：
-//  state / row_model / timeline / export_progress / handles / properties / status 与那三格开关。
+//  state / row_model / timeline / export_progress / handles / properties 与那三格开关。
 extern const char *const kStateReadingName;
 extern const char *const kRowModelReadingName;
 extern const char *const kTimelineReadingName;
 extern const char *const kExportProgressReadingName;
 extern const char *const kHandlesReadingName;
 extern const char *const kPropertiesReadingName;
-extern const char *const kStatusReadingName;
 extern const char *const kDisplaySwitchesOperatorName;
 extern const char *const kPanelSwitchesOperatorName;
 extern const char *const kPlaybackOperatorName;

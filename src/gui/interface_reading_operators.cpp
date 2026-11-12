@@ -45,7 +45,6 @@ const char *const kTimelineReadingName = "timeline";
 const char *const kExportProgressReadingName = "export_progress";
 const char *const kHandlesReadingName = "handles";
 const char *const kPropertiesReadingName = "properties";
-const char *const kStatusReadingName = "status";
 
 const char *const kPixelOfOperatorName = "pixel_of";
 const char *const kCameraGizmoOperatorName = "camera_gizmo";

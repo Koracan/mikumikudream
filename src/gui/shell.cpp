@@ -1084,16 +1084,14 @@ std::string MainWindow::the_help_status_suffix(const session::AppOutcome &outcom
            one_line(outcome.help_payload);
 }
 
-void MainWindow::write_the_session_status_line(const session::AppState &state, const OperatorAnswer &status_answer) {
-    if (status_ == nullptr || status_answer.status() == nullptr)
+void MainWindow::write_the_session_status_line(const session::AppState &state) {
+    if (status_ == nullptr)
         return;
     //  这一格的两句话：这一条判词落了没有 — 落了失败的就是"failed: 那句话"，否则说的是"会话现在是什么样"
-    //  （只挑那五格，末尾挂着帮助那一份载荷）。两句话都取会话携带的证据那一条读数，不从这一条调用的答案拿。
-    const session::AppStatus &carried = *status_answer.status();
-    //  还没有任何一条判词（这一扇窗口刚起来）时说的是"会话现在是什么样"，与失败无关。
-    const bool it_failed = carried.status == "refused" || carried.status == "cancelled";
-    const std::string text =
-        it_failed ? "failed: " + carried.message : "session:" + the_status_cells_text(state) + status_help_suffix_;
+    //  （只挑那五格，末尾挂着帮助那一份载荷）。两句都取这一扇窗口自己收到的最后一条答案，不另问一处。
+    const bool it_failed = the_last_answer_status_ == "refused" || the_last_answer_status_ == "cancelled";
+    const std::string text = it_failed ? "failed: " + the_last_answer_message_
+                                       : "session:" + the_status_cells_text(state) + status_help_suffix_;
     status_->showMessage(QString::fromUtf8(text.c_str()));
 }
 
