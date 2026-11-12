@@ -114,7 +114,7 @@ class SessionHost {
 | 7 | 产品 | `build/mmdm.exe` sha256 `be81056c6a837980a39248557be85489098baa5350c50cacdd22cd05b9fbb7e1`、`build/mmdm_gui.exe` `d5751368f6165a211b33beec6592cf0467853681d9cbc7e78100ba7e465a82c6`，与基线同一条 |
 | 8 | 条数 | `./build/mmdm.exe --api-json` 仍是 73 条，不是 72：产品这一轮还不链接新层（旧树一行不动），`status` 的删除只落在新树里。新树注册的是四条（`state`/`phases`/`appearance`/`evidence`），72 要等票 10 把注册接上新层、票 11 删旧段之后才在 `mmdm.exe` 上看得见。这是与裁决字面的一处差异，记在这里。 |
 | 9 | 借条/落地点/待删头/next | 三个新层里零匹配（`WritingContext`、`ReadingContext`、`LandTheEdit`、`__TO_REMOVE`、`SessionLender`；`git grep -nw next`；`TODO`/`FIXME`） |
-| 10 | `mise run test --tier fast --no-build -j 8` | `passed 134, failed 0, errored 0, skipped 0`，exit 0，`stale=no`；结果文件 `build/test-results/20261112T142134Z-fast-j8.txt`；红模块名：无 |
+| 10 | `mise run test --tier fast --no-build -j 8` | `passed 134, failed 0, errored 0, skipped 0`，exit 0，`stale=no`；结果文件 `build/test-results/20261112T142627Z-fast-j8.txt`（HEAD 上跑的，`dirty=no`；前一趟 `20261112T142450Z-fast-j8.txt` 同一条 exe、同一组读数）；红模块名：无 |
 
 ## 九、下一票从这里接
 
