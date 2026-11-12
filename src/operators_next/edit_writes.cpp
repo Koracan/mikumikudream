@@ -116,7 +116,9 @@ AnswerWith<EditData> an_answer(EditData landing, const std::string &text) {
     answer.reading.shape = AnswerShape::Text;
     answer.reading.text = text;
     answer.log.assign(1, log_line(LogLevel::Ok, text));
-    answer.edit() = std::move(landing);
+    //   A key can move where the keys end, and the end is a cell of the value, not a consequence a save re-derives: every
+    //   write of this family lands through the one settle, so the value a save writes is the value this call answered.
+    answer.edit() = the_value_with_its_ends_settled(landing);
     return answer;
 }
 

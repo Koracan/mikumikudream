@@ -108,6 +108,31 @@ const std::vector<ModelEvaluation> &DerivedStore::the_pose_at(const EditData &ed
 
 const SkeletonEvaluator *DerivedStore::the_rig_machine() const { return rig.machine.get(); }
 
+bool DerivedStore::the_gesture_step_answers(const Identity &edit_version, const Identity &drag,
+                                            FrameIndex frame) const {
+    return gesture.holds && gesture.edit_version == edit_version && gesture.drag == drag && gesture.frame == frame;
+}
+
+const session::GizmoGesture *DerivedStore::the_held_gesture_step() const {
+    return gesture.holds ? &gesture.step : nullptr;
+}
+
+void DerivedStore::hold_the_gesture_step(const Identity &edit_version, const Identity &drag, FrameIndex frame,
+                                         session::GizmoGesture step) {
+    gesture.edit_version = edit_version;
+    gesture.drag = drag;
+    gesture.frame = frame;
+    gesture.step = std::move(step);
+    gesture.holds = true;
+    gesture.hit = false;
+    gesture.builds += 1;
+}
+
+void DerivedStore::note_the_gesture_step_hit() {
+    gesture.hit = true;
+    gesture.hits += 1;
+}
+
 const IkConstraintGraph *DerivedStore::the_graph_parsed_for(const Identity &identity) const {
     for (const ParsedGraphSlot &slot : parsed_graphs) {
         if (slot.holds && slot.identity == identity)
@@ -157,6 +182,27 @@ void DerivedStore::note_the_graph_derived_from(const std::string &asset_key, std
     fresh.graph = std::move(graph);
     fresh.holds = true;
     derived_graphs.push_back(std::move(fresh));
+}
+
+bool DerivedStore::the_controller_graph_answers(const Identity &edit_version, std::size_t model) const {
+    return controller_graph.holds && controller_graph.edit_version == edit_version && controller_graph.model == model;
+}
+
+void DerivedStore::hold_the_controller_graph(const Identity &edit_version, std::size_t model, std::string asset_key,
+                                             std::string text, std::shared_ptr<const IkConstraintGraph> graph,
+                                             std::vector<std::string> controllers, std::size_t derived,
+                                             std::size_t generated, std::size_t chains) {
+    controller_graph.edit_version = edit_version;
+    controller_graph.model = model;
+    controller_graph.asset_key = std::move(asset_key);
+    controller_graph.text = std::move(text);
+    controller_graph.graph = std::move(graph);
+    controller_graph.controllers = std::move(controllers);
+    controller_graph.derived = derived;
+    controller_graph.generated = generated;
+    controller_graph.chains = chains;
+    controller_graph.holds = true;
+    controller_graph.builds += 1;
 }
 
 bool DerivedStore::the_end_still_answers(const Identity &edit_version) const {

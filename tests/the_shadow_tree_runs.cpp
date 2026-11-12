@@ -25,6 +25,9 @@
 #include "operators_next/view_writes.h"
 #include "operators_next/values.h"
 #include "operators_next/writing_family.h"
+#include "the_gizmo_probe.h"
+#include "the_graphs_probe.h"
+#include "the_probe.h"
 #include "session/frame_cells.h"
 #include "session/undo.h"
 #include "session/view.h"
@@ -53,145 +56,6 @@ using mmdm::operators::Params;
 using mmdm::session::EditStack;
 using mmdm::session::Session;
 using mmdm::session::View;
-
-const char *shape_name(AnswerShape shape) {
-    switch (shape) {
-    case AnswerShape::None:
-        return "None";
-    case AnswerShape::Text:
-        return "Text";
-    case AnswerShape::State:
-        return "State";
-    case AnswerShape::RowModel:
-        return "RowModel";
-    case AnswerShape::Switches:
-        return "Switches";
-    case AnswerShape::Handles:
-        return "Handles";
-    case AnswerShape::Timeline:
-        return "Timeline";
-    case AnswerShape::Properties:
-        return "Properties";
-    case AnswerShape::Appearance:
-        return "Appearance";
-    case AnswerShape::Evidence:
-        return "Evidence";
-    case AnswerShape::Digest:
-        return "Digest";
-    case AnswerShape::ExportProgress:
-        return "ExportProgress";
-    case AnswerShape::RenderDevice:
-        return "RenderDevice";
-    }
-    return "Unknown";
-}
-
-const char *yes_no(bool value) { return value ? "yes" : "no"; }
-
-//   The parts every probe shares: its own step and failure counters, the calls it makes on the host it made, and the
-//   cells it reads out of an answer's own text. One probe owns one family's readings, so a family's steps move no other
-//   family's counts and no part of the instrument is shared mutable state.
-class Probe {
-  public:
-    //   The line a probe opens with: the session it made, and the two checks that say this session starts empty. The
-    //   cells are printed rather than only checked, because the readings below name identities this line is the origin
-    //   of.
-    void say_a_new_host(const char *family, const Session &the_session) {
-        std::printf("probe=%s host=new %s models=%zu depth=%zu cursor=%zu\n", family,
-                    identity_cells(the_session).c_str(), the_session.edit().models(), the_session.history().depth(),
-                    the_session.history().cursor());
-        check(the_session.edit().models() == 0, std::string("the host '") + family + "' made holds no model");
-        check(the_session.history().depth() == 0, std::string("the host '") + family + "' made holds no step");
-    }
-
-    void say_done(const char *family) const {
-        std::printf("probe=%s done steps=%d failures=%d\n", family, steps_, failures_);
-    }
-
-    void check(bool ok, const std::string &what) {
-        std::printf("[%s] %s\n", ok ? " ok " : "FAIL", what.c_str());
-        if (!ok)
-            failures_++;
-    }
-
-    int steps() const { return steps_; }
-    int failures() const { return failures_; }
-
-    int next_step() { return ++steps_; }
-
-    void say_store(const char *when) {
-        const mmdm::operators::DerivedStore &store = mmdm::operators::the_derived_store();
-        std::printf("step=%d store when=%s held_bytes=%lld budget_bytes=%lld frames=%zu\n", next_step(), when,
-                    store.held_bytes(), store.budget_bytes, store.frames.size());
-    }
-
-    OperatorResult ask(mmdm::host::SessionHost &host, const char *name) { return ask_with(host, name, Params()); }
-
-    OperatorResult ask_with(mmdm::host::SessionHost &host, const char *name, const Params &params) {
-        OperatorResult answer;
-        const CallStatus status = host.call(name, params, answer);
-        say_reading(next_step(), name, status, answer);
-        check(status == CallStatus::Ran, std::string("the door ran '") + name + "'");
-        return answer;
-    }
-
-    //   The instrument reads the answer's own text instead of keeping a second copy of the cells beside it: the text
-    //   is the answer.
-    std::string text_cell(const std::string &text, const char *name) const {
-        const std::string key = std::string("\"") + name + "\":\"";
-        const std::size_t at = text.find(key);
-        if (at == std::string::npos)
-            return std::string("-");
-        const std::size_t from = at + key.size();
-        const std::size_t to = text.find('"', from);
-        return to == std::string::npos ? std::string("-") : text.substr(from, to - from);
-    }
-
-    std::string number_cell(const std::string &text, const char *name) const {
-        const std::string key = std::string("\"") + name + "\":";
-        const std::size_t at = text.find(key);
-        if (at == std::string::npos)
-            return std::string("-");
-        const std::size_t from = at + key.size();
-        const std::size_t to = text.find_first_of(",}", from);
-        return to == std::string::npos ? std::string("-") : text.substr(from, to - from);
-    }
-
-    std::string array_cell(const std::string &text, const char *name) const {
-        const std::string key = std::string("\"") + name + "\":[";
-        const std::size_t at = text.find(key);
-        if (at == std::string::npos)
-            return std::string("-");
-        const std::size_t from = at + key.size() - 1;
-        const std::size_t to = text.find(']', from);
-        return to == std::string::npos ? std::string("-") : text.substr(from, to - from + 1);
-    }
-
-    bool truth_cell(const std::string &text, const char *name) const {
-        return text.find(std::string("\"") + name + "\":true") != std::string::npos;
-    }
-
-    std::string identity_prefix(const Identity &identity) const { return identity.hex().substr(0, 16); }
-
-    std::string identity_cells(const Session &the_session) const {
-        return "view_identity=" + the_session.view().identity().hex() +
-               " edit_identity=" + the_session.edit().identity().hex() +
-               " history_cell=" + the_session.history().history_cell_identity().hex();
-    }
-
-  private:
-    //   One line per call: the name it was made by, the shape it answered with, how the door judged it, the cells this
-    //   run names as that reading's key, and the answer's own text.
-    void say_reading(int step, const char *name, CallStatus status, const OperatorResult &answer) const {
-        const std::string why = answer.refusal.empty() ? std::string("-") : answer.refusal;
-        std::printf("step=%d reading name=%s shape=%s door=%s ok=%s refused=%s refusal=\"%s\" text=%s\n", step, name,
-                    shape_name(answer.reading.shape), mmdm::operators::call_status_text(status, answer.ok).c_str(),
-                    yes_no(answer.ok), yes_no(answer.refused), why.c_str(), answer.reading.text.c_str());
-    }
-
-    int steps_ = 0;
-    int failures_ = 0;
-};
 
 //   The temporary operator this run registers: it writes the view's cursor and nothing else, so the face the landing
 //   acts on is the one its own answer type names. The new view comes from the view's own write door and not from a
@@ -800,6 +664,7 @@ void probe_the_writes(Probe &probe) {
         store.timeline_end = mmdm::operators::DerivedStore::TimelineEndSlot{};
         store.parsed_graphs.clear();
         store.derived_graphs.clear();
+        store.controller_graph = mmdm::operators::DerivedStore::ControllerGraphSlot{};
         store.row_model = mmdm::operators::DerivedStore::RowModelSlot{};
         store.frames.clear();
         store.product_evidence.clear();
@@ -1813,6 +1678,21 @@ void probe_the_motion_loaders(Probe &probe) {
                     "the motion travels through a project file and comes back as the same edit data");
         probe.check(the_landed_model != nullptr && the_landed_model->motion().bone_keyframe_count() == bone_keys,
                     "the bone keys the file brought are the keys the loaded project carries");
+        //   The three numbers that say where the document ends are one fact, and a load writes them the way a save does:
+        //   the frame a pin stands on is the end the document stands on, and an unpinned document's two end records are
+        //   the same number. A load that wrote the start frame into that cell would move this value's identity against
+        //   the very same value saved out of the session - a spelling, not a document.
+        const mmdm::TimelineValue &came_back_timeline = came_back.project().timeline();
+        const bool ends_are_one_fact = !came_back_timeline.end_pinned() &&
+                                       came_back_timeline.pinned_end() == came_back.project().end_record() &&
+                                       came_back.project().end_record() == came_back.project().end_live();
+        std::printf("step=%d motion-loaders when=loaded-ends pinned=%s pinned_end=%d end_record=%d end_live=%d"
+                    " start=%d\n",
+                    probe.next_step(), yes_no(came_back_timeline.end_pinned()),
+                    static_cast<int>(came_back_timeline.pinned_end()), came_back.project().end_record(),
+                    came_back.project().end_live(), static_cast<int>(came_back_timeline.start_frame()));
+        probe.check(ends_are_one_fact,
+                    "the load wrote the document's three end numbers from the keys, the way a save writes them");
 
         //   The camera half: the keys land on the scene, the model keeps its own motion, and the scene's track goes
         //   from empty to the frames the file covers.
@@ -1893,6 +1773,7 @@ int main() {
     mmdm::operators::register_the_loaders_family();
     mmdm::operators::register_the_scene_family();
     mmdm::operators::register_the_edit_writes_family();
+    register_the_graphs_families();
     mmdm::operators::register_the_frame_family();
     mmdm::operators::register_the_view_writes();
     {
@@ -1926,8 +1807,8 @@ int main() {
         stand_on_the_model.summary = "the instrument's own write of the view: the selection stands on the first model";
         mmdm::operators::add_operator(stand_on_the_model);
     }
-
-    std::array<Probe, 13> probes;
+    register_the_gizmo_doors();
+    std::array<Probe, 15> probes;
     probe_the_state(probes[0]);
     probe_the_rows(probes[1]);
     probe_the_rig(probes[2]);
@@ -1940,7 +1821,9 @@ int main() {
     probe_the_view_writes(probes[9]);
     probe_the_world(probes[10]);
     probe_the_edit_writes(probes[11]);
-    probe_the_motion_loaders(probes[12]);
+    probe_the_gizmo(probes[12]);
+    probe_the_graphs(probes[13]);
+    probe_the_motion_loaders(probes[14]);
 
     int steps = 0;
     int failures = 0;

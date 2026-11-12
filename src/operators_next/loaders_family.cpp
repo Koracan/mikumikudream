@@ -128,35 +128,13 @@ std::string the_shape_this_call_names(const Params &params, SessionShape *shape)
     return {};
 }
 
-//   The document's own two end numbers put in: the end it stands on, and the end its keys reach. They are the cells a
-//   save writes and a load reads back, so they are written here as well, and no caller has to remember which is which.
-ProjectValue the_project_with_its_ends(const ProjectValue &value, FrameIndex end_record, FrameIndex end_live) {
-    return ProjectValue(value.timeline(), value.identity_cursor(), value.gravity(), value.objects(), value.viewport(),
-                        value.session(), value.unknown(), value.transform_unknown(), value.timeline_unknown(),
-                        value.scene_unknown(), value.format(), end_record, end_live);
-}
-
-//   Where a document ends is one fact written down three times: the frame a pin would stand on (the start frame unless
-//   the document is pinned), the end it stands on, and the end its keys reach. A call that brings a file's keys in, and
-//   a file that carries them, therefore write all three together - a value whose keys moved while its end numbers stood
-//   still would go out to a file as another document, and come back as one.
-EditData the_document_with_the_ends_its_keys_reach(const EditData &edit) {
-    const FrameIndex live = the_live_end_of(edit);
-    const bool pinned = edit.project().timeline().end_pinned();
-    const FrameIndex start = edit.start_frame();
-    const FrameIndex end = pinned ? edit.project().timeline().pinned_end() : live;
-    const ProjectValue timed =
-        the_project_with_the_timeline(edit.project(), TimelineValue(start, kTimelineFPS, pinned, pinned ? end : start));
-    return write_the_project(edit, the_project_with_its_ends(timed, end, live), nullptr);
-}
-
 EditData the_empty_session_of(const SessionShape &shape) {
     const EditData fresh;
     const ProjectValue timed = the_project_with_the_timeline(
         fresh.project(), TimelineValue(shape.start, kTimelineFPS, shape.end_named, shape.end));
     const ProjectValue shaped =
         the_project_with_the_run_options(timed, shape.aspect, shape.profile, shape.substeps, shape.physics);
-    return the_document_with_the_ends_its_keys_reach(write_the_project(fresh, shaped, nullptr));
+    return the_value_with_its_ends_settled(write_the_project(fresh, shaped, nullptr));
 }
 
 struct ProjectLoad {
@@ -248,12 +226,13 @@ ProjectLoad the_document_a_project_file_holds(const std::string &path) {
                        " readable would be a silent downgrade of the scene)";
         return load;
     }
-    //   The pin the file names goes in first, then the end numbers follow the keys it brought: the file says whether
-    //   this document pinned its end and where, and the keys say how far it reaches.
-    const ProjectValue pinned_end_the_file_names = the_project_with_the_timeline(
-        value.project(),
-        TimelineValue(start, kTimelineFPS, pinned, pinned ? static_cast<FrameIndex>(doc.end_record) : start));
-    value = the_document_with_the_ends_its_keys_reach(write_the_project(value, pinned_end_the_file_names, nullptr));
+    //   The end is decided once every key is in: the keys' reach decides it unless the file pinned it, and both
+    //   numbers go in through the one settle every write that can move a key goes through.
+    const FrameIndex live = the_live_end_of(value);
+    const FrameIndex end = pinned ? static_cast<FrameIndex>(doc.end_record) : live;
+    const ProjectValue timed =
+        the_project_with_the_timeline(value.project(), TimelineValue(start, kTimelineFPS, pinned, end));
+    value = the_value_with_its_ends_settled(write_the_project(value, timed, nullptr));
     load.edit = std::move(value);
     return load;
 }
@@ -388,7 +367,7 @@ AnswerWith<EditData> the_motion_this_call_names(const Params &params, const Edit
     if (!problem.empty())
         return keep_the_document(std::move(answer), edit,
                                  "opening motion " + session::quote(path) + " failed:" + problem + kTheFileWasNotRead);
-    landing = the_document_with_the_ends_its_keys_reach(landing);
+    landing = the_value_with_its_ends_settled(landing);
     answer.edit() = landing;
     const ModelValue *landed = landing.model_at(standing.index);
     const std::size_t bone_keys = landed == nullptr ? 0 : landed->motion().bone_keyframe_count();
@@ -431,7 +410,7 @@ AnswerWith<EditData> the_camera_track_this_call_names(const Params &params, cons
     CameraTrackWrite write;
     write.keys = PersistentVector<CameraKeyframe>::from_a_sequence(read.camera.camera_keyframes);
     write.source = write.keys.empty() ? std::string() : ("camera(" + path + ")");
-    const EditData landing = the_document_with_the_ends_its_keys_reach(write_the_camera_track(edit, write, nullptr));
+    const EditData landing = the_value_with_its_ends_settled(write_the_camera_track(edit, write, nullptr));
     answer.edit() = landing;
     const FrameIndex end = the_timeline_end(landing);
     const std::string message =

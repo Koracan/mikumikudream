@@ -7,6 +7,7 @@
 #include "core/switch.h"
 #include "operators_next/answer.h"
 #include "operators_next/derived_store.h"
+#include "operators_next/gizmo_machine_detail.h"
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
 #include "operators_next/row_model.h"
@@ -52,15 +53,6 @@ AnswerWith<View> the_view_this_call_wrote(AnswerWith<View> answer, View next, co
     return answer;
 }
 
-//   The scene camera's framing at one frame, with the candidate a gesture holds laid over the track: one answer for
-//   the view writes, so a held candidate and the keys can never part company here.
-session::SceneCamera the_scene_camera_here(const EditData &edit, const View &view, FrameIndex frame) {
-    if (const GestureOverrideCamera *candidate = view.candidate().camera_at();
-        candidate != nullptr && candidate->camera.frame == frame)
-        return session::SceneCamera{candidate->camera, false, "candidate"};
-    return session::scene_camera_at(edit.camera_keys(), edit.camera_source(), frame);
-}
-
 int the_identity_at(const EditData &edit, std::size_t position) {
     const ModelValue *held = edit.model_at(position);
     return held == nullptr ? 0 : held->model_identity();
@@ -73,26 +65,6 @@ bool a_named_switch(const Params &params, const char *name, mmdm::Switch *value)
     if (text.empty())
         return false;
     return mmdm::parse_switch(text, value);
-}
-
-//   A gesture the pointer gave up on: the drag cells go and the rest of that cell (the frame it stands on, the pixels
-//   it was opened on, the grab it was armed with) stays where it was.
-GizmoGesture the_gesture_let_go(const GizmoGesture &gesture) {
-    GizmoGesture next = gesture;
-    next.dragging = false;
-    next.drag_armed = false;
-    next.transform = session::GizmoTransform{};
-    next.drag_start = session::GizmoTransform{};
-    next.drag_bones.clear();
-    next.drag_main = 0;
-    next.drags_a_controller = false;
-    next.drags_the_camera = false;
-    next.drag_controller = session::GizmoDragController{};
-    next.group.clear();
-    next.candidate_seed_bone = -1;
-    next.candidate_seed_pose_sha256.clear();
-    next.candidate_seed_bone_world.clear();
-    return next;
 }
 
 //   What a playback would take away from under the pointer: the drag that is still held open, or the candidate pose a
@@ -175,7 +147,7 @@ AnswerWith<View> the_view_attachment_this_call_names(const Params &params, const
         return the_view_this_call_wrote(std::move(answer), view, message);
     }
     const FrameIndex frame = the_frame_this_session_stands_on(edit, view);
-    const session::SceneCamera scene = the_scene_camera_here(edit, view, frame);
+    const session::SceneCamera scene = gizmo_detail::the_scene_camera_at(edit, view, frame);
     View next = session::write_the_view_attachment(view, now);
     if (!now)
         next = session::write_the_framing_handed_back(next, editor_camera_from(scene.camera));
@@ -202,7 +174,7 @@ AnswerWith<View> the_candidate_pose_thrown_away(const Params &, const EditData &
     const std::size_t morphs = the_candidate_morph_names(view).size();
     const bool camera = view.candidate().camera_at() != nullptr;
     View next = session::write_the_candidate(view, GestureOverride{});
-    next = session::write_the_gesture(next, the_gesture_let_go(view.gesture()));
+    next = session::write_the_gesture(next, gizmo_detail::the_gesture_after_the_drag_let_go(view.gesture()));
     const std::string message =
         bones + morphs == 0 && !camera
             ? std::string("discard candidate pose: no candidate pose was held, so nothing changed - the frame already"
@@ -282,7 +254,7 @@ AnswerWith<View> the_camera_this_call_moves(const Params &params, const EditData
     const float the_dx = static_cast<float>(dx);
     const float the_dy = static_cast<float>(dy);
     if (view.attached()) {
-        const CameraParameters before = the_scene_camera_here(edit, view, frame).camera;
+        const CameraParameters before = gizmo_detail::the_scene_camera_at(edit, view, frame).camera;
         CameraParameters next = before;
         float world_per_pixel = 0.0f;
         switch (gesture) {
@@ -321,8 +293,8 @@ AnswerWith<View> the_camera_this_call_moves(const Params &params, const EditData
         return the_view_this_call_wrote(std::move(answer), session::write_the_candidate(view, candidate), message);
     }
     const bool was_active = view.editor_camera().active;
-    EditorCamera editor =
-        was_active ? view.editor_camera() : editor_camera_from(the_scene_camera_here(edit, view, frame).camera);
+    EditorCamera editor = was_active ? view.editor_camera()
+                                     : editor_camera_from(gizmo_detail::the_scene_camera_at(edit, view, frame).camera);
     EditorCameraStep step;
     switch (gesture) {
     case EditorCameraGesture::Orbit:
