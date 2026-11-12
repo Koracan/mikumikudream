@@ -7,7 +7,7 @@
 namespace mmdm {
 namespace operators {
 
-namespace {
+std::size_t the_camera_keys(const EditData &edit) { return edit.camera_keys().size(); }
 
 FrameIndex the_camera_track_end(const EditData &edit) {
     FrameIndex last = 0;
@@ -19,6 +19,8 @@ FrameIndex the_camera_track_end(const EditData &edit) {
     });
     return any ? last : 0;
 }
+
+namespace {
 
 FrameIndex the_live_end(const EditData &edit) {
     FrameIndex live = the_camera_track_end(edit);

@@ -3,6 +3,7 @@
 #include "core/merkle.h"
 #include "session/app_state.h"
 #include "session/gizmo.h"
+#include "session/row_model.h"
 #include "session/scene_camera.h"
 
 #include <cstddef>
@@ -45,7 +46,7 @@ struct TheAppearance {
 
 //   One bone's seven cells at one frame, as the properties panel shows them: the translation and the rotation the keys
 //   carry, and the two permission bits that bone holds. A frame nobody computed is not this shape's answer.
-struct ThePose {
+struct PoseReading {
     bool ok = false;
     int frame = 0;
     int bone = -1;
@@ -59,7 +60,7 @@ struct ThePose {
 
 //   One morph's weight at one frame: the number the picture reads, so the evaluation of that frame answers it and never
 //   a second sampling of the motion.
-struct TheMorphWeight {
+struct MorphWeightReading {
     bool ok = false;
     bool selected = false;
     int index = -1;
@@ -70,7 +71,7 @@ struct TheMorphWeight {
 };
 
 //   The scene camera's framing at one frame: which track answered, where it looks and how it is shaped.
-struct TheCameraFraming {
+struct CameraFramingReading {
     bool selected = false;
     int frame = 0;
     std::string source;
@@ -81,16 +82,16 @@ struct TheCameraFraming {
     bool perspective = true;
 };
 
-struct TheProperties {
-    ThePose pose;
-    ThePose computed;
-    TheMorphWeight morph;
-    TheCameraFraming camera;
+struct PropertiesReading {
+    PoseReading pose;
+    PoseReading computed;
+    MorphWeightReading morph;
+    CameraFramingReading camera;
 };
 
 //   The camera this viewport lays a frame out by: the editor camera when that is the one looking, the scene camera's
 //   framing otherwise. The three digests are the assembly's, the picking's and the scene camera's own.
-struct TheViewCamera {
+struct ViewCameraReading {
     int width = 0;
     int height = 0;
     int frame = -1;
@@ -110,7 +111,7 @@ struct TheViewCamera {
 
 //   The scene camera drawn as a gizmo: where its eye is, whether it is drawn at all, and the one pixel the gaze dot
 //   stands on. It is a pixel and a radius, so a call that carries no pixel pair is answered with a problem.
-struct TheCameraGizmo {
+struct CameraGizmoReading {
     bool selected = false;
     bool drawn = false;
     int frame = -1;
@@ -126,18 +127,18 @@ struct TheCameraGizmo {
 };
 
 //   The handles over the selection: which families are drawn and the screen geometry of each of them.
-struct TheHandles {
+struct HandlesReading {
     session::GizmoHandleFamilyReading reading;
     session::GizmoHandleGeometry translate;
     session::GizmoHandleGeometry rotate;
-    TheViewCamera view;
-    TheCameraGizmo camera;
+    ViewCameraReading view;
+    CameraGizmoReading camera;
     std::string edit_digest;
     bool dragging = false;
 };
 
 //   What a name is and where its value lives at one frame: a bone, a controller, or nothing at all.
-struct TheControllerValue {
+struct ControllerValueReading {
     bool has_model = false;
     std::size_t model = 0;
     std::string model_identity;
@@ -155,7 +156,7 @@ struct TheControllerValue {
 
 //   The constraint graph of one model: how many constraints it has, where each of them came from, how many frames of
 //   that motion drive it, and whether it still matches the model it stands on.
-struct TheIkGraph {
+struct IkGraphReading {
     bool has_model = false;
     std::size_t model = 0;
     std::string model_identity;
@@ -174,7 +175,7 @@ struct TheIkGraph {
 
 //   What rebuilding each model of this scene cost so far: the machine's own rows, in scene order, and the sums of those
 //   rows. There is no second count of the same thing.
-struct TheModelUsage {
+struct ModelUsageReading {
     std::string rows;
     std::string columns;
     long long runtime_builds = 0;
@@ -185,7 +186,7 @@ struct TheModelUsage {
 };
 
 //   The bones of one frame handed over as a product: what was written, where, and the digest of those bytes.
-struct TheBones {
+struct BonesReading {
     bool ok = false;
     int frame = 0;
     std::size_t bones = 0;
@@ -195,15 +196,79 @@ struct TheBones {
     std::string problem;
 };
 
+//   What an export answers: the flight this run holds (the one in flight, or the one it ran last), folded into one
+//   record by its worker and read here on every call. Nothing in it is a snapshot of the three values.
+struct TheExportProgress {
+    bool started = false;
+    bool finished = false;
+    bool ok = false;
+    bool cancelled = false;
+    long long frames = 0;
+    long long frame_first = 0;
+    long long frame_last = 0;
+    long long frame_total = 0;
+    bool per_frame = true;
+    bool monotone = true;
+    long long stages = 0;
+    std::string stage;
+    long long stage_step = 0;
+    long long stage_steps = 0;
+    long long cancel_frame = 0;
+    std::string product_path;
+    long long product_bytes = 0;
+    std::string product_sha256;
+    std::string scratch;
+    std::string problem;
+
+    //   A flight that has not finished may still be winding down after a cancel: this is the one place "is a bake
+    //   running right now" is computed, and it is not the same question as "was it cancelled".
+    bool running() const { return started && !finished; }
+};
+
+//   What a render device call answers: the device this run is asked to draw its frames with. The cell itself is the
+//   front end's, so the answer is where the name goes and this layer keeps no copy of it.
+struct TheRenderDevice {
+    std::string device;
+};
+
+//   What the two digest readings answer: one scope of this session's bytes reduced to the 64 hex digits of its
+//   sha256, and the frame the answer is about.
+struct TheDigest {
+    std::string scope;
+    std::string value;
+    int frame = -1;
+};
+
+//   What the timeline reading answers: the span the document's own cell carries and the end derived from the keys of
+//   every motion and the camera track, beside where the camera track itself ends.
+struct TheTimeline {
+    int start_frame = 0;
+    int end_frame = 0;
+    int fps = 0;
+    bool end_pinned = false;
+    int pinned_end = 0;
+    std::size_t camera_keys = 0;
+    int camera_end = -1;
+};
+
 std::string the_state_text(const TheState &state);
 std::string the_evidence_text(const TheEvidence &evidence);
 std::string the_appearance_text(const TheAppearance &appearance);
-std::string the_properties_text(const TheProperties &properties);
-std::string the_handles_text(const TheHandles &handles);
-std::string the_controller_value_text(const TheControllerValue &value);
-std::string the_ik_graph_text(const TheIkGraph &graph);
-std::string the_model_usage_text(const TheModelUsage &usage);
-std::string the_bones_text(const TheBones &bones);
+std::string the_properties_text(const PropertiesReading &properties);
+std::string the_handles_text(const HandlesReading &handles);
+std::string the_controller_value_text(const ControllerValueReading &value);
+std::string the_ik_graph_text(const IkGraphReading &graph);
+std::string the_model_usage_text(const ModelUsageReading &usage);
+std::string the_bones_text(const BonesReading &bones);
+std::string the_export_progress_text(const TheExportProgress &progress);
+//   The one sentence a log line and a refusal both read: the cells of the answer in prose, said once.
+std::string the_export_progress_line(const TheExportProgress &progress);
+std::string the_render_device_text(const TheRenderDevice &device);
+std::string the_digest_text(const TheDigest &digest);
+std::string the_timeline_text(const TheTimeline &timeline);
+//   What the row model answers: the panel's rows in the order it shows them, each with its identity, its level, its
+//   parent, the frames it holds a key on, and (for a morph row) whether a weight on it changes the picture.
+std::string the_rows_text(const session::RowModel &rows);
 
 }
 }

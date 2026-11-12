@@ -9,6 +9,7 @@
 #include "session/asset_cache.h"
 #include "session/edit_seam.h"
 #include "session/frame_cells.h"
+#include "session/row_model.h"
 #include "session/view.h"
 
 #include <cstddef>
@@ -55,6 +56,17 @@ struct DerivedStore {
         session::EditProductEvidence evidence;
         bool holds = false;
     };
+    //   The row model: the panel's rows, and the two cells they were spelled from. The value's identity carries every
+    //   edit the rows are spelled from; the assets cell carries the files those rows' names came out of. A row model
+    //   answers while both stand where they stood.
+    struct RowModelSlot {
+        Identity edit_version;
+        std::string assets;
+        session::RowModel rows;
+        bool holds = false;
+        //   How many times this slot spelled the rows: a hit does not move it.
+        long long builds = 0;
+    };
     //   The physics profile the document's own name resolves to.
     struct ProfileSlot {
         std::string name;
@@ -64,7 +76,7 @@ struct DerivedStore {
     //   The rig: the pose of one frame and the machine that computes it. Its key is the value, the view's frame key
     //   and the frame, so "does the resident pose answer this frame" is one comparison and never a second counter.
     //   The machine is built from the document's own profile cells: a switch of those is another machine.
-    struct TheRig {
+    struct RigSlot {
         Identity edit_version;
         Identity frame_key;
         FrameIndex frame = -1;
@@ -90,6 +102,13 @@ struct DerivedStore {
         std::shared_ptr<const IkConstraintGraph> graph;
         bool holds = false;
     };
+    //   Where the timeline ends: a walk over the keys of every motion and the camera track, so the edit data the walk
+    //   was made on is the whole of its key.
+    struct TimelineEndSlot {
+        Identity edit_version;
+        FrameIndex end = 0;
+        bool holds = false;
+    };
 
     //   The assets this value's records name. The cache's own key is the file on disk, not a value's identity.
     session::ParsedAssetCache assets;
@@ -99,15 +118,22 @@ struct DerivedStore {
     //   One slot per model, in scene order.
     std::vector<ProductEvidenceSlot> product_evidence;
     ProfileSlot profile;
+    TimelineEndSlot timeline_end;
+    RowModelSlot row_model;
 
     StateSnapshot state;
-    TheRig rig;
+    RigSlot rig;
     std::vector<ParsedGraphSlot> parsed_graphs;
     std::vector<DerivedGraphSlot> derived_graphs;
 
     bool the_state_still_answers(const TheStateStamp &now) const;
     void hold_the_state(const TheStateStamp &now, session::AppState snapshot);
     const session::AppState &the_held_state() const { return state.value; }
+
+    //   Whether the rows this store holds were spelled from that value and those files, and the one door that puts a
+    //   freshly spelled row model in.
+    bool the_rows_still_answer(const Identity &edit_version, const std::string &assets) const;
+    void hold_the_rows(const Identity &edit_version, const std::string &assets, session::RowModel rows);
 
     const session::TimelineFrameState *the_frame_recorded_at(FrameIndex frame, const Identity &edit_version) const;
     void note_the_frame_recorded_at(FrameIndex frame, session::TimelineFrameState entry);
@@ -129,6 +155,10 @@ struct DerivedStore {
     const DerivedGraphSlot *the_graph_derived_from(const std::string &asset_key) const;
     void note_the_graph_derived_from(const std::string &asset_key, std::string text,
                                      std::shared_ptr<const IkConstraintGraph> graph);
+
+    bool the_end_still_answers(const Identity &edit_version) const;
+    void hold_the_end(const Identity &edit_version, FrameIndex end);
+    FrameIndex the_held_end() const { return timeline_end.end; }
 
     //   The bytes this store holds, measured with one ruler: a container costs its elements, a string its own bytes.
     //   The parsed assets are the asset cache's own account (session::asset_bytes), not this one's.
@@ -152,6 +182,9 @@ void bind_the_assets(const EditData &edit);
 const ModelAsset *the_asset_of(const EditData &edit, std::size_t index);
 //   The physics profile the document's own cell names, resolved once per name it spells.
 const PhysicsProfile &the_resolved_profile(const EditData &edit);
+//   Where the timeline ends, walked from the value the store holds no answer for: the walk reads the keys of every
+//   motion, the camera track, the start frame and the pin, so the edit data is the whole of its key.
+FrameIndex the_end_of_the_timeline(const EditData &edit);
 
 }
 }

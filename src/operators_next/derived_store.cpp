@@ -1,6 +1,7 @@
 #include "operators_next/derived_store.h"
 
 #include "io/pmx_reader.h"
+#include "operators_next/the_values.h"
 #include "physics/physics_profile_load.h"
 #include "session/model_assets.h"
 #include "session/phase_ledger.h"
@@ -24,6 +25,18 @@ void DerivedStore::hold_the_state(const TheStateStamp &now, session::AppState sn
     state.stamp = now;
     state.holds = true;
     state.changes += 1;
+}
+
+bool DerivedStore::the_rows_still_answer(const Identity &edit_version, const std::string &assets) const {
+    return row_model.holds && row_model.edit_version == edit_version && row_model.assets == assets;
+}
+
+void DerivedStore::hold_the_rows(const Identity &edit_version, const std::string &assets, session::RowModel rows) {
+    row_model.rows = std::move(rows);
+    row_model.edit_version = edit_version;
+    row_model.assets = assets;
+    row_model.holds = true;
+    row_model.builds += 1;
 }
 
 const session::TimelineFrameState *DerivedStore::the_frame_recorded_at(FrameIndex frame,
@@ -144,6 +157,16 @@ void DerivedStore::note_the_graph_derived_from(const std::string &asset_key, std
     derived_graphs.push_back(std::move(fresh));
 }
 
+bool DerivedStore::the_end_still_answers(const Identity &edit_version) const {
+    return timeline_end.holds && timeline_end.edit_version == edit_version;
+}
+
+void DerivedStore::hold_the_end(const Identity &edit_version, FrameIndex end) {
+    timeline_end.end = end;
+    timeline_end.edit_version = edit_version;
+    timeline_end.holds = true;
+}
+
 namespace {
 
 //   The ruler: a container costs its elements, a string costs its own bytes. Nothing here walks a payload it does not
@@ -164,7 +187,19 @@ long long the_bytes_of_the_product_evidence(const std::vector<DerivedStore::Prod
     return bytes;
 }
 
-long long the_bytes_of_the_rig(const DerivedStore::TheRig &rig) {
+//   A row costs itself, the three texts it carries and the frames it names; the roots are one text each.
+long long the_bytes_of_the_rows(const DerivedStore::RowModelSlot &slot) {
+    long long bytes = static_cast<long long>(sizeof(slot) + slot.assets.size());
+    for (const std::string &root : slot.rows.roots)
+        bytes += static_cast<long long>(sizeof(std::string) + root.size());
+    for (const session::Row &row : slot.rows.rows)
+        bytes +=
+            static_cast<long long>(sizeof(session::Row) + row.name.size() + row.kind_text.size() + row.parent.size() +
+                                   row.identity.tag.size() + row.key_frames.size() * sizeof(FrameIndex));
+    return bytes;
+}
+
+long long the_bytes_of_the_rig(const DerivedStore::RigSlot &rig) {
     long long bytes = static_cast<long long>(sizeof(rig)) + static_cast<long long>(rig.profile.size());
     if (rig.machine == nullptr)
         return bytes;
@@ -181,15 +216,21 @@ long long DerivedStore::held_bytes() const {
     return static_cast<long long>(sizeof(*this)) + the_bytes_of_the_frames(frames) +
            the_bytes_of_the_product_evidence(product_evidence) + static_cast<long long>(profile.name.size()) +
            static_cast<long long>(state.value.pose_sha256.size() + state.value.model_order.size()) +
-           the_bytes_of_the_rig(rig);
+           the_bytes_of_the_rows(row_model) + the_bytes_of_the_rig(rig);
 }
 
 void DerivedStore::settle() {
-    //   The cheapest to rebuild goes first: a resolved profile or a state snapshot is one reading's work, a frame
-    //   notebook entry is an evaluation, and a product is an encode of a motion.
+    //   The cheapest to rebuild goes first: a resolved profile, a walk to where the timeline ends and a row model (one
+    //   pass over the value and the assets its records name) are one reading's work; then a frame notebook entry and
+    //   the pose table, one evaluation each; then a product, which is an encode of a motion. The state snapshot and the
+    //   parsed assets stay: the first is what a later call asks for, the second has no door of its own to be dropped.
     if (held_bytes() <= budget_bytes)
         return;
     profile.holds = false;
+    timeline_end.holds = false;
+    if (held_bytes() <= budget_bytes)
+        return;
+    row_model = RowModelSlot{};
     if (held_bytes() <= budget_bytes)
         return;
     while (!frames.empty() && held_bytes() > budget_bytes)
@@ -233,6 +274,15 @@ void bind_the_assets(const EditData &edit) {
 
 const ModelAsset *the_asset_of(const EditData &edit, std::size_t index) {
     return asset_of_the_model(edit, the_derived_store().assets, index);
+}
+
+FrameIndex the_end_of_the_timeline(const EditData &edit) {
+    DerivedStore &derived = the_derived_store();
+    if (derived.the_end_still_answers(edit.identity()))
+        return derived.the_held_end();
+    const FrameIndex end = the_timeline_end(edit);
+    derived.hold_the_end(edit.identity(), end);
+    return end;
 }
 
 const PhysicsProfile &the_resolved_profile(const EditData &edit) {

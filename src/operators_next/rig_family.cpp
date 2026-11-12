@@ -1,4 +1,4 @@
-#include "operators_next/the_rig_family.h"
+#include "operators_next/rig_family.h"
 
 #include "core/editor_camera.h"
 #include "core/log_line.h"
@@ -86,7 +86,7 @@ bool the_pose_answers_this_frame(const EditData &edit, const session::View &view
 
 //   The two permission bits this bone carries, read where the gesture reads them: one judgement, so the panel and the
 //   g / r gesture can never disagree about what a bone may do.
-void name_the_cells_this_bone_can_hold(const ModelAsset &asset, int bone, ThePose *pose) {
+void name_the_cells_this_bone_can_hold(const ModelAsset &asset, int bone, PoseReading *pose) {
     if (bone < 0 || static_cast<std::size_t>(bone) >= asset.skeleton.bones.size())
         return;
     const Bone &one = asset.skeleton.bones[static_cast<std::size_t>(bone)];
@@ -98,9 +98,9 @@ Vec3 the_world_position(const Mat4 &matrix) { return Vec3{matrix.m[3], matrix.m[
 
 //   One bone's seven cells: the translation and the rotation its keys carry, read in key space, which is the space the
 //   panel writes them back in.
-ThePose the_pose_of_one_bone(const EditData &edit, const session::View &view, FrameIndex frame,
+PoseReading the_pose_of_one_bone(const EditData &edit, const session::View &view, FrameIndex frame,
                              bool the_frame_has_to_be_computed) {
-    ThePose pose;
+    PoseReading pose;
     pose.frame = static_cast<int>(frame);
     pose.bone = view.selection().main_bone();
     if (edit.models() == 0) {
@@ -146,8 +146,8 @@ ThePose the_pose_of_one_bone(const EditData &edit, const session::View &view, Fr
 
 //   The weight of the selected morph at this frame: the number the picture reads, so it is the evaluation of that frame
 //   that answers it and never a second sampling of the motion.
-TheMorphWeight the_morph_weight_of(const EditData &edit, const session::View &view, FrameIndex frame) {
-    TheMorphWeight out;
+MorphWeightReading the_morph_weight_of(const EditData &edit, const session::View &view, FrameIndex frame) {
+    MorphWeightReading out;
     out.frame = static_cast<int>(frame);
     if (edit.models() == 0) {
         out.problem = "this scene holds no model - a morph weight is one model's morph at this frame, so there is no"
@@ -184,8 +184,8 @@ TheMorphWeight the_morph_weight_of(const EditData &edit, const session::View &vi
     return out;
 }
 
-TheCameraFraming the_camera_framing_of(const EditData &edit, const session::View &view, FrameIndex frame) {
-    TheCameraFraming out;
+CameraFramingReading the_camera_framing_of(const EditData &edit, const session::View &view, FrameIndex frame) {
+    CameraFramingReading out;
     out.selected = view.selection().on_the_scene_camera;
     out.frame = static_cast<int>(frame);
     const session::SceneCamera scene = the_scene_camera_at(edit, view, frame);
@@ -286,9 +286,9 @@ session::GizmoHandleGeometry the_handle_geometry_of(const EditData &edit, const 
     return session::gizmo_handle_geometry(request);
 }
 
-TheViewCamera the_view_camera_of(const EditData &edit, const session::View &view, FrameIndex frame,
+ViewCameraReading the_view_camera_of(const EditData &edit, const session::View &view, FrameIndex frame,
                                  const ViewportSite &site) {
-    TheViewCamera out;
+    ViewCameraReading out;
     out.width = site.width;
     out.height = site.height;
     out.frame = static_cast<int>(frame);
@@ -315,9 +315,9 @@ TheViewCamera the_view_camera_of(const EditData &edit, const session::View &view
     return out;
 }
 
-TheCameraGizmo the_camera_gizmo_of(const EditData &edit, const session::View &view, FrameIndex frame,
+CameraGizmoReading the_camera_gizmo_of(const EditData &edit, const session::View &view, FrameIndex frame,
                                    const ViewportSite &site) {
-    TheCameraGizmo out;
+    CameraGizmoReading out;
     out.selected = view.selection().on_the_scene_camera;
     out.frame = static_cast<int>(frame);
     const session::SceneCamera scene = the_scene_camera_at(edit, view, frame);
@@ -345,8 +345,8 @@ TheCameraGizmo the_camera_gizmo_of(const EditData &edit, const session::View &vi
     return out;
 }
 
-TheHandles the_handles_of(const EditData &edit, const session::View &view, FrameIndex frame, const ViewportSite &site) {
-    TheHandles reading;
+HandlesReading the_handles_of(const EditData &edit, const session::View &view, FrameIndex frame, const ViewportSite &site) {
+    HandlesReading reading;
     reading.reading = the_families_to_draw(edit, view);
     if (reading.reading.translate_drawn) {
         reading.translate = the_handle_geometry_of(edit, view, frame, site, session::GizmoHandleMode::Translate);
@@ -369,9 +369,9 @@ TheHandles the_handles_of(const EditData &edit, const session::View &view, Frame
 constexpr const char *kTheGraphComesFromTheModel = "model";
 constexpr const char *kTheGraphComesFromNowhere = "none";
 
-TheControllerValue the_controller_value_of(const EditData &edit, const session::View &view, std::size_t model,
+ControllerValueReading the_controller_value_of(const EditData &edit, const session::View &view, std::size_t model,
                                            const std::string &name, FrameIndex frame) {
-    TheControllerValue out;
+    ControllerValueReading out;
     out.name = name;
     out.frame = static_cast<int>(frame);
     out.kind = controller_kind_name(ControllerKind::Missing);
@@ -399,14 +399,14 @@ TheControllerValue the_controller_value_of(const EditData &edit, const session::
 //   The graph a model stands on, with the text it was made from: the document's own text is parsed once by that text's
 //   identity, and the half a skeleton derives is derived once by the asset's file identity. Both cells live in the
 //   store, and neither key is a pointer into a cache a later session could refill.
-struct TheGraphCell {
+struct GraphCell {
     const IkConstraintGraph *graph = nullptr;
     std::string text;
     std::string source;
 };
 
-TheGraphCell the_constraint_graph_of(const EditData &edit, std::size_t model) {
-    TheGraphCell out;
+GraphCell the_constraint_graph_of(const EditData &edit, std::size_t model) {
+    GraphCell out;
     DerivedStore &derived = the_derived_store();
     if (const GraphValue *carried = edit.graph_of(model); carried != nullptr && carried->present()) {
         const Identity key = carried->identity();
@@ -450,9 +450,9 @@ TheGraphCell the_constraint_graph_of(const EditData &edit, std::size_t model) {
     return out;
 }
 
-TheModelUsage the_model_usage_of(const EditData &edit, const session::View &view, FrameIndex frame,
+ModelUsageReading the_model_usage_of(const EditData &edit, const session::View &view, FrameIndex frame,
                                  std::vector<std::string> *notes) {
-    TheModelUsage out;
+    ModelUsageReading out;
     const SkeletonEvaluator &machine = the_machine_of(edit, view, frame);
     std::vector<Identity> identities;
     identities.reserve(edit.models());
@@ -474,9 +474,9 @@ TheModelUsage the_model_usage_of(const EditData &edit, const session::View &view
 
 //   The bones of one frame written out as one JSON object per line, the temporary file renamed into place only once the
 //   whole text is on disk: a half product is never left behind under the name the call asked for.
-TheBones the_bones_of(const EditData &edit, const session::View &view, const std::string &path,
+BonesReading the_bones_of(const EditData &edit, const session::View &view, const std::string &path,
                       const std::string &model_pin, const std::string &format) {
-    TheBones out;
+    BonesReading out;
     out.path = path;
     if (path.empty()) {
         out.problem = "the bone exit wants a PRODUCT PATH (the output= parameter of the dump_bones operator) - without"
@@ -595,7 +595,7 @@ AnswerNothing the_properties_of_the_selection(const Params &, const EditData &ed
                                               const session::EditStack &) {
     bind_the_assets(edit);
     const FrameIndex frame = the_frame_this_session_stands_on(edit, view);
-    TheProperties reading;
+    PropertiesReading reading;
     reading.pose = the_pose_of_one_bone(edit, view, frame, true);
     reading.computed = the_pose_of_one_bone(edit, view, frame, false);
     reading.morph = the_morph_weight_of(edit, view, frame);
@@ -623,7 +623,7 @@ AnswerNothing the_handles_over_the_selection(const Params &params, const EditDat
     (void)param_integer(params, "handles", "width", &site.width);
     (void)param_integer(params, "handles", "height", &site.height);
     const FrameIndex frame = the_frame_this_session_stands_on(edit, view);
-    const TheHandles reading = the_handles_of(edit, view, frame, site);
+    const HandlesReading reading = the_handles_of(edit, view, frame, site);
     AnswerNothing answer;
     answer.reading.shape = AnswerShape::Handles;
     answer.reading.text = the_handles_text(reading);
@@ -645,7 +645,7 @@ AnswerNothing the_value_of_one_controller(const Params &params, const EditData &
     std::string refusal;
     if (!the_model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model,
                                 &refusal)) {
-        answer.reading.text = the_controller_value_text(TheControllerValue{});
+        answer.reading.text = the_controller_value_text(ControllerValueReading{});
         answer.refuse("controller_value: refusing: " + refusal + "; nothing was read");
         return answer;
     }
@@ -655,7 +655,7 @@ AnswerNothing the_value_of_one_controller(const Params &params, const EditData &
         int asked = 0;
         const std::string problem = param_integer(params, "controller_value", "frame", &asked);
         if (!problem.empty()) {
-            answer.reading.text = the_controller_value_text(TheControllerValue{});
+            answer.reading.text = the_controller_value_text(ControllerValueReading{});
             answer.refuse("controller_value: the frame '" + frame_text +
                           "' is not a whole number (or None for the frame this session stands on); nothing was read");
             return answer;
@@ -664,7 +664,7 @@ AnswerNothing the_value_of_one_controller(const Params &params, const EditData &
     }
     bind_the_assets(edit);
     const std::string name = param_text(params, "name");
-    const TheControllerValue reading = the_controller_value_of(edit, view, model, name, frame);
+    const ControllerValueReading reading = the_controller_value_of(edit, view, model, name, frame);
     answer.reading.text = the_controller_value_text(reading);
     answer.log.assign(
         1, log_line(LogLevel::Ok,
@@ -691,12 +691,12 @@ AnswerNothing the_graph_of_one_model(const Params &params, const EditData &edit,
     std::string refusal;
     if (!the_model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model,
                                 &refusal)) {
-        answer.reading.text = the_ik_graph_text(TheIkGraph{});
+        answer.reading.text = the_ik_graph_text(IkGraphReading{});
         answer.refuse("ik_graph: refusing: " + refusal + "; nothing was read");
         return answer;
     }
     bind_the_assets(edit);
-    TheIkGraph reading;
+    IkGraphReading reading;
     reading.has_model = true;
     reading.model = model;
     reading.model_identity = the_model_identity_cell(edit, model);
@@ -704,7 +704,7 @@ AnswerNothing the_graph_of_one_model(const Params &params, const EditData &edit,
     const ModelAsset *asset = the_asset_of(edit, model);
     reading.model_name = asset != nullptr ? asset->name : std::string();
     const ModelValue *held = edit.model_at(model);
-    const TheGraphCell cell = the_constraint_graph_of(edit, model);
+    const GraphCell cell = the_constraint_graph_of(edit, model);
     reading.source = cell.source;
     if (cell.graph != nullptr && held != nullptr) {
         reading.has_graph = true;
@@ -743,7 +743,7 @@ AnswerNothing the_cost_of_each_model(const Params &, const EditData &edit, const
     bind_the_assets(edit);
     const FrameIndex frame = the_frame_this_session_stands_on(edit, view);
     std::vector<std::string> notes;
-    const TheModelUsage reading = the_model_usage_of(edit, view, frame, &notes);
+    const ModelUsageReading reading = the_model_usage_of(edit, view, frame, &notes);
     AnswerNothing answer;
     answer.reading.shape = AnswerShape::Text;
     answer.reading.text = the_model_usage_text(reading);
@@ -763,7 +763,7 @@ AnswerNothing the_bones_of_one_frame(const Params &params, const EditData &edit,
     AnswerNothing answer;
     answer.reading.shape = AnswerShape::Text;
     bind_the_assets(edit);
-    const TheBones reading = the_bones_of(edit, view, param_text(params, "output"), param_text(params, "model"),
+    const BonesReading reading = the_bones_of(edit, view, param_text(params, "output"), param_text(params, "model"),
                                           param_text(params, "format"));
     answer.reading.text = the_bones_text(reading);
     if (!reading.ok) {

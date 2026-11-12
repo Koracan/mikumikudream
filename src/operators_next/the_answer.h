@@ -11,45 +11,7 @@
 namespace mmdm {
 namespace operators {
 
-//   The write face of one call: which of the three values it writes. An empty face writes none of them.
-struct Writes {
-    bool document = false;
-    bool view = false;
-    bool history = false;
-
-    constexpr bool empty() const { return !document && !view && !history; }
-    constexpr bool operator==(const Writes &other) const {
-        return document == other.document && view == other.view && history == other.history;
-    }
-    constexpr bool operator!=(const Writes &other) const { return !(*this == other); }
-};
-
-//   The face each written shape names. Nothing else decides it: an implementation's return type is the one source.
-template <class Written> struct the_face_of;
-
-template <> struct the_face_of<session::Nothing> {
-    static constexpr Writes value{};
-};
-
-template <> struct the_face_of<session::TheView> {
-    static constexpr Writes value{false, true, false};
-};
-
-template <> struct the_face_of<session::TheEdit> {
-    static constexpr Writes value{true, false, false};
-};
-
-template <> struct the_face_of<session::TheBoth> {
-    static constexpr Writes value{true, true, false};
-};
-
-template <> struct the_face_of<session::TheHistory> {
-    static constexpr Writes value{false, false, true};
-};
-
-template <> struct the_face_of<session::TheBothAndTheHistory> {
-    static constexpr Writes value{true, false, true};
-};
+using session::Writes;
 
 struct OperatorOutput {
     std::string role;
@@ -71,6 +33,7 @@ enum class AnswerShape {
     Evidence,
     Digest,
     ExportProgress,
+    RenderDevice,
 };
 
 //   The reading half of an answer: the shape it answers with and the text of it.
@@ -106,7 +69,7 @@ using AnswerTheBothAndTheHistory = TheAnswer<session::TheBothAndTheHistory>;
 template <class Answer> struct writes_of;
 
 template <class Written> struct writes_of<TheAnswer<Written>> {
-    static constexpr Writes value = the_face_of<Written>::value;
+    static constexpr Writes value = session::the_face_of<Written>::value;
 };
 
 template <class Answer> struct the_written_of;

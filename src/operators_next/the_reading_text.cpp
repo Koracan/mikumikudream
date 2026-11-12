@@ -2,6 +2,7 @@
 
 #include "io/json_writer.h"
 #include "session/session_state.h"
+#include "session/the_answer.h"
 
 namespace mmdm {
 namespace operators {
@@ -23,7 +24,7 @@ std::string vector_text(const double *values, std::size_t count) {
     return out + "]";
 }
 
-std::string pose_cell(const ThePose &pose) {
+std::string pose_cell(const PoseReading &pose) {
     const double translation[3] = {pose.tx, pose.ty, pose.tz};
     const double rotation[4] = {pose.rx, pose.ry, pose.rz, pose.rw};
     std::string body = field("ok", truth(pose.ok));
@@ -38,7 +39,7 @@ std::string pose_cell(const ThePose &pose) {
     return "{" + body + "}";
 }
 
-std::string morph_cell(const TheMorphWeight &morph) {
+std::string morph_cell(const MorphWeightReading &morph) {
     std::string body = field("ok", truth(morph.ok));
     body = joined(body, field("selected", truth(morph.selected)));
     body = joined(body, field("index", json::integer(morph.index)));
@@ -49,7 +50,7 @@ std::string morph_cell(const TheMorphWeight &morph) {
     return "{" + body + "}";
 }
 
-std::string framing_cell(const TheCameraFraming &camera) {
+std::string framing_cell(const CameraFramingReading &camera) {
     const double look_at[3] = {camera.look_at.x, camera.look_at.y, camera.look_at.z};
     const double angle[3] = {camera.angle.x, camera.angle.y, camera.angle.z};
     std::string body = field("selected", truth(camera.selected));
@@ -92,6 +93,52 @@ std::string family_cell(const session::GizmoHandleGeometry &family) {
 
 //   One cell at a time, from the answer to the shape the one state serializer reads: the names of those cells and the
 //   order they stand in are session_state_cells()' business, not this projection's.
+std::string frames_json(const std::vector<FrameIndex> &frames) {
+    std::string out = "[";
+    for (std::size_t index = 0; index < frames.size(); ++index) {
+        if (index != 0)
+            out += ",";
+        out += json::integer(frames[index]);
+    }
+    return out + "]";
+}
+
+std::string strings_json(const std::vector<std::string> &values) {
+    std::string out = "[";
+    for (std::size_t index = 0; index < values.size(); ++index) {
+        if (index != 0)
+            out += ",";
+        out += json::quote(values[index]);
+    }
+    return out + "]";
+}
+
+//   The morph row's own cell: yes, no, or null for a row that is not a morph row.
+std::string picture_json(session::MorphPicture picture) {
+    switch (picture) {
+    case session::MorphPicture::Changes:
+        return "true";
+    case session::MorphPicture::DoesNotChange:
+        return "false";
+    case session::MorphPicture::NotAMorph:
+        break;
+    }
+    return "null";
+}
+
+std::string row_json(const session::Row &row) {
+    std::string body = field("identity", json::quote(row.identity.text()));
+    body = joined(body, field("kind", json::quote(session::row_kind_name(row.identity.kind))));
+    body = joined(body, field("name", json::quote(row.name)));
+    body = joined(body, field("kind_text", json::quote(row.kind_text)));
+    body = joined(body, field("level", json::integer(row.level)));
+    body = joined(body, field("parent", json::quote(row.parent)));
+    body = joined(body, field("special", truth(row.special)));
+    body = joined(body, field("changes_the_picture", picture_json(row.picture)));
+    body = joined(body, field("key_frames", frames_json(row.key_frames)));
+    return "{" + body + "}";
+}
+
 session::SessionStateCells the_cells_of(const session::AppState &state) {
     session::SessionStateCells cells;
     cells.has_model = state.has_model;
@@ -154,6 +201,29 @@ std::string the_state_text(const TheState &state) {
            "}";
 }
 
+std::string the_rows_text(const session::RowModel &rows) {
+    std::string body = field("schema", json::quote(session::kRowModelSchema));
+    body = joined(body, field("has_model", truth(rows.has_model)));
+    body = joined(body, field("roots", strings_json(rows.roots)));
+    std::string written;
+    for (const session::Row &row : rows.rows)
+        written = joined(written, row_json(row));
+    body = joined(body, field("rows", "[" + written + "]"));
+    body = joined(body, field("rows_total", json::integer(static_cast<long long>(rows.rows.size()))));
+    body = joined(body, field("groups", json::integer(static_cast<long long>(rows.groups))));
+    body = joined(body, field("bone_rows", json::integer(static_cast<long long>(rows.bone_rows))));
+    body = joined(body, field("morph_rows", json::integer(static_cast<long long>(rows.morph_rows))));
+    body = joined(body, field("camera_rows", json::integer(static_cast<long long>(rows.camera_rows))));
+    body = joined(body, field("ik_rows", json::integer(static_cast<long long>(rows.ik_rows))));
+    body = joined(body, field("controller_rows", json::integer(static_cast<long long>(rows.controller_rows))));
+    body = joined(body, field("ungrouped_bones", json::integer(static_cast<long long>(rows.ungrouped_bones))));
+    body =
+        joined(body, field("duplicate_bone_items", json::integer(static_cast<long long>(rows.duplicate_bone_items))));
+    body = joined(body, field("morph_items_under_display_frames",
+                              json::integer(static_cast<long long>(rows.morph_items_under_display_frames))));
+    return "{" + body + "}";
+}
+
 std::string the_evidence_text(const TheEvidence &evidence) {
     std::string body = field("model", json::integer(static_cast<long long>(evidence.model)));
     body = joined(body, field("model_identity", json::quote(evidence.model_identity)));
@@ -168,6 +238,24 @@ std::string the_evidence_text(const TheEvidence &evidence) {
     return "{" + body + "}";
 }
 
+std::string the_digest_text(const TheDigest &digest) {
+    std::string body = field("scope", json::quote(digest.scope));
+    body = joined(body, field("value", json::quote(digest.value)));
+    body = joined(body, field("frame", json::integer(digest.frame)));
+    return "{" + body + "}";
+}
+
+std::string the_timeline_text(const TheTimeline &timeline) {
+    std::string body = field("start_frame", json::integer(timeline.start_frame));
+    body = joined(body, field("end_frame", json::integer(timeline.end_frame)));
+    body = joined(body, field("fps", json::integer(timeline.fps)));
+    body = joined(body, field("end_pinned", truth(timeline.end_pinned)));
+    body = joined(body, field("pinned_end", json::integer(timeline.pinned_end)));
+    body = joined(body, field("camera_keys", json::integer(static_cast<long long>(timeline.camera_keys))));
+    body = joined(body, field("camera_end", json::integer(timeline.camera_end)));
+    return "{" + body + "}";
+}
+
 std::string the_appearance_text(const TheAppearance &appearance) {
     std::string body = field("frame", json::integer(appearance.frame));
     body = joined(body, field("edit_identity", json::quote(appearance.edit_identity)));
@@ -177,7 +265,7 @@ std::string the_appearance_text(const TheAppearance &appearance) {
     return "{" + body + "}";
 }
 
-std::string the_properties_text(const TheProperties &properties) {
+std::string the_properties_text(const PropertiesReading &properties) {
     std::string body = field("pose", pose_cell(properties.pose));
     body = joined(body, field("computed_pose", pose_cell(properties.computed)));
     body = joined(body, field("morph", morph_cell(properties.morph)));
@@ -185,10 +273,10 @@ std::string the_properties_text(const TheProperties &properties) {
     return "{" + body + "}";
 }
 
-std::string the_handles_text(const TheHandles &handles) {
+std::string the_handles_text(const HandlesReading &handles) {
     const session::GizmoHandleFamilyReading &reading = handles.reading;
-    const TheViewCamera &view = handles.view;
-    const TheCameraGizmo &camera = handles.camera;
+    const ViewCameraReading &view = handles.view;
+    const CameraGizmoReading &camera = handles.camera;
     const double pivot[3] = {view.pivot.x, view.pivot.y, view.pivot.z};
     const double pixel[2] = {camera.pixel.x, camera.pixel.y};
     std::string body = field("selected", json::integer(reading.selected));
@@ -224,7 +312,7 @@ std::string the_handles_text(const TheHandles &handles) {
     return "{" + body + "}";
 }
 
-std::string the_controller_value_text(const TheControllerValue &value) {
+std::string the_controller_value_text(const ControllerValueReading &value) {
     const double at[3] = {value.value.x, value.value.y, value.value.z};
     const double rotation[4] = {value.rotation.x, value.rotation.y, value.rotation.z, value.rotation.w};
     const double rest[3] = {value.rest.x, value.rest.y, value.rest.z};
@@ -244,7 +332,7 @@ std::string the_controller_value_text(const TheControllerValue &value) {
     return "{" + body + "}";
 }
 
-std::string the_ik_graph_text(const TheIkGraph &graph) {
+std::string the_ik_graph_text(const IkGraphReading &graph) {
     std::string body = field("has_model", truth(graph.has_model));
     body = joined(body, field("model", json::integer(static_cast<long long>(graph.model))));
     body = joined(body, field("model_identity", json::quote(graph.model_identity)));
@@ -262,7 +350,7 @@ std::string the_ik_graph_text(const TheIkGraph &graph) {
     return "{" + body + "}";
 }
 
-std::string the_model_usage_text(const TheModelUsage &usage) {
+std::string the_model_usage_text(const ModelUsageReading &usage) {
     std::string body = field("model_usage_rows", json::quote(usage.rows));
     body = joined(body, field("columns", json::quote(usage.columns)));
     body = joined(body, field("runtime_builds", json::integer(usage.runtime_builds)));
@@ -274,7 +362,7 @@ std::string the_model_usage_text(const TheModelUsage &usage) {
     return "{" + body + "}";
 }
 
-std::string the_bones_text(const TheBones &bones) {
+std::string the_bones_text(const BonesReading &bones) {
     std::string body = field("ok", truth(bones.ok));
     body = joined(body, field("frame", json::integer(bones.frame)));
     body = joined(body, field("bones", json::integer(static_cast<long long>(bones.bones))));
@@ -283,6 +371,58 @@ std::string the_bones_text(const TheBones &bones) {
     body = joined(body, field("path", json::quote(bones.path)));
     body = joined(body, field("problem", json::quote(bones.problem)));
     return "{" + body + "}";
+}
+
+std::string the_export_progress_text(const TheExportProgress &progress) {
+    std::string body = field("running", truth(progress.running()));
+    body = joined(body, field("started", truth(progress.started)));
+    body = joined(body, field("finished", truth(progress.finished)));
+    body = joined(body, field("ok", truth(progress.ok)));
+    body = joined(body, field("cancelled", truth(progress.cancelled)));
+    body = joined(body, field("frames", json::integer(progress.frames)));
+    body = joined(body, field("frame_first", json::integer(progress.frame_first)));
+    body = joined(body, field("frame_last", json::integer(progress.frame_last)));
+    body = joined(body, field("frame_total", json::integer(progress.frame_total)));
+    body = joined(body, field("per_frame", truth(progress.per_frame)));
+    body = joined(body, field("monotone", truth(progress.monotone)));
+    body = joined(body, field("stages", json::integer(progress.stages)));
+    body = joined(body, field("stage", json::quote(progress.stage)));
+    body = joined(body, field("stage_step", json::integer(progress.stage_step)));
+    body = joined(body, field("stage_steps", json::integer(progress.stage_steps)));
+    body = joined(body, field("cancel_frame", json::integer(progress.cancel_frame)));
+    body = joined(body, field("product", json::quote(progress.product_path)));
+    body = joined(body, field("bytes", json::integer(progress.product_bytes)));
+    body = joined(body, field("sha256", json::quote(progress.product_sha256)));
+    body = joined(body, field("scratch", json::quote(progress.scratch)));
+    body = joined(body, field("problem", json::quote(progress.problem)));
+    return "{" + body + "}";
+}
+
+std::string the_export_progress_line(const TheExportProgress &progress) {
+    if (!progress.started)
+        return "no export has been started in this run";
+    std::string text =
+        std::string("the export ") + (progress.finished ? "has finished" : "is still running") + ": frames " +
+        std::to_string(progress.frames) + " (" + std::to_string(progress.frame_first) + ".." +
+        std::to_string(progress.frame_last) + " / " + std::to_string(progress.frame_total) +
+        " frames; +1 per frame=" + (progress.per_frame ? "yes" : "no") +
+        ", monotonically non-decreasing=" + (progress.monotone ? "yes" : "no") + "); stage events " +
+        std::to_string(progress.stages) + " (last: " + (progress.stage.empty() ? std::string("-") : progress.stage) +
+        " " + std::to_string(progress.stage_step) + "/" + std::to_string(progress.stage_steps) + "); verdict " +
+        (progress.ok ? "ok" : (progress.cancelled ? "cancelled" : (progress.finished ? "failed" : "open")));
+    if (!progress.product_sha256.empty()) {
+        text += "; the product " + session::quote(progress.product_path) + " " +
+                std::to_string(progress.product_bytes) + " bytes sha256=" + progress.product_sha256;
+    } else {
+        text += "; the product path " + session::quote(progress.product_path) + " holds no product of this run";
+    }
+    if (!progress.problem.empty())
+        text += "; " + progress.problem;
+    return text;
+}
+
+std::string the_render_device_text(const TheRenderDevice &device) {
+    return "{" + field("device", json::quote(device.device)) + "}";
 }
 
 }
