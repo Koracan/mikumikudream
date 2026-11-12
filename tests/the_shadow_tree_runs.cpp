@@ -8,6 +8,7 @@
 #include "operators_next/the_answer.h"
 #include "operators_next/the_door.h"
 #include "operators_next/the_state.h"
+#include "operators_next/rig_family.h"
 #include "operators_next/the_rows.h"
 #include "operators_next/the_state_family.h"
 #include "session/frame_cells.h"
@@ -124,13 +125,15 @@ void say_reading(int step, const char *name, CallStatus status, const OperatorRe
                 yes_no(answer.ok), yes_no(answer.refused), why.c_str(), answer.reading.text.c_str());
 }
 
-OperatorResult ask(mmdm::host::SessionHost &host, const char *name) {
+OperatorResult ask_with(mmdm::host::SessionHost &host, const char *name, const Params &params) {
     OperatorResult answer;
-    const CallStatus status = host.call(name, Params(), answer);
+    const CallStatus status = host.call(name, params, answer);
     say_reading(next_step(), name, status, answer);
     check(status == CallStatus::Ran, std::string("the door ran '") + name + "'");
     return answer;
 }
+
+OperatorResult ask(mmdm::host::SessionHost &host, const char *name) { return ask_with(host, name, Params()); }
 
 std::string identity_cells(const Session &the_session) {
     return "view_identity=" + the_session.view().identity().hex() + " edit_identity=" +
@@ -158,7 +161,7 @@ void say_store(int step, const char *when) {
 }
 
 int main() {
-    std::printf("instrument: one session, one host, four readings, one landing and one settle, on the new layers\n");
+    std::printf("instrument: one session, one host, the readings, one landing and one settle, on the new layers\n");
 
     const Identity the_known_save_point = [] {
         Identity identity;
@@ -171,6 +174,7 @@ int main() {
 
     mmdm::operators::register_the_state_family();
     mmdm::operators::register_the_rows_family();
+    mmdm::operators::register_the_rig_family();
     {
         std::string names;
         for (const std::string &one : mmdm::operators::Registry::instance().names())
@@ -239,6 +243,58 @@ int main() {
                     mmdm::operators::the_derived_store().row_model.builds);
         check(mmdm::operators::the_derived_store().row_model.builds == 2,
               "a forged key cell made the store spell the rows again");
+
+        //   The rig readings: a session with no model has no pose, no family to draw and no skeleton to write, and each
+        //   of them says which of those it is missing instead of answering zeros.
+        const OperatorResult properties = ask(host, "properties");
+        std::printf("step=%d properties-cells pose_ok=%s problem=%s\n", next_step(),
+                    yes_no(truth_cell(properties.reading.text, "ok")),
+                    text_cell(properties.reading.text, "problem").c_str());
+        check(!truth_cell(properties.reading.text, "ok"), "the properties reading of an empty session answers no pose");
+        check(text_cell(properties.reading.text, "problem") != "-", "the pose says why it is not there");
+
+        Params the_pixels;
+        the_pixels["width"] = "800";
+        the_pixels["height"] = "600";
+        const OperatorResult handles = ask_with(host, "handles", the_pixels);
+        std::printf("step=%d handles-cells families_drawn=%s camera_gizmo_ok=%s camera_gizmo_pixel=%s\n",
+                    next_step(), number_cell(handles.reading.text, "families_drawn").c_str(),
+                    yes_no(truth_cell(handles.reading.text, "camera_gizmo_ok")),
+                    array_cell(handles.reading.text, "camera_gizmo_pixel").c_str());
+        check(number_cell(handles.reading.text, "families_drawn") == "0",
+              "the handles of a session with no model draw no family");
+        check(truth_cell(handles.reading.text, "camera_gizmo_ok"),
+              "the camera gizmo answers a pixel when the call carried a pixel pair");
+        const OperatorResult handles_without_pixels = ask(host, "handles");
+        std::printf("step=%d handles-cells camera_gizmo_problem=%s\n", next_step(),
+                    text_cell(handles_without_pixels.reading.text, "camera_gizmo_problem").c_str());
+        check(!truth_cell(handles_without_pixels.reading.text, "camera_gizmo_ok"),
+              "the camera gizmo answers no pixel when the call carried none");
+        check(text_cell(handles_without_pixels.reading.text, "camera_gizmo_problem").size() > 4,
+              "the camera gizmo names the pixel pair it did not get instead of guessing one");
+
+        const OperatorResult graph = ask(host, "ik_graph");
+        check(graph.refused, "the graph reading of a session with no model is refused by name");
+
+        Params the_product;
+        the_product["output"] = "build/test-tmp/instrument/bones.jsonl";
+        const OperatorResult bones = ask_with(host, "dump_bones", the_product);
+        check(bones.refused, "the bone exit of a session with no model is refused by name");
+
+        ask(host, "model_usage");
+        ask(host, "model_usage");
+        std::printf("step=%d rig-evaluations changes=%lld\n", next_step(),
+                    mmdm::operators::the_derived_store().rig.changes);
+        check(mmdm::operators::the_derived_store().rig.changes == 1,
+              "two model usage readings asked the rig for one pose: the store answered the second");
+
+        //   The key, forged from outside: one cell of it moves and the rig has to evaluate again.
+        mmdm::operators::the_derived_store().rig.frame = 999;
+        ask(host, "model_usage");
+        std::printf("step=%d rig-evaluations after-forge=%lld\n", next_step(),
+                    mmdm::operators::the_derived_store().rig.changes);
+        check(mmdm::operators::the_derived_store().rig.changes == 2,
+              "a forged key cell made the rig evaluate again");
 
         ask(host, "phases");
 

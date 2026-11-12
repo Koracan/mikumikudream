@@ -4,6 +4,7 @@
 #include "operators_next/the_values.h"
 #include "physics/physics_profile_load.h"
 #include "session/model_assets.h"
+#include "session/phase_ledger.h"
 
 #include <array>
 #include <initializer_list>
@@ -72,6 +73,92 @@ void DerivedStore::note_the_product_evidence(std::size_t model, const Identity &
     slot.holds = true;
 }
 
+bool DerivedStore::the_pose_stands_at(const Identity &edit_version, const Identity &frame_key, FrameIndex frame) const {
+    return rig.holds && rig.edit_version == edit_version && rig.frame_key == frame_key && rig.frame == frame;
+}
+
+const std::vector<ModelEvaluation> &DerivedStore::the_pose_at(const EditData &edit, const session::View &view,
+                                                              FrameIndex frame) {
+    bind_the_assets(edit);
+    const std::string &profile_name = edit.project().session().profile;
+    const int substeps = edit.project().session().substeps;
+    if (rig.machine == nullptr || rig.profile != profile_name || rig.substeps != substeps) {
+        const PhysicsProfile &profile = the_resolved_profile(edit);
+        //   The machine this cell holds is the bones' own: no physics stepper is handed to it, so a physics driven bone
+        //   stays at its animated pose. The world is a machine of its own, with its own history, and it is not this cell.
+        rig.machine =
+            std::make_unique<SkeletonEvaluator>(nullptr, substeps, profile_name, profile.step_seconds(substeps));
+        rig.profile = profile_name;
+        rig.substeps = substeps;
+        rig.holds = false;
+    }
+    const Identity edit_version = edit.identity();
+    const Identity frame_key = view.frame_key();
+    if (!the_pose_stands_at(edit_version, frame_key, frame)) {
+        session::PhaseTimer timer(session::Phase::EvaluationReplay);
+        rig.machine->evaluate(evaluation_model_sources_of(edit, assets), rig.poses, frame, view.candidate());
+        rig.edit_version = edit_version;
+        rig.frame_key = frame_key;
+        rig.frame = frame;
+        rig.holds = true;
+        rig.changes += 1;
+    }
+    return rig.machine->results();
+}
+
+const SkeletonEvaluator *DerivedStore::the_rig_machine() const { return rig.machine.get(); }
+
+const IkConstraintGraph *DerivedStore::the_graph_parsed_for(const Identity &identity) const {
+    for (const ParsedGraphSlot &slot : parsed_graphs) {
+        if (slot.holds && slot.identity == identity)
+            return &slot.graph;
+    }
+    return nullptr;
+}
+
+void DerivedStore::note_the_graph_parsed_for(const Identity &identity, IkConstraintGraph graph) {
+    for (ParsedGraphSlot &slot : parsed_graphs) {
+        if (!slot.holds || slot.identity == identity) {
+            slot.identity = identity;
+            slot.graph = std::move(graph);
+            slot.holds = true;
+            return;
+        }
+    }
+    ParsedGraphSlot fresh;
+    fresh.identity = identity;
+    fresh.graph = std::move(graph);
+    fresh.holds = true;
+    parsed_graphs.push_back(std::move(fresh));
+}
+
+const DerivedStore::DerivedGraphSlot *DerivedStore::the_graph_derived_from(const std::string &asset_key) const {
+    for (const DerivedGraphSlot &slot : derived_graphs) {
+        if (slot.holds && slot.asset_key == asset_key)
+            return &slot;
+    }
+    return nullptr;
+}
+
+void DerivedStore::note_the_graph_derived_from(const std::string &asset_key, std::string text,
+                                               std::shared_ptr<const IkConstraintGraph> graph) {
+    for (DerivedGraphSlot &slot : derived_graphs) {
+        if (!slot.holds || slot.asset_key == asset_key) {
+            slot.asset_key = asset_key;
+            slot.text = std::move(text);
+            slot.graph = std::move(graph);
+            slot.holds = true;
+            return;
+        }
+    }
+    DerivedGraphSlot fresh;
+    fresh.asset_key = asset_key;
+    fresh.text = std::move(text);
+    fresh.graph = std::move(graph);
+    fresh.holds = true;
+    derived_graphs.push_back(std::move(fresh));
+}
+
 bool DerivedStore::the_end_still_answers(const Identity &edit_version) const {
     return timeline_end.holds && timeline_end.edit_version == edit_version;
 }
@@ -82,148 +169,14 @@ void DerivedStore::hold_the_end(const Identity &edit_version, FrameIndex end) {
     timeline_end.holds = true;
 }
 
-namespace {
-
-//   The ruler: a container costs its elements, a string its own bytes, an identity the bytes it is, and a cell that
-//   holds nothing costs nothing. The struct a cell is declared with is not in the account: those bytes are the shape of
-//   the thing that keeps the store, not the store's cost. Nothing here walks a payload it does not already hold.
-long long the_bytes_of_the_frames(const std::map<FrameIndex, session::TimelineFrameState> &frames) {
-    long long bytes = 0;
-    for (const auto &entry : frames)
-        bytes += static_cast<long long>(sizeof(entry.second)) +
-                 static_cast<long long>(entry.second.identity.preview.size() + entry.second.pose_sha256.size());
-    return bytes;
-}
-
-long long the_bytes_of_the_product_evidence(const std::vector<DerivedStore::ProductEvidenceSlot> &slots) {
-    long long bytes = 0;
-    for (const DerivedStore::ProductEvidenceSlot &slot : slots) {
-        if (!slot.holds)
-            continue;
-        bytes += static_cast<long long>(sizeof(slot)) +
-                 static_cast<long long>(slot.evidence.sha256.size() + slot.evidence.problem.size());
-    }
-    return bytes;
-}
-
-long long the_bytes_of_the_profile(const DerivedStore::ProfileSlot &slot) {
-    if (!slot.holds)
-        return 0;
-    return static_cast<long long>(slot.name.size() + slot.profile.schema.size() + slot.profile.name.size() +
-                                  slot.profile.version.size() + slot.profile.source_path.size() +
-                                  slot.profile.allowed_substeps.size() * sizeof(int));
-}
-
-long long the_bytes_of_the_end(const DerivedStore::TimelineEndSlot &slot) {
-    return slot.holds ? static_cast<long long>(sizeof(Identity) + sizeof(FrameIndex)) : 0;
-}
-
-long long the_bytes_of_the_texts(std::initializer_list<const std::string *> texts) {
-    long long bytes = 0;
-    for (const std::string *text : texts)
-        bytes += static_cast<long long>(text->size());
-    return bytes;
-}
-
-long long the_bytes_of_the_text_lists(std::initializer_list<const std::vector<std::string> *> lists) {
-    long long bytes = 0;
-    for (const std::vector<std::string> *list : lists) {
-        bytes += static_cast<long long>(list->size() * sizeof(std::string));
-        for (const std::string &text : *list)
-            bytes += static_cast<long long>(text.size());
-    }
-    return bytes;
-}
-
-//   The state snapshot is the answer of one reading, so its cost is every cell that answer carries and not the two a
-//   reader happens to ask for.
-long long the_bytes_of_the_state(const DerivedStore::StateSnapshot &slot) {
-    if (!slot.holds)
-        return 0;
-    const session::AppState &state = slot.value;
-    long long bytes = 0;
-    bytes += the_bytes_of_the_texts({&state.model_path, &state.motion_path, &state.model_name, &state.model_identity,
-                                     &state.model_reference, &state.edit_identity, &state.history_cell_identity,
-                                     &state.selected_bone_name, &state.selected_morph, &state.selected_controller,
-                                     &state.project_path, &state.profile, &state.profile_origin, &state.pose_sha256,
-                                     &state.preview, &state.render_device});
-    bytes += the_bytes_of_the_text_lists({&state.model_order, &state.selected_bones, &state.selected_morphs,
-                                          &state.gesture_bones, &state.gesture_morphs});
-    bytes += static_cast<long long>(state.selected_bone_indices.size() * sizeof(int));
-    bytes += static_cast<long long>(state.selected_morph_indices.size() * sizeof(int));
-    return bytes;
-}
-
-//   A row model costs the assets cell it was spelled from and the three texts each row carries; the roots are one text
-//   each.
-long long the_bytes_of_the_rows(const DerivedStore::RowModelSlot &slot) {
-    if (!slot.holds)
-        return 0;
-    long long bytes = static_cast<long long>(slot.assets.size());
-    bytes += static_cast<long long>(slot.rows.roots.size() * sizeof(std::string));
-    for (const std::string &root : slot.rows.roots)
-        bytes += static_cast<long long>(root.size());
-    for (const session::Row &row : slot.rows.rows)
-        bytes += static_cast<long long>(sizeof(session::Row) + row.name.size() + row.kind_text.size() +
-                                        row.parent.size() + row.identity.tag.size() +
-                                        row.key_frames.size() * sizeof(FrameIndex));
-    return bytes;
-}
-
-}
-
-std::array<DerivedStore::CellAccount, kDerivedCellCount> DerivedStore::the_account() const {
-    return {
-        {CellAccount{"profile", the_bytes_of_the_profile(profile), dropped.profile},
-         CellAccount{"timeline_end", the_bytes_of_the_end(timeline_end), dropped.timeline_end},
-         CellAccount{"row_model", the_bytes_of_the_rows(row_model), dropped.row_model},
-         CellAccount{"frames", the_bytes_of_the_frames(frames), dropped.frames},
-         CellAccount{"product_evidence", the_bytes_of_the_product_evidence(product_evidence), dropped.product_evidence},
-         CellAccount{"state", the_bytes_of_the_state(state), 0}}};
-}
-
-long long DerivedStore::held_bytes() const {
-    long long bytes = 0;
-    for (const CellAccount &cell : the_account())
-        bytes += cell.bytes;
-    return bytes;
-}
-
+//   The order the cells go in is the table's, and the table is in the header beside the cells: this loop knows one thing
+//   only, that a cell answers whether it had something to let go.
 void DerivedStore::settle() {
-    //   The cheapest to rebuild goes first: a resolved profile, a walk to where the timeline ends, or a row model (one
-    //   pass over the value and the assets its records name) is one reading's work, a frame notebook entry is an
-    //   evaluation, and a product is an encode of a motion.
     if (held_bytes() <= budget_bytes)
         return;
-    if (profile.holds) {
-        profile = ProfileSlot{};
-        dropped.profile += 1;
-    }
-    if (timeline_end.holds) {
-        timeline_end = TimelineEndSlot{};
-        dropped.timeline_end += 1;
-    }
-    if (held_bytes() <= budget_bytes)
-        return;
-    if (row_model.holds) {
-        row_model = RowModelSlot{};
-        dropped.row_model += 1;
-    }
-    if (held_bytes() <= budget_bytes)
-        return;
-    while (!frames.empty() && held_bytes() > budget_bytes) {
-        frames.erase(frames.begin());
-        dropped.frames += 1;
-    }
-    if (held_bytes() <= budget_bytes)
-        return;
-    for (ProductEvidenceSlot &slot : product_evidence) {
-        if (held_bytes() <= budget_bytes)
-            break;
-        if (!slot.holds)
-            continue;
-        slot = ProductEvidenceSlot{};
-        dropped.product_evidence += 1;
+    for (const ADroppedCell &cell : the_order_a_cap_drops_them()) {
+        while (held_bytes() > budget_bytes && cell.let_one_go(*this))
+            dropped.*(cell.dropped) += 1;
     }
 }
 

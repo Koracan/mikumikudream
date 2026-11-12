@@ -7,7 +7,6 @@
 #include "operators_next/registry.h"
 #include "operators_next/the_answer.h"
 
-#include <array>
 #include <string>
 
 namespace mmdm {
@@ -22,10 +21,10 @@ constexpr long long kTheLedgerVersion = 4;
 //   The account as the text it is answered with: one row per cell, the same rows read twice (what each cell costs now
 //   and what a cap has dropped of it), plus the cap, the total, and the three counts a byte figure cannot say.
 std::string the_ledger_text(const DerivedStore &store) {
-    const std::array<DerivedStore::CellAccount, kDerivedCellCount> cells = store.the_account();
+    const DerivedStore::TheAccount account = store.the_account();
     std::string held;
     std::string dropped;
-    for (const DerivedStore::CellAccount &cell : cells) {
+    for (const DerivedStore::CellAccount &cell : account.cells) {
         held += (held.empty() ? "" : ",") + json::quote(cell.name) + ":" + json::integer(cell.bytes);
         dropped += (dropped.empty() ? "" : ",") + json::quote(cell.name) + ":" + json::integer(cell.dropped);
     }
@@ -39,15 +38,15 @@ std::string the_ledger_text(const DerivedStore &store) {
 
 //   The same account in one sentence: what the store holds, what it settles to, and what a cap has cost it so far.
 std::string the_account_line(const DerivedStore &store) {
-    const std::array<DerivedStore::CellAccount, kDerivedCellCount> cells = store.the_account();
+    const DerivedStore::TheAccount account = store.the_account();
     long long dropped = 0;
     std::string names;
-    for (const DerivedStore::CellAccount &cell : cells) {
+    for (const DerivedStore::CellAccount &cell : account.cells) {
         dropped += cell.dropped;
         names += (names.empty() ? "" : ", ") + std::string(cell.name);
     }
     return "the store holds " + std::to_string(store.held_bytes()) + " byte(s) against a cap of " +
-           std::to_string(store.budget_bytes) + " over " + std::to_string(cells.size()) + " cell(s) (" + names +
+           std::to_string(store.budget_bytes) + " over " + std::to_string(account.cells.size()) + " cell(s) (" + names +
            "), and a cap has dropped " + std::to_string(dropped) +
            " cell(s) so far; the parsed assets are the asset cache's own account and stand outside this one";
 }
