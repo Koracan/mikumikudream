@@ -45,6 +45,14 @@ FrameIndex the_timeline_end(const EditData &edit) {
     return timeline.end_pinned() ? timeline.pinned_end() : the_live_end_of(edit);
 }
 
+ProjectValue the_project_with_its_ends(const ProjectValue &project, FrameIndex end_record, FrameIndex end_live) {
+    const TimelineValue &timeline = project.timeline();
+    const TimelineValue settled(timeline.start_frame(), timeline.fps(), timeline.end_pinned(), end_record);
+    return ProjectValue(settled, project.identity_cursor(), project.gravity(), project.objects(), project.viewport(),
+                        project.session(), project.unknown(), project.transform_unknown(), project.timeline_unknown(),
+                        project.scene_unknown(), project.format(), end_record, end_live);
+}
+
 int the_display_frame(const EditData &edit, const session::View &view) {
     const FrameIndex cursor = view.cursor();
     if (cursor < 0)

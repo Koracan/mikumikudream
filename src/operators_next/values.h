@@ -2,6 +2,7 @@
 
 #include "core/edit_data.h"
 #include "core/model_asset.h"
+#include "core/project_value.h"
 #include "session/session_state.h"
 #include "session/view.h"
 
@@ -15,6 +16,10 @@ namespace operators {
 //   The arithmetic the three values carry and the readouts read the same way: where the timeline ends, which frame
 //   the session stands on, which model is current, and the names a selection or a candidate holds.
 FrameIndex the_timeline_end(const EditData &edit);
+//   The project cell with the document's end put in: the end it stands on, the end its keys reach, and the timeline's
+//   own end cell are one fact, so they are written together. A write that can move where the keys end lands through
+//   this, and the file a save writes says the same numbers this value holds.
+ProjectValue the_project_with_its_ends(const ProjectValue &project, FrameIndex end_record, FrameIndex end_live);
 //   The end the keys alone reach: the last key of the camera track and of every motion, and never earlier than the
 //   start frame. A timeline that pinned its end stands on the pinned frame instead, so this is the other half of the
 //   document's own two end numbers.

@@ -125,14 +125,6 @@ std::string the_shape_this_call_names(const Params &params, SessionShape *shape)
     return {};
 }
 
-//   The document's own two end numbers put in: the end it stands on, and the end its keys reach. They are the cells a
-//   save writes and a load reads back, so they are written here as well, and no caller has to remember which is which.
-ProjectValue the_project_with_its_ends(const ProjectValue &value, FrameIndex end_record, FrameIndex end_live) {
-    return ProjectValue(value.timeline(), value.identity_cursor(), value.gravity(), value.objects(), value.viewport(),
-                        value.session(), value.unknown(), value.transform_unknown(), value.timeline_unknown(),
-                        value.scene_unknown(), value.format(), end_record, end_live);
-}
-
 EditData the_empty_session_of(const SessionShape &shape) {
     const EditData fresh;
     const ProjectValue timed = the_project_with_the_timeline(
