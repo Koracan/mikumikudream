@@ -146,3 +146,17 @@ answer_of_the_call(params, const EditData &document, const View &view,
 - 前序：.scratch/the-arrow-flips/（stage i，已并）、.scratch/the-call-vocabulary-leaves-core/（stage 1.5）。
 - 这一轮不是“删掉源码目录重写”：重写的单位是概念与文件，那几台最贵的机器要被搬过去。
 - 逐格归属表是第一张票的产出；它没被点头之前不动代码。
+
+## 裁决：档位（profiles）住哪
+
+问题：`the_resolved_profile` 按**可执行文件所在目录**找档位（`build/profiles/stable.json`），找不到才退回内置默认；`state` 的 `profile_origin` 那一格把这个来源报出来。于是同一份文档在两台机器上可能解析出两份物理档——同一个档位名、不同的数字。
+
+裁决：**档位是部署输入，不是文档的一部分**。理由：文档里存的是档位**名字**，不是它的数字；这与模型文件、动作文件同类——它们都不进文档字节。所以“同一份内容同一份字节”约束的是**文档**，不是烘焙产物。
+
+随之而来的三条要求（票 10 执行）：
+
+1. **搜索顺序只写一处**，并在答案里说明谁赢了：今天 `profile_origin` 已经报 `builtin-default` / `file-path` / `MMDM_PROFILES_DIR` / `exe-relative-profiles`，保持。
+2. **名字解析失败按名拒绝**，不许静默退回内置默认：用户点名了一个档位而它不在，报错比换一份数字诚实。
+3. **同一名字的两份档位若数字不同，不合并、不折中**：那是部署问题，`state` 的 `profile_origin` 与 `substeps`/`gravity` 会把差异暴露出来；不引入版本比较，也不缓存解析结果。
+
+这条记在这里，是因为它是一条**决定**（谁负责、边界在哪），不是欠账。
