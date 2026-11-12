@@ -1,12 +1,13 @@
 # 09b 报告：手势机器搬进算子层
 
-分支 `stageii/09b-the-gizmo-machine`，基线 `9e08b97a`。六个提交，一次一个概念：
+分支 `stageii/09b-the-gizmo-machine`，基线 `9e08b97a`。七个提交，一次一个概念：
 
 - `63a7fd7d` 手势那一步在存储里有一格（`DerivedStore::GestureSlot`，账与丢弃表跟着改，账的版本 5 → 6）。
 - `9808efdb` 手柄机器搬进算子层（`the_gizmo_machine()`、拖动开始/移动/结束、候选姿态、控制器拖动、相机拖动、拾取与手柄几何），并把相机与手柄的那几格收成一处，旧读数改读它。
 - `eaaf53e7` IK 抢占的规则是一个纯值决定与一次纯值写（`core/edit_data_write.h` 的骨键门）。
 - `0554decf` 控制器折叠整份落在**一份值**上（影子值里写、重放、通过才交出），不再需要"探针会话"。
 - `01f4c99e` 器械的第十二个探针 `probe_the_gizmo`。
+- 器械按族拆开：`Probe` 进 `tests/the_probe.h`，手柄那一族进 `tests/the_gizmo_probe.cpp`，`the_shadow_tree_runs.cpp` 回到 1500 行以内。
 - 本文件。
 
 先说一条事实订正：**`GizmoGesture` 早就是 `View` 的一格**，由 `20d51f25`（"the gesture is a cell of the view, and the host's copy goes"）落在基线里。本票没有给 `View` 加格，也没有改它的身份投影；本票搬的是机器。下面第 1 节把那一格的现状逐行贴出来，并说明它为什么必须是值的一格。
@@ -147,7 +148,7 @@ return {{CellAccount{"gesture", gesture.bytes(), dropped.gesture},
 
 ## 四、器械读数
 
-第十二个探针 `probe_the_gizmo` 在 `tests/the_shadow_tree_runs.cpp`，自己一台 `SessionHost`，用 `assets/fixtures/arms-without-ik.pmx`、末尾 30 帧、选第 0 根骨，指针 800×600：
+第十二个探针 `probe_the_gizmo` 在 `tests/the_gizmo_probe.cpp`（`Probe` 与两个共用读数在 `tests/the_probe.h`），自己一台 `SessionHost`，用 `assets/fixtures/arms-without-ik.pmx`、末尾 30 帧、选第 0 根骨，指针 800×600：
 
 ```
 probe=gizmo host=new view_identity=16b229... models=0 depth=0 cursor=0
@@ -201,8 +202,9 @@ instrument done steps=199 failures=0
 
 `the_scene_camera_here` 改调 `gizmo_detail::the_scene_camera_at`，`the_gesture_let_go` 改调 `gizmo_detail::the_gesture_after_the_drag_let_go`。理由：候选盖在镜头轨上的那一份、以及"丢掉拖动"的那一组格，机器也要读；两处各写一份就会在"丢弃候选"这一步分叉。
 
-### `tests/the_shadow_tree_runs.cpp`
+### `tests`（器械）
 
+- 器械按族拆开：`Probe` 与 `shape_name/yes_no` 进 `tests/the_probe.h`（153 行），手柄那一族（三个门 + `probe_the_gizmo`）进 `tests/the_gizmo_probe.cpp`（317 行），主文件 1363 行。理由：`tests/the_shadow_tree_runs.cpp` 在本票之前已经 1498 行，再塞一个探针就过 1500 行的线；16 号报告也要求"每族自己提供 `probe_the_<family>(Probe &)`，器械按顺序调它们"。`src/host_next/CMakeLists.txt` 只是多列一个源文件，不是一条层边。
 - 三个只给器械用的算子（`instrument_begin_the_gesture` / `instrument_move_the_gesture` / `instrument_end_the_gesture`），可见性 Internal，写面只有视图。理由：这一票不注册产品算子，但视图仍然要经口落地；器械自己开三个门是 16 号报告已经立下的做法。
 - 探针每步只读这一步自己的格：`begun/moved/replayed/ended/discarded` 各一行，身份全是相对（前/后有没有变）。
 - `probe_the_gizmo` 自己一台 host、自己一段 `open_session`，不复用别的探针的 host：`store` 是进程内一份，读数按差量读。
