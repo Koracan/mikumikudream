@@ -28,7 +28,7 @@
 | 05a2 | 形状：派生存储进算子层、纯/不纯两副签名、`State`；把 05a1 那五条迁过去 | `state` 去掉四格、改成不纯并报 `State` 的三格、`status` 删 |
 | 05a0 | 手势现场并进 `View`（含旧树连锁），`gizmo_mouse` 成纯函数 | 无新算子 |
 | 05a3 | 骨架读数（等 05a0） | `properties`、`handles`、`controller_value`、`ik_graph`、`model_usage`、`dump_bones` |
-| 05a4 | 摘要 | `digest`、`content_digest`、`timeline` |
+| 05a4 摘要 | 已并（`c6357715`） | 三条在新树注册；`timeline` 的末尾格进存储；`digest` 的 `frame`/`viewport_batch` 两个范围记成票 09 的债 |
 | 05a5 | 行模型 | `row_model` |
 | 05a6 | 账 | `world_diagnostics`、`derived_store`、`derived_store_budget`、`reset_physics` |
 | 05b | 伸手到 `State` 的那一族 | `save_project`、`export_progress`、`cancel_export`、`export_baked_vmd`、`export_camera`、`generate_fixtures`、`set_render_device` |
@@ -70,3 +70,12 @@
 | 7 | 10、11 | 前端搬家、删旧层 |
 
 09 原来那张票允许按机器切两张，就按这条走：09a 时间线机器、09b 手柄机器。
+
+| 05a5 行模型 | 已并（`8426230a`） | 纯四形参；键 = 编辑数据身份 + 按模型次序拼的资产键；器械 19 步，两次读数只拼一次、改坏键里的资产格才重拼 |
+| 13 落地收成一个 | 已并（`d25c3f13`） | 一行友元 + 一个模板；写面表搬回 `written.h`；左值红-绿重证 |
+
+### 05a5 撞出的三处票面错误（已改正事实，不再按旧说法派单）
+
+1. 行模型**不读视图**：折叠在控件的 `isExpanded`、可见行与选中行在时间视图自己算，`View` 上没有这些格（旧形状也没有）。放视图身份进键只会让每次移游标整份重拼。所以它的键是"编辑数据身份 + 按模型次序拼的资产键"两格。
+2. 答案型不是 `AppRowModel`：`app_session.h` 里没有这个类型，旧声明就是 `session::RowModel`。
+3. 票面 #4 与 #7 自相矛盾（#4 说 `tests` 也要空，#7 又邀请把读数接进器械）。**裁定：器械允许被接**——它是工具、不是判据、没有 Python 读它；影子树每多一条被执行过的路径，票 10 就少一处惊喜。#4 的意思是"旧树的 `tests/` 里已有文件不许改"，器械这一份除外。
