@@ -139,9 +139,9 @@ long long held_bytes() const;
 | 2 | `mise run lint` | exit 0 |
 | 3 | 注册与自证 | 见第一节 |
 | 4 | 预算的读写落在谁身上 | 见第三节（`derived_store.h` 的 `budget_bytes`/`dropped`）；`settle` 五档见第四节 |
-| 5 | 旧树零改动 | `git diff --numstat 951f7380 -- src/session src/gui src/cli src/operators src/core src/control tests`：旧树那五个目录零行；`tests/` 只有 `the_shadow_tree_runs.cpp` 的一行（`RenderDevice` 那一格，第六节，主控批准的工具修复） |
+| 5 | 旧树零改动 | `git diff --numstat 951f7380 -- src/session src/gui src/cli src/operators src/core src/control` 零行（五个旧树目录）；`-- tests` 只有 `the_shadow_tree_runs.cpp` +42 行，其中两行是本票的 `RenderDevice` 那一格（第六节，主控批准的工具修复），其余四十行是并进来的 05a5 在器械上加的步骤 |
 | 6 | 产品侧不变 | `./build/mmdm.exe --api-json` 的 `operators` 仍 **73** 条（`schema` 仍是 `mmdm.api/26`）；`ninja -t commands mmdm.exe` 的链接行里 `next` 零匹配，新层不在产品的链接闭包里，这一票在结构上碰不到产品字节。两个 exe：`build/mmdm.exe` `bea4586bd8aec77aa1d4040c2e1d00a5d59a5e70f16169b4d9e2be6fc0006859`、`build/mmdm_gui.exe` `d73c62a1684e703a5e879048551c34b20219d80f69fd48665eaf2a3df3c9fde9` |
-| 7 | `mise run test --tier fast --no-build -j 4` | `passed 134, failed 0, errored 0, skipped 0`，exit 0，`stale=no`、`exe-sha256=bea4586b…`；并 main 之后那一趟的结果文件 `build/test-results/20261112T160439Z-fast-j4.txt`；**红模块名清单：无** |
+| 7 | `mise run test --tier fast --no-build -j 4` | `passed 134, failed 0, errored 0, skipped 0`，exit 0，`stale=no`、`exe-sha256=bea4586b…`；两趟：并 main 之后 `build/test-results/20261112T160439Z-fast-j4.txt`（`dirty=yes`，合并还没提交），合并提交之后 `build/test-results/20261112T160707Z-fast-j4.txt`（`dirty=no`，`@7e668162`）；两趟同一条 exe、同一组读数；**红模块名清单：无** |
 | 8 | 两条真跑一次 | 临时目标（跑完已删，源码与输出留在 `build/tmp/05a6/`，未入库）。空存储：`held_bytes=0`，六行全 0。跑过一次 `state` 与一次 `row_model` 之后：`held_bytes=553`，`{"profile":120,"timeline_end":36,"row_model":236,"frames":0,"product_evidence":0,"state":161}`、`states_computed=1`。`derived_store_budget` 不给 `bytes`：`invalid-params`、`requires --bytes`。`bytes=0` 按名字拒；`bytes=12abc` 由门拒。`bytes=1`：答案里 `budget_bytes` 已是 1；作用域收尾后 `held_bytes=161`、`dropped={"profile":1,"timeline_end":1,"row_model":1,"frames":2,"product_evidence":0}`，行模型、档位、末尾与两格帧记事本真的没了；`bytes=268435456` 把上限说回去 |
 | 9 | `build/shadow_tree_runs.exe` | exit 0，19 步、0 失败（并 main 之后 05a5 又加了几步）；称存储那两步：收尾前 `held_bytes=669 budget_bytes=317 frames=2`，收尾后 `held_bytes=161 budget_bytes=317 frames=0` |
 
