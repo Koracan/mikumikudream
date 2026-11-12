@@ -26,3 +26,4 @@
 - [ ] 目录名去 next：`src/session_next` → `src/session`、`src/operators_next` → `src/operators`、`src/host_next` → `src/host`；`src/control` 的宿主面并进 `src/host`，`src/cli` 与 `src/gui` 留作两个前端。
 - [ ] `AppState` 搬进新层时一起删掉那四格（会话代号、存盘点、工程路径、渲染设备）——影子阶段它们填中性值、文本里不提。
 - [ ] 派生存储类型在算子层而不在会话层（与 spec 的分量那一句有出入，收尾报告里标出）。
+- [ ] 旧层那张临时边 `mmdm_session → mmdm_session_next` 随旧层一起消失：10a 把三份值搬进新会话层之后，旧层的 `app_session*`/`timeline*`/`gizmo_session*` 反过来链新层借它们；这一条边与旧层同生同死，删完旧层之后构建图里只剩算子层 → 会话层 → 内核。
