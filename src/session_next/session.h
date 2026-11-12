@@ -19,12 +19,7 @@ class Session {
     const EditStack &history() const;
 
   private:
-    friend Session land(Session &&onto, Nothing parcel);
-    friend Session land(Session &&onto, TheView parcel);
-    friend Session land(Session &&onto, TheEdit parcel);
-    friend Session land(Session &&onto, TheBoth parcel);
-    friend Session land(Session &&onto, TheHistory parcel);
-    friend Session land(Session &&onto, TheBothAndTheHistory parcel);
+    template <class Written> friend Session land(Session &&onto, Written parcel);
 
     EditData edit_;
     View view_;
