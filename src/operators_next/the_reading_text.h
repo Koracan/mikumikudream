@@ -2,6 +2,7 @@
 
 #include "core/merkle.h"
 #include "session/app_state.h"
+#include "session/row_model.h"
 
 #include <cstddef>
 #include <string>
@@ -105,6 +106,9 @@ std::string the_export_progress_line(const TheExportProgress &progress);
 std::string the_render_device_text(const TheRenderDevice &device);
 std::string the_digest_text(const TheDigest &digest);
 std::string the_timeline_text(const TheTimeline &timeline);
+//   What the row model answers: the panel's rows in the order it shows them, each with its identity, its level, its
+//   parent, the frames it holds a key on, and (for a morph row) whether a weight on it changes the picture.
+std::string the_rows_text(const session::RowModel &rows);
 
 }
 }

@@ -28,6 +28,18 @@ void DerivedStore::hold_the_state(const TheStateStamp &now, session::AppState sn
     state.changes += 1;
 }
 
+bool DerivedStore::the_rows_still_answer(const Identity &edit_version, const std::string &assets) const {
+    return row_model.holds && row_model.edit_version == edit_version && row_model.assets == assets;
+}
+
+void DerivedStore::hold_the_rows(const Identity &edit_version, const std::string &assets, session::RowModel rows) {
+    row_model.rows = std::move(rows);
+    row_model.edit_version = edit_version;
+    row_model.assets = assets;
+    row_model.holds = true;
+    row_model.builds += 1;
+}
+
 const session::TimelineFrameState *DerivedStore::the_frame_recorded_at(FrameIndex frame,
                                                                        const Identity &edit_version) const {
     const auto seen = frames.find(frame);
@@ -142,12 +154,29 @@ long long the_bytes_of_the_state(const DerivedStore::StateSnapshot &slot) {
     return bytes;
 }
 
+//   A row model costs the assets cell it was spelled from and the three texts each row carries; the roots are one text
+//   each.
+long long the_bytes_of_the_rows(const DerivedStore::RowModelSlot &slot) {
+    if (!slot.holds)
+        return 0;
+    long long bytes = static_cast<long long>(slot.assets.size());
+    bytes += static_cast<long long>(slot.rows.roots.size() * sizeof(std::string));
+    for (const std::string &root : slot.rows.roots)
+        bytes += static_cast<long long>(root.size());
+    for (const session::Row &row : slot.rows.rows)
+        bytes += static_cast<long long>(sizeof(session::Row) + row.name.size() + row.kind_text.size() +
+                                        row.parent.size() + row.identity.tag.size() +
+                                        row.key_frames.size() * sizeof(FrameIndex));
+    return bytes;
+}
+
 }
 
 std::array<DerivedStore::CellAccount, kDerivedCellCount> DerivedStore::the_account() const {
     return {
         {CellAccount{"profile", the_bytes_of_the_profile(profile), dropped.profile},
          CellAccount{"timeline_end", the_bytes_of_the_end(timeline_end), dropped.timeline_end},
+         CellAccount{"row_model", the_bytes_of_the_rows(row_model), dropped.row_model},
          CellAccount{"frames", the_bytes_of_the_frames(frames), dropped.frames},
          CellAccount{"product_evidence", the_bytes_of_the_product_evidence(product_evidence), dropped.product_evidence},
          CellAccount{"state", the_bytes_of_the_state(state), 0}}};
@@ -161,8 +190,9 @@ long long DerivedStore::held_bytes() const {
 }
 
 void DerivedStore::settle() {
-    //   The cheapest to rebuild goes first: a resolved profile or a walk to where the timeline ends is one reading's
-    //   work, a frame notebook entry is an evaluation, and a product is an encode of a motion.
+    //   The cheapest to rebuild goes first: a resolved profile, a walk to where the timeline ends, or a row model (one
+    //   pass over the value and the assets its records name) is one reading's work, a frame notebook entry is an
+    //   evaluation, and a product is an encode of a motion.
     if (held_bytes() <= budget_bytes)
         return;
     if (profile.holds) {
@@ -172,6 +202,12 @@ void DerivedStore::settle() {
     if (timeline_end.holds) {
         timeline_end = TimelineEndSlot{};
         dropped.timeline_end += 1;
+    }
+    if (held_bytes() <= budget_bytes)
+        return;
+    if (row_model.holds) {
+        row_model = RowModelSlot{};
+        dropped.row_model += 1;
     }
     if (held_bytes() <= budget_bytes)
         return;

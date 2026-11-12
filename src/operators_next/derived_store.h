@@ -6,6 +6,7 @@
 #include "session/asset_cache.h"
 #include "session/edit_seam.h"
 #include "session/frame_cells.h"
+#include "session/row_model.h"
 
 #include <array>
 #include <cstddef>
@@ -35,7 +36,7 @@ struct TheStateStamp {
 constexpr long long kDefaultDerivedBudgetBytes = 256LL * 1024 * 1024;
 
 //   How many cells the account names: one row per cell a reader may ask about.
-constexpr std::size_t kDerivedCellCount = 5;
+constexpr std::size_t kDerivedCellCount = 6;
 
 //   The derived store: what is computed from the three values and is not one of them, one copy, held by this layer.
 //   Every slot names the cells it was computed from, so a slot that still answers is one comparison.
@@ -53,6 +54,17 @@ struct DerivedStore {
         Identity edit_version;
         session::EditProductEvidence evidence;
         bool holds = false;
+    };
+    //   The row model: the panel's rows, and the two cells they were spelled from. The value's identity carries every
+    //   edit the rows are spelled from; the assets cell carries the files those rows' names came out of. A row model
+    //   answers while both stand where they stood.
+    struct RowModelSlot {
+        Identity edit_version;
+        std::string assets;
+        session::RowModel rows;
+        bool holds = false;
+        //   How many times this slot spelled the rows: a hit does not move it.
+        long long builds = 0;
     };
     //   The physics profile the document's own name resolves to.
     struct ProfileSlot {
@@ -77,12 +89,18 @@ struct DerivedStore {
     std::vector<ProductEvidenceSlot> product_evidence;
     ProfileSlot profile;
     TimelineEndSlot timeline_end;
+    RowModelSlot row_model;
 
     StateSnapshot state;
 
     bool the_state_still_answers(const TheStateStamp &now) const;
     void hold_the_state(const TheStateStamp &now, session::AppState snapshot);
     const session::AppState &the_held_state() const { return state.value; }
+
+    //   Whether the rows this store holds were spelled from that value and those files, and the one door that puts a
+    //   freshly spelled row model in.
+    bool the_rows_still_answer(const Identity &edit_version, const std::string &assets) const;
+    void hold_the_rows(const Identity &edit_version, const std::string &assets, session::RowModel rows);
 
     const session::TimelineFrameState *the_frame_recorded_at(FrameIndex frame, const Identity &edit_version) const;
     void note_the_frame_recorded_at(FrameIndex frame, session::TimelineFrameState entry);
@@ -100,6 +118,7 @@ struct DerivedStore {
     struct DroppedCells {
         long long profile = 0;
         long long timeline_end = 0;
+        long long row_model = 0;
         long long frames = 0;
         long long product_evidence = 0;
     };
@@ -112,7 +131,7 @@ struct DerivedStore {
     };
 
     //   The account, one row per cell in the order a settle drops them. The ruler lives here, so "what does this store
-    //   cost" and "what does a cap drop first" are read off the same five rows. The parsed assets are the asset cache's
+    //   cost" and "what does a cap drop first" are read off the same six rows. The parsed assets are the asset cache's
     //   own account (session::asset_bytes) and are not one of these rows: they have no door to be dropped through.
     std::array<CellAccount, kDerivedCellCount> the_account() const;
     //   The bytes the cells hold, summed off the account: a container costs its elements, a string its own bytes, and a
