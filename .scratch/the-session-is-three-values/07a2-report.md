@@ -1,6 +1,6 @@
 # 07a2 报告：装载器的另一半（open_motion / open_camera）
 
-分支 `stageii/07a2-the-other-loaders`，基线 `1ea733ca`。一个提交：两条算子、VMD 那一族读取、第十四个探针、进度表与这份报告。最终 sha 见回报。
+分支 `stageii/07a2-the-other-loaders`，基线 `1ea733ca`，07c1 落地后并了一次 `main`（`257aec45`）。提交：两条算子、VMD 那一族读取、第十五个探针；随后并 `main` 并把末尾那一个事实并成 `values.h` 的一份；最后是进度表与这份报告。最终 sha 见回报。
 
 ## 一、两条的签名与答案
 
@@ -64,12 +64,7 @@ MotionFileRead the_halves_a_motion_file_holds(const std::string &path, const Mod
 
 ## 四、末尾那三个数（07c1 那条路况，这里也踩到了）
 
-**装动作会动文档的末尾**，而末尾不是一个数。我这一版的做法（与 07c1 的 `values.h` 那一份是同一个事实，位置不同，合并时该并成一处）：
-
-- `the_project_with_its_ends(value, end_record, end_live)`：本文件原来就有的那个两格写入（07a 写的，第 131-138 行）；
-- 新增 `the_document_with_the_ends_its_keys_reach(edit)`（第 141-151 行）：把末尾当**一个事实**写，三个数一起——
-  `timeline.pinned_end = pinned ? end : start`、`end_record = pinned ? pinned_end : live`、`end_live = live`，其中 `live = the_live_end_of(edit)`。
-- 三个写者都走它：`open_motion`、`open_camera`、`open_project` 的尾巴；`the_empty_session_of` 也改走它（原来那三行特例算术删掉，于是"末尾怎么写"只有一处）。
+**装动作会动文档的末尾**，而末尾不是一个数。这一票在合并前自己写了一份"三个数一起写"的私有帮手，合并时按 07c1 的 `values.h` 那一份并掉了（本节末尾记下那次选择与它的反证）。
 
 这一处不是顺手改的，是这一票的判据逼出来的，两次红都贴在这里：
 
@@ -82,25 +77,45 @@ DEBUG before model=580787071abd57a3 motion=f7e4677bf89d16ea record=d4350a7358428
 DEBUG after  model=580787071abd57a3 motion=f7e4677bf89d16ea record=d4350a7358428caa project=e4d6adf1952e3111 camera=d6c43657f23b72a6
 ```
 
-第一版里模型、动作、记录、相机轨四个身份都相同，只有 `project` 不同——两个数都写对了，差的那一格是**时间轴自己那一格**：`open_project` 读的时候把"钉住的那一帧"写成`键够到的末尾`（未钉住的文档也一样），而一份从 `new_project` 出生的文档那一格是起点。所以同一份文档存出去再读回来身份不同。修法是第四节那条断言的读侧：
+第一版里模型、动作、记录、相机轨四个身份都相同，只有 `project` 不同——两个数都写对了，差的那一格是**时间轴自己那一格**（"钉住的那一帧"）：一份从 `new_project` 出生的文档那一格是起点，而读一份文件的装载器把那一格写成了"文档站着的末尾"。于是同一份文档存出去再读回来身份不同。
+
+（那一行 `same=no` 印的是**读回来的**身份：读出来的一直是对的，错的是存盘前那一份——它的末尾还停在空文档的 0/0。合并之后两侧都是 `e2671a6a…`，第六节第 3 行。）
+
+当时我的修法是**自己另立一种拼法**：把那一格在未钉住时写成起点，并且把 `open_project` 的读侧也改成同一个拼法（`pinned ? end : start`）。这一半在合并时被推翻了——理由与反证在下面。
+
+### 合并 main 之后（`257aec45`）：末尾这一个事实只剩一处
+
+`main` 上的 07c1 把这句话做成了 `src/operators_next/values.h` 里的两行：
 
 ```cpp
-//  src/operators_next/loaders_family.cpp:253-256（open_project 的尾巴）
-const ProjectValue pinned_end_the_file_names = the_project_with_the_timeline(
-    value.project(),
-    TimelineValue(start, kTimelineFPS, pinned, pinned ? static_cast<FrameIndex>(doc.end_record) : start));
-value = the_document_with_the_ends_its_keys_reach(write_the_project(value, pinned_end_the_file_names, nullptr));
+ProjectValue the_project_with_its_ends(const ProjectValue &project, FrameIndex end_record, FrameIndex end_live);
+EditData the_value_with_its_ends_settled(const EditData &edit);
 ```
 
-也就是：**没钉住的文档，"钉住的那一帧"那一格写起点**——空会话（`the_empty_session_of`）本来就是这个拼法，于是 0 份键的文档与有键的文档、从文件来的与从 `new_project` 来的，落成同一种拼法。修完之后 `same=yes`（第六节第 3 行），而且 07a 的 `opened-session-cells`、`project-round-trip`、`pinned-round-trip` 与 07b1 的 `scene when=round-trip` 四行读数一个都没变。
+`the_project_with_its_ends` 一次写三个数，其中 `timeline.pinned_end` 取**文档站着的末尾**（`end_record`）；`the_value_with_its_ends_settled` 是写者落地过的那一道，幂等。这一票的呢：把私有那两份删掉（本文件里原来的 `the_project_with_its_ends` 与合并前我加的 `the_document_with_the_ends_its_keys_reach`），四个调用点全部改走 `the_value_with_its_ends_settled`（`open_motion`、`open_camera`、`open_project` 的尾巴、`the_empty_session_of`），并把 `open_project` 的读侧**改回 07a 那一行**（`TimelineValue(start, kTimelineFPS, pinned, end)`，未钉住时 `end` 是键够到的末尾）。
 
-**合并时要核对的一处**：07c1 在把同一个事实写进 `src/operators_next/values.h`（它叫 `the_project_with_its_ends`，并正在把它推广到每一条会动末尾的写者：07b2 的键写、`add_model`/`delete_model`）。我这一票用的是本文件里那两行（`the_project_with_its_ends` 在第 133 行、`the_document_with_the_ends_its_keys_reach` 在第 143 行），写的三个数与它那一份是同一件事：钉住的那一帧、站着的末尾、键够到的末尾。
+**两份拼法差的就是未钉住时那一格，选的是 07c1 那一边（站着的末尾），我原来那一边（起点）是错的。** 三条理由，按分量排：
 
-合并的次序是先等 07c1 落地，再并 `main`，然后：
+1. **那一格是"文档站着的末尾"，不是"起点"。** 07a 的报告第 53 行早就写下读回来的规则："`end_pinned = (end != end_live)`、`pinned_end = end`（没钉住时 `pinned_end` 取键够到的那个末尾）"，规格那一节「文件里那两格说不出的事」也是这么说的。我那一版等于把一条已经记下来的读法改掉，只为让自己那份 settle 与它对齐——那是"给副本加一条判据"，不是修一处事实。
+2. **幂等只在一种拼法下成立。** `the_value_with_its_ends_settled` 的承诺是"已经一致的值回来时身份不动"。装载器若写"起点"、settle 写"站着的末尾"，那么**一次读盘之后再经过任何一扇写门，值就会因为这一格再换一次身份**——那一格没人要求它动，它动了，而且动的原因只是两个写者各写一种拼法。这不是折中能救的：两份拼法就是两份事实。
+3. **改一处比改两处对。** 我那一版要同时改装载器的读侧与 settle（两处必须手拉手），而 07c1 那一版装载器本来就那么写；于是并进来之后，我这一边只剩"四个调用点改走同一个接口"。
 
-- 把末尾这件事收进 `values.h` 那一份（它会是被更多写者用的那一份），删掉本文件里这一份私有写法；
-- 两份语义若有差（我这一份未钉住时把"钉住的那一帧"写成起点；它那一份若写的是键够到的末尾），**不折中**：把差的那一格算清，选一个对的，并在报告里写清为什么另一个错。为什么错的那一半在这里：`end_record` 与 `end_live` 是文件里那两格，未钉住时它们相等；"钉住的那一帧"在未钉住时不是一个关于这份文档的事实，把它写成键够到的末尾就会让同一份文档在"存过盘"与"没存过盘"之间换身份（第 4 节那两次红就是这一格）；
-- 合并之后再跑一遍这一票的两条判据：装动作 → 存盘 → 打开身份逐字相同、`end_frame` 0 → 60，确认统一之后仍然绿。
+**反证（从外面伪造，红绿各一次）。** 参数是那一格，所以反证就是把 settle 换成被推翻的拼法（`values.cpp` 一行，`pinned_end` 在未钉住时取起点），重建再跑；探针第 13 步就是为这一格立的判据（同一份值里三个末尾数必须自洽）：
+
+```
+# 被推翻的拼法（values.cpp 的 settled 那一行）
+step=13 motion-loaders when=loaded-ends pinned=no pinned_end=0 end_record=60 end_live=60 start=0
+[FAIL] the load wrote the document's three end numbers from the keys, the way a save writes them
+instrument done steps=322 failures=1   (exit 2)
+
+# 放回 settle 那一边
+step=13 motion-loaders when=loaded-ends pinned=no pinned_end=60 end_record=60 end_live=60 start=0
+instrument done steps=322 failures=0   (exit 0)
+```
+
+这一条一红，整趟器械只多它一条（`failures=1`），说明它判的正是这一格。合并之后再跑这一票原来的两条判据，都还是绿：装动作 `end_frame` 0 → 60；存盘 → 打开身份逐字相同（`e2671a6a…`，第六节第 3 行）。07a 的 `opened-session-cells`、`project-round-trip`、`pinned-round-trip` 与 07b1 的 `scene when=round-trip` 四行在合并前后逐字相同。
+
+顺带一处**给 07c1 报告的更正**（不改他们的文件，记在这里）：那份报告写"等 `open_motion` 落地时，它落的还是 `add_a_model` 这道门，settle 已经在门上"。实际不是：`open_motion` 落的是 `write_the_motion` 那道门（模型已经在值里，换的是它的动作），所以这一票自己 settle，位置是 `loaders_family.cpp` 的两处落地。结论没变（末尾动了就 settle），但走的是另一道门。
 
 顺带一条**为什么往返能过**（这一票唯一值得写下来的推理）：模型记录的身份**不含** `reference` 与 `motion_source`（`src/core/edit_data.cpp:44-51`：`source_path` 才是事实，另外两条是同一个路径的两种拼法，写进哈希会让同一份工程换个目录就换一个身份）。所以 `open_motion` 把 `motion_source` 写成调用点名的那一条（与旧树一致，不改成绝对路径）也能过文件；模型自己的 `source_path` 是资产键那把绝对路径，存盘写相对引用、读盘解析回同一个绝对值。动作本身（骨/形态轨、`file_record`、`raw_name_field`、`raw_interpolation`）在工程文件里逐格写下来又读回来，于是身份逐字相同。
 
@@ -114,7 +129,7 @@ value = the_document_with_the_ends_its_keys_reach(write_the_project(value, pinne
 6. **`open_camera` 装一份没有相机轨的 VMD 会把场景的轨清空。** 这是旧树的行为（`timeline.cpp:756-762` 无条件写轨、源清空），这一票照旧；它不在这一票的判据里，写在这里免得下一个人当成回归。
 7. **两份答案都不再提"窗口那一侧该重读了"**（旧树 `note_the_generation_moved()`）：那是宿主/前端的事，不在三份值里。
 
-## 六、器械：第十四个探针 `probe_the_motion_loaders`
+## 六、器械：第十五个探针 `probe_the_motion_loaders`
 
 自己一台 `SessionHost`：`new_project` → `add_model(assets/fixtures/chain-hang.pmx)` → 用自己的视图写者把选择站到这一份模型上（`add_model` 不挪当前模型，那是视图的格子；器械复用既有的 `instrument_stand_on_the_first_model`），然后按票面四件事走。只用仓库追踪的两份资产（`chain-hang.pmx`、`chain-hang.vmd`、`camera-only.vmd`）。
 
@@ -122,23 +137,24 @@ value = the_document_with_the_ends_its_keys_reach(write_the_project(value, pinne
 probe=motion-loaders host=new view_identity=16b2295689d3558f2811514e93ee9ee514c6b372f6038cfd519794229086d633 edit_identity=dd3072a728a3c819c6347a126b3c87d5d9b8388820a3d8daf8cfdc0773b6d511 history_cell=dd3072a728a3c819c6347a126b3c87d5d9b8388820a3d8daf8cfdc0773b6d511 models=0 depth=0 cursor=0
 face name=open_motion document=yes view=no history=no
 face name=open_camera document=yes view=no history=no
-step=9 motion-loaders when=open_motion ok=yes edit_before=d501da07dfa3e6b00bed555ae60e66fd69749d91e3b79ef396ceaaac1ba68c4d edit_after=e0cf0fb3369b754ae8387971223bbe61aa536c596f86baf81ac7af900ed4a711 view_still=yes history_still=yes rows_total_before=18 rows_total_after=18 keyed_rows_before=0 keyed_rows_after=3 bone_keys=2 morph_keys=0 has_motion=yes end_frame_before=0 end_frame_after=60
-step=12 motion-loaders when=round-trip identity=e0cf0fb3369b754ae8387971223bbe61aa536c596f86baf81ac7af900ed4a711 same=yes models=1 bone_keys=2
-step=14 motion-loaders when=open_camera ok=yes camera_keys_before=0 camera_keys_after=3 edit_before=e0cf0fb3369b754ae8387971223bbe61aa536c596f86baf81ac7af900ed4a711 edit_after=e0c51f37f1041e94527fa4eb8afc7b6995536bab13dcd462c91653a67a14b258 model_bone_keys=2
-step=16 motion-loaders when=refused name=open_motion path=build/tmp/07a2/no-such-motion.vmd refused=yes same=yes says=yes
-step=18 motion-loaders when=refused name=open_motion path=build/tmp/07a2/not-a-vmd.vmd refused=yes same=yes says=yes
-step=20 motion-loaders when=refused name=open_camera path=build/tmp/07a2/no-such-motion.vmd refused=yes same=yes says=yes
-step=22 motion-loaders when=refused name=open_camera path=build/tmp/07a2/not-a-vmd.vmd refused=yes same=yes says=yes
-step=23 motion-loaders when=cleaned project=build/tmp/07a2/motion.mmdm not_a_vmd=build/tmp/07a2/not-a-vmd.vmd gone=yes
-probe=motion-loaders done steps=23 failures=0
-instrument done steps=253 failures=0
+step=9 motion-loaders when=open_motion ok=yes edit_before=d501da07dfa3e6b00bed555ae60e66fd69749d91e3b79ef396ceaaac1ba68c4d edit_after=e2671a6a768693ae2d6797acb537c7260f79a04758febcb586555a534b8b1792 view_still=yes history_still=yes rows_total_before=18 rows_total_after=18 keyed_rows_before=0 keyed_rows_after=3 bone_keys=2 morph_keys=0 has_motion=yes end_frame_before=0 end_frame_after=60
+step=12 motion-loaders when=round-trip identity=e2671a6a768693ae2d6797acb537c7260f79a04758febcb586555a534b8b1792 same=yes models=1 bone_keys=2
+step=13 motion-loaders when=loaded-ends pinned=no pinned_end=60 end_record=60 end_live=60 start=0
+step=15 motion-loaders when=open_camera ok=yes camera_keys_before=0 camera_keys_after=3 edit_before=e2671a6a768693ae2d6797acb537c7260f79a04758febcb586555a534b8b1792 edit_after=5ce8f88f422119d8fd961eb7bd1ca9bf2223dc1da34214e3d285f705cc9513be model_bone_keys=2
+step=17 motion-loaders when=refused name=open_motion path=build/tmp/07a2/no-such-motion.vmd refused=yes same=yes says=yes
+step=19 motion-loaders when=refused name=open_motion path=build/tmp/07a2/not-a-vmd.vmd refused=yes same=yes says=yes
+step=21 motion-loaders when=refused name=open_camera path=build/tmp/07a2/no-such-motion.vmd refused=yes same=yes says=yes
+step=23 motion-loaders when=refused name=open_camera path=build/tmp/07a2/not-a-vmd.vmd refused=yes same=yes says=yes
+step=24 motion-loaders when=cleaned project=build/tmp/07a2/motion.mmdm not_a_vmd=build/tmp/07a2/not-a-vmd.vmd gone=yes
+probe=motion-loaders done steps=24 failures=0
+instrument done steps=322 failures=0
 ```
 
 读法，逐条对票面那四件事：
 
-- **第 1 件（装动作）**：编辑数据身份 `d501da07…` → `e0cf0fb3…`；视图与编辑史的身份**逐字不动**（`view_still=yes history_still=yes`）；`row_model` 的 `rows_total` 18 → 18（行是骨架与形态拼出来的，装动作不增行），**带键的行 0 → 3**（模型那一行加上文件里那两条骨轨）；`bone_keys=2`（`chain-hang.vmd` 只带骨键，`morph_keys=0`，这句话照实贴）；`state` 的 `has_motion` 由 no 变 yes、`end_frame` 由 0 变 60——**末尾真的跟着键走了**。
-- **第 2 件（存盘 → 打开）**：同一份值写成 `build/tmp/07a2/motion.mmdm` 再读回来，身份与存盘前**逐字相同**（`same=yes`，`bone_keys=2` 也相同）。这是"动作穿过了文件"的读数，也是第四节那三个数的验收。
-- **第 3 件（相机轨）**：`open_camera` 之后场景的相机键 0 → 3，身份由 `e0cf0fb3…` 变 `e0c51f37…`，而那一份模型的骨键还是 2 —— "相机轨归场景，模型一格没动"。
+- **第 1 件（装动作）**：编辑数据身份 `d501da07…` → `e2671a6a…`；视图与编辑史的身份**逐字不动**（`view_still=yes history_still=yes`）；`row_model` 的 `rows_total` 18 → 18（行是骨架与形态拼出来的，装动作不增行），**带键的行 0 → 3**（模型那一行加上文件里那两条骨轨）；`bone_keys=2`（`chain-hang.vmd` 只带骨键，`morph_keys=0`，这句话照实贴）；`state` 的 `has_motion` 由 no 变 yes、`end_frame` 由 0 变 60——**末尾真的跟着键走了**。
+- **第 2 件（存盘 → 打开）**：同一份值写成 `build/tmp/07a2/motion.mmdm` 再读回来，身份与存盘前**逐字相同**（`same=yes`，`bone_keys=2` 也相同）。这是"动作穿过了文件"的读数，也是第四节那三个数的验收；第 13 步把那一格单独念出来（`pinned_end=60 end_record=60 end_live=60 start=0`），它的反证在第四节。
+- **第 3 件（相机轨）**：`open_camera` 之后场景的相机键 0 → 3，身份由 `e2671a6a…` 变 `5ce8f88f…`，而那一份模型的骨键还是 2 —— "相机轨归场景，模型一格没动"。
 - **第 4 件（两条按名拒绝）**：一个不存在的路径与一个探针自己写出来的、不是 VMD 的文件，两条算子各拒一次，四次拒绝之后编辑数据身份与拒绝之前逐字相同（`same=yes`）；不是 VMD 那两次的句子里就带着 `not a VMD file`（`says=yes`）。临时文件在这一段结束时删掉（`gone=yes`）。
 
 探针不清派生存储的任何一格：资产缓存与行模型那一格本来就是按（编辑数据身份、资产格）作键的缓存，它读的两个数（`rows_total`/`keyed_rows`）都是相对自己那一步的前后差值。
@@ -147,29 +163,27 @@ instrument done steps=253 failures=0
 
 新增的注释只有八处，每一处都是"从这一行看不出为什么必须这样"：
 
-1. `the_document_with_the_ends_its_keys_reach` 上四行：说清末尾是**一个事实写三遍**，以及"键动了而末尾没动"的代价（存出去就成了另一份文档）。第四节的两次红就是这条注释的来源。
-2. `open_project` 尾巴那三行：说清文件先给钉住的那一帧、末尾再跟键走——两件事的先后从代码里看不出。
-3. `kTheCellsTheseLoadersLeftAlone` 上两行：说清这一句为什么两条答案都带（否则下一个人会以为装动作顺手改了存盘点）。
-4. `kTheFileWasNotRead` 上两行：说清"拒绝发生在写之前"，所以句子里敢说"一个字节都没动"。
-5. `the_motion_this_call_names` 上三行：说清资产是存储里那一份，以及文件的轨按哪个骨架对账。
-6. `the_camera_track_this_call_names` 上两行：说清为什么不传模型（相机键不属于任何模型，0 份模型的场景也要能成）。
-7. 两条 `static_assert` 的纯度那两行上：与其余八族同一句话、同一条理由。
-8. 器械两处：`the_rows_holding_a_key` 为什么从答案自己的文本里数（不另存一份行），探针开头为什么自己写一格视图、为什么按差值判。
+1. `open_project` 尾巴那三行：说清末尾等所有键到齐才定，而且两个数走的是写者也走的那一道 settle——这个先后从代码里看不出。
+2. `kTheCellsTheseLoadersLeftAlone` 上两行：说清这一句为什么两条答案都带（否则下一个人会以为装动作顺手改了存盘点）。
+3. `kTheFileWasNotRead` 上两行：说清"拒绝发生在写之前"，所以句子里敢说"一个字节都没动"。
+4. `the_motion_this_call_names` 上三行：说清资产是存储里那一份，以及文件的轨按哪个骨架对账。
+5. `the_camera_track_this_call_names` 上两行：说清为什么不传模型（相机键不属于任何模型，0 份模型的场景也要能成）。
+6. 两条 `static_assert` 的纯度那两行上：与其余八族同一句话、同一条理由。
+7. 器械两处：`the_rows_holding_a_key` 为什么从答案自己的文本里数（不另存一份行），探针开头为什么自己写一格视图、为什么按差值判。
+8. 器械里第 13 步那一段上五行：说清"末尾三个数是一个事实"，以及为什么读盘那一侧把起点写进那一格会让同一份值换身份——这一条是合并时选边选出来的（第四节）。
 
 没有一处引用票号或文档。
 
 ## 八、动了哪几个文件（共享文件逐行理由）
 
-- `src/operators_next/motion_files.h`（新，23 行）、`src/operators_next/motion_files.cpp`（新，21 行）：第三节那条唯一的读取路。
-- **热点文件 `src/operators_next/loaders_family.cpp`**（377 → 538 行），非动不可，逐块列：
+- `src/operators_next/motion_files.h`（新，23 行）、`src/operators_next/motion_files.cpp`（新，22 行）：第三节那条唯一的读取路。
+- **热点文件 `src/operators_next/loaders_family.cpp`**（并 `main` 之前 377 → 538 行，并之后 517 行），非动不可，逐块列：
   1. include：`+core/model_asset.h`（`ModelAsset` 现在按名字出现：那一条拒绝与 `the_halves_a_motion_file_holds` 的第二形参）、`+operators_next/derived_store.h`（`the_asset_of`）、`+operators_next/motion_files.h`；没有删任何一行 include；
-  2. `the_document_with_the_ends_its_keys_reach` 新增（第四节）；
-  3. `the_empty_session_of` 的尾巴三行换成一次调用（同一件事只剩一处）；
-  4. `the_document_a_project_file_holds` 的尾巴三行换成两段（第四节，钉住那一帧的读侧）；
-  5. 两条实现 + 两条常量（第一节），两条 `static_assert`（写面）+ 两条（纯度）与一段两行注释（第二节）；
-  6. `register_the_loaders_family()` 里两条注册（参数表与 summary 逐字照旧树的声明）。
-- `tests/the_shadow_tree_runs.cpp`（1780 → 1956 行）：只增不删——一个探针函数、一个读 `key_frames` 的小帮手、`main` 里两行（`std::array<Probe, 13>` 与 `probe_the_motion_loaders(probes[12])`）。本文件超了 1500 行的硬上限：基线上它已是 1780 行，这一票之后是 1956 行。把器械拆到符合上限已排成一张独立的票，等 07c1 / 06b / 07c2 这几棵在飞的树落地之后做；这一票不动它。
-- `.scratch/the-session-is-three-values/progress.md`（59 → 61、14 → 12，去掉"装载器的另一半"那一行）与本报告。
+  2. `the_empty_session_of` 与 `the_document_a_project_file_holds` 的尾巴各换成一次 `the_value_with_its_ends_settled`（合并前是本文件自己那三行算术，合并时并进 `values.h`，见第四节）；
+  3. 两条实现 + 两条常量（第一节），两条 `static_assert`（写面）+ 两条（纯度）与一段两行注释（第二节）；
+  4. `register_the_loaders_family()` 里两条注册（参数表与 summary 逐字照旧树的声明）。
+- `tests/the_shadow_tree_runs.cpp`（并 `main` 之前 1780 → 1839 行）、`tests/the_probe.h`（`main` 上新加的，160 行，探针共用的那一层）：这一票只增不删——一个探针函数、一个读 `key_frames` 的小帮手、`main` 里两行（`std::array<Probe, 15>` 与 `probe_the_motion_loaders(probes[14])`）。本文件超了 1500 行的硬上限：基线上它已是 1780 行。把器械拆到符合上限已排成一张独立的票（`issues/17-the-instrument-fits-the-cap.md`，`main` 上已经开工：`Probe` 那一层搬进了 `tests/the_probe.h`）；这一票不动它。
+- `.scratch/the-session-is-three-values/progress.md`（59 → 64、14 → 9，去掉"装载器的另一半"那一行）与本报告。
 
 `values.h`、`reading_text.h`、`derived_store.h`、`answer.h` 一行都没动。旧树一行未动（第九节第 4 行）。新层里没有 `next` 后缀的类型或函数名，没有兼容口，没有 TODO 与欠账注释，字符串字面量全英文，CJK 一个字都没有加。
 
@@ -180,17 +194,18 @@ instrument done steps=253 failures=0
 | 1 | `mise run build` | exit 0；新增/改动的四份 TU（`loaders_family.cpp`、`motion_files.cpp`、器械）重编后 `warning:` 行 **0** 条（日志里那两行 `warning` 是 Qt 的私有模块提示，基线就有） |
 | 1 | `mise run lint` | exit 0（`source_hygiene.py --all`） |
 | 2 | 两条注册 + 写面两条 `static_assert` + 纯度两条 | 第一、二节；器械 `face name=open_motion` / `face name=open_camera` 两行 |
-| 3 | `./build/shadow_tree_runs.exe`（**本工作树根**，树上没有 `.dsh/`） | exit 0，`probe=motion-loaders done steps=23 failures=0`，`instrument done steps=253 failures=0`；十三台探针全绿，读数见第六节 |
+| 3 | `./build/shadow_tree_runs.exe`（**本工作树根**，树上没有 `.dsh/`） | exit 0，`probe=motion-loaders done steps=24 failures=0`，`instrument done steps=322 failures=0`；十五台探针全绿（`main` 并进来两台：gizmo、graphs），读数见第六节 |
 | 4 | `git diff --numstat 1ea733ca -- src/session src/gui src/cli src/operators src/core src/control` | 零行（旧树一行未动） |
 | 4 | `./build/mmdm.exe --api-json` | 73 条 |
 | 4 | `sha256sum build/mmdm.exe build/mmdm_gui.exe` | `bea4586bd8aec77aa1d4040c2e1d00a5d59a5e70f16169b4d9e2be6fc0006859` 与 `d73c62a1684e703a5e879048551c34b20219d80f69fd48665eaf2a3df3c9fde9`：与基线逐字相同（两个 exe 这一票没有被重链） |
-| 5 | `mise run test --tier fast --no-build -j 4` | `passed 134, failed 0, errored 0, skipped 0`，exit 0，`dirty=yes`、`stale=no`、exe 的 sha256 与第 4 条同一条 |
-| 6 | 本文件与 `progress.md` | 61 / 12 |
+| 5 | `mise run test --tier fast --no-build -j 4` | `passed 134, failed 0, errored 0, skipped 0`，exit 0，`dirty=no`（在提交后的树上跑）、`stale=no`、exe 的 sha256 与第 4 条同一条 |
+| 6 | 本文件与 `progress.md` | 64 / 9 |
 
 ## 十、下一票接点
 
 - **06（视图写）**：`open_motion` 要"当前模型"这一格，而 `add_model` 不挪它——前端搬家之后，"装完动作选择站在哪"仍是视图那一侧的规则；探针用器械自己的一格视图写着绕过了它。
-- **07c1（末尾与相机键）**：第四节那条 `the_document_with_the_ends_its_keys_reach` 与它 `values.h` 里的那一份是同一个事实，合并时并成一处；`camera_set_key` 应当也走它（三个数一起写），那一条的判据与这一票的第 2 件是同一副。
+- **07c1（末尾与相机键）**：那一份 `values.h` 的 settle 现在是全仓唯一的一处（第四节记了那次选边与反证）；这一票的第 13 步是它的一条外部判据，谁改那一格它会红。07c1 报告里"open_motion 落的还是 `add_a_model` 那道门"一句与实际不符（它落的是 `write_the_motion`），更正记在第四节。
+- **17（器械拆到符合上限）**：`tests/the_probe.h` 已经开了头（`Probe` 那一层）；这一票的探针在第 1589 行起，搬的时候与其余十四个探针同一把尺子。
 - **07c2（手势与相机编辑）**：`edit_camera` / `camera_set_key` 与本族的 `open_camera` 共用 `CameraTrackWrite`，但前者写单键、后者换整条轨（源写 `camera(<路径>)`），两者不重叠。
 - **10/11（前端搬家与接口表）**：两条的参数表与旧树逐字相同（只有 `path`）；前面搬过来的 `session_decls.cpp` 里那两条的 summary/help 现在有两份（旧树与新层各一份），旧层删掉时一起消失。
 - **08（史）**：这两条都不写史；一步一层由宿主那个监听者按 `writes.document` 推，被拒的两次交回原值，检查点因此不压。
