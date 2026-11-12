@@ -50,7 +50,7 @@ static_assert(!touches_the_state_of_the_implementation<decltype(&the_timeline)>)
 | `digest` / `content_digest`（`edit_data`） | 不需要缓存键：摘要就是 `EditData::identity()` 自己（值造出来那一刻合成的身份），所以"再点一次名"一个字节都不算 | 值本身（`the_digest_family.cpp:126`） |
 | `digest` / `content_digest`（`viewport_batch`） | 今天没有键（不算，也没有槽）：要落地时键是装配的版本 + 视图的画面键 + 编辑数据的身份 | 未落地 |
 | `digest` / `content_digest`（`frame`） | 今天没有键（同上）：要落地时键是帧记事本那一条的身份（帧号、起始帧、预览、视图的帧键、编辑数据的身份——旧树 `TimelineFrameIdentity` 的那五格减去会话序号那一格） | 未落地 |
-| `timeline`（末尾） | 一格：编辑数据的身份 `edit.identity()`。末尾要走的四样（每个动作的最后一个键、镜头轨、起始帧、末尾钉没钉）全在编辑数据里，所以值的身份就是它的整把钥匙 | `DerivedStore::TimelineEndSlot`（`derived_store.h:61,75`；`derived_store.cpp:60-70,146`） |
+| `timeline`（末尾） | 一格：编辑数据的身份 `edit.identity()`。末尾要走的四样（每个动作的最后一个键、镜头轨、起始帧、末尾钉没钉）全在编辑数据里，所以值的身份就是它的整把钥匙 | `DerivedStore::TimelineEndSlot`（`derived_store.h:61,75`；`derived_store.cpp:61-69,146`） |
 | `timeline`（其余格） | 不缓存：起始帧、fps、钉没钉、钉在哪、镜头轨的键数与末帧都是值的 O(1) 格子 | 值 |
 
 为什么不是会话代号：会话代号数的是"这是哪一次运行/哪一次开档"（旧树两个发号器：工程层一个、时间线一个，A4 重复第 2 条），它对同一份内容重新打开一次就是另一个数，于是"同一内容同一答案"当场破——同一份文档第二趟会拿到另一个键，缓存落空是小事，键本身说错了才是大事。值的身份是内容自己的号：同一份字节重开、重算、换个会话，答案都一样。这一票里没有任何一格读会话代号，新树里也没有代号可读（已删）。
@@ -84,7 +84,7 @@ static_assert(!touches_the_state_of_the_implementation<decltype(&the_timeline)>)
 | 4 | 键 | 见第二节：`edit_data` 的键是值自己的身份；`timeline` 的末尾一格键是编辑数据的身份；两个要机器的范围今天没有槽也没有键（没有写者的槽就是死格） |
 | 5 | 旧树零改动 | `git diff --stat 36d14122 -- src/session src/gui src/cli src/operators src/core src/control tests` 零行；`git diff --numstat … \| wc -l` 为 0 |
 | 6 | 产品侧不变 | `build/mmdm.exe` sha256 `be81056c6a837980a39248557be85489098baa5350c50cacdd22cd05b9fbb7e1`、`build/mmdm_gui.exe` `d5751368f6165a211b33beec6592cf0467853681d9cbc7e78100ba7e465a82c6`，与基线同一条；`./build/mmdm.exe --api-json` 仍 73 条（与基线那一份逐字节相同） |
-| 7 | `mise run test --tier fast --no-build -j 4` | `passed 134, failed 0, errored 0, skipped 0`，exit 0，`stale=no`，结果文件 `build/test-results/20261112T152344Z-fast-j4.txt`；红模块名清单：无 |
+| 7 | `mise run test --tier fast --no-build -j 4` | `passed 134, failed 0, errored 0, skipped 0`，exit 0，`dirty=no`、`stale=no`，exe 的 sha256 与基线同一条，结果文件 `build/test-results/20261112T152616Z-fast-j4.txt`；红模块名清单：无 |
 | 8 | 三条真跑一次 | 临时目标（跑完已删除，树里不留）：空会话上 `digest scope=edit_data` → `{"scope":"edit_data","value":"dd3072a7…b6d511","frame":-1}`，那 64 位与 `state` 报的 `edit_identity` 同一条（值的身份就是摘要）；`scope=frame` 与 `scope=viewport_batch` 按名字拒绝；`scope=everything` 按名字拒绝；`--frame 0`、`--start_frame 12`、`--preview real-time` 三个销子各拒一次；`timeline` 答 `{"start_frame":0,"end_frame":0,"fps":30,"end_pinned":false,"pinned_end":0,"camera_keys":0,"camera_end":-1}`；把同一份值换成"末尾钉在 42"的另一份值再读，末尾答 42、存储那一格从"答第一份"变成"答第二份"、再回到第一份答 0——键就是值的身份。 |
 
 第 8 条为什么不留成器械：这一轮不新增判据，树里也不该有一支没有 Python 读它的 exe。器械源码与输出留在 `build/tmp/`（未入库）。
