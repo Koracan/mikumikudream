@@ -50,8 +50,8 @@ void CheckpointOnScopeClose::note_the_scope_closed(const mmdm::OperatorScopeRepo
 
 SessionHost::SessionHost(mmdm::session::HostFacts session_facts)
     : session_(derived_, the_picture_, verdict_, std::move(session_facts)),
-      session_lender_(new HostSessionLender(session_, std::string(kControlPortSurface), gesture_)),
-      checkpoint_(*session_lender_), port_(new ControlPort()) {
+      session_lender_(new HostSessionLender(session_, std::string(kControlPortSurface))), checkpoint_(*session_lender_),
+      port_(new ControlPort()) {
     port_->use_the_session_lender(*session_lender_);
 }
 
@@ -64,7 +64,7 @@ ControlPort &SessionHost::port() { return *port_; }
 mmdm::SessionLender &SessionHost::session_lender() { return *session_lender_; }
 
 mmdm::WritingContext &SessionHost::borrow_a_ticket(const std::string &operator_name, const std::string &surface) {
-    return session_.borrow_writing_context(operator_name, session_lender_->the_site_of_this_run(), surface, gesture_);
+    return session_.borrow_writing_context(operator_name, session_lender_->the_site_of_this_run(), surface);
 }
 
 mmdm::CallStatus SessionHost::call(const std::string &name, const mmdm::Params &params, mmdm::OperatorResult &out,

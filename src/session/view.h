@@ -5,6 +5,7 @@
 #include "core/gesture_override.h"
 #include "core/editor_camera.h"
 #include "core/merkle.h"
+#include "session/gizmo_gesture.h"
 #include "session/session_state.h"
 
 #include <cstddef>
@@ -53,23 +54,27 @@ const bool *the_panel_cell(const AppViewFlags *views, AppPanel panel);
 bool *the_panel_cell(AppViewFlags *views, AppPanel panel);
 std::string the_view_flags_text(const AppViewFlags &views);
 
-//   The view: where the cursor stands, what is selected, which candidate pose is in hand, where the preview
-//   starts, whether the viewport looks through the scene camera, the editor camera, the panels that are shown,
-//   whether the timeline is playing and the display switches. Every field is a value; the only way to another view
-//   is a write door that builds one.
+//   The view: where the cursor stands, what is selected, which candidate pose is in hand, the gesture the pointer
+//   is in the middle of, where the preview starts, whether the viewport looks through the scene camera, the editor
+//   camera, the panels that are shown, whether the timeline is playing and the display switches. Every field is a
+//   value; the only way to another view is a write door that builds one.
 class View {
   public:
     View();
-    View(FrameIndex cursor, Selection selection, GestureOverride gesture, std::string preview, bool attached,
+    View(FrameIndex cursor, Selection selection, GestureOverride candidate, std::string preview, bool attached,
          EditorCamera editor_camera, AppViewFlags panels = AppViewFlags(),
-         cpu_render::DisplayOptions display = cpu_render::DisplayOptions(), bool overlay = false, bool playing = false);
+         cpu_render::DisplayOptions display = cpu_render::DisplayOptions(), bool overlay = false, bool playing = false,
+         GizmoGesture gesture = GizmoGesture());
 
     const Identity &identity() const { return identity_; }
     FrameIndex cursor() const { return cursor_; }
     const Selection &selection() const { return selection_; }
-    const GestureOverride &gesture() const { return gesture_; }
+    const GestureOverride &candidate() const { return candidate_; }
     //   The candidate, but only while it is this frame's and this model's.
-    const GestureOverride *the_gesture_at(FrameIndex frame, int model_identity) const;
+    const GestureOverride *the_candidate_at(FrameIndex frame, int model_identity) const;
+    //   The gesture the pointer is in the middle of: it has one home, this cell, so a new value is a new view and
+    //   no one has to ask whether the gesture still belongs to the value it was started on.
+    const GizmoGesture &gesture() const { return gesture_; }
     const std::string &preview() const { return preview_; }
     bool attached() const { return attached_; }
     const EditorCamera &editor_camera() const { return editor_camera_; }
@@ -81,9 +86,11 @@ class View {
     bool playing() const { return playing_; }
     //   The projection a reader of one frame's bytes declares: the cells that change what that frame evaluates to.
     //   The cursor is not one of them -- the frame is already the key, so scrubbing back to a frame it has been on
-    //   reads the answer that frame already has.
+    //   reads the answer that frame already has. The gesture is not one of them either: it moves handles, it does
+    //   not change what this frame evaluates to.
     const Identity &frame_key() const { return frame_key_; }
-    //   The projection the picture declares: the frame it draws and every cell drawing it reads out of the view.
+    //   The projection the picture declares: the frame it draws and every cell drawing it reads out of the view,
+    //   the gesture among them -- a drag draws the handles it is moving.
     const Identity &picture_key() const { return picture_key_; }
 
   private:
@@ -93,7 +100,7 @@ class View {
 
     FrameIndex cursor_ = -1;
     Selection selection_;
-    GestureOverride gesture_;
+    GestureOverride candidate_;
     std::string preview_ = kPreviewExport;
     bool attached_ = false;
     EditorCamera editor_camera_;
@@ -101,6 +108,7 @@ class View {
     cpu_render::DisplayOptions display_;
     bool overlay_ = false;
     bool playing_ = false;
+    GizmoGesture gesture_;
     Identity identity_;
     Identity frame_key_;
     Identity picture_key_;

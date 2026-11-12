@@ -77,7 +77,7 @@ AppCameraFraming the_camera_framing(const AppSession &session) {
     return out;
 }
 
-AppViewCamera the_view_camera(const AppSession &session, const GizmoGesture &gesture, ViewportSite site) {
+AppViewCamera the_view_camera(const AppSession &session, ViewportSite site) {
     AppViewCamera view;
     view.width = site.width;
     view.height = site.height;
@@ -99,7 +99,7 @@ AppViewCamera the_view_camera(const AppSession &session, const GizmoGesture &ges
         const float aspect = site.aspect();
         view.assembly_camera_sha256 = scene_camera_matrix_sha256(current.camera, aspect);
         //   拾取相机是拾取会话的那一架：会话在，这一格就在，与场景里有几份模型无关。
-        view.picking_camera_sha256 = scene_camera_matrix_sha256(session.gizmo().camera(gesture), aspect);
+        view.picking_camera_sha256 = scene_camera_matrix_sha256(session.gizmo().camera(), aspect);
         view.scene_camera_sha256 = scene_camera_matrix_sha256(only.camera, aspect);
         view.cameras_matched =
             !view.assembly_camera_sha256.empty() && view.assembly_camera_sha256 == view.picking_camera_sha256;
@@ -123,7 +123,7 @@ void name_the_cells_this_bone_can_hold(const AppSession &session, int bone, AppP
     pose->can_rotate = the_gesture_applies_to(one, true);
 }
 
-AppPose the_pose(AppSession &session, GizmoGesture &gesture) {
+AppPose the_pose(AppSession &session) {
     AppPose pose;
     //   差的可以是模型，不是会话：0 份模型的会话照样走到这里。
     if (session.timeline_session().models() == 0) {
@@ -139,7 +139,7 @@ AppPose the_pose(AppSession &session, GizmoGesture &gesture) {
     }
     const int frame = session.timeline_session().display_frame();
     std::string error;
-    const GizmoPoseFields fields = session.gizmo().pose_fields(gesture, bone, frame, &error);
+    const GizmoPoseFields fields = session.gizmo().pose_fields(bone, frame, &error);
     pose.frame = frame;
     pose.bone = bone;
     name_the_cells_this_bone_can_hold(session, bone, &pose);
@@ -159,7 +159,7 @@ AppPose the_pose(AppSession &session, GizmoGesture &gesture) {
     return pose;
 }
 
-AppPose the_pose_if_computed(AppSession &session, GizmoGesture &gesture) {
+AppPose the_pose_if_computed(AppSession &session) {
     //   控件那一侧刷新时走这条：这一帧没算过就报"还没算"，绝不用一次求值把世界推过去。
     AppPose pose;
     //   差的可以是模型，不是会话：0 份模型的会话照样走到这里。
@@ -178,13 +178,13 @@ AppPose the_pose_if_computed(AppSession &session, GizmoGesture &gesture) {
     pose.frame = frame;
     pose.bone = bone;
     name_the_cells_this_bone_can_hold(session, bone, &pose);
-    if (session.gizmo().evaluated_frame(gesture) != frame) {
+    if (session.gizmo().evaluated_frame() != frame) {
         pose.problem = "this frame has not been computed yet (the picture is assembled for it later; the fields"
                        " show the last computed frame until then)";
         return pose;
     }
     std::string error;
-    const GizmoPoseFields fields = session.gizmo().pose_fields(gesture, bone, frame, &error);
+    const GizmoPoseFields fields = session.gizmo().pose_fields(bone, frame, &error);
     if (!fields.ok) {
         pose.problem = fields.problem.empty() ? error : fields.problem;
         return pose;
@@ -201,7 +201,7 @@ AppPose the_pose_if_computed(AppSession &session, GizmoGesture &gesture) {
     return pose;
 }
 
-AppMorphWeight the_morph_weight(AppSession &session, const GizmoGesture &gesture, const std::vector<int> &selected) {
+AppMorphWeight the_morph_weight(AppSession &session, const std::vector<int> &selected) {
     AppMorphWeight out;
     if (session.timeline_session().models() == 0) {
         out.problem = "this scene holds no model - a morph weight is one model's morph at this frame, so there is"
@@ -217,7 +217,7 @@ AppMorphWeight the_morph_weight(AppSession &session, const GizmoGesture &gesture
     const std::size_t model = the_current_model(session.timeline_session()).index;
     out.morph = session.timeline_session().asset_of(model)->morphs[static_cast<std::size_t>(out.index)].name;
     out.frame = session.timeline_session().display_frame();
-    if (session.gizmo().evaluated_frame(gesture) != out.frame) {
+    if (session.gizmo().evaluated_frame() != out.frame) {
         out.problem = "this frame has not been computed yet (the weight this panel shows is the number the picture"
                       " reads, so it comes from the evaluation of that frame)";
         return out;
@@ -322,7 +322,7 @@ AppEvidence the_evidence(const AppSession &session, std::size_t model) {
     return evidence;
 }
 
-AppCameraGizmo the_camera_gizmo(const AppSession &session, const GizmoGesture &gesture, ViewportSite site) {
+AppCameraGizmo the_camera_gizmo(const AppSession &session, ViewportSite site) {
     AppCameraGizmo out;
     out.selected = session.gizmo().selection().on_the_scene_camera;
     const int displayed = session.timeline_session().display_frame();
@@ -355,21 +355,21 @@ AppCameraGizmo the_camera_gizmo(const AppSession &session, const GizmoGesture &g
     return out;
 }
 
-AppGizmoReading the_handles(AppSession &session, GizmoGesture &gesture, ViewportSite site) {
+AppGizmoReading the_handles(AppSession &session, ViewportSite site) {
     AppGizmoReading reading;
-    reading.handles = session.gizmo().drawn_handles(gesture, site);
-    reading.view = the_view_camera(session, gesture, site);
-    reading.camera = the_camera_gizmo(session, gesture, site);
+    reading.handles = session.gizmo().drawn_handles(site);
+    reading.view = the_view_camera(session, site);
+    reading.camera = the_camera_gizmo(session, site);
     reading.edit_digest = session.gizmo().timeline().edit_digest_now();
-    reading.dragging = session.gizmo().dragging(gesture);
+    reading.dragging = session.gizmo().dragging();
     return reading;
 }
 
-AppProperties the_properties(AppSession &session, GizmoGesture &gesture) {
+AppProperties the_properties(AppSession &session) {
     AppProperties reading;
-    reading.pose = the_pose(session, gesture);
-    reading.computed = the_pose_if_computed(session, gesture);
-    reading.morph = the_morph_weight(session, gesture, session.selected_morph_indices());
+    reading.pose = the_pose(session);
+    reading.computed = the_pose_if_computed(session);
+    reading.morph = the_morph_weight(session, session.selected_morph_indices());
     reading.camera = the_camera_framing(session);
     return reading;
 }

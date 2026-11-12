@@ -16,7 +16,6 @@ namespace mmdm {
 namespace session {
 class AppSession;
 struct AppVerdict;
-struct GizmoGesture;
 class View;
 }
 
@@ -58,8 +57,6 @@ struct ReadingContext {
     std::string surface;
     //  这一次调用的现场（装配、拾取相机、平移算术读它）：由借出会话的那一方在借条构造那一处落下来。
     ViewportSite viewport;
-    //  这一次调用带着的手势现场：它属于调用者，会话一个字节都不留。只读的那一半也读它（像素、算到的那一帧）。
-    session::GizmoGesture *gesture = nullptr;
 };
 
 //  会改会话的调用借到的那一份：只读的那一半原样在里面（组合，不是继承），多出来的这一格就是可写的那一份会话。

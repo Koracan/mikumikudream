@@ -518,11 +518,11 @@ bool AppSession::the_preview_is_now(const std::string &name, PreviewSwitchReadin
 }
 
 mmdm::WritingContext &AppSession::borrow_writing_context(const std::string &operator_name, ViewportSite site,
-                                                         const std::string &surface, GizmoGesture &gesture) {
+                                                         const std::string &surface) {
     if (borrow_ == nullptr)
         borrow_.reset(new SessionBorrow(*this, surface, the_verdict_));
     borrow_->set_surface(surface);
-    return borrow_->borrow(operator_name, site, gesture);
+    return borrow_->borrow(operator_name, site);
 }
 
 bool AppSession::set_profile(const std::string &name, std::string *problem) {

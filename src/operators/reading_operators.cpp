@@ -60,7 +60,7 @@ OperatorResult run_export_progress(const ReadingContext &ticket, const Params &,
 //  声明仍然是空集。
 OperatorResult run_handles(WritingContext &ticket, const Params &, const std::string &surface) {
     AppSession &session = ticket.session;
-    const AppGizmoReading reading = the_handles(session, *ticket.read.gesture, ticket.read.viewport);
+    const AppGizmoReading reading = the_handles(session, ticket.read.viewport);
     const GizmoHandleDrawing &drawing = reading.handles;
     OperatorResult result;
     result.ok = true;
@@ -81,7 +81,7 @@ OperatorResult run_handles(WritingContext &ticket, const Params &, const std::st
 //  声明是空集。
 OperatorResult run_properties(WritingContext &ticket, const Params &, const std::string &surface) {
     AppSession &session = ticket.session;
-    const AppProperties reading = the_properties(session, *ticket.read.gesture);
+    const AppProperties reading = the_properties(session);
     OperatorResult result;
     result.ok = true;
     result.answer = OperatorAnswer::of_properties(std::make_shared<const AppProperties>(reading),

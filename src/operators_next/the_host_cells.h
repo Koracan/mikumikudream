@@ -2,7 +2,6 @@
 
 #include "core/merkle.h"
 #include "session/app_picture.h"
-#include "session/gizmo_gesture.h"
 
 #include <string>
 
@@ -51,7 +50,6 @@ struct TheExportTable {};
 //   operator layer are not protected by purity, so a reading takes the host's facts from here and its signature stays
 //   the five parameters its answer is a function of.
 struct TheHostCells {
-    session::GizmoGesture gesture;
     TheExportTable exports;
     std::string render_device;
     TheSavePoint save_point;

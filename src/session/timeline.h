@@ -559,8 +559,8 @@ class TimelineSession : public mmdm::LandTheEdit {
     void clear_gesture_override();
     //   把这一帧照着此刻的那一份姿态再算一遍（不推世界、不重放）。False = 这一帧没有可重算的驻留状态。
     bool republish_the_frame(FrameIndex frame);
-    bool has_gesture_override() const { return view_.gesture().holds(); }
-    const GestureOverride &gesture_override() const { return view_.gesture(); }
+    bool has_gesture_override() const { return view_.candidate().holds(); }
+    const GestureOverride &gesture_override() const { return view_.candidate(); }
     //   拖动的一个显示帧：这一帧重算成候选姿态那一份。世界就站在这一帧时只把这一帧再算一遍（不推世界、
     //   不重放历史：实时预览的物理由节拍推进，导出预览的世界本来就不动）；不站在这一帧时走读到这一帧的
     //   那一条路。False = 这一帧没有可用的状态，理由进 problem。
@@ -624,7 +624,7 @@ class TimelineSession : public mmdm::LandTheEdit {
     //   场景相机在这一帧的取景，只有这一处答案：镜头轨（没有键时是默认相机）之上盖着一条手势握着的候选。
     //   装配、拾取与相机图形那一条读数都读它，所以候选与键分家这种事没有第二个地方可以发生。
     SceneCamera scene_camera_only(FrameIndex frame) const {
-        if (const GestureOverrideCamera *candidate = view_.gesture().camera_at();
+        if (const GestureOverrideCamera *candidate = view_.candidate().camera_at();
             candidate != nullptr && candidate->camera.frame == frame)
             return SceneCamera{candidate->camera, false, "candidate"};
         return scene_camera_at(edit_.camera_keys(), camera_source(), frame);

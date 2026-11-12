@@ -8,62 +8,68 @@ namespace session {
 View write_the_cursor(const View &old, FrameIndex frame) {
     if (old.cursor() == frame)
         return old;
-    return View(frame, old.selection(), old.gesture(), old.preview(), old.attached(), old.editor_camera(), old.panels(),
-                old.display(), old.overlay(), old.playing());
+    return View(frame, old.selection(), old.candidate(), old.preview(), old.attached(), old.editor_camera(),
+                old.panels(), old.display(), old.overlay(), old.playing(), old.gesture());
 }
 
 View write_the_selection(const View &old, const Selection &selection) {
-    return View(old.cursor(), selection, old.gesture(), old.preview(), old.attached(), old.editor_camera(),
-                old.panels(), old.display(), old.overlay(), old.playing());
+    return View(old.cursor(), selection, old.candidate(), old.preview(), old.attached(), old.editor_camera(),
+                old.panels(), old.display(), old.overlay(), old.playing(), old.gesture());
 }
 
-View write_the_gesture(const View &old, const GestureOverride &gesture) {
-    return View(old.cursor(), old.selection(), gesture, old.preview(), old.attached(), old.editor_camera(),
-                old.panels(), old.display(), old.overlay(), old.playing());
+View write_the_candidate(const View &old, const GestureOverride &candidate) {
+    return View(old.cursor(), old.selection(), candidate, old.preview(), old.attached(), old.editor_camera(),
+                old.panels(), old.display(), old.overlay(), old.playing(), old.gesture());
+}
+
+View write_the_gesture(const View &old, const GizmoGesture &gesture) {
+    return View(old.cursor(), old.selection(), old.candidate(), old.preview(), old.attached(), old.editor_camera(),
+                old.panels(), old.display(), old.overlay(), old.playing(), gesture);
 }
 
 View write_the_preview(const View &old, const std::string &preview) {
-    return View(old.cursor(), old.selection(), old.gesture(), preview, old.attached(), old.editor_camera(),
-                old.panels(), old.display(), old.overlay(), old.playing());
+    return View(old.cursor(), old.selection(), old.candidate(), preview, old.attached(), old.editor_camera(),
+                old.panels(), old.display(), old.overlay(), old.playing(), old.gesture());
 }
 
 View write_the_view_attachment(const View &old, bool attached) {
-    return View(old.cursor(), old.selection(), old.gesture(), old.preview(), attached, old.editor_camera(),
-                old.panels(), old.display(), old.overlay(), old.playing());
+    return View(old.cursor(), old.selection(), old.candidate(), old.preview(), attached, old.editor_camera(),
+                old.panels(), old.display(), old.overlay(), old.playing(), old.gesture());
 }
 
 View write_the_editor_camera(const View &old, const EditorCamera &camera) {
-    return View(old.cursor(), old.selection(), old.gesture(), old.preview(), old.attached(), camera, old.panels(),
-                old.display(), old.overlay(), old.playing());
+    return View(old.cursor(), old.selection(), old.candidate(), old.preview(), old.attached(), camera, old.panels(),
+                old.display(), old.overlay(), old.playing(), old.gesture());
 }
 
 View write_the_panels(const View &old, const AppViewFlags &panels) {
-    return View(old.cursor(), old.selection(), old.gesture(), old.preview(), old.attached(), old.editor_camera(),
-                panels, old.display(), old.overlay(), old.playing());
+    return View(old.cursor(), old.selection(), old.candidate(), old.preview(), old.attached(), old.editor_camera(),
+                panels, old.display(), old.overlay(), old.playing(), old.gesture());
 }
 
 View write_the_display(const View &old, const cpu_render::DisplayOptions &display, bool overlay) {
-    return View(old.cursor(), old.selection(), old.gesture(), old.preview(), old.attached(), old.editor_camera(),
-                old.panels(), display, overlay, old.playing());
+    return View(old.cursor(), old.selection(), old.candidate(), old.preview(), old.attached(), old.editor_camera(),
+                old.panels(), display, overlay, old.playing(), old.gesture());
 }
 
 View write_the_ways_of_looking(const View &fresh, const View &standing) {
-    return View(fresh.cursor(), fresh.selection(), fresh.gesture(), fresh.preview(), fresh.attached(),
-                fresh.editor_camera(), standing.panels(), standing.display(), standing.overlay(), false);
+    return View(fresh.cursor(), fresh.selection(), fresh.candidate(), fresh.preview(), fresh.attached(),
+                fresh.editor_camera(), standing.panels(), standing.display(), standing.overlay(), false,
+                fresh.gesture());
 }
 
 View write_the_playback(const View &old, bool playing) {
     if (old.playing() == playing)
         return old;
-    return View(old.cursor(), old.selection(), old.gesture(), old.preview(), old.attached(), old.editor_camera(),
-                old.panels(), old.display(), old.overlay(), playing);
+    return View(old.cursor(), old.selection(), old.candidate(), old.preview(), old.attached(), old.editor_camera(),
+                old.panels(), old.display(), old.overlay(), playing, old.gesture());
 }
 
 View write_the_framing_handed_back(const View &old, const EditorCamera &camera) {
-    GestureOverride gesture = old.gesture();
-    gesture.camera = GestureOverrideCamera{};
-    return View(old.cursor(), old.selection(), gesture, old.preview(), old.attached(), camera, old.panels(),
-                old.display(), old.overlay(), old.playing());
+    GestureOverride candidate = old.candidate();
+    candidate.camera = GestureOverrideCamera{};
+    return View(old.cursor(), old.selection(), candidate, old.preview(), old.attached(), camera, old.panels(),
+                old.display(), old.overlay(), old.playing(), old.gesture());
 }
 
 Selection the_selection_after_a_bone_click(const Selection &old, BoneIndex bone, SelectMode mode) {

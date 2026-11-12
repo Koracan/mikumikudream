@@ -78,8 +78,8 @@ AppOutcome AppSession::collapse_controllers(const ModelAddress &model, const std
     return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
-AppOutcome AppSession::select_index(GizmoGesture &gesture, int index, SelectMode mode, const char *command,
-                                    const std::string &action, const std::string &extra, const ModelAddress &model) {
+AppOutcome AppSession::select_index(int index, SelectMode mode, const char *command, const std::string &action,
+                                    const std::string &extra, const ModelAddress &model) {
     AppOutcome outcome = begin(command, action);
     if (timeline_session().models() == 0) {
         outcome.status = "refused";
@@ -106,7 +106,7 @@ AppOutcome AppSession::select_index(GizmoGesture &gesture, int index, SelectMode
     op.model = static_cast<int>(target);
     op.bone = index;
     op.select_mode = mode;
-    const GizmoOpResult result = gizmo().run_op(gesture, op, 0, ViewportSite());
+    const GizmoOpResult result = gizmo().run_op(op, 0, ViewportSite());
     if (!result.ok) {
         outcome.status = "refused";
         outcome.message = "selected bone #" + std::to_string(index) + ": the operator session refused:" + result.error;
@@ -127,18 +127,17 @@ AppOutcome AppSession::select_index(GizmoGesture &gesture, int index, SelectMode
     return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
-AppOutcome AppSession::select_bone(GizmoGesture &gesture, int index, SelectMode mode, const std::string &action,
-                                   const ModelAddress &model) {
-    return select_index(gesture, index, mode, "select_bone", action, std::string(), model);
+AppOutcome AppSession::select_bone(int index, SelectMode mode, const std::string &action, const ModelAddress &model) {
+    return select_index(index, mode, "select_bone", action, std::string(), model);
 }
 
-AppOutcome AppSession::pick(GizmoGesture &gesture, float px, float py, ViewportSite site, const std::string &action) {
+AppOutcome AppSession::pick(float px, float py, ViewportSite site, const std::string &action) {
     AppOutcome outcome = begin("pick", action);
     GizmoOp op;
     op.kind = GizmoOp::Kind::Pick;
     op.px = px;
     op.py = py;
-    const GizmoOpResult result = gizmo().run_op(gesture, op, 0, site);
+    const GizmoOpResult result = gizmo().run_op(op, 0, site);
     if (!result.ok) {
         outcome.status = "refused";
         outcome.message =
@@ -176,7 +175,7 @@ AppOutcome AppSession::pick(GizmoGesture &gesture, float px, float py, ViewportS
                           " are not picked)";
         return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
-    AppOutcome selected = select_index(gesture, result.bone, SelectMode::Replace, "pick", action, evidence);
+    AppOutcome selected = select_index(result.bone, SelectMode::Replace, "pick", action, evidence);
     selected.pick_hit = true;
     selected.pick_bone = result.bone;
     selected.pick_bone_name = result.bone_name;
@@ -296,8 +295,7 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
     return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
-AppOutcome AppSession::keypose(GizmoGesture &gesture, const std::string &bone_name, int frame,
-                               const std::string &action) {
+AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const std::string &action) {
     AppOutcome outcome = begin("keypose", action);
     //   场景相机不是任何一份模型的骨：它的键落在场景的镜头轨上，0 份模型的会话里照样写得成。
     const bool the_camera_is_the_target = gizmo().the_camera_is_the_write_target(bone_name);
@@ -337,7 +335,7 @@ AppOutcome AppSession::keypose(GizmoGesture &gesture, const std::string &bone_na
     op.kind = GizmoOp::Kind::KeyPose;
     op.edit_bone = name;
     op.edit_frame = target;
-    const GizmoOpResult result = gizmo().run_op(gesture, op, 0, ViewportSite());
+    const GizmoOpResult result = gizmo().run_op(op, 0, ViewportSite());
     fill_edit(&outcome, result);
     if (the_camera_is_the_target)
         return finish_the_camera_key(outcome, result, target);
@@ -373,8 +371,7 @@ AppOutcome AppSession::keypose(GizmoGesture &gesture, const std::string &bone_na
     return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
-AppOutcome AppSession::mouse_op(GizmoGesture &gesture, const GizmoOp &op, ViewportSite site,
-                                const std::string &action) {
+AppOutcome AppSession::mouse_op(const GizmoOp &op, ViewportSite site, const std::string &action) {
     const char *command = op.kind == GizmoOp::Kind::Grab ? "grab_viewport" : "drag_viewport";
     AppOutcome outcome = begin(command, action);
     if (timeline_session().models() == 0) {
@@ -384,7 +381,7 @@ AppOutcome AppSession::mouse_op(GizmoGesture &gesture, const GizmoOp &op, Viewpo
                           " evaluator's hands";
         return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
-    const GizmoOpResult result = gizmo().run_op(gesture, op, 0, site);
+    const GizmoOpResult result = gizmo().run_op(op, 0, site);
     fill_edit(&outcome, result);
     if (!result.ok) {
         outcome.status = "refused";
@@ -405,8 +402,7 @@ AppOutcome AppSession::mouse_op(GizmoGesture &gesture, const GizmoOp &op, Viewpo
     return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
-AppOutcome AppSession::select_row(GizmoGesture &gesture, const std::string &row, SelectMode mode,
-                                  const std::string &action) {
+AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const std::string &action) {
     RowIdentity identity;
     if (!parse_row_identity(row, &identity)) {
         return note_refusal("select_row", action,
@@ -447,7 +443,7 @@ AppOutcome AppSession::select_row(GizmoGesture &gesture, const std::string &row,
         return select_model(static_cast<std::size_t>(row_model), action);
     case RowKind::Bone:
     case RowKind::Ik:
-        return select_bone(gesture, found->identity.index, mode, action);
+        return select_bone(found->identity.index, mode, action);
     case RowKind::Group:
         return note_refusal("select_row", action,
                             "select_row: the row '" + asked +

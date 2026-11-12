@@ -27,15 +27,13 @@ SessionBorrow::SessionBorrow(AppSession &session, std::string surface, AppVerdic
     ticket_.read.verdict = &the_verdict;
 }
 
-mmdm::WritingContext &SessionBorrow::borrow(const std::string &operator_name, ViewportSite site,
-                                            session::GizmoGesture &gesture) {
+mmdm::WritingContext &SessionBorrow::borrow(const std::string &operator_name, ViewportSite site) {
     operator_name_ = operator_name;
     mmdm::WritingContext &ticket = ticket_;
     ReadingContext &read = ticket.read;
     read.surface = surface_;
     //  这一次调用的现场落在借条上，同一张借条也是那份摘要读数的现场（viewport 那一份摘要要装配一批字节）。
     read.viewport = site;
-    read.gesture = &gesture;
     digests_.the_site_is(site);
     //   这一条算子动的是当前模型那一份：空调用的借用条也照它落（没有当前模型时是 0，读者自己拒绝）。
     read.active_model = session_.gizmo().model_index();
