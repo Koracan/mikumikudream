@@ -41,9 +41,31 @@ struct TheAppearance {
     bool physics_advanced = false;
 };
 
+//   What the two digest readings answer: one scope of this session's bytes reduced to the 64 hex digits of its
+//   sha256, and the frame the answer is about.
+struct TheDigest {
+    std::string scope;
+    std::string value;
+    int frame = -1;
+};
+
+//   What the timeline reading answers: the span the document's own cell carries and the end derived from the keys of
+//   every motion and the camera track, beside where the camera track itself ends.
+struct TheTimeline {
+    int start_frame = 0;
+    int end_frame = 0;
+    int fps = 0;
+    bool end_pinned = false;
+    int pinned_end = 0;
+    std::size_t camera_keys = 0;
+    int camera_end = -1;
+};
+
 std::string the_state_text(const TheState &state);
 std::string the_evidence_text(const TheEvidence &evidence);
 std::string the_appearance_text(const TheAppearance &appearance);
+std::string the_digest_text(const TheDigest &digest);
+std::string the_timeline_text(const TheTimeline &timeline);
 
 }
 }

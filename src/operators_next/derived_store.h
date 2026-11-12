@@ -56,6 +56,13 @@ struct DerivedStore {
         PhysicsProfile profile;
         bool holds = false;
     };
+    //   Where the timeline ends: a walk over the keys of every motion and the camera track, so the edit data the walk
+    //   was made on is the whole of its key.
+    struct TimelineEndSlot {
+        Identity edit_version;
+        FrameIndex end = 0;
+        bool holds = false;
+    };
 
     //   The assets this value's records name. The cache's own key is the file on disk, not a value's identity.
     session::ParsedAssetCache assets;
@@ -65,6 +72,7 @@ struct DerivedStore {
     //   One slot per model, in scene order.
     std::vector<ProductEvidenceSlot> product_evidence;
     ProfileSlot profile;
+    TimelineEndSlot timeline_end;
 
     StateSnapshot state;
 
@@ -78,6 +86,10 @@ struct DerivedStore {
     const session::EditProductEvidence *the_product_evidence_for(std::size_t model, const Identity &edit_version) const;
     void note_the_product_evidence(std::size_t model, const Identity &edit_version,
                                    session::EditProductEvidence evidence);
+
+    bool the_end_still_answers(const Identity &edit_version) const;
+    void hold_the_end(const Identity &edit_version, FrameIndex end);
+    FrameIndex the_held_end() const { return timeline_end.end; }
 
     //   The bytes this store holds, measured with one ruler: a container costs its elements, a string its own bytes.
     //   The parsed assets are the asset cache's own account (session::asset_bytes), not this one's.
@@ -101,6 +113,9 @@ void bind_the_assets(const EditData &edit);
 const ModelAsset *the_asset_of(const EditData &edit, std::size_t index);
 //   The physics profile the document's own cell names, resolved once per name it spells.
 const PhysicsProfile &the_resolved_profile(const EditData &edit);
+//   Where the timeline ends, walked from the value the store holds no answer for: the walk reads the keys of every
+//   motion, the camera track, the start frame and the pin, so the edit data is the whole of its key.
+FrameIndex the_end_of_the_timeline(const EditData &edit);
 
 }
 }
