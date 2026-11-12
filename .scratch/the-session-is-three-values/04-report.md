@@ -6,7 +6,7 @@
 
 | 层 | 目录 | 目标 | 产物（ninja 目标） | 源码行数 |
 | --- | --- | --- | --- | --- |
-| 新会话层 | `src/session_next/` | `mmdm_session_next` | `build/src/session_next/mmdm_session_next.lib` | 134 |
+| 新会话层 | `src/session_next/` | `mmdm_session_next` | `build/src/session_next/mmdm_session_next.lib` | 135 |
 | 新算子层 | `src/operators_next/` | `mmdm_operators_next` | `build/src/operators_next/mmdm_operators_next.lib` | 976 |
 | 新宿主层 | `src/host_next/` | `mmdm_host_next` | `build/src/host_next/mmdm_host_next.lib` | 116 |
 
@@ -69,12 +69,12 @@
 | `const EditData &edit() const` | 只读访问器 |
 | `const View &view() const` | 只读访问器 |
 | `const EditStack &history() const` | 只读访问器 |
-| `Session land(Session, Nothing)` | 一步不写：会话原样交回 |
-| `Session land(Session, TheView)` | 视图换成载荷里那一份，另两格移过去 |
-| `Session land(Session, TheEdit)` | 编辑数据换成载荷里那一份 |
-| `Session land(Session, TheBoth)` | 编辑数据与视图都换 |
-| `Session land(Session, TheHistory)` | 编辑史换成载荷里那一份 |
-| `Session land(Session, TheBothAndTheHistory)` | 编辑数据与编辑史都换 |
+| `Session land(Session &&, Nothing)` | 一步不写：会话原样交回（`return std::move(onto)`） |
+| `Session land(Session &&, TheView)` | 视图换成载荷里那一份，另两格移过去 |
+| `Session land(Session &&, TheEdit)` | 编辑数据换成载荷里那一份 |
+| `Session land(Session &&, TheBoth)` | 编辑数据与视图都换 |
+| `Session land(Session &&, TheHistory)` | 编辑史换成载荷里那一份 |
+| `Session land(Session &&, TheBothAndTheHistory)` | 编辑数据与编辑史都换 |
 
 零行为：没有 setter、没有第二处写路；六个 `land` 是 `Session` 的 friend，只有它们能碰私有成员。
 
@@ -135,11 +135,14 @@ CMakeLists.txt:69:add_subdirectory(src/host_next)
 1. 会话层多一条边（`mmdm_session`）。设计稿的目录表写「`mmdm_core`（一条边）」，可 `Session` 的三格里 `View` 与 `EditStack` 的家今天是那个会话库，而这一票不许迁实现。选择借（PUBLIC 链到那一处唯一的家），不抄一份同名类型：
    - 抄一份会在 `mmdm::session` 里出现两个同名类（同一个名字两处定义，任何同时看到两边的翻译单元都编译不过），三份值也就有了第二个来源；
    - 于是今天的边是 `mmdm_core + mmdm_session`，`mmdm_session` 已经把 `core` 带出来；等三份值搬进新会话层，这条边自然只剩 `core`，设计稿给新会话层列的 `core eval physics cpu_render report` 就是那之后的读数。
+   - 这一条边的身份是明确的：它只为 `View` 与 `EditStack` 两个家借路，不是新层对旧层的依赖；切换时必须消失（票 10 的清单里有它），那不是欠账，是切换本身的最后一步。
 2. 口没有判词形参。设计稿的「口」一节写着 `AppVerdict &`，而票面「写判词（从返回的答案写，口不认识宿主）」与 `01-the-cells-get-homes.md` 的裁决三同一条。签名因此是 `call(name, params, session::Session &, DerivedStore &, OperatorResult &)`；判词由宿主 `write_the_verdict` 写：`status` 取 `call_status_text`，`message` 取拒绝那一句或日志里第一行 `[FAIL]` 的正文。
 3. `DerivedStore` 住在算子层（`mmdm::operators`），设计稿把它写进 `session::`。票面明确「住在算子层」，而且这样会话层不必为了存储的槽去链 `eval` / `physics` / `cpu_render`。
-4. 落地的形状：设计稿写 `template <class Written> Session land(Session, Written)`，我落成同名的六个重载。调用写法不变，但第七种载荷编译不过（不是链接期才发现）；`Session` 用六条 friend 声明开这一扇门，自己没有第二条写路。
+4. 落地的形状，两处。
+   - 设计稿写 `template <class Written> Session land(Session, Written)`，我落成同名的六个重载：调用写法不变，但第七种载荷编译不过（不是链接期才发现）；`Session` 用六条 friend 声明开这一扇门，自己没有第二条写路。
+   - 落地收的是右值引用：六个 `land` 都是 `land(Session &&onto, ...)`，`Nothing` 那条 `return std::move(onto)`；口里那一处 `the_landed(session::Session &&onto, WrittenCells written)` 同理。按值收形参时，一个左值调用会静默拷一份 `EditStack`（O(深度)，每一格带增量向量），而落地是这条路上每一次调用都要走的一步。改成右值引用之后，「落地是移动」由签名叫住，不靠调用点记得 `std::move`。先红后绿验过：把 `land(the_session, session::Nothing{})`（左值）写进 `the_six_shapes.cpp` 临时编译，`error: no matching function for call to 'land'`；删掉那段临时源码后重建 exit 0。
 5. `CallStatus::ContextRefused` 的状态文本。旧树把它印成 `operator-failed`（与 `Ran` 且判否撞车）；新层印 `context-refused`。新旧不互相对照，这一格只影响新树的读数。
-6. 「假算子自证」是编译期的，没有新增判据、没有新增器械目标：`the_six_shapes.cpp` 里六个 stand-in 各把 `set_the_implementation` 实例化一遍（写面推算、擦除、以及 `std::visit` 落地那条路因此对六种形状都编过），另加六条 `static_assert` 从实现签名推回写面；`register_the_stand_ins()` 把六条假算子按真算子的写法注册一遍（没有调用者，它存在的理由是让那条路编过）。
+6. 「假算子自证」是编译期的，没有新增判据、没有新增器械目标：`the_six_shapes.cpp` 里六个 stand-in 各把 `set_the_implementation` 实例化一遍（写面推算、擦除、以及 `std::visit` 落地那条路因此对六种形状都编过），另加六条 `static_assert` 从实现签名推回写面；`register_the_stand_ins()` 把六条假算子按真算子的写法注册一遍（没有调用者，它存在的理由是让那条路编过）。六个 stand-in 与那一个注册函数都只住在这一个文件里；它们没有死期注释，死期在这里：票 05 注册第一条真读数时，删掉 `src/operators_next/the_six_shapes.cpp` 连同它那六条 `add_operator`，构建图里不许再出现它们。
 7. 检查点那一条递归这一票只立了结构，没有立三个写者（那是票 08）：`shut_the_scope` 里 `TheDepthGoesDownLast` 在通知之后才把深度减一，于是监听者从回调里再进口的那一次落在深度 2，「最外层只推一次」由深度这一格保证，不靠旗子。
 8. 注释（AGENTS 要求逐处上报理由）。新树里的注释只有五类，全是「代码自己看不出为什么必须这样」的：
    - `Session` 与载荷那几张表的契约句（零行为、写面是写了哪几格、未写的格移过去）：名字说不全这条约定；
@@ -157,8 +160,8 @@ CMakeLists.txt:69:add_subdirectory(src/host_next)
 | 2 | `mise run lint` | exit 0（`scripts/lint/source_hygiene.py --all`，零命中） |
 | 3 | 三个链接行 + 产品不引用 | 原文见上一节；`git grep -n 'mmdm_session_next\|mmdm_operators_next\|mmdm_host_next\|session_next/\|operators_next/\|host_next/' -- src/gui src/cli src/control src/session src/operators src/render src/registration` 零匹配，`build/build.ninja` 里 `mmdm.exe` 与 `mmdm_gui.exe` 的链接行也没有那三个 `.lib` |
 | 4 | 借条 / 落地点 / 待删头 | `git grep -n 'WritingContext\|ReadingContext\|LandTheEdit\|__TO_REMOVE\|SessionLender' -- src/session_next src/operators_next src/host_next` 零匹配（rc=1） |
-| 5 | 行数 | `wc -l`：会话层 134、算子层 976、宿主层 116 |
-| 6 | `mise run test --tier fast --no-build -j 8` | `passed 1484, failed 0, errored 0, skipped 0`，exit 0，`stale=no`；结果文件 `build/test-results/20261112T122601Z-fast-j8.txt`；`mmdm.exe` 的 sha256 与加这三层之前那次是同一条 `b6eb72e2c5eafa6f95bc0372d4f29cd302fdfa34619ef24640359712b72f8e86` |
+| 5 | 行数 | `wc -l`：会话层 135、算子层 976、宿主层 116 |
+| 6 | `mise run test --tier fast --no-build -j 8` | `passed 1484, failed 0, errored 0, skipped 0`，exit 0，`stale=no`；结果文件 `build/test-results/20261112T124310Z-fast-j8.txt`；`mmdm.exe` 的 sha256 与加这三层之前那次是同一条 `b6eb72e2c5eafa6f95bc0372d4f29cd302fdfa34619ef24640359712b72f8e86`。右值引用那一次改动之后的另一趟里有一条红：`test_197_the_properties_follow_the_number.TheTypingCostsNoReplayTest`（`viewport_assembly=0`，拍没跟上），单跑该模块 7/7 绿三次、下一趟整档 1484/1484 绿，而两趟的 `mmdm.exe` 是同一条 sha256 —— 那次红不是这三层引起的（新层不进任何 exe 的链接闭包） |
 
 ## 下一票（05 读数）从这里接
 
@@ -166,4 +169,5 @@ CMakeLists.txt:69:add_subdirectory(src/host_next)
 - `OperatorAnswerReading` 今天只有 `shape` 与 `text` 两格；读数把形状写进 `reading.shape`，文本仍由答案那一半交出去。
 - `DerivedStore` 在那一票第一次填槽（资产与摘要、求值器、世界、行模型键、帧缓存计数……），它由宿主唯一持有，口当第五个形参递进每一次调用。
 - 注册的路已经通：`Operator op(name, visibility); op.set_the_implementation(fn); add_operator(op);`，`the_six_shapes.cpp` 是唯一一份现成样例。
+- 这一票的六个 stand-in 与 `register_the_stand_ins()` 在第一条真读数注册的那一刻删掉（删 `src/operators_next/the_six_shapes.cpp` 整份文件，连同它里面的六条 `add_operator`）；留着它们，算子表里就有六条没人认识的假算子。
 - 删旧树那一段（`src/operators/reading_operators.*`、`the_readings.*`、`session/readings.*`）按票面做，不改造旧判据。
