@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/merkle.h"
 #include "session/app_state.h"
 
 #include <cstddef>
@@ -7,6 +8,13 @@
 
 namespace mmdm {
 namespace operators {
+
+//   What the state reading answers: the cells the three values decide, plus the save point the layer's own state
+//   carries beside them (the value at which the document on disk stands, and what makes the answer dirty or not).
+struct TheState {
+    session::AppState value;
+    Identity save_point;
+};
 
 //   What the evidence reading answers: the product one model's motion encodes to right now, named by this request.
 struct TheEvidence {
@@ -40,7 +48,7 @@ struct TheAppearance {
     std::string problem;
 };
 
-std::string the_state_text(const session::AppState &state);
+std::string the_state_text(const TheState &state);
 std::string the_evidence_text(const TheEvidence &evidence);
 std::string the_appearance_text(const TheAppearance &appearance);
 

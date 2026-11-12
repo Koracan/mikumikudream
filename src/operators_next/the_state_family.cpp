@@ -217,14 +217,23 @@ TheAppearance the_picture_cells(const EditData &edit, const session::View &view)
     return reading;
 }
 
+//   The state: the cells the three values decide, plus the three cells of this layer's own state (the save point, the
+//   project path, and whether the value moved since that save point). The state cells are read here and not kept in
+//   the snapshot, so the snapshot answers only what the three values decide.
 AnswerNothing state_of_the_session(const Params &, const EditData &edit, const session::View &view,
-                                   const session::EditStack &history) {
-    const session::AppState found = the_state_this_value_carries(edit, view, history);
+                                   const session::EditStack &history, State &state) {
+    TheState reading;
+    reading.value = the_state_this_value_carries(edit, view, history);
+    reading.save_point = state.save_point.identity;
+    reading.value.project_path = state.project_path;
+    reading.value.dirty = edit.identity() != state.save_point.identity;
     AnswerNothing answer;
     answer.reading.shape = AnswerShape::State;
-    answer.reading.text = the_state_text(found);
-    answer.log.assign(1, log_line(LogLevel::Ok, std::string("state: the live state of this session, read now") +
-                                                    "; this is a reading: it wrote nothing"));
+    answer.reading.text = the_state_text(reading);
+    answer.log.assign(1, log_line(LogLevel::Ok, std::string("state: the live state of this session, read now (") +
+                                                    (reading.value.dirty ? "the value moved since the last save"
+                                                                         : "the value stands at the last save") +
+                                                    "); this is a reading: it wrote nothing"));
     return answer;
 }
 
@@ -309,15 +318,13 @@ static_assert(writes_of_the_implementation<decltype(&state_of_the_session)>.empt
 static_assert(writes_of_the_implementation<decltype(&the_phase_ledger)>.empty());
 static_assert(writes_of_the_implementation<decltype(&the_picture)>.empty());
 static_assert(writes_of_the_implementation<decltype(&the_product_of_one_model)>.empty());
-//   And a reading is a pure call: this one is the self-proof of the pure form, and the state form below is the proof
-//   of the impure one.
-static_assert(!touches_the_state_of_the_implementation<decltype(&state_of_the_session)>);
-static_assert(touches_the_state_of_the_implementation<AnswerNothing (*)(
-                  const Params &, const EditData &, const session::View &, const session::EditStack &, State &)>);
+//   And which form a call takes is a type fact and never a field: the appearance reading is the self-proof of the
+//   pure form, the state reading (it answers the save point, the project path and the dirty bit) of the impure one.
+static_assert(!touches_the_state_of_the_implementation<decltype(&the_picture)>);
+static_assert(touches_the_state_of_the_implementation<decltype(&state_of_the_session)>);
 
-Operator a_state_reading(const char *name, OperatorVisibility visibility,
-                         AnswerNothing (*run)(const Params &, const EditData &, const session::View &,
-                                              const session::EditStack &)) {
+template <class Implementation>
+Operator a_state_reading(const char *name, OperatorVisibility visibility, Implementation run) {
     Operator op{name, visibility};
     op.set_the_implementation(run);
     return op;

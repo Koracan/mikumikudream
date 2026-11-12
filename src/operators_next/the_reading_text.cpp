@@ -67,12 +67,17 @@ session::SessionStateCells the_cells_of(const session::AppState &state) {
 
 }
 
-std::string the_state_text(const session::AppState &state) {
-    const session::SessionStateCells cells = the_cells_of(state);
-    //   The surface names the caller and not this session: it is not one of the five parameters, so it stays empty
+std::string the_state_text(const TheState &state) {
+    const session::SessionStateCells cells = the_cells_of(state.value);
+    //   The surface names the caller and not this session: it is not one of the call's parameters, so it stays empty
     //   here and the seam that asked is the one that knows it.
     const session::SessionState answer{std::string(), cells};
-    return session::session_state_text(answer);
+    //   The save point is the one cell of the state answer the session's own serializer does not know about: it is this
+    //   layer's cell, so the answer's text appends it here instead of a second copy of the cells living elsewhere.
+    std::string text = session::session_state_text(answer);
+    text.pop_back();
+    return text + (text.size() > 1 ? "," : "") + json::quote("save_point") + ":" + json::quote(state.save_point.hex()) +
+           "}";
 }
 
 std::string the_evidence_text(const TheEvidence &evidence) {
