@@ -13,16 +13,16 @@
 namespace mmdm {
 namespace operators {
 
-bool TheStateStamp::the_same_version(const TheStateStamp &other) const {
+bool StateStamp::the_same_version(const StateStamp &other) const {
     return edit_version == other.edit_version && view == other.view && undo_depth == other.undo_depth &&
            undo_cursor == other.undo_cursor && history_cell == other.history_cell;
 }
 
-bool DerivedStore::the_state_still_answers(const TheStateStamp &now) const {
+bool DerivedStore::the_state_still_answers(const StateStamp &now) const {
     return state.holds && state.stamp.the_same_version(now);
 }
 
-void DerivedStore::hold_the_state(const TheStateStamp &now, session::AppState snapshot) {
+void DerivedStore::hold_the_state(const StateStamp &now, session::AppState snapshot) {
     state.value = std::move(snapshot);
     state.stamp = now;
     state.holds = true;

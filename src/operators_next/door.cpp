@@ -34,23 +34,23 @@ std::string no_implementation_text(const std::string &name) {
     return "operator '" + name + "': refusing: this name carries no implementation; nothing was done";
 }
 
-class TheListenerIsRunning {
+class ListenerIsRunning {
   public:
-    explicit TheListenerIsRunning(int &running) : running_(running) { ++running_; }
-    ~TheListenerIsRunning() { --running_; }
-    TheListenerIsRunning(const TheListenerIsRunning &) = delete;
-    TheListenerIsRunning &operator=(const TheListenerIsRunning &) = delete;
+    explicit ListenerIsRunning(int &running) : running_(running) { ++running_; }
+    ~ListenerIsRunning() { --running_; }
+    ListenerIsRunning(const ListenerIsRunning &) = delete;
+    ListenerIsRunning &operator=(const ListenerIsRunning &) = delete;
 
   private:
     int &running_;
 };
 
-class TheDepthGoesDownLast {
+class DepthGoesDownLast {
   public:
-    explicit TheDepthGoesDownLast(int &depth) : depth_(depth) {}
-    ~TheDepthGoesDownLast() { --depth_; }
-    TheDepthGoesDownLast(const TheDepthGoesDownLast &) = delete;
-    TheDepthGoesDownLast &operator=(const TheDepthGoesDownLast &) = delete;
+    explicit DepthGoesDownLast(int &depth) : depth_(depth) {}
+    ~DepthGoesDownLast() { --depth_; }
+    DepthGoesDownLast(const DepthGoesDownLast &) = delete;
+    DepthGoesDownLast &operator=(const DepthGoesDownLast &) = delete;
 
   private:
     int &depth_;
@@ -114,7 +114,7 @@ void OperatorDoor::shut_the_scope(bool tell_the_listeners) {
     //   The scope is still open while the listeners hear about it, so a call a listener makes from here lands one
     //   level deeper and the outermost close happens once. That is where the checkpoint recursion stops: in the
     //   depth, not in a flag.
-    TheDepthGoesDownLast the_depth_goes_down_last{depth_};
+    DepthGoesDownLast the_depth_goes_down_last{depth_};
     if (tell_the_listeners && !listeners_.empty())
         say_the_scope_closed(the_scope);
     //   The store is settled once per outermost scope and not once per call: what one call left is weighed together
@@ -123,13 +123,13 @@ void OperatorDoor::shut_the_scope(bool tell_the_listeners) {
 }
 
 void OperatorDoor::say_the_scope_closed(const OperatorScopeReport &the_scope) {
-    TheListenerIsRunning a_listener_is_running{a_listener_is_running_};
+    ListenerIsRunning a_listener_is_running{a_listener_is_running_};
     for (OperatorCallListener *listener : listeners_)
         listener->note_the_scope_closed(the_scope);
 }
 
 void OperatorDoor::say_the_call(const OperatorCallEvent &the_call) {
-    TheListenerIsRunning a_listener_is_running{a_listener_is_running_};
+    ListenerIsRunning a_listener_is_running{a_listener_is_running_};
     for (OperatorCallListener *listener : listeners_)
         listener->note_the_call(the_call);
 }
