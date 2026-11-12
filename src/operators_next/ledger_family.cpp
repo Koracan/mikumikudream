@@ -86,10 +86,22 @@ Answer the_account_of_the_world(const Params &, const EditData &, const session:
 
 //   The world the store holds, thrown away: every body, every snapshot and the key it was built on. The next read
 //   builds one again. It is not an edit and it moves no frame, and the count of builds carries on because that number
-//   belongs to the stepper, which is the machine and not the world it built.
-Answer the_world_thrown_away(const Params &, const EditData &, const session::View &, const session::EditStack &) {
+//   belongs to the stepper, which is the machine and not the world it built. Only the real-time preview has a world
+//   that carries its own history: the export preview replays it from the start frame on every read, so there is
+//   nothing to reseed there and the call is refused by name.
+Answer the_world_thrown_away(const Params &, const EditData &, const session::View &view, const session::EditStack &) {
     Answer answer;
     answer.reading.shape = AnswerShape::Text;
+    if (view.preview() != session::kPreviewRealTime) {
+        answer.refuse("reset_physics: refusing: this session is in the '" + view.preview() +
+                      "' preview and only the '" + session::kPreviewRealTime +
+                      "' preview has a world that carries its own history - in the '" + view.preview() +
+                      "' preview every read that needs the world replays it from the start frame, so there is nothing"
+                      " to reseed (switch with set_preview('" +
+                      session::kPreviewRealTime + "') first); nothing was done");
+        answer.reading.text = answer.refusal;
+        return answer;
+    }
     if (!reset_the_world()) {
         answer.refuse("reset_physics: refusing: this store holds no physics world (the document's physics cell is off,"
                       " or no frame has been moved yet), so there is nothing to reseed; nothing was done");
