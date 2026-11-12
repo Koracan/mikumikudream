@@ -36,3 +36,6 @@
 - [ ] `answer_shape` 这一格允许变（用户裁决）：只有名字、参数与写面锁死。
 - [ ] 控制端口（`src/control`，宿主面）跟着宿主搬进新宿主层；三条承诺判据（`test_427`/`test_428`/`test_431`）在这一张票结束时已经在新层上跑绿。
 - [ ] `status` 这条算子删掉之后，界面层的状态行改读它自己收到的上一条答案（`interface_reading_operators.cpp` 今天按名字调它）。
+
+- [ ] `profiles` 在哪必须在票 10 之前说清：`the_resolved_profile` 的 `profile_origin` 随 exe 所在目录变（`build/` 下是 `exe-relative-profiles`，换目录跑变 `builtin-default`）。切过去之后同一份文档在两台机器上会解析出两份物理档——那正是"同一份内容同一份字节"要防的事。
+- [ ] 新层的注册钩子要有产品注册点（今天 `register_the_state_family()` 只有器械自己调）。
