@@ -15,6 +15,10 @@ namespace operators {
 //   The arithmetic the three values carry and the readouts read the same way: where the timeline ends, which frame
 //   the session stands on, which model is current, and the names a selection or a candidate holds.
 FrameIndex the_timeline_end(const EditData &edit);
+//   The end the keys alone reach: the last key of the camera track and of every motion, and never earlier than the
+//   start frame. A timeline that pinned its end stands on the pinned frame instead, so this is the other half of the
+//   document's own two end numbers.
+FrameIndex the_live_end_of(const EditData &edit);
 //   The camera track's span: how many keys it holds, and the frame its last one stands on (0 for a track that holds
 //   none). The track is one of the two things the timeline's end is derived from.
 std::size_t the_camera_keys(const EditData &edit);
