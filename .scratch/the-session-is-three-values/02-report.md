@@ -13,8 +13,11 @@
 | `e3b9a711` | session: the results of a step travel with its answer and the verdict keeps one sentence |
 | `3c5918fd` | session: the derived graph, the frame counts and the cache counters keep one home in the store |
 | `c30e9611` | session: a new document is born on the run mode the host shape derives |
+| `0e2dd42c` | session: the profile of a new document is the one its shape names |
+| `b6f77b51` | criteria: the view probe counts the cells it still carries |
+| `46f7b9b7` | scratch: the three values say what they now hold and what stayed red |
 
-规模：`60 files changed, 427 insertions(+), 1197 deletions(-)`（其中 `src/session/edit_history.h/.cpp` 89 行整份删）。
+规模：`61 files changed, 643 insertions(+), 1197 deletions(-)`（其中 `src/session/edit_history.h/.cpp` 89 行整份删）。
 
 ## 一、逐条落地
 
