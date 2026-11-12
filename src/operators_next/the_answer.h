@@ -71,6 +71,7 @@ enum class AnswerShape {
     Evidence,
     Digest,
     ExportProgress,
+    RenderDevice,
 };
 
 //   The reading half of an answer: the shape it answers with and the text of it.

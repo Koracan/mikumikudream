@@ -41,9 +41,48 @@ struct TheAppearance {
     bool physics_advanced = false;
 };
 
+//   What an export answers: the flight this run holds (the one in flight, or the one it ran last), folded into one
+//   record by its worker and read here on every call. Nothing in it is a snapshot of the three values.
+struct TheExportProgress {
+    bool started = false;
+    bool finished = false;
+    bool ok = false;
+    bool cancelled = false;
+    long long frames = 0;
+    long long frame_first = 0;
+    long long frame_last = 0;
+    long long frame_total = 0;
+    bool per_frame = true;
+    bool monotone = true;
+    long long stages = 0;
+    std::string stage;
+    long long stage_step = 0;
+    long long stage_steps = 0;
+    long long cancel_frame = 0;
+    std::string product_path;
+    long long product_bytes = 0;
+    std::string product_sha256;
+    std::string scratch;
+    std::string problem;
+
+    //   A flight that has not finished may still be winding down after a cancel: this is the one place "is a bake
+    //   running right now" is computed, and it is not the same question as "was it cancelled".
+    bool running() const { return started && !finished; }
+};
+
+//   What a render device call answers: the device this run is asked to draw its frames with. The cell itself is the
+//   front end's, so the answer is where the name goes and this layer keeps no copy of it.
+struct TheRenderDevice {
+    std::string device;
+};
+
 std::string the_state_text(const TheState &state);
 std::string the_evidence_text(const TheEvidence &evidence);
 std::string the_appearance_text(const TheAppearance &appearance);
+std::string the_export_progress_text(const TheExportProgress &progress);
+//   The one sentence a log line and a refusal both read: the cells of the answer in prose, said once.
+std::string the_export_progress_line(const TheExportProgress &progress);
+std::string the_render_device_text(const TheRenderDevice &device);
 
 }
 }

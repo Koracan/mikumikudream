@@ -1,6 +1,7 @@
 #include "operators_next/the_state_family.h"
 
 #include "core/log_line.h"
+#include "cpu_render/renderer_registry.h"
 #include "eval/vmd_draft.h"
 #include "io/vmd_file.h"
 #include "operators_next/derived_store.h"
@@ -12,6 +13,7 @@
 #include "report/digest.h"
 #include "session/frame_cells.h"
 #include "session/phase_ledger.h"
+#include "session/session_state.h"
 
 #include <cstdint>
 #include <string>
@@ -276,16 +278,42 @@ AnswerNothing the_product_of_one_model(const Params &params, const EditData &edi
     return answer;
 }
 
+//   The renderer this run draws its frames with: the cell belongs to the front end, so the answer carries the name
+//   and this layer keeps none. What is checked here is the fact only the renderer table can answer - whether this build
+//   can bring that name up right now.
+AnswerNothing the_render_device_this_run_asks_for(const Params &params, const EditData &, const session::View &,
+                                                  const session::EditStack &) {
+    TheRenderDevice reading;
+    reading.device = param_text(params, "device");
+    AnswerNothing answer;
+    answer.reading.shape = AnswerShape::RenderDevice;
+    answer.reading.text = the_render_device_text(reading);
+    const std::string why = cpu_render::RendererRegistry::instance().why_not_available(reading.device);
+    if (!why.empty()) {
+        answer.refuse("set_render_device: refusing: choosing '" + reading.device + "' would not be honoured - " + why +
+                      " - nothing was done, and this layer holds no cell for the device to keep");
+        return answer;
+    }
+    answer.log.assign(
+        1, log_line(LogLevel::Ok, "set_render_device: this run asks for '" + reading.device +
+                                      "'; the front end keeps the cell and this layer holds none - it is not an edit"
+                                      " (no undo entry, no dirty bit) and it does not travel with the project"));
+    return answer;
+}
+
 //   The face and the purity are read off the implementations, never written in a declaration: these lines are what
 //   proves it.
 static_assert(writes_of_the_implementation<decltype(&state_of_the_session)>.empty());
 static_assert(writes_of_the_implementation<decltype(&the_phase_ledger)>.empty());
 static_assert(writes_of_the_implementation<decltype(&the_picture)>.empty());
 static_assert(writes_of_the_implementation<decltype(&the_product_of_one_model)>.empty());
+static_assert(writes_of_the_implementation<decltype(&the_render_device_this_run_asks_for)>.empty());
 //   And which form a call takes is a type fact and never a field: the appearance reading is the self-proof of the
 //   pure form, the state reading (it answers the save point, the project path and the dirty bit) of the impure one.
 static_assert(!touches_the_state_of_the_implementation<decltype(&the_picture)>);
 static_assert(touches_the_state_of_the_implementation<decltype(&state_of_the_session)>);
+//   And the render device is pure: it holds no cell of its own, so the four-parameter form is its honest signature.
+static_assert(!touches_the_state_of_the_implementation<decltype(&the_render_device_this_run_asks_for)>);
 
 template <class Implementation>
 Operator a_state_reading(const char *name, OperatorVisibility visibility, Implementation run) {
@@ -322,6 +350,18 @@ void register_the_state_family() {
                                      " on",
                                      "", ParamType::Text, false}};
     add_operator(evidence);
+
+    Operator device =
+        a_state_reading("set_render_device", OperatorVisibility::Visible, the_render_device_this_run_asks_for);
+    device.summary = "choose the renderer this run draws its frames with: set_render_device(device). It is not an edit"
+                     " (no undo-stack entry, no dirty flag) and it does not travel with the project file; the device"
+                     " itself is the front end's cell, so this call answers which one is asked for";
+    device.params = {OperatorParam{"device", true,
+                                   "the renderer this run draws its frames with, one of the values cell (cpu or gpu);"
+                                   " a name this build of the program does not carry, or cannot bring up right now,"
+                                   " is refused by name",
+                                   session::render_device_names_text(","), ParamType::Text, false}};
+    add_operator(device);
 }
 
 }

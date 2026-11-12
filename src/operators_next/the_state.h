@@ -1,19 +1,17 @@
 #pragma once
 
 #include "core/merkle.h"
+#include "operators_next/the_export_table.h"
 
 #include <string>
 
 namespace mmdm {
 namespace operators {
 
-//   Where the document was last saved: the identity of the edit data at that moment.
+//   Where the document was last saved: the identity of the edit data at that moment, and the file it stands on disk.
 struct TheSavePoint {
     Identity identity;
 };
-
-//   The export jobs this run holds: the one in flight and the one it ran last.
-struct TheExportTable {};
 
 //   What an operator that touches the outside world may write, and a pure one may not: the layer's own state, held
 //   beside the store. An implementation that takes it is impure, and its signature is the one place that says so.
