@@ -16,6 +16,7 @@ target_link_libraries(mmdm_host_next PUBLIC
 add_executable(shadow_tree_runs
   "${CMAKE_SOURCE_DIR}/tests/the_shadow_tree_runs.cpp"
   "${CMAKE_SOURCE_DIR}/tests/the_gizmo_probe.cpp"
+  "${CMAKE_SOURCE_DIR}/tests/the_edit_writes_probe.cpp"
 )
 mmdm_apply_common_settings(shadow_tree_runs)
 target_link_libraries(shadow_tree_runs PRIVATE
