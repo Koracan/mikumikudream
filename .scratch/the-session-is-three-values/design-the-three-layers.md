@@ -140,3 +140,28 @@ spec:65 说会话层留"三份值、会话聚合、派生存储类型"。照字�
 理由：存储是可变的缓存，会话是不可变的值；把可变缓存放进会话层，"会话零行为"这句话先破，接着那些载荷类型会把会话层重新喂大。派生的东西跟着算它的那一层走，这是这一轮唯一说得通的分法。
 
 代价：`spec.md` 那句话要改（票 10 的词汇表/决定记录一并改）。我会在收尾报告里把它标成与规格的一处分歧。
+
+## 宿主面形参（票 05 开工前追加，与 spec:69 的形参表有出入）
+
+spec:69 说算子收"本次调用的参数、三份 const 值、宿主递进来的派生存储"。实测 73 条算子里有 10 条今天够到宿主面（`save_project` 要写存盘点、`export_progress`/`cancel_export` 要读导出表、`set_render_device` 要写设备、`properties`/`handles` 要读手势现场、`generate_fixtures`/`export_*` 要写盘）。把它们排除在算子层之外不行——PHILOSOPHY 说界面上的每个动作要么是一次算子调用，要么是一段脚本。
+
+所以签名多一个形参：
+
+```cpp
+struct TheHostFace {
+    GizmoGesture &gesture;
+    ExportTable &exports;
+    std::string &render_device;
+    TheSavePoint &save_point;
+    long long &session_generation;
+    const ThePicture &picture;
+    const TheRunMode &run_mode;
+};
+```
+
+- 它声明在算子层（宿主面那几格的类型也跟着住在算子层），宿主持有实例，每次调用现造一份引用表递给口，口只转手。
+- 它是机器不是值：算子在它上面读写就是"这台机器此刻的样子"，不经过落地。
+- 三份值仍然只有一条写路（落地），"写面等于返回类型"那条约束不动。
+- 判词仍由宿主从返回的答案写；口不认识判词，也不写任何宿主格。
+
+这条与 spec:69 的形参表不一致，收尾报告里要标成第二处分歧。
