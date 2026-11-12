@@ -115,7 +115,7 @@ class SessionHost {
 | 8 | 条数 | 72 是票 10 接上注册、票 11 删旧段之后的数；**今天产品侧仍是 73**——产品这一轮不链接新层（旧树一行不动），`status` 的删除只落在新树里。新树注册的是四条（`state`/`phases`/`appearance`/`evidence`），72 要等那两张票落地之后才在 `mmdm.exe` 上看得见。 |
 | 9 | 取用点自查 | 新树只有两个取用点，且都是真实例、没有"没装过就答一份静态空表"的兜底：`derived_store.cpp:109-110`（`DerivedStore &the_derived_store()` 里 `static DerivedStore store;`）与 `the_state.cpp:6-7`（`State &the_state()` 里 `static State state;`）。`git grep -n 'the_picture_in_hand\\|ThePicture\\|nothing_installed' -- src/session_next src/operators_next src/host_next` 零匹配（rc=1；同一条 grep 在旧树上命中三处，那是旧树自己的画面，未动） |
 | 10 | 借条/落地点/待删头/next | 三个新层里零匹配（`WritingContext`、`ReadingContext`、`LandTheEdit`、`__TO_REMOVE`、`SessionLender`；`git grep -nw next`；`TODO`/`FIXME`） |
-| 11 | `mise run test --tier fast --no-build -j 8` | `passed 134, failed 0, errored 0, skipped 0`，exit 0，`stale=no`；结果文件 `build/test-results/20261112T142627Z-fast-j8.txt`（HEAD 上跑的，`dirty=no`；前一趟 `20261112T142450Z-fast-j8.txt` 同一条 exe、同一组读数）；红模块名：无 |
+| 11 | `mise run test --tier fast --no-build -j 8` | `passed 134, failed 0, errored 0, skipped 0`，exit 0，`stale=no`；结果文件 `build/test-results/20261112T143240Z-fast-j8.txt`（HEAD `4a8467d4` 上跑的，`dirty=no`；同一条 exe、同一组读数）；红模块名：无 |
 
 ## 九、下一票从这里接
 
