@@ -23,6 +23,9 @@ View write_the_panels(const View &old, const AppViewFlags &panels);
 //   A new document keeps the machine's way of looking: the new view takes those cells from the standing one.
 View write_the_ways_of_looking(const View &fresh, const View &standing);
 View write_the_display(const View &old, const cpu_render::DisplayOptions &display, bool overlay);
+//   The play switch: whether the beat walks the timeline. It changes what this session does next, not the bytes of
+//   any frame, so it is a cell of the view and of nothing else.
+View write_the_playback(const View &old, bool playing);
 //   The framing handed back to the editor camera: the camera candidate is dropped and the camera that takes over
 //   is the one the caller sampled, in one value.
 View write_the_framing_handed_back(const View &old, const EditorCamera &camera);

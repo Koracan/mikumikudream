@@ -54,14 +54,15 @@ bool *the_panel_cell(AppViewFlags *views, AppPanel panel);
 std::string the_view_flags_text(const AppViewFlags &views);
 
 //   The view: where the cursor stands, what is selected, which candidate pose is in hand, where the preview
-//   starts, whether the viewport looks through the scene camera, the editor camera, the panels that are shown and
-//   the display switches. Every field is a value; the only way to another view is a write door that builds one.
+//   starts, whether the viewport looks through the scene camera, the editor camera, the panels that are shown,
+//   whether the timeline is playing and the display switches. Every field is a value; the only way to another view
+//   is a write door that builds one.
 class View {
   public:
     View();
     View(FrameIndex cursor, Selection selection, GestureOverride gesture, std::string preview, bool attached,
          EditorCamera editor_camera, AppViewFlags panels = AppViewFlags(),
-         cpu_render::DisplayOptions display = cpu_render::DisplayOptions(), bool overlay = false);
+         cpu_render::DisplayOptions display = cpu_render::DisplayOptions(), bool overlay = false, bool playing = false);
 
     const Identity &identity() const { return identity_; }
     FrameIndex cursor() const { return cursor_; }
@@ -75,6 +76,9 @@ class View {
     const AppViewFlags &panels() const { return panels_; }
     const cpu_render::DisplayOptions &display() const { return display_; }
     bool overlay() const { return overlay_; }
+    //   Whether the timeline is playing. It is a cell of this value because the call that flips it writes the view
+    //   and nothing else: a session whose cell lived on the host would be written around the operator door.
+    bool playing() const { return playing_; }
     //   The projection a reader of one frame's bytes declares: the cells that change what that frame evaluates to.
     //   The cursor is not one of them -- the frame is already the key, so scrubbing back to a frame it has been on
     //   reads the answer that frame already has.
@@ -96,6 +100,7 @@ class View {
     AppViewFlags panels_;
     cpu_render::DisplayOptions display_;
     bool overlay_ = false;
+    bool playing_ = false;
     Identity identity_;
     Identity frame_key_;
     Identity picture_key_;

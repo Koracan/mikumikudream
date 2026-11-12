@@ -21,8 +21,8 @@ void ProjectLayer::note_the_generation_moved() { session_generation_ = the_next_
 ProjectLayer::ProjectLayer(const Hosting &hosting, std::unique_ptr<TimelineSession> timeline,
                            const GizmoSessionRequest &request)
     : timeline_(std::move(timeline)), gizmo_(*timeline_), session_generation_(the_next_generation()) {
-    //  播放这一格住在层里，拾取会话只是它的读者：一条手势要在播放中起的时候，问的是这一格（唯一的来源）。
-    gizmo_.set_the_playback_runs([this] { return playing_; });
+    //  播放这一格住在视图里，拾取会话只是它的读者：一条手势要在播放中起的时候，问的是那一格（唯一的来源）。
+    gizmo_.set_the_playback_runs([this] { return timeline_->view().playing(); });
     //  拾取会话那一层写控制器值时借的是那一份会话：那一次写走的是算子自己的口（口只认会话）。
     gizmo_.set_the_operator_session(hosting.the_operator_session);
     gizmo_.adopt(request);

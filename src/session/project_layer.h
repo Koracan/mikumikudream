@@ -51,9 +51,6 @@ class ProjectLayer {
     //  会话内的每一次"这一份变了"取下一个号：层与层之间因此一定不同，而这一层不记别层的号。
     void note_the_generation_moved();
 
-    bool playing() const { return playing_; }
-    void note_the_playback(bool playing) { playing_ = playing; }
-
   private:
     std::unique_ptr<TimelineSession> timeline_;
     GizmoSession gizmo_;
@@ -63,7 +60,6 @@ class ProjectLayer {
     std::string frame_note_;
     Identity save_point_;
     long long session_generation_ = 0;
-    bool playing_ = false;
 };
 
 }

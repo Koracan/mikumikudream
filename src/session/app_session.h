@@ -14,6 +14,7 @@
 #include "session/row_model.h"
 #include "session/session_state.h"
 #include "session/timeline.h"
+#include "session/view_write.h"
 #include "session/viewport_scene.h"
 
 #include <atomic>
@@ -512,10 +513,12 @@ class AppSession {
     //   实时预览那一拍照推世界：这一句就是那份预览门，推不推世界只有这一个答案（装配不装配与它无关）。
     bool the_world_goes_on_one_beat();
 
-    //   播放这一格：开播 / 停播由播放那条算子写，走到末帧由走一拍的那一处写 —— 写它的只有这一个函数。
+    //   播放这一格住在视图里：开播 / 停播由播放那条算子写，走到末帧由走一拍的那一处写 —— 写它的只有这一个函数。
     //   落笔与起手势都读它（播放中那两件事各有一条点名拒绝）。
-    bool playing() const { return the_project_->playing(); }
-    void note_the_playback(bool playing) { the_project_->note_the_playback(playing); }
+    bool playing() const { return timeline_session().view().playing(); }
+    void note_the_playback(bool playing) {
+        timeline_session().take_the_view(write_the_playback(timeline_session().view(), playing));
+    }
     //   播放走一拍：游标与世界往前一格，走到末帧就让播放这一格停下（不绕回、不越界），并且那一拍答 false
     //   —— 这一拍没有帧可交。钟在窗口手里，走哪一拍由它问，所以末帧这件事只有这一处算。
     bool the_playback_walks_a_beat();
