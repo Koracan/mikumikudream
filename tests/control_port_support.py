@@ -17,7 +17,7 @@ for _path in (HERE, TOOLS):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from test_59_window_wiring import gui_environment  # noqa: E402
+from gui_shell_support import gui_environment  # noqa: E402
 import hashing                        # noqa: E402
 
 import tmp_root

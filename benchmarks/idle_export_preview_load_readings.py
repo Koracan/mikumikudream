@@ -43,8 +43,8 @@ for _path in (HERE, ROOT, os.path.join(ROOT, "tests"), os.path.join(ROOT, "tools
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from test_59_window_wiring import FIXTURE_MODEL, FIXTURE_MOTION  # noqa: E402 -- the fixture: one implementation
-from test_13_gui_shell import gui_environment                    # noqa: E402 -- which window binary: one implementation
+from control_port_support import MODEL as FIXTURE_MODEL, MOTION as FIXTURE_MOTION  # noqa: E402 -- the fixture: one implementation
+from gui_shell_support import gui_environment                     # noqa: E402 -- which window binary: one implementation
 from control_port_support import (  # noqa: E402 -- starting the window / sending one request: one implementation
     Port,
     a_run_request,

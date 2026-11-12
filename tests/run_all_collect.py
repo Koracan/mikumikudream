@@ -171,9 +171,6 @@ def guarded_suite(suite):
 
 
 FULL_TIER_ONLY = {
-    "test_63_export_baked_vmd": "per-frame export of the baked motion: GUI cold starts x frame count, this one module puts the critical path of the whole run into the minutes",
-    "test_68_export_progress": "export progress and responsiveness: it needs one long export really finished, with progress sampled point by point",
-    "test_70_atomic_bake_products": "atomic write of bake products: it needs one real bake (including the mid-way failure path) before it can judge anything",
     "test_86_deterministic_relink": "really link the same target twice: a cold build of the probe + a relink after deleting only the exe (each one contains a full"
         " link.exe, minutes each); the cheap half of the shape is in test_85_link_determinism_flag.py",
     "test_03_qt_whitelist": "reconciles the Qt files in the package against the windeployqt candidates: the evidence is the packaged artifact, which only matters at release time",
@@ -184,11 +181,6 @@ FULL_TIER_ONLY = {
         " portable build: without that artifact its six cases would skip, and a silent skip turns the whole class of coverage into"
         " zero, so it goes into the full tier together with the other packaging criteria (and the missing artifact is a"
         " failure there, not a skip)",
-    "test_65_physics_in_the_window": "physics in a real window: one case has to drive a string of ops before it can judge anything, one of the most expensive window paths",
-    "test_66_viewport_navigation": "the window path of viewport navigation: same, one window cold start per case",
-    "test_101_the_queued_request_gets_its_answer": "a request that really runs 220 s while a second request queues behind it: it has"
-        " to be judged by the port's own queue.waited_ms being greater than 120000, and that whole scenario takes about four minutes --"
-        " the 120.0 s at which the environment tears down a half-closed idle connection has to fall inside it)",
     "test_93_control_port_notices_in_the_package": "the control-port section of the README inside the package against the notice ids the criteria declare (the"
         " section is generated from the packaged UI catalog): the evidence is the **packaged artifact**; in the fast tier it would make the whole run package first and build the portable binary first, every single time, "
         "while this one judges the release artifact, so it goes into the full tier together with the other packaging criteria",
@@ -196,12 +188,6 @@ FULL_TIER_ONLY = {
         "reconciled both ways, a control port that really connects in a sanitized environment, and an agent that drives that same window through the package's own mcp shims in one too "
         "(each one starts the exe inside the package, the most expensive tier); "
         "the evidence is the **packaged artifact**, so it goes into the full tier together with the other packaging criteria",
-    "test_170_the_standard_asset_through_both_renderers": "the standard asset (the 12 MB model and the 1.7 MB standard motion) is not in the"
-        " repository and has to be downloaded, and one run of this module draws the whole model eleven times (two draws of one"
-        " configuration as the premise, the two arms, the material's far side, and the same pair on the other side), each one after"
-        " loading the model and the motion again - that is minutes of window work. It is not a fast-tier module, and it does not skip"
-        " when the asset is absent: this is the only criterion that puts the two renderers against the standard asset, so a silent"
-        " skip would turn that whole class of coverage into zero ([SKIP-CENSUS] would look like one case fewer)",
 }
 
 SELF_TEST_ONLY = {
@@ -305,14 +291,6 @@ SELF_TEST_ONLY = {
         " ignored, and two trees at two commits so that the commit can only come from the reading's own tree -- plus one real mise run"
         " readings shell arm and one read-only arm (the bytes of the reading do not change). It judges the repository's non-product half"
         " (the readings machine: result files as they are read back), so it belongs to the self-test tier and not to the fast one",
-    "test_140_the_criteria_take_no_time": "the load-independent rule itself, judged on the source of the criteria half: no criterion in"
-        " tests/*.py (minus the machine half, whose readings are measurements and never verdicts) may take time -- a clock, a sleep, or a"
-        " duration handed to a timeout parameter -- and none may put an upper bound on a duration-shaped reading; a floor stays legal. It parses"
-        " every module with ast and judges calls, assertions and the failure conditions that build a problem list -- a \"this reading is over"
-        " the limit\" comparison counts wherever it is written -- so a fixture string or a payload script that spells a call is text and not a"
-        " call (the two known traps); it carries a named exemption per site, reconciles its three registries two-way (a carve-out or an exemption"
-        " that covers nothing any more is red), and falsifies every rule on a doctored module in a copy. It judges the **test machine** (the"
-        " criteria half's own source, on disk), not the product, so it belongs to the self-test tier and not to the fast one",
     "test_158_the_source_read_audit": "the audit hook the test machine's own entry installs: a criterion that opens a"
         " file under src/ has to turn the whole run red and name the module, the file and the line, in every one of the"
         " three tiers and in a --pattern narrow run, while a criterion that reads tests/, tools/, i18n/, vendor/, build/ or"

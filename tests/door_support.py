@@ -16,6 +16,11 @@ if _TOOLS not in sys.path:
 from door import door, door_lines as door_script, wait_for_the_export  # noqa: E402,F401
 
 
+def call(the_operator, **params):
+    """One operator call written as the argument list a script line takes: the name, then its parameters."""
+    return ", ".join(["%r" % the_operator] + ["%s=%r" % (key, value) for key, value in sorted(params.items())])
+
+
 def door_calls(model, motion=None):
     """The same order written as the argument list of one mmdm.invoke_operator call per line.
 

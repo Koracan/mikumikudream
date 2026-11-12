@@ -36,8 +36,8 @@ for _path in (HERE, ROOT, os.path.join(ROOT, "tests"), os.path.join(ROOT, "tools
 
 import ground_truth                                    # noqa: E402 —— 真资产的定位与红契约
 import tmp_root                                        # noqa: E402 —— 临时文件的唯一落点
-from test_13_gui_shell import gui_environment          # noqa: E402 —— 哪一份窗口二进制只有那一份
-from test_62_viewport_timeline_binding import call     # noqa: E402 —— 一条算子调用的实参怎么拼只有那一份
+from gui_shell_support import gui_environment           # noqa: E402 —— 哪一份窗口二进制只有那一份
+from door_support import call     # noqa: E402 —— 一条算子调用的实参怎么拼只有那一份
 from control_port_support import (  # noqa: E402 —— 起窗口 / 发一条请求只有那一份
     Port,
     ask_the_wire,

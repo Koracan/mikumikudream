@@ -32,8 +32,8 @@ for _path in (HERE, ROOT, os.path.join(ROOT, "tests"), os.path.join(ROOT, "tools
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from test_59_window_wiring import FIXTURE_MODEL, FIXTURE_MOTION  # noqa: E402 —— 夹具的位置只有那一份
-from test_13_gui_shell import gui_environment                     # noqa: E402 —— 哪一份窗口二进制只有那一份
+from control_port_support import MODEL as FIXTURE_MODEL, MOTION as FIXTURE_MOTION  # noqa: E402 —— 夹具的位置只有那一份
+from gui_shell_support import gui_environment                      # noqa: E402 —— 哪一份窗口二进制只有那一份
 from control_port_support import (  # noqa: E402 —— 起窗口 / 发一条请求只有那一份
     Port,
     ask_the_wire,

@@ -12,8 +12,6 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-# 这一块排在 import 之前是为了断环：test_133 要用下面 import 回来的实现，而它又要 import 这里的号
-
 
 LOOPBACK = "127.0.0.1"
 RESERVED_ON = "127.0.0.2"
@@ -73,7 +71,7 @@ def a_number_for_a_child(what):
 
 
 from control_port_support import PUBLISHED_FILE, exchange      # noqa: E402
-from test_133_the_first_windowless_host import (               # noqa: E402
+from windowless_host_launcher import (                          # noqa: E402
     a_running_host, environment as host_environment)
 
 import tmp_root                                                # noqa: E402

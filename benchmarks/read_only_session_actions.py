@@ -9,8 +9,8 @@ for _path in (HERE, ROOT, os.path.join(ROOT, "tests"), os.path.join(ROOT, "tools
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from test_59_window_wiring import FIXTURE_MODEL, FIXTURE_MOTION  # noqa: E402 —— fixture location: one implementation
-from test_13_gui_shell import gui_environment                    # noqa: E402 —— which window binary: one implementation
+from control_port_support import MODEL as FIXTURE_MODEL, MOTION as FIXTURE_MOTION  # noqa: E402 —— fixture location: one implementation
+from gui_shell_support import gui_environment                    # noqa: E402 —— which window binary: one implementation
 from control_port_support import (  # noqa: E402 —— starting the window / sending one request: one implementation
     Port,
     a_run_request,
@@ -27,7 +27,7 @@ EVIDENCE_CODE = "import mmdm\nresult = mmdm.invoke_operator('evidence')['data']"
 
 #: 装进会话的那一段（夹具样机 + 动作）：每条读数都从**同一个**装载好的会话上取，
 #: 所以两条读数之间差的是「读什么」，不是「会话里有什么」。会话起的那一份窗口二进制由
-#: test_13_gui_shell 认（bench 不另立一份「窗口在哪」的说法），它也是每条读数如实点名的 guest-exe。
+#: gui_shell_support 认（bench 不另立一份「窗口在哪」的说法），它也是每条读数如实点名的 guest-exe。
 LOAD_COMMAND = "import mmdm\n" + door_script(FIXTURE_MODEL, FIXTURE_MOTION)
 
 
