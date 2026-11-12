@@ -270,9 +270,9 @@ PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
         derived_.world.built_on = WorldKey{};
     apply_seed_preroll(point);
     derived_.frames.clear();
-    const TimelineFrameSample &sample = go_to(frame, point);
-    if (!last_error_.empty()) {
-        readings.problem = last_error_;
+    const TimelineFrameSample sample = go_to(frame, point);
+    if (!sample.problem.empty()) {
+        readings.problem = sample.problem;
         return readings;
     }
     readings.replayed = sample.world_replayed > 0;
@@ -417,8 +417,9 @@ bool TimelineSession::continue_the_world_one_beat() {
         //   的世界就站在游标上，所以先把键让开一格，让它非重建/重放不可。
         if (the_world() != nullptr && world_readings().world_frame != static_cast<FrameIndex>(display_frame()))
             derived_.world.built_on = WorldKey{};
-        go_to(static_cast<FrameIndex>(display_frame()), the_start_point_of_the_preview());
-        if (!last_error_.empty() || !world_stands_on_the_cursor())
+        const TimelineFrameSample reached =
+            go_to(static_cast<FrameIndex>(display_frame()), the_start_point_of_the_preview());
+        if (!reached.problem.empty() || !world_stands_on_the_cursor())
             return false;
     }
     const FrameIndex frame = static_cast<FrameIndex>(display_frame());

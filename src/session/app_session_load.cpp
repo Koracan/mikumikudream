@@ -38,6 +38,22 @@ using namespace mmdm::session::app_session_detail;
 namespace mmdm {
 namespace session {
 
+namespace {
+
+//   The carrier verdict of a load, said in the answer that carries it: the reproducer either matched the source bytes,
+//   or it named the first difference, or it could not be run at all. It is one sentence, written once, here.
+std::string carrier_verdict_clause(const CarrierVerdict &verdict) {
+    if (!verdict.checked)
+        return verdict.unchecked_reason.empty() ? std::string() : ("; " + verdict.unchecked_reason);
+    if (!verdict.ok)
+        return "; the carrier self-check cannot run to the end (" + verdict.error +
+               "), so whether this motion reproduces byte for byte has no verdict";
+    return verdict.matches_source ? "; " + carrier_identical_text(verdict)
+                                  : "; " + carrier_not_reproducible_text(verdict);
+}
+
+}
+
 AppOutcome AppSession::open_request(const TimelineRequest &request, const std::string &action) {
     AppOutcome outcome = begin("open_request", action);
     TimelineRequest opening = request;
@@ -74,7 +90,7 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
 }
 
 bool AppSession::load_project(const std::string &path, std::string *error, const std::string &profile_override,
-                              const std::string &preview) {
+                              const std::string &preview, ProjectLoadNotes *notes, CarrierVerdict *carrier) {
     TimelineRequest request;
     request.project_load_path = path;
     request.start_frame = 0;
@@ -86,7 +102,7 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     request.camera_aspect = kAppSessionAspect;
 
     auto fresh = std::make_unique<TimelineSession>(derived_);
-    if (!fresh->open(request, error))
+    if (!fresh->open(request, error, carrier))
         return false;
 
     const int start = fresh->meta().start_frame;
@@ -99,10 +115,11 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
                      "] => standing at the start frame " + std::to_string(start) + ")";
         target = start;
     }
-    fresh->go_to(static_cast<FrameIndex>(target), fresh->the_start_point_of_the_preview());
-    if (!fresh->last_error().empty()) {
+    const TimelineFrameSample reached =
+        fresh->go_to(static_cast<FrameIndex>(target), fresh->the_start_point_of_the_preview());
+    if (!reached.problem.empty()) {
         if (error != nullptr)
-            *error = fresh->last_error();
+            *error = reached.problem;
         return false;
     }
     const std::vector<std::string> references = fresh->project_evidence(0).model_references;
@@ -115,9 +132,11 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     //   这一层的每一格在换进来之前就落定：建不起来的那一层一格都碰不到现在这一份。
     auto built = std::make_unique<ProjectLayer>(the_layer_hosting(), std::move(fresh), gizmo_request);
     built->the_project_is(path);
-    built->note_the_format(built->timeline().project_format());
-    built->note_the_reference(reference);
-    built->note_the_frame(frame_note);
+    if (notes != nullptr) {
+        notes->format = built->timeline().project_format();
+        notes->reference = reference;
+        notes->frame = frame_note;
+    }
     built->timeline().undo_stack().start_the_history_over(built->timeline().edit());
     built->note_the_save_point(built->timeline().edit().identity());
     //   装载之后视图站在这一份文档的第一个模型上：换一份文档就是换一份视图，游标与选择都从头落定。
@@ -162,10 +181,11 @@ bool AppSession::open_an_empty_project(const TimelineRequest &shape, std::string
     auto fresh = std::make_unique<TimelineSession>(derived_);
     if (!fresh->open(request, error))
         return false;
-    fresh->go_to(static_cast<FrameIndex>(fresh->meta().start_frame), fresh->the_start_point_of_the_preview());
-    if (!fresh->last_error().empty()) {
+    const TimelineFrameSample reached =
+        fresh->go_to(static_cast<FrameIndex>(fresh->meta().start_frame), fresh->the_start_point_of_the_preview());
+    if (!reached.problem.empty()) {
         if (error != nullptr)
-            *error = fresh->last_error();
+            *error = reached.problem;
         return false;
     }
     //   0 份模型的一层也有拾取会话：它这一刻拾取不到任何东西，而"当前模型"那一格仍按"没有"回答，
@@ -381,7 +401,7 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
     }
     MotionInstall installed;
     std::string error;
-    if (!timeline_session().load_motion_into(standing.index, resolved, &installed, &error)) {
+    if (!timeline_session().load_motion_into(standing.index, resolved, &installed, &error, &outcome.carrier)) {
         outcome.status = "refused";
         outcome.message = "opening motion " + quote(resolved) + " failed:" + error;
         return finish(std::move(outcome), the_state(*this), &the_verdict_);
@@ -400,7 +420,8 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
         std::to_string(installed.camera_keys_left_out) +
         " camera key(s) in the file were NOT loaded (a camera track belongs to the scene, not to a model, and this"
         " door does not touch it); the other " +
-        std::to_string(now.instances - 1) + " model instance(s) keep their own motion" + start_frame_hint(now);
+        std::to_string(now.instances - 1) + " model instance(s) keep their own motion" + start_frame_hint(now) +
+        carrier_verdict_clause(outcome.carrier);
     return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
@@ -488,7 +509,8 @@ AppOutcome AppSession::open_project(const std::string &path, const std::string &
     outcome.file_from_queue = origin.from_queue;
     const std::string wanted_preview = the_run_mode_of_this_host().preview;
     std::string error;
-    if (!load_project(resolved, &error, std::string(), wanted_preview)) {
+    ProjectLoadNotes loaded;
+    if (!load_project(resolved, &error, std::string(), wanted_preview, &loaded, &outcome.carrier)) {
         outcome.status = "refused";
         outcome.message = "opening project " + quote(resolved) + " failed:" + error +
                           " (the project that was open is kept as it was: not one of its cells was touched)";
@@ -498,16 +520,15 @@ AppOutcome AppSession::open_project(const std::string &path, const std::string &
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message =
-        "opening project " + quote(resolved) + ": format=" + quote(the_project_->format_note()) + ", " +
+        "opening project " + quote(resolved) + ": format=" + quote(loaded.format) + ", " +
         ((!now.has_model)
              ? ("0 model instance(s) (the file's scene.models is empty: a project with no model, and a session that"
                 " stands) ")
-             : ("model reference " + quote(the_project_->reference_note()) + " (resolved to " + quote(now.model_path) +
-                ") ")) +
+             : ("model reference " + quote(loaded.reference) + " (resolved to " + quote(now.model_path) + ") ")) +
         std::to_string(now.bones) + " bones, frame " + std::to_string(now.start_frame) + ".." +
         std::to_string(now.end_frame) + " (LIVE range; the load record load_end=" + std::to_string(now.load_end_frame) +
-        "), standing at frame " + std::to_string(now.frame) + " frame" + the_project_->frame_note() +
-        start_frame_hint(now);
+        "), standing at frame " + std::to_string(now.frame) + " frame" + loaded.frame + start_frame_hint(now) +
+        carrier_verdict_clause(outcome.carrier);
     return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 

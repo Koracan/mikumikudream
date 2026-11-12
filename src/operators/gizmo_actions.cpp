@@ -364,7 +364,6 @@ GizmoOpResult GizmoSession::run_keypose_op(GizmoGesture &gesture, const GizmoOp 
         combined.ok = combined.ok && outcome.ok;
         combined.wrote_edit = combined.wrote_edit || outcome.wrote_edit;
         combined.changed = combined.changed || outcome.changed;
-        combined.carrier_checked = combined.carrier_checked || outcome.carrier_checked;
         if (combined.problem.empty())
             combined.problem = outcome.problem;
         if (!outcome.log.empty())
@@ -380,7 +379,7 @@ GizmoOpResult GizmoSession::run_keypose_op(GizmoGesture &gesture, const GizmoOp 
         edit.transform = one.key_space;
         edit.has_translation = true;
         edit.has_rotation = true;
-        const EditOutcome outcome = apply_edit_request(the_operator_session(), edit, &timeline().carrier());
+        const EditOutcome outcome = apply_edit_request(the_operator_session(), edit);
         fold(outcome);
         if (outcome.ok && one.commits_a_candidate && one.subject.is_graph_chain)
             run_takeover_for(result, one.subject, op.edit_frame);
@@ -392,7 +391,7 @@ GizmoOpResult GizmoSession::run_keypose_op(GizmoGesture &gesture, const GizmoOp 
         morph_edit.frame = op.edit_frame;
         morph_edit.morph = one.name;
         morph_edit.weight = one.weight;
-        fold(apply_morph_edit_request(the_operator_session(), morph_edit, &timeline().carrier()));
+        fold(apply_morph_edit_request(the_operator_session(), morph_edit));
         any_candidate = true;
     }
     result.edit = combined;
@@ -607,7 +606,7 @@ GizmoOpResult GizmoSession::edit_pose_component(GizmoGesture &gesture, const Giz
     result.edit_has_translation = edit.has_translation;
     result.edit_has_rotation = edit.has_rotation;
 
-    result.edit = apply_edit_request(the_operator_session(), edit, &timeline().carrier());
+    result.edit = apply_edit_request(the_operator_session(), edit);
     fill_range_after_edit(gesture, result);
     result.ok = result.edit.ok;
     result.error = result.ok ? std::string() : result.edit.problem;

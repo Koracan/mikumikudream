@@ -187,7 +187,8 @@ void TimelineSession::set_the_view_attachment(bool attached) {
     take_the_view(write_the_view_attachment(view_, attached));
 }
 
-bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
+bool TimelineSession::open(const TimelineRequest &request, std::string *error, CarrierVerdict *carrier) {
+    CarrierVerdict verdict;
     //   这一路把工程建成一份值：每一笔写都落在这一份上，而这一路不是一笔编辑 —— 它不记一笔账，撤销栈在它建完
     //   之后从头开始。
     begin_a_new_value_sequence();
@@ -214,7 +215,6 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     the_graph_file_this_load_names_ = request.ik_graph_path;
 
     const auto fail = [&](const std::string &message) {
-        last_error_ = message;
         if (error != nullptr)
             *error = message;
         return false;
@@ -349,15 +349,15 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                 const MotionReproduction reproduction =
                     reproduce_motion(*edit_.motion_of(0), first == nullptr ? std::string() : first->name,
                                      edit_.camera_keys().to_a_sequence(), source_bytes);
-                carrier_.checked = true;
-                carrier_.ok = reproduction.ok;
-                carrier_.error = reproduction.error;
-                carrier_.matches_source = reproduction.matches_source;
-                carrier_.reencoded_bytes = reproduction.bytes.size();
-                carrier_.source_bytes = source_bytes.size();
-                carrier_.first_difference = reproduction.first_difference;
+                verdict.checked = true;
+                verdict.ok = reproduction.ok;
+                verdict.error = reproduction.error;
+                verdict.matches_source = reproduction.matches_source;
+                verdict.reencoded_bytes = reproduction.bytes.size();
+                verdict.source_bytes = source_bytes.size();
+                verdict.first_difference = reproduction.first_difference;
             } else {
-                carrier_.unchecked_reason =
+                verdict.unchecked_reason =
                     "the source motion reference motion_source='" + project.models[0].motion_source +
                     "' cannot be read (" + source_error +
                     "): it is only a DIAGNOSTIC reference (the motion itself is embedded in the project file and loading is unaffected)," +
@@ -365,15 +365,15 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             }
         } else if (project.models.empty()) {
             //   自证一份动作要那一份模型的骨与顶点：0 份模型时没有可自证的东西，理由要说这一条，不冒充"文件里没记来源"。
-            carrier_.unchecked_reason =
+            verdict.unchecked_reason =
                 "this project file holds 0 model instance(s), so there is no motion of a model to reproduce => the"
                 " carrier self-check has NO VERDICT (it is not passed)";
         } else {
-            carrier_.unchecked_reason =
+            verdict.unchecked_reason =
                 "the project file records no source motion reference (motion_source is empty) => the carrier self-check has NO VERDICT (it is not passed)";
         }
     } else {
-        carrier_.unchecked_reason =
+        verdict.unchecked_reason =
             "this session carries no motion yet (it was not opened from a project file, and a motion is installed into"
             " a model after the session is open) => the carrier self-check has NO VERDICT (it is not passed)";
     }
@@ -524,6 +524,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             (void)ik_graph_sha256(model);
         }
     }
+    if (carrier != nullptr)
+        *carrier = verdict;
     return true;
 }
 
@@ -611,7 +613,7 @@ std::string graph_has_no_model_to_hang_on(const TimelineRequest &request, const 
 }
 
 bool open_and_load(TimelineSession &session, const TimelineRequest &request, const SessionFiles &files,
-                   std::string *error) {
+                   std::string *error, CarrierVerdict *carrier) {
     //   图按骨名与骨数对账到一份模型上，所以点名了图却没点名模型，它就没有地方可挂：按名拒绝，不悄悄丢掉。
     const std::string graph_with_no_model = graph_has_no_model_to_hang_on(request, files.model);
     if (!graph_with_no_model.empty()) {
@@ -622,7 +624,7 @@ bool open_and_load(TimelineSession &session, const TimelineRequest &request, con
     TimelineRequest opening = request;
     //   一份会话先开起来：一份还没有模型的场景是能站住的状态，模型与动作是它之后的两次调用。
     opening.empty_project = opening.project_load_path.empty();
-    if (!session.open(opening, error))
+    if (!session.open(opening, error, carrier))
         return false;
     if (files.model.empty())
         return true;
@@ -631,7 +633,7 @@ bool open_and_load(TimelineSession &session, const TimelineRequest &request, con
         return false;
     if (!files.motion.empty()) {
         MotionInstall installed;
-        if (!session.load_motion_into(landed, files.motion, &installed, error))
+        if (!session.load_motion_into(landed, files.motion, &installed, error, carrier))
             return false;
         CameraTrackInstall camera;
         if (!session.load_camera_track(files.motion, &camera, error))
@@ -641,7 +643,8 @@ bool open_and_load(TimelineSession &session, const TimelineRequest &request, con
 }
 
 bool TimelineSession::load_motion_into(std::size_t model, const std::string &path, MotionInstall *installed,
-                                       std::string *error) {
+                                       std::string *error, CarrierVerdict *carrier) {
+    CarrierVerdict verdict;
     if (error != nullptr)
         error->clear();
     if (installed != nullptr)
@@ -697,16 +700,16 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
             const ModelValue *landed = edit_.model_at(model);
             const MotionReproduction reproduction =
                 reproduce_motion(landed->motion(), asset->name, camera_motion.camera_keyframes, source_bytes);
-            carrier_.checked = true;
-            carrier_.ok = reproduction.ok;
-            carrier_.error = reproduction.error;
-            carrier_.matches_source = reproduction.matches_source;
-            carrier_.reencoded_bytes = reproduction.bytes.size();
-            carrier_.source_bytes = source_bytes.size();
-            carrier_.first_difference = reproduction.first_difference;
+            verdict.checked = true;
+            verdict.ok = reproduction.ok;
+            verdict.error = reproduction.error;
+            verdict.matches_source = reproduction.matches_source;
+            verdict.reencoded_bytes = reproduction.bytes.size();
+            verdict.source_bytes = source_bytes.size();
+            verdict.first_difference = reproduction.first_difference;
         } else {
-            carrier_.unchecked_reason = "the original bytes of the imported motion cannot be read (" + source_error +
-                                        ") => the reproducibility of the carrier has NO VERDICT (it is not passed)";
+            verdict.unchecked_reason = "the original bytes of the imported motion cannot be read (" + source_error +
+                                       ") => the reproducibility of the carrier has NO VERDICT (it is not passed)";
         }
     }
 
@@ -718,6 +721,8 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
         installed->morph_keys = landed->morph_keyframe_count();
         installed->camera_keys_left_out = camera_keys;
     }
+    if (carrier != nullptr)
+        *carrier = verdict;
     return true;
 }
 
@@ -934,15 +939,14 @@ TimelineFrameSample TimelineSession::go_to(FrameIndex frame, WorldStartPoint wor
     sample.seconds_text = frame_time_seconds_text(frame, meta_.time_base);
     sample.camera = camera_at(frame);
     sample.camera_matrix_sha256.clear();
-    last_error_.clear();
     if (evaluator_ == nullptr) {
-        last_error_ = "[FAIL] timeline: a scrub happened before the session was opened";
+        sample.problem = "[FAIL] timeline: a scrub happened before the session was opened";
         sample.cache = kCacheNone;
         sample.evaluations = evaluations_;
         return sample;
     }
     if (!frame_in_live_range(frame)) {
-        last_error_ = out_of_range_text(frame);
+        sample.problem = out_of_range_text(frame);
         sample.cache = kCacheOutOfRange;
         sample.evaluations = evaluations_;
         return sample;
@@ -1034,7 +1038,7 @@ TimelineFrameSample TimelineSession::advance() {
         sample.frame = next;
         sample.kind = "play";
         sample.cache = kCacheNone;
-        last_error_ =
+        sample.problem =
             "[FAIL] timeline: play went past the last frame (frame " + std::to_string(next) +
             " > end=" + std::to_string(timeline_end()) +
             "): playing to the end MUST PAUSE, it must not continue (nor wrap). The end here is the LIVE range"

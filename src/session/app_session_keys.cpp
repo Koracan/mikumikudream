@@ -43,11 +43,12 @@ AppOutcome AppSession::select_key(const std::string &row, int frame, const std::
                                 std::to_string(frame) + " (its keys are on " +
                                 std::to_string(found->key_frames.size()) + " frame(s)); nothing was done");
     }
-    timeline_session().go_to(static_cast<FrameIndex>(frame), timeline_session().the_start_point_of_the_preview());
-    if (!timeline_session().last_error().empty()) {
+    const TimelineFrameSample reached =
+        timeline_session().go_to(static_cast<FrameIndex>(frame), timeline_session().the_start_point_of_the_preview());
+    if (!reached.problem.empty()) {
         return note_refusal("select_key", action,
                             "select_key: refusing: the cursor could not move to frame " + std::to_string(frame) + ":" +
-                                timeline_session().last_error() + "; nothing was done");
+                                reached.problem + "; nothing was done");
     }
     Selection selection = timeline_session().view().selection();
     selection.key = SelectedKey{true, asked, frame};

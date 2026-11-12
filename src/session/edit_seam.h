@@ -38,9 +38,6 @@ struct CarrierVerdict {
 };
 
 std::string carrier_not_reproducible_text(const CarrierVerdict &verdict);
-//   判词之后那一段：这一份动作留在会话里、写回去时同一句还会说一遍，以及"GUI 为什么不拒绝存盘"。两条装载路
-//   （工程文件那一路与动作那道门）说的是同一段话，所以它只写在这一处。
-std::string carrier_stays_in_the_session_text();
 std::string carrier_identical_text(const CarrierVerdict &verdict);
 
 struct EditOutcome {
@@ -58,9 +55,6 @@ struct EditOutcome {
     std::size_t product_bytes = 0;
     std::string product_sha256;
     std::string product_error;
-    bool carrier_checked = false;
-    bool carrier_not_reproducible = false;
-    std::string carrier_problem;
 };
 
 //   一个形态键的一笔：与骨键那条同一个形状（哪一份、哪一帧、哪一个数），走的是同一个写回缝的另一条算子。

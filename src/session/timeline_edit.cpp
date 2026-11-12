@@ -463,7 +463,6 @@ bool TimelineSession::save_project(const std::string &path, std::size_t model, P
     if (!project_write(doc, &text, &error)) {
         if (evidence != nullptr)
             evidence->error = error;
-        last_error_ = error;
         return false;
     }
     const std::size_t depth_before = undo_stack_.depth();
@@ -477,7 +476,6 @@ bool TimelineSession::save_project(const std::string &path, std::size_t model, P
     if (!wrote) {
         if (evidence != nullptr)
             evidence->error = write_error;
-        last_error_ = write_error;
         return false;
     }
     if (evidence != nullptr) {

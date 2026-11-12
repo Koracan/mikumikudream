@@ -175,10 +175,11 @@ bool GizmoSession::evaluate_at(GizmoGesture &gesture, int frame, std::string *er
             timeline().republish_the_frame(static_cast<FrameIndex>(frame));
         return true;
     }
-    timeline().go_to(static_cast<FrameIndex>(frame), timeline().the_start_point_of_the_preview());
-    if (!timeline().last_error().empty()) {
+    const TimelineFrameSample reached =
+        timeline().go_to(static_cast<FrameIndex>(frame), timeline().the_start_point_of_the_preview());
+    if (!reached.problem.empty()) {
         if (error != nullptr)
-            *error = timeline().last_error();
+            *error = reached.problem;
         return false;
     }
     gesture.evaluated_frame = frame;

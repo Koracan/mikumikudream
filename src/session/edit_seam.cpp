@@ -62,15 +62,6 @@ std::string carrier_not_reproducible_text(const CarrierVerdict &verdict) {
     return std::string(buffer);
 }
 
-std::string carrier_stays_in_the_session_text() {
-    return "[WARN] timeline: this verdict from loading stays in the session (carrier); the write-back path"
-           " says it again verbatim - the GUI does NOT refuse to save: destroying what the user just did is worse than a few"
-           " bytes changing while saying so clearly (the CLI motion_set_key does refuse on the same file, that is a deliberate"
-           " difference; the naming on the GUI side is produced by"
-           " carrier_not_reproducible_text() in src/session/edit_seam.h). What is compared here is the SOURCE MOTION FILE,"
-           " and the motion embedded in the project file is that source AFTER the edits";
-}
-
 std::string carrier_identical_text(const CarrierVerdict &verdict) {
     char buffer[512];
     std::snprintf(buffer, sizeof(buffer),

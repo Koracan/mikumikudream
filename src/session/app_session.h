@@ -325,6 +325,9 @@ struct AppStatus {
 
 struct AppOutcome {
     bool ok = false;
+    //   What the load step arrived at when it judged that an untouched motion re-encodes to the bytes it came from.
+    //   It is that step's answer, so it rides here and on nothing else.
+    CarrierVerdict carrier;
     std::string action;
     std::string command;
     std::string status;
@@ -410,25 +413,11 @@ struct AppOutcome {
     std::string undo_problem;
 };
 
-//   宿主那一格"上一句判词"：最近一条答案里那几格需要跨调用留住的东西，加上一个随每次收尾长一格的号。
-//   它属于宿主（与派生存储、手里那张画面同一条边），会话只借；写它的只有一处（the_answer.cpp 的 finish）。
+//   宿主那一格"上一句判词"：这个会话上一次收尾说的是哪一 status、哪一句正文。它属于宿主（与派生存储、手里那张
+//   画面同一条边），会话只借；写它的只有一处（the_answer.cpp 的 finish）。这一条答案的其余每一格都随答案走。
 struct AppVerdict {
-    long long generation = 0;
-    std::vector<std::string> notes;
-    std::string product_summary;
-    AppExportProgressReport export_progress;
-    std::string file_path;
-    std::string file_source;
-    bool file_from_queue = false;
-    std::string log_line;
     std::string status;
-    //   这一条判词正文：状态行那一格从这一份证据里取它，不从答案取（一次调用只有一处写这一行）。
     std::string message;
-    //   这一步是哪条手势、挪了多少、有没有夹到界：算子面只有文本与数据两半，带不走它。
-    AppView view_nav;
-    //   帮助那一条写进状态行的那一段与它的类别：同一个理由，带不走它。
-    std::string help_kind;
-    std::string help_payload;
 };
 
 struct HostFacts {
@@ -664,8 +653,15 @@ class AppSession {
     FileDialogResult ask_for_a_path(const FileDialogRequest &request);
     AppOutcome undo_or_redo(GizmoGesture &gesture, bool undo_direction, const std::string &action);
     bool reload_with_profile(const std::string &profile, std::string *error);
+    //   What a load observed about the document it opened: its format tag, the reference of the model the session
+    //   stands on, and the note about the frame the cursor was recorded on. They are that step's answer.
+    struct ProjectLoadNotes {
+        std::string format;
+        std::string reference;
+        std::string frame;
+    };
     bool load_project(const std::string &path, std::string *error, const std::string &profile_override,
-                      const std::string &preview);
+                      const std::string &preview, ProjectLoadNotes *notes = nullptr, CarrierVerdict *carrier = nullptr);
     //   换文档不换这台机器看的方式：面板、显示开关、叠加层与视角附着从此刻那一份视图搬进新的一份。
     void keep_the_ways_of_looking(TimelineSession &fresh);
     //   一份空工程（有会话、有工程、没有模型）：启动窗口、新建工程与装载一份 0 份模型的工程都落到这一处。

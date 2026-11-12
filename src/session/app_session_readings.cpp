@@ -207,11 +207,12 @@ bool AppSession::reload_with_profile(const std::string &profile, std::string *er
     derived_.assembly.forget_the_batch();
     //   换档不是一笔编辑：游标不挪，会话仍旧站在它读得到的那个位置上（越界时那一格已经把它收进范围）。
     const int frame = timeline_session().display_frame();
-    timeline_session().go_to(static_cast<FrameIndex>(frame >= 0 ? frame : timeline_session().meta().start_frame),
-                             timeline_session().the_start_point_of_the_preview());
-    if (!timeline_session().last_error().empty()) {
+    const TimelineFrameSample reached =
+        timeline_session().go_to(static_cast<FrameIndex>(frame >= 0 ? frame : timeline_session().meta().start_frame),
+                                 timeline_session().the_start_point_of_the_preview());
+    if (!reached.problem.empty()) {
         if (error != nullptr)
-            *error = timeline_session().last_error();
+            *error = reached.problem;
         return false;
     }
     //   The profile is machine state, but the gravity it declares is imported into a cell of the document: a
@@ -373,12 +374,12 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
     int frame = timeline_session().display_frame();
     if (frame < 0)
         frame = timeline_session().meta().start_frame;
-    timeline_session().go_to(static_cast<FrameIndex>(frame), timeline_session().the_start_point_of_the_preview());
-    if (!timeline_session().last_error().empty()) {
+    const TimelineFrameSample reached =
+        timeline_session().go_to(static_cast<FrameIndex>(frame), timeline_session().the_start_point_of_the_preview());
+    if (!reached.problem.empty()) {
         outcome.status = "refused";
         outcome.bones_dump_problem = "the bone exit " + quote(path) + ": the session cannot reach frame " +
-                                     std::to_string(frame) + ":" + timeline_session().last_error() +
-                                     " (not one byte was written)";
+                                     std::to_string(frame) + ":" + reached.problem + " (not one byte was written)";
         outcome.message = outcome.bones_dump_problem;
         return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }

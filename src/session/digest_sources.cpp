@@ -65,9 +65,9 @@ bool AppSessionDigests::one_frame(int frame, std::string *hex, std::string *prob
         return false;
     }
     const FrameIndex target = static_cast<FrameIndex>(frame);
-    session->go_to(target, session->the_start_point_of_the_preview());
-    if (!session->last_error().empty()) {
-        *problem = session->last_error();
+    const TimelineFrameSample reached = session->go_to(target, session->the_start_point_of_the_preview());
+    if (!reached.problem.empty()) {
+        *problem = reached.problem;
         return false;
     }
     if (session->display_frame() != frame) {
@@ -139,9 +139,9 @@ bool TimelineSessionDigests::one_frame(int frame, std::string *hex, std::string 
         return false;
     }
     const FrameIndex target = static_cast<FrameIndex>(frame);
-    session_->go_to(target, session_->the_start_point_of_the_preview());
-    if (!session_->last_error().empty()) {
-        *problem = session_->last_error();
+    const TimelineFrameSample reached = session_->go_to(target, session_->the_start_point_of_the_preview());
+    if (!reached.problem.empty()) {
+        *problem = reached.problem;
         return false;
     }
     if (session_->display_frame() != frame) {

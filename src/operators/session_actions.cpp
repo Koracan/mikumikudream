@@ -241,7 +241,7 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
         edit.weight = static_cast<float>(weight);
         const FrameIndex live_before = timeline_session().timeline_end();
         //   这一笔写回是口在那一次调用两头开的那条事务里落的（一次调用一次撤销）。
-        const EditOutcome written = apply_morph_edit_request(*this, edit, &timeline_session().carrier());
+        const EditOutcome written = apply_morph_edit_request(*this, edit);
         if (!written.ok) {
             outcome.status = "refused";
             outcome.message = what + " was refused:" + written.problem + "; nothing was written";

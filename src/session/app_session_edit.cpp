@@ -36,10 +36,11 @@ namespace session {
 
 AppOutcome AppSession::set_frame(int frame, const std::string &action) {
     AppOutcome outcome = begin("set_frame", action);
-    timeline_session().go_to(static_cast<FrameIndex>(frame), timeline_session().the_start_point_of_the_preview());
-    if (!timeline_session().last_error().empty()) {
+    const TimelineFrameSample reached =
+        timeline_session().go_to(static_cast<FrameIndex>(frame), timeline_session().the_start_point_of_the_preview());
+    if (!reached.problem.empty()) {
         outcome.status = "refused";
-        outcome.message = "set_frame(" + std::to_string(frame) + ") was refused:" + timeline_session().last_error();
+        outcome.message = "set_frame(" + std::to_string(frame) + ") was refused:" + reached.problem;
         return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     outcome.ok = true;
@@ -61,10 +62,11 @@ AppOutcome AppSession::step_frame(int frames, const std::string &action) {
     if (target > end)
         target = end;
     const bool clamped = target != asked;
-    timeline_session().go_to(static_cast<FrameIndex>(target), timeline_session().the_start_point_of_the_preview());
-    if (!timeline_session().last_error().empty()) {
+    const TimelineFrameSample reached =
+        timeline_session().go_to(static_cast<FrameIndex>(target), timeline_session().the_start_point_of_the_preview());
+    if (!reached.problem.empty()) {
         outcome.status = "refused";
-        outcome.message = "step_frame(" + std::to_string(frames) + ") was refused:" + timeline_session().last_error();
+        outcome.message = "step_frame(" + std::to_string(frames) + ") was refused:" + reached.problem;
         return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
     outcome.ok = true;

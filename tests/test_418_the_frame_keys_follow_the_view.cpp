@@ -131,9 +131,5 @@ int main(int argc, char **argv) {
     std::printf("INSTRUMENT version=1 lines=%d cells=2\n", static_cast<int>(walk.rows.size()));
     for (const std::string &row : walk.rows)
         std::printf("%s\n", row.c_str());
-    if (!walk.session.last_error().empty()) {
-        std::fprintf(stderr, "[FAIL] a scrub was refused: %s\n", walk.session.last_error().c_str());
-        return 2;
-    }
     return 0;
 }

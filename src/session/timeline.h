@@ -272,6 +272,9 @@ struct TimelineRequest {
 struct TimelineFrameSample {
     int request_index = 0;
     std::string kind;
+    //   Why this step did not reach the frame it names (empty = it did). It is this step's answer, so it travels with
+    //   it instead of standing on the session for the next reader to find.
+    std::string problem;
     FrameIndex frame = 0;
     std::string cache;
     FrameIndex cache_key_frame = 0;
@@ -412,8 +415,11 @@ class TimelineSession : public mmdm::LandTheEdit {
     explicit TimelineSession(const DerivedStore &derived);
     ~TimelineSession();
 
-    bool open(const TimelineRequest &request, std::string *error);
-    bool load_motion_into(std::size_t model, const std::string &path, MotionInstall *installed, std::string *error);
+    //   The carrier verdict the load arrived at (whether an untouched motion re-encodes to the bytes it came from) is
+    //   the load step's own answer: it is handed back here and travels no further than that answer.
+    bool open(const TimelineRequest &request, std::string *error, CarrierVerdict *carrier = nullptr);
+    bool load_motion_into(std::size_t model, const std::string &path, MotionInstall *installed, std::string *error,
+                          CarrierVerdict *carrier = nullptr);
     bool load_camera_track(const std::string &path, CameraTrackInstall *installed, std::string *error);
     bool switch_profile(const std::string &profile, std::string *error);
     const TimelineRun &meta() const { return meta_; }
@@ -491,7 +497,7 @@ class TimelineSession : public mmdm::LandTheEdit {
     TimelineFrameDigests named_frame_digest();
 
     //   把世界带到这一帧：游标站过去（一条手势覆盖到这里就结束），缓存答得了这一帧时世界不动，答不了时世界
-    //   跑到它上面。移动游标只有这一个入口，两条移动帧的算子、播放那一格、读与装配都走它；失败看 last_error()。
+    //   跑到它上面。移动游标只有这一个入口，两条移动帧的算子、播放那一格、读与装配都走它；失败看这一份答案的 problem。
     //   world_start 是这一条读数要世界按哪一套走：移动游标与装配的寻常路都是 the_start_point_of_the_preview()，
     //   渲染帧那一条永远点名 StartFrame（可复现的那张图只由导出那一套算出来）。
     TimelineFrameSample go_to(FrameIndex frame, WorldStartPoint world_start);
@@ -584,7 +590,6 @@ class TimelineSession : public mmdm::LandTheEdit {
     std::vector<long long> cache_hits_by_model(std::vector<std::string> *log = nullptr) const;
     std::vector<long long> cache_invalidations_by_model(std::vector<std::string> *log = nullptr) const;
     long long rewinds() const { return derived_.world_ledger.rebuilds; }
-    const std::string &last_error() const { return last_error_; }
     //   这一份会话的姿态表：求值发布的那一份就住在这里。
     const PoseSet &poses() const { return poses_; }
     PoseSet &poses() { return poses_; }
@@ -687,8 +692,6 @@ class TimelineSession : public mmdm::LandTheEdit {
         }
         return rows;
     }
-
-    const CarrierVerdict &carrier() const { return carrier_; }
 
     //   工程文件里每一份模型各写自己那一张图（下标就是它住哪一格）。
     bool save_project(const std::string &path, std::size_t model, ProjectEvidence *evidence);
@@ -795,7 +798,6 @@ class TimelineSession : public mmdm::LandTheEdit {
     //   第二份输入：游标、选择、候选、预览起点、视角附着与编辑器相机都住在它里面。
     View view_;
     EditStack undo_stack_;
-    CarrierVerdict carrier_;
     std::unique_ptr<SkeletonEvaluator> evaluator_;
     PoseSet poses_;
     //   派生量一格都不在这张成员表上：帧缓存、每一帧的记名、一切拼好的读数、世界重建的账都住在宿主那一份存储里。
@@ -806,7 +808,6 @@ class TimelineSession : public mmdm::LandTheEdit {
     long long evaluations_ = 0;
     long long cache_hits_ = 0;
     long long cache_misses_ = 0;
-    std::string last_error_;
     //   The identity the resident state of the evaluator was made with: the fast path is legal only while that is
     //   still the identity of the edit data (and, one model at a time, of that model's own value).
     Identity resident_edit_identity_;
@@ -829,7 +830,7 @@ struct SessionFiles {
 //   一次装载是几次调用：先开会话（或打开一份工程），再把这两份文件各自走自己的门——模型进池，
 //   动作落在它身上，它的镜头轨落在场景上。开会话与装模型不是一条路。
 bool open_and_load(TimelineSession &session, const TimelineRequest &request, const SessionFiles &files,
-                   std::string *error);
+                   std::string *error, CarrierVerdict *carrier = nullptr);
 
 //   世界与求值读到的那几片叶子，按名字点出来：每一份模型的运动与它那一半静态事实、模型的顺序、物理档、
 //   工程的其它段。镜头轨不在里面 —— 它不驱动任何一根骨，于是写一条镜头键不会让世界换键。
