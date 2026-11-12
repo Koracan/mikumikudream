@@ -12,6 +12,8 @@
 #include "operators_next/edit_writes.h"
 #include "operators_next/door.h"
 #include "operators_next/frame_family.h"
+#include "operators_next/gesture_writes.h"
+#include "operators_next/ik_writes.h"
 #include "operators_next/history_family.h"
 #include "operators_next/ledger_family.h"
 #include "operators_next/loaders_family.h"
@@ -26,6 +28,7 @@
 #include "operators_next/values.h"
 #include "operators_next/writing_family.h"
 #include "the_edit_writes_probe.h"
+#include "the_gesture_writes_probe.h"
 #include "the_gizmo_probe.h"
 #include "the_probe.h"
 #include "session/frame_cells.h"
@@ -1314,6 +1317,8 @@ int main() {
     mmdm::operators::register_the_edit_writes_family();
     mmdm::operators::register_the_frame_family();
     mmdm::operators::register_the_view_writes();
+    mmdm::operators::register_the_gesture_writes();
+    mmdm::operators::register_the_takeover_writes();
     {
         std::string names;
         for (const std::string &one : mmdm::operators::Registry::instance().names())
@@ -1340,7 +1345,8 @@ int main() {
 
     register_the_edit_writes_doors();
     register_the_gizmo_doors();
-    std::array<Probe, 13> probes;
+    register_the_gesture_writes_doors();
+    std::array<Probe, 14> probes;
     probe_the_state(probes[0]);
     probe_the_rows(probes[1]);
     probe_the_rig(probes[2]);
@@ -1354,6 +1360,7 @@ int main() {
     probe_the_world(probes[10]);
     probe_the_edit_writes(probes[11]);
     probe_the_gizmo(probes[12]);
+    probe_the_gesture_writes(probes[13]);
 
     int steps = 0;
     int failures = 0;
