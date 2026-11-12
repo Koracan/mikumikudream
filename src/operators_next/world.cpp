@@ -88,9 +88,45 @@ WorldKey the_world_key_of(const EditData &edit, const std::vector<PhysicsModelSo
     return key;
 }
 
+//   The pose a frame's write-back wrote, folded into the pose this store hands out for that frame: the rows the world
+//   wrote go into the channel for the trip that runs after a write-back, and the frame's own rows come back afterwards.
+//   The channel is where the world places its bodies, so what a fold leaves behind is the frame's own pose and never
+//   the settled one - the settled one is the answer, and it is handed out from the evaluation, not from the channel.
+void the_write_back_folds_into_the_pose(const EditData &edit, const session::View &view, FrameIndex frame) {
+    DerivedStore &store = the_derived_store();
+    DerivedStore::WorldSlot &world = store.world;
+    const std::vector<DerivedStore::WrittenBackBone> &rows = world.written_back;
+    if (store.rig.machine == nullptr || world.settled_frame != frame || rows.empty())
+        return;
+    for (const DerivedStore::WrittenBackBone &row : rows) {
+        if (row.model >= store.rig.poses.size() || row.bone >= store.rig.poses.at(row.model).bones.size())
+            return;
+    }
+    std::vector<BonePoseSample> the_frame_kept;
+    the_frame_kept.reserve(rows.size());
+    for (const DerivedStore::WrittenBackBone &row : rows) {
+        PoseChannel &channel = store.rig.poses.at(row.model);
+        the_frame_kept.push_back(channel.bones[row.bone]);
+        channel.bones[row.bone] = row.sample;
+    }
+    const std::vector<EvaluationModelSource> models = evaluation_model_sources_of(edit, store.assets);
+    //   The state this runs on is the FK pass of this frame (the pose was computed for it a moment ago), so the cheap
+    //   half answers; a state that no longer holds asks for the pass over the bones again, which is the expensive half.
+    if (!store.rig.machine->republish_the_physics_pass(models, store.rig.poses)) {
+        const std::vector<char> every_model = {};
+        store.rig.machine->republish_after_physics(models, store.rig.poses, frame, view.candidate(), every_model);
+    }
+    for (std::size_t at = 0; at < rows.size(); at++)
+        store.rig.poses.at(rows[at].model).bones[rows[at].bone] = the_frame_kept[at];
+}
+
 //   One frame of the world. The pose of that frame is in the channel by now, and the world reads that channel to place
 //   its bodies and writes back into it; the substep count and the seconds one substep takes are the document's cells.
-void the_world_steps_one_frame(const EditData &edit, const std::vector<PhysicsModelSource> &models, FrameIndex frame) {
+//   The rows that write-back wrote are the world's answer for this frame, and the pose this store hands out for it is
+//   folded onto them - but only when the world's own account says this frame was settled: a world that advanced no step
+//   wrote nothing back, and that frame's pose stays the animation one.
+void the_world_steps_one_frame(const EditData &edit, const session::View &view,
+                               const std::vector<PhysicsModelSource> &models, FrameIndex frame) {
     DerivedStore &store = the_derived_store();
     DerivedStore::WorldSlot &world = store.world;
     const ProjectSessionOptions &options = edit.project().session();
@@ -107,6 +143,8 @@ void the_world_steps_one_frame(const EditData &edit, const std::vector<PhysicsMo
     }
     world.stepper->end_frame(models, store.rig.poses, frame);
     world.substeps += substeps;
+    if (world.stepper->last_frame_advanced() && world.hold_the_write_back(store.rig.poses, frame))
+        the_write_back_folds_into_the_pose(edit, view, frame);
 }
 
 //   The world this value asks for, built at that frame. The stepper is made once and kept; a rebuild is a request the
@@ -129,6 +167,8 @@ void the_world_is_built_again(const EditData &edit, const WorldKey &wanted, Fram
     note.wanted_gravity = edit.project().gravity();
     world.stepper->request_rebuild(seed_frame, note);
     world.built_on = wanted;
+    //   A world that is built again has settled no frame: the rows the last one wrote belong to a walk that is gone.
+    world.let_the_write_back_go();
 }
 
 }
@@ -163,8 +203,12 @@ WorldRead the_world_stands_on_the_frame(const EditData &edit, const session::Vie
     const FrameIndex here = built ? world.stepper->readings().world_frame : -1;
     if (the_world_answers(world, wanted, starts_over) && here == frame) {
         //   The world stands on this frame and took no substep: the pose is brought to this frame in place, so a reader
-        //   of the pose pays one comparison and not one walk.
+        //   of the pose pays one comparison and not one walk. A pose computed again for this frame (another view key,
+        //   another edit) is the animation one until the rows the write-back wrote are folded onto it again.
+        const bool the_pose_was_already_here = store.the_pose_stands_at(edit.identity(), view.frame_key(), frame);
         store.the_pose_at(edit, view, frame);
+        if (!the_pose_was_already_here)
+            the_write_back_folds_into_the_pose(edit, view, frame);
         world.hit = true;
         read.hit = true;
         return read;
@@ -208,7 +252,7 @@ WorldRead the_world_stands_on_the_frame(const EditData &edit, const session::Vie
         world.snapshot_restores += 1;
     for (FrameIndex at = read.walked_from; at <= frame; at++) {
         store.the_pose_at(edit, view, at);
-        the_world_steps_one_frame(edit, models, at);
+        the_world_steps_one_frame(edit, view, models, at);
     }
     read.replayed = the_tail_came_from_a_snapshot ? static_cast<long long>(frame - read.walked_from) + 1 : 0;
     world.replayed_frames += read.replayed;
@@ -224,6 +268,7 @@ bool reset_the_world() {
     //   The payload goes with the key: the bodies, the snapshots and the frame the world stood on are what the stepper
     //   built, and it keeps only the two numbers it counts its whole life with.
     world.stepper->reset_world();
+    world.let_the_write_back_go();
     world.built_on = WorldKey{};
     world.walked_from_the_start_frame = false;
     world.hit = false;
