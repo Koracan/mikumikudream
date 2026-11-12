@@ -10,12 +10,8 @@ namespace mmdm {
 namespace operators {
 
 bool TheStateStamp::the_same_version(const TheStateStamp &other) const {
-    return session_generation == other.session_generation && save_point == other.save_point &&
-           render_device == other.render_device && project_path == other.project_path &&
-           edit_version == other.edit_version && view == other.view && undo_depth == other.undo_depth &&
-           undo_cursor == other.undo_cursor && history_cell == other.history_cell &&
-           frame_recorded == other.frame_recorded && frame_identity == other.frame_identity &&
-           frame_pose_sha256 == other.frame_pose_sha256 && frame_physics_advanced == other.frame_physics_advanced;
+    return edit_version == other.edit_version && view == other.view && undo_depth == other.undo_depth &&
+           undo_cursor == other.undo_cursor && history_cell == other.history_cell;
 }
 
 bool DerivedStore::the_state_still_answers(const TheStateStamp &now) const {
@@ -61,7 +57,13 @@ void DerivedStore::note_the_product_evidence(std::size_t model, const Identity &
     slot.holds = true;
 }
 
-void bind_the_assets(DerivedStore &derived, const EditData &edit) {
+DerivedStore &the_derived_store() {
+    static DerivedStore store;
+    return store;
+}
+
+void bind_the_assets(const EditData &edit) {
+    DerivedStore &derived = the_derived_store();
     for (std::size_t index = 0; index < edit.models(); index++) {
         const ModelValue *model = edit.model_at(index);
         if (model == nullptr || model->record().source_path().empty())
@@ -76,11 +78,12 @@ void bind_the_assets(DerivedStore &derived, const EditData &edit) {
     }
 }
 
-const ModelAsset *the_asset_of(const DerivedStore &derived, const EditData &edit, std::size_t index) {
-    return asset_of_the_model(edit, derived.assets, index);
+const ModelAsset *the_asset_of(const EditData &edit, std::size_t index) {
+    return asset_of_the_model(edit, the_derived_store().assets, index);
 }
 
-const PhysicsProfile &the_resolved_profile(DerivedStore &derived, const EditData &edit) {
+const PhysicsProfile &the_resolved_profile(const EditData &edit) {
+    DerivedStore &derived = the_derived_store();
     const std::string &name = edit.project().session().profile;
     DerivedStore::ProfileSlot &slot = derived.profile;
     if (slot.holds && slot.name == name)

@@ -1,6 +1,7 @@
 #include "operators_next/the_door.h"
 
 #include "operators_next/registry.h"
+#include "operators_next/the_state.h"
 #include "session_next/landing.h"
 
 #include <utility>
@@ -137,7 +138,7 @@ void OperatorDoor::say_the_call(const OperatorCallEvent &the_call) {
 }
 
 CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &params, session::Session &the_session,
-                                      DerivedStore &derived, OperatorResult &out, const Operator *&the_operator) {
+                                      OperatorResult &out, const Operator *&the_operator) {
     std::string reason;
     CallStatus status = the_gate(name, params, &the_operator, &reason);
     if (status == CallStatus::Ran && !the_operator->has_an_implementation()) {
@@ -146,7 +147,7 @@ CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &par
     }
     if (status == CallStatus::Ran && the_operator->refuses) {
         if (const std::string why =
-                the_operator->refuses(params, the_session.edit(), the_session.view(), the_session.history(), derived);
+                the_operator->refuses(params, the_session.edit(), the_session.view(), the_session.history());
             !why.empty()) {
             reason = why;
             status = CallStatus::ContextRefused;
@@ -156,20 +157,21 @@ CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &par
         out.refuse(reason);
         return status;
     }
-    out = the_operator->implementation_(params, the_session.edit(), the_session.view(), the_session.history(), derived);
+    out = the_operator->implementation_(params, the_session.edit(), the_session.view(), the_session.history(),
+                                        the_state());
     the_session = the_landed(std::move(the_session), std::move(out.written));
     out.written = session::Nothing{};
     return CallStatus::Ran;
 }
 
 CallStatus OperatorDoor::call(const std::string &name, const Params &params, session::Session &the_session,
-                              DerivedStore &derived, OperatorResult &out) {
+                              OperatorResult &out) {
     open_the_scope(true);
     const int depth = depth_;
     const Operator *the_operator = nullptr;
     CallStatus status = CallStatus::Ran;
     try {
-        status = run_the_call(name, params, the_session, derived, out, the_operator);
+        status = run_the_call(name, params, the_session, out, the_operator);
         ++the_scope_.calls;
         if (depth > the_scope_.deepest)
             the_scope_.deepest = depth;

@@ -75,12 +75,6 @@ std::string the_state_text(const session::AppState &state) {
     return session::session_state_text(answer);
 }
 
-std::string the_status_text(const std::string &status, const std::string &message) {
-    std::string body = field("status", json::quote(status));
-    body = joined(body, field("message", json::quote(message)));
-    return "{" + body + "}";
-}
-
 std::string the_evidence_text(const TheEvidence &evidence) {
     std::string body = field("model", json::integer(static_cast<long long>(evidence.model)));
     body = joined(body, field("model_identity", json::quote(evidence.model_identity)));

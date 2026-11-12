@@ -1,6 +1,5 @@
 #pragma once
 
-#include "operators_next/derived_store.h"
 #include "operators_next/operator.h"
 #include "operators_next/the_answer.h"
 #include "session_next/session.h"
@@ -66,8 +65,7 @@ class OperatorDoor {
 
     //   One call: it runs the named implementation on the three values, lands what the answer wrote, and hands the
     //   answer back. The session it ran on is the one it lands on.
-    CallStatus call(const std::string &name, const Params &params, session::Session &the_session, DerivedStore &derived,
-                    OperatorResult &out);
+    CallStatus call(const std::string &name, const Params &params, session::Session &the_session, OperatorResult &out);
 
   private:
     OperatorDoor() = default;
@@ -75,7 +73,7 @@ class OperatorDoor {
     OperatorDoor &operator=(const OperatorDoor &) = delete;
 
     CallStatus run_the_call(const std::string &name, const Params &params, session::Session &the_session,
-                            DerivedStore &derived, OperatorResult &out, const Operator *&the_operator);
+                            OperatorResult &out, const Operator *&the_operator);
     void open_the_scope(bool it_is_a_call);
     void shut_the_scope(bool tell_the_listeners);
     void say_the_call(const OperatorCallEvent &the_call);

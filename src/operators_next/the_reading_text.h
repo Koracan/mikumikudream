@@ -41,7 +41,6 @@ struct TheAppearance {
 };
 
 std::string the_state_text(const session::AppState &state);
-std::string the_status_text(const std::string &status, const std::string &message);
 std::string the_evidence_text(const TheEvidence &evidence);
 std::string the_appearance_text(const TheAppearance &appearance);
 

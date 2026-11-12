@@ -7,7 +7,7 @@
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
 #include "operators_next/the_answer.h"
-#include "operators_next/the_host_cells.h"
+#include "operators_next/the_picture.h"
 #include "operators_next/the_reading_text.h"
 #include "operators_next/the_values.h"
 #include "report/digest.h"
@@ -25,122 +25,108 @@ namespace operators {
 
 namespace {
 
-TheStateStamp the_state_stamp(const EditData &edit, const session::View &view, const session::EditStack &history,
-                              const DerivedStore &derived) {
-    const TheHostCells &host = the_host_cells();
+//   The state's stamp is the three values' own identities and the history's cells, and nothing else: a snapshot
+//   answers while the value, the view and the history stand where they stood.
+TheStateStamp the_state_stamp(const EditData &edit, const session::View &view, const session::EditStack &history) {
     TheStateStamp stamp;
-    stamp.session_generation = host.session_generation;
-    stamp.save_point = host.save_point.identity;
-    stamp.render_device = host.render_device;
-    stamp.project_path = host.project_path;
     stamp.edit_version = edit.identity();
     stamp.view = view.identity();
     stamp.undo_depth = history.depth();
     stamp.undo_cursor = history.cursor();
     stamp.history_cell = history.history_cell_identity();
-    const int frame = the_display_frame(edit, view);
-    const session::TimelineFrameState *record =
-        frame < 0 ? nullptr : derived.the_frame_recorded_at(static_cast<FrameIndex>(frame), edit.identity());
-    stamp.frame_recorded = record != nullptr;
-    if (record != nullptr) {
-        stamp.frame_identity = record->identity.text();
-        stamp.frame_pose_sha256 = record->pose_sha256;
-        stamp.frame_physics_advanced = record->physics_advanced;
-    }
     return stamp;
 }
 
-//   The state: every cell is read off the value, the view, the history, the host's cells or the frame notebook, and
-//   the snapshot answers the next question only while all of them stand where they stood.
-session::AppState the_state(const EditData &edit, const session::View &view, const session::EditStack &history,
-                            DerivedStore &derived) {
-    const TheStateStamp now = the_state_stamp(edit, view, history, derived);
-    if (derived.the_state_still_answers(now))
-        return derived.the_held_state();
-    bind_the_assets(derived, edit);
-    const TheHostCells &host = the_host_cells();
-    session::AppState state;
-    {
-        session::PhaseTimer timer(session::Phase::State);
-        const session::CurrentModel standing = the_current_model(edit, view);
-        const ModelAsset *asset = standing.present ? the_asset_of(derived, edit, standing.index) : nullptr;
+//   The state: every cell is read off the value, the view, the history or the store, and the snapshot answers a later
+//   question only while all of them stand where they stood.
+session::AppState the_state_this_value_carries(const EditData &edit, const session::View &view,
+                                               const session::EditStack &history) {
+    DerivedStore &derived = the_derived_store();
+    const TheStateStamp now = the_state_stamp(edit, view, history);
+    if (!derived.the_state_still_answers(now)) {
+        bind_the_assets(edit);
+        session::AppState state;
+        {
+            session::PhaseTimer timer(session::Phase::State);
+            const session::CurrentModel standing = the_current_model(edit, view);
+            const ModelAsset *asset = standing.present ? the_asset_of(edit, standing.index) : nullptr;
 
-        state.selected_bone = view.selection().main_bone();
-        state.selected_bone_name = the_main_bone_name(view, asset);
-        state.selected_bones = the_selected_bone_names(view, asset);
-        for (const BoneIndex bone : view.selection().bones)
-            state.selected_bone_indices.push_back(static_cast<int>(bone));
-        const std::vector<int> morph_indices = the_selected_morph_indices(view, asset);
-        state.selected_morph_indices = morph_indices;
-        state.selected_morphs = the_morph_names_of(morph_indices, asset);
-        state.selected_morph = state.selected_morphs.empty() ? std::string() : state.selected_morphs.back();
-        state.selected_controller = view.selection().controller;
-        state.selected_camera = view.selection().on_the_scene_camera;
-        state.view_attached = view.attached();
-        state.preview = view.preview();
-        state.current_model = standing;
-        state.render_device = host.render_device;
+            state.selected_bone = view.selection().main_bone();
+            state.selected_bone_name = the_main_bone_name(view, asset);
+            state.selected_bones = the_selected_bone_names(view, asset);
+            for (const BoneIndex bone : view.selection().bones)
+                state.selected_bone_indices.push_back(static_cast<int>(bone));
+            const std::vector<int> morph_indices = the_selected_morph_indices(view, asset);
+            state.selected_morph_indices = morph_indices;
+            state.selected_morphs = the_morph_names_of(morph_indices, asset);
+            state.selected_morph = state.selected_morphs.empty() ? std::string() : state.selected_morphs.back();
+            state.selected_controller = view.selection().controller;
+            state.selected_camera = view.selection().on_the_scene_camera;
+            state.view_attached = view.attached();
+            state.preview = view.preview();
+            state.current_model = standing;
 
-        state.instances = edit.models();
-        state.from_project = !edit.project().format().empty();
-        state.project_path = host.project_path;
-        state.model_order = the_model_order(edit);
-        state.has_model = standing.present;
-        if (standing.present) {
-            const ModelValue *held_model = edit.model_at(standing.index);
-            state.has_motion = !held_model->record().motion_source().empty() || !held_model->motion().empty();
-            state.model_path = held_model->record().source_path();
-            state.motion_path = held_model->record().motion_source();
-            state.model_name = asset != nullptr ? asset->name : std::string();
-            state.model_identity = the_model_identity_cell(edit, standing.index);
-            state.model_reference = the_model_reference(edit, standing.index);
-            state.bones = asset != nullptr ? asset->skeleton.bones.size() : 0;
-        }
-
-        const ProjectSessionOptions &options = edit.project().session();
-        state.start_frame = static_cast<int>(edit.start_frame());
-        state.end_frame = static_cast<int>(the_timeline_end(edit));
-        state.load_end_frame = edit.project().end_record();
-        state.frame = the_display_frame(edit, view);
-        state.cursor = static_cast<int>(view.cursor());
-
-        state.gesture_bones = the_candidate_bone_names(view, asset);
-        state.candidate_poses = static_cast<int>(state.gesture_bones.size());
-        state.gesture_morphs = the_candidate_morph_names(view);
-        state.candidate_morphs = static_cast<int>(state.gesture_morphs.size());
-        state.undo_depth = history.depth();
-        state.undo_cursor = history.cursor();
-        state.edit_identity = edit.identity().hex();
-        state.history_cell_identity = history.history_cell_identity().hex();
-
-        state.profile = options.profile;
-        state.substeps = options.substeps;
-        const PhysicsProfile &profile = the_resolved_profile(derived, edit);
-        state.profile_origin = options.profile == "none" ? std::string("null-stepper") : profile.origin_name();
-        state.step_seconds = profile.step_seconds(options.substeps);
-        state.gravity = edit.project().gravity();
-        state.physics = options.physics;
-
-        if (state.frame >= 0) {
-            const session::TimelineFrameState *record =
-                derived.the_frame_recorded_at(static_cast<FrameIndex>(state.frame), edit.identity());
-            if (record != nullptr) {
-                state.physics_advanced = record->physics_advanced;
-                state.pose_sha256 = record->pose_sha256;
+            state.instances = edit.models();
+            state.from_project = !edit.project().format().empty();
+            state.model_order = the_model_order(edit);
+            state.has_model = standing.present;
+            if (standing.present) {
+                const ModelValue *held_model = edit.model_at(standing.index);
+                state.has_motion = !held_model->record().motion_source().empty() || !held_model->motion().empty();
+                state.model_path = held_model->record().source_path();
+                state.motion_path = held_model->record().motion_source();
+                state.model_name = asset != nullptr ? asset->name : std::string();
+                state.model_identity = the_model_identity_cell(edit, standing.index);
+                state.model_reference = the_model_reference(edit, standing.index);
+                state.bones = asset != nullptr ? asset->skeleton.bones.size() : 0;
             }
+
+            const ProjectSessionOptions &options = edit.project().session();
+            state.start_frame = static_cast<int>(edit.start_frame());
+            state.end_frame = static_cast<int>(the_timeline_end(edit));
+            state.load_end_frame = edit.project().end_record();
+            state.frame = the_display_frame(edit, view);
+            state.cursor = static_cast<int>(view.cursor());
+
+            state.gesture_bones = the_candidate_bone_names(view, asset);
+            state.candidate_poses = static_cast<int>(state.gesture_bones.size());
+            state.gesture_morphs = the_candidate_morph_names(view);
+            state.candidate_morphs = static_cast<int>(state.gesture_morphs.size());
+            state.undo_depth = history.depth();
+            state.undo_cursor = history.cursor();
+            state.edit_identity = edit.identity().hex();
+            state.history_cell_identity = history.history_cell_identity().hex();
+
+            state.profile = options.profile;
+            state.substeps = options.substeps;
+            const PhysicsProfile &profile = the_resolved_profile(edit);
+            state.profile_origin = options.profile == "none" ? std::string("null-stepper") : profile.origin_name();
+            state.step_seconds = profile.step_seconds(options.substeps);
+            state.gravity = edit.project().gravity();
+            state.physics = options.physics;
         }
-        state.dirty = edit.identity() != host.save_point.identity;
+        derived.hold_the_state(now, std::move(state));
     }
-    derived.hold_the_state(now, std::move(state));
-    return derived.the_held_state();
+    session::AppState state = derived.the_held_state();
+    //   The two cells of the frame this session stands on belong to the frame notebook and not to this value: they are
+    //   read here on every call, so the snapshot answers only what the three values decide.
+    if (state.frame >= 0) {
+        if (const session::TimelineFrameState *record =
+                derived.the_frame_recorded_at(static_cast<FrameIndex>(state.frame), edit.identity())) {
+            state.physics_advanced = record->physics_advanced;
+            state.pose_sha256 = record->pose_sha256;
+        }
+    }
+    return state;
 }
 
-TheEvidence the_evidence_of(const EditData &edit, DerivedStore &derived, std::size_t model) {
+TheEvidence the_evidence_of(const EditData &edit, std::size_t model) {
+    DerivedStore &derived = the_derived_store();
     const Identity key = edit.identity();
     TheEvidence reading;
     reading.model = model;
     reading.model_identity = the_model_identity_cell(edit, model);
-    const ModelAsset *asset = the_asset_of(derived, edit, model);
+    const ModelAsset *asset = the_asset_of(edit, model);
     reading.bones = asset != nullptr ? asset->skeleton.bones.size() : 0;
     const session::EditProductEvidence *held = derived.the_product_evidence_for(model, key);
     if (held != nullptr) {
@@ -189,8 +175,8 @@ TheEvidence the_evidence_of(const EditData &edit, DerivedStore &derived, std::si
 
 //   The version the session is at, built out of the same cells the picture records: the value, the view, and what the
 //   notebook says the pose of that frame was.
-ThePictureVersion the_picture_version_now(const EditData &edit, const session::View &view, const DerivedStore &derived,
-                                          FrameIndex frame) {
+ThePictureVersion the_picture_version_now(const EditData &edit, const session::View &view, FrameIndex frame) {
+    const DerivedStore &derived = the_derived_store();
     ThePictureVersion version;
     version.view = view.picture_key();
     version.edit = edit.identity();
@@ -201,8 +187,9 @@ ThePictureVersion the_picture_version_now(const EditData &edit, const session::V
     return version;
 }
 
-TheAppearance the_picture_in_hand(const EditData &edit, const session::View &view, const DerivedStore &derived) {
-    const ThePicture &picture = the_host_cells().picture;
+TheAppearance the_picture_cells(const EditData &edit, const session::View &view) {
+    const DerivedStore &derived = the_derived_store();
+    const ThePicture &picture = the_picture_in_hand();
     const session::AppViewport &assembly = picture.view;
     TheAppearance reading;
     reading.attempted = assembly.attempted;
@@ -221,8 +208,8 @@ TheAppearance the_picture_in_hand(const EditData &edit, const session::View &vie
     reading.camera_matrix_sha256 = assembly.scene.camera_matrix_sha256;
     reading.identity = assembly.scene.identity;
     reading.batch_sha256 = session::viewport_scene_digest(assembly.scene);
-    reading.is_the_session_version = picture.version.the_same_version(
-        the_picture_version_now(edit, view, derived, static_cast<FrameIndex>(assembly.frame)));
+    reading.is_the_session_version =
+        picture.version.the_same_version(the_picture_version_now(edit, view, static_cast<FrameIndex>(assembly.frame)));
     if (!assembly.scene.instances.empty()) {
         reading.vertices = assembly.scene.instances[0].vertex_count;
         reading.indices = assembly.scene.instances[0].still.indices.size();
@@ -231,8 +218,8 @@ TheAppearance the_picture_in_hand(const EditData &edit, const session::View &vie
 }
 
 AnswerNothing state_of_the_session(const Params &, const EditData &edit, const session::View &view,
-                                   const session::EditStack &history, DerivedStore &derived) {
-    const session::AppState found = the_state(edit, view, history, derived);
+                                   const session::EditStack &history) {
+    const session::AppState found = the_state_this_value_carries(edit, view, history);
     AnswerNothing answer;
     answer.reading.shape = AnswerShape::State;
     answer.reading.text = the_state_text(found);
@@ -241,21 +228,7 @@ AnswerNothing state_of_the_session(const Params &, const EditData &edit, const s
     return answer;
 }
 
-AnswerNothing status_of_the_verdict(const Params &, const EditData &, const session::View &, const session::EditStack &,
-                                    DerivedStore &) {
-    const TheVerdict &carried = the_host_cells().the_verdict;
-    AnswerNothing answer;
-    answer.reading.shape = AnswerShape::Status;
-    answer.reading.text = the_status_text(carried.status, carried.message);
-    answer.log.assign(1, log_line(LogLevel::Ok, std::string("status: the last verdict this session carries is '") +
-                                                    (carried.status.empty() ? std::string("-") : carried.status) +
-                                                    "', with the sentence the status line shows; this is a reading:"
-                                                    " it wrote nothing"));
-    return answer;
-}
-
-AnswerNothing the_phase_ledger(const Params &, const EditData &, const session::View &, const session::EditStack &,
-                               DerivedStore &) {
+AnswerNothing the_phase_ledger(const Params &, const EditData &, const session::View &, const session::EditStack &) {
     const session::PhaseTotals totals = session::phase_totals();
     long long calls = 0;
     for (int phase = 0; phase < session::kPhaseCount; phase++)
@@ -271,9 +244,8 @@ AnswerNothing the_phase_ledger(const Params &, const EditData &, const session::
     return answer;
 }
 
-AnswerNothing the_picture(const Params &, const EditData &edit, const session::View &view, const session::EditStack &,
-                          DerivedStore &derived) {
-    const TheAppearance reading = the_picture_in_hand(edit, view, derived);
+AnswerNothing the_picture(const Params &, const EditData &edit, const session::View &view, const session::EditStack &) {
+    const TheAppearance reading = the_picture_cells(edit, view);
     AnswerNothing answer;
     answer.reading.shape = AnswerShape::Appearance;
     answer.reading.text = the_appearance_text(reading);
@@ -299,7 +271,7 @@ AnswerNothing the_picture(const Params &, const EditData &edit, const session::V
 }
 
 AnswerNothing the_product_of_one_model(const Params &params, const EditData &edit, const session::View &view,
-                                       const session::EditStack &, DerivedStore &derived) {
+                                       const session::EditStack &) {
     AnswerNothing answer;
     answer.reading.shape = AnswerShape::Evidence;
     std::size_t model = 0;
@@ -310,10 +282,10 @@ AnswerNothing the_product_of_one_model(const Params &params, const EditData &edi
         answer.reading.text = the_evidence_text(TheEvidence{});
         return answer;
     }
-    bind_the_assets(derived, edit);
-    const TheEvidence reading = the_evidence_of(edit, derived, model);
+    bind_the_assets(edit);
+    const TheEvidence reading = the_evidence_of(edit, model);
     answer.reading.text = the_evidence_text(reading);
-    const ModelAsset *asset = the_asset_of(derived, edit, model);
+    const ModelAsset *asset = the_asset_of(edit, model);
     if (!reading.product_ok) {
         answer.refuse("evidence: the product the motion of " + the_model_cell(edit, asset, model) +
                       " encodes to right now cannot be produced (" + reading.problem + "); nothing was done");
@@ -331,16 +303,21 @@ AnswerNothing the_product_of_one_model(const Params &params, const EditData &edi
     return answer;
 }
 
-//   The face is read off the implementation, never written in a declaration: these lines are what proves it.
+//   The face and the purity are read off the implementations, never written in a declaration: these lines are what
+//   proves it.
 static_assert(writes_of_the_implementation<decltype(&state_of_the_session)>.empty());
-static_assert(writes_of_the_implementation<decltype(&status_of_the_verdict)>.empty());
 static_assert(writes_of_the_implementation<decltype(&the_phase_ledger)>.empty());
 static_assert(writes_of_the_implementation<decltype(&the_picture)>.empty());
 static_assert(writes_of_the_implementation<decltype(&the_product_of_one_model)>.empty());
+//   And a reading is a pure call: this one is the self-proof of the pure form, and the state form below is the proof
+//   of the impure one.
+static_assert(!touches_the_state_of_the_implementation<decltype(&state_of_the_session)>);
+static_assert(touches_the_state_of_the_implementation<AnswerNothing (*)(
+                  const Params &, const EditData &, const session::View &, const session::EditStack &, State &)>);
 
 Operator a_state_reading(const char *name, OperatorVisibility visibility,
                          AnswerNothing (*run)(const Params &, const EditData &, const session::View &,
-                                              const session::EditStack &, DerivedStore &)) {
+                                              const session::EditStack &)) {
     Operator op{name, visibility};
     op.set_the_implementation(run);
     return op;
@@ -352,11 +329,6 @@ void register_the_state_family() {
     Operator state = a_state_reading("state", OperatorVisibility::Visible, state_of_the_session);
     state.summary = "the live state of this session, read now (not a cached copy of a previous call)";
     add_operator(state);
-
-    Operator status = a_state_reading("status", OperatorVisibility::Internal, status_of_the_verdict);
-    status.summary = "the last verdict this session carries, read now: its status word and the sentence that goes with"
-                     " it";
-    add_operator(status);
 
     Operator phases = a_state_reading("phases", OperatorVisibility::Internal, the_phase_ledger);
     phases.summary = "how long each phase of this session's work has taken so far, read off the one ledger every host"
