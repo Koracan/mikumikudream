@@ -36,3 +36,26 @@
 05a1 先做，因为它把"答案的形状 + 派生存储的第一格 + 宿主面形参"三件事一次立起来，后面五张照它写。
 
 删除旧段时的连带纪律：旧段被删之后，它的消费者（GUI 的状态行、CLI 的答案拼装、旧算子的声明）必须在同一张票里一起剪掉，构建要绿。产品在这一轮中途是**变小的**，那是这一轮的代价，不是缺陷。
+
+## 拆票（技负责定，2026-11-13，按"纯与不纯"的新裁决重切）
+
+读数这一族是 28 条算子（实测），一次上下文装不下。先做一张**形状票**，后面每一张都照它写。
+
+| 票 | 概念 | 算子 |
+| --- | --- | --- |
+| 05a2 | 形状：派生存储进算子层、纯/不纯两副签名、`State`；把 05a1 那五条迁过去 | `state` 去掉四格、改成不纯并报 `State` 的三格、`status` 删 |
+| 05a0 | 手势现场并进 `View`（含旧树连锁），`gizmo_mouse` 成纯函数 | 无新算子 |
+| 05a3 | 骨架读数（等 05a0） | `properties`、`handles`、`controller_value`、`ik_graph`、`model_usage`、`dump_bones` |
+| 05a4 | 摘要 | `digest`、`content_digest`、`timeline` |
+| 05a5 | 行模型 | `row_model` |
+| 05a6 | 账 | `world_diagnostics`、`derived_store`、`derived_store_budget`、`reset_physics`、`switch_panel` |
+| 05b | 伸手到 `State` 的那一族 | `save_project`、`export_progress`、`cancel_export`、`export_baked_vmd`、`export_camera`、`generate_fixtures`、`set_render_device` |
+
+`status` 整条删掉（`mmdm.exe` 73 → 72 条）：那一句 status 与 message 由那一步的答案自己带。`state` 改成不纯，顺带报 `State` 的内容，不新开算子。纯不纯**不进 `--api-json`**（用户：暂不暴露）。`appearance` 剥掉画面格，剩下的留在算子层（按钮：剥格不搬条）。
+
+## 进度
+
+| 票 | 状态 | 读数 |
+| --- | --- | --- |
+| 05a1 状态那一族 | 已并（`d54c648d`） | 五条读数在新树注册；旧树零改动；fast 134 绿 |
+| 05a2 形状 | 进行中 | 派生存储进算子层、两副签名、`State` |
