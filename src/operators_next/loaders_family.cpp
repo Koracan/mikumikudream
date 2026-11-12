@@ -2,11 +2,14 @@
 
 #include "core/edit_data_write.h"
 #include "core/log_line.h"
+#include "core/model_asset.h"
 #include "core/project_value.h"
 #include "core/value_doors.h"
 #include "io/nanoem_support.h"
 #include "operators_next/answer.h"
+#include "operators_next/derived_store.h"
 #include "operators_next/model_files.h"
+#include "operators_next/motion_files.h"
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
 #include "operators_next/state.h"
@@ -133,15 +136,27 @@ ProjectValue the_project_with_its_ends(const ProjectValue &value, FrameIndex end
                         value.scene_unknown(), value.format(), end_record, end_live);
 }
 
+//   Where a document ends is one fact written down three times: the frame a pin would stand on (the start frame unless
+//   the document is pinned), the end it stands on, and the end its keys reach. A call that brings a file's keys in, and
+//   a file that carries them, therefore write all three together - a value whose keys moved while its end numbers stood
+//   still would go out to a file as another document, and come back as one.
+EditData the_document_with_the_ends_its_keys_reach(const EditData &edit) {
+    const FrameIndex live = the_live_end_of(edit);
+    const bool pinned = edit.project().timeline().end_pinned();
+    const FrameIndex start = edit.start_frame();
+    const FrameIndex end = pinned ? edit.project().timeline().pinned_end() : live;
+    const ProjectValue timed =
+        the_project_with_the_timeline(edit.project(), TimelineValue(start, kTimelineFPS, pinned, pinned ? end : start));
+    return write_the_project(edit, the_project_with_its_ends(timed, end, live), nullptr);
+}
+
 EditData the_empty_session_of(const SessionShape &shape) {
     const EditData fresh;
     const ProjectValue timed = the_project_with_the_timeline(
         fresh.project(), TimelineValue(shape.start, kTimelineFPS, shape.end_named, shape.end));
     const ProjectValue shaped =
         the_project_with_the_run_options(timed, shape.aspect, shape.profile, shape.substeps, shape.physics);
-    const EditData value = write_the_project(fresh, shaped, nullptr);
-    const FrameIndex end = shape.end_named ? shape.end : shape.start;
-    return write_the_project(fresh, the_project_with_its_ends(value.project(), end, the_live_end_of(value)), nullptr);
+    return the_document_with_the_ends_its_keys_reach(write_the_project(fresh, shaped, nullptr));
 }
 
 struct ProjectLoad {
@@ -233,12 +248,12 @@ ProjectLoad the_document_a_project_file_holds(const std::string &path) {
                        " readable would be a silent downgrade of the scene)";
         return load;
     }
-    //   The end is decided once every key is in: the keys' reach decides it unless the file pinned it.
-    const FrameIndex live = the_live_end_of(value);
-    const FrameIndex end = pinned ? static_cast<FrameIndex>(doc.end_record) : live;
-    const ProjectValue timed =
-        the_project_with_the_timeline(value.project(), TimelineValue(start, kTimelineFPS, pinned, end));
-    value = write_the_project(value, the_project_with_its_ends(timed, end, live), nullptr);
+    //   The pin the file names goes in first, then the end numbers follow the keys it brought: the file says whether
+    //   this document pinned its end and where, and the keys say how far it reaches.
+    const ProjectValue pinned_end_the_file_names = the_project_with_the_timeline(
+        value.project(),
+        TimelineValue(start, kTimelineFPS, pinned, pinned ? static_cast<FrameIndex>(doc.end_record) : start));
+    value = the_document_with_the_ends_its_keys_reach(write_the_project(value, pinned_end_the_file_names, nullptr));
     load.edit = std::move(value);
     return load;
 }
@@ -320,16 +335,137 @@ AnswerWith<EditData> the_project_this_call_names(const Params &params, const Edi
     return answer;
 }
 
+//   What the two motion loaders say about the cells they leave alone: a file that brings keys in moves neither the
+//   project path nor the save point, so the sentence is written once instead of twice.
+constexpr const char *kTheCellsTheseLoadersLeftAlone =
+    "; this call wrote the edit data and nothing else: the project path and the save point are the ones this session"
+    " already had, and so are the view and the undo history";
+
+//   A file that cannot be read is refused before anything is written, and the sentence has to say so: the motion or the
+//   camera track the value carries is the one it carried when the call came in.
+constexpr const char *kTheFileWasNotRead =
+    " (nothing was changed: the file is read before anything is written, and not one byte of the value was written)";
+
+//   A VMD's bone and morph keys, into the motion of the model the selection stands on. The asset is the one the store
+//   parsed for that model, so the file's tracks are matched against the skeleton this value was built on.
+AnswerWith<EditData> the_motion_this_call_names(const Params &params, const EditData &edit, const session::View &view,
+                                                const session::EditStack &) {
+    AnswerWith<EditData> answer;
+    answer.reading.shape = AnswerShape::Text;
+    const std::string path = param_text(params, "path");
+    if (path.empty())
+        return keep_the_document(std::move(answer), edit,
+                                 "open_motion: refusing: this call names no path, and a motion is read from a file -"
+                                 " name one (nothing was added: the model the selection stands on keeps the motion it"
+                                 " already had)");
+    const session::CurrentModel standing = the_current_model(edit, view);
+    if (!standing.present)
+        return keep_the_document(std::move(answer), edit,
+                                 "open_motion: refusing: opening motion " + session::quote(path) +
+                                     ": this scene has no model to hang a motion on (it holds " +
+                                     std::to_string(edit.models()) +
+                                     " model instance(s), so there is no current model either) - a motion belongs to"
+                                     " one model instance, so there is nothing here to install these keys into;"
+                                     " nothing was changed (first import a .pmx or open a project file, then import"
+                                     " the motion onto the model it stands on)");
+    const ModelAsset *asset = the_asset_of(edit, standing.index);
+    if (asset == nullptr)
+        return keep_the_document(std::move(answer), edit,
+                                 "opening motion " + session::quote(path) + " failed: the model " +
+                                     std::to_string(standing.index) + " of this scene has no asset this run parsed" +
+                                     kTheFileWasNotRead);
+    const MotionFileRead read = the_halves_a_motion_file_holds(path, asset);
+    if (!read.problem.empty())
+        return keep_the_document(std::move(answer), edit,
+                                 "opening motion " + session::quote(path) + " failed:" + read.problem +
+                                     kTheFileWasNotRead);
+    MotionWrite write;
+    write.model = standing.index;
+    write.motion = the_value_of_a_loaded_motion(read.motion);
+    write.motion_source = path;
+    std::string problem;
+    EditData landing = write_the_motion(edit, write, nullptr, &problem);
+    if (!problem.empty())
+        return keep_the_document(std::move(answer), edit,
+                                 "opening motion " + session::quote(path) + " failed:" + problem + kTheFileWasNotRead);
+    landing = the_document_with_the_ends_its_keys_reach(landing);
+    answer.edit() = landing;
+    const ModelValue *landed = landing.model_at(standing.index);
+    const std::size_t bone_keys = landed == nullptr ? 0 : landed->motion().bone_keyframe_count();
+    const std::size_t morph_keys = landed == nullptr ? 0 : landed->motion().morph_keyframe_count();
+    const FrameIndex end = the_timeline_end(landing);
+    const std::string message =
+        "opening motion " + session::quote(path) + ": model " + std::to_string(standing.index) + " (" +
+        the_model_identity_cell(landing, standing.index) + ", " +
+        session::quote(the_model_reference(landing, standing.index)) + ") frame " +
+        std::to_string(landing.start_frame()) + ".." + std::to_string(end) + " (" + std::to_string(end + 1) +
+        " frames; the end frame is the LIVE range); bone keys " + std::to_string(bone_keys) + " / morph keys " +
+        std::to_string(morph_keys) + " landed on that model; the " +
+        std::to_string(read.camera.camera_keyframes.size()) +
+        " camera key(s) in the file were NOT loaded (a camera track belongs to the scene, not to a model, and this"
+        " door does not touch it); the other " +
+        std::to_string(landing.models() - 1) + " model instance(s) keep their own motion" +
+        kTheCellsTheseLoadersLeftAlone;
+    answer.reading.text = message;
+    answer.log.assign(1, log_line(LogLevel::Ok, message));
+    return answer;
+}
+
+//   A VMD's camera track, onto the scene: the file is read with no model behind it, because a camera key belongs to the
+//   scene and this call has to work in one that holds no model at all.
+AnswerWith<EditData> the_camera_track_this_call_names(const Params &params, const EditData &edit, const session::View &,
+                                                      const session::EditStack &) {
+    AnswerWith<EditData> answer;
+    answer.reading.shape = AnswerShape::Text;
+    const std::string path = param_text(params, "path");
+    if (path.empty())
+        return keep_the_document(std::move(answer), edit,
+                                 "open_camera: refusing: it has to name the .vmd whose camera track this scene takes"
+                                 " (an unnamed import would write nothing and a green exit code would then be read as"
+                                 " a track that landed); nothing was done");
+    const MotionFileRead read = the_halves_a_motion_file_holds(path, nullptr);
+    if (!read.problem.empty())
+        return keep_the_document(std::move(answer), edit,
+                                 "opening the camera track of " + session::quote(path) + " failed:" + read.problem +
+                                     kTheFileWasNotRead);
+    CameraTrackWrite write;
+    write.keys = PersistentVector<CameraKeyframe>::from_a_sequence(read.camera.camera_keyframes);
+    write.source = write.keys.empty() ? std::string() : ("camera(" + path + ")");
+    const EditData landing = the_document_with_the_ends_its_keys_reach(write_the_camera_track(edit, write, nullptr));
+    answer.edit() = landing;
+    const FrameIndex end = the_timeline_end(landing);
+    const std::string message =
+        "opening the camera track of " + session::quote(path) + ": " + std::to_string(landing.camera_keys().size()) +
+        " camera key(s) landed on the SCENE (frame " + std::to_string(landing.start_frame()) + ".." +
+        std::to_string(end) + "; the track is the scene's, not a model's, so not one key of the " +
+        std::to_string(landing.models()) +
+        " model instance(s) here was touched and every one of them keeps its own motion); the " +
+        std::to_string(read.motion.bone_keyframe_count()) + " bone key(s) and " +
+        std::to_string(read.motion.morph_keyframe_count()) +
+        " morph key(s) in the file were NOT loaded (a bone and a morph belong to one model instance, and the door for"
+        " those is open_motion)" +
+        kTheCellsTheseLoadersLeftAlone;
+    answer.reading.text = message;
+    answer.log.assign(1, log_line(LogLevel::Ok, message));
+    return answer;
+}
+
 //   The face and the purity are read off the implementations, never written in a declaration: these lines are what
 //   proves it.
 static_assert(writes_of_the_implementation<decltype(&the_new_project)> == Writes{true, false, false});
 static_assert(writes_of_the_implementation<decltype(&the_session_this_call_names)> == Writes{true, false, false});
 static_assert(writes_of_the_implementation<decltype(&the_project_this_call_names)> == Writes{true, false, false});
+static_assert(writes_of_the_implementation<decltype(&the_motion_this_call_names)> == Writes{true, false, false});
+static_assert(writes_of_the_implementation<decltype(&the_camera_track_this_call_names)> == Writes{true, false, false});
 //   A loader writes this layer's state (the project path and the save point), so the state is a parameter of each and
 //   a pure implementation could not stand in for it.
 static_assert(touches_the_state_of_the_implementation<decltype(&the_new_project)>);
 static_assert(touches_the_state_of_the_implementation<decltype(&the_session_this_call_names)>);
 static_assert(touches_the_state_of_the_implementation<decltype(&the_project_this_call_names)>);
+//   The two motion loaders write no cell of this layer's state: a file brings keys into the value and moves neither the
+//   project path nor the save point, so a state-taking implementation could not stand in for either of them.
+static_assert(!touches_the_state_of_the_implementation<decltype(&the_motion_this_call_names)>);
+static_assert(!touches_the_state_of_the_implementation<decltype(&the_camera_track_this_call_names)>);
 
 template <class Implementation> Operator a_loader(const char *name, OperatorVisibility visibility, Implementation run) {
     Operator op{name, visibility};
@@ -371,6 +507,31 @@ void register_the_loaders_family() {
     project.params = {
         OperatorParam{"path", true, "the project file to open as the session", "", ParamType::Text, false}};
     add_operator(project);
+
+    Operator motion = a_loader("open_motion", OperatorVisibility::Visible, the_motion_this_call_names);
+    motion.summary = "load a VMD's bone and morph keys into the current model: the models around it keep their own"
+                     " motions, and the camera keys the file carries are left out and counted (a camera track belongs"
+                     " to the scene and has its own door, open_camera). One call is one step: undo takes the load back"
+                     " and lands on the value the model carried before it: open_motion(path)";
+    motion.params = {OperatorParam{"path", true,
+                                   "the VMD whose bone and morph keys land on the model this scene is on; the camera"
+                                   " keys it carries are left out, and the answer names how many",
+                                   "", ParamType::Text, false}};
+    add_operator(motion);
+
+    Operator camera = a_loader("open_camera", OperatorVisibility::Visible, the_camera_track_this_call_names);
+    camera.summary = "open the camera track of a VMD as this scene's camera track: the keys land on the SCENE, which is"
+                     " what the viewport and the pick sample, so this works in a scene that holds no model at all and"
+                     " not one key of any model is touched. A scene has one camera track, so this one replaces the"
+                     " track that was there (the answer names the frames it now covers). A file that also carries bone"
+                     " and morph keys drops them and the answer names how many - the door for those is open_motion."
+                     " One call is one step: undo puts back the camera track the value carried before it:"
+                     " open_camera(path)";
+    camera.params = {OperatorParam{"path", true,
+                                   "the VMD whose camera track this scene takes; the file's bone and morph keys are"
+                                   " left out, and the answer names how many of each",
+                                   "", ParamType::Text, false}};
+    add_operator(camera);
 }
 
 }
