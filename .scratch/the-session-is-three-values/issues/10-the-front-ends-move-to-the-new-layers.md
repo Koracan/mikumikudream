@@ -8,15 +8,21 @@
 
 **Blocked by:** 09
 
-**Status:** split into 10a / 10b / 10c（2026-11-13：一张票放不下三个概念，且它们各自的判据不同）
+**Status:** split into 10a / 10b / 10b1 / 10b2 / 10b3 / 10b4 / 10c（2026-11-13：一张票放不下三个概念，且它们各自的判据不同）
 
-拆成三张顺序票：
+拆成这些顺序票：
 
 - `10a-the-values-move-into-the-new-session-layer.md`：值搬进新会话层，临时边消失，两个 exe 字节不变
-- `10b-the-interface-layer-moves.md`：39 条改指新层、`status` 删、`render_frame` 落地
-- `10c-the-command-line-and-the-control-port.md`：命令行与控制端口搬过去、三条承诺在新层上跑绿
+- `10b-the-interface-layer-moves.md`：**只交了 `status` 删掉**（产品 73 → 72）；其余两项在动手时发现它们的前置是"界面层整层搬家"，于是再拆成 10b1–10b4（理由逐条写在 `10b-report.md`）
+- `10b1-the-viewport-assembly-moves.md`：视口装配与它那一槽派生存储进新层（批字节逐字相同）
+- `10b2-the-landing-takes-the-delta.md`：落地点连 `EditDelta` 一起进新层（史那一侧的账逐字相同）
+- `10b3-the-host-face-moves-and-the-interface-layer-holds-it.md`：宿主面进 `src/host_next/`，界面层指过去（三条读数逐字相同，39 条不动）
+- `10b4-the-interface-layer-operators-take-the-three-values.md`：宿主那格会话换成 `session::Session`，39 条换签名、注册进新算子层
+- `10c-the-command-line-and-the-control-port.md`：命令行与控制端口搬过去、无窗口画布落进视图那一格、三条承诺在新层上跑绿
 
-本票剩下的部分是这三张的**验收总纲**（下面的勾选清单仍然有效，由 10c 收尾时逐条对）。
+本票剩下的部分是这几张的**验收总纲**（下面的勾选清单仍然有效，由 10c 收尾时逐条对）。
+
+为什么 10b 要再拆：39 条换签名要求界面层自己持有一份 `session::Session`，而那件事的前置是"装配、落地点的 delta、宿主面"三样先各有新家——它们原本不在任何票里，且与"第二套宿主 / 写面说谎"两条禁令直接冲突。
 
 - [ ] 39 条的名字、参数与写面在 mmdm_gui.exe 的接口表里逐条不变（重新构建后比对，贴结果；摘要文本允许改）
 - [ ] 界面层与命令行里搜不到会话对象、借条、旧宿主的方法（读数）
