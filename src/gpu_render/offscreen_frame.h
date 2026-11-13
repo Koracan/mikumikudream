@@ -1,10 +1,10 @@
 #pragma once
 
 #include "cpu_render/renderer.h"
+#include "gpu_render/offscreen_session.h"
 #include "gpu_render/render_core.h"
 #include "gpu_render/viewport_rhi.h"
 #include "session_next/bone_overlay.h"
-#include "session/offscreen_session.h"
 
 #include <QtCore/QSize>
 #include <rhi/qrhi.h>
@@ -19,7 +19,7 @@ namespace gui {
 //   The offscreen pictures' device, the target it draws into and the core that draws them, kept between the
 //   requests of one host. The same device at the same size rebuilds nothing; another size rebuilds the target
 //   and the pipelines and keeps the asset's geometry and the texture table.
-class OffscreenFrame final : public mmdm::session::OffscreenSession {
+class OffscreenFrame final : public OffscreenSession {
   public:
     ~OffscreenFrame() override;
     std::string release() override;
@@ -59,7 +59,7 @@ class OffscreenFrame final : public mmdm::session::OffscreenSession {
 std::unique_ptr<OffscreenFrame> make_the_offscreen_frame();
 
 //   The graphics layer's handle on the one the session host holds (nullptr = this host holds none).
-OffscreenFrame *offscreen_frame_of(mmdm::session::OffscreenSession *held);
+OffscreenFrame *offscreen_frame_of(OffscreenSession *held);
 
 }
 }

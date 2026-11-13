@@ -273,15 +273,11 @@ std::unique_ptr<OffscreenFrame> make_the_offscreen_frame() {
     return std::unique_ptr<OffscreenFrame>(new OffscreenFrame());
 }
 
-OffscreenFrame *offscreen_frame_of(mmdm::session::OffscreenSession *held) {
+OffscreenFrame *offscreen_frame_of(OffscreenSession *held) {
     //   这一层是造它的那一层：主机手里那一格只可能是这里交出去的这一种。
     return dynamic_cast<OffscreenFrame *>(held);
 }
 
 } // namespace gui
-
-std::unique_ptr<session::OffscreenSession> session::make_the_offscreen_session() {
-    return std::unique_ptr<session::OffscreenSession>(new gui::OffscreenFrame());
-}
 
 } // namespace mmdm
