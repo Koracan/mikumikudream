@@ -3,8 +3,8 @@
 #include "io/pmx_reader.h"
 #include "operators_next/values.h"
 #include "physics/physics_profile_load.h"
-#include "session/model_assets.h"
-#include "session/phase_ledger.h"
+#include "session_next/model_assets.h"
+#include "session_next/phase_ledger.h"
 
 #include <array>
 #include <initializer_list>
@@ -22,7 +22,7 @@ bool DerivedStore::the_state_still_answers(const StateStamp &now) const {
     return state.holds && state.stamp.the_same_version(now);
 }
 
-void DerivedStore::hold_the_state(const StateStamp &now, session::AppState snapshot) {
+void DerivedStore::hold_the_state(const StateStamp &now, values::AppState snapshot) {
     state.value = std::move(snapshot);
     state.stamp = now;
     state.holds = true;
@@ -33,7 +33,7 @@ bool DerivedStore::the_rows_still_answer(const Identity &edit_version, const std
     return row_model.holds && row_model.edit_version == edit_version && row_model.assets == assets;
 }
 
-void DerivedStore::hold_the_rows(const Identity &edit_version, const std::string &assets, session::RowModel rows) {
+void DerivedStore::hold_the_rows(const Identity &edit_version, const std::string &assets, values::RowModel rows) {
     row_model.rows = std::move(rows);
     row_model.edit_version = edit_version;
     row_model.assets = assets;
@@ -41,22 +41,22 @@ void DerivedStore::hold_the_rows(const Identity &edit_version, const std::string
     row_model.builds += 1;
 }
 
-const session::TimelineFrameState *DerivedStore::the_frame_recorded_at(FrameIndex frame,
-                                                                       const Identity &edit_version) const {
+const values::TimelineFrameState *DerivedStore::the_frame_recorded_at(FrameIndex frame,
+                                                                      const Identity &edit_version) const {
     const auto seen = frames.find(frame);
     if (seen == frames.end() || !seen->second.present || seen->second.identity.edit_version != edit_version)
         return nullptr;
     return &seen->second;
 }
 
-void DerivedStore::note_the_frame_recorded_at(FrameIndex frame, session::TimelineFrameState entry) {
+void DerivedStore::note_the_frame_recorded_at(FrameIndex frame, values::TimelineFrameState entry) {
     entry.present = true;
     entry.frame = frame;
     frames[frame] = std::move(entry);
 }
 
-const session::EditProductEvidence *DerivedStore::the_product_evidence_for(std::size_t model,
-                                                                           const Identity &edit_version) const {
+const EditProductEvidence *DerivedStore::the_product_evidence_for(std::size_t model,
+                                                                  const Identity &edit_version) const {
     if (model >= product_evidence.size())
         return nullptr;
     const ProductEvidenceSlot &slot = product_evidence[model];
@@ -64,7 +64,7 @@ const session::EditProductEvidence *DerivedStore::the_product_evidence_for(std::
 }
 
 void DerivedStore::note_the_product_evidence(std::size_t model, const Identity &edit_version,
-                                             session::EditProductEvidence evidence) {
+                                             EditProductEvidence evidence) {
     if (product_evidence.size() <= model)
         product_evidence.resize(model + 1);
     ProductEvidenceSlot &slot = product_evidence[model];
@@ -95,7 +95,7 @@ const std::vector<ModelEvaluation> &DerivedStore::the_pose_at(const EditData &ed
     const Identity edit_version = edit.identity();
     const Identity frame_key = view.frame_key();
     if (!the_pose_stands_at(edit_version, frame_key, frame)) {
-        session::PhaseTimer timer(session::Phase::EvaluationReplay);
+        values::PhaseTimer timer(values::Phase::EvaluationReplay);
         rig.machine->evaluate(evaluation_model_sources_of(edit, assets), rig.poses, frame, view.candidate());
         rig.edit_version = edit_version;
         rig.frame_key = frame_key;

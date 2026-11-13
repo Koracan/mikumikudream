@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/edit_data.h"
+#include "core/edit_payloads.h"
 #include "core/edit_values.h"
 #include "core/key_types.h"
 #include "operators_next/answer.h"

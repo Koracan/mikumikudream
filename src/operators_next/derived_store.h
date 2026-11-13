@@ -8,7 +8,6 @@
 #include "eval/skeleton_evaluator.h"
 #include "session/app_state.h"
 #include "session/asset_cache.h"
-#include "session/edit_seam.h"
 #include "session/frame_cells.h"
 #include "session/row_model.h"
 #include "session_next/view.h"
@@ -24,6 +23,20 @@
 
 namespace mmdm {
 namespace operators {
+
+//   The product one model's motion encodes to right now: the bytes, their digest, and how many keys of each kind the
+//   file it wrote carries. It is the value the evidence reading answers and the store keeps, so it lives with the cell
+//   that holds it.
+struct EditProductEvidence {
+    bool ok = false;
+    std::size_t bytes = 0;
+    std::string sha256;
+    //   产物里那几样键各几条（读的是写出去的那一份文件）。
+    std::size_t bone_keys = 0;
+    std::size_t morph_keys = 0;
+    std::size_t camera_keys = 0;
+    std::string problem;
+};
 
 //   The cells the state answer is computed from, one per owner: the three values' own identities and the cells of the
 //   history it reads. Nothing a host or a machine holds is in here, so "does this snapshot still answer" is one
@@ -90,7 +103,7 @@ struct DerivedStore {
     //   was encoded from is its whole key.
     struct ProductEvidenceSlot {
         Identity edit_version;
-        session::EditProductEvidence evidence;
+        EditProductEvidence evidence;
         bool holds = false;
 
         long long bytes() const;
@@ -202,7 +215,7 @@ struct DerivedStore {
     //   is the world's whole life, not one build.
     struct WorldSlot {
         std::unique_ptr<PhysicsStepper> stepper;
-        session::WorldKey built_on;
+        values::WorldKey built_on;
         bool walked_from_the_start_frame = false;
         //   The frame the write-back settled and the rows it wrote there. A pose this store computes again for that
         //   frame is folded onto those rows, so a reader of the pose reads the settled one and never the animation one.
@@ -244,10 +257,10 @@ struct DerivedStore {
     };
 
     //   The assets this value's records name. The cache's own key is the file on disk, not a value's identity.
-    session::ParsedAssetCache assets;
+    values::ParsedAssetCache assets;
     //   One entry per frame this session reached: the version it was reached under and the two cells a reader asks of
     //   a frame. A frame nobody reached is not here.
-    std::map<FrameIndex, session::TimelineFrameState> frames;
+    std::map<FrameIndex, values::TimelineFrameState> frames;
     //   One slot per model, in scene order.
     std::vector<ProductEvidenceSlot> product_evidence;
     ProfileSlot profile;
@@ -286,12 +299,11 @@ struct DerivedStore {
     bool the_rows_still_answer(const Identity &edit_version, const std::string &assets) const;
     void hold_the_rows(const Identity &edit_version, const std::string &assets, session::RowModel rows);
 
-    const session::TimelineFrameState *the_frame_recorded_at(FrameIndex frame, const Identity &edit_version) const;
-    void note_the_frame_recorded_at(FrameIndex frame, session::TimelineFrameState entry);
+    const values::TimelineFrameState *the_frame_recorded_at(FrameIndex frame, const Identity &edit_version) const;
+    void note_the_frame_recorded_at(FrameIndex frame, values::TimelineFrameState entry);
 
-    const session::EditProductEvidence *the_product_evidence_for(std::size_t model, const Identity &edit_version) const;
-    void note_the_product_evidence(std::size_t model, const Identity &edit_version,
-                                   session::EditProductEvidence evidence);
+    const EditProductEvidence *the_product_evidence_for(std::size_t model, const Identity &edit_version) const;
+    void note_the_product_evidence(std::size_t model, const Identity &edit_version, EditProductEvidence evidence);
 
     //   Whether the resident pose answers this value at this frame: the three cells that decide it, and nothing else.
     bool the_pose_stands_at(const Identity &edit_version, const Identity &frame_key, FrameIndex frame) const;
@@ -423,9 +435,9 @@ inline long long DerivedStore::RowModelSlot::bytes() const {
     if (!holds)
         return 0;
     long long bytes = static_cast<long long>(assets.size()) + the_bytes_of_the_texts(rows.roots);
-    for (const session::Row &row : rows.rows)
+    for (const values::Row &row : rows.rows)
         bytes +=
-            static_cast<long long>(sizeof(session::Row) + row.name.size() + row.kind_text.size() + row.parent.size() +
+            static_cast<long long>(sizeof(values::Row) + row.name.size() + row.kind_text.size() + row.parent.size() +
                                    row.identity.tag.size() + row.key_frames.size() * sizeof(FrameIndex));
     return bytes;
 }
