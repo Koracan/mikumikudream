@@ -1,17 +1,18 @@
-#include "control/host.h"
+#include "host_next/app_session_host.h"
 
 #include "control/control_port.h"
 #include "control/control_port_declaration.h"
-#include "control/host_session_lender.h"
+#include "host_next/host_session_lender.h"
 #include "session/offscreen_session.h"
 #include "operators/session_decls.h"
 
 #include <utility>
 
 namespace mmdm {
+namespace host {
 
-SessionHost &SessionHost::the_one(mmdm::session::HostFacts session_facts) {
-    static SessionHost the_host(std::move(session_facts));
+AppSessionHost &AppSessionHost::the_one(mmdm::session::HostFacts session_facts) {
+    static AppSessionHost the_host(std::move(session_facts));
     return the_host;
 }
 
@@ -48,40 +49,40 @@ void CheckpointOnScopeClose::note_the_scope_closed(const mmdm::OperatorScopeRepo
     push(the_scope.last_write);
 }
 
-SessionHost::SessionHost(mmdm::session::HostFacts session_facts)
+AppSessionHost::AppSessionHost(mmdm::session::HostFacts session_facts)
     : session_(derived_, the_picture_, verdict_, std::move(session_facts)),
       session_lender_(new HostSessionLender(session_, std::string(kControlPortSurface))), checkpoint_(*session_lender_),
       port_(new ControlPort()) {
     port_->use_the_session_lender(*session_lender_);
 }
 
-SessionHost::~SessionHost() = default;
+AppSessionHost::~AppSessionHost() = default;
 
-mmdm::session::AppSession &SessionHost::session() { return session_; }
+mmdm::session::AppSession &AppSessionHost::session() { return session_; }
 
-ControlPort &SessionHost::port() { return *port_; }
+ControlPort &AppSessionHost::port() { return *port_; }
 
-mmdm::SessionLender &SessionHost::session_lender() { return *session_lender_; }
+mmdm::SessionLender &AppSessionHost::session_lender() { return *session_lender_; }
 
-mmdm::WritingContext &SessionHost::borrow_a_ticket(const std::string &operator_name, const std::string &surface) {
+mmdm::WritingContext &AppSessionHost::borrow_a_ticket(const std::string &operator_name, const std::string &surface) {
     return session_.borrow_writing_context(operator_name, session_lender_->the_site_of_this_run(), surface);
 }
 
-mmdm::CallStatus SessionHost::call(const std::string &name, const mmdm::Params &params, mmdm::OperatorResult &out,
-                                   const std::string &surface, std::string *problem) {
+mmdm::CallStatus AppSessionHost::call(const std::string &name, const mmdm::Params &params, mmdm::OperatorResult &out,
+                                      const std::string &surface, std::string *problem) {
     return mmdm::OperatorDoor::instance().call(name, params, out, borrow_a_ticket(name, surface), the_landing_pad(),
                                                problem);
 }
 
-mmdm::session::FileDialogAnswers &SessionHost::file_dialog_answers() { return answers_; }
+mmdm::session::FileDialogAnswers &AppSessionHost::file_dialog_answers() { return answers_; }
 
-mmdm::session::OffscreenSession *SessionHost::offscreen() {
+mmdm::session::OffscreenSession *AppSessionHost::offscreen() {
     if (!offscreen_)
         offscreen_ = session::make_the_offscreen_session();
     return offscreen_.get();
 }
 
-std::string SessionHost::let_go_of_the_offscreen_session() {
+std::string AppSessionHost::let_go_of_the_offscreen_session() {
     if (!offscreen_)
         return std::string();
     const std::string line = offscreen_->release();
@@ -89,25 +90,32 @@ std::string SessionHost::let_go_of_the_offscreen_session() {
     return line;
 }
 
-void SessionHost::attach_the_view(HostView *view) {
+void AppSessionHost::attach_the_view(HostView *view) {
     session_lender_->attach_the_view(view);
     port_->attach_the_view(view);
 }
 
-void SessionHost::forget_the_view(HostView *view) {
+void AppSessionHost::forget_the_view(HostView *view) {
     if (session_lender_->the_view() != view)
         return;
     attach_the_view(nullptr);
 }
 
-void SessionHost::the_canvas_is(int width, int height) { session_lender_->the_canvas_is(width, height); }
+void AppSessionHost::the_canvas_is(int width, int height) { session_lender_->the_canvas_is(width, height); }
 
-mmdm::session::OffscreenSession *session::the_offscreen_session() {
-    return SessionHost::the_one(mmdm::session::HostFacts()).offscreen();
+}
 }
 
-std::string session::let_go_of_the_offscreen_session() {
-    return SessionHost::the_one(mmdm::session::HostFacts()).let_go_of_the_offscreen_session();
+namespace mmdm {
+namespace session {
+
+mmdm::session::OffscreenSession *the_offscreen_session() {
+    return host::AppSessionHost::the_one(mmdm::session::HostFacts()).offscreen();
 }
 
+std::string let_go_of_the_offscreen_session() {
+    return host::AppSessionHost::the_one(mmdm::session::HostFacts()).let_go_of_the_offscreen_session();
+}
+
+}
 }

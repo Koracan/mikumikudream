@@ -412,7 +412,7 @@ struct ScriptRunningFlag {
 using namespace control_port_detail;
 
 struct ControlPort::Impl {
-    HostView *window = nullptr;
+    host::HostView *window = nullptr;
     mmdm::SessionLender *session_lender = nullptr;
     std::unique_ptr<mmdm::ScriptInterpreter> code_interpreter;
     bool busy = false;

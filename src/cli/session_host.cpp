@@ -12,7 +12,7 @@
 
 #include "control/control_port.h"
 #include "control/control_port_declaration.h"
-#include "control/host.h"
+#include "host_next/app_session_host.h"
 #include "io/json_writer.h"
 #include "operators/registry.h"
 #include "runtime/data_dirs.h"
@@ -576,9 +576,9 @@ BOOL WINAPI leave_the_loop_on_a_signal(DWORD signal) {
     return FALSE;
 }
 
-class CliHostDrain final : public mmdm::HostDrain {
+class CliHostDrain final : public mmdm::host::HostDrain {
   public:
-    void begin(mmdm::QueueDrainer &queue) override {
+    void begin(mmdm::host::QueueDrainer &queue) override {
         queue_ = &queue;
         ::SetConsoleCtrlHandler(leave_the_loop_on_a_signal, TRUE);
         while (!stop_when_signalled.load()) {
@@ -593,11 +593,11 @@ class CliHostDrain final : public mmdm::HostDrain {
     }
 
   private:
-    mmdm::QueueDrainer *queue_ = nullptr;
+    mmdm::host::QueueDrainer *queue_ = nullptr;
 };
 
 int run_the_host(const SessionGesture &gesture) {
-    mmdm::SessionHost &host = mmdm::SessionHost::the_one(mmdm::session::HostFacts());
+    mmdm::host::AppSessionHost &host = mmdm::host::AppSessionHost::the_one(mmdm::session::HostFacts());
     //   这一台宿主没有窗口：它装配的那块画布就是它每一次调用交出去的那一对像素。
     host.the_canvas_is(kCanvasWidth, kCanvasHeight);
     mmdm::ControlPort &port = host.port();

@@ -1,7 +1,5 @@
 #pragma once
 
-#include "control/host.h"
-
 #include <memory>
 #include <string>
 #include <vector>

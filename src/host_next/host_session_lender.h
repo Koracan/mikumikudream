@@ -1,7 +1,7 @@
 #pragma once
 
 #include "cli/embedded_python.h"
-#include "control/host.h"
+#include "host_next/app_session_host.h"
 #include "session/app_session.h"
 
 #include <string>
@@ -9,6 +9,7 @@
 #include <vector>
 
 namespace mmdm {
+namespace host {
 
 class HostSessionLender final : public mmdm::SessionLender {
   public:
@@ -39,4 +40,5 @@ class HostSessionLender final : public mmdm::SessionLender {
     mmdm::ViewportSite canvas_;
 };
 
+}
 }

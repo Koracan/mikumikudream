@@ -63,7 +63,8 @@ add_subdirectory(src/operators)
 # 而它自己只链算子层那一侧那几个库（见 src/session/CMakeLists.txt）。
 add_subdirectory(src/session)
 
-#  影子树：新会话层、新算子层、新宿主层。三个目标都进默认构建，于是编译器一定看过它们；产品一个都不链它们。
+#  影子树：新会话层、新算子层、新宿主层。三个目标都进默认构建，于是编译器一定看过它们。宿主那一层是产品的宿主
+#  （界面层与命令行都链它），另两层没有产品读者。
 add_subdirectory(src/session_next)
 add_subdirectory(src/operators_next)
 add_subdirectory(src/host_next)

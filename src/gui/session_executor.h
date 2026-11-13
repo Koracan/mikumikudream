@@ -12,17 +12,19 @@
 
 namespace mmdm {
 
-class SessionHost;
+namespace host {
+class AppSessionHost;
+}
 
 namespace gui {
 
 class MainWindow;
 class WindowSessionLender;
 
-mmdm::ScriptReport run_builtin_script(const std::string &file_under_the_data_root, mmdm::SessionHost &host,
+mmdm::ScriptReport run_builtin_script(const std::string &file_under_the_data_root, mmdm::host::AppSessionHost &host,
                                       WindowSessionLender &binding);
 
-session::AppOutcome run_menu_action(mmdm::SessionHost &host, WindowSessionLender &binding,
+session::AppOutcome run_menu_action(mmdm::host::AppSessionHost &host, WindowSessionLender &binding,
                                     const session::AppAction &row);
 
 struct AskedFile {
@@ -32,7 +34,7 @@ struct AskedFile {
     std::vector<std::string> notes;
 };
 
-session::AppOutcome run_the_operator_call(mmdm::SessionHost &host, WindowSessionLender &binding,
+session::AppOutcome run_the_operator_call(mmdm::host::AppSessionHost &host, WindowSessionLender &binding,
                                           const std::string &name, const mmdm::Params &params,
                                           const std::string &action, const AskedFile *asked = nullptr,
                                           mmdm::CallStatus *status = nullptr);
@@ -48,7 +50,7 @@ bool the_landing_is_there(const session::AppAction &row);
 
 class WindowSessionLender final : public mmdm::SessionLender {
   public:
-    WindowSessionLender(mmdm::SessionHost &host, std::string surface);
+    WindowSessionLender(mmdm::host::AppSessionHost &host, std::string surface);
 
     mmdm::WritingContext &borrow_writing_context(const std::string &operator_name) override;
     //  这一份绑定写下的编辑数据落在宿主那一份会话手里：给的就是它，不在这里另造一个。
@@ -63,7 +65,7 @@ class WindowSessionLender final : public mmdm::SessionLender {
     mmdm::ScriptInterpreter &script_interpreter();
 
   private:
-    mmdm::SessionHost &host_;
+    mmdm::host::AppSessionHost &host_;
     std::string surface_;
     std::string borrowed_surface_;
     std::unique_ptr<mmdm::ScriptInterpreter> scripts_;

@@ -113,7 +113,7 @@ bool ControlPort::modal_up() const { return impl_ != nullptr && impl_->modal.loa
 
 void ControlPort::use_the_session_lender(mmdm::SessionLender &access) { impl_->session_lender = &access; }
 
-void ControlPort::attach_the_view(HostView *view) { impl_->window = view; }
+void ControlPort::attach_the_view(host::HostView *view) { impl_->window = view; }
 
 void ControlPort::drain_once() { impl_->drain_once(); }
 

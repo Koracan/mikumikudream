@@ -276,7 +276,7 @@ const QVector<KeyWidget> &key_widgets() {
 }
 
 MainWindow::MainWindow(QWidget *parent)
-    : QMainWindow(parent), host_(mmdm::SessionHost::the_one(mmdm::gui::session_host_facts())) {
+    : QMainWindow(parent), host_(mmdm::host::AppSessionHost::the_one(mmdm::gui::session_host_facts())) {
     //  这一扇窗口是口上第一个听众：界面层的每一次调用都从它身上认出"这一次能对窗口做什么"。
     note_the_window(*this);
     mmdm::OperatorDoor::instance().listen(*this);
