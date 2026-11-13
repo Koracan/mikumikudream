@@ -7,7 +7,7 @@
 #include "io/json_writer.h"
 #include "session/phase_ledger.h"
 #include "session/timeline.h"
-#include "session/viewport_scene.h"
+#include "operators_next/viewport_scene.h"
 
 #include <QtCore/QCoreApplication>
 

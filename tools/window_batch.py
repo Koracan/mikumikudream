@@ -9,12 +9,11 @@
 """
 import re
 
-#: 那批字节的**身份**那一格的形状（一处拼写：src/session/viewport_scene.cpp 的 text()）。
-#: 九格：前八格是帧、起始帧、预览、姿态号、编辑版本与三个计数，第九格是**逐实例的姿态号**
-#: （`号=号` 逗号相连，空批写 `-`）——它回答"这一份交出去的字节是哪一版姿态"，仍不是内容摘要。
-IDENTITY_RE = re.compile(r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:[0-9a-f]{64}"
-                         r"/instances:\d+/vertices:\d+/indices:\d+"
-                         r"/poses:(?:-|\d+=\d+(?:,\d+=\d+)*)$")
+#: 那批字节的身份那一格的形状（一处拼写：src/operators_next/viewport_scene.cpp 的 text()）。
+#: 六格：帧、起始帧、预览、编辑版本与两个计数。它回答"现在窗口里这一批就是刚装出来的那一批吗"，
+#: 不是"这些字节是什么"——后者的名字是这一批自己的摘要，读数里各自有格，所以这里一个摘要也没有。
+IDENTITY_RE = re.compile(r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/edit:[0-9a-f]{64}"
+                         r"/instances:\d+/vertices:\d+/indices:\d+$")
 #: 探针那条 [VIEWPORT] 行里这一票要读的那几格（一处拼写：src/gui/main.cpp 那一行）。
 VIEWPORT_RE = re.compile(r"^\[VIEWPORT\] window op (?P<index>\d+) .*?"
                          r"conclusion_frame=(?P<conclusion_frame>-?\d+) "

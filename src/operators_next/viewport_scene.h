@@ -1,16 +1,18 @@
 #pragma once
 
+#include "core/camera.h"
+#include "core/edit_data.h"
 #include "core/instance_transform.h"
+#include "core/math.h"
 #include "core/model_asset.h"
 #include "cpu_render/material_segment.h"
 #include "cpu_render/renderer.h"
 #include "cpu_render/vertex_format.h"
-#include "core/camera.h"
-#include "core/math.h"
 #include "eval/skinning.h"
 #include "session/bone_overlay.h"
 #include "session/scene_camera.h"
 #include "session/world_start.h"
+#include "session_next/view.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -23,15 +25,12 @@
 namespace mmdm {
 namespace session {
 
-constexpr const char *kDefaultInstancesSpec = "1:t=12,0,0";
-
 //   顶点流：这一批自有的那一半。它住在共享的那块缓冲上——会话侧常驻一份，尺寸不变就原地覆写。
 class VertexStream {
   public:
     VertexStream() = default;
     explicit VertexStream(std::shared_ptr<std::vector<float>> bytes) : bytes_(std::move(bytes)) {}
     const float *data() const { return bytes_ ? bytes_->data() : nullptr; }
-    float *writable_data() { return bytes_ ? bytes_->data() : nullptr; }
     std::size_t size() const { return bytes_ ? bytes_->size() : 0; }
     bool empty() const { return size() == 0; }
 
@@ -91,7 +90,6 @@ struct AssetIdentity {
     std::size_t indices = 0;
     std::size_t materials = 0;
     bool same_as(const AssetIdentity &other) const;
-    std::string text() const;
 };
 
 //   资产几何的常驻缓存：按资产身份各留一份。同一个资产身份（哪怕重新读进来一遍）仍是同一份，
@@ -134,12 +132,12 @@ struct ViewportBeatHalf {
 //   一份实例的姿态身份：模型自己的号（0 = 这一份还没有号）与这一份模型此刻是第几份姿态。
 //   号来自求值器给那一份模型的姿态号，不是从整批那个合并号硬凑的：拿合并号当逐实例身份，
 //   改一份模型会让所有实例一起变，装配就退回整批一个号的样子而看不出来。
+//   它是这台机器自己的号（"这些字节动过没有"的便宜那一半），不是这一批内容的名字：同一批字节在两种
+//   机器走法下会得到两个号，所以它不进批身份。
 struct InstancePoseIdentity {
     int model = 0;
     long long pose = 0;
     bool same_as(const InstancePoseIdentity &other) const { return model == other.model && pose == other.pose; }
-    //   批身份文本里那一格："模型号=姿态号"（"#2" 那个 # 不进来，几份实例用逗号连起来）。
-    std::string text() const;
 };
 
 //   这一拍一条实例的顶点流落在哪儿：写了一遍，还是上一批那一份还在设备上。why 说的是凭什么这么判
@@ -163,25 +161,23 @@ struct ViewportInstanceData {
     std::size_t triangle_count = 0;
     //   这一份实例的资产几何是不是缓存里已经有的那一份（同一批里第二份资产不算命中）。
     bool asset_geometry_reused = false;
-    std::string vertex_bytes_sha256;
-    std::string index_bytes_sha256;
     std::string model_path;
     std::vector<std::string> textures;
 };
 
+//   这一批的名字：哪一帧、哪一份编辑数据、哪一份视图，加上交给设备的顶点与索引有多少。它答的是"现在窗口
+//   里这一批就是刚装出来的那一批吗"，不是"这些字节是什么" —— 后者是这一批自己的摘要（bone_matrix_sha256、
+//   每份实例的 beat.version、camera_matrix_sha256），读数里各自有格。所以这里没有一个计数器：机器走过几帧、
+//   先走过哪些帧，都不是这一批的事实，同一份值在两种走法下必须给出同一个名字。
 struct ViewportBatchIdentity {
     int frame = 0;
     int start_frame = 0;
     std::string preview;
-    long long sequence = 0;
     //   \u8fd9\u4e00\u6279\u5b57\u8282\u662f\u54ea\u4e00\u4efd\u7f16\u8f91\u6570\u636e\u7684\uff1a\u90a3\u4efd\u503c\u7684\u8eab\u4efd\u3002
     std::string edit_version;
     std::size_t instances = 0;
     std::size_t vertices = 0;
     std::size_t indices = 0;
-    //   逐实例那份身份，按场景次序（"1=1,2=2" = 模型号=姿态号）。它排在尾部：挂在 instances: 后面会造出
-    //   instances_poses: 这样的名字，写在前面的那一格就成了它的前缀。
-    std::string instance_poses;
     std::string text() const;
 };
 
@@ -224,30 +220,10 @@ struct ViewportScene {
     BoneOverlayFacts bone_overlay;
 };
 
-struct ViewportSceneRequest {
-    std::string model_path;
-    std::string motion_path;
-    std::string camera_path;
-    int start_frame = 0;
-    int frame = 0;
-    int width = 1280;
-    int height = 800;
-    std::string instances_spec;
-    int print_vertices = 8;
-    //   这条数据路径没有选中项：要画骨骼叠加层时，整组选中是空的、主选中也没有；画哪一份实例的骨由
-    //   bones_model 说（缺省 0，越界按名拒绝）。
-    bool overlay = false;
-    std::size_t bones_model = 0;
-};
-
-ViewportScene build_viewport_scene(const ViewportSceneRequest &request);
-
-//   一份实例 / 一整批自己占的字节：共享的顶点缓冲与资产几何不在里面（它们算在持有它们的那一处）。
+//   一份实例自己占的字节：共享的顶点缓冲与资产几何不在里面（它们算在持有它们的那一处）。
 std::size_t viewport_instance_bytes(const ViewportInstanceData &instance);
-std::size_t viewport_scene_bytes(const ViewportScene &scene);
 
 struct SessionSceneRequest {
-    int frame = 0;
     int width = 1280;
     int height = 800;
     //   这一份装配要世界按哪一套走到 frame：寻常那一条是会话此刻预览的那一套；渲染帧那一条永远点名 StartFrame
@@ -306,15 +282,17 @@ struct ViewportAssembly {
 
     //   装配这一半常驻的字节：资产几何、逐池的顶点流、上一批那几份实例自己的那半。
     std::size_t resident_bytes() const;
+    //   What this cell of the store costs: the same resident bytes, counted as the account's own number.
+    long long bytes() const;
+    //   Letting the batch go, and only the batch: the instances it handed out and the pools they came from. The asset
+    //   geometry stays, because the batch in the widget's hand points at those same objects - the store's reference is
+    //   not the memory, so taking it away would free nothing. True when there was a batch to let go of.
+    bool let_it_go();
 
     std::size_t vertex_buffer_writes() const;
     std::size_t vertex_buffer_allocations() const;
     std::size_t vertex_buffer_writes_on_a_held_buffer() const;
 };
-
-class TimelineSession;
-
-ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &request, TimelineSession &session);
 
 //   这一批蒙了几次，逐模型各一格再加合计（合计就是那几格的和），外加"这拍写了几个实例的顶点流"那一格：
 //   账与外观读数都读这一处，三个数同一个来源。
@@ -327,14 +305,14 @@ std::string viewport_stream_cells(const std::vector<InstanceStreamStanding> &row
 //   这一拍算版本读了多少行骨矩阵（一格）：外观读数与上传账都印这一处。
 std::string viewport_version_cells(std::size_t version_bone_matrix_rows);
 
-//   装配到一份常驻的输出里：顶点流原地覆写，资产几何按共享所有权带过去。
-ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, TimelineSession &session,
-                                      ViewportAssembly *assembly);
+//   The batch one value at one view assembles, into the one assembly this layer keeps: the vertex streams are
+//   written where they already stand and the asset geometry is carried by shared ownership, so two frames of one
+//   asset wear one mesh. It computes nothing of its own - the frame, the world, the pose and the camera are asked of
+//   the cells that answer them, and this function only spells the batch out of the answers.
+ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const EditData &edit, const View &view);
 
 //   两批骨骼叠加层的事实是不是同一份：选中、主选中与那几根骨的世界位置任何一个变了，画出来的像素就变。
 bool the_same_bone_overlay(const BoneOverlayFacts &a, const BoneOverlayFacts &b);
-
-std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneRequest &request);
 
 //   视口作用域那一份字节的版本：作用域从"装配蒙完的顶点流"变成"静置网格 + 当拍骨矩阵流"，
 //   于是它的值换了前缀（换名、换号，或者一个能说出"这是哪一版"的字段，至少要有一样）。

@@ -12,7 +12,6 @@
 #include "session/frame_cache.h"
 #include "session/frame_cells.h"
 #include "session/row_model.h"
-#include "session/viewport_scene.h"
 #include "session/world_key.h"
 
 #include <array>
@@ -48,19 +47,18 @@ struct WorldLedger {
 
 //   淘汰序就是可重算性序：越容易重算的越先丢。世界与快照排在最后，而"最后"在这里是"预算一格也不动它"——
 //   世界只在它的投影身份变了时由它自己的键换掉。
-//   这一份读数的版本：五类的名字与每一类装的是什么，上一版把画面与装配记成一类（"picture_and_assembly"），
-//   画面搬去宿主之后那一类只剩装配；这一版多了"算过几份状态"那一格（它从状态答案搬到这里）。
-constexpr long long kDerivedLedgerVersion = 3;
+//   这一份读数的版本：四类的名字与每一类装的是什么。上一版把画面与装配记成一类（"picture_and_assembly"），后来
+//   画面搬去宿主、装配搬去算子层，那一类就空了；这一版把它从表里拿掉（格子没了，名字也就没了）。
+constexpr long long kDerivedLedgerVersion = 4;
 
 enum class DerivedKind : int {
-    assembly = 0,
-    row_model_and_digests = 1,
-    frames_and_records = 2,
-    parsed_graphs = 3,
-    world_and_snapshot = 4,
+    row_model_and_digests = 0,
+    frames_and_records = 1,
+    parsed_graphs = 2,
+    world_and_snapshot = 3,
 };
 
-constexpr int kDerivedKindCount = 5;
+constexpr int kDerivedKindCount = 4;
 //   一格相当宽的默认预算：它管的是"别让一份长编辑把进程吃掉"，不是省着用。
 constexpr long long kDefaultDerivedBudgetBytes = 256LL * 1024 * 1024;
 
@@ -162,9 +160,6 @@ struct DerivedStore {
     mutable StateSnapshot state;
     //   拼好的行模型：键是编辑数据的身份与那一份会话。
     mutable RowModelSlot row_model;
-    //   装配出来的那一份：常驻的缓冲与资产几何。它不是一次问答的答案，而是一份资源：按模型的号（一份工程自己的）
-    //   索引，于是换一份工程时要由换人那一处清掉它。
-    mutable ViewportAssembly assembly;
     //   每一份模型的产物证据，按下标一格：键是编辑数据的身份、那一份会话与这个下标。
     mutable std::vector<ProductEvidenceSlot> product_evidence;
     //   相机摘要那一格：键是相机矩阵与它按的那一对像素。

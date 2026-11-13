@@ -991,8 +991,12 @@ void MainWindow::showEvent(QShowEvent *event) {
 bool MainWindow::the_window_already_holds(const session::ViewportScene &next) const {
     if (viewport_ == nullptr)
         return false;
+    //   The batch's own name says which frame of which edit at which view; the bytes it would hand over are named by
+    //   their own digests. The pose digest is compared here, not inside the name, because a pose can move while the
+    //   frame, the view and the edit data all stand still (a real-time preview carries its world's history).
     return viewport_->scene().frame == next.frame && viewport_->scene().instances.size() == next.instances.size() &&
            viewport_->scene().identity == next.identity &&
+           viewport_->scene().bone_matrix_sha256 == next.bone_matrix_sha256 &&
            viewport_->scene().camera_matrix_sha256 == next.camera_matrix_sha256 &&
            the_same_bone_overlay(viewport_->scene().bone_overlay, next.bone_overlay);
 }

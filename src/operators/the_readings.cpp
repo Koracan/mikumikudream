@@ -8,7 +8,7 @@
 #include "session/scene_camera.h"
 #include "session_next/selection.h"
 #include "session/timeline.h"
-#include "session/viewport_scene.h"
+#include "operators_next/viewport_scene.h"
 
 #include <cstdio>
 #include <filesystem>

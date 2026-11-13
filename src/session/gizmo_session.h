@@ -7,7 +7,7 @@
 #include "session_next/selection.h"
 #include "session/scene_camera.h"
 #include "session/timeline.h"
-#include "session/viewport_scene.h"
+#include "operators_next/viewport_scene.h"
 
 #include <cstddef>
 #include <functional>
@@ -453,8 +453,6 @@ class GizmoSession {
     TimelineSession &timeline_;
     AppSession *the_operator_session_ = nullptr;
     std::function<bool()> playback_runs_;
-    //   上传证据那一份装配的常驻输出：同一个对象每一拍原地覆写，不每次新建第二份。
-    ViewportAssembly gesture_assembly_;
 };
 
 GizmoOpResult combine_drag_results(const GizmoOpResult &press, const GizmoOpResult &released, int index);

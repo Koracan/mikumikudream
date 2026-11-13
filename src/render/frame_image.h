@@ -1,7 +1,7 @@
 #pragma once
 
 #include "cpu_render/renderer.h"
-#include "session/viewport_scene.h"
+#include "operators_next/viewport_scene.h"
 
 #include <string>
 #include <vector>

@@ -38,14 +38,8 @@ bool AppSession::the_world_goes_on_one_beat() {
     return timeline_session().continue_the_world_one_beat();
 }
 
-bool AppPictureVersion::the_same_version(const AppPictureVersion &other) const {
-    return view == other.view && pose == other.pose && world_steps == other.world_steps && edit == other.edit &&
-           camera == other.camera;
-}
-
 SessionSceneRequest AppSession::the_picture_request() const {
     SessionSceneRequest request;
-    request.frame = timeline_session().display_frame();
     //   叠加层那个开关读视图里那一格；整组选中与主选中是拾取用的那一份（同一个骨架的号）。
     request.overlay = timeline_session().view().overlay();
     request.selected_model = gizmo().model_index();
@@ -104,7 +98,7 @@ const AppViewport &AppSession::assemble_the_view(ViewportSite site, WorldStartPo
     request.width = site.width;
     request.height = site.height;
     request.world_start = world_start;
-    held.view.scene = assemble_viewport_scene(request, timeline_session(), &derived_.assembly);
+    held.view.scene = assemble_viewport_scene(request, timeline_session().edit(), timeline_session().view());
     if (!held.view.scene.ok) {
         held.view.problem = held.view.scene.error;
         return held.view;

@@ -23,15 +23,6 @@ namespace gizmo_detail {
 //   moves with the cursor cannot fall behind it.
 FrameIndex the_frame_the_gesture_stands_on(const EditData &edit, const session::View &view);
 
-//   The scene camera's framing at one frame, with the candidate a gesture holds laid over the track: one answer for
-//   the assembly, the picking and the gizmo, so a held candidate and the keys never part company here.
-session::SceneCamera the_scene_camera_at(const EditData &edit, const session::View &view, FrameIndex frame);
-
-//   The camera this viewport looks through: the scene camera while the view is attached to it or the editor camera is
-//   not the one in use, the editor camera otherwise.
-session::SceneCamera the_camera_the_viewport_looks_through(const EditData &edit, const session::View &view,
-                                                           FrameIndex frame);
-
 //   The evaluator that holds this frame, asked for it: the pose is a store cell, so asking twice is one comparison.
 const SkeletonEvaluator &the_machine_at(const EditData &edit, const session::View &view, FrameIndex frame);
 //   The pose before write-back: the animated value the gesture writes into (physics drives a bone after this half).

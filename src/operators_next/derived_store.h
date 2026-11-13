@@ -12,6 +12,7 @@
 #include "session/frame_cells.h"
 #include "session/row_model.h"
 #include "session_next/view.h"
+#include "operators_next/viewport_scene.h"
 #include "session/world_key.h"
 
 #include <array>
@@ -44,7 +45,7 @@ constexpr long long kDefaultDerivedBudgetBytes = 256LL * 1024 * 1024;
 
 //   The cells a cap may drop, and the cells the account names: the droppable ones and the two cells a cap keeps - the
 //   state snapshot a later call asks for, and the world, whose rebuild is the most expensive thing this store holds.
-constexpr std::size_t kDroppableCellCount = 10;
+constexpr std::size_t kDroppableCellCount = 11;
 constexpr std::size_t kDerivedCellCount = kDroppableCellCount + 2;
 
 //   The ruler every cell reports itself with: a container costs its elements at their own size plus the bytes they
@@ -256,6 +257,12 @@ struct DerivedStore {
     StateSnapshot state;
     RigSlot rig;
     WorldSlot world;
+    //   The viewport assembly: the batch this value at this view last assembled, resident - the vertex streams the
+    //   widget may be holding, the asset geometry the batch points at, and the record of which instances the last beat
+    //   wrote. It is not an answer keyed by a value: the batch a frame assembles is compared to the one the widget
+    //   holds against the pose's own identity and this instance's version, the asset geometry is keyed by the asset
+    //   file, and the model numbers it maps its pools by are one project's (another document clears it).
+    session::ViewportAssembly assembly;
     GestureSlot gesture;
     std::vector<ParsedGraphSlot> parsed_graphs;
     std::vector<DerivedGraphSlot> derived_graphs;
@@ -333,6 +340,7 @@ struct DerivedStore {
         long long rig = 0;
         long long world = 0;
         long long gesture = 0;
+        long long assembly = 0;
     };
     //   One row of the account: the name a reader sees, the bytes the cell holds right now, and how many times a cap
     //   dropped it.
@@ -363,8 +371,11 @@ struct DerivedStore {
     //   timeline ends is one pass over the value's keys, a parsed graph is one parse of a text, a derived graph is one
     //   pass over an asset's skeleton, a controller graph is that pass plus one plan over the same skeleton, a row model
     //   is one pass over the value and the files its records name, a frame notebook entry and the pose table are one
-    //   evaluation each, and a product is an encode of a motion. The pose table goes last because letting it go lets go
-    //   of the answer and not of the machine that gave it. Two cells are not in this table at all. The state snapshot is
+    //   evaluation each, and a product is an encode of a motion. The assembly goes before the pose table because
+    //   letting it go costs one write of each instance's vertex stream and the hash of this beat's bone rows - the pose
+    //   it is spelled from is a cell of its own and outlives it - and after the evidence because the widget in hand
+    //   holds the batch it took until the next beat replaces it. The pose table goes last because letting it go lets
+    //   go of the answer and not of the machine that gave it. Two cells are not in this table at all. The state snapshot is
     //   what a later call asks for. The world is not either: rebuilding it is the most expensive thing this store
     //   holds - every body, every snapshot and every frame between the seed and where the session stands - so a cap
     //   never takes it away. The parsed assets are not here for a third reason: they have no door of their own.
@@ -608,8 +619,8 @@ inline DerivedStore::Account DerivedStore::the_account() const {
              CellAccount{"row_model", row_model.bytes(), dropped.row_model},
              CellAccount{"frames", the_bytes_of_the_frames(), dropped.frames},
              CellAccount{"product_evidence", the_bytes_of_the_product_evidence(), dropped.product_evidence},
-             CellAccount{"rig", rig.bytes(), dropped.rig}, CellAccount{"state", state.bytes(), 0},
-             CellAccount{"world", world.bytes(), dropped.world}}};
+             CellAccount{"assembly", assembly.bytes(), dropped.assembly}, CellAccount{"rig", rig.bytes(), dropped.rig},
+             CellAccount{"state", state.bytes(), 0}, CellAccount{"world", world.bytes(), dropped.world}}};
 }
 
 inline const std::array<DerivedStore::ADroppedCell, kDroppableCellCount> &DerivedStore::the_order_a_cap_drops_them() {
@@ -623,6 +634,7 @@ inline const std::array<DerivedStore::ADroppedCell, kDroppableCellCount> &Derive
         {[](DerivedStore &store) { return store.row_model.let_it_go(); }, &DroppedCells::row_model},
         {[](DerivedStore &store) { return store.let_a_frame_go(); }, &DroppedCells::frames},
         {[](DerivedStore &store) { return store.let_an_evidence_go(); }, &DroppedCells::product_evidence},
+        {[](DerivedStore &store) { return store.assembly.let_it_go(); }, &DroppedCells::assembly},
         {[](DerivedStore &store) { return store.rig.let_it_go(); }, &DroppedCells::rig},
     }};
     return table;

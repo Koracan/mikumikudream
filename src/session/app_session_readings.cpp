@@ -16,6 +16,7 @@
 #include "session/session_state_json.h"
 #include "core/progress.h"
 #include "operators/operator_call.h"
+#include "operators_next/derived_store.h"
 #include "report/digest.h"
 
 #include <cctype>
@@ -205,7 +206,7 @@ bool AppSession::reload_with_profile(const std::string &profile, bool physics, s
         return false;
     the_project_->note_the_generation_moved();
     phase_totals_reset();
-    derived_.assembly.forget_the_batch();
+    operators::the_derived_store().assembly.forget_the_batch();
     //   A switch is one edit of the document's own cells, and the cursor does not move: the session still stands where
     //   it can read. A frame it can no longer read is pulled into range by that read.
     const int frame = timeline_session().display_frame();

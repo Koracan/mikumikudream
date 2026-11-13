@@ -19,6 +19,7 @@
 #include "core/progress.h"
 #include "core/__TO_REMOVE_operator_call.h"
 #include "operators/operator_call.h"
+#include "operators_next/derived_store.h"
 #include "report/digest.h"
 
 #include <cctype>
@@ -481,7 +482,9 @@ void AppSession::swap_the_project(std::unique_ptr<ProjectLayer> next) {
     //   所以"先建候选、建不起来就丢掉"一个字节都碰不到现在这一份。
     derived_.frames.clear();
     derived_.records.clear();
-    derived_.assembly = ViewportAssembly{};
+    //   装配那一份常驻的输出住在算子层的存储里，而它按模型的号索引 —— 那些号是一份工程自己的，所以换一份文档要
+    //   由换人这一处清掉它。
+    operators::the_derived_store().assembly.forget_the_batch();
     the_picture_ = AppPictureInHand{};
     //   先建后换：走到这里时新层已经建好。旧层留到新层与机器层那几格都落定之后才析构。
     std::unique_ptr<ProjectLayer> going = std::move(the_project_);

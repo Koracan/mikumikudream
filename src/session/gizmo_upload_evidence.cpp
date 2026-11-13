@@ -1,7 +1,7 @@
 #include "session/gizmo_session.h"
 
 #include "core/instance_transform.h"
-#include "session/viewport_scene.h"
+#include "operators_next/viewport_scene.h"
 
 namespace mmdm {
 namespace session {

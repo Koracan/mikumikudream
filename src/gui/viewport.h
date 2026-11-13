@@ -7,7 +7,7 @@
 #include "session/gizmo_session.h"
 #include "gpu_render/render_core.h"
 #include "gpu_render/viewport_rhi.h"
-#include "session/viewport_scene.h"
+#include "operators_next/viewport_scene.h"
 
 #include <functional>
 

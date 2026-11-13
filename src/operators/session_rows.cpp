@@ -8,6 +8,7 @@
 #include "operators/edit_actions.h"
 #include "operators/registry.h"
 #include "operators/the_readings.h"
+#include "operators_next/derived_store.h"
 #include "core/editor_camera.h"
 #include "session/app_session.h"
 #include "session/content_digest.h"
@@ -576,11 +577,14 @@ OperatorResult run_log(const ReadingContext &, const Params &) {
                        "session's own account); nothing was done");
 }
 
-//   顶点流缓冲那几格只有这一处说法：写了几次、新分配了几块、写进了别人还拿着的那一块的几次。
-std::string vertex_buffer_cells(const AppSession &session) {
-    return "vertex_buffer_writes=" + std::to_string(session.vertex_buffer_writes()) +
-           " vertex_buffer_allocations=" + std::to_string(session.vertex_buffer_allocations()) +
-           " vertex_buffer_writes_on_a_held_buffer=" + std::to_string(session.vertex_buffer_writes_on_a_held_buffer()) +
+//   顶点流缓冲那几格只有这一处说法：写了几次、新分配了几块、写进了别人还拿着的那一块的几次。装配那一份常驻的
+//   缓冲在算子层的存储里，所以这三格问的是那一处，不经会话。
+std::string vertex_buffer_cells() {
+    const session::ViewportAssembly &assembly = mmdm::operators::the_derived_store().assembly;
+    return "vertex_buffer_writes=" + std::to_string(assembly.vertex_buffer_writes()) +
+           " vertex_buffer_allocations=" + std::to_string(assembly.vertex_buffer_allocations()) +
+           " vertex_buffer_writes_on_a_held_buffer=" +
+           std::to_string(assembly.vertex_buffer_writes_on_a_held_buffer()) +
            " (the session never writes a buffer somebody else is holding: the pool only hands out a block"
            " nobody has, and the allocations are how many blocks it ever had to ask for)";
 }
@@ -698,7 +702,7 @@ struct SessionRows {
                 " (how many bone matrix rows this beat's versions were computed from: only the instances"
                 " whose pose moved are hashed again, the ones the batch already holds keep the version they"
                 " were written with)";
-            outcome.message += "; " + vertex_buffer_cells(session);
+            outcome.message += "; " + vertex_buffer_cells();
         }
         OperatorResult result =
             the_answer(session, "appearance", finish(std::move(outcome), the_state(session), read.verdict),

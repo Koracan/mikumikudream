@@ -14,8 +14,6 @@ namespace session {
 
 const char *derived_kind_name(DerivedKind kind) {
     switch (kind) {
-    case DerivedKind::assembly:
-        return "assembly";
     case DerivedKind::row_model_and_digests:
         return "row_model_and_digests";
     case DerivedKind::frames_and_records:
@@ -179,8 +177,6 @@ std::size_t bytes_of(const DerivedGraph &slot) {
 
 long long DerivedStore::held_of(DerivedKind kind) const {
     switch (kind) {
-    case DerivedKind::assembly:
-        return static_cast<long long>(assembly.resident_bytes());
     case DerivedKind::row_model_and_digests: {
         long long total = 0;
         if (row_model.holds) {
@@ -270,11 +266,6 @@ long long drop_one_parsed_graph(std::vector<DerivedStore::ParsedGraphSlot> &slot
 
 long long DerivedStore::evict_one(DerivedKind kind) const {
     switch (kind) {
-    case DerivedKind::assembly: {
-        const long long before = held_of(kind);
-        assembly = ViewportAssembly{};
-        return before - held_of(kind);
-    }
     case DerivedKind::row_model_and_digests: {
         const long long before = held_of(kind);
         row_model = RowModelSlot{};

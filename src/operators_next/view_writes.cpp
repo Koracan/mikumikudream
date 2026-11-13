@@ -147,7 +147,7 @@ AnswerWith<View> the_view_attachment_this_call_names(const Params &params, const
         return the_view_this_call_wrote(std::move(answer), view, message);
     }
     const FrameIndex frame = the_frame_this_session_stands_on(edit, view);
-    const session::SceneCamera scene = gizmo_detail::the_scene_camera_at(edit, view, frame);
+    const session::SceneCamera scene = the_scene_camera_at(edit, view, frame);
     View next = session::write_the_view_attachment(view, now);
     if (!now)
         next = session::write_the_framing_handed_back(next, editor_camera_from(scene.camera));
@@ -254,7 +254,7 @@ AnswerWith<View> the_camera_this_call_moves(const Params &params, const EditData
     const float the_dx = static_cast<float>(dx);
     const float the_dy = static_cast<float>(dy);
     if (view.attached()) {
-        const CameraParameters before = gizmo_detail::the_scene_camera_at(edit, view, frame).camera;
+        const CameraParameters before = the_scene_camera_at(edit, view, frame).camera;
         CameraParameters next = before;
         float world_per_pixel = 0.0f;
         switch (gesture) {
@@ -293,8 +293,8 @@ AnswerWith<View> the_camera_this_call_moves(const Params &params, const EditData
         return the_view_this_call_wrote(std::move(answer), session::write_the_candidate(view, candidate), message);
     }
     const bool was_active = view.editor_camera().active;
-    EditorCamera editor = was_active ? view.editor_camera()
-                                     : editor_camera_from(gizmo_detail::the_scene_camera_at(edit, view, frame).camera);
+    EditorCamera editor =
+        was_active ? view.editor_camera() : editor_camera_from(the_scene_camera_at(edit, view, frame).camera);
     EditorCameraStep step;
     switch (gesture) {
     case EditorCameraGesture::Orbit:
