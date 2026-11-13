@@ -519,7 +519,7 @@ class TheOperatorWritesOnlyWhatTheSpecsNameTest(unittest.TestCase):
 
 class TheDefaultSpecDirTest(unittest.TestCase):
     """射程：不给 --spec-dir 时算子读的目录就是 <exe dir>/fixtures/specs（与界面文案目录同一套「相对
-    可执行文件」的定位习惯）。两种现场都要说得出话：那个目录不在时退出 1、读数点名那条路径并说明它就是
+    可执行文件」的定位习惯）。两种现场都要说得出话：那个目录不在时退出 2（拒绝）、读数点名那条路径并说明它就是
     不给 --spec-dir 时的缺省、输出目录里一份文件都不留；它在时这一次读的就是它（读数里
     "[INFO] spec dir: <那条路径>"）且产物非空。那个目录在、但它里面有一份坏规格时，读数由规格解析器给
     （文件:行: 记录: 问题，由 test_232 的拼错字段那条判），不在本组。本组不判规格写出的字节。重新立的
@@ -547,7 +547,7 @@ class TheDefaultSpecDirTest(unittest.TestCase):
             print("[INFO] default spec dir present: %s -> rc=%d, %d file(s) written"
                   % (self.default, self.rc, len(written)))
             return
-        self.assertEqual(1, self.rc, "the default spec dir is absent and the run came back green:\n%s" % self.log)
+        self.assertEqual(2, self.rc, "the default spec dir is absent and the run came back green:\n%s" % self.log)
         self.assertEqual([], written,
                          "a run that could not find its spec dir still wrote files: " + ", ".join(written))
         print("[INFO] default spec dir absent: %s -> rc=%d, nothing written, the reading names it"

@@ -92,8 +92,11 @@ def link_problems(links, header=IMPLEMENTATION_HEADER, home=IMPLEMENTATION_HOME,
     for target in readers:
         if target == home:
             continue
+        #   一条边的两种走法都算数：直接写在链接行上，或者顺着别人的链接行下来。静态库没有链接步骤，
+        #   而 MSVC 的静态链接本来就是传递的，所以判的是「能不能到」而不是「写没写在那一行」。
         linked = [os.path.basename(item).lower() for item in links.libraries_linked_by(target)]
-        if library.lower() not in linked:
+        if library.lower() not in linked and library.lower() not in [
+                os.path.basename(item).lower() for item in links.library_closure(target)]:
             problems.append("%s compiles against %s and its link line is %s: hashing reaches the one implementation"
                             " by linking %s, so that edge belongs on that line"
                             % (target, header, links.libraries_linked_by(target) or "(empty)", library))
