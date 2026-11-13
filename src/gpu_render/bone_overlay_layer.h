@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/math.h"
-#include "session/bone_overlay.h"
+#include "session_next/bone_overlay.h"
 
 #include <QtCore/QSize>
 #include <rhi/qrhi.h>
@@ -38,8 +38,8 @@ class BoneOverlayLayer {
     bool prepared_for(QRhi *graphics, QRhiRenderTarget *target) const;
 
     //   这一拍：像素矩阵与相机矩阵先记下；输入变了才重建（注入时每拍重建）。更新都记进 batch。
-    void record_the_beat(QRhiResourceUpdateBatch *batch, const session::BoneOverlayFacts &facts, const QSize &pixels,
-                         float scale, const Mat4 &view_projection, const float *pixel_matrix);
+    void record_the_beat(QRhiResourceUpdateBatch *batch, const mmdm::values::BoneOverlayFacts &facts,
+                         const QSize &pixels, float scale, const Mat4 &view_projection, const float *pixel_matrix);
     void draw(QRhiCommandBuffer *cb);
 
     const BoneOverlayReading &reading() const { return reading_; }
@@ -80,9 +80,9 @@ class BoneOverlayLayer {
     };
 
     bool build_the_template(float scale);
-    void build_the_stream(const session::BoneOverlayFacts &facts, const QSize &pixels, float scale,
+    void build_the_stream(const mmdm::values::BoneOverlayFacts &facts, const QSize &pixels, float scale,
                           const Mat4 &view_projection, Stream *stream) const;
-    std::uint64_t the_identity_of(const session::BoneOverlayFacts &facts, const QSize &pixels, float scale,
+    std::uint64_t the_identity_of(const mmdm::values::BoneOverlayFacts &facts, const QSize &pixels, float scale,
                                   const Mat4 &view_projection) const;
     bool ensure_the_vertex_buffer(std::size_t floats);
     bool ensure_the_record_buffer(std::size_t records);

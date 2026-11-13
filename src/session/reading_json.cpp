@@ -2,7 +2,7 @@
 
 #include "io/json_writer.h"
 #include "session/app_session.h"
-#include "session/gizmo.h"
+#include "session_next/gizmo.h"
 
 #include <string>
 #include <utility>
@@ -66,7 +66,7 @@ std::string camera_json(const AppCameraFraming &camera) {
     return "{" + body + "}";
 }
 
-std::string candidate_json(const GizmoHitCandidate &candidate) {
+std::string candidate_json(const values::GizmoHitCandidate &candidate) {
     std::string body = field("handle", json::quote(candidate.name));
     body = joined(body, field("screen_a", "[" + json::number(candidate.screen_a.x) + "," +
                                               json::number(candidate.screen_a.y) + "]"));
@@ -77,13 +77,13 @@ std::string candidate_json(const GizmoHitCandidate &candidate) {
     return "{" + body + "}";
 }
 
-std::string family_json(const GizmoHandleGeometry &family) {
+std::string family_json(const values::GizmoHandleGeometry &family) {
     std::string candidates;
-    for (const GizmoHitCandidate &candidate : family.candidates)
+    for (const values::GizmoHitCandidate &candidate : family.candidates)
         candidates = joined(candidates, candidate_json(candidate));
     std::string body = field("ok", truth(family.ok));
     body = joined(body, field("error", json::quote(family.error)));
-    body = joined(body, field("mode", json::quote(gizmo_handle_mode_name(family.mode))));
+    body = joined(body, field("mode", json::quote(values::gizmo_handle_mode_name(family.mode))));
     body = joined(body, field("width", json::integer(family.width)));
     body = joined(body, field("height", json::integer(family.height)));
     body = joined(body, field("pivot_screen", "[" + json::number(family.pivot_screen.x) + "," +
@@ -112,8 +112,8 @@ std::string properties_json(const std::string &surface, const AppProperties &pro
 }
 
 std::string handles_json(const std::string &surface, const AppGizmoReading &answer) {
-    const GizmoHandleDrawing &handles = answer.handles;
-    const GizmoHandleFamilyReading &reading = handles.reading;
+    const values::GizmoHandleDrawing &handles = answer.handles;
+    const values::GizmoHandleFamilyReading &reading = handles.reading;
     const AppViewCamera &view = answer.view;
     const AppCameraGizmo &camera = answer.camera;
     std::string body = field("surface", json::quote(surface));

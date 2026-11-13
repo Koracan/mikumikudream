@@ -5,7 +5,7 @@
 #include "io/json_writer.h"
 #include "operators/operator_call.h"
 #include "session/app_session.h"
-#include "session/gizmo.h"
+#include "session_next/gizmo.h"
 #include "session/reading_json.h"
 #include "operators/the_readings.h"
 
@@ -61,7 +61,7 @@ OperatorResult run_export_progress(const ReadingContext &ticket, const Params &,
 OperatorResult run_handles(WritingContext &ticket, const Params &, const std::string &surface) {
     AppSession &session = ticket.session;
     const AppGizmoReading reading = the_handles(session, ticket.read.viewport);
-    const GizmoHandleDrawing &drawing = reading.handles;
+    const values::GizmoHandleDrawing &drawing = reading.handles;
     OperatorResult result;
     result.ok = true;
     result.answer = OperatorAnswer::of_handles(std::make_shared<const AppGizmoReading>(reading),

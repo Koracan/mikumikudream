@@ -12,10 +12,10 @@
 #include "operators_next/registry.h"
 #include "operators_next/row_model.h"
 #include "operators_next/values.h"
-#include "session/gizmo.h"
+#include "session_next/gizmo.h"
 #include "session_next/gizmo_gesture.h"
-#include "session/row_model.h"
-#include "session/scene_camera.h"
+#include "session_next/row_model.h"
+#include "operators_next/scene_camera.h"
 #include "io/text_spelling.h"
 #include "session_next/view.h"
 #include "session_next/view_write.h"
@@ -32,7 +32,7 @@ namespace {
 using session::AppPanel;
 using session::AppViewFlags;
 using session::GizmoGesture;
-using session::SelectMode;
+using values::SelectMode;
 using session::Selection;
 using session::View;
 
@@ -110,7 +110,7 @@ std::string the_bone_selected_message(const EditData &edit, const View &written,
     return "selected bone #" + std::to_string(bone) + " " + io::quote(the_main_bone_name(written, asset)) + " of " +
            the_model_cell(edit, asset, model) +
            (reference.empty() ? std::string() : (", reference " + io::quote(reference))) + " with mode " +
-           session::select_mode_name(mode) + ": the selection holds " + std::to_string(selected.size()) +
+           values::select_mode_name(mode) + ": the selection holds " + std::to_string(selected.size()) +
            (selected.size() == 1 ? " bone" : " bones") +
            " and its main one (the one the handle is drawn over and the properties panel shows) is the last one"
            " clicked; the cursor, the candidate pose and the playback are the ones this session already had";
@@ -147,7 +147,7 @@ AnswerWith<View> the_view_attachment_this_call_names(const Params &params, const
         return the_view_this_call_wrote(std::move(answer), view, message);
     }
     const FrameIndex frame = the_frame_this_session_stands_on(edit, view);
-    const session::SceneCamera scene = the_scene_camera_at(edit, view, frame);
+    const values::SceneCamera scene = the_scene_camera_at(edit, view, frame);
     View next = session::write_the_view_attachment(view, now);
     if (!now)
         next = session::write_the_framing_handed_back(next, editor_camera_from(scene.camera));
@@ -257,16 +257,16 @@ AnswerWith<View> the_camera_this_call_moves(const Params &params, const EditData
         float world_per_pixel = 0.0f;
         switch (gesture) {
         case EditorCameraGesture::Orbit:
-            next = session::scene_camera_orbit(before, the_dx, the_dy);
+            next = values::scene_camera_orbit(before, the_dx, the_dy);
             break;
         case EditorCameraGesture::Pan: {
-            const session::SceneCameraPan panned = session::scene_camera_pan(before, the_dx, the_dy, height);
+            const values::SceneCameraPan panned = values::scene_camera_pan(before, the_dx, the_dy, height);
             next = panned.camera;
             world_per_pixel = panned.world_per_pixel;
             break;
         }
         case EditorCameraGesture::Zoom:
-            next = session::scene_camera_zoom(before, steps);
+            next = values::scene_camera_zoom(before, steps);
             break;
         }
         GestureOverride candidate = view.candidate();
@@ -401,30 +401,30 @@ AnswerWith<View> the_bone_this_call_names(const Params &params, const EditData &
 AnswerWith<View> the_key_this_call_names(const Params &params, const EditData &edit, const View &view,
                                          const session::EditStack &) {
     AnswerWith<View> answer;
-    session::RowIdentity identity;
+    values::RowIdentity identity;
     const std::string text = param_text(params, "row");
-    if (!session::parse_row_identity(text, &identity))
+    if (!values::parse_row_identity(text, &identity))
         return keep_the_view(std::move(answer), view,
                              "select_key: refusing: '" + text + "' is not a row identity (" +
-                                 session::row_identity_syntax_text() + "); nothing was done");
+                                 values::row_identity_syntax_text() + "); nothing was done");
     int frame = 0;
     if (const std::string bad = param_integer(params, "select_key", "frame", &frame); !bad.empty())
         return keep_the_view(std::move(answer), view, bad);
     const std::string asked = identity.text();
-    const session::RowModel &rows = the_rows_of(edit);
-    const session::Row *found = session::find_row(rows, identity);
+    const values::RowModel &rows = the_rows_of(edit);
+    const values::Row *found = values::find_row(rows, identity);
     if (found == nullptr)
         return keep_the_view(std::move(answer), view,
                              "select_key: refusing: there is no row '" + asked +
                                  "' in this session's row model;"
                                  " nothing was done");
-    if (identity.kind == session::RowKind::Model || identity.kind == session::RowKind::Group)
+    if (identity.kind == values::RowKind::Model || identity.kind == values::RowKind::Group)
         return keep_the_view(std::move(answer), view,
                              "select_key: refusing: the row '" + asked +
                                  "' is an aggregate row (the model row and the display-frame groups stand for every"
                                  " key below them), so a diamond on it means 'this frame has keys', not 'this key':"
                                  " the cursor moves there and no key is selected; nothing was done");
-    if (!session::row_holds_a_key(*found, frame))
+    if (!values::row_holds_a_key(*found, frame))
         return keep_the_view(std::move(answer), view,
                              "select_key: refusing: the row '" + asked + "' has no key at frame " +
                                  std::to_string(frame) + " (its keys are on " +
@@ -468,21 +468,21 @@ AnswerWith<View> the_model_the_selection_stands_on(const Params &, const EditDat
 AnswerWith<View> the_row_this_call_names(const Params &params, const EditData &edit, const View &view,
                                          const session::EditStack &) {
     AnswerWith<View> answer;
-    session::RowIdentity identity;
+    values::RowIdentity identity;
     const std::string text = param_text(params, "row");
-    if (!session::parse_row_identity(text, &identity))
+    if (!values::parse_row_identity(text, &identity))
         return keep_the_view(std::move(answer), view,
                              "select_row: refusing: --row '" + text + "' is not a row identity (" +
-                                 session::row_identity_syntax_text() + "); nothing was done");
+                                 values::row_identity_syntax_text() + "); nothing was done");
     SelectMode mode = SelectMode::Replace;
     const std::string mode_text = param_text(params, "mode");
-    if (!mode_text.empty() && !session::parse_select_mode(mode_text, &mode))
+    if (!mode_text.empty() && !values::parse_select_mode(mode_text, &mode))
         return keep_the_view(std::move(answer), view,
-                             "select_row: refusing: --mode must be one of " + session::select_mode_list() + " (got '" +
+                             "select_row: refusing: --mode must be one of " + values::select_mode_list() + " (got '" +
                                  mode_text + "'); nothing was done");
     const std::string asked = identity.text();
-    const session::RowModel &rows = the_rows_of(edit);
-    const session::Row *found = session::find_row(rows, identity);
+    const values::RowModel &rows = the_rows_of(edit);
+    const values::Row *found = values::find_row(rows, identity);
     if (found == nullptr)
         return keep_the_view(std::move(answer), view,
                              "select_row: refusing: there is no row '" + asked +
@@ -491,10 +491,10 @@ AnswerWith<View> the_row_this_call_names(const Params &params, const EditData &e
                                  " group, one ungrouped group, the morph categories, one row per ik bone, plus the"
                                  " bones and morphs under those groups); nothing was done");
     bind_the_assets(edit);
-    const session::RowKind kind = found->identity.kind;
+    const values::RowKind kind = found->identity.kind;
     const session::CurrentModel standing = the_current_model(edit, view);
-    const bool a_model_object = kind == session::RowKind::Bone || kind == session::RowKind::Ik ||
-                                kind == session::RowKind::Morph || kind == session::RowKind::Controller;
+    const bool a_model_object = kind == values::RowKind::Bone || kind == values::RowKind::Ik ||
+                                kind == values::RowKind::Morph || kind == values::RowKind::Controller;
     const int row_model = found->identity.model;
     if (a_model_object && standing.present && row_model != static_cast<int>(standing.index) &&
         mode != SelectMode::Replace)
@@ -505,7 +505,7 @@ AnswerWith<View> the_row_this_call_names(const Params &params, const EditData &e
                                  ": Ctrl (add) and Shift (extend) across models are refused because the selection is"
                                  " one model's; neither the selection nor the current model moved; nothing was done");
     switch (kind) {
-    case session::RowKind::Model: {
+    case values::RowKind::Model: {
         if (row_model < 0 || static_cast<std::size_t>(row_model) >= edit.models())
             return keep_the_view(std::move(answer), view,
                                  "select_row: refusing: this scene holds no model at position " +
@@ -516,13 +516,13 @@ AnswerWith<View> the_row_this_call_names(const Params &params, const EditData &e
         return the_view_this_call_wrote(std::move(answer), written,
                                         the_model_selected_message(edit, written, model, the_asset_of(edit, model)));
     }
-    case session::RowKind::Group:
+    case values::RowKind::Group:
         return keep_the_view(std::move(answer), view,
                              "select_row: the row '" + asked +
                                  "' is a group: a group row only expands or collapses in the structure view and the"
                                  " selection is unchanged; nothing was done");
-    case session::RowKind::Bone:
-    case session::RowKind::Ik: {
+    case values::RowKind::Bone:
+    case values::RowKind::Ik: {
         const std::size_t model = static_cast<std::size_t>(row_model);
         Selection next = the_selection_on_the_row_model(edit, view.selection(), row_model);
         next = session::the_selection_after_a_bone_click(next, static_cast<BoneIndex>(found->identity.index), mode);
@@ -531,13 +531,13 @@ AnswerWith<View> the_row_this_call_names(const Params &params, const EditData &e
             std::move(answer), written,
             the_bone_selected_message(edit, written, the_asset_of(edit, model), model, found->identity.index, mode));
     }
-    case session::RowKind::Morph: {
+    case values::RowKind::Morph: {
         Selection next = the_selection_on_the_row_model(edit, view.selection(), row_model);
         next = session::the_selection_after_a_morph_click(next, found->name, mode);
         const View written = session::write_the_selection(view, next);
         const std::string message =
             "select_row: the row '" + asked + "' is the morph '" + found->name + "' (mode " +
-            session::select_mode_name(mode) + "): the selection holds " +
+            values::select_mode_name(mode) + "): the selection holds " +
             std::to_string(written.selection().morphs.size()) +
             " morph(s), and its main one (the one the properties panel shows the weight of) is '" +
             written.selection().main_morph() +
@@ -545,7 +545,7 @@ AnswerWith<View> the_row_this_call_names(const Params &params, const EditData &e
             " this frame is the number that panel shows; nothing was written to the edit data";
         return the_view_this_call_wrote(std::move(answer), written, message);
     }
-    case session::RowKind::Controller: {
+    case values::RowKind::Controller: {
         Selection next = the_selection_on_the_row_model(edit, view.selection(), row_model);
         next = session::the_selection_after_a_controller_click(next, found->name, mode);
         const View written = session::write_the_selection(view, next);
@@ -555,11 +555,11 @@ AnswerWith<View> the_row_this_call_names(const Params &params, const EditData &e
             " picture shows where that controller puts the chain; nothing was written to the edit data";
         return the_view_this_call_wrote(std::move(answer), written, message);
     }
-    case session::RowKind::Camera: {
+    case values::RowKind::Camera: {
         const View written =
             session::write_the_selection(view, session::the_selection_after_a_camera_click(view.selection(), mode));
         const std::string message =
-            "select_row: the row '" + asked + "' is the scene camera (mode " + session::select_mode_name(mode) +
+            "select_row: the row '" + asked + "' is the scene camera (mode " + values::select_mode_name(mode) +
             "): the selection is the camera (selected_camera=" +
             (written.selection().on_the_scene_camera ? "true" : "false") +
             ", selected_bone=" + std::to_string(written.selection().main_bone()) + ", selected_bones=[" +
@@ -854,7 +854,7 @@ void register_the_view_writes() {
             "how this click changes the selection: replace clears the set and selects this one, add puts it"
             " into the set (the last one clicked becomes the main selection), remove takes it out. The default"
             " is replace",
-            session::select_mode_list(), ParamType::Text, false}};
+            values::select_mode_list(), ParamType::Text, false}};
     add_operator(row);
 
     Operator panel = a_view_write("switch_panel", OperatorVisibility::Visible, the_panel_this_call_puts_in_place);

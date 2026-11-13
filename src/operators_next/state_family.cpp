@@ -11,8 +11,8 @@
 #include "operators_next/reading_text.h"
 #include "operators_next/values.h"
 #include "report/digest.h"
-#include "session/frame_cells.h"
-#include "session/phase_ledger.h"
+#include "operators_next/frame_cells.h"
+#include "session_next/phase_ledger.h"
 #include "session_next/session_state.h"
 
 #include <cstdint>
@@ -39,15 +39,15 @@ StateStamp the_state_stamp(const EditData &edit, const session::View &view, cons
 
 //   The state: every cell is read off the value, the view, the history or the store, and the snapshot answers a later
 //   question only while all of them stand where they stood.
-session::AppState the_state_this_value_carries(const EditData &edit, const session::View &view,
-                                               const session::EditStack &history) {
+values::AppState the_state_this_value_carries(const EditData &edit, const session::View &view,
+                                              const session::EditStack &history) {
     DerivedStore &derived = the_derived_store();
     const StateStamp now = the_state_stamp(edit, view, history);
     if (!derived.the_state_still_answers(now)) {
         bind_the_assets(edit);
-        session::AppState state;
+        values::AppState state;
         {
-            session::PhaseTimer timer(session::Phase::State);
+            values::PhaseTimer timer(values::Phase::State);
             const session::CurrentModel standing = the_current_model(edit, view);
             const ModelAsset *asset = standing.present ? the_asset_of(edit, standing.index) : nullptr;
 
@@ -106,11 +106,11 @@ session::AppState the_state_this_value_carries(const EditData &edit, const sessi
         }
         derived.hold_the_state(now, std::move(state));
     }
-    session::AppState state = derived.the_held_state();
+    values::AppState state = derived.the_held_state();
     //   The two cells of the frame this session stands on belong to the frame notebook and not to this value: they are
     //   read here on every call, so the snapshot answers only what the three values decide.
     if (state.frame >= 0) {
-        if (const session::TimelineFrameState *record =
+        if (const values::TimelineFrameState *record =
                 derived.the_frame_recorded_at(static_cast<FrameIndex>(state.frame), edit.identity())) {
             state.physics_advanced = record->physics_advanced;
             state.pose_sha256 = record->pose_sha256;
@@ -127,7 +127,7 @@ EvidenceReading the_evidence_of(const EditData &edit, std::size_t model) {
     reading.model_identity = the_model_identity_cell(edit, model);
     const ModelAsset *asset = the_asset_of(edit, model);
     reading.bones = asset != nullptr ? asset->skeleton.bones.size() : 0;
-    const session::EditProductEvidence *held = derived.the_product_evidence_for(model, key);
+    const EditProductEvidence *held = derived.the_product_evidence_for(model, key);
     if (held != nullptr) {
         reading.product_ok = held->ok;
         reading.product_bytes = held->bytes;
@@ -138,8 +138,8 @@ EvidenceReading the_evidence_of(const EditData &edit, std::size_t model) {
         reading.problem = held->problem;
         return reading;
     }
-    session::PhaseTimer timer(session::Phase::MotionEncode);
-    session::EditProductEvidence product;
+    values::PhaseTimer timer(values::Phase::MotionEncode);
+    EditProductEvidence product;
     const MotionValue *motion = edit.motion_of(model);
     if (motion == nullptr || asset == nullptr) {
         product.problem = "this session holds " + std::to_string(edit.models()) +
@@ -182,7 +182,7 @@ AppearanceReading the_appearance_version(const EditData &edit, const session::Vi
     reading.frame = displayed >= 0 ? displayed : static_cast<int>(edit.start_frame());
     reading.edit_identity = edit.identity().hex();
     reading.view_key = view.picture_key().hex();
-    if (const session::TimelineFrameState *record =
+    if (const values::TimelineFrameState *record =
             derived.the_frame_recorded_at(static_cast<FrameIndex>(reading.frame), edit.identity())) {
         reading.pose_sha256 = record->pose_sha256;
         reading.physics_advanced = record->physics_advanced;
@@ -211,15 +211,15 @@ Answer state_of_the_session(const Params &, const EditData &edit, const session:
 }
 
 Answer the_phase_ledger(const Params &, const EditData &, const session::View &, const session::EditStack &) {
-    const session::PhaseTotals totals = session::phase_totals();
+    const values::PhaseTotals totals = values::phase_totals();
     long long calls = 0;
-    for (int phase = 0; phase < session::kPhaseCount; phase++)
+    for (int phase = 0; phase < values::kPhaseCount; phase++)
         calls += totals.phase[phase].calls;
     Answer answer;
     answer.reading.shape = AnswerShape::Text;
-    answer.reading.text = session::phase_totals_json();
+    answer.reading.text = values::phase_totals_json();
     answer.log.assign(
-        1, log_line(LogLevel::Ok, std::string("phases: ") + std::to_string(session::kPhaseCount) + " phase(s), " +
+        1, log_line(LogLevel::Ok, std::string("phases: ") + std::to_string(values::kPhaseCount) + " phase(s), " +
                                       std::to_string(calls) +
                                       " call(s) so far, each with a call count and a total in milliseconds; this is"
                                       " a reading: it wrote nothing"));

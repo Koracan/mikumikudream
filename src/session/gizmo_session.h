@@ -2,7 +2,7 @@
 
 #include "session/edit_seam.h"
 #include "session_next/view_write.h"
-#include "session/gizmo.h"
+#include "session_next/gizmo.h"
 #include "session_next/gizmo_gesture.h"
 #include "session_next/selection.h"
 #include "session/scene_camera.h"
@@ -46,18 +46,18 @@ struct GizmoOp {
     int bone = -1;
     //   select 点名的那一个模型（-1 = 选择现在那一格，也就是当前模型）。
     int model = -1;
-    GizmoHandleMode mode = GizmoHandleMode::Translate;
-    GizmoHandle handle = GizmoHandle::TranslateX;
-    GizmoSpace space = GizmoSpace::World;
-    GizmoConstraint constraint = GizmoConstraint::Axis;
+    values::GizmoHandleMode mode = values::GizmoHandleMode::Translate;
+    values::GizmoHandle handle = values::GizmoHandle::TranslateX;
+    values::GizmoSpace space = values::GizmoSpace::World;
+    values::GizmoConstraint constraint = values::GizmoConstraint::Axis;
     float snap = 0.0f;
     float x0 = 0.0f, y0 = 0.0f;
     float x1 = 0.0f, y1 = 0.0f;
     std::string edit_bone;
     int edit_frame = 0;
-    GizmoTransform edit_transform;
+    values::GizmoTransform edit_transform;
     //   拾取怎么改集合：一次普通点击替换，Ctrl + 左键加选。
-    SelectMode select_mode = SelectMode::Replace;
+    values::SelectMode select_mode = values::SelectMode::Replace;
 };
 
 struct GizmoUploadEvidence {
@@ -93,7 +93,7 @@ struct GizmoOpResult {
     Vec3 pivot;
     Quat basis;
     Vec3 view_forward;
-    GizmoTransform start_transform;
+    values::GizmoTransform start_transform;
     float snap = 0.0f;
     Vec3 axis_vector;
     bool ok = false;
@@ -114,7 +114,7 @@ struct GizmoOpResult {
     std::size_t hits = 0;
     std::vector<PickCandidate> pick_detail;
     std::string handle, space, constraint;
-    GizmoTransform transform;
+    values::GizmoTransform transform;
     std::string transform_sha256;
     //   这一次手势动的那一组骨：每根骨一份键空间的数（平移还是旋转由 axis_name 那一格说）。
     std::size_t moved_bones = 0;
@@ -149,9 +149,9 @@ struct GizmoOpResult {
     std::string bone_world_before;
     std::string bone_world_after;
     bool pose_changed = false;
-    GizmoHandleHit handle_hit;
+    values::GizmoHandleHit handle_hit;
     bool edit_transform_given = false;
-    GizmoTransform edit_transform;
+    values::GizmoTransform edit_transform;
     bool edit_has_translation = false;
     bool edit_has_rotation = false;
     //   面板那一格写下的旋转折到骨自己写下的那一根固定轴上：留下的 twist、丢掉的 swing，与那一根轴。
@@ -300,7 +300,7 @@ class GizmoSession {
     bool the_overlay_is_on() const { return timeline().view().overlay(); }
 
     //   一次指针调用读写的都是视图里那一格手势：按在哪、拖到哪、抓的是哪一根，写在那一格上。
-    GizmoOpResult press(float px, float py, ViewportSite site, SelectMode mode = SelectMode::Replace);
+    GizmoOpResult press(float px, float py, ViewportSite site, values::SelectMode mode = values::SelectMode::Replace);
     GizmoOpResult move(float px, float py, ViewportSite site);
     GizmoOpResult release(ViewportSite site);
 
@@ -315,13 +315,14 @@ class GizmoSession {
     }
     bool dragging() const { return the_gesture().dragging; }
 
-    GizmoHandleHit hit_test(float px, float py, GizmoHandleMode mode, ViewportSite site, std::string *error);
+    values::GizmoHandleHit hit_test(float px, float py, values::GizmoHandleMode mode, ViewportSite site,
+                                    std::string *error);
 
     //   画出来的那一份：每一族一份几何，加上"画了几族 / 选择里能做到它各几根"那一格读数。
     //   画与读数是同一处决定：选择里至少一根骨能做到这一族它才画，一根都不能就不画。
-    GizmoHandleDrawing drawn_handles(ViewportSite site);
+    values::GizmoHandleDrawing drawn_handles(ViewportSite site);
 
-    void set_grab_spec(const GizmoDragSpec &spec, GizmoHandleMode mode) {
+    void set_grab_spec(const GizmoDragSpec &spec, values::GizmoHandleMode mode) {
         the_gesture_moves([&](GizmoGesture &gesture) {
             gesture.grab_spec = spec;
             gesture.grab_mode = mode;
@@ -332,14 +333,16 @@ class GizmoSession {
         the_gesture_moves([](GizmoGesture &gesture) { gesture.grab_armed = false; });
     }
     bool grab_armed() const { return the_gesture().grab_armed; }
-    GizmoHandleMode grab_mode() const { return the_gesture().grab_mode; }
+    values::GizmoHandleMode grab_mode() const { return the_gesture().grab_mode; }
     const GizmoDragSpec &grab_spec() const { return the_gesture().grab_spec; }
     GizmoOpResult press_grab(float px, float py, ViewportSite site);
 
     //   窗口里的一次点击：手柄优先（命中就拖），手柄之外才是拾取骨头。
-    GizmoOpResult press_pointer(float px, float py, ViewportSite site, SelectMode mode = SelectMode::Replace);
+    GizmoOpResult press_pointer(float px, float py, ViewportSite site,
+                                values::SelectMode mode = values::SelectMode::Replace);
     //   键盘那条模态拖拽（G / R）：不需要手柄，从指针当前那一像素起拖。
-    GizmoOpResult begin_modal(GizmoHandleMode mode, const GizmoDragSpec &spec, float px, float py, ViewportSite site);
+    GizmoOpResult begin_modal(values::GizmoHandleMode mode, const GizmoDragSpec &spec, float px, float py,
+                              ViewportSite site);
     //   取消这次拖拽：什么都不写，姿态停在拖拽之前。
     GizmoOpResult cancel_drag();
     //   手上有没有候选姿态：两条拖拽路上 Esc 都要能丢掉它，视口那条按键路与按键那条路读的是这一格。
@@ -353,15 +356,15 @@ class GizmoSession {
     //   当前模型换到另一份（追加之后、撤销把它拿掉之后）：骨属于另一份，所以选择清空。
     void stand_on_the_model(std::size_t model);
     //   结构视图里点一行控制器（或者脚本点名一个名字）：选中的是它自己，骨那一组不再兼任。
-    void select_controller(const std::string &name, SelectMode mode);
+    void select_controller(const std::string &name, values::SelectMode mode);
     //   结构视图里点一行形态：选中的是这一组形态（名字即身份），骨与控制器那一格不再兼任。
-    void select_morph(const std::string &name, SelectMode mode);
+    void select_morph(const std::string &name, values::SelectMode mode);
     //   结构视图里点镜头那一行：选中的是场景相机自己（骨、控制器与形态都不再兼任）。
-    void select_camera(SelectMode mode);
+    void select_camera(values::SelectMode mode);
     //   回车写的目标是不是场景相机：它自己站在选择里、没有别的在兼任、也没有点名一根骨。
     bool the_camera_is_the_write_target(const std::string &named_bone) const;
     std::string selected_bone_name() const;
-    const GizmoTransform &transform() const { return the_gesture().transform; }
+    const values::GizmoTransform &transform() const { return the_gesture().transform; }
     //   当前模型就是选择里那一格：它的下标只从这里读，越界由读者点名拒绝，不读成 0。
     std::size_t model_index() const { return timeline().index_of_the_model(selection().model_identity); }
     const Selection &selection() const { return timeline().view().selection(); }
@@ -374,10 +377,10 @@ class GizmoSession {
     void forget_the_gesture();
 
   private:
-    bool hit_request(GizmoHandleMode mode, GizmoHitRequest *out, std::string *error);
+    bool hit_request(values::GizmoHandleMode mode, values::GizmoHitRequest *out, std::string *error);
     //   画出来的手柄读的也是这一份：与 hit_test() 同一个请求、同一个枚举函数，所以画与点不可能漂。
-    GizmoHandleGeometry handle_geometry(GizmoHandleMode mode, std::string *error);
-    GizmoHandleFamilyReading the_families_to_draw() const;
+    values::GizmoHandleGeometry handle_geometry(values::GizmoHandleMode mode, std::string *error);
+    values::GizmoHandleFamilyReading the_families_to_draw() const;
     GizmoOpResult run_op_inner(const GizmoOp &op, int index);
     GizmoOpResult run_undo_op(const GizmoOp &op, int index);
     void fill_stack_fields(GizmoOpResult &result) const;
@@ -397,7 +400,7 @@ class GizmoSession {
     //   落在控制器上的那一条拖拽：支点是控制器这一帧的世界位置，动的是它自己的值。
     bool begin_controller_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOpResult *result);
     //   控制器那一条拖拽的那一拍：世界增量落到它自己的值上，并把候选交给求值之后那一半。
-    bool the_controller_drag_moved(const GizmoDragOutcome &outcome, GizmoOpResult &result);
+    bool the_controller_drag_moved(const values::GizmoDragOutcome &outcome, GizmoOpResult &result);
     bool hold_the_controller_candidate();
     //   控制器这一帧的世界位置（与拾取、叠加层读的是同一处：eval/ik_apply.h 的 controller_world_position）。
     bool controller_position(const std::string &name, Vec3 *out) const;
@@ -407,7 +410,7 @@ class GizmoSession {
     GizmoOpResult key_the_camera(const GizmoOp &op);
     //   抓相机那一条拖拽：支点是它的注视点，g 写注视点、r 写角度（眼绕自己的注视点转），距离与视场角不动。
     bool begin_camera_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOpResult *result);
-    bool the_camera_drag_moved(const GizmoDragOutcome &outcome, GizmoOpResult &result);
+    bool the_camera_drag_moved(const values::GizmoDragOutcome &outcome, GizmoOpResult &result);
     //   这一帧的取景：键与候选只有这一处答案（TimelineSession::scene_camera_only）。
     CameraParameters the_framing_now() const;
     void fill_ik_fields(GizmoOpResult &result) const;
@@ -418,7 +421,7 @@ class GizmoSession {
     //   这一显示帧的候选姿态：拖动改的是求值读什么（覆盖），不是编辑数据。
     bool hold_the_candidate_pose(GizmoOpResult &result);
     //   这根骨在这一次拖拽里那一份键空间的数（同一个世界增量各按自己的父骨换算）。
-    GizmoKeySpace key_space_of(const GizmoDragOutcome &outcome, const GizmoDragBone &bone) const;
+    values::GizmoKeySpace key_space_of(const values::GizmoDragOutcome &outcome, const GizmoDragBone &bone) const;
     //   物理驱动的骨：这一帧的写回是物理做的，键写下去在物理下不会复现。
     bool the_pose_is_physics_driven(int bone) const;
     void refuse_the_write(GizmoOpResult &result, const std::string &why);

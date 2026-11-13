@@ -1,6 +1,6 @@
 #pragma once
 
-#include "session/gizmo.h"
+#include "session_next/gizmo.h"
 #include "session_next/view.h"
 
 #include <string>
@@ -35,10 +35,11 @@ View write_the_framing_handed_back(const View &old, const EditorCamera &camera);
 
 //   The selection after one click, as a function of the selection before it: a click names a bone, a controller, a
 //   morph or the scene camera, and the mode says whether it replaces the set, joins it or leaves it.
-Selection the_selection_after_a_bone_click(const Selection &old, BoneIndex bone, SelectMode mode);
-Selection the_selection_after_a_controller_click(const Selection &old, const std::string &name, SelectMode mode);
-Selection the_selection_after_a_morph_click(const Selection &old, const std::string &name, SelectMode mode);
-Selection the_selection_after_a_camera_click(const Selection &old, SelectMode mode);
+Selection the_selection_after_a_bone_click(const Selection &old, BoneIndex bone, values::SelectMode mode);
+Selection the_selection_after_a_controller_click(const Selection &old, const std::string &name,
+                                                 values::SelectMode mode);
+Selection the_selection_after_a_morph_click(const Selection &old, const std::string &name, values::SelectMode mode);
+Selection the_selection_after_a_camera_click(const Selection &old, values::SelectMode mode);
 //   The selection cleared, on the model it already stood on: the reorder door lands here.
 Selection the_selection_cleared(const Selection &old);
 //   A click on nothing: the bones, the controller and the scene camera go; the morphs and the model stay.

@@ -113,7 +113,7 @@ void probe_the_account(Probe &probe) {
                 "the checkpoint of one morph key carries the one delta that key wrote");
 
     Params the_selection;
-    the_selection["row"] = mmdm::session::RowIdentity{mmdm::session::RowKind::Morph, 0, std::string(), 0}.text();
+    the_selection["row"] = mmdm::values::RowIdentity{mmdm::values::RowKind::Morph, 0, std::string(), 0}.text();
     the_selection["frame"] = "20";
     probe.ask_with(host, "select_key", the_selection);
     const mmdm::MotionValue *before_the_delete = host.the_session().edit().motion_of(0);

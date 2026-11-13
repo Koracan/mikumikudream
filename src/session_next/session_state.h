@@ -226,7 +226,7 @@ struct SessionIkGraph {
 };
 
 // 一条 model_usage 读数的那两格：逐模型的重建 / 绑定那几行（产品自己的 JSON）与它旁边印的那一句（合计在那一句里）。
-// 两者都由 session/model_usage_cells.h 生成，这里只是把它们交给答案，不另存第二份。
+// 两者都由 operators_next/model_usage_cells.h 生成，这里只是把它们交给答案，不另存第二份。
 struct SessionModelUsage {
     std::string rows;
     std::string columns;

@@ -163,7 +163,7 @@ class MainWindow : public QMainWindow, public host::HostView, private operators:
     void apply_the_panels();
     std::vector<std::string> the_marked_rows() const;
     std::string the_main_mark() const;
-    std::vector<TimelineRow> the_timeline_rows(const session::RowModel &rows) const;
+    std::vector<TimelineRow> the_timeline_rows(const values::RowModel &rows) const;
     void refresh_the_properties();
     void refresh_the_menus();
     bool the_focus_is_a_text_input() const;

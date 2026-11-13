@@ -10,9 +10,9 @@
 #include "operators_next/gizmo_machine_detail.h"
 #include "operators_next/values.h"
 #include "operators_next/world.h"
-#include "session/gizmo.h"
+#include "session_next/gizmo.h"
 #include "session_next/gizmo_gesture.h"
-#include "session/model_assets.h"
+#include "session_next/model_assets.h"
 #include "session_next/selection.h"
 #include "session_next/view_write.h"
 
@@ -29,13 +29,13 @@ namespace {
 using session::GizmoBoneKey;
 using session::GizmoDragBone;
 using session::GizmoDragController;
-using session::GizmoDragOutcome;
-using session::GizmoDragRequest;
+using values::GizmoDragOutcome;
+using values::GizmoDragRequest;
 using session::GizmoDragSpec;
 using session::GizmoGesture;
-using session::GizmoHandleMode;
-using session::GizmoKeySpace;
-using session::GizmoTransform;
+using values::GizmoHandleMode;
+using values::GizmoKeySpace;
+using values::GizmoTransform;
 using session::Ray;
 using session::Selection;
 using session::View;
@@ -143,7 +143,7 @@ bool the_gesture_may_begin(const View &view, GestureStep &result) {
 }
 
 CameraParameters the_framing_now(const EditData &edit, FrameIndex frame) {
-    return session::scene_camera_at(edit.camera_keys(), edit.camera_source(), frame).camera;
+    return values::scene_camera_at(edit.camera_keys(), edit.camera_source(), frame).camera;
 }
 
 bool controller_position_at(const EditData &edit, const View &view, FrameIndex frame, const std::string &name,
@@ -159,7 +159,7 @@ bool controller_position_at(const EditData &edit, const View &view, FrameIndex f
 
 //   One drag bone's key-space numbers: the world delta each bone reads through its own parent's rotation.
 GizmoKeySpace the_key_space_of(const GizmoDragOutcome &outcome, const GizmoDragBone &bone) {
-    return session::gizmo_key_space(bone.key_space, outcome, bone.parent_world);
+    return values::gizmo_key_space(bone.key_space, outcome, bone.parent_world);
 }
 
 void say_the_step(GestureStep &result, const GizmoGesture &gesture) {
@@ -214,7 +214,7 @@ bool begin_camera_drag(const EditData &edit, const View &view, GizmoGesture &ges
     gesture.dragging = true;
     result.moved_camera = true;
     result.moved_bones = 0;
-    result.axis_name = session::gizmo_handle_name(spec.handle);
+    result.axis_name = values::gizmo_handle_name(spec.handle);
     result.amount = 0.0f;
     result.snapped = false;
     return true;
@@ -222,7 +222,7 @@ bool begin_camera_drag(const EditData &edit, const View &view, GizmoGesture &ges
 
 bool hold_the_controller_candidate(const EditData &edit, const View &view, GizmoGesture &gesture, View &next,
                                    GestureStep &result) {
-    const bool rotates = session::gizmo_handle_is_rotate(gesture.drag_spec.handle);
+    const bool rotates = values::gizmo_handle_is_rotate(gesture.drag_spec.handle);
     GestureOverride candidate =
         GestureOverride{}.placed_on(static_cast<FrameIndex>(gesture.frame), view.selection().model_identity);
     GestureOverrideController entry;
@@ -305,12 +305,12 @@ bool begin_controller_drag(const EditData &edit, const View &view, GizmoGesture 
     gesture.drag_request.start_ray = ray;
     gesture.drag_request.view_forward =
         camera_forward(the_camera_the_viewport_looks_through(edit, view, frame).camera, gesture.site.aspect());
-    if (spec.space == session::GizmoSpace::Local)
+    if (spec.space == values::GizmoSpace::Local)
         gesture.drag_request.basis = gesture.drag_controller.parent_world;
     gesture.dragging = true;
     result.moved_bones = 0;
     result.controller = name;
-    result.axis_name = session::gizmo_handle_name(spec.handle);
+    result.axis_name = values::gizmo_handle_name(spec.handle);
     return true;
 }
 
@@ -370,7 +370,7 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
         result.problem = "[FAIL] gizmo: the selected bone index " + std::to_string(selected) + " is out of range";
         return false;
     }
-    const bool rotates = session::gizmo_handle_is_rotate(spec.handle);
+    const bool rotates = values::gizmo_handle_is_rotate(spec.handle);
     gesture.drag_spec = spec;
     gesture.drag_bones.clear();
     gesture.drag_main = 0;
@@ -386,7 +386,7 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
     gesture.drag_request.start_ray = ray;
     gesture.drag_request.view_forward =
         camera_forward(the_camera_the_viewport_looks_through(edit, view, frame).camera, gesture.site.aspect());
-    if (spec.space == session::GizmoSpace::Local) {
+    if (spec.space == values::GizmoSpace::Local) {
         if (selected_bone.parent >= 0 &&
             static_cast<std::size_t>(selected_bone.parent) < evaluated_bones.bones.size()) {
             gesture.drag_request.basis = quat_normalize(
@@ -395,14 +395,14 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
     }
     if (rotates) {
         bool named = false;
-        session::gizmo_rotation_axis(gesture.drag_request, &named);
+        values::gizmo_rotation_axis(gesture.drag_request, &named);
         const Vec3 fixed_axis = session::the_fixed_axis_of(selected_bone);
         if (!named && length(fixed_axis) > 0.0f) {
-            gesture.drag_request.turn_around = session::gizmo_world_axis(
+            gesture.drag_request.turn_around = values::gizmo_world_axis(
                 fixed_axis, gizmo_detail::the_parent_world_rotation(edit, view, frame, selected));
         }
     }
-    const Vec3 gesture_axis = rotates ? session::gizmo_rotation_axis(gesture.drag_request) : Vec3{};
+    const Vec3 gesture_axis = rotates ? values::gizmo_rotation_axis(gesture.drag_request) : Vec3{};
     std::vector<SkippedBone> skipped;
     for (BoneIndex bone : view.selection().bones) {
         if (bone < 0 || static_cast<std::size_t>(bone) >= evaluated_bones.bones.size() ||
@@ -411,12 +411,12 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
         const Bone &one = skeleton.bones[static_cast<std::size_t>(bone)];
         const Quat parent_world = gizmo_detail::the_parent_world_rotation(edit, view, frame, bone);
         const session::GestureScope scope =
-            session::the_gesture_scope_of(one, rotates, session::gizmo_key_axis(gesture_axis, parent_world));
+            session::the_gesture_scope_of(one, rotates, values::gizmo_key_axis(gesture_axis, parent_world));
         if (scope != session::GestureScope::Applies) {
             SkippedBone one_skipped;
             one_skipped.name = one.name;
             one_skipped.why = scope;
-            one_skipped.own_axis = session::gizmo_world_axis(session::the_fixed_axis_of(one), parent_world);
+            one_skipped.own_axis = values::gizmo_world_axis(session::the_fixed_axis_of(one), parent_world);
             skipped.push_back(std::move(one_skipped));
             continue;
         }
@@ -455,7 +455,7 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
     result.moved_bones = gesture.drag_bones.size();
     result.axis_name = length(gesture.drag_request.turn_around) > 0.0f
                            ? "fixed"
-                           : session::gizmo_handle_name(gesture.drag_request.handle);
+                           : values::gizmo_handle_name(gesture.drag_request.handle);
     result.amount = 0.0f;
     result.snapped = false;
     return true;
@@ -465,7 +465,7 @@ bool hold_the_candidate_pose(const EditData &edit, const View &view, GizmoGestur
                              GestureStep &result) {
     if (gesture.drags_a_controller)
         return hold_the_controller_candidate(edit, view, gesture, next, result);
-    const bool rotates = session::gizmo_handle_is_rotate(gesture.drag_spec.handle);
+    const bool rotates = values::gizmo_handle_is_rotate(gesture.drag_spec.handle);
     if (view.selection().bones.empty()) {
         result.ok = false;
         result.problem =
@@ -490,7 +490,7 @@ bool hold_the_candidate_pose(const EditData &edit, const View &view, GizmoGestur
 bool the_controller_drag_moved(const EditData &edit, const View &view, GizmoGesture &gesture,
                                const GizmoDragOutcome &outcome, View &next, GestureStep &result) {
     const GizmoKeySpace key_space =
-        session::gizmo_key_space(gesture.drag_controller.key_space, outcome, gesture.drag_controller.parent_world);
+        values::gizmo_key_space(gesture.drag_controller.key_space, outcome, gesture.drag_controller.parent_world);
     gesture.controller_value = key_space.transform;
     gesture.transform = key_space.transform;
     result.controller = gesture.drag_controller.name;
@@ -545,7 +545,7 @@ bool the_camera_drag_moved(const EditData &edit, const View &view, GizmoGesture 
 
 //   The pointer went down and the pick is done: the drag, the controller drag or the camera drag begins.
 GestureStep press(const EditData &edit, const View &view, GizmoGesture gesture, float px, float py, bool armed,
-                  session::SelectMode mode) {
+                  values::SelectMode mode) {
     GestureStep result;
     result.view = view;
     View next = session::write_the_gesture(view, gesture);
@@ -563,7 +563,7 @@ GestureStep press(const EditData &edit, const View &view, GizmoGesture gesture, 
     const Vec3 scene_look_at = the_scene_camera_at(edit, next, frame).camera.look_at;
     const session::CameraGazePick gaze =
         session::pick_the_camera_gaze(looking, scene_look_at, gesture.site.width, gesture.site.height, px, py);
-    const bool gizmo_drawn = session::the_camera_gizmo_is_drawn(view.editor_camera(), view.attached(), view.overlay());
+    const bool gizmo_drawn = values::the_camera_gizmo_is_drawn(view.editor_camera(), view.attached(), view.overlay());
     if (gaze.inside && gizmo_drawn) {
         next = session::write_the_selection(next, session::the_selection_after_a_camera_click(next.selection(), mode));
         if (armed) {
@@ -580,7 +580,7 @@ GestureStep press(const EditData &edit, const View &view, GizmoGesture gesture, 
         return result;
     }
     if (edit.models() == 0) {
-        if (mode != session::SelectMode::Add) {
+        if (mode != values::SelectMode::Add) {
             //   A scene with no model has no pickable marker, so the click lands on nothing.
             next = session::write_the_selection(next, session::the_selection_without_its_marks(next.selection()));
         }
@@ -611,7 +611,7 @@ GestureStep press(const EditData &edit, const View &view, GizmoGesture gesture, 
     } else if (pick.decision.hit) {
         next = session::write_the_selection(
             next, session::the_selection_after_a_bone_click(next.selection(), pick.decision.bone, mode));
-    } else if (mode != session::SelectMode::Add) {
+    } else if (mode != values::SelectMode::Add) {
         next = session::write_the_selection(next, session::the_selection_without_its_marks(next.selection()));
     }
     if (!armed) {
@@ -661,7 +661,7 @@ GestureStep GizmoMachine::the_gesture_begins(const GestureBegin &request, const 
     if (gesture.drag_armed)
         return press(edit, starting, gesture, request.at.px, request.at.py, true, request.at.mode);
     if (!starting.selection().empty() && gesture.grab_armed) {
-        const session::GizmoHandleHit hit = the_handle_under_the_pointer(request.at, edit, starting);
+        const values::GizmoHandleHit hit = the_handle_under_the_pointer(request.at, edit, starting);
         if (hit.ok && hit.hit) {
             gesture.grab_spec = request.grab_spec;
             gesture.grab_spec.handle = hit.handle;
@@ -782,7 +782,7 @@ GestureStep GizmoMachine::the_gesture_moves(const GestureAt &request, const Edit
         result.problem = error;
         return result;
     }
-    const GizmoDragOutcome outcome = session::gizmo_drag(gesture.drag_request, ray);
+    const GizmoDragOutcome outcome = values::gizmo_drag(gesture.drag_request, ray);
     if (!outcome.ok) {
         result.ok = false;
         result.problem = outcome.error;
@@ -888,33 +888,33 @@ GestureStep GizmoMachine::the_gesture_is_cancelled(const EditData &edit, const V
     return result;
 }
 
-session::GizmoHandleHit GizmoMachine::the_handle_under_the_pointer(const GestureAt &request, const EditData &edit,
-                                                                   const View &view) const {
-    session::GizmoHitRequest hit_request;
+values::GizmoHandleHit GizmoMachine::the_handle_under_the_pointer(const GestureAt &request, const EditData &edit,
+                                                                  const View &view) const {
+    values::GizmoHitRequest hit_request;
     std::string why;
     const FrameIndex frame = the_frame_of(edit, view);
     if (!gizmo_detail::the_hit_request_of(edit, view, frame, request.site, view.gesture().grab_mode, &hit_request,
                                           &why)) {
-        session::GizmoHandleHit failed;
+        values::GizmoHandleHit failed;
         failed.error = why;
         return failed;
     }
-    return session::gizmo_hit_handle(hit_request, request.px, request.py);
+    return values::gizmo_hit_handle(hit_request, request.px, request.py);
 }
 
-session::GizmoHandleDrawing GizmoMachine::the_handles_to_draw(const GestureAt &request, const EditData &edit,
-                                                              const View &view) const {
-    session::GizmoHandleDrawing out;
+values::GizmoHandleDrawing GizmoMachine::the_handles_to_draw(const GestureAt &request, const EditData &edit,
+                                                             const View &view) const {
+    values::GizmoHandleDrawing out;
     out.reading = gizmo_detail::the_families_to_draw(edit, view);
     const FrameIndex frame = the_frame_of(edit, view);
     if (out.reading.translate_drawn) {
         out.translate =
-            gizmo_detail::the_handle_geometry_of(edit, view, frame, request.site, session::GizmoHandleMode::Translate);
+            gizmo_detail::the_handle_geometry_of(edit, view, frame, request.site, values::GizmoHandleMode::Translate);
         out.reading.translate_drawn = out.translate.ok;
     }
     if (out.reading.rotate_drawn) {
         out.rotate =
-            gizmo_detail::the_handle_geometry_of(edit, view, frame, request.site, session::GizmoHandleMode::Rotate);
+            gizmo_detail::the_handle_geometry_of(edit, view, frame, request.site, values::GizmoHandleMode::Rotate);
         out.reading.rotate_drawn = out.rotate.ok;
     }
     out.reading.families_drawn = (out.reading.translate_drawn ? 1 : 0) + (out.reading.rotate_drawn ? 1 : 0);

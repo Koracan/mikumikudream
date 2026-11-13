@@ -1,8 +1,9 @@
 #pragma once
 
+#include "core/camera.h"
 #include "core/viewport_site.h"
-#include "session/gizmo.h"
-#include "session/scene_camera.h"
+#include "session_next/gizmo.h"
+#include "operators_next/scene_camera.h"
 
 #include <cstddef>
 #include <string>
@@ -13,9 +14,9 @@ namespace session {
 
 //   一次手势开始时的模式：手势想动哪一根手柄、在哪个空间里、受哪一条约束、吸附多少。
 struct GizmoDragSpec {
-    GizmoHandle handle = GizmoHandle::TranslateX;
-    GizmoSpace space = GizmoSpace::World;
-    GizmoConstraint constraint = GizmoConstraint::Axis;
+    values::GizmoHandle handle = values::GizmoHandle::TranslateX;
+    values::GizmoSpace space = values::GizmoSpace::World;
+    values::GizmoConstraint constraint = values::GizmoConstraint::Axis;
     float snap = 0.0f;
 };
 
@@ -23,13 +24,13 @@ struct GizmoDragSpec {
 struct GizmoBoneKey {
     int bone = -1;
     std::string bone_name;
-    GizmoTransform transform;
+    values::GizmoTransform transform;
 };
 
 //   一条拖拽动的那一根骨：按下那一刻它自己的键空间起点与父骨世界旋转（整条手势不变）。
 struct GizmoDragBone {
     BoneIndex bone = -1;
-    GizmoTransform key_space;
+    values::GizmoTransform key_space;
     Quat parent_world;
 };
 
@@ -37,7 +38,7 @@ struct GizmoDragBone {
 //   以及它这一帧的世界位置（指针拖拽的支点）。0029：链上的骨一根也不写成键。
 struct GizmoDragController {
     std::string name;
-    GizmoTransform key_space;
+    values::GizmoTransform key_space;
     Quat parent_world;
     Vec3 pivot;
     Vec3 parent_origin;
@@ -53,9 +54,9 @@ struct GizmoGesture {
     int evaluated_frame = -1;
     bool upload_evidence = false;
 
-    GizmoTransform transform;
-    GizmoDragRequest drag_request;
-    GizmoTransform drag_start;
+    values::GizmoTransform transform;
+    values::GizmoDragRequest drag_request;
+    values::GizmoTransform drag_start;
     Quat drag_parent_world;
     std::vector<GizmoDragBone> drag_bones;
     std::size_t drag_main = 0;
@@ -63,13 +64,13 @@ struct GizmoGesture {
     bool drags_a_controller = false;
     bool drags_the_camera = false;
     CameraParameters camera_drag_start;
-    GizmoTransform controller_value;
+    values::GizmoTransform controller_value;
     std::vector<GizmoBoneKey> group;
     GizmoDragSpec drag_spec;
     bool drag_armed = false;
     bool dragging = false;
     GizmoDragSpec grab_spec;
-    GizmoHandleMode grab_mode = GizmoHandleMode::Translate;
+    values::GizmoHandleMode grab_mode = values::GizmoHandleMode::Translate;
     bool grab_armed = false;
     float move_amount = 0.0f;
     bool move_snapped = false;

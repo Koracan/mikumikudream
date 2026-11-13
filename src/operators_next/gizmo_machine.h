@@ -4,7 +4,7 @@
 #include "core/merkle.h"
 #include "core/viewport_site.h"
 #include "operators_next/answer.h"
-#include "session/gizmo.h"
+#include "session_next/gizmo.h"
 #include "session_next/gizmo_gesture.h"
 #include "session_next/selection.h"
 #include "session_next/undo.h"
@@ -23,11 +23,12 @@ struct GestureAt {
     float px = 0.0f;
     float py = 0.0f;
     ViewportSite site;
-    session::SelectMode mode = session::SelectMode::Replace;
+    values::SelectMode mode = values::SelectMode::Replace;
 };
 
 //   A keyboard drag (G / R): no handle is hit first; whatever the selection names is the subject.
 struct ModalDrag {
+
     session::GizmoDragSpec spec;
     float px = 0.0f;
     float py = 0.0f;
@@ -42,7 +43,7 @@ struct GestureBegin {
     session::GizmoDragSpec drag_spec;
     bool grab_armed = false;
     session::GizmoDragSpec grab_spec;
-    session::GizmoHandleMode grab_mode = session::GizmoHandleMode::Translate;
+    values::GizmoHandleMode grab_mode = values::GizmoHandleMode::Translate;
 };
 
 //   What one gesture step did: the view it wrote, whether the store answered the step instead of computing it, and the
@@ -144,11 +145,11 @@ class GizmoMachine {
                                          const session::EditStack &history) const;
 
     //   A reading: which handle the pointer is over. It writes nothing, so asking does not move the gesture on.
-    session::GizmoHandleHit the_handle_under_the_pointer(const GestureAt &request, const EditData &edit,
-                                                         const session::View &view) const;
+    values::GizmoHandleHit the_handle_under_the_pointer(const GestureAt &request, const EditData &edit,
+                                                        const session::View &view) const;
     //   A reading: the two families of handles, drawn where this frame puts them.
-    session::GizmoHandleDrawing the_handles_to_draw(const GestureAt &request, const EditData &edit,
-                                                    const session::View &view) const;
+    values::GizmoHandleDrawing the_handles_to_draw(const GestureAt &request, const EditData &edit,
+                                                   const session::View &view) const;
 
     //   Which chain one grabbed IK bone would take over, and why this frame cannot take it over when it cannot.
     TakeoverSubject the_takeover_subject_of(const EditData &edit, std::size_t model, const std::string &bone_name,

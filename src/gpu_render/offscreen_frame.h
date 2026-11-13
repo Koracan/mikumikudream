@@ -3,7 +3,7 @@
 #include "cpu_render/renderer.h"
 #include "gpu_render/render_core.h"
 #include "gpu_render/viewport_rhi.h"
-#include "session/bone_overlay.h"
+#include "session_next/bone_overlay.h"
 #include "session/offscreen_session.h"
 
 #include <QtCore/QSize>
@@ -29,7 +29,7 @@ class OffscreenFrame final : public mmdm::session::OffscreenSession {
     std::string make_sure_the_device_stands(const RhiRequest &backend, std::string *failure);
     //   One offscreen picture.
     cpu_render::RenderImage draw(const RhiRequest &backend, const cpu_render::RenderRequest &request,
-                                 const session::BoneOverlayFacts &bones);
+                                 const mmdm::values::BoneOverlayFacts &bones);
     //   One batch of bytes drawn into the same target: the widget that shows a batch and the frame written to a file
     //   are drawn by one core on one device, so the picture does not depend on there being a live window.
     cpu_render::RenderImage draw_the_batch(const RenderCoreFrame &frame);

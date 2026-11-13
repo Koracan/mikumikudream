@@ -3,7 +3,7 @@
 #include "core/display_options.h"
 #include "io/json_writer.h"
 #include "io/text_spelling.h"
-#include "session/app_state.h"
+#include "session_next/app_state.h"
 #include "session_next/session_state.h"
 
 #include <cmath>
@@ -68,7 +68,7 @@ std::string framing_cell(const CameraFramingReading &camera) {
     return "{" + body + "}";
 }
 
-std::string candidate_cell(const session::GizmoHitCandidate &candidate) {
+std::string candidate_cell(const values::GizmoHitCandidate &candidate) {
     const double screen_a[2] = {candidate.screen_a.x, candidate.screen_a.y};
     const double screen_b[2] = {candidate.screen_b.x, candidate.screen_b.y};
     std::string body = field("handle", json::quote(candidate.name));
@@ -79,14 +79,14 @@ std::string candidate_cell(const session::GizmoHitCandidate &candidate) {
     return "{" + body + "}";
 }
 
-std::string family_cell(const session::GizmoHandleGeometry &family) {
+std::string family_cell(const values::GizmoHandleGeometry &family) {
     std::string candidates;
-    for (const session::GizmoHitCandidate &candidate : family.candidates)
+    for (const values::GizmoHitCandidate &candidate : family.candidates)
         candidates = joined(candidates, candidate_cell(candidate));
     const double pivot_screen[2] = {family.pivot_screen.x, family.pivot_screen.y};
     std::string body = field("ok", truth(family.ok));
     body = joined(body, field("error", json::quote(family.error)));
-    body = joined(body, field("mode", json::quote(session::gizmo_handle_mode_name(family.mode))));
+    body = joined(body, field("mode", json::quote(values::gizmo_handle_mode_name(family.mode))));
     body = joined(body, field("width", json::integer(family.width)));
     body = joined(body, field("height", json::integer(family.height)));
     body = joined(body, field("pivot_screen", vector_text(pivot_screen, 2)));
@@ -118,21 +118,21 @@ std::string strings_json(const std::vector<std::string> &values) {
 }
 
 //   The morph row's own cell: yes, no, or null for a row that is not a morph row.
-std::string picture_json(session::MorphPicture picture) {
+std::string picture_json(values::MorphPicture picture) {
     switch (picture) {
-    case session::MorphPicture::Changes:
+    case values::MorphPicture::Changes:
         return "true";
-    case session::MorphPicture::DoesNotChange:
+    case values::MorphPicture::DoesNotChange:
         return "false";
-    case session::MorphPicture::NotAMorph:
+    case values::MorphPicture::NotAMorph:
         break;
     }
     return "null";
 }
 
-std::string row_json(const session::Row &row) {
+std::string row_json(const values::Row &row) {
     std::string body = field("identity", json::quote(row.identity.text()));
-    body = joined(body, field("kind", json::quote(session::row_kind_name(row.identity.kind))));
+    body = joined(body, field("kind", json::quote(values::row_kind_name(row.identity.kind))));
     body = joined(body, field("name", json::quote(row.name)));
     body = joined(body, field("kind_text", json::quote(row.kind_text)));
     body = joined(body, field("level", json::integer(row.level)));
@@ -143,7 +143,7 @@ std::string row_json(const session::Row &row) {
     return "{" + body + "}";
 }
 
-session::SessionStateCells the_cells_of(const session::AppState &state) {
+session::SessionStateCells the_cells_of(const values::AppState &state) {
     session::SessionStateCells cells;
     cells.has_model = state.has_model;
     cells.has_motion = state.has_motion;
@@ -228,12 +228,12 @@ std::string the_state_text(const StateReading &state) {
            "}";
 }
 
-std::string the_rows_text(const session::RowModel &rows) {
-    std::string body = field("schema", json::quote(session::kRowModelSchema));
+std::string the_rows_text(const values::RowModel &rows) {
+    std::string body = field("schema", json::quote(values::kRowModelSchema));
     body = joined(body, field("has_model", truth(rows.has_model)));
     body = joined(body, field("roots", strings_json(rows.roots)));
     std::string written;
-    for (const session::Row &row : rows.rows)
+    for (const values::Row &row : rows.rows)
         written = joined(written, row_json(row));
     body = joined(body, field("rows", "[" + written + "]"));
     body = joined(body, field("rows_total", json::integer(static_cast<long long>(rows.rows.size()))));
@@ -302,21 +302,21 @@ std::string the_properties_text(const PropertiesReading &properties) {
 
 namespace {
 
-const float *the_colour_of_a_handle(session::GizmoHandle handle) {
+const float *the_colour_of_a_handle(values::GizmoHandle handle) {
     switch (handle) {
-    case session::GizmoHandle::TranslateX:
-    case session::GizmoHandle::RotateX:
+    case values::GizmoHandle::TranslateX:
+    case values::GizmoHandle::RotateX:
         return cpu_render::kAxisXColour;
-    case session::GizmoHandle::TranslateY:
-    case session::GizmoHandle::RotateY:
+    case values::GizmoHandle::TranslateY:
+    case values::GizmoHandle::RotateY:
         return cpu_render::kAxisYColour;
-    case session::GizmoHandle::TranslateZ:
-    case session::GizmoHandle::RotateZ:
+    case values::GizmoHandle::TranslateZ:
+    case values::GizmoHandle::RotateZ:
         return cpu_render::kAxisZColour;
-    case session::GizmoHandle::TranslateYZ:
-    case session::GizmoHandle::TranslateZX:
-    case session::GizmoHandle::TranslateXY:
-    case session::GizmoHandle::RotateView:
+    case values::GizmoHandle::TranslateYZ:
+    case values::GizmoHandle::TranslateZX:
+    case values::GizmoHandle::TranslateXY:
+    case values::GizmoHandle::RotateView:
         break;
     }
     return cpu_render::kHandleViewColour;
@@ -332,10 +332,10 @@ HandleWire a_wire_between(float from_x, float from_y, float to_x, float to_y, co
     return wire;
 }
 
-void append_the_family(const session::GizmoHandleGeometry &family, bool it_turns, std::vector<HandleWire> *wires) {
+void append_the_family(const values::GizmoHandleGeometry &family, bool it_turns, std::vector<HandleWire> *wires) {
     if (!family.ok)
         return;
-    for (const session::GizmoHitCandidate &candidate : family.candidates) {
+    for (const values::GizmoHitCandidate &candidate : family.candidates) {
         if (candidate.degenerate)
             continue;
         const float *colour = the_colour_of_a_handle(candidate.handle);
@@ -378,7 +378,7 @@ std::vector<HandleWire> the_handle_wires(const HandlesReading &handles) {
 }
 
 std::string the_handles_text(const HandlesReading &handles) {
-    const session::GizmoHandleFamilyReading &reading = handles.reading;
+    const values::GizmoHandleFamilyReading &reading = handles.reading;
     const ViewCameraReading &view = handles.view;
     const CameraGizmoReading &camera = handles.camera;
     const double pivot[3] = {view.pivot.x, view.pivot.y, view.pivot.z};

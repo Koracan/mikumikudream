@@ -54,8 +54,8 @@ cpu_render::RenderImage draw_the_frame_with_the_gpu(const cpu_render::RenderRequ
         image.problem = failure;
         return image;
     }
-    const session::BoneOverlayFacts bones =
-        request.bone_overlay == nullptr ? session::BoneOverlayFacts() : *request.bone_overlay;
+    const mmdm::values::BoneOverlayFacts bones =
+        request.bone_overlay == nullptr ? mmdm::values::BoneOverlayFacts() : *request.bone_overlay;
     return frame->draw(backend, request, bones);
 }
 

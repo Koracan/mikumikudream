@@ -15,8 +15,8 @@
 #include "operators_next/world.h"
 #include "eval/skeleton_evaluator.h"
 #include "report/manifest.h"
-#include "session/bone_overlay.h"
-#include "session/screenshot_limits.h"
+#include "session_next/bone_overlay.h"
+#include "operators_next/screenshot_limits.h"
 #include "session_next/selection.h"
 #include "io/text_spelling.h"
 #include "session_next/view_write.h"
@@ -163,7 +163,7 @@ std::string the_batch_of_this_picture(const EditData &edit, const session::View 
     request.width = width;
     request.height = height;
     //   渲染帧那一条永远点名那个世界的走法：同一份值同一帧画出同一批字节。
-    request.world_start = session::WorldStartPoint::StartFrame;
+    request.world_start = values::WorldStartPoint::StartFrame;
     request.overlay = view.overlay();
     const std::size_t selected = the_index_of_the_model(edit, view.selection().model_identity);
     request.selected_model = selected < edit.models() ? selected : 0;
@@ -292,7 +292,7 @@ Answer the_pick_under_a_pixel(const Params &params, const EditData &edit, const 
                       "): a misaligned pose is worse than no pick at all; nothing was read");
         return answer;
     }
-    const session::SceneCamera camera = the_camera_the_viewport_looks_through(edit, view, frame);
+    const values::SceneCamera camera = the_camera_the_viewport_looks_through(edit, view, frame);
     reading.camera_source = camera.source;
     const session::PickResult pick =
         session::pick_bone(model, *asset, *motion, poses[model], camera.camera, reading.width, reading.height,
@@ -307,12 +307,12 @@ Answer the_pick_under_a_pixel(const Params &params, const EditData &edit, const 
     reading.hits = pick.hit_count;
     //   The camera gizmo's gaze dot is judged first, as the gizmo's own press judges it: it is drawn over the frame and
     //   a pixel it holds is the camera's and not a bone's.
-    const session::SceneCamera scene = the_scene_camera_at(edit, view, frame);
+    const values::SceneCamera scene = the_scene_camera_at(edit, view, frame);
     const session::CameraGazePick gaze =
         session::pick_the_camera_gaze(camera.camera, scene.camera.look_at, reading.width, reading.height,
                                       static_cast<float>(reading.x), static_cast<float>(reading.y));
     const bool the_gizmo_is_drawn =
-        session::the_camera_gizmo_is_drawn(view.editor_camera(), view.attached(), view.overlay());
+        values::the_camera_gizmo_is_drawn(view.editor_camera(), view.attached(), view.overlay());
     if (gaze.inside && the_gizmo_is_drawn) {
         const CameraViewProjection matrices = camera_view_projection(
             camera.camera, static_cast<float>(reading.width) / static_cast<float>(reading.height));
@@ -325,7 +325,7 @@ Answer the_pick_under_a_pixel(const Params &params, const EditData &edit, const 
     } else if (const session::PickCandidate *won = the_candidate_that_won(pick); won != nullptr) {
         reading.hit = true;
         reading.handle = "marker";
-        reading.shape = session::marker_shape_name(won->shape);
+        reading.shape = values::marker_shape_name(won->shape);
         reading.bone = won->bone;
         reading.bone_name = won->controller.empty() ? won->name : std::string();
         reading.controller = won->controller;
@@ -376,9 +376,9 @@ Answer the_frame_drawn_to_a_file(const Params &params, const EditData &edit, con
         answer.reading.text = answer.refusal;
         return answer;
     }
-    if (width > session::kMaxScreenshotSide || height > session::kMaxScreenshotSide) {
+    if (width > values::kMaxScreenshotSide || height > values::kMaxScreenshotSide) {
         answer.refuse("render_frame: refusing: no side of a picture is longer than " +
-                      std::to_string(session::kMaxScreenshotSide) + " pixels, and this call stands on " +
+                      std::to_string(values::kMaxScreenshotSide) + " pixels, and this call stands on " +
                       the_pixel_pair(width, height) + "; nothing was drawn");
         answer.reading.text = answer.refusal;
         return answer;
@@ -542,7 +542,7 @@ BonePixel the_pixel_of_a_bone(const EditData &edit, const session::View &view, V
                       " bone(s) against " + std::to_string(asset->skeleton.bones.size()) + ")";
         return out;
     }
-    const session::SceneCamera camera = the_camera_the_viewport_looks_through(edit, view, frame);
+    const values::SceneCamera camera = the_camera_the_viewport_looks_through(edit, view, frame);
     const session::PickResult pick = session::pick_bone(
         standing.index, *asset, *motion, poses[standing.index], camera.camera, site.width, site.height,
         static_cast<float>(site.width) / 2.0f, static_cast<float>(site.height) / 2.0f, frame, view.candidate());

@@ -53,13 +53,13 @@ class StructureView {
 
     explicit StructureView(QTreeWidget *tree);
 
-    void set_row_clicked(std::function<void(const std::string &, session::SelectMode)> callback);
+    void set_row_clicked(std::function<void(const std::string &, values::SelectMode)> callback);
     void set_the_row_menu(std::function<std::vector<RowMenuItem>(const std::string &)> items,
                           std::function<std::string(const std::string &name, const std::string &identity)> run);
 
     //   The rows on show, and which of them the view has selected: the tree marks what the session says and nothing
     //   else, so a click that was refused leaves the marks where they were.
-    void show_rows(const session::RowModel &rows, const std::vector<std::string> &marked, const std::string &the_main);
+    void show_rows(const values::RowModel &rows, const std::vector<std::string> &marked, const std::string &the_main);
     void retranslate();
 
     Columns columns() const;
@@ -89,7 +89,7 @@ class StructureView {
     Columns columns_;
     std::string current_;
     int rows_ = 0;
-    std::function<void(const std::string &, session::SelectMode)> row_clicked_;
+    std::function<void(const std::string &, values::SelectMode)> row_clicked_;
     std::function<std::vector<RowMenuItem>(const std::string &)> items_of_;
     std::function<std::string(const std::string &, const std::string &)> run_item_;
 };

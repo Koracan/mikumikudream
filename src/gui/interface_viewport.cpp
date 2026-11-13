@@ -314,7 +314,7 @@ void register_the_viewport_calls() {
             at.py = static_cast<float>(a_number_of(operators::param_text(params, "y"), 0.0));
             at.site = site;
             at.mode =
-                operators::param_text(params, "ctrl") == "on" ? session::SelectMode::Add : session::SelectMode::Replace;
+                operators::param_text(params, "ctrl") == "on" ? values::SelectMode::Add : values::SelectMode::Replace;
             const operators::GizmoMachine &machine = operators::the_gizmo_machine();
             operators::GestureStep step;
             if (phase == "press") {
@@ -327,7 +327,7 @@ void register_the_viewport_calls() {
                 begin.grab_spec = view.gesture().grab_spec;
                 begin.drag_spec = view.gesture().drag_spec;
                 const bool a_handle_is_under_it = !view.selection().empty() && [&machine, &at, &edit, &view] {
-                    const session::GizmoHandleHit hit = machine.the_handle_under_the_pointer(at, edit, view);
+                    const values::GizmoHandleHit hit = machine.the_handle_under_the_pointer(at, edit, view);
                     return hit.ok && hit.hit;
                 }();
                 begin.grab_armed = a_handle_is_under_it;
@@ -383,9 +383,9 @@ void register_the_viewport_calls() {
                 //   handle is what says which of the two a drag is (a rotate handle is the only thing that turns it
                 //   into a rotation).
                 operators::ModalDrag drag;
-                drag.spec.space = session::GizmoSpace::World;
-                drag.spec.constraint = session::GizmoConstraint::View;
-                drag.spec.handle = key == "g" ? session::GizmoHandle::TranslateXY : session::GizmoHandle::RotateView;
+                drag.spec.space = values::GizmoSpace::World;
+                drag.spec.constraint = values::GizmoConstraint::View;
+                drag.spec.handle = key == "g" ? values::GizmoHandle::TranslateXY : values::GizmoHandle::RotateView;
                 drag.site = site;
                 const operators::GestureStep step = machine.the_gesture_begins_a_modal_drag(drag, edit, view, history);
                 answer.view() = step.view;

@@ -10,7 +10,7 @@
 #include "operators/registry.h"
 #include "report/digest.h"
 #include "session/edit_seam.h"
-#include "session/gizmo.h"
+#include "session_next/gizmo.h"
 #include "session/readings.h"
 #include "session/row_model.h"
 #include "session_next/selection.h"

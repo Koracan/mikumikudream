@@ -7,7 +7,7 @@
 #include "operators_next/gizmo_machine_detail.h"
 #include "operators_next/values.h"
 #include "core/editor_camera.h"
-#include "session/model_assets.h"
+#include "session_next/model_assets.h"
 
 #include <cstddef>
 #include <string>
@@ -96,8 +96,8 @@ std::string the_transform_text(const Mat4 &matrix) {
     return out;
 }
 
-session::GizmoHandleFamilyReading the_families_to_draw(const EditData &edit, const session::View &view) {
-    session::GizmoHandleFamilyReading reading;
+values::GizmoHandleFamilyReading the_families_to_draw(const EditData &edit, const session::View &view) {
+    values::GizmoHandleFamilyReading reading;
     const std::size_t model = the_model_the_selection_stands_on(edit, view);
     const ModelAsset *asset = model < edit.models() ? the_asset_of(edit, model) : nullptr;
     if (asset != nullptr) {
@@ -119,7 +119,7 @@ session::GizmoHandleFamilyReading the_families_to_draw(const EditData &edit, con
 }
 
 bool the_hit_request_of(const EditData &edit, const session::View &view, FrameIndex frame, const ViewportSite &site,
-                        session::GizmoHandleMode mode, session::GizmoHitRequest *out, std::string *error) {
+                        values::GizmoHandleMode mode, values::GizmoHitRequest *out, std::string *error) {
     if (!site.known()) {
         if (error != nullptr)
             *error = "[FAIL] gizmo: the pixels used for the handles are " + std::to_string(site.width) + "x" +
@@ -138,7 +138,7 @@ bool the_hit_request_of(const EditData &edit, const session::View &view, FrameIn
     const std::vector<ModelEvaluation> &rows = the_pose_before_write_back(edit, view, frame);
     const CameraViewProjection matrices =
         camera_view_projection(the_camera_the_viewport_looks_through(edit, view, frame).camera, site.aspect());
-    session::GizmoHitRequest request;
+    values::GizmoHitRequest request;
     request.view = matrices.view;
     request.projection = matrices.projection;
     request.width = site.width;
@@ -156,7 +156,7 @@ bool the_hit_request_of(const EditData &edit, const session::View &view, FrameIn
             return false;
         }
         request.pivot = pivot;
-        if (view.gesture().grab_spec.space == session::GizmoSpace::Local)
+        if (view.gesture().grab_spec.space == values::GizmoSpace::Local)
             request.basis = view.gesture().drag_controller.parent_world;
         *out = request;
         return true;
@@ -176,7 +176,7 @@ bool the_hit_request_of(const EditData &edit, const session::View &view, FrameIn
         return false;
     }
     request.pivot = the_world_translation(rows[model].bones[static_cast<std::size_t>(selected)].world);
-    if (view.gesture().grab_spec.space == session::GizmoSpace::Local) {
+    if (view.gesture().grab_spec.space == values::GizmoSpace::Local) {
         const BoneIndex parent = skeleton.bones[static_cast<std::size_t>(selected)].parent;
         if (parent >= 0 && static_cast<std::size_t>(parent) < rows[model].bones.size())
             request.basis = quat_normalize(quat_from_mat4(rows[model].bones[static_cast<std::size_t>(parent)].world));
@@ -185,24 +185,24 @@ bool the_hit_request_of(const EditData &edit, const session::View &view, FrameIn
     return true;
 }
 
-session::GizmoHandleGeometry the_handle_geometry_of(const EditData &edit, const session::View &view, FrameIndex frame,
-                                                    const ViewportSite &site, session::GizmoHandleMode mode) {
-    session::GizmoHitRequest request;
+values::GizmoHandleGeometry the_handle_geometry_of(const EditData &edit, const session::View &view, FrameIndex frame,
+                                                   const ViewportSite &site, values::GizmoHandleMode mode) {
+    values::GizmoHitRequest request;
     std::string why;
     if (!the_hit_request_of(edit, view, frame, site, mode, &request, &why)) {
-        session::GizmoHandleGeometry failed;
+        values::GizmoHandleGeometry failed;
         failed.error = why;
         return failed;
     }
-    return session::gizmo_handle_geometry(request);
+    return values::gizmo_handle_geometry(request);
 }
 
 session::GizmoGesture the_gesture_after_the_drag_let_go(const session::GizmoGesture &gesture) {
     session::GizmoGesture next = gesture;
     next.dragging = false;
     next.drag_armed = false;
-    next.transform = session::GizmoTransform{};
-    next.drag_start = session::GizmoTransform{};
+    next.transform = values::GizmoTransform{};
+    next.drag_start = values::GizmoTransform{};
     next.drag_bones.clear();
     next.drag_main = 0;
     next.drags_a_controller = false;
@@ -217,7 +217,7 @@ session::GizmoGesture the_gesture_after_the_drag_let_go(const session::GizmoGest
 
 namespace {
 
-void write_a_transform(CanonicalBytes &out, const session::GizmoTransform &transform) {
+void write_a_transform(CanonicalBytes &out, const values::GizmoTransform &transform) {
     out.vec3(transform.translate);
     out.vec4(Vec4{transform.rotate.x, transform.rotate.y, transform.rotate.z, transform.rotate.w});
 }

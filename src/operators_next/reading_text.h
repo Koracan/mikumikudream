@@ -1,10 +1,10 @@
 #pragma once
 
 #include "core/merkle.h"
-#include "session/app_state.h"
-#include "session/gizmo.h"
-#include "session/row_model.h"
-#include "session/scene_camera.h"
+#include "session_next/app_state.h"
+#include "session_next/gizmo.h"
+#include "session_next/row_model.h"
+#include "operators_next/scene_camera.h"
 
 #include <cstddef>
 #include <string>
@@ -16,7 +16,7 @@ namespace operators {
 //   What the state reading answers: the cells the three values decide, plus the save point the layer's own state
 //   carries beside them (the value at which the document on disk stands, and what makes the answer dirty or not).
 struct StateReading {
-    session::AppState value;
+    values::AppState value;
     Identity save_point;
 };
 
@@ -137,9 +137,9 @@ struct HandleWire {
 
 //   The handles over the selection: which families are drawn and the screen geometry of each of them.
 struct HandlesReading {
-    session::GizmoHandleFamilyReading reading;
-    session::GizmoHandleGeometry translate;
-    session::GizmoHandleGeometry rotate;
+    values::GizmoHandleFamilyReading reading;
+    values::GizmoHandleGeometry translate;
+    values::GizmoHandleGeometry rotate;
     ViewCameraReading view;
     CameraGizmoReading camera;
     std::string edit_digest;
@@ -281,7 +281,7 @@ std::string the_digest_text(const DigestReading &digest);
 std::string the_timeline_text(const TimelineReading &timeline);
 //   What the row model answers: the panel's rows in the order it shows them, each with its identity, its level, its
 //   parent, the frames it holds a key on, and (for a morph row) whether a weight on it changes the picture.
-std::string the_rows_text(const session::RowModel &rows);
+std::string the_rows_text(const values::RowModel &rows);
 
 }
 }

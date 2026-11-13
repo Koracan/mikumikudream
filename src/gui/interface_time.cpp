@@ -220,7 +220,7 @@ void register_the_time_calls() {
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            const session::RowModel &rows = operators::the_rows_of(edit);
+            const values::RowModel &rows = operators::the_rows_of(edit);
             if (find_row(rows, identity) == nullptr) {
                 answer.refuse("time_cell: refusing: the row '" + identity + "' is not in this session's row model (" +
                               std::to_string(rows.rows.size()) + " row(s)); nothing was done");

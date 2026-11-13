@@ -7,7 +7,7 @@
 #include "operators_next/registry.h"
 #include "operators_next/answer.h"
 #include "operators_next/reading_text.h"
-#include "session/phase_ledger.h"
+#include "session_next/phase_ledger.h"
 
 #include <algorithm>
 #include <map>
@@ -31,9 +31,9 @@ std::vector<FrameIndex> sorted_frames(std::vector<FrameIndex> frames) {
 
 //   A group row carries its children's frames, a model row carries its tree's: one frame is on it while any leaf
 //   below still holds that frame.
-std::vector<FrameIndex> union_frames(const std::vector<session::Row> &rows) {
+std::vector<FrameIndex> union_frames(const std::vector<values::Row> &rows) {
     std::vector<FrameIndex> out;
-    for (const session::Row &row : rows)
+    for (const values::Row &row : rows)
         out.insert(out.end(), row.key_frames.begin(), row.key_frames.end());
     return sorted_frames(std::move(out));
 }
@@ -66,13 +66,13 @@ std::vector<FrameIndex> frames_named(const std::map<std::string, std::vector<Fra
     return found == tracks.end() ? std::vector<FrameIndex>() : found->second;
 }
 
-void append_group(std::vector<session::Row> &tree, session::RowModel &counts, session::Row group,
-                  std::vector<session::Row> children) {
+void append_group(std::vector<values::Row> &tree, values::RowModel &counts, values::Row group,
+                  std::vector<values::Row> children) {
     const std::string identity = group.identity.text();
     group.key_frames = union_frames(children);
     tree.push_back(std::move(group));
     ++counts.groups;
-    for (session::Row &child : children) {
+    for (values::Row &child : children) {
         child.parent = identity;
         tree.push_back(std::move(child));
     }
@@ -86,9 +86,9 @@ bool a_standard_category(MorphCategory category) {
 }
 
 //   The camera lane is the scene's own track: a top-level row beside each model's own row, belonging to none of them.
-session::Row the_camera_row(const EditData &edit) {
-    session::Row camera;
-    camera.identity = session::RowIdentity{session::RowKind::Camera, 0, std::string(), 0};
+values::Row the_camera_row(const EditData &edit) {
+    values::Row camera;
+    camera.identity = values::RowIdentity{values::RowKind::Camera, 0, std::string(), 0};
     camera.name = "camera";
     camera.kind_text = "camera";
     camera.level = 0;
@@ -103,13 +103,13 @@ session::Row the_camera_row(const EditData &edit) {
 
 //   One model's own tree: the model row first, its own rows from level 1, and the counts fall into the answer. A model
 //   whose record names no file this run could parse keeps its own row and no children: nothing names its bones.
-std::vector<session::Row> a_model_tree(const EditData &edit, int which, const ModelAsset *asset,
-                                       session::RowModel &counts) {
-    std::vector<session::Row> tree;
+std::vector<values::Row> a_model_tree(const EditData &edit, int which, const ModelAsset *asset,
+                                      values::RowModel &counts) {
+    std::vector<values::Row> tree;
     const ModelValue *held = edit.model_at(static_cast<std::size_t>(which));
     if (held == nullptr)
         return tree;
-    const session::RowIdentity model_identity{session::RowKind::Model, which, std::string(), which};
+    const values::RowIdentity model_identity{values::RowKind::Model, which, std::string(), which};
     const std::string model_text = model_identity.text();
     const MotionValue &motion = held->motion();
 
@@ -127,15 +127,15 @@ std::vector<session::Row> a_model_tree(const EditData &edit, int which, const Mo
 
         for (std::size_t frame_index = 0; frame_index < asset->display_frames.size(); ++frame_index) {
             const DisplayFrame &frame = asset->display_frames[frame_index];
-            session::Row group;
+            values::Row group;
             group.identity =
-                session::RowIdentity{session::RowKind::Group, static_cast<int>(frame_index), std::string(), which};
+                values::RowIdentity{values::RowKind::Group, static_cast<int>(frame_index), std::string(), which};
             group.name = frame.name;
             group.kind_text = "display frame";
             group.level = 1;
             group.parent = model_text;
             group.special = frame.special;
-            std::vector<session::Row> children;
+            std::vector<values::Row> children;
             for (const DisplayFrameItem &item : frame.items) {
                 if (item.type == DisplayFrameItemType::Morph) {
                     ++counts.morph_items_under_display_frames;
@@ -152,8 +152,8 @@ std::vector<session::Row> a_model_tree(const EditData &edit, int which, const Mo
                 }
                 already_row[slot] = true;
                 const Bone &bone = skeleton.bones[slot];
-                session::Row child;
-                child.identity = session::RowIdentity{session::RowKind::Bone, item.bone, std::string(), which};
+                values::Row child;
+                child.identity = values::RowIdentity{values::RowKind::Bone, item.bone, std::string(), which};
                 child.name = bone.name;
                 child.kind_text = "bone";
                 child.level = 2;
@@ -163,14 +163,14 @@ std::vector<session::Row> a_model_tree(const EditData &edit, int which, const Mo
             append_group(tree, counts, std::move(group), std::move(children));
         }
 
-        std::vector<session::Row> ungrouped;
+        std::vector<values::Row> ungrouped;
         for (std::size_t slot = 0; slot < skeleton.bones.size(); ++slot) {
             if (in_a_frame[slot])
                 continue;
             const Bone &bone = skeleton.bones[slot];
-            session::Row child;
-            child.identity = session::RowIdentity{
-                session::RowKind::Bone, bone.index >= 0 ? bone.index : static_cast<int>(slot), std::string(), which};
+            values::Row child;
+            child.identity = values::RowIdentity{
+                values::RowKind::Bone, bone.index >= 0 ? bone.index : static_cast<int>(slot), std::string(), which};
             child.name = bone.name;
             child.kind_text = "bone";
             child.level = 2;
@@ -179,8 +179,8 @@ std::vector<session::Row> a_model_tree(const EditData &edit, int which, const Mo
         }
         counts.ungrouped_bones = ungrouped.size();
         if (!ungrouped.empty()) {
-            session::Row group;
-            group.identity = session::RowIdentity{session::RowKind::Group, 0, std::string(kUngroupedTag), which};
+            values::Row group;
+            group.identity = values::RowIdentity{values::RowKind::Group, 0, std::string(kUngroupedTag), which};
             group.name = "ungrouped";
             group.kind_text = "ungrouped bones";
             group.level = 1;
@@ -196,27 +196,27 @@ std::vector<session::Row> a_model_tree(const EditData &edit, int which, const Mo
                 categories.push_back(MorphCategory::Other);
         }
         for (const MorphCategory category : categories) {
-            std::vector<session::Row> children;
+            std::vector<values::Row> children;
             for (std::size_t index = 0; index < asset->morphs.size(); ++index) {
                 const Morph &morph = asset->morphs[index];
                 const bool belongs = category == MorphCategory::Other ? !a_standard_category(morph.category)
                                                                       : morph.category == category;
                 if (!belongs)
                     continue;
-                session::Row child;
+                values::Row child;
                 child.identity =
-                    session::RowIdentity{session::RowKind::Morph, static_cast<int>(index), std::string(), which};
+                    values::RowIdentity{values::RowKind::Morph, static_cast<int>(index), std::string(), which};
                 child.name = morph.name;
                 child.kind_text = "morph";
                 child.level = 2;
-                child.picture = morph_type_changes_the_picture(morph.type) ? session::MorphPicture::Changes
-                                                                           : session::MorphPicture::DoesNotChange;
+                child.picture = morph_type_changes_the_picture(morph.type) ? values::MorphPicture::Changes
+                                                                           : values::MorphPicture::DoesNotChange;
                 child.key_frames = frames_named(morph_keys, morph.name);
                 children.push_back(std::move(child));
                 ++counts.morph_rows;
             }
-            session::Row group;
-            group.identity = session::RowIdentity{session::RowKind::Group, 0, morph_group_tag(category), which};
+            values::Row group;
+            group.identity = values::RowIdentity{values::RowKind::Group, 0, morph_group_tag(category), which};
             group.name = morph_category_name(category);
             group.kind_text = "morph category";
             group.level = 1;
@@ -231,14 +231,14 @@ std::vector<session::Row> a_model_tree(const EditData &edit, int which, const Mo
             motion.controller_tracks().for_each([&controller_keys](const ControllerTrackValue &track) {
                 controller_keys[track.name] = key_frames_of(track.keyframes);
             });
-            std::vector<session::Row> children;
+            std::vector<values::Row> children;
             for (std::size_t slot = 0; slot < motion.controller_tracks().size(); ++slot) {
                 const ControllerTrackValue &track = motion.controller_tracks().at(slot);
                 if (locate_controller(skeleton, motion, track.name).kind != ControllerKind::Controller)
                     continue;
-                session::Row child;
+                values::Row child;
                 child.identity =
-                    session::RowIdentity{session::RowKind::Controller, static_cast<int>(slot), std::string(), which};
+                    values::RowIdentity{values::RowKind::Controller, static_cast<int>(slot), std::string(), which};
                 child.name = track.name;
                 child.kind_text = "controller";
                 child.level = 2;
@@ -247,9 +247,9 @@ std::vector<session::Row> a_model_tree(const EditData &edit, int which, const Mo
                 ++counts.controller_rows;
             }
             if (!children.empty()) {
-                session::Row group;
+                values::Row group;
                 group.identity =
-                    session::RowIdentity{session::RowKind::Group, 0, std::string(kControllerGroupTag), which};
+                    values::RowIdentity{values::RowKind::Group, 0, std::string(kControllerGroupTag), which};
                 group.name = "controllers";
                 group.kind_text = "controllers";
                 group.level = 1;
@@ -262,9 +262,9 @@ std::vector<session::Row> a_model_tree(const EditData &edit, int which, const Mo
             const Bone &bone = skeleton.bones[slot];
             if (!bone.ik.enabled)
                 continue;
-            session::Row row;
-            row.identity = session::RowIdentity{
-                session::RowKind::Ik, bone.index >= 0 ? bone.index : static_cast<int>(slot), std::string(), which};
+            values::Row row;
+            row.identity = values::RowIdentity{
+                values::RowKind::Ik, bone.index >= 0 ? bone.index : static_cast<int>(slot), std::string(), which};
             row.name = bone.name;
             row.kind_text = "ik";
             row.level = 1;
@@ -274,13 +274,13 @@ std::vector<session::Row> a_model_tree(const EditData &edit, int which, const Mo
             ++counts.ik_rows;
         }
 
-        for (const session::Row &row : tree) {
-            if (row.identity.kind == session::RowKind::Bone)
+        for (const values::Row &row : tree) {
+            if (row.identity.kind == values::RowKind::Bone)
                 ++counts.bone_rows;
         }
     }
 
-    session::Row model_row;
+    values::Row model_row;
     model_row.identity = model_identity;
     model_row.name = model_label_text(held->model_identity(), asset != nullptr ? asset->name : std::string());
     model_row.kind_text = "model";
@@ -306,7 +306,7 @@ std::string the_asset_cell_of(const EditData &edit) {
 
 }
 
-const session::RowModel &the_rows_of(const EditData &edit) {
+const values::RowModel &the_rows_of(const EditData &edit) {
     DerivedStore &derived = the_derived_store();
     //   The assets are bound before the key is read: a file that changed under this value is not a change of the
     //   value, and only this step notices it.
@@ -314,21 +314,21 @@ const session::RowModel &the_rows_of(const EditData &edit) {
     const std::string assets = the_asset_cell_of(edit);
     const Identity version = edit.identity();
     if (!derived.the_rows_still_answer(version, assets)) {
-        session::RowModel rows;
+        values::RowModel rows;
         {
-            session::PhaseTimer timer(session::Phase::RowModel);
+            values::PhaseTimer timer(values::Phase::RowModel);
             rows.has_model = edit.models() != 0;
-            session::Row camera = the_camera_row(edit);
+            values::Row camera = the_camera_row(edit);
             rows.roots.push_back(camera.identity.text());
             rows.rows.push_back(std::move(camera));
             ++rows.camera_rows;
             for (std::size_t which = 0; which < edit.models(); ++which) {
-                std::vector<session::Row> tree =
+                std::vector<values::Row> tree =
                     a_model_tree(edit, static_cast<int>(which), the_asset_of(edit, which), rows);
                 if (tree.empty())
                     continue;
                 rows.roots.push_back(tree.front().identity.text());
-                for (session::Row &row : tree)
+                for (values::Row &row : tree)
                     rows.rows.push_back(std::move(row));
             }
         }
@@ -341,7 +341,7 @@ namespace {
 
 Answer the_rows_this_value_shows(const Params &, const EditData &edit, const session::View &,
                                  const session::EditStack &) {
-    const session::RowModel &rows = the_rows_of(edit);
+    const values::RowModel &rows = the_rows_of(edit);
     Answer answer;
     answer.reading.shape = AnswerShape::RowModel;
     answer.reading.text = the_rows_text(rows);

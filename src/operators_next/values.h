@@ -3,7 +3,7 @@
 #include "core/edit_data.h"
 #include "core/model_asset.h"
 #include "core/project_value.h"
-#include "session/scene_camera.h"
+#include "operators_next/scene_camera.h"
 #include "session_next/session_state.h"
 #include "session_next/view.h"
 
@@ -37,12 +37,12 @@ int the_display_frame(const EditData &edit, const session::View &view);
 //   The scene camera's framing at one frame: the camera track, with the candidate a gesture is holding laid over it.
 //   The handles reading, the picture and the assembly are all laid out by this one camera, so the frame that is drawn,
 //   the frame that is picked and the frame that is assembled cannot part company over a camera gesture in flight.
-session::SceneCamera the_scene_camera_at(const EditData &edit, const session::View &view, FrameIndex frame);
+values::SceneCamera the_scene_camera_at(const EditData &edit, const session::View &view, FrameIndex frame);
 //   The camera this viewport looks through: the scene camera while the view is attached to it or while the editor
 //   camera is not the one in use, the editor camera otherwise. Three cells - the track, the attachment and the editor
 //   camera - which are the same three the view writes read.
-session::SceneCamera the_camera_the_viewport_looks_through(const EditData &edit, const session::View &view,
-                                                           FrameIndex frame);
+values::SceneCamera the_camera_the_viewport_looks_through(const EditData &edit, const session::View &view,
+                                                          FrameIndex frame);
 //   The frame this session stands on: the cursor pulled into the timeline's own range, or the start frame when there is
 //   no frame to stand on at all.
 FrameIndex the_frame_this_session_stands_on(const EditData &edit, const session::View &view);

@@ -35,17 +35,17 @@ StructureView::StructureView(QTreeWidget *tree) : tree_(tree) {
         if (identity.empty())
             return;
         current_ = identity;
-        session::SelectMode mode = session::SelectMode::Replace;
+        values::SelectMode mode = values::SelectMode::Replace;
         const Qt::KeyboardModifiers held = QGuiApplication::keyboardModifiers();
         if ((held & Qt::ControlModifier) != 0)
-            mode = session::SelectMode::Add;
+            mode = values::SelectMode::Add;
         else if ((held & Qt::ShiftModifier) != 0)
-            mode = session::SelectMode::Remove;
+            mode = values::SelectMode::Remove;
         row_clicked_(identity, mode);
     });
 }
 
-void StructureView::set_row_clicked(std::function<void(const std::string &, session::SelectMode)> callback) {
+void StructureView::set_row_clicked(std::function<void(const std::string &, values::SelectMode)> callback) {
     row_clicked_ = std::move(callback);
 }
 
@@ -105,7 +105,7 @@ std::string StructureView::selection_text() const {
     return out;
 }
 
-void StructureView::show_rows(const session::RowModel &rows, const std::vector<std::string> &marked,
+void StructureView::show_rows(const values::RowModel &rows, const std::vector<std::string> &marked,
                               const std::string &the_main) {
     if (tree_ == nullptr)
         return;
@@ -114,7 +114,7 @@ void StructureView::show_rows(const session::RowModel &rows, const std::vector<s
     //   The row model is a flat list whose order already puts every row under its parent, so the walk keeps one open
     //   item per level and needs no second index of the rows.
     std::vector<QTreeWidgetItem *> stack;
-    for (const session::Row &row : rows.rows) {
+    for (const values::Row &row : rows.rows) {
         const QString identity = QString::fromStdString(row.identity.text());
         QStringList cells{QString::fromStdString(row.name), QString::fromStdString(row.kind_text),
                           QString::number(static_cast<qlonglong>(row.key_frames.size()))};

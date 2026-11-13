@@ -2,7 +2,7 @@
 
 #include "core/edit_payloads.h"
 #include "core/model_asset.h"
-#include "session/gizmo.h"
+#include "session_next/gizmo.h"
 
 #include <cstddef>
 #include <string>
@@ -20,7 +20,7 @@ struct EditRequest {
     int frame = 0;
     int bone = -1;
     std::string bone_name;
-    GizmoTransform transform;
+    values::GizmoTransform transform;
     bool has_translation = false;
     bool has_rotation = false;
 };

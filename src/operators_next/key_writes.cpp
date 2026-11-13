@@ -8,7 +8,7 @@
 #include "eval/vmd_draft.h"
 #include "operators_next/derived_store.h"
 #include "operators_next/values.h"
-#include "session/row_model.h"
+#include "session_next/row_model.h"
 #include "io/text_spelling.h"
 #include "session_next/view_write.h"
 
@@ -164,15 +164,15 @@ AnswerWith<EditData, session::View> the_selected_key_deleted(const Params &param
     if (!selected.present)
         return refused("delete_key: refusing: NO KEY IS SELECTED - a key is selected by clicking its diamond in"
                        " the time view, and only that key would be deleted (never a whole bone); nothing was done");
-    session::RowIdentity identity;
-    if (!session::parse_row_identity(selected.row, &identity))
+    values::RowIdentity identity;
+    if (!values::parse_row_identity(selected.row, &identity))
         return refused("delete_key: refusing: the selected key names the row '" + selected.row +
                        "', which is not a row identity any more; nothing was done");
     const std::string asked = identity.text();
     const FrameIndex frame = selected.frame;
-    const bool a_morph = identity.kind == session::RowKind::Morph;
-    const bool a_camera = identity.kind == session::RowKind::Camera;
-    if (identity.kind != session::RowKind::Bone && !a_morph && !a_camera)
+    const bool a_morph = identity.kind == values::RowKind::Morph;
+    const bool a_camera = identity.kind == values::RowKind::Camera;
+    if (identity.kind != values::RowKind::Bone && !a_morph && !a_camera)
         return refused("delete_key: refusing: the selected key is on the row '" + asked +
                        "', and this layer has three key writers: motion_delete_key deletes a BONE key,"
                        " motion_restore_morph_record removes a MORPH key and motion_delete_camera_key deletes a CAMERA"

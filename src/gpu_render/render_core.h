@@ -7,7 +7,7 @@
 #include "gpu_render/texture_table.h"
 #include "gpu_render/wire_lines.h"
 #include "session/app_session.h"
-#include "session/bone_overlay.h"
+#include "session_next/bone_overlay.h"
 
 #include <QtCore/QSize>
 #include <QtGui/QColor>
@@ -111,7 +111,7 @@ struct RenderCoreFrame {
     std::vector<RenderCoreWire> on_the_screen;
     //   骨骼叠加层的事实：为空 = 这一帧不画这一层。逻辑像素到设备像素的那一个比例也在这一格里
     //   （离屏那一帧是 1，窗口那一侧是渲染目标 / 控件那一对）。
-    session::BoneOverlayFacts bone_overlay;
+    mmdm::values::BoneOverlayFacts bone_overlay;
     float bone_overlay_scale = 1.0f;
 };
 

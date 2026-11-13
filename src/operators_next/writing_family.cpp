@@ -21,7 +21,7 @@
 #include "operators_next/state.h"
 #include "operators_next/values.h"
 #include "report/digest.h"
-#include "session/project_file.h"
+#include "operators_next/project_file.h"
 #include "io/text_spelling.h"
 
 #include <algorithm>
@@ -103,11 +103,10 @@ std::vector<std::string> the_spec_names(const std::string &dir) {
 
 //   The project document this value writes: every cell comes from the three values, so a save is the value's own
 //   statement about itself and never a second copy of what some host remembered.
-session::ProjectDocument the_project_document(const EditData &edit, const session::View &view,
-                                              const std::string &path) {
+values::ProjectDocument the_project_document(const EditData &edit, const session::View &view, const std::string &path) {
     const ProjectValue &project = edit.project();
-    session::ProjectDocument doc;
-    doc.format = project.format().empty() ? std::string(session::kProjectFormat) : project.format();
+    values::ProjectDocument doc;
+    doc.format = project.format().empty() ? std::string(values::kProjectFormat) : project.format();
     doc.project_path = path;
     doc.fps = kTimelineFPS;
     doc.start_frame = static_cast<int>(edit.start_frame());
@@ -133,20 +132,20 @@ session::ProjectDocument the_project_document(const EditData &edit, const sessio
         const ModelValue *held = edit.model_at(index);
         if (held == nullptr)
             continue;
-        session::ProjectModel &written = doc.models[index];
+        values::ProjectModel &written = doc.models[index];
         written.identity = held->model_identity();
         written.transform = held->static_half().transform();
         written.motion = the_motion_a_draft_writes(held->motion());
         written.unknown = held->record().unknown();
         written.graph.present = held->graph().present();
-        written.graph.format = written.graph.present ? std::string(session::kProjectIkGraphFormat) : std::string();
+        written.graph.format = written.graph.present ? std::string(values::kProjectIkGraphFormat) : std::string();
         written.graph.source = held->graph().source();
         written.graph.bytes = held->graph().text();
         const std::string &source = held->record().source_path();
         const std::string &motion_source = held->record().motion_source();
-        written.reference = source.empty() ? std::string() : session::project_relative_reference(path, source);
+        written.reference = source.empty() ? std::string() : values::project_relative_reference(path, source);
         written.motion_source =
-            motion_source.empty() ? std::string() : session::project_relative_reference(path, motion_source);
+            motion_source.empty() ? std::string() : values::project_relative_reference(path, motion_source);
     }
     return doc;
 }
@@ -189,10 +188,10 @@ Answer save_project(const Params &params, const EditData &edit, const session::V
         return answer;
     }
     const std::size_t written_model = the_current_model(edit, view).index;
-    session::ProjectDocument doc = the_project_document(edit, view, path);
+    values::ProjectDocument doc = the_project_document(edit, view, path);
     std::string text;
     std::string problem;
-    if (!session::project_write(doc, &text, &problem)) {
+    if (!values::project_write(doc, &text, &problem)) {
         answer.refuse("saving project " + io::quote(path) + " failed:" + problem +
                       " (nothing at all was touched before the write: the project file is written in one go)");
         answer.reading.text = answer.refusal;
