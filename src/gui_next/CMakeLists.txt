@@ -5,7 +5,15 @@ endif()
 
 file(GLOB MMDM_GUI_NEXT_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 
-add_executable(mmdm_gui_next ${MMDM_GUI_NEXT_SOURCES})
+#   src/gpu_render 是一组源文件，不是一个 target：GLOB 只认本层，子文件夹要在这里逐份登记。
+set(MMDM_GUI_NEXT_GPU_RENDER_SOURCES
+  "${CMAKE_SOURCE_DIR}/src/gpu_render/offscreen_frame.cpp"
+  "${CMAKE_SOURCE_DIR}/src/gpu_render/render_core.cpp"
+  "${CMAKE_SOURCE_DIR}/src/gpu_render/texture_table.cpp"
+  "${CMAKE_SOURCE_DIR}/src/gpu_render/viewport_rhi.cpp"
+  "${CMAKE_SOURCE_DIR}/src/gpu_render/bone_overlay_layer.cpp")
+
+add_executable(mmdm_gui_next ${MMDM_GUI_NEXT_SOURCES} ${MMDM_GUI_NEXT_GPU_RENDER_SOURCES})
 mmdm_apply_common_settings(mmdm_gui_next)
 
 target_compile_definitions(mmdm_gui_next PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
@@ -18,6 +26,13 @@ target_link_libraries(mmdm_gui_next PRIVATE
   mmdm_operators_next
   mmdm_session_next
 )
+
+#   设备那一层读平台能力（qguiapplication_p.h / qpa/qplatformintegration.h），与旧那一枚同一条私有依赖。
+if(NOT TARGET Qt6::GuiPrivate)
+  get_filename_component(_mmdm_qt_cmake_dir "${Qt6_DIR}/.." ABSOLUTE)
+  find_package(Qt6GuiPrivate REQUIRED PATHS "${_mmdm_qt_cmake_dir}/Qt6GuiPrivate" NO_DEFAULT_PATH)
+endif()
+target_link_libraries(mmdm_gui_next PRIVATE Qt6::GuiPrivate)
 
 #   语言目录与旧那一枚共用一份（i18n/catalog.tsv 摆在 exe 旁边）：同一份目录，不在这里再复制一遍。
 if(TARGET mmdm_gui_i18n_catalog)

@@ -3,7 +3,9 @@
 #include "gui_next/language.h"
 #include "gui_next/reading_text.h"
 
+#include "core/log_line.h"
 #include "core/project_value.h"
+#include "host_next/session_host.h"
 #include "operators_next/registry.h"
 #include "session_next/view_write.h"
 
@@ -95,6 +97,7 @@ MainWindow::MainWindow(QWidget *parent)
         call("console", params, answer);
     });
 
+    offscreen_ = make_the_offscreen_frame();
     build_the_menus();
     build_the_central_area();
     build_the_docks();
@@ -119,6 +122,16 @@ MainWindow::~MainWindow() {
         the_beat_->stop();
     operators::OperatorDoor::instance().stop_listening(*this);
     forget_the_window(*this);
+    //   这一扇窗口走了，离屏那一台设备就点名还回去（QApplication 还活着，宿主比窗口活得久）：那一行说的是这一跑
+    //   真建过什么（devices/targets/pipelines），不是一个从不存在的设备编出来的读数。
+    if (offscreen_ != nullptr) {
+        const std::string released = offscreen_->release();
+        if (!released.empty()) {
+            std::fprintf(stdout, "%s\n", mmdm::log_line(mmdm::LogLevel::Ok, released).c_str());
+            std::fflush(stdout);
+        }
+        offscreen_.reset();
+    }
 }
 
 void MainWindow::build_the_menus() {
@@ -168,6 +181,7 @@ void MainWindow::build_the_central_area() {
     central_->setChildrenCollapsible(false);
 
     viewport_ = new Viewport(central_);
+    viewport_->draw_through(offscreen_.get());
     central_->addWidget(viewport_);
     viewport_->set_pointer_callback([this](const PointerEvent &event) { this->the_pointer_arrived(event); });
 

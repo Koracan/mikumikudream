@@ -30,6 +30,11 @@ int the_smoke_test(int argc, char **argv) {
     MainWindow window;
     window.show();
     app.processEvents();
+    //   One beat of this window: the batch of the session's own frame goes through the store's assembly slot and is
+    //   drawn by the viewport, so a build that cannot bring a device, a target and the pipelines up says so here
+    //   instead of promising a picture it never drew.
+    window.beat_once();
+    app.processEvents();
 
     const CatalogCheck catalog = check_the_catalog();
     std::string report = the_smoke_report(window);

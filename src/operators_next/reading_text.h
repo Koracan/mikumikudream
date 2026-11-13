@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <string>
+#include <vector>
 
 namespace mmdm {
 namespace operators {
@@ -124,6 +125,14 @@ struct CameraGizmoReading {
     float radius = 0.0f;
     Vec2 pixel;
     std::string problem;
+};
+
+//   画一支手柄的那几段线：视口像素上的两端与这一段自己的颜色。画它的地方与点得中的地方读同一份候选，
+//   于是"画在哪"与"点在哪"仍是同一处（与骨骼叠加层同一条判据）。
+struct HandleWire {
+    Vec3 from;
+    Vec3 to;
+    float colour[3] = {1.0f, 1.0f, 1.0f};
 };
 
 //   The handles over the selection: which families are drawn and the screen geometry of each of them.
@@ -256,6 +265,10 @@ std::string the_evidence_text(const EvidenceReading &evidence);
 std::string the_appearance_text(const AppearanceReading &appearance);
 std::string the_properties_text(const PropertiesReading &properties);
 std::string the_handles_text(const HandlesReading &handles);
+//   The segments that drawing of the handles is made of: the two families the reading says are drawn, one segment per
+//   candidate (a ring for a handle that turns, the tip square for one that slides). A family the reading says is not
+//   drawn contributes nothing.
+std::vector<HandleWire> the_handle_wires(const HandlesReading &handles);
 std::string the_controller_value_text(const ControllerValueReading &value);
 std::string the_ik_graph_text(const IkGraphReading &graph);
 std::string the_model_usage_text(const ModelUsageReading &usage);

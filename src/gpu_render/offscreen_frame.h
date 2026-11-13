@@ -30,9 +30,13 @@ class OffscreenFrame final : public mmdm::session::OffscreenSession {
     //   One offscreen picture.
     cpu_render::RenderImage draw(const RhiRequest &backend, const cpu_render::RenderRequest &request,
                                  const session::BoneOverlayFacts &bones);
+    //   One batch of bytes drawn into the same target: the widget that shows a batch and the frame written to a file
+    //   are drawn by one core on one device, so the picture does not depend on there being a live window.
+    cpu_render::RenderImage draw_the_batch(const RenderCoreFrame &frame);
 
   private:
     struct Target;
+    cpu_render::RenderImage draw_the_batch_with(const RhiRequest &backend, const RenderCoreFrame &frame);
     //   Which device and which target size the pictures are rendered with: the one place that keeps or rebuilds.
     bool the_device_and_the_target_for(const RhiRequest &backend, const QSize &pixels, std::string *failure);
     bool open_the_target(const QSize &pixels, std::string *failure);
@@ -49,6 +53,10 @@ class OffscreenFrame final : public mmdm::session::OffscreenSession {
     //   核心最后一次为哪一号建过管线（0 = 还没建过）。
     std::uint64_t prepared_pair_ = 0;
 };
+
+//   The one offscreen device a front end keeps while it draws batches: made here, where the target it owns is a
+//   complete type, so a front end that holds one does not need this class's inside.
+std::unique_ptr<OffscreenFrame> make_the_offscreen_frame();
 
 //   The graphics layer's handle on the one the session host holds (nullptr = this host holds none).
 OffscreenFrame *offscreen_frame_of(mmdm::session::OffscreenSession *held);

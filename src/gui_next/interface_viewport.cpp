@@ -177,15 +177,16 @@ void register_the_viewport_calls() {
                    }
                    const Viewport *viewport = window->viewport();
                    if (viewport == nullptr || viewport->last_picture().empty()) {
-                       answer.refuse("pixel_of: refusing: this window's viewport holds no picture (it is a"
-                                     " placeholder that names the frame the session hands over, and this run"
-                                     " has drawn none), so bone " +
+                       answer.refuse("pixel_of: refusing: this window's viewport holds no picture (no beat has handed"
+                                     " it a batch, so this run has drawn none), so bone " +
                                      std::to_string(bone) + " stands on no pixel; nothing was read");
                        answer.reading.text = answer.refusal;
                        return answer;
                    }
-                   answer.refuse("pixel_of: refusing: this front end's viewport draws no scene, so a bone's"
-                                 " pixel cannot be read from it; nothing was read");
+                   answer.refuse("pixel_of: refusing: this front end draws the viewport's picture and holds no"
+                                 " projection from a bone to a pixel (that entry is not part of this layer's table),"
+                                 " so bone " +
+                                 std::to_string(bone) + " stands on no readable pixel; nothing was read");
                    answer.reading.text = answer.refusal;
                    (void)view;
                    return answer;

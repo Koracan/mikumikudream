@@ -174,9 +174,29 @@ std::string OffscreenFrame::make_sure_the_device_stands(const RhiRequest &backen
 
 cpu_render::RenderImage OffscreenFrame::draw(const RhiRequest &backend, const cpu_render::RenderRequest &request,
                                              const session::BoneOverlayFacts &bones) {
+    return draw_the_batch_with(backend, the_frame_of(request, bones));
+}
+
+cpu_render::RenderImage OffscreenFrame::draw_the_batch(const RenderCoreFrame &frame) {
+    cpu_render::RenderImage image;
+    RhiRequest backend;
+    std::string refusal;
+    if (!the_backend_this_run_asks_for(&backend, &refusal)) {
+        image.problem = refusal;
+        return image;
+    }
+    return draw_the_batch_with(backend, frame);
+}
+
+cpu_render::RenderImage OffscreenFrame::draw_the_batch_with(const RhiRequest &backend, const RenderCoreFrame &frame) {
     cpu_render::RenderImage image;
     std::string failure;
-    const QSize pixels(request.width, request.height);
+    const QSize pixels = frame.pixels;
+    if (pixels.width() <= 0 || pixels.height() <= 0) {
+        image.problem = "[FAIL] gpu renderer: a picture needs two positive sides, and this batch asks for " +
+                        std::to_string(pixels.width()) + "x" + std::to_string(pixels.height());
+        return image;
+    }
     if (!the_device_and_the_target_for(backend, pixels, &failure)) {
         image.problem = failure;
         return image;
@@ -199,7 +219,6 @@ cpu_render::RenderImage OffscreenFrame::draw(const RhiRequest &backend, const cp
         facts_.pipelines += 1;
         prepared_pair_ = pair_;
     }
-    const RenderCoreFrame frame = the_frame_of(request, bones);
 
     QRhiCommandBuffer *cb = nullptr;
     if (graphics_->beginOffscreenFrame(&cb) != QRhi::FrameOpSuccess || cb == nullptr) {
@@ -227,18 +246,18 @@ cpu_render::RenderImage OffscreenFrame::draw(const RhiRequest &backend, const cp
         facts_.static_geometry_uploads += 1;
 
     const std::size_t expected =
-        static_cast<std::size_t>(request.width) * static_cast<std::size_t>(request.height) * std::size_t{4};
+        static_cast<std::size_t>(pixels.width()) * static_cast<std::size_t>(pixels.height()) * std::size_t{4};
     if (static_cast<std::size_t>(readback.data.size()) != expected || readback.pixelSize != pixels) {
         image.problem = "[FAIL] gpu renderer: the frame was drawn but " + std::to_string(readback.data.size()) +
                         " byte(s) came back at " + std::to_string(readback.pixelSize.width()) + "x" +
                         std::to_string(readback.pixelSize.height()) + " where " + std::to_string(expected) +
-                        " bytes at " + std::to_string(request.width) + "x" + std::to_string(request.height) +
+                        " bytes at " + std::to_string(pixels.width()) + "x" + std::to_string(pixels.height()) +
                         " were expected";
         return image;
     }
     image.ok = true;
-    image.width = request.width;
-    image.height = request.height;
+    image.width = pixels.width();
+    image.height = pixels.height();
     image.rgba8.assign(readback.data.begin(), readback.data.end());
     facts_.bone_overlay_beats = core_.bone_overlay_reading().beats;
     facts_.bone_overlay_rebuilds = core_.bone_overlay_reading().rebuilds;
@@ -248,6 +267,10 @@ cpu_render::RenderImage OffscreenFrame::draw(const RhiRequest &backend, const cp
     image.backend = rhi_backend_name(graphics_.get());
     image.adapter = rhi_adapter_name(graphics_.get()) + " (" + rhi_device_facts(graphics_.get()) + ")";
     return image;
+}
+
+std::unique_ptr<OffscreenFrame> make_the_offscreen_frame() {
+    return std::unique_ptr<OffscreenFrame>(new OffscreenFrame());
 }
 
 OffscreenFrame *offscreen_frame_of(mmdm::session::OffscreenSession *held) {

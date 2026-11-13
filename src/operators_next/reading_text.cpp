@@ -1,9 +1,12 @@
 #include "operators_next/reading_text.h"
 
+#include "core/display_options.h"
 #include "io/json_writer.h"
 #include "io/text_spelling.h"
 #include "session/app_state.h"
 #include "session_next/session_state.h"
+
+#include <cmath>
 
 namespace mmdm {
 namespace operators {
@@ -295,6 +298,83 @@ std::string the_properties_text(const PropertiesReading &properties) {
     body = joined(body, field("morph", morph_cell(properties.morph)));
     body = joined(body, field("camera", framing_cell(properties.camera)));
     return "{" + body + "}";
+}
+
+namespace {
+
+const float *the_colour_of_a_handle(session::GizmoHandle handle) {
+    switch (handle) {
+    case session::GizmoHandle::TranslateX:
+    case session::GizmoHandle::RotateX:
+        return cpu_render::kAxisXColour;
+    case session::GizmoHandle::TranslateY:
+    case session::GizmoHandle::RotateY:
+        return cpu_render::kAxisYColour;
+    case session::GizmoHandle::TranslateZ:
+    case session::GizmoHandle::RotateZ:
+        return cpu_render::kAxisZColour;
+    case session::GizmoHandle::TranslateYZ:
+    case session::GizmoHandle::TranslateZX:
+    case session::GizmoHandle::TranslateXY:
+    case session::GizmoHandle::RotateView:
+        break;
+    }
+    return cpu_render::kHandleViewColour;
+}
+
+HandleWire a_wire_between(float from_x, float from_y, float to_x, float to_y, const float *colour) {
+    HandleWire wire;
+    wire.from = vec3(from_x, from_y, 0.0f);
+    wire.to = vec3(to_x, to_y, 0.0f);
+    wire.colour[0] = colour[0];
+    wire.colour[1] = colour[1];
+    wire.colour[2] = colour[2];
+    return wire;
+}
+
+void append_the_family(const session::GizmoHandleGeometry &family, bool it_turns, std::vector<HandleWire> *wires) {
+    if (!family.ok)
+        return;
+    for (const session::GizmoHitCandidate &candidate : family.candidates) {
+        if (candidate.degenerate)
+            continue;
+        const float *colour = the_colour_of_a_handle(candidate.handle);
+        if (candidate.radius > 0.0f) {
+            constexpr int kRingSegments = 48;
+            constexpr float kTurn = 2.0f * kPi;
+            float previous_x = candidate.screen_a.x + candidate.radius;
+            float previous_y = candidate.screen_a.y;
+            for (int at = 1; at <= kRingSegments; at++) {
+                const float angle = kTurn * static_cast<float>(at) / static_cast<float>(kRingSegments);
+                const float x = candidate.screen_a.x + candidate.radius * std::cos(angle);
+                const float y = candidate.screen_a.y + candidate.radius * std::sin(angle);
+                wires->push_back(a_wire_between(previous_x, previous_y, x, y, colour));
+                previous_x = x;
+                previous_y = y;
+            }
+            continue;
+        }
+        wires->push_back(a_wire_between(candidate.screen_a.x, candidate.screen_a.y, candidate.screen_b.x,
+                                        candidate.screen_b.y, colour));
+        if (it_turns)
+            continue;
+        const float tip_x = candidate.screen_b.x;
+        const float tip_y = candidate.screen_b.y;
+        const float reach = cpu_render::kHandleTipPixels;
+        wires->push_back(a_wire_between(tip_x - reach, tip_y - reach, tip_x + reach, tip_y - reach, colour));
+        wires->push_back(a_wire_between(tip_x + reach, tip_y - reach, tip_x + reach, tip_y + reach, colour));
+        wires->push_back(a_wire_between(tip_x + reach, tip_y + reach, tip_x - reach, tip_y + reach, colour));
+        wires->push_back(a_wire_between(tip_x - reach, tip_y + reach, tip_x - reach, tip_y - reach, colour));
+    }
+}
+
+}
+
+std::vector<HandleWire> the_handle_wires(const HandlesReading &handles) {
+    std::vector<HandleWire> wires;
+    append_the_family(handles.translate, false, &wires);
+    append_the_family(handles.rotate, true, &wires);
+    return wires;
 }
 
 std::string the_handles_text(const HandlesReading &handles) {

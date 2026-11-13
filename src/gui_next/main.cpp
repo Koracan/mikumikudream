@@ -1,6 +1,7 @@
 #include "gui_next/api_json.h"
 #include "gui_next/call_entry.h"
 #include "gui_next/operator_table.h"
+#include "gui_next/picture_probe.h"
 #include "gui_next/probes.h"
 #include "gui_next/smoke.h"
 
@@ -20,7 +21,7 @@ namespace {
 int no_such_name(const std::string &name) {
     std::fprintf(stderr,
                  "[FAIL] mmdm_gui_next: there is no name '%s' in this front end; the flags are --help, --version,"
-                 " --api-json, --self-test, --smoke-test and --call; nothing was done\n",
+                 " --api-json, --self-test, --smoke-test, --call and --picture; nothing was done\n",
                  name.c_str());
     std::fflush(stderr);
     return mmdm::gui::kRefused;
@@ -48,6 +49,9 @@ int print_the_help() {
                "  mmdm_gui_next --self-test    one plain window, measured (can this machine draw at all)\n"
                "  mmdm_gui_next --smoke-test   the whole window tree, every key widget checked by name\n"
                "  mmdm_gui_next --call NAME [k=v ...]  one call of this window, answered as text\n"
+               "  mmdm_gui_next --picture PATH [-- NAME k=v ...]...\n"
+               "                               one beat of this window drawn into a PNG (the calls it is given run"
+               " first)\n"
                "  mmdm_gui_next --version      this program's version\n"
                "  mmdm_gui_next --help         this text\n",
                stdout);
@@ -99,6 +103,29 @@ int main(int argc, char **argv) {
         if (!one_flag)
             return a_flag_that_takes_nothing_else(first, args[1]);
         return mmdm::gui::the_smoke_test(argc, argv);
+    }
+    if (first == "--picture") {
+        if (args.size() < 2)
+            return no_such_name(first);
+        //   The calls are written as groups: each group after a '--' is one call, its first word the name and the rest
+        //   the name=value pairs of that call. A word outside a group names nothing and is refused.
+        std::vector<std::vector<std::string>> calls;
+        for (std::size_t at = 2; at < args.size(); at++) {
+            if (args[at] == "--") {
+                calls.emplace_back();
+                continue;
+            }
+            if (calls.empty()) {
+                std::fprintf(stderr,
+                             "[FAIL] --picture takes its calls after a '--' (each '--' starts one call: the name and"
+                             " then its name=value pairs), and this one came before any: %s; nothing was done\n",
+                             args[at].c_str());
+                std::fflush(stderr);
+                return mmdm::gui::kRefused;
+            }
+            calls.back().push_back(args[at]);
+        }
+        return mmdm::gui::the_picture_written(argc, argv, args[1], calls);
     }
     return no_such_name(first);
 }
