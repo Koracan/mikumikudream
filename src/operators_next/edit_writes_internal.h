@@ -5,6 +5,7 @@
 #include "core/key_types.h"
 #include "operators_next/answer.h"
 #include "operators_next/operator.h"
+#include "operators_next/write_gates.h"
 #include "session_next/view.h"
 
 #include <cstddef>
@@ -39,7 +40,9 @@ std::string curve_text(const InterpolationCurve &curve);
 std::string the_frame_refused(const std::string &op, FrameIndex frame);
 Vec4 the_vec4(const Quat &rotation);
 
-AnswerWith<EditData> an_answer(EditData landing, const std::string &text);
+//   The answer of a call that wrote the edit data: the value, the account of what it wrote, and the one line it says.
+AnswerWith<EditData> an_answer(EditData landing, WriteAccount deltas, const std::string &text);
+AnswerWith<EditData> an_answer(WrittenEdit written, const std::string &text);
 AnswerWith<EditData> an_answer_that_moved_nothing(const EditData &edit, const std::string &text);
 AnswerWith<EditData> a_refusal(const EditData &edit, const std::string &why);
 
@@ -57,6 +60,7 @@ struct BoneKeyOutcome {
     bool ok = false;
     std::string refusal;
     EditData value;
+    WriteAccount deltas;
     bool changed = false;
     bool inserted = false;
     bool removed = false;
@@ -72,8 +76,12 @@ BoneKeyOutcome the_bone_key_written(const EditData &edit, const ModelCells &cell
 AnswerWith<EditData> the_bone_key_answer(const EditData &edit, const BoneKeyOutcome &outcome, const ModelCells &cells,
                                          const std::string &op);
 
-EditData the_morph_track_dropped_if_empty(const EditData &edit, std::size_t model, const std::string &morph);
-EditData the_bone_track_dropped_if_empty(const EditData &edit, std::size_t model, const std::string &bone);
+//   A track that loses its last key leaves the action: these two make that write when there is one, and note it in the
+//   account of the call they were asked by, so a key that takes its track with it is two deltas and not one.
+EditData the_morph_track_dropped_if_empty(const EditData &edit, std::size_t model, const std::string &morph,
+                                          WriteAccount &deltas);
+EditData the_bone_track_dropped_if_empty(const EditData &edit, std::size_t model, const std::string &bone,
+                                         WriteAccount &deltas);
 
 std::size_t camera_keys_at(const EditData &edit, FrameIndex frame);
 std::string camera_key_text(const CameraKeyframe &key);

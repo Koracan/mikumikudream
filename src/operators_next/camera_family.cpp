@@ -8,6 +8,7 @@
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
 #include "operators_next/values.h"
+#include "operators_next/write_gates.h"
 
 #include <cmath>
 #include <cstddef>
@@ -158,23 +159,21 @@ AnswerWith<EditData> the_camera_key_that_lands(const Params &params, const EditD
     write.frame = request.key.frame;
     write.has_key = true;
     write.key = request.key;
-    EditDelta delta;
-    std::size_t removed = 0;
-    std::string problem;
-    EditData landing = write_a_camera_key(edit, write, &delta, &removed, &problem);
-    if (!problem.empty())
+    WrittenEdit written = a_camera_key_written(edit, write);
+    if (!written.landed())
         return keep_the_document(std::move(answer), edit,
-                                 "camera_set_key: refusing: " + problem +
+                                 "camera_set_key: refusing: " + written.problem +
                                      "; nothing was written and no edit was recorded");
     //   A camera key moves the end its keys reach, and the end lives in the document's own project cell: the one settle
     //   writes it, so a save writes the numbers this value already holds.
-    answer.edit() = the_value_with_its_ends_settled(landing);
+    const bool replaced = written.delta.camera.had_key;
+    answer.edit() = the_value_with_its_ends_settled(written.value);
+    note_the_write(answer.deltas, written);
     const std::string message =
-        "camera_set_key: frame " + std::to_string(request.key.frame) + " " +
-        (delta.camera.had_key ? "replaced" : "added") + " one camera key (look_at (" + vec3_text(request.key.look_at) +
-        "), angle (" + vec3_text(request.key.angle) + "), distance " + json::number(request.key.distance) +
-        ", field of view " + std::to_string(request.key.fov) + " whole degree(s), perspective " +
-        (request.key.perspective ? "on" : "off") +
+        "camera_set_key: frame " + std::to_string(request.key.frame) + " " + (replaced ? "replaced" : "added") +
+        " one camera key (look_at (" + vec3_text(request.key.look_at) + "), angle (" + vec3_text(request.key.angle) +
+        "), distance " + json::number(request.key.distance) + ", field of view " + std::to_string(request.key.fov) +
+        " whole degree(s), perspective " + (request.key.perspective ? "on" : "off") +
         "); the six curves are VMD's linear ones, and the end this document stands on is now frame " +
         std::to_string(the_timeline_end(answer.edit())) +
         "; this call wrote the edit data and nothing else: the view, which is where the selection stands, and the undo"

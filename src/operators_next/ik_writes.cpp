@@ -55,7 +55,7 @@ AnswerWith<EditData> the_frame_taken_over(const Params &params, const EditData &
     request.model = model;
     request.chain = chain;
     request.frame = static_cast<FrameIndex>(frame);
-    const TakeoverStep step = the_gizmo_machine().the_frame_is_taken_over(request, edit, view);
+    TakeoverStep step = the_gizmo_machine().the_frame_is_taken_over(request, edit, view);
     if (!step.ok)
         return a_refusal(edit, step.problem);
     const std::string text =
@@ -69,7 +69,7 @@ AnswerWith<EditData> the_frame_taken_over(const Params &params, const EditData &
         " and the view and the undo history are the ones this session already had";
     if (!step.wrote_key)
         return an_answer_that_moved_nothing(edit, text);
-    return an_answer(step.edit, text);
+    return an_answer(std::move(step.edit), std::move(step.deltas), text);
 }
 
 //   Every controller the document's own graph drives, folded into plain FK on one value: the bone keys the solver
@@ -83,7 +83,7 @@ AnswerWith<EditData> the_controllers_folded(const Params &params, const EditData
     std::string why;
     if (!the_model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &why))
         return a_refusal(edit, op + ": " + why + "; nothing was done");
-    const ControllerFold fold = the_gizmo_machine().the_controllers_are_collapsed(model, edit);
+    ControllerFold fold = the_gizmo_machine().the_controllers_are_collapsed(model, edit);
     if (!fold.ok)
         return a_refusal(edit, fold.problem);
     std::string skipped;
@@ -111,7 +111,7 @@ AnswerWith<EditData> the_controllers_folded(const Params &params, const EditData
         the_model_cell(edit, the_asset_of(edit, model), model);
     if (!fold.changed)
         return an_answer_that_moved_nothing(edit, text + " (nothing was changed and no step was made)");
-    return an_answer(fold.edit, text);
+    return an_answer(std::move(fold.edit), std::move(fold.deltas), text);
 }
 
 using TakeoverWrite = decltype(&the_frame_taken_over);

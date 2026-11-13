@@ -14,6 +14,7 @@
 #include "operators_next/registry.h"
 #include "operators_next/state.h"
 #include "operators_next/values.h"
+#include "operators_next/write_gates.h"
 #include "physics/physics_profile_load.h"
 #include "session/project_file.h"
 #include "session/the_answer.h"
@@ -42,6 +43,8 @@ std::string joined(const std::vector<std::string> &lines) {
 
 //   An empty document that keeps this run's own physics shape: a project made inside a run is stepped by the profile,
 //   the substep count and the stepper the run already stands on; every other cell is a new document's own.
+//   The writes below build a document out of a file or out of the shape a call names; they are not edits of the value
+//   the session holds, so they make no account of their own: a load is one step, and the cells it wrote are the value.
 EditData the_empty_project_of_this_run(const ProjectValue &run) {
     const EditData fresh;
     const ProjectValue shaped =
@@ -362,12 +365,13 @@ AnswerWith<EditData> the_motion_this_call_names(const Params &params, const Edit
     write.model = standing.index;
     write.motion = the_value_of_a_loaded_motion(read.motion);
     write.motion_source = path;
-    std::string problem;
-    EditData landing = write_the_motion(edit, write, nullptr, &problem);
-    if (!problem.empty())
+    WrittenEdit written = a_motion_written(edit, write);
+    if (!written.landed())
         return keep_the_document(std::move(answer), edit,
-                                 "opening motion " + session::quote(path) + " failed:" + problem + kTheFileWasNotRead);
-    landing = the_value_with_its_ends_settled(landing);
+                                 "opening motion " + session::quote(path) + " failed:" + written.problem +
+                                     kTheFileWasNotRead);
+    EditData landing = the_value_with_its_ends_settled(written.value);
+    note_the_write(answer.deltas, written);
     answer.edit() = landing;
     const ModelValue *landed = landing.model_at(standing.index);
     const std::size_t bone_keys = landed == nullptr ? 0 : landed->motion().bone_keyframe_count();
@@ -410,7 +414,9 @@ AnswerWith<EditData> the_camera_track_this_call_names(const Params &params, cons
     CameraTrackWrite write;
     write.keys = PersistentVector<CameraKeyframe>::from_a_sequence(read.camera.camera_keyframes);
     write.source = write.keys.empty() ? std::string() : ("camera(" + path + ")");
-    const EditData landing = the_value_with_its_ends_settled(write_the_camera_track(edit, write, nullptr));
+    WrittenEdit written = a_camera_track_written(edit, write);
+    EditData landing = the_value_with_its_ends_settled(written.value);
+    note_the_write(answer.deltas, written);
     answer.edit() = landing;
     const FrameIndex end = the_timeline_end(landing);
     const std::string message =

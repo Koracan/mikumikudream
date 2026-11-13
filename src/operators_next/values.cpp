@@ -56,6 +56,8 @@ ProjectValue the_project_with_its_ends(const ProjectValue &project, FrameIndex e
 }
 
 EditData the_value_with_its_ends_settled(const EditData &edit) {
+    //   The two end cells are the arithmetic of the write this settles, not a second write of the call: the account of a
+    //   call is what its own gates wrote, and this one only says where the keys of that write begin and end.
     return write_the_project(
         edit, the_project_with_its_ends(edit.project(), the_timeline_end(edit), the_live_end_of(edit)), nullptr);
 }

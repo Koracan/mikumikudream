@@ -141,7 +141,7 @@ AnswerWith<EditData> the_pose_pinned(const Params &params, const EditData &edit,
                              " frame, it is one key of " +
                              the_model_cell(edit, cells.asset, cells.index) + ", and one key is one step" +
                              kTheCellsThisCallLeftAlone;
-    AnswerWith<EditData> answer = an_answer(outcome.value, text);
+    AnswerWith<EditData> answer = an_answer(outcome.value, outcome.deltas, text);
     if (!outcome.warning.empty())
         answer.log.push_back(log_line(LogLevel::Warn, outcome.warning));
     return answer;
@@ -181,12 +181,13 @@ AnswerWith<EditData, session::View> the_selected_key_deleted(const Params &param
     //   The view cell this call writes: the selected key goes with the key it named. It is the same write door
     //   select_model lands a cleared selection through, so "what a cleared selection is" stays in one place.
     const session::Selection the_selection_after = session::the_selection_cleared(view.selection());
-    const auto wrote = [&](EditData landing, const std::string &text) {
+    const auto wrote = [&](EditData landing, WriteAccount deltas, const std::string &text) {
         AnswerWith<EditData, session::View> answer;
         answer.reading.shape = AnswerShape::Text;
         answer.reading.text = text;
         answer.log.assign(1, log_line(LogLevel::Ok, text));
         answer.edit() = std::move(landing);
+        answer.deltas = std::move(deltas);
         answer.view() = session::write_the_selection(view, the_selection_after);
         return answer;
     };
@@ -198,18 +199,18 @@ AnswerWith<EditData, session::View> the_selected_key_deleted(const Params &param
         CameraKeyWrite write;
         write.frame = frame;
         write.has_key = false;
-        std::string problem;
-        std::size_t removed = 0;
-        const EditData landing = write_a_camera_key(edit, write, nullptr, &removed, &problem);
-        if (!problem.empty())
+        WrittenEdit written = a_camera_key_written(edit, write);
+        if (!written.landed())
             return refused("delete_key: refusing: the write door did not delete the key (row '" + asked + "', frame " +
-                           std::to_string(frame) + "): " + problem + "; nothing was written");
-        return wrote(landing, "delete_key: the selected key (row '" + asked + "', frame " + std::to_string(frame) +
-                                  ") was deleted through motion_delete_camera_key: one key, one step, and the scene's"
-                                  " own track now holds " +
-                                  std::to_string(edit.camera_keys().size() - 1) +
-                                  " key(s); the cursor stayed on frame " +
-                                  std::to_string(the_display_frame(edit, view)) + the_cells_this_call_wrote);
+                           std::to_string(frame) + "): " + written.problem + "; nothing was written");
+        WriteAccount deltas;
+        note_the_write(deltas, written);
+        return wrote(std::move(written.value), std::move(deltas),
+                     "delete_key: the selected key (row '" + asked + "', frame " + std::to_string(frame) +
+                         ") was deleted through motion_delete_camera_key: one key, one step, and the scene's"
+                         " own track now holds " +
+                         std::to_string(edit.camera_keys().size() - 1) + " key(s); the cursor stayed on frame " +
+                         std::to_string(the_display_frame(edit, view)) + the_cells_this_call_wrote);
     }
     ModelCells cells;
     std::string why;
@@ -231,19 +232,19 @@ AnswerWith<EditData, session::View> the_selected_key_deleted(const Params &param
         write.morph = morph;
         write.frame = frame;
         write.has_key = false;
-        std::string problem;
-        std::size_t removed = 0;
-        EditData landing = write_a_morph_key(edit, write, nullptr, &removed, &problem);
-        if (!problem.empty())
+        WrittenEdit written = a_morph_key_written(edit, write);
+        if (!written.landed())
             return refused("delete_key: refusing: the write door did not delete the key (row '" + asked + "', frame " +
-                           std::to_string(frame) + "): " + problem + "; nothing was written");
-        landing = the_morph_track_dropped_if_empty(landing, cells.index, morph);
-        return wrote(landing, "delete_key: the selected key (row '" + asked + "', frame " + std::to_string(frame) +
-                                  ") was deleted through motion_restore_morph_record: one key, one step (the morph key"
-                                  " of '" +
-                                  morph + "' of " + the_model_cell(edit, cells.asset, cells.index) +
-                                  "; a track left empty by that key leaves the action with it)" +
-                                  the_cells_this_call_wrote);
+                           std::to_string(frame) + "): " + written.problem + "; nothing was written");
+        WriteAccount deltas;
+        note_the_write(deltas, written);
+        EditData landing = the_morph_track_dropped_if_empty(std::move(written.value), cells.index, morph, deltas);
+        return wrote(std::move(landing), std::move(deltas),
+                     "delete_key: the selected key (row '" + asked + "', frame " + std::to_string(frame) +
+                         ") was deleted through motion_restore_morph_record: one key, one step (the morph key"
+                         " of '" +
+                         morph + "' of " + the_model_cell(edit, cells.asset, cells.index) +
+                         "; a track left empty by that key leaves the action with it)" + the_cells_this_call_wrote);
     }
     if (identity.index < 0 || static_cast<std::size_t>(identity.index) >= cells.asset->skeleton.bones.size())
         return refused("delete_key: refusing: the selected key names a bone of " +
@@ -258,9 +259,10 @@ AnswerWith<EditData, session::View> the_selected_key_deleted(const Params &param
         the_bone_key_written(edit, cells, op, BoneKeyEditKind::Delete, bone, frame, false, Vec3{}, false, Vec4{});
     if (!outcome.ok)
         return refused(outcome.refusal);
-    return wrote(outcome.value, "delete_key: the selected key (row '" + asked + "', frame " + std::to_string(frame) +
-                                    ") was deleted through motion_delete_key: " + outcome.note +
-                                    ", and one key is one step" + the_cells_this_call_wrote);
+    return wrote(outcome.value, outcome.deltas,
+                 "delete_key: the selected key (row '" + asked + "', frame " + std::to_string(frame) +
+                     ") was deleted through motion_delete_key: " + outcome.note + ", and one key is one step" +
+                     the_cells_this_call_wrote);
 }
 
 //   ---- one curve of one key that already exists ----------------------------------------------------------------
@@ -344,18 +346,16 @@ AnswerWith<EditData> the_key_curve_rewritten(const Params &params, const EditDat
     write.frame = static_cast<FrameIndex>(frame);
     write.has_key = true;
     write.key = key;
-    std::string problem;
-    std::size_t removed = 0;
-    const EditData landing = write_a_bone_key(edit, write, nullptr, &removed, &problem);
-    if (!problem.empty())
-        return a_refusal(edit, op + ": refusing: " + problem + "; nothing was written");
-    return an_answer(landing, op + ": channel " + channel_name + " now carries (" + curve_text(wanted) + ") on bone '" +
-                                  bone + "' frame " + std::to_string(frame) + " (" +
-                                  the_model_cell(edit, cells.asset, cells.index) + "); the key's VMD block " +
-                                  (had_raw_block ? "was dropped" : "was not there") +
-                                  ", so the export writes the canonical encoding of this curve and undo puts the"
-                                  " recorded key back whole" +
-                                  kTheCellsThisCallLeftAlone);
+    WrittenEdit written = a_bone_key_written(edit, write);
+    if (!written.landed())
+        return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
+    return an_answer(std::move(written),
+                     op + ": channel " + channel_name + " now carries (" + curve_text(wanted) + ") on bone '" + bone +
+                         "' frame " + std::to_string(frame) + " (" + the_model_cell(edit, cells.asset, cells.index) +
+                         "); the key's VMD block " + (had_raw_block ? "was dropped" : "was not there") +
+                         ", so the export writes the canonical encoding of this curve and undo puts the"
+                         " recorded key back whole" +
+                         kTheCellsThisCallLeftAlone);
 }
 
 using BoneKeySetWriter = decltype(&the_bone_key_set);
