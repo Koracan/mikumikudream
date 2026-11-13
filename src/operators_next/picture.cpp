@@ -1,7 +1,6 @@
 #include "operators_next/picture.h"
 
 #include "core/camera.h"
-#include "core/editor_camera.h"
 #include "core/log_line.h"
 #include "cpu_render/png_writer.h"
 #include "cpu_render/raster.h"
@@ -34,29 +33,6 @@ namespace mmdm {
 namespace operators {
 
 namespace {
-
-//   The scene camera's framing at one frame, with the candidate a gesture holds laid over the track: the picture and
-//   the pick are laid out by the same camera the handles reading and the assembly use, so the frame that is drawn and
-//   the frame that is picked cannot part company over a camera gesture in flight.
-session::SceneCamera the_scene_camera_at(const EditData &edit, const session::View &view, FrameIndex frame) {
-    if (const GestureOverrideCamera *candidate = view.candidate().camera_at();
-        candidate != nullptr && candidate->camera.frame == frame)
-        return session::SceneCamera{candidate->camera, false, "candidate"};
-    return session::scene_camera_at(edit.camera_keys(), edit.camera_source(), frame);
-}
-
-//   The camera this viewport looks through: the scene camera while the view is attached to it or while the editor
-//   camera is not the one in use, the editor camera otherwise.
-session::SceneCamera the_camera_the_viewport_looks_through(const EditData &edit, const session::View &view,
-                                                           FrameIndex frame) {
-    if (view.attached() || !view.editor_camera().active)
-        return the_scene_camera_at(edit, view, frame);
-    session::SceneCamera out;
-    out.camera = editor_camera_parameters(view.editor_camera(), frame);
-    out.from_track = false;
-    out.source = "editor-camera";
-    return out;
-}
 
 //   The bones the frame's picture is drawn from: the store's own evaluation of that frame, which is asked for at the
 //   export rule's world - walked from the start frame with the pre-roll on - whatever the view's preview cell says. A

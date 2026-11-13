@@ -4,13 +4,17 @@
 #include "core/value_doors.h"
 
 #include "eval/skeleton_evaluator.h"
-#include "session/phase_ledger.h"
-#include "session_next/selection.h"
-#include "session/timeline.h"
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
+#include "operators_next/derived_store.h"
+#include "operators_next/values.h"
+#include "operators_next/world.h"
 #include "report/digest.h"
+#include "session/model_assets.h"
+#include "session/phase_ledger.h"
+#include "session_next/selection.h"
+#include "session_next/view_write.h"
 
 #include <algorithm>
 #include <cmath>
@@ -414,6 +418,15 @@ std::size_t ViewportAssembly::resident_bytes() const {
     total += stream_writes.size() * sizeof(int);
     total += skin_by_model.size() * sizeof(std::size_t);
     return total;
+}
+
+long long ViewportAssembly::bytes() const { return static_cast<long long>(resident_bytes()); }
+
+bool ViewportAssembly::let_it_go() {
+    if (resident_instances.empty() && vertex_pools.empty())
+        return false;
+    forget_the_batch();
+    return true;
 }
 
 std::shared_ptr<std::vector<float>> &VertexStreamPool::take() {
@@ -953,47 +966,51 @@ bool the_same_bone_overlay(const BoneOverlayFacts &a, const BoneOverlayFacts &b)
     return true;
 }
 
-ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &request, TimelineSession &session) {
-    ViewportAssembly assembly;
-    return assemble_viewport_scene(request, session, &assembly);
+namespace {
+
+//   How many poses the machine that answered this frame has produced, one serial per model: the evaluator counts its
+//   poses that way, so the batch's identity names the same number the machine answers for itself.
+long long the_pose_sequence_of(const std::vector<ModelEvaluation> &poses) {
+    long long sequence = 0;
+    for (const ModelEvaluation &row : poses)
+        sequence += row.pose_serial;
+    return sequence;
 }
 
-ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, TimelineSession &session,
-                                      ViewportAssembly *assembly) {
+}
+
+ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const EditData &edit, const View &view) {
     PhaseTimer timer(Phase::ViewportAssembly);
+    operators::DerivedStore &derived = operators::the_derived_store();
+    ViewportAssembly &assembly = derived.assembly;
     ViewportScene scene;
     //   这一拍的写入记录从零开始：姿态没变时它停在空，装配失败时它也是空。
-    assembly->stream_writes.clear();
-    assembly->skin_count = 0;
-    assembly->skin_by_model.clear();
-    assembly->version_bone_matrix_rows = 0;
-    scene.frame = request.frame;
-    scene.start_frame = session.meta().start_frame;
+    assembly.stream_writes.clear();
+    assembly.skin_count = 0;
+    assembly.skin_by_model.clear();
+    assembly.version_bone_matrix_rows = 0;
+    //   The frame this batch is of: the one this session stands on - the value's cursor inside the timeline's own
+    //   range - which is the cell every other reader of the frame asks.
+    const FrameIndex frame = operators::the_frame_this_session_stands_on(edit, view);
+    scene.frame = static_cast<int>(frame);
+    scene.start_frame = static_cast<int>(edit.start_frame());
     scene.aspect = (request.width > 0 && request.height > 0)
                        ? static_cast<float>(request.width) / static_cast<float>(request.height)
                        : 1.6f;
-
-    const TimelineFrameSample reached = session.go_to(static_cast<FrameIndex>(request.frame), request.world_start);
-    if (!reached.problem.empty()) {
-        scene.error = reached.problem;
-        return scene;
-    }
-    if (session.display_frame() != request.frame) {
-        scene.error =
-            "[FAIL] viewport: the session currently stands at " +
-            (session.display_frame() < 0 ? std::string("(no frame has been evaluated yet)")
-                                         : ("line " + std::to_string(session.display_frame()) + " frame")) +
-            ", but what has to be assembled is frame " + std::to_string(request.frame) +
-            ": evaluate the session to the target frame (go_to) before assembling - uploading the bytes of another frame is the hardest kind of false green.";
-        return scene;
-    }
+    //   Which world this frame's pose is computed at is a cell of the view: a request that wants the export rule hands
+    //   in a view that says so. The pose's key carries it, so two rules over one frame are two poses.
+    const View the_world_view =
+        request.world_start == WorldStartPoint::StartFrame ? write_the_preview(view, kPreviewExport) : view;
+    operators::the_world_stands_on_the_frame(edit, the_world_view, frame);
+    operators::bind_the_assets(edit);
+    const std::vector<ModelEvaluation> &poses = derived.the_pose_at(edit, the_world_view, frame);
     //   0 份模型的会话照出一帧：这一批字节里一个实例都没有（顶点与索引都是 0），但帧号、相机与身份都在。
-    const std::size_t instance_count = session.models();
+    const std::size_t instance_count = edit.models();
     //   The table the assembly reads: one row per model position, its asset and the transform it stands at.
-    const std::vector<EvaluationModelSource> world = evaluation_model_sources_of(session.edit(), session.assets());
-    if (session.evaluator().results().size() != instance_count) {
+    const std::vector<EvaluationModelSource> world = evaluation_model_sources_of(edit, derived.assets);
+    if (poses.size() != instance_count) {
         scene.error = "[FAIL] viewport: the evaluated result does not line up with the scene instance (" +
-                      std::to_string(session.evaluator().results().size()) + " vs " + std::to_string(instance_count) +
+                      std::to_string(poses.size()) + " vs " + std::to_string(instance_count) +
                       "): refuse to upload misaligned geometry";
         return scene;
     }
@@ -1008,20 +1025,19 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
             scene.error = "[FAIL] viewport: model " + std::to_string(i) + " has no asset this session parsed";
             return scene;
         }
-        geometries.push_back(assembly->assets.geometry_for(*world[i].asset, &reused));
+        geometries.push_back(assembly.assets.geometry_for(*world[i].asset, &reused));
         geometry_reused[i] = reused ? 1 : 0;
     }
 
     //   这一拍新写出去的那一半的版本：它由内容算，于是"号没变"就是"这些字节没变"（设备上那一份仍是这一份）。
     //   相机不在里面：转视角不改姿态。这一份实例姿态没动就沿用上一批那一个号（不重算、也不读它那一份骨矩阵）。
-    const std::vector<ModelEvaluation> &evaluations = session.evaluator().results();
     std::size_t version_rows = 0;
 
     for (std::size_t i = 0; i < instance_count; i++) {
         const ModelAsset &instance = *world[i].asset;
-        const ModelValue *model_value = session.model_at(i);
-        const InstancePoseIdentity pose = the_pose_identity_of(*model_value, evaluations[i]);
-        const ViewportInstanceData *held = the_bytes_the_batch_holds(assembly->resident_instances, pose.model);
+        const ModelValue *model_value = edit.model_at(i);
+        const InstancePoseIdentity pose = the_pose_identity_of(*model_value, poses[i]);
+        const ViewportInstanceData *held = the_bytes_the_batch_holds(assembly.resident_instances, pose.model);
         const bool the_pose_is_the_ones_the_batch_holds = held != nullptr && held->pose.same_as(pose);
         //   这一份实例这一拍的版本：姿态没动就是上一批那一个号；姿态动过才现算这一份自己的内容摘要
         //   （这一笔是这一格唯一读骨矩阵的地方）。
@@ -1029,7 +1045,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
         if (the_pose_is_the_ones_the_batch_holds)
             version = held->beat.version;
         else
-            version = the_bone_stream_version_of_one(instance, evaluations[i], &version_rows);
+            version = the_bone_stream_version_of_one(instance, poses[i], &version_rows);
         //   第二条路答的是同一件事的另一半：重发一份一模一样的姿态不该被当成另一批字节。
         const bool the_version_is_the_ones_the_batch_holds = held != nullptr && held->beat.version == version;
         const bool the_asset_is_the_one_the_batch_holds = held != nullptr && held->still.geometry != nullptr &&
@@ -1041,7 +1057,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
         if (the_beat_holds) {
             data = *held;
         } else {
-            VertexStreamPool &pool = assembly->vertex_pools[pose.model];
+            VertexStreamPool &pool = assembly.vertex_pools[pose.model];
             std::shared_ptr<std::vector<float>> &buffer = pool.take();
             write_vertex_stream(pool, buffer, geometries[i]->still);
             std::string fill_error;
@@ -1051,10 +1067,10 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
                 return scene;
             }
             //   这一拍真的变的那一半：每骨一行，外加最后那一行单位矩阵。
-            fill_the_beat_half(instance, evaluations[i], version, &data);
+            fill_the_beat_half(instance, poses[i], version, &data);
             data.pose = pose;
             //   这一处是那条记录唯一的一次写入：下面那三格都是它的读者。
-            assembly->stream_writes.push_back(pose.model);
+            assembly.stream_writes.push_back(pose.model);
         }
         {
             InstanceStreamStanding standing;
@@ -1080,30 +1096,26 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
     }
     //   这一拍算版本读了多少行骨矩阵：这一批的读数与装配留给上传账的那一条记录读同一处。
     scene.version_bone_matrix_rows = version_rows;
-    assembly->version_bone_matrix_rows = version_rows;
+    assembly.version_bone_matrix_rows = version_rows;
     scene.bone_matrix_sha256 = sha256_of_the_bone_stream(scene);
     //   那条记录的三个读者：合计、按场景次序的那几行，以及"这拍写了几个实例的顶点流"那一格。
-    assembly->skin_count = assembly->stream_writes.size();
-    assembly->skin_by_model.clear();
-    if (!assembly->stream_writes.empty())
-        assembly->skin_by_model.assign(instance_count, 0);
-    for (const int model : assembly->stream_writes) {
-        for (std::size_t i = 0; i < instance_count; i++) {
-            const ModelValue *held = session.model_at(i);
-            if (held == nullptr || held->model_identity() != model)
-                continue;
-            assembly->skin_by_model[i] += 1;
-            break;
-        }
+    assembly.skin_count = assembly.stream_writes.size();
+    assembly.skin_by_model.clear();
+    if (!assembly.stream_writes.empty())
+        assembly.skin_by_model.assign(instance_count, 0);
+    for (const int model : assembly.stream_writes) {
+        const std::size_t at = operators::the_index_of_the_model(edit, model);
+        if (at < instance_count)
+            assembly.skin_by_model[at] += 1;
     }
-    scene.skin_count = assembly->skin_count;
-    scene.skin_by_model = assembly->skin_by_model;
-    scene.written_instances = assembly->stream_writes;
-    assembly->resident_instances = scene.instances;
+    scene.skin_count = assembly.skin_count;
+    scene.skin_by_model = assembly.skin_by_model;
+    scene.written_instances = assembly.stream_writes;
+    assembly.resident_instances = scene.instances;
 
-    const SceneCamera camera = session.camera_at(static_cast<FrameIndex>(request.frame));
+    const SceneCamera camera = operators::the_camera_the_viewport_looks_through(edit, view, frame);
     fill_camera(&scene, camera, scene.aspect);
-    scene.camera_matrix_sha256 = session.camera_matrix_sha256(static_cast<FrameIndex>(request.frame), scene.aspect);
+    scene.camera_matrix_sha256 = scene_camera_matrix_sha256(camera.camera, scene.aspect);
     if (request.overlay && instance_count != 0) {
         if (request.selected_model >= instance_count) {
             scene.error = "[FAIL] viewport: the selected model index " + std::to_string(request.selected_model) +
@@ -1113,25 +1125,21 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
             return scene;
         }
         const std::size_t model = request.selected_model;
-        const MotionValue *motion = session.motion_of(model);
-        fill_the_bone_overlay(&scene, model, *world[model].asset, *motion, session.evaluator().results()[model],
-                              static_cast<FrameIndex>(request.frame), session.gesture_override(),
+        const MotionValue *motion = edit.motion_of(model);
+        fill_the_bone_overlay(&scene, model, *world[model].asset, *motion, poses[model], frame, view.candidate(),
                               request.selected_bones, request.selected_controller, request.main_bone);
     }
-    fill_the_camera_gizmo(
-        &scene, session.scene_camera_only(static_cast<FrameIndex>(request.frame)).camera, request.camera_selected,
-        the_camera_gizmo_is_drawn(session.editor_camera(), session.the_view_is_attached(), request.overlay));
+    fill_the_camera_gizmo(&scene, operators::the_scene_camera_at(edit, view, frame).camera, request.camera_selected,
+                          the_camera_gizmo_is_drawn(view.editor_camera(), view.attached(), request.overlay));
     if (!camera.from_track) {
         scene.log.push_back(
             "[WARN] viewport: this motion has NOT ONE camera key, so the viewport uses the VMD camera KEY DEFAULTS"
             " (viewport_default_camera). This is not a default camera that was read, it is no camera that was read"
             "- the camera_source field and this line both say so.");
     }
-    scene.identity =
-        identity_of(scene, session.preview_text(), session.evaluator().pose_serial(), session.edit().identity().hex())
-            .text();
-    scene.log.push_back("[INFO] viewport(session): the CURRENT evaluation of session frame " +
-                        std::to_string(request.frame) + " of the session (" + std::to_string(instance_count) +
+    scene.identity = identity_of(scene, view.preview(), the_pose_sequence_of(poses), edit.identity().hex()).text();
+    scene.log.push_back("[INFO] viewport(session): the CURRENT evaluation of session frame " + std::to_string(frame) +
+                        " of the session (" + std::to_string(instance_count) +
                         " model instance(s)); the strips and the identity come from the same assembly implementation"
                         " (fill_instance_data)");
     scene.log.push_back("[INFO] viewport(session): camera source=" + scene.camera_source + " from_track=" +

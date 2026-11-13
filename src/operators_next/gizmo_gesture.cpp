@@ -194,8 +194,8 @@ bool begin_camera_drag(const EditData &edit, const View &view, GizmoGesture &ges
     gesture.drag_request.pivot = gesture.camera_drag_start.look_at;
     gesture.drag_request.basis = Quat{};
     gesture.drag_request.start_ray = ray;
-    gesture.drag_request.view_forward = camera_forward(
-        gizmo_detail::the_camera_the_viewport_looks_through(edit, view, frame).camera, gesture.site.aspect());
+    gesture.drag_request.view_forward =
+        camera_forward(the_camera_the_viewport_looks_through(edit, view, frame).camera, gesture.site.aspect());
     gesture.transform =
         GizmoTransform{gesture.camera_drag_start.look_at, quat_from_euler_xyz(gesture.camera_drag_start.angle)};
     gesture.drag_start = gesture.transform;
@@ -298,8 +298,8 @@ bool begin_controller_drag(const EditData &edit, const View &view, GizmoGesture 
     gesture.drag_request.pivot = pivot;
     gesture.drag_request.start = gesture.drag_start;
     gesture.drag_request.start_ray = ray;
-    gesture.drag_request.view_forward = camera_forward(
-        gizmo_detail::the_camera_the_viewport_looks_through(edit, view, frame).camera, gesture.site.aspect());
+    gesture.drag_request.view_forward =
+        camera_forward(the_camera_the_viewport_looks_through(edit, view, frame).camera, gesture.site.aspect());
     if (spec.space == session::GizmoSpace::Local)
         gesture.drag_request.basis = gesture.drag_controller.parent_world;
     gesture.dragging = true;
@@ -379,8 +379,8 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
     gesture.drag_request.pivot = gizmo_detail::the_world_translation(pose.world);
     gesture.drag_request.start = GizmoTransform{the_key_space_translation(pose), the_key_space_rotation(pose)};
     gesture.drag_request.start_ray = ray;
-    gesture.drag_request.view_forward = camera_forward(
-        gizmo_detail::the_camera_the_viewport_looks_through(edit, view, frame).camera, gesture.site.aspect());
+    gesture.drag_request.view_forward =
+        camera_forward(the_camera_the_viewport_looks_through(edit, view, frame).camera, gesture.site.aspect());
     if (spec.space == session::GizmoSpace::Local) {
         if (selected_bone.parent >= 0 &&
             static_cast<std::size_t>(selected_bone.parent) < evaluated_bones.bones.size()) {
@@ -554,8 +554,8 @@ GestureStep press(const EditData &edit, const View &view, GizmoGesture gesture, 
         result.problem = error;
         return result;
     }
-    const CameraParameters looking = gizmo_detail::the_camera_the_viewport_looks_through(edit, next, frame).camera;
-    const Vec3 scene_look_at = gizmo_detail::the_scene_camera_at(edit, next, frame).camera.look_at;
+    const CameraParameters looking = the_camera_the_viewport_looks_through(edit, next, frame).camera;
+    const Vec3 scene_look_at = the_scene_camera_at(edit, next, frame).camera.look_at;
     const session::CameraGazePick gaze =
         session::pick_the_camera_gaze(looking, scene_look_at, gesture.site.width, gesture.site.height, px, py);
     const bool gizmo_drawn = session::the_camera_gizmo_is_drawn(view.editor_camera(), view.attached(), view.overlay());

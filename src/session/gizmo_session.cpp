@@ -162,7 +162,6 @@ GizmoSession::~GizmoSession() = default;
 void GizmoSession::adopt(const GizmoSessionRequest &request) {
     //   换模型清空手势覆盖：候选姿态属于某一根骨上的那一份姿态，另一份模型里没有它。
     timeline().clear_gesture_override();
-    gesture_assembly_ = ViewportAssembly{};
     timeline().take_the_view(write_the_selection(timeline().view(), the_selection_cleared(selection())));
 }
 
@@ -402,12 +401,11 @@ ViewportScene GizmoSession::assemble_upload_scene(int frame, int width, int heig
         return scene;
     }
     SessionSceneRequest request;
-    request.frame = frame;
     request.width = width;
     request.height = height;
     request.world_start = timeline().the_start_point_of_the_preview();
     //   常驻那一份：索引流与材质段按资产身份共享，顶点流原地覆写（不每一拍新建第二份装配）。
-    scene = assemble_viewport_scene(request, timeline(), &gesture_assembly_);
+    scene = assemble_viewport_scene(request, timeline().edit(), timeline().view());
     if (!scene.ok && error != nullptr)
         *error = scene.error;
     return scene;

@@ -1,16 +1,18 @@
 #pragma once
 
+#include "core/camera.h"
+#include "core/edit_data.h"
 #include "core/instance_transform.h"
+#include "core/math.h"
 #include "core/model_asset.h"
 #include "cpu_render/material_segment.h"
 #include "cpu_render/renderer.h"
 #include "cpu_render/vertex_format.h"
-#include "core/camera.h"
-#include "core/math.h"
 #include "eval/skinning.h"
 #include "session/bone_overlay.h"
 #include "session/scene_camera.h"
 #include "session/world_start.h"
+#include "session_next/view.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -247,7 +249,6 @@ std::size_t viewport_instance_bytes(const ViewportInstanceData &instance);
 std::size_t viewport_scene_bytes(const ViewportScene &scene);
 
 struct SessionSceneRequest {
-    int frame = 0;
     int width = 1280;
     int height = 800;
     //   这一份装配要世界按哪一套走到 frame：寻常那一条是会话此刻预览的那一套；渲染帧那一条永远点名 StartFrame
@@ -306,15 +307,17 @@ struct ViewportAssembly {
 
     //   装配这一半常驻的字节：资产几何、逐池的顶点流、上一批那几份实例自己的那半。
     std::size_t resident_bytes() const;
+    //   What this cell of the store costs: the same resident bytes, counted as the account's own number.
+    long long bytes() const;
+    //   Letting the batch go, and only the batch: the instances it handed out and the pools they came from. The asset
+    //   geometry stays, because the batch in the widget's hand points at those same objects - the store's reference is
+    //   not the memory, so taking it away would free nothing. True when there was a batch to let go of.
+    bool let_it_go();
 
     std::size_t vertex_buffer_writes() const;
     std::size_t vertex_buffer_allocations() const;
     std::size_t vertex_buffer_writes_on_a_held_buffer() const;
 };
-
-class TimelineSession;
-
-ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &request, TimelineSession &session);
 
 //   这一批蒙了几次，逐模型各一格再加合计（合计就是那几格的和），外加"这拍写了几个实例的顶点流"那一格：
 //   账与外观读数都读这一处，三个数同一个来源。
@@ -327,9 +330,11 @@ std::string viewport_stream_cells(const std::vector<InstanceStreamStanding> &row
 //   这一拍算版本读了多少行骨矩阵（一格）：外观读数与上传账都印这一处。
 std::string viewport_version_cells(std::size_t version_bone_matrix_rows);
 
-//   装配到一份常驻的输出里：顶点流原地覆写，资产几何按共享所有权带过去。
-ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, TimelineSession &session,
-                                      ViewportAssembly *assembly);
+//   The batch one value at one view assembles, into the one assembly this layer keeps: the vertex streams are
+//   written where they already stand and the asset geometry is carried by shared ownership, so two frames of one
+//   asset wear one mesh. It computes nothing of its own - the frame, the world, the pose and the camera are asked of
+//   the cells that answer them, and this function only spells the batch out of the answers.
+ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const EditData &edit, const View &view);
 
 //   两批骨骼叠加层的事实是不是同一份：选中、主选中与那几根骨的世界位置任何一个变了，画出来的像素就变。
 bool the_same_bone_overlay(const BoneOverlayFacts &a, const BoneOverlayFacts &b);

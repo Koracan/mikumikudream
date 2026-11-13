@@ -233,7 +233,7 @@ AnswerWith<EditData, View> the_camera_number_written(const Params &params, const
                                           " typed on (stop the playback first); NOTHING was written and the undo stack"
                                           " did not move");
     const FrameIndex frame = the_frame_the_number_lands_on(edit, view);
-    CameraParameters framing = gizmo_detail::the_scene_camera_at(edit, view, frame).camera;
+    CameraParameters framing = the_scene_camera_at(edit, view, frame).camera;
     framing.frame = frame;
     std::string problem;
     if (!set_camera_component(&framing, camera_component_slot(component), value, &problem))
