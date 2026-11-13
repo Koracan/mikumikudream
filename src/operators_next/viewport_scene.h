@@ -25,15 +25,12 @@
 namespace mmdm {
 namespace session {
 
-constexpr const char *kDefaultInstancesSpec = "1:t=12,0,0";
-
 //   顶点流：这一批自有的那一半。它住在共享的那块缓冲上——会话侧常驻一份，尺寸不变就原地覆写。
 class VertexStream {
   public:
     VertexStream() = default;
     explicit VertexStream(std::shared_ptr<std::vector<float>> bytes) : bytes_(std::move(bytes)) {}
     const float *data() const { return bytes_ ? bytes_->data() : nullptr; }
-    float *writable_data() { return bytes_ ? bytes_->data() : nullptr; }
     std::size_t size() const { return bytes_ ? bytes_->size() : 0; }
     bool empty() const { return size() == 0; }
 
@@ -93,7 +90,6 @@ struct AssetIdentity {
     std::size_t indices = 0;
     std::size_t materials = 0;
     bool same_as(const AssetIdentity &other) const;
-    std::string text() const;
 };
 
 //   资产几何的常驻缓存：按资产身份各留一份。同一个资产身份（哪怕重新读进来一遍）仍是同一份，
@@ -165,8 +161,6 @@ struct ViewportInstanceData {
     std::size_t triangle_count = 0;
     //   这一份实例的资产几何是不是缓存里已经有的那一份（同一批里第二份资产不算命中）。
     bool asset_geometry_reused = false;
-    std::string vertex_bytes_sha256;
-    std::string index_bytes_sha256;
     std::string model_path;
     std::vector<std::string> textures;
 };
@@ -226,27 +220,8 @@ struct ViewportScene {
     BoneOverlayFacts bone_overlay;
 };
 
-struct ViewportSceneRequest {
-    std::string model_path;
-    std::string motion_path;
-    std::string camera_path;
-    int start_frame = 0;
-    int frame = 0;
-    int width = 1280;
-    int height = 800;
-    std::string instances_spec;
-    int print_vertices = 8;
-    //   这条数据路径没有选中项：要画骨骼叠加层时，整组选中是空的、主选中也没有；画哪一份实例的骨由
-    //   bones_model 说（缺省 0，越界按名拒绝）。
-    bool overlay = false;
-    std::size_t bones_model = 0;
-};
-
-ViewportScene build_viewport_scene(const ViewportSceneRequest &request);
-
-//   一份实例 / 一整批自己占的字节：共享的顶点缓冲与资产几何不在里面（它们算在持有它们的那一处）。
+//   一份实例自己占的字节：共享的顶点缓冲与资产几何不在里面（它们算在持有它们的那一处）。
 std::size_t viewport_instance_bytes(const ViewportInstanceData &instance);
-std::size_t viewport_scene_bytes(const ViewportScene &scene);
 
 struct SessionSceneRequest {
     int width = 1280;
@@ -338,8 +313,6 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
 
 //   两批骨骼叠加层的事实是不是同一份：选中、主选中与那几根骨的世界位置任何一个变了，画出来的像素就变。
 bool the_same_bone_overlay(const BoneOverlayFacts &a, const BoneOverlayFacts &b);
-
-std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneRequest &request);
 
 //   视口作用域那一份字节的版本：作用域从"装配蒙完的顶点流"变成"静置网格 + 当拍骨矩阵流"，
 //   于是它的值换了前缀（换名、换号，或者一个能说出"这是哪一版"的字段，至少要有一样）。
