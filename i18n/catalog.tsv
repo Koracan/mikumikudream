@@ -249,6 +249,18 @@ prop.state.model	en	model: %1
 prop.state.model	zh	模型：%1
 prop.state.undo	en	undo %1/%2; %3
 prop.state.undo	zh	撤销 %1/%2；%3
+properties.camera_selected	en	Scene camera framing
+properties.camera_selected	zh	场景相机的取景
+properties.morph_weight	en	Morph %1
+properties.morph_weight	zh	形态 %1
+properties.no_camera	en	Scene camera not selected
+properties.no_camera	zh	没有选中场景相机
+properties.no_morph	en	No morph selected
+properties.no_morph	zh	没有选中形态
+properties.no_pose	en	No pose: %1
+properties.no_pose	zh	没有姿势：%1
+properties.pose_of	en	Pose of %1
+properties.pose_of	zh	%1 的姿势
 readme.agent.heading	en	Using the package from an agent (the client folder and the skill)
 readme.agent.heading	zh	让 agent 用上这个包（客户端目录与 skill）
 readme.agent.path	en	  put the mcp/ folder on PATH: it holds the wrapper program (mmdm-mcp.py) and the two shims (mmdm-mcp, mmdm-mcp.ps1) that let an agent drive this session.
@@ -415,6 +427,8 @@ structure.menu.delete_model	en	Delete Model
 structure.menu.delete_model	zh	删除模型
 time_view.data	en	Frame %1: cache=%2 %3
 time_view.data	zh	帧 %1：cache=%2 %3
+time_view.data_rows	en	Frame %1: rows=%2 keys=%3
+time_view.data_rows	zh	帧 %1：行=%2 键=%3
 time_view.filter_all	en	All rows
 time_view.filter_all	zh	全部行
 time_view.filter_all_tooltip	en	Which rows the time view shows: Selected rows = the rows selected in the structure view together with their groups and the model row, With keys = the rows that have a key, All rows = every row of the row model

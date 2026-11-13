@@ -1,6 +1,7 @@
 #include "gui_next/api_json.h"
 #include "gui_next/operator_table.h"
 #include "gui_next/probes.h"
+#include "gui_next/smoke.h"
 
 #include <cstdio>
 #include <cstring>
@@ -43,6 +44,8 @@ int print_the_help() {
     std::fputs("mmdm_gui_next (MikuMikuDream) - the interface layer's shadow front end\n"
                "\n"
                "  mmdm_gui_next --api-json     the operator table, the exit codes and the schema string, as JSON\n"
+               "  mmdm_gui_next --self-test    one plain window, measured (can this machine draw at all)\n"
+               "  mmdm_gui_next --smoke-test   the whole window tree, every key widget checked by name\n"
                "  mmdm_gui_next --version      this program's version\n"
                "  mmdm_gui_next --help         this text\n",
                stdout);
@@ -82,6 +85,11 @@ int main(int argc, char **argv) {
         if (!one_flag)
             return a_flag_that_takes_nothing_else(first, args[1]);
         return mmdm::gui::the_self_test(argc, argv);
+    }
+    if (first == "--smoke-test") {
+        if (!one_flag)
+            return a_flag_that_takes_nothing_else(first, args[1]);
+        return mmdm::gui::the_smoke_test(argc, argv);
     }
     return no_such_name(first);
 }
