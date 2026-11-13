@@ -33,3 +33,5 @@
 - [ ] 旧层借装配的那五处随旧层一起消失：`src/session/app_session_view.cpp`（唯一装配点，调新层那一个函数）、`src/session/app_session.cpp`（新开工程复位）、`src/session/app_session_edit.cpp`（删模型复位）、`src/session/app_session_readings.cpp`（换档位复位）、`src/operators/session_rows.cpp`（appearance 读数读那一片池）；这五处碰的是新层存储里的同一格。
 
 - [ ] **前置**：`10f`（答案的拼法搬到低一层）必须先落地——新算子层有 13 个文件在 include `session/the_answer.h` 只为取 `number_text`/`vec3_text`/`quote`，删旧层之前那条边必须消失。
+- [ ] `mmdm_control` 目标**已不存在**（10c1 把端口搬进 `host_next`，`src/control` 整个消失）——这一条从“删”改成“确认删掉了”。
+- [ ] `src/session/gizmo.cpp` 里那一对 `float_text` / `vec3_text` 随本层消失；`git grep 'vec3_text' -- src/session` 为空。
