@@ -6,7 +6,7 @@
 #include "gpu_render/bone_overlay_layer.h"
 #include "gpu_render/texture_table.h"
 #include "gpu_render/wire_lines.h"
-#include "session/app_session.h"
+#include "operators_next/upload_facts.h"
 #include "session_next/bone_overlay.h"
 
 #include <QtCore/QSize>
@@ -132,7 +132,7 @@ class RenderCore {
         std::size_t bone_matrix_bytes = 0;
         std::size_t morph_weight_bytes = 0;
         //   这一拍新建了几个缓冲、传了多少字节、凭什么跳过。
-        session::UploadFacts facts;
+        values::UploadFacts facts;
     };
 
     RenderCore() = default;
