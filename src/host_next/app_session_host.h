@@ -73,8 +73,6 @@ class CheckpointOnScopeClose final : public mmdm::OperatorCallListener {
 //   这一台宿主是口的监听者里最先注册的那一个（检查点那条），于是窗口跟上时读到的是压完那一格之后的会话。
 class AppSessionHost {
   public:
-    static AppSessionHost &the_one(mmdm::session::HostFacts session_facts);
-
     ControlPort &port();
     //  一次调用的借条：从这一份会话借出来，这一次的现场（像素）由这一跑的那一扇窗口说，前台名随调用者进来。
     mmdm::WritingContext &borrow_a_ticket(const std::string &operator_name, const std::string &surface);
@@ -112,6 +110,7 @@ class AppSessionHost {
     mmdm::session::AppSession &session();
     mmdm::SessionLender &session_lender();
     explicit AppSessionHost(mmdm::session::HostFacts session_facts);
+    friend AppSessionHost &the_host_of_this_run(mmdm::session::HostFacts session_facts);
     AppSessionHost(const AppSessionHost &) = delete;
     AppSessionHost &operator=(const AppSessionHost &) = delete;
     AppSessionHost(AppSessionHost &&) = delete;
@@ -131,6 +130,10 @@ class AppSessionHost {
     std::unique_ptr<ControlPort> port_;
     std::unique_ptr<mmdm::session::OffscreenSession> offscreen_;
 };
+
+//   The host this run stands on: the first asking makes it with that asking's facts and every asking after gets
+//   that same one, so a run has one host and asking for a host cannot leave a second one behind.
+AppSessionHost &the_host_of_this_run(mmdm::session::HostFacts session_facts);
 
 static_assert(!std::is_copy_constructible<AppSessionHost>::value,
               "a host cannot be copied: at most one per process, so a copy would be a second one");

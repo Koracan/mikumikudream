@@ -11,7 +11,7 @@
 namespace mmdm {
 namespace host {
 
-AppSessionHost &AppSessionHost::the_one(mmdm::session::HostFacts session_facts) {
+AppSessionHost &the_host_of_this_run(mmdm::session::HostFacts session_facts) {
     static AppSessionHost the_host(std::move(session_facts));
     return the_host;
 }
@@ -110,11 +110,11 @@ namespace mmdm {
 namespace session {
 
 mmdm::session::OffscreenSession *the_offscreen_session() {
-    return host::AppSessionHost::the_one(mmdm::session::HostFacts()).offscreen();
+    return host::the_host_of_this_run(mmdm::session::HostFacts()).offscreen();
 }
 
 std::string let_go_of_the_offscreen_session() {
-    return host::AppSessionHost::the_one(mmdm::session::HostFacts()).let_go_of_the_offscreen_session();
+    return host::the_host_of_this_run(mmdm::session::HostFacts()).let_go_of_the_offscreen_session();
 }
 
 }

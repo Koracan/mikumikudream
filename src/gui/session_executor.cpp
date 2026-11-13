@@ -76,8 +76,7 @@ session::HostFacts session_host_facts() {
     facts.usage_text = []() { return usage_text(); };
     facts.about_environment_lines = []() { return about_environment_lines(); };
     facts.ask_a_path = [](const session::FileDialogRequest &request) {
-        return ask_file(request,
-                        &mmdm::host::AppSessionHost::the_one(mmdm::session::HostFacts()).file_dialog_answers());
+        return ask_file(request, &the_window_of_this_call()->host().file_dialog_answers());
     };
     return facts;
 }
