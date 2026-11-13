@@ -1,5 +1,7 @@
 #include "gui_next/interface_support.h"
 
+#include "operators_next/picture.h"
+
 #include "gui_next/window.h"
 
 #include "io/json_writer.h"
@@ -95,17 +97,7 @@ std::string reading_value_cell(const std::string &text, const char *name) {
     return text.substr(from);
 }
 
-ViewportSite the_site_in_hand(const session::View &view) {
-    if (view.gesture().site.known())
-        return view.gesture().site;
-    MainWindow *window = the_window_of_this_run();
-    ViewportSite site;
-    if (window == nullptr || window->viewport() == nullptr)
-        return site;
-    site.width = window->viewport()->width();
-    site.height = window->viewport()->height();
-    return site;
-}
+ViewportSite the_site_in_hand(const session::View &view) { return operators::the_canvas_in_hand(view); }
 
 std::string a_widget_cell(const QWidget &widget) {
     return std::string("{\"name\":") + json::quote(widget.objectName().toStdString()) +

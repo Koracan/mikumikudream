@@ -40,8 +40,6 @@ std::string rhi_environment_error(RhiBackend requested);
 
 std::string rhi_environment_report();
 
-bool rhi_can_arrive();
-
 std::string validate_rhi(QRhi *rhi, RhiBackend requested);
 
 //   建一次设备并过完那几条判（环境、建出来的这一个是不是要的那一个、设备是不是软件光栅器）。失败时

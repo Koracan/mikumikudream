@@ -1,6 +1,8 @@
 #include "gui_next/operator_table.h"
 
 #include "gui_next/interface_operators.h"
+#include "cpu_render/interface_layer_renderers.h"
+#include "cpu_render/renderer_registry.h"
 #include "operators_next/camera_family.h"
 #include "operators_next/digest_family.h"
 #include "operators_next/edit_writes.h"
@@ -22,7 +24,15 @@
 namespace mmdm {
 namespace gui {
 
+//   渲染器那张表与算子表在同一处装：这一版程序有什么，两张表说的是同一件事的两半。cpu 那一格由渲染器库自带，
+//   这里装的是界面层这一版多出来的那几格（gpu），于是 render_frame 的 device 一格与绘制那一步是同一个答案。
+void install_the_renderers() {
+    for (const cpu_render::Renderer &renderer : interface_layer_renderers())
+        (void)cpu_render::RendererRegistry::instance().add(renderer);
+}
+
 void install_the_operators() {
+    install_the_renderers();
     operators::register_the_state_family();
     operators::register_the_rows_family();
     operators::register_the_rig_family();

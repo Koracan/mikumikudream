@@ -79,8 +79,8 @@ FrameImageOutcome render_a_frame(const FrameImageRequest &request) {
     }
 
     //   叠加层的事实（骨标记、相机图形的注视点与视锥）随这一批走：渲染器入口只有一条 RenderRequest，
-    //   离开这一处就没有第二个来源。
-    hand_the_bone_overlay_facts(request.scene->bone_overlay);
+    //   离开这一处就没有第二个来源，所以它挂在这一份请求上。
+    frame.bone_overlay = &request.scene->bone_overlay;
     const cpu_render::RenderImage image = renderer->render(frame);
     if (!image.ok) {
         outcome.problem = image.problem.empty() ? std::string("the renderer drew nothing") : image.problem;

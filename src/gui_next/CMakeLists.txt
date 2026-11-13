@@ -6,7 +6,11 @@ endif()
 file(GLOB MMDM_GUI_NEXT_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 
 #   src/gpu_render 是一组源文件，不是一个 target：GLOB 只认本层，子文件夹要在这里逐份登记。
+#   gpu 那一格与它的画法一起进这一版：渲染器表那一格由界面层交（gpu_frame + interface_layer_renderers），
+#   没有界面层的版本一份都不携带。
 set(MMDM_GUI_NEXT_GPU_RENDER_SOURCES
+  "${CMAKE_SOURCE_DIR}/src/gpu_render/gpu_frame.cpp"
+  "${CMAKE_SOURCE_DIR}/src/gpu_render/interface_layer_renderers.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/offscreen_frame.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/render_core.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/texture_table.cpp"
@@ -27,7 +31,8 @@ target_link_libraries(mmdm_gui_next PRIVATE
   mmdm_session_next
 )
 
-#   设备那一层读平台能力（qguiapplication_p.h / qpa/qplatformintegration.h），与旧那一枚同一条私有依赖。
+#   RHI 那几张头（rhi/qrhi.h）在 Qt 的私有 include 路径里，所以这一枚与旧那一枚是同一条私有依赖；
+#   与平台能力无关：这一层一个平台能力都不问。
 if(NOT TARGET Qt6::GuiPrivate)
   get_filename_component(_mmdm_qt_cmake_dir "${Qt6_DIR}/.." ABSOLUTE)
   find_package(Qt6GuiPrivate REQUIRED PATHS "${_mmdm_qt_cmake_dir}/Qt6GuiPrivate" NO_DEFAULT_PATH)

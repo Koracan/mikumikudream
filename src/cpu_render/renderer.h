@@ -12,6 +12,9 @@
 #include <vector>
 
 namespace mmdm {
+namespace session {
+struct BoneOverlayFacts;
+}
 namespace cpu_render {
 
 //   两个渲染器的名字（闭集）：会话那一格、render_frame 的参数表与渲染器表都读这里。
@@ -79,6 +82,9 @@ struct RenderRequest {
     Vec3 eye;
     std::vector<RenderInstanceView> instances;
     DisplayOptions display;
+    //   这一帧的骨骼叠加层事实（骨标记、控制器、相机图形）：装配交出来的那一份，gpu 按它画，cpu 一个字段都不读。
+    //   空 = 这一帧没有那一层。它是借来的，调用期间有效。
+    const session::BoneOverlayFacts *bone_overlay = nullptr;
 };
 
 //   这一版为这些图建过几次东西：整台宿主的一生，不是这一张的。建不起设备的渲染器把它们留在 0 上
