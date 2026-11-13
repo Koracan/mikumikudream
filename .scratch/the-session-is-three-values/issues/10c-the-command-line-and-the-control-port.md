@@ -25,3 +25,4 @@
 
 - **10c1**（在跑）：`src/cli_next/` → `mmdm_next.exe`、内嵌 Python 接新口、端口搬进 `host_next`（`src/control` 已整个消失）、脚本按“哪枚二进制能应答它的名字”分类。
 - **10c2**（下一票）：切换产品 + 删旧 `src/gui`、`src/cli`。判据另加一条：**两枚前端共用同一个 `schema` 字符串与同一个形状**（`python_module`、`control_port` 两节在两枚里都存在）。
+- [ ] **前置**：`10e2`（`render_frame --device gpu` 回到影子前端）必须先绿——否则切换就是产品回退。
