@@ -133,6 +133,12 @@ const std::vector<MenuAction> &the_table() {
          "step_frame",
          false,
          {{"frames", ArgFrom::Literal, "10", ""}}},
+        {"mmdm_action_view_console",
+         "mmdm_menu_view",
+         Landing::Call,
+         "switch_panel",
+         false,
+         {{"panel", ArgFrom::Literal, "console", ""}, {"on", ArgFrom::PanelSwitch, "", ""}}},
 
         {"mmdm_action_help_usage", "mmdm_menu_help", Landing::Call, "help_usage", false, {}},
         {"mmdm_action_help_about", "mmdm_menu_help", Landing::Call, "help_about", false, {}},
@@ -154,12 +160,8 @@ const MenuAction *find_a_menu_action(const std::string &name) {
 
 bool the_row_holds_a_cell(const MenuAction &row) {
     return row.command == "set_preview" || row.command == "switch_physics" || row.command == "render_display" ||
-           row.command == "attach_view";
+           row.command == "attach_view" || row.command == "switch_panel";
 }
-
-const char *const the_console_toggle_name() { return "mmdm_action_view_console"; }
-
-const char *const the_console_toggle_menu() { return "mmdm_menu_view"; }
 
 const std::vector<MenuTitle> &the_menus() {
     static const std::vector<MenuTitle> menus = {

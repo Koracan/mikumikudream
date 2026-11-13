@@ -30,7 +30,6 @@ mmdm::operators::GestureAt the_pointer_of(const Params &params) {
 AnswerWith<View> the_gesture_begins_here(const Params &params, const EditData &document, const View &view,
                                          const EditStack &history) {
     mmdm::operators::ModalDrag request;
-    request.mode = mmdm::session::GizmoHandleMode::Translate;
     request.spec.handle = mmdm::session::GizmoHandle::TranslateX;
     request.spec.space = mmdm::session::GizmoSpace::World;
     request.spec.constraint = mmdm::session::GizmoConstraint::Axis;

@@ -34,14 +34,9 @@ struct MenuAction {
 const std::vector<MenuAction> &the_menu_actions();
 const MenuAction *find_a_menu_action(const std::string &name);
 
-//   Whether this row stands in a cell of some value rather than being a one-shot order: the four that say what the
-//   viewport shows and how the preview starts. Only those carry a tick.
+//   Whether this row stands in a cell of some value rather than being a one-shot order: the rows that say what the
+//   viewport shows, how the preview starts, and which panel docks are up. Only those carry a tick.
 bool the_row_holds_a_cell(const MenuAction &row);
-
-//   The one panel toggle the View menu carries beside the rows above: the console is not an action of the session, it
-//   is a dock that comes and goes.
-const char *const the_console_toggle_name();
-const char *const the_console_toggle_menu();
 
 //   The four menus, in the order the menu bar shows them, and the object name each one answers to.
 struct MenuTitle {

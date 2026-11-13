@@ -197,23 +197,6 @@ void MainWindow::build_the_menus() {
         QObject::connect(action, &QAction::triggered, this, [this, name] { this->trigger(name); });
         rows_.push_back(row.name);
     }
-    const auto view = menus.find(the_console_toggle_menu());
-    if (view != menus.end()) {
-        QAction *toggle = view->second->addAction(mmdm::gui::tr("view.console"));
-        toggle->setObjectName(QString::fromUtf8(the_console_toggle_name()));
-        toggle->setStatusTip(mmdm::gui::tr("view.console_tip"));
-        toggle->setCheckable(true);
-        //   The row says the target: it flips the console cell the view holds and hands the opposite to the one call
-        //   that writes panels.
-        QObject::connect(toggle, &QAction::triggered, this, [this](bool on) {
-            operators::Params params;
-            params["panel"] = app_panel_name(session::AppPanel::Console);
-            params["on"] = on ? "on" : "off";
-            operators::OperatorResult answer;
-            call("switch_panel", params, answer);
-        });
-        rows_.push_back(the_console_toggle_name());
-    }
 }
 
 void MainWindow::build_the_central_area() {
@@ -369,10 +352,6 @@ void MainWindow::retranslate() {
             action->setText(an_action_label(row.name));
             action->setStatusTip(an_action_tip(row.name));
         }
-    }
-    if (QAction *toggle = the_row_action(the_console_toggle_name())) {
-        toggle->setText(mmdm::gui::tr("view.console"));
-        toggle->setStatusTip(mmdm::gui::tr("view.console_tip"));
     }
     if (dock_structure_ != nullptr)
         dock_structure_->setWindowTitle(mmdm::gui::tr("dock.structure"));
@@ -670,8 +649,6 @@ void MainWindow::apply_the_panels() {
         dock_properties_->setVisible(panels.panels);
     if (console_ != nullptr)
         console_->set_visible(panels.console);
-    if (QAction *toggle = the_row_action(the_console_toggle_name()))
-        toggle->setChecked(panels.console);
 }
 
 void MainWindow::refresh_the_menus() {
@@ -692,6 +669,14 @@ void MainWindow::refresh_the_menus() {
                 checked = the.edit().project().session().physics;
             } else if (row.command == "attach_view") {
                 checked = view.attached();
+            } else if (row.command == "switch_panel") {
+                for (const ActionArg &arg : row.args) {
+                    session::AppPanel which = session::AppPanel::Viewport;
+                    if (arg.name == "panel" && session::app_panel_from_name(arg.value, &which)) {
+                        const bool *cell = session::the_panel_cell(&view.panels(), which);
+                        checked = cell != nullptr && *cell;
+                    }
+                }
             } else if (row.command == "render_display") {
                 for (const ActionArg &arg : row.args) {
                     if (arg.name == "gizmo")
