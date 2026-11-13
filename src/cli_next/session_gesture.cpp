@@ -203,8 +203,6 @@ std::string port_file_body(const std::string &address, int port, long long pid) 
     return body;
 }
 
-bool winsock_is_up;
-
 bool the_socket_library_is_up() {
     WSADATA startup;
     return ::WSAStartup(MAKEWORD(2, 2), &startup) == 0;
@@ -325,7 +323,6 @@ int run_the_host(int wanted_port) {
                " nothing was done");
         return operators::kRefused;
     }
-    winsock_is_up = true;
     const PortFile published = read_the_port_file();
     if (published.readable) {
         std::string problem;
@@ -404,7 +401,6 @@ int start_the_host(int wanted_port) {
                " whether a host is already serving this data root; nothing was done");
         return operators::kRefused;
     }
-    winsock_is_up = true;
     const PortFile published = read_the_port_file();
     if (published.readable) {
         std::string problem;
@@ -545,15 +541,37 @@ int stop_the_host() {
     HANDLE process = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | SYNCHRONIZE, FALSE,
                                    static_cast<DWORD>(file.pid));
     if (process == nullptr) {
-        const bool gone = ::GetLastError() == ERROR_INVALID_PARAMETER;
-        const bool removed = gone && std::remove(file.path.c_str()) == 0;
+        //   Absent and unreadable are two different facts: the first is a stale file and is named and removed, the
+        //   second is a process this program may not look at and is refused without touching the file.
+        const DWORD why = ::GetLastError();
+        if (why != ERROR_INVALID_PARAMETER) {
+            refuse("--session stop: the port file " + file.path + " names pid " + std::to_string(file.pid) +
+                   ", which cannot be read as a running process (Win32 error " + std::to_string(why) +
+                   "); nothing was done");
+            return operators::kRefused;
+        }
+        const bool removed = std::remove(file.path.c_str()) == 0;
         refuse("--session stop: the port file " + file.path + " named pid " + std::to_string(file.pid) +
                ", which is not in the process list; that stale file was " +
                (removed ? std::string("removed") : std::string("not removed")) +
-               " instead of being trusted; nothing"
+               " instead of being trusted; nothing was done");
+        return operators::kRefused;
+    }
+    //   A number in a file is a number: the process it names may be gone and its number taken by someone else, so the
+    //   one this gesture ends is the one whose image is this program and nobody else.
+    std::vector<wchar_t> image(1024);
+    DWORD image_size = static_cast<DWORD>(image.size());
+    const std::wstring self = this_executable();
+    if (self.empty() || !::QueryFullProcessImageNameW(process, 0, image.data(), &image_size) ||
+        ::CompareStringOrdinal(std::wstring(image.data(), image_size).c_str(), -1, self.c_str(), -1, TRUE) !=
+            CSTR_EQUAL) {
+        ::CloseHandle(process);
+        refuse("--session stop: the port file " + file.path + " names pid " + std::to_string(file.pid) +
+               ", which is not this program; this gesture ends only the background host this program starts; nothing"
                " was done");
         return operators::kRefused;
     }
+
     const bool ended = ::TerminateProcess(process, 1) != 0;
     const bool gone = ended && ::WaitForSingleObject(process, 10000) == WAIT_OBJECT_0;
     ::CloseHandle(process);

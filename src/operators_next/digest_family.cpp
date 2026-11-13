@@ -313,7 +313,9 @@ std::vector<OperatorParam> the_params_of_a_digest() {
                                    " out for the preview this session is in. It is a pin: the other one is refused by"
                                    " name (the two advance the world differently, so the bytes behind the digest"
                                    " differ)",
-                                   "", ParamType::Text});
+                                   std::string(session::kPreviewExport) + "," + session::kPreviewRealTime + "," +
+                                       reserved_none_text(),
+                                   ParamType::Text});
     return params;
 }
 
