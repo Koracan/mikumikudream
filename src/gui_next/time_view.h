@@ -164,6 +164,7 @@ class TimeView : public QWidget {
     long long delete_presses() const;
 
     TimeGrid *grid() const { return grid_; }
+    QLineEdit *frame_box() const { return frame_edit_; }
     const std::vector<TimelineRow> &rows() const { return drawn_; }
     const std::vector<std::string> &marked_rows() const { return marked_; }
     const std::string &the_main_mark() const { return the_main_; }

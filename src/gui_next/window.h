@@ -82,6 +82,39 @@ class MainWindow : public QMainWindow, private operators::OperatorCallListener {
     long long beats() const { return beats_; }
     void beat_once();
 
+    //   The pane a divider call names: how many pixels it may take and how many it has now. The two panes of the
+    //   central splitter share one length, the two docks share the row they stand in, so each has a range and not a
+    //   number.
+    struct PaneExtent {
+        int minimum = 0;
+        int maximum = 0;
+    };
+    PaneExtent the_pane_extent(session::AppPanel panel) const;
+    int the_pane_pixels(session::AppPanel panel) const;
+    bool the_pane_is_shown(session::AppPanel panel) const;
+    bool put_the_pane_at(session::AppPanel panel, int pixels);
+
+    //   The key table: the combinations this window itself acts on. The key entry and the keymap call read the one
+    //   table, so a key that is in the reading is a key that does something.
+    struct KeyRow {
+        int key = 0;
+        bool ctrl = false;
+        bool shift = false;
+        bool alt = false;
+        const char *combination;
+        const char *action;
+    };
+    const std::vector<KeyRow> &the_key_table() const;
+    const KeyRow *find_a_key_row(int key, bool ctrl, bool shift, bool alt) const;
+
+    //   Which widget the keyboard goes to, by name. The names are the roster this window can hand it to right now.
+    QWidget *the_widget_named(const std::string &name) const;
+    std::vector<std::string> the_focusable_names() const;
+    bool set_the_focus_to(const std::string &name, std::string *problem);
+    std::string the_focus_name() const;
+    void show_the_help(const std::string &payload);
+    void keyPressEvent(QKeyEvent *event) override;
+
     //   The menu rows this window built, in the order the menus hold them, with the panel toggle among them.
     const std::vector<std::string> &the_rows() const { return rows_; }
     QAction *the_row_action(const std::string &name) const;

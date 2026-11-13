@@ -1,4 +1,5 @@
 #include "gui_next/api_json.h"
+#include "gui_next/call_entry.h"
 #include "gui_next/operator_table.h"
 #include "gui_next/probes.h"
 #include "gui_next/smoke.h"
@@ -19,7 +20,7 @@ namespace {
 int no_such_name(const std::string &name) {
     std::fprintf(stderr,
                  "[FAIL] mmdm_gui_next: there is no name '%s' in this front end; the flags are --help, --version,"
-                 " --api-json, --self-test and --smoke-test; nothing was done\n",
+                 " --api-json, --self-test, --smoke-test and --call; nothing was done\n",
                  name.c_str());
     std::fflush(stderr);
     return mmdm::gui::kRefused;
@@ -46,6 +47,7 @@ int print_the_help() {
                "  mmdm_gui_next --api-json     the operator table, the exit codes and the schema string, as JSON\n"
                "  mmdm_gui_next --self-test    one plain window, measured (can this machine draw at all)\n"
                "  mmdm_gui_next --smoke-test   the whole window tree, every key widget checked by name\n"
+               "  mmdm_gui_next --call NAME [k=v ...]  one call of this window, answered as text\n"
                "  mmdm_gui_next --version      this program's version\n"
                "  mmdm_gui_next --help         this text\n",
                stdout);
@@ -85,6 +87,13 @@ int main(int argc, char **argv) {
         if (!one_flag)
             return a_flag_that_takes_nothing_else(first, args[1]);
         return mmdm::gui::the_self_test(argc, argv);
+    }
+    if (first == "--call") {
+        if (args.size() < 2)
+            return no_such_name(std::string());
+        const std::string name = args[1];
+        const std::vector<std::string> pairs(args.begin() + 2, args.end());
+        return mmdm::gui::the_one_call(argc, argv, name, pairs);
     }
     if (first == "--smoke-test") {
         if (!one_flag)

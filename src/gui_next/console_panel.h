@@ -35,6 +35,7 @@ class ConsolePanel {
     void set_line_entered(std::function<void(const std::string &)> callback);
     void hand_the_typed_line_over();
     long long lines() const { return lines_; }
+    QLineEdit *input_widget() const { return input_; }
 
   private:
     QDockWidget *dock_ = nullptr;

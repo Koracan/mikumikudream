@@ -18,6 +18,9 @@
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QMenuBar>
 #include <QtWidgets/QPlainTextEdit>
+#include <QtWidgets/QApplication>
+#include <QtWidgets/QLabel>
+#include <QtWidgets/QLineEdit>
 #include <QtWidgets/QProgressBar>
 #include <QtWidgets/QScrollArea>
 #include <QtWidgets/QSplitter>
@@ -605,6 +608,200 @@ std::string MainWindow::run_the_row_menu_item(const std::string &name, const std
         return last_answer_command_;
     }
     return std::string();
+}
+
+MainWindow::PaneExtent MainWindow::the_pane_extent(session::AppPanel panel) const {
+    PaneExtent extent;
+    //   The two panes of one splitter share one length: the pane named keeps its own floor and the other keeps its, so
+    //   what is left is this pane's ceiling.
+    const auto between = [](int total, int own_minimum, int other_minimum) {
+        PaneExtent out;
+        out.minimum = own_minimum;
+        out.maximum = total - other_minimum;
+        if (out.maximum < out.minimum)
+            out.maximum = out.minimum;
+        return out;
+    };
+    switch (panel) {
+    case session::AppPanel::Viewport:
+        if (central_ == nullptr || viewport_ == nullptr || time_view_ == nullptr)
+            return extent;
+        return between(central_->height() - central_->handleWidth(), viewport_->minimumHeight(),
+                       time_view_->minimumHeight());
+    case session::AppPanel::Timeline:
+        if (central_ == nullptr || viewport_ == nullptr || time_view_ == nullptr)
+            return extent;
+        return between(central_->height() - central_->handleWidth(), time_view_->minimumHeight(),
+                       viewport_->minimumHeight());
+    case session::AppPanel::Panels:
+        if (dock_structure_ == nullptr || centralWidget() == nullptr)
+            return extent;
+        return between(dock_structure_->width() + centralWidget()->width(), dock_structure_->minimumSizeHint().width(),
+                       centralWidget()->minimumSizeHint().width());
+    case session::AppPanel::Console: {
+        QDockWidget *dock = console_ != nullptr ? console_->dock() : nullptr;
+        if (dock == nullptr || centralWidget() == nullptr)
+            return extent;
+        return between(dock->height() + centralWidget()->height(), dock->minimumSizeHint().height(),
+                       centralWidget()->minimumSizeHint().height());
+    }
+    }
+    return extent;
+}
+
+int MainWindow::the_pane_pixels(session::AppPanel panel) const {
+    switch (panel) {
+    case session::AppPanel::Viewport:
+        return viewport_ != nullptr ? viewport_->height() : 0;
+    case session::AppPanel::Timeline:
+        return time_view_ != nullptr ? time_view_->height() : 0;
+    case session::AppPanel::Panels:
+        return dock_structure_ != nullptr ? dock_structure_->width() : 0;
+    case session::AppPanel::Console:
+        return console_ != nullptr && console_->dock() != nullptr ? console_->dock()->height() : 0;
+    }
+    return 0;
+}
+
+bool MainWindow::the_pane_is_shown(session::AppPanel panel) const {
+    switch (panel) {
+    case session::AppPanel::Viewport:
+        return viewport_ != nullptr && viewport_->isVisible();
+    case session::AppPanel::Timeline:
+        return time_view_ != nullptr && time_view_->isVisible();
+    case session::AppPanel::Panels:
+        return dock_structure_ != nullptr && dock_structure_->isVisible();
+    case session::AppPanel::Console:
+        return console_ != nullptr && console_->dock() != nullptr && console_->dock()->isVisible();
+    }
+    return false;
+}
+
+bool MainWindow::put_the_pane_at(session::AppPanel panel, int pixels) {
+    const PaneExtent extent = the_pane_extent(panel);
+    if (!the_pane_is_shown(panel) || pixels < extent.minimum || pixels > extent.maximum)
+        return false;
+    switch (panel) {
+    case session::AppPanel::Viewport:
+    case session::AppPanel::Timeline: {
+        if (central_ == nullptr)
+            return false;
+        const int total = central_->height() - central_->handleWidth();
+        const int viewport_pixels = panel == session::AppPanel::Viewport ? pixels : total - pixels;
+        central_->setSizes({viewport_pixels, total - viewport_pixels});
+        the_divider_was_placed_ = true;
+        return true;
+    }
+    case session::AppPanel::Panels:
+        if (dock_structure_ == nullptr)
+            return false;
+        resizeDocks({dock_structure_}, {pixels}, Qt::Horizontal);
+        return true;
+    case session::AppPanel::Console: {
+        QDockWidget *dock = console_ != nullptr ? console_->dock() : nullptr;
+        if (dock == nullptr)
+            return false;
+        resizeDocks({dock}, {pixels}, Qt::Vertical);
+        return true;
+    }
+    }
+    return false;
+}
+
+const std::vector<MainWindow::KeyRow> &MainWindow::the_key_table() const {
+    static const std::vector<KeyRow> rows = {
+        {Qt::Key_Delete, false, false, false, "Delete", "delete_key"},
+        {Qt::Key_Z, true, false, false, "Ctrl+Z", "mmdm_action_undo"},
+        {Qt::Key_Z, true, true, false, "Ctrl+Shift+Z", "mmdm_action_redo"},
+        {Qt::Key_Y, true, false, false, "Ctrl+Y", "mmdm_action_redo"},
+        {Qt::Key_P, true, false, false, "Ctrl+P", "mmdm_action_play_pause"},
+        {Qt::Key_Left, false, false, false, "Left", "mmdm_action_step_back_one"},
+        {Qt::Key_Right, false, false, false, "Right", "mmdm_action_step_forward_one"},
+        {Qt::Key_PageUp, false, false, false, "PageUp", "mmdm_action_step_back_ten"},
+        {Qt::Key_PageDown, false, false, false, "PageDown", "mmdm_action_step_forward_ten"},
+    };
+    return rows;
+}
+
+const MainWindow::KeyRow *MainWindow::find_a_key_row(int key, bool ctrl, bool shift, bool alt) const {
+    for (const KeyRow &row : the_key_table()) {
+        if (row.key == key && row.ctrl == ctrl && row.shift == shift && row.alt == alt)
+            return &row;
+    }
+    return nullptr;
+}
+
+QWidget *MainWindow::the_widget_named(const std::string &name) const {
+    return findChild<QWidget *>(QString::fromStdString(name));
+}
+
+std::vector<std::string> MainWindow::the_focusable_names() const {
+    std::vector<std::string> names;
+    const QWidget *candidates[] = {viewport_,
+                                   time_view_ != nullptr ? time_view_->grid() : nullptr,
+                                   time_view_ != nullptr ? time_view_->frame_box() : nullptr,
+                                   dock_structure_ != nullptr ? dock_structure_->widget() : nullptr,
+                                   properties_ != nullptr ? properties_->body() : nullptr,
+                                   console_ != nullptr ? console_->input_widget() : nullptr};
+    for (const QWidget *one : candidates) {
+        if (one == nullptr)
+            continue;
+        names.push_back(one->objectName().toStdString());
+    }
+    return names;
+}
+
+bool MainWindow::set_the_focus_to(const std::string &name, std::string *problem) {
+    QWidget *widget = the_widget_named(name);
+    if (widget == nullptr || !widget->isEnabled()) {
+        std::string known;
+        for (const std::string &one : the_focusable_names())
+            known += (known.empty() ? "" : ", ") + one;
+        if (problem != nullptr)
+            *problem = "'" + name +
+                       "' is not a widget of this window the keyboard can go to (the ones it can right now: " +
+                       (known.empty() ? std::string("none") : known) + ")";
+        return false;
+    }
+    widget->setFocus(Qt::OtherFocusReason);
+    return true;
+}
+
+std::string MainWindow::the_focus_name() const {
+    const QWidget *focus = QApplication::focusWidget();
+    if (focus == nullptr)
+        focus = focusWidget();
+    return focus == nullptr ? std::string() : focus->objectName().toStdString();
+}
+
+void MainWindow::show_the_help(const std::string &payload) {
+    if (help_text_ == nullptr)
+        return;
+    help_text_->setPlainText(QString::fromStdString(payload));
+    if (dock_help_ != nullptr)
+        dock_help_->show();
+}
+
+void MainWindow::keyPressEvent(QKeyEvent *event) {
+    if (event == nullptr) {
+        QMainWindow::keyPressEvent(event);
+        return;
+    }
+    const KeyRow *row =
+        find_a_key_row(event->key(), (event->modifiers() & Qt::ControlModifier) != 0,
+                       (event->modifiers() & Qt::ShiftModifier) != 0, (event->modifiers() & Qt::AltModifier) != 0);
+    if (row == nullptr) {
+        QMainWindow::keyPressEvent(event);
+        return;
+    }
+    event->accept();
+    if (std::string(row->action) == "delete_key") {
+        operators::Params params;
+        operators::OperatorResult answer;
+        call(row->action, params, answer);
+        return;
+    }
+    trigger(row->action);
 }
 
 void MainWindow::catch_up() {

@@ -34,6 +34,9 @@ class Viewport : public QWidget {
     long long handovers() const { return handovers_; }
     long long pointer_events() const { return pointer_events_; }
     const PointerEvent &last_pointer() const { return last_pointer_; }
+    //   The pointer one event before the last one: a drag step is the difference between the two, and the widget is
+    //   the one place that has both.
+    const PointerEvent &previous_pointer() const { return previous_pointer_; }
     void forget_the_picture();
 
   protected:
@@ -53,6 +56,7 @@ class Viewport : public QWidget {
     long long handovers_ = 0;
     long long pointer_events_ = 0;
     PointerEvent last_pointer_;
+    PointerEvent previous_pointer_;
 };
 
 }

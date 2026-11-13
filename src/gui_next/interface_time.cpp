@@ -1,0 +1,305 @@
+#include "gui_next/interface_support.h"
+
+#include "gui_next/key_widgets.h"
+#include "gui_next/language.h"
+#include "gui_next/time_view.h"
+#include "gui_next/window.h"
+
+#include "operators_next/row_model.h"
+#include "session_next/view_write.h"
+
+#include <QtCore/QCoreApplication>
+#include <QtCore/QString>
+#include <QtGui/QKeyEvent>
+
+#include <algorithm>
+#include <string>
+#include <vector>
+
+namespace mmdm {
+namespace gui {
+namespace {
+
+using operators::add_operator;
+using operators::Answer;
+using operators::AnswerWith;
+using operators::Params;
+
+std::string the_time_display_text(const TimeView &view) {
+    const TimeView::Display display = view.display();
+    return std::string("{\"zoom\":") + an_integer(display.px_per_frame) +
+           ",\"scroll\":" + an_integer(display.scroll_frame) + ",\"scroll_row\":" + an_integer(display.scroll_row) +
+           ",\"filter\":" + a_quoted(row_filter_name(display.filter)) +
+           ",\"rows\":" + an_integer(static_cast<long long>(view.rows().size())) +
+           ",\"start\":" + an_integer(view.start_frame()) + ",\"end\":" + an_integer(view.end_frame()) +
+           ",\"frame\":" + an_integer(view.frame()) + ",\"playing\":" + (view.playing() ? "true" : "false") +
+           ",\"line_x\":" + an_integer(view.line_x()) + "}";
+}
+
+}
+
+void register_the_time_calls() {
+    add_operator(a_call("time_view", {},
+                        [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
+                            Answer answer;
+                            MainWindow *window = the_window_or_nothing("time_view", answer);
+                            if (window == nullptr)
+                                return answer;
+                            answer.reading.shape = operators::AnswerShape::Text;
+                            const TimeView *view = window->time_view();
+                            if (view == nullptr) {
+                                answer.refuse("time_view: this window has no time view widget; nothing was read");
+                                answer.reading.text = answer.refusal;
+                                return answer;
+                            }
+                            std::string rows;
+                            for (const TimelineRow &one : view->rows())
+                                rows += (rows.empty() ? "" : ",") + a_quoted(one.identity);
+                            answer.reading.text = the_time_display_text(*view) + ",\"drawn\":[" + rows + "]";
+                            return answer;
+                        }));
+
+    add_operator(a_call("time_display",
+                        {
+                            {"zoom", false, "pixels per whole frame, a whole number above zero (the zoom)", "",
+                             operators::ParamType::Integer},
+                            {"scroll", false, "the leftmost frame column the grid shows, zero or more", "",
+                             operators::ParamType::Integer},
+                            {"scroll_row", false, "the first row the grid shows, counted in visible rows, zero or more",
+                             "", operators::ParamType::Integer},
+                            {"filter", false,
+                             "selected = only the rows the structure view has selected, plus their groups and the"
+                             " model row (the default), with_keys = the rows that have keys, all = every row of the row"
+                             " model",
+                             "selected,with_keys,all", operators::ParamType::Text},
+                        },
+                        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+                            Answer answer;
+                            MainWindow *window = the_window_or_nothing("time_display", answer);
+                            if (window == nullptr)
+                                return answer;
+                            answer.reading.shape = operators::AnswerShape::Text;
+                            TimeView *view = window->time_view();
+                            if (view == nullptr) {
+                                answer.refuse("time_display: this window has no time view widget; nothing was done");
+                                answer.reading.text = answer.refusal;
+                                return answer;
+                            }
+                            int zoom = -1;
+                            int scroll = -1;
+                            int scroll_row = -1;
+                            int filter = -1;
+                            for (const std::pair<const char *, int *> one :
+                                 {std::make_pair("zoom", &zoom), std::make_pair("scroll", &scroll),
+                                  std::make_pair("scroll_row", &scroll_row)}) {
+                                if (!operators::param_named(params, one.first))
+                                    continue;
+                                const std::string bad =
+                                    operators::param_integer(params, "time_display", one.first, one.second);
+                                if (!bad.empty()) {
+                                    answer.refuse(bad + "; nothing was done");
+                                    answer.reading.text = answer.refusal;
+                                    return answer;
+                                }
+                            }
+                            if (operators::param_named(params, "filter")) {
+                                const std::string name = operators::param_text(params, "filter");
+                                RowFilter parsed = RowFilter::Selected;
+                                if (!row_filter_named(name, &parsed)) {
+                                    answer.refuse("time_display: refusing: '" + name + "' is not a row filter (" +
+                                                  row_filter_names_text(", ") + "); nothing was done");
+                                    answer.reading.text = answer.refusal;
+                                    return answer;
+                                }
+                                filter = static_cast<int>(parsed);
+                            }
+                            view->set_display(zoom, scroll, scroll_row, filter);
+                            answer.reading.text = the_time_display_text(*view);
+                            return answer;
+                        }));
+
+    add_operator(a_call("time_key",
+                        {
+                            {"key", true, "which key to type (the values cell lists the one this view judges)",
+                             "delete", operators::ParamType::Text},
+                        },
+                        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+                            Answer answer;
+                            MainWindow *window = the_window_or_nothing("time_key", answer);
+                            if (window == nullptr)
+                                return answer;
+                            answer.reading.shape = operators::AnswerShape::Text;
+                            const std::string key = operators::param_text(params, "key");
+                            if (key != "delete") {
+                                answer.refuse("time_key: refusing: '" + key +
+                                              "' is not a key this view judges (the"
+                                              " one is delete); nothing was done");
+                                answer.reading.text = answer.refusal;
+                                return answer;
+                            }
+                            TimeView *view = window->time_view();
+                            if (view == nullptr) {
+                                answer.refuse("time_key: this window has no time view widget; nothing was done");
+                                answer.reading.text = answer.refusal;
+                                return answer;
+                            }
+                            const std::string before = window->the_last_answer_command();
+                            const long long presses_before = view->delete_presses();
+                            view->send_key(Qt::Key_Delete);
+                            answer.reading.text = std::string("{\"key\":") + a_quoted(key) + ",\"presses\":" +
+                                                  an_integer(view->delete_presses() - presses_before) + ",\"landed\":" +
+                                                  a_quoted(before == window->the_last_answer_command()
+                                                               ? std::string()
+                                                               : window->the_last_answer_command()) +
+                                                  "}";
+                            return answer;
+                        }));
+
+    add_operator(a_call(
+        "time_frame",
+        {
+            {"text", true, "the text the frame box holds, unchanged (the refusal quotes it back)", "",
+             operators::ParamType::Text},
+        },
+        [](const Params &params, const EditData &, const session::View &view, const session::EditStack &) {
+            AnswerWith<session::View> answer;
+            answer.view() = view;
+            answer.reading.shape = operators::AnswerShape::Text;
+            MainWindow *window = the_window_of_this_run();
+            TimeView *time_view = window != nullptr ? window->time_view() : nullptr;
+            if (time_view == nullptr) {
+                answer.refuse("time_frame: this run has no time view, so there is no frame box;"
+                              " nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const std::string text = operators::param_text(params, "text");
+            const TimeView::FrameSubmission submitted = time_view->submit_frame_text(QString::fromStdString(text));
+            if (!submitted.ok) {
+                answer.refuse("time_frame: refusing: " + submitted.problem);
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            answer.view() = session::write_the_cursor(view, submitted.frame);
+            answer.reading.text =
+                std::string("{\"text\":") + a_quoted(text) + ",\"frame\":" + an_integer(submitted.frame) + "}";
+            return answer;
+        }));
+
+    add_operator(a_call(
+        "time_cell",
+        {
+            {"row", true,
+             "which row's key to click, by the identity the row model gives it (bone:<index>,"
+             " ik:<index>, morph:<index>, camera:0, model:0, group:<display frame index>,"
+             " group:ungrouped, group:morph.<category>; a row of a later model carries that model's"
+             " prefix, model:1/bone:3)",
+             "", operators::ParamType::Text},
+            {"frame", true, "the frame the diamond stands on, as a whole number", "", operators::ParamType::Integer},
+        },
+        [](const Params &params, const EditData &edit, const session::View &view, const session::EditStack &) {
+            AnswerWith<session::View> answer;
+            answer.view() = view;
+            answer.reading.shape = operators::AnswerShape::Text;
+            MainWindow *window = the_window_of_this_run();
+            TimeView *time_view = window != nullptr ? window->time_view() : nullptr;
+            if (time_view == nullptr) {
+                answer.refuse("time_cell: this run has no time view, so there is no cell to click;"
+                              " nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const std::string identity = operators::param_text(params, "row");
+            int frame = 0;
+            const std::string bad = operators::param_integer(params, "time_cell", "frame", &frame);
+            if (!bad.empty()) {
+                answer.refuse(bad + "; nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const session::RowModel &rows = operators::the_rows_of(edit);
+            if (find_row(rows, identity) == nullptr) {
+                answer.refuse("time_cell: refusing: the row '" + identity + "' is not in this session's row model (" +
+                              std::to_string(rows.rows.size()) + " row(s)); nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const TimeView::CellClick landed = time_view->click_cell(identity, frame);
+            if (landed == TimeView::CellClick::Unknown) {
+                answer.refuse("time_cell: refusing: the row '" + identity + "' holds no key on frame " +
+                              std::to_string(frame) +
+                              ", so there is no diamond there; nothing was"
+                              " done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            session::Selection selection = view.selection();
+            selection.key.present = landed == TimeView::CellClick::Selected;
+            selection.key.row = identity;
+            selection.key.frame = frame;
+            session::View next = session::write_the_selection(view, selection);
+            next = session::write_the_cursor(next, frame);
+            answer.view() = next;
+            answer.reading.text = std::string("{\"row\":") + a_quoted(identity) + ",\"frame\":" + an_integer(frame) +
+                                  ",\"aggregate\":" + (landed == TimeView::CellClick::Aggregate ? "true" : "false") +
+                                  "}";
+            return answer;
+        }));
+
+    add_operator(a_call(
+        "play",
+        {
+            {"ticks", true,
+             "how many ticks to advance (a positive whole number: zero ticks advance nothing and are"
+             " refused)",
+             "", operators::ParamType::Integer},
+        },
+        [](const Params &params, const EditData &edit, const session::View &view, const session::EditStack &) {
+            AnswerWith<session::View> answer;
+            answer.view() = view;
+            answer.reading.shape = operators::AnswerShape::Text;
+            int ticks = 0;
+            const std::string bad = operators::param_integer(params, "play", "ticks", &ticks);
+            if (!bad.empty() || ticks <= 0) {
+                answer.refuse(bad.empty() ? "play: refusing: 0 ticks advance nothing; nothing was done"
+                                          : bad + "; nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const int end = static_cast<int>(edit.camera_keys().size() > 0
+                                                 ? edit.camera_keys().at(edit.camera_keys().size() - 1).frame
+                                                 : edit.start_frame());
+            const int start = static_cast<int>(edit.start_frame());
+            int frame = static_cast<int>(view.cursor()) + ticks;
+            frame = frame < start ? start : (frame > end ? end : frame);
+            answer.view() = session::write_the_cursor(view, frame);
+            answer.reading.text = std::string("{\"ticks\":") + an_integer(ticks) + ",\"frame\":" + an_integer(frame) +
+                                  ",\"start\":" + an_integer(start) + ",\"end\":" + an_integer(end) + "}";
+            return answer;
+        }));
+
+    add_operator(
+        a_call("beat_viewport", {},
+               [](const Params &, const EditData &edit, const session::View &view, const session::EditStack &) {
+                   AnswerWith<session::View> answer;
+                   answer.view() = view;
+                   answer.reading.shape = operators::AnswerShape::Text;
+                   if (!view.playing()) {
+                       answer.reading.text = "{\"beat\":\"idle\",\"playing\":false}";
+                       return answer;
+                   }
+                   const int start = static_cast<int>(edit.start_frame());
+                   const int end = static_cast<int>(edit.camera_keys().size() > 0
+                                                        ? edit.camera_keys().at(edit.camera_keys().size() - 1).frame
+                                                        : edit.start_frame());
+                   int frame = static_cast<int>(view.cursor()) + 1;
+                   if (frame > end)
+                       frame = start;
+                   answer.view() = session::write_the_cursor(view, frame);
+                   answer.reading.text = std::string("{\"beat\":\"walked\",\"frame\":") + an_integer(frame) + "}";
+                   return answer;
+               }));
+}
+
+}
+}
