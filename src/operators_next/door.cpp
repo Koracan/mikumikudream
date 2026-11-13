@@ -73,6 +73,38 @@ OperatorDoor::Scope::~Scope() {
     }
 }
 
+OperatorDoor::ScriptScope::ScriptScope(session::Session &the_session) {
+    OperatorDoor &door = OperatorDoor::instance();
+    if (door.depth_ == 0) {
+        door.open_the_scope(false);
+        it_opened_the_scope_ = true;
+    }
+    the_session_before_ = door.the_scripts_session_;
+    door.the_scripts_session_ = &the_session;
+}
+
+OperatorDoor::ScriptScope::~ScriptScope() {
+    OperatorDoor &door = OperatorDoor::instance();
+    door.the_scripts_session_ = the_session_before_;
+    if (!it_opened_the_scope_)
+        return;
+    //   A close never throws out of a destructor: the scope is put away even when a listener does throw.
+    try {
+        door.shut_the_scope(true);
+    } catch (...) {
+    }
+}
+
+CallStatus OperatorDoor::call_in_the_script(const std::string &name, const Params &params, OperatorResult &out) {
+    if (the_scripts_session_ == nullptr) {
+        out.refuse("'" + name +
+                   "': no script is running, so nothing names the session this call would land on;"
+                   " nothing was done");
+        return CallStatus::ContextRefused;
+    }
+    return call(name, params, *the_scripts_session_, out);
+}
+
 bool OperatorDoor::listen(OperatorCallListener &listener) {
     if (a_listener_is_running_ > 0)
         return false;

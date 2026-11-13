@@ -37,6 +37,14 @@ AnswerWith<EditData, session::View> keep_both(AnswerWith<EditData, session::View
     return answer;
 }
 
+int exit_code_of(CallStatus status, const AnswerCommon &answer) {
+    if (status != CallStatus::Ran)
+        return kRefused;
+    if (answer.refused)
+        return kRefused;
+    return answer.ok ? kJudgedYes : kJudgedNo;
+}
+
 std::string call_status_text(CallStatus status, bool ok) {
     switch (status) {
     case CallStatus::Ran:
@@ -51,6 +59,22 @@ std::string call_status_text(CallStatus status, bool ok) {
         return "context-refused";
     }
     return "unknown";
+}
+
+const char *call_status_name(CallStatus status) {
+    switch (status) {
+    case CallStatus::Ran:
+        return "Ran";
+    case CallStatus::UnknownOperator:
+        return "UnknownOperator";
+    case CallStatus::InvalidParams:
+        return "InvalidParams";
+    case CallStatus::FlagScopeRefused:
+        return "FlagScopeRefused";
+    case CallStatus::ContextRefused:
+        return "ContextRefused";
+    }
+    return "Unknown";
 }
 
 std::string first_fail_text(const std::vector<std::string> &log) {

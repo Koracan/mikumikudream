@@ -145,6 +145,40 @@ const char *param_type_name(ParamType type) {
     return "text";
 }
 
+std::string native_kind_problem(const std::string &operator_name, const std::string &param_name, ParamType type,
+                                NativeValueKind kind, const std::string &what) {
+    //  A str is the canonical text of every parameter, and nothing names a value here: both are always taken.
+    if (kind == NativeValueKind::ReservedNone)
+        return {};
+    if (kind == NativeValueKind::Text)
+        return {};
+    bool fits = false;
+    switch (type) {
+    case ParamType::Text:
+        break;
+    case ParamType::Integer:
+        fits = kind == NativeValueKind::WholeNumber || kind == NativeValueKind::Switch;
+        break;
+    case ParamType::Number:
+        fits =
+            kind == NativeValueKind::WholeNumber || kind == NativeValueKind::Number || kind == NativeValueKind::Switch;
+        break;
+    case ParamType::Switch:
+        fits = kind == NativeValueKind::Switch || kind == NativeValueKind::WholeNumber;
+        break;
+    case ParamType::Integers:
+        fits = kind == NativeValueKind::NumberList;
+        break;
+    case ParamType::Numbers:
+        fits = kind == NativeValueKind::NumberList;
+        break;
+    }
+    if (fits)
+        return {};
+    return "operator '" + operator_name + "': refusing: --" + param_name + " must be " + type_expectation(type) +
+           " (got " + what + "); nothing was done";
+}
+
 std::string param_text_problem(const std::string &operator_name, const std::string &param_name, ParamType type,
                                const std::string &value) {
     if (type == ParamType::Text)
