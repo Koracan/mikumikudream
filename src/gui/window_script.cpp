@@ -75,7 +75,7 @@ struct TheReadings {
     std::string edit_digest;
 };
 
-mmdm::OperatorResult the_answer_of_a_reading(mmdm::SessionHost &host, mmdm::gui::WindowSessionLender &binding,
+mmdm::OperatorResult the_answer_of_a_reading(mmdm::host::AppSessionHost &host, mmdm::gui::WindowSessionLender &binding,
                                              const char *name, const mmdm::Params &params) {
     mmdm::OperatorResult answer;
     host.call(name, params, answer, binding.the_surface(), nullptr);
@@ -83,12 +83,12 @@ mmdm::OperatorResult the_answer_of_a_reading(mmdm::SessionHost &host, mmdm::gui:
 }
 
 //  驱动者的一次调用：口是唯一的地方，答案自带这一次调用留下的一切。
-mmdm::OperatorResult say_one_operator_call(mmdm::SessionHost &host, mmdm::gui::WindowSessionLender &binding,
+mmdm::OperatorResult say_one_operator_call(mmdm::host::AppSessionHost &host, mmdm::gui::WindowSessionLender &binding,
                                            const std::string &name, const mmdm::Params &params) {
     return the_answer_of_a_reading(host, binding, name.c_str(), params);
 }
 
-TheReadings read_the_session(mmdm::SessionHost &host, mmdm::gui::WindowSessionLender &binding) {
+TheReadings read_the_session(mmdm::host::AppSessionHost &host, mmdm::gui::WindowSessionLender &binding) {
     TheReadings readings;
     mmdm::OperatorResult answer = the_answer_of_a_reading(host, binding, mmdm::gui::kStateReadingName, mmdm::Params());
     if (const mmdm::session::AppState *state = answer.answer.state())

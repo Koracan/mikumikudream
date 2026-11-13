@@ -1,6 +1,6 @@
 #pragma once
 
-#include "control/host.h"
+#include "host_next/app_session_host.h"
 #include "operators/registry.h"
 #include "session/app_session.h"
 #include "gui/console_panel.h"
@@ -69,7 +69,7 @@ class TheBeatClock;
 
 class WindowSessionLender;
 
-class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, private mmdm::HostView {
+class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, private mmdm::host::HostView {
   public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
@@ -80,7 +80,7 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
 
     TimeView *time_view() const { return time_view_; }
 
-    mmdm::SessionHost &host() const { return host_; }
+    mmdm::host::AppSessionHost &host() const { return host_; }
 
     StructureView *structure() const { return structure_.get(); }
     PropertiesPanel *properties() const { return properties_.get(); }
@@ -320,7 +320,7 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     //  这一次按键进了窗口之后的那一段：按键位表分派（焦点在文本输入框时一个字都不问）。
     void the_key_arrived(QKeyEvent *event);
 
-    mmdm::SessionHost &host_;
+    mmdm::host::AppSessionHost &host_;
     //  上一次跟上读回来的那几份答案：视口画手柄、收尾那一份姿势与菜单行凑参数读的都是它们
     //  （控件只持"上一次答案"）。
     OperatorAnswer the_state_answer_;

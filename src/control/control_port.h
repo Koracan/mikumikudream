@@ -1,6 +1,6 @@
 #pragma once
 
-#include "control/host.h"
+#include "host_next/app_session_host.h"
 
 #include <memory>
 #include <string>
@@ -16,7 +16,7 @@ struct PortWireStart {
     int port = 0;
 };
 
-class ControlPort final : public QueueDrainer {
+class ControlPort final : public host::QueueDrainer {
   public:
     ControlPort();
     ~ControlPort();
@@ -26,7 +26,7 @@ class ControlPort final : public QueueDrainer {
     //   The port knows the door and the one that lends a ticket; it does not hold the session.
     void use_the_session_lender(mmdm::SessionLender &access);
 
-    void attach_the_view(HostView *view);
+    void attach_the_view(host::HostView *view);
 
     PortWireStart start_the_wire(int wanted_port);
     void stop();

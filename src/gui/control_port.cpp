@@ -3,6 +3,7 @@
 
 #include "control/control_port.h"
 #include "control/control_port_declaration.h"
+#include "host_next/app_session_host.h"
 #include "core/app_paths.h"
 #include "gui/i18n.h"
 #include "gui/interface_layer_operators.h"
@@ -257,9 +258,9 @@ std::string report_line(bool listening, const std::string &address, int port, co
 
 }
 
-class WindowDrain final : public mmdm::HostDrain {
+class WindowDrain final : public mmdm::host::HostDrain {
   public:
-    void begin(mmdm::QueueDrainer &queue) override {
+    void begin(mmdm::host::QueueDrainer &queue) override {
         queue_ = &queue;
         QObject::connect(&timer_, &QTimer::timeout, &timer_, [this]() {
             if (queue_ != nullptr)
@@ -275,11 +276,11 @@ class WindowDrain final : public mmdm::HostDrain {
 
   private:
     QTimer timer_;
-    mmdm::QueueDrainer *queue_ = nullptr;
+    mmdm::host::QueueDrainer *queue_ = nullptr;
 };
 
 struct ControlPort::Impl {
-    mmdm::SessionHost *host = nullptr;
+    mmdm::host::AppSessionHost *host = nullptr;
     MainWindow *window = nullptr;
     WindowDrain drain;
     std::string file;

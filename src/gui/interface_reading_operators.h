@@ -9,7 +9,10 @@ namespace mmdm {
 
 struct Operator;
 class OperatorAnswer;
-class SessionHost;
+
+namespace host {
+class AppSessionHost;
+}
 
 namespace session {
 class AppSession;
@@ -22,7 +25,8 @@ class MainWindow;
 
 //  界面层读一格只有这一处：一次调用，答案按类型交回。文本那一半谁读谁生成，所以只读类型的那几处
 //  一个字节都不付。
-OperatorAnswer the_reading_answer(mmdm::SessionHost &host, const std::string &name, const std::string &surface);
+OperatorAnswer the_reading_answer(mmdm::host::AppSessionHost &host, const std::string &name,
+                                  const std::string &surface);
 
 //  窗口那一侧按名字读的那几条（声明在算子层那张表里，这里只是把同一串名字拿给它）：
 //  state / row_model / timeline / export_progress / handles / properties 与那三格开关。

@@ -26,4 +26,6 @@
 - [ ] 目录名去 next：`src/session_next` → `src/session`、`src/operators_next` → `src/operators`、`src/host_next` → `src/host`；`src/control` 的宿主面并进 `src/host`，`src/cli` 与 `src/gui` 留作两个前端。
 - [ ] `AppState` 搬进新层时一起删掉那四格（会话代号、存盘点、工程路径、渲染设备）——影子阶段它们填中性值、文本里不提。
 - [ ] 派生存储类型在算子层而不在会话层（与 spec 的分量那一句有出入，收尾报告里标出）。
+- [ ] 宿主层那两条临时边随这一票消失：`mmdm_host_next → mmdm_session`（外加同一族的 `→ mmdm_operators`：宿主的会话仍是 `AppSession`、口仍是旧口）先随 10b4 死，`mmdm_host_next → mmdm_control`（端口库，连它在 `host.h` 那一条 include）随 10c 死。它们进来的时候产品链接行把 `mmdm_operators_next`/`mmdm_session_next` 一并带上了（`src/host_next/CMakeLists.txt` 的两行 PUBLIC 边），这一票要看着它们一起消失。
+- [ ] 产品链接行里 `mmdm_session` / `mmdm_operators` / `mmdm_control` 三条不再出现（读 `build/build.ninja` 的 `LINK_LIBRARIES`）。
 - [ ] 旧层那张临时边 `mmdm_session → mmdm_session_next` 随旧层一起消失：10a 把三份值搬进新会话层之后，旧层的 `app_session*`/`timeline*`/`gizmo_session*` 反过来链新层借它们；这一条边与旧层同生同死，删完旧层之后构建图里只剩算子层 → 会话层 → 内核。

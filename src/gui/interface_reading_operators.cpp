@@ -59,7 +59,8 @@ const char *const kDisplaySwitchesOperatorName = "display_switches";
 const char *const kPanelSwitchesOperatorName = "panel_switches";
 const char *const kPlaybackOperatorName = "playback";
 
-OperatorAnswer the_reading_answer(mmdm::SessionHost &host, const std::string &name, const std::string &surface) {
+OperatorAnswer the_reading_answer(mmdm::host::AppSessionHost &host, const std::string &name,
+                                  const std::string &surface) {
     mmdm::OperatorResult answer;
     std::string problem;
     host.call(name, Params(), answer, surface, &problem);

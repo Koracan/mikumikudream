@@ -13,9 +13,12 @@
 namespace mmdm {
 
 class ControlPort;
-class SessionLender;
-class HostSessionLender;
 struct WritingContext;
+
+namespace host {
+
+class AppSessionHost;
+class HostSessionLender;
 
 class HostView {
   public:
@@ -68,10 +71,8 @@ class CheckpointOnScopeClose final : public mmdm::OperatorCallListener {
 };
 
 //   这一台宿主是口的监听者里最先注册的那一个（检查点那条），于是窗口跟上时读到的是压完那一格之后的会话。
-class SessionHost {
+class AppSessionHost {
   public:
-    static SessionHost &the_one(mmdm::session::HostFacts session_facts);
-
     ControlPort &port();
     //  一次调用的借条：从这一份会话借出来，这一次的现场（像素）由这一跑的那一扇窗口说，前台名随调用者进来。
     mmdm::WritingContext &borrow_a_ticket(const std::string &operator_name, const std::string &surface);
@@ -101,18 +102,19 @@ class SessionHost {
         return mmdm::OperatorDoor::ScriptScope(access);
     }
 
-    ~SessionHost();
+    ~AppSessionHost();
 
   private:
     //  会话的实例只有这一处持有：宿主自己的管道（常驻拍的钟、控制端口的分派、收尾）从这里取它，
     //  口外没有第二个地方把它交出去。
     mmdm::session::AppSession &session();
     mmdm::SessionLender &session_lender();
-    explicit SessionHost(mmdm::session::HostFacts session_facts);
-    SessionHost(const SessionHost &) = delete;
-    SessionHost &operator=(const SessionHost &) = delete;
-    SessionHost(SessionHost &&) = delete;
-    SessionHost &operator=(SessionHost &&) = delete;
+    explicit AppSessionHost(mmdm::session::HostFacts session_facts);
+    friend AppSessionHost &the_host_of_this_run(mmdm::session::HostFacts session_facts);
+    AppSessionHost(const AppSessionHost &) = delete;
+    AppSessionHost &operator=(const AppSessionHost &) = delete;
+    AppSessionHost(AppSessionHost &&) = delete;
+    AppSessionHost &operator=(AppSessionHost &&) = delete;
 
     //   这台宿主是派生存储唯一的主人：它在会话之前出生、在会话之后消失，换一份项目也不换它。
     mmdm::session::DerivedStore derived_;
@@ -129,13 +131,18 @@ class SessionHost {
     std::unique_ptr<mmdm::session::OffscreenSession> offscreen_;
 };
 
-static_assert(!std::is_copy_constructible<SessionHost>::value,
+//   The host this run stands on: the first asking makes it with that asking's facts and every asking after gets
+//   that same one, so a run has one host and asking for a host cannot leave a second one behind.
+AppSessionHost &the_host_of_this_run(mmdm::session::HostFacts session_facts);
+
+static_assert(!std::is_copy_constructible<AppSessionHost>::value,
               "a host cannot be copied: at most one per process, so a copy would be a second one");
-static_assert(!std::is_move_constructible<SessionHost>::value,
+static_assert(!std::is_move_constructible<AppSessionHost>::value,
               "a host cannot be moved: moving it would leave a second object behind");
-static_assert(!std::is_copy_assignable<SessionHost>::value,
+static_assert(!std::is_copy_assignable<AppSessionHost>::value,
               "a host cannot be assigned: at most one per process, so a copy would be a second one");
-static_assert(!std::is_move_assignable<SessionHost>::value,
+static_assert(!std::is_move_assignable<AppSessionHost>::value,
               "a host cannot be assigned: at most one per process, so a copy would be a second one");
 
+}
 }

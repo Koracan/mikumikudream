@@ -1,6 +1,5 @@
 #include "gui/session_executor.h"
 
-#include "control/host.h"
 #include "core/app_paths.h"
 #include "core/log_line.h"
 #include "gui/file_dialogs.h"
@@ -10,6 +9,7 @@
 #include "gui/screenshot.h"
 #include "gui/shell.h"
 #include "gui/usage_text.h"
+#include "host_next/app_session_host.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QElapsedTimer>
@@ -76,7 +76,7 @@ session::HostFacts session_host_facts() {
     facts.usage_text = []() { return usage_text(); };
     facts.about_environment_lines = []() { return about_environment_lines(); };
     facts.ask_a_path = [](const session::FileDialogRequest &request) {
-        return ask_file(request, &mmdm::SessionHost::the_one(mmdm::session::HostFacts()).file_dialog_answers());
+        return ask_file(request, &the_window_of_this_call()->host().file_dialog_answers());
     };
     return facts;
 }
@@ -102,7 +102,7 @@ struct AskedPath {
 };
 
 //  问一个路径是宿主的半件事：答案队列住在宿主面，窗口那一侧的对话框就是它的读者。
-AskedPath ask_for_a_path(mmdm::SessionHost &host, session::FileDialogKind kind) {
+AskedPath ask_for_a_path(mmdm::host::AppSessionHost &host, session::FileDialogKind kind) {
     const session::FileDialogResult answer = ask_file(session::file_dialog_request(kind), &host.file_dialog_answers());
     AskedPath out;
     if (!answer.report.empty())
@@ -168,7 +168,7 @@ std::string the_flipped_display_switch(const SwitchCells &display, const std::st
     return display.the_cell(name, &on) ? (on ? "off" : "on") : std::string();
 }
 
-CollectedParams params_of_the_row(mmdm::SessionHost &host, const session::AppAction &row) {
+CollectedParams params_of_the_row(mmdm::host::AppSessionHost &host, const session::AppAction &row) {
     CollectedParams out;
     //   这一行要的每一格都是窗口上一次跟上时读回来的那份答案：凑参数不新开一条调用。
     const MainWindow *window = the_window_of_this_call();
@@ -220,7 +220,7 @@ session::AppOutcome refuse_the_click(const session::AppAction &row, const std::s
     return outcome;
 }
 
-session::AppOutcome run_the_operator_row(mmdm::SessionHost &host, WindowSessionLender &binding,
+session::AppOutcome run_the_operator_row(mmdm::host::AppSessionHost &host, WindowSessionLender &binding,
                                          const session::AppAction &row) {
     const CollectedParams args = params_of_the_row(host, row);
     if (!args.ok) {
@@ -263,7 +263,7 @@ void fill_the_verdict_of_a_script(session::AppOutcome *outcome, const mmdm::Scri
     outcome->message = the_verdict_of_a_script(report);
 }
 
-session::AppOutcome run_the_script_row(mmdm::SessionHost &host, WindowSessionLender &binding,
+session::AppOutcome run_the_script_row(mmdm::host::AppSessionHost &host, WindowSessionLender &binding,
                                        const session::AppAction &row) {
     //  这一段跑在脚本作用域里（一次调用开着）：它最内层那一条调用在会话上记下的那一份从借条给的会话读。
     session::AppSession &session = the_session_of(binding.borrow_writing_context(row.command));
@@ -309,7 +309,7 @@ session::AppOutcome fold_the_answer(const std::string &command, const std::strin
     return outcome;
 }
 
-session::AppOutcome run_the_operator_call(mmdm::SessionHost &host, WindowSessionLender &binding,
+session::AppOutcome run_the_operator_call(mmdm::host::AppSessionHost &host, WindowSessionLender &binding,
                                           const std::string &name, const mmdm::Params &params,
                                           const std::string &action, const AskedFile *asked,
                                           mmdm::CallStatus *status_out) {
@@ -383,7 +383,7 @@ bool the_landing_is_there(const session::AppAction &row) {
     return false;
 }
 
-mmdm::ScriptReport run_builtin_script(const std::string &file_under_the_data_root, mmdm::SessionHost &host,
+mmdm::ScriptReport run_builtin_script(const std::string &file_under_the_data_root, mmdm::host::AppSessionHost &host,
                                       WindowSessionLender &binding) {
     mmdm::ScriptReport report;
     if (!a_path_under_the_data_root(file_under_the_data_root)) {
@@ -413,7 +413,7 @@ mmdm::ScriptReport run_builtin_script(const std::string &file_under_the_data_roo
     return report;
 }
 
-session::AppOutcome run_menu_action(mmdm::SessionHost &host, WindowSessionLender &binding,
+session::AppOutcome run_menu_action(mmdm::host::AppSessionHost &host, WindowSessionLender &binding,
                                     const session::AppAction &row) {
     if (row.ticket != 0) {
         return refuse_the_click(row, gui::not_implemented_text(row));
@@ -434,7 +434,7 @@ session::AppOutcome run_menu_action(mmdm::SessionHost &host, WindowSessionLender
     }
 }
 
-WindowSessionLender::WindowSessionLender(mmdm::SessionHost &host, std::string surface)
+WindowSessionLender::WindowSessionLender(mmdm::host::AppSessionHost &host, std::string surface)
     : host_(host), surface_(std::move(surface)), borrowed_surface_(surface_) {}
 
 mmdm::WritingContext &WindowSessionLender::borrow_writing_context(const std::string &operator_name) {

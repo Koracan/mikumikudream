@@ -7,8 +7,8 @@
 #include "cli/embedded_python.h"
 #include "cli/session_host.h"
 #include "core/log_line.h"
-#include "control/host.h"
-#include "control/host_session_lender.h"
+#include "host_next/app_session_host.h"
+#include "host_next/host_session_lender.h"
 #include "operators/registry.h"
 #include "session/app_session.h"
 
@@ -46,10 +46,10 @@ int run_a_script_in_a_temporary_session(const std::vector<std::string> &args) {
     //   没有窗口的这一跑同样有"上一句判词"那一格：它由这一跑持有，会话只借。
     session::AppVerdict verdict;
     session::AppSession session(derived, the_picture, verdict);
-    HostSessionLender access(session, std::string(kTemporarySessionSurface));
+    host::HostSessionLender access(session, std::string(kTemporarySessionSurface));
     access.the_canvas_is(kCanvasWidth, kCanvasHeight);
     //  这一段脚本收尾时推一次检查点：监听者比作用域先来，于是它一定听得见那一下。
-    const mmdm::CheckpointOnScopeClose the_checkpoint(access);
+    const mmdm::host::CheckpointOnScopeClose the_checkpoint(access);
     //  一次脚本运行是一个最外层作用域，开它的是持有这一份会话的这一跑；这一段跑在哪一份绑定上也由这里说。
     const mmdm::OperatorDoor::ScriptScope the_scope(access);
     return run_python_script(script, script_args);

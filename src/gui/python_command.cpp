@@ -1,5 +1,6 @@
 #include "gui/python_command.h"
 #include "core/env.h"
+#include "operators/registry.h"
 
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
