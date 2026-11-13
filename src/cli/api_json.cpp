@@ -3,8 +3,9 @@
 #include <string>
 #include <vector>
 
-#include "cli/embedded_python.h"
-#include "control/control_port_declaration.h"
+#include "cli/python_module.h"
+#include "host_next/control_port_declaration.h"
+#include "host_next/python_script.h"
 #include "io/json_writer.h"
 #include "operators/registry.h"
 

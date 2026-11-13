@@ -29,7 +29,7 @@
 #include <vector>
 
 #include "cli/api_json.h"
-#include "cli/embedded_python.h"
+#include "host_next/python_script.h"
 #include "gpu_render/viewport_rhi.h"
 #include "gui/control_port.h"
 #include "gui/interface_layer_operators.h"

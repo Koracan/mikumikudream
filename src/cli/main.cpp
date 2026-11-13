@@ -1,5 +1,5 @@
 #include "cli/api_json.h"
-#include "cli/embedded_python.h"
+#include "host_next/python_script.h"
 #include "cli/session_host.h"
 #include "cli/temporary_session.h"
 #include "core/env.h"

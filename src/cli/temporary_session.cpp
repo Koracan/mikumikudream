@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-#include "cli/embedded_python.h"
+#include "host_next/python_script.h"
 #include "cli/session_host.h"
 #include "core/log_line.h"
 #include "host_next/app_session_host.h"

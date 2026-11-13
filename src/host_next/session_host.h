@@ -56,6 +56,10 @@ class SessionHost {
     operators::CallStatus call(const std::string &name, const operators::Params &params,
                                operators::OperatorResult &answer);
 
+    //   A script stands on this host's session: the scope the script opens here is the one the door lands the calls
+    //   made inside it on, so the front end that runs a script never reaches for the session itself.
+    operators::OperatorDoor::ScriptScope open_a_script_scope();
+
     const session::Session &the_session() const { return the_session_; }
 
   private:

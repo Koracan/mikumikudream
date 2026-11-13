@@ -1,6 +1,6 @@
 #pragma once
 
-#include "cli/embedded_python.h"
+#include "host_next/python_script.h"
 
 #include <QtCore/QObject>
 #include <QtCore/QString>

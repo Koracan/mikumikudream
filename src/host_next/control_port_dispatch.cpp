@@ -1,11 +1,11 @@
-#include "control/control_port.h"
+#include "host_next/control_port.h"
 #include "core/env.h"
 #include "core/stop_request.h"
 
-#include "cli/embedded_python.h"
-#include "control/control_port_declaration.h"
+#include "host_next/control_port_declaration.h"
+#include "host_next/python_script.h"
 #include "io/json_writer.h"
-#include "operators/registry.h"
+#include "operators_next/answer.h"
 
 #include <atomic>
 #include <chrono>
@@ -30,7 +30,7 @@
 #error "the control port is implemented for Windows only (winsock2 is the wire there)"
 #endif
 
-#include "control/control_port_internal.h"
+#include "host_next/control_port_internal.h"
 
 namespace mmdm {
 
@@ -177,10 +177,16 @@ void ControlPort::Impl::run_the_code_request(const PendingRequest &item) {
     mmdm::ScriptReport report;
     {
         //  这一次请求就是一个最外层作用域：里面那几条算子都不自己开火，这一段跑完才收敛一次。
-        const mmdm::OperatorDoor::ScriptScope the_scope(*session_lender);
         const BusyFlag busy_here(&busy);
         const ScriptRunningFlag script_running_here(&script_running);
-        report = code_interpreter->run_fresh(item.text);
+        if (errands == nullptr) {
+            report.refused = true;
+            report.exit_code = operators::kRefused;
+            report.refusal = "this front end has no session to run a request on; nothing was run";
+        } else {
+            //  One request is one outermost scope: the calls it makes open none of their own, and it settles once.
+            report = errands->run_the_code(*code_interpreter, item.text);
+        }
     }
     ScriptAnswer answer = script_answer_of(report);
     if (report.interrupted) {

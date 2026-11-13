@@ -1,10 +1,10 @@
 #ifndef MMDM_CONTROL_CONTROL_PORT_INTERNAL_H
 #define MMDM_CONTROL_CONTROL_PORT_INTERNAL_H
 
-#include "control/control_port.h"
+#include "host_next/control_port.h"
 
-#include "cli/embedded_python.h"
-#include "control/control_port_declaration.h"
+#include "host_next/control_port_declaration.h"
+#include "host_next/python_script.h"
 #include "session/app_session.h"
 #include "session/session_borrow.h"
 #include "io/json_writer.h"
@@ -413,7 +413,7 @@ using namespace control_port_detail;
 
 struct ControlPort::Impl {
     host::HostView *window = nullptr;
-    mmdm::SessionLender *session_lender = nullptr;
+    PortErrands *errands = nullptr;
     std::unique_ptr<mmdm::ScriptInterpreter> code_interpreter;
     bool busy = false;
     std::atomic<bool> modal{false};

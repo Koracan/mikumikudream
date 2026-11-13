@@ -1,6 +1,8 @@
 #pragma once
 
-#include "host_next/app_session_host.h"
+#include "host_next/host_hooks.h"
+#include "host_next/port_errands.h"
+#include "host_next/python_script.h"
 
 #include <memory>
 #include <string>
@@ -23,8 +25,9 @@ class ControlPort final : public host::QueueDrainer {
     ControlPort(const ControlPort &) = delete;
     ControlPort &operator=(const ControlPort &) = delete;
 
-    //   The port knows the door and the one that lends a ticket; it does not hold the session.
-    void use_the_session_lender(mmdm::SessionLender &access);
+    //   The port knows the layer above it, and the one that owns the pixels it may have to ask about; it does not hold
+    //   the session.
+    void use_the_errands(PortErrands &errands);
 
     void attach_the_view(host::HostView *view);
 

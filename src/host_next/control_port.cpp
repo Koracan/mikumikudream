@@ -1,9 +1,8 @@
-#include "control/control_port.h"
+#include "host_next/control_port.h"
 #include "core/env.h"
 
-#include "cli/embedded_python.h"
-#include "control/control_port_declaration.h"
-#include "operators/registry.h"
+#include "host_next/control_port_declaration.h"
+#include "host_next/python_script.h"
 
 #include <atomic>
 #include <chrono>
@@ -28,7 +27,7 @@
 #error "the control port is implemented for Windows only (winsock2 is the wire there)"
 #endif
 
-#include "control/control_port_internal.h"
+#include "host_next/control_port_internal.h"
 
 namespace mmdm {
 
@@ -63,16 +62,12 @@ void ControlPort::Impl::cancel_once() {
             return;
         a_cancel_is_owed = false;
     }
-    if (session_lender == nullptr)
+    if (errands == nullptr)
         return;
     //  A kill stops a cancellable long task by one named call, and that call is made here: this is the thread the
     //  door's scopes, its listeners and the window are on. A cancel with no export under way answers a refusal,
     //  which is nobody's answer here (the kill has its own).
-    mmdm::OperatorResult ignored;
-    const mmdm::Params no_params;
-    mmdm::OperatorDoor::instance().call("cancel_export", no_params, ignored,
-                                        session_lender->borrow_writing_context("cancel_export"),
-                                        session_lender->the_landing_pad(), nullptr);
+    errands->cancel_the_export();
 }
 
 void ControlPort::Impl::drain_once() {
@@ -111,7 +106,7 @@ std::string ControlPort::address() const {
 }
 bool ControlPort::modal_up() const { return impl_ != nullptr && impl_->modal.load(); }
 
-void ControlPort::use_the_session_lender(mmdm::SessionLender &access) { impl_->session_lender = &access; }
+void ControlPort::use_the_errands(PortErrands &errands) { impl_->errands = &errands; }
 
 void ControlPort::attach_the_view(host::HostView *view) { impl_->window = view; }
 

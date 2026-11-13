@@ -16,9 +16,7 @@ set(MMDM_GPU_RENDER_SOURCES
   "${CMAKE_SOURCE_DIR}/src/gpu_render/interface_layer_renderers.cpp")
 
 add_executable(mmdm_gui ${MMDM_GUI_SOURCES} ${MMDM_GPU_RENDER_SOURCES}
-  "${CMAKE_SOURCE_DIR}/src/cli/embedded_python.cpp"
-  "${CMAKE_SOURCE_DIR}/src/cli/embedded_python_module.cpp"
-  "${CMAKE_SOURCE_DIR}/src/cli/embedded_python_host.cpp"
+  "${CMAKE_SOURCE_DIR}/src/cli/python_module.cpp"
   "${CMAKE_SOURCE_DIR}/src/cli/api_json.cpp")
 mmdm_apply_common_settings(mmdm_gui)
 
@@ -89,4 +87,4 @@ endif()
 get_filename_component(_mmdm_qt_root "${Qt6_DIR}/../../.." ABSOLUTE)
 message(STATUS "[INFO] mmdm_gui 运行前把 ${_mmdm_qt_root}/bin 放进 PATH"
                "（发布包则把 Qt6Core/Gui/Widgets 的 DLL 放到 exe 旁边；见 docs/build/qt-gui.md）")
-message(STATUS "embedded CPython home: ${MMDM_PYTHON_ROOT}（mmdm_gui；实现复用 src/cli 那三份 embedded_python 与 src/cli/api_json.cpp）")
+message(STATUS "embedded CPython home: ${MMDM_PYTHON_ROOT}（mmdm_gui；解释器与名空间来自 mmdm_python_host，模块与 api-json 来自 src/cli/）")

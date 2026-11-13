@@ -1,5 +1,7 @@
-#include "cli/embedded_python.h"
-#include "cli/embedded_python_internal.h"
+#include "cli/python_module.h"
+
+#include "host_next/python_script.h"
+#include "host_next/python_script_internal.h"
 
 #include <string>
 #include <vector>
