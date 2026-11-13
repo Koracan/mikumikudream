@@ -1,6 +1,6 @@
 # 10b3: 宿主面搬进新宿主层，界面层指过去
 
-**What to build:** 界面层手上那台宿主搬进它该在的层：`src/control/host.{h,cpp}` 的 `SessionHost`（会话那一格、手里那张画面（10b1 搬来的那一份）、问人的答案、离屏设备、视口像素对那一钩 `HostView`、检查点那条监听者 `CheckpointOnScopeClose`、脚本作用域 `open_a_script_scope`）与 `host_session_lender.{h,cpp}` 一起进 `src/host_next/`；`src/gui` 只认识新宿主，`grep -rn 'control/host.h' src/gui` 为空。控制端口那一支（`src/control/control_port*`）仍住原处，跟着这台宿主走（它分派的每一支都进这台宿主的 `call`）。
+**What to build:** 界面层手上那台宿主搬进它该在的层：`src/control/host.{h,cpp}` 的 `SessionHost`（会话那一格、手里那张画面（10b1 搬来的那一份）、问人的答案、离屏设备、视口像素对那一钩 `HostView`、检查点那条监听者 `CheckpointOnScopeClose`、脚本作用域 `open_a_script_scope`）与 `host_session_lender.{h,cpp}` 一起进 `src/host_next/`；`src/gui` 只认识新宿主，`git grep -n 'control/host.h' -- src/gui` **零命中**（今天三处：`shell.h`、`session_executor.cpp`、`control_port.h`；一处例外都不许留）。控制端口那一支（`src/control/control_port*`）仍住原处，跟着这台宿主走（它分派的每一支都进这台宿主的 `call`）。
 
 这一票**不改 39 条的签名**：宿主里面那一格会话仍是 `AppSession`（三份值在它里面），借条与落地点仍由它发；换的只有"谁持有它、它在哪一层"。所以产品行为一个字不变，判据是三份读数逐字相同。
 
@@ -9,7 +9,8 @@
 **Status:** ready-for-agent
 
 - [ ] `src/host_next/` 里有整个宿主面：会话、手里那张画面、问人答案、离屏设备、视口像素对那一钩、检查点监听者、脚本作用域（贴成员表与行数）
-- [ ] `src/control/host.{h,cpp}` 与 `host_session_lender.*` 只剩控制端口自己用的那一半；`src/gui` 里零 `control/host.h`（读数）
+- [ ] `src/control/host.{h,cpp}` 与 `host_session_lender.*` 只剩控制端口自己用的那一半
+- [ ] **界面层零 `control/host.h`，是零命中不是"只剩一处例外"**（用户裁决 2026-11-13）：`git grep -n 'control/host.h' -- src/gui` 输出为空（今天那三处 `src/gui/shell.h`、`src/gui/session_executor.cpp`、`src/gui/control_port.h` 全部改指新宿主，不留转发头、不留别名）
 - [ ] **GUI 的三条读数与今天逐字相同**：`mmdm_gui.exe --self-test`、`mmdm_gui.exe --smoke-test`、`mmdm_gui.exe python --script <同一条脚本> --model assets/fixtures/chain-hang.pmx --start 0 --end 30`（离屏平台）三条输出逐行比对为空（贴两边的行；报告里给出结论行的原文）
 - [ ] `mmdm_gui.exe --api-json` 仍是 **111 = 72 + 39**，那 39 条逐条与改前相同（这一票不动表）
 - [ ] 控制端口仍跑得起来：同一支 GUI 的 `--port` 与 `python` 两条路都不变；贴一条真的端口请求与它的答案
