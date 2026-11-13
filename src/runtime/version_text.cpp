@@ -7,8 +7,6 @@
 
 #include <btBulletDynamicsCommon.h>
 
-#include "operators/registry.h"
-
 static_assert(BT_BULLET_VERSION == 276, "MikuMikuDream only supports the vendored Bullet 2.76");
 
 #ifndef MMDM_VERSION

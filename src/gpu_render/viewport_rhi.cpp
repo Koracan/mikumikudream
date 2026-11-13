@@ -1,6 +1,5 @@
 #include "gpu_render/viewport_rhi.h"
 #include "core/env.h"
-#include "session/viewport_backends.h"
 
 #include <algorithm>
 #include <cctype>
@@ -142,9 +141,20 @@ QRhi::Implementation rhi_implementation(RhiBackend backend) {
     return QRhi::Null;
 }
 
+namespace {
+
+const std::vector<std::string> &accepted_rhi_names() {
+    static const std::vector<std::string> names = {
+        rhi_api_name(RhiBackend::Direct3D11), rhi_api_name(RhiBackend::Direct3D12), rhi_api_name(RhiBackend::Metal),
+        rhi_api_name(RhiBackend::Vulkan),     rhi_api_name(RhiBackend::OpenGL),     rhi_api_name(RhiBackend::Null)};
+    return names;
+}
+
+}
+
 bool rhi_request_from_name(const std::string &name, const std::string &source, RhiRequest *out, std::string *error) {
     const std::string wanted = lower(name);
-    for (const std::string &accepted : session::rhi_names()) {
+    for (const std::string &accepted : accepted_rhi_names()) {
         if (wanted == accepted) {
             out->explicit_request = true;
             out->name = accepted;
@@ -154,7 +164,7 @@ bool rhi_request_from_name(const std::string &name, const std::string &source, R
         }
     }
     std::string list;
-    for (const std::string &accepted : session::rhi_names()) {
+    for (const std::string &accepted : accepted_rhi_names()) {
         if (!list.empty())
             list += " / ";
         list += accepted;

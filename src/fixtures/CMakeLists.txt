@@ -7,6 +7,4 @@ mmdm_apply_common_settings(mmdm_fixtures)
 
 target_include_directories(mmdm_fixtures PUBLIC "${CMAKE_SOURCE_DIR}/src")
 
-target_link_libraries(mmdm_fixtures PUBLIC mmdm_io mmdm_operators)
-
-set_property(GLOBAL APPEND PROPERTY MMDM_MODULE_LIBS mmdm_fixtures)
+target_link_libraries(mmdm_fixtures PUBLIC mmdm_io)
