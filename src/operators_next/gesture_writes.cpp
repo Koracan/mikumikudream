@@ -13,7 +13,7 @@
 #include "operators_next/values.h"
 #include "session/scene_camera.h"
 #include "session_next/selection.h"
-#include "session/the_answer.h"
+#include "io/text_spelling.h"
 #include "session_next/view_write.h"
 
 #include <cmath>
@@ -78,11 +78,10 @@ ModelCells the_model_under_the_selection(const EditData &edit, const View &view)
 std::string the_projection_clause(const FixedAxisProjection &projection) {
     if (!projection.applied)
         return std::string();
-    return "; this bone wrote down the fixed axis (" + session::vec3_text(projection.axis) +
+    return "; this bone wrote down the fixed axis (" + io::vec3_text(projection.axis) +
            ") and turns around no other, so the typed rotation was projected onto it: " +
-           session::number_text(projection.kept_degrees) + " deg kept about that axis and " +
-           session::number_text(projection.dropped_degrees) +
-           " deg of swing dropped (the key holds the projected rotation)";
+           io::number_text(projection.kept_degrees) + " deg kept about that axis and " +
+           io::number_text(projection.dropped_degrees) + " deg of swing dropped (the key holds the projected rotation)";
 }
 
 //   One pose component of the selected bone: the number the properties panel types. A commit lands that one number in
@@ -95,8 +94,8 @@ AnswerWith<EditData, View> the_pose_component_written(const Params &params, cons
     const std::string component = param_text(params, "component");
     double value = 0.0;
     (void)param_number(params, "edit_pose", "value", &value);
-    const std::string what = std::string(lands ? "change number (" : "preview number (") + component + " = " +
-                             session::number_text(value) + ")";
+    const std::string what =
+        std::string(lands ? "change number (" : "preview number (") + component + " = " + io::number_text(value) + ")";
     if (edit.models() == 0)
         return a_component_refusal(
             edit, view,
@@ -169,8 +168,8 @@ AnswerWith<EditData, View> the_pose_component_written(const Params &params, cons
         GestureOverride candidate = GestureOverride{}.placed_on(frame, view.selection().model_identity);
         candidate.put(entry);
         return a_component_answer(edit, WriteAccount{}, session::write_the_candidate(view, candidate),
-                                  what + ": bone #" + std::to_string(bone) + " " + session::quote(bone_name) +
-                                      " frame " + std::to_string(static_cast<int>(frame)) +
+                                  what + ": bone #" + std::to_string(bone) + " " + io::quote(bone_name) + " frame " +
+                                      std::to_string(static_cast<int>(frame)) +
                                       " is held as the gesture override (the evaluation reads it after the motion and"
                                       " before the appends and the IK, so the child bones, the appends and the IK"
                                       " follow); no key, no undo entry, no replay, nothing in the project file" +
@@ -184,7 +183,7 @@ AnswerWith<EditData, View> the_pose_component_written(const Params &params, cons
     const View dropped = the_candidate_dropped(view);
     if (!written.changed)
         return a_component_answer(edit, WriteAccount{}, dropped, what + ": " + written.note);
-    const std::string text = what + ": bone #" + std::to_string(bone) + " " + session::quote(bone_name) + " frame " +
+    const std::string text = what + ": bone #" + std::to_string(bone) + " " + io::quote(bone_name) + " frame " +
                              std::to_string(static_cast<int>(frame)) + " written into the motion (" + written.note +
                              "); one key is one step, the candidate the gesture held is gone, and the undo history is"
                              " the one this session already had";
@@ -199,20 +198,20 @@ AnswerWith<EditData, View> the_pose_component_written(const Params &params, cons
 Params the_framing_as_a_key(const CameraParameters &framing) {
     Params key;
     key["frame"] = std::to_string(static_cast<int>(framing.frame));
-    key["look_at"] = session::number_text(framing.look_at.x) + "," + session::number_text(framing.look_at.y) + "," +
-                     session::number_text(framing.look_at.z);
-    key["angle"] = session::number_text(framing.angle.x) + "," + session::number_text(framing.angle.y) + "," +
-                   session::number_text(framing.angle.z);
-    key["distance"] = session::number_text(framing.distance);
-    key["fov"] = session::number_text(framing.fov_degrees);
+    key["look_at"] = io::number_text(framing.look_at.x) + "," + io::number_text(framing.look_at.y) + "," +
+                     io::number_text(framing.look_at.z);
+    key["angle"] = io::number_text(framing.angle.x) + "," + io::number_text(framing.angle.y) + "," +
+                   io::number_text(framing.angle.z);
+    key["distance"] = io::number_text(framing.distance);
+    key["fov"] = io::number_text(framing.fov_degrees);
     key["perspective"] = framing.perspective ? "on" : "off";
     return key;
 }
 
 std::string the_framing_text(const CameraParameters &framing) {
-    return "look-at (" + session::vec3_text(framing.look_at) + "), angle (" + session::vec3_text(framing.angle) +
-           ") radians, distance " + session::number_text(framing.distance) + ", field of view " +
-           session::number_text(framing.fov_degrees) + " degrees, perspective " + (framing.perspective ? "on" : "off");
+    return "look-at (" + io::vec3_text(framing.look_at) + "), angle (" + io::vec3_text(framing.angle) +
+           ") radians, distance " + io::number_text(framing.distance) + ", field of view " +
+           io::number_text(framing.fov_degrees) + " degrees, perspective " + (framing.perspective ? "on" : "off");
 }
 
 //   One number of the scene camera's framing. A commit writes this frame's whole camera key - the framing the viewport
@@ -226,7 +225,7 @@ AnswerWith<EditData, View> the_camera_number_written(const Params &params, const
     double value = 0.0;
     (void)param_number(params, "edit_camera", "value", &value);
     const std::string what = std::string(lands ? "write a camera number (" : "hold a camera number (") + component +
-                             " = " + session::number_text(value) + ")";
+                             " = " + io::number_text(value) + ")";
     if (lands && view.playing())
         return a_component_refusal(edit, view,
                                    what + ": the PLAYBACK is RUNNING - the frame a key would land on is whichever frame"
@@ -275,8 +274,8 @@ AnswerWith<EditData, View> the_morph_weight_written(const Params &params, const 
     const std::string morph = param_text(params, "morph");
     double weight = 0.0;
     (void)param_number(params, "edit_morph", "weight", &weight);
-    const std::string what = std::string(lands ? "key morph weight (" : "hold morph weight (") + session::quote(morph) +
-                             " = " + session::number_text(weight) + ")";
+    const std::string what = std::string(lands ? "key morph weight (" : "hold morph weight (") + io::quote(morph) +
+                             " = " + io::number_text(weight) + ")";
     if (edit.models() == 0)
         return a_component_refusal(edit, view,
                                    what + ": this scene holds no model - a morph belongs to one model, so there is no"
@@ -284,7 +283,7 @@ AnswerWith<EditData, View> the_morph_weight_written(const Params &params, const 
     if (!std::isfinite(weight) || weight < 0.0 || weight > 1.0)
         return a_component_refusal(edit, view,
                                    what + ": a morph weight is a number in [0, 1] (the slider's own range), and " +
-                                       session::number_text(weight) +
+                                       io::number_text(weight) +
                                        " is not one; NOTHING was held and the undo stack did not move");
     ModelCells cells;
     std::string why;
@@ -297,7 +296,7 @@ AnswerWith<EditData, View> the_morph_weight_written(const Params &params, const 
         return a_component_refusal(
             edit, view,
             what + ": " + the_model_cell(edit, cells.asset, cells.index) + " carries no morph named " +
-                session::quote(morph) + " (" + std::to_string(cells.asset->morphs.size()) +
+                io::quote(morph) + " (" + std::to_string(cells.asset->morphs.size()) +
                 " morph(s)) - a weight is keyed by a morph this model wrote down, and creating one"
                 " is a separate operation; NOTHING was held and the undo stack did not move");
     const FrameIndex frame = the_frame_the_number_lands_on(edit, view);
@@ -316,7 +315,7 @@ AnswerWith<EditData, View> the_morph_weight_written(const Params &params, const 
             written.edit(), std::move(written.deltas), dropped,
             what + ": frame " + std::to_string(static_cast<int>(frame)) + " of " +
                 the_model_cell(edit, cells.asset, cells.index) +
-                (moved ? " holds one morph key (weight " + session::number_text(weight) +
+                (moved ? " holds one morph key (weight " + io::number_text(weight) +
                              ", written by the one morph-key door 'motion_set_morph_key'); one key is one step,"
                        : " already carried exactly this weight, so no key was written and no step was made, and") +
                 " the candidate the gesture held is gone; the undo history is the one this session already had");

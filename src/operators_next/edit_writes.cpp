@@ -14,7 +14,7 @@
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
 #include "operators_next/values.h"
-#include "session/the_answer.h"
+#include "io/text_spelling.h"
 
 #include <cmath>
 #include <cstddef>
@@ -358,9 +358,9 @@ BoneKeyOutcome the_bone_key_written(const EditData &edit, const ModelCells &cell
         out.ok = true;
         out.changed = true;
         out.note = "frame " + std::to_string(frame) + " had its one bone key of bone '" + bone +
-                   "' rewritten (translation (" + session::vec3_text(key.translation) + "), rotation (" +
-                   session::number_text(key.rotation.x) + "," + session::number_text(key.rotation.y) + "," +
-                   session::number_text(key.rotation.z) + "," + session::number_text(key.rotation.w) + "))";
+                   "' rewritten (translation (" + io::vec3_text(key.translation) + "), rotation (" +
+                   io::number_text(key.rotation.x) + "," + io::number_text(key.rotation.y) + "," +
+                   io::number_text(key.rotation.z) + "," + io::number_text(key.rotation.w) + "))";
         return out;
     }
 
@@ -386,9 +386,9 @@ BoneKeyOutcome the_bone_key_written(const EditData &edit, const ModelCells &cell
     out.changed = true;
     out.inserted = true;
     out.note = "frame " + std::to_string(frame) + " now carries one new bone key of bone '" + bone +
-               "' (translation (" + session::vec3_text(key.translation) + "), rotation (" +
-               session::number_text(key.rotation.x) + "," + session::number_text(key.rotation.y) + "," +
-               session::number_text(key.rotation.z) + "," + session::number_text(key.rotation.w) +
+               "' (translation (" + io::vec3_text(key.translation) + "), rotation (" + io::number_text(key.rotation.x) +
+               "," + io::number_text(key.rotation.y) + "," + io::number_text(key.rotation.z) + "," +
+               io::number_text(key.rotation.w) +
                "); the curves are"
                " the ones the neighbouring keys carry, and the key carries no VMD block of its own)";
     return out;
@@ -442,8 +442,8 @@ std::size_t camera_keys_at(const EditData &edit, FrameIndex frame) {
 }
 
 std::string camera_key_text(const CameraKeyframe &key) {
-    return "frame " + std::to_string(key.frame) + " (look-at (" + session::vec3_text(key.look_at) + "), angle (" +
-           session::vec3_text(key.angle) + "), distance " + session::number_text(key.distance) + ", field of view " +
+    return "frame " + std::to_string(key.frame) + " (look-at (" + io::vec3_text(key.look_at) + "), angle (" +
+           io::vec3_text(key.angle) + "), distance " + io::number_text(key.distance) + ", field of view " +
            std::to_string(key.fov) + " degrees, perspective " + (key.perspective ? "on" : "off") + ")";
 }
 

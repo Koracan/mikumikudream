@@ -10,7 +10,7 @@
 #include "operators_next/derived_store.h"
 #include "operators_next/values.h"
 #include "physics/physics_profile_load.h"
-#include "session/the_answer.h"
+#include "io/text_spelling.h"
 
 #include <cmath>
 #include <cstddef>
@@ -163,14 +163,14 @@ AnswerWith<EditData> the_controller_value_written(const Params &params, const Ed
     WrittenEdit written = a_controller_key_written(edit, write);
     if (!written.landed())
         return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
-    return an_answer(
-        std::move(written),
-        op + ": '" + name + "' is not a bone, so its value lives in its own track (parent bone '" +
-            (track.parent_bone.empty() ? std::string("(the world)") : track.parent_bone) + "') -- frame " +
-            std::to_string(frame) + " now carries one key (position (" + session::vec3_text(key.position) +
-            "), rotation (" + session::number_text(key.rotation.x) + "," + session::number_text(key.rotation.y) + "," +
-            session::number_text(key.rotation.z) + "," + session::number_text(key.rotation.w) + ")) of " +
-            the_model_cell(edit, cells.asset, cells.index) + ", and one key is one step" + kTheCellsThisCallLeftAlone);
+    return an_answer(std::move(written),
+                     op + ": '" + name + "' is not a bone, so its value lives in its own track (parent bone '" +
+                         (track.parent_bone.empty() ? std::string("(the world)") : track.parent_bone) + "') -- frame " +
+                         std::to_string(frame) + " now carries one key (position (" + io::vec3_text(key.position) +
+                         "), rotation (" + io::number_text(key.rotation.x) + "," + io::number_text(key.rotation.y) +
+                         "," + io::number_text(key.rotation.z) + "," + io::number_text(key.rotation.w) + ")) of " +
+                         the_model_cell(edit, cells.asset, cells.index) + ", and one key is one step" +
+                         kTheCellsThisCallLeftAlone);
 }
 
 //   ---- the document's own two physics cells: the profile name and whether the stepper runs ---------------------
@@ -185,7 +185,7 @@ AnswerWith<EditData> the_profile_put(const Params &params, const EditData &edit,
     if (physics) {
         const PhysicsProfileLoad loaded = resolve_physics_profile(profile);
         if (!loaded.ok())
-            return a_refusal(edit, op + ": refusing: the physics profile " + session::quote(profile) +
+            return a_refusal(edit, op + ": refusing: the physics profile " + io::quote(profile) +
                                        " cannot be used:" + joined(loaded.errors) + "; nothing was written");
         substeps = loaded.profile.substeps;
         if (loaded.declares_gravity)
@@ -194,12 +194,11 @@ AnswerWith<EditData> the_profile_put(const Params &params, const EditData &edit,
     project = the_project_with_the_run_options(project, project.viewport().camera_aspect, profile, substeps, physics);
     WrittenEdit written = a_project_written(edit, project);
     if (written.value.identity() == edit.identity())
-        return an_answer_that_moved_nothing(edit, op + ": this document already stands on the profile " +
-                                                      session::quote(profile) + " with its stepper " +
-                                                      (physics ? "on" : "off") +
-                                                      "; nothing was written and no step was recorded");
+        return an_answer_that_moved_nothing(
+            edit, op + ": this document already stands on the profile " + io::quote(profile) + " with its stepper " +
+                      (physics ? "on" : "off") + "; nothing was written and no step was recorded");
     return an_answer(std::move(written),
-                     op + ": the profile of this session is " + session::quote(profile) + " and its stepper is " +
+                     op + ": the profile of this session is " + io::quote(profile) + " and its stepper is " +
                          (physics ? "on" : "off") + " at " + std::to_string(substeps) +
                          " substep(s) per frame (the name and the physics cell are the document's own"
                          " cells from here on)" +
@@ -217,9 +216,9 @@ AnswerWith<EditData> the_physics_switched(const Params &params, const EditData &
     const ProjectSessionOptions &options = edit.project().session();
     const bool on = wanted == Switch::On;
     if (options.physics == on)
-        return an_answer_that_moved_nothing(
-            edit, op + ": the document's physics cell already reads " + (on ? "on" : "off") + " (profile " +
-                      session::quote(options.profile) + "), so nothing changed and no step was recorded");
+        return an_answer_that_moved_nothing(edit, op + ": the document's physics cell already reads " +
+                                                      (on ? "on" : "off") + " (profile " + io::quote(options.profile) +
+                                                      "), so nothing changed and no step was recorded");
     ProjectValue project = edit.project();
     //   A document with the stepper off stands on the substep count that means "no physics"; a document with it on
     //   stands on the count the profile resolves to.
@@ -227,7 +226,7 @@ AnswerWith<EditData> the_physics_switched(const Params &params, const EditData &
     if (on) {
         const PhysicsProfileLoad loaded = resolve_physics_profile(options.profile);
         if (!loaded.ok())
-            return a_refusal(edit, op + ": refusing: on=on asks for the profile " + session::quote(options.profile) +
+            return a_refusal(edit, op + ": refusing: on=on asks for the profile " + io::quote(options.profile) +
                                        " and that profile cannot be used:" + joined(loaded.errors) +
                                        " (the physics cell and the profile the document carries are both kept as they"
                                        " were); nothing was done");
@@ -238,7 +237,7 @@ AnswerWith<EditData> the_physics_switched(const Params &params, const EditData &
     project =
         the_project_with_the_run_options(project, project.viewport().camera_aspect, options.profile, substeps, on);
     return an_answer(a_project_written(edit, project),
-                     op + ": physics is " + (on ? "on" : "off") + " (the profile " + session::quote(options.profile) +
+                     op + ": physics is " + (on ? "on" : "off") + " (the profile " + io::quote(options.profile) +
                          " at " + std::to_string(substeps) +
                          " substep(s) per frame); the models, their motions, their identities, the scene"
                          " order, the selection and the cursor stay exactly as they were, and the cell"

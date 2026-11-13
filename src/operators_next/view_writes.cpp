@@ -16,7 +16,7 @@
 #include "session_next/gizmo_gesture.h"
 #include "session/row_model.h"
 #include "session/scene_camera.h"
-#include "session/the_answer.h"
+#include "io/text_spelling.h"
 #include "session_next/view.h"
 #include "session_next/view_write.h"
 
@@ -107,9 +107,9 @@ std::string the_bone_selected_message(const EditData &edit, const View &written,
                                       std::size_t model, int bone, SelectMode mode) {
     const std::vector<std::string> selected = the_selected_bone_names(written, asset);
     const std::string reference = the_model_reference(edit, model);
-    return "selected bone #" + std::to_string(bone) + " " + session::quote(the_main_bone_name(written, asset)) +
-           " of " + the_model_cell(edit, asset, model) +
-           (reference.empty() ? std::string() : (", reference " + session::quote(reference))) + " with mode " +
+    return "selected bone #" + std::to_string(bone) + " " + io::quote(the_main_bone_name(written, asset)) + " of " +
+           the_model_cell(edit, asset, model) +
+           (reference.empty() ? std::string() : (", reference " + io::quote(reference))) + " with mode " +
            session::select_mode_name(mode) + ": the selection holds " + std::to_string(selected.size()) +
            (selected.size() == 1 ? " bone" : " bones") +
            " and its main one (the one the handle is drawn over and the properties panel shows) is the last one"
@@ -277,14 +277,14 @@ AnswerWith<View> the_camera_this_call_moves(const Params &params, const EditData
         const std::string message =
             std::string("view navigation (") + which + ", the view is attached to the scene camera): " +
             (gesture == EditorCameraGesture::Orbit
-                 ? ("angle (" + session::vec3_text(before.angle) + ") -> (" + session::vec3_text(next.angle) + ") (" +
-                    session::number_text(dx) + ", " + session::number_text(dy) +
+                 ? ("angle (" + io::vec3_text(before.angle) + ") -> (" + io::vec3_text(next.angle) + ") (" +
+                    io::number_text(dx) + ", " + io::number_text(dy) +
                     " pixels; the eye turns about the camera's own look-at)")
              : gesture == EditorCameraGesture::Pan
-                 ? ("look-at (" + session::vec3_text(before.look_at) + ") -> (" + session::vec3_text(next.look_at) +
-                    ") (" + session::number_text(dx) + ", " + session::number_text(dy) +
-                    " pixels; one pixel = " + session::number_text(world_per_pixel) + " MMD units)")
-                 : ("distance " + session::number_text(before.distance) + " -> " + session::number_text(next.distance) +
+                 ? ("look-at (" + io::vec3_text(before.look_at) + ") -> (" + io::vec3_text(next.look_at) + ") (" +
+                    io::number_text(dx) + ", " + io::number_text(dy) +
+                    " pixels; one pixel = " + io::number_text(world_per_pixel) + " MMD units)")
+                 : ("distance " + io::number_text(before.distance) + " -> " + io::number_text(next.distance) +
                     " (scrolled " + std::to_string(steps) + " notches)")) +
             "; it is held as the gesture override on the scene camera (no key, no undo entry, nothing in a project"
             " file); Return lands this frame's framing as one camera key";
@@ -311,15 +311,15 @@ AnswerWith<View> the_camera_this_call_moves(const Params &params, const EditData
     const std::string message =
         std::string("view navigation (") + which + ", " + man + "): " +
         (gesture == EditorCameraGesture::Orbit
-             ? ("yaw " + session::number_text(step.yaw_before) + " -> " + session::number_text(step.yaw_after) +
-                ", pitch " + session::number_text(step.pitch_before) + " -> " + session::number_text(step.pitch_after) +
-                " (" + session::number_text(dx) + ", " + session::number_text(dy) + " pixels)")
+             ? ("yaw " + io::number_text(step.yaw_before) + " -> " + io::number_text(step.yaw_after) + ", pitch " +
+                io::number_text(step.pitch_before) + " -> " + io::number_text(step.pitch_after) + " (" +
+                io::number_text(dx) + ", " + io::number_text(dy) + " pixels)")
          : gesture == EditorCameraGesture::Pan
-             ? ("pivot (" + session::vec3_text(step.pivot_before) + ") -> (" + session::vec3_text(step.pivot_after) +
-                ") (" + session::number_text(dx) + ", " + session::number_text(dy) +
-                " pixels; one pixel = " + session::number_text(step.world_per_pixel) + " MMD units)")
-             : ("distance " + session::number_text(step.distance_before) + " -> " +
-                session::number_text(step.distance_after) + " (scrolled " + std::to_string(steps) + " notches)")) +
+             ? ("pivot (" + io::vec3_text(step.pivot_before) + ") -> (" + io::vec3_text(step.pivot_after) + ") (" +
+                io::number_text(dx) + ", " + io::number_text(dy) +
+                " pixels; one pixel = " + io::number_text(step.world_per_pixel) + " MMD units)")
+             : ("distance " + io::number_text(step.distance_before) + " -> " + io::number_text(step.distance_after) +
+                " (scrolled " + std::to_string(steps) + " notches)")) +
         "; the free view's camera is the editor camera (" +
         (was_active ? std::string("the one this view already held")
                     : std::string("seated on the scene camera's "
@@ -625,14 +625,14 @@ AnswerWith<View> the_panel_this_call_puts_in_place(const Params &params, const E
     bool *flag = session::the_panel_cell(&panels, panel);
     if (flag == nullptr)
         return keep_the_view(std::move(answer), view,
-                             "view " + session::quote(session::app_panel_name(panel)) +
+                             "view " + io::quote(session::app_panel_name(panel)) +
                                  " has no cell in this session (that is a defect, not a typo)");
     *flag = value == mmdm::Switch::On;
     const bool on = *flag;
-    const std::string message = "view " + session::quote(session::app_panel_name(panel)) + " -> " +
-                                (on ? "on" : "off") + " (the panel is " + (on ? "shown" : "hidden") +
-                                "); the four panel cells are " + session::the_view_flags_text(view.panels()) +
-                                " before this call and " + session::the_view_flags_text(panels) + " now";
+    const std::string message = "view " + io::quote(session::app_panel_name(panel)) + " -> " + (on ? "on" : "off") +
+                                " (the panel is " + (on ? "shown" : "hidden") + "); the four panel cells are " +
+                                session::the_view_flags_text(view.panels()) + " before this call and " +
+                                session::the_view_flags_text(panels) + " now";
     return the_view_this_call_wrote(std::move(answer), session::write_the_panels(view, panels), message);
 }
 

@@ -18,7 +18,7 @@
 #include "session/bone_overlay.h"
 #include "session/screenshot_limits.h"
 #include "session_next/selection.h"
-#include "session/the_answer.h"
+#include "io/text_spelling.h"
 #include "session_next/view_write.h"
 
 #include <cstddef>
@@ -344,14 +344,14 @@ Answer the_frame_drawn_to_a_file(const Params &params, const EditData &edit, con
     const std::uintmax_t bytes = std::filesystem::file_size(std::filesystem::u8path(path), error);
     const std::string sha256 = sha256_file(path, &problem);
     if (error || sha256.empty()) {
-        answer.refuse("render_frame: refusing: the picture on disk cannot be read back (" + session::quote(path) +
-                      ": " + (error ? error.message() : problem) + ")");
+        answer.refuse("render_frame: refusing: the picture on disk cannot be read back (" + io::quote(path) + ": " +
+                      (error ? error.message() : problem) + ")");
         answer.reading.text = answer.refusal;
         return answer;
     }
     answer.outputs.push_back(OperatorOutput{"png", path, static_cast<long long>(bytes), sha256});
     const std::string line =
-        "render_frame: path=" + session::quote(path) + " bytes=" + std::to_string(bytes) + " sha256=" + sha256 +
+        "render_frame: path=" + io::quote(path) + " bytes=" + std::to_string(bytes) + " sha256=" + sha256 +
         " width=" + std::to_string(image.width) + " height=" + std::to_string(image.height) +
         " frame=" + std::to_string(frame) + " models=" + std::to_string(edit.models()) + " camera=" + camera.source +
         " renderer=" + std::string(cpu_render::kCpuRendererName) +

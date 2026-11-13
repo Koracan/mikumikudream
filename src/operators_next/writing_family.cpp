@@ -22,7 +22,7 @@
 #include "operators_next/values.h"
 #include "report/digest.h"
 #include "session/project_file.h"
-#include "session/the_answer.h"
+#include "io/text_spelling.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -153,14 +153,13 @@ session::ProjectDocument the_project_document(const EditData &edit, const sessio
 
 //   The one sentence a refusal and a log line both read.
 std::string the_unusable_target(const std::string &what, const std::string &path, const std::filesystem::path &parent) {
-    return what + " " + session::quote(path) +
-           ": the DIRECTORY to write into does not exist:" + session::quote(parent.string()) +
+    return what + " " + io::quote(path) + ": the DIRECTORY to write into does not exist:" + io::quote(parent.string()) +
            " - create the directory first, then write; this layer does NOT create the directory for you, and leaves NO"
            " half product behind.";
 }
 
 std::string the_target_is_a_directory(const std::string &what, const std::string &path) {
-    return what + " " + session::quote(path) +
+    return what + " " + io::quote(path) +
            ": the target is already a DIRECTORY, so nothing can be written into it - the product path must point at a"
            " file (this layer does not guess which one you meant).";
 }
@@ -194,14 +193,14 @@ Answer save_project(const Params &params, const EditData &edit, const session::V
     std::string text;
     std::string problem;
     if (!session::project_write(doc, &text, &problem)) {
-        answer.refuse("saving project " + session::quote(path) + " failed:" + problem +
+        answer.refuse("saving project " + io::quote(path) + " failed:" + problem +
                       " (nothing at all was touched before the write: the project file is written in one go)");
         answer.reading.text = answer.refusal;
         return answer;
     }
     const std::vector<std::uint8_t> bytes = the_bytes_of(text);
     if (!install_the_bytes(path, bytes, &problem)) {
-        answer.refuse("saving project " + session::quote(path) + " failed:" + problem);
+        answer.refuse("saving project " + io::quote(path) + " failed:" + problem);
         answer.reading.text = answer.refusal;
         return answer;
     }
@@ -212,10 +211,10 @@ Answer save_project(const Params &params, const EditData &edit, const session::V
     const std::string reference =
         written_model < doc.models.size() ? doc.models[written_model].reference : std::string();
     std::string message =
-        "saving project " + session::quote(path) + ": " + std::to_string(bytes.size()) + " bytes sha256=" + sha +
+        "saving project " + io::quote(path) + ": " + std::to_string(bytes.size()) + " bytes sha256=" + sha +
         (doc.models.empty() ? std::string("; scene.models is EMPTY (0 model instances: the file says the same"
                                           " thing this value does - not one model was invented)")
-                            : ("; model reference " + session::quote(reference)));
+                            : ("; model reference " + io::quote(reference)));
     message += "; the motion is EMBEDDED (camera keys " + std::to_string(doc.scene_camera_keys.size()) +
                "); end frame: the end this document stands on=" + std::to_string(doc.end_record) +
                " the end its keys reach=" + std::to_string(doc.end_live) +
@@ -239,7 +238,7 @@ Answer export_camera(const Params &params, const EditData &edit, const session::
     }
     const std::vector<CameraKeyframe> track = edit.camera_keys().to_a_sequence();
     if (track.empty()) {
-        answer.refuse("export camera " + session::quote(path) +
+        answer.refuse("export camera " + io::quote(path) +
                       ": this scene holds no camera track at all (0 camera keys), so there is nothing to write;"
                       " nothing was written");
         answer.reading.text = answer.refusal;
@@ -267,7 +266,7 @@ Answer export_camera(const Params &params, const EditData &edit, const session::
     std::vector<std::string> warnings;
     std::string problem;
     if (!io::write_vmd_bytes(file, bytes, &problem, &warnings)) {
-        answer.refuse("export camera " + session::quote(path) +
+        answer.refuse("export camera " + io::quote(path) +
                       ": encoding this scene's camera track into VMD"
                       " failed:" +
                       problem + " - not one byte was written out.");
@@ -275,7 +274,7 @@ Answer export_camera(const Params &params, const EditData &edit, const session::
         return answer;
     }
     if (!install_the_bytes(path, bytes, &problem)) {
-        answer.refuse("export camera " + session::quote(path) + ": " + problem);
+        answer.refuse("export camera " + io::quote(path) + ": " + problem);
         answer.reading.text = answer.refusal;
         return answer;
     }
@@ -283,8 +282,8 @@ Answer export_camera(const Params &params, const EditData &edit, const session::
     report_export_commit(path, static_cast<long long>(bytes.size()), sha, 0);
     answer.outputs.push_back(OperatorOutput{"camera-track", path, static_cast<long long>(bytes.size()), sha});
     const std::string message =
-        "export camera " + session::quote(path) + ": the product " + std::to_string(bytes.size()) +
-        " bytes sha256=" + sha + "; the keys in it are " + std::to_string(track.size()) + " camera key(s) (frames " +
+        "export camera " + io::quote(path) + ": the product " + std::to_string(bytes.size()) + " bytes sha256=" + sha +
+        "; the keys in it are " + std::to_string(track.size()) + " camera key(s) (frames " +
         std::to_string(track.front().frame) + ".." + std::to_string(track.back().frame) +
         ") and 0 bone keys, 0 morph keys - a camera track is the scene's, so not one key of"
         " the " +
@@ -318,7 +317,7 @@ Answer generate_fixtures(const Params &params, const EditData &, const session::
     std::error_code error;
     std::filesystem::create_directories(std::filesystem::path(io::utf8_to_wide(output_dir)), error);
     if (!directory_exists(output_dir)) {
-        answer.refuse("generate_fixtures: refusing: the output directory " + session::quote(output_dir) +
+        answer.refuse("generate_fixtures: refusing: the output directory " + io::quote(output_dir) +
                       " cannot be created" + (error ? (":" + system_error_text(error)) : std::string()) +
                       "; nothing was written");
         return answer;

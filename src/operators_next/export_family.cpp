@@ -21,7 +21,7 @@
 #include "operators_next/values.h"
 #include "report/digest.h"
 #include "report/manifest.h"
-#include "session/the_answer.h"
+#include "io/text_spelling.h"
 
 #include <cstdint>
 #include <exception>
@@ -96,13 +96,13 @@ std::string the_cancel_landing(const ExportProgress &report) {
 }
 
 std::string the_cancelled_verdict(const ExportFlight &flight, const ExportProgress &report) {
-    return "export baked VMD " + session::quote(report.product_path) + ": CANCELLED " + the_cancel_landing(report) +
+    return "export baked VMD " + io::quote(report.product_path) + ": CANCELLED " + the_cancel_landing(report) +
            " (a cancel was asked for while the bake was running) - NOTHING WAS INSTALLED: the target " +
-           session::quote(report.product_path) +
+           io::quote(report.product_path) +
            (flight.target_existed ? " was not written by a single byte (the file that was already there still holds"
                                     " the same bytes)"
                                   : " was not created at all") +
-           ", no part file was left behind, and the temporary directory " + session::quote(report.scratch) +
+           ", no part file was left behind, and the temporary directory " + io::quote(report.scratch) +
            " and the motion it held are deleted as the bake winds down; an export is not an undoable action, so none"
            " of the three values was touched";
 }
@@ -180,7 +180,7 @@ std::string install_the_baked_product(const BakedProduct &product, const std::fi
     std::vector<std::uint8_t> bytes;
     std::string read_error;
     if (!nanoem_support::read_binary_file(product.vmd_path, bytes, read_error)) {
-        return "the bake reports success, yet its product " + session::quote(product.vmd_path) +
+        return "the bake reports success, yet its product " + io::quote(product.vmd_path) +
                " cannot be read back:" + read_error + "; NOT ONE BYTE WAS WRITTEN OUT";
     }
     if (bytes.empty())
@@ -271,8 +271,7 @@ BakeRequest the_bake_request(const EditData &edit, const std::string &model_sour
     std::string digest_error;
     request.profile_sha256 = profile_source_sha256(profile, &digest_error);
     const Vec3 &gravity = edit.project().gravity();
-    request.gravity =
-        session::number_text(gravity.x) + "," + session::number_text(gravity.y) + "," + session::number_text(gravity.z);
+    request.gravity = io::number_text(gravity.x) + "," + io::number_text(gravity.y) + "," + io::number_text(gravity.z);
     request.substeps = std::to_string(options.substeps);
     return request;
 }
@@ -366,14 +365,14 @@ Answer export_baked_vmd(const Params &params, const EditData &edit, const sessio
     std::error_code error;
     const std::filesystem::path parent = target.parent_path();
     if (!parent.empty() && !std::filesystem::is_directory(parent, error)) {
-        answer.refuse("export baked VMD " + session::quote(resolved) +
-                      ": the DIRECTORY to write into does not exist:" + session::quote(parent.string()) +
+        answer.refuse("export baked VMD " + io::quote(resolved) +
+                      ": the DIRECTORY to write into does not exist:" + io::quote(parent.string()) +
                       " - create the directory first, then export; this layer does NOT create the directory for you,"
                       " and leaves NO half product behind.");
         return answer;
     }
     if (std::filesystem::is_directory(target, error)) {
-        answer.refuse("export baked VMD " + session::quote(resolved) +
+        answer.refuse("export baked VMD " + io::quote(resolved) +
                       ": the target is already a DIRECTORY, so nothing can be written into it - the product path"
                       " must point at a file (this layer does not guess which one you meant).");
         return answer;
@@ -382,7 +381,7 @@ Answer export_baked_vmd(const Params &params, const EditData &edit, const sessio
     const bool target_existed = std::filesystem::is_regular_file(target, probe_error);
     const std::string model_source = held->record().source_path();
     if (model_source.empty()) {
-        answer.refuse("export baked VMD " + session::quote(resolved) + ": model " + std::to_string(model) +
+        answer.refuse("export baked VMD " + io::quote(resolved) + ": model " + std::to_string(model) +
                       " records no source file on disk, so the bones and shapes of that model cannot be read to bake"
                       " them; nothing was written out.");
         return answer;
@@ -391,8 +390,7 @@ Answer export_baked_vmd(const Params &params, const EditData &edit, const sessio
     const ModelAsset *asset = the_asset_of(edit, model);
     if (asset == nullptr) {
         answer.refuse("export baked VMD: refusing: the source file model " + std::to_string(model) +
-                      " records cannot be read as a model (" + session::quote(model_source) +
-                      "); nothing was written out.");
+                      " records cannot be read as a model (" + io::quote(model_source) + "); nothing was written out.");
         return answer;
     }
     const MotionReproduction motion =
@@ -419,17 +417,16 @@ Answer export_baked_vmd(const Params &params, const EditData &edit, const sessio
     std::filesystem::remove_all(scratch, error);
     std::filesystem::create_directories(scratch, error);
     if (error) {
-        answer.refuse("export baked VMD: cannot create the temporary directory " + session::quote(scratch.string()) +
-                      ":" + system_error_text(error) + " (not one byte was written out)");
+        answer.refuse("export baked VMD: cannot create the temporary directory " + io::quote(scratch.string()) + ":" +
+                      system_error_text(error) + " (not one byte was written out)");
         return answer;
     }
     const std::filesystem::path model_motion = scratch / "model-motion.vmd";
     std::string write_error;
     if (!write_the_bytes(model_motion.u8string(), motion.bytes, &write_error)) {
         std::filesystem::remove_all(scratch, error);
-        answer.refuse("export baked VMD: cannot write the temporary motion file " +
-                      session::quote(model_motion.string()) + ":" + write_error +
-                      " (the temporary directory has been deleted; not one byte was written out)");
+        answer.refuse("export baked VMD: cannot write the temporary motion file " + io::quote(model_motion.string()) +
+                      ":" + write_error + " (the temporary directory has been deleted; not one byte was written out)");
         return answer;
     }
     const BakeRequest request = the_bake_request(edit, model_source, model_motion.string(), scratch.string());
@@ -459,7 +456,7 @@ Answer export_baked_vmd(const Params &params, const EditData &edit, const sessio
         });
     } catch (const std::exception &thread_error) {
         std::filesystem::remove_all(scratch, error);
-        answer.refuse("export baked VMD " + session::quote(resolved) +
+        answer.refuse("export baked VMD " + io::quote(resolved) +
                       ": cannot start the WORKER THREAD:" + thread_error.what() +
                       " (the bake did not run - not one byte was written out by this run; the"
                       " temporary directory has been deleted)");
@@ -476,10 +473,10 @@ Answer export_baked_vmd(const Params &params, const EditData &edit, const sessio
     answer.log.assign(
         1,
         log_line(LogLevel::Ok,
-                 "export baked VMD " + session::quote(resolved) + ": STARTED on a worker thread for " +
+                 "export baked VMD " + io::quote(resolved) + ": STARTED on a worker thread for " +
                      the_model_cell(edit, asset, model) +
                      " - this call answered as soon as the bake began and does NOT wait for it: the flight covers " +
-                     std::to_string(started.frame_total) + " frame(s) and the product " + session::quote(resolved) +
+                     std::to_string(started.frame_total) + " frame(s) and the product " + io::quote(resolved) +
                      " is not there yet; the motion handed to the bake is THAT MODEL'S OWN MOTION (materialised " +
                      std::to_string(motion.bytes.size()) + " bytes sha256=" + sha256_of_bytes(motion.bytes) +
                      ", the single encoder reproduce_motion) - its bone and morph keys and no camera key at all,"
