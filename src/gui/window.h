@@ -32,6 +32,8 @@ class QToolButton;
 namespace mmdm {
 namespace gui {
 
+struct KeyRow;
+
 //   The one window this front end has. It holds the host (the three values this run stands on), the widgets that show
 //   them, and the menu rows; a call of the interface layer reads it out of the environment and reads this window.
 class MainWindow : public QMainWindow, public host::HostView, private operators::OperatorCallListener {
@@ -103,7 +105,9 @@ class MainWindow : public QMainWindow, public host::HostView, private operators:
 
     //   The widgets' own entries: a pointer event and a key both become one call, exactly like a probe would make it.
     void the_pointer_arrived(const PointerEvent &event);
-    void the_key_arrived(QKeyEvent *event);
+    //   One row of the keymap, run: a menu row goes through the entry a click on it uses, the viewport's keys go to
+    //   that widget's keyboard call, and a row that names a call runs it with no parameters. The line comes back.
+    std::string run_a_key_row(const KeyRow &row);
 
     long long refreshes() const { return refreshes_; }
     long long beats() const { return beats_; }
@@ -120,19 +124,6 @@ class MainWindow : public QMainWindow, public host::HostView, private operators:
     int the_pane_pixels(session::AppPanel panel) const;
     bool the_pane_is_shown(session::AppPanel panel) const;
     bool put_the_pane_at(session::AppPanel panel, int pixels);
-
-    //   The key table: the combinations this window itself acts on. The key entry and the keymap call read the one
-    //   table, so a key that is in the reading is a key that does something.
-    struct KeyRow {
-        int key = 0;
-        bool ctrl = false;
-        bool shift = false;
-        bool alt = false;
-        const char *combination;
-        const char *action;
-    };
-    const std::vector<KeyRow> &the_key_table() const;
-    const KeyRow *find_a_key_row(int key, bool ctrl, bool shift, bool alt) const;
 
     //   Which widget the keyboard goes to, by name. The names are the roster this window can hand it to right now.
     QWidget *the_widget_named(const std::string &name) const;
@@ -171,6 +162,7 @@ class MainWindow : public QMainWindow, public host::HostView, private operators:
     std::vector<TimelineRow> the_timeline_rows(const session::RowModel &rows) const;
     void refresh_the_properties();
     void refresh_the_menus();
+    bool the_focus_is_a_text_input() const;
     std::vector<RowMenuItem> the_menu_of_the_row(const std::string &identity) const;
     std::string run_the_row_menu_item(const std::string &name, const std::string &identity);
     bool land_a_field(const std::string &component, double value, const char *phase, std::string *problem);
