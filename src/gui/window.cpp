@@ -1,6 +1,8 @@
 #include "gui/window.h"
 
+#include "gui/file_dialogs.h"
 #include "gui/language.h"
+#include "gui/keymap.h"
 #include "gui/reading_text.h"
 
 #include "core/app_paths.h"
@@ -19,16 +21,19 @@
 #include <QtCore/QString>
 #include <QtCore/QTimer>
 #include <QtGui/QAction>
+#include <QtGui/QKeyEvent>
 #include <QtGui/QResizeEvent>
 #include <QtWidgets/QDockWidget>
 #include <QtWidgets/QFrame>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QMenuBar>
+#include <QtWidgets/QAbstractSpinBox>
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLineEdit>
+#include <QtWidgets/QTextEdit>
 #include <QtWidgets/QProgressBar>
 #include <QtWidgets/QScrollArea>
 #include <QtWidgets/QSplitter>
@@ -181,6 +186,13 @@ void MainWindow::build_the_menus() {
         action->setStatusTip(an_action_tip(row.name));
         if (the_row_holds_a_cell(row))
             action->setCheckable(true);
+        //   The combination a menu row carries is the keymap's own answer, so the menu and the keyboard read one table.
+        //   It is a widget shortcut because the keyboard reaches this window through one entry that a focused text input
+        //   keeps for itself: the shortcut here is the hint beside the row, not a second way into the same call.
+        if (const KeyRow *key = find_a_key_row_of_a_menu_row(row.name)) {
+            action->setShortcut(QKeySequence(QString::fromStdString(key_combination_text(*key))));
+            action->setShortcutContext(Qt::WidgetShortcut);
+        }
         const std::string name = row.name;
         QObject::connect(action, &QAction::triggered, this, [this, name] { this->trigger(name); });
         rows_.push_back(row.name);
@@ -496,17 +508,39 @@ ScriptReport MainWindow::run_a_script_under_the_data_root(const std::string &rel
     return report;
 }
 
-std::string MainWindow::trigger(const std::string &row_name) {
+std::string MainWindow::the_path_asked_for(const std::string &kind_name, std::string *problem) {
+    const FileDialogKind *kind = the_file_dialog_kind(kind_name);
+    if (kind == nullptr) {
+        if (problem != nullptr)
+            *problem =
+                "this window has no dialog named '" + kind_name + "' (it has " + the_file_dialog_names(", ") + ")";
+        return std::string();
+    }
+    note_a_dialog_opened(true);
+    const std::string path = ask_for_a_path(this, *kind, problem);
+    note_a_dialog_opened(false);
+    return path;
+}
+
+std::string MainWindow::trigger(const std::string &row_name, std::string *problem) {
     const MenuAction *row = find_a_menu_action(row_name);
     if (row == nullptr) {
-        say("the menu row '" + row_name + "' is not in this window's table");
+        const std::string said = "the menu row '" + row_name + "' is not in this window's table";
+        if (problem != nullptr)
+            *problem = said;
+        say(said);
         return std::string();
     }
     if (row->landing == Landing::Script) {
         const ScriptReport report = run_a_script_under_the_data_root(row->command);
         const std::string said = the_text_of_a_report(report);
-        if (report.refused || !report.ran || report.exit_code != operators::kJudgedYes)
+        //   A script that refused answers with its own sentence: that line already names the call and the reason, so
+        //   the row hands it on instead of writing a second prefix in front of it.
+        if (report.refused || !report.ran || report.exit_code != operators::kJudgedYes) {
             std::fprintf(stderr, "%s\n", said.c_str());
+            if (problem != nullptr)
+                *problem = said;
+        }
         say(said);
         return said;
     }
@@ -538,9 +572,18 @@ std::string MainWindow::trigger(const std::string &row_name) {
             }
         } else if (arg.from == ArgFrom::PhysicsSwitch) {
             value = host_.the_session().edit().project().session().physics ? "off" : "on";
-        } else {
-            say("the menu row '" + row_name + "' asks for a file, and this front end asks no dialogs yet");
-            return std::string();
+        } else if (arg.from == ArgFrom::Path) {
+            std::string why;
+            value = the_path_asked_for(arg.dialog_kind, &why);
+            if (value.empty()) {
+                const std::string said = row_name + ": refusing: " + why;
+                if (problem != nullptr)
+                    *problem = said;
+                std::fprintf(stderr, "[FAIL] %s\n", said.c_str());
+                std::fflush(stderr);
+                say(said);
+                return said;
+            }
         }
         params[arg.name] = value;
         if (arg.name == "panel")
@@ -663,14 +706,17 @@ void MainWindow::refresh_the_menus() {
             }
             action->setChecked(checked);
         }
-        if (row.command == "undo")
-            action->setEnabled(the.history().cursor() > 0);
-        else if (row.command == "redo")
-            action->setEnabled(the.history().cursor() < the.history().depth());
-        else
-            action->setEnabled(operators::Registry::instance().find(row.command) != nullptr ||
-                               row.landing == Landing::Script);
+        action->setEnabled(the_row_can_act(row));
     }
+}
+
+bool MainWindow::the_row_can_act(const MenuAction &row) const {
+    const session::Session &the = host_.the_session();
+    if (row.command == "undo")
+        return the.history().cursor() > 0;
+    if (row.command == "redo")
+        return the.history().cursor() < the.history().depth();
+    return operators::Registry::instance().find(row.command) != nullptr || row.landing == Landing::Script;
 }
 
 void MainWindow::refresh_the_properties() {
@@ -714,8 +760,8 @@ std::vector<RowMenuItem> MainWindow::the_menu_of_the_row(const std::string &iden
     const MenuAction *attach = find_a_menu_action("mmdm_action_view_attach");
     if (attach == nullptr)
         return items;
-    items.push_back(RowMenuItem{attach->name, an_action_label(attach->name).toStdString(), true, true,
-                                host_.the_session().view().attached()});
+    items.push_back(RowMenuItem{attach->name, an_action_label(attach->name).toStdString(), the_row_can_act(*attach),
+                                the_row_holds_a_cell(*attach), host_.the_session().view().attached()});
     return items;
 }
 
@@ -834,27 +880,14 @@ bool MainWindow::put_the_pane_at(session::AppPanel panel, int pixels) {
     return false;
 }
 
-const std::vector<MainWindow::KeyRow> &MainWindow::the_key_table() const {
-    static const std::vector<KeyRow> rows = {
-        {Qt::Key_Delete, false, false, false, "Delete", "delete_key"},
-        {Qt::Key_Z, true, false, false, "Ctrl+Z", "mmdm_action_undo"},
-        {Qt::Key_Z, true, true, false, "Ctrl+Shift+Z", "mmdm_action_redo"},
-        {Qt::Key_Y, true, false, false, "Ctrl+Y", "mmdm_action_redo"},
-        {Qt::Key_P, true, false, false, "Ctrl+P", "mmdm_action_play_pause"},
-        {Qt::Key_Left, false, false, false, "Left", "mmdm_action_step_back_one"},
-        {Qt::Key_Right, false, false, false, "Right", "mmdm_action_step_forward_one"},
-        {Qt::Key_PageUp, false, false, false, "PageUp", "mmdm_action_step_back_ten"},
-        {Qt::Key_PageDown, false, false, false, "PageDown", "mmdm_action_step_forward_ten"},
-    };
-    return rows;
-}
-
-const MainWindow::KeyRow *MainWindow::find_a_key_row(int key, bool ctrl, bool shift, bool alt) const {
-    for (const KeyRow &row : the_key_table()) {
-        if (row.key == key && row.ctrl == ctrl && row.shift == shift && row.alt == alt)
-            return &row;
-    }
-    return nullptr;
+bool MainWindow::the_focus_is_a_text_input() const {
+    const QWidget *focus = QApplication::focusWidget();
+    if (focus == nullptr)
+        focus = focusWidget();
+    return qobject_cast<const QLineEdit *>(focus) != nullptr ||
+           qobject_cast<const QPlainTextEdit *>(focus) != nullptr ||
+           qobject_cast<const QTextEdit *>(focus) != nullptr ||
+           qobject_cast<const QAbstractSpinBox *>(focus) != nullptr;
 }
 
 QWidget *MainWindow::the_widget_named(const std::string &name) const {
@@ -908,8 +941,11 @@ void MainWindow::show_the_help(const std::string &payload) {
         dock_help_->show();
 }
 
+//   The one key entry of this window: the keymap says what this combination does, and the row it names says which of
+//   the three landings the press takes. A text input keeps its keys to itself, so typing a letter into a field never
+//   starts a drag or moves the cursor.
 void MainWindow::keyPressEvent(QKeyEvent *event) {
-    if (event == nullptr) {
+    if (event == nullptr || the_focus_is_a_text_input()) {
         QMainWindow::keyPressEvent(event);
         return;
     }
@@ -921,13 +957,19 @@ void MainWindow::keyPressEvent(QKeyEvent *event) {
         return;
     }
     event->accept();
-    if (std::string(row->action) == "delete_key") {
-        operators::Params params;
-        operators::OperatorResult answer;
-        call(row->action, params, answer);
-        return;
-    }
-    trigger(row->action);
+    run_a_key_row(*row);
+}
+
+std::string MainWindow::run_a_key_row(const KeyRow &row) {
+    if (row.landing == KeyLanding::MenuRow)
+        return trigger(row.target);
+    operators::Params params;
+    if (row.landing == KeyLanding::ViewportKey)
+        params["key"] = row.key;
+    operators::OperatorResult answer;
+    const operators::CallStatus status = call(the_landing_name(row), params, answer);
+    return status == operators::CallStatus::Ran ? (answer.ok ? answer.reading.text : answer.refusal)
+                                                : operators::call_status_text(status, answer.ok);
 }
 
 void MainWindow::catch_up() {
@@ -981,17 +1023,6 @@ void MainWindow::the_pointer_arrived(const PointerEvent &event) {
         params["shift"] = "on";
     operators::OperatorResult answer;
     call("view_mouse", params, answer);
-}
-
-void MainWindow::the_key_arrived(QKeyEvent *event) {
-    if (event == nullptr)
-        return;
-    if (event->key() == Qt::Key_Delete) {
-        operators::Params params;
-        operators::OperatorResult answer;
-        call("delete_key", params, answer);
-        event->accept();
-    }
 }
 
 void MainWindow::beat_once() {

@@ -32,6 +32,8 @@ class QToolButton;
 namespace mmdm {
 namespace gui {
 
+struct KeyRow;
+
 //   The one window this front end has. It holds the host (the three values this run stands on), the widgets that show
 //   them, and the menu rows; a call of the interface layer reads it out of the environment and reads this window.
 class MainWindow : public QMainWindow, public host::HostView, private operators::OperatorCallListener {
@@ -72,8 +74,15 @@ class MainWindow : public QMainWindow, public host::HostView, private operators:
 
     //   One menu row: its arguments are resolved here out of the values this window shows (a switch row names the
     //   target, not the state), and the row lands on the door as one call. The answer's own line comes back. A row that
-    //   lands on a script runs that file under this run's data root, on this window's session.
-    std::string trigger(const std::string &row_name);
+    //   lands on a script runs that file under this run's data root, on this window's session. A row whose argument is
+    //   a file asks for it through this window's one dialog; when nothing could be asked or handed on, the sentence
+    //   comes back in *problem and the row runs nothing.
+    std::string trigger(const std::string &row_name, std::string *problem = nullptr);
+
+    //   One file dialog, named by the kind this build declares, put on the display by the one place that does that,
+    //   with this window's modal bookkeeping around it (the control port holds its queue while a dialog is up). A name
+    //   this build has no kind for is refused with the ones it has.
+    std::string the_path_asked_for(const std::string &kind, std::string *problem);
 
     //   The console's one line: a request of this window's interpreter, in the namespace the panel keeps. One request
     //   is one outermost scope, exactly like one click, so the checkpoint is pushed once when it closes.
@@ -96,7 +105,9 @@ class MainWindow : public QMainWindow, public host::HostView, private operators:
 
     //   The widgets' own entries: a pointer event and a key both become one call, exactly like a probe would make it.
     void the_pointer_arrived(const PointerEvent &event);
-    void the_key_arrived(QKeyEvent *event);
+    //   One row of the keymap, run: a menu row goes through the entry a click on it uses, the viewport's keys go to
+    //   that widget's keyboard call, and a row that names a call runs it with no parameters. The line comes back.
+    std::string run_a_key_row(const KeyRow &row);
 
     long long refreshes() const { return refreshes_; }
     long long beats() const { return beats_; }
@@ -114,19 +125,6 @@ class MainWindow : public QMainWindow, public host::HostView, private operators:
     bool the_pane_is_shown(session::AppPanel panel) const;
     bool put_the_pane_at(session::AppPanel panel, int pixels);
 
-    //   The key table: the combinations this window itself acts on. The key entry and the keymap call read the one
-    //   table, so a key that is in the reading is a key that does something.
-    struct KeyRow {
-        int key = 0;
-        bool ctrl = false;
-        bool shift = false;
-        bool alt = false;
-        const char *combination;
-        const char *action;
-    };
-    const std::vector<KeyRow> &the_key_table() const;
-    const KeyRow *find_a_key_row(int key, bool ctrl, bool shift, bool alt) const;
-
     //   Which widget the keyboard goes to, by name. The names are the roster this window can hand it to right now.
     QWidget *the_widget_named(const std::string &name) const;
     std::vector<std::string> the_focusable_names() const;
@@ -142,6 +140,10 @@ class MainWindow : public QMainWindow, public host::HostView, private operators:
     int rows_in_the_menu(const std::string &menu) const;
     void set_the_row_tick(const std::string &name, bool on);
     bool the_row_tick(const std::string &name) const;
+    //   Whether a row of this window's menus can be pressed right now: the name it lands on is in this run's table (a
+    //   script row is a file this run carries), and the two rows that move the edit history say whether there is a
+    //   step to move. The menu bar and a row's own context menu read this one answer.
+    bool the_row_can_act(const MenuAction &row) const;
 
     void note_the_call(const operators::OperatorCallEvent &the_call) override;
     //   A script's calls run deeper than one, so the window does not hear them one by one: it follows the values when
@@ -164,6 +166,7 @@ class MainWindow : public QMainWindow, public host::HostView, private operators:
     std::vector<TimelineRow> the_timeline_rows(const session::RowModel &rows) const;
     void refresh_the_properties();
     void refresh_the_menus();
+    bool the_focus_is_a_text_input() const;
     std::vector<RowMenuItem> the_menu_of_the_row(const std::string &identity) const;
     std::string run_the_row_menu_item(const std::string &name, const std::string &identity);
     bool land_a_field(const std::string &component, double value, const char *phase, std::string *problem);

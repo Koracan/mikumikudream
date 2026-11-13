@@ -1,7 +1,9 @@
 #include "gui/interface_support.h"
 
 #include "gui/action_table.h"
+#include "gui/file_dialogs.h"
 #include "gui/key_widgets.h"
+#include "gui/keymap.h"
 #include "gui/language.h"
 #include "gui/window.h"
 
@@ -10,15 +12,15 @@
 #include "operators_next/registry.h"
 
 #include <QtCore/QCoreApplication>
-#include <QtCore/QDir>
 #include <QtCore/QFileInfo>
 #include <QtCore/QString>
 #include <QtCore/qglobal.h>
+#include <QtGui/QAction>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QKeyEvent>
+#include <QtGui/QKeySequence>
 #include <QtWidgets/QAbstractButton>
 #include <QtWidgets/QApplication>
-#include <QtWidgets/QFileDialog>
 #include <QtWidgets/QMainWindow>
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QWidget>
@@ -36,43 +38,6 @@ using operators::Answer;
 using operators::AnswerWith;
 using operators::Params;
 
-bool a_key_code_of(const std::string &name, int *out) {
-    if (name.size() == 1) {
-        const char c = name[0];
-        if (c >= 'a' && c <= 'z') {
-            *out = Qt::Key_A + (c - 'a');
-            return true;
-        }
-        if (c >= 'A' && c <= 'Z') {
-            *out = Qt::Key_A + (c - 'A');
-            return true;
-        }
-        if (c >= '0' && c <= '9') {
-            *out = Qt::Key_0 + (c - '0');
-            return true;
-        }
-    }
-    static const std::pair<const char *, int> kTheNamedKeys[] = {
-        {"delete", Qt::Key_Delete}, {"backspace", Qt::Key_Backspace}, {"return", Qt::Key_Return},
-        {"enter", Qt::Key_Enter},   {"escape", Qt::Key_Escape},       {"space", Qt::Key_Space},
-        {"tab", Qt::Key_Tab},       {"left", Qt::Key_Left},           {"right", Qt::Key_Right},
-        {"up", Qt::Key_Up},         {"down", Qt::Key_Down},           {"home", Qt::Key_Home},
-        {"end", Qt::Key_End},       {"pageup", Qt::Key_PageUp},       {"pagedown", Qt::Key_PageDown},
-    };
-    for (const auto &one : kTheNamedKeys) {
-        if (name == one.first) {
-            *out = one.second;
-            return true;
-        }
-    }
-    return false;
-}
-
-std::string the_known_keys_text() {
-    return "a single letter, a digit, or one of delete, backspace, return, enter, escape, space, tab, left, right, up,"
-           " down, home, end, pageup, pagedown";
-}
-
 QString the_typed_text_of(int key, bool shift) {
     if (key >= Qt::Key_A && key <= Qt::Key_Z) {
         const char letter = static_cast<char>('a' + (key - Qt::Key_A));
@@ -81,6 +46,21 @@ QString the_typed_text_of(int key, bool shift) {
     if (key >= Qt::Key_0 && key <= Qt::Key_9)
         return QString(QChar(static_cast<char>('0' + (key - Qt::Key_0))));
     return QString();
+}
+
+std::string the_keymap_text() {
+    std::string rows;
+    for (const KeyRow &row : the_keymap()) {
+        const char *landing = row.landing == KeyLanding::MenuRow
+                                  ? "menu_row"
+                                  : (row.landing == KeyLanding::ViewportKey ? "viewport_key" : "call");
+        rows += (rows.empty() ? "" : ",") + std::string("{\"combination\":") + a_quoted(key_combination_text(row)) +
+                ",\"key\":" + a_quoted(row.key) + ",\"ctrl\":" + (row.ctrl ? "true" : "false") +
+                ",\"shift\":" + (row.shift ? "true" : "false") + ",\"alt\":" + (row.alt ? "true" : "false") +
+                ",\"landing\":" + a_quoted(landing) + ",\"lands_on\":" + a_quoted(the_landing_name(row)) +
+                ",\"what\":" + a_quoted(row.what) + "}";
+    }
+    return "[" + rows + "]";
 }
 
 std::string the_menu_table_text(MainWindow &window) {
@@ -110,14 +90,18 @@ std::string the_widget_roster(MainWindow &window) {
 //   The menu this window builds, row by row: the stable name, the menu it stands in, the operator or the script it
 //   lands on, and the text it shows in the language this run speaks. It is the window's own table, read once, so the
 //   package's acceptance can judge that every row names a call this build really answers.
-std::string the_menu_rows_text() {
+std::string the_menu_rows_text(MainWindow &window) {
     std::string out = "[";
     for (const MenuAction &row : the_menu_actions()) {
+        const QAction *action = window.the_row_action(row.name);
         out += (out.size() > 1 ? "," : "");
         out += std::string("{\"name\":") + a_quoted(row.name) + ",\"menu\":" + a_quoted(row.menu) +
                ",\"landing\":" + a_quoted(row.landing == Landing::Call ? "call" : "script") +
                ",\"command\":" + a_quoted(row.command) +
-               ",\"label\":" + a_quoted(an_action_label(row.name).toStdString()) + "}";
+               ",\"label\":" + a_quoted(an_action_label(row.name).toStdString()) + ",\"shortcut\":" +
+               a_quoted(action != nullptr ? action->shortcut().toString(QKeySequence::PortableText).toStdString()
+                                          : std::string()) +
+               "}";
     }
     return out + "]";
 }
@@ -144,7 +128,7 @@ std::string the_capability_text(MainWindow &window) {
                    names += (names.empty() ? "" : ",") + a_quoted(one);
                return names;
            }() +
-           "],\"menu\":" + the_menu_rows_text() + "}";
+           "],\"menu\":" + the_menu_rows_text(window) + "}";
 }
 
 std::string the_help_about_text() {
@@ -287,11 +271,11 @@ void register_the_window_calls() {
             answer.reading.shape = operators::AnswerShape::Text;
             const std::string name = operators::param_text(params, "key");
             int key = 0;
-            if (!a_key_code_of(name, &key)) {
+            if (!key_named(name, &key)) {
                 answer.refuse("window_key: refusing: '" + name +
                               "' is not a key this call can press"
                               " (" +
-                              the_known_keys_text() + "); nothing was done");
+                              key_names_text() + "); nothing was done");
                 answer.reading.text = answer.refusal;
                 return answer;
             }
@@ -312,12 +296,12 @@ void register_the_window_calls() {
                 receiver = window;
             QKeyEvent press(QEvent::KeyPress, key, modifiers, the_typed_text_of(key, shift));
             QCoreApplication::sendEvent(receiver, &press);
-            const MainWindow::KeyRow *row = window->find_a_key_row(key, ctrl, shift, alt);
+            const KeyRow *row = find_a_key_row(key, ctrl, shift, alt);
             answer.reading.text =
                 std::string("{\"key\":") + a_quoted(name) + ",\"focus_before\":" + a_quoted(focus_before) +
                 ",\"focus_after\":" + a_quoted(window->the_focus_name()) +
                 ",\"bound\":" + (row != nullptr ? "true" : "false") +
-                ",\"action\":" + a_quoted(row != nullptr ? row->action : "") + ",\"landed\":" +
+                ",\"lands_on\":" + a_quoted(row != nullptr ? the_landing_name(*row) : "") + ",\"landed\":" +
                 a_quoted(command_before == window->the_last_answer_command() ? std::string()
                                                                              : window->the_last_answer_command()) +
                 ",\"accepted\":" + (press.isAccepted() ? "true" : "false") + "}";
@@ -349,7 +333,13 @@ void register_the_window_calls() {
                                 answer.reading.text = answer.refusal;
                                 return answer;
                             }
-                            const std::string landed = window->trigger(name);
+                            std::string problem;
+                            const std::string landed = window->trigger(name, &problem);
+                            if (!problem.empty()) {
+                                answer.refuse(problem);
+                                answer.reading.text = answer.refusal;
+                                return answer;
+                            }
                             answer.reading.text = std::string("{\"action\":") + a_quoted(name) +
                                                   ",\"command\":" + a_quoted(window->the_last_answer_command()) +
                                                   ",\"landed\":" + a_quoted(landed) + "}";
@@ -514,12 +504,7 @@ void register_the_window_calls() {
                             if (window == nullptr)
                                 return answer;
                             answer.reading.shape = operators::AnswerShape::Text;
-                            std::string rows;
-                            for (const MainWindow::KeyRow &row : window->the_key_table()) {
-                                rows += (rows.empty() ? "" : ",") + std::string("{\"combination\":") +
-                                        a_quoted(row.combination) + ",\"action\":" + a_quoted(row.action) + "}";
-                            }
-                            answer.reading.text = "[" + rows + "]";
+                            answer.reading.text = the_keymap_text();
                             return answer;
                         }));
 
@@ -582,52 +567,35 @@ void register_the_window_calls() {
 
     add_operator(a_call(
         "ask_path",
-        "ask the person for one path through the file dialog this build puts on the display, and answer the path they picked",
+        "ask the person for one path through the file dialog this build puts on the display, and answer the path they"
+        " picked",
         {
-            {"kind", true, "which kind of file dialog to ask for (this build declares the kinds listed here)",
-             "open-model,open-motion,open-project,save-project,export-baked-vmd", operators::ParamType::Text},
+            {"kind", true,
+             "which kind of file dialog to ask for (this build declares the kinds listed here; the table of them also"
+             " holds the filter each one starts on)",
+             the_file_dialog_names(","), operators::ParamType::Text},
         },
-        [kNoDialog](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("ask_path", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
             const std::string kind = operators::param_text(params, "kind");
-            static const std::pair<const char *, const char *> kTheKinds[] = {
-                {"open-model", "*.pmx"},    {"open-motion", "*.vmd"},      {"open-project", "*.mmdm"},
-                {"save-project", "*.mmdm"}, {"export-baked-vmd", "*.vmd"},
-            };
-            const char *filter = nullptr;
-            for (const auto &one : kTheKinds) {
-                if (kind == one.first)
-                    filter = one.second;
-            }
-            if (filter == nullptr) {
-                std::string kinds;
-                for (const auto &one : kTheKinds)
-                    kinds += (kinds.empty() ? "" : ", ") + std::string(one.first);
-                answer.refuse("ask_path: refusing: '" + kind +
-                              "' is not a kind of file dialog this"
-                              " build declares (" +
-                              kinds + "); nothing was done");
+            if (the_file_dialog_kind(kind) == nullptr) {
+                answer.refuse("ask_path: refusing: '" + kind + "' is not a kind of file dialog this build declares (" +
+                              the_file_dialog_names(", ") + "); nothing was done");
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            if (QGuiApplication::platformName() == QString::fromUtf8("offscreen")) {
-                answer.refuse(std::string("ask_path: refusing: ") + kNoDialog);
+            std::string why;
+            const std::string path = window->the_path_asked_for(kind, &why);
+            if (path.empty()) {
+                answer.refuse("ask_path: refusing: " + why);
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            const bool saving = kind == "save-project" || kind == "export-baked-vmd";
-            window->note_a_dialog_opened(true);
-            const QString chosen = saving ? QFileDialog::getSaveFileName(window, QString::fromStdString(kind),
-                                                                         QString(), QString::fromUtf8(filter))
-                                          : QFileDialog::getOpenFileName(window, QString::fromStdString(kind),
-                                                                         QString(), QString::fromUtf8(filter));
-            window->note_a_dialog_opened(false);
-            answer.reading.text =
-                std::string("{\"kind\":") + a_quoted(kind) + ",\"path\":" + a_quoted(chosen.toStdString()) + "}";
+            answer.reading.text = std::string("{\"kind\":") + a_quoted(kind) + ",\"path\":" + a_quoted(path) + "}";
             return answer;
         }));
 
