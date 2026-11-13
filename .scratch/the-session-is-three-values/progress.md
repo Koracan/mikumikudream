@@ -16,16 +16,18 @@
 
 十八台探针，`instrument done steps=442 failures=0`。主文件 139 行（票 17 拆完：每族一份文件，主文件只剩注册与总账）。
 
-## 现在（2026-11-13 之夜）
+## 现在（2026-11-13 收尾）
 
-**产品已经切到新三层。** main `da8dab65`：旧 `src/gui`/`src/cli` 已删，`mmdm.exe` 来自 `src/cli`、
-`mmdm_gui.exe` 来自 `src/gui`（两棵新树），`--api-json` 72 / 111、同一个 schema `mmdm.api.next/2`、
-器械 `steps=483 failures=0`、fast 134、full 196、`mise run pack` 绿（77 项 / 29,470,563 字节）。
+**这一轮完成了。** 会话是三份值（`EditData` / `View` / `EditStack`）加一个落地点；产品跑在新三层上；
+**旧三层已从仓库里删掉**（151 个文件、29,331 行，7 行新增全是注释改写）。
 
-## 接下来
-
-| 票 | 内容 |
+| 读数 | 值 |
 | --- | --- |
-| 10c3 | 界面层能力补齐（文件对话框、键位表、右键菜单、可点性、贴图/控件 JSON）（在飞） |
-| 11a | 最后 20 个旧头搬出新层（新层对旧层零 include） |
-| 11b | 纯删除 `src/session`、`src/operators`、`src/render` 与 `AppSessionHost`/`HostSessionLender`/`AppSession`/`app_picture`/`FileDialogAnswers` |
+| 产品表 | `--api-json` 72 条 / 界面 111 条，与切换前逐字节相同 |
+| schema | `mmdm.api.next/2`，两枚前端同一份 |
+| 器械 | 481–483 步，`failures=0` |
+| 三档 | fast 134 · self-test 383 · full 196 |
+| 包 | `mise run pack` 绿（77 项 / 29,467,222 字节） |
+| 字节一致 | 同一枚 exe、同一输入跑两次，project / vmd / stdout 逐字节相同 |
+
+交付报告：`stage-ii-report.md`。剩下的三笔“只报不改”的观察在 `11f-report.md` 第四、五节。
