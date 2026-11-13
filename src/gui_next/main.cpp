@@ -1,5 +1,6 @@
 #include "gui_next/api_json.h"
 #include "gui_next/operator_table.h"
+#include "gui_next/probes.h"
 
 #include <cstdio>
 #include <cstring>
@@ -76,6 +77,11 @@ int main(int argc, char **argv) {
         if (!one_flag)
             return a_flag_that_takes_nothing_else(first, args[1]);
         return print_the_api_json();
+    }
+    if (first == "--self-test") {
+        if (!one_flag)
+            return a_flag_that_takes_nothing_else(first, args[1]);
+        return mmdm::gui::the_self_test(argc, argv);
     }
     return no_such_name(first);
 }

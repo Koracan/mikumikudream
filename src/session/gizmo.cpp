@@ -170,7 +170,7 @@ std::string gizmo_handle_list() {
     return "translate_x|translate_y|translate_z|translate_yz|translate_zx|translate_xy|"
            "rotate_x|rotate_y|rotate_z|rotate_view";
 }
-std::string select_mode_list() { return "replace|add|remove"; }
+std::string select_mode_list() { return "replace,add,remove"; }
 
 Vec3 gizmo_handle_axis(GizmoHandle handle, const Quat &basis) {
     return normalize(quat_rotate(basis, canonical_direction(handle)));

@@ -1,0 +1,45 @@
+#pragma once
+
+#include <QtCore/QString>
+
+#include <string>
+#include <vector>
+
+namespace mmdm {
+namespace gui {
+
+//   The two languages this build has. Which one a run is in is decided once, at the first question asked of this
+//   module: the language named in the environment, or the system locale's language when nothing was named.
+enum class Language { English, Chinese };
+
+Language the_language();
+const char *language_code(Language language);
+void choose_the_language(Language language);
+bool a_language_is_named(const std::string &code, Language *out);
+std::vector<std::string> supported_languages();
+
+//   One line of the catalog. A key the catalog does not carry comes back as the key itself, so a missing translation is
+//   visible in the window instead of silently empty.
+QString tr(const char *key);
+QString tr(const std::string &key);
+
+//   A menu entry's label and status text, from the stable name of the entry (mmdm_action_new_project -> action.new_project).
+QString an_action_label(const std::string &name);
+QString an_action_tip(const std::string &name);
+QString a_menu_title(const std::string &object_name);
+
+//   What the catalog read: which file it tried, whether it opened, how many lines it kept and how many it could not use.
+//   The window's own i18n line and the language cell in the status bar both read this one record.
+struct CatalogRecord {
+    std::string candidate;
+    bool loaded = false;
+    std::size_t entries = 0;
+    std::size_t skipped = 0;
+    std::string problem;
+};
+
+const CatalogRecord &the_catalog();
+std::string catalog_notice();
+
+}
+}

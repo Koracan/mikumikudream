@@ -614,7 +614,8 @@ void register_the_edit_writes_family() {
                     " writing exactly the four numbers it already carries is refused whole";
     curve.params = {a_param("bone", true, "the bone whose key is rewritten", ParamType::Text),
                     a_param("frame", true, "the frame of the key whose curve is rewritten", ParamType::Integer),
-                    a_param("channel", true, "which of the key's four curves is written", ParamType::Text),
+                    OperatorParam{"channel", true, "which of the key's four curves is written", kBoneCurveChannelNames,
+                                  ParamType::Text},
                     a_param("curve", true, "the four whole numbers x1,y1,x2,y2 of that channel's curve, each in 0..255",
                             ParamType::Numbers),
                     a_param("model", false,
@@ -671,8 +672,8 @@ void register_the_edit_writes_family() {
                 ParamType::Number),
         a_param("fov", true, "the field of view in degrees, rounded to the whole degrees a VMD key holds",
                 ParamType::Number),
-        a_param("perspective", false, "on for the perspective camera and off for the orthographic one",
-                ParamType::Switch),
+        OperatorParam{"perspective", false, "on for the perspective camera and off for the orthographic one", "on,off",
+                      ParamType::Switch},
         a_param("model", false, "not accepted by the window: the camera track belongs to the scene", ParamType::Text),
         a_param("motion", false, "not accepted by the window: the camera track belongs to the scene", ParamType::Text),
         a_param("output", false, "not accepted by the window: it leaves saving to the host", ParamType::Text)};
