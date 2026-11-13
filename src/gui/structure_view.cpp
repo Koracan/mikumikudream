@@ -56,14 +56,8 @@ void StructureView::set_the_row_menu(
     run_item_ = std::move(run);
     if (tree_ != nullptr) {
         tree_->setContextMenuPolicy(Qt::CustomContextMenu);
-        QObject::connect(tree_, &QTreeWidget::customContextMenuRequested, tree_, [this](const QPoint &at) {
-            QTreeWidgetItem *item = tree_->itemAt(at);
-            if (item == nullptr)
-                return;
-            const std::string identity = item->data(0, Qt::UserRole).toString().toStdString();
-            if (!identity.empty())
-                open_the_menu(identity, -1);
-        });
+        QObject::connect(tree_, &QTreeWidget::customContextMenuRequested, tree_,
+                         [this](const QPoint &at) { show_the_menu_at(at); });
     }
 }
 
@@ -174,6 +168,50 @@ void StructureView::build_the_menu() {
     menu_->setObjectName(QString::fromUtf8("mmdm_structure_row_menu"));
 }
 
+std::vector<QAction *> StructureView::put_the_items(const std::vector<RowMenuItem> &items) {
+    std::vector<QAction *> actions;
+    if (menu_ == nullptr)
+        return actions;
+    menu_->clear();
+    for (const RowMenuItem &one : items) {
+        QAction *action = menu_->addAction(QString::fromStdString(one.label));
+        action->setObjectName(QString::fromStdString(one.name));
+        action->setEnabled(one.enabled);
+        action->setCheckable(one.checkable);
+        action->setChecked(one.checked);
+        actions.push_back(action);
+    }
+    return actions;
+}
+
+void StructureView::show_the_menu_at(const QPoint &at) {
+    if (tree_ == nullptr || !items_of_)
+        return;
+    QTreeWidgetItem *row = tree_->itemAt(at);
+    if (row == nullptr)
+        return;
+    const std::string identity = row->data(0, Qt::UserRole).toString().toStdString();
+    if (identity.empty())
+        return;
+    current_ = identity;
+    tree_->setCurrentItem(row);
+    const std::vector<RowMenuItem> items = items_of_(identity);
+    if (items.empty())
+        return;
+    build_the_menu();
+    const std::vector<QAction *> actions = put_the_items(items);
+    for (std::size_t index = 0; index < actions.size(); ++index) {
+        //   One item acts on the row the menu was opened for, never on whatever the view holds by the time it is
+        //   pressed: the identity travels with the item.
+        const std::string name = items[index].name;
+        QObject::connect(actions[index], &QAction::triggered, tree_, [this, name, identity] {
+            if (run_item_)
+                run_item_(name, identity);
+        });
+    }
+    menu_->popup(tree_->viewport()->mapToGlobal(at));
+}
+
 RowMenu StructureView::open_the_menu(const std::string &identity, int item) {
     RowMenu out;
     out.identity = identity;
@@ -187,16 +225,7 @@ RowMenu StructureView::open_the_menu(const std::string &identity, int item) {
     tree_->setCurrentItem(row);
     out.items = items_of_(identity);
     build_the_menu();
-    if (menu_ == nullptr)
-        return out;
-    menu_->clear();
-    for (const RowMenuItem &one : out.items) {
-        QAction *action = menu_->addAction(QString::fromStdString(one.label));
-        action->setObjectName(QString::fromStdString(one.name));
-        action->setEnabled(one.enabled);
-        action->setCheckable(one.checkable);
-        action->setChecked(one.checked);
-    }
+    (void)put_the_items(out.items);
     out.opened = !out.items.empty();
     if (item < 0 || !out.opened)
         return out;

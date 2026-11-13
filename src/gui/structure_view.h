@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+class QAction;
 class QMenu;
 
 namespace mmdm {
@@ -69,10 +70,18 @@ class StructureView {
     std::string selection_text() const;
     const std::string &the_current_row() const { return current_; }
 
+    //   One row's menu, answered as a reading: what it holds, which item was chosen and where that item landed. The
+    //   right button and a call both come through here, so a menu item is the same door a click on the menu row is.
     RowMenu open_the_menu(const std::string &identity, int item);
 
   private:
     void build_the_menu();
+    //   The menu's items, put in place and answered back in order: the reading asks what they hold, the right button
+    //   connects each one to the row it was opened for.
+    std::vector<QAction *> put_the_items(const std::vector<RowMenuItem> &items);
+    //   The button press under a row's menu: that row becomes the current one, and a row with nothing to offer opens
+    //   no menu at all (there is nothing to choose, and an empty menu is not the same answer as no menu).
+    void show_the_menu_at(const QPoint &at);
     QTreeWidgetItem *find_the_item(const std::string &identity) const;
 
     QTreeWidget *tree_ = nullptr;
