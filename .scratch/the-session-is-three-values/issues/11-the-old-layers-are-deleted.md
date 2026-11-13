@@ -35,3 +35,9 @@
 - [ ] **前置**：`10f`（答案的拼法搬到低一层）必须先落地——新算子层有 13 个文件在 include `session/the_answer.h` 只为取 `number_text`/`vec3_text`/`quote`，删旧层之前那条边必须消失。
 - [ ] `mmdm_control` 目标**已不存在**（10c1 把端口搬进 `host_next`，`src/control` 整个消失）——这一条从“删”改成“确认删掉了”。
 - [ ] `src/session/gizmo.cpp` 里那一对 `float_text` / `vec3_text` 随本层消失；`git grep 'vec3_text' -- src/session` 为空。
+## 拆成两票（2026-11-13）
+
+- **11a**：新层最后一次从旧层拿东西（20 个头、33 个 include 点），做完之后新层对旧层零 include。
+- **11b**（本票）：**纯删除**——`src/session`、`src/operators`、`src/render` 与它们的 CMake 目标；以及这些已经无人用的名字：`host_next::AppSessionHost`、`HostSessionLender`、`session::AppSession`、`app_picture`、`FileDialogAnswers`、`session/gizmo.cpp` 里那对 `float_text`/`vec3_text`。
+
+判据加一条：`git grep -n 'AppSession\|FileDialogAnswers' -- src` 为空（除了历史报告里的字）。
