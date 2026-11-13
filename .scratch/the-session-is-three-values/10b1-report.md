@@ -183,7 +183,7 @@
 59	- 同一份值、同一帧、同一对像素，旧那一棵树上一趟走 5 帧与走 10 帧给出的 `pose:` 不同（它数的是走过的路），而字节一个字不差；
 60	- 0 份模型那一问两边都是 `pose:0`——没有求值就没有计数，可见它是机器的账。
 61	
-62	我没有为了让这一格对齐去改身份的形状：改它就是改产品输出的一段（`[VIEWPORT]`、`state` 的 `upload_identity`、`appearance` 三处都印它），而它该不该改成"这一批自己的内容"（例如骨矩阵流那一枚摘要的前几位）是一条裁决，不该在自己验证不了"两棵树"的票里顺手定。**建议**：等 10b4 把 `beat_viewport` 接到新层上之后，身份那一格改成批次内容（那一次反正要动它，因为身份届时由值算、不再由会话的计数器算）。这一票把事实与两侧读数留在这里。
+62	这一票没有为了让这一格对齐去改身份的形状：改它就是改产品输出的一段（`[VIEWPORT]`、`state` 的 `upload_identity`、`appearance` 三处都印它），不该在自己验证不了"两棵树"的票里顺手定，所以把事实与两侧读数留在这里。收尾时这一格还是拿掉了：10b1 合并之后的那一笔 `d516821f` 把 `sequence` 与尾部的 `poses:` 一起从名字里删掉，理由、两个读者的改动与三条路的读数在第九节。
 63	
 64	### 6.2 借用不是"一处"
 65	
@@ -206,6 +206,113 @@
 82	
 83	## 八、下一票从这里接
 84	
-85	- **10b4**：`beat_viewport` 接到 `assemble_viewport_scene` 上时，那一条实现读的是三份值 + 存储那一格，`AppSession::assemble_the_view` 那一处借用同时消失；批身份的 `pose:` 那一格该不该换成批次内容，那一次一并定（6.1）。
+85	- **10b4**：`beat_viewport` 接到 `assemble_viewport_scene` 上时，那一条实现读的是三份值 + 存储那一格，`AppSession::assemble_the_view` 那一处借用同时消失。批身份的 `pose:` 那一格不在这一条里了：它在 10b1 收尾时已经拿掉（第九节）。
 86	- **11**：`mmdm_session → mmdm_operators_next` 这一条边与旧层那四处落点随旧层一起消失；`GizmoSession` 的 `assemble_upload_scene` / `upload_evidence` 那条没有写者的路也在那时一起走（这一票只拿走了它那份常驻装配）。
+
+## 九、批身份那一处：从机器的计数器换成这一批自己的名字
+
+`d516821f` 是 10b1 合并之后的那一笔：它改了批身份，却没有留下理由与读数。这一节补上，并把判据放进器械。
+
+### 9.1 原来那一格是什么
+
+`ViewportBatchIdentity` 原来有一格 `sequence`，`identity_of` 用 `the_pose_sequence_of(poses)` 填它：把这一帧每个模型的
+`ModelEvaluation::pose_serial` 加起来。它是求值器的账——这台机器交出过几份"动过的姿态"，每动一次加一
+（`skeleton_evaluator.cpp` 里 `out->pose_serial += 1`）。同一件事的逐实例说法是尾部那一格 `poses:1=22`
+（`模型号=姿态号`，由 `InstancePoseIdentity::text()` 拼出来）。
+
+### 9.2 为什么那一格是「机器历史」，不是「这一批是什么」
+
+名字只有一个读者：`MainWindow::the_window_already_holds`，它答的是"现在窗口里这一批就是刚装出来的那一批吗"。
+计数器答不了这个问题，它答"这台机器到过哪儿"：
+
+- 同一份值、同一帧、同一对像素，两台机器给出两个名字：4.1 的 `pose:1` 对 `pose:22`（帧 10）/ `pose:32`（帧 15），
+  而两边的 `conclusion_batch_sha256` 都是同一个 `eca1139f…`；
+- 同一台机器换一条路就给出第三个名字：9.5 的三条路里，同一批字节叫 `pose:67` / `pose:97` / `pose:129`；
+- 它还会漏进"字节动没动"的判断：4.1 那张表里 `instance_stream_whys` 两边不同
+  （`pose_held_and_version_held` 对 `version_held`），就是这一格把"姿态没动"那条便宜路关掉了。
+
+0 份模型那一问两边都是 `pose:0`（没有求值就没有计数），说的也是同一件事：那是机器的账，不是这一批的事实。
+
+### 9.3 改成什么
+
+```
+frame:15/start:0/preview:export/edit:8186bc30647cd7f5dbb897e2cdabaf68c33824af0c05a993d6fb950914720eb8/instances:1/vertices:24/indices:72
+```
+
+六格：帧、起始帧、预览、编辑版本（值自己的身份）与三个计数（实例、顶点、索引）。没有计数器，也没有摘要：名字答
+"是不是刚装出来的这一批"，"这些字节是什么"是这一批自己的几格（`bone_matrix_sha256`、每份实例的 `beat.version`、
+`camera_matrix_sha256`），读数里各自有格，不往名字里挤。
+
+删掉的三处：`ViewportBatchIdentity::sequence`、`ViewportBatchIdentity::instance_poses`、`InstancePoseIdentity::text()`，
+以及拼那个数的 `the_pose_sequence_of`。逐实例的姿态号没有消失：它是机器的私钥，答"这些字节动过没有"，装配仍靠它
+走便宜那一半（`the_pose_is_the_ones_the_batch_holds`），它只是不再进名字。
+
+名字里没有"姿态动过"这一格之后，这件事由姿态自己的摘要答：`the_window_already_holds`（`src/gui/shell.cpp`）
+除了帧、身份、相机摘要与叠加层，现在也比 `bone_matrix_sha256`——姿态可以在帧、视图与编辑数据都不动的时候动
+（实时预览带着它自己的世界史）。
+
+### 9.4 tools/ 那两个读者
+
+| 文件 | 跟着改了什么 |
+| --- | --- |
+| `tools/window_batch.py` | `IDENTITY_RE` 从九格收成六格：删掉 `/pose:` 那一格与尾部那一格 `/poses:`（空批写 `-`，否则 `号=号` 逗号相连）；那段 `#:` 注释改成"六格…一个摘要也没有"。模块 docstring 里"身份里有两个只增的序号（姿态序号 / 编辑版本号）"那一句同时改成同一条判据的说法：身份答"是不是刚装出来的那一批"，"这几个字节变没变"只读内容摘要 |
+| `tools/check_portable_window.py` | 它的 `BATCH_IDENTITY_RE` 就是 `window_batch.IDENTITY_RE`，形状自动跟着走；判词那一句 note 的括号里删掉 `pose` 与 `per-instance pose numbers`。判词的原则一字未动——"这一格答'是不是刚交出去的那一批'，从不答'这些字节是什么'"——所以姿态是离开名字，不是换个位置进名字 |
+
+### 9.5 判据：三条路，一份名字，一份字节
+
+判据落在 `tests/probes/probe_the_batch.cpp`（一族一份文件，不往主文件里加），器械里是 `probe=batch`。同一份值
+（`assets/fixtures/chain-hang.pmx`，0..30 帧）、同一份视图（`preview:export`）、同一帧（15）、同一对像素（64x64）：
+
+- A：直接 `set_frame(15)`；
+- B：先 `set_frame(1..14)` 再回到 15；
+- C：先 `reset_physics` 让世界重建（在实时预览里做，`world_builds=2->3`），再回到 15。
+
+三条路各装一次、各读一次名字与那批字节的摘要（原文）：
+
+```
+step=6 batch road=direct frame=15 identity=frame:15/start:0/preview:export/edit:8186bc30647cd7f5dbb897e2cdabaf68c33824af0c05a993d6fb950914720eb8/instances:1/vertices:24/indices:72 upload_batch_sha256=eca1139faeeb2bb73bec33f33b972fbe21ab64bd71b3d1c9be2ad5bbdbe6cc8e ok=yes
+step=7 batch when=walked-back frames=1..14 cursor=15 ok=yes
+step=8 batch road=after-walking-back frame=15 identity=frame:15/start:0/preview:export/edit:8186bc30647cd7f5dbb897e2cdabaf68c33824af0c05a993d6fb950914720eb8/instances:1/vertices:24/indices:72 upload_batch_sha256=eca1139faeeb2bb73bec33f33b972fbe21ab64bd71b3d1c9be2ad5bbdbe6cc8e ok=yes
+step=14 batch when=the-world-was-built-again world_builds=2->3 preview=export
+step=15 batch road=after-the-world-was-rebuilt frame=15 identity=frame:15/start:0/preview:export/edit:8186bc30647cd7f5dbb897e2cdabaf68c33824af0c05a993d6fb950914720eb8/instances:1/vertices:24/indices:72 upload_batch_sha256=eca1139faeeb2bb73bec33f33b972fbe21ab64bd71b3d1c9be2ad5bbdbe6cc8e ok=yes
+step=16 batch when=the-three-roads-compared same_identity=yes same_upload_batch_sha256=yes
+probe=batch done steps=16 failures=0
+instrument done steps=481 failures=0
+```
+
+红证：把那一格改回机器的计数器（`identity_of(...)` 后面追 `/pose:` 加各模型 `pose_serial` 之和），同一条判据（原文）：
+
+```
+step=6 batch road=direct frame=15 identity=frame:15/start:0/preview:export/edit:8186bc30647cd7f5dbb897e2cdabaf68c33824af0c05a993d6fb950914720eb8/instances:1/vertices:24/indices:72/pose:67 upload_batch_sha256=eca1139faeeb2bb73bec33f33b972fbe21ab64bd71b3d1c9be2ad5bbdbe6cc8e ok=yes
+step=8 batch road=after-walking-back frame=15 identity=frame:15/start:0/preview:export/edit:8186bc30647cd7f5dbb897e2cdabaf68c33824af0c05a993d6fb950914720eb8/instances:1/vertices:24/indices:72/pose:97 upload_batch_sha256=eca1139faeeb2bb73bec33f33b972fbe21ab64bd71b3d1c9be2ad5bbdbe6cc8e ok=yes
+step=15 batch road=after-the-world-was-rebuilt frame=15 identity=frame:15/start:0/preview:export/edit:8186bc30647cd7f5dbb897e2cdabaf68c33824af0c05a993d6fb950914720eb8/instances:1/vertices:24/indices:72/pose:129 upload_batch_sha256=eca1139faeeb2bb73bec33f33b972fbe21ab64bd71b3d1c9be2ad5bbdbe6cc8e ok=yes
+step=16 batch when=the-three-roads-compared same_identity=no same_upload_batch_sha256=yes
+[FAIL] one value, one view, one frame and one pixel pair name the batch the same three times: the name says where the batch stands, never how many poses the machine handed out on the way there
+probe=batch done steps=16 failures=1
+instrument done steps=481 failures=1
+```
+
+改回之后（原文）：
+
+```
+step=16 batch when=the-three-roads-compared same_identity=yes same_upload_batch_sha256=yes
+[ ok ] the same three roads hand over the same bytes: which bytes these are is a question the batch's own cells answer, not the road that reached them
+probe=batch done steps=16 failures=0
+instrument done steps=481 failures=0
+```
+
+三条路读到的 `upload_batch_sha256` 都是 `eca1139f…`——它就是 `appearance` 的 `batch_sha256`，也是 `state` 的
+`upload_batch_sha256` 那一格印的数（同一个函数 `viewport_scene_digest`，同一批字节）。
+
+### 9.6 收尾复跑
+
+| # | 命令 | 读数 |
+| --- | --- | --- |
+| 1 | `mise run build` | exit 0；这一次真正编的只有改过的 TU（其余都是缓存命中），0 条 warning |
+| 1 | `mise run lint` | exit 0（`scripts/lint/source_hygiene.py --all` 零命中）；改过的 C++ 文件 `clang-format --dry-run --Werror` 零处 |
+| 2 | `./build/shadow_tree_runs.exe` | `instrument done steps=481 failures=0`（加这一族之前 465；多出来的 16 步全在 `batch` 这一族） |
+| 3 | `./build/mmdm.exe --api-json` / `./build/mmdm_gui.exe --api-json` | 72 / 111 条，与基线相同 |
+| 4 | `mise run test --tier fast --no-build -j 4` | `cases=134 passed=134 failed=0 errored=0 skipped=0`，exit 0，`dirty=no`、`stale=no`；结果文件 `build/test-results/20261113T052426Z-fast-j4.txt` |
+| 5 | `mise run test --tier full --no-build -j 4`（先 `mise run portable-build`，exit 0） | `cases=196 passed=196 failed=0 errored=0 skipped=0`，exit 0，`dirty=no`、`stale=no`；结果文件 `build/test-results/20261113T052823Z-full-j4.txt` |
+
 (End of file - total 86 lines)
