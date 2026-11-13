@@ -2,7 +2,7 @@
 
 **What to build:** 纯删除：`src/session/`、`src/operators/`、`src/render/`，连同 `mmdm_session`、`mmdm_operators`、`mmdm_render` 三个目标与 `CMakeLists.txt` 里指向它们的行。
 
-**Blocked by:** 11b、11d（`src/gpu_render` 仍 include 旧层两个头，见 11d）
+**Blocked by:** 11b、11d、**11e**（`src/eval/motion_edit.h` 仍 include `core/__TO_REMOVE_operator_call.h` 与 `operators/operator_call.h`——那是三个旧目录之外唯一还在 include 旧层的地方）
 
 **Status:** ready-for-agent
 
