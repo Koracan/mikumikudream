@@ -25,7 +25,7 @@ def door_calls(model, motion=None):
     """The same order written as the argument list of one mmdm.invoke_operator call per line.
 
     That argument list is the shape the window probe's scripts take (operator name, then its parameters
-    by name), so a criterion reads the same order here as it writes into a --script file.
+    by name), so a criterion reads the same order here as it writes into a script file.
     """
     return [", ".join(["%r" % name] + ["%s=%r" % (key, value) for key, value in sorted(params.items())])
             for name, params in door(model, motion)]

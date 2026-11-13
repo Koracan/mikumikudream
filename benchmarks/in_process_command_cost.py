@@ -99,10 +99,17 @@ FLOOR_SCRIPT = "import mmdm\npass"
 #: 名字填进去，模板本身不用 % 格式化（脚本里自己也用 %，两层 % 叠在一起最容易打错一行）。
 IN_PROCESS_TEMPLATE = """import os
 import platform
+import sys
 import time
 
 print("PREMISE", platform.platform(), os.cpu_count(), "cpu(s)")
 import mmdm
+
+#   这一段是这一跑自己的会话：入口只收一份脚本，模型与动作由脚本自己装进去（那两条调用的开销不量）。
+mmdm.invoke_operator('set_profile', name='@PROFILE@')
+mmdm.invoke_operator('add_model', path=sys.argv[1])
+mmdm.invoke_operator('select_row', row='model:0')
+mmdm.invoke_operator('open_motion', path=sys.argv[2])
 
 
 def measured(label, function, *args):
@@ -119,7 +126,8 @@ for _repeat in range(@REPEATS@):
 """
 IN_PROCESS_SCRIPT = (IN_PROCESS_TEMPLATE.replace("@REPEATS@", str(REPEATS))
                      .replace("@BONE@", str(ORDINARY_BONE))
-                     .replace("@FRAME@", str(ORDINARY_FRAME)))
+                     .replace("@FRAME@", str(ORDINARY_FRAME))
+                     .replace("@PROFILE@", IN_PROCESS_PROFILE))
 
 TIME_MARK = "TIME "
 PREMISE_MARK = "PREMISE "
@@ -244,8 +252,7 @@ def in_process_reading(model, motion, scratch):
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     env["QT_QPA_PLATFORM"] = "offscreen"
-    argv = [environment.exe, "python", "--model", model, "--motion", motion,
-            "--profile", IN_PROCESS_PROFILE, "--script", script]
+    argv = [environment.exe, "python", script, "--", model, motion]
     proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
                           errors="replace", env=env, cwd=ROOT)
     report = {"returncode": proc.returncode, "text": proc.stdout + proc.stderr,

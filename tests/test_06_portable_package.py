@@ -230,7 +230,7 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
                          "for line in answer['log']:\n"
                          "    print(line)\n" % shot)
         env = support.purified_env({"QT_QPA_PLATFORM": "windows"})
-        proc = support.run_in(self, [self.gui(), "python", "--script", script], self.clean, env=env)
+        proc = support.run_in(self, [self.gui(), "python", script], self.clean, env=env)
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
         self.assertTrue(os.path.isfile(shot), "no picture was produced:\n%s" % blob)

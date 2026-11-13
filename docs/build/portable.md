@@ -169,7 +169,7 @@ sha256），打包时调用它。`platforms/qoffscreen.dll` 必须在白名单�
 
 - CLI：`--version` / `--python-info`（必须说 `python home source: portable`）/ `--data-dir`（数据根 = 解压位置）；
 - GUI：`--smoke-test`（整棵控件树）+ `--screenshot 640x480`（真的出图：PNG 的 IHDR 宽高等于请求的尺寸、颜色数 > 8、报告里 `nonblank=true`）；
-- 窗口路径：解压出来的 `MikuMikuDream.exe` 跑 `python --script <一份脚本>`。入口名就是它，旧的
+- 窗口路径：解压出来的 `MikuMikuDream.exe` 跑 `python <一份脚本>`（与命令行同一句法，脚本自己的参数在 `--` 之后）。入口名就是它，旧的
   `--window-probe` 形态那个二进制已经点名拒绝了。它真的 `QAction::trigger()` 那几个菜单项：导入 PMX → 导入 VMD → 擦洗 →
   存工程 → 读工程 → 新建。判三条：① 会话里有模型有动作且活末帧 == 动作末帧；② 擦洗之后要上传的那批字节
   的内容摘要变（探针自己点名算出来的那 64 位）；③ 工程文件 存 → 读之后同一帧那批字节的内容摘要逐字相同
@@ -247,7 +247,7 @@ README 那一族 key 与动作清单 / 端口那份契约的双向对死在 `tes
 
 ## 包内 README 的"怎么用"那一节是**生成**的
 
-它不是人写的：打包时跑一次包里那个 `MikuMikuDream.exe python --script <一份脚本>`，把 `app_actions()` 报出来的那一串
+它不是人写的：打包时跑一次包里那个 `MikuMikuDream.exe python <一份脚本>`，把 `app_actions()` 报出来的那一串
 （稳定名 + 显示文本）读回来。每一项的一句人话从界面文案目录 `i18n/catalog.tsv` 的
 `readme.walkthrough.note.<稳定名去掉 mmdm_action_ 后缀>` 取（键是稳定名，不是中文），再拼成那一节。
 

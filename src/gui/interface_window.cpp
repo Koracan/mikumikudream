@@ -144,6 +144,7 @@ std::string the_help_about_text() {
 
 std::string the_help_usage_text() {
     std::string text = "mmdm_gui (MikuMikuDream) - the interface layer\n\n";
+    text += "  python <script.py> [-- args...]  one Python file on this window's session\n";
     text += "  --api-json     the operator table, the exit codes and the schema string, as JSON\n";
     text += "  --self-test    one plain window, measured\n";
     text += "  --smoke-test   the whole window tree, every key widget checked by name\n";
@@ -465,16 +466,7 @@ void register_the_window_calls() {
                             if (window == nullptr)
                                 return answer;
                             answer.reading.shape = operators::AnswerShape::Text;
-                            const std::string code = operators::param_text(params, "code");
-                            const std::string said =
-                                "this front end carries no Python host: the embedded interpreter is the command-line"
-                                " ticket's port, and a second binding here would be a second host; nothing was run";
-                            if (ConsolePanel *panel = window->console(); panel != nullptr) {
-                                panel->append(QString::fromUtf8((">>> " + code).c_str()));
-                                panel->append(QString::fromStdString("[REFUSED] " + said));
-                            }
-                            answer.refuse("console: refusing: " + said);
-                            answer.reading.text = answer.refusal;
+                            answer.reading.text = window->run_the_console_line(operators::param_text(params, "code"));
                             return answer;
                         }));
 

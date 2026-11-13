@@ -3,10 +3,13 @@
 #include "gui/language.h"
 #include "gui/reading_text.h"
 
+#include "core/app_paths.h"
 #include "core/log_line.h"
 #include "core/project_value.h"
 #include "gpu_render/gpu_frame.h"
+#include "host_next/python_script.h"
 #include "host_next/session_host.h"
+#include "runtime/data_dirs.h"
 #include "operators_next/picture.h"
 #include "operators_next/registry.h"
 #include "session_next/view_write.h"
@@ -412,11 +415,89 @@ operators::CallStatus MainWindow::call(const std::string &name, const operators:
     return status;
 }
 
+namespace {
+
+//   One report's own text in the order a reader wants it: what it refused with, or what it printed and the traceback
+//   an uncaught exception left behind. An empty answer says so instead of looking like a silent success.
+std::string the_text_of_a_report(const ScriptReport &report) {
+    if (report.refused)
+        return report.refusal.empty() ? std::string("the request was refused") : report.refusal;
+    std::string out = report.text;
+    if (!report.traceback.empty()) {
+        if (!out.empty() && out[out.size() - 1] != '\n')
+            out += "\n";
+        out += report.traceback;
+    }
+    return out.empty() ? std::string("(no output)") : out;
+}
+
+}
+
+ScriptInterpreter &MainWindow::interpreter() {
+    if (interpreter_ == nullptr)
+        interpreter_ = std::make_unique<ScriptInterpreter>();
+    return *interpreter_;
+}
+
+std::string MainWindow::run_the_console_line(const std::string &code) {
+    std::string said;
+    {
+        const operators::OperatorDoor::ScriptScope the_scope = host_.open_a_script_scope();
+        said = the_text_of_a_report(interpreter().run(code));
+    }
+    catch_up();
+    if (ConsolePanel *panel = console(); panel != nullptr) {
+        panel->append(QString::fromUtf8((">>> " + code).c_str()));
+        panel->append(QString::fromStdString(said));
+    }
+    return said;
+}
+
+ScriptReport MainWindow::run_a_script_under_the_data_root(const std::string &relative_path) {
+    ScriptReport report;
+    const DataDirs dirs = resolve_data_dirs();
+    const bool under_the_root = !relative_path.empty() && relative_path[0] != '/' && relative_path[0] != '\\' &&
+                                relative_path.find("..") == std::string::npos;
+    if (dirs.root.empty() || !under_the_root) {
+        report.refused = true;
+        report.exit_code = operators::kRefused;
+        report.refusal = "a menu row of this window names its script as a path under this run's data root, and '" +
+                         relative_path + "' is not one (the data root is " +
+                         (dirs.root.empty() ? std::string("(none)") : dirs.root) + "); nothing was done";
+        report.text = report.refusal;
+        return report;
+    }
+    const std::string path = dirs.root + "/" + relative_path;
+    if (!file_exists(path)) {
+        report.refused = true;
+        report.exit_code = operators::kRefused;
+        report.refusal = "no script is at " + path +
+                         " (the menu row names it relative to this run's data root, which is " + dirs.root +
+                         "); nothing was done";
+        report.text = report.refusal;
+        return report;
+    }
+    {
+        const operators::OperatorDoor::ScriptScope the_scope = host_.open_a_script_scope();
+        report = interpreter().run_file(path);
+    }
+    catch_up();
+    return report;
+}
+
 std::string MainWindow::trigger(const std::string &row_name) {
     const MenuAction *row = find_a_menu_action(row_name);
     if (row == nullptr) {
         say("the menu row '" + row_name + "' is not in this window's table");
         return std::string();
+    }
+    if (row->landing == Landing::Script) {
+        const ScriptReport report = run_a_script_under_the_data_root(row->command);
+        const std::string said = the_text_of_a_report(report);
+        if (report.refused || !report.ran || report.exit_code != operators::kJudgedYes)
+            std::fprintf(stderr, "%s\n", said.c_str());
+        say(said);
+        return said;
     }
     operators::Params params;
     const session::View &view = host_.the_session().view();
@@ -911,6 +992,12 @@ void MainWindow::beat_once() {
 void MainWindow::note_the_call(const operators::OperatorCallEvent &the_call) {
     if (the_call.depth != 1)
         return;
+    if (catching_up_)
+        return;
+    catch_up();
+}
+
+void MainWindow::note_the_scope_closed(const operators::OperatorScopeReport &) {
     if (catching_up_)
         return;
     catch_up();

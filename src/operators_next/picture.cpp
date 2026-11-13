@@ -501,5 +501,65 @@ void register_the_picture_family() {
     add_operator(frame);
 }
 
+BonePixel the_pixel_of_a_bone(const EditData &edit, const session::View &view, ViewportSite site, int bone) {
+    BonePixel out;
+    out.width = site.width;
+    out.height = site.height;
+    out.bone = bone;
+    if (site.width <= 0 || site.height <= 0) {
+        out.refusal = "the pixels this call stands on are " + std::to_string(site.width) + "x" +
+                      std::to_string(site.height) + " (a viewport of no pixels puts no bone on a pixel)";
+        return out;
+    }
+    const session::CurrentModel standing = the_current_model(edit, view);
+    if (!standing.present) {
+        out.refusal = "nobody named a model and this scene has no current model (it holds " +
+                      std::to_string(edit.models()) + " model instance(s)), so no bone of this scene stands on a pixel";
+        return out;
+    }
+    bind_the_assets(edit);
+    out.model = static_cast<int>(standing.index);
+    out.model_cell = the_model_cell(edit, the_asset_of(edit, standing.index), standing.index);
+    const ModelAsset *asset = the_asset_of(edit, standing.index);
+    const MotionValue *motion = edit.motion_of(standing.index);
+    if (asset == nullptr || motion == nullptr) {
+        out.refusal = "the model this session stands on (" + out.model_cell +
+                      ") names no file this run parsed, so it holds no skeleton and no bone of it stands on a pixel";
+        return out;
+    }
+    if (bone < 0 || static_cast<std::size_t>(bone) >= asset->skeleton.bones.size()) {
+        out.refusal = "no bone of " + out.model_cell + " carries the index " + std::to_string(bone) + " (its skeleton" +
+                      " holds " + std::to_string(asset->skeleton.bones.size()) + " bone(s))";
+        return out;
+    }
+    out.bone_name = asset->skeleton.bones[static_cast<std::size_t>(bone)].name;
+    const FrameIndex frame = the_frame_this_session_stands_on(edit, view);
+    out.frame = static_cast<int>(frame);
+    const std::vector<ModelEvaluation> &poses = the_pose_the_picture_stands_on(edit, view, frame);
+    if (standing.index >= poses.size() || poses[standing.index].bones.size() != asset->skeleton.bones.size()) {
+        out.refusal = "the pose this frame answers does not line up with the skeleton of " + out.model_cell + " (" +
+                      std::to_string(standing.index < poses.size() ? poses[standing.index].bones.size() : 0) +
+                      " bone(s) against " + std::to_string(asset->skeleton.bones.size()) + ")";
+        return out;
+    }
+    const session::SceneCamera camera = the_camera_the_viewport_looks_through(edit, view, frame);
+    const session::PickResult pick = session::pick_bone(
+        standing.index, *asset, *motion, poses[standing.index], camera.camera, site.width, site.height,
+        static_cast<float>(site.width) / 2.0f, static_cast<float>(site.height) / 2.0f, frame, view.candidate());
+    if (!pick.ok) {
+        out.refusal = pick.error;
+        return out;
+    }
+    if (static_cast<std::size_t>(bone) >= pick.candidates.size()) {
+        out.refusal = "the pick of this frame answered no candidate for bone " + std::to_string(bone);
+        return out;
+    }
+    const session::PickCandidate &candidate = pick.candidates[static_cast<std::size_t>(bone)];
+    out.world = candidate.joint;
+    out.pixel_x = candidate.marker_center.x;
+    out.pixel_y = candidate.marker_center.y;
+    out.ok = true;
+    return out;
+}
 }
 }

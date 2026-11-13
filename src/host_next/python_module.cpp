@@ -1,4 +1,4 @@
-#include "cli/python_module.h"
+#include "host_next/python_module.h"
 
 #include "host_next/python_script.h"
 #include "host_next/python_script_internal.h"
@@ -478,24 +478,11 @@ PyObject *parse_one_json_object(const std::string &name, const std::string &text
 
 //  This version embeds one module: asking the person is done by that module's own calls and not by a second module, so
 //  this name is absent in every front end rather than missing in one run.
-std::string no_window_module_reason(const std::string &name) {
-    return name + ": this version embeds one Python module and no window layer module at all (asking the person is done"
-                  " by the ask_choice and ask_path operators of that one module), so this name is not here and nothing"
-                  " was done";
-}
-
-PyObject *absent_ui_python_module_init() {
-    const std::string sentence = no_window_module_reason(ui_python_module_name());
-    PyErr_SetString(PyExc_ImportError, sentence.c_str());
-    return nullptr;
-}
-
 }
 
 }
 
 namespace mmdm {
-namespace cli {
 
 const std::vector<PythonEntryDecl> &python_module_entries() {
     static const std::vector<PythonEntryDecl> table = {
@@ -517,14 +504,9 @@ const std::vector<PythonRefusalDecl> &python_module_refusals() {
 }
 
 }
-}
 
 namespace mmdm {
 
 const char *python_module_name() { return "mmdm"; }
-
-const char *ui_python_module_name() { return "mmdm_gui"; }
-
-PythonModuleInit ui_python_module_init() { return absent_ui_python_module_init; }
 
 }

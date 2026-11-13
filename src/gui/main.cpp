@@ -3,6 +3,7 @@
 #include "gui/operator_table.h"
 #include "gui/picture_probe.h"
 #include "gui/probes.h"
+#include "gui/script_entry.h"
 #include "gui/smoke.h"
 
 #include <cstdio>
@@ -82,6 +83,8 @@ int main(int argc, char **argv) {
             return a_flag_that_takes_nothing_else(first, args[1]);
         return print_the_version();
     }
+    if (first == "python")
+        return mmdm::gui::run_a_script(argc, argv, std::vector<std::string>(args.begin() + 1, args.end()));
     if (first == "--api-json") {
         if (!one_flag)
             return a_flag_that_takes_nothing_else(first, args[1]);

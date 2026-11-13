@@ -6,10 +6,10 @@
 #include <vector>
 
 namespace mmdm {
-namespace cli {
 
-//   The module this front end's interpreter embeds: one entry per name a script may reach, and one row per refusal it
-//   may raise. The table is this front end's because this front end is the one whose door the module calls.
+//   The module a script's interpreter embeds: one entry per name a script may reach, and one row per refusal it may
+//   raise. The table is this host layer's because a script rides on a host, and the door it calls is the one its scope
+//   opened on that host.
 struct PythonEntryDecl {
     std::string name;
     bool needs_context;
@@ -24,5 +24,4 @@ struct PythonRefusalDecl {
 };
 const std::vector<PythonRefusalDecl> &python_module_refusals();
 
-}
 }

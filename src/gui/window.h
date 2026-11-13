@@ -7,6 +7,7 @@
 #include "gui/time_view.h"
 #include "gui/viewport.h"
 #include "gpu_render/offscreen_frame.h"
+#include "host_next/python_script.h"
 #include "host_next/session_host.h"
 #include "operators_next/door.h"
 
@@ -62,8 +63,18 @@ class MainWindow : public QMainWindow, private operators::OperatorCallListener {
                                operators::OperatorResult &answer);
 
     //   One menu row: its arguments are resolved here out of the values this window shows (a switch row names the
-    //   target, not the state), and the row lands on the door as one call. The answer's own line comes back.
+    //   target, not the state), and the row lands on the door as one call. The answer's own line comes back. A row that
+    //   lands on a script runs that file under this run's data root, on this window's session.
     std::string trigger(const std::string &row_name);
+
+    //   The console's one line: a request of this window's interpreter, in the namespace the panel keeps. One request
+    //   is one outermost scope, exactly like one click, so the checkpoint is pushed once when it closes.
+    std::string run_the_console_line(const std::string &code);
+
+    //   A menu row that lands on a script: the file is named relative to this run's data root, it runs on this window's
+    //   session as one outermost scope, and its report comes back unchanged (a row whose file is not there is a
+    //   refusal that names the path, never a silence).
+    ScriptReport run_a_script_under_the_data_root(const std::string &relative_path);
 
     //   Put the widgets where the values now stand. It is the one place the window reads a value into a widget.
     void catch_up();
@@ -125,6 +136,9 @@ class MainWindow : public QMainWindow, private operators::OperatorCallListener {
     bool the_row_tick(const std::string &name) const;
 
     void note_the_call(const operators::OperatorCallEvent &the_call) override;
+    //   A script's calls run deeper than one, so the window does not hear them one by one: it follows the values when
+    //   the script's one outermost scope closes, which is the same moment the checkpoint lands.
+    void note_the_scope_closed(const operators::OperatorScopeReport &the_scope) override;
 
   protected:
     void showEvent(QShowEvent *event) override;
@@ -145,8 +159,10 @@ class MainWindow : public QMainWindow, private operators::OperatorCallListener {
     std::vector<RowMenuItem> the_menu_of_the_row(const std::string &identity) const;
     std::string run_the_row_menu_item(const std::string &name, const std::string &identity);
     bool land_a_field(const std::string &component, double value, const char *phase, std::string *problem);
+    ScriptInterpreter &interpreter();
 
     host::SessionHost host_;
+    std::unique_ptr<ScriptInterpreter> interpreter_;
     //   这一跑那台离屏设备：一扇窗口一个（这类前端一个进程一扇），批次画在它上面，退出时由它说出这一跑真建过什么。
     std::unique_ptr<OffscreenFrame> offscreen_;
     Viewport *viewport_ = nullptr;

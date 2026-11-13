@@ -709,6 +709,28 @@ std::string one_line(const std::string &text) {
 
 }
 
+//   The one reading of 'python <script.py> [-- args...]': the first word is the file, the words after a '--' are that
+//   file's own, and anything else is refused by name. Two front ends run scripts, so this sentence is written once.
+ScriptArguments the_script_this_line_names(const std::vector<std::string> &args) {
+    ScriptArguments named;
+    if (args.empty()) {
+        named.problem = "python needs a script path: python <script.py> [-- args...]";
+        return named;
+    }
+    named.script = args.front();
+    std::size_t from = 1;
+    if (from < args.size()) {
+        if (args[from] != "--") {
+            named.problem = "python: '" + args[from] +
+                            "' is not an argument of this gesture; a script's own arguments go after '--'";
+            return named;
+        }
+        ++from;
+    }
+    named.script_args.assign(args.begin() + static_cast<std::vector<std::string>::difference_type>(from), args.end());
+    return named;
+}
+
 mmdm::ScriptRecordLine script_record_line(const std::string &code, const ScriptReport &report) {
     ScriptRecordLine line;
     line.code = one_line(code);

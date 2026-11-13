@@ -8,8 +8,10 @@
 #include "core/edit_data_write.h"
 #include "core/editor_camera.h"
 #include "core/view_orbit.h"
+#include "io/json_writer.h"
 #include "operators_next/gizmo_machine.h"
 #include "operators_next/gizmo_machine_detail.h"
+#include "operators_next/picture.h"
 #include "session_next/view_write.h"
 
 #include <QtCore/QString>
@@ -156,41 +158,48 @@ void register_the_viewport_calls() {
                             return answer;
                         }));
 
-    add_operator(
-        a_call("pixel_of",
-               {
-                   {"bone", true, "which bone, by the index the session's own bone list gives it", "",
-                    operators::ParamType::Integer},
-               },
-               [](const Params &params, const EditData &, const session::View &view, const session::EditStack &) {
-                   Answer answer = a_reading(std::string());
-                   MainWindow *window = the_window_or_nothing("pixel_of", answer);
-                   if (window == nullptr)
-                       return answer;
-                   answer.reading.shape = operators::AnswerShape::Text;
-                   int bone = 0;
-                   const std::string bad = operators::param_integer(params, "pixel_of", "bone", &bone);
-                   if (!bad.empty()) {
-                       answer.refuse(bad + "; nothing was read");
-                       answer.reading.text = answer.refusal;
-                       return answer;
-                   }
-                   const Viewport *viewport = window->viewport();
-                   if (viewport == nullptr || viewport->last_picture().empty()) {
-                       answer.refuse("pixel_of: refusing: this window's viewport holds no picture (no beat has handed"
-                                     " it a batch, so this run has drawn none), so bone " +
-                                     std::to_string(bone) + " stands on no pixel; nothing was read");
-                       answer.reading.text = answer.refusal;
-                       return answer;
-                   }
-                   answer.refuse("pixel_of: refusing: this front end draws the viewport's picture and holds no"
-                                 " projection from a bone to a pixel (that entry is not part of this layer's table),"
-                                 " so bone " +
-                                 std::to_string(bone) + " stands on no readable pixel; nothing was read");
-                   answer.reading.text = answer.refusal;
-                   (void)view;
-                   return answer;
-               }));
+    add_operator(a_call(
+        "pixel_of",
+        {
+            {"bone", true, "which bone, by the index the session's own bone list gives it", "",
+             operators::ParamType::Integer},
+        },
+        [](const Params &params, const EditData &edit, const session::View &view, const session::EditStack &) {
+            Answer answer = a_reading(std::string());
+            MainWindow *window = the_window_or_nothing("pixel_of", answer);
+            if (window == nullptr)
+                return answer;
+            answer.reading.shape = operators::AnswerShape::Text;
+            int bone = 0;
+            const std::string bad = operators::param_integer(params, "pixel_of", "bone", &bone);
+            if (!bad.empty()) {
+                answer.refuse(bad + "; nothing was read");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const ViewportSite site = operators::the_canvas_in_hand(view);
+            const operators::BonePixel where = operators::the_pixel_of_a_bone(edit, view, site, bone);
+            if (!where.ok) {
+                answer.refuse("pixel_of: refusing: " + where.refusal + "; nothing was read");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            answer.reading.text =
+                std::string("{\"model\":") + a_quoted(where.model_cell) + ",\"bone\":" + std::to_string(where.bone) +
+                ",\"bone_name\":" + a_quoted(where.bone_name) + ",\"frame\":" + std::to_string(where.frame) +
+                ",\"size\":" + a_quoted(std::to_string(where.width) + "x" + std::to_string(where.height)) +
+                ",\"pixel_x\":" + json::number(where.pixel_x) + ",\"pixel_y\":" + json::number(where.pixel_y) +
+                ",\"world\":[" + json::number(where.world.x) + "," + json::number(where.world.y) + "," +
+                json::number(where.world.z) + "]}";
+            answer.log.assign(
+                1, log_line(LogLevel::Ok,
+                            "pixel_of: bone " + std::to_string(where.bone) + " '" + where.bone_name + "' of " +
+                                where.model_cell + " stands on pixel (" + json::number(where.pixel_x) + ", " +
+                                json::number(where.pixel_y) + ") of a " + std::to_string(where.width) + "x" +
+                                std::to_string(where.height) + " viewport on frame " + std::to_string(where.frame) +
+                                "; this is a reading: it wrote no cell and moved no selection"));
+            return answer;
+        }));
 
     add_operator(a_call(
         "view_mouse",
@@ -307,8 +316,20 @@ void register_the_viewport_calls() {
             const operators::GizmoMachine &machine = operators::the_gizmo_machine();
             operators::GestureStep step;
             if (phase == "press") {
+                //   A press is the one a mouse makes: a gizmo handle under the pointer is grabbed first, and a press
+                //   that hits no handle picks and starts the drag of what it picked. The reading that tells the two
+                //   apart is the machine's own, so the window and a script press the same way.
                 operators::GestureBegin begin;
                 begin.at = at;
+                begin.grab_mode = view.gesture().grab_mode;
+                begin.grab_spec = view.gesture().grab_spec;
+                begin.drag_spec = view.gesture().drag_spec;
+                const bool a_handle_is_under_it = !view.selection().empty() && [&machine, &at, &edit, &view] {
+                    const session::GizmoHandleHit hit = machine.the_handle_under_the_pointer(at, edit, view);
+                    return hit.ok && hit.hit;
+                }();
+                begin.grab_armed = a_handle_is_under_it;
+                begin.drag_armed = !a_handle_is_under_it;
                 step = machine.the_gesture_begins(begin, edit, view, history);
             } else if (phase == "move") {
                 step = machine.the_gesture_moves(at, edit, view, history);
