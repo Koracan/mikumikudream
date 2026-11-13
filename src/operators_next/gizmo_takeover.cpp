@@ -9,6 +9,7 @@
 #include "operators_next/derived_store.h"
 #include "operators_next/gizmo_machine_detail.h"
 #include "operators_next/model_graphs.h"
+#include "operators_next/write_gates.h"
 #include "session/model_assets.h"
 
 #include <cstddef>
@@ -148,13 +149,12 @@ TakeoverStep GizmoMachine::the_frame_is_taken_over(const TakeoverRequest &reques
     write.key.frame = request.frame;
     write.key.translation = value.translate;
     write.key.rotation = Vec4{value.rotate.x, value.rotate.y, value.rotate.z, value.rotate.w};
-    EditDelta delta;
-    std::size_t removed = 0;
-    std::string problem;
-    result.edit = write_a_bone_key(edit, write, &delta, &removed, &problem);
-    if (!problem.empty())
+    WrittenEdit written = a_bone_key_written(edit, write);
+    if (!written.landed())
         return refuse("ik_takeover: the controller key of '" + controller + "' at frame " +
-                      std::to_string(request.frame) + " could not be written: " + problem);
+                      std::to_string(request.frame) + " could not be written: " + written.problem);
+    result.edit = std::move(written.value);
+    note_the_write(result.deltas, written);
     result.ok = true;
     result.wrote_key = true;
     result.moved_bones = 1;

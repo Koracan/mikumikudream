@@ -8,6 +8,7 @@
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
 #include "operators_next/values.h"
+#include "operators_next/write_gates.h"
 #include "session/the_answer.h"
 
 #include <cstddef>
@@ -55,15 +56,16 @@ AnswerWith<EditData> the_model_file_added(const Params &params, const EditData &
     ModelAddWrite add;
     add.model = read.model;
     add.at = edit.models();
-    std::string problem;
-    const EditData landing = add_a_model(edit, add, nullptr, &problem);
-    if (!problem.empty())
+    WrittenEdit written = a_model_added(edit, add);
+    if (!written.landed())
         return keep_the_document(std::move(answer), edit,
-                                 "adding model " + session::quote(path) + " failed:" + problem +
+                                 "adding model " + session::quote(path) + " failed:" + written.problem +
                                      " (the scene is untouched: not one byte was written)");
+    const EditData &landing = written.value;
     //   A model that comes back carrying an action can move where the keys end: the landing settles the document's end
     //   cells, so a save writes what this value holds.
     answer.edit() = the_value_with_its_ends_settled(landing);
+    note_the_write(answer.deltas, written);
     const std::string message =
         "adding model " + session::quote(path) + ": it is model " + std::to_string(add.at) + " (identity " +
         the_model_identity_cell(landing, add.at) + ", " + std::to_string(read.asset->skeleton.bones.size()) +
@@ -100,12 +102,12 @@ AnswerWith<EditData> the_model_taken_out(const Params &params, const EditData &e
     const std::size_t bone_keys = going->motion().bone_keyframe_count();
     const std::size_t morph_keys = going->motion().morph_keyframe_count();
     const bool had_a_graph = going->graph().present();
-    std::string problem;
-    const EditData landing = remove_a_model(edit, model, nullptr, &problem);
-    if (!problem.empty())
+    WrittenEdit written = a_model_removed(edit, model);
+    if (!written.landed())
         return keep_the_document(std::move(answer), edit,
-                                 "delete_model: model " + std::to_string(model) + " was refused:" + problem +
+                                 "delete_model: model " + std::to_string(model) + " was refused:" + written.problem +
                                      "; nothing was done");
+    const EditData &landing = written.value;
     //   Taking a model out can shorten where the keys end, so the landing settles the document's end cells as well.
     answer.edit() = the_value_with_its_ends_settled(landing);
     std::string message = "delete_model: took model " + std::to_string(model) + " (identity " + identity +
@@ -122,6 +124,7 @@ AnswerWith<EditData> the_model_taken_out(const Params &params, const EditData &e
                    " model instance(s) and its order is " + the_order_text(landing) +
                    ", every one of them keeping its own number, its motion, its transform and its constraint graph";
     message += kTheCellsThisCallLeftAlone;
+    note_the_write(answer.deltas, written);
     answer.reading.text = message;
     answer.log.assign(1, log_line(LogLevel::Ok, message));
     return answer;
@@ -161,16 +164,18 @@ AnswerWith<EditData> the_model_moved(const Params &params, const EditData &edit,
                                      std::to_string(to) +
                                      ": that is where it already stands, so nothing was moved and no undo entry was"
                                      " made; nothing was done");
-    std::string problem;
-    const EditData landing = move_a_model(edit, from, static_cast<std::size_t>(to), nullptr, &problem);
-    if (!problem.empty())
-        return keep_the_document(std::move(answer), edit, "move_model: refusing: " + problem + "; nothing was done");
+    WrittenEdit written = a_model_moved(edit, from, static_cast<std::size_t>(to));
+    if (!written.landed())
+        return keep_the_document(std::move(answer), edit,
+                                 "move_model: refusing: " + written.problem + "; nothing was done");
+    const EditData &landing = written.value;
     answer.edit() = landing;
     const std::string message =
         "move_model: identity " + identity + " moved from " + std::to_string(from) + " to " + std::to_string(to) +
         "; the order before: " + before + "; the order after: " + the_order_text(landing) +
         "; every model keeps its own number, its motion, its transform and its own constraint graph" +
         kTheCellsThisCallLeftAlone;
+    note_the_write(answer.deltas, written);
     answer.reading.text = message;
     answer.log.assign(1, log_line(LogLevel::Ok, message));
     return answer;

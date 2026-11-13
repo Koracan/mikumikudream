@@ -3,6 +3,7 @@
 #include "core/edit_data.h"
 #include "core/merkle.h"
 #include "core/viewport_site.h"
+#include "operators_next/answer.h"
 #include "session/gizmo.h"
 #include "session_next/gizmo_gesture.h"
 #include "session_next/selection.h"
@@ -87,6 +88,7 @@ struct TakeoverStep {
     std::string problem;
     std::string controller;
     EditData edit;
+    WriteAccount deltas;
     std::size_t moved_bones = 0;
 };
 
@@ -113,6 +115,7 @@ struct ControllerFold {
     float worst_replay = 0.0f;
     std::vector<std::string> skipped;
     EditData edit;
+    WriteAccount deltas;
     bool changed = false;
 };
 

@@ -85,14 +85,14 @@ AnswerWith<EditData> the_controller_value_written(const Params &params, const Ed
             return a_refusal(edit, op + " (the name '" + name +
                                        "' is a bone, so its value is that bone's key): " + outcome.refusal);
         EditData landing = outcome.value;
+        WriteAccount deltas = outcome.deltas;
         bool dropped = false;
         const MotionValue *after = landing.motion_of(cells.index);
         if (after != nullptr && find_controller_track(*after, name) != nullptr) {
-            std::string drop_problem;
-            const EditData next = drop_the_controller_track_named(landing, ControllerTrackDrop{cells.index, name},
-                                                                  nullptr, &drop_problem);
-            if (drop_problem.empty()) {
-                landing = next;
+            WrittenEdit dropped_track = a_controller_track_dropped(landing, ControllerTrackDrop{cells.index, name});
+            if (dropped_track.landed()) {
+                landing = std::move(dropped_track.value);
+                note_the_write(deltas, dropped_track);
                 dropped = true;
             }
         }
@@ -103,15 +103,16 @@ AnswerWith<EditData> the_controller_value_written(const Params &params, const Ed
                                                           std::to_string(frame) +
                                                           " already carries exactly this value; nothing was written and"
                                                           " no edit was recorded");
-        return an_answer(landing, op + ": '" + name +
-                                      "' is a bone of this model, so its value lives in that bone's key"
-                                      " -- " +
-                                      outcome.note +
-                                      (dropped ? std::string("; the controller track that also carried that name was"
-                                                             " DROPPED (one bone has one source: the bone key)")
-                                               : std::string()) +
-                                      " of " + the_model_cell(edit, cells.asset, cells.index) +
-                                      ", and one key is one step" + kTheCellsThisCallLeftAlone);
+        return an_answer(std::move(landing), std::move(deltas),
+                         op + ": '" + name +
+                             "' is a bone of this model, so its value lives in that bone's key"
+                             " -- " +
+                             outcome.note +
+                             (dropped ? std::string("; the controller track that also carried that name was"
+                                                    " DROPPED (one bone has one source: the bone key)")
+                                      : std::string()) +
+                             " of " + the_model_cell(edit, cells.asset, cells.index) + ", and one key is one step" +
+                             kTheCellsThisCallLeftAlone);
     }
     if (has_rotation && rotation_is_degenerate(rotation))
         return a_refusal(edit, op + ": refusing: the rotation is degenerate (norm below 1e-6): a zero quaternion is not"
@@ -159,19 +160,17 @@ AnswerWith<EditData> the_controller_value_written(const Params &params, const Ed
     write.frame = at;
     write.has_key = true;
     write.key = key;
-    std::string problem;
-    std::size_t removed = 0;
-    const EditData landing = write_a_controller_key(edit, write, nullptr, &removed, &problem);
-    if (!problem.empty())
-        return a_refusal(edit, op + ": refusing: " + problem + "; nothing was written");
+    WrittenEdit written = a_controller_key_written(edit, write);
+    if (!written.landed())
+        return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
     return an_answer(
-        landing, op + ": '" + name + "' is not a bone, so its value lives in its own track (parent bone '" +
-                     (track.parent_bone.empty() ? std::string("(the world)") : track.parent_bone) + "') -- frame " +
-                     std::to_string(frame) + " now carries one key (position (" + session::vec3_text(key.position) +
-                     "), rotation (" + session::number_text(key.rotation.x) + "," +
-                     session::number_text(key.rotation.y) + "," + session::number_text(key.rotation.z) + "," +
-                     session::number_text(key.rotation.w) + ")) of " + the_model_cell(edit, cells.asset, cells.index) +
-                     ", and one key is one step" + kTheCellsThisCallLeftAlone);
+        std::move(written),
+        op + ": '" + name + "' is not a bone, so its value lives in its own track (parent bone '" +
+            (track.parent_bone.empty() ? std::string("(the world)") : track.parent_bone) + "') -- frame " +
+            std::to_string(frame) + " now carries one key (position (" + session::vec3_text(key.position) +
+            "), rotation (" + session::number_text(key.rotation.x) + "," + session::number_text(key.rotation.y) + "," +
+            session::number_text(key.rotation.z) + "," + session::number_text(key.rotation.w) + ")) of " +
+            the_model_cell(edit, cells.asset, cells.index) + ", and one key is one step" + kTheCellsThisCallLeftAlone);
 }
 
 //   ---- the document's own two physics cells: the profile name and whether the stepper runs ---------------------
@@ -193,18 +192,18 @@ AnswerWith<EditData> the_profile_put(const Params &params, const EditData &edit,
             project = the_project_with_gravity(project, loaded.gravity);
     }
     project = the_project_with_the_run_options(project, project.viewport().camera_aspect, profile, substeps, physics);
-    const EditData landing = write_the_project(edit, project, nullptr);
-    if (landing.identity() == edit.identity())
+    WrittenEdit written = a_project_written(edit, project);
+    if (written.value.identity() == edit.identity())
         return an_answer_that_moved_nothing(edit, op + ": this document already stands on the profile " +
                                                       session::quote(profile) + " with its stepper " +
                                                       (physics ? "on" : "off") +
                                                       "; nothing was written and no step was recorded");
-    return an_answer(landing, op + ": the profile of this session is " + session::quote(profile) +
-                                  " and its stepper is " + (physics ? "on" : "off") + " at " +
-                                  std::to_string(substeps) +
-                                  " substep(s) per frame (the name and the physics cell are the document's own"
-                                  " cells from here on)" +
-                                  kTheCellsThisCallLeftAlone);
+    return an_answer(std::move(written),
+                     op + ": the profile of this session is " + session::quote(profile) + " and its stepper is " +
+                         (physics ? "on" : "off") + " at " + std::to_string(substeps) +
+                         " substep(s) per frame (the name and the physics cell are the document's own"
+                         " cells from here on)" +
+                         kTheCellsThisCallLeftAlone);
 }
 
 AnswerWith<EditData> the_physics_switched(const Params &params, const EditData &edit, const session::View &,
@@ -238,13 +237,13 @@ AnswerWith<EditData> the_physics_switched(const Params &params, const EditData &
     }
     project =
         the_project_with_the_run_options(project, project.viewport().camera_aspect, options.profile, substeps, on);
-    const EditData landing = write_the_project(edit, project, nullptr);
-    return an_answer(landing, op + ": physics is " + (on ? "on" : "off") + " (the profile " +
-                                  session::quote(options.profile) + " at " + std::to_string(substeps) +
-                                  " substep(s) per frame); the models, their motions, their identities, the scene"
-                                  " order, the selection and the cursor stay exactly as they were, and the cell"
-                                  " that moved is one step" +
-                                  kTheCellsThisCallLeftAlone);
+    return an_answer(a_project_written(edit, project),
+                     op + ": physics is " + (on ? "on" : "off") + " (the profile " + session::quote(options.profile) +
+                         " at " + std::to_string(substeps) +
+                         " substep(s) per frame); the models, their motions, their identities, the scene"
+                         " order, the selection and the cursor stay exactly as they were, and the cell"
+                         " that moved is one step" +
+                         kTheCellsThisCallLeftAlone);
 }
 
 using ControllerWriter = decltype(&the_controller_value_written);

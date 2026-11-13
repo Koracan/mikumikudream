@@ -12,6 +12,7 @@
 #include "eval/skeleton_evaluator.h"
 #include "operators_next/derived_store.h"
 #include "operators_next/model_graphs.h"
+#include "operators_next/write_gates.h"
 #include "session/model_assets.h"
 
 #include <algorithm>
@@ -155,7 +156,8 @@ struct IntendedIkSwitch {
 //   frame, and a frame with two records is ambiguous and refused. A record that already says the same thing is no
 //   write.
 bool the_ik_switch_is_written(EditData &probe, const ModelAsset &asset, std::size_t model, const std::string &bone,
-                              FrameIndex frame, bool enabled, bool *changed, std::string *problem) {
+                              FrameIndex frame, bool enabled, WriteAccount &deltas, bool *changed,
+                              std::string *problem) {
     *changed = false;
     const BoneIndex index = asset.skeleton.find(bone);
     if (index < 0) {
@@ -191,15 +193,13 @@ bool the_ik_switch_is_written(EditData &probe, const ModelAsset &asset, std::siz
     write.has_key = true;
     write.key.frame = frame;
     write.key.enabled = enabled;
-    EditDelta delta;
-    std::string why;
-    std::size_t removed = 0;
-    EditData next = write_an_ik_switch(probe, write, &delta, &removed, &why);
-    if (!why.empty()) {
-        *problem = why;
+    WrittenEdit written = an_ik_switch_written(probe, write);
+    if (!written.landed()) {
+        *problem = written.problem;
         return false;
     }
-    probe = std::move(next);
+    probe = std::move(written.value);
+    note_the_write(deltas, written);
     *changed = true;
     return true;
 }
@@ -213,6 +213,7 @@ ControllerFold GizmoMachine::the_controllers_are_collapsed(std::size_t model, co
         result.ok = false;
         result.problem = why;
         result.edit = edit;
+        result.deltas.clear();
         result.changed = false;
         return result;
     };
@@ -360,7 +361,8 @@ ControllerFold GizmoMachine::the_controllers_are_collapsed(std::size_t model, co
                 continue;
             bool changed = false;
             std::string why;
-            if (!the_ik_switch_is_written(probe, model_asset, model, name, concession.off_frame, false, &changed, &why))
+            if (!the_ik_switch_is_written(probe, model_asset, model, name, concession.off_frame, false, result.deltas,
+                                          &changed, &why))
                 return fail("collapse_controllers: the fold would have to switch the model's own IK " +
                             ik_bone_label(skeleton, ik_bone) + " OFF at frame " +
                             std::to_string(static_cast<int>(concession.off_frame)) +
@@ -371,7 +373,7 @@ ControllerFold GizmoMachine::the_controllers_are_collapsed(std::size_t model, co
             if (concession.restore_frame <= max_frame) {
                 bool restored = false;
                 if (!the_ik_switch_is_written(probe, model_asset, model, name, concession.restore_frame,
-                                              concession.restore_enabled, &restored, &why))
+                                              concession.restore_enabled, result.deltas, &restored, &why))
                     return fail("collapse_controllers: the fold would have to put the model's own IK " +
                                 ik_bone_label(skeleton, ik_bone) + " back at frame " +
                                 std::to_string(static_cast<int>(concession.restore_frame)) +
@@ -482,17 +484,15 @@ ControllerFold GizmoMachine::the_controllers_are_collapsed(std::size_t model, co
                 key_write.key.frame = frame;
                 key_write.key.translation = write.translation;
                 key_write.key.rotation = write.rotation;
-                EditDelta delta;
-                std::size_t removed = 0;
-                std::string problem;
-                EditData next = write_a_bone_key(probe, key_write, &delta, &removed, &problem);
-                if (!problem.empty())
+                WrittenEdit written = a_bone_key_written(probe, key_write);
+                if (!written.landed())
                     return fail("collapse_controllers: the fold would have to write a key on " +
                                 ik_bone_label(skeleton, static_cast<BoneIndex>(bone)) + " at frame " +
                                 std::to_string(static_cast<int>(frame)) +
-                                " and the one write point refuses it: " + problem +
+                                " and the one write point refuses it: " + written.problem +
                                 " NOTHING was written (no half fold: bone keys and controller keys go together)");
-                probe = std::move(next);
+                probe = std::move(written.value);
+                note_the_write(result.deltas, written);
                 writes.push_back(write);
                 written_bones.insert(skeleton.bones[bone].name);
                 any_here = true;
@@ -596,14 +596,12 @@ ControllerFold GizmoMachine::the_controllers_are_collapsed(std::size_t model, co
         write.rest = track->rest;
         write.frame = drop.frame;
         write.has_key = false;
-        EditDelta delta;
-        std::string problem;
-        std::size_t removed = 0;
-        EditData next = write_a_controller_key(probe, write, &delta, &removed, &problem);
-        if (!problem.empty())
+        WrittenEdit written = a_controller_key_written(probe, write);
+        if (!written.landed())
             return fail("collapse_controllers: the controller key of '" + drop.name + "' at frame " +
-                        std::to_string(static_cast<int>(drop.frame)) + " could not be dropped: " + problem);
-        probe = std::move(next);
+                        std::to_string(static_cast<int>(drop.frame)) + " could not be dropped: " + written.problem);
+        probe = std::move(written.value);
+        note_the_write(result.deltas, written);
         controller_keys++;
     }
 
