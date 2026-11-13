@@ -6,6 +6,7 @@
 #include "gui/probes.h"
 #include "gui/script_entry.h"
 #include "gui/smoke.h"
+#include "gui/window_gesture.h"
 
 #include <cstdio>
 #include <cstring>
@@ -55,7 +56,13 @@ int print_the_help() {
                "                               one beat of this window drawn into a PNG (the calls it is given run"
                " first)\n"
                "  mmdm_gui --version      this program's version\n"
-               "  mmdm_gui --help         this text\n",
+               "  mmdm_gui --help         this text\n"
+               "\n"
+               "  With no argument at all it opens the window, and while that window is open the control port answers"
+               " on the loopback address (config/control-port under the data root turns it off for good).\n"
+               "  mmdm_gui --port N       the same window, listening on that port (0 lets the system pick a free"
+               " one)\n"
+               "  mmdm_gui --no-port      the same window with no port at all for this run\n",
                stdout);
     std::fflush(stdout);
     return mmdm::operators::kJudgedYes;
@@ -74,9 +81,11 @@ int main(int argc, char **argv) {
     mmdm::gui::install_the_operators();
     const std::vector<std::string> args(argv + 1, argv + argc);
     if (args.empty())
-        return no_such_name(std::string());
+        return mmdm::gui::the_window_runs(argc, argv);
     const std::string &first = args.front();
     const bool one_flag = args.size() == 1;
+    if (first == "--port" || first == "--no-port")
+        return mmdm::gui::the_window_runs(argc, argv);
     if (first == "--help" || first == "-h")
         return print_the_help();
     if (first == "--version" || first == "-v") {

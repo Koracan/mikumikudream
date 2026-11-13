@@ -7,6 +7,7 @@
 #include "gui/time_view.h"
 #include "gui/viewport.h"
 #include "gpu_render/offscreen_frame.h"
+#include "host_next/host_hooks.h"
 #include "host_next/python_script.h"
 #include "host_next/session_host.h"
 #include "operators_next/door.h"
@@ -33,7 +34,7 @@ namespace gui {
 
 //   The one window this front end has. It holds the host (the three values this run stands on), the widgets that show
 //   them, and the menu rows; a call of the interface layer reads it out of the environment and reads this window.
-class MainWindow : public QMainWindow, private operators::OperatorCallListener {
+class MainWindow : public QMainWindow, public host::HostView, private operators::OperatorCallListener {
   public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
@@ -41,6 +42,13 @@ class MainWindow : public QMainWindow, private operators::OperatorCallListener {
     static const char *const kTheWindowName;
 
     host::SessionHost &host() { return host_; }
+
+    //   What the control port asks a window it may have to answer for: whether a dialog of this window is up (the
+    //   question is asked of this window's own bookkeeping, because activeModalWidget() answers wrongly on the
+    //   offscreen platform) and the pixel pair one request would draw into.
+    bool modal_is_up() override;
+    ViewportSite the_viewport_site() const override;
+    void note_a_dialog_opened(bool opened) { a_dialog_is_up_ = opened; }
     const session::Session &the_session() const { return host_.the_session(); }
 
     Viewport *viewport() const { return viewport_; }
@@ -163,6 +171,9 @@ class MainWindow : public QMainWindow, private operators::OperatorCallListener {
 
     host::SessionHost host_;
     std::unique_ptr<ScriptInterpreter> interpreter_;
+    //   A dialog of this window is up: the control port holds its queue while it is, and the answer is this window's
+    //   own bookkeeping (the offscreen platform reports no active modal widget).
+    bool a_dialog_is_up_ = false;
     //   这一跑那台离屏设备：一扇窗口一个（这类前端一个进程一扇），批次画在它上面，退出时由它说出这一跑真建过什么。
     std::unique_ptr<OffscreenFrame> offscreen_;
     Viewport *viewport_ = nullptr;

@@ -42,7 +42,7 @@ std::string the_time_display_text(const TimeView &view) {
 }
 
 void register_the_time_calls() {
-    add_operator(a_call("time_view", {},
+    add_operator(a_call("time_view", "the rows, the columns and the keys the time view shows", {},
                         [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
                             Answer answer;
                             MainWindow *window = the_window_or_nothing("time_view", answer);
@@ -62,66 +62,66 @@ void register_the_time_calls() {
                             return answer;
                         }));
 
-    add_operator(a_call("time_display",
-                        {
-                            {"zoom", false, "pixels per whole frame, a whole number above zero (the zoom)", "",
-                             operators::ParamType::Integer},
-                            {"scroll", false, "the leftmost frame column the grid shows, zero or more", "",
-                             operators::ParamType::Integer},
-                            {"scroll_row", false, "the first row the grid shows, counted in visible rows, zero or more",
-                             "", operators::ParamType::Integer},
-                            {"filter", false,
-                             "selected = only the rows the structure view has selected, plus their groups and the"
-                             " model row (the default), with_keys = the rows that have keys, all = every row of the row"
-                             " model",
-                             "selected,with_keys,all", operators::ParamType::Text},
-                        },
-                        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
-                            Answer answer;
-                            MainWindow *window = the_window_or_nothing("time_display", answer);
-                            if (window == nullptr)
-                                return answer;
-                            answer.reading.shape = operators::AnswerShape::Text;
-                            TimeView *view = window->time_view();
-                            if (view == nullptr) {
-                                answer.refuse("time_display: this window has no time view widget; nothing was done");
-                                answer.reading.text = answer.refusal;
-                                return answer;
-                            }
-                            int zoom = -1;
-                            int scroll = -1;
-                            int scroll_row = -1;
-                            int filter = -1;
-                            for (const std::pair<const char *, int *> one :
-                                 {std::make_pair("zoom", &zoom), std::make_pair("scroll", &scroll),
-                                  std::make_pair("scroll_row", &scroll_row)}) {
-                                if (!operators::param_named(params, one.first))
-                                    continue;
-                                const std::string bad =
-                                    operators::param_integer(params, "time_display", one.first, one.second);
-                                if (!bad.empty()) {
-                                    answer.refuse(bad + "; nothing was done");
-                                    answer.reading.text = answer.refusal;
-                                    return answer;
-                                }
-                            }
-                            if (operators::param_named(params, "filter")) {
-                                const std::string name = operators::param_text(params, "filter");
-                                RowFilter parsed = RowFilter::Selected;
-                                if (!row_filter_named(name, &parsed)) {
-                                    answer.refuse("time_display: refusing: '" + name + "' is not a row filter (" +
-                                                  row_filter_names_text(", ") + "); nothing was done");
-                                    answer.reading.text = answer.refusal;
-                                    return answer;
-                                }
-                                filter = static_cast<int>(parsed);
-                            }
-                            view->set_display(zoom, scroll, scroll_row, filter);
-                            answer.reading.text = the_time_display_text(*view);
-                            return answer;
-                        }));
+    add_operator(a_call(
+        "time_display", "how the time view is drawn: its zoom, its first frame column, its first row and its filter",
+        {
+            {"zoom", false, "pixels per whole frame, a whole number above zero (the zoom)", "",
+             operators::ParamType::Integer},
+            {"scroll", false, "the leftmost frame column the grid shows, zero or more", "",
+             operators::ParamType::Integer},
+            {"scroll_row", false, "the first row the grid shows, counted in visible rows, zero or more", "",
+             operators::ParamType::Integer},
+            {"filter", false,
+             "selected = only the rows the structure view has selected, plus their groups and the"
+             " model row (the default), with_keys = the rows that have keys, all = every row of the row"
+             " model",
+             "selected,with_keys,all", operators::ParamType::Text},
+        },
+        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            MainWindow *window = the_window_or_nothing("time_display", answer);
+            if (window == nullptr)
+                return answer;
+            answer.reading.shape = operators::AnswerShape::Text;
+            TimeView *view = window->time_view();
+            if (view == nullptr) {
+                answer.refuse("time_display: this window has no time view widget; nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            int zoom = -1;
+            int scroll = -1;
+            int scroll_row = -1;
+            int filter = -1;
+            for (const std::pair<const char *, int *> one :
+                 {std::make_pair("zoom", &zoom), std::make_pair("scroll", &scroll),
+                  std::make_pair("scroll_row", &scroll_row)}) {
+                if (!operators::param_named(params, one.first))
+                    continue;
+                const std::string bad = operators::param_integer(params, "time_display", one.first, one.second);
+                if (!bad.empty()) {
+                    answer.refuse(bad + "; nothing was done");
+                    answer.reading.text = answer.refusal;
+                    return answer;
+                }
+            }
+            if (operators::param_named(params, "filter")) {
+                const std::string name = operators::param_text(params, "filter");
+                RowFilter parsed = RowFilter::Selected;
+                if (!row_filter_named(name, &parsed)) {
+                    answer.refuse("time_display: refusing: '" + name + "' is not a row filter (" +
+                                  row_filter_names_text(", ") + "); nothing was done");
+                    answer.reading.text = answer.refusal;
+                    return answer;
+                }
+                filter = static_cast<int>(parsed);
+            }
+            view->set_display(zoom, scroll, scroll_row, filter);
+            answer.reading.text = the_time_display_text(*view);
+            return answer;
+        }));
 
-    add_operator(a_call("time_key",
+    add_operator(a_call("time_key", "type one key into the time view and answer what it did",
                         {
                             {"key", true, "which key to type (the values cell lists the one this view judges)",
                              "delete", operators::ParamType::Text},
@@ -159,7 +159,7 @@ void register_the_time_calls() {
                         }));
 
     add_operator(a_call(
-        "time_frame",
+        "time_frame", "type into the frame box of the time view and answer the frame it took",
         {
             {"text", true, "the text the frame box holds, unchanged (the refusal quotes it back)", "",
              operators::ParamType::Text},
@@ -190,7 +190,7 @@ void register_the_time_calls() {
         }));
 
     add_operator(a_call(
-        "time_cell",
+        "time_cell", "click the key one row of the time view stands on at this frame",
         {
             {"row", true,
              "which row's key to click, by the identity the row model gives it (bone:<index>,"
@@ -250,7 +250,7 @@ void register_the_time_calls() {
         }));
 
     add_operator(a_call(
-        "play",
+        "play", "advance the playback by this many ticks and answer the frame it stands on",
         {
             {"ticks", true,
              "how many ticks to advance (a positive whole number: zero ticks advance nothing and are"
@@ -282,7 +282,8 @@ void register_the_time_calls() {
         }));
 
     add_operator(a_call(
-        "beat_viewport", {},
+        "beat_viewport",
+        "hand the viewport one beat: assemble the batch of bytes this frame stands on and let the picture catch up", {},
         [](const Params &, const EditData &edit, const session::View &view, const session::EditStack &) {
             AnswerWith<session::View> answer;
             answer.view() = view;

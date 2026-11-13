@@ -107,6 +107,20 @@ std::string the_widget_roster(MainWindow &window) {
     return out + "]";
 }
 
+//   The menu this window builds, row by row: the stable name, the menu it stands in, the operator or the script it
+//   lands on, and the text it shows in the language this run speaks. It is the window's own table, read once, so the
+//   package's acceptance can judge that every row names a call this build really answers.
+std::string the_menu_rows_text() {
+    std::string out = "[";
+    for (const MenuAction &row : the_menu_actions()) {
+        out += (out.size() > 1 ? "," : "");
+        out += std::string("{\"name\":") + a_quoted(row.name) + ",\"menu\":" + a_quoted(row.menu) +
+               ",\"landing\":" + a_quoted(row.landing == Landing::Call ? "call" : "script") +
+               ",\"command\":" + a_quoted(row.command) +
+               ",\"label\":" + a_quoted(an_action_label(row.name).toStdString()) + "}";
+    }
+    return out + "]";
+}
 std::string the_capability_text(MainWindow &window) {
     std::string out = "[";
     bool first = true;
@@ -130,7 +144,7 @@ std::string the_capability_text(MainWindow &window) {
                    names += (names.empty() ? "" : ",") + a_quoted(one);
                return names;
            }() +
-           "]}";
+           "],\"menu\":" + the_menu_rows_text() + "}";
 }
 
 std::string the_help_about_text() {
@@ -161,25 +175,27 @@ void register_the_window_calls() {
 
     //   The three readings this layer answered before the window existed: the display switches, the panel switches and
     //   the play switch. They read the view's own cells, so they are still three readings and not a second copy of it.
-    add_operator(a_call("display_switches", {},
-                        [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
-                            const cpu_render::DisplayOptions &display = view.display();
-                            Answer answer = a_reading(std::string("gizmo=") + (display.gizmo ? "on" : "off") +
-                                                      " grid=" + (display.grid ? "on" : "off") +
-                                                      " axes=" + (display.axes ? "on" : "off") +
-                                                      " overlay=" + (view.overlay() ? "on" : "off"));
-                            answer.reading.shape = operators::AnswerShape::Switches;
-                            return answer;
-                        }));
+    add_operator(
+        a_call("display_switches",
+               "the display switches this viewport is drawn with: the handles, the grid, the axes and the bone overlay",
+               {}, [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
+                   const cpu_render::DisplayOptions &display = view.display();
+                   Answer answer = a_reading(std::string("gizmo=") + (display.gizmo ? "on" : "off") + " grid=" +
+                                             (display.grid ? "on" : "off") + " axes=" + (display.axes ? "on" : "off") +
+                                             " overlay=" + (view.overlay() ? "on" : "off"));
+                   answer.reading.shape = operators::AnswerShape::Switches;
+                   return answer;
+               }));
 
-    add_operator(a_call("panel_switches", {},
+    add_operator(a_call("panel_switches", "which of the panels this window shows", {},
                         [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
                             Answer answer = a_reading(session::the_view_flags_text(view.panels()));
                             answer.reading.shape = operators::AnswerShape::Switches;
                             return answer;
                         }));
 
-    add_operator(a_call("playback", {},
+    add_operator(a_call("playback",
+                        "how the playback stands: whether it runs, the frame it stands on and the speed it runs at", {},
                         [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
                             Answer answer = a_reading(std::string("playing=") + (view.playing() ? "on" : "off"));
                             answer.reading.shape = operators::AnswerShape::Switches;
@@ -191,7 +207,10 @@ void register_the_window_calls() {
         " done";
 
     add_operator(a_visible_call(
-        "window", {}, [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
+        "window", {},
+        "this window: its title, whether it is shown, its size, what holds the focus, the menu it carries and how"
+        " many rows the session stands on",
+        [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("window", answer);
             if (window == nullptr)
@@ -207,18 +226,19 @@ void register_the_window_calls() {
             return answer;
         }));
 
-    add_operator(
-        a_call("widgets", {}, [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
-            Answer answer;
-            MainWindow *window = the_window_or_nothing("widgets", answer);
-            if (window == nullptr)
-                return answer;
-            answer.reading.shape = operators::AnswerShape::Text;
-            answer.reading.text = the_widget_roster(*window);
-            return answer;
-        }));
+    add_operator(a_call("widgets",
+                        "the widget roster of this window: every key widget and whether the window carries it", {},
+                        [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
+                            Answer answer;
+                            MainWindow *window = the_window_or_nothing("widgets", answer);
+                            if (window == nullptr)
+                                return answer;
+                            answer.reading.shape = operators::AnswerShape::Text;
+                            answer.reading.text = the_widget_roster(*window);
+                            return answer;
+                        }));
 
-    add_operator(a_call("window_focus",
+    add_operator(a_call("window_focus", "put the keyboard into one widget of this window",
                         {
                             {"widget", true,
                              "the name of the widget the keyboard goes to (the refusal of an unknown name lists the"
@@ -243,7 +263,7 @@ void register_the_window_calls() {
                         }));
 
     add_operator(a_call(
-        "window_key",
+        "window_key", "press one key with the modifiers held and answer the widget it landed on",
         {
             {"key", true,
              "which key to press, by name (a single letter, or one of the named keys the refusal"
@@ -299,6 +319,7 @@ void register_the_window_calls() {
         }));
 
     add_operator(a_call("trigger_action",
+                        "trigger one row of this window's menu by its stable name, the way a click does",
                         {
                             {"action", true,
                              "the stable name of the action to trigger (or of a panel switch); the refusal of an"
@@ -329,7 +350,8 @@ void register_the_window_calls() {
                             return answer;
                         }));
 
-    add_operator(a_call("refresh_widgets", {},
+    add_operator(a_call("refresh_widgets",
+                        "re-read every widget of this window from the session and answer how many it refreshed", {},
                         [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
                             Answer answer;
                             MainWindow *window = the_window_or_nothing("refresh_widgets", answer);
@@ -347,6 +369,8 @@ void register_the_window_calls() {
         {
             {"path", true, "where to write the PNG of the whole window", "", operators::ParamType::Text},
         },
+        "grab the whole window and write it as a PNG, then answer the size, the colours and the byte count of what"
+        " it wrote",
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("screenshot", answer);
@@ -378,6 +402,8 @@ void register_the_window_calls() {
             {"language", true, "which language to put this window into (the values cell lists the ones this build has)",
              "en,zh", operators::ParamType::Text},
         },
+        "put this window into one language and answer the one it speaks now: every menu row, panel title and status"
+        " line is re-read from the catalog in it",
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("set_language", answer);
@@ -402,7 +428,8 @@ void register_the_window_calls() {
             return answer;
         }));
 
-    add_operator(a_call("help_about", {},
+    add_operator(a_call("help_about",
+                        "what this build is: the versions it was built with and the front end this window is", {},
                         [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
                             Answer answer;
                             MainWindow *window = the_window_or_nothing("help_about", answer);
@@ -417,7 +444,7 @@ void register_the_window_calls() {
                             return answer;
                         }));
 
-    add_operator(a_call("help_usage", {},
+    add_operator(a_call("help_usage", "the lines this front end takes on the command line", {},
                         [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
                             Answer answer;
                             MainWindow *window = the_window_or_nothing("help_usage", answer);
@@ -432,62 +459,66 @@ void register_the_window_calls() {
                             return answer;
                         }));
 
-    add_operator(a_call("capability_table", {},
-                        [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
+    add_operator(a_call(
+        "capability_table",
+        "what this window can do: the widgets it carries, the languages it speaks, the operators it registers and the menu it builds",
+        {}, [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            MainWindow *window = the_window_or_nothing("capability_table", answer);
+            if (window == nullptr)
+                return answer;
+            answer.reading.shape = operators::AnswerShape::Text;
+            answer.reading.text = the_capability_text(*window);
+            return answer;
+        }));
+
+    add_operator(a_call("close_window", "ask the person whether to close this window, and close it when they say yes",
+                        {}, [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
                             Answer answer;
-                            MainWindow *window = the_window_or_nothing("capability_table", answer);
+                            MainWindow *window = the_window_or_nothing("close_window", answer);
                             if (window == nullptr)
                                 return answer;
                             answer.reading.shape = operators::AnswerShape::Text;
-                            answer.reading.text = the_capability_text(*window);
+                            window->close();
+                            answer.reading.text =
+                                std::string("{\"closed\":") + (window->isVisible() ? "false" : "true") + "}";
                             return answer;
                         }));
 
     add_operator(a_call(
-        "close_window", {}, [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
+        "console", "run one line of Python in the console panel on this window's session and answer what it printed",
+        {
+            {"code", true, "the Python to run, unchanged (the console panel keeps the namespace)", "",
+             operators::ParamType::Text},
+        },
+        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
-            MainWindow *window = the_window_or_nothing("close_window", answer);
+            MainWindow *window = the_window_or_nothing("console", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
-            window->close();
-            answer.reading.text = std::string("{\"closed\":") + (window->isVisible() ? "false" : "true") + "}";
+            answer.reading.text = window->run_the_console_line(operators::param_text(params, "code"));
             return answer;
         }));
 
-    add_operator(a_call("console",
-                        {
-                            {"code", true, "the Python to run, unchanged (the console panel keeps the namespace)", "",
-                             operators::ParamType::Text},
-                        },
-                        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+    add_operator(a_call("keymap", "which key this window sends where: the shortcut table it answers to", {},
+                        [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
                             Answer answer;
-                            MainWindow *window = the_window_or_nothing("console", answer);
+                            MainWindow *window = the_window_or_nothing("keymap", answer);
                             if (window == nullptr)
                                 return answer;
                             answer.reading.shape = operators::AnswerShape::Text;
-                            answer.reading.text = window->run_the_console_line(operators::param_text(params, "code"));
+                            std::string rows;
+                            for (const MainWindow::KeyRow &row : window->the_key_table()) {
+                                rows += (rows.empty() ? "" : ",") + std::string("{\"combination\":") +
+                                        a_quoted(row.combination) + ",\"action\":" + a_quoted(row.action) + "}";
+                            }
+                            answer.reading.text = "[" + rows + "]";
                             return answer;
                         }));
 
     add_operator(
-        a_call("keymap", {}, [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
-            Answer answer;
-            MainWindow *window = the_window_or_nothing("keymap", answer);
-            if (window == nullptr)
-                return answer;
-            answer.reading.shape = operators::AnswerShape::Text;
-            std::string rows;
-            for (const MainWindow::KeyRow &row : window->the_key_table()) {
-                rows += (rows.empty() ? "" : ",") + std::string("{\"combination\":") + a_quoted(row.combination) +
-                        ",\"action\":" + a_quoted(row.action) + "}";
-            }
-            answer.reading.text = "[" + rows + "]";
-            return answer;
-        }));
-
-    add_operator(
-        a_call("ask_choice",
+        a_call("ask_choice", "put a question to the person with the answers it takes and answer the one they chose",
                {
                    {"question", true, "the question to put to the person", "", operators::ParamType::Text},
                    {"options", true,
@@ -534,62 +565,67 @@ void register_the_window_calls() {
                    box.setText(QString::fromStdString(question));
                    for (int index = 0; index < labels.size(); ++index)
                        box.addButton(labels.at(index), static_cast<QMessageBox::ButtonRole>(index));
+                   window->note_a_dialog_opened(true);
                    box.exec();
+                   window->note_a_dialog_opened(false);
                    const QString chosen = box.clickedButton() != nullptr ? box.clickedButton()->text() : QString();
                    answer.reading.text = std::string("{\"question\":") + a_quoted(question) +
                                          ",\"answer\":" + a_quoted(chosen.toStdString()) + "}";
                    return answer;
                }));
 
-    add_operator(
-        a_call("ask_path",
-               {
-                   {"kind", true, "which kind of file dialog to ask for (this build declares the kinds listed here)",
-                    "open-model,open-motion,open-project,save-project,export-baked-vmd", operators::ParamType::Text},
-               },
-               [kNoDialog](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
-                   Answer answer;
-                   MainWindow *window = the_window_or_nothing("ask_path", answer);
-                   if (window == nullptr)
-                       return answer;
-                   answer.reading.shape = operators::AnswerShape::Text;
-                   const std::string kind = operators::param_text(params, "kind");
-                   static const std::pair<const char *, const char *> kTheKinds[] = {
-                       {"open-model", "*.pmx"},    {"open-motion", "*.vmd"},      {"open-project", "*.mmdm"},
-                       {"save-project", "*.mmdm"}, {"export-baked-vmd", "*.vmd"},
-                   };
-                   const char *filter = nullptr;
-                   for (const auto &one : kTheKinds) {
-                       if (kind == one.first)
-                           filter = one.second;
-                   }
-                   if (filter == nullptr) {
-                       std::string kinds;
-                       for (const auto &one : kTheKinds)
-                           kinds += (kinds.empty() ? "" : ", ") + std::string(one.first);
-                       answer.refuse("ask_path: refusing: '" + kind +
-                                     "' is not a kind of file dialog this"
-                                     " build declares (" +
-                                     kinds + "); nothing was done");
-                       answer.reading.text = answer.refusal;
-                       return answer;
-                   }
-                   if (QGuiApplication::platformName() == QString::fromUtf8("offscreen")) {
-                       answer.refuse(std::string("ask_path: refusing: ") + kNoDialog);
-                       answer.reading.text = answer.refusal;
-                       return answer;
-                   }
-                   const bool saving = kind == "save-project" || kind == "export-baked-vmd";
-                   const QString chosen = saving ? QFileDialog::getSaveFileName(window, QString::fromStdString(kind),
-                                                                                QString(), QString::fromUtf8(filter))
-                                                 : QFileDialog::getOpenFileName(window, QString::fromStdString(kind),
-                                                                                QString(), QString::fromUtf8(filter));
-                   answer.reading.text =
-                       std::string("{\"kind\":") + a_quoted(kind) + ",\"path\":" + a_quoted(chosen.toStdString()) + "}";
-                   return answer;
-               }));
+    add_operator(a_call(
+        "ask_path",
+        "ask the person for one path through the file dialog this build puts on the display, and answer the path they picked",
+        {
+            {"kind", true, "which kind of file dialog to ask for (this build declares the kinds listed here)",
+             "open-model,open-motion,open-project,save-project,export-baked-vmd", operators::ParamType::Text},
+        },
+        [kNoDialog](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            MainWindow *window = the_window_or_nothing("ask_path", answer);
+            if (window == nullptr)
+                return answer;
+            answer.reading.shape = operators::AnswerShape::Text;
+            const std::string kind = operators::param_text(params, "kind");
+            static const std::pair<const char *, const char *> kTheKinds[] = {
+                {"open-model", "*.pmx"},    {"open-motion", "*.vmd"},      {"open-project", "*.mmdm"},
+                {"save-project", "*.mmdm"}, {"export-baked-vmd", "*.vmd"},
+            };
+            const char *filter = nullptr;
+            for (const auto &one : kTheKinds) {
+                if (kind == one.first)
+                    filter = one.second;
+            }
+            if (filter == nullptr) {
+                std::string kinds;
+                for (const auto &one : kTheKinds)
+                    kinds += (kinds.empty() ? "" : ", ") + std::string(one.first);
+                answer.refuse("ask_path: refusing: '" + kind +
+                              "' is not a kind of file dialog this"
+                              " build declares (" +
+                              kinds + "); nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            if (QGuiApplication::platformName() == QString::fromUtf8("offscreen")) {
+                answer.refuse(std::string("ask_path: refusing: ") + kNoDialog);
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const bool saving = kind == "save-project" || kind == "export-baked-vmd";
+            window->note_a_dialog_opened(true);
+            const QString chosen = saving ? QFileDialog::getSaveFileName(window, QString::fromStdString(kind),
+                                                                         QString(), QString::fromUtf8(filter))
+                                          : QFileDialog::getOpenFileName(window, QString::fromStdString(kind),
+                                                                         QString(), QString::fromUtf8(filter));
+            window->note_a_dialog_opened(false);
+            answer.reading.text =
+                std::string("{\"kind\":") + a_quoted(kind) + ",\"path\":" + a_quoted(chosen.toStdString()) + "}";
+            return answer;
+        }));
 
-    add_operator(a_call("divider",
+    add_operator(a_call("divider", "set how many pixels one panel of this window gets",
                         {
                             {"panel", true, "which panel gets the pixels (the values cell lists the four)",
                              "viewport,timeline,panels,console", operators::ParamType::Text},

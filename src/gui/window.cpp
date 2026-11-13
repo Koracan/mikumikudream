@@ -84,6 +84,17 @@ void forget_the_window(MainWindow &window) {
         g_the_window = nullptr;
 }
 
+bool MainWindow::modal_is_up() { return a_dialog_is_up_; }
+
+ViewportSite MainWindow::the_viewport_site() const {
+    ViewportSite site;
+    if (viewport_ == nullptr)
+        return site;
+    site.width = viewport_->width();
+    site.height = viewport_->height();
+    return site;
+}
+
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent), host_(session::Session(EditData(), session::View(), session::EditStack())) {
     note_the_window(*this);

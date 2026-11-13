@@ -114,7 +114,7 @@ std::string the_bone_key_written(const EditData &edit, const session::View &view
 }
 
 void register_the_viewport_calls() {
-    add_operator(a_call("viewport_ledger", {},
+    add_operator(a_call("viewport_ledger", "the devices and the batches this run handed to the picture", {},
                         [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
                             Answer answer;
                             MainWindow *window = the_window_or_nothing("viewport_ledger", answer);
@@ -139,27 +139,29 @@ void register_the_viewport_calls() {
                             return answer;
                         }));
 
-    add_operator(a_call("camera_gizmo", {},
-                        [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
-                            Answer answer = a_reading(std::string());
-                            MainWindow *window = the_window_or_nothing("camera_gizmo", answer);
-                            if (window == nullptr)
-                                return answer;
-                            operators::OperatorResult handles;
-                            window->call("handles", Params(), handles);
-                            answer.reading.shape = operators::AnswerShape::Text;
-                            std::string cells;
-                            for (const char *name : {"camera_gizmo_selected", "camera_gizmo_drawn",
-                                                     "camera_gizmo_frame", "camera_gizmo_ok", "camera_gizmo_problem"}) {
-                                cells += (cells.empty() ? "" : ",") + a_quoted(name) + ":" +
-                                         reading_value_cell(handles.reading.text, name);
-                            }
-                            answer.reading.text = "{" + cells + "}";
-                            return answer;
-                        }));
+    add_operator(a_call(
+        "camera_gizmo",
+        "the camera handles this viewport draws: where they stand, what they look like and which one the pointer is over",
+        {}, [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer = a_reading(std::string());
+            MainWindow *window = the_window_or_nothing("camera_gizmo", answer);
+            if (window == nullptr)
+                return answer;
+            operators::OperatorResult handles;
+            window->call("handles", Params(), handles);
+            answer.reading.shape = operators::AnswerShape::Text;
+            std::string cells;
+            for (const char *name : {"camera_gizmo_selected", "camera_gizmo_drawn", "camera_gizmo_frame",
+                                     "camera_gizmo_ok", "camera_gizmo_problem"}) {
+                cells +=
+                    (cells.empty() ? "" : ",") + a_quoted(name) + ":" + reading_value_cell(handles.reading.text, name);
+            }
+            answer.reading.text = "{" + cells + "}";
+            return answer;
+        }));
 
     add_operator(a_call(
-        "pixel_of",
+        "pixel_of", "the pixel one bone stands on in this viewport at the frame the session stands on",
         {
             {"bone", true, "which bone, by the index the session's own bone list gives it", "",
              operators::ParamType::Integer},
@@ -202,7 +204,7 @@ void register_the_viewport_calls() {
         }));
 
     add_operator(a_call(
-        "view_mouse",
+        "view_mouse", "one phase of a pointer event on the viewport: the camera the event leaves behind",
         {
             {"phase", true, "which phase of the pointer this is (the values cell lists the four)",
              "press,move,release,wheel", operators::ParamType::Text},
@@ -275,7 +277,7 @@ void register_the_viewport_calls() {
         }));
 
     add_operator(a_call(
-        "gizmo_mouse",
+        "gizmo_mouse", "one phase of a pointer event on the gizmo: a press, a move or a release",
         {
             {"phase", true, "which phase of the pointer this is (the values cell lists the three)",
              "press,move,release", operators::ParamType::Text},
@@ -350,7 +352,7 @@ void register_the_viewport_calls() {
         }));
 
     add_operator(a_call(
-        "viewport_key",
+        "viewport_key", "type one key into the viewport and answer the view it left",
         {
             {"key", true, "which key to type (the values cell lists the eight)", "g,r,x,y,z,escape,return,space",
              operators::ParamType::Text},
@@ -432,6 +434,7 @@ void register_the_viewport_calls() {
 
     add_operator(a_call(
         "properties_field",
+        "drive one field of the properties panel through one phase of editing and answer what it holds",
         {
             {"component", true,
              "which field of the panel to drive: one of the seven pose components, morph for the"

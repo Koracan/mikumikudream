@@ -62,32 +62,33 @@ int the_model_number_of(const EditData &edit, const session::RowIdentity &row) {
 }
 
 void register_the_structure_calls() {
-    add_operator(a_call(
-        "structure_view", {}, [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
-            Answer answer;
-            MainWindow *window = the_window_or_nothing("structure_view", answer);
-            if (window == nullptr)
-                return answer;
-            answer.reading.shape = operators::AnswerShape::Text;
-            const StructureView *view = window->structure();
-            if (view == nullptr) {
-                answer.refuse("structure_view: this window has no structure view widget; nothing was"
-                              " read");
-                answer.reading.text = answer.refusal;
-                return answer;
-            }
-            const StructureView::Columns columns = view->columns();
-            answer.reading.text = std::string("{\"rows\":") + an_integer(view->rows()) +
-                                  ",\"top_level\":" + an_integer(view->top_level_rows()) +
-                                  ",\"columns\":{\"object\":" + an_integer(columns.object) +
-                                  ",\"kind\":" + an_integer(columns.kind) + ",\"keys\":" + an_integer(columns.keys) +
-                                  "},\"current\":" + a_quoted(view->the_current_row()) +
-                                  ",\"selected\":" + a_quoted(view->selection_text()) + "}";
-            return answer;
-        }));
+    add_operator(a_call("structure_view", "the rows the structure view holds, in the order it shows them", {},
+                        [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
+                            Answer answer;
+                            MainWindow *window = the_window_or_nothing("structure_view", answer);
+                            if (window == nullptr)
+                                return answer;
+                            answer.reading.shape = operators::AnswerShape::Text;
+                            const StructureView *view = window->structure();
+                            if (view == nullptr) {
+                                answer.refuse("structure_view: this window has no structure view widget; nothing was"
+                                              " read");
+                                answer.reading.text = answer.refusal;
+                                return answer;
+                            }
+                            const StructureView::Columns columns = view->columns();
+                            answer.reading.text = std::string("{\"rows\":") + an_integer(view->rows()) +
+                                                  ",\"top_level\":" + an_integer(view->top_level_rows()) +
+                                                  ",\"columns\":{\"object\":" + an_integer(columns.object) +
+                                                  ",\"kind\":" + an_integer(columns.kind) +
+                                                  ",\"keys\":" + an_integer(columns.keys) +
+                                                  "},\"current\":" + a_quoted(view->the_current_row()) +
+                                                  ",\"selected\":" + a_quoted(view->selection_text()) + "}";
+                            return answer;
+                        }));
 
     add_operator(a_call(
-        "structure_display",
+        "structure_display", "the column widths the structure view is drawn with",
         {
             {"object", true, "the width in pixels of the object column (the row's own name)", "",
              operators::ParamType::Integer},
@@ -135,7 +136,7 @@ void register_the_structure_calls() {
             return answer;
         }));
 
-    add_operator(a_call("structure_key",
+    add_operator(a_call("structure_key", "type one key into the structure view and answer what it did",
                         {
                             {"key", true, "which key to type (the values cell lists the one this view judges)",
                              "delete", operators::ParamType::Text},
@@ -173,7 +174,7 @@ void register_the_structure_calls() {
                             return answer;
                         }));
 
-    add_operator(a_call("structure_menu",
+    add_operator(a_call("structure_menu", "choose one item of a row's context menu in the structure view",
                         {
                             {"row", true,
                              "which row to right-click, by the identity the row model gives it (model:0, bone:<index>,"
@@ -241,7 +242,7 @@ void register_the_structure_calls() {
                         }));
 
     add_operator(
-        a_call("structure_row",
+        a_call("structure_row", "click one row of the structure view and answer the selection it left",
                {
                    {"row", true,
                     "which row to click, by the identity the row model gives it (model:0, bone:<index>,"
