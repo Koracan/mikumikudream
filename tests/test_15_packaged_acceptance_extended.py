@@ -77,25 +77,25 @@ class ThePurifiedEnvironmentIsRealTest(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
-class TheWindowPathRunsUnderTheNewEntryNameTest(unittest.TestCase):
+class TheWindowPathRunsUnderTheOneSyntaxTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
         _zip, cls.stage, _blob = package_parts(cls)
 
-    def test_the_legacy_flag_spelling_is_refused_by_the_packaged_binary(self):
+    def test_an_argument_before_the_dash_dash_is_refused_by_the_packaged_binary(self):
         root = os.path.abspath(self.stage)
         work, tried = common.work_dir_outside(common.REPO_ROOT, root)
         self.assertIsNotNone(work, "cannot build a working directory outside the package: %s" % "; ".join(tried))
         try:
             rc, blob = check_portable.run_window_script(
-                root, [check_portable.window_path_entry("mmdm_action_help_about")], cwd=work,
-                entry=check_portable.WINDOW_PATH_LEGACY_FLAG)
+                root, ["mmdm.invoke_operator('state')"], cwd=work,
+                arguments=[check_portable.WINDOW_PATH_STRAY_ARGUMENT])
         finally:
             shutil.rmtree(work, ignore_errors=True)
-        self.assertEqual(rc, 2, "the old shape still works: \n%s" % blob)
-        self.assertIn(check_portable.WINDOW_PATH_LEGACY_FLAG, blob,
-                      "the refusal does not name which flag is unknown: \n%s" % blob)
+        self.assertEqual(rc, 2, "a word before -- was accepted: \n%s" % blob)
+        self.assertIn(check_portable.WINDOW_PATH_STRAY_ARGUMENT, blob,
+                      "the refusal does not name the word it does not know: \n%s" % blob)
 
 
 class ThePackagedCatalogDrivesTheWindowTest(unittest.TestCase):
@@ -163,7 +163,7 @@ class TheCounterProofSetTest(unittest.TestCase):
             lambda tree: os.remove(os.path.join(
                 tree, common.I18N_CATALOG_REL.replace("/", os.sep))),
             [common.I18N_CATALOG_REL],
-            lambda tree: check_portable.check_catalog_rendering(tree, language="en"))
+            lambda tree: check_portable.check_catalog_keys(tree, language="en"))
 
 # 截图算子要真窗口（离屏是无头空壳，按缺窗口具名拒绝），所以只注入 QT_QPA_PLATFORM=windows。
 

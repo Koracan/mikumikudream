@@ -91,9 +91,9 @@ def run_script_at(port, code, read_timeout=PORT_TIMEOUT):
 
 
 def operator_code(name, params):
-    """一条算子调用的代码：名字 + 逐字实参，数据那一半放进 result。"""
+    """一条算子调用的代码：名字 + 逐字实参，答案里那一半数据（写算子没有这一半）放进 result。"""
     spelled = "".join(", %s=%r" % (key, value) for key, value in sorted((params or {}).items()))
-    return "import mmdm\nresult = mmdm.invoke_operator(%r%s)['data']" % (name, spelled)
+    return "import mmdm\nresult = mmdm.invoke_operator(%r%s).get('data')" % (name, spelled)
 
 
 #: 会话状态那一条只读读数：判据要的那几格（有没有模型、几根骨、站在哪一帧、哪一份资产）。
@@ -482,7 +482,7 @@ def the_packaged_script(model, motion, scrub):
     """
     return ("import mmdm\n"
             + door_script(model, motion)
-            + ("mmdm.invoke_operator('set_frame', frame=%d)['data']\n"
+            + ("mmdm.invoke_operator('set_frame', frame=%d)\n"
                "answer = mmdm.invoke_operator('state')['data']\n"
                "print('BONES', answer['bones'])\n"
                "print('FRAME', answer['frame'])\n"
