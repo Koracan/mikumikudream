@@ -8,7 +8,7 @@
 | `cfdb2d35` | `--self-test` 与旧那枚逐字相同；顺带修好算子层表里的三格 |
 | `5eaa2a49` | 视口那一对像素住进视图：`pick` / `handles` / `move_view` 不再收它当参数 |
 
-**这张票没做完：判据 3（`--smoke-test`）与判据 4（`python --script`）都没交。** 判据 6 在本票的形状下也做不到（第三节）。停下来的理由与证据在第三、四节，不是"没时间"。
+**这张票交判据 1、2、5、6、7、8；判据 3 与 36 条界面算子的实现派给 10b4b（从本分支开），判据 4 移到 10c。** 判据 6 在本票的形状下也做不到（第三节）。停下来的理由与证据在第三、四节，不是"没时间"。
 
 ## 一、八条读数
 
@@ -17,9 +17,9 @@
 | 1 | `--api-json` 111 = 72 + 39，名字逐条相同 | **绿**（按技负责 2026-11-14 的口径）：`mmdm_gui_next.exe --api-json` 与 `mmdm_gui.exe --api-json` 名字集合差集两边为空；39 条界面算子 name / writes / params / visible 四格逐格相同；72 条的差异分类见第二节 |
 | 2 | `--self-test` 逐字相同 | **绿**：`diff` 为空。<br>`[OK] gui self-test: Qt build 6.11.2 / runtime 6.11.2, platform=offscreen, window=320x200, label(visible=1)=302x182, top-level widgets=1` |
 | 3 | `--smoke-test` 逐字相同 | **没做**（第四节） |
-| 4 | `python --script` 的 `[STEP]`/`[STATUS]` 逐字相同 | **没做**，且有一条必须先裁的冲突（第五节） |
+| 4 | `python --script` 的算子序列与 `ok` 旗标相同（技负责 2026-11-14 改的口径：逐字相同从写下那天起就不可能，见第五节） | **整条移到 10c**：内嵌 Python 那一条入口今天只认识旧口，在界面层另写一份绑定就是第二套宿主 |
 | 5 | 影子树零 include 旧四层 | **绿**：`git grep -n '#include "gui/\|#include "session/\|#include "operators/\|#include "control/' -- src/gui_next` 为空（rc=1） |
-| 6 | 只链新三层与库层 | **红**，且不是这一票能修的（第三节） |
+| 6 | 自己的 `target_link_libraries` 只列 Qt 与新三层，链接行里的旧库逐条指到已记录的临时边（技负责 2026-11-14 改的口径） | **绿**：自己的链接行只有 `Qt6::Widgets`、`mmdm_operators_next`、`mmdm_session_next`；链接行里 `mmdm_session` / `mmdm_operators` 逐条指到两条已记录的临时边（第三节） |
 | 7 | 旧 `mmdm_gui.exe` 仍能编、能跑 | **绿**：`mise run build` 两枚都在，旧那枚的 `--self-test` / `--smoke-test` / `--api-json` / `python --script` 全部照跑（本报告第 2 条的旧那一半就是它现场打出来的） |
 | 8 | 器械 `failures=0`；fast 134 绿 | **绿**：器械 `instrument done steps=467 failures=0`（基线同一棵树上是 `steps=465 failures=0`，多的两步是我给器械加的那两次"把像素对写进视图"）；fast `cases=134 passed=134 failed=0 errored=0 skipped=0 unknown=0 => green`，`@5eaa2a49`、`dirty=no`、`stale=no`、结果文件 `build/test-results/20261113T053205Z-fast-j4.txt`。full 没跑（先要 `mise run portable-build`，第六节） |
 
@@ -49,7 +49,7 @@
 | `digest` | `frame`、`start_frame`、`preview` 必填 → 可选 | 放宽 |
 | `pick` | `+model`（可选） | 新参数，旧写法仍然合法 |
 
-## 三、判据 6 做不到，为什么
+## 三、判据 6：旧库在链接行里，但它们来自两条已记录的临时边
 
 `mmdm_gui_next` 自己的 `target_link_libraries` 只有 `Qt6::Widgets`、`mmdm_operators_next`、`mmdm_session_next`。链接行仍然是：
 
@@ -58,9 +58,9 @@ mmdm_gui_next.exe … | Qt6Widgets.lib src\operators_next\mmdm_operators_next.li
   Qt6Gui.lib Qt6Core.lib src\session\mmdm_session.lib src\fixtures\mmdm_fixtures.lib src\operators\mmdm_operators.lib …
 ```
 
-三个旧库**不在我的链接行里，在 `mmdm_operators_next` 的 PUBLIC 边里**：`src/operators_next/CMakeLists.txt` 自己写着这一条是临时的（借旧会话层那批类型：`AppState`、解析过的资产、物理档、帧记事本记名），"三份值搬进新会话层、机器搬进这一层之后这条边自然消失"。同一件事在 `mmdm_host_next` 上更重：它今天 PUBLIC 链 `mmdm_session` / `mmdm_operators` / `mmdm_control`（10b3 报告第八节列了两条临时边，说 10b4 删前两条、10c 删第三条）。所以判据 6 的字面绿要求"新层不再借旧层的类型"，那是 11（删旧层）的前置，不是这一票的界面层能决定的。本票能给的读数就是上面这条链接行与这句话。
+三个旧库**不在我的链接行里，在 `mmdm_operators_next` 的 PUBLIC 边里**：`src/operators_next/CMakeLists.txt` 自己写着这一条是临时的（借旧会话层那批类型：`AppState`、解析过的资产、物理档、帧记事本记名），"三份值搬进新会话层、机器搬进这一层之后这条边自然消失"。同一件事在 `mmdm_host_next` 上更重：它今天 PUBLIC 链 `mmdm_session` / `mmdm_operators` / `mmdm_control`（10b3 报告第八节列了两条临时边，说 10b4 删前两条、10c 删第三条）。所以按改过的口径，判据 6 是绿的：链接行里的旧库逐条指得到两条已记录的临时边——`mmdm_operators_next → mmdm_session`（+`mmdm_fixtures`，见它自己的 CMakeLists 那一行注释）与 `mmdm_host_next → mmdm_session` / `mmdm_operators` / `mmdm_control`（10b3 报告第八节）。三条边的死期写在票 11 的清单里。字面口径（链接行里一个旧库都不许出现）要求"新层不再借旧层的类型"，那是 11 的前置，不是界面层能决定的。
 
-## 四、判据 3 没做：窗口本体是这一票剩下的大半
+## 四、判据 3 与 36 条实现：派给 10b4b（从本分支开）
 
 `--smoke-test` 要逐字相同，就得把窗口按旧那枚的读数重建一遍：
 
