@@ -1,5 +1,4 @@
 #include "gpu_render/gpu_frame.h"
-#include "core/env.h"
 
 #include "gpu_render/offscreen_frame.h"
 #include "session/offscreen_session.h"
@@ -16,21 +15,6 @@ namespace {
 
 //   有会话的那一侧挂上来的那一格：离屏那一帧的叠加层事实从它取。没有这一格 = 这一帧没有那一层。
 BoneOverlayFactsProvider g_bone_overlay_facts_provider;
-
-//   这一跑用哪个图形后端：render_frame 没有 --backend，只有环境变量那条入口（与别的入口同一份解析）。
-bool the_backend_this_run_asks_for(RhiRequest *request, std::string *failure) {
-    const char *from_env = mmdm::environment("MMDM_RHI_BACKEND");
-    const std::string name = from_env == nullptr ? std::string() : std::string(from_env);
-    const RhiArgs resolved = resolve_rhi_request(std::string(), false, name, from_env != nullptr);
-    if (!resolved.ok) {
-        *failure = resolved.error;
-        return false;
-    }
-    *request = resolved.request;
-    if (from_env != nullptr)
-        request->explicit_request = true;
-    return true;
-}
 
 } // namespace
 

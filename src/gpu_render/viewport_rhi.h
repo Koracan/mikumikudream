@@ -29,6 +29,10 @@ struct RhiArgs {
 };
 RhiArgs resolve_rhi_request(const std::string &cli_name, bool cli_given, const std::string &env_name, bool env_given);
 
+//   Which graphics backend this run asks for: the environment variable is the one entry the pictures have (the frames
+//   and the batches alike read it here). False with *failure filled = that request cannot be honoured as it stands.
+bool the_backend_this_run_asks_for(RhiRequest *request, std::string *failure);
+
 const char *rhi_api_name(RhiBackend backend);
 QRhi::Implementation rhi_implementation(RhiBackend backend);
 

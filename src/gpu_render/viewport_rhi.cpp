@@ -203,6 +203,20 @@ RhiArgs resolve_rhi_request(const std::string &cli_name, bool cli_given, const s
     return args;
 }
 
+bool the_backend_this_run_asks_for(RhiRequest *request, std::string *failure) {
+    const char *from_env = mmdm::environment("MMDM_RHI_BACKEND");
+    const std::string name = from_env == nullptr ? std::string() : std::string(from_env);
+    const RhiArgs resolved = resolve_rhi_request(std::string(), false, name, from_env != nullptr);
+    if (!resolved.ok) {
+        *failure = resolved.error;
+        return false;
+    }
+    *request = resolved.request;
+    if (from_env != nullptr)
+        request->explicit_request = true;
+    return true;
+}
+
 std::string rhi_environment_error(RhiBackend requested) {
     const std::string want = rhi_api_name(requested);
     if (env_present("QT_WIDGETS_RHI_BACKEND")) {
