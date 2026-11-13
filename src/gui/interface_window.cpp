@@ -224,6 +224,9 @@ void register_the_window_calls() {
                 ",\"focus\":" + a_quoted(window->the_focus_name()) + ",\"has_window\":" +
                 (QGuiApplication::platformName() != QString::fromUtf8("offscreen") ? "true" : "false") +
                 ",\"platform\":" + a_quoted(QGuiApplication::platformName().toStdString()) +
+                ",\"viewport_width\":" + an_integer(window->the_viewport_site().width) +
+                ",\"viewport_height\":" + an_integer(window->the_viewport_site().height) + ",\"time_view_height\":" +
+                an_integer(window->time_view() != nullptr ? window->time_view()->height() : 0) +
                 ",\"menus\":" + the_menu_table_text(*window) +
                 ",\"rows\":" + an_integer(static_cast<long long>(window->the_rows().size())) + "}";
             return answer;
