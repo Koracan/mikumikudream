@@ -75,7 +75,7 @@ def call(operator, **params):
 
 
 def identity():
-    return call("digest", scope="edit_data", frame=None, start_frame=None, preview=None)["data"]["digest_value"]
+    return call("digest", scope="edit_data", frame=None, start_frame=None, preview=None)["data"]["value"]
 
 
 def look(tag):
@@ -95,6 +95,7 @@ def look(tag):
 def build(model, motion, camera, graph):
     call("new_project")
     call("add_model", path=model)
+    call("select_row", row="model:0")
     if graph:
         call("build_ik_graph", force="on", model="#1")
     if motion is not None:
@@ -108,6 +109,7 @@ def build(model, motion, camera, graph):
 
 def open_the_project(path):
     call("open_project", path=path)
+    call("select_row", row="model:0")
     call("set_preview", name="export")
     call("set_frame", frame=__FRAME__)
 '''

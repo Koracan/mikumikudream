@@ -47,11 +47,12 @@ BONE = 1
 FRAME = 3
 OPEN = (
     "import mmdm\n"
-    "mmdm.invoke_operator('new_project')['data']\n"
-    "mmdm.invoke_operator('add_model', path=%r)['data']\n"
-    "mmdm.invoke_operator('open_motion', path=%r)['data']\n"
-    "mmdm.invoke_operator('select_bone', index=%d)['data']\n"
-    "mmdm.invoke_operator('set_frame', frame=%d)['data']\n" % (MODEL, MOTION, BONE, FRAME)
+    "mmdm.invoke_operator('new_project')\n"
+    "mmdm.invoke_operator('add_model', path=%r)\n"
+    "mmdm.invoke_operator('select_row', row='model:0')\n"
+    "mmdm.invoke_operator('open_motion', path=%r)\n"
+    "mmdm.invoke_operator('select_bone', index=%d)\n"
+    "mmdm.invoke_operator('set_frame', frame=%d)\n" % (MODEL, MOTION, BONE, FRAME)
 )
 MARK = "T431 "
 WRITES = 3
@@ -62,7 +63,7 @@ import mmdm
 
 seen = []
 for value in (2.25, 2.5, 2.75):
-    mmdm.invoke_operator('edit_pose', component='py', value=value)['data']
+    mmdm.invoke_operator('edit_pose', component='py', value=value)
     cells = mmdm.invoke_operator('state')['data']
     seen.append({"depth": int(cells["undo_depth"]), "cursor": int(cells["undo_cursor"]),
                  "edit": cells["edit_identity"], "cell": cells["history_cell_identity"]})
@@ -80,9 +81,9 @@ import json
 import mmdm
 
 for value in (2.5, 2.25):
-    mmdm.invoke_operator('edit_pose', component='py', value=value)['data']
+    mmdm.invoke_operator('edit_pose', component='py', value=value)
 print(%r + json.dumps({"state": mmdm.invoke_operator('state')['data'],
-                       "checkpoint": mmdm.invoke_operator('push_checkpoint')['data']}))
+                       "checkpoint": mmdm.invoke_operator('push_checkpoint').get('data')}))
 '''
 
 
@@ -149,7 +150,7 @@ def the_net_zero_arm():
     port = opened("t431-a-value-that-did-not-move")
     try:
         #   先把这一份值写成它自己的一格：净变化为零说的是"这一段的开头与结尾是同一份值"，不是"从没有键到有键"。
-        ran(run(port, "mmdm.invoke_operator('edit_pose', component='py', value=2.25)['data']"), "edit_pose")
+        ran(run(port, "mmdm.invoke_operator('edit_pose', component='py', value=2.25)"), "edit_pose")
         arm = {"before": state(port)}
         arm["witness"] = printed(run(port, NET_ZERO_SCRIPT % MARK))
         arm["after"] = state(port)

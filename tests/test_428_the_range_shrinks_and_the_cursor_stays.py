@@ -103,6 +103,7 @@ def cells():
 def build(preview):
     call("new_project")
     call("add_model", path=__MODEL__)
+    call("select_row", row="model:0")
     for frame in __KEYS__:
         call("motion_set_key", bone=__BONE__, frame=frame, translation="0.1,0,0")
     call("set_preview", name=preview)
