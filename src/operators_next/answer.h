@@ -126,7 +126,21 @@ enum class CallStatus {
     ContextRefused,
 };
 
+//   What a front end leaves behind for one end of one call, as the number a caller concludes from. A refusal carries
+//   one number whatever refused it; a call that ran carries whether it judged yes; the fourth is the front end's own.
+enum ExitCode : int {
+    kJudgedYes = 0,
+    kJudgedNo = 1,
+    kRefused = 2,
+    kNoSuchName = 3,
+};
+
+int exit_code_of(CallStatus status, const AnswerCommon &answer);
+
 std::string call_status_text(CallStatus status, bool ok);
+
+//   The name of one end of a call, as the table spells it.
+const char *call_status_name(CallStatus status);
 std::string first_fail_text(const std::vector<std::string> &log);
 
 }

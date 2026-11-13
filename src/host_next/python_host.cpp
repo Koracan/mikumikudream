@@ -1,5 +1,5 @@
-#include "cli/embedded_python.h"
-#include "cli/embedded_python_internal.h"
+#include "host_next/python_script.h"
+#include "host_next/python_script_internal.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "core/app_paths.h"
-#include "operators/registry.h"
+#include "operators_next/answer.h"
 #include "runtime/runtime_home.h"
 
 #ifdef _WIN32
@@ -184,7 +184,7 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
     const PythonRuntime runtime = resolve_python_runtime();
     if (!runtime.error.empty()) {
         std::fprintf(stderr, "%s\n", runtime.error.c_str());
-        return exit_code_refused();
+        return operators::kRefused;
     }
     // python3XX.dll 住在 exe 旁 python/ 下，加载器不会去那里找；首次用 CPython 前必须把该目录登记给加载器（DELAYLOAD 为这一刻）。
 
@@ -196,7 +196,7 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
     std::FILE *fp = open_script(script_path);
     if (fp == nullptr) {
         std::fprintf(stderr, "[FAIL] cannot open python script: %s\n", script_path.c_str());
-        return exit_code_refused();
+        return operators::kRefused;
     }
 
     std::vector<std::string> argv_strings;
@@ -214,7 +214,7 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
         std::fprintf(stderr, "[FAIL] %s\n", problem.c_str());
         std::fclose(fp);
         PyConfig_Clear(&config);
-        return exit_code_refused();
+        return operators::kRefused;
     }
     PyStatus status = PyConfig_SetBytesArgv(&config, static_cast<int>(argv.size()), argv.data());
     if (PyStatus_Exception(status)) {
@@ -227,7 +227,7 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
         std::fprintf(stderr, "[FAIL] %s\n", register_problem.c_str());
         std::fclose(fp);
         PyConfig_Clear(&config);
-        return exit_code_refused();
+        return operators::kRefused;
     }
 
     status = Py_InitializeFromConfig(&config);
@@ -391,9 +391,9 @@ int print_python_info(std::ostream &out, std::ostream &err) {
         out << line << "\n";
     if (!runtime.error.empty()) {
         err << runtime.error << "\n";
-        return exit_code_refused();
+        return operators::kRefused;
     }
-    return exit_code_judged(true);
+    return operators::kJudgedYes;
 }
 
 }

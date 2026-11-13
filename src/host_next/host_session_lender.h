@@ -1,6 +1,5 @@
 #pragma once
 
-#include "cli/embedded_python.h"
 #include "host_next/app_session_host.h"
 #include "session/app_session.h"
 

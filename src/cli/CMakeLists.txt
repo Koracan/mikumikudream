@@ -1,5 +1,4 @@
-add_executable(mmdm main.cpp embedded_python.cpp api_json.cpp session_host.cpp temporary_session.cpp
-  embedded_python_module.cpp embedded_python_host.cpp
+add_executable(mmdm main.cpp api_json.cpp session_host.cpp temporary_session.cpp python_module.cpp
   interface_layer_operators.cpp interface_layer_renderers.cpp interface_layer_image_decoder.cpp
   offscreen_session.cpp)
 

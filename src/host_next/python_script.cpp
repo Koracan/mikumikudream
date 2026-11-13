@@ -1,5 +1,5 @@
-#include "cli/embedded_python.h"
-#include "cli/embedded_python_internal.h"
+#include "host_next/python_script.h"
+#include "host_next/python_script_internal.h"
 
 #include <atomic>
 #include <cmath>
@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "io/json_writer.h"
-#include "operators/registry.h"
+#include "operators_next/answer.h"
 
 #include <Python.h>
 
@@ -598,7 +598,7 @@ ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::s
         host_ = std::make_unique<PythonHost>();
     if (!host_->ok()) {
         report.refused = true;
-        report.exit_code = exit_code_refused();
+        report.exit_code = operators::kRefused;
         report.refusal = host_->problem();
         report.text = host_->problem();
         return report;
@@ -607,7 +607,7 @@ ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::s
         globals_ = host_->fresh_globals();
         if (globals_ == nullptr) {
             report.refused = true;
-            report.exit_code = exit_code_refused();
+            report.exit_code = operators::kRefused;
             report.refusal = "this front end cannot get a namespace from the embedded interpreter";
             report.text = report.refusal;
             return report;
@@ -632,7 +632,7 @@ ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::s
             if (!program && !PyErr_ExceptionMatches(PyExc_SyntaxError)) {
                 report.problem = "the embedded interpreter cannot compile this line";
                 report.refused = true;
-                report.exit_code = exit_code_refused();
+                report.exit_code = operators::kRefused;
                 report.refusal = report.problem;
                 report.text = report.problem;
                 PyErr_Clear();
@@ -668,12 +668,12 @@ ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::s
                 report.exit_code = refusal_code;
                 report.refusal = headline;
             } else {
-                report.exit_code = exit_code_judged(false);
+                report.exit_code = operators::kJudgedNo;
             }
         } else {
             Py_DECREF(object);
             report.ran = true;
-            report.exit_code = exit_code_judged(true);
+            report.exit_code = operators::kJudgedYes;
             report.text = the_text();
         }
         report.stderr_text = the_errors();
@@ -686,9 +686,32 @@ ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::s
     return report;
 }
 
+namespace {
+
+//   One line of text, for a record whose reader has one line per record: every run of whitespace becomes one space and
+//   the ends are trimmed.
+std::string one_line(const std::string &text) {
+    std::string out;
+    bool pending_space = false;
+    for (const char c : text) {
+        if (c == '\n' || c == '\r' || c == '\t' || c == ' ') {
+            pending_space = !out.empty();
+            continue;
+        }
+        if (pending_space) {
+            out.push_back(' ');
+            pending_space = false;
+        }
+        out.push_back(c);
+    }
+    return out;
+}
+
+}
+
 mmdm::ScriptRecordLine script_record_line(const std::string &code, const ScriptReport &report) {
     ScriptRecordLine line;
-    line.code = mmdm::one_line(code);
+    line.code = one_line(code);
     std::string verdict;
     if (report.refused) {
         verdict = report.refusal;
@@ -702,8 +725,8 @@ mmdm::ScriptRecordLine script_record_line(const std::string &code, const ScriptR
     }
     if (verdict.empty())
         verdict = "(no output)";
-    line.verdict = mmdm::one_line(verdict);
-    line.judged_yes = report.ran && report.exit_code == exit_code_judged(true);
+    line.verdict = one_line(verdict);
+    line.judged_yes = report.ran && report.exit_code == operators::kJudgedYes;
     return line;
 }
 
@@ -763,7 +786,7 @@ ScriptReport ScriptInterpreter::run_file(const std::string &path) {
     std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
     if (!in) {
         report.refused = true;
-        report.exit_code = exit_code_refused();
+        report.exit_code = operators::kRefused;
         report.refusal = "cannot read the script file: " + path;
         report.text = report.refusal;
         return report;

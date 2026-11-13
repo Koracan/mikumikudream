@@ -10,8 +10,8 @@
 #error "the session host is implemented for Windows only (Win32 named pipes and process handles are the host there)"
 #endif
 
-#include "control/control_port.h"
-#include "control/control_port_declaration.h"
+#include "host_next/control_port.h"
+#include "host_next/control_port_declaration.h"
 #include "host_next/app_session_host.h"
 #include "io/json_writer.h"
 #include "operators/registry.h"

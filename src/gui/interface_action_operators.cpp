@@ -13,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-#include "cli/embedded_python.h"
+#include "host_next/python_script.h"
 #include "io/json_writer.h"
 #include "operators/registry.h"
 #include "session/app_session.h"

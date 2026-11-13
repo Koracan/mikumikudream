@@ -1,5 +1,8 @@
 #pragma once
 
+#include "host_next/control_port.h"
+#include "host_next/host_hooks.h"
+#include "host_next/port_errands.h"
 #include "operators/registry.h"
 #include "session/app_session.h"
 #include "session/offscreen_session.h"
@@ -12,38 +15,12 @@
 
 namespace mmdm {
 
-class ControlPort;
 struct WritingContext;
 
 namespace host {
 
 class AppSessionHost;
 class HostSessionLender;
-
-class HostView {
-  public:
-    virtual ~HostView() = default;
-
-    // 有没有模态挡着从活控件树现算，不能只问 activeModalWidget()（offscreen 下它答错）。
-
-    virtual bool modal_is_up() = 0;
-
-    //  这一条请求要画的那一对像素：有窗口的宿主问窗口，没有窗口的宿主交给 HostSessionLender 那块画布。
-    virtual mmdm::ViewportSite the_viewport_site() const = 0;
-};
-
-class QueueDrainer {
-  public:
-    virtual ~QueueDrainer() = default;
-    virtual void drain_once() = 0;
-};
-
-class HostDrain {
-  public:
-    virtual ~HostDrain() = default;
-    virtual void begin(QueueDrainer &queue) = 0;
-    virtual void end() = 0;
-};
 
 //   一层最外层作用域收尾时推一次检查点：编辑史的三条写者之一。它只认识借条源 —— 借一张借条、按名喊那一条
 //   算子，于是"谁持有会话"不必知道这件事；一层里最后写过哪条命令只用来给这一格起名字。
@@ -71,7 +48,7 @@ class CheckpointOnScopeClose final : public mmdm::OperatorCallListener {
 };
 
 //   这一台宿主是口的监听者里最先注册的那一个（检查点那条），于是窗口跟上时读到的是压完那一格之后的会话。
-class AppSessionHost {
+class AppSessionHost : public PortErrands {
   public:
     ControlPort &port();
     //  一次调用的借条：从这一份会话借出来，这一次的现场（像素）由这一跑的那一扇窗口说，前台名随调用者进来。
@@ -95,6 +72,11 @@ class AppSessionHost {
     mmdm::session::OffscreenSession *offscreen();
     //   点名还给它们：这一台宿主比 QApplication 活得久，靠栈序释放就是在退出时用一块已经放下的设备。
     std::string let_go_of_the_offscreen_session();
+
+    //   The port asks this host for the two things it cannot do itself: run one request's code as one outermost scope,
+    //   and make the one named call a kill owes.
+    ScriptReport run_the_code(ScriptInterpreter &the_interpreter, const std::string &code) override;
+    void cancel_the_export() override;
 
     //  一段脚本也是一个最外层作用域，与一次调用同一格：这一段骑在哪一份会话上由持有它的宿主说，
     //  于是界面层与命令行不必拿得到会话。这一处只把会话借给作用域，不替调用者做任何一步。

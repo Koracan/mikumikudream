@@ -1,8 +1,9 @@
 #include "host_next/app_session_host.h"
 
-#include "control/control_port.h"
-#include "control/control_port_declaration.h"
+#include "host_next/control_port.h"
+#include "host_next/control_port_declaration.h"
 #include "host_next/host_session_lender.h"
+#include "host_next/python_script.h"
 #include "session/offscreen_session.h"
 #include "operators/session_decls.h"
 
@@ -53,7 +54,7 @@ AppSessionHost::AppSessionHost(mmdm::session::HostFacts session_facts)
     : session_(derived_, the_picture_, verdict_, std::move(session_facts)),
       session_lender_(new HostSessionLender(session_, std::string(kControlPortSurface))), checkpoint_(*session_lender_),
       port_(new ControlPort()) {
-    port_->use_the_session_lender(*session_lender_);
+    port_->use_the_errands(*this);
 }
 
 AppSessionHost::~AppSessionHost() = default;
@@ -102,6 +103,20 @@ void AppSessionHost::forget_the_view(HostView *view) {
 }
 
 void AppSessionHost::the_canvas_is(int width, int height) { session_lender_->the_canvas_is(width, height); }
+
+ScriptReport AppSessionHost::run_the_code(ScriptInterpreter &the_interpreter, const std::string &code) {
+    //  One request is one outermost scope on this host's own turn: the calls it makes are deeper, so it settles once.
+    const mmdm::OperatorDoor::ScriptScope the_scope(*session_lender_);
+    return the_interpreter.run_fresh(code);
+}
+
+void AppSessionHost::cancel_the_export() {
+    mmdm::OperatorResult ignored;
+    const mmdm::Params no_params;
+    (void)mmdm::OperatorDoor::instance().call("cancel_export", no_params, ignored,
+                                              session_lender_->borrow_writing_context("cancel_export"),
+                                              the_landing_pad(), nullptr);
+}
 
 }
 }

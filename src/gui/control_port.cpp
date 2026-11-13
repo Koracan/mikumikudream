@@ -1,8 +1,8 @@
 #include "gui/control_port.h"
 #include "core/env.h"
 
-#include "control/control_port.h"
-#include "control/control_port_declaration.h"
+#include "host_next/control_port.h"
+#include "host_next/control_port_declaration.h"
 #include "host_next/app_session_host.h"
 #include "core/app_paths.h"
 #include "gui/i18n.h"

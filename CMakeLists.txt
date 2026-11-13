@@ -44,11 +44,9 @@ add_subdirectory(third_party/bullet-2.76)
 
 # 后续票的模块：目录/CMakeLists.txt 不存在就跳过（并行分支互不冲突，plan §2）。
 # 票 01：runtime = 运行期相对 exe 定位 CPython 运行时（mmdm.exe 与 mmdm_gui.exe 共用一份）。
-# control = 控制端口的声明表（不链 Qt）：窗口那一侧与 --api-json 那一侧读的是同一份，所以两个
-#           可执行目标都链它，而命令行那个程序仍然不是 Qt 程序。
 # cpu_render = 渲染器那一侧的声明（不链 Qt、不依赖会话）：这一版只有交错顶点格式那一处声明，
 #           装配（src/session）与渲染那一侧读的因此是同一份。
-foreach(module core runtime io eval physics bake report fixtures control cpu_render)
+foreach(module core runtime io eval physics bake report fixtures cpu_render)
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/${module}/CMakeLists.txt")
     add_subdirectory("src/${module}")
   else()
@@ -90,4 +88,7 @@ if(MMDM_QT_AVAILABLE)
   #   界面层的影子树：只认识新三层，编成第二枚可执行文件，与旧那一枚并存一段时间。
   add_subdirectory(src/gui_next)
 endif()
+
+#   命令行那棵影子树：同样只认识新三层，编成它自己那一枚可执行文件；它与旧那一枚并存到切换那一票。
+add_subdirectory(src/cli_next)
 

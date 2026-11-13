@@ -54,6 +54,22 @@ class OperatorDoor {
         Scope &operator=(const Scope &) = delete;
     };
 
+    //   A script: one outermost scope as well, and the one place that knows which session the calls made inside it land
+    //   on. The door holds that for the length of the script, so the module that calls from inside a script names no
+    //   session and has no way to name a second one. A script inside a script puts the session it stands on back when it
+    //   closes and does not open a second scope.
+    class ScriptScope {
+      public:
+        explicit ScriptScope(session::Session &the_session);
+        ~ScriptScope();
+        ScriptScope(const ScriptScope &) = delete;
+        ScriptScope &operator=(const ScriptScope &) = delete;
+
+      private:
+        bool it_opened_the_scope_ = false;
+        session::Session *the_session_before_ = nullptr;
+    };
+
     static OperatorDoor &instance();
 
     //   These two answer whether the table took or let go of the listener: a second registration of the one already
@@ -66,6 +82,10 @@ class OperatorDoor {
     //   One call: it runs the named implementation on the three values, lands what the answer wrote, and hands the
     //   answer back. The session it ran on is the one it lands on.
     CallStatus call(const std::string &name, const Params &params, session::Session &the_session, OperatorResult &out);
+
+    //   One call made from inside a script: what it runs on was named by the scope the script opened. Outside one there
+    //   is nothing to run on, and that is answered rather than guessed.
+    CallStatus call_in_the_script(const std::string &name, const Params &params, OperatorResult &out);
 
   private:
     OperatorDoor() = default;
@@ -80,6 +100,8 @@ class OperatorDoor {
     void say_the_scope_closed(const OperatorScopeReport &the_scope);
 
     std::vector<OperatorCallListener *> listeners_;
+    //   The session the script that is running right now stands on: null between scripts.
+    session::Session *the_scripts_session_ = nullptr;
     int depth_ = 0;
     //   How many listeners are hearing something right now: a listener that comes or goes inside a callback would
     //   walk the table the door is walking.

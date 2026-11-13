@@ -11,30 +11,18 @@ typedef struct _object PyObject;
 #include <utility>
 #include <vector>
 
-#include "operators/registry.h"
 #include "runtime/runtime_home.h"
 
 namespace mmdm {
 
-struct PythonEntryDecl {
-    std::string name;
-    bool needs_context;
-    std::string summary;
-};
-const std::vector<PythonEntryDecl> &python_module_entries();
-
-struct PythonRefusalDecl {
-    std::string exception_name;
-    std::string base_class;
-    CallStatus status;
-};
-const std::vector<PythonRefusalDecl> &python_module_refusals();
-
-const char *python_module_name();
-
 typedef PyObject *(*PythonModuleInit)(void);
 
-//  那一层不在了：这个名字只剩"这里没有这一层"那一句（导入按名失败，不是查无此名）。
+//   The one module this version embeds, and the one name it answers for: which entries that module has, and which
+//   refusals it raises, is the front end's table, because the front end is the one whose door the module calls.
+const char *python_module_name();
+
+//   That layer is not here: this name only carries "this name is not here" (an import fails by name, not as no such
+//   module).
 const char *ui_python_module_name();
 PythonModuleInit ui_python_module_init();
 
@@ -73,15 +61,15 @@ struct ScriptReport {
     std::string traceback;
     std::string refusal;
 
-    //  text 是这一次写往 stdout 的文字；这里这三格是同一个命名空间里的另外三件事实：
-    //  stderr 上写下的全部文字（未捕获异常的 traceback 接在后面，report.traceback 那一格照旧）,
-    //  命名空间里那个 result 写成 JSON 的样子（初值 {}，写不成时是空串）,
-    //  以及写不成时点名的那个键与那里的类型。
+    //  text is the text this execution wrote to stdout; these three are the other facts in the same namespace: every
+    //  byte written to stderr (the traceback of an uncaught exception follows it), the JSON text of the namespace's
+    //  result cell (an empty object to start with, empty when it has no JSON text), and which key and which type made
+    //  it have none.
     std::string stderr_text;
     std::string result_json = "{}";
     std::string result_problem;
 
-    //  这一条是打断结束的：宿主在它跑着的时候收到过一次打断，而它最后停在未捕获的异常上。
+    //  This one ended on an interrupt: the host received one while it ran and it stopped on an uncaught exception.
     bool interrupted = false;
 };
 
@@ -102,9 +90,10 @@ class ScriptInterpreter {
     bool ready() const;
     const std::string &problem() const;
     ScriptReport run(const std::string &code);
-    //  一条请求一份新的命名空间：上一次的名字一个都不留（run 会攒着它们，那是旧答案要用的一格）。
+    //  One request gets one fresh namespace: none of the names the last one left are here (run keeps them, because the
+    //  older answer wanted that cell).
     ScriptReport run_fresh(const std::string &code);
-    //  一个脚本文件：每一次一份新的命名空间，traceback 指得到盘上这一份文件（文件名与行号）。
+    //  One script file: one fresh namespace each time, and a traceback that points at that file on disk (name and line).
     ScriptReport run_file(const std::string &path);
     long long executions() const { return executions_; }
 
@@ -116,12 +105,14 @@ class ScriptInterpreter {
     long long executions_ = 0;
 };
 
-// 这一次执行 print 出来的字节是否已经实时写到了真的标准输出：capture 把每一段写穿过去，写穿成功就是"已经在那里
-// 了"，前端不必再把 report.text 重放一遍（重放会让同一份输出出现两次）。
+//  Whether the bytes this execution printed have already gone out to the real standard output: capture writes every
+//  piece straight through, so "it is already there" is a fact, and a front end that replays report.text would print the
+//  same output twice.
 
 bool script_stdout_was_forwarded();
 
-// request_interrupt 不等 GIL：PyErr_SetInterrupt 只置中断标志（async-signal-safe），纯 Python 循环也能收到；阻塞在 C 调用里的一段收不到。
+// interrupt_running_script does not take the GIL: PyErr_SetInterrupt only raises the flag (async-signal-safe), so a
+// pure Python loop receives it; a piece blocked inside a C call does not.
 
 void interrupt_running_script();
 

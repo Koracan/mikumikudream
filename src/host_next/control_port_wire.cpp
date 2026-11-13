@@ -1,6 +1,6 @@
-#include "control/control_port.h"
+#include "host_next/control_port.h"
 
-#include "control/control_port_declaration.h"
+#include "host_next/control_port_declaration.h"
 
 #include <atomic>
 #include <chrono>
@@ -25,7 +25,7 @@
 #error "the control port is implemented for Windows only (winsock2 is the wire there)"
 #endif
 
-#include "control/control_port_internal.h"
+#include "host_next/control_port_internal.h"
 
 namespace mmdm {
 

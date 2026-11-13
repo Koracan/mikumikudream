@@ -50,5 +50,9 @@ operators::CallStatus SessionHost::call(const std::string &name, const operators
     return operators::OperatorDoor::instance().call(name, params, the_session_, answer);
 }
 
+operators::OperatorDoor::ScriptScope SessionHost::open_a_script_scope() {
+    return operators::OperatorDoor::ScriptScope(the_session_);
+}
+
 }
 }

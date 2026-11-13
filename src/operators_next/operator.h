@@ -31,6 +31,14 @@ const char *param_type_name(ParamType type);
 std::string param_text_problem(const std::string &operator_name, const std::string &param_name, ParamType type,
                                const std::string &value);
 
+//   The kind of value a caller has in hand before it spells one (a script's value, say): a str is already the canonical
+//   text of a parameter, and every other kind has to be one the declared type takes, or the call is refused by name
+//   instead of being stringified into the parameter.
+enum class NativeValueKind { Text, ReservedNone, WholeNumber, Number, Switch, NumberList, Other };
+
+std::string native_kind_problem(const std::string &operator_name, const std::string &param_name, ParamType type,
+                                NativeValueKind kind, const std::string &what);
+
 std::string param_text(const Params &params, const std::string &param_name);
 std::string param_integer(const Params &params, const std::string &operator_name, const std::string &param_name,
                           int *out);
