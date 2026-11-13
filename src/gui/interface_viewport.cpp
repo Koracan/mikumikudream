@@ -383,7 +383,6 @@ void register_the_viewport_calls() {
                 //   handle is what says which of the two a drag is (a rotate handle is the only thing that turns it
                 //   into a rotation).
                 operators::ModalDrag drag;
-                drag.mode = key == "g" ? session::GizmoHandleMode::Translate : session::GizmoHandleMode::Rotate;
                 drag.spec.space = session::GizmoSpace::World;
                 drag.spec.constraint = session::GizmoConstraint::View;
                 drag.spec.handle = key == "g" ? session::GizmoHandle::TranslateXY : session::GizmoHandle::RotateView;

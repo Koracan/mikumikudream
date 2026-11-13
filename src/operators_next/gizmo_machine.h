@@ -28,7 +28,6 @@ struct GestureAt {
 
 //   A keyboard drag (G / R): no handle is hit first; whatever the selection names is the subject.
 struct ModalDrag {
-    session::GizmoHandleMode mode = session::GizmoHandleMode::Translate;
     session::GizmoDragSpec spec;
     float px = 0.0f;
     float py = 0.0f;
