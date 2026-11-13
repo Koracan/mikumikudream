@@ -116,7 +116,11 @@ void probe_the_account(Probe &probe) {
     the_selection["row"] = mmdm::session::RowIdentity{mmdm::session::RowKind::Morph, 0, std::string(), 0}.text();
     the_selection["frame"] = "20";
     probe.ask_with(host, "select_key", the_selection);
+    const mmdm::MotionValue *before_the_delete = host.the_session().edit().motion_of(0);
+    const std::size_t tracks_before = before_the_delete == nullptr ? 0 : before_the_delete->morph_tracks().size();
     probe.ask(host, "delete_key");
+    const mmdm::MotionValue *after_the_delete = host.the_session().edit().motion_of(0);
+    const std::size_t tracks_after = after_the_delete == nullptr ? 0 : after_the_delete->morph_tracks().size();
     Params the_delete_label;
     the_delete_label["label"] = "delete_key";
     const std::string delete_checkpoint = probe.ask_with(host, "push_checkpoint", the_delete_label).reading.text;
@@ -124,6 +128,13 @@ void probe_the_account(Probe &probe) {
                 delete_checkpoint.c_str(), host.the_session().history().top_serialized().c_str());
     probe.check(probe.number_cell(delete_checkpoint, "deltas") == "2",
                 "one call that takes a key and its emptied track away carries two deltas");
+
+    //   The second delta is not a bookkeeping entry: the track the last key left empty leaves the action, so the motion
+    //   this scene holds carries one morph track before the call and none after it.
+    std::printf("step=%d account when=after-the-delete morph_tracks=%zu->%zu\n", probe.next_step(), tracks_before,
+                tracks_after);
+    probe.check(tracks_before == 1 && tracks_after == 0,
+                "the track the last key left empty left the action, which is the second write of that call");
 
     probe.say_done("account");
 }
