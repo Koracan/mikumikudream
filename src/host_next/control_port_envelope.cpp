@@ -3,7 +3,6 @@
 #include "host_next/python_script.h"
 #include "host_next/control_port_declaration.h"
 #include "io/json_writer.h"
-#include "operators/registry.h"
 
 #include <atomic>
 #include <chrono>

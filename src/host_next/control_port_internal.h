@@ -5,10 +5,7 @@
 
 #include "host_next/control_port_declaration.h"
 #include "host_next/python_script.h"
-#include "session/app_session.h"
-#include "session/session_borrow.h"
 #include "io/json_writer.h"
-#include "operators/registry.h"
 
 #include <atomic>
 #include <chrono>

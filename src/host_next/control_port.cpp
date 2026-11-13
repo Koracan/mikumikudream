@@ -3,6 +3,7 @@
 
 #include "host_next/control_port_declaration.h"
 #include "host_next/python_script.h"
+#include "operators_next/answer.h"
 
 #include <atomic>
 #include <chrono>
@@ -143,7 +144,7 @@ PortWireStart ControlPort::start_the_wire(int wanted_port) {
     if (!impl.startup_problem.empty() || !impl.startup_ready) {
         impl.stop_thread();
         started.refused = true;
-        started.exit_code = mmdm::exit_code_refused();
+        started.exit_code = mmdm::operators::kRefused;
         started.message = impl.startup_problem.empty()
                               ? impl.cannot_listen_message(wanted_port, "the port thread did not come up in 10 s")
                               : impl.startup_problem;
