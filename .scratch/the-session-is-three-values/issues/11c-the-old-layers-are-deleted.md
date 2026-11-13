@@ -16,3 +16,19 @@
 ## Comments
 
 判据最后一条是这一票的灵魂：**纯删除的审阅成本最低，因为它只需要回答“这些还有没有人要”。** 一旦混进一行改动，那个问题就变成两个。
+
+## 顶部 `CMakeLists.txt` 的实测（技术负责量的）
+
+要删的四行 `add_subdirectory` 与它们上面那几条注释：
+
+```
+add_subdirectory(src/operators)      # 第 57 行
+add_subdirectory(src/session)        # 第 62 行，连同上面那段“票 01（clihost）”注释
+add_subdirectory(src/render)         # 第 72 行，连同“渲染那一侧”那段
+add_subdirectory(src/registration)   # 第 77 行，连同“组合根”那段
+```
+
+另外：`src/session_next`/`src/operators_next`/`src/host_next` 上面那段注释写着「另两层没有产品读者」——
+**那句话现在是假的**（它们就是产品）。删旧行的同时把那段改成事实。
+
+这属于“删死代码的上下文”，不算改行为；但**要在报告里单独点出来**，否则审阅者会以为混进了改动。
