@@ -2,7 +2,7 @@
 
 **What to build:** 纯删除：`src/session/`、`src/operators/`、`src/render/`，连同 `mmdm_session`、`mmdm_operators`、`mmdm_render` 三个目标与 `CMakeLists.txt` 里指向它们的行。
 
-**Blocked by:** 11b
+**Blocked by:** 11b、11d（`src/gpu_render` 仍 include 旧层两个头，见 11d）
 
 **Status:** ready-for-agent
 
@@ -25,10 +25,13 @@
 add_subdirectory(src/operators)      # 第 57 行
 add_subdirectory(src/session)        # 第 62 行，连同上面那段“票 01（clihost）”注释
 add_subdirectory(src/render)         # 第 72 行，连同“渲染那一侧”那段
-add_subdirectory(src/registration)   # 第 77 行，连同“组合根”那段
 ```
+
+（`src/registration` **不在这一票**：11b 已经删了它的目录、目标与那行 `add_subdirectory`——我上一版的清单把这一行记错了。）
 
 另外：`src/session_next`/`src/operators_next`/`src/host_next` 上面那段注释写着「另两层没有产品读者」——
 **那句话现在是假的**（它们就是产品）。删旧行的同时把那段改成事实。
 
 这属于“删死代码的上下文”，不算改行为；但**要在报告里单独点出来**，否则审阅者会以为混进了改动。
+
+- [ ] `git grep -n '#include "session/\|#include "operators/\|#include "render/' -- src` **为空**（含 `src/gpu_render`——由 11d 保证）

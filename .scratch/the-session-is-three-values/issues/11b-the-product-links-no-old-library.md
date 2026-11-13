@@ -20,7 +20,7 @@
 ## 判据（全机读）
 
 - [ ] **两枚产品的 `LINK_LIBRARIES` 里没有** `mmdm_operators.lib`、`mmdm_session.lib`、`mmdm_render.lib`、`mmdm_registration.lib`（贴两条原文）
-- [ ] `git grep -n 'AppSessionHost\|HostSessionLender\|app_picture\|FileDialogAnswers' -- src` **为空**
+- [ ] （**判据 2 已移给 11c**：实测 `session/file_dialogs.h` 定义 `FileDialogAnswers`、`app_session.h` 反向 include 新层的 `app_picture`，且 `AppViewport` 等三个类型在旧层有活读者——删它们必须动旧三目录）
 - [ ] `git grep -n 'mmdm_operators\b\|mmdm_session\b' -- "*/CMakeLists.txt" CMakeLists.txt` 只剩 `src/session/`、`src/operators/`、`src/render/` 自己那几行（**它们 11c 才删**）
 - [ ] `--api-json` 72 / 111 **与改动前逐字节相同**（同一枚 exe、同一输入；这是字节一致承诺本身）
 - [ ] 器械 `steps=483 failures=0`；fast 134；**self-test 383**；full 196；`mise run pack` 绿
