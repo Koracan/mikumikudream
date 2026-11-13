@@ -32,7 +32,10 @@ struct AppPictureVersion {
     //   这一张图是哪一份编辑数据画出来的：那份值的身份。
     Identity edit;
     std::string camera;
-    bool the_same_version(const AppPictureVersion &other) const;
+    bool the_same_version(const AppPictureVersion &other) const {
+        return view == other.view && pose == other.pose && world_steps == other.world_steps && edit == other.edit &&
+               camera == other.camera;
+    }
 };
 
 //   宿主手里那一张画面：装配交出来的那一张、它自己的版本，以及它有没有交到控件手里。画面与版本同生共死

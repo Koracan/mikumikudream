@@ -38,11 +38,6 @@ bool AppSession::the_world_goes_on_one_beat() {
     return timeline_session().continue_the_world_one_beat();
 }
 
-bool AppPictureVersion::the_same_version(const AppPictureVersion &other) const {
-    return view == other.view && pose == other.pose && world_steps == other.world_steps && edit == other.edit &&
-           camera == other.camera;
-}
-
 SessionSceneRequest AppSession::the_picture_request() const {
     SessionSceneRequest request;
     request.frame = timeline_session().display_frame();

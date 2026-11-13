@@ -10,7 +10,7 @@
 #include "session/gizmo_session.h"
 #include "session/model_address.h"
 #include "session/project_layer.h"
-#include "session/app_picture.h"
+#include "host_next/app_picture.h"
 #include "session/row_model.h"
 #include "session_next/session_state.h"
 #include "session/timeline.h"
