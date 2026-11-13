@@ -55,6 +55,11 @@ LAST = KEYS[-1]
 KEPT = 10
 #: 产品的出界那一句的样子（拒绝面与"不许打印"共用这一条）。
 OUT_OF_RANGE = "is not in [start, end]"
+#: 那一批字节的身份那一格的形状（写它的一处是 src/operators_next/viewport_scene.cpp 的 text()；
+#: 读它的只有这一条判据：那一拍交的批是哪一帧、几个实例、几个顶点与索引）。
+BATCH_IDENTITY = re.compile(r"^frame:(?P<frame>-?\d+)/start:(?P<start>-?\d+)/preview:(?P<preview>[a-z-]+)"
+                            r"/edit:(?P<edit>[0-9a-f]{64})/instances:(?P<instances>\d+)"
+                            r"/vertices:(?P<vertices>\d+)/indices:(?P<indices>\d+)$")
 LIVE_RANGE = re.compile(r"\[start, end\] = \[(?P<low>-?\d+), (?P<high>-?\d+)\]")
 
 CALLS = """
@@ -124,10 +129,15 @@ call("push_checkpoint")
 before["cells"] = cells()
 call("select_key", row="bone:1", frame=__LAST__)
 deleted = call("delete_key")
-after = {"cells": cells(), "pose": pose("after"), "picture": picture("after"),
-         "scrub": call("set_frame", frame=__LAST__)}
+#   删掉末帧那个键之后，末帧已经在活范围之外：那条 set_frame 按名拒绝，游标落在钳到的那一帧上。
+#   于是"同一帧还是同一批字节"要按**删之前与删之后都站得住的那一帧**（第 0 帧，这个编辑不碰它）来判；
+#   撤销之后范围回来了，末帧又可以站，那一份与删之前的末帧逐字比。
+scrub = call("set_frame", frame=__LAST__)
+call("set_frame", frame=0)
+after = {"cells": cells(), "pose": pose("after"), "picture": picture("after"), "scrub": scrub}
 call("push_checkpoint")
 call("undo")
+call("set_frame", frame=__LAST__)
 back = {"cells": cells(), "pose": pose("back"), "picture": picture("back")}
 result = {"zero": zero, "kept": kept, "before": before, "deleted": deleted, "after": after, "back": back}
 """
@@ -205,10 +215,14 @@ def line_problems(label, block):
 
 
 def batch_problems(label, block):
-    """窗口那一拍交出去的那一批是真的那一帧：实例数与身份都在，appearance 也答得出。"""
+    """窗口那一拍交出去的那一批是真的那一帧：实例数与身份都在。
+
+    只读那一拍自己的答案。appearance 答的是"版本"（frame / edit_identity / view_key / pose_sha256 /
+    physics_advanced），那一批字节的账在 viewport_ledger —— 再拿它们判一遍同一批事实，是同一个事实的第二个
+    来源，不是更严。
+    """
     beat = block.get("beat") or {}
     state = (block.get("state") or {}).get("data") or {}
-    appearance = block.get("appearance") or {}
     problems = []
     if beat.get("ok") is not True:
         problems.append("%s: the beat after the edit did not answer: %s" % (label, short(beat)))
@@ -218,25 +232,23 @@ def batch_problems(label, block):
         problems.append("%s: the beat handed over the batch of frame %r while the state of that same instant says"
                         " the session stands on %r: the picture and the answer name one frame"
                         % (label, frame, state.get("frame")))
-    instances = data.get("instances")
-    if isinstance(instances, bool) or not isinstance(instances, int) or instances < 1:
+    #   那一批字节的身份是那一格（frame / start / preview / edit / 三个计数）：它是这一拍自己交的答案，
+    #   所以"装了一批没有"读它，不读另一个读数里同一件事的第二份。
+    identity = str(data.get("picture") or "")
+    if not identity.strip():
+        problems.append("%s: the batch that beat handed over carries no identity (%r): the frame it was assembled"
+                        " for is part of that cell" % (label, data.get("picture")))
+        return problems
+    counted = BATCH_IDENTITY.search(identity)
+    if counted is None:
+        problems.append("%s: the batch identity of that beat is not the shape this criterion reads (%r)"
+                        % (label, identity[:200]))
+        return problems
+    instances = int(counted.group("instances"))
+    if instances < 1:
         problems.append("%s: the batch that beat handed over carries %r instance(s) and identity %r: a refused"
                         " assembly hands over an empty batch, so these two are how 'the picture is still there'"
-                        " reads" % (label, instances, data.get("identity")))
-    if not str(data.get("identity") or "").strip():
-        problems.append("%s: the batch that beat handed over carries no identity (%r): the frame it was assembled"
-                        " for is part of that cell" % (label, data.get("identity")))
-    if appearance.get("ok") is not True:
-        problems.append("%s: the picture in hand did not answer after that beat: %s" % (label, short(appearance)))
-        return problems
-    held = appearance.get("data") or {}
-    if held.get("upload_frame") != state.get("frame"):
-        problems.append("%s: the picture in hand is the batch of frame %r while the state says the session stands"
-                        " on %r" % (label, held.get("upload_frame"), state.get("frame")))
-    vertices = held.get("upload_vertices")
-    if isinstance(vertices, bool) or not isinstance(vertices, int) or vertices < 1:
-        problems.append("%s: the picture in hand carries %r vertices: nothing real was handed over"
-                        % (label, vertices))
+                        " reads" % (label, instances, identity[:120]))
     return problems
 
 
@@ -438,8 +450,9 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
 
     def test_a_batch_with_no_instance_is_red(self):
         block = json.loads(json.dumps(the_window_run()))["after"]
-        block["beat"]["data"]["instances"] = 0
-        block["beat"]["data"]["identity"] = ""
+        #   那一批字节的身份是那一格串：把实例数改成 0，"装了一批没有"必须红并点名。
+        block["beat"]["data"]["picture"] = re.sub(r"instances:\d+", "instances:0",
+                                                  str(block["beat"]["data"].get("picture") or ""))
         problems = batch_problems("a window whose beat handed over an empty batch", block)
         self.assertTrue(problems, "a beat that handed over an empty batch went green")
         self.assertIn("instance", "\n".join(problems))

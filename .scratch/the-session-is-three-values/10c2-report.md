@@ -123,16 +123,41 @@
 
 ## 十、这一票没做完的部分
 
-- **那 3 条红**（见第十一节）与 `src/session` / `src/operators` / `src/render` / `src/registration` 及其临时边、`AppSessionHost` 那一族（票 11）。
-## 十一、末次读数（本分支最后的 full 一跑）
+- `src/session` / `src/operators` / `src/render` / `src/registration` 及其临时边、`AppSessionHost` / `HostSessionLender` 与 `session::AppSession` / `app_picture` / `FileDialogAnswers` 那一族：票 11 的清单里点名删。
 
-| | |
+## 十一、末次读数
+
+| 判据 | 读数 |
 | --- | --- |
-| full | `cases=196 passed=193 failed=3` |
-| fast | 134 条里 131 绿（同样那 3 条） |
+| fast | `cases=134 passed=134 failed=0` |
+| full | `cases=196 passed=196 failed=0` |
 | 仪器 | `instrument done steps=483 failures=0` |
-| 包 | `mise run pack` 绿，zip 77 项 / 29467693 字节 |
-| 剩下的 3 条 | `tests/test_428_the_range_shrinks_and_the_cursor_stays.py` 里三条，都读 `appearance` 的旧格（`upload_frame / upload_vertices / upload_indices`） |
+| 包 | `mise run pack`：`77 entries, 29470563 bytes`，11 条反证 + 两个正控都过 |
+| `--api-json` | 72 / 111 / 差 39 / 同一个 `mmdm.api.next/2` |
+| 同一输入两次 | `--api-json` 与 `--smoke-test` 各两次逐字节相同 |
+| 包含检查 | `#include "gui/` / `#include "cli/` 只在新两层自己的目录 |
+| 兼容层 | 零兼容端口、零转发头、零旧目录残留 |
 
-那三条为什么没有在这一票里改写：`appearance` 在这一层是**版本**（`frame / edit_identity / view_key / pose_sha256 / physics_advanced`），那一批字节的格子住在 `viewport_ledger`（`handovers / beats / picture / frame / instances`），两处都没有"几个顶点、几个索引"。这三条要判的是"那一拍真的装了一批"还是"那张画面还是同一张"，是判据语义的决定（前者 = `viewport_ledger.beats/instances`，后者 = `appearance.pose_sha256` 逐字回来）；写歪了就是把一条真判据换成一条永远绿的空话。留给下一票定，不在这一票末尾猜。
+## 十二、两处补写
 
+### 1 `appearance` 与 `viewport_ledger` 分的是两件事
+
+- `appearance` 答的是**版本**：`frame / edit_identity / view_key / pose_sha256 / physics_advanced`。「还是不是同一张画面」读它（`pose_sha256` 逐字回来就是同一张）。
+- `viewport_ledger` 答的是**那一批字节的账**：`handovers / beats / picture / frame / instances`。「装了一批没有、交了几次」读它。
+- 那一批字节的**身份**（`frame:-?/start:-?/preview:…/edit:<64 位>/instances:N/vertices:N/indices:N`）由 `beat_viewport` 自己答案里 `picture` 那一格给；写它的一处是 `src/operators_next/viewport_scene.cpp` 的 `text()`，读它的只有 `tests/test_428` 这一条判据。
+
+于是裁掉的那两条检查（旧 `appearance.upload_frame / upload_vertices`）不是「换个格再判一遍」：`beat_problems` 的第 1–3 条已经按**那一拍自己的答案**判完了「交的是哪一帧」与「真的交了一批」。两个来源判同一件事，是第二处，不是更严。顺带改的两件：删掉末键之后那条 `set_frame(末帧)` 按名拒绝、游标钳到范围内的帧，于是「同一帧还是同一批字节」按**删前删后都站得住的那一帧（第 0 帧，这个编辑不碰它）**判；撤销之后范围回来了，末帧又可以站，那一份与删之前的末帧逐字比（`tests/test_428` 的 `BYTES_ARM`）。
+
+### 2 窗口开窗手势与控制端口补回来了
+
+这一处不在票面 A–F 里，是**产品主入口**的补齐（`d14dba96`；两处读数补齐在 `91e6c449` / `7693a5d0`）：
+
+- **谁在用它**：`mmdm_gui.exe` 不带参数时（人双击它）走 `the_window_runs()`：`QApplication` + `MainWindow` + `ControlPort`，`app.exec()` 跑控件循环到窗口关掉。其它每个手势（`--call` / `--smoke-test` / `--picture` / `python`）仍是同一扇窗口的无头一跑，不进这一段。
+- **端口的活由谁答**：`PortErrands` 由这扇窗口自己实现（`ScriptScope` 开在它的 `SessionHost` 上、`cancel_the_export` 按名喊一条），与命令行那台无窗口宿主同一个形状；模态那一格由 `ask_choice` / `ask_path` 自己记账（离屏平台上 `activeModalWidget()` 答错），`refresh_modal` + `drain_once` 挂在一个 `QTimer` 上（`control_port_poll_interval_ms()`）。
+- **端口文件写在哪**：`<便携数据根>/config/control-port.json`，内容 `{address, port, protocol, pid, authentication, limits}`；目录没有就建；窗口正常关掉时删掉，硬结束就留下（下一次启动按端口问一句再决定信不信它）。
+- **三条规矩**：
+  1. `--port N`：听那个号（0 = 让系统挑一个），`source=command-line`；
+  2. `--no-port`：这一跑不要端口，`listening=0 source=command-line`；
+  3. `<数据根>/config/control-port` 写 `off`：整机不要端口，`listening=0 source=preference` 且句子里点名那份文件；这份文件不存在 = 新装 = 开着（`source=default`）。
+
+读数：`[PORT] listening=1 address=127.0.0.1 port=1779 protocol=mmdm.control/8 pid=… limits=… file=…config/control-port.json source=default reason="no …config/control-port (a new install: the port is on unless that file says off)"`；一条 `run_script` 请求回来 `{"status":"ok","result":{"up":-1}}`；未知算子回来 `mmdm.UnknownOperatorError`；`control-port` 写 `off` 之后 `listening=0 source=preference`、不写端口文件、那个号上没人听。
