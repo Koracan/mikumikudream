@@ -112,19 +112,15 @@ const session::PickCandidate *the_candidate_that_won(const session::PickResult &
 
 std::string the_pixel_pair(int width, int height) { return std::to_string(width) + "x" + std::to_string(height); }
 
-//   The pixel pair and the two numbers this reading is asked for are cells of the call: a reading writes nothing, so it
-//   cannot be the one that records where the pointer is or how big the canvas is.
-std::string the_pick_the_call_names(const Params &params) {
-    int width = 0;
-    int height = 0;
-    if (const std::string bad = param_integer(params, "pick", "width", &width); !bad.empty())
-        return bad;
-    if (const std::string bad = param_integer(params, "pick", "height", &height); !bad.empty())
-        return bad;
-    if (width <= 0 || height <= 0)
-        return "pick: refusing: the pixels used for picking are " + the_pixel_pair(width, height) +
-               " (both width and height must be > 0) - without a pixel pair there is no screen geometry; nothing was"
-               " read";
+//   The canvas this reading lays its pixels out on is the pair the view carries: a reading writes nothing, so the pair
+//   has no second home in this call. Asking on a view that carries no pair is refused here, before any geometry.
+std::string the_canvas_the_view_carries(const session::View &view, int *width, int *height) {
+    *width = view.gesture().site.width;
+    *height = view.gesture().site.height;
+    if (*width <= 0 || *height <= 0)
+        return "pick: refusing: the pixels used for picking are " + the_pixel_pair(*width, *height) +
+               " (both width and height must be > 0) - a pixel is read on the viewport the view carries, and this"
+               " view carries none; nothing was read";
     return {};
 }
 
@@ -164,8 +160,12 @@ Answer the_pick_under_a_pixel(const Params &params, const EditData &edit, const 
     Answer answer;
     answer.reading.shape = AnswerShape::Text;
     PickReading reading;
-    (void)param_integer(params, "pick", "width", &reading.width);
-    (void)param_integer(params, "pick", "height", &reading.height);
+    if (const std::string no_pair = the_canvas_the_view_carries(view, &reading.width, &reading.height);
+        !no_pair.empty()) {
+        answer.reading.text = the_pick_text(reading);
+        answer.refuse(no_pair);
+        return answer;
+    }
     (void)param_number(params, "pick", "x", &reading.x);
     (void)param_number(params, "pick", "y", &reading.y);
     const std::string the_model_named = param_text(params, "model");
@@ -385,7 +385,7 @@ void register_the_picture_family() {
         " dot), the bone or controller it belongs to, the camera-space depth the choice was made on, how far the pixel"
         " is from that marker's centre, and how many markers this model puts under it at all. It picks the markers the"
         " overlay draws and nothing else: a pixel that holds no marker is answered as empty, which is not a failure;"
-        " pick(x, y, width, height, model)";
+        " pick(x, y, model). The canvas it reads on is the pixel pair the view carries";
     pick.params = {
         OperatorParam{"x", true,
                       "the x coordinate of the viewport pixel to ask about, in the viewport widget's own pixels (origin"
@@ -395,14 +395,11 @@ void register_the_picture_family() {
                       "the y coordinate of the viewport pixel to ask about, in the viewport widget's own pixels"
                       " (origin at the top left, y downwards)",
                       "", ParamType::Number},
-        OperatorParam{"width", true, "the viewport's width in real widget pixels", "", ParamType::Integer},
-        OperatorParam{"height", true, "the viewport's height in real widget pixels", "", ParamType::Integer},
         OperatorParam{"model", false,
                       "which model this call is about, by the identity the readings report (#3); left out (or None)"
                       " means the model the selection stands on. A position is not an identity, and a name no model of"
                       " this scene carries is refused by name",
                       "", ParamType::Text}};
-    pick.rules_of_the_call = the_pick_the_call_names;
     add_operator(pick);
 
     Operator frame = a_picture_operator("render_frame", OperatorVisibility::Visible, the_frame_drawn_to_a_file);

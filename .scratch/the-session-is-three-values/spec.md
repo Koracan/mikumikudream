@@ -114,6 +114,9 @@ answer_of_the_call(params, const EditData &document, const View &view,
 - `ik_takeover` 从"按名字调用永远拒绝"变成"按名字可用"。旧表把 `--chain` 声明成参数，而它自己的旗标规则一看见 `--chain` 就拒绝（"这一条属于交互入口"），于是旧产品里这条算子是一个死动词；`--model` / `--goal` / `--frames` 旧表根本没声明，参数校验先一步按名拒绝。
 - 一次写把文档的末尾两格（`end_record` / `end_live`）一起算进值，而旧层让它们停在读进来的那个数上。**所以旧层不是逐字节的 oracle**：同一段编辑历史，新旧两层得到的值身份不同，那是这次修的痕迹，不是回归。凡是以"与旧层逐字相同"为判据的票，先问一句：这一处我们改过没有。
 - 一次调用写下的账（那一串 `EditDelta`）随答案走、由落地点交给落定之后的编辑史：检查点答案里的 `deltas` 因此是读数（这一段作用域背了几笔），不是常数。账按"这一次调用真的调了几次写门"记，装载那一路造值不记账，末尾那两格的那一笔也不记账（它们是同一笔写自己的算术）。
+- `pick` 从"顺手改选择"变成一条读数：它答"那个像素下面是什么"（手柄、骨、控制器或相机注视点），选择由 `select_bone` / `select_row` 写。旧表把它记成"写视图"是第二处谎——它写的是选择，而选择有自己的一条写。代价写明：旧脚本里"pick 之后接着 keypose / properties_field"那一种写法会断，要写成 `select_bone`（或 `select_row`）再 `keypose`；10c 的脚本示例按这一种写法写一遍，让断掉的地方有示范。
+- `set_profile` 在表里可见（`visible` 由 false 变 true）：可见性也是产品面，把一条算子从表里藏起来必须有理由，而它没有。
+- `open_session` 不再收 `preview`、`ik_graph`、`frame_cache`、`time_base` 四个参数。`preview` 是视图的格（`set_preview` 写）；`ik_graph` 由模型自己的 PMX 派生（`build_ik_graph` 是读数，不是装载输入）；`frame_cache` 是"这一跑要不要问帧记事本"的缓存策略——新层的记事本只有一条路（一直在），它没有任何可观察效果（旧层只在量测那一跑关掉它，见 `session/timeline.cpp:901`），删掉；`time_base` 只改"某一帧的秒数怎么印"（`session/timeline.cpp:112-125`），不改变任何值，那一句归窗口自己的时间视图，帧号到秒的换算由 fps 一处给出。
 
 ## 后来的裁决取代了梦里的哪几处
 

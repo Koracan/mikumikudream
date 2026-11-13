@@ -87,5 +87,7 @@ include(mmdm_qt)
 mmdm_setup_qt()
 if(MMDM_QT_AVAILABLE)
   add_subdirectory(src/gui)
+  #   界面层的影子树：只认识新三层，编成第二枚可执行文件，与旧那一枚并存一段时间。
+  add_subdirectory(src/gui_next)
 endif()
 

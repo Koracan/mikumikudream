@@ -31,7 +31,6 @@ void open_the_session(Probe &probe, mmdm::host::SessionHost &host, const char *m
     the_pan["gesture"] = "pan";
     the_pan["dx"] = "0";
     the_pan["dy"] = "-96";
-    the_pan["height"] = "256";
     probe.ask_with(host, "move_view", the_pan);
     Params the_zoom;
     the_zoom["gesture"] = "zoom";
@@ -78,8 +77,6 @@ OperatorResult pick_the_pixel(Probe &probe, mmdm::host::SessionHost &host, int x
     Params the_pick;
     the_pick["x"] = std::to_string(x);
     the_pick["y"] = std::to_string(y);
-    the_pick["width"] = "256";
-    the_pick["height"] = "256";
     the_pick["model"] = "#1";
     const OperatorResult picked = probe.ask_with(host, "pick", the_pick);
     std::printf(

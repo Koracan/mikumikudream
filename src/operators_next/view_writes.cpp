@@ -238,18 +238,16 @@ AnswerWith<View> the_camera_this_call_moves(const Params &params, const EditData
         return keep_the_view(std::move(answer), view, bad);
     if (const std::string bad = param_integer(params, "move_view", "steps", &steps); !bad.empty())
         return keep_the_view(std::move(answer), view, bad);
-    if (const std::string bad = param_integer(params, "move_view", "height", &height); !bad.empty())
-        return keep_the_view(std::move(answer), view, bad);
+    height = view.gesture().site.height;
     if (wanted.steps && steps == 0)
         return keep_the_view(std::move(answer), view,
                              "move_view: refusing: --steps 0 scrolls nowhere (a zero notch count is not a dolly);"
                              " nothing was done");
     if (gesture == EditorCameraGesture::Pan && height <= 0)
         return keep_the_view(std::move(answer), view,
-                             "move_view: refusing: --gesture pan needs --height (one pixel's length in the world is"
-                             " measured against the widget height, and a substituted constant would be a second source"
-                             " for it; got '" +
-                                 param_text(params, "height") + "'); nothing was done");
+                             "move_view: refusing: --gesture pan is a scale of world units per pixel, and it is"
+                             " measured against the height of the viewport the view carries; this view carries " +
+                                 std::to_string(height) + " pixel(s) of height; nothing was done");
     const FrameIndex frame = the_frame_this_session_stands_on(edit, view);
     const float the_dx = static_cast<float>(dx);
     const float the_dy = static_cast<float>(dy);
@@ -787,10 +785,7 @@ void register_the_view_writes() {
                       "the wheel notch count of a zoom (that gesture only, and it may be negative: down scrolled ="
                       " further away; it is refused by name for orbit and pan)",
                       "", ParamType::Integer, false},
-        OperatorParam{"height", false,
-                      "the viewport's height in real widget pixels: a pan is a scale of world units per pixel and is"
-                      " refused by name without it, and orbit and zoom need no pixels at all",
-                      "", ParamType::Integer, false}};
+    };
     add_operator(move);
 
     Operator playback = a_view_write("play_pause", OperatorVisibility::Visible, the_playback_this_call_turns);
