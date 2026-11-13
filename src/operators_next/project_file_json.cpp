@@ -278,8 +278,7 @@ bool finite_or_fail(const std::string &path, float value, std::string *message) 
         *message =
             "the field '" + path +
             "' is not a finite float (NaN/Inf): JSON cannot hold it, so the project file would rather not write it than" +
-            " silently turn it into 0 (the domain is every floating point field that document_is_finite()"
-            " in src/session/project_file_json.cpp checks)";
+            " silently turn it into 0 (the domain is every floating point field that document_is_finite() checks)";
     }
     return false;
 }
