@@ -15,7 +15,6 @@ namespace mmdm {
 namespace session {
 struct AppState;
 struct AppProperties;
-struct AppStatus;
 struct AppExportProgressReport;
 struct AppTimeline;
 struct AppAppearance;
@@ -81,7 +80,6 @@ enum class AnswerShape {
     Handles,
     Timeline,
     Properties,
-    Status,
     Appearance,
     Digest,
     ExportProgress,
@@ -107,51 +105,46 @@ class OperatorAnswer {
 
     static OperatorAnswer of_state(std::shared_ptr<const session::AppState> state, std::function<std::string()> text) {
         return OperatorAnswer(AnswerShape::State, std::move(state), nullptr, nullptr, nullptr, nullptr, nullptr,
-                              nullptr, nullptr, nullptr, nullptr, std::move(text));
+                              nullptr, nullptr, nullptr, std::move(text));
     }
     static OperatorAnswer of_row_model(std::shared_ptr<const session::RowModel> rows,
                                        std::function<std::string()> text) {
         return OperatorAnswer(AnswerShape::RowModel, nullptr, std::move(rows), nullptr, nullptr, nullptr, nullptr,
-                              nullptr, nullptr, nullptr, nullptr, std::move(text));
+                              nullptr, nullptr, nullptr, std::move(text));
     }
     static OperatorAnswer of_switches(std::shared_ptr<const SwitchCells> switches, std::function<std::string()> text) {
         return OperatorAnswer(AnswerShape::Switches, nullptr, nullptr, std::move(switches), nullptr, nullptr, nullptr,
-                              nullptr, nullptr, nullptr, nullptr, std::move(text));
+                              nullptr, nullptr, nullptr, std::move(text));
     }
     static OperatorAnswer of_handles(std::shared_ptr<const session::AppGizmoReading> handles,
                                      std::function<std::string()> text) {
         return OperatorAnswer(AnswerShape::Handles, nullptr, nullptr, nullptr, std::move(handles), nullptr, nullptr,
-                              nullptr, nullptr, nullptr, nullptr, std::move(text));
+                              nullptr, nullptr, nullptr, std::move(text));
     }
     static OperatorAnswer of_timeline(std::shared_ptr<const session::AppTimeline> timeline,
                                       std::function<std::string()> text) {
         return OperatorAnswer(AnswerShape::Timeline, nullptr, nullptr, nullptr, nullptr, std::move(timeline), nullptr,
-                              nullptr, nullptr, nullptr, nullptr, std::move(text));
+                              nullptr, nullptr, nullptr, std::move(text));
     }
     static OperatorAnswer of_properties(std::shared_ptr<const session::AppProperties> properties,
                                         std::function<std::string()> text) {
         return OperatorAnswer(AnswerShape::Properties, nullptr, nullptr, nullptr, nullptr, nullptr,
-                              std::move(properties), nullptr, nullptr, nullptr, nullptr, std::move(text));
-    }
-    static OperatorAnswer of_status(std::shared_ptr<const session::AppStatus> status,
-                                    std::function<std::string()> text) {
-        return OperatorAnswer(AnswerShape::Status, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
-                              std::move(status), nullptr, nullptr, nullptr, std::move(text));
+                              std::move(properties), nullptr, nullptr, nullptr, std::move(text));
     }
     static OperatorAnswer of_appearance(std::shared_ptr<const session::AppAppearance> appearance,
                                         std::function<std::string()> text) {
-        return OperatorAnswer(AnswerShape::Appearance, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+        return OperatorAnswer(AnswerShape::Appearance, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
                               std::move(appearance), nullptr, nullptr, std::move(text));
     }
     static OperatorAnswer of_digest(std::shared_ptr<const session::AppDigest> digest,
                                     std::function<std::string()> text) {
         return OperatorAnswer(AnswerShape::Digest, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
-                              nullptr, std::move(digest), nullptr, std::move(text));
+                              std::move(digest), nullptr, std::move(text));
     }
     static OperatorAnswer of_export_progress(std::shared_ptr<const session::AppExportProgressReport> progress,
                                              std::function<std::string()> text) {
         return OperatorAnswer(AnswerShape::ExportProgress, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
-                              nullptr, nullptr, nullptr, std::move(progress), std::move(text));
+                              nullptr, nullptr, std::move(progress), std::move(text));
     }
 
     AnswerShape shape() const { return shape_; }
@@ -162,7 +155,6 @@ class OperatorAnswer {
     const session::AppGizmoReading *handles() const { return handles_.get(); }
     const session::AppTimeline *timeline() const { return timeline_.get(); }
     const session::AppProperties *properties() const { return properties_.get(); }
-    const session::AppStatus *status() const { return status_.get(); }
     const session::AppAppearance *appearance() const { return appearance_.get(); }
     const session::AppDigest *digest() const { return digest_.get(); }
     const session::AppExportProgressReport *export_progress() const { return export_progress_.get(); }
@@ -179,17 +171,19 @@ class OperatorAnswer {
     bool typed() const { return shape_ != AnswerShape::None; }
 
   private:
-    OperatorAnswer(
-        AnswerShape the_shape, std::shared_ptr<const session::AppState> state,
-        std::shared_ptr<const session::RowModel> rows, std::shared_ptr<const SwitchCells> switches,
-        std::shared_ptr<const session::AppGizmoReading> handles, std::shared_ptr<const session::AppTimeline> timeline,
-        std::shared_ptr<const session::AppProperties> properties, std::shared_ptr<const session::AppStatus> status,
-        std::shared_ptr<const session::AppAppearance> appearance, std::shared_ptr<const session::AppDigest> digest,
-        std::shared_ptr<const session::AppExportProgressReport> export_progress, std::function<std::string()> text)
+    OperatorAnswer(AnswerShape the_shape, std::shared_ptr<const session::AppState> state,
+                   std::shared_ptr<const session::RowModel> rows, std::shared_ptr<const SwitchCells> switches,
+                   std::shared_ptr<const session::AppGizmoReading> handles,
+                   std::shared_ptr<const session::AppTimeline> timeline,
+                   std::shared_ptr<const session::AppProperties> properties,
+                   std::shared_ptr<const session::AppAppearance> appearance,
+                   std::shared_ptr<const session::AppDigest> digest,
+                   std::shared_ptr<const session::AppExportProgressReport> export_progress,
+                   std::function<std::string()> text)
         : shape_(the_shape), state_(std::move(state)), rows_(std::move(rows)), switches_(std::move(switches)),
           handles_(std::move(handles)), timeline_(std::move(timeline)), properties_(std::move(properties)),
-          status_(std::move(status)), appearance_(std::move(appearance)), digest_(std::move(digest)),
-          export_progress_(std::move(export_progress)), text_(std::move(text)) {}
+          appearance_(std::move(appearance)), digest_(std::move(digest)), export_progress_(std::move(export_progress)),
+          text_(std::move(text)) {}
 
     AnswerShape shape_ = AnswerShape::None;
     std::shared_ptr<const session::AppState> state_;
@@ -198,7 +192,6 @@ class OperatorAnswer {
     std::shared_ptr<const session::AppGizmoReading> handles_;
     std::shared_ptr<const session::AppTimeline> timeline_;
     std::shared_ptr<const session::AppProperties> properties_;
-    std::shared_ptr<const session::AppStatus> status_;
     std::shared_ptr<const session::AppAppearance> appearance_;
     std::shared_ptr<const session::AppDigest> digest_;
     std::shared_ptr<const session::AppExportProgressReport> export_progress_;

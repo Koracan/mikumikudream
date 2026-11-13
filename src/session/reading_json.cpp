@@ -111,13 +111,6 @@ std::string properties_json(const std::string &surface, const AppProperties &pro
     return "{" + body + "}";
 }
 
-std::string status_json(const std::string &surface, const AppStatus &status) {
-    std::string body = field("surface", json::quote(surface));
-    body = joined(body, field("status", json::quote(status.status)));
-    body = joined(body, field("message", json::quote(status.message)));
-    return "{" + body + "}";
-}
-
 std::string handles_json(const std::string &surface, const AppGizmoReading &answer) {
     const GizmoHandleDrawing &handles = answer.handles;
     const GizmoHandleFamilyReading &reading = handles.reading;

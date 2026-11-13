@@ -98,24 +98,6 @@ OperatorResult run_properties(WritingContext &ticket, const Params &, const std:
     return result;
 }
 
-OperatorResult run_status(const ReadingContext &ticket, const Params &, const std::string &surface) {
-    const AppSession &session = the_session_read(ticket);
-    const AppVerdict &carried = session.the_last_verdict();
-    AppStatus reading;
-    reading.status = carried.status;
-    reading.message = carried.message;
-    OperatorResult result;
-    result.ok = true;
-    result.answer = OperatorAnswer::of_status(std::make_shared<const AppStatus>(reading),
-                                              [reading, surface]() { return status_json(surface, reading); });
-    result.log.assign(
-        1, log_line(LogLevel::Ok, std::string("status: the last verdict this session carries is '") +
-                                      (reading.status.empty() ? std::string("-") : reading.status) +
-                                      "', with the sentence the status line shows; this is a reading: not one"
-                                      " accounting line was written"));
-    return result;
-}
-
 //  这几条读的都是窗口每一拍要的那几格，所以它们是 Internal：有名字、有参数表（一个参数都没有）、有答案形状，
 //  但不进承诺那一份清单。一条读数一个答案，一台"什么都答"的快照读数不存在。
 Operator a_reading(const char *name, Writes writes, AnswerShape shape, const char *summary,
@@ -174,10 +156,6 @@ std::vector<Operator> reading_operators() {
             " weight, and the scene camera's framing. Reading them pushes no world: a frame that has not been"
             " computed says so instead",
             &run_properties),
-        a_reading("status", kWritesNothing, AnswerShape::Status,
-                  "the last verdict this session carries, read now: its status word and the sentence the status line"
-                  " shows (that row reads these two cells instead of the evidence record)",
-                  &run_status),
     };
 }
 
