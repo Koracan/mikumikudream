@@ -16,7 +16,7 @@
 #include "operators_next/values.h"
 #include "operators_next/write_gates.h"
 #include "physics/physics_profile_load.h"
-#include "session/project_file.h"
+#include "operators_next/project_file.h"
 #include "io/text_spelling.h"
 
 #include <cstdint>
@@ -156,9 +156,9 @@ ProjectLoad the_document_a_project_file_holds(const std::string &path) {
         load.problem = "opening project " + io::quote(path) + " failed: the file cannot be read:" + read_error;
         return load;
     }
-    session::ProjectDocument doc;
+    values::ProjectDocument doc;
     std::string document_error;
-    if (!session::project_read(std::string(bytes.begin(), bytes.end()), &doc, &document_error)) {
+    if (!values::project_read(std::string(bytes.begin(), bytes.end()), &doc, &document_error)) {
         load.problem = "opening project " + io::quote(path) + " failed: " + document_error;
         return load;
     }
@@ -188,13 +188,13 @@ ProjectLoad the_document_a_project_file_holds(const std::string &path) {
     }
     std::vector<std::string> unreadable;
     for (std::size_t index = 0; index < doc.models.size(); index++) {
-        const session::ProjectModel &record = doc.models[index];
+        const values::ProjectModel &record = doc.models[index];
         ModelFileCells cells;
-        cells.path = session::project_resolve_reference(path, record.reference);
+        cells.path = values::project_resolve_reference(path, record.reference);
         cells.reference = record.reference;
         cells.motion_source = record.motion_source.empty()
                                   ? std::string()
-                                  : session::project_resolve_reference(path, record.motion_source);
+                                  : values::project_resolve_reference(path, record.motion_source);
         cells.unknown = record.unknown;
         cells.transform = record.transform;
         cells.motion = the_value_of_a_loaded_motion(record.motion);

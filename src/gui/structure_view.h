@@ -59,7 +59,7 @@ class StructureView {
 
     //   The rows on show, and which of them the view has selected: the tree marks what the session says and nothing
     //   else, so a click that was refused leaves the marks where they were.
-    void show_rows(const session::RowModel &rows, const std::vector<std::string> &marked, const std::string &the_main);
+    void show_rows(const values::RowModel &rows, const std::vector<std::string> &marked, const std::string &the_main);
     void retranslate();
 
     Columns columns() const;

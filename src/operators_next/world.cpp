@@ -6,8 +6,8 @@
 #include "physics/physics_bone_set.h"
 #include "physics/physics_inputs.h"
 #include "physics/physics_stepper_factory.h"
-#include "session/model_assets.h"
-#include "session/world_key.h"
+#include "session_next/model_assets.h"
+#include "operators_next/world_key.h"
 
 #include <chrono>
 #include <cstddef>
@@ -20,7 +20,7 @@ namespace operators {
 
 namespace {
 
-using session::WorldKey;
+using values::WorldKey;
 
 //   The two rules a view can ask the world for: the export preview walks it from the start frame on every read, the
 //   real-time preview carries the world it has and steps it on from there.
@@ -84,7 +84,7 @@ WorldKey the_world_key_of(const EditData &edit, const std::vector<PhysicsModelSo
     digest = digest_mix_u64(digest, static_cast<std::uint64_t>(edit.start_frame()));
     WorldKey key;
     key.inputs = digest;
-    key.evaluation = session::the_evaluation_the_world_reads(edit, the_physical_bone_set(edit, models));
+    key.evaluation = values::the_evaluation_the_world_reads(edit, the_physical_bone_set(edit, models));
     return key;
 }
 

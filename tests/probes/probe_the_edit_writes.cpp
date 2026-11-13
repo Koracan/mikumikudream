@@ -279,7 +279,7 @@ void probe_the_edit_writes(Probe &probe) {
         //   The morph key is deleted the way the window deletes it: the key the view has selected, selected here with
         //   the product's own select_key.
         Params the_selection;
-        the_selection["row"] = mmdm::session::RowIdentity{mmdm::session::RowKind::Morph, 0, std::string(), 0}.text();
+        the_selection["row"] = mmdm::values::RowIdentity{mmdm::values::RowKind::Morph, 0, std::string(), 0}.text();
         the_selection["frame"] = "20";
         probe.ask_with(host, "select_key", the_selection);
         the_write_moves_two_cells("delete_key", Params());

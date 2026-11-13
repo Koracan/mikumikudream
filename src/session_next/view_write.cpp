@@ -72,7 +72,7 @@ View write_the_framing_handed_back(const View &old, const EditorCamera &camera) 
                 old.display(), old.overlay(), old.playing(), old.gesture());
 }
 
-Selection the_selection_after_a_bone_click(const Selection &old, BoneIndex bone, SelectMode mode) {
+Selection the_selection_after_a_bone_click(const Selection &old, BoneIndex bone, session::SelectMode mode) {
     if (bone < 0)
         return old;
     Selection next = old;
@@ -81,16 +81,16 @@ Selection the_selection_after_a_bone_click(const Selection &old, BoneIndex bone,
     next.on_the_scene_camera = false;
     const auto found = std::find(next.bones.begin(), next.bones.end(), bone);
     switch (mode) {
-    case SelectMode::Replace:
+    case session::SelectMode::Replace:
         next.bones.assign(1, bone);
         return next;
-    case SelectMode::Add:
+    case session::SelectMode::Add:
         //   A bone already in the set clicked again only becomes the main one: the set never grows a second copy.
         if (found != next.bones.end())
             next.bones.erase(found);
         next.bones.push_back(bone);
         return next;
-    case SelectMode::Remove:
+    case session::SelectMode::Remove:
         if (found != next.bones.end())
             next.bones.erase(found);
         return next;
@@ -98,17 +98,18 @@ Selection the_selection_after_a_bone_click(const Selection &old, BoneIndex bone,
     return next;
 }
 
-Selection the_selection_after_a_controller_click(const Selection &old, const std::string &name, SelectMode mode) {
+Selection the_selection_after_a_controller_click(const Selection &old, const std::string &name,
+                                                 session::SelectMode mode) {
     if (name.empty())
         return old;
     Selection next = old;
     switch (mode) {
-    case SelectMode::Remove:
+    case session::SelectMode::Remove:
         if (next.controller == name)
             next.controller.clear();
         return next;
-    case SelectMode::Replace:
-    case SelectMode::Add:
+    case session::SelectMode::Replace:
+    case session::SelectMode::Add:
         next.bones.clear();
         next.morphs.clear();
         next.on_the_scene_camera = false;
@@ -118,23 +119,23 @@ Selection the_selection_after_a_controller_click(const Selection &old, const std
     return next;
 }
 
-Selection the_selection_after_a_morph_click(const Selection &old, const std::string &name, SelectMode mode) {
+Selection the_selection_after_a_morph_click(const Selection &old, const std::string &name, session::SelectMode mode) {
     if (name.empty())
         return old;
     Selection next = old;
     const auto found = std::find(next.morphs.begin(), next.morphs.end(), name);
     switch (mode) {
-    case SelectMode::Remove:
+    case session::SelectMode::Remove:
         if (found != next.morphs.end())
             next.morphs.erase(found);
         return next;
-    case SelectMode::Replace:
+    case session::SelectMode::Replace:
         next.bones.clear();
         next.controller.clear();
         next.on_the_scene_camera = false;
         next.morphs.assign(1, name);
         return next;
-    case SelectMode::Add:
+    case session::SelectMode::Add:
         next.bones.clear();
         next.controller.clear();
         next.on_the_scene_camera = false;
@@ -146,9 +147,9 @@ Selection the_selection_after_a_morph_click(const Selection &old, const std::str
     return next;
 }
 
-Selection the_selection_after_a_camera_click(const Selection &old, SelectMode mode) {
+Selection the_selection_after_a_camera_click(const Selection &old, session::SelectMode mode) {
     Selection next = old;
-    if (mode == SelectMode::Remove) {
+    if (mode == session::SelectMode::Remove) {
         next.on_the_scene_camera = false;
         return next;
     }

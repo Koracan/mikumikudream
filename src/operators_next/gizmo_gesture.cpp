@@ -12,7 +12,7 @@
 #include "operators_next/world.h"
 #include "session/gizmo.h"
 #include "session_next/gizmo_gesture.h"
-#include "session/model_assets.h"
+#include "session_next/model_assets.h"
 #include "session_next/selection.h"
 #include "session_next/view_write.h"
 
@@ -143,7 +143,7 @@ bool the_gesture_may_begin(const View &view, GestureStep &result) {
 }
 
 CameraParameters the_framing_now(const EditData &edit, FrameIndex frame) {
-    return session::scene_camera_at(edit.camera_keys(), edit.camera_source(), frame).camera;
+    return values::scene_camera_at(edit.camera_keys(), edit.camera_source(), frame).camera;
 }
 
 bool controller_position_at(const EditData &edit, const View &view, FrameIndex frame, const std::string &name,
@@ -563,7 +563,7 @@ GestureStep press(const EditData &edit, const View &view, GizmoGesture gesture, 
     const Vec3 scene_look_at = the_scene_camera_at(edit, next, frame).camera.look_at;
     const session::CameraGazePick gaze =
         session::pick_the_camera_gaze(looking, scene_look_at, gesture.site.width, gesture.site.height, px, py);
-    const bool gizmo_drawn = session::the_camera_gizmo_is_drawn(view.editor_camera(), view.attached(), view.overlay());
+    const bool gizmo_drawn = values::the_camera_gizmo_is_drawn(view.editor_camera(), view.attached(), view.overlay());
     if (gaze.inside && gizmo_drawn) {
         next = session::write_the_selection(next, session::the_selection_after_a_camera_click(next.selection(), mode));
         if (armed) {

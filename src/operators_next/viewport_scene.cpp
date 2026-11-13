@@ -6,8 +6,8 @@
 #include "operators_next/values.h"
 #include "operators_next/world.h"
 #include "report/digest.h"
-#include "session/model_assets.h"
-#include "session/phase_ledger.h"
+#include "session_next/model_assets.h"
+#include "session_next/phase_ledger.h"
 #include "session_next/selection.h"
 #include "session_next/view_write.h"
 
@@ -150,7 +150,7 @@ void fill_the_beat_half(const ModelAsset &asset, const ModelEvaluation &evaluati
     data->beat.version = version;
 }
 
-void fill_camera(ViewportScene *scene, const SceneCamera &scene_camera, float aspect) {
+void fill_camera(ViewportScene *scene, const values::SceneCamera &scene_camera, float aspect) {
     scene->camera = scene_camera.camera;
     scene->camera_source = scene_camera.source;
     scene->camera_from_track = scene_camera.from_track;
@@ -160,10 +160,10 @@ void fill_camera(ViewportScene *scene, const SceneCamera &scene_camera, float as
 //   相机图形的两半都进这一层的事实：注视点那个圆点（屏幕常数大小）与视锥那八条世界线段，
 //   于是画它的地方只有一处（gpu_render/bone_overlay_layer.cpp），两类深度行为也住在那一层里。
 void fill_the_camera_gizmo(ViewportScene *scene, const CameraParameters &scene_camera, bool selected, bool drawn) {
-    CameraGizmoFacts gizmo = camera_gizmo_of(scene_camera, scene->aspect, selected);
+    values::CameraGizmoFacts gizmo = values::camera_gizmo_of(scene_camera, scene->aspect, selected);
     if (!drawn)
         gizmo.drawn = false;
-    BoneOverlayCameraGaze gaze;
+    session::BoneOverlayCameraGaze gaze;
     gaze.drawn = gizmo.drawn;
     gaze.selected = selected;
     gaze.look_at = scene_camera.look_at;
@@ -179,7 +179,7 @@ void fill_the_bone_overlay(ViewportScene *scene, std::size_t model_index, const 
                            const std::string &selected_controller, int main) {
     scene->bone_overlay = bone_overlay_facts_of(model_index, asset, motion, evaluation, frame, candidate, selected,
                                                 selected_controller, main);
-    const BoneOverlayFacts &facts = scene->bone_overlay;
+    const session::BoneOverlayFacts &facts = scene->bone_overlay;
     if (!facts.refusal.empty()) {
         scene->log.push_back("[WARN] " + facts.refusal);
         return;
@@ -491,7 +491,7 @@ std::string viewport_scene_digest(const ViewportScene &scene) {
     return digest.hex();
 }
 
-bool the_same_bone_overlay(const BoneOverlayFacts &a, const BoneOverlayFacts &b) {
+bool the_same_bone_overlay(const session::BoneOverlayFacts &a, const session::BoneOverlayFacts &b) {
     if (a.refusal != b.refusal || a.selected != b.selected || a.selected_controller != b.selected_controller ||
         a.main != b.main || a.drawn != b.drawn || a.controllers.size() != b.controllers.size() ||
         a.filtered != b.filtered || a.circles != b.circles || a.squares != b.squares || a.crosses != b.crosses ||
@@ -519,8 +519,8 @@ bool the_same_bone_overlay(const BoneOverlayFacts &a, const BoneOverlayFacts &b)
             return false;
     }
     for (std::size_t at = 0; at < a.bones.size(); at++) {
-        const BoneOverlayBoneFacts &one = a.bones[at];
-        const BoneOverlayBoneFacts &other = b.bones[at];
+        const session::BoneOverlayBoneFacts &one = a.bones[at];
+        const session::BoneOverlayBoneFacts &other = b.bones[at];
         if (one.bone != other.bone || one.has_child != other.has_child || one.movable != other.movable ||
             one.fixed_axis != other.fixed_axis || one.ik_bone != other.ik_bone || one.ik_link != other.ik_link ||
             one.head.x != other.head.x || one.head.y != other.head.y || one.head.z != other.head.z ||
@@ -533,7 +533,7 @@ bool the_same_bone_overlay(const BoneOverlayFacts &a, const BoneOverlayFacts &b)
 }
 
 ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const EditData &edit, const View &view) {
-    PhaseTimer timer(Phase::ViewportAssembly);
+    values::PhaseTimer timer(values::Phase::ViewportAssembly);
     operators::DerivedStore &derived = operators::the_derived_store();
     ViewportAssembly &assembly = derived.assembly;
     ViewportScene scene;
@@ -553,7 +553,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
     //   Which world this frame's pose is computed at is a cell of the view: a request that wants the export rule hands
     //   in a view that says so. The pose's key carries it, so two rules over one frame are two poses.
     const View the_world_view =
-        request.world_start == WorldStartPoint::StartFrame ? write_the_preview(view, kPreviewExport) : view;
+        request.world_start == session::WorldStartPoint::StartFrame ? write_the_preview(view, kPreviewExport) : view;
     operators::the_world_stands_on_the_frame(edit, the_world_view, frame);
     operators::bind_the_assets(edit);
     const std::vector<ModelEvaluation> &poses = derived.the_pose_at(edit, the_world_view, frame);
@@ -666,9 +666,9 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
     scene.written_instances = assembly.stream_writes;
     assembly.resident_instances = scene.instances;
 
-    const SceneCamera camera = operators::the_camera_the_viewport_looks_through(edit, view, frame);
+    const values::SceneCamera camera = operators::the_camera_the_viewport_looks_through(edit, view, frame);
     fill_camera(&scene, camera, scene.aspect);
-    scene.camera_matrix_sha256 = scene_camera_matrix_sha256(camera.camera, scene.aspect);
+    scene.camera_matrix_sha256 = values::scene_camera_matrix_sha256(camera.camera, scene.aspect);
     if (request.overlay && instance_count != 0) {
         if (request.selected_model >= instance_count) {
             scene.error = "[FAIL] viewport: the selected model index " + std::to_string(request.selected_model) +
@@ -683,7 +683,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
                               request.selected_bones, request.selected_controller, request.main_bone);
     }
     fill_the_camera_gizmo(&scene, operators::the_scene_camera_at(edit, view, frame).camera, request.camera_selected,
-                          the_camera_gizmo_is_drawn(view.editor_camera(), view.attached(), request.overlay));
+                          values::the_camera_gizmo_is_drawn(view.editor_camera(), view.attached(), request.overlay));
     if (!camera.from_track) {
         scene.log.push_back(
             "[WARN] viewport: this motion has NOT ONE camera key, so the viewport uses the VMD camera KEY DEFAULTS"

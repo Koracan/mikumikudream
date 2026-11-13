@@ -258,7 +258,7 @@ void probe_the_gesture_writes(Probe &probe) {
     const ModelAsset *chain_asset = mmdm::operators::the_asset_of(host.the_session().edit(), 0);
     const BoneIndex dragged = chain_asset == nullptr ? -1 : the_first_bone_a_drag_moves(chain_asset->skeleton);
     Params the_model_row;
-    the_model_row["row"] = mmdm::session::RowIdentity{mmdm::session::RowKind::Model, 0, std::string(), 0}.text();
+    the_model_row["row"] = mmdm::values::RowIdentity{mmdm::values::RowKind::Model, 0, std::string(), 0}.text();
     probe.ask_with(host, "select_row", the_model_row);
     std::printf("step=%d gesture when=standing models=%zu model=%s bone=%d morphs=%zu\n", probe.next_step(),
                 host.the_session().edit().models(), chain_model.c_str(), dragged,

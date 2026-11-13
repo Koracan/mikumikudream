@@ -627,12 +627,12 @@ std::vector<std::string> MainWindow::the_marked_rows() const {
     const session::View &view = the.view();
     const int model = view.selection().model_identity;
     for (const int bone : view.selection().bones)
-        marked.push_back(row_identity_text(session::RowKind::Bone, bone, std::string(), model));
+        marked.push_back(row_identity_text(values::RowKind::Bone, bone, std::string(), model));
     for (const std::string &morph : view.selection().morphs) {
         (void)morph;
     }
     if (view.selection().on_the_scene_camera)
-        marked.push_back(row_identity_text(session::RowKind::Camera, 0));
+        marked.push_back(row_identity_text(values::RowKind::Camera, 0));
     return marked;
 }
 
@@ -640,15 +640,15 @@ std::string MainWindow::the_main_mark() const {
     const session::View &view = host_.the_session().view();
     const int model = view.selection().model_identity;
     if (!view.selection().bones.empty())
-        return row_identity_text(session::RowKind::Bone, view.selection().main_bone(), std::string(), model);
+        return row_identity_text(values::RowKind::Bone, view.selection().main_bone(), std::string(), model);
     if (view.selection().on_the_scene_camera)
-        return row_identity_text(session::RowKind::Camera, 0);
-    return row_identity_text(session::RowKind::Model, 0, std::string(), model);
+        return row_identity_text(values::RowKind::Camera, 0);
+    return row_identity_text(values::RowKind::Model, 0, std::string(), model);
 }
 
-std::vector<TimelineRow> MainWindow::the_timeline_rows(const session::RowModel &rows) const {
+std::vector<TimelineRow> MainWindow::the_timeline_rows(const values::RowModel &rows) const {
     std::vector<TimelineRow> out;
-    for (const session::Row &row : rows.rows) {
+    for (const values::Row &row : rows.rows) {
         TimelineRow one;
         one.identity = row.identity.text();
         one.name = row.name;
@@ -745,17 +745,17 @@ bool MainWindow::land_a_field(const std::string &component, double value, const 
 
 std::vector<RowMenuItem> MainWindow::the_menu_of_the_row(const std::string &identity) const {
     std::vector<RowMenuItem> items;
-    session::RowIdentity row;
-    if (!session::parse_row_identity(identity, &row))
+    values::RowIdentity row;
+    if (!values::parse_row_identity(identity, &row))
         return items;
-    if (row.kind == session::RowKind::Model) {
+    if (row.kind == values::RowKind::Model) {
         if (row.index < 0 || static_cast<std::size_t>(row.index) >= host_.the_session().edit().models())
             return items;
         items.push_back(RowMenuItem{kDeleteModelName, mmdm::gui::tr("structure.menu.delete_model").toStdString(), true,
                                     false, false});
         return items;
     }
-    if (row.kind != session::RowKind::Camera)
+    if (row.kind != values::RowKind::Camera)
         return items;
     const MenuAction *attach = find_a_menu_action("mmdm_action_view_attach");
     if (attach == nullptr)
@@ -768,8 +768,8 @@ std::vector<RowMenuItem> MainWindow::the_menu_of_the_row(const std::string &iden
 std::string MainWindow::run_the_row_menu_item(const std::string &name, const std::string &identity) {
     if (find_a_menu_action(name) != nullptr)
         return trigger(name);
-    session::RowIdentity row;
-    if (name == kDeleteModelName && session::parse_row_identity(identity, &row)) {
+    values::RowIdentity row;
+    if (name == kDeleteModelName && values::parse_row_identity(identity, &row)) {
         const ModelValue *model = host_.the_session().edit().model_at(static_cast<std::size_t>(row.index));
         if (model == nullptr)
             return std::string();
@@ -978,7 +978,7 @@ void MainWindow::catch_up() {
     catching_up_ = true;
     ++refreshes_;
     const session::Session &the = host_.the_session();
-    const session::RowModel &rows = operators::the_rows_of(the.edit());
+    const values::RowModel &rows = operators::the_rows_of(the.edit());
     const std::vector<std::string> marked = the_marked_rows();
     const std::string the_main = the_main_mark();
     if (structure_ != nullptr)
@@ -987,7 +987,7 @@ void MainWindow::catch_up() {
         time_view_->set_marked(marked, the_main);
         const TimelineValue &timeline = the.edit().project().timeline();
         int end = static_cast<int>(timeline.start_frame());
-        for (const session::Row &row : rows.rows) {
+        for (const values::Row &row : rows.rows) {
             for (const FrameIndex frame : row.key_frames) {
                 if (static_cast<int>(frame) > end)
                     end = static_cast<int>(frame);

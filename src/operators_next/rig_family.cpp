@@ -15,9 +15,9 @@
 #include "operators_next/reading_text.h"
 #include "operators_next/values.h"
 #include "report/digest.h"
-#include "session/model_assets.h"
-#include "session/model_usage_cells.h"
-#include "session/scene_camera.h"
+#include "session_next/model_assets.h"
+#include "operators_next/model_usage_cells.h"
+#include "operators_next/scene_camera.h"
 #include "session_next/selection.h"
 
 #include <cstddef>
@@ -151,7 +151,7 @@ CameraFramingReading the_camera_framing_of(const EditData &edit, const session::
     CameraFramingReading out;
     out.selected = view.selection().on_the_scene_camera;
     out.frame = static_cast<int>(frame);
-    const session::SceneCamera scene = the_scene_camera_at(edit, view, frame);
+    const values::SceneCamera scene = the_scene_camera_at(edit, view, frame);
     out.source = scene.source;
     out.look_at = scene.camera.look_at;
     out.angle = scene.camera.angle;
@@ -173,17 +173,17 @@ ViewCameraReading the_view_camera_of(const EditData &edit, const session::View &
     out.yaw = view.editor_camera().yaw;
     out.pitch = view.editor_camera().pitch;
     out.distance = view.editor_camera().distance;
-    const session::SceneCamera looking = the_camera_the_viewport_looks_through(edit, view, frame);
-    const session::SceneCamera scene = the_scene_camera_at(edit, view, frame);
+    const values::SceneCamera looking = the_camera_the_viewport_looks_through(edit, view, frame);
+    const values::SceneCamera scene = the_scene_camera_at(edit, view, frame);
     out.camera_source = looking.source;
     out.scene_camera_source = scene.source;
     if (site.known()) {
         const float aspect = site.aspect();
-        out.assembly_camera_sha256 = session::scene_camera_matrix_sha256(looking.camera, aspect);
-        const session::SceneCamera picking =
+        out.assembly_camera_sha256 = values::scene_camera_matrix_sha256(looking.camera, aspect);
+        const values::SceneCamera picking =
             the_camera_the_viewport_looks_through(edit, view, the_frame_the_gesture_stands_on(edit, view));
-        out.picking_camera_sha256 = session::scene_camera_matrix_sha256(picking.camera, aspect);
-        out.scene_camera_sha256 = session::scene_camera_matrix_sha256(scene.camera, aspect);
+        out.picking_camera_sha256 = values::scene_camera_matrix_sha256(picking.camera, aspect);
+        out.scene_camera_sha256 = values::scene_camera_matrix_sha256(scene.camera, aspect);
         out.cameras_matched =
             !out.assembly_camera_sha256.empty() && out.assembly_camera_sha256 == out.picking_camera_sha256;
     }
@@ -195,7 +195,7 @@ CameraGizmoReading the_camera_gizmo_of(const EditData &edit, const session::View
     CameraGizmoReading out;
     out.selected = view.selection().on_the_scene_camera;
     out.frame = static_cast<int>(frame);
-    const session::SceneCamera scene = the_scene_camera_at(edit, view, frame);
+    const values::SceneCamera scene = the_scene_camera_at(edit, view, frame);
     out.camera_source = scene.source;
     out.eye = scene.camera.eye;
     out.look_at = scene.camera.look_at;
@@ -208,8 +208,8 @@ CameraGizmoReading the_camera_gizmo_of(const EditData &edit, const session::View
                       "): the gaze dot is a pixel and a radius, so it wants a pair of pixels";
         return out;
     }
-    out.drawn = session::camera_gizmo_of(scene.camera, site.aspect(), out.selected).drawn &&
-                session::the_camera_gizmo_is_drawn(view.editor_camera(), view.attached(), view.overlay());
+    out.drawn = values::camera_gizmo_of(scene.camera, site.aspect(), out.selected).drawn &&
+                values::the_camera_gizmo_is_drawn(view.editor_camera(), view.attached(), view.overlay());
     std::string error;
     if (!session::camera_gaze_pixel(the_camera_the_viewport_looks_through(edit, view, frame).camera,
                                     scene.camera.look_at, site.width, site.height, &out.pixel, &error)) {
@@ -281,10 +281,10 @@ ModelUsageReading the_model_usage_of(const EditData &edit, const session::View &
         const ModelValue *held = edit.model_at(model);
         identities.push_back(held == nullptr ? Identity() : held->identity());
     }
-    const std::vector<session::ModelUsageRow> rows = session::model_usage_rows(machine, identities, notes);
-    const session::ModelUsageTotals totals = session::model_usage_totals(machine);
-    out.rows = session::model_usage_rebuild_json(rows);
-    out.columns = session::model_usage_rebuild_columns(rows, totals);
+    const std::vector<values::ModelUsageRow> rows = values::model_usage_rows(machine, identities, notes);
+    const values::ModelUsageTotals totals = values::model_usage_totals(machine);
+    out.rows = values::model_usage_rebuild_json(rows);
+    out.columns = values::model_usage_rebuild_columns(rows, totals);
     out.runtime_builds = totals.runtime_builds;
     out.sampler_builds = totals.sampler_builds;
     out.skins = totals.skins;

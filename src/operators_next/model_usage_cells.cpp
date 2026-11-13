@@ -1,0 +1,72 @@
+#include "operators_next/model_usage_cells.h"
+
+#include "io/json_writer.h"
+
+namespace mmdm {
+namespace values {
+namespace {}
+
+ModelUsageTotals model_usage_totals(const SkeletonEvaluator &evaluator) {
+    ModelUsageTotals totals;
+    totals.runtime_builds = evaluator.runtime_builds();
+    totals.sampler_builds = evaluator.sampler_builds();
+    totals.skins = evaluator.skins();
+    totals.world_matrix_updates = evaluator.world_matrix_updates();
+    totals.after_physics_world_matrix_updates = evaluator.after_physics_world_matrix_updates();
+    return totals;
+}
+
+std::vector<ModelUsageRow> model_usage_rows(const SkeletonEvaluator &evaluator,
+                                            const std::vector<Identity> &model_identities,
+                                            std::vector<std::string> *log) {
+    const ModelUsageTotals totals = model_usage_totals(evaluator);
+    std::vector<ModelUsageRow> rows;
+    const std::vector<SkeletonEvaluator::ModelUsage> &usage = evaluator.model_usage();
+    const std::vector<ModelEvaluation> &results = evaluator.results();
+    for (std::size_t index = 0; index < usage.size(); index++) {
+        ModelUsageRow row;
+        row.index = index;
+        row.runtime_builds = usage[index].runtime_builds;
+        row.sampler_builds = usage[index].sampler_builds;
+        row.skins = usage[index].skins;
+        row.world_matrix_updates = usage[index].world_matrix_updates;
+        row.after_physics_world_matrix_updates = usage[index].after_physics_world_matrix_updates;
+        row.edit_version = index < model_identities.size() ? model_identities[index].hex() : std::string();
+        if (index < results.size()) {
+            row.pose_serial = results[index].pose_serial;
+        }
+        rows.push_back(row);
+    }
+    return rows;
+}
+
+std::string model_usage_rebuild_json(const std::vector<ModelUsageRow> &rows) {
+    std::string out = "[";
+    for (std::size_t at = 0; at < rows.size(); at++) {
+        if (at != 0)
+            out += ",";
+        out += "{\"index\": " + json::integer(static_cast<long long>(rows[at].index));
+        out += ", \"runtime_builds\": " + json::integer(rows[at].runtime_builds);
+        out += ", \"sampler_builds\": " + json::integer(rows[at].sampler_builds);
+        out += ", \"edit_version\": " + json::quote(rows[at].edit_version);
+        out += ", \"pose_serial\": " + json::integer(rows[at].pose_serial) + "}";
+    }
+    return out + "]";
+}
+
+std::string model_usage_rebuild_columns(const std::vector<ModelUsageRow> &rows, const ModelUsageTotals &totals) {
+    std::string runtime;
+    std::string sampler;
+    for (std::size_t at = 0; at < rows.size(); at++) {
+        const std::string separator = at == 0 ? std::string() : ",";
+        runtime += separator + std::to_string(rows[at].runtime_builds);
+        sampler += separator + std::to_string(rows[at].sampler_builds);
+    }
+    return "models=" + std::to_string(rows.size()) + " runtime_builds=" + std::to_string(totals.runtime_builds) +
+           " sampler_builds=" + std::to_string(totals.sampler_builds) +
+           " runtime_builds_per_model=" + (runtime.empty() ? std::string("-") : runtime) +
+           " sampler_builds_per_model=" + (sampler.empty() ? std::string("-") : sampler);
+}
+
+}
+}

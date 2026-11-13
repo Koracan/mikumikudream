@@ -22,7 +22,7 @@ void write_the_selection(CanonicalBytes &out, const Selection &selection) {
     out.i64(selection.key.frame);
 }
 
-void write_the_transform(CanonicalBytes &out, const GizmoTransform &transform) {
+void write_the_transform(CanonicalBytes &out, const session::GizmoTransform &transform) {
     out.vec3(transform.translate);
     out.vec4(Vec4{transform.rotate.x, transform.rotate.y, transform.rotate.z, transform.rotate.w});
 }

@@ -79,18 +79,18 @@ FrameIndex the_frame_this_session_stands_on(const EditData &edit, const session:
     return static_cast<FrameIndex>(displayed >= 0 ? displayed : static_cast<int>(edit.start_frame()));
 }
 
-session::SceneCamera the_scene_camera_at(const EditData &edit, const session::View &view, FrameIndex frame) {
+values::SceneCamera the_scene_camera_at(const EditData &edit, const session::View &view, FrameIndex frame) {
     if (const GestureOverrideCamera *candidate = view.candidate().camera_at();
         candidate != nullptr && candidate->camera.frame == frame)
-        return session::SceneCamera{candidate->camera, false, "candidate"};
-    return session::scene_camera_at(edit.camera_keys(), edit.camera_source(), frame);
+        return values::SceneCamera{candidate->camera, false, "candidate"};
+    return values::scene_camera_at(edit.camera_keys(), edit.camera_source(), frame);
 }
 
-session::SceneCamera the_camera_the_viewport_looks_through(const EditData &edit, const session::View &view,
-                                                           FrameIndex frame) {
+values::SceneCamera the_camera_the_viewport_looks_through(const EditData &edit, const session::View &view,
+                                                          FrameIndex frame) {
     if (view.attached() || !view.editor_camera().active)
         return the_scene_camera_at(edit, view, frame);
-    session::SceneCamera out;
+    values::SceneCamera out;
     out.camera = editor_camera_parameters(view.editor_camera(), frame);
     out.from_track = false;
     out.source = "editor-camera";

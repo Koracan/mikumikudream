@@ -3,7 +3,7 @@
 #include "core/display_options.h"
 #include "io/json_writer.h"
 #include "io/text_spelling.h"
-#include "session/app_state.h"
+#include "session_next/app_state.h"
 #include "session_next/session_state.h"
 
 #include <cmath>
@@ -118,21 +118,21 @@ std::string strings_json(const std::vector<std::string> &values) {
 }
 
 //   The morph row's own cell: yes, no, or null for a row that is not a morph row.
-std::string picture_json(session::MorphPicture picture) {
+std::string picture_json(values::MorphPicture picture) {
     switch (picture) {
-    case session::MorphPicture::Changes:
+    case values::MorphPicture::Changes:
         return "true";
-    case session::MorphPicture::DoesNotChange:
+    case values::MorphPicture::DoesNotChange:
         return "false";
-    case session::MorphPicture::NotAMorph:
+    case values::MorphPicture::NotAMorph:
         break;
     }
     return "null";
 }
 
-std::string row_json(const session::Row &row) {
+std::string row_json(const values::Row &row) {
     std::string body = field("identity", json::quote(row.identity.text()));
-    body = joined(body, field("kind", json::quote(session::row_kind_name(row.identity.kind))));
+    body = joined(body, field("kind", json::quote(values::row_kind_name(row.identity.kind))));
     body = joined(body, field("name", json::quote(row.name)));
     body = joined(body, field("kind_text", json::quote(row.kind_text)));
     body = joined(body, field("level", json::integer(row.level)));
@@ -143,7 +143,7 @@ std::string row_json(const session::Row &row) {
     return "{" + body + "}";
 }
 
-session::SessionStateCells the_cells_of(const session::AppState &state) {
+session::SessionStateCells the_cells_of(const values::AppState &state) {
     session::SessionStateCells cells;
     cells.has_model = state.has_model;
     cells.has_motion = state.has_motion;
@@ -228,12 +228,12 @@ std::string the_state_text(const StateReading &state) {
            "}";
 }
 
-std::string the_rows_text(const session::RowModel &rows) {
-    std::string body = field("schema", json::quote(session::kRowModelSchema));
+std::string the_rows_text(const values::RowModel &rows) {
+    std::string body = field("schema", json::quote(values::kRowModelSchema));
     body = joined(body, field("has_model", truth(rows.has_model)));
     body = joined(body, field("roots", strings_json(rows.roots)));
     std::string written;
-    for (const session::Row &row : rows.rows)
+    for (const values::Row &row : rows.rows)
         written = joined(written, row_json(row));
     body = joined(body, field("rows", "[" + written + "]"));
     body = joined(body, field("rows_total", json::integer(static_cast<long long>(rows.rows.size()))));

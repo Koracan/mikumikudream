@@ -7,7 +7,7 @@
 #include "operators_next/gizmo_machine_detail.h"
 #include "operators_next/values.h"
 #include "core/editor_camera.h"
-#include "session/model_assets.h"
+#include "session_next/model_assets.h"
 
 #include <cstddef>
 #include <string>

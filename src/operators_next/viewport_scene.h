@@ -10,7 +10,7 @@
 #include "cpu_render/vertex_format.h"
 #include "eval/skinning.h"
 #include "session/bone_overlay.h"
-#include "session/scene_camera.h"
+#include "operators_next/scene_camera.h"
 #include "session/world_start.h"
 #include "session_next/view.h"
 
@@ -217,7 +217,7 @@ struct ViewportScene {
     std::size_t asset_geometry_hits = 0;
     //   叠加层的事实：骨标记那几格、场景相机的注视点圆点与视锥（世界里的线段）。开关关着时它们都是空的
     //   （这一层一个像素也不画），画的与点得中的读的都是它。
-    BoneOverlayFacts bone_overlay;
+    session::BoneOverlayFacts bone_overlay;
 };
 
 //   一份实例自己占的字节：共享的顶点缓冲与资产几何不在里面（它们算在持有它们的那一处）。
@@ -228,7 +228,7 @@ struct SessionSceneRequest {
     int height = 800;
     //   这一份装配要世界按哪一套走到 frame：寻常那一条是会话此刻预览的那一套；渲染帧那一条永远点名 StartFrame
     //   （它给的是可复现的那张图，世界被它拉走是接受的代价）。
-    WorldStartPoint world_start = WorldStartPoint::CurrentState;
+    session::WorldStartPoint world_start = session::WorldStartPoint::CurrentState;
     //   叠加层：开关、画哪一个模型、整组选中与主选中（后两者是骨架里的号）。
     bool overlay = false;
     std::size_t selected_model = 0;
@@ -312,7 +312,7 @@ std::string viewport_version_cells(std::size_t version_bone_matrix_rows);
 ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const EditData &edit, const View &view);
 
 //   两批骨骼叠加层的事实是不是同一份：选中、主选中与那几根骨的世界位置任何一个变了，画出来的像素就变。
-bool the_same_bone_overlay(const BoneOverlayFacts &a, const BoneOverlayFacts &b);
+bool the_same_bone_overlay(const session::BoneOverlayFacts &a, const session::BoneOverlayFacts &b);
 
 //   视口作用域那一份字节的版本：作用域从"装配蒙完的顶点流"变成"静置网格 + 当拍骨矩阵流"，
 //   于是它的值换了前缀（换名、换号，或者一个能说出"这是哪一版"的字段，至少要有一样）。

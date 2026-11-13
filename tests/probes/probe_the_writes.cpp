@@ -66,8 +66,8 @@ void probe_the_writes(Probe &probe) {
         store.rig = mmdm::operators::DerivedStore::RigSlot{};
         const long long the_budget = store.held_bytes();
         store.budget_bytes = the_budget;
-        store.frames[0] = mmdm::session::TimelineFrameState{};
-        store.frames[1] = mmdm::session::TimelineFrameState{};
+        store.frames[0] = mmdm::values::TimelineFrameState{};
+        store.frames[1] = mmdm::values::TimelineFrameState{};
         probe.say_store("before");
         probe.check(store.held_bytes() > store.budget_bytes,
                     "the store holds more than its budget before the scope closes");

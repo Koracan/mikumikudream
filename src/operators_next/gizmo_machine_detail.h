@@ -6,7 +6,7 @@
 #include "eval/skeleton_evaluator.h"
 #include "session/gizmo.h"
 #include "session_next/gizmo_gesture.h"
-#include "session/scene_camera.h"
+#include "operators_next/scene_camera.h"
 #include "session_next/selection.h"
 #include "session_next/view.h"
 

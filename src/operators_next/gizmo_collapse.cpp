@@ -13,7 +13,7 @@
 #include "operators_next/derived_store.h"
 #include "operators_next/model_graphs.h"
 #include "operators_next/write_gates.h"
-#include "session/model_assets.h"
+#include "session_next/model_assets.h"
 
 #include <algorithm>
 #include <cmath>

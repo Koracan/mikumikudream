@@ -11,7 +11,7 @@
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
 #include "operators_next/values.h"
-#include "session/scene_camera.h"
+#include "operators_next/scene_camera.h"
 #include "session_next/selection.h"
 #include "io/text_spelling.h"
 #include "session_next/view_write.h"

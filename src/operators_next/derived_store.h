@@ -6,13 +6,13 @@
 #include "core/pose_set.h"
 #include "eval/ik_constraint_graph.h"
 #include "eval/skeleton_evaluator.h"
-#include "session/app_state.h"
-#include "session/asset_cache.h"
-#include "session/frame_cells.h"
-#include "session/row_model.h"
+#include "session_next/app_state.h"
+#include "session_next/asset_cache.h"
+#include "operators_next/frame_cells.h"
+#include "session_next/row_model.h"
 #include "session_next/view.h"
 #include "operators_next/viewport_scene.h"
-#include "session/world_key.h"
+#include "operators_next/world_key.h"
 
 #include <array>
 #include <cstddef>
@@ -92,7 +92,7 @@ inline long long the_bytes_of_a_graph(const IkConstraintGraph &graph) {
 struct DerivedStore {
     //   The state: the answer, the stamp it was computed from, and how many times this slot computed it.
     struct StateSnapshot {
-        session::AppState value;
+        values::AppState value;
         StateStamp stamp;
         bool holds = false;
         long long changes = 0;
@@ -115,7 +115,7 @@ struct DerivedStore {
     struct RowModelSlot {
         Identity edit_version;
         std::string assets;
-        session::RowModel rows;
+        values::RowModel rows;
         bool holds = false;
         //   How many times this slot spelled the rows: a hit does not move it.
         long long builds = 0;
@@ -291,13 +291,13 @@ struct DerivedStore {
     bool let_a_derived_graph_go();
 
     bool the_state_still_answers(const StateStamp &now) const;
-    void hold_the_state(const StateStamp &now, session::AppState snapshot);
-    const session::AppState &the_held_state() const { return state.value; }
+    void hold_the_state(const StateStamp &now, values::AppState snapshot);
+    const values::AppState &the_held_state() const { return state.value; }
 
     //   Whether the rows this store holds were spelled from that value and those files, and the one door that puts a
     //   freshly spelled row model in.
     bool the_rows_still_answer(const Identity &edit_version, const std::string &assets) const;
-    void hold_the_rows(const Identity &edit_version, const std::string &assets, session::RowModel rows);
+    void hold_the_rows(const Identity &edit_version, const std::string &assets, values::RowModel rows);
 
     const values::TimelineFrameState *the_frame_recorded_at(FrameIndex frame, const Identity &edit_version) const;
     void note_the_frame_recorded_at(FrameIndex frame, values::TimelineFrameState entry);

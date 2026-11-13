@@ -52,7 +52,7 @@ std::string the_mode_names() {
 
 //   The model a row stands on, as the number the identity readings report: a row's own model cell is the slot the
 //   model stands in, and the selection speaks of the model's own number.
-int the_model_number_of(const EditData &edit, const session::RowIdentity &row) {
+int the_model_number_of(const EditData &edit, const values::RowIdentity &row) {
     if (row.model <= 0)
         return edit.models() > 0 ? edit.model_at(0)->model_identity() : 0;
     const ModelValue *model = edit.model_at(static_cast<std::size_t>(row.model));
@@ -200,10 +200,10 @@ void register_the_structure_calls() {
                                 return answer;
                             }
                             const std::string identity = operators::param_text(params, "row");
-                            session::RowIdentity parsed;
-                            if (!session::parse_row_identity(identity, &parsed)) {
+                            values::RowIdentity parsed;
+                            if (!values::parse_row_identity(identity, &parsed)) {
                                 answer.refuse("structure_menu: refusing: '" + identity + "' is not a row identity (" +
-                                              session::row_identity_syntax_text() + "); nothing was done");
+                                              values::row_identity_syntax_text() + "); nothing was done");
                                 answer.reading.text = answer.refusal;
                                 return answer;
                             }
@@ -260,10 +260,10 @@ void register_the_structure_calls() {
                    answer.view() = view;
                    answer.reading.shape = operators::AnswerShape::Text;
                    const std::string identity = operators::param_text(params, "row");
-                   session::RowIdentity parsed;
-                   if (!session::parse_row_identity(identity, &parsed)) {
+                   values::RowIdentity parsed;
+                   if (!values::parse_row_identity(identity, &parsed)) {
                        answer.refuse("structure_row: refusing: '" + identity + "' is not a row identity (" +
-                                     session::row_identity_syntax_text() + "); nothing was done");
+                                     values::row_identity_syntax_text() + "); nothing was done");
                        answer.reading.text = answer.refusal;
                        return answer;
                    }
@@ -275,15 +275,15 @@ void register_the_structure_calls() {
                        answer.reading.text = answer.refusal;
                        return answer;
                    }
-                   if (parsed.kind == session::RowKind::Model || parsed.kind == session::RowKind::Group) {
+                   if (parsed.kind == values::RowKind::Model || parsed.kind == values::RowKind::Group) {
                        answer.refuse("structure_row: refusing: the row '" + identity +
                                      "' stands for the rows beneath it and for no selection of its own;"
                                      " nothing was done");
                        answer.reading.text = answer.refusal;
                        return answer;
                    }
-                   const session::RowModel &rows = operators::the_rows_of(edit);
-                   const session::Row *row = find_row(rows, parsed);
+                   const values::RowModel &rows = operators::the_rows_of(edit);
+                   const values::Row *row = find_row(rows, parsed);
                    if (row == nullptr) {
                        answer.refuse("structure_row: refusing: the row '" + identity +
                                      "' is not in this session's row model (it holds " +
@@ -294,21 +294,21 @@ void register_the_structure_calls() {
                    session::Selection selection =
                        session::the_selection_on_the_model(view.selection(), the_model_number_of(edit, parsed));
                    switch (parsed.kind) {
-                   case session::RowKind::Bone:
-                   case session::RowKind::Ik:
+                   case values::RowKind::Bone:
+                   case values::RowKind::Ik:
                        selection = session::the_selection_after_a_bone_click(selection, parsed.index, mode);
                        break;
-                   case session::RowKind::Controller:
+                   case values::RowKind::Controller:
                        selection = session::the_selection_after_a_controller_click(selection, row->name, mode);
                        break;
-                   case session::RowKind::Morph:
+                   case values::RowKind::Morph:
                        selection = session::the_selection_after_a_morph_click(selection, row->name, mode);
                        break;
-                   case session::RowKind::Camera:
+                   case values::RowKind::Camera:
                        selection = session::the_selection_after_a_camera_click(selection, mode);
                        break;
-                   case session::RowKind::Model:
-                   case session::RowKind::Group:
+                   case values::RowKind::Model:
+                   case values::RowKind::Group:
                        break;
                    }
                    answer.view() = session::write_the_selection(view, selection);
@@ -317,8 +317,8 @@ void register_the_structure_calls() {
                        ",\"bones\":" + an_integer(static_cast<long long>(selection.bones.size())) +
                        ",\"morphs\":" + an_integer(static_cast<long long>(selection.morphs.size())) +
                        ",\"camera\":" + (selection.on_the_scene_camera ? "true" : "false") + ",\"main\":" +
-                       a_quoted(session::row_identity_text(session::RowKind::Bone, selection.main_bone(), std::string(),
-                                                           selection.model_identity)) +
+                       a_quoted(values::row_identity_text(values::RowKind::Bone, selection.main_bone(), std::string(),
+                                                          selection.model_identity)) +
                        "}";
                    return answer;
                }));
