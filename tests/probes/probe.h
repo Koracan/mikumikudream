@@ -30,7 +30,6 @@
 #include "operators_next/view_writes.h"
 #include "operators_next/values.h"
 #include "operators_next/writing_family.h"
-#include "session/frame_cells.h"
 #include "session_next/undo.h"
 #include "session_next/view.h"
 #include "session_next/view_write.h"

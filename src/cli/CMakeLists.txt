@@ -5,8 +5,7 @@ mmdm_apply_common_settings(mmdm)
 
 target_compile_definitions(mmdm PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
 
-#   这一枚只认识新三层：会话、算子、宿主。它的链接行里不出现 mmdm_session / mmdm_operators / mmdm_control ——
-#   那三个库是下一票要删的东西，这一枚可执行文件存在的意义之一就是不经过它们。
+#   这一枚只认识新三层：会话、算子、宿主。它的链接行里只有这三个：这一枚可执行文件存在的意义之一就是不经过别的层。
 target_link_libraries(mmdm PRIVATE
   mmdm_host_next
   mmdm_operators_next

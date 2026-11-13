@@ -5,7 +5,6 @@
 #include "core/edit_data.h"
 #include "core/edit_delta.h"
 #include "core/model_asset.h"
-#include "core/operator_call_ticket.h"
 #include "eval/ik_takeover.h"
 
 #include <string>
@@ -19,57 +18,6 @@ class MotionSampler;
 struct MorphKeyEdit;
 struct MorphKeyRestore;
 
-//  这一笔造出来的那一份新值与它这一笔的账：造它的这一处只把它交出来，落在哪儿由落地点说。
-struct TheEditsThisCall {
-    std::vector<std::pair<EditData, EditDelta>> edits;
-
-    void hand_over(EditData edit, const EditDelta &the_delta) { edits.emplace_back(std::move(edit), the_delta); }
-
-    void land(LandTheEdit &landing) {
-        for (std::pair<EditData, EditDelta> &one : edits)
-            landing.take_the_edit(std::move(one.first), one.second);
-        edits.clear();
-    }
-
-    //  这一串交给答案：造它的那一处把它们搬上去，不多造一份。答案的元素型是它的，于是这里只认构造：收的
-    //  那一方用这一份新值与这一笔的账构成它自己的元素。
-    template <class Edit> void take_all_into(std::vector<Edit> &target) {
-        for (std::pair<EditData, EditDelta> &one : edits)
-            target.push_back(Edit{std::move(one.first), one.second});
-        edits.clear();
-    }
-};
-
-struct EditOutcome {
-    bool ok = false;
-    bool refused = false;
-    std::string message;
-    EditDelta delta;
-    bool changed = false;
-    bool inserted() const { return !delta.bone.had_key && delta.bone.has_key; }
-    bool removed() const { return delta.bone.had_key && !delta.bone.has_key; }
-    bool replaced() const { return delta.bone.had_key && delta.bone.has_key; }
-    std::string note;
-    TheEditsThisCall the_edit;
-};
-
-EditOutcome apply_bone_key_edit(WritingContext &ctx, BoneKeyEditKind kind, const BoneKeyEdit &edit);
-
-EditOutcome apply_bone_key_restore(WritingContext &ctx, const BoneKeyRestore &restore);
-
-// 写一个形态键的唯一入口：按名字（这个名字必须是这个模型自己的形态）、按帧、按权重落下去；
-// 不新建形态（形态的创作是另一件事）。帧只拒负帧与超过荒唐值上界的帧：末尾是派生量，写回之后由会话重算。
-EditOutcome apply_morph_key_edit(WritingContext &ctx, const MorphKeyEdit &edit);
-
-EditOutcome apply_morph_key_restore(WritingContext &ctx, const MorphKeyRestore &restore);
-
-constexpr const char *kMorphSetKeyOperatorName = "motion_set_morph_key";
-constexpr const char *kMorphRestoreRecordOperatorName = "motion_restore_morph_record";
-constexpr const char *kEditOperatorSetName = "motion_set_key";
-constexpr const char *kEditOperatorDeleteName = "motion_delete_key";
-constexpr const char *kEditOperatorName = kEditOperatorSetName;
-constexpr const char *kTakeoverOperatorName = "ik_takeover";
-
 // 一条通道一条曲线：骨骼键的四条（平移 x/y/z、旋转），一次写一条。形态键本来没有插值，不在这一批；
 // 相机键的六条也不在这一批。
 enum class BoneCurveChannel { TranslationX, TranslationY, TranslationZ, Rotation };
@@ -78,19 +26,6 @@ enum class BoneCurveChannel { TranslationX, TranslationY, TranslationZ, Rotation
 constexpr const char *kBoneCurveChannelNames = "translation_x,translation_y,translation_z,rotation";
 const char *bone_curve_channel_name(BoneCurveChannel channel);
 bool bone_curve_channel_from_name(const std::string &name, BoneCurveChannel *out);
-
-struct BoneKeyCurveEdit {
-    std::size_t model = 0;
-    std::string bone;
-    FrameIndex frame = 0;
-    BoneCurveChannel channel = BoneCurveChannel::TranslationX;
-    InterpolationCurve curve;
-};
-
-// 写一条已经存在的键的一条曲线：这个写入者从不新建键（曲线没有键就无处可放）。
-// 四条数与这条键原来那一条逐格相同 → 整条拒绝并点名，不写、不涨撤销（"一次不改动什么的那一下不算一次"）。
-// 写下去就清掉这份键的 VMD 原块：判"这条键被改过没有"只有"原块还在不在"这一个来源，导出于是退回规范编码。
-EditOutcome apply_bone_key_curve(WritingContext &ctx, const BoneKeyCurveEdit &edit);
 
 enum class ControllerKind { Missing = 0, Bone, Controller };
 const char *controller_kind_name(ControllerKind kind);
@@ -124,26 +59,6 @@ struct ControllerReading {
 //   sample is the same bytes either way.
 ControllerReading read_controller_value(const ModelAsset &asset, const MotionValue &motion, const std::string &name,
                                         FrameIndex frame, const MotionSampler *sampler = nullptr);
-
-struct ControllerEditOutcome {
-    bool ok = false;
-    bool refused = false;
-    bool changed = false;
-    std::string message;
-    std::string note;
-    ControllerPlace place;
-    // 骨型名字写键之后丢掉的那条同名控制器轨道（两处来源不许同时存在）。
-    bool shadowed_dropped = false;
-    bool had_key = false;
-    bool has_key = false;
-    TheEditsThisCall the_edit;
-};
-
-// 按名字写一帧的值：骨型走骨键（与 motion_set_key 同一份写入），非骨写它自己的轨道；
-// 动作里没有这个名字时按名拒绝——这个写入者从不新建控制器轨道。
-ControllerEditOutcome set_controller_value(WritingContext &ctx, const std::string &name, FrameIndex frame,
-                                           bool has_position, const Vec3 &position, bool has_rotation,
-                                           const Vec4 &rotation);
 
 struct ControllerTrackCreate {
     bool ok = false;
@@ -191,24 +106,6 @@ struct IkSwitchReading {
 IkSwitchReading read_ik_switch(const ModelAsset &asset, const MotionValue &motion, const std::string &bone,
                                FrameIndex frame);
 
-struct IkSwitchEditOutcome {
-    bool ok = false;
-    bool refused = false;
-    bool changed = false;
-    std::string message;
-    std::string note;
-    EditDelta delta;
-    bool had_key = false;
-    bool has_key = false;
-    bool track_created = false;
-    FrameIndex frame = 0;
-    TheEditsThisCall the_edit;
-};
-
-// 写 Motion::ik_tracks 的唯一入口：值按「帧 + 骨 + 开关」落下去。不新建不是 IK 的骨的轨道。
-// 帧只拒负帧与超过荒唐值上界的帧：末尾是派生量，写回之后由会话重算。
-IkSwitchEditOutcome set_ik_switch(WritingContext &ctx, const std::string &bone, FrameIndex frame, bool enabled);
-
 // 折叠折掉一条 IK 时写哪几笔，只有这一份：折叠那一帧关掉、区间之后（下一帧）那一帧按源动作恢复。
 // 源动作在折叠帧上已经关着时什么也不写（消费者本来就不在那里解这条链）。
 struct IkSwitchConcession {
@@ -235,10 +132,6 @@ struct IkSwitchRestore {
 
 MotionValue the_motion_with_the_ik_switch_restore(const MotionValue &motion, const IkSwitchRestore &restore, bool *ok,
                                                   std::string &error);
-
-constexpr const char *kMotionRestoreRecordOperatorName = "motion_restore_record";
-
-const char *bone_key_edit_operator_name(BoneKeyEditKind kind);
 
 constexpr double kRotationDegenerateNorm = 1.0e-6;
 constexpr double kRotationNormWarningDelta = 1.0e-3;

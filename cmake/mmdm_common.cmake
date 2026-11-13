@@ -62,11 +62,6 @@ function(mmdm_apply_common_settings target)
   endif()
 endfunction()
 
-# 各模块目录在 add_library(mmdm_<name> ...) 之后调用，登记给 CLI 链接（plan §2）。
-function(mmdm_register_module name)
-  set_property(GLOBAL APPEND PROPERTY MMDM_MODULE_LIBS mmdm_${name})
-endfunction()
-
 # 票 12：运行时库必须是 /MD（MultiThreadedDLL）。这条**不是**「设了就算」—— 顶层设完立刻调它，
 # 于是「有人把它改成 MultiThreaded（/MT）或 MultiThreadedDebugDLL（/MDd）」会当场 configure 失败，
 # 而不是留到链接期报一屏 LNK2038。

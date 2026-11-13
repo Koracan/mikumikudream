@@ -6,8 +6,6 @@ mmdm_apply_common_settings(mmdm_io)
 
 target_include_directories(mmdm_io PUBLIC "${CMAKE_SOURCE_DIR}/src")
 
-mmdm_register_module(io)
-
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/selftest/CMakeLists.txt")
   add_subdirectory(selftest)
 endif()

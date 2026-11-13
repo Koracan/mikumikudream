@@ -45,7 +45,7 @@ add_subdirectory(third_party/bullet-2.76)
 # 后续票的模块：目录/CMakeLists.txt 不存在就跳过（并行分支互不冲突，plan §2）。
 # 票 01：runtime = 运行期相对 exe 定位 CPython 运行时（mmdm.exe 与 mmdm_gui.exe 共用一份）。
 # cpu_render = 渲染器那一侧的声明（不链 Qt、不依赖会话）：这一版只有交错顶点格式那一处声明，
-#           装配（src/session）与渲染那一侧读的因此是同一份。
+#           装配（src/operators_next）与渲染那一侧读的因此是同一份。
 foreach(module core runtime io eval physics bake report fixtures cpu_render)
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/${module}/CMakeLists.txt")
     add_subdirectory("src/${module}")
@@ -54,21 +54,11 @@ foreach(module core runtime io eval physics bake report fixtures cpu_render)
   endif()
 endforeach()
 
-add_subdirectory(src/operators)
-
-# 票 01（clihost）：会话实现搬进一个不链 Qt 的库（src/session）。它在算子层之后加进来：
-# 它自己只链算子层那一侧那几个库（见 src/session/CMakeLists.txt），产品两枚已经不链它。
-add_subdirectory(src/session)
-
-#  影子树：新会话层、新算子层、新宿主层。三个目标都进默认构建，于是编译器一定看过它们。宿主那一层是产品的宿主
-#  （界面层与命令行都链它），另两层没有产品读者。
+#  影子树：新会话层、新算子层、新宿主层。三个目标都进默认构建，于是编译器一定看过它们；三个也都进产品：
+#  宿主那一层链另外两层，命令行与界面层链这三个。
 add_subdirectory(src/session_next)
 add_subdirectory(src/operators_next)
 add_subdirectory(src/host_next)
-
-#  渲染那一侧：render_frame 那一条算子（无头那一路）与渲染器表的读者。它依赖会话（装配）与 cpu_render，
-#  所以排在会话之后。
-add_subdirectory(src/render)
 
 #   两个前端：命令行那一枚只认识新三层，界面层那一枚在 Qt 可用时才进来。
 add_subdirectory(src/cli)
