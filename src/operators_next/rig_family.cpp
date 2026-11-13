@@ -220,6 +220,8 @@ CameraGizmoReading the_camera_gizmo_of(const EditData &edit, const session::View
     return out;
 }
 
+}
+
 HandlesReading the_handles_of(const EditData &edit, const session::View &view, FrameIndex frame,
                               const ViewportSite &site) {
     HandlesReading reading;
@@ -239,6 +241,8 @@ HandlesReading the_handles_of(const EditData &edit, const session::View &view, F
     reading.dragging = view.gesture().dragging;
     return reading;
 }
+
+namespace {
 
 ControllerValueReading the_controller_value_of(const EditData &edit, const session::View &view, std::size_t model,
                                                const std::string &name, FrameIndex frame) {
