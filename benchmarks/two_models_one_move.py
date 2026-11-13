@@ -15,7 +15,7 @@
 读数里带什么（两臂各一份，`<臂>.` 前缀）：
 
 * `model_usage`：逐模型那几行（index / runtime_builds / sampler_builds）的 JSON，来自 `model_usage` 那条只读算子
-  （唯一来源 src/session/model_usage_cells.h；蒙皮那一格属于 appearance，不在这里）；`model_usage_before` 是这一臂
+  （唯一来源 src/operators_next/model_usage_cells.h；蒙皮那一格属于 appearance，不在这里）；`model_usage_before` 是这一臂
   动手之前的同一份；
 * `columns`：产品自己印的那一句（`models=` / 两个合计 / 两个 `*_per_model=`），逐字抄下来 —— 合计在这一句里，
   逐模型那几行在上面那一格；
