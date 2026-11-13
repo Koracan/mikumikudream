@@ -5,7 +5,10 @@
 #include "gui_next/time_view.h"
 #include "gui_next/window.h"
 
+#include "operators_next/rig_family.h"
 #include "operators_next/row_model.h"
+#include "operators_next/values.h"
+#include "operators_next/viewport_scene.h"
 #include "session_next/view_write.h"
 
 #include <QtCore/QCoreApplication>
@@ -278,27 +281,80 @@ void register_the_time_calls() {
             return answer;
         }));
 
-    add_operator(
-        a_call("beat_viewport", {},
-               [](const Params &, const EditData &edit, const session::View &view, const session::EditStack &) {
-                   AnswerWith<session::View> answer;
-                   answer.view() = view;
-                   answer.reading.shape = operators::AnswerShape::Text;
-                   if (!view.playing()) {
-                       answer.reading.text = "{\"beat\":\"idle\",\"playing\":false}";
-                       return answer;
-                   }
-                   const int start = static_cast<int>(edit.start_frame());
-                   const int end = static_cast<int>(edit.camera_keys().size() > 0
-                                                        ? edit.camera_keys().at(edit.camera_keys().size() - 1).frame
-                                                        : edit.start_frame());
-                   int frame = static_cast<int>(view.cursor()) + 1;
-                   if (frame > end)
-                       frame = start;
-                   answer.view() = session::write_the_cursor(view, frame);
-                   answer.reading.text = std::string("{\"beat\":\"walked\",\"frame\":") + an_integer(frame) + "}";
-                   return answer;
-               }));
+    add_operator(a_call(
+        "beat_viewport", {},
+        [](const Params &, const EditData &edit, const session::View &view, const session::EditStack &) {
+            AnswerWith<session::View> answer;
+            answer.view() = view;
+            answer.reading.shape = operators::AnswerShape::Text;
+            session::View stepped = view;
+            std::string walked = "idle";
+            if (view.playing()) {
+                const int start = static_cast<int>(edit.start_frame());
+                const int end = static_cast<int>(edit.camera_keys().size() > 0
+                                                     ? edit.camera_keys().at(edit.camera_keys().size() - 1).frame
+                                                     : edit.start_frame());
+                int frame = static_cast<int>(view.cursor()) + 1;
+                if (frame > end)
+                    frame = start;
+                stepped = session::write_the_cursor(view, frame);
+                walked = "walked";
+            }
+            answer.view() = stepped;
+            //   The beat hands this batch to the one widget that draws it. The pixel pair comes with the view
+            //   (the pair the pointer last stood on, and the widget's own pair when the view carries none); a
+            //   beat that has no pair assembles nothing, because assembly needs the aspect the camera is laid out
+            //   with and 0x0 is not an aspect.
+            MainWindow *window = the_window_of_this_run();
+            Viewport *viewport = window != nullptr ? window->viewport() : nullptr;
+            if (viewport == nullptr) {
+                answer.refuse("beat_viewport: refusing: this window has no viewport widget, so the batch of this"
+                              " beat has nowhere to be drawn; nothing was drawn");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const ViewportSite site = the_site_in_hand(stepped);
+            if (!site.known()) {
+                answer.refuse("beat_viewport: refusing: the view carries no pixel pair (now " +
+                              std::to_string(site.width) + "x" + std::to_string(site.height) +
+                              "), and a batch is assembled for a pair of pixels; nothing was drawn");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            session::SessionSceneRequest request;
+            request.width = site.width;
+            request.height = site.height;
+            request.overlay = stepped.overlay();
+            //   The overlay belongs to the model the selection stands on, and the selection names it by its
+            //   identity while assembly wants its position: the one door that turns the one into the other.
+            const std::size_t selected = operators::the_index_of_the_model(edit, stepped.selection().model_identity);
+            request.selected_model = selected < edit.models() ? selected : 0;
+            for (const BoneIndex bone : stepped.selection().bones)
+                request.selected_bones.push_back(bone);
+            request.selected_controller = stepped.selection().controller;
+            request.main_bone = stepped.selection().main_bone();
+            request.camera_selected = stepped.selection().on_the_scene_camera;
+            const session::ViewportScene scene = session::assemble_viewport_scene(request, edit, stepped);
+            if (!scene.ok) {
+                answer.refuse("beat_viewport: refusing: this beat's batch was not assembled: " + scene.error);
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            std::vector<operators::HandleWire> wires;
+            if (stepped.display().gizmo) {
+                wires = operators::the_handle_wires(
+                    operators::the_handles_of(edit, stepped, static_cast<FrameIndex>(scene.frame), site));
+            }
+            viewport->take_the_batch(scene, stepped.display(), wires);
+            answer.reading.text =
+                std::string("{\"beat\":") + a_quoted(walked) +
+                ",\"playing\":" + (stepped.playing() ? "true" : "false") + ",\"frame\":" + an_integer(scene.frame) +
+                ",\"pixels\":" + a_quoted(std::to_string(site.width) + "x" + std::to_string(site.height)) +
+                ",\"picture\":" + a_quoted(scene.identity) +
+                ",\"drawn\":" + (viewport->picture().ok ? "true" : "false") +
+                ",\"draws\":" + an_integer(viewport->draws()) + "}";
+            return answer;
+        }));
 }
 
 }

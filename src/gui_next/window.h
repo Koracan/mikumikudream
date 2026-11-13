@@ -6,6 +6,7 @@
 #include "gui_next/structure_view.h"
 #include "gui_next/time_view.h"
 #include "gui_next/viewport.h"
+#include "gpu_render/offscreen_frame.h"
 #include "host_next/session_host.h"
 #include "operators_next/door.h"
 
@@ -146,6 +147,8 @@ class MainWindow : public QMainWindow, private operators::OperatorCallListener {
     bool land_a_field(const std::string &component, double value, const char *phase, std::string *problem);
 
     host::SessionHost host_;
+    //   这一跑那台离屏设备：一扇窗口一个（这类前端一个进程一扇），批次画在它上面，退出时由它说出这一跑真建过什么。
+    std::unique_ptr<OffscreenFrame> offscreen_;
     Viewport *viewport_ = nullptr;
     TimeView *time_view_ = nullptr;
     QSplitter *central_ = nullptr;
