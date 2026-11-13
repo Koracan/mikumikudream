@@ -61,6 +61,7 @@
 - [0057](0057-the-record-stream-is-a-function-of-the-value.md)：键的次序只有一处（值），写出去的记录流是内容的函数，编辑史不进身份
 - [0058](0058-a-write-back-need-not-reproduce-the-source-bytes.md)：写回不再承诺与源文件逐字节相同，承诺同一内容同一字节、解析回来同一内容
 - [0059](0059-one-write-is-one-cell.md)：一次写进一格，装载动作也算一步，装载工程让历史从头开始
-- [0060](0060-the-operators-take-three-values-not-the-session.md)：算子拿三份值不拿会话，写面等于返回类型，编辑史只由检查点与撤销重写
 - [0060](0060-the-operators-take-three-values-not-the-session.md)：算子收三份值与参数、交答案，会话面不再有落地点
 - [0061](0061-one-step-is-one-scope.md)：一步就是一层作用域，检查点是撤销史的唯一写者
+- [0062](0062-two-front-ends-one-table-one-grammar.md)：两枚前端一份表、一句语法，只有名字表不同
+- [0063](0063-a-batch-is-named-by-what-it-is.md)：批的名字是这一批自己，不是这台机器交出过多少
