@@ -123,5 +123,16 @@
 
 ## 十、这一票没做完的部分
 
-- **full 档与 fast 档剩下的红**（都是旧形状的判据，不是切换引入的行为差）：见末节“留给下一位”。
-- `src/session` / `src/operators` / `src/render` / `src/registration` 及其临时边、`AppSessionHost` 那一族：票 11。
+- **那 3 条红**（见第十一节）与 `src/session` / `src/operators` / `src/render` / `src/registration` 及其临时边、`AppSessionHost` 那一族（票 11）。
+## 十一、末次读数（本分支最后的 full 一跑）
+
+| | |
+| --- | --- |
+| full | `cases=196 passed=193 failed=3` |
+| fast | 134 条里 131 绿（同样那 3 条） |
+| 仪器 | `instrument done steps=483 failures=0` |
+| 包 | `mise run pack` 绿，zip 77 项 / 29467693 字节 |
+| 剩下的 3 条 | `tests/test_428_the_range_shrinks_and_the_cursor_stays.py` 里三条，都读 `appearance` 的旧格（`upload_frame / upload_vertices / upload_indices`） |
+
+那三条为什么没有在这一票里改写：`appearance` 在这一层是**版本**（`frame / edit_identity / view_key / pose_sha256 / physics_advanced`），那一批字节的格子住在 `viewport_ledger`（`handovers / beats / picture / frame / instances`），两处都没有"几个顶点、几个索引"。这三条要判的是"那一拍真的装了一批"还是"那张画面还是同一张"，是判据语义的决定（前者 = `viewport_ledger.beats/instances`，后者 = `appearance.pose_sha256` 逐字回来）；写歪了就是把一条真判据换成一条永远绿的空话。留给下一票定，不在这一票末尾猜。
+
