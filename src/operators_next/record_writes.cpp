@@ -7,7 +7,7 @@
 #include "eval/motion_sampler.h"
 #include "operators_next/derived_store.h"
 #include "operators_next/values.h"
-#include "session/the_answer.h"
+#include "io/text_spelling.h"
 
 #include <cmath>
 #include <cstddef>
@@ -92,7 +92,7 @@ AnswerWith<EditData> the_morph_key_set(const Params &params, const EditData &edi
                                                             " now carries one new morph key of '" + morph + "'"
                                                       : std::string("frame ") + std::to_string(frame) +
                                                             " had its one morph key of '" + morph + "' rewritten") +
-                                             " (weight " + session::number_text(key.weight) + ") of " +
+                                             " (weight " + io::number_text(key.weight) + ") of " +
                                              the_model_cell(edit, cells.asset, cells.index) + "; one key is one step" +
                                              kTheCellsThisCallLeftAlone);
 }
@@ -190,9 +190,9 @@ AnswerWith<EditData> the_record_put_back(const Params &params, const EditData &e
         landing = the_bone_track_dropped_if_empty(std::move(landing), cells.index, bone, deltas);
     const std::string what =
         record.present
-            ? ("put the record back (translation (" + session::vec3_text(record.bone.translation) + "), rotation (" +
-               session::number_text(record.bone.rotation.x) + "," + session::number_text(record.bone.rotation.y) + "," +
-               session::number_text(record.bone.rotation.z) + "," + session::number_text(record.bone.rotation.w) +
+            ? ("put the record back (translation (" + io::vec3_text(record.bone.translation) + "), rotation (" +
+               io::number_text(record.bone.rotation.x) + "," + io::number_text(record.bone.rotation.y) + "," +
+               io::number_text(record.bone.rotation.z) + "," + io::number_text(record.bone.rotation.w) +
                "), file record " + std::to_string(record.bone.file_record) + " and its VMD block)")
             : std::string("removed the key (the recorded value had none at that frame)");
     return an_answer(std::move(landing), std::move(deltas),
@@ -267,7 +267,7 @@ AnswerWith<EditData> the_morph_record_put_back(const Params &params, const EditD
     EditData landing = std::move(written.value);
     if (!present)
         landing = the_morph_track_dropped_if_empty(std::move(landing), cells.index, morph, deltas);
-    const std::string what = present ? ("put the record back (weight " + session::number_text(record.weight) +
+    const std::string what = present ? ("put the record back (weight " + io::number_text(record.weight) +
                                         ", file record " + std::to_string(record.file_record) + ")")
                                      : std::string("removed the key (the recorded value had none at that frame)");
     return an_answer(std::move(landing), std::move(deltas),

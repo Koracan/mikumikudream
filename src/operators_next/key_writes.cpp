@@ -9,7 +9,7 @@
 #include "operators_next/derived_store.h"
 #include "operators_next/values.h"
 #include "session/row_model.h"
-#include "session/the_answer.h"
+#include "io/text_spelling.h"
 #include "session_next/view_write.h"
 
 #include <cmath>

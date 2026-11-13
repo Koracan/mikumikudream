@@ -1,5 +1,6 @@
 #pragma once
 
+#include "io/text_spelling.h"
 #include "session/app_state.h"
 
 #include <string>
@@ -18,10 +19,10 @@ AppOutcome begin(const char *command, const std::string &action);
 AppOutcome finish(AppOutcome outcome, const AppState &state, AppVerdict *verdict);
 //   写回缝交回来的那一批读数落在答案的哪几格：这一次写试过没有、成没有、写的是哪根骨哪一帧。
 void fill_edit(AppOutcome *outcome, const GizmoOpResult &result);
-//   答案里的数、向量与名字：数是 %.9g，名字带单引号。答案文本是输出的一部分，所以这一处是全树唯一的拼法。
-std::string number_text(double value);
-std::string vec3_text(const Vec3 &value);
-std::string quote(const std::string &text);
+
+using io::number_text;
+using io::quote;
+using io::vec3_text;
 
 }
 }

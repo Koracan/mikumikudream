@@ -17,7 +17,7 @@
 #include "operators_next/write_gates.h"
 #include "physics/physics_profile_load.h"
 #include "session/project_file.h"
-#include "session/the_answer.h"
+#include "io/text_spelling.h"
 
 #include <cstdint>
 #include <string>
@@ -118,7 +118,7 @@ std::string the_shape_this_call_names(const Params &params, SessionShape *shape)
         return {};
     const PhysicsProfileLoad loaded = resolve_physics_profile(shape->profile);
     if (!loaded.ok())
-        return "open_session: refusing: the physics profile " + session::quote(shape->profile) +
+        return "open_session: refusing: the physics profile " + io::quote(shape->profile) +
                " cannot be used:" + joined(loaded.errors) + "; nothing was opened";
     if (!substeps_named) {
         shape->substeps = loaded.profile.substeps;
@@ -126,8 +126,8 @@ std::string the_shape_this_call_names(const Params &params, SessionShape *shape)
     }
     if (!loaded.profile.allows_substeps(shape->substeps))
         return "open_session: refusing: " + std::to_string(shape->substeps) +
-               " substep(s) per frame is not allowed by the profile " + session::quote(loaded.profile.name) +
-               " (allowed " + loaded.profile.allowed_substeps_text() + "); nothing was opened";
+               " substep(s) per frame is not allowed by the profile " + io::quote(loaded.profile.name) + " (allowed " +
+               loaded.profile.allowed_substeps_text() + "); nothing was opened";
     return {};
 }
 
@@ -153,17 +153,17 @@ ProjectLoad the_document_a_project_file_holds(const std::string &path) {
     std::vector<std::uint8_t> bytes;
     std::string read_error;
     if (!nanoem_support::read_binary_file(path, bytes, read_error)) {
-        load.problem = "opening project " + session::quote(path) + " failed: the file cannot be read:" + read_error;
+        load.problem = "opening project " + io::quote(path) + " failed: the file cannot be read:" + read_error;
         return load;
     }
     session::ProjectDocument doc;
     std::string document_error;
     if (!session::project_read(std::string(bytes.begin(), bytes.end()), &doc, &document_error)) {
-        load.problem = "opening project " + session::quote(path) + " failed: " + document_error;
+        load.problem = "opening project " + io::quote(path) + " failed: " + document_error;
         return load;
     }
     if (doc.fps != kTimelineFPS) {
-        load.problem = "opening project " + session::quote(path) + " failed: its timeline.fps= is " +
+        load.problem = "opening project " + io::quote(path) + " failed: its timeline.fps= is " +
                        std::to_string(doc.fps) + ", and this build has one implementation of frame number -> time (" +
                        std::to_string(kTimelineFPS) + "); reading these frame numbers by another fps is refused";
         return load;
@@ -203,7 +203,7 @@ ProjectLoad the_document_a_project_file_holds(const std::string &path) {
         const ModelFileRead read = the_model_a_file_holds(cells);
         if (read.asset == nullptr) {
             unreadable.push_back("scene.models[" + std::to_string(index) + "] reference " +
-                                 session::quote(record.reference) + " (resolved to " + session::quote(cells.path) +
+                                 io::quote(record.reference) + " (resolved to " + io::quote(cells.path) +
                                  ") cannot be read:" + read.problem);
             continue;
         }
@@ -215,14 +215,14 @@ ProjectLoad the_document_a_project_file_holds(const std::string &path) {
         std::string add_error;
         EditData landed = add_a_model(value, add, nullptr, &add_error);
         if (!add_error.empty()) {
-            load.problem = "opening project " + session::quote(path) + " failed: scene.models[" +
-                           std::to_string(index) + "] cannot be added:" + add_error;
+            load.problem = "opening project " + io::quote(path) + " failed: scene.models[" + std::to_string(index) +
+                           "] cannot be added:" + add_error;
             return load;
         }
         value = std::move(landed);
     }
     if (!unreadable.empty()) {
-        load.problem = "opening project " + session::quote(path) + " failed: the file names " +
+        load.problem = "opening project " + io::quote(path) + " failed: the file names " +
                        std::to_string(doc.models.size()) + " model reference(s) and " +
                        std::to_string(unreadable.size()) + " of them cannot be read: " + joined(unreadable) +
                        " (every reference the file names has to be loaded: taking only the ones that happen to be"
@@ -250,7 +250,7 @@ AnswerWith<EditData> the_new_project(const Params &, const EditData &edit, const
     answer.edit() = fresh;
     const std::string message =
         "new project: an empty project is open (0 model instance(s), 0 camera key(s), the timeline at frame " +
-        std::to_string(fresh.start_frame()) + ", the profile " + session::quote(fresh.project().session().profile) +
+        std::to_string(fresh.start_frame()) + ", the profile " + io::quote(fresh.project().session().profile) +
         " with its stepper " + (fresh.project().session().physics ? "on" : "off") +
         "); this call wrote the edit data and nothing else: the project path is cleared, the save point is this new"
         " value (so the session stands at its save point), and the view and the undo history are the ones this"
@@ -277,8 +277,8 @@ AnswerWith<EditData> the_session_this_call_names(const Params &params, const Edi
         " key(s), frames " +
         std::to_string(shape.start) + ".." + std::to_string(shape.end) +
         (shape.end_named ? " (a pinned end: this timeline owns it)" : " (the end is derived from the keys)") +
-        ", the profile " + session::quote(shape.profile) + " with its stepper " + (shape.physics ? "on" : "off") +
-        " at " + std::to_string(shape.substeps) +
+        ", the profile " + io::quote(shape.profile) + " with its stepper " + (shape.physics ? "on" : "off") + " at " +
+        std::to_string(shape.substeps) +
         " substep(s) per frame); this call wrote the edit data and nothing else: the project path is cleared, the save"
         " point is this new value, and the view and the undo history are the ones this session already had";
     answer.reading.text = message;
@@ -305,7 +305,7 @@ AnswerWith<EditData> the_project_this_call_names(const Params &params, const Edi
     answer.edit() = std::move(load.edit);
     const EditData &opened = answer.edit();
     const std::string message =
-        "opening project " + session::quote(path) + ": format=" + session::quote(opened.project().format()) + ", " +
+        "opening project " + io::quote(path) + ": format=" + io::quote(opened.project().format()) + ", " +
         std::to_string(opened.models()) + " model instance(s), " + std::to_string(opened.camera_keys().size()) +
         " camera key(s), frames " + std::to_string(opened.start_frame()) + ".." +
         std::to_string(the_timeline_end(opened)) + " (" +
@@ -343,7 +343,7 @@ AnswerWith<EditData> the_motion_this_call_names(const Params &params, const Edit
     const session::CurrentModel standing = the_current_model(edit, view);
     if (!standing.present)
         return keep_the_document(std::move(answer), edit,
-                                 "open_motion: refusing: opening motion " + session::quote(path) +
+                                 "open_motion: refusing: opening motion " + io::quote(path) +
                                      ": this scene has no model to hang a motion on (it holds " +
                                      std::to_string(edit.models()) +
                                      " model instance(s), so there is no current model either) - a motion belongs to"
@@ -353,14 +353,13 @@ AnswerWith<EditData> the_motion_this_call_names(const Params &params, const Edit
     const ModelAsset *asset = the_asset_of(edit, standing.index);
     if (asset == nullptr)
         return keep_the_document(std::move(answer), edit,
-                                 "opening motion " + session::quote(path) + " failed: the model " +
+                                 "opening motion " + io::quote(path) + " failed: the model " +
                                      std::to_string(standing.index) + " of this scene has no asset this run parsed" +
                                      kTheFileWasNotRead);
     const MotionFileRead read = the_halves_a_motion_file_holds(path, asset);
     if (!read.problem.empty())
         return keep_the_document(std::move(answer), edit,
-                                 "opening motion " + session::quote(path) + " failed:" + read.problem +
-                                     kTheFileWasNotRead);
+                                 "opening motion " + io::quote(path) + " failed:" + read.problem + kTheFileWasNotRead);
     MotionWrite write;
     write.model = standing.index;
     write.motion = the_value_of_a_loaded_motion(read.motion);
@@ -368,7 +367,7 @@ AnswerWith<EditData> the_motion_this_call_names(const Params &params, const Edit
     WrittenEdit written = a_motion_written(edit, write);
     if (!written.landed())
         return keep_the_document(std::move(answer), edit,
-                                 "opening motion " + session::quote(path) + " failed:" + written.problem +
+                                 "opening motion " + io::quote(path) + " failed:" + written.problem +
                                      kTheFileWasNotRead);
     EditData landing = the_value_with_its_ends_settled(written.value);
     note_the_write(answer.deltas, written);
@@ -378,10 +377,10 @@ AnswerWith<EditData> the_motion_this_call_names(const Params &params, const Edit
     const std::size_t morph_keys = landed == nullptr ? 0 : landed->motion().morph_keyframe_count();
     const FrameIndex end = the_timeline_end(landing);
     const std::string message =
-        "opening motion " + session::quote(path) + ": model " + std::to_string(standing.index) + " (" +
+        "opening motion " + io::quote(path) + ": model " + std::to_string(standing.index) + " (" +
         the_model_identity_cell(landing, standing.index) + ", " +
-        session::quote(the_model_reference(landing, standing.index)) + ") frame " +
-        std::to_string(landing.start_frame()) + ".." + std::to_string(end) + " (" + std::to_string(end + 1) +
+        io::quote(the_model_reference(landing, standing.index)) + ") frame " + std::to_string(landing.start_frame()) +
+        ".." + std::to_string(end) + " (" + std::to_string(end + 1) +
         " frames; the end frame is the LIVE range); bone keys " + std::to_string(bone_keys) + " / morph keys " +
         std::to_string(morph_keys) + " landed on that model; the " +
         std::to_string(read.camera.camera_keyframes.size()) +
@@ -409,7 +408,7 @@ AnswerWith<EditData> the_camera_track_this_call_names(const Params &params, cons
     const MotionFileRead read = the_halves_a_motion_file_holds(path, nullptr);
     if (!read.problem.empty())
         return keep_the_document(std::move(answer), edit,
-                                 "opening the camera track of " + session::quote(path) + " failed:" + read.problem +
+                                 "opening the camera track of " + io::quote(path) + " failed:" + read.problem +
                                      kTheFileWasNotRead);
     CameraTrackWrite write;
     write.keys = PersistentVector<CameraKeyframe>::from_a_sequence(read.camera.camera_keyframes);
@@ -420,7 +419,7 @@ AnswerWith<EditData> the_camera_track_this_call_names(const Params &params, cons
     answer.edit() = landing;
     const FrameIndex end = the_timeline_end(landing);
     const std::string message =
-        "opening the camera track of " + session::quote(path) + ": " + std::to_string(landing.camera_keys().size()) +
+        "opening the camera track of " + io::quote(path) + ": " + std::to_string(landing.camera_keys().size()) +
         " camera key(s) landed on the SCENE (frame " + std::to_string(landing.start_frame()) + ".." +
         std::to_string(end) + "; the track is the scene's, not a model's, so not one key of the " +
         std::to_string(landing.models()) +

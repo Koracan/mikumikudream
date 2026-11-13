@@ -9,7 +9,7 @@
 #include "operators_next/registry.h"
 #include "operators_next/values.h"
 #include "operators_next/write_gates.h"
-#include "session/the_answer.h"
+#include "io/text_spelling.h"
 
 #include <cstddef>
 #include <string>
@@ -50,7 +50,7 @@ AnswerWith<EditData> the_model_file_added(const Params &params, const EditData &
     const ModelFileRead read = the_model_a_file_holds(cells);
     if (read.asset == nullptr)
         return keep_the_document(std::move(answer), edit,
-                                 "adding model " + session::quote(path) + " failed:" + read.problem +
+                                 "adding model " + io::quote(path) + " failed:" + read.problem +
                                      " (the scene is untouched: the file is read before anything is appended, and not"
                                      " one byte of the value was written)");
     ModelAddWrite add;
@@ -59,7 +59,7 @@ AnswerWith<EditData> the_model_file_added(const Params &params, const EditData &
     WrittenEdit written = a_model_added(edit, add);
     if (!written.landed())
         return keep_the_document(std::move(answer), edit,
-                                 "adding model " + session::quote(path) + " failed:" + written.problem +
+                                 "adding model " + io::quote(path) + " failed:" + written.problem +
                                      " (the scene is untouched: not one byte was written)");
     const EditData &landing = written.value;
     //   A model that comes back carrying an action can move where the keys end: the landing settles the document's end
@@ -67,7 +67,7 @@ AnswerWith<EditData> the_model_file_added(const Params &params, const EditData &
     answer.edit() = the_value_with_its_ends_settled(landing);
     note_the_write(answer.deltas, written);
     const std::string message =
-        "adding model " + session::quote(path) + ": it is model " + std::to_string(add.at) + " (identity " +
+        "adding model " + io::quote(path) + ": it is model " + std::to_string(add.at) + " (identity " +
         the_model_identity_cell(landing, add.at) + ", " + std::to_string(read.asset->skeleton.bones.size()) +
         " bones); the scene now holds " + std::to_string(landing.models()) + " model instance(s) and its order is " +
         the_order_text(landing) +
@@ -111,7 +111,7 @@ AnswerWith<EditData> the_model_taken_out(const Params &params, const EditData &e
     //   Taking a model out can shorten where the keys end, so the landing settles the document's end cells as well.
     answer.edit() = the_value_with_its_ends_settled(landing);
     std::string message = "delete_model: took model " + std::to_string(model) + " (identity " + identity +
-                          (reference.empty() ? std::string() : (", reference " + session::quote(reference))) +
+                          (reference.empty() ? std::string() : (", reference " + io::quote(reference))) +
                           ") out of the scene together with its motion (bone keys " + std::to_string(bone_keys) +
                           " / morph keys " + std::to_string(morph_keys) + ") and its constraint graph (" +
                           (had_a_graph ? "one graph" : "none") +

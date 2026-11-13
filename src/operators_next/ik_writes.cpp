@@ -9,7 +9,7 @@
 #include "operators_next/operator.h"
 #include "operators_next/registry.h"
 #include "operators_next/values.h"
-#include "session/the_answer.h"
+#include "io/text_spelling.h"
 
 #include <cstddef>
 #include <string>
@@ -93,18 +93,17 @@ AnswerWith<EditData> the_controllers_folded(const Params &params, const EditData
         op + ": " + std::to_string(fold.folded_frames) + " of " + std::to_string(fold.driven_frames) +
         " frame(s) the graph's controllers drove were folded into plain FK (" + std::to_string(fold.solves) +
         " solve(s), " + std::to_string(fold.bone_keys) + " link key(s) on [" + the_names(fold.bones) +
-        "], worst residual " + session::number_text(fold.worst_residual) + ", requested_goal=(" +
-        session::number_text(fold.requested_goal.x) + "," + session::number_text(fold.requested_goal.y) + "," +
-        session::number_text(fold.requested_goal.z) +
-        ") requested_distance=" + session::number_text(fold.worst_requested_distance) +
-        "), and in the SAME transaction " + std::to_string(fold.controller_keys) + " controller key(s) of [" +
-        the_names(fold.controllers) +
+        "], worst residual " + io::number_text(fold.worst_residual) + ", requested_goal=(" +
+        io::number_text(fold.requested_goal.x) + "," + io::number_text(fold.requested_goal.y) + "," +
+        io::number_text(fold.requested_goal.z) +
+        ") requested_distance=" + io::number_text(fold.worst_requested_distance) + "), and in the SAME transaction " +
+        std::to_string(fold.controller_keys) + " controller key(s) of [" + the_names(fold.controllers) +
         "] were dropped, so no controller of this graph says anything about the folded frames any more; " +
         std::to_string(fold.constraints) + " constraint(s) were read, " +
         std::to_string(fold.driven_frames - fold.folded_frames) + " driven frame(s) were left alone" +
         (skipped.empty() ? std::string() : " (" + skipped + ")") +
         "; the model's own IK switches this fold conceded are on [" + the_names(fold.ik_bones) + "], and the " +
-        std::to_string(fold.replay_samples) + " frame(s) it replayed land " + session::number_text(fold.worst_replay) +
+        std::to_string(fold.replay_samples) + " frame(s) it replayed land " + io::number_text(fold.worst_replay) +
         " MMD units from the pose it solved. Collapsing again changes no byte (the folded frames are no longer driven);"
         " one undo step puts the bone keys, the switches and the controller keys back together, and the view and the undo"
         " history are otherwise the ones this session already had | " +

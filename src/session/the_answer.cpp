@@ -3,24 +3,10 @@
 #include "session/app_session.h"
 #include "session/gizmo.h"
 
-#include <cstdio>
-
 #include "session/app_session_internal.h"
 
 namespace mmdm {
 namespace session {
-
-std::string number_text(double value) {
-    char buffer[64];
-    std::snprintf(buffer, sizeof(buffer), "%.9g", value);
-    return std::string(buffer);
-}
-
-std::string vec3_text(const Vec3 &value) {
-    return number_text(value.x) + ", " + number_text(value.y) + ", " + number_text(value.z);
-}
-
-std::string quote(const std::string &text) { return std::string("'") + text + "'"; }
 
 AppOutcome begin(const char *command, const std::string &action) {
     AppOutcome outcome;

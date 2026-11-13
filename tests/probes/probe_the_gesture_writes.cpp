@@ -13,7 +13,7 @@
 #include "operators_next/registry.h"
 #include "operators_next/values.h"
 #include "session_next/selection.h"
-#include "session/the_answer.h"
+#include "io/text_spelling.h"
 #include "probe.h"
 
 #include <algorithm>
@@ -213,8 +213,9 @@ void register_the_gesture_writes_doors() {
         mmdm::operators::OperatorParam{"graph", true, "the graph text", "", mmdm::operators::ParamType::Text, false},
         mmdm::operators::OperatorParam{"controller", false, "the controller track written, empty for none", "",
                                        mmdm::operators::ParamType::Text, false},
-        mmdm::operators::OperatorParam{"rest", false, "x,y,z: where that controller was captured, in its parent's space",
-                                       "", mmdm::operators::ParamType::Numbers, false},
+        mmdm::operators::OperatorParam{"rest", false,
+                                       "x,y,z: where that controller was captured, in its parent's space", "",
+                                       mmdm::operators::ParamType::Numbers, false},
         mmdm::operators::OperatorParam{"frame", false, "the frame its one key stands on", "",
                                        mmdm::operators::ParamType::Integer, false}};
     mmdm::operators::add_operator(the_set_up);
@@ -238,8 +239,8 @@ void probe_the_gesture_writes(Probe &probe) {
         const mmdm::operators::Operator *registered = mmdm::operators::Registry::instance().find(one.name);
         const bool there = registered != nullptr;
         const mmdm::operators::Writes face = there ? registered->declaration.writes : mmdm::operators::Writes{};
-        std::printf("face name=%s document=%s view=%s history=%s\n", one.name, yes_no(face.document),
-                    yes_no(face.view), yes_no(face.history));
+        std::printf("face name=%s document=%s view=%s history=%s\n", one.name, yes_no(face.document), yes_no(face.view),
+                    yes_no(face.history));
         probe.check(there && face.document && face.view == one.view && !face.history,
                     std::string("the face of '") + one.name + "' writes " +
                         (one.view ? "the edit data and the view, and no history" : "the edit data and nothing else"));
@@ -345,8 +346,7 @@ void probe_the_gesture_writes(Probe &probe) {
     the_camera_number["phase"] = "preview";
     const OperatorResult camera_preview = probe.ask_with(host, "edit_camera", the_camera_number);
     std::printf("step=%d gesture when=edit_camera-preview ok=%s edit_same=%s view_moved=%s\n", probe.next_step(),
-                yes_no(camera_preview.ok),
-                yes_no(host.the_session().edit().identity().hex() == edit_before_camera),
+                yes_no(camera_preview.ok), yes_no(host.the_session().edit().identity().hex() == edit_before_camera),
                 yes_no(host.the_session().view().identity().hex() != view_before_camera));
     probe.check(camera_preview.ok && host.the_session().edit().identity().hex() == edit_before_camera &&
                     host.the_session().view().identity().hex() != view_before_camera,
@@ -355,8 +355,8 @@ void probe_the_gesture_writes(Probe &probe) {
     const WholeWrite camera = the_write_read_whole(probe, host, "edit_camera", the_camera_number);
     std::printf("step=%d gesture when=edit_camera ok=%s edit_moved=%s view_moved=%s history_still=%s back=%s"
                 " candidate_after=%zu\n",
-                probe.next_step(), yes_no(camera.answer.ok), yes_no(camera.edit_moved),
-                yes_no(camera.view_moved), yes_no(camera.history_still), yes_no(camera.back_after_one_undo),
+                probe.next_step(), yes_no(camera.answer.ok), yes_no(camera.edit_moved), yes_no(camera.view_moved),
+                yes_no(camera.history_still), yes_no(camera.back_after_one_undo),
                 static_cast<std::size_t>(host.the_session().view().candidate().camera_at() == nullptr ? 0 : 1));
     probe.check(camera.answer.ok && camera.edit_moved, "edit_camera wrote this frame's whole camera key");
     probe.check(camera.view_moved && host.the_session().view().candidate().camera_at() == nullptr,
@@ -374,8 +374,7 @@ void probe_the_gesture_writes(Probe &probe) {
     the_weight["phase"] = "preview";
     const OperatorResult morph_preview = probe.ask_with(host, "edit_morph", the_weight);
     std::printf("step=%d gesture when=edit_morph-preview ok=%s edit_same=%s view_moved=%s\n", probe.next_step(),
-                yes_no(morph_preview.ok),
-                yes_no(host.the_session().edit().identity().hex() == edit_before_morph),
+                yes_no(morph_preview.ok), yes_no(host.the_session().edit().identity().hex() == edit_before_morph),
                 yes_no(host.the_session().view().identity().hex() != view_before_morph));
     probe.check(morph_preview.ok && host.the_session().edit().identity().hex() == edit_before_morph &&
                     host.the_session().view().identity().hex() != view_before_morph,
@@ -474,12 +473,12 @@ void probe_the_gesture_writes(Probe &probe) {
     the_fold_set_up["model"] = chain_model;
     the_fold_set_up["graph"] = the_graph_text(*chain_asset, IkGoalKind::kController, controller);
     the_fold_set_up["controller"] = controller;
-    the_fold_set_up["rest"] = mmdm::session::number_text(goal.x) + "," + mmdm::session::number_text(goal.y) + "," +
-                               mmdm::session::number_text(goal.z);
+    the_fold_set_up["rest"] =
+        mmdm::io::number_text(goal.x) + "," + mmdm::io::number_text(goal.y) + "," + mmdm::io::number_text(goal.z);
     the_fold_set_up["frame"] = "0";
     const OperatorResult controllers = probe.ask_with(host, "instrument_set_up_the_controllers", the_fold_set_up);
     std::printf("step=%d gesture when=controllers-set-up ok=%s rest=(%s)\n", probe.next_step(), yes_no(controllers.ok),
-                mmdm::session::vec3_text(goal).c_str());
+                mmdm::io::vec3_text(goal).c_str());
     probe.check(controllers.ok, "the graph and the controller track the fold reads are the value's");
     const WholeWrite fold = the_write_read_whole(probe, host, "collapse_controllers", the_fold_params);
     std::printf("step=%d gesture when=collapse_controllers ok=%s changed=%s view_still=%s history_still=%s back=%s"

@@ -1,8 +1,9 @@
 #include "operators_next/reading_text.h"
 
 #include "io/json_writer.h"
+#include "io/text_spelling.h"
+#include "session/app_state.h"
 #include "session_next/session_state.h"
-#include "session/the_answer.h"
 
 namespace mmdm {
 namespace operators {
@@ -434,10 +435,10 @@ std::string the_export_progress_line(const ExportProgress &progress) {
         " " + std::to_string(progress.stage_step) + "/" + std::to_string(progress.stage_steps) + "); verdict " +
         (progress.ok ? "ok" : (progress.cancelled ? "cancelled" : (progress.finished ? "failed" : "open")));
     if (!progress.product_sha256.empty()) {
-        text += "; the product " + session::quote(progress.product_path) + " " +
-                std::to_string(progress.product_bytes) + " bytes sha256=" + progress.product_sha256;
+        text += "; the product " + io::quote(progress.product_path) + " " + std::to_string(progress.product_bytes) +
+                " bytes sha256=" + progress.product_sha256;
     } else {
-        text += "; the product path " + session::quote(progress.product_path) + " holds no product of this run";
+        text += "; the product path " + io::quote(progress.product_path) + " holds no product of this run";
     }
     if (!progress.problem.empty())
         text += "; " + progress.problem;
