@@ -36,3 +36,18 @@
 ## Comments
 
 为什么 `--script` 要删而不是保留：**两枚前端，一句语法**——同一句话在两枚上都要成立。保留两种写法就是给用户两个都要记的名字，而按这一轮的规矩，“旧的脚本会断”不是留下兼容口的理由。
+
+## F 便携验收那条“真的点一遍窗口”：重新定基线（技术负责 2026-11-13 裁决）
+
+现状：`tools/check_portable_window.py` 的四条臂（`check_window_path`、`check_window_path_entry_name`、`check_catalog_rendering`、`packaged_actions`）读的是**旧 GUI 的窗口探针协议**（`[STEP] window op …`、`[VIEWPORT] …`、`[INFO] gui window probe`、`[I18N] … titles`、`[OK] window action …`），并靠 `$MMDM_FILE_DIALOG_ANSWERS` 给四个文件对话框注入答案。新窗口一样都没有。
+
+裁决：**不重建那套协议，改判同一批事实**。理由：那条臂的**目的**是“包里的那枚 exe 点着菜单也能驱动会话”，而 `[STEP] window op` 与无头对话框答案是**旧实现的探针接口**（实现细节）；按“字节一致只在一份可执行文件之内”的同一条道理，迁移的不变量是目的，不是探针的拼法。
+
+- [ ] **菜单接线**：从 `--api-json` 读菜单/动作表，逐条断言每个动作的目标算子都在 111 条里（**这条替代旧的 `[OK] window action` 行**）
+- [ ] **行为**：用 `mmdm_gui.exe python <script.py>` 在**包里的那枚 exe** 上驱动菜单会落到的那些算子（导入 PMX、导入 VMD、擦洗、存工程 / 读工程、新建），断言每步 `ok`（**这条替代旧的 `[STEP] window op` 行**）
+- [ ] **结构**：`--smoke-test`（18 个 objectName、4 个菜单条目数、`devices/targets/pipelines` 非零）
+- [ ] **删掉** `$MMDM_FILE_DIALOG_ANSWERS` 那条无头对话框缝与它的四个臂：对话框是给人的，验收走“菜单会落到的那条算子”
+- [ ] i18n：`[I18N] … titles` 行改成查 `i18n/catalog.tsv` 的键齐全（`menu.*` / `action.*`，两种语言），**不断渲染出来的文字**
+- [ ] 报告里写清：这四条臂**改判了什么、判的是同一批事实的哪一部分**，并给改动前后各一次读数——**一次重新定基线，不是一次修 bug**
+
+不许走的路：在 `gui_next` 里重写一套窗口探针协议（几百行，且是把旧实现的探针接口当规格带进新产品）。
