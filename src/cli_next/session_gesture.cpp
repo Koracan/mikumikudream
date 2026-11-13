@@ -588,6 +588,7 @@ int stop_the_host() {
     line += " pid=" + std::to_string(file.pid);
     line += " authentication=none";
     line += " exit_code=0";
+    line += " reason=\"the process this data root published was ended by pid and is no longer in the process list\"";
     say(line);
     return operators::kJudgedYes;
 }
