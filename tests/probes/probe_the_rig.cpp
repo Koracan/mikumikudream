@@ -24,7 +24,8 @@ void probe_the_rig(Probe &probe) {
     Params the_pixels;
     the_pixels["width"] = "800";
     the_pixels["height"] = "600";
-    const OperatorResult handles = probe.ask_with(host, "handles", the_pixels);
+    probe.ask_with(host, "instrument_set_the_viewport_pixels", the_pixels);
+    const OperatorResult handles = probe.ask_with(host, "handles", Params());
     std::printf("step=%d handles-cells families_drawn=%s camera_gizmo_ok=%s camera_gizmo_pixel=%s\n", probe.next_step(),
                 probe.number_cell(handles.reading.text, "families_drawn").c_str(),
                 yes_no(probe.truth_cell(handles.reading.text, "camera_gizmo_ok")),
@@ -32,14 +33,18 @@ void probe_the_rig(Probe &probe) {
     probe.check(probe.number_cell(handles.reading.text, "families_drawn") == "0",
                 "the handles of a session with no model draw no family");
     probe.check(probe.truth_cell(handles.reading.text, "camera_gizmo_ok"),
-                "the camera gizmo answers a pixel when the call carried a pixel pair");
+                "the camera gizmo answers a pixel when the view carries a pixel pair");
+    Params no_pixels;
+    no_pixels["width"] = "0";
+    no_pixels["height"] = "0";
+    probe.ask_with(host, "instrument_set_the_viewport_pixels", no_pixels);
     const OperatorResult handles_without_pixels = probe.ask(host, "handles");
     std::printf("step=%d handles-cells camera_gizmo_problem=%s\n", probe.next_step(),
                 probe.text_cell(handles_without_pixels.reading.text, "camera_gizmo_problem").c_str());
     probe.check(!probe.truth_cell(handles_without_pixels.reading.text, "camera_gizmo_ok"),
-                "the camera gizmo answers no pixel when the call carried none");
+                "the camera gizmo answers no pixel when the view carries none");
     probe.check(probe.text_cell(handles_without_pixels.reading.text, "camera_gizmo_problem").size() > 4,
-                "the camera gizmo names the pixel pair it did not get instead of guessing one");
+                "the camera gizmo names the pixel pair the view did not carry instead of guessing one");
 
     const OperatorResult graph = probe.ask(host, "ik_graph");
     probe.check(graph.refused, "the graph reading of a session with no model is refused by name");

@@ -119,8 +119,6 @@ void probe_the_picture(Probe &probe) {
         Params the_pick;
         the_pick["x"] = std::to_string(x);
         the_pick["y"] = std::to_string(y);
-        the_pick["width"] = "64";
-        the_pick["height"] = "64";
         the_pick["model"] = model;
         const OperatorResult picked = probe.ask_with(host, "pick", the_pick);
         const std::string &text = picked.reading.text;

@@ -431,14 +431,12 @@ Answer the_properties_of_the_selection(const Params &, const EditData &edit, con
     return answer;
 }
 
-//   The pixel pair this reading lays its handles out on is the pair the call hands over: a reading writes nothing, so it
-//   cannot be the one that records where the pointer is.
-Answer the_handles_over_the_selection(const Params &params, const EditData &edit, const session::View &view,
+//   The pixel pair this reading lays its handles out on is the pair the view carries, for the same reason every other
+//   screen reading takes it from there: a reading writes nothing, so the pair has no second home in this call.
+Answer the_handles_over_the_selection(const Params &, const EditData &edit, const session::View &view,
                                       const session::EditStack &) {
-    ViewportSite site;
     bind_the_assets(edit);
-    (void)param_integer(params, "handles", "width", &site.width);
-    (void)param_integer(params, "handles", "height", &site.height);
+    const ViewportSite site = view.gesture().site;
     const FrameIndex frame = the_frame_this_session_stands_on(edit, view);
     const HandlesReading reading = the_handles_of(edit, view, frame, site);
     Answer answer;
@@ -641,11 +639,8 @@ void register_the_rig_family() {
     handles.summary =
         "the handles drawn over the selection at this frame, read now: which families are drawn, the screen-space"
         " geometry of each family (its pivot, every candidate's two points and radius, and whether it is degenerate),"
-        " the camera gizmo drawn over the scene camera, and the camera this viewport lays the frame out by. It takes"
-        " the pixel pair of the viewport it is asked about, and writes nothing";
-    handles.params = {
-        OperatorParam{"width", false, "the viewport's width in real widget pixels", "", ParamType::Integer},
-        OperatorParam{"height", false, "the viewport's height in real widget pixels", "", ParamType::Integer}};
+        " the camera gizmo drawn over the scene camera, and the camera this viewport lays the frame out by. It reads"
+        " the pixel pair of the viewport the view carries, and writes nothing";
     add_operator(handles);
 
     Operator controller_value =
