@@ -118,10 +118,5 @@ struct BoneOverlayFacts {
     std::string refusal;
 };
 
-//   交给绘制处的这一批事实：装配在交出场景之后、渲染器入口之前把它放进来，离屏那一帧从这一格取走
-//   （RenderRequest 不带这一层，绘制处也没有第二个来源）。窗口那一侧的视口读它自己手上那一批。
-void hand_the_bone_overlay_facts(const BoneOverlayFacts &facts);
-const BoneOverlayFacts &the_handed_bone_overlay_facts();
-
 } // namespace session
 } // namespace mmdm

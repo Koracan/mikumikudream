@@ -9,6 +9,8 @@
 #include <vector>
 
 #include "cli/api_json.h"
+#include "gpu_render/gpu_frame.h"
+#include "gpu_render/offscreen_frame.h"
 #include "gui/control_port.h"
 #include "gui/python_command.h"
 #include "gui/session_executor.h"
@@ -17,6 +19,7 @@
 #include "report/digest.h"
 
 #include "gui/main_internal.h"
+#include "session/offscreen_session.h"
 
 using namespace mmdm::gui::main_detail;
 
@@ -77,6 +80,9 @@ bool is_the_port_request(const std::string &arg) {
 
 int main(int argc, char **argv) {
     mmdm::install_the_operators_or_stop();
+    //   离屏那一帧的设备由这一版宿主持有，渲染器表是函数表、挂不住它：这一跑把那一格交给 gpu 那条画法。
+    mmdm::gui::set_the_offscreen_frame_provider(
+        [] { return mmdm::gui::offscreen_frame_of(mmdm::session::the_offscreen_session()); });
     const std::vector<std::string> args(argv + 1, argv + argc);
 
     if (args.empty())

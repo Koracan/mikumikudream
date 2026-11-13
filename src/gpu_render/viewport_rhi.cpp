@@ -2,10 +2,6 @@
 #include "core/env.h"
 #include "session/viewport_backends.h"
 
-#include <QtGui/QGuiApplication>
-#include <QtGui/private/qguiapplication_p.h>
-#include <QtGui/qpa/qplatformintegration.h>
-
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -254,13 +250,6 @@ std::string rhi_environment_error(RhiBackend requested) {
     return std::string();
 }
 
-bool rhi_can_arrive() {
-    QPlatformIntegration *integration = QGuiApplicationPrivate::platformIntegration();
-    if (integration == nullptr)
-        return true;
-    return integration->hasCapability(QPlatformIntegration::RhiBasedRendering);
-}
-
 std::string rhi_environment_report() {
     static const char *const names[] = {"QT_WIDGETS_RHI_BACKEND", "QT_WIDGETS_RHI",  "QSG_RHI_PREFER_SOFTWARE_RENDERER",
                                         "QT_D3D_ADAPTER_INDEX",   "QSG_RHI_BACKEND", "QT_RHI_BACKEND"};
@@ -309,7 +298,7 @@ std::string validate_rhi(QRhi *rhi, RhiBackend requested) {
     if (rhi == nullptr) {
         return "[FAIL] viewport: the requested backend '" + want +
                "', but NOT ONE RHI came up (rhi() == nullptr). Possible causes: the platform plugin has no "
-               "RhiBasedRendering capability (offscreen is one of them), the requested backend does not exist in this "
+               "RhiBasedRendering capability of the platform plugin, the requested backend does not exist in this "
                "build,"
                " or device creation failed (when Qt cannot create D3D11 it falls back to the software rasteriser BY "
                "ITSELF, and that too must be stopped by this line)."

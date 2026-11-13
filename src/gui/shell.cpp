@@ -327,8 +327,6 @@ MainWindow::MainWindow(QWidget *parent)
     });
     //   手柄与"手上那条拖拽在不在"是同一份答案的同一处来源：控件读窗口上一次跟上读回来的那一格。
     viewport->set_handle_provider([this]() { return the_gizmo_reading(); });
-    //   骨骼叠加层的事实由装配交出来、由这一格递给离屏那一帧的渲染器入口（窗口这一侧的视口读 scene_）。
-    set_the_bone_overlay_facts_provider([] { return session::the_handed_bone_overlay_facts(); });
     central->addWidget(time_view);
     central->setStretchFactor(0, kViewportStretch);
     central->setStretchFactor(1, kTimeViewStretch);
