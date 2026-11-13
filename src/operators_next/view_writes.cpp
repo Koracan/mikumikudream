@@ -12,7 +12,7 @@
 #include "operators_next/registry.h"
 #include "operators_next/row_model.h"
 #include "operators_next/values.h"
-#include "session/gizmo.h"
+#include "session_next/gizmo.h"
 #include "session_next/gizmo_gesture.h"
 #include "session_next/row_model.h"
 #include "operators_next/scene_camera.h"
@@ -32,7 +32,7 @@ namespace {
 using session::AppPanel;
 using session::AppViewFlags;
 using session::GizmoGesture;
-using session::SelectMode;
+using values::SelectMode;
 using session::Selection;
 using session::View;
 
@@ -110,7 +110,7 @@ std::string the_bone_selected_message(const EditData &edit, const View &written,
     return "selected bone #" + std::to_string(bone) + " " + io::quote(the_main_bone_name(written, asset)) + " of " +
            the_model_cell(edit, asset, model) +
            (reference.empty() ? std::string() : (", reference " + io::quote(reference))) + " with mode " +
-           session::select_mode_name(mode) + ": the selection holds " + std::to_string(selected.size()) +
+           values::select_mode_name(mode) + ": the selection holds " + std::to_string(selected.size()) +
            (selected.size() == 1 ? " bone" : " bones") +
            " and its main one (the one the handle is drawn over and the properties panel shows) is the last one"
            " clicked; the cursor, the candidate pose and the playback are the ones this session already had";
@@ -476,9 +476,9 @@ AnswerWith<View> the_row_this_call_names(const Params &params, const EditData &e
                                  values::row_identity_syntax_text() + "); nothing was done");
     SelectMode mode = SelectMode::Replace;
     const std::string mode_text = param_text(params, "mode");
-    if (!mode_text.empty() && !session::parse_select_mode(mode_text, &mode))
+    if (!mode_text.empty() && !values::parse_select_mode(mode_text, &mode))
         return keep_the_view(std::move(answer), view,
-                             "select_row: refusing: --mode must be one of " + session::select_mode_list() + " (got '" +
+                             "select_row: refusing: --mode must be one of " + values::select_mode_list() + " (got '" +
                                  mode_text + "'); nothing was done");
     const std::string asked = identity.text();
     const values::RowModel &rows = the_rows_of(edit);
@@ -537,7 +537,7 @@ AnswerWith<View> the_row_this_call_names(const Params &params, const EditData &e
         const View written = session::write_the_selection(view, next);
         const std::string message =
             "select_row: the row '" + asked + "' is the morph '" + found->name + "' (mode " +
-            session::select_mode_name(mode) + "): the selection holds " +
+            values::select_mode_name(mode) + "): the selection holds " +
             std::to_string(written.selection().morphs.size()) +
             " morph(s), and its main one (the one the properties panel shows the weight of) is '" +
             written.selection().main_morph() +
@@ -559,7 +559,7 @@ AnswerWith<View> the_row_this_call_names(const Params &params, const EditData &e
         const View written =
             session::write_the_selection(view, session::the_selection_after_a_camera_click(view.selection(), mode));
         const std::string message =
-            "select_row: the row '" + asked + "' is the scene camera (mode " + session::select_mode_name(mode) +
+            "select_row: the row '" + asked + "' is the scene camera (mode " + values::select_mode_name(mode) +
             "): the selection is the camera (selected_camera=" +
             (written.selection().on_the_scene_camera ? "true" : "false") +
             ", selected_bone=" + std::to_string(written.selection().main_bone()) + ", selected_bones=[" +
@@ -854,7 +854,7 @@ void register_the_view_writes() {
             "how this click changes the selection: replace clears the set and selects this one, add puts it"
             " into the set (the last one clicked becomes the main selection), remove takes it out. The default"
             " is replace",
-            session::select_mode_list(), ParamType::Text, false}};
+            values::select_mode_list(), ParamType::Text, false}};
     add_operator(row);
 
     Operator panel = a_view_write("switch_panel", OperatorVisibility::Visible, the_panel_this_call_puts_in_place);

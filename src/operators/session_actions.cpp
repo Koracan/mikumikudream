@@ -5,7 +5,7 @@
 
 #include "operators/edit_actions.h"
 #include "session/edit_seam.h"
-#include "session/gizmo.h"
+#include "session_next/gizmo.h"
 #include "session/model_address.h"
 #include "session/row_model.h"
 #include "session_next/selection.h"
@@ -78,7 +78,7 @@ AppOutcome AppSession::collapse_controllers(const ModelAddress &model, const std
     return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
-AppOutcome AppSession::select_index(int index, SelectMode mode, const char *command, const std::string &action,
+AppOutcome AppSession::select_index(int index, values::SelectMode mode, const char *command, const std::string &action,
                                     const std::string &extra, const ModelAddress &model) {
     AppOutcome outcome = begin(command, action);
     if (timeline_session().models() == 0) {
@@ -118,7 +118,7 @@ AppOutcome AppSession::select_index(int index, SelectMode mode, const char *comm
     outcome.message =
         "selected bone #" + std::to_string(index) + " " + quote(selected_bone_name()) + " of " +
         model_cell(timeline_session(), target) + " (" + quote(timeline_session().model_reference(target)) +
-        ") with mode " + select_mode_name(mode) + ": the selection holds " + std::to_string(selected.size()) +
+        ") with mode " + values::select_mode_name(mode) + ": the selection holds " + std::to_string(selected.size()) +
         (selected.size() == 1 ? " bone" : " bones") +
         " and its main one (the one the handle is drawn over and the"
         " properties panel shows) is the last one clicked (a viewport pick and a structure view row click land on the"
@@ -127,7 +127,8 @@ AppOutcome AppSession::select_index(int index, SelectMode mode, const char *comm
     return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
-AppOutcome AppSession::select_bone(int index, SelectMode mode, const std::string &action, const ModelAddress &model) {
+AppOutcome AppSession::select_bone(int index, values::SelectMode mode, const std::string &action,
+                                   const ModelAddress &model) {
     return select_index(index, mode, "select_bone", action, std::string(), model);
 }
 
@@ -175,7 +176,7 @@ AppOutcome AppSession::pick(float px, float py, ViewportSite site, const std::st
                           " are not picked)";
         return finish(std::move(outcome), the_state(*this), &the_verdict_);
     }
-    AppOutcome selected = select_index(result.bone, SelectMode::Replace, "pick", action, evidence);
+    AppOutcome selected = select_index(result.bone, values::SelectMode::Replace, "pick", action, evidence);
     selected.pick_hit = true;
     selected.pick_bone = result.bone;
     selected.pick_bone_name = result.bone_name;
@@ -402,7 +403,7 @@ AppOutcome AppSession::mouse_op(const GizmoOp &op, ViewportSite site, const std:
     return finish(std::move(outcome), the_state(*this), &the_verdict_);
 }
 
-AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const std::string &action) {
+AppOutcome AppSession::select_row(const std::string &row, values::SelectMode mode, const std::string &action) {
     RowIdentity identity;
     if (!parse_row_identity(row, &identity)) {
         return note_refusal("select_row", action,
@@ -426,7 +427,7 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
         kind == RowKind::Bone || kind == RowKind::Ik || kind == RowKind::Morph || kind == RowKind::Controller;
     const int row_model = found->identity.model;
     if (a_model_object && standing.present && row_model != static_cast<int>(standing.index)) {
-        if (mode != SelectMode::Replace) {
+        if (mode != values::SelectMode::Replace) {
             return note_refusal("select_row", action,
                                 "select_row: refusing: the row '" + asked + "' belongs to model " +
                                     std::to_string(row_model) + " and the selection stands on model " +
@@ -457,7 +458,7 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
         outcome.status = "ok";
         outcome.message =
             "select_row: the row '" + asked + "' is the morph '" + found->name + "' of this model (mode " +
-            select_mode_name(mode) + "): the selection holds " + std::to_string(now.selected_morphs.size()) +
+            values::select_mode_name(mode) + "): the selection holds " + std::to_string(now.selected_morphs.size()) +
             " morph(s), and its main one (the one the properties panel shows the weight of) is '" + now.selected_morph +
             "'. A morph is not a bone: the bone group and the model are not selected, and the weight this morph has on"
             " this frame is the number that panel shows; nothing was written";
@@ -482,7 +483,7 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
         outcome.ok = true;
         outcome.status = "ok";
         outcome.message =
-            "select_row: the row '" + asked + "' is the scene camera (mode " + select_mode_name(mode) +
+            "select_row: the row '" + asked + "' is the scene camera (mode " + values::select_mode_name(mode) +
             "): the selection is the camera (selected_camera=" + (now.selected_camera ? "true" : "false") +
             ", selected_bone=" + std::to_string(now.selected_bone) + ", selected_bones=[" +
             std::to_string(now.selected_bones.size()) +

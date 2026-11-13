@@ -4,7 +4,7 @@
 #include "eval/ik_apply.h"
 #include "eval/motion_edit.h"
 #include "io/json_writer.h"
-#include "session/bone_overlay.h"
+#include "session_next/bone_overlay.h"
 
 #include <algorithm>
 #include <cmath>
@@ -194,12 +194,12 @@ Vec3 bone_head_of(const ModelEvaluation &evaluation, std::size_t bone) {
 
 } // namespace
 
-session::BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const ModelAsset &asset,
-                                                const MotionValue &motion, const ModelEvaluation &evaluation,
-                                                FrameIndex frame, const GestureOverride &candidate,
-                                                const std::vector<int> &selected,
-                                                const std::string &selected_controller, int main) {
-    session::BoneOverlayFacts facts;
+values::BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const ModelAsset &asset,
+                                               const MotionValue &motion, const ModelEvaluation &evaluation,
+                                               FrameIndex frame, const GestureOverride &candidate,
+                                               const std::vector<int> &selected, const std::string &selected_controller,
+                                               int main) {
+    values::BoneOverlayFacts facts;
     const std::vector<Bone> &skeleton = asset.skeleton.bones;
     if (skeleton.empty())
         return facts;
@@ -209,7 +209,7 @@ session::BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const M
         drawn[at] = the_bone_can_be_handled(asset, at) ? 1 : 0;
         drawn_count += drawn[at] != 0 ? 1 : 0;
     }
-    facts.refusal = session::bone_overlay_refusal(drawn_count);
+    facts.refusal = values::bone_overlay_refusal(drawn_count);
     if (!facts.refusal.empty())
         return facts;
     //   非骨控制器：每一条控制器轨道一个标记。名字同时是一根骨的那几条不在这里（它只是那一行骨）。
@@ -219,7 +219,7 @@ session::BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const M
         Vec3 position;
         if (!controller_world_position(model_index, asset, motion, evaluation, frame, candidate, track.name, &position))
             return;
-        session::BoneOverlayControllerFacts one;
+        values::BoneOverlayControllerFacts one;
         one.name = track.name;
         one.position = position;
         if (!selected_controller.empty() && selected_controller == track.name)
@@ -248,7 +248,7 @@ session::BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const M
         if (!drawn[at])
             continue;
         const Bone &bone = skeleton[at];
-        session::BoneOverlayBoneFacts one;
+        values::BoneOverlayBoneFacts one;
         one.bone = static_cast<int>(at);
         one.head = bone_head_of(evaluation, at);
         one.movable = the_bone_can_be_translated(bone);
@@ -281,7 +281,7 @@ session::BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const M
         }
         if (one.ik_link)
             facts.ik_links += 1;
-        if (session::marker_shape_of(one.movable) == session::BoneMarkerShape::Square)
+        if (values::marker_shape_of(one.movable) == values::BoneMarkerShape::Square)
             facts.squares += 1;
         else
             facts.circles += 1;
@@ -323,7 +323,7 @@ bool camera_gaze_pixel(const CameraParameters &view_camera, const Vec3 &look_at,
 CameraGazePick pick_the_camera_gaze(const CameraParameters &view_camera, const Vec3 &look_at, int width, int height,
                                     float px, float py) {
     CameraGazePick out;
-    out.radius = session::kOuterRadiusLogicalPixels;
+    out.radius = values::kOuterRadiusLogicalPixels;
     std::string error;
     if (!camera_gaze_pixel(view_camera, look_at, width, height, &out.centre, &error)) {
         out.error = "[FAIL] camera gizmo: " + error;
@@ -370,10 +370,10 @@ PickResult pick_bone(std::size_t model_index, const ModelAsset &asset, const Mot
         candidate.bone = static_cast<int>(i);
         candidate.sequence = static_cast<int>(i);
         candidate.name = bone.name;
-        candidate.shape = session::marker_shape_of(the_bone_can_be_translated(bone));
+        candidate.shape = values::marker_shape_of(the_bone_can_be_translated(bone));
         candidate.pickable = the_bone_can_be_handled(asset, i);
         //   标记在屏幕上恒定的那个半径：画那一份读的也是它，于是"画出来的"与"点得到的"是同一个数。
-        candidate.marker_radius = session::kOuterRadiusLogicalPixels;
+        candidate.marker_radius = values::kOuterRadiusLogicalPixels;
         candidate.marker_reach = candidate.marker_radius;
         const Mat4 &world = eval.bones[i].world;
         candidate.joint = Vec3{world.m[3], world.m[7], world.m[11]};
@@ -408,9 +408,9 @@ PickResult pick_bone(std::size_t model_index, const ModelAsset &asset, const Mot
         one.sequence = static_cast<int>(result.candidates.size());
         one.name = track.name;
         one.controller = track.name;
-        one.shape = session::kControllerMarkerShape;
+        one.shape = values::kControllerMarkerShape;
         one.pickable = true;
-        one.marker_radius = session::kOuterRadiusLogicalPixels;
+        one.marker_radius = values::kOuterRadiusLogicalPixels;
         one.marker_reach = one.marker_radius;
         one.joint = position;
         result.candidates.push_back(one);

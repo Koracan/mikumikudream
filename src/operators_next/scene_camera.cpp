@@ -3,7 +3,7 @@
 #include "eval/motion_sampler.h"
 #include "core/view_orbit.h"
 #include "report/digest.h"
-#include "session/bone_overlay.h"
+#include "session_next/bone_overlay.h"
 
 #include <cmath>
 
@@ -130,7 +130,7 @@ std::vector<cpu_render::LineSegment> camera_frustum_lines(const CameraGizmoFacts
     std::vector<cpu_render::LineSegment> lines;
     if (!gizmo.drawn)
         return lines;
-    const float *colour = gizmo.selected ? session::kCameraSelectedColour : session::kCameraPlainColour;
+    const float *colour = gizmo.selected ? values::kCameraSelectedColour : values::kCameraPlainColour;
     const auto add = [&lines, colour](const Vec3 &from, const Vec3 &to) {
         cpu_render::LineSegment line;
         line.from = from;

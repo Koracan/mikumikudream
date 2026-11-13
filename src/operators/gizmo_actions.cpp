@@ -269,7 +269,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     if (!targets.empty())
         result.bone_name = skeleton.bones[static_cast<std::size_t>(result.bone)].name;
     result.group.clear();
-    GizmoTransform main_key_space;
+    values::GizmoTransform main_key_space;
     for (BoneIndex bone : targets) {
         const BonePose &target_pose = evaluated->bones[static_cast<std::size_t>(bone)];
         GizmoBoneKey entry;
@@ -282,7 +282,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
         result.group.push_back(entry);
     }
     result.transform = main_key_space;
-    result.transform_sha256 = gizmo_transform_sha256(main_key_space);
+    result.transform_sha256 = values::gizmo_transform_sha256(main_key_space);
     result.moved_bones = result.group.size();
     result.edit_transform_given = true;
     result.edit_transform = main_key_space;
@@ -306,7 +306,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     struct PreparedBone {
         BoneIndex bone = -1;
         std::string name;
-        GizmoTransform key_space;
+        values::GizmoTransform key_space;
         TakeoverSubject subject;
         bool commits_a_candidate = false;
     };
@@ -456,8 +456,8 @@ GizmoOpResult GizmoSession::key_the_controller(const GizmoOp &op, GizmoOpResult 
                        "' is not a non-bone controller of this motion any more - nothing was written";
         return result;
     }
-    GizmoTransform value{reading.value,
-                         Quat{reading.rotation.x, reading.rotation.y, reading.rotation.z, reading.rotation.w}};
+    values::GizmoTransform value{reading.value,
+                                 Quat{reading.rotation.x, reading.rotation.y, reading.rotation.z, reading.rotation.w}};
     bool has_translation = true;
     bool has_rotation = true;
     const GestureOverride &candidate = timeline().gesture_override();
@@ -475,7 +475,7 @@ GizmoOpResult GizmoSession::key_the_controller(const GizmoOp &op, GizmoOpResult 
     result.bone = -1;
     result.bone_name = name;
     result.transform = value;
-    result.transform_sha256 = gizmo_transform_sha256(value);
+    result.transform_sha256 = values::gizmo_transform_sha256(value);
     result.moved_bones = 0;
     result.edit_transform_given = true;
     result.edit_transform = value;
@@ -570,7 +570,7 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
     timeline().take_the_view(write_the_selection(timeline().view(), the_selection_with_one_bone(selection(), bone)));
 
     const BonePose &pose = evaluated->bones[static_cast<std::size_t>(bone)];
-    GizmoTransform key_space{key_space_translation(pose), key_space_rotation(pose)};
+    values::GizmoTransform key_space{key_space_translation(pose), key_space_rotation(pose)};
     const int translation_slots = pose_translation_component_count();
     if (slot < translation_slots) {
         float *value = &key_space.translate.x;
@@ -586,7 +586,7 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
         key_space.rotate = result.projection.rotation;
     }
     result.transform = key_space;
-    result.transform_sha256 = gizmo_transform_sha256(key_space);
+    result.transform_sha256 = values::gizmo_transform_sha256(key_space);
     result.pose_before_sha256 = pose_digest_at(request.frame, result.bone, &result.bone_world_before);
     capture_upload_before(result);
 

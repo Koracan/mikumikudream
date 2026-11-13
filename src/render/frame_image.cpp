@@ -4,7 +4,7 @@
 #include "cpu_render/renderer_registry.h"
 #include "cpu_render/vertex_format.h"
 #include "report/manifest.h"
-#include "session/bone_overlay.h"
+#include "session_next/bone_overlay.h"
 
 #include <filesystem>
 #include <string>

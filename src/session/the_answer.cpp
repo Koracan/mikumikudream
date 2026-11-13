@@ -1,7 +1,7 @@
 #include "session/the_answer.h"
 
 #include "session/app_session.h"
-#include "session/gizmo.h"
+#include "session_next/gizmo.h"
 
 #include "session/app_session_internal.h"
 

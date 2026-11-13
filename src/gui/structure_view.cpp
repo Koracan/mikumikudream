@@ -35,17 +35,17 @@ StructureView::StructureView(QTreeWidget *tree) : tree_(tree) {
         if (identity.empty())
             return;
         current_ = identity;
-        session::SelectMode mode = session::SelectMode::Replace;
+        values::SelectMode mode = values::SelectMode::Replace;
         const Qt::KeyboardModifiers held = QGuiApplication::keyboardModifiers();
         if ((held & Qt::ControlModifier) != 0)
-            mode = session::SelectMode::Add;
+            mode = values::SelectMode::Add;
         else if ((held & Qt::ShiftModifier) != 0)
-            mode = session::SelectMode::Remove;
+            mode = values::SelectMode::Remove;
         row_clicked_(identity, mode);
     });
 }
 
-void StructureView::set_row_clicked(std::function<void(const std::string &, session::SelectMode)> callback) {
+void StructureView::set_row_clicked(std::function<void(const std::string &, values::SelectMode)> callback) {
     row_clicked_ = std::move(callback);
 }
 

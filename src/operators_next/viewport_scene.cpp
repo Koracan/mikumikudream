@@ -163,7 +163,7 @@ void fill_the_camera_gizmo(ViewportScene *scene, const CameraParameters &scene_c
     values::CameraGizmoFacts gizmo = values::camera_gizmo_of(scene_camera, scene->aspect, selected);
     if (!drawn)
         gizmo.drawn = false;
-    session::BoneOverlayCameraGaze gaze;
+    values::BoneOverlayCameraGaze gaze;
     gaze.drawn = gizmo.drawn;
     gaze.selected = selected;
     gaze.look_at = scene_camera.look_at;
@@ -179,7 +179,7 @@ void fill_the_bone_overlay(ViewportScene *scene, std::size_t model_index, const 
                            const std::string &selected_controller, int main) {
     scene->bone_overlay = bone_overlay_facts_of(model_index, asset, motion, evaluation, frame, candidate, selected,
                                                 selected_controller, main);
-    const session::BoneOverlayFacts &facts = scene->bone_overlay;
+    const values::BoneOverlayFacts &facts = scene->bone_overlay;
     if (!facts.refusal.empty()) {
         scene->log.push_back("[WARN] " + facts.refusal);
         return;
@@ -491,7 +491,7 @@ std::string viewport_scene_digest(const ViewportScene &scene) {
     return digest.hex();
 }
 
-bool the_same_bone_overlay(const session::BoneOverlayFacts &a, const session::BoneOverlayFacts &b) {
+bool the_same_bone_overlay(const values::BoneOverlayFacts &a, const values::BoneOverlayFacts &b) {
     if (a.refusal != b.refusal || a.selected != b.selected || a.selected_controller != b.selected_controller ||
         a.main != b.main || a.drawn != b.drawn || a.controllers.size() != b.controllers.size() ||
         a.filtered != b.filtered || a.circles != b.circles || a.squares != b.squares || a.crosses != b.crosses ||
@@ -519,8 +519,8 @@ bool the_same_bone_overlay(const session::BoneOverlayFacts &a, const session::Bo
             return false;
     }
     for (std::size_t at = 0; at < a.bones.size(); at++) {
-        const session::BoneOverlayBoneFacts &one = a.bones[at];
-        const session::BoneOverlayBoneFacts &other = b.bones[at];
+        const values::BoneOverlayBoneFacts &one = a.bones[at];
+        const values::BoneOverlayBoneFacts &other = b.bones[at];
         if (one.bone != other.bone || one.has_child != other.has_child || one.movable != other.movable ||
             one.fixed_axis != other.fixed_axis || one.ik_bone != other.ik_bone || one.ik_link != other.ik_link ||
             one.head.x != other.head.x || one.head.y != other.head.y || one.head.z != other.head.z ||
@@ -553,7 +553,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
     //   Which world this frame's pose is computed at is a cell of the view: a request that wants the export rule hands
     //   in a view that says so. The pose's key carries it, so two rules over one frame are two poses.
     const View the_world_view =
-        request.world_start == session::WorldStartPoint::StartFrame ? write_the_preview(view, kPreviewExport) : view;
+        request.world_start == values::WorldStartPoint::StartFrame ? write_the_preview(view, kPreviewExport) : view;
     operators::the_world_stands_on_the_frame(edit, the_world_view, frame);
     operators::bind_the_assets(edit);
     const std::vector<ModelEvaluation> &poses = derived.the_pose_at(edit, the_world_view, frame);

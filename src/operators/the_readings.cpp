@@ -2,8 +2,8 @@
 
 #include "core/env.h"
 #include "core/stop_request.h"
-#include "session/bone_overlay.h"
-#include "session/gizmo.h"
+#include "session_next/bone_overlay.h"
+#include "session_next/gizmo.h"
 #include "session/readings.h"
 #include "session/scene_camera.h"
 #include "session_next/selection.h"
@@ -334,7 +334,7 @@ AppCameraGizmo the_camera_gizmo(const AppSession &session, ViewportSite site) {
     out.look_at = scene.camera.look_at;
     out.width = site.width;
     out.height = site.height;
-    out.radius = kOuterRadiusLogicalPixels;
+    out.radius = values::kOuterRadiusLogicalPixels;
     if (!site.known()) {
         out.problem = "the real widget pixels of the viewport did not come with this call (now " +
                       std::to_string(site.width) + "x" + std::to_string(site.height) +

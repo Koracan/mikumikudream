@@ -201,7 +201,7 @@ CameraGizmoReading the_camera_gizmo_of(const EditData &edit, const session::View
     out.look_at = scene.camera.look_at;
     out.width = site.width;
     out.height = site.height;
-    out.radius = session::kOuterRadiusLogicalPixels;
+    out.radius = values::kOuterRadiusLogicalPixels;
     if (!site.known()) {
         out.problem = "the real widget pixels of the viewport did not come with this call (now " +
                       std::to_string(site.width) + "x" + std::to_string(site.height) +
@@ -227,11 +227,11 @@ HandlesReading the_handles_of(const EditData &edit, const session::View &view, F
     HandlesReading reading;
     reading.reading = the_families_to_draw(edit, view);
     if (reading.reading.translate_drawn) {
-        reading.translate = the_handle_geometry_of(edit, view, frame, site, session::GizmoHandleMode::Translate);
+        reading.translate = the_handle_geometry_of(edit, view, frame, site, values::GizmoHandleMode::Translate);
         reading.reading.translate_drawn = reading.translate.ok;
     }
     if (reading.reading.rotate_drawn) {
-        reading.rotate = the_handle_geometry_of(edit, view, frame, site, session::GizmoHandleMode::Rotate);
+        reading.rotate = the_handle_geometry_of(edit, view, frame, site, values::GizmoHandleMode::Rotate);
         reading.reading.rotate_drawn = reading.rotate.ok;
     }
     reading.reading.families_drawn = (reading.reading.translate_drawn ? 1 : 0) + (reading.reading.rotate_drawn ? 1 : 0);

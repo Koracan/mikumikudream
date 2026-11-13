@@ -251,16 +251,16 @@ void push_bone_line(std::vector<float> &vertices) {
         push_corner(vertices, corner, 3.0f);
 }
 
-const float *stroke_colour_of(const session::BoneOverlayBoneFacts &bone, bool selected) {
+const float *stroke_colour_of(const mmdm::values::BoneOverlayBoneFacts &bone, bool selected) {
     if (bone.ik_link && !bone.ik_bone)
-        return session::kIkColour;
-    return selected ? session::kSelectedColour : session::kPlainColour;
+        return mmdm::values::kIkColour;
+    return selected ? mmdm::values::kSelectedColour : mmdm::values::kPlainColour;
 }
 
-const float *line_colour_of(const session::BoneOverlayBoneFacts &bone, bool selected) {
+const float *line_colour_of(const mmdm::values::BoneOverlayBoneFacts &bone, bool selected) {
     if (selected)
-        return session::kSelectedLineColour;
-    return (bone.ik_link && !bone.ik_bone) ? session::kIkColour : session::kPlainColour;
+        return mmdm::values::kSelectedLineColour;
+    return (bone.ik_link && !bone.ik_bone) ? mmdm::values::kIkColour : mmdm::values::kPlainColour;
 }
 
 std::size_t push_record(std::vector<float> &records, const ScreenPoint &origin, const ScreenPoint &end,
@@ -485,13 +485,14 @@ bool BoneOverlayLayer::ensure_the_frustum_buffer(std::size_t floats) {
 bool BoneOverlayLayer::build_the_template(float scale) {
     template_vertices_.clear();
     template_scale_ = scale;
-    const float outer = session::kOuterRadiusLogicalPixels * scale;
-    const float stroke_inner = (session::kOuterRadiusLogicalPixels - session::kStrokeLogicalPixels) * scale;
-    const float gap_inner =
-        (session::kOuterRadiusLogicalPixels - session::kStrokeLogicalPixels - session::kGapLogicalPixels) * scale;
-    const float solid_half = session::kSolidDiameterLogicalPixels * 0.5f * scale;
-    const float cross_half = session::kCrossStrokeLogicalPixels * 0.5f * scale;
-    const float cross_reach = session::kCrossReachLogicalPixels * scale;
+    const float outer = mmdm::values::kOuterRadiusLogicalPixels * scale;
+    const float stroke_inner = (mmdm::values::kOuterRadiusLogicalPixels - mmdm::values::kStrokeLogicalPixels) * scale;
+    const float gap_inner = (mmdm::values::kOuterRadiusLogicalPixels - mmdm::values::kStrokeLogicalPixels -
+                             mmdm::values::kGapLogicalPixels) *
+                            scale;
+    const float solid_half = mmdm::values::kSolidDiameterLogicalPixels * 0.5f * scale;
+    const float cross_half = mmdm::values::kCrossStrokeLogicalPixels * 0.5f * scale;
+    const float cross_reach = mmdm::values::kCrossReachLogicalPixels * scale;
     for (int piece = 0; piece < kPieceCount; piece++) {
         PieceRange &range = pieces_[piece];
         range.first = static_cast<std::int32_t>(template_vertices_.size() / kCornerFloats);
@@ -531,7 +532,7 @@ bool BoneOverlayLayer::build_the_template(float scale) {
             break;
         case kCameraGaze:
             //   注视点那个圆点：半径就是标记的外半径（同一处声明），于是画多大与点多大是同一个数。
-            push_disc(template_vertices_, session::kOuterRadiusLogicalPixels * scale, 2.0f);
+            push_disc(template_vertices_, mmdm::values::kOuterRadiusLogicalPixels * scale, 2.0f);
             break;
         case kPieceCount:
             break;
@@ -541,7 +542,7 @@ bool BoneOverlayLayer::build_the_template(float scale) {
     return !template_vertices_.empty();
 }
 
-std::uint64_t BoneOverlayLayer::the_identity_of(const session::BoneOverlayFacts &facts, const QSize &pixels,
+std::uint64_t BoneOverlayLayer::the_identity_of(const mmdm::values::BoneOverlayFacts &facts, const QSize &pixels,
                                                 float scale, const Mat4 &view_projection) const {
     std::uint64_t hash = 1469598103934665603ull;
     const int width = pixels.width();
@@ -553,7 +554,7 @@ std::uint64_t BoneOverlayLayer::the_identity_of(const session::BoneOverlayFacts 
     hash_bytes(&hash, facts.refusal.data(), facts.refusal.size());
     hash_one(&hash, facts.main);
     hash_one(&hash, facts.bones.size());
-    for (const session::BoneOverlayBoneFacts &bone : facts.bones) {
+    for (const mmdm::values::BoneOverlayBoneFacts &bone : facts.bones) {
         hash_one(&hash, bone.bone);
         hash_point(&hash, bone.head);
         hash_point(&hash, bone.child_head);
@@ -569,7 +570,7 @@ std::uint64_t BoneOverlayLayer::the_identity_of(const session::BoneOverlayFacts 
         hash_one(&hash, chosen);
     hash_bytes(&hash, facts.selected_controller.data(), facts.selected_controller.size());
     hash_one(&hash, facts.controllers.size());
-    for (const session::BoneOverlayControllerFacts &controller : facts.controllers) {
+    for (const mmdm::values::BoneOverlayControllerFacts &controller : facts.controllers) {
         hash_bytes(&hash, controller.name.data(), controller.name.size());
         hash_point(&hash, controller.position);
     }
@@ -585,7 +586,7 @@ std::uint64_t BoneOverlayLayer::the_identity_of(const session::BoneOverlayFacts 
     return hash;
 }
 
-void BoneOverlayLayer::build_the_stream(const session::BoneOverlayFacts &facts, const QSize &pixels, float scale,
+void BoneOverlayLayer::build_the_stream(const mmdm::values::BoneOverlayFacts &facts, const QSize &pixels, float scale,
                                         const Mat4 &view_projection, Stream *stream) const {
     stream->vertices.clear();
     stream->records.clear();
@@ -601,9 +602,9 @@ void BoneOverlayLayer::build_the_stream(const session::BoneOverlayFacts &facts, 
                 is_selected[at] = 1;
         }
     }
-    const float line_half = session::kBoneLineWidthLogicalPixels * 0.5f * scale;
-    const float mouth_half = session::kOuterRadiusLogicalPixels * scale;
-    const float tip_length = session::kConeTipLengthLogicalPixels * scale;
+    const float line_half = mmdm::values::kBoneLineWidthLogicalPixels * 0.5f * scale;
+    const float mouth_half = mmdm::values::kOuterRadiusLogicalPixels * scale;
+    const float tip_length = mmdm::values::kConeTipLengthLogicalPixels * scale;
     const auto add_draw = [&](int piece, std::size_t record, const float *colour) {
         OverlayDraw draw;
         draw.count = pieces_[piece].count;
@@ -614,7 +615,7 @@ void BoneOverlayLayer::build_the_stream(const session::BoneOverlayFacts &facts, 
 
     //   先锥（每根骨两条有宽度的线），后标记：没有深度测试，后面画的盖住前面画的。
     for (std::size_t at = 0; at < facts.bones.size(); at++) {
-        const session::BoneOverlayBoneFacts &bone = facts.bones[at];
+        const mmdm::values::BoneOverlayBoneFacts &bone = facts.bones[at];
         ScreenPoint head;
         if (!project_to_screen(view_projection, pixels, bone.head, &head))
             continue;
@@ -655,34 +656,34 @@ void BoneOverlayLayer::build_the_stream(const session::BoneOverlayFacts &facts, 
         }
     }
 
-    //   控制器自成那一档：菱形。形状由 session/bone_overlay.h 的 kControllerMarkerShape 说。
-    for (const session::BoneOverlayControllerFacts &controller : facts.controllers) {
+    //   控制器自成那一档：菱形。形状由 session_next/bone_overlay.h 的 mmdm::values::kControllerMarkerShape 说。
+    for (const mmdm::values::BoneOverlayControllerFacts &controller : facts.controllers) {
         ScreenPoint head;
         if (!project_to_screen(view_projection, pixels, controller.position, &head))
             continue;
         const bool selected = facts.selected_controller == controller.name;
-        const float *stroke = selected ? session::kSelectedColour : session::kPlainColour;
+        const float *stroke = selected ? mmdm::values::kSelectedColour : mmdm::values::kPlainColour;
         const std::size_t record = push_record(stream->records, head, ScreenPoint{0.0f, 0.0f}, ScreenPoint{0.0f, 0.0f},
-                                               stroke, session::kPlainColour, stroke);
+                                               stroke, mmdm::values::kPlainColour, stroke);
         add_draw(kDiamondStroke, record, stroke);
-        add_draw(kDiamondFill, record, session::kPlainColour);
+        add_draw(kDiamondFill, record, mmdm::values::kPlainColour);
         add_draw(kDiamondSolid, record, stroke);
     }
 
     for (std::size_t at = 0; at < facts.bones.size(); at++) {
-        const session::BoneOverlayBoneFacts &bone = facts.bones[at];
+        const mmdm::values::BoneOverlayBoneFacts &bone = facts.bones[at];
         ScreenPoint head;
         if (!project_to_screen(view_projection, pixels, bone.head, &head))
             continue;
         const bool selected = is_selected[at] != 0;
         const float *stroke = stroke_colour_of(bone, selected);
-        const float *solid = selected ? session::kSelectedColour : session::kPlainColour;
+        const float *solid = selected ? mmdm::values::kSelectedColour : mmdm::values::kPlainColour;
         const std::size_t record = push_record(stream->records, head, ScreenPoint{0.0f, 0.0f}, ScreenPoint{0.0f, 0.0f},
-                                               stroke, session::kIkColour, solid);
-        const bool square = session::marker_shape_of(bone.movable) == session::BoneMarkerShape::Square;
+                                               stroke, mmdm::values::kIkColour, solid);
+        const bool square = mmdm::values::marker_shape_of(bone.movable) == mmdm::values::BoneMarkerShape::Square;
         add_draw(square ? kSquareStroke : kCircleStroke, record, stroke);
         if (bone.ik_bone)
-            add_draw(square ? kSquareFill : kCircleFill, record, session::kIkColour);
+            add_draw(square ? kSquareFill : kCircleFill, record, mmdm::values::kIkColour);
         if (bone.fixed_axis)
             add_draw(kCross, record, solid);
         else
@@ -698,7 +699,7 @@ void BoneOverlayLayer::build_the_stream(const session::BoneOverlayFacts &facts, 
         ScreenPoint at;
         if (project_to_screen(view_projection, pixels, facts.gaze.look_at, &at)) {
             const float *gaze_colour =
-                facts.gaze.selected ? session::kCameraSelectedColour : session::kCameraPlainColour;
+                facts.gaze.selected ? mmdm::values::kCameraSelectedColour : mmdm::values::kCameraPlainColour;
             const std::size_t record = push_record(stream->records, at, ScreenPoint{0.0f, 0.0f},
                                                    ScreenPoint{0.0f, 0.0f}, gaze_colour, nullptr, gaze_colour);
             add_draw(kCameraGaze, record, gaze_colour);
@@ -706,7 +707,7 @@ void BoneOverlayLayer::build_the_stream(const session::BoneOverlayFacts &facts, 
     }
 }
 
-void BoneOverlayLayer::record_the_beat(QRhiResourceUpdateBatch *batch, const session::BoneOverlayFacts &facts,
+void BoneOverlayLayer::record_the_beat(QRhiResourceUpdateBatch *batch, const mmdm::values::BoneOverlayFacts &facts,
                                        const QSize &pixels, float scale, const Mat4 &view_projection,
                                        const float *pixel_matrix) {
     if (pipeline_ == nullptr || frustum_pipeline_ == nullptr || graphics_ == nullptr || batch == nullptr ||

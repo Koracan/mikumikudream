@@ -53,7 +53,7 @@ class StructureView {
 
     explicit StructureView(QTreeWidget *tree);
 
-    void set_row_clicked(std::function<void(const std::string &, session::SelectMode)> callback);
+    void set_row_clicked(std::function<void(const std::string &, values::SelectMode)> callback);
     void set_the_row_menu(std::function<std::vector<RowMenuItem>(const std::string &)> items,
                           std::function<std::string(const std::string &name, const std::string &identity)> run);
 
@@ -89,7 +89,7 @@ class StructureView {
     Columns columns_;
     std::string current_;
     int rows_ = 0;
-    std::function<void(const std::string &, session::SelectMode)> row_clicked_;
+    std::function<void(const std::string &, values::SelectMode)> row_clicked_;
     std::function<std::vector<RowMenuItem>(const std::string &)> items_of_;
     std::function<std::string(const std::string &, const std::string &)> run_item_;
 };

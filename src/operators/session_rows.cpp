@@ -526,10 +526,10 @@ std::string refusal_select_row(const ReadingContext &ticket, const Params &param
         return std::string("select_row: refusing: --row '") + text + "' is not a row identity (" +
                session::row_identity_syntax_text() + "); nothing was done";
     }
-    SelectMode mode = SelectMode::Replace;
+    values::SelectMode mode = values::SelectMode::Replace;
     const std::string mode_text = mmdm::param_text(params, "mode");
-    if (!mode_text.empty() && !parse_select_mode(mode_text, &mode)) {
-        return std::string("select_row: refusing: --mode must be one of ") + select_mode_list() + " (got '" +
+    if (!mode_text.empty() && !values::parse_select_mode(mode_text, &mode)) {
+        return std::string("select_row: refusing: --mode must be one of ") + values::select_mode_list() + " (got '" +
                mode_text + "'); nothing was done";
     }
     return {};
@@ -865,7 +865,7 @@ struct SessionRows {
         (void)mmdm::param_integer(params, "select_bone", "index", &index);
         return the_answer(
             session, "select_bone",
-            session.select_bone(index, SelectMode::Replace, std::string(), the_model_this_call_names(params)),
+            session.select_bone(index, values::SelectMode::Replace, std::string(), the_model_this_call_names(params)),
             read.surface);
     }
 
@@ -1158,10 +1158,10 @@ struct SessionRows {
         const std::string early = refusal_select_row(read, params, read.surface);
         if (!early.empty())
             return the_refusal(early);
-        SelectMode mode = SelectMode::Replace;
+        values::SelectMode mode = values::SelectMode::Replace;
         const std::string mode_text = mmdm::param_text(params, "mode");
         if (!mode_text.empty())
-            (void)parse_select_mode(mode_text, &mode);
+            (void)values::parse_select_mode(mode_text, &mode);
         return the_answer(session, "select_row", session.select_row(mmdm::param_text(params, "row"), mode),
                           read.surface);
     }

@@ -12,7 +12,7 @@
 #include <vector>
 
 namespace mmdm {
-namespace session {
+namespace values {
 struct BoneOverlayFacts;
 }
 namespace cpu_render {
@@ -84,7 +84,7 @@ struct RenderRequest {
     DisplayOptions display;
     //   这一帧的骨骼叠加层事实（骨标记、控制器、相机图形）：装配交出来的那一份，gpu 按它画，cpu 一个字段都不读。
     //   空 = 这一帧没有那一层。它是借来的，调用期间有效。
-    const session::BoneOverlayFacts *bone_overlay = nullptr;
+    const mmdm::values::BoneOverlayFacts *bone_overlay = nullptr;
 };
 
 //   这一版为这些图建过几次东西：整台宿主的一生，不是这一张的。建不起设备的渲染器把它们留在 0 上

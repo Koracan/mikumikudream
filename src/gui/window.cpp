@@ -258,7 +258,7 @@ void MainWindow::build_the_docks() {
     dock_structure_->setObjectName(QString::fromUtf8("mmdm_dock_structure"));
     QTreeWidget *tree = new QTreeWidget(dock_structure_);
     structure_ = std::make_unique<StructureView>(tree);
-    structure_->set_row_clicked([this](const std::string &identity, session::SelectMode mode) {
+    structure_->set_row_clicked([this](const std::string &identity, values::SelectMode mode) {
         operators::Params params;
         params["row"] = identity;
         params["mode"] = select_mode_name(mode);

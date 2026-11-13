@@ -30,7 +30,7 @@ using namespace mmdm::session::gizmo_session_detail;
 //  以及这一帧求值之后那一半（控制器那几条约束解到哪）。骨的拖拽与落笔在 gizmo_session_ops.cpp。
 
 bool GizmoSession::hold_the_controller_candidate() {
-    const bool rotates = gizmo_handle_is_rotate(the_gesture().drag_spec.handle);
+    const bool rotates = values::gizmo_handle_is_rotate(the_gesture().drag_spec.handle);
     GestureOverride candidate =
         GestureOverride{}.placed_on(static_cast<FrameIndex>(the_frame_of()), selection().model_identity);
     GestureOverrideController entry;
@@ -44,10 +44,10 @@ bool GizmoSession::hold_the_controller_candidate() {
     return true;
 }
 
-bool GizmoSession::the_controller_drag_moved(const GizmoDragOutcome &outcome, GizmoOpResult &result) {
+bool GizmoSession::the_controller_drag_moved(const values::GizmoDragOutcome &outcome, GizmoOpResult &result) {
     //   一次抓取动的是控制器：世界增量换成它自己那份值（父骨空间的偏移），链上的骨由求解器算出来。
-    const GizmoKeySpace key_space =
-        gizmo_key_space(the_gesture().drag_controller.key_space, outcome, the_gesture().drag_controller.parent_world);
+    const values::GizmoKeySpace key_space = values::gizmo_key_space(the_gesture().drag_controller.key_space, outcome,
+                                                                    the_gesture().drag_controller.parent_world);
     the_gesture_moves([&](GizmoGesture &gesture) {
         gesture.controller_value = key_space.transform;
         gesture.transform = key_space.transform;
@@ -56,12 +56,12 @@ bool GizmoSession::the_controller_drag_moved(const GizmoDragOutcome &outcome, Gi
     result.moved_bones = 0;
     result.group.clear();
     result.transform = the_gesture().transform;
-    result.transform_sha256 = gizmo_transform_sha256(the_gesture().transform);
+    result.transform_sha256 = values::gizmo_transform_sha256(the_gesture().transform);
     result.axis_name = outcome.axis_name;
     result.amount = outcome.amount;
     result.snapped = outcome.snapped;
     result.axis_vector = outcome.axis;
-    result.constraint = gizmo_constraint_name(outcome.used_constraint);
+    result.constraint = values::gizmo_constraint_name(outcome.used_constraint);
     the_gesture_moves([&](GizmoGesture &gesture) {
         gesture.move_amount = outcome.amount;
         gesture.move_snapped = outcome.snapped;
@@ -124,7 +124,7 @@ bool GizmoSession::begin_controller_drag(const GizmoDragSpec &spec, const Ray &r
         gesture.drags_a_controller = true;
         gesture.drag_controller = GizmoDragController{};
         gesture.drag_controller.name = name;
-        gesture.drag_controller.key_space = GizmoTransform{
+        gesture.drag_controller.key_space = values::GizmoTransform{
             reading.value, Quat{reading.rotation.x, reading.rotation.y, reading.rotation.z, reading.rotation.w}};
         gesture.drag_controller.pivot = pivot;
     });
@@ -157,7 +157,7 @@ bool GizmoSession::begin_controller_drag(const GizmoDragSpec &spec, const Ray &r
     result->bone_name = name;
 
     the_gesture_moves([&](GizmoGesture &gesture) {
-        gesture.drag_request = GizmoDragRequest{};
+        gesture.drag_request = values::GizmoDragRequest{};
         gesture.drag_request.handle = spec.handle;
         gesture.drag_request.space = spec.space;
         gesture.drag_request.constraint = spec.constraint;
@@ -167,7 +167,7 @@ bool GizmoSession::begin_controller_drag(const GizmoDragSpec &spec, const Ray &r
         gesture.drag_request.start_ray = ray;
         gesture.drag_request.view_forward = camera_forward(camera_view().camera, viewport_aspect());
     });
-    if (spec.space == GizmoSpace::Local)
+    if (spec.space == values::GizmoSpace::Local)
         the_gesture_moves(
             [&](GizmoGesture &gesture) { gesture.drag_request.basis = gesture.drag_controller.parent_world; });
     capture_upload_before(*result);
@@ -178,9 +178,9 @@ bool GizmoSession::begin_controller_drag(const GizmoDragSpec &spec, const Ray &r
     result->start_transform = the_gesture().drag_start;
     result->snap = the_gesture().drag_request.snap;
     result->transform = the_gesture().transform;
-    result->transform_sha256 = gizmo_transform_sha256(the_gesture().transform);
+    result->transform_sha256 = values::gizmo_transform_sha256(the_gesture().transform);
     result->moved_bones = 0;
-    result->axis_name = gizmo_handle_name(the_gesture().drag_request.handle);
+    result->axis_name = values::gizmo_handle_name(the_gesture().drag_request.handle);
     return true;
 }
 
@@ -215,7 +215,7 @@ void GizmoSession::fill_ik_fields(GizmoOpResult &result) const {
     if (model.asset == nullptr || evaluated == nullptr)
         return;
     //   这一帧画出来的控制器标记（与视口画的那一份、与拾取读的那一份是同一个函数）。
-    const BoneOverlayFacts facts = bone_overlay_facts_of(
+    const values::BoneOverlayFacts facts = bone_overlay_facts_of(
         model_index(), *model.asset, model.value->motion(), *evaluated, static_cast<FrameIndex>(frame),
         timeline().gesture_override(), selection().bones, selection().controller, selection().main_bone());
     result.controller_markers = facts.controllers.size();

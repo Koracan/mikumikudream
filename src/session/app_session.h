@@ -270,7 +270,7 @@ struct AppCameraGizmo {
 //  （编辑器相机那四个数、装配 / 拾取 / 场景三个相机摘要与它们是否同源），以及它手上那一份编辑数据。
 //  这一层画什么、点得中什么、读得到什么都从这一处取，读者不另拼一份。
 struct AppGizmoReading {
-    GizmoHandleDrawing handles;
+    values::GizmoHandleDrawing handles;
     AppViewCamera view;
     AppCameraGizmo camera;
     std::string edit_digest;
@@ -577,8 +577,8 @@ class AppSession {
                           const std::string &model_pin = std::string());
     AppOutcome set_frame(int frame, const std::string &action = std::string());
     //   没点名就落在当前模型那一格上；点了一个名字就落在它上面（认不出与越界按名拒绝，不读成 0）。
-    AppOutcome select_bone(int index, SelectMode mode = SelectMode::Replace, const std::string &action = std::string(),
-                           const ModelAddress &model = ModelAddress());
+    AppOutcome select_bone(int index, values::SelectMode mode = values::SelectMode::Replace,
+                           const std::string &action = std::string(), const ModelAddress &model = ModelAddress());
     AppOutcome pick(float px, float py, ViewportSite site, const std::string &action = std::string());
     //   点模型行：站到那一份上（选择清空、当前模型换成它），不动编辑数据。
     AppOutcome select_model(std::size_t model, const std::string &action = std::string());
@@ -671,7 +671,7 @@ class AppSession {
     //   认不出、越界时按名拒绝：答案与 last_error 在这里写好，答 false。
     bool the_model_this_call_names(const ModelAddress &address, const char *command, AppOutcome *outcome,
                                    std::size_t *index);
-    AppOutcome select_index(int index, SelectMode mode, const char *command, const std::string &action,
+    AppOutcome select_index(int index, values::SelectMode mode, const char *command, const std::string &action,
                             const std::string &extra, const ModelAddress &model = ModelAddress());
     std::string about_text();
     std::string physics_state_text();
@@ -726,7 +726,7 @@ class AppSession {
     mutable std::shared_ptr<AppExportMailbox> export_last_;
     mutable std::vector<std::shared_ptr<AppExportJob>> export_jobs_;
     mutable bool export_hold_taken_ = false;
-    AppOutcome select_row(const std::string &row, SelectMode mode = SelectMode::Replace,
+    AppOutcome select_row(const std::string &row, values::SelectMode mode = values::SelectMode::Replace,
                           const std::string &action = std::string());
     AppOutcome step_frame(int frames, const std::string &action = std::string());
 

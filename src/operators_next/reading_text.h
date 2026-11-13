@@ -2,7 +2,7 @@
 
 #include "core/merkle.h"
 #include "session_next/app_state.h"
-#include "session/gizmo.h"
+#include "session_next/gizmo.h"
 #include "session_next/row_model.h"
 #include "operators_next/scene_camera.h"
 
@@ -137,9 +137,9 @@ struct HandleWire {
 
 //   The handles over the selection: which families are drawn and the screen geometry of each of them.
 struct HandlesReading {
-    session::GizmoHandleFamilyReading reading;
-    session::GizmoHandleGeometry translate;
-    session::GizmoHandleGeometry rotate;
+    values::GizmoHandleFamilyReading reading;
+    values::GizmoHandleGeometry translate;
+    values::GizmoHandleGeometry rotate;
     ViewCameraReading view;
     CameraGizmoReading camera;
     std::string edit_digest;

@@ -188,8 +188,8 @@ bool GizmoSession::evaluate_at(int frame, std::string *error) {
 void GizmoSession::forget_the_gesture() {
     the_gesture_moves([&](GizmoGesture &gesture) {
         gesture.dragging = false;
-        gesture.transform = GizmoTransform{};
-        gesture.drag_start = GizmoTransform{};
+        gesture.transform = values::GizmoTransform{};
+        gesture.drag_start = values::GizmoTransform{};
         gesture.drag_bones.clear();
         gesture.drag_main = 0;
         gesture.drags_a_controller = false;
@@ -327,12 +327,12 @@ std::string GizmoSession::model_out_of_range_text() const {
            " is out of range: the scene has " + std::to_string(count) + " model instance(s)";
 }
 
-void GizmoSession::select_morph(const std::string &name, SelectMode mode) {
+void GizmoSession::select_morph(const std::string &name, values::SelectMode mode) {
     timeline().take_the_view(
         write_the_selection(timeline().view(), the_selection_after_a_morph_click(selection(), name, mode)));
 }
 
-void GizmoSession::select_camera(SelectMode mode) {
+void GizmoSession::select_camera(values::SelectMode mode) {
     timeline().take_the_view(
         write_the_selection(timeline().view(), the_selection_after_a_camera_click(selection(), mode)));
 }
@@ -424,8 +424,8 @@ void GizmoSession::capture_upload_before(GizmoOpResult &result) {
 
 //  这一族画不画：选择里至少一根骨能做到它才画。控制器不是骨（它自己不带这两个位，两个手势对它都成立），
 //  所以选中控制器时两族都画——与上一批一样点得中。读的是与手势判定同一处的那两个位。
-GizmoHandleFamilyReading GizmoSession::the_families_to_draw() const {
-    GizmoHandleFamilyReading reading;
+values::GizmoHandleFamilyReading GizmoSession::the_families_to_draw() const {
+    values::GizmoHandleFamilyReading reading;
     const GizmoModel model = the_model();
     if (model.asset != nullptr) {
         const DeformSkeleton &skeleton = model.asset->skeleton;
@@ -445,17 +445,17 @@ GizmoHandleFamilyReading GizmoSession::the_families_to_draw() const {
     return reading;
 }
 
-GizmoHandleDrawing GizmoSession::drawn_handles(ViewportSite site) {
+values::GizmoHandleDrawing GizmoSession::drawn_handles(ViewportSite site) {
     the_gesture_moves([&](GizmoGesture &gesture) { gesture.site = site; });
-    GizmoHandleDrawing out;
+    values::GizmoHandleDrawing out;
     out.reading = the_families_to_draw();
     std::string why;
     if (out.reading.translate_drawn) {
-        out.translate = handle_geometry(GizmoHandleMode::Translate, &why);
+        out.translate = handle_geometry(values::GizmoHandleMode::Translate, &why);
         out.reading.translate_drawn = out.translate.ok;
     }
     if (out.reading.rotate_drawn) {
-        out.rotate = handle_geometry(GizmoHandleMode::Rotate, &why);
+        out.rotate = handle_geometry(values::GizmoHandleMode::Rotate, &why);
         out.reading.rotate_drawn = out.rotate.ok;
     }
     out.reading.families_drawn = (out.reading.translate_drawn ? 1 : 0) + (out.reading.rotate_drawn ? 1 : 0);
@@ -467,9 +467,9 @@ GizmoOpResult GizmoSession::prepare_result(const char *kind, int index) const {
     result.index = index;
     result.kind = kind;
     result.frame = the_frame_of();
-    result.handle = gizmo_handle_name(the_gesture().drag_spec.handle);
-    result.space = gizmo_space_name(the_gesture().drag_spec.space);
-    result.constraint = gizmo_constraint_name(the_gesture().drag_spec.constraint);
+    result.handle = values::gizmo_handle_name(the_gesture().drag_spec.handle);
+    result.space = values::gizmo_space_name(the_gesture().drag_spec.space);
+    result.constraint = values::gizmo_constraint_name(the_gesture().drag_spec.constraint);
     return result;
 }
 

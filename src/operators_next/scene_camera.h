@@ -57,7 +57,7 @@ CameraGizmoFacts camera_gizmo_of(const CameraParameters &camera, float aspect, b
 //   像素可点。
 bool the_camera_gizmo_is_drawn(const EditorCamera &editor, bool view_attached, bool overlay);
 
-//   视锥的那八条线段：眼点到四个角，四个角围成的那一圈。它们是叠加层里过深度的那一半（session/bone_overlay.h）。
+//   视锥的那八条线段：眼点到四个角，四个角围成的那一圈。它们是叠加层里过深度的那一半（session_next/bone_overlay.h）。
 std::vector<cpu_render::LineSegment> camera_frustum_lines(const CameraGizmoFacts &gizmo);
 
 }

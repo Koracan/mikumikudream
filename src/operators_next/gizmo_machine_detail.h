@@ -4,7 +4,7 @@
 #include "core/model_asset.h"
 #include "core/viewport_site.h"
 #include "eval/skeleton_evaluator.h"
-#include "session/gizmo.h"
+#include "session_next/gizmo.h"
 #include "session_next/gizmo_gesture.h"
 #include "operators_next/scene_camera.h"
 #include "session_next/selection.h"
@@ -43,17 +43,17 @@ std::string the_transform_text(const Mat4 &matrix);
 
 //   Which families are drawn: one only when at least one selected bone can carry it. A controller is not a bone and
 //   holds neither permission bit, so a selected controller draws both.
-session::GizmoHandleFamilyReading the_families_to_draw(const EditData &edit, const session::View &view);
+values::GizmoHandleFamilyReading the_families_to_draw(const EditData &edit, const session::View &view);
 
 //   The request both the drawn handles and the hit test read: the pivot this frame puts the selection on, the local
 //   axes' basis, and the pixels the call named. One request, so drawing and hitting cannot drift apart.
 bool the_hit_request_of(const EditData &edit, const session::View &view, FrameIndex frame, const ViewportSite &site,
-                        session::GizmoHandleMode mode, session::GizmoHitRequest *out, std::string *error);
+                        values::GizmoHandleMode mode, values::GizmoHitRequest *out, std::string *error);
 
 //   The screen geometry of one family: the request says where the pivot stands this frame and which space the local
 //   axes are read in, and the one geometry function turns that into pixels.
-session::GizmoHandleGeometry the_handle_geometry_of(const EditData &edit, const session::View &view, FrameIndex frame,
-                                                    const ViewportSite &site, session::GizmoHandleMode mode);
+values::GizmoHandleGeometry the_handle_geometry_of(const EditData &edit, const session::View &view, FrameIndex frame,
+                                                   const ViewportSite &site, values::GizmoHandleMode mode);
 
 //   The gesture a pointer or a key gave up on: the drag cells go and the rest of the cell (the frame it stands on, the
 //   pixels it was opened on, the grab it was armed with) stays where it was. One answer for every door that lets a

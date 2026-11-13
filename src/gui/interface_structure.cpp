@@ -26,14 +26,14 @@ using operators::Answer;
 using operators::AnswerWith;
 using operators::Params;
 
-bool the_mode_of(const Params &params, session::SelectMode *out) {
+bool the_mode_of(const Params &params, values::SelectMode *out) {
     const std::string name = operators::param_text(params, "mode");
     if (name.empty()) {
-        *out = session::SelectMode::Replace;
+        *out = values::SelectMode::Replace;
         return true;
     }
-    for (const session::SelectMode mode :
-         {session::SelectMode::Replace, session::SelectMode::Add, session::SelectMode::Remove}) {
+    for (const values::SelectMode mode :
+         {values::SelectMode::Replace, values::SelectMode::Add, values::SelectMode::Remove}) {
         if (name == select_mode_name(mode)) {
             *out = mode;
             return true;
@@ -44,8 +44,8 @@ bool the_mode_of(const Params &params, session::SelectMode *out) {
 
 std::string the_mode_names() {
     std::string names;
-    for (const session::SelectMode mode :
-         {session::SelectMode::Replace, session::SelectMode::Add, session::SelectMode::Remove})
+    for (const values::SelectMode mode :
+         {values::SelectMode::Replace, values::SelectMode::Add, values::SelectMode::Remove})
         names += (names.empty() ? "" : ", ") + std::string(select_mode_name(mode));
     return names;
 }
@@ -267,7 +267,7 @@ void register_the_structure_calls() {
                        answer.reading.text = answer.refusal;
                        return answer;
                    }
-                   session::SelectMode mode = session::SelectMode::Replace;
+                   values::SelectMode mode = values::SelectMode::Replace;
                    if (!the_mode_of(params, &mode)) {
                        answer.refuse("structure_row: refusing: '" + operators::param_text(params, "mode") +
                                      "' is not a way a click changes the selection (" + the_mode_names() +
