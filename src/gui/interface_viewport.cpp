@@ -379,8 +379,14 @@ void register_the_viewport_calls() {
                     answer.reading.text = answer.refusal;
                     return answer;
                 }
+                //   G and R are the two free drags: the subject follows the pointer in the view plane, and the
+                //   handle is what says which of the two a drag is (a rotate handle is the only thing that turns it
+                //   into a rotation).
                 operators::ModalDrag drag;
                 drag.mode = key == "g" ? session::GizmoHandleMode::Translate : session::GizmoHandleMode::Rotate;
+                drag.spec.space = session::GizmoSpace::World;
+                drag.spec.constraint = session::GizmoConstraint::View;
+                drag.spec.handle = key == "g" ? session::GizmoHandle::TranslateXY : session::GizmoHandle::RotateView;
                 drag.site = site;
                 const operators::GestureStep step = machine.the_gesture_begins_a_modal_drag(drag, edit, view, history);
                 answer.view() = step.view;
