@@ -132,12 +132,12 @@ struct ViewportBeatHalf {
 //   一份实例的姿态身份：模型自己的号（0 = 这一份还没有号）与这一份模型此刻是第几份姿态。
 //   号来自求值器给那一份模型的姿态号，不是从整批那个合并号硬凑的：拿合并号当逐实例身份，
 //   改一份模型会让所有实例一起变，装配就退回整批一个号的样子而看不出来。
+//   它是这台机器自己的号（"这些字节动过没有"的便宜那一半），不是这一批内容的名字：同一批字节在两种
+//   机器走法下会得到两个号，所以它不进批身份。
 struct InstancePoseIdentity {
     int model = 0;
     long long pose = 0;
     bool same_as(const InstancePoseIdentity &other) const { return model == other.model && pose == other.pose; }
-    //   批身份文本里那一格："模型号=姿态号"（"#2" 那个 # 不进来，几份实例用逗号连起来）。
-    std::string text() const;
 };
 
 //   这一拍一条实例的顶点流落在哪儿：写了一遍，还是上一批那一份还在设备上。why 说的是凭什么这么判
@@ -165,19 +165,19 @@ struct ViewportInstanceData {
     std::vector<std::string> textures;
 };
 
+//   这一批的名字：哪一帧、哪一份编辑数据、哪一份视图，加上交给设备的顶点与索引有多少。它答的是"现在窗口
+//   里这一批就是刚装出来的那一批吗"，不是"这些字节是什么" —— 后者是这一批自己的摘要（bone_matrix_sha256、
+//   每份实例的 beat.version、camera_matrix_sha256），读数里各自有格。所以这里没有一个计数器：机器走过几帧、
+//   先走过哪些帧，都不是这一批的事实，同一份值在两种走法下必须给出同一个名字。
 struct ViewportBatchIdentity {
     int frame = 0;
     int start_frame = 0;
     std::string preview;
-    long long sequence = 0;
     //   \u8fd9\u4e00\u6279\u5b57\u8282\u662f\u54ea\u4e00\u4efd\u7f16\u8f91\u6570\u636e\u7684\uff1a\u90a3\u4efd\u503c\u7684\u8eab\u4efd\u3002
     std::string edit_version;
     std::size_t instances = 0;
     std::size_t vertices = 0;
     std::size_t indices = 0;
-    //   逐实例那份身份，按场景次序（"1=1,2=2" = 模型号=姿态号）。它排在尾部：挂在 instances: 后面会造出
-    //   instances_poses: 这样的名字，写在前面的那一格就成了它的前缀。
-    std::string instance_poses;
     std::string text() const;
 };
 

@@ -198,19 +198,17 @@ void fill_the_bone_overlay(ViewportScene *scene, std::size_t model_index, const 
                          ", overlay model " + std::to_string(model_index));
 }
 
-ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string &preview, long long sequence,
+ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string &preview,
                                   const std::string &edit_version) {
     ViewportBatchIdentity identity;
     identity.frame = scene.frame;
     identity.start_frame = scene.start_frame;
     identity.preview = preview;
-    identity.sequence = sequence;
     identity.edit_version = edit_version;
     for (const ViewportInstanceData &data : scene.instances) {
         identity.instances++;
         identity.vertices += data.vertex_count;
         identity.indices += data.still.indices.size();
-        identity.instance_poses += (identity.instance_poses.empty() ? "" : ",") + data.pose.text();
     }
     return identity;
 }
@@ -297,8 +295,6 @@ std::string the_bone_stream_version_of_one(const ModelAsset &asset, const ModelE
 }
 
 }
-
-std::string InstancePoseIdentity::text() const { return std::to_string(model) + "=" + std::to_string(pose); }
 
 std::size_t viewport_instance_bytes(const ViewportInstanceData &instance) {
     std::size_t total = instance.name.size() + instance.beat.version.size() + instance.model_path.size();
@@ -456,11 +452,13 @@ std::size_t ViewportAssembly::vertex_buffer_writes_on_a_held_buffer() const {
     return total;
 }
 
+//   The name answers "is the window holding this very batch", so it carries the frame, the view, the edit data and the
+//   counts it hands over - and no digest: which bytes these are is the batch's own cells (its pose digest, each
+//   instance's version, the camera digest), read by whoever compares those.
 std::string ViewportBatchIdentity::text() const {
     return "frame:" + std::to_string(frame) + "/start:" + std::to_string(start_frame) + "/preview:" + preview +
-           "/pose:" + std::to_string(sequence) + "/edit:" + edit_version + "/instances:" + std::to_string(instances) +
-           "/vertices:" + std::to_string(vertices) + "/indices:" + std::to_string(indices) +
-           "/poses:" + (instance_poses.empty() ? std::string("-") : instance_poses);
+           "/edit:" + edit_version + "/instances:" + std::to_string(instances) +
+           "/vertices:" + std::to_string(vertices) + "/indices:" + std::to_string(indices);
 }
 
 std::string viewport_instance_vertex_sha256(const ViewportInstanceData &data) {
@@ -532,19 +530,6 @@ bool the_same_bone_overlay(const BoneOverlayFacts &a, const BoneOverlayFacts &b)
             return false;
     }
     return true;
-}
-
-namespace {
-
-//   How many poses the machine that answered this frame has produced, one serial per model: the evaluator counts its
-//   poses that way, so the batch's identity names the same number the machine answers for itself.
-long long the_pose_sequence_of(const std::vector<ModelEvaluation> &poses) {
-    long long sequence = 0;
-    for (const ModelEvaluation &row : poses)
-        sequence += row.pose_serial;
-    return sequence;
-}
-
 }
 
 ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const EditData &edit, const View &view) {
@@ -705,7 +690,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
             " (viewport_default_camera). This is not a default camera that was read, it is no camera that was read"
             "- the camera_source field and this line both say so.");
     }
-    scene.identity = identity_of(scene, view.preview(), the_pose_sequence_of(poses), edit.identity().hex()).text();
+    scene.identity = identity_of(scene, view.preview(), edit.identity().hex()).text();
     scene.log.push_back("[INFO] viewport(session): the CURRENT evaluation of session frame " + std::to_string(frame) +
                         " of the session (" + std::to_string(instance_count) +
                         " model instance(s)); the strips and the identity come from the same assembly implementation"

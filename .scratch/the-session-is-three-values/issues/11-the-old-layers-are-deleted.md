@@ -27,3 +27,5 @@
 - [ ] `AppState` 搬进新层时一起删掉那四格（会话代号、存盘点、工程路径、渲染设备）——影子阶段它们填中性值、文本里不提。
 - [ ] 派生存储类型在算子层而不在会话层（与 spec 的分量那一句有出入，收尾报告里标出）。
 - [ ] 旧层那张临时边 `mmdm_session → mmdm_session_next` 随旧层一起消失：10a 把三份值搬进新会话层之后，旧层的 `app_session*`/`timeline*`/`gizmo_session*` 反过来链新层借它们；这一条边与旧层同生同死，删完旧层之后构建图里只剩算子层 → 会话层 → 内核。
+- [ ] **两层库之间那条临时环随旧层一起消失**（10b1 借出来的）：`mmdm_session → mmdm_operators_next`（旧层借装配，造窗口那一批）与 `mmdm_operators_next → mmdm_session`（新层借旧层那几处算法与型）互相点名，CMake 按强连通分量在链接行上重复两边，才链得起来。删完旧层之后：构建图里没有这一对，链接行上 `mmdm_operators_next` 与旧会话库不再互相出现。读数：`cmake --graphviz` 的那张图里没有长度 2 的环，或者 `ninja -t commands` 的链接行里新算子库只出现一次。
+- [ ] 旧层借装配的那五处随旧层一起消失：`src/session/app_session_view.cpp`（唯一装配点，调新层那一个函数）、`src/session/app_session.cpp`（新开工程复位）、`src/session/app_session_edit.cpp`（删模型复位）、`src/session/app_session_readings.cpp`（换档位复位）、`src/operators/session_rows.cpp`（appearance 读数读那一片池）；这五处碰的是新层存储里的同一格。
