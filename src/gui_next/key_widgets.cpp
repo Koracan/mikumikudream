@@ -47,11 +47,11 @@ std::string a_failure(const std::string &name, const std::string &what, const st
 
 const std::vector<KeyWidget> &the_key_widgets() {
     static const std::vector<KeyWidget> keys = {
-        {"mmdm_menubar", KeyKind::Node, "menu bar"},
-        {"mmdm_menu_file", KeyKind::Node, "File menu"},
-        {"mmdm_menu_edit", KeyKind::Node, "Edit menu"},
-        {"mmdm_menu_view", KeyKind::Node, "View menu"},
-        {"mmdm_menu_help", KeyKind::Node, "Help menu (the ticket requires a help menu)"},
+        {"mmdm_menubar", KeyKind::Node, "menu bar", 4},
+        {"mmdm_menu_file", KeyKind::Node, "File menu", 8},
+        {"mmdm_menu_edit", KeyKind::Node, "Edit menu", 5},
+        {"mmdm_menu_view", KeyKind::Node, "View menu", 21},
+        {"mmdm_menu_help", KeyKind::Node, "Help menu (the ticket requires a help menu)", 2},
         {"mmdm_central", KeyKind::Widget, "central area"},
         {"mmdm_viewport", KeyKind::Widget, "viewport placeholder"},
         {"mmdm_time_view", KeyKind::Widget, "time view (frame box / time / play / grid)"},
@@ -91,12 +91,17 @@ KeyCheck check_a_key_widget(const QMainWindow &window, const KeyWidget &key) {
     }
     if (key.kind == KeyKind::Node) {
         if (QMenuBar *bar = qobject_cast<QMenuBar *>(found)) {
-            if (bar->actions().isEmpty()) {
-                check.line = a_failure(name, what, "the menu bar has not a single menu");
+            const int found_menus = static_cast<int>(bar->actions().size());
+            if (found_menus != key.expected_entries) {
+                check.line = a_failure(name, what,
+                                       "the menu bar holds " + std::to_string(found_menus) +
+                                           " menus, and this window"
+                                           " builds " +
+                                           std::to_string(key.expected_entries));
                 return check;
             }
             check.ok = true;
-            check.line = "[OK]   " + name + " [" + what + "]: found=1 menus=" + std::to_string(bar->actions().size());
+            check.line = "[OK]   " + name + " [" + what + "]: found=1 menus=" + std::to_string(found_menus);
             return check;
         }
         QMenu *menu = qobject_cast<QMenu *>(found);
@@ -105,13 +110,18 @@ KeyCheck check_a_key_widget(const QMainWindow &window, const KeyWidget &key) {
                                    "there is an object with the same name, but it is neither a QMenuBar nor a QMenu");
             return check;
         }
-        if (menu->actions().isEmpty()) {
-            check.line =
-                a_failure(name, what, "the menu is empty (0 items) - the objectName is there but there is no content");
+        const int found_entries = static_cast<int>(menu->actions().size());
+        if (found_entries != key.expected_entries) {
+            check.line = a_failure(name, what,
+                                   "the menu holds " + std::to_string(found_entries) +
+                                       " entries, and this window"
+                                       " builds " +
+                                       std::to_string(key.expected_entries) +
+                                       " (the action table plus its separators): a row was dropped or added");
             return check;
         }
         check.ok = true;
-        check.line = "[OK]   " + name + " [" + what + "]: found=1 actions=" + std::to_string(menu->actions().size());
+        check.line = "[OK]   " + name + " [" + what + "]: found=1 entries=" + std::to_string(found_entries);
         return check;
     }
     QWidget *widget = qobject_cast<QWidget *>(found);
@@ -150,8 +160,7 @@ KeyCheck check_a_key_widget(const QMainWindow &window, const KeyWidget &key) {
         return check;
     }
     check.ok = true;
-    check.line = "[OK]   " + name + " [" + what + "]: visible=1 size=" + std::to_string(widget->width()) + "x" +
-                 std::to_string(widget->height());
+    check.line = "[OK]   " + name + " [" + what + "]: visible=1 laid_out=1 size>0";
     return check;
 }
 

@@ -160,6 +160,11 @@ bool a_language_is_named(const std::string &code, Language *out) {
 
 QString tr(const std::string &key) { return the_records().the_line_for(key); }
 
+bool the_catalog_holds(const std::string &key, const std::string &language) {
+    const auto &table = the_records().table;
+    return table.find(std::make_pair(key, lower_ascii(language))) != table.end();
+}
+
 QString tr(const char *key) { return tr(std::string(key != nullptr ? key : "")); }
 
 QString an_action_label(const std::string &name) { return tr("action." + the_name_behind(name, "mmdm_action_")); }

@@ -8,6 +8,7 @@
 #include "session_next/view_write.h"
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QSize>
 #include <QtCore/QString>
 #include <QtCore/QTimer>
 #include <QtGui/QAction>
@@ -39,6 +40,10 @@ namespace gui {
 namespace {
 
 MainWindow *g_the_window = nullptr;
+
+//   The size the window opens at. It is a default and not a promise: Qt widens a window whose labels ask for more
+//   room, so the size the layout lands on belongs to the font and the language, not to this program.
+const QSize kTheDefaultWindowSize(1280, 800);
 
 //   The two numbers the central splitter divides by: the viewport takes the larger part and the timeline the rest,
 //   and both move together when the window grows.
@@ -76,7 +81,7 @@ MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent), host_(session::Session(EditData(), session::View(), session::EditStack())) {
     note_the_window(*this);
     setObjectName(QString::fromUtf8(kTheWindowName));
-    resize(1280, 800);
+    resize(kTheDefaultWindowSize);
 
     //   The console's dock is made first so that the bottom area it will come back into exists before any other dock
     //   claims one; it starts hidden, exactly like the View menu row says.

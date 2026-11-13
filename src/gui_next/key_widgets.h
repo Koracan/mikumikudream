@@ -10,14 +10,17 @@ class QMainWindow;
 namespace mmdm {
 namespace gui {
 
-//   What a key widget is checked for: a menu or the menu bar (it has to have content), a widget (it has to be visible,
-//   have a size, and be laid out by its parent), or a panel that is hidden until the View menu turns it on.
+//   What a key widget is checked for: a menu or the menu bar (it has to hold the entries this window builds), a
+//   widget (it has to be visible, have a size, and be laid out by its parent), or a panel that is hidden until the
+//   View menu turns it on. The checks are about shape, not about the size a font and a language happen to produce.
 enum class KeyKind { Node, Widget, HiddenPanel };
 
 struct KeyWidget {
     const char *name;
     KeyKind kind;
     const char *what;
+    //   The entries a menu or the menu bar holds, separators included; zero means only that it must not be empty.
+    int expected_entries = 0;
 };
 
 //   The widgets this window is checked by. They are found by objectName only: a rename is a failure, and the list is
