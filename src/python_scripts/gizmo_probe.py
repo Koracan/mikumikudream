@@ -11,7 +11,11 @@ def call(name, **params):
     return answer
 
 
-call('select_bone', index=BONE)
+# One model is named the way the readings write it down: the session keeps no "the model added last", so a script that
+# means one model says which one.
+MODEL = mmdm.invoke_operator('state')['data']['model_order'][0]
+
+call('select_bone', index=BONE, model=MODEL)
 here = call('pixel_of', bone=BONE)['data']
 px, py = here['pixel_x'], here['pixel_y']
 call('gizmo_mouse', phase='press', x=px, y=py)
