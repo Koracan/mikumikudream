@@ -2,10 +2,11 @@
 
 #pragma once
 
-#include "core/__TO_REMOVE_operator_call.h"
+#include "core/edit_data.h"
+#include "core/edit_delta.h"
 #include "core/model_asset.h"
+#include "core/operator_call_ticket.h"
 #include "eval/ik_takeover.h"
-#include "operators/operator_call.h"
 
 #include <string>
 #include <utility>
@@ -20,22 +21,21 @@ struct MorphKeyRestore;
 
 //  这一笔造出来的那一份新值与它这一笔的账：造它的这一处只把它交出来，落在哪儿由落地点说。
 struct TheEditsThisCall {
-    TheEdits edits;
+    std::vector<std::pair<EditData, EditDelta>> edits;
 
-    void hand_over(EditData edit, const EditDelta &the_delta) {
-        edits.push_back(TheEditThisCall{std::move(edit), the_delta});
-    }
+    void hand_over(EditData edit, const EditDelta &the_delta) { edits.emplace_back(std::move(edit), the_delta); }
 
     void land(LandTheEdit &landing) {
-        for (TheEditThisCall &one : edits)
-            landing.take_the_edit(std::move(one.value), one.delta);
+        for (std::pair<EditData, EditDelta> &one : edits)
+            landing.take_the_edit(std::move(one.first), one.second);
         edits.clear();
     }
 
-    //  这一串交给答案：造它的那一处把它们搬上去，不多造一份。
-    void take_all_into(TheEdits &target) {
-        for (TheEditThisCall &one : edits)
-            target.push_back(std::move(one));
+    //  这一串交给答案：造它的那一处把它们搬上去，不多造一份。答案的元素型是它的，于是这里只认构造：收的
+    //  那一方用这一份新值与这一笔的账构成它自己的元素。
+    template <class Edit> void take_all_into(std::vector<Edit> &target) {
+        for (std::pair<EditData, EditDelta> &one : edits)
+            target.push_back(Edit{std::move(one.first), one.second});
         edits.clear();
     }
 };

@@ -931,7 +931,7 @@ ControllerEditOutcome set_controller_value(WritingContext &ctx, const std::strin
         out.changed = bone.changed;
         //  那一笔骨键先交上去，后一笔丢轨写在这一笔的值上：这一次调用落两笔，两个 delta。
         bone.the_edit.take_all_into(out.the_edit.edits);
-        const EditData &after_the_write = out.the_edit.edits.empty() ? *ctx.read.edit : out.the_edit.edits.back().value;
+        const EditData &after_the_write = out.the_edit.edits.empty() ? *ctx.read.edit : out.the_edit.edits.back().first;
         //   One bone has one source: a controller track that carried the same name leaves the action in the same
         //   call, and the write that drops it is a door of its own (see drop_the_controller_track_named).
         const MotionValue *after_the_bone = after_the_write.motion_of(ctx.read.active_model);
