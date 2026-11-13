@@ -14,6 +14,7 @@ target_compile_definitions(mmdm_gui_next PRIVATE MMDM_VERSION="${PROJECT_VERSION
 #   mmdm_control —— 那三个库是下一票要删的东西，这一枚可执行文件存在的意义之一就是不经过它们。
 target_link_libraries(mmdm_gui_next PRIVATE
   Qt6::Widgets
+  mmdm_host_next
   mmdm_operators_next
   mmdm_session_next
 )

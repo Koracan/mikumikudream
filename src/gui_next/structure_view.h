@@ -1,0 +1,89 @@
+#pragma once
+
+#include "operators_next/row_model.h"
+#include "session_next/view_write.h"
+
+#include <QtWidgets/QTreeWidget>
+
+#include <functional>
+#include <string>
+#include <vector>
+
+class QMenu;
+
+namespace mmdm {
+namespace gui {
+
+//   One item of a row's right-click menu: what it runs, what it says, and whether this row can run it now.
+struct RowMenuItem {
+    std::string name;
+    std::string label;
+    bool enabled = false;
+    bool checkable = false;
+    bool checked = false;
+};
+
+//   What one right-click answered: which row, whether it is there, whether a menu opened, what the menu holds, which
+//   item was chosen and where that item landed.
+struct RowMenu {
+    std::string identity;
+    bool found = false;
+    bool opened = false;
+    std::vector<RowMenuItem> items;
+    int chosen = -1;
+    std::string landed;
+};
+
+//   The structure view's tree: the row model as a tree, three columns, a click that names the row and the way it changes
+//   the selection, and the right-click menu of one row.
+class StructureView {
+  public:
+    static const char *tree_object_name() { return "mmdm_structure_tree"; }
+
+    static constexpr int kDefaultObjectWidth = 150;
+    static constexpr int kDefaultKindWidth = 100;
+    static constexpr int kDefaultKeysWidth = 120;
+
+    struct Columns {
+        int object = kDefaultObjectWidth;
+        int kind = kDefaultKindWidth;
+        int keys = kDefaultKeysWidth;
+    };
+
+    explicit StructureView(QTreeWidget *tree);
+
+    void set_row_clicked(std::function<void(const std::string &, session::SelectMode)> callback);
+    void set_the_row_menu(std::function<std::vector<RowMenuItem>(const std::string &)> items,
+                          std::function<std::string(const std::string &name, const std::string &identity)> run);
+
+    //   The rows on show, and which of them the view has selected: the tree marks what the session says and nothing
+    //   else, so a click that was refused leaves the marks where they were.
+    void show_rows(const session::RowModel &rows, const std::vector<std::string> &marked, const std::string &the_main);
+    void retranslate();
+
+    Columns columns() const;
+    void set_columns(int object, int kind, int keys);
+    int rows() const;
+    int top_level_rows() const;
+    std::vector<std::string> identities() const;
+    std::string selection_text() const;
+    const std::string &the_current_row() const { return current_; }
+
+    RowMenu open_the_menu(const std::string &identity, int item);
+
+  private:
+    void build_the_menu();
+    QTreeWidgetItem *find_the_item(const std::string &identity) const;
+
+    QTreeWidget *tree_ = nullptr;
+    QMenu *menu_ = nullptr;
+    Columns columns_;
+    std::string current_;
+    int rows_ = 0;
+    std::function<void(const std::string &, session::SelectMode)> row_clicked_;
+    std::function<std::vector<RowMenuItem>(const std::string &)> items_of_;
+    std::function<std::string(const std::string &, const std::string &)> run_item_;
+};
+
+}
+}

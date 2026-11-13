@@ -1,0 +1,504 @@
+#include "gui_next/interface_support.h"
+
+#include "gui_next/language.h"
+#include "gui_next/properties_panel.h"
+#include "gui_next/viewport.h"
+#include "gui_next/window.h"
+
+#include "core/edit_data_write.h"
+#include "core/editor_camera.h"
+#include "core/view_orbit.h"
+#include "operators_next/gizmo_machine.h"
+#include "operators_next/gizmo_machine_detail.h"
+#include "session_next/view_write.h"
+
+#include <QtCore/QString>
+
+#include <algorithm>
+#include <string>
+
+namespace mmdm {
+namespace gui {
+namespace {
+
+using operators::add_operator;
+using operators::Answer;
+using operators::AnswerWith;
+using operators::Params;
+
+double a_number_of(const std::string &text, double fallback) {
+    if (text.empty())
+        return fallback;
+    return std::strtod(text.c_str(), nullptr);
+}
+
+bool a_component_of_the_pose(const std::string &component, int *axis, bool *rotation) {
+    static const std::pair<const char *, int> kTheCells[] = {
+        {"px", 0}, {"py", 1}, {"pz", 2}, {"rx", 0}, {"ry", 1}, {"rz", 2}, {"rw", 3},
+    };
+    for (const auto &one : kTheCells) {
+        if (component != one.first)
+            continue;
+        *axis = one.second;
+        *rotation = one.first[0] == 'r';
+        return true;
+    }
+    return false;
+}
+
+//   The bone key this field would write: the pose the frame already evaluates to, with the one cell the field names
+//   replaced. A key that is already there keeps its curves, so typing a number does not flatten the interpolation.
+std::string the_bone_key_written(const EditData &edit, const session::View &view, const std::string &component,
+                                 double value, EditData *out, operators::WriteAccount *deltas) {
+    const std::size_t model = operators::gizmo_detail::the_model_the_selection_stands_on(edit, view);
+    const ModelAsset *asset = operators::gizmo_detail::the_standing_asset(edit, view);
+    const BoneIndex bone = view.selection().main_bone();
+    if (asset == nullptr || bone < 0 || static_cast<std::size_t>(bone) >= asset->skeleton.bones.size())
+        return "no bone is selected, so there is no pose field to write";
+    const std::string &bone_name = asset->skeleton.bones[static_cast<std::size_t>(bone)].name;
+    const FrameIndex frame = view.cursor();
+    BoneKeyframe key;
+    bool there_already = false;
+    if (const ModelValue *standing = edit.model_at(model); standing != nullptr) {
+        if (const BoneTrackValue *track = the_bone_track_named(standing->motion(), bone_name); track != nullptr) {
+            if (const BoneKeyframe *held = track->keyframes.find(frame); held != nullptr) {
+                key = *held;
+                there_already = true;
+            }
+        }
+    }
+    if (!there_already) {
+        const std::vector<ModelEvaluation> &poses =
+            operators::gizmo_detail::the_pose_before_write_back(edit, view, frame);
+        const ModelEvaluation *mine = nullptr;
+        for (const ModelEvaluation &one : poses) {
+            if (one.model_index == model)
+                mine = &one;
+        }
+        if (mine == nullptr || static_cast<std::size_t>(bone) >= mine->bones.size())
+            return "this frame answers no pose for the selected bone";
+        key.translation = mine->bones[static_cast<std::size_t>(bone)].anim_translate;
+        const Quat &rotation = mine->bones[static_cast<std::size_t>(bone)].anim_rotate;
+        key.rotation = Vec4{rotation.x, rotation.y, rotation.z, rotation.w};
+        key.frame = frame;
+    }
+    int axis = 0;
+    bool rotation = false;
+    if (!a_component_of_the_pose(component, &axis, &rotation))
+        return "'" + component + "' is not one of the seven pose cells";
+    if (rotation) {
+        float *cells[4] = {&key.rotation.x, &key.rotation.y, &key.rotation.z, &key.rotation.w};
+        *cells[axis] = static_cast<float>(value);
+    } else {
+        float *cells[3] = {&key.translation.x, &key.translation.y, &key.translation.z};
+        *cells[axis] = static_cast<float>(value);
+    }
+    BoneKeyWrite write;
+    write.model = model;
+    write.bone = bone_name;
+    write.frame = frame;
+    write.has_key = true;
+    write.key = key;
+    EditDelta delta;
+    std::string problem;
+    EditData next = write_a_bone_key(edit, write, &delta, nullptr, &problem);
+    if (!problem.empty())
+        return problem;
+    *out = std::move(next);
+    deltas->push_back(std::move(delta));
+    return std::string();
+}
+
+}
+
+void register_the_viewport_calls() {
+    add_operator(a_call("viewport_ledger", {},
+                        [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
+                            Answer answer;
+                            MainWindow *window = the_window_or_nothing("viewport_ledger", answer);
+                            if (window == nullptr)
+                                return answer;
+                            answer.reading.shape = operators::AnswerShape::Text;
+                            const Viewport *viewport = window->viewport();
+                            if (viewport == nullptr) {
+                                answer.refuse("viewport_ledger: this window has no viewport widget; nothing was read");
+                                answer.reading.text = answer.refusal;
+                                return answer;
+                            }
+                            const PointerEvent &pointer = viewport->last_pointer();
+                            answer.reading.text = std::string("{\"handovers\":") + an_integer(viewport->handovers()) +
+                                                  ",\"pointer_events\":" + an_integer(viewport->pointer_events()) +
+                                                  ",\"beats\":" + an_integer(window->beats()) +
+                                                  ",\"picture\":" + a_quoted(viewport->last_picture()) +
+                                                  ",\"frame\":" + an_integer(viewport->last_frame()) +
+                                                  ",\"instances\":" + an_integer(viewport->last_instances()) +
+                                                  ",\"last_phase\":" + a_quoted(pointer.phase) +
+                                                  ",\"cursor\":" + an_integer(view.cursor()) + "}";
+                            return answer;
+                        }));
+
+    add_operator(a_call("camera_gizmo", {},
+                        [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
+                            Answer answer = a_reading(std::string());
+                            MainWindow *window = the_window_or_nothing("camera_gizmo", answer);
+                            if (window == nullptr)
+                                return answer;
+                            operators::OperatorResult handles;
+                            window->call("handles", Params(), handles);
+                            answer.reading.shape = operators::AnswerShape::Text;
+                            std::string cells;
+                            for (const char *name : {"camera_gizmo_selected", "camera_gizmo_drawn",
+                                                     "camera_gizmo_frame", "camera_gizmo_ok", "camera_gizmo_problem"}) {
+                                cells += (cells.empty() ? "" : ",") + a_quoted(name) + ":" +
+                                         reading_value_cell(handles.reading.text, name);
+                            }
+                            answer.reading.text = "{" + cells + "}";
+                            return answer;
+                        }));
+
+    add_operator(
+        a_call("pixel_of",
+               {
+                   {"bone", true, "which bone, by the index the session's own bone list gives it", "",
+                    operators::ParamType::Integer},
+               },
+               [](const Params &params, const EditData &, const session::View &view, const session::EditStack &) {
+                   Answer answer = a_reading(std::string());
+                   MainWindow *window = the_window_or_nothing("pixel_of", answer);
+                   if (window == nullptr)
+                       return answer;
+                   answer.reading.shape = operators::AnswerShape::Text;
+                   int bone = 0;
+                   const std::string bad = operators::param_integer(params, "pixel_of", "bone", &bone);
+                   if (!bad.empty()) {
+                       answer.refuse(bad + "; nothing was read");
+                       answer.reading.text = answer.refusal;
+                       return answer;
+                   }
+                   const Viewport *viewport = window->viewport();
+                   if (viewport == nullptr || viewport->last_picture().empty()) {
+                       answer.refuse("pixel_of: refusing: this window's viewport holds no picture (it is a"
+                                     " placeholder that names the frame the session hands over, and this run"
+                                     " has drawn none), so bone " +
+                                     std::to_string(bone) + " stands on no pixel; nothing was read");
+                       answer.reading.text = answer.refusal;
+                       return answer;
+                   }
+                   answer.refuse("pixel_of: refusing: this front end's viewport draws no scene, so a bone's"
+                                 " pixel cannot be read from it; nothing was read");
+                   answer.reading.text = answer.refusal;
+                   (void)view;
+                   return answer;
+               }));
+
+    add_operator(a_call(
+        "view_mouse",
+        {
+            {"phase", true, "which phase of the pointer this is (the values cell lists the four)",
+             "press,move,release,wheel", operators::ParamType::Text},
+            {"button", false, "which button is held down (a wheel event carries none of them)", "left,middle,right",
+             operators::ParamType::Text},
+            {"x", false, "the pixel the pointer is at, horizontal", "", operators::ParamType::Number},
+            {"y", false, "the pixel the pointer is at, vertical", "", operators::ParamType::Number},
+            {"steps", false, "how many wheel notches this event is (the wheel phase only; it may be negative)", "",
+             operators::ParamType::Integer},
+            {"shift", false,
+             "on = the shift key is held down with this event (shift + middle pans, plain middle"
+             " orbits)",
+             "", operators::ParamType::Switch},
+        },
+        [](const Params &params, const EditData &, const session::View &view, const session::EditStack &) {
+            AnswerWith<session::View> answer;
+            answer.view() = view;
+            answer.reading.shape = operators::AnswerShape::Text;
+            const std::string phase = operators::param_text(params, "phase");
+            if (phase != "press" && phase != "move" && phase != "release" && phase != "wheel") {
+                answer.refuse("view_mouse: refusing: '" + phase +
+                              "' is not a phase of the pointer"
+                              " (press, move, release, wheel); nothing"
+                              " was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const std::string button = operators::param_text(params, "button");
+            const bool shift = operators::param_text(params, "shift") == "on";
+            EditorCamera camera = view.editor_camera();
+            EditorCameraStep step;
+            if (phase == "wheel") {
+                int steps = 0;
+                const std::string bad = operators::param_integer(params, "view_mouse", "steps", &steps);
+                if (!bad.empty() || steps == 0) {
+                    answer.refuse(bad.empty() ? "view_mouse: refusing: a wheel event of 0 notches moves"
+                                                " nothing; nothing was done"
+                                              : bad + "; nothing was done");
+                    answer.reading.text = answer.refusal;
+                    return answer;
+                }
+                step = editor_camera_zoom(&camera, steps);
+            } else if (button == "middle") {
+                MainWindow *window = the_window_of_this_run();
+                const Viewport *viewport = window != nullptr ? window->viewport() : nullptr;
+                const PointerEvent *previous = viewport != nullptr ? &viewport->previous_pointer() : nullptr;
+                const double dx =
+                    a_number_of(operators::param_text(params, "x"), 0.0) - (previous != nullptr ? previous->x : 0.0);
+                const double dy =
+                    a_number_of(operators::param_text(params, "y"), 0.0) - (previous != nullptr ? previous->y : 0.0);
+                if (shift)
+                    step = editor_camera_pan(&camera, static_cast<float>(dx), static_cast<float>(dy),
+                                             view.gesture().site.height);
+                else
+                    step = editor_camera_orbit(&camera, static_cast<float>(dx), static_cast<float>(dy));
+            } else {
+                answer.view() = view;
+                answer.reading.text = std::string("{\"phase\":") + a_quoted(phase) + ",\"button\":" + a_quoted(button) +
+                                      ",\"moved\":false,\"note\":\"a left or right button is the"
+                                      " gizmo's; this call navigates the camera only\"}";
+                return answer;
+            }
+            answer.view() = session::write_the_editor_camera(view, camera);
+            answer.reading.text = std::string("{\"phase\":") + a_quoted(phase) +
+                                  ",\"gesture\":" + a_quoted(step.gesture) + ",\"ok\":" + (step.ok ? "true" : "false") +
+                                  ",\"yaw\":" + a_quoted(std::to_string(step.yaw_after)) +
+                                  ",\"pitch\":" + a_quoted(std::to_string(step.pitch_after)) +
+                                  ",\"distance\":" + a_quoted(std::to_string(step.distance_after)) + "}";
+            return answer;
+        }));
+
+    add_operator(a_call(
+        "gizmo_mouse",
+        {
+            {"phase", true, "which phase of the pointer this is (the values cell lists the three)",
+             "press,move,release", operators::ParamType::Text},
+            {"x", true, "the pixel the pointer is at, horizontal", "", operators::ParamType::Number},
+            {"y", true, "the pixel the pointer is at, vertical", "", operators::ParamType::Number},
+            {"ctrl", false,
+             "on = the control key is held down with this event (a press on a bone then adds it to"
+             " the selection instead of replacing the selection with it)",
+             "", operators::ParamType::Switch},
+        },
+        [](const Params &params, const EditData &edit, const session::View &view, const session::EditStack &history) {
+            AnswerWith<EditData, session::View> answer;
+            answer.edit() = edit;
+            answer.view() = view;
+            answer.reading.shape = operators::AnswerShape::Text;
+            const std::string phase = operators::param_text(params, "phase");
+            if (phase != "press" && phase != "move" && phase != "release") {
+                answer.refuse("gizmo_mouse: refusing: '" + phase +
+                              "' is not a phase of a gesture"
+                              " (press, move, release); nothing was"
+                              " done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const ViewportSite site = the_site_in_hand(view);
+            if (!site.known()) {
+                answer.refuse("gizmo_mouse: refusing: the view carries no pixel pair, so a pointer"
+                              " stands nowhere; nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            operators::GestureAt at;
+            at.px = static_cast<float>(a_number_of(operators::param_text(params, "x"), 0.0));
+            at.py = static_cast<float>(a_number_of(operators::param_text(params, "y"), 0.0));
+            at.site = site;
+            at.mode =
+                operators::param_text(params, "ctrl") == "on" ? session::SelectMode::Add : session::SelectMode::Replace;
+            const operators::GizmoMachine &machine = operators::the_gizmo_machine();
+            operators::GestureStep step;
+            if (phase == "press") {
+                operators::GestureBegin begin;
+                begin.at = at;
+                step = machine.the_gesture_begins(begin, edit, view, history);
+            } else if (phase == "move") {
+                step = machine.the_gesture_moves(at, edit, view, history);
+            } else {
+                step = machine.the_gesture_ends(at, edit, view, history);
+            }
+            answer.view() = step.view;
+            answer.reading.text = std::string("{\"phase\":") + a_quoted(phase) +
+                                  ",\"ok\":" + (step.ok ? "true" : "false") + ",\"problem\":" + a_quoted(step.problem) +
+                                  ",\"moved_bones\":" + an_integer(static_cast<long long>(step.moved_bones)) +
+                                  ",\"axis\":" + a_quoted(step.axis_name) +
+                                  ",\"store_hit\":" + (step.store_hit ? "true" : "false") +
+                                  ",\"wrote_the_document\":false}";
+            if (!step.ok && !step.problem.empty())
+                answer.refuse("gizmo_mouse: " + step.problem);
+            answer.reading.text = answer.refusal.empty() ? answer.reading.text : answer.refusal;
+            return answer;
+        }));
+
+    add_operator(a_call(
+        "viewport_key",
+        {
+            {"key", true, "which key to type (the values cell lists the eight)", "g,r,x,y,z,escape,return,space",
+             operators::ParamType::Text},
+        },
+        [](const Params &params, const EditData &edit, const session::View &view, const session::EditStack &history) {
+            AnswerWith<EditData, session::View> answer;
+            answer.edit() = edit;
+            answer.view() = view;
+            answer.reading.shape = operators::AnswerShape::Text;
+            const std::string key = operators::param_text(params, "key");
+            const ViewportSite site = the_site_in_hand(view);
+            const operators::GizmoMachine &machine = operators::the_gizmo_machine();
+            if (key == "g" || key == "r") {
+                if (!site.known()) {
+                    answer.refuse("viewport_key: refusing: the view carries no pixel pair, so a"
+                                  " keyboard drag stands nowhere; nothing was done");
+                    answer.reading.text = answer.refusal;
+                    return answer;
+                }
+                if (view.selection().main_bone() < 0 && view.selection().main_morph().empty() &&
+                    view.selection().controller.empty()) {
+                    answer.refuse("viewport_key: refusing: nothing is selected, so the '" + key +
+                                  "' drag has no subject; nothing was done");
+                    answer.reading.text = answer.refusal;
+                    return answer;
+                }
+                operators::ModalDrag drag;
+                drag.mode = key == "g" ? session::GizmoHandleMode::Translate : session::GizmoHandleMode::Rotate;
+                drag.site = site;
+                const operators::GestureStep step = machine.the_gesture_begins_a_modal_drag(drag, edit, view, history);
+                answer.view() = step.view;
+                answer.reading.text = std::string("{\"key\":") + a_quoted(key) +
+                                      ",\"gesture\":" + a_quoted(key == "g" ? "translate" : "rotate") +
+                                      ",\"ok\":" + (step.ok ? "true" : "false") + "}";
+                return answer;
+            }
+            if (key == "escape") {
+                const operators::GestureStep step = machine.the_gesture_is_cancelled(edit, view, history);
+                answer.view() = step.view;
+                answer.reading.text = std::string("{\"key\":\"escape\",\"cancelled\":true,\"candidate\":"
+                                                  "false}");
+                return answer;
+            }
+            if (key == "space") {
+                answer.view() = session::write_the_playback(view, !view.playing());
+                answer.reading.text =
+                    std::string("{\"key\":\"space\",\"playing\":") + (view.playing() ? "false" : "true") + "}";
+                return answer;
+            }
+            if (key == "x" || key == "y" || key == "z") {
+                cpu_render::DisplayOptions display = view.display();
+                if (key == "x")
+                    display.axes = !display.axes;
+                else if (key == "y")
+                    display.grid = !display.grid;
+                else
+                    display.gizmo = !display.gizmo;
+                answer.view() = session::write_the_display(view, display, view.overlay());
+                answer.reading.text = std::string("{\"key\":") + a_quoted(key) +
+                                      ",\"axes\":" + (display.axes ? "true" : "false") +
+                                      ",\"grid\":" + (display.grid ? "true" : "false") +
+                                      ",\"gizmo\":" + (display.gizmo ? "true" : "false") + "}";
+                return answer;
+            }
+            if (key == "return") {
+                answer.refuse("viewport_key: refusing: the candidate pose is written by the key pose"
+                              " call (keypose), not by this key: Return hands the key over and"
+                              " writes nothing here; nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            answer.refuse("viewport_key: refusing: '" + key +
+                          "' is not a key of this viewport (g, r,"
+                          " x, y, z, escape, return, space); nothing"
+                          " was done");
+            answer.reading.text = answer.refusal;
+            return answer;
+        }));
+
+    add_operator(a_call(
+        "properties_field",
+        {
+            {"component", true,
+             "which field of the panel to drive: one of the seven pose components, morph for the"
+             " weight of the morph the session has selected, or one of the scene camera's numbers"
+             " (the values cell lists them)",
+             "px,py,pz,rx,ry,rz,rw,morph,camera_look_at_x,camera_look_at_y,camera_look_at_z,"
+             "camera_angle_x,camera_angle_y,camera_angle_z,camera_distance,camera_fov,"
+             "camera_perspective",
+             operators::ParamType::Text},
+            {"phase", true, "which part of editing this is (the values cell lists the six)",
+             "typing,step,commit,blur,cancel,toggle", operators::ParamType::Text},
+            {"text", false,
+             "what the field holds after this typing (the typing phase: empty is a field whose text"
+             " was selected and deleted), or how many notches one press of a step key means (the step"
+             " phase)",
+             "", operators::ParamType::Text},
+        },
+        [](const Params &params, const EditData &edit, const session::View &view, const session::EditStack &) {
+            AnswerWith<EditData, session::View> answer;
+            answer.edit() = edit;
+            answer.view() = view;
+            answer.reading.shape = operators::AnswerShape::Text;
+            MainWindow *window = the_window_of_this_run();
+            PropertiesPanel *panel = window != nullptr ? window->properties() : nullptr;
+            const std::string component = operators::param_text(params, "component");
+            const std::string phase = operators::param_text(params, "phase");
+            bool known = false;
+            for (const std::string &one : PropertiesPanel::the_components()) {
+                if (one == component)
+                    known = true;
+            }
+            if (!known) {
+                answer.refuse("properties_field: refusing: '" + component +
+                              "' is not a field of the"
+                              " panel; nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            static const char *const kThePhases[] = {"typing", "step", "commit", "blur", "cancel", "toggle"};
+            bool a_phase = false;
+            for (const char *one : kThePhases) {
+                if (phase == one)
+                    a_phase = true;
+            }
+            if (!a_phase) {
+                answer.refuse("properties_field: refusing: '" + phase +
+                              "' is not a part of editing"
+                              " (typing, step, commit, blur, cancel,"
+                              " toggle); nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            if (panel == nullptr) {
+                answer.refuse("properties_field: this run has no properties panel; nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const std::string text = operators::param_text(params, "text");
+            if (phase == "typing") {
+                panel->type_into(component, text);
+                answer.reading.text = std::string("{\"component\":") + a_quoted(component) +
+                                      ",\"phase\":\"typing\",\"text\":" + a_quoted(text) + "}";
+                return answer;
+            }
+            if (phase == "cancel") {
+                answer.view() = session::write_the_candidate(view, GestureOverride());
+                answer.reading.text = std::string("{\"component\":") + a_quoted(component) + ",\"phase\":\"cancel\"}";
+                return answer;
+            }
+            if (!text.empty() && phase != "commit" && phase != "blur")
+                panel->type_into(component, text);
+            EditData written;
+            operators::WriteAccount deltas;
+            const std::string problem = the_bone_key_written(
+                edit, view, component, a_number_of(panel->field_text(component), 0.0), &written, &deltas);
+            if (!problem.empty()) {
+                answer.refuse("properties_field: refusing: " + problem + "; nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            answer.edit() = std::move(written);
+            answer.deltas = std::move(deltas);
+            answer.reading.text = std::string("{\"component\":") + a_quoted(component) +
+                                  ",\"phase\":" + a_quoted(phase) +
+                                  ",\"value\":" + a_quoted(panel->field_text(component)) +
+                                  ",\"frame\":" + an_integer(view.cursor()) + "}";
+            return answer;
+        }));
+}
+
+}
+}
