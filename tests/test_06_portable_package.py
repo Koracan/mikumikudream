@@ -219,39 +219,34 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
 
 
     #   抓一张窗口图只有一条路：真窗口上的 screenshot 算子。这一臂因此要一个真窗口（离屏那一跑没有窗口层）。
+    #   读数那一半是那个算子自己交回来的 JSON（路径、宽高、字节数），图画那一半由本文件自己解码 PNG 判：
+    #   同一份事实读两次，不靠产品自报的那句话。
     def test_the_gui_really_renders_a_picture(self):
         shot = os.path.join(self.clean, "shot.png")
         if os.path.exists(shot):
             os.remove(shot)
         script = os.path.join(self.clean, "write-the-window.py")
         with open(script, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write("import mmdm\n"
+            handle.write("import json\n"
+                         "import mmdm\n"
                          "answer = mmdm.invoke_operator('screenshot', path=%r)\n"
-                         "for line in answer['log']:\n"
-                         "    print(line)\n" % shot)
+                         "print('SHOT ' + json.dumps(answer['data']))\n" % shot)
         env = support.purified_env({"QT_QPA_PLATFORM": "windows"})
         proc = support.run_in(self, [self.gui(), "python", script], self.clean, env=env)
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
         self.assertTrue(os.path.isfile(shot), "no picture was produced:\n%s" % blob)
-        width, height = png_size(shot)
-        said = [row for row in blob.splitlines() if row.startswith("[OK] screenshot: ")]
+        said = [row for row in blob.splitlines() if row.startswith("SHOT ")]
         self.assertTrue(said, "the operator reported no picture at all:\n%s" % blob)
-        cells = SHOT_CELLS.search(said[0])
-        self.assertIsNotNone(cells, "the operator's line carries no cells this arm can read: %s" % said[0])
-        found = cells.groupdict()
-        self.assertEqual((width, height), (int(found["width"]), int(found["height"])),
+        reported = json.loads(said[0][len("SHOT "):])
+        width, height = png_size(shot)
+        self.assertEqual((width, height), (int(reported["width"]), int(reported["height"])),
                          "the size in the PNG header must equal the size the operator reports (producing an"
-                         " image is not 'the process did not crash'): %s" % said[0])
-        self.assertEqual(int(found["bytes"]), os.path.getsize(shot),
-                         "the byte count the operator reports is not the file's: %s" % said[0])
-        self.assertEqual(found["nonblank"], "true",
-                         "a flat single colour does not count as a picture: %s" % said[0])
-        self.assertGreater(int(found["colors"]), 8,
-                           "too few colours, the picture is basically flat: %s" % said[0])
-
-
-
+                         " image is not 'the process did not crash'): %r" % reported)
+        self.assertEqual(int(reported["bytes"]), os.path.getsize(shot),
+                         "the byte count the operator reports is not the file's: %r" % reported)
+        self.assertGreater(png_colours(shot), 8,
+                           "too few colours, the picture is basically flat: %s" % shot)
 
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
@@ -266,6 +261,70 @@ def png_size(path):
     width = int.from_bytes(data[16:20], "big")
     height = int.from_bytes(data[20:24], "big")
     return width, height
+
+
+def png_colours(path):
+    """那份 PNG 里出现过多少种颜色（本文件自己解：IDAT 解压之后按行宽读像素，不 import 产品的任何东西）。"""
+    with open(path, "rb") as handle:
+        data = handle.read()
+    if data[:8] != PNG_MAGIC:
+        raise AssertionError("this is not a PNG: %s" % path)
+    at = 8
+    width = height = depth = colour = None
+    payload = b""
+    while at + 8 <= len(data):
+        length = int.from_bytes(data[at:at + 4], "big")
+        kind = data[at + 4:at + 8]
+        body = data[at + 8:at + 8 + length]
+        at += 12 + length
+        if kind == b"IHDR":
+            width = int.from_bytes(body[0:4], "big")
+            height = int.from_bytes(body[4:8], "big")
+            depth = body[8]
+            colour = body[9]
+        elif kind == b"IDAT":
+            payload += body
+        elif kind == b"IEND":
+            break
+    if depth != 8 or colour not in (2, 6):
+        raise AssertionError("this arm reads an 8-bit true-colour PNG and this one is depth=%r colour=%r"
+                             % (depth, colour))
+    channels = 3 if colour == 2 else 4
+    raw = zlib.decompress(payload)
+    stride = width * channels
+    colours = set()
+    previous = bytearray(stride)
+    at = 0
+    for _row in range(height):
+        kind = raw[at]
+        at += 1
+        line = bytearray(raw[at:at + stride])
+        at += stride
+        if kind == 1:
+            for index in range(channels, stride):
+                line[index] = (line[index] + line[index - channels]) & 0xFF
+        elif kind == 2:
+            for index in range(stride):
+                line[index] = (line[index] + previous[index]) & 0xFF
+        elif kind == 3:
+            for index in range(stride):
+                left = line[index - channels] if index >= channels else 0
+                line[index] = (line[index] + ((left + previous[index]) >> 1)) & 0xFF
+        elif kind == 4:
+            for index in range(stride):
+                left = line[index - channels] if index >= channels else 0
+                up = previous[index]
+                up_left = previous[index - channels] if index >= channels else 0
+                estimate = left + up - up_left
+                nearest = min((abs(estimate - left), left), (abs(estimate - up), up),
+                              (abs(estimate - up_left), up_left))[1]
+                line[index] = (line[index] + nearest) & 0xFF
+        elif kind != 0:
+            raise AssertionError("this arm cannot undo filter kind %r" % kind)
+        for index in range(0, stride, channels):
+            colours.add(bytes(line[index:index + 3]))
+        previous = line
+    return len(colours)
 
 
 class TheCounterProofSetTest(unittest.TestCase):

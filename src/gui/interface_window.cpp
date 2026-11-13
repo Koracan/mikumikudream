@@ -221,7 +221,10 @@ void register_the_window_calls() {
                 ",\"title\":" + a_quoted(window->windowTitle().toStdString()) +
                 ",\"visible\":" + (window->isVisible() ? "true" : "false") +
                 ",\"width\":" + an_integer(window->width()) + ",\"height\":" + an_integer(window->height()) +
-                ",\"focus\":" + a_quoted(window->the_focus_name()) + ",\"menus\":" + the_menu_table_text(*window) +
+                ",\"focus\":" + a_quoted(window->the_focus_name()) + ",\"has_window\":" +
+                (QGuiApplication::platformName() != QString::fromUtf8("offscreen") ? "true" : "false") +
+                ",\"platform\":" + a_quoted(QGuiApplication::platformName().toStdString()) +
+                ",\"menus\":" + the_menu_table_text(*window) +
                 ",\"rows\":" + an_integer(static_cast<long long>(window->the_rows().size())) + "}";
             return answer;
         }));

@@ -21,7 +21,6 @@
   逐模型那几行在上面那一格；
 * `assembly.viewport_assembly.calls` / `.ms`：装配那一格相位（phases 算子的差），`assembly_duration_ms` 是那条
   视口批次摘要请求在我这一侧的整次往返（装配由它点名，appearance 只答手里那一张，一格都不装）；
-* `assembly.skin_count` / `skin_count_by_model`：这一批字节蒙了几次、逐模型各几次（appearance 那句话里的两格）；
 * `beat_duration_ms`：这一臂动手那一条请求在我这一侧的整次往返；`beat_phase.<名字>.calls|ms` 是同一个括号里
   九格相位的差；
 * `single_model.*`：同一台宿主换开那份**一模型**工程，把同一条拍的第一次编辑再走一遍的同一组读数
@@ -284,9 +283,6 @@ def measure_arm(label, identities, project, single):
             label + ".model_usage_before": json.dumps(rows_of(before), sort_keys=True),
             label + ".model_usage": json.dumps(rows_of(after), sort_keys=True),
             label + ".columns": columns_of(after),
-            label + ".assembly.skin_count": cells_of(" ".join(log_of(appearance))).get("skin_count"),
-            label + ".assembly.skin_count_by_model":
-                cells_of(" ".join(log_of(appearance))).get("skin_count_by_model"),
             label + ".assembly_present": bool(assembly.get(ASSEMBLY_PHASE)),
             label + "." + ASSEMBLY_PHASE + ".calls": (assembly.get(ASSEMBLY_PHASE) or {}).get(CALLS_KEY),
             label + "." + ASSEMBLY_PHASE + ".ms": (assembly.get(ASSEMBLY_PHASE) or {}).get(MS_KEY),
@@ -308,11 +304,10 @@ def measure_arm(label, identities, project, single):
              % (label, single_readings.get(label + ".single_model.beat_duration_ms"),
                 single_readings.get(label + ".single_model.assembly_duration_ms"),
                 readings[label + ".beat_duration_ms"]))
-        note("%s: beat %r ms, the batch digest %r ms, %s calls=%r ms=%r, skins=%r/%r"
+        note("%s: beat %r ms, the assembly call %r ms, %s calls=%r ms=%r"
              % (label, readings[label + ".beat_duration_ms"], readings[label + ".assembly_duration_ms"],
                 ASSEMBLY_PHASE, readings[label + "." + ASSEMBLY_PHASE + ".calls"],
-                readings[label + "." + ASSEMBLY_PHASE + ".ms"],
-                readings[label + ".assembly.skin_count"], readings[label + ".assembly.skin_count_by_model"]))
+                readings[label + "." + ASSEMBLY_PHASE + ".ms"]))
         return {"readings": readings, "state": state_after}
     finally:
         port.close()
@@ -349,9 +344,6 @@ def measure_one_model(port, label, single):
         label + ".single_model.assembly_duration_ms": round(assembly_ms, 3),
         label + ".single_model." + ASSEMBLY_PHASE + ".calls": (assembly.get(ASSEMBLY_PHASE) or {}).get(CALLS_KEY),
         label + ".single_model." + ASSEMBLY_PHASE + ".ms": (assembly.get(ASSEMBLY_PHASE) or {}).get(MS_KEY),
-        label + ".single_model.assembly.skin_count": cells_of(" ".join(log_of(appearance))).get("skin_count"),
-        label + ".single_model.assembly.skin_count_by_model":
-            cells_of(" ".join(log_of(appearance))).get("skin_count_by_model"),
     }
     return readings, state
 

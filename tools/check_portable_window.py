@@ -491,8 +491,8 @@ def check_catalog_keys(root, language=None, timeout=WINDOW_PATH_TIMEOUT):
     """臂④：包内那份目录里，这张菜单表的每一行都有它那一种语言的文本，而且没有多出来的键。-> (rc, [行])"""
     root = os.path.abspath(root)
     lines = []
-    catalog_rel = common.I18N_CATALOG_REL.replace("/", os.sep)
-    catalog_path = os.path.join(root, catalog_rel)
+    catalog_rel = common.I18N_CATALOG_REL
+    catalog_path = os.path.join(root, catalog_rel.replace("/", os.sep))
     language = language or (common.package_languages() or ("en",))[0]
 
     def note(ok, good, bad):
