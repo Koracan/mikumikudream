@@ -56,9 +56,8 @@ endforeach()
 
 add_subdirectory(src/operators)
 
-# 票 01（clihost）：会话实现搬进一个不链 Qt 的库（src/session）。它在 mmdm_operators 之后、
-# 在下面取 MMDM_MODULE_LIBS 之前加进来 —— 两个程序（mmdm.exe 与 mmdm_gui.exe）因此都链得到它，
-# 而它自己只链算子层那一侧那几个库（见 src/session/CMakeLists.txt）。
+# 票 01（clihost）：会话实现搬进一个不链 Qt 的库（src/session）。它在算子层之后加进来：
+# 它自己只链算子层那一侧那几个库（见 src/session/CMakeLists.txt），产品两枚已经不链它。
 add_subdirectory(src/session)
 
 #  影子树：新会话层、新算子层、新宿主层。三个目标都进默认构建，于是编译器一定看过它们。宿主那一层是产品的宿主
@@ -68,16 +67,8 @@ add_subdirectory(src/operators_next)
 add_subdirectory(src/host_next)
 
 #  渲染那一侧：render_frame 那一条算子（无头那一路）与渲染器表的读者。它依赖会话（装配）与 cpu_render，
-#  所以排在会话之后；排在组合根之前 —— 组合根要引它的清单，把它的算子一起装上。
+#  所以排在会话之后。
 add_subdirectory(src/render)
-
-# 组合根（一张模块表 + 一个安装入口）：它链上面每一个模块，所以必须在它们之后加进来；而它**不**进
-# MMDM_MODULE_LIBS —— 那条列表是"产品模块"，实现库一条边都不许指向这张表。两个程序与两个器械照自己的
-# 链接行显式链它（见各自那一份）。
-add_subdirectory(src/registration)
-
-# 在 add_subdirectory(src/cli) 之前把模块库列表取成普通变量（plan §2）。
-get_property(MMDM_MODULE_LIBS GLOBAL PROPERTY MMDM_MODULE_LIBS)
 
 #   两个前端：命令行那一枚只认识新三层，界面层那一枚在 Qt 可用时才进来。
 add_subdirectory(src/cli)
