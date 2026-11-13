@@ -1,6 +1,5 @@
 #include "gui/script_entry.h"
 
-#include "gui/api_json.h"
 #include "gui/platform.h"
 #include "gui/window.h"
 #include "host_next/python_script.h"
@@ -21,13 +20,13 @@ int run_a_script(int argc, char **argv, const std::vector<std::string> &args) {
     if (!named.problem.empty()) {
         std::fprintf(stderr, "[FAIL] %s; nothing was done\n", named.problem.c_str());
         std::fflush(stderr);
-        return kRefused;
+        return operators::kRefused;
     }
     start_on_the_offscreen_platform_unless_one_was_named();
     if (const std::string refusal = the_platform_refusal(); !refusal.empty()) {
         std::fprintf(stderr, "%s\n", refusal.c_str());
         std::fflush(stderr);
-        return kRefused;
+        return operators::kRefused;
     }
     QApplication app(argc, argv);
     MainWindow window;

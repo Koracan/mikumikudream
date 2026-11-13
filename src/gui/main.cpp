@@ -1,4 +1,5 @@
-#include "gui/api_json.h"
+#include "host_next/api_document.h"
+#include "operators_next/answer.h"
 #include "gui/call_entry.h"
 #include "gui/operator_table.h"
 #include "gui/picture_probe.h"
@@ -25,7 +26,7 @@ int no_such_name(const std::string &name) {
                  " --api-json, --self-test, --smoke-test, --call and --picture; nothing was done\n",
                  name.c_str());
     std::fflush(stderr);
-    return mmdm::gui::kRefused;
+    return mmdm::operators::kRefused;
 }
 
 int a_flag_that_takes_nothing_else(const std::string &flag, const std::string &surplus) {
@@ -34,13 +35,13 @@ int a_flag_that_takes_nothing_else(const std::string &flag, const std::string &s
                  " silently ignored, so it is refused); nothing was done\n",
                  flag.c_str(), surplus.c_str());
     std::fflush(stderr);
-    return mmdm::gui::kRefused;
+    return mmdm::operators::kRefused;
 }
 
 int print_the_version() {
     std::printf("mmdm_gui %s (MikuMikuDream)\n", MMDM_VERSION);
     std::fflush(stdout);
-    return mmdm::gui::kJudgedYes;
+    return mmdm::operators::kJudgedYes;
 }
 
 int print_the_help() {
@@ -57,14 +58,14 @@ int print_the_help() {
                "  mmdm_gui --help         this text\n",
                stdout);
     std::fflush(stdout);
-    return mmdm::gui::kJudgedYes;
+    return mmdm::operators::kJudgedYes;
 }
 
 int print_the_api_json() {
-    const std::string text = mmdm::gui::the_api_json_text();
+    const std::string text = mmdm::the_api_json_text(MMDM_VERSION);
     std::fwrite(text.data(), 1, text.size(), stdout);
     std::fflush(stdout);
-    return mmdm::gui::kJudgedYes;
+    return mmdm::operators::kJudgedYes;
 }
 
 }
@@ -124,7 +125,7 @@ int main(int argc, char **argv) {
                              " then its name=value pairs), and this one came before any: %s; nothing was done\n",
                              args[at].c_str());
                 std::fflush(stderr);
-                return mmdm::gui::kRefused;
+                return mmdm::operators::kRefused;
             }
             calls.back().push_back(args[at]);
         }

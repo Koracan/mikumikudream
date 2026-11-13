@@ -1,6 +1,6 @@
+#include "operators_next/answer.h"
 #include "gui/smoke.h"
 
-#include "gui/api_json.h"
 #include "gui/catalog_check.h"
 #include "gui/key_widgets.h"
 #include "gui/platform.h"
@@ -23,7 +23,7 @@ int the_smoke_test(int argc, char **argv) {
     if (const std::string refusal = the_platform_refusal(); !refusal.empty()) {
         std::fprintf(stderr, "%s\n", refusal.c_str());
         std::fflush(stderr);
-        return kRefused;
+        return operators::kRefused;
     }
     QApplication app(argc, argv);
 
@@ -45,7 +45,7 @@ int the_smoke_test(int argc, char **argv) {
         std::fprintf(stderr, "%s\n", report.c_str());
         std::fprintf(stderr, "[FAIL] gui smoke: see the ones named above, one by one (rc=1)\n");
         std::fflush(stderr);
-        return kJudgedNo;
+        return operators::kJudgedNo;
     }
     std::printf(
         "[OK] gui smoke: Qt build %s / runtime %s, platform=%s, key widgets=%d/%d (objectName found, visible, laid"
@@ -57,7 +57,7 @@ int the_smoke_test(int argc, char **argv) {
     const std::string dump = the_widget_dump(window);
     std::printf("%s\n", dump.c_str());
     std::fflush(stdout);
-    return kJudgedYes;
+    return operators::kJudgedYes;
 }
 
 }

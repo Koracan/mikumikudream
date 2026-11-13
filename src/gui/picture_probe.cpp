@@ -1,10 +1,10 @@
 #include "gui/picture_probe.h"
 
-#include "gui/api_json.h"
 #include "gui/platform.h"
 #include "gui/window.h"
 
 #include "cpu_render/png_writer.h"
+#include "operators_next/answer.h"
 #include "operators_next/operator.h"
 #include "report/digest.h"
 #include "report/manifest.h"
@@ -25,7 +25,7 @@ std::string a_quoted(const std::string &text) { return "\"" + text + "\""; }
 int say_the_picture_cannot_be_written(const std::string &why) {
     std::fprintf(stderr, "[FAIL] gui picture: %s\n", why.c_str());
     std::fflush(stderr);
-    return kRefused;
+    return operators::kRefused;
 }
 
 }
@@ -62,7 +62,7 @@ int the_picture_written(int argc, char **argv, const std::string &path,
         if (!answer.refusal.empty())
             std::printf("  refusal: %s\n", answer.refusal.c_str());
         std::fflush(stdout);
-        return kJudgedNo;
+        return operators::kJudgedNo;
     }
 
     window.beat_once();
@@ -76,7 +76,7 @@ int the_picture_written(int argc, char **argv, const std::string &path,
         std::printf("[FAIL] gui picture: this beat drew no picture: %s\n",
                     (picture.problem.empty() ? std::string("the renderer drew nothing") : picture.problem).c_str());
         std::fflush(stdout);
-        return kJudgedNo;
+        return operators::kJudgedNo;
     }
 
     std::string problem;
@@ -97,7 +97,7 @@ int the_picture_written(int argc, char **argv, const std::string &path,
                 picture.backend.c_str(), a_quoted(picture.adapter).c_str(), facts.devices, facts.targets,
                 facts.pipelines, facts.static_geometry_uploads);
     std::fflush(stdout);
-    return kJudgedYes;
+    return operators::kJudgedYes;
 }
 
 }

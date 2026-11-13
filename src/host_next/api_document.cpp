@@ -1,4 +1,4 @@
-#include "cli/api_json.h"
+#include "host_next/api_document.h"
 
 #include "host_next/control_port_declaration.h"
 #include "host_next/python_module.h"
@@ -11,17 +11,11 @@
 #include <string>
 #include <vector>
 
-#ifndef MMDM_VERSION
-#define MMDM_VERSION "0.0.0-unknown"
-#endif
-
 namespace mmdm {
-namespace cli {
 namespace {
 
-//   This document's shape, named by the string a reader keys on: four sections, and the number says so. The interface
-//   layer's shadow front end answers another number because its document carries neither the port nor the Python
-//   module, and a reader of one must not take the other for it.
+//   This document's shape, named by the string a reader keys on: the sections below, and the number says so. Both
+//   front ends answer this one number: their documents hold the same sections, and only the table inside differs.
 const char kApiJsonSchema[] = "mmdm.api.next/2";
 
 std::string quoted(const std::string &value) { return json::quote(value); }
@@ -225,11 +219,11 @@ void append_the_control_port(std::string &out) {
 
 const char *the_api_json_schema() { return kApiJsonSchema; }
 
-std::string the_api_json_text() {
+std::string the_api_json_text(const std::string &version) {
     std::string out;
     out += "{\n";
     out += "  \"schema\": " + quoted(kApiJsonSchema) + ",\n";
-    out += "  \"version\": " + quoted(MMDM_VERSION) + ",\n";
+    out += "  \"version\": " + quoted(version) + ",\n";
     out += "  \"exit_codes\": ";
     append_the_exit_codes(out);
     out += ",\n";
@@ -245,5 +239,4 @@ std::string the_api_json_text() {
     return out;
 }
 
-}
 }

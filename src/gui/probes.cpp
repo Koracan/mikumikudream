@@ -1,6 +1,6 @@
+#include "operators_next/answer.h"
 #include "gui/probes.h"
 
-#include "gui/api_json.h"
 #include "gui/language.h"
 #include "gui/platform.h"
 
@@ -23,7 +23,7 @@ int the_self_test(int argc, char **argv) {
     if (const std::string refusal = the_platform_refusal(); !refusal.empty()) {
         std::fprintf(stderr, "%s\n", refusal.c_str());
         std::fflush(stderr);
-        return kRefused;
+        return operators::kRefused;
     }
     QApplication app(argc, argv);
 
@@ -45,7 +45,7 @@ int the_self_test(int argc, char **argv) {
                 window.height(), label->isVisible() ? 1 : 0, label->width(), label->height(),
                 static_cast<long long>(QApplication::topLevelWidgets().size()));
     std::fflush(stdout);
-    return kJudgedYes;
+    return operators::kJudgedYes;
 }
 
 }

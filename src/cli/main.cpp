@@ -1,7 +1,7 @@
-#include "cli/api_json.h"
 #include "cli/script_entry.h"
 #include "cli/session_gesture.h"
 
+#include "host_next/api_document.h"
 #include "host_next/python_script.h"
 #include "operators_next/answer.h"
 #include "operators_next/families.h"
@@ -139,7 +139,7 @@ int run_the_command_line(const std::vector<std::string> &args) {
     if (first == "--api-json") {
         if (!one_flag)
             return a_flag_that_takes_nothing_else(first, args[1]);
-        std::cout << mmdm::cli::the_api_json_text();
+        std::cout << mmdm::the_api_json_text(MMDM_VERSION);
         std::cout.flush();
         return mmdm::operators::kJudgedYes;
     }

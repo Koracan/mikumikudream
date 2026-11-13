@@ -98,7 +98,7 @@ CELL = re.compile(r"([a-z_]+)=([0-9]+(?:,[0-9]+)*)")
 
 def edit_line(identity):
     """这一臂写在某一份模型上的那一条产品命令（逐字）：给没有轨的骨写一个键（新建一条轨）。"""
-    return ("mmdm.invoke_operator('set_controller_value', name=%r, frame=%d, position=%r, model=%r)['data']"
+    return ("mmdm.invoke_operator('set_controller_value', name=%r, frame=%d, position=%r, model=%r)"
             % (BONE, FRAME, POSITION, identity))
 
 
@@ -159,7 +159,7 @@ def timed_ask(port, operator, **params):
     """一条算子调用（数据那一半与这个算子自己那几行账一起回来）与它在我这一侧的整次往返。"""
     spelled = "".join(", %s=%r" % (name, value) for name, value in sorted(params.items()))
     return timed(port, "answer = mmdm.invoke_operator(%r%s)\n"
-                       "result = {'data': answer['data'], 'log': answer['log']}"
+                       "result = {'data': answer.get('data'), 'log': answer['log']}"
                  % (operator, spelled))
 
 
@@ -212,9 +212,9 @@ def cells_of(text):
 
 def columns_of(answer):
     """`model_usage` 那条读数自己的第二格：产品自己印的那一句（三个合计与三个逐模型列都在里面）。"""
-    cell = data_of(answer).get("model_usage_columns")
+    cell = data_of(answer).get("columns")
     if not isinstance(cell, str) or not cell.strip():
-        raise AssertionError("the model_usage reading carries no 'model_usage_columns' cell (it reads %r): the"
+        raise AssertionError("the model_usage reading carries no 'columns' cell (it reads %r): the"
                              " batch totals beside the per-model rows cannot be read at all" % (cell,))
     return cell
 
@@ -266,8 +266,7 @@ def measure_arm(label, identities, project, single):
         after = ask(port, "model_usage")
         assembly_before = phases(port)
         #   装配那张脸由视口批次摘要那条读数点名；appearance 只答手里那一张（它一格都不装）。
-        digest, assembly_ms = timed_ask(port, "digest", scope="viewport_batch", frame=None, start_frame=None,
-                                       preview=None)
+        digest, assembly_ms = timed_ask(port, "appearance")
         assembly_after = phases(port)
         if digest.get("status") != "ok":
             raise AssertionError("%s: this arm's batch digest reading did not run: %s"
@@ -332,8 +331,7 @@ def measure_one_model(port, label, single):
         raise AssertionError("%s: the one-model beat did not run: %s"
                              % (label, fold(beat.get("message") or json.dumps(beat))))
     assembly_before = phases(port)
-    digest, assembly_ms = timed_ask(port, "digest", scope="viewport_batch", frame=None, start_frame=None,
-                                   preview=None)
+    digest, assembly_ms = timed_ask(port, "appearance")
     assembly_after = phases(port)
     if digest.get("status") != "ok":
         raise AssertionError("%s: the one-model batch digest reading did not run: %s"
@@ -415,10 +413,10 @@ BENCH_ITEMS = (
                " in how many models this beat touched, and the reading says which cells can tell them apart today"
                " (sampler_builds_per_model) and which need the per-model invalidation of tickets 03/04"
                " (runtime_builds_per_model)",
-               ("mmdm.invoke_operator('set_controller_value', name='\u68d2', frame=5, position='0.1,0,0', model='#2')['data']"
+               ("mmdm.invoke_operator('set_controller_value', name='\u68d2', frame=5, position='0.1,0,0', model='#2')"
                 " | "
-                "mmdm.invoke_operator('set_controller_value', name='\u68d2', frame=5, position='0.1,0,0', model='#1')['data']"
+                "mmdm.invoke_operator('set_controller_value', name='\u68d2', frame=5, position='0.1,0,0', model='#1')"
                 " | "
-                "mmdm.invoke_operator('set_controller_value', name='\u68d2', frame=5, position='0.1,0,0', model='#2')['data']"),
+                "mmdm.invoke_operator('set_controller_value', name='\u68d2', frame=5, position='0.1,0,0', model='#2')"),
                run_item),
 )
