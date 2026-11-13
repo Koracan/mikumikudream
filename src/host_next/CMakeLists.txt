@@ -23,11 +23,12 @@ endif()
 
 find_package(Python3 COMPONENTS Development REQUIRED)
 
-#   一段脚本的解释器与它的名空间：前端自己那个模块（入口表、拒绝表）各自编进各自的可执行文件，这一份是不带门口的
-#   那一半 —— 解释器、捕获、结果格与解释器打断。前端不链它就没有 Python，链它的就有同一份行为。
+#   一段脚本的解释器、它的名空间与它 import 的那个模块：解释器、捕获、结果格、解释器打断、入口表与拒绝表都在这一份里。
+#   前端不链它就没有 Python，链它的就有同一份行为 —— 两枚前端因此共用一个模块，没有第二份表。
 add_library(mmdm_python_host STATIC
   "${CMAKE_CURRENT_SOURCE_DIR}/python_script.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/python_host.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/python_module.cpp"
 )
 
 mmdm_apply_common_settings(mmdm_python_host)

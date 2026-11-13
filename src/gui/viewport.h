@@ -1,193 +1,94 @@
 #pragma once
 
 #include "core/display_options.h"
-#include "gui/keymap.h"
-#include "session/app_session.h"
-#include "core/editor_camera.h"
-#include "session/gizmo_session.h"
+#include "cpu_render/renderer.h"
 #include "gpu_render/render_core.h"
-#include "gpu_render/viewport_rhi.h"
+#include "operators_next/reading_text.h"
 #include "operators_next/viewport_scene.h"
 
+#include <QtGui/QImage>
+#include <QtWidgets/QWidget>
+
 #include <functional>
-
-#include <QtCore/QEvent>
-#include <QtGui/QKeyEvent>
-#include <QRhiWidget>
-#include <rhi/qrhi.h>
-
-#include <cstdint>
 #include <string>
 #include <vector>
 
 namespace mmdm {
 namespace gui {
 
-class Viewport : public QRhiWidget {
+class OffscreenFrame;
+
+//   The one pointer reading this layer takes: which phase of the pointer, which button, where, and the wheel's
+//   notches. It is the shape the calls of this layer name, so the widget and the call table write it once.
+struct PointerEvent {
+    std::string phase;
+    std::string button;
+    double x = 0.0;
+    double y = 0.0;
+    int steps = 0;
+    bool shift = false;
+};
+
+//   The viewport: it holds the one batch the store assembled together with the display declaration and the handles the
+//   view carries, and it draws them - offscreen, on a device and a target of its own - into the picture it paints. It
+//   keeps no second copy of the scene, of the camera or of the pixel pair: a batch is taken, drawn and shown, and what
+//   it answers about itself is the picture it got.
+class Viewport : public QWidget {
   public:
     explicit Viewport(QWidget *parent = nullptr);
-    ~Viewport() override;
 
-    void set_scene(session::ViewportScene scene);
-    const session::ViewportScene &scene() const { return scene_; }
+    void set_pointer_callback(std::function<void(const PointerEvent &)> callback);
+    //   The one offscreen device this run draws through: the window owns it (it outlives every batch), the widget only
+    //   hands it the batch. No second device, no second account of what was built.
+    void draw_through(OffscreenFrame *frame) { offscreen_ = frame; }
+    //   One beat's answer: the batch, the display switches and the handle wires. The widget draws them at its own
+    //   pixel pair at once, so the picture a reading asks for is the one this beat produced and not whatever a repaint
+    //   happens to leave behind.
+    void take_the_batch(session::ViewportScene scene, const cpu_render::DisplayOptions &display,
+                        const std::vector<operators::HandleWire> &handles);
 
-    //   显示声明那一份：三个开关是会话的行，控件只读，不自己留一份偏好。
-    void set_display_options(const cpu_render::DisplayOptions &options);
-    const cpu_render::DisplayOptions &display_options() const { return display_; }
-
-    void arm_beat_present();
-
-    void set_rhi_policy(const RhiRequest &request, bool enforce);
-    bool enforced() const { return enforce_; }
-    const RhiRequest &rhi_request() const { return request_; }
-
-    struct Report {
-        bool attempted = false;
-        bool ok = false;
-        bool enforced = false;
-        std::string line;
-        std::string failure;
-        std::string identity;
-        int frames = 0;
-        std::size_t uploads = 0;
-    };
-    const Report &report() const { return report_; }
-    bool resources_ready() const { return resources_ready_; }
-
-    struct UploadRecord {
-        std::string identity;
-        //   顶点字节与索引字节仍是这一批带的**整条流**，不是真的传上去的那一段。
-        std::size_t vertex_bytes = 0;
-        std::size_t index_bytes = 0;
-        std::size_t instances = 0;
-        int frame = 0;
-        //   这一拍新建了几个缓冲、传了多少字节、凭什么跳过。
-        session::UploadFacts facts;
-    };
-    const std::vector<UploadRecord> &uploads() const { return uploads_; }
-    //   骨骼叠加层那一族自己的账：画了几次、重建了几次、展开了几个顶点、两块动态缓冲多大。
-    const BoneOverlayReading &overlay_reading() const { return core_.bone_overlay_reading(); }
-    bool scene_dirty() const { return resources_dirty_; }
-
-    //   画出来的那两族手柄与"手上那一条拖拽在不在"都是外面交进来的那一份答案（handles 那条读数）：
-    //   没有交就是空的，一个手柄都不画；选择里做不到的那一族也不画。控件只读这一格，不问会话。
-    void set_handle_provider(std::function<const session::AppGizmoReading *()> provider) {
-        handle_provider_ = std::move(provider);
-    }
-
-    struct GizmoEvents {
-        int events = 0;
-        int width = 0;
-        int height = 0;
-        int delivery_failures = 0;
-        session::GizmoOpResult press;
-        session::GizmoOpResult move;
-        session::GizmoOpResult release;
-    };
-    const GizmoEvents &gizmo_events() const { return gizmo_events_; }
-
-    const std::string &delivery_failure() const { return delivery_failure_; }
-
-    void set_pixels_moved_callback(std::function<void()> callback) { pixels_moved_ = std::move(callback); }
-
-    //  一条真实的指针输入从这条控件出去：窗口拿它开一次算子调用（the_pointer_call_of 说走哪一条），
-    //  那一次调用自己落到会话上，回来只把控件那几格写一遍（note_the_*）。
-    void set_pointer_callback(std::function<void(const ViewNavigationEvent &)> callback) {
-        pointer_arrived_ = std::move(callback);
-    }
-    //  空格是一条模态拖拽的确认，它不在键位表里（它在树与表格上是通用键），所以这条控件自己把它交出去。
-    void set_key_callback(std::function<void(const std::string &key)> callback) { key_arrived_ = std::move(callback); }
-
-    struct ViewNavigationEvents {
-        int attempted = 0;
-        int events = 0;
-        int handled = 0;
-        int fell_through = 0;
-        int delivery_failures = 0;
-        std::string last_failure;
-        std::string last_event;
-        std::string last_gesture;
-    };
-    const ViewNavigationEvents &view_navigation_events() const { return view_nav_events_; }
-
-    //  一次输入的那一步落在会话上之后，把控件自己那几格交回来：控件只记自己的账（它手里没有一个会话）。
-    void note_the_pointer_position(float x, float y);
-    void note_the_gizmo_step(ViewPointerPhase phase, float x, float y, const session::GizmoOpResult &result);
-    void note_the_modal_drag_begins(bool started, bool rotate, char axis, const session::GizmoOpResult &result);
-    void note_the_modal_drag_ends(const session::GizmoOpResult &result);
-    void note_the_view_navigation(const ViewNavigationEvent &event, bool handled);
-    void note_the_view_drag(bool started, const ViewNavigationEvent &event);
-
-    //  键位表那一行读到的那几格：这一下点的是哪一件事、换成了哪一根轴、有没有结束一条拖拽。
-    struct GestureKeyAnswer {
-        std::string axis;
-        bool drag_ended = false;
-    };
-    void note_the_gesture_key(const std::string &axis, bool drag_ended);
-    const GestureKeyAnswer &the_gesture_key_answer() const { return gesture_key_answer_; }
-
-    bool a_drag_is_under_way() const;
-    bool a_view_drag_is_under_way() const { return nav_dragging_; }
-    //  一条导航拖拽的手势由按下那一刻决定：按钮与 shift 在整条拖拽里不变。
-    ViewPointerButton the_view_drag_button() const { return nav_button_; }
-    bool the_view_drag_shift() const { return nav_shift_; }
-    bool a_modal_drag_is_under_way() const { return modal_dragging_; }
-    bool the_modal_rotate() const { return modal_rotate_; }
-    //  指针上一次停在哪个像素（键盘起一条模态拖拽时的那一格）。
-    void the_last_pointer(float *x, float *y) const;
+    const std::string &last_picture() const { return identity_; }
+    int last_frame() const { return frame_; }
+    int last_instances() const { return instances_; }
+    long long handovers() const { return handovers_; }
+    long long pointer_events() const { return pointer_events_; }
+    //   How many times a batch was drawn: a batch taken twice is two draws, a repaint is none.
+    long long draws() const { return draws_; }
+    const cpu_render::RenderImage &picture() const { return picture_; }
+    const cpu_render::RenderFacts &facts() const { return picture_.facts; }
+    const PointerEvent &last_pointer() const { return last_pointer_; }
+    //   The pointer one event before the last one: a drag step is the difference between the two, and the widget is
+    //   the one place that has both.
+    const PointerEvent &previous_pointer() const { return previous_pointer_; }
 
   protected:
-    void initialize(QRhiCommandBuffer *cb) override;
-    void render(QRhiCommandBuffer *cb) override;
-    void releaseResources() override;
+    void paintEvent(QPaintEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
-    void keyPressEvent(QKeyEvent *event) override;
 
   private:
-    void reset_resources();
-    //   这一行说的是"控件手里那一批"：它每收下一批就重写一次，不然它答的是第一帧那一刻的那一批。
-    void note_the_report_line();
-    bool build_resources(QRhiCommandBuffer *cb, std::string *failure);
-    bool upload_the_scene(QRhiCommandBuffer *cb, std::string *failure);
-    RenderCoreFrame render_core_frame();
-    std::vector<RenderCoreWire> handle_wires(float to_device_pixels);
-    void report_gizmo_outcome(const session::GizmoOpResult &result);
-    //  这一下指针落在这块控件自己的哪一对像素上：拾取与拖拽按次拿它，控件不把它交给任何人保管。
-    ViewportSite the_site() const;
+    void hand_over(const PointerEvent &event);
+    void draw_the_batch();
+    RenderCoreFrame the_frame_of_the_batch();
 
+    OffscreenFrame *offscreen_ = nullptr;
     session::ViewportScene scene_;
     cpu_render::DisplayOptions display_;
-    RhiRequest request_;
-    bool enforce_ = false;
-    Report report_;
-    bool resources_ready_ = false;
-    bool resources_dirty_ = true;
-    bool beat_present_pending_ = false;
-    long long beat_present_epoch_ = -1;
-    std::vector<UploadRecord> uploads_;
-    RenderCore core_; // 画法与这一批几何的 buffer 都在它手里，控件不持有第二份
-
-    std::function<const session::AppGizmoReading *()> handle_provider_;
-    GizmoEvents gizmo_events_;
-    std::string delivery_failure_;
-    bool modal_dragging_ = false;
-    bool modal_rotate_ = false;
-    char modal_axis_ = 0;
-    float last_px_ = 0.0f;
-    float last_py_ = 0.0f;
-    GestureKeyAnswer gesture_key_answer_;
-
-    std::function<void()> pixels_moved_;
-    std::function<void(const ViewNavigationEvent &)> pointer_arrived_;
-    std::function<void(const std::string &key)> key_arrived_;
-    ViewNavigationEvents view_nav_events_;
-    bool nav_dragging_ = false;
-    ViewPointerButton nav_button_ = ViewPointerButton::Other;
-    bool nav_shift_ = false;
+    std::vector<operators::HandleWire> handles_;
+    cpu_render::RenderImage picture_;
+    std::vector<std::vector<const char *>> texture_tables_;
+    std::string identity_;
+    int frame_ = -1;
+    int instances_ = 0;
+    long long handovers_ = 0;
+    long long pointer_events_ = 0;
+    long long draws_ = 0;
+    std::function<void(const PointerEvent &)> pointer_callback_;
+    PointerEvent last_pointer_;
+    PointerEvent previous_pointer_;
 };
 
 }

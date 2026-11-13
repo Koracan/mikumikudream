@@ -10,8 +10,8 @@
   2. 包里有没有**构建机的绝对路径**（票 06 的用户故事 13）？
   3. 该在的组件都在吗（Qt 白名单、CRT 文件集、运行时、许可），而且**没有**不该在的（sqldrivers、
      translations、dxcompiler.dll、debug DLL）？
-  4. 票 06 这棵树**点得动**吗（窗口路径：净化环境里真的 trigger 那几个菜单项），
-     而且包内 README 的那一节与**这个二进制自己**报的菜单清单逐字一致？
+  4. 这棵树**用得起来**吗（菜单每一行都接在一处真的落点上、一个脚本能走完导入/擦洗/存读那条路、
+     控件树建得起来、界面文案目录的键齐全），而且包内 README 的那一节与**这个二进制自己**报的菜单表逐字一致？
   5. 票 07 这棵树里的**命令行程序自己**能当宿主吗（净化环境里起会话 -> 经端口读一次会话、
      含装载一个测试样机 -> 把它收掉）？
 
@@ -66,15 +66,12 @@ from check_portable_tree import (
     is_qt_debug_dll, check_forbidden, check_no_machine_paths, check_licenses
 )
 from check_portable_window import (
-    WINDOW_PATH_ENTRY, WINDOW_PATH_LEGACY_FLAG, WINDOW_PATH_MODEL, WINDOW_PATH_MOTION,
-    WINDOW_PATH_PROJECT, WINDOW_PATH_TIMEOUT, FIXTURES_DIR, DIALOG_ANSWERS_ENV,
-    STEP_RE, ACTION_LINE_RE, SUMMARY_RE, STATE_FIELD_RE,
-    BATCH_IDENTITY_RE, parse_batches, parse_state_text, parse_steps,
-    parse_actions, probe_summary, fixture_facts, model_facts,
-    window_path_ops, window_path_entry, window_path_scrub, window_path_beat, write_window_path_script,
-    window_path_answers, run_window_script, packaged_actions,
-    check_window_path_entry_name, I18N_TITLES_RE, CATALOG_TITLE_KEYS, catalog_rows,
-    i18n_titles, check_catalog_rendering, judge_window_path, check_window_path
+    WINDOW_PATH_ENTRY, WINDOW_PATH_STRAY_ARGUMENT, WINDOW_PATH_MODEL, WINDOW_PATH_MOTION,
+    WINDOW_PATH_PROJECT, WINDOW_PATH_TIMEOUT, FIXTURES_DIR, MENU_CELL, SMOKE_RE,
+    fixture_facts, model_facts, write_window_path_script, run_in_the_package, run_window_script,
+    window_path_script, read_the_menu_table, packaged_actions, check_menu_wiring, check_window_path,
+    check_window_path_entry_name, catalog_rows, CATALOG_MENU_KEYS, the_suffix_of,
+    check_catalog_keys, check_the_smoke_test
 )
 from check_portable_host import (
     PORT_LINE_RE, PORT_PREFERENCE_FILE, PORT_PUBLISHED_FILE, PORT_TIMEOUT,
@@ -95,30 +92,26 @@ from check_portable_docs import (
 )
 
 __all__ = [
-    "ACTION_LINE_RE", "BAKED_HOME_RE", "BATCH_IDENTITY_RE", "CATALOG_TITLE_KEYS",
-    "DATA_ROOT_LINE_RE", "DIALOG_ANSWERS_ENV", "FIXTURES_DIR", "HOST_PATH_TIMEOUT",
-    "I18N_TITLES_RE", "NOT_A_PATH", "PLUGIN_DIRS", "PORT_LINE_RE",
+    "BAKED_HOME_RE", "CATALOG_MENU_KEYS", "DATA_ROOT_LINE_RE", "FIXTURES_DIR", "HOST_PATH_TIMEOUT",
+    "MENU_CELL", "NOT_A_PATH", "PLUGIN_DIRS", "PORT_LINE_RE",
     "PORT_PREFERENCE_FILE", "PORT_PROBE_TIMEOUT", "PORT_PUBLISHED_FILE", "PORT_TIMEOUT",
-    "PackagedPort", "README_PREFIX", "README_SUFFIX", "SESSION_LINE_RE",
-    "STATE_FIELD_RE", "STEP_RE", "SUMMARY_RE", "WINDOW_PATH_ENTRY",
-    "WINDOW_PATH_LEGACY_FLAG", "WINDOW_PATH_MODEL", "WINDOW_PATH_MOTION", "WINDOW_PATH_PROJECT",
-    "WINDOW_PATH_TIMEOUT", "as_count", "ask_json_at", "catalog_row",
-    "catalog_rows", "check_api_doc", "check_api_internal_doc", "check_catalog_rendering",
+    "PackagedPort", "README_PREFIX", "README_SUFFIX", "SESSION_LINE_RE", "SMOKE_RE",
+    "WINDOW_PATH_ENTRY", "WINDOW_PATH_MODEL", "WINDOW_PATH_MOTION", "WINDOW_PATH_PROJECT",
+    "WINDOW_PATH_STRAY_ARGUMENT", "WINDOW_PATH_TIMEOUT", "as_count", "ask_json_at", "catalog_row",
+    "catalog_rows", "check_api_doc", "check_api_internal_doc", "check_catalog_keys",
     "check_control_port_doc",
     "check_control_port_in_purified_env", "check_control_port_preference_off", "check_forbidden", "check_licenses",
-    "check_manifest", "check_no_machine_paths", "check_readme_language_scope", "check_readme_walkthrough",
-    "check_readmes", "check_required", "check_skill_doc", "check_text_files",
+    "check_manifest", "check_menu_wiring", "check_no_machine_paths", "check_readme_language_scope",
+    "check_readme_walkthrough", "check_readmes", "check_required", "check_skill_doc",
+    "check_the_smoke_test", "check_text_files",
     "check_the_windowless_host_in_a_purified_env", "check_tree", "check_tree_matches_manifest", "check_window_path",
     "packaged_script_problems", "printed_lines", "the_packaged_script",
     "check_window_path_entry_name", "collect_the_host", "copy_package_outside", "declared_python_root",
-    "fixture_facts", "i18n_titles", "is_qt_debug_dll", "judge_window_path",
-    "local_needles", "main", "model_facts", "one_line",
-    "package_catalog", "packaged_actions", "packaged_api_exit", "parse_actions",
-    "parse_batches", "parse_state_text", "parse_steps", "port_line_fields",
-    "probe_summary", "reported_data_root", "run_the_packaged_cli",
-    "run_window_script", "self_test", "session_lines", "strip_walkthrough_bullet",
-    "window_path_answers", "window_path_entry", "window_path_beat", "window_path_ops", "window_path_scrub",
-    "write_window_path_script",
+    "fixture_facts", "is_qt_debug_dll", "local_needles", "main", "model_facts", "one_line",
+    "package_catalog", "packaged_actions", "packaged_api_exit", "port_line_fields",
+    "read_the_menu_table", "reported_data_root", "run_in_the_package", "run_the_packaged_cli",
+    "run_window_script", "self_test", "session_lines", "strip_walkthrough_bullet", "the_suffix_of",
+    "window_path_script", "write_window_path_script",
 ]
 
 
@@ -162,7 +155,15 @@ def check_tree(root, dumpbin=True, needles=None):
     # 票 06：最后几条 —— "点得动"与"文档说的是菜单里的那些项" 
     #   为什么放在最后：前面几条是"包里有没有正确的文件"，这几条是"这些文件合起来是不是一个能用的窗口"
     #   （要真的跑它）。判据自己会造一个**包外**的工作目录、把输入从包外带进去（见 check_window_path）。
+    rc, more = check_menu_wiring(root)
+    lines += more
+    if rc != 0:
+        return rc, lines, manifest
     rc, more, blob = check_window_path(root)
+    lines += more
+    if rc != 0:
+        return rc, lines, manifest
+    rc, more = check_the_smoke_test(root)
     lines += more
     if rc != 0:
         return rc, lines, manifest
@@ -178,7 +179,7 @@ def check_tree(root, dumpbin=True, needles=None):
     if rc != 0:
         return rc, lines, manifest
     for language in common.package_languages():
-        rc, more = check_catalog_rendering(root, language=language)
+        rc, more = check_catalog_keys(root, language=language)
         lines += more
         if rc != 0:
             return rc, lines, manifest

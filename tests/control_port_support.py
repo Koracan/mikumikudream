@@ -214,7 +214,7 @@ WINDOW_ENVIRONMENT = (
     ("MMDM_EXPORT_HOLD", None,
      "the hold seam's directory: inheriting it would park some other run's export inside this window"),
     ("MMDM_FILE_DIALOG_ANSWERS", None,
-     "the answer queue of the product's own dialogs: inheriting it would have this window answer asks"
+     "the answer queue a file dialog reads: inheriting it would have this window answer asks"
      " that nobody made"),
     ("MMDM_DATA_MODE", None,
      "the portable data mode: it decides which data root this window reads (this layer states the cell"

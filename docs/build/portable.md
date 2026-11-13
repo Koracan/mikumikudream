@@ -1,3 +1,5 @@
+- 界面文案目录的键齐全：这张菜单表的每一行在包内那份 `i18n/catalog.tsv` 里都有它那一种语言的文本，
+  而且没有多出来的键（`check_catalog_keys()`）；
 # 便携包：一条命令产出解压即用的 .zip
 
 ## 一条命令
@@ -169,16 +171,13 @@ sha256），打包时调用它。`platforms/qoffscreen.dll` 必须在白名单�
 
 - CLI：`--version` / `--python-info`（必须说 `python home source: portable`）/ `--data-dir`（数据根 = 解压位置）；
 - GUI：`--smoke-test`（整棵控件树）+ `--screenshot 640x480`（真的出图：PNG 的 IHDR 宽高等于请求的尺寸、颜色数 > 8、报告里 `nonblank=true`）；
-- 窗口路径：解压出来的 `MikuMikuDream.exe` 跑 `python --script <一份脚本>`。入口名就是它，旧的
-  `--window-probe` 形态那个二进制已经点名拒绝了。它真的 `QAction::trigger()` 那几个菜单项：导入 PMX → 导入 VMD → 擦洗 →
-  存工程 → 读工程 → 新建。判三条：① 会话里有模型有动作且活末帧 == 动作末帧；② 擦洗之后要上传的那批字节
-  的内容摘要变（探针自己点名算出来的那 64 位）；③ 工程文件 存 → 读之后同一帧那批字节的内容摘要逐字相同
-  （外加：回到第 0 帧时与第 0 帧那一份逐字相同）。身份那一格（探针行上的 `upload=`）只判形状：它里面有两个
-  只增的序号。输入（`assets/fixtures/single-body-drop.{pmx,vmd}`，按资产自己的清单核对 sha256）从包外带
-  进去，cwd 在包外。跑不起来或某一步点名拒绝就是红，不是 skip；
-- 界面文案目录真的被读到了（`check_catalog_rendering`）：每种语言各跑一次，窗口标题 / 菜单标题 / 面板标题
-  三处读数与包内那份 `i18n/catalog.tsv` 里同一种语言的文本逐字相同，且不是 key（回落成 key 时红并点名是
-  哪一格）；
+- 窗口路径：解压出来的 `MikuMikuDream.exe` 跑 `python <一份脚本> -- <参数...>`（与命令行同一句法，脚本自己的参数只在 `--` 之后）。
+  它走完导入 PMX → 导入 VMD → 擦洗 → 存工程 → 新建 → 读工程，判三条：① 每一条调用都答 ok；② 会话里有模型有动作
+  且活末帧 == 动作末帧；③ 存盘之前与读回来之后，同一个帧那个值的内容摘要逐字相同。输入
+  （`assets/fixtures/single-body-drop.{pmx,vmd}`，按资产自己的清单核对 sha256）从包外带进去，cwd 在包外。
+  跑不起来或某一步点名拒绝就是红，不是 skip；
+- 界面文案目录的键齐全（`check_catalog_keys`）：这张菜单表的每一行在包内那份 `i18n/catalog.tsv` 里都有它那
+  一种语言的文本，且没有多出来的键；
 - 控制端口在净化环境里真的连得上（`check_control_port_in_purified_env`）：不带任何 flag 起包里那个 GUI
   （"新装"就是没有偏好文件，默认开），读 stdout 那一行 `[PORT]`，用只用标准库 socket 的客户端连上去、
   发一条 `{"type":"run_script","code":"result['up'] = True"}`、收一条 JSON 响应。端口号永远是产品报的那个，判据从不假定某个固定端口是空的。
@@ -211,49 +210,54 @@ README 那一族 key 与动作清单 / 端口那份契约的双向对死在 `tes
 `mise run pack` → `tools/pack_portable.py` 在打 zip 之前跑 `tools/check_portable.py` 的全部判据，最后几条
 问的是这棵树用得起来吗（都要真的起包里那个 exe）：
 
-1. 窗口路径：净化环境里真的走一遍上面那 8 条调用（`check_portable.check_window_path()`）；
-2. README 的那一节：包内每一份语言版的 README 里"怎么把一个模型和一段动作装上（照着做）"与包里那个二进制
-   自己用同一种语言报的 `app_actions()` 逐字一致（`check_portable.check_readmes()` /
+1. 菜单接得上：那个二进制自己报的菜单表里，每一行落在一次调用上的，那个算子名必须在同一次构建的
+   `--api-json` 里；落在一份脚本上的，那份脚本必须随包（`check_menu_wiring()`）；
+2. 窗口路径：净化环境里那个二进制跑一份脚本（`MikuMikuDream.exe python <脚本.py> -- <参数...>`，与命令行同一
+   句法），走完导入模型 → 导入动作 → 擦洗 → 存工程 → 新建 → 读工程，每一条调用都答 ok，存读之后同一个
+   值的内容摘要逐字回来（`check_window_path()`）；
+3. 控件树：包里那个 exe 的 `--smoke-test` 真的把整棵控件树建起来，它自己那条汇总读数全绿
+   （`check_the_smoke_test()`）；
+4. 入口名与句法：脚本走的是 `python` 这个入口名，一个写在 `--` 之前的词被点名拒绝
+   （`check_window_path_entry_name()`）；
+5. 界面文案目录的键齐全：这张菜单表的每一行在包内那份 `i18n/catalog.tsv` 里都有它那一种语言的文本，
+   而且没有多出来的键（`check_catalog_keys()`）；
+6. README 的那一节：包内每一份语言版的 README 里「怎么把一个模型和一段动作装上（照着做）」与包里那个二进制
+   自己用同一种语言报的菜单表逐字一致（`check_portable.check_readmes()` /
    `check_readme_walkthrough()`），以及按语言的范围（`check_readme_language_scope()`，见上一节）；
-3. 入口名：那份脚本走的是 `MikuMikuDream.exe python ...`（入口名），旧的 `--window-probe` 形态
-   必须被那个二进制点名拒绝（`check_window_path_entry_name()`）；
-4. 界面文案目录真的被读到了：每种语言各一次，窗口标题 / 菜单 / 面板标题三处读数 = 包内那份
-   `i18n/catalog.tsv` 的文本（不是 key）（`check_catalog_rendering()`）；
-5. 控制端口：净化环境里默认开、连得上、跑得通一条请求（`check_control_port_in_purified_env()`）；偏好开关
+7. 控制端口：净化环境里默认开、连得上、跑得通一条请求（`check_control_port_in_purified_env()`）；偏好开关
    off 之后连不上是看得见的失败（`check_control_port_preference_off()`）；
-6. 命令行那台宿主：净化环境里 `mmdm.exe --session start` 起一台后台宿主、经控制端口跑一段读 `state` 算子的脚本（含把包外
+8. 命令行那台宿主：净化环境里 `mmdm.exe --session start` 起一台后台宿主、经控制端口跑一段读 `state` 算子的脚本（含把包外
    带进来的一个测试样机装进去：装载前后那块会话读数的差）、`--session stop`（不带端口号）把它收掉，端口
    不再答应、那份端口文件不在了（`check_the_windowless_host_in_a_purified_env()`）。没有窗口也要一个会话
    这条路在包里同样成立，与上面那条窗口路径判的是两台不同的宿主。
 
-所以菜单没接上、或者解压出来连不上，就打不出包（不是"先打出来、再等测试发现"）。单跑这几条：
+所以菜单没接上、或者解压出来连不上，就打不出包（不是「先打出来、再等测试发现」）。单跑这几条：
 
     <python> tools\check_portable.py --root <包树> --no-dumpbin   # 全部判据（含窗口路径）
     <python> tools\check_portable.py --root <包树> --self-test    # 每条反证都在副本上真的跑一遍
 
-窗口路径的脚本只有一份（`check_portable.window_path_ops()`），顺序 = 对话框答案队列的消耗顺序：
+窗口路径的脚本只有一份（`check_portable.window_path_script()`），一条调用一行，参数在 `--` 之后：
 
-    trigger_action action=mmdm_action_import_pmx    # 菜单：导入 PMX 模型（答案队列 #1 = 包外那份 .pmx）
-    trigger_action action=mmdm_action_import_vmd    # 菜单：导入 VMD 动作（#2 = 包外那份 .vmd）
+    new_project                                     # 空工程
+    add_model path=<包外那份 .pmx>
+    select_row row=model:0                          # 点名新加进来的那份模型（当前模型是选择站着的那一个）
+    open_motion path=<包外那份 .vmd>
     set_frame frame=<末帧的一半>                     # 擦洗（末帧 = 资产清单里那份动作的 key_frames 最大值）
-    trigger_action action=mmdm_action_save_project  # 菜单：保存工程（#3 = 包外的一个 .project.json）
-    set_frame frame=0                               # 回到第 0 帧（那一批的内容摘要应当逐字回来）
-    trigger_action action=mmdm_action_open_project  # 菜单：打开工程（#4 = 同一个文件）
-    set_frame frame=<末帧的一半>                     # 同一帧、同一批字节的内容摘要，必须逐字相同
-    trigger_action action=mmdm_action_new_project   # 菜单：新建工程（会话真的回到空）
+    digest scope=edit_data                          # 存盘之前那个值的内容摘要
+    save_project path=<包外的一个 .project.json>
+    set_frame frame=0 / set_frame frame=<同一个帧>    # 同一个值的内容摘要必须逐字回来
+    new_project / open_project path=<同一个文件>      # 会话真的回到空，再读回来
+    state                                           # 那两份输入都在，活末帧 == 动作的末帧
+    digest scope=edit_data                          # 读回来的那个值：同一个 64 位
 
-"菜单是死项"这件事再也过不去。反证（票面 Comments 有原始输出）是把包里那个 exe 换成注掉一处 connect 的
-构建，于是探针点名那个菜单项、打包与验收当场红。
+「菜单是死项」这件事再也过不去。反证（`--self-test`）把包里那棵树的 `platforms/qoffscreen.dll` 拿掉，
+窗口路径当场红并点名 offscreen；把菜单表里那一行指向一个不存在的算子，菜单那条臂红并点名那一行。
 
-## 包内 README 的"怎么用"那一节是**生成**的
+## 包内 README 的「怎么用」那一节是**生成**的
 
-它不是人写的：打包时跑一次包里那个 `MikuMikuDream.exe python --script <一份脚本>`，把 `app_actions()` 报出来的那一串
+它不是人写的：打包时跑一次包里那个 `MikuMikuDream.exe --call capability_table`，把菜单表报出来的那一串
 （稳定名 + 显示文本）读回来。每一项的一句人话从界面文案目录 `i18n/catalog.tsv` 的
 `readme.walkthrough.note.<稳定名去掉 mmdm_action_ 后缀>` 取（键是稳定名，不是中文），再拼成那一节。
-
-* 于是"文档里写的名字"与"菜单里印的名字"是同一份来源，不可能漂成两份；
-* 目录里多一项而没有对应的那句话（或者反过来）就打包红（逼着人补文档）。那一节的形状只有一个实现
-  （`portable_common.walkthrough_lines` / `readme_walkthrough`），生成与判据都走它。
 
 ## 反证
 

@@ -15,16 +15,20 @@ typedef struct _object PyObject;
 
 namespace mmdm {
 
-typedef PyObject *(*PythonModuleInit)(void);
-
 //   The one module this version embeds, and the one name it answers for: which entries that module has, and which
-//   refusals it raises, is the front end's table, because the front end is the one whose door the module calls.
+//   refusals it raises, is this layer's table, because a script rides on a host here and the door it calls is the one
+//   its scope opened on that host.
 const char *python_module_name();
 
-//   That layer is not here: this name only carries "this name is not here" (an import fails by name, not as no such
-//   module).
-const char *ui_python_module_name();
-PythonModuleInit ui_python_module_init();
+//   One gesture, one syntax, in both front ends: 'python <script.py> [-- args...]'. The words after the first are the
+//   script's own, and the '--' is how a caller says so — an argument that comes before it is refused by name instead of
+//   being taken for a second path. The parsing is here because the two front ends must refuse the same line.
+struct ScriptArguments {
+    std::string script;
+    std::vector<std::string> script_args;
+    std::string problem;
+};
+ScriptArguments the_script_this_line_names(const std::vector<std::string> &args);
 
 int run_python_script(const std::string &script_path, const std::vector<std::string> &script_args);
 

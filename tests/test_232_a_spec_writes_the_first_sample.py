@@ -302,13 +302,13 @@ class ASpecThatIsWrongFailsLoudlyTest(unittest.TestCase):
         self.assertFalse(os.path.isfile(os.path.join(out, SAMPLE + ".pmx")),
                          "a spec that failed to parse still left a model on disk")
 
-    def test_a_spec_dir_that_does_not_exist_names_the_default_one(self):
+    def test_a_spec_dir_that_does_not_exist_names_the_one_it_was_given(self):
         here = scratch("missing")
-        rc, log = run_specs(os.path.join(here, "specs"), os.path.join(here, "out"))
-        self.assertEqual(1, rc, "a missing spec dir came back green:\n%s" % log)
-        default = os.path.join(os.path.dirname(os.path.abspath(MMDM)), "fixtures", "specs")
-        self.assertIn(default.replace(os.sep, "/"), log.replace(os.sep, "/"),
-                      "the failure does not name the default spec dir (%s):\n%s" % (default, log))
+        asked = os.path.join(here, "specs")
+        rc, log = run_specs(asked, os.path.join(here, "out"))
+        self.assertNotEqual(0, rc, "a missing spec dir came back green:\n%s" % log)
+        self.assertIn(asked.replace(os.sep, "/"), log.replace(os.sep, "/"),
+                      "the failure does not name the spec dir this call named (%s):\n%s" % (asked, log))
 
 
 if __name__ == "__main__":

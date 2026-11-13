@@ -172,9 +172,6 @@ std::string register_python_modules() {
     if (PyImport_AppendInittab(python_module_name(), PyInit_mmdm) != 0) {
         return "cannot register the embedded '" + std::string(python_module_name()) + "' module";
     }
-    if (PyImport_AppendInittab(ui_python_module_name(), ui_python_module_init()) != 0) {
-        return "cannot register the embedded '" + std::string(ui_python_module_name()) + "' module";
-    }
     return std::string();
 }
 

@@ -78,6 +78,8 @@ add_subdirectory(src/registration)
 
 # 在 add_subdirectory(src/cli) 之前把模块库列表取成普通变量（plan §2）。
 get_property(MMDM_MODULE_LIBS GLOBAL PROPERTY MMDM_MODULE_LIBS)
+
+#   两个前端：命令行那一枚只认识新三层，界面层那一枚在 Qt 可用时才进来。
 add_subdirectory(src/cli)
 
 # ---- GUI（票 12）：Qt 由 MMDM_QT_ROOT 带进来；没设就整体跳过；设了但校验不过就是红 ----
@@ -85,10 +87,5 @@ include(mmdm_qt)
 mmdm_setup_qt()
 if(MMDM_QT_AVAILABLE)
   add_subdirectory(src/gui)
-  #   界面层的影子树：只认识新三层，编成第二枚可执行文件，与旧那一枚并存一段时间。
-  add_subdirectory(src/gui_next)
 endif()
-
-#   命令行那棵影子树：同样只认识新三层，编成它自己那一枚可执行文件；它与旧那一枚并存到切换那一票。
-add_subdirectory(src/cli_next)
 

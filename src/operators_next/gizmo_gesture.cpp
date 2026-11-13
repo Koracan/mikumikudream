@@ -74,8 +74,13 @@ const ModelEvaluation *the_model_pose(const std::vector<ModelEvaluation> &poses,
 }
 
 std::string the_model_out_of_range_text(const EditData &edit, const View &view) {
-    return "[FAIL] gizmo: the current model index " + std::to_string(the_model_index(edit, view)) +
-           " is out of range: the scene has " + std::to_string(edit.models()) + " model instance(s)";
+    const std::size_t index = the_model_index(edit, view);
+    if (index >= edit.models())
+        return "[FAIL] gizmo: this session stands on no model (nothing is selected, and a gesture works on the model"
+               " the selection stands on): the scene has " +
+               std::to_string(edit.models()) + " model instance(s) - name one of them first";
+    return "[FAIL] gizmo: the current model index " + std::to_string(index) + " is out of range: the scene has " +
+           std::to_string(edit.models()) + " model instance(s)";
 }
 
 FrameIndex the_frame_of(const EditData &edit, const View &view) {

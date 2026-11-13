@@ -55,8 +55,6 @@ ARM_CELLS = (
     ("assembly_duration_ms", "what assembling this arm's batch of bytes cost"),
     ("viewport_assembly.calls", "how many times the assembly phase ran to hand that batch over"),
     ("viewport_assembly.ms", "how long that assembly phase took"),
-    ("assembly.skin_count", "how many times that assembly skinned the batch"),
-    ("assembly.skin_count_by_model", "how many times it skinned each model"),
 )
 #: 身份四格：一条读数缺了它就不许当回归读数用（runner 判这一件事，这里判它真的在）。
 IDENTITY_CELLS = ("command", "preview", "start_frame")
