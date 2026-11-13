@@ -7,5 +7,3 @@ mmdm_apply_common_settings(mmdm_physics)
 target_include_directories(mmdm_physics PUBLIC "${CMAKE_SOURCE_DIR}/src")
 
 target_link_libraries(mmdm_physics PUBLIC mmdm_core bullet276 PRIVATE mmdm_io)
-
-mmdm_register_module(physics)

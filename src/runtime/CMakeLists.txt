@@ -10,6 +10,4 @@ target_link_libraries(mmdm_runtime PUBLIC mmdm_core bullet276)
 
 target_compile_definitions(mmdm_runtime PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
 
-mmdm_register_module(runtime)
-
 mmdm_apply_baked_python_home(mmdm_runtime)
