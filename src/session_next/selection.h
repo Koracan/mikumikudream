@@ -55,7 +55,7 @@ bool the_gesture_applies_to(const Bone &bone, bool the_gesture_rotates, const Ve
 enum class GestureScope { Applies, BitsSayNo, AnotherAxis };
 GestureScope the_gesture_scope_of(const Bone &bone, bool the_gesture_rotates, const Vec3 &the_key_axis);
 
-//  叠加层的事实：画出来的骨就是上面那一组（同一处过滤），形状、颜色与尺寸由 session_next/bone_overlay.h 说。
+//  叠加层的事实：画出来的骨就是上面那一组（同一处过滤），形状、颜色与尺寸由 session/bone_overlay.h 说。
 //  selected 与 main 是骨架里的号；不在这一层里的那几根不算标成选中，主选中也一样。
 //  非骨控制器也在这份事实里（它自成一档形状）：位置是它这一帧的世界位置，手势候选压过键。
 session::BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const ModelAsset &asset,
@@ -70,7 +70,7 @@ struct PickCandidate {
     std::string name;
     //  非骨控制器：名字非空时这条候选是它（拾取命中的就是它，不是某根骨）。
     std::string controller;
-    //  画出来的那块形状：与叠加层读的是同一处定义（session_next/bone_overlay.h）。
+    //  画出来的那块形状：与叠加层读的是同一处定义（session/bone_overlay.h）。
     session::BoneMarkerShape shape = session::BoneMarkerShape::Circle;
     //  候选在这一张表里的序：深度与像素距离都一样时按它定胜负（骨的号与它同序）。
     int sequence = 0;
