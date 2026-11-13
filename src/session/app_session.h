@@ -15,7 +15,7 @@
 #include "session_next/session_state.h"
 #include "session/timeline.h"
 #include "session_next/view_write.h"
-#include "session/viewport_scene.h"
+#include "operators_next/viewport_scene.h"
 
 #include <atomic>
 #include <cstddef>

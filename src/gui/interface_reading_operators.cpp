@@ -28,7 +28,7 @@
 #include "operators/the_readings.h"
 #include "session/app_session.h"
 #include "session/readings.h"
-#include "session/viewport_scene.h"
+#include "operators_next/viewport_scene.h"
 
 namespace mmdm {
 namespace gui {

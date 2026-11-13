@@ -1,4 +1,4 @@
-#include "session/viewport_scene.h"
+#include "operators_next/viewport_scene.h"
 #include "core/env.h"
 #include "core/evaluation_model_sources.h"
 #include "core/value_doors.h"

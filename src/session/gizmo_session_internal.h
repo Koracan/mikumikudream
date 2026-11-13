@@ -10,7 +10,7 @@
 #include "eval/motion_sampler.h"
 #include "eval/pose_components.h"
 #include "session/digest_sources.h"
-#include "session/viewport_scene.h"
+#include "operators_next/viewport_scene.h"
 #include "io/json_writer.h"
 
 #include <cmath>

@@ -12,7 +12,7 @@
 #include "session/frame_cache.h"
 #include "session/frame_cells.h"
 #include "session/row_model.h"
-#include "session/viewport_scene.h"
+#include "operators_next/viewport_scene.h"
 #include "session/world_key.h"
 
 #include <array>

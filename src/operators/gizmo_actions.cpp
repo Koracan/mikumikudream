@@ -17,7 +17,7 @@
 #include "session_next/selection.h"
 #include "session/session_borrow.h"
 #include "session/the_answer.h"
-#include "session/viewport_scene.h"
+#include "operators_next/viewport_scene.h"
 #include "session_next/view_write.h"
 
 #include <algorithm>

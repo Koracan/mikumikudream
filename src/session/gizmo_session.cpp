@@ -8,7 +8,7 @@
 #include "eval/motion_edit.h"
 #include "eval/pose_components.h"
 #include "session/digest_sources.h"
-#include "session/viewport_scene.h"
+#include "operators_next/viewport_scene.h"
 #include "io/json_writer.h"
 
 #include <algorithm>
