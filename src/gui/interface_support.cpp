@@ -1,0 +1,114 @@
+#include "gui/interface_support.h"
+
+#include "operators_next/picture.h"
+
+#include "gui/window.h"
+
+#include "io/json_writer.h"
+
+#include <QtWidgets/QWidget>
+
+#include <string>
+
+namespace mmdm {
+namespace gui {
+
+operators::Answer a_reading(const std::string &text) {
+    operators::Answer answer;
+    answer.reading.shape = operators::AnswerShape::Text;
+    answer.reading.text = text;
+    return answer;
+}
+
+operators::Answer a_refusal(const std::string &why) {
+    operators::Answer answer;
+    answer.reading.shape = operators::AnswerShape::Text;
+    answer.refuse(why);
+    answer.reading.text = answer.refusal;
+    return answer;
+}
+
+operators::AnswerWith<session::View> a_view_write(const session::View &view, const std::string &text) {
+    operators::AnswerWith<session::View> answer;
+    answer.view() = view;
+    answer.reading.shape = operators::AnswerShape::Text;
+    answer.reading.text = text;
+    return answer;
+}
+
+operators::AnswerWith<session::View> a_view_refusal(const session::View &view, const std::string &why) {
+    operators::AnswerWith<session::View> answer;
+    answer.view() = view;
+    answer.reading.shape = operators::AnswerShape::Text;
+    answer.refuse(why);
+    answer.reading.text = answer.refusal;
+    return answer;
+}
+
+operators::AnswerWith<EditData, session::View> a_both_write(const EditData &edit, const session::View &view,
+                                                            const std::string &text) {
+    operators::AnswerWith<EditData, session::View> answer;
+    answer.edit() = edit;
+    answer.view() = view;
+    answer.reading.shape = operators::AnswerShape::Text;
+    answer.reading.text = text;
+    return answer;
+}
+
+operators::AnswerWith<EditData, session::View> a_both_refusal(const EditData &edit, const session::View &view,
+                                                              const std::string &why) {
+    operators::AnswerWith<EditData, session::View> answer;
+    answer.edit() = edit;
+    answer.view() = view;
+    answer.reading.shape = operators::AnswerShape::Text;
+    answer.refuse(why);
+    answer.reading.text = answer.refusal;
+    return answer;
+}
+
+MainWindow *the_window_or_nothing(const std::string &name, operators::Answer &answer) {
+    MainWindow *window = the_window_of_this_run();
+    if (window == nullptr) {
+        answer = a_refusal(name + ": this run has no window, so there is no widget tree to read; nothing was done");
+        return nullptr;
+    }
+    return window;
+}
+
+std::string reading_value_cell(const std::string &text, const char *name) {
+    const std::string key = std::string("\"") + name + "\":";
+    const std::size_t at = text.find(key);
+    if (at == std::string::npos)
+        return "null";
+    std::size_t from = at + key.size();
+    int depth = 0;
+    for (std::size_t index = from; index < text.size(); ++index) {
+        const char c = text[index];
+        if (c == '{' || c == '[')
+            ++depth;
+        else if (c == '}' || c == ']') {
+            if (depth == 0)
+                return text.substr(from, index - from);
+            --depth;
+        } else if (c == ',' && depth == 0) {
+            return text.substr(from, index - from);
+        }
+    }
+    return text.substr(from);
+}
+
+ViewportSite the_site_in_hand(const session::View &view) { return operators::the_canvas_in_hand(view); }
+
+std::string a_widget_cell(const QWidget &widget) {
+    return std::string("{\"name\":") + json::quote(widget.objectName().toStdString()) +
+           ",\"class\":" + json::quote(widget.metaObject()->className()) +
+           ",\"visible\":" + (widget.isVisible() ? "true" : "false") + ",\"width\":" + std::to_string(widget.width()) +
+           ",\"height\":" + std::to_string(widget.height()) + "}";
+}
+
+std::string a_quoted(const std::string &text) { return json::quote(text); }
+
+std::string an_integer(long long value) { return std::to_string(value); }
+
+}
+}

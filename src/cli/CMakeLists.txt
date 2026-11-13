@@ -1,17 +1,24 @@
-add_executable(mmdm main.cpp api_json.cpp session_host.cpp temporary_session.cpp python_module.cpp
-  interface_layer_operators.cpp interface_layer_renderers.cpp interface_layer_image_decoder.cpp
-  offscreen_session.cpp)
+file(GLOB MMDM_CLI_NEXT_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 
+add_executable(mmdm ${MMDM_CLI_NEXT_SOURCES})
 mmdm_apply_common_settings(mmdm)
 
 target_compile_definitions(mmdm PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
 
-set(MMDM_ALL_LIBS mmdm_operators ${MMDM_MODULE_LIBS})
+#   这一枚只认识新三层：会话、算子、宿主。它的链接行里不出现 mmdm_session / mmdm_operators / mmdm_control ——
+#   那三个库是下一票要删的东西，这一枚可执行文件存在的意义之一就是不经过它们。
+target_link_libraries(mmdm PRIVATE
+  mmdm_host_next
+  mmdm_operators_next
+  mmdm_session_next
+)
 
-target_link_libraries(mmdm PRIVATE mmdm_registration ${MMDM_ALL_LIBS})
-
+#   一段脚本要解释器：这一枚带的模块是它自己的（cli/python_module.cpp），解释器与名空间在宿主那一层。
 find_package(Python3 COMPONENTS Development REQUIRED)
-target_link_libraries(mmdm PRIVATE Python3::Python)
+target_link_libraries(mmdm PRIVATE
+  mmdm_python_host
+  Python3::Python
+)
 
 if(NOT MMDM_PYTHON_ROOT)
   set(MMDM_PYTHON_ROOT "${Python3_ROOT_DIR}")
@@ -20,7 +27,6 @@ if(NOT MMDM_PYTHON_ROOT OR NOT IS_DIRECTORY "${MMDM_PYTHON_ROOT}")
   message(FATAL_ERROR
     "需要 MMDM_PYTHON_ROOT（Python 安装前缀，用作解释器 home）。tools/build.bat 会传，或自己 -DMMDM_PYTHON_ROOT=...")
 endif()
-mmdm_apply_baked_python_home(mmdm)
 
 if(WIN32)
   file(GLOB MMDM_PYTHON_DLLS "${MMDM_PYTHON_ROOT}/python3*.dll" "${MMDM_PYTHON_ROOT}/DLLs/python3*.dll")
@@ -33,5 +39,3 @@ if(WIN32)
       COMMENT "copy ${dll} next to mmdm.exe")
   endforeach()
 endif()
-
-message(STATUS "embedded CPython home: ${MMDM_PYTHON_ROOT} (libs ${Python3_LIBRARIES})")

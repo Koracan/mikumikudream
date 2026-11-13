@@ -1,49 +1,30 @@
-#include <QtCore/QByteArray>
-#include <QtCore/QString>
-#include <QtCore/qglobal.h>
-#include <QtGui/QGuiApplication>
+#include "gui/api_json.h"
+#include "gui/call_entry.h"
+#include "gui/operator_table.h"
+#include "gui/picture_probe.h"
+#include "gui/probes.h"
+#include "gui/smoke.h"
 
 #include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
 
-#include "cli/api_json.h"
-#include "gpu_render/gpu_frame.h"
-#include "gpu_render/offscreen_frame.h"
-#include "gui/control_port.h"
-#include "gui/python_command.h"
-#include "gui/session_executor.h"
-#include "gui/usage_text.h"
-#include "registration/registration.h"
-#include "report/digest.h"
-
-#include "gui/main_internal.h"
-#include "session/offscreen_session.h"
-
-using namespace mmdm::gui::main_detail;
+#ifndef MMDM_VERSION
+#define MMDM_VERSION "0.0.0-unknown"
+#endif
 
 namespace {
 
-const char *const kTheOneName = "python";
-
+//   This front end has no names yet: it is opened, asked for its table, or refused. The sentence says which of those
+//   two a caller wanted, so a mistyped flag is not mistaken for a missing feature.
 int no_such_name(const std::string &name) {
     std::fprintf(stderr,
-                 "[FAIL] mmdm_gui: there is no name '%s' in this front end; it has one, '%s', and"
-                 " 'mmdm_gui --help' says what it takes; nothing was done\n",
-                 name.c_str(), kTheOneName);
+                 "[FAIL] mmdm_gui: there is no name '%s' in this front end; the flags are --help, --version,"
+                 " --api-json, --self-test, --smoke-test, --call and --picture; nothing was done\n",
+                 name.c_str());
     std::fflush(stderr);
-    return mmdm::exit_code_refused();
-}
-
-int no_such_flag(const std::string &name) {
-    std::fprintf(stderr,
-                 "[FAIL] mmdm_gui: this front end takes no flag named '%s' (the flags are --help, --version,"
-                 " --port, --no-port and --api-json; its one name is '%s', and 'mmdm_gui --help' says what it"
-                 " takes); nothing was done\n",
-                 name.c_str(), kTheOneName);
-    std::fflush(stderr);
-    return mmdm::exit_code_refused();
+    return mmdm::gui::kRefused;
 }
 
 int a_flag_that_takes_nothing_else(const std::string &flag, const std::string &surplus) {
@@ -52,83 +33,99 @@ int a_flag_that_takes_nothing_else(const std::string &flag, const std::string &s
                  " silently ignored, so it is refused); nothing was done\n",
                  flag.c_str(), surplus.c_str());
     std::fflush(stderr);
-    return mmdm::exit_code_refused();
+    return mmdm::gui::kRefused;
 }
 
-//  帮助只有一个名字可选：那张表已经不在了，唯一的那个子命令就是这一行。
-int print_help(const std::vector<std::string> &args) {
-    for (std::size_t i = 1; i < args.size(); ++i) {
-        if (i == 1 && args[i] == kTheOneName)
-            continue;
-        std::fprintf(stderr,
-                     "[FAIL] mmdm_gui --help: there is no name '%s' in this front end; it has one, '%s', and"
-                     " 'mmdm_gui --help' says what it takes; nothing was done\n",
-                     args[i].c_str(), kTheOneName);
-        std::fflush(stderr);
-        return mmdm::exit_code_refused();
-    }
-    std::fputs(mmdm::gui::usage_text().c_str(), stdout);
+int print_the_version() {
+    std::printf("mmdm_gui %s (MikuMikuDream)\n", MMDM_VERSION);
     std::fflush(stdout);
-    return mmdm::exit_code_judged(true);
+    return mmdm::gui::kJudgedYes;
 }
 
-bool is_the_port_request(const std::string &arg) {
-    return arg == "--port" || arg == "--no-port" || arg.compare(0, 7, "--port=") == 0;
+int print_the_help() {
+    std::fputs("mmdm_gui (MikuMikuDream) - the interface layer\n"
+               "\n"
+               "  mmdm_gui --api-json     the operator table, the exit codes and the schema string, as JSON\n"
+               "  mmdm_gui --self-test    one plain window, measured (can this machine draw at all)\n"
+               "  mmdm_gui --smoke-test   the whole window tree, every key widget checked by name\n"
+               "  mmdm_gui --call NAME [k=v ...]  one call of this window, answered as text\n"
+               "  mmdm_gui --picture PATH [-- NAME k=v ...]...\n"
+               "                               one beat of this window drawn into a PNG (the calls it is given run"
+               " first)\n"
+               "  mmdm_gui --version      this program's version\n"
+               "  mmdm_gui --help         this text\n",
+               stdout);
+    std::fflush(stdout);
+    return mmdm::gui::kJudgedYes;
+}
+
+int print_the_api_json() {
+    const std::string text = mmdm::gui::the_api_json_text();
+    std::fwrite(text.data(), 1, text.size(), stdout);
+    std::fflush(stdout);
+    return mmdm::gui::kJudgedYes;
 }
 
 }
 
 int main(int argc, char **argv) {
-    mmdm::install_the_operators_or_stop();
-    //   离屏那一帧的设备由这一版宿主持有，渲染器表是函数表、挂不住它：这一跑把那一格交给 gpu 那条画法。
-    mmdm::gui::set_the_offscreen_frame_provider(
-        [] { return mmdm::gui::offscreen_frame_of(mmdm::session::the_offscreen_session()); });
+    mmdm::gui::install_the_operators();
     const std::vector<std::string> args(argv + 1, argv + argc);
-
     if (args.empty())
-        return runWindow(argc, argv, mmdm::gui::ControlPortRequest{});
-
+        return no_such_name(std::string());
     const std::string &first = args.front();
-    if (first == kTheOneName)
-        return mmdm::gui::runPythonCommand(args, argc, argv);
-    if (first == "--help" || first == "-h")
-        return print_help(args);
     const bool one_flag = args.size() == 1;
+    if (first == "--help" || first == "-h")
+        return print_the_help();
     if (first == "--version" || first == "-v") {
         if (!one_flag)
             return a_flag_that_takes_nothing_else(first, args[1]);
-        return printVersion();
-    }
-    if (first == "--self-test") {
-        if (!one_flag)
-            return a_flag_that_takes_nothing_else(first, args[1]);
-        return runSelfTest(argc, argv);
-    }
-    if (first == "--smoke-test") {
-        if (!one_flag)
-            return a_flag_that_takes_nothing_else(first, args[1]);
-        return runSmokeTest(argc, argv);
+        return print_the_version();
     }
     if (first == "--api-json") {
         if (!one_flag)
             return a_flag_that_takes_nothing_else(first, args[1]);
-        const std::string text = mmdm::api_json_text();
-        std::fwrite(text.data(), 1, text.size(), stdout);
-        std::fflush(stdout);
-        return mmdm::exit_code_judged(true);
+        return print_the_api_json();
     }
-    for (const std::string &arg : args) {
-        if (!is_the_port_request(arg))
-            continue;
-        const mmdm::gui::ControlPortRequestParse parsed = mmdm::gui::parse_control_port_request(args);
-        if (parsed.refused) {
-            std::fprintf(stderr, "%s\n", parsed.message.c_str());
-            std::fflush(stderr);
-            return parsed.exit_code;
+    if (first == "--self-test") {
+        if (!one_flag)
+            return a_flag_that_takes_nothing_else(first, args[1]);
+        return mmdm::gui::the_self_test(argc, argv);
+    }
+    if (first == "--call") {
+        if (args.size() < 2)
+            return no_such_name(std::string());
+        const std::string name = args[1];
+        const std::vector<std::string> pairs(args.begin() + 2, args.end());
+        return mmdm::gui::the_one_call(argc, argv, name, pairs);
+    }
+    if (first == "--smoke-test") {
+        if (!one_flag)
+            return a_flag_that_takes_nothing_else(first, args[1]);
+        return mmdm::gui::the_smoke_test(argc, argv);
+    }
+    if (first == "--picture") {
+        if (args.size() < 2)
+            return no_such_name(first);
+        //   The calls are written as groups: each group after a '--' is one call, its first word the name and the rest
+        //   the name=value pairs of that call. A word outside a group names nothing and is refused.
+        std::vector<std::vector<std::string>> calls;
+        for (std::size_t at = 2; at < args.size(); at++) {
+            if (args[at] == "--") {
+                calls.emplace_back();
+                continue;
+            }
+            if (calls.empty()) {
+                std::fprintf(stderr,
+                             "[FAIL] --picture takes its calls after a '--' (each '--' starts one call: the name and"
+                             " then its name=value pairs), and this one came before any: %s; nothing was done\n",
+                             args[at].c_str());
+                std::fflush(stderr);
+                return mmdm::gui::kRefused;
+            }
+            calls.back().push_back(args[at]);
         }
-        return runWindow(argc, argv, parsed.request);
+        return mmdm::gui::the_picture_written(argc, argv, args[1], calls);
     }
-    if (!first.empty() && first[0] == '-')
-        return no_such_flag(first);
     return no_such_name(first);
 }

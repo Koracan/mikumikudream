@@ -1,0 +1,104 @@
+#include "gui/picture_probe.h"
+
+#include "gui/api_json.h"
+#include "gui/platform.h"
+#include "gui/window.h"
+
+#include "cpu_render/png_writer.h"
+#include "operators_next/operator.h"
+#include "report/digest.h"
+#include "report/manifest.h"
+
+#include <QtWidgets/QApplication>
+
+#include <cstdio>
+#include <filesystem>
+#include <string>
+#include <system_error>
+
+namespace mmdm {
+namespace gui {
+namespace {
+
+std::string a_quoted(const std::string &text) { return "\"" + text + "\""; }
+
+int say_the_picture_cannot_be_written(const std::string &why) {
+    std::fprintf(stderr, "[FAIL] gui picture: %s\n", why.c_str());
+    std::fflush(stderr);
+    return kRefused;
+}
+
+}
+
+int the_picture_written(int argc, char **argv, const std::string &path,
+                        const std::vector<std::vector<std::string>> &calls) {
+    start_on_the_offscreen_platform_unless_one_was_named();
+    if (const std::string refusal = the_platform_refusal(); !refusal.empty())
+        return say_the_picture_cannot_be_written(refusal);
+    QApplication app(argc, argv);
+    MainWindow window;
+    window.show();
+    app.processEvents();
+
+    //   Every call this run was given goes through the same door the window uses, in the order it was given: a
+    //   picture of a scene is asked for by loading that scene, not by a second way of building one.
+    for (const std::vector<std::string> &one : calls) {
+        if (one.empty())
+            continue;
+        operators::Params params;
+        for (std::size_t at = 1; at < one.size(); at++) {
+            const std::size_t equals = one[at].find('=');
+            if (equals == std::string::npos)
+                return say_the_picture_cannot_be_written("'" + one[at] + "' is not name=value (the call '" + one[0] +
+                                                         "' was not run); nothing was drawn");
+            params[one[at].substr(0, equals)] = one[at].substr(equals + 1);
+        }
+        operators::OperatorResult answer;
+        const operators::CallStatus status = window.call(one[0], params, answer);
+        if (status == operators::CallStatus::Ran && answer.ok)
+            continue;
+        std::printf("[FAIL] %s status=%s ok=%s\n", one[0].c_str(),
+                    operators::call_status_text(status, answer.ok).c_str(), answer.ok ? "yes" : "no");
+        if (!answer.refusal.empty())
+            std::printf("  refusal: %s\n", answer.refusal.c_str());
+        std::fflush(stdout);
+        return kJudgedNo;
+    }
+
+    window.beat_once();
+    app.processEvents();
+
+    const Viewport *viewport = window.viewport();
+    if (viewport == nullptr)
+        return say_the_picture_cannot_be_written("this window has no viewport widget, so there is no picture to write");
+    const cpu_render::RenderImage &picture = viewport->picture();
+    if (!picture.ok) {
+        std::printf("[FAIL] gui picture: this beat drew no picture: %s\n",
+                    (picture.problem.empty() ? std::string("the renderer drew nothing") : picture.problem).c_str());
+        std::fflush(stdout);
+        return kJudgedNo;
+    }
+
+    std::string problem;
+    if (!cpu_render::write_png_rgb8(path, picture.width, picture.height, picture.rgba8, &problem))
+        return say_the_picture_cannot_be_written("the picture was drawn and not written:" + problem);
+    std::error_code error;
+    const std::uintmax_t bytes = std::filesystem::file_size(std::filesystem::u8path(path), error);
+    const std::string sha256 = sha256_file(path, &problem);
+    if (error || sha256.empty())
+        return say_the_picture_cannot_be_written("the picture on disk cannot be read back (" + path + ": " +
+                                                 (error ? error.message() : problem) + ")");
+
+    const cpu_render::RenderFacts &facts = picture.facts;
+    std::printf("[OK] gui picture: path=%s bytes=%llu sha256=%s width=%d height=%d frame=%d instances=%d draws=%lld"
+                " backend=%s adapter=%s devices=%zu targets=%zu pipelines=%zu static_geometry_uploads=%zu\n",
+                a_quoted(path).c_str(), static_cast<unsigned long long>(bytes), sha256.c_str(), picture.width,
+                picture.height, viewport->last_frame(), viewport->last_instances(), viewport->draws(),
+                picture.backend.c_str(), a_quoted(picture.adapter).c_str(), facts.devices, facts.targets,
+                facts.pipelines, facts.static_geometry_uploads);
+    std::fflush(stdout);
+    return kJudgedYes;
+}
+
+}
+}

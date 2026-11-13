@@ -1,41 +1,39 @@
 #pragma once
 
-#include "gui/selection_paint.h"
-#include "session/app_state.h"
-#include "session/project_layer.h"
-#include "session/row_model.h"
-#include "session/timeline.h"
+#include "core/key_types.h"
 
-#include <QtCore/QString>
 #include <QtWidgets/QWidget>
 
-#include <algorithm>
-#include <cstddef>
 #include <functional>
 #include <string>
 #include <vector>
 
 class QLabel;
 class QLineEdit;
-class QResizeEvent;
 class QScrollBar;
 class QToolButton;
 
 namespace mmdm {
-
 namespace gui {
 
-//   时间视图的行过滤三档：只看选中的那几行（连同它们的组与模型行）、看有键的行（连同选中的那几行）、
-//   看全部行。名字的拼法只在这里一处，算子的拒绝与读数都读它。
+//   The three ways the time view chooses which rows it shows. The names live here beside the widget, because the
+//   calls of this layer refuse an unknown one by naming these.
 enum class RowFilter { Selected, WithKeys, All };
 
 const char *row_filter_name(RowFilter filter);
 bool row_filter_named(const std::string &name, RowFilter *out);
 std::string row_filter_names_text(const std::string &separator);
 
-//   格子那一半：行名一列，整数帧一列一列，有键的格子一个菱形，游标那一帧一条竖线。它不持有会话，
-//   画什么由外面交进来；点击只交出去"点到了哪一格"，谁去改会话不是它的事。行名那一列按交进来的那一组
-//   把行画成选中，当家那一行字重再重一格。
+//   One row the time view draws: which row of the structure view it is, the words beside it, and the frames it holds a
+//   key on. It is read off the row model, which is the one copy of that answer.
+struct TimelineRow {
+    std::string identity;
+    std::string name;
+    std::vector<FrameIndex> keys;
+};
+
+//   The cell half: one name column and one column per whole frame, a diamond where a row holds a key, a vertical line
+//   on the cursor. It holds no session: what it draws is handed in, and a click hands out which cell it landed on.
 class TimeGrid : public QWidget {
   public:
     explicit TimeGrid(QWidget *parent = nullptr);
@@ -46,56 +44,26 @@ class TimeGrid : public QWidget {
     static constexpr int kRowHeight = 16;
     static constexpr int kRulerHeight = 14;
 
-    //   一个格子说的是"哪一可见行上的哪一帧有键"：行是下标进 visible_ 的那个槽位，x 由帧号按此刻的
-    //   缩放与滚动现算 —— 于是滚动与缩放不必重建格子，画的时候也不必现造字符串去比对身份。
-    struct Cell {
-        int row = 0;
-        int frame = 0;
-    };
-
-    //   一行画成什么样：不在选中的那一组里、是那一组的一员、或者就是那一组的当家那一行。
-    //   谁是主选中、谁是成员仍由上面那一格选定给；三档与颜色只在 gui/selection_paint.h 一处。
-    using RowMark = SelectionPaint;
-
-    //   revision 是"这份行与可见行的那一版"：与上一次建格子时是同一版就一份行也不复制、一个格子也不重建。
-    void set_rows(const std::vector<session::Row> &rows, const std::vector<int> &visible, long long revision);
+    void set_rows(const std::vector<TimelineRow> &rows);
     void set_range(int start_frame, int end_frame);
     void set_view(int px_per_frame, int scroll_frame, int scroll_row, int cursor_frame);
-    void set_selection(const std::vector<std::string> &selected, const std::string &main);
-    //   画与读数读的都是这一处：一行的标记只有这一个答案。
-    RowMark row_mark(const std::string &identity) const;
+    void set_marked(const std::vector<std::string> &marked, const std::string &the_main);
 
-    const std::vector<Cell> &cells() const { return cells_; }
-    //   格子重建的那两笔账（控件建起来以来的累计）：重建了几次、一共造了多少个格子。两张问题
-    //   （"一拍重建了几次"与"一次重建造了多少个"）各有一个答案，所以是两格。
-    long long cell_rebuilds() const { return cell_rebuilds_; }
-    long long cells_built() const { return cells_built_; }
-    //   真的画在格子里的那几格：行在可视那一段里、帧列也在可视那一段里（外面那几格画不出来）。
-    std::vector<Cell> visible_cells() const;
-    struct ChildName {
-        std::string name;
-        std::string kind;
-    };
-    int line_x() const { return line_x_; }
-    int px_per_frame() const { return px_per_frame_; }
-    int scroll_frame() const { return scroll_frame_; }
-    int scroll_row() const { return scroll_row_; }
-    int visible_rows() const { return static_cast<int>(visible_.size()); }
+    int visible_rows() const { return static_cast<int>(rows_.size()); }
     int rows_on_screen() const;
     int columns_on_screen() const;
     int x_of_frame(int frame) const;
     int frame_of_x(int x) const;
     int row_at(int y) const;
-    std::string identity_of_row(int row) const;
-    const Cell *cell_of(int row, int frame) const;
+    const std::string &identity_of_row(int row) const;
+    bool cell_of(int row, int frame) const;
+    bool row_is_marked(const std::string &identity) const;
+    int line_x() const { return line_x_; }
 
-    void set_cell_clicked(std::function<void(const std::string &, int)> callback) {
-        cell_clicked_ = std::move(callback);
-    }
-    void set_frame_clicked(std::function<void(int)> callback) { frame_clicked_ = std::move(callback); }
-    void set_delete_pressed(std::function<void()> callback) { delete_pressed_ = std::move(callback); }
-    //   滚轮是纯呈现的输入：缩放、横向滚帧、纵向滚行各一条，谁改那三格不是它的事。
-    void set_wheel_moved(std::function<void(int notches)> callback) { wheel_moved_ = std::move(callback); }
+    void set_cell_clicked(std::function<void(const std::string &, int)> callback);
+    void set_frame_clicked(std::function<void(int)> callback);
+    void set_delete_pressed(std::function<void()> callback);
+    void set_wheel_moved(std::function<void(int)> callback);
     long long delete_presses() const { return delete_presses_; }
     bool send_key(int key);
 
@@ -108,18 +76,11 @@ class TimeGrid : public QWidget {
     void keyPressEvent(QKeyEvent *event) override;
 
   private:
-    void rebuild_cells();
     void report_a_dragged_frame(int frame);
 
-    std::vector<session::Row> rows_;
-    std::vector<int> visible_;
-    std::vector<Cell> cells_;
-    //   这一份格子是按哪一版建出来的（-1 = 还没建过），以及那两笔账。
-    long long rows_revision_ = -1;
-    long long cell_rebuilds_ = 0;
-    long long cells_built_ = 0;
-    std::vector<std::string> selection_;
-    std::string main_selection_;
+    std::vector<TimelineRow> rows_;
+    std::vector<std::string> marked_;
+    std::string the_main_;
     int px_per_frame_ = 8;
     int scroll_frame_ = 0;
     int scroll_row_ = 0;
@@ -128,8 +89,6 @@ class TimeGrid : public QWidget {
     int end_frame_ = 0;
     int line_x_ = 0;
     long long delete_presses_ = 0;
-    //   拖动的起点在帧那一带（按在一颗菱形上是选那一支键，不是拖游标）；每一步的帧落在 dragged_frame_ 上，
-    //   同一帧里挪来挪去不算一步。
     bool scrubbing_ = false;
     int dragged_frame_ = 0;
     std::function<void(const std::string &, int)> cell_clicked_;
@@ -138,8 +97,8 @@ class TimeGrid : public QWidget {
     std::function<void(int)> wheel_moved_;
 };
 
-//   时间视图：头部是播放按钮、帧号输入框与帧/时间读数，下面那一半是格子。缩放、滚动与行过滤是这一扇
-//   窗口自己的状态：不进撤销栈、不进工程文件、换一份会话就回默认。
+//   The time view: a play button, a frame number box, the frame and time readings, the row filter, the grid and its
+//   two scrollbars. Zoom, scroll and filter are this window's own state: they enter no undo step and no project file.
 class TimeView : public QWidget {
   public:
     explicit TimeView(QWidget *parent = nullptr);
@@ -153,7 +112,6 @@ class TimeView : public QWidget {
     static const char *const kFilterKeysName;
     static const char *const kFilterSelectedName;
     static const char *const kDataName;
-    //   格子的两条滚动条：横向那条覆盖整条时间轴，纵向那条按可见行分页。
     static const char *const kHScrollName;
     static const char *const kVScrollName;
 
@@ -161,55 +119,31 @@ class TimeView : public QWidget {
     static constexpr int kMinPxPerFrame = 3;
     static constexpr int kMaxPxPerFrame = 48;
 
-    //   挂载读的是四面答案里的数：行模型那一份（rows）、状态那一份（行模型版号、区间、游标、当前模型）与
-    //   时间线那一份（它属于哪一层工程、它排到第几帧）。控件一格都不问会话。
-    //   rows_source = 行模型是照哪一份编辑数据拼的（它的身份没动就不重抄一遍行）；model = 这一扇面板跟的
-    //   那一个模型。
-    //   timeline_end = 时间线此刻真的排到的那一帧（右端画到它）；generation = 它属于哪一层工程：面板记下
-    //   它挂的是哪一份，换了一层（装载 / 打开工程 / 新建工程）它就跟着换；同一份上 refresh 只是跟上，不重挂。
-    void attach_session(const session::RowModel &rows, const std::string &rows_source, int start_frame, int end_frame,
-                        int timeline_end, int initial_frame, long long generation, int model = 0);
-    void show_frame(int frame);
-    //   已经挂在这一份时间线上时，"游标跟上"只是移游标：重挂会再走一次 set_range 与窗口那一侧的挂接，那不是移游标。
-    //   挂在同一条时间线上：世代与那两端都还是这一次挂上去的那一对。只比世代不够 —— 换一份工程时世代可以
-    //   从头数，而控件那一对区间还停在上一条时间线上。
-    bool attached_to(long long generation, int start_frame, int end_frame) const {
-        return attached_generation_ == generation && start_ == start_frame && end_ == std::max(start_frame, end_frame);
-    }
-    //  刷新读的是会话交回来的答案：状态那一份、行模型那一份与播放那一格。它自己不向会话要一格。
-    void refresh(const session::AppState &state, const session::RowModel &rows, bool playing);
-    void retranslate();
-
-    void set_range(int start_frame, int end_frame);
-    int start_frame() const { return start_; }
-    int end_frame() const { return end_; }
-    int load_end_frame() const { return load_end_frame_; }
-
-    //   帧这一格的后端是移动帧那条算子：点、拖、帧号回车都从这里过，每一步一次调用（一次拖动就是 N 次移动帧）。
-    //   控件只交出去"要哪一帧"，改会话的只有算子 —— 它没有一条通往窗口的线。
-    void set_frame_move_callback(std::function<void(int frame)> callback) { frame_move_ = std::move(callback); }
-    //   播放键那一下交给窗口：开播与停播只有播放那条算子一处，按钮不自己改那一格。
-    void set_play_pause_callback(std::function<void()> callback) { play_pause_ = std::move(callback); }
-
-    int frame() const { return frame_; }
-    //   播放这一格：播放那条读数（写它的是 play_pause）交回来的那一格，控件只持着它。
-    bool playing() const { return playing_; }
-
-    //   窗口私有的那三格。它们是纯呈现：不进撤销栈、不进工程文件、也不进会话账。
     struct Display {
         int px_per_frame = kDefaultPxPerFrame;
         int scroll_frame = 0;
         int scroll_row = 0;
         RowFilter filter = RowFilter::Selected;
     };
+
+    void set_range(int start_frame, int end_frame);
+    int start_frame() const { return start_; }
+    int end_frame() const { return end_; }
+    int frame() const { return frame_; }
+    bool playing() const { return playing_; }
+
+    //   The rows on show, the frames the time view stands on, and the three cells this window keeps: the caller hands
+    //   all of that in, so the widget asks the session nothing.
+    void show_rows(const std::vector<TimelineRow> &rows, int start_frame, int end_frame, int cursor_frame,
+                   bool playing);
+    void show_frame(int frame);
+    void retranslate();
+
     Display display() const;
-    //   wanted 里为 -1 的那几格不动（只改被点名的那一格）。返回这一次真的变了的格数。
     int set_display(int px_per_frame, int scroll_frame, int scroll_row, int filter);
     RowFilter filter() const { return filter_; }
-    //   纵向滚动的下界：最后一页停在底部（不是停在最后一根骨，那会在下面留一片空白）。
     int last_scroll_row() const;
 
-    //   帧号输入框提交一格文本。ok=false 时 problem 点名那段文本，游标与游标后面的世界一个字节都没动。
     struct FrameSubmission {
         bool ok = false;
         int frame = 0;
@@ -217,116 +151,37 @@ class TimeView : public QWidget {
     };
     FrameSubmission submit_frame_text(const QString &text);
     QString frame_text() const;
+    std::string frame_text_error() const { return frame_text_error_; }
 
-    //   点一格：格子真的在那里才算。组与模型那两行是合计行（跳帧，但不选键）。
     enum class CellClick { Unknown, Aggregate, Selected };
     CellClick click_cell(const std::string &identity, int frame);
+
+    void set_frame_move_callback(std::function<void(int frame)> callback);
+    void set_play_pause_callback(std::function<void()> callback);
     void set_cell_clicked(std::function<void(const std::string &, int)> callback);
     void set_delete_pressed(std::function<void()> callback);
     bool send_key(int key);
     long long delete_presses() const;
 
     TimeGrid *grid() const { return grid_; }
+    QLineEdit *frame_box() const { return frame_edit_; }
+    const std::vector<TimelineRow> &rows() const { return drawn_; }
+    const std::vector<std::string> &marked_rows() const { return marked_; }
+    const std::string &the_main_mark() const { return the_main_; }
+    void set_marked(const std::vector<std::string> &marked, const std::string &the_main);
 
-    struct Report {
-        int frame = 0;
-        int start_frame = 0;
-        int end_frame = 0;
-        int load_end_frame = 0;
-        bool playing = false;
-        std::string interval_ms;
-        std::string time_text;
-        std::string seconds_text;
-        std::string cache;
-        std::string identity;
-        std::string edit_identity;
-        std::string error;
-        std::string frame_text_error;
-        int rows = 0;
-        int zoom = kDefaultPxPerFrame;
-        int scroll_frame = 0;
-        int scroll_row = 0;
-        bool filter_all = false;
-        int line_x = 0;
-    };
-    const Report &report() const { return report_; }
-    QString report_line() const;
-
-    //   一条滚动条此刻的四个数：它就是控件自己的读数，不是另记的一份。
-    struct Scrollbar {
-        int minimum = 0;
-        int maximum = 0;
-        int page_step = 0;
-        int value = 0;
-    };
-
-    //   这一格是时间视图自己的读数：画出来的行、菱形与竖线，加上那三格窗口私有的状态。
-    struct LiveReading {
-        bool has_model = false;
-        int frame = 0;
-        int start_frame = 0;
-        int end_frame = 0;
-        int line_x = 0;
-        int px_per_frame = kDefaultPxPerFrame;
-        int scroll_frame = 0;
-        int scroll_row = 0;
-        RowFilter filter = RowFilter::Selected;
-        int rows_on_screen = 0;
-        int columns_on_screen = 0;
-        std::vector<std::string> identities;
-        std::vector<std::string> row_model_identities;
-        bool identities_are_the_row_model = false;
-        //   这一份行模型是哪一版：会话手里那一格被拼了几次（结构视图读的是同一格，两边报同一个数）。
-        long long row_model_builds = 0;
-        //   一格菱形画在整窗图里的哪一处：身份、帧号与它此刻站的那个像素（x 由缩放与滚动现算）。
-        struct Cell {
-            std::string identity;
-            int frame = 0;
-            int x = 0;
-        };
-        std::vector<Cell> cells;
-        std::size_t cells_total = 0;
-        //   格子重建的那两笔账（见 TimeGrid 的同一对名字）。
-        long long cell_rebuilds = 0;
-        long long cells_built = 0;
-        //   格子控件在整窗图里的那一块（窗口坐标）：抓一张整窗图之后裁它。
-        struct Box {
-            int x = 0;
-            int y = 0;
-            int width = 0;
-            int height = 0;
-        };
-        Box grid;
-        std::vector<TimeGrid::ChildName> children;
-        std::size_t selected_rows = 0;
-        std::vector<std::string> selected_row_identities;
-        std::size_t main_mark_rows = 0;
-        std::string main_mark_identity;
-        std::vector<std::string> selected_identities;
-        std::string selected_row;
-        bool selected_key_present = false;
-        std::string selected_key_row;
-        int selected_key_frame = -1;
-        bool playing = false;
-        std::string frame_text;
-        std::string frame_text_error;
-        Scrollbar hscroll;
-        Scrollbar vscroll;
-    };
-    //  这一条读数只读控件与交进来的那几份答案（状态、行模型、选中的键、播放），它自己不问会话。
-    LiveReading live_reading(const session::AppState &state, const session::RowModel &rows,
-                             const session::SelectedKey &key, bool playing) const;
+    int line_x() const { return grid_ != nullptr ? grid_->line_x() : 0; }
+    std::string range_text() const;
+    std::string time_text() const;
+    std::string data_text() const;
+    QString frame_tip();
 
   protected:
     void resizeEvent(QResizeEvent *event) override;
 
   private:
     void refresh_labels();
-    //   行模型只在这一份编辑数据的身份或模型号动过时才抄一遍；可见行只在行模型或选中的那几行动过时
-    //   重算。两者真的变了才让 rows_revision_ 长一格，格子按它决定要不要重建。
-    void set_rows(const session::RowModel &rows, const std::string &source, int model, bool selection_moved);
-    //   行序不变、只换可见的那几行：三档过滤走它，不重新拼行模型。
-    void choose_visible_rows();
+    void choose_the_rows();
     void sync_filter_buttons();
     void sync_view();
     void sync_scrollbars();
@@ -344,29 +199,18 @@ class TimeView : public QWidget {
     QLabel *data_label_ = nullptr;
     QScrollBar *hscroll_ = nullptr;
     QScrollBar *vscroll_ = nullptr;
-    std::vector<session::Row> rows_;
-    std::vector<int> visible_;
-    //   造出 rows_ 的那一份答案与它那一版：版号没换就不把手里的行再抄一遍，格子按 rows_revision_ 决定重不重建。
-    long long rows_revision_ = 0;
-    int rows_model_ = -1;
-    std::string rows_source_;
-    //   结构视图选中的那几行（没有选中任何骨时是模型行）：行过滤的前两档都读它。
-    std::vector<std::string> selected_rows_;
-    //   会话里整组选中的那几根（画成选中的行就是它们）与其中当家那一根。
-    std::vector<std::string> selection_;
-    std::string main_selection_;
+    std::vector<TimelineRow> all_rows_;
+    std::vector<TimelineRow> drawn_;
+    std::vector<std::string> marked_;
+    std::string the_main_;
     int start_ = 0;
     int end_ = 0;
-    int load_end_frame_ = 0;
     int frame_ = 0;
-    //   挂的是哪一层工程的时间线（timeline 那条读数的那一格）：-1 = 还没有挂上过。
-    long long attached_generation_ = -1;
     bool playing_ = false;
     RowFilter filter_ = RowFilter::Selected;
     int px_per_frame_ = kDefaultPxPerFrame;
     int scroll_frame_ = 0;
     int scroll_row_ = 0;
-    //   跟随只在游标真的换了一帧时决定要不要翻页：同一帧上反复刷新不把人的手滚动作废。
     int last_followed_frame_ = -1;
     bool syncing_scrollbars_ = false;
     std::string frame_text_error_;
@@ -374,10 +218,7 @@ class TimeView : public QWidget {
     std::function<void()> play_pause_;
     std::function<void(const std::string &, int)> cell_clicked_;
     std::function<void()> delete_pressed_;
-    Report report_;
 };
-
-std::string time_view_reading_json(const std::string &surface, const TimeView::LiveReading &reading);
 
 }
 }
