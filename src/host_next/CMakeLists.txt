@@ -13,8 +13,6 @@ target_include_directories(mmdm_host_next PUBLIC "${CMAKE_SOURCE_DIR}/src")
 target_link_libraries(mmdm_host_next PUBLIC
   mmdm_operators_next
   mmdm_session_next
-  mmdm_operators
-  mmdm_session
 )
 
 if(WIN32)
