@@ -1,5 +1,6 @@
 #include "gui/window.h"
 
+#include "gui/file_dialogs.h"
 #include "gui/language.h"
 #include "gui/reading_text.h"
 
@@ -496,17 +497,39 @@ ScriptReport MainWindow::run_a_script_under_the_data_root(const std::string &rel
     return report;
 }
 
-std::string MainWindow::trigger(const std::string &row_name) {
+std::string MainWindow::the_path_asked_for(const std::string &kind_name, std::string *problem) {
+    const FileDialogKind *kind = the_file_dialog_kind(kind_name);
+    if (kind == nullptr) {
+        if (problem != nullptr)
+            *problem =
+                "this window has no dialog named '" + kind_name + "' (it has " + the_file_dialog_names(", ") + ")";
+        return std::string();
+    }
+    note_a_dialog_opened(true);
+    const std::string path = ask_for_a_path(this, *kind, problem);
+    note_a_dialog_opened(false);
+    return path;
+}
+
+std::string MainWindow::trigger(const std::string &row_name, std::string *problem) {
     const MenuAction *row = find_a_menu_action(row_name);
     if (row == nullptr) {
-        say("the menu row '" + row_name + "' is not in this window's table");
+        const std::string said = "the menu row '" + row_name + "' is not in this window's table";
+        if (problem != nullptr)
+            *problem = said;
+        say(said);
         return std::string();
     }
     if (row->landing == Landing::Script) {
         const ScriptReport report = run_a_script_under_the_data_root(row->command);
         const std::string said = the_text_of_a_report(report);
-        if (report.refused || !report.ran || report.exit_code != operators::kJudgedYes)
+        //   A script that refused answers with its own sentence: that line already names the call and the reason, so
+        //   the row hands it on instead of writing a second prefix in front of it.
+        if (report.refused || !report.ran || report.exit_code != operators::kJudgedYes) {
             std::fprintf(stderr, "%s\n", said.c_str());
+            if (problem != nullptr)
+                *problem = said;
+        }
         say(said);
         return said;
     }
@@ -538,9 +561,18 @@ std::string MainWindow::trigger(const std::string &row_name) {
             }
         } else if (arg.from == ArgFrom::PhysicsSwitch) {
             value = host_.the_session().edit().project().session().physics ? "off" : "on";
-        } else {
-            say("the menu row '" + row_name + "' asks for a file, and this front end asks no dialogs yet");
-            return std::string();
+        } else if (arg.from == ArgFrom::Path) {
+            std::string why;
+            value = the_path_asked_for(arg.dialog_kind, &why);
+            if (value.empty()) {
+                const std::string said = row_name + ": refusing: " + why;
+                if (problem != nullptr)
+                    *problem = said;
+                std::fprintf(stderr, "[FAIL] %s\n", said.c_str());
+                std::fflush(stderr);
+                say(said);
+                return said;
+            }
         }
         params[arg.name] = value;
         if (arg.name == "panel")

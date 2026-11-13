@@ -1,6 +1,7 @@
 #include "gui/interface_support.h"
 
 #include "gui/action_table.h"
+#include "gui/file_dialogs.h"
 #include "gui/key_widgets.h"
 #include "gui/language.h"
 #include "gui/window.h"
@@ -10,7 +11,6 @@
 #include "operators_next/registry.h"
 
 #include <QtCore/QCoreApplication>
-#include <QtCore/QDir>
 #include <QtCore/QFileInfo>
 #include <QtCore/QString>
 #include <QtCore/qglobal.h>
@@ -18,7 +18,6 @@
 #include <QtGui/QKeyEvent>
 #include <QtWidgets/QAbstractButton>
 #include <QtWidgets/QApplication>
-#include <QtWidgets/QFileDialog>
 #include <QtWidgets/QMainWindow>
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QWidget>
@@ -349,7 +348,13 @@ void register_the_window_calls() {
                                 answer.reading.text = answer.refusal;
                                 return answer;
                             }
-                            const std::string landed = window->trigger(name);
+                            std::string problem;
+                            const std::string landed = window->trigger(name, &problem);
+                            if (!problem.empty()) {
+                                answer.refuse(problem);
+                                answer.reading.text = answer.refusal;
+                                return answer;
+                            }
                             answer.reading.text = std::string("{\"action\":") + a_quoted(name) +
                                                   ",\"command\":" + a_quoted(window->the_last_answer_command()) +
                                                   ",\"landed\":" + a_quoted(landed) + "}";
@@ -582,52 +587,35 @@ void register_the_window_calls() {
 
     add_operator(a_call(
         "ask_path",
-        "ask the person for one path through the file dialog this build puts on the display, and answer the path they picked",
+        "ask the person for one path through the file dialog this build puts on the display, and answer the path they"
+        " picked",
         {
-            {"kind", true, "which kind of file dialog to ask for (this build declares the kinds listed here)",
-             "open-model,open-motion,open-project,save-project,export-baked-vmd", operators::ParamType::Text},
+            {"kind", true,
+             "which kind of file dialog to ask for (this build declares the kinds listed here; the table of them also"
+             " holds the filter each one starts on)",
+             the_file_dialog_names(","), operators::ParamType::Text},
         },
-        [kNoDialog](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("ask_path", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
             const std::string kind = operators::param_text(params, "kind");
-            static const std::pair<const char *, const char *> kTheKinds[] = {
-                {"open-model", "*.pmx"},    {"open-motion", "*.vmd"},      {"open-project", "*.mmdm"},
-                {"save-project", "*.mmdm"}, {"export-baked-vmd", "*.vmd"},
-            };
-            const char *filter = nullptr;
-            for (const auto &one : kTheKinds) {
-                if (kind == one.first)
-                    filter = one.second;
-            }
-            if (filter == nullptr) {
-                std::string kinds;
-                for (const auto &one : kTheKinds)
-                    kinds += (kinds.empty() ? "" : ", ") + std::string(one.first);
-                answer.refuse("ask_path: refusing: '" + kind +
-                              "' is not a kind of file dialog this"
-                              " build declares (" +
-                              kinds + "); nothing was done");
+            if (the_file_dialog_kind(kind) == nullptr) {
+                answer.refuse("ask_path: refusing: '" + kind + "' is not a kind of file dialog this build declares (" +
+                              the_file_dialog_names(", ") + "); nothing was done");
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            if (QGuiApplication::platformName() == QString::fromUtf8("offscreen")) {
-                answer.refuse(std::string("ask_path: refusing: ") + kNoDialog);
+            std::string why;
+            const std::string path = window->the_path_asked_for(kind, &why);
+            if (path.empty()) {
+                answer.refuse("ask_path: refusing: " + why);
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            const bool saving = kind == "save-project" || kind == "export-baked-vmd";
-            window->note_a_dialog_opened(true);
-            const QString chosen = saving ? QFileDialog::getSaveFileName(window, QString::fromStdString(kind),
-                                                                         QString(), QString::fromUtf8(filter))
-                                          : QFileDialog::getOpenFileName(window, QString::fromStdString(kind),
-                                                                         QString(), QString::fromUtf8(filter));
-            window->note_a_dialog_opened(false);
-            answer.reading.text =
-                std::string("{\"kind\":") + a_quoted(kind) + ",\"path\":" + a_quoted(chosen.toStdString()) + "}";
+            answer.reading.text = std::string("{\"kind\":") + a_quoted(kind) + ",\"path\":" + a_quoted(path) + "}";
             return answer;
         }));
 

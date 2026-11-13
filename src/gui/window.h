@@ -72,8 +72,15 @@ class MainWindow : public QMainWindow, public host::HostView, private operators:
 
     //   One menu row: its arguments are resolved here out of the values this window shows (a switch row names the
     //   target, not the state), and the row lands on the door as one call. The answer's own line comes back. A row that
-    //   lands on a script runs that file under this run's data root, on this window's session.
-    std::string trigger(const std::string &row_name);
+    //   lands on a script runs that file under this run's data root, on this window's session. A row whose argument is
+    //   a file asks for it through this window's one dialog; when nothing could be asked or handed on, the sentence
+    //   comes back in *problem and the row runs nothing.
+    std::string trigger(const std::string &row_name, std::string *problem = nullptr);
+
+    //   One file dialog, named by the kind this build declares, put on the display by the one place that does that,
+    //   with this window's modal bookkeeping around it (the control port holds its queue while a dialog is up). A name
+    //   this build has no kind for is refused with the ones it has.
+    std::string the_path_asked_for(const std::string &kind, std::string *problem);
 
     //   The console's one line: a request of this window's interpreter, in the namespace the panel keeps. One request
     //   is one outermost scope, exactly like one click, so the checkpoint is pushed once when it closes.
