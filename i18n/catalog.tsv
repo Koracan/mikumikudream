@@ -55,6 +55,8 @@ action.view_axes	en	Axes
 action.view_axes	zh	坐标轴
 action.view_bones	en	Overlay
 action.view_bones	zh	叠加层
+action.view_console	en	Python Console
+action.view_console	zh	Python 控制台
 action.view_gizmo	en	Gizmo
 action.view_gizmo	zh	手柄
 action.view_grid	en	Grid
@@ -115,6 +117,8 @@ action_tip.view_axes	en	View: the three world axes (red x, green y, blue z) draw
 action_tip.view_axes	zh	View：视口里那三根世界坐标轴（红 x、绿 y、蓝 z）的显隐（开 / 关）
 action_tip.view_bones	en	View: the overlay layer - the selected model's bone markers (one per bone: a circle for a bone that cannot translate, a square for one that can), a line to each child, the IK bone's gap filled and the selected bone in red, together with the scene camera's gizmo (the frustum at its eye and the gaze dot at its look-at) - turn it on / off; the gpu renderer draws it, and the camera gizmo stays out while the viewport looks through that camera (it is off by default)
 action_tip.view_bones	zh	View：视口里那层叠加层的显隐（开 / 关）：选中模型的骨标记（不能平移的骨画圆、能平移的画方），朝子骨连线，IK 骨的空隙填上，选中的骨是红的，加上场景相机的图形（眼点处的视锥与注视点上的圆点）；这一层由 gpu 渲染器画，视口正看着那台相机时其中的相机图形不画，默认关
+action_tip.view_console	en	View: show/hide the Python console panel (hidden by default). It runs on the session in this window, shares one executor with the script entry, and keeps its namespace between executions.
+action_tip.view_console	zh	View：显示 / 隐藏 Python 控制台面板（默认隐藏）。它跑在这个窗口的会话上，与脚本入口共用同一个执行器，命名空间在多次执行之间保持。
 action_tip.view_gizmo	en	View: the three handles over the selected bone in the viewport - turn them on / off
 action_tip.view_gizmo	zh	View：视口里选中骨骼上那三个手柄的显隐（开 / 关）
 action_tip.view_grid	en	View: the world grid on the ground in the viewport - turn it on / off
@@ -369,6 +373,8 @@ readme.walkthrough.note.view_axes	en	draw the three world axes (red x, green y, 
 readme.walkthrough.note.view_axes	zh	在视口里画那三根世界坐标轴（红 x、绿 y、蓝 z），或者不画
 readme.walkthrough.note.view_bones	en	draw the overlay layer with the gpu renderer - the selected model's bone markers (one marker per bone: a circle for a bone that cannot translate, a square for one that can), a line to each child, the IK bone's gap filled, and the scene camera's gizmo (its frustum and its gaze dot) - or leave it out: it is off by default
 readme.walkthrough.note.view_bones	zh	用 gpu 渲染器画那层叠加层（选中模型的骨标记：每根骨一个，不能平移的骨是圆、能平移的是方；朝子骨连线，IK 骨的空隙填上；加上场景相机的图形：视锥与注视点上的圆点），或者不画 —— 这一层默认关
+readme.walkthrough.note.view_console	en	show / hide the Python console at the bottom of the window (it starts hidden): one line at a time, on this window's session, its namespace kept between lines
+readme.walkthrough.note.view_console	zh	显示 / 隐藏窗口底部的 Python 控制台（一开始是收起的）：一次一行，跑在这个窗口的会话上，命名空间在多行之间保持
 readme.walkthrough.note.view_gizmo	en	draw the three handles over the selected bone, or leave them out
 readme.walkthrough.note.view_gizmo	zh	在选中的骨骼上画那三个手柄，或者不画
 readme.walkthrough.note.view_grid	en	draw the world grid on the ground, or leave it out
@@ -451,9 +457,5 @@ time_view.range	en	Frame %1 / [%2..%3]
 time_view.range	zh	帧 %1 / [%2..%3]
 time_view.time	en	t = %1 s (%3 fps)
 time_view.time	zh	t = %1 s（%3 fps）
-view.console	en	Python Console
-view.console	zh	Python 控制台
-view.console_tip	en	View: show/hide the Python console panel (hidden by default). It runs on the session in this window, shares one executor with the script entry, and keeps its namespace between executions.
-view.console_tip	zh	View：显示 / 隐藏 Python 控制台面板（默认隐藏）。它跑在这个窗口的会话上，与脚本入口共用同一个执行器，命名空间在多次执行之间保持。
 window.title	en	MikuMikuDream
 window.title	zh	MikuMikuDream

@@ -323,11 +323,10 @@ void register_the_window_calls() {
                                 return answer;
                             answer.reading.shape = operators::AnswerShape::Text;
                             const std::string name = operators::param_text(params, "action");
-                            if (find_a_menu_action(name) == nullptr && name != the_console_toggle_name()) {
+                            if (find_a_menu_action(name) == nullptr) {
                                 std::string known;
                                 for (const MenuAction &row : the_menu_actions())
                                     known += (known.empty() ? "" : ", ") + row.name;
-                                known += std::string(", ") + the_console_toggle_name();
                                 answer.refuse("trigger_action: refusing: '" + name +
                                               "' is not a name this window knows (" + known + "); nothing was done");
                                 answer.reading.text = answer.refusal;
