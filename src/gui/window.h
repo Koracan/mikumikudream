@@ -140,6 +140,10 @@ class MainWindow : public QMainWindow, public host::HostView, private operators:
     int rows_in_the_menu(const std::string &menu) const;
     void set_the_row_tick(const std::string &name, bool on);
     bool the_row_tick(const std::string &name) const;
+    //   Whether a row of this window's menus can be pressed right now: the name it lands on is in this run's table (a
+    //   script row is a file this run carries), and the two rows that move the edit history say whether there is a
+    //   step to move. The menu bar and a row's own context menu read this one answer.
+    bool the_row_can_act(const MenuAction &row) const;
 
     void note_the_call(const operators::OperatorCallEvent &the_call) override;
     //   A script's calls run deeper than one, so the window does not hear them one by one: it follows the values when

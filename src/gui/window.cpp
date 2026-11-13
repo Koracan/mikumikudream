@@ -706,14 +706,17 @@ void MainWindow::refresh_the_menus() {
             }
             action->setChecked(checked);
         }
-        if (row.command == "undo")
-            action->setEnabled(the.history().cursor() > 0);
-        else if (row.command == "redo")
-            action->setEnabled(the.history().cursor() < the.history().depth());
-        else
-            action->setEnabled(operators::Registry::instance().find(row.command) != nullptr ||
-                               row.landing == Landing::Script);
+        action->setEnabled(the_row_can_act(row));
     }
+}
+
+bool MainWindow::the_row_can_act(const MenuAction &row) const {
+    const session::Session &the = host_.the_session();
+    if (row.command == "undo")
+        return the.history().cursor() > 0;
+    if (row.command == "redo")
+        return the.history().cursor() < the.history().depth();
+    return operators::Registry::instance().find(row.command) != nullptr || row.landing == Landing::Script;
 }
 
 void MainWindow::refresh_the_properties() {
@@ -757,8 +760,8 @@ std::vector<RowMenuItem> MainWindow::the_menu_of_the_row(const std::string &iden
     const MenuAction *attach = find_a_menu_action("mmdm_action_view_attach");
     if (attach == nullptr)
         return items;
-    items.push_back(RowMenuItem{attach->name, an_action_label(attach->name).toStdString(), true, true,
-                                host_.the_session().view().attached()});
+    items.push_back(RowMenuItem{attach->name, an_action_label(attach->name).toStdString(), the_row_can_act(*attach),
+                                the_row_holds_a_cell(*attach), host_.the_session().view().attached()});
     return items;
 }
 
