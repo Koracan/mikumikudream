@@ -43,6 +43,7 @@
 #include <QtWidgets/QVBoxLayout>
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -156,6 +157,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), host_(the_run_has
     the_beat_->setSingleShot(true);
     QObject::connect(the_beat_, &QTimer::timeout, this, [this] { the_beat_arrived(); });
     start_the_beat();
+    //   Every key of this window passes this filter before the focused widget: what the keymap names is answered here,
+    //   whatever widget holds the focus.
+    QCoreApplication::instance()->installEventFilter(this);
 
     retranslate();
     catch_up();
@@ -942,9 +946,45 @@ void MainWindow::show_the_help(const std::string &payload) {
         dock_help_->show();
 }
 
-//   The one key entry of this window: the keymap says what this combination does, and the row it names says which of
-//   the three landings the press takes. A text input keeps its keys to itself, so typing a letter into a field never
-//   starts a drag or moves the cursor.
+//   The rows this filter takes off the focused widget: a printable letter or digit, which the structure tree's keyboard
+//   search and the time view's own search would swallow, and the three keys of a gesture no widget has a use for. A row
+//   that names a key a widget navigates with is not here: the widget gets it first, and what it lets through arrives at
+//   keyPressEvent on the way up.
+bool the_row_is_taken_from_the_focus(const KeyRow &row) {
+    const std::string name = row.key;
+    if (name.size() == 1)
+        return std::isalnum(static_cast<unsigned char>(name[0])) != 0;
+    return name == "space" || name == "escape" || name == "return";
+}
+
+//   The keymap read before the focused widget rather than after it, for the rows above: a widget that keeps a printable
+//   key for its own keyboard search would answer a press the user aimed at a command. A text input keeps every key it
+//   needs, and a menu or a dialog on top answers its own rows.
+bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
+    if (event == nullptr || event->type() != QEvent::KeyPress)
+        return QMainWindow::eventFilter(watched, event);
+    const QWidget *receiver = qobject_cast<QWidget *>(watched);
+    if (receiver == nullptr || (receiver != this && !isAncestorOf(receiver)))
+        return QMainWindow::eventFilter(watched, event);
+    //   A menu and a dialog are windows of their own: their arrows, their Enter and their Escape answer their own rows,
+    //   and a question this window puts to the person is not one of the keymap's commands.
+    if (QApplication::activePopupWidget() != nullptr || QApplication::activeModalWidget() != nullptr || modal_is_up() ||
+        the_focus_is_a_text_input())
+        return QMainWindow::eventFilter(watched, event);
+    const QKeyEvent *key = static_cast<QKeyEvent *>(event);
+    const KeyRow *row =
+        find_a_key_row(key->key(), (key->modifiers() & Qt::ControlModifier) != 0,
+                       (key->modifiers() & Qt::ShiftModifier) != 0, (key->modifiers() & Qt::AltModifier) != 0);
+    if (row == nullptr || !the_row_is_taken_from_the_focus(*row))
+        return QMainWindow::eventFilter(watched, event);
+    event->accept();
+    run_a_key_row(*row);
+    return true;
+}
+
+//   The rows the filter left alone, when the widget they went to did not use them: the keymap says what this
+//   combination does, and the row it names says which of the three landings the press takes. A text input keeps its
+//   keys to itself, so typing a letter into a field never starts a drag or moves the cursor.
 void MainWindow::keyPressEvent(QKeyEvent *event) {
     if (event == nullptr || the_focus_is_a_text_input()) {
         QMainWindow::keyPressEvent(event);
@@ -1012,31 +1052,43 @@ void MainWindow::catch_up() {
     catching_up_ = false;
 }
 
-//   Which call one pointer event is: the left and the right button are the gizmo's (a pick and the handle it drags),
-//   the middle button and the wheel are the view's own navigation. A move with no button held -- the pointer merely
-//   crossing the viewport -- is neither: it picks nothing and drags nothing.
-const char *the_call_of_this_pointer(const PointerEvent &event) {
+//   Which call one pointer event is: the left and the right button are the gizmo's (a pick, the handle it grabs, and
+//   the two ways a drag a key began ends), the middle button and the wheel are the view's own navigation. A move with
+//   no button held is the drag of a g or r key, which follows the pointer alone; with no such drag it is nothing at all.
+const char *the_call_of_this_pointer(const PointerEvent &event, bool a_modal_drag_runs) {
     if (event.phase == "wheel")
         return "view_mouse";
     if (event.button == "middle")
         return "view_mouse";
     if (event.button == "left" || event.button == "right")
         return "gizmo_mouse";
+    if (a_modal_drag_runs && event.phase == "move")
+        return "gizmo_mouse";
     return nullptr;
 }
 
 void MainWindow::the_pointer_arrived(const PointerEvent &event) {
-    const char *const name = the_call_of_this_pointer(event);
+    const session::GizmoGesture &gesture = host_.the_session().view().gesture();
+    const char *const name = the_call_of_this_pointer(event, gesture.modal_dragging);
     if (name == nullptr)
+        return;
+    const bool the_gizmo = std::string(name) == "gizmo_mouse";
+    //   A gizmo move or release with no drag behind it belongs to a plain click: the press already picked, there is
+    //   nothing to follow and nothing to end. The machine's refusal for those two is for a caller asking for one on its
+    //   own. The view's own navigation is not a drag of the gizmo's, so its moves are untouched.
+    if (the_gizmo && (event.phase == "move" || event.phase == "release") && !gesture.dragging)
         return;
     operators::Params params;
     params["phase"] = event.phase;
     params["x"] = std::to_string(event.x);
     params["y"] = std::to_string(event.y);
-    const bool the_gizmo = std::string(name) == "gizmo_mouse";
     if (the_gizmo) {
         if (event.ctrl)
             params["ctrl"] = "on";
+        //   Which button this press is about: a bare move carries none, and the drag a key began reads it to tell the
+        //   left hand (end it here) from the right one (drop it).
+        if (event.button == "left" || event.button == "right")
+            params["button"] = event.button;
     } else {
         if (!event.button.empty())
             params["button"] = event.button;

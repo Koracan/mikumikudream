@@ -17,7 +17,9 @@
 #include "operators/picture.h"
 #include "session/view_write.h"
 
+#include <QtCore/QCoreApplication>
 #include <QtCore/QString>
+#include <QtGui/QMouseEvent>
 
 #include <algorithm>
 #include <string>
@@ -177,6 +179,39 @@ AnswerWith<session::View> the_navigation_answered(AnswerWith<session::View> answ
 }
 
 void register_the_viewport_calls() {
+
+    //   The window grab does not carry a widget that draws through its own render target, so a run that wants to look at
+    //   the picture asks the widget for its own framebuffer.
+    add_operator(a_call(
+        "viewport_picture_shot", "write the picture the viewport drew into a PNG and answer its size",
+        {
+            {"path", true, "where the PNG is written", "", operators::ParamType::Text},
+        },
+        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            answer.reading.shape = operators::AnswerShape::Text;
+            MainWindow *window = the_window_or_nothing("viewport_picture_shot", answer);
+            Viewport *viewport = window != nullptr ? window->viewport() : nullptr;
+            if (viewport == nullptr) {
+                answer.refuse("viewport_picture_shot: this window has no viewport widget; nothing was written");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const std::string path = operators::param_text(params, "path");
+            const QImage picture = viewport->grabFramebuffer();
+            if (picture.isNull() || path.empty() || !picture.save(QString::fromStdString(path), "PNG")) {
+                answer.refuse("viewport_picture_shot: refusing: the viewport's own framebuffer is not a picture this"
+                              " run can write (the path is " +
+                              (path.empty() ? std::string("empty") : path) + "); nothing was written");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            answer.reading.text = std::string("{\"path\":") + a_quoted(path) +
+                                  ",\"width\":" + an_integer(picture.width()) +
+                                  ",\"height\":" + an_integer(picture.height()) + "}";
+            return answer;
+        }));
+
     add_operator(a_call(
         "viewport_ledger", "the devices and the batches this run handed to the picture", {},
         [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
@@ -206,7 +241,9 @@ void register_the_viewport_calls() {
                 ",\"draws\":" + an_integer(report.frames) + ",\"drawn\":" + (report.ok ? "true" : "false") +
                 ",\"draw_failure\":" + a_quoted(report.failure) +
                 ",\"device_pixel_ratio\":" + json::number(viewport->devicePixelRatioF()) +
-                ",\"last_phase\":" + a_quoted(pointer.phase) + ",\"cursor\":" + an_integer(view.cursor()) + "}";
+                ",\"last_phase\":" + a_quoted(pointer.phase) +
+                ",\"mouse_tracking\":" + (viewport->hasMouseTracking() ? "true" : "false") +
+                ",\"cursor\":" + an_integer(view.cursor()) + "}";
             return answer;
         }));
 
@@ -395,6 +432,11 @@ void register_the_viewport_calls() {
              "on = the control key is held down with this event (a press on a bone then adds it to"
              " the selection instead of replacing the selection with it)",
              "", operators::ParamType::Switch},
+            {"button", false,
+             "which button this press is about: left ends the drag a g or r key runs and keeps its pose,"
+             " right cancels it. A press with neither is the left one; the button is read only while such"
+             " a drag runs",
+             "left,right", operators::ParamType::Text},
         },
         [](const Params &params, const EditData &edit, const session::View &view, const session::EditStack &history) {
             AnswerWith<EditData, session::View> answer;
@@ -426,21 +468,26 @@ void register_the_viewport_calls() {
                 operators::param_text(params, "ctrl") == "on" ? values::SelectMode::Add : values::SelectMode::Replace;
             const operators::GizmoMachine &machine = operators::the_gizmo_machine();
             operators::GestureStep step;
-            if (phase == "press") {
+            if (phase == "press" && view.gesture().modal_dragging) {
+                //   The drag a g or r key runs is not picked by a press: the left button ends it where the pose stands
+                //   (the keys are the only writer) and the right one drops it. Neither picks a bone nor grabs a handle.
+                step = operators::param_text(params, "button") == "right"
+                           ? machine.the_gesture_is_cancelled(edit, view, history)
+                           : machine.the_gesture_ends(at, edit, view, history);
+            } else if (phase == "press") {
                 //   A press is the one a mouse makes: a gizmo handle under the pointer is grabbed first, and a press
-                //   that hits no handle picks and starts the drag of what it picked. The reading that tells the two
-                //   apart is the machine's own, so the window and a script press the same way.
+                //   that hits no handle picks. It never arms a drag of its own: the drag of the gizmo is the one a key
+                //   began, and its progress comes from moves, not from a held button.
                 operators::GestureBegin begin;
                 begin.at = at;
                 begin.grab_mode = view.gesture().grab_mode;
                 begin.grab_spec = view.gesture().grab_spec;
                 begin.drag_spec = view.gesture().drag_spec;
-                const bool a_handle_is_under_it = !view.selection().empty() && [&machine, &at, &edit, &view] {
+                begin.grab_armed = !view.selection().empty() && [&machine, &at, &edit, &view] {
                     const values::GizmoHandleHit hit = machine.the_handle_under_the_pointer(at, edit, view);
                     return hit.ok && hit.hit;
                 }();
-                begin.grab_armed = a_handle_is_under_it;
-                begin.drag_armed = !a_handle_is_under_it;
+                begin.drag_armed = false;
                 step = machine.the_gesture_begins(begin, edit, view, history);
             } else if (phase == "move") {
                 step = machine.the_gesture_moves(at, edit, view, history);
@@ -457,6 +504,85 @@ void register_the_viewport_calls() {
             if (!step.ok && !step.problem.empty())
                 answer.refuse("gizmo_mouse: " + step.problem);
             answer.reading.text = answer.refusal.empty() ? answer.reading.text : answer.refusal;
+            return answer;
+        }));
+
+    //   The one door a script has to a pointer: it builds a real mouse event at a pixel and sends it to the viewport
+    //   widget, so an unattended run presses, drags and lets go exactly where a hand would (the widget's own handlers
+    //   turn it into the same calls the window makes).
+    add_operator(a_call(
+        "viewport_pointer", "send one real mouse event at one pixel of the viewport widget",
+        {
+            {"phase", true, "which phase of the pointer this is", "press,move,release", operators::ParamType::Text},
+            {"x", true, "the pixel the pointer is at, horizontal", "", operators::ParamType::Number},
+            {"y", true, "the pixel the pointer is at, vertical", "", operators::ParamType::Number},
+            {"button", false, "which button this event is about (a move with no button held carries none)",
+             "left,middle,right", operators::ParamType::Text},
+            {"held", false, "on = that button stays down during a move", "", operators::ParamType::Switch},
+            {"ctrl", false, "on = the control key is held with this event", "", operators::ParamType::Switch},
+            {"shift", false, "on = the shift key is held with this event", "", operators::ParamType::Switch},
+            {"alt", false, "on = the alt key is held with this event", "", operators::ParamType::Switch},
+        },
+        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            answer.reading.shape = operators::AnswerShape::Text;
+            MainWindow *window = the_window_or_nothing("viewport_pointer", answer);
+            Viewport *widget = window != nullptr ? window->viewport() : nullptr;
+            if (widget == nullptr) {
+                answer.refuse("viewport_pointer: this window has no viewport widget, so a pointer stands nowhere;"
+                              " nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const std::string phase = operators::param_text(params, "phase");
+            Qt::MouseButton button = Qt::LeftButton;
+            const std::string named = operators::param_text(params, "button");
+            if (named == "middle")
+                button = Qt::MiddleButton;
+            else if (named == "right")
+                button = Qt::RightButton;
+            else if (!named.empty() && named != "left") {
+                answer.refuse("viewport_pointer: refusing: '" + named +
+                              "' is not a button of a mouse (left, middle, right); nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            QEvent::Type type = QEvent::MouseMove;
+            Qt::MouseButton the_button = Qt::NoButton;
+            Qt::MouseButtons held = Qt::NoButton;
+            if (phase == "press") {
+                type = QEvent::MouseButtonPress;
+                the_button = button;
+                held = button;
+            } else if (phase == "release") {
+                type = QEvent::MouseButtonRelease;
+                the_button = button;
+            } else if (phase == "move") {
+                if (operators::param_text(params, "held") == "on")
+                    held = button;
+            } else {
+                answer.refuse("viewport_pointer: refusing: '" + phase +
+                              "' is not a phase of a pointer (press, move, release); nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            Qt::KeyboardModifiers modifiers;
+            if (operators::param_text(params, "ctrl") == "on")
+                modifiers |= Qt::ControlModifier;
+            if (operators::param_text(params, "shift") == "on")
+                modifiers |= Qt::ShiftModifier;
+            if (operators::param_text(params, "alt") == "on")
+                modifiers |= Qt::AltModifier;
+            const QPointF at(a_number_of(operators::param_text(params, "x"), 0.0),
+                             a_number_of(operators::param_text(params, "y"), 0.0));
+            const QPointF global = widget->mapToGlobal(at.toPoint());
+            QMouseEvent event(type, at, global, the_button, held, modifiers);
+            QCoreApplication::sendEvent(widget, &event);
+            const PointerEvent &pointer = widget->last_pointer();
+            answer.reading.text =
+                std::string("{\"phase\":") + a_quoted(pointer.phase) + ",\"button\":" + a_quoted(pointer.button) +
+                ",\"pointer_x\":" + std::to_string(pointer.x) + ",\"pointer_y\":" + std::to_string(pointer.y) +
+                ",\"pointer_events\":" + an_integer(widget->pointer_events()) + "}";
             return answer;
         }));
 
@@ -491,13 +617,24 @@ void register_the_viewport_calls() {
                 }
                 //   G and R are the two free drags: the subject follows the pointer in the view plane, and the
                 //   handle is what says which of the two a drag is (a rotate handle is the only thing that turns it
-                //   into a rotation).
+                //   into a rotation). The drag stands on the pixel the pointer is at, never on the corner of the
+                //   canvas: the ray it starts from is the one every later move is measured against.
                 operators::ModalDrag drag;
                 drag.spec.space = values::GizmoSpace::World;
                 drag.spec.constraint = values::GizmoConstraint::View;
                 drag.spec.handle = key == "g" ? values::GizmoHandle::TranslateXY : values::GizmoHandle::RotateView;
                 drag.site = site;
-                const operators::GestureStep step = machine.the_gesture_begins_a_modal_drag(drag, edit, view, history);
+                const MainWindow *window = the_window_of_this_run();
+                if (window != nullptr && window->viewport() != nullptr) {
+                    drag.px = window->viewport()->last_pointer().x;
+                    drag.py = window->viewport()->last_pointer().y;
+                }
+                //   A second g or r is the other drag, not a second one on top of the first: the one that runs is
+                //   dropped, with the candidate pose it holds, before this one begins.
+                const session::View standing =
+                    view.gesture().dragging ? machine.the_gesture_is_cancelled(edit, view, history).view : view;
+                const operators::GestureStep step =
+                    machine.the_gesture_begins_a_modal_drag(drag, edit, standing, history);
                 answer.view() = step.view;
                 answer.reading.text = std::string("{\"key\":") + a_quoted(key) +
                                       ",\"gesture\":" + a_quoted(key == "g" ? "translate" : "rotate") +

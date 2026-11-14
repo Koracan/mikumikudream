@@ -10,7 +10,6 @@
 #include <QtGui/QMouseEvent>
 #include <QtGui/QAction>
 #include <QtGui/QFontMetrics>
-#include <QtGui/QGuiApplication>
 #include <QtGui/QPainter>
 #include <QtGui/QPalette>
 #include <QtWidgets/QHeaderView>
@@ -167,20 +166,6 @@ StructureView::StructureView(QTreeWidget *tree) : tree_(tree) {
     tree_->viewport()->installEventFilter(this);
     tree_->installEventFilter(this);
     set_columns(columns_.object, columns_.kind, columns_.keys);
-    QObject::connect(tree_, &QTreeWidget::itemClicked, tree_, [this](QTreeWidgetItem *item, int) {
-        if (item == nullptr)
-            return;
-        const std::string identity = item->data(0, Qt::UserRole).toString().toStdString();
-        if (identity.empty())
-            return;
-        const Qt::KeyboardModifiers held = QGuiApplication::keyboardModifiers();
-        ClickGesture gesture = ClickGesture::Replace;
-        if ((held & Qt::ShiftModifier) != 0)
-            gesture = ClickGesture::Extend;
-        else if ((held & Qt::ControlModifier) != 0)
-            gesture = ClickGesture::Add;
-        click_the_row(identity, gesture);
-    });
     //   键盘把当前行挪走，与点一下那一行是同一件事：选择跟着走（组行除外：挪到一个组上不改选择，也不开合它）。
     QObject::connect(tree_, &QTreeWidget::currentItemChanged, tree_,
                      [this](QTreeWidgetItem *current, QTreeWidgetItem *) {
@@ -418,6 +403,13 @@ bool StructureView::eventFilter(QObject *watched, QEvent *event) {
     }
     if (watched != tree_->viewport())
         return QObject::eventFilter(watched, event);
+    //   这一次点击的松开也留在这里：控件自己那一条松开会把当前行挪到鼠标下，而当前行就是连选的锚点，
+    //   于是松开这一步会把按下刚写好的加选与连选换成一次替换。
+    if (event->type() == QEvent::MouseButtonRelease && the_press_is_ours_) {
+        the_press_is_ours_ = false;
+        event->accept();
+        return true;
+    }
     //   同一个格子上的第二次快按会被平台翻成双击、不再发一次按下：符号这一格两种都认，连点几下就开合几下。
     if (event->type() != QEvent::MouseButtonPress && event->type() != QEvent::MouseButtonDblClick)
         return QObject::eventFilter(watched, event);
@@ -426,10 +418,28 @@ bool StructureView::eventFilter(QObject *watched, QEvent *event) {
         return QObject::eventFilter(watched, event);
     const QModelIndex index = tree_->indexAt(mouse->position().toPoint());
     const QRect cell = the_indicator_cell(*tree_, index);
-    if (!cell.isValid() || !cell.contains(mouse->position().toPoint()))
+    if (cell.isValid() && cell.contains(mouse->position().toPoint())) {
+        //   符号那一格只切换展开：这一下不再往下走控件"落当前行 / 改选中"的那条路。
+        toggle_the_indicator(index);
+        the_press_is_ours_ = event->type() == QEvent::MouseButtonPress;
+        return true;
+    }
+    //   一次按下按的是这一下自己的修饰键，不是键鼠全局那一格：控件在按下时就改当前行（替换语义），
+    //   等到松开才由 itemClicked 判手势，那时锚点已经不是按下之前那一行，连选与加选都塌成一次替换。
+    if (event->type() != QEvent::MouseButtonPress || !index.isValid())
         return QObject::eventFilter(watched, event);
-    //   符号那一格只切换展开：这一下不再往下走控件"落当前行 / 改选中"的那条路。
-    toggle_the_indicator(index);
+    //   indexAt 给的是鼠标下那一栏的那一格，而身份只写在第一栏上。
+    const std::string identity = index.siblingAtColumn(0).data(Qt::UserRole).toString().toStdString();
+    if (identity.empty())
+        return QObject::eventFilter(watched, event);
+    ClickGesture gesture = ClickGesture::Replace;
+    if ((mouse->modifiers() & Qt::ControlModifier) != 0)
+        gesture = ClickGesture::Add;
+    else if ((mouse->modifiers() & Qt::ShiftModifier) != 0)
+        gesture = ClickGesture::Extend;
+    the_press_is_ours_ = true;
+    tree_->setFocus(Qt::MouseFocusReason);
+    click_the_row(identity, gesture);
     return true;
 }
 

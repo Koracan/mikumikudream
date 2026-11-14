@@ -198,6 +198,7 @@ values::GizmoHandleGeometry the_handle_geometry_of(const EditData &edit, const s
 session::GizmoGesture the_gesture_after_the_drag_let_go(const session::GizmoGesture &gesture) {
     session::GizmoGesture next = gesture;
     next.dragging = false;
+    next.modal_dragging = false;
     next.drag_armed = false;
     next.transform = values::GizmoTransform{};
     next.drag_start = values::GizmoTransform{};

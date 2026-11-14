@@ -62,6 +62,8 @@ Viewport::Viewport(QWidget *parent) : QRhiWidget(parent) {
     setObjectName(QString::fromUtf8("mmdm_viewport"));
     setMinimumSize(64, 64);
     setFocusPolicy(Qt::StrongFocus);
+    //   A move with no button held reaches this widget too: the drag a g or r key runs is driven by the pointer alone.
+    setMouseTracking(true);
 }
 
 Viewport::~Viewport() = default;
