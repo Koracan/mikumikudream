@@ -9,12 +9,12 @@
 #include "core/log_line.h"
 #include "core/project_value.h"
 #include "gpu_render/gpu_frame.h"
-#include "host_next/python_script.h"
-#include "host_next/session_host.h"
+#include "host/python_script.h"
+#include "host/session_host.h"
 #include "runtime/data_dirs.h"
-#include "operators_next/picture.h"
-#include "operators_next/registry.h"
-#include "session_next/view_write.h"
+#include "operators/picture.h"
+#include "operators/registry.h"
+#include "session/view_write.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QSize>

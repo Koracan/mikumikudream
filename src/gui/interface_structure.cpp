@@ -6,8 +6,8 @@
 #include "gui/window.h"
 
 #include "io/json_writer.h"
-#include "operators_next/row_model.h"
-#include "session_next/view_write.h"
+#include "operators/row_model.h"
+#include "session/view_write.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QString>

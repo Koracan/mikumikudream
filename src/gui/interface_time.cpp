@@ -5,11 +5,11 @@
 #include "gui/time_view.h"
 #include "gui/window.h"
 
-#include "operators_next/rig_family.h"
-#include "operators_next/row_model.h"
-#include "operators_next/values.h"
-#include "operators_next/viewport_scene.h"
-#include "session_next/view_write.h"
+#include "operators/rig_family.h"
+#include "operators/row_model.h"
+#include "operators/values.h"
+#include "operators/viewport_scene.h"
+#include "session/view_write.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QString>

@@ -2,9 +2,9 @@
 
 #include "gui/platform.h"
 #include "gui/window.h"
-#include "host_next/python_script.h"
-#include "operators_next/answer.h"
-#include "operators_next/door.h"
+#include "host/python_script.h"
+#include "operators/answer.h"
+#include "operators/door.h"
 
 #include <QtWidgets/QApplication>
 

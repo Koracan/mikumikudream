@@ -1,15 +1,15 @@
-file(GLOB MMDM_CLI_NEXT_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+file(GLOB MMDM_CLI_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 
-add_executable(mmdm ${MMDM_CLI_NEXT_SOURCES})
+add_executable(mmdm ${MMDM_CLI_SOURCES})
 mmdm_apply_common_settings(mmdm)
 
 target_compile_definitions(mmdm PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
 
 #   这一枚只认识新三层：会话、算子、宿主。它的链接行里只有这三个：这一枚可执行文件存在的意义之一就是不经过别的层。
 target_link_libraries(mmdm PRIVATE
-  mmdm_host_next
-  mmdm_operators_next
-  mmdm_session_next
+  mmdm_host
+  mmdm_operators
+  mmdm_session
 )
 
 #   一段脚本要解释器：这一枚带的模块是它自己的（cli/python_module.cpp），解释器与名空间在宿主那一层。

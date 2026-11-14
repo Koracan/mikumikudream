@@ -1,9 +1,9 @@
 #pragma once
 
 #include "core/viewport_site.h"
-#include "operators_next/answer.h"
-#include "operators_next/operator.h"
-#include "operators_next/registry.h"
+#include "operators/answer.h"
+#include "operators/operator.h"
+#include "operators/registry.h"
 
 #include <string>
 #include <utility>

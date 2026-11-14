@@ -25,9 +25,9 @@ target_compile_definitions(mmdm_gui PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
 #   这一枚只认识新三层：会话、算子、宿主。它的链接行里不出现旧的会话库与算子库 —— 那两个库是下一票要删的东西。
 target_link_libraries(mmdm_gui PRIVATE
   Qt6::Widgets
-  mmdm_host_next
-  mmdm_operators_next
-  mmdm_session_next
+  mmdm_host
+  mmdm_operators
+  mmdm_session
 )
 
 #   RHI 那几张头（rhi/qrhi.h）在 Qt 的私有 include 路径里，所以这一枚要这条私有依赖；

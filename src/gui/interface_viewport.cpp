@@ -9,10 +9,10 @@
 #include "core/editor_camera.h"
 #include "core/view_orbit.h"
 #include "io/json_writer.h"
-#include "operators_next/gizmo_machine.h"
-#include "operators_next/gizmo_machine_detail.h"
-#include "operators_next/picture.h"
-#include "session_next/view_write.h"
+#include "operators/gizmo_machine.h"
+#include "operators/gizmo_machine_detail.h"
+#include "operators/picture.h"
+#include "session/view_write.h"
 
 #include <QtCore/QString>
 

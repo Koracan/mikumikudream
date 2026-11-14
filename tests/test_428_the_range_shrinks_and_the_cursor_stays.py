@@ -55,7 +55,7 @@ LAST = KEYS[-1]
 KEPT = 10
 #: 产品的出界那一句的样子（拒绝面与"不许打印"共用这一条）。
 OUT_OF_RANGE = "is not in [start, end]"
-#: 那一批字节的身份那一格的形状（写它的一处是 src/operators_next/viewport_scene.cpp 的 text()；
+#: 那一批字节的身份那一格的形状（写它的一处是 src/operators/viewport_scene.cpp 的 text()；
 #: 读它的只有这一条判据：那一拍交的批是哪一帧、几个实例、几个顶点与索引）。
 BATCH_IDENTITY = re.compile(r"^frame:(?P<frame>-?\d+)/start:(?P<start>-?\d+)/preview:(?P<preview>[a-z-]+)"
                             r"/edit:(?P<edit>[0-9a-f]{64})/instances:(?P<instances>\d+)"

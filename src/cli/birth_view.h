@@ -1,6 +1,6 @@
 #pragma once
 
-#include "session_next/view.h"
+#include "session/view.h"
 
 #include <string>
 

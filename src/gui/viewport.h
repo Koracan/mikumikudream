@@ -3,8 +3,8 @@
 #include "core/display_options.h"
 #include "cpu_render/renderer.h"
 #include "gpu_render/render_core.h"
-#include "operators_next/reading_text.h"
-#include "operators_next/viewport_scene.h"
+#include "operators/reading_text.h"
+#include "operators/viewport_scene.h"
 
 #include <QtGui/QImage>
 #include <QtWidgets/QWidget>

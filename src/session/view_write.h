@@ -1,0 +1,53 @@
+#pragma once
+
+#include "session/gizmo.h"
+#include "session/view.h"
+
+#include <string>
+
+namespace mmdm {
+namespace session {
+
+//   The view's write doors: pure functions from the old view and one edit to the new view. A view write has no
+//   delta: nothing here enters an undo history and nothing here enters a project file.
+
+View write_the_cursor(const View &old, FrameIndex frame);
+View write_the_selection(const View &old, const Selection &selection);
+//   An empty candidate is how a candidate is dropped: the value carries its own frame and model, so a cursor or a
+//   model that moved on has already dropped it without anyone writing anything.
+View write_the_candidate(const View &old, const GestureOverride &candidate);
+//   The gesture the pointer is in the middle of. It is a cell of the view like any other, so a step of it is a
+//   whole view: the picture key that says which picture the gesture drew is derived from the cell, never behind it.
+View write_the_gesture(const View &old, const GizmoGesture &gesture);
+View write_the_preview(const View &old, const std::string &preview);
+View write_the_view_attachment(const View &old, bool attached);
+View write_the_editor_camera(const View &old, const EditorCamera &camera);
+View write_the_panels(const View &old, const AppViewFlags &panels);
+//   A new document keeps the machine's way of looking: the new view takes those cells from the standing one.
+View write_the_ways_of_looking(const View &fresh, const View &standing);
+View write_the_display(const View &old, const cpu_render::DisplayOptions &display, bool overlay);
+//   The play switch: whether the beat walks the timeline. It changes what this session does next, not the bytes of
+//   any frame, so it is a cell of the view and of nothing else.
+View write_the_playback(const View &old, bool playing);
+//   The framing handed back to the editor camera: the camera candidate is dropped and the camera that takes over
+//   is the one the caller sampled, in one value.
+View write_the_framing_handed_back(const View &old, const EditorCamera &camera);
+
+//   The selection after one click, as a function of the selection before it: a click names a bone, a controller, a
+//   morph or the scene camera, and the mode says whether it replaces the set, joins it or leaves it.
+Selection the_selection_after_a_bone_click(const Selection &old, BoneIndex bone, values::SelectMode mode);
+Selection the_selection_after_a_controller_click(const Selection &old, const std::string &name,
+                                                 values::SelectMode mode);
+Selection the_selection_after_a_morph_click(const Selection &old, const std::string &name, values::SelectMode mode);
+Selection the_selection_after_a_camera_click(const Selection &old, values::SelectMode mode);
+//   The selection cleared, on the model it already stood on: the reorder door lands here.
+Selection the_selection_cleared(const Selection &old);
+//   A click on nothing: the bones, the controller and the scene camera go; the morphs and the model stay.
+Selection the_selection_without_its_marks(const Selection &old);
+//   The selection standing on another model: bones belong to one model, so the set goes with the model it named.
+Selection the_selection_on_the_model(const Selection &old, int model_identity);
+//   The set narrowed to one bone (the key pose door names the bone it writes): the model does not move.
+Selection the_selection_with_one_bone(const Selection &old, BoneIndex bone);
+
+}
+}

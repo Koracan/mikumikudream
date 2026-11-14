@@ -1,0 +1,396 @@
+#include "host/python_script.h"
+#include "host/python_script_internal.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ostream>
+#include <string>
+#include <vector>
+
+#include "core/app_paths.h"
+#include "operators/answer.h"
+#include "runtime/runtime_home.h"
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+#include <Python.h>
+
+namespace mmdm {
+
+namespace {
+
+int refusal_exit_code(PyObject *exc) {
+    if (exc == nullptr || g_refusal_types == nullptr)
+        return 0;
+    const int matches = PyObject_IsInstance(exc, g_refusal_types);
+    if (matches <= 0) {
+        if (matches < 0)
+            PyErr_Clear();
+        return 0;
+    }
+    PyObject *code = PyObject_GetAttrString(exc, "exit_code");
+    if (code == nullptr) {
+        PyErr_Clear();
+        return 0;
+    }
+    long value = 0;
+    if (PyLong_Check(code))
+        value = PyLong_AsLong(code);
+    if (PyErr_Occurred() != nullptr)
+        PyErr_Clear();
+    Py_DECREF(code);
+    return value > 0 ? static_cast<int>(value) : 0;
+}
+
+int uncaught_refusal_exit_code() {
+    if (PyObject *pending = PyErr_Occurred())
+        return refusal_exit_code(pending);
+    PyObject *sys_module = PyImport_ImportModule("sys");
+    if (sys_module == nullptr) {
+        PyErr_Clear();
+        return 0;
+    }
+    PyObject *last = PyObject_GetAttrString(sys_module, "last_exc");
+    Py_DECREF(sys_module);
+    if (last == nullptr) {
+        PyErr_Clear();
+        return 0;
+    }
+    const int code = refusal_exit_code(last);
+    Py_DECREF(last);
+    return code;
+}
+
+std::FILE *open_script(const std::string &path) {
+    std::FILE *fp = nullptr;
+#ifdef _WIN32
+    const int wide_len = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, nullptr, 0);
+    if (wide_len > 0) {
+        std::vector<wchar_t> wide(static_cast<std::size_t>(wide_len));
+        MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, wide.data(), wide_len);
+        if (_wfopen_s(&fp, wide.data(), L"rb") == 0 && fp != nullptr)
+            return fp;
+    }
+    fopen_s(&fp, path.c_str(), "rb");
+#else
+    fp = std::fopen(path.c_str(), "rb");
+#endif
+    return fp;
+}
+
+bool pth_line(const std::string &raw, const std::string &base, std::vector<std::string> &entries, std::string &error) {
+    std::string text = raw;
+    while (!text.empty() && (text.back() == ' ' || text.back() == '\t'))
+        text.pop_back();
+    std::size_t first = 0;
+    while (first < text.size() && (text[first] == ' ' || text[first] == '\t'))
+        ++first;
+    text = text.substr(first);
+    if (text.empty() || text[0] == '#')
+        return true;
+    if (text.compare(0, 7, "import ") == 0) {
+        error = "the python3XX._pth holds an import line this implementation does not support (the official "
+                "embeddable package ships none): " +
+                text;
+        return false;
+    }
+    const bool absolute = (text.size() >= 2 && text[1] == ':') || text[0] == '/' || text[0] == '\\';
+    entries.push_back(absolute ? text : base + "/" + text);
+    return true;
+}
+
+bool read_pth(const std::string &path, std::vector<std::string> &entries, std::string &error) {
+    std::FILE *fp = open_script(path);
+    if (fp == nullptr) {
+        error = "cannot read python3XX._pth: " + path;
+        return false;
+    }
+    const std::string base = path.substr(0, path.find_last_of('/'));
+    std::string line;
+    int c = 0;
+    while ((c = std::fgetc(fp)) != EOF) {
+        if (c == '\n') {
+            if (!pth_line(line, base, entries, error)) {
+                std::fclose(fp);
+                return false;
+            }
+            line.clear();
+            continue;
+        }
+        if (c != '\r')
+            line.push_back(static_cast<char>(c));
+    }
+    if (!line.empty() && !pth_line(line, base, entries, error)) {
+        std::fclose(fp);
+        return false;
+    }
+    std::fclose(fp);
+    return true;
+}
+
+std::string u8(const std::vector<std::string> &lines) {
+    std::string out;
+    for (const std::string &line : lines) {
+        out += line;
+        out += "\n";
+    }
+    return out;
+}
+
+// 官方包命名 python 主版本次版本直接相连，中间点去掉。
+
+std::string pth_file_for(const std::string &home, const std::string &abi) {
+    if (home.empty())
+        return std::string();
+    const std::size_t dot = abi.find('.');
+    if (dot == std::string::npos || dot + 1 >= abi.size())
+        return std::string();
+    std::string out = home;
+    out += static_cast<char>(47);
+    out += "python";
+    out += abi.substr(0, dot);
+    out += abi.substr(dot + 1);
+    out += "._pth";
+    return out;
+}
+
+std::string no_window_refusal_impl(const std::string &what) {
+    return what + ": refusing: this entry needs a window to run in and this front end has no window layer at all, so"
+                  " nothing was done";
+}
+
+}
+
+std::string no_window_refusal(const std::string &what) { return no_window_refusal_impl(what); }
+
+namespace {
+
+std::string register_python_modules() {
+    if (PyImport_AppendInittab(python_module_name(), PyInit_mmdm) != 0) {
+        return "cannot register the embedded '" + std::string(python_module_name()) + "' module";
+    }
+    return std::string();
+}
+
+}
+
+int run_python_script(const std::string &script_path, const std::vector<std::string> &script_args) {
+    const PythonRuntime runtime = resolve_python_runtime();
+    if (!runtime.error.empty()) {
+        std::fprintf(stderr, "%s\n", runtime.error.c_str());
+        return operators::kRefused;
+    }
+    // python3XX.dll 住在 exe 旁 python/ 下，加载器不会去那里找；首次用 CPython 前必须把该目录登记给加载器（DELAYLOAD 为这一刻）。
+
+    register_python_runtime_dll_dir(runtime);
+    if (!runtime.fallback_note.empty()) {
+        std::fprintf(stderr, "[WARN] %s\n", runtime.fallback_note.c_str());
+    }
+
+    std::FILE *fp = open_script(script_path);
+    if (fp == nullptr) {
+        std::fprintf(stderr, "[FAIL] cannot open python script: %s\n", script_path.c_str());
+        return operators::kRefused;
+    }
+
+    std::vector<std::string> argv_strings;
+    argv_strings.push_back(script_path);
+    argv_strings.insert(argv_strings.end(), script_args.begin(), script_args.end());
+    std::vector<char *> argv;
+    argv.reserve(argv_strings.size());
+    for (auto &s : argv_strings)
+        argv.push_back(const_cast<char *>(s.c_str()));
+
+    PyConfig config;
+    PyConfig_InitPythonConfig(&config);
+    config.parse_argv = 0;
+    if (const std::string problem = prepare_python_config(&config, runtime); !problem.empty()) {
+        std::fprintf(stderr, "[FAIL] %s\n", problem.c_str());
+        std::fclose(fp);
+        PyConfig_Clear(&config);
+        return operators::kRefused;
+    }
+    PyStatus status = PyConfig_SetBytesArgv(&config, static_cast<int>(argv.size()), argv.data());
+    if (PyStatus_Exception(status)) {
+        std::fclose(fp);
+        PyConfig_Clear(&config);
+        Py_ExitStatusException(status);
+    }
+
+    if (const std::string register_problem = register_python_modules(); !register_problem.empty()) {
+        std::fprintf(stderr, "[FAIL] %s\n", register_problem.c_str());
+        std::fclose(fp);
+        PyConfig_Clear(&config);
+        return operators::kRefused;
+    }
+
+    status = Py_InitializeFromConfig(&config);
+    PyConfig_Clear(&config);
+    if (PyStatus_Exception(status)) {
+        std::fclose(fp);
+        Py_ExitStatusException(status);
+    }
+
+    std::printf("[INFO] embedded CPython %s (home=%s)\n", Py_GetVersion(), runtime.home.c_str());
+    std::fflush(stdout);
+
+    int rc = PyRun_SimpleFileExFlags(fp, script_path.c_str(), 0, nullptr);
+    std::fclose(fp);
+    if (rc == -1) {
+        const int refusal = uncaught_refusal_exit_code();
+        if (PyErr_Occurred() != nullptr)
+            PyErr_Print();
+        rc = refusal > 0 ? refusal : 1;
+    }
+    if (rc != 0)
+        std::fprintf(stderr, "[FAIL] python script failed: %s (exit %d)\n", script_path.c_str(), rc);
+
+    if (Py_FinalizeEx() < 0 && rc == 0)
+        rc = 1;
+    return rc;
+}
+
+namespace {
+
+int g_python_users = 0;
+PyObject *g_main_module = nullptr;
+
+}
+
+PythonHost::PythonHost() {
+    if (g_python_users > 0) {
+        ++g_python_users;
+        main_module_ = g_main_module;
+        return;
+    }
+    const PythonRuntime runtime = resolve_python_runtime();
+    if (!runtime.error.empty()) {
+        std::fprintf(stderr, "%s\n", runtime.error.c_str());
+        problem_ = runtime.error;
+        return;
+    }
+    register_python_runtime_dll_dir(runtime);
+    if (!runtime.fallback_note.empty()) {
+        std::fprintf(stderr, "[WARN] %s\n", runtime.fallback_note.c_str());
+    }
+
+    PyConfig config;
+    PyConfig_InitPythonConfig(&config);
+    config.parse_argv = 0;
+    const std::string config_problem = prepare_python_config(&config, runtime);
+    if (!config_problem.empty()) {
+        std::fprintf(stderr, "[FAIL] %s\n", config_problem.c_str());
+        PyConfig_Clear(&config);
+        problem_ = config_problem;
+        return;
+    }
+    if (const std::string why = register_python_modules(); !why.empty()) {
+        std::fprintf(stderr, "[FAIL] %s\n", why.c_str());
+        PyConfig_Clear(&config);
+        problem_ = why;
+        return;
+    }
+    const PyStatus status = Py_InitializeFromConfig(&config);
+    PyConfig_Clear(&config);
+    if (PyStatus_Exception(status)) {
+        Py_ExitStatusException(status);
+        problem_ = status.err_msg != nullptr ? std::string(status.err_msg)
+                                             : std::string("cannot initialize the embedded interpreter");
+        return;
+    }
+    std::printf("[INFO] embedded CPython %s (home=%s)\n", Py_GetVersion(), runtime.home.c_str());
+    std::fflush(stdout);
+    g_main_module = PyImport_AddModule("__main__");
+    main_module_ = g_main_module;
+    ++g_python_users;
+}
+
+PythonHost::~PythonHost() {
+    if (!problem_.empty() || g_python_users == 0)
+        return;
+    --g_python_users;
+    if (g_python_users > 0)
+        return;
+    g_main_module = nullptr;
+    if (Py_FinalizeEx() < 0) {
+        std::fprintf(stderr, "[WARN] the embedded interpreter did not finalize cleanly\n");
+    }
+}
+
+PyObject *PythonHost::fresh_globals() const {
+    if (main_module_ == nullptr)
+        return nullptr;
+    PyObject *dict = PyDict_New();
+    if (dict == nullptr)
+        return nullptr;
+    PyObject *builtins = PyEval_GetBuiltins();
+    if (builtins != nullptr && PyDict_SetItemString(dict, "__builtins__", builtins) != 0) {
+        Py_DECREF(dict);
+        return nullptr;
+    }
+    if (!preset_result_global(dict)) {
+        PyErr_Clear();
+        Py_DECREF(dict);
+        return nullptr;
+    }
+    return dict;
+}
+
+std::string prepare_python_config(PyConfig *config, const PythonRuntime &runtime) {
+    if (config == nullptr)
+        return "prepare_python_config: config is a null pointer";
+    if (runtime.home.empty())
+        return "prepare_python_config: no runtime home was selected";
+
+    if (PyStatus status = PyConfig_SetBytesString(config, &config->home, runtime.home.c_str());
+        PyStatus_Exception(status)) {
+        return std::string("cannot set config.home: ") + (status.err_msg ? status.err_msg : "(no message)");
+    }
+
+    PyStatus read_status = PyConfig_Read(config);
+    if (PyStatus_Exception(read_status)) {
+        return std::string("PyConfig_Read failed: ") + (read_status.err_msg ? read_status.err_msg : "(no message)");
+    }
+
+    const std::string pth = pth_file_for(runtime.home, runtime.version);
+    if (pth.empty()) {
+        return "the selected runtime's ABI cannot be read, so the ._pth name cannot be computed: " + runtime.home;
+    }
+    if (!file_exists(pth))
+        return std::string();
+    std::vector<std::string> entries;
+    std::string error;
+    if (!read_pth(pth, entries, error))
+        return error;
+    if (entries.empty()) {
+        return "python3XX._pth holds no path at all: " + pth +
+               " (the standard library will not be found; that is a broken runtime, not something a fallback can repair)";
+    }
+    for (const std::string &entry : entries) {
+        wchar_t *wide = Py_DecodeLocale(entry.c_str(), nullptr);
+        if (wide == nullptr)
+            return "Py_DecodeLocale cannot decode this path: " + entry;
+        if (PyStatus status = PyWideStringList_Append(&config->module_search_paths, wide); PyStatus_Exception(status)) {
+            PyMem_RawFree(wide);
+            return std::string("cannot append to module_search_paths: ") + entry + ": " +
+                   (status.err_msg ? status.err_msg : "(no message)");
+        }
+    }
+    config->module_search_paths_set = 1;
+    return std::string();
+}
+int print_python_info(std::ostream &out, std::ostream &err) {
+    const PythonRuntime runtime = resolve_python_runtime();
+    for (const std::string &line : render_python_runtime(runtime))
+        out << line << "\n";
+    if (!runtime.error.empty()) {
+        err << runtime.error << "\n";
+        return operators::kRefused;
+    }
+    return operators::kJudgedYes;
+}
+
+}

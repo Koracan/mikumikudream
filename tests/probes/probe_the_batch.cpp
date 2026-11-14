@@ -1,6 +1,6 @@
 #include "probe_the_batch.h"
 
-#include "operators_next/viewport_scene.h"
+#include "operators/viewport_scene.h"
 #include "probe.h"
 
 namespace {
