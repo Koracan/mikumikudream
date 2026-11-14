@@ -16,7 +16,7 @@ namespace {
 
 //   This document's shape, named by the string a reader keys on: the sections below, and the number says so. Both
 //   front ends answer this one number: their documents hold the same sections, and only the table inside differs.
-const char kApiJsonSchema[] = "mmdm.api.next/2";
+const char kApiJsonSchema[] = "mmdm.api/2";
 
 std::string quoted(const std::string &value) { return json::quote(value); }
 
