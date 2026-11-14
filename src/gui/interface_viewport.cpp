@@ -17,7 +17,9 @@
 #include "operators/picture.h"
 #include "session/view_write.h"
 
+#include <QtCore/QCoreApplication>
 #include <QtCore/QString>
+#include <QtGui/QMouseEvent>
 
 #include <algorithm>
 #include <string>
@@ -461,6 +463,85 @@ void register_the_viewport_calls() {
             if (!step.ok && !step.problem.empty())
                 answer.refuse("gizmo_mouse: " + step.problem);
             answer.reading.text = answer.refusal.empty() ? answer.reading.text : answer.refusal;
+            return answer;
+        }));
+
+    //   The one door a script has to a pointer: it builds a real mouse event at a pixel and sends it to the viewport
+    //   widget, so an unattended run presses, drags and lets go exactly where a hand would (the widget's own handlers
+    //   turn it into the same calls the window makes).
+    add_operator(a_call(
+        "viewport_pointer", "send one real mouse event at one pixel of the viewport widget",
+        {
+            {"phase", true, "which phase of the pointer this is", "press,move,release", operators::ParamType::Text},
+            {"x", true, "the pixel the pointer is at, horizontal", "", operators::ParamType::Number},
+            {"y", true, "the pixel the pointer is at, vertical", "", operators::ParamType::Number},
+            {"button", false, "which button this event is about (a move with no button held carries none)",
+             "left,middle,right", operators::ParamType::Text},
+            {"held", false, "on = that button stays down during a move", "", operators::ParamType::Switch},
+            {"ctrl", false, "on = the control key is held with this event", "", operators::ParamType::Switch},
+            {"shift", false, "on = the shift key is held with this event", "", operators::ParamType::Switch},
+            {"alt", false, "on = the alt key is held with this event", "", operators::ParamType::Switch},
+        },
+        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            answer.reading.shape = operators::AnswerShape::Text;
+            MainWindow *window = the_window_or_nothing("viewport_pointer", answer);
+            Viewport *widget = window != nullptr ? window->viewport() : nullptr;
+            if (widget == nullptr) {
+                answer.refuse("viewport_pointer: this window has no viewport widget, so a pointer stands nowhere;"
+                              " nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const std::string phase = operators::param_text(params, "phase");
+            Qt::MouseButton button = Qt::LeftButton;
+            const std::string named = operators::param_text(params, "button");
+            if (named == "middle")
+                button = Qt::MiddleButton;
+            else if (named == "right")
+                button = Qt::RightButton;
+            else if (!named.empty() && named != "left") {
+                answer.refuse("viewport_pointer: refusing: '" + named +
+                              "' is not a button of a mouse (left, middle, right); nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            QEvent::Type type = QEvent::MouseMove;
+            Qt::MouseButton the_button = Qt::NoButton;
+            Qt::MouseButtons held = Qt::NoButton;
+            if (phase == "press") {
+                type = QEvent::MouseButtonPress;
+                the_button = button;
+                held = button;
+            } else if (phase == "release") {
+                type = QEvent::MouseButtonRelease;
+                the_button = button;
+            } else if (phase == "move") {
+                if (operators::param_text(params, "held") == "on")
+                    held = button;
+            } else {
+                answer.refuse("viewport_pointer: refusing: '" + phase +
+                              "' is not a phase of a pointer (press, move, release); nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            Qt::KeyboardModifiers modifiers;
+            if (operators::param_text(params, "ctrl") == "on")
+                modifiers |= Qt::ControlModifier;
+            if (operators::param_text(params, "shift") == "on")
+                modifiers |= Qt::ShiftModifier;
+            if (operators::param_text(params, "alt") == "on")
+                modifiers |= Qt::AltModifier;
+            const QPointF at(a_number_of(operators::param_text(params, "x"), 0.0),
+                             a_number_of(operators::param_text(params, "y"), 0.0));
+            const QPointF global = widget->mapToGlobal(at.toPoint());
+            QMouseEvent event(type, at, global, the_button, held, modifiers);
+            QCoreApplication::sendEvent(widget, &event);
+            const PointerEvent &pointer = widget->last_pointer();
+            answer.reading.text =
+                std::string("{\"phase\":") + a_quoted(pointer.phase) + ",\"button\":" + a_quoted(pointer.button) +
+                ",\"pointer_x\":" + std::to_string(pointer.x) + ",\"pointer_y\":" + std::to_string(pointer.y) +
+                ",\"pointer_events\":" + an_integer(widget->pointer_events()) + "}";
             return answer;
         }));
 
