@@ -188,7 +188,6 @@ void Viewport::resizeEvent(QResizeEvent *event) {
 }
 
 void Viewport::hand_over(const PointerEvent &event) {
-    previous_pointer_ = last_pointer_;
     last_pointer_ = event;
     ++pointer_events_;
     if (pointer_callback_)

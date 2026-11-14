@@ -64,9 +64,6 @@ class Viewport : public QWidget {
     const cpu_render::RenderImage &picture() const { return picture_; }
     const cpu_render::RenderFacts &facts() const { return picture_.facts; }
     const PointerEvent &last_pointer() const { return last_pointer_; }
-    //   The pointer one event before the last one: a drag step is the difference between the two, and the widget is
-    //   the one place that has both.
-    const PointerEvent &previous_pointer() const { return previous_pointer_; }
 
   protected:
     void paintEvent(QPaintEvent *event) override;
@@ -97,7 +94,6 @@ class Viewport : public QWidget {
     long long draws_ = 0;
     std::function<void(const PointerEvent &)> pointer_callback_;
     PointerEvent last_pointer_;
-    PointerEvent previous_pointer_;
 };
 
 }

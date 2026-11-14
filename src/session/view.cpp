@@ -72,6 +72,9 @@ void write_the_candidate(CanonicalBytes &out, const GestureOverride &candidate) 
 //   the middle of a gesture (the handles it moves), so "the picture did not change" must be read off the whole cell
 //   and not off a list somebody keeps up to date by hand.
 void write_the_gesture(CanonicalBytes &out, const GizmoGesture &gesture) {
+    out.flag(gesture.pointer_held);
+    out.f32(gesture.pointer_x);
+    out.f32(gesture.pointer_y);
     out.i64(gesture.frame);
     out.i64(gesture.evaluated_frame);
     out.flag(gesture.upload_evidence);

@@ -47,6 +47,11 @@ struct GizmoDragController {
 //   它住在视图里，是视图的一格：写它走视图那道门，读它读视图那一格。于是"这条手势还属于这份值吗"
 //   不用谁来说——另一份值就是另一份视图，手势随着它一起没了。
 struct GizmoGesture {
+    //   视口导航的锚点：按下那一刻的像素，移动时推进它，松手清掉。增量是这一步与它之间的差，于是按下的那一下
+    //   一步也不动，而锚点跟着视图走——窗口重画不会把它忘掉。
+    bool pointer_held = false;
+    float pointer_x = 0.0f;
+    float pointer_y = 0.0f;
     //   这一条手势站在哪一帧；-1 表示还没落帧，就站在会话站的这一帧上。
     int frame = -1;
     int evaluated_frame = -1;

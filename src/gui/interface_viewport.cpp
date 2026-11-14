@@ -268,13 +268,31 @@ void register_the_viewport_calls() {
                 }
                 step = editor_camera_zoom(&camera, steps);
             } else if (button == "middle") {
-                MainWindow *window = the_window_of_this_run();
-                const Viewport *viewport = window != nullptr ? window->viewport() : nullptr;
-                const PointerEvent *previous = viewport != nullptr ? &viewport->previous_pointer() : nullptr;
-                const double dx =
-                    a_number_of(operators::param_text(params, "x"), 0.0) - (previous != nullptr ? previous->x : 0.0);
-                const double dy =
-                    a_number_of(operators::param_text(params, "y"), 0.0) - (previous != nullptr ? previous->y : 0.0);
+                //   The anchor the drag stands on lives in the view's gesture cell: a press records it and moves nothing,
+                //   a move is the step away from it and advances it, a release clears it. A widget's own last pointer is
+                //   not that anchor -- the state machine would then answer differently for a script than for a window.
+                session::GizmoGesture gesture = view.gesture();
+                const float x = static_cast<float>(a_number_of(operators::param_text(params, "x"), 0.0));
+                const float y = static_cast<float>(a_number_of(operators::param_text(params, "y"), 0.0));
+                if (phase != "move") {
+                    gesture.pointer_held = phase == "press";
+                    gesture.pointer_x = x;
+                    gesture.pointer_y = y;
+                    answer.view() = session::write_the_gesture(view, gesture);
+                    answer.reading.text = std::string("{\"phase\":") + a_quoted(phase) +
+                                          ",\"gesture\":\"none\",\"moved\":false,\"anchor\":[\"" + std::to_string(x) +
+                                          "\",\"" + std::to_string(y) + "\"]}";
+                    return answer;
+                }
+                if (!gesture.pointer_held) {
+                    answer.reading.text = std::string("{\"phase\":") + a_quoted(phase) +
+                                          ",\"gesture\":\"none\",\"moved\":false,\"note\":\"no navigation drag is"
+                                          " held (a move between a press and a release is the one that turns the"
+                                          " camera)\"}";
+                    return answer;
+                }
+                const float dx = x - gesture.pointer_x;
+                const float dy = y - gesture.pointer_y;
                 if (shift) {
                     std::string no_canvas;
                     const ViewportSite canvas = the_canvas_of_the_window(&no_canvas);
@@ -284,10 +302,13 @@ void register_the_viewport_calls() {
                         answer.reading.text = answer.refusal;
                         return answer;
                     }
-                    step = editor_camera_pan(&camera, static_cast<float>(dx), static_cast<float>(dy), canvas.height);
+                    step = editor_camera_pan(&camera, dx, dy, canvas.height);
                 } else {
-                    step = editor_camera_orbit(&camera, static_cast<float>(dx), static_cast<float>(dy));
+                    step = editor_camera_orbit(&camera, dx, dy);
                 }
+                gesture.pointer_x = x;
+                gesture.pointer_y = y;
+                answer.view() = session::write_the_gesture(view, gesture);
             } else {
                 answer.view() = view;
                 answer.reading.text = std::string("{\"phase\":") + a_quoted(phase) + ",\"button\":" + a_quoted(button) +
@@ -295,7 +316,9 @@ void register_the_viewport_calls() {
                                       " gizmo's; this call navigates the camera only\"}";
                 return answer;
             }
-            answer.view() = session::write_the_editor_camera(view, camera);
+            //   The view the step stands on is the one this call already wrote (the anchor among its cells), so the
+            //   camera lands on it instead of on the value the call came in with.
+            answer.view() = session::write_the_editor_camera(answer.view(), camera);
             answer.reading.text = std::string("{\"phase\":") + a_quoted(phase) +
                                   ",\"gesture\":" + a_quoted(step.gesture) + ",\"ok\":" + (step.ok ? "true" : "false") +
                                   ",\"yaw\":" + a_quoted(std::to_string(step.yaw_after)) +
