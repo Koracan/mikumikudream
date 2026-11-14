@@ -43,6 +43,7 @@
 #include <QtWidgets/QVBoxLayout>
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -945,10 +946,20 @@ void MainWindow::show_the_help(const std::string &payload) {
         dock_help_->show();
 }
 
-//   The one key entry of this window, placed before the focused widget rather than after it: the keymap is the whole
-//   table of what a key means here, and a widget that keeps a printable key for its own keyboard search would answer a
-//   press the user aimed at a command. Three cells stay outside: a text input keeps every key it needs, the delete row
-//   is the time view's own press counter, and a press of a popup's own is not this window's business.
+//   The rows this filter takes off the focused widget: a printable letter or digit, which the structure tree's keyboard
+//   search and the time view's own search would swallow, and the three keys of a gesture no widget has a use for. A row
+//   that names a key a widget navigates with is not here: the widget gets it first, and what it lets through arrives at
+//   keyPressEvent on the way up.
+bool the_row_is_taken_from_the_focus(const KeyRow &row) {
+    const std::string name = row.key;
+    if (name.size() == 1)
+        return std::isalnum(static_cast<unsigned char>(name[0])) != 0;
+    return name == "space" || name == "escape" || name == "return";
+}
+
+//   The keymap read before the focused widget rather than after it, for the rows above: a widget that keeps a printable
+//   key for its own keyboard search would answer a press the user aimed at a command. A text input keeps every key it
+//   needs, and a menu or a dialog on top answers its own rows.
 bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
     if (event == nullptr || event->type() != QEvent::KeyPress)
         return QMainWindow::eventFilter(watched, event);
@@ -964,11 +975,30 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
     const KeyRow *row =
         find_a_key_row(key->key(), (key->modifiers() & Qt::ControlModifier) != 0,
                        (key->modifiers() & Qt::ShiftModifier) != 0, (key->modifiers() & Qt::AltModifier) != 0);
-    if (row == nullptr || (row->landing == KeyLanding::Call && row->target == std::string("delete_key")))
+    if (row == nullptr || !the_row_is_taken_from_the_focus(*row))
         return QMainWindow::eventFilter(watched, event);
     event->accept();
     run_a_key_row(*row);
     return true;
+}
+
+//   The rows the filter left alone, when the widget they went to did not use them: the keymap says what this
+//   combination does, and the row it names says which of the three landings the press takes. A text input keeps its
+//   keys to itself, so typing a letter into a field never starts a drag or moves the cursor.
+void MainWindow::keyPressEvent(QKeyEvent *event) {
+    if (event == nullptr || the_focus_is_a_text_input()) {
+        QMainWindow::keyPressEvent(event);
+        return;
+    }
+    const KeyRow *row =
+        find_a_key_row(event->key(), (event->modifiers() & Qt::ControlModifier) != 0,
+                       (event->modifiers() & Qt::ShiftModifier) != 0, (event->modifiers() & Qt::AltModifier) != 0);
+    if (row == nullptr) {
+        QMainWindow::keyPressEvent(event);
+        return;
+    }
+    event->accept();
+    run_a_key_row(*row);
 }
 
 std::string MainWindow::run_a_key_row(const KeyRow &row) {
