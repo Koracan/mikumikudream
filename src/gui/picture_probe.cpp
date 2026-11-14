@@ -4,6 +4,8 @@
 #include "gui/window.h"
 
 #include "cpu_render/png_writer.h"
+#include "gpu_render/gpu_frame.h"
+#include "gpu_render/offscreen_frame.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
 #include "report/digest.h"
@@ -68,12 +70,23 @@ int the_picture_written(int argc, char **argv, const std::string &path,
     window.beat_once();
     app.processEvents();
 
-    const Viewport *viewport = window.viewport();
+    Viewport *viewport = window.viewport();
     if (viewport == nullptr)
-        return say_the_picture_cannot_be_written("this window has no viewport widget, so there is no picture to write");
-    const cpu_render::RenderImage &picture = viewport->picture();
+        return say_the_picture_cannot_be_written("this window has no viewport widget, so there is no batch to draw");
+    const session::ViewportScene &batch = viewport->scene();
+    if (!batch.ok)
+        return say_the_picture_cannot_be_written(
+            "this beat's batch was not assembled: " +
+            (batch.error.empty() ? std::string("no batch was handed over") : batch.error));
+    //   The window draws into its own target, and a file is a reader that needs the pixels: the batch the widget holds
+    //   is drawn once on this run's offscreen device, at the pair the widget draws at. It is the same batch either way.
+    OffscreenFrame *offscreen = the_offscreen_frame_in_hand();
+    if (offscreen == nullptr)
+        return say_the_picture_cannot_be_written(
+            "this run holds no offscreen device, so the batch has nowhere to be drawn into a file");
+    const cpu_render::RenderImage picture = offscreen->draw_the_batch(viewport->the_frame_of_the_batch());
     if (!picture.ok) {
-        std::printf("[FAIL] gui picture: this beat drew no picture: %s\n",
+        std::printf("[FAIL] gui picture: this batch was not drawn: %s\n",
                     (picture.problem.empty() ? std::string("the renderer drew nothing") : picture.problem).c_str());
         std::fflush(stdout);
         return operators::kJudgedNo;
@@ -93,9 +106,10 @@ int the_picture_written(int argc, char **argv, const std::string &path,
     std::printf("[OK] gui picture: path=%s bytes=%llu sha256=%s width=%d height=%d frame=%d instances=%d draws=%lld"
                 " backend=%s adapter=%s devices=%zu targets=%zu pipelines=%zu static_geometry_uploads=%zu\n",
                 a_quoted(path).c_str(), static_cast<unsigned long long>(bytes), sha256.c_str(), picture.width,
-                picture.height, viewport->last_frame(), viewport->last_instances(), viewport->draws(),
-                picture.backend.c_str(), a_quoted(picture.adapter).c_str(), facts.devices, facts.targets,
-                facts.pipelines, facts.static_geometry_uploads);
+                picture.height, viewport->last_frame(), viewport->last_instances(),
+                static_cast<long long>(viewport->report().frames), picture.backend.c_str(),
+                a_quoted(picture.adapter).c_str(), facts.devices, facts.targets, facts.pipelines,
+                facts.static_geometry_uploads);
     std::fflush(stdout);
     return operators::kJudgedYes;
 }

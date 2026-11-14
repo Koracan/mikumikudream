@@ -2,14 +2,10 @@
 
 #include "cpu_render/raster.h"
 #include "core/math.h"
-#include "gpu_render/offscreen_frame.h"
 
 #include <QtCore/QString>
 #include <QtGui/QColor>
 #include <QtGui/QMouseEvent>
-#include <QtGui/QPainter>
-#include <QtGui/QPaintEvent>
-#include <QtGui/QResizeEvent>
 #include <QtGui/QWheelEvent>
 
 #include <cstddef>
@@ -32,6 +28,7 @@ std::string a_button_name(Qt::MouseButtons buttons) {
     return "none";
 }
 
+//   清屏色读的是 cpu 渲染器那一份常量：两条路画的是同一个背景，窗口里的一张与写出去的一张才不会差一层底色。
 QColor the_clear_colour() {
     return QColor(cpu_render::kBackgroundRed, cpu_render::kBackgroundGreen, cpu_render::kBackgroundBlue);
 }
@@ -59,12 +56,15 @@ RenderCoreWire the_handle_wire_of(const operators::HandleWire &handle, float rat
 
 }
 
-Viewport::Viewport(QWidget *parent) : QWidget(parent) {
+Viewport::Viewport(QWidget *parent) : QRhiWidget(parent) {
+    //   一块设备由控件自己建（QRhiWidget 的那一块）：这一条路没有第二台设备，也就没有回读。
+    setApi(QRhiWidget::Api::Direct3D11);
     setObjectName(QString::fromUtf8("mmdm_viewport"));
     setMinimumSize(64, 64);
     setFocusPolicy(Qt::StrongFocus);
-    setAutoFillBackground(true);
 }
+
+Viewport::~Viewport() = default;
 
 void Viewport::set_pointer_callback(std::function<void(const PointerEvent &)> callback) {
     pointer_callback_ = std::move(callback);
@@ -82,7 +82,13 @@ void Viewport::take_the_batch(session::ViewportScene scene, const cpu_render::Di
     frame_ = scene_.frame;
     instances_ = static_cast<int>(scene_.instances.size());
     ++handovers_;
-    draw_the_batch();
+    //   交下来的是那一批字节，画出去在下一个回合：没有装配出来的那一批在这里就把理由留下，回合不必再猜一次。
+    if (!scene_.ok) {
+        report_.ok = false;
+        report_.failure = scene_.error.empty() ? std::string("no batch was assembled for this beat") : scene_.error;
+    }
+    resources_dirty_ = true;
+    update();
 }
 
 bool Viewport::holds_the_batch(const std::string &key, const ViewportSite &site) const {
@@ -90,44 +96,33 @@ bool Viewport::holds_the_batch(const std::string &key, const ViewportSite &site)
            batch_site_.height == site.height;
 }
 
-//   一次绘制 = 一批字节画出去。画在最外那一层（控件自己这一个渲染目标）之外：设备、目标与管线是这一跑共有的那
-//   一台，所以"画一帧"与"有没有一扇活窗口"是两件事。
-void Viewport::draw_the_batch() {
-    ++draws_;
-    if (!scene_.ok) {
-        picture_ = cpu_render::RenderImage();
-        picture_.problem = scene_.error.empty() ? std::string("no batch was assembled for this beat") : scene_.error;
-        update();
-        return;
-    }
-    if (width() <= 0 || height() <= 0) {
-        picture_ = cpu_render::RenderImage();
-        picture_.problem = "this widget carries no pixel pair yet (" + std::to_string(width()) + "x" +
-                           std::to_string(height()) + "), so a batch has nowhere to be drawn";
-        update();
-        return;
-    }
-    if (offscreen_ == nullptr) {
-        picture_ = cpu_render::RenderImage();
-        picture_.problem = "this widget was handed no offscreen device, so a batch has nowhere to be drawn";
-        update();
-        return;
-    }
-    picture_ = offscreen_->draw_the_batch(the_frame_of_the_batch());
-    update();
+//   设备像素那一对：有渲染目标时就是它自己那一对（窗口这一侧唯一的出处），没有时是控件这一对乘以这一屏的
+//   像素比（没有窗口的那一跑要的是同一对像素）。
+QSize Viewport::the_pixels() const {
+    if (const QRhiRenderTarget *target = renderTarget(); target != nullptr)
+        return target->pixelSize();
+    const qreal ratio = devicePixelRatioF();
+    return QSize(qRound(width() * ratio), qRound(height() * ratio));
+}
+
+//   手柄与叠加层的尺寸写在控件的逻辑像素里，而绘制处是设备像素：两者之间只差这一个比例。
+float Viewport::the_device_ratio() const {
+    const QSize pixels = the_pixels();
+    if (width() <= 0 || pixels.width() <= 0)
+        return 1.0f;
+    return static_cast<float>(pixels.width()) / static_cast<float>(width());
 }
 
 //   这一批交给绘制处的那一份：顶点、蒙皮属性、形态偏移、每拍的骨矩阵与形态权重、索引流与材质段，世界那几条线
 //   （网格与坐标轴）、手柄那几条屏幕线，与骨骼叠加层的事实。相机与像素对来自装配交下来的那一批，控件不另算。
 RenderCoreFrame Viewport::the_frame_of_the_batch() {
     RenderCoreFrame frame;
-    const double ratio = devicePixelRatioF();
-    frame.pixels = QSize(qRound(width() * ratio), qRound(height() * ratio));
+    frame.pixels = the_pixels();
+    const float ratio = the_device_ratio();
     frame.view_projection = mat4_mul(scene_.matrices.projection, scene_.matrices.view);
     frame.view = scene_.matrices.view;
     frame.eye = scene_.camera.eye;
-    texture_tables_.clear();
-    texture_tables_.resize(scene_.instances.size());
+    frame.texture_tables.resize(scene_.instances.size());
     frame.instances.reserve(scene_.instances.size());
     for (std::size_t at = 0; at < scene_.instances.size(); at++) {
         const session::ViewportInstanceData &data = scene_.instances[at];
@@ -152,9 +147,9 @@ RenderCoreFrame Viewport::the_frame_of_the_batch() {
         instance.material_count = data.still.materials.size();
         instance.asset_geometry_id = geometry != nullptr ? geometry->id : 0;
         for (const std::string &texture : data.textures)
-            texture_tables_[at].push_back(texture.c_str());
-        instance.textures = texture_tables_[at].data();
-        instance.texture_count = texture_tables_[at].size();
+            frame.texture_tables[at].push_back(texture.c_str());
+        instance.textures = frame.texture_tables[at].data();
+        instance.texture_count = frame.texture_tables[at].size();
         instance.model_path = data.model_path.c_str();
         instance.model_matrix = &data.model_matrix;
         instance.index = data.index;
@@ -165,37 +160,123 @@ RenderCoreFrame Viewport::the_frame_of_the_batch() {
     for (const cpu_render::LineSegment &segment : cpu_render::overlay_segments(display_))
         frame.in_the_world.push_back(the_wire_of(segment.from, segment.to, segment.colour));
     for (const operators::HandleWire &handle : handles_)
-        frame.on_the_screen.push_back(the_handle_wire_of(handle, static_cast<float>(ratio)));
+        frame.on_the_screen.push_back(the_handle_wire_of(handle, ratio));
     frame.bone_overlay = scene_.bone_overlay;
-    //   渲染目标是设备像素（控件那一对乘以这一屏的像素比），而叠加层那几格的尺寸写在逻辑像素里：比例就是那个像素比。
-    frame.bone_overlay_scale = static_cast<float>(ratio);
+    frame.bone_overlay_scale = ratio;
     return frame;
 }
 
-void Viewport::paintEvent(QPaintEvent *event) {
-    QWidget::paintEvent(event);
-    QPainter painter(this);
-    painter.fillRect(rect(), the_clear_colour());
-    if (picture_.ok && !picture_.rgba8.empty() && picture_.width > 0 && picture_.height > 0) {
-        QImage image(picture_.rgba8.data(), picture_.width, picture_.height, picture_.width * 4,
-                     QImage::Format_RGBA8888);
-        //   那张图是设备像素画的，它自己的像素比就是这一屏的：于是它落在控件上时是一对一的，不被放大。
-        image.setDevicePixelRatio(devicePixelRatioF());
-        painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
-        painter.drawImage(QPoint(0, 0), image);
-        return;
-    }
-    painter.setPen(QColor(196, 200, 208));
-    const QString line =
-        QString::fromStdString(picture_.problem.empty() ? std::string("no picture was handed over") : picture_.problem);
-    painter.drawText(rect().adjusted(8, 8, -8, -8), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, line);
+void Viewport::reset_resources() {
+    resources_ready_ = false;
+    core_.release();
 }
 
-//   一对像素变了：手里这一批在新的一对上重画一次。装配这一帧由叫这一拍的那一处负责，控件只画它手里那一批。
-void Viewport::resizeEvent(QResizeEvent *event) {
-    QWidget::resizeEvent(event);
-    if (scene_.ok)
-        draw_the_batch();
+//   设备那一层（管线、采样器、贴图表）只属于一台设备与一个渲染目标：一批新几何不重建它们，只有设备或渲染目标
+//   真的换了才整套重来。贴图因此跨帧活着，不会每一拍重解一遍、重传一遍。
+bool Viewport::build_resources(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, std::string *failure) {
+    QRhi *graphics = rhi();
+    if (graphics == nullptr || renderTarget() == nullptr) {
+        *failure = "[FAIL] viewport: there is no device or no render target to build the drawing against";
+        return false;
+    }
+    RenderCoreDisplay display;
+    display.clear_colour = the_clear_colour();
+    if (!core_.prepare(graphics, renderTarget(), display, failure))
+        return false;
+    resources_ready_ = true;
+    return upload_the_batch(cb, frame, failure);
+}
+
+bool Viewport::upload_the_batch(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, std::string *failure) {
+    RenderCore::Upload uploaded;
+    if (!core_.upload(cb, frame, &uploaded, failure))
+        return false;
+    resources_dirty_ = false;
+    return true;
+}
+
+void Viewport::initialize(QRhiCommandBuffer *cb) {
+    report_ = Report();
+    reset_resources();
+    resources_dirty_ = true;
+    QRhi *graphics = rhi();
+    if (graphics == nullptr) {
+        report_.failure = "[FAIL] viewport: rhi() is nullptr - this platform brought no device up, so a batch of a beat"
+                          " has nowhere to be drawn";
+        return;
+    }
+    if (renderTarget() == nullptr) {
+        report_.failure = "[FAIL] viewport: renderTarget() is nullptr - the automatic render target of this widget did"
+                          " not come up, so a batch has nowhere to be drawn";
+        return;
+    }
+    //   设备那一层的代价（着色器与管线）付在这里，不在某一拍里：一条拍子不该为了一次性的事慢下来。
+    RenderCoreDisplay display;
+    display.clear_colour = the_clear_colour();
+    std::string failure;
+    if (!core_.prepare(graphics, renderTarget(), display, &failure)) {
+        report_.failure = failure;
+        return;
+    }
+    resources_ready_ = true;
+    //   第一批常常比设备先到：手里有就顺手传上去，没有就把这一笔留给第一个回合。
+    if (!scene_.ok)
+        return;
+    if (!upload_the_batch(cb, the_frame_of_the_batch(), &failure)) {
+        report_.failure = failure;
+        resources_dirty_ = true;
+    }
+}
+
+void Viewport::releaseResources() {
+    reset_resources();
+    resources_dirty_ = true;
+    report_.ok = false;
+    report_.pixels = QSize();
+    report_.failure = "[FAIL] viewport: the device handed its resources back, so this widget holds no drawing until"
+                      " they are built again";
+}
+
+//   一个回合：有脏数据就传上去，然后画。画出去的就是这一批，控件不再拿一张 cpu 图冒充它。
+void Viewport::render(QRhiCommandBuffer *cb) {
+    QRhi *graphics = rhi();
+    QRhiRenderTarget *target = renderTarget();
+    if (graphics == nullptr || target == nullptr) {
+        report_.ok = false;
+        report_.failure = "[FAIL] viewport: this round arrived with no device or no render target, so the batch was not"
+                          " drawn";
+        return;
+    }
+    //   手里没有装配好的那一批（还没人交，或交下来的那一批没装配出来）：这一回合不画，理由已经在报告里。
+    if (!scene_.ok)
+        return;
+    const QSize pixels = target->pixelSize();
+    if (pixels.isEmpty()) {
+        report_.ok = false;
+        report_.failure =
+            "[FAIL] viewport: the render target stands on 0x0 pixels, so the batch has nowhere to be drawn";
+        return;
+    }
+    if (!core_.prepared_for(graphics, target)) {
+        reset_resources();
+        resources_dirty_ = true;
+    }
+    RenderCoreFrame frame = the_frame_of_the_batch();
+    if (resources_dirty_) {
+        std::string failure;
+        const bool uploaded =
+            resources_ready_ ? upload_the_batch(cb, frame, &failure) : build_resources(cb, frame, &failure);
+        if (!uploaded) {
+            report_.ok = false;
+            report_.failure = failure;
+            return;
+        }
+    }
+    core_.draw(cb, frame);
+    report_.ok = true;
+    report_.frames += 1;
+    report_.pixels = pixels;
+    report_.failure.clear();
 }
 
 void Viewport::hand_over(const PointerEvent &event) {
@@ -207,7 +288,7 @@ void Viewport::hand_over(const PointerEvent &event) {
 
 void Viewport::mousePressEvent(QMouseEvent *event) {
     if (event == nullptr) {
-        QWidget::mousePressEvent(event);
+        QRhiWidget::mousePressEvent(event);
         return;
     }
     PointerEvent one;
@@ -223,7 +304,7 @@ void Viewport::mousePressEvent(QMouseEvent *event) {
 
 void Viewport::mouseMoveEvent(QMouseEvent *event) {
     if (event == nullptr) {
-        QWidget::mouseMoveEvent(event);
+        QRhiWidget::mouseMoveEvent(event);
         return;
     }
     PointerEvent one;
@@ -239,7 +320,7 @@ void Viewport::mouseMoveEvent(QMouseEvent *event) {
 
 void Viewport::mouseReleaseEvent(QMouseEvent *event) {
     if (event == nullptr) {
-        QWidget::mouseReleaseEvent(event);
+        QRhiWidget::mouseReleaseEvent(event);
         return;
     }
     PointerEvent one;
@@ -255,7 +336,7 @@ void Viewport::mouseReleaseEvent(QMouseEvent *event) {
 
 void Viewport::wheelEvent(QWheelEvent *event) {
     if (event == nullptr) {
-        QWidget::wheelEvent(event);
+        QRhiWidget::wheelEvent(event);
         return;
     }
     PointerEvent one;

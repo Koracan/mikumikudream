@@ -217,7 +217,6 @@ void MainWindow::build_the_central_area() {
     central_->setChildrenCollapsible(false);
 
     viewport_ = new Viewport(central_);
-    viewport_->draw_through(offscreen_.get());
     central_->addWidget(viewport_);
     viewport_->set_pointer_callback([this](const PointerEvent &event) { this->the_pointer_arrived(event); });
 
