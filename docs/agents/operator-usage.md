@@ -6,6 +6,10 @@ Python 侧怎么调都写在那儿：模块名 `mmdm`、`invoke_operator(name, *
 退出码、四种拒绝、答案里的 `data`、两种 preview。它同时是打包时渲染包内 `docs/PYTHON-API.md` 的散文源：
 骨架与这些散文在这里，逐条算子那几节由 `--api-json` 注入。所以别在散文源里找某个算子的条目，去取表。
 
+## 窗口刷新
+
+窗口的控件和视口不会随算子调用立即刷新。刷新控件（`refresh_widgets`）与刷新视口（`beat_viewport`）各是一条算子。`refresh_widgets` 只会在一次脚本收尾时被自动调用各一次；`beat_viewport` 固定 33ms 被自动调用一次。脚本中需要最新的控件或视口，就自己调这两个算子。
+
 ## 取某份可执行文件的算子表
 
 ```sh
