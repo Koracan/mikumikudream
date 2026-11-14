@@ -86,7 +86,13 @@ def catalog(run):
     return table
 
 
-def crop(path, rect):
+def crop(path, rect, window=None):
+    """The viewport's own pixels, cut out of the window's screenshot.
+
+    The widget rects come from the accessibility tree in device pixels and a
+    screenshot may be taken in logical ones, so the rect is scaled by the one
+    ratio that tells the two apart: the image's width over the window's.
+    """
     if not rect or not path or not os.path.exists(path):
         return None
     try:
@@ -94,8 +100,12 @@ def crop(path, rect):
     except ImportError:
         return None
     with Image.open(path) as image:
-        area = image.convert("RGB").crop((int(rect["x"]), int(rect["y"]),
-                                          int(rect["x"] + rect["w"]), int(rect["y"] + rect["h"])))
+        scale = 1.0
+        if window and window.get("w"):
+            scale = image.width / float(window["w"])
+        box = (int(rect["x"] * scale), int(rect["y"] * scale),
+               int((rect["x"] + rect["w"]) * scale), int((rect["y"] + rect["h"]) * scale))
+        area = image.convert("RGB").crop(box)
         sample = area.resize((max(1, area.width // 2), max(1, area.height // 2)))
         pixels = list(sample.getdata())
     counts = {}
