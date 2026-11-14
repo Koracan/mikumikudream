@@ -10,6 +10,7 @@
 #include "core/app_paths.h"
 #include "io/json_writer.h"
 #include "operators/registry.h"
+#include "operators/values.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QFileInfo>
@@ -204,33 +205,49 @@ std::string the_help_usage_text() {
 void register_the_window_calls() {
 
     //   The three readings this layer answered before the window existed: the display switches, the panel switches and
-    //   the play switch. They read the view's own cells, so they are still three readings and not a second copy of it.
-    add_operator(
-        a_call("display_switches",
-               "the display switches this viewport is drawn with: the handles, the grid, the axes and the bone overlay",
-               {}, [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
-                   const cpu_render::DisplayOptions &display = view.display();
-                   Answer answer = a_reading(std::string("gizmo=") + (display.gizmo ? "on" : "off") + " grid=" +
-                                             (display.grid ? "on" : "off") + " axes=" + (display.axes ? "on" : "off") +
-                                             " overlay=" + (view.overlay() ? "on" : "off"));
-                   answer.reading.shape = operators::AnswerShape::Switches;
-                   return answer;
-               }));
+    //   the play switch. They read the view's own cells, so they are still three readings and not a second copy of it,
+    //   and each switch is its own true-or-false cell of the answer, so a script parses them instead of reading prose.
+    add_operator(a_call(
+        "display_switches",
+        "the display switches this viewport is drawn with: the handles, the grid, the axes and the bone overlay", {},
+        [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
+            const cpu_render::DisplayOptions &display = view.display();
+            Answer answer;
+            answer.reading.shape = operators::AnswerShape::Switches;
+            answer.reading.text = std::string("{") + json::quote("gizmo") + ":" + (display.gizmo ? "true" : "false") +
+                                  "," + json::quote("grid") + ":" + (display.grid ? "true" : "false") + "," +
+                                  json::quote("axes") + ":" + (display.axes ? "true" : "false") + "," +
+                                  json::quote("overlay") + ":" + (view.overlay() ? "true" : "false") + "}";
+            return answer;
+        }));
 
     add_operator(a_call("panel_switches", "which of the panels this window shows", {},
                         [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
-                            Answer answer = a_reading(session::the_view_flags_text(view.panels()));
+                            const session::AppViewFlags &panels = view.panels();
+                            Answer answer;
                             answer.reading.shape = operators::AnswerShape::Switches;
+                            std::string cells;
+                            for (const session::AppPanel panel :
+                                 {session::AppPanel::Viewport, session::AppPanel::Timeline, session::AppPanel::Panels,
+                                  session::AppPanel::Console}) {
+                                const bool *cell = session::the_panel_cell(&panels, panel);
+                                cells += (cells.empty() ? "" : ",") + json::quote(session::app_panel_name(panel)) +
+                                         ":" + (cell != nullptr && *cell ? "true" : "false");
+                            }
+                            answer.reading.text = "{" + cells + "}";
                             return answer;
                         }));
 
-    add_operator(a_call("playback",
-                        "how the playback stands: whether it runs, the frame it stands on and the speed it runs at", {},
-                        [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
-                            Answer answer = a_reading(std::string("playing=") + (view.playing() ? "on" : "off"));
-                            answer.reading.shape = operators::AnswerShape::Switches;
-                            return answer;
-                        }));
+    add_operator(
+        a_call("playback", "how the playback stands: whether it runs, the frame it stands on and the speed it runs at",
+               {}, [](const Params &, const EditData &edit, const session::View &view, const session::EditStack &) {
+                   Answer answer;
+                   answer.reading.shape = operators::AnswerShape::Switches;
+                   answer.reading.text = std::string("{") + json::quote("playing") + ":" +
+                                         (view.playing() ? "true" : "false") + "," + json::quote("frame") + ":" +
+                                         an_integer(operators::the_display_frame(edit, view)) + "}";
+                   return answer;
+               }));
 
     const char *const kNoDialog =
         "this run has no display to put a dialog on (the platform is offscreen), so there is nobody to ask; nothing was"
