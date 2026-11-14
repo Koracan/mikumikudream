@@ -208,6 +208,8 @@ Identity View::compute_picture_key() const {
     write_the_selection(payload, selection_);
     write_the_candidate(payload, candidate_);
     write_the_gesture(payload, gesture_);
+    //   The preview cell says how the world walks to this frame, so two previews are two pictures.
+    payload.text(preview_);
     payload.flag(attached_);
     write_the_editor_camera(payload, editor_camera_);
     write_the_display(payload, display_, overlay_);

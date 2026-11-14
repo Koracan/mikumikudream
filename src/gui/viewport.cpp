@@ -60,15 +60,23 @@ void Viewport::set_pointer_callback(std::function<void(const PointerEvent &)> ca
 }
 
 void Viewport::take_the_batch(session::ViewportScene scene, const cpu_render::DisplayOptions &display,
-                              const std::vector<operators::HandleWire> &handles) {
+                              const std::vector<operators::HandleWire> &handles, const std::string &key,
+                              const ViewportSite &site) {
     scene_ = std::move(scene);
     display_ = display;
     handles_ = handles;
+    batch_key_ = key;
+    batch_site_ = site;
     identity_ = scene_.identity;
     frame_ = scene_.frame;
     instances_ = static_cast<int>(scene_.instances.size());
     ++handovers_;
     draw_the_batch();
+}
+
+bool Viewport::holds_the_batch(const std::string &key, const ViewportSite &site) const {
+    return !batch_key_.empty() && batch_key_ == key && batch_site_.width == site.width &&
+           batch_site_.height == site.height;
 }
 
 //   一次绘制 = 一批字节画出去。画在最外那一层（控件自己这一个渲染目标）之外：设备、目标与管线是这一跑共有的那

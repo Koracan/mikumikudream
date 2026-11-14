@@ -133,10 +133,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), host_(the_run_has
     the_beat_ = new QTimer(this);
     the_beat_->setObjectName(QString::fromUtf8("mmdm_beat"));
     the_beat_->setInterval(kTheBeatMillis);
-    QObject::connect(the_beat_, &QTimer::timeout, this, [this] {
-        if (host_.the_session().view().playing())
-            beat_once();
-    });
+    //   钟每拍都走：播放与否只决定这一拍要不要把游标走一格，画面是不是同一张由床那一侧的闸自己比。
+    QObject::connect(the_beat_, &QTimer::timeout, this, [this] { beat_once(); });
     the_beat_->start();
 
     retranslate();

@@ -292,9 +292,7 @@ void register_the_time_calls() {
             std::string walked = "idle";
             if (view.playing()) {
                 const int start = static_cast<int>(edit.start_frame());
-                const int end = static_cast<int>(edit.camera_keys().size() > 0
-                                                     ? edit.camera_keys().at(edit.camera_keys().size() - 1).frame
-                                                     : edit.start_frame());
+                const int end = static_cast<int>(operators::the_end_of_the_timeline(edit));
                 int frame = static_cast<int>(view.cursor()) + 1;
                 if (frame > end)
                     frame = start;
@@ -321,38 +319,47 @@ void register_the_time_calls() {
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            session::SessionSceneRequest request;
-            request.width = site.width;
-            request.height = site.height;
-            request.overlay = stepped.overlay();
-            //   The overlay belongs to the model the selection stands on, and the selection names it by its
-            //   identity while assembly wants its position: the one door that turns the one into the other.
-            const std::size_t selected = operators::the_index_of_the_model(edit, stepped.selection().model_identity);
-            request.selected_model = selected < edit.models() ? selected : 0;
-            for (const BoneIndex bone : stepped.selection().bones)
-                request.selected_bones.push_back(bone);
-            request.selected_controller = stepped.selection().controller;
-            request.main_bone = stepped.selection().main_bone();
-            request.camera_selected = stepped.selection().on_the_scene_camera;
-            const session::ViewportScene scene = session::assemble_viewport_scene(request, edit, stepped);
-            if (!scene.ok) {
-                answer.refuse("beat_viewport: refusing: this beat's batch was not assembled: " + scene.error);
-                answer.reading.text = answer.refusal;
-                return answer;
+            //   The gate: the key is every input this beat's assembly reads -- the edit data the picture stands on, the
+            //   view's own picture projection, and the canvas the batch is laid out for. A beat that would hand over the
+            //   picture the widget already holds assembles nothing.
+            const std::string batch = edit.identity().hex() + "/" + stepped.picture_key().hex();
+            const bool nothing_to_assemble = viewport->holds_the_batch(batch, site);
+            if (!nothing_to_assemble) {
+                session::SessionSceneRequest request;
+                request.width = site.width;
+                request.height = site.height;
+                request.overlay = stepped.overlay();
+                //   The overlay belongs to the model the selection stands on, and the selection names it by its
+                //   identity while assembly wants its position: the one door that turns the one into the other.
+                const std::size_t selected =
+                    operators::the_index_of_the_model(edit, stepped.selection().model_identity);
+                request.selected_model = selected < edit.models() ? selected : 0;
+                for (const BoneIndex bone : stepped.selection().bones)
+                    request.selected_bones.push_back(bone);
+                request.selected_controller = stepped.selection().controller;
+                request.main_bone = stepped.selection().main_bone();
+                request.camera_selected = stepped.selection().on_the_scene_camera;
+                const session::ViewportScene scene = session::assemble_viewport_scene(request, edit, stepped);
+                if (!scene.ok) {
+                    answer.refuse("beat_viewport: refusing: this beat's batch was not assembled: " + scene.error);
+                    answer.reading.text = answer.refusal;
+                    return answer;
+                }
+                std::vector<operators::HandleWire> wires;
+                if (stepped.display().gizmo) {
+                    wires = operators::the_handle_wires(
+                        operators::the_handles_of(edit, stepped, static_cast<FrameIndex>(scene.frame), site));
+                }
+                viewport->take_the_batch(scene, stepped.display(), wires, batch, site);
             }
-            std::vector<operators::HandleWire> wires;
-            if (stepped.display().gizmo) {
-                wires = operators::the_handle_wires(
-                    operators::the_handles_of(edit, stepped, static_cast<FrameIndex>(scene.frame), site));
-            }
-            viewport->take_the_batch(scene, stepped.display(), wires);
-            answer.reading.text =
-                std::string("{\"beat\":") + a_quoted(walked) +
-                ",\"playing\":" + (stepped.playing() ? "true" : "false") + ",\"frame\":" + an_integer(scene.frame) +
-                ",\"pixels\":" + a_quoted(std::to_string(site.width) + "x" + std::to_string(site.height)) +
-                ",\"picture\":" + a_quoted(scene.identity) +
-                ",\"drawn\":" + (viewport->picture().ok ? "true" : "false") +
-                ",\"draws\":" + an_integer(viewport->draws()) + "}";
+            answer.reading.text = std::string("{\"beat\":") + a_quoted(walked) +
+                                  ",\"playing\":" + (stepped.playing() ? "true" : "false") +
+                                  ",\"assembled\":" + (nothing_to_assemble ? "false" : "true") +
+                                  ",\"frame\":" + an_integer(viewport->last_frame()) + ",\"pixels\":" +
+                                  a_quoted(std::to_string(site.width) + "x" + std::to_string(site.height)) +
+                                  ",\"picture\":" + a_quoted(viewport->last_picture()) +
+                                  ",\"drawn\":" + (viewport->picture().ok ? "true" : "false") +
+                                  ",\"draws\":" + an_integer(viewport->draws()) + "}";
             return answer;
         }));
 }
