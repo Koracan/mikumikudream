@@ -460,8 +460,9 @@ void TimeView::retranslate() {
 }
 
 void TimeView::show_rows(const std::vector<TimelineRow> &rows, int start_frame, int end_frame, int cursor_frame,
-                         bool playing) {
+                         bool playing, int fps) {
     playing_ = playing;
+    fps_ = fps;
     all_rows_ = rows;
     start_ = start_frame;
     end_ = std::max(start_frame, end_frame);
@@ -699,9 +700,8 @@ std::string TimeView::range_text() const {
 }
 
 std::string TimeView::time_text() const {
-    const int fps = 30;
-    const double seconds = static_cast<double>(frame_) / static_cast<double>(fps);
-    return mmdm::gui::tr("time_view.time").arg(seconds, 0, 'f', 2).arg(frame_).arg(fps).toStdString();
+    const double seconds = fps_ > 0 ? static_cast<double>(frame_) / static_cast<double>(fps_) : 0.0;
+    return mmdm::gui::tr("time_view.time").arg(seconds, 0, 'f', 2).arg(fps_).toStdString();
 }
 
 std::string TimeView::data_text() const {

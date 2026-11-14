@@ -369,7 +369,7 @@ void MainWindow::retranslate() {
         time_view_->retranslate();
     if (status_language_ != nullptr)
         status_language_->setText(the_language_line());
-    setWindowTitle(mmdm::gui::tr("window.title"));
+    the_title_follows_the_save_point();
 }
 
 QAction *MainWindow::the_row_action(const std::string &name) const {
@@ -507,7 +507,7 @@ std::string MainWindow::trigger(const std::string &row_name, std::string *proble
         const std::string said = "the menu row '" + row_name + "' is not in this window's table";
         if (problem != nullptr)
             *problem = said;
-        say(said);
+        say("failed: " + said);
         return std::string();
     }
     if (row->landing == Landing::Script) {
@@ -515,12 +515,13 @@ std::string MainWindow::trigger(const std::string &row_name, std::string *proble
         const std::string said = the_text_of_a_report(report);
         //   A script that refused answers with its own sentence: that line already names the call and the reason, so
         //   the row hands it on instead of writing a second prefix in front of it.
-        if (report.refused || !report.ran || report.exit_code != operators::kJudgedYes) {
+        const bool it_failed = report.refused || !report.ran || report.exit_code != operators::kJudgedYes;
+        if (it_failed) {
             std::fprintf(stderr, "%s\n", said.c_str());
             if (problem != nullptr)
                 *problem = said;
         }
-        say(said);
+        say(it_failed ? "failed: " + said : the_status_text());
         return said;
     }
     operators::Params params;
@@ -560,7 +561,7 @@ std::string MainWindow::trigger(const std::string &row_name, std::string *proble
                     *problem = said;
                 std::fprintf(stderr, "[FAIL] %s\n", said.c_str());
                 std::fflush(stderr);
-                say(said);
+                say("failed: " + said);
                 return said;
             }
         }
@@ -576,7 +577,9 @@ std::string MainWindow::trigger(const std::string &row_name, std::string *proble
         std::fprintf(stderr, "[FAIL] %s: %s\n", row->command.c_str(), said.c_str());
         std::fflush(stderr);
     }
-    say(said);
+    //   The status line carries the five cells the session stands on, or the verdict of the call that failed. The prose
+    //   of an answer is that answer's own and never a status line.
+    say(status == operators::CallStatus::Ran && answer.ok ? the_status_text() : "failed: " + said);
     if (row->name == "mmdm_action_quit" || row->name == "mmdm_action_help_usage" ||
         row->name == "mmdm_action_help_about")
         return said;
@@ -712,6 +715,18 @@ void MainWindow::refresh_the_properties() {
     const operators::CallStatus status = host_.call("properties", operators::Params(), answer);
     if (status == operators::CallStatus::Ran)
         properties_->refresh(answer.reading.text);
+}
+
+//   The title says whether the value still stands on the save point, and the state reading is the one place that
+//   comparison is made: the window copies that cell out instead of holding a second save point beside it.
+void MainWindow::the_title_follows_the_save_point() {
+    operators::OperatorResult answer;
+    if (host_.call("state", operators::Params(), answer) != operators::CallStatus::Ran)
+        return;
+    const QString title = mmdm::gui::tr("window.title") +
+                          (truth_cell(answer.reading.text, "dirty") ? QString::fromUtf8(" *") : QString());
+    if (title != windowTitle())
+        setWindowTitle(title);
 }
 
 bool MainWindow::land_a_field(const std::string &component, double value, const char *phase, std::string *problem) {
@@ -987,11 +1002,12 @@ void MainWindow::catch_up() {
         if (timeline.end_pinned() && static_cast<int>(timeline.pinned_end()) > end)
             end = static_cast<int>(timeline.pinned_end());
         time_view_->show_rows(the_timeline_rows(rows), static_cast<int>(timeline.start_frame()), end,
-                              the.view().cursor(), the.view().playing());
+                              the.view().cursor(), the.view().playing(), the.edit().fps());
     }
     apply_the_panels();
     refresh_the_menus();
     refresh_the_properties();
+    the_title_follows_the_save_point();
     say(the_status_text());
     catching_up_ = false;
 }
