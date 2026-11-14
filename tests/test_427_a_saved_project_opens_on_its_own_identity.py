@@ -84,6 +84,8 @@ def look(tag):
            "model_path": state.get("model_path"),
            "motion_path": state.get("motion_path"),
            "from_project": state.get("from_project"),
+           "save": {"point": state.get("save_point"), "dirty": state.get("dirty"),
+                    "path": state.get("project_path")},
            "rows": call("row_model")["data"],
            "bones": __OUT__ % ("bones-" + tag),
            "picture": __OUT__ % ("picture-" + tag)}
@@ -319,6 +321,37 @@ def save_problems(arm):
         if before and after and before["identity"] != after["identity"]:
             problems.append("%r: the identity was %s before the save and %s after it: a save writes the document"
                             " out, it does not edit it" % (one["shape"], before["identity"], after["identity"]))
+        problems += save_point_problems("%r before the save" % (one["shape"],), one["built"])
+        problems += saved_point_problems("%r after the save" % (one["shape"],), one["saved"], one["project"])
+    return problems
+
+
+def save_point_problems(label, doc):
+    """保存之前：这一份值还没站在任何一次保存上，于是它比那枚保存点新。"""
+    problems = []
+    save = (doc or {}).get("save") or {}
+    if save.get("dirty") is not True:
+        problems.append("%r: the state answers dirty=%r where nothing has saved this value yet"
+                        % (label, save.get("dirty")))
+    if save.get("point") == (doc or {}).get("identity"):
+        problems.append("%r: the save point already is this value's identity (%r) where no save has happened"
+                        % (label, str(save.get("point"))[:16]))
+    return problems
+
+
+def saved_point_problems(label, doc, project):
+    """保存之后：这一份值站在刚刚写下那一枚保存点上，而那枚保存点只在这一处。"""
+    problems = []
+    save = (doc or {}).get("save") or {}
+    if save.get("dirty") is not False:
+        problems.append("%r: after the save the state answers dirty=%r where the value stands at the save point"
+                        % (label, save.get("dirty")))
+    if save.get("point") != (doc or {}).get("identity"):
+        problems.append("%r: the save point is %r where the value the save wrote answers %r"
+                        % (label, str(save.get("point"))[:16], str((doc or {}).get("identity"))[:16]))
+    if save.get("path") != project:
+        problems.append("%r: the state names %r as the session's project path where this run saved %r"
+                        % (label, save.get("path"), project))
     return problems
 
 
@@ -340,6 +373,7 @@ def identity_problems(arm):
             problems.append("%r: opening the file it was saved to answered identity=%s where the value that was"
                             " saved answers %s: the same content answered as another value after a save and an"
                             " open (the file was %s)" % (label, after["identity"], before["identity"], one["project"]))
+        problems += saved_point_problems("%r opened" % (label,), opened[label], one["project"])
     return problems
 
 
@@ -410,6 +444,16 @@ class ASavedProjectOpensOnItsOwnIdentityTest(unittest.TestCase):
             print("[T427] saved   %-20s edit=%s" % (one["shape"], one["built"]["identity"][:12]))
         for one in self.arm["opened"]:
             print("[T427] opened  %-20s edit=%s" % (one["shape"], one["opened"]["identity"][:12]))
+        doctored = json.loads(json.dumps(self.arm))
+        doctored["built"][0]["saved"]["save"]["dirty"] = True
+        red = save_problems(doctored)
+        self.assertTrue(red, "a saved reading whose state says the value moved was accepted")
+        self.assertIn("dirty", " ".join(red))
+        doctored = json.loads(json.dumps(self.arm))
+        doctored["built"][0]["saved"]["save"]["point"] = "0" * 64
+        red = save_problems(doctored)
+        self.assertTrue(red, "a saved reading whose save point is another value was accepted")
+        self.assertIn("save point", " ".join(red))
 
     def test_the_identity_came_back(self):
         problems = save_problems(self.arm) + identity_problems(self.arm)
@@ -418,6 +462,11 @@ class ASavedProjectOpensOnItsOwnIdentityTest(unittest.TestCase):
     def test_the_content_came_back(self):
         problems = content_problems(self.arm)
         self.assertEqual(problems, [], "\n".join(problems))
+        doctored = json.loads(json.dumps(self.arm))
+        doctored["opened"][0]["opened"]["save"]["path"] = os.path.join(TMP, "another-project.mmmproject")
+        red = identity_problems(doctored)
+        self.assertTrue(red, "an opened reading naming another file as the project path was accepted")
+        self.assertIn("project path", " ".join(red))
 
     def test_the_cells_that_stay_out_of_the_identity_do_not_move_it(self):
         problems = probe_problems(self.arm)

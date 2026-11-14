@@ -87,6 +87,32 @@ print(%r + json.dumps({"state": mmdm.invoke_operator('state')['data'],
 '''
 
 
+#: 一层收尾之后，游标走一格回来、再走一格回去，第三次按名拒绝：三件事都是产品自报的那几格。
+UNDO_REDO_SCRIPT = '''
+import json
+import mmdm
+
+
+def read():
+    cells = mmdm.invoke_operator("state")["data"]
+    return {"depth": int(cells["undo_depth"]), "cursor": int(cells["undo_cursor"]),
+            "edit": cells["edit_identity"], "cell": cells["history_cell_identity"],
+            "frame": cells["frame"]}
+
+before = read()
+mmdm.invoke_operator("undo")
+undone = read()
+mmdm.invoke_operator("redo")
+redone = read()
+refused = ""
+try:
+    mmdm.invoke_operator("redo")
+except BaseException as exc:
+    refused = str(exc)
+print(%r + json.dumps({"before": before, "undone": undone, "redone": redone, "refused": refused}))
+'''
+
+
 def fold(text, limit=900):
     joined = " / ".join(line.strip() for line in (text or "").splitlines() if line.strip())
     return joined[:limit]
@@ -158,6 +184,59 @@ def the_net_zero_arm():
         port.close()
     _ARMS["zero"] = arm
     return arm
+
+
+def the_undo_redo_arm():
+    """一层收尾之后：撤销走一格、重做走回来、再重做按名拒绝。"""
+    if "redo" in _ARMS:
+        return _ARMS["redo"]
+    port = opened("t431-undo-and-redo")
+    try:
+        ran(run(port, "mmdm.invoke_operator('edit_pose', component='py', value=2.25)\n"
+                      "mmdm.invoke_operator('edit_pose', component='py', value=2.5)"), "two writes in one scope")
+        arm = {"before": state(port)}
+        arm["witness"] = printed(run(port, UNDO_REDO_SCRIPT % MARK))
+        arm["after"] = state(port)
+    finally:
+        port.close()
+    _ARMS["redo"] = arm
+    return arm
+
+
+def redo_problems(arm):
+    """撤销与重做只移动游标：深度一格不动，值跟着游标走，帧不动，顶上那一格按名拒绝。"""
+    problems = []
+    witness = arm["witness"]
+    before, undone, redone = witness.get("before") or {}, witness.get("undone") or {}, witness.get("redone") or {}
+    for label, one in (("before", before), ("undone", undone), ("redone", redone)):
+        if not isinstance(one.get("depth"), int) or not isinstance(one.get("cursor"), int):
+            problems.append("the %s reading of the history answered no depth/cursor: %r" % (label, one))
+    if problems:
+        return problems
+    if int(arm["after"]["undo_depth"]) != int(arm["before"]["undo_depth"]):
+        problems.append("the scope that closed moved the depth from %r to %r: push_checkpoint is the history's only"
+                        " writer" % (arm["before"]["undo_depth"], arm["after"]["undo_depth"]))
+    if int(undone["cursor"]) != int(before["cursor"]) - 1:
+        problems.append("an undo moved the cursor from %r to %r where one step back is one cell"
+                        % (before["cursor"], undone["cursor"]))
+    if undone["edit"] == before["edit"]:
+        problems.append("an undo left the edit data at the value it started from (%r)" % (str(before["edit"])[:16],))
+    if undone["cell"] != undone["edit"]:
+        problems.append("after an undo the value is %r and the cell the cursor names is %r: they are one value"
+                        % (str(undone["edit"])[:16], str(undone["cell"])[:16]))
+    if int(redone["cursor"]) != int(before["cursor"]):
+        problems.append("a redo moved the cursor to %r where the cell the undo left stood at %r"
+                        % (redone["cursor"], before["cursor"]))
+    if redone["edit"] != before["edit"]:
+        problems.append("a redo answered %r where the undo took away %r"
+                        % (str(redone["edit"])[:16], str(before["edit"])[:16]))
+    if redone["frame"] != before["frame"]:
+        problems.append("an undo and a redo moved the frame from %r to %r: a way of reading the value is not a step"
+                        % (before["frame"], redone["frame"]))
+    if "nothing to redo" not in (witness.get("refused") or ""):
+        problems.append("a redo at the top of the history was not refused by name (%r)"
+                        % ((witness.get("refused") or "")[:200],))
+    return problems
 
 
 def scope_problems(arm):
@@ -244,6 +323,20 @@ class TheCheckpointWritesTheHistoryTest(unittest.TestCase):
         self.assertTrue(red, "a scope that pushed two checkpoints is still judged as pushing one")
         self.assertIn("one checkpoint", " | ".join(red))
         print("[T431] D: %s" % red[0][:240])
+
+        redo = the_undo_redo_arm()
+        problems = redo_problems(redo)
+        print("[T431] F: undo/redo over depths %r/%r/%r" % (redo["witness"]["before"]["depth"],
+                                                            redo["witness"]["undone"]["depth"],
+                                                            redo["witness"]["redone"]["depth"]))
+        self.assertEqual(problems, [], "\n".join(problems))
+        doctored = dict(redo)
+        doctored["witness"] = dict(redo["witness"])
+        doctored["witness"]["redone"] = dict(redo["witness"]["redone"])
+        doctored["witness"]["redone"]["cursor"] = int(redo["witness"]["before"]["cursor"]) + 1
+        red = redo_problems(doctored)
+        self.assertTrue(red, "a redo that walked one cell too far was accepted")
+        self.assertIn("cursor", " ".join(red))
 
         #   反证三：值没动也推了一格 -> 红。
         doctored = dict(unchanged)
