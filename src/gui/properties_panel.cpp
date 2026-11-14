@@ -7,7 +7,7 @@
 
 #include <QtCore/QString>
 #include <QtWidgets/QCheckBox>
-#include <QtWidgets/QFormLayout>
+#include <QtWidgets/QDoubleSpinBox>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QSizePolicy>
@@ -27,19 +27,15 @@ const char *const kTheCameraComponents[] = {"camera_look_at_x", "camera_look_at_
 
 constexpr double kDegreesPerRadian = 180.0 / static_cast<double>(kPi);
 
+//   Six decimals is the precision a cell shows: a bone's quaternion moves in the fourth place, so a shorter cell would
+//   print the change away and the number would look as if the edit had not landed.
+constexpr int kFieldDecimals = 6;
+constexpr double kFieldLimit = 1.0e6;
+
 double a_number(const std::string &text) {
     if (text.empty())
         return 0.0;
     return std::strtod(text.c_str(), nullptr);
-}
-
-std::string a_shown_number(double value) {
-    std::string text = std::to_string(value);
-    while (text.size() > 1 && text.back() == '0')
-        text.pop_back();
-    if (!text.empty() && text.back() == '.')
-        text.pop_back();
-    return text;
 }
 
 //   The one conversion between the number a person reads and the number the data layer stores: an angle is stored in
@@ -125,27 +121,63 @@ void PropertiesPanel::build_the_bone_page(QVBoxLayout *column) {
     column->addWidget(bone_page_);
 }
 
+//   One cell of the panel, laid out the way the old one was: the label takes a line of its own and the box takes the whole
+//   width under it, so a number has room for its six decimals and the step arrows sit on the box's right edge.
+QDoubleSpinBox *PropertiesPanel::make_a_field(QWidget *parent, const std::string &component, double low, double high) {
+    QDoubleSpinBox *box = new QDoubleSpinBox(parent);
+    box->setObjectName(QString::fromUtf8(the_field_object_name(component).c_str()));
+    box->setDecimals(kFieldDecimals);
+    box->setSingleStep(0.1);
+    box->setRange(low, high);
+    box->setKeyboardTracking(false);
+    box->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    if (QLineEdit *edit = box->findChild<QLineEdit *>()) {
+        //   A cell has to be able to hold what is not a number: the box's own validator would rewrite the text on the
+        //   spot, and the session's refusal would never be read.
+        edit->setValidator(nullptr);
+        QObject::connect(edit, &QLineEdit::textEdited, body_, [this, component](const QString &) {
+            std::string problem;
+            preview(component, a_number(field_text(component)), &problem);
+        });
+    }
+    fields_.push_back(box);
+    return box;
+}
+
+QDoubleSpinBox *PropertiesPanel::the_field(const std::string &component) const {
+    if (component == the_morph_component())
+        return morph_field_;
+    for (QDoubleSpinBox *field : fields_) {
+        if (field->objectName().toStdString() == the_field_object_name(component))
+            return field;
+    }
+    return nullptr;
+}
+
+void PropertiesPanel::show_a_number(const std::string &component, double value) {
+    if (QDoubleSpinBox *box = the_field(component))
+        box->setValue(value);
+}
+
 void PropertiesPanel::build_the_transform_page(QVBoxLayout *column) {
     transform_page_ = new QWidget(body_);
     transform_page_->setObjectName(QString::fromUtf8(transform_page_name()));
-    QFormLayout *form = new QFormLayout(transform_page_);
-    form->setContentsMargins(0, 0, 0, 0);
+    QVBoxLayout *page = new QVBoxLayout(transform_page_);
+    page->setContentsMargins(0, 0, 0, 0);
+    page->setSpacing(2);
     for (const char *one : kThePoseComponents) {
-        QLabel *row = new QLabel(transform_page_);
-        QLineEdit *field = new QLineEdit(transform_page_);
-        field->setObjectName(QString::fromUtf8(the_field_object_name(one).c_str()));
-        field->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        fields_.push_back(field);
-        labels_.push_back({std::string("prop.component.") + one, row});
-        form->addRow(row, field);
         const std::string component = one;
-        QObject::connect(field, &QLineEdit::editingFinished, body_, [this, component] {
+        QLabel *row = new QLabel(transform_page_);
+        row->setTextFormat(Qt::PlainText);
+        row->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        QDoubleSpinBox *field = make_a_field(transform_page_, component, -kFieldLimit, kFieldLimit);
+        labels_.push_back({std::string("prop.component.") + component, row});
+        page->addWidget(row);
+        page->addWidget(field);
+        page->addSpacing(4);
+        QObject::connect(field, &QDoubleSpinBox::editingFinished, body_, [this, component] {
             std::string problem;
             commit(component, a_number(field_text(component)), &problem);
-        });
-        QObject::connect(field, &QLineEdit::textEdited, body_, [this, component](const QString &) {
-            std::string problem;
-            preview(component, a_number(field_text(component)), &problem);
         });
     }
     column->addWidget(transform_page_);
@@ -162,11 +194,15 @@ void PropertiesPanel::build_the_morph_page(QVBoxLayout *column) {
     morph_label_->setWordWrap(true);
     morph_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     page->addWidget(morph_label_);
-    morph_field_ = new QLineEdit(morph_page_);
+    morph_field_ = new QDoubleSpinBox(morph_page_);
     morph_field_->setObjectName(QString::fromUtf8(the_field_object_name(the_morph_component()).c_str()));
-    morph_field_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    morph_field_->setDecimals(kFieldDecimals);
+    morph_field_->setSingleStep(0.1);
+    morph_field_->setRange(0.0, 1.0);
+    morph_field_->setKeyboardTracking(false);
+    morph_field_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     page->addWidget(morph_field_);
-    QObject::connect(morph_field_, &QLineEdit::editingFinished, body_, [this] {
+    QObject::connect(morph_field_, &QDoubleSpinBox::editingFinished, body_, [this] {
         std::string problem;
         commit(the_morph_component(), a_number(field_text(the_morph_component())), &problem);
     });
@@ -184,22 +220,21 @@ void PropertiesPanel::build_the_camera_page(QVBoxLayout *column) {
     camera_label_->setWordWrap(true);
     camera_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     page->addWidget(camera_label_);
-    QFormLayout *form = new QFormLayout();
     for (const char *one : kTheCameraComponents) {
-        QLabel *row = new QLabel(camera_page_);
-        QLineEdit *field = new QLineEdit(camera_page_);
-        field->setObjectName(QString::fromUtf8(the_field_object_name(one).c_str()));
-        field->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        fields_.push_back(field);
-        labels_.push_back({std::string("prop.") + one, row});
-        form->addRow(row, field);
         const std::string component = one;
-        QObject::connect(field, &QLineEdit::editingFinished, body_, [this, component] {
+        QLabel *row = new QLabel(camera_page_);
+        row->setTextFormat(Qt::PlainText);
+        row->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        QDoubleSpinBox *field = make_a_field(camera_page_, component, -kFieldLimit, kFieldLimit);
+        labels_.push_back({std::string("prop.") + component, row});
+        page->addWidget(row);
+        page->addWidget(field);
+        page->addSpacing(4);
+        QObject::connect(field, &QDoubleSpinBox::editingFinished, body_, [this, component] {
             std::string problem;
             commit(component, a_number(field_text(component)), &problem);
         });
     }
-    page->addLayout(form);
     perspective_ = new QCheckBox(camera_page_);
     perspective_->setObjectName(QString::fromUtf8(the_field_object_name("camera_perspective").c_str()));
     page->addWidget(perspective_);
@@ -221,24 +256,18 @@ std::string PropertiesPanel::selected_morph() const {
 }
 
 std::string PropertiesPanel::field_text(const std::string &component) const {
-    for (QLineEdit *field : fields_) {
-        if (field->objectName().toStdString() == the_field_object_name(component))
-            return field->text().toStdString();
-    }
-    if (component == the_morph_component() && morph_field_ != nullptr)
-        return morph_field_->text().toStdString();
-    return std::string();
+    const QDoubleSpinBox *field = the_field(component);
+    return field != nullptr ? field->text().toStdString() : std::string();
 }
 
 void PropertiesPanel::type_into(const std::string &component, const std::string &text) {
-    for (QLineEdit *field : fields_) {
-        if (field->objectName().toStdString() != the_field_object_name(component))
-            continue;
-        field->setText(QString::fromStdString(text));
+    QDoubleSpinBox *field = the_field(component);
+    if (field == nullptr)
         return;
-    }
-    if (component == the_morph_component() && morph_field_ != nullptr)
-        morph_field_->setText(QString::fromStdString(text));
+    //   The typed words land on the box's own edit: a box asked for a value would round them into a number first, and the
+    //   session would then judge a number nobody typed.
+    if (QLineEdit *edit = field->findChild<QLineEdit *>())
+        edit->setText(QString::fromStdString(text));
 }
 
 bool PropertiesPanel::commit(const std::string &component, double value, std::string *problem) {
@@ -287,7 +316,7 @@ void PropertiesPanel::refresh_the_summary(const std::string &the_state_reading) 
 }
 
 void PropertiesPanel::enable_the_pose_cells(bool can_translate, bool can_rotate) {
-    for (QLineEdit *field : fields_) {
+    for (QDoubleSpinBox *field : fields_) {
         const std::string name = field->objectName().toStdString();
         if (name.rfind(the_field_object_name(std::string()), 0) != 0)
             continue;
@@ -317,7 +346,7 @@ void PropertiesPanel::refresh_the_pages(const std::string &the_properties_readin
         rotation.size() == 4 ? rotation[1] : 0.0,       rotation.size() == 4 ? rotation[2] : 0.0,
         rotation.size() == 4 ? rotation[3] : 1.0};
     for (std::size_t at = 0; at < std::size(kThePoseComponents); ++at)
-        type_into(kThePoseComponents[at], a_shown_number(pose_ok ? pose_numbers[at] : 0.0));
+        show_a_number(kThePoseComponents[at], pose_ok ? pose_numbers[at] : 0.0);
     enable_the_pose_cells(pose_ok && truth_cell(pose, "can_translate"), pose_ok && truth_cell(pose, "can_rotate"));
     if (pose_label_ != nullptr) {
         const std::string problem = text_cell(pose, "problem");
@@ -336,7 +365,7 @@ void PropertiesPanel::refresh_the_pages(const std::string &the_properties_readin
     }
     if (morph_field_ != nullptr) {
         morph_field_->setEnabled(truth_cell(morph, "ok"));
-        morph_field_->setText(QString::fromStdString(a_shown_number(a_number(number_cell(morph, "weight")))));
+        morph_field_->setValue(a_number(number_cell(morph, "weight")));
     }
 
     if (camera_label_ != nullptr) {
@@ -358,7 +387,7 @@ void PropertiesPanel::refresh_the_pages(const std::string &the_properties_readin
         a_number(number_cell(camera, "distance")), a_number(number_cell(camera, "fov_degrees"))};
     for (std::size_t at = 0; at < std::size(kTheCameraComponents); ++at) {
         const double stored = camera_selected ? camera_numbers[at] : 0.0;
-        type_into(kTheCameraComponents[at], a_shown_number(as_shown(kTheCameraComponents[at], stored)));
+        show_a_number(kTheCameraComponents[at], as_shown(kTheCameraComponents[at], stored));
     }
     if (perspective_ != nullptr)
         perspective_->setChecked(camera_selected && truth_cell(camera, "perspective"));
@@ -380,7 +409,7 @@ PropertiesPanel::LiveFields PropertiesPanel::live_fields() const {
     for (const char *one : kThePoseComponents) {
         double value = 0.0;
         bool enabled = false;
-        for (const QLineEdit *field : fields_) {
+        for (const QDoubleSpinBox *field : fields_) {
             if (field->objectName().toStdString() != the_field_object_name(one))
                 continue;
             value = a_number(field->text().toStdString());
@@ -399,7 +428,7 @@ PropertiesPanel::LiveFields PropertiesPanel::live_fields() const {
     live.camera_perspective = perspective_ != nullptr && perspective_->isChecked();
     for (const char *one : kTheCameraComponents) {
         double value = 0.0;
-        for (const QLineEdit *field : fields_) {
+        for (const QDoubleSpinBox *field : fields_) {
             if (field->objectName().toStdString() == the_field_object_name(one))
                 value = a_number(field->text().toStdString());
         }

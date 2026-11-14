@@ -4,6 +4,7 @@
 
 #include <QtCore/QString>
 #include <QtCore/QSignalBlocker>
+#include <QtGui/QFontMetrics>
 #include <QtGui/QMouseEvent>
 #include <QtGui/QPainter>
 #include <QtGui/QPaintEvent>
@@ -25,6 +26,12 @@ namespace {
 
 int clamped(int value, int low, int high) { return value < low ? low : (value > high ? high : value); }
 
+int floor_divide(int value, int by) {
+    if (by <= 0)
+        return 0;
+    return value >= 0 ? value / by : -((-value + by - 1) / by);
+}
+
 struct TheFilterNames {
     RowFilter filter;
     const char *name;
@@ -39,6 +46,18 @@ const TheFilterNames kTheFilters[] = {
 };
 
 const std::string kAnEmptyIdentity;
+
+//   How many frames stand between two numbers of the ruler: the columns get a number each while they are wide, ten frames
+//   apart at the default zoom, and coarser still when they are narrow, so that two numbers never land on each other.
+int ruler_step(int px_per_frame) {
+    if (px_per_frame >= 24)
+        return 1;
+    if (px_per_frame >= 12)
+        return 5;
+    if (px_per_frame >= 6)
+        return 10;
+    return 50;
+}
 
 //   The rows the two selection-shaped filters stand on: the marked rows, and, with nothing marked, the one row the main
 //   mark names (the model row of the model the session stands on).
@@ -162,20 +181,13 @@ int TimeGrid::columns_on_screen() const {
     return space <= 0 ? 0 : space / std::max(1, px_per_frame_);
 }
 
-int TimeGrid::x_of_frame(int frame) const {
-    return kLabelWidth + (frame - scroll_frame_) * px_per_frame_ - px_per_frame_ / 2;
-}
+int TimeGrid::x_of_frame(int frame) const { return kLabelWidth + (frame - scroll_frame_) * px_per_frame_; }
 
-int TimeGrid::frame_of_x(int x) const {
-    if (x < kLabelWidth)
-        return start_frame_ + scroll_frame_;
-    return scroll_frame_ + (x - kLabelWidth + px_per_frame_ / 2) / std::max(1, px_per_frame_);
-}
+int TimeGrid::frame_of_x(int x) const { return scroll_frame_ + floor_divide(x - kLabelWidth, px_per_frame_); }
 
 int TimeGrid::row_at(int y) const {
-    if (y < kRulerHeight)
-        return -1;
-    const int row = scroll_row_ + (y - kRulerHeight) / kRowHeight;
+    const int slot = floor_divide(y - kRulerHeight, kRowHeight);
+    const int row = scroll_row_ + slot;
     return row >= 0 && row < static_cast<int>(rows_.size()) ? row : -1;
 }
 
@@ -225,49 +237,74 @@ bool TimeGrid::send_key(int key) {
 }
 
 void TimeGrid::paintEvent(QPaintEvent *event) {
-    QWidget::paintEvent(event);
+    (void)event;
     QPainter painter(this);
-    painter.fillRect(rect(), QColor(44, 46, 50));
-    painter.setPen(QColor(150, 154, 160));
-    const int first = scroll_frame_;
-    const int columns = columns_on_screen();
-    for (int column = 0; column <= columns; ++column) {
-        const int frame = first + column;
-        if (frame > end_frame_)
-            break;
-        painter.drawLine(x_of_frame(frame), kRulerHeight, x_of_frame(frame), height());
+    painter.fillRect(rect(), palette().base());
+    const QRect area(kLabelWidth, kRulerHeight, std::max(0, width() - kLabelWidth),
+                     std::max(0, height() - kRulerHeight));
+    painter.fillRect(area, palette().alternateBase());
+
+    const int first_column = scroll_frame_;
+    const int last_column = scroll_frame_ + std::max(0, columns_on_screen());
+    const int step = ruler_step(px_per_frame_);
+    painter.setPen(palette().color(QPalette::WindowText));
+    for (int frame = first_column - (first_column % step == 0 ? 0 : step); frame <= last_column + step; frame += step) {
+        if (frame < start_frame_ || frame > end_frame_)
+            continue;
+        const int x = x_of_frame(frame);
+        if (x < kLabelWidth)
+            continue;
+        painter.drawLine(x, 0, x, kRulerHeight);
+        painter.drawText(QRect(x + 2, 0, std::max(24, px_per_frame_ * step), kRulerHeight),
+                         Qt::AlignLeft | Qt::AlignVCenter, QString::number(frame));
     }
-    painter.drawText(0, 0, width(), kRulerHeight, Qt::AlignLeft | Qt::AlignVCenter,
-                     QString::fromUtf8("frames %1..%2").arg(start_frame_).arg(end_frame_));
-    for (int slot = 0; slot < rows_on_screen(); ++slot) {
+
+    const int shown = std::min(rows_on_screen(), static_cast<int>(rows_.size()) - scroll_row_);
+    for (int slot = 0; slot < shown; ++slot) {
         const int row = scroll_row_ + slot;
-        if (row >= static_cast<int>(rows_.size()))
-            break;
         const TimelineRow &one = rows_[static_cast<std::size_t>(row)];
-        const int top = kRulerHeight + slot * kRowHeight;
-        //   只有名字那一列带选中的那一笔：右半边是琴键那一块，它自己的底色不跟着选择走。
+        const int y = kRulerHeight + slot * kRowHeight;
+        if (slot % 2 == 1)
+            painter.fillRect(QRect(0, y, width(), kRowHeight), palette().alternateBase().color().lighter(103));
         const SelectionPaint mark = mark_of(one.identity);
         const SelectionStyle style = selection_style(mark);
         if (mark != SelectionPaint::None)
-            painter.fillRect(0, top, kLabelWidth, kRowHeight, style.fill);
+            painter.fillRect(QRect(0, y, kLabelWidth, kRowHeight), style.fill);
         QFont name_font = font();
         name_font.setBold(style.bold);
         painter.setFont(name_font);
-        painter.setPen(mark == SelectionPaint::None ? QColor(210, 214, 220) : style.text);
-        painter.drawText(2, top, kLabelWidth - 4, kRowHeight, Qt::AlignLeft | Qt::AlignVCenter,
-                         QString::fromStdString(one.name));
+        painter.setPen(mark == SelectionPaint::None ? palette().color(QPalette::WindowText) : style.text);
+        const QString name =
+            QFontMetrics(name_font).elidedText(QString::fromStdString(one.name), Qt::ElideRight, kLabelWidth - 10);
+        painter.drawText(QRect(4, y, kLabelWidth - 8, kRowHeight), Qt::AlignLeft | Qt::AlignVCenter, name);
         painter.setFont(font());
-        painter.setPen(QColor(226, 190, 96));
+        painter.setPen(palette().color(QPalette::Mid));
+        painter.drawLine(0, y + kRowHeight - 1, width(), y + kRowHeight - 1);
+    }
+    painter.setPen(palette().color(QPalette::Mid));
+    painter.drawLine(kLabelWidth - 1, 0, kLabelWidth - 1, height());
+
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(palette().color(QPalette::Link));
+    const int half = std::max(2, std::min(4, px_per_frame_ / 2));
+    for (int slot = 0; slot < shown; ++slot) {
+        const TimelineRow &one = rows_[static_cast<std::size_t>(scroll_row_ + slot)];
+        const int y = kRulerHeight + slot * kRowHeight + kRowHeight / 2;
         for (const FrameIndex frame : one.keys) {
-            if (static_cast<int>(frame) < first || static_cast<int>(frame) > first + columns)
-                continue;
             const int x = x_of_frame(static_cast<int>(frame));
-            const int y = top + kRowHeight / 2;
-            painter.drawText(x - 3, y - 4, QString::fromUtf8("\u25c6"));
+            if (x < kLabelWidth - 4 || x > width() + 4)
+                continue;
+            const QPoint diamond[4] = {QPoint(x, y - half), QPoint(x + half, y), QPoint(x, y + half),
+                                       QPoint(x - half, y)};
+            painter.drawPolygon(diamond, 4);
         }
     }
-    painter.setPen(QColor(226, 96, 96));
-    painter.drawLine(line_x_, kRulerHeight, line_x_, height());
+
+    if (line_x_ >= kLabelWidth && line_x_ <= width()) {
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(QPen(palette().color(QPalette::Highlight), 2));
+        painter.drawLine(line_x_, 0, line_x_, height());
+    }
 }
 
 void TimeGrid::mousePressEvent(QMouseEvent *event) {
@@ -278,6 +315,11 @@ void TimeGrid::mousePressEvent(QMouseEvent *event) {
     const int frame = frame_of_x(static_cast<int>(event->position().x()));
     const int row = row_at(static_cast<int>(event->position().y()));
     if (row < 0) {
+        //   The name column is not a frame column: a press there scrubs nowhere.
+        if (static_cast<int>(event->position().x()) < kLabelWidth) {
+            event->accept();
+            return;
+        }
         scrubbing_ = true;
         dragged_frame_ = frame;
         if (frame_clicked_)
@@ -478,6 +520,8 @@ void TimeView::show_rows(const std::vector<TimelineRow> &rows, int start_frame, 
     end_ = std::max(start_frame, end_frame);
     frame_ = clamped(cursor_frame, start_, end_);
     choose_the_rows();
+    //   A refresh that lands the cursor on a new frame is the same frame change as a typed one, so the page turns with it.
+    follow_the_cursor();
     if (frame_edit_ != nullptr && !frame_edit_->hasFocus()) {
         const QSignalBlocker blocker(*frame_edit_);
         frame_edit_->setText(QString::number(frame_));
@@ -606,16 +650,15 @@ int TimeView::clamp_scroll_frame(int frame) const { return clamped(frame, start_
 int TimeView::clamp_scroll_row(int row) const { return clamped(row, 0, last_scroll_row()); }
 
 void TimeView::follow_the_cursor() {
-    if (frame_ == last_followed_frame_)
+    if (grid_ == nullptr || frame_ == last_followed_frame_)
         return;
     last_followed_frame_ = frame_;
-    const int columns = grid_ != nullptr ? grid_->columns_on_screen() : 0;
+    const int columns = grid_->columns_on_screen();
     if (columns <= 0)
         return;
-    if (frame_ < scroll_frame_)
-        scroll_frame_ = clamp_scroll_frame(frame_);
-    else if (frame_ > scroll_frame_ + columns)
-        scroll_frame_ = clamp_scroll_frame(frame_ - columns);
+    if (frame_ >= scroll_frame_ && frame_ < scroll_frame_ + columns)
+        return;
+    scroll_frame_ = clamp_scroll_frame(frame_ - std::max(1, columns / 4));
 }
 
 void TimeView::land_a_frame(int frame) {
@@ -711,10 +754,17 @@ std::string TimeView::range_text() const {
 
 std::string TimeView::time_text() const {
     const double seconds = fps_ > 0 ? static_cast<double>(frame_) / static_cast<double>(fps_) : 0.0;
-    return mmdm::gui::tr("time_view.time").arg(seconds, 0, 'f', 2).arg(fps_).toStdString();
+    return mmdm::gui::tr("time_view.time").arg(seconds, 0, 'f', 1).arg(fps_).toStdString();
 }
 
+//   The one line under the grid: the frame the cursor stands on and what the frame cache holds. This session keeps no
+//   frame cache at all, so that cell has nothing to name and says none, which is the word the line had when nothing was
+//   cached; the two counts ride in the tooltip so that the line stays one line.
 std::string TimeView::data_text() const {
+    return mmdm::gui::tr("time_view.data").arg(frame_).arg(QString::fromUtf8("none")).arg(QString()).toStdString();
+}
+
+std::string TimeView::data_counts_text() const {
     std::size_t keys = 0;
     for (const TimelineRow &one : drawn_)
         keys += one.keys.size();
@@ -732,9 +782,11 @@ void TimeView::refresh_labels() {
         range_label_->setText(QString::fromStdString(range_text()));
     if (time_label_ != nullptr)
         time_label_->setText(QString::fromStdString(time_text()));
-    if (data_label_ != nullptr)
+    if (data_label_ != nullptr) {
+        data_label_->setToolTip(QString::fromStdString(data_counts_text()));
         data_label_->setText(frame_text_error_.empty() ? QString::fromStdString(data_text())
                                                        : QString::fromStdString(frame_text_error_));
+    }
 }
 
 }

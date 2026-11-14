@@ -8,7 +8,7 @@
 #include <vector>
 
 class QLabel;
-class QLineEdit;
+class QDoubleSpinBox;
 class QCheckBox;
 class QVBoxLayout;
 
@@ -98,6 +98,9 @@ class PropertiesPanel {
     void build_the_morph_page(QVBoxLayout *column);
     void build_the_camera_page(QVBoxLayout *column);
     void enable_the_pose_cells(bool can_translate, bool can_rotate);
+    QDoubleSpinBox *make_a_field(QWidget *parent, const std::string &component, double low, double high);
+    QDoubleSpinBox *the_field(const std::string &component) const;
+    void show_a_number(const std::string &component, double value);
 
     QWidget *body_ = nullptr;
     QLabel *state_label_ = nullptr;
@@ -108,9 +111,9 @@ class PropertiesPanel {
     QLabel *pose_label_ = nullptr;
     QLabel *morph_label_ = nullptr;
     QLabel *camera_label_ = nullptr;
-    QLineEdit *morph_field_ = nullptr;
+    QDoubleSpinBox *morph_field_ = nullptr;
     QCheckBox *perspective_ = nullptr;
-    std::vector<QLineEdit *> fields_;
+    std::vector<QDoubleSpinBox *> fields_;
     //   Each row's own label beside the catalog key it reads: a retranslation is the key read again, never a second
     //   copy of the text.
     std::vector<std::pair<std::string, QLabel *>> labels_;
