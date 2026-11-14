@@ -6,6 +6,7 @@
 #include "gui/window.h"
 
 #include "session/edit_data_write.h"
+#include "session/selection.h"
 #include "core/editor_camera.h"
 #include "core/gesture_override.h"
 #include "core/view_orbit.h"
@@ -16,6 +17,7 @@
 #include "operators/gizmo_machine_detail.h"
 #include "operators/picture.h"
 #include "session/view_write.h"
+#include "io/text_spelling.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QString>
@@ -73,10 +75,16 @@ bool a_component_of_the_pose(const std::string &component, int *axis, bool *rota
     return false;
 }
 
+//   What the panel's number lands: the rotation the key holds afterwards, and the fixed-axis projection that made it.
+struct ThePoseWritten {
+    Quat rotation;
+    session::FixedAxisProjection projection;
+};
+
 //   The bone key this field would write: the pose the frame already evaluates to, with the one cell the field names
 //   replaced. A key that is already there keeps its curves, so typing a number does not flatten the interpolation.
 std::string the_bone_key_written(const EditData &edit, const session::View &view, const std::string &component,
-                                 double value, EditData *out, operators::WriteAccount *deltas) {
+                                 double value, EditData *out, operators::WriteAccount *deltas, ThePoseWritten *pose) {
     const std::size_t model = operators::gizmo_detail::the_model_the_selection_stands_on(edit, view);
     const ModelAsset *asset = operators::gizmo_detail::the_standing_asset(edit, view);
     const BoneIndex bone = view.selection().main_bone();
@@ -116,10 +124,18 @@ std::string the_bone_key_written(const EditData &edit, const session::View &view
     if (rotation) {
         float *cells[4] = {&key.rotation.x, &key.rotation.y, &key.rotation.z, &key.rotation.w};
         *cells[axis] = static_cast<float>(value);
+        //   A bone that wrote down a fixed axis turns around no other one: the four cells are one quaternion, so what
+        //   the typed cells mean is projected onto that axis before it becomes the key. Translation stays as typed.
+        const Quat typed{key.rotation.x, key.rotation.y, key.rotation.z, key.rotation.w};
+        pose->projection =
+            session::project_onto_the_fixed_axis(asset->skeleton.bones[static_cast<std::size_t>(bone)], typed);
+        key.rotation = Vec4{pose->projection.rotation.x, pose->projection.rotation.y, pose->projection.rotation.z,
+                            pose->projection.rotation.w};
     } else {
         float *cells[3] = {&key.translation.x, &key.translation.y, &key.translation.z};
         *cells[axis] = static_cast<float>(value);
     }
+    pose->rotation = Quat{key.rotation.x, key.rotation.y, key.rotation.z, key.rotation.w};
     BoneKeyWrite write;
     write.model = model;
     write.bone = bone_name;
@@ -134,6 +150,39 @@ std::string the_bone_key_written(const EditData &edit, const session::View &view
     *out = std::move(next);
     deltas->push_back(std::move(delta));
     return std::string();
+}
+
+//   Whether the projection left nothing of the typed rotation: the 180-degree branch, where the scalar and the
+//   component along the axis are both zero and no twist about that axis exists.
+bool the_projection_kept_nothing(const session::FixedAxisProjection &projection) {
+    return projection.kept_degrees == 0.0 && projection.dropped_degrees >= 180.0;
+}
+
+//   The cells that say what the fixed-axis projection did: whether it happened, the axis it happened about, and how
+//   many degrees the key kept and how many it dropped. A number outside the rotation cells reports the zeros.
+std::string the_projection_cells(const ThePoseWritten &pose) {
+    const session::FixedAxisProjection &projection = pose.projection;
+    return std::string(",\"projection\":") + (projection.applied ? "true" : "false") + ",\"fixed_axis\":[" +
+           json::number(projection.axis.x) + "," + json::number(projection.axis.y) + "," +
+           json::number(projection.axis.z) + "],\"kept_degrees\":" + json::number(projection.kept_degrees) +
+           ",\"dropped_degrees\":" + json::number(projection.dropped_degrees);
+}
+
+std::string the_rotation_cells(const Quat &rotation) {
+    return std::string(",\"rotation\":[") + json::number(rotation.x) + "," + json::number(rotation.y) + "," +
+           json::number(rotation.z) + "," + json::number(rotation.w) + "]";
+}
+
+//   The one log line a projection earns. The 180-degree branch kept nothing about that axis, and this line says so
+//   instead of leaving a reader with a zero in a cell.
+std::string the_projection_line(BoneIndex bone, const session::FixedAxisProjection &projection) {
+    return "properties_field: bone #" + std::to_string(bone) + " turns only around its fixed axis (" +
+           io::vec3_text(projection.axis) + "): the typed rotation was projected onto it, " +
+           io::number_text(projection.kept_degrees) + " deg kept and " + io::number_text(projection.dropped_degrees) +
+           " deg of swing dropped" +
+           (the_projection_kept_nothing(projection)
+                ? "; that rotation was 180 degrees off the axis, so the key holds no rotation about it"
+                : "");
 }
 
 //   One navigation of the camera this view looks through. Free, that is the editor camera: the step is immediate and the
@@ -799,8 +848,9 @@ void register_the_viewport_calls() {
                 panel->type_into(component, text);
             EditData written;
             operators::WriteAccount deltas;
+            ThePoseWritten pose;
             const std::string problem = the_bone_key_written(
-                edit, view, component, a_number_of(panel->field_text(component), 0.0), &written, &deltas);
+                edit, view, component, a_number_of(panel->field_text(component), 0.0), &written, &deltas, &pose);
             if (!problem.empty()) {
                 answer.refuse("properties_field: refusing: " + problem + "; nothing was done");
                 answer.reading.text = answer.refusal;
@@ -808,10 +858,14 @@ void register_the_viewport_calls() {
             }
             answer.edit() = std::move(written);
             answer.deltas = std::move(deltas);
-            answer.reading.text = std::string("{\"component\":") + a_quoted(component) +
-                                  ",\"phase\":" + a_quoted(phase) +
-                                  ",\"value\":" + a_quoted(panel->field_text(component)) +
-                                  ",\"frame\":" + an_integer(view.cursor()) + "}";
+            answer.reading.text =
+                std::string("{\"component\":") + a_quoted(component) + ",\"phase\":" + a_quoted(phase) +
+                ",\"value\":" + a_quoted(panel->field_text(component)) + ",\"frame\":" + an_integer(view.cursor()) +
+                the_rotation_cells(pose.rotation) + the_projection_cells(pose) + "}";
+            if (pose.projection.applied)
+                answer.log.assign(1,
+                                  log_line(the_projection_kept_nothing(pose.projection) ? LogLevel::Warn : LogLevel::Ok,
+                                           the_projection_line(view.selection().main_bone(), pose.projection)));
             return answer;
         }));
 }
