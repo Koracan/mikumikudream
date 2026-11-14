@@ -178,6 +178,9 @@ class TimeView : public QWidget {
     std::string range_text() const;
     std::string time_text() const;
     std::string data_text() const;
+    //   The counts of the rows drawn and the keys they hold: the tail line says the frame alone, so the counts are the
+    //   line's tooltip.
+    std::string data_counts_text() const;
     QString frame_tip();
 
   protected:
