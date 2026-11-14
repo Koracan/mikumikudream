@@ -61,16 +61,18 @@ action.view_gizmo	en	Gizmo
 action.view_gizmo	zh	手柄
 action.view_grid	en	Grid
 action.view_grid	zh	网格
-action.view_panels	en	Panels
-action.view_panels	zh	面板
 action.view_physics	en	Physics Preview
 action.view_physics	zh	物理预览
 action.view_preview_export	en	Export Preview
 action.view_preview_export	zh	导出预览
 action.view_preview_real_time	en	Real-time Preview
 action.view_preview_real_time	zh	实时预览
+action.view_properties	en	Properties
+action.view_properties	zh	属性
 action.view_reset_physics	en	Reset Physics
 action.view_reset_physics	zh	重置物理
+action.view_structure	en	Structure
+action.view_structure	zh	结构
 action.view_timeline	en	Time view
 action.view_timeline	zh	时间视图
 action.view_viewport	en	Viewport
@@ -123,16 +125,18 @@ action_tip.view_gizmo	en	View: the three handles over the selected bone in the v
 action_tip.view_gizmo	zh	View：视口里选中骨骼上那三个手柄的显隐（开 / 关）
 action_tip.view_grid	en	View: the world grid on the ground in the viewport - turn it on / off
 action_tip.view_grid	zh	View：视口里地面上那张世界网格的显隐（开 / 关）
-action_tip.view_panels	en	View: show/hide the panels (the structure view and the properties docks)
-action_tip.view_panels	zh	View：面板（结构视图 + 属性两个 dock）的显隐
 action_tip.view_physics	en	View: physics preview (on/off). It switches the session profile: on = stable (physics really advances), off = none (pure FK/IK). The current state is in the profile= / physics= fields of the status bar and in Help -> About.
 action_tip.view_physics	zh	View：物理预览（开/关）。切的是会话的 profile：开 = stable（kAppSessionProfileDefault，真的推进物理）；关 = none（纯 FK/IK）。当前状态见状态栏那一行的 profile= / physics= 两格，以及 Help → 关于。
 action_tip.view_preview_export	en	View: export preview (the world runs continuously from the start frame to the frame you stand on, bit-for-bit reproducible; delivery and criteria read this one). The current state is in the preview= cell of the status bar line.
 action_tip.view_preview_export	zh	View：导出预览（世界从起始帧连续跑到你站的那一帧，逐位可复现；交付与判据读的就是这一份）。当前状态见状态栏那一行的 preview= 一格。
 action_tip.view_preview_real_time	en	View: real-time preview (the world keeps going with the state it has and is not reproducible; editing is what looks at this one). The current state is in the preview= cell of the status bar line.
 action_tip.view_preview_real_time	zh	View：实时预览（世界带着此刻的状态继续走，不可复现；编辑时看的就是这一份）。当前状态见状态栏那一行的 preview= 一格。
+action_tip.view_properties	en	View: show / hide the properties dock on the right (the four pages of the selection: bone, transform, morph, camera) - turn it on / off
+action_tip.view_properties	zh	View：右边属性 dock（选中项的四页：骨、变换、变形、相机）的显隐（开 / 关）
 action_tip.view_reset_physics	en	View: reset physics (discard the world's history and reseed it on the frame the session stands on: the frame number does not move, the motion is untouched, and it is not an edit). It only does anything in the real-time preview - the export preview replays from the start frame on every read, so it has no history to discard there. The live cell is in the preview= field of the status bar line.
 action_tip.view_reset_physics	zh	View：重置物理（丢弃世界的历史，在会话此刻站的那一帧上重新播种：帧号不动、动作一个字节不动、不算一次编辑）。它只在实时预览下做事 —— 导出预览里每一次需要世界的读都从起始帧重放，那里没有历史可丢。当前这一格见状态栏那一行的 preview= 一格。
+action_tip.view_structure	en	View: show / hide the structure dock on the left (the rows of this session: the scene camera, the models, their bones and their morph groups) - turn it on / off
+action_tip.view_structure	zh	View：左边结构 dock（这一场会话的行：场景相机、模型、它们的骨与变形组）的显隐（开 / 关）
 action_tip.view_timeline	en	View: show/hide the time view
 action_tip.view_timeline	zh	View：时间视图的显隐
 action_tip.view_viewport	en	View: show/hide the viewport
@@ -367,16 +371,18 @@ readme.walkthrough.note.view_gizmo	en	draw the three handles over the selected b
 readme.walkthrough.note.view_gizmo	zh	在选中的骨骼上画那三个手柄，或者不画
 readme.walkthrough.note.view_grid	en	draw the world grid on the ground, or leave it out
 readme.walkthrough.note.view_grid	zh	在地面上画那张世界网格，或者不画
-readme.walkthrough.note.view_panels	en	show / hide the panels on the left (structure view + properties)
-readme.walkthrough.note.view_panels	zh	显示 / 隐藏左边的面板（结构视图 + 属性）
 readme.walkthrough.note.view_physics	en	turn this session's physics preview on / off: on = really advance the physics with the stable profile (the same one the export and the command-line bake use by default), off = pure FK / IK (none). The current state is on that status-bar line (profile= / physics=); flipping it switches the profile in place (the models, their motions, the undo stack and the selection stay exactly as they were)
 readme.walkthrough.note.view_physics	zh	开 / 关这个会话的物理预览：开 = 用 stable 那份 profile 真的推进物理（与导出、与命令行 bake 的默认同一份），关 = 纯 FK / IK（none）。当前状态看状态栏那一行（profile= / physics=）；切一次 = 就地换 profile（模型、它们的动作、撤销栈与选择都原样不动）
 readme.walkthrough.note.view_preview_export	en	switch this session to the export preview: the world runs continuously from the start frame to the frame you stand on, bit for bit reproducible - what delivery and the criteria read. The live cell is in the preview= field of the status bar line.
 readme.walkthrough.note.view_preview_export	zh	把这个会话切到导出预览：世界从起始帧连续跑到你站的那一帧，逐位可复现 —— 交付与判据读的就是这一份。此刻这一格见状态栏那一行的 preview= 一格。
 readme.walkthrough.note.view_preview_real_time	en	switch this session to the real-time preview: the world keeps going with the state it has and is not reproducible - editing is what looks at this one. The live cell is in the preview= field of the status bar line.
 readme.walkthrough.note.view_preview_real_time	zh	把这个会话切到实时预览：世界带着此刻的状态继续走，不可复现 —— 编辑时看的就是这一份。此刻这一格见状态栏那一行的 preview= 一格。
+readme.walkthrough.note.view_properties	en	show / hide the properties dock on the right (the numbers of the selected bone, or the weight of the selected morph; a field commits on Enter and is previewed while typing)
+readme.walkthrough.note.view_properties	zh	显示 / 隐藏右边的属性 dock（选中骨的那些数字，或选中变形的权重；回车落值，打字时预览）
 readme.walkthrough.note.view_reset_physics	en	discard the physics world's history and reseed it on the frame you are standing on, then carry on (the frame number does not move, the motion is untouched, and it is not an edit). It only does anything in the real-time preview - the export preview replays from the start frame on every read, so it has no history to discard there. The live cell is in the preview= field of the status bar line.
 readme.walkthrough.note.view_reset_physics	zh	丢弃物理世界的历史，在你此刻站的那一帧上重新播种，然后接着往下走（帧号不动、动作一个字节不动、不算一次编辑）。它只在实时预览下做事 —— 导出预览里每一次需要世界的读都从起始帧重放，那里没有历史可丢。此刻这一格见状态栏那一行的 preview= 一格。
+readme.walkthrough.note.view_structure	en	show / hide the structure dock on the left (the rows of this session: the scene camera, the model, its bones and its morph groups; clicking a row selects it)
+readme.walkthrough.note.view_structure	zh	显示 / 隐藏左边结构 dock（这一场会话的行：场景相机、模型、它的骨与变形组；点一行就是选中它）
 readme.walkthrough.note.view_timeline	en	show / hide the time view (its columns are whole frames and its diamonds are the keys)
 readme.walkthrough.note.view_timeline	zh	显示 / 隐藏时间视图（列是整数帧，菱形是有键的格子）
 readme.walkthrough.note.view_viewport	en	show / hide the viewport

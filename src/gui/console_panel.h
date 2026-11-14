@@ -29,6 +29,9 @@ class ConsolePanel {
     QDockWidget *dock() const { return dock_; }
     bool visible() const;
     void set_visible(bool on);
+    //   The panel's close: the title bar is answered by the window's own call, so the console is switched off through
+    //   the View and not by Qt alone.
+    void set_close_callback(std::function<void()> callback);
     void retranslate();
     void append(const QString &line);
     std::string output_text() const;

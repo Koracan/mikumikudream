@@ -50,7 +50,7 @@ operators::AnswerWith<EditData, session::View> a_both_refusal(const EditData &ed
 
 //   The window this call reads. A run with no window (a call made before one is built) has nothing to read, and the
 //   sentence says so instead of a reading that would be about nothing.
-MainWindow *the_window_or_nothing(const std::string &name, operators::Answer &answer);
+MainWindow *the_window_or_nothing(const std::string &name, operators::AnswerCommon &answer);
 
 //   The pixel pair this layer's calls stand on: the viewport widget's own, because the widget that draws is the one
 //   thing that knows how big it is. A run whose window has no viewport widget has none, and the sentence says so.

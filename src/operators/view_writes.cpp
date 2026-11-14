@@ -629,7 +629,7 @@ AnswerWith<View> the_panel_this_call_puts_in_place(const Params &params, const E
     *flag = value == mmdm::Switch::On;
     const bool on = *flag;
     const std::string message = "view " + io::quote(session::app_panel_name(panel)) + " -> " + (on ? "on" : "off") +
-                                " (the panel is " + (on ? "shown" : "hidden") + "); the four panel cells are " +
+                                " (the panel is " + (on ? "shown" : "hidden") + "); the panel cells are " +
                                 session::the_view_flags_text(view.panels()) + " before this call and " +
                                 session::the_view_flags_text(panels) + " now";
     return the_view_this_call_wrote(std::move(answer), session::write_the_panels(view, panels), message);
@@ -865,7 +865,7 @@ void register_the_view_writes() {
         " outside the closed set is refused by name instead of guessed. It changes a way of looking and not the edit"
         " data: not one entry of the undo stack, not one byte of a project file";
     panel.params = {
-        OperatorParam{"panel", true, "which panel this is about (the values cell lists the four cells a panel can be)",
+        OperatorParam{"panel", true, "which panel this is about (the values cell lists the cells a panel can be)",
                       session::app_panel_names_text(","), ParamType::Text, false},
         OperatorParam{"on", true,
                       "on = show that panel, off = hide it - the target, not a change: asking for the state it already"

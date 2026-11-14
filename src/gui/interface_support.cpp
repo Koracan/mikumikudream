@@ -64,10 +64,12 @@ operators::AnswerWith<EditData, session::View> a_both_refusal(const EditData &ed
     return answer;
 }
 
-MainWindow *the_window_or_nothing(const std::string &name, operators::Answer &answer) {
+MainWindow *the_window_or_nothing(const std::string &name, operators::AnswerCommon &answer) {
     MainWindow *window = the_window_of_this_run();
     if (window == nullptr) {
-        answer = a_refusal(name + ": this run has no window, so there is no widget tree to read; nothing was done");
+        answer.reading.shape = operators::AnswerShape::Text;
+        answer.refuse(name + ": this run has no window, so there is no widget tree to read; nothing was done");
+        answer.reading.text = answer.refusal;
         return nullptr;
     }
     return window;

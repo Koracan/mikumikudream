@@ -1,5 +1,6 @@
 #include "gui/window.h"
 
+#include "gui/closable_dock.h"
 #include "gui/file_dialogs.h"
 #include "gui/language.h"
 #include "gui/keymap.h"
@@ -133,6 +134,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), host_(the_run_has
     console_ = std::make_unique<ConsolePanel>(this);
     addDockWidget(Qt::BottomDockWidgetArea, console_->dock());
     console_->dock()->hide();
+    console_->set_close_callback([this] { this->the_panel_was_closed(session::AppPanel::Console); });
     console_->set_line_entered([this](const std::string &code) {
         operators::Params params;
         params["code"] = code;
@@ -252,8 +254,12 @@ void MainWindow::build_the_central_area() {
 }
 
 void MainWindow::build_the_docks() {
-    dock_structure_ = new QDockWidget(mmdm::gui::tr("dock.structure"), this);
+    ClosableDock *structure_dock = new ClosableDock(mmdm::gui::tr("dock.structure"), this);
+    dock_structure_ = structure_dock;
     dock_structure_->setObjectName(QString::fromUtf8("mmdm_dock_structure"));
+    //   The title bar's close is the View menu row's call: this dock's own cell is written off here, so the refresh
+    //   that follows reads the dock as closed instead of putting it back.
+    structure_dock->set_close_callback([this] { this->the_panel_was_closed(session::AppPanel::Structure); });
     QTreeWidget *tree = new QTreeWidget(dock_structure_);
     structure_ = std::make_unique<StructureView>(tree);
     structure_->set_row_clicked([this](const std::string &identity, values::SelectMode mode) {
@@ -270,8 +276,10 @@ void MainWindow::build_the_docks() {
     dock_structure_->setWidget(tree);
     addDockWidget(Qt::LeftDockWidgetArea, dock_structure_);
 
-    dock_properties_ = new QDockWidget(mmdm::gui::tr("dock.properties"), this);
+    ClosableDock *properties_dock = new ClosableDock(mmdm::gui::tr("dock.properties"), this);
+    dock_properties_ = properties_dock;
     dock_properties_->setObjectName(QString::fromUtf8("mmdm_dock_properties"));
+    properties_dock->set_close_callback([this] { this->the_panel_was_closed(session::AppPanel::Properties); });
     //   The panel scrolls inside its own row, so how tall its cells are cannot decide how many pixels the console below
     //   it gets: this dock's minimum height is the scroll area's, not the content's.
     QScrollArea *scroll = new QScrollArea(dock_properties_);
@@ -299,8 +307,10 @@ void MainWindow::build_the_docks() {
         call("properties_field", cancel, answer);
     });
 
-    dock_help_ = new QDockWidget(mmdm::gui::tr("dock.help"), this);
+    ClosableDock *help_dock = new ClosableDock(mmdm::gui::tr("dock.help"), this);
+    dock_help_ = help_dock;
     dock_help_->setObjectName(QString::fromUtf8("mmdm_dock_help"));
+    help_dock->set_close_callback([this] { this->the_panel_was_closed(session::AppPanel::Help); });
     help_text_ = new QPlainTextEdit(dock_help_);
     help_text_->setObjectName(QString::fromUtf8("mmdm_help_text"));
     help_text_->setReadOnly(true);
@@ -646,11 +656,48 @@ void MainWindow::apply_the_panels() {
     if (time_view_ != nullptr)
         time_view_->setVisible(panels.timeline);
     if (dock_structure_ != nullptr)
-        dock_structure_->setVisible(panels.panels);
+        dock_structure_->setVisible(panels.structure);
     if (dock_properties_ != nullptr)
-        dock_properties_->setVisible(panels.panels);
+        dock_properties_->setVisible(panels.properties);
     if (console_ != nullptr)
         console_->set_visible(panels.console);
+    if (dock_help_ != nullptr)
+        dock_help_->setVisible(panels.help);
+}
+
+//   A dock's title bar asked to close: the panel it stands for is switched off by the call the View menu row makes, so
+//   the View is written and the refresh that follows reads the panel as closed. The hide the View asks for sends no
+//   close event, so nothing the View does comes back here as a second close.
+void MainWindow::the_panel_was_closed(session::AppPanel panel) {
+    //   A call that is running lands the view it hands back when it returns, and a write made inside it would be gone,
+    //   so a close such a call caused waits for the event loop it returns to.
+    if (operators::OperatorDoor::instance().depth() != 0) {
+        QTimer::singleShot(0, this, [this, panel] {
+            //   A panel somebody showed again in the meantime is not closed by the close this one is late for.
+            if (!this->the_pane_is_shown(panel))
+                this->the_panel_was_closed(panel);
+        });
+        return;
+    }
+    const bool *cell = session::the_panel_cell(&host_.the_session().view().panels(), panel);
+    if (cell == nullptr || !*cell)
+        return;
+    operators::Params params;
+    params["panel"] = session::app_panel_name(panel);
+    params["on"] = "off";
+    operators::OperatorResult answer;
+    call("switch_panel", params, answer);
+}
+
+//   The cell a dock is the face of: one dock, one cell. The name asked here is one the_dock_named already answered.
+session::AppPanel MainWindow::the_cell_of_a_dock(const std::string &name) const {
+    if (name == "structure")
+        return session::AppPanel::Structure;
+    if (name == "properties")
+        return session::AppPanel::Properties;
+    if (name == "help")
+        return session::AppPanel::Help;
+    return session::AppPanel::Console;
 }
 
 void MainWindow::refresh_the_menus() {
@@ -810,11 +857,16 @@ MainWindow::PaneExtent MainWindow::the_pane_extent(session::AppPanel panel) cons
             return extent;
         return between(central_->height() - central_->handleWidth(), time_view_->minimumHeight(),
                        viewport_->minimumHeight());
-    case session::AppPanel::Panels:
+    case session::AppPanel::Structure:
         if (dock_structure_ == nullptr || centralWidget() == nullptr)
             return extent;
         return between(dock_structure_->width() + centralWidget()->width(), dock_structure_->minimumSizeHint().width(),
                        centralWidget()->minimumSizeHint().width());
+    case session::AppPanel::Properties:
+        if (dock_properties_ == nullptr || centralWidget() == nullptr)
+            return extent;
+        return between(dock_properties_->width() + centralWidget()->width(),
+                       dock_properties_->minimumSizeHint().width(), centralWidget()->minimumSizeHint().width());
     case session::AppPanel::Console: {
         QDockWidget *dock = console_ != nullptr ? console_->dock() : nullptr;
         if (dock == nullptr || centralWidget() == nullptr)
@@ -822,6 +874,8 @@ MainWindow::PaneExtent MainWindow::the_pane_extent(session::AppPanel panel) cons
         return between(dock->height() + centralWidget()->height(), dock->minimumSizeHint().height(),
                        centralWidget()->minimumSizeHint().height());
     }
+    case session::AppPanel::Help:
+        break;
     }
     return extent;
 }
@@ -832,10 +886,14 @@ int MainWindow::the_pane_pixels(session::AppPanel panel) const {
         return viewport_ != nullptr ? viewport_->height() : 0;
     case session::AppPanel::Timeline:
         return time_view_ != nullptr ? time_view_->height() : 0;
-    case session::AppPanel::Panels:
+    case session::AppPanel::Structure:
         return dock_structure_ != nullptr ? dock_structure_->width() : 0;
+    case session::AppPanel::Properties:
+        return dock_properties_ != nullptr ? dock_properties_->width() : 0;
     case session::AppPanel::Console:
         return console_ != nullptr && console_->dock() != nullptr ? console_->dock()->height() : 0;
+    case session::AppPanel::Help:
+        break;
     }
     return 0;
 }
@@ -846,10 +904,14 @@ bool MainWindow::the_pane_is_shown(session::AppPanel panel) const {
         return viewport_ != nullptr && viewport_->isVisible();
     case session::AppPanel::Timeline:
         return time_view_ != nullptr && time_view_->isVisible();
-    case session::AppPanel::Panels:
+    case session::AppPanel::Structure:
         return dock_structure_ != nullptr && dock_structure_->isVisible();
+    case session::AppPanel::Properties:
+        return dock_properties_ != nullptr && dock_properties_->isVisible();
     case session::AppPanel::Console:
         return console_ != nullptr && console_->dock() != nullptr && console_->dock()->isVisible();
+    case session::AppPanel::Help:
+        return dock_help_ != nullptr && dock_help_->isVisible();
     }
     return false;
 }
@@ -869,10 +931,15 @@ bool MainWindow::put_the_pane_at(session::AppPanel panel, int pixels) {
         the_divider_was_placed_ = true;
         return true;
     }
-    case session::AppPanel::Panels:
+    case session::AppPanel::Structure:
         if (dock_structure_ == nullptr)
             return false;
         resizeDocks({dock_structure_}, {pixels}, Qt::Horizontal);
+        return true;
+    case session::AppPanel::Properties:
+        if (dock_properties_ == nullptr)
+            return false;
+        resizeDocks({dock_properties_}, {pixels}, Qt::Horizontal);
         return true;
     case session::AppPanel::Console: {
         QDockWidget *dock = console_ != nullptr ? console_->dock() : nullptr;
@@ -881,6 +948,8 @@ bool MainWindow::put_the_pane_at(session::AppPanel panel, int pixels) {
         resizeDocks({dock}, {pixels}, Qt::Vertical);
         return true;
     }
+    case session::AppPanel::Help:
+        break;
     }
     return false;
 }
@@ -897,6 +966,28 @@ bool MainWindow::the_focus_is_a_text_input() const {
 
 QWidget *MainWindow::the_widget_named(const std::string &name) const {
     return findChild<QWidget *>(QString::fromStdString(name));
+}
+
+std::string MainWindow::the_dock_names_text(const std::string &separator) {
+    std::string text;
+    for (const char *one : {"structure", "properties", "help", "console"}) {
+        if (!text.empty())
+            text += separator;
+        text += one;
+    }
+    return text;
+}
+
+QDockWidget *MainWindow::the_dock_named(const std::string &name) const {
+    if (name == "structure")
+        return dock_structure_;
+    if (name == "properties")
+        return dock_properties_;
+    if (name == "help")
+        return dock_help_;
+    if (name == "console")
+        return console_ != nullptr ? console_->dock() : nullptr;
+    return nullptr;
 }
 
 std::vector<std::string> MainWindow::the_focusable_names() const {
@@ -938,12 +1029,18 @@ std::string MainWindow::the_focus_name() const {
     return focus == nullptr ? std::string() : focus->objectName().toStdString();
 }
 
-void MainWindow::show_the_help(const std::string &payload) {
-    if (help_text_ == nullptr)
-        return;
-    help_text_->setPlainText(QString::fromStdString(payload));
-    if (dock_help_ != nullptr)
-        dock_help_->show();
+//   The help text and the view that shows the panel it stands in: the text a call put there and the cell that shows it
+//   are one thing, so the call hands both back and lands them together.
+session::View MainWindow::show_the_help(const std::string &payload) {
+    if (help_text_ != nullptr)
+        help_text_->setPlainText(QString::fromStdString(payload));
+    const session::View &view = host_.the_session().view();
+    session::AppViewFlags panels = view.panels();
+    bool *cell = session::the_panel_cell(&panels, session::AppPanel::Help);
+    if (cell == nullptr || *cell)
+        return view;
+    *cell = true;
+    return session::write_the_panels(view, panels);
 }
 
 //   The rows this filter takes off the focused widget: a printable letter or digit, which the structure tree's keyboard

@@ -131,12 +131,18 @@ class MainWindow : public QMainWindow, public host::HostView, private operators:
     bool the_pane_is_shown(session::AppPanel panel) const;
     bool put_the_pane_at(session::AppPanel panel, int pixels);
 
+    //   The docks this window carries, by the name a call names one, and the dock that name stands for: one dock, one
+    //   panel cell.
+    static std::string the_dock_names_text(const std::string &separator);
+    QDockWidget *the_dock_named(const std::string &name) const;
+    session::AppPanel the_cell_of_a_dock(const std::string &name) const;
+
     //   Which widget the keyboard goes to, by name. The names are the roster this window can hand it to right now.
     QWidget *the_widget_named(const std::string &name) const;
     std::vector<std::string> the_focusable_names() const;
     bool set_the_focus_to(const std::string &name, std::string *problem);
     std::string the_focus_name() const;
-    void show_the_help(const std::string &payload);
+    session::View show_the_help(const std::string &payload);
     //   Two entries of one keymap: the filter takes the rows a focused widget would keep for itself, and every row the
     //   widget lets through still arrives here on its way up.
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -171,6 +177,8 @@ class MainWindow : public QMainWindow, public host::HostView, private operators:
     void build_the_status_bar();
     void place_the_default_divider();
     void apply_the_panels();
+    //   One dock's title bar asked to close: that panel is switched off by the same call the View menu row makes.
+    void the_panel_was_closed(session::AppPanel panel);
     std::vector<std::string> the_marked_rows() const;
     std::string the_main_mark() const;
     std::vector<TimelineRow> the_timeline_rows(const values::RowModel &rows) const;
