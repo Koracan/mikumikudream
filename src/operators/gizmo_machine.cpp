@@ -65,16 +65,14 @@ Quat the_parent_world_rotation(const EditData &edit, const session::View &view, 
     return quat_normalize(quat_mul(quat_from_mat4(pose.world), quat_conjugate(quat_from_mat4(pose.local))));
 }
 
-bool the_pixel_ray(const EditData &edit, const session::View &view, FrameIndex frame, float px, float py,
-                   session::Ray *out, std::string *error) {
-    const ViewportSite &site = view.gesture().site;
+bool the_pixel_ray(const EditData &edit, const session::View &view, const ViewportSite &site, FrameIndex frame,
+                   float px, float py, session::Ray *out, std::string *error) {
     if (!site.known()) {
         if (error != nullptr)
             *error = "[FAIL] gizmo: the pixels used for picking are " + std::to_string(site.width) + "x" +
                      std::to_string(site.height) +
-                     " (both width and height must be > 0) - without pixels there is no ray."
-                     " the only source on the window path is the VIEWPORT WIDGET'S OWN width()/height(), handed in with"
-                     " each gesture";
+                     " (both width and height must be > 0) - without pixels there is no ray; the pair comes from the"
+                     " viewport widget that asked";
         return false;
     }
     const float aspect = site.aspect();
@@ -231,10 +229,11 @@ void write_a_drag_spec(CanonicalBytes &out, const session::GizmoDragSpec &spec) 
 
 } // namespace
 
-Identity the_drag_key_of(const session::GizmoGesture &gesture, const session::View &view, float px, float py) {
+Identity the_drag_key_of(const session::GizmoGesture &gesture, const session::View &view, const ViewportSite &site,
+                         float px, float py) {
     CanonicalBytes payload;
-    payload.i64(gesture.site.width);
-    payload.i64(gesture.site.height);
+    payload.i64(site.width);
+    payload.i64(site.height);
     payload.i64(gesture.frame);
     payload.f32(px);
     payload.f32(py);

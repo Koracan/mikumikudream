@@ -52,9 +52,9 @@ operators::AnswerWith<EditData, session::View> a_both_refusal(const EditData &ed
 //   sentence says so instead of a reading that would be about nothing.
 MainWindow *the_window_or_nothing(const std::string &name, operators::Answer &answer);
 
-//   The pixel pair this call stands on: the one the view carries, and when it carries none the one the window's
-//   viewport has right now (the widget that draws is the one that knows how big it is).
-ViewportSite the_site_in_hand(const session::View &view);
+//   The pixel pair this layer's calls stand on: the viewport widget's own, because the widget that draws is the one
+//   thing that knows how big it is. A run whose window has no viewport widget has none, and the sentence says so.
+ViewportSite the_canvas_of_the_window(std::string *refusal);
 
 std::string a_widget_cell(const QWidget &widget);
 //   The value a reading spelled for one cell, quoted exactly as the reading quoted it: this layer copies a cell out of

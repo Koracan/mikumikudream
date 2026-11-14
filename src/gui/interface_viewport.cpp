@@ -147,8 +147,18 @@ void register_the_viewport_calls() {
             MainWindow *window = the_window_or_nothing("camera_gizmo", answer);
             if (window == nullptr)
                 return answer;
+            std::string no_canvas;
+            const ViewportSite canvas = the_canvas_of_the_window(&no_canvas);
+            if (!canvas.known()) {
+                answer.refuse("camera_gizmo: refusing: " + no_canvas + "; nothing was read");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            Params the_canvas;
+            the_canvas["width"] = std::to_string(canvas.width);
+            the_canvas["height"] = std::to_string(canvas.height);
             operators::OperatorResult handles;
-            window->call("handles", Params(), handles);
+            window->call("handles", the_canvas, handles);
             answer.reading.shape = operators::AnswerShape::Text;
             std::string cells;
             for (const char *name : {"camera_gizmo_selected", "camera_gizmo_drawn", "camera_gizmo_frame",
@@ -179,7 +189,13 @@ void register_the_viewport_calls() {
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            const ViewportSite site = operators::the_canvas_in_hand(view);
+            std::string no_canvas;
+            const ViewportSite site = the_canvas_of_the_window(&no_canvas);
+            if (!site.known()) {
+                answer.refuse("pixel_of: refusing: " + no_canvas + "; nothing was read");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
             const operators::BonePixel where = operators::the_pixel_of_a_bone(edit, view, site, bone);
             if (!where.ok) {
                 answer.refuse("pixel_of: refusing: " + where.refusal + "; nothing was read");
@@ -255,11 +271,19 @@ void register_the_viewport_calls() {
                     a_number_of(operators::param_text(params, "x"), 0.0) - (previous != nullptr ? previous->x : 0.0);
                 const double dy =
                     a_number_of(operators::param_text(params, "y"), 0.0) - (previous != nullptr ? previous->y : 0.0);
-                if (shift)
-                    step = editor_camera_pan(&camera, static_cast<float>(dx), static_cast<float>(dy),
-                                             view.gesture().site.height);
-                else
+                if (shift) {
+                    std::string no_canvas;
+                    const ViewportSite canvas = the_canvas_of_the_window(&no_canvas);
+                    if (!canvas.known()) {
+                        answer.refuse("view_mouse: refusing: a pan is measured in pixels and " + no_canvas +
+                                      "; nothing was done");
+                        answer.reading.text = answer.refusal;
+                        return answer;
+                    }
+                    step = editor_camera_pan(&camera, static_cast<float>(dx), static_cast<float>(dy), canvas.height);
+                } else {
                     step = editor_camera_orbit(&camera, static_cast<float>(dx), static_cast<float>(dy));
+                }
             } else {
                 answer.view() = view;
                 answer.reading.text = std::string("{\"phase\":") + a_quoted(phase) + ",\"button\":" + a_quoted(button) +
@@ -302,10 +326,11 @@ void register_the_viewport_calls() {
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            const ViewportSite site = the_site_in_hand(view);
+            std::string no_canvas;
+            const ViewportSite site = the_canvas_of_the_window(&no_canvas);
             if (!site.known()) {
-                answer.refuse("gizmo_mouse: refusing: the view carries no pixel pair, so a pointer"
-                              " stands nowhere; nothing was done");
+                answer.refuse("gizmo_mouse: refusing: " + no_canvas +
+                              ", so a pointer stands nowhere; nothing was done");
                 answer.reading.text = answer.refusal;
                 return answer;
             }
@@ -363,12 +388,13 @@ void register_the_viewport_calls() {
             answer.view() = view;
             answer.reading.shape = operators::AnswerShape::Text;
             const std::string key = operators::param_text(params, "key");
-            const ViewportSite site = the_site_in_hand(view);
+            std::string no_canvas;
+            const ViewportSite site = the_canvas_of_the_window(&no_canvas);
             const operators::GizmoMachine &machine = operators::the_gizmo_machine();
             if (key == "g" || key == "r") {
                 if (!site.known()) {
-                    answer.refuse("viewport_key: refusing: the view carries no pixel pair, so a"
-                                  " keyboard drag stands nowhere; nothing was done");
+                    answer.refuse("viewport_key: refusing: " + no_canvas +
+                                  ", so a keyboard drag stands nowhere; nothing was done");
                     answer.reading.text = answer.refusal;
                     return answer;
                 }

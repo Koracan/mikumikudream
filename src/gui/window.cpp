@@ -122,16 +122,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), host_(the_run_has
     });
 
     offscreen_ = make_the_offscreen_frame();
-    //   设备与画布都在这一扇窗口手里：渲染器表是函数表、渲染帧那条调用问不到控件，所以这一跑把它们挂在这两格上。
+    //   设备在这一扇窗口手里：渲染器表是函数表，渲染帧那条调用问不到控件，所以这一跑把它挂在这一格上。
     set_the_offscreen_frame_provider([this] { return offscreen_.get(); });
-    operators::set_the_canvas_in_hand([this] {
-        ViewportSite site;
-        if (viewport_ != nullptr) {
-            site.width = viewport_->width();
-            site.height = viewport_->height();
-        }
-        return site;
-    });
     build_the_menus();
     build_the_central_area();
     build_the_docks();
@@ -156,9 +148,8 @@ MainWindow::~MainWindow() {
         the_beat_->stop();
     operators::OperatorDoor::instance().stop_listening(*this);
     forget_the_window(*this);
-    //   这一扇走了，它挂上去的那两格一起摘下来：设备交给下面那一句点名还回去，画布也没有第二扇窗口可以说。
+    //   这一扇走了，它挂上去的那一格一起摘下来：设备交给下面那一句点名还回去。
     set_the_offscreen_frame_provider(nullptr);
-    operators::set_the_canvas_in_hand(nullptr);
     //   这一扇窗口走了，离屏那一台设备就点名还回去（QApplication 还活着，宿主比窗口活得久）：那一行说的是这一跑
     //   真建过什么（devices/targets/pipelines），不是一个从不存在的设备编出来的读数。
     if (offscreen_ != nullptr) {

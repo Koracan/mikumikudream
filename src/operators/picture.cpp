@@ -34,9 +34,6 @@ namespace operators {
 
 namespace {
 
-//   这一跑的前端装进来的那一对像素：视口控件自己知道多大，这一层问不到它。
-CanvasInHand g_the_canvas;
-
 //   The bones the frame's picture is drawn from: the store's own evaluation of that frame, which is asked for at the
 //   export rule's world - walked from the start frame with the pre-roll on - whatever the view's preview cell says. A
 //   picture that changed with the road the world happened to arrive by is not the value's picture, and this is the one
@@ -114,18 +111,6 @@ const session::PickCandidate *the_candidate_that_won(const session::PickResult &
 }
 
 std::string the_pixel_pair(int width, int height) { return std::to_string(width) + "x" + std::to_string(height); }
-
-//   The canvas this call reads its pixels on: the pair the view carries, and when it carries none the one this front
-//   end draws at. Asking with neither is refused here, before any geometry is read.
-std::string the_canvas_this_call_stands_on(const session::View &view, int *width, int *height) {
-    const ViewportSite canvas = the_canvas_in_hand(view);
-    *width = canvas.width;
-    *height = canvas.height;
-    if (!canvas.known())
-        return "the pixels this call stands on are " + the_pixel_pair(*width, *height) +
-               " (both width and height must be > 0) - the view carries no pixel pair and this front end draws at none";
-    return {};
-}
 
 //   The path is a cell of the call, so it is judged before the implementation runs. The device is not: whether this
 //   build carries that renderer is the renderer table's answer, and that is asked of the table itself.
@@ -251,12 +236,15 @@ Answer the_pick_under_a_pixel(const Params &params, const EditData &edit, const 
     Answer answer;
     answer.reading.shape = AnswerShape::Text;
     PickReading reading;
-    if (const std::string no_pair = the_canvas_this_call_stands_on(view, &reading.width, &reading.height);
-        !no_pair.empty()) {
+    std::string no_canvas;
+    const ViewportSite canvas = the_canvas_a_call_names(params, "pick", &no_canvas);
+    if (!no_canvas.empty()) {
         answer.reading.text = the_pick_text(reading);
-        answer.refuse("pick: refusing: " + no_pair + "; nothing was read");
+        answer.refuse(no_canvas);
         return answer;
     }
+    reading.width = canvas.width;
+    reading.height = canvas.height;
     (void)param_number(params, "pick", "x", &reading.x);
     (void)param_number(params, "pick", "y", &reading.y);
     const std::string the_model_named = param_text(params, "model");
@@ -367,15 +355,15 @@ Answer the_frame_drawn_to_a_file(const Params &params, const EditData &edit, con
         return answer;
     }
     const cpu_render::Renderer *renderer = table.find(device);
-    int width = 0;
-    int height = 0;
-    if (const std::string why = the_canvas_this_call_stands_on(view, &width, &height); !why.empty()) {
-        answer.refuse("render_frame: refusing: " + why +
-                      " - a picture is drawn on the pixels the call stands on;"
-                      " nothing was drawn");
+    std::string no_canvas;
+    const ViewportSite canvas = the_canvas_a_call_names(params, "render_frame", &no_canvas);
+    if (!no_canvas.empty()) {
+        answer.refuse(no_canvas);
         answer.reading.text = answer.refusal;
         return answer;
     }
+    const int width = canvas.width;
+    const int height = canvas.height;
     if (width > values::kMaxScreenshotSide || height > values::kMaxScreenshotSide) {
         answer.refuse("render_frame: refusing: no side of a picture is longer than " +
                       std::to_string(values::kMaxScreenshotSide) + " pixels, and this call stands on " +
@@ -446,12 +434,47 @@ void install_the_cpu_renderer_once() {
 
 }
 
-void set_the_canvas_in_hand(CanvasInHand canvas) { g_the_canvas = std::move(canvas); }
+const char *the_width_parameter_summary() {
+    return "the width of the canvas this call stands on, in the viewport's own logical pixels (the pair the pointer's"
+           " coordinates are written in)";
+}
 
-ViewportSite the_canvas_in_hand(const session::View &view) {
-    if (view.gesture().site.known())
-        return view.gesture().site;
-    return g_the_canvas ? g_the_canvas() : ViewportSite();
+const char *the_height_parameter_summary() {
+    return "the height of the canvas this call stands on, in the viewport's own logical pixels (the pair the pointer's"
+           " coordinates are written in)";
+}
+
+ViewportSite the_canvas_a_call_names(const Params &params, const std::string &op, std::string *refusal) {
+    ViewportSite site;
+    const bool named_width = param_named(params, "width");
+    const bool named_height = param_named(params, "height");
+    if (named_width) {
+        if (const std::string bad = param_integer(params, op, "width", &site.width); !bad.empty()) {
+            *refusal = bad;
+            return ViewportSite();
+        }
+    }
+    if (named_height) {
+        if (const std::string bad = param_integer(params, op, "height", &site.height); !bad.empty()) {
+            *refusal = bad;
+            return ViewportSite();
+        }
+    }
+    if (!named_width || !named_height) {
+        *refusal = op + ": refusing: this call names no canvas (" +
+                   (named_width ? std::string() : std::string("width")) +
+                   (!named_width && !named_height ? std::string(" and ") : std::string()) +
+                   (named_height ? std::string() : std::string("height")) +
+                   " of the viewport that asked): a canvas belongs to the caller, so there is none to stand on; nothing"
+                   " was done";
+        return ViewportSite();
+    }
+    if (!site.known()) {
+        *refusal = op + ": refusing: the canvas this call names is " + the_pixel_pair(site.width, site.height) +
+                   " (both sides must be > 0), so it stands on no pixels; nothing was done";
+        return ViewportSite();
+    }
+    return site;
 }
 
 void register_the_picture_family() {
@@ -463,8 +486,11 @@ void register_the_picture_family() {
         " dot), the bone or controller it belongs to, the camera-space depth the choice was made on, how far the pixel"
         " is from that marker's centre, and how many markers this model puts under it at all. It picks the markers the"
         " overlay draws and nothing else: a pixel that holds no marker is answered as empty, which is not a failure;"
-        " pick(x, y, model). The canvas it reads on is the pixel pair this call stands on";
+        " pick(x, y, width, height, model). The canvas it reads on is the pixel pair the call itself names: the window"
+        " reads it off its own viewport widget and a script declares its own";
     pick.params = {
+        OperatorParam{"width", false, the_width_parameter_summary(), "", ParamType::Integer, false},
+        OperatorParam{"height", false, the_height_parameter_summary(), "", ParamType::Integer, false},
         OperatorParam{"x", true,
                       "the x coordinate of the viewport pixel to ask about, in the viewport widget's own pixels (origin"
                       " at the top left, the same pair the click itself reports)",
@@ -484,7 +510,7 @@ void register_the_picture_family() {
     frame.summary =
         "draw the frame this session stands on into a PNG with the camera this viewport looks through and the display"
         " switches this view already holds, and move nothing; the answer names the file it wrote and the renderer that"
-        " drew it: render_frame(output, device). Both renderers draw the batch this session's assembly hands over - one"
+        " drew it: render_frame(output, width, height, device). Both renderers draw the batch this session's assembly hands over - one"
         " geometry, one material section, one overlay fact set - and the cpu raster reads no material field while the"
         " gpu one draws the whole material and the bone overlay. The picture is drawn at the size of the canvas this"
         " call stands on, and its bones are the store's own evaluation of that frame at the export rule's world, so the"
@@ -492,6 +518,8 @@ void register_the_picture_family() {
         " disk: this call writes no cell of the three values and counts as no step of the undo history";
     frame.params = {
         OperatorParam{"output", true, "where the PNG is written (an empty path writes nothing)", "", ParamType::Text},
+        OperatorParam{"width", false, the_width_parameter_summary(), "", ParamType::Integer, false},
+        OperatorParam{"height", false, the_height_parameter_summary(), "", ParamType::Integer, false},
         OperatorParam{"device", false,
                       "the renderer this run draws with, one of the values cell (the renderer table this build"
                       " carries); without it this run draws with the cpu raster, and an override changes nothing"

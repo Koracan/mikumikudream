@@ -302,8 +302,7 @@ void register_the_time_calls() {
                 walked = "walked";
             }
             answer.view() = stepped;
-            //   The beat hands this batch to the one widget that draws it. The pixel pair comes with the view
-            //   (the pair the pointer last stood on, and the widget's own pair when the view carries none); a
+            //   The beat hands this batch to the one widget that draws it. The pixel pair is that widget's own; a
             //   beat that has no pair assembles nothing, because assembly needs the aspect the camera is laid out
             //   with and 0x0 is not an aspect.
             MainWindow *window = the_window_of_this_run();
@@ -314,11 +313,11 @@ void register_the_time_calls() {
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            const ViewportSite site = the_site_in_hand(stepped);
+            std::string no_canvas;
+            const ViewportSite site = the_canvas_of_the_window(&no_canvas);
             if (!site.known()) {
-                answer.refuse("beat_viewport: refusing: the view carries no pixel pair (now " +
-                              std::to_string(site.width) + "x" + std::to_string(site.height) +
-                              "), and a batch is assembled for a pair of pixels; nothing was drawn");
+                answer.refuse("beat_viewport: refusing: " + no_canvas +
+                              ", and a batch is assembled for a pair of pixels; nothing was drawn");
                 answer.reading.text = answer.refusal;
                 return answer;
             }

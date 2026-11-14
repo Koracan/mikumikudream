@@ -1,7 +1,6 @@
 #pragma once
 
 #include "core/camera.h"
-#include "core/viewport_site.h"
 #include "session/gizmo.h"
 #include "operators/scene_camera.h"
 
@@ -48,7 +47,6 @@ struct GizmoDragController {
 //   它住在视图里，是视图的一格：写它走视图那道门，读它读视图那一格。于是"这条手势还属于这份值吗"
 //   不用谁来说——另一份值就是另一份视图，手势随着它一起没了。
 struct GizmoGesture {
-    ViewportSite site;
     //   这一条手势站在哪一帧；-1 表示还没落帧，就站在会话站的这一帧上。
     int frame = -1;
     int evaluated_frame = -1;

@@ -9,6 +9,7 @@
 #include "operators/derived_store.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/operator.h"
+#include "operators/picture.h"
 #include "operators/registry.h"
 #include "operators/row_model.h"
 #include "operators/values.h"
@@ -231,23 +232,21 @@ AnswerWith<View> the_camera_this_call_moves(const Params &params, const EditData
     double dx = 0.0;
     double dy = 0.0;
     int steps = 0;
-    int height = 0;
+    std::string no_canvas;
+    const ViewportSite canvas = the_canvas_a_call_names(params, "move_view", &no_canvas);
+    if (!no_canvas.empty())
+        return keep_the_view(std::move(answer), view, no_canvas);
+    const int height = canvas.height;
     if (const std::string bad = param_number(params, "move_view", "dx", &dx); !bad.empty())
         return keep_the_view(std::move(answer), view, bad);
     if (const std::string bad = param_number(params, "move_view", "dy", &dy); !bad.empty())
         return keep_the_view(std::move(answer), view, bad);
     if (const std::string bad = param_integer(params, "move_view", "steps", &steps); !bad.empty())
         return keep_the_view(std::move(answer), view, bad);
-    height = view.gesture().site.height;
     if (wanted.steps && steps == 0)
         return keep_the_view(std::move(answer), view,
                              "move_view: refusing: --steps 0 scrolls nowhere (a zero notch count is not a dolly);"
                              " nothing was done");
-    if (gesture == EditorCameraGesture::Pan && height <= 0)
-        return keep_the_view(std::move(answer), view,
-                             "move_view: refusing: --gesture pan is a scale of world units per pixel, and it is"
-                             " measured against the height of the viewport the view carries; this view carries " +
-                                 std::to_string(height) + " pixel(s) of height; nothing was done");
     const FrameIndex frame = the_frame_this_session_stands_on(edit, view);
     const float the_dx = static_cast<float>(dx);
     const float the_dy = static_cast<float>(dy);
@@ -762,12 +761,14 @@ void register_the_view_writes() {
 
     Operator move = a_view_write("move_view", OperatorVisibility::Visible, the_camera_this_call_moves);
     move.summary =
-        "move the camera the view is looking through by one navigation and say what it did: move_view(gesture, dx, dy,"
-        " steps). Free, that is the editor camera and the gesture is a way of looking, immediate - not one entry of the"
+        "move the camera the view is looking through by one navigation and say what it did: move_view(width, height,"
+        " gesture, dx, dy, steps). The canvas is the pair the caller names, because a pan is measured in pixels. Free, that is the editor camera and the gesture is a way of looking, immediate - not one entry of the"
         " undo stack, not one byte of a project file; attached, that is the scene camera and the gesture is held as a"
         " candidate until Return lands that frame's whole camera key. Both turn the same way and neither stops at a"
         " bound; a dolly passes through the look-at";
     move.params = {
+        OperatorParam{"width", false, the_width_parameter_summary(), "", ParamType::Integer, false},
+        OperatorParam{"height", false, the_height_parameter_summary(), "", ParamType::Integer, false},
         OperatorParam{"gesture", true,
                       "which navigation this is (the values cell lists the three); the pixel delta belongs to orbit and"
                       " to pan and the wheel notches belong to zoom",
