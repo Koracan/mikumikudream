@@ -132,11 +132,9 @@ MorphWeightReading the_morph_weight_of(const EditData &edit, const session::View
         return out;
     }
     out.morph = asset->morphs[static_cast<std::size_t>(out.index)].name;
-    if (!the_pose_answers_this_frame(edit, view, frame)) {
-        out.problem = "this frame has not been computed yet (the weight this panel shows is the number the picture"
-                      " reads, so it comes from the evaluation of that frame)";
-        return out;
-    }
+    //   The evaluation is asked for instead of the pose cache: a candidate of this frame moves the key that cache is
+    //   held under, so a check made before the ask would answer that this frame was never computed and the weight would
+    //   go blank exactly while it is being typed.
     const std::vector<ModelEvaluation> &rows = the_machine_of(edit, view, frame).results();
     if (model >= rows.size() || static_cast<std::size_t>(out.index) >= rows[model].morph_weights.size()) {
         out.problem = "the evaluated pose of frame " + std::to_string(frame) + " carries no weight for morph #" +

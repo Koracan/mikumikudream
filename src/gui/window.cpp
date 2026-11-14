@@ -12,9 +12,10 @@
 #include "gpu_render/gpu_frame.h"
 #include "host/python_script.h"
 #include "host/session_host.h"
-#include "runtime/data_dirs.h"
+#include "io/text_spelling.h"
 #include "operators/picture.h"
 #include "operators/registry.h"
+#include "runtime/data_dirs.h"
 #include "session/view_write.h"
 
 #include <QtCore/QCoreApplication>
@@ -780,16 +781,35 @@ void MainWindow::the_title_follows_the_save_point() {
         setWindowTitle(title);
 }
 
+//   One field of the panel, landed on the entry that owns its subject: a pose component is one number of the selected
+//   bone's key, the morph cell is one weight of the selected morph's key, and a camera cell is one number of the scene
+//   camera's framing. The panel speaks the numbers a person reads, so a camera number is turned back into the data
+//   layer's language here, and a switch cell arrives as the 1 and 0 its entry takes. Typing is a candidate on all three
+//   (the two new ones hold one, the pose entry answers the words the cell holds) and writes no text back into the cell.
 bool MainWindow::land_a_field(const std::string &component, double value, const char *phase, std::string *problem) {
+    const bool typing = std::string(phase) == "typing";
     operators::Params params;
-    params["component"] = component;
-    params["phase"] = phase;
-    //   A preview names no text: the cell already holds the words the hand put there, and a formatted number written
-    //   back into it on every press would move the caret and round the next digit away.
-    if (std::string(phase) != "typing")
-        params["text"] = std::to_string(value);
+    const char *entry = "properties_field";
+    if (component == PropertiesPanel::the_morph_component()) {
+        entry = "edit_morph";
+        params["morph"] = properties_ != nullptr ? properties_->selected_morph() : std::string();
+        params["weight"] = io::number_text(value);
+        params["phase"] = typing ? "preview" : "commit";
+    } else if (PropertiesPanel::is_a_camera_component(component)) {
+        entry = "edit_camera";
+        params["component"] = component;
+        params["value"] = io::number_text(PropertiesPanel::as_stored(component, value));
+        params["phase"] = typing ? "preview" : "commit";
+    } else {
+        params["component"] = component;
+        params["phase"] = phase;
+        //   A preview names no text: the cell already holds the words the hand put there, and a formatted number written
+        //   back into it on every press would move the caret and round the next digit away.
+        if (!typing)
+            params["text"] = std::to_string(value);
+    }
     operators::OperatorResult answer;
-    const operators::CallStatus status = call("properties_field", params, answer);
+    const operators::CallStatus status = call(entry, params, answer);
     if (status != operators::CallStatus::Ran || !answer.ok) {
         if (problem != nullptr)
             *problem = answer.refusal.empty() ? operators::call_status_text(status, answer.ok) : answer.refusal;

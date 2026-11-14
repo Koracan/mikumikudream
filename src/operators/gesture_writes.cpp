@@ -242,14 +242,20 @@ AnswerWith<EditData, View> the_camera_number_written(const Params &params, const
                                        (lands ? "; NOTHING was written and the undo stack did not move"
                                               : "; NOTHING was held, the undo stack did not move and the picture is the"
                                                 " framing this frame already has"));
-    if (!lands)
-        return a_component_answer(
-            edit, WriteAccount{},
-            session::write_the_candidate(view, GestureOverride{}.placed_on(frame, view.selection().model_identity)),
-            what + ": frame " + std::to_string(static_cast<int>(frame)) + " is held as the gesture override (" +
-                the_framing_text(framing) +
-                "), and the assembly, the picking and the camera gizmo read that one framing; no"
-                " key, no undo entry, no replay, nothing in the project file");
+    if (!lands) {
+        //   The framing is the candidate's own cell: the assembly, the picking and the camera gizmo read it there, so a
+        //   preview that wrote an empty candidate would leave the picture on the framing the frame already has.
+        GestureOverride candidate = GestureOverride{}.placed_on(frame, view.selection().model_identity);
+        GestureOverrideCamera entry;
+        entry.held = true;
+        entry.camera = framing;
+        candidate.put_camera(entry);
+        return a_component_answer(edit, WriteAccount{}, session::write_the_candidate(view, candidate),
+                                  what + ": frame " + std::to_string(static_cast<int>(frame)) +
+                                      " is held as the gesture override (" + the_framing_text(framing) +
+                                      "), and the assembly, the picking and the camera gizmo read that one framing; no"
+                                      " key, no undo entry, no replay, nothing in the project file");
+    }
     AnswerWith<EditData> written = the_camera_key_written(the_framing_as_a_key(framing), edit, view, history);
     if (!written.ok)
         return a_component_refusal(edit, view, what + " was refused:" + written.refusal);

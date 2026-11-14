@@ -74,6 +74,14 @@ std::string PropertiesPanel::the_field_object_name(const std::string &component)
 
 bool PropertiesPanel::is_a_camera_component(const std::string &component) { return component.rfind("camera_", 0) == 0; }
 
+double PropertiesPanel::as_stored(const std::string &component, double shown) {
+    if (component == "camera_distance")
+        return -shown;
+    if (component.rfind("camera_angle_", 0) == 0)
+        return shown / kDegreesPerRadian;
+    return shown;
+}
+
 std::string PropertiesPanel::the_morph_component() { return "morph"; }
 
 PropertiesPanel::PropertiesPanel(QWidget *body) : body_(body) {
@@ -91,6 +99,16 @@ PropertiesPanel::PropertiesPanel(QWidget *body) : body_(body) {
     state_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     state_label_->setTextFormat(Qt::PlainText);
     column->addWidget(state_label_);
+
+    //   The sentence a field's call refused with stands above the pages, because the page it was typed on is hidden in
+    //   the very case a refusal comes from (no camera, no morph, no model) and would carry the sentence off with it.
+    problem_label_ = new QLabel(body_);
+    problem_label_->setObjectName(QString::fromUtf8("mmdm_prop_problem_line"));
+    problem_label_->setWordWrap(true);
+    problem_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    problem_label_->setTextFormat(Qt::PlainText);
+    problem_label_->setVisible(false);
+    column->addWidget(problem_label_);
 
     build_the_bone_page(column);
     build_the_transform_page(column);
@@ -213,6 +231,15 @@ void PropertiesPanel::build_the_morph_page(QVBoxLayout *column) {
     morph_field_->setKeyboardTracking(false);
     morph_field_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     page->addWidget(morph_field_);
+    //   The weight is previewed off the words the hand is typing, in the same shape the numbers of the two other pages
+    //   are: the candidate follows the cell and the cell is never written back while it holds the keyboard.
+    if (QLineEdit *edit = morph_field_->findChild<QLineEdit *>()) {
+        edit->setValidator(nullptr);
+        QObject::connect(edit, &QLineEdit::textEdited, body_, [this](const QString &) {
+            std::string problem;
+            preview(the_morph_component(), a_number(field_text(the_morph_component())), &problem);
+        });
+    }
     QObject::connect(morph_field_, &QDoubleSpinBox::editingFinished, body_, [this] {
         std::string problem;
         commit(the_morph_component(), a_number(field_text(the_morph_component())), &problem);
@@ -249,6 +276,12 @@ void PropertiesPanel::build_the_camera_page(QVBoxLayout *column) {
     perspective_ = new QCheckBox(camera_page_);
     perspective_->setObjectName(QString::fromUtf8(the_field_object_name("camera_perspective").c_str()));
     page->addWidget(perspective_);
+    //   This cell is a switch and not a number: a click hands the door the two numbers it takes for one (1 is on, 0 is
+    //   off). The reading is what puts the box back, so a refusal leaves it showing the framing the frame still has.
+    QObject::connect(perspective_, &QCheckBox::clicked, body_, [this](bool checked) {
+        std::string problem;
+        commit("camera_perspective", checked ? 1.0 : 0.0, &problem);
+    });
     column->addWidget(camera_page_);
 }
 
@@ -281,12 +314,28 @@ void PropertiesPanel::type_into(const std::string &component, const std::string 
         edit->setText(QString::fromStdString(text));
 }
 
+//   What a field's call refused with is a cell of this panel like any other: it stands until a field call lands, so a
+//   number that did not land is never a silence. A preview is answered the same way, because a weight or a framing the
+//   candidate could not hold leaves the picture standing where it was.
 bool PropertiesPanel::commit(const std::string &component, double value, std::string *problem) {
-    return commit_ ? commit_(component, value, problem) : false;
+    std::string refused;
+    const bool landed = commit_ ? commit_(component, value, problem != nullptr ? problem : &refused) : false;
+    say_the_problem(landed ? std::string() : (problem != nullptr ? *problem : refused));
+    return landed;
 }
 
 bool PropertiesPanel::preview(const std::string &component, double value, std::string *problem) {
-    return preview_ ? preview_(component, value, problem) : false;
+    std::string refused;
+    const bool held = preview_ ? preview_(component, value, problem != nullptr ? problem : &refused) : false;
+    say_the_problem(held ? std::string() : (problem != nullptr ? *problem : refused));
+    return held;
+}
+
+void PropertiesPanel::say_the_problem(const std::string &problem) {
+    if (problem_label_ == nullptr)
+        return;
+    problem_label_->setText(QString::fromStdString(problem));
+    problem_label_->setVisible(!problem.empty());
 }
 
 void PropertiesPanel::cancel() {
@@ -371,8 +420,13 @@ void PropertiesPanel::refresh_the_pages(const std::string &the_properties_readin
 
     if (morph_label_ != nullptr) {
         const std::string name = text_cell(morph, "morph");
-        morph_label_->setToolTip(QString::fromStdString(name));
-        morph_label_->setText(tr("prop.component.morph").arg(QString::fromStdString(name.empty() ? "-" : name)));
+        //   The morph this cell's weight belongs to is the one it was filled from, and it stays that one until the
+        //   keyboard leaves the cell: a row clicked into while the weight is being typed does not move the number onto
+        //   another morph, and the line names the morph the number will be keyed by.
+        const bool typing_the_weight = morph_field_ != nullptr && the_box_holds_the_keyboard(morph_field_);
+        const std::string subject = typing_the_weight ? morph_label_->toolTip().toStdString() : name;
+        morph_label_->setToolTip(QString::fromStdString(subject));
+        morph_label_->setText(tr("prop.component.morph").arg(QString::fromStdString(subject.empty() ? "-" : subject)));
     }
     if (morph_field_ != nullptr) {
         morph_field_->setEnabled(truth_cell(morph, "ok"));
@@ -437,6 +491,8 @@ PropertiesPanel::LiveFields PropertiesPanel::live_fields() const {
     if (camera_label_ != nullptr)
         live.camera_line = camera_label_->text().toStdString();
     live.camera_perspective = perspective_ != nullptr && perspective_->isChecked();
+    if (problem_label_ != nullptr)
+        live.problem = problem_label_->text().toStdString();
     for (const char *one : kTheCameraComponents) {
         double value = 0.0;
         for (const QDoubleSpinBox *field : fields_) {

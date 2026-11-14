@@ -144,8 +144,9 @@ std::string a_cell_row(const PropertiesPanel::Cell &cell, bool with_the_enabled_
 }
 
 //   The panel's own cells: which of the four pages it shows, the seven pose rows with the one bit that says whether a
-//   row can be typed into, the two lines it prints, and the camera's numbers. Every one of them is read off the widgets
-//   as they stand, so the reading answers what the panel holds and not what the session holds.
+//   row can be typed into, the two lines it prints, the camera's numbers, and the sentence the last field call refused
+//   with. Every one of them is read off the widgets as they stand, so the reading answers what the panel holds and not
+//   what the session holds.
 std::string the_panel_cells(const PropertiesPanel &panel) {
     const PropertiesPanel::LiveFields live = panel.live_fields();
     std::string values;
@@ -165,7 +166,8 @@ std::string the_panel_cells(const PropertiesPanel &panel) {
            json::number(live.morph_weight) + "," + json::quote("enabled") + ":" +
            (live.morph_enabled ? "true" : "false") + "}," + json::quote("camera") + ":{" + json::quote("line") + ":" +
            a_quoted(live.camera_line) + "," + json::quote("perspective") + ":" +
-           (live.camera_perspective ? "true" : "false") + "," + json::quote("values") + ":[" + camera_values + "]}}";
+           (live.camera_perspective ? "true" : "false") + "," + json::quote("values") + ":[" + camera_values + "]}," +
+           json::quote("problem") + ":" + a_quoted(live.problem) + "}";
 }
 
 //   The time view's own cells: the frames it spans, the rows it shows, and the three window-private cells it is scrolled
@@ -351,8 +353,9 @@ void register_the_window_calls() {
     add_operator(a_call_with_data(
         "widgets",
         "what the widgets of this window hold right now: the properties panel's four pages and every row with whether"
-        " it can be typed into, the two lines it prints, its camera's numbers, the time view's frame, zoom, scroll and"
-        " row filter, and the roster of the key widgets the window carries. It reads no picture and walks no beat",
+        " it can be typed into, the two lines it prints, its camera's numbers and the sentence its last field call"
+        " refused with, the time view's frame, zoom, scroll and row filter, and the roster of the key widgets the window"
+        " carries. It reads no picture and walks no beat",
         {},
         AnswerData{
             "what each widget of this window holds right now, read off those widgets",
@@ -382,7 +385,8 @@ void register_the_window_calls() {
                 false,
                 {{"line", DataType::Text},
                  {"perspective", DataType::Boolean},
-                 {"values", DataType::List, false, {{"component", DataType::Text}, {"value", DataType::Number}}}}}}},
+                 {"values", DataType::List, false, {{"component", DataType::Text}, {"value", DataType::Number}}}}},
+               {"problem", DataType::Text}}},
              {"time_view",
               DataType::Object,
               false,

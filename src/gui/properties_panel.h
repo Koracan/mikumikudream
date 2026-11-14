@@ -36,6 +36,10 @@ class PropertiesPanel {
     static std::string the_field_object_name(const std::string &component);
     static bool is_a_camera_component(const std::string &component);
     static std::string the_morph_component();
+    //   The number a person reads turned back into the number the data layer stores: the inverse of the conversion the
+    //   panel applies to every cell it fills. A call that writes a field starts from what the cell shows, so the door is
+    //   handed the data layer's own spelling.
+    static double as_stored(const std::string &component, double shown);
 
     //   Which of the four pages the panel shows right now: a page whose subject the selection does not stand on is not
     //   on the panel at all, title and cells together.
@@ -66,6 +70,7 @@ class PropertiesPanel {
         std::string camera_line;
         bool camera_perspective = false;
         std::vector<Cell> camera_values;
+        std::string problem;
     };
 
     explicit PropertiesPanel(QWidget *body);
@@ -101,6 +106,7 @@ class PropertiesPanel {
     QDoubleSpinBox *make_a_field(QWidget *parent, const std::string &component, double low, double high);
     QDoubleSpinBox *the_field(const std::string &component) const;
     void show_a_number(const std::string &component, double value);
+    void say_the_problem(const std::string &problem);
     static bool the_box_holds_the_keyboard(const QDoubleSpinBox *box);
 
     QWidget *body_ = nullptr;
@@ -112,6 +118,7 @@ class PropertiesPanel {
     QLabel *pose_label_ = nullptr;
     QLabel *morph_label_ = nullptr;
     QLabel *camera_label_ = nullptr;
+    QLabel *problem_label_ = nullptr;
     QDoubleSpinBox *morph_field_ = nullptr;
     QCheckBox *perspective_ = nullptr;
     std::vector<QDoubleSpinBox *> fields_;
