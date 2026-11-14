@@ -631,7 +631,7 @@ void register_the_viewport_calls() {
                     return answer;
                 }
                 if (view.selection().main_bone() < 0 && view.selection().main_morph().empty() &&
-                    view.selection().controller.empty()) {
+                    view.selection().controller.empty() && !view.selection().on_the_scene_camera) {
                     answer.refuse("viewport_key: refusing: nothing is selected, so the '" + key +
                                   "' drag has no subject; nothing was done");
                     answer.reading.text = answer.refusal;
