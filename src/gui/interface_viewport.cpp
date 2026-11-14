@@ -128,14 +128,18 @@ void register_the_viewport_calls() {
                                 return answer;
                             }
                             const PointerEvent &pointer = viewport->last_pointer();
-                            answer.reading.text = std::string("{\"handovers\":") + an_integer(viewport->handovers()) +
-                                                  ",\"pointer_events\":" + an_integer(viewport->pointer_events()) +
-                                                  ",\"beats\":" + an_integer(window->beats()) +
-                                                  ",\"picture\":" + a_quoted(viewport->last_picture()) +
-                                                  ",\"frame\":" + an_integer(viewport->last_frame()) +
-                                                  ",\"instances\":" + an_integer(viewport->last_instances()) +
-                                                  ",\"last_phase\":" + a_quoted(pointer.phase) +
-                                                  ",\"cursor\":" + an_integer(view.cursor()) + "}";
+                            const cpu_render::RenderImage &picture = viewport->picture();
+                            answer.reading.text =
+                                std::string("{\"handovers\":") + an_integer(viewport->handovers()) +
+                                ",\"pointer_events\":" + an_integer(viewport->pointer_events()) +
+                                ",\"beats\":" + an_integer(window->beats()) +
+                                ",\"picture\":" + a_quoted(viewport->last_picture()) +
+                                ",\"frame\":" + an_integer(viewport->last_frame()) +
+                                ",\"instances\":" + an_integer(viewport->last_instances()) + ",\"picture_pixels\":" +
+                                a_quoted(std::to_string(picture.width) + "x" + std::to_string(picture.height)) +
+                                ",\"device_pixel_ratio\":" + json::number(viewport->devicePixelRatioF()) +
+                                ",\"last_phase\":" + a_quoted(pointer.phase) +
+                                ",\"cursor\":" + an_integer(view.cursor()) + "}";
                             return answer;
                         }));
 

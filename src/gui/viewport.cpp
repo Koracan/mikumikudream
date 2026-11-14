@@ -102,7 +102,8 @@ void Viewport::draw_the_batch() {
 //   （网格与坐标轴）、手柄那几条屏幕线，与骨骼叠加层的事实。相机与像素对来自装配交下来的那一批，控件不另算。
 RenderCoreFrame Viewport::the_frame_of_the_batch() {
     RenderCoreFrame frame;
-    frame.pixels = QSize(width(), height());
+    const double ratio = devicePixelRatioF();
+    frame.pixels = QSize(qRound(width() * ratio), qRound(height() * ratio));
     frame.view_projection = mat4_mul(scene_.matrices.projection, scene_.matrices.view);
     frame.view = scene_.matrices.view;
     frame.eye = scene_.camera.eye;
@@ -147,8 +148,8 @@ RenderCoreFrame Viewport::the_frame_of_the_batch() {
     for (const operators::HandleWire &handle : handles_)
         frame.on_the_screen.push_back(the_wire_of(handle.from, handle.to, handle.colour));
     frame.bone_overlay = scene_.bone_overlay;
-    //   这一批按控件自己那一对像素画：逻辑像素就是设备像素，于是叠加层那几格的尺寸比例是 1。
-    frame.bone_overlay_scale = 1.0f;
+    //   渲染目标是设备像素（控件那一对乘以这一屏的像素比），而叠加层那几格的尺寸写在逻辑像素里：比例就是那个像素比。
+    frame.bone_overlay_scale = static_cast<float>(ratio);
     return frame;
 }
 
@@ -157,10 +158,12 @@ void Viewport::paintEvent(QPaintEvent *event) {
     QPainter painter(this);
     painter.fillRect(rect(), the_clear_colour());
     if (picture_.ok && !picture_.rgba8.empty() && picture_.width > 0 && picture_.height > 0) {
-        const QImage image(picture_.rgba8.data(), picture_.width, picture_.height, picture_.width * 4,
-                           QImage::Format_RGBA8888);
+        QImage image(picture_.rgba8.data(), picture_.width, picture_.height, picture_.width * 4,
+                     QImage::Format_RGBA8888);
+        //   那张图是设备像素画的，它自己的像素比就是这一屏的：于是它落在控件上时是一对一的，不被放大。
+        image.setDevicePixelRatio(devicePixelRatioF());
         painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
-        painter.drawImage(rect(), image);
+        painter.drawImage(QPoint(0, 0), image);
         return;
     }
     painter.setPen(QColor(196, 200, 208));
