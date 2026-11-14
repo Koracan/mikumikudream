@@ -9,6 +9,7 @@
 #include "operators/row_model.h"
 #include "operators/values.h"
 #include "operators/viewport_scene.h"
+#include "operators/world.h"
 #include "session/view_write.h"
 
 #include <QtCore/QCoreApplication>
@@ -319,10 +320,18 @@ void register_the_time_calls() {
                 answer.reading.text = answer.refusal;
                 return answer;
             }
+            //   A stop still runs the world: the real-time preview carries its world one frame on every beat, and the
+            //   playback is the only beat that moves the cursor instead.
+            operators::WorldBeat advanced;
+            if (!stepped.playing())
+                advanced = operators::the_world_advances_one_beat(edit, stepped);
             //   The gate: the key is every input this beat's assembly reads -- the edit data the picture stands on, the
-            //   view's own picture projection, and the canvas the batch is laid out for. A beat that would hand over the
-            //   picture the widget already holds assembles nothing.
-            const std::string batch = edit.identity().hex() + "/" + stepped.picture_key().hex();
+            //   view's own picture projection, the canvas the batch is laid out for, and how many steps the world has
+            //   taken: a world that took a step hands over a picture the widget does not hold, even when every cell of
+            //   the view stands still.
+            const long long world_steps = operators::the_world_account().steps;
+            const std::string batch =
+                edit.identity().hex() + "/" + stepped.picture_key().hex() + "/" + an_integer(world_steps);
             const bool nothing_to_assemble = viewport->holds_the_batch(batch, site);
             if (!nothing_to_assemble) {
                 session::SessionSceneRequest request;
@@ -354,6 +363,9 @@ void register_the_time_calls() {
             }
             answer.reading.text = std::string("{\"beat\":") + a_quoted(walked) +
                                   ",\"playing\":" + (stepped.playing() ? "true" : "false") +
+                                  ",\"world_advanced\":" + (advanced.advanced ? "true" : "false") +
+                                  ",\"world_carried\":" + (advanced.carried ? "true" : "false") +
+                                  ",\"world_steps\":" + an_integer(world_steps) +
                                   ",\"assembled\":" + (nothing_to_assemble ? "false" : "true") +
                                   ",\"frame\":" + an_integer(viewport->last_frame()) + ",\"pixels\":" +
                                   a_quoted(std::to_string(site.width) + "x" + std::to_string(site.height)) +

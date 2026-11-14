@@ -217,6 +217,10 @@ struct DerivedStore {
         std::unique_ptr<PhysicsStepper> stepper;
         values::WorldKey built_on;
         bool walked_from_the_start_frame = false;
+        //   Which rule the pre-roll and the snapshot ring on the stepper were last set for: the export rule seeds the
+        //   world, the real-time one carries what it has, and a world still seeded for the other rule is not the world a
+        //   read asks for.
+        bool seeded_from_the_start_frame = false;
         //   The frame the write-back settled and the rows it wrote there. A pose this store computes again for that
         //   frame is folded onto those rows, so a reader of the pose reads the settled one and never the animation one.
         //   They go with the world: a world built again or thrown away has settled nothing.
