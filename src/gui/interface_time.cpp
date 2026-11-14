@@ -28,15 +28,18 @@ using operators::Answer;
 using operators::AnswerWith;
 using operators::Params;
 
-std::string the_time_display_text(const TimeView &view) {
+std::string the_time_view_text(const TimeView &view) {
     const TimeView::Display display = view.display();
+    std::string drawn;
+    for (const TimelineRow &one : view.rows())
+        drawn += (drawn.empty() ? "" : ",") + a_quoted(one.identity);
     return std::string("{\"zoom\":") + an_integer(display.px_per_frame) +
            ",\"scroll\":" + an_integer(display.scroll_frame) + ",\"scroll_row\":" + an_integer(display.scroll_row) +
            ",\"filter\":" + a_quoted(row_filter_name(display.filter)) +
            ",\"rows\":" + an_integer(static_cast<long long>(view.rows().size())) +
            ",\"start\":" + an_integer(view.start_frame()) + ",\"end\":" + an_integer(view.end_frame()) +
            ",\"frame\":" + an_integer(view.frame()) + ",\"playing\":" + (view.playing() ? "true" : "false") +
-           ",\"line_x\":" + an_integer(view.line_x()) + "}";
+           ",\"line_x\":" + an_integer(view.line_x()) + ",\"drawn\":[" + drawn + "]}";
 }
 
 }
@@ -55,10 +58,7 @@ void register_the_time_calls() {
                                 answer.reading.text = answer.refusal;
                                 return answer;
                             }
-                            std::string rows;
-                            for (const TimelineRow &one : view->rows())
-                                rows += (rows.empty() ? "" : ",") + a_quoted(one.identity);
-                            answer.reading.text = the_time_display_text(*view) + ",\"drawn\":[" + rows + "]";
+                            answer.reading.text = the_time_view_text(*view);
                             return answer;
                         }));
 
@@ -117,7 +117,7 @@ void register_the_time_calls() {
                 filter = static_cast<int>(parsed);
             }
             view->set_display(zoom, scroll, scroll_row, filter);
-            answer.reading.text = the_time_display_text(*view);
+            answer.reading.text = the_time_view_text(*view);
             return answer;
         }));
 
