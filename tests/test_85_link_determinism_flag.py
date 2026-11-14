@@ -33,7 +33,6 @@ EXE_NAME = re.compile(r"[A-Za-z0-9_.+-]+\.exe", re.IGNORECASE)
 EXTRA_LINKED_EXES = {
     "mmdm_io_selftest.exe": "the selftest exe of src/io: it does not go into the package, but it is linked by the same link edge as the shipped products",
     "motion_sampler_key_order_test.exe": "the key-order selftest exe: a selftest inside src/eval, it does not go into the package",
-    "shadow_tree_runs.exe": "the shadow tree's instrument: it runs the new three layers' probes, it does not go into the package",
 }
 
 

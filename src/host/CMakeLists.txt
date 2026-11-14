@@ -43,18 +43,3 @@ target_link_libraries(mmdm_python_host PUBLIC
 
 #   宿主那一层借 Python 只有一处：一段脚本是这一跑自己的事，而"这一段跑在哪一份会话上"由这一层的宿主说。
 target_link_libraries(mmdm_host PUBLIC mmdm_python_host)
-
-#   影子树跑一次的器械：一支 exe 链新层这三个目标。它写在这一层的 CMakeLists 里，因为顶层最后才加进来这一层
-#   ——写在下面那两层时 mmdm_host 还不是一个 target。它不是一条层边：没有任何层链这支 exe。
-file(GLOB MMDM_PROBE_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tests/probes/*.cpp")
-
-add_executable(shadow_tree_runs
-  "${CMAKE_SOURCE_DIR}/tests/the_shadow_tree_runs.cpp"
-  ${MMDM_PROBE_SOURCES}
-)
-mmdm_apply_common_settings(shadow_tree_runs)
-target_link_libraries(shadow_tree_runs PRIVATE
-  mmdm_host
-  mmdm_operators
-  mmdm_session
-)
