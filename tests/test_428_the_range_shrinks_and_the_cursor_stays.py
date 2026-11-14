@@ -61,7 +61,7 @@ BATCH_IDENTITY = re.compile(r"^frame:(?P<frame>-?\d+)/start:(?P<start>-?\d+)/pre
                             r"/edit:(?P<edit>[0-9a-f]{64})/instances:(?P<instances>\d+)"
                             r"/vertices:(?P<vertices>\d+)/indices:(?P<indices>\d+)$")
 LIVE_RANGE = re.compile(r"\[start, end\] = \[(?P<low>-?\d+), (?P<high>-?\d+)\]")
-#   画布是调用者的事：render_frame 画在调用者点名的那个像素对上（96x54 由判据自己挑，同一趟里几张图都用它）。
+#   画布是调用者的事：render_frame 画在调用者点名的那个像素对上（1280x800 正是票 02 之前无窗口那一跑站着的那一对）。
 
 CALLS = """
 import hashlib
@@ -93,7 +93,7 @@ def pose(tag):
 
 def picture(tag):
     path = __OUT__ % (tag + ".png")
-    answer = call("render_frame", output=path, device="cpu", width=96, height=54)
+    answer = call("render_frame", output=path, device="cpu", width=1280, height=800)
     return {"ok": answer["ok"], "text": answer.get("text", ""),
             "sha": sha(path) if answer["ok"] and os.path.isfile(path) else ""}
 

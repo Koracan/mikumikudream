@@ -48,8 +48,8 @@ CAMERA = os.path.join(FIXTURES, "camera-only.vmd")
 TMP = tmp_root.tmp_dir("t427-a-saved-project-identity")
 FRAME = 12
 HEX64 = 64
-#   画布是调用者的事：render_frame 画在调用者点名的那个像素对上（96x54 是判据自己挑的一个小尺寸，
-#   两张图都用它，于是"同一帧画的字节"这一比仍然成立）。
+#   画布是调用者的事：render_frame 画在调用者点名的那个像素对上（1280x800 正是票 02 之前无窗口那一跑
+#   站着的那一对，于是两张图的尺寸与那一趟逐字节一致）。
 CONTENT_CELLS = ("rows", "bones", "picture")
 SHAPES = (
     {"label": "absolute spellings", "slug": "absolute-spellings", "model": MODEL, "motion": MOTION,
@@ -92,7 +92,7 @@ def look(tag):
            "bones": __OUT__ % ("bones-" + tag),
            "picture": __OUT__ % ("picture-" + tag)}
     call("dump_bones", output=doc["bones"])
-    call("render_frame", output=doc["picture"], device="cpu", width=96, height=54)
+    call("render_frame", output=doc["picture"], device="cpu", width=1280, height=800)
     return doc
 
 
