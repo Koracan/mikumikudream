@@ -4,22 +4,30 @@
 
 #include <functional>
 #include <string>
+#include <utility>
+#include <vector>
 
 class QLabel;
 class QLineEdit;
 class QCheckBox;
+class QVBoxLayout;
 
 namespace mmdm {
 namespace gui {
 
-//   The properties panel's body: the pose of the selection as seven cells, the selected morph's weight, and the scene
-//   camera's framing. A cell hands its number to the window, and the window turns it into one call; the panel changes
-//   no value itself.
+//   The properties panel's body: the summary of the session it stands on, the pose of the selection as seven cells, the
+//   selected morph's weight, and the scene camera's framing. A cell hands its number to the window, and the window
+//   turns it into one call; the panel changes no value itself. It reads two answers (the session's state and the
+//   properties of the selection) and keeps no conclusion of its own beside them.
 class PropertiesPanel {
   public:
     static const char *body_object_name() { return "mmdm_properties_body"; }
     static const char *state_label_name() { return "mmdm_properties_state"; }
     static const char *pose_label_name() { return "mmdm_prop_pose_line"; }
+    static const char *bone_page_name() { return "mmdm_prop_bone_page"; }
+    static const char *transform_page_name() { return "mmdm_prop_transform_page"; }
+    static const char *morph_page_name() { return "mmdm_prop_morph_page"; }
+    static const char *camera_page_name() { return "mmdm_prop_camera_page"; }
 
     static int minimum_width() { return 320; }
 
@@ -29,16 +37,49 @@ class PropertiesPanel {
     static bool is_a_camera_component(const std::string &component);
     static std::string the_morph_component();
 
+    //   Which of the four pages the panel shows right now: a page whose subject the selection does not stand on is not
+    //   on the panel at all, title and cells together.
+    struct PageVisibility {
+        bool bone = false;
+        bool transform = false;
+        bool morph = false;
+        bool camera = false;
+    };
+
+    //   One row of the panel as it stands: which cell it is, the number it shows a person (degrees and a positive
+    //   distance, not the data layer's radians and negative), and whether the cell can be typed into.
+    struct Cell {
+        std::string component;
+        double value = 0.0;
+        bool enabled = false;
+    };
+
+    //   What the panel holds right now, read off its own widgets: the answer a script asks for. The pages are the
+    //   containers' own visibility, which is not the same question as whether a cell holds a number.
+    struct LiveFields {
+        std::string pose_line;
+        PageVisibility visible;
+        std::vector<Cell> values;
+        std::string morph;
+        double morph_weight = 0.0;
+        bool morph_enabled = false;
+        std::string camera_line;
+        bool camera_perspective = false;
+        std::vector<Cell> camera_values;
+    };
+
     explicit PropertiesPanel(QWidget *body);
 
     void set_preview_callback(std::function<bool(const std::string &, double, std::string *)> callback);
     void set_commit_callback(std::function<bool(const std::string &, double, std::string *)> callback);
     void set_cancel_callback(std::function<void()> callback);
 
-    //   The panel reads the properties answer's own text: the pose, the morph and the framing are cells of that answer,
-    //   and a field shows what the answer says rather than a second copy of it.
-    void refresh(const std::string &the_reading);
+    //   The panel reads the two answers' own texts: the summary is the state's cells and the numbers are the properties
+    //   of the selection, so the panel shows what those answers say instead of a second copy of them.
+    void refresh(const std::string &the_state_reading, const std::string &the_properties_reading);
     void retranslate();
+
+    LiveFields live_fields() const;
 
     std::string selected_morph() const;
     std::string field_text(const std::string &component) const;
@@ -50,14 +91,29 @@ class PropertiesPanel {
     QWidget *body() const { return body_; }
 
   private:
+    void refresh_the_summary(const std::string &the_state_reading);
+    void refresh_the_pages(const std::string &the_properties_reading);
+    void build_the_bone_page(QVBoxLayout *column);
+    void build_the_transform_page(QVBoxLayout *column);
+    void build_the_morph_page(QVBoxLayout *column);
+    void build_the_camera_page(QVBoxLayout *column);
+    void enable_the_pose_cells(bool can_translate, bool can_rotate);
+
     QWidget *body_ = nullptr;
     QLabel *state_label_ = nullptr;
+    QWidget *bone_page_ = nullptr;
+    QWidget *transform_page_ = nullptr;
+    QWidget *morph_page_ = nullptr;
+    QWidget *camera_page_ = nullptr;
     QLabel *pose_label_ = nullptr;
     QLabel *morph_label_ = nullptr;
     QLabel *camera_label_ = nullptr;
     QLineEdit *morph_field_ = nullptr;
     QCheckBox *perspective_ = nullptr;
     std::vector<QLineEdit *> fields_;
+    //   Each row's own label beside the catalog key it reads: a retranslation is the key read again, never a second
+    //   copy of the text.
+    std::vector<std::pair<std::string, QLabel *>> labels_;
     std::function<bool(const std::string &, double, std::string *)> preview_;
     std::function<bool(const std::string &, double, std::string *)> commit_;
     std::function<void()> cancel_;

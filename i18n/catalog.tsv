@@ -247,24 +247,12 @@ prop.selected_bone	en	Selected bone #%1 '%2'
 prop.selected_bone	zh	选中骨 #%1 '%2'
 prop.state.bones	en	bones: %1
 prop.state.bones	zh	骨：%1
-prop.state.frame	en	frame %1 / last frame %2 (load record %3)
-prop.state.frame	zh	第 %1 帧 / 末帧 %2（装载记录 %3）
+prop.state.frame	en	frame %1 / last frame %2
+prop.state.frame	zh	第 %1 帧 / 末帧 %2
 prop.state.model	en	model: %1
 prop.state.model	zh	模型：%1
 prop.state.undo	en	undo %1/%2; %3
 prop.state.undo	zh	撤销 %1/%2；%3
-properties.camera_selected	en	Scene camera framing
-properties.camera_selected	zh	场景相机的取景
-properties.morph_weight	en	Morph %1
-properties.morph_weight	zh	形态 %1
-properties.no_camera	en	Scene camera not selected
-properties.no_camera	zh	没有选中场景相机
-properties.no_morph	en	No morph selected
-properties.no_morph	zh	没有选中形态
-properties.no_pose	en	No pose: %1
-properties.no_pose	zh	没有姿势：%1
-properties.pose_of	en	Pose of %1
-properties.pose_of	zh	%1 的姿势
 readme.agent.heading	en	Using the package from an agent (the client folder and the skill)
 readme.agent.heading	zh	让 agent 用上这个包（客户端目录与 skill）
 readme.agent.path	en	  put the mcp/ folder on PATH: it holds the wrapper program (mmdm-mcp.py) and the two shims (mmdm-mcp, mmdm-mcp.ps1) that let an agent drive this session.
