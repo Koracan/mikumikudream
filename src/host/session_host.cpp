@@ -3,6 +3,8 @@
 #include "operators/door.h"
 #include "operators/history_family.h"
 #include "operators/operator.h"
+#include "operators/state.h"
+#include "session/view_write.h"
 
 #include <utility>
 
@@ -43,7 +45,21 @@ void CheckpointOnClose::note_the_scope_closed(const operators::OperatorScopeRepo
     push(the_scope.last_write);
 }
 
-SessionHost::SessionHost(session::Session the_session) : the_session_(std::move(the_session)), the_checkpoint_(*this) {}
+namespace {
+
+session::Session a_session_born_here(bool a_real_window) {
+    EditData edit;
+    session::View birth = session::the_birth_view(edit.start_frame(), a_real_window);
+    //   A session is born saved: the save point is the identity of the edit data it was born with, so a window nobody
+    //   has touched yet is not dirty and its title wears no star.
+    operators::the_state().save_point.identity = edit.identity();
+    return session::Session(std::move(edit), std::move(birth), session::EditStack());
+}
+
+}
+
+SessionHost::SessionHost(bool a_real_window)
+    : the_session_(a_session_born_here(a_real_window)), the_checkpoint_(*this) {}
 
 operators::CallStatus SessionHost::call(const std::string &name, const operators::Params &params,
                                         operators::OperatorResult &answer) {

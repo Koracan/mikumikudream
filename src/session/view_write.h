@@ -11,6 +11,11 @@ namespace session {
 //   The view's write doors: pure functions from the old view and one edit to the new view. A view write has no
 //   delta: nothing here enters an undo history and nothing here enters a project file.
 
+//   The view a session is born with: a front end with a real window stands on the real-time preview and on the frame
+//   the document starts at; a front end with no window is the export rule. The two defaults are here and nowhere else,
+//   so the window and the command line are born the same way.
+View the_birth_view(FrameIndex start_frame, bool a_real_window);
+
 View write_the_cursor(const View &old, FrameIndex frame);
 View write_the_selection(const View &old, const Selection &selection);
 //   An empty candidate is how a candidate is dropped: the value carries its own frame and model, so a cursor or a

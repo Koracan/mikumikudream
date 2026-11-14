@@ -65,6 +65,10 @@ constexpr int kTheBeatMillis = 33;
 
 const char *const kDeleteModelName = "delete_model";
 
+//   Whether this run has a window on a display: the offscreen platform builds the same tree and shows it to nobody, so
+//   a session born for it is born the way a run with no window is.
+bool the_run_has_a_real_window() { return QApplication::platformName() != QString::fromUtf8("offscreen"); }
+
 QMenu *add_a_menu(QMenuBar *bar, const char *object_name, const QString &title) {
     QMenu *menu = bar->addMenu(title);
     menu->setObjectName(QString::fromUtf8(object_name));
@@ -100,8 +104,7 @@ ViewportSite MainWindow::the_viewport_site() const {
     return site;
 }
 
-MainWindow::MainWindow(QWidget *parent)
-    : QMainWindow(parent), host_(session::Session(EditData(), session::View(), session::EditStack())) {
+MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), host_(the_run_has_a_real_window()) {
     note_the_window(*this);
     setObjectName(QString::fromUtf8(kTheWindowName));
     resize(kTheDefaultWindowSize);
@@ -119,16 +122,8 @@ MainWindow::MainWindow(QWidget *parent)
     });
 
     offscreen_ = make_the_offscreen_frame();
-    //   设备与画布都在这一扇窗口手里：渲染器表是函数表、渲染帧那条调用问不到控件，所以这一跑把它们挂在这两格上。
+    //   设备在这一扇窗口手里：渲染器表是函数表，渲染帧那条调用问不到控件，所以这一跑把它挂在这一格上。
     set_the_offscreen_frame_provider([this] { return offscreen_.get(); });
-    operators::set_the_canvas_in_hand([this] {
-        ViewportSite site;
-        if (viewport_ != nullptr) {
-            site.width = viewport_->width();
-            site.height = viewport_->height();
-        }
-        return site;
-    });
     build_the_menus();
     build_the_central_area();
     build_the_docks();
@@ -138,10 +133,8 @@ MainWindow::MainWindow(QWidget *parent)
     the_beat_ = new QTimer(this);
     the_beat_->setObjectName(QString::fromUtf8("mmdm_beat"));
     the_beat_->setInterval(kTheBeatMillis);
-    QObject::connect(the_beat_, &QTimer::timeout, this, [this] {
-        if (host_.the_session().view().playing())
-            beat_once();
-    });
+    //   钟每拍都走：播放与否只决定这一拍要不要把游标走一格，画面是不是同一张由床那一侧的闸自己比。
+    QObject::connect(the_beat_, &QTimer::timeout, this, [this] { beat_once(); });
     the_beat_->start();
 
     retranslate();
@@ -153,9 +146,8 @@ MainWindow::~MainWindow() {
         the_beat_->stop();
     operators::OperatorDoor::instance().stop_listening(*this);
     forget_the_window(*this);
-    //   这一扇走了，它挂上去的那两格一起摘下来：设备交给下面那一句点名还回去，画布也没有第二扇窗口可以说。
+    //   这一扇走了，它挂上去的那一格一起摘下来：设备交给下面那一句点名还回去。
     set_the_offscreen_frame_provider(nullptr);
-    operators::set_the_canvas_in_hand(nullptr);
     //   这一扇窗口走了，离屏那一台设备就点名还回去（QApplication 还活着，宿主比窗口活得久）：那一行说的是这一跑
     //   真建过什么（devices/targets/pipelines），不是一个从不存在的设备编出来的读数。
     if (offscreen_ != nullptr) {
@@ -1001,19 +993,41 @@ void MainWindow::catch_up() {
     catching_up_ = false;
 }
 
+//   Which call one pointer event is: the left and the right button are the gizmo's (a pick and the handle it drags),
+//   the middle button and the wheel are the view's own navigation. A move with no button held -- the pointer merely
+//   crossing the viewport -- is neither: it picks nothing and drags nothing.
+const char *the_call_of_this_pointer(const PointerEvent &event) {
+    if (event.phase == "wheel")
+        return "view_mouse";
+    if (event.button == "middle")
+        return "view_mouse";
+    if (event.button == "left" || event.button == "right")
+        return "gizmo_mouse";
+    return nullptr;
+}
+
 void MainWindow::the_pointer_arrived(const PointerEvent &event) {
+    const char *const name = the_call_of_this_pointer(event);
+    if (name == nullptr)
+        return;
     operators::Params params;
     params["phase"] = event.phase;
-    if (!event.button.empty())
-        params["button"] = event.button;
     params["x"] = std::to_string(event.x);
     params["y"] = std::to_string(event.y);
-    if (event.steps != 0)
-        params["steps"] = std::to_string(event.steps);
-    if (event.shift)
-        params["shift"] = "on";
+    const bool the_gizmo = std::string(name) == "gizmo_mouse";
+    if (the_gizmo) {
+        if (event.ctrl)
+            params["ctrl"] = "on";
+    } else {
+        if (!event.button.empty())
+            params["button"] = event.button;
+        if (event.steps != 0)
+            params["steps"] = std::to_string(event.steps);
+        if (event.shift)
+            params["shift"] = "on";
+    }
     operators::OperatorResult answer;
-    call("view_mouse", params, answer);
+    call(name, params, answer);
 }
 
 void MainWindow::beat_once() {
@@ -1050,6 +1064,10 @@ void MainWindow::place_the_default_divider() {
 void MainWindow::showEvent(QShowEvent *event) {
     QMainWindow::showEvent(event);
     place_the_default_divider();
+    //   The window's first picture: this widget tree has its pixel pair now, so the frame the session was born on is
+    //   assembled and handed over before anybody presses anything.
+    catch_up();
+    beat_once();
 }
 
 void MainWindow::resizeEvent(QResizeEvent *event) {

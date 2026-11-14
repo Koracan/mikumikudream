@@ -46,7 +46,9 @@ class CheckpointOnClose final : public operators::OperatorCallListener {
 //   answers for it. Its one listener is the checkpoint: a step is a scope, and the scope closes here.
 class SessionHost {
   public:
-    explicit SessionHost(session::Session the_session);
+    //   A session born here, standing on the birth view of this front end: a host with a real window behind it is born
+    //   on the real-time preview and on the frame the document starts at, one with no window on the export rule.
+    explicit SessionHost(bool a_real_window);
 
     SessionHost(const SessionHost &) = delete;
     SessionHost &operator=(const SessionHost &) = delete;

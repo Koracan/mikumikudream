@@ -1,7 +1,5 @@
 #include "gui/interface_support.h"
 
-#include "operators/picture.h"
-
 #include "gui/window.h"
 
 #include "io/json_writer.h"
@@ -97,7 +95,19 @@ std::string reading_value_cell(const std::string &text, const char *name) {
     return text.substr(from);
 }
 
-ViewportSite the_site_in_hand(const session::View &view) { return operators::the_canvas_in_hand(view); }
+ViewportSite the_canvas_of_the_window(std::string *refusal) {
+    MainWindow *window = the_window_of_this_run();
+    const Viewport *viewport = window != nullptr ? window->viewport() : nullptr;
+    if (viewport == nullptr) {
+        *refusal = "this run has no viewport widget, so a pointer stands on no pixels";
+        return ViewportSite();
+    }
+    const ViewportSite site = window->the_viewport_site();
+    if (!site.known())
+        *refusal = "this window's viewport carries no pixel pair yet (" + std::to_string(site.width) + "x" +
+                   std::to_string(site.height) + ")";
+    return site;
+}
 
 std::string a_widget_cell(const QWidget &widget) {
     return std::string("{\"name\":") + json::quote(widget.objectName().toStdString()) +

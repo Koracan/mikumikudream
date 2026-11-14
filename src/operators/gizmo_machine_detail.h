@@ -35,8 +35,10 @@ const ModelAsset *the_standing_asset(const EditData &edit, const session::View &
 //   back out of the bone's own world and local matrices instead of a second instance matrix built here.
 Quat the_parent_world_rotation(const EditData &edit, const session::View &view, FrameIndex frame, BoneIndex bone);
 
-bool the_pixel_ray(const EditData &edit, const session::View &view, FrameIndex frame, float px, float py,
-                   session::Ray *out, std::string *error);
+//   The ray one pointer pixel casts: the pixels are the call's own (the widget that asked, or the pair a script
+//   named), because a session may be asked by two differently sized canvases in the same breath.
+bool the_pixel_ray(const EditData &edit, const session::View &view, const ViewportSite &site, FrameIndex frame,
+                   float px, float py, session::Ray *out, std::string *error);
 
 Vec3 the_world_translation(const Mat4 &matrix);
 std::string the_transform_text(const Mat4 &matrix);
@@ -63,7 +65,8 @@ session::GizmoGesture the_gesture_after_the_drag_let_go(const session::GizmoGest
 //   The key a gesture step is answered by: the stable inputs of the held drag, the frame and the pointer. It is not the
 //   view's identity: the step writes the view, so the identity a replay asks with has already moved; and it is not the
 //   gesture's output cells, which are what this key computes.
-Identity the_drag_key_of(const session::GizmoGesture &gesture, const session::View &view, float px, float py);
+Identity the_drag_key_of(const session::GizmoGesture &gesture, const session::View &view, const ViewportSite &site,
+                         float px, float py);
 
 }
 }

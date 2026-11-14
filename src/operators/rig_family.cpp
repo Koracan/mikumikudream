@@ -17,6 +17,7 @@
 #include "report/digest.h"
 #include "session/model_assets.h"
 #include "operators/model_usage_cells.h"
+#include "operators/picture.h"
 #include "operators/scene_camera.h"
 #include "session/selection.h"
 
@@ -435,16 +436,22 @@ Answer the_properties_of_the_selection(const Params &, const EditData &edit, con
     return answer;
 }
 
-//   The pixel pair this reading lays its handles out on is the pair the view carries, for the same reason every other
-//   screen reading takes it from there: a reading writes nothing, so the pair has no second home in this call.
-Answer the_handles_over_the_selection(const Params &, const EditData &edit, const session::View &view,
+//   The pixel pair this reading lays its handles out on is the pair the call itself names: the canvas belongs to the
+//   front end that asked, and this layer reaches no widget.
+Answer the_handles_over_the_selection(const Params &params, const EditData &edit, const session::View &view,
                                       const session::EditStack &) {
-    bind_the_assets(edit);
-    const ViewportSite site = view.gesture().site;
-    const FrameIndex frame = the_frame_this_session_stands_on(edit, view);
-    const HandlesReading reading = the_handles_of(edit, view, frame, site);
     Answer answer;
     answer.reading.shape = AnswerShape::Handles;
+    std::string no_canvas;
+    const ViewportSite site = the_canvas_a_call_names(params, "handles", &no_canvas);
+    if (!no_canvas.empty()) {
+        answer.reading.text = the_handles_text(HandlesReading{});
+        answer.refuse(no_canvas);
+        return answer;
+    }
+    bind_the_assets(edit);
+    const FrameIndex frame = the_frame_this_session_stands_on(edit, view);
+    const HandlesReading reading = the_handles_of(edit, view, frame, site);
     answer.reading.text = the_handles_text(reading);
     answer.log.assign(
         1, log_line(LogLevel::Ok, std::string("handles: ") + std::to_string(reading.reading.families_drawn) +
@@ -644,7 +651,10 @@ void register_the_rig_family() {
         "the handles drawn over the selection at this frame, read now: which families are drawn, the screen-space"
         " geometry of each family (its pivot, every candidate's two points and radius, and whether it is degenerate),"
         " the camera gizmo drawn over the scene camera, and the camera this viewport lays the frame out by. It reads"
-        " the pixel pair of the viewport the view carries, and writes nothing";
+        " the pixel pair the call itself names (the window reads it off its own viewport widget, a script declares its"
+        " own), and writes nothing";
+    handles.params = {OperatorParam{"width", false, the_width_parameter_summary(), "", ParamType::Integer, false},
+                      OperatorParam{"height", false, the_height_parameter_summary(), "", ParamType::Integer, false}};
     add_operator(handles);
 
     Operator controller_value =

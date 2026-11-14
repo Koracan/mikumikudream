@@ -2,8 +2,8 @@
 
 #include "session/edit_data.h"
 #include "core/viewport_site.h"
+#include "operators/operator.h"
 
-#include <functional>
 #include <string>
 
 namespace mmdm {
@@ -12,12 +12,14 @@ class View;
 }
 namespace operators {
 
-//   The canvas this run's calls stand on: the pixel pair the view carries, and when it carries none the one this front
-//   end draws at (0x0 = neither has one). The widget that draws a batch is the only thing that knows how big it is, so
-//   the front end installs that one answer here; a front end with no window installs nothing and answers 0x0.
-using CanvasInHand = std::function<ViewportSite()>;
-void set_the_canvas_in_hand(CanvasInHand canvas);
-ViewportSite the_canvas_in_hand(const session::View &view);
+//   The pixel pair a call stands on, read off the two cells the call itself names: the canvas belongs to whoever asked
+//   (the window's own widget, a script's own declaration) and this layer reaches no widget, so a call that names none is
+//   refused here by name instead of being handed one nobody asked for.
+ViewportSite the_canvas_a_call_names(const Params &params, const std::string &op, std::string *refusal);
+//   The sentences the three calls that stand on a canvas carry in their parameter tables, so the two cells are
+//   described in one place instead of three paraphrases of one fact.
+const char *the_width_parameter_summary();
+const char *the_height_parameter_summary();
 
 //   Where one bone of the model this session stands on lands in a viewport of this size, on the frame the session
 //   stands on: the same camera, pose and projection the picture is drawn and the pick is judged by, so a script that

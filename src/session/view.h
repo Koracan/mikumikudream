@@ -88,7 +88,8 @@ class View {
     //   not change what this frame evaluates to.
     const Identity &frame_key() const { return frame_key_; }
     //   The projection the picture declares: the frame it draws and every cell drawing it reads out of the view,
-    //   the gesture among them -- a drag draws the handles it is moving.
+    //   the gesture among them -- a drag draws the handles it is moving -- and the preview, which says how the world
+    //   walks to that frame.
     const Identity &picture_key() const { return picture_key_; }
 
   private:

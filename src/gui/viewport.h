@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/display_options.h"
+#include "core/viewport_site.h"
 #include "cpu_render/renderer.h"
 #include "gpu_render/render_core.h"
 #include "operators/reading_text.h"
@@ -27,6 +28,7 @@ struct PointerEvent {
     double y = 0.0;
     int steps = 0;
     bool shift = false;
+    bool ctrl = false;
 };
 
 //   The viewport: it holds the one batch the store assembled together with the display declaration and the handles the
@@ -44,8 +46,14 @@ class Viewport : public QWidget {
     //   One beat's answer: the batch, the display switches and the handle wires. The widget draws them at its own
     //   pixel pair at once, so the picture a reading asks for is the one this beat produced and not whatever a repaint
     //   happens to leave behind.
+    //   The key says which picture this batch is, and the pair which canvas it was assembled for: together they are
+    //   what the next beat compares against to decide whether it has anything to do.
     void take_the_batch(session::ViewportScene scene, const cpu_render::DisplayOptions &display,
-                        const std::vector<operators::HandleWire> &handles);
+                        const std::vector<operators::HandleWire> &handles, const std::string &key,
+                        const ViewportSite &site);
+    //   Whether the picture this widget holds is the one a beat is about to ask for: a beat of the same picture on the
+    //   same pixels assembles nothing and hands nothing over.
+    bool holds_the_batch(const std::string &key, const ViewportSite &site) const;
 
     const std::string &last_picture() const { return identity_; }
     int last_frame() const { return frame_; }
@@ -57,9 +65,6 @@ class Viewport : public QWidget {
     const cpu_render::RenderImage &picture() const { return picture_; }
     const cpu_render::RenderFacts &facts() const { return picture_.facts; }
     const PointerEvent &last_pointer() const { return last_pointer_; }
-    //   The pointer one event before the last one: a drag step is the difference between the two, and the widget is
-    //   the one place that has both.
-    const PointerEvent &previous_pointer() const { return previous_pointer_; }
 
   protected:
     void paintEvent(QPaintEvent *event) override;
@@ -81,6 +86,8 @@ class Viewport : public QWidget {
     cpu_render::RenderImage picture_;
     std::vector<std::vector<const char *>> texture_tables_;
     std::string identity_;
+    std::string batch_key_;
+    ViewportSite batch_site_;
     int frame_ = -1;
     int instances_ = 0;
     long long handovers_ = 0;
@@ -88,7 +95,6 @@ class Viewport : public QWidget {
     long long draws_ = 0;
     std::function<void(const PointerEvent &)> pointer_callback_;
     PointerEvent last_pointer_;
-    PointerEvent previous_pointer_;
 };
 
 }

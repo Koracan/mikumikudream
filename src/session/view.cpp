@@ -72,8 +72,9 @@ void write_the_candidate(CanonicalBytes &out, const GestureOverride &candidate) 
 //   the middle of a gesture (the handles it moves), so "the picture did not change" must be read off the whole cell
 //   and not off a list somebody keeps up to date by hand.
 void write_the_gesture(CanonicalBytes &out, const GizmoGesture &gesture) {
-    out.i64(gesture.site.width);
-    out.i64(gesture.site.height);
+    out.flag(gesture.pointer_held);
+    out.f32(gesture.pointer_x);
+    out.f32(gesture.pointer_y);
     out.i64(gesture.frame);
     out.i64(gesture.evaluated_frame);
     out.flag(gesture.upload_evidence);
@@ -210,6 +211,8 @@ Identity View::compute_picture_key() const {
     write_the_selection(payload, selection_);
     write_the_candidate(payload, candidate_);
     write_the_gesture(payload, gesture_);
+    //   The preview cell says how the world walks to this frame, so two previews are two pictures.
+    payload.text(preview_);
     payload.flag(attached_);
     write_the_editor_camera(payload, editor_camera_);
     write_the_display(payload, display_, overlay_);
