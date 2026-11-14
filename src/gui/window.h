@@ -137,7 +137,9 @@ class MainWindow : public QMainWindow, public host::HostView, private operators:
     bool set_the_focus_to(const std::string &name, std::string *problem);
     std::string the_focus_name() const;
     void show_the_help(const std::string &payload);
-    void keyPressEvent(QKeyEvent *event) override;
+    //   The keymap is read before the focused widget sees the press: the structure tree and the time view eat printable
+    //   keys (a keyboard search, a frame number), so a key that has a row would otherwise never reach this window.
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
     //   The menu rows this window built, in the order the menus hold them, with the panel toggle among them.
     const std::vector<std::string> &the_rows() const { return rows_; }

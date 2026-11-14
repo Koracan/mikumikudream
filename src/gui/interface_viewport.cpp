@@ -440,7 +440,11 @@ void register_the_viewport_calls() {
                     return hit.ok && hit.hit;
                 }();
                 begin.grab_armed = a_handle_is_under_it;
-                begin.drag_armed = !a_handle_is_under_it;
+                //   A press drags only what a drag already runs on: the modal drag of g or r, or a handle under the
+                //   pointer. Anything else is a pick, so a plain press selects and a press on nothing clears the
+                //   selection instead of being refused as a drag that found no bone under it. The armed cell is not
+                //   read back: every press writes its own arming into it, so hearing it would arm all the next ones.
+                begin.drag_armed = view.gesture().dragging;
                 step = machine.the_gesture_begins(begin, edit, view, history);
             } else if (phase == "move") {
                 step = machine.the_gesture_moves(at, edit, view, history);

@@ -156,6 +156,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), host_(the_run_has
     the_beat_->setSingleShot(true);
     QObject::connect(the_beat_, &QTimer::timeout, this, [this] { the_beat_arrived(); });
     start_the_beat();
+    //   Every key of this window passes this filter before the focused widget: what the keymap names is answered here,
+    //   whatever widget holds the focus.
+    QCoreApplication::instance()->installEventFilter(this);
 
     retranslate();
     catch_up();
@@ -942,23 +945,30 @@ void MainWindow::show_the_help(const std::string &payload) {
         dock_help_->show();
 }
 
-//   The one key entry of this window: the keymap says what this combination does, and the row it names says which of
-//   the three landings the press takes. A text input keeps its keys to itself, so typing a letter into a field never
-//   starts a drag or moves the cursor.
-void MainWindow::keyPressEvent(QKeyEvent *event) {
-    if (event == nullptr || the_focus_is_a_text_input()) {
-        QMainWindow::keyPressEvent(event);
-        return;
-    }
+//   The one key entry of this window, placed before the focused widget rather than after it: the keymap is the whole
+//   table of what a key means here, and a widget that keeps a printable key for its own keyboard search would answer a
+//   press the user aimed at a command. Three cells stay outside: a text input keeps every key it needs, the delete row
+//   is the time view's own press counter, and a press of a popup's own is not this window's business.
+bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
+    if (event == nullptr || event->type() != QEvent::KeyPress)
+        return QMainWindow::eventFilter(watched, event);
+    const QWidget *receiver = qobject_cast<QWidget *>(watched);
+    if (receiver == nullptr || (receiver != this && !isAncestorOf(receiver)))
+        return QMainWindow::eventFilter(watched, event);
+    //   A menu and a dialog are windows of their own: their arrows, their Enter and their Escape answer their own rows,
+    //   and a question this window puts to the person is not one of the keymap's commands.
+    if (QApplication::activePopupWidget() != nullptr || QApplication::activeModalWidget() != nullptr || modal_is_up() ||
+        the_focus_is_a_text_input())
+        return QMainWindow::eventFilter(watched, event);
+    const QKeyEvent *key = static_cast<QKeyEvent *>(event);
     const KeyRow *row =
-        find_a_key_row(event->key(), (event->modifiers() & Qt::ControlModifier) != 0,
-                       (event->modifiers() & Qt::ShiftModifier) != 0, (event->modifiers() & Qt::AltModifier) != 0);
-    if (row == nullptr) {
-        QMainWindow::keyPressEvent(event);
-        return;
-    }
+        find_a_key_row(key->key(), (key->modifiers() & Qt::ControlModifier) != 0,
+                       (key->modifiers() & Qt::ShiftModifier) != 0, (key->modifiers() & Qt::AltModifier) != 0);
+    if (row == nullptr || (row->landing == KeyLanding::Call && row->target == std::string("delete_key")))
+        return QMainWindow::eventFilter(watched, event);
     event->accept();
     run_a_key_row(*row);
+    return true;
 }
 
 std::string MainWindow::run_a_key_row(const KeyRow &row) {

@@ -213,6 +213,8 @@ class StructureView : public QObject {
     int rows_ = 0;
     long long rebuilds_ = 0;
     bool updating_ = false;
+    //   上一次按下是这个视图接住的：它那一条松开也归这里，控件不拿它去挪当前行。
+    bool the_press_is_ours_ = false;
     long long indicator_presses_ = 0;
     long long indicator_toggles_ = 0;
     long long delete_keys_ignored_ = 0;
