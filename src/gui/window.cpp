@@ -987,19 +987,41 @@ void MainWindow::catch_up() {
     catching_up_ = false;
 }
 
+//   Which call one pointer event is: the left and the right button are the gizmo's (a pick and the handle it drags),
+//   the middle button and the wheel are the view's own navigation. A move with no button held -- the pointer merely
+//   crossing the viewport -- is neither: it picks nothing and drags nothing.
+const char *the_call_of_this_pointer(const PointerEvent &event) {
+    if (event.phase == "wheel")
+        return "view_mouse";
+    if (event.button == "middle")
+        return "view_mouse";
+    if (event.button == "left" || event.button == "right")
+        return "gizmo_mouse";
+    return nullptr;
+}
+
 void MainWindow::the_pointer_arrived(const PointerEvent &event) {
+    const char *const name = the_call_of_this_pointer(event);
+    if (name == nullptr)
+        return;
     operators::Params params;
     params["phase"] = event.phase;
-    if (!event.button.empty())
-        params["button"] = event.button;
     params["x"] = std::to_string(event.x);
     params["y"] = std::to_string(event.y);
-    if (event.steps != 0)
-        params["steps"] = std::to_string(event.steps);
-    if (event.shift)
-        params["shift"] = "on";
+    const bool the_gizmo = std::string(name) == "gizmo_mouse";
+    if (the_gizmo) {
+        if (event.ctrl)
+            params["ctrl"] = "on";
+    } else {
+        if (!event.button.empty())
+            params["button"] = event.button;
+        if (event.steps != 0)
+            params["steps"] = std::to_string(event.steps);
+        if (event.shift)
+            params["shift"] = "on";
+    }
     operators::OperatorResult answer;
-    call("view_mouse", params, answer);
+    call(name, params, answer);
 }
 
 void MainWindow::beat_once() {

@@ -28,6 +28,7 @@ struct PointerEvent {
     double y = 0.0;
     int steps = 0;
     bool shift = false;
+    bool ctrl = false;
 };
 
 //   The viewport: it holds the one batch the store assembled together with the display declaration and the handles the

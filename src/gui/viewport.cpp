@@ -205,6 +205,7 @@ void Viewport::mousePressEvent(QMouseEvent *event) {
     one.x = event->position().x();
     one.y = event->position().y();
     one.shift = (event->modifiers() & Qt::ShiftModifier) != 0;
+    one.ctrl = (event->modifiers() & Qt::ControlModifier) != 0;
     hand_over(one);
     event->accept();
 }
@@ -220,6 +221,7 @@ void Viewport::mouseMoveEvent(QMouseEvent *event) {
     one.x = event->position().x();
     one.y = event->position().y();
     one.shift = (event->modifiers() & Qt::ShiftModifier) != 0;
+    one.ctrl = (event->modifiers() & Qt::ControlModifier) != 0;
     hand_over(one);
     event->accept();
 }
@@ -235,6 +237,7 @@ void Viewport::mouseReleaseEvent(QMouseEvent *event) {
     one.x = event->position().x();
     one.y = event->position().y();
     one.shift = (event->modifiers() & Qt::ShiftModifier) != 0;
+    one.ctrl = (event->modifiers() & Qt::ControlModifier) != 0;
     hand_over(one);
     event->accept();
 }
@@ -250,6 +253,7 @@ void Viewport::wheelEvent(QWheelEvent *event) {
     one.y = event->position().y();
     one.steps = event->angleDelta().y() / 120;
     one.shift = (event->modifiers() & Qt::ShiftModifier) != 0;
+    one.ctrl = (event->modifiers() & Qt::ControlModifier) != 0;
     hand_over(one);
     event->accept();
 }
