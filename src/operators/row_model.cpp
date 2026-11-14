@@ -90,7 +90,6 @@ values::Row the_camera_row(const EditData &edit) {
     values::Row camera;
     camera.identity = values::RowIdentity{values::RowKind::Camera, 0, std::string(), 0};
     camera.name = "camera";
-    camera.kind_text = "camera";
     camera.level = 0;
     std::vector<FrameIndex> frames;
     const std::vector<CameraKeyframe> camera_keys = edit.camera_keys().to_a_sequence();
@@ -131,7 +130,6 @@ std::vector<values::Row> a_model_tree(const EditData &edit, int which, const Mod
             group.identity =
                 values::RowIdentity{values::RowKind::Group, static_cast<int>(frame_index), std::string(), which};
             group.name = frame.name;
-            group.kind_text = "display frame";
             group.level = 1;
             group.parent = model_text;
             group.special = frame.special;
@@ -155,7 +153,6 @@ std::vector<values::Row> a_model_tree(const EditData &edit, int which, const Mod
                 values::Row child;
                 child.identity = values::RowIdentity{values::RowKind::Bone, item.bone, std::string(), which};
                 child.name = bone.name;
-                child.kind_text = "bone";
                 child.level = 2;
                 child.key_frames = frames_named(bone_keys, bone.name);
                 children.push_back(std::move(child));
@@ -172,7 +169,6 @@ std::vector<values::Row> a_model_tree(const EditData &edit, int which, const Mod
             child.identity = values::RowIdentity{
                 values::RowKind::Bone, bone.index >= 0 ? bone.index : static_cast<int>(slot), std::string(), which};
             child.name = bone.name;
-            child.kind_text = "bone";
             child.level = 2;
             child.key_frames = frames_named(bone_keys, bone.name);
             ungrouped.push_back(std::move(child));
@@ -182,7 +178,6 @@ std::vector<values::Row> a_model_tree(const EditData &edit, int which, const Mod
             values::Row group;
             group.identity = values::RowIdentity{values::RowKind::Group, 0, std::string(kUngroupedTag), which};
             group.name = "ungrouped";
-            group.kind_text = "ungrouped bones";
             group.level = 1;
             group.parent = model_text;
             append_group(tree, counts, std::move(group), std::move(ungrouped));
@@ -207,7 +202,6 @@ std::vector<values::Row> a_model_tree(const EditData &edit, int which, const Mod
                 child.identity =
                     values::RowIdentity{values::RowKind::Morph, static_cast<int>(index), std::string(), which};
                 child.name = morph.name;
-                child.kind_text = "morph";
                 child.level = 2;
                 child.picture = morph_type_changes_the_picture(morph.type) ? values::MorphPicture::Changes
                                                                            : values::MorphPicture::DoesNotChange;
@@ -218,7 +212,6 @@ std::vector<values::Row> a_model_tree(const EditData &edit, int which, const Mod
             values::Row group;
             group.identity = values::RowIdentity{values::RowKind::Group, 0, morph_group_tag(category), which};
             group.name = morph_category_name(category);
-            group.kind_text = "morph category";
             group.level = 1;
             group.parent = model_text;
             append_group(tree, counts, std::move(group), std::move(children));
@@ -240,7 +233,6 @@ std::vector<values::Row> a_model_tree(const EditData &edit, int which, const Mod
                 child.identity =
                     values::RowIdentity{values::RowKind::Controller, static_cast<int>(slot), std::string(), which};
                 child.name = track.name;
-                child.kind_text = "controller";
                 child.level = 2;
                 child.key_frames = frames_named(controller_keys, track.name);
                 children.push_back(std::move(child));
@@ -251,7 +243,6 @@ std::vector<values::Row> a_model_tree(const EditData &edit, int which, const Mod
                 group.identity =
                     values::RowIdentity{values::RowKind::Group, 0, std::string(kControllerGroupTag), which};
                 group.name = "controllers";
-                group.kind_text = "controllers";
                 group.level = 1;
                 group.parent = model_text;
                 append_group(tree, counts, std::move(group), std::move(children));
@@ -266,7 +257,6 @@ std::vector<values::Row> a_model_tree(const EditData &edit, int which, const Mod
             row.identity = values::RowIdentity{
                 values::RowKind::Ik, bone.index >= 0 ? bone.index : static_cast<int>(slot), std::string(), which};
             row.name = bone.name;
-            row.kind_text = "ik";
             row.level = 1;
             row.parent = model_text;
             row.key_frames = frames_named(ik_keys, bone.name);
@@ -283,7 +273,6 @@ std::vector<values::Row> a_model_tree(const EditData &edit, int which, const Mod
     values::Row model_row;
     model_row.identity = model_identity;
     model_row.name = model_label_text(held->model_identity(), asset != nullptr ? asset->name : std::string());
-    model_row.kind_text = "model";
     model_row.level = 0;
     model_row.key_frames = union_frames(tree);
     tree.insert(tree.begin(), std::move(model_row));

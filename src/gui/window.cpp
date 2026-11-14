@@ -593,28 +593,13 @@ std::string MainWindow::the_status_text() const {
 }
 
 std::vector<std::string> MainWindow::the_marked_rows() const {
-    std::vector<std::string> marked;
     const session::Session &the = host_.the_session();
-    const session::View &view = the.view();
-    const int model = view.selection().model_identity;
-    for (const int bone : view.selection().bones)
-        marked.push_back(row_identity_text(values::RowKind::Bone, bone, std::string(), model));
-    for (const std::string &morph : view.selection().morphs) {
-        (void)morph;
-    }
-    if (view.selection().on_the_scene_camera)
-        marked.push_back(row_identity_text(values::RowKind::Camera, 0));
-    return marked;
+    return values::selection_rows_of(the.edit(), the.view().selection(), operators::the_rows_of(the.edit())).members;
 }
 
 std::string MainWindow::the_main_mark() const {
-    const session::View &view = host_.the_session().view();
-    const int model = view.selection().model_identity;
-    if (!view.selection().bones.empty())
-        return row_identity_text(values::RowKind::Bone, view.selection().main_bone(), std::string(), model);
-    if (view.selection().on_the_scene_camera)
-        return row_identity_text(values::RowKind::Camera, 0);
-    return row_identity_text(values::RowKind::Model, 0, std::string(), model);
+    const session::Session &the = host_.the_session();
+    return values::selection_rows_of(the.edit(), the.view().selection(), operators::the_rows_of(the.edit())).main;
 }
 
 std::vector<TimelineRow> MainWindow::the_timeline_rows(const values::RowModel &rows) const {

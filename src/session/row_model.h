@@ -2,6 +2,7 @@
 
 #include "session/edit_data.h"
 #include "session/edit_delta.h"
+#include "session/view.h"
 #include "core/model_asset.h"
 #include "session/asset_cache.h"
 
@@ -50,13 +51,30 @@ enum class MorphPicture { NotAMorph, Changes, DoesNotChange };
 struct Row {
     RowIdentity identity;
     std::string name;
-    std::string kind_text;
     int level = 0;
     std::string parent;
     bool special = false;
     MorphPicture picture = MorphPicture::NotAMorph;
     std::vector<FrameIndex> key_frames;
 };
+
+//  哪一类行：身份说不出的那一格都收在这里（组行按它带的那一个标签分成四类，特殊枠单独一类），
+//  读者照它查自己的那本目录，不再各自拼一份英文。
+enum class RowClass {
+    Model,
+    DisplayFrame,
+    SpecialFrame,
+    Ungrouped,
+    MorphCategory,
+    Controllers,
+    Bone,
+    Morph,
+    Camera,
+    Ik,
+    Controller
+};
+
+RowClass row_class_of(const Row &row);
 
 struct RowModel {
     bool has_model = false;
@@ -94,17 +112,17 @@ const Row *find_row(const RowModel &model, const std::string &identity_text);
 //  这一行在这一帧有没有一条键：行模型自己记的那一串帧号里认，不去读动作。
 bool row_holds_a_key(const Row &row, int frame);
 
-struct AppState;
-
 //  一份选择站在哪几行：整组选中的行身份，以及当家的那一行。
 struct SelectionRows {
     std::vector<std::string> members;
     std::string main;
 };
 
-//  选择里的四档各换成它自己那一行：骨与形态带模型维度，控制器的身份是它名字那一行（行身份由这里拼），
-//  相机是 camera:0（一份场景一台，不带模型维度）。画成选中的那一组与控件当前那一行都只读这一处答案。
-SelectionRows selection_rows_of(const AppState &state, const RowModel &model);
+//  选择里的四档各换成它自己那一行：骨、控制器与形态带模型维度（选择说的是模型的身份，行身份写的是它在池里的
+//  位置），相机是 camera:0（一份场景一台，不带模型维度）。当家的那一行按"场景相机 > 控制器 > 骨 > 最后一个形态 >
+//  模型行"取；它可能不在上面那一组里（什么都没选时它说的是当前模型那一行），读者按"只有成员才上底色"画。
+//  两块面板的标记与控件当前行都只读这一处答案。
+SelectionRows selection_rows_of(const EditData &edit, const session::Selection &selection, const RowModel &model);
 
 }
 }

@@ -401,6 +401,10 @@ structure.kind.bone	en	Bone
 structure.kind.bone	zh	骨
 structure.kind.camera	en	Camera
 structure.kind.camera	zh	相机
+structure.kind.controller	en	Controller
+structure.kind.controller	zh	控制器
+structure.kind.controllers	en	Controllers
+structure.kind.controllers	zh	控制器组
 structure.kind.display_frame	en	Display frame
 structure.kind.display_frame	zh	表示枠
 structure.kind.ik	en	Bone (IK)

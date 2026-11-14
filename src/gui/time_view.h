@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/key_types.h"
+#include "gui/selection_paint.h"
 
 #include <QtWidgets/QWidget>
 
@@ -58,6 +59,8 @@ class TimeGrid : public QWidget {
     const std::string &identity_of_row(int row) const;
     bool cell_of(int row, int frame) const;
     bool row_is_marked(const std::string &identity) const;
+    //   Which tier of the selection this row stands in: the same question the structure view asks of its own rows.
+    SelectionPaint mark_of(const std::string &identity) const;
     int line_x() const { return line_x_; }
 
     void set_cell_clicked(std::function<void(const std::string &, int)> callback);
