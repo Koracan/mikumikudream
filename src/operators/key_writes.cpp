@@ -1,6 +1,6 @@
 #include "operators/edit_writes_internal.h"
 
-#include "core/edit_data_write.h"
+#include "session/edit_data_write.h"
 #include "core/log_line.h"
 #include "eval/ik_cli_text.h"
 #include "eval/motion_edit.h"

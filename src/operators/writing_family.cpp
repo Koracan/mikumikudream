@@ -1,7 +1,7 @@
 #include "operators/writing_family.h"
 
 #include "core/app_paths.h"
-#include "core/edit_data.h"
+#include "session/edit_data.h"
 #include "core/export_report.h"
 #include "core/file_ops.h"
 #include "core/log_line.h"

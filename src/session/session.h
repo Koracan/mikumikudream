@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/edit_data.h"
+#include "session/edit_data.h"
 #include "session/undo.h"
 #include "session/view.h"
 

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/edit_data.h"
+#include "session/edit_data.h"
 #include "session/row_model.h"
 
 namespace mmdm {

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/display_options.h"
-#include "core/edit_data.h"
+#include "session/edit_data.h"
 #include "core/edit_values.h"
 #include "core/key_types.h"
 #include "core/persistent_vector.h"

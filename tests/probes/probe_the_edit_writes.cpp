@@ -1,6 +1,6 @@
 #include "probe_the_edit_writes.h"
 
-#include "core/edit_data.h"
+#include "session/edit_data.h"
 #include "core/log_line.h"
 #include "operators/answer.h"
 #include "operators/operator.h"

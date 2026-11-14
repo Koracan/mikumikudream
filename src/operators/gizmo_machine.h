@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/edit_data.h"
+#include "session/edit_data.h"
 #include "core/merkle.h"
 #include "core/viewport_site.h"
 #include "operators/answer.h"

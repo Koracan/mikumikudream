@@ -1,6 +1,6 @@
 #include "operators/history_family.h"
 
-#include "core/edit_data.h"
+#include "session/edit_data.h"
 #include "core/log_line.h"
 #include "io/json_writer.h"
 #include "operators/answer.h"

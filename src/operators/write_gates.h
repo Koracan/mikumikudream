@@ -1,7 +1,7 @@
 #pragma once
 
-#include "core/edit_data.h"
-#include "core/edit_data_write.h"
+#include "session/edit_data.h"
+#include "session/edit_data_write.h"
 #include "operators/answer.h"
 
 #include <cstddef>

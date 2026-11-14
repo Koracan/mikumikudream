@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/camera.h"
-#include "core/edit_data.h"
+#include "session/edit_data.h"
 #include "core/instance_transform.h"
 #include "core/math.h"
 #include "core/model_asset.h"

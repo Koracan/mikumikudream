@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/edit_data.h"
+#include "session/edit_data.h"
 #include "core/evaluation_model_sources.h"
 #include "core/physics_model_sources.h"
 #include "session/asset_cache.h"

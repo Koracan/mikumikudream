@@ -1,6 +1,6 @@
 #include "operators/scene_family.h"
 
-#include "core/edit_data_write.h"
+#include "session/edit_data_write.h"
 #include "core/log_line.h"
 #include "core/model_asset.h"
 #include "operators/answer.h"

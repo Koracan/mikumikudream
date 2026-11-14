@@ -1,7 +1,7 @@
 #include "operators/export_family.h"
 
 #include "bake/engine.h"
-#include "core/edit_data.h"
+#include "session/edit_data.h"
 #include "core/export_report.h"
 #include "core/file_ops.h"
 #include "core/log_line.h"
