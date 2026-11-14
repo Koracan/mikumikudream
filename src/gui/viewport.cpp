@@ -46,6 +46,17 @@ RenderCoreWire the_wire_of(const Vec3 &from, const Vec3 &to, const float *colour
     return wire;
 }
 
+//   手柄线是算子按控件的逻辑像素摆的，而绘制处把屏幕线当设备像素折进 NDC：只把 x/y 换成设备像素，
+//   z 绘制处不读，也就不动。
+RenderCoreWire the_handle_wire_of(const operators::HandleWire &handle, float ratio) {
+    RenderCoreWire wire = the_wire_of(handle.from, handle.to, handle.colour);
+    wire.from.x = handle.from.x * ratio;
+    wire.from.y = handle.from.y * ratio;
+    wire.to.x = handle.to.x * ratio;
+    wire.to.y = handle.to.y * ratio;
+    return wire;
+}
+
 }
 
 Viewport::Viewport(QWidget *parent) : QWidget(parent) {
@@ -154,7 +165,7 @@ RenderCoreFrame Viewport::the_frame_of_the_batch() {
     for (const cpu_render::LineSegment &segment : cpu_render::overlay_segments(display_))
         frame.in_the_world.push_back(the_wire_of(segment.from, segment.to, segment.colour));
     for (const operators::HandleWire &handle : handles_)
-        frame.on_the_screen.push_back(the_wire_of(handle.from, handle.to, handle.colour));
+        frame.on_the_screen.push_back(the_handle_wire_of(handle, static_cast<float>(ratio)));
     frame.bone_overlay = scene_.bone_overlay;
     //   渲染目标是设备像素（控件那一对乘以这一屏的像素比），而叠加层那几格的尺寸写在逻辑像素里：比例就是那个像素比。
     frame.bone_overlay_scale = static_cast<float>(ratio);
