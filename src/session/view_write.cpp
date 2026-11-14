@@ -5,6 +5,11 @@
 namespace mmdm {
 namespace session {
 
+View the_birth_view(FrameIndex start_frame, bool a_real_window) {
+    return View(start_frame, Selection(), GestureOverride(),
+                std::string(a_real_window ? kPreviewRealTime : kPreviewExport), false, EditorCamera());
+}
+
 View write_the_cursor(const View &old, FrameIndex frame) {
     if (old.cursor() == frame)
         return old;

@@ -1,7 +1,5 @@
 #include "cli/session_gesture.h"
 
-#include "cli/birth_view.h"
-#include "session/edit_data.h"
 #include "core/env.h"
 #include "core/log_line.h"
 #include "host/control_port.h"
@@ -342,7 +340,7 @@ int run_the_host(int wanted_port) {
                              .c_str());
     }
 
-    host::SessionHost the_host{session::Session{EditData(), the_birth_view(), session::EditStack()}};
+    host::SessionHost the_host{false};
     ThePortsErrands errands{the_host};
     ControlPort the_port;
     the_port.use_the_errands(errands);

@@ -65,6 +65,10 @@ constexpr int kTheBeatMillis = 33;
 
 const char *const kDeleteModelName = "delete_model";
 
+//   Whether this run has a window on a display: the offscreen platform builds the same tree and shows it to nobody, so
+//   a session born for it is born the way a run with no window is.
+bool the_run_has_a_real_window() { return QApplication::platformName() != QString::fromUtf8("offscreen"); }
+
 QMenu *add_a_menu(QMenuBar *bar, const char *object_name, const QString &title) {
     QMenu *menu = bar->addMenu(title);
     menu->setObjectName(QString::fromUtf8(object_name));
@@ -100,8 +104,7 @@ ViewportSite MainWindow::the_viewport_site() const {
     return site;
 }
 
-MainWindow::MainWindow(QWidget *parent)
-    : QMainWindow(parent), host_(session::Session(EditData(), session::View(), session::EditStack())) {
+MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), host_(the_run_has_a_real_window()) {
     note_the_window(*this);
     setObjectName(QString::fromUtf8(kTheWindowName));
     resize(kTheDefaultWindowSize);
@@ -1044,6 +1047,10 @@ void MainWindow::place_the_default_divider() {
 void MainWindow::showEvent(QShowEvent *event) {
     QMainWindow::showEvent(event);
     place_the_default_divider();
+    //   The window's first picture: this widget tree has its pixel pair now, so the frame the session was born on is
+    //   assembled and handed over before anybody presses anything.
+    catch_up();
+    beat_once();
 }
 
 void MainWindow::resizeEvent(QResizeEvent *event) {

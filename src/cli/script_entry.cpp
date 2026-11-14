@@ -1,15 +1,11 @@
 #include "cli/script_entry.h"
 
-#include "cli/birth_view.h"
-#include "session/edit_data.h"
 #include "core/log_line.h"
 #include "host/python_script.h"
 #include "host/session_host.h"
 #include "operators/answer.h"
 #include "operators/door.h"
 #include "session/session.h"
-#include "session/undo.h"
-#include "session/view.h"
 
 #include <iostream>
 #include <string>
@@ -39,7 +35,7 @@ int run_a_script(const std::vector<std::string> &args) {
         args.begin() + static_cast<std::vector<std::string>::difference_type>(from), args.end());
 
     //   The session a script of its own stands on: one born empty, and no second one behind it.
-    host::SessionHost the_host{session::Session{EditData(), the_birth_view(), session::EditStack()}};
+    host::SessionHost the_host{false};
     //   One script is one outermost scope: the calls it makes are its steps, and the checkpoint is pushed once when it
     //   closes. The scope is what names the session those calls land on, so the module never holds one.
     const operators::OperatorDoor::ScriptScope the_scope = the_host.open_a_script_scope();

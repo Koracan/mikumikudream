@@ -3,6 +3,7 @@
 #include "operators/door.h"
 #include "operators/history_family.h"
 #include "operators/operator.h"
+#include "session/view_write.h"
 
 #include <utility>
 
@@ -43,7 +44,18 @@ void CheckpointOnClose::note_the_scope_closed(const operators::OperatorScopeRepo
     push(the_scope.last_write);
 }
 
-SessionHost::SessionHost(session::Session the_session) : the_session_(std::move(the_session)), the_checkpoint_(*this) {}
+namespace {
+
+session::Session a_session_born_here(bool a_real_window) {
+    EditData edit;
+    session::View birth = session::the_birth_view(edit.start_frame(), a_real_window);
+    return session::Session(std::move(edit), std::move(birth), session::EditStack());
+}
+
+}
+
+SessionHost::SessionHost(bool a_real_window)
+    : the_session_(a_session_born_here(a_real_window)), the_checkpoint_(*this) {}
 
 operators::CallStatus SessionHost::call(const std::string &name, const operators::Params &params,
                                         operators::OperatorResult &answer) {
