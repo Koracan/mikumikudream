@@ -43,7 +43,11 @@ void probe_the_scene(Probe &probe) {
         const long long cache_calls_before = store.assets.parses() + store.assets.hits();
 
         //   The counter-proof, forged from outside: a path that names no file is refused by name, and the empty
-        //   project that was open is the value it was.
+        //   project that was open is the value it was. The directory that path names is made here and not later, so
+        //   the sentence the operating system puts in that refusal names a missing file and not a missing directory,
+        //   whether or not an earlier run of this instrument left the directory behind.
+        std::error_code missing_directory_error;
+        std::filesystem::create_directories(std::filesystem::path("build/tmp/07b1"), missing_directory_error);
         Params a_missing_file;
         a_missing_file["path"] = "build/tmp/07b1/no-such-model.pmx";
         const OperatorResult refused_add = probe.ask_with(host, "add_model", a_missing_file);

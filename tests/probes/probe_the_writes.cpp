@@ -81,5 +81,12 @@ void probe_the_writes(Probe &probe) {
         probe.check(store.held_bytes() <= store.budget_bytes, "the outermost close settled the store to its budget");
     }
 
+    //   The cap this probe measured is put back before it leaves: the cap is one cell of the store every probe after
+    //   this one reads through, and a cap of whatever this run happened to hold would drop their cells at their own
+    //   scope closes.
+    mmdm::operators::the_derived_store().budget_bytes = mmdm::operators::kDefaultDerivedBudgetBytes;
+    probe.check(mmdm::operators::the_derived_store().budget_bytes == mmdm::operators::kDefaultDerivedBudgetBytes,
+                "the cap this probe measured is put back to the default one");
+
     probe.say_done("writes");
 }
