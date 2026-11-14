@@ -16,7 +16,7 @@ namespace {
 
 //   This document's shape, named by the string a reader keys on: the sections below, and the number says so. Both
 //   front ends answer this one number: their documents hold the same sections, and only the table inside differs.
-const char kApiJsonSchema[] = "mmdm.api/2";
+const char kApiJsonSchema[] = "mmdm.api/3";
 
 std::string quoted(const std::string &value) { return json::quote(value); }
 
@@ -82,6 +82,46 @@ void append_the_params(std::string &out, const operators::Operator &op) {
     out += "      ]";
 }
 
+//   One field of a data cell, at any depth, as the one line a reader parses: the key it is written under, the kind
+//   of value it carries, whether an answer may leave it out, its one sentence, and the fields inside it.
+std::string a_field(const operators::DataField &field) {
+    std::string out = "{\"name\": " + quoted(field.name);
+    out += ", \"type\": " + quoted(operators::data_type_name(field.type));
+    out += ", \"optional\": " + boolean(field.optional);
+    out += ", \"help\": " + quoted(field.help);
+    out += ", \"fields\": ";
+    if (field.fields.empty()) {
+        out += "[]";
+    } else {
+        out += "[";
+        for (std::size_t i = 0; i < field.fields.size(); ++i) {
+            if (i != 0)
+                out += ", ";
+            out += a_field(field.fields[i]);
+        }
+        out += "]";
+    }
+    return out + "}";
+}
+
+std::string the_data_cell(const operators::AnswerData &data) {
+    std::string out = "{\"purpose\": " + quoted(data.purpose);
+    out += ", \"shapeless\": " + quoted(data.shapeless);
+    out += ", \"one_key_two_kinds\": " + quoted(data.one_key_two_kinds);
+    out += ", \"fields\": ";
+    if (data.fields.empty()) {
+        out += "[]}";
+        return out;
+    }
+    out += "[\n";
+    for (std::size_t i = 0; i < data.fields.size(); ++i) {
+        out += "        " + a_field(data.fields[i]);
+        out += (i + 1 == data.fields.size()) ? "\n" : ",\n";
+    }
+    out += "      ]}";
+    return out;
+}
+
 void append_the_operators(std::string &out) {
     const operators::Registry &registry = operators::Registry::instance();
     const std::vector<std::string> names = registry.names();
@@ -96,6 +136,7 @@ void append_the_operators(std::string &out) {
         out += "      \"visible\": " + boolean(op->declaration.visibility == operators::OperatorVisibility::Visible) +
                ",\n";
         out += "      \"writes\": " + writes_json(op->declaration.writes) + ",\n";
+        out += "      \"data\": " + the_data_cell(op->answer_data) + ",\n";
         out += "      \"params\": ";
         append_the_params(out, *op);
         out += "\n    }";

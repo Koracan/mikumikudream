@@ -517,6 +517,15 @@ void register_the_export_family() {
                        " byte count and sha256 once one landed, the temporary directory, and the problem when it did"
                        " not. It writes nothing, and the window's progress row is written from this one answer. With"
                        " no export started in this run it is refused by name";
+    progress.answer_data = AnswerData{
+        "where the export this run is running - or the one it ran last - stands, read now",
+        {{"running", DataType::Boolean},      {"started", DataType::Boolean},    {"finished", DataType::Boolean},
+         {"ok", DataType::Boolean},           {"cancelled", DataType::Boolean},  {"frames", DataType::Integer},
+         {"frame_first", DataType::Integer},  {"frame_last", DataType::Integer}, {"frame_total", DataType::Integer},
+         {"per_frame", DataType::Boolean},    {"monotone", DataType::Boolean},   {"stages", DataType::Integer},
+         {"stage", DataType::Text},           {"stage_step", DataType::Integer}, {"stage_steps", DataType::Integer},
+         {"cancel_frame", DataType::Integer}, {"product", DataType::Text},       {"bytes", DataType::Integer},
+         {"sha256", DataType::Text},          {"scratch", DataType::Text},       {"problem", DataType::Text}}};
     add_operator(progress);
 
     Operator cancel = an_export_operator("cancel_export", OperatorVisibility::Internal, cancel_export);
@@ -525,6 +534,15 @@ void register_the_export_family() {
                      " as it winds down, while the reading export_progress names where the cancel landed; this run is"
                      " free for another export right away. With no export running there is nothing to cancel, and the"
                      " call is refused by name";
+    cancel.answer_data = AnswerData{
+        "where the export this run is running - or the one it ran last - stands, read now",
+        {{"running", DataType::Boolean},      {"started", DataType::Boolean},    {"finished", DataType::Boolean},
+         {"ok", DataType::Boolean},           {"cancelled", DataType::Boolean},  {"frames", DataType::Integer},
+         {"frame_first", DataType::Integer},  {"frame_last", DataType::Integer}, {"frame_total", DataType::Integer},
+         {"per_frame", DataType::Boolean},    {"monotone", DataType::Boolean},   {"stages", DataType::Integer},
+         {"stage", DataType::Text},           {"stage_step", DataType::Integer}, {"stage_steps", DataType::Integer},
+         {"cancel_frame", DataType::Integer}, {"product", DataType::Text},       {"bytes", DataType::Integer},
+         {"sha256", DataType::Text},          {"scratch", DataType::Text},       {"problem", DataType::Text}}};
     add_operator(cancel);
 
     Operator export_now = an_export_operator("export_baked_vmd", OperatorVisibility::Visible, export_baked_vmd);
@@ -537,6 +555,15 @@ void register_the_export_family() {
                                        " left out means the model the selection stands on",
                                        "", ParamType::Text, false},
                          OperatorParam{"path", true, "where to write the baked VMD", "", ParamType::Text, false}};
+    export_now.answer_data = AnswerData{
+        "where the export this run is running - or the one it ran last - stands, read now",
+        {{"running", DataType::Boolean},      {"started", DataType::Boolean},    {"finished", DataType::Boolean},
+         {"ok", DataType::Boolean},           {"cancelled", DataType::Boolean},  {"frames", DataType::Integer},
+         {"frame_first", DataType::Integer},  {"frame_last", DataType::Integer}, {"frame_total", DataType::Integer},
+         {"per_frame", DataType::Boolean},    {"monotone", DataType::Boolean},   {"stages", DataType::Integer},
+         {"stage", DataType::Text},           {"stage_step", DataType::Integer}, {"stage_steps", DataType::Integer},
+         {"cancel_frame", DataType::Integer}, {"product", DataType::Text},       {"bytes", DataType::Integer},
+         {"sha256", DataType::Text},          {"scratch", DataType::Text},       {"problem", DataType::Text}}};
     add_operator(export_now);
 }
 

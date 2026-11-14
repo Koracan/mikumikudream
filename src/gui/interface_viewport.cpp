@@ -30,7 +30,9 @@ namespace {
 
 using operators::add_operator;
 using operators::Answer;
+using operators::AnswerData;
 using operators::AnswerWith;
+using operators::DataType;
 using operators::Params;
 
 double a_number_of(const std::string &text, double fallback) {
@@ -202,11 +204,13 @@ void register_the_viewport_calls() {
 
     //   The window grab does not carry a widget that draws through its own render target, so a run that wants to look at
     //   the picture asks the widget for its own framebuffer.
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "viewport_picture_shot", "write the picture the viewport drew into a PNG and answer its size",
         {
             {"path", true, "where the PNG is written", "", operators::ParamType::Text},
         },
+        AnswerData{"the PNG of this viewport's own framebuffer, and how big it is",
+                   {{"path", DataType::Text}, {"width", DataType::Integer}, {"height", DataType::Integer}}},
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             answer.reading.shape = operators::AnswerShape::Text;
@@ -232,8 +236,26 @@ void register_the_viewport_calls() {
             return answer;
         }));
 
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "viewport_ledger", "the devices and the batches this run handed to the picture", {},
+        AnswerData{"the devices and the batches this run handed to the picture, and what the beat cost",
+                   {{"handovers", DataType::Integer},
+                    {"pointer_events", DataType::Integer},
+                    {"beats", DataType::Integer},
+                    {"beats_due", DataType::Integer},
+                    {"beat_lag_ms", DataType::Integer},
+                    {"beats_dropped", DataType::Integer},
+                    {"picture", DataType::Text},
+                    {"frame", DataType::Integer},
+                    {"instances", DataType::Integer},
+                    {"picture_pixels", DataType::Text},
+                    {"draws", DataType::Integer},
+                    {"drawn", DataType::Boolean},
+                    {"draw_failure", DataType::Text},
+                    {"device_pixel_ratio", DataType::Number},
+                    {"last_phase", DataType::Text},
+                    {"mouse_tracking", DataType::Boolean},
+                    {"cursor", DataType::Integer}}},
         [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("viewport_ledger", answer);
@@ -267,10 +289,17 @@ void register_the_viewport_calls() {
             return answer;
         }));
 
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "camera_gizmo",
         "the camera handles this viewport draws: where they stand, what they look like and which one the pointer is over",
-        {}, [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
+        {},
+        AnswerData{"the camera gizmo's own cells, copied out of the handles reading that drew it",
+                   {{"camera_gizmo_selected", DataType::Boolean},
+                    {"camera_gizmo_drawn", DataType::Boolean},
+                    {"camera_gizmo_frame", DataType::Integer},
+                    {"camera_gizmo_ok", DataType::Boolean},
+                    {"camera_gizmo_problem", DataType::Text}}},
+        [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer = a_reading(std::string());
             MainWindow *window = the_window_or_nothing("camera_gizmo", answer);
             if (window == nullptr)
@@ -298,12 +327,21 @@ void register_the_viewport_calls() {
             return answer;
         }));
 
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "pixel_of", "the pixel one bone stands on in this viewport at the frame the session stands on",
         {
             {"bone", true, "which bone, by the index the session's own bone list gives it", "",
              operators::ParamType::Integer},
         },
+        AnswerData{"the pixel one bone stands on in this viewport, and the world position it was drawn at",
+                   {{"model", DataType::Text},
+                    {"bone", DataType::Integer},
+                    {"bone_name", DataType::Text},
+                    {"frame", DataType::Integer},
+                    {"size", DataType::Text},
+                    {"pixel_x", DataType::Number},
+                    {"pixel_y", DataType::Number},
+                    {"world", DataType::List, false, {}, "three numbers: the world position of the bone"}}},
         [](const Params &params, const EditData &edit, const session::View &view, const session::EditStack &) {
             Answer answer = a_reading(std::string());
             MainWindow *window = the_window_or_nothing("pixel_of", answer);
@@ -347,7 +385,7 @@ void register_the_viewport_calls() {
             return answer;
         }));
 
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "view_mouse", "one phase of a pointer event on the viewport: the camera the event leaves behind",
         {
             {"phase", true, "which phase of the pointer this is (the values cell lists the four)",
@@ -363,6 +401,26 @@ void register_the_viewport_calls() {
              " orbits)",
              "", operators::ParamType::Switch},
         },
+        AnswerData{"one phase of a pointer event: the camera the event leaves behind, or the phase it answered with",
+                   {{"gesture", DataType::Text, true},
+                    {"camera", DataType::Text, true},
+                    {"ok", DataType::Boolean, true},
+                    {"active", DataType::Boolean, true},
+                    {"look_at", DataType::List, true, {}, "three numbers: the scene camera's own look at"},
+                    {"angle", DataType::List, true, {}, "three numbers: the scene camera's own angle"},
+                    {"distance", DataType::Number, true},
+                    {"yaw", DataType::Text, true},
+                    {"pitch", DataType::Text, true},
+                    {"candidate", DataType::Boolean, true},
+                    {"landed_by", DataType::Text, true},
+                    {"phase", DataType::Text, true},
+                    {"button", DataType::Text, true},
+                    {"moved", DataType::Boolean, true},
+                    {"note", DataType::Text, true},
+                    {"anchor", DataType::List, true, {}, "two numbers: the pixel the drag stands on"}},
+                   "",
+                   "the editor camera writes the three numbers it turned as text and the scene camera writes the same"
+                   " key as a number, so one key of this answer really is two kinds"},
         [](const Params &params, const EditData &edit, const session::View &view, const session::EditStack &) {
             AnswerWith<session::View> answer;
             answer.view() = view;
@@ -441,7 +499,7 @@ void register_the_viewport_calls() {
                                            height);
         }));
 
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "gizmo_mouse", "one phase of a pointer event on the gizmo: a press, a move or a release",
         {
             {"phase", true, "which phase of the pointer this is (the values cell lists the three)",
@@ -458,6 +516,14 @@ void register_the_viewport_calls() {
              " a drag runs",
              "left,right", operators::ParamType::Text},
         },
+        AnswerData{"one phase of a pointer event on the gizmo, and the step the state machine took",
+                   {{"phase", DataType::Text},
+                    {"ok", DataType::Boolean},
+                    {"problem", DataType::Text},
+                    {"moved_bones", DataType::Integer},
+                    {"axis", DataType::Text},
+                    {"store_hit", DataType::Boolean},
+                    {"wrote_the_document", DataType::Boolean}}},
         [](const Params &params, const EditData &edit, const session::View &view, const session::EditStack &history) {
             AnswerWith<EditData, session::View> answer;
             answer.edit() = edit;
@@ -530,7 +596,7 @@ void register_the_viewport_calls() {
     //   The one door a script has to a pointer: it builds a real mouse event at a pixel and sends it to the viewport
     //   widget, so an unattended run presses, drags and lets go exactly where a hand would (the widget's own handlers
     //   turn it into the same calls the window makes).
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "viewport_pointer", "send one real mouse event at one pixel of the viewport widget",
         {
             {"phase", true, "which phase of the pointer this is", "press,move,release", operators::ParamType::Text},
@@ -543,6 +609,12 @@ void register_the_viewport_calls() {
             {"shift", false, "on = the shift key is held with this event", "", operators::ParamType::Switch},
             {"alt", false, "on = the alt key is held with this event", "", operators::ParamType::Switch},
         },
+        AnswerData{"the pointer event the viewport widget received, as that widget recorded it",
+                   {{"phase", DataType::Text},
+                    {"button", DataType::Text},
+                    {"pointer_x", DataType::Number},
+                    {"pointer_y", DataType::Number},
+                    {"pointer_events", DataType::Integer}}},
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             answer.reading.shape = operators::AnswerShape::Text;
@@ -606,7 +678,7 @@ void register_the_viewport_calls() {
             return answer;
         }));
 
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "viewport_key",
         "type one key into the viewport and answer the view it left: g and r open a drag, x, y and z lock the axis"
         " of the drag that runs, escape lets it go, space plays, and return belongs to the key pose",
@@ -614,6 +686,15 @@ void register_the_viewport_calls() {
             {"key", true, "which key to type (the values cell lists the eight)", "g,r,x,y,z,escape,return,space",
              operators::ParamType::Text},
         },
+        AnswerData{"the key this call typed into the viewport and the drag or the switch it left behind",
+                   {{"key", DataType::Text},
+                    {"gesture", DataType::Text, true},
+                    {"ok", DataType::Boolean, true},
+                    {"cancelled", DataType::Boolean, true},
+                    {"candidate", DataType::Boolean, true},
+                    {"playing", DataType::Boolean, true},
+                    {"locked", DataType::Boolean, true, {}, "whether this letter locked the drag that runs"},
+                    {"axis", DataType::Text, true}}},
         [](const Params &params, const EditData &edit, const session::View &view, const session::EditStack &history) {
             AnswerWith<EditData, session::View> answer;
             answer.edit() = edit;
@@ -723,7 +804,7 @@ void register_the_viewport_calls() {
             return answer;
         }));
 
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "properties_field",
         "drive one field of the properties panel through one phase of editing and answer what it holds",
         {
@@ -743,6 +824,12 @@ void register_the_viewport_calls() {
              " phase)",
              "", operators::ParamType::Text},
         },
+        AnswerData{"the field this call drove, the part of editing it was in, and what the field holds",
+                   {{"component", DataType::Text},
+                    {"phase", DataType::Text},
+                    {"text", DataType::Text, true, {}, "the text the field holds, said by the typing phase"},
+                    {"value", DataType::Text, true, {}, "the number the field holds once it was written"},
+                    {"frame", DataType::Integer, true}}},
         [](const Params &params, const EditData &edit, const session::View &view, const session::EditStack &) {
             AnswerWith<EditData, session::View> answer;
             answer.edit() = edit;

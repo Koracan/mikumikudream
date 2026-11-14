@@ -146,6 +146,14 @@ void register_the_history_family() {
         "what this cell is called in the history; left out means 'checkpoint'. The scope close names it after the"
         " last call in the scope that wrote the edit data",
         "", ParamType::Text, false}};
+    checkpoint.answer_data = AnswerData{
+        "whether this scope became a step of the history, what it is called, how many deltas it carries, and where"
+        " the cursor stands",
+        {{"checkpoint", DataType::Boolean},
+         {"label", DataType::Text},
+         {"deltas", DataType::Integer},
+         {"undo_depth", DataType::Integer},
+         {"undo_cursor", DataType::Integer}}};
     checkpoint.set_the_history_implementation(HistoryWriterKey{}, the_checkpoint_of_this_scope);
     add_operator(checkpoint);
 
@@ -155,6 +163,15 @@ void register_the_history_family() {
         " now names. It writes the edit data and the history; the view is not touched. A scope that has written the"
         " edit data and has not closed has no step to take back - one step is one scope, so a script pushes a"
         " checkpoint of its own first";
+    undo.answer_data =
+        AnswerData{"which way the history's cursor moved, the cell it landed on, and where the cursor stands now",
+                   {{"action", DataType::Text},
+                    {"label", DataType::Text, true},
+                    {"deltas", DataType::Integer, true},
+                    {"landed_identity", DataType::Text, true},
+                    {"undo_depth", DataType::Integer, true},
+                    {"undo_cursor", DataType::Integer, true},
+                    {"landed", DataType::Boolean, true, {}, "said by a refusal: false is the only value it holds"}}};
     undo.set_the_history_implementation(HistoryWriterKey{}, the_step_back);
     add_operator(undo);
 
@@ -163,6 +180,15 @@ void register_the_history_family() {
         "step the history's cursor forward one cell and hand back that cell's edit data, with the history the cursor"
         " now names. It writes the edit data and the history; the view is not touched. A step taken after an undo"
         " starts a new tail and drops the cells that stood above the cursor";
+    redo.answer_data =
+        AnswerData{"which way the history's cursor moved, the cell it landed on, and where the cursor stands now",
+                   {{"action", DataType::Text},
+                    {"label", DataType::Text, true},
+                    {"deltas", DataType::Integer, true},
+                    {"landed_identity", DataType::Text, true},
+                    {"undo_depth", DataType::Integer, true},
+                    {"undo_cursor", DataType::Integer, true},
+                    {"landed", DataType::Boolean, true, {}, "said by a refusal: false is the only value it holds"}}};
     redo.set_the_history_implementation(HistoryWriterKey{}, the_step_forward);
     add_operator(redo);
 }

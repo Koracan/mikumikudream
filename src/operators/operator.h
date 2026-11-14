@@ -62,6 +62,45 @@ struct OperatorParam {
 
 enum class OperatorVisibility { Visible, Internal };
 
+//   The kind of value one field of an answer's data cell carries. The set is closed so that a reader has one small
+//   vocabulary to read, and a shape the six cannot say is not this cell's shape.
+enum class DataType {
+    Integer,
+    Number,
+    Boolean,
+    Text,
+    List,
+    Object,
+};
+
+const char *data_type_name(DataType type);
+
+//   One key of the data cell of an answer, at any depth: the name it is written under, the kind of value it carries,
+//   whether an answer of this operator may leave it out, the fields inside it (an object's own keys, or the fields of
+//   the object each element of a list carries), and the one sentence a reader needs when the name does not say it.
+struct DataField {
+    const char *name;
+    DataType type;
+    bool optional = false;
+    std::vector<DataField> fields;
+    const char *help = "";
+};
+
+//   What the data cell of this operator's answer carries: one sentence saying what the reading is for, and every key
+//   it writes at every depth. An operator whose answer carries no data cell declares no field.
+struct AnswerData {
+    const char *purpose = "";
+    std::vector<DataField> fields;
+    //   Said only by an answer whose data cell is not this layer's own shape at all: the object is one a call was
+    //   handed back (a line of a script, whose own text this layer only carries), so no key of it can be declared or
+    //   reconciled, and the reason says so where the fields would stand.
+    const char *shapeless = "";
+    //   Said only by an answer whose kinds of value are not one shape: the keys are still declared and still checked,
+    //   and the kinds under them are not, because one key really is written as two kinds. The reason lives here so a
+    //   reader of the declaration reads it instead of an exception list kept somewhere else.
+    const char *one_key_two_kinds = "";
+};
+
 struct OperatorDeclaration {
     Writes writes;
     OperatorVisibility visibility = OperatorVisibility::Visible;
@@ -148,6 +187,9 @@ struct Operator {
     std::string name;
     std::string summary;
     std::vector<OperatorParam> params;
+    //   The declaration of the data cell of this operator's answer, filled in beside the parameters it takes: an
+    //   operator whose answer carries no data cell leaves both of them empty.
+    AnswerData answer_data;
 
     OperatorDeclaration declaration;
 

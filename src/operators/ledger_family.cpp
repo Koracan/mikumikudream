@@ -208,6 +208,59 @@ Operator a_ledger_reading(const char *name, OperatorVisibility visibility, Imple
     return op;
 }
 
+//   The cells the account's two tables hold, in the order it writes them: the same row read twice (what each cell
+//   costs now and what a cap has dropped of it), so the two tables declare one list.
+const std::vector<DataField> &the_ledger_cells() {
+    static const std::vector<DataField> cells{{"gesture", DataType::Integer},
+                                              {"profile", DataType::Integer},
+                                              {"timeline_end", DataType::Integer},
+                                              {"parsed_graphs", DataType::Integer},
+                                              {"derived_graphs", DataType::Integer},
+                                              {"controller_graph", DataType::Integer},
+                                              {"row_model", DataType::Integer},
+                                              {"frames", DataType::Integer},
+                                              {"product_evidence", DataType::Integer},
+                                              {"assembly", DataType::Integer},
+                                              {"rig", DataType::Integer},
+                                              {"state", DataType::Integer},
+                                              {"world", DataType::Integer}};
+    return cells;
+}
+
+//   The account as a declaration: the two readings of it answer the same text, so they declare it once.
+AnswerData the_ledger_declaration() {
+    return AnswerData{
+        "the cells this layer's store holds and what each of them costs, the cap it settles to, the cells a cap has"
+        " dropped, and what the controller half of the IK read on the frame in hand",
+        {{"version", DataType::Integer, false, {}, "which edition of this account a reader is looking at"},
+         {"budget_bytes", DataType::Integer},
+         {"held_bytes", DataType::Integer},
+         {"held", DataType::Object, false, the_ledger_cells()},
+         {"dropped", DataType::Object, false, the_ledger_cells()},
+         {"frames_held", DataType::Integer},
+         {"evidence_slots", DataType::Integer},
+         {"states_computed", DataType::Integer},
+         {"ik_half",
+          DataType::Object,
+          false,
+          {{"ran", DataType::Boolean, false, {}, "whether the half ran on the frame in hand"},
+           {"runs", DataType::Integer},
+           {"constraints", DataType::Integer},
+           {"controller_sourced", DataType::Integer},
+           {"solved", DataType::Integer},
+           {"refused", DataType::Integer},
+           {"without_a_value", DataType::Integer},
+           {"switched_off", DataType::Integer},
+           {"max_residual", DataType::Number},
+           {"worst", DataType::Text, false, {}, "the constraint the worst residual belongs to"},
+           {"entries", DataType::Integer},
+           {"pose_copies", DataType::Integer},
+           {"sampler_builds", DataType::Integer},
+           {"controller_samples", DataType::Integer},
+           {"hierarchy_builds", DataType::Integer},
+           {"internal_pose_copies", DataType::Integer}}}}};
+}
+
 }
 
 void register_the_ledger_family() {
@@ -217,6 +270,7 @@ void register_the_ledger_family() {
         " it settles to, and how many cells a cap has dropped so far. The parsed assets are the"
         " asset cache's own account and are not in this one. It is a reading: no cell is filled or"
         " dropped by it";
+    derived_store.answer_data = the_ledger_declaration();
     add_operator(derived_store);
 
     Operator derived_store_budget =
@@ -230,6 +284,7 @@ void register_the_ledger_family() {
                                                  "the cap in bytes, a positive whole number; 0 and negative are refused"
                                                  " by name",
                                                  "", ParamType::Integer, false}};
+    derived_store_budget.answer_data = the_ledger_declaration();
     add_operator(derived_store_budget);
 
     Operator world_diagnostics =
@@ -240,6 +295,17 @@ void register_the_ledger_family() {
         " world took no substep), how many substeps that read took, how many steps the world has taken over its whole"
         " life, and how long the last read took in milliseconds. None of it is a cell of any of the three values: it is"
         " the cost's own reading, and it fills and moves nothing";
+    world_diagnostics.answer_data = AnswerData{
+        "what this layer's world has paid: how often it was built, restored and replayed, and what its last read"
+        " cost",
+        {{"world_builds", DataType::Integer},
+         {"snapshot_restores", DataType::Integer},
+         {"replayed_frames", DataType::Integer},
+         {"hit", DataType::Boolean},
+         {"substeps", DataType::Integer},
+         {"steps", DataType::Integer},
+         {"moves", DataType::Integer},
+         {"elapsed_ms", DataType::Number}}};
     add_operator(world_diagnostics);
 
     Operator reset_physics = a_ledger_reading("reset_physics", OperatorVisibility::Visible, the_world_thrown_away);

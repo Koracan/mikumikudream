@@ -326,17 +326,85 @@ Operator a_state_reading(const char *name, OperatorVisibility visibility, Implem
 void register_the_state_family() {
     Operator state = a_state_reading("state", OperatorVisibility::Visible, state_of_the_session);
     state.summary = "the live state of this session, read now (not a cached copy of a previous call)";
+    state.answer_data = AnswerData{
+        "the cells this session's three values decide, one key per cell, plus the save point this layer's own state"
+        " holds beside them",
+        {{"surface", DataType::Text},
+         {"has_model", DataType::Boolean},
+         {"has_motion", DataType::Boolean},
+         {"model_path", DataType::Text, true},
+         {"motion_path", DataType::Text, true},
+         {"model_name", DataType::Text, true},
+         {"frame", DataType::Integer},
+         {"cursor", DataType::Integer},
+         {"start_frame", DataType::Integer},
+         {"end_frame", DataType::Integer},
+         {"undo_depth", DataType::Integer},
+         {"undo_cursor", DataType::Integer},
+         {"edit_identity", DataType::Text},
+         {"history_cell_identity", DataType::Text},
+         {"selected_bone", DataType::Integer},
+         {"selected_bone_name", DataType::Text},
+         {"model_index", DataType::Integer, true},
+         {"model_identity", DataType::Text, true},
+         {"model_reference", DataType::Text, true},
+         {"instances", DataType::Integer},
+         {"model_order", DataType::List, false, {}, "the identity of each model instance, in scene order"},
+         {"selected_bones", DataType::List},
+         {"selected_morphs", DataType::List},
+         {"selected_morph", DataType::Text},
+         {"selected_camera", DataType::Boolean},
+         {"view_attached", DataType::Boolean},
+         {"bones", DataType::Integer},
+         {"from_project", DataType::Boolean},
+         {"project_path", DataType::Text},
+         {"profile", DataType::Text},
+         {"profile_origin", DataType::Text},
+         {"substeps", DataType::Integer},
+         {"step_seconds", DataType::Number},
+         {"gravity", DataType::List, false, {}, "three numbers: the gravity this project carries"},
+         {"physics", DataType::Boolean},
+         {"preview", DataType::Text},
+         {"dirty", DataType::Boolean},
+         {"render_device", DataType::Text},
+         {"gesture_bones", DataType::List},
+         {"candidate_poses", DataType::Integer},
+         {"gesture_morphs", DataType::List},
+         {"candidate_morphs", DataType::Integer},
+         {"save_point", DataType::Text, false, {}, "the identity of the value the document on disk stands at"}}};
     add_operator(state);
 
     Operator phases = a_state_reading("phases", OperatorVisibility::Internal, the_phase_ledger);
     phases.summary = "how long each phase of this session's work has taken so far, read off the one ledger every host"
                      " keeps: a call count and a total in milliseconds per phase";
+    phases.answer_data = AnswerData{
+        "one key per phase of this session's work, each carrying how many times it ran and how long it took",
+        {{"edit_digest", DataType::Object, false, {{"calls", DataType::Integer}, {"ms", DataType::Number}}},
+         {"motion_encode", DataType::Object, false, {{"calls", DataType::Integer}, {"ms", DataType::Number}}},
+         {"viewport_assembly", DataType::Object, false, {{"calls", DataType::Integer}, {"ms", DataType::Number}}},
+         {"evaluation_replay", DataType::Object, false, {{"calls", DataType::Integer}, {"ms", DataType::Number}}},
+         {"state", DataType::Object, false, {{"calls", DataType::Integer}, {"ms", DataType::Number}}},
+         {"row_model", DataType::Object, false, {{"calls", DataType::Integer}, {"ms", DataType::Number}}},
+         {"outline_and_live_range", DataType::Object, false, {{"calls", DataType::Integer}, {"ms", DataType::Number}}},
+         {"real_time_world_advance", DataType::Object, false, {{"calls", DataType::Integer}, {"ms", DataType::Number}}},
+         {"viewport_beat_skipped", DataType::Object, false, {{"calls", DataType::Integer}, {"ms", DataType::Number}}},
+         {"viewport_beat_hand_over", DataType::Object, false, {{"calls", DataType::Integer}, {"ms", DataType::Number}}},
+         {"viewport_beat_upload_and_draw",
+          DataType::Object,
+          false,
+          {{"calls", DataType::Integer}, {"ms", DataType::Number}}}}};
     add_operator(phases);
 
     Operator appearance = a_state_reading("appearance", OperatorVisibility::Visible, the_picture);
     appearance.summary = "the picture in hand: the batch of bytes the last assembly handed over, with the frame it was"
                          " assembled for and whether it is the version this session is at. This reading assembles"
                          " nothing";
+    appearance.answer_data = AnswerData{"the version this session's picture is at, computed now from the three values",
+                                        {{"frame", DataType::Integer},
+                                         {"edit_identity", DataType::Text},
+                                         {"view_key", DataType::Text},
+                                         {"pose_sha256", DataType::Text},
+                                         {"physics_advanced", DataType::Boolean}}};
     add_operator(appearance);
 
     Operator evidence = a_state_reading("evidence", OperatorVisibility::Visible, the_product_of_one_model);
@@ -348,6 +416,18 @@ void register_the_state_family() {
                                      " report (#3); left out means the model the selection stands"
                                      " on",
                                      "", ParamType::Text, false}};
+    evidence.answer_data = AnswerData{
+        "the product the motion of one model encodes to right now, and how many keys of each kind it carries",
+        {{"model", DataType::Integer},
+         {"model_identity", DataType::Text},
+         {"bones", DataType::Integer},
+         {"product_ok", DataType::Boolean},
+         {"product_bytes", DataType::Integer},
+         {"product_sha256", DataType::Text},
+         {"bone_keys", DataType::Integer},
+         {"morph_keys", DataType::Integer},
+         {"camera_keys", DataType::Integer},
+         {"problem", DataType::Text}}};
     add_operator(evidence);
 
     Operator device =
@@ -360,6 +440,8 @@ void register_the_state_family() {
                                    " a name this build of the program does not carry, or cannot bring up right now,"
                                    " is refused by name",
                                    session::render_device_names_text(","), ParamType::Text, false}};
+    device.answer_data =
+        AnswerData{"the renderer this run is asked to draw its frames with", {{"device", DataType::Text}}};
     add_operator(device);
 }
 

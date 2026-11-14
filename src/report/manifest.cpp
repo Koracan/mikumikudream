@@ -2,7 +2,7 @@
 
 #include "core/file_ops.h"
 #include "io/json_writer.h"
-#include "report/json_reader.h"
+#include "io/json_reader.h"
 #include "core/sha256.h"
 #include "report/digest.h"
 

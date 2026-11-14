@@ -28,6 +28,18 @@ operators::Operator a_call(const char *name, std::string summary, std::vector<op
     return op;
 }
 
+//   The same call with the data cell of its answer declared beside the parameters it takes: one expression registers the
+//   name, the sentence, the parameters, the shape of the answer's data and the implementation, so the shape has no
+//   second place to be written.
+template <class Implementation>
+operators::Operator a_call_with_data(const char *name, std::string summary,
+                                     std::vector<operators::OperatorParam> params, operators::AnswerData data,
+                                     Implementation implementation) {
+    operators::Operator op = a_call(name, std::move(summary), std::move(params), std::move(implementation));
+    op.answer_data = std::move(data);
+    return op;
+}
+
 //   The three calls of this layer a reader of the table may find by looking for what it can do rather than by knowing
 //   the name: the window itself, the shot, and the language. These three carry the one sentence that reader reads, so
 //   the sentence is an argument here and not something the doc of the table would have to invent.
@@ -36,6 +48,16 @@ operators::Operator a_visible_call(const char *name, std::vector<operators::Oper
                                    Implementation implementation) {
     operators::Operator op = a_call(name, std::move(summary), std::move(params), std::move(implementation));
     op.declaration.visibility = operators::OperatorVisibility::Visible;
+    return op;
+}
+
+//   The same for one of those three, whose answer carries data as well.
+template <class Implementation>
+operators::Operator a_visible_call_with_data(const char *name, std::vector<operators::OperatorParam> params,
+                                             std::string summary, operators::AnswerData data,
+                                             Implementation implementation) {
+    operators::Operator op = a_visible_call(name, std::move(params), std::move(summary), std::move(implementation));
+    op.answer_data = std::move(data);
     return op;
 }
 

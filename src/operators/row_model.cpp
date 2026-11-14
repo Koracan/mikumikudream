@@ -366,6 +366,32 @@ void register_the_rows_family() {
         " carry its prefix (model:1/bone:3) while the first model's keep the spelling they always had (bone:3). Rows"
         " are addressed by identity, not by visible position, and each morph row answers, for its own kind, whether a"
         " weight on it changes the picture";
+    rows.answer_data = AnswerData{
+        "the rows this session shows, in the order it shows them, with the counts of what they stand for",
+        {{"schema", DataType::Text},
+         {"has_model", DataType::Boolean},
+         {"roots", DataType::List, false, {}, "the identity of each top level row, in the order it stands in"},
+         {"rows",
+          DataType::List,
+          false,
+          {{"identity", DataType::Text},
+           {"kind", DataType::Text},
+           {"name", DataType::Text},
+           {"level", DataType::Integer},
+           {"parent", DataType::Text},
+           {"special", DataType::Boolean},
+           {"changes_the_picture", DataType::Boolean, false, {}, "said by a morph row alone; null on any other"},
+           {"key_frames", DataType::List, false, {}, "the frame of each key the row holds"}}},
+         {"rows_total", DataType::Integer},
+         {"groups", DataType::Integer},
+         {"bone_rows", DataType::Integer},
+         {"morph_rows", DataType::Integer},
+         {"camera_rows", DataType::Integer},
+         {"ik_rows", DataType::Integer},
+         {"controller_rows", DataType::Integer},
+         {"ungrouped_bones", DataType::Integer},
+         {"duplicate_bone_items", DataType::Integer},
+         {"morph_items_under_display_frames", DataType::Integer}}};
     add_operator(rows);
 }
 

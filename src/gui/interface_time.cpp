@@ -26,7 +26,9 @@ namespace {
 
 using operators::add_operator;
 using operators::Answer;
+using operators::AnswerData;
 using operators::AnswerWith;
+using operators::DataType;
 using operators::Params;
 
 std::string the_time_view_text(const TimeView &view) {
@@ -46,24 +48,38 @@ std::string the_time_view_text(const TimeView &view) {
 }
 
 void register_the_time_calls() {
-    add_operator(a_call("time_view", "the rows, the columns and the keys the time view shows", {},
-                        [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
-                            Answer answer;
-                            MainWindow *window = the_window_or_nothing("time_view", answer);
-                            if (window == nullptr)
-                                return answer;
-                            answer.reading.shape = operators::AnswerShape::Text;
-                            const TimeView *view = window->time_view();
-                            if (view == nullptr) {
-                                answer.refuse("time_view: this window has no time view widget; nothing was read");
-                                answer.reading.text = answer.refusal;
-                                return answer;
-                            }
-                            answer.reading.text = the_time_view_text(*view);
-                            return answer;
-                        }));
+    add_operator(a_call_with_data(
+        "time_view", "the rows, the columns and the keys the time view shows", {},
+        AnswerData{
+            "the rows, the columns and the keys the time view shows, with the cells it is scrolled and zoomed by",
+            {{"zoom", DataType::Integer},
+             {"scroll", DataType::Integer},
+             {"scroll_row", DataType::Integer},
+             {"filter", DataType::Text},
+             {"rows", DataType::Integer},
+             {"start", DataType::Integer},
+             {"end", DataType::Integer},
+             {"frame", DataType::Integer},
+             {"playing", DataType::Boolean},
+             {"line_x", DataType::Integer},
+             {"drawn", DataType::List, false, {}, "the identity of each row the grid draws"}}},
+        [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            MainWindow *window = the_window_or_nothing("time_view", answer);
+            if (window == nullptr)
+                return answer;
+            answer.reading.shape = operators::AnswerShape::Text;
+            const TimeView *view = window->time_view();
+            if (view == nullptr) {
+                answer.refuse("time_view: this window has no time view widget; nothing was read");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            answer.reading.text = the_time_view_text(*view);
+            return answer;
+        }));
 
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "time_display", "how the time view is drawn: its zoom, its first frame column, its first row and its filter",
         {
             {"zoom", false, "pixels per whole frame, a whole number above zero (the zoom)", "",
@@ -78,6 +94,19 @@ void register_the_time_calls() {
              " stands on, all = every row of the row model",
              "selected,with_keys,all", operators::ParamType::Text},
         },
+        AnswerData{
+            "the rows, the columns and the keys the time view shows, with the cells it is scrolled and zoomed by",
+            {{"zoom", DataType::Integer},
+             {"scroll", DataType::Integer},
+             {"scroll_row", DataType::Integer},
+             {"filter", DataType::Text},
+             {"rows", DataType::Integer},
+             {"start", DataType::Integer},
+             {"end", DataType::Integer},
+             {"frame", DataType::Integer},
+             {"playing", DataType::Boolean},
+             {"line_x", DataType::Integer},
+             {"drawn", DataType::List, false, {}, "the identity of each row the grid draws"}}},
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("time_display", answer);
@@ -122,49 +151,56 @@ void register_the_time_calls() {
             return answer;
         }));
 
-    add_operator(a_call("time_key", "type one key into the time view and answer what it did",
-                        {
-                            {"key", true, "which key to type (the values cell lists the one this view judges)",
-                             "delete", operators::ParamType::Text},
-                        },
-                        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
-                            Answer answer;
-                            MainWindow *window = the_window_or_nothing("time_key", answer);
-                            if (window == nullptr)
-                                return answer;
-                            answer.reading.shape = operators::AnswerShape::Text;
-                            const std::string key = operators::param_text(params, "key");
-                            if (key != "delete") {
-                                answer.refuse("time_key: refusing: '" + key +
-                                              "' is not a key this view judges (the"
-                                              " one is delete); nothing was done");
-                                answer.reading.text = answer.refusal;
-                                return answer;
-                            }
-                            TimeView *view = window->time_view();
-                            if (view == nullptr) {
-                                answer.refuse("time_key: this window has no time view widget; nothing was done");
-                                answer.reading.text = answer.refusal;
-                                return answer;
-                            }
-                            const std::string before = window->the_last_answer_command();
-                            const long long presses_before = view->delete_presses();
-                            view->send_key(Qt::Key_Delete);
-                            answer.reading.text = std::string("{\"key\":") + a_quoted(key) + ",\"presses\":" +
-                                                  an_integer(view->delete_presses() - presses_before) + ",\"landed\":" +
-                                                  a_quoted(before == window->the_last_answer_command()
-                                                               ? std::string()
-                                                               : window->the_last_answer_command()) +
-                                                  "}";
-                            return answer;
-                        }));
+    add_operator(a_call_with_data(
+        "time_key", "type one key into the time view and answer what it did",
+        {
+            {"key", true, "which key to type (the values cell lists the one this view judges)", "delete",
+             operators::ParamType::Text},
+        },
+        AnswerData{"the key this call typed, how many presses it took and what it landed on",
+                   {{"key", DataType::Text},
+                    {"presses", DataType::Integer},
+                    {"landed", DataType::Text, false, {}, "the call the press ran, empty when it ran none"}}},
+        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            MainWindow *window = the_window_or_nothing("time_key", answer);
+            if (window == nullptr)
+                return answer;
+            answer.reading.shape = operators::AnswerShape::Text;
+            const std::string key = operators::param_text(params, "key");
+            if (key != "delete") {
+                answer.refuse("time_key: refusing: '" + key +
+                              "' is not a key this view judges (the"
+                              " one is delete); nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            TimeView *view = window->time_view();
+            if (view == nullptr) {
+                answer.refuse("time_key: this window has no time view widget; nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const std::string before = window->the_last_answer_command();
+            const long long presses_before = view->delete_presses();
+            view->send_key(Qt::Key_Delete);
+            answer.reading.text =
+                std::string("{\"key\":") + a_quoted(key) +
+                ",\"presses\":" + an_integer(view->delete_presses() - presses_before) + ",\"landed\":" +
+                a_quoted(before == window->the_last_answer_command() ? std::string()
+                                                                     : window->the_last_answer_command()) +
+                "}";
+            return answer;
+        }));
 
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "time_frame", "type into the frame box of the time view and answer the frame it took",
         {
             {"text", true, "the text the frame box holds, unchanged (the refusal quotes it back)", "",
              operators::ParamType::Text},
         },
+        AnswerData{"the text this call typed and the frame the box took",
+                   {{"text", DataType::Text}, {"frame", DataType::Integer}}},
         [](const Params &params, const EditData &, const session::View &view, const session::EditStack &) {
             AnswerWith<session::View> answer;
             answer.view() = view;
@@ -190,7 +226,7 @@ void register_the_time_calls() {
             return answer;
         }));
 
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "time_cell", "click the key one row of the time view stands on at this frame",
         {
             {"row", true,
@@ -201,6 +237,8 @@ void register_the_time_calls() {
              "", operators::ParamType::Text},
             {"frame", true, "the frame the diamond stands on, as a whole number", "", operators::ParamType::Integer},
         },
+        AnswerData{"the cell this call clicked: its row, its frame, and whether that frame folds a whole group",
+                   {{"row", DataType::Text}, {"frame", DataType::Integer}, {"aggregate", DataType::Boolean}}},
         [](const Params &params, const EditData &edit, const session::View &view, const session::EditStack &) {
             AnswerWith<session::View> answer;
             answer.view() = view;
@@ -250,7 +288,7 @@ void register_the_time_calls() {
             return answer;
         }));
 
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "play", "advance the playback by this many ticks and answer the frame it stands on",
         {
             {"ticks", true,
@@ -258,6 +296,11 @@ void register_the_time_calls() {
              " refused)",
              "", operators::ParamType::Integer},
         },
+        AnswerData{"how far this call advanced the playback and where it landed",
+                   {{"ticks", DataType::Integer},
+                    {"frame", DataType::Integer},
+                    {"start", DataType::Integer},
+                    {"end", DataType::Integer}}},
         [](const Params &params, const EditData &edit, const session::View &view, const session::EditStack &) {
             AnswerWith<session::View> answer;
             answer.view() = view;
@@ -282,9 +325,21 @@ void register_the_time_calls() {
             return answer;
         }));
 
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "beat_viewport",
         "hand the viewport one beat: assemble the batch of bytes this frame stands on and let the picture catch up", {},
+        AnswerData{"what one beat of the viewport walked, whether the world moved, and the batch it handed over",
+                   {{"beat", DataType::Text},
+                    {"playing", DataType::Boolean},
+                    {"world_advanced", DataType::Boolean},
+                    {"world_carried", DataType::Boolean},
+                    {"world_moves", DataType::Integer},
+                    {"assembled", DataType::Boolean},
+                    {"frame", DataType::Integer},
+                    {"pixels", DataType::Text},
+                    {"picture", DataType::Text},
+                    {"drawn", DataType::Boolean},
+                    {"draws", DataType::Integer}}},
         [](const Params &, const EditData &edit, const session::View &view, const session::EditStack &) {
             AnswerWith<session::View> answer;
             answer.view() = view;
