@@ -5,36 +5,34 @@ description: Drive the MikuMikuDream(mmdm) session that is open on this machine 
 
 # MikuMikuDream
 
-MikuMikuDream is an editor for MikuMikuDance data: models, motions, physics, baking. The person you are working for may have a live session. You can also start a session yourself, or run the script with the executable files.
+MikuMikuDream edits MikuMikuDance data: models, motions, physics, baking. Drive the session the user has open; if there is none, start one, or run the executables directly.
 
-`mmdm-mcp` is a command-line client of that session's control port. It has three verbs: `run`, `shot` and `{{op:kill}}`. Anything you do through it happens in the session the host you are talking to is holding.
+`mmdm-mcp` is the command-line client of a session's control port: every call lands in the session the host behind it holds.
 
 ## How to call it
 
-- Call `mmdm-mcp`. If the command is not found, inform the user to put the folder `<mikumikudream>/mcp` on `PATH`.
-- Run it with no arguments at all (or with `--help`) and it prints every verb it has, one line each, together with the exit codes it uses.
-- One call blocks until that host answers. A call never times out on its own: the way out of a run that will not end is `{{op:kill}}`.
+- Call `mmdm-mcp`. If it is not found, tell the user to put `<mikumikudream>/mcp` on `PATH`.
+- With no arguments it prints its verbs and the exit codes it uses.
+- A call blocks until the host answers and never times out on its own; the way out of a run that will not end is `{{op:kill}}`.
 
-Where the programs are: `mmdm-mcp` is located in `<mikumikudream>/mcp`. Ask the shell where that command is (`which` or `Get-Command`); its parent directory is the package. `<mikumikudream>/mmdm.exe` is the command-line program, and `<mikumikudream>/MikuMikuDream.exe` is the GUI program. Use `-h` for help. Run `MikuMikuDream.exe` with no argument will start a window with a session in it, and you can then reach it by `mmdm-mcp`.
+`<mikumikudream>/mmdm.exe` is the command-line program and `<mikumikudream>/MikuMikuDream.exe` the GUI; both take `-h`. Starting the GUI with no arguments opens a window with a session in it.
 
-`run` is the one you will use almost always: `mmdm-mcp run <code>` runs inline code, `mmdm-mcp run -` takes the code from stdin (a shell that eats a bare `-` uses `--` instead), and `mmdm-mcp run --script <file>` reads a file. You should `import {{module:mmdm}}` yourself. What the script prints is the call's stdout, what it writes to stderr is the call's stderr. The predefined `{{field:result}}` global variable will be printed out as JSON. Print the output you need to stdout or put it into `{{field:result}}`.
+`run` is the verb you will use almost always: `mmdm-mcp run <code>` takes inline code, `mmdm-mcp run -` reads stdin (a shell that eats a bare `-` wants `--`), and `mmdm-mcp run --script <file>` reads a file. Import `{{module:mmdm}}` yourself. The script's stdout and stderr are the call's; a `{{field:result}}` global is printed as JSON. Print what you need, or put it in `{{field:result}}`.
 
-`shot` writes the window in front of that session into a PNG: `mmdm-mcp shot` takes the default name and `mmdm-mcp shot <path>` the one you give. An older file at that path is deleted first. Only works for a session with a real window.
+`mmdm-mcp shot` writes that session's window to a PNG, `mmdm-mcp shot <path>` to the path you give; an older file there is replaced. A session with no real window has none.
 
-`{{op:kill}}` takes no argument and stops the request that is running on the host's thread right now, together with the queue waiting behind it; it is answered even while that thread is stuck inside the very request it stops. The script that was stopped comes back to its own caller as an error saying it was interrupted by a kill.
+`{{op:kill}}` takes no argument and stops the request running on the host's thread right now, plus everything queued behind it; it is answered even while that thread is stuck inside the request it stops. The stopped script returns to its caller as an error saying a kill interrupted it.
 
-With `--json` any of the three writes the whole answer to stdout instead: status, result, stdout, stderr and message. Use it when you want to read status and the script's own result yourself instead of reading exit codes; on success that one line of JSON is already what `run` prints on its own.
+`--json` makes any verb write the whole answer (status, result, stdout, stderr, message) as one JSON line; on success that is what `run` prints anyway.
 
 ## The picture and the window stand on their own beat
 
-The world is refreshed by a beat of its own, not by the write this script just made. Use `{{operator:beat_viewport}}` to walk that beat and ask for the picture after it: one call, one beat, the same one the window's own clock makes.
+The viewport has a beat of its own and does not refresh on the write a script just made: `{{operator:beat_viewport}}` walks that beat and answers with the picture after it - one call, one beat, the same beat the window's own clock makes.
 
-The window's own cells are drawn once, when the script ends: menu ticks, panels, the status line and the time view keep showing the session as the script found it. Use `{{operator:refresh_widgets}}` to refresh them inside a script.
+The window's own cells (menu ticks, panels, the status line, the time view) are drawn once, when the script ends, so they show the session as the script found it; `{{operator:refresh_widgets}}` redraws them inside a script.
 
-Neither of the two exists in a host with no window, and that host publishes no beat of its own: its pictures are the batch it started with. Ask for a picture from the window the person sees.
+Neither exists in a host with no window, and such a host publishes no beat: its pictures are the batch it started with. For a picture of what the person sees, ask the window they see.
 
 ## Where the interfaces are written down
 
-`./PYTHON-API.md` sits next to this SKILL file. Both were written in one and the same packaging pass. That document is the one place those interfaces are written down: the modules and their entries, how a call is written, the exit codes, the refusals, what an ordinary answer carries, the two previews, and one section per visible operator. None of it is copied into this file.
-
-What follows is only an index into it: one line per section of that document, in the order the sections appear, giving the range that section occupies in `./PYTHON-API.md` (first line and last line) and then one sentence saying what that section is. It is a large file so only read the range you need.
+`./PYTHON-API.md`, next to this file, is the one place the Python side is written down. The index below is one line per section of it, in document order: the heading, the line range, and one sentence saying what it is. Read only the range you need.
