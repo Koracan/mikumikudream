@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/edit_data.h"
+#include "session/edit_data.h"
 #include "core/pose_set.h"
 #include "io/pmx_reader.h"
 

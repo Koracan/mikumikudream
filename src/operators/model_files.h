@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/edit_data.h"
+#include "session/edit_data.h"
 #include "core/edit_values.h"
 #include "core/model_asset.h"
 

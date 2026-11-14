@@ -1,6 +1,6 @@
 #include "operators/gizmo_machine.h"
 
-#include "core/edit_data_write.h"
+#include "session/edit_data_write.h"
 #include "core/pose_set.h"
 #include "eval/ik_apply.h"
 #include "eval/ik_constraint_graph.h"

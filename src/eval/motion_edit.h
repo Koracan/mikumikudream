@@ -2,8 +2,6 @@
 
 #pragma once
 
-#include "core/edit_data.h"
-#include "core/edit_delta.h"
 #include "core/model_asset.h"
 #include "eval/ik_takeover.h"
 

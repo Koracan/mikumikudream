@@ -1,7 +1,7 @@
 #pragma once
 
-#include "core/edit_data.h"
-#include "core/edit_delta.h"
+#include "session/edit_data.h"
+#include "session/edit_delta.h"
 #include "core/log_line.h"
 #include "session/undo.h"
 #include "session/view.h"

@@ -5,7 +5,7 @@
 #include "gui/viewport.h"
 #include "gui/window.h"
 
-#include "core/edit_data_write.h"
+#include "session/edit_data_write.h"
 #include "core/editor_camera.h"
 #include "core/view_orbit.h"
 #include "io/json_writer.h"

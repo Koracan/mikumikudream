@@ -215,8 +215,9 @@ def _checks(run):
     add("4", "motion_landed", "the keys the file carries landed on the timeline", (end or 0) > 0, "end_frame>0",
         "end_frame=%s" % end)
 
-    add("5", "playback", "playing moves the cursor", (reading(run, "5", "state").get("frame") or -1) >= 1, "frame>=1",
-        "frame=%s" % reading(run, "5", "state").get("frame"))
+    stood = reading(run, "6", "state").get("frame")
+    add("5", "playback", "playing moves the cursor", isinstance(stood, int) and stood >= 1, "frame>=1",
+        "frame=%s" % stood)
     paused = reading(run, "6", "playback")
     add("5", "pause", "pausing stops the playback", paused.get("playing") is False, "playing=false",
         "playing=%s" % paused.get("playing"))

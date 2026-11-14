@@ -44,8 +44,8 @@ STEPS = [
     {"id": "3", "note": "miku.pmx imported", "session": "model", "uia": True, "shot": True},
     {"id": "3b", "note": "one beat after the import", "session": "observe", "shot": True, "wait_handed": True},
     {"id": "4", "note": "lamb-long.vmd imported", "session": "motion", "uia": True},
-    {"id": "5", "note": "playing for a few frames", "session": "play", "wait_frame": True},
-    {"id": "6", "note": "paused", "session": "pause", "shot": True},
+    {"id": "5", "note": "playing", "session": "play"},
+    {"id": "6", "note": "paused after a moment of playing", "session": "pause", "shot": True, "idle": 0.9},
     {"id": "6a", "note": "the middle button pressed", "session": "press", "shot": True},
     {"id": "6b", "note": "the middle button dragged", "session": "drag", "shot": True},
     {"id": "6c", "note": "one beat after the drag", "session": "observe", "shot": True, "wait_handed": True},
@@ -207,8 +207,8 @@ def drive(package, out):
         pointer = (0.0, 0.0, 0.0, 0.0)
         previous = None
         for spec in STEPS:
-            if spec.get("wait_frame"):
-                facts["waits"][spec["id"]] = wait_until(package, out, pointer, lambda got: (got.get("frame") or -1) >= 1)
+            if spec.get("idle"):
+                time.sleep(spec["idle"])
             if spec.get("wait_handed") and previous is not None:
                 baseline = handed(previous)
                 facts["waits"][spec["id"]] = wait_until(package, out, pointer,
@@ -221,6 +221,7 @@ def drive(package, out):
                 height = window.get("viewport_height") or 0
                 pointer = (width / 2.0, height / 2.0, width * 0.12, height * 0.10)
                 facts["pointer"] = pointer
+                facts["viewport"] = __import__("window_facts").parse(answer["uia"]).get("viewport")
             previous = answer
     finally:
         stop(process, package)

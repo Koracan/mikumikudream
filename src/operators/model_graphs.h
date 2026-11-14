@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/edit_data.h"
+#include "session/edit_data.h"
 #include "eval/ik_constraint_graph.h"
 
 #include <cstddef>

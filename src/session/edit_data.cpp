@@ -1,4 +1,4 @@
-#include "core/edit_data.h"
+#include "session/edit_data.h"
 
 #include <utility>
 #include <vector>

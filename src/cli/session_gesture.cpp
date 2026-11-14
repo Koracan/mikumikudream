@@ -1,7 +1,7 @@
 #include "cli/session_gesture.h"
 
 #include "cli/birth_view.h"
-#include "core/edit_data.h"
+#include "session/edit_data.h"
 #include "core/env.h"
 #include "core/log_line.h"
 #include "host/control_port.h"
