@@ -26,6 +26,12 @@ namespace {
 
 int clamped(int value, int low, int high) { return value < low ? low : (value > high ? high : value); }
 
+int floor_divide(int value, int by) {
+    if (by <= 0)
+        return 0;
+    return value >= 0 ? value / by : -((-value + by - 1) / by);
+}
+
 struct TheFilterNames {
     RowFilter filter;
     const char *name;
@@ -40,16 +46,6 @@ const TheFilterNames kTheFilters[] = {
 };
 
 const std::string kAnEmptyIdentity;
-
-const QColor kCanvasFill(44, 46, 50);
-const QColor kRulerTick(120, 124, 132);
-const QColor kRulerText(196, 200, 206);
-const QColor kRulerLine(92, 96, 102);
-const QColor kRowLine(58, 61, 66);
-const QColor kColumnDivider(92, 96, 102);
-const QColor kNameText(210, 214, 220);
-const QColor kKeyDiamond(0x7F, 0xC4, 0xF5);
-const QColor kCursorLine(226, 96, 96);
 
 //   How many frames stand between two numbers of the ruler: the columns get a number each while they are wide, ten frames
 //   apart at the default zoom, and coarser still when they are narrow, so that two numbers never land on each other.
@@ -185,20 +181,13 @@ int TimeGrid::columns_on_screen() const {
     return space <= 0 ? 0 : space / std::max(1, px_per_frame_);
 }
 
-int TimeGrid::x_of_frame(int frame) const {
-    return kLabelWidth + (frame - scroll_frame_) * px_per_frame_ - px_per_frame_ / 2;
-}
+int TimeGrid::x_of_frame(int frame) const { return kLabelWidth + (frame - scroll_frame_) * px_per_frame_; }
 
-int TimeGrid::frame_of_x(int x) const {
-    if (x < kLabelWidth)
-        return start_frame_ + scroll_frame_;
-    return scroll_frame_ + (x - kLabelWidth + px_per_frame_ / 2) / std::max(1, px_per_frame_);
-}
+int TimeGrid::frame_of_x(int x) const { return scroll_frame_ + floor_divide(x - kLabelWidth, px_per_frame_); }
 
 int TimeGrid::row_at(int y) const {
-    if (y < kRulerHeight)
-        return -1;
-    const int row = scroll_row_ + (y - kRulerHeight) / kRowHeight;
+    const int slot = floor_divide(y - kRulerHeight, kRowHeight);
+    const int row = scroll_row_ + slot;
     return row >= 0 && row < static_cast<int>(rows_.size()) ? row : -1;
 }
 
@@ -248,83 +237,74 @@ bool TimeGrid::send_key(int key) {
 }
 
 void TimeGrid::paintEvent(QPaintEvent *event) {
-    QWidget::paintEvent(event);
+    (void)event;
     QPainter painter(this);
-    painter.fillRect(rect(), kCanvasFill);
-    painter.setFont(font());
+    painter.fillRect(rect(), palette().base());
+    const QRect area(kLabelWidth, kRulerHeight, std::max(0, width() - kLabelWidth),
+                     std::max(0, height() - kRulerHeight));
+    painter.fillRect(area, palette().alternateBase());
 
-    //   The ticks and their numbers stay inside the ruler: the key lane below belongs to the diamonds, and a line per
-    //   frame down it was what buried them.
+    const int first_column = scroll_frame_;
+    const int last_column = scroll_frame_ + std::max(0, columns_on_screen());
     const int step = ruler_step(px_per_frame_);
-    const int last_column = scroll_frame_ + columns_on_screen();
-    const int first_tick = scroll_frame_ - scroll_frame_ % std::max(1, step);
-    for (int frame = first_tick; frame <= last_column + step; frame += step) {
+    painter.setPen(palette().color(QPalette::WindowText));
+    for (int frame = first_column - (first_column % step == 0 ? 0 : step); frame <= last_column + step; frame += step) {
         if (frame < start_frame_ || frame > end_frame_)
             continue;
-        const int x = std::max(kLabelWidth, x_of_frame(frame));
-        if (x > width())
-            break;
-        painter.setPen(kRulerTick);
+        const int x = x_of_frame(frame);
+        if (x < kLabelWidth)
+            continue;
         painter.drawLine(x, 0, x, kRulerHeight);
-        painter.setPen(kRulerText);
-        painter.drawText(QRect(x + 3, 0, std::max(24, px_per_frame_ * step), kRulerHeight),
+        painter.drawText(QRect(x + 2, 0, std::max(24, px_per_frame_ * step), kRulerHeight),
                          Qt::AlignLeft | Qt::AlignVCenter, QString::number(frame));
     }
 
     const int shown = std::min(rows_on_screen(), static_cast<int>(rows_.size()) - scroll_row_);
     for (int slot = 0; slot < shown; ++slot) {
-        const TimelineRow &one = rows_[static_cast<std::size_t>(scroll_row_ + slot)];
-        const int top = kRulerHeight + slot * kRowHeight;
+        const int row = scroll_row_ + slot;
+        const TimelineRow &one = rows_[static_cast<std::size_t>(row)];
+        const int y = kRulerHeight + slot * kRowHeight;
+        if (slot % 2 == 1)
+            painter.fillRect(QRect(0, y, width(), kRowHeight), palette().alternateBase().color().lighter(103));
         const SelectionPaint mark = mark_of(one.identity);
         const SelectionStyle style = selection_style(mark);
-        //   A chosen row carries one colour from the name across the key lane: reading a row's keys means following one
-        //   band, and two different fills side by side cut that band in half at the name column.
         if (mark != SelectionPaint::None)
-            painter.fillRect(0, top, width(), kRowHeight, style.fill);
+            painter.fillRect(QRect(0, y, kLabelWidth, kRowHeight), style.fill);
         QFont name_font = font();
         name_font.setBold(style.bold);
         painter.setFont(name_font);
-        painter.setPen(mark == SelectionPaint::None ? kNameText : style.text);
+        painter.setPen(mark == SelectionPaint::None ? palette().color(QPalette::WindowText) : style.text);
         const QString name =
             QFontMetrics(name_font).elidedText(QString::fromStdString(one.name), Qt::ElideRight, kLabelWidth - 10);
-        painter.drawText(QRect(4, top, kLabelWidth - 8, kRowHeight), Qt::AlignLeft | Qt::AlignVCenter, name);
+        painter.drawText(QRect(4, y, kLabelWidth - 8, kRowHeight), Qt::AlignLeft | Qt::AlignVCenter, name);
         painter.setFont(font());
-        painter.setPen(kRowLine);
-        painter.drawLine(0, top + kRowHeight - 1, width(), top + kRowHeight - 1);
+        painter.setPen(palette().color(QPalette::Mid));
+        painter.drawLine(0, y + kRowHeight - 1, width(), y + kRowHeight - 1);
     }
-
-    painter.setPen(kRulerLine);
-    painter.drawLine(kLabelWidth, kRulerHeight - 1, width(), kRulerHeight - 1);
-    painter.setPen(kColumnDivider);
+    painter.setPen(palette().color(QPalette::Mid));
     painter.drawLine(kLabelWidth - 1, 0, kLabelWidth - 1, height());
 
-    //   The diamonds stand over the column line and over a chosen row's fill: where they sit is the answer to "which
-    //   frame", and a line drawn across them would take that answer away.
     painter.setPen(Qt::NoPen);
-    painter.setBrush(kKeyDiamond);
+    painter.setBrush(palette().color(QPalette::Link));
     const int half = std::max(2, std::min(4, px_per_frame_ / 2));
     for (int slot = 0; slot < shown; ++slot) {
         const TimelineRow &one = rows_[static_cast<std::size_t>(scroll_row_ + slot)];
         const int y = kRulerHeight + slot * kRowHeight + kRowHeight / 2;
         for (const FrameIndex frame : one.keys) {
-            const int at = static_cast<int>(frame);
-            if (at < scroll_frame_ - 1 || at > last_column + 1)
-                continue;
-            const int x = x_of_frame(at);
-            if (x < kLabelWidth - half || x > width() + half)
+            const int x = x_of_frame(static_cast<int>(frame));
+            if (x < kLabelWidth - 4 || x > width() + 4)
                 continue;
             const QPoint diamond[4] = {QPoint(x, y - half), QPoint(x + half, y), QPoint(x, y + half),
                                        QPoint(x - half, y)};
             painter.drawPolygon(diamond, 4);
         }
     }
-    painter.setBrush(Qt::NoBrush);
 
-    //   The cursor is clamped to the first column: its own x is the centre of frame zero's column and so stands a little
-    //   left of the lane, where the line would be hidden under the names.
-    const int cursor_x = std::max(kLabelWidth, std::min(line_x_, width()));
-    painter.setPen(kCursorLine);
-    painter.drawLine(cursor_x, 0, cursor_x, height());
+    if (line_x_ >= kLabelWidth && line_x_ <= width()) {
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(QPen(palette().color(QPalette::Highlight), 2));
+        painter.drawLine(line_x_, 0, line_x_, height());
+    }
 }
 
 void TimeGrid::mousePressEvent(QMouseEvent *event) {
@@ -335,6 +315,11 @@ void TimeGrid::mousePressEvent(QMouseEvent *event) {
     const int frame = frame_of_x(static_cast<int>(event->position().x()));
     const int row = row_at(static_cast<int>(event->position().y()));
     if (row < 0) {
+        //   The name column is not a frame column: a press there scrubs nowhere.
+        if (static_cast<int>(event->position().x()) < kLabelWidth) {
+            event->accept();
+            return;
+        }
         scrubbing_ = true;
         dragged_frame_ = frame;
         if (frame_clicked_)
@@ -535,6 +520,8 @@ void TimeView::show_rows(const std::vector<TimelineRow> &rows, int start_frame, 
     end_ = std::max(start_frame, end_frame);
     frame_ = clamped(cursor_frame, start_, end_);
     choose_the_rows();
+    //   A refresh that lands the cursor on a new frame is the same frame change as a typed one, so the page turns with it.
+    follow_the_cursor();
     if (frame_edit_ != nullptr && !frame_edit_->hasFocus()) {
         const QSignalBlocker blocker(*frame_edit_);
         frame_edit_->setText(QString::number(frame_));
@@ -663,16 +650,15 @@ int TimeView::clamp_scroll_frame(int frame) const { return clamped(frame, start_
 int TimeView::clamp_scroll_row(int row) const { return clamped(row, 0, last_scroll_row()); }
 
 void TimeView::follow_the_cursor() {
-    if (frame_ == last_followed_frame_)
+    if (grid_ == nullptr || frame_ == last_followed_frame_)
         return;
     last_followed_frame_ = frame_;
-    const int columns = grid_ != nullptr ? grid_->columns_on_screen() : 0;
+    const int columns = grid_->columns_on_screen();
     if (columns <= 0)
         return;
-    if (frame_ < scroll_frame_)
-        scroll_frame_ = clamp_scroll_frame(frame_);
-    else if (frame_ > scroll_frame_ + columns)
-        scroll_frame_ = clamp_scroll_frame(frame_ - columns);
+    if (frame_ >= scroll_frame_ && frame_ < scroll_frame_ + columns)
+        return;
+    scroll_frame_ = clamp_scroll_frame(frame_ - std::max(1, columns / 4));
 }
 
 void TimeView::land_a_frame(int frame) {
