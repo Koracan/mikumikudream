@@ -92,7 +92,7 @@ def pose(tag):
 
 def picture(tag):
     path = __OUT__ % (tag + ".png")
-    answer = call("render_frame", output=path, device="cpu")
+    answer = call("render_frame", output=path, device="cpu", width=1280, height=800)
     return {"ok": answer["ok"], "text": answer.get("text", ""),
             "sha": sha(path) if answer["ok"] and os.path.isfile(path) else ""}
 

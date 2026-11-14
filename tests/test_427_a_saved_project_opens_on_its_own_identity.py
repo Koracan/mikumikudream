@@ -90,7 +90,7 @@ def look(tag):
            "bones": __OUT__ % ("bones-" + tag),
            "picture": __OUT__ % ("picture-" + tag)}
     call("dump_bones", output=doc["bones"])
-    call("render_frame", output=doc["picture"], device="cpu")
+    call("render_frame", output=doc["picture"], device="cpu", width=1280, height=800)
     return doc
 
 
