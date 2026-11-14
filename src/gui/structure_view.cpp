@@ -13,6 +13,7 @@
 #include <QtGui/QPainter>
 #include <QtGui/QPalette>
 #include <QtWidgets/QMenu>
+#include <QtWidgets/QScrollBar>
 #include <QtWidgets/QStyledItemDelegate>
 #include <QtWidgets/QStyle>
 #include <QtWidgets/QStyleOptionViewItem>
@@ -60,6 +61,32 @@ QString a_kind_cell(const values::Row &row) { return mmdm::gui::tr(the_kind_key(
 
 std::string identity_of_index(const QModelIndex &index) {
     return index.isValid() ? index.data(Qt::UserRole).toString().toStdString() : std::string();
+}
+
+//   这一行量它自己的字时用哪一格：与画家交给基类的那一格同源，当家的那一行才是加粗的。
+QFont the_font_of(const QTreeView &tree, const QTreeWidgetItem *item, SelectionPaint paint) {
+    QFont font = item == nullptr ? QFont() : item->font(0).resolve(tree.font());
+    font.setBold(selection_style(paint).bold);
+    return font;
+}
+
+//   这一行文字的左沿与宽：左沿是样式给文字的那一格的左沿，宽是这一行自己的字量出来的宽。
+QRect the_text_rect(const QTreeView &tree, const QModelIndex &index, const QFont &font) {
+    if (index.model() == nullptr || !index.isValid())
+        return QRect();
+    const QRect content = tree.visualRect(index);
+    if (!content.isValid())
+        return QRect();
+    QStyleOptionViewItem option;
+    option.rect = content;
+    QRect area = tree.style()->subElementRect(QStyle::SE_ItemViewItemText, &option, &tree);
+    if (!area.isValid())
+        area = content;
+    //   画字的那条路把这个框再往里让 "这一格 + 1" 个像素：量文字左沿要用同一个数，否则量出来的是格子不是字。
+    const int margin = tree.style()->pixelMetric(QStyle::PM_FocusFrameHMargin, &option, &tree) + 1;
+    area.adjust(margin, 0, -margin, 0);
+    const int width = std::min(area.width(), QFontMetrics(font).horizontalAdvance(index.data().toString()));
+    return QRect(area.x(), content.y(), width, content.height());
 }
 
 //  展开符号那一格：这一行的内容左沿往左一格（没有子项的行走不过这一格）。
@@ -283,6 +310,86 @@ void StructureView::click_the_row(const std::string &identity, ClickGesture gest
         row_clicked_(one.first, one.second);
 }
 
+StructureView::LiveReading StructureView::live_reading() const {
+    LiveReading out;
+    if (tree_ == nullptr) {
+        //   没有控件就没有一格量得到：缺的是哪几格由这里点名，整条读数不因此被拒。
+        out.missing = {"rows",    "identities", "folded",  "current", "marked",  "paints",
+                       "indents", "indicator",  "presses", "columns", "hscroll", "elided"};
+        return out;
+    }
+    const std::vector<QTreeWidgetItem *> items = all_items();
+    out.rows = static_cast<int>(items.size());
+    out.marked = marked_;
+    for (QTreeWidgetItem *item : items) {
+        const std::string identity = item->data(0, Qt::UserRole).toString().toStdString();
+        out.identities.push_back(identity);
+        bool hidden = false;
+        for (const QTreeWidgetItem *parent = item->parent(); parent != nullptr; parent = parent->parent())
+            hidden = hidden || !parent->isExpanded();
+        if (!hidden)
+            ++out.visible_rows;
+        //   这一行退了多少像素：折起来的组里那些行控件没有摆出来，量不到就报 -1。
+        const QRect placed = tree_->visualRect(tree_->indexFromItem(item));
+        out.indents.push_back(RowIndent{identity, placed.isValid() ? placed.x() : -1});
+        //   这一行被画成什么、字重是不是加粗：两格都问控件那一句判定（画家问的也是它）。
+        const SelectionPaint paint = paint_of(identity);
+        const bool bold = selection_style(paint).bold;
+        out.paints.push_back(PaintedRow{identity, paint, bold});
+        if (paint != SelectionPaint::None) {
+            ++out.painted_rows;
+            out.painted_identities.push_back(identity);
+        }
+        if (bold) {
+            ++out.main_rows;
+            if (out.main_identity.empty())
+                out.main_identity = identity;
+        }
+    }
+    out.folded = folded_rows();
+    out.indentation = tree_->indentation();
+    out.current = the_current_row();
+    out.has_current = !out.current.empty();
+    out.indicator_presses = indicator_presses_;
+    out.indicator_toggles = indicator_toggles_;
+    out.delete_keys_ignored = delete_keys_ignored_;
+    out.columns = columns_;
+    out.columns_total = columns_.object + columns_.kind + columns_.keys;
+    out.panel_width = tree_->viewport() != nullptr ? tree_->viewport()->width() : 0;
+    out.first_column_x = tree_->columnViewportPosition(0);
+    if (const QScrollBar *bar = tree_->horizontalScrollBar()) {
+        out.hscroll.minimum = bar->minimum();
+        out.hscroll.maximum = bar->maximum();
+        out.hscroll.page_step = bar->pageStep();
+        out.hscroll.value = bar->value();
+    }
+    //   当前行退到哪一格、它左边那两格（符号那一格、文字的左沿与宽）：量的是控件画出来的那几格。
+    if (QTreeWidgetItem *standing = tree_->currentItem()) {
+        const QModelIndex index = tree_->indexFromItem(standing);
+        const QRect content = tree_->visualRect(index);
+        out.current_indent = content.isValid() ? content.x() : -1;
+        out.indicator_rect = the_indicator_cell(*tree_, index);
+        out.text_rect = the_text_rect(*tree_, index, the_font_of(*tree_, standing, paint_of(the_current_row())));
+        if (out.current_indent < 0)
+            out.missing.push_back("current_indent");
+        if (!out.indicator_rect.isValid())
+            out.missing.push_back("indicator_rect");
+        if (!out.text_rect.isValid())
+            out.missing.push_back("text_rect");
+    } else {
+        out.missing.push_back("current");
+    }
+    //   名字那一栏画不下的行：把它的完整名字与它此刻带着的悬停提示一起交出来。量的是这一行自己的字。
+    for (QTreeWidgetItem *item : items) {
+        const std::string identity = item->data(0, Qt::UserRole).toString().toStdString();
+        const QString name = item->text(0);
+        const QFont font = the_font_of(*tree_, item, paint_of(identity));
+        if (QFontMetrics(font).horizontalAdvance(name) > columns_.object)
+            out.elided.push_back(ElidedName{identity, name.toStdString(), item->toolTip(0).toStdString()});
+    }
+    return out;
+}
+
 StructureView::~StructureView() {
     if (tree_ == nullptr)
         return;
@@ -465,13 +572,13 @@ void StructureView::show_rows(const values::RowModel &rows, const std::vector<st
     }
     for (QTreeWidgetItem *item : all_items())
         item->setExpanded(true);
+    //   当前行每一趟都落回这一份答案说的那一行：控件自己的当前行会被右键与方向键挪走，而会话那一格没有动过，
+    //   不落回来这条视图就与答案说的不是同一行了。落当前行会把它上面那几组展开，所以折叠在它之后才放回去。
+    set_the_current_row(the_main_);
     for (const std::string &identity : folded) {
         if (QTreeWidgetItem *item = find_the_item(identity))
             item->setExpanded(false);
     }
-    //   当前行每一趟都落回这一份答案说的那一行：控件自己的当前行会被右键与方向键挪走，而会话那一格没有动过，
-    //   不落回来这条视图就与答案说的不是同一行了。
-    set_the_current_row(the_main_);
     tree_->viewport()->update();
 }
 

@@ -5,6 +5,7 @@
 #include "session/view_write.h"
 
 #include <QtCore/QObject>
+#include <QtCore/QRect>
 #include <QtWidgets/QTreeWidget>
 
 #include <functional>
@@ -54,6 +55,67 @@ class StructureView : public QObject {
         int kind = kDefaultKindWidth;
         int keys = kDefaultKeysWidth;
     };
+
+    struct Scrollbar {
+        int minimum = 0;
+        int maximum = 0;
+        int page_step = 0;
+        int value = 0;
+    };
+
+    //   名字那一栏装不下的行：完整名字与它此刻带着的悬停提示。
+    struct ElidedName {
+        std::string identity;
+        std::string name;
+        std::string tooltip;
+    };
+
+    //   一行此刻退了多少像素：量的是控件画出来的那一格，不是把层级再算一遍。
+    struct RowIndent {
+        std::string identity;
+        int indent = 0;
+    };
+
+    //   一行被画成什么，以及这一行的字是不是加粗：两格都从控件那一句判定来，不是另写一份规则。
+    struct PaintedRow {
+        std::string identity;
+        SelectionPaint paint = SelectionPaint::None;
+        bool bold = false;
+    };
+
+    //   这一份视图此刻的那几格：行、档位、缩进、符号与文字的矩形、两个计数器、折叠身份、被省略的名字。
+    //   一格都量不到的（没有窗口的那一跑）在 missing 里点名，答案照旧是一个对象。
+    struct LiveReading {
+        int rows = 0;
+        int visible_rows = 0;
+        std::vector<std::string> identities;
+        std::vector<std::string> folded;
+        bool has_current = false;
+        std::string current;
+        std::vector<std::string> marked;
+        std::size_t painted_rows = 0;
+        std::vector<std::string> painted_identities;
+        std::size_t main_rows = 0;
+        std::string main_identity;
+        std::vector<PaintedRow> paints;
+        int indentation = 0;
+        std::vector<RowIndent> indents;
+        int current_indent = -1;
+        QRect indicator_rect;
+        QRect text_rect;
+        long long indicator_presses = 0;
+        long long indicator_toggles = 0;
+        long long delete_keys_ignored = 0;
+        Columns columns;
+        int columns_total = 0;
+        int panel_width = 0;
+        int first_column_x = 0;
+        Scrollbar hscroll;
+        std::vector<ElidedName> elided;
+        std::vector<std::string> missing;
+    };
+
+    LiveReading live_reading() const;
 
     explicit StructureView(QTreeWidget *tree);
     ~StructureView() override;

@@ -57,6 +57,68 @@ std::string the_mode_names() {
     return names;
 }
 
+std::vector<std::string> the_cells_only_a_window_has() {
+    return {"rows",    "identities", "folded",  "current", "marked",  "paints",
+            "indents", "indicator",  "presses", "columns", "hscroll", "elided"};
+}
+
+std::string a_list_of(const std::vector<std::string> &values) {
+    std::string out;
+    for (const std::string &one : values)
+        out += (out.empty() ? "" : ",") + a_quoted(one);
+    return out;
+}
+
+std::string a_rect_of(const QRect &rect) {
+    return std::string("{\"x\":") + an_integer(rect.x()) + ",\"y\":" + an_integer(rect.y()) +
+           ",\"width\":" + an_integer(rect.width()) + ",\"height\":" + an_integer(rect.height()) + "}";
+}
+
+std::string the_live_reading_text(const StructureView::LiveReading &reading, bool has_window, int top_level) {
+    std::string paints;
+    for (const StructureView::PaintedRow &one : reading.paints) {
+        const char *const tier = one.paint == SelectionPaint::Main     ? "main"
+                                 : one.paint == SelectionPaint::Member ? "member"
+                                                                       : "none";
+        paints += (paints.empty() ? "" : ",") + std::string("{\"identity\":") + a_quoted(one.identity) +
+                  ",\"paint\":" + a_quoted(tier) + ",\"bold\":" + (one.bold ? "true" : "false") + "}";
+    }
+    std::string indents;
+    for (const StructureView::RowIndent &one : reading.indents)
+        indents += (indents.empty() ? "" : ",") + std::string("{\"identity\":") + a_quoted(one.identity) +
+                   ",\"indent\":" + an_integer(one.indent) + "}";
+    std::string elided;
+    for (const StructureView::ElidedName &one : reading.elided)
+        elided += (elided.empty() ? "" : ",") + std::string("{\"identity\":") + a_quoted(one.identity) +
+                  ",\"name\":" + a_quoted(one.name) + ",\"tooltip\":" + a_quoted(one.tooltip) + "}";
+    return std::string("{\"has_window\":") + (has_window ? "true" : "false") + ",\"rows\":" + an_integer(reading.rows) +
+           ",\"top_level\":" + an_integer(top_level) + ",\"visible_rows\":" + an_integer(reading.visible_rows) +
+           ",\"identities\":[" + a_list_of(reading.identities) + "],\"folded\":[" + a_list_of(reading.folded) +
+           "],\"has_current\":" + (reading.has_current ? "true" : "false") +
+           ",\"current\":" + a_quoted(reading.current) + ",\"marked\":[" + a_list_of(reading.marked) +
+           "],\"painted_rows\":" + an_integer(static_cast<long long>(reading.painted_rows)) +
+           ",\"painted_identities\":[" + a_list_of(reading.painted_identities) +
+           "],\"main_rows\":" + an_integer(static_cast<long long>(reading.main_rows)) +
+           ",\"main_identity\":" + a_quoted(reading.main_identity) + ",\"paints\":[" + paints +
+           "],\"indentation\":" + an_integer(reading.indentation) + ",\"indents\":[" + indents +
+           "],\"current_indent\":" + an_integer(reading.current_indent) +
+           ",\"indicator_rect\":" + a_rect_of(reading.indicator_rect) +
+           ",\"text_rect\":" + a_rect_of(reading.text_rect) +
+           ",\"indicator_presses\":" + an_integer(reading.indicator_presses) +
+           ",\"indicator_toggles\":" + an_integer(reading.indicator_toggles) +
+           ",\"delete_keys_ignored\":" + an_integer(reading.delete_keys_ignored) +
+           ",\"columns\":{\"object\":" + an_integer(reading.columns.object) +
+           ",\"kind\":" + an_integer(reading.columns.kind) + ",\"keys\":" + an_integer(reading.columns.keys) +
+           "},\"columns_total\":" + an_integer(reading.columns_total) +
+           ",\"panel_width\":" + an_integer(reading.panel_width) +
+           ",\"first_column_x\":" + an_integer(reading.first_column_x) +
+           ",\"hscroll\":{\"minimum\":" + an_integer(reading.hscroll.minimum) +
+           ",\"maximum\":" + an_integer(reading.hscroll.maximum) +
+           ",\"page_step\":" + an_integer(reading.hscroll.page_step) +
+           ",\"value\":" + an_integer(reading.hscroll.value) + "},\"elided\":[" + elided + "],\"missing\":[" +
+           a_list_of(reading.missing) + "]}";
+}
+
 //   The model a row stands on, as the number the identity readings report: a row's own model cell is the slot the
 //   model stands in, and the selection speaks of the model's own number.
 int the_model_number_of(const EditData &edit, const values::RowIdentity &row) {
@@ -69,37 +131,37 @@ int the_model_number_of(const EditData &edit, const values::RowIdentity &row) {
 }
 
 void register_the_structure_calls() {
-    add_operator(a_call("structure_view", "the rows the structure view holds, in the order it shows them", {},
-                        [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
-                            Answer answer;
-                            MainWindow *window = the_window_or_nothing("structure_view", answer);
-                            if (window == nullptr)
-                                return answer;
-                            answer.reading.shape = operators::AnswerShape::Text;
-                            const StructureView *view = window->structure();
-                            if (view == nullptr) {
-                                answer.refuse("structure_view: this window has no structure view widget; nothing was"
-                                              " read");
-                                answer.reading.text = answer.refusal;
-                                return answer;
-                            }
-                            const std::string marked = selection_text_of(*view);
-                            std::string folded;
-                            for (const std::string &identity : view->folded_rows())
-                                folded += (folded.empty() ? "" : ",") + a_quoted(identity);
-                            const StructureView::Columns columns = view->columns();
-                            answer.reading.text =
-                                std::string("{\"rows\":") + an_integer(view->rows()) +
-                                ",\"top_level\":" + an_integer(view->top_level_rows()) +
-                                ",\"visible_rows\":" + an_integer(view->visible_rows()) + ",\"folded\":[" + folded +
-                                "]" + ",\"indicator_presses\":" + an_integer(view->indicator_presses()) +
-                                ",\"indicator_toggles\":" + an_integer(view->indicator_toggles()) +
-                                ",\"columns\":{\"object\":" + an_integer(columns.object) +
-                                ",\"kind\":" + an_integer(columns.kind) + ",\"keys\":" + an_integer(columns.keys) +
-                                "},\"current\":" + a_quoted(view->the_current_row()) +
-                                ",\"selected\":" + a_quoted(marked) + "}";
-                            return answer;
-                        }));
+    add_operator(a_call(
+        "structure_view",
+        "the rows the structure view holds, in the order it shows them, with the tier each of those"
+        " rows stands in, how far each one is indented, the rectangles of the current row's expand"
+        " symbol and its text, the two counters and the names that do not fit",
+        {}, [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            answer.reading.shape = operators::AnswerShape::Text;
+            StructureView::LiveReading reading;
+            const MainWindow *window = the_window_of_this_run();
+            const StructureView *view = window != nullptr ? window->structure() : nullptr;
+            if (view != nullptr) {
+                reading = view->live_reading();
+            } else {
+                //   没有窗口的那一跑读不到这几格：整条读数照旧是一个对象，缺的是哪几格在 missing
+                //   里点名，而不是把一条它本来答得出一半的读数整条拒掉。
+                reading.missing = the_cells_only_a_window_has();
+            }
+            answer.reading.text =
+                the_live_reading_text(reading, view != nullptr, view != nullptr ? view->top_level_rows() : 0);
+            answer.log.assign(
+                1, log_line(LogLevel::Ok,
+                            std::string("structure_view: the live structure view holds ") +
+                                std::to_string(reading.rows) + " row(s) (" + std::to_string(reading.visible_rows) +
+                                " visible, " + std::to_string(reading.folded.size()) + " group(s) folded); " +
+                                std::to_string(reading.painted_rows) + " row(s) stand in the selection and " +
+                                std::to_string(reading.main_rows) +
+                                " of them is the main row; this is a reading: not one"
+                                " accounting line was written"));
+            return answer;
+        }));
 
     add_operator(a_call(
         "structure_display", "the column widths the structure view is drawn with",
