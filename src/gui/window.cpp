@@ -439,7 +439,6 @@ std::string MainWindow::run_the_console_line(const std::string &code) {
         const operators::OperatorDoor::ScriptScope the_scope = host_.open_a_script_scope();
         said = the_text_of_a_report(interpreter().run(code));
     }
-    catch_up();
     if (ConsolePanel *panel = console(); panel != nullptr) {
         panel->append(QString::fromUtf8((">>> " + code).c_str()));
         panel->append(QString::fromStdString(said));
@@ -475,7 +474,6 @@ ScriptReport MainWindow::run_a_script_under_the_data_root(const std::string &rel
         const operators::OperatorDoor::ScriptScope the_scope = host_.open_a_script_scope();
         report = interpreter().run_file(path);
     }
-    catch_up();
     return report;
 }
 
@@ -1032,20 +1030,26 @@ void MainWindow::the_pointer_arrived(const PointerEvent &event) {
 
 void MainWindow::beat_once() {
     ++beats_;
+    //   The clock's beat is the picture's, not the panels': the one scope this call closes refreshes nothing, so an
+    //   idle window rebuilds no widget. The one cell the beat moves is the playhead, because the clock is the
+    //   picture's clock and the time view draws where it stands.
+    const bool the_beat_was_running = in_the_beat_;
+    in_the_beat_ = true;
     operators::OperatorResult answer;
     call("beat_viewport", operators::Params(), answer);
+    in_the_beat_ = the_beat_was_running;
+    TimeView *view = time_view();
+    if (view == nullptr)
+        return;
+    const int cursor = static_cast<int>(host_.the_session().view().cursor());
+    if (cursor != view->frame())
+        view->show_frame(cursor);
 }
 
-void MainWindow::note_the_call(const operators::OperatorCallEvent &the_call) {
-    if (the_call.depth != 1)
-        return;
-    if (catching_up_)
-        return;
-    catch_up();
-}
+void MainWindow::note_the_call(const operators::OperatorCallEvent &) {}
 
 void MainWindow::note_the_scope_closed(const operators::OperatorScopeReport &) {
-    if (catching_up_)
+    if (catching_up_ || in_the_beat_)
         return;
     catch_up();
 }

@@ -145,9 +145,10 @@ class MainWindow : public QMainWindow, public host::HostView, private operators:
     //   step to move. The menu bar and a row's own context menu read this one answer.
     bool the_row_can_act(const MenuAction &row) const;
 
+    //   A call is one scope and a script's calls are one scope together, so the window follows the values once, when
+    //   the outermost scope closes -- the moment the checkpoint lands too. The calls themselves are not answered one by
+    //   one: a window that did both would rebuild every panel twice per call.
     void note_the_call(const operators::OperatorCallEvent &the_call) override;
-    //   A script's calls run deeper than one, so the window does not hear them one by one: it follows the values when
-    //   the script's one outermost scope closes, which is the same moment the checkpoint lands.
     void note_the_scope_closed(const operators::OperatorScopeReport &the_scope) override;
 
   protected:
@@ -202,6 +203,7 @@ class MainWindow : public QMainWindow, public host::HostView, private operators:
     std::string the_reading_in_hand_;
     bool the_divider_was_placed_ = false;
     bool catching_up_ = false;
+    bool in_the_beat_ = false;
     long long refreshes_ = 0;
     long long beats_ = 0;
 };
