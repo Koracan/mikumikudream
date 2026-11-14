@@ -81,12 +81,30 @@ class StructureView : public QObject {
     //   展开符号那一格被按了几次，其中几次真的换了展开状态。
     long long indicator_presses() const { return indicator_presses_; }
     long long indicator_toggles() const { return indicator_toggles_; }
+    //   结构视图只选不删：按下删除键的次数（它被接住，什么也不删）。
+    long long delete_keys_ignored() const { return delete_keys_ignored_; }
     //   按一下某一行的符号：与真的按下那一格走同一处。没有符号的那一行什么也不做，返回 false。
     bool press_the_indicator(const std::string &identity);
     std::vector<std::string> identities() const;
-    const std::string &the_current_row() const { return current_; }
+    //   控件此刻的当前行读的是控件自己那一格：键盘把它挪走之后它与上一次点过的那一行不是同一行。
+    std::string the_current_row() const;
     //   The rows drawn in the selection, in the order the answer named them: the reader of the two panels' marks.
     const std::vector<std::string> &the_marked_rows() const { return marked_; }
+
+    //   一次点击按哪一样改集合：无修饰替换、Ctrl 加选（点已经选中的那一行是去掉）、Shift 从当前行连选。
+    enum class ClickGesture { Replace, Add, Remove, Extend };
+
+    static constexpr const char *kClickGestureNames = "replace,add,remove,extend";
+    static const char *a_click_gesture_name(ClickGesture gesture);
+    static bool a_click_gesture_named(const std::string &name, ClickGesture *out);
+
+    //   这一次点击把哪几行按什么方式交给会话，按交出去的次序（最后一行是主选中）。组行不属于这一列：它只开合。
+    std::vector<std::pair<std::string, values::SelectMode>> the_rows_this_click_names(const std::string &identity,
+                                                                                      ClickGesture gesture) const;
+    //   一次点击落在这一行上：组行按它自己的符号开合，其余按上面那一列交给窗口；当前行落到这一行。
+    void click_the_row(const std::string &identity, ClickGesture gesture);
+    //   当前行落到某一行（刷新之后把当前行钉回主选中那一行也走这里）。
+    void set_the_current_row(const std::string &identity);
 
     //   One row's menu, answered as a reading: what it holds, which item was chosen and where that item landed. The
     //   right button and a call both come through here, so a menu item is the same door a click on the menu row is.
@@ -97,6 +115,10 @@ class StructureView : public QObject {
 
   private:
     std::vector<QTreeWidgetItem *> all_items() const;
+    //   从锚点那一行到这一行之间那几根骨与 IK 骨，按行序，两头都不算。
+    std::vector<std::string> the_range_between(const std::string &anchor, const std::string &target) const;
+    bool the_row_is_a_group(const std::string &identity) const;
+    void notify_the_click(const std::string &identity, ClickGesture gesture);
     void build_the_menu();
     //   The menu's items, put in place and answered back in order: the reading asks what they hold, the right button
     //   connects each one to the row it was opened for.
@@ -114,8 +136,10 @@ class StructureView : public QObject {
     std::vector<std::string> marked_;
     std::string the_main_;
     int rows_ = 0;
+    bool updating_ = false;
     long long indicator_presses_ = 0;
     long long indicator_toggles_ = 0;
+    long long delete_keys_ignored_ = 0;
     std::function<void(const std::string &, values::SelectMode)> row_clicked_;
     std::function<std::vector<RowMenuItem>(const std::string &)> items_of_;
     std::function<std::string(const std::string &, const std::string &)> run_item_;

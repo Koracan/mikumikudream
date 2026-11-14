@@ -255,118 +255,119 @@ void register_the_structure_calls() {
                             return answer;
                         }));
 
-    add_operator(
-        a_call("structure_row", "click one row of the structure view and answer the selection it left",
-               {
-                   {"row", true,
-                    "which row to click, by the identity the row model gives it (model:0, bone:<index>,"
-                    " ik:<index>, group:<display frame index>, group:ungrouped, group:morph.<category> or"
-                    " morph:<index>; a row of a later model carries that model's prefix, model:1/bone:3)",
-                    "", operators::ParamType::Text},
-                   {"mode", false,
-                    "how this click changes the selection: replace clears the set and selects this row, add"
-                    " puts it into the set (the last one clicked becomes the main selection), remove takes it"
-                    " out. The default is replace (a plain click)",
-                    "replace,add,remove", operators::ParamType::Text},
-               },
-               [](const Params &params, const EditData &edit, const session::View &view, const session::EditStack &) {
-                   AnswerWith<session::View> answer;
-                   answer.view() = view;
-                   answer.reading.shape = operators::AnswerShape::Text;
-                   const std::string identity = operators::param_text(params, "row");
-                   values::RowIdentity parsed;
-                   //   One click of this view: the group rows need the widget (that is where a fold lives), so this
-                   //   call reads the window the same way every other call of this layer does.
-                   operators::Answer probe;
-                   MainWindow *window = the_window_or_nothing("structure_row", probe);
-                   if (window == nullptr) {
-                       answer.reading = probe.reading;
-                       answer.refuse(probe.refusal);
-                       answer.reading.text = probe.refusal;
-                       return answer;
-                   }
-                   if (!values::parse_row_identity(identity, &parsed)) {
-                       answer.refuse("structure_row: refusing: '" + identity + "' is not a row identity (" +
-                                     values::row_identity_syntax_text() + "); nothing was done");
-                       answer.reading.text = answer.refusal;
-                       return answer;
-                   }
-                   values::SelectMode mode = values::SelectMode::Replace;
-                   if (!the_mode_of(params, &mode)) {
-                       answer.refuse("structure_row: refusing: '" + operators::param_text(params, "mode") +
-                                     "' is not a way a click changes the selection (" + the_mode_names() +
-                                     "); nothing was done");
-                       answer.reading.text = answer.refusal;
-                       return answer;
-                   }
-                   const values::RowModel &rows = operators::the_rows_of(edit);
-                   const values::Row *row = find_row(rows, parsed);
-                   if (row == nullptr) {
-                       answer.refuse("structure_row: refusing: the row '" + identity +
-                                     "' is not in this session's row model (it holds " +
-                                     std::to_string(rows.rows.size()) + " row(s)); nothing was done");
-                       answer.reading.text = answer.refusal;
-                       return answer;
-                   }
-                   if (parsed.kind == values::RowKind::Group) {
-                       StructureView *structure = window->structure();
-                       if (structure == nullptr) {
-                           answer.refuse("structure_row: this window has no structure view widget, so there is no"
-                                         " expand symbol to press; nothing was done");
-                           answer.reading.text = answer.refusal;
-                           return answer;
-                       }
-                       if (!structure->press_the_indicator(identity)) {
-                           answer.refuse("structure_row: refusing: the group row '" + identity +
-                                         "' has no expand symbol to press (the rows it stands for are not in this"
-                                         " window's tree); nothing was done");
-                           answer.reading.text = answer.refusal;
-                           return answer;
-                       }
-                       //   组行只开合：会话的选择一格不动，所以这里一格都不写。
-                       std::string folded;
-                       for (const std::string &one : structure->folded_rows())
-                           folded += (folded.empty() ? "" : ",") + a_quoted(one);
-                       answer.reading.text = std::string("{\"row\":") + a_quoted(identity) +
-                                             ",\"mode\":" + a_quoted(select_mode_name(mode)) +
-                                             ",\"folded\":true,\"folded_rows\":[" + folded + "]" +
-                                             ",\"indicator_presses\":" + an_integer(structure->indicator_presses()) +
-                                             ",\"indicator_toggles\":" + an_integer(structure->indicator_toggles()) +
-                                             ",\"current\":" + a_quoted(structure->the_current_row()) +
-                                             ",\"selected\":" + a_quoted(selection_text_of(*structure)) + "}";
-                       return answer;
-                   }
-                   session::Selection selection =
-                       session::the_selection_on_the_model(view.selection(), the_model_number_of(edit, parsed));
-                   switch (parsed.kind) {
-                   case values::RowKind::Bone:
-                   case values::RowKind::Ik:
-                       selection = session::the_selection_after_a_bone_click(selection, parsed.index, mode);
-                       break;
-                   case values::RowKind::Controller:
-                       selection = session::the_selection_after_a_controller_click(selection, row->name, mode);
-                       break;
-                   case values::RowKind::Morph:
-                       selection = session::the_selection_after_a_morph_click(selection, row->name, mode);
-                       break;
-                   case values::RowKind::Camera:
-                       selection = session::the_selection_after_a_camera_click(selection, mode);
-                       break;
-                   case values::RowKind::Model:
-                   case values::RowKind::Group:
-                       break;
-                   }
-                   answer.view() = session::write_the_selection(view, selection);
-                   answer.reading.text =
-                       std::string("{\"row\":") + a_quoted(identity) + ",\"mode\":" + a_quoted(select_mode_name(mode)) +
-                       ",\"bones\":" + an_integer(static_cast<long long>(selection.bones.size())) +
-                       ",\"morphs\":" + an_integer(static_cast<long long>(selection.morphs.size())) +
-                       ",\"camera\":" + (selection.on_the_scene_camera ? "true" : "false") + ",\"main\":" +
-                       a_quoted(values::row_identity_text(values::RowKind::Bone, selection.main_bone(), std::string(),
-                                                          selection.model_identity)) +
-                       "}";
-                   return answer;
-               }));
+    add_operator(a_call(
+        "structure_row", "click one row of the structure view and answer the selection it left",
+        {
+            {"row", true,
+             "which row to click, by the identity the row model gives it (model:0, bone:<index>,"
+             " ik:<index>, group:<display frame index>, group:ungrouped, group:morph.<category> or"
+             " morph:<index>; a row of a later model carries that model's prefix, model:1/bone:3)",
+             "", operators::ParamType::Text},
+            {"mode", false,
+             "how this click changes the selection: replace is the plain click (the set becomes this"
+             " row), add is the control click (the row goes into the set, and a row that is already in"
+             " it comes out), remove takes it out, extend is the shift click (every bone between the"
+             " current row and this one). The default is replace",
+             "replace,add,remove,extend", operators::ParamType::Text},
+        },
+        [](const Params &params, const EditData &edit, const session::View &, const session::EditStack &) {
+            Answer answer;
+            answer.reading.shape = operators::AnswerShape::Text;
+            const std::string identity = operators::param_text(params, "row");
+            values::RowIdentity parsed;
+            //   One click of this view: the group rows need the widget (that is where a fold lives), so this
+            //   call reads the window the same way every other call of this layer does.
+            MainWindow *window = the_window_or_nothing("structure_row", answer);
+            if (window == nullptr)
+                return answer;
+            if (!values::parse_row_identity(identity, &parsed)) {
+                answer.refuse("structure_row: refusing: '" + identity + "' is not a row identity (" +
+                              values::row_identity_syntax_text() + "); nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            StructureView::ClickGesture gesture = StructureView::ClickGesture::Replace;
+            const std::string gesture_text = operators::param_text(params, "mode");
+            if (!gesture_text.empty() && !StructureView::a_click_gesture_named(gesture_text, &gesture)) {
+                answer.refuse("structure_row: refusing: '" + gesture_text +
+                              "' is not a way a click changes the selection (the ways are " +
+                              StructureView::kClickGestureNames + "); nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            StructureView *structure = window->structure();
+            if (structure == nullptr) {
+                answer.refuse("structure_row: this window has no structure view widget, so there is no row to"
+                              " click; nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const values::RowModel &rows = operators::the_rows_of(edit);
+            const values::Row *row = find_row(rows, parsed);
+            if (row == nullptr) {
+                answer.refuse("structure_row: refusing: the row '" + identity +
+                              "' is not in this session's row model (it holds " + std::to_string(rows.rows.size()) +
+                              " row(s)); nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            if (parsed.kind == values::RowKind::Group) {
+                if (!structure->press_the_indicator(identity)) {
+                    answer.refuse("structure_row: refusing: the group row '" + identity +
+                                  "' has no expand symbol to press (the rows it stands for are not in this"
+                                  " window's tree); nothing was done");
+                    answer.reading.text = answer.refusal;
+                    return answer;
+                }
+                //   组行只开合：会话的选择一格不动，所以这里一格都不写。
+                std::string folded;
+                for (const std::string &one : structure->folded_rows())
+                    folded += (folded.empty() ? "" : ",") + a_quoted(one);
+                answer.reading.text = std::string("{\"row\":") + a_quoted(identity) +
+                                      ",\"mode\":" + a_quoted(StructureView::a_click_gesture_name(gesture)) +
+                                      ",\"folded\":true,\"folded_rows\":[" + folded + "]" +
+                                      ",\"indicator_presses\":" + an_integer(structure->indicator_presses()) +
+                                      ",\"indicator_toggles\":" + an_integer(structure->indicator_toggles()) +
+                                      ",\"current\":" + a_quoted(structure->the_current_row()) +
+                                      ",\"selected\":" + a_quoted(selection_text_of(*structure)) + "}";
+                return answer;
+            }
+            //   这一次点击要改的那几行：手势怎么翻成行与方式只有一处，视图自己那一下走的也是它。每一行都走
+            //   select_row 那一条写选择的门，于是"站在哪一份模型上"、"Ctrl 与 Shift 跨模型被拒"只有一处实现。
+            //   锚点读的是这一下之前的当前行，所以先把该交出去的那几行算出来，再落当前行。
+            const std::vector<std::pair<std::string, values::SelectMode>> touched =
+                structure->the_rows_this_click_names(identity, gesture);
+            structure->set_the_current_row(identity);
+            std::string refused;
+            for (const std::pair<std::string, values::SelectMode> &one : touched) {
+                operators::Params row_params;
+                row_params["row"] = one.first;
+                row_params["mode"] = select_mode_name(one.second);
+                operators::OperatorResult landed;
+                const operators::CallStatus status = window->call("select_row", row_params, landed);
+                if (status == operators::CallStatus::Ran && landed.ok)
+                    continue;
+                refused = landed.refusal.empty() ? operators::call_status_text(status, landed.ok) : landed.refusal;
+                break;
+            }
+            const session::Selection &selection = window->the_session().view().selection();
+            const values::SelectionRows marks = values::selection_rows_of(edit, selection, rows);
+            std::string marked;
+            for (const std::string &one : marks.members)
+                marked += (marked.empty() ? "" : ",") + a_quoted(one);
+            answer.reading.text = std::string("{\"row\":") + a_quoted(identity) +
+                                  ",\"mode\":" + a_quoted(StructureView::a_click_gesture_name(gesture)) +
+                                  ",\"rows\":" + an_integer(static_cast<long long>(touched.size())) +
+                                  ",\"bones\":" + an_integer(static_cast<long long>(selection.bones.size())) +
+                                  ",\"morphs\":" + an_integer(static_cast<long long>(selection.morphs.size())) +
+                                  ",\"camera\":" + (selection.on_the_scene_camera ? "true" : "false") +
+                                  ",\"main\":" + a_quoted(marks.main) + ",\"marked\":[" + marked + "]" +
+                                  ",\"current\":" + a_quoted(structure->the_current_row()) +
+                                  ",\"refused\":" + a_quoted(refused) + "}";
+            if (!refused.empty())
+                answer.refuse(refused);
+            return answer;
+        }));
 }
 
 }

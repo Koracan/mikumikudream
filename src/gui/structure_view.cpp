@@ -5,6 +5,7 @@
 #include <QtCore/QEvent>
 #include <QtCore/QModelIndex>
 #include <QtCore/QString>
+#include <QtGui/QKeyEvent>
 #include <QtGui/QMouseEvent>
 #include <QtGui/QAction>
 #include <QtGui/QFontMetrics>
@@ -132,20 +133,154 @@ StructureView::StructureView(QTreeWidget *tree) : tree_(tree) {
     tree_->installEventFilter(this);
     set_columns(columns_.object, columns_.kind, columns_.keys);
     QObject::connect(tree_, &QTreeWidget::itemClicked, tree_, [this](QTreeWidgetItem *item, int) {
-        if (item == nullptr || !row_clicked_)
+        if (item == nullptr)
             return;
         const std::string identity = item->data(0, Qt::UserRole).toString().toStdString();
         if (identity.empty())
             return;
-        current_ = identity;
-        values::SelectMode mode = values::SelectMode::Replace;
         const Qt::KeyboardModifiers held = QGuiApplication::keyboardModifiers();
-        if ((held & Qt::ControlModifier) != 0)
-            mode = values::SelectMode::Add;
-        else if ((held & Qt::ShiftModifier) != 0)
-            mode = values::SelectMode::Remove;
-        row_clicked_(identity, mode);
+        ClickGesture gesture = ClickGesture::Replace;
+        if ((held & Qt::ShiftModifier) != 0)
+            gesture = ClickGesture::Extend;
+        else if ((held & Qt::ControlModifier) != 0)
+            gesture = ClickGesture::Add;
+        click_the_row(identity, gesture);
     });
+    //   键盘把当前行挪走，与点一下那一行是同一件事：选择跟着走（组行除外：挪到一个组上不改选择，也不开合它）。
+    QObject::connect(tree_, &QTreeWidget::currentItemChanged, tree_,
+                     [this](QTreeWidgetItem *current, QTreeWidgetItem *) {
+                         if (updating_ || current == nullptr)
+                             return;
+                         const std::string identity = current->data(0, Qt::UserRole).toString().toStdString();
+                         if (identity.empty() || identity == current_ || the_row_is_a_group(identity))
+                             return;
+                         current_ = identity;
+                         notify_the_click(identity, ClickGesture::Replace);
+                     });
+}
+
+const char *StructureView::a_click_gesture_name(ClickGesture gesture) {
+    switch (gesture) {
+    case ClickGesture::Replace:
+        return "replace";
+    case ClickGesture::Add:
+        return "add";
+    case ClickGesture::Remove:
+        return "remove";
+    case ClickGesture::Extend:
+        return "extend";
+    }
+    return "replace";
+}
+
+bool StructureView::a_click_gesture_named(const std::string &name, ClickGesture *out) {
+    for (const ClickGesture gesture :
+         {ClickGesture::Replace, ClickGesture::Add, ClickGesture::Remove, ClickGesture::Extend}) {
+        if (name == a_click_gesture_name(gesture)) {
+            *out = gesture;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool StructureView::the_row_is_a_group(const std::string &identity) const {
+    values::RowIdentity parsed;
+    return values::parse_row_identity(identity, &parsed) && parsed.kind == values::RowKind::Group;
+}
+
+std::vector<std::string> StructureView::the_range_between(const std::string &anchor, const std::string &target) const {
+    std::vector<std::string> out;
+    const std::vector<QTreeWidgetItem *> items = all_items();
+    int from = -1;
+    int to = -1;
+    for (std::size_t index = 0; index < items.size(); ++index) {
+        const std::string identity = items[index]->data(0, Qt::UserRole).toString().toStdString();
+        if (identity == anchor)
+            from = static_cast<int>(index);
+        if (identity == target)
+            to = static_cast<int>(index);
+    }
+    if (from < 0 || to < 0)
+        return out;
+    const int first = from < to ? from : to;
+    const int last = from < to ? to : from;
+    for (int index = first; index <= last; ++index) {
+        //   连选只连骨与 IK 骨：中间那些组行与形态行不进来。
+        values::RowIdentity parsed;
+        const std::string identity =
+            items[static_cast<std::size_t>(index)]->data(0, Qt::UserRole).toString().toStdString();
+        if (!values::parse_row_identity(identity, &parsed))
+            continue;
+        if (parsed.kind != values::RowKind::Bone && parsed.kind != values::RowKind::Ik)
+            continue;
+        if (index == from || index == to)
+            continue;
+        out.push_back(items[static_cast<std::size_t>(index)]->data(0, Qt::UserRole).toString().toStdString());
+    }
+    return out;
+}
+
+std::vector<std::pair<std::string, values::SelectMode>>
+StructureView::the_rows_this_click_names(const std::string &identity, ClickGesture gesture) const {
+    std::vector<std::pair<std::string, values::SelectMode>> out;
+    values::RowIdentity target;
+    if (!values::parse_row_identity(identity, &target))
+        return out;
+    if (gesture == ClickGesture::Remove) {
+        out.emplace_back(identity, values::SelectMode::Remove);
+        return out;
+    }
+    if (gesture == ClickGesture::Add) {
+        //   Ctrl 点已经选中的那一行是去掉：加与去是同一个手势的两面。
+        out.emplace_back(identity, is_marked(identity) ? values::SelectMode::Remove : values::SelectMode::Add);
+        return out;
+    }
+    values::RowIdentity anchor;
+    const bool have_anchor = values::parse_row_identity(current_, &anchor);
+    const bool a_bone = target.kind == values::RowKind::Bone || target.kind == values::RowKind::Ik;
+    if (gesture == ClickGesture::Extend && a_bone && have_anchor && anchor.model == target.model) {
+        for (const std::string &one : the_range_between(current_, identity))
+            out.emplace_back(one, values::SelectMode::Add);
+        out.emplace_back(identity, values::SelectMode::Add);
+        return out;
+    }
+    //   Shift 落到另一份模型的骨上（或者落在不是骨的行上）：只把点中的那一行交出去，跨模型的那一下由会话点名拒绝。
+    out.emplace_back(identity, gesture == ClickGesture::Extend ? values::SelectMode::Add : values::SelectMode::Replace);
+    return out;
+}
+
+void StructureView::notify_the_click(const std::string &identity, ClickGesture gesture) {
+    if (!row_clicked_)
+        return;
+    for (const std::pair<std::string, values::SelectMode> &one : the_rows_this_click_names(identity, gesture))
+        row_clicked_(one.first, one.second);
+}
+
+void StructureView::set_the_current_row(const std::string &identity) {
+    current_ = identity;
+    QTreeWidgetItem *item = find_the_item(identity);
+    if (item == nullptr || !tree_)
+        return;
+    const bool previous = updating_;
+    updating_ = true;
+    tree_->setCurrentItem(item);
+    updating_ = previous;
+}
+
+void StructureView::click_the_row(const std::string &identity, ClickGesture gesture) {
+    if (the_row_is_a_group(identity)) {
+        //   组行只开合：这一下与按它自己的符号是同一处，会话的选择一格不动。
+        press_the_indicator(identity);
+        return;
+    }
+    //   锚点读的是这一下之前的当前行，所以先把该交出去的那几行算出来，再落当前行。
+    const std::vector<std::pair<std::string, values::SelectMode>> rows = the_rows_this_click_names(identity, gesture);
+    set_the_current_row(identity);
+    if (!row_clicked_)
+        return;
+    for (const std::pair<std::string, values::SelectMode> &one : rows)
+        row_clicked_(one.first, one.second);
 }
 
 StructureView::~StructureView() {
@@ -157,7 +292,16 @@ StructureView::~StructureView() {
 }
 
 bool StructureView::eventFilter(QObject *watched, QEvent *event) {
-    if (tree_ == nullptr || event == nullptr || watched != tree_->viewport())
+    if (tree_ == nullptr || event == nullptr)
+        return QObject::eventFilter(watched, event);
+    if (watched == tree_ && event->type() == QEvent::KeyPress &&
+        static_cast<QKeyEvent *>(event)->key() == Qt::Key_Delete) {
+        //   结构视图只选不删：删除键在这里被接住，什么也不删，别的键照旧交给控件。
+        ++delete_keys_ignored_;
+        event->accept();
+        return true;
+    }
+    if (watched != tree_->viewport())
         return QObject::eventFilter(watched, event);
     //   同一个格子上的第二次快按会被平台翻成双击、不再发一次按下：符号这一格两种都认，连点几下就开合几下。
     if (event->type() != QEvent::MouseButtonPress && event->type() != QEvent::MouseButtonDblClick)
@@ -248,6 +392,11 @@ bool StructureView::is_marked(const std::string &identity) const {
     return std::find(marked_.begin(), marked_.end(), identity) != marked_.end();
 }
 
+std::string StructureView::the_current_row() const {
+    const QTreeWidgetItem *item = tree_ != nullptr ? tree_->currentItem() : nullptr;
+    return item == nullptr ? std::string() : item->data(0, Qt::UserRole).toString().toStdString();
+}
+
 SelectionPaint StructureView::paint_of(const std::string &identity) const {
     if (identity.empty() || !is_marked(identity))
         return SelectionPaint::None;
@@ -320,6 +469,9 @@ void StructureView::show_rows(const values::RowModel &rows, const std::vector<st
         if (QTreeWidgetItem *item = find_the_item(identity))
             item->setExpanded(false);
     }
+    //   当前行每一趟都落回这一份答案说的那一行：控件自己的当前行会被右键与方向键挪走，而会话那一格没有动过，
+    //   不落回来这条视图就与答案说的不是同一行了。
+    set_the_current_row(the_main_);
     tree_->viewport()->update();
 }
 
