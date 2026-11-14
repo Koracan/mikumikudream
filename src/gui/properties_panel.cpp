@@ -3,15 +3,18 @@
 #include "gui/language.h"
 #include "gui/reading_text.h"
 
+#include "core/math.h"
+
 #include <QtCore/QString>
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QFormLayout>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLineEdit>
+#include <QtWidgets/QSizePolicy>
 #include <QtWidgets/QVBoxLayout>
 
-#include <algorithm>
 #include <cstdlib>
+#include <utility>
 
 namespace mmdm {
 namespace gui {
@@ -21,6 +24,8 @@ const char *const kThePoseComponents[] = {"px", "py", "pz", "rx", "ry", "rz", "r
 const char *const kTheCameraComponents[] = {"camera_look_at_x", "camera_look_at_y", "camera_look_at_z",
                                             "camera_angle_x",   "camera_angle_y",   "camera_angle_z",
                                             "camera_distance",  "camera_fov"};
+
+constexpr double kDegreesPerRadian = 180.0 / static_cast<double>(kPi);
 
 double a_number(const std::string &text) {
     if (text.empty())
@@ -35,6 +40,22 @@ std::string a_shown_number(double value) {
     if (!text.empty() && text.back() == '.')
         text.pop_back();
     return text;
+}
+
+//   The one conversion between the number a person reads and the number the data layer stores: an angle is stored in
+//   radians and a camera distance is stored negated, because the data layer counts that distance towards its look-at
+//   point. Nothing on the other side of the door converts anything, so this is the one place those two cells are told
+//   apart from the other numbers of the same panel.
+double as_shown(const std::string &component, double stored) {
+    if (component == "camera_distance")
+        return -stored;
+    if (component.rfind("camera_angle_", 0) == 0)
+        return stored * kDegreesPerRadian;
+    return stored;
+}
+
+bool is_a_rotation(const std::string &component) {
+    return component == "rx" || component == "ry" || component == "rz" || component == "rw";
 }
 
 }
@@ -71,20 +92,52 @@ PropertiesPanel::PropertiesPanel(QWidget *body) : body_(body) {
     state_label_ = new QLabel(body_);
     state_label_->setObjectName(QString::fromUtf8(state_label_name()));
     state_label_->setWordWrap(true);
+    state_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    state_label_->setTextFormat(Qt::PlainText);
     column->addWidget(state_label_);
 
-    pose_label_ = new QLabel(body_);
+    build_the_bone_page(column);
+    build_the_transform_page(column);
+    build_the_morph_page(column);
+    build_the_camera_page(column);
+    column->addStretch(1);
+    //   A page nobody's selection stands on is not on the panel at all, so a fresh panel starts with all four closed:
+    //   the first refresh is what decides which one opens.
+    bone_page_->setVisible(false);
+    transform_page_->setVisible(false);
+    morph_page_->setVisible(false);
+    camera_page_->setVisible(false);
+    retranslate();
+}
+
+void PropertiesPanel::build_the_bone_page(QVBoxLayout *column) {
+    bone_page_ = new QWidget(body_);
+    bone_page_->setObjectName(QString::fromUtf8(bone_page_name()));
+    QVBoxLayout *page = new QVBoxLayout(bone_page_);
+    page->setContentsMargins(0, 0, 0, 0);
+    page->setSpacing(4);
+    pose_label_ = new QLabel(bone_page_);
     pose_label_->setObjectName(QString::fromUtf8(pose_label_name()));
     pose_label_->setWordWrap(true);
-    column->addWidget(pose_label_);
+    pose_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    pose_label_->setTextFormat(Qt::PlainText);
+    page->addWidget(pose_label_);
+    column->addWidget(bone_page_);
+}
 
-    QFormLayout *pose_form = new QFormLayout();
+void PropertiesPanel::build_the_transform_page(QVBoxLayout *column) {
+    transform_page_ = new QWidget(body_);
+    transform_page_->setObjectName(QString::fromUtf8(transform_page_name()));
+    QFormLayout *form = new QFormLayout(transform_page_);
+    form->setContentsMargins(0, 0, 0, 0);
     for (const char *one : kThePoseComponents) {
-        QLineEdit *field = new QLineEdit(body_);
+        QLabel *row = new QLabel(transform_page_);
+        QLineEdit *field = new QLineEdit(transform_page_);
         field->setObjectName(QString::fromUtf8(the_field_object_name(one).c_str()));
         field->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         fields_.push_back(field);
-        pose_form->addRow(QString::fromStdString(one), field);
+        labels_.push_back({std::string("prop.component.") + one, row});
+        form->addRow(row, field);
         const std::string component = one;
         QObject::connect(field, &QLineEdit::editingFinished, body_, [this, component] {
             std::string problem;
@@ -95,44 +148,62 @@ PropertiesPanel::PropertiesPanel(QWidget *body) : body_(body) {
             preview(component, a_number(field_text(component)), &problem);
         });
     }
-    column->addLayout(pose_form);
+    column->addWidget(transform_page_);
+}
 
-    morph_label_ = new QLabel(body_);
+void PropertiesPanel::build_the_morph_page(QVBoxLayout *column) {
+    morph_page_ = new QWidget(body_);
+    morph_page_->setObjectName(QString::fromUtf8(morph_page_name()));
+    QVBoxLayout *page = new QVBoxLayout(morph_page_);
+    page->setContentsMargins(0, 0, 0, 0);
+    page->setSpacing(4);
+    morph_label_ = new QLabel(morph_page_);
     morph_label_->setObjectName(QString::fromUtf8("mmdm_prop_morph_line"));
     morph_label_->setWordWrap(true);
-    column->addWidget(morph_label_);
-    morph_field_ = new QLineEdit(body_);
+    morph_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    page->addWidget(morph_label_);
+    morph_field_ = new QLineEdit(morph_page_);
     morph_field_->setObjectName(QString::fromUtf8(the_field_object_name(the_morph_component()).c_str()));
     morph_field_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    column->addWidget(morph_field_);
+    page->addWidget(morph_field_);
     QObject::connect(morph_field_, &QLineEdit::editingFinished, body_, [this] {
         std::string problem;
         commit(the_morph_component(), a_number(field_text(the_morph_component())), &problem);
     });
+    column->addWidget(morph_page_);
+}
 
-    camera_label_ = new QLabel(body_);
+void PropertiesPanel::build_the_camera_page(QVBoxLayout *column) {
+    camera_page_ = new QWidget(body_);
+    camera_page_->setObjectName(QString::fromUtf8(camera_page_name()));
+    QVBoxLayout *page = new QVBoxLayout(camera_page_);
+    page->setContentsMargins(0, 0, 0, 0);
+    page->setSpacing(4);
+    camera_label_ = new QLabel(camera_page_);
     camera_label_->setObjectName(QString::fromUtf8("mmdm_prop_camera_line"));
     camera_label_->setWordWrap(true);
-    column->addWidget(camera_label_);
-    QFormLayout *camera_form = new QFormLayout();
+    camera_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    page->addWidget(camera_label_);
+    QFormLayout *form = new QFormLayout();
     for (const char *one : kTheCameraComponents) {
-        QLineEdit *field = new QLineEdit(body_);
+        QLabel *row = new QLabel(camera_page_);
+        QLineEdit *field = new QLineEdit(camera_page_);
         field->setObjectName(QString::fromUtf8(the_field_object_name(one).c_str()));
         field->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         fields_.push_back(field);
-        camera_form->addRow(QString::fromStdString(one), field);
+        labels_.push_back({std::string("prop.") + one, row});
+        form->addRow(row, field);
         const std::string component = one;
         QObject::connect(field, &QLineEdit::editingFinished, body_, [this, component] {
             std::string problem;
             commit(component, a_number(field_text(component)), &problem);
         });
     }
-    column->addLayout(camera_form);
-    perspective_ = new QCheckBox(body_);
+    page->addLayout(form);
+    perspective_ = new QCheckBox(camera_page_);
     perspective_->setObjectName(QString::fromUtf8(the_field_object_name("camera_perspective").c_str()));
-    column->addWidget(perspective_);
-    column->addStretch(1);
-    retranslate();
+    page->addWidget(perspective_);
+    column->addWidget(camera_page_);
 }
 
 void PropertiesPanel::set_preview_callback(std::function<bool(const std::string &, double, std::string *)> callback) {
@@ -183,69 +254,167 @@ void PropertiesPanel::cancel() {
         cancel_();
 }
 
-void PropertiesPanel::refresh(const std::string &the_reading) {
-    const std::string pose = the_section(the_reading, "pose");
-    const std::string morph = the_section(the_reading, "morph");
-    const std::string camera = the_section(the_reading, "camera");
+void PropertiesPanel::refresh(const std::string &the_state_reading, const std::string &the_properties_reading) {
+    refresh_the_summary(the_state_reading);
+    refresh_the_pages(the_properties_reading);
+}
+
+//   The summary is four cells of the state answer: which model the session stands on with its bone count, the frame it
+//   stands on against the last frame, the undo cursor against the depth with the selection beside it, and the bone count
+//   on its own. A scene with no model says so instead of naming an empty model or zero bones.
+void PropertiesPanel::refresh_the_summary(const std::string &the_state_reading) {
+    if (state_label_ == nullptr)
+        return;
+    const bool has_model = truth_cell(the_state_reading, "has_model");
+    const QString model_cell =
+        has_model ? QString::fromStdString(text_cell(the_state_reading, "model_name")) : tr("prop.none");
+    const QString bones_cell =
+        has_model ? QString::number(integer_cell(the_state_reading, "bones", 0)) : tr("prop.none");
+    const long long frame = integer_cell(the_state_reading, "frame", -1);
+    const long long end = integer_cell(the_state_reading, "end_frame", -1);
+    const long long cursor = integer_cell(the_state_reading, "undo_cursor", 0);
+    const long long depth = integer_cell(the_state_reading, "undo_depth", 0);
+    const long long bone = integer_cell(the_state_reading, "selected_bone", -1);
+    const QString selected = bone < 0
+                                 ? tr("prop.no_bone")
+                                 : tr("prop.selected_bone")
+                                       .arg(bone)
+                                       .arg(QString::fromStdString(text_cell(the_state_reading, "selected_bone_name")));
+    state_label_->setText(tr("prop.state.model").arg(model_cell) + QChar('\n') +
+                          tr("prop.state.frame").arg(frame).arg(end) + QChar('\n') +
+                          tr("prop.state.undo").arg(cursor).arg(depth).arg(selected) + QChar('\n') +
+                          tr("prop.state.bones").arg(bones_cell));
+}
+
+void PropertiesPanel::enable_the_pose_cells(bool can_translate, bool can_rotate) {
+    for (QLineEdit *field : fields_) {
+        const std::string name = field->objectName().toStdString();
+        if (name.rfind(the_field_object_name(std::string()), 0) != 0)
+            continue;
+        const std::string component = name.substr(the_field_object_name(std::string()).size());
+        if (is_a_camera_component(component) || component == the_morph_component())
+            continue;
+        field->setEnabled(is_a_rotation(component) ? can_rotate : can_translate);
+    }
+}
+
+//   The numbers and the two lines come from the properties answer of the selection, and each page opens or closes on
+//   its own subject: the bone's two pages on a bone being selected, the morph's on a morph, the camera's on the scene
+//   camera being the selection.
+void PropertiesPanel::refresh_the_pages(const std::string &the_properties_reading) {
+    const std::string pose = the_section(the_properties_reading, "pose");
+    const std::string morph = the_section(the_properties_reading, "morph");
+    const std::string camera = the_section(the_properties_reading, "camera");
+    const bool pose_ok = truth_cell(pose, "ok");
+    const bool camera_selected = truth_cell(camera, "selected");
+    const bool morph_selected = truth_cell(morph, "selected");
+
     const std::vector<double> translation = numbers_cell(pose, "translation");
     const std::vector<double> rotation = numbers_cell(pose, "rotation");
-    if (translation.size() == 3) {
-        type_into("px", a_shown_number(translation[0]));
-        type_into("py", a_shown_number(translation[1]));
-        type_into("pz", a_shown_number(translation[2]));
-    }
-    if (rotation.size() == 4) {
-        type_into("rx", a_shown_number(rotation[0]));
-        type_into("ry", a_shown_number(rotation[1]));
-        type_into("rz", a_shown_number(rotation[2]));
-        type_into("rw", a_shown_number(rotation[3]));
-    }
-    if (state_label_ != nullptr) {
-        const bool ok = truth_cell(pose, "ok");
-        const std::string bone = text_cell(pose, "bone_name");
-        const std::string problem = text_cell(pose, "problem");
-        state_label_->setText(ok ? mmdm::gui::tr("properties.pose_of").arg(QString::fromStdString(bone))
-                                 : mmdm::gui::tr("properties.no_pose").arg(QString::fromStdString(problem)));
-    }
+    const double pose_numbers[7] = {
+        translation.size() == 3 ? translation[0] : 0.0, translation.size() == 3 ? translation[1] : 0.0,
+        translation.size() == 3 ? translation[2] : 0.0, rotation.size() == 4 ? rotation[0] : 0.0,
+        rotation.size() == 4 ? rotation[1] : 0.0,       rotation.size() == 4 ? rotation[2] : 0.0,
+        rotation.size() == 4 ? rotation[3] : 1.0};
+    for (std::size_t at = 0; at < std::size(kThePoseComponents); ++at)
+        type_into(kThePoseComponents[at], a_shown_number(pose_ok ? pose_numbers[at] : 0.0));
+    enable_the_pose_cells(pose_ok && truth_cell(pose, "can_translate"), pose_ok && truth_cell(pose, "can_rotate"));
     if (pose_label_ != nullptr) {
-        pose_label_->setText(QString::fromUtf8("frame %1 / bone %2")
-                                 .arg(static_cast<qlonglong>(integer_cell(pose, "frame", -1)))
-                                 .arg(QString::fromStdString(text_cell(pose, "bone_name"))));
+        const std::string problem = text_cell(pose, "problem");
+        pose_label_->setText(pose_ok
+                                 ? tr("prop.pose_line")
+                                       .arg(integer_cell(pose, "bone", -1))
+                                       .arg(QString::fromStdString(text_cell(pose, "bone_name")))
+                                       .arg(integer_cell(pose, "frame", -1))
+                                 : (problem.empty() ? tr("prop.pose_unreadable") : QString::fromStdString(problem)));
     }
+
     if (morph_label_ != nullptr) {
-        const bool selected = truth_cell(morph, "selected");
-        morph_label_->setToolTip(QString::fromStdString(text_cell(morph, "morph")));
-        morph_label_->setText(
-            selected ? mmdm::gui::tr("properties.morph_weight").arg(QString::fromStdString(text_cell(morph, "morph")))
-                     : mmdm::gui::tr("properties.no_morph"));
+        const std::string name = text_cell(morph, "morph");
+        morph_label_->setToolTip(QString::fromStdString(name));
+        morph_label_->setText(tr("prop.component.morph").arg(QString::fromStdString(name.empty() ? "-" : name)));
     }
-    if (morph_field_ != nullptr)
+    if (morph_field_ != nullptr) {
+        morph_field_->setEnabled(truth_cell(morph, "ok"));
         morph_field_->setText(QString::fromStdString(a_shown_number(a_number(number_cell(morph, "weight")))));
+    }
+
+    if (camera_label_ != nullptr) {
+        const std::string source = text_cell(camera, "source");
+        camera_label_->setText(camera_selected
+                                   ? tr("prop.camera_line")
+                                         .arg(integer_cell(camera, "frame", -1))
+                                         .arg(QString::fromStdString(source.empty() ? std::string("-") : source))
+                                         .arg(truth_cell(camera, "perspective") ? tr("prop.camera.perspective_on")
+                                                                                : tr("prop.camera.perspective_off"))
+                                   : QString());
+    }
     const std::vector<double> look_at = numbers_cell(camera, "look_at");
     const std::vector<double> angle = numbers_cell(camera, "angle");
-    if (look_at.size() == 3) {
-        type_into("camera_look_at_x", a_shown_number(look_at[0]));
-        type_into("camera_look_at_y", a_shown_number(look_at[1]));
-        type_into("camera_look_at_z", a_shown_number(look_at[2]));
+    const double camera_numbers[8] = {
+        look_at.size() == 3 ? look_at[0] : 0.0,    look_at.size() == 3 ? look_at[1] : 0.0,
+        look_at.size() == 3 ? look_at[2] : 0.0,    angle.size() == 3 ? angle[0] : 0.0,
+        angle.size() == 3 ? angle[1] : 0.0,        angle.size() == 3 ? angle[2] : 0.0,
+        a_number(number_cell(camera, "distance")), a_number(number_cell(camera, "fov_degrees"))};
+    for (std::size_t at = 0; at < std::size(kTheCameraComponents); ++at) {
+        const double stored = camera_selected ? camera_numbers[at] : 0.0;
+        type_into(kTheCameraComponents[at], a_shown_number(as_shown(kTheCameraComponents[at], stored)));
     }
-    if (angle.size() == 3) {
-        type_into("camera_angle_x", a_shown_number(angle[0]));
-        type_into("camera_angle_y", a_shown_number(angle[1]));
-        type_into("camera_angle_z", a_shown_number(angle[2]));
-    }
-    type_into("camera_distance", a_shown_number(a_number(number_cell(camera, "distance"))));
-    type_into("camera_fov", a_shown_number(a_number(number_cell(camera, "fov_degrees"))));
     if (perspective_ != nullptr)
-        perspective_->setChecked(truth_cell(camera, "perspective"));
-    if (camera_label_ != nullptr) {
-        camera_label_->setText(truth_cell(camera, "selected") ? mmdm::gui::tr("properties.camera_selected")
-                                                              : mmdm::gui::tr("properties.no_camera"));
+        perspective_->setChecked(camera_selected && truth_cell(camera, "perspective"));
+
+    bone_page_->setVisible(pose_ok);
+    transform_page_->setVisible(pose_ok);
+    morph_page_->setVisible(morph_selected);
+    camera_page_->setVisible(camera_selected);
+}
+
+PropertiesPanel::LiveFields PropertiesPanel::live_fields() const {
+    LiveFields live;
+    if (pose_label_ != nullptr)
+        live.pose_line = pose_label_->text().toStdString();
+    live.visible.bone = bone_page_ != nullptr && bone_page_->isVisible();
+    live.visible.transform = transform_page_ != nullptr && transform_page_->isVisible();
+    live.visible.morph = morph_page_ != nullptr && morph_page_->isVisible();
+    live.visible.camera = camera_page_ != nullptr && camera_page_->isVisible();
+    for (const char *one : kThePoseComponents) {
+        double value = 0.0;
+        bool enabled = false;
+        for (const QLineEdit *field : fields_) {
+            if (field->objectName().toStdString() != the_field_object_name(one))
+                continue;
+            value = a_number(field->text().toStdString());
+            enabled = field->isEnabled();
+        }
+        live.values.push_back(Cell{one, value, enabled});
     }
+    if (morph_label_ != nullptr)
+        live.morph = morph_label_->toolTip().toStdString();
+    if (morph_field_ != nullptr) {
+        live.morph_weight = a_number(morph_field_->text().toStdString());
+        live.morph_enabled = morph_field_->isEnabled();
+    }
+    if (camera_label_ != nullptr)
+        live.camera_line = camera_label_->text().toStdString();
+    live.camera_perspective = perspective_ != nullptr && perspective_->isChecked();
+    for (const char *one : kTheCameraComponents) {
+        double value = 0.0;
+        for (const QLineEdit *field : fields_) {
+            if (field->objectName().toStdString() == the_field_object_name(one))
+                value = a_number(field->text().toStdString());
+        }
+        live.camera_values.push_back(Cell{one, value, camera_page_ != nullptr && camera_page_->isVisible()});
+    }
+    return live;
 }
 
 void PropertiesPanel::retranslate() {
     if (perspective_ != nullptr)
-        perspective_->setText(mmdm::gui::tr("prop.camera_perspective"));
+        perspective_->setText(tr("prop.camera_perspective"));
+    for (const std::pair<std::string, QLabel *> &row : labels_) {
+        if (row.second != nullptr)
+            row.second->setText(tr(row.first));
+    }
 }
 
 }

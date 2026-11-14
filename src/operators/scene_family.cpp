@@ -10,6 +10,8 @@
 #include "operators/values.h"
 #include "operators/write_gates.h"
 #include "io/text_spelling.h"
+#include "session/selection.h"
+#include "session/view_write.h"
 
 #include <cstddef>
 #include <string>
@@ -29,43 +31,55 @@ std::string the_order_text(const EditData &edit) {
     return text.empty() ? std::string("(none)") : text;
 }
 
-//   What every answer of this family says about the two cells it did not write: which model the selection stands on is
-//   the view's own, and the step an edit becomes on the undo stack is the door's business, not this call's.
+//   What the two answers that write the edit data alone say about the cells they did not write: which model the
+//   selection stands on is the view's own, and the step an edit becomes on the undo stack is the door's business, not
+//   this call's.
 constexpr const char *kTheCellsThisCallLeftAlone =
     "; this call wrote the edit data and nothing else: the view, which is where the selection stands, and the undo"
     " history are the ones this session already had";
 
-AnswerWith<EditData> the_model_file_added(const Params &params, const EditData &edit, const session::View &,
-                                          const session::EditStack &) {
-    AnswerWith<EditData> answer;
+//   What the model import says about the one cell it wrote beside the edit data: it stands the selection on the model
+//   it appended, because a model that was just imported is the one the next call is about. The identity is all it
+//   writes: no bone and no morph of that model is selected by an import.
+constexpr const char *kTheSelectionStoodOnTheNewModel =
+    "; the selection now stands on the model this call appended (that is the whole of the view it wrote: no bone and no"
+    " morph of it is selected), and the undo history is the one this session already had";
+
+AnswerWith<EditData, session::View> the_model_file_added(const Params &params, const EditData &edit,
+                                                         const session::View &view, const session::EditStack &) {
+    AnswerWith<EditData, session::View> answer;
     answer.reading.shape = AnswerShape::Text;
     const std::string path = param_text(params, "path");
     if (path.empty())
-        return keep_the_document(std::move(answer), edit,
-                                 "add_model: refusing: this call names no path, and a model is read from a file - name"
-                                 " one (nothing was added: the scene is the one that was open)");
+        return keep_both(std::move(answer), edit, view,
+                         "add_model: refusing: this call names no path, and a model is read from a file - name one"
+                         " (nothing was added: the scene is the one that was open)");
     ModelFileCells cells;
     cells.path = path;
     cells.reference = path;
     const ModelFileRead read = the_model_a_file_holds(cells);
     if (read.asset == nullptr)
-        return keep_the_document(std::move(answer), edit,
-                                 "adding model " + io::quote(path) + " failed:" + read.problem +
-                                     " (the scene is untouched: the file is read before anything is appended, and not"
-                                     " one byte of the value was written)");
+        return keep_both(std::move(answer), edit, view,
+                         "adding model " + io::quote(path) + " failed:" + read.problem +
+                             " (the scene is untouched: the file is read before anything is appended, and not one byte"
+                             " of the value was written)");
     ModelAddWrite add;
     add.model = read.model;
     add.at = edit.models();
     WrittenEdit written = a_model_added(edit, add);
     if (!written.landed())
-        return keep_the_document(std::move(answer), edit,
-                                 "adding model " + io::quote(path) + " failed:" + written.problem +
-                                     " (the scene is untouched: not one byte was written)");
+        return keep_both(std::move(answer), edit, view,
+                         "adding model " + io::quote(path) + " failed:" + written.problem +
+                             " (the scene is untouched: not one byte was written)");
     const EditData &landing = written.value;
     //   A model that comes back carrying an action can move where the keys end: the landing settles the document's end
     //   cells, so a save writes what this value holds.
     answer.edit() = the_value_with_its_ends_settled(landing);
     note_the_write(answer.deltas, written);
+    const ModelValue *appended = answer.edit().model_at(add.at);
+    const int appended_identity = appended == nullptr ? 0 : appended->model_identity();
+    answer.view() =
+        session::write_the_selection(view, session::the_selection_on_the_model(view.selection(), appended_identity));
     const std::string message =
         "adding model " + io::quote(path) + ": it is model " + std::to_string(add.at) + " (identity " +
         the_model_identity_cell(landing, add.at) + ", " + std::to_string(read.asset->skeleton.bones.size()) +
@@ -73,7 +87,7 @@ AnswerWith<EditData> the_model_file_added(const Params &params, const EditData &
         the_order_text(landing) +
         "; the models that were there keep their own identity, motion, transform and constraint graph, and the new one"
         " stands at the end of the order" +
-        kTheCellsThisCallLeftAlone;
+        kTheSelectionStoodOnTheNewModel;
     answer.reading.text = message;
     answer.log.assign(1, log_line(LogLevel::Ok, message));
     return answer;
@@ -183,7 +197,7 @@ AnswerWith<EditData> the_model_moved(const Params &params, const EditData &edit,
 
 //   The face and the purity are read off the implementations, never written in a declaration: these lines are what
 //   proves it.
-static_assert(writes_of_the_implementation<decltype(&the_model_file_added)> == Writes{true, false, false});
+static_assert(writes_of_the_implementation<decltype(&the_model_file_added)> == Writes{true, true, false});
 static_assert(writes_of_the_implementation<decltype(&the_model_taken_out)> == Writes{true, false, false});
 static_assert(writes_of_the_implementation<decltype(&the_model_moved)> == Writes{true, false, false});
 //   These three write no cell of this layer's state: a model file is read, a scene is reordered, and not one cell of
@@ -205,7 +219,9 @@ void register_the_scene_family() {
     Operator add = a_scene_operator("add_model", OperatorVisibility::Visible, the_model_file_added);
     add.summary = "append one model file to the scene: the file is read through the same asset cache a project load"
                   " reads its models through, the model joins the end of the scene's order with its own number, and"
-                  " the models that were there keep their identity, their motion and their graph: add_model(path)";
+                  " the models that were there keep their identity, their motion and their graph. The selection is"
+                  " stood on the model this call appended (its identity and nothing else), so the next call of the"
+                  " session is about the model that was just imported: add_model(path)";
     add.params = {OperatorParam{"path", true,
                                 "the model file this call appends (a .pmx); a file that cannot be read is refused by"
                                 " name and the scene is left as it was",

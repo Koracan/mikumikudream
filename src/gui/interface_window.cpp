@@ -10,6 +10,7 @@
 #include "core/app_paths.h"
 #include "io/json_writer.h"
 #include "operators/registry.h"
+#include "operators/values.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QFileInfo>
@@ -87,6 +88,52 @@ std::string the_widget_roster(MainWindow &window) {
     return out + "]";
 }
 
+std::string a_cell_row(const PropertiesPanel::Cell &cell, bool with_the_enabled_bit) {
+    std::string row = std::string("{") + json::quote("component") + ":" + a_quoted(cell.component) + "," +
+                      json::quote("value") + ":" + json::number(cell.value);
+    if (with_the_enabled_bit)
+        row += "," + json::quote("enabled") + ":" + (cell.enabled ? "true" : "false");
+    return row + "}";
+}
+
+//   The panel's own cells: which of the four pages it shows, the seven pose rows with the one bit that says whether a
+//   row can be typed into, the two lines it prints, and the camera's numbers. Every one of them is read off the widgets
+//   as they stand, so the reading answers what the panel holds and not what the session holds.
+std::string the_panel_cells(const PropertiesPanel &panel) {
+    const PropertiesPanel::LiveFields live = panel.live_fields();
+    std::string values;
+    for (const PropertiesPanel::Cell &cell : live.values)
+        values += (values.empty() ? "" : ",") + a_cell_row(cell, true);
+    std::string camera_values;
+    for (const PropertiesPanel::Cell &cell : live.camera_values)
+        camera_values += (camera_values.empty() ? "" : ",") + a_cell_row(cell, false);
+    return std::string("{") + json::quote("visible") + ":{" + json::quote("bone") + ":" +
+           (live.visible.bone ? "true" : "false") + "," + json::quote("transform") + ":" +
+           (live.visible.transform ? "true" : "false") + "," + json::quote("morph") + ":" +
+           (live.visible.morph ? "true" : "false") + "," + json::quote("camera") + ":" +
+           (live.visible.camera ? "true" : "false") + "}," + json::quote("rows") + ":" +
+           an_integer(static_cast<long long>(live.values.size())) + "," + json::quote("values") + ":[" + values + "]," +
+           json::quote("pose_line") + ":" + a_quoted(live.pose_line) + "," + json::quote("morph") + ":{" +
+           json::quote("name") + ":" + a_quoted(live.morph) + "," + json::quote("weight") + ":" +
+           json::number(live.morph_weight) + "," + json::quote("enabled") + ":" +
+           (live.morph_enabled ? "true" : "false") + "}," + json::quote("camera") + ":{" + json::quote("line") + ":" +
+           a_quoted(live.camera_line) + "," + json::quote("perspective") + ":" +
+           (live.camera_perspective ? "true" : "false") + "," + json::quote("values") + ":[" + camera_values + "]}}";
+}
+
+//   The time view's own cells: the frames it spans, the rows it shows, and the three window-private cells it is scrolled
+//   and zoomed by. The filter is the name of the one it shows by, which is the same name a call of this layer takes.
+std::string the_time_view_cells(const TimeView &view) {
+    const TimeView::Display display = view.display();
+    return std::string("{") + json::quote("frame") + ":" + an_integer(view.frame()) + "," + json::quote("start_frame") +
+           ":" + an_integer(view.start_frame()) + "," + json::quote("end_frame") + ":" + an_integer(view.end_frame()) +
+           "," + json::quote("rows") + ":" + an_integer(static_cast<long long>(view.rows().size())) + "," +
+           json::quote("filter") + ":" + a_quoted(row_filter_name(display.filter)) + "," + json::quote("zoom") + ":" +
+           an_integer(display.px_per_frame) + "," + json::quote("scroll_frame") + ":" +
+           an_integer(display.scroll_frame) + "," + json::quote("scroll_row") + ":" + an_integer(display.scroll_row) +
+           "," + json::quote("line_x") + ":" + an_integer(view.line_x()) + "}";
+}
+
 //   The menu this window builds, row by row: the stable name, the menu it stands in, the operator or the script it
 //   lands on, and the text it shows in the language this run speaks. It is the window's own table, read once, so the
 //   package's acceptance can judge that every row names a call this build really answers.
@@ -158,33 +205,49 @@ std::string the_help_usage_text() {
 void register_the_window_calls() {
 
     //   The three readings this layer answered before the window existed: the display switches, the panel switches and
-    //   the play switch. They read the view's own cells, so they are still three readings and not a second copy of it.
-    add_operator(
-        a_call("display_switches",
-               "the display switches this viewport is drawn with: the handles, the grid, the axes and the bone overlay",
-               {}, [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
-                   const cpu_render::DisplayOptions &display = view.display();
-                   Answer answer = a_reading(std::string("gizmo=") + (display.gizmo ? "on" : "off") + " grid=" +
-                                             (display.grid ? "on" : "off") + " axes=" + (display.axes ? "on" : "off") +
-                                             " overlay=" + (view.overlay() ? "on" : "off"));
-                   answer.reading.shape = operators::AnswerShape::Switches;
-                   return answer;
-               }));
+    //   the play switch. They read the view's own cells, so they are still three readings and not a second copy of it,
+    //   and each switch is its own true-or-false cell of the answer, so a script parses them instead of reading prose.
+    add_operator(a_call(
+        "display_switches",
+        "the display switches this viewport is drawn with: the handles, the grid, the axes and the bone overlay", {},
+        [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
+            const cpu_render::DisplayOptions &display = view.display();
+            Answer answer;
+            answer.reading.shape = operators::AnswerShape::Switches;
+            answer.reading.text = std::string("{") + json::quote("gizmo") + ":" + (display.gizmo ? "true" : "false") +
+                                  "," + json::quote("grid") + ":" + (display.grid ? "true" : "false") + "," +
+                                  json::quote("axes") + ":" + (display.axes ? "true" : "false") + "," +
+                                  json::quote("overlay") + ":" + (view.overlay() ? "true" : "false") + "}";
+            return answer;
+        }));
 
     add_operator(a_call("panel_switches", "which of the panels this window shows", {},
                         [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
-                            Answer answer = a_reading(session::the_view_flags_text(view.panels()));
+                            const session::AppViewFlags &panels = view.panels();
+                            Answer answer;
                             answer.reading.shape = operators::AnswerShape::Switches;
+                            std::string cells;
+                            for (const session::AppPanel panel :
+                                 {session::AppPanel::Viewport, session::AppPanel::Timeline, session::AppPanel::Panels,
+                                  session::AppPanel::Console}) {
+                                const bool *cell = session::the_panel_cell(&panels, panel);
+                                cells += (cells.empty() ? "" : ",") + json::quote(session::app_panel_name(panel)) +
+                                         ":" + (cell != nullptr && *cell ? "true" : "false");
+                            }
+                            answer.reading.text = "{" + cells + "}";
                             return answer;
                         }));
 
-    add_operator(a_call("playback",
-                        "how the playback stands: whether it runs, the frame it stands on and the speed it runs at", {},
-                        [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
-                            Answer answer = a_reading(std::string("playing=") + (view.playing() ? "on" : "off"));
-                            answer.reading.shape = operators::AnswerShape::Switches;
-                            return answer;
-                        }));
+    add_operator(
+        a_call("playback", "how the playback stands: whether it runs, the frame it stands on and the speed it runs at",
+               {}, [](const Params &, const EditData &edit, const session::View &view, const session::EditStack &) {
+                   Answer answer;
+                   answer.reading.shape = operators::AnswerShape::Switches;
+                   answer.reading.text = std::string("{") + json::quote("playing") + ":" +
+                                         (view.playing() ? "true" : "false") + "," + json::quote("frame") + ":" +
+                                         an_integer(operators::the_display_frame(edit, view)) + "}";
+                   return answer;
+               }));
 
     const char *const kNoDialog =
         "this run has no display to put a dialog on (the platform is offscreen), so there is nobody to ask; nothing was"
@@ -216,17 +279,31 @@ void register_the_window_calls() {
             return answer;
         }));
 
-    add_operator(a_call("widgets",
-                        "the widget roster of this window: every key widget and whether the window carries it", {},
-                        [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
-                            Answer answer;
-                            MainWindow *window = the_window_or_nothing("widgets", answer);
-                            if (window == nullptr)
-                                return answer;
-                            answer.reading.shape = operators::AnswerShape::Text;
-                            answer.reading.text = the_widget_roster(*window);
-                            return answer;
-                        }));
+    add_operator(a_call(
+        "widgets",
+        "what the widgets of this window hold right now: the properties panel's four pages and every row with whether"
+        " it can be typed into, the two lines it prints, its camera's numbers, the time view's frame, zoom, scroll and"
+        " row filter, and the roster of the key widgets the window carries. It reads no picture and walks no beat",
+        {}, [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            MainWindow *window = the_window_or_nothing("widgets", answer);
+            if (window == nullptr)
+                return answer;
+            answer.reading.shape = operators::AnswerShape::Text;
+            const std::string panel =
+                window->properties() != nullptr ? the_panel_cells(*window->properties()) : std::string("null");
+            const std::string time_view =
+                window->time_view() != nullptr ? the_time_view_cells(*window->time_view()) : std::string("null");
+            answer.reading.text = std::string("{") + json::quote("refreshes") + ":" + an_integer(window->refreshes()) +
+                                  "," + json::quote("properties") + ":" + panel + "," + json::quote("time_view") + ":" +
+                                  time_view + "," + json::quote("roster") + ":" + the_widget_roster(*window) + "}";
+            answer.log.assign(1, log_line(LogLevel::Ok,
+                                          "widgets: what the panels of this window hold right now (the properties"
+                                          " panel's pages and rows, the time view's frame, zoom and filter, and the"
+                                          " key widget roster); this is a reading: not one accounting line was"
+                                          " written, no picture was taken and no beat was walked"));
+            return answer;
+        }));
 
     add_operator(a_call("window_focus", "put the keyboard into one widget of this window",
                         {

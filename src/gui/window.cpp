@@ -704,13 +704,19 @@ bool MainWindow::the_row_can_act(const MenuAction &row) const {
     return operators::Registry::instance().find(row.command) != nullptr || row.landing == Landing::Script;
 }
 
+//   The panel is filled from two answers and from nothing else: the state of the session (which model it stands on, the
+//   frame, the undo stack and the selection) is the summary, and the properties of the selection are the numbers. Both
+//   are read on every refresh, so a state that moved is a panel that moved.
 void MainWindow::refresh_the_properties() {
     if (properties_ == nullptr || dock_properties_ == nullptr || !dock_properties_->isVisible())
         return;
-    operators::OperatorResult answer;
-    const operators::CallStatus status = host_.call("properties", operators::Params(), answer);
-    if (status == operators::CallStatus::Ran)
-        properties_->refresh(answer.reading.text);
+    operators::OperatorResult state;
+    operators::OperatorResult selection;
+    const operators::CallStatus state_status = host_.call("state", operators::Params(), state);
+    const operators::CallStatus selection_status = host_.call("properties", operators::Params(), selection);
+    if (state_status != operators::CallStatus::Ran || selection_status != operators::CallStatus::Ran)
+        return;
+    properties_->refresh(state.reading.text, selection.reading.text);
 }
 
 bool MainWindow::land_a_field(const std::string &component, double value, const char *phase, std::string *problem) {
