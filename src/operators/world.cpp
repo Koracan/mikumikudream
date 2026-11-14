@@ -134,6 +134,9 @@ void the_write_back_folds_into_the_pose(const EditData &edit, const session::Vie
         const std::vector<char> every_model = {};
         store.rig.machine->republish_after_physics(models, store.rig.poses, frame, view.candidate(), every_model);
     }
+    //   That trip derived the frame's pose again, from the motion it sampled: the rows the controller half wrote are not
+    //   in the pose it left, so the bit goes and the next reader of the pose runs the half once more.
+    store.the_pose_was_derived_again();
     for (std::size_t at = 0; at < rows.size(); at++)
         store.rig.poses.at(rows[at].model).bones[rows[at].bone] = the_frame_kept[at];
 }

@@ -153,8 +153,8 @@ bool controller_position_at(const EditData &edit, const View &view, FrameIndex f
         the_model_pose(gizmo_detail::the_machine_at(edit, view, frame).results(), model.index);
     if (model.asset == nullptr || model.value == nullptr || evaluated == nullptr)
         return false;
-    return controller_world_position(model.index, *model.asset, model.value->motion(), *evaluated, frame,
-                                     view.candidate(), name, out);
+    return controller_world_position(model.value->model_identity(), *model.asset, model.value->motion(), *evaluated,
+                                     frame, view.candidate(), name, out);
 }
 
 //   One drag bone's key-space numbers: the world delta each bone reads through its own parent's rotation.

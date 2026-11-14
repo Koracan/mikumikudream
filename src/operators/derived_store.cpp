@@ -1,6 +1,8 @@
 #include "operators/derived_store.h"
 
+#include "eval/ik_apply.h"
 #include "io/pmx_reader.h"
+#include "operators/model_graphs.h"
 #include "operators/values.h"
 #include "physics/physics_profile_load.h"
 #include "session/model_assets.h"
@@ -102,8 +104,79 @@ const std::vector<ModelEvaluation> &DerivedStore::the_pose_at(const EditData &ed
         rig.frame = frame;
         rig.holds = true;
         rig.changes += 1;
+        rig.solved = false;
     }
+    //   The half is keyed by the pose it ran on: a key that moved computes the pose again and the half runs again, so a
+    //   solve is never handed out under a value, a candidate or a frame it was not made for.
+    if (!rig.solved)
+        solve_the_controller_half(edit, view, frame);
     return rig.machine->results();
+}
+
+namespace {
+
+//   One model's readings folded into the frame's: every count is a sum, and the residual is the worst one with the
+//   constraint it belongs to.
+void fold_the_readings(const IkApplyReadings &one, IkApplyReadings *into) {
+    if (!into->ran) {
+        *into = one;
+        return;
+    }
+    into->constraints += one.constraints;
+    into->controller_sourced += one.controller_sourced;
+    into->without_a_value += one.without_a_value;
+    into->switched_off += one.switched_off;
+    into->solved += one.solved;
+    into->refused += one.refused;
+    into->pose_copies += one.pose_copies;
+    into->sampler_builds += one.sampler_builds;
+    into->controller_samples += one.controller_samples;
+    into->hierarchy_builds += one.hierarchy_builds;
+    into->internal_pose_copies += one.internal_pose_copies;
+    if (one.max_residual >= into->max_residual) {
+        into->max_residual = one.max_residual;
+        into->worst = one.worst;
+    }
+    into->entries.insert(into->entries.end(), one.entries.begin(), one.entries.end());
+}
+
+}
+
+//   Evaluation done, skinning not yet: the controllers of the graph the document's own cell carries are solved on this
+//   frame's pose, and the rows that wrote go into the pose table's channel, which is the pose the world places its bodies
+//   on and writes back into. Each model answers only to its own graph: the half a skeleton derives carries no controller
+//   constraint and so solves nothing.
+void DerivedStore::solve_the_controller_half(const EditData &edit, const session::View &view, FrameIndex frame) {
+    rig.ik = IkApplyReadings{};
+    rig.solved = true;
+    ik_half_runs += 1;
+    if (rig.machine == nullptr)
+        return;
+    std::vector<ModelEvaluation> &poses = rig.machine->pose_for_the_ik_half();
+    const std::vector<EvaluationModelSource> models = evaluation_model_sources_of(edit, assets);
+    bool the_pose_moved = false;
+    for (std::size_t model = 0; model < poses.size() && model < models.size(); model++) {
+        const IkConstraintGraph *graph = the_carried_graph(edit, model);
+        if (graph == nullptr)
+            continue;
+        const ModelAsset *asset = models[model].asset;
+        const MotionValue *motion = models[model].motion;
+        if (asset == nullptr || motion == nullptr)
+            continue;
+        //   The sampler the beat sampled this model with: borrowed, never built a second time for one frame.
+        const MotionSampler *sampler = rig.machine->the_sampler_of_the_beat(model);
+        const IkApplyReadings one = apply_controller_ik(*graph, models[model].model_identity, *asset, *motion, frame,
+                                                        view.candidate(), poses[model], sampler);
+        if (!one.ran)
+            continue;
+        fold_the_readings(one, &rig.ik);
+        if (one.solved == 0)
+            continue;
+        the_pose_moved = true;
+        rig.machine->note_the_pose_the_half_wrote(model);
+    }
+    if (the_pose_moved)
+        rig.machine->publish_the_pose_the_world_reads(models, rig.poses);
 }
 
 const SkeletonEvaluator *DerivedStore::the_rig_machine() const { return rig.machine.get(); }

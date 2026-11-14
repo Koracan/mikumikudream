@@ -186,6 +186,10 @@ class SkeletonEvaluator {
     //   求值之后、蒙皮之前的那一半要写这一帧的姿态：控制器那几条约束的链上骨旋转由 src/eval/ik_apply
     //   解出来写回这里，蒙皮与摘要读的就是它（这是这一层唯一的第二个写入口）。
     std::vector<ModelEvaluation> &pose_for_the_ik_half() { return results_; }
+    //   The pose that half wrote is this model's next pose, not the one it was before: the number this row hands out
+    //   moves and the skin the old pose carried goes, exactly as a pose a pass of its own moved it. A reader that keys
+    //   its batch by that number (the viewport's instances do) then shows the solved bones instead of the old bytes.
+    void note_the_pose_the_half_wrote(std::size_t model_index);
     //   这一拍求值这份模型用的那一份采样器（求值刚跑完时它就在）：IK 半边借它读控制器值，只读，不改这一层留着的
     //   状态。空指针 = 这份模型这一拍还没被采过，调用方得自己建一份。
     const MotionSampler *the_sampler_of_the_beat(std::size_t model_index) const {
