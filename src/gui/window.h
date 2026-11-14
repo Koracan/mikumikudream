@@ -131,8 +131,8 @@ class MainWindow : public QMainWindow, public host::HostView, private operators:
     bool the_pane_is_shown(session::AppPanel panel) const;
     bool put_the_pane_at(session::AppPanel panel, int pixels);
 
-    //   The docks this window carries, by the name a call names one, and the dock that name stands for: structure and
-    //   properties are the two the panels cell shows, the help text and the console are docks of their own.
+    //   The docks this window carries, by the name a call names one, and the dock that name stands for: one dock, one
+    //   panel cell.
     static std::string the_dock_names_text(const std::string &separator);
     QDockWidget *the_dock_named(const std::string &name) const;
     session::AppPanel the_cell_of_a_dock(const std::string &name) const;

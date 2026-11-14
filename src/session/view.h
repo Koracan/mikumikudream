@@ -42,12 +42,13 @@ struct Selection {
 struct AppViewFlags {
     bool viewport = true;
     bool timeline = true;
-    bool panels = true;
+    bool structure = true;
+    bool properties = true;
     bool console = false;
     bool help = false;
 };
 
-enum class AppPanel { Viewport, Timeline, Panels, Console, Help };
+enum class AppPanel { Viewport, Timeline, Structure, Properties, Console, Help };
 const char *app_panel_name(AppPanel panel);
 bool app_panel_from_name(const std::string &name, AppPanel *out);
 std::string app_panel_names_text(const std::string &separator);

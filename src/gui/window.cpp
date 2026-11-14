@@ -257,9 +257,9 @@ void MainWindow::build_the_docks() {
     ClosableDock *structure_dock = new ClosableDock(mmdm::gui::tr("dock.structure"), this);
     dock_structure_ = structure_dock;
     dock_structure_->setObjectName(QString::fromUtf8("mmdm_dock_structure"));
-    //   The title bar's close is the View menu row's call: the panels cell is written off here, so the refresh that
-    //   follows reads the dock as closed instead of putting it back.
-    structure_dock->set_close_callback([this] { this->the_panel_was_closed(session::AppPanel::Panels); });
+    //   The title bar's close is the View menu row's call: this dock's own cell is written off here, so the refresh
+    //   that follows reads the dock as closed instead of putting it back.
+    structure_dock->set_close_callback([this] { this->the_panel_was_closed(session::AppPanel::Structure); });
     QTreeWidget *tree = new QTreeWidget(dock_structure_);
     structure_ = std::make_unique<StructureView>(tree);
     structure_->set_row_clicked([this](const std::string &identity, values::SelectMode mode) {
@@ -279,8 +279,7 @@ void MainWindow::build_the_docks() {
     ClosableDock *properties_dock = new ClosableDock(mmdm::gui::tr("dock.properties"), this);
     dock_properties_ = properties_dock;
     dock_properties_->setObjectName(QString::fromUtf8("mmdm_dock_properties"));
-    //   The two docks of the panels cell close into the same cell, exactly like the one menu row that shows both.
-    properties_dock->set_close_callback([this] { this->the_panel_was_closed(session::AppPanel::Panels); });
+    properties_dock->set_close_callback([this] { this->the_panel_was_closed(session::AppPanel::Properties); });
     //   The panel scrolls inside its own row, so how tall its cells are cannot decide how many pixels the console below
     //   it gets: this dock's minimum height is the scroll area's, not the content's.
     QScrollArea *scroll = new QScrollArea(dock_properties_);
@@ -657,9 +656,9 @@ void MainWindow::apply_the_panels() {
     if (time_view_ != nullptr)
         time_view_->setVisible(panels.timeline);
     if (dock_structure_ != nullptr)
-        dock_structure_->setVisible(panels.panels);
+        dock_structure_->setVisible(panels.structure);
     if (dock_properties_ != nullptr)
-        dock_properties_->setVisible(panels.panels);
+        dock_properties_->setVisible(panels.properties);
     if (console_ != nullptr)
         console_->set_visible(panels.console);
     if (dock_help_ != nullptr)
@@ -690,14 +689,15 @@ void MainWindow::the_panel_was_closed(session::AppPanel panel) {
     call("switch_panel", params, answer);
 }
 
-//   The cell a dock is the face of: the two docks the panels cell holds stand for that one cell, and the name asked
-//   here is one the_dock_named already answered.
+//   The cell a dock is the face of: one dock, one cell. The name asked here is one the_dock_named already answered.
 session::AppPanel MainWindow::the_cell_of_a_dock(const std::string &name) const {
+    if (name == "structure")
+        return session::AppPanel::Structure;
+    if (name == "properties")
+        return session::AppPanel::Properties;
     if (name == "help")
         return session::AppPanel::Help;
-    if (name == "console")
-        return session::AppPanel::Console;
-    return session::AppPanel::Panels;
+    return session::AppPanel::Console;
 }
 
 void MainWindow::refresh_the_menus() {
@@ -857,11 +857,16 @@ MainWindow::PaneExtent MainWindow::the_pane_extent(session::AppPanel panel) cons
             return extent;
         return between(central_->height() - central_->handleWidth(), time_view_->minimumHeight(),
                        viewport_->minimumHeight());
-    case session::AppPanel::Panels:
+    case session::AppPanel::Structure:
         if (dock_structure_ == nullptr || centralWidget() == nullptr)
             return extent;
         return between(dock_structure_->width() + centralWidget()->width(), dock_structure_->minimumSizeHint().width(),
                        centralWidget()->minimumSizeHint().width());
+    case session::AppPanel::Properties:
+        if (dock_properties_ == nullptr || centralWidget() == nullptr)
+            return extent;
+        return between(dock_properties_->width() + centralWidget()->width(),
+                       dock_properties_->minimumSizeHint().width(), centralWidget()->minimumSizeHint().width());
     case session::AppPanel::Console: {
         QDockWidget *dock = console_ != nullptr ? console_->dock() : nullptr;
         if (dock == nullptr || centralWidget() == nullptr)
@@ -881,8 +886,10 @@ int MainWindow::the_pane_pixels(session::AppPanel panel) const {
         return viewport_ != nullptr ? viewport_->height() : 0;
     case session::AppPanel::Timeline:
         return time_view_ != nullptr ? time_view_->height() : 0;
-    case session::AppPanel::Panels:
+    case session::AppPanel::Structure:
         return dock_structure_ != nullptr ? dock_structure_->width() : 0;
+    case session::AppPanel::Properties:
+        return dock_properties_ != nullptr ? dock_properties_->width() : 0;
     case session::AppPanel::Console:
         return console_ != nullptr && console_->dock() != nullptr ? console_->dock()->height() : 0;
     case session::AppPanel::Help:
@@ -897,8 +904,10 @@ bool MainWindow::the_pane_is_shown(session::AppPanel panel) const {
         return viewport_ != nullptr && viewport_->isVisible();
     case session::AppPanel::Timeline:
         return time_view_ != nullptr && time_view_->isVisible();
-    case session::AppPanel::Panels:
+    case session::AppPanel::Structure:
         return dock_structure_ != nullptr && dock_structure_->isVisible();
+    case session::AppPanel::Properties:
+        return dock_properties_ != nullptr && dock_properties_->isVisible();
     case session::AppPanel::Console:
         return console_ != nullptr && console_->dock() != nullptr && console_->dock()->isVisible();
     case session::AppPanel::Help:
@@ -922,10 +931,15 @@ bool MainWindow::put_the_pane_at(session::AppPanel panel, int pixels) {
         the_divider_was_placed_ = true;
         return true;
     }
-    case session::AppPanel::Panels:
+    case session::AppPanel::Structure:
         if (dock_structure_ == nullptr)
             return false;
         resizeDocks({dock_structure_}, {pixels}, Qt::Horizontal);
+        return true;
+    case session::AppPanel::Properties:
+        if (dock_properties_ == nullptr)
+            return false;
+        resizeDocks({dock_properties_}, {pixels}, Qt::Horizontal);
         return true;
     case session::AppPanel::Console: {
         QDockWidget *dock = console_ != nullptr ? console_->dock() : nullptr;

@@ -152,7 +152,8 @@ void write_the_editor_camera(CanonicalBytes &out, const EditorCamera &camera) {
 void write_the_panels(CanonicalBytes &out, const AppViewFlags &panels) {
     out.flag(panels.viewport);
     out.flag(panels.timeline);
-    out.flag(panels.panels);
+    out.flag(panels.structure);
+    out.flag(panels.properties);
     out.flag(panels.console);
     out.flag(panels.help);
 }
@@ -226,8 +227,10 @@ const bool *the_panel_cell(const AppViewFlags *flags, AppPanel panel) {
         return &flags->viewport;
     case AppPanel::Timeline:
         return &flags->timeline;
-    case AppPanel::Panels:
-        return &flags->panels;
+    case AppPanel::Structure:
+        return &flags->structure;
+    case AppPanel::Properties:
+        return &flags->properties;
     case AppPanel::Console:
         return &flags->console;
     case AppPanel::Help:
@@ -246,8 +249,10 @@ const char *app_panel_name(AppPanel panel) {
         return "viewport";
     case AppPanel::Timeline:
         return "timeline";
-    case AppPanel::Panels:
-        return "panels";
+    case AppPanel::Structure:
+        return "structure";
+    case AppPanel::Properties:
+        return "properties";
     case AppPanel::Console:
         return "console";
     case AppPanel::Help:
@@ -257,8 +262,8 @@ const char *app_panel_name(AppPanel panel) {
 }
 
 const std::vector<AppPanel> &the_app_panels() {
-    static const std::vector<AppPanel> panels = {AppPanel::Viewport, AppPanel::Timeline, AppPanel::Panels,
-                                                 AppPanel::Console, AppPanel::Help};
+    static const std::vector<AppPanel> panels = {AppPanel::Viewport,   AppPanel::Timeline, AppPanel::Structure,
+                                                 AppPanel::Properties, AppPanel::Console,  AppPanel::Help};
     return panels;
 }
 

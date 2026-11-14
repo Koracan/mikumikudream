@@ -565,7 +565,8 @@ void register_the_window_calls() {
         "close one dock the way its title bar's close button does, and answer the panel cells before and after it",
         {
             {"dock", true,
-             "which dock to close by its title bar (the two the panels cell shows, the help text and the console)",
+             "which dock to close by its title bar (one name per dock: the structure view, the properties, the help"
+             " text and the console)",
              MainWindow::the_dock_names_text(","), operators::ParamType::Text},
         },
         [](const Params &params, const EditData &, const session::View &view, const session::EditStack &) {
@@ -751,61 +752,61 @@ void register_the_window_calls() {
             return answer;
         }));
 
-    add_operator(a_call("divider", "set how many pixels one panel of this window gets",
-                        {
-                            {"panel", true, "which panel gets the pixels (the values cell lists the four)",
-                             "viewport,timeline,panels,console", operators::ParamType::Text},
-                            {"pixels", true,
-                             "how many pixels that panel gets: a whole number inside what it can take (the answer"
-                             " reports the range it used)",
-                             "", operators::ParamType::Integer},
-                        },
-                        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
-                            Answer answer;
-                            MainWindow *window = the_window_or_nothing("divider", answer);
-                            if (window == nullptr)
-                                return answer;
-                            answer.reading.shape = operators::AnswerShape::Text;
-                            const std::string name = operators::param_text(params, "panel");
-                            session::AppPanel panel = session::AppPanel::Viewport;
-                            if (!session::app_panel_from_name(name, &panel)) {
-                                answer.refuse("divider: refusing: '" + name + "' is not a panel (" +
-                                              session::app_panel_names_text(", ") + "); nothing was done");
-                                answer.reading.text = answer.refusal;
-                                return answer;
-                            }
-                            if (panel == session::AppPanel::Help) {
-                                answer.refuse("divider: refusing: the help panel is a dock of its own and no divider"
-                                              " of this window divides it; nothing was done");
-                                answer.reading.text = answer.refusal;
-                                return answer;
-                            }
-                            int pixels = 0;
-                            const std::string bad = operators::param_integer(params, "divider", "pixels", &pixels);
-                            if (!bad.empty()) {
-                                answer.refuse(bad + "; nothing was done");
-                                answer.reading.text = answer.refusal;
-                                return answer;
-                            }
-                            const MainWindow::PaneExtent extent = window->the_pane_extent(panel);
-                            const int before = window->the_pane_pixels(panel);
-                            if (!window->put_the_pane_at(panel, pixels)) {
-                                answer.refuse("divider: refusing: " + std::to_string(pixels) +
-                                              " pixels is outside what"
-                                              " the panel '" +
-                                              name + "' can take right now (" + std::to_string(extent.minimum) + ".." +
-                                              std::to_string(extent.maximum) + "; it holds " + std::to_string(before) +
-                                              "); nothing was done");
-                                answer.reading.text = answer.refusal;
-                                return answer;
-                            }
-                            answer.reading.text = std::string("{\"panel\":") + a_quoted(name) +
-                                                  ",\"before\":" + an_integer(before) +
-                                                  ",\"after\":" + an_integer(window->the_pane_pixels(panel)) +
-                                                  ",\"minimum\":" + an_integer(extent.minimum) +
-                                                  ",\"maximum\":" + an_integer(extent.maximum) + "}";
-                            return answer;
-                        }));
+    add_operator(a_call(
+        "divider", "set how many pixels one panel of this window gets",
+        {
+            {"panel", true, "which panel gets the pixels (the values cell lists the ones a divider divides)",
+             "viewport,timeline,structure,properties,console", operators::ParamType::Text},
+            {"pixels", true,
+             "how many pixels that panel gets: a whole number inside what it can take (the answer"
+             " reports the range it used)",
+             "", operators::ParamType::Integer},
+        },
+        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            MainWindow *window = the_window_or_nothing("divider", answer);
+            if (window == nullptr)
+                return answer;
+            answer.reading.shape = operators::AnswerShape::Text;
+            const std::string name = operators::param_text(params, "panel");
+            session::AppPanel panel = session::AppPanel::Viewport;
+            if (!session::app_panel_from_name(name, &panel)) {
+                answer.refuse("divider: refusing: '" + name + "' is not a panel (" +
+                              session::app_panel_names_text(", ") + "); nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            if (panel == session::AppPanel::Help) {
+                answer.refuse("divider: refusing: the help panel is a dock of its own and no divider"
+                              " of this window divides it; nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            int pixels = 0;
+            const std::string bad = operators::param_integer(params, "divider", "pixels", &pixels);
+            if (!bad.empty()) {
+                answer.refuse(bad + "; nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const MainWindow::PaneExtent extent = window->the_pane_extent(panel);
+            const int before = window->the_pane_pixels(panel);
+            if (!window->put_the_pane_at(panel, pixels)) {
+                answer.refuse("divider: refusing: " + std::to_string(pixels) +
+                              " pixels is outside what"
+                              " the panel '" +
+                              name + "' can take right now (" + std::to_string(extent.minimum) + ".." +
+                              std::to_string(extent.maximum) + "; it holds " + std::to_string(before) +
+                              "); nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            answer.reading.text = std::string("{\"panel\":") + a_quoted(name) + ",\"before\":" + an_integer(before) +
+                                  ",\"after\":" + an_integer(window->the_pane_pixels(panel)) +
+                                  ",\"minimum\":" + an_integer(extent.minimum) +
+                                  ",\"maximum\":" + an_integer(extent.maximum) + "}";
+            return answer;
+        }));
 }
 
 }

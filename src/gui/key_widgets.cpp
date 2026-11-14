@@ -50,7 +50,7 @@ const std::vector<KeyWidget> &the_key_widgets() {
         {"mmdm_menubar", KeyKind::Node, "menu bar", 4},
         {"mmdm_menu_file", KeyKind::Node, "File menu", 8},
         {"mmdm_menu_edit", KeyKind::Node, "Edit menu", 5},
-        {"mmdm_menu_view", KeyKind::Node, "View menu", 21},
+        {"mmdm_menu_view", KeyKind::Node, "View menu", 22},
         {"mmdm_menu_help", KeyKind::Node, "Help menu (the ticket requires a help menu)", 2},
         {"mmdm_central", KeyKind::Widget, "central area"},
         {"mmdm_viewport", KeyKind::Widget, "viewport placeholder"},
