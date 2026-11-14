@@ -108,3 +108,7 @@
 - 风险一：闸的键若不含相机与选择，第 6 步会活过"钟每拍都走"这条修法。
 - 风险二：把环境原样（含像素比）交给算子层的算子，或者反过来用"算子不碰控件"去套界面层那几十条算子，两者都违反 0064。
 - 旧版对照：路径与截图在临时目录，不入库。
+
+## Status
+
+二十一张票都已实现并合回主分支（`774314bd`）。判据：六步整档 25 条全绿（便携包 `build/dist/stage/MikuMikuDream-0.1.0-win64-portable`，读数 `.dsh/gui_repro/runs/new/`）；全量档 201 条全绿（`build/test-results/20261114T080443Z-full-j10.txt`，基线快档 139 条全绿 `20261114T062420Z-fast-j6.txt`）。为"画布由调用者送"改了两处调用点：一次性用具 `session_actions.py` 的 `handles`/`pick`/`move_view` 补画布；仓库里 `tests/test_427` 与 `tests/test_428` 的 `render_frame` 补 `width`/`height`（1280x800，正是票 02 之前无窗口那一跑站着的那一对）。
