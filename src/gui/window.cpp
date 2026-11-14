@@ -1052,29 +1052,31 @@ void MainWindow::catch_up() {
     catching_up_ = false;
 }
 
-//   Which call one pointer event is: the left and the right button are the gizmo's (a pick and the handle it drags),
-//   the middle button and the wheel are the view's own navigation. A move with no button held -- the pointer merely
-//   crossing the viewport -- is neither: it picks nothing and drags nothing.
-const char *the_call_of_this_pointer(const PointerEvent &event) {
+//   Which call one pointer event is: the left and the right button are the gizmo's (a pick, the handle it grabs, and
+//   the two ways a drag a key began ends), the middle button and the wheel are the view's own navigation. A move with
+//   no button held is the drag of a g or r key, which follows the pointer alone; with no such drag it is nothing at all.
+const char *the_call_of_this_pointer(const PointerEvent &event, bool a_modal_drag_runs) {
     if (event.phase == "wheel")
         return "view_mouse";
     if (event.button == "middle")
         return "view_mouse";
     if (event.button == "left" || event.button == "right")
         return "gizmo_mouse";
+    if (a_modal_drag_runs && event.phase == "move")
+        return "gizmo_mouse";
     return nullptr;
 }
 
 void MainWindow::the_pointer_arrived(const PointerEvent &event) {
-    const char *const name = the_call_of_this_pointer(event);
+    const session::GizmoGesture &gesture = host_.the_session().view().gesture();
+    const char *const name = the_call_of_this_pointer(event, gesture.modal_dragging);
     if (name == nullptr)
         return;
     const bool the_gizmo = std::string(name) == "gizmo_mouse";
     //   A gizmo move or release with no drag behind it belongs to a plain click: the press already picked, there is
     //   nothing to follow and nothing to end. The machine's refusal for those two is for a caller asking for one on its
     //   own. The view's own navigation is not a drag of the gizmo's, so its moves are untouched.
-    if (the_gizmo && (event.phase == "move" || event.phase == "release") &&
-        !host_.the_session().view().gesture().dragging)
+    if (the_gizmo && (event.phase == "move" || event.phase == "release") && !gesture.dragging)
         return;
     operators::Params params;
     params["phase"] = event.phase;
@@ -1083,6 +1085,10 @@ void MainWindow::the_pointer_arrived(const PointerEvent &event) {
     if (the_gizmo) {
         if (event.ctrl)
             params["ctrl"] = "on";
+        //   Which button this press is about: a bare move carries none, and the drag a key began reads it to tell the
+        //   left hand (end it here) from the right one (drop it).
+        if (event.button == "left" || event.button == "right")
+            params["button"] = event.button;
     } else {
         if (!event.button.empty())
             params["button"] = event.button;

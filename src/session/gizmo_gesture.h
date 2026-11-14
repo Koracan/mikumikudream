@@ -72,6 +72,8 @@ struct GizmoGesture {
     GizmoDragSpec drag_spec;
     bool drag_armed = false;
     bool dragging = false;
+    //   这一条拖拽是 g / r 起的那一条：裸移动驱动它，左右键收场，于是它不能与手柄那条按下的拖拽混为一谈。
+    bool modal_dragging = false;
     GizmoDragSpec grab_spec;
     values::GizmoHandleMode grab_mode = values::GizmoHandleMode::Translate;
     bool grab_armed = false;

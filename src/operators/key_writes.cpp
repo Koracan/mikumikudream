@@ -7,6 +7,7 @@
 #include "eval/motion_sampler.h"
 #include "eval/vmd_draft.h"
 #include "operators/derived_store.h"
+#include "operators/gizmo_machine_detail.h"
 #include "operators/values.h"
 #include "session/row_model.h"
 #include "io/text_spelling.h"
@@ -128,19 +129,42 @@ AnswerWith<EditData> the_pose_pinned(const Params &params, const EditData &edit,
         frame < 0 ? static_cast<FrameIndex>(the_display_frame(edit, view)) : static_cast<FrameIndex>(frame);
     const BoneIndex index = cells.asset->skeleton.find(bone);
     SampledBoneMotion sample;
-    if (index >= 0)
+    bool the_gesture_holds_the_pose = false;
+    if (index >= 0) {
         sample = MotionSampler(*cells.asset, *cells.motion).bone_at(at, index);
+        //   A pose a gesture holds is the one the Return lands: the evaluated pose reads the motion and the candidate
+        //   together, so a drag still held is written as the numbers it shows and not as the keys under it. The
+        //   candidate names its frame and its model, so a stale one is not read here.
+        const GestureOverride &candidate = view.candidate();
+        for (const GestureOverrideBone &entry : candidate.bones) {
+            if (entry.bone == index && entry.holds())
+                the_gesture_holds_the_pose = true;
+        }
+        the_gesture_holds_the_pose = the_gesture_holds_the_pose && candidate.belongs_to_the_frame(at) &&
+                                     cells.model != nullptr && candidate.belongs_to(cells.model->model_identity());
+        if (the_gesture_holds_the_pose) {
+            const std::vector<ModelEvaluation> &poses = gizmo_detail::the_pose_before_write_back(edit, view, at);
+            if (cells.index < poses.size() && static_cast<std::size_t>(index) < poses[cells.index].bones.size()) {
+                const BonePose &held = poses[cells.index].bones[static_cast<std::size_t>(index)];
+                sample.translate = held.anim_translate;
+                sample.rotate = held.anim_rotate;
+            } else {
+                the_gesture_holds_the_pose = false;
+            }
+        }
+    }
     const BoneKeyOutcome outcome = the_bone_key_written(edit, cells, op, BoneKeyEditKind::Set, bone, at, true,
                                                         sample.translate, true, the_vec4(sample.rotate));
     if (!outcome.ok)
         return a_refusal(edit, outcome.refusal);
     if (!outcome.changed)
         return an_answer_that_moved_nothing(edit, outcome.note);
-    const std::string text = "key pose: " + outcome.note +
-                             "; the pose was read off this motion's own sampling at that"
-                             " frame, it is one key of " +
-                             the_model_cell(edit, cells.asset, cells.index) + ", and one key is one step" +
-                             kTheCellsThisCallLeftAlone;
+    const std::string text =
+        "key pose: " + outcome.note +
+        (the_gesture_holds_the_pose
+             ? "; the pose was read off the one the gesture holds at that frame, it is one key of "
+             : "; the pose was read off this motion's own sampling at that frame, it is one key of ") +
+        the_model_cell(edit, cells.asset, cells.index) + ", and one key is one step" + kTheCellsThisCallLeftAlone;
     AnswerWith<EditData> answer = an_answer(outcome.value, outcome.deltas, text);
     if (!outcome.warning.empty())
         answer.log.push_back(log_line(LogLevel::Warn, outcome.warning));

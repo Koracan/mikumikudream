@@ -179,6 +179,39 @@ AnswerWith<session::View> the_navigation_answered(AnswerWith<session::View> answ
 }
 
 void register_the_viewport_calls() {
+
+    //   The window grab does not carry a widget that draws through its own render target, so a run that wants to look at
+    //   the picture asks the widget for its own framebuffer.
+    add_operator(a_call(
+        "viewport_picture_shot", "write the picture the viewport drew into a PNG and answer its size",
+        {
+            {"path", true, "where the PNG is written", "", operators::ParamType::Text},
+        },
+        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            answer.reading.shape = operators::AnswerShape::Text;
+            MainWindow *window = the_window_or_nothing("viewport_picture_shot", answer);
+            Viewport *viewport = window != nullptr ? window->viewport() : nullptr;
+            if (viewport == nullptr) {
+                answer.refuse("viewport_picture_shot: this window has no viewport widget; nothing was written");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const std::string path = operators::param_text(params, "path");
+            const QImage picture = viewport->grabFramebuffer();
+            if (picture.isNull() || path.empty() || !picture.save(QString::fromStdString(path), "PNG")) {
+                answer.refuse("viewport_picture_shot: refusing: the viewport's own framebuffer is not a picture this"
+                              " run can write (the path is " +
+                              (path.empty() ? std::string("empty") : path) + "); nothing was written");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            answer.reading.text = std::string("{\"path\":") + a_quoted(path) +
+                                  ",\"width\":" + an_integer(picture.width()) +
+                                  ",\"height\":" + an_integer(picture.height()) + "}";
+            return answer;
+        }));
+
     add_operator(a_call(
         "viewport_ledger", "the devices and the batches this run handed to the picture", {},
         [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
@@ -208,7 +241,9 @@ void register_the_viewport_calls() {
                 ",\"draws\":" + an_integer(report.frames) + ",\"drawn\":" + (report.ok ? "true" : "false") +
                 ",\"draw_failure\":" + a_quoted(report.failure) +
                 ",\"device_pixel_ratio\":" + json::number(viewport->devicePixelRatioF()) +
-                ",\"last_phase\":" + a_quoted(pointer.phase) + ",\"cursor\":" + an_integer(view.cursor()) + "}";
+                ",\"last_phase\":" + a_quoted(pointer.phase) +
+                ",\"mouse_tracking\":" + (viewport->hasMouseTracking() ? "true" : "false") +
+                ",\"cursor\":" + an_integer(view.cursor()) + "}";
             return answer;
         }));
 
@@ -397,6 +432,11 @@ void register_the_viewport_calls() {
              "on = the control key is held down with this event (a press on a bone then adds it to"
              " the selection instead of replacing the selection with it)",
              "", operators::ParamType::Switch},
+            {"button", false,
+             "which button this press is about: left ends the drag a g or r key runs and keeps its pose,"
+             " right cancels it. A press with neither is the left one; the button is read only while such"
+             " a drag runs",
+             "left,right", operators::ParamType::Text},
         },
         [](const Params &params, const EditData &edit, const session::View &view, const session::EditStack &history) {
             AnswerWith<EditData, session::View> answer;
@@ -428,25 +468,26 @@ void register_the_viewport_calls() {
                 operators::param_text(params, "ctrl") == "on" ? values::SelectMode::Add : values::SelectMode::Replace;
             const operators::GizmoMachine &machine = operators::the_gizmo_machine();
             operators::GestureStep step;
-            if (phase == "press") {
+            if (phase == "press" && view.gesture().modal_dragging) {
+                //   The drag a g or r key runs is not picked by a press: the left button ends it where the pose stands
+                //   (the keys are the only writer) and the right one drops it. Neither picks a bone nor grabs a handle.
+                step = operators::param_text(params, "button") == "right"
+                           ? machine.the_gesture_is_cancelled(edit, view, history)
+                           : machine.the_gesture_ends(at, edit, view, history);
+            } else if (phase == "press") {
                 //   A press is the one a mouse makes: a gizmo handle under the pointer is grabbed first, and a press
-                //   that hits no handle picks and starts the drag of what it picked. The reading that tells the two
-                //   apart is the machine's own, so the window and a script press the same way.
+                //   that hits no handle picks. It never arms a drag of its own: the drag of the gizmo is the one a key
+                //   began, and its progress comes from moves, not from a held button.
                 operators::GestureBegin begin;
                 begin.at = at;
                 begin.grab_mode = view.gesture().grab_mode;
                 begin.grab_spec = view.gesture().grab_spec;
                 begin.drag_spec = view.gesture().drag_spec;
-                const bool a_handle_is_under_it = !view.selection().empty() && [&machine, &at, &edit, &view] {
+                begin.grab_armed = !view.selection().empty() && [&machine, &at, &edit, &view] {
                     const values::GizmoHandleHit hit = machine.the_handle_under_the_pointer(at, edit, view);
                     return hit.ok && hit.hit;
                 }();
-                begin.grab_armed = a_handle_is_under_it;
-                //   A press drags only what a drag already runs on: the modal drag of g or r, or a handle under the
-                //   pointer. Anything else is a pick, so a plain press selects and a press on nothing clears the
-                //   selection instead of being refused as a drag that found no bone under it. The armed cell is not
-                //   read back: every press writes its own arming into it, so hearing it would arm all the next ones.
-                begin.drag_armed = view.gesture().dragging;
+                begin.drag_armed = false;
                 step = machine.the_gesture_begins(begin, edit, view, history);
             } else if (phase == "move") {
                 step = machine.the_gesture_moves(at, edit, view, history);
