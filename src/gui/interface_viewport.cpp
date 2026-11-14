@@ -177,37 +177,38 @@ AnswerWith<session::View> the_navigation_answered(AnswerWith<session::View> answ
 }
 
 void register_the_viewport_calls() {
-    add_operator(a_call("viewport_ledger", "the devices and the batches this run handed to the picture", {},
-                        [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
-                            Answer answer;
-                            MainWindow *window = the_window_or_nothing("viewport_ledger", answer);
-                            if (window == nullptr)
-                                return answer;
-                            answer.reading.shape = operators::AnswerShape::Text;
-                            const Viewport *viewport = window->viewport();
-                            if (viewport == nullptr) {
-                                answer.refuse("viewport_ledger: this window has no viewport widget; nothing was read");
-                                answer.reading.text = answer.refusal;
-                                return answer;
-                            }
-                            const PointerEvent &pointer = viewport->last_pointer();
-                            const cpu_render::RenderImage &picture = viewport->picture();
-                            answer.reading.text =
-                                std::string("{\"handovers\":") + an_integer(viewport->handovers()) +
-                                ",\"pointer_events\":" + an_integer(viewport->pointer_events()) +
-                                ",\"beats\":" + an_integer(window->beats()) +
-                                ",\"beats_due\":" + an_integer(window->beats_due()) +
-                                ",\"beat_lag_ms\":" + an_integer(window->beat_lag_ms()) +
-                                ",\"beats_dropped\":" + an_integer(window->beats_dropped()) +
-                                ",\"picture\":" + a_quoted(viewport->last_picture()) +
-                                ",\"frame\":" + an_integer(viewport->last_frame()) +
-                                ",\"instances\":" + an_integer(viewport->last_instances()) + ",\"picture_pixels\":" +
-                                a_quoted(std::to_string(picture.width) + "x" + std::to_string(picture.height)) +
-                                ",\"device_pixel_ratio\":" + json::number(viewport->devicePixelRatioF()) +
-                                ",\"last_phase\":" + a_quoted(pointer.phase) +
-                                ",\"cursor\":" + an_integer(view.cursor()) + "}";
-                            return answer;
-                        }));
+    add_operator(a_call(
+        "viewport_ledger", "the devices and the batches this run handed to the picture", {},
+        [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
+            Answer answer;
+            MainWindow *window = the_window_or_nothing("viewport_ledger", answer);
+            if (window == nullptr)
+                return answer;
+            answer.reading.shape = operators::AnswerShape::Text;
+            const Viewport *viewport = window->viewport();
+            if (viewport == nullptr) {
+                answer.refuse("viewport_ledger: this window has no viewport widget; nothing was read");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const PointerEvent &pointer = viewport->last_pointer();
+            const Viewport::Report &report = viewport->report();
+            answer.reading.text =
+                std::string("{\"handovers\":") + an_integer(viewport->handovers()) +
+                ",\"pointer_events\":" + an_integer(viewport->pointer_events()) +
+                ",\"beats\":" + an_integer(window->beats()) + ",\"beats_due\":" + an_integer(window->beats_due()) +
+                ",\"beat_lag_ms\":" + an_integer(window->beat_lag_ms()) +
+                ",\"beats_dropped\":" + an_integer(window->beats_dropped()) +
+                ",\"picture\":" + a_quoted(viewport->last_picture()) +
+                ",\"frame\":" + an_integer(viewport->last_frame()) +
+                ",\"instances\":" + an_integer(viewport->last_instances()) + ",\"picture_pixels\":" +
+                a_quoted(std::to_string(report.pixels.width()) + "x" + std::to_string(report.pixels.height())) +
+                ",\"draws\":" + an_integer(report.frames) + ",\"drawn\":" + (report.ok ? "true" : "false") +
+                ",\"draw_failure\":" + a_quoted(report.failure) +
+                ",\"device_pixel_ratio\":" + json::number(viewport->devicePixelRatioF()) +
+                ",\"last_phase\":" + a_quoted(pointer.phase) + ",\"cursor\":" + an_integer(view.cursor()) + "}";
+            return answer;
+        }));
 
     add_operator(a_call(
         "camera_gizmo",

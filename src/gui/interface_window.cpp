@@ -18,8 +18,11 @@
 #include <QtCore/qglobal.h>
 #include <QtGui/QAction>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QImage>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QKeySequence>
+#include <QtGui/QPainter>
+#include <QtGui/QPixmap>
 #include <QtWidgets/QAbstractButton>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QMainWindow>
@@ -38,6 +41,25 @@ using operators::add_operator;
 using operators::Answer;
 using operators::AnswerWith;
 using operators::Params;
+
+//   The viewport draws into its own render target, so a grab of the widget tree holds a hole where it stands: its own
+//   pixels are read once and put where it lies, and that is the only way a shot of this window carries the picture.
+QPixmap the_window_with_the_picture_in_it(MainWindow &window) {
+    QPixmap shot = window.grab();
+    Viewport *viewport = window.viewport();
+    if (shot.isNull() || viewport == nullptr)
+        return shot;
+    QImage pixels = viewport->grabFramebuffer();
+    if (pixels.isNull())
+        return shot;
+    //   那一张是设备像素画的，比例由窗口那一张自己的来定：贴回去时一格对一格，不被缩小也不被放大。
+    pixels.setDevicePixelRatio(1.0);
+    QPainter painter(&shot);
+    const QPoint at = viewport->mapTo(&window, QPoint(0, 0));
+    const qreal ratio = shot.devicePixelRatio();
+    painter.drawImage(QPoint(qRound(at.x() * ratio), qRound(at.y() * ratio)), pixels);
+    return shot;
+}
 
 QString the_typed_text_of(int key, bool shift) {
     if (key >= Qt::Key_A && key <= Qt::Key_Z) {
@@ -455,7 +477,7 @@ void register_the_window_calls() {
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            const QPixmap shot = window->grab();
+            const QPixmap shot = the_window_with_the_picture_in_it(*window);
             if (!shot.save(QString::fromStdString(path), "PNG")) {
                 answer.refuse("screenshot: refusing: '" + path + "' cannot be written as a PNG; nothing was written");
                 answer.reading.text = answer.refusal;

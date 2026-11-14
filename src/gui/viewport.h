@@ -2,13 +2,13 @@
 
 #include "core/display_options.h"
 #include "core/viewport_site.h"
-#include "cpu_render/renderer.h"
 #include "gpu_render/render_core.h"
 #include "operators/reading_text.h"
 #include "operators/viewport_scene.h"
 
-#include <QtGui/QImage>
-#include <QtWidgets/QWidget>
+#include <QtCore/QSize>
+#include <QtWidgets/QRhiWidget>
+#include <rhi/qrhi.h>
 
 #include <functional>
 #include <string>
@@ -16,8 +16,6 @@
 
 namespace mmdm {
 namespace gui {
-
-class OffscreenFrame;
 
 //   The one pointer reading this layer takes: which phase of the pointer, which button, where, and the wheel's
 //   notches. It is the shape the calls of this layer name, so the widget and the call table write it once.
@@ -31,60 +29,71 @@ struct PointerEvent {
     bool ctrl = false;
 };
 
-//   The viewport: it holds the one batch the store assembled together with the display declaration and the handles the
-//   view carries, and it draws them - offscreen, on a device and a target of its own - into the picture it paints. It
-//   keeps no second copy of the scene, of the camera or of the pixel pair: a batch is taken, drawn and shown, and what
-//   it answers about itself is the picture it got.
-class Viewport : public QWidget {
+//   The viewport draws into its own render target: the batch the store assembled goes up to the device in the round
+//   the window presents and is drawn there, so the pixels a person sees never leave the device and come back as an
+//   image. What it answers about itself is its own report - how many rounds drew a picture, whether the last one came
+//   out and why it did not - and not a copy of the picture.
+class Viewport : public QRhiWidget {
   public:
     explicit Viewport(QWidget *parent = nullptr);
+    ~Viewport() override;
 
     void set_pointer_callback(std::function<void(const PointerEvent &)> callback);
-    //   The one offscreen device this run draws through: the window owns it (it outlives every batch), the widget only
-    //   hands it the batch. No second device, no second account of what was built.
-    void draw_through(OffscreenFrame *frame) { offscreen_ = frame; }
-    //   One beat's answer: the batch, the display switches and the handle wires. The widget draws them at its own
-    //   pixel pair at once, so the picture a reading asks for is the one this beat produced and not whatever a repaint
-    //   happens to leave behind.
+
+    //   One beat's answer: the batch, the display switches and the handle wires. The widget only keeps them and marks
+    //   itself to be drawn: the drawing happens in the round the window presents, not inside this call.
     //   The key says which picture this batch is, and the pair which canvas it was assembled for: together they are
     //   what the next beat compares against to decide whether it has anything to do.
     void take_the_batch(session::ViewportScene scene, const cpu_render::DisplayOptions &display,
                         const std::vector<operators::HandleWire> &handles, const std::string &key,
                         const ViewportSite &site);
-    //   Whether the picture this widget holds is the one a beat is about to ask for: a beat of the same picture on the
+    //   Whether the batch this widget holds is the one a beat is about to ask for: a beat of the same picture on the
     //   same pixels assembles nothing and hands nothing over.
     bool holds_the_batch(const std::string &key, const ViewportSite &site) const;
 
+    struct Report {
+        //   The last round that reached the device drew a picture; a round that came back short says why here.
+        bool ok = false;
+        int frames = 0;
+        //   The pair those rounds drew at, in device pixels - the render target's own, not the widget's logical pair.
+        QSize pixels;
+        std::string failure;
+    };
+    const Report &report() const { return report_; }
     const std::string &last_picture() const { return identity_; }
     int last_frame() const { return frame_; }
     int last_instances() const { return instances_; }
     long long handovers() const { return handovers_; }
     long long pointer_events() const { return pointer_events_; }
-    //   How many times a batch was drawn: a batch taken twice is two draws, a repaint is none.
-    long long draws() const { return draws_; }
-    const cpu_render::RenderImage &picture() const { return picture_; }
-    const cpu_render::RenderFacts &facts() const { return picture_.facts; }
     const PointerEvent &last_pointer() const { return last_pointer_; }
+    const session::ViewportScene &scene() const { return scene_; }
+
+    //   The batch this widget holds as the frame the drawing takes, at the pair it draws at. A reader that needs the
+    //   pixels without a window (a picture written to a file) draws this same frame on a device of its own.
+    RenderCoreFrame the_frame_of_the_batch();
 
   protected:
-    void paintEvent(QPaintEvent *event) override;
-    void resizeEvent(QResizeEvent *event) override;
+    void initialize(QRhiCommandBuffer *cb) override;
+    void render(QRhiCommandBuffer *cb) override;
+    void releaseResources() override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
 
   private:
+    void reset_resources();
+    bool build_resources(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, std::string *failure);
+    bool upload_the_batch(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, std::string *failure);
+    //   The pair the drawing stands on: the render target's device pixels once there is one, and the widget's logical
+    //   pair times its pixel ratio before that (a run with no window draws its picture on an offscreen device).
+    QSize the_pixels() const;
+    float the_device_ratio() const;
     void hand_over(const PointerEvent &event);
-    void draw_the_batch();
-    RenderCoreFrame the_frame_of_the_batch();
 
-    OffscreenFrame *offscreen_ = nullptr;
     session::ViewportScene scene_;
     cpu_render::DisplayOptions display_;
     std::vector<operators::HandleWire> handles_;
-    cpu_render::RenderImage picture_;
-    std::vector<std::vector<const char *>> texture_tables_;
     std::string identity_;
     std::string batch_key_;
     ViewportSite batch_site_;
@@ -92,7 +101,10 @@ class Viewport : public QWidget {
     int instances_ = 0;
     long long handovers_ = 0;
     long long pointer_events_ = 0;
-    long long draws_ = 0;
+    Report report_;
+    bool resources_ready_ = false;
+    bool resources_dirty_ = true;
+    RenderCore core_;
     std::function<void(const PointerEvent &)> pointer_callback_;
     PointerEvent last_pointer_;
 };

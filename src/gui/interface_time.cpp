@@ -370,8 +370,8 @@ void register_the_time_calls() {
                                   ",\"frame\":" + an_integer(viewport->last_frame()) + ",\"pixels\":" +
                                   a_quoted(std::to_string(site.width) + "x" + std::to_string(site.height)) +
                                   ",\"picture\":" + a_quoted(viewport->last_picture()) +
-                                  ",\"drawn\":" + (viewport->picture().ok ? "true" : "false") +
-                                  ",\"draws\":" + an_integer(viewport->draws()) + "}";
+                                  ",\"drawn\":" + (viewport->report().ok ? "true" : "false") +
+                                  ",\"draws\":" + an_integer(viewport->report().frames) + "}";
             return answer;
         }));
 }
