@@ -6,6 +6,7 @@
 #include "physics/physics_bone_set.h"
 #include "physics/physics_inputs.h"
 #include "physics/physics_stepper_factory.h"
+#include "operators/values.h"
 #include "session/model_assets.h"
 #include "operators/world_key.h"
 
@@ -34,6 +35,23 @@ bool the_world_is_built(const DerivedStore::WorldSlot &world) {
 //   rule this view asks for. The key says which world this is; it does not say by which path the world came here.
 bool the_world_answers(const DerivedStore::WorldSlot &world, const WorldKey &wanted, bool starts_over) {
     return the_world_is_built(world) && world.built_on == wanted && (!starts_over || world.walked_from_the_start_frame);
+}
+
+//   The seed the rule in hand asks for, put on the world before it is read or advanced: the pre-roll and the snapshot
+//   ring belong to the rule that walks the world, not to the world, so a switch that left them behind would walk the
+//   world the way the rule it was built under walks it. A world seeded by the other rule is not the world this value
+//   asks for, so its key goes and the next read has to walk it again.
+void the_world_is_seeded_for(const EditData &edit, bool starts_over) {
+    DerivedStore::WorldSlot &world = the_derived_store().world;
+    if (world.stepper == nullptr)
+        return;
+    const PhysicsProfile &profile = the_resolved_profile(edit);
+    world.stepper->set_seed_preroll(starts_over ? profile.preroll.blend_steps : 0,
+                                    starts_over ? profile.preroll.hold_steps : 0);
+    world.stepper->set_world_snapshots(starts_over);
+    if (starts_over && !world.seeded_from_the_start_frame)
+        world.built_on = WorldKey{};
+    world.seeded_from_the_start_frame = starts_over;
 }
 
 //   The table a physics call reads, one row per model: the asset its bodies come from, the motion this frame samples
@@ -143,6 +161,7 @@ void the_world_steps_one_frame(const EditData &edit, const session::View &view,
     }
     world.stepper->end_frame(models, store.rig.poses, frame);
     world.substeps += substeps;
+    world.moves += substeps;
     if (world.stepper->last_frame_advanced() && world.hold_the_write_back(store.rig.poses, frame))
         the_write_back_folds_into_the_pose(edit, view, frame);
 }
@@ -154,11 +173,7 @@ void the_world_is_built_again(const EditData &edit, const WorldKey &wanted, Fram
     const PhysicsProfile &profile = the_resolved_profile(edit);
     if (world.stepper == nullptr)
         world.stepper = make_bullet_physics_stepper(profile, edit.project().gravity());
-    //   The pre-roll is part of the rule the world is seeded by, and the snapshot ring serves the rule that walks back:
-    //   the real-time preview has no history to walk back into.
-    world.stepper->set_seed_preroll(starts_over ? profile.preroll.blend_steps : 0,
-                                    starts_over ? profile.preroll.hold_steps : 0);
-    world.stepper->set_world_snapshots(starts_over);
+    the_world_is_seeded_for(edit, starts_over);
     const PhysicsWorldReadings readings = world.stepper->readings();
     PhysicsWorldRebuildNote note;
     note.previous_frame = readings.world_frame;
@@ -167,6 +182,8 @@ void the_world_is_built_again(const EditData &edit, const WorldKey &wanted, Fram
     note.wanted_gravity = edit.project().gravity();
     world.stepper->request_rebuild(seed_frame, note);
     world.built_on = wanted;
+    //   A world built again is a new world for a reader of the picture as well, even where the walk lands on the same pose.
+    world.moves += 1;
     //   A world that is built again has settled no frame: the rows the last one wrote belong to a walk that is gone.
     world.let_the_write_back_go();
 }
@@ -197,6 +214,7 @@ WorldRead the_world_stands_on_the_frame(const EditData &edit, const session::Vie
         store.the_pose_at(edit, view, frame);
         return read;
     }
+    the_world_is_seeded_for(edit, starts_over);
     const std::vector<PhysicsModelSource> models = the_models_of(edit);
     const WorldKey wanted = the_world_key_of(edit, models);
     const bool built = the_world_is_built(world);
@@ -261,6 +279,41 @@ WorldRead the_world_stands_on_the_frame(const EditData &edit, const session::Vie
     return read;
 }
 
+WorldBeat the_world_advances_one_beat(const EditData &edit, const session::View &view) {
+    WorldBeat beat;
+    if (!edit.project().session().physics || view.preview() != session::kPreviewRealTime)
+        return beat;
+    DerivedStore &store = the_derived_store();
+    DerivedStore::WorldSlot &world = store.world;
+    bind_the_assets(edit);
+    const FrameIndex frame = the_frame_this_session_stands_on(edit, view);
+    const std::vector<PhysicsModelSource> models = the_models_of(edit);
+    const WorldKey wanted = the_world_key_of(edit, models);
+    //   A beat advances the world in hand and never one it has yet to build: a world that is not standing on the cursor
+    //   is carried there by the read door, and this beat takes no substep of its own.
+    if (!the_world_is_built(world) || world.built_on != wanted || world.stepper->readings().world_frame != frame) {
+        the_world_stands_on_the_frame(edit, view, frame);
+        beat.carried = true;
+        return beat;
+    }
+    the_world_is_seeded_for(edit, the_world_starts_over(view));
+    //   The frame's own pose goes into the channel first: the world places its anchors on the pose the picture shows, so
+    //   a bone dragged between two beats is what this beat is anchored to.
+    store.the_pose_at(edit, view, frame);
+    const int substeps = edit.project().session().substeps > 0 ? edit.project().session().substeps : 1;
+    const double step_seconds = the_resolved_profile(edit).step_seconds(substeps);
+    world.stepper->place_the_anchors(models, store.rig.poses);
+    world.stepper->continue_substeps(models, store.rig.poses, substeps, step_seconds);
+    world.substeps += substeps;
+    world.moves += substeps;
+    beat.advanced = world.stepper->last_frame_advanced();
+    //   A beat is the real-time rule carrying the world on: what the export rule walked from the start frame is gone.
+    world.walked_from_the_start_frame = false;
+    if (beat.advanced && world.hold_the_write_back(store.rig.poses, frame))
+        the_write_back_folds_into_the_pose(edit, view, frame);
+    return beat;
+}
+
 bool reset_the_world() {
     DerivedStore::WorldSlot &world = the_derived_store().world;
     if (!the_world_is_built(world))
@@ -271,6 +324,7 @@ bool reset_the_world() {
     world.let_the_write_back_go();
     world.built_on = WorldKey{};
     world.walked_from_the_start_frame = false;
+    world.seeded_from_the_start_frame = false;
     world.hit = false;
     world.snapshot_restores = 0;
     world.replayed_frames = 0;
@@ -286,6 +340,7 @@ WorldAccount the_world_account() {
     account.replayed_frames = world.replayed_frames;
     account.hit = world.hit;
     account.substeps = world.substeps;
+    account.moves = world.moves;
     account.elapsed_ms = world.elapsed_ms;
     if (world.stepper != nullptr) {
         const PhysicsWorldReadings readings = world.stepper->readings();

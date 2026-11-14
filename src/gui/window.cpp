@@ -43,6 +43,8 @@
 #include <QtWidgets/QVBoxLayout>
 
 #include <algorithm>
+#include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <map>
 #include <utility>
@@ -61,7 +63,23 @@ const QSize kTheDefaultWindowSize(1280, 800);
 //   and both move together when the window grows.
 constexpr int kViewportStretch = 72;
 constexpr int kTimeViewStretch = 28;
-constexpr int kTheBeatMillis = 33;
+
+//   The beat is a grid of whole periods and not a pause between two beats: the next one is due one period after the one
+//   it follows, so a beat whose work overruns drops the beats it missed instead of stretching the period. A period that
+//   carries the work in it makes the world walk slower than the clock it is watched by.
+constexpr std::int64_t kTheBeatPeriodNs = 1000000000LL / kTimelineFPS;
+constexpr std::int64_t kTheBeatNsPerMs = 1000000LL;
+
+std::int64_t the_time_now_ns() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+
+//   The wait until that due moment, in whole milliseconds: a beat already due waits the one millisecond a timer needs.
+int the_wait_ms(std::int64_t due_ns, std::int64_t now_ns) {
+    const std::int64_t rounded = (due_ns - now_ns + kTheBeatNsPerMs / 2) / kTheBeatNsPerMs;
+    return static_cast<int>(rounded < 1 ? 1 : rounded);
+}
 
 const char *const kDeleteModelName = "delete_model";
 
@@ -132,10 +150,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), host_(the_run_has
     operators::OperatorDoor::instance().listen(*this);
     the_beat_ = new QTimer(this);
     the_beat_->setObjectName(QString::fromUtf8("mmdm_beat"));
-    the_beat_->setInterval(kTheBeatMillis);
-    //   钟每拍都走：播放与否只决定这一拍要不要把游标走一格，画面是不是同一张由床那一侧的闸自己比。
-    QObject::connect(the_beat_, &QTimer::timeout, this, [this] { beat_once(); });
-    the_beat_->start();
+    //   A whole-millisecond request is lifted onto the system clock's own grid, so the timer is asked for the precise one.
+    the_beat_->setTimerType(Qt::PreciseTimer);
+    //   The next beat is armed by the beat that is done: the clock never calls a second time from inside one it is running.
+    the_beat_->setSingleShot(true);
+    QObject::connect(the_beat_, &QTimer::timeout, this, [this] { the_beat_arrived(); });
+    start_the_beat();
 
     retranslate();
     catch_up();
@@ -143,7 +163,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), host_(the_run_has
 
 MainWindow::~MainWindow() {
     if (the_beat_ != nullptr)
-        the_beat_->stop();
+        stop_the_beat();
     operators::OperatorDoor::instance().stop_listening(*this);
     forget_the_window(*this);
     //   这一扇走了，它挂上去的那一格一起摘下来：设备交给下面那一句点名还回去。
@@ -1030,6 +1050,48 @@ void MainWindow::the_pointer_arrived(const PointerEvent &event) {
     call(name, params, answer);
 }
 
+void MainWindow::start_the_beat() {
+    the_beat_->stop();
+    beat_anchor_ns_ = the_time_now_ns();
+    beat_ordinal_ = 0;
+    beat_lag_ms_ = 0;
+    beat_drops_ = 0;
+    arm_the_next_beat(beat_anchor_ns_);
+}
+
+void MainWindow::stop_the_beat() { the_beat_->stop(); }
+
+void MainWindow::arm_the_next_beat(std::int64_t now_ns) {
+    the_beat_->start(the_wait_ms(beat_anchor_ns_ + (beat_ordinal_ + 1) * kTheBeatPeriodNs, now_ns));
+}
+
+void MainWindow::the_beat_arrived() {
+    //   A call of somebody else's is open -- a script, or another call's own pump: this beat does not open a second one
+    //   inside it, and the clock arms the beat that comes after, which is the one nobody is inside.
+    if (operators::OperatorDoor::instance().depth() != 0) {
+        arm_the_next_beat(the_time_now_ns());
+        return;
+    }
+    beat_once();
+    //   The schedule is absolute: the due moment is counted by beat number, and a beat that overran its slot by a whole
+    //   period re-anchors. The beats it missed are dropped and never caught up, so a stall costs frames and never
+    //   stretches the period that follows it.
+    const std::int64_t now_ns = the_time_now_ns();
+    const long long walked = beat_ordinal_ + 1;
+    const std::int64_t due_ns = beat_anchor_ns_ + walked * kTheBeatPeriodNs;
+    if (now_ns - due_ns >= kTheBeatPeriodNs) {
+        //   The beat overran its slot by a whole period: the beats between it and now never arrive, which is the delay this
+        //   count pays for and the period never does.
+        beat_drops_ += 1;
+        beat_anchor_ns_ = now_ns - walked * kTheBeatPeriodNs;
+        beat_lag_ms_ = 0;
+    } else {
+        beat_lag_ms_ = now_ns <= due_ns ? 0 : static_cast<int>((now_ns - due_ns) / kTheBeatNsPerMs);
+    }
+    beat_ordinal_ = walked;
+    arm_the_next_beat(now_ns);
+}
+
 void MainWindow::beat_once() {
     ++beats_;
     //   The clock's beat is the picture's, not the panels': the one scope this call closes refreshes nothing, so an
@@ -1073,7 +1135,8 @@ void MainWindow::showEvent(QShowEvent *event) {
     //   The window's first picture: this widget tree has its pixel pair now, so the frame the session was born on is
     //   assembled and handed over before anybody presses anything.
     catch_up();
-    beat_once();
+    //   The first picture arrives through the clock's own door, so the beat number keeps step with the beats that ran.
+    the_beat_arrived();
 }
 
 void MainWindow::resizeEvent(QResizeEvent *event) {

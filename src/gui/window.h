@@ -15,6 +15,7 @@
 #include <QtCore/QString>
 #include <QtWidgets/QMainWindow>
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -110,8 +111,13 @@ class MainWindow : public QMainWindow, public host::HostView, private operators:
     std::string run_a_key_row(const KeyRow &row);
 
     long long refreshes() const { return refreshes_; }
+    //   The beats that ran, and how many the schedule has counted: the second minus the first is what a stalled beat dropped.
     long long beats() const { return beats_; }
+    long long beats_due() const { return beat_ordinal_; }
+    int beat_lag_ms() const { return beat_lag_ms_; }
+    long long beats_dropped() const { return beat_drops_; }
     void beat_once();
+    void the_beat_arrived();
 
     //   The pane a divider call names: how many pixels it may take and how many it has now. The two panes of the
     //   central splitter share one length, the two docks share the row they stand in, so each has a range and not a
@@ -196,7 +202,17 @@ class MainWindow : public QMainWindow, public host::HostView, private operators:
     std::unique_ptr<StructureView> structure_;
     std::unique_ptr<PropertiesPanel> properties_;
     std::unique_ptr<ConsolePanel> console_;
+    void start_the_beat();
+    void stop_the_beat();
+    void arm_the_next_beat(std::int64_t now_ns);
+
     QTimer *the_beat_ = nullptr;
+    //   The schedule the beat is due on: the moment beat zero was due, the number of the last beat that arrived, and how
+    //   late that one was.
+    std::int64_t beat_anchor_ns_ = 0;
+    long long beat_ordinal_ = 0;
+    int beat_lag_ms_ = 0;
+    long long beat_drops_ = 0;
     std::vector<std::string> rows_;
     std::string last_answer_text_;
     std::string last_answer_command_;
