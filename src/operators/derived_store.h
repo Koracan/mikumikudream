@@ -180,6 +180,9 @@ struct DerivedStore {
         std::string text;
         std::shared_ptr<const IkConstraintGraph> graph;
         std::vector<std::string> controllers;
+        //   The tracks the plan wants, so a second call on the same value writes (or re-uses) the very tracks the
+        //   first one named instead of planning them again.
+        std::vector<ControllerTrack> tracks;
         std::size_t derived = 0;
         std::size_t generated = 0;
         std::size_t chains = 0;
@@ -331,8 +334,8 @@ struct DerivedStore {
     bool the_controller_graph_answers(const Identity &edit_version, std::size_t model) const;
     void hold_the_controller_graph(const Identity &edit_version, std::size_t model, std::string asset_key,
                                    std::string text, std::shared_ptr<const IkConstraintGraph> graph,
-                                   std::vector<std::string> controllers, std::size_t derived, std::size_t generated,
-                                   std::size_t chains);
+                                   std::vector<std::string> controllers, std::vector<ControllerTrack> tracks,
+                                   std::size_t derived, std::size_t generated, std::size_t chains);
 
     //   Whether this gesture step still answers that value at that frame with those drag inputs, and the two doors that
     //   put a computed step in or count a replay of one.
@@ -511,6 +514,8 @@ inline long long DerivedStore::ControllerGraphSlot::bytes() const {
     long long bytes = static_cast<long long>(sizeof(*this) + asset_key.size() + text.size());
     for (const std::string &name : controllers)
         bytes += static_cast<long long>(name.size());
+    for (const ControllerTrack &track : tracks)
+        bytes += static_cast<long long>(sizeof(track) + track.name.size() + track.parent_bone.size());
     if (graph != nullptr)
         bytes += the_bytes_of_a_graph(*graph);
     return bytes;

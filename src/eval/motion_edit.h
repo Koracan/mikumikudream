@@ -58,19 +58,6 @@ struct ControllerReading {
 ControllerReading read_controller_value(const ModelAsset &asset, const MotionValue &motion, const std::string &name,
                                         FrameIndex frame, const MotionSampler *sampler = nullptr);
 
-struct ControllerTrackCreate {
-    bool ok = false;
-    bool refused = false;
-    bool created = false;
-    std::string message;
-    MotionValue motion;
-};
-
-// 造一条非骨控制器轨道（零键）：按名字寻址的写入永不创建控制器，创建只有这一条路，走的是生成器。
-// 名字空、带换行或带 '=' 的按名拒绝；动作里已有同名轨道按名拒绝（不静默改写别人捕获的那一份）。
-ControllerTrackCreate add_controller_track(const MotionValue &motion, const std::string &name,
-                                           const std::string &parent_bone, const Vec3 &rest);
-
 // 撤销那一笔落成的对象：一条控制器轨道在不在、捕获在哪个父骨空间里，以及这一帧有没有键。
 struct ControllerKeyRestore {
     std::size_t model = 0;
