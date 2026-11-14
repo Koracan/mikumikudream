@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gui/selection_paint.h"
 #include "operators/row_model.h"
 #include "session/view_write.h"
 
@@ -52,23 +53,29 @@ class StructureView {
     };
 
     explicit StructureView(QTreeWidget *tree);
+    ~StructureView();
 
     void set_row_clicked(std::function<void(const std::string &, values::SelectMode)> callback);
     void set_the_row_menu(std::function<std::vector<RowMenuItem>(const std::string &)> items,
                           std::function<std::string(const std::string &name, const std::string &identity)> run);
 
-    //   The rows on show, and which of them the view has selected: the tree marks what the session says and nothing
+    //   The rows on show, and which of them stand in the selection: the tree draws what the session says and nothing
     //   else, so a click that was refused leaves the marks where they were.
     void show_rows(const values::RowModel &rows, const std::vector<std::string> &marked, const std::string &the_main);
     void retranslate();
+
+    //   Which tier of the selection this row stands in. The painter of this view and the reader of both readings ask
+    //   this one question; a main row that is not also a member stands in none, because the set is what is drawn.
+    SelectionPaint paint_of(const std::string &identity) const;
 
     Columns columns() const;
     void set_columns(int object, int kind, int keys);
     int rows() const;
     int top_level_rows() const;
     std::vector<std::string> identities() const;
-    std::string selection_text() const;
     const std::string &the_current_row() const { return current_; }
+    //   The rows drawn in the selection, in the order the answer named them: the reader of the two panels' marks.
+    const std::vector<std::string> &the_marked_rows() const { return marked_; }
 
     //   One row's menu, answered as a reading: what it holds, which item was chosen and where that item landed. The
     //   right button and a call both come through here, so a menu item is the same door a click on the menu row is.
@@ -83,11 +90,14 @@ class StructureView {
     //   no menu at all (there is nothing to choose, and an empty menu is not the same answer as no menu).
     void show_the_menu_at(const QPoint &at);
     QTreeWidgetItem *find_the_item(const std::string &identity) const;
+    bool is_marked(const std::string &identity) const;
 
     QTreeWidget *tree_ = nullptr;
     QMenu *menu_ = nullptr;
     Columns columns_;
     std::string current_;
+    std::vector<std::string> marked_;
+    std::string the_main_;
     int rows_ = 0;
     std::function<void(const std::string &, values::SelectMode)> row_clicked_;
     std::function<std::vector<RowMenuItem>(const std::string &)> items_of_;

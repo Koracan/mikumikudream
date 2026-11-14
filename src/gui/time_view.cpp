@@ -161,6 +161,12 @@ bool TimeGrid::row_is_marked(const std::string &identity) const {
     return std::find(marked_.begin(), marked_.end(), identity) != marked_.end();
 }
 
+SelectionPaint TimeGrid::mark_of(const std::string &identity) const {
+    if (!row_is_marked(identity))
+        return SelectionPaint::None;
+    return identity == the_main_ ? SelectionPaint::Main : SelectionPaint::Member;
+}
+
 void TimeGrid::set_cell_clicked(std::function<void(const std::string &, int)> callback) {
     cell_clicked_ = std::move(callback);
 }
@@ -201,14 +207,18 @@ void TimeGrid::paintEvent(QPaintEvent *event) {
             break;
         const TimelineRow &one = rows_[static_cast<std::size_t>(row)];
         const int top = kRulerHeight + slot * kRowHeight;
-        if (one.identity == the_main_) {
-            painter.fillRect(0, top, width(), kRowHeight, QColor(62, 70, 84));
-        } else if (row_is_marked(one.identity)) {
-            painter.fillRect(0, top, width(), kRowHeight, QColor(52, 56, 64));
-        }
-        painter.setPen(QColor(210, 214, 220));
+        //   只有名字那一列带选中的那一笔：右半边是琴键那一块，它自己的底色不跟着选择走。
+        const SelectionPaint mark = mark_of(one.identity);
+        const SelectionStyle style = selection_style(mark);
+        if (mark != SelectionPaint::None)
+            painter.fillRect(0, top, kLabelWidth, kRowHeight, style.fill);
+        QFont name_font = font();
+        name_font.setBold(style.bold);
+        painter.setFont(name_font);
+        painter.setPen(mark == SelectionPaint::None ? QColor(210, 214, 220) : style.text);
         painter.drawText(2, top, kLabelWidth - 4, kRowHeight, Qt::AlignLeft | Qt::AlignVCenter,
                          QString::fromStdString(one.name));
+        painter.setFont(font());
         painter.setPen(QColor(226, 190, 96));
         for (const FrameIndex frame : one.keys) {
             if (static_cast<int>(frame) < first || static_cast<int>(frame) > first + columns)

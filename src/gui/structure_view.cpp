@@ -2,11 +2,18 @@
 
 #include "gui/language.h"
 
+#include <QtCore/QModelIndex>
 #include <QtCore/QString>
 #include <QtGui/QAction>
+#include <QtGui/QFontMetrics>
 #include <QtGui/QGuiApplication>
-#include <QtGui/QFont>
+#include <QtGui/QPainter>
+#include <QtGui/QPalette>
 #include <QtWidgets/QMenu>
+#include <QtWidgets/QStyledItemDelegate>
+#include <QtWidgets/QStyle>
+#include <QtWidgets/QStyleOptionViewItem>
+#include <QtWidgets/QTreeWidgetItem>
 
 #include <algorithm>
 #include <cstddef>
@@ -48,6 +55,62 @@ const char *the_kind_key(values::RowClass one) {
 
 QString a_kind_cell(const values::Row &row) { return mmdm::gui::tr(the_kind_key(values::row_class_of(row))); }
 
+std::string identity_of_index(const QModelIndex &index) {
+    return index.isValid() ? index.data(Qt::UserRole).toString().toStdString() : std::string();
+}
+
+//  展开符号那一格：这一行的内容左沿往左一格（没有子项的行走不过这一格）。
+QRect the_indicator_cell(const QTreeView &tree, const QModelIndex &index) {
+    if (!index.isValid() || index.model() == nullptr || index.model()->rowCount(index) == 0)
+        return QRect();
+    const QRect content = tree.visualRect(index);
+    if (!content.isValid())
+        return QRect();
+    return QRect(content.x() - tree.indentation(), content.y(), tree.indentation(), content.height());
+}
+
+//  一档的那一笔记在行上：整棵树的每一行只由这一处上色（符号那一格与右边没被三栏占满的那一截也算在行里）。
+class RowPaintDelegate : public QStyledItemDelegate {
+  public:
+    RowPaintDelegate(const StructureView &view, QTreeView &tree) : view_(view), tree_(tree) {}
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+        if (painter == nullptr) {
+            QStyledItemDelegate::paint(painter, option, index);
+            return;
+        }
+        QStyleOptionViewItem row = option;
+        row.state &= ~QStyle::State_Selected;
+        const SelectionPaint paint = view_.paint_of(identity_of_index(index));
+        const SelectionStyle style = selection_style(paint);
+        const bool filled = paint != SelectionPaint::None && index.column() == 0;
+        if (filled) {
+            //   一行只由这一处上色：符号那一格、三栏，以及右栏没占满的那一截都在这一格里。
+            const int width = tree_.viewport() != nullptr ? tree_.viewport()->width() : option.rect.width();
+            painter->fillRect(QRect(0, option.rect.y(), width, option.rect.height()), style.fill);
+        }
+        if (paint != SelectionPaint::None) {
+            row.palette.setColor(QPalette::Text, style.text);
+            row.palette.setColor(QPalette::HighlightedText, style.text);
+            row.font.setBold(style.bold);
+        }
+        QStyledItemDelegate::paint(painter, row, index);
+        if (filled && index.model() != nullptr && index.model()->rowCount(index) > 0) {
+            //   符号是控件在行之前画的，填上颜色就把它盖住了：填完之后在那一格上再画一次。
+            QStyleOptionViewItem branch = row;
+            branch.rect = the_indicator_cell(tree_, index);
+            branch.state = QStyle::State_Enabled | QStyle::State_Children;
+            if (tree_.isExpanded(index))
+                branch.state |= QStyle::State_Open;
+            tree_.style()->drawPrimitive(QStyle::PE_IndicatorBranch, &branch, painter, &tree_);
+        }
+    }
+
+  private:
+    const StructureView &view_;
+    QTreeView &tree_;
+};
+
 }
 
 StructureView::StructureView(QTreeWidget *tree) : tree_(tree) {
@@ -58,6 +121,10 @@ StructureView::StructureView(QTreeWidget *tree) : tree_(tree) {
                             a_column_label("structure.column.keys")});
     tree_->setMinimumWidth(kDefaultObjectWidth + kDefaultKindWidth);
     tree_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    //   The set the tree draws lives in this view and nowhere else: the widget's own selection table stays empty, so
+    //   the style has no second stroke to paint and losing the focus cannot dim a row.
+    tree_->setSelectionMode(QAbstractItemView::NoSelection);
+    tree_->setItemDelegate(new RowPaintDelegate(*this, *tree_));
     set_columns(columns_.object, columns_.kind, columns_.keys);
     QObject::connect(tree_, &QTreeWidget::itemClicked, tree_, [this](QTreeWidgetItem *item, int) {
         if (item == nullptr || !row_clicked_)
@@ -76,6 +143,12 @@ StructureView::StructureView(QTreeWidget *tree) : tree_(tree) {
     });
 }
 
+StructureView::~StructureView() {
+    if (tree_ == nullptr)
+        return;
+    tree_->setItemDelegate(nullptr);
+}
+
 void StructureView::set_row_clicked(std::function<void(const std::string &, values::SelectMode)> callback) {
     row_clicked_ = std::move(callback);
 }
@@ -90,6 +163,16 @@ void StructureView::set_the_row_menu(
         QObject::connect(tree_, &QTreeWidget::customContextMenuRequested, tree_,
                          [this](const QPoint &at) { show_the_menu_at(at); });
     }
+}
+
+bool StructureView::is_marked(const std::string &identity) const {
+    return std::find(marked_.begin(), marked_.end(), identity) != marked_.end();
+}
+
+SelectionPaint StructureView::paint_of(const std::string &identity) const {
+    if (identity.empty() || !is_marked(identity))
+        return SelectionPaint::None;
+    return identity == the_main_ ? SelectionPaint::Main : SelectionPaint::Member;
 }
 
 StructureView::Columns StructureView::columns() const { return columns_; }
@@ -122,24 +205,12 @@ std::vector<std::string> StructureView::identities() const {
     return out;
 }
 
-std::string StructureView::selection_text() const {
-    if (tree_ == nullptr)
-        return std::string();
-    std::string out;
-    const QList<QTreeWidgetItem *> chosen = tree_->selectedItems();
-    for (const QTreeWidgetItem *item : chosen) {
-        const std::string identity = item->data(0, Qt::UserRole).toString().toStdString();
-        if (identity.empty())
-            continue;
-        out += (out.empty() ? "" : ",") + identity;
-    }
-    return out;
-}
-
 void StructureView::show_rows(const values::RowModel &rows, const std::vector<std::string> &marked,
                               const std::string &the_main) {
     if (tree_ == nullptr)
         return;
+    marked_ = marked;
+    the_main_ = the_main;
     tree_->clear();
     rows_ = 0;
     //   The row model is a flat list whose order already puts every row under its parent, so the walk keeps one open
@@ -161,17 +232,10 @@ void StructureView::show_rows(const values::RowModel &rows, const std::vector<st
             stack.push_back(item);
         }
         item->setData(0, Qt::UserRole, identity);
-        const bool it_is_marked = std::find(marked.begin(), marked.end(), row.identity.text()) != marked.end();
-        if (it_is_marked)
-            item->setSelected(true);
-        if (row.identity.text() == the_main) {
-            QFont bold = item->font(0);
-            bold.setBold(true);
-            item->setFont(0, bold);
-        }
         ++rows_;
     }
     tree_->expandAll();
+    tree_->viewport()->update();
 }
 
 void StructureView::retranslate() {

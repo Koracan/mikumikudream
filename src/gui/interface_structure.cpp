@@ -76,6 +76,9 @@ void register_the_structure_calls() {
                                 answer.reading.text = answer.refusal;
                                 return answer;
                             }
+                            std::string marked;
+                            for (const std::string &identity : view->the_marked_rows())
+                                marked += (marked.empty() ? "" : ",") + identity;
                             const StructureView::Columns columns = view->columns();
                             answer.reading.text = std::string("{\"rows\":") + an_integer(view->rows()) +
                                                   ",\"top_level\":" + an_integer(view->top_level_rows()) +
@@ -83,7 +86,7 @@ void register_the_structure_calls() {
                                                   ",\"kind\":" + an_integer(columns.kind) +
                                                   ",\"keys\":" + an_integer(columns.keys) +
                                                   "},\"current\":" + a_quoted(view->the_current_row()) +
-                                                  ",\"selected\":" + a_quoted(view->selection_text()) + "}";
+                                                  ",\"selected\":" + a_quoted(marked) + "}";
                             return answer;
                         }));
 
