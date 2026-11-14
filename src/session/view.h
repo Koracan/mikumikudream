@@ -44,12 +44,15 @@ struct AppViewFlags {
     bool timeline = true;
     bool panels = true;
     bool console = false;
+    bool help = false;
 };
 
-enum class AppPanel { Viewport, Timeline, Panels, Console };
+enum class AppPanel { Viewport, Timeline, Panels, Console, Help };
 const char *app_panel_name(AppPanel panel);
 bool app_panel_from_name(const std::string &name, AppPanel *out);
 std::string app_panel_names_text(const std::string &separator);
+//   Every panel this session knows, in the order a reading lists them.
+const std::vector<AppPanel> &the_app_panels();
 const bool *the_panel_cell(const AppViewFlags *views, AppPanel panel);
 bool *the_panel_cell(AppViewFlags *views, AppPanel panel);
 std::string the_view_flags_text(const AppViewFlags &views);

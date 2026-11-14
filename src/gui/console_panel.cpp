@@ -1,5 +1,6 @@
 #include "gui/console_panel.h"
 
+#include "gui/closable_dock.h"
 #include "gui/language.h"
 
 #include <QtCore/QString>
@@ -12,6 +13,8 @@
 #include <QtWidgets/QVBoxLayout>
 #include <QtWidgets/QWidget>
 
+#include <utility>
+
 namespace mmdm {
 namespace gui {
 
@@ -22,7 +25,7 @@ const char *const ConsolePanel::kRunName = "mmdm_console_run";
 const char *const ConsolePanel::kPromptName = "mmdm_console_prompt";
 
 ConsolePanel::ConsolePanel(QWidget *parent) {
-    dock_ = new QDockWidget(mmdm::gui::tr("dock.console"), parent);
+    dock_ = new ClosableDock(mmdm::gui::tr("dock.console"), parent);
     dock_->setObjectName(QString::fromUtf8(kDockName));
 
     QWidget *body = new QWidget(dock_);
@@ -74,6 +77,11 @@ void ConsolePanel::hand_the_typed_line_over() {
     ++lines_;
     if (line_entered_)
         line_entered_(code.toStdString());
+}
+
+void ConsolePanel::set_close_callback(std::function<void()> callback) {
+    //   This panel built its own dock, so the type is the one it made: the window only ever hands a callback in.
+    static_cast<ClosableDock *>(dock_)->set_close_callback(std::move(callback));
 }
 
 bool ConsolePanel::visible() const { return dock_ != nullptr && dock_->isVisible(); }

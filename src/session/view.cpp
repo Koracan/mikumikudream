@@ -154,6 +154,7 @@ void write_the_panels(CanonicalBytes &out, const AppViewFlags &panels) {
     out.flag(panels.timeline);
     out.flag(panels.panels);
     out.flag(panels.console);
+    out.flag(panels.help);
 }
 
 void write_the_display(CanonicalBytes &out, const cpu_render::DisplayOptions &display, bool overlay) {
@@ -229,6 +230,8 @@ const bool *the_panel_cell(const AppViewFlags *flags, AppPanel panel) {
         return &flags->panels;
     case AppPanel::Console:
         return &flags->console;
+    case AppPanel::Help:
+        return &flags->help;
     }
     return nullptr;
 }
@@ -247,13 +250,20 @@ const char *app_panel_name(AppPanel panel) {
         return "panels";
     case AppPanel::Console:
         return "console";
+    case AppPanel::Help:
+        return "help";
     }
     return "";
 }
 
+const std::vector<AppPanel> &the_app_panels() {
+    static const std::vector<AppPanel> panels = {AppPanel::Viewport, AppPanel::Timeline, AppPanel::Panels,
+                                                 AppPanel::Console, AppPanel::Help};
+    return panels;
+}
+
 bool app_panel_from_name(const std::string &name, AppPanel *out) {
-    static const AppPanel kThePanels[] = {AppPanel::Viewport, AppPanel::Timeline, AppPanel::Panels, AppPanel::Console};
-    for (AppPanel panel : kThePanels) {
+    for (AppPanel panel : the_app_panels()) {
         if (name == app_panel_name(panel)) {
             if (out != nullptr)
                 *out = panel;
@@ -264,9 +274,8 @@ bool app_panel_from_name(const std::string &name, AppPanel *out) {
 }
 
 std::string app_panel_names_text(const std::string &separator) {
-    static const AppPanel kThePanels[] = {AppPanel::Viewport, AppPanel::Timeline, AppPanel::Panels, AppPanel::Console};
     std::string text;
-    for (AppPanel panel : kThePanels) {
+    for (AppPanel panel : the_app_panels()) {
         if (!text.empty())
             text += separator;
         text += app_panel_name(panel);
@@ -275,9 +284,8 @@ std::string app_panel_names_text(const std::string &separator) {
 }
 
 std::string the_view_flags_text(const AppViewFlags &views) {
-    static const AppPanel kThePanels[] = {AppPanel::Viewport, AppPanel::Timeline, AppPanel::Panels, AppPanel::Console};
     std::string text;
-    for (AppPanel panel : kThePanels) {
+    for (AppPanel panel : the_app_panels()) {
         const bool *cell = the_panel_cell(&views, panel);
         if (cell == nullptr)
             continue;
