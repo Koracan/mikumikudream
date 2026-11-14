@@ -26,6 +26,13 @@ using operators::Answer;
 using operators::AnswerWith;
 using operators::Params;
 
+std::string selection_text_of(const StructureView &view) {
+    std::string marked;
+    for (const std::string &identity : view.the_marked_rows())
+        marked += (marked.empty() ? "" : ",") + identity;
+    return marked;
+}
+
 bool the_mode_of(const Params &params, values::SelectMode *out) {
     const std::string name = operators::param_text(params, "mode");
     if (name.empty()) {
@@ -76,17 +83,21 @@ void register_the_structure_calls() {
                                 answer.reading.text = answer.refusal;
                                 return answer;
                             }
-                            std::string marked;
-                            for (const std::string &identity : view->the_marked_rows())
-                                marked += (marked.empty() ? "" : ",") + identity;
+                            const std::string marked = selection_text_of(*view);
+                            std::string folded;
+                            for (const std::string &identity : view->folded_rows())
+                                folded += (folded.empty() ? "" : ",") + a_quoted(identity);
                             const StructureView::Columns columns = view->columns();
-                            answer.reading.text = std::string("{\"rows\":") + an_integer(view->rows()) +
-                                                  ",\"top_level\":" + an_integer(view->top_level_rows()) +
-                                                  ",\"columns\":{\"object\":" + an_integer(columns.object) +
-                                                  ",\"kind\":" + an_integer(columns.kind) +
-                                                  ",\"keys\":" + an_integer(columns.keys) +
-                                                  "},\"current\":" + a_quoted(view->the_current_row()) +
-                                                  ",\"selected\":" + a_quoted(marked) + "}";
+                            answer.reading.text =
+                                std::string("{\"rows\":") + an_integer(view->rows()) +
+                                ",\"top_level\":" + an_integer(view->top_level_rows()) +
+                                ",\"visible_rows\":" + an_integer(view->visible_rows()) + ",\"folded\":[" + folded +
+                                "]" + ",\"indicator_presses\":" + an_integer(view->indicator_presses()) +
+                                ",\"indicator_toggles\":" + an_integer(view->indicator_toggles()) +
+                                ",\"columns\":{\"object\":" + an_integer(columns.object) +
+                                ",\"kind\":" + an_integer(columns.kind) + ",\"keys\":" + an_integer(columns.keys) +
+                                "},\"current\":" + a_quoted(view->the_current_row()) +
+                                ",\"selected\":" + a_quoted(marked) + "}";
                             return answer;
                         }));
 
@@ -264,6 +275,16 @@ void register_the_structure_calls() {
                    answer.reading.shape = operators::AnswerShape::Text;
                    const std::string identity = operators::param_text(params, "row");
                    values::RowIdentity parsed;
+                   //   One click of this view: the group rows need the widget (that is where a fold lives), so this
+                   //   call reads the window the same way every other call of this layer does.
+                   operators::Answer probe;
+                   MainWindow *window = the_window_or_nothing("structure_row", probe);
+                   if (window == nullptr) {
+                       answer.reading = probe.reading;
+                       answer.refuse(probe.refusal);
+                       answer.reading.text = probe.refusal;
+                       return answer;
+                   }
                    if (!values::parse_row_identity(identity, &parsed)) {
                        answer.refuse("structure_row: refusing: '" + identity + "' is not a row identity (" +
                                      values::row_identity_syntax_text() + "); nothing was done");
@@ -278,13 +299,6 @@ void register_the_structure_calls() {
                        answer.reading.text = answer.refusal;
                        return answer;
                    }
-                   if (parsed.kind == values::RowKind::Model || parsed.kind == values::RowKind::Group) {
-                       answer.refuse("structure_row: refusing: the row '" + identity +
-                                     "' stands for the rows beneath it and for no selection of its own;"
-                                     " nothing was done");
-                       answer.reading.text = answer.refusal;
-                       return answer;
-                   }
                    const values::RowModel &rows = operators::the_rows_of(edit);
                    const values::Row *row = find_row(rows, parsed);
                    if (row == nullptr) {
@@ -292,6 +306,34 @@ void register_the_structure_calls() {
                                      "' is not in this session's row model (it holds " +
                                      std::to_string(rows.rows.size()) + " row(s)); nothing was done");
                        answer.reading.text = answer.refusal;
+                       return answer;
+                   }
+                   if (parsed.kind == values::RowKind::Group) {
+                       StructureView *structure = window->structure();
+                       if (structure == nullptr) {
+                           answer.refuse("structure_row: this window has no structure view widget, so there is no"
+                                         " expand symbol to press; nothing was done");
+                           answer.reading.text = answer.refusal;
+                           return answer;
+                       }
+                       if (!structure->press_the_indicator(identity)) {
+                           answer.refuse("structure_row: refusing: the group row '" + identity +
+                                         "' has no expand symbol to press (the rows it stands for are not in this"
+                                         " window's tree); nothing was done");
+                           answer.reading.text = answer.refusal;
+                           return answer;
+                       }
+                       //   组行只开合：会话的选择一格不动，所以这里一格都不写。
+                       std::string folded;
+                       for (const std::string &one : structure->folded_rows())
+                           folded += (folded.empty() ? "" : ",") + a_quoted(one);
+                       answer.reading.text = std::string("{\"row\":") + a_quoted(identity) +
+                                             ",\"mode\":" + a_quoted(select_mode_name(mode)) +
+                                             ",\"folded\":true,\"folded_rows\":[" + folded + "]" +
+                                             ",\"indicator_presses\":" + an_integer(structure->indicator_presses()) +
+                                             ",\"indicator_toggles\":" + an_integer(structure->indicator_toggles()) +
+                                             ",\"current\":" + a_quoted(structure->the_current_row()) +
+                                             ",\"selected\":" + a_quoted(selection_text_of(*structure)) + "}";
                        return answer;
                    }
                    session::Selection selection =

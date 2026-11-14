@@ -2,8 +2,10 @@
 
 #include "gui/language.h"
 
+#include <QtCore/QEvent>
 #include <QtCore/QModelIndex>
 #include <QtCore/QString>
+#include <QtGui/QMouseEvent>
 #include <QtGui/QAction>
 #include <QtGui/QFontMetrics>
 #include <QtGui/QGuiApplication>
@@ -124,7 +126,10 @@ StructureView::StructureView(QTreeWidget *tree) : tree_(tree) {
     //   The set the tree draws lives in this view and nowhere else: the widget's own selection table stays empty, so
     //   the style has no second stroke to paint and losing the focus cannot dim a row.
     tree_->setSelectionMode(QAbstractItemView::NoSelection);
+    tree_->setIndentation(kIndentation);
     tree_->setItemDelegate(new RowPaintDelegate(*this, *tree_));
+    tree_->viewport()->installEventFilter(this);
+    tree_->installEventFilter(this);
     set_columns(columns_.object, columns_.kind, columns_.keys);
     QObject::connect(tree_, &QTreeWidget::itemClicked, tree_, [this](QTreeWidgetItem *item, int) {
         if (item == nullptr || !row_clicked_)
@@ -146,7 +151,81 @@ StructureView::StructureView(QTreeWidget *tree) : tree_(tree) {
 StructureView::~StructureView() {
     if (tree_ == nullptr)
         return;
+    tree_->viewport()->removeEventFilter(this);
+    tree_->removeEventFilter(this);
     tree_->setItemDelegate(nullptr);
+}
+
+bool StructureView::eventFilter(QObject *watched, QEvent *event) {
+    if (tree_ == nullptr || event == nullptr || watched != tree_->viewport())
+        return QObject::eventFilter(watched, event);
+    //   同一个格子上的第二次快按会被平台翻成双击、不再发一次按下：符号这一格两种都认，连点几下就开合几下。
+    if (event->type() != QEvent::MouseButtonPress && event->type() != QEvent::MouseButtonDblClick)
+        return QObject::eventFilter(watched, event);
+    const QMouseEvent *mouse = static_cast<const QMouseEvent *>(event);
+    if (mouse->button() != Qt::LeftButton)
+        return QObject::eventFilter(watched, event);
+    const QModelIndex index = tree_->indexAt(mouse->position().toPoint());
+    const QRect cell = the_indicator_cell(*tree_, index);
+    if (!cell.isValid() || !cell.contains(mouse->position().toPoint()))
+        return QObject::eventFilter(watched, event);
+    //   符号那一格只切换展开：这一下不再往下走控件"落当前行 / 改选中"的那条路。
+    ++indicator_presses_;
+    const bool was = tree_->isExpanded(index);
+    tree_->setExpanded(index, !was);
+    if (tree_->isExpanded(index) != was)
+        ++indicator_toggles_;
+    return true;
+}
+
+std::vector<QTreeWidgetItem *> StructureView::all_items() const {
+    std::vector<QTreeWidgetItem *> out;
+    if (tree_ == nullptr)
+        return out;
+    std::function<void(QTreeWidgetItem *)> walk = [&out, &walk](QTreeWidgetItem *item) {
+        out.push_back(item);
+        for (int index = 0; index < item->childCount(); ++index)
+            walk(item->child(index));
+    };
+    for (int index = 0; index < tree_->topLevelItemCount(); ++index)
+        walk(tree_->topLevelItem(index));
+    return out;
+}
+
+int StructureView::visible_rows() const {
+    int shown = 0;
+    for (const QTreeWidgetItem *item : all_items()) {
+        bool hidden = false;
+        for (const QTreeWidgetItem *parent = item->parent(); parent != nullptr; parent = parent->parent())
+            hidden = hidden || !parent->isExpanded();
+        if (!hidden)
+            ++shown;
+    }
+    return shown;
+}
+
+std::vector<std::string> StructureView::folded_rows() const {
+    std::vector<std::string> out;
+    for (const QTreeWidgetItem *item : all_items()) {
+        if (item->childCount() > 0 && !item->isExpanded())
+            out.push_back(item->data(0, Qt::UserRole).toString().toStdString());
+    }
+    return out;
+}
+
+bool StructureView::press_the_indicator(const std::string &identity) {
+    QTreeWidgetItem *row = find_the_item(identity);
+    if (tree_ == nullptr || row == nullptr || row->childCount() == 0)
+        return false;
+    const QModelIndex index = tree_->indexFromItem(row);
+    if (!the_indicator_cell(*tree_, index).isValid())
+        return false;
+    ++indicator_presses_;
+    const bool was = tree_->isExpanded(index);
+    tree_->setExpanded(index, !was);
+    if (tree_->isExpanded(index) != was)
+        ++indicator_toggles_;
+    return true;
 }
 
 void StructureView::set_row_clicked(std::function<void(const std::string &, values::SelectMode)> callback) {
@@ -196,8 +275,7 @@ std::vector<std::string> StructureView::identities() const {
     std::vector<std::string> out;
     if (tree_ == nullptr)
         return out;
-    const QList<QTreeWidgetItem *> all = tree_->findItems(QString(), Qt::MatchContains | Qt::MatchRecursive, 0);
-    for (const QTreeWidgetItem *item : all) {
+    for (const QTreeWidgetItem *item : all_items()) {
         const std::string identity = item->data(0, Qt::UserRole).toString().toStdString();
         if (!identity.empty())
             out.push_back(identity);
@@ -211,6 +289,8 @@ void StructureView::show_rows(const values::RowModel &rows, const std::vector<st
         return;
     marked_ = marked;
     the_main_ = the_main;
+    //   折叠是窗口私有的状态：重建之前记下折起来的那几组，重建之后照身份放回去。
+    const std::vector<std::string> folded = folded_rows();
     tree_->clear();
     rows_ = 0;
     //   The row model is a flat list whose order already puts every row under its parent, so the walk keeps one open
@@ -234,7 +314,12 @@ void StructureView::show_rows(const values::RowModel &rows, const std::vector<st
         item->setData(0, Qt::UserRole, identity);
         ++rows_;
     }
-    tree_->expandAll();
+    for (QTreeWidgetItem *item : all_items())
+        item->setExpanded(true);
+    for (const std::string &identity : folded) {
+        if (QTreeWidgetItem *item = find_the_item(identity))
+            item->setExpanded(false);
+    }
     tree_->viewport()->update();
 }
 
@@ -248,8 +333,7 @@ void StructureView::retranslate() {
 QTreeWidgetItem *StructureView::find_the_item(const std::string &identity) const {
     if (tree_ == nullptr)
         return nullptr;
-    const QList<QTreeWidgetItem *> all = tree_->findItems(QString(), Qt::MatchContains | Qt::MatchRecursive, 0);
-    for (QTreeWidgetItem *item : all) {
+    for (QTreeWidgetItem *item : all_items()) {
         if (item->data(0, Qt::UserRole).toString().toStdString() == identity)
             return item;
     }

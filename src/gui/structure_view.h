@@ -4,6 +4,7 @@
 #include "operators/row_model.h"
 #include "session/view_write.h"
 
+#include <QtCore/QObject>
 #include <QtWidgets/QTreeWidget>
 
 #include <functional>
@@ -38,10 +39,12 @@ struct RowMenu {
 
 //   The structure view's tree: the row model as a tree, three columns, a click that names the row and the way it changes
 //   the selection, and the right-click menu of one row.
-class StructureView {
+class StructureView : public QObject {
   public:
     static const char *tree_object_name() { return "mmdm_structure_tree"; }
 
+    //   一级缩进的像素数：三级树（模型 -> 表示枠组 -> 骨）因此一共退 2 格。
+    static constexpr int kIndentation = 6;
     static constexpr int kDefaultObjectWidth = 150;
     static constexpr int kDefaultKindWidth = 100;
     static constexpr int kDefaultKeysWidth = 120;
@@ -53,7 +56,7 @@ class StructureView {
     };
 
     explicit StructureView(QTreeWidget *tree);
-    ~StructureView();
+    ~StructureView() override;
 
     void set_row_clicked(std::function<void(const std::string &, values::SelectMode)> callback);
     void set_the_row_menu(std::function<std::vector<RowMenuItem>(const std::string &)> items,
@@ -72,6 +75,14 @@ class StructureView {
     void set_columns(int object, int kind, int keys);
     int rows() const;
     int top_level_rows() const;
+    int visible_rows() const;
+    //   折起来的组（有子项、又没展开的那几行）：折叠是窗口私有的状态，刷新不替人展开一个组。
+    std::vector<std::string> folded_rows() const;
+    //   展开符号那一格被按了几次，其中几次真的换了展开状态。
+    long long indicator_presses() const { return indicator_presses_; }
+    long long indicator_toggles() const { return indicator_toggles_; }
+    //   按一下某一行的符号：与真的按下那一格走同一处。没有符号的那一行什么也不做，返回 false。
+    bool press_the_indicator(const std::string &identity);
     std::vector<std::string> identities() const;
     const std::string &the_current_row() const { return current_; }
     //   The rows drawn in the selection, in the order the answer named them: the reader of the two panels' marks.
@@ -81,7 +92,11 @@ class StructureView {
     //   right button and a call both come through here, so a menu item is the same door a click on the menu row is.
     RowMenu open_the_menu(const std::string &identity, int item);
 
+  protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
   private:
+    std::vector<QTreeWidgetItem *> all_items() const;
     void build_the_menu();
     //   The menu's items, put in place and answered back in order: the reading asks what they hold, the right button
     //   connects each one to the row it was opened for.
@@ -99,6 +114,8 @@ class StructureView {
     std::vector<std::string> marked_;
     std::string the_main_;
     int rows_ = 0;
+    long long indicator_presses_ = 0;
+    long long indicator_toggles_ = 0;
     std::function<void(const std::string &, values::SelectMode)> row_clicked_;
     std::function<std::vector<RowMenuItem>(const std::string &)> items_of_;
     std::function<std::string(const std::string &, const std::string &)> run_item_;
