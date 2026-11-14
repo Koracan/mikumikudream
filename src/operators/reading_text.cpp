@@ -134,7 +134,6 @@ std::string row_json(const values::Row &row) {
     std::string body = field("identity", json::quote(row.identity.text()));
     body = joined(body, field("kind", json::quote(values::row_kind_name(row.identity.kind))));
     body = joined(body, field("name", json::quote(row.name)));
-    body = joined(body, field("kind_text", json::quote(row.kind_text)));
     body = joined(body, field("level", json::integer(row.level)));
     body = joined(body, field("parent", json::quote(row.parent)));
     body = joined(body, field("special", truth(row.special)));

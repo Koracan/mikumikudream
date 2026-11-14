@@ -19,7 +19,7 @@
 namespace mmdm {
 namespace values {
 
-const char *const kRowModelSchema = "mmdm_gui.row_model/5";
+const char *const kRowModelSchema = "mmdm_gui.row_model/6";
 
 namespace {
 
@@ -127,7 +127,6 @@ Row the_camera_row(const EditData &edit) {
     Row camera;
     camera.identity = RowIdentity{RowKind::Camera, 0, std::string(), 0};
     camera.name = "camera";
-    camera.kind_text = "camera";
     camera.level = 0;
     std::vector<FrameIndex> frames;
     frames.reserve(edit.camera_keys().size());
@@ -180,6 +179,34 @@ bool row_kind_named(const std::string &name, RowKind *out) {
         }
     }
     return false;
+}
+
+RowClass row_class_of(const Row &row) {
+    switch (row.identity.kind) {
+    case RowKind::Model:
+        return RowClass::Model;
+    case RowKind::Group:
+        if (row.special)
+            return RowClass::SpecialFrame;
+        if (row.identity.tag == kUngroupedTag)
+            return RowClass::Ungrouped;
+        if (row.identity.tag == kControllerGroupTag)
+            return RowClass::Controllers;
+        if (row.identity.tag.rfind("morph.", 0) == 0)
+            return RowClass::MorphCategory;
+        return RowClass::DisplayFrame;
+    case RowKind::Bone:
+        return RowClass::Bone;
+    case RowKind::Morph:
+        return RowClass::Morph;
+    case RowKind::Camera:
+        return RowClass::Camera;
+    case RowKind::Ik:
+        return RowClass::Ik;
+    case RowKind::Controller:
+        return RowClass::Controller;
+    }
+    return RowClass::Model;
 }
 
 std::string row_identity_text(RowKind kind, int index, const std::string &tag, int model) {
@@ -278,7 +305,6 @@ std::vector<Row> a_model_tree(const EditData &edit, const ParsedAssetCache &asse
         Row group;
         group.identity = RowIdentity{RowKind::Group, static_cast<int>(frame_index), std::string(), which};
         group.name = frame.name;
-        group.kind_text = "display frame";
         group.level = 1;
         group.parent = model_text;
         group.special = frame.special;
@@ -302,7 +328,6 @@ std::vector<Row> a_model_tree(const EditData &edit, const ParsedAssetCache &asse
             Row child;
             child.identity = RowIdentity{RowKind::Bone, item.bone, std::string(), which};
             child.name = bone.name;
-            child.kind_text = "bone";
             child.level = 2;
             child.key_frames = frames_named(bone_keys, bone.name);
             children.push_back(std::move(child));
@@ -319,7 +344,6 @@ std::vector<Row> a_model_tree(const EditData &edit, const ParsedAssetCache &asse
         child.identity =
             RowIdentity{RowKind::Bone, bone.index >= 0 ? bone.index : static_cast<int>(slot), std::string(), which};
         child.name = bone.name;
-        child.kind_text = "bone";
         child.level = 2;
         child.key_frames = frames_named(bone_keys, bone.name);
         ungrouped.push_back(std::move(child));
@@ -329,7 +353,6 @@ std::vector<Row> a_model_tree(const EditData &edit, const ParsedAssetCache &asse
         Row group;
         group.identity = RowIdentity{RowKind::Group, 0, std::string(kUngroupedTag), which};
         group.name = "ungrouped";
-        group.kind_text = "ungrouped bones";
         group.level = 1;
         group.parent = model_text;
         append_group(tree, counts, std::move(group), std::move(ungrouped));
@@ -353,7 +376,6 @@ std::vector<Row> a_model_tree(const EditData &edit, const ParsedAssetCache &asse
             Row child;
             child.identity = RowIdentity{RowKind::Morph, static_cast<int>(index), std::string(), which};
             child.name = morph.name;
-            child.kind_text = "morph";
             child.level = 2;
             child.picture =
                 morph_type_changes_the_picture(morph.type) ? MorphPicture::Changes : MorphPicture::DoesNotChange;
@@ -364,7 +386,6 @@ std::vector<Row> a_model_tree(const EditData &edit, const ParsedAssetCache &asse
         Row group;
         group.identity = RowIdentity{RowKind::Group, 0, morph_group_tag(category), which};
         group.name = morph_category_name(category);
-        group.kind_text = "morph category";
         group.level = 1;
         group.parent = model_text;
         append_group(tree, counts, std::move(group), std::move(children));
@@ -385,7 +406,6 @@ std::vector<Row> a_model_tree(const EditData &edit, const ParsedAssetCache &asse
             Row child;
             child.identity = RowIdentity{RowKind::Controller, static_cast<int>(slot), std::string(), which};
             child.name = track.name;
-            child.kind_text = "controller";
             child.level = 2;
             child.key_frames = frames_named(controller_keys, track.name);
             children.push_back(std::move(child));
@@ -395,7 +415,6 @@ std::vector<Row> a_model_tree(const EditData &edit, const ParsedAssetCache &asse
             Row group;
             group.identity = RowIdentity{RowKind::Group, 0, std::string(kControllerGroupTag), which};
             group.name = "controllers";
-            group.kind_text = "controllers";
             group.level = 1;
             group.parent = model_text;
             append_group(tree, counts, std::move(group), std::move(children));
@@ -410,7 +429,6 @@ std::vector<Row> a_model_tree(const EditData &edit, const ParsedAssetCache &asse
         row.identity =
             RowIdentity{RowKind::Ik, bone.index >= 0 ? bone.index : static_cast<int>(slot), std::string(), which};
         row.name = bone.name;
-        row.kind_text = "ik";
         row.level = 1;
         row.parent = model_text;
         row.key_frames = frames_named(ik_keys, bone.name);
@@ -427,7 +445,6 @@ std::vector<Row> a_model_tree(const EditData &edit, const ParsedAssetCache &asse
     model_row.identity = model_identity;
     //   模型行显示的是身份加名字：与窗口那一侧同一个拼法，不是第二套。
     model_row.name = model_label_text(held->model_identity(), asset->name);
-    model_row.kind_text = "model";
     model_row.level = 0;
     model_row.key_frames = union_frames(tree);
     tree.insert(tree.begin(), std::move(model_row));
@@ -737,11 +754,10 @@ std::string strings_json(const std::vector<std::string> &values) {
 std::string row_json(const Row &row) {
     return std::string("{") + json::quote("identity") + ":" + json::quote(row.identity.text()) + "," +
            json::quote("kind") + ":" + json::quote(row_kind_name(row.identity.kind)) + "," + json::quote("name") + ":" +
-           json::quote(row.name) + "," + json::quote("kind_text") + ":" + json::quote(row.kind_text) + "," +
-           json::quote("level") + ":" + json::integer(row.level) + "," + json::quote("parent") + ":" +
-           json::quote(row.parent) + "," + json::quote("special") + ":" + (row.special ? "true" : "false") + "," +
-           json::quote("changes_the_picture") + ":" + picture_json(row.picture) + "," + json::quote("key_frames") +
-           ":" + frames_json(row.key_frames) + "}";
+           json::quote(row.name) + "," + json::quote("level") + ":" + json::integer(row.level) + "," +
+           json::quote("parent") + ":" + json::quote(row.parent) + "," + json::quote("special") + ":" +
+           (row.special ? "true" : "false") + "," + json::quote("changes_the_picture") + ":" +
+           picture_json(row.picture) + "," + json::quote("key_frames") + ":" + frames_json(row.key_frames) + "}";
 }
 
 }

@@ -50,13 +50,30 @@ enum class MorphPicture { NotAMorph, Changes, DoesNotChange };
 struct Row {
     RowIdentity identity;
     std::string name;
-    std::string kind_text;
     int level = 0;
     std::string parent;
     bool special = false;
     MorphPicture picture = MorphPicture::NotAMorph;
     std::vector<FrameIndex> key_frames;
 };
+
+//  哪一类行：身份说不出的那一格都收在这里（组行按它带的那一个标签分成四类，特殊枠单独一类），
+//  读者照它查自己的那本目录，不再各自拼一份英文。
+enum class RowClass {
+    Model,
+    DisplayFrame,
+    SpecialFrame,
+    Ungrouped,
+    MorphCategory,
+    Controllers,
+    Bone,
+    Morph,
+    Camera,
+    Ik,
+    Controller
+};
+
+RowClass row_class_of(const Row &row);
 
 struct RowModel {
     bool has_model = false;

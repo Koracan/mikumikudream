@@ -436,9 +436,8 @@ inline long long DerivedStore::RowModelSlot::bytes() const {
         return 0;
     long long bytes = static_cast<long long>(assets.size()) + the_bytes_of_the_texts(rows.roots);
     for (const values::Row &row : rows.rows)
-        bytes +=
-            static_cast<long long>(sizeof(values::Row) + row.name.size() + row.kind_text.size() + row.parent.size() +
-                                   row.identity.tag.size() + row.key_frames.size() * sizeof(FrameIndex));
+        bytes += static_cast<long long>(sizeof(values::Row) + row.name.size() + row.parent.size() +
+                                        row.identity.tag.size() + row.key_frames.size() * sizeof(FrameIndex));
     return bytes;
 }
 

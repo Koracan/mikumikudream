@@ -17,6 +17,37 @@ namespace {
 
 QString a_column_label(const char *key) { return mmdm::gui::tr(key); }
 
+//  一行是哪一种行只有一处说（行模型给的那一类），这里只把它翻成目录里的那一条。
+const char *the_kind_key(values::RowClass one) {
+    switch (one) {
+    case values::RowClass::Model:
+        return "structure.kind.model";
+    case values::RowClass::DisplayFrame:
+        return "structure.kind.display_frame";
+    case values::RowClass::SpecialFrame:
+        return "structure.kind.special_frame";
+    case values::RowClass::Ungrouped:
+        return "structure.kind.ungrouped";
+    case values::RowClass::MorphCategory:
+        return "structure.kind.morph_category";
+    case values::RowClass::Controllers:
+        return "structure.kind.controllers";
+    case values::RowClass::Bone:
+        return "structure.kind.bone";
+    case values::RowClass::Morph:
+        return "structure.kind.morph";
+    case values::RowClass::Camera:
+        return "structure.kind.camera";
+    case values::RowClass::Ik:
+        return "structure.kind.ik";
+    case values::RowClass::Controller:
+        return "structure.kind.controller";
+    }
+    return "structure.kind.model";
+}
+
+QString a_kind_cell(const values::Row &row) { return mmdm::gui::tr(the_kind_key(values::row_class_of(row))); }
+
 }
 
 StructureView::StructureView(QTreeWidget *tree) : tree_(tree) {
@@ -116,7 +147,7 @@ void StructureView::show_rows(const values::RowModel &rows, const std::vector<st
     std::vector<QTreeWidgetItem *> stack;
     for (const values::Row &row : rows.rows) {
         const QString identity = QString::fromStdString(row.identity.text());
-        QStringList cells{QString::fromStdString(row.name), QString::fromStdString(row.kind_text),
+        QStringList cells{QString::fromStdString(row.name), a_kind_cell(row),
                           QString::number(static_cast<qlonglong>(row.key_frames.size()))};
         QTreeWidgetItem *item = nullptr;
         if (row.level <= 0 || stack.empty()) {
