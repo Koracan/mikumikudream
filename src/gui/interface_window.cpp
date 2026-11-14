@@ -52,12 +52,11 @@ QPixmap the_window_with_the_picture_in_it(MainWindow &window) {
     QImage pixels = viewport->grabFramebuffer();
     if (pixels.isNull())
         return shot;
-    //   那一张是设备像素画的，比例由窗口那一张自己的来定：贴回去时一格对一格，不被缩小也不被放大。
-    pixels.setDevicePixelRatio(1.0);
+    //   那张图是设备像素画的，画布照自己那一份比例画（画布的逻辑坐标就是一格逻辑像素）：图上也写同一个比例，
+    //   于是它正好落在控件占的那一格，一格对一格，既不缩也不放。
+    pixels.setDevicePixelRatio(shot.devicePixelRatio());
     QPainter painter(&shot);
-    const QPoint at = viewport->mapTo(&window, QPoint(0, 0));
-    const qreal ratio = shot.devicePixelRatio();
-    painter.drawImage(QPoint(qRound(at.x() * ratio), qRound(at.y() * ratio)), pixels);
+    painter.drawImage(viewport->mapTo(&window, QPoint(0, 0)), pixels);
     return shot;
 }
 
