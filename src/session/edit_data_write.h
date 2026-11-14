@@ -1,7 +1,7 @@
 #pragma once
 
-#include "core/edit_delta.h"
-#include "core/edit_data.h"
+#include "session/edit_delta.h"
+#include "session/edit_data.h"
 
 #include <cstddef>
 #include <string>
