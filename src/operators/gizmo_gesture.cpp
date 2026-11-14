@@ -695,6 +695,9 @@ GestureStep GizmoMachine::the_gesture_begins_a_modal_drag(const ModalDrag &reque
     GestureStep result;
     result.view = view;
     GizmoGesture gesture = view.gesture();
+    //   A modal drag starts from nothing: the flag it leaves standing is what every later press reads as "this one
+    //   drags too", so a begin that fails hands back a gesture whose drag is over.
+    gesture.dragging = false;
     land_on_the_displayed_frame(edit, view, gesture);
     FrameIndex frame = 0;
     ensure_frame(edit, view, gesture, &frame);
@@ -705,7 +708,7 @@ GestureStep GizmoMachine::the_gesture_begins_a_modal_drag(const ModalDrag &reque
     if (!gizmo_detail::the_pixel_ray(edit, starting, request.site, frame, request.px, request.py, &ray, &error)) {
         result.ok = false;
         result.problem = error;
-        result.view = view;
+        result.view = starting;
         return result;
     }
     if (view.selection().empty()) {
@@ -713,6 +716,7 @@ GestureStep GizmoMachine::the_gesture_begins_a_modal_drag(const ModalDrag &reque
         result.problem =
             "[FAIL] gizmo: no bone is selected yet - a grab writes the pose of the bone that is selected (click one"
             " first; the handles are drawn over it)";
+        result.view = starting;
         return result;
     }
     bool began = false;

@@ -495,13 +495,24 @@ void register_the_viewport_calls() {
                 }
                 //   G and R are the two free drags: the subject follows the pointer in the view plane, and the
                 //   handle is what says which of the two a drag is (a rotate handle is the only thing that turns it
-                //   into a rotation).
+                //   into a rotation). The drag stands on the pixel the pointer is at, never on the corner of the
+                //   canvas: the ray it starts from is the one every later move is measured against.
                 operators::ModalDrag drag;
                 drag.spec.space = values::GizmoSpace::World;
                 drag.spec.constraint = values::GizmoConstraint::View;
                 drag.spec.handle = key == "g" ? values::GizmoHandle::TranslateXY : values::GizmoHandle::RotateView;
                 drag.site = site;
-                const operators::GestureStep step = machine.the_gesture_begins_a_modal_drag(drag, edit, view, history);
+                const MainWindow *window = the_window_of_this_run();
+                if (window != nullptr && window->viewport() != nullptr) {
+                    drag.px = window->viewport()->last_pointer().x;
+                    drag.py = window->viewport()->last_pointer().y;
+                }
+                //   A second g or r is the other drag, not a second one on top of the first: the one that runs is
+                //   dropped, with the candidate pose it holds, before this one begins.
+                const session::View standing =
+                    view.gesture().dragging ? machine.the_gesture_is_cancelled(edit, view, history).view : view;
+                const operators::GestureStep step =
+                    machine.the_gesture_begins_a_modal_drag(drag, edit, standing, history);
                 answer.view() = step.view;
                 answer.reading.text = std::string("{\"key\":") + a_quoted(key) +
                                       ",\"gesture\":" + a_quoted(key == "g" ? "translate" : "rotate") +

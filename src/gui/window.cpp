@@ -1069,11 +1069,17 @@ void MainWindow::the_pointer_arrived(const PointerEvent &event) {
     const char *const name = the_call_of_this_pointer(event);
     if (name == nullptr)
         return;
+    const bool the_gizmo = std::string(name) == "gizmo_mouse";
+    //   A gizmo move or release with no drag behind it belongs to a plain click: the press already picked, there is
+    //   nothing to follow and nothing to end. The machine's refusal for those two is for a caller asking for one on its
+    //   own. The view's own navigation is not a drag of the gizmo's, so its moves are untouched.
+    if (the_gizmo && (event.phase == "move" || event.phase == "release") &&
+        !host_.the_session().view().gesture().dragging)
+        return;
     operators::Params params;
     params["phase"] = event.phase;
     params["x"] = std::to_string(event.x);
     params["y"] = std::to_string(event.y);
-    const bool the_gizmo = std::string(name) == "gizmo_mouse";
     if (the_gizmo) {
         if (event.ctrl)
             params["ctrl"] = "on";
