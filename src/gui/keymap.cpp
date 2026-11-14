@@ -82,9 +82,10 @@ const std::vector<KeyRow> &the_keymap() {
         {"g", false, false, false, KeyLanding::ViewportKey, "g",
          "start a translate drag on the bone or the controller this viewport has selected"},
         {"r", false, false, false, KeyLanding::ViewportKey, "r", "start a rotate drag on that same subject"},
-        {"x", false, false, false, KeyLanding::ViewportKey, "x", "switch the viewport's axes on or off"},
-        {"y", false, false, false, KeyLanding::ViewportKey, "y", "switch the world grid on or off"},
-        {"z", false, false, false, KeyLanding::ViewportKey, "z", "switch the handles over the selected bone on or off"},
+        {"x", false, false, false, KeyLanding::ViewportKey, "x",
+         "lock the axis of the drag a g or r key runs to the x axis (a translate, or a turn around it)"},
+        {"y", false, false, false, KeyLanding::ViewportKey, "y", "lock that same drag to the y axis"},
+        {"z", false, false, false, KeyLanding::ViewportKey, "z", "lock that same drag to the z axis"},
         {"delete", false, false, false, KeyLanding::Call, "delete_key",
          "delete the key the time view has selected; the structure view only selects, so there it deletes nothing"},
     };

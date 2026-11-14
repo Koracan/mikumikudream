@@ -39,6 +39,26 @@ double a_number_of(const std::string &text, double fallback) {
     return std::strtod(text.c_str(), nullptr);
 }
 
+//   The three handles of each drag, one per letter: the axis a key locks a drag to is the handle of that drag that
+//   stands on it.
+values::GizmoHandle the_handle_along_the_axis(char axis, bool rotate) {
+    if (axis == 'y')
+        return rotate ? values::GizmoHandle::RotateY : values::GizmoHandle::TranslateY;
+    if (axis == 'z')
+        return rotate ? values::GizmoHandle::RotateZ : values::GizmoHandle::TranslateZ;
+    return rotate ? values::GizmoHandle::RotateX : values::GizmoHandle::TranslateX;
+}
+
+//   Whether the bone the drag stands on turns around its own fixed axis: such a bone answers a turn in no other
+//   direction, so a letter cannot lock a rotation of it to one.
+bool the_selection_turns_around_a_fixed_axis(const EditData &edit, const session::View &view) {
+    const ModelAsset *asset = operators::gizmo_detail::the_standing_asset(edit, view);
+    const int selected = view.selection().main_bone();
+    if (asset == nullptr || selected < 0 || static_cast<std::size_t>(selected) >= asset->skeleton.bones.size())
+        return false;
+    return asset->skeleton.bones[static_cast<std::size_t>(selected)].has_fixed_axis;
+}
+
 bool a_component_of_the_pose(const std::string &component, int *axis, bool *rotation) {
     static const std::pair<const char *, int> kTheCells[] = {
         {"px", 0}, {"py", 1}, {"pz", 2}, {"rx", 0}, {"ry", 1}, {"rz", 2}, {"rw", 3},
@@ -587,7 +607,9 @@ void register_the_viewport_calls() {
         }));
 
     add_operator(a_call(
-        "viewport_key", "type one key into the viewport and answer the view it left",
+        "viewport_key",
+        "type one key into the viewport and answer the view it left: g and r open a drag, x, y and z lock the axis"
+        " of the drag that runs, escape lets it go, space plays, and return belongs to the key pose",
         {
             {"key", true, "which key to type (the values cell lists the eight)", "g,r,x,y,z,escape,return,space",
              operators::ParamType::Text},
@@ -655,18 +677,35 @@ void register_the_viewport_calls() {
                 return answer;
             }
             if (key == "x" || key == "y" || key == "z") {
-                cpu_render::DisplayOptions display = view.display();
-                if (key == "x")
-                    display.axes = !display.axes;
-                else if (key == "y")
-                    display.grid = !display.grid;
-                else
-                    display.gizmo = !display.gizmo;
-                answer.view() = session::write_the_display(view, display, view.overlay());
+                //   A letter locks the axis of the drag a g or r key runs: the drag is dropped with the candidate it
+                //   holds and opened again on the same pointer pixel around that one axis. With no such drag there is
+                //   nothing to lock, so nothing is done and nothing is said. A bone that turns only around its own
+                //   fixed axis is no subject of a locked turn, so that press leaves the drag exactly as it stands.
+                const session::GizmoGesture &gesture = view.gesture();
+                const bool rotates = values::gizmo_handle_is_rotate(gesture.drag_spec.handle);
+                const bool locks = gesture.modal_dragging && site.known() &&
+                                   !(rotates && the_selection_turns_around_a_fixed_axis(edit, view));
+                if (!locks) {
+                    answer.reading.text = std::string("{\"key\":") + a_quoted(key) + ",\"locked\":false}";
+                    return answer;
+                }
+                const session::View dropped = machine.the_gesture_is_cancelled(edit, view, history).view;
+                operators::ModalDrag drag;
+                drag.spec.space = values::GizmoSpace::World;
+                drag.spec.constraint = values::GizmoConstraint::Axis;
+                drag.spec.handle = the_handle_along_the_axis(static_cast<char>(key[0]), rotates);
+                drag.site = site;
+                const MainWindow *window = the_window_of_this_run();
+                if (window != nullptr && window->viewport() != nullptr) {
+                    drag.px = window->viewport()->last_pointer().x;
+                    drag.py = window->viewport()->last_pointer().y;
+                }
+                const operators::GestureStep step =
+                    machine.the_gesture_begins_a_modal_drag(drag, edit, dropped, history);
+                answer.view() = step.view;
                 answer.reading.text = std::string("{\"key\":") + a_quoted(key) +
-                                      ",\"axes\":" + (display.axes ? "true" : "false") +
-                                      ",\"grid\":" + (display.grid ? "true" : "false") +
-                                      ",\"gizmo\":" + (display.gizmo ? "true" : "false") + "}";
+                                      ",\"locked\":true,\"gesture\":" + a_quoted(rotates ? "rotate" : "translate") +
+                                      ",\"axis\":" + a_quoted(key) + ",\"ok\":" + (step.ok ? "true" : "false") + "}";
                 return answer;
             }
             if (key == "return") {
