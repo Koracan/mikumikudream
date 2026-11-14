@@ -86,6 +86,10 @@ API_DOC_OPERATORS_HEADING = "## Operators"
 #: 会话那一面那两节：常规答案里有什么、两种预览各读哪一份。它们从前挂在会话命令那一族底下（那一族
 #: 随票 08 整族删掉），今天住在这两个**存活的**组里：随包那三份文本要说的那几句话就在这儿。
 API_DOC_READING_HEADING = "## Reading an answer"
+#: 那一组底下那两节：一次调用交回来的那份答复的四个键，以及逐算子那一节的 data 行怎么写读。
+#: 标题的拼法只有这一处（散文源写同一串字，SKILL 那一张"一句话摘要"表按这两个常量查它）。
+API_DOC_ANSWER_HEADING = "### The answer one call hands back"
+API_DOC_DATA_HEADING = "### The data line of one operator"
 API_DOC_PREVIEWS_HEADING = "## The two previews"
 #: 出口那一块的键：随包只有一个内嵌模块，所以出口里只有这一块。
 API_DOC_MODULE_KEY = "python_module"

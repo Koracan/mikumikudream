@@ -39,8 +39,7 @@ therefore goes through a dictionary: a parameter declared as --output-dir is pas
 str is that type's own spelling, and a native value of a kind the type takes is written out for
 it (a bool for a switch is on/off, a list of numbers for a comma separated one), while a value of
 any other kind is refused by name (InvalidParamsError) instead of being str()ed into the
-parameter. The answer is the result dict with the operator name, ok and log, plus data when the
-operator's own declaration says its answer carries data.
+parameter. What one call hands back, key by key, is under Reading an answer.
 
 A front end with no window, or one whose session cannot run that operator, is refused by name
 (ContextRefusedError) with the operator's own one sentence about what is missing, and nothing is
@@ -92,17 +91,43 @@ three is served only by a front end that declares that layer). A cell a request 
 absent too - not an empty value and not the copy of an earlier answer, because an answer says what
 the session answers now - so do not guess when a cell will be there: name it.
 
-The line each operator's section carries after the one naming what a call may write is the
-shape of that answer's data: every key that cell holds, at every depth, with the kind of value
-under it and a question mark on a key an answer may leave out. It is rendered from the operator's
-own declaration, so a key that line names is a key that answer writes and a key it does not name
-is not one. A line of a script handed back an object of its own is the one answer whose keys no
-declaration can name, and the line says that in place of them.
-
 The session's own state has no cell that says whether a window is there: having a window is the front
 end's own fact and not the session's, so a front end that has no such layer has none of that layer's
 operators either - calling one of them there says this version has no such name, which is not a
 refusal - and it serves none of that layer's requests.
+
+### The answer one call hands back
+
+```python
+{"operator": "state", "ok": True, "log": ["[OK] the session stands on frame 7"], "data": {"frame": 7}}
+```
+
+operator is the name the call was made with, filled in by the module and not read out of the
+answer. ok is true when the call ran and judged yes, and false when it refused; log is this run's
+own account, one line per thing it did, and a refusal puts its one line there. data is the one key
+that may be missing: it is the answer's reading parsed when that reading is one JSON object, and a
+refusal - whose reading is a sentence - hands the same dict over without it.
+
+### The data line of one operator
+
+Every operator's section below ends with one line that spells the data cell of that answer:
+
+```
+data: {frame:int, pixel:{x:number, y:number}, items:[{name:string, enabled?:bool}]}
+```
+
+The type names are a closed set - int, number, bool, string, list and object - and nothing else is
+written there. A name followed by a question mark may be absent from an answer; every other name
+is always written. Braces are an object and the keys inside them belong to it; brackets are a list,
+whose elements' keys stand inside the brackets when those elements are objects, and stay empty when
+they are plain values. Every level is spelled, so that line is the shape itself and not a summary of
+it. An operator whose answer carries no data cell renders (no data cell) there instead, and an
+element's keys are only asked for when an answer really wrote an element, because an empty list
+writes none.
+
+That line comes from the operator's own declaration, so a key it names is a key that answer writes
+and a key it does not name is not one. An answer that a script's own line handed back has no key
+any declaration can name, and its line says that in place of the keys.
 
 ## The two previews
 
