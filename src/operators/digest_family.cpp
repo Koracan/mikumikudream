@@ -328,6 +328,10 @@ void register_the_digest_family() {
                      " scope, the 64 hex digits and the frame it is about; a request that pins a frame, a start frame"
                      " or a preview to something this session is not on is refused by name";
     digest.params = the_params_of_a_digest();
+    digest.answer_data =
+        AnswerData{"the scope of this session's bytes the digest was taken over, the digest itself, and the"
+                   " frame it is about",
+                   {{"scope", DataType::Text}, {"value", DataType::Text}, {"frame", DataType::Integer}}};
     add_operator(digest);
 
     Operator content_digest = a_digest_reading("content_digest", OperatorVisibility::Visible, the_content_digest);
@@ -335,6 +339,10 @@ void register_the_digest_family() {
                              " session: the same computation and the same scopes the digest reading answers with,"
                              " said in its one line";
     content_digest.params = the_params_of_a_digest();
+    content_digest.answer_data =
+        AnswerData{"the scope of this session's bytes the digest was taken over, the digest itself, and the"
+                   " frame it is about",
+                   {{"scope", DataType::Text}, {"value", DataType::Text}, {"frame", DataType::Integer}}};
     add_operator(content_digest);
 
     Operator timeline = a_digest_reading("timeline", OperatorVisibility::Internal, the_timeline);
@@ -342,6 +350,15 @@ void register_the_digest_family() {
                        " time view is drawn to), how fast it runs, whether its end was pinned and to which frame, and"
                        " the camera track beside it (how many keys it holds and where the last one stands). The end is"
                        " derived from the keys of every motion and the camera track";
+    timeline.answer_data =
+        AnswerData{"the span this session's timeline carries, where its end comes from, and the camera track beside it",
+                   {{"start_frame", DataType::Integer},
+                    {"end_frame", DataType::Integer},
+                    {"fps", DataType::Integer},
+                    {"end_pinned", DataType::Boolean},
+                    {"pinned_end", DataType::Integer},
+                    {"camera_keys", DataType::Integer},
+                    {"camera_end", DataType::Integer}}};
     add_operator(timeline);
 }
 

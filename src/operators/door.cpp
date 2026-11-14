@@ -1,5 +1,6 @@
 #include "operators/door.h"
 
+#include "operators/data_cell.h"
 #include "operators/derived_store.h"
 #include "operators/registry.h"
 #include "operators/state.h"
@@ -189,6 +190,12 @@ CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &par
     LandedAnswer landed = the_operator->implementation_(params, std::move(the_session), the_state());
     the_session = std::move(landed.the_session);
     out = std::move(landed.answer);
+    //   What the answer wrote against the cell it declared: the door is the one place every answer passes, so a key
+    //   written without a declaration and a declaration with no key behind it are both said here and nowhere else.
+    if (the_data_cell_is_reconciled()) {
+        if (const std::string why = data_cell_problem(*the_operator, out.reading.text, out.refused); !why.empty())
+            out.log.push_back(log_line(LogLevel::Warn, why));
+    }
     return CallStatus::Ran;
 }
 

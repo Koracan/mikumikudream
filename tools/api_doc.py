@@ -86,6 +86,10 @@ API_DOC_OPERATORS_HEADING = "## Operators"
 #: 会话那一面那两节：常规答案里有什么、两种预览各读哪一份。它们从前挂在会话命令那一族底下（那一族
 #: 随票 08 整族删掉），今天住在这两个**存活的**组里：随包那三份文本要说的那几句话就在这儿。
 API_DOC_READING_HEADING = "## Reading an answer"
+#: 那一组底下那两节：一次调用交回来的那份答复的四个键，以及逐算子那一节的 data 行怎么写读。
+#: 标题的拼法只有这一处（散文源写同一串字，SKILL 那一张"一句话摘要"表按这两个常量查它）。
+API_DOC_ANSWER_HEADING = "### The answer one call hands back"
+API_DOC_DATA_HEADING = "### The data line of one operator"
 API_DOC_PREVIEWS_HEADING = "## The two previews"
 #: 出口那一块的键：随包只有一个内嵌模块，所以出口里只有这一块。
 API_DOC_MODULE_KEY = "python_module"
@@ -111,6 +115,24 @@ API_DOC_VERSION_PREFIX = "- tool version: "
 #: 名单）。出口不报它的时候渲染抛并点名那一格 —— 散文源里没有第二份读/做表可以回填。
 API_DOC_WRITES_PREFIX = "writes: "
 API_DOC_WRITES_KEY = "writes"
+#: 「答复里 data 那一格」那一行：值只来自出口每一条算子的 data 那一格（一句用途加一棵字段树）。形状与
+#: 可写面那一行同族，只是多了一层嵌套：一个对象写成 {键:类型, ...}，一个列表写成 [类型] / [{键:类型}]
+#: （元素是对象时把它的键写出来），可选的那一格写成 键?:类型。这两处拼法（渲染与解析）住在本文件里，
+#: 所以"文档里那一行"与"出口那一棵声明"不会各长一套。
+API_DOC_DATA_PREFIX = "data: "
+API_DOC_DATA_KEY = "data"
+API_DOC_DATA_NO_CELL = "(no data cell)"
+API_DOC_DATA_SHAPELESS_PREFIX = "(no fixed keys: "
+API_DOC_DATA_TWO_KINDS_PREFIX = " (one key is written as two kinds: "
+#: 那两句理由的收尾（与字段树的那个壳不是同一个字符：括号套着树，树自己那段是 {..}）。
+API_DOC_DATA_REASON_CLOSE = ")"
+API_DOC_DATA_OPTIONAL = "?"
+API_DOC_DATA_SEPARATOR = ", "
+API_DOC_DATA_OBJECT_OPEN = chr(123)
+API_DOC_DATA_OBJECT_CLOSE = chr(125)
+API_DOC_DATA_LIST_OPEN = "["
+API_DOC_DATA_LIST_CLOSE = "]"
+API_DOC_DATA_KEY_SEPARATOR = ":"
 #: 参数表那五格。**没有**「收不收值」那一列：这一版每一条参数都收一个值（开关型的值是 on / off），
 #: 它收什么由类型那一格（text / integer / number / switch / integers / numbers）答 —— 出口里也没有
 #: 那一格，恒真的东西不是信息。**取值那一栏紧挨类型那一栏**（两栏一起回答"这个参数
@@ -400,6 +422,220 @@ def writes_cell(entry):
     return "{%s}" % ",".join(str(part) for part in (entry.get(API_DOC_WRITES_KEY) or []))
 
 
+def data_cell(entry):
+    """答复里 data 那一格那一段该写着什么（值只来自出口那条算子的 data 那一格）。
+
+    出口不报这一格 -> 抛并点名那一条算子与那一格：这一行没有第二个来源。三种写法：
+
+      * 一条字段都没有 -> 这一条答复没有 data 那一格；
+      * 出口说这一格的键不是它定的（shapeless：它装的是这一跑打印出来的那个对象）-> 写明这一条理由；
+      * 其余 -> 一棵字段树，可选的那一格带一个问号；出口说同名的键有两种取值时，理由跟在后面。
+
+    树与外壳的拼法只有这一处实现：判据把这一行**解析回**同一个形状（parse_data_cell）再与出口逐条比，
+    所以"文档里多写了一个键"与"少写了一个键"是两件判得出来的事。
+    """
+    name = str((entry or {}).get("name", ""))
+    if API_DOC_DATA_KEY not in (entry or {}):
+        raise ValueError("the machine-readable export reports no %s cell for the operator %s: the section says"
+                         " which keys that answer's data cell carries, and that cell is the only source of it"
+                         % (API_DOC_DATA_KEY, name))
+    cell = entry.get(API_DOC_DATA_KEY) or {}
+    shapeless = str(cell.get("shapeless") or "")
+    if shapeless:
+        return API_DOC_DATA_SHAPELESS_PREFIX + shapeless + API_DOC_DATA_REASON_CLOSE
+    fields = cell.get("fields") or []
+    if not fields:
+        return API_DOC_DATA_NO_CELL
+    rendered = _data_fields_text(fields)
+    kinds = str(cell.get("one_key_two_kinds") or "")
+    return rendered if not kinds else rendered + API_DOC_DATA_TWO_KINDS_PREFIX + kinds + API_DOC_DATA_REASON_CLOSE
+
+
+def _data_fields_text(fields):
+    """一棵字段组成的对象那一格（{键:类型, ...}：对象的键在里面，列表的元素类型在 [] 里）。"""
+    written = []
+    for field in fields:
+        written.append(_data_field_text(field))
+    return API_DOC_DATA_OBJECT_OPEN + API_DOC_DATA_SEPARATOR.join(written) + API_DOC_DATA_OBJECT_CLOSE
+
+
+def _data_field_text(field):
+    """一个字段那一格：名字（可选的那个带问号）+ 类型（对象 / 列表把里面的键写出来）。"""
+    name = str((field or {}).get("name", ""))
+    if (field or {}).get("optional"):
+        name += API_DOC_DATA_OPTIONAL
+    return name + API_DOC_DATA_KEY_SEPARATOR + _data_type_text(field)
+
+
+def _data_type_text(field):
+    """一个字段的类型那一格（出口报的那一个名字，对象与列表跟着它自己的字段）。"""
+    kind = str((field or {}).get("type", ""))
+    fields = (field or {}).get("fields") or []
+    if kind == "object":
+        return _data_fields_text(fields)
+    if kind == "list":
+        #   元素是对象时把它的键写出来；元素是普通值时列表自己没有键（它装什么写在那条字段的说明里）。
+        inner = _data_fields_text(fields) if fields else ""
+        return API_DOC_DATA_LIST_OPEN + inner + API_DOC_DATA_LIST_CLOSE
+    return kind
+
+
+def declared_data_paths(cell):
+    """出口那一棵字段树展开成**每一条路径** -> {路径: (类型, 是否可选)}（列表的元素在路径里写成 []）。
+
+    这是对账那一侧的读法，与 data_cell() 的写法共用一口径：'a.b' 是对象里那个键，'a[].b' 是列表每个元素
+    里那个键。列表本身也是一条路径（它自己就是一个键），所以两个方向都判得出少一个键与多一个键。
+    """
+    paths = {}
+
+    def walk(fields, prefix):
+        for field in fields or []:
+            name = str((field or {}).get("name", ""))
+            path = name if not prefix else prefix + "." + name
+            paths[path] = (str(field.get("type", "")), bool(field.get("optional")))
+            walk(field.get("fields") or [], path + "[]" if str(field.get("type", "")) == "list" else path)
+
+    walk(((cell or {}).get("fields") or []), "")
+    return paths
+
+
+class _DataTreeReader:
+    """那一行那棵树的一个读者（一个字符一个字符往前走，读不出来就抛并点名读到哪儿了）。"""
+
+    def __init__(self, text):
+        self.text = text
+        self.at = 0
+
+    def read(self):
+        paths = {}
+        self._walk(paths, "")
+        if self.at != len(self.text):
+            raise ValueError("the data cell line reads as a tree of keys and carries more after it: %r"
+                             % self.text[self.at:])
+        return paths
+
+    def _walk(self, paths, prefix):
+        self._expect(API_DOC_DATA_OBJECT_OPEN)
+        if self._peek() == API_DOC_DATA_OBJECT_CLOSE:
+            self.at += 1
+            return
+        while True:
+            name = self._name()
+            optional = name.endswith(API_DOC_DATA_OPTIONAL)
+            if optional:
+                name = name[:-1]
+            self._expect(API_DOC_DATA_KEY_SEPARATOR)
+            path = name if not prefix else prefix + "." + name
+            if self._peek() == API_DOC_DATA_OBJECT_OPEN:
+                paths[path] = ("object", optional)
+                self._walk(paths, path)
+            elif self._peek() == API_DOC_DATA_LIST_OPEN:
+                paths[path] = ("list", optional)
+                self.at += 1
+                if self._peek() == API_DOC_DATA_LIST_CLOSE:
+                    self.at += 1
+                else:
+                    self._walk(paths, path + "[]")
+                    self._expect(API_DOC_DATA_LIST_CLOSE)
+            else:
+                paths[path] = (self._name(), optional)
+            if self._peek() == API_DOC_DATA_SEPARATOR.strip():
+                self.at += 1
+                self._expect(" ")
+                continue
+            self._expect(API_DOC_DATA_OBJECT_CLOSE)
+            return
+
+    def _name(self):
+        start = self.at
+        while self.at < len(self.text) and self.text[self.at] not in (
+                API_DOC_DATA_KEY_SEPARATOR, API_DOC_DATA_SEPARATOR.strip(), API_DOC_DATA_OBJECT_CLOSE,
+                API_DOC_DATA_LIST_OPEN):
+            self.at += 1
+        if self.at == start:
+            raise ValueError("the data cell line carries no name at %d" % start)
+        return self.text[start:self.at]
+
+    def _peek(self):
+        return self.text[self.at:self.at + 1]
+
+    def _expect(self, character):
+        if self._peek() != character:
+            raise ValueError("the data cell line does not read at %d: expected %r, found %r"
+                             % (self.at, character, self._peek()))
+        self.at += 1
+
+
+def parse_data_cell(text):
+    """那一行（渲染出来的那一段）解析回结构 -> (路径 -> (类型, 是否可选), 两句理由)。
+
+    读法与 data_cell() 的写法共用上面那组常量：'这里写着别的名字'与'这里写着一个出口没报的键'于是都是
+    判得出来的事（见 data_cell_problems）。这一读取是判据那一侧的实现，渲染器不读它。
+    """
+    written = str(text or "")
+    if written == API_DOC_DATA_NO_CELL:
+        return {}, {"shapeless": "", "one_key_two_kinds": ""}
+    if written.startswith(API_DOC_DATA_SHAPELESS_PREFIX) and written.endswith(API_DOC_DATA_REASON_CLOSE):
+        reason = written[len(API_DOC_DATA_SHAPELESS_PREFIX):-1]
+        return {}, {"shapeless": reason, "one_key_two_kinds": ""}
+    kinds = ""
+    tree = written
+    at = written.find(API_DOC_DATA_TWO_KINDS_PREFIX)
+    if at >= 0:
+        tree = written[:at]
+        kinds = written[at + len(API_DOC_DATA_TWO_KINDS_PREFIX):]
+        if kinds.endswith(API_DOC_DATA_REASON_CLOSE):
+            kinds = kinds[:-1]
+    paths = _DataTreeReader(tree).read()
+    return paths, {"shapeless": "", "one_key_two_kinds": kinds}
+
+
+def data_cell_problems(name, cell, text):
+    """那一条算子的 data 那一行与出口那一棵声明**双向**对账 -> [点名的行]（空 = 一致）。
+
+    每条都点名是哪个算子与哪一条路径：出口声明了而文档没渲（data-drift）、文档渲了而出口没报
+    （data-extra）、同一条路径上类型或可选性不同（data-drift）、以及那两句理由（shapeless 与
+    one_key_two_kinds）两端不一致。路径比到每一层：'a.b' 与 'a[].b' 各是各的一条。
+    """
+    claimed = cell or {}
+    try:
+        got_paths, read = parse_data_cell(text)
+    except ValueError as exc:
+        return ["data-drift: %s carries a %s line this reader cannot read (%s): %r"
+                % (name, API_DOC_DATA_KEY, exc, text)]
+    problems = []
+    for reason in ("shapeless", "one_key_two_kinds"):
+        want = str(claimed.get(reason) or "")
+        got = read.get(reason, "")
+        if want == got:
+            continue
+        if want:
+            problems.append("data-drift: %s is documented with the %s reason %r, expected %r"
+                            % (name, reason, got, want))
+        else:
+            problems.append("data-extra: %s is documented with the %s reason %r, and this exit says none"
+                            % (name, reason, got))
+    want_paths = declared_data_paths(claimed)
+    for path in sorted(want_paths):
+        if path not in got_paths:
+            problems.append("data-drift: %s does not render the data cell key %r, expected it in the %r line"
+                            % (name, path, API_DOC_DATA_PREFIX))
+            continue
+        if got_paths[path] != want_paths[path]:
+            problems.append("data-drift: %s renders the data cell key %r as %r, expected %r (type, optional)"
+                            % (name, path, got_paths[path], want_paths[path]))
+    for path in sorted(set(got_paths) - set(want_paths)):
+        problems.append("data-extra: %s renders the data cell key %r, which this exit does not declare"
+                        % (name, path))
+    return problems
+
+
+def data_cell_problems_of(entry, cell_text):
+    """一条算子那一行与出口那一格（判据与反证读的都是这一处）。"""
+    return data_cell_problems(str((entry or {}).get("name", "")),
+                              (entry or {}).get(API_DOC_DATA_KEY) or {}, cell_text)
+
+
 def _operator_section_lines(payload, prose=None, keep=None):
     """逐算子那几节：一节一个标题 + 出口那一句摘要 + 参数表 + 是读还是做。
 
@@ -430,6 +666,8 @@ def _operator_section_lines(payload, prose=None, keep=None):
             out.append(API_DOC_NO_PARAMETERS)
         out.append("")
         out.append(API_DOC_WRITES_PREFIX + writes_cell(entry))
+        #   答复里 data 那一格：形状与上面那一行同族，值同样只来自出口（见 data_cell）。
+        out.append(API_DOC_DATA_PREFIX + data_cell(entry))
     return out
 
 
@@ -611,10 +849,12 @@ def api_doc_sections(text):
         name = state["name"]
         if name is None:
             return
-        summary, writes, params = "", "", {}
+        summary, writes, data, params = "", "", None, {}
         for line in state["block"]:
             if line.startswith(API_DOC_WRITES_PREFIX):
                 writes = line[len(API_DOC_WRITES_PREFIX):].strip()
+            elif line.startswith(API_DOC_DATA_PREFIX):
+                data = line[len(API_DOC_DATA_PREFIX):].strip()
             elif line.strip().startswith("|"):
                 continue
             elif line.strip() and not summary:
@@ -624,7 +864,7 @@ def api_doc_sections(text):
                 #   那一行少了取值那一栏（四格而不是五格）= 那一格读成空串，"这一栏不在"于是被
                 #   判成"它写着一格空的"，点名到算子与参数（反证：把那一栏从文档里删掉）。
                 params[cells[0][2:]] = (cells[1], cells[2], cells[3] if len(cells) >= 5 else "")
-        sections[name] = {"summary": summary, "writes": writes, "params": params}
+        sections[name] = {"summary": summary, "writes": writes, "data": data, "params": params}
 
     in_operators = False
     for line in text.splitlines():
@@ -905,6 +1145,15 @@ def operator_problems(payload, text, prose=None, keep=None, half=OPERATOR_HALF_V
             problems.append("writes-drift: %s is documented with the writes cell %r, expected %r"
                              " (that line holds the cell this exit declares for the operator)"
                              % (name, section["writes"], writes_cell(entry)))
+        #   同一个方向读 data 那一格：出口那一格不在 -> 点名那一格；在 -> 两个方向逐条路径对账。
+        if API_DOC_DATA_KEY not in entry:
+            problems.append("data-cell-missing: the exit reports no %s cell for the operator %s"
+                            " (that line has no source without it)" % (API_DOC_DATA_KEY, name))
+        elif section["data"] is None:
+            problems.append("data-cell-missing: %s carries no %s line, and this exit declares a data cell for"
+                            " that operator" % (name, API_DOC_DATA_PREFIX.strip()))
+        else:
+            problems += data_cell_problems_of(entry, section["data"])
         want_params = {}
         want_values = {}
         want_declared = {}

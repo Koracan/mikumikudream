@@ -145,6 +145,24 @@ const char *param_type_name(ParamType type) {
     return "text";
 }
 
+const char *data_type_name(DataType type) {
+    switch (type) {
+    case DataType::Integer:
+        return "int";
+    case DataType::Number:
+        return "number";
+    case DataType::Boolean:
+        return "bool";
+    case DataType::Text:
+        return "string";
+    case DataType::List:
+        return "list";
+    case DataType::Object:
+        return "object";
+    }
+    return "string";
+}
+
 std::string native_kind_problem(const std::string &operator_name, const std::string &param_name, ParamType type,
                                 NativeValueKind kind, const std::string &what) {
     //  A str is the canonical text of every parameter, and nothing names a value here: both are always taken.

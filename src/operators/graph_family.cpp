@@ -434,6 +434,15 @@ void register_the_graph_family() {
                       " means the model this session is on. A position is not an identity, and a name no model of this"
                       " scene carries is refused by name",
                       "", ParamType::Text}};
+    build_ik_graph.answer_data = AnswerData{
+        "what the derivation of this model's own PMX IK carries, and what the document's graph cell holds",
+        {{"model", DataType::Text},
+         {"model_name", DataType::Text},
+         {"source", DataType::Text},
+         {"hit", DataType::Boolean, false, {}, "whether the store answered this call instead of deriving now"},
+         {"constraints", DataType::Integer},
+         {"stored_bytes", DataType::Integer},
+         {"document", DataType::Text}}};
     add_operator(build_ik_graph);
 
     Operator build_controllers =
@@ -458,6 +467,23 @@ void register_the_graph_family() {
                       " means the model this session is on. A position is not an identity, and a name no model of this"
                       " scene carries is refused by name",
                       "", ParamType::Text}};
+    build_controllers.answer_data = AnswerData{
+        "what the controller build carries: how many constraints it derived and generated, which chains it"
+        " recognized, and which controllers its plan names",
+        {{"model", DataType::Text},
+         {"model_name", DataType::Text},
+         {"source", DataType::Text},
+         {"hit", DataType::Boolean, false, {}, "whether the store answered this call instead of building now"},
+         {"constraints", DataType::Integer},
+         {"derived", DataType::Integer},
+         {"generated", DataType::Integer},
+         {"chains", DataType::Integer},
+         {"controllers", DataType::List, false, {}, "the name of each controller the plan names"},
+         {"created", DataType::Integer, false, {}, "how many controller tracks this call wrote into the motion"},
+         {"replaced", DataType::Integer, false, {},
+          "how many of those tracks replaced one captured in another place (force was named)"},
+         {"stored_bytes", DataType::Integer},
+         {"document", DataType::Text}}};
     add_operator(build_controllers);
 }
 

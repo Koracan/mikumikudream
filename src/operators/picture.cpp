@@ -506,6 +506,28 @@ void register_the_picture_family() {
                       " means the model the selection stands on. A position is not an identity, and a name no model of"
                       " this scene carries is refused by name",
                       "", ParamType::Text}};
+    pick.answer_data = AnswerData{
+        "the pixel this call asked about, the handle under it (or that nothing is), and the candidate that decided it",
+        {{"frame", DataType::Integer},
+         {"pixel", DataType::Object, false, {{"x", DataType::Number}, {"y", DataType::Number}}},
+         {"viewport", DataType::Object, false, {{"width", DataType::Integer}, {"height", DataType::Integer}}},
+         {"model_index", DataType::Integer},
+         {"model_identity", DataType::Text},
+         {"model_name", DataType::Text},
+         {"hit", DataType::Boolean},
+         {"handle", DataType::Text, false, {}, "which family of handle holds the pixel: a marker, or the gaze dot"},
+         {"shape", DataType::Text},
+         {"bone", DataType::Integer},
+         {"bone_name", DataType::Text},
+         {"controller", DataType::Text},
+         {"t", DataType::Number, false, {}, "the parameter along the handle, absent when nothing was hit"},
+         {"depth", DataType::Number},
+         {"pixel_distance", DataType::Number},
+         {"marker_reach", DataType::Number},
+         {"candidates", DataType::Integer},
+         {"hits", DataType::Integer},
+         {"camera_source", DataType::Text},
+         {"problem", DataType::Text}}};
     add_operator(pick);
 
     Operator frame = a_picture_operator("render_frame", OperatorVisibility::Visible, the_frame_drawn_to_a_file);

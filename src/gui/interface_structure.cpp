@@ -23,7 +23,9 @@ namespace {
 
 using operators::add_operator;
 using operators::Answer;
+using operators::AnswerData;
 using operators::AnswerWith;
+using operators::DataType;
 using operators::Params;
 
 std::string selection_text_of(const StructureView &view) {
@@ -132,12 +134,72 @@ int the_model_number_of(const EditData &edit, const values::RowIdentity &row) {
 }
 
 void register_the_structure_calls() {
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "structure_view",
         "the rows the structure view holds, in the order it shows them, with the tier each of those"
         " rows stands in, how far each one is indented, the rectangles of the current row's expand"
         " symbol and its text, the two counters and the names that do not fit",
-        {}, [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+        {},
+        AnswerData{"the rows this window's structure view holds, the tier and indent each stands in, the rectangles"
+                   " the current row is drawn in, its counters, and the names that do not fit",
+                   {{"has_window", DataType::Boolean},
+                    {"rows", DataType::Integer},
+                    {"top_level", DataType::Integer},
+                    {"visible_rows", DataType::Integer},
+                    {"identities", DataType::List, false, {}, "the identity of each row, in the order it stands in"},
+                    {"folded", DataType::List, false, {}, "the identity of each row a fold hides"},
+                    {"has_current", DataType::Boolean},
+                    {"current", DataType::Text},
+                    {"marked", DataType::List, false, {}, "the identity of each row the selection marks"},
+                    {"painted_rows", DataType::Integer},
+                    {"painted_identities", DataType::List, false, {}, "the identity of each row the paint walks"},
+                    {"main_rows", DataType::Integer},
+                    {"main_identity", DataType::Text},
+                    {"paints",
+                     DataType::List,
+                     false,
+                     {{"identity", DataType::Text}, {"paint", DataType::Text}, {"bold", DataType::Boolean}}},
+                    {"indentation", DataType::Integer},
+                    {"indents", DataType::List, false, {{"identity", DataType::Text}, {"indent", DataType::Integer}}},
+                    {"current_indent", DataType::Integer},
+                    {"indicator_rect",
+                     DataType::Object,
+                     false,
+                     {{"x", DataType::Integer},
+                      {"y", DataType::Integer},
+                      {"width", DataType::Integer},
+                      {"height", DataType::Integer}}},
+                    {"text_rect",
+                     DataType::Object,
+                     false,
+                     {{"x", DataType::Integer},
+                      {"y", DataType::Integer},
+                      {"width", DataType::Integer},
+                      {"height", DataType::Integer}}},
+                    {"indicator_presses", DataType::Integer},
+                    {"indicator_toggles", DataType::Integer},
+                    {"delete_keys_ignored", DataType::Integer},
+                    {"rebuilds", DataType::Integer},
+                    {"columns",
+                     DataType::Object,
+                     false,
+                     {{"object", DataType::Integer}, {"kind", DataType::Integer}, {"keys", DataType::Integer}}},
+                    {"columns_total", DataType::Integer},
+                    {"panel_width", DataType::Integer},
+                    {"first_column_x", DataType::Integer},
+                    {"hscroll",
+                     DataType::Object,
+                     false,
+                     {{"minimum", DataType::Integer},
+                      {"maximum", DataType::Integer},
+                      {"page_step", DataType::Integer},
+                      {"value", DataType::Integer}}},
+                    {"elided",
+                     DataType::List,
+                     false,
+                     {{"identity", DataType::Text}, {"name", DataType::Text}, {"tooltip", DataType::Text}}},
+                    {"missing", DataType::List, false, {}, "the name of each cell this run had no window to read"}}},
+        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             answer.reading.shape = operators::AnswerShape::Text;
             StructureView::LiveReading reading;
@@ -164,7 +226,7 @@ void register_the_structure_calls() {
             return answer;
         }));
 
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "structure_display", "the column widths the structure view is drawn with",
         {
             {"object", true, "the width in pixels of the object column (the row's own name)", "",
@@ -174,6 +236,8 @@ void register_the_structure_calls() {
             {"keys", true, "the width in pixels of the keys column (how many keys that row has)", "",
              operators::ParamType::Integer},
         },
+        AnswerData{"the width in pixels of each column of the structure view",
+                   {{"object", DataType::Integer}, {"kind", DataType::Integer}, {"keys", DataType::Integer}}},
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("structure_display", answer);
@@ -213,112 +277,129 @@ void register_the_structure_calls() {
             return answer;
         }));
 
-    add_operator(a_call("structure_key", "type one key into the structure view and answer what it did",
-                        {
-                            {"key", true, "which key to type (the values cell lists the one this view judges)",
-                             "delete", operators::ParamType::Text},
-                        },
-                        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
-                            Answer answer;
-                            MainWindow *window = the_window_or_nothing("structure_key", answer);
-                            if (window == nullptr)
-                                return answer;
-                            answer.reading.shape = operators::AnswerShape::Text;
-                            const std::string key = operators::param_text(params, "key");
-                            if (key != "delete") {
-                                answer.refuse("structure_key: refusing: '" + key +
-                                              "' is not a key this view judges"
-                                              " (the one is delete); nothing was done");
-                                answer.reading.text = answer.refusal;
-                                return answer;
-                            }
-                            const std::string before = window->the_last_answer_command();
-                            window->set_the_focus_to(StructureView::tree_object_name(), nullptr);
-                            QWidget *tree = window->the_widget_named(StructureView::tree_object_name());
-                            if (tree == nullptr) {
-                                answer.refuse("structure_key: this window has no structure view widget; nothing was"
-                                              " done");
-                                answer.reading.text = answer.refusal;
-                                return answer;
-                            }
-                            QKeyEvent press(QEvent::KeyPress, Qt::Key_Delete, Qt::NoModifier);
-                            QCoreApplication::sendEvent(tree, &press);
-                            answer.reading.text = std::string("{\"key\":") + a_quoted(key) + ",\"landed\":" +
-                                                  a_quoted(before == window->the_last_answer_command()
-                                                               ? std::string()
-                                                               : window->the_last_answer_command()) +
-                                                  ",\"status\":" + a_quoted(window->the_status_text()) + "}";
-                            return answer;
-                        }));
+    add_operator(a_call_with_data(
+        "structure_key", "type one key into the structure view and answer what it did",
+        {
+            {"key", true, "which key to type (the values cell lists the one this view judges)", "delete",
+             operators::ParamType::Text},
+        },
+        AnswerData{"the key this call typed, what it landed on and the status line it left",
+                   {{"key", DataType::Text},
+                    {"landed", DataType::Text, false, {}, "the call the press ran, empty when it ran none"},
+                    {"status", DataType::Text}}},
+        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            MainWindow *window = the_window_or_nothing("structure_key", answer);
+            if (window == nullptr)
+                return answer;
+            answer.reading.shape = operators::AnswerShape::Text;
+            const std::string key = operators::param_text(params, "key");
+            if (key != "delete") {
+                answer.refuse("structure_key: refusing: '" + key +
+                              "' is not a key this view judges"
+                              " (the one is delete); nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const std::string before = window->the_last_answer_command();
+            window->set_the_focus_to(StructureView::tree_object_name(), nullptr);
+            QWidget *tree = window->the_widget_named(StructureView::tree_object_name());
+            if (tree == nullptr) {
+                answer.refuse("structure_key: this window has no structure view widget; nothing was"
+                              " done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            QKeyEvent press(QEvent::KeyPress, Qt::Key_Delete, Qt::NoModifier);
+            QCoreApplication::sendEvent(tree, &press);
+            answer.reading.text =
+                std::string("{\"key\":") + a_quoted(key) + ",\"landed\":" +
+                a_quoted(before == window->the_last_answer_command() ? std::string()
+                                                                     : window->the_last_answer_command()) +
+                ",\"status\":" + a_quoted(window->the_status_text()) + "}";
+            return answer;
+        }));
 
-    add_operator(a_call("structure_menu", "choose one item of a row's context menu in the structure view",
-                        {
-                            {"row", true,
-                             "which row to right-click, by the identity the row model gives it (model:0, bone:<index>,"
-                             " camera:0, group:<display frame index>, morph:<index>; a row of a later model carries"
-                             " that model's prefix, model:1/bone:3)",
-                             "", operators::ParamType::Text},
-                            {"item", false,
-                             "which item of that row's menu to choose (0 is the first); without it the call only"
-                             " opens the menu and answers what it holds",
-                             "", operators::ParamType::Integer},
-                        },
-                        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
-                            Answer answer;
-                            MainWindow *window = the_window_or_nothing("structure_menu", answer);
-                            if (window == nullptr)
-                                return answer;
-                            answer.reading.shape = operators::AnswerShape::Text;
-                            StructureView *view = window->structure();
-                            if (view == nullptr) {
-                                answer.refuse("structure_menu: this window has no structure view widget, so there is"
-                                              " no row to right-click; nothing was done");
-                                answer.reading.text = answer.refusal;
-                                return answer;
-                            }
-                            const std::string identity = operators::param_text(params, "row");
-                            values::RowIdentity parsed;
-                            if (!values::parse_row_identity(identity, &parsed)) {
-                                answer.refuse("structure_menu: refusing: '" + identity + "' is not a row identity (" +
-                                              values::row_identity_syntax_text() + "); nothing was done");
-                                answer.reading.text = answer.refusal;
-                                return answer;
-                            }
-                            int item = -1;
-                            if (operators::param_named(params, "item")) {
-                                const std::string bad =
-                                    operators::param_integer(params, "structure_menu", "item", &item);
-                                if (!bad.empty() || item < 0) {
-                                    answer.refuse(bad.empty() ? "structure_menu: refusing: " + std::to_string(item) +
-                                                                    " is not a position of a menu item (the first one"
-                                                                    " is 0); nothing was done"
-                                                              : bad + "; nothing was done");
-                                    answer.reading.text = answer.refusal;
-                                    return answer;
-                                }
-                            }
-                            const RowMenu menu = view->open_the_menu(identity, item);
-                            if (!menu.found) {
-                                answer.refuse("structure_menu: refusing: the row '" + identity +
-                                              "' is not in this window's structure view; nothing was done");
-                                answer.reading.text = answer.refusal;
-                                return answer;
-                            }
-                            std::string items;
-                            for (const RowMenuItem &one : menu.items)
-                                items += (items.empty() ? "" : ",") + std::string("{\"name\":") + a_quoted(one.name) +
-                                         ",\"label\":" + a_quoted(one.label) +
-                                         ",\"enabled\":" + (one.enabled ? "true" : "false") +
-                                         ",\"checkable\":" + (one.checkable ? "true" : "false") +
-                                         ",\"checked\":" + (one.checked ? "true" : "false") + "}";
-                            answer.reading.text = std::string("{\"row\":") + a_quoted(identity) +
-                                                  ",\"opened\":" + (menu.opened ? "true" : "false") + ",\"items\":[" +
-                                                  items + "],\"chosen\":" + an_integer(menu.chosen) +
-                                                  ",\"landed\":" + a_quoted(menu.landed) + "}";
-                            return answer;
-                        }));
+    add_operator(a_call_with_data(
+        "structure_menu", "choose one item of a row's context menu in the structure view",
+        {
+            {"row", true,
+             "which row to right-click, by the identity the row model gives it (model:0, bone:<index>,"
+             " camera:0, group:<display frame index>, morph:<index>; a row of a later model carries"
+             " that model's prefix, model:1/bone:3)",
+             "", operators::ParamType::Text},
+            {"item", false,
+             "which item of that row's menu to choose (0 is the first); without it the call only"
+             " opens the menu and answers what it holds",
+             "", operators::ParamType::Integer},
+        },
+        AnswerData{"the row this call opened the menu on, the items it holds, and the one it chose",
+                   {{"row", DataType::Text},
+                    {"opened", DataType::Boolean},
+                    {"items",
+                     DataType::List,
+                     false,
+                     {{"name", DataType::Text},
+                      {"label", DataType::Text},
+                      {"enabled", DataType::Boolean},
+                      {"checkable", DataType::Boolean},
+                      {"checked", DataType::Boolean}}},
+                    {"chosen", DataType::Integer},
+                    {"landed", DataType::Text}}},
+        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            MainWindow *window = the_window_or_nothing("structure_menu", answer);
+            if (window == nullptr)
+                return answer;
+            answer.reading.shape = operators::AnswerShape::Text;
+            StructureView *view = window->structure();
+            if (view == nullptr) {
+                answer.refuse("structure_menu: this window has no structure view widget, so there is"
+                              " no row to right-click; nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const std::string identity = operators::param_text(params, "row");
+            values::RowIdentity parsed;
+            if (!values::parse_row_identity(identity, &parsed)) {
+                answer.refuse("structure_menu: refusing: '" + identity + "' is not a row identity (" +
+                              values::row_identity_syntax_text() + "); nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            int item = -1;
+            if (operators::param_named(params, "item")) {
+                const std::string bad = operators::param_integer(params, "structure_menu", "item", &item);
+                if (!bad.empty() || item < 0) {
+                    answer.refuse(bad.empty() ? "structure_menu: refusing: " + std::to_string(item) +
+                                                    " is not a position of a menu item (the first one"
+                                                    " is 0); nothing was done"
+                                              : bad + "; nothing was done");
+                    answer.reading.text = answer.refusal;
+                    return answer;
+                }
+            }
+            const RowMenu menu = view->open_the_menu(identity, item);
+            if (!menu.found) {
+                answer.refuse("structure_menu: refusing: the row '" + identity +
+                              "' is not in this window's structure view; nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            std::string items;
+            for (const RowMenuItem &one : menu.items)
+                items += (items.empty() ? "" : ",") + std::string("{\"name\":") + a_quoted(one.name) +
+                         ",\"label\":" + a_quoted(one.label) + ",\"enabled\":" + (one.enabled ? "true" : "false") +
+                         ",\"checkable\":" + (one.checkable ? "true" : "false") +
+                         ",\"checked\":" + (one.checked ? "true" : "false") + "}";
+            answer.reading.text = std::string("{\"row\":") + a_quoted(identity) +
+                                  ",\"opened\":" + (menu.opened ? "true" : "false") + ",\"items\":[" + items +
+                                  "],\"chosen\":" + an_integer(menu.chosen) + ",\"landed\":" + a_quoted(menu.landed) +
+                                  "}";
+            return answer;
+        }));
 
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "structure_row", "click one row of the structure view and answer the selection it left",
         {
             {"row", true,
@@ -333,6 +414,22 @@ void register_the_structure_calls() {
              " current row and this one). The default is replace",
              "replace,add,remove,extend", operators::ParamType::Text},
         },
+        AnswerData{"the row this click named, how it changes the selection, and the selection it left",
+                   {{"row", DataType::Text},
+                    {"mode", DataType::Text},
+                    {"rows", DataType::Integer, true, {}, "how many rows this click touched"},
+                    {"bones", DataType::Integer, true},
+                    {"morphs", DataType::Integer, true},
+                    {"camera", DataType::Boolean, true},
+                    {"main", DataType::Text, true},
+                    {"marked", DataType::List, true, {}, "the identity of each row the selection holds"},
+                    {"current", DataType::Text, true},
+                    {"refused", DataType::Text, true, {}, "the refusal a row of this click met, empty when none did"},
+                    {"folded", DataType::Boolean, true, {}, "said by a group row: a click on one only folds"},
+                    {"folded_rows", DataType::List, true, {}, "the identity of each row a fold hides"},
+                    {"indicator_presses", DataType::Integer, true},
+                    {"indicator_toggles", DataType::Integer, true},
+                    {"selected", DataType::Text, true}}},
         [](const Params &params, const EditData &edit, const session::View &, const session::EditStack &) {
             Answer answer;
             answer.reading.shape = operators::AnswerShape::Text;

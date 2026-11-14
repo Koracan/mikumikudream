@@ -644,6 +644,53 @@ void register_the_rig_family() {
         "the numbers the properties panel shows for the selection at this frame, read now: the selected bone's seven"
         " cells (as they stand, and only if this frame has been computed), the selected morph's weight, and the scene"
         " camera's framing. Reading them assembles nothing: a frame that has not been computed says so instead";
+    properties.answer_data =
+        AnswerData{"the numbers the properties panel shows for the selection at this frame",
+                   {{"pose",
+                     DataType::Object,
+                     false,
+                     {{"ok", DataType::Boolean},
+                      {"frame", DataType::Integer},
+                      {"bone", DataType::Integer},
+                      {"bone_name", DataType::Text},
+                      {"translation", DataType::List, false, {}, "three numbers of the bone key's translation"},
+                      {"rotation", DataType::List, false, {}, "four numbers of the bone key's rotation quaternion"},
+                      {"can_translate", DataType::Boolean},
+                      {"can_rotate", DataType::Boolean},
+                      {"problem", DataType::Text}}},
+                    {"computed_pose",
+                     DataType::Object,
+                     false,
+                     {{"ok", DataType::Boolean},
+                      {"frame", DataType::Integer},
+                      {"bone", DataType::Integer},
+                      {"bone_name", DataType::Text},
+                      {"translation", DataType::List, false, {}, "three numbers of the bone key's translation"},
+                      {"rotation", DataType::List, false, {}, "four numbers of the bone key's rotation quaternion"},
+                      {"can_translate", DataType::Boolean},
+                      {"can_rotate", DataType::Boolean},
+                      {"problem", DataType::Text}}},
+                    {"morph",
+                     DataType::Object,
+                     false,
+                     {{"ok", DataType::Boolean},
+                      {"selected", DataType::Boolean},
+                      {"index", DataType::Integer},
+                      {"morph", DataType::Text},
+                      {"frame", DataType::Integer},
+                      {"weight", DataType::Number},
+                      {"problem", DataType::Text}}},
+                    {"camera",
+                     DataType::Object,
+                     false,
+                     {{"selected", DataType::Boolean},
+                      {"frame", DataType::Integer},
+                      {"source", DataType::Text},
+                      {"look_at", DataType::List, false, {}, "three numbers: where the scene camera looks"},
+                      {"angle", DataType::List, false, {}, "three numbers: how the scene camera is turned"},
+                      {"distance", DataType::Number},
+                      {"fov_degrees", DataType::Number},
+                      {"perspective", DataType::Boolean}}}}};
     add_operator(properties);
 
     Operator handles = a_rig_reading("handles", OperatorVisibility::Internal, the_handles_over_the_selection);
@@ -655,6 +702,72 @@ void register_the_rig_family() {
         " own), and writes nothing";
     handles.params = {OperatorParam{"width", false, the_width_parameter_summary(), "", ParamType::Integer, false},
                       OperatorParam{"height", false, the_height_parameter_summary(), "", ParamType::Integer, false}};
+    handles.answer_data = AnswerData{
+        "the handles drawn over the selection, the camera this viewport lays the frame out by, and the camera gizmo",
+        {{"selected", DataType::Integer},
+         {"can_translate", DataType::Integer},
+         {"can_rotate", DataType::Integer},
+         {"families_drawn", DataType::Integer},
+         {"translate_drawn", DataType::Boolean},
+         {"rotate_drawn", DataType::Boolean},
+         {"translate",
+          DataType::Object,
+          false,
+          {{"ok", DataType::Boolean},
+           {"error", DataType::Text},
+           {"mode", DataType::Text},
+           {"width", DataType::Integer},
+           {"height", DataType::Integer},
+           {"pivot_screen", DataType::List, false, {}, "two numbers: where the family's pivot stands on screen"},
+           {"degenerate_count", DataType::Integer},
+           {"candidates",
+            DataType::List,
+            false,
+            {{"handle", DataType::Text},
+             {"screen_a", DataType::List, false, {}, "two numbers: the candidate's first screen point"},
+             {"screen_b", DataType::List, false, {}, "two numbers: the candidate's second screen point"},
+             {"radius", DataType::Number},
+             {"degenerate", DataType::Boolean}}}}},
+         {"rotate",
+          DataType::Object,
+          false,
+          {{"ok", DataType::Boolean},
+           {"error", DataType::Text},
+           {"mode", DataType::Text},
+           {"width", DataType::Integer},
+           {"height", DataType::Integer},
+           {"pivot_screen", DataType::List, false, {}, "two numbers: where the family's pivot stands on screen"},
+           {"degenerate_count", DataType::Integer},
+           {"candidates",
+            DataType::List,
+            false,
+            {{"handle", DataType::Text},
+             {"screen_a", DataType::List, false, {}, "two numbers: the candidate's first screen point"},
+             {"screen_b", DataType::List, false, {}, "two numbers: the candidate's second screen point"},
+             {"radius", DataType::Number},
+             {"degenerate", DataType::Boolean}}}}},
+         {"editor_camera", DataType::Boolean},
+         {"view_attached", DataType::Boolean},
+         {"view_frame", DataType::Integer},
+         {"camera_source", DataType::Text},
+         {"scene_camera_source", DataType::Text},
+         {"pivot", DataType::List, false, {}, "three numbers of the pivot the handles stand on"},
+         {"yaw", DataType::Number},
+         {"pitch", DataType::Number},
+         {"distance", DataType::Number},
+         {"assembly_camera_sha256", DataType::Text},
+         {"picking_camera_sha256", DataType::Text},
+         {"view_scene_camera_sha256", DataType::Text},
+         {"cameras_matched", DataType::Boolean},
+         {"camera_gizmo_selected", DataType::Boolean},
+         {"camera_gizmo_drawn", DataType::Boolean},
+         {"camera_gizmo_frame", DataType::Integer},
+         {"camera_gizmo_ok", DataType::Boolean},
+         {"camera_gizmo_problem", DataType::Text},
+         {"dragging", DataType::Boolean},
+         {"camera_gizmo_pixel", DataType::List, false, {}, "two numbers: the pixel the camera's gaze dot stands on"},
+         {"camera_gizmo_radius", DataType::Number},
+         {"edit_digest", DataType::Text}}};
     add_operator(handles);
 
     Operator controller_value =
@@ -674,6 +787,21 @@ void register_the_rig_family() {
                       "the frame this answer is about, as a whole number, or None for the frame this session stands on",
                       "", ParamType::Integer},
         OperatorParam{"model", false, kTheModelThisCallNames, "", ParamType::Text}};
+    controller_value.answer_data =
+        AnswerData{"what one name is and where its value lives at one frame",
+                   {{"has_model", DataType::Boolean},
+                    {"model", DataType::Integer},
+                    {"model_identity", DataType::Text},
+                    {"kind", DataType::Text},
+                    {"name", DataType::Text},
+                    {"frame", DataType::Integer},
+                    {"key", DataType::Boolean},
+                    {"value", DataType::List, false, {}, "three numbers: the offset this frame reads"},
+                    {"rotation", DataType::List, false, {}, "four numbers of the rotation quaternion"},
+                    {"parent", DataType::Text},
+                    {"rest", DataType::List, false, {}, "three numbers: the captured rest position"},
+                    {"shadowed", DataType::Boolean},
+                    {"motion_empty", DataType::Boolean}}};
     add_operator(controller_value);
 
     Operator ik_graph = a_rig_reading("ik_graph", OperatorVisibility::Visible, the_graph_of_one_model);
@@ -683,6 +811,21 @@ void register_the_rig_family() {
         " drives through one of the graph's controllers, and where the graph came from (none / model / project / file /"
         " controller)";
     ik_graph.params = {OperatorParam{"model", false, kTheModelThisCallNames, "", ParamType::Text}};
+    ik_graph.answer_data = AnswerData{"the constraint graph the model this call names stands on",
+                                      {{"has_model", DataType::Boolean},
+                                       {"model", DataType::Integer},
+                                       {"model_identity", DataType::Text},
+                                       {"model_name", DataType::Text},
+                                       {"model_reference", DataType::Text},
+                                       {"has_graph", DataType::Boolean},
+                                       {"constraints", DataType::Integer},
+                                       {"derived", DataType::Integer},
+                                       {"generated", DataType::Integer},
+                                       {"driven_frames", DataType::Integer},
+                                       {"source", DataType::Text},
+                                       {"sha256", DataType::Text},
+                                       {"matches_model", DataType::Boolean},
+                                       {"mismatch", DataType::Text}}};
     add_operator(ik_graph);
 
     Operator model_usage = a_rig_reading("model_usage", OperatorVisibility::Visible, the_cost_of_each_model);
@@ -690,6 +833,15 @@ void register_the_rig_family() {
         "what rebuilding each model of this scene cost so far, read now: the state it was built with and the sampler"
         " bound to its motion, one row per model in scene order, with the two batch sums of those rows. The rows are"
         " the evaluator's own account, and the skin path's count is not one of them";
+    model_usage.answer_data = AnswerData{
+        "what rebuilding each model of this scene cost so far, plus the sums of those rows",
+        {{"model_usage_rows", DataType::Text, false, {}, "one JSON array of rows, as the panel's own product"},
+         {"columns", DataType::Text},
+         {"runtime_builds", DataType::Integer},
+         {"sampler_builds", DataType::Integer},
+         {"skins", DataType::Integer},
+         {"world_matrix_updates", DataType::Integer},
+         {"after_physics_world_matrix_updates", DataType::Integer}}};
     add_operator(model_usage);
 
     Operator dump_bones = a_rig_reading("dump_bones", OperatorVisibility::Visible, the_bones_of_one_frame);
@@ -708,6 +860,14 @@ void register_the_rig_family() {
                       "", ParamType::Text},
         OperatorParam{"format", false, "json, the one shape this entry writes; any other value is refused by name",
                       "json", ParamType::Text}};
+    dump_bones.answer_data = AnswerData{"what the bone exit wrote, where, and the digest of those bytes",
+                                        {{"ok", DataType::Boolean},
+                                         {"frame", DataType::Integer},
+                                         {"bones", DataType::Integer},
+                                         {"bytes", DataType::Integer},
+                                         {"sha256", DataType::Text},
+                                         {"path", DataType::Text},
+                                         {"problem", DataType::Text}}};
     add_operator(dump_bones);
 }
 

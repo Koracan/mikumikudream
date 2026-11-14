@@ -42,7 +42,9 @@ namespace {
 
 using operators::add_operator;
 using operators::Answer;
+using operators::AnswerData;
 using operators::AnswerWith;
+using operators::DataType;
 using operators::Params;
 
 //   The viewport draws into its own render target, so a grab of the widget tree holds a hole where it stands: its own
@@ -109,6 +111,15 @@ std::string the_panel_switches_text(const session::AppViewFlags &panels) {
                  (cell != nullptr && *cell ? "true" : "false");
     }
     return "{" + cells + "}";
+}
+
+//   The cells one panel-switches object holds: the same six the reading above writes, declared once so the three
+//   answers that carry them (the switches themselves, and the cells either side of a dock close) can not drift apart.
+const std::vector<operators::DataField> &the_panel_cell_declaration() {
+    static const std::vector<operators::DataField> cells{
+        {"viewport", DataType::Boolean}, {"timeline", DataType::Boolean}, {"structure", DataType::Boolean},
+        {"properties", DataType::Boolean}, {"console", DataType::Boolean}, {"help", DataType::Boolean}};
+    return cells;
 }
 
 std::string the_widget_roster(MainWindow &window) {
@@ -243,9 +254,14 @@ void register_the_window_calls() {
     //   The three readings this layer answered before the window existed: the display switches, the panel switches and
     //   the play switch. They read the view's own cells, so they are still three readings and not a second copy of it,
     //   and each switch is its own true-or-false cell of the answer, so a script parses them instead of reading prose.
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "display_switches",
         "the display switches this viewport is drawn with: the handles, the grid, the axes and the bone overlay", {},
+        AnswerData{"the four switches the picture this viewport draws is made of",
+                   {{"gizmo", DataType::Boolean},
+                    {"grid", DataType::Boolean},
+                    {"axes", DataType::Boolean},
+                    {"overlay", DataType::Boolean}}},
         [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
             const cpu_render::DisplayOptions &display = view.display();
             Answer answer;
@@ -257,33 +273,59 @@ void register_the_window_calls() {
             return answer;
         }));
 
-    add_operator(a_call("panel_switches", "which of the panels this window shows", {},
-                        [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
-                            Answer answer;
-                            answer.reading.shape = operators::AnswerShape::Switches;
-                            answer.reading.text = the_panel_switches_text(view.panels());
-                            return answer;
-                        }));
+    add_operator(a_call_with_data(
+        "panel_switches", "which of the panels this window shows", {},
+        AnswerData{"one true-or-false cell per panel this window can show", the_panel_cell_declaration()},
+        [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
+            Answer answer;
+            answer.reading.shape = operators::AnswerShape::Switches;
+            answer.reading.text = the_panel_switches_text(view.panels());
+            return answer;
+        }));
 
-    add_operator(
-        a_call("playback", "how the playback stands: whether it runs, the frame it stands on and the speed it runs at",
-               {}, [](const Params &, const EditData &edit, const session::View &view, const session::EditStack &) {
-                   Answer answer;
-                   answer.reading.shape = operators::AnswerShape::Switches;
-                   answer.reading.text = std::string("{") + json::quote("playing") + ":" +
-                                         (view.playing() ? "true" : "false") + "," + json::quote("frame") + ":" +
-                                         an_integer(operators::the_display_frame(edit, view)) + "}";
-                   return answer;
-               }));
+    add_operator(a_call_with_data(
+        "playback", "how the playback stands: whether it runs, the frame it stands on and the speed it runs at", {},
+        AnswerData{"whether the playback runs and which frame it stands on",
+                   {{"playing", DataType::Boolean}, {"frame", DataType::Integer}}},
+        [](const Params &, const EditData &edit, const session::View &view, const session::EditStack &) {
+            Answer answer;
+            answer.reading.shape = operators::AnswerShape::Switches;
+            answer.reading.text = std::string("{") + json::quote("playing") + ":" +
+                                  (view.playing() ? "true" : "false") + "," + json::quote("frame") + ":" +
+                                  an_integer(operators::the_display_frame(edit, view)) + "}";
+            return answer;
+        }));
 
     const char *const kNoDialog =
         "this run has no display to put a dialog on (the platform is offscreen), so there is nobody to ask; nothing was"
         " done";
 
-    add_operator(a_visible_call(
+    add_operator(a_visible_call_with_data(
         "window", {},
         "this window: its title, whether it is shown, its size, what holds the focus, the menu it carries and how"
         " many rows the session stands on",
+        AnswerData{
+            "this window's own cells: what it is called, whether it is shown, how big it is, what holds the focus,"
+            " the menu it carries and how many rows the session stands on",
+            {{"name", DataType::Text},
+             {"title", DataType::Text},
+             {"visible", DataType::Boolean},
+             {"width", DataType::Integer},
+             {"height", DataType::Integer},
+             {"focus", DataType::Text},
+             {"has_window", DataType::Boolean},
+             {"platform", DataType::Text},
+             {"viewport_width", DataType::Integer},
+             {"viewport_height", DataType::Integer},
+             {"time_view_height", DataType::Integer},
+             {"menus",
+              DataType::Object,
+              false,
+              {{"mmdm_menu_file", DataType::Integer},
+               {"mmdm_menu_edit", DataType::Integer},
+               {"mmdm_menu_view", DataType::Integer},
+               {"mmdm_menu_help", DataType::Integer}}},
+             {"rows", DataType::Integer}}},
         [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("window", answer);
@@ -306,12 +348,62 @@ void register_the_window_calls() {
             return answer;
         }));
 
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "widgets",
         "what the widgets of this window hold right now: the properties panel's four pages and every row with whether"
         " it can be typed into, the two lines it prints, its camera's numbers, the time view's frame, zoom, scroll and"
         " row filter, and the roster of the key widgets the window carries. It reads no picture and walks no beat",
-        {}, [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
+        {},
+        AnswerData{
+            "what each widget of this window holds right now, read off those widgets",
+            {{"refreshes", DataType::Integer},
+             {"properties",
+              DataType::Object,
+              false,
+              {{"visible",
+                DataType::Object,
+                false,
+                {{"bone", DataType::Boolean},
+                 {"transform", DataType::Boolean},
+                 {"morph", DataType::Boolean},
+                 {"camera", DataType::Boolean}}},
+               {"rows", DataType::Integer},
+               {"values",
+                DataType::List,
+                false,
+                {{"component", DataType::Text}, {"value", DataType::Number}, {"enabled", DataType::Boolean}}},
+               {"pose_line", DataType::Text},
+               {"morph",
+                DataType::Object,
+                false,
+                {{"name", DataType::Text}, {"weight", DataType::Number}, {"enabled", DataType::Boolean}}},
+               {"camera",
+                DataType::Object,
+                false,
+                {{"line", DataType::Text},
+                 {"perspective", DataType::Boolean},
+                 {"values", DataType::List, false, {{"component", DataType::Text}, {"value", DataType::Number}}}}}}},
+             {"time_view",
+              DataType::Object,
+              false,
+              {{"frame", DataType::Integer},
+               {"start_frame", DataType::Integer},
+               {"end_frame", DataType::Integer},
+               {"rows", DataType::Integer},
+               {"filter", DataType::Text},
+               {"zoom", DataType::Integer},
+               {"scroll_frame", DataType::Integer},
+               {"scroll_row", DataType::Integer},
+               {"line_x", DataType::Integer}}},
+             {"roster",
+              DataType::List,
+              false,
+              {{"name", DataType::Text},
+               {"class", DataType::Text},
+               {"visible", DataType::Boolean},
+               {"width", DataType::Integer},
+               {"height", DataType::Integer}}}}},
+        [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("widgets", answer);
             if (window == nullptr)
@@ -332,31 +424,33 @@ void register_the_window_calls() {
             return answer;
         }));
 
-    add_operator(a_call("window_focus", "put the keyboard into one widget of this window",
-                        {
-                            {"widget", true,
-                             "the name of the widget the keyboard goes to (the refusal of an unknown name lists the"
-                             " names this window can hand it to right now)",
-                             "", operators::ParamType::Text},
-                        },
-                        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
-                            Answer answer;
-                            MainWindow *window = the_window_or_nothing("window_focus", answer);
-                            if (window == nullptr)
-                                return answer;
-                            answer.reading.shape = operators::AnswerShape::Text;
-                            const std::string name = operators::param_text(params, "widget");
-                            std::string problem;
-                            if (!window->set_the_focus_to(name, &problem)) {
-                                answer.refuse("window_focus: refusing: " + problem + "; nothing was done");
-                                answer.reading.text = answer.refusal;
-                                return answer;
-                            }
-                            answer.reading.text = std::string("{\"focus\":") + a_quoted(window->the_focus_name()) + "}";
-                            return answer;
-                        }));
+    add_operator(a_call_with_data(
+        "window_focus", "put the keyboard into one widget of this window",
+        {
+            {"widget", true,
+             "the name of the widget the keyboard goes to (the refusal of an unknown name lists the"
+             " names this window can hand it to right now)",
+             "", operators::ParamType::Text},
+        },
+        AnswerData{"the widget the keyboard went into", {{"focus", DataType::Text}}},
+        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            MainWindow *window = the_window_or_nothing("window_focus", answer);
+            if (window == nullptr)
+                return answer;
+            answer.reading.shape = operators::AnswerShape::Text;
+            const std::string name = operators::param_text(params, "widget");
+            std::string problem;
+            if (!window->set_the_focus_to(name, &problem)) {
+                answer.refuse("window_focus: refusing: " + problem + "; nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            answer.reading.text = std::string("{\"focus\":") + a_quoted(window->the_focus_name()) + "}";
+            return answer;
+        }));
 
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "window_key", "press one key with the modifiers held and answer the widget it landed on",
         {
             {"key", true,
@@ -367,6 +461,14 @@ void register_the_window_calls() {
             {"shift", false, "on = the shift key is held down with this press", "", operators::ParamType::Switch},
             {"alt", false, "on = the alt key is held down with this press", "", operators::ParamType::Switch},
         },
+        AnswerData{"the key this call pressed, the focus it found and left, and what the press landed on",
+                   {{"key", DataType::Text},
+                    {"focus_before", DataType::Text},
+                    {"focus_after", DataType::Text},
+                    {"bound", DataType::Boolean, false, {}, "whether the shortcut table binds this key at all"},
+                    {"lands_on", DataType::Text},
+                    {"landed", DataType::Text, false, {}, "the call the press ran, empty when it ran none"},
+                    {"accepted", DataType::Boolean}}},
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("window_key", answer);
@@ -412,64 +514,73 @@ void register_the_window_calls() {
             return answer;
         }));
 
-    add_operator(a_call("trigger_action",
-                        "trigger one row of this window's menu by its stable name, the way a click does",
-                        {
-                            {"action", true,
-                             "the stable name of the action to trigger (or of a panel switch); the refusal of an"
-                             " unknown name lists every name this window knows",
-                             "", operators::ParamType::Text},
-                        },
-                        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
-                            Answer answer;
-                            MainWindow *window = the_window_or_nothing("trigger_action", answer);
-                            if (window == nullptr)
-                                return answer;
-                            answer.reading.shape = operators::AnswerShape::Text;
-                            const std::string name = operators::param_text(params, "action");
-                            if (find_a_menu_action(name) == nullptr) {
-                                std::string known;
-                                for (const MenuAction &row : the_menu_actions())
-                                    known += (known.empty() ? "" : ", ") + row.name;
-                                answer.refuse("trigger_action: refusing: '" + name +
-                                              "' is not a name this window knows (" + known + "); nothing was done");
-                                answer.reading.text = answer.refusal;
-                                return answer;
-                            }
-                            std::string problem;
-                            const std::string landed = window->trigger(name, &problem);
-                            if (!problem.empty()) {
-                                answer.refuse(problem);
-                                answer.reading.text = answer.refusal;
-                                return answer;
-                            }
-                            answer.reading.text = std::string("{\"action\":") + a_quoted(name) +
-                                                  ",\"command\":" + a_quoted(window->the_last_answer_command()) +
-                                                  ",\"landed\":" + a_quoted(landed) + "}";
-                            return answer;
-                        }));
+    add_operator(a_call_with_data(
+        "trigger_action", "trigger one row of this window's menu by its stable name, the way a click does",
+        {
+            {"action", true,
+             "the stable name of the action to trigger (or of a panel switch); the refusal of an"
+             " unknown name lists every name this window knows",
+             "", operators::ParamType::Text},
+        },
+        AnswerData{"the menu row this call triggered, the call it ran and what that call answered",
+                   {{"action", DataType::Text}, {"command", DataType::Text}, {"landed", DataType::Text}}},
+        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            MainWindow *window = the_window_or_nothing("trigger_action", answer);
+            if (window == nullptr)
+                return answer;
+            answer.reading.shape = operators::AnswerShape::Text;
+            const std::string name = operators::param_text(params, "action");
+            if (find_a_menu_action(name) == nullptr) {
+                std::string known;
+                for (const MenuAction &row : the_menu_actions())
+                    known += (known.empty() ? "" : ", ") + row.name;
+                answer.refuse("trigger_action: refusing: '" + name + "' is not a name this window knows (" + known +
+                              "); nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            std::string problem;
+            const std::string landed = window->trigger(name, &problem);
+            if (!problem.empty()) {
+                answer.refuse(problem);
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            answer.reading.text = std::string("{\"action\":") + a_quoted(name) +
+                                  ",\"command\":" + a_quoted(window->the_last_answer_command()) +
+                                  ",\"landed\":" + a_quoted(landed) + "}";
+            return answer;
+        }));
 
-    add_operator(a_call("refresh_widgets",
-                        "re-read every widget of this window from the session and answer how many it refreshed", {},
-                        [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
-                            Answer answer;
-                            MainWindow *window = the_window_or_nothing("refresh_widgets", answer);
-                            if (window == nullptr)
-                                return answer;
-                            window->catch_up();
-                            answer.reading.shape = operators::AnswerShape::Text;
-                            answer.reading.text = std::string("{\"refreshes\":") + an_integer(window->refreshes()) +
-                                                  ",\"status\":" + a_quoted(window->the_status_text()) + "}";
-                            return answer;
-                        }));
+    add_operator(a_call_with_data(
+        "refresh_widgets", "re-read every widget of this window from the session and answer how many it refreshed", {},
+        AnswerData{"how many times this window has caught up with the session, and its status line",
+                   {{"refreshes", DataType::Integer}, {"status", DataType::Text}}},
+        [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            MainWindow *window = the_window_or_nothing("refresh_widgets", answer);
+            if (window == nullptr)
+                return answer;
+            window->catch_up();
+            answer.reading.shape = operators::AnswerShape::Text;
+            answer.reading.text = std::string("{\"refreshes\":") + an_integer(window->refreshes()) +
+                                  ",\"status\":" + a_quoted(window->the_status_text()) + "}";
+            return answer;
+        }));
 
-    add_operator(a_visible_call(
+    add_operator(a_visible_call_with_data(
         "screenshot",
         {
             {"path", true, "where to write the PNG of the whole window", "", operators::ParamType::Text},
         },
         "grab the whole window and write it as a PNG, then answer the size, the colours and the byte count of what"
         " it wrote",
+        AnswerData{"the PNG this call wrote and how big it is",
+                   {{"path", DataType::Text},
+                    {"width", DataType::Integer},
+                    {"height", DataType::Integer},
+                    {"bytes", DataType::Integer}}},
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("screenshot", answer);
@@ -495,7 +606,7 @@ void register_the_window_calls() {
             return answer;
         }));
 
-    add_operator(a_visible_call(
+    add_operator(a_visible_call_with_data(
         "set_language",
         {
             {"language", true, "which language to put this window into (the values cell lists the ones this build has)",
@@ -503,6 +614,8 @@ void register_the_window_calls() {
         },
         "put this window into one language and answer the one it speaks now: every menu row, panel title and status"
         " line is re-read from the catalog in it",
+        AnswerData{"the language this window speaks now and the menu titles it carries",
+                   {{"language", DataType::Text}, {"menus", DataType::Text}}},
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("set_language", answer);
@@ -527,40 +640,45 @@ void register_the_window_calls() {
             return answer;
         }));
 
-    add_operator(a_call("help_about",
-                        "what this build is: the versions it was built with and the front end this window is", {},
-                        [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
-                            AnswerWith<session::View> answer = a_view_write(view, std::string());
-                            MainWindow *window = the_window_or_nothing("help_about", answer);
-                            if (window == nullptr)
-                                return answer;
-                            const std::string text = the_help_about_text();
-                            answer.view() = window->show_the_help(text);
-                            answer.reading.text = std::string("{\"help\":\"about\",\"bytes\":") +
-                                                  an_integer(static_cast<long long>(text.size())) +
-                                                  ",\"payload\":" + a_quoted(text) + "}";
-                            return answer;
-                        }));
+    add_operator(a_call_with_data(
+        "help_about", "what this build is: the versions it was built with and the front end this window is", {},
+        AnswerData{"what this build is, as the text this window showed",
+                   {{"help", DataType::Text}, {"bytes", DataType::Integer}, {"payload", DataType::Text}}},
+        [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
+            AnswerWith<session::View> answer = a_view_write(view, std::string());
+            MainWindow *window = the_window_or_nothing("help_about", answer);
+            if (window == nullptr)
+                return answer;
+            const std::string text = the_help_about_text();
+            answer.view() = window->show_the_help(text);
+            answer.reading.text = std::string("{\"help\":\"about\",\"bytes\":") +
+                                  an_integer(static_cast<long long>(text.size())) +
+                                  ",\"payload\":" + a_quoted(text) + "}";
+            return answer;
+        }));
 
-    add_operator(a_call("help_usage", "the lines this front end takes on the command line", {},
-                        [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
-                            AnswerWith<session::View> answer = a_view_write(view, std::string());
-                            MainWindow *window = the_window_or_nothing("help_usage", answer);
-                            if (window == nullptr)
-                                return answer;
-                            const std::string text = the_help_usage_text();
-                            answer.view() = window->show_the_help(text);
-                            answer.reading.text = std::string("{\"help\":\"usage\",\"bytes\":") +
-                                                  an_integer(static_cast<long long>(text.size())) +
-                                                  ",\"payload\":" + a_quoted(text) + "}";
-                            return answer;
-                        }));
+    add_operator(a_call_with_data(
+        "help_usage", "the lines this front end takes on the command line", {},
+        AnswerData{"the command line this front end takes, as the text this window showed",
+                   {{"help", DataType::Text}, {"bytes", DataType::Integer}, {"payload", DataType::Text}}},
+        [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
+            AnswerWith<session::View> answer = a_view_write(view, std::string());
+            MainWindow *window = the_window_or_nothing("help_usage", answer);
+            if (window == nullptr)
+                return answer;
+            const std::string text = the_help_usage_text();
+            answer.view() = window->show_the_help(text);
+            answer.reading.text = std::string("{\"help\":\"usage\",\"bytes\":") +
+                                  an_integer(static_cast<long long>(text.size())) +
+                                  ",\"payload\":" + a_quoted(text) + "}";
+            return answer;
+        }));
 
     //   The title bar's close button, pressed by a script: the click sends the close event a hand's click sends, so the
     //   dock's own close path runs. That path cannot write the View here: a call that is running lands the view it hands
     //   back when it returns and would replace a write made inside it, so this call writes the cell the dock stands for
     //   itself, through the same cell door the View menu row's switch_panel call writes.
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "dock_close",
         "close one dock the way its title bar's close button does, and answer the panel cells before and after it",
         {
@@ -569,6 +687,16 @@ void register_the_window_calls() {
              " text and the console)",
              MainWindow::the_dock_names_text(","), operators::ParamType::Text},
         },
+        AnswerData{"which dock was closed, how it was closed and the panel cells on both sides of it",
+                   {{"dock", DataType::Text},
+                    {"panel", DataType::Text},
+                    {"how", DataType::Text},
+                    {"was_visible", DataType::Boolean},
+                    {"closes_before", DataType::Integer},
+                    {"closes_after", DataType::Integer},
+                    {"visible", DataType::Boolean},
+                    {"before", DataType::Object, false, the_panel_cell_declaration()},
+                    {"after", DataType::Object, false, the_panel_cell_declaration()}}},
         [](const Params &params, const EditData &, const session::View &view, const session::EditStack &) {
             AnswerWith<session::View> answer = a_view_write(view, std::string());
             MainWindow *window = the_window_or_nothing("dock_close", answer);
@@ -608,10 +736,29 @@ void register_the_window_calls() {
             return answer;
         }));
 
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "capability_table",
         "what this window can do: the widgets it carries, the languages it speaks, the operators it registers and the menu it builds",
-        {}, [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
+        {},
+        AnswerData{"what this window can do: its widgets, its languages, the operator names it registers and the menu"
+                   " it builds",
+                   {{"widgets",
+                     DataType::List,
+                     false,
+                     {{"name", DataType::Text}, {"what", DataType::Text}, {"present", DataType::Boolean}}},
+                    {"languages", DataType::List, false, {}, "the language code of each language this build has"},
+                    {"operators", DataType::Integer},
+                    {"calls", DataType::List, false, {}, "the name of every operator this build registers"},
+                    {"menu",
+                     DataType::List,
+                     false,
+                     {{"name", DataType::Text},
+                      {"menu", DataType::Text},
+                      {"landing", DataType::Text},
+                      {"command", DataType::Text},
+                      {"label", DataType::Text},
+                      {"shortcut", DataType::Text}}}}},
+        [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("capability_table", answer);
             if (window == nullptr)
@@ -621,25 +768,30 @@ void register_the_window_calls() {
             return answer;
         }));
 
-    add_operator(a_call("close_window", "ask the person whether to close this window, and close it when they say yes",
-                        {}, [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
-                            Answer answer;
-                            MainWindow *window = the_window_or_nothing("close_window", answer);
-                            if (window == nullptr)
-                                return answer;
-                            answer.reading.shape = operators::AnswerShape::Text;
-                            window->close();
-                            answer.reading.text =
-                                std::string("{\"closed\":") + (window->isVisible() ? "false" : "true") + "}";
-                            return answer;
-                        }));
+    add_operator(a_call_with_data(
+        "close_window", "ask the person whether to close this window, and close it when they say yes", {},
+        AnswerData{"whether this window is closed now", {{"closed", DataType::Boolean}}},
+        [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            MainWindow *window = the_window_or_nothing("close_window", answer);
+            if (window == nullptr)
+                return answer;
+            answer.reading.shape = operators::AnswerShape::Text;
+            window->close();
+            answer.reading.text = std::string("{\"closed\":") + (window->isVisible() ? "false" : "true") + "}";
+            return answer;
+        }));
 
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "console", "run one line of Python in the console panel on this window's session and answer what it printed",
         {
             {"code", true, "the Python to run, unchanged (the console panel keeps the namespace)", "",
              operators::ParamType::Text},
         },
+        AnswerData{"",
+                   {},
+                   "the object the printed line produced: its own text is what this call carries, so no key"
+                   " of it is this layer's to declare"},
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("console", answer);
@@ -661,64 +813,66 @@ void register_the_window_calls() {
                             return answer;
                         }));
 
-    add_operator(
-        a_call("ask_choice", "put a question to the person with the answers it takes and answer the one they chose",
-               {
-                   {"question", true, "the question to put to the person", "", operators::ParamType::Text},
-                   {"options", true,
-                    "the answers this question takes, separated by commas (an empty list names no answer at"
-                    " all, and a question with no answer is refused)",
-                    "", operators::ParamType::Text},
-               },
-               [kNoDialog](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
-                   Answer answer;
-                   MainWindow *window = the_window_or_nothing("ask_choice", answer);
-                   if (window == nullptr)
-                       return answer;
-                   answer.reading.shape = operators::AnswerShape::Text;
-                   const std::string question = operators::param_text(params, "question");
-                   std::vector<std::string> options;
-                   const std::string declared = operators::param_text(params, "options");
-                   std::size_t start = 0;
-                   while (start <= declared.size()) {
-                       const std::size_t comma = declared.find(',', start);
-                       const std::string one =
-                           declared.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
-                       if (!one.empty())
-                           options.push_back(one);
-                       if (comma == std::string::npos)
-                           break;
-                       start = comma + 1;
-                   }
-                   if (question.empty() || options.empty()) {
-                       answer.refuse("ask_choice: refusing: "
-                                     "a question with no answer of its own is refused; nothing was asked");
-                       answer.reading.text = answer.refusal;
-                       return answer;
-                   }
-                   if (QGuiApplication::platformName() == QString::fromUtf8("offscreen")) {
-                       answer.refuse(std::string("ask_choice: refusing: ") + kNoDialog);
-                       answer.reading.text = answer.refusal;
-                       return answer;
-                   }
-                   QStringList labels;
-                   for (const std::string &one : options)
-                       labels << QString::fromStdString(one);
-                   QMessageBox box(window);
-                   box.setWindowTitle(QString::fromStdString(question));
-                   box.setText(QString::fromStdString(question));
-                   for (int index = 0; index < labels.size(); ++index)
-                       box.addButton(labels.at(index), static_cast<QMessageBox::ButtonRole>(index));
-                   window->note_a_dialog_opened(true);
-                   box.exec();
-                   window->note_a_dialog_opened(false);
-                   const QString chosen = box.clickedButton() != nullptr ? box.clickedButton()->text() : QString();
-                   answer.reading.text = std::string("{\"question\":") + a_quoted(question) +
-                                         ",\"answer\":" + a_quoted(chosen.toStdString()) + "}";
-                   return answer;
-               }));
+    add_operator(a_call_with_data(
+        "ask_choice", "put a question to the person with the answers it takes and answer the one they chose",
+        {
+            {"question", true, "the question to put to the person", "", operators::ParamType::Text},
+            {"options", true,
+             "the answers this question takes, separated by commas (an empty list names no answer at"
+             " all, and a question with no answer is refused)",
+             "", operators::ParamType::Text},
+        },
+        AnswerData{"the question this call put and the answer the person chose",
+                   {{"question", DataType::Text}, {"answer", DataType::Text}}},
+        [kNoDialog](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            MainWindow *window = the_window_or_nothing("ask_choice", answer);
+            if (window == nullptr)
+                return answer;
+            answer.reading.shape = operators::AnswerShape::Text;
+            const std::string question = operators::param_text(params, "question");
+            std::vector<std::string> options;
+            const std::string declared = operators::param_text(params, "options");
+            std::size_t start = 0;
+            while (start <= declared.size()) {
+                const std::size_t comma = declared.find(',', start);
+                const std::string one =
+                    declared.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+                if (!one.empty())
+                    options.push_back(one);
+                if (comma == std::string::npos)
+                    break;
+                start = comma + 1;
+            }
+            if (question.empty() || options.empty()) {
+                answer.refuse("ask_choice: refusing: "
+                              "a question with no answer of its own is refused; nothing was asked");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            if (QGuiApplication::platformName() == QString::fromUtf8("offscreen")) {
+                answer.refuse(std::string("ask_choice: refusing: ") + kNoDialog);
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            QStringList labels;
+            for (const std::string &one : options)
+                labels << QString::fromStdString(one);
+            QMessageBox box(window);
+            box.setWindowTitle(QString::fromStdString(question));
+            box.setText(QString::fromStdString(question));
+            for (int index = 0; index < labels.size(); ++index)
+                box.addButton(labels.at(index), static_cast<QMessageBox::ButtonRole>(index));
+            window->note_a_dialog_opened(true);
+            box.exec();
+            window->note_a_dialog_opened(false);
+            const QString chosen = box.clickedButton() != nullptr ? box.clickedButton()->text() : QString();
+            answer.reading.text = std::string("{\"question\":") + a_quoted(question) +
+                                  ",\"answer\":" + a_quoted(chosen.toStdString()) + "}";
+            return answer;
+        }));
 
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "ask_path",
         "ask the person for one path through the file dialog this build puts on the display, and answer the path they"
         " picked",
@@ -728,6 +882,8 @@ void register_the_window_calls() {
              " holds the filter each one starts on)",
              the_file_dialog_names(","), operators::ParamType::Text},
         },
+        AnswerData{"the kind of dialog this call put and the path the person picked",
+                   {{"kind", DataType::Text}, {"path", DataType::Text}}},
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("ask_path", answer);
@@ -752,7 +908,7 @@ void register_the_window_calls() {
             return answer;
         }));
 
-    add_operator(a_call(
+    add_operator(a_call_with_data(
         "divider", "set how many pixels one panel of this window gets",
         {
             {"panel", true, "which panel gets the pixels (the values cell lists the ones a divider divides)",
@@ -762,6 +918,13 @@ void register_the_window_calls() {
              " reports the range it used)",
              "", operators::ParamType::Integer},
         },
+        AnswerData{"which panel this call moved, where it stood, where it stands and the range it can"
+                   " take",
+                   {{"panel", DataType::Text},
+                    {"before", DataType::Integer},
+                    {"after", DataType::Integer},
+                    {"minimum", DataType::Integer},
+                    {"maximum", DataType::Integer}}},
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("divider", answer);

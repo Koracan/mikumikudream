@@ -39,7 +39,7 @@ python -c "import json;d=json.load(open('build/api.json'));print([o for o in d['
 一个 JSON object，键按固定顺序：`schema`、`version`、`exit_codes`、`python_module`、`operators`、`control_port`。
 它是手写 writer 拼出来的，缩进不统一（有的条目整条占一行），所以按 JSON 解析，不要按行切。
 
-- `schema`：形状号 `"mmdm.api/2"`。认它再解析：键名或含义变了，这个数才会变。
+- `schema`：形状号 `"mmdm.api/3"`。认它再解析：键名或含义变了，这个数才会变。
 - `version`：这份构建的版本字符串，与 `--version` 同一个字面量。
 - `exit_codes`：四条 `{name, code, outcomes, meaning}`，跨前端同一张表：`judged_yes` 0、`judged_no` 1、
   `refused` 2、`no_entry` 3。
@@ -51,6 +51,13 @@ python -c "import json;d=json.load(open('build/api.json'));print([o for o in d['
     注册且可调用，包内 `docs/PYTHON-API.md` 不列它（那是 `docs/PYTHON-API-INTERNAL.md` 那一半）。
   - `writes`：`[]` 或 `document` / `view` / `history` 的组合。空数组 = 这次调用哪个值都不写，
     因此不是 undo 的一步、也不落盘。
+  - `data`：这条算子答复里 `data` 那一格的形状，`{purpose, shapeless, one_key_two_kinds, fields[]}`。
+    `fields` 每条 `{name, type, optional, help, fields[]}`，`type` 取 `int` / `number` / `bool` /
+    `string` / `list` / `object`；对象把它的键写在 `fields` 里，列表把每个元素对象的键写在 `fields` 里
+    （元素是普通值时为空）。`optional` 为 true = 这条答复可能不写这个键，缺了不算漂移。
+    `fields` 为空 = 这条答复没有 `data` 那一格。`shapeless` 非空 = 那一格装的是这一跑打印出来的对象，
+    没有可声明的键（只有 `console` 是这样，理由写在那一格）；`one_key_two_kinds` 非空 = 键照旧声明与
+    对账，只不判类型（同名键在这条算子的一种答案里是数、在另一种里是文本）。
   - `params[]`：声明顺序，每条 `{name, required, help, values, type}`。`name` 不带 `--`，Python 侧直接拿它做
     关键字（`output-dir` 这种带横线的走 `**{"output-dir": ...}`）。`type` 取 `text` / `integer` / `number` /
     `switch` / `integers` / `numbers`，就是 Python 侧传值要符合的类型。`values` 是闭集，空数组 = 自由取值，
@@ -60,3 +67,7 @@ python -c "import json;d=json.load(open('build/api.json'));print([o for o in d['
   `response_fields` 每条 `{name, required, meaning}`，`limits` 是三个上限数字（请求字节数、两个超时毫秒）。
 
 `summary` 与 `help` 就是每一条算子的人话说明，包里 `docs/PYTHON-API.md` 的逐条小节与它们逐字相同。
+
+`data` 那一格是**声明**：包的文档里 `writes:` 那行之后那行 `data:` 由它渲染，字段名一个都不手写。自检
+路径上（环境变量 `MMDM_DATA_CHECK`）门口还会把答复真写出来的键路径与它逐层对一遍：多一个没声明的、少一个
+声明过的、或者同名键的取值类型不对，都会以 `data-drift` 点名到算子与那一条路径；正常跑不开那条路。

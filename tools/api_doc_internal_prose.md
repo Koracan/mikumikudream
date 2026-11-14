@@ -24,7 +24,7 @@ see how far a window can be driven without opening the source.
 ## Operators
 
 One section per internal entry, in the order the export reports them: the heading is the
-operator's name, then the sentence it carries, its parameter table and the line that says
-which inputs a call may write.
+operator's name, then the sentence it carries, its parameter table, the line that says
+which inputs a call may write, and the shape of the data its answer carries.
 <!-- values/open: (any value) -->
 {{operators}}

@@ -98,6 +98,11 @@ FIXED_SECTION_SUMMARIES = (
     (api_doc.API_DOC_READING_HEADING,
      "what an ordinary answer carries, which readings a request has to name, and why a cell nobody"
      " named is absent"),
+    (api_doc.API_DOC_ANSWER_HEADING,
+     "the four keys one call hands back, which of them may be missing and what each of them holds"),
+    (api_doc.API_DOC_DATA_HEADING,
+     "how to read the line that spells an operator's data cell: its type names, its optional keys,"
+     " an object, a list and the answer that carries no such cell"),
     (api_doc.API_DOC_PREVIEWS_HEADING,
      "the copy you look at and the copy delivery reads, how the mode is set and what a switch waits for"),
     (api_doc.API_DOC_CODES_HEADING,
