@@ -65,3 +65,4 @@
 - [0061](0061-one-step-is-one-scope.md)：一步就是一层作用域，检查点是撤销史的唯一写者
 - [0062](0062-two-front-ends-one-table-one-grammar.md)：两枚前端一份表、一句语法，只有名字表不同
 - [0063](0063-a-batch-is-named-by-what-it-is.md)：批的名字是这一批自己，不是这台机器交出过多少
+- [0064](0064-the-two-layers-reach-the-window-differently.md)：算子层够不到窗口，界面层够得到
