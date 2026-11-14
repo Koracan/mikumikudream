@@ -173,11 +173,10 @@ void fill_the_camera_gizmo(ViewportScene *scene, const CameraParameters &scene_c
 
 //   骨骼叠加层的事实与它自己那一句读数：两条装配路（文件那一路与会话那一路）都从这一处填，
 //   于是画出来的形状、颜色与"画了几根"永远出自装配的那一份骨架。
-void fill_the_bone_overlay(ViewportScene *scene, std::size_t model_index, const ModelAsset &asset,
-                           const MotionValue &motion, const ModelEvaluation &evaluation, FrameIndex frame,
-                           const GestureOverride &candidate, const std::vector<int> &selected,
-                           const std::string &selected_controller, int main) {
-    scene->bone_overlay = bone_overlay_facts_of(model_index, asset, motion, evaluation, frame, candidate, selected,
+void fill_the_bone_overlay(ViewportScene *scene, int model_identity, const ModelAsset &asset, const MotionValue &motion,
+                           const ModelEvaluation &evaluation, FrameIndex frame, const GestureOverride &candidate,
+                           const std::vector<int> &selected, const std::string &selected_controller, int main) {
+    scene->bone_overlay = bone_overlay_facts_of(model_identity, asset, motion, evaluation, frame, candidate, selected,
                                                 selected_controller, main);
     const values::BoneOverlayFacts &facts = scene->bone_overlay;
     if (!facts.refusal.empty()) {
@@ -195,7 +194,7 @@ void fill_the_bone_overlay(ViewportScene *scene, std::size_t model_index, const 
                          ", diamonds " + std::to_string(facts.diamonds) + ", controller markers " +
                          std::to_string(facts.controllers.size()) + ", selected controller " +
                          (facts.selected_controller.empty() ? std::string("none") : facts.selected_controller) +
-                         ", overlay model " + std::to_string(model_index));
+                         ", overlay model " + std::to_string(model_identity));
 }
 
 ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string &preview,
@@ -679,8 +678,8 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
         }
         const std::size_t model = request.selected_model;
         const MotionValue *motion = edit.motion_of(model);
-        fill_the_bone_overlay(&scene, model, *world[model].asset, *motion, poses[model], frame, view.candidate(),
-                              request.selected_bones, request.selected_controller, request.main_bone);
+        fill_the_bone_overlay(&scene, world[model].model_identity, *world[model].asset, *motion, poses[model], frame,
+                              view.candidate(), request.selected_bones, request.selected_controller, request.main_bone);
     }
     fill_the_camera_gizmo(&scene, operators::the_scene_camera_at(edit, view, frame).camera, request.camera_selected,
                           values::the_camera_gizmo_is_drawn(view.editor_camera(), view.attached(), request.overlay));

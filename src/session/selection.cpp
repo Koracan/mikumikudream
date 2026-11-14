@@ -194,11 +194,10 @@ Vec3 bone_head_of(const ModelEvaluation &evaluation, std::size_t bone) {
 
 } // namespace
 
-values::BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const ModelAsset &asset,
-                                               const MotionValue &motion, const ModelEvaluation &evaluation,
-                                               FrameIndex frame, const GestureOverride &candidate,
-                                               const std::vector<int> &selected, const std::string &selected_controller,
-                                               int main) {
+values::BoneOverlayFacts bone_overlay_facts_of(int model_identity, const ModelAsset &asset, const MotionValue &motion,
+                                               const ModelEvaluation &evaluation, FrameIndex frame,
+                                               const GestureOverride &candidate, const std::vector<int> &selected,
+                                               const std::string &selected_controller, int main) {
     values::BoneOverlayFacts facts;
     const std::vector<Bone> &skeleton = asset.skeleton.bones;
     if (skeleton.empty())
@@ -217,7 +216,8 @@ values::BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const Mo
         if (locate_controller(asset.skeleton, motion, track.name).kind != ControllerKind::Controller)
             return;
         Vec3 position;
-        if (!controller_world_position(model_index, asset, motion, evaluation, frame, candidate, track.name, &position))
+        if (!controller_world_position(model_identity, asset, motion, evaluation, frame, candidate, track.name,
+                                       &position))
             return;
         values::BoneOverlayControllerFacts one;
         one.name = track.name;
@@ -336,7 +336,7 @@ CameraGazePick pick_the_camera_gaze(const CameraParameters &view_camera, const V
     return out;
 }
 
-PickResult pick_bone(std::size_t model_index, const ModelAsset &asset, const MotionValue &motion,
+PickResult pick_bone(int model_identity, const ModelAsset &asset, const MotionValue &motion,
                      const ModelEvaluation &eval, const CameraParameters &camera, int width, int height, float px,
                      float py, FrameIndex frame, const GestureOverride &candidate) {
     PickResult result;
@@ -401,7 +401,7 @@ PickResult pick_bone(std::size_t model_index, const ModelAsset &asset, const Mot
         if (locate_controller(asset.skeleton, motion, track.name).kind != ControllerKind::Controller)
             return;
         Vec3 position;
-        if (!controller_world_position(model_index, asset, motion, eval, frame, candidate, track.name, &position))
+        if (!controller_world_position(model_identity, asset, motion, eval, frame, candidate, track.name, &position))
             return;
         PickCandidate one;
         one.bone = -1;

@@ -144,9 +144,10 @@ bool the_hit_request_of(const EditData &edit, const session::View &view, FrameIn
     request.mode = mode;
     if (!view.selection().controller.empty()) {
         Vec3 pivot;
+        const ModelValue *held = edit.model_at(model);
         const MotionValue *motion = edit.motion_of(model);
-        if (asset == nullptr || motion == nullptr || model >= rows.size() ||
-            !controller_world_position(model, *asset, *motion, rows[model], frame, view.candidate(),
+        if (asset == nullptr || held == nullptr || motion == nullptr || model >= rows.size() ||
+            !controller_world_position(held->model_identity(), *asset, *motion, rows[model], frame, view.candidate(),
                                        view.selection().controller, &pivot)) {
             if (error != nullptr)
                 *error = "[FAIL] gizmo hit: the selected controller '" + view.selection().controller +

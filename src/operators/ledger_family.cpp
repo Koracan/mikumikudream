@@ -1,6 +1,7 @@
 #include "operators/ledger_family.h"
 
 #include "core/log_line.h"
+#include "eval/ik_apply.h"
 #include "io/json_writer.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
@@ -17,7 +18,30 @@ namespace {
 
 //   Which edition of this reading a reader is looking at: the cells it names and what each of them holds. A number that
 //   never moves would leave two runs of the program comparing two different accounts as if they were one.
-constexpr long long kTheLedgerVersion = 8;
+constexpr long long kTheLedgerVersion = 9;
+
+//   The controller half's own account: what the last run of it read on the frame in hand, and how many times this store
+//   has run it. Every count is the half's and not the process's - the constraints, the ones a controller drove, solved,
+//   refused, left without a value, switched off, the worst residual and the constraint it belongs to, and what the half
+//   paid to say anything at all.
+std::string the_ik_half_text(const DerivedStore &store) {
+    const IkApplyReadings &readings = store.the_ik_half();
+    return "{\"ran\":" + std::string(readings.ran ? "true" : "false") +
+           ",\"runs\":" + json::integer(store.the_ik_half_runs()) +
+           ",\"constraints\":" + json::integer(static_cast<long long>(readings.constraints)) +
+           ",\"controller_sourced\":" + json::integer(static_cast<long long>(readings.controller_sourced)) +
+           ",\"solved\":" + json::integer(static_cast<long long>(readings.solved)) +
+           ",\"refused\":" + json::integer(static_cast<long long>(readings.refused)) +
+           ",\"without_a_value\":" + json::integer(static_cast<long long>(readings.without_a_value)) +
+           ",\"switched_off\":" + json::integer(static_cast<long long>(readings.switched_off)) +
+           ",\"max_residual\":" + json::number(readings.max_residual) + ",\"worst\":" + json::quote(readings.worst) +
+           ",\"entries\":" + json::integer(static_cast<long long>(readings.entries.size())) +
+           ",\"pose_copies\":" + json::integer(static_cast<long long>(readings.pose_copies)) +
+           ",\"sampler_builds\":" + json::integer(static_cast<long long>(readings.sampler_builds)) +
+           ",\"controller_samples\":" + json::integer(static_cast<long long>(readings.controller_samples)) +
+           ",\"hierarchy_builds\":" + json::integer(static_cast<long long>(readings.hierarchy_builds)) +
+           ",\"internal_pose_copies\":" + json::integer(static_cast<long long>(readings.internal_pose_copies)) + "}";
+}
 
 //   The account as the text it is answered with: one row per cell, the same rows read twice (what each cell costs now
 //   and what a cap has dropped of it), plus the cap, the total, and the three counts a byte figure cannot say.
@@ -34,7 +58,8 @@ std::string the_ledger_text(const DerivedStore &store) {
            ",\"held_bytes\":" + json::integer(store.held_bytes()) + ",\"held\":{" + held + "},\"dropped\":{" + dropped +
            "},\"frames_held\":" + json::integer(static_cast<long long>(store.frames.size())) +
            ",\"evidence_slots\":" + json::integer(static_cast<long long>(store.product_evidence.size())) +
-           ",\"states_computed\":" + json::integer(store.state.changes) + "}";
+           ",\"states_computed\":" + json::integer(store.state.changes) + ",\"ik_half\":" + the_ik_half_text(store) +
+           "}";
 }
 
 //   The same account in one sentence: what the store holds, what it settles to, and what a cap has cost it so far.
@@ -126,8 +151,11 @@ Answer the_account_of_the_store(const Params &, const EditData &, const session:
     Answer answer;
     answer.reading.shape = AnswerShape::Text;
     answer.reading.text = the_ledger_text(store);
-    answer.log.assign(1, log_line(LogLevel::Ok, "derived_store: " + the_account_line(store) +
-                                                    "; this is a reading: it wrote nothing"));
+    answer.log.assign(1, log_line(LogLevel::Ok, "derived_store: " + the_account_line(store) + "; " +
+                                                    ik_apply_text(store.the_ik_half()) + ", and that half has run " +
+                                                    std::to_string(store.the_ik_half_runs()) +
+                                                    " time(s) in this store's life; this is a reading: it wrote"
+                                                    " nothing"));
     return answer;
 }
 

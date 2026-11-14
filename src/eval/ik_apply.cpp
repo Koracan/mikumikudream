@@ -45,11 +45,11 @@ Mat4 parent_world_of_controller(const ModelAsset &asset, const MotionValue &moti
     return evaluation.bones[static_cast<std::size_t>(parent)].world;
 }
 
-//  手势候选里这个控制器的那一格：只在这一帧真的握着候选值时才算数。
-const GestureOverrideController *held_candidate(const GestureOverride &candidate, std::size_t model_index,
+//  手势候选里这个控制器的那一格：只在这一帧真的握着候选值时才算数。归属按模型在文档里那个号判，不按它占的槽。
+const GestureOverrideController *held_candidate(const GestureOverride &candidate, int model_identity,
                                                 const std::string &name) {
     const GestureOverrideController *entry = candidate.controller_at(name);
-    return (entry != nullptr && entry->holds() && candidate.belongs_to(model_index)) ? entry : nullptr;
+    return (entry != nullptr && entry->holds() && candidate.belongs_to(model_identity)) ? entry : nullptr;
 }
 
 //  这一帧这一份模型读过的控制器值：一个名字只采一次样，写进这一帧的多条约束（目标与极向量）共用那一份。
@@ -85,7 +85,7 @@ class TheFrameControllers {
 
 //  一份已经采到的读数落在世界哪一点：骨型是那根骨的头，非骨控制器按 parent_bone 的空间把值搬过去。
 //  同一次落地也交出它的转：骨型控制器的值是那根骨的键，没有转这一档。
-bool world_position_of_reading(std::size_t model_index, const ModelAsset &asset, const MotionValue &motion,
+bool world_position_of_reading(int model_identity, const ModelAsset &asset, const MotionValue &motion,
                                const ModelEvaluation &evaluation, const ControllerReading &reading,
                                const GestureOverride &candidate, const std::string &name, Vec3 *out, IkTurn *out_turn) {
     if (reading.place.kind == ControllerKind::Missing)
@@ -106,7 +106,7 @@ bool world_position_of_reading(std::size_t model_index, const ModelAsset &asset,
     SampledController value;
     value.offset = reading.value;
     value.rotation = reading.rotation;
-    if (const GestureOverrideController *held = held_candidate(candidate, model_index, name)) {
+    if (const GestureOverrideController *held = held_candidate(candidate, model_identity, name)) {
         if (held->has_position)
             value.offset = held->position;
         if (held->has_rotation)
@@ -150,16 +150,16 @@ std::string ik_apply_text(const IkApplyReadings &readings) {
     return out;
 }
 
-bool controller_world_position(std::size_t model_index, const ModelAsset &asset, const MotionValue &motion,
+bool controller_world_position(int model_identity, const ModelAsset &asset, const MotionValue &motion,
                                const ModelEvaluation &evaluation, FrameIndex frame, const GestureOverride &candidate,
                                const std::string &name, Vec3 *out) {
     if (name.empty())
         return false;
     const ControllerReading reading = read_controller_value(asset, motion, name, frame);
-    return world_position_of_reading(model_index, asset, motion, evaluation, reading, candidate, name, out, nullptr);
+    return world_position_of_reading(model_identity, asset, motion, evaluation, reading, candidate, name, out, nullptr);
 }
 
-IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, std::size_t model_index, const ModelAsset &asset,
+IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, int model_identity, const ModelAsset &asset,
                                     const MotionValue &motion, FrameIndex frame, const GestureOverride &candidate,
                                     ModelEvaluation &evaluation, const MotionSampler *sampler) {
     IkApplyReadings out;
@@ -222,18 +222,19 @@ IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, std::size_t 
         IkPole pole;
         if (base.has_pole()) {
             Vec3 position;
-            if (world_position_of_reading(model_index, asset, motion, evaluation, controllers.of(base.pole_controller),
-                                          candidate, base.pole_controller, &position, nullptr)) {
+            if (world_position_of_reading(model_identity, asset, motion, evaluation,
+                                          controllers.of(base.pole_controller), candidate, base.pole_controller,
+                                          &position, nullptr)) {
                 pole.has = true;
                 pole.position = position;
             }
         }
 
         const ControllerReading goal_reading = controllers.of(base.goal_controller);
-        const bool held = held_candidate(candidate, model_index, base.goal_controller) != nullptr;
+        const bool held = held_candidate(candidate, model_identity, base.goal_controller) != nullptr;
         Vec3 goal;
         IkTurn turn;
-        if (!world_position_of_reading(model_index, asset, motion, evaluation, goal_reading, candidate,
+        if (!world_position_of_reading(model_identity, asset, motion, evaluation, goal_reading, candidate,
                                        base.goal_controller, &goal, &turn) ||
             (!goal_reading.has_key && !held)) {
             entry.has_value = false;

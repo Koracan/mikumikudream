@@ -863,6 +863,15 @@ long long SkeletonEvaluator::sampler_builds() const {
     return total;
 }
 
+void SkeletonEvaluator::note_the_pose_the_half_wrote(std::size_t model_index) {
+    if (model_index >= results_.size())
+        return;
+    ModelEvaluation &row = results_[model_index];
+    row.skinned_positions.clear();
+    row.skinned_normals.clear();
+    row.pose_serial += 1;
+}
+
 long long SkeletonEvaluator::pose_serial() const {
     long long total = 0;
     for (const ModelEvaluation &result : results_)

@@ -4,6 +4,7 @@
 #include "core/physics_profile.h"
 #include "core/physics_stepper.h"
 #include "core/pose_set.h"
+#include "eval/ik_apply.h"
 #include "eval/ik_constraint_graph.h"
 #include "eval/skeleton_evaluator.h"
 #include "session/app_state.h"
@@ -145,6 +146,10 @@ struct DerivedStore {
         int substeps = 1;
         std::unique_ptr<SkeletonEvaluator> machine;
         PoseSet poses;
+        //   Whether the pose in hand is the one the controller half wrote. The half runs on the pose this key named, so a
+        //   trip that derives that pose again (the physics write-back) clears this bit and the next read runs the half.
+        bool solved = false;
+        IkApplyReadings ik;
 
         long long bytes() const;
         //   Letting this answer go is not letting the machine go: the machine is the bones' own, and the next read hands
@@ -280,6 +285,9 @@ struct DerivedStore {
 
     StateSnapshot state;
     RigSlot rig;
+    //   How many times the controller half has run in this store's life: the count a reading of it can put beside the
+    //   counts of one run.
+    long long ik_half_runs = 0;
     WorldSlot world;
     //   The viewport assembly: the batch this value at this view last assembled, resident - the vertex streams the
     //   widget may be holding, the asset geometry the batch points at, and the record of which instances the last beat
@@ -318,8 +326,19 @@ struct DerivedStore {
 
     //   Whether the resident pose answers this value at this frame: the three cells that decide it, and nothing else.
     bool the_pose_stands_at(const Identity &edit_version, const Identity &frame_key, FrameIndex frame) const;
-    //   The pose of one frame, one row per model: computed when the key moved, handed back otherwise.
+    //   The pose of one frame, one row per model: computed when the key moved, handed back otherwise. The controller
+    //   half runs on that pose before it is handed back, so what a reader takes is the solved one.
     const std::vector<ModelEvaluation> &the_pose_at(const EditData &edit, const session::View &view, FrameIndex frame);
+    //   The trip after a physics write-back derives the pose of the frame again from the motion it sampled: what the
+    //   controller half wrote is not in that pose, so the next read has to run the half again.
+    void the_pose_was_derived_again() { rig.solved = false; }
+    //   What the controller half read the last time it ran on the resident pose: its own account, and how many times it
+    //   has run in this store's life.
+    const IkApplyReadings &the_ik_half() const { return rig.ik; }
+    long long the_ik_half_runs() const { return ik_half_runs; }
+    //   Where the half runs: on the pose this call just computed, with each model's own document graph and its value on
+    //   that frame, and the solved rows are published to the channel the world reads before this returns.
+    void solve_the_controller_half(const EditData &edit, const session::View &view, FrameIndex frame);
     //   The machine that computed it: its own account is what the model usage reading answers, and null says no pose
     //   has been asked for yet (there is no account then, and nothing here invents one).
     const SkeletonEvaluator *the_rig_machine() const;
@@ -474,7 +493,13 @@ inline bool DerivedStore::ProfileSlot::let_it_go() {
 }
 
 inline long long DerivedStore::RigSlot::bytes() const {
-    long long bytes = static_cast<long long>(profile.size());
+    long long bytes = static_cast<long long>(profile.size() + sizeof(IkApplyReadings) + ik.worst.size());
+    for (const IkApplyEntry &entry : ik.entries) {
+        bytes += static_cast<long long>(sizeof(entry) + entry.constraint.size() + entry.controller.size() +
+                                        entry.outcome.size() + entry.problem.size());
+        for (const std::string &bone : entry.bones)
+            bytes += static_cast<long long>(bone.size());
+    }
     if (machine != nullptr) {
         for (const ModelEvaluation &row : machine->results())
             bytes += static_cast<long long>(sizeof(row) + row.bones.size() * sizeof(BonePose) +
@@ -492,6 +517,7 @@ inline bool DerivedStore::RigSlot::let_it_go() {
     if (!holds)
         return false;
     holds = false;
+    solved = false;
     return true;
 }
 
