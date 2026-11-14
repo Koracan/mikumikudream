@@ -447,7 +447,7 @@ time_view.play_tooltip	en	Play / Pause
 time_view.play_tooltip	zh	播放 / 暂停
 time_view.range	en	Frame %1 / [%2..%3]
 time_view.range	zh	帧 %1 / [%2..%3]
-time_view.time	en	t = %1 s (%3 fps)
-time_view.time	zh	t = %1 s（%3 fps）
+time_view.time	en	t = %1 s (%2 fps)
+time_view.time	zh	t = %1 s（%2 fps）
 window.title	en	MikuMikuDream
 window.title	zh	MikuMikuDream

@@ -166,6 +166,7 @@ class MainWindow : public QMainWindow, public host::HostView, private operators:
     std::vector<TimelineRow> the_timeline_rows(const values::RowModel &rows) const;
     void refresh_the_properties();
     void refresh_the_menus();
+    void the_title_follows_the_save_point();
     bool the_focus_is_a_text_input() const;
     std::vector<RowMenuItem> the_menu_of_the_row(const std::string &identity) const;
     std::string run_the_row_menu_item(const std::string &name, const std::string &identity);

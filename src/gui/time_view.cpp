@@ -40,6 +40,44 @@ const TheFilterNames kTheFilters[] = {
 
 const std::string kAnEmptyIdentity;
 
+//   The rows the two selection-shaped filters stand on: the marked rows, and, with nothing marked, the one row the main
+//   mark names (the model row of the model the session stands on).
+std::vector<std::string> the_rows_the_selection_stands_on(const std::vector<std::string> &marked,
+                                                          const std::string &the_main) {
+    if (!marked.empty())
+        return marked;
+    std::vector<std::string> out;
+    if (!the_main.empty())
+        out.push_back(the_main);
+    return out;
+}
+
+bool is_among(const std::vector<std::string> &identities, const std::string &identity) {
+    return std::find(identities.begin(), identities.end(), identity) != identities.end();
+}
+
+//   These rows together with the chain that runs from the model row down to them: the chain is read off each row's own
+//   parent cell, so a row the selection names brings what it hangs under and nothing else comes with it.
+std::vector<bool> the_rows_with_their_ancestors(const std::vector<TimelineRow> &rows,
+                                                const std::vector<std::string> &identities) {
+    std::vector<bool> wanted(rows.size(), false);
+    for (const std::string &identity : identities) {
+        std::string cursor = identity;
+        while (!cursor.empty()) {
+            const auto found = std::find_if(rows.begin(), rows.end(),
+                                            [&cursor](const TimelineRow &one) { return one.identity == cursor; });
+            if (found == rows.end())
+                break;
+            const std::size_t at = static_cast<std::size_t>(found - rows.begin());
+            if (wanted[at])
+                break;
+            wanted[at] = true;
+            cursor = found->parent;
+        }
+    }
+    return wanted;
+}
+
 }
 
 const char *row_filter_name(RowFilter filter) {
@@ -432,8 +470,9 @@ void TimeView::retranslate() {
 }
 
 void TimeView::show_rows(const std::vector<TimelineRow> &rows, int start_frame, int end_frame, int cursor_frame,
-                         bool playing) {
+                         bool playing, int fps) {
     playing_ = playing;
+    fps_ = fps;
     all_rows_ = rows;
     start_ = start_frame;
     end_ = std::max(start_frame, end_frame);
@@ -476,16 +515,29 @@ void TimeView::set_marked(const std::vector<std::string> &marked, const std::str
 }
 
 void TimeView::choose_the_rows() {
+    const std::vector<std::string> standing = the_rows_the_selection_stands_on(marked_, the_main_);
+    std::vector<bool> under_the_selection;
+    if (filter_ == RowFilter::Selected)
+        under_the_selection = the_rows_with_their_ancestors(all_rows_, standing);
     drawn_.clear();
-    for (const TimelineRow &one : all_rows_) {
-        bool show = true;
-        if (filter_ == RowFilter::WithKeys)
-            show = !one.keys.empty();
-        else if (filter_ == RowFilter::Selected)
-            show = std::find(marked_.begin(), marked_.end(), one.identity) != marked_.end() || one.keys.empty();
+    for (std::size_t index = 0; index < all_rows_.size(); ++index) {
+        const TimelineRow &one = all_rows_[index];
+        bool show = false;
+        switch (filter_) {
+        case RowFilter::Selected:
+            show = under_the_selection[index];
+            break;
+        case RowFilter::WithKeys:
+            show = !one.keys.empty() || is_among(standing, one.identity);
+            break;
+        case RowFilter::All:
+            show = true;
+            break;
+        }
         if (show)
             drawn_.push_back(one);
     }
+    scroll_row_ = clamp_scroll_row(scroll_row_);
     if (grid_ != nullptr)
         grid_->set_rows(drawn_);
 }
@@ -658,9 +710,8 @@ std::string TimeView::range_text() const {
 }
 
 std::string TimeView::time_text() const {
-    const int fps = 30;
-    const double seconds = static_cast<double>(frame_) / static_cast<double>(fps);
-    return mmdm::gui::tr("time_view.time").arg(seconds, 0, 'f', 2).arg(frame_).arg(fps).toStdString();
+    const double seconds = fps_ > 0 ? static_cast<double>(frame_) / static_cast<double>(fps_) : 0.0;
+    return mmdm::gui::tr("time_view.time").arg(seconds, 0, 'f', 2).arg(fps_).toStdString();
 }
 
 std::string TimeView::data_text() const {

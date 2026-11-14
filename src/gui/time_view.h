@@ -25,11 +25,12 @@ const char *row_filter_name(RowFilter filter);
 bool row_filter_named(const std::string &name, RowFilter *out);
 std::string row_filter_names_text(const std::string &separator);
 
-//   One row the time view draws: which row of the structure view it is, the words beside it, and the frames it holds a
-//   key on. It is read off the row model, which is the one copy of that answer.
+//   One row the time view draws: which row of the structure view it is, the words beside it, the row it hangs under,
+//   and the frames it holds a key on. It is read off the row model, which is the one copy of that answer.
 struct TimelineRow {
     std::string identity;
     std::string name;
+    std::string parent;
     std::vector<FrameIndex> keys;
 };
 
@@ -135,10 +136,10 @@ class TimeView : public QWidget {
     int frame() const { return frame_; }
     bool playing() const { return playing_; }
 
-    //   The rows on show, the frames the time view stands on, and the three cells this window keeps: the caller hands
-    //   all of that in, so the widget asks the session nothing.
-    void show_rows(const std::vector<TimelineRow> &rows, int start_frame, int end_frame, int cursor_frame,
-                   bool playing);
+    //   The rows on show, the frames the time view stands on, how fast the timeline runs, and the three cells this
+    //   window keeps: the caller hands all of that in, so the widget asks the session nothing.
+    void show_rows(const std::vector<TimelineRow> &rows, int start_frame, int end_frame, int cursor_frame, bool playing,
+                   int fps);
     void show_frame(int frame);
     void retranslate();
 
@@ -209,6 +210,7 @@ class TimeView : public QWidget {
     int start_ = 0;
     int end_ = 0;
     int frame_ = 0;
+    int fps_ = 0;
     bool playing_ = false;
     RowFilter filter_ = RowFilter::Selected;
     int px_per_frame_ = kDefaultPxPerFrame;
