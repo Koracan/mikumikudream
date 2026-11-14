@@ -77,7 +77,7 @@ state/timeline/row_model 上的格、以及存盘再打开的身份，就能一�
 | 1 | 逐族表 | 第 1 节，二十族逐族一行 |
 | 2 | 删掉的族 | `tests/probes/` 少 14 份文件（七族的 .h/.cpp）、`tests/the_shadow_tree_runs.cpp` 的探针表 20 → 13、`instrument done steps=342 failures=0`（基线 483） |
 | 3 | 留下的族 | 第 3 节，十条各一句"门为什么够不到"；第 4 节三族写清缺哪条后继 |
-| 4 | 三档 + 包 + 接口面 | fast 139/139、self-test 383/383、full 201/201 绿（新增 test_432 五条用例，故 fast/full 各 +5；self-test 不变）；`mise run pack` 绿（77 entries，29467229 bytes，sha256 `62debfd4…`）；`--api-json` 72 / 111 不变 |
+| 4 | 三档 + 包 + 接口面 | fast 139/139、self-test 383/383、full 201/201 绿（新增 test_432 五条用例，故 fast/full 各 +5；self-test 不变）；`mise run pack` 绿（77 entries，29467228 bytes，sha256 `748223a1…`；同一棵树上跑两次的 zip 字节差一个（包里那份 build-info 每次写自己的时间），判据只要它绿；`--api-json` 72 / 111 不变 |
 | 5 | 同一枚 exe 同输入两次 | `build/shadow_tree_runs.exe` 连跑两次，遮掉产品自己的 `elapsed_ms` 那一格后逐字节相同（945 行） |
 
 `elapsed_ms` 说明：它是 `world_diagnostics` 答案里的计时那一格（产品自报），按测试准则第三节不取钟、不判钟，
