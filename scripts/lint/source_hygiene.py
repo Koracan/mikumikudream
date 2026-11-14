@@ -46,7 +46,7 @@ SPEC_SUFFIXES = (".spec",)
 ALLOWED_FILES = ("src/mmd/names.h",)
 
 #: 冠词只管新层；这三片目录改名时，改的就是这一处。
-NEXT_LAYERS = ("src/session_next/", "src/operators_next/", "src/host_next/")
+NEXT_LAYERS = ("src/session/", "src/operators/", "src/host/")
 
 #: 新层里允许披着冠词的标识符。今天没有一条：留在这里的名字得答"程序里只有那一份"这唯一一个问题。
 ARTICLE_NAMES_FROZEN = ()

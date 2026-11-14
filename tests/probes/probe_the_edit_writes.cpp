@@ -2,11 +2,11 @@
 
 #include "core/edit_data.h"
 #include "core/log_line.h"
-#include "operators_next/answer.h"
-#include "operators_next/operator.h"
-#include "operators_next/registry.h"
-#include "session_next/view.h"
-#include "session_next/view_write.h"
+#include "operators/answer.h"
+#include "operators/operator.h"
+#include "operators/registry.h"
+#include "session/view.h"
+#include "session/view_write.h"
 #include "probe.h"
 
 #include <string>

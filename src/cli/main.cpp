@@ -1,11 +1,11 @@
 #include "cli/script_entry.h"
 #include "cli/session_gesture.h"
 
-#include "host_next/api_document.h"
-#include "host_next/python_script.h"
-#include "operators_next/answer.h"
-#include "operators_next/families.h"
-#include "operators_next/registry.h"
+#include "host/api_document.h"
+#include "host/python_script.h"
+#include "operators/answer.h"
+#include "operators/families.h"
+#include "operators/registry.h"
 #include "runtime/data_dirs.h"
 #include "runtime/version_text.h"
 

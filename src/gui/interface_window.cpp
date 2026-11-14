@@ -9,7 +9,7 @@
 
 #include "core/app_paths.h"
 #include "io/json_writer.h"
-#include "operators_next/registry.h"
+#include "operators/registry.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QFileInfo>

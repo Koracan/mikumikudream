@@ -2,12 +2,12 @@
 
 #include "gui/platform.h"
 #include "gui/window.h"
-#include "host_next/control_port.h"
-#include "host_next/control_port_declaration.h"
-#include "host_next/host_hooks.h"
+#include "host/control_port.h"
+#include "host/control_port_declaration.h"
+#include "host/host_hooks.h"
 #include "io/json_writer.h"
-#include "operators_next/answer.h"
-#include "operators_next/door.h"
+#include "operators/answer.h"
+#include "operators/door.h"
 #include "runtime/data_dirs.h"
 
 #include <QtCore/QCoreApplication>

@@ -4,7 +4,7 @@
 #include "gpu_render/offscreen_session.h"
 #include "gpu_render/render_core.h"
 #include "gpu_render/viewport_rhi.h"
-#include "session_next/bone_overlay.h"
+#include "session/bone_overlay.h"
 
 #include <QtCore/QSize>
 #include <rhi/qrhi.h>

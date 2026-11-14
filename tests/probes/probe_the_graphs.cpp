@@ -1,12 +1,12 @@
 #include "probe_the_graphs.h"
 
 #include "core/model_asset.h"
-#include "operators_next/camera_family.h"
-#include "operators_next/derived_store.h"
-#include "operators_next/graph_family.h"
-#include "operators_next/operator.h"
-#include "operators_next/registry.h"
-#include "operators_next/values.h"
+#include "operators/camera_family.h"
+#include "operators/derived_store.h"
+#include "operators/graph_family.h"
+#include "operators/operator.h"
+#include "operators/registry.h"
+#include "operators/values.h"
 #include "probe.h"
 
 #include <cstddef>

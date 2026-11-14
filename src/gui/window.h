@@ -7,10 +7,10 @@
 #include "gui/time_view.h"
 #include "gui/viewport.h"
 #include "gpu_render/offscreen_frame.h"
-#include "host_next/host_hooks.h"
-#include "host_next/python_script.h"
-#include "host_next/session_host.h"
-#include "operators_next/door.h"
+#include "host/host_hooks.h"
+#include "host/python_script.h"
+#include "host/session_host.h"
+#include "operators/door.h"
 
 #include <QtCore/QString>
 #include <QtWidgets/QMainWindow>

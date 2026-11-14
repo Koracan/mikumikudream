@@ -1,6 +1,6 @@
 #include "gui/interface_support.h"
 
-#include "operators_next/picture.h"
+#include "operators/picture.h"
 
 #include "gui/window.h"
 

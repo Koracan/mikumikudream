@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/math.h"
-#include "session_next/bone_overlay.h"
+#include "session/bone_overlay.h"
 
 #include <QtCore/QSize>
 #include <rhi/qrhi.h>

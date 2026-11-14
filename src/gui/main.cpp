@@ -1,5 +1,5 @@
-#include "host_next/api_document.h"
-#include "operators_next/answer.h"
+#include "host/api_document.h"
+#include "operators/answer.h"
 #include "gui/call_entry.h"
 #include "gui/operator_table.h"
 #include "gui/picture_probe.h"

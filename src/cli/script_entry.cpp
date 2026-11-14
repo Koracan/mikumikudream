@@ -3,13 +3,13 @@
 #include "cli/birth_view.h"
 #include "core/edit_data.h"
 #include "core/log_line.h"
-#include "host_next/python_script.h"
-#include "host_next/session_host.h"
-#include "operators_next/answer.h"
-#include "operators_next/door.h"
-#include "session_next/session.h"
-#include "session_next/undo.h"
-#include "session_next/view.h"
+#include "host/python_script.h"
+#include "host/session_host.h"
+#include "operators/answer.h"
+#include "operators/door.h"
+#include "session/session.h"
+#include "session/undo.h"
+#include "session/view.h"
 
 #include <iostream>
 #include <string>

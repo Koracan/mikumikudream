@@ -30,7 +30,7 @@ RenderCoreFrame the_frame_of(const cpu_render::RenderRequest &request, const mmd
     frame.view = request.view;
     frame.eye = request.eye;
     //   网格与坐标轴：与 cpu 渲染器同一份线段几何、同一份显示选项。手柄不在这里（离屏那一帧没有鼠标）。
-    //   相机图形那只视锥不在这条线上：它随叠加层的事实走（session_next/bone_overlay.h），由那一层过深度画。
+    //   相机图形那只视锥不在这条线上：它随叠加层的事实走（session/bone_overlay.h），由那一层过深度画。
     frame.world_line_identity = cpu_render::world_line_identity_of(request.display);
     for (const cpu_render::LineSegment &segment : cpu_render::overlay_segments(request.display)) {
         RenderCoreWire wire;

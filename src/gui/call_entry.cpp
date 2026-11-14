@@ -4,10 +4,10 @@
 #include "gui/platform.h"
 #include "gui/window.h"
 
-#include "operators_next/answer.h"
-#include "operators_next/door.h"
-#include "operators_next/operator.h"
-#include "operators_next/registry.h"
+#include "operators/answer.h"
+#include "operators/door.h"
+#include "operators/operator.h"
+#include "operators/registry.h"
 
 #include <QtWidgets/QApplication>
 

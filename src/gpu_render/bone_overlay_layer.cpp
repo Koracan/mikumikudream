@@ -656,7 +656,7 @@ void BoneOverlayLayer::build_the_stream(const mmdm::values::BoneOverlayFacts &fa
         }
     }
 
-    //   控制器自成那一档：菱形。形状由 session_next/bone_overlay.h 的 mmdm::values::kControllerMarkerShape 说。
+    //   控制器自成那一档：菱形。形状由 session/bone_overlay.h 的 mmdm::values::kControllerMarkerShape 说。
     for (const mmdm::values::BoneOverlayControllerFacts &controller : facts.controllers) {
         ScreenPoint head;
         if (!project_to_screen(view_projection, pixels, controller.position, &head))

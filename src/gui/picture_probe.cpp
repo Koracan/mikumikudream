@@ -4,8 +4,8 @@
 #include "gui/window.h"
 
 #include "cpu_render/png_writer.h"
-#include "operators_next/answer.h"
-#include "operators_next/operator.h"
+#include "operators/answer.h"
+#include "operators/operator.h"
 #include "report/digest.h"
 #include "report/manifest.h"
 
