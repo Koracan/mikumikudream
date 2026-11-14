@@ -17,9 +17,10 @@ SKILL 自己只有 name / description 头（harness 的目录里显示的
   * 每条指针的区间**首行就是那一节的标题**（标题原文，不是它的转述），而且区间数 == 文档里那几节的
     数量、顺序也是文档里的顺序；
   * 区间末行就是那节真正的最后一行；SKILL 不含表（第二份算子表不许在这里长出来）。
-  * 指针上那一句摘要：**算子**那一族必须与文档自己显示的那一句逐字相同（判据解析渲染出来的那份
-    文档，不从出口另取一份 —— 两份文档互相对账那种东西不做）；**固定那四节**没有可导出的摘要，
-    那一句写在本文件里（那四节在渲染器里也是固定文本，所以这一句同样漂不了）。
+  * 指针上那一句摘要：**算子**那一族是文档自己显示的那一句**截到第一个冒号或句点之前**（那半句说
+    "这个算子是什么"，后面是补充说明，截止符本身不进索引；判据读渲染出来的那份文档、按同一处实现
+    截成同一个样子再逐字比，不从出口另取一份 —— 两份文档互相对账那种东西不做）；**固定那四节**没有
+    可导出的摘要，那一句写在本文件里（那四节在渲染器里也是固定文本，所以这一句同样漂不了）。
     一句摘要取自出口的哪一块**按组分辨**：索引上那一节的身份是（组，标题，区间）—— 同名的标题可以
     有两节，只按标题字符串查表的话两节会读成一节，"这一节取错了"也永远判不出来。
 
@@ -88,6 +89,9 @@ SKILL_DESCRIPTION_KEY = "description:"
 SKILL_POINTER_PREFIX = "- `"
 SKILL_POINTER_MIDDLE = "` -> %s:" % SKILL_REFERENCE
 SKILL_POINTER_SUMMARY_SEP = ", "
+
+#: 索引行上那一句摘要截到哪儿为止（见 short_summary）：第一个冒号或句点。渲染与判据读同一对常量。
+SUMMARY_STOP_MARKS = (":", ".")
 
 #: 固定那几节的一句话摘要：它们在渲染器（api_doc）里是**写死的文本**，出口没有对应的 summary 可给，
 #: 所以这几句也写死在生成器里 —— 写死的那一节与写死的这一句是同一份渲染的两个部分，漂不了。
@@ -206,12 +210,25 @@ def _one_line(text):
             .replace(chr(13), " "))
 
 
+def short_summary(text):
+    """一句话摘要截到第一个截止符之前，那个符号本身不进结果；一个截止符都没有 -> 整句照抄。
+
+    前半句说"这个算子是什么"、后半句是补充说明，所以索引上只留前半句（截断的规矩就是 SUMMARY_STOP_MARKS
+    那一个常量）。渲染（section_summary）与判据（_pointer_problems）读的是这一个函数：索引上的那一句
+    因此仍然是文档那一句的前半句，"这一句不是文档显示的那一句"照旧判得出来。
+    """
+    one = _one_line(text)
+    stops = [one.find(mark) for mark in SUMMARY_STOP_MARKS if mark in one]
+    return one[:min(stops)].rstrip() if stops else one
+
+
 def section_summary(payload, heading, group):
     """那一节索引行上的那一句话；heading 在 group 这一组里（group = 它上面最近的那个 `## ` 标题）。
 
-    **按组**取：算子那一节读出口 `operators` 里那一条的 `summary`（不是另写一句：判据拿它与
-    文档里显示的那一句逐字比）。这里必须收组 —— 只按标题查表认不出一节，判据
-    （skill_doc_problems）读的是"文档那一组自己显示的那一句"，取错了立刻红。
+    **按组**取：算子那一节读出口 `operators` 里那一条的 `summary`，截到第一个冒号或句点之前
+    （见 short_summary：不是另写一句，判据拿它与文档里显示的那一句截出来的前半句逐字比）。这里必须
+    收组 —— 只按标题查表认不出一节，判据（skill_doc_problems）读的是"文档那一组自己显示的那一句"，
+    取错了立刻红。
     固定那四节读 FIXED_SECTION_SUMMARIES。两边都不是 ⇒ 抛并点名那个标题与那一组：文档新长出来一节时，
     它必须先在这个生成器里说清自己是什么，不能悄悄少一句话。
     """
@@ -223,7 +240,7 @@ def section_summary(payload, heading, group):
     if name and group == api_doc.API_DOC_OPERATORS_HEADING:
         for entry in api_doc.visible_operators(payload):
             if str(entry.get("name", "")) == name:
-                return _one_line(entry.get("summary", ""))
+                return short_summary(entry.get("summary", ""))
     raise ValueError("the skill has no one-line summary for the section %r under %r: an operator"
                      " section takes it from the machine-readable export and the fixed sections take it"
                      " from this generator; that heading is none of them, so its index line cannot be"
@@ -426,10 +443,11 @@ def _pointer_problems(payload, doc_text, skill_text):
             shown = section["summary"] if section else None
         if shown is None:
             continue
-        if summary != shown:
+        if summary != short_summary(shown):
             problems.append("skill-summary-drift: the skill says the section %r under %r is %r and %s shows"
                              " %r for that section (the sentence has to be the one the document itself"
-                             " renders)" % (heading, group, summary, api_doc.API_DOC_PATH, shown))
+                             " renders, cut at the first colon or period)"
+                             % (heading, group, summary, api_doc.API_DOC_PATH, shown))
     if len(found) != len(sections):
         problems.append("skill-pointer-count: the skill points at %d sections and the document has %d"
                          " (one line per section)" % (len(found), len(sections)))

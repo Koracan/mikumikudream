@@ -310,8 +310,8 @@ void register_the_ledger_family() {
 
     Operator reset_physics = a_ledger_reading("reset_physics", OperatorVisibility::Visible, the_world_thrown_away);
     reset_physics.summary =
-        "discard the world this layer's store holds - every body, every snapshot and the key it was built on - and let"
-        " the next read build one again: the frame number does not move, the motion is untouched, nothing enters the"
+        "discard the world this layer's store holds: every body, every snapshot and the key it was built on go with it,"
+        " the next read builds one again, the frame number does not move, the motion is untouched, nothing enters the"
         " undo stack, and the count of builds carries on because it belongs to the stepper. A store that holds no world"
         " has nothing to reseed and is refused by name";
     add_operator(reset_physics);

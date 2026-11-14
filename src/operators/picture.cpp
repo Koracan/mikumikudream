@@ -532,14 +532,15 @@ void register_the_picture_family() {
 
     Operator frame = a_picture_operator("render_frame", OperatorVisibility::Visible, the_frame_drawn_to_a_file);
     frame.summary =
-        "draw the frame this session stands on into a PNG with the camera this viewport looks through and the display"
-        " switches this view already holds, and move nothing; the answer names the file it wrote and the renderer that"
-        " drew it: render_frame(output, width, height, device). Both renderers draw the batch this session's assembly hands over - one"
-        " geometry, one material section, one overlay fact set - and the cpu raster reads no material field while the"
-        " gpu one draws the whole material and the bone overlay. The picture is drawn at the size of the canvas this"
-        " call stands on, and its bones are the store's own evaluation of that frame at the export rule's world, so the"
-        " same value at the same frame draws the same bytes however the world got there. The picture is a product on"
-        " disk: this call writes no cell of the three values and counts as no step of the undo history";
+        "draw the frame this session stands on into a PNG: the camera is the one this viewport looks through, the"
+        " display switches are the ones this view already holds, nothing moves, and the answer names the file it wrote"
+        " and the renderer that drew it: render_frame(output, width, height, device). Both renderers draw the batch"
+        " this session's assembly hands over - one geometry, one material section, one overlay fact set - and the cpu"
+        " raster reads no material field while the gpu one draws the whole material and the bone overlay. The picture"
+        " is drawn at the size of the canvas this call stands on, and its bones are the store's own evaluation of that"
+        " frame at the export rule's world, so the same value at the same frame draws the same bytes however the world"
+        " got there. The picture is a product on disk: this call writes no cell of the three values and counts as no"
+        " step of the undo history";
     frame.params = {
         OperatorParam{"output", true, "where the PNG is written (an empty path writes nothing)", "", ParamType::Text},
         OperatorParam{"width", false, the_width_parameter_summary(), "", ParamType::Integer, false},

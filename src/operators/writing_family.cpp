@@ -409,10 +409,11 @@ void register_the_writing_family() {
     add_operator(save);
 
     Operator camera = a_writing_operator("export_camera", OperatorVisibility::Visible, export_camera);
-    camera.summary = "export the scene's camera track as a VMD whose keys are camera keys only (0 bone keys, 0 morph"
-                     " keys): a camera track belongs to the SCENE and not to a model, so this names no model and"
-                     " works in a scene that holds none. A model's own product is export_baked_vmd's business:"
-                     " export_camera(path)";
+    camera.summary =
+        "export the scene's camera track as a VMD of camera keys: it names no model, because a camera track"
+        " belongs to the SCENE and not to a model, so it works in a scene that holds none and the product"
+        " carries 0 bone keys and 0 morph keys. A model's own product is export_baked_vmd's business:"
+        " export_camera(path)";
     camera.params = {
         OperatorParam{"path", true, "where to write the scene's camera track as a VMD", "", ParamType::Text, false}};
     add_operator(camera);

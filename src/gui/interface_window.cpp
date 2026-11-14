@@ -302,8 +302,8 @@ void register_the_window_calls() {
 
     add_operator(a_visible_call_with_data(
         "window", {},
-        "this window: its title, whether it is shown, its size, what holds the focus, the menu it carries and how"
-        " many rows the session stands on",
+        "this window, read now: its title, whether it is shown, its size, what holds the focus, the menu it carries"
+        " and how many rows the session stands on",
         AnswerData{
             "this window's own cells: what it is called, whether it is shown, how big it is, what holds the focus,"
             " the menu it carries and how many rows the session stands on",
@@ -574,8 +574,8 @@ void register_the_window_calls() {
         {
             {"path", true, "where to write the PNG of the whole window", "", operators::ParamType::Text},
         },
-        "grab the whole window and write it as a PNG, then answer the size, the colours and the byte count of what"
-        " it wrote",
+        "grab the whole window and write it as a PNG: the answer names the size, the colours and the byte count of"
+        " what it wrote",
         AnswerData{"the PNG this call wrote and how big it is",
                    {{"path", DataType::Text},
                     {"width", DataType::Integer},

@@ -569,7 +569,7 @@ template <class Implementation> Operator a_write(const char *name, Implementatio
 
 void register_the_edit_writes_family() {
     Operator set_key = a_write("motion_set_key", the_bone_key_set);
-    set_key.summary = "insert or replace one bone key at (--bone, --frame), leaving every other key untouched; a"
+    set_key.summary = "insert or replace one bone key at (--bone, --frame), leaving every other key untouched: a"
                       " component the call leaves out keeps the motion's own sampled value, and a key an existing"
                       " frame already carries is replaced whole";
     set_key.params = {
@@ -584,7 +584,7 @@ void register_the_edit_writes_family() {
     add_operator(set_key);
 
     Operator delete_key_row = a_write("motion_delete_key", the_bone_key_deleted);
-    delete_key_row.summary = "delete one bone key at (--bone, --frame), leaving every other key untouched; deleting the"
+    delete_key_row.summary = "delete one bone key at (--bone, --frame), leaving every other key untouched: deleting the"
                              " last key of a track takes the track with it";
     delete_key_row.params = {a_param("bone", true, "the bone name, matched the way MMD matches it", ParamType::Text),
                              a_param("frame", true, "the frame whose key is deleted", ParamType::Integer)};
@@ -603,9 +603,9 @@ void register_the_edit_writes_family() {
     add_operator(pose);
 
     Operator selected = a_write("delete_key", the_selected_key_deleted);
-    selected.summary = "delete the one key this session has selected (a bone key through motion_delete_key, a morph key"
-                       " through motion_restore_morph_record, a camera key of the scene's track through"
-                       " motion_delete_camera_key), and nothing else: delete_key";
+    selected.summary = "delete the one key this session has selected, and nothing else: a bone key goes through"
+                       " motion_delete_key, a morph key through motion_restore_morph_record and a camera key of the"
+                       " scene's track through motion_delete_camera_key: delete_key";
     add_operator(selected);
 
     Operator curve = a_write("set_key_curve", the_key_curve_rewritten);
@@ -624,7 +624,7 @@ void register_the_edit_writes_family() {
     add_operator(curve);
 
     Operator morph = a_write("motion_set_morph_key", the_morph_key_set);
-    morph.summary = "insert or replace one morph key at (--morph, --frame), leaving every other key untouched; a name"
+    morph.summary = "insert or replace one morph key at (--morph, --frame), leaving every other key untouched: a name"
                     " this model does not carry is refused by name, because a write never creates a morph";
     morph.params = {
         a_param("morph", true, "the morph name, matched the way MMD matches it", ParamType::Text),
@@ -649,8 +649,8 @@ void register_the_edit_writes_family() {
     add_operator(recorded);
 
     Operator morph_record = a_write("motion_restore_morph_record", the_morph_record_put_back);
-    morph_record.summary = "put one recorded morph key back exactly as it was recorded (the record the value one step"
-                           " back holds), and remove the key when that value had none";
+    morph_record.summary = "put one recorded morph key back exactly as it was recorded: the record is the one the value"
+                           " one step back holds, and the key is removed when that value had none";
     morph_record.params = {
         a_param("morph", true, "the morph name of the recorded key", ParamType::Text),
         a_param("frame", true, "the frame of the recorded key", ParamType::Integer),
@@ -682,7 +682,7 @@ void register_the_edit_writes_family() {
 
     Operator camera_delete = a_write("motion_delete_camera_key", the_camera_key_deleted);
     camera_delete.summary = "delete one camera key of this scene's track at (--frame), leaving every other camera key"
-                            " untouched; a frame with two records is ambiguous and refused";
+                            " untouched: a frame with two records is ambiguous and refused";
     camera_delete.params = {a_param("frame", true, "the frame whose camera key is deleted", ParamType::Integer)};
     add_operator(camera_delete);
 
@@ -709,9 +709,10 @@ void register_the_edit_writes_family() {
     add_operator(profile);
 
     Operator physics = a_write("switch_physics", the_physics_switched);
-    physics.summary = "put the document's physics cell where --on names it, IN PLACE: on runs the named profile, off"
-                      " runs none. Asking for the state it already has changes nothing and is not an error, and the"
-                      " profile's name is always the real name";
+    physics.summary =
+        "switch the document's physics cell in place: on runs the named profile, off runs none. Asking for"
+        " the state it already has changes nothing and is not an error, and the profile's name is always"
+        " the real name";
     physics.params = {
         a_param("on", true, "on = the named physics profile, off = no physics (pure FK/IK)", ParamType::Switch)};
     add_operator(physics);
