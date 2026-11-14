@@ -429,11 +429,7 @@ bool StructureView::eventFilter(QObject *watched, QEvent *event) {
     if (!cell.isValid() || !cell.contains(mouse->position().toPoint()))
         return QObject::eventFilter(watched, event);
     //   符号那一格只切换展开：这一下不再往下走控件"落当前行 / 改选中"的那条路。
-    ++indicator_presses_;
-    const bool was = tree_->isExpanded(index);
-    tree_->setExpanded(index, !was);
-    if (tree_->isExpanded(index) != was)
-        ++indicator_toggles_;
+    toggle_the_indicator(index);
     return true;
 }
 
@@ -472,6 +468,16 @@ std::vector<std::string> StructureView::folded_rows() const {
     return out;
 }
 
+void StructureView::toggle_the_indicator(const QModelIndex &index) {
+    if (tree_ == nullptr || !index.isValid())
+        return;
+    ++indicator_presses_;
+    const bool was = tree_->isExpanded(index);
+    tree_->setExpanded(index, !was);
+    if (tree_->isExpanded(index) != was)
+        ++indicator_toggles_;
+}
+
 bool StructureView::press_the_indicator(const std::string &identity) {
     QTreeWidgetItem *row = find_the_item(identity);
     if (tree_ == nullptr || row == nullptr || row->childCount() == 0)
@@ -479,11 +485,7 @@ bool StructureView::press_the_indicator(const std::string &identity) {
     const QModelIndex index = tree_->indexFromItem(row);
     if (!the_indicator_cell(*tree_, index).isValid())
         return false;
-    ++indicator_presses_;
-    const bool was = tree_->isExpanded(index);
-    tree_->setExpanded(index, !was);
-    if (tree_->isExpanded(index) != was)
-        ++indicator_toggles_;
+    toggle_the_indicator(index);
     return true;
 }
 

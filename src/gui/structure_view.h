@@ -189,6 +189,8 @@ class StructureView : public QObject {
     std::vector<std::string> the_range_between(const std::string &anchor, const std::string &target) const;
     bool the_row_is_a_group(const std::string &identity) const;
     void notify_the_click(const std::string &identity, ClickGesture gesture);
+    //   按一下某一行的符号：真的按下与"点一下这个组行"那一处都走这里，计数与开合只有一份。
+    void toggle_the_indicator(const QModelIndex &index);
     void build_the_tree(const values::RowModel &rows);
     //   一次刷新里不变的那几格（名字、类型、键数、悬停提示）写回行上：换语言与换帧号都走这一处。
     void write_the_row_texts(const values::RowModel &rows) const;
