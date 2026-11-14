@@ -36,6 +36,7 @@ mise run pack               # 便携构建 + zip 包
 - 架构决策记录的目录 `docs/adr/summary.md`.
 - 如何使用临时文件夹 `.dsh/`：`docs/agents/dsh-layout.md`
 - 无人值守驱动真实 MikuMikuDance 取观测：`docs/agents/mmd-harness.md`
+- 调算子、取某个可执行文件的算子表、`--api-json` 的格式：`docs/agents/operator-usage.md`
 
 ## Agent skills
 
