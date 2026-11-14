@@ -342,14 +342,17 @@ AnswerWith<EditData> the_motion_this_call_names(const Params &params, const Edit
                                  " already had)");
     const session::CurrentModel standing = the_current_model(edit, view);
     if (!standing.present)
-        return keep_the_document(std::move(answer), edit,
-                                 "open_motion: refusing: opening motion " + io::quote(path) +
-                                     ": this scene has no model to hang a motion on (it holds " +
-                                     std::to_string(edit.models()) +
-                                     " model instance(s), so there is no current model either) - a motion belongs to"
-                                     " one model instance, so there is nothing here to install these keys into;"
-                                     " nothing was changed (first import a .pmx or open a project file, then import"
-                                     " the motion onto the model it stands on)");
+        return keep_the_document(
+            std::move(answer), edit,
+            "open_motion: refusing: opening motion " + io::quote(path) + ": " +
+                (edit.models() == 0
+                     ? std::string("this scene holds no model instance at all - what is missing is a model, because a"
+                                   " motion is the key set of one model and there is none here to hold these keys")
+                     : ("this scene holds " + std::to_string(edit.models()) +
+                        " model instance(s) and the selection stands on none of them - what is missing is the current"
+                        " model, the one cell a motion lands on (click the row of the model these keys belong to, or"
+                        " import that .pmx, and the selection stands on it again)")) +
+                "; nothing was changed (not one key was written and the undo stack did not move)");
     const ModelAsset *asset = the_asset_of(edit, standing.index);
     if (asset == nullptr)
         return keep_the_document(std::move(answer), edit,
