@@ -221,7 +221,9 @@ def drive(package, out):
                 height = window.get("viewport_height") or 0
                 pointer = (width / 2.0, height / 2.0, width * 0.12, height * 0.10)
                 facts["pointer"] = pointer
-                facts["viewport"] = __import__("window_facts").parse(answer["uia"]).get("viewport")
+                parsed = __import__("window_facts").parse(answer["uia"])
+                facts["viewport"] = parsed.get("viewport")
+                facts["window_rect"] = parsed.get("window")
             previous = answer
     finally:
         stop(process, package)

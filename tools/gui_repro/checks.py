@@ -131,6 +131,11 @@ def shot(run, name):
     return (step(run, name).get("screenshot") or {}).get("data") or {}
 
 
+def viewport_crop(run, name):
+    return crop(shot(run, name).get("path"), run.get("viewport") or facts(run, "1").get("viewport"),
+                run.get("window_rect") or facts(run, "1").get("window"))
+
+
 def camera(run, name):
     data = reading(run, name, "handles")
     if not all(cell in data for cell in CAMERA_CELLS):
@@ -156,7 +161,7 @@ def _checks(run):
         isinstance(frame, int) and frame >= 0, "frame>=0", "frame=%s" % frame)
     add("1", "handed", "the viewport was handed a picture before anybody plays", handed(run, "1") >= 1, "handed>=1",
         "handed=%s" % handed(run, "1"))
-    opened = crop(shot(run, "1").get("path"), viewport)
+    opened = viewport_crop(run, "1")
     add("1", "picture", "the viewport is not blank",
         opened is not None and opened["drawn_share"] >= MIN_DRAWN_SHARE,
         "at least %.0f%% of the viewport is drawn" % (MIN_DRAWN_SHARE * 100),
@@ -209,7 +214,7 @@ def _checks(run):
     add("3", "time_rows", "the time view shows only the rows the filter asks for",
         shown is not None and shown <= 5 and shown < len(rows), "a handful of rows, not %d" % len(rows),
         "rows=%s" % shown)
-    drawn = crop(shot(run, "3b").get("path"), viewport)
+    drawn = viewport_crop(run, "3b")
     add("3", "viewport", "the viewport draws the model that was just imported",
         handed(run, "3b") >= 1 and drawn is not None and drawn["drawn_share"] >= MIN_DRAWN_SHARE,
         "a batch handed over and a drawn viewport",
@@ -241,7 +246,7 @@ def _checks(run):
     add("6", "drag", "dragging the middle button turns the camera",
         before is not None and turned is not None and turned != pressed,
         "a camera other than %s" % (pressed,), "unreadable" if turned is None else "the camera %s" % (turned,))
-    moved = changed(crop(shot(run, "6b").get("path"), viewport), crop(shot(run, "6c").get("path"), viewport))
+    moved = changed(viewport_crop(run, "6b"), viewport_crop(run, "6c"))
     add("6", "redraw", "the viewport shows what the drag did",
         moved is not None and moved >= MIN_CHANGED_SHARE, "a redrawn picture (>= %.0f%% of the crop)"
         % (MIN_CHANGED_SHARE * 100),
