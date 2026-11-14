@@ -107,6 +107,7 @@ std::string the_live_reading_text(const StructureView::LiveReading &reading, boo
            ",\"indicator_presses\":" + an_integer(reading.indicator_presses) +
            ",\"indicator_toggles\":" + an_integer(reading.indicator_toggles) +
            ",\"delete_keys_ignored\":" + an_integer(reading.delete_keys_ignored) +
+           ",\"rebuilds\":" + an_integer(reading.rebuilds) +
            ",\"columns\":{\"object\":" + an_integer(reading.columns.object) +
            ",\"kind\":" + an_integer(reading.columns.kind) + ",\"keys\":" + an_integer(reading.columns.keys) +
            "},\"columns_total\":" + an_integer(reading.columns_total) +

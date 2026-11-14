@@ -3,6 +3,7 @@
 #include "gui/language.h"
 
 #include <QtCore/QEvent>
+#include <QtCore/QMetaObject>
 #include <QtCore/QModelIndex>
 #include <QtCore/QString>
 #include <QtGui/QKeyEvent>
@@ -12,6 +13,7 @@
 #include <QtGui/QGuiApplication>
 #include <QtGui/QPainter>
 #include <QtGui/QPalette>
+#include <QtWidgets/QHeaderView>
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QScrollBar>
 #include <QtWidgets/QStyledItemDelegate>
@@ -155,6 +157,12 @@ StructureView::StructureView(QTreeWidget *tree) : tree_(tree) {
     //   the style has no second stroke to paint and losing the focus cannot dim a row.
     tree_->setSelectionMode(QAbstractItemView::NoSelection);
     tree_->setIndentation(kIndentation);
+    if (QHeaderView *header = tree_->header()) {
+        //   三栏只由人拖与那条窗口算子改：默认值只有这一份，刷新行模型不重算宽度，末栏也不吃掉剩下的宽度。
+        header->setSectionResizeMode(QHeaderView::Interactive);
+        header->setStretchLastSection(false);
+        header->setMinimumSectionSize(kMinColumnWidth);
+    }
     tree_->setItemDelegate(new RowPaintDelegate(*this, *tree_));
     tree_->viewport()->installEventFilter(this);
     tree_->installEventFilter(this);
@@ -340,16 +348,16 @@ StructureView::LiveReading StructureView::live_reading() const {
             ++out.painted_rows;
             out.painted_identities.push_back(identity);
         }
-        if (bold) {
+        if (bold)
             ++out.main_rows;
-            if (out.main_identity.empty())
-                out.main_identity = identity;
-        }
     }
+    //   会话点名的那一行与真的画上了那一档的行是两件事：什么都没选时点名的是模型行，而它不上那一档。
+    out.main_identity = the_main_;
     out.folded = folded_rows();
     out.indentation = tree_->indentation();
     out.current = the_current_row();
     out.has_current = !out.current.empty();
+    out.rebuilds = rebuilds_;
     out.indicator_presses = indicator_presses_;
     out.indicator_toggles = indicator_toggles_;
     out.delete_keys_ignored = delete_keys_ignored_;
@@ -510,17 +518,36 @@ SelectionPaint StructureView::paint_of(const std::string &identity) const {
     return identity == the_main_ ? SelectionPaint::Main : SelectionPaint::Member;
 }
 
-StructureView::Columns StructureView::columns() const { return columns_; }
+StructureView::Columns StructureView::columns() const {
+    Columns out;
+    if (tree_ == nullptr || tree_->header() == nullptr)
+        return columns_;
+    out.object = tree_->header()->sectionSize(0);
+    out.kind = tree_->header()->sectionSize(1);
+    out.keys = tree_->header()->sectionSize(2);
+    return out;
+}
 
-void StructureView::set_columns(int object, int kind, int keys) {
-    columns_.object = object < 0 ? columns_.object : object;
-    columns_.kind = kind < 0 ? columns_.kind : kind;
-    columns_.keys = keys < 0 ? columns_.keys : keys;
-    if (tree_ == nullptr)
-        return;
-    tree_->setColumnWidth(0, columns_.object);
-    tree_->setColumnWidth(1, columns_.kind);
-    tree_->setColumnWidth(2, columns_.keys);
+int StructureView::set_columns(int object, int kind, int keys) {
+    if (tree_ == nullptr || tree_->header() == nullptr)
+        return 0;
+    const Columns before = columns();
+    const int wanted[3] = {object, kind, keys};
+    for (int column = 0; column < 3; ++column) {
+        if (wanted[column] < 0)
+            continue;
+        tree_->header()->resizeSection(column, std::clamp(wanted[column], kMinColumnWidth, kMaxColumnWidth));
+    }
+    const Columns after = columns();
+    const int changed = (after.object != before.object ? 1 : 0) + (after.kind != before.kind ? 1 : 0) +
+                        (after.keys != before.keys ? 1 : 0);
+    if (changed != 0) {
+        //   三栏的宽是那条横向滚动条的唯一来源。控件把重算那一格只开成一个受保护的槽，这一处按名字叫它一次：
+        //   不叫它，读数与滚条会落后一拍（改完宽度读到的是上一次的上下限）。
+        QMetaObject::invokeMethod(tree_, "updateGeometries");
+    }
+    columns_ = after;
+    return changed;
 }
 
 int StructureView::rows() const { return rows_; }
@@ -539,14 +566,7 @@ std::vector<std::string> StructureView::identities() const {
     return out;
 }
 
-void StructureView::show_rows(const values::RowModel &rows, const std::vector<std::string> &marked,
-                              const std::string &the_main) {
-    if (tree_ == nullptr)
-        return;
-    marked_ = marked;
-    the_main_ = the_main;
-    //   折叠是窗口私有的状态：重建之前记下折起来的那几组，重建之后照身份放回去。
-    const std::vector<std::string> folded = folded_rows();
+void StructureView::build_the_tree(const values::RowModel &rows) {
     tree_->clear();
     rows_ = 0;
     //   The row model is a flat list whose order already puts every row under its parent, so the walk keeps one open
@@ -568,7 +588,41 @@ void StructureView::show_rows(const values::RowModel &rows, const std::vector<st
             stack.push_back(item);
         }
         item->setData(0, Qt::UserRole, identity);
+        item->setToolTip(0, QString::fromStdString(row.name));
         ++rows_;
+    }
+}
+
+void StructureView::write_the_row_texts(const values::RowModel &rows) const {
+    const std::vector<QTreeWidgetItem *> items = all_items();
+    for (std::size_t index = 0; index < items.size() && index < rows.rows.size(); ++index) {
+        const values::Row &row = rows.rows[index];
+        items[index]->setText(0, QString::fromStdString(row.name));
+        items[index]->setToolTip(0, QString::fromStdString(row.name));
+        items[index]->setText(1, a_kind_cell(row));
+        items[index]->setText(2, QString::number(static_cast<qlonglong>(row.key_frames.size())));
+    }
+}
+
+void StructureView::show_rows(const values::RowModel &rows, const std::vector<std::string> &marked,
+                              const std::string &the_main) {
+    if (tree_ == nullptr)
+        return;
+    marked_ = marked;
+    the_main_ = the_main;
+    //   折叠是窗口私有的状态：重建之前记下折起来的那几组，重建之后照身份放回去。
+    const std::vector<std::string> folded = folded_rows();
+    //   身份与次序都没变的那一趟不是一次重建：只把这一份答案的那几个字写回行上（换语言、换帧号都走这里）。
+    const std::vector<QTreeWidgetItem *> items = all_items();
+    bool the_same_rows = items.size() == rows.rows.size();
+    for (std::size_t index = 0; the_same_rows && index < items.size(); ++index)
+        the_same_rows =
+            items[index]->data(0, Qt::UserRole).toString().toStdString() == rows.rows[index].identity.text();
+    if (the_same_rows) {
+        write_the_row_texts(rows);
+    } else {
+        build_the_tree(rows);
+        ++rebuilds_;
     }
     for (QTreeWidgetItem *item : all_items())
         item->setExpanded(true);

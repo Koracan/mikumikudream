@@ -48,7 +48,10 @@ class StructureView : public QObject {
     static constexpr int kIndentation = 6;
     static constexpr int kDefaultObjectWidth = 150;
     static constexpr int kDefaultKindWidth = 100;
-    static constexpr int kDefaultKeysWidth = 120;
+    static constexpr int kDefaultKeysWidth = 60;
+    //   三栏能拖到多窄、多宽：再窄就看不见字，再宽一张屏也放不下。
+    static constexpr int kMinColumnWidth = 24;
+    static constexpr int kMaxColumnWidth = 4000;
 
     struct Columns {
         int object = kDefaultObjectWidth;
@@ -106,6 +109,7 @@ class StructureView : public QObject {
         long long indicator_presses = 0;
         long long indicator_toggles = 0;
         long long delete_keys_ignored = 0;
+        long long rebuilds = 0;
         Columns columns;
         int columns_total = 0;
         int panel_width = 0;
@@ -133,8 +137,12 @@ class StructureView : public QObject {
     //   this one question; a main row that is not also a member stands in none, because the set is what is drawn.
     SelectionPaint paint_of(const std::string &identity) const;
 
+    //   三栏此刻的宽度读的是表头自己的那三格，不另记一份（手拖与算子走的是同一条路）。
     Columns columns() const;
-    void set_columns(int object, int kind, int keys);
+    //   把三栏收进能画出来的范围再交给表头；返回这一次真的变了的格数。
+    int set_columns(int object, int kind, int keys);
+    //   这一棵树从头搭过几次：身份与次序都没变的那一趟只把字写回那几个格子，不重建。
+    long long rebuilds() const { return rebuilds_; }
     int rows() const;
     int top_level_rows() const;
     int visible_rows() const;
@@ -181,6 +189,9 @@ class StructureView : public QObject {
     std::vector<std::string> the_range_between(const std::string &anchor, const std::string &target) const;
     bool the_row_is_a_group(const std::string &identity) const;
     void notify_the_click(const std::string &identity, ClickGesture gesture);
+    void build_the_tree(const values::RowModel &rows);
+    //   一次刷新里不变的那几格（名字、类型、键数、悬停提示）写回行上：换语言与换帧号都走这一处。
+    void write_the_row_texts(const values::RowModel &rows) const;
     void build_the_menu();
     //   The menu's items, put in place and answered back in order: the reading asks what they hold, the right button
     //   connects each one to the row it was opened for.
@@ -198,6 +209,7 @@ class StructureView : public QObject {
     std::vector<std::string> marked_;
     std::string the_main_;
     int rows_ = 0;
+    long long rebuilds_ = 0;
     bool updating_ = false;
     long long indicator_presses_ = 0;
     long long indicator_toggles_ = 0;
