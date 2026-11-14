@@ -631,6 +631,7 @@ std::vector<TimelineRow> MainWindow::the_timeline_rows(const values::RowModel &r
         TimelineRow one;
         one.identity = row.identity.text();
         one.name = row.name;
+        one.parent = row.parent;
         one.keys = row.key_frames;
         out.push_back(std::move(one));
     }

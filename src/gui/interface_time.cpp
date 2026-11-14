@@ -72,9 +72,9 @@ void register_the_time_calls() {
             {"scroll_row", false, "the first row the grid shows, counted in visible rows, zero or more", "",
              operators::ParamType::Integer},
             {"filter", false,
-             "selected = only the rows the structure view has selected, plus their groups and the"
-             " model row (the default), with_keys = the rows that have keys, all = every row of the row"
-             " model",
+             "selected = only the rows the structure view has selected, plus what they hang under and"
+             " the model row (the default), with_keys = the rows that have a key or that the selection"
+             " stands on, all = every row of the row model",
              "selected,with_keys,all", operators::ParamType::Text},
         },
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {

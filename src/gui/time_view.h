@@ -24,11 +24,12 @@ const char *row_filter_name(RowFilter filter);
 bool row_filter_named(const std::string &name, RowFilter *out);
 std::string row_filter_names_text(const std::string &separator);
 
-//   One row the time view draws: which row of the structure view it is, the words beside it, and the frames it holds a
-//   key on. It is read off the row model, which is the one copy of that answer.
+//   One row the time view draws: which row of the structure view it is, the words beside it, the row it hangs under,
+//   and the frames it holds a key on. It is read off the row model, which is the one copy of that answer.
 struct TimelineRow {
     std::string identity;
     std::string name;
+    std::string parent;
     std::vector<FrameIndex> keys;
 };
 
