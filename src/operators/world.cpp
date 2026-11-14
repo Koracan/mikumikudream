@@ -161,6 +161,7 @@ void the_world_steps_one_frame(const EditData &edit, const session::View &view,
     }
     world.stepper->end_frame(models, store.rig.poses, frame);
     world.substeps += substeps;
+    world.moves += substeps;
     if (world.stepper->last_frame_advanced() && world.hold_the_write_back(store.rig.poses, frame))
         the_write_back_folds_into_the_pose(edit, view, frame);
 }
@@ -181,6 +182,8 @@ void the_world_is_built_again(const EditData &edit, const WorldKey &wanted, Fram
     note.wanted_gravity = edit.project().gravity();
     world.stepper->request_rebuild(seed_frame, note);
     world.built_on = wanted;
+    //   A world built again is a new world for a reader of the picture as well, even where the walk lands on the same pose.
+    world.moves += 1;
     //   A world that is built again has settled no frame: the rows the last one wrote belong to a walk that is gone.
     world.let_the_write_back_go();
 }
@@ -302,6 +305,7 @@ WorldBeat the_world_advances_one_beat(const EditData &edit, const session::View 
     world.stepper->place_the_anchors(models, store.rig.poses);
     world.stepper->continue_substeps(models, store.rig.poses, substeps, step_seconds);
     world.substeps += substeps;
+    world.moves += substeps;
     beat.advanced = world.stepper->last_frame_advanced();
     //   A beat is the real-time rule carrying the world on: what the export rule walked from the start frame is gone.
     world.walked_from_the_start_frame = false;
@@ -336,6 +340,7 @@ WorldAccount the_world_account() {
     account.replayed_frames = world.replayed_frames;
     account.hit = world.hit;
     account.substeps = world.substeps;
+    account.moves = world.moves;
     account.elapsed_ms = world.elapsed_ms;
     if (world.stepper != nullptr) {
         const PhysicsWorldReadings readings = world.stepper->readings();

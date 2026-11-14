@@ -19,6 +19,9 @@ struct WorldAccount {
     bool hit = false;
     long long substeps = 0;
     long long steps = 0;
+    //   The substeps the world has taken plus the worlds it has built, over this store's whole life: it never goes back,
+    //   so a reader asking "did the world move" can compare it across a build.
+    long long moves = 0;
     double elapsed_ms = 0.0;
 };
 

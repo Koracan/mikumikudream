@@ -226,6 +226,10 @@ struct DerivedStore {
         //   They go with the world: a world built again or thrown away has settled nothing.
         FrameIndex settled_frame = -1;
         std::vector<WrittenBackBone> written_back;
+        //   How many substeps this store's world has taken over its whole life, plus one per world it built: a number
+        //   that only grows. The stepper's own step count belongs to the world in hand and starts over with a build, so
+        //   it cannot say "the world moved" across one.
+        long long moves = 0;
         //   The account of the world this cell holds: whether the last read was a hit, and what the reads cost.
         bool hit = false;
         long long snapshot_restores = 0;

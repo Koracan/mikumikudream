@@ -196,6 +196,9 @@ void register_the_viewport_calls() {
                                 std::string("{\"handovers\":") + an_integer(viewport->handovers()) +
                                 ",\"pointer_events\":" + an_integer(viewport->pointer_events()) +
                                 ",\"beats\":" + an_integer(window->beats()) +
+                                ",\"beats_due\":" + an_integer(window->beats_due()) +
+                                ",\"beat_lag_ms\":" + an_integer(window->beat_lag_ms()) +
+                                ",\"beats_dropped\":" + an_integer(window->beats_dropped()) +
                                 ",\"picture\":" + a_quoted(viewport->last_picture()) +
                                 ",\"frame\":" + an_integer(viewport->last_frame()) +
                                 ",\"instances\":" + an_integer(viewport->last_instances()) + ",\"picture_pixels\":" +

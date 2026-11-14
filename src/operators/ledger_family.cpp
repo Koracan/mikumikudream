@@ -52,13 +52,14 @@ std::string the_account_line(const DerivedStore &store) {
            " cell(s) so far; the parsed assets are the asset cache's own account and stand outside this one";
 }
 
-//   The world's own account as the text it is answered with: the seven cells of one world, each its own number.
+//   The world's own account as the text it is answered with: the cells of one world, each its own number.
 std::string the_world_text(const WorldAccount &account) {
     return "{\"world_builds\":" + json::integer(account.world_builds) +
            ",\"snapshot_restores\":" + json::integer(account.snapshot_restores) +
            ",\"replayed_frames\":" + json::integer(account.replayed_frames) +
            ",\"hit\":" + (account.hit ? "true" : "false") + ",\"substeps\":" + json::integer(account.substeps) +
-           ",\"steps\":" + json::integer(account.steps) + ",\"elapsed_ms\":" + json::number(account.elapsed_ms) + "}";
+           ",\"steps\":" + json::integer(account.steps) + ",\"moves\":" + json::integer(account.moves) +
+           ",\"elapsed_ms\":" + json::number(account.elapsed_ms) + "}";
 }
 
 //   The same account in one sentence: what the world has paid, and whether the last read moved it at all.
