@@ -282,8 +282,8 @@ void register_the_window_calls() {
 
     add_operator(a_visible_call(
         "window", {},
-        "this window: its title, whether it is shown, its size, what holds the focus, the menu it carries and how"
-        " many rows the session stands on",
+        "this window, read now: its title, whether it is shown, its size, what holds the focus, the menu it carries"
+        " and how many rows the session stands on",
         [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("window", answer);
@@ -468,8 +468,8 @@ void register_the_window_calls() {
         {
             {"path", true, "where to write the PNG of the whole window", "", operators::ParamType::Text},
         },
-        "grab the whole window and write it as a PNG, then answer the size, the colours and the byte count of what"
-        " it wrote",
+        "grab the whole window and write it as a PNG: the answer names the size, the colours and the byte count of"
+        " what it wrote",
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("screenshot", answer);

@@ -133,8 +133,8 @@ template <class Implementation> Operator a_rule_write(const char *name, Implemen
 
 void register_the_takeover_writes() {
     Operator takeover = a_rule_write("ik_takeover", the_frame_taken_over);
-    takeover.summary = "make sure the graph's controllers carry their own key on the frames you name (that key IS 'this"
-                       " frame is IK driven')";
+    takeover.summary = "make sure the graph's controllers carry their own key on the frames you name: that key IS 'this"
+                       " frame is IK driven'";
     takeover.params = {
         OperatorParam{"frame", false, "one frame to key, e.g. 12: a grab is one frame", "", ParamType::Integer, false},
         OperatorParam{"chain", false,

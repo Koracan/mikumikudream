@@ -839,10 +839,10 @@ void register_the_view_writes() {
 
     Operator row = a_view_write("select_row", OperatorVisibility::Visible, the_row_this_call_names);
     row.summary =
-        "select the bone, the morph, the controller, the model or the scene camera one row of the row model stands for:"
-        " select_row(row, mode). The selection is a set of bones in the order they were clicked, and the last one is the"
-        " main selection. It is the view's own (no undo entry, not a byte of a project file); a row that stands for no"
-        " selection - a group row - is refused by name instead of clearing it";
+        "select what one row of the row model stands for: the bone, the morph, the controller, the model or the scene"
+        " camera: select_row(row, mode). The selection is a set of bones in the order they were clicked, and the last"
+        " one is the main selection. It is the view's own (no undo entry, not a byte of a project file); a row that"
+        " stands for no selection - a group row - is refused by name instead of clearing it";
     row.params = {
         OperatorParam{
             "row", true,
@@ -860,10 +860,10 @@ void register_the_view_writes() {
 
     Operator panel = a_view_write("switch_panel", OperatorVisibility::Visible, the_panel_this_call_puts_in_place);
     panel.summary =
-        "put that panel where on names it: switch_panel(panel, on). The target is the target: on shows the panel and"
-        " off hides it, and asking for the state it already has changes nothing and is not an error; a panel name"
-        " outside the closed set is refused by name instead of guessed. It changes a way of looking and not the edit"
-        " data: not one entry of the undo stack, not one byte of a project file";
+        "show or hide one panel by its name: switch_panel(panel, on). The second argument is the state the panel ends"
+        " in and not a change: on shows it, off hides it, and asking for the state it already has changes nothing and"
+        " is not an error; a panel name outside the closed set is refused by name instead of guessed. It changes a way"
+        " of looking and not the edit data: not one entry of the undo stack, not one byte of a project file";
     panel.params = {
         OperatorParam{"panel", true, "which panel this is about (the values cell lists the cells a panel can be)",
                       session::app_panel_names_text(","), ParamType::Text, false},
@@ -875,11 +875,11 @@ void register_the_view_writes() {
 
     Operator display = a_view_write("render_display", OperatorVisibility::Visible, the_display_this_call_shows);
     display.summary =
-        "switch the four display switches - the handles over the selected bone, the world grid, the world axes and the"
-        " overlay layer (the bone markers of the selected model and the scene camera's gizmo; the gpu renderer draws"
-        " that one) - which is what drawing a frame looks like and not what the edit data is:"
-        " render_display(gizmo, grid, axes, overlay), where naming none of them is refused. It changes a way of looking,"
-        " not the edit data: not one entry of the undo stack, not one byte of the project file";
+        "switch the four display switches a drawn frame goes through: the handles over the selected bone, the world"
+        " grid, the world axes and the overlay layer (the bone markers of the selected model and the scene camera's"
+        " gizmo; the gpu renderer draws that one): render_display(gizmo, grid, axes, overlay), where naming none of"
+        " them is refused. It changes a way of looking, not the edit data: not one entry of the undo stack, not one"
+        " byte of the project file";
     display.params = {
         OperatorParam{"gizmo", false,
                       "on = draw the handles over the selected bone, off = leave them out, and not naming it leaves the"

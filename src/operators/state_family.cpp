@@ -325,7 +325,7 @@ Operator a_state_reading(const char *name, OperatorVisibility visibility, Implem
 
 void register_the_state_family() {
     Operator state = a_state_reading("state", OperatorVisibility::Visible, state_of_the_session);
-    state.summary = "the live state of this session, read now (not a cached copy of a previous call)";
+    state.summary = "the live state of this session, read now: not a cached copy of a previous call";
     add_operator(state);
 
     Operator phases = a_state_reading("phases", OperatorVisibility::Internal, the_phase_ledger);

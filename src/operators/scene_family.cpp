@@ -229,9 +229,9 @@ void register_the_scene_family() {
     add_operator(add);
 
     Operator remove = a_scene_operator("delete_model", OperatorVisibility::Visible, the_model_taken_out);
-    remove.summary = "take one model instance out of the scene together with its motion, its transform and its own"
-                     " constraint graph; the models after it move up by one position and keep their own numbers, and"
-                     " the number of the one that was taken out is retired: delete_model(model)";
+    remove.summary = "take one model instance out of the scene: its motion, its transform and its own constraint graph"
+                     " go with it, the models after it move up by one position and keep their own numbers, and the"
+                     " number of the one that was taken out is retired: delete_model(model)";
     remove.params = {OperatorParam{"model", false,
                                    "which model this call takes out, by the identity the readings report (#3); left"
                                    " out means the model the selection stands on. A position is not an identity, so a"
