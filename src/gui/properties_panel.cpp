@@ -154,9 +154,20 @@ QDoubleSpinBox *PropertiesPanel::the_field(const std::string &component) const {
     return nullptr;
 }
 
+//   A refresh runs while a hand may be typing in one of these cells: the cell that holds the keyboard keeps the words
+//   the hand put there, and takes the number on the refresh after the keyboard has left it.
 void PropertiesPanel::show_a_number(const std::string &component, double value) {
-    if (QDoubleSpinBox *box = the_field(component))
-        box->setValue(value);
+    QDoubleSpinBox *box = the_field(component);
+    if (box == nullptr || the_box_holds_the_keyboard(box))
+        return;
+    box->setValue(value);
+}
+
+bool PropertiesPanel::the_box_holds_the_keyboard(const QDoubleSpinBox *box) {
+    if (box->hasFocus())
+        return true;
+    const QLineEdit *edit = box->findChild<QLineEdit *>();
+    return edit != nullptr && edit->hasFocus();
 }
 
 void PropertiesPanel::build_the_transform_page(QVBoxLayout *column) {
@@ -365,7 +376,7 @@ void PropertiesPanel::refresh_the_pages(const std::string &the_properties_readin
     }
     if (morph_field_ != nullptr) {
         morph_field_->setEnabled(truth_cell(morph, "ok"));
-        morph_field_->setValue(a_number(number_cell(morph, "weight")));
+        show_a_number(the_morph_component(), a_number(number_cell(morph, "weight")));
     }
 
     if (camera_label_ != nullptr) {

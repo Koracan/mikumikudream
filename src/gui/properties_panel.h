@@ -101,6 +101,7 @@ class PropertiesPanel {
     QDoubleSpinBox *make_a_field(QWidget *parent, const std::string &component, double low, double high);
     QDoubleSpinBox *the_field(const std::string &component) const;
     void show_a_number(const std::string &component, double value);
+    static bool the_box_holds_the_keyboard(const QDoubleSpinBox *box);
 
     QWidget *body_ = nullptr;
     QLabel *state_label_ = nullptr;

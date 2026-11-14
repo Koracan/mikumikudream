@@ -784,7 +784,10 @@ bool MainWindow::land_a_field(const std::string &component, double value, const 
     operators::Params params;
     params["component"] = component;
     params["phase"] = phase;
-    params["text"] = std::to_string(value);
+    //   A preview names no text: the cell already holds the words the hand put there, and a formatted number written
+    //   back into it on every press would move the caret and round the next digit away.
+    if (std::string(phase) != "typing")
+        params["text"] = std::to_string(value);
     operators::OperatorResult answer;
     const operators::CallStatus status = call("properties_field", params, answer);
     if (status != operators::CallStatus::Ran || !answer.ok) {

@@ -920,10 +920,14 @@ void register_the_viewport_calls() {
                 return answer;
             }
             const std::string text = operators::param_text(params, "text");
+            //   A caller may name the words it is typing; the window's own preview names none, so the cell keeps what
+            //   the hand put there instead of a number formatted back into it.
+            const bool text_was_named = params.find("text") != params.end();
             if (phase == "typing") {
-                panel->type_into(component, text);
+                if (text_was_named)
+                    panel->type_into(component, text);
                 answer.reading.text = std::string("{\"component\":") + a_quoted(component) +
-                                      ",\"phase\":\"typing\",\"text\":" + a_quoted(text) + "}";
+                                      ",\"phase\":\"typing\",\"text\":" + a_quoted(panel->field_text(component)) + "}";
                 return answer;
             }
             if (phase == "cancel") {
