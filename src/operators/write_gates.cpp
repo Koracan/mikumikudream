@@ -53,6 +53,11 @@ WrittenEdit a_motion_written(const EditData &old, const MotionWrite &write) {
     });
 }
 
+WrittenEdit a_graph_written(const EditData &old, const GraphWrite &write) {
+    return the_write(
+        [&old, &write](WrittenEdit &written) { return write_the_graph(old, write, &written.delta, &written.problem); });
+}
+
 WrittenEdit a_camera_key_written(const EditData &old, const CameraKeyWrite &write) {
     return the_write([&old, &write](WrittenEdit &written) {
         return write_a_camera_key(old, write, &written.delta, nullptr, &written.problem);

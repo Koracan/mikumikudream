@@ -6,11 +6,15 @@
 #include "eval/ik_derive.h"
 #include "eval/ik_generate.h"
 #include "io/json_writer.h"
+#include "eval/motion_edit.h"
 #include "operators/answer.h"
 #include "operators/derived_store.h"
+#include "operators/edit_writes_internal.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
 #include "operators/values.h"
+#include "operators/write_gates.h"
+#include "session/edit_data_write.h"
 
 #include <cstddef>
 #include <memory>
@@ -168,60 +172,57 @@ Answer the_graph_derived(const Params &params, const EditData &edit, const sessi
     return answer;
 }
 
+bool the_same_position(const Vec3 &left, const Vec3 &right) {
+    return left.x == right.x && left.y == right.y && left.z == right.z;
+}
+
 //   The graph a controller build produces: the derived half plus one constraint per recognized arm chain, with the
-//   controller tracks that come with them. The store's own cell answers a second call on the same value and model; the
-//   value's graph cell is compared with, never written.
-Answer the_controllers_built(const Params &params, const EditData &edit, const session::View &view,
-                             const session::EditStack &) {
-    Answer answer;
-    answer.reading.shape = AnswerShape::Text;
-    if (edit.models() == 0) {
-        answer.refuse("build_controllers: refusing: this scene holds 0 model instance(s), so there is no skeleton to"
-                      " recognize a chain in; nothing was written");
-        answer.reading.text = answer.refusal;
-        return answer;
-    }
+//   controller tracks that come with them. The build is the two writes that make the controllers usable - one track per
+//   controller, then the graph the document's own cell carries - and they land together, so one undo step takes both back.
+//   The store's own cell answers a second call on the same value and model.
+AnswerWith<EditData> the_controllers_built(const Params &params, const EditData &edit, const session::View &view,
+                                           const session::EditStack &) {
+    const std::string op = "build_controllers";
+    if (edit.models() == 0)
+        return a_refusal(edit, op + ": refusing: this scene holds 0 model instance(s), so there is no skeleton to"
+                                  " recognize a chain in; nothing was written");
     std::size_t model = 0;
     std::string refusal;
     if (!the_model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model,
-                                &refusal)) {
-        answer.refuse("build_controllers: refusing: " + refusal + "; nothing was done");
-        answer.reading.text = answer.refusal;
-        return answer;
-    }
+                                &refusal))
+        return a_refusal(edit, op + ": refusing: " + refusal + "; nothing was done");
     bind_the_assets(edit);
     const ModelAsset *asset = the_asset_of(edit, model);
     const ModelValue *held_model = edit.model_at(model);
-    if (asset == nullptr || held_model == nullptr) {
-        answer.refuse("build_controllers: refusing: the model this call names names no file this session parsed, so"
-                      " there is no skeleton to recognize a chain in; nothing was written");
-        answer.reading.text = answer.refusal;
-        return answer;
-    }
+    if (asset == nullptr || held_model == nullptr)
+        return a_refusal(edit, op + ": refusing: the model this call names names no file this session parsed, so there"
+                                    " is no skeleton to recognize a chain in; nothing was written");
     DerivedStore &store = the_derived_store();
     const bool hit = store.the_controller_graph_answers(edit.identity(), model);
     std::string text;
     std::vector<std::string> controllers;
+    std::vector<ControllerTrack> tracks;
+    std::shared_ptr<const IkConstraintGraph> built;
     std::size_t derived = 0;
     std::size_t generated = 0;
     std::size_t chains = 0;
     if (hit) {
-        text = store.controller_graph.text;
-        controllers = store.controller_graph.controllers;
-        derived = store.controller_graph.derived;
-        generated = store.controller_graph.generated;
-        chains = store.controller_graph.chains;
+        const DerivedStore::ControllerGraphSlot &cell = store.controller_graph;
+        text = cell.text;
+        controllers = cell.controllers;
+        tracks = cell.tracks;
+        built = cell.graph;
+        derived = cell.derived;
+        generated = cell.generated;
+        chains = cell.chains;
     } else {
         std::vector<IkConstraint> constraints;
         IkDeriveReport derived_report;
         std::string derive_error;
         if (!ik_derive_constraints(asset->skeleton, constraints, derived_report, derive_error) &&
-            derived_report.ik_bones != 0) {
-            answer.refuse("build_controllers: this model's own PMX IK cannot be turned into a constraint graph:" +
-                          derive_error + " - nothing was written");
-            answer.reading.text = answer.refusal;
-            return answer;
-        }
+            derived_report.ik_bones != 0)
+            return a_refusal(edit, op + ": this model's own PMX IK cannot be turned into a constraint graph:" +
+                                       derive_error + " - nothing was written");
         IkControllerPlan plan;
         ik_plan_controllers(asset->skeleton, held_model->motion(), constraints, plan);
         if (plan.usable == 0) {
@@ -231,78 +232,178 @@ Answer the_controllers_built(const Params &params, const EditData &edit, const s
                     continue;
                 refused_sides += (refused_sides.empty() ? "" : "; ") + chain.side + ": " + chain.refusal;
             }
-            answer.refuse("build_controllers: refusing: no chain of this model could be recognized, so nothing was"
-                          " built (" +
-                          refused_sides + ") - nothing was written");
-            answer.reading.text = answer.refusal;
-            return answer;
+            return a_refusal(edit, op + ": refusing: no chain of this model could be recognized, so nothing was built (" +
+                                       refused_sides + ") - nothing was written");
         }
-        IkConstraintGraph built;
-        ik_constraint_graph_capture_model(built, asset->skeleton, asset->name);
-        built.constraints = constraints;
+        IkConstraintGraph graph;
+        ik_constraint_graph_capture_model(graph, asset->skeleton, asset->name);
+        graph.constraints = constraints;
         for (const IkConstraint &constraint : plan.constraints)
-            built.constraints.push_back(constraint);
-        text = ik_constraint_graph_to_text(built);
+            graph.constraints.push_back(constraint);
+        text = ik_constraint_graph_to_text(graph);
         derived = constraints.size();
         generated = plan.constraints.size();
         chains = plan.usable;
-        for (const ControllerTrack &track : plan.tracks)
+        built = std::make_shared<const IkConstraintGraph>(std::move(graph));
+        for (const ControllerTrack &track : plan.tracks) {
+            tracks.push_back(track);
             controllers.push_back(track.name);
-        const DocumentGraph document = the_graph_the_document_holds(edit, model);
-        const bool differs = document.holds && document.text != text;
-        if (differs && param_text(params, "force") != "on") {
-            answer.refuse("build_controllers: refusing: the graph the document holds for '" + asset->name +
-                          "' is not the one a derivation from it plus these generated chains produces. This call"
-                          " derives and stores its own result and writes no cell of the value, so it will not answer as"
-                          " if the document stood on that graph - ask for force to read the derivation anyway; nothing"
-                          " was written");
-            answer.reading.text = answer.refusal;
-            return answer;
         }
-        store.hold_the_controller_graph(edit.identity(), model, asset->key.text(), text,
-                                        std::make_shared<const IkConstraintGraph>(std::move(built)), controllers,
-                                        derived, generated, chains);
     }
-    const DerivedStore::ControllerGraphSlot &slot = store.controller_graph;
-    if (!slot.holds || slot.graph == nullptr) {
-        answer.refuse("build_controllers: refusing: the build could not be held in this layer's store; nothing was"
-                      " written");
-        answer.reading.text = answer.refusal;
-        return answer;
+    if (built == nullptr)
+        return a_refusal(edit, op + ": refusing: the build could not be held in this layer's store; nothing was"
+                                    " written");
+    //   Nothing here renames anything or writes over a track somebody keyed: a controller whose name is a bone's, and a
+    //   track that already carries keys, are refused by name, and a track captured in another place is replaced only
+    //   when force says so.
+    std::vector<char> kept(tracks.size(), 0);
+    std::vector<char> replaced(tracks.size(), 0);
+    for (std::size_t index = 0; index < tracks.size(); index++) {
+        const ControllerTrack &wanted = tracks[index];
+        const BoneIndex bone = asset->skeleton.find(wanted.name);
+        if (bone >= 0)
+            return a_refusal(edit, op + ": refusing: the generated controller name '" + wanted.name +
+                                       "' is also the name of a bone of this model ('" +
+                                       asset->skeleton.bones[static_cast<std::size_t>(bone)].name +
+                                       "'). A controller whose name is a bone's name has its value in that bone's key,"
+                                       " so this name cannot carry a controller - and this call does not rename it"
+                                       " behind your back; nothing was written");
+        const ControllerTrackValue *existing = find_controller_track(held_model->motion(), wanted.name);
+        if (existing == nullptr)
+            continue;
+        if (!existing->keyframes.empty())
+            return a_refusal(edit, op + ": refusing: the motion already holds a controller named '" + wanted.name +
+                                       "' with " + std::to_string(existing->keyframes.size()) +
+                                       " key(s). Generation never writes keys and never drops them: replacing that"
+                                       " track would change the action - nothing was written");
+        if (existing->parent_bone == wanted.parent_bone && the_same_position(existing->rest, wanted.rest)) {
+            kept[index] = 1;
+            continue;
+        }
+        if (param_text(params, "force") != "on")
+            return a_refusal(edit, op + ": refusing: the motion already holds a controller named '" + wanted.name +
+                                       "' captured in a different place (parent bone '" +
+                                       (existing->parent_bone.empty() ? std::string("(the world)")
+                                                                      : existing->parent_bone) +
+                                       "', rest " + std::to_string(static_cast<double>(existing->rest.x)) + "," +
+                                       std::to_string(static_cast<double>(existing->rest.y)) + "," +
+                                       std::to_string(static_cast<double>(existing->rest.z)) +
+                                       "). Ask for force to replace it as ONE undoable action - nothing was written");
+        replaced[index] = 1;
     }
     const DocumentGraph document = the_graph_the_document_holds(edit, model);
     const bool differs = document.holds && document.text != text;
-    const std::string message =
-        "build_controllers: " +
-        the_build_line(edit, model, *asset, slot.graph->constraints.size(), slot.bytes(), hit,
-                       the_document_cell(document, text)) +
-        "; " + std::to_string(generated) + " constraint(s) were generated over " + std::to_string(chains) +
-        " chain(s), " + std::to_string(derived) +
-        " came from the model's own IK untouched, and the plan names the controller(s) " + a_name_list(controllers) +
-        "; the plan travels in this layer's store and is never one of the three values" +
-        (differs ? "; force was named, and this call still wrote no cell: the document's graph is the one it already"
-                   " held"
-                 : "");
-    answer.reading.text =
+    if (differs && param_text(params, "force") != "on")
+        return a_refusal(edit, op + ": refusing: the graph the document holds for '" + asset->name +
+                                   "' is not the one a derivation from it plus these generated chains produces."
+                                   " Something was changed after the last derivation, and this call would replace it"
+                                   " with nothing left to say it was there. Ask for force to replace it as ONE"
+                                   " undoable action - nothing was written");
+    EditData next = edit;
+    WriteAccount deltas;
+    std::size_t created = 0;
+    for (std::size_t index = 0; index < tracks.size(); index++) {
+        if (kept[index] != 0)
+            continue;
+        if (replaced[index] != 0) {
+            WrittenEdit dropped = a_controller_track_dropped(next, ControllerTrackDrop{model, tracks[index].name});
+            if (!dropped.landed())
+                return a_refusal(edit, op + ": " + dropped.problem + " - nothing was written");
+            next = std::move(dropped.value);
+            note_the_write(deltas, dropped);
+        }
+        ControllerKeyWrite write;
+        write.model = model;
+        write.name = tracks[index].name;
+        write.has_track = true;
+        write.parent_bone = tracks[index].parent_bone;
+        write.rest = tracks[index].rest;
+        write.frame = -1;
+        WrittenEdit made = a_controller_key_written(next, write);
+        if (!made.landed())
+            return a_refusal(edit, op + ": " + made.problem + " - nothing was written");
+        next = std::move(made.value);
+        note_the_write(deltas, made);
+        created += 1;
+    }
+    //   The graph the document carries is what the gesture and the solver read a controller's chain from, so the build
+    //   installs it here; the model side is reconciled on the value that already carries these tracks, before any of it
+    //   lands, so the write cannot fail halfway.
+    const bool document_holds_this_graph = document.holds && document.text == text;
+    if (!document_holds_this_graph) {
+        const MotionValue *probe = next.motion_of(model);
+        std::string match_error;
+        if (built == nullptr || probe == nullptr ||
+            !ik_constraint_graph_matches_model(*built, asset->skeleton, asset->name, *probe, match_error))
+            return a_refusal(edit, op + ": the graph this call would install does not match '" + asset->name + "': " +
+                                       match_error + " - nothing was written");
+        GraphWrite graph_write;
+        graph_write.model = model;
+        graph_write.present = true;
+        graph_write.text = text;
+        graph_write.source = kTheGraphComesFromTheControllers;
+        graph_write.origin = kTheGraphComesFromTheControllers;
+        WrittenEdit written_graph = a_graph_written(next, graph_write);
+        if (!written_graph.landed())
+            return a_refusal(edit, op + ": the graph this call built cannot be installed into this session:" +
+                                       written_graph.problem + " - nothing was written");
+        next = std::move(written_graph.value);
+        note_the_write(deltas, written_graph);
+    }
+    std::size_t replaces = 0;
+    for (const char one : replaced)
+        replaces += one != 0 ? 1 : 0;
+    const std::string named =
+        op + ": " + the_model_cell(edit, asset, model) + ": " + std::to_string(built->constraints.size()) +
+        " constraint(s) (" + (hit ? "the cell answered this call" : "the cell was built now") + "), " +
+        std::to_string(generated) + " generated over " + std::to_string(chains) + " recognized chain(s) and " +
+        std::to_string(derived) + " from the model's own IK untouched, and the plan names the controller(s) " +
+        a_name_list(controllers);
+    const std::string moved = std::to_string(created) + " controller track(s) were created in this model's motion" +
+                              (replaces == 0 ? std::string()
+                                             : (", " + std::to_string(replaces) +
+                                                " of them replacing a track captured in another place (force was"
+                                                " named)")) +
+                              ", the graph these chains are is the document's own graph cell now"
+                              " (source=controller), and one undo step puts back the graph and the controller tracks"
+                              " this session held before";
+    const std::string still = "the motion already carries every controller track this plan names and the document"
+                              " already holds this graph, so nothing was written and no step was made";
+    const bool landed = !deltas.empty();
+    if (!hit || landed)
+        store.hold_the_controller_graph(landed ? next.identity() : edit.identity(), model, asset->key.text(), text, built,
+                                        controllers, tracks, derived, generated, chains);
+    const DerivedStore::ControllerGraphSlot &cell = store.controller_graph;
+    const DocumentGraph after = the_graph_the_document_holds(landed ? next : edit, model);
+    const std::string data =
         "{" + a_json_cell("model", json::quote(the_model_identity_cell(edit, model))) + "," +
         a_json_cell("model_name", json::quote(asset->name)) + "," +
         a_json_cell("source", json::quote(kTheGraphComesFromTheControllers)) + "," +
         a_json_cell("hit", hit ? "true" : "false") + "," +
-        a_json_cell("constraints", json::integer(static_cast<long long>(slot.graph->constraints.size()))) + "," +
+        a_json_cell("constraints", json::integer(static_cast<long long>(cell.graph->constraints.size()))) + "," +
         a_json_cell("derived", json::integer(static_cast<long long>(derived))) + "," +
         a_json_cell("generated", json::integer(static_cast<long long>(generated))) + "," +
         a_json_cell("chains", json::integer(static_cast<long long>(chains))) + "," +
         a_json_cell("controllers", a_json_list(controllers)) + "," +
-        a_json_cell("stored_bytes", json::integer(slot.bytes())) + "," +
-        a_json_cell("document", json::quote(the_document_cell(document, text))) + "}";
-    answer.log.assign(1, log_line(LogLevel::Ok, message));
+        a_json_cell("created", json::integer(static_cast<long long>(created))) + "," +
+        a_json_cell("replaced", json::integer(static_cast<long long>(replaces))) + "," +
+        a_json_cell("stored_bytes", json::integer(cell.bytes())) + "," +
+        a_json_cell("document", json::quote(the_document_cell(after, text))) + "}";
+    if (!landed) {
+        AnswerWith<EditData> answer = an_answer_that_moved_nothing(edit, named + "; " + still);
+        answer.reading.text = data;
+        return answer;
+    }
+    AnswerWith<EditData> answer = an_answer(std::move(next), std::move(deltas), named + "; " + moved);
+    answer.reading.text = data;
     return answer;
 }
 
 //   The face and the purity are read off the implementations, never written in a declaration: these lines are what
-//   proves it. Both calls fill this layer's store and write none of the three values.
+//   proves it. Reading a graph writes nothing; a controller build writes the edit data and nothing else, and neither
+//   touches a cell of this layer's state.
 static_assert(writes_of_the_implementation<decltype(&the_graph_derived)>.empty());
-static_assert(writes_of_the_implementation<decltype(&the_controllers_built)>.empty());
+static_assert(writes_of_the_implementation<decltype(&the_controllers_built)> == Writes{true, false, false});
 static_assert(!touches_the_state_of_the_implementation<decltype(&the_graph_derived)>);
 static_assert(!touches_the_state_of_the_implementation<decltype(&the_controllers_built)>);
 
@@ -338,13 +439,15 @@ void register_the_graph_family() {
     Operator build_controllers =
         a_graph_reading("build_controllers", OperatorVisibility::Visible, the_controllers_built);
     build_controllers.summary =
-        "derive this model's arm chains into a constraint graph and hold the result in this layer's store: one"
-        " constraint per recognized chain (source=controller), with the two controller tracks that come with it, then"
-        " answer which model, how many constraints were derived and how many generated, how many chains were"
-        " recognized, which controllers the plan names, how many bytes the store's cell holds, and whether the cell"
-        " answered this call or was built now. A model whose arms cannot be recognized is refused by name, and a graph"
-        " the document carries that is not the one this build produces is refused unless force is given: no cell of the"
-        " value is written";
+        "derive this model's arm chains into a constraint graph and install it: one constraint per recognized chain"
+        " (source=controller), the two controller tracks that come with it written into this model's motion, and the"
+        " graph itself written into the graph cell the document carries, all as one undoable action. The answer says"
+        " which model, how many constraints were derived and how many generated, how many chains were recognized,"
+        " which controllers the plan names, how many tracks this call created, how many bytes the store's cell holds,"
+        " and whether the cell answered this call or was built now. A model whose arms cannot be recognized, a"
+        " controller whose name is a bone's, a track that already carries keys, and a track captured in another place"
+        " are refused by name; a graph the document carries that is not the one this build produces is refused unless"
+        " force is given, and force replaces it as ONE undoable action";
     build_controllers.params = {
         OperatorParam{"force", false,
                       "on = read the build even when the graph the document holds is not the one this build produces;"

@@ -183,55 +183,6 @@ ControllerReading read_controller_value(const ModelAsset &asset, const MotionVal
     return out;
 }
 
-namespace {
-
-std::string one_line_text_problem(const std::string &name) {
-    if (name.empty())
-        return "the name is empty";
-    if (name.find('\n') != std::string::npos || name.find('\r') != std::string::npos)
-        return "the name carries a line break";
-    if (name.find('=') != std::string::npos)
-        return "the name carries '=' (the constraint graph and the project file read names as key=value lines)";
-    return {};
-}
-
-}
-
-ControllerTrackCreate add_controller_track(const MotionValue &motion, const std::string &name,
-                                           const std::string &parent_bone, const Vec3 &rest) {
-    ControllerTrackCreate out;
-    const auto refuse = [&](const std::string &text) {
-        out.ok = false;
-        out.refused = true;
-        out.created = false;
-        out.message = "add_controller_track: " + text;
-        return out;
-    };
-    const std::string problem = one_line_text_problem(name);
-    if (!problem.empty())
-        return refuse("refusing to create a controller named '" + name + "': " + problem +
-                      " -- a name that cannot be written out is not a name this session can carry");
-    if (!one_line_text_problem(parent_bone).empty() && !parent_bone.empty())
-        return refuse("refusing to create the controller '" + name + "': the parent bone name '" + parent_bone +
-                      "' is not one line, so the captured position would have no space to live in");
-    if (find_controller_track(motion, name) != nullptr)
-        return refuse("refusing to create the controller '" + name +
-                      "': the motion already holds a controller track under that name. Creation is the generator's"
-                      " path only, and it never rewrites a track somebody already holds");
-    ControllerTrackValue track;
-    track.name = name;
-    track.parent_bone = parent_bone;
-    track.rest = rest;
-    out.motion = the_motion_with_that_controller_track(motion, track);
-    out.ok = true;
-    out.created = true;
-    out.message = "add_controller_track: created the controller '" + name + "' (parent bone '" +
-                  (parent_bone.empty() ? std::string("(the world)") : parent_bone) + "', captured position " +
-                  std::to_string(static_cast<double>(rest.x)) + "," + std::to_string(static_cast<double>(rest.y)) +
-                  "," + std::to_string(static_cast<double>(rest.z)) + "'); it carries no key yet";
-    return out;
-}
-
 MotionValue the_motion_with_the_controller_restore(const MotionValue &old, const ControllerKeyRestore &restore,
                                                    bool *ok, std::string &error) {
     if (ok != nullptr)

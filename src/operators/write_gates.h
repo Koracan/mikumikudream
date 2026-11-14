@@ -27,6 +27,7 @@ WrittenEdit a_controller_key_written(const EditData &old, const ControllerKeyWri
 WrittenEdit a_controller_track_dropped(const EditData &old, const ControllerTrackDrop &write);
 WrittenEdit an_ik_switch_written(const EditData &old, const IkSwitchWrite &write);
 WrittenEdit a_motion_written(const EditData &old, const MotionWrite &write);
+WrittenEdit a_graph_written(const EditData &old, const GraphWrite &write);
 WrittenEdit a_camera_key_written(const EditData &old, const CameraKeyWrite &write);
 WrittenEdit a_camera_track_written(const EditData &old, const CameraTrackWrite &write);
 WrittenEdit a_project_written(const EditData &old, const ProjectValue &project);
