@@ -3,7 +3,6 @@
 #include "core/env.h"
 #include "eval/motion_edit.h"
 #include "io/json_writer.h"
-#include "session/app_state.h"
 #include "session/asset_cache.h"
 #include "session/model_assets.h"
 #include "session/phase_ledger.h"
@@ -678,38 +677,65 @@ bool row_holds_a_key(const Row &row, int frame) {
            row.key_frames.end();
 }
 
-SelectionRows selection_rows_of(const AppState &state, const RowModel &model) {
+namespace {
+
+//  选择站在哪一份模型上：那一格是模型自己的身份，行身份写的是它在池里的位置，两者只有第一份重合。
+int the_slot_of_the_model(const EditData &edit, int model_identity) {
+    for (std::size_t which = 0; which < edit.models(); ++which) {
+        const ModelValue *model = edit.model_at(which);
+        if (model != nullptr && model->model_identity() == model_identity)
+            return static_cast<int>(which);
+    }
+    return 0;
+}
+
+//  这一份模型里属于这一组名字的那几行（控制器与形态的身份是名字，行身份是号）：按选择里的名字逐个找它自己那一行。
+const Row *the_row_named(const RowModel &model, RowKind kind, int slot, const std::string &name) {
+    for (const Row &row : model.rows) {
+        if (row.identity.kind == kind && row.identity.model == slot && row.name == name)
+            return &row;
+    }
+    return nullptr;
+}
+
+}
+
+SelectionRows selection_rows_of(const EditData &edit, const session::Selection &selection, const RowModel &model) {
     SelectionRows out;
-    const int which = static_cast<int>(state.current_model.index);
+    const bool has_model = edit.models() != 0;
+    const int which = has_model ? the_slot_of_the_model(edit, selection.model_identity) : 0;
     std::string controller_row;
-    if (state.has_model) {
-        for (const int bone : state.selected_bone_indices)
+    std::string morph_row;
+    if (has_model) {
+        for (const BoneIndex bone : selection.bones)
             out.members.push_back(row_identity_text(RowKind::Bone, bone, std::string(), which));
-        if (!state.selected_controller.empty()) {
-            for (const Row &row : model.rows) {
-                if (row.identity.kind == RowKind::Controller && row.identity.model == which &&
-                    row.name == state.selected_controller) {
-                    controller_row = row.identity.text();
-                    out.members.push_back(controller_row);
-                    break;
-                }
+        if (!selection.controller.empty()) {
+            const Row *found = the_row_named(model, RowKind::Controller, which, selection.controller);
+            if (found != nullptr) {
+                controller_row = found->identity.text();
+                out.members.push_back(controller_row);
             }
         }
-        for (const int morph : state.selected_morph_indices)
-            out.members.push_back(row_identity_text(RowKind::Morph, morph, std::string(), which));
+        for (const std::string &name : selection.morphs) {
+            const Row *found = the_row_named(model, RowKind::Morph, which, name);
+            if (found == nullptr)
+                continue;
+            out.members.push_back(found->identity.text());
+            morph_row = found->identity.text();
+        }
     }
-    if (state.selected_camera) {
+    if (selection.on_the_scene_camera) {
         const std::string camera_row = row_identity_text(RowKind::Camera, 0, std::string(), 0);
         out.members.push_back(camera_row);
         out.main = camera_row;
     } else if (!controller_row.empty()) {
         out.main = controller_row;
-    } else if (state.has_model && state.selected_bone >= 0) {
-        out.main = row_identity_text(RowKind::Bone, state.selected_bone, std::string(), which);
-    } else if (state.has_model && !state.selected_morph_indices.empty()) {
-        out.main = row_identity_text(RowKind::Morph, state.selected_morph_indices.back(), std::string(), which);
-    } else if (state.has_model) {
-        out.main = row_identity_text(RowKind::Model, 0, std::string(), which);
+    } else if (has_model && selection.main_bone() >= 0) {
+        out.main = row_identity_text(RowKind::Bone, selection.main_bone(), std::string(), which);
+    } else if (!morph_row.empty()) {
+        out.main = morph_row;
+    } else if (has_model) {
+        out.main = row_identity_text(RowKind::Model, which, std::string(), which);
     }
     return out;
 }
