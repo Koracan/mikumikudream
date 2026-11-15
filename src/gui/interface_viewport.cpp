@@ -241,8 +241,12 @@ AnswerWith<session::View> the_navigation_answered(AnswerWith<session::View> answ
                               ",\"candidate\":true,\"landed_by\":\"camera_set_key\"}";
         return answer;
     }
-    EditorCamera camera = view.editor_camera();
-    camera.active = true;
+    //   The first gesture seats the editor camera on the framing the picture already had (this frame's scene camera),
+    //   so the step is the gesture's own and the eye does not jump.
+    const FrameIndex frame = operators::the_frame_this_session_stands_on(edit, view);
+    EditorCamera camera = view.editor_camera().active
+                              ? view.editor_camera()
+                              : editor_camera_from(operators::the_scene_camera_at(edit, view, frame).camera);
     EditorCameraStep step;
     switch (gesture) {
     case EditorCameraGesture::Orbit:
