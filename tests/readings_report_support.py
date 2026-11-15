@@ -19,7 +19,7 @@ import tmp_root                   # noqa: E402
 import test_readings as readings  # noqa: E402
 
 TOOL = os.path.join(TOOLS, "test_readings.py")
-TMP = tmp_root.tmp_dir("test_readings_report")
+TMP = tmp_root.tmp_dir("test_56_readings_report")
 FIXTURES = os.path.join(TMP, "fixtures")
 
 CONTRACT = run_all_collect.COMPARE_NOTE

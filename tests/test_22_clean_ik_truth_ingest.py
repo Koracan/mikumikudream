@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""票 14：删了「两条新样机录进了 status.json 且过了读侧门」——它与同一模块的 census 两条对（目录、status.json、字节都在那一条里两向对）。重新立的条件：门与 census 不再读同一份目录。
+
+第二轮（误咬表）：又删了 186 行/0..30/24 骨那条计数。重新立的条件：census 与字节两向不再由留下那条判。
+票 15b 削过：翻转字节反证里「does not match」这句判词（「有 problem」留着）。重新立的条件：problem 换成机读的形状。"""
+# SELF-TEST-MODULE: assets/oracle -- the ingested clean-IK truth
+import json
+import math
+import os
+import shutil
+import tempfile
+import unittest
+
+import oracle_common as oc
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+TOOLS = os.path.join(os.path.dirname(HERE), "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402
+
+ORACLE = oc.oracle_dir()
+FIXTURES = oc.fixtures_dir()
+
+CLEAN_IK = {
+    "ikon-nocam": {
+        "what": "0 相机键 + IK 段**全 on**",
+        "motion_fixture": "ik-toggle-on-nocam.vmd",
+        "motion_sha256": "996e163ece356f12e553fe6303ce300c3ac7fd267ae63328a1dda7c3270b3a5c",
+        "provenance_sha256": "e98ec5d976e31374819709f3140b9e02e16deaad398d576931dc82d1c707f8bc",
+        "source_provenance_sha256": "0db4b51b441f163229a59785120e13baa3cf6611c2c3f4716f0e459906c28981",
+        "source_motion_basename": "ikon-nocam.vmd",
+        "collected_at": "2026-09-28T03:40:00Z",
+    },
+    "ikoff-nocam": {
+        "what": "0 相机键 + IK 段**全 off**（与上一份只差 3 个 IK 位）",
+        "motion_fixture": "ik-toggle-off-nocam.vmd",
+        "motion_sha256": "aabae791aaf44fdc0e8ef2e80a8670988ac76c6f7ac801a3872ecda81707d4ea",
+        "provenance_sha256": "0d6a68494d90844ad5fa2efa2a04d6d80164328402bee9f100c958de1ff3dc75",
+        "source_provenance_sha256": "6fec100efd86540bcb770193758aed628a9ba0beb3ecb9aeeb9b3f1a8be4d8b2",
+        "source_motion_basename": "ikoff-nocam.vmd",
+        "collected_at": "2026-09-28T03:35:26Z",
+    },
+}
+
+BONE_SAMPLES_AFTER_T58 = 8
+BONE_SAMPLE_ROWS_AFTER_T58 = 1583
+FRAMES = "0..30"
+BONES_DECLARED = [0, 1, 2, 3, 4, 5]
+BONE_NAMES = ("全ての親", "左つま先", "左ひざ", "左足", "左足首", "左足ＩＫ")
+IKON_KNEE_MAX_DISPLACEMENT = 0.611087566
+LEG_CHAIN_BONES = ("左ひざ", "左足首", "左つま先")
+
+
+def sha256_of_bytes(blob):
+    return hashing.sha256_bytes(blob)
+
+
+def load_rows(path):
+    with open(path, "r", encoding="utf-8") as handle:
+        return [json.loads(line) for line in handle if line.strip()]
+
+
+def positions_by_bone(rows):
+    out = {}
+    for row in rows:
+        out.setdefault(row["bone"], {})[row["frame"]] = (row["m"][3], row["m"][7], row["m"][11])
+    return out
+
+
+def max_displacement(points):
+    base = points[min(points)]
+    return max(math.dist(points[frame], base) for frame in points)
+
+
+def reconstruct_source_provenance(provenance):
+    ingest = provenance.get("ingest") or {}
+    restored = json.loads(json.dumps(provenance, ensure_ascii=False))
+    restored.pop("ingest", None)
+    restored["motion"]["path"] = ingest.get("motion_path_as_collected")
+    return (json.dumps(restored, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def census_problems(oracle_root, status):
+    problems = []
+    bone = status.get("collected_samples") or []
+    vertex = status.get("collected_vertex_samples") or []
+    recorded = {entry.get("sample") for entry in bone} | {entry.get("run") for entry in vertex}
+    recorded.add("synthetic")
+    on_disk = {os.path.basename(os.path.dirname(path)) for path in oc.iter_provenance_files(oracle_root)}
+    for name in sorted(on_disk - recorded):
+        problems.append("the directory holds a provenance.json for %s but status.json does not record it" % name)
+    for name in sorted(recorded - on_disk):
+        problems.append("status.json records %s but there is no %s/provenance.json in the directory" % (name, name))
+
+    for entry in bone:
+        name = entry.get("sample")
+        directory = os.path.join(oracle_root, str(name))
+        jsonl = os.path.join(directory, "oracle.jsonl")
+        if not os.path.isfile(jsonl):
+            problems.append("%s: status.json records oracle.jsonl but the file is not there (%s)" % (name, jsonl))
+            continue
+        if oc.sha256_of(jsonl) != entry.get("sha256"):
+            problems.append("%s: the actual sha256 of oracle.jsonl disagrees with the bookkeeping" % name)
+        rows = load_rows(jsonl)
+        if len(rows) != entry.get("samples"):
+            problems.append("%s: the bookkeeping says samples=%r but %d rows were actually parsed" % (name, entry.get("samples"), len(rows)))
+        frames = sorted({row["frame"] for row in rows})
+        actual = "%d..%d" % (frames[0], frames[-1]) if frames else "<空>"
+        if actual != entry.get("frames"):
+            problems.append("%s: the bookkeeping says frames=%r but the actual frame numbers are %s" % (name, entry.get("frames"), actual))
+        provenance_sha = entry.get("provenance_sha256")
+        if provenance_sha:
+            path = os.path.join(directory, "provenance.json")
+            if not os.path.isfile(path) or oc.sha256_of(path) != provenance_sha:
+                problems.append("%s: the sha256 of provenance.json disagrees with the bookkeeping (did someone edit this historical bookkeeping?)" % name)
+
+    for entry in vertex:
+        run = entry.get("run")
+        for key, filename in (("vertices_sha256", "oracle.vertices.jsonl"),
+                              ("oracle_sha256", "oracle.jsonl"),
+                              ("provenance_sha256", "provenance.json")):
+            expected = entry.get(key)
+            if not expected:
+                continue
+            path = os.path.join(oracle_root, str(run), filename)
+            if not os.path.isfile(path) or oc.sha256_of(path) != expected:
+                problems.append("%s: the %s of %s disagrees with the bookkeeping" % (run, filename, key))
+    return problems
+
+
+class CleanIkTruthCensusTest(unittest.TestCase):
+    def test_the_census_matches_the_directory_and_the_bytes(self):
+        status = oc.load_json(os.path.join(ORACLE, "status.json"))
+        problems = census_problems(ORACLE, status)
+        self.assertEqual(problems, [], "the census disagrees:\n  " + "\n  ".join(problems))
+        bone = status["collected_samples"]
+        print("[CENSUS] bone-level: %d files, %d samples in total; vertex-level: %d times; actual bookkeeping directories: %d"
+              % (len(bone), sum(entry["samples"] for entry in bone),
+                 len(status["collected_vertex_samples"]), len(oc.iter_provenance_files(ORACLE))))
+        self.assertEqual(len(bone), BONE_SAMPLES_AFTER_T58, "the bone-level count changed: say why first, then change this")
+        self.assertEqual(sum(entry["samples"] for entry in bone), BONE_SAMPLE_ROWS_AFTER_T58)
+        for run in CLEAN_IK:
+            self.assertIn(run, {entry["sample"] for entry in bone}, "ticket 28's %s did not make it into status.json" % run)
+
+class CleanIkTruthShapeTest(unittest.TestCase):
+    def test_both_are_v1_without_switches_or_vertex_stream(self):
+        status = oc.load_json(os.path.join(ORACLE, "status.json"))
+        recorded = {entry["sample"]: entry for entry in status["collected_samples"]}
+        for run, info in CLEAN_IK.items():
+            provenance = oc.load_json(os.path.join(ORACLE, run, "provenance.json"))
+            self.assertEqual(oc.provenance_schema(provenance), oc.PROVENANCE_SCHEMA_V1,
+                             "%s is historical bookkeeping: it must not be silently bumped to a new version" % run)
+            self.assertNotIn("switches", provenance, run)
+            self.assertNotIn("vertex_stream", provenance, run)
+            for key, value in oc.provenance_switches(provenance).items():
+                self.assertIs(value, oc.UNKNOWN, "the %s of %s must be judged as **unknown**, None must not impersonate it" % (run, key))
+                self.assertIsNot(value, None, run)
+            self.assertIs(oc.provenance_vertex_stream(provenance), oc.UNKNOWN,
+                          "%s is a bone-level collection: the vertex stream fact is **unknown** (that file never recorded it), not 'there is no vertex stream'" % run)
+            self.assertEqual(oc.check_provenance_schema(provenance, source=run), [])
+            self.assertEqual(oc.check_provenance_inputs(provenance, source=run), [])
+            self.assertEqual(oc.sha256_of(os.path.join(ORACLE, run, "provenance.json")),
+                             info["provenance_sha256"], run)
+            self.assertEqual(recorded[run]["provenance_sha256"], info["provenance_sha256"], run)
+
+class CleanIkTruthPinTest(unittest.TestCase):
+    def test_the_recorded_motion_is_the_fixture_byte_for_byte(self):
+        for run, info in CLEAN_IK.items():
+            provenance = oc.load_json(os.path.join(ORACLE, run, "provenance.json"))
+            basename = os.path.basename(str(provenance["motion"]["path"]).replace("\\", "/"))
+            self.assertEqual(basename, info["motion_fixture"],
+                             "the motion.path of %s must point at the basename of the sample model in the repo" % run)
+            fixture = os.path.join(FIXTURES, basename)
+            self.assertTrue(os.path.isfile(fixture), fixture)
+            self.assertEqual(oc.sha256_of(fixture), info["motion_sha256"], run)
+            self.assertEqual(provenance["motion"]["sha256"], info["motion_sha256"],
+                             "the motion.sha256 of %s must be bit-identical to the repo sample model (same bytes in both places => the same value)" % run)
+            self.assertEqual(oc.check_provenance_pins(provenance, FIXTURES, source=run), [], run)
+            collected = provenance["ingest"]["motion_path_as_collected"]
+            self.assertEqual(os.path.basename(str(collected).replace("\\", "/")),
+                             info["source_motion_basename"], run)
+
+    def test_one_flipped_fixture_byte_makes_the_pin_red(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            grown = os.path.join(tmp, "fixtures")
+            os.makedirs(grown)
+            for name in os.listdir(FIXTURES):
+                source = os.path.join(FIXTURES, name)
+                if os.path.isfile(source):
+                    shutil.copyfile(source, os.path.join(grown, name))
+            for run, info in CLEAN_IK.items():
+                provenance = oc.load_json(os.path.join(ORACLE, run, "provenance.json"))
+                self.assertEqual(oc.check_provenance_pins(provenance, grown, source=run), [],
+                                 "precondition: the sample root copied byte for byte must be clean")
+                target = os.path.join(grown, info["motion_fixture"])
+                with open(target, "rb") as handle:
+                    blob = bytearray(handle.read())
+                blob[20] ^= 0x01
+                with open(target, "wb") as handle:
+                    handle.write(blob)
+                problems = oc.check_provenance_pins(provenance, grown, source=run)
+                self.assertTrue(problems, "%s: the sample model had a bit flipped yet it did not turn red => this pin is worthless" % run)
+
+
+class CleanIkTruthIngestEditTest(unittest.TestCase):
+    def test_the_ingested_provenance_is_the_source_with_one_field_changed(self):
+        for run, info in CLEAN_IK.items():
+            path = os.path.join(ORACLE, run, "provenance.json")
+            provenance = oc.load_json(path)
+            ingest = provenance["ingest"]
+            self.assertEqual(ingest["source_provenance_sha256"], info["source_provenance_sha256"], run)
+            reconstructed = reconstruct_source_provenance(provenance)
+            self.assertEqual(sha256_of_bytes(reconstructed), info["source_provenance_sha256"],
+                             "%s: after putting motion.path back and dropping the ingest block it must be byte-for-byte equal to the one captured back then" % run)
+            with open(path, "rb") as handle:
+                self.assertNotEqual(handle.read(), reconstructed,
+                                    "the committed copy has the same shape as the source => the only-one-thing-was-changed line is worthless (was nothing changed at all?)")
+            self.assertIn("collect2/%s" % run, ingest["ingested_from"], run)
+            self.assertIn("ik-toggle-", ingest["motion_path_rewritten_to_basename"], run)
+            self.assertEqual(ingest["ticket"], "28", run)
+
+class CleanIkTruthSemanticsTest(unittest.TestCase):
+    def test_ik_off_leaves_the_leg_positions_bit_identical(self):
+        rows = load_rows(os.path.join(ORACLE, "ikoff-nocam", "oracle.jsonl"))
+        points = positions_by_bone(rows)
+        for bone in LEG_CHAIN_BONES:
+            self.assertEqual(len(set(points[bone].values())), 1,
+                             "%s of ikoff-nocam moved => did MMD not read the IK-off track?" % bone)
+            self.assertEqual(max_displacement(points[bone]), 0.0, bone)
+        mutated = positions_by_bone(json.loads(json.dumps(rows)))
+        x, y, z = mutated["左ひざ"][15]
+        mutated["左ひざ"][15] = (x, y + 0.001, z)
+        self.assertEqual(len(set(mutated["左ひざ"].values())), 2,
+                         "one frame was changed and the identity did not break => this assertion is worthless")
+
+    def test_ik_on_moves_the_knee(self):
+        rows = load_rows(os.path.join(ORACLE, "ikon-nocam", "oracle.jsonl"))
+        points = positions_by_bone(rows)
+        self.assertEqual(len(set(points["左ひざ"].values())), 31, "the 31 frames must have a different position on every frame")
+        self.assertAlmostEqual(max_displacement(points["左ひざ"]), IKON_KNEE_MAX_DISPLACEMENT, places=6)
+        self.assertEqual(len(set(points["左足"].values())), 1)
+        self.assertEqual(max_displacement(points["左足"]), 0.0)
+        self.assertEqual(len(set(points["左足ＩＫ"].values())), 31)
+        off_rows = load_rows(os.path.join(ORACLE, "ikoff-nocam", "oracle.jsonl"))
+        self.assertEqual(len(set(positions_by_bone(off_rows)["左足ＩＫ"].values())), 31)
+        base = points["左ひざ"][min(points["左ひざ"])]
+        argmax = max(points["左ひざ"], key=lambda frame: math.dist(points["左ひざ"][frame], base))
+        mutated = positions_by_bone(json.loads(json.dumps(rows)))
+        x, y, z = mutated["左ひざ"][argmax]
+        mutated["左ひざ"][argmax] = (x, y + 0.01, z)
+        self.assertNotAlmostEqual(max_displacement(mutated["左ひざ"]), IKON_KNEE_MAX_DISPLACEMENT, places=6,
+                                  msg="moving the peak frame by 0.01 still gives the same maximum displacement => this assertion is worthless")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

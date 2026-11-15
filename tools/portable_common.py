@@ -839,7 +839,7 @@ PORT_PROTOCOL = "mmdm.control/8"
 #   端口的那三条事实（没有鉴权 / 只绑回环 / 不是安全边界）住在 i18n/catalog.tsv 的
 #   readme.control_port.note.<id> 那几条 key 里。于是「README 说的那几条」与「目录声明的那几条」
 #   是**同一个集合**，多一条少一条都红：tests/test_82 把这一族 key 与端口那份契约（tests/test_92
-#   的 NOTICE_IDS）双向对死，tests/test_93 在**包**上判 README 有没有那几条。
+#   的 NOTICE_IDS）双向对死，tests/test_37_control_port_notices_in_the_package 在**包**上判 README 有没有那几条。
 #   为什么不再从 --help 读：控制端口**不是 .exe 的调用面**（没人拿 argv 去调它），它的协议 / notice
 #   文字印在 --help 里是印给错的人看的；读它的人看的是包里这份 README。
 
@@ -850,7 +850,7 @@ CONTROL_PORT_HEADING_KEY = "readme.control_port.heading"
 CONTROL_PORT_NOTE_PREFIX = "readme.control_port.note."
 #: 这一节里**指路**的那一句（协议本身写在包内那份控制端口文档里，票 06）。
 #: 它**不是**那三条事实之一：id 那一族只有 readme.control_port.note.<id>（control_port_note_ids() 只认那个
-#: 前缀），所以这一句不进那组 id、也不参与 tests/test_93 与 tests/test_82 的那组交叉判据（前者读的
+#: 前缀），所以这一句不进那组 id、也不参与 tests/test_37_control_port_notices_in_the_package 与 tests/test_82 的那组交叉判据（前者读的
 #: 是那三条 id 的集合，后者读的是 key 集合 —— 它在那里是一条**固定散文**，两种语言各一列）。
 CONTROL_PORT_DOC_KEY = "readme.control_port.doc"
 

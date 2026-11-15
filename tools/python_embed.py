@@ -99,7 +99,7 @@ def abi():
     """pin 的系列（major.minor），就是 python3XX.* 里那个 XX。
 
     刻意不在这里写出版本号：pin 的唯一来源是 tools/verify_python_pin.py，抄一份就多一个会漂的
-    副本 —— tests/test_02_python_embed.py 有一条判据专门抓"别处也写了那个字面量"。
+    副本 —— tests/test_05_python_embed.py 有一条判据专门抓"别处也写了那个字面量"。
     """
     return SERIES
 

@@ -34,9 +34,9 @@ CCACHE_BASEDIR=<这棵树的根>    树内的绝对路径在命令行里先抹�
 
 实测（新工作树首次构建，缓存里全是别的树留下的条目，其中两棵树的源码已经删掉）：465 请求 464 命中
 （99.8%），`ninja -t deps` 里外来树路径 0 条，第二趟 `ninja: no work to do.`，
-`test_86` 3/3 绿。
+`test_36_deterministic_relink` 3/3 绿。
 
-同一路径上的同一个构建目录仍然命中 —— `build/` 的第二次构建、`build/link-probe` 的第二次 test_86
+同一路径上的同一个构建目录仍然命中 —— `build/` 的第二次构建、`build/link-probe` 的第二次 test_36_deterministic_relink
 都不付编译钱。把同一棵树换一个位置放也命中。
 
 两样都由 `tools/compiler_cache.py` 挂到 build 那一步的环境与启动器上（起 clang-cl 的是 ninja，

@@ -555,7 +555,7 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None):
     # 控制端口那三条 notice 的**文字与 id 都住在目录里**（readme.control_port.note.<id>，两种语言各一句）：
     #   控制端口**不是 .exe 的调用面**（没人拿 argv 去调它），所以那几条事实不再印在 --help 里，而由包里
     #   这份 README 说给读者听。id 与端口那份契约（tests/test_92 的 NOTICE_IDS）由 tests/test_82 双向
-    #   对死；包这一侧由 tests/test_93 判（README 里那几条 == 包内目录声明的那几条 == 契约那几条）。
+    #   对死；包这一侧由 tests/test_37_control_port_notices_in_the_package 判（README 里那几条 == 包内目录声明的那几条 == 契约那几条）。
     control_port_ids = common.control_port_note_ids()
     if not control_port_ids:
         return 2, lines + ["[FAIL] %s declares not a single %s key: the README of the package would not say the three facts "
