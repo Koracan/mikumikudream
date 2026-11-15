@@ -20,7 +20,7 @@ sha256_of / sha256_file / sha256_of_bytes，于是「这一处该按字节还是
 
 C++ 那一半（src/ 下手写的那份算法）原来也在这里判：扫 src/ 下 300 多份 *.cpp / *.h，找那份算法自己的
 常量、那个类名、以及别的库的 sha256 形迹。判据不读源码之后那三样都不许再读，那一半改成链接集合里的
-事实，住在 tests/test_60_sha256_single_implementation.py：那份实现只被一个目标编译（mmdm_core），读到它
+事实，住在 tests/test_29_sha256_single_implementation.py：那份实现只被一个目标编译（mmdm_core），读到它
 声明的每个目标链接行上都有 mmdm_core 一条边。**那里判不了的**（票面登记的覆盖损失）：有人换一个名字手写
 一份同样的算法 —— 链接期看不见一个不同名的符号；同样，另一个库的 sha256（QCryptographicHash / OpenSSL）
 在同一份 Qt 链接行上看不出来。同名同符号的第二份由编译器与链接器当场拦（重复定义）。
@@ -58,7 +58,7 @@ EXEMPTIONS = [
                "'s own criteria build (those trees hold no tools/ at all, so it cannot reach the one implementation).",
     ),
     dict(
-        path="tests/test_428_the_range_shrinks_and_the_cursor_stays.py",
+        path="tests/test_50_the_range_shrinks_and_the_cursor_stays.py",
         count=1,
         reason="the digest is taken inside the **script payload** this module hands to the embedded interpreter: tools/hashing.py is"
                " not importable there, and the two files it hashes are the ones the product just wrote on disk (the pose dump and"
@@ -209,7 +209,7 @@ def main(argv=None):
         for item in bad:
             print("[RED] %s" % item)
         print("[SUMMARY] %d red (the one implementation on this surface is tools/hashing.py; the C++ half is judged by"
-              " the link set in tests/test_60_sha256_single_implementation.py)" % len(bad))
+              " the link set in tests/test_29_sha256_single_implementation.py)" % len(bad))
         return 1
     print("[OK] sha256 has exactly one implementation on the Python surface: tools/hashing.py"
           " (%d files hit, all of them on the exemption list or the always-allowed list)" % len(found))

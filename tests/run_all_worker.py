@@ -8,7 +8,7 @@ import sys
 import unittest
 
 from run_all_collect import (COLD_START_COMMAND_SAMPLE, DEFAULT_PATTERN, FOREIGN_ENV,
-                             TimedTextResult, WINDOW_BINARY_NAME, case_name, guarded_suite,
+                             TimedTextResult, WINDOW_BINARY_NAMES, case_name, guarded_suite,
                              class_id, holder_cases, iter_cases, module_names, module_suite,
                              subtest_of, tier_modules, transcript_of)
 import src_read_audit
@@ -61,7 +61,7 @@ class WindowColdStartCounter(object):
     def note(self, argv):
         if not isinstance(argv, (list, tuple)) or not argv or not isinstance(argv[0], str):
             return
-        if os.path.basename(argv[0]) != WINDOW_BINARY_NAME:
+        if os.path.basename(argv[0]) not in WINDOW_BINARY_NAMES:
             return
         self.count += 1
         if len(self.commands) < COLD_START_COMMAND_SAMPLE:

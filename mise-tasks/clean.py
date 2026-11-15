@@ -123,7 +123,7 @@ orphan windows of this tree (printed in both modes; collected only with --apply)
 # ==================================== 白名单：`.dsh/` ====================================
 
 #: `.dsh/` 下**整棵保留**的六类资源 -> 为什么不能删。键就是 dsh_root 的那六个子路径常量，
-#: 所以"哪六类"这件事不在这里抄第二遍（tests/test_tools_mise_clean.py 双向判这张表与 SUBS 一致）。
+#: 所以"哪六类"这件事不在这里抄第二遍（tests/test_77_tools_mise_clean.py 双向判这张表与 SUBS 一致）。
 DSH_RESOURCE_REASONS = {
     dsh_root.SUB_TDA:
         "the policy asset <repo>/.dsh/tda/miku.pmx: cases that need the full character go RED without"

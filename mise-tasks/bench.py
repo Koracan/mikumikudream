@@ -4,7 +4,7 @@
 
 bench **不挂进** fast / full / self-test 任何一档：跑它由人显式发起，所以它不会在一个「跑一切」的
 命令里被无意带上。它自己的机器面判据住在 `mise run test --tier self-test` 的
-tests/test_run_all_bench_*.py 里（与 tests/test_tools_mise_test.py 判本入口同一条形状）。
+tests/test_run_all_bench_*.py 里（与 tests/test_78_tools_mise_test.py 判本入口同一条形状）。
 
 这个入口只做四件事：**判参数**（在任何东西被构建之前）、**建开发版**（除非 --no-build / --mmdm）、
 把剩下的参数原样交给 bench runner（benchmarks/run_bench.py）、把 runner 的退出码转交出去。

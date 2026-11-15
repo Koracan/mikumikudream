@@ -2,7 +2,7 @@
 
 这份文件说的是**规则**与**为什么**。从字节读出来的事实（类型、计数、关键帧、通道声明与冻结值）
 住在 `manifest.json`：它是登记册，记的是仓里已提交的字节，没有第二个候选值。
-`tests/test_fixture_channel_discipline.py` 拿它对着字节核对。
+`tests/test_54_fixture_channel_discipline.py` 拿它对着字节核对。
 
 ## 纪律：模型动作与相机动作分成两个文件
 
@@ -23,7 +23,7 @@ MikuMikuDance v9.32 里**照解 IK**，而 `ikoff-nocam.vmd`（只去掉那 3 �
 这条纪律是**可判定**的：新样机由规格写，规格显式声明自己的类（`vmd_kind`）与要测哪一段
 （`measures`），内容里实际有哪几段由字节推出；声明与内容不符时生成**当场失败**。
 已提交的这批字节把同一组事实登记在 manifest 的 `vmd_kind` / `tracks` / `measures` / `pollution` 里，
-由 `tests/test_fixture_channel_discipline.py` 独立断言（含反证：给模型动作加相机键必须红）。
+由 `tests/test_54_fixture_channel_discipline.py` 独立断言（含反证：给模型动作加相机键必须红）。
 
 ## 含相机段的 VMD（清单）
 
@@ -56,17 +56,17 @@ MikuMikuDance v9.32 里**照解 IK**，而 `ikoff-nocam.vmd`（只去掉那 3 �
   （`ikoff-goodcam` 实验已取消），所以连「重造不影响采集结果」这句话都不能说。
 * 判据是「**提交的字节 == 登记表里的冻结值**」：漂移照样被抓，锚是冻结常量，不是任何人此刻的输出。
 * ⚠️ 这 9 份**不是模板**：它们相机块里是**旧字节序**（`(x1, y1, x2, y2)`）。照抄它们的形状写新样机会写出
-  MMD 不认的相机段；写侧现在的正确顺序见 `tests/test_24_camera_interp_byte_order.py`。
+  MMD 不认的相机段；写侧现在的正确顺序见 `tests/test_19_camera_interp_byte_order.py`。
 * **每份的原因写在它自己的登记条目里**（manifest 的 `pollution.note`）：本节只做索引，
   理由不在这一层再抄一份。
 * 登记表（manifest 的 `pollution.frozen_sha256`）是**唯一活副本**：用例从它读，这里不另立一份哈希表
-  （下面的清单由 `tests/test_fixture_channel_discipline.py` 与 manifest 逐条比对）。
+  （下面的清单由 `tests/test_54_fixture_channel_discipline.py` 与 manifest 逐条比对）。
 
 顺带钉住的一条（同样决定「真值是否还适用」）：`ik-toggle-on-nocam.vmd` / `ik-toggle-off-nocam.vmd`
 **不在**冻结名单里，但它们的字节**就是那两次采集真正消费的输入** ——
 与采集当时记下的 `motion.sha256` **逐字节相同**（= manifest 里这两条各自的 `sha256`）。
 真值「腿动 / 腿不动」对仓库样机适用，靠的就是这条字节同一性；字节一改，这条同一性就断
-（那时真值不再适用）⇒ 判它的是 `tests/test_28_clean_ik_truth_ingest.py` 的
+（那时真值不再适用）⇒ 判它的是 `tests/test_22_clean_ik_truth_ingest.py` 的
 `CleanIkTruthPinTest`：读已入库的 `assets/oracle/<run>/provenance.json` 里采集当时记下的
 `motion.sha256`，与仓库里那份样机逐字节比 —— 正控绿，翻一位必红（反证就在同一个类里）。
 

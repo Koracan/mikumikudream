@@ -71,7 +71,7 @@
   放法、清单组件、白名单条目与必需项判据都读 `tools/portable_common.py` 的 `PACKAGE_TEXT_FILES`，加一份随包
   文本只在那张表里加一行。包内那一份与渲染结果逐字节相同、含 CR 即红那几条在
   `check_portable.check_api_doc` / `check_api_internal_doc` / `check_skill_doc` /
-  `check_control_port_doc`（判据在 `tests/test_84b_packaged_api_doc.py`）。
+  `check_control_port_doc`（判据在 `tests/test_34_packaged_api_doc.py`）。
 - 行尾规则住在暂存根的那份 `.gitattributes` 上（`* text eol=lf`，不做仓库根通配）。判据用
   `git check-attr text eol -- <包内那份文件>` 核它读到的是 `text=set` / `eol=lf`。规则载体不进包，它管的是
   暂存树，不是给用户的字节。
@@ -106,7 +106,7 @@
 - 行尾规则有两条，各管一棵树：仓库里那一份由 `i18n/.gitattributes` 管，暂存区里那一份由打包器写在暂存根的
   那份 `.gitattributes` 管（`* text eol=lf`，不做仓库根通配）。两份的 sha 相同（搬的是字节），而它们的字节
   都被 `manifest.json` 记着，所以两边都要有确定的规则。
-- 判据 `tools/test_84b_packaged_api_doc.py`：包里那一份与仓库里那一份逐字节相同、`tr()` 找得到它、
+- 判据 `tools/test_34_packaged_api_doc.py`：包里那一份与仓库里那一份逐字节相同、`tr()` 找得到它、
   它在包内清单与部署白名单里各有一条（带理由）、两棵树的行尾规则都确定。
 
 ## 逐字节可复现
@@ -124,9 +124,9 @@ target 全部带 MSVC 的 `/Brepro`（`cmake/mmdm_common.cmake` 的 `mmdm_apply_
     del build\mmdm.exe && mise run build && sha256sum build\mmdm.exe
     del build\mmdm.exe && mise run build && sha256sum build\mmdm.exe
 
-判据分两半：快档的形状臂读构建系统生成的那张图（`tests/test_85_link_determinism_flag.py`：每条 link.exe 的
+判据分两半：快档的形状臂读构建系统生成的那张图（`tests/test_35_link_determinism_flag.py`：每条 link.exe 的
 链接行都要带那个开关）；全量档的重链臂真的链两次比字节
-（`tests/test_86_deterministic_relink.py`，在探针构建目录里跑，不碰 `build\` 与
+（`tests/test_36_deterministic_relink.py`，在探针构建目录里跑，不碰 `build\` 与
 `build\portable-build\`）。
 
 ## 依赖清单（每项都有判据）
@@ -165,7 +165,7 @@ sha256），打包时调用它。`platforms/qoffscreen.dll` 必须在白名单�
 
 ## 净化环境验收（本地就能跑，不需要第二台干净机器）
 
-    <python> tests/run_all.py --tier full --pattern "test_06_portable_package.py|test_15_packaged_acceptance_extended.py" --mmdm build\mmdm.exe
+    <python> tests/run_all.py --tier full --pattern "test_11_portable_package.py|test_16_packaged_acceptance_extended.py" --mmdm build\mmdm.exe
 
 那批用例自己会：把 zip 解到仓库外、剥掉 PATH 上的 Qt/Python、清空所有 `MMDM_*` 变量、cwd 定在干净区，然后跑：
 
@@ -188,7 +188,7 @@ sha256），打包时调用它。`platforms/qoffscreen.dll` 必须在白名单�
 
 判据里那几条的反证都改坏包，不改判据自己：删包内文档、删/掏空包内那份文案目录、把包里那个 GUI 换成 CLI、
 在数据根里预置一份 `control-port = off`。每一条都必须红并点名改坏的是哪一样，复原之后转绿
-（`tests/test_15_packaged_acceptance_extended.py` 的 `TheCounterProofSetTest`）。
+（`tests/test_16_packaged_acceptance_extended.py` 的 `TheCounterProofSetTest`）。
 
 ### README 的「按语言」范围：整份（票 02 起）
 
@@ -268,6 +268,6 @@ README 那一族 key 与动作清单 / 端口那份契约的双向对死在 `tes
     <python> tools\deploy_crt.py --self-test
     <python> tools\check_portable.py --root <包树> --self-test   # 含窗口路径那棵树 / README 那一节
 
-`tests/test_06_portable_package.py` 的 `TheCounterProofSetTest` 逐条先红后绿（缺 DLL / 开发构建的 exe 混进包 /
+`tests/test_11_portable_package.py` 的 `TheCounterProofSetTest` 逐条先红后绿（缺 DLL / 开发构建的 exe 混进包 /
 改名 / 版本不符 / 同哈希 / 缺 qoffscreen / mtime 推后仍同哈希 / README 那一节删掉一条 / 窗口路径的 exe 起不来 /
 把包副本数据根的 `config` 那一格堵住（宿主写不了它那份端口文件），每条都必须红并点名）。明细以该文件为准。

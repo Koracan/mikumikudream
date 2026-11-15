@@ -138,7 +138,7 @@ def windeployqt_env(qt_root, base=None):
     **不继承**调用者的 PATH；其余环境变量照常继承（base 给什么就是什么）。候选清单于是只由
     「pin 的那一份 Qt + 我们那个 exe」决定，与跑它那台机器无关。
 
-    反向的那条纪律见 tests/test_03_qt_whitelist.py 与 tests/test_15_packaged_acceptance_extended.py：
+    反向的那条纪律见 tests/test_08_qt_whitelist.py 与 tests/test_16_packaged_acceptance_extended.py：
     「PATH 里没有 Qt 时那条臂仍然绿」+「弹掉一个真被用到的 dll 必须红」。
     """
     env = dict(os.environ if base is None else base)
@@ -155,7 +155,7 @@ def windeployqt_candidates(qt_root, exe, timeout=600, base=None):
     PATH 由 windeployqt_env() 自己给（**只有** pin 的那一份 Qt 的 bin）：windeployqt 靠 PATH
     解析依赖，吃调用者的 PATH 会让候选清单随机器变（本机实测 13 / 14 / 15 三种，见 windeployqt_env
     的注释）。base 传进来的只是「其余环境变量」（判据要证明自己在没有 Qt 的 PATH 里也成立时，
-    传净化环境 + 一个会被忽略的 PATH，见 tests/test_03_qt_whitelist.py）。
+    传净化环境 + 一个会被忽略的 PATH，见 tests/test_08_qt_whitelist.py）。
     """
     tool = windeployqt_path(qt_root)
     if not os.path.isfile(tool):
@@ -211,7 +211,7 @@ def crosscheck(qt_root, exe, base=None):
       * windeployqt 列了一个既不在白名单、也不在 QT_DROPPED 的东西 ⇒ 红（Qt 的需求变了，人要来做决定）。
 
     base 是"调用者的其余变量"（默认 = 真实环境）；判据要证明自己在**没有 Qt 的 PATH** 里也成立时
-    传净化环境 —— 见 tests/test_03_qt_whitelist.py 的那条常规读数（票 15 Comments 的处置）。
+    传净化环境 —— 见 tests/test_08_qt_whitelist.py 的那条常规读数（票 15 Comments 的处置）。
     """
     listed, blob = windeployqt_candidates(qt_root, exe, base=base)
     lines = ["[INFO] windeployqt listed %d candidates (%s)" % (len(listed), windeployqt_path(qt_root))]

@@ -20,7 +20,7 @@
 
 ## 0.2 寻址顺序（唯一实现 `tools/dsh_root.py`）
 
-`.dsh/{tda,lamb,vendor,qt,ground}/**` 的寻址只有 `candidates(sub)` / `dsh_root(sub)` 一份实现，消费者全部改用它（`tests/ground_truth.py`、`tools/vendor_refs.py`、`tools/verify_qt.py`、`test_13` / `test_28`）；不许自己拼祖先链。
+`.dsh/{tda,lamb,vendor,qt,ground}/**` 的寻址只有 `candidates(sub)` / `dsh_root(sub)` 一份实现，消费者全部改用它（`tests/ground_truth.py`、`tools/vendor_refs.py`、`tools/verify_qt.py`、`test_15_oracle_samples` / `test_22_clean_ik_truth_ingest`）；不许自己拼祖先链。
 
 1. 显式覆盖（最高、权威）：`$MMDM_TDA_MIKU` / `$MMDM_TDA_DIR` / `$MMDM_VENDOR_DIR` / `$MMDM_QT_ROOT` / `$MMDM_GROUND_DIR` / `$MMDM_LAMB_FILE` / `$MMDM_LAMB_DIR`。指定了只看它，不在就是环境坏了（miku / lamb 红，其他响亮 skip），不回落；`$MMDM_GROUND_DIR` 的实现留着，但没有定位器消费者（只有 `tests/test_02_dsh_root.py` 判这条覆盖本身）。
 2. `<主检出>/.dsh/`（第一自动候选）：`<git-common-dir>/..` + `/.dsh/{tda,lamb,vendor,qt/<版本>/<arch>,ground}`；没有 git 或不是仓库则这条不存在（不抛异常）。
@@ -33,11 +33,11 @@
 
 - 自造样机派生的真值可以入库（此后换机器不再需要 `.dsh/`）。
 - 第三方模型 / 动作派生的真值只能留在仓库外），永远不能变成依赖；出路是摘要化后删。
-- 我们自己手工产出的文件放 `assets/mmd-authored/`；不许放 `assets/fixtures/`（已提交样机的目录，由登记册对着字节逐条对账，见 `tests/test_02_fixtures.py`）。
+- 我们自己手工产出的文件放 `assets/mmd-authored/`；不许放 `assets/fixtures/`（已提交样机的目录，由登记册对着字节逐条对账，见 `tests/test_04_fixtures.py`）。
 
 ## 2. 例外
 
 - 主树 `build/**` 属 (a)，但陈旧守卫依赖主树 `build/*.exe`（守卫的职责正是发现它旧了）。
 - (a) 的清理入口是 `mise run clean`（`mise-tasks/clean.py`，默认只打印计划）：白名单之外全删。表里除了上面那六类资源，还有 `.dsh/wt`、`.dsh/skills`，以及 `build/` 的构建状态与产物、便携包（`dist`、`portable-build`）与运行期数据（`config` `projects` `cache`）。
-- (c) 现在没有契约消费者，树里也没有一条判据读它：`tests/test_58_real_mmd_attribution.py` 那条现场比对已随现场一起删掉（它要的真值不可入库）。
+- (c) 现在没有契约消费者，树里也没有一条判据读它：`tests/test_28_real_mmd_attribution.py` 那条现场比对已随现场一起删掉（它要的真值不可入库）。
 - `.dsh/` 里现在有什么：看盘（`ls .dsh`）；取回命令与 pin 见 `docs/build/vendor-refs.md`。

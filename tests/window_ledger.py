@@ -4,9 +4,22 @@ import os
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
-# 一次窗口调用 = 一次 mmdm_gui.exe 的进程启动，worker 在 spawn 那条缝上数真的 launch 次数，超预算即作废该模块结论
+# 一次窗口调用 = 一次窗口程序的进程启动，worker 在 spawn 那条缝上数真的 launch 次数，超预算即作废该模块结论
 WINDOW_COLD_START_BUDGETS = {
-    "test_428_the_range_shrinks_and_the_cursor_stays": (1, "the beat after the edit that shrinks the live range:"
+    "test_11_portable_package": (35, "the whole-package acceptance drives the packaged window program"
+        " (MikuMikuDream.exe, the package's name for the same program) through five blocks, and every arm starts its"
+        " own process: its own data root, its own stdout and its own control port are the evidence, so one process"
+        " cannot stand in for another. 35 launches in one run of this module (measured 2026-11-15); the number is the"
+        " bound, so an arm that starts another window has to be argued for here instead of added silently"),
+    "test_16_packaged_acceptance_extended": (6, "the extended package acceptance starts its own copy of the packaged"
+        " window program per arm (the class-level session that the picture and the operator answers come from, the"
+        " sanitized control-port arm and the window-path arm), because the sanitized environment's data root sits next"
+        " to that process's own exe copy: 6 launches in one run of this module (measured 2026-11-15)"),
+    "test_34_packaged_api_doc": (4, "the packaged API document is judged against what the packaged window"
+        " program itself prints, so every arm has to ask that program again: the class-level payload plus the arms"
+        " that doctor the package and ask again. 4 launches in one run of this module (measured 2026-11-15); the"
+        " number is the bound"),
+    "test_50_the_range_shrinks_and_the_cursor_stays": (1, "the beat after the edit that shrinks the live range:"
         " ONE real-display control port carries the whole string (the three keys written, physics on, the live"
         " preview, one beat, the last key deleted, one beat, the named scrub and the undo) because the beat that"
         " must not print the range sentence is that window's own clock and its own viewport batch, and the batch"
@@ -14,6 +27,10 @@ WINDOW_COLD_START_BUDGETS = {
         " another batch. The host with no window is an mmdm.exe run (--session start), which costs no window at"
         " all and is where the byte products (the pose dump and the rendered picture) live. Every counter-proof is"
         " arithmetic over those two runs' readings doctored in memory and starts no window"),
+    "test_72_run_all_subtree": (1, "the subtree arm starts the real window program exactly once, as the process the"
+        " block hands down to the run: that process is what the killed run has to collect, and the criterion reads its"
+        " end by identity (its own handle) instead of starting a second window. One launch in one run (measured"
+        " 2026-11-15); a second window would mean the criterion judged a process the block never opened"),
 }
 
 WINDOWLESS_HOST_MODULES = {}
@@ -23,17 +40,39 @@ WINDOW_HOST_CLASSES = {
 }
 
 WINDOW_HOST_REASONS = {
-    "test_428_the_range_shrinks_and_the_cursor_stays": "[window-run] what it judges is that window's own beat:"
+    "test_11_portable_package": "[window-run] the object under test is the shipped package, and one of the things it"
+        " has to show is that the window program inside it really comes up: the window path, the control port in a"
+        " sanitized environment and the preference-off arm each need that process's own stdout and its own data root."
+        " A host with no window cannot stand in (there is no window program there at all), so this row stays on the"
+        " window host and pays for its launches",
+    "test_16_packaged_acceptance_extended": "[window-run] it drives the packaged window program as an agent would: the"
+        " control port it opens, the window path of the new entry name and the picture that comes back are that"
+        " process's own answers. The windowless host serves the byte products, not those answers, so this row stays"
+        " on the window host and pays for its launches",
+    "test_34_packaged_api_doc": "[window-run] the object it reads is the packaged window program's own payload:"
+        " --api-json of that program is the independent source the document is reconciled against, and an arm that"
+        " doctors the package has to ask that program again rather than trust the first answer. A host with no"
+        " window has no such program to ask, so this row stays on the window host and pays for its launches",
+    "test_50_the_range_shrinks_and_the_cursor_stays": "[window-run] what it judges is that window's own beat:"
         " after an edit that shrinks the live range, the batch the beat hands over (its frame, its instance count"
         " and its identity), the picture in hand, and that the window process prints no out-of-range sentence -"
         " beat_viewport and the viewport widget exist only in the program that links the interface layer, so a"
         " host with no window has no beat to judge. The byte products of that same edit are read on a host with"
         " no window (an mmdm.exe run, which costs this row no window). Every counter-proof is arithmetic over"
         " those two runs' readings doctored in memory and starts no window",
+    "test_72_run_all_subtree": "[window-run] it needs a real window process to kill: the run it judges has to hand a"
+        " process down to a block and then be killed, and the only process whose survival is a defect is the real"
+        " window program (it holds build/mmdm_gui.exe open). A stand-in process would prove nothing about the lock"
+        " the product's own exe takes",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事
 WINDOW_BINARY_NAME = "mmdm_gui.exe"
+# 包内那个 GUI 换了名字（打包器给它的入口名，见 tools/portable_common.py 的 GUI_PACKAGE_NAME）：
+# 同一个程序的两个名字都要数，否则包内那一族的窗口冷启从来不计入预算。两处拼法一致由
+# tests/run_all_collect.py 的 window_name_problems() 判，那里不 import 打包实现，只读它的 AST。
+WINDOW_PACKAGED_BINARY_NAME = "MikuMikuDream.exe"
+WINDOW_BINARY_NAMES = (WINDOW_BINARY_NAME, WINDOW_PACKAGED_BINARY_NAME)
 
 COLD_START_COMMAND_SAMPLE = 12
 

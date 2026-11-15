@@ -272,7 +272,7 @@ def self_test(root, needles=None):
 
             为什么必须同步（实测踩过）：不同步的话判据先卡在"mmdm.exe 的大小对不上"—— 那是**另一条**
             判据，"包里有没有构建机绝对路径"这条根本没被走到，于是这条反证红得不是地方
-            （test_06 的 proof 2 是同一件事，那里的注释也写着）。
+            （test_11_portable_package 的 proof 2 是同一件事，那里的注释也写着）。
             """
             target = os.path.join(tree, common.CLI_PACKAGE_NAME)
             with open(target, "ab") as handle:

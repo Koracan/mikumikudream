@@ -101,8 +101,8 @@ H2 量级对比（`scripts/h2_compare.py`）与各用例的数值真值。
 * 六组对照的期望：`identity`、`amp-10pct`、`tau-x1.2` 各 3 PASS；`amp-50pct`、`tau-x2.0`、`freq-x5`
   各 FAIL 一条判据（rc=1）。
 * 拿**真实 dump** 当 `ours` 的那一组**必须 FAIL**：`dump_bones` 不给 `--profile` ⇒ 那是 **FK 轨迹**
-  （物理没推进）。这条锁在 `tests/test_09_oracle.py`，防止有人把合成对照读成「我们的物理通过了 H2」。
-* 复现命令 / 参数 / 窗口两代口径以 `tests/test_09_oracle.py` 为准（它每次跑都重跑一遍并断言判定与比值）；
+  （物理没推进）。这条锁在 `tests/test_12_oracle.py`，防止有人把合成对照读成「我们的物理通过了 H2」。
+* 复现命令 / 参数 / 窗口两代口径以 `tests/test_12_oracle.py` 为准（它每次跑都重跑一遍并断言判定与比值）；
   `synthetic/control-results.json` 是它的实测产物。
 
 ## 报告侧怎么消费 `h2.json`（t09a4）

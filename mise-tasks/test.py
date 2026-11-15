@@ -71,7 +71,7 @@ SELF_TEST_TIER = "self-test"
 #: 判的是**归一化之后**的串（补 .py 的唯一实现在 tests/run_all_collect.normalize_pattern），所以
 #: 写 --pattern test_* 也落在这条判词上；两侧的判词文案同样只有一份（default_pattern_verdict）。
 #: 另一处默认在 tests/run_all.py 的 argparse（--pattern 的 default）；这条判据由 runner 那一半
-#: （tests/test_run_all_tiers.py 的 pattern 覆盖判据）钉住两边不漂 —— 改一处必须改另一处。
+#: （tests/test_73_run_all_tiers.py 的 pattern 覆盖判据）钉住两边不漂 —— 改一处必须改另一处。
 DEFAULT_PATTERN = "test_*.py"
 
 EXIT_OK = 0

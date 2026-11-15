@@ -14,9 +14,9 @@
 | `mise run build` | configure 之前 | `[FAIL]` + rc 5（缺解释器 / 缺校验器）或 rc 6（系列不符）；不 configure |
 | `mise run test` | build 之前 | `[FAIL]` + rc 1（缺解释器）/ rc 5（缺校验器）/ rc 4（系列不符）；不 build、不跑测试 |
 | `cmake/mmdm_python.cmake` | configure 阶段（由 `cmake/mmdm_common.cmake` 接入顶层 `include(mmdm_common)`） | `FATAL_ERROR`，消息带找到的完整版本 / pin 的期望系列 / 从哪个路径来的，并原样带出校验器的输出 |
-| `tests/test_02_python_pin.py` | 每次跑测试 | 用例红；另有 `mmdm python <script.py> [-- args…]` 证明编译期写死的那条 home 在运行期跑的是 pin 那个系列的解释器 |
+| `tests/test_06_python_pin.py` | 每次跑测试 | 用例红；另有 `mmdm python <script.py> [-- args…]` 证明编译期写死的那条 home 在运行期跑的是 pin 那个系列的解释器 |
 
-`MMDM_PYTHON_ROOT` 声明在 `mise.toml` 的 `[env]` 里，唯一一份（`tests/test_02_python_pin.py` 钉住没有第二处抄写）：没显式给时取 mise 解析出来的那份工具 python（`[tools] python`），仓库里不写死任何一台机器上的路径；显式给的仍然优先。但给了不算数：任何一次构建 / 测试都会先拿这个前缀去校验系列。
+`MMDM_PYTHON_ROOT` 声明在 `mise.toml` 的 `[env]` 里，唯一一份（`tests/test_06_python_pin.py` 钉住没有第二处抄写）：没显式给时取 mise 解析出来的那份工具 python（`[tools] python`），仓库里不写死任何一台机器上的路径；显式给的仍然优先。但给了不算数：任何一次构建 / 测试都会先拿这个前缀去校验系列。
 
 ## 会失败的路（先红 → 改回 → 绿）
 
@@ -27,4 +27,4 @@
 | 解释器跑不起来 | 前缀里放一个假的 `python.exe` | rc=6（把校验器的 rc 带出来），不 configure |
 | 明确没前缀 | 直接 configure 且既不设 `MMDM_PYTHON_ROOT` 也不设 `Python3_ROOT_DIR` | `FATAL_ERROR`「找不到要校验的 CPython 前缀」 |
 
-自动化版本在 `tests/test_02_python_pin.py`：`FailingPathsTest`、`ConfigureStageGuardTest`（真的 `cmake/mmdm_python.cmake` + 一棵临时树 + 改坏 pin 的校验器副本，含正控：pin 不改必须绿）。
+自动化版本在 `tests/test_06_python_pin.py`：`FailingPathsTest`、`ConfigureStageGuardTest`（真的 `cmake/mmdm_python.cmake` + 一棵临时树 + 改坏 pin 的校验器副本，含正控：pin 不改必须绿）。

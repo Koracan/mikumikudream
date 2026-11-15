@@ -178,7 +178,7 @@ TXT_ROW_RE = {
                          r"window_cold_start_budget=(?P<cold_start_budget>\S+)$"),
     "block": re.compile(r"^\[BLOCK\] module=(?P<module>\S+) block=(?P<block>\S+) pid=(?P<pid>\S+) "
                         r"rc=(?P<rc>\S+) elapsed=(?P<elapsed>\S+) cases=(?P<cases>\d+)$"),
-    #   形状与写入端自己那张表同源（tests/test_run_all_result_file.py 的 DEATH_ROW）：died_on 是个
+    #   形状与写入端自己那张表同源（tests/test_67_run_all_result_file.py 的 DEATH_ROW）：died_on 是个
     #   没有空白的 token（用例全名 / "-" / "none"），output 与 transcript 允许有空格（路径里有空格）。
     "block-death": re.compile(r"^\[BLOCK-DEATH\] module=(?P<module>\S+) block=(?P<block>\S+) "
                               r"rc=(?P<rc>\S+) died_on=(?P<died_on>\S+) output=(?P<output>.*) "

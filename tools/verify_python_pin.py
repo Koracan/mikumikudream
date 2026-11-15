@@ -17,7 +17,7 @@
   * `cmake/mmdm_python.cmake`（由 `cmake/mmdm_common.cmake` 在 configure 阶段接入，调用者是顶层
     `CMakeLists.txt` 的 `include(mmdm_common)`）：同样的 rc 语义 -> `FATAL_ERROR`，
     消息里点名「**找到的完整版本** vs **pin 的期望系列** vs 从哪个路径来的」；
-  * `tests/test_02_python_pin.py`：断言「在跑的那份解释器的**系列** == pin 的系列」，并用
+  * `tests/test_06_python_pin.py`：断言「在跑的那份解释器的**系列** == pin 的系列」，并用
     `mmdm -b --python` 证明**编译期写死的那条 home 在运行期跑的是同一个系列的**解释器。
 
 ## 为什么 pin 到**系列**（major.minor），而不是某个 patch 号
