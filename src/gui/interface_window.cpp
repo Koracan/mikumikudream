@@ -72,6 +72,12 @@ QString the_typed_text_of(int key, bool shift) {
     }
     if (key >= Qt::Key_0 && key <= Qt::Key_9)
         return QString(QChar(static_cast<char>('0' + (key - Qt::Key_0))));
+    if (key == Qt::Key_Period)
+        return QString::fromUtf8(".");
+    if (key == Qt::Key_Minus)
+        return QString::fromUtf8("-");
+    if (key == Qt::Key_Comma)
+        return QString::fromUtf8(",");
     return QString();
 }
 
@@ -117,8 +123,8 @@ std::string the_panel_switches_text(const session::AppViewFlags &panels) {
 //   answers that carry them (the switches themselves, and the cells either side of a dock close) can not drift apart.
 const std::vector<operators::DataField> &the_panel_cell_declaration() {
     static const std::vector<operators::DataField> cells{
-        {"viewport", DataType::Boolean}, {"timeline", DataType::Boolean}, {"structure", DataType::Boolean},
-        {"properties", DataType::Boolean}, {"console", DataType::Boolean}, {"help", DataType::Boolean}};
+        {"viewport", DataType::Boolean},   {"timeline", DataType::Boolean}, {"structure", DataType::Boolean},
+        {"properties", DataType::Boolean}, {"console", DataType::Boolean},  {"help", DataType::Boolean}};
     return cells;
 }
 
@@ -137,7 +143,8 @@ std::string the_widget_roster(MainWindow &window) {
 
 std::string a_cell_row(const PropertiesPanel::Cell &cell, bool with_the_enabled_bit) {
     std::string row = std::string("{") + json::quote("component") + ":" + a_quoted(cell.component) + "," +
-                      json::quote("value") + ":" + json::number(cell.value);
+                      json::quote("value") + ":" + json::number(cell.value) + "," + json::quote("text") + ":" +
+                      a_quoted(cell.text);
     if (with_the_enabled_bit)
         row += "," + json::quote("enabled") + ":" + (cell.enabled ? "true" : "false");
     return row + "}";
@@ -164,10 +171,11 @@ std::string the_panel_cells(const PropertiesPanel &panel) {
            json::quote("pose_line") + ":" + a_quoted(live.pose_line) + "," + json::quote("morph") + ":{" +
            json::quote("name") + ":" + a_quoted(live.morph) + "," + json::quote("weight") + ":" +
            json::number(live.morph_weight) + "," + json::quote("enabled") + ":" +
-           (live.morph_enabled ? "true" : "false") + "}," + json::quote("camera") + ":{" + json::quote("line") + ":" +
-           a_quoted(live.camera_line) + "," + json::quote("perspective") + ":" +
-           (live.camera_perspective ? "true" : "false") + "," + json::quote("values") + ":[" + camera_values + "]}," +
-           json::quote("problem") + ":" + a_quoted(live.problem) + "}";
+           (live.morph_enabled ? "true" : "false") + "," + json::quote("text") + ":" + a_quoted(live.morph_text) +
+           "}," + json::quote("camera") + ":{" + json::quote("line") + ":" + a_quoted(live.camera_line) + "," +
+           json::quote("perspective") + ":" + (live.camera_perspective ? "true" : "false") + "," +
+           json::quote("values") + ":[" + camera_values + "]}," + json::quote("problem") + ":" +
+           a_quoted(live.problem) + "}";
 }
 
 //   The time view's own cells: the frames it spans, the rows it shows, and the three window-private cells it is scrolled
@@ -357,56 +365,64 @@ void register_the_window_calls() {
         " refused with, the time view's frame, zoom, scroll and row filter, and the roster of the key widgets the window"
         " carries. It reads no picture and walks no beat",
         {},
-        AnswerData{
-            "what each widget of this window holds right now, read off those widgets",
-            {{"refreshes", DataType::Integer},
-             {"properties",
-              DataType::Object,
-              false,
-              {{"visible",
-                DataType::Object,
-                false,
-                {{"bone", DataType::Boolean},
-                 {"transform", DataType::Boolean},
-                 {"morph", DataType::Boolean},
-                 {"camera", DataType::Boolean}}},
-               {"rows", DataType::Integer},
-               {"values",
-                DataType::List,
-                false,
-                {{"component", DataType::Text}, {"value", DataType::Number}, {"enabled", DataType::Boolean}}},
-               {"pose_line", DataType::Text},
-               {"morph",
-                DataType::Object,
-                false,
-                {{"name", DataType::Text}, {"weight", DataType::Number}, {"enabled", DataType::Boolean}}},
-               {"camera",
-                DataType::Object,
-                false,
-                {{"line", DataType::Text},
-                 {"perspective", DataType::Boolean},
-                 {"values", DataType::List, false, {{"component", DataType::Text}, {"value", DataType::Number}}}}},
-               {"problem", DataType::Text}}},
-             {"time_view",
-              DataType::Object,
-              false,
-              {{"frame", DataType::Integer},
-               {"start_frame", DataType::Integer},
-               {"end_frame", DataType::Integer},
-               {"rows", DataType::Integer},
-               {"filter", DataType::Text},
-               {"zoom", DataType::Integer},
-               {"scroll_frame", DataType::Integer},
-               {"scroll_row", DataType::Integer},
-               {"line_x", DataType::Integer}}},
-             {"roster",
-              DataType::List,
-              false,
-              {{"name", DataType::Text},
-               {"class", DataType::Text},
-               {"visible", DataType::Boolean},
-               {"width", DataType::Integer},
-               {"height", DataType::Integer}}}}},
+        AnswerData{"what each widget of this window holds right now, read off those widgets",
+                   {{"refreshes", DataType::Integer},
+                    {"properties",
+                     DataType::Object,
+                     false,
+                     {{"visible",
+                       DataType::Object,
+                       false,
+                       {{"bone", DataType::Boolean},
+                        {"transform", DataType::Boolean},
+                        {"morph", DataType::Boolean},
+                        {"camera", DataType::Boolean}}},
+                      {"rows", DataType::Integer},
+                      {"values",
+                       DataType::List,
+                       false,
+                       {{"component", DataType::Text},
+                        {"value", DataType::Number},
+                        {"text", DataType::Text},
+                        {"enabled", DataType::Boolean}}},
+                      {"pose_line", DataType::Text},
+                      {"morph",
+                       DataType::Object,
+                       false,
+                       {{"name", DataType::Text},
+                        {"weight", DataType::Number},
+                        {"text", DataType::Text},
+                        {"enabled", DataType::Boolean}}},
+                      {"camera",
+                       DataType::Object,
+                       false,
+                       {{"line", DataType::Text},
+                        {"perspective", DataType::Boolean},
+                        {"values",
+                         DataType::List,
+                         false,
+                         {{"component", DataType::Text}, {"value", DataType::Number}, {"text", DataType::Text}}}}},
+                      {"problem", DataType::Text}}},
+                    {"time_view",
+                     DataType::Object,
+                     false,
+                     {{"frame", DataType::Integer},
+                      {"start_frame", DataType::Integer},
+                      {"end_frame", DataType::Integer},
+                      {"rows", DataType::Integer},
+                      {"filter", DataType::Text},
+                      {"zoom", DataType::Integer},
+                      {"scroll_frame", DataType::Integer},
+                      {"scroll_row", DataType::Integer},
+                      {"line_x", DataType::Integer}}},
+                    {"roster",
+                     DataType::List,
+                     false,
+                     {{"name", DataType::Text},
+                      {"class", DataType::Text},
+                      {"visible", DataType::Boolean},
+                      {"width", DataType::Integer},
+                      {"height", DataType::Integer}}}}},
         [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("widgets", answer);
@@ -656,8 +672,8 @@ void register_the_window_calls() {
             const std::string text = the_help_about_text();
             answer.view() = window->show_the_help(text);
             answer.reading.text = std::string("{\"help\":\"about\",\"bytes\":") +
-                                  an_integer(static_cast<long long>(text.size())) +
-                                  ",\"payload\":" + a_quoted(text) + "}";
+                                  an_integer(static_cast<long long>(text.size())) + ",\"payload\":" + a_quoted(text) +
+                                  "}";
             return answer;
         }));
 
@@ -673,8 +689,8 @@ void register_the_window_calls() {
             const std::string text = the_help_usage_text();
             answer.view() = window->show_the_help(text);
             answer.reading.text = std::string("{\"help\":\"usage\",\"bytes\":") +
-                                  an_integer(static_cast<long long>(text.size())) +
-                                  ",\"payload\":" + a_quoted(text) + "}";
+                                  an_integer(static_cast<long long>(text.size())) + ",\"payload\":" + a_quoted(text) +
+                                  "}";
             return answer;
         }));
 

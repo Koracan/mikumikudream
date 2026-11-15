@@ -18,6 +18,8 @@
 #include "runtime/data_dirs.h"
 #include "session/view_write.h"
 
+#include <algorithm>
+
 #include <QtCore/QCoreApplication>
 #include <QtCore/QSize>
 #include <QtCore/QString>
@@ -781,27 +783,48 @@ void MainWindow::the_title_follows_the_save_point() {
         setWindowTitle(title);
 }
 
+//   A morph weight lives in [0, 1], which is the slider's own range and the morph-key door's domain. The cell lets any
+//   number be typed and the door holds every phase inside it; the confirm shows the number it landed, so this layer
+//   names the same two ends the door does.
+constexpr double kTheWeightLow = 0.0;
+constexpr double kTheWeightHigh = 1.0;
+
 //   One field of the panel, landed on the entry that owns its subject: a pose component is one number of the selected
 //   bone's pose, the morph cell is one weight of the selected morph, and a camera cell is one number of the scene
 //   camera's framing. The panel speaks the numbers a person reads, so a camera number is turned back into the data
-//   layer's language here, and a switch cell arrives as the 1 and 0 its entry takes. Every phase of this door holds the
-//   number as the gesture candidate and none writes a key: the Enter a cell takes is a confirm of what was typed, and
-//   the Return that writes keys is keypose (it reads this candidate first). No phase writes text back into the cell.
+//   layer's language here, and a switch cell arrives as the 1 and 0 its entry takes. Typing holds the number as it was
+//   typed; the confirm is the one moment a number is closed - a camera angle folded into [-180, 180] - and the cells show
+//   what it landed. No phase of this door writes a key: the Return that does is keypose (it reads this candidate first).
 bool MainWindow::land_a_field(const std::string &component, double value, const char *phase, std::string *problem) {
     const bool typing = std::string(phase) == "typing";
     operators::Params params;
     const char *entry = "properties_field";
+    //   What the confirm landed in the panel's own language, when the cell that has to show it back is not the pose
+    //   entry's: the pose cells are written back by the entry that computed their numbers.
+    double confirmed = value;
+    bool show_it = false;
     //   The one place that decides the panel never lands a key: the two entries above the pose one take a phase, and the
     //   panel always asks for the one that holds the number as the gesture candidate.
     if (component == PropertiesPanel::the_morph_component()) {
         entry = "edit_morph";
         params["morph"] = properties_ != nullptr ? properties_->selected_morph() : std::string();
-        params["weight"] = io::number_text(value);
+        confirmed = std::clamp(value, kTheWeightLow, kTheWeightHigh);
+        params["weight"] = io::number_text(confirmed);
         params["phase"] = "preview";
+        //   The cell shows the weight the candidate landed, which is the nearer end of the range for a number typed
+        //   outside it: the picture, the cell and the key all carry the one number.
+        show_it = !typing;
     } else if (PropertiesPanel::is_a_camera_component(component)) {
         entry = "edit_camera";
+        if (!typing) {
+            //   An angle is the one number the confirm changes without changing the framing: 200 degrees and -160 are
+            //   the same turn, so the cell is written back with the smaller spelling of it.
+            if (component.rfind("camera_angle_", 0) == 0)
+                confirmed = PropertiesPanel::the_angle_folded(value);
+            show_it = true;
+        }
         params["component"] = component;
-        params["value"] = io::number_text(PropertiesPanel::as_stored(component, value));
+        params["value"] = io::number_text(PropertiesPanel::as_stored(component, confirmed));
         params["phase"] = "preview";
     } else {
         params["component"] = component;
@@ -818,6 +841,8 @@ bool MainWindow::land_a_field(const std::string &component, double value, const 
             *problem = answer.refusal.empty() ? operators::call_status_text(status, answer.ok) : answer.refusal;
         return false;
     }
+    if (show_it && properties_ != nullptr)
+        properties_->show_the_confirmed(component, confirmed);
     return true;
 }
 

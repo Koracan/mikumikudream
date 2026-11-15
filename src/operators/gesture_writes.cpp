@@ -16,6 +16,7 @@
 #include "io/text_spelling.h"
 #include "session/view_write.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <string>
@@ -265,17 +266,24 @@ AnswerWith<EditData, View> the_morph_weight_written(const Params &params, const 
     const std::string morph = param_text(params, "morph");
     double weight = 0.0;
     (void)param_number(params, "edit_morph", "weight", &weight);
+    //   A weight outside [0, 1] is not a larger weight, it is not a weight: the evaluation reads the held number as it
+    //   is, so holding 5 would draw a five-times mesh no key could ever say. Every phase lands the nearer end of the
+    //   slider's range instead, and the line names the number that was typed beside the one that is held.
+    const double asked = weight;
     const std::string what = std::string(lands ? "key morph weight (" : "hold morph weight (") + io::quote(morph) +
-                             " = " + io::number_text(weight) + ")";
+                             " = " + io::number_text(asked) + ")";
     if (edit.models() == 0)
         return a_component_refusal(edit, view,
                                    what + ": this scene holds no model - a morph belongs to one model, so there is no"
                                           " weight of it to hold");
-    if (!std::isfinite(weight) || weight < 0.0 || weight > 1.0)
+    if (!std::isfinite(asked))
         return a_component_refusal(edit, view,
-                                   what + ": a morph weight is a number in [0, 1] (the slider's own range), and " +
-                                       io::number_text(weight) +
-                                       " is not one; NOTHING was held and the undo stack did not move");
+                                   what + ": a morph weight that is not a finite number has no nearer end to be"
+                                          " held at; NOTHING was held and the undo stack did not move");
+    weight = std::clamp(asked, 0.0, 1.0);
+    const std::string the_clamp = weight == asked ? std::string()
+                                                  : " (typed " + io::number_text(asked) + ", held " +
+                                                        io::number_text(weight) + " - a weight lives in [0, 1])";
     ModelCells cells;
     std::string why;
     if (!the_model_of_this_call(params, edit, view, &cells, &why))
@@ -295,7 +303,7 @@ AnswerWith<EditData, View> the_morph_weight_written(const Params &params, const 
         Params key;
         key["morph"] = morph;
         key["frame"] = std::to_string(static_cast<int>(frame));
-        key["weight"] = param_text(params, "weight");
+        key["weight"] = io::number_text(weight);
         key["model"] = the_model_identity_cell(edit, cells.index);
         AnswerWith<EditData> written = the_morph_key_set(key, edit, view, history);
         if (!written.ok)
@@ -305,7 +313,7 @@ AnswerWith<EditData, View> the_morph_weight_written(const Params &params, const 
         return a_component_answer(
             written.edit(), std::move(written.deltas), dropped,
             what + ": frame " + std::to_string(static_cast<int>(frame)) + " of " +
-                the_model_cell(edit, cells.asset, cells.index) +
+                the_model_cell(edit, cells.asset, cells.index) + the_clamp +
                 (moved ? " holds one morph key (weight " + io::number_text(weight) +
                              ", written by the one morph-key door 'motion_set_morph_key'); one key is one step,"
                        : " already carried exactly this weight, so no key was written and no step was made, and") +
@@ -321,15 +329,15 @@ AnswerWith<EditData, View> the_morph_weight_written(const Params &params, const 
     entry.weight = static_cast<float>(weight);
     candidate.put_morph(entry);
     const View held = session::write_the_candidate(view, candidate);
-    return a_component_answer(
-        edit, WriteAccount{}, held,
-        what + ": " + the_model_cell(edit, cells.asset, cells.index) + " frame " +
-            std::to_string(static_cast<int>(frame)) +
-            " is held as the gesture override (the evaluation reads it after the motion's own"
-            " sampled weight, so the picture is the one these keys make); the candidate pose holds " +
-            std::to_string(held.candidate().morphs.size()) + " morph weight(s) and " +
-            std::to_string(held.candidate().bones.size()) +
-            " bone(s); no key, no undo entry, no replay, nothing in the project file");
+    return a_component_answer(edit, WriteAccount{}, held,
+                              what + ": " + the_model_cell(edit, cells.asset, cells.index) + " frame " +
+                                  std::to_string(static_cast<int>(frame)) +
+                                  " is held as the gesture override (the evaluation reads it after the motion's own"
+                                  " sampled weight, so the picture is the one these keys make)" +
+                                  the_clamp + "; the candidate pose holds " +
+                                  std::to_string(held.candidate().morphs.size()) + " morph weight(s) and " +
+                                  std::to_string(held.candidate().bones.size()) +
+                                  " bone(s); no key, no undo entry, no replay, nothing in the project file");
 }
 
 using PoseComponentWrite = decltype(&the_pose_component_written);
@@ -404,7 +412,10 @@ void register_the_gesture_writes() {
     morph.params = {
         OperatorParam{"morph", true, "the morph whose weight is held, by the name this model wrote down", "",
                       ParamType::Text, false},
-        OperatorParam{"weight", true, "the weight to hold, a decimal number in [0, 1]", "", ParamType::Number, false},
+        OperatorParam{"weight", true,
+                      "the weight to hold; a number outside [0, 1] is held at the nearer end of that range, and the"
+                      " answer says which number was typed",
+                      "", ParamType::Number, false},
         OperatorParam{"phase", false,
                       "preview (the default) holds the weight as the gesture candidate while the field is"
                       " being typed (no key, no undo entry, no replay); commit writes it as this frame's"

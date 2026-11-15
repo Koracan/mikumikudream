@@ -23,6 +23,7 @@
 #include <QtGui/QMouseEvent>
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 namespace mmdm {
@@ -76,6 +77,14 @@ bool a_component_of_the_pose(const std::string &component, int *axis, bool *rota
     return false;
 }
 
+double the_size_of(const Quat &q) {
+    return std::sqrt(static_cast<double>(q.x) * q.x + static_cast<double>(q.y) * q.y + static_cast<double>(q.z) * q.z +
+                     static_cast<double>(q.w) * q.w);
+}
+
+//   Below this the four rotation cells are no rotation at all, and normalizing them would divide by nothing.
+constexpr double kTheShortestRotation = 1.0e-6;
+
 //   What the panel's number holds: the rotation the candidate carries (the fixed axis projected) and the projection
 //   that made it.
 struct ThePoseHeld {
@@ -83,47 +92,61 @@ struct ThePoseHeld {
     session::FixedAxisProjection projection;
 };
 
-//   The candidate this field holds: the pose the frame already evaluates to (a candidate the panel already holds
-//   included, so typing a second cell keeps the first), with the one cell the field names replaced. It is the same
-//   number a Return writes (keypose reads this candidate first), and it writes no key, so there is no delta and no
-//   step: an Enter in a cell is a confirm, not an edit.
-std::string the_pose_candidate_held(const EditData &edit, const session::View &view, const std::string &component,
-                                    double value, session::View *out, ThePoseHeld *pose) {
-    const std::size_t model = operators::gizmo_detail::the_model_the_selection_stands_on(edit, view);
+//   One number of the cells as the hand left it. An empty cell reads as zero, which is the number four cells of a
+//   rotation mean once one of them has been cleared.
+double the_cell_number(const PropertiesPanel &panel, const char *component) {
+    return a_number_of(panel.field_text(component), 0.0);
+}
+
+//   The candidate this field holds: the numbers the cells stand on, which is what the hand sees and what the keys will
+//   carry. Every press of the keyboard holds it and none writes a key, so a preview has no delta and no step; the Return
+//   (keypose) is what writes the keys, and the confirm is the one moment four cells have to be one rotation. It is the
+//   fixed axis that is projected on every press and not only on the confirm: dropping the swing changes the rotation the
+//   picture shows, while a quaternion and its unit spelling are the one rotation and can wait for the confirm.
+std::string the_pose_candidate_held(const PropertiesPanel &panel, const EditData &edit, const session::View &view,
+                                    const std::string &component, bool confirming, session::View *out,
+                                    ThePoseHeld *pose) {
     const ModelAsset *asset = operators::gizmo_detail::the_standing_asset(edit, view);
     const BoneIndex bone = view.selection().main_bone();
     if (asset == nullptr || bone < 0 || static_cast<std::size_t>(bone) >= asset->skeleton.bones.size())
         return "no bone is selected, so there is no pose field to hold";
     const FrameIndex frame = operators::the_frame_this_session_stands_on(edit, view);
-    const std::vector<ModelEvaluation> &poses = operators::gizmo_detail::the_pose_before_write_back(edit, view, frame);
-    if (model >= poses.size() || static_cast<std::size_t>(bone) >= poses[model].bones.size())
-        return "this frame answers no pose for the selected bone";
     int axis = 0;
     bool rotation = false;
     if (!a_component_of_the_pose(component, &axis, &rotation))
         return "'" + component + "' is not one of the seven pose cells";
-    const BonePose &standing = poses[model].bones[static_cast<std::size_t>(bone)];
+    const Quat the_rotation_cells{
+        static_cast<float>(the_cell_number(panel, "rx")), static_cast<float>(the_cell_number(panel, "ry")),
+        static_cast<float>(the_cell_number(panel, "rz")), static_cast<float>(the_cell_number(panel, "rw"))};
     GestureOverrideBone entry;
     entry.bone = bone;
     if (rotation) {
-        Quat turn = standing.anim_rotate;
-        float *cells[4] = {&turn.x, &turn.y, &turn.z, &turn.w};
-        *cells[axis] = static_cast<float>(value);
-        //   A bone that wrote down a fixed axis turns around no other one: the four cells are one quaternion, so what
-        //   the typed cells mean is projected onto that axis before it becomes the candidate. Translation stays as
-        //   typed, and the Return writes the projected rotation and nothing else.
+        const Quat turn = the_rotation_cells;
         pose->projection =
             session::project_onto_the_fixed_axis(asset->skeleton.bones[static_cast<std::size_t>(bone)], turn);
+        if (pose->projection.applied) {
+            //   A bone that wrote down a fixed axis turns around no other one, so the projection is what its four cells
+            //   mean: it is the candidate while they are being typed as well, because the swing it drops is a rotation
+            //   the hand would otherwise see and then lose. It makes the quaternion unit itself, so the confirm does not
+            //   normalize a second time and the two corrections cannot fight.
+            entry.rotation = pose->projection.rotation;
+        } else if (!confirming) {
+            //   Typing holds the number as it stands: a quaternion and its unit spelling are the same rotation, so the
+            //   picture is the one the confirm lands, and the cells stay as editable as they were typed.
+            entry.rotation = turn;
+        } else if (the_size_of(turn) < kTheShortestRotation) {
+            return "the four rotation cells hold the zero quaternion, which is no rotation at all";
+        } else {
+            entry.rotation = quat_normalize(turn);
+        }
         entry.has_rotation = true;
-        entry.rotation = pose->projection.rotation;
     } else {
-        Vec3 translation = standing.anim_translate;
-        float *cells[3] = {&translation.x, &translation.y, &translation.z};
-        *cells[axis] = static_cast<float>(value);
         entry.has_translation = true;
-        entry.translation = translation;
+        entry.translation =
+            Vec3{static_cast<float>(the_cell_number(panel, "px")), static_cast<float>(the_cell_number(panel, "py")),
+                 static_cast<float>(the_cell_number(panel, "pz"))};
     }
-    pose->rotation = entry.has_rotation ? entry.rotation : standing.anim_rotate;
+    pose->rotation = entry.has_rotation ? entry.rotation : the_rotation_cells;
     GestureOverride candidate = view.candidate();
     if (!candidate.belongs_to(view.selection().model_identity))
         candidate = GestureOverride{};
@@ -164,6 +187,21 @@ std::string the_projection_line(BoneIndex bone, const session::FixedAxisProjecti
            (the_projection_kept_nothing(projection)
                 ? "; that rotation was 180 degrees off the axis, so the candidate holds no rotation about it"
                 : "");
+}
+
+//   The cells a pose confirm writes back: a rotation is one number in four cells, and making it unit (or projecting it
+//   onto the fixed axis) moves all four, so the whole quaternion is shown and not only the cell that was typed. A
+//   translation cell is its own number and shows the one it landed.
+void show_the_confirmed_pose(PropertiesPanel &panel, const std::string &component, const ThePoseHeld &pose,
+                             double typed) {
+    if (component.empty() || component[0] != 'r') {
+        panel.show_the_confirmed(component, typed);
+        return;
+    }
+    panel.show_the_confirmed("rx", pose.rotation.x);
+    panel.show_the_confirmed("ry", pose.rotation.y);
+    panel.show_the_confirmed("rz", pose.rotation.z);
+    panel.show_the_confirmed("rw", pose.rotation.w);
 }
 
 //   One navigation of the camera this view looks through. Free, that is the editor camera: the step is immediate and the
@@ -855,12 +893,28 @@ void register_the_viewport_calls() {
              " phase)",
              "", operators::ParamType::Text},
         },
-        AnswerData{"the field this call drove, the part of editing it was in, and what the field holds",
-                   {{"component", DataType::Text},
-                    {"phase", DataType::Text},
-                    {"text", DataType::Text, true, {}, "the text the field holds, said by the typing phase"},
-                    {"value", DataType::Text, true, {}, "the number the field holds once it was written"},
-                    {"frame", DataType::Integer, true}}},
+        AnswerData{
+            "the field this call drove, the part of editing it was in, and what the field holds",
+            {{"component", DataType::Text},
+             {"phase", DataType::Text},
+             {"text", DataType::Text, true, {}, "the text the field holds, said by the typing phase"},
+             {"value", DataType::Text, true, {}, "the number the field holds once it was written"},
+             {"frame", DataType::Integer, true},
+             {"rotation",
+              DataType::List,
+              true,
+              {},
+              "the rotation the candidate holds as x, y, z, w: the typed numbers while they are being typed, and"
+              " the one rotation they are once they are confirmed"},
+             {"projection",
+              DataType::Boolean,
+              true,
+              {},
+              "whether a fixed-axis bone turned the rotation onto its own axis"},
+             {"fixed_axis", DataType::List, true, {}, "the axis of that bone, as x, y, z"},
+             {"kept_degrees", DataType::Number, true, {}, "how much of the typed rotation the axis kept"},
+             {"dropped_degrees", DataType::Number, true, {}, "how much of it went off the axis"},
+             {"held", DataType::Boolean, true, {}, "whether this call held the number as the gesture candidate"}}},
         [](const Params &params, const EditData &edit, const session::View &view, const session::EditStack &) {
             AnswerWith<EditData, session::View> answer;
             answer.edit() = edit;
@@ -905,11 +959,24 @@ void register_the_viewport_calls() {
             //   A caller may name the words it is typing; the window's own preview names none, so the cell keeps what
             //   the hand put there instead of a number formatted back into it.
             const bool text_was_named = params.find("text") != params.end();
+            //   Typing holds the number as it stands, so the picture follows the hand on every press: this call writes no
+            //   key, no delta and no step, and the number it holds is closed by the confirm.
             if (phase == "typing") {
                 if (text_was_named)
                     panel->type_into(component, text);
+                ThePoseHeld pose;
+                session::View held;
+                const std::string problem = the_pose_candidate_held(*panel, edit, view, component, false, &held, &pose);
+                if (!problem.empty()) {
+                    answer.refuse("properties_field: refusing: " + problem + "; nothing was held");
+                    answer.reading.text = answer.refusal;
+                    return answer;
+                }
+                answer.view() = std::move(held);
                 answer.reading.text = std::string("{\"component\":") + a_quoted(component) +
-                                      ",\"phase\":\"typing\",\"text\":" + a_quoted(panel->field_text(component)) + "}";
+                                      ",\"phase\":\"typing\",\"text\":" + a_quoted(panel->field_text(component)) +
+                                      the_rotation_cells(pose.rotation) + the_projection_cells(pose) +
+                                      ",\"held\":true}";
                 return answer;
             }
             if (phase == "cancel") {
@@ -919,22 +986,25 @@ void register_the_viewport_calls() {
             }
             if (!text.empty() && phase != "commit" && phase != "blur")
                 panel->type_into(component, text);
-            //   Every phase but typing and cancel holds the cell's number as the gesture candidate: the cell's own
-            //   Enter and the keyboard leaving it are one confirm of what was typed, and the Return that writes keys is
-            //   keypose, which reads this candidate first.
+            //   The confirm is the one phase that closes the number: an Enter in the cell and the keyboard leaving it are
+            //   the same confirm, and it holds the number as the rotation or the translation it landed. The Return that
+            //   writes keys is keypose, which reads this candidate first.
+            const std::string value_text = panel->field_text(component);
+            const bool confirming = phase == "commit" || phase == "blur";
             ThePoseHeld pose;
             session::View held;
-            const std::string problem = the_pose_candidate_held(
-                edit, view, component, a_number_of(panel->field_text(component), 0.0), &held, &pose);
+            const std::string problem =
+                the_pose_candidate_held(*panel, edit, view, component, confirming, &held, &pose);
             if (!problem.empty()) {
-                answer.refuse("properties_field: refusing: " + problem + "; nothing was done");
+                answer.refuse("properties_field: refusing: " + problem + "; nothing was held");
                 answer.reading.text = answer.refusal;
                 return answer;
             }
             answer.view() = std::move(held);
+            if (confirming)
+                show_the_confirmed_pose(*panel, component, pose, a_number_of(value_text, 0.0));
             answer.reading.text = std::string("{\"component\":") + a_quoted(component) +
-                                  ",\"phase\":" + a_quoted(phase) +
-                                  ",\"value\":" + a_quoted(panel->field_text(component)) +
+                                  ",\"phase\":" + a_quoted(phase) + ",\"value\":" + a_quoted(value_text) +
                                   ",\"frame\":" + an_integer(operators::the_frame_this_session_stands_on(edit, view)) +
                                   the_rotation_cells(pose.rotation) + the_projection_cells(pose) + ",\"held\":true}";
             if (pose.projection.applied)

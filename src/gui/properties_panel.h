@@ -40,6 +40,10 @@ class PropertiesPanel {
     //   panel applies to every cell it fills. A call that writes a field starts from what the cell shows, so the door is
     //   handed the data layer's own spelling.
     static double as_stored(const std::string &component, double shown);
+    //   The one turn a camera angle is spelled by, in the degrees the cell shows: 200 and -160 are the same heading, so a
+    //   confirm writes the smaller spelling of the turn and the hand reads which one it landed. A weight outside [0, 1]
+    //   has no equivalent inside and is clamped instead; an angle always has one, so this folds and does not clamp.
+    static double the_angle_folded(double degrees);
 
     //   Which of the four pages the panel shows right now: a page whose subject the selection does not stand on is not
     //   on the panel at all, title and cells together.
@@ -56,6 +60,9 @@ class PropertiesPanel {
         std::string component;
         double value = 0.0;
         bool enabled = false;
+        //   The words the cell shows: a confirm writes the landed number back and the hand reads it there, so the text
+        //   is a cell of its own and not a rendering of the number.
+        std::string text;
     };
 
     //   What the panel holds right now, read off its own widgets: the answer a script asks for. The pages are the
@@ -67,6 +74,7 @@ class PropertiesPanel {
         std::string morph;
         double morph_weight = 0.0;
         bool morph_enabled = false;
+        std::string morph_text;
         std::string camera_line;
         bool camera_perspective = false;
         std::vector<Cell> camera_values;
@@ -89,6 +97,9 @@ class PropertiesPanel {
     std::string selected_morph() const;
     std::string field_text(const std::string &component) const;
     void type_into(const std::string &component, const std::string &text);
+    //   What a confirm landed, shown in the cell it was typed in: the box's own six decimals, and past the gate that
+    //   keeps a refresh out of a cell holding the keyboard, because this is that confirm and not a refresh.
+    void show_the_confirmed(const std::string &component, double value);
     bool commit(const std::string &component, double value, std::string *problem);
     bool preview(const std::string &component, double value, std::string *problem);
     void cancel();
@@ -106,6 +117,7 @@ class PropertiesPanel {
     QDoubleSpinBox *make_a_field(QWidget *parent, const std::string &component, double low, double high);
     QDoubleSpinBox *the_field(const std::string &component) const;
     void show_a_number(const std::string &component, double value);
+    bool a_rotation_cell_holds_the_keyboard() const;
     void say_the_problem(const std::string &problem);
     static bool the_box_holds_the_keyboard(const QDoubleSpinBox *box);
 

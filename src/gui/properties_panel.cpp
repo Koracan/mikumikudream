@@ -82,6 +82,17 @@ double PropertiesPanel::as_stored(const std::string &component, double shown) {
     return shown;
 }
 
+//   A turn of 360 degrees is the same turn: the fold takes any angle to the one spelling inside [-180, 180], leaving an
+//   angle that is already spelled inside the range alone, so a hand that types 180 reads 180 back.
+double PropertiesPanel::the_angle_folded(double degrees) {
+    if (!(std::fabs(degrees) > 180.0))
+        return degrees;
+    double folded = std::fmod(degrees + 180.0, 360.0);
+    if (folded < 0.0)
+        folded += 360.0;
+    return folded - 180.0;
+}
+
 std::string PropertiesPanel::the_morph_component() { return "morph"; }
 
 PropertiesPanel::PropertiesPanel(QWidget *body) : body_(body) {
@@ -181,6 +192,18 @@ void PropertiesPanel::show_a_number(const std::string &component, double value) 
     box->setValue(value);
 }
 
+//   The four rotation cells are one number, so the refresh asks after all of them: while the hand holds one, the other
+//   three are part of what it is typing.
+bool PropertiesPanel::a_rotation_cell_holds_the_keyboard() const {
+    static const char *const kTheRotationCells[] = {"rx", "ry", "rz", "rw"};
+    for (const char *one : kTheRotationCells) {
+        const QDoubleSpinBox *field = the_field(one);
+        if (field != nullptr && the_box_holds_the_keyboard(field))
+            return true;
+    }
+    return false;
+}
+
 bool PropertiesPanel::the_box_holds_the_keyboard(const QDoubleSpinBox *box) {
     if (box->hasFocus())
         return true;
@@ -227,7 +250,10 @@ void PropertiesPanel::build_the_morph_page(QVBoxLayout *column) {
     morph_field_->setObjectName(QString::fromUtf8(the_field_object_name(the_morph_component()).c_str()));
     morph_field_->setDecimals(kFieldDecimals);
     morph_field_->setSingleStep(0.1);
-    morph_field_->setRange(0.0, 1.0);
+    //   A weight lives in [0, 1], but the cell does not police it: an out-of-range number is one the door holds at the
+    //   nearer end, and a cell whose own range rejected it would rewrite the hand's digits before the door ever read
+    //   them, so the confirm would land the number the cell fell back to instead of the one that was typed.
+    morph_field_->setRange(-kFieldLimit, kFieldLimit);
     morph_field_->setKeyboardTracking(false);
     morph_field_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     page->addWidget(morph_field_);
@@ -331,6 +357,15 @@ bool PropertiesPanel::preview(const std::string &component, double value, std::s
     return held;
 }
 
+//   The cell a confirm was typed in shows what it landed, even while it still holds the keyboard: the box rounds to its
+//   own six decimals, so the hand reads the number the keys carry from here on.
+void PropertiesPanel::show_the_confirmed(const std::string &component, double value) {
+    QDoubleSpinBox *box = the_field(component);
+    if (box == nullptr)
+        return;
+    box->setValue(value);
+}
+
 void PropertiesPanel::say_the_problem(const std::string &problem) {
     if (problem_label_ == nullptr)
         return;
@@ -405,8 +440,15 @@ void PropertiesPanel::refresh_the_pages(const std::string &the_properties_readin
         translation.size() == 3 ? translation[2] : 0.0, rotation.size() == 4 ? rotation[0] : 0.0,
         rotation.size() == 4 ? rotation[1] : 0.0,       rotation.size() == 4 ? rotation[2] : 0.0,
         rotation.size() == 4 ? rotation[3] : 1.0};
-    for (std::size_t at = 0; at < std::size(kThePoseComponents); ++at)
-        show_a_number(kThePoseComponents[at], pose_ok ? pose_numbers[at] : 0.0);
+    //   A refresh never rewrites a number the hand is inside of, and the four rotation cells are one number: while one
+    //   of them holds the keyboard the other three keep the values the hand found, and the confirm writes all four.
+    const bool typing_a_rotation = a_rotation_cell_holds_the_keyboard();
+    for (std::size_t at = 0; at < std::size(kThePoseComponents); ++at) {
+        const std::string component = kThePoseComponents[at];
+        if (typing_a_rotation && is_a_rotation(component))
+            continue;
+        show_a_number(component, pose_ok ? pose_numbers[at] : 0.0);
+    }
     enable_the_pose_cells(pose_ok && truth_cell(pose, "can_translate"), pose_ok && truth_cell(pose, "can_rotate"));
     if (pose_label_ != nullptr) {
         const std::string problem = text_cell(pose, "problem");
@@ -474,19 +516,22 @@ PropertiesPanel::LiveFields PropertiesPanel::live_fields() const {
     for (const char *one : kThePoseComponents) {
         double value = 0.0;
         bool enabled = false;
+        std::string text;
         for (const QDoubleSpinBox *field : fields_) {
             if (field->objectName().toStdString() != the_field_object_name(one))
                 continue;
             value = a_number(field->text().toStdString());
             enabled = field->isEnabled();
+            text = field->text().toStdString();
         }
-        live.values.push_back(Cell{one, value, enabled});
+        live.values.push_back(Cell{one, value, enabled, text});
     }
     if (morph_label_ != nullptr)
         live.morph = morph_label_->toolTip().toStdString();
     if (morph_field_ != nullptr) {
         live.morph_weight = a_number(morph_field_->text().toStdString());
         live.morph_enabled = morph_field_->isEnabled();
+        live.morph_text = morph_field_->text().toStdString();
     }
     if (camera_label_ != nullptr)
         live.camera_line = camera_label_->text().toStdString();
@@ -495,11 +540,14 @@ PropertiesPanel::LiveFields PropertiesPanel::live_fields() const {
         live.problem = problem_label_->text().toStdString();
     for (const char *one : kTheCameraComponents) {
         double value = 0.0;
+        std::string text;
         for (const QDoubleSpinBox *field : fields_) {
-            if (field->objectName().toStdString() == the_field_object_name(one))
+            if (field->objectName().toStdString() == the_field_object_name(one)) {
                 value = a_number(field->text().toStdString());
+                text = field->text().toStdString();
+            }
         }
-        live.camera_values.push_back(Cell{one, value, camera_page_ != nullptr && camera_page_->isVisible()});
+        live.camera_values.push_back(Cell{one, value, camera_page_ != nullptr && camera_page_->isVisible(), text});
     }
     return live;
 }

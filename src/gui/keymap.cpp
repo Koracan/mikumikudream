@@ -17,11 +17,15 @@ struct NamedKey {
 
 //   The names a key is spelled by besides one letter or one digit: a refusal lists them all, so this is the one
 //   place a name and a key code are the same fact.
+//   The sign and the point are named too: the cells of the properties panel hold decimal numbers, so a keyboard driven
+//   from outside could not type one of them without these two.
 const NamedKey kNamedKeys[] = {
-    {"backspace", Qt::Key_Backspace}, {"delete", Qt::Key_Delete}, {"down", Qt::Key_Down},     {"end", Qt::Key_End},
-    {"enter", Qt::Key_Enter},         {"escape", Qt::Key_Escape}, {"home", Qt::Key_Home},     {"left", Qt::Key_Left},
-    {"pagedown", Qt::Key_PageDown},   {"pageup", Qt::Key_PageUp}, {"return", Qt::Key_Return}, {"right", Qt::Key_Right},
-    {"space", Qt::Key_Space},         {"tab", Qt::Key_Tab},       {"up", Qt::Key_Up},
+    {"backspace", Qt::Key_Backspace}, {"comma", Qt::Key_Comma},       {"delete", Qt::Key_Delete},
+    {"down", Qt::Key_Down},           {"end", Qt::Key_End},           {"enter", Qt::Key_Enter},
+    {"escape", Qt::Key_Escape},       {"home", Qt::Key_Home},         {"left", Qt::Key_Left},
+    {"minus", Qt::Key_Minus},         {"pagedown", Qt::Key_PageDown}, {"pageup", Qt::Key_PageUp},
+    {"period", Qt::Key_Period},       {"return", Qt::Key_Return},     {"right", Qt::Key_Right},
+    {"space", Qt::Key_Space},         {"tab", Qt::Key_Tab},           {"up", Qt::Key_Up},
 };
 
 int key_of_name(const std::string &name) {
