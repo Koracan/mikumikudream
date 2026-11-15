@@ -61,7 +61,7 @@ RESIDENT_PHASE = "real_time_world_advance"
 
 #: 一拍占用的那几格：世界推进、装配、交接、上传+画。产品自己声明的那一串名字里的这四格。
 BEAT_PHASES = ("real_time_world_advance", "viewport_assembly",
-               "viewport_beat_hand_over", "viewport_beat_upload_and_draw")
+               "viewport_beat_hand_over", "viewport_beat_upload", "viewport_beat_draw")
 
 #: 量的那一段有多长：等这么多次拍过去（等的是产品自报的拍数，不是钟）。
 BEATS = 30

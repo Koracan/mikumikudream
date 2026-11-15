@@ -30,7 +30,7 @@
   哪一帧）。
 
 **它不判什么**：没有阈值、没有两臂之比、没有断言 —— 读数行里没有一个数会变成判词。它也不量真窗口那两格相位
-（`viewport_beat_hand_over` / `viewport_beat_upload_and_draw`）：那两格要一台真窗口才有，这一条按票面收窄成
+（`viewport_beat_hand_over` / `viewport_beat_upload` / `viewport_beat_draw`）：那几格要一台真窗口才有，这一条按票面收窄成
 "装配那一格 + appearance 的 skin 格"。它不判绝对性能，不判超过两个模型的规模，也不判这些重建是不是必须的。
 
 今天这两臂分得开的是哪一格：`sampler_builds_per_model`（只动模型 1 时读 `1,2`，两个都动时读 `2,2`）；
@@ -83,10 +83,10 @@ TWO_MODELS_EDITS = (FIRST_IDENTITY, SECOND_IDENTITY)
 #: 两臂的读数前缀（结果文件里的人读那一行按它分组）。
 ONE_MODEL = "one_model"
 TWO_MODELS = "two_models"
-#: 九格相位的稳定名（产品那一侧同一组名字；读数按名字取，不按位置）。
+#: 相位的稳定名（产品那一侧同一组名字；读数按名字取，不按位置）。
 PHASE_NAMES = ("edit_digest", "motion_encode", "viewport_assembly", "evaluation_replay",
                "state", "outline_and_live_range", "real_time_world_advance",
-               "viewport_beat_hand_over", "viewport_beat_upload_and_draw")
+               "viewport_beat_hand_over", "viewport_beat_upload", "viewport_beat_draw")
 #: 装配那一格相位的名字（这一条收窄成的那一格）。
 ASSEMBLY_PHASE = "viewport_assembly"
 CALLS_KEY = "calls"

@@ -44,8 +44,8 @@ COMMAND = ('{"type": "run_script", "code": "import mmdm\\n'
 
 RESIDENT_PHASE = 'real_time_world_advance'
 BEAT_PHASES = ('real_time_world_advance', 'viewport_assembly',
-               'viewport_beat_hand_over', 'viewport_beat_upload_and_draw')
-DRAG_PHASES = ('viewport_assembly', 'viewport_beat_hand_over', 'viewport_beat_upload_and_draw')
+               'viewport_beat_hand_over', 'viewport_beat_upload', 'viewport_beat_draw')
+DRAG_PHASES = ('viewport_assembly', 'viewport_beat_hand_over', 'viewport_beat_upload', 'viewport_beat_draw')
 
 BEATS = 30
 FRAMES = 30

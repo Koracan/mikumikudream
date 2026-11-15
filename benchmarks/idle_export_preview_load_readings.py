@@ -77,7 +77,7 @@ REFRESH_SAMPLES = 5
 
 #: The phase cells every bracket records (the beat's own cells and the assembly it guards).
 BRACKET_PHASES = ("viewport_beat_skipped", "viewport_assembly", "viewport_beat_hand_over",
-                  "real_time_world_advance", "viewport_beat_upload_and_draw")
+                  "real_time_world_advance", "viewport_beat_upload", "viewport_beat_draw")
 
 CLOCK_CELLS = ("beat_count", "schedule_lag_ms")
 
