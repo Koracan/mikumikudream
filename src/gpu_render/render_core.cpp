@@ -107,8 +107,9 @@ cbuffer MorphWeights : register(b6)
     float4 morph_weights[256];
 };
 
-//   形态的顶点偏移表：每一段是 (形态号, 偏移 xyz)，一段接一段。
-StructuredBuffer<float4> morph_hits : register(t7);
+//   形态的顶点偏移表：每一段是 (形态号, 偏移 xyz)，一段接一段，铺在一张 RGBA32F 纹理上。
+//   顶点阶段不读缓冲的 SRV（D3D11 那一侧读出来全是 0），所以这一族走纹理；一行的段数见 kMorphHitColumns。
+Texture2D<float4> morph_hits : register(t7);
 
 struct VSInput
 {
@@ -201,7 +202,8 @@ float3 shape_the_position(float3 rest, float4 shape)
     [loop]
     for (int k = 0; k < (int)shape.w; k++)
     {
-        const float4 hit = morph_hits[(int)shape.z + k];
+        const int at = (int)shape.z + k;
+        const float4 hit = morph_hits.Load(int3(at % 2048, at / 2048, 0));
         const int key = (int)hit.x;
         const float weight = morph_weights[key >> 2][key & 3];
         position = position + hit.yzw * weight;
@@ -417,7 +419,7 @@ void RenderCore::drop_geometry() {
     for (InstanceBuffers &resident : skinned_) {
         delete resident.vertices;
         delete resident.attributes;
-        delete resident.morph_hits;
+        delete resident.morph_hits_texture;
         delete resident.bone_matrices;
         delete resident.morph_weights;
     }
@@ -554,11 +556,9 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
         *failure = "[FAIL] viewport: cannot create the placeholder morph weight buffer";
         return false;
     }
-    placeholder_morph_hit_buffer_ =
-        graphics->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::StorageBuffer,
-                            static_cast<quint32>(cpu_render::kMorphHitFloats * sizeof(float) * 4));
-    if (placeholder_morph_hit_buffer_ == nullptr || !placeholder_morph_hit_buffer_->create()) {
-        *failure = "[FAIL] viewport: cannot create the placeholder morph offset buffer";
+    placeholder_morph_hit_texture_ = graphics->newTexture(QRhiTexture::RGBA32F, QSize(1, 1));
+    if (placeholder_morph_hit_texture_ == nullptr || !placeholder_morph_hit_texture_->create()) {
+        *failure = "[FAIL] viewport: cannot create the placeholder morph offset texture";
         return false;
     }
     //   相机那一格两个阶段都要：顶点着色器要 viewproj，片元着色器要 eye。
@@ -578,8 +578,8 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
          QRhiShaderResourceBinding::uniformBuffer(5, QRhiShaderResourceBinding::VertexStage, placeholder_bone_buffer_),
          QRhiShaderResourceBinding::uniformBuffer(6, QRhiShaderResourceBinding::VertexStage,
                                                   placeholder_morph_weight_buffer_),
-         QRhiShaderResourceBinding::bufferLoad(7, QRhiShaderResourceBinding::VertexStage,
-                                               placeholder_morph_hit_buffer_)});
+         QRhiShaderResourceBinding::sampledTexture(7, QRhiShaderResourceBinding::VertexStage,
+                                                   placeholder_morph_hit_texture_, textures_.sampler())});
     if (!placeholder_material_resources_->create()) {
         *failure = "[FAIL] viewport: cannot create the shader resource bindings of the material uniform";
         return false;
@@ -793,21 +793,31 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                 resident.attribute_bytes = attribute_bytes;
             }
             if (instance.morph_hits != nullptr && instance.morph_hit_count > 0) {
+                const std::size_t columns = static_cast<std::size_t>(kMorphHitColumns);
+                const std::size_t rows = (instance.morph_hit_count + columns - 1) / columns;
                 const std::size_t hit_bytes =
-                    instance.morph_hit_count * static_cast<std::size_t>(cpu_render::kMorphHitFloats) * sizeof(float);
-                delete resident.morph_hits;
-                resident.morph_hits = nullptr;
-                QRhiBuffer *fresh = graphics_->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::StorageBuffer,
-                                                         static_cast<quint32>(hit_bytes));
+                    rows * columns * static_cast<std::size_t>(cpu_render::kMorphHitFloats) * sizeof(float);
+                delete resident.morph_hits_texture;
+                resident.morph_hits_texture = nullptr;
+                QRhiTexture *fresh = graphics_->newTexture(QRhiTexture::RGBA32F,
+                                                           QSize(static_cast<int>(columns), static_cast<int>(rows)));
                 if (fresh == nullptr || !fresh->create()) {
                     delete fresh;
-                    *failure = "[FAIL] viewport: cannot create the morph offset buffer (" + std::to_string(hit_bytes) +
-                               " bytes, " + name + ")";
+                    *failure = "[FAIL] viewport: cannot create the morph offset texture (" + std::to_string(columns) +
+                               "x" + std::to_string(rows) + ", " + name + ")";
                     return false;
                 }
-                batch->uploadStaticBuffer(fresh, instance.morph_hits);
-                resident.morph_hits = fresh;
-                resident.morph_hit_count = instance.morph_hit_count;
+                //   最后一行只有前几段是真的：整张纹理按满行上传，尾巴补 0，读不到的段权重是 0。
+                std::vector<float> padded(rows * columns * static_cast<std::size_t>(cpu_render::kMorphHitFloats), 0.0f);
+                std::memcpy(padded.data(), instance.morph_hits,
+                            instance.morph_hit_count * static_cast<std::size_t>(cpu_render::kMorphHitFloats) *
+                                sizeof(float));
+                batch->uploadTexture(
+                    fresh,
+                    QRhiTextureUploadDescription(QRhiTextureUploadEntry(
+                        0, 0,
+                        QRhiTextureSubresourceUploadDescription(padded.data(), static_cast<quint32>(hit_bytes)))));
+                resident.morph_hits_texture = fresh;
                 tally.facts.created_skin_attribute_buffers += 1;
                 tally.facts.uploaded_skin_attribute_bytes += hit_bytes;
             }
@@ -818,12 +828,11 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
             resident.vertices = nullptr;
             delete resident.attributes;
             resident.attributes = nullptr;
-            delete resident.morph_hits;
-            resident.morph_hits = nullptr;
+            delete resident.morph_hits_texture;
+            resident.morph_hits_texture = nullptr;
             resident.asset_geometry_id = 0;
             resident.vertex_bytes = 0;
             resident.attribute_bytes = 0;
-            resident.morph_hit_count = 0;
             skipped.push_back(name + " carries no still mesh");
         }
 
@@ -1094,9 +1103,11 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                                                               resident.bone_matrices),
                      QRhiShaderResourceBinding::uniformBuffer(6, QRhiShaderResourceBinding::VertexStage,
                                                               resident.morph_weights),
-                     QRhiShaderResourceBinding::bufferLoad(
-                         7, QRhiShaderResourceBinding::VertexStage,
-                         resident.morph_hits != nullptr ? resident.morph_hits : placeholder_morph_hit_buffer_)});
+                     QRhiShaderResourceBinding::sampledTexture(7, QRhiShaderResourceBinding::VertexStage,
+                                                               resident.morph_hits_texture != nullptr
+                                                                   ? resident.morph_hits_texture
+                                                                   : placeholder_morph_hit_texture_,
+                                                               textures_.sampler())});
                 if (!resources->create()) {
                     *failure = "[FAIL] viewport: cannot create the shader resource bindings of material segment " +
                                std::to_string(at) + " (instance " + std::to_string(instance.index) + ", material " +
@@ -1236,7 +1247,8 @@ void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Rende
         const std::size_t segments = segment_count_of(instance);
         const InstanceBuffers &resident = skinned_[i];
         if (resident.vertices == nullptr || resident.attributes == nullptr || resident.bone_matrices == nullptr ||
-            resident.morph_weights == nullptr || index_buffers_[i] == nullptr || index_counts_[i] == 0) {
+            resident.morph_weights == nullptr || resident.morph_hits_texture == nullptr ||
+            index_buffers_[i] == nullptr || index_counts_[i] == 0) {
             segment += segments;
             continue;
         }

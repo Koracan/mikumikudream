@@ -47,6 +47,9 @@ constexpr std::size_t kSkinBoneLimit = 256;
 //   形态权重每四个一行；模型管线按这个行数声明那条 cbuffer。
 constexpr std::size_t kSkinMorphRows = 256;
 constexpr std::size_t kSkinMorphLimit = kSkinMorphRows * 4;
+//   形态偏移表走一张 RGBA32F 纹理：一行 2048 段，第 n 段在第 n / 2048 行第 n % 2048 列。顶点着色器里那个常数
+//   与它同一个数，改一处要改两处。
+constexpr int kMorphHitColumns = 2048;
 
 // 渲染到纹理核心：设备、渲染目标、一对像素、一批帧视图、一份显示选项进来，这一帧就画出去。
 // 视口控件是它的第一个调用方。它不拥有调用方的渲染目标，只拥有自己建的管线、uniform 与几何 buffer。
@@ -184,7 +187,7 @@ class RenderCore {
     //   模型管线的布局里还有"一条骨矩阵流、一条形态权重、一条形态偏移表"这几格：同样只给布局看。
     QRhiBuffer *placeholder_bone_buffer_ = nullptr;
     QRhiBuffer *placeholder_morph_weight_buffer_ = nullptr;
-    QRhiBuffer *placeholder_morph_hit_buffer_ = nullptr;
+    QRhiTexture *placeholder_morph_hit_texture_ = nullptr;
     //   一台设备一张贴图表：白 = 没挂贴图、品红 = 挂了解不开，两张标记与采样器都随它一起建、一起删。
     TextureTable textures_;
     // 一帧的每段材质 uniform 与逐段的着色资源（绘制时只切换这一族）。
@@ -211,13 +214,12 @@ class RenderCore {
     struct InstanceBuffers {
         QRhiBuffer *vertices = nullptr;
         QRhiBuffer *attributes = nullptr;
-        QRhiBuffer *morph_hits = nullptr;
+        QRhiTexture *morph_hits_texture = nullptr;
         QRhiBuffer *bone_matrices = nullptr;
         QRhiBuffer *morph_weights = nullptr;
         std::size_t asset_geometry_id = 0;
         std::size_t vertex_bytes = 0;
         std::size_t attribute_bytes = 0;
-        std::size_t morph_hit_count = 0;
         std::string bone_stream_version;
     };
     std::vector<InstanceBuffers> skinned_;
