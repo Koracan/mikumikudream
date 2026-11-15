@@ -185,7 +185,7 @@ AnswerWith<EditData> the_controllers_built(const Params &params, const EditData 
     const std::string op = "build_controllers";
     if (edit.models() == 0)
         return a_refusal(edit, op + ": refusing: this scene holds 0 model instance(s), so there is no skeleton to"
-                                  " recognize a chain in; nothing was written");
+                                    " recognize a chain in; nothing was written");
     std::size_t model = 0;
     std::string refusal;
     if (!the_model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model,
@@ -232,8 +232,9 @@ AnswerWith<EditData> the_controllers_built(const Params &params, const EditData 
                     continue;
                 refused_sides += (refused_sides.empty() ? "" : "; ") + chain.side + ": " + chain.refusal;
             }
-            return a_refusal(edit, op + ": refusing: no chain of this model could be recognized, so nothing was built (" +
-                                       refused_sides + ") - nothing was written");
+            return a_refusal(edit,
+                             op + ": refusing: no chain of this model could be recognized, so nothing was built (" +
+                                 refused_sides + ") - nothing was written");
         }
         IkConstraintGraph graph;
         ik_constraint_graph_capture_model(graph, asset->skeleton, asset->name);
@@ -281,14 +282,14 @@ AnswerWith<EditData> the_controllers_built(const Params &params, const EditData 
             continue;
         }
         if (param_text(params, "force") != "on")
-            return a_refusal(edit, op + ": refusing: the motion already holds a controller named '" + wanted.name +
-                                       "' captured in a different place (parent bone '" +
-                                       (existing->parent_bone.empty() ? std::string("(the world)")
-                                                                      : existing->parent_bone) +
-                                       "', rest " + std::to_string(static_cast<double>(existing->rest.x)) + "," +
-                                       std::to_string(static_cast<double>(existing->rest.y)) + "," +
-                                       std::to_string(static_cast<double>(existing->rest.z)) +
-                                       "). Ask for force to replace it as ONE undoable action - nothing was written");
+            return a_refusal(edit,
+                             op + ": refusing: the motion already holds a controller named '" + wanted.name +
+                                 "' captured in a different place (parent bone '" +
+                                 (existing->parent_bone.empty() ? std::string("(the world)") : existing->parent_bone) +
+                                 "', rest " + std::to_string(static_cast<double>(existing->rest.x)) + "," +
+                                 std::to_string(static_cast<double>(existing->rest.y)) + "," +
+                                 std::to_string(static_cast<double>(existing->rest.z)) +
+                                 "). Ask for force to replace it as ONE undoable action - nothing was written");
         replaced[index] = 1;
     }
     const DocumentGraph document = the_graph_the_document_holds(edit, model);
@@ -335,8 +336,8 @@ AnswerWith<EditData> the_controllers_built(const Params &params, const EditData 
         std::string match_error;
         if (built == nullptr || probe == nullptr ||
             !ik_constraint_graph_matches_model(*built, asset->skeleton, asset->name, *probe, match_error))
-            return a_refusal(edit, op + ": the graph this call would install does not match '" + asset->name + "': " +
-                                       match_error + " - nothing was written");
+            return a_refusal(edit, op + ": the graph this call would install does not match '" + asset->name +
+                                       "': " + match_error + " - nothing was written");
         GraphWrite graph_write;
         graph_write.model = model;
         graph_write.present = true;
@@ -371,8 +372,8 @@ AnswerWith<EditData> the_controllers_built(const Params &params, const EditData 
                               " already holds this graph, so nothing was written and no step was made";
     const bool landed = !deltas.empty();
     if (!hit || landed)
-        store.hold_the_controller_graph(landed ? next.identity() : edit.identity(), model, asset->key.text(), text, built,
-                                        controllers, tracks, derived, generated, chains);
+        store.hold_the_controller_graph(landed ? next.identity() : edit.identity(), model, asset->key.text(), text,
+                                        built, controllers, tracks, derived, generated, chains);
     const DerivedStore::ControllerGraphSlot &cell = store.controller_graph;
     const DocumentGraph after = the_graph_the_document_holds(landed ? next : edit, model);
     const std::string data =
@@ -480,7 +481,10 @@ void register_the_graph_family() {
          {"chains", DataType::Integer},
          {"controllers", DataType::List, false, {}, "the name of each controller the plan names"},
          {"created", DataType::Integer, false, {}, "how many controller tracks this call wrote into the motion"},
-         {"replaced", DataType::Integer, false, {},
+         {"replaced",
+          DataType::Integer,
+          false,
+          {},
           "how many of those tracks replaced one captured in another place (force was named)"},
          {"stored_bytes", DataType::Integer},
          {"document", DataType::Text}}};
