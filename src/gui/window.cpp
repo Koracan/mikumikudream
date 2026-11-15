@@ -782,24 +782,27 @@ void MainWindow::the_title_follows_the_save_point() {
 }
 
 //   One field of the panel, landed on the entry that owns its subject: a pose component is one number of the selected
-//   bone's key, the morph cell is one weight of the selected morph's key, and a camera cell is one number of the scene
+//   bone's pose, the morph cell is one weight of the selected morph, and a camera cell is one number of the scene
 //   camera's framing. The panel speaks the numbers a person reads, so a camera number is turned back into the data
-//   layer's language here, and a switch cell arrives as the 1 and 0 its entry takes. Typing is a candidate on all three
-//   (the two new ones hold one, the pose entry answers the words the cell holds) and writes no text back into the cell.
+//   layer's language here, and a switch cell arrives as the 1 and 0 its entry takes. Every phase of this door holds the
+//   number as the gesture candidate and none writes a key: the Enter a cell takes is a confirm of what was typed, and
+//   the Return that writes keys is keypose (it reads this candidate first). No phase writes text back into the cell.
 bool MainWindow::land_a_field(const std::string &component, double value, const char *phase, std::string *problem) {
     const bool typing = std::string(phase) == "typing";
     operators::Params params;
     const char *entry = "properties_field";
+    //   The one place that decides the panel never lands a key: the two entries above the pose one take a phase, and the
+    //   panel always asks for the one that holds the number as the gesture candidate.
     if (component == PropertiesPanel::the_morph_component()) {
         entry = "edit_morph";
         params["morph"] = properties_ != nullptr ? properties_->selected_morph() : std::string();
         params["weight"] = io::number_text(value);
-        params["phase"] = typing ? "preview" : "commit";
+        params["phase"] = "preview";
     } else if (PropertiesPanel::is_a_camera_component(component)) {
         entry = "edit_camera";
         params["component"] = component;
         params["value"] = io::number_text(PropertiesPanel::as_stored(component, value));
-        params["phase"] = typing ? "preview" : "commit";
+        params["phase"] = "preview";
     } else {
         params["component"] = component;
         params["phase"] = phase;

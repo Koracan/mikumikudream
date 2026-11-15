@@ -5,7 +5,6 @@
 #include "gui/viewport.h"
 #include "gui/window.h"
 
-#include "session/edit_data_write.h"
 #include "session/selection.h"
 #include "core/editor_camera.h"
 #include "core/gesture_override.h"
@@ -77,80 +76,60 @@ bool a_component_of_the_pose(const std::string &component, int *axis, bool *rota
     return false;
 }
 
-//   What the panel's number lands: the rotation the key holds afterwards, and the fixed-axis projection that made it.
-struct ThePoseWritten {
+//   What the panel's number holds: the rotation the candidate carries (the fixed axis projected) and the projection
+//   that made it.
+struct ThePoseHeld {
     Quat rotation;
     session::FixedAxisProjection projection;
 };
 
-//   The bone key this field would write: the pose the frame already evaluates to, with the one cell the field names
-//   replaced. A key that is already there keeps its curves, so typing a number does not flatten the interpolation.
-std::string the_bone_key_written(const EditData &edit, const session::View &view, const std::string &component,
-                                 double value, EditData *out, operators::WriteAccount *deltas, ThePoseWritten *pose) {
+//   The candidate this field holds: the pose the frame already evaluates to (a candidate the panel already holds
+//   included, so typing a second cell keeps the first), with the one cell the field names replaced. It is the same
+//   number a Return writes (keypose reads this candidate first), and it writes no key, so there is no delta and no
+//   step: an Enter in a cell is a confirm, not an edit.
+std::string the_pose_candidate_held(const EditData &edit, const session::View &view, const std::string &component,
+                                    double value, session::View *out, ThePoseHeld *pose) {
     const std::size_t model = operators::gizmo_detail::the_model_the_selection_stands_on(edit, view);
     const ModelAsset *asset = operators::gizmo_detail::the_standing_asset(edit, view);
     const BoneIndex bone = view.selection().main_bone();
     if (asset == nullptr || bone < 0 || static_cast<std::size_t>(bone) >= asset->skeleton.bones.size())
-        return "no bone is selected, so there is no pose field to write";
-    const std::string &bone_name = asset->skeleton.bones[static_cast<std::size_t>(bone)].name;
-    const FrameIndex frame = view.cursor();
-    BoneKeyframe key;
-    bool there_already = false;
-    if (const ModelValue *standing = edit.model_at(model); standing != nullptr) {
-        if (const BoneTrackValue *track = the_bone_track_named(standing->motion(), bone_name); track != nullptr) {
-            if (const BoneKeyframe *held = track->keyframes.find(frame); held != nullptr) {
-                key = *held;
-                there_already = true;
-            }
-        }
-    }
-    if (!there_already) {
-        const std::vector<ModelEvaluation> &poses =
-            operators::gizmo_detail::the_pose_before_write_back(edit, view, frame);
-        const ModelEvaluation *mine = nullptr;
-        for (const ModelEvaluation &one : poses) {
-            if (one.model_index == model)
-                mine = &one;
-        }
-        if (mine == nullptr || static_cast<std::size_t>(bone) >= mine->bones.size())
-            return "this frame answers no pose for the selected bone";
-        key.translation = mine->bones[static_cast<std::size_t>(bone)].anim_translate;
-        const Quat &rotation = mine->bones[static_cast<std::size_t>(bone)].anim_rotate;
-        key.rotation = Vec4{rotation.x, rotation.y, rotation.z, rotation.w};
-        key.frame = frame;
-    }
+        return "no bone is selected, so there is no pose field to hold";
+    const FrameIndex frame = operators::the_frame_this_session_stands_on(edit, view);
+    const std::vector<ModelEvaluation> &poses = operators::gizmo_detail::the_pose_before_write_back(edit, view, frame);
+    if (model >= poses.size() || static_cast<std::size_t>(bone) >= poses[model].bones.size())
+        return "this frame answers no pose for the selected bone";
     int axis = 0;
     bool rotation = false;
     if (!a_component_of_the_pose(component, &axis, &rotation))
         return "'" + component + "' is not one of the seven pose cells";
+    const BonePose &standing = poses[model].bones[static_cast<std::size_t>(bone)];
+    GestureOverrideBone entry;
+    entry.bone = bone;
     if (rotation) {
-        float *cells[4] = {&key.rotation.x, &key.rotation.y, &key.rotation.z, &key.rotation.w};
+        Quat turn = standing.anim_rotate;
+        float *cells[4] = {&turn.x, &turn.y, &turn.z, &turn.w};
         *cells[axis] = static_cast<float>(value);
         //   A bone that wrote down a fixed axis turns around no other one: the four cells are one quaternion, so what
-        //   the typed cells mean is projected onto that axis before it becomes the key. Translation stays as typed.
-        const Quat typed{key.rotation.x, key.rotation.y, key.rotation.z, key.rotation.w};
+        //   the typed cells mean is projected onto that axis before it becomes the candidate. Translation stays as
+        //   typed, and the Return writes the projected rotation and nothing else.
         pose->projection =
-            session::project_onto_the_fixed_axis(asset->skeleton.bones[static_cast<std::size_t>(bone)], typed);
-        key.rotation = Vec4{pose->projection.rotation.x, pose->projection.rotation.y, pose->projection.rotation.z,
-                            pose->projection.rotation.w};
+            session::project_onto_the_fixed_axis(asset->skeleton.bones[static_cast<std::size_t>(bone)], turn);
+        entry.has_rotation = true;
+        entry.rotation = pose->projection.rotation;
     } else {
-        float *cells[3] = {&key.translation.x, &key.translation.y, &key.translation.z};
+        Vec3 translation = standing.anim_translate;
+        float *cells[3] = {&translation.x, &translation.y, &translation.z};
         *cells[axis] = static_cast<float>(value);
+        entry.has_translation = true;
+        entry.translation = translation;
     }
-    pose->rotation = Quat{key.rotation.x, key.rotation.y, key.rotation.z, key.rotation.w};
-    BoneKeyWrite write;
-    write.model = model;
-    write.bone = bone_name;
-    write.frame = frame;
-    write.has_key = true;
-    write.key = key;
-    EditDelta delta;
-    std::string problem;
-    EditData next = write_a_bone_key(edit, write, &delta, nullptr, &problem);
-    if (!problem.empty())
-        return problem;
-    *out = std::move(next);
-    deltas->push_back(std::move(delta));
+    pose->rotation = entry.has_rotation ? entry.rotation : standing.anim_rotate;
+    GestureOverride candidate = view.candidate();
+    if (!candidate.belongs_to(view.selection().model_identity))
+        candidate = GestureOverride{};
+    candidate = candidate.placed_on(frame, view.selection().model_identity);
+    candidate.put(entry);
+    *out = session::write_the_candidate(view, candidate);
     return std::string();
 }
 
@@ -162,7 +141,7 @@ bool the_projection_kept_nothing(const session::FixedAxisProjection &projection)
 
 //   The cells that say what the fixed-axis projection did: whether it happened, the axis it happened about, and how
 //   many degrees the key kept and how many it dropped. A number outside the rotation cells reports the zeros.
-std::string the_projection_cells(const ThePoseWritten &pose) {
+std::string the_projection_cells(const ThePoseHeld &pose) {
     const session::FixedAxisProjection &projection = pose.projection;
     return std::string(",\"projection\":") + (projection.applied ? "true" : "false") + ",\"fixed_axis\":[" +
            json::number(projection.axis.x) + "," + json::number(projection.axis.y) + "," +
@@ -183,7 +162,7 @@ std::string the_projection_line(BoneIndex bone, const session::FixedAxisProjecti
            io::number_text(projection.kept_degrees) + " deg kept and " + io::number_text(projection.dropped_degrees) +
            " deg of swing dropped" +
            (the_projection_kept_nothing(projection)
-                ? "; that rotation was 180 degrees off the axis, so the key holds no rotation about it"
+                ? "; that rotation was 180 degrees off the axis, so the candidate holds no rotation about it"
                 : "");
 }
 
@@ -855,7 +834,10 @@ void register_the_viewport_calls() {
 
     add_operator(a_call_with_data(
         "properties_field",
-        "drive one field of the properties panel through one phase of editing and answer what it holds",
+        "drive one field of the properties panel through one phase of editing and answer what it holds. Every phase but"
+        " typing and cancel holds the cell's number as the gesture candidate: the Enter a cell takes, or the keyboard"
+        " leaving it, confirms what was typed and writes no key, and one Return (keypose) is what writes the keys of"
+        " every selected row",
         {
             {"component", true,
              "which field of the panel to drive: one of the seven pose components, morph for the"
@@ -937,22 +919,24 @@ void register_the_viewport_calls() {
             }
             if (!text.empty() && phase != "commit" && phase != "blur")
                 panel->type_into(component, text);
-            EditData written;
-            operators::WriteAccount deltas;
-            ThePoseWritten pose;
-            const std::string problem = the_bone_key_written(
-                edit, view, component, a_number_of(panel->field_text(component), 0.0), &written, &deltas, &pose);
+            //   Every phase but typing and cancel holds the cell's number as the gesture candidate: the cell's own
+            //   Enter and the keyboard leaving it are one confirm of what was typed, and the Return that writes keys is
+            //   keypose, which reads this candidate first.
+            ThePoseHeld pose;
+            session::View held;
+            const std::string problem = the_pose_candidate_held(
+                edit, view, component, a_number_of(panel->field_text(component), 0.0), &held, &pose);
             if (!problem.empty()) {
                 answer.refuse("properties_field: refusing: " + problem + "; nothing was done");
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            answer.edit() = std::move(written);
-            answer.deltas = std::move(deltas);
-            answer.reading.text =
-                std::string("{\"component\":") + a_quoted(component) + ",\"phase\":" + a_quoted(phase) +
-                ",\"value\":" + a_quoted(panel->field_text(component)) + ",\"frame\":" + an_integer(view.cursor()) +
-                the_rotation_cells(pose.rotation) + the_projection_cells(pose) + "}";
+            answer.view() = std::move(held);
+            answer.reading.text = std::string("{\"component\":") + a_quoted(component) +
+                                  ",\"phase\":" + a_quoted(phase) +
+                                  ",\"value\":" + a_quoted(panel->field_text(component)) +
+                                  ",\"frame\":" + an_integer(operators::the_frame_this_session_stands_on(edit, view)) +
+                                  the_rotation_cells(pose.rotation) + the_projection_cells(pose) + ",\"held\":true}";
             if (pose.projection.applied)
                 answer.log.assign(1,
                                   log_line(the_projection_kept_nothing(pose.projection) ? LogLevel::Warn : LogLevel::Ok,

@@ -591,10 +591,14 @@ void register_the_edit_writes_family() {
     add_operator(delete_key_row);
 
     Operator pose = a_write("keypose", the_pose_pinned);
-    pose.summary = "write the pose this motion already says at a frame down as one key: keypose(bone, frame). The"
-                   " values are that bone's own sampling at that frame, so the action carries them from here on";
+    pose.summary = "write this frame's keys for every row the selection holds: keypose(bone, frame). A row the gesture"
+                   " candidate holds is written as the numbers that candidate shows, and a row it does not hold as the"
+                   " motion's (or the camera track's) own value at that frame; a bone, a morph and the scene camera are"
+                   " the three subjects, and the candidate the keys now carry is dropped. One Return is one step";
     pose.params = {
-        a_param("bone", true, "the bone name to write the key on, or None for the bone the selection stands on",
+        a_param("bone", true,
+                "the bone name to write the key on, or None for every row the selection stands on (its bones, its"
+                " morphs, or the scene camera)",
                 ParamType::Text),
         a_param("frame", true,
                 "the frame to write the key at as a whole number; a negative frame means the frame the cursor stands"

@@ -193,21 +193,6 @@ AnswerWith<EditData, View> the_pose_component_written(const Params &params, cons
     return answer;
 }
 
-//   The six numbers of one camera key, off the framing this call edited: a key carries the whole framing, so the five
-//   numbers the call did not name are the ones the frame already reads.
-Params the_framing_as_a_key(const CameraParameters &framing) {
-    Params key;
-    key["frame"] = std::to_string(static_cast<int>(framing.frame));
-    key["look_at"] = io::number_text(framing.look_at.x) + "," + io::number_text(framing.look_at.y) + "," +
-                     io::number_text(framing.look_at.z);
-    key["angle"] = io::number_text(framing.angle.x) + "," + io::number_text(framing.angle.y) + "," +
-                   io::number_text(framing.angle.z);
-    key["distance"] = io::number_text(framing.distance);
-    key["fov"] = io::number_text(framing.fov_degrees);
-    key["perspective"] = framing.perspective ? "on" : "off";
-    return key;
-}
-
 std::string the_framing_text(const CameraParameters &framing) {
     return "look-at (" + io::vec3_text(framing.look_at) + "), angle (" + io::vec3_text(framing.angle) +
            ") radians, distance " + io::number_text(framing.distance) + ", field of view " +

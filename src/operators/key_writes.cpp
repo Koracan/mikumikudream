@@ -98,76 +98,196 @@ AnswerWith<EditData> the_bone_key_deleted(const Params &params, const EditData &
     return the_bone_key_answer(edit, outcome, cells, op);
 }
 
-//   The pose this frame already stands on, written down as one key: the values are the motion's own sampling at that
-//   frame, which is the pose a reader of the action sees when nothing else moves it.
-AnswerWith<EditData> the_pose_pinned(const Params &params, const EditData &edit, const session::View &view,
-                                     const session::EditStack &) {
+namespace {
+
+//   Whether the gesture candidate is about this frame and this model: it names both, so a stale one is not read here.
+bool the_candidate_is_on_this_frame(const session::View &view, const ModelCells &cells, FrameIndex at) {
+    return view.candidate().belongs_to_the_frame(at) && cells.model != nullptr &&
+           view.candidate().belongs_to(cells.model->model_identity());
+}
+
+//   The index a morph name stands on in this model, -1 when the model carries none.
+int the_morph_named(const ModelAsset &asset, const std::string &name) {
+    for (std::size_t at = 0; at < asset.morphs.size(); ++at) {
+        if (asset.morphs[at].name == name)
+            return static_cast<int>(at);
+    }
+    return -1;
+}
+
+}
+
+//   The keys this frame stands on, written down: every row the selection holds, each as one key of this frame. A row the
+//   gesture candidate holds is written as the numbers the candidate shows, and a row it does not hold as the motion's own
+//   sampling at that frame. Three subjects, three writers: a bone key, a morph key, and the scene camera's own key when
+//   the camera row is the selection.
+AnswerWith<EditData, session::View> the_pose_pinned(const Params &params, const EditData &edit,
+                                                    const session::View &view, const session::EditStack &history) {
     const std::string op = "keypose";
+    const auto refused = [&](const std::string &why) {
+        AnswerWith<EditData, session::View> answer;
+        return keep_both(std::move(answer), edit, view, why);
+    };
     if (view.playing())
-        return a_refusal(edit,
-                         "key pose: the PLAYBACK is RUNNING - the frame a key would land on is whichever frame the"
-                         " playback has walked to by then, so it is not the frame you picked (stop the playback"
-                         " first); NOTHING was written and the undo stack did not move");
-    if (edit.models() == 0)
-        return a_refusal(edit, "key pose: this scene holds no model - a key is written into one model's motion, and"
-                               " there is none here");
-    ModelCells cells;
-    std::string why;
-    if (!the_model_of_this_call(params, edit, view, &cells, &why))
-        return a_refusal(edit, the_model_refused(op, why));
-    std::string bone = param_text(params, "bone");
-    if (bone.empty() || bone == "None")
-        bone = the_main_bone_name(view, cells.asset);
-    if (bone.empty())
-        return a_refusal(edit, "key pose: NO BONE IS SELECTED YET - the selection IS the write target, so there is no"
-                               " bone to write the pose seen on this frame into (click a bone in the viewport, or click"
-                               " a bone row in the structure view; the model row is the MODEL, not a bone); NOTHING was"
-                               " written and the undo stack did not move");
+        return refused("key pose: the PLAYBACK is RUNNING - the frame a key would land on is whichever frame the"
+                       " playback has walked to by then, so it is not the frame you picked (stop the playback"
+                       " first); NOTHING was written and the undo stack did not move");
     int frame = 0;
     (void)param_integer(params, op, "frame", &frame);
     const FrameIndex at =
         frame < 0 ? static_cast<FrameIndex>(the_display_frame(edit, view)) : static_cast<FrameIndex>(frame);
-    const BoneIndex index = cells.asset->skeleton.find(bone);
-    SampledBoneMotion sample;
-    bool the_gesture_holds_the_pose = false;
-    if (index >= 0) {
-        sample = MotionSampler(*cells.asset, *cells.motion).bone_at(at, index);
-        //   A pose a gesture holds is the one the Return lands: the evaluated pose reads the motion and the candidate
-        //   together, so a drag still held is written as the numbers it shows and not as the keys under it. The
-        //   candidate names its frame and its model, so a stale one is not read here.
-        const GestureOverride &candidate = view.candidate();
-        for (const GestureOverrideBone &entry : candidate.bones) {
-            if (entry.bone == index && entry.holds())
-                the_gesture_holds_the_pose = true;
+    //   Which rows this Return writes: the one bone the call names, or every row the selection stands on. The camera is
+    //   one per scene and never stands beside a bone, so it is a row of its own.
+    std::string named = param_text(params, "bone");
+    if (named == "None")
+        named.clear();
+    const session::Selection &selection = view.selection();
+    EditData landing = edit;
+    WriteAccount deltas;
+    std::vector<std::string> notes;
+    std::vector<std::string> warnings;
+    std::string subject;
+    bool changed = false;
+
+    if (named.empty() && selection.on_the_scene_camera) {
+        subject = "the scene's own camera track";
+        const values::SceneCamera scene = the_scene_camera_at(edit, view, at);
+        CameraParameters framing = scene.camera;
+        framing.frame = at;
+        //   A framing a gesture holds is the one this Return lands: it is the framing the picture shows, so the key
+        //   written here is exactly it. With no candidate the track's own framing at this frame is the one written.
+        const bool held = scene.source == "candidate";
+        AnswerWith<EditData> written = the_camera_key_written(the_framing_as_a_key(framing), landing, view, history);
+        if (!written.ok)
+            return refused(written.refusal);
+        changed = written.edit().identity() != landing.identity();
+        deltas.insert(deltas.end(), written.deltas.begin(), written.deltas.end());
+        landing = std::move(written.edit());
+        notes.push_back(
+            "frame " + std::to_string(static_cast<int>(at)) +
+            (held ? " takes the framing the gesture holds" : " takes the framing this frame's own keys say"));
+    } else {
+        if (edit.models() == 0)
+            return refused("key pose: this scene holds no model - a bone key and a morph key are written into one"
+                           " model's motion, and there is none here (a scene camera key is written when the camera row"
+                           " is the selection)");
+        ModelCells cells;
+        std::string why;
+        if (!the_model_of_this_call(params, edit, view, &cells, &why))
+            return refused(the_model_refused(op, why));
+        subject = the_model_cell(edit, cells.asset, cells.index);
+        std::vector<std::string> bones;
+        if (!named.empty()) {
+            bones.push_back(named);
+        } else {
+            for (const BoneIndex one : selection.bones) {
+                if (one >= 0 && static_cast<std::size_t>(one) < cells.asset->skeleton.bones.size())
+                    bones.push_back(cells.asset->skeleton.bones[static_cast<std::size_t>(one)].name);
+            }
         }
-        the_gesture_holds_the_pose = the_gesture_holds_the_pose && candidate.belongs_to_the_frame(at) &&
-                                     cells.model != nullptr && candidate.belongs_to(cells.model->model_identity());
-        if (the_gesture_holds_the_pose) {
-            const std::vector<ModelEvaluation> &poses = gizmo_detail::the_pose_before_write_back(edit, view, at);
-            if (cells.index < poses.size() && static_cast<std::size_t>(index) < poses[cells.index].bones.size()) {
-                const BonePose &held = poses[cells.index].bones[static_cast<std::size_t>(index)];
-                sample.translate = held.anim_translate;
-                sample.rotate = held.anim_rotate;
-            } else {
-                the_gesture_holds_the_pose = false;
+        const std::vector<std::string> morphs = named.empty() ? selection.morphs : std::vector<std::string>();
+        //   A controller's key is its own value, written by the door that owns controllers: this Return writes the
+        //   three subjects a row of the panel stands on, and saying so is better than "no row is selected".
+        if (bones.empty() && morphs.empty() && !selection.controller.empty())
+            return refused(op + ": refusing: the selection is the controller '" + selection.controller +
+                           "', whose key is written by set_controller_value; this Return writes bone keys, morph keys"
+                           " and the scene camera's key; nothing was written");
+        if (bones.empty() && morphs.empty())
+            return refused("key pose: NO ROW IS SELECTED YET - the selection IS the write target, so there is no row to"
+                           " write the pose seen on this frame into (click a bone in the viewport, or click a bone row,"
+                           " a morph row or the camera row in the structure view; the model row is the MODEL, not a row"
+                           " that carries keys); NOTHING was written and the undo stack did not move");
+        //   The pose this frame evaluates to, read once: it is the motion and the candidate together, so a row the
+        //   gesture holds is written as the numbers it shows. A row it does not hold falls back to the sampling.
+        const bool the_candidate_is_here = the_candidate_is_on_this_frame(view, cells, at);
+        const std::vector<ModelEvaluation> *poses = nullptr;
+        if (the_candidate_is_here)
+            poses = &gizmo_detail::the_pose_before_write_back(edit, view, at);
+        MotionSampler sampler(*cells.asset, *cells.motion);
+        for (const std::string &bone : bones) {
+            const BoneIndex index = cells.asset->skeleton.find(bone);
+            SampledBoneMotion sample = sampler.bone_at(at, index);
+            bool held = false;
+            const GestureOverrideBone *candidate = index >= 0 ? view.candidate().at(index) : nullptr;
+            if (the_candidate_is_here && candidate != nullptr && candidate->holds() && poses != nullptr &&
+                cells.index < poses->size() && static_cast<std::size_t>(index) < (*poses)[cells.index].bones.size()) {
+                const BonePose &read = (*poses)[cells.index].bones[static_cast<std::size_t>(index)];
+                sample.translate = read.anim_translate;
+                sample.rotate = read.anim_rotate;
+                held = true;
+            }
+            const BoneKeyOutcome outcome = the_bone_key_written(landing, cells, op, BoneKeyEditKind::Set, bone, at,
+                                                                true, sample.translate, true, the_vec4(sample.rotate));
+            if (!outcome.ok)
+                return refused(outcome.refusal);
+            if (!outcome.warning.empty())
+                warnings.push_back(outcome.warning);
+            changed = changed || outcome.changed;
+            deltas.insert(deltas.end(), outcome.deltas.begin(), outcome.deltas.end());
+            notes.push_back(outcome.note +
+                            (held ? " [the pose the gesture holds]" : " [the pose this motion's own sampling says]"));
+            landing = outcome.value;
+        }
+        if (!morphs.empty()) {
+            SampledMotion sampled;
+            sampler.sample(at, sampled);
+            for (const std::string &morph : morphs) {
+                const int index = the_morph_named(*cells.asset, morph);
+                if (index < 0)
+                    return refused(op + ": refusing: morph '" + morph + "' is not in model '" + cells.asset->name +
+                                   "' (" + std::to_string(cells.asset->morphs.size()) +
+                                   " morph(s)); nothing was written");
+                double weight = static_cast<std::size_t>(index) < sampled.morph_weights.size()
+                                    ? sampled.morph_weights[static_cast<std::size_t>(index)]
+                                    : 0.0;
+                const GestureOverrideMorph *candidate =
+                    the_candidate_is_here ? view.candidate().morph_at(morph) : nullptr;
+                const bool held = candidate != nullptr && candidate->holds();
+                if (held)
+                    weight = candidate->weight;
+                Params key;
+                key["morph"] = morph;
+                key["frame"] = std::to_string(static_cast<int>(at));
+                key["weight"] = io::number_text(weight);
+                key["model"] = the_model_identity_cell(edit, cells.index);
+                AnswerWith<EditData> written = the_morph_key_set(key, landing, view, history);
+                if (!written.ok)
+                    return refused(written.refusal);
+                changed = changed || written.edit().identity() != landing.identity();
+                deltas.insert(deltas.end(), written.deltas.begin(), written.deltas.end());
+                notes.push_back(
+                    "frame " + std::to_string(static_cast<int>(at)) + " of morph '" + morph +
+                    (held ? " takes the weight the gesture holds" : " takes the weight this frame's own keys say") +
+                    " (weight " + io::number_text(weight) + ")");
+                landing = std::move(written.edit());
             }
         }
     }
-    const BoneKeyOutcome outcome = the_bone_key_written(edit, cells, op, BoneKeyEditKind::Set, bone, at, true,
-                                                        sample.translate, true, the_vec4(sample.rotate));
-    if (!outcome.ok)
-        return a_refusal(edit, outcome.refusal);
-    if (!outcome.changed)
-        return an_answer_that_moved_nothing(edit, outcome.note);
-    const std::string text =
-        "key pose: " + outcome.note +
-        (the_gesture_holds_the_pose
-             ? "; the pose was read off the one the gesture holds at that frame, it is one key of "
-             : "; the pose was read off this motion's own sampling at that frame, it is one key of ") +
-        the_model_cell(edit, cells.asset, cells.index) + ", and one key is one step" + kTheCellsThisCallLeftAlone;
-    AnswerWith<EditData> answer = an_answer(outcome.value, outcome.deltas, text);
-    if (!outcome.warning.empty())
-        answer.log.push_back(log_line(LogLevel::Warn, outcome.warning));
+    if (!changed) {
+        AnswerWith<EditData, session::View> answer;
+        answer.reading.shape = AnswerShape::Text;
+        answer.reading.text = op + ": nothing was written (" + joined(notes) +
+                              "); the keys already carried these values, so no step was made";
+        answer.log.assign(1, log_line(LogLevel::Warn, answer.reading.text));
+        answer.edit() = edit;
+        answer.view() = view;
+        return answer;
+    }
+    //   The candidate these keys now carry is gone: what the picture shows is what the keys say, and a Return is the one
+    //   moment the gesture stops being a gesture.
+    const session::View dropped = session::write_the_candidate(view, GestureOverride{});
+    const std::string text = op + ": " + joined(notes) + "; " + subject +
+                             ", and one Return is one step; the candidate the gesture held is gone and the undo history"
+                             " is the one this session already had";
+    AnswerWith<EditData, session::View> answer;
+    answer.reading.shape = AnswerShape::Text;
+    answer.reading.text = text;
+    answer.edit() = std::move(landing);
+    answer.deltas = std::move(deltas);
+    answer.view() = dropped;
+    answer.log.assign(1, log_line(LogLevel::Ok, text));
+    for (const std::string &warning : warnings)
+        answer.log.push_back(log_line(LogLevel::Warn, warning));
     return answer;
 }
 
@@ -389,7 +509,8 @@ using KeyDeleteWriter = decltype(&the_selected_key_deleted);
 using CurveWriter = decltype(&the_key_curve_rewritten);
 static_assert(writes_of_the_implementation<BoneKeySetWriter> == Writes{true, false, false});
 static_assert(writes_of_the_implementation<BoneKeyDeleteWriter> == Writes{true, false, false});
-static_assert(writes_of_the_implementation<PoseWriter> == Writes{true, false, false});
+//   The one bone-key writer whose face carries the view too: the Return lands the keys and drops the candidate it read.
+static_assert(writes_of_the_implementation<PoseWriter> == Writes{true, true, false});
 //   The one door of the family whose face carries a second cell: it deletes the key and clears the selected one.
 static_assert(writes_of_the_implementation<KeyDeleteWriter> == Writes{true, true, false});
 static_assert(writes_of_the_implementation<CurveWriter> == Writes{true, false, false});

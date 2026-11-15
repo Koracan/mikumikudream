@@ -1,6 +1,7 @@
 #pragma once
 
 #include "session/edit_data.h"
+#include "core/camera.h"
 #include "core/edit_payloads.h"
 #include "core/edit_values.h"
 #include "core/key_types.h"
@@ -85,6 +86,10 @@ EditData the_bone_track_dropped_if_empty(const EditData &edit, std::size_t model
                                          WriteAccount &deltas);
 
 std::size_t camera_keys_at(const EditData &edit, FrameIndex frame);
+//   The six numbers of one camera key, off the framing a call read or edited: a key carries the whole framing, so the
+//   numbers a call did not name are the ones the frame already reads. One spelling, because three doors hand a framing
+//   to the one camera-key writer.
+Params the_framing_as_a_key(const CameraParameters &framing);
 std::string camera_key_text(const CameraKeyframe &key);
 std::string camera_frames_text(const EditData &edit, std::size_t cap = 16);
 std::string camera_neighbours_text(const EditData &edit, FrameIndex frame);
@@ -110,8 +115,8 @@ AnswerWith<EditData> the_bone_key_set(const Params &, const EditData &, const se
                                       const session::EditStack &);
 AnswerWith<EditData> the_bone_key_deleted(const Params &, const EditData &, const session::View &,
                                           const session::EditStack &);
-AnswerWith<EditData> the_pose_pinned(const Params &, const EditData &, const session::View &,
-                                     const session::EditStack &);
+AnswerWith<EditData, session::View> the_pose_pinned(const Params &, const EditData &, const session::View &,
+                                                    const session::EditStack &);
 AnswerWith<EditData, session::View> the_selected_key_deleted(const Params &, const EditData &, const session::View &,
                                                              const session::EditStack &);
 AnswerWith<EditData> the_key_curve_rewritten(const Params &, const EditData &, const session::View &,

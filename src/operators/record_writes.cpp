@@ -278,6 +278,19 @@ AnswerWith<EditData> the_morph_record_put_back(const Params &params, const EditD
 }
 
 //   ---- the scene's own camera track ---------------------------------------------------------------------------
+Params the_framing_as_a_key(const CameraParameters &framing) {
+    Params key;
+    key["frame"] = std::to_string(static_cast<int>(framing.frame));
+    key["look_at"] = io::number_text(framing.look_at.x) + "," + io::number_text(framing.look_at.y) + "," +
+                     io::number_text(framing.look_at.z);
+    key["angle"] = io::number_text(framing.angle.x) + "," + io::number_text(framing.angle.y) + "," +
+                   io::number_text(framing.angle.z);
+    key["distance"] = io::number_text(framing.distance);
+    key["fov"] = io::number_text(framing.fov_degrees);
+    key["perspective"] = framing.perspective ? "on" : "off";
+    return key;
+}
+
 AnswerWith<EditData> the_camera_key_written(const Params &params, const EditData &edit, const session::View &,
                                             const session::EditStack &) {
     const std::string op = "motion_set_camera_key";
