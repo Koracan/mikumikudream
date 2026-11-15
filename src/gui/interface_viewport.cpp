@@ -322,6 +322,15 @@ void register_the_viewport_calls() {
                     {"draws", DataType::Integer},
                     {"drawn", DataType::Boolean},
                     {"draw_failure", DataType::Text},
+                    {"cost_rounds", DataType::Integer},
+                    {"round_us", DataType::Number, true, {}, "the last drawing round as a whole, in microseconds"},
+                    {"hand_over_us",
+                     DataType::Number,
+                     true,
+                     {},
+                     "the batch handed to the core and committed there, in microseconds"},
+                    {"upload_us", DataType::Number, true, {}, "the bytes staged for that round, in microseconds"},
+                    {"draw_us", DataType::Number, true, {}, "the frame recorded into the target, in microseconds"},
                     {"device_pixel_ratio", DataType::Number},
                     {"last_phase", DataType::Text},
                     {"mouse_tracking", DataType::Boolean},
@@ -352,6 +361,11 @@ void register_the_viewport_calls() {
                 a_quoted(std::to_string(report.pixels.width()) + "x" + std::to_string(report.pixels.height())) +
                 ",\"draws\":" + an_integer(report.frames) + ",\"drawn\":" + (report.ok ? "true" : "false") +
                 ",\"draw_failure\":" + a_quoted(report.failure) +
+                ",\"cost_rounds\":" + an_integer(viewport->beat_rounds()) +
+                ",\"round_us\":" + json::number(viewport->beat_cost().round_us) +
+                ",\"hand_over_us\":" + json::number(viewport->beat_cost().hand_over_us) +
+                ",\"upload_us\":" + json::number(viewport->beat_cost().upload_us) +
+                ",\"draw_us\":" + json::number(viewport->beat_cost().draw_us) +
                 ",\"device_pixel_ratio\":" + json::number(viewport->devicePixelRatioF()) +
                 ",\"last_phase\":" + a_quoted(pointer.phase) +
                 ",\"mouse_tracking\":" + (viewport->hasMouseTracking() ? "true" : "false") +

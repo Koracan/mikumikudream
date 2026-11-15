@@ -6,8 +6,16 @@ namespace mmdm {
 namespace values {
 namespace {
 
+//   一格最近的读数：环形，满了就盖掉最老的那一条。
+struct Recent {
+    float us[kPhaseSamples] = {};
+    int at = 0;
+    int count = 0;
+};
+
 struct Accumulator {
     PhaseReading phase[kPhaseCount];
+    Recent recent[kPhaseCount];
 };
 
 Accumulator &accumulator() {
@@ -26,17 +34,31 @@ const char *const kPhaseNames[kPhaseCount] = {
     "real_time_world_advance",
     "viewport_beat_skipped",
     "viewport_beat_hand_over",
-    "viewport_beat_upload_and_draw",
+    "viewport_beat_upload",
+    "viewport_beat_draw",
 };
 
 int index_of(Phase phase) { return static_cast<int>(phase); }
 
+bool the_index_stands(Phase phase) {
+    const int index = index_of(phase);
+    return index >= 0 && index < kPhaseCount;
 }
 
-const char *phase_name(Phase phase) {
+void note_into(Accumulator &one, Phase phase, double us) {
     const int index = index_of(phase);
-    return (index >= 0 && index < kPhaseCount) ? kPhaseNames[index] : "";
+    one.phase[index].calls += 1;
+    one.phase[index].ms += us / 1000.0;
+    Recent &ring = one.recent[index];
+    ring.us[ring.at] = static_cast<float>(us);
+    ring.at = (ring.at + 1) % kPhaseSamples;
+    if (ring.count < kPhaseSamples)
+        ring.count += 1;
 }
+
+}
+
+const char *phase_name(Phase phase) { return the_index_stands(phase) ? kPhaseNames[index_of(phase)] : ""; }
 
 PhaseTotals phase_totals() {
     const Accumulator &one = accumulator();
@@ -48,30 +70,57 @@ PhaseTotals phase_totals() {
 
 void phase_totals_reset() {
     Accumulator &one = accumulator();
-    for (int i = 0; i < kPhaseCount; i++)
+    for (int i = 0; i < kPhaseCount; i++) {
         one.phase[i] = PhaseReading{};
+        one.recent[i] = Recent{};
+    }
 }
 
-std::string phase_totals_json() {
+int phase_sample_count(Phase phase) {
+    return the_index_stands(phase) ? accumulator().recent[index_of(phase)].count : 0;
+}
+
+std::string phase_totals_json(int samples_wanted) {
     const Accumulator &one = accumulator();
+    //   一个读数只答它手里真有的那几条：要得再多也不补零，缺的那几条不是耗时为零的那几拍。
+    const int wanted = samples_wanted < kPhaseSamples ? samples_wanted : kPhaseSamples;
     std::string out = "{";
     for (int i = 0; i < kPhaseCount; i++) {
         if (i != 0)
             out += ",";
         out += json::quote(kPhaseNames[i]) + ":{" + json::quote("calls") + ":" + json::integer(one.phase[i].calls) +
-               "," + json::quote("ms") + ":" + json::number(one.phase[i].ms) + "}";
+               "," + json::quote("ms") + ":" + json::number(one.phase[i].ms);
+        if (wanted > 0) {
+            const Recent &ring = one.recent[i];
+            const int held = wanted < ring.count ? wanted : ring.count;
+            out += "," + json::quote("samples_us") + ":[";
+            for (int at = 0; at < held; at++) {
+                const int slot = (ring.at - held + at + kPhaseSamples) % kPhaseSamples;
+                if (at != 0)
+                    out += ",";
+                out += json::number(ring.us[slot]);
+            }
+            out += "]";
+        }
+        out += "}";
     }
     out += "}";
     return out;
 }
 
+void phase_note_us(Phase phase, double us) {
+    if (!the_index_stands(phase))
+        return;
+    note_into(accumulator(), phase, us);
+}
+
 PhaseTimer::PhaseTimer(Phase phase) : phase_(phase), began_(std::chrono::steady_clock::now()) {}
 
 PhaseTimer::~PhaseTimer() {
-    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began_).count();
-    PhaseReading &reading = accumulator().phase[index_of(phase_)];
-    reading.calls += 1;
-    reading.ms += ms;
+    const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - began_).count();
+    if (!the_index_stands(phase_))
+        return;
+    note_into(accumulator(), phase_, us);
 }
 
 } // namespace values

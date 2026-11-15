@@ -2,7 +2,9 @@
 
 #include "cpu_render/raster.h"
 #include "core/math.h"
+#include "session/phase_ledger.h"
 
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QString>
 #include <QtGui/QColor>
 #include <QtGui/QMouseEvent>
@@ -175,7 +177,8 @@ void Viewport::reset_resources() {
 
 //   设备那一层（管线、采样器、贴图表）只属于一台设备与一个渲染目标：一批新几何不重建它们，只有设备或渲染目标
 //   真的换了才整套重来。贴图因此跨帧活着，不会每一拍重解一遍、重传一遍。
-bool Viewport::build_resources(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, std::string *failure) {
+bool Viewport::build_resources(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, RenderCoreCost *cost,
+                               std::string *failure) {
     QRhi *graphics = rhi();
     if (graphics == nullptr || renderTarget() == nullptr) {
         *failure = "[FAIL] viewport: there is no device or no render target to build the drawing against";
@@ -183,15 +186,16 @@ bool Viewport::build_resources(QRhiCommandBuffer *cb, const RenderCoreFrame &fra
     }
     RenderCoreDisplay display;
     display.clear_colour = the_clear_colour();
-    if (!core_.prepare(graphics, renderTarget(), display, failure))
+    if (!core_.prepare(graphics, renderTarget(), display, failure, cost))
         return false;
     resources_ready_ = true;
-    return upload_the_batch(cb, frame, failure);
+    return upload_the_batch(cb, frame, cost, failure);
 }
 
-bool Viewport::upload_the_batch(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, std::string *failure) {
+bool Viewport::upload_the_batch(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, RenderCoreCost *cost,
+                                std::string *failure) {
     RenderCore::Upload uploaded;
-    if (!core_.upload(cb, frame, &uploaded, failure))
+    if (!core_.upload(cb, frame, &uploaded, failure, nullptr, cost))
         return false;
     resources_dirty_ = false;
     return true;
@@ -224,7 +228,7 @@ void Viewport::initialize(QRhiCommandBuffer *cb) {
     //   第一批常常比设备先到：手里有就顺手传上去，没有就把这一笔留给第一个回合。
     if (!scene_.ok)
         return;
-    if (!upload_the_batch(cb, the_frame_of_the_batch(), &failure)) {
+    if (!upload_the_batch(cb, the_frame_of_the_batch(), nullptr, &failure)) {
         report_.failure = failure;
         resources_dirty_ = true;
     }
@@ -263,22 +267,39 @@ void Viewport::render(QRhiCommandBuffer *cb) {
         reset_resources();
         resources_dirty_ = true;
     }
+    QElapsedTimer round_clock;
+    round_clock.start();
+    RenderCoreCost cost;
+    //   交接的第一半在这一侧：把这一批字节变成绘制处读的那一帧。第二半（把排队的更新送进设备）在核心那
+    //   两处 resourceUpdate 上，由它自己计，两半合成交接那一段。
+    QElapsedTimer hand_over_clock;
+    hand_over_clock.start();
     RenderCoreFrame frame = the_frame_of_the_batch();
+    const double building_us = static_cast<double>(hand_over_clock.nsecsElapsed()) / 1000.0;
     if (resources_dirty_) {
         std::string failure;
-        const bool uploaded =
-            resources_ready_ ? upload_the_batch(cb, frame, &failure) : build_resources(cb, frame, &failure);
+        const bool uploaded = resources_ready_ ? upload_the_batch(cb, frame, &cost, &failure)
+                                               : build_resources(cb, frame, &cost, &failure);
         if (!uploaded) {
             report_.ok = false;
             report_.failure = failure;
             return;
         }
     }
-    core_.draw(cb, frame);
+    core_.draw(cb, frame, &cost);
     report_.ok = true;
     report_.frames += 1;
     report_.pixels = pixels;
     report_.failure.clear();
+    //   只有真画出去的那个回合计这三笔：没有绘制的一拍没有可分摊的价钱。
+    beat_cost_.hand_over_us = building_us + cost.hand_over_us;
+    beat_cost_.upload_us = cost.upload_us;
+    beat_cost_.draw_us = cost.draw_us;
+    beat_cost_.round_us = static_cast<double>(round_clock.nsecsElapsed()) / 1000.0;
+    ++beat_rounds_;
+    values::phase_note_us(values::Phase::ViewportBeatHandOver, beat_cost_.hand_over_us);
+    values::phase_note_us(values::Phase::ViewportBeatUpload, beat_cost_.upload_us);
+    values::phase_note_us(values::Phase::ViewportBeatDraw, beat_cost_.draw_us);
 }
 
 void Viewport::hand_over(const PointerEvent &event) {

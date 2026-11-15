@@ -120,6 +120,15 @@ struct RenderCoreDisplay {
     QColor clear_colour;
 };
 
+// 一帧走到设备上的那三段各自的价钱，微秒，由核心自己计：调用方据此说这一拍花在哪一段。三段不重叠——
+// 上传只把这一拍变脏的字节与贴图铺进更新批，交接并提交只把这一批交给绘制处、把排队的更新送进设备，绘制
+// 只把这一帧记进调用方的目标。调用方不要这一份读数时核心不读钟。
+struct RenderCoreCost {
+    double hand_over_us = 0.0;
+    double upload_us = 0.0;
+    double draw_us = 0.0;
+};
+
 class RenderCore {
   public:
     // 这一次上传的账；身份不在这里，那是调用方自己那一批的事。
@@ -140,11 +149,13 @@ class RenderCore {
     RenderCore(const RenderCore &) = delete;
     RenderCore &operator=(const RenderCore &) = delete;
 
-    bool prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderCoreDisplay &display, std::string *failure);
+    //   cost 收这一段自己的价钱；nullptr = 调用方不要这个读数。
+    bool prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderCoreDisplay &display, std::string *failure,
+                 RenderCoreCost *cost = nullptr);
     //   log 收这一帧里画不出来的那几张贴图（每材质一行，同一帧里只报一次）；nullptr = 调用方不要这些行。
     bool upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upload *uploaded, std::string *failure,
-                std::vector<std::string> *log = nullptr);
-    void draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame);
+                std::vector<std::string> *log = nullptr, RenderCoreCost *cost = nullptr);
+    void draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, RenderCoreCost *cost = nullptr);
     void release();
 
     bool ready() const { return ready_; }

@@ -59,6 +59,19 @@ class Viewport : public QRhiWidget {
         QSize pixels;
         std::string failure;
     };
+    //   What the last drawing round cost in microseconds, as this widget and the render core measured it: the batch
+    //   handed to the core and committed there, the bytes staged for it, the frame recorded into the target, and the
+    //   round as a whole. The same three stretches are in the phase ledger, with a call count, a total, and one
+    //   sample per drawing round.
+    struct BeatCost {
+        double hand_over_us = 0.0;
+        double upload_us = 0.0;
+        double draw_us = 0.0;
+        double round_us = 0.0;
+    };
+    const BeatCost &beat_cost() const { return beat_cost_; }
+    long long beat_rounds() const { return beat_rounds_; }
+
     const Report &report() const { return report_; }
     const std::string &last_picture() const { return identity_; }
     int last_frame() const { return frame_; }
@@ -83,8 +96,10 @@ class Viewport : public QRhiWidget {
 
   private:
     void reset_resources();
-    bool build_resources(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, std::string *failure);
-    bool upload_the_batch(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, std::string *failure);
+    bool build_resources(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, RenderCoreCost *cost,
+                         std::string *failure);
+    bool upload_the_batch(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, RenderCoreCost *cost,
+                          std::string *failure);
     //   The pair the drawing stands on: the render target's device pixels once there is one, and the widget's logical
     //   pair times its pixel ratio before that (a run with no window draws its picture on an offscreen device).
     QSize the_pixels() const;
@@ -102,6 +117,8 @@ class Viewport : public QRhiWidget {
     long long handovers_ = 0;
     long long pointer_events_ = 0;
     Report report_;
+    BeatCost beat_cost_;
+    long long beat_rounds_ = 0;
     bool resources_ready_ = false;
     bool resources_dirty_ = true;
     RenderCore core_;

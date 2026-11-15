@@ -3,6 +3,8 @@
 
 #include "gpu_render/viewport_rhi.h"
 
+#include <QtCore/QElapsedTimer>
+
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -47,6 +49,27 @@ static_assert(kMaterialUniformStride % kMaterialUniformBytes == 0,
 QRhiShaderResourceBinding::StageFlags camera_stages() {
     return QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage;
 }
+
+//   一段的价钱：构造到析构之间那一条，结束时加进调用方要的那一格。没人要时一个钟也不读，于是量不算在
+//   自己头上。
+class CostClock {
+  public:
+    CostClock(double RenderCoreCost::*cell, RenderCoreCost *cost) : cell_(cell), cost_(cost) {
+        if (cost_ != nullptr)
+            watch_.start();
+    }
+    ~CostClock() {
+        if (cost_ != nullptr)
+            cost_->*cell_ += static_cast<double>(watch_.nsecsElapsed()) / 1000.0;
+    }
+    CostClock(const CostClock &) = delete;
+    CostClock &operator=(const CostClock &) = delete;
+
+  private:
+    double RenderCoreCost::*cell_ = nullptr;
+    RenderCoreCost *cost_ = nullptr;
+    QElapsedTimer watch_;
+};
 
 //   哪一边算正面是真资产上量出来的结论，不是从左手法与屏幕 y 的翻转推出来的：同一条管线固定成不剔除画一张
 //   miku 的第 0 帧，再分别用 CCW 与 CW 剔除各画一张（702x643，逐像素每通道差 2 以内不算不同），CW 那张与
@@ -444,7 +467,10 @@ void RenderCore::release() {
 }
 
 bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderCoreDisplay &display,
-                         std::string *failure) {
+                         std::string *failure, RenderCoreCost *cost) {
+    //   设备那一层（着色器、管线、贴图表）只在换设备或换目标时重建：一拍的交接那一段里真的动它的时候，
+    //   它算交接的价钱。
+    const CostClock hand_over(&RenderCoreCost::hand_over_us, cost);
     if (graphics == nullptr) {
         *failure = "[FAIL] viewport: the render core was given no graphics device (rhi() == nullptr)";
         return false;
@@ -678,7 +704,11 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
 }
 
 bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upload *uploaded, std::string *failure,
-                        std::vector<std::string> *log) {
+                        std::vector<std::string> *log, RenderCoreCost *cost) {
+    //   这一段的钟停在 resourceUpdate 那一行之前：铺进更新批的是上传，把批量送进设备的是交接。
+    QElapsedTimer staging;
+    if (cost != nullptr)
+        staging.start();
     if (!ready_ || graphics_ == nullptr) {
         *failure = "[FAIL] viewport: the render core was asked to upload a batch before its pipeline was built";
         return false;
@@ -1135,52 +1165,65 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         }
         tally.facts.skipped = joined;
     }
-    cb->resourceUpdate(batch);
+    if (cost != nullptr)
+        cost->upload_us += static_cast<double>(staging.nsecsElapsed()) / 1000.0;
+    {
+        //   把这一批排队的更新交给设备：提交是交接那一段的另一半，字节在这里才真的往设备走。
+        const CostClock committing(&RenderCoreCost::hand_over_us, cost);
+        cb->resourceUpdate(batch);
+    }
     if (uploaded != nullptr)
         *uploaded = tally;
     return true;
 }
 
-void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame) {
+void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, RenderCoreCost *cost) {
     if (!ready_ || cb == nullptr || model_pipelines_.cells[0][0] == nullptr ||
         model_pipelines_.cells[0][1] == nullptr || model_pipelines_.cells[1][0] == nullptr ||
         model_pipelines_.cells[1][1] == nullptr)
         return;
 
-    //   相机那一格：viewproj 在前（世界那几条线的着色器只读它），后面是 view 自己与 eye 的位置。
-    float uniform[kCameraUniformBytes / sizeof(float)] = {};
-    std::memcpy(uniform, frame.view_projection.m, 16 * sizeof(float));
-    std::memcpy(uniform + 16, frame.view.m, 16 * sizeof(float));
-    uniform[32] = frame.eye.x;
-    uniform[33] = frame.eye.y;
-    uniform[34] = frame.eye.z;
+    std::vector<float> handles;
+    {
+        //   这一帧的相机与手柄那几格，加上把这两格与骨骼叠加层那一条送进设备：交接里"提交"的那一半。
+        const CostClock committing(&RenderCoreCost::hand_over_us, cost);
+        //   相机那一格：viewproj 在前（世界那几条线的着色器只读它），后面是 view 自己与 eye 的位置。
+        float uniform[kCameraUniformBytes / sizeof(float)] = {};
+        std::memcpy(uniform, frame.view_projection.m, 16 * sizeof(float));
+        std::memcpy(uniform + 16, frame.view.m, 16 * sizeof(float));
+        uniform[32] = frame.eye.x;
+        uniform[33] = frame.eye.y;
+        uniform[34] = frame.eye.z;
 
-    // 手柄那一层在像素坐标系里画：x 向右、y 向下，两格像素变成 NDC 的 -1..1。
-    float pixels[16] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f};
-    const float width = static_cast<float>(frame.pixels.width());
-    const float height = static_cast<float>(frame.pixels.height());
-    if (width > 0.0f && height > 0.0f) {
-        pixels[0] = 2.0f / width;
-        pixels[3] = -1.0f;
-        pixels[5] = -2.0f / height;
-        pixels[7] = 1.0f;
-        pixels[11] = 0.5f;
+        // 手柄那一层在像素坐标系里画：x 向右、y 向下，两格像素变成 NDC 的 -1..1。
+        float pixels[16] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
+                            0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f};
+        const float width = static_cast<float>(frame.pixels.width());
+        const float height = static_cast<float>(frame.pixels.height());
+        if (width > 0.0f && height > 0.0f) {
+            pixels[0] = 2.0f / width;
+            pixels[3] = -1.0f;
+            pixels[5] = -2.0f / height;
+            pixels[7] = 1.0f;
+            pixels[11] = 0.5f;
+        }
+        handles = wire_stream(frame.on_the_screen);
+        if (handles.size() / kWireFloats > kMaxScreenWireVertices) {
+            handles.clear();
+        }
+        QRhiResourceUpdateBatch *batch = graphics_->nextResourceUpdateBatch();
+        batch->updateDynamicBuffer(uniform_buffer_, 0, sizeof(uniform), uniform);
+        if (pixel_uniform_buffer_ != nullptr)
+            batch->updateDynamicBuffer(pixel_uniform_buffer_, 0, sizeof(pixels), pixels);
+        if (screen_wire_buffer_ != nullptr && !handles.empty())
+            batch->updateDynamicBuffer(screen_wire_buffer_, 0, handles.size() * sizeof(float), handles.data());
+        //   骨骼叠加层那一拍：输入没变就一次也不重建（那一笔由它自己数），更新记进同一个 batch。
+        bone_overlay_.record_the_beat(batch, frame.bone_overlay, frame.pixels, frame.bone_overlay_scale,
+                                      frame.view_projection, pixels);
+        cb->resourceUpdate(batch);
     }
-    std::vector<float> handles = wire_stream(frame.on_the_screen);
-    if (handles.size() / kWireFloats > kMaxScreenWireVertices) {
-        handles.clear();
-    }
-    QRhiResourceUpdateBatch *batch = graphics_->nextResourceUpdateBatch();
-    batch->updateDynamicBuffer(uniform_buffer_, 0, sizeof(uniform), uniform);
-    if (pixel_uniform_buffer_ != nullptr)
-        batch->updateDynamicBuffer(pixel_uniform_buffer_, 0, sizeof(pixels), pixels);
-    if (screen_wire_buffer_ != nullptr && !handles.empty())
-        batch->updateDynamicBuffer(screen_wire_buffer_, 0, handles.size() * sizeof(float), handles.data());
-    //   骨骼叠加层那一拍：输入没变就一次也不重建（那一笔由它自己数），更新记进同一个 batch。
-    bone_overlay_.record_the_beat(batch, frame.bone_overlay, frame.pixels, frame.bone_overlay_scale,
-                                  frame.view_projection, pixels);
-    cb->resourceUpdate(batch);
-
+    //   记进调用方目标的那一段：一个回合加上每条材质段一次索引绘制。钟在这一段结束时停。
+    const CostClock recording(&RenderCoreCost::draw_us, cost);
     cb->beginPass(target_, display_.clear_colour, {1.0f, 0});
     cb->setViewport(
         QRhiViewport(0.0f, 0.0f, static_cast<float>(frame.pixels.width()), static_cast<float>(frame.pixels.height())));

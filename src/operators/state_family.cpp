@@ -210,19 +210,29 @@ Answer state_of_the_session(const Params &, const EditData &edit, const session:
     return answer;
 }
 
-Answer the_phase_ledger(const Params &, const EditData &, const session::View &, const session::EditStack &) {
+Answer the_phase_ledger(const Params &params, const EditData &, const session::View &, const session::EditStack &) {
     const values::PhaseTotals totals = values::phase_totals();
     long long calls = 0;
     for (int phase = 0; phase < values::kPhaseCount; phase++)
         calls += totals.phase[phase].calls;
     Answer answer;
     answer.reading.shape = AnswerShape::Text;
-    answer.reading.text = values::phase_totals_json();
+    int samples = 0;
+    const std::string bad = param_integer(params, "phases", "samples", &samples);
+    if (!bad.empty() || samples < 0) {
+        answer.refuse(bad.empty() ? "phases: refusing: 'samples' is how many of each phase's latest durations to"
+                                    " answer and cannot be below zero; nothing was read"
+                                  : bad + "; nothing was read");
+        answer.reading.text = answer.refusal;
+        return answer;
+    }
+    answer.reading.text = values::phase_totals_json(samples);
     answer.log.assign(
         1, log_line(LogLevel::Ok, std::string("phases: ") + std::to_string(values::kPhaseCount) + " phase(s), " +
                                       std::to_string(calls) +
-                                      " call(s) so far, each with a call count and a total in milliseconds; this is"
-                                      " a reading: it wrote nothing"));
+                                      " call(s) so far, each with a call count and a total in milliseconds" +
+                                      (samples > 0 ? ", plus the latest durations of each phase in microseconds" : "") +
+                                      "; this is a reading: it wrote nothing"));
     return answer;
 }
 
@@ -377,22 +387,134 @@ void register_the_state_family() {
     Operator phases = a_state_reading("phases", OperatorVisibility::Internal, the_phase_ledger);
     phases.summary = "how long each phase of this session's work has taken so far, read off the one ledger every host"
                      " keeps: a call count and a total in milliseconds per phase";
+    phases.params = {OperatorParam{"samples", false,
+                                   "how many of each phase's latest durations to answer, oldest first (the"
+                                   " ledger caps them; left out answers none)",
+                                   "", ParamType::Integer, false}};
     phases.answer_data = AnswerData{
         "one key per phase of this session's work, each carrying how many times it ran and how long it took",
-        {{"edit_digest", DataType::Object, false, {{"calls", DataType::Integer}, {"ms", DataType::Number}}},
-         {"motion_encode", DataType::Object, false, {{"calls", DataType::Integer}, {"ms", DataType::Number}}},
-         {"viewport_assembly", DataType::Object, false, {{"calls", DataType::Integer}, {"ms", DataType::Number}}},
-         {"evaluation_replay", DataType::Object, false, {{"calls", DataType::Integer}, {"ms", DataType::Number}}},
-         {"state", DataType::Object, false, {{"calls", DataType::Integer}, {"ms", DataType::Number}}},
-         {"row_model", DataType::Object, false, {{"calls", DataType::Integer}, {"ms", DataType::Number}}},
-         {"outline_and_live_range", DataType::Object, false, {{"calls", DataType::Integer}, {"ms", DataType::Number}}},
-         {"real_time_world_advance", DataType::Object, false, {{"calls", DataType::Integer}, {"ms", DataType::Number}}},
-         {"viewport_beat_skipped", DataType::Object, false, {{"calls", DataType::Integer}, {"ms", DataType::Number}}},
-         {"viewport_beat_hand_over", DataType::Object, false, {{"calls", DataType::Integer}, {"ms", DataType::Number}}},
-         {"viewport_beat_upload_and_draw",
-          DataType::Object,
-          false,
-          {{"calls", DataType::Integer}, {"ms", DataType::Number}}}}};
+        {
+            {"edit_digest",
+             DataType::Object,
+             false,
+             {{"calls", DataType::Integer},
+              {"ms", DataType::Number},
+              {"samples_us",
+               DataType::List,
+               true,
+               {},
+               "the latest durations of this phase, in microseconds, oldest first: a mean cannot answer a median"}}},
+            {"motion_encode",
+             DataType::Object,
+             false,
+             {{"calls", DataType::Integer},
+              {"ms", DataType::Number},
+              {"samples_us",
+               DataType::List,
+               true,
+               {},
+               "the latest durations of this phase, in microseconds, oldest first: a mean cannot answer a median"}}},
+            {"viewport_assembly",
+             DataType::Object,
+             false,
+             {{"calls", DataType::Integer},
+              {"ms", DataType::Number},
+              {"samples_us",
+               DataType::List,
+               true,
+               {},
+               "the latest durations of this phase, in microseconds, oldest first: a mean cannot answer a median"}}},
+            {"evaluation_replay",
+             DataType::Object,
+             false,
+             {{"calls", DataType::Integer},
+              {"ms", DataType::Number},
+              {"samples_us",
+               DataType::List,
+               true,
+               {},
+               "the latest durations of this phase, in microseconds, oldest first: a mean cannot answer a median"}}},
+            {"state",
+             DataType::Object,
+             false,
+             {{"calls", DataType::Integer},
+              {"ms", DataType::Number},
+              {"samples_us",
+               DataType::List,
+               true,
+               {},
+               "the latest durations of this phase, in microseconds, oldest first: a mean cannot answer a median"}}},
+            {"row_model",
+             DataType::Object,
+             false,
+             {{"calls", DataType::Integer},
+              {"ms", DataType::Number},
+              {"samples_us",
+               DataType::List,
+               true,
+               {},
+               "the latest durations of this phase, in microseconds, oldest first: a mean cannot answer a median"}}},
+            {"outline_and_live_range",
+             DataType::Object,
+             false,
+             {{"calls", DataType::Integer},
+              {"ms", DataType::Number},
+              {"samples_us",
+               DataType::List,
+               true,
+               {},
+               "the latest durations of this phase, in microseconds, oldest first: a mean cannot answer a median"}}},
+            {"real_time_world_advance",
+             DataType::Object,
+             false,
+             {{"calls", DataType::Integer},
+              {"ms", DataType::Number},
+              {"samples_us",
+               DataType::List,
+               true,
+               {},
+               "the latest durations of this phase, in microseconds, oldest first: a mean cannot answer a median"}}},
+            {"viewport_beat_skipped",
+             DataType::Object,
+             false,
+             {{"calls", DataType::Integer},
+              {"ms", DataType::Number},
+              {"samples_us",
+               DataType::List,
+               true,
+               {},
+               "the latest durations of this phase, in microseconds, oldest first: a mean cannot answer a median"}}},
+            {"viewport_beat_hand_over",
+             DataType::Object,
+             false,
+             {{"calls", DataType::Integer},
+              {"ms", DataType::Number},
+              {"samples_us",
+               DataType::List,
+               true,
+               {},
+               "the latest durations of this phase, in microseconds, oldest first: a mean cannot answer a median"}}},
+            {"viewport_beat_upload",
+             DataType::Object,
+             false,
+             {{"calls", DataType::Integer},
+              {"ms", DataType::Number},
+              {"samples_us",
+               DataType::List,
+               true,
+               {},
+               "the latest durations of this phase, in microseconds, oldest first: a mean cannot answer a median"}}},
+            {"viewport_beat_draw",
+             DataType::Object,
+             false,
+             {{"calls", DataType::Integer},
+              {"ms", DataType::Number},
+              {"samples_us",
+               DataType::List,
+               true,
+               {},
+               "the latest durations of this phase, in microseconds, oldest first: a mean cannot answer a median"}}},
+        }};
     add_operator(phases);
 
     Operator appearance = a_state_reading("appearance", OperatorVisibility::Visible, the_picture);

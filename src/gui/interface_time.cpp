@@ -10,6 +10,7 @@
 #include "operators/values.h"
 #include "operators/viewport_scene.h"
 #include "operators/world.h"
+#include "session/phase_ledger.h"
 #include "session/view_write.h"
 
 #include <QtCore/QCoreApplication>
@@ -378,8 +379,11 @@ void register_the_time_calls() {
             //   A stop still runs the world: the real-time preview carries its world one frame on every beat, and the
             //   playback is the only beat that moves the cursor instead.
             operators::WorldBeat advanced;
-            if (!stepped.playing())
+            if (!stepped.playing()) {
+                //   照着真实时间推进世界的那一步有它自己的账：一停住播放，每拍的账就只剩这一步与装配。
+                const values::PhaseTimer advancing(values::Phase::RealTimeWorldAdvance);
                 advanced = operators::the_world_advances_one_beat(edit, stepped);
+            }
             //   The gate: the key is every input this beat's assembly reads -- the edit data the picture stands on, the
             //   view's own picture projection, the canvas the batch is laid out for, and how far the world has moved: a
             //   world that took a step hands over a picture the widget does not hold, even when every cell of the view
@@ -388,7 +392,10 @@ void register_the_time_calls() {
             const std::string batch =
                 edit.identity().hex() + "/" + stepped.picture_key().hex() + "/" + an_integer(world_moves);
             const bool nothing_to_assemble = viewport->holds_the_batch(batch, site);
-            if (!nothing_to_assemble) {
+            if (nothing_to_assemble) {
+                //   这一拍没有可装配的一批：只数一次，耗时为 0 是这件事本身的意思。
+                values::phase_note_us(values::Phase::ViewportBeatSkipped, 0.0);
+            } else {
                 session::SessionSceneRequest request;
                 request.width = site.width;
                 request.height = site.height;
