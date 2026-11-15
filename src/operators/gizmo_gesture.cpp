@@ -142,8 +142,8 @@ bool the_gesture_may_begin(const View &view, GestureStep &result) {
     return false;
 }
 
-CameraParameters the_framing_now(const EditData &edit, FrameIndex frame) {
-    return values::scene_camera_at(edit.camera_keys(), edit.camera_source(), frame).camera;
+CameraParameters the_framing_now(const EditData &edit, const View &view, FrameIndex frame) {
+    return the_scene_camera_at(edit, view, frame).camera;
 }
 
 bool controller_position_at(const EditData &edit, const View &view, FrameIndex frame, const std::string &name,
@@ -188,7 +188,7 @@ bool begin_camera_drag(const EditData &edit, const View &view, GizmoGesture &ges
     if (!the_gesture_may_begin(view, result))
         return false;
     const FrameIndex frame = static_cast<FrameIndex>(gesture.frame >= 0 ? gesture.frame : the_frame_of(edit, view));
-    gesture.camera_drag_start = the_framing_now(edit, frame);
+    gesture.camera_drag_start = the_framing_now(edit, view, frame);
     gesture.drags_the_camera = true;
     gesture.drag_spec = spec;
     gesture.drag_request = GizmoDragRequest{};

@@ -80,7 +80,7 @@ const std::vector<KeyRow> &the_keymap() {
         {"c", false, false, false, KeyLanding::MenuRow, "mmdm_action_view_bones",
          "show or hide the overlay layer: the selected model's bone markers and the scene camera's gizmo"},
         {"g", false, false, false, KeyLanding::ViewportKey, "g",
-         "start a translate drag on the bone or the controller this viewport has selected"},
+         "start a translate drag on the bone, the controller or the scene camera this viewport has selected"},
         {"r", false, false, false, KeyLanding::ViewportKey, "r", "start a rotate drag on that same subject"},
         {"x", false, false, false, KeyLanding::ViewportKey, "x",
          "lock the axis of the drag a g or r key runs to the x axis (a translate, or a turn around it)"},
