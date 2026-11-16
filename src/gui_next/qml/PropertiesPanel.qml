@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.impl
 
 PanelFrame {
     id: panel
@@ -149,6 +150,27 @@ PanelFrame {
                     visible: cameraPage.visible
                     onClicked: panel.view.perspective_toggled(checked)
                     Component.onCompleted: backend.register_named("mmdm_prop_camera_perspective", perspective)
+
+                    //   The box is the window's other checked control, and it wears the same pair of roles the timeline's
+                    //   filters wear: the accent fill with the ink the platform puts on it while it is on, the canvas and
+                    //   its hairline while it is off. The style's own indicator reads neither, so it is drawn here.
+                    indicator: Rectangle {
+                        x: perspective.leftPadding
+                        y: perspective.topPadding + (perspective.availableHeight - height) / 2
+                        implicitWidth: 14
+                        implicitHeight: 14
+                        radius: 2
+                        color: perspective.checked ? backend.colorCheckFill : backend.colorBase
+                        border.width: perspective.checked ? 0 : 1
+                        border.color: backend.colorMid
+
+                        ColorImage {
+                            anchors.centerIn: parent
+                            visible: perspective.checked
+                            color: backend.colorCheckText
+                            source: "qrc:/qt-project.org/imports/QtQuick/Controls/Fusion/images/checkmark.png"
+                        }
+                    }
                 }
             }
         }

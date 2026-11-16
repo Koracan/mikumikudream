@@ -74,6 +74,8 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     Q_PROPERTY(QColor colorSelectionMain READ color_selection_main CONSTANT)
     Q_PROPERTY(QColor colorSelectionMember READ color_selection_member CONSTANT)
     Q_PROPERTY(QColor colorSelectionText READ color_selection_text CONSTANT)
+    Q_PROPERTY(QColor colorCheckFill READ color_check_fill CONSTANT)
+    Q_PROPERTY(QColor colorCheckText READ color_check_text CONSTANT)
 
   public:
     explicit MainWindow(QObject *parent = nullptr);
@@ -214,6 +216,8 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     QColor color_selection_main() const { return the_selection_fill(true); }
     QColor color_selection_member() const { return the_selection_fill(false); }
     QColor color_selection_text() const { return the_selection_text(); }
+    QColor color_check_fill() const { return the_check_paint().fill; }
+    QColor color_check_text() const { return the_check_paint().text; }
 
   signals:
     void title_text_changed();
