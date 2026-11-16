@@ -1,10 +1,17 @@
 #include "core/merkle.h"
 
-#include "core/sha256.h"
+#include <blake3.h>
 
 #include <cstring>
 
 namespace mmdm {
+namespace {
+
+//   The tag is hashed ahead of every identity: a later change of hash ships as a new tag, so an identity from before
+//   the change never reads like one from after it.
+constexpr char kIdentityVersion[] = "mmdm.identity/2";
+
+}
 
 bool Identity::empty() const {
     for (std::uint8_t byte : bytes) {
@@ -119,13 +126,15 @@ Identity merkle_identity(const char *label, const Identity *children, std::size_
     for (std::size_t i = 0; i < child_count; i++)
         head.identity(children[i]);
 
-    Sha256 hash;
-    hash.update(head.value().data(), head.value().size());
+    blake3_hasher hash;
+    blake3_hasher_init(&hash);
+    blake3_hasher_update(&hash, kIdentityVersion, sizeof(kIdentityVersion) - 1);
+    blake3_hasher_update(&hash, head.value().data(), head.value().size());
     if (!payload.empty())
-        hash.update(payload.data(), payload.size());
+        blake3_hasher_update(&hash, payload.data(), payload.size());
 
     Identity out;
-    hash.digest(out.bytes.data());
+    blake3_hasher_finalize(&hash, out.bytes.data(), out.bytes.size());
     return out;
 }
 
