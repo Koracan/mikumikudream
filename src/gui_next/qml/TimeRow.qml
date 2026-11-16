@@ -15,7 +15,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: (index - backend.timeView.scrollRow) % 2 === 1 ? Qt.lighter(backend.colorBase, 1.03) : "transparent"
+        color: (index - backend.timeView.scrollRow) % 2 === 1 ? backend.colorRowBand : "transparent"
     }
 
     Rectangle {

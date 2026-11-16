@@ -146,7 +146,7 @@ TimeView::TimeView(QObject *parent) : QObject(parent) {
     filter_model_ = new TimeRowsFilter(this);
     the_node_report_ = new QTimer(this);
     the_node_report_->setSingleShot(true);
-    the_node_report_->setInterval(0);
+    the_node_report_->setInterval(50);
     QObject::connect(the_node_report_, &QTimer::timeout, this, [this] { report_the_row_nodes(); });
 }
 
@@ -229,6 +229,8 @@ TimeView::TimeBefore TimeView::the_before() const {
     was.scroll_frame = scroll_frame_;
     was.scroll_row = scroll_row_;
     was.filter = filter_;
+    was.drawn_rows = drawn_.size();
+    was.drawn_keys = the_keys_of_the_drawn_rows();
     return was;
 }
 
@@ -251,6 +253,13 @@ void TimeView::announce(const TimeBefore &was) {
         emit playing_changed();
     if (the_display_moved)
         emit display_changed();
+    //   The four lines answer with cells that enter from four sides: a range or an fps that moved while the frame
+    //   stood still still changes them, and so does a filter that let other rows through.
+    const bool the_rows_moved = was.drawn_rows != drawn_.size() || was.drawn_keys != the_keys_of_the_drawn_rows();
+    if (the_frame_moved || the_range_moved || the_rows_moved)
+        emit labels_changed();
+    if (the_rows_moved && the_node_report_ != nullptr)
+        the_node_report_->start();
 }
 
 void TimeView::set_range(int start_frame, int end_frame) {
@@ -285,12 +294,17 @@ void TimeView::show_frame(int frame) {
 }
 
 void TimeView::set_marked(const std::vector<std::string> &marked, const std::string &the_main) {
+    const TimeBefore was = the_before();
     marked_ = marked;
     the_main_ = the_main;
     choose_the_rows();
+    announce(was);
 }
 
-void TimeView::retranslate() { emit language_changed(); }
+void TimeView::retranslate() {
+    emit language_changed();
+    emit labels_changed();
+}
 
 TimeView::Display TimeView::display() const {
     Display out;
@@ -391,14 +405,14 @@ TimeView::FrameSubmission TimeView::submit_frame_text(const QString &text) {
         out.problem = "the frame box holds '" + trimmed.toStdString() +
                       "', and that is not a whole frame number; the cursor did not move";
         frame_text_error_ = out.problem;
-        emit frame_changed();
+        emit labels_changed();
         return out;
     }
     out.ok = true;
     out.frame = clamped_frame(asked);
     frame_text_error_.clear();
     land_a_frame(out.frame);
-    emit frame_changed();
+    emit labels_changed();
     return out;
 }
 
@@ -486,16 +500,20 @@ void TimeView::note_a_row_node(bool built) {
     if (row_nodes_ < 0)
         row_nodes_ = 0;
     emit row_nodes_changed();
-    //   The scene builds and drops a delegate one at a time, so the count is said once it has settled: one line per
-    //   settled scene, and none again until the next scene moves it.
-    if (the_node_report_ != nullptr && !the_node_report_->isActive())
+    //   The scene builds and drops a delegate one at a time, so the line is said once the scene has settled: the wait
+    //   restarts on every change, so a whole rebuild is one line and a scene that stopped moving says nothing.
+    if (the_node_report_ != nullptr)
         the_node_report_->start();
 }
 
 void TimeView::report_the_row_nodes() {
-    if (row_nodes_ == reported_row_nodes_)
+    const int rows = static_cast<int>(drawn_.size());
+    const int keys = static_cast<int>(the_keys_of_the_drawn_rows());
+    if (row_nodes_ == reported_row_nodes_ && rows == reported_rows_ && keys == reported_keys_)
         return;
     reported_row_nodes_ = row_nodes_;
+    reported_rows_ = rows;
+    reported_keys_ = keys;
     std::printf("%s\n", mmdm::log_line(mmdm::LogLevel::Ok, "time view: " + std::to_string(row_nodes_) +
                                                                " row delegate(s) carry " +
                                                                std::to_string(drawn_.size()) + " row(s) and " +

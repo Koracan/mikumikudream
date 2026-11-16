@@ -75,10 +75,10 @@ class TimeView : public QObject {
     Q_PROPERTY(int rowHeight READ row_height CONSTANT)
     Q_PROPERTY(int rulerHeight READ ruler_height CONSTANT)
     Q_PROPERTY(int rowNodes READ row_nodes NOTIFY row_nodes_changed)
-    Q_PROPERTY(QString rangeText READ range_text_q NOTIFY frame_changed)
-    Q_PROPERTY(QString timeText READ time_text_q NOTIFY frame_changed)
-    Q_PROPERTY(QString dataText READ data_text_q NOTIFY frame_changed)
-    Q_PROPERTY(QString dataCountsText READ data_counts_q NOTIFY frame_changed)
+    Q_PROPERTY(QString rangeText READ range_text_q NOTIFY labels_changed)
+    Q_PROPERTY(QString timeText READ time_text_q NOTIFY labels_changed)
+    Q_PROPERTY(QString dataText READ data_text_q NOTIFY labels_changed)
+    Q_PROPERTY(QString dataCountsText READ data_counts_q NOTIFY labels_changed)
     Q_PROPERTY(QString frameText READ frame_text NOTIFY frame_changed)
     Q_PROPERTY(QString playLabel READ play_label NOTIFY playing_changed)
     Q_PROPERTY(QString filterSelectedLabel READ filter_selected_label NOTIFY language_changed)
@@ -205,6 +205,9 @@ class TimeView : public QObject {
     void frame_changed();
     void playing_changed();
     void range_changed();
+    //   The four lines under the controls answer with cells that enter from more than one side: the frame, the range,
+    //   the fps, the rows the filter lets through and the language. Any of them moving is this one signal.
+    void labels_changed();
     void display_changed();
     void line_x_changed();
     void language_changed();
@@ -223,6 +226,8 @@ class TimeView : public QObject {
         int scroll_frame = 0;
         int scroll_row = 0;
         RowFilter filter = RowFilter::Selected;
+        std::size_t drawn_rows = 0;
+        std::size_t drawn_keys = 0;
     };
 
     TimeBefore the_before() const;
@@ -266,6 +271,8 @@ class TimeView : public QObject {
     long long delete_presses_ = 0;
     int row_nodes_ = 0;
     int reported_row_nodes_ = 0;
+    int reported_rows_ = 0;
+    int reported_keys_ = 0;
     QTimer *the_node_report_ = nullptr;
     bool scrubbing_ = false;
     int dragged_frame_ = 0;
