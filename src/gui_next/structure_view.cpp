@@ -438,6 +438,19 @@ bool StructureView::open_the_row_menu(const QString &identity) {
     return menu_model_->rowCount() > 0;
 }
 
+void StructureView::set_the_column_width(int which, int width) {
+    Columns next = columns_;
+    if (which == 0)
+        next.object = width;
+    else if (which == 1)
+        next.kind = width;
+    else if (which == 2)
+        next.keys = width;
+    else
+        return;
+    set_columns(next.object, next.kind, next.keys);
+}
+
 QString StructureView::choose_the_menu_item(int item) {
     if (!run_item_ || item < 0 || item >= static_cast<int>(menu_model_->items().size()))
         return QString();

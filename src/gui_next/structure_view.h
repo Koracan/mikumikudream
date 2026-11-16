@@ -251,6 +251,9 @@ class StructureView : public QObject {
     Q_INVOKABLE void note_the_view(int panel_width, int content_x, int content_y);
     Q_INVOKABLE bool open_the_row_menu(const QString &identity);
     Q_INVOKABLE QString choose_the_menu_item(int item);
+    //   One header handle's drag, landed as the width of one column: which 0 is the object column, 1 the kind column,
+    //   and the clamp is set_columns' own, so a drag and structure_display write the same two cells.
+    Q_INVOKABLE void set_the_column_width(int which, int width);
 
   signals:
     void changed();

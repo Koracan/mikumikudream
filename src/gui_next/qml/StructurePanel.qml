@@ -20,6 +20,7 @@ PanelFrame {
         anchors.top: parent.top
         height: 25
         color: backend.colorWindow
+        clip: true
 
         Label {
             x: 3
@@ -73,6 +74,44 @@ PanelFrame {
             anchors.bottom: parent.bottom
             height: 1
             color: backend.colorMid
+        }
+
+        MouseArea {
+            x: panel.view.objectWidth - 2
+            width: 4
+            height: parent.height
+            visible: pressed || (x + width <= header.width)
+            cursorShape: Qt.SplitHCursor
+            preventStealing: true
+            property real startWidth: 0
+            property real pressX: 0
+            onPressed: (mouse) => {
+                startWidth = panel.view.objectWidth
+                pressX = mapToItem(header, mouse.x, 0).x
+            }
+            onPositionChanged: (mouse) => {
+                if (pressed)
+                    panel.view.set_the_column_width(0, Math.round(startWidth + mapToItem(header, mouse.x, 0).x - pressX))
+            }
+        }
+
+        MouseArea {
+            x: panel.view.objectWidth + panel.view.kindWidth - 2
+            width: 4
+            height: parent.height
+            visible: pressed || (x + width <= header.width)
+            cursorShape: Qt.SplitHCursor
+            preventStealing: true
+            property real startWidth: 0
+            property real pressX: 0
+            onPressed: (mouse) => {
+                startWidth = panel.view.kindWidth
+                pressX = mapToItem(header, mouse.x, 0).x
+            }
+            onPositionChanged: (mouse) => {
+                if (pressed)
+                    panel.view.set_the_column_width(1, Math.round(startWidth + mapToItem(header, mouse.x, 0).x - pressX))
+            }
         }
     }
 
