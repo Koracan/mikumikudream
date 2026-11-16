@@ -23,6 +23,7 @@ namespace {
 using operators::add_operator;
 using operators::Answer;
 using operators::AnswerData;
+using operators::AnswerWith;
 using operators::DataType;
 using operators::Params;
 
@@ -117,17 +118,19 @@ void register_the_window_calls() {
             return answer;
         }));
 
+    //   The table's own words for this row are the old front end's, character for character: the declaration is what
+    //   a script reads, and the sentence a person reads has no business differing between the two windows. The
+    //   implementation is this window's: the close it presses waits for the scope it was asked in.
     add_operator(a_call_with_data(
         "dock_close",
-        "close one panel the way its close button does, and answer the panel cells on both sides of the request",
+        "close one dock the way its title bar's close button does, and answer the panel cells before and after it",
         {
             {"dock", true,
-             "which panel to close by its close button (one name per panel: the structure view, the properties, the"
-             " help text and the console)",
+             "which dock to close by its title bar (one name per dock: the structure view, the properties, the help"
+             " text and the console)",
              MainWindow::the_dock_names_text(","), operators::ParamType::Text},
         },
-        AnswerData{"which panel was asked to close, how, whether it was up, how many closes it has taken, and the panel"
-                   " cells on both sides of the request",
+        AnswerData{"which dock was closed, how it was closed and the panel cells on both sides of it",
                    {{"dock", DataType::Text},
                     {"panel", DataType::Text},
                     {"how", DataType::Text},
@@ -138,14 +141,16 @@ void register_the_window_calls() {
                     {"before", DataType::Object, false, the_panel_cell_declaration()},
                     {"after", DataType::Object, false, the_panel_cell_declaration()}}},
         [](const Params &params, const EditData &, const session::View &view, const session::EditStack &) {
-            Answer answer;
+            //   The write face this row declares is the view's, as it was before the click and is again after it: the
+            //   cell that really moves is written by the switch_panel call the close waits for, and this answer hands
+            //   the view back untouched.
+            AnswerWith<session::View> answer = a_view_write(view, std::string());
             MainWindow *window = the_window_or_nothing("dock_close", answer);
             if (window == nullptr)
                 return answer;
-            answer.reading.shape = operators::AnswerShape::Text;
             const std::string name = operators::param_text(params, "dock");
             if (name != "structure" && name != "properties" && name != "help" && name != "console") {
-                answer.refuse("dock_close: refusing: this window carries no panel named '" + name + "' (" +
+                answer.refuse("dock_close: refusing: this window carries no dock named '" + name + "' (" +
                               MainWindow::the_dock_names_text(", ") + "); nothing was done");
                 answer.reading.text = answer.refusal;
                 return answer;
@@ -153,8 +158,6 @@ void register_the_window_calls() {
             const session::AppPanel cell = window->the_cell_of_a_dock(name);
             const bool was_visible = window->the_pane_is_shown(cell);
             const long long closes_before = window->the_closes_of(cell);
-            //   The request is the button's own path: the panel's cell is written by the View menu row this window
-            //   triggers, so a request made inside a call waits for that call's scope to close.
             window->close_the_panel(QString::fromStdString(name));
             const long long closes_after = window->the_closes_of(cell);
             answer.reading.text =
