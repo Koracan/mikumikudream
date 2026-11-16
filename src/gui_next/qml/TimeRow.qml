@@ -1,0 +1,99 @@
+import QtQuick
+
+Item {
+    id: theRow
+    property string theName: ""
+    property var theKeyFrames: []
+    property bool theMarked: false
+    property bool theMain: false
+
+    width: ListView.view ? ListView.view.width : 0
+    height: backend.timeView.rowHeight
+
+    Component.onCompleted: backend.timeView.note_a_row_node(true)
+    Component.onDestruction: backend.timeView.note_a_row_node(false)
+
+    Rectangle {
+        anchors.fill: parent
+        color: (index - backend.timeView.scrollRow) % 2 === 1 ? backend.colorRowBand : "transparent"
+    }
+
+    Rectangle {
+        width: Math.min(parent.width, backend.timeView.labelWidth)
+        height: parent.height
+        color: theRow.theMarked ? (theRow.theMain ? backend.colorSelectionMain : backend.colorSelectionMember)
+                                : "transparent"
+    }
+
+    Text {
+        x: 4
+        width: Math.max(0, backend.timeView.labelWidth - 8)
+        height: parent.height
+        verticalAlignment: Text.AlignVCenter
+        elide: Text.ElideRight
+        text: theRow.theName
+        color: theRow.theMarked ? backend.colorSelectionText : backend.colorWindowText
+        font.bold: theRow.theMain
+    }
+
+    Canvas {
+        anchors.fill: parent
+
+        property int theZoom: backend.timeView.zoom
+        property int theScrollFrame: backend.timeView.scrollFrame
+        property int theLineX: backend.timeView.lineX
+        property int theLabelWidth: backend.timeView.labelWidth
+        property var theKeys: theRow.theKeyFrames
+
+        onTheZoomChanged: requestPaint()
+        onTheScrollFrameChanged: requestPaint()
+        onTheLineXChanged: requestPaint()
+        onTheKeysChanged: requestPaint()
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+
+        onPaint: {
+            const ctx = getContext("2d");
+            ctx.reset();
+            ctx.clearRect(0, 0, width, height);
+            const labelWidth = theLabelWidth;
+            const zoom = theZoom;
+            const scrollFrame = theScrollFrame;
+            const half = Math.max(2, Math.min(4, Math.floor(zoom / 2)));
+            const keys = theKeys || [];
+            ctx.fillStyle = backend.colorLink;
+            for (let at = 0; at < keys.length; ++at) {
+                const x = labelWidth + (keys[at] - scrollFrame) * zoom;
+                if (x < labelWidth - 4 || x > width + 4)
+                    continue;
+                const y = height / 2;
+                ctx.beginPath();
+                ctx.moveTo(x, y - half);
+                ctx.lineTo(x + half, y);
+                ctx.lineTo(x, y + half);
+                ctx.lineTo(x - half, y);
+                ctx.closePath();
+                ctx.fill();
+            }
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = backend.colorMid;
+            ctx.beginPath();
+            ctx.moveTo(0, height - 0.5);
+            ctx.lineTo(width, height - 0.5);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(labelWidth - 0.5, 0);
+            ctx.lineTo(labelWidth - 0.5, height);
+            ctx.stroke();
+            const lineX = theLineX;
+            if (lineX >= labelWidth && lineX <= width) {
+                ctx.strokeStyle = backend.colorHighlight;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(lineX, 0);
+                ctx.lineTo(lineX, height);
+                ctx.stroke();
+            }
+        }
+    }
+}

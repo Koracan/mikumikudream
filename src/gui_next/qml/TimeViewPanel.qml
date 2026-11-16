@@ -15,8 +15,6 @@ Rectangle {
         anchors.margins: 4
         spacing: 4
 
-        //   One line of controls: the same controls the widget row carried, laid out by a flow so a narrow window
-        //   wraps them instead of cutting the last one off.
         Flow {
             id: theControls
             Layout.fillWidth: true
@@ -35,11 +33,19 @@ Rectangle {
                 id: theFrame
                 objectName: "mmdm_time_view_frame"
                 width: 80
-                text: backend.timeView.frameText
+                horizontalAlignment: TextInput.AlignRight
                 validator: IntValidator {
                 }
                 onAccepted: backend.timeView.submit_the_frame(text)
                 Component.onCompleted: backend.register_named("mmdm_time_view_frame", theFrame)
+
+                Binding {
+                    target: theFrame
+                    property: "text"
+                    value: backend.timeView.frameText
+                    when: !theFrame.activeFocus
+                    restoreMode: Binding.RestoreBindingOrValue
+                }
             }
 
             Label {
@@ -58,28 +64,39 @@ Rectangle {
                 elide: Text.ElideRight
             }
 
+            ButtonGroup {
+                id: theFilterGroup
+                exclusive: true
+            }
+
             Button {
-                objectName: "mmdm_time_view_filter_selected"
+                id: theFilterSelected
+                objectName: "mmdm_time_view_filter"
                 text: backend.timeView.filterSelectedLabel
                 checkable: true
-                checked: backend.timeView.filterName === "selected"
+                ButtonGroup.group: theFilterGroup
                 onClicked: backend.timeView.choose_the_filter("selected")
+                Component.onCompleted: backend.register_named("mmdm_time_view_filter", theFilterSelected)
             }
 
             Button {
-                objectName: "mmdm_time_view_filter_keys"
+                id: theFilterKeys
+                objectName: "mmdm_time_view_filter_with_keys"
                 text: backend.timeView.filterKeysLabel
                 checkable: true
-                checked: backend.timeView.filterName === "with-keys"
-                onClicked: backend.timeView.choose_the_filter("with-keys")
+                ButtonGroup.group: theFilterGroup
+                onClicked: backend.timeView.choose_the_filter("with_keys")
+                Component.onCompleted: backend.register_named("mmdm_time_view_filter_with_keys", theFilterKeys)
             }
 
             Button {
+                id: theFilterAll
                 objectName: "mmdm_time_view_filter_all"
                 text: backend.timeView.filterAllLabel
                 checkable: true
-                checked: backend.timeView.filterName === "all"
+                ButtonGroup.group: theFilterGroup
                 onClicked: backend.timeView.choose_the_filter("all")
+                Component.onCompleted: backend.register_named("mmdm_time_view_filter_all", theFilterAll)
             }
         }
 
@@ -88,22 +105,199 @@ Rectangle {
             objectName: "mmdm_time_view_grid"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            color: backend.colorBase
-            border.width: 1
-            border.color: backend.colorMid
-            Component.onCompleted: backend.register_named("mmdm_time_view_grid", theGrid)
+            color: backend.colorWindow
+            clip: true
+            Component.onCompleted: {
+                backend.register_named("mmdm_time_view_grid", theGrid)
+                backend.timeView.set_the_grid_extent(width, height)
+            }
+            onWidthChanged: backend.timeView.set_the_grid_extent(width, height)
+            onHeightChanged: backend.timeView.set_the_grid_extent(width, height)
 
-            Label {
-                anchors.centerIn: parent
-                text: "the rows, the keys and the playhead (the panel's own ticket draws them)"
+            Rectangle {
+                x: backend.timeView.labelWidth
+                y: backend.timeView.rulerHeight
+                width: Math.max(0, theGrid.width - backend.timeView.labelWidth)
+                height: Math.max(0, theGrid.height - backend.timeView.rulerHeight)
+                color: backend.colorBase
+            }
+
+            Rectangle {
+                x: backend.timeView.labelWidth - 1
+                y: 0
+                width: 1
+                height: theGrid.height
                 color: backend.colorMid
+            }
+
+            Rectangle {
+                x: backend.timeView.lineX
+                y: 0
+                width: 2
+                height: theGrid.height
+                visible: backend.timeView.lineX >= backend.timeView.labelWidth && backend.timeView.lineX <= theGrid.width
+                color: backend.colorHighlight
+            }
+
+            MouseArea {
+                id: thePointer
+                anchors.fill: parent
+                acceptedButtons: Qt.LeftButton
+                onPressed: backend.timeView.press_the_grid(mouse.x, mouse.y)
+                onPositionChanged: if (pressed) backend.timeView.drag_the_grid(mouse.x)
+                onReleased: backend.timeView.release_the_grid()
+                onWheel: function (wheel) {
+                    const notches = wheel.angleDelta.y / 120;
+                    backend.timeView.wheel_the_grid(notches,
+                                                    (wheel.modifiers & Qt.ControlModifier) !== 0,
+                                                    (wheel.modifiers & Qt.ShiftModifier) !== 0);
+                    wheel.accepted = true;
+                }
+            }
+
+            Canvas {
+                id: theRuler
+                width: theGrid.width
+                height: backend.timeView.rulerHeight
+
+                property int theZoom: backend.timeView.zoom
+                property int theScrollFrame: backend.timeView.scrollFrame
+                property int theLineX: backend.timeView.lineX
+                property int theStart: backend.timeView.startFrame
+                property int theEnd: backend.timeView.endFrame
+                property int theStep: backend.timeView.rulerStep
+                property int theLabelWidth: backend.timeView.labelWidth
+
+                onTheZoomChanged: requestPaint()
+                onTheScrollFrameChanged: requestPaint()
+                onTheLineXChanged: requestPaint()
+                onTheStartChanged: requestPaint()
+                onTheEndChanged: requestPaint()
+                onTheStepChanged: requestPaint()
+                onWidthChanged: requestPaint()
+
+                onPaint: {
+                    const ctx = getContext("2d");
+                    ctx.reset();
+                    ctx.clearRect(0, 0, width, height);
+                    const labelWidth = theLabelWidth;
+                    const step = theStep;
+                    const zoom = theZoom;
+                    const scrollFrame = theScrollFrame;
+                    const columns = Math.max(0, Math.floor((width - labelWidth) / zoom));
+                    const first = scrollFrame + (scrollFrame % step === 0 ? 0 : step - scrollFrame % step);
+                    const last = scrollFrame + columns;
+                    ctx.textBaseline = "middle";
+                    ctx.lineWidth = 1;
+                    ctx.strokeStyle = backend.colorWindowText;
+                    ctx.fillStyle = backend.colorWindowText;
+                    for (let frame = first; frame <= last + step; frame += step) {
+                        if (frame < theStart || frame > theEnd)
+                            continue;
+                        const x = labelWidth + (frame - scrollFrame) * zoom;
+                        if (x < labelWidth)
+                            continue;
+                        ctx.beginPath();
+                        ctx.moveTo(x + 0.5, 0);
+                        ctx.lineTo(x + 0.5, height);
+                        ctx.stroke();
+                        ctx.fillText(String(frame), x + 2, height / 2);
+                    }
+                    ctx.strokeStyle = backend.colorMid;
+                    ctx.beginPath();
+                    ctx.moveTo(labelWidth - 0.5, 0);
+                    ctx.lineTo(labelWidth - 0.5, height);
+                    ctx.stroke();
+                    const lineX = theLineX;
+                    if (lineX >= labelWidth && lineX <= width) {
+                        ctx.strokeStyle = backend.colorHighlight;
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.moveTo(lineX, 0);
+                        ctx.lineTo(lineX, height);
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            ListView {
+                id: theRows
+                objectName: "mmdm_time_view_rows"
+                y: backend.timeView.rulerHeight
+                width: theGrid.width
+                height: Math.max(0, theGrid.height - backend.timeView.rulerHeight)
+                clip: true
+                interactive: false
+                cacheBuffer: 0
+                model: backend.timeView.rowsModel
+                delegate: TimeRow {
+                    theName: model.name
+                    theKeyFrames: model.keyFrames
+                    theMarked: model.marked
+                    theMain: model.main
+                }
+
+                property bool the_scroll_is_ours: false
+
+                function show_the_scroll_row() {
+                    const wanted = backend.timeView.scrollRow * backend.timeView.rowHeight;
+                    if (Math.abs(contentY - wanted) < 0.5)
+                        return;
+                    the_scroll_is_ours = true;
+                    contentY = wanted;
+                    the_scroll_is_ours = false;
+                }
+
+                onContentYChanged: if (!the_scroll_is_ours)
+                    backend.timeView.scroll_the_rows(Math.round(contentY / backend.timeView.rowHeight))
+
+                Connections {
+                    target: backend.timeView
+                    function onDisplay_changed() {
+                        theRows.show_the_scroll_row();
+                    }
+                }
+
+                ScrollBar.vertical: ScrollBar {
+                    id: theVScroll
+                    objectName: "mmdm_time_view_vscroll"
+                    policy: ScrollBar.AsNeeded
+                    Component.onCompleted: backend.register_named("mmdm_time_view_vscroll", theVScroll)
+                }
             }
         }
 
         Label {
+            id: theData
             objectName: "mmdm_time_view_data"
             text: backend.timeView.dataText
             color: backend.colorWindowText
+            ToolTip.text: backend.timeView.dataCountsText
+            ToolTip.visible: theDataHover.hovered
+            HoverHandler {
+                id: theDataHover
+            }
         }
+    }
+
+    Binding {
+        target: theFilterSelected
+        property: "checked"
+        value: backend.timeView.filterName === "selected"
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+
+    Binding {
+        target: theFilterKeys
+        property: "checked"
+        value: backend.timeView.filterName === "with_keys"
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+
+    Binding {
+        target: theFilterAll
+        property: "checked"
+        value: backend.timeView.filterName === "all"
+        restoreMode: Binding.RestoreBindingOrValue
     }
 }

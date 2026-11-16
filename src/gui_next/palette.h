@@ -13,5 +13,10 @@ QColor the_application_colour(QPalette::ColorRole role);
 QColor the_selection_fill(bool the_main_row);
 QColor the_selection_text();
 
+//   The band a timeline draws every other row in. The role the old grid read it at was AlternateBase; this window's
+//   dark palette derives that role from the accent, so it is a saturated blue and not the half step above the canvas
+//   the row bands are for. The band is therefore the canvas one step up, at the factor the old grid used.
+QColor the_row_band_colour();
+
 }
 }
