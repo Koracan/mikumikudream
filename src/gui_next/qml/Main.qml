@@ -38,18 +38,36 @@ ApplicationWindow {
                 SplitView.fillWidth: true
                 SplitView.minimumWidth: 240
 
-                property bool the_divider_is_placed: false
+                //   The two panes share the one length the old splitter divided. Until the divider is taken they are
+                //   re-divided in the same proportion on every height the window takes; once it is taken the pixels
+                //   are the person's and nothing moves them again on its own.
+                property bool the_divider_was_taken: false
 
                 function place_the_divider() {
-                    if (the_divider_is_placed || height < 16)
+                    if (the_divider_was_taken || height < 16)
                         return;
-                    the_divider_is_placed = true;
                     theViewport.SplitView.preferredHeight = height * 0.72;
                     theTimeline.SplitView.preferredHeight = height * 0.28;
                 }
 
+                //   The one switch the reset of a divider needs: give up the taken pixels and divide by proportion
+                //   again.
+                function the_divider_goes_back_to_its_default() {
+                    the_divider_was_taken = false;
+                    place_the_divider();
+                }
+
                 onHeightChanged: place_the_divider()
                 Component.onCompleted: backend.register_named("mmdm_central", theMiddle)
+
+                handle: Rectangle {
+                    implicitHeight: 4
+                    color: backend.colorMid
+                    SplitHandle.onPressedChanged: {
+                        if (SplitHandle.pressed)
+                            theMiddle.the_divider_was_taken = true
+                    }
+                }
 
                 ViewportPanel {
                     id: theViewport
@@ -149,11 +167,13 @@ ApplicationWindow {
         target: backend
 
         function onPane_requested(panel, pixels) {
-            if (panel === "viewport")
+            if (panel === "viewport") {
+                theMiddle.the_divider_was_taken = true;
                 theViewport.SplitView.preferredHeight = pixels;
-            else if (panel === "timeline")
+            } else if (panel === "timeline") {
+                theMiddle.the_divider_was_taken = true;
                 theTimeline.SplitView.preferredHeight = pixels;
-            else if (panel === "structure")
+            } else if (panel === "structure")
                 theStructure.SplitView.preferredWidth = pixels;
             else if (panel === "properties")
                 theProperties.SplitView.preferredWidth = pixels;

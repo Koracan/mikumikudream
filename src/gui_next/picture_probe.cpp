@@ -33,7 +33,7 @@ int say_the_picture_cannot_be_written(const std::string &why) {
 
 }
 
-int the_picture_written(int argc, char **argv, const std::string &path,
+int the_picture_written(int argc, char **argv, const std::string &path, const QSize &canvas,
                         const std::vector<std::vector<std::string>> &calls) {
     start_on_the_offscreen_platform_unless_one_was_named();
     if (const std::string refusal = the_platform_refusal(); !refusal.empty())
@@ -42,6 +42,13 @@ int the_picture_written(int argc, char **argv, const std::string &path,
     MainWindow window;
     for (int turn = 0; turn < 5; turn++)
         app.processEvents();
+    //   The canvas a file is written at is the caller's number: this run declares the one it wants before the beat
+    //   that lays the batch out for it, so the projection in the file and the file's own pair are one pair.
+    Viewport *viewport = window.viewport();
+    if (viewport == nullptr)
+        return say_the_picture_cannot_be_written("this window has no viewport item, so there is no batch to draw");
+    if (!canvas.isEmpty())
+        viewport->set_the_picture_canvas(canvas);
 
     //   Every call this run was given goes through the same door the window uses, in the order it was given: a
     //   picture of a scene is asked for by loading that scene, not by a second way of building one.
@@ -72,9 +79,6 @@ int the_picture_written(int argc, char **argv, const std::string &path,
     for (int turn = 0; turn < 5; turn++)
         app.processEvents();
 
-    Viewport *viewport = window.viewport();
-    if (viewport == nullptr)
-        return say_the_picture_cannot_be_written("this window has no viewport item, so there is no batch to draw");
     const session::ViewportScene &batch = viewport->scene();
     if (!batch.ok)
         return say_the_picture_cannot_be_written(
@@ -84,7 +88,7 @@ int the_picture_written(int argc, char **argv, const std::string &path,
     if (offscreen == nullptr)
         return say_the_picture_cannot_be_written(
             "this run holds no offscreen device, so the batch has nowhere to be drawn into a file");
-    const cpu_render::RenderImage picture = offscreen->draw_the_batch(viewport->the_frame_of_the_batch());
+    const cpu_render::RenderImage picture = offscreen->draw_the_batch(viewport->the_frame_of_the_picture());
     if (!picture.ok) {
         std::printf("[FAIL] gui picture: this batch was not drawn: %s\n",
                     (picture.problem.empty() ? std::string("the renderer drew nothing") : picture.problem).c_str());
