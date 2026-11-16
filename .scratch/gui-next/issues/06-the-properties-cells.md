@@ -161,3 +161,17 @@ EXITCODE: 0 (0x0)
 - `window.cpp` 一行未动：它里面本来就没有 `properties_field`（只有调用方 `land_a_field`），所以这次没有可搬的
   算子实现；`properties_field` 与帮手直接落在新的 `interface_properties.cpp` 里。
 - `i18n/catalog.tsv` 未动：属性格子的键（`prop.*`）本来就在目录里，逐字复用。
+
+## 合并时要做的一件事（票 03 落地后才发现）
+
+本票的基线是 `d31fb353`。此后 main 上的票 03（`5c21aeb5`）把 `properties_field` 连同它的帮手也搬进了
+`src/gui_next/interface_viewport.cpp`，与本票的 `interface_properties.cpp` 重名：`Registry::add` 是 emplace，先注册的
+先赢，于是 `register_the_viewport_calls()` 里那一份会静默盖掉本票这一份（两份都是从旧树逐字搬来的，读数一样，但
+「一处事实一处来源」要求只留一份）。合并时请删掉 `interface_viewport.cpp` 里这三段（本票没有动那个文件）：
+
+- 帮手：`struct ThePoseHeld` 到 `show_the_confirmed_pose` 结束（`5c21aeb5` 上大约 96–215 行；同段的
+  `a_number_of` 在 574/662/780 行还有别的用处，必须留下）；
+- 算子：`add_operator(a_call_with_data("properties_field", ...` 到它的 `}));`（大约 917–1062 行）；
+- `register_the_viewport_calls()` 里如果有为它单独加的 include（`gui_next/properties_panel.h` 视口自己不用），一并去掉。
+
+留下来的那一份就是本票的 `interface_properties.cpp`（它由 `register_the_properties_calls()` 注册）。
