@@ -4,14 +4,14 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 窗口在真窗口与 offscreen 下都开得起来，菜单栏、状态行、三栏与六格面板就位
-- [ ] 六格面板可开关、可关闭；口深不为 0 时关闭延后到作用域收尾（脚本可复现）
-- [ ] 主题为 Fusion + 角色映射调色板；暗底、灰分隔、蓝高亮的配色关系与旧界面一致（截图对截图）
-- [ ] 标题、状态行跟着会话变（未存盘那颗星、判词）
-- [ ] 七步脚本的前三步（开窗 → 导入 pmx → 选骨）在真窗口里跑通，截图进票面
-- [ ] 票面含「有意为之 / 框架机械工作」清单
+- [x] 窗口在真窗口与 offscreen 下都开得起来，菜单栏、状态行、三栏与六格面板就位
+- [x] 六格面板可开关、可关闭；口深不为 0 时关闭延后到作用域收尾（脚本可复现）
+- [x] 主题为 Fusion + 角色映射调色板；暗底、灰分隔、蓝高亮的配色关系与旧界面一致（截图对截图）
+- [x] 标题、状态行跟着会话变（未存盘那颗星、判词）
+- [x] 七步脚本的前三步（开窗 → 导入 pmx → 选骨）在真窗口里跑通，截图进票面
+- [x] 票面含「有意为之 / 框架机械工作」清单
 
 ## Comments
 
@@ -437,6 +437,145 @@ void attach_window(QQuickWindow *window);                         // 焦点与�
 - 问题2（D3）：时间视图的过滤用代理模型（我按这个写）还是给时间视图第二份行表？04/05 要照同一个答案写。
 - 问题3（D8）：`dock_close` 的 `closes_before/after` 两格保留（backend 计数）还是删掉？
 - 问题4（端口循环）(`the_window_runs`，旧树在 window_gesture.cpp，PLAN 归 07) 由谁落：票 01 的 `main.cpp` 已经开窗并起端口吗？若没有，02 得把端口循环一并落下（否则本票开不了真窗口、也取不到截图），07 之后再把手势拆出去。
+
+### 5. 落地与读数（写代码之后）
+
+八条裁决按 `.dsh/scratch/gui-next/round2/CONTRACT.md` 末尾那一节落了；与本文档 §3 的不一致同源。
+
+#### 5.1 新树里落下来的文件
+
+- 壳与后端：`window.h/.cpp`（MainWindow：SessionHost、五个面板、菜单模型、命名表、catch_up、拍、端口循环与 errands/drain）、`qml/Main.qml`、`qml/PanelFrame.qml`、`qml/ShellMenuBar.qml`、六个面板 qml。
+- 模型：`rows_model.h/.cpp`（identity 判等、逐格 dataChanged、rebuilds 计数）、`menu_model.h/.cpp`（一张表 + 四份过滤视图 + checked/enabled 两格）。
+- 面板：`viewport.*`（QQuickItem 占位，方法表面照旧）、`structure_view.*`、`time_view.*`（含 TimeRowsFilter 与三档 RowFilter）、`properties_panel.*`（含 PropertiesModel 与七个纯函数）、`console_panel.*`。
+- 搬进来的通用外壳：`action_table.*`、`language.*`、`platform.*`、`reading_text.*`、`catalog_check.*`、`selection_paint.h`、`key_widgets.*`、`file_dialogs.*`、`probes.*`、`smoke.*`、`picture_probe.*`、`call_entry.*`、`script_entry.*`、`interface_support.h/.cpp`、`interface_window.cpp`、`palette.h/.cpp`。
+- `CMakeLists.txt` 加两处：`AUTOMOC ON`（这个 target 是树里唯一带 Q_PROPERTY/signals 的）、qml 用 glob 收进资源（`FILES ${MMDM_GUI_NEXT_QML}`）。01 那份 `find_package` 与便携构建 `return()` 一字未动。
+
+#### 5.2 八条裁决的落点
+
+- 1 `register_named(QString, QObject*)`；roster 一格 `{name, class, visible, width, height}`，QQuickItem 给宽高、Popup 只给 visible、宽高 0（Popup 没有控件几何）。
+- 2 `TimeRowsFilter`（`QSortFilterProxyModel`）住在 TimeView 里，行源是同一份 `RowsModel`；换档与 `set_marked` 都走 `refilter()`（Qt 6.11 的 `begin/endFilterChange` 是 protected，包了一层）。
+- 3 菜单行只有 `shortcutText`（今天为空，07 填），不用 `Action.shortcut`：键位只从 C++ 那一处进。
+- 4 十二个颜色格见 §5.5。
+- 5 `the_path_asked_for` 仍是同步签名：里面一个 `QEventLoop`，`accepted/rejected` 各退一次，答案取自对话框自己的 `result`（Accepted=1）与 `selectedFile`；`a_dialog_is_up_` 围在外面；offscreen 仍按名字拒绝。
+- 6 `interface_window.cpp` 的 `register_the_window_calls()` 落了三条：`screenshot`、`close_window`（最终实现），外加 `dock_close`——见 §5.7 偏差一。
+- 7 `dock_close` 的 `closes_before/after` 是「这个面板的关闭被要求过几次」：请求一进来 +1，延后那条路不再计数；`how` 恒为 `button`；`before/after` 是请求两侧的六格。等价：旧树数 `ClosableDock::closeEvent` 的次数，新树数同一次请求在 backend 的那一格。
+- 8 `the_window_runs` 扩成 MainWindow + `TheWindowErrands` + `TheDrain`（端口在窗口自己那一轮转），07 只管键/指针与 window_gesture。
+
+#### 5.3 命令与读数
+
+```
+mise run build                 -> build/mmdm_gui_next.exe（+ python3*.dll）
+--smoke-test                   -> 18/18 键项全过；menus=4（条目 4/8/5/22/2 逐个核对）；
+                                  catalog: menu.*=4 action.*=32 languages=en,zh gaps=0；top-level windows=1；
+                                  size>0 on 11 of them；rc=0（offscreen）
+--self-test                    -> Qt 6.11.2/6.11.2, platform=offscreen, window=320x200,
+                                  label(visible=1)=276x12, top-level windows=1；rc=0
+--api-json                     -> 75 条（01 的 72 + screenshot/close_window/dock_close）
+mise run test --tier fast      -> 92/92 绿（#20261116T055006Z-fast-j8，exe-sha256=4c16e8f4…，stale=no）
+mise run pack                  -> 绿：261 条目，37,855,801 字节，
+                                  sha256=f62b8bcece4ba157a1bb04cb9771354cf71bfae3aeb93863582108f2e50ef223
+```
+
+七步脚本（票 01 那一份，本票加宽成走第 2、3 步；`--shot` 是本票加的一步，用窗口自己的 screenshot 算子）：
+
+```
+python .dsh/scratch/gui-next/round2/seven_steps.py build/mmdm_gui_next.exe windows \
+    --shots .dsh/shots/02-shell --shot <abs>/.dsh/shots/02-shell/1-shell.png --steps 1,2,3
+  STEP1 open 2.5s；STEP2 import_pmx ok；STEP3 select_bone ok（左足）；SHOT ok；EXITCODE: 0 (0x0)
+python … seven_steps.py build/mmdm_gui_next.exe offscreen --shots .dsh/shots/02-offscreen --steps 1,2,3
+  STEP1/2/3 ok；EXITCODE: 0 (0x0)
+```
+
+面板与关闭（`.dsh/scratch/gui-next/round2/panel_close.py`，真窗口、先拿锁、只用控制端口）：
+
+```
+console_on           switch_panel console=on；日志 before … console=off → now … console=on
+close_inside_a_call  dock_close console → was_visible=true, closes 0→1, visible=true,
+                     before 与 after 的六格都是 console=true（写等这一次作用域收尾）
+shot_closed          作用域收尾后再抓一张：控制台不见了（3-console-closed.png）
+close_again          dock_close console → was_visible=false, closes 1→2, before/after console=false
+close_unknown        dock_close nowhere → ContextRefusedError，拒绝句点出四个名字
+close_window         closed=true；EXITCODE: 0
+```
+
+缩放（`.dsh/scratch/gui-next/round2/window_resize.py`：按 pid 找窗口、只用 SetWindowPos 与窗口自己的截图，不动指针、
+不合成点击）：1000x700 与 1280x800 各一张，两次都不崩；`EXITCODE: 0`。
+
+标题与状态行（`.dsh/scratch/gui-next/round2/title_and_state.py`：标题用 GetWindowTextW 读顶层窗口那一个字符串，
+状态行看窗口自己的截图）：
+
+```
+title_before    MikuMikuDream
+add_model       ok（model 0）
+title_after     MikuMikuDream *
+state           dirty=true undo_depth=1 undo_cursor=1
+shot            4-status-star.png：状态行 session: undo_depth=1 undo_cursor=1 physics=on preview=real-time
+                candidate_poses=0（五格逐字与旧实现相同）
+EXITCODE: 0
+```
+
+#### 5.4 截图与观感（界线 c 的第一次验收）
+
+- `.dsh/shots/02-shell/1-shell.png`（2560x1600 设备像素 = 1280x800 逻辑像素）：导入 content-rich.pmx、选中「左足」
+  之后的第一张真窗口。四个菜单、左结构树（选中行蓝底白字、主选中加粗）、中间视口占位 + 时间视图（播放/帧框/
+  两格读数/三档过滤）、右属性面板、状态行五格与语言格，全都在。
+- `.dsh/shots/02-shell/2-console.png`：控制台由 `switch_panel` 打开（标题「Python 控制台」、>>>、运行按钮）。
+- `.dsh/shots/02-shell/3-console-closed.png`：延后关闭收尾之后的同一扇窗口，控制台不见了，三栏长回来。
+- `.dsh/shots/02-shell/resized.png`、`restored.png`：1000x700 与 1280x800。
+- `.dsh/shots/02-shell/4-status-star.png`：导入之后的那一窗，状态行五格从 0/0 走到 1/1（标题栏不在截图里，
+  星号由上面 GetWindowTextW 的读数作证）。
+- 与 `.dsh/scratch/gui-next/round2/baseline-old/1-imported.png` 并排：底色同为系统暗 Window (30,30,30)，面板与控件底
+  同为 (45,45,45) 一档，分隔与标尺同为 Mid 的灰，选中行同为 0x334d80 蓝底白字，当前帧线仍取 Highlight、键菱形仍取
+  Link。差别只在 1:1 明说不管的地方：文字度量与省略、行高、按钮圆角、面板标题栏的画法。
+- 自己读图确认过：真窗口开得起来、三栏比例对、选中行是蓝的、状态行五格逐字与旧实现相同、控制台开了又关、
+  缩到 1000x700 不裁剪不崩（时间视图的那一排控件改成了 Flow，窄窗换行而不是被切掉）。
+
+#### 5.5 角色 → 用在哪（本票的十二格）
+
+| backend 属性 | 角色 / 来源 | QML 里用在哪 |
+|---|---|---|
+| `colorWindow` | Window | 窗口底、各面板底、状态行底 |
+| `colorWindowText` | WindowText | 时间视图两格读数与底部数据行、状态行文字、控制台提示符 |
+| `colorText` | Text | 面板标题、结构视图行名与类型格、属性/帮助正文 |
+| `colorMid` | Mid | 面板边框与内部分隔线、时间网格边、占位文字 |
+| `colorLink` | Link | 留给键菱形（05） |
+| `colorHighlight` | Highlight | 留给当前帧线与焦点框（05/07） |
+| `colorHighlightedText` | HighlightedText | 留给选中行字色（与下一格同值） |
+| `colorBase` | Base | 时间网格底、控制台/帮助正文底 |
+| `colorAlternateBase` | AlternateBase | 留给时间视图隔行底色（05） |
+| `colorSelectionMain` | selection_paint.h Main | 结构视图主选中行底 |
+| `colorSelectionMember` | selection_paint.h Member | 同组其他选中行底 |
+| `colorSelectionText` | selection_paint.h 字色 | 选中行字 |
+
+QML 里没有一处十六进制颜色。
+
+#### 5.6 §2.9 之外、实现中定下的形状变化
+
+- `the_widget_named` 返回 `QObject*`；`viewport()` 从命名表取 `mmdm_viewport` 再 `qobject_cast<Viewport*>`（视口项由 QML 建，窗口不拥有它）。
+- `put_the_pane_at` 改成发 `pane_requested(QString, int)`，由 Main.qml 写 SplitView 的 preferred 尺寸（版式归 QML）。
+- `the_pane_extent` 的最小值暂取 0、上界取所在 SplitView 的长度（QML 的最小尺寸不是能从 C++ 读的一格）；边界语义留 08/09 收紧。
+- `ConsolePanel::hand_the_typed_line_over` 改收 `QString`（旧实现自己读输入框；QML 先清框再交，次序与旧一致）。
+- `TimeView` 多 `set_the_rows_model(RowsModel*)` 与 `Q_INVOKABLE submit_the_frame/play_pause_pressed/choose_the_filter`；`frame_text()` 由帧号拼出。
+- `MainWindow` 的 QML 入口：`attach_window`、`register_named`、`menu_row_triggered`、`close_the_panel`、`console_line_entered`、`language_pressed`、`progress_cancel_pressed`（后两个接状态行的语言格与取消格）。
+- `key_widgets` 的检查函数收 `MainWindow&`；`the_layout_holds` 换成 `parentItem()!=nullptr`。
+- `the_status_text()` 的五格逐字与旧实现相同（`session: undo_depth=… undo_cursor=… physics=… preview=… candidate_poses=…`）。
+
+#### 5.7 偏差与要 lead 裁决的两条
+
+- 偏差一（裁决 6）：`interface_window.cpp` 落了**三条**，多的那条是 `dock_close`。理由：口深不为 0 时的延后关闭只能由
+  「一次调用里按下的关闭」触发，而按关闭的只有 QML 按钮与 `dock_close`；没有它，「脚本可复现」只能靠读代码。它按裁决 7 写，
+  08 若不要，删掉它即可，另外两条不受影响。
+- 偏差二：`StatusBar` 在这个 Qt（6.11.2-with-quick）里不是 Quick Controls 的类型（各样式目录的 qmldir 里都没有），
+  状态行因此是 `footer: Rectangle` + RowLayout 的自持项，`objectName` 与各格名字照旧。换回 StatusBar 只动 Main.qml 的 footer 一处。
+- 三条没能由控制端口驱动（都不在本票的算子表里）：「空会话下在格子里打字」要 `window_focus`/`window_key`（07/08）；
+  「视口里拖动」要 03 的画面与 07 的指针入口；「键位不进文本输入」要 07 的键表。真正的判据留给那两张票。
+
+#### 5.8 留给下一票的接缝
+
+- 三个 interface_* 仍是空注册；`beat_once` 在表里没有 `beat_viewport` 时跳过那次调用（注释写明理由），03 一注册就自动开始走。
+- `StructureView` 的绘制、`TimeView` 的网格与行、`PropertiesPanel` 的格子都只有表面（能编译、能刷新、画出来是占位）。
+- `TheDrain`/`TheWindowErrands` 在 window.cpp 里：端口是窗口自己的一轮，07 若要拆手势，只动 `the_window_runs`。
+
 
 
 
