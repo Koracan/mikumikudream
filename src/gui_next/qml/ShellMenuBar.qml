@@ -32,6 +32,15 @@ MenuBar {
             leftPadding: 6
             rightPadding: 6
 
+            //   The height of a row is the platform's own rule for one (the font's height and four above it, four
+            //   below it), read from the same metrics object the platform's style reads it from.
+            implicitHeight: theRowMetrics.height + 8
+
+            FontMetrics {
+                id: theRowMetrics
+                font: theItem.font
+            }
+
             Binding {
                 target: theItem
                 property: "checked"

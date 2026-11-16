@@ -18,5 +18,16 @@ QColor the_selection_text();
 //   the row bands are for. The band is therefore the canvas one step up, at the factor the old grid used.
 QColor the_row_band_colour();
 
+//   What a checked control is painted with. The fill is the palette's Accent role: that is the role the platform's own
+//   style fills a checked control from, and it is not Highlight, so the two cannot stand in for one another. The ink on
+//   top is not a role at all: the style answers it with a constant of its own, black under a dark scheme and white under
+//   a light one, and it is handed out here by that same rule so that no QML file carries a colour of its own.
+struct CheckPaint {
+    QColor fill;
+    QColor text;
+};
+
+CheckPaint the_check_paint();
+
 }
 }

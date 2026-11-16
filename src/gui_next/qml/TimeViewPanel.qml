@@ -69,34 +69,63 @@ Rectangle {
                 exclusive: true
             }
 
-            Button {
-                id: theFilterSelected
-                objectName: "mmdm_time_view_filter"
-                text: backend.timeView.filterSelectedLabel
-                checkable: true
-                ButtonGroup.group: theFilterGroup
-                onClicked: backend.timeView.choose_the_filter("selected")
-                Component.onCompleted: backend.register_named("mmdm_time_view_filter", theFilterSelected)
-            }
+            //   The three filters are one control in three states, so its look stands here once and every state is painted
+            //   from the same pair of roles: the checked fill with the ink the platform puts on it, and the canvas with its
+            //   hairline for a row that is not the chosen one.
+            Repeater {
+                model: [
+                    {
+                        filter: "selected",
+                        name: "mmdm_time_view_filter",
+                        label: backend.timeView.filterSelectedLabel
+                    },
+                    {
+                        filter: "with_keys",
+                        name: "mmdm_time_view_filter_with_keys",
+                        label: backend.timeView.filterKeysLabel
+                    },
+                    {
+                        filter: "all",
+                        name: "mmdm_time_view_filter_all",
+                        label: backend.timeView.filterAllLabel
+                    }
+                ]
 
-            Button {
-                id: theFilterKeys
-                objectName: "mmdm_time_view_filter_with_keys"
-                text: backend.timeView.filterKeysLabel
-                checkable: true
-                ButtonGroup.group: theFilterGroup
-                onClicked: backend.timeView.choose_the_filter("with_keys")
-                Component.onCompleted: backend.register_named("mmdm_time_view_filter_with_keys", theFilterKeys)
-            }
+                delegate: Button {
+                    id: theFilter
+                    required property var modelData
 
-            Button {
-                id: theFilterAll
-                objectName: "mmdm_time_view_filter_all"
-                text: backend.timeView.filterAllLabel
-                checkable: true
-                ButtonGroup.group: theFilterGroup
-                onClicked: backend.timeView.choose_the_filter("all")
-                Component.onCompleted: backend.register_named("mmdm_time_view_filter_all", theFilterAll)
+                    objectName: theFilter.modelData.name
+                    text: theFilter.modelData.label
+                    checkable: true
+                    ButtonGroup.group: theFilterGroup
+                    onClicked: backend.timeView.choose_the_filter(theFilter.modelData.filter)
+                    Component.onCompleted: backend.register_named(theFilter.objectName, theFilter)
+
+                    Binding {
+                        target: theFilter
+                        property: "checked"
+                        value: backend.timeView.filterName === theFilter.modelData.filter
+                        restoreMode: Binding.RestoreBindingOrValue
+                    }
+
+                    background: Rectangle {
+                        implicitWidth: 80
+                        implicitHeight: 24
+                        radius: 2
+                        color: theFilter.checked ? backend.colorCheckFill : backend.colorBase
+                        border.width: theFilter.checked ? 0 : 1
+                        border.color: backend.colorMid
+                    }
+
+                    contentItem: Text {
+                        text: theFilter.text
+                        font: theFilter.font
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        color: theFilter.checked ? backend.colorCheckText : backend.colorText
+                    }
+                }
             }
         }
 
@@ -278,26 +307,5 @@ Rectangle {
                 id: theDataHover
             }
         }
-    }
-
-    Binding {
-        target: theFilterSelected
-        property: "checked"
-        value: backend.timeView.filterName === "selected"
-        restoreMode: Binding.RestoreBindingOrValue
-    }
-
-    Binding {
-        target: theFilterKeys
-        property: "checked"
-        value: backend.timeView.filterName === "with_keys"
-        restoreMode: Binding.RestoreBindingOrValue
-    }
-
-    Binding {
-        target: theFilterAll
-        property: "checked"
-        value: backend.timeView.filterName === "all"
-        restoreMode: Binding.RestoreBindingOrValue
     }
 }
