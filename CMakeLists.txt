@@ -41,7 +41,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 message(STATUS "MikuMikuDream ${PROJECT_VERSION} | ${CMAKE_BUILD_TYPE} | runtime=${CMAKE_MSVC_RUNTIME_LIBRARY}")
 
 add_subdirectory(third_party/bullet-2.76)
-add_subdirectory(third_party/blake3)
+add_subdirectory(third_party/xxhash)
 
 # 后续票的模块：目录/CMakeLists.txt 不存在就跳过（并行分支互不冲突，plan §2）。
 # 票 01：runtime = 运行期相对 exe 定位 CPython 运行时（mmdm.exe 与 mmdm_gui.exe 共用一份）。
