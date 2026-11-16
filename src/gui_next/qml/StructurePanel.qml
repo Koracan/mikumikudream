@@ -162,7 +162,9 @@ PanelFrame {
                 note_the_view()
             }
 
-            Keys.onPressed: (event) => {
+            Keys.onPressed: (event) => handle_the_key(event)
+
+            function handle_the_key(event) {
                 if (event.key === Qt.Key_Delete) {
                     panel.view.delete_pressed()
                     event.accepted = true
@@ -171,6 +173,12 @@ PanelFrame {
                     event.accepted = true
                 } else if (event.key === Qt.Key_Up) {
                     panel.view.move_the_current_row(-1)
+                    event.accepted = true
+                } else if (event.key === Qt.Key_Left) {
+                    panel.view.left_pressed()
+                    event.accepted = true
+                } else if (event.key === Qt.Key_Right) {
+                    panel.view.right_pressed()
                     event.accepted = true
                 } else if (event.key === Qt.Key_PageDown) {
                     scroll_by(height - 18)
@@ -195,6 +203,7 @@ PanelFrame {
                 id: row
                 width: theTree.width
                 height: 18
+                Keys.onPressed: (event) => theTree.handle_the_key(event)
 
                 Item {
                     id: theLine
