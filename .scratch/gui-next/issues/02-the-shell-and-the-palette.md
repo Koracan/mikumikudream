@@ -458,6 +458,11 @@ void attach_window(QQuickWindow *window);                         // 焦点与�
 - 4 十二个颜色格见 §5.5。
 - 5 `the_path_asked_for` 仍是同步签名：里面一个 `QEventLoop`，`accepted/rejected` 各退一次，答案取自对话框自己的 `result`（Accepted=1）与 `selectedFile`；`a_dialog_is_up_` 围在外面；offscreen 仍按名字拒绝。
 - 6 `interface_window.cpp` 的 `register_the_window_calls()` 落了三条：`screenshot`、`close_window`（最终实现），外加 `dock_close`——见 §5.7 偏差一。
+  `dock_close` 的**声明面逐字是旧表的**（summary、params 的 help、AnswerData 的 purpose 与九个字段），实现是本窗口的：
+  返回 `AnswerWith<session::View>`（`answer.view() = view` 原样交回，不写它），于是写面回到 `['view']`；真正落笔的是收尾那一次
+  `switch_panel`。「延后」与旧表的写面因此同时成立。
+  `python .dsh/scratch/gui-next/api-compare.py build/mmdm_gui.exe build/mmdm_gui_next.exe`：
+  `operators: old=114 new=75` / `missing in the new front end: 39` / `only in the new front end: 0` / `declared differently: 0`。
 - 7 `dock_close` 的 `closes_before/after` 是「这个面板的关闭被要求过几次」：请求一进来 +1，延后那条路不再计数；`how` 恒为 `button`；`before/after` 是请求两侧的六格。等价：旧树数 `ClosableDock::closeEvent` 的次数，新树数同一次请求在 backend 的那一格。
 - 8 `the_window_runs` 扩成 MainWindow + `TheWindowErrands` + `TheDrain`（端口在窗口自己那一轮转），07 只管键/指针与 window_gesture。
 
@@ -562,9 +567,10 @@ QML 里没有一处十六进制颜色。
 
 #### 5.7 偏差与要 lead 裁决的两条
 
-- 偏差一（裁决 6）：`interface_window.cpp` 落了**三条**，多的那条是 `dock_close`。理由：口深不为 0 时的延后关闭只能由
-  「一次调用里按下的关闭」触发，而按关闭的只有 QML 按钮与 `dock_close`；没有它，「脚本可复现」只能靠读代码。它按裁决 7 写，
-  08 若不要，删掉它即可，另外两条不受影响。
+- 偏差一（裁决 6，已按 lead 的复核改回）：`interface_window.cpp` 落了**三条**，多的那条是 `dock_close`。理由：口深不为 0 时的
+  延后关闭只能由「一次调用里按下的关闭」触发，而按关闭的只有 QML 按钮与 `dock_close`。第一版把声明面也按新树的词改了
+  （summary/params/purpose 改成 "panel …close button"，写面掉了），api-compare 报 `declared differently: 1`；现在声明面逐字照旧表、
+  实现返回 `AnswerWith<session::View>` 且原样交回那一个 view，两件事同时成立，`declared differently: 0`。
 - 偏差二：`StatusBar` 在这个 Qt（6.11.2-with-quick）里不是 Quick Controls 的类型（各样式目录的 qmldir 里都没有），
   状态行因此是 `footer: Rectangle` + RowLayout 的自持项，`objectName` 与各格名字照旧。换回 StatusBar 只动 Main.qml 的 footer 一处。
 - 三条没能由控制端口驱动（都不在本票的算子表里）：「空会话下在格子里打字」要 `window_focus`/`window_key`（07/08）；
@@ -572,9 +578,22 @@ QML 里没有一处十六进制颜色。
 
 #### 5.8 留给下一票的接缝
 
-- 三个 interface_* 仍是空注册；`beat_once` 在表里没有 `beat_viewport` 时跳过那次调用（注释写明理由），03 一注册就自动开始走。
+- 三个 interface_* 仍是空注册；`beat_once` 在表里没有 `beat_viewport` 时跳过那次调用（注释写明理由），**票 05 一注册
+  就自动开始走**。
 - `StructureView` 的绘制、`TimeView` 的网格与行、`PropertiesPanel` 的格子都只有表面（能编译、能刷新、画出来是占位）。
 - `TheDrain`/`TheWindowErrands` 在 window.cpp 里：端口是窗口自己的一轮，07 若要拆手势，只动 `the_window_runs`。
+
+#### 5.9 明写的三笔欠账
+
+- **「一次收尾一次刷新、钟不刷控件」目前只有读代码这一条证据。** 这条的读数是 `refresh_widgets` 的 `refreshes` 与
+  `widgets.refreshes`，那两条算子还没注册（它们跟着 `interface_window.cpp` 的其余 19 条走票 08）。两处自动调用本身已经
+  各自只有一处（`note_the_scope_closed` 与 `the_beat_arrived`），`refreshes_` 只过了重入守卫才 ++；但「一次作用域收尾
+  只调一次」这句话要等 08 把计数读出来才算证明。
+- **`the_pane_extent` 的最小值暂取 0。** QML 的最小尺寸不是能从 C++ 读到的一格，所以本票只判了「越界即 false」与
+  「不可见即 false」，上界取所在 SplitView 的长度。真正的边界（两块共用一条长度、对面最小值决定上界）由票 09 的分隔条
+  算子收紧，那时把最小值接回 SplitView 的 minimumWidth/minimumHeight。
+- **`beat_once` 在没有 `beat_viewport` 的构建里跳过那次调用。** 钟一秒三十次，缺失的命令若每次都走门会变成三十行
+  拒绝噪音；跳过是这一刻的事实（这一版还没有画面），票 05 一注册那条命令，钟就自动开始走，不必回改这一处。
 
 
 
