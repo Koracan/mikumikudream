@@ -109,7 +109,12 @@ ViewportSite the_canvas_of_the_window(std::string *refusal) {
         *refusal = "this run has no viewport, so a pointer stands on no pixels";
         return ViewportSite();
     }
-    const ViewportSite site = window->the_viewport_site();
+    //   The item answers the pair, not the window: it is the one thing that knows which pixels a pointer's own
+    //   coordinates are in, and a second answer in the window would be a second source of one fact.
+    const QSize canvas = viewport->the_canvas();
+    ViewportSite site;
+    site.width = canvas.width();
+    site.height = canvas.height();
     if (!site.known())
         *refusal = "this window's viewport carries no pixel pair yet (" + std::to_string(site.width) + "x" +
                    std::to_string(site.height) + ")";
