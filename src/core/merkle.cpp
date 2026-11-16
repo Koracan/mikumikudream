@@ -5,13 +5,6 @@
 #include <cstring>
 
 namespace mmdm {
-namespace {
-
-//   The tag is hashed ahead of every identity: a later change of hash ships as a new tag, so an identity from before
-//   the change never reads like one from after it.
-constexpr char kIdentityVersion[] = "mmdm.identity/2";
-
-}
 
 bool Identity::empty() const {
     for (std::uint8_t byte : bytes) {
@@ -128,7 +121,6 @@ Identity merkle_identity(const char *label, const Identity *children, std::size_
 
     blake3_hasher hash;
     blake3_hasher_init(&hash);
-    blake3_hasher_update(&hash, kIdentityVersion, sizeof(kIdentityVersion) - 1);
     blake3_hasher_update(&hash, head.value().data(), head.value().size());
     if (!payload.empty())
         blake3_hasher_update(&hash, payload.data(), payload.size());
