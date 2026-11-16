@@ -5,6 +5,9 @@ PanelFrame {
     id: panel
     panelName: "properties"
     title: backend.dockTitles["properties"]
+
+    readonly property var view: backend.propertiesPanel
+
     Component.onCompleted: backend.register_named("mmdm_dock_properties", panel)
 
     ScrollView {
@@ -23,18 +26,142 @@ PanelFrame {
                 width: parent.width
                 padding: 6
                 wrapMode: Text.Wrap
-                color: backend.colorText
+                color: backend.colorWindowText
                 visible: text.length > 0
-                text: backend.propertiesPanel.stateText
+                text: panel.view.stateText
             }
 
+            //   The sentence a field's call refused with stands above the pages, because the page it was typed on is
+            //   hidden in the very case a refusal comes from (no camera, no morph, no model) and would carry the
+            //   sentence off with it.
             Label {
+                objectName: "mmdm_prop_problem_line"
                 width: parent.width
                 padding: 6
                 wrapMode: Text.Wrap
-                color: backend.colorMid
-                text: "the cells of the selection (the panel's own ticket fills them)"
+                color: backend.colorWindowText
+                visible: text.length > 0
+                text: panel.view.problem
             }
+
+            Column {
+                id: bonePage
+                objectName: "mmdm_prop_bone_page"
+                width: parent.width
+                spacing: 4
+                visible: panel.view.bonePage
+                height: visible ? implicitHeight : 0
+
+                Label {
+                    objectName: "mmdm_prop_pose_line"
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    color: backend.colorWindowText
+                    text: panel.view.poseLine
+                }
+            }
+
+            Column {
+                id: transformPage
+                objectName: "mmdm_prop_transform_page"
+                width: parent.width
+                spacing: 4
+                visible: panel.view.transformPage
+                height: visible ? implicitHeight : 0
+
+                Repeater {
+                    model: panel.view.poseModel
+
+                    delegate: PropertiesCell {
+                        view: panel.view
+                        component: model.component
+                        rowLabel: model.label
+                        cellText: model.text
+                        canType: model.enabled
+                        visible: transformPage.visible
+                    }
+                }
+            }
+
+            Column {
+                id: morphPage
+                objectName: "mmdm_prop_morph_page"
+                width: parent.width
+                spacing: 4
+                visible: panel.view.morphPage
+                height: visible ? implicitHeight : 0
+
+                Label {
+                    objectName: "mmdm_prop_morph_line"
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    color: backend.colorWindowText
+                    text: panel.view.morphLine
+                }
+
+                Repeater {
+                    model: panel.view.morphModel
+
+                    delegate: PropertiesCell {
+                        view: panel.view
+                        component: model.component
+                        rowLabel: model.label
+                        cellText: model.text
+                        canType: model.enabled
+                        visible: morphPage.visible
+                    }
+                }
+            }
+
+            Column {
+                id: cameraPage
+                objectName: "mmdm_prop_camera_page"
+                width: parent.width
+                spacing: 4
+                visible: panel.view.cameraPage
+                height: visible ? implicitHeight : 0
+
+                Label {
+                    objectName: "mmdm_prop_camera_line"
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    color: backend.colorWindowText
+                    text: panel.view.cameraLine
+                }
+
+                Repeater {
+                    model: panel.view.cameraModel
+
+                    delegate: PropertiesCell {
+                        view: panel.view
+                        component: model.component
+                        rowLabel: model.label
+                        cellText: model.text
+                        canType: model.enabled
+                        visible: cameraPage.visible
+                    }
+                }
+
+                CheckBox {
+                    id: perspective
+                    objectName: "mmdm_prop_camera_perspective"
+                    text: panel.view.perspectiveLabel
+                    visible: cameraPage.visible
+                    onClicked: panel.view.perspective_toggled(checked)
+                    Component.onCompleted: backend.register_named("mmdm_prop_camera_perspective", perspective)
+                }
+            }
+        }
+    }
+
+    //   The switch is not a number: a click hands the door the two numbers it takes for one (1 is on, 0 is off), and
+    //   the reading is what puts the box back, so a refusal leaves it showing the framing the frame still has.
+    Connections {
+        target: panel.view
+
+        function onChanged() {
+            if (perspective.checked !== panel.view.perspective)
+                perspective.checked = panel.view.perspective;
         }
     }
 }
