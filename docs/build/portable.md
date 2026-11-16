@@ -28,7 +28,10 @@
     MikuMikuDream.exe       GUI（用户双击的入口）
     mmdm.exe                CLI —— 不链 Qt（windeployqt 说它「不是 Qt 程序」，有判据）
     python314.dll python3.dll
-    Qt6Core/Gui/Widgets/Network.dll
+    Qt6Core/Gui/Widgets/Network/OpenGL.dll
+    Qt6Qml/QmlMeta/QmlModels/QmlWorkerScript.dll            QML 引擎
+    Qt6Quick/QuickTemplates2/QuickControls2*.dll            Quick 与 Quick Controls（含 Basic / Fusion 样式）
+    qml/QtQml/ qml/QtQuick/ ...                           窗口 import 的那些 QML 模块（整份目录：qmldir + .qml + 插件）
     platforms/qwindows.dll  platforms/qoffscreen.dll      真窗口 / 无头，两个都要
     styles/ imageformats/ generic/ tls/ networkinformation/   白名单里的插件
     MSVCP140*.dll VCRUNTIME140*.dll                        app-local 的 VC++ 运行库（全包只一份）
@@ -131,13 +134,15 @@ target 全部带 MSVC 的 `/Brepro`（`cmake/mmdm_common.cmake` 的 `mmdm_apply_
 
 ## 依赖清单（每项都有判据）
 
-- **Qt 6.11.2（qtbase）**：白名单在 `tools/portable_common.py` 的 `QT_DLL_WHITELIST` + `QT_PLUGIN_WHITELIST`
-（逐文件列）。取候选用 `windeployqt --dry-run --list relative`，环境由 `tools/deploy_qt.py` 的
+- **Qt 6.11.2（qtbase 与 qtdeclarative）**：白名单在 `tools/portable_common.py` 的 `QT_DLL_WHITELIST` +
+`QT_PLUGIN_WHITELIST` + `QT_QML_MODULES`（运行库与插件逐文件列；QML 模块按目录整份收，目录里的
+`qmldir` 与插件由 `tools/verify_qt.py` 的 pin 逐枚钉住）。取候选用 `windeployqt --dry-run --list relative`，环境由 `tools/deploy_qt.py` 的
 `windeployqt_env()` 自己给：PATH 只留 pin 的那一份 Qt 的 `bin`，不继承调用者的。windeployqt 靠 PATH 解析
 依赖，吃调用者的 PATH 会让候选清单随机器变（本机实测 13 / 14 / 15 三种；那多出来的 `dxcompiler.dll` 甚至
 不是 pin 的那一份 Qt 带出来的，是 windeployqt 在 PATH 上的另一份 Qt / Windows SDK 里找到的）。然后双向
-核对：白名单里每一条要么在候选里、要么在 `QT_EXTRA` 里有理由；它列的每一条要么在白名单里、要么在
-`QT_DROPPED` 里有理由（多余一条就红）。不收 `sqldrivers/`、`translations/`、`dxcompiler.dll`、
+核对：白名单里每一条要么在候选里、要么在 `QT_EXTRA` 里有理由（QML 模块与 Quick 那一族 DLL 是后者：
+windeployqt 只对链了 Quick 的程序列它们）；它列的每一条要么在白名单里、要么在 `QT_DROPPED` 里有理由
+（多余一条就红）。不收 `sqldrivers/`、`translations/`、`qmltooling/`、`dxcompiler.dll`、
 `d3dcompiler_47.dll`、一切 Qt debug DLL。Qt 版本由 `tools/verify_qt.py` 判（读安装记录并核每个必需文件的
 sha256），打包时调用它。`platforms/qoffscreen.dll` 必须在白名单里并写明理由（GUI 在 `QT_QPA_PLATFORM` 为
 空时自己设 offscreen，只收 qwindows 的包起不来）。

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-#MISE description="取回钉住的 Qt（6.11.2 / win64_msvc2022_64 / qtbase，aqtinstall 也钉死）到 .dsh/qt"
+#MISE description="取回钉住的 Qt（6.11.2 / win64_msvc2022_64 / qtbase + qtdeclarative，aqtinstall 也钉死）到 .dsh/qt"
 """从零取回**钉住的** Qt：安装什么（版本 / arch / archives / aqtinstall 的 commit + tarball sha256）
 全都住在 tools/verify_qt.py 这一份里，装完再由它判一次（stamp 与 pin 必须逐项相等）。
 
@@ -13,7 +13,6 @@ pip 显式给 --index-url https://pypi.org/simple：本机的 pip 配置可能�
         3 venv 建不起来 / 4 钉住的 aqtinstall 装不上 / 5 装完没有 aqt.exe / 6 aqt install-qt 失败 /
         7 装完没通过 tools/verify_qt.py / 8 下载失败 / 9 tarball 的 sha256 不符 / 10 建不了下载目录。
 """
-import importlib.metadata
 import os
 import subprocess
 import sys
@@ -74,6 +73,23 @@ def env_force():
     return os.environ.get(ENV_FORCE, "") not in ("", "0")
 
 
+def installed_aqt_version(venv_python):
+    """Ask the venv itself which aqtinstall it got (None if it cannot answer).
+
+    pip installs into the venv, so the metadata is only visible to that interpreter: asking this process
+    gets PackageNotFoundError, and that traceback names no cause.
+    """
+    try:
+        proc = subprocess.run([venv_python, "-c",
+                               "import importlib.metadata as m; print(m.version('aqtinstall'))"],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    if proc.returncode != 0:
+        return None
+    return proc.stdout.strip() or None
+
+
 def main():
     python, rc = pinned_python.check(exit_missing=EXIT_PYTHON, exit_no_checker=EXIT_NO_VERIFIER,
                                     exit_pin=EXIT_PYTHON)
@@ -132,7 +148,7 @@ def main():
                        "--index-url", "https://pypi.org/simple", tarball], env=env).returncode != 0:
         fail("pip install of the pinned aqtinstall source failed")
         return EXIT_PIP
-    installed = importlib.metadata.version("aqtinstall")
+    installed = installed_aqt_version(venv_python)
     print("[INFO] aqtinstall version: %s (pinned git+%s)"
           % (installed, verify_qt.AQTINSTALL_COMMIT))
     if installed != verify_qt.AQTINSTALL_VERSION:
@@ -148,16 +164,19 @@ def main():
     print("[INFO] aqt install-qt windows desktop %s %s --archives %s"
           % (verify_qt.QT_VERSION, verify_qt.QT_ARCH, archives))
     # aqt 会把 aqtinstall.log 写进 CWD：cwd 定在（被 gitignore 的）安装树里，仓库根保持干净。
+    #   --archives 收的是多个 argv 元素：一个带空格的词会被当成一个不存在的档案名，而 aqt 可能照旧 rc=0。
     argv = [aqt, "install-qt", "windows" if os.name == "nt" else "linux",
-            "desktop", verify_qt.QT_VERSION, verify_qt.QT_ARCH, "--archives", archives,
-            "--outputdir", qt_out, "--timeout", "30"]
+            "desktop", verify_qt.QT_VERSION, verify_qt.QT_ARCH, "--archives",
+            *verify_qt.QT_ARCHIVES, "--outputdir", qt_out, "--timeout", "30"]
     if subprocess.run(argv, cwd=qt_out).returncode != 0:
         fail("aqt install-qt failed; nothing was stamped")
         return EXIT_AQT
 
     print("[INFO] write + check the install record (%s)" % verify_qt.STAMP_NAME)
+    #   安装记录里的 archives 是逗号分隔的（verify_qt.py 的 --archives 按逗号切）。
     rc = subprocess.run([python, VERIFIER, "--root", qt_root, "--write-stamp", "--archives",
-                         archives, "--aqt-commit", verify_qt.AQTINSTALL_COMMIT]).returncode
+                         ",".join(verify_qt.QT_ARCHIVES),
+                         "--aqt-commit", verify_qt.AQTINSTALL_COMMIT]).returncode
     if rc != 0:
         fail("the freshly installed Qt did not pass tools/verify_qt.py (rc=%d); no stamp was written"
              % rc)

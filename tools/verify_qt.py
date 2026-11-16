@@ -4,7 +4,7 @@
 
 **这份脚本里的 pin 是「第二份独立来源」，故意不与 mise run fetch_qt 共享**：
 
-  * `mise run fetch_qt` 决定「装什么」（6.11.2 / win64_msvc2022_64 / --archives qtbase /
+  * `mise run fetch_qt` 决定「装什么」（6.11.2 / win64_msvc2022_64 / --archives qtbase,qtdeclarative /
     aqtinstall git+7e5a5c3d95cf）；
   * 本脚本决定「接受什么」。
 
@@ -40,7 +40,7 @@ stamp 把**安装当时的事实**（版本、arch、archives、aqtinstall 的 c
 用法（PATH 上的 python 是坏的 mise shim，请用真解释器；构建时由 CMake 自动调用）：
 
   <python> tools/verify_qt.py --root <Qt 安装根>              # 校验；rc=0 通过 / rc=2 红
-  <python> tools/verify_qt.py --root <Qt 安装根> --write-stamp --archives qtbase \
+  <python> tools/verify_qt.py --root <Qt 安装根> --write-stamp --archives qtbase,qtdeclarative \
       --aqt-commit 7e5a5c3d95cf962cfc2f36c86ffa0d2c07f1a0d4
   <python> tools/verify_qt.py --self-test                     # 正控 + 每条反证
   <python> tools/verify_qt.py --print-auto-root               # 自动候选里第一个存在的 Qt（只打一行路径）
@@ -75,8 +75,9 @@ QT_VERSION = "6.11.2"
 QT_ARCH = "win64_msvc2022_64"
 #: aqtinstall 落盘的目录名（<outdir>/<version>/<这个>）。
 QT_DIR_NAME = "msvc2022_64"
-#: 钉死的 archives 集合。GUI 只用 qtbase（Core/Gui/Widgets 都在里面）；**不用 QML**。
-QT_ARCHIVES = ["qtbase"]
+#: 钉死的 archives 集合。qtbase 给 Core/Gui/Widgets/Network/OpenGL；qtdeclarative 给 Qml/Quick 与
+#: Quick Controls（含 Fusion 样式）的全部 DLL、cmake 包与 qml/ 模块。
+QT_ARCHIVES = ["qtbase", "qtdeclarative"]
 
 #: aqtinstall 的 pin 是一个 **git commit**，不是 PyPI 版本号。理由（2026-09 在本仓库实测）：
 #: PyPI 上最新的 3.3.0 **装不了 Qt 6.11.2** —— 它只按版本名拼仓库目录，于是去找
@@ -100,22 +101,69 @@ STAMP_NAME = "mmdm_qt_stamp.json"
 STAMP_SCHEMA = "mmdm.qt_stamp/1"
 
 #: 必须存在、且 sha256 与 stamp 一致的文件（相对 Qt 安装根，正斜杠）。这份清单是**手写**的：
-#: 它既是「qtbase 这一份 Qt 到底给了我们什么」的书面记录，也是「缺了就红」的最小充分集
-#: （CMake 包 + 3 个 DLL + 3 个导入库 + 版本文件 + 离屏平台插件）。
+#: 它既是「qtbase + qtdeclarative 这一份 Qt 到底给了我们什么」的书面记录，也是「缺了就红」的最小充分集：
+#: 窗口链接的 3 个导入库 + 它们的 cmake 包 + 运行期那一条导入链上的每枚 DLL + 版本文件 + 离屏平台插件，
+#: 外加每个用到的 qml/ 模块的签名（qmldir 与它的 release 插件）。签名这一层就够了：模块的 .qml 文件是
+#: 同一份安装里随模块一起落的，而「这一份安装是谁」由下面的版本断言与 stamp 回答；把几百个 .qml 逐个钉
+#: 进来只会多一份会漂的清单。
 REQUIRED_FILES = [
     "bin/Qt6Core.dll",
     "bin/Qt6Gui.dll",
     "bin/Qt6Widgets.dll",
+    "bin/Qt6Network.dll",
+    "bin/Qt6OpenGL.dll",
+    "bin/Qt6Qml.dll",
+    "bin/Qt6QmlMeta.dll",
+    "bin/Qt6QmlModels.dll",
+    "bin/Qt6QmlWorkerScript.dll",
+    "bin/Qt6Quick.dll",
+    "bin/Qt6QuickTemplates2.dll",
+    "bin/Qt6QuickControls2.dll",
+    "bin/Qt6QuickControls2Impl.dll",
+    "bin/Qt6QuickControls2Basic.dll",
+    "bin/Qt6QuickControls2BasicStyleImpl.dll",
+    "bin/Qt6QuickControls2Fusion.dll",
+    "bin/Qt6QuickControls2FusionStyleImpl.dll",
     "lib/Qt6Core.lib",
     "lib/Qt6Gui.lib",
     "lib/Qt6Widgets.lib",
+    "lib/Qt6Qml.lib",
+    "lib/Qt6Quick.lib",
+    "lib/Qt6QuickControls2.lib",
     "lib/cmake/Qt6/Qt6Config.cmake",
     "lib/cmake/Qt6/Qt6ConfigVersion.cmake",
     "lib/cmake/Qt6Core/Qt6CoreConfig.cmake",
     "lib/cmake/Qt6Core/Qt6CoreConfigVersion.cmake",
     "lib/cmake/Qt6Gui/Qt6GuiConfig.cmake",
     "lib/cmake/Qt6Widgets/Qt6WidgetsConfig.cmake",
+    "lib/cmake/Qt6Qml/Qt6QmlConfig.cmake",
+    "lib/cmake/Qt6Quick/Qt6QuickConfig.cmake",
+    "lib/cmake/Qt6QuickControls2/Qt6QuickControls2Config.cmake",
     "plugins/platforms/qoffscreen.dll",
+    "qml/QtQml/qmldir",
+    "qml/QtQml/qmlplugin.dll",
+    "qml/QtQml/Models/qmldir",
+    "qml/QtQml/Models/modelsplugin.dll",
+    "qml/QtQml/WorkerScript/qmldir",
+    "qml/QtQml/WorkerScript/workerscriptplugin.dll",
+    "qml/QtQuick/qmldir",
+    "qml/QtQuick/qtquick2plugin.dll",
+    "qml/QtQuick/Window/qmldir",
+    "qml/QtQuick/Window/quickwindowplugin.dll",
+    "qml/QtQuick/Templates/qmldir",
+    "qml/QtQuick/Templates/qtquicktemplates2plugin.dll",
+    "qml/QtQuick/Controls/qmldir",
+    "qml/QtQuick/Controls/qtquickcontrols2plugin.dll",
+    "qml/QtQuick/Controls/impl/qmldir",
+    "qml/QtQuick/Controls/impl/qtquickcontrols2implplugin.dll",
+    "qml/QtQuick/Controls/Basic/qmldir",
+    "qml/QtQuick/Controls/Basic/qtquickcontrols2basicstyleplugin.dll",
+    "qml/QtQuick/Controls/Basic/impl/qmldir",
+    "qml/QtQuick/Controls/Basic/impl/qtquickcontrols2basicstyleimplplugin.dll",
+    "qml/QtQuick/Controls/Fusion/qmldir",
+    "qml/QtQuick/Controls/Fusion/qtquickcontrols2fusionstyleplugin.dll",
+    "qml/QtQuick/Controls/Fusion/impl/qmldir",
+    "qml/QtQuick/Controls/Fusion/impl/qtquickcontrols2fusionstyleimplplugin.dll",
 ]
 
 #: 发布包必须附的许可正文（仓库内路径 -> sha256）。校验它们是为了让「附全文」这件事有守卫：
@@ -517,8 +565,9 @@ def self_test(base):
         ("one file on disk had one byte changed", byte_root, {"license_hashes": fake_licenses}, "sha256"),
         ("the pinned version was changed to 6.11.1", ok_root,
          {"license_hashes": fake_licenses, "pin_version": "6.11.1"}, "6.11.1"),
-        ("the pinned archives ask for one more, qtdeclarative", ok_root,
-         {"license_hashes": fake_licenses, "pin_archives": ["qtbase", "qtdeclarative"]}, "archives"),
+        ("the pinned archives ask for one more, qtshadertools", ok_root,
+         {"license_hashes": fake_licenses,
+          "pin_archives": list(QT_ARCHIVES) + ["qtshadertools"]}, "archives"),
         ("the install own version file was changed to 6.11.1 (the stamp hashes were updated in step)", inst_root,
          {"license_hashes": fake_licenses}, "PACKAGE_VERSION"),
         ("one license text had one byte changed", ok_root,

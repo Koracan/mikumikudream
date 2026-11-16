@@ -8,6 +8,8 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+import window_ledger
+
 from run_all_collect import (
     COLD_START_COMMAND_SAMPLE,
     COMPARE_NOTE,
@@ -353,12 +355,14 @@ class StallWatch(object):
         self.stopping.set()
 
 
-def run_one_block(watch, slot, item, index, total, plans, sources, args, mmdm, foreign, handoff, run_token):
+def run_one_block(watch, slot, item, index, total, plans, sources, args, mmdm, mmdm_gui, foreign, handoff,
+                  run_token):
     name = item["module"]
     scene_path, transcript_path = block_scene_paths(slot, name, item["block"], run_token)
     # 规划只在父进程做一次：每块重算整档划分要 0.48 s（实测），块只拿父进程规划依据的源码摘要
     argv = [sys.executable, os.path.join(HERE, "run_all.py"),
-            "--mmdm", mmdm, "--pattern", args.pattern or DEFAULT_PATTERN, "--tier", args.tier,
+            "--mmdm", mmdm, "--mmdm_gui", mmdm_gui,
+            "--pattern", args.pattern or DEFAULT_PATTERN, "--tier", args.tier,
             "--_shard", "%d/%d" % (index, total),
             "--_module", name,
             "--_block", item["block"],
@@ -371,6 +375,11 @@ def run_one_block(watch, slot, item, index, total, plans, sources, args, mmdm, f
     tree = BlockSubtree(index, name, item["block"], run_token)
     env = dict(os.environ)
     env["MMDM_EXE"] = mmdm
+    #   Only the modules that open a real window are pointed at the window executable: every other module keeps
+    #   judging the product the run was started with. A default path that is not on disk stays unset so a machine
+    #   without a Qt build still skips those modules instead of going red.
+    if name in window_ledger.WINDOW_COLD_START_BUDGETS and (args.mmdm_gui is not None or os.path.isfile(mmdm_gui)):
+        env["MMDM_GUI_EXE"] = mmdm_gui
     env[BLOCK_JOB_ENV] = tree.job_name
     env.update(handoff or {})
     if foreign:
@@ -408,7 +417,7 @@ def run_token():
     return "%d-%s" % (os.getpid(), os.urandom(4).hex())
 
 
-def schedule(items, plans, sources, args, mmdm, foreign, jobs, handoff):
+def schedule(items, plans, sources, args, mmdm, mmdm_gui, foreign, jobs, handoff):
     if not items:
         return []
     token = run_token()
@@ -420,7 +429,7 @@ def schedule(items, plans, sources, args, mmdm, foreign, jobs, handoff):
             futures = []
             for index, item in enumerate(items, start=1):
                 futures.append((pool.submit(run_one_block, watch, index, item, index, len(items), plans,
-                                            sources, args, mmdm, foreign, handoff, token), item))
+                                            sources, args, mmdm, mmdm_gui, foreign, handoff, token), item))
             return [future.result() for future, _item in futures]
     finally:
         watch.stop()
@@ -456,6 +465,10 @@ def parse_args(argv):
     ap = argparse.ArgumentParser(description="the entry point that runs tests/test_*.py as a whole: one result, three tiers, parallel")
     ap.add_argument("--mmdm", default=os.path.join(ROOT, "build", "mmdm.exe"),
                     help="the mmdm executable under test (default <repo>/build/mmdm.exe)")
+    ap.add_argument("--mmdm_gui", default=None,
+                    help="the window executable the modules that open a real window start, handed to them as"
+                         " $MMDM_GUI_EXE (default <repo>/build/mmdm_gui.exe, the product one; nothing else is"
+                         " redirected)")
     ap.add_argument("--pattern", default=None,
                     help="which test modules to collect (a segment without a suffix gets .py filled in, and"
                          " | unions several globs; default: the tier decides; writing out the default"
@@ -594,6 +607,7 @@ def whole_run(args):
             return RUN_EXIT_REFUSED
 
     os.environ["MMDM_EXE"] = mmdm
+    mmdm_gui = os.path.abspath(args.mmdm_gui or os.path.join(ROOT, "build", "mmdm_gui.exe"))
     pattern = args.pattern or DEFAULT_PATTERN
     explicit = args.pattern is not None
     base = module_names(pattern) if explicit else tier_modules(pattern, args.tier)
@@ -616,7 +630,8 @@ def whole_run(args):
         return packed
 
     started = time.time()
-    results = schedule(items, plans, sources, args, mmdm, foreign, actual_jobs, prestage.get("env") or {})
+    results = schedule(items, plans, sources, args, mmdm, mmdm_gui, foreign, actual_jobs,
+                       prestage.get("env") or {})
     elapsed = time.time() - started
 
     entries = classify(results, plans)
