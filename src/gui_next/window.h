@@ -133,6 +133,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     Q_PROPERTY(QColor colorWindowText READ color_window_text CONSTANT)
     Q_PROPERTY(QColor colorText READ color_text CONSTANT)
     Q_PROPERTY(QColor colorMid READ color_mid CONSTANT)
+    Q_PROPERTY(QColor colorButton READ color_button CONSTANT)
     Q_PROPERTY(QColor colorLink READ color_link CONSTANT)
     Q_PROPERTY(QColor colorHighlight READ color_highlight CONSTANT)
     Q_PROPERTY(QColor colorHighlightedText READ color_highlighted_text CONSTANT)
@@ -300,6 +301,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     QColor color_window_text() const { return the_application_colour(QPalette::WindowText); }
     QColor color_text() const { return the_application_colour(QPalette::Text); }
     QColor color_mid() const { return the_application_colour(QPalette::Mid); }
+    QColor color_button() const { return the_application_colour(QPalette::Button); }
     QColor color_link() const { return the_application_colour(QPalette::Link); }
     QColor color_highlight() const { return the_application_colour(QPalette::Highlight); }
     QColor color_highlighted_text() const { return the_application_colour(QPalette::HighlightedText); }

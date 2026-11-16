@@ -36,6 +36,14 @@
 #include <map>
 #include <utility>
 
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
 namespace mmdm {
 namespace gui {
 namespace {
@@ -47,6 +55,13 @@ MainWindow *g_the_window = nullptr;
 constexpr std::int64_t kTheBeatPeriodNs = 1000000000LL / kTimelineFPS;
 constexpr std::int64_t kTheBeatNsPerMs = 1000000LL;
 
+//   How far one measurement of this thread's cycle rate spins, how many loop turns go by between two reads of the
+//   counter, and how many measurements are taken. The counter's own calls are the stretch it does not count, so it is
+//   read once per block of plain work; and the fastest of a few measurements is the one no turn of the scheduler sits in.
+constexpr std::int64_t kTheCalibrationUs = 400;
+constexpr int kTheCalibrationBlock = 100000;
+constexpr int kTheCalibrationTries = 3;
+
 //   The one call the clock makes, and the one name it asks the table for before it makes it.
 const char *const kThePictureCallName = "beat_viewport";
 
@@ -55,14 +70,44 @@ std::int64_t the_time_now_ns() {
         .count();
 }
 
-//   The whole microseconds this thread's clock stands at, and the reading a publish is measured between two of: a publish
-//   waits for nothing and runs no event loop, so the time that passes inside it is this thread's own. The thread's CPU
-//   counter is not used because Windows only moves it when the thread is switched out, so a publish shorter than a
-//   quantum would read zero.
-long long the_microseconds_now() {
-    return static_cast<long long>(
-        std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch())
-            .count());
+//   The cycles this thread has run: the one counter Windows moves for a stretch shorter than its timer tick, which is
+//   where the user and kernel times a thread is given stand still.
+unsigned long long the_cycles_this_thread_has_run() {
+    unsigned long long cycles = 0;
+    ::QueryThreadCycleTime(::GetCurrentThread(), &cycles);
+    return cycles;
+}
+
+//   Windows publishes a thread's cycle count and no rate for it, so the two are put side by side once, before the first
+//   publish that is timed: the fastest of a few short spins, because a spin that was taken off the CPU midway spends
+//   wall time this thread was not running for and would read a rate too low.
+std::uint64_t the_cycles_per_microsecond() {
+    static const std::uint64_t measured = [] {
+        std::uint64_t fastest = 1;
+        for (int try_at = 0; try_at < kTheCalibrationTries; ++try_at) {
+            volatile std::uint64_t work = 1;
+            const unsigned long long first = the_cycles_this_thread_has_run();
+            const std::int64_t started_ns = the_time_now_ns();
+            unsigned long long last = first;
+            std::int64_t elapsed_us = 0;
+            while (elapsed_us < kTheCalibrationUs) {
+                for (int turn = 0; turn < kTheCalibrationBlock; ++turn)
+                    work = work * 3 + static_cast<std::uint64_t>(turn);
+                last = the_cycles_this_thread_has_run();
+                elapsed_us = (the_time_now_ns() - started_ns) / 1000;
+            }
+            const std::uint64_t rate = (last - first) / static_cast<std::uint64_t>(elapsed_us);
+            if (rate > fastest)
+                fastest = rate;
+        }
+        return fastest;
+    }();
+    return measured;
+}
+
+//   The whole microseconds of this thread's own CPU time between two of its cycle counts.
+long long the_microseconds_of_cpu_time(unsigned long long from, unsigned long long to) {
+    return static_cast<long long>((to - from) / the_cycles_per_microsecond());
 }
 
 //   The wait until that due moment, in whole milliseconds: a beat already due waits the one millisecond a timer needs.
@@ -195,6 +240,9 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(the_run_has_a_r
     QObject::connect(the_beat_, &QTimer::timeout, this, [this] { the_beat_arrived(); });
     start_the_beat();
 
+    //   The publish reading is this thread's own CPU time, and the rate its cycle count is read at is measured before
+    //   the first publish that is timed.
+    the_cycles_per_microsecond();
     catch_up();
 }
 
@@ -1121,7 +1169,7 @@ void MainWindow::publish_the_projection() {
     if (publishing_)
         return;
     publishing_ = true;
-    const long long the_clock_at_the_start = the_microseconds_now();
+    const unsigned long long the_cycles_at_the_start = the_cycles_this_thread_has_run();
     const TheProjection now = the_projection_now();
     ++publishes_;
     for (const ThePublish &row : the_publish_table()) {
@@ -1131,7 +1179,7 @@ void MainWindow::publish_the_projection() {
         (this->*row.tell)(published_, now);
     }
     publishing_ = false;
-    record_the_publish(the_microseconds_now() - the_clock_at_the_start);
+    record_the_publish(the_microseconds_of_cpu_time(the_cycles_at_the_start, the_cycles_this_thread_has_run()));
 }
 
 void MainWindow::catch_up() { publish_the_projection(); }
