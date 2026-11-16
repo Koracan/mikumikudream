@@ -113,6 +113,27 @@ def check_tree_matches_manifest(root, manifest):
     return 0, lines
 
 
+def qml_module_problems(root):
+    """Every QML module the window imports ships its qmldir and the plugin that qmldir names. -> [行]"""
+    problems = []
+    for module in common.QT_QML_MODULES:
+        rel = "qml/%s/qmldir" % module
+        path = os.path.join(root, rel.replace("/", os.sep))
+        if not os.path.isfile(path):
+            problems.append("[FAIL] the package is missing a QML module signature: %s" % rel)
+            continue
+        plugin = ""
+        with io.open(path, encoding="utf-8", errors="replace") as handle:
+            for row in handle:
+                fields = row.split()
+                if len(fields) == 2 and fields[0] == "plugin":
+                    plugin = fields[1]
+                    break
+        if plugin and not os.path.isfile(os.path.join(os.path.dirname(path), plugin + ".dll")):
+            problems.append("[FAIL] %s names the plugin %s and %s.dll is not next to it" % (rel, plugin, plugin))
+    return problems
+
+
 def check_required(root, manifest):
     """必需组件：两个入口、运行时布局、Qt 白名单、CRT 文件集、许可。-> (rc, [行])"""
     lines = []
@@ -131,6 +152,8 @@ def check_required(root, manifest):
                if not os.path.isfile(os.path.join(root, rel.replace("/", os.sep)))]
     for rel in missing:
         lines.append("[FAIL] the package is missing a required file: %s" % rel)
+    problems = qml_module_problems(root)
+    lines += problems
     # 版本一致性：清单说的、顶层 CMakeLists 说的、exe 自己说的，三处必须一致（用户故事 7）。
     packaged_version = (manifest.get("package") or {}).get("version")
     project = common.project_version()
@@ -143,12 +166,12 @@ def check_required(root, manifest):
         lines.append("[FAIL] %s --version says %r, the manifest says %r: %s"
                      % (common.CLI_PACKAGE_NAME, exe_version, packaged_version,
                         exe_blob.strip().replace("\n", " | ")))
-    if missing:
+    if missing or problems:
         return 2, lines
     lines.append("[OK] every required file is there: %d (two entry points, the runtime layout, %d Qt entries, %d CRT files, %d licenses, "
-                 "%d text files shipped with the package)"
+                 "%d text files shipped with the package; %d QML modules carry their qmldir and plugin)"
                  % (len(set(required)), len(deploy_qt.whitelist_paths()), len(common.CRT_FILES),
-                    len(common.LICENSE_ENTRIES), len(common.PACKAGE_TEXT_FILES)))
+                    len(common.LICENSE_ENTRIES), len(common.PACKAGE_TEXT_FILES), len(common.QT_QML_MODULES)))
     lines.append("[OK] the version agrees in all three places: manifest %s == project %s == %s --version %s"
                  % (packaged_version, project, common.CLI_PACKAGE_NAME, exe_version))
     return 0, lines

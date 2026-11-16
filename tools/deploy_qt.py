@@ -176,21 +176,56 @@ def windeployqt_candidates(qt_root, exe, timeout=600, base=None):
     return names, blob
 
 
-def whitelist_paths():
-    """白名单 -> 包内相对路径列表（唯一来源：portable_common）。"""
+def qml_module_files(qt_root):
+    """The files of the QML modules the window imports, as package-relative paths.
+
+    A module ships whole: its qmldir, its .qml files and its release plugin. The .dll files in those
+    directories come in release/debug pairs; only the release one is collected (the debug name is the release
+    name with a d before the suffix).
+    """
+    found = []
+    for module in common.QT_QML_MODULES:
+        directory = os.path.join(qt_root, "qml", module.replace("/", os.sep))
+        try:
+            names = sorted(os.listdir(directory))
+        except OSError:
+            names = []
+        released = {name[:-5] + ".dll" for name in names if name.endswith("d.dll")}
+        for name in names:
+            if not os.path.isfile(os.path.join(directory, name)):
+                continue
+            if name.endswith(".dll") and name not in released:
+                continue
+            if name.endswith(".qml") or name.endswith(".dll") or name == "qmldir":
+                found.append("qml/%s/%s" % (module, name))
+    return found
+
+
+def whitelist_paths(qt_root=None):
+    """白名单 -> 包内相对路径列表（唯一来源：portable_common）。
+
+    qt_root given: the QML modules are expanded against that install, because which files a module holds is
+    the install's business, not a second hand-written list. Without it only the entries whose names are
+    literal (libraries, plugins, module signatures) come back - the package checks that need nothing from a
+    Qt install read that form.
+    """
     found = list(common.QT_DLL_WHITELIST)
     for directory, names in common.QT_PLUGIN_WHITELIST:
         for name in names:
             found.append("%s/%s" % (directory, name))
+    if qt_root:
+        found.extend(qml_module_files(qt_root))
     return found
 
 
 def source_path(qt_root, rel):
     """包内相对路径 -> Qt 安装树里的绝对来源路径。
 
-    Qt 的布局是：**运行库**在 <Qt 根>/bin/，**插件**在 <Qt 根>/plugins/<目录>/。
-    写成一处：收的时候与诊断的时候用的是同一个答案（写两处迟早有一处去 bin/ 里找插件）。
+    Qt 的布局是：**运行库**在 <Qt 根>/bin/，**插件**在 <Qt 根>/plugins/<目录>/，**QML 模块**在
+    <Qt 根>/qml/<模块>/。写成一处：收的时候与诊断的时候用的是同一个答案。
     """
+    if rel.startswith("qml/"):
+        return os.path.join(qt_root, rel.replace("/", os.sep))
     if "/" in rel:
         return os.path.join(qt_root, "plugins", rel.replace("/", os.sep))
     return os.path.join(qt_root, "bin", rel)
@@ -198,9 +233,26 @@ def source_path(qt_root, rel):
 
 def source_label(rel):
     """来源的相对形态（**不许**出现构建机的绝对路径 —— 票 06 的用户故事 13）。"""
+    if rel.startswith("qml/"):
+        return "<Qt install root>/%s" % rel
     if "/" in rel:
         return "<Qt install root>/plugins/%s" % rel
     return "<Qt install root>/bin/%s" % rel
+
+
+def extra_reason(name):
+    """The written reason for a whitelist entry windeployqt does not list, or None.
+
+    An entry is either one exact name or a directory form ending in "/" (the QML modules are one such
+    directory): every file under it shares that single reason.
+    """
+    reason = common.QT_EXTRA.get(name)
+    if reason:
+        return reason
+    for key, why in common.QT_EXTRA.items():
+        if key.endswith("/") and name.startswith(key):
+            return why
+    return None
 
 
 def crosscheck(qt_root, exe, base=None):
@@ -219,8 +271,8 @@ def crosscheck(qt_root, exe, base=None):
         return 2, lines + ["[FAIL] windeployqt listed not a single candidate: %s"
                            % (blob.strip().splitlines()[-1] if blob.strip() else "(no output)")]
     listed_set = set(listed)
-    wanted = set(whitelist_paths())
-    extra = {name for name in wanted if name in common.QT_EXTRA}
+    wanted = set(whitelist_paths(qt_root))
+    extra = {name for name in wanted if extra_reason(name)}
     # 早退条件里必须**扣掉** QT_EXTRA 实测：不扣的话 qoffscreen（有理由的那一条）
     # 会让 missing_in_list 非空 ⇒ 返回 rc=2 却一行 [FAIL] 都没有 —— 最难查的那种红。
     missing_in_list = sorted((wanted - listed_set) - extra)
@@ -236,7 +288,7 @@ def crosscheck(qt_root, exe, base=None):
             continue
         if name in extra:
             lines.append("[INFO] the whitelist entry %s is not among the windeployqt candidates, but QT_EXTRA has a reason for it: %s"
-                         % (name, common.QT_EXTRA[name]))
+                         % (name, extra_reason(name)))
             continue
         lines.append("[FAIL] the whitelist entry %s was not listed by windeployqt and QT_EXTRA has no reason either -- "
                      " either the name is wrong, or this Qt simply does not have it, or you owe it a reason" % name)
@@ -277,7 +329,7 @@ def collect(package_root, qt_root, verbose=True):
     纪律：来源要进清单，但机器路径不许进包）。
     """
     lines, records = [], []
-    for rel in whitelist_paths():
+    for rel in whitelist_paths(qt_root):
         source = source_path(qt_root, rel)
         if not os.path.isfile(source):
             return 2, lines + ["[FAIL] the Qt whitelist entry %s is not in %s (is the Qt install incomplete?)"

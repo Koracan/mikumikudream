@@ -80,12 +80,13 @@ class ThePackageHasExactlyTheWhitelistTest(unittest.TestCase):
         self.assertEqual(rc, 0, "\n".join(lines))
 
     def test_the_manifest_records_the_qt_version_and_the_whitelist(self):
+        qt_root = support.require_qt(self)
         manifest = common.read_json(os.path.join(self.stage, common.MANIFEST_NAME))
         self.assertEqual(manifest["qt"]["version"], verify_qt.QT_VERSION)
         self.assertEqual(sorted(manifest["qt"]["whitelist"]),
-                         sorted(deploy_qt.whitelist_paths()))
+                         sorted(deploy_qt.whitelist_paths(qt_root)))
         packaged = {entry["path"] for entry in manifest["qt"]["files"]}
-        self.assertEqual(packaged, set(deploy_qt.whitelist_paths()))
+        self.assertEqual(packaged, set(deploy_qt.whitelist_paths(qt_root)))
 
 
 if __name__ == "__main__":
