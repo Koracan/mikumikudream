@@ -2,6 +2,16 @@
 
 #include <cstring>
 
+#if defined(_M_X64) || defined(__x86_64__)
+#define MMDM_SHA_INTEL_EXTENSIONS 1
+#include <immintrin.h>
+#if defined(_MSC_VER)
+#include <intrin.h>
+#endif
+#else
+#define MMDM_SHA_INTEL_EXTENSIONS 0
+#endif
+
 namespace mmdm {
 namespace {
 
@@ -19,9 +29,102 @@ inline std::uint32_t rotr(std::uint32_t value, int bits) { return (value >> bits
 
 }
 
-Sha256::Sha256()
+#if MMDM_SHA_INTEL_EXTENSIONS
+
+#if defined(__clang__)
+#define MMDM_SHA_KERNEL __attribute__((target("sha,ssse3,sse4.1")))
+#else
+#define MMDM_SHA_KERNEL
+#endif
+
+namespace {
+
+//   One group is four rounds plus the message schedule's next two steps: it needs this group's words, the register
+//   the next group is built in, and the one that has to be primed three groups ahead.
+MMDM_SHA_KERNEL inline void a_sha256_group(int group, const unsigned char *blocks, __m128i byte_reverse, __m128i &abef,
+                                           __m128i &cdgh, __m128i &own, __m128i &anchor, __m128i &target) {
+    if (group < 4)
+        own = _mm_shuffle_epi8(
+            _mm_loadu_si128(reinterpret_cast<const __m128i *>(blocks + 16 * static_cast<std::size_t>(group))),
+            byte_reverse);
+    __m128i round = _mm_add_epi32(own, _mm_loadu_si128(reinterpret_cast<const __m128i *>(kTable + 4 * group)));
+    cdgh = _mm_sha256rnds2_epu32(cdgh, abef, round);
+    round = _mm_shuffle_epi32(round, 0x0E);
+    abef = _mm_sha256rnds2_epu32(abef, cdgh, round);
+    if (group >= 3 && group <= 14)
+        target = _mm_sha256msg2_epu32(_mm_add_epi32(target, _mm_alignr_epi8(own, anchor, 4)), own);
+    if (group >= 1 && group <= 12)
+        anchor = _mm_sha256msg1_epu32(anchor, own);
+}
+
+//   Two SHA-256 rounds per instruction, one 64-byte block at a time. The state lives as ABEF in one register and
+//   CDGH in the other, which is the shape sha256rnds2 takes it in and hands it back.
+MMDM_SHA_KERNEL void the_blocks_with_the_instructions(std::uint32_t *state, const unsigned char *blocks,
+                                                      std::size_t block_count) {
+    const __m128i byte_reverse = _mm_set_epi64x(0x0c0d0e0f08090a0bLL, 0x0405060700010203LL);
+    const __m128i cdab = _mm_shuffle_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i *>(state)), 0xB1);
+    const __m128i hgfe = _mm_shuffle_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i *>(state + 4)), 0x1B);
+    __m128i abef = _mm_alignr_epi8(cdab, hgfe, 8);
+    __m128i cdgh = _mm_blend_epi16(hgfe, cdab, 0xF0);
+
+    for (std::size_t block = 0; block < block_count; ++block) {
+        const __m128i abef_before = abef;
+        const __m128i cdgh_before = cdgh;
+        __m128i m0, m1, m2, m3;
+        for (int phase = 0; phase < 4; ++phase) {
+            a_sha256_group(4 * phase + 0, blocks, byte_reverse, abef, cdgh, m0, m3, m1);
+            a_sha256_group(4 * phase + 1, blocks, byte_reverse, abef, cdgh, m1, m0, m2);
+            a_sha256_group(4 * phase + 2, blocks, byte_reverse, abef, cdgh, m2, m1, m3);
+            a_sha256_group(4 * phase + 3, blocks, byte_reverse, abef, cdgh, m3, m2, m0);
+        }
+        abef = _mm_add_epi32(abef, abef_before);
+        cdgh = _mm_add_epi32(cdgh, cdgh_before);
+        blocks += 64;
+    }
+
+    const __m128i feba = _mm_shuffle_epi32(abef, 0x1B);
+    const __m128i dchg = _mm_shuffle_epi32(cdgh, 0xB1);
+    _mm_storeu_si128(reinterpret_cast<__m128i *>(state), _mm_blend_epi16(feba, dchg, 0xF0));
+    _mm_storeu_si128(reinterpret_cast<__m128i *>(state + 4), _mm_alignr_epi8(dchg, feba, 8));
+}
+
+bool the_cpu_has_the_instructions() {
+#if defined(_MSC_VER)
+    int registers[4] = {0, 0, 0, 0};
+    __cpuid(registers, 0);
+    if (registers[0] < 7)
+        return false;
+    __cpuid(registers, 1);
+    const bool ssse3 = (registers[2] & (1 << 9)) != 0;
+    const bool sse41 = (registers[2] & (1 << 19)) != 0;
+    __cpuidex(registers, 7, 0);
+    const bool sha = (registers[1] & (1 << 29)) != 0;
+    return ssse3 && sse41 && sha;
+#else
+    return __builtin_cpu_supports("ssse3") && __builtin_cpu_supports("sse4.1") && __builtin_cpu_supports("sha");
+#endif
+}
+
+}
+
+#endif
+
+bool sha256_acceleration_available() {
+#if MMDM_SHA_INTEL_EXTENSIONS
+    static const bool answer = the_cpu_has_the_instructions();
+    return answer;
+#else
+    return false;
+#endif
+}
+
+Sha256::Sha256() : Sha256(sha256_acceleration_available()) {}
+
+Sha256 Sha256::without_acceleration() { return Sha256(false); }
+
+Sha256::Sha256(bool accelerated)
     : h_{0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au, 0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u},
-      buffered_(0), total_bytes_(0) {
+      buffered_(0), total_bytes_(0), accelerated_(accelerated) {
     std::memset(buffer_, 0, sizeof(buffer_));
 }
 
@@ -65,6 +168,17 @@ void Sha256::transform(const unsigned char *block) {
     h_[7] += hh;
 }
 
+void Sha256::transform_blocks(const unsigned char *blocks, std::size_t block_count) {
+#if MMDM_SHA_INTEL_EXTENSIONS
+    if (accelerated_) {
+        the_blocks_with_the_instructions(h_, blocks, block_count);
+        return;
+    }
+#endif
+    for (std::size_t i = 0; i < block_count; ++i)
+        transform(blocks + i * 64);
+}
+
 void Sha256::update(const void *data, std::size_t size) {
     const auto *bytes = static_cast<const unsigned char *>(data);
     total_bytes_ += size;
@@ -76,14 +190,15 @@ void Sha256::update(const void *data, std::size_t size) {
         bytes += take;
         size -= take;
         if (buffered_ == 64) {
-            transform(buffer_);
+            transform_blocks(buffer_, 1);
             buffered_ = 0;
         }
     }
-    while (size >= 64) {
-        transform(bytes);
-        bytes += 64;
-        size -= 64;
+    if (size >= 64) {
+        transform_blocks(bytes, size / 64);
+        const std::size_t taken = size - size % 64;
+        bytes += taken;
+        size -= taken;
     }
     if (size != 0) {
         std::memcpy(buffer_, bytes, size);
@@ -107,15 +222,16 @@ void Sha256::digest(std::uint8_t *out) {
     if (buffered_ != 0) {
         const std::size_t take = 64 - buffered_;
         std::memcpy(buffer_ + buffered_, cursor, take);
-        transform(buffer_);
+        transform_blocks(buffer_, 1);
         buffered_ = 0;
         cursor += take;
         remaining -= take;
     }
-    while (remaining >= 64) {
-        transform(cursor);
-        cursor += 64;
-        remaining -= 64;
+    if (remaining >= 64) {
+        transform_blocks(cursor, remaining / 64);
+        const std::size_t taken = remaining - remaining % 64;
+        cursor += taken;
+        remaining -= taken;
     }
 
     for (int i = 0; i < 8; ++i) {
