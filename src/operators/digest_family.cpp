@@ -58,8 +58,9 @@ std::string the_names_of_the_scopes(const char *separator) {
 }
 
 std::string the_help_of_the_scopes() {
-    std::string out = "which bytes of this session to digest (the content digest = sha256, 64 hex digits; the values"
-                      " are a closed set: " +
+    std::string out = "which bytes of this session to digest (a content digest is sha256, 64 hex digits, and the"
+                      " edit_data scope answers this version's identity instead - 64 hex digits that are not sha256;"
+                      " the values are a closed set: " +
                       the_names_of_the_scopes(" / ") + "). ";
     for (const ADigestScope &scope : the_scopes_of_the_digest())
         out += std::string(scope.name) + " = " + scope.help + ". ";
@@ -200,10 +201,12 @@ DigestOfACall the_digest_of_a_call(const Params &params, const EditData &edit, c
     }
     if (!a_sha256_shape(bytes.value)) {
         out.ok = false;
-        out.refusal = op + ": the digest sources handed back something that is not a sha256 hex value for the scope '" +
+        out.refusal = op +
+                      ": the digest sources handed back something that is not a 64 digit lowercase hex value"
+                      " for the scope '" +
                       *named + "' (" + (bytes.value.empty() ? std::string("an empty value") : bytes.value) +
-                      ") - a value that is not a 64 digit lowercase sha256 is not a content digest, so it is refused"
-                      " instead of being handed out";
+                      ") - a value that is not 64 lowercase hex digits is not a digest this operator hands out, so it"
+                      " is refused instead of being handed out";
         return out;
     }
     out.cells.scope = *named;
@@ -215,9 +218,9 @@ DigestOfACall the_digest_of_a_call(const Params &params, const EditData &edit, c
 
 std::string the_line_of_the_digest(const DigestReading &digest) {
     return "content_digest: scope=" + digest.scope + " value=" + digest.value +
-           " (named by this request; the 64 hex digits are the sha256 of the bytes of that scope, and the edit-data"
-           " scope answers the identity the value was built with, so a version that is still this one costs nothing"
-           " to name)";
+           " (named by this request; the 64 hex digits are the sha256 of the bytes of that scope, except the"
+           " edit-data scope: it answers this version's identity, 64 hex digits that are not sha256, so a version"
+           " that is still this one costs nothing to name)";
 }
 
 Answer an_answer_of_the_digest(const DigestOfACall &computed, AnswerShape shape) {
@@ -323,10 +326,11 @@ std::vector<OperatorParam> the_params_of_a_digest() {
 
 void register_the_digest_family() {
     Operator digest = a_digest_reading("digest", OperatorVisibility::Visible, the_digest);
-    digest.summary = "the content digest (sha256, 64 hex digits) of the bytes of one scope of this session: the edit"
-                     " data, the batch of bytes the viewport would upload, or one frame of it. The answer names the"
-                     " scope, the 64 hex digits and the frame it is about; a request that pins a frame, a start frame"
-                     " or a preview to something this session is not on is refused by name";
+    digest.summary = "the digest of one scope of this session: the edit data, the batch of bytes the viewport would"
+                     " upload, or one frame of it. Two of the scopes are content digests (sha256, 64 hex digits); the"
+                     " edit-data scope answers this version's identity instead, 64 hex digits that are not sha256."
+                     " The answer names the scope, the 64 hex digits and the frame it is about; a request that pins a"
+                     " frame, a start frame or a preview to something this session is not on is refused by name";
     digest.params = the_params_of_a_digest();
     digest.answer_data =
         AnswerData{"the scope of this session's bytes the digest was taken over, the digest itself, and the"
@@ -335,9 +339,9 @@ void register_the_digest_family() {
     add_operator(digest);
 
     Operator content_digest = a_digest_reading("content_digest", OperatorVisibility::Visible, the_content_digest);
-    content_digest.summary = "compute the content digest (sha256, 64 hex digits) of the bytes of one scope of this"
-                             " session: the same computation and the same scopes the digest reading answers with,"
-                             " said in its one line";
+    content_digest.summary = "compute the digest of one scope of this session in its one line: the same scopes the"
+                             " digest reading answers with (the edit-data scope is this version's identity, 64 hex"
+                             " digits that are not sha256; the other two are sha256 content digests)";
     content_digest.params = the_params_of_a_digest();
     content_digest.answer_data =
         AnswerData{"the scope of this session's bytes the digest was taken over, the digest itself, and the"
