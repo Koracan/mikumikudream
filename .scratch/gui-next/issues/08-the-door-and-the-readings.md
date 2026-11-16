@@ -72,7 +72,8 @@ publish table」）。
 `MMDM_PUBLISH_READING=1` 的窗口运行才打印（别的入口的 stdout 有调用方在逐字节比，不多写一行）；`--self-test`
 自己无条件打印这一行。
 
-- 空会话、离屏（`--self-test` 的 70 次发布）：中位数 58 µs、p95 253 µs、最后 24 µs。
+- 空会话、离屏（`--self-test` 的 70 次发布）：三次重复的中位数 58 / 68 / 58 µs，p95 253 / 400 / 253 µs，最后一次
+  24～61 µs（同一份可执行文件、同一台机器，逐次之间就有这个幅度；读数只记不判）。
 - 一次播放中（真窗口，装入 content-rich.pmx + append-keys.vmd，播放 3.7 s 里 40 次移动播放头的调用）：
   `publishes=46 samples=46 median_us=841 p95_us=1977`。
 - 同一份数据、钟停着、40 次视图开关：`publishes=44 median_us=289 p95_us=2751`。
