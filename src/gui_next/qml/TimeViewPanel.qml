@@ -115,7 +115,7 @@ Rectangle {
                         radius: 2
                         color: theFilter.checked ? backend.colorCheckFill : backend.colorBase
                         border.width: theFilter.checked ? 0 : 1
-                        border.color: backend.colorMid
+                        border.color: backend.colorButton
                     }
 
                     contentItem: Text {

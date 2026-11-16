@@ -268,6 +268,7 @@ class StructureView : public QObject {
     bool the_row_is_a_group(const std::string &identity) const;
     std::vector<std::string> the_range_between(const std::string &anchor, const std::string &target) const;
     void notify_the_click(const std::string &identity, ClickGesture gesture);
+    void fold_the_current_row(bool folded);
 
     Columns columns_;
     std::vector<std::string> order_;
