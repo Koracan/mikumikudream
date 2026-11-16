@@ -215,7 +215,8 @@ class StaleBinaryGuardTest(unittest.TestCase):
         #  .py 那一格是 src/python_scripts 下的几份驱动脚本：它们作为文件交出去，不被编进任何产物，
         #  图里没有它们（图那一档因此不会因为改一份脚本就说二进制陈旧）；退到保守那一档时它们算输入，
         #  这是安全的一侧。
-        known = {".cpp", ".h", ".txt", ".md", ".cmake", ".gitattributes", ".py"}
+        #  .qml 那一格是 Qt Quick 窗口的界面描述：它们与源码一样进产物，保守那一档当然算输入。
+        known = {".cpp", ".h", ".txt", ".md", ".cmake", ".gitattributes", ".py", ".qml"}
         unknown = {}
         for dirpath, _dirnames, filenames in os.walk(os.path.join(ROOT, "src")):
             for name in filenames:

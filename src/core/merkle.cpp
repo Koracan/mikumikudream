@@ -1,10 +1,27 @@
 #include "core/merkle.h"
 
-#include "core/sha256.h"
+#include <xxhash.h>
 
 #include <cstring>
 
 namespace mmdm {
+namespace {
+
+//   One streaming state per thread: an identity call never recurses, so a call allocates nothing.
+XXH3_state_t *the_state() {
+    thread_local XXH3_state_t *state = XXH3_createState();
+    return state;
+}
+
+//   XXH3 hands back 128 bits and an identity is 256, so the same bytes are hashed twice under two seeds.
+constexpr XXH64_hash_t kSecondSeed = 0x9e3779b97f4a7c15ull;
+
+void write_16(std::uint8_t *out, XXH128_hash_t value) {
+    std::memcpy(out, &value.low64, sizeof(value.low64));
+    std::memcpy(out + sizeof(value.low64), &value.high64, sizeof(value.high64));
+}
+
+}
 
 bool Identity::empty() const {
     for (std::uint8_t byte : bytes) {
@@ -119,13 +136,22 @@ Identity merkle_identity(const char *label, const Identity *children, std::size_
     for (std::size_t i = 0; i < child_count; i++)
         head.identity(children[i]);
 
-    Sha256 hash;
-    hash.update(head.value().data(), head.value().size());
+    const std::size_t head_size = head.value().size();
+    XXH3_state_t *state = the_state();
+    std::uint8_t wide[32];
+    XXH3_128bits_reset(state);
+    XXH3_128bits_update(state, head.value().data(), head_size);
     if (!payload.empty())
-        hash.update(payload.data(), payload.size());
+        XXH3_128bits_update(state, payload.data(), payload.size());
+    write_16(wide, XXH3_128bits_digest(state));
+    XXH3_128bits_reset_withSeed(state, kSecondSeed);
+    XXH3_128bits_update(state, head.value().data(), head_size);
+    if (!payload.empty())
+        XXH3_128bits_update(state, payload.data(), payload.size());
+    write_16(wide + 16, XXH3_128bits_digest(state));
 
     Identity out;
-    hash.digest(out.bytes.data());
+    std::memcpy(out.bytes.data(), wide, out.bytes.size());
     return out;
 }
 

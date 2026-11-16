@@ -423,3 +423,17 @@ edist` 下那一份、**不许修改**、**不许**带 `debug_nonredist`；
   不可能都加载）。
 * **接手责任**：没有安装器 ⇒ 这些 DLL 的维护与安全更新由**发布者**承担；换工具链必须重新取一份。
 * 若将来许可收紧：如实改成「要求用户安装 VC++ Redistributable」，写进包内说明与 spec，**不许假装便携**。
+
+## 9. xxHash 0.8.3 — BSD-2-Clause（值的身份）
+
+| 字段 | 值 |
+|---|---|
+| 名称 | xxHash（本仓库只用 XXH3 的 128 位接口：同一批字节带两个种子各算一遍，拼出值身份的 256 位） |
+| 版本 / pin | tag `v0.8.3`，commit `e626a72bc2321cd320e953a0ccf1584cad60f363`；GitHub 归档 tarball `v0.8.3.tar.gz`，1147630 B，sha256 `aae608dfe8213dfd05d909a57718ef82f30722c392344583d3f39050c7f29a80`（照抄 `third_party/xxhash/PROVENANCE.txt`） |
+| SPDX | `BSD-2-Clause` |
+| 许可证文件（仓库内） | `third_party/xxhash/LICENSE` —— BSD 2-Clause 正文（上游根 `LICENSE` 原样） |
+| sha256 | `third_party/xxhash/LICENSE` = `6ffedbc0f7878612d2b23589f1ff2ab15633e1df7963a5d9fc750ec5500c7e7a`（提交里的 blob，重算：`git cat-file blob HEAD:third_party/xxhash/LICENSE | sha256sum`） |
+| vendored 范围 | `third_party/xxhash/vendor/` 下 2 个文件：`xxhash.h`、`xxhash.c`（上游的单文件 amalgamation）。**没有** vendor：`cli/`、`tests/`、`cmake/`、`xxh_x86dispatch.c/.h`（第二套运行期选路）、`xxhsum*`、上游 `CMakeLists.txt`、`README` 与 `doc/`。逐条理由在 `PROVENANCE.txt`。 |
+| 链接方式 | 静态库 `xxhash`（`third_party/xxhash/CMakeLists.txt`），只被 `mmdm_core` 链接；唯一的调用口是 `src/core/merkle.cpp` 的 `merkle_identity`（值的身份，见 ADR-0066）。运行期派发器没有 vendor，取哪条指令由构建决定：不传 `-mavx2` / `/arch:AVX2`，于是 x86-64 上走 SSE2——每台 x86-64 都有它；AVX2 只值约 3% 的一次编辑时间，却会在没有 AVX2 的机器上变成非法指令。 |
+| 额外条款 | 无。BSD-2-Clause 要求保留版权声明与许可正文：`LICENSE` 与本节就是那一份。 |
+| 逐字节校验 | 没有校验脚本：pin 是 tarball 的 sha256，`PROVENANCE.txt` 记着 3 个上游文件的逐个 sha256，取回与复算命令在同一条目里。 |

@@ -1,0 +1,38 @@
+vendored xxHash 0.8.3 溯源（PROVENANCE）
+==========================================
+上游 URL        : https://github.com/Cyan4973/xxHash
+上游 tag        : v0.8.3
+上游 commit     : e626a72bc2321cd320e953a0ccf1584cad60f363
+许可证          : BSD-2-Clause（third_party/xxhash/LICENSE，上游根 LICENSE 原样）
+复制日期        : 2026-11-17
+复制方式        : 先取 GitHub 的 tag tarball 并核 sha256，再按下面的清单逐个解出来
+                  curl -sSL -o xxhash-0.8.3.tar.gz https://github.com/Cyan4973/xxHash/archive/refs/tags/v0.8.3.tar.gz
+                  sha256sum xxhash-0.8.3.tar.gz  -> aae608dfe8213dfd05d909a57718ef82f30722c392344583d3f39050c7f29a80
+                  （1147630 B）
+复制了哪些路径  : 上游仓库根 3 个文件 -> third_party/xxhash/{vendor/xxhash.h, vendor/xxhash.c, LICENSE}
+                  这三个文件就是上游的单文件（amalgamation）与许可正文，没有别的路径。
+排除了哪些路径  : 上游根其余一切：cli/、tests/、cmake/、Makefile、CMakeLists.txt、xxh_x86dispatch.c/.h、
+                  xxhsum.c、xxhsum.1、appveyor.yml、.github/、README.md、CHANGELOG、doc/。
+排除原因        : 本仓只用库接口（XXH3_128bits 与它的 seed 变体）。xxh_x86dispatch.c 是一层额外的运行期
+                  派发（用起来要带 dispatch 前缀的符号与它自己的一套选路），本仓只在 x86-64 上跑，
+                  取哪一条指令由本目录的 CMakeLists.txt 决定，不引第二套选路。CMakeLists.txt 不取上游那份：
+                  它会 project()、带 install 与测试，会漏进我们的范围（与 third_party/bullet-2.76 同一做法）。
+
+逐字节证明
+----------
+本目录的 .gitattributes 第一行是 * -text，防止 core.autocrlf 在提交/检出时改写换行。
+
+证明方式：把 tarball 取回来核 sha256，解包后把下表里每一行的值与解包树里的文件对一遍：
+  curl -sSL -o xxhash-0.8.3.tar.gz https://github.com/Cyan4973/xxHash/archive/refs/tags/v0.8.3.tar.gz
+  sha256sum xxhash-0.8.3.tar.gz
+  tar -xzf xxhash-0.8.3.tar.gz && sha256sum xxHash-0.8.3/xxhash.h xxHash-0.8.3/xxhash.c xxHash-0.8.3/LICENSE
+实测结论：下表 3 个文件与那份 tarball 里的字节逐个相同（cmp 无差异）。
+
+文件清单与 sha256（相对 third_party/xxhash/；上游 3 个文件）
+-----------------------------------------------------------
+17973c0dc49d9854ca26caa191f0e12f7a424b68858d9a78de3860d959d85e4b    268319  vendor/xxhash.h
+5c3591fe6e6c86a619eb26760e9520e37a6fd5152882ab5ad93f912e2a855966      1855  vendor/xxhash.c
+6ffedbc0f7878612d2b23589f1ff2ab15633e1df7963a5d9fc750ec5500c7e7a      1389  LICENSE
+
+本目录另外三个文件是我们写的，不在上面这份上游清单里：.gitattributes（* -text）、CMakeLists.txt（构建接入）、
+PROVENANCE.txt（本文件）。

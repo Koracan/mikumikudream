@@ -158,13 +158,21 @@ template <class T, class Bytes> Identity PersistentKeyMap<T, Bytes>::leaf_identi
     return merkle_identity("persistent-key-map.leaf", nullptr, 0, payload.value());
 }
 
+//   Only the slots a node holds are hashed, plus the mask that says which slots those are: an absent slot costs
+//   nothing here, and the mask keeps two shapes with the same children in different slots from reading alike.
 template <class T, class Bytes> Identity PersistentKeyMap<T, Bytes>::inner_identity(const Inner &inner) {
     std::array<Identity, kKeyMapBranching> children;
+    std::uint64_t present = 0;
+    std::size_t held = 0;
     for (std::size_t slot = 0; slot < kKeyMapBranching; slot++) {
-        if (inner.children[slot] != nullptr)
-            children[slot] = inner.children[slot]->identity;
+        if (inner.children[slot] == nullptr)
+            continue;
+        present |= std::uint64_t{1} << slot;
+        children[held++] = inner.children[slot]->identity;
     }
-    return merkle_identity("persistent-key-map.node", children.data(), children.size(), std::string());
+    CanonicalBytes payload;
+    payload.u64(present);
+    return merkle_identity("persistent-key-map.node", children.data(), held, payload.value());
 }
 
 template <class T, class Bytes>
