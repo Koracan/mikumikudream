@@ -21,8 +21,10 @@
 | `src/gui_next/interface_time.cpp` | 六条算子：`time_view`、`time_display`、`time_key`、`time_frame`、`time_cell`、`play`（`beat_viewport` 不在这一份，按 tech lead 2026-11-16 的补充归 03 的 `interface_viewport.cpp`） |
 | `src/gui_next/qml/TimeViewPanel.qml` | 面板：播放键、帧框、两行读数、三个过滤器、标尺、行 `ListView`、当前帧线、数据行 |
 | `src/gui_next/qml/TimeRow.qml` | 行委托：底色、行名栏、名字、一块 `Canvas` 批量画菱形/分隔/当前帧线 |
+| `src/gui_next/palette.h` / `palette.cpp` | 裁决 1 之后新加的 `the_row_band_colour()`：隔行底由 `Base` 按旧代码自己的系数 1.03 派生（深色调色板的 `AlternateBase` 是强调色派生的，不是灰） |
+| `src/gui_next/window.h` | 裁决 1 同意的那一格：`Q_PROPERTY(QColor colorRowBand)` 与它的一行 getter（就这一处，别的一行没动） |
 
-没有动、也不该动的文件：`window.*`、`rows_model.*`、`Main.qml`、`interface_viewport.cpp`、`viewport.*`、`structure_view.*`、`src/gui/**`。
+没有动、也不该动的文件：`window.cpp`、`rows_model.*`、`Main.qml`、`interface_viewport.cpp`、`viewport.*`、`structure_view.*`、`src/gui/**`。
 
 ## 1. 算子表
 
@@ -73,25 +75,61 @@ declared differently: 0
 | time_key delete | `{"key":"delete","presses":1,"landed":"delete_key"}` |
 | 再载入同一个 pmx 四份 + filter all | 136 行 |
 | scroll_row 40 | 40（136 行的表里夹到 40） |
+| open_motion 之后**不 set_frame** 的标签 | `帧 0 / [0..20] t = 0.0 s (30 fps)`（`14-labels-after-motion.png`）——见 §2.1 |
 
 七步脚本（`seven_steps.py … windows`）同一份 exe、同一把窗口锁：`open`/`import_pmx`/`select_bone`/`scrub_frame` 四步都答 ok（第 4 步 `set_frame` 的判词是「the session stands on frame 12 of [0, 20]」），`close` 退出码 `0x0`；`steps.json` 在 `verify-g05-win/`。
 
 行模型给的「有键的行」是 `model:0 [0,20]`、`group:ungrouped [0,20]`、`bone:7 [0,20]`、`bone:8 [0,20]`（`row_model` 读数），全表 8 条键；时间视图画出来的菱形正好落在这些行、这些帧上（截图 `02-motion.png`、`08-all.png` 与像素普查一致）。
 
+### 2.1 复核抓到的缺陷：区间变了而帧没变时标签是旧的（已修）
+
+tech lead 的真窗口探针（`label_stale_probe.py`，图在 `verify-g05-labels/`）：`add_model` + `open_motion`（区间 0..20、30 fps、帧仍 0）之后标签还是 `帧 0 / [0.0] t = 0.0 s (0 fps)`，同一张图里标尺与菱形已经是对的；再 `set_frame(12)` 才跳成 `帧 12 / [0.20] t = 0.4 s (30 fps)`。
+
+根因：`rangeText`/`timeText`/`dataText`/`dataCountsText` 四格的 NOTIFY 都挂在 `frame_changed` 上，而 `show_rows` 在「区间/fps 动了但帧没动」时只发 `range_changed`。旧树的 `refresh_labels()` 在 `show_rows` 里无条件重算，所以旧版不会有这一眼。
+
+修法（选的是第一种形状）：四格有自己的信号 `labels_changed`，由**帧、区间（含 fps）、过滤后行表的形状（行数或键数）、语言**四处都发；`submit_frame_text` 改问题行时也发它。`announce()` 把「行表形状」也比进来（`TimeBefore` 带 `drawn_rows`/`drawn_keys`），`set_marked` 也走一遍 `announce`——所以「任何一格输入变了就重算」对四格都成立。
+
+回归读数（真窗口，`g05-labels.py verify-g05-win`，条带 = 控件那一行 490,340,1500,60）：
+
+```
+00-empty.png                     vs 14-labels-after-motion.png       differing pixels: 11971
+14-labels-after-motion.png       vs 02-motion.png                    differing pixels: 0
+14-labels-after-motion.png       vs 04-stopped.png                   differing pixels: 0
+```
+
+- `14-labels-after-motion.png`：`open_motion` 之后**不 set_frame** 直接截的图，标签读作 `帧 0 / [0..20] t = 0.0 s (30 fps)`（放大图 `crop-labels-motion.png`）。
+- 与空会话（`帧 0 / [0..0] t = 0.0 s (0 fps)`）的条带差 11971 个像素——修之前这两张是同一张图（tech lead 那张 `verify-g05-labels/a-after-motion-label.png` 就是修前的样子）。
+- 与同一状态再截一张（`02-motion.png`）差 0；与「停」之后（帧回到 0、区间仍是 0..20）也差 0——同一状态同一张图。
+
 ## 3. 节点数按行，不按键
 
-数法：每行委托 `TimeRow.qml` 在 `Component.onCompleted/onDestruction` 里增减 `TimeView::row_nodes_`（`note_a_row_node`）；场景落定后（0 ms 定时器去抖）打一行 `[OK] time view: N row delegate(s) carry M row(s) and K key(s)`——N 是活的委托个数，M 是过滤后行数，K 是这些行握着的键总数。菱形没有自己的节点：一行的全部键、行分隔、名栏分隔、当前帧线都由该行那**一块** `Canvas` 一次画完；标尺是另一块 `Canvas`。
+数法：每行委托 `TimeRow.qml` 在 `Component.onCompleted/onDestruction` 里增减 `TimeView::row_nodes_`（`note_a_row_node`）。这一行怎么读：
+
+```
+[OK] time view: <N> row delegate(s) carry <M> row(s) and <K> key(s)
+```
+
+- **N** = 现在活着的行委托（`QQuickItem`）个数，也就是 `ListView` 按视口建出来的那些；
+- **M** = 过滤之后这张表有几行（与 `time_view` 读数里的 `rows` 同一个数）；
+- **K** = 这 M 行握着的键总数（菱形要画的那些点）。
+
+三个数只有**在变了的时候**才打一行（裁决 2）：去抖定时器是 50 ms 且每次变化都重开，所以一次重建只落一行、一次什么都没改的作用域收尾不落行。这一跑的 `gui.log` 里正好 9 行（`grep 'time view:' gui.log`），每一行都是一个落定后的新状态，没有重复、没有过渡值，40 来次算子调用里剩下的都没落行。菱形没有自己的节点：一行的全部键、行分隔、名栏分隔、当前帧线都由该行那**一块** `Canvas` 一次画完；标尺是另一块 `Canvas`。
 
 真窗口一跑的读数（`gui.log`，按时间先后）：
 
 ```
-[OK] time view: 1 row delegate(s) carry 1 row(s) and 0 key(s)         空会话：只有 camera 行
 [OK] time view: 3 row delegate(s) carry 3 row(s) and 0 key(s)         载入 pmx、选中一行
+[OK] time view: 3 row delegate(s) carry 3 row(s) and 4 key(s)         open_motion：3 行、4 条键
 [OK] time view: 5 row delegate(s) carry 5 row(s) and 8 key(s)         with_keys：5 行、8 条键
 [OK] time view: 28 row delegate(s) carry 28 row(s) and 8 key(s)       all：28 行（视口装得下）
 [OK] time view: 3 row delegate(s) carry 3 row(s) and 4 key(s)         selected：3 行、4 条键（model:0 与 ungrouped 各 2）
+[OK] time view: 3 row delegate(s) carry 3 row(s) and 2 key(s)         改选 bone:0：3 行、2 条键（只剩 model:0 的）
+[OK] time view: 1 row delegate(s) carry 1 row(s) and 0 key(s)         selected 且选中的是最后一个模型：1 行
 [OK] time view: 35 row delegate(s) carry 136 row(s) and 8 key(s)      五个模型：136 行只要 35 个委托
+[OK] time view: 1 row delegate(s) carry 1 row(s) and 0 key(s)         回到 selected：1 行
 ```
+
+（空会话那一格被 50 ms 去抖与紧接着的 `add_model` 合成了一行，所以这里没有它；`00-empty.png` 那张图证明没有行的时候场景是空的。）
 
 最后一行是这一票要的那句话：同一份行表里 136 行、8 条键，节点是 35 个（视口能放下的行数），不是 136，也不是 136+8。第一、二行说明首次启动与首次载入就已经是企业家数（不是滚一下才对）：`00-empty.png` 里标尺的 0 与当前帧线都在 x=168 上，`01-imported.png` 三行各自在自己的槽上。
 
@@ -106,10 +144,13 @@ declared differently: 0
 | 菱形（活动区间） | Link | 153,235,255 | 153,235,255 |
 | 当前帧线（2 px） | Highlight | 0,120,212 | 0,120,212 |
 | 选中行底色 / 主选中 | 选中三格 | 51,77,128 | 51,77,128 |
+| 名栏（名字所在的那一列） | Window | — | 30,30,30 |
+| 列区（标尺下的画布） | Base | 45,45,45 | 45,45,45 |
+| 隔行底（每两行一亮） | Base 派生 | 57→59（`alternateBase.lighter(103)`） | 45→46（`the_row_band_colour()`） |
 
 四个判据色逐字节相同。
 
-一处**偏离**，请 tech lead 裁决：旧网格的两块底是 `palette().base()`（名栏）与 `palette().alternateBase()`（列区），旧跑里是 45,45,45 / 57,57,57。新窗口这一跑里 `QPalette::AlternateBase` 是 **0,26,104**（Qt Quick Controls 的 Fusion 深色调色板给的值，旧的 QWidget 样式给的是 57,57,57），照旧用 `colorAlternateBase` 铺列区会得到一大块海军蓝，违反 spec 用户故事 3 的「暗底」。所以时间视图的底改成同一批角色里的另一对：名栏 = `Window`（30,30,30）、列区 = `Base`（45,45,45），奇数行 = `Qt.lighter(colorBase, 1.03)`（1.03 是旧代码自己的系数）——**关系与旧一致（名栏比列区暗一档、奇数行再亮一点点），一个十六进制色都没写进 QML**。若 02 决定把 `colorAlternateBase` 映射回「比 Base 亮一档」，这一票换回两行绑定即可。
+**关于 `AlternateBase`（裁决 1 已落）**：旧网格的两块底是 `base()`（名栏）与 `alternateBase()`（列区），旧跑里是 45,45,45 / 57,57,57。新窗口这一跑里 `QPalette::AlternateBase` 是 **0,26,104**（Qt Quick Controls 的 Fusion 深色调色板把它从强调色派生出来，不是灰），照旧铺列区会得到一大块海军蓝，违反 spec 用户故事 3 的「暗底」。所以这一票的底是同一批角色里的另一对：名栏 = `Window`（30,30,30）、列区 = `Base`（45,45,45），关系与旧一致（名栏比列区暗一档）。隔行底那条事实只有一处：`palette.cpp` 的 `the_row_band_colour()`（`Base.lighter(103)`，1.03 是旧代码自己的系数），QML 只绑 `backend.colorRowBand`。若 02 之后把 `AlternateBase` 映射回灰，换回两行绑定即可。
 
 ## 5. 逐行清单（旧 `src/gui/time_view.cpp` 793 行 / `time_view.h` 232 行）
 
@@ -119,7 +160,7 @@ declared differently: 0
 | --- | --- | --- |
 | `TimeGrid::paintEvent` 242 | 网格底 `base()` | `TimeViewPanel.qml` 的 `theGrid`（`colorWindow`，见 §4 的偏离） |
 | 245 | 列区 `alternateBase()` | 列区 `Rectangle`（`colorBase`，见 §4） |
-| 267-268 | 奇数行整行 `alternateBase().lighter(103)` | `TimeRow.qml` 的底 `Rectangle`：`(index − scrollRow) % 2` 与 `Qt.lighter(colorBase, 1.03)` |
+| 267-268 | 奇数行整行 `alternateBase().lighter(103)` | `TimeRow.qml` 的底 `Rectangle`：`(index − scrollRow) % 2` 与 `backend.colorRowBand`（派生只有一处：`palette.cpp` 的 `the_row_band_colour`，`Base.lighter(103)`） |
 | 249-260 + `ruler_step` 52-60 | 标尺：步长 1/5/10/50、起点是 step 的整数倍、只画 [start,end] 内、x<名栏宽不画、数字左对齐 x+2 垂直居中 | `TimeView::ruler_step()`（同一函数搬到 C++ 并作为 `rulerStep` 属性）与 `TimeViewPanel.qml` 的 `theRuler` 一块 `Canvas`；首帧的取整、范围裁剪、x 裁剪逐条照搬 |
 | 250, 281, 284 | 标尺刻度线、行分隔、名栏竖线都用 `Mid`（旧代码如此；spec 的口径以旧代码为准） | 行 Canvas 与背景 `Rectangle`，`colorMid` |
 | 276 | 名字与 Main/Member 的字色：不在选中里用 WindowText，选中里用 selection 字色 | `Text.color: marked ? colorSelectionText : colorWindowText` |
@@ -143,7 +184,7 @@ declared differently: 0
 | 699-716 `submit_frame_text` | 空/非整数按原文拒绝、不落帧；整数夹进范围并 `land_a_frame` | 原样（拒绝句逐字，含 `the cursor did not move`） |
 | 722-745 `click_cell` | 先找行、再问这格有没有键；`group:`/`model:` 行是聚合行：只跳帧、不选键 | 原样 |
 | 751-776 | `range_text` / `time_text` / `data_text`（`cache=none`）/ `data_counts_text` | 原样，同一个 `tr` key |
-| 778-790 `refresh_labels` | 播放键字、两行读数、数据行（有拒绝就显示拒绝）、数据行的 tooltip 是计数行 | 属性 + `frame_changed`；数据行的 `ToolTip.text = dataCountsText` |
+| 778-790 `refresh_labels` | **无条件**重算播放键字、两行读数、数据行（有拒绝就显示拒绝）、数据行的 tooltip 是计数行 | 属性 + `labels_changed`（帧/区间/fps/行表形状/语言任何一处动了都发；旧版是每次 `show_rows` 都算一遍，新版只在输入变了时算，等价）与 `playing_changed`；数据行的 `ToolTip.text = dataCountsText` |
 
 ### 5.2 框架的机械工作（不复刻，理由）
 
@@ -187,22 +228,26 @@ MMDM_G05_LOCKED=1 python .dsh/scratch/gui-next/round2/with_window_lock.py -- \
 
 # 同一走法在 offscreen 上（无真窗口，只验流程）
 python .dsh/scratch/gui-next/round2/g05-time-view.py build/mmdm_gui_next.exe offscreen --shots <dir>
+
+# 标签那一行（§2.1 的回归读数）
+python .dsh/scratch/gui-next/round2/g05-labels.py .dsh/scratch/gui-next/round2/verify-g05-win
 ```
 
 读数与截图留在（都在主检出的 scratch，工作树外只写这一处）：
 
-- `.dsh/scratch/gui-next/round2/verify-g05-win/`：`walk.json`、`gui.log`、`steps.json`（七步）、14 张真窗口 PNG（`00-empty.png`、`01-imported.png` 到 `12-scrolled.png`、`13-followed.png`，2560x1600）、三张放大对照 `crop-motion.png`、`crop-all.png`、`crop-follow.png`
+- `.dsh/scratch/gui-next/round2/verify-g05-win/`：`walk.json`、`gui.log`、`steps.json`（七步）、15 张真窗口 PNG（`00-empty.png`、`01-imported.png` 到 `13-followed.png`、`14-labels-after-motion.png`，2560x1600）、放大对照 `crop-motion.png`、`crop-all.png`、`crop-follow.png`、`crop-labels-motion.png`
 - `.dsh/scratch/gui-next/round2/verify-g05-offscreen/`：同一走法的 offscreen 版（1280x800）
-- 脚本：`g05-time-view.py`（这一票的走法）、`g05-crop.py` / `g05_png.py`（纯标准库看图，供像素普查）、`g05-summarize.py`（把 `walk.json` 摊成 §2 那张表）
+- 脚本：`g05-time-view.py`（这一票的走法）、`g05-labels.py`（§2.1 的条带读数）、`g05-crop.py` / `g05_png.py`（纯标准库看图，供像素普查）、`g05-summarize.py`（把 `walk.json` 摊成 §2 那张表）
 
 ## 7. 欠账 / 没能在这一票里证明的
 
-1. **33 ms 的钟只搬播放头**：`beat_viewport` 按裁决归 03，所以本工作树里 `beat_once` 每天跳过那一次调用，播放时游标不会自己走。这一条要在 03 合进来之后用它的读数判。间接证据：播放的 0.6 s 里没有多出一行 `time view:`（场景没被重建，`show_frame` 只发了 `frame_changed`/`line_x_changed`）。
+1. **33 ms 的钟只搬播放头**（裁决 3，认这条欠账）：`beat_viewport` 归 03，所以本工作树里 `beat_once` 每天跳过那一次调用，播放时游标不会自己走。这条要在 03 合进来之后用它的读数补成读数。**间接证据（标明是间接的）**：播放的 0.6 s 里 `gui.log` 没有多出一行 `time view:`——场景没被重建；但这条只说明「没重建」，不说明「钟搬了播放头」，后者等 03。
 2. **拖帧/滚轮/滚动条拖动**：这台机器不许合成点击，07 的窗口手势入口还没到。按下→拖动→松开已经接到与 `set_frame` 同一条 `land_a_frame`；脚本能走的是同一落点的 `set_frame` 与 `time_frame`。过滤器按钮同理（点它走 `choose_the_filter`，`time_display(filter=…)` 走 `set_display`，两条汇到同一个 `choose_the_rows`）。
 3. **网格上的 Delete 键**：面板没有键盘入口（07 的事），`time_key` 仍从 C++ 那一处进。
 4. `beat_viewport` 的十一格读数与「一次装配都没有」的账归 03/08。
 
-## 8. 请 tech lead 裁决的两处
+## 8. 三条裁决的落点
 
-1. §4 的底色调：`QPalette::AlternateBase` 在 Fusion 深色下是 0,26,104，旧的 QWidget 样式是 57,57,57。这一票改用了 `Window`/`Base` 这一对（关系不变、没有写死的色）。若要把 `AlternateBase` 的角色映射回「比 Base 亮一档」，说一声就换回两行绑定。
-2. 一行日志：`[OK] time view: N row delegate(s) carry M row(s) and K key(s)`（场景落定时一行）。它是 §3 的读数通道，也是这一票唯一新增的 stdout。若不合口味，可以挪进 08 的 `widgets` 读数（那需要给 `TimeView` 加一格，票面报备）。
+1. **`AlternateBase`**（裁决 1）：不铺海军蓝这一条照办；派生搬进 C++——`palette.cpp` 的 `the_row_band_colour()`（`Base.lighter(103)`，注释说清为什么不是 `AlternateBase`），`window.h` 加一格 `colorRowBand`，QML 只绑这一个属性。`window.cpp` 与别的文件一行没动。
+2. **节点计数那行日志**（裁决 2）：留着，但只在这三个数（`rowNodes` / 行数 / 键数）变了的时候打；去抖 50 ms 且每次变化都重开，所以一次重建落一行、什么都没改的作用域收尾不落行。§3 写了这一行怎么读。
+3. **钟与播放头**（裁决 3）：认账，等 03 的 `beat_viewport` 合进来补读数；§7 第 1 条留在票面并标明现有的证据是间接的。
