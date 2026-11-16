@@ -1,6 +1,7 @@
 #include "gui_next/window.h"
 
 #include "gui_next/file_dialogs.h"
+#include "gui_next/interface_support.h"
 #include "gui_next/key_widgets.h"
 #include "gui_next/keymap.h"
 #include "gui_next/language.h"
@@ -52,6 +53,16 @@ const char *const kThePictureCallName = "beat_viewport";
 std::int64_t the_time_now_ns() {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
         .count();
+}
+
+//   The whole microseconds this thread's clock stands at, and the reading a publish is measured between two of: a publish
+//   waits for nothing and runs no event loop, so the time that passes inside it is this thread's own. The thread's CPU
+//   counter is not used because Windows only moves it when the thread is switched out, so a publish shorter than a
+//   quantum would read zero.
+long long the_microseconds_now() {
+    return static_cast<long long>(
+        std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch())
+            .count());
 }
 
 //   The wait until that due moment, in whole milliseconds: a beat already due waits the one millisecond a timer needs.
@@ -183,11 +194,21 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(the_run_has_a_r
     QObject::connect(the_beat_, &QTimer::timeout, this, [this] { the_beat_arrived(); });
     start_the_beat();
 
-    retranslate();
     catch_up();
 }
 
 MainWindow::~MainWindow() {
+    //   The publish reading is one line of this run's own output, written only when a run asked for it: every other entry
+    //   of this front end answers in bytes a caller compares, and a reading nobody asked for would move them.
+    if (!qEnvironmentVariableIsEmpty("MMDM_PUBLISH_READING")) {
+        const PublishTiming timing = the_publish_timing();
+        std::fprintf(stdout,
+                     "[PUBLISH] publishes=%lld scopes=%lld notifies=%lld samples=%lld last_us=%lld median_us=%lld"
+                     " p95_us=%lld\n",
+                     timing.publishes, timing.scopes, timing.notifies, timing.samples, timing.last_us, timing.median_us,
+                     timing.p95_us);
+        std::fflush(stdout);
+    }
     if (the_beat_ != nullptr)
         stop_the_beat();
     operators::OperatorDoor::instance().stop_listening(*this);
@@ -230,8 +251,8 @@ void MainWindow::load_the_scene() {
 
 void MainWindow::attach_window(QQuickWindow *window) {
     window_ = window;
-    if (window_ != nullptr && !title_text_.empty())
-        window_->setTitle(QString::fromStdString(title_text_));
+    if (window_ != nullptr && !published_.title.empty())
+        window_->setTitle(QString::fromStdString(published_.title));
 }
 
 void MainWindow::register_named(const QString &name, QObject *item) {
@@ -250,15 +271,11 @@ Viewport *MainWindow::viewport() const { return qobject_cast<Viewport *>(the_wid
 
 bool MainWindow::modal_is_up() { return a_dialog_is_up_; }
 
+//   The pixel pair this window stands on is the one its viewport item draws: asked of the one place that answers it, so
+//   this window has no second way of working out a canvas from its own geometry.
 ViewportSite MainWindow::the_viewport_site() const {
-    ViewportSite site;
-    const Viewport *item = viewport();
-    if (item == nullptr)
-        return site;
-    const qreal ratio = item->window() != nullptr ? item->window()->devicePixelRatio() : 1.0;
-    site.width = static_cast<int>(item->width() * ratio);
-    site.height = static_cast<int>(item->height() * ratio);
-    return site;
+    std::string refusal;
+    return the_canvas_of_the_window(&refusal);
 }
 
 void MainWindow::build_the_menu_rows() {
@@ -485,11 +502,14 @@ std::string MainWindow::trigger(const std::string &row_name, std::string *proble
     return said;
 }
 
+//   What this window says: the one sentence the session's own status line cannot say, which is a refusal's. A click that
+//   ran no call is a scope of this window's own, so what it said is published at once; a call that is still open closes
+//   afterwards and that publish carries it.
 void MainWindow::say(const std::string &text) {
-    if (status_text_ == text)
-        return;
-    status_text_ = text;
-    emit status_text_changed();
+    const std::string the_line = the_status_text();
+    the_notice_ = text == the_line ? std::string() : text;
+    if (operators::OperatorDoor::instance().depth() == 0)
+        publish_the_projection();
 }
 
 std::string MainWindow::the_status_text() const {
@@ -520,60 +540,19 @@ QVariantMap MainWindow::dock_titles() const {
     return titles;
 }
 
-void MainWindow::retranslate() {
-    menu_model_->retranslate();
-    rows_model_->retranslate();
-    structure_->retranslate();
-    time_view_->retranslate();
-    properties_->retranslate();
-    console_->retranslate();
-    emit language_changed();
-    the_title_follows_the_save_point();
-}
-
-std::vector<std::string> MainWindow::the_marked_rows() const {
-    const session::Session &the = host_.the_session();
-    return values::selection_rows_of(the.edit(), the.view().selection(), operators::the_rows_of(the.edit())).members;
-}
-
-std::string MainWindow::the_main_mark() const {
-    const session::Session &the = host_.the_session();
-    return values::selection_rows_of(the.edit(), the.view().selection(), operators::the_rows_of(the.edit())).main;
-}
-
-std::vector<TimelineRow> MainWindow::the_timeline_rows(const values::RowModel &rows) const {
+std::vector<TimelineRow> MainWindow::the_timeline_rows(const TheProjection &projection) const {
     std::vector<TimelineRow> out;
-    for (const values::Row &row : rows.rows) {
+    out.reserve(projection.rows.size());
+    for (const TheProjection::Row &row : projection.rows) {
         TimelineRow one;
-        one.identity = row.identity.text();
+        one.identity = row.identity;
         one.name = row.name;
         one.parent = row.parent;
-        one.keys = row.key_frames;
+        for (const int frame : row.keys)
+            one.keys.push_back(static_cast<FrameIndex>(frame));
         out.push_back(std::move(one));
     }
     return out;
-}
-
-void MainWindow::apply_the_panels() {
-    const session::AppViewFlags &panels = host_.the_session().view().panels();
-    const bool viewport = panels.viewport;
-    const bool timeline = panels.timeline;
-    const bool structure = panels.structure;
-    const bool properties = panels.properties;
-    const bool console = panels.console;
-    const bool help = panels.help;
-    const bool moved = viewport != viewport_is_shown_ || timeline != timeline_is_shown_ ||
-                       structure != structure_is_shown_ || properties != properties_is_shown_ ||
-                       console != console_is_shown_ || help != help_is_shown_;
-    viewport_is_shown_ = viewport;
-    timeline_is_shown_ = timeline;
-    structure_is_shown_ = structure;
-    properties_is_shown_ = properties;
-    console_is_shown_ = console;
-    help_is_shown_ = help;
-    console_->set_visible(console);
-    if (moved)
-        emit panels_changed();
 }
 
 //   A panel's close was asked for: the panel it stands for is switched off by the call the View menu row makes, so
@@ -664,15 +643,6 @@ void MainWindow::the_one_row_of_the_table(const MenuAction &row, bool *checkable
     }
 }
 
-void MainWindow::refresh_the_menus() {
-    for (const MenuAction &row : the_menu_actions()) {
-        bool checkable = false;
-        bool checked = false;
-        the_one_row_of_the_table(row, &checkable, &checked);
-        menu_model_->set_the_cells(row.name, checked, the_row_can_act(row));
-    }
-}
-
 bool MainWindow::the_row_can_act(const MenuAction &row) const {
     const session::Session &the = host_.the_session();
     if (row.command == "undo")
@@ -706,33 +676,6 @@ std::string MainWindow::the_menu_titles() const {
 }
 
 int MainWindow::rows_in_the_menu(const std::string &menu) const { return menu_model_->rows_in_the_menu(menu); }
-
-void MainWindow::refresh_the_properties() {
-    if (properties_ == nullptr || !properties_is_shown_)
-        return;
-    operators::OperatorResult state;
-    operators::OperatorResult selection;
-    const operators::CallStatus state_status = host_.call("state", operators::Params(), state);
-    const operators::CallStatus selection_status = host_.call("properties", operators::Params(), selection);
-    if (state_status != operators::CallStatus::Ran || selection_status != operators::CallStatus::Ran)
-        return;
-    properties_->refresh(state.reading.text, selection.reading.text);
-}
-
-void MainWindow::the_title_follows_the_save_point() {
-    operators::OperatorResult answer;
-    if (host_.call("state", operators::Params(), answer) != operators::CallStatus::Ran)
-        return;
-    const std::string title = (mmdm::gui::tr("window.title") +
-                               (truth_cell(answer.reading.text, "dirty") ? QString::fromUtf8(" *") : QString()))
-                                  .toStdString();
-    if (title == title_text_)
-        return;
-    title_text_ = title;
-    emit title_text_changed();
-    if (window_ != nullptr)
-        window_->setTitle(QString::fromStdString(title_text_));
-}
 
 bool MainWindow::land_a_field(const std::string &component, double value, const char *phase, std::string *problem) {
     const bool typing = std::string(phase) == "typing";
@@ -900,9 +843,7 @@ std::vector<std::string> MainWindow::the_focusable_names() const {
 }
 
 bool MainWindow::set_the_focus_to(const std::string &name, std::string *problem) {
-    QObject *found = the_widget_named(name);
-    QQuickItem *item = qobject_cast<QQuickItem *>(found);
-    if (item == nullptr || !item->isEnabled() || !item->isVisible()) {
+    const auto refuse = [this, &name, problem] {
         std::string known;
         for (const std::string &one : the_focusable_names())
             known += (known.empty() ? "" : ", ") + one;
@@ -911,9 +852,17 @@ bool MainWindow::set_the_focus_to(const std::string &name, std::string *problem)
                        "' is not an item of this window the keyboard can go to (the ones it can right now: " +
                        (known.empty() ? std::string("none") : known) + ")";
         return false;
-    }
+    };
+    QObject *found = the_widget_named(name);
+    QQuickItem *item = qobject_cast<QQuickItem *>(found);
+    if (item == nullptr || !item->isEnabled())
+        return refuse();
     item->forceActiveFocus(Qt::OtherFocusReason);
-    return true;
+    //   An item the scene can name but not take (a dock's split, a menu that is not drawn) leaves the keyboard where it
+    //   was, so the answer is the same one an unknown name gets: the press went somewhere else.
+    if (the_focus_name() == name)
+        return true;
+    return refuse();
 }
 
 std::string MainWindow::the_focus_name() const {
@@ -926,11 +875,10 @@ std::string MainWindow::the_focus_name() const {
     return std::string();
 }
 
-//   The help text and the panel it stands in: the text a call put there and the cell that shows it are one thing, so
-//   the call hands both back and lands them together.
+//   The window's own help text and the panel it stands in: the text a call put there and the cell that shows it are one
+//   thing, so the call hands both back and lands them together.
 session::View MainWindow::show_the_help(const std::string &payload) {
     help_text_ = payload;
-    emit help_text_changed();
     const session::View &view = host_.the_session().view();
     session::AppViewFlags panels = view.panels();
     bool *cell = session::the_panel_cell(&panels, session::AppPanel::Help);
@@ -940,41 +888,278 @@ session::View MainWindow::show_the_help(const std::string &payload) {
     return session::write_the_panels(view, panels);
 }
 
-void MainWindow::catch_up() {
-    if (catching_up_)
-        return;
-    catching_up_ = true;
-    ++refreshes_;
+namespace {
+
+//   The cells two rows of the publish table share: the rows of the table with the selection they are drawn with, and the
+//   playhead the clock moves between two scopes.
+bool the_rows_moved(const TheProjection &was, const TheProjection &now) {
+    return was.rows != now.rows || was.marked != now.marked || was.main != now.main;
+}
+
+bool the_playhead_moved(const TheProjection &was, const TheProjection &now) {
+    return the_rows_moved(was, now) || was.start_frame != now.start_frame || was.end_frame != now.end_frame ||
+           was.fps != now.fps || was.playhead != now.playhead || was.playing != now.playing;
+}
+
+}
+
+const char *const MainWindow::kACellNoRowNames = "(a cell of the projection with no row in the publish table)";
+
+const std::vector<MainWindow::ThePublish> &MainWindow::the_publish_table() {
+    static const std::vector<ThePublish> rows = {
+        {"title", [](const TheProjection &was, const TheProjection &now) { return was.title != now.title; },
+         &MainWindow::tell_the_title},
+        {"status", [](const TheProjection &was, const TheProjection &now) { return was.status != now.status; },
+         &MainWindow::tell_the_status},
+        {"help", [](const TheProjection &was, const TheProjection &now) { return was.help != now.help; },
+         &MainWindow::tell_the_help},
+        {"language", [](const TheProjection &was, const TheProjection &now) { return was.language != now.language; },
+         &MainWindow::tell_the_language},
+        {"panels",
+         [](const TheProjection &was, const TheProjection &now) {
+             return was.viewport_shown != now.viewport_shown || was.timeline_shown != now.timeline_shown ||
+                    was.structure_shown != now.structure_shown || was.properties_shown != now.properties_shown ||
+                    was.console_shown != now.console_shown || was.help_shown != now.help_shown;
+         },
+         &MainWindow::tell_the_panels},
+        {"rows", the_rows_moved, &MainWindow::tell_the_rows},
+        {"timeline", the_playhead_moved, &MainWindow::tell_the_timeline},
+        {"menus", [](const TheProjection &was, const TheProjection &now) { return was.menus != now.menus; },
+         &MainWindow::tell_the_menus},
+        {"readings",
+         [](const TheProjection &was, const TheProjection &now) {
+             return was.state_reading != now.state_reading || was.properties_reading != now.properties_reading;
+         },
+         &MainWindow::tell_the_readings},
+    };
+    return rows;
+}
+
+//   The whole projection of this instant: every fact the scene shows, read from the three values the session stands on,
+//   from the language this run speaks, and from the two cells this window owns. The two readings are the door's answer
+//   about those same values, so no cell here is a conclusion of the window's own.
+TheProjection MainWindow::the_projection_now() {
+    TheProjection now;
     const session::Session &the = host_.the_session();
     const values::RowModel &rows = operators::the_rows_of(the.edit());
-    const std::vector<std::string> marked = the_marked_rows();
-    const std::string the_main = the_main_mark();
-    rows_model_->show_rows(rows, marked, the_main);
-    structure_->show_rows(rows, marked, the_main);
-    time_view_->set_marked(marked, the_main);
-    const TimelineValue &timeline = the.edit().project().timeline();
-    int end = static_cast<int>(timeline.start_frame());
+
     for (const values::Row &row : rows.rows) {
-        for (const FrameIndex frame : row.key_frames) {
-            if (static_cast<int>(frame) > end)
-                end = static_cast<int>(frame);
+        TheProjection::Row one;
+        one.identity = row.identity.text();
+        one.name = row.name;
+        one.parent = row.parent;
+        one.indent = row.level;
+        one.kind = values::row_class_of(row);
+        for (const FrameIndex frame : row.key_frames)
+            one.keys.push_back(static_cast<int>(frame));
+        now.rows.push_back(std::move(one));
+    }
+    const values::SelectionRows selected = values::selection_rows_of(the.edit(), the.view().selection(), rows);
+    now.marked = selected.members;
+    now.main = selected.main;
+
+    const TimelineValue &timeline = the.edit().project().timeline();
+    now.start_frame = static_cast<int>(timeline.start_frame());
+    now.end_frame = static_cast<int>(timeline.start_frame());
+    for (const TheProjection::Row &row : now.rows) {
+        for (const int frame : row.keys) {
+            if (frame > now.end_frame)
+                now.end_frame = frame;
         }
     }
     const PersistentVector<CameraKeyframe> &camera_keys = the.edit().camera_keys();
     for (std::size_t index = 0; index < camera_keys.size(); ++index) {
-        if (static_cast<int>(camera_keys.at(index).frame) > end)
-            end = static_cast<int>(camera_keys.at(index).frame);
+        if (static_cast<int>(camera_keys.at(index).frame) > now.end_frame)
+            now.end_frame = static_cast<int>(camera_keys.at(index).frame);
     }
-    if (timeline.end_pinned() && static_cast<int>(timeline.pinned_end()) > end)
-        end = static_cast<int>(timeline.pinned_end());
-    time_view_->show_rows(the_timeline_rows(rows), static_cast<int>(timeline.start_frame()), end,
-                          static_cast<int>(the.view().cursor()), the.view().playing(), the.edit().fps());
-    apply_the_panels();
-    refresh_the_menus();
-    refresh_the_properties();
-    the_title_follows_the_save_point();
-    say(the_status_text());
-    catching_up_ = false;
+    if (timeline.end_pinned() && static_cast<int>(timeline.pinned_end()) > now.end_frame)
+        now.end_frame = static_cast<int>(timeline.pinned_end());
+    now.fps = the.edit().fps();
+    now.playhead = static_cast<int>(the.view().cursor());
+    now.playing = the.view().playing();
+
+    for (const MenuAction &row : the_menu_actions()) {
+        TheProjection::Menu cell;
+        cell.name = row.name;
+        bool checkable = false;
+        the_one_row_of_the_table(row, &checkable, &cell.checked);
+        cell.enabled = the_row_can_act(row);
+        now.menus.push_back(std::move(cell));
+    }
+
+    const session::AppViewFlags &panels = the.view().panels();
+    now.viewport_shown = panels.viewport;
+    now.timeline_shown = panels.timeline;
+    now.structure_shown = panels.structure;
+    now.properties_shown = panels.properties;
+    now.console_shown = panels.console;
+    now.help_shown = panels.help;
+
+    now.language = language_code(the_language());
+    now.help = help_text_;
+    now.status = the_notice_.empty() ? the_status_text() : the_notice_;
+
+    operators::OperatorResult state;
+    operators::OperatorResult selection;
+    if (host_.call("state", operators::Params(), state) == operators::CallStatus::Ran)
+        now.state_reading = state.reading.text;
+    if (host_.call("properties", operators::Params(), selection) == operators::CallStatus::Ran)
+        now.properties_reading = selection.reading.text;
+    now.title =
+        (mmdm::gui::tr("window.title") + (truth_cell(now.state_reading, "dirty") ? QString::fromUtf8(" *") : QString()))
+            .toStdString();
+    return now;
+}
+
+//   One cell told to the scene, and the record of what it now shows written in the same place: a cell a row never tells
+//   stays at the value the scene was last told, which is what makes the self-test's whole-projection compare able to name
+//   a row that never says so.
+void MainWindow::tell_the_title(const TheProjection &, const TheProjection &now) {
+    emit title_text_changed();
+    if (window_ != nullptr)
+        window_->setTitle(QString::fromStdString(now.title));
+    published_.title = now.title;
+}
+
+void MainWindow::tell_the_status(const TheProjection &, const TheProjection &now) {
+    emit status_text_changed();
+    published_.status = now.status;
+}
+
+void MainWindow::tell_the_help(const TheProjection &, const TheProjection &now) {
+    emit help_text_changed();
+    published_.help = now.help;
+}
+
+void MainWindow::tell_the_language(const TheProjection &, const TheProjection &now) {
+    menu_model_->retranslate();
+    rows_model_->retranslate();
+    structure_->retranslate();
+    time_view_->retranslate();
+    properties_->retranslate();
+    console_->retranslate();
+    emit language_changed();
+    published_.language = now.language;
+}
+
+void MainWindow::tell_the_panels(const TheProjection &, const TheProjection &now) {
+    console_->set_visible(now.console_shown);
+    emit panels_changed();
+    published_.viewport_shown = now.viewport_shown;
+    published_.timeline_shown = now.timeline_shown;
+    published_.structure_shown = now.structure_shown;
+    published_.properties_shown = now.properties_shown;
+    published_.console_shown = now.console_shown;
+    published_.help_shown = now.help_shown;
+}
+
+void MainWindow::tell_the_rows(const TheProjection &, const TheProjection &now) {
+    const values::RowModel &rows = operators::the_rows_of(host_.the_session().edit());
+    rows_model_->show_rows(rows, now.marked, now.main);
+    structure_->show_rows(rows, now.marked, now.main);
+    published_.rows = now.rows;
+    published_.marked = now.marked;
+    published_.main = now.main;
+}
+
+void MainWindow::tell_the_timeline(const TheProjection &, const TheProjection &now) {
+    time_view_->set_marked(now.marked, now.main);
+    time_view_->show_rows(the_timeline_rows(now), now.start_frame, now.end_frame, now.playhead, now.playing, now.fps);
+    published_.rows = now.rows;
+    published_.marked = now.marked;
+    published_.main = now.main;
+    published_.start_frame = now.start_frame;
+    published_.end_frame = now.end_frame;
+    published_.fps = now.fps;
+    published_.playhead = now.playhead;
+    published_.playing = now.playing;
+}
+
+void MainWindow::tell_the_menus(const TheProjection &, const TheProjection &now) {
+    for (const TheProjection::Menu &cell : now.menus)
+        menu_model_->set_the_cells(cell.name, cell.checked, cell.enabled);
+    published_.menus = now.menus;
+}
+
+void MainWindow::tell_the_readings(const TheProjection &, const TheProjection &now) {
+    published_.state_reading = now.state_reading;
+    published_.properties_reading = now.properties_reading;
+    if (!now.properties_shown)
+        return;
+    properties_->refresh(now.state_reading, now.properties_reading);
+}
+
+void MainWindow::record_the_publish(long long micros) {
+    publish_us_last_ = micros;
+    publish_us_[publish_us_at_] = micros;
+    publish_us_at_ = (publish_us_at_ + 1) % kTheRingSize;
+    if (publish_samples_ < kTheRingSize)
+        ++publish_samples_;
+}
+
+//   The one publish: recompute the projection, compare it whole with the one the scene was told last, and tell the cells
+//   that moved. A publish does no device work, waits for no other thread and starts no event loop.
+void MainWindow::publish_the_projection() {
+    if (publishing_)
+        return;
+    publishing_ = true;
+    const long long the_clock_at_the_start = the_microseconds_now();
+    const TheProjection now = the_projection_now();
+    ++publishes_;
+    for (const ThePublish &row : the_publish_table()) {
+        if (!row.moved(published_, now))
+            continue;
+        ++notifies_;
+        (this->*row.tell)(published_, now);
+    }
+    publishing_ = false;
+    record_the_publish(the_microseconds_now() - the_clock_at_the_start);
+}
+
+void MainWindow::catch_up() { publish_the_projection(); }
+
+//   A language call names one cell of the projection, so it takes the same entry: the publish re-reads every label from
+//   the catalog once it has seen the cell move.
+void MainWindow::retranslate() { publish_the_projection(); }
+
+std::vector<std::string> MainWindow::the_unpublished_cells() {
+    const TheProjection now = the_projection_now();
+    std::vector<std::string> cells;
+    for (const ThePublish &row : the_publish_table()) {
+        if (row.moved(published_, now))
+            cells.push_back(row.cell);
+    }
+    if (cells.empty() && !(now == published_))
+        cells.push_back(kACellNoRowNames);
+    return cells;
+}
+
+MainWindow::PublishTiming MainWindow::the_publish_timing() const {
+    PublishTiming timing;
+    timing.publishes = publishes_;
+    timing.scopes = scopes_;
+    timing.notifies = notifies_;
+    timing.samples = publish_samples_;
+    timing.last_us = publish_us_last_;
+    std::vector<long long> samples = the_publish_samples_us();
+    if (!samples.empty()) {
+        std::sort(samples.begin(), samples.end());
+        const std::size_t last = samples.size() - 1;
+        const std::size_t p95 = static_cast<std::size_t>((samples.size() * 95 + 99) / 100) - 1;
+        timing.median_us = samples[last / 2];
+        timing.p95_us = samples[p95 < last ? p95 : last];
+    }
+    return timing;
+}
+
+std::vector<long long> MainWindow::the_publish_samples_us() const {
+    std::vector<long long> samples;
+    samples.reserve(static_cast<std::size_t>(publish_samples_));
+    const int oldest = publish_samples_ < kTheRingSize ? 0 : publish_us_at_;
+    for (long long at = 0; at < publish_samples_; ++at) {
+        samples.push_back(publish_us_[(oldest + static_cast<int>(at)) % kTheRingSize]);
+    }
+    return samples;
 }
 
 void MainWindow::the_pointer_arrived(const PointerEvent &event) {
@@ -1061,16 +1246,24 @@ void MainWindow::beat_once() {
     }
     in_the_beat_ = the_beat_was_running;
     //   The one cell the beat moves is the playhead, because the clock is the picture's clock and the time view draws
-    //   where it stands.
-    time_view_->show_frame(static_cast<int>(host_.the_session().view().cursor()));
+    //   where it stands. That move is recorded in the published projection as well: the scene now shows this frame, and a
+    //   publish that found the old one there would call a cell it already drew a leak.
+    const int playhead = static_cast<int>(host_.the_session().view().cursor());
+    time_view_->show_frame(playhead);
+    published_.playhead = playhead;
 }
 
 void MainWindow::note_the_call(const operators::OperatorCallEvent &) {}
 
 void MainWindow::note_the_scope_closed(const operators::OperatorScopeReport &) {
-    if (catching_up_ || in_the_beat_)
+    ++scopes_;
+    //   The clock's own scope moves the world one beat and publishes nothing: the picture is the beat's business and the
+    //   scene reads the playhead the beat wrote. A publish of its own would be a second look at the same frame. A scope
+    //   that closes while this window is publishing is one of the two readings a publish asks the door for, and what it
+    //   reads is already the projection being compared.
+    if (publishing_ || in_the_beat_)
         return;
-    catch_up();
+    publish_the_projection();
 }
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event) {

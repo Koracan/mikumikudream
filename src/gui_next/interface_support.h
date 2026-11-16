@@ -75,6 +75,9 @@ MainWindow *the_window_or_nothing(const std::string &name, operators::AnswerComm
 //   that knows how big it is. A run whose window has no viewport has none, and the sentence says so.
 ViewportSite the_canvas_of_the_window(std::string *refusal);
 
+//   One item of the window as a roster cell. The name is the one this window registered the item under, because a dock's
+//   frame is registered by name and does not carry it on the object itself.
+std::string a_widget_cell(const std::string &name, const QObject &item);
 std::string a_widget_cell(const QObject &item);
 std::string reading_value_cell(const std::string &text, const char *name);
 std::string a_quoted(const std::string &text);

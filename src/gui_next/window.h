@@ -25,10 +25,12 @@
 #include <QtGui/QColor>
 #include <QtGui/QPalette>
 
+#include <array>
 #include <cstdint>
 #include <map>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <vector>
 
 class QQmlApplicationEngine;
@@ -37,6 +39,70 @@ class QTimer;
 
 namespace mmdm {
 namespace gui {
+
+//   Every fact this window shows as one value: a pure function of the session, its history, the language this run speaks
+//   and the few cells the window owns itself (the help text a call handed it, the sentence it last said). A publish
+//   recomputes it, compares it whole with the one it published last, and tells the scene only about the cells that moved.
+struct TheProjection {
+    //   One row of the table as both panels draw it.
+    struct Row {
+        std::string identity;
+        std::string name;
+        std::string parent;
+        int indent = 0;
+        values::RowClass kind = values::RowClass::Model;
+        std::vector<int> keys;
+        bool operator==(const Row &other) const {
+            return identity == other.identity && name == other.name && parent == other.parent &&
+                   indent == other.indent && kind == other.kind && keys == other.keys;
+        }
+    };
+    //   One row of this window's menus: the two cells the session answers.
+    struct Menu {
+        std::string name;
+        bool checked = false;
+        bool enabled = true;
+        bool operator==(const Menu &other) const {
+            return name == other.name && checked == other.checked && enabled == other.enabled;
+        }
+    };
+
+    std::string title;
+    std::string status;
+    std::string help;
+    std::string language;
+    bool viewport_shown = true;
+    bool timeline_shown = true;
+    bool structure_shown = true;
+    bool properties_shown = true;
+    bool console_shown = false;
+    bool help_shown = false;
+    std::vector<Row> rows;
+    std::vector<std::string> marked;
+    std::string main;
+    int start_frame = 0;
+    int end_frame = 0;
+    int fps = 0;
+    int playhead = 0;
+    bool playing = false;
+    std::vector<Menu> menus;
+    std::string state_reading;
+    std::string properties_reading;
+
+    //   This one line is the whole-struct compare the publish stands on. C++17 has no defaulted comparison, so a cell
+    //   added above has to be added here as well: the self-test compares whole projections and would not see a cell this
+    //   line forgets.
+    bool operator==(const TheProjection &other) const {
+        return std::tie(title, status, help, language, viewport_shown, timeline_shown, structure_shown,
+                        properties_shown, console_shown, help_shown, rows, marked, main, start_frame, end_frame, fps,
+                        playhead, playing, menus, state_reading, properties_reading) ==
+               std::tie(other.title, other.status, other.help, other.language, other.viewport_shown,
+                        other.timeline_shown, other.structure_shown, other.properties_shown, other.console_shown,
+                        other.help_shown, other.rows, other.marked, other.main, other.start_frame, other.end_frame,
+                        other.fps, other.playhead, other.playing, other.menus, other.state_reading,
+                        other.properties_reading);
+    }
+};
 
 //   The one window this front end has: the host it stands on, the five panels it shows, the menu table it answers
 //   from, the names it can hand the keyboard to, and the beat that moves the playhead. It is a QObject because the
@@ -90,7 +156,8 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
 
     //   What the control port asks a window it may have to answer for: whether a dialog of this window is up (the
     //   question is asked of this window's own bookkeeping, because the offscreen platform answers it wrongly) and the
-    //   pixel pair one request would draw into.
+    //   pixel pair one request would draw into. That pair is the viewport's own canvas and not a second reading of the
+    //   item's geometry: the host port still declares the question, so this window answers it from the one canvas.
     bool modal_is_up() override;
     ViewportSite the_viewport_site() const override;
     void note_a_dialog_opened(bool opened) { a_dialog_is_up_ = opened; }
@@ -117,8 +184,31 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     std::string run_the_console_line(const std::string &code);
     ScriptReport run_a_script_under_the_data_root(const std::string &relative_path);
 
+    //   One publish, and the one entry a scope close, a click and the refresh call all take: the projection is recomputed,
+    //   compared whole with the one this window published last, and only the cells that moved are told to the scene.
+    //   Nothing moved says nothing.
     void catch_up();
+    //   The language is one cell of that projection, so a language call takes the same entry rather than a second fill.
     void retranslate();
+
+    //   The judge the old mechanism left behind: the cells a publish would tell right now, named by the publish table.
+    //   Empty says the scene holds every fact of the session. A difference the table cannot name is published under the
+    //   one name below, because that is a cell of the projection with no row to tell anyone about it.
+    std::vector<std::string> the_unpublished_cells();
+    static const char *const kACellNoRowNames;
+
+    //   What a publish costs this thread, measured between its first and its last line: recorded in a ring, never judged.
+    struct PublishTiming {
+        long long publishes = 0;
+        long long scopes = 0;
+        long long notifies = 0;
+        long long samples = 0;
+        long long last_us = 0;
+        long long median_us = 0;
+        long long p95_us = 0;
+    };
+    PublishTiming the_publish_timing() const;
+    std::vector<long long> the_publish_samples_us() const;
 
     std::string the_status_text() const;
     void say(const std::string &text);
@@ -127,7 +217,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
 
     void the_pointer_arrived(const PointerEvent &event);
 
-    long long refreshes() const { return refreshes_; }
+    long long refreshes() const { return publishes_; }
     long long beats() const { return beats_; }
     long long beats_due() const { return beat_ordinal_; }
     int beat_lag_ms() const { return beat_lag_ms_; }
@@ -187,21 +277,21 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     Q_INVOKABLE void language_pressed();
     Q_INVOKABLE void progress_cancel_pressed();
 
-    QString title_text() const { return QString::fromStdString(title_text_); }
-    QString status_text_q() const { return QString::fromStdString(status_text_); }
+    QString title_text() const { return QString::fromStdString(published_.title); }
+    QString status_text_q() const { return QString::fromStdString(published_.status); }
     QString language_text_q() const;
     QVariantMap menu_titles() const;
     QVariantMap dock_titles() const;
-    QString help_text_q() const { return QString::fromStdString(help_text_); }
+    QString help_text_q() const { return QString::fromStdString(published_.help); }
     QObject *rows_model_object() { return rows_model_.get(); }
     QObject *menu_model_object() { return menu_model_.get(); }
 
-    bool viewport_is_shown() const { return viewport_is_shown_; }
-    bool timeline_is_shown() const { return timeline_is_shown_; }
-    bool structure_is_shown() const { return structure_is_shown_; }
-    bool properties_are_shown() const { return properties_is_shown_; }
-    bool console_is_shown() const { return console_is_shown_; }
-    bool help_is_shown() const { return help_is_shown_; }
+    bool viewport_is_shown() const { return published_.viewport_shown; }
+    bool timeline_is_shown() const { return published_.timeline_shown; }
+    bool structure_is_shown() const { return published_.structure_shown; }
+    bool properties_are_shown() const { return published_.properties_shown; }
+    bool console_is_shown() const { return published_.console_shown; }
+    bool help_is_shown() const { return published_.help_shown; }
 
     QColor color_window() const { return the_application_colour(QPalette::Window); }
     QColor color_window_text() const { return the_application_colour(QPalette::WindowText); }
@@ -231,14 +321,8 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     void load_the_scene();
     void build_the_menu_rows();
     void the_one_row_of_the_table(const MenuAction &row, bool *checkable, bool *checked) const;
-    void apply_the_panels();
     void shut_the_panel(session::AppPanel panel);
-    std::vector<std::string> the_marked_rows() const;
-    std::string the_main_mark() const;
-    std::vector<TimelineRow> the_timeline_rows(const values::RowModel &rows) const;
-    void refresh_the_properties();
-    void refresh_the_menus();
-    void the_title_follows_the_save_point();
+    std::vector<TimelineRow> the_timeline_rows(const TheProjection &projection) const;
     std::vector<RowMenuItem> the_menu_of_the_row(const std::string &identity) const;
     std::string run_the_row_menu_item(const std::string &name, const std::string &identity);
     bool land_a_field(const std::string &component, double value, const char *phase, std::string *problem);
@@ -246,6 +330,31 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     void start_the_beat();
     void stop_the_beat();
     void arm_the_next_beat(std::int64_t now_ns);
+
+    //   The publish: the whole projection of this instant, the one write per cell of the table below, and the reading of
+    //   what it cost. A publish adds no device work, waits for no other thread and starts no event loop of its own.
+    TheProjection the_projection_now();
+    void publish_the_projection();
+    void record_the_publish(long long micros);
+
+    //   One row of the publish table: the cell of the projection it answers for, the one question "did it move", and the
+    //   one write that tells the scene. The table is the whole list of what a publish says, and the roadmap the self-test
+    //   reads to name what it found.
+    struct ThePublish {
+        const char *cell;
+        bool (*moved)(const TheProjection &was, const TheProjection &now);
+        void (MainWindow::*tell)(const TheProjection &was, const TheProjection &now);
+    };
+    static const std::vector<ThePublish> &the_publish_table();
+    void tell_the_title(const TheProjection &was, const TheProjection &now);
+    void tell_the_status(const TheProjection &was, const TheProjection &now);
+    void tell_the_help(const TheProjection &was, const TheProjection &now);
+    void tell_the_language(const TheProjection &was, const TheProjection &now);
+    void tell_the_panels(const TheProjection &was, const TheProjection &now);
+    void tell_the_rows(const TheProjection &was, const TheProjection &now);
+    void tell_the_timeline(const TheProjection &was, const TheProjection &now);
+    void tell_the_menus(const TheProjection &was, const TheProjection &now);
+    void tell_the_readings(const TheProjection &was, const TheProjection &now);
 
     host::SessionHost host_;
     std::unique_ptr<ScriptInterpreter> interpreter_;
@@ -272,20 +381,26 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     std::vector<std::string> rows_;
     std::string last_answer_text_;
     std::string last_answer_command_;
-    std::string status_text_;
-    std::string title_text_;
+    //   The two cells this window owns rather than reads: the help text a call handed it, and the sentence it said that
+    //   the session's own status line does not say (a refusal). Both are inputs of the projection, not copies of it.
     std::string help_text_;
-    bool viewport_is_shown_ = true;
-    bool timeline_is_shown_ = true;
-    bool structure_is_shown_ = true;
-    bool properties_is_shown_ = true;
-    bool console_is_shown_ = false;
-    bool help_is_shown_ = false;
+    std::string the_notice_;
     std::map<session::AppPanel, long long> panel_closes_;
-    bool catching_up_ = false;
     bool in_the_beat_ = false;
-    long long refreshes_ = 0;
     long long beats_ = 0;
+
+    //   The projection this window published last, and what publishing it cost. The copy is the one the scene reads: it
+    //   is kept honest by recomputing and comparing, not by anyone remembering to overwrite a control.
+    TheProjection published_;
+    bool publishing_ = false;
+    long long publishes_ = 0;
+    long long scopes_ = 0;
+    long long notifies_ = 0;
+    static constexpr int kTheRingSize = 256;
+    std::array<long long, kTheRingSize> publish_us_{};
+    int publish_us_at_ = 0;
+    long long publish_samples_ = 0;
+    long long publish_us_last_ = 0;
 };
 
 //   The window this run has: the calls of this layer read it out of the environment, because the scene is not one of

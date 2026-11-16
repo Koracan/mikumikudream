@@ -123,7 +123,7 @@ ViewportSite the_canvas_of_the_window(std::string *refusal) {
 
 //   One item of the window as a roster cell: its name, the class the C++ side really sees, whether it is on screen,
 //   and the pair it occupies. A popup (a menu) carries no item geometry, so its pair is zero.
-std::string a_widget_cell(const QObject &item) {
+std::string a_widget_cell(const std::string &name, const QObject &item) {
     bool visible = false;
     int width = 0;
     int height = 0;
@@ -138,11 +138,12 @@ std::string a_widget_cell(const QObject &item) {
     } else {
         visible = item.property("visible").toBool();
     }
-    return std::string("{\"name\":") + json::quote(item.objectName().toStdString()) +
-           ",\"class\":" + json::quote(item.metaObject()->className()) +
+    return std::string("{\"name\":") + json::quote(name) + ",\"class\":" + json::quote(item.metaObject()->className()) +
            ",\"visible\":" + (visible ? "true" : "false") + ",\"width\":" + std::to_string(width) +
            ",\"height\":" + std::to_string(height) + "}";
 }
+
+std::string a_widget_cell(const QObject &item) { return a_widget_cell(item.objectName().toStdString(), item); }
 
 std::string a_quoted(const std::string &text) { return json::quote(text); }
 
