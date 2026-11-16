@@ -1,0 +1,74 @@
+#pragma once
+
+#include "session/row_model.h"
+
+#include <QtCore/QAbstractListModel>
+#include <QtCore/QString>
+#include <QtCore/QVariant>
+
+#include <set>
+#include <string>
+#include <vector>
+
+namespace mmdm {
+namespace gui {
+
+//   The rows this session stands on, as the one table both panels read: the structure view draws them all and the time
+//   view reads the same rows through its own filter. A refresh compares identities first, so a frame that moved one
+//   row's keys tells the readers about that row and leaves the others alone.
+class RowsModel : public QAbstractListModel {
+    Q_OBJECT
+  public:
+    enum Role {
+        IdentityRole = Qt::UserRole + 1,
+        NameRole,
+        KindTextRole,
+        IndentRole,
+        ExpandedRole,
+        MarkedRole,
+        MainRole,
+        HasChildrenRole,
+        KeyFramesRole,
+    };
+
+    explicit RowsModel(QObject *parent = nullptr);
+
+    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    void show_rows(const values::RowModel &rows, const std::vector<std::string> &marked, const std::string &the_main);
+    void retranslate();
+
+    long long rebuilds() const { return rebuilds_; }
+    int rows() const { return static_cast<int>(cells_.size()); }
+    const std::string &identity_of(int row) const;
+    bool row_is_marked(int row) const;
+    bool row_is_the_main(int row) const;
+    bool row_is_expanded(int row) const;
+    void set_expanded(const std::string &identity, bool on);
+
+  signals:
+    void changed();
+
+  private:
+    struct Cell {
+        std::string identity;
+        std::string name;
+        values::RowClass kind = values::RowClass::Model;
+        std::string kind_text;
+        int indent = 0;
+        bool has_children = false;
+        bool expanded = true;
+        bool marked = false;
+        bool main = false;
+        std::vector<int> key_frames;
+    };
+
+    std::vector<Cell> cells_;
+    std::set<std::string> folded_;
+    long long rebuilds_ = 0;
+};
+
+}
+}

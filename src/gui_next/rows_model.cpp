@@ -1,0 +1,205 @@
+#include "gui_next/rows_model.h"
+
+#include "gui_next/language.h"
+
+#include <algorithm>
+
+namespace mmdm {
+namespace gui {
+namespace {
+
+const char *the_kind_key(values::RowClass one) {
+    switch (one) {
+    case values::RowClass::Model:
+        return "structure.kind.model";
+    case values::RowClass::DisplayFrame:
+        return "structure.kind.display_frame";
+    case values::RowClass::SpecialFrame:
+        return "structure.kind.special_frame";
+    case values::RowClass::Ungrouped:
+        return "structure.kind.ungrouped";
+    case values::RowClass::MorphCategory:
+        return "structure.kind.morph_category";
+    case values::RowClass::Controllers:
+        return "structure.kind.controllers";
+    case values::RowClass::Bone:
+        return "structure.kind.bone";
+    case values::RowClass::Morph:
+        return "structure.kind.morph";
+    case values::RowClass::Camera:
+        return "structure.kind.camera";
+    case values::RowClass::Ik:
+        return "structure.kind.ik";
+    case values::RowClass::Controller:
+        return "structure.kind.controller";
+    }
+    return "structure.kind.model";
+}
+
+}
+
+RowsModel::RowsModel(QObject *parent) : QAbstractListModel(parent) {}
+
+int RowsModel::rowCount(const QModelIndex &parent) const {
+    return parent.isValid() ? 0 : static_cast<int>(cells_.size());
+}
+
+QVariant RowsModel::data(const QModelIndex &index, int role) const {
+    if (!index.isValid() || index.row() < 0 || index.row() >= static_cast<int>(cells_.size()))
+        return QVariant();
+    const Cell &cell = cells_[static_cast<std::size_t>(index.row())];
+    switch (role) {
+    case IdentityRole:
+        return QString::fromStdString(cell.identity);
+    case NameRole:
+        return QString::fromStdString(cell.name);
+    case KindTextRole:
+        return QString::fromStdString(cell.kind_text);
+    case IndentRole:
+        return cell.indent;
+    case ExpandedRole:
+        return cell.expanded;
+    case MarkedRole:
+        return cell.marked;
+    case MainRole:
+        return cell.main;
+    case HasChildrenRole:
+        return cell.has_children;
+    case KeyFramesRole: {
+        QVariantList frames;
+        for (const int frame : cell.key_frames)
+            frames.push_back(frame);
+        return frames;
+    }
+    default:
+        return QVariant();
+    }
+}
+
+QHash<int, QByteArray> RowsModel::roleNames() const {
+    return {{IdentityRole, "identity"},  {NameRole, "name"},
+            {KindTextRole, "kindText"},  {IndentRole, "indent"},
+            {ExpandedRole, "expanded"},  {MarkedRole, "marked"},
+            {MainRole, "main"},          {HasChildrenRole, "hasChildren"},
+            {KeyFramesRole, "keyFrames"}};
+}
+
+void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::string> &marked,
+                          const std::string &the_main) {
+    std::vector<Cell> next;
+    next.reserve(rows.rows.size());
+    for (const values::Row &row : rows.rows) {
+        Cell cell;
+        cell.identity = row.identity.text();
+        cell.name = row.name;
+        cell.kind = values::row_class_of(row);
+        cell.kind_text = mmdm::gui::tr(the_kind_key(cell.kind)).toStdString();
+        cell.indent = row.level;
+        cell.expanded = folded_.count(cell.identity) == 0;
+        cell.marked = std::find(marked.begin(), marked.end(), cell.identity) != marked.end();
+        cell.main = cell.identity == the_main;
+        for (const FrameIndex frame : row.key_frames)
+            cell.key_frames.push_back(static_cast<int>(frame));
+        next.push_back(std::move(cell));
+    }
+    for (std::size_t at = 0; at < next.size(); ++at) {
+        next[at].has_children = false;
+        for (const values::Row &row : rows.rows) {
+            if (row.parent == next[at].identity) {
+                next[at].has_children = true;
+                break;
+            }
+        }
+    }
+
+    const bool the_same_rows = next.size() == cells_.size() &&
+                               std::equal(next.begin(), next.end(), cells_.begin(),
+                                          [](const Cell &a, const Cell &b) { return a.identity == b.identity; });
+    if (!the_same_rows) {
+        beginResetModel();
+        cells_ = std::move(next);
+        ++rebuilds_;
+        endResetModel();
+        emit changed();
+        return;
+    }
+
+    for (std::size_t at = 0; at < next.size(); ++at) {
+        const Cell &was = cells_[at];
+        const Cell &now = next[at];
+        QList<int> moved;
+        if (now.name != was.name)
+            moved.push_back(NameRole);
+        if (now.kind_text != was.kind_text)
+            moved.push_back(KindTextRole);
+        if (now.indent != was.indent)
+            moved.push_back(IndentRole);
+        if (now.expanded != was.expanded)
+            moved.push_back(ExpandedRole);
+        if (now.marked != was.marked)
+            moved.push_back(MarkedRole);
+        if (now.main != was.main)
+            moved.push_back(MainRole);
+        if (now.has_children != was.has_children)
+            moved.push_back(HasChildrenRole);
+        if (now.key_frames != was.key_frames)
+            moved.push_back(KeyFramesRole);
+        cells_[at] = now;
+        if (!moved.isEmpty()) {
+            const QModelIndex at_the_row = index(static_cast<int>(at), 0);
+            emit dataChanged(at_the_row, at_the_row, moved);
+        }
+    }
+    emit changed();
+}
+
+void RowsModel::retranslate() {
+    for (std::size_t at = 0; at < cells_.size(); ++at) {
+        const std::string text = mmdm::gui::tr(the_kind_key(cells_[at].kind)).toStdString();
+        if (text == cells_[at].kind_text)
+            continue;
+        cells_[at].kind_text = text;
+        const QModelIndex at_the_row = index(static_cast<int>(at), 0);
+        emit dataChanged(at_the_row, at_the_row, {KindTextRole});
+    }
+}
+
+const std::string &RowsModel::identity_of(int row) const {
+    static const std::string empty;
+    if (row < 0 || row >= static_cast<int>(cells_.size()))
+        return empty;
+    return cells_[static_cast<std::size_t>(row)].identity;
+}
+
+bool RowsModel::row_is_marked(int row) const {
+    return row >= 0 && row < static_cast<int>(cells_.size()) && cells_[static_cast<std::size_t>(row)].marked;
+}
+
+bool RowsModel::row_is_the_main(int row) const {
+    return row >= 0 && row < static_cast<int>(cells_.size()) && cells_[static_cast<std::size_t>(row)].main;
+}
+
+bool RowsModel::row_is_expanded(int row) const {
+    return row < 0 || row >= static_cast<int>(cells_.size()) || cells_[static_cast<std::size_t>(row)].expanded;
+}
+
+void RowsModel::set_expanded(const std::string &identity, bool on) {
+    if (on)
+        folded_.erase(identity);
+    else
+        folded_.insert(identity);
+    for (std::size_t at = 0; at < cells_.size(); ++at) {
+        if (cells_[at].identity != identity)
+            continue;
+        const bool now = folded_.count(identity) == 0;
+        if (cells_[at].expanded == now)
+            return;
+        cells_[at].expanded = now;
+        const QModelIndex at_the_row = index(static_cast<int>(at), 0);
+        emit dataChanged(at_the_row, at_the_row, {ExpandedRole});
+        return;
+    }
+}
+
+}
+}
