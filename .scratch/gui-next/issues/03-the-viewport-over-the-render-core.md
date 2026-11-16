@@ -147,9 +147,9 @@ viewport_ledger 里两处必然不同的格子，写在这里以免被当成差�
 - V18 cpp L112-118 the_device_ratio → 变：比例是「目标像素 / 画布像素」（§8）。
 - V19 cpp L122-171 the_frame_of_the_batch（顶点、蒙皮属性、形态偏移、骨矩阵、形变权重、索引流、材质段、贴图表、世界线、手柄线、骨骼叠加层）→ 保留逐字，抽成 the_frame_at(pair)，同一份代码供「窗口那一帧」与「文件那一帧」。
 - V20 cpp L173-202 reset_resources / build_resources / upload_the_batch → 保留（搬进 ViewportRenderer；uploaded_batch_ 记住传上去的是第几号批：贴图因此跨帧活着，不每拍重解重传）。
-- V21 cpp L204-235 initialize → 保留（报告重建、目标对数、设备层代价在这里付、第一批先到就顺手传）。
+- V21 cpp L204-235 initialize → 变：设备层只在设备或目标真的换了时建（幂等），并且不在这里上传任何东西；形状的账与那条死锁见 §11。
 - V22 cpp L237-244 releaseResources → 保留（报告与目标对数一起清，句子逐字）。
-- V23 cpp L247-303 render → 保留（无设备 / 无目标 / 0x0 三种拒绝句逐字；设备或目标换了就重建；有脏批才上传；画；三笔计时 + 相位账）。相位账那三笔从绘制线程排队回 GUI 线程（旧版在同一线程上直接写）。
+- V23 cpp L247-303 render → 保留（无设备 / 无目标 / 0x0 三种拒绝句逐字；设备或目标换了就重建；有脏批才上传；画；三笔计时 + 相位账）。相位账那三笔从绘制线程排队回 GUI 线程（旧版在同一线程上直接写）。上传只在这一处（§11）。
 - V24 cpp L305-310 hand_over → 变：不再调回调，直接把这一个 PointerEvent 交给本跑窗口的 the_pointer_arrived（§8）。
 - V25 cpp L312-374 四个鼠标与滚轮处理 → 保留逐字（相位、按钮、坐标、shift / ctrl、angleDelta/120；press 拿焦点并 grabMouse，release ungrabMouse）；新增 hoverMoveEvent：旧控件的 MouseTracking 在 Quick 里就是 acceptHoverEvents + 这个函数，g / r 拖动跟随指针那一条靠它。
 - V26（新增，无对应旧行）构造里不再 setObjectName：名字是 QML 的 objectName，一处事实一处来源。
@@ -198,10 +198,10 @@ ViewportRenderer、批次交接、batch_serial_、目标对数的原子格、相
 - MainWindow::the_viewport_site()（window.cpp，02 的文件）仍答设备对，与 Viewport::the_canvas() 是同一个事实的两处写法。本票按 discipline 没有动 window.cpp；建议票 08 / 09 把它改成 viewport()->the_canvas()（一行），让控制端报的也是这一对数。
 - beat_viewport 归本票（lead 裁决，票 05 已对齐：05 不在 interface_time.cpp 注册这一条）。
 - 分隔条的复位（divider 算子的「回到缺省」）留给票 09：Main.qml 里已经有 the_divider_goes_back_to_its_default()。
-- viewport_picture_shot 的读法：整窗 grab 裁到项。真窗口里连续取多张没有问题（g03-grab.py：三对交错各 0.2–0.4 s；g03-rd.py：render_display 与两种 grab 交错两轮，全在 0.1–0.4 s）。一次 g03-switches.py 的连续跑里出现过 180 s 无应答的挂起（同一个窗口里 render_display 与两种 grab 交替多轮），拆成两段之后仍出现过一次；单独复现的脚本复现不出来。记在这里当读数：真窗口里长时间交替 grab 的稳定性还没被证死；本票四条验收各有自己的读数（§2 / §3 / §4 / §5）。
+- viewport_picture_shot 的读法：整窗 grab 裁到项。这项读数当初被那条偶发挂起污染过，根因与修见 §11：现在同一段脚本 8/8 轮全部应答。
 
 
-### 10. 一次真窗口挂起（读数，不是本票的判据）
+### 10. 一次真窗口挂起（已被 §11 定位并修掉，这一节留作当时的读数）
 
 新窗口上把小段脚本连续跑时，出现过三次 180 s 无应答：\`.dsh/scratch/gui-next/round2/verify-g03-switches/new.log\`
 （三段 traceback）里分别是「render_display 之后紧接 viewport_picture_shot」两次、「第四次 render_display 本身」一次。
@@ -210,3 +210,51 @@ grab 交替 2–3 轮）每次都在 0.1–0.4 s 内应答，复现不出来。�
 \`screenshot\` 与本票的 \`viewport_picture_shot\`），所以这条读数是壳那一层的稳定性，记在这里交给 02/10 去盯；
 本票的四条验收各自用少于三张 grab（§2 一条 grab 都不用）。
 
+
+### 11. 这条死锁是什么、怎么证的、修在哪
+
+**现象**：真窗口里偶发永久无应答（GUI 线程停在场景图同步等渲染线程，渲染线程停在条件变量等 GUI 线程），
+`hang_rate.py` 在 02 的壳上 0/4、在旧 exe 上 0/5，在本票的第一版上 5/5。
+
+**根因一：`initialize()` 不是「每台设备一次」，是「每一帧一次」。**
+Qt 的 `QQuickRhiItemNode::sync()` 在每次同步里都调 `m_renderer->initialize(cb)`（源码里无条件），
+而 `QRhiWidget::initialize()` 只在设备/目标重建时调。第一版照 `QRhiWidget` 的契约写，于是每一帧：
+
+1. `reset_resources()` 把整层设备资源（管线、采样器、贴图表）删掉；
+2. `core_.prepare()` 重新建着色器与管线；
+3. 顺手把手上那一批 `core_.upload()` 记进这一帧的命令缓冲。
+
+读数（`MMDM_DEBUG_VIEWPORT=1` 的临时探针，已删）：40 次 `render` 配 40 次 `initialize`；挂之前那两次调用正好
+1.01 s / 1.02 s —— 每帧重建管线就是那个 1 s。修后同一条脚本每次调用 0.06–0.13 s。
+
+**根因二（致命的那一半）：在场景图的同步里记上传。**
+`core_.upload()` 做的是 `graphics->nextResourceUpdateBatch()` + `cb->resourceUpdate(batch)`，而 `cb` 是渲染线程
+正在记的那一帧的命令缓冲。GUI 线程每帧从 `initialize()` 里记一次、渲染线程再从 `render()` 里记一次，两边就握在
+了一起（在这台机器上有时表现为挂住，有时表现为进程直接被结束）。
+
+**2x2 的读数**（每格都是真窗口 + `hang_rate.py`，同一份 exe 上用两个临时环境开关切换形状）：
+
+| `initialize()` 的形状 | 同步里记上传 | 结果 |
+|---|---|---|
+| 每帧 prepare + 每帧上传（第一版 = a81416e1） | 是 | lead 的读数 5/5 挂；我这里 2 轮里 1 次进程被结束 |
+| 每帧 prepare，同步里不上传 | 否 | 0/3 |
+| 每设备 prepare 一次，同步里上传 | 是 | 0/3 |
+| 每设备 prepare 一次，同步里不上传（本票的修） | 否 | **0/8** |
+
+**修在哪**（全部在 `src/gui_next/viewport.cpp`；渲染核心一行不改，`prepare`/`upload`/`draw` 的调用姿势不变）：
+
+- `ViewportRenderer::initialize()` 变成幂等：`core_.prepared_for(graphics, target)` 成立就直接返回，只有设备或
+  目标真的换了才 `reset_resources()` + `prepare()`；`initialize()` 从此不记任何上传。
+- `synchronize()` 只在批号变了或画布对数变了时才把批次翻成绘制帧（第一版每帧都翻），于是 GUI 线程的同步段里
+  没有分配、也没有设备动作。
+- 上传只留在 `render()`（渲染线程）那一处：`batch_ != uploaded_batch_` 才 `upload_the_batch()`。
+
+**验收读数（这一版）**：
+
+    python .dsh/scratch/gui-next/round2/with_window_lock.py -- \
+      python .dsh/scratch/gui-next/round2/hang_rate.py <exe> 8 3 03fixed
+    => 8/8 轮全部应答（每轮 26 个调用），0/8 挂
+
+- `pictures.py <exe> <dir> 756x543`：empty `7e45e55a…`、posed `8ad0c1cb…`，两例 1,232,225 B 与基线逐字节相同。
+- 七步 1,2,3,4,7 全 ok，`EXITCODE: 0 (0x0)`；截图 `verify-g03-seven/viewport.png`。
+- 快档 92/92；`api-compare` 仍然 `only in the new front end: 0` / `declared differently: 0`。
