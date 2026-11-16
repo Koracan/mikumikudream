@@ -59,7 +59,7 @@ EXE_NAME = "mmdm.exe" if os.name == "nt" else "mmdm"
 
 #: 本入口自己消费、不交给 runner 的参数。
 TASK_FLAGS = ("--no-build",)
-RUNNER_FLAGS_WITH_VALUE = ("--tier", "--jobs", "-j", "--pattern", "--mmdm")
+RUNNER_FLAGS_WITH_VALUE = ("--tier", "--jobs", "-j", "--pattern", "--mmdm", "--mmdm_gui")
 RUNNER_FLAGS = ("--verbose", "--allow-stale-binary", "--list")
 HELP_FLAGS = ("-h", "--help", "/?")
 TIERS = ("fast", "full", "self-test")
@@ -88,7 +88,7 @@ EXIT_NO_VERDICT = 7
 
 BUILD_HINT = "mise run build -- -DNAME=VALUE"
 RUNNER_FLAG_LIST = ("--tier fast|full|self-test  --jobs N  -j N  --pattern GLOB  --mmdm EXE"
-                    "  --verbose  --allow-stale-binary  --list")
+                    "  --mmdm_gui EXE  --verbose  --allow-stale-binary  --list")
 
 USAGE = """usage: mise run test [task argument]... [runner argument]...
   task arguments (this script consumes them; they never reach the runner):
@@ -105,6 +105,8 @@ USAGE = """usage: mise run test [task argument]... [runner argument]...
     --pattern GLOB        run only the matching cases (a segment without a suffix gets .py filled
                           in, and | unions several globs; without it the tier decides)
     --mmdm EXE            the exe under test; **implies --no-build** and says so when it fires
+    --mmdm_gui EXE        the window executable the modules that open a real window start
+                          (default build/mmdm_gui.exe, the product one; only those modules are redirected)
     --verbose             transcribe each module's verbosity to stdout
     --allow-stale-binary  run even a stale exe (orthogonal to --no-build)
     --list                list the collected modules and exit

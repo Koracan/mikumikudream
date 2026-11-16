@@ -7,7 +7,7 @@
 
 | 项 | 值 | 唯一来源 |
 |---|---|---|
-| Qt | 6.11.2（arch win64_msvc2022_64、archives {qtbase}：Core / Gui / Widgets 都在里面，不用 QML） | `mise run fetch_qt`（装）＋ `tools/verify_qt.py`（收） |
+| Qt | 6.11.2（arch win64_msvc2022_64、archives {qtbase, qtdeclarative}：Core / Gui / Widgets 来自 qtbase，Qml / Quick / Quick Controls 与其 qml/ 模块来自 qtdeclarative） | `mise run fetch_qt`（装）＋ `tools/verify_qt.py`（收） |
 | 安装位置 | `<repo>/.dsh/qt/6.11.2/msvc2022_64`（`.dsh` 已 gitignore） | `mise run fetch_qt` |
 | 安装器 | aqtinstall commit `7e5a5c3d95cf962cfc2f36c86ffa0d2c07f1a0d4`（= `3.3.1.dev79`），GitHub 归档 tarball 的 sha256 `aaa608c6d6dad68b4071a4982bd71833039b76b823b4da8dcf0aeb6624bc7a57` | `mise run fetch_qt`（装）＋ `verify_qt.py`（只收这个） |
 | 运行时库 | /MD（`MultiThreadedDLL`），Debug 配置同样成立 | `cmake/mmdm_common.cmake` 的 `mmdm_assert_md_runtime_library()` |
@@ -17,7 +17,7 @@
 ## 装 Qt
 
 ```sh
-    mise run fetch_qt      # 首装约 120 MB：17 MB 安装器 + 约 100 MB Qt（几分钟）
+    mise run fetch_qt      # 首装约 200 MB：17 MB 安装器 + Qt 的 qtbase 与 qtdeclarative（几分钟）
     export MMDM_QT_FORCE=1                # 已装且通过校验时的重装开关
 ```
 
@@ -31,7 +31,7 @@
 ```sh
     export MMDM_QT_ROOT=<repo>/.dsh/qt/6.11.2/msvc2022_64
     export MMDM_QT_AUTO=1                 # 没显式给 MMDM_QT_ROOT 时自找（工作树里没有 .dsh，Qt 只有主检出那一份）
-    mise run build         # 透传成 -DMMDM_QT_ROOT；产出 build/mmdm_gui.exe
+    mise run build         # 透传成 -DMMDM_QT_ROOT；产出 build/mmdm_gui.exe 与 build/mmdm_gui_next.exe
     mise run test          # mise run build + 快档（tests/run_all.py --tier fast，默认）
     mise run test --tier full   # 发布 / 收尾：开发版 + 便携版两份构建 + 全量档（重）
     mise run test --tier self-test   # 改测试机器时：只跑判测试机器的那批（只建开发版）
@@ -41,13 +41,14 @@
 * `MMDM_QT_ROOT` 未设或空串则 GUI 整体跳过、退出码 0：`[INFO] 跳过 GUI：未设置 MMDM_QT_ROOT（缺钉死的 Qt 6.11.2 win64_msvc2022_64…）`，随后 `[OK] …mmdm.exe`。没有 GUI 的构建是合法的，不是失败。
 * 指向不存在的目录则 configure 红；指向存在但校验不过的目录则 configure 红（逐条 `[FAIL]`）。两种情况都不退化成「跳过 GUI」：路径写错必须当场看得见。
 * `MMDM_QT_AUTO=1` 表示未显式给 `MMDM_QT_ROOT` 时按 `.dsh` 的候选顺序自找（`tools/verify_qt.py --print-auto-root`：主检出的 `.dsh/qt/6.11.2/msvc2022_64` 是第一自动候选），找到就打印 `[INFO] MMDM_QT_AUTO=1: Qt found automatically = …` 再照常 configure；一个候选都没有则打印找过的候选、按「这次没有 GUI」继续（rc=0，不是失败）。显式给的 `MMDM_QT_ROOT` 永远优先，`MMDM_GUI_OFF=1` 仍然表示这次就是要没有 GUI。
-* 通过校验时 configure 打印 `[OK] Qt 校验通过：…` 再 `find_package(Qt6)`；Debug 配置同样成立。
+* 通过校验时 configure 打印 `[OK] Qt 校验通过：…` 再 `find_package(Qt6 COMPONENTS Core Gui Widgets Quick Qml QuickControls2)`；Debug 配置同样成立。
+* 开发构建建两份 GUI：产品那扇窗 `build/mmdm_gui.exe`（QtWidgets）与建在 QML 上、链接到同一层的 `build/mmdm_gui_next.exe`。便携构建（`MMDM_PORTABLE_BUILD=ON`）只建产品那份，包内因此仍只有一份 GUI。
 * `build/mmdm_gui.exe` 受陈旧守卫管（`tests/run_all.py`）：改过源码要先 `mise run build` 再跑测试，否则 rc=2。
 * 档是用例集合的属性：不进快档的模块不被收集（不是 skip），汇总会报「未跑 M 条 + 怎么跑到」。发布与收尾必须显式跑一次全量档并把结果文件路径写下；自检族不在 full 里，所以「跑一切」= `--tier full` 与 `--tier self-test` 两条命令连跑。
 
 ## `src/gpu_render/`：一组源文件，不是一个 target
 
-视口里画像素的那一半住在这里：`gpu_frame`、`render_core`、`texture_table`、`viewport_rhi`，加上回答注入缝的 `interface_layer_renderers.cpp`（无界面那一版交的是空表，见 `src/cli/interface_layer_renderers.cpp`）。它们按显式清单编进 `mmdm_gui`：`src/gui/CMakeLists.txt` 的 `file(GLOB ...)` 只认本层，子文件夹里的源文件不登记就静默不编译，所以新文件要手动加进那份清单。
+视口里画像素的那一半住在这里：`gpu_frame`、`render_core`、`texture_table`、`viewport_rhi`，加上回答注入缝的 `interface_layer_renderers.cpp`（无界面那一版交的是空表，见 `src/cli/interface_layer_renderers.cpp`）。它们按显式清单编进链接窗口的 target（`src/gui/CMakeLists.txt` 与 `src/gui_next/CMakeLists.txt` 各一份）：两处的 `file(GLOB ...)` 只认本层，子文件夹里的源文件不登记就静默不编译，所以新文件要手动加进那两份清单。
 
 文件夹不是 target。它没有自己的库目标，也没有声明 `Qt6::Gui` 的静态库（那会让「全树只有一个 target 链接工具链」变假）。它与 `src/cpu_render/` 刻意不对称：后者是一个不链 Qt 的静态库，前者只是一组源文件。
 
@@ -64,7 +65,9 @@
 ```
 
 * 平台：`QT_QPA_PLATFORM` 为空时进程自己设 `offscreen`（无头）；要看真窗口由调用者显式 `export QT_QPA_PLATFORM=windows`。
-* SDK 布局下只依赖 `Qt6Core.dll` / `Qt6Gui.dll` / `Qt6Widgets.dll`（动态链接）：把 `<Qt>/bin` 放进 `PATH` 即可，`plugins/` 不用额外设置。
+* SDK 布局下只依赖 `<Qt>/bin` 里的那几枚 DLL（动态链接）：把 `<Qt>/bin` 放进 `PATH` 即可，`plugins/` 与 `qml/` 按 Qt 自己的布局从安装根解析，不用额外设置。
+* `build/mmdm_gui_next.exe` 的 QML 源编在 exe 自己的 Qt 资源里（`src/gui_next/qml/`），Qt 自己的模块（`QtQuick`、`QtQuick.Controls` 及其 Fusion 样式）从 `<Qt>/qml` 解析，所以它和产品那份用同一份 `PATH`。
+* 测试入口可以点名窗口程序：`mise run test --mmdm_gui build/mmdm_gui_next.exe`（缺省是 `build/mmdm_gui.exe`；只有`tests/window_ledger.py` 里登记为开真窗口的那些模块被重定向，其余模块仍测 `--mmdm` 那一份）。
 * 全部 flag 与用法文本的唯一来源是 `src/gui/main.cpp`：`build/mmdm_gui.exe --help`。
 
 ## 界面语言

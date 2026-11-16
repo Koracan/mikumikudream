@@ -76,18 +76,18 @@ function(mmdm_setup_qt)
   message(STATUS "${_qt_ok}")
 
   list(PREPEND CMAKE_PREFIX_PATH "${_root}")
-  find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets)
+  find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Quick Qml QuickControls2)
   # Qt 的 Debug 导入库（Qt6Cored.lib）是 /MDd，而我们**所有**配置都是 /MD（见 mmdm_common.cmake）：
   # 混链会报 LNK2038。所以把「我们的 Debug / RelWithDebInfo / MinSizeRel」映射到 Qt 的 RELEASE 变体，
   # 于是 -DCMAKE_BUILD_TYPE=Debug 也能链上同一份 Release Qt（Debug 只是我们自己的代码不带优化）。
   # 这是「Debug 配置同样成立」的可执行版本；验收里真的跑了一次 Debug 的 mmdm_gui 构建。
-  foreach(_mmdm_qt_target Qt6::Core Qt6::Gui Qt6::Widgets)
+  foreach(_mmdm_qt_target Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Quick Qt6::Qml Qt6::QuickControls2)
     set_property(TARGET "${_mmdm_qt_target}" PROPERTY MAP_IMPORTED_CONFIG_DEBUG RELEASE)
     set_property(TARGET "${_mmdm_qt_target}" PROPERTY MAP_IMPORTED_CONFIG_RELWITHDEBINFO RELEASE)
     set_property(TARGET "${_mmdm_qt_target}" PROPERTY MAP_IMPORTED_CONFIG_MINSIZEREL RELEASE)
   endforeach()
 
-  message(STATUS "[INFO] GUI 开启：mmdm_gui 链接 ${_root}（运行前把 ${_root}/bin 放进 PATH；"
-                 "只用 qtbase、不用 QML、动态链接是 Qt 的 LGPLv3 要求）")
+  message(STATUS "[INFO] GUI 开启：mmdm_gui 与 mmdm_gui_next 链接 ${_root}（运行前把 ${_root}/bin 放进 PATH；"
+                 "用 qtbase 与 qtdeclarative，QML 模块从 ${_root}/qml 解析，动态链接是 Qt 的 LGPLv3 要求）")
   set(MMDM_QT_AVAILABLE ON PARENT_SCOPE)
 endfunction()

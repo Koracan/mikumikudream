@@ -61,8 +61,26 @@ MCP_FILES = ("mmdm-mcp.py", "mmdm-mcp", "mmdm-mcp.ps1")
 
 # ============================ Qt 白名单（票 03） ============================
 
-#: 收哪些 Qt 运行库（只 qtbase 的 Core/Gui/Widgets/Network；QML / SQL / 测试库都不收）。
-QT_DLL_WHITELIST = ("Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "Qt6Network.dll")
+#: 收哪些 Qt 运行库：产品窗口的 Core/Gui/Widgets，加上 QML 窗口那一条导入链（dumpbin 在 pin 的那份安装上
+#: 逐枚量过）。Qt6QuickLayouts 与别的样式模块不在里面：没有哪一扇窗导入它们。
+QT_DLL_WHITELIST = (
+    "Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "Qt6Network.dll", "Qt6OpenGL.dll",
+    "Qt6Qml.dll", "Qt6QmlMeta.dll", "Qt6QmlModels.dll", "Qt6QmlWorkerScript.dll",
+    "Qt6Quick.dll", "Qt6QuickTemplates2.dll",
+    "Qt6QuickControls2.dll", "Qt6QuickControls2Impl.dll",
+    "Qt6QuickControls2Basic.dll", "Qt6QuickControls2BasicStyleImpl.dll",
+    "Qt6QuickControls2Fusion.dll", "Qt6QuickControls2FusionStyleImpl.dll",
+)
+
+#: QML 模块（<Qt 根>/qml 下的目录）：窗口 import 的那几个，一个模块整份收（qmldir、它的 .qml 与它的
+#: release 插件 DLL），debug 变体不收。别的样式模块（Imagine/Material/Universal/FluentWinUI3）不收。
+QT_QML_MODULES = (
+    "QtQml", "QtQml/Models", "QtQml/WorkerScript",
+    "QtQuick", "QtQuick/Window", "QtQuick/Templates",
+    "QtQuick/Controls", "QtQuick/Controls/impl",
+    "QtQuick/Controls/Basic", "QtQuick/Controls/Basic/impl",
+    "QtQuick/Controls/Fusion", "QtQuick/Controls/Fusion/impl",
+)
 
 #: 收哪些插件（目录 -> 文件名）。**逐条**列，不用通配：多收一个就等于没按白名单收。
 QT_PLUGIN_WHITELIST = (
@@ -90,7 +108,28 @@ QT_EXTRA = {
         "the headless path needs it: this repository GUI sets offscreen itself when QT_QPA_PLATFORM is empty (src/gui/main.cpp, "
         "the decision of ticket 12), and the sanitized-environment acceptance of ticket 09 is exactly headless rendering. windeployqt only lists qwindows.dll for the default platform. "
         "Measured: without collecting it the package produced this way **will not start** (Could not find the Qt platform plugin \"offscreen\"）。",
+    "qml/":
+        "the QML modules (QT_QML_MODULES) are what `import QtQuick.Controls` resolves to at run time, and they come from the "
+        "pinned Qt install (tools/verify_qt.py pins each module's qmldir and plugin). windeployqt does not list them for the "
+        "packaged exe because that exe is the QWidget window; the window built on QML is the one that imports them, and it "
+        "is not the package's entry point yet. Measured: the staged package with these files next to the exe resolves the "
+        "imports and selects the Fusion style.",
 }
+
+#: QML 窗口链接的那一族 bin DLL：windeployqt 只对链了 Quick 的程序列它们，而包内那一枚 GUI 是 QWidget 那扇窗。
+#: 一条理由写一次，不逐名复制（判据按前缀认 QT_EXTRA 的目录形态，见 tools/deploy_qt.py）。
+QT_QML_RUNTIME_DLLS = (
+    "Qt6OpenGL.dll", "Qt6Qml.dll", "Qt6QmlMeta.dll", "Qt6QmlModels.dll", "Qt6QmlWorkerScript.dll",
+    "Qt6Quick.dll", "Qt6QuickTemplates2.dll", "Qt6QuickControls2.dll", "Qt6QuickControls2Impl.dll",
+    "Qt6QuickControls2Basic.dll", "Qt6QuickControls2BasicStyleImpl.dll",
+    "Qt6QuickControls2Fusion.dll", "Qt6QuickControls2FusionStyleImpl.dll",
+)
+QT_QML_RUNTIME_REASON = (
+    "the QML window's import chain (Qt6Quick's import table is QmlMeta/QmlModels/OpenGL; the Controls2 style plugins "
+    "import their own module DLLs). windeployqt lists these only for a program that links Quick, and the package's GUI is "
+    "the QWidget one, so they are collected for the window that is being built on QML. They come from the pinned install "
+    "(tools/verify_qt.py). Measured: the staged package with these DLLs starts the QML window in a sanitized environment.")
+QT_EXTRA.update({name: QT_QML_RUNTIME_REASON for name in QT_QML_RUNTIME_DLLS})
 
 #: windeployqt 会列出来、我们**明确不收**的东西 —— 每一条都要写清理由（否则下一个读的人只能猜）。
 #:
@@ -111,10 +150,16 @@ QT_DROPPED = {
         "we do not need Qt SQL: outside the whitelist, the whole directory is not collected (that saves both size and attack surface).",
     "translations/":
         "not collected (outside the whitelist): the Qt install does not even have catalogs.json and windeployqt WARNs about it itself.",
+    "qmltooling/":
+        "not collected: those are the QML debugger/profiler plugins, and a debugger plugin in a released package is attack surface.",
+    "qml/":
+        "only the modules in QT_QML_MODULES are collected; every other QML module directory stays out (the other styles, "
+        "Effects, Layouts, LocalStorage, Particles, Shapes, VectorImage, designer). windeployqt does not list QML files for "
+        "the packaged QWidget exe at all.",
 }
 
 #: 包里**绝不许**出现的 Qt 文件/目录（白名单之外 + debug 构建的产物）。
-QT_FORBIDDEN_DIRS = ("sqldrivers", "translations", "qml", "scenegraph", "assetimporters")
+QT_FORBIDDEN_DIRS = ("sqldrivers", "translations", "qmltooling", "scenegraph", "assetimporters")
 QT_FORBIDDEN_NAMES = ("dxcompiler.dll", "d3dcompiler_47.dll")
 # ============================ VC++ 运行库（票 04） ============================
 

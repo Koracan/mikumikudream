@@ -174,12 +174,16 @@ def readme_text(language, actions, control_port_ids):
 
 
 def qt_source_offer_text(qt_version, whitelist):
-    files = "\n".join("  %s" % rel for rel in whitelist)
+    files = "\n".join("  %s" % rel for rel in whitelist if not rel.startswith("qml/"))
+    modules = "\n".join("  qml/%s/（整份模块：qmldir、它的 .qml 与它的插件）" % module
+                        for module in common.QT_QML_MODULES)
     return """Qt 源码获取途径与许可声明（LGPLv3 的义务）
 %s
 
-本包**随包分发** Qt %s 的动态链接库（qtbase：Qt6Core / Qt6Gui / Qt6Widgets / Qt6Network 与若干
-插件）。随包分发 DLL 正是触发 LGPLv3 源码传递义务的那个动作 —— 不是因为"我们改过 Qt"。
+本包**随包分发** Qt %s 的动态链接库（qtbase：Qt6Core / Qt6Gui / Qt6Widgets / Qt6Network / Qt6OpenGL
+与若干插件；qtdeclarative：Qt6Qml 一族、Qt6Quick、Qt6QuickTemplates2、Qt6QuickControls2 一族）以及
+窗口 import 的那些 QML 模块目录（qml/：qmldir、.qml 与模块插件）。随包分发 DLL 正是触发 LGPLv3
+源码传递义务的那个动作 —— 不是因为"我们改过 Qt"。
 
 一、你可以替换这些库
   包内的 Qt DLL 与插件就是普通文件（见下面的清单）。把同名文件换成你自己编译的那一份即可，
@@ -187,25 +191,30 @@ def qt_source_offer_text(qt_version, whitelist):
 
 二、源码在哪拿
   Qt %s 的源码由 Qt 官方发布：
-    https://download.qt.io/official_releases/qt/  （按版本目录找 qtbase everywhere-src 源码包）
-    https://code.qt.io/cgit/qt/qtbase.git          （git：tag v%s 就是我们这一份的来源）
-  我们用到的模块只有 **qtbase**，所以只需 qtbase 的源码；官方源码包发布页同时公布它的
-  sha256（下载后请自行核对：本包不复制官方发布页的哈希，避免转抄出错）。
+    https://download.qt.io/official_releases/qt/  （按版本目录找每个模块的 everywhere-src 源码包）
+    https://code.qt.io/cgit/qt/qtbase.git          （git：tag v%s，Qt6Core/Gui/Widgets/Network/OpenGL）
+    https://code.qt.io/cgit/qt/qtdeclarative.git   （git：同一个 tag，Qt6Qml/Quick 与 Controls2 一族）
+  我们用到的模块只有 qtbase 与 qtdeclarative 两份，只需要它们的源码；官方源码包发布页同时公布
+  每一份的 sha256（下载后请自行核对：本包不复制官方发布页的哈希，避免转抄出错）。
 
-三、我们只用了 qtbase（没有 GPL-only 模块）
-  * 怎么核对：本包只包含下面这些 Qt 文件；tools/verify_qt.py 的 QT_ARCHIVES 是 ["qtbase"]，
-    那是"装了什么"的唯一判据（顶层 CMakeLists.txt 在 configure 阶段把它当硬判据）。
+三、我们只用了 qtbase 与 qtdeclarative（没有 GPL-only 模块）
+  * 怎么核对：本包只包含下面这些 Qt 文件；tools/verify_qt.py 的 QT_ARCHIVES 是
+    ["qtbase", "qtdeclarative"]，那是"装了什么"的唯一判据（顶层 CMakeLists.txt 在 configure 阶段
+    把它当硬判据）；每个 QML 模块的 qmldir 与插件也在那份 pin 的文件清单里。
 %s
 
 四、本包里的 Qt 文件（全部）
+%s
+
+  QML 模块（整份目录收）：
 %s
 
 五、Qt 许可正文
   licenses/Qt-LGPL-3.0.txt、licenses/Qt-GPL-3.0.txt（与 qtbase %s 源码里那一份逐字节相同，
   licenses/README.md 记了来源 URL 与 sha256）。
 """ % ("=" * 40, qt_version, qt_version, qt_version,
-       "  * 未使用 QML / Quick / SQL / 任何 GPL-only 模块；白名单之外的东西一律不收（有判据）。",
-       files, qt_version)
+       "  * 未使用 SQL / 任何 GPL-only 模块；白名单之外的东西一律不收（有判据）。",
+       files, modules, qt_version)
 
 
 def copy_licenses(stage, archive):
@@ -538,7 +547,7 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None):
     lines += more
     if rc != 0:
         return rc, lines, None
-    offer = qt_source_offer_text(verify_qt.QT_VERSION, deploy_qt.whitelist_paths())
+    offer = qt_source_offer_text(verify_qt.QT_VERSION, deploy_qt.whitelist_paths(qt_root))
     offer_path = os.path.join(stage, "licenses", "Qt-SOURCE-OFFER.txt")
     with io.open(offer_path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(offer)
@@ -637,7 +646,7 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None):
                                   "标准库与 ._pth 在 python/ 里"},
         "qt": {"version": verify_qt.QT_VERSION, "pin_source": "tools/verify_qt.py",
                "archives": list(verify_qt.QT_ARCHIVES),
-               "whitelist": list(deploy_qt.whitelist_paths()),
+               "whitelist": list(deploy_qt.whitelist_paths(qt_root)),
                "dropped": dict(common.QT_DROPPED),
                "files": [{key: record[key] for key in ("path", "sha256", "size")}
                          for record in qt_records]},
