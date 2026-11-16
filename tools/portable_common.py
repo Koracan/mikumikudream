@@ -61,15 +61,18 @@ MCP_FILES = ("mmdm-mcp.py", "mmdm-mcp", "mmdm-mcp.ps1")
 
 # ============================ Qt 白名单（票 03） ============================
 
-#: 收哪些 Qt 运行库：产品窗口的 Core/Gui/Widgets，加上 QML 窗口那一条导入链（dumpbin 在 pin 的那份安装上
-#: 逐枚量过）。Qt6QuickLayouts 与别的样式模块不在里面：没有哪一扇窗导入它们。
+#: 收哪些 Qt 运行库：窗口自己的 Core/Gui/Network/OpenGL，加上窗口 import 的那一条 QML 导入链（dumpbin 在
+#: pin 的那份安装上逐枚量过）。别的样式模块（Imagine/Material/Universal/FluentWinUI3）不在里面。
 QT_DLL_WHITELIST = (
-    "Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "Qt6Network.dll", "Qt6OpenGL.dll",
+    "Qt6Core.dll", "Qt6Gui.dll", "Qt6Network.dll", "Qt6OpenGL.dll",
     "Qt6Qml.dll", "Qt6QmlMeta.dll", "Qt6QmlModels.dll", "Qt6QmlWorkerScript.dll",
     "Qt6Quick.dll", "Qt6QuickTemplates2.dll",
     "Qt6QuickControls2.dll", "Qt6QuickControls2Impl.dll",
     "Qt6QuickControls2Basic.dll", "Qt6QuickControls2BasicStyleImpl.dll",
     "Qt6QuickControls2Fusion.dll", "Qt6QuickControls2FusionStyleImpl.dll",
+    "Qt6QuickLayouts.dll",
+    "Qt6QuickDialogs2.dll", "Qt6QuickDialogs2Utils.dll", "Qt6QuickDialogs2QuickImpl.dll",
+    "Qt6LabsFolderListModel.dll",
 )
 
 #: QML 模块（<Qt 根>/qml 下的目录）：窗口 import 的那几个，一个模块整份收（qmldir、它的 .qml 与它的
@@ -77,10 +80,20 @@ QT_DLL_WHITELIST = (
 QT_QML_MODULES = (
     "QtQml", "QtQml/Models", "QtQml/WorkerScript",
     "QtQuick", "QtQuick/Window", "QtQuick/Templates",
+    "QtQuick/Layouts",
     "QtQuick/Controls", "QtQuick/Controls/impl",
     "QtQuick/Controls/Basic", "QtQuick/Controls/Basic/impl",
     "QtQuick/Controls/Fusion", "QtQuick/Controls/Fusion/impl",
+    "QtQuick/Dialogs", "QtQuick/Dialogs/quickimpl",
+    "Qt/labs/folderlistmodel",
 )
+
+#: 模块里还带子目录的那几处：QtQuick.Dialogs 的实现文件住在 quickimpl/qml/ 下（模块的 qmldir 按名字指向
+#: 它们），所以那几份 .qml 随模块一起收。别的样式目录（+Imagine/+Material/+Universal）不收 —— 这一扇窗
+#: 设的是 Fusion。
+QT_QML_MODULE_SUBDIRS = {
+    "QtQuick/Dialogs/quickimpl": ("qml", "qml/+Fusion"),
+}
 
 #: 收哪些插件（目录 -> 文件名）。**逐条**列，不用通配：多收一个就等于没按白名单收。
 QT_PLUGIN_WHITELIST = (
@@ -94,7 +107,6 @@ QT_PLUGIN_WHITELIST = (
     # 而 windeployqt --list relative **不会列 qoffscreen.dll**（它只列默认平台那一个）
     # ⇒ 这一条就是 QT_EXTRA 里那条"白名单比 windeployqt 多，但写清了理由"的条目。
     ("platforms", ("qwindows.dll", "qoffscreen.dll")),
-    ("styles", ("qmodernwindowsstyle.dll",)),
     ("imageformats", ("qgif.dll", "qico.dll", "qjpeg.dll")),
     ("generic", ("qtuiotouchplugin.dll",)),
     ("tls", ("qcertonlybackend.dll", "qschannelbackend.dll")),
@@ -111,24 +123,27 @@ QT_EXTRA = {
     "qml/":
         "the QML modules (QT_QML_MODULES) are what `import QtQuick.Controls` resolves to at run time, and they come from the "
         "pinned Qt install (tools/verify_qt.py pins each module's qmldir and plugin). windeployqt does not list them for the "
-        "packaged exe because that exe is the QWidget window; the window built on QML is the one that imports them, and it "
-        "is not the package's entry point yet. Measured: the staged package with these files next to the exe resolves the "
-        "imports and selects the Fusion style.",
+        "packaged exe because that QML is compiled into the executable's own resources, so the tool never sees those "
+        "imports and the file set comes from the pinned install instead. Measured: the staged package with these files next "
+        "to the exe resolves the imports and selects the Fusion style.",
 }
 
-#: QML 窗口链接的那一族 bin DLL：windeployqt 只对链了 Quick 的程序列它们，而包内那一枚 GUI 是 QWidget 那扇窗。
+#: QML 窗口链接的那一族 bin DLL：windeployqt 只对它看得见的那几条导入列一部分，模块插件导进来那几枚它不列。
 #: 一条理由写一次，不逐名复制（判据按前缀认 QT_EXTRA 的目录形态，见 tools/deploy_qt.py）。
 QT_QML_RUNTIME_DLLS = (
     "Qt6OpenGL.dll", "Qt6Qml.dll", "Qt6QmlMeta.dll", "Qt6QmlModels.dll", "Qt6QmlWorkerScript.dll",
     "Qt6Quick.dll", "Qt6QuickTemplates2.dll", "Qt6QuickControls2.dll", "Qt6QuickControls2Impl.dll",
     "Qt6QuickControls2Basic.dll", "Qt6QuickControls2BasicStyleImpl.dll",
     "Qt6QuickControls2Fusion.dll", "Qt6QuickControls2FusionStyleImpl.dll",
+    "Qt6QuickLayouts.dll",
+    "Qt6QuickDialogs2.dll", "Qt6QuickDialogs2Utils.dll", "Qt6QuickDialogs2QuickImpl.dll",
+    "Qt6LabsFolderListModel.dll",
 )
 QT_QML_RUNTIME_REASON = (
     "the QML window's import chain (Qt6Quick's import table is QmlMeta/QmlModels/OpenGL; the Controls2 style plugins "
-    "import their own module DLLs). windeployqt lists these only for a program that links Quick, and the package's GUI is "
-    "the QWidget one, so they are collected for the window that is being built on QML. They come from the pinned install "
-    "(tools/verify_qt.py). Measured: the staged package with these DLLs starts the QML window in a sanitized environment.")
+    "import their own module DLLs). windeployqt lists these only for a program that links Quick, which is what the "
+    "package's GUI does. They come from the pinned install (tools/verify_qt.py). Measured: the staged package with these "
+    "DLLs starts the QML window in a sanitized environment.")
 QT_EXTRA.update({name: QT_QML_RUNTIME_REASON for name in QT_QML_RUNTIME_DLLS})
 
 #: windeployqt 会列出来、我们**明确不收**的东西 —— 每一条都要写清理由（否则下一个读的人只能猜）。
@@ -152,6 +167,12 @@ QT_DROPPED = {
         "not collected (outside the whitelist): the Qt install does not even have catalogs.json and windeployqt WARNs about it itself.",
     "qmltooling/":
         "not collected: those are the QML debugger/profiler plugins, and a debugger plugin in a released package is attack surface.",
+    "Qt6QuickShapes.dll":
+        "windeployqt lists it for a program that links Quick, but nothing in the package loads it: the one QML file among the "
+        "collected modules that imports QtQuick.Shapes (QtQuick/Controls/Basic/SelectionRectangle.qml) needs a selection model "
+        "this window never sets, the Shapes module itself is not collected (see the qml/ entry), and the only Qt DLL that "
+        "imports it is the design-helpers one, which is not collected either. Measured: the staged package starts the QML "
+        "window and draws its viewport without it.",
     "qml/":
         "only the modules in QT_QML_MODULES are collected; every other QML module directory stays out (the other styles, "
         "Effects, Layouts, LocalStorage, Particles, Shapes, VectorImage, designer). windeployqt does not list QML files for "

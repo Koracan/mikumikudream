@@ -2,23 +2,10 @@
 
 #include "gui/language.h"
 
-#include <QtCore/QEvent>
-#include <QtCore/QMetaObject>
-#include <QtCore/QModelIndex>
-#include <QtCore/QString>
-#include <QtGui/QKeyEvent>
-#include <QtGui/QMouseEvent>
-#include <QtGui/QAction>
+#include <QtGui/QFont>
 #include <QtGui/QFontMetrics>
-#include <QtGui/QPainter>
-#include <QtGui/QPalette>
-#include <QtWidgets/QHeaderView>
-#include <QtWidgets/QMenu>
-#include <QtWidgets/QScrollBar>
-#include <QtWidgets/QStyledItemDelegate>
-#include <QtWidgets/QStyle>
-#include <QtWidgets/QStyleOptionViewItem>
-#include <QtWidgets/QTreeWidgetItem>
+#include <QtGui/QGuiApplication>
+#include <QtQuick/QQuickItem>
 
 #include <algorithm>
 #include <cstddef>
@@ -27,156 +14,259 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-QString a_column_label(const char *key) { return mmdm::gui::tr(key); }
+//   The text a row draws inside its own column: the column's right edge minus the space the row already spent on its
+//   levels and on the three pixels between the symbol and the name. A name wider than this is elided, and the reading
+//   says so by the metric alone.
+int the_text_width_of(int level, int name_advance, int object_column) {
+    const int left = (level + 1) * StructureView::kIndentation + 3;
+    const int room = std::max(0, object_column - left - 3);
+    return std::min(room, name_advance);
+}
 
-//  一行是哪一种行只有一处说（行模型给的那一类），这里只把它翻成目录里的那一条。
-const char *the_kind_key(values::RowClass one) {
-    switch (one) {
-    case values::RowClass::Model:
-        return "structure.kind.model";
-    case values::RowClass::DisplayFrame:
-        return "structure.kind.display_frame";
-    case values::RowClass::SpecialFrame:
-        return "structure.kind.special_frame";
-    case values::RowClass::Ungrouped:
-        return "structure.kind.ungrouped";
-    case values::RowClass::MorphCategory:
-        return "structure.kind.morph_category";
-    case values::RowClass::Controllers:
-        return "structure.kind.controllers";
-    case values::RowClass::Bone:
-        return "structure.kind.bone";
-    case values::RowClass::Morph:
-        return "structure.kind.morph";
-    case values::RowClass::Camera:
-        return "structure.kind.camera";
-    case values::RowClass::Ik:
-        return "structure.kind.ik";
-    case values::RowClass::Controller:
-        return "structure.kind.controller";
+}
+
+RowMenuModel::RowMenuModel(QObject *parent) : QAbstractListModel(parent) {}
+
+int RowMenuModel::rowCount(const QModelIndex &parent) const {
+    return parent.isValid() ? 0 : static_cast<int>(items_.size());
+}
+
+QVariant RowMenuModel::data(const QModelIndex &index, int role) const {
+    if (!index.isValid() || index.row() < 0 || index.row() >= static_cast<int>(items_.size()))
+        return QVariant();
+    const RowMenuItem &item = items_[static_cast<std::size_t>(index.row())];
+    switch (role) {
+    case NameRole:
+        return QString::fromStdString(item.name);
+    case LabelRole:
+        return QString::fromStdString(item.label);
+    case EnabledRole:
+        return item.enabled;
+    case CheckableRole:
+        return item.checkable;
+    case CheckedRole:
+        return item.checked;
+    default:
+        return QVariant();
     }
-    return "structure.kind.model";
 }
 
-QString a_kind_cell(const values::Row &row) { return mmdm::gui::tr(the_kind_key(values::row_class_of(row))); }
-
-std::string identity_of_index(const QModelIndex &index) {
-    return index.isValid() ? index.data(Qt::UserRole).toString().toStdString() : std::string();
+QHash<int, QByteArray> RowMenuModel::roleNames() const {
+    return {{NameRole, "name"},
+            {LabelRole, "label"},
+            {EnabledRole, "enabled"},
+            {CheckableRole, "checkable"},
+            {CheckedRole, "checked"}};
 }
 
-//   这一行量它自己的字时用哪一格：与画家交给基类的那一格同源，当家的那一行才是加粗的。
-QFont the_font_of(const QTreeView &tree, const QTreeWidgetItem *item, SelectionPaint paint) {
-    QFont font = item == nullptr ? QFont() : item->font(0).resolve(tree.font());
-    font.setBold(selection_style(paint).bold);
-    return font;
+void RowMenuModel::show(const std::vector<RowMenuItem> &items) {
+    beginResetModel();
+    items_ = items;
+    endResetModel();
 }
 
-//   这一行文字的左沿与宽：左沿是样式给文字的那一格的左沿，宽是这一行自己的字量出来的宽。
-QRect the_text_rect(const QTreeView &tree, const QModelIndex &index, const QFont &font) {
-    if (index.model() == nullptr || !index.isValid())
-        return QRect();
-    const QRect content = tree.visualRect(index);
-    if (!content.isValid())
-        return QRect();
-    QStyleOptionViewItem option;
-    option.rect = content;
-    QRect area = tree.style()->subElementRect(QStyle::SE_ItemViewItemText, &option, &tree);
-    if (!area.isValid())
-        area = content;
-    //   画字的那条路把这个框再往里让 "这一格 + 1" 个像素：量文字左沿要用同一个数，否则量出来的是格子不是字。
-    const int margin = tree.style()->pixelMetric(QStyle::PM_FocusFrameHMargin, &option, &tree) + 1;
-    area.adjust(margin, 0, -margin, 0);
-    const int width = std::min(area.width(), QFontMetrics(font).horizontalAdvance(index.data().toString()));
-    return QRect(area.x(), content.y(), width, content.height());
+StructureRowsFilter::StructureRowsFilter(QObject *parent) : QSortFilterProxyModel(parent) {
+    setDynamicSortFilter(false);
 }
 
-//  展开符号那一格：这一行的内容左沿往左一格（没有子项的行走不过这一格）。
-QRect the_indicator_cell(const QTreeView &tree, const QModelIndex &index) {
-    if (!index.isValid() || index.model() == nullptr || index.model()->rowCount(index) == 0)
-        return QRect();
-    const QRect content = tree.visualRect(index);
-    if (!content.isValid())
-        return QRect();
-    return QRect(content.x() - tree.indentation(), content.y(), tree.indentation(), content.height());
+void StructureRowsFilter::refilter() {
+    rebuild_the_parents();
+    beginFilterChange();
+    endFilterChange(QSortFilterProxyModel::Direction::Rows);
 }
 
-//  一档的那一笔记在行上：整棵树的每一行只由这一处上色（符号那一格与右边没被三栏占满的那一截也算在行里）。
-class RowPaintDelegate : public QStyledItemDelegate {
-  public:
-    RowPaintDelegate(const StructureView &view, QTreeView &tree) : view_(view), tree_(tree) {}
-
-    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
-        if (painter == nullptr) {
-            QStyledItemDelegate::paint(painter, option, index);
-            return;
-        }
-        QStyleOptionViewItem row = option;
-        row.state &= ~QStyle::State_Selected;
-        const SelectionPaint paint = view_.paint_of(identity_of_index(index));
-        const SelectionStyle style = selection_style(paint);
-        const bool filled = paint != SelectionPaint::None && index.column() == 0;
-        if (filled) {
-            //   一行只由这一处上色：符号那一格、三栏，以及右栏没占满的那一截都在这一格里。
-            const int width = tree_.viewport() != nullptr ? tree_.viewport()->width() : option.rect.width();
-            painter->fillRect(QRect(0, option.rect.y(), width, option.rect.height()), style.fill);
-        }
-        if (paint != SelectionPaint::None) {
-            row.palette.setColor(QPalette::Text, style.text);
-            row.palette.setColor(QPalette::HighlightedText, style.text);
-            row.font.setBold(style.bold);
-        }
-        QStyledItemDelegate::paint(painter, row, index);
-        if (filled && index.model() != nullptr && index.model()->rowCount(index) > 0) {
-            //   符号是控件在行之前画的，填上颜色就把它盖住了：填完之后在那一格上再画一次。
-            QStyleOptionViewItem branch = row;
-            branch.rect = the_indicator_cell(tree_, index);
-            branch.state = QStyle::State_Enabled | QStyle::State_Children;
-            if (tree_.isExpanded(index))
-                branch.state |= QStyle::State_Open;
-            tree_.style()->drawPrimitive(QStyle::PE_IndicatorBranch, &branch, painter, &tree_);
-        }
-    }
-
-  private:
-    const StructureView &view_;
-    QTreeView &tree_;
-};
-
-}
-
-StructureView::StructureView(QTreeWidget *tree) : tree_(tree) {
-    if (tree_ == nullptr)
+void StructureRowsFilter::rebuild_the_parents() const {
+    const QAbstractItemModel *source = sourceModel();
+    parents_.clear();
+    if (source == nullptr)
         return;
-    tree_->setObjectName(QString::fromUtf8(tree_object_name()));
-    tree_->setHeaderLabels({a_column_label("structure.column.object"), a_column_label("structure.column.kind"),
-                            a_column_label("structure.column.keys")});
-    tree_->setMinimumWidth(kDefaultObjectWidth + kDefaultKindWidth);
-    tree_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
-    //   The set the tree draws lives in this view and nowhere else: the widget's own selection table stays empty, so
-    //   the style has no second stroke to paint and losing the focus cannot dim a row.
-    tree_->setSelectionMode(QAbstractItemView::NoSelection);
-    tree_->setIndentation(kIndentation);
-    if (QHeaderView *header = tree_->header()) {
-        //   三栏只由人拖与那条窗口算子改：默认值只有这一份，刷新行模型不重算宽度，末栏也不吃掉剩下的宽度。
-        header->setSectionResizeMode(QHeaderView::Interactive);
-        header->setStretchLastSection(false);
-        header->setMinimumSectionSize(kMinColumnWidth);
+    const int count = source->rowCount();
+    parents_.assign(static_cast<std::size_t>(count), -1);
+    std::vector<int> last_at_level;
+    for (int row = 0; row < count; ++row) {
+        const int level = source->index(row, 0).data(RowsModel::IndentRole).toInt();
+        if (level > 0 && static_cast<int>(last_at_level.size()) >= level)
+            parents_[static_cast<std::size_t>(row)] = last_at_level[static_cast<std::size_t>(level - 1)];
+        if (level < 0)
+            continue;
+        if (static_cast<int>(last_at_level.size()) <= level)
+            last_at_level.resize(static_cast<std::size_t>(level) + 1, -1);
+        last_at_level[static_cast<std::size_t>(level)] = row;
     }
-    tree_->setItemDelegate(new RowPaintDelegate(*this, *tree_));
-    tree_->viewport()->installEventFilter(this);
-    tree_->installEventFilter(this);
-    set_columns(columns_.object, columns_.kind, columns_.keys);
-    //   键盘把当前行挪走，与点一下那一行是同一件事：选择跟着走（组行除外：挪到一个组上不改选择，也不开合它）。
-    QObject::connect(tree_, &QTreeWidget::currentItemChanged, tree_,
-                     [this](QTreeWidgetItem *current, QTreeWidgetItem *) {
-                         if (updating_ || current == nullptr)
-                             return;
-                         const std::string identity = current->data(0, Qt::UserRole).toString().toStdString();
-                         if (identity.empty() || identity == current_ || the_row_is_a_group(identity))
-                             return;
-                         current_ = identity;
-                         notify_the_click(identity, ClickGesture::Replace);
-                     });
+}
+
+bool StructureRowsFilter::filterAcceptsRow(int row, const QModelIndex &parent) const {
+    const QAbstractItemModel *source = sourceModel();
+    if (source == nullptr || parent.isValid())
+        return true;
+    if (row < 0 || row >= source->rowCount())
+        return true;
+    if (parents_.size() != static_cast<std::size_t>(source->rowCount()))
+        rebuild_the_parents();
+    return row_is_visible(row);
+}
+
+bool StructureRowsFilter::row_is_visible(int row) const {
+    const QAbstractItemModel *source = sourceModel();
+    if (source == nullptr || row < 0)
+        return true;
+    if (parents_.size() != static_cast<std::size_t>(source->rowCount()))
+        rebuild_the_parents();
+    if (row >= static_cast<int>(parents_.size()))
+        return true;
+    int at = parents_[static_cast<std::size_t>(row)];
+    while (at >= 0) {
+        if (!source->index(at, 0).data(RowsModel::ExpandedRole).toBool())
+            return false;
+        at = at < static_cast<int>(parents_.size()) ? parents_[static_cast<std::size_t>(at)] : -1;
+    }
+    return true;
+}
+
+int StructureRowsFilter::visible_index_of(int row) const {
+    if (!row_is_visible(row))
+        return -1;
+    int seen = 0;
+    for (int at = 0; at < row; ++at) {
+        if (row_is_visible(at))
+            ++seen;
+    }
+    return seen;
+}
+
+StructureView::StructureView(QObject *parent) : QObject(parent) {
+    filter_ = new StructureRowsFilter(this);
+    menu_model_ = new RowMenuModel(this);
+}
+
+void StructureView::set_the_rows_model(QObject *model) {
+    RowsModel *rows = qobject_cast<RowsModel *>(model);
+    if (rows == rows_model_)
+        return;
+    if (rows_model_ != nullptr)
+        QObject::disconnect(rows_model_, nullptr, this, nullptr);
+    rows_model_ = rows;
+    filter_->setSourceModel(rows_model_);
+    if (rows_model_ != nullptr) {
+        QObject::connect(rows_model_, &QAbstractItemModel::modelReset, this, [this] { filter_->refilter(); });
+    }
+    filter_->refilter();
+}
+
+QObject *StructureView::rows_model_object() { return filter_; }
+
+QObject *StructureView::row_menu_object() { return menu_model_; }
+
+void StructureView::set_row_clicked(std::function<void(const std::string &, values::SelectMode)> callback) {
+    row_clicked_ = std::move(callback);
+}
+
+void StructureView::set_the_row_menu(std::function<std::vector<RowMenuItem>(const std::string &)> items,
+                                     std::function<std::string(const std::string &, const std::string &)> run) {
+    items_of_ = std::move(items);
+    run_item_ = std::move(run);
+}
+
+void StructureView::show_rows(const values::RowModel &rows, const std::vector<std::string> &marked,
+                              const std::string &the_main) {
+    marked_ = marked;
+    the_main_ = the_main;
+    order_.clear();
+    at_the_row_.clear();
+    order_.reserve(rows.rows.size());
+    for (const values::Row &row : rows.rows) {
+        const std::string identity = row.identity.text();
+        at_the_row_[identity] = static_cast<int>(order_.size());
+        order_.push_back(identity);
+    }
+    set_the_current_row(the_main_);
+    emit changed();
+}
+
+void StructureView::retranslate() {
+    emit language_changed();
+    emit changed();
+}
+
+int StructureView::the_row_of(const std::string &identity) const {
+    const auto found = at_the_row_.find(identity);
+    return found == at_the_row_.end() ? -1 : found->second;
+}
+
+bool StructureView::the_row_is_a_group(const std::string &identity) const {
+    values::RowIdentity parsed;
+    return values::parse_row_identity(identity, &parsed) && parsed.kind == values::RowKind::Group;
+}
+
+SelectionPaint StructureView::paint_of(const std::string &identity) const {
+    if (identity.empty() || std::find(marked_.begin(), marked_.end(), identity) == marked_.end())
+        return SelectionPaint::None;
+    return identity == the_main_ ? SelectionPaint::Main : SelectionPaint::Member;
+}
+
+int StructureView::set_columns(int object, int kind, int keys) {
+    const auto take = [](int value) { return std::clamp(value, kMinColumnWidth, kMaxColumnWidth); };
+    const Columns next{take(object), take(kind), take(keys)};
+    const int moved = (next.object != columns_.object ? 1 : 0) + (next.kind != columns_.kind ? 1 : 0) +
+                      (next.keys != columns_.keys ? 1 : 0);
+    columns_ = next;
+    if (moved != 0)
+        emit columns_changed();
+    return moved;
+}
+
+long long StructureView::rebuilds() const { return rows_model_ != nullptr ? rows_model_->rebuilds() : 0; }
+
+int StructureView::rows() const {
+    return rows_model_ != nullptr ? rows_model_->rows() : static_cast<int>(order_.size());
+}
+
+int StructureView::top_level_rows() const {
+    if (rows_model_ == nullptr)
+        return 0;
+    int roots = 0;
+    const int count = rows_model_->rows();
+    for (int row = 0; row < count; ++row) {
+        if (rows_model_->index(row, 0).data(RowsModel::IndentRole).toInt() == 0)
+            ++roots;
+    }
+    return roots;
+}
+
+int StructureView::visible_rows() const { return filter_ != nullptr ? filter_->rowCount() : rows(); }
+
+std::vector<std::string> StructureView::folded_rows() const {
+    std::vector<std::string> out;
+    if (rows_model_ == nullptr)
+        return out;
+    const int count = rows_model_->rows();
+    for (int row = 0; row < count; ++row) {
+        const QModelIndex at = rows_model_->index(row, 0);
+        if (!at.data(RowsModel::HasChildrenRole).toBool() || at.data(RowsModel::ExpandedRole).toBool())
+            continue;
+        out.push_back(at.data(RowsModel::IdentityRole).toString().toStdString());
+    }
+    return out;
+}
+
+bool StructureView::press_the_indicator(const std::string &identity) {
+    if (rows_model_ == nullptr)
+        return false;
+    const int row = the_row_of(identity);
+    if (row < 0)
+        return false;
+    const QModelIndex at = rows_model_->index(row, 0);
+    if (!at.data(RowsModel::HasChildrenRole).toBool())
+        return false;
+    ++indicator_presses_;
+    const bool was = at.data(RowsModel::ExpandedRole).toBool();
+    rows_model_->set_expanded(identity, !was);
+    filter_->refilter();
+    const bool now = rows_model_->index(row, 0).data(RowsModel::ExpandedRole).toBool();
+    if (now != was)
+        ++indicator_toggles_;
+    emit changed();
+    return true;
 }
 
 const char *StructureView::a_click_gesture_name(ClickGesture gesture) {
@@ -194,49 +284,47 @@ const char *StructureView::a_click_gesture_name(ClickGesture gesture) {
 }
 
 bool StructureView::a_click_gesture_named(const std::string &name, ClickGesture *out) {
-    for (const ClickGesture gesture :
+    for (const ClickGesture one :
          {ClickGesture::Replace, ClickGesture::Add, ClickGesture::Remove, ClickGesture::Extend}) {
-        if (name == a_click_gesture_name(gesture)) {
-            *out = gesture;
-            return true;
-        }
+        if (name != a_click_gesture_name(one))
+            continue;
+        if (out != nullptr)
+            *out = one;
+        return true;
     }
     return false;
 }
 
-bool StructureView::the_row_is_a_group(const std::string &identity) const {
-    values::RowIdentity parsed;
-    return values::parse_row_identity(identity, &parsed) && parsed.kind == values::RowKind::Group;
+StructureView::ClickGesture StructureView::a_click_gesture_of(int modifiers) {
+    if ((modifiers & Qt::ControlModifier) != 0)
+        return ClickGesture::Add;
+    if ((modifiers & Qt::ShiftModifier) != 0)
+        return ClickGesture::Extend;
+    return ClickGesture::Replace;
 }
 
 std::vector<std::string> StructureView::the_range_between(const std::string &anchor, const std::string &target) const {
     std::vector<std::string> out;
-    const std::vector<QTreeWidgetItem *> items = all_items();
     int from = -1;
     int to = -1;
-    for (std::size_t index = 0; index < items.size(); ++index) {
-        const std::string identity = items[index]->data(0, Qt::UserRole).toString().toStdString();
-        if (identity == anchor)
+    for (std::size_t index = 0; index < order_.size(); ++index) {
+        if (order_[index] == anchor)
             from = static_cast<int>(index);
-        if (identity == target)
+        if (order_[index] == target)
             to = static_cast<int>(index);
     }
     if (from < 0 || to < 0)
         return out;
     const int first = from < to ? from : to;
     const int last = from < to ? to : from;
-    for (int index = first; index <= last; ++index) {
-        //   连选只连骨与 IK 骨：中间那些组行与形态行不进来。
+    for (int index = first + 1; index < last; ++index) {
         values::RowIdentity parsed;
-        const std::string identity =
-            items[static_cast<std::size_t>(index)]->data(0, Qt::UserRole).toString().toStdString();
+        const std::string &identity = order_[static_cast<std::size_t>(index)];
         if (!values::parse_row_identity(identity, &parsed))
             continue;
         if (parsed.kind != values::RowKind::Bone && parsed.kind != values::RowKind::Ik)
             continue;
-        if (index == from || index == to)
-            continue;
-        out.push_back(items[static_cast<std::size_t>(index)]->data(0, Qt::UserRole).toString().toStdString());
+        out.push_back(identity);
     }
     return out;
 }
@@ -252,8 +340,8 @@ StructureView::the_rows_this_click_names(const std::string &identity, ClickGestu
         return out;
     }
     if (gesture == ClickGesture::Add) {
-        //   Ctrl 点已经选中的那一行是去掉：加与去是同一个手势的两面。
-        out.emplace_back(identity, is_marked(identity) ? values::SelectMode::Remove : values::SelectMode::Add);
+        const bool marked = std::find(marked_.begin(), marked_.end(), identity) != marked_.end();
+        out.emplace_back(identity, marked ? values::SelectMode::Remove : values::SelectMode::Add);
         return out;
     }
     values::RowIdentity anchor;
@@ -265,7 +353,6 @@ StructureView::the_rows_this_click_names(const std::string &identity, ClickGestu
         out.emplace_back(identity, values::SelectMode::Add);
         return out;
     }
-    //   Shift 落到另一份模型的骨上（或者落在不是骨的行上）：只把点中的那一行交出去，跨模型的那一下由会话点名拒绝。
     out.emplace_back(identity, gesture == ClickGesture::Extend ? values::SelectMode::Add : values::SelectMode::Replace);
     return out;
 }
@@ -278,23 +365,20 @@ void StructureView::notify_the_click(const std::string &identity, ClickGesture g
 }
 
 void StructureView::set_the_current_row(const std::string &identity) {
-    current_ = identity;
-    QTreeWidgetItem *item = find_the_item(identity);
-    if (item == nullptr || !tree_)
+    if (current_ == identity)
         return;
-    const bool previous = updating_;
-    updating_ = true;
-    tree_->setCurrentItem(item);
-    updating_ = previous;
+    current_ = identity;
+    emit changed();
+    const int index = current_visible_index();
+    if (index >= 0)
+        emit the_current_row_moved(index);
 }
 
 void StructureView::click_the_row(const std::string &identity, ClickGesture gesture) {
     if (the_row_is_a_group(identity)) {
-        //   组行只开合：这一下与按它自己的符号是同一处，会话的选择一格不动。
         press_the_indicator(identity);
         return;
     }
-    //   锚点读的是这一下之前的当前行，所以先把该交出去的那几行算出来，再落当前行。
     const std::vector<std::pair<std::string, values::SelectMode>> rows = the_rows_this_click_names(identity, gesture);
     set_the_current_row(identity);
     if (!row_clicked_)
@@ -303,443 +387,215 @@ void StructureView::click_the_row(const std::string &identity, ClickGesture gest
         row_clicked_(one.first, one.second);
 }
 
+void StructureView::row_pressed(const QString &identity, int modifiers) {
+    if (list_ != nullptr)
+        list_->forceActiveFocus(Qt::MouseFocusReason);
+    click_the_row(identity.toStdString(), a_click_gesture_of(modifiers));
+}
+
+void StructureView::indicator_pressed(const QString &identity) { press_the_indicator(identity.toStdString()); }
+
+void StructureView::delete_pressed() { ++delete_keys_ignored_; }
+
+//   The two arrows only fold and unfold the row the view stands on: the row they would walk to is a selection, and a
+//   fold key selects nothing.
+void StructureView::fold_the_current_row(bool folded) {
+    if (rows_model_ == nullptr || filter_ == nullptr || current_.empty())
+        return;
+    const int row = the_row_of(current_);
+    if (row < 0)
+        return;
+    const QModelIndex at = rows_model_->index(row, 0);
+    if (!at.data(RowsModel::HasChildrenRole).toBool() || at.data(RowsModel::ExpandedRole).toBool() == folded)
+        return;
+    rows_model_->set_expanded(current_, folded);
+    filter_->refilter();
+    emit changed();
+}
+
+void StructureView::right_pressed() { fold_the_current_row(true); }
+
+void StructureView::left_pressed() { fold_the_current_row(false); }
+
+int StructureView::current_visible_index() const {
+    const int row = the_row_of(current_);
+    return row >= 0 && filter_ != nullptr ? filter_->visible_index_of(row) : -1;
+}
+
+void StructureView::move_the_current_row(int delta) {
+    if (filter_ == nullptr || filter_->rowCount() <= 0)
+        return;
+    const int count = filter_->rowCount();
+    const int at = current_visible_index();
+    const int next = at < 0 ? (delta > 0 ? 0 : count - 1) : std::clamp(at + delta, 0, count - 1);
+    if (next == at)
+        return;
+    const std::string identity = filter_->index(next, 0).data(RowsModel::IdentityRole).toString().toStdString();
+    if (identity.empty() || identity == current_)
+        return;
+    current_ = identity;
+    emit changed();
+    emit the_current_row_moved(next);
+    if (!the_row_is_a_group(identity))
+        notify_the_click(identity, ClickGesture::Replace);
+}
+
+void StructureView::note_the_list(QObject *item) { list_ = qobject_cast<QQuickItem *>(item); }
+
+void StructureView::note_the_view(int panel_width, int content_x, int content_y) {
+    panel_width_ = panel_width;
+    content_x_ = content_x;
+    content_y_ = content_y;
+}
+
+bool StructureView::open_the_row_menu(const QString &identity) {
+    const std::string id = identity.toStdString();
+    if (the_row_of(id) < 0 || !items_of_)
+        return false;
+    set_the_current_row(id);
+    menu_identity_ = id;
+    menu_model_->show(items_of_(id));
+    return menu_model_->rowCount() > 0;
+}
+
+void StructureView::set_the_column_width(int which, int width) {
+    Columns next = columns_;
+    if (which == 0)
+        next.object = width;
+    else if (which == 1)
+        next.kind = width;
+    else if (which == 2)
+        next.keys = width;
+    else
+        return;
+    set_columns(next.object, next.kind, next.keys);
+}
+
+QString StructureView::choose_the_menu_item(int item) {
+    if (!run_item_ || item < 0 || item >= static_cast<int>(menu_model_->items().size()))
+        return QString();
+    const RowMenuItem &one = menu_model_->items()[static_cast<std::size_t>(item)];
+    if (!one.enabled)
+        return QString();
+    return QString::fromStdString(run_item_(one.name, menu_identity_));
+}
+
+RowMenu StructureView::open_the_menu(const std::string &identity, int item) {
+    RowMenu answer;
+    answer.identity = identity;
+    answer.found = the_row_of(identity) >= 0;
+    if (!answer.found || !items_of_)
+        return answer;
+    set_the_current_row(identity);
+    menu_identity_ = identity;
+    answer.items = items_of_(identity);
+    menu_model_->show(answer.items);
+    answer.opened = !answer.items.empty();
+    if (!answer.opened || item < 0 || item >= static_cast<int>(answer.items.size()))
+        return answer;
+    if (!answer.items[static_cast<std::size_t>(item)].enabled)
+        return answer;
+    answer.chosen = item;
+    if (run_item_)
+        answer.landed = run_item_(answer.items[static_cast<std::size_t>(item)].name, identity);
+    return answer;
+}
+
 StructureView::LiveReading StructureView::live_reading() const {
     LiveReading out;
-    if (tree_ == nullptr) {
-        //   没有控件就没有一格量得到：缺的是哪几格由这里点名，整条读数不因此被拒。
+    if (rows_model_ == nullptr) {
         out.missing = {"rows",    "identities", "folded",  "current", "marked",  "paints",
                        "indents", "indicator",  "presses", "columns", "hscroll", "elided"};
         return out;
     }
-    const std::vector<QTreeWidgetItem *> items = all_items();
-    out.rows = static_cast<int>(items.size());
+    QFont normal = QGuiApplication::font();
+    QFont bold = normal;
+    bold.setBold(true);
+    const QFontMetrics normal_metrics(normal);
+    const QFontMetrics bold_metrics(bold);
+
+    const int count = rows_model_->rows();
+    out.rows = count;
     out.marked = marked_;
-    for (QTreeWidgetItem *item : items) {
-        const std::string identity = item->data(0, Qt::UserRole).toString().toStdString();
+    out.folded = folded_rows();
+    out.main_identity = the_main_;
+    out.identities.reserve(static_cast<std::size_t>(count));
+    for (int row = 0; row < count; ++row) {
+        const QModelIndex at = rows_model_->index(row, 0);
+        const std::string identity = at.data(RowsModel::IdentityRole).toString().toStdString();
+        const int level = at.data(RowsModel::IndentRole).toInt();
         out.identities.push_back(identity);
-        bool hidden = false;
-        for (const QTreeWidgetItem *parent = item->parent(); parent != nullptr; parent = parent->parent())
-            hidden = hidden || !parent->isExpanded();
-        if (!hidden)
+        const bool visible = filter_ == nullptr || filter_->row_is_visible(row);
+        if (visible)
             ++out.visible_rows;
-        //   这一行退了多少像素：折起来的组里那些行控件没有摆出来，量不到就报 -1。
-        const QRect placed = tree_->visualRect(tree_->indexFromItem(item));
-        out.indents.push_back(RowIndent{identity, placed.isValid() ? placed.x() : -1});
-        //   这一行被画成什么、字重是不是加粗：两格都问控件那一句判定（画家问的也是它）。
+        out.indents.push_back(RowIndent{identity, visible ? (level + 1) * kIndentation : -1});
         const SelectionPaint paint = paint_of(identity);
-        const bool bold = selection_style(paint).bold;
-        out.paints.push_back(PaintedRow{identity, paint, bold});
+        const bool the_main_row = paint == SelectionPaint::Main;
+        out.paints.push_back(PaintedRow{identity, paint, the_main_row});
         if (paint != SelectionPaint::None) {
             ++out.painted_rows;
             out.painted_identities.push_back(identity);
         }
-        if (bold)
+        if (the_main_row)
             ++out.main_rows;
+        const QString name = at.data(RowsModel::NameRole).toString();
+        const int advance = (the_main_row ? bold_metrics : normal_metrics).horizontalAdvance(name);
+        if (advance > columns_.object)
+            out.elided.push_back(ElidedName{identity, name.toStdString(), name.toStdString()});
     }
-    //   会话点名的那一行与真的画上了那一档的行是两件事：什么都没选时点名的是模型行，而它不上那一档。
-    out.main_identity = the_main_;
-    out.folded = folded_rows();
-    out.indentation = tree_->indentation();
-    out.current = the_current_row();
-    out.has_current = !out.current.empty();
-    out.rebuilds = rebuilds_;
+    out.indentation = kIndentation;
+    out.current = current_;
+    out.has_current = !current_.empty();
+    out.rebuilds = rebuilds();
     out.indicator_presses = indicator_presses_;
     out.indicator_toggles = indicator_toggles_;
     out.delete_keys_ignored = delete_keys_ignored_;
     out.columns = columns_;
-    out.columns_total = columns_.object + columns_.kind + columns_.keys;
-    out.panel_width = tree_->viewport() != nullptr ? tree_->viewport()->width() : 0;
-    out.first_column_x = tree_->columnViewportPosition(0);
-    if (const QScrollBar *bar = tree_->horizontalScrollBar()) {
-        out.hscroll.minimum = bar->minimum();
-        out.hscroll.maximum = bar->maximum();
-        out.hscroll.page_step = bar->pageStep();
-        out.hscroll.value = bar->value();
-    }
-    //   当前行退到哪一格、它左边那两格（符号那一格、文字的左沿与宽）：量的是控件画出来的那几格。
-    if (QTreeWidgetItem *standing = tree_->currentItem()) {
-        const QModelIndex index = tree_->indexFromItem(standing);
-        const QRect content = tree_->visualRect(index);
-        out.current_indent = content.isValid() ? content.x() : -1;
-        out.indicator_rect = the_indicator_cell(*tree_, index);
-        out.text_rect = the_text_rect(*tree_, index, the_font_of(*tree_, standing, paint_of(the_current_row())));
-        if (out.current_indent < 0)
-            out.missing.push_back("current_indent");
-        if (!out.indicator_rect.isValid())
-            out.missing.push_back("indicator_rect");
-        if (!out.text_rect.isValid())
-            out.missing.push_back("text_rect");
-    } else {
+    out.columns_total = columns_total();
+    out.panel_width = panel_width_;
+    out.first_column_x = 0;
+    out.hscroll.minimum = 0;
+    out.hscroll.maximum = std::max(0, columns_total() - panel_width_);
+    out.hscroll.page_step = panel_width_;
+    out.hscroll.value = content_x_;
+
+    out.current_indent = -1;
+    if (current_.empty()) {
         out.missing.push_back("current");
+        return out;
     }
-    //   名字那一栏画不下的行：把它的完整名字与它此刻带着的悬停提示一起交出来。量的是这一行自己的字。
-    for (QTreeWidgetItem *item : items) {
-        const std::string identity = item->data(0, Qt::UserRole).toString().toStdString();
-        const QString name = item->text(0);
-        const QFont font = the_font_of(*tree_, item, paint_of(identity));
-        if (QFontMetrics(font).horizontalAdvance(name) > columns_.object)
-            out.elided.push_back(ElidedName{identity, name.toStdString(), item->toolTip(0).toStdString()});
+    const int row = the_row_of(current_);
+    const bool visible = row >= 0 && (filter_ == nullptr || filter_->row_is_visible(row));
+    if (row < 0 || !visible) {
+        out.missing.push_back("current_indent");
+        out.missing.push_back("indicator_rect");
+        out.missing.push_back("text_rect");
+        return out;
     }
+    const QModelIndex at = rows_model_->index(row, 0);
+    const int level = at.data(RowsModel::IndentRole).toInt();
+    const int placed = filter_ != nullptr ? filter_->visible_index_of(row) : row;
+    const int y = placed * kRowHeight - content_y_;
+    out.current_indent = (level + 1) * kIndentation;
+    if (at.data(RowsModel::HasChildrenRole).toBool())
+        out.indicator_rect = QRect(level * kIndentation, y, kIndentation, kRowHeight);
+    else
+        out.missing.push_back("indicator_rect");
+    const QString name = at.data(RowsModel::NameRole).toString();
+    const int advance =
+        (paint_of(current_) == SelectionPaint::Main ? bold_metrics : normal_metrics).horizontalAdvance(name);
+    const int width = the_text_width_of(level, advance, columns_.object);
+    out.text_rect = QRect(out.current_indent + 3, y, width, kRowHeight);
+    if (width <= 0)
+        out.missing.push_back("text_rect");
     return out;
 }
 
-StructureView::~StructureView() {
-    if (tree_ == nullptr)
-        return;
-    tree_->viewport()->removeEventFilter(this);
-    tree_->removeEventFilter(this);
-    tree_->setItemDelegate(nullptr);
-}
+QString StructureView::object_column_label() const { return mmdm::gui::tr("structure.column.object"); }
 
-bool StructureView::eventFilter(QObject *watched, QEvent *event) {
-    if (tree_ == nullptr || event == nullptr)
-        return QObject::eventFilter(watched, event);
-    if (watched == tree_ && event->type() == QEvent::KeyPress &&
-        static_cast<QKeyEvent *>(event)->key() == Qt::Key_Delete) {
-        //   结构视图只选不删：删除键在这里被接住，什么也不删，别的键照旧交给控件。
-        ++delete_keys_ignored_;
-        event->accept();
-        return true;
-    }
-    if (watched != tree_->viewport())
-        return QObject::eventFilter(watched, event);
-    //   这一次点击的松开也留在这里：控件自己那一条松开会把当前行挪到鼠标下，而当前行就是连选的锚点，
-    //   于是松开这一步会把按下刚写好的加选与连选换成一次替换。
-    if (event->type() == QEvent::MouseButtonRelease && the_press_is_ours_) {
-        the_press_is_ours_ = false;
-        event->accept();
-        return true;
-    }
-    //   同一个格子上的第二次快按会被平台翻成双击、不再发一次按下：符号这一格两种都认，连点几下就开合几下。
-    if (event->type() != QEvent::MouseButtonPress && event->type() != QEvent::MouseButtonDblClick)
-        return QObject::eventFilter(watched, event);
-    const QMouseEvent *mouse = static_cast<const QMouseEvent *>(event);
-    if (mouse->button() != Qt::LeftButton)
-        return QObject::eventFilter(watched, event);
-    const QModelIndex index = tree_->indexAt(mouse->position().toPoint());
-    const QRect cell = the_indicator_cell(*tree_, index);
-    if (cell.isValid() && cell.contains(mouse->position().toPoint())) {
-        //   符号那一格只切换展开：这一下不再往下走控件"落当前行 / 改选中"的那条路。
-        toggle_the_indicator(index);
-        the_press_is_ours_ = event->type() == QEvent::MouseButtonPress;
-        return true;
-    }
-    //   一次按下按的是这一下自己的修饰键，不是键鼠全局那一格：控件在按下时就改当前行（替换语义），
-    //   等到松开才由 itemClicked 判手势，那时锚点已经不是按下之前那一行，连选与加选都塌成一次替换。
-    if (event->type() != QEvent::MouseButtonPress || !index.isValid())
-        return QObject::eventFilter(watched, event);
-    //   indexAt 给的是鼠标下那一栏的那一格，而身份只写在第一栏上。
-    const std::string identity = index.siblingAtColumn(0).data(Qt::UserRole).toString().toStdString();
-    if (identity.empty())
-        return QObject::eventFilter(watched, event);
-    ClickGesture gesture = ClickGesture::Replace;
-    if ((mouse->modifiers() & Qt::ControlModifier) != 0)
-        gesture = ClickGesture::Add;
-    else if ((mouse->modifiers() & Qt::ShiftModifier) != 0)
-        gesture = ClickGesture::Extend;
-    the_press_is_ours_ = true;
-    tree_->setFocus(Qt::MouseFocusReason);
-    click_the_row(identity, gesture);
-    return true;
-}
+QString StructureView::kind_column_label() const { return mmdm::gui::tr("structure.column.kind"); }
 
-std::vector<QTreeWidgetItem *> StructureView::all_items() const {
-    std::vector<QTreeWidgetItem *> out;
-    if (tree_ == nullptr)
-        return out;
-    std::function<void(QTreeWidgetItem *)> walk = [&out, &walk](QTreeWidgetItem *item) {
-        out.push_back(item);
-        for (int index = 0; index < item->childCount(); ++index)
-            walk(item->child(index));
-    };
-    for (int index = 0; index < tree_->topLevelItemCount(); ++index)
-        walk(tree_->topLevelItem(index));
-    return out;
-}
-
-int StructureView::visible_rows() const {
-    int shown = 0;
-    for (const QTreeWidgetItem *item : all_items()) {
-        bool hidden = false;
-        for (const QTreeWidgetItem *parent = item->parent(); parent != nullptr; parent = parent->parent())
-            hidden = hidden || !parent->isExpanded();
-        if (!hidden)
-            ++shown;
-    }
-    return shown;
-}
-
-std::vector<std::string> StructureView::folded_rows() const {
-    std::vector<std::string> out;
-    for (const QTreeWidgetItem *item : all_items()) {
-        if (item->childCount() > 0 && !item->isExpanded())
-            out.push_back(item->data(0, Qt::UserRole).toString().toStdString());
-    }
-    return out;
-}
-
-void StructureView::toggle_the_indicator(const QModelIndex &index) {
-    if (tree_ == nullptr || !index.isValid())
-        return;
-    ++indicator_presses_;
-    const bool was = tree_->isExpanded(index);
-    tree_->setExpanded(index, !was);
-    if (tree_->isExpanded(index) != was)
-        ++indicator_toggles_;
-}
-
-bool StructureView::press_the_indicator(const std::string &identity) {
-    QTreeWidgetItem *row = find_the_item(identity);
-    if (tree_ == nullptr || row == nullptr || row->childCount() == 0)
-        return false;
-    const QModelIndex index = tree_->indexFromItem(row);
-    if (!the_indicator_cell(*tree_, index).isValid())
-        return false;
-    toggle_the_indicator(index);
-    return true;
-}
-
-void StructureView::set_row_clicked(std::function<void(const std::string &, values::SelectMode)> callback) {
-    row_clicked_ = std::move(callback);
-}
-
-void StructureView::set_the_row_menu(
-    std::function<std::vector<RowMenuItem>(const std::string &)> items,
-    std::function<std::string(const std::string &name, const std::string &identity)> run) {
-    items_of_ = std::move(items);
-    run_item_ = std::move(run);
-    if (tree_ != nullptr) {
-        tree_->setContextMenuPolicy(Qt::CustomContextMenu);
-        QObject::connect(tree_, &QTreeWidget::customContextMenuRequested, tree_,
-                         [this](const QPoint &at) { show_the_menu_at(at); });
-    }
-}
-
-bool StructureView::is_marked(const std::string &identity) const {
-    return std::find(marked_.begin(), marked_.end(), identity) != marked_.end();
-}
-
-std::string StructureView::the_current_row() const {
-    const QTreeWidgetItem *item = tree_ != nullptr ? tree_->currentItem() : nullptr;
-    return item == nullptr ? std::string() : item->data(0, Qt::UserRole).toString().toStdString();
-}
-
-SelectionPaint StructureView::paint_of(const std::string &identity) const {
-    if (identity.empty() || !is_marked(identity))
-        return SelectionPaint::None;
-    return identity == the_main_ ? SelectionPaint::Main : SelectionPaint::Member;
-}
-
-StructureView::Columns StructureView::columns() const {
-    Columns out;
-    if (tree_ == nullptr || tree_->header() == nullptr)
-        return columns_;
-    out.object = tree_->header()->sectionSize(0);
-    out.kind = tree_->header()->sectionSize(1);
-    out.keys = tree_->header()->sectionSize(2);
-    return out;
-}
-
-int StructureView::set_columns(int object, int kind, int keys) {
-    if (tree_ == nullptr || tree_->header() == nullptr)
-        return 0;
-    const Columns before = columns();
-    const int wanted[3] = {object, kind, keys};
-    for (int column = 0; column < 3; ++column) {
-        if (wanted[column] < 0)
-            continue;
-        tree_->header()->resizeSection(column, std::clamp(wanted[column], kMinColumnWidth, kMaxColumnWidth));
-    }
-    const Columns after = columns();
-    const int changed = (after.object != before.object ? 1 : 0) + (after.kind != before.kind ? 1 : 0) +
-                        (after.keys != before.keys ? 1 : 0);
-    if (changed != 0) {
-        //   三栏的宽是那条横向滚动条的唯一来源。控件把重算那一格只开成一个受保护的槽，这一处按名字叫它一次：
-        //   不叫它，读数与滚条会落后一拍（改完宽度读到的是上一次的上下限）。
-        QMetaObject::invokeMethod(tree_, "updateGeometries");
-    }
-    columns_ = after;
-    return changed;
-}
-
-int StructureView::rows() const { return rows_; }
-
-int StructureView::top_level_rows() const { return tree_ == nullptr ? 0 : tree_->topLevelItemCount(); }
-
-std::vector<std::string> StructureView::identities() const {
-    std::vector<std::string> out;
-    if (tree_ == nullptr)
-        return out;
-    for (const QTreeWidgetItem *item : all_items()) {
-        const std::string identity = item->data(0, Qt::UserRole).toString().toStdString();
-        if (!identity.empty())
-            out.push_back(identity);
-    }
-    return out;
-}
-
-void StructureView::build_the_tree(const values::RowModel &rows) {
-    tree_->clear();
-    rows_ = 0;
-    //   The row model is a flat list whose order already puts every row under its parent, so the walk keeps one open
-    //   item per level and needs no second index of the rows.
-    std::vector<QTreeWidgetItem *> stack;
-    for (const values::Row &row : rows.rows) {
-        const QString identity = QString::fromStdString(row.identity.text());
-        QStringList cells{QString::fromStdString(row.name), a_kind_cell(row),
-                          QString::number(static_cast<qlonglong>(row.key_frames.size()))};
-        QTreeWidgetItem *item = nullptr;
-        if (row.level <= 0 || stack.empty()) {
-            item = new QTreeWidgetItem(tree_, cells);
-            stack.assign(1, item);
-        } else {
-            const std::size_t depth = std::min<std::size_t>(static_cast<std::size_t>(row.level), stack.size());
-            QTreeWidgetItem *parent = stack[depth - 1];
-            item = new QTreeWidgetItem(parent, cells);
-            stack.resize(depth);
-            stack.push_back(item);
-        }
-        item->setData(0, Qt::UserRole, identity);
-        item->setToolTip(0, QString::fromStdString(row.name));
-        ++rows_;
-    }
-}
-
-void StructureView::write_the_row_texts(const values::RowModel &rows) const {
-    const std::vector<QTreeWidgetItem *> items = all_items();
-    for (std::size_t index = 0; index < items.size() && index < rows.rows.size(); ++index) {
-        const values::Row &row = rows.rows[index];
-        items[index]->setText(0, QString::fromStdString(row.name));
-        items[index]->setToolTip(0, QString::fromStdString(row.name));
-        items[index]->setText(1, a_kind_cell(row));
-        items[index]->setText(2, QString::number(static_cast<qlonglong>(row.key_frames.size())));
-    }
-}
-
-void StructureView::show_rows(const values::RowModel &rows, const std::vector<std::string> &marked,
-                              const std::string &the_main) {
-    if (tree_ == nullptr)
-        return;
-    marked_ = marked;
-    the_main_ = the_main;
-    //   折叠是窗口私有的状态：重建之前记下折起来的那几组，重建之后照身份放回去。
-    const std::vector<std::string> folded = folded_rows();
-    //   身份与次序都没变的那一趟不是一次重建：只把这一份答案的那几个字写回行上（换语言、换帧号都走这里）。
-    const std::vector<QTreeWidgetItem *> items = all_items();
-    bool the_same_rows = items.size() == rows.rows.size();
-    for (std::size_t index = 0; the_same_rows && index < items.size(); ++index)
-        the_same_rows =
-            items[index]->data(0, Qt::UserRole).toString().toStdString() == rows.rows[index].identity.text();
-    if (the_same_rows) {
-        write_the_row_texts(rows);
-    } else {
-        build_the_tree(rows);
-        ++rebuilds_;
-    }
-    for (QTreeWidgetItem *item : all_items())
-        item->setExpanded(true);
-    //   当前行每一趟都落回这一份答案说的那一行：控件自己的当前行会被右键与方向键挪走，而会话那一格没有动过，
-    //   不落回来这条视图就与答案说的不是同一行了。落当前行会把它上面那几组展开，所以折叠在它之后才放回去。
-    set_the_current_row(the_main_);
-    for (const std::string &identity : folded) {
-        if (QTreeWidgetItem *item = find_the_item(identity))
-            item->setExpanded(false);
-    }
-    tree_->viewport()->update();
-}
-
-void StructureView::retranslate() {
-    if (tree_ == nullptr)
-        return;
-    tree_->setHeaderLabels({a_column_label("structure.column.object"), a_column_label("structure.column.kind"),
-                            a_column_label("structure.column.keys")});
-}
-
-QTreeWidgetItem *StructureView::find_the_item(const std::string &identity) const {
-    if (tree_ == nullptr)
-        return nullptr;
-    for (QTreeWidgetItem *item : all_items()) {
-        if (item->data(0, Qt::UserRole).toString().toStdString() == identity)
-            return item;
-    }
-    return nullptr;
-}
-
-void StructureView::build_the_menu() {
-    if (menu_ != nullptr || tree_ == nullptr)
-        return;
-    menu_ = new QMenu(tree_);
-    menu_->setObjectName(QString::fromUtf8("mmdm_structure_row_menu"));
-}
-
-std::vector<QAction *> StructureView::put_the_items(const std::vector<RowMenuItem> &items) {
-    std::vector<QAction *> actions;
-    if (menu_ == nullptr)
-        return actions;
-    menu_->clear();
-    for (const RowMenuItem &one : items) {
-        QAction *action = menu_->addAction(QString::fromStdString(one.label));
-        action->setObjectName(QString::fromStdString(one.name));
-        action->setEnabled(one.enabled);
-        action->setCheckable(one.checkable);
-        action->setChecked(one.checked);
-        actions.push_back(action);
-    }
-    return actions;
-}
-
-void StructureView::show_the_menu_at(const QPoint &at) {
-    if (tree_ == nullptr || !items_of_)
-        return;
-    QTreeWidgetItem *row = tree_->itemAt(at);
-    if (row == nullptr)
-        return;
-    const std::string identity = row->data(0, Qt::UserRole).toString().toStdString();
-    if (identity.empty())
-        return;
-    current_ = identity;
-    tree_->setCurrentItem(row);
-    const std::vector<RowMenuItem> items = items_of_(identity);
-    if (items.empty())
-        return;
-    build_the_menu();
-    const std::vector<QAction *> actions = put_the_items(items);
-    for (std::size_t index = 0; index < actions.size(); ++index) {
-        //   One item acts on the row the menu was opened for, never on whatever the view holds by the time it is
-        //   pressed: the identity travels with the item.
-        const std::string name = items[index].name;
-        QObject::connect(actions[index], &QAction::triggered, tree_, [this, name, identity] {
-            if (run_item_)
-                run_item_(name, identity);
-        });
-    }
-    menu_->popup(tree_->viewport()->mapToGlobal(at));
-}
-
-RowMenu StructureView::open_the_menu(const std::string &identity, int item) {
-    RowMenu out;
-    out.identity = identity;
-    if (tree_ == nullptr || !items_of_)
-        return out;
-    QTreeWidgetItem *row = find_the_item(identity);
-    if (row == nullptr)
-        return out;
-    out.found = true;
-    current_ = identity;
-    tree_->setCurrentItem(row);
-    out.items = items_of_(identity);
-    build_the_menu();
-    (void)put_the_items(out.items);
-    out.opened = !out.items.empty();
-    if (item < 0 || !out.opened)
-        return out;
-    if (item >= static_cast<int>(out.items.size()) || !out.items[static_cast<std::size_t>(item)].enabled)
-        return out;
-    out.chosen = item;
-    if (run_item_)
-        out.landed = run_item_(out.items[static_cast<std::size_t>(item)].name, identity);
-    return out;
-}
+QString StructureView::keys_column_label() const { return mmdm::gui::tr("structure.column.keys"); }
 
 }
 }

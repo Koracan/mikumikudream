@@ -176,28 +176,41 @@ def windeployqt_candidates(qt_root, exe, timeout=600, base=None):
     return names, blob
 
 
+def qml_files_under(directory, prefix):
+    """One directory of a module: its qmldir, its .qml files and its release plugin. -> package paths.
+
+    The .dll files in those directories come in release/debug pairs; only the release one is collected (the
+    debug name is the release name with a d before the suffix).
+    """
+    try:
+        names = sorted(os.listdir(directory))
+    except OSError:
+        return []
+    released = {name[:-5] + ".dll" for name in names if name.endswith("d.dll")}
+    found = []
+    for name in names:
+        if not os.path.isfile(os.path.join(directory, name)):
+            continue
+        if name.endswith(".dll") and name not in released:
+            continue
+        if name.endswith(".qml") or name.endswith(".dll") or name == "qmldir":
+            found.append("%s/%s" % (prefix, name))
+    return found
+
+
 def qml_module_files(qt_root):
     """The files of the QML modules the window imports, as package-relative paths.
 
-    A module ships whole: its qmldir, its .qml files and its release plugin. The .dll files in those
-    directories come in release/debug pairs; only the release one is collected (the debug name is the release
-    name with a d before the suffix).
+    A module ships whole: its qmldir, its .qml files and its release plugin, plus the subdirectories named in
+    common.QT_QML_MODULE_SUBDIRS (the ones a module's own qmldir points into).
     """
     found = []
     for module in common.QT_QML_MODULES:
-        directory = os.path.join(qt_root, "qml", module.replace("/", os.sep))
-        try:
-            names = sorted(os.listdir(directory))
-        except OSError:
-            names = []
-        released = {name[:-5] + ".dll" for name in names if name.endswith("d.dll")}
-        for name in names:
-            if not os.path.isfile(os.path.join(directory, name)):
-                continue
-            if name.endswith(".dll") and name not in released:
-                continue
-            if name.endswith(".qml") or name.endswith(".dll") or name == "qmldir":
-                found.append("qml/%s/%s" % (module, name))
+        root = os.path.join(qt_root, "qml", module.replace("/", os.sep))
+        found.extend(qml_files_under(root, "qml/" + module))
+        for sub in common.QT_QML_MODULE_SUBDIRS.get(module, ()):
+            found.extend(qml_files_under(os.path.join(root, sub.replace("/", os.sep)),
+                                        "qml/%s/%s" % (module, sub)))
     return found
 
 

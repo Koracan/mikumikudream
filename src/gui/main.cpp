@@ -1,15 +1,19 @@
-#include "host/api_document.h"
-#include "operators/answer.h"
+#include "gui/window.h"
+
 #include "gui/call_entry.h"
 #include "gui/operator_table.h"
 #include "gui/picture_probe.h"
 #include "gui/probes.h"
 #include "gui/script_entry.h"
 #include "gui/smoke.h"
-#include "gui/window_gesture.h"
+
+#include "host/api_document.h"
+#include "operators/answer.h"
+
+#include <QtCore/QSize>
 
 #include <cstdio>
-#include <cstring>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -39,6 +43,32 @@ int a_flag_that_takes_nothing_else(const std::string &flag, const std::string &s
     return mmdm::operators::kRefused;
 }
 
+//   A picture's canvas is the caller's number, written as WxH: a caller that compares two runs' bytes has to name the
+//   same pair for both. Anything that is not two whole positive numbers is refused rather than guessed at.
+QSize the_canvas_named(const std::string &text) {
+    const std::size_t across = text.find('x');
+    if (across == std::string::npos || across == 0 || across + 1 >= text.size())
+        return QSize();
+    const std::string width = text.substr(0, across);
+    const std::string height = text.substr(across + 1);
+    char *end = nullptr;
+    const long the_width = std::strtol(width.c_str(), &end, 10);
+    if (end == nullptr || *end != '\0' || the_width <= 0)
+        return QSize();
+    const long the_height = std::strtol(height.c_str(), &end, 10);
+    if (end == nullptr || *end != '\0' || the_height <= 0)
+        return QSize();
+    return QSize(static_cast<int>(the_width), static_cast<int>(the_height));
+}
+
+int a_canvas_that_is_not_a_pair(const std::string &text) {
+    std::fprintf(
+        stderr, "[FAIL] --canvas takes one pair of positive pixels written WxH, and this one is %s; nothing was done\n",
+        text.empty() ? "missing" : ("'" + text + "'").c_str());
+    std::fflush(stderr);
+    return mmdm::operators::kRefused;
+}
+
 int print_the_version() {
     std::printf("mmdm_gui %s (MikuMikuDream)\n", MMDM_VERSION);
     std::fflush(stdout);
@@ -46,15 +76,17 @@ int print_the_version() {
 }
 
 int print_the_help() {
-    std::fputs("mmdm_gui (MikuMikuDream) - the interface layer\n"
+    std::fputs("mmdm_gui (MikuMikuDream) - the window, built on QML\n"
                "\n"
                "  mmdm_gui --api-json     the operator table, the exit codes and the schema string, as JSON\n"
                "  mmdm_gui --self-test    one plain window, measured (can this machine draw at all)\n"
-               "  mmdm_gui --smoke-test   the whole window tree, every key widget checked by name\n"
+               "  mmdm_gui --smoke-test   the whole window scene, every key item checked by name\n"
                "  mmdm_gui --call NAME [k=v ...]  one call of this window, answered as text\n"
-               "  mmdm_gui --picture PATH [-- NAME k=v ...]...\n"
+               "  mmdm_gui --picture PATH [--canvas WxH] [-- NAME k=v ...]...\n"
                "                               one beat of this window drawn into a PNG (the calls it is given run"
-               " first)\n"
+               " first; --canvas names the pair the file is written at, and without it the file is the pair the"
+               " viewport draws at)\n"
+               "  mmdm_gui python <script.py> [-- args...]  one Python file on this window's session\n"
                "  mmdm_gui --version      this program's version\n"
                "  mmdm_gui --help         this text\n"
                "\n"
@@ -120,10 +152,20 @@ int main(int argc, char **argv) {
     if (first == "--picture") {
         if (args.size() < 2)
             return no_such_name(first);
-        //   The calls are written as groups: each group after a '--' is one call, its first word the name and the rest
-        //   the name=value pairs of that call. A word outside a group names nothing and is refused.
+        //   The calls are written as groups: each group after a '--' is one call, its first word the name and the
+        //   rest the name=value pairs of that call. A word outside a group names nothing and is refused.
         std::vector<std::vector<std::string>> calls;
-        for (std::size_t at = 2; at < args.size(); at++) {
+        std::size_t from = 2;
+        QSize canvas;
+        if (from < args.size() && args[from] == "--canvas") {
+            if (from + 1 >= args.size())
+                return a_canvas_that_is_not_a_pair(std::string());
+            canvas = the_canvas_named(args[from + 1]);
+            if (canvas.isEmpty())
+                return a_canvas_that_is_not_a_pair(args[from + 1]);
+            from += 2;
+        }
+        for (std::size_t at = from; at < args.size(); at++) {
             if (args[at] == "--") {
                 calls.emplace_back();
                 continue;
@@ -138,7 +180,7 @@ int main(int argc, char **argv) {
             }
             calls.back().push_back(args[at]);
         }
-        return mmdm::gui::the_picture_written(argc, argv, args[1], calls);
+        return mmdm::gui::the_picture_written(argc, argv, args[1], canvas, calls);
     }
     return no_such_name(first);
 }

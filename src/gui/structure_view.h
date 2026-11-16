@@ -1,19 +1,26 @@
 #pragma once
 
+#include "gui/rows_model.h"
 #include "gui/selection_paint.h"
 #include "operators/row_model.h"
+#include "session/gizmo.h"
 #include "session/view_write.h"
 
+#include <QtCore/QAbstractListModel>
 #include <QtCore/QObject>
+#include <QtCore/QPointer>
 #include <QtCore/QRect>
-#include <QtWidgets/QTreeWidget>
+#include <QtCore/QSortFilterProxyModel>
+#include <QtCore/QString>
+#include <QtCore/QVariant>
 
 #include <functional>
 #include <string>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
-class QAction;
-class QMenu;
+class QQuickItem;
 
 namespace mmdm {
 namespace gui {
@@ -38,18 +45,77 @@ struct RowMenu {
     std::string landed;
 };
 
-//   The structure view's tree: the row model as a tree, three columns, a click that names the row and the way it changes
-//   the selection, and the right-click menu of one row.
+//   The items a row's menu holds, as the scene reads them: one reset per row, because a menu belongs to one row.
+class RowMenuModel : public QAbstractListModel {
+    Q_OBJECT
+  public:
+    enum Role {
+        NameRole = Qt::UserRole + 1,
+        LabelRole,
+        EnabledRole,
+        CheckableRole,
+        CheckedRole,
+    };
+
+    explicit RowMenuModel(QObject *parent = nullptr);
+
+    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    void show(const std::vector<RowMenuItem> &items);
+    const std::vector<RowMenuItem> &items() const { return items_; }
+
+  private:
+    std::vector<RowMenuItem> items_;
+};
+
+//   The one table as the structure view shows it: a row hangs under the nearest row above it with a smaller level, and
+//   a row whose ancestor is folded is not in this filter. Everything else is the table's own answer.
+class StructureRowsFilter : public QSortFilterProxyModel {
+    Q_OBJECT
+  public:
+    explicit StructureRowsFilter(QObject *parent = nullptr);
+
+    void refilter();
+    bool row_is_visible(int row) const;
+    int visible_index_of(int row) const;
+
+  protected:
+    bool filterAcceptsRow(int row, const QModelIndex &parent) const override;
+
+  private:
+    void rebuild_the_parents() const;
+
+    mutable std::vector<int> parents_;
+};
+
+//   The structure view: the row table as a tree, the selection gestures a press carries, the one cell the panel draws
+//   from, and the readings both its calls and its picture stand on. The row table itself is RowsModel; this view adds
+//   the folded groups and the current row, which are window state and enter no value.
 class StructureView : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString currentRow READ current_row_text NOTIFY changed)
+    Q_PROPERTY(int currentVisibleIndex READ current_visible_index NOTIFY changed)
+    Q_PROPERTY(QObject *rowsModel READ rows_model_object CONSTANT)
+    Q_PROPERTY(QObject *rowMenu READ row_menu_object CONSTANT)
+    Q_PROPERTY(int objectWidth READ object_width NOTIFY columns_changed)
+    Q_PROPERTY(int kindWidth READ kind_width NOTIFY columns_changed)
+    Q_PROPERTY(int keysWidth READ keys_width NOTIFY columns_changed)
+    Q_PROPERTY(int columnsTotal READ columns_total NOTIFY columns_changed)
+    Q_PROPERTY(int indentation READ indentation CONSTANT)
+    Q_PROPERTY(QString objectColumnLabel READ object_column_label NOTIFY language_changed)
+    Q_PROPERTY(QString kindColumnLabel READ kind_column_label NOTIFY language_changed)
+    Q_PROPERTY(QString keysColumnLabel READ keys_column_label NOTIFY language_changed)
+
   public:
     static const char *tree_object_name() { return "mmdm_structure_tree"; }
 
-    //   一级缩进的像素数：三级树（模型 -> 表示枠组 -> 骨）因此一共退 2 格。
     static constexpr int kIndentation = 6;
+    static constexpr int kRowHeight = 18;
     static constexpr int kDefaultObjectWidth = 150;
     static constexpr int kDefaultKindWidth = 100;
     static constexpr int kDefaultKeysWidth = 60;
-    //   三栏能拖到多窄、多宽：再窄就看不见字，再宽一张屏也放不下。
     static constexpr int kMinColumnWidth = 24;
     static constexpr int kMaxColumnWidth = 4000;
 
@@ -66,28 +132,23 @@ class StructureView : public QObject {
         int value = 0;
     };
 
-    //   名字那一栏装不下的行：完整名字与它此刻带着的悬停提示。
     struct ElidedName {
         std::string identity;
         std::string name;
         std::string tooltip;
     };
 
-    //   一行此刻退了多少像素：量的是控件画出来的那一格，不是把层级再算一遍。
     struct RowIndent {
         std::string identity;
         int indent = 0;
     };
 
-    //   一行被画成什么，以及这一行的字是不是加粗：两格都从控件那一句判定来，不是另写一份规则。
     struct PaintedRow {
         std::string identity;
         SelectionPaint paint = SelectionPaint::None;
         bool bold = false;
     };
 
-    //   这一份视图此刻的那几格：行、档位、缩进、符号与文字的矩形、两个计数器、折叠身份、被省略的名字。
-    //   一格都量不到的（没有窗口的那一跑）在 missing 里点名，答案照旧是一个对象。
     struct LiveReading {
         int rows = 0;
         int visible_rows = 0;
@@ -119,105 +180,113 @@ class StructureView : public QObject {
         std::vector<std::string> missing;
     };
 
-    LiveReading live_reading() const;
+    explicit StructureView(QObject *parent = nullptr);
 
-    explicit StructureView(QTreeWidget *tree);
-    ~StructureView() override;
+    //   The one table both panels read. The scene hands this view the window's own model once, at the moment the panel
+    //   exists; no second copy of the rows is made here.
+    Q_INVOKABLE void set_the_rows_model(QObject *model);
+    QObject *rows_model_object();
+    QObject *row_menu_object();
 
     void set_row_clicked(std::function<void(const std::string &, values::SelectMode)> callback);
     void set_the_row_menu(std::function<std::vector<RowMenuItem>(const std::string &)> items,
                           std::function<std::string(const std::string &name, const std::string &identity)> run);
 
-    //   The rows on show, and which of them stand in the selection: the tree draws what the session says and nothing
-    //   else, so a click that was refused leaves the marks where they were.
     void show_rows(const values::RowModel &rows, const std::vector<std::string> &marked, const std::string &the_main);
     void retranslate();
 
-    //   Which tier of the selection this row stands in. The painter of this view and the reader of both readings ask
-    //   this one question; a main row that is not also a member stands in none, because the set is what is drawn.
     SelectionPaint paint_of(const std::string &identity) const;
 
-    //   三栏此刻的宽度读的是表头自己的那三格，不另记一份（手拖与算子走的是同一条路）。
-    Columns columns() const;
-    //   把三栏收进能画出来的范围再交给表头；返回这一次真的变了的格数。
+    Columns columns() const { return columns_; }
     int set_columns(int object, int kind, int keys);
-    //   这一棵树从头搭过几次：身份与次序都没变的那一趟只把字写回那几个格子，不重建。
-    long long rebuilds() const { return rebuilds_; }
+    long long rebuilds() const;
     int rows() const;
     int top_level_rows() const;
     int visible_rows() const;
-    //   折起来的组（有子项、又没展开的那几行）：折叠是窗口私有的状态，刷新不替人展开一个组。
     std::vector<std::string> folded_rows() const;
-    //   展开符号那一格被按了几次，其中几次真的换了展开状态。
     long long indicator_presses() const { return indicator_presses_; }
     long long indicator_toggles() const { return indicator_toggles_; }
-    //   结构视图只选不删：按下删除键的次数（它被接住，什么也不删）。
     long long delete_keys_ignored() const { return delete_keys_ignored_; }
-    //   按一下某一行的符号：与真的按下那一格走同一处。没有符号的那一行什么也不做，返回 false。
     bool press_the_indicator(const std::string &identity);
-    std::vector<std::string> identities() const;
-    //   控件此刻的当前行读的是控件自己那一格：键盘把它挪走之后它与上一次点过的那一行不是同一行。
-    std::string the_current_row() const;
-    //   The rows drawn in the selection, in the order the answer named them: the reader of the two panels' marks.
+    std::vector<std::string> identities() const { return order_; }
+    std::string the_current_row() const { return current_; }
     const std::vector<std::string> &the_marked_rows() const { return marked_; }
 
-    //   一次点击按哪一样改集合：无修饰替换、Ctrl 加选（点已经选中的那一行是去掉）、Shift 从当前行连选。
     enum class ClickGesture { Replace, Add, Remove, Extend };
 
     static constexpr const char *kClickGestureNames = "replace,add,remove,extend";
     static const char *a_click_gesture_name(ClickGesture gesture);
     static bool a_click_gesture_named(const std::string &name, ClickGesture *out);
+    //   Which gesture one press carries, read from that press's own modifiers: control adds, shift extends, else
+    //   replaces. Never the keyboard's global state.
+    static ClickGesture a_click_gesture_of(int modifiers);
 
-    //   这一次点击把哪几行按什么方式交给会话，按交出去的次序（最后一行是主选中）。组行不属于这一列：它只开合。
     std::vector<std::pair<std::string, values::SelectMode>> the_rows_this_click_names(const std::string &identity,
                                                                                       ClickGesture gesture) const;
-    //   一次点击落在这一行上：组行按它自己的符号开合，其余按上面那一列交给窗口；当前行落到这一行。
     void click_the_row(const std::string &identity, ClickGesture gesture);
-    //   当前行落到某一行（刷新之后把当前行钉回主选中那一行也走这里）。
     void set_the_current_row(const std::string &identity);
 
-    //   One row's menu, answered as a reading: what it holds, which item was chosen and where that item landed. The
-    //   right button and a call both come through here, so a menu item is the same door a click on the menu row is.
     RowMenu open_the_menu(const std::string &identity, int item);
 
-  protected:
-    bool eventFilter(QObject *watched, QEvent *event) override;
+    LiveReading live_reading() const;
+
+    QString current_row_text() const { return QString::fromStdString(current_); }
+    int current_visible_index() const;
+    int object_width() const { return columns_.object; }
+    int kind_width() const { return columns_.kind; }
+    int keys_width() const { return columns_.keys; }
+    int columns_total() const { return columns_.object + columns_.kind + columns_.keys; }
+    int indentation() const { return kIndentation; }
+    QString object_column_label() const;
+    QString kind_column_label() const;
+    QString keys_column_label() const;
+
+    //   What the scene tells this view about the press it just took: the row, the modifiers of that press, the
+    //   indicator cell, focus, the delete key, the view's own pixels, and the menu it opened.
+    Q_INVOKABLE void row_pressed(const QString &identity, int modifiers);
+    Q_INVOKABLE void indicator_pressed(const QString &identity);
+    Q_INVOKABLE void delete_pressed();
+    Q_INVOKABLE void left_pressed();
+    Q_INVOKABLE void right_pressed();
+    Q_INVOKABLE void move_the_current_row(int delta);
+    Q_INVOKABLE void note_the_list(QObject *item);
+    Q_INVOKABLE void note_the_view(int panel_width, int content_x, int content_y);
+    Q_INVOKABLE bool open_the_row_menu(const QString &identity);
+    Q_INVOKABLE QString choose_the_menu_item(int item);
+    //   One header handle's drag, landed as the width of one column: which 0 is the object column, 1 the kind column,
+    //   and the clamp is set_columns' own, so a drag and structure_display write the same two cells.
+    Q_INVOKABLE void set_the_column_width(int which, int width);
+
+  signals:
+    void changed();
+    void columns_changed();
+    void language_changed();
+    void the_current_row_moved(int visible_index);
 
   private:
-    std::vector<QTreeWidgetItem *> all_items() const;
-    //   从锚点那一行到这一行之间那几根骨与 IK 骨，按行序，两头都不算。
-    std::vector<std::string> the_range_between(const std::string &anchor, const std::string &target) const;
+    int the_row_of(const std::string &identity) const;
     bool the_row_is_a_group(const std::string &identity) const;
+    std::vector<std::string> the_range_between(const std::string &anchor, const std::string &target) const;
     void notify_the_click(const std::string &identity, ClickGesture gesture);
-    //   按一下某一行的符号：真的按下与"点一下这个组行"那一处都走这里，计数与开合只有一份。
-    void toggle_the_indicator(const QModelIndex &index);
-    void build_the_tree(const values::RowModel &rows);
-    //   一次刷新里不变的那几格（名字、类型、键数、悬停提示）写回行上：换语言与换帧号都走这一处。
-    void write_the_row_texts(const values::RowModel &rows) const;
-    void build_the_menu();
-    //   The menu's items, put in place and answered back in order: the reading asks what they hold, the right button
-    //   connects each one to the row it was opened for.
-    std::vector<QAction *> put_the_items(const std::vector<RowMenuItem> &items);
-    //   The button press under a row's menu: that row becomes the current one, and a row with nothing to offer opens
-    //   no menu at all (there is nothing to choose, and an empty menu is not the same answer as no menu).
-    void show_the_menu_at(const QPoint &at);
-    QTreeWidgetItem *find_the_item(const std::string &identity) const;
-    bool is_marked(const std::string &identity) const;
+    void fold_the_current_row(bool folded);
 
-    QTreeWidget *tree_ = nullptr;
-    QMenu *menu_ = nullptr;
     Columns columns_;
-    std::string current_;
+    std::vector<std::string> order_;
+    std::unordered_map<std::string, int> at_the_row_;
     std::vector<std::string> marked_;
     std::string the_main_;
-    int rows_ = 0;
-    long long rebuilds_ = 0;
-    bool updating_ = false;
-    //   上一次按下是这个视图接住的：它那一条松开也归这里，控件不拿它去挪当前行。
-    bool the_press_is_ours_ = false;
+    std::string current_;
+    std::string menu_identity_;
     long long indicator_presses_ = 0;
     long long indicator_toggles_ = 0;
     long long delete_keys_ignored_ = 0;
+    int panel_width_ = 0;
+    int content_x_ = 0;
+    int content_y_ = 0;
+    RowsModel *rows_model_ = nullptr;
+    StructureRowsFilter *filter_ = nullptr;
+    RowMenuModel *menu_model_ = nullptr;
+    QPointer<QQuickItem> list_;
     std::function<void(const std::string &, values::SelectMode)> row_clicked_;
     std::function<std::vector<RowMenuItem>(const std::string &)> items_of_;
     std::function<std::string(const std::string &, const std::string &)> run_item_;

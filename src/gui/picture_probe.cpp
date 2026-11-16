@@ -1,6 +1,7 @@
 #include "gui/picture_probe.h"
 
 #include "gui/platform.h"
+#include "gui/viewport.h"
 #include "gui/window.h"
 
 #include "cpu_render/png_writer.h"
@@ -11,7 +12,7 @@
 #include "report/digest.h"
 #include "report/manifest.h"
 
-#include <QtWidgets/QApplication>
+#include <QtGui/QGuiApplication>
 
 #include <cstdio>
 #include <filesystem>
@@ -32,15 +33,22 @@ int say_the_picture_cannot_be_written(const std::string &why) {
 
 }
 
-int the_picture_written(int argc, char **argv, const std::string &path,
+int the_picture_written(int argc, char **argv, const std::string &path, const QSize &canvas,
                         const std::vector<std::vector<std::string>> &calls) {
     start_on_the_offscreen_platform_unless_one_was_named();
     if (const std::string refusal = the_platform_refusal(); !refusal.empty())
         return say_the_picture_cannot_be_written(refusal);
-    QApplication app(argc, argv);
+    QGuiApplication app(argc, argv);
     MainWindow window;
-    window.show();
-    app.processEvents();
+    for (int turn = 0; turn < 5; turn++)
+        app.processEvents();
+    //   The canvas a file is written at is the caller's number: this run declares the one it wants before the beat
+    //   that lays the batch out for it, so the projection in the file and the file's own pair are one pair.
+    Viewport *viewport = window.viewport();
+    if (viewport == nullptr)
+        return say_the_picture_cannot_be_written("this window has no viewport item, so there is no batch to draw");
+    if (!canvas.isEmpty())
+        viewport->set_the_picture_canvas(canvas);
 
     //   Every call this run was given goes through the same door the window uses, in the order it was given: a
     //   picture of a scene is asked for by loading that scene, not by a second way of building one.
@@ -68,23 +76,19 @@ int the_picture_written(int argc, char **argv, const std::string &path,
     }
 
     window.beat_once();
-    app.processEvents();
+    for (int turn = 0; turn < 5; turn++)
+        app.processEvents();
 
-    Viewport *viewport = window.viewport();
-    if (viewport == nullptr)
-        return say_the_picture_cannot_be_written("this window has no viewport widget, so there is no batch to draw");
     const session::ViewportScene &batch = viewport->scene();
     if (!batch.ok)
         return say_the_picture_cannot_be_written(
             "this beat's batch was not assembled: " +
             (batch.error.empty() ? std::string("no batch was handed over") : batch.error));
-    //   The window draws into its own target, and a file is a reader that needs the pixels: the batch the widget holds
-    //   is drawn once on this run's offscreen device, at the pair the widget draws at. It is the same batch either way.
     OffscreenFrame *offscreen = the_offscreen_frame_in_hand();
     if (offscreen == nullptr)
         return say_the_picture_cannot_be_written(
             "this run holds no offscreen device, so the batch has nowhere to be drawn into a file");
-    const cpu_render::RenderImage picture = offscreen->draw_the_batch(viewport->the_frame_of_the_batch());
+    const cpu_render::RenderImage picture = offscreen->draw_the_batch(viewport->the_frame_of_the_picture());
     if (!picture.ok) {
         std::printf("[FAIL] gui picture: this batch was not drawn: %s\n",
                     (picture.problem.empty() ? std::string("the renderer drew nothing") : picture.problem).c_str());

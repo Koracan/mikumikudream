@@ -1,8 +1,8 @@
-#include "gui_next/interface_dialogs.h"
+#include "gui/interface_dialogs.h"
 
-#include "gui_next/file_dialogs.h"
-#include "gui_next/interface_support.h"
-#include "gui_next/window.h"
+#include "gui/file_dialogs.h"
+#include "gui/interface_support.h"
+#include "gui/window.h"
 
 #include "operators/operator.h"
 

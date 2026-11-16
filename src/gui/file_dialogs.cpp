@@ -5,22 +5,12 @@
 #include <QtCore/QDir>
 #include <QtCore/QFileInfo>
 #include <QtCore/QString>
-#include <QtGui/QGuiApplication>
-#include <QtWidgets/QFileDialog>
 
 namespace mmdm {
 namespace gui {
 namespace {
 
 std::string quoted(const std::string &text) { return "'" + text + "'"; }
-
-//   The filter the dialog starts on: the catalog names the kind of file, the globs come from the kind's own row, and
-//   the entry that shows everything closes the list (a file dialog's filters are one string, the last one wins).
-std::string the_filter_text(const FileDialogKind &kind) {
-    const QString named =
-        tr(kind.filter_key) + QString::fromUtf8(" (") + QString::fromUtf8(kind.globs) + QString::fromUtf8(")");
-    return (named + QString::fromUtf8(";;") + tr("dialog.filter.all") + QString::fromUtf8(" (*)")).toStdString();
-}
 
 }
 
@@ -50,6 +40,12 @@ std::string the_file_dialog_names(const char *separator) {
     return names;
 }
 
+QStringList the_name_filters(const FileDialogKind &kind) {
+    const QString named =
+        tr(kind.filter_key) + QString::fromUtf8(" (") + QString::fromUtf8(kind.globs) + QString::fromUtf8(")");
+    return QStringList{named, tr("dialog.filter.all") + QString::fromUtf8(" (*)")};
+}
+
 bool the_chosen_path_is_usable(const FileDialogKind &kind, const std::string &path, std::string *problem) {
     const auto fail = [&](const std::string &why) {
         if (problem != nullptr)
@@ -75,32 +71,6 @@ bool the_chosen_path_is_usable(const FileDialogKind &kind, const std::string &pa
         return fail("that is not a regular file (a directory may not pass itself off as a model, a motion or a"
                     " project)");
     return true;
-}
-
-std::string ask_for_a_path(QWidget *parent, const FileDialogKind &kind, std::string *problem) {
-    if (QGuiApplication::platformName() == QString::fromUtf8("offscreen")) {
-        if (problem != nullptr)
-            *problem = std::string("the '") + kind.name +
-                       "' dialog cannot be put on the display: this run draws on the offscreen platform, where a"
-                       " modal file dialog is never shown and nobody could answer it (it would wait forever instead"
-                       " of coming back with a verdict); nothing was done";
-        return std::string();
-    }
-    const QString caption = tr(kind.caption_key);
-    const QString filter = QString::fromStdString(the_filter_text(kind));
-    const QString chosen = kind.saving ? QFileDialog::getSaveFileName(parent, caption, QString(), filter)
-                                       : QFileDialog::getOpenFileName(parent, caption, QString(), filter);
-    if (chosen.isEmpty()) {
-        if (problem != nullptr)
-            *problem = std::string("the '") + kind.name +
-                       "' dialog came back with no path (the person cancelled), so there is nothing to hand on;"
-                       " nothing was done";
-        return std::string();
-    }
-    const std::string path = chosen.toStdString();
-    if (!the_chosen_path_is_usable(kind, path, problem))
-        return std::string();
-    return path;
 }
 
 }

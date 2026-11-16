@@ -5,11 +5,10 @@
 #include "gui/window.h"
 
 #include "operators/answer.h"
-#include "operators/door.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
 
-#include <QtWidgets/QApplication>
+#include <QtGui/QGuiApplication>
 
 #include <cstdio>
 #include <string>
@@ -41,11 +40,12 @@ int the_one_call(int argc, char **argv, const std::string &name, const std::vect
         }
         params[pair.substr(0, equals)] = pair.substr(equals + 1);
     }
-    QApplication app(argc, argv);
-    //   One window, because a call of this layer reads one: the front end that answers a call is a window.
+    QGuiApplication app(argc, argv);
+    //   One window, because a call of this layer reads one: the front end that answers a call is a window, and the
+    //   scene it builds has to be laid out before a name in it can be found.
     MainWindow window;
-    window.show();
-    app.processEvents();
+    for (int turn = 0; turn < 5; turn++)
+        app.processEvents();
 
     operators::OperatorResult answer;
     const operators::CallStatus status = window.call(name, params, answer);

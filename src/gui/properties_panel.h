@@ -1,25 +1,80 @@
 #pragma once
 
-#include <QtWidgets/QWidget>
+#include <QtCore/QAbstractListModel>
+#include <QtCore/QObject>
+#include <QtCore/QSortFilterProxyModel>
+#include <QtCore/QString>
 
 #include <functional>
 #include <string>
 #include <utility>
 #include <vector>
 
-class QLabel;
-class QDoubleSpinBox;
-class QCheckBox;
-class QVBoxLayout;
-
 namespace mmdm {
 namespace gui {
+
+//   The panel's cells, one row each: which cell it is, the page it stands on, the words it shows, whether it can be
+//   typed into and the label the row above it prints. The panel's own reading and the delegates the scene draws read
+//   this one table; no cell of the panel is kept anywhere else.
+class PropertiesModel : public QAbstractListModel {
+    Q_OBJECT
+  public:
+    enum Role { ComponentRole = Qt::UserRole + 1, ValueRole, TextRole, EnabledRole, PageRole, LabelRole };
+
+    struct Row {
+        std::string component;
+        std::string page;
+        double value = 0.0;
+        std::string text;
+        bool enabled = false;
+        std::string label;
+    };
+
+    explicit PropertiesModel(QObject *parent = nullptr);
+
+    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    void show_rows(std::vector<Row> rows);
+
+    int rows() const { return static_cast<int>(rows_.size()); }
+    const Row *the_row(int row) const;
+    //   The row one component stands on, or -1: a component this table does not carry is not a cell of this panel.
+    int the_row_of(const std::string &component) const;
+    //   The words and the number one cell holds, and the write that moves them. A write says which roles moved, so a
+    //   delegate that stands on one of them is told once.
+    void put_the_text(int row, const std::string &text);
+    void put_the_value(int row, double value);
+    void put_the_enabled(int row, bool enabled);
+    void put_the_label(int row, const std::string &label);
+
+  private:
+    std::vector<Row> rows_;
+};
 
 //   The properties panel's body: the summary of the session it stands on, the pose of the selection as seven cells, the
 //   selected morph's weight, and the scene camera's framing. A cell hands its number to the window, and the window
 //   turns it into one call; the panel changes no value itself. It reads two answers (the session's state and the
 //   properties of the selection) and keeps no conclusion of its own beside them.
-class PropertiesPanel {
+class PropertiesPanel : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QObject *model READ model CONSTANT)
+    Q_PROPERTY(QObject *poseModel READ pose_model CONSTANT)
+    Q_PROPERTY(QObject *morphModel READ morph_model CONSTANT)
+    Q_PROPERTY(QObject *cameraModel READ camera_model CONSTANT)
+    Q_PROPERTY(QString poseLine READ pose_line_q NOTIFY changed)
+    Q_PROPERTY(QString problem READ problem_q NOTIFY changed)
+    Q_PROPERTY(QString stateText READ state_text_q NOTIFY changed)
+    Q_PROPERTY(QString morphLine READ morph_line_q NOTIFY changed)
+    Q_PROPERTY(QString cameraLine READ camera_line_q NOTIFY changed)
+    Q_PROPERTY(QString perspectiveLabel READ perspective_label_q NOTIFY changed)
+    Q_PROPERTY(bool perspective READ perspective NOTIFY changed)
+    Q_PROPERTY(bool bonePage READ bone_page_is_shown NOTIFY changed)
+    Q_PROPERTY(bool transformPage READ transform_page_is_shown NOTIFY changed)
+    Q_PROPERTY(bool morphPage READ morph_page_is_shown NOTIFY changed)
+    Q_PROPERTY(bool cameraPage READ camera_page_is_shown NOTIFY changed)
+
   public:
     static const char *body_object_name() { return "mmdm_properties_body"; }
     static const char *state_label_name() { return "mmdm_properties_state"; }
@@ -60,13 +115,11 @@ class PropertiesPanel {
         std::string component;
         double value = 0.0;
         bool enabled = false;
-        //   The words the cell shows: a confirm writes the landed number back and the hand reads it there, so the text
-        //   is a cell of its own and not a rendering of the number.
         std::string text;
     };
 
-    //   What the panel holds right now, read off its own widgets: the answer a script asks for. The pages are the
-    //   containers' own visibility, which is not the same question as whether a cell holds a number.
+    //   What the panel holds right now, read off its own cells: the answer a script asks for. The pages are the cells'
+    //   own visibility, which is not the same question as whether a cell holds a number.
     struct LiveFields {
         std::string pose_line;
         PageVisibility visible;
@@ -81,7 +134,7 @@ class PropertiesPanel {
         std::string problem;
     };
 
-    explicit PropertiesPanel(QWidget *body);
+    explicit PropertiesPanel(QObject *parent = nullptr);
 
     void set_preview_callback(std::function<bool(const std::string &, double, std::string *)> callback);
     void set_commit_callback(std::function<bool(const std::string &, double, std::string *)> callback);
@@ -104,39 +157,63 @@ class PropertiesPanel {
     bool preview(const std::string &component, double value, std::string *problem);
     void cancel();
 
-    QWidget *body() const { return body_; }
+    //   What the scene tells the panel about itself: the cell the keyboard went into (a refresh never rewrites that
+    //   one, and the four rotation cells are one number, so one of them holding the keyboard freezes all four), the
+    //   words a cell now holds while it is being typed into, the confirm a cell takes, and the camera page's switch.
+    Q_INVOKABLE void note_the_focus(const QString &component, bool holds);
+    Q_INVOKABLE void cell_edited(const QString &component, const QString &text);
+    Q_INVOKABLE void cell_confirmed(const QString &component);
+    Q_INVOKABLE void perspective_toggled(bool checked);
+
+    QObject *model() { return model_; }
+    QObject *pose_model() { return pose_rows_; }
+    QObject *morph_model() { return morph_rows_; }
+    QObject *camera_model() { return camera_rows_; }
+
+    QString pose_line_q() const { return QString::fromStdString(pose_line_); }
+    QString problem_q() const { return QString::fromStdString(problem_); }
+    QString state_text_q() const { return QString::fromStdString(state_text_); }
+    QString morph_line_q() const { return QString::fromStdString(morph_line_); }
+    QString camera_line_q() const { return QString::fromStdString(camera_line_); }
+    QString perspective_label_q() const { return QString::fromStdString(perspective_label_); }
+    bool perspective() const { return perspective_; }
+    bool bone_page_is_shown() const { return visible_.bone; }
+    bool transform_page_is_shown() const { return visible_.transform; }
+    bool morph_page_is_shown() const { return visible_.morph; }
+    bool camera_page_is_shown() const { return visible_.camera; }
+
+  signals:
+    void changed();
+    //   One cell's words moved by something other than the keyboard inside it: a refresh, or the confirm a call landed.
+    void the_cell_was_written(const QString &component, const QString &text);
 
   private:
-    void refresh_the_summary(const std::string &the_state_reading);
-    void refresh_the_pages(const std::string &the_properties_reading);
-    void build_the_bone_page(QVBoxLayout *column);
-    void build_the_transform_page(QVBoxLayout *column);
-    void build_the_morph_page(QVBoxLayout *column);
-    void build_the_camera_page(QVBoxLayout *column);
-    void enable_the_pose_cells(bool can_translate, bool can_rotate);
-    QDoubleSpinBox *make_a_field(QWidget *parent, const std::string &component, double low, double high);
-    QDoubleSpinBox *the_field(const std::string &component) const;
+    void refresh_the_lines();
+    void refresh_the_cells(const std::string &the_properties_reading);
     void show_a_number(const std::string &component, double value);
+    bool the_cell_holds_the_keyboard(const std::string &component) const;
     bool a_rotation_cell_holds_the_keyboard() const;
     void say_the_problem(const std::string &problem);
-    static bool the_box_holds_the_keyboard(const QDoubleSpinBox *box);
+    void put_the_text(int row, const std::string &text, bool tell_the_scene);
 
-    QWidget *body_ = nullptr;
-    QLabel *state_label_ = nullptr;
-    QWidget *bone_page_ = nullptr;
-    QWidget *transform_page_ = nullptr;
-    QWidget *morph_page_ = nullptr;
-    QWidget *camera_page_ = nullptr;
-    QLabel *pose_label_ = nullptr;
-    QLabel *morph_label_ = nullptr;
-    QLabel *camera_label_ = nullptr;
-    QLabel *problem_label_ = nullptr;
-    QDoubleSpinBox *morph_field_ = nullptr;
-    QCheckBox *perspective_ = nullptr;
-    std::vector<QDoubleSpinBox *> fields_;
-    //   Each row's own label beside the catalog key it reads: a retranslation is the key read again, never a second
-    //   copy of the text.
-    std::vector<std::pair<std::string, QLabel *>> labels_;
+    PropertiesModel *model_ = nullptr;
+    QSortFilterProxyModel *pose_rows_ = nullptr;
+    QSortFilterProxyModel *morph_rows_ = nullptr;
+    QSortFilterProxyModel *camera_rows_ = nullptr;
+    std::string state_text_;
+    std::string state_reading_;
+    std::string properties_reading_;
+    std::string pose_line_;
+    std::string morph_line_;
+    std::string camera_line_;
+    std::string perspective_label_;
+    std::string problem_;
+    //   The morph this weight cell belongs to: the one the cell was filled from, kept while the cell holds the
+    //   keyboard so a click into another row does not move a half-typed number onto another morph.
+    std::string the_morph_cell_belongs_to_;
+    std::string focused_;
+    bool perspective_ = false;
+    PageVisibility visible_;
     std::function<bool(const std::string &, double, std::string *)> preview_;
     std::function<bool(const std::string &, double, std::string *)> commit_;
     std::function<void()> cancel_;

@@ -1,6 +1,6 @@
-#include "gui_next/palette.h"
+#include "gui/palette.h"
 
-#include "gui_next/selection_paint.h"
+#include "gui/selection_paint.h"
 
 #include <QtGui/QGuiApplication>
 #include <QtGui/QStyleHints>

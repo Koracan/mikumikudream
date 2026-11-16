@@ -2,11 +2,12 @@
 
 #include "gui/platform.h"
 #include "gui/window.h"
+
 #include "host/python_script.h"
 #include "operators/answer.h"
 #include "operators/door.h"
 
-#include <QtWidgets/QApplication>
+#include <QtGui/QGuiApplication>
 
 #include <cstdio>
 #include <string>
@@ -28,10 +29,10 @@ int run_a_script(int argc, char **argv, const std::vector<std::string> &args) {
         std::fflush(stderr);
         return operators::kRefused;
     }
-    QApplication app(argc, argv);
+    QGuiApplication app(argc, argv);
     MainWindow window;
-    window.show();
-    app.processEvents();
+    for (int turn = 0; turn < 5; turn++)
+        app.processEvents();
     //   One script is one outermost scope: the calls it makes land on this window's session and the checkpoint is
     //   pushed once when it closes, exactly as a click of this window does.
     const operators::OperatorDoor::ScriptScope the_scope = window.host().open_a_script_scope();

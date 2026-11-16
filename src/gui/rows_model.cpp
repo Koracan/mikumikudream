@@ -1,6 +1,6 @@
-#include "gui_next/rows_model.h"
+#include "gui/rows_model.h"
 
-#include "gui_next/language.h"
+#include "gui/language.h"
 
 #include <algorithm>
 

@@ -12,7 +12,6 @@
 #include <QtCore/QCoreApplication>
 #include <QtCore/QString>
 #include <QtGui/QKeyEvent>
-#include <QtWidgets/QTreeWidget>
 
 #include <algorithm>
 #include <string>
@@ -33,30 +32,6 @@ std::string selection_text_of(const StructureView &view) {
     for (const std::string &identity : view.the_marked_rows())
         marked += (marked.empty() ? "" : ",") + identity;
     return marked;
-}
-
-bool the_mode_of(const Params &params, values::SelectMode *out) {
-    const std::string name = operators::param_text(params, "mode");
-    if (name.empty()) {
-        *out = values::SelectMode::Replace;
-        return true;
-    }
-    for (const values::SelectMode mode :
-         {values::SelectMode::Replace, values::SelectMode::Add, values::SelectMode::Remove}) {
-        if (name == select_mode_name(mode)) {
-            *out = mode;
-            return true;
-        }
-    }
-    return false;
-}
-
-std::string the_mode_names() {
-    std::string names;
-    for (const values::SelectMode mode :
-         {values::SelectMode::Replace, values::SelectMode::Add, values::SelectMode::Remove})
-        names += (names.empty() ? "" : ", ") + std::string(select_mode_name(mode));
-    return names;
 }
 
 std::vector<std::string> the_cells_only_a_window_has() {
@@ -120,15 +95,6 @@ std::string the_live_reading_text(const StructureView::LiveReading &reading, boo
            ",\"page_step\":" + an_integer(reading.hscroll.page_step) +
            ",\"value\":" + an_integer(reading.hscroll.value) + "},\"elided\":[" + elided + "],\"missing\":[" +
            a_list_of(reading.missing) + "]}";
-}
-
-//   The model a row stands on, as the number the identity readings report: a row's own model cell is the slot the
-//   model stands in, and the selection speaks of the model's own number.
-int the_model_number_of(const EditData &edit, const values::RowIdentity &row) {
-    if (row.model <= 0)
-        return edit.models() > 0 ? edit.model_at(0)->model_identity() : 0;
-    const ModelValue *model = edit.model_at(static_cast<std::size_t>(row.model));
-    return model == nullptr ? 0 : model->model_identity();
 }
 
 }
@@ -208,8 +174,6 @@ void register_the_structure_calls() {
             if (view != nullptr) {
                 reading = view->live_reading();
             } else {
-                //   没有窗口的那一跑读不到这几格：整条读数照旧是一个对象，缺的是哪几格在 missing
-                //   里点名，而不是把一条它本来答得出一半的读数整条拒掉。
                 reading.missing = the_cells_only_a_window_has();
             }
             answer.reading.text =
@@ -303,7 +267,7 @@ void register_the_structure_calls() {
             }
             const std::string before = window->the_last_answer_command();
             window->set_the_focus_to(StructureView::tree_object_name(), nullptr);
-            QWidget *tree = window->the_widget_named(StructureView::tree_object_name());
+            QObject *tree = window->the_widget_named(StructureView::tree_object_name());
             if (tree == nullptr) {
                 answer.refuse("structure_key: this window has no structure view widget; nothing was"
                               " done");
@@ -311,7 +275,8 @@ void register_the_structure_calls() {
                 return answer;
             }
             QKeyEvent press(QEvent::KeyPress, Qt::Key_Delete, Qt::NoModifier);
-            QCoreApplication::sendEvent(tree, &press);
+            QObject *receiver = window->the_window() != nullptr ? static_cast<QObject *>(window->the_window()) : tree;
+            QCoreApplication::sendEvent(receiver, &press);
             answer.reading.text =
                 std::string("{\"key\":") + a_quoted(key) + ",\"landed\":" +
                 a_quoted(before == window->the_last_answer_command() ? std::string()
@@ -435,8 +400,6 @@ void register_the_structure_calls() {
             answer.reading.shape = operators::AnswerShape::Text;
             const std::string identity = operators::param_text(params, "row");
             values::RowIdentity parsed;
-            //   One click of this view: the group rows need the widget (that is where a fold lives), so this
-            //   call reads the window the same way every other call of this layer does.
             MainWindow *window = the_window_or_nothing("structure_row", answer);
             if (window == nullptr)
                 return answer;
@@ -479,7 +442,6 @@ void register_the_structure_calls() {
                     answer.reading.text = answer.refusal;
                     return answer;
                 }
-                //   组行只开合：会话的选择一格不动，所以这里一格都不写。
                 std::string folded;
                 for (const std::string &one : structure->folded_rows())
                     folded += (folded.empty() ? "" : ",") + a_quoted(one);
@@ -492,9 +454,6 @@ void register_the_structure_calls() {
                                       ",\"selected\":" + a_quoted(selection_text_of(*structure)) + "}";
                 return answer;
             }
-            //   这一次点击要改的那几行：手势怎么翻成行与方式只有一处，视图自己那一下走的也是它。每一行都走
-            //   select_row 那一条写选择的门，于是"站在哪一份模型上"、"Ctrl 与 Shift 跨模型被拒"只有一处实现。
-            //   锚点读的是这一下之前的当前行，所以先把该交出去的那几行算出来，再落当前行。
             const std::vector<std::pair<std::string, values::SelectMode>> touched =
                 structure->the_rows_this_click_names(identity, gesture);
             structure->set_the_current_row(identity);

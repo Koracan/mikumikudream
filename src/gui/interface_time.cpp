@@ -1,24 +1,17 @@
 #include "gui/interface_support.h"
 
-#include "gui/key_widgets.h"
-#include "gui/language.h"
 #include "gui/time_view.h"
 #include "gui/window.h"
 
-#include "operators/rig_family.h"
 #include "operators/row_model.h"
 #include "operators/values.h"
-#include "operators/viewport_scene.h"
-#include "operators/world.h"
-#include "session/phase_ledger.h"
 #include "session/view_write.h"
 
-#include <QtCore/QCoreApplication>
 #include <QtCore/QString>
 #include <QtGui/QKeyEvent>
 
-#include <algorithm>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace mmdm {
@@ -46,24 +39,33 @@ std::string the_time_view_text(const TimeView &view) {
            ",\"line_x\":" + an_integer(view.line_x()) + ",\"drawn\":[" + drawn + "]}";
 }
 
+const std::vector<operators::DataField> &the_time_view_declaration() {
+    static const std::vector<operators::DataField> cells{
+        {"zoom", DataType::Integer},
+        {"scroll", DataType::Integer},
+        {"scroll_row", DataType::Integer},
+        {"filter", DataType::Text},
+        {"rows", DataType::Integer},
+        {"start", DataType::Integer},
+        {"end", DataType::Integer},
+        {"frame", DataType::Integer},
+        {"playing", DataType::Boolean},
+        {"line_x", DataType::Integer},
+        {"drawn", DataType::List, false, {}, "the identity of each row the grid draws"}};
+    return cells;
 }
 
+}
+
+//   The six calls of this window's time surface: what it shows, how it is drawn, the key it takes, the frame box, the
+//   diamond a call lands on, and the playback. Every one of them is the old front end's own sentence, parameter for
+//   parameter; the widget behind them is this tree's.
 void register_the_time_calls() {
     add_operator(a_call_with_data(
         "time_view", "the rows, the columns and the keys the time view shows", {},
         AnswerData{
             "the rows, the columns and the keys the time view shows, with the cells it is scrolled and zoomed by",
-            {{"zoom", DataType::Integer},
-             {"scroll", DataType::Integer},
-             {"scroll_row", DataType::Integer},
-             {"filter", DataType::Text},
-             {"rows", DataType::Integer},
-             {"start", DataType::Integer},
-             {"end", DataType::Integer},
-             {"frame", DataType::Integer},
-             {"playing", DataType::Boolean},
-             {"line_x", DataType::Integer},
-             {"drawn", DataType::List, false, {}, "the identity of each row the grid draws"}}},
+            the_time_view_declaration()},
         [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("time_view", answer);
@@ -97,17 +99,7 @@ void register_the_time_calls() {
         },
         AnswerData{
             "the rows, the columns and the keys the time view shows, with the cells it is scrolled and zoomed by",
-            {{"zoom", DataType::Integer},
-             {"scroll", DataType::Integer},
-             {"scroll_row", DataType::Integer},
-             {"filter", DataType::Text},
-             {"rows", DataType::Integer},
-             {"start", DataType::Integer},
-             {"end", DataType::Integer},
-             {"frame", DataType::Integer},
-             {"playing", DataType::Boolean},
-             {"line_x", DataType::Integer},
-             {"drawn", DataType::List, false, {}, "the identity of each row the grid draws"}}},
+            the_time_view_declaration()},
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("time_display", answer);
@@ -323,117 +315,6 @@ void register_the_time_calls() {
             answer.view() = session::write_the_cursor(view, frame);
             answer.reading.text = std::string("{\"ticks\":") + an_integer(ticks) + ",\"frame\":" + an_integer(frame) +
                                   ",\"start\":" + an_integer(start) + ",\"end\":" + an_integer(end) + "}";
-            return answer;
-        }));
-
-    add_operator(a_call_with_data(
-        "beat_viewport",
-        "hand the viewport one beat: assemble the batch of bytes this frame stands on and let the picture catch up", {},
-        AnswerData{"what one beat of the viewport walked, whether the world moved, and the batch it handed over",
-                   {{"beat", DataType::Text},
-                    {"playing", DataType::Boolean},
-                    {"world_advanced", DataType::Boolean},
-                    {"world_carried", DataType::Boolean},
-                    {"world_moves", DataType::Integer},
-                    {"assembled", DataType::Boolean},
-                    {"frame", DataType::Integer},
-                    {"pixels", DataType::Text},
-                    {"picture", DataType::Text},
-                    {"drawn", DataType::Boolean},
-                    {"draws", DataType::Integer}}},
-        [](const Params &, const EditData &edit, const session::View &view, const session::EditStack &) {
-            AnswerWith<session::View> answer;
-            answer.view() = view;
-            answer.reading.shape = operators::AnswerShape::Text;
-            session::View stepped = view;
-            std::string walked = "idle";
-            if (view.playing()) {
-                const int start = static_cast<int>(edit.start_frame());
-                const int end = static_cast<int>(operators::the_end_of_the_timeline(edit));
-                int frame = static_cast<int>(view.cursor()) + 1;
-                if (frame > end)
-                    frame = start;
-                stepped = session::write_the_cursor(view, frame);
-                walked = "walked";
-            }
-            answer.view() = stepped;
-            //   The beat hands this batch to the one widget that draws it. The pixel pair is that widget's own; a
-            //   beat that has no pair assembles nothing, because assembly needs the aspect the camera is laid out
-            //   with and 0x0 is not an aspect.
-            MainWindow *window = the_window_of_this_run();
-            Viewport *viewport = window != nullptr ? window->viewport() : nullptr;
-            if (viewport == nullptr) {
-                answer.refuse("beat_viewport: refusing: this window has no viewport widget, so the batch of this"
-                              " beat has nowhere to be drawn; nothing was drawn");
-                answer.reading.text = answer.refusal;
-                return answer;
-            }
-            std::string no_canvas;
-            const ViewportSite site = the_canvas_of_the_window(&no_canvas);
-            if (!site.known()) {
-                answer.refuse("beat_viewport: refusing: " + no_canvas +
-                              ", and a batch is assembled for a pair of pixels; nothing was drawn");
-                answer.reading.text = answer.refusal;
-                return answer;
-            }
-            //   A stop still runs the world: the real-time preview carries its world one frame on every beat, and the
-            //   playback is the only beat that moves the cursor instead.
-            operators::WorldBeat advanced;
-            if (!stepped.playing()) {
-                //   照着真实时间推进世界的那一步有它自己的账：一停住播放，每拍的账就只剩这一步与装配。
-                const values::PhaseTimer advancing(values::Phase::RealTimeWorldAdvance);
-                advanced = operators::the_world_advances_one_beat(edit, stepped);
-            }
-            //   The gate: the key is every input this beat's assembly reads -- the edit data the picture stands on, the
-            //   view's own picture projection, the canvas the batch is laid out for, and how far the world has moved: a
-            //   world that took a step hands over a picture the widget does not hold, even when every cell of the view
-            //   stands still. That count only grows, where the stepper's own step count starts over with every build.
-            const long long world_moves = operators::the_world_account().moves;
-            const std::string batch =
-                edit.identity().hex() + "/" + stepped.picture_key().hex() + "/" + an_integer(world_moves);
-            const bool nothing_to_assemble = viewport->holds_the_batch(batch, site);
-            if (nothing_to_assemble) {
-                //   这一拍没有可装配的一批：只数一次，耗时为 0 是这件事本身的意思。
-                values::phase_note_us(values::Phase::ViewportBeatSkipped, 0.0);
-            } else {
-                session::SessionSceneRequest request;
-                request.width = site.width;
-                request.height = site.height;
-                request.overlay = stepped.overlay();
-                //   The overlay belongs to the model the selection stands on, and the selection names it by its
-                //   identity while assembly wants its position: the one door that turns the one into the other.
-                const std::size_t selected =
-                    operators::the_index_of_the_model(edit, stepped.selection().model_identity);
-                request.selected_model = selected < edit.models() ? selected : 0;
-                for (const BoneIndex bone : stepped.selection().bones)
-                    request.selected_bones.push_back(bone);
-                request.selected_controller = stepped.selection().controller;
-                request.main_bone = stepped.selection().main_bone();
-                request.camera_selected = stepped.selection().on_the_scene_camera;
-                const session::ViewportScene scene = session::assemble_viewport_scene(request, edit, stepped);
-                if (!scene.ok) {
-                    answer.refuse("beat_viewport: refusing: this beat's batch was not assembled: " + scene.error);
-                    answer.reading.text = answer.refusal;
-                    return answer;
-                }
-                std::vector<operators::HandleWire> wires;
-                if (stepped.display().gizmo) {
-                    wires = operators::the_handle_wires(
-                        operators::the_handles_of(edit, stepped, static_cast<FrameIndex>(scene.frame), site));
-                }
-                viewport->take_the_batch(scene, stepped.display(), wires, batch, site);
-            }
-            answer.reading.text = std::string("{\"beat\":") + a_quoted(walked) +
-                                  ",\"playing\":" + (stepped.playing() ? "true" : "false") +
-                                  ",\"world_advanced\":" + (advanced.advanced ? "true" : "false") +
-                                  ",\"world_carried\":" + (advanced.carried ? "true" : "false") +
-                                  ",\"world_moves\":" + an_integer(world_moves) +
-                                  ",\"assembled\":" + (nothing_to_assemble ? "false" : "true") +
-                                  ",\"frame\":" + an_integer(viewport->last_frame()) + ",\"pixels\":" +
-                                  a_quoted(std::to_string(site.width) + "x" + std::to_string(site.height)) +
-                                  ",\"picture\":" + a_quoted(viewport->last_picture()) +
-                                  ",\"drawn\":" + (viewport->report().ok ? "true" : "false") +
-                                  ",\"draws\":" + an_integer(viewport->report().frames) + "}";
             return answer;
         }));
 }

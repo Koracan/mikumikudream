@@ -2,116 +2,226 @@
 
 #include "gui/action_table.h"
 #include "gui/console_panel.h"
+#include "gui/interface_dialogs.h"
+#include "gui/menu_model.h"
 #include "gui/properties_panel.h"
+#include "gui/rows_model.h"
 #include "gui/structure_view.h"
 #include "gui/time_view.h"
 #include "gui/viewport.h"
+
+#include "gui/palette.h"
+#include "gui/window_gesture.h"
 #include "gpu_render/offscreen_frame.h"
 #include "host/host_hooks.h"
 #include "host/python_script.h"
 #include "host/session_host.h"
 #include "operators/door.h"
 
+#include <QtCore/QHash>
+#include <QtCore/QObject>
+#include <QtCore/QPointer>
 #include <QtCore/QString>
-#include <QtWidgets/QMainWindow>
+#include <QtCore/QVariantMap>
+#include <QtGui/QColor>
+#include <QtGui/QPalette>
 
+#include <array>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <vector>
 
-class QAction;
-class QDockWidget;
-class QLabel;
-class QPlainTextEdit;
-class QProgressBar;
-class QSplitter;
-class QStatusBar;
+class QQmlApplicationEngine;
+class QQuickWindow;
 class QTimer;
-class QToolButton;
 
 namespace mmdm {
 namespace gui {
 
-struct KeyRow;
+//   Every fact this window shows as one value: a pure function of the session, its history, the language this run speaks
+//   and the few cells the window owns itself (the help text a call handed it, the sentence it last said). A publish
+//   recomputes it, compares it whole with the one it published last, and tells the scene only about the cells that moved.
+struct TheProjection {
+    //   One row of the table as both panels draw it.
+    struct Row {
+        std::string identity;
+        std::string name;
+        std::string parent;
+        int indent = 0;
+        values::RowClass kind = values::RowClass::Model;
+        std::vector<int> keys;
+        bool operator==(const Row &other) const {
+            return identity == other.identity && name == other.name && parent == other.parent &&
+                   indent == other.indent && kind == other.kind && keys == other.keys;
+        }
+    };
+    //   One row of this window's menus: the two cells the session answers.
+    struct Menu {
+        std::string name;
+        bool checked = false;
+        bool enabled = true;
+        bool operator==(const Menu &other) const {
+            return name == other.name && checked == other.checked && enabled == other.enabled;
+        }
+    };
 
-//   The one window this front end has. It holds the host (the three values this run stands on), the widgets that show
-//   them, and the menu rows; a call of the interface layer reads it out of the environment and reads this window.
-class MainWindow : public QMainWindow, public host::HostView, private operators::OperatorCallListener {
+    std::string title;
+    std::string status;
+    std::string help;
+    std::string language;
+    bool viewport_shown = true;
+    bool timeline_shown = true;
+    bool structure_shown = true;
+    bool properties_shown = true;
+    bool console_shown = false;
+    bool help_shown = false;
+    std::vector<Row> rows;
+    std::vector<std::string> marked;
+    std::string main;
+    int start_frame = 0;
+    int end_frame = 0;
+    int fps = 0;
+    int playhead = 0;
+    bool playing = false;
+    std::vector<Menu> menus;
+    std::string state_reading;
+    std::string properties_reading;
+
+    //   This one line is the whole-struct compare the publish stands on. C++17 has no defaulted comparison, so a cell
+    //   added above has to be added here as well: the self-test compares whole projections and would not see a cell this
+    //   line forgets.
+    bool operator==(const TheProjection &other) const {
+        return std::tie(title, status, help, language, viewport_shown, timeline_shown, structure_shown,
+                        properties_shown, console_shown, help_shown, rows, marked, main, start_frame, end_frame, fps,
+                        playhead, playing, menus, state_reading, properties_reading) ==
+               std::tie(other.title, other.status, other.help, other.language, other.viewport_shown,
+                        other.timeline_shown, other.structure_shown, other.properties_shown, other.console_shown,
+                        other.help_shown, other.rows, other.marked, other.main, other.start_frame, other.end_frame,
+                        other.fps, other.playhead, other.playing, other.menus, other.state_reading,
+                        other.properties_reading);
+    }
+};
+
+//   The one window this front end has: the host it stands on, the five panels it shows, the menu table it answers
+//   from, the names it can hand the keyboard to, and the beat that moves the playhead. It is a QObject because the
+//   window is drawn by the QML scene; the scene is handed to it, never guessed.
+class MainWindow : public QObject, public host::HostView, private operators::OperatorCallListener {
+    Q_OBJECT
+    Q_PROPERTY(QString title READ title_text NOTIFY title_text_changed)
+    Q_PROPERTY(QString statusText READ status_text_q NOTIFY status_text_changed)
+    Q_PROPERTY(QString languageText READ language_text_q NOTIFY language_changed)
+    Q_PROPERTY(QVariantMap menuTitles READ menu_titles NOTIFY language_changed)
+    Q_PROPERTY(QVariantMap dockTitles READ dock_titles NOTIFY language_changed)
+    Q_PROPERTY(bool viewportVisible READ viewport_is_shown NOTIFY panels_changed)
+    Q_PROPERTY(bool timelineVisible READ timeline_is_shown NOTIFY panels_changed)
+    Q_PROPERTY(bool structureVisible READ structure_is_shown NOTIFY panels_changed)
+    Q_PROPERTY(bool propertiesVisible READ properties_are_shown NOTIFY panels_changed)
+    Q_PROPERTY(bool consoleVisible READ console_is_shown NOTIFY panels_changed)
+    Q_PROPERTY(bool helpVisible READ help_is_shown NOTIFY panels_changed)
+    Q_PROPERTY(QString helpText READ help_text_q NOTIFY help_text_changed)
+    Q_PROPERTY(QObject *rowsModel READ rows_model_object CONSTANT)
+    Q_PROPERTY(QObject *menuModel READ menu_model_object CONSTANT)
+    Q_PROPERTY(StructureView *structureView READ structure CONSTANT)
+    Q_PROPERTY(TimeView *timeView READ time_view CONSTANT)
+    Q_PROPERTY(PropertiesPanel *propertiesPanel READ properties CONSTANT)
+    Q_PROPERTY(ConsolePanel *consolePanel READ console CONSTANT)
+    Q_PROPERTY(ChoiceDialog *choiceDialog READ choice_dialog CONSTANT)
+    Q_PROPERTY(QColor colorWindow READ color_window CONSTANT)
+    Q_PROPERTY(QColor colorWindowText READ color_window_text CONSTANT)
+    Q_PROPERTY(QColor colorText READ color_text CONSTANT)
+    Q_PROPERTY(QColor colorMid READ color_mid CONSTANT)
+    Q_PROPERTY(QColor colorButton READ color_button CONSTANT)
+    Q_PROPERTY(QColor colorLink READ color_link CONSTANT)
+    Q_PROPERTY(QColor colorHighlight READ color_highlight CONSTANT)
+    Q_PROPERTY(QColor colorHighlightedText READ color_highlighted_text CONSTANT)
+    Q_PROPERTY(QColor colorBase READ color_base CONSTANT)
+    Q_PROPERTY(QColor colorAlternateBase READ color_alternate_base CONSTANT)
+    Q_PROPERTY(QColor colorRowBand READ color_row_band CONSTANT)
+    Q_PROPERTY(QColor colorSelectionMain READ color_selection_main CONSTANT)
+    Q_PROPERTY(QColor colorSelectionMember READ color_selection_member CONSTANT)
+    Q_PROPERTY(QColor colorSelectionText READ color_selection_text CONSTANT)
+    Q_PROPERTY(QColor colorCheckFill READ color_check_fill CONSTANT)
+    Q_PROPERTY(QColor colorCheckText READ color_check_text CONSTANT)
+
   public:
-    explicit MainWindow(QWidget *parent = nullptr);
+    explicit MainWindow(QObject *parent = nullptr);
     ~MainWindow() override;
 
     static const char *const kTheWindowName;
 
+    //   Where this window's own warnings go: the one line of Qt's own that a run without a console would lose.
+    static void print_the_qt_message(QtMsgType type, const QMessageLogContext &context, const QString &text);
+
     host::SessionHost &host() { return host_; }
 
     //   What the control port asks a window it may have to answer for: whether a dialog of this window is up (the
-    //   question is asked of this window's own bookkeeping, because activeModalWidget() answers wrongly on the
-    //   offscreen platform) and the pixel pair one request would draw into.
+    //   question is asked of this window's own bookkeeping, because the offscreen platform answers it wrongly) and the
+    //   pixel pair one request would draw into. That pair is the viewport's own canvas and not a second reading of the
+    //   item's geometry: the host port still declares the question, so this window answers it from the one canvas.
     bool modal_is_up() override;
     ViewportSite the_viewport_site() const override;
     void note_a_dialog_opened(bool opened) { a_dialog_is_up_ = opened; }
     const session::Session &the_session() const { return host_.the_session(); }
 
-    Viewport *viewport() const { return viewport_; }
-    TimeView *time_view() const { return time_view_; }
+    Viewport *viewport() const;
+    TimeView *time_view() const { return time_view_.get(); }
     StructureView *structure() const { return structure_.get(); }
     PropertiesPanel *properties() const { return properties_.get(); }
     ConsolePanel *console() const { return console_.get(); }
-    QDockWidget *dock_structure() const { return dock_structure_; }
-    QDockWidget *dock_properties() const { return dock_properties_; }
-    QDockWidget *dock_help() const { return dock_help_; }
-    QSplitter *central_splitter() const { return central_; }
-    QPlainTextEdit *help_text() const { return help_text_; }
-    QToolButton *language_button() const { return status_language_; }
-    QProgressBar *progress_bar() const { return progress_; }
-    QToolButton *progress_cancel_button() const { return progress_cancel_; }
+    ChoiceDialog *choice_dialog() const { return choice_.get(); }
 
-    //   One call of this window: the door runs it and lands what it wrote, then the window catches up. The status the
-    //   door answered with and the answer itself are handed back unchanged.
+    //   One call of this window: the door runs it and lands what it wrote, then the window catches up.
     operators::CallStatus call(const std::string &name, const operators::Params &params,
                                operators::OperatorResult &answer);
 
-    //   One menu row: its arguments are resolved here out of the values this window shows (a switch row names the
-    //   target, not the state), and the row lands on the door as one call. The answer's own line comes back. A row that
-    //   lands on a script runs that file under this run's data root, on this window's session. A row whose argument is
-    //   a file asks for it through this window's one dialog; when nothing could be asked or handed on, the sentence
-    //   comes back in *problem and the row runs nothing.
+    //   One menu row: its arguments are resolved here out of the values this window shows, and the row lands on the
+    //   door as one call. The answer's own line comes back; a row that cannot run says why in *problem.
     std::string trigger(const std::string &row_name, std::string *problem = nullptr);
 
     //   One file dialog, named by the kind this build declares, put on the display by the one place that does that,
-    //   with this window's modal bookkeeping around it (the control port holds its queue while a dialog is up). A name
-    //   this build has no kind for is refused with the ones it has.
+    //   with this window's modal bookkeeping around it (the control port holds its queue while a dialog is up).
     std::string the_path_asked_for(const std::string &kind, std::string *problem);
 
-    //   The console's one line: a request of this window's interpreter, in the namespace the panel keeps. One request
-    //   is one outermost scope, exactly like one click, so the checkpoint is pushed once when it closes.
     std::string run_the_console_line(const std::string &code);
-
-    //   A menu row that lands on a script: the file is named relative to this run's data root, it runs on this window's
-    //   session as one outermost scope, and its report comes back unchanged (a row whose file is not there is a
-    //   refusal that names the path, never a silence).
     ScriptReport run_a_script_under_the_data_root(const std::string &relative_path);
 
-    //   Put the widgets where the values now stand. It is the one place the window reads a value into a widget.
+    //   One publish, and the one entry a scope close, a click and the refresh call all take: the projection is recomputed,
+    //   compared whole with the one this window published last, and only the cells that moved are told to the scene.
+    //   Nothing moved says nothing.
     void catch_up();
+    //   The language is one cell of that projection, so a language call takes the same entry rather than a second fill.
     void retranslate();
 
-    //   The one sentence the status bar carries: the cells the session stands on, or the verdict of the last call.
+    //   The judge the old mechanism left behind: the cells a publish would tell right now, named by the publish table.
+    //   Empty says the scene holds every fact of the session. A difference the table cannot name is published under the
+    //   one name below, because that is a cell of the projection with no row to tell anyone about it.
+    std::vector<std::string> the_unpublished_cells();
+    static const char *const kACellNoRowNames;
+
+    //   What a publish costs this thread, measured between its first and its last line: recorded in a ring, never judged.
+    struct PublishTiming {
+        long long publishes = 0;
+        long long scopes = 0;
+        long long notifies = 0;
+        long long samples = 0;
+        long long last_us = 0;
+        long long median_us = 0;
+        long long p95_us = 0;
+    };
+    PublishTiming the_publish_timing() const;
+    std::vector<long long> the_publish_samples_us() const;
+
     std::string the_status_text() const;
     void say(const std::string &text);
     const std::string &the_last_answer_text() const { return last_answer_text_; }
     const std::string &the_last_answer_command() const { return last_answer_command_; }
 
-    //   The widgets' own entries: a pointer event and a key both become one call, exactly like a probe would make it.
     void the_pointer_arrived(const PointerEvent &event);
-    //   One row of the keymap, run: a menu row goes through the entry a click on it uses, the viewport's keys go to
-    //   that widget's keyboard call, and a row that names a call runs it with no parameters. The line comes back.
-    std::string run_a_key_row(const KeyRow &row);
 
-    long long refreshes() const { return refreshes_; }
-    //   The beats that ran, and how many the schedule has counted: the second minus the first is what a stalled beat dropped.
+    long long refreshes() const { return publishes_; }
     long long beats() const { return beats_; }
     long long beats_due() const { return beat_ordinal_; }
     int beat_lag_ms() const { return beat_lag_ms_; }
@@ -120,8 +230,7 @@ class MainWindow : public QMainWindow, public host::HostView, private operators:
     void the_beat_arrived();
 
     //   The pane a divider call names: how many pixels it may take and how many it has now. The two panes of the
-    //   central splitter share one length, the two docks share the row they stand in, so each has a range and not a
-    //   number.
+    //   central split share one length, so each has a range and not a number.
     struct PaneExtent {
         int minimum = 0;
         int maximum = 0;
@@ -131,113 +240,177 @@ class MainWindow : public QMainWindow, public host::HostView, private operators:
     bool the_pane_is_shown(session::AppPanel panel) const;
     bool put_the_pane_at(session::AppPanel panel, int pixels);
 
-    //   The docks this window carries, by the name a call names one, and the dock that name stands for: one dock, one
-    //   panel cell.
+    //   The panels this window carries, by the name a call names one, and the cell that name stands for.
     static std::string the_dock_names_text(const std::string &separator);
-    QDockWidget *the_dock_named(const std::string &name) const;
     session::AppPanel the_cell_of_a_dock(const std::string &name) const;
+    //   How many times this panel's close was asked for (a deferred close is one request, counted once).
+    long long the_closes_of(session::AppPanel panel) const;
+    void the_panel_was_closed(session::AppPanel panel);
 
-    //   Which widget the keyboard goes to, by name. The names are the roster this window can hand it to right now.
-    QWidget *the_widget_named(const std::string &name) const;
+    //   Which item the keyboard goes to, by name. The names are the roster this window can hand it to right now.
+    QObject *the_widget_named(const std::string &name) const;
     std::vector<std::string> the_focusable_names() const;
     bool set_the_focus_to(const std::string &name, std::string *problem);
     std::string the_focus_name() const;
     session::View show_the_help(const std::string &payload);
-    //   Two entries of one keymap: the filter takes the rows a focused widget would keep for itself, and every row the
-    //   widget lets through still arrives here on its way up.
-    bool eventFilter(QObject *watched, QEvent *event) override;
-    void keyPressEvent(QKeyEvent *event) override;
 
-    //   The menu rows this window built, in the order the menus hold them, with the panel toggle among them.
+    //   The menu rows this window built, in the order the menus hold them.
     const std::vector<std::string> &the_rows() const { return rows_; }
-    QAction *the_row_action(const std::string &name) const;
+    const MenuRow *the_row(const std::string &name) const;
     std::string the_menu_titles() const;
     int rows_in_the_menu(const std::string &menu) const;
     void set_the_row_tick(const std::string &name, bool on);
     bool the_row_tick(const std::string &name) const;
-    //   Whether a row of this window's menus can be pressed right now: the name it lands on is in this run's table (a
-    //   script row is a file this run carries), and the two rows that move the edit history say whether there is a
-    //   step to move. The menu bar and a row's own context menu read this one answer.
     bool the_row_can_act(const MenuAction &row) const;
 
-    //   A call is one scope and a script's calls are one scope together, so the window follows the values once, when
-    //   the outermost scope closes -- the moment the checkpoint lands too. The calls themselves are not answered one by
-    //   one: a window that did both would rebuild every panel twice per call.
     void note_the_call(const operators::OperatorCallEvent &the_call) override;
     void note_the_scope_closed(const operators::OperatorScopeReport &the_scope) override;
 
-  protected:
-    void showEvent(QShowEvent *event) override;
-    void resizeEvent(QResizeEvent *event) override;
+    //   The QML side of this window: it hands the scene over once, registers every item a call may name, and calls
+    //   these entries back. Nothing here climbs the object tree to find something.
+    Q_INVOKABLE void attach_window(QQuickWindow *window);
+    QQuickWindow *the_window() const { return window_.data(); }
+    Q_INVOKABLE void register_named(const QString &name, QObject *item);
+    Q_INVOKABLE void menu_row_triggered(const QString &name);
+    //   The scene's half of the key entry: a press the item that holds the keyboard let go, answered by the keymap
+    //   (true = the table took it). The other half is the filter every key of this window passes first.
+    Q_INVOKABLE bool key_pressed(int key, int modifiers);
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    Q_INVOKABLE void close_the_panel(const QString &name);
+    Q_INVOKABLE void console_line_entered(const QString &code);
+    Q_INVOKABLE void language_pressed();
+    Q_INVOKABLE void progress_cancel_pressed();
+
+    QString title_text() const { return QString::fromStdString(published_.title); }
+    QString status_text_q() const { return QString::fromStdString(published_.status); }
+    QString language_text_q() const;
+    QVariantMap menu_titles() const;
+    QVariantMap dock_titles() const;
+    QString help_text_q() const { return QString::fromStdString(published_.help); }
+    QObject *rows_model_object() { return rows_model_.get(); }
+    QObject *menu_model_object() { return menu_model_.get(); }
+
+    bool viewport_is_shown() const { return published_.viewport_shown; }
+    bool timeline_is_shown() const { return published_.timeline_shown; }
+    bool structure_is_shown() const { return published_.structure_shown; }
+    bool properties_are_shown() const { return published_.properties_shown; }
+    bool console_is_shown() const { return published_.console_shown; }
+    bool help_is_shown() const { return published_.help_shown; }
+
+    QColor color_window() const { return the_application_colour(QPalette::Window); }
+    QColor color_window_text() const { return the_application_colour(QPalette::WindowText); }
+    QColor color_text() const { return the_application_colour(QPalette::Text); }
+    QColor color_mid() const { return the_application_colour(QPalette::Mid); }
+    QColor color_button() const { return the_application_colour(QPalette::Button); }
+    QColor color_link() const { return the_application_colour(QPalette::Link); }
+    QColor color_highlight() const { return the_application_colour(QPalette::Highlight); }
+    QColor color_highlighted_text() const { return the_application_colour(QPalette::HighlightedText); }
+    QColor color_base() const { return the_application_colour(QPalette::Base); }
+    QColor color_alternate_base() const { return the_application_colour(QPalette::AlternateBase); }
+    QColor color_row_band() const { return the_row_band_colour(); }
+    QColor color_selection_main() const { return the_selection_fill(true); }
+    QColor color_selection_member() const { return the_selection_fill(false); }
+    QColor color_selection_text() const { return the_selection_text(); }
+    QColor color_check_fill() const { return the_check_paint().fill; }
+    QColor color_check_text() const { return the_check_paint().text; }
+
+  signals:
+    void title_text_changed();
+    void status_text_changed();
+    void language_changed();
+    void panels_changed();
+    void help_text_changed();
+    void pane_requested(const QString &panel, int pixels);
 
   private:
-    void build_the_menus();
-    void build_the_central_area();
-    void build_the_docks();
-    void build_the_status_bar();
-    void place_the_default_divider();
-    void apply_the_panels();
-    //   One dock's title bar asked to close: that panel is switched off by the same call the View menu row makes.
-    void the_panel_was_closed(session::AppPanel panel);
-    std::vector<std::string> the_marked_rows() const;
-    std::string the_main_mark() const;
-    std::vector<TimelineRow> the_timeline_rows(const values::RowModel &rows) const;
-    void refresh_the_properties();
-    void refresh_the_menus();
-    void the_title_follows_the_save_point();
-    bool the_focus_is_a_text_input() const;
+    void load_the_scene();
+    void build_the_menu_rows();
+    void the_one_row_of_the_table(const MenuAction &row, bool *checkable, bool *checked) const;
+    void shut_the_panel(session::AppPanel panel);
+    std::vector<TimelineRow> the_timeline_rows(const TheProjection &projection) const;
     std::vector<RowMenuItem> the_menu_of_the_row(const std::string &identity) const;
     std::string run_the_row_menu_item(const std::string &name, const std::string &identity);
     bool land_a_field(const std::string &component, double value, const char *phase, std::string *problem);
     ScriptInterpreter &interpreter();
-
-    host::SessionHost host_;
-    std::unique_ptr<ScriptInterpreter> interpreter_;
-    //   A dialog of this window is up: the control port holds its queue while it is, and the answer is this window's
-    //   own bookkeeping (the offscreen platform reports no active modal widget).
-    bool a_dialog_is_up_ = false;
-    //   这一跑那台离屏设备：一扇窗口一个（这类前端一个进程一扇），批次画在它上面，退出时由它说出这一跑真建过什么。
-    std::unique_ptr<OffscreenFrame> offscreen_;
-    Viewport *viewport_ = nullptr;
-    TimeView *time_view_ = nullptr;
-    QSplitter *central_ = nullptr;
-    QDockWidget *dock_structure_ = nullptr;
-    QDockWidget *dock_properties_ = nullptr;
-    QDockWidget *dock_help_ = nullptr;
-    QPlainTextEdit *help_text_ = nullptr;
-    QStatusBar *status_ = nullptr;
-    QLabel *status_port_ = nullptr;
-    QToolButton *status_language_ = nullptr;
-    QProgressBar *progress_ = nullptr;
-    QToolButton *progress_cancel_ = nullptr;
-    std::unique_ptr<StructureView> structure_;
-    std::unique_ptr<PropertiesPanel> properties_;
-    std::unique_ptr<ConsolePanel> console_;
     void start_the_beat();
     void stop_the_beat();
     void arm_the_next_beat(std::int64_t now_ns);
 
+    //   The publish: the whole projection of this instant, the one write per cell of the table below, and the reading of
+    //   what it cost. A publish adds no device work, waits for no other thread and starts no event loop of its own.
+    TheProjection the_projection_now();
+    void publish_the_projection();
+    void record_the_publish(long long micros);
+
+    //   One row of the publish table: the cell of the projection it answers for, the one question "did it move", and the
+    //   one write that tells the scene. The table is the whole list of what a publish says, and the roadmap the self-test
+    //   reads to name what it found.
+    struct ThePublish {
+        const char *cell;
+        bool (*moved)(const TheProjection &was, const TheProjection &now);
+        void (MainWindow::*tell)(const TheProjection &was, const TheProjection &now);
+    };
+    static const std::vector<ThePublish> &the_publish_table();
+    void tell_the_title(const TheProjection &was, const TheProjection &now);
+    void tell_the_status(const TheProjection &was, const TheProjection &now);
+    void tell_the_help(const TheProjection &was, const TheProjection &now);
+    void tell_the_language(const TheProjection &was, const TheProjection &now);
+    void tell_the_panels(const TheProjection &was, const TheProjection &now);
+    void tell_the_rows(const TheProjection &was, const TheProjection &now);
+    void tell_the_timeline(const TheProjection &was, const TheProjection &now);
+    void tell_the_menus(const TheProjection &was, const TheProjection &now);
+    void tell_the_readings(const TheProjection &was, const TheProjection &now);
+
+    host::SessionHost host_;
+    std::unique_ptr<ScriptInterpreter> interpreter_;
+    bool a_dialog_is_up_ = false;
+    std::unique_ptr<OffscreenFrame> offscreen_;
+
+    std::unique_ptr<RowsModel> rows_model_;
+    std::unique_ptr<MenuModel> menu_model_;
+    std::unique_ptr<StructureView> structure_;
+    std::unique_ptr<TimeView> time_view_;
+    std::unique_ptr<PropertiesPanel> properties_;
+    std::unique_ptr<ConsolePanel> console_;
+    std::unique_ptr<ChoiceDialog> choice_;
+
+    QHash<QString, QPointer<QObject>> named_;
+    QPointer<QQuickWindow> window_;
+    std::unique_ptr<QQmlApplicationEngine> engine_;
+
     QTimer *the_beat_ = nullptr;
-    //   The schedule the beat is due on: the moment beat zero was due, the number of the last beat that arrived, and how
-    //   late that one was.
     std::int64_t beat_anchor_ns_ = 0;
     long long beat_ordinal_ = 0;
     int beat_lag_ms_ = 0;
     long long beat_drops_ = 0;
+
     std::vector<std::string> rows_;
     std::string last_answer_text_;
     std::string last_answer_command_;
-    std::string status_text_;
-    std::string the_reading_in_hand_;
-    bool the_divider_was_placed_ = false;
-    bool catching_up_ = false;
+    //   The two cells this window owns rather than reads: the help text a call handed it, and the sentence it said that
+    //   the session's own status line does not say (a refusal). Both are inputs of the projection, not copies of it.
+    std::string help_text_;
+    std::string the_notice_;
+    std::map<session::AppPanel, long long> panel_closes_;
     bool in_the_beat_ = false;
-    long long refreshes_ = 0;
     long long beats_ = 0;
+
+    //   The projection this window published last, and what publishing it cost. The copy is the one the scene reads: it
+    //   is kept honest by recomputing and comparing, not by anyone remembering to overwrite a control.
+    TheProjection published_;
+    bool publishing_ = false;
+    long long publishes_ = 0;
+    long long scopes_ = 0;
+    long long notifies_ = 0;
+    static constexpr int kTheRingSize = 256;
+    std::array<long long, kTheRingSize> publish_us_{};
+    int publish_us_at_ = 0;
+    long long publish_samples_ = 0;
+    long long publish_us_last_ = 0;
 };
 
-//   The window this run has: the calls of this layer read it out of the environment, because a Qt widget tree is not
-//   one of the three values and a call cannot be handed it.
+//   The window this run has: the calls of this layer read it out of the environment, because the scene is not one of
+//   the three values and a call cannot be handed it.
 MainWindow *the_window_of_this_run();
 void note_the_window(MainWindow &window);
 void forget_the_window(MainWindow &window);

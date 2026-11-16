@@ -1,6 +1,6 @@
 #pragma once
 
-#include "gui_next/action_table.h"
+#include "gui/action_table.h"
 
 #include <QtCore/QAbstractListModel>
 #include <QtCore/QHash>

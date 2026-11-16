@@ -26,9 +26,10 @@
 namespace mmdm {
 namespace gui {
 
-//   渲染器那张表与算子表在同一处装：这一版程序有什么，两张表说的是同一件事的两半。cpu 那一格由渲染器库自带，
-//   这里装的是界面层这一版多出来的那几格（gpu），于是 render_frame 的 device 一格与绘制那一步是同一个答案。
-//   贴图解码器是同一件事的第三半：凡是没把那一种格式写进解码器的版本，遇到它就按名拒绝，而不是猜像素。
+//   The renderer table and the operator table are installed in the same place: what this build has is one fact with two
+//   halves. The cpu renderer comes with its library; this installs the grid the interface layer adds (gpu), so render_frame's
+//   device cell and the drawing step give the same answer. The image decoder is the third half: a build that does not
+//   write that format into the decoder refuses it by name instead of guessing pixels.
 void install_the_renderers() {
     for (const cpu_render::Renderer &renderer : interface_layer_renderers())
         (void)cpu_render::RendererRegistry::instance().add(renderer);

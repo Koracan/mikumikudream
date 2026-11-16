@@ -1,4 +1,3 @@
-#include "operators/answer.h"
 #include "gui/smoke.h"
 
 #include "gui/catalog_check.h"
@@ -9,8 +8,6 @@
 #include <QtCore/QString>
 #include <QtCore/qglobal.h>
 #include <QtGui/QGuiApplication>
-#include <QtWidgets/QApplication>
-#include <QtWidgets/QMenuBar>
 
 #include <cstdio>
 #include <string>
@@ -25,16 +22,16 @@ int the_smoke_test(int argc, char **argv) {
         std::fflush(stderr);
         return operators::kRefused;
     }
-    QApplication app(argc, argv);
+    QGuiApplication app(argc, argv);
 
     MainWindow window;
-    window.show();
-    app.processEvents();
-    //   One beat of this window: the batch of the session's own frame goes through the store's assembly slot and is
-    //   drawn by the viewport, so a build that cannot bring a device, a target and the pipelines up says so here
+    for (int turn = 0; turn < 5; turn++)
+        app.processEvents();
+    //   One beat of this window: the clock's own call runs, so a build that cannot reach its device says so here
     //   instead of promising a picture it never drew.
     window.beat_once();
-    app.processEvents();
+    for (int turn = 0; turn < 5; turn++)
+        app.processEvents();
 
     const CatalogCheck catalog = check_the_catalog();
     std::string report = the_smoke_report(window);
@@ -48,12 +45,12 @@ int the_smoke_test(int argc, char **argv) {
         return operators::kJudgedNo;
     }
     std::printf(
-        "[OK] gui smoke: Qt build %s / runtime %s, platform=%s, key widgets=%d/%d (objectName found, visible, laid"
-        " out; size>0 on %d of them), menus=%d (entry counts checked), top-level widgets=%d, %s\n",
+        "[OK] gui smoke: Qt build %s / runtime %s, platform=%s, key widgets=%d/%d (found by name, visible, placed;"
+        " size>0 on %d of them), menus=%d (entry counts checked), top-level windows=%d, %s\n",
         QT_VERSION_STR, qVersion(), qPrintable(QGuiApplication::platformName()),
         static_cast<int>(the_key_widgets().size()), static_cast<int>(the_key_widgets().size()),
-        the_size_checked_count(), static_cast<int>(window.menuBar()->actions().size()),
-        static_cast<int>(QApplication::topLevelWidgets().size()), the_catalog_counts(catalog).c_str());
+        the_size_checked_count(), static_cast<int>(the_menus().size()),
+        static_cast<int>(QGuiApplication::topLevelWindows().size()), the_catalog_counts(catalog).c_str());
     const std::string dump = the_widget_dump(window);
     std::printf("%s\n", dump.c_str());
     std::fflush(stdout);
