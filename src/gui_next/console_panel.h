@@ -14,8 +14,8 @@ namespace gui {
 class ConsolePanel : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString outputText READ output_text_q NOTIFY output_changed)
-    Q_PROPERTY(QString prompt READ prompt_text CONSTANT)
-    Q_PROPERTY(QString hint READ hint_text CONSTANT)
+    Q_PROPERTY(QString prompt READ prompt_text NOTIFY language_changed)
+    Q_PROPERTY(QString hint READ hint_text NOTIFY language_changed)
     Q_PROPERTY(QString runLabel READ run_label NOTIFY language_changed)
 
   public:
