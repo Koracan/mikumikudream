@@ -69,6 +69,5 @@ include(mmdm_qt)
 mmdm_setup_qt()
 if(MMDM_QT_AVAILABLE)
   add_subdirectory(src/gui)
-  add_subdirectory(src/gui_next)
 endif()
 

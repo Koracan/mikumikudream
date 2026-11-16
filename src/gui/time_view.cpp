@@ -2,23 +2,12 @@
 
 #include "gui/language.h"
 
-#include <QtCore/QString>
-#include <QtCore/QSignalBlocker>
-#include <QtGui/QFontMetrics>
-#include <QtGui/QMouseEvent>
-#include <QtGui/QPainter>
-#include <QtGui/QPaintEvent>
-#include <QtGui/QResizeEvent>
-#include <QtGui/QWheelEvent>
-#include <QtWidgets/QHBoxLayout>
-#include <QtWidgets/QLabel>
-#include <QtWidgets/QLineEdit>
-#include <QtWidgets/QScrollBar>
-#include <QtWidgets/QToolButton>
-#include <QtWidgets/QVBoxLayout>
+#include "core/log_line.h"
+
+#include <QtCore/QTimer>
 
 #include <algorithm>
-#include <cstdlib>
+#include <cstdio>
 
 namespace mmdm {
 namespace gui {
@@ -36,20 +25,19 @@ struct TheFilterNames {
     RowFilter filter;
     const char *name;
     const char *object_name;
-    const char *catalog_key;
 };
 
 const TheFilterNames kTheFilters[] = {
-    {RowFilter::Selected, "selected", "mmdm_time_view_filter", "time_view.filter_selected"},
-    {RowFilter::WithKeys, "with_keys", "mmdm_time_view_filter_with_keys", "time_view.filter_with_keys"},
-    {RowFilter::All, "all", "mmdm_time_view_filter_all", "time_view.filter_all"},
+    {RowFilter::Selected, "selected", "mmdm_time_view_filter"},
+    {RowFilter::WithKeys, "with_keys", "mmdm_time_view_filter_with_keys"},
+    {RowFilter::All, "all", "mmdm_time_view_filter_all"},
 };
 
 const std::string kAnEmptyIdentity;
 
 //   How many frames stand between two numbers of the ruler: the columns get a number each while they are wide, ten frames
 //   apart at the default zoom, and coarser still when they are narrow, so that two numbers never land on each other.
-int ruler_step(int px_per_frame) {
+int the_ruler_step(int px_per_frame) {
     if (px_per_frame >= 24)
         return 1;
     if (px_per_frame >= 12)
@@ -99,6 +87,17 @@ std::vector<bool> the_rows_with_their_ancestors(const std::vector<TimelineRow> &
 
 }
 
+const char *const TimeView::kPlayName = "mmdm_time_view_play";
+const char *const TimeView::kFrameName = "mmdm_time_view_frame";
+const char *const TimeView::kRangeName = "mmdm_time_view_range";
+const char *const TimeView::kTimeName = "mmdm_time_view_time";
+const char *const TimeView::kFilterName = "mmdm_time_view_filter";
+const char *const TimeView::kFilterKeysName = "mmdm_time_view_filter_with_keys";
+const char *const TimeView::kFilterSelectedName = "mmdm_time_view_filter_selected";
+const char *const TimeView::kDataName = "mmdm_time_view_data";
+const char *const TimeView::kHScrollName = "mmdm_time_view_hscroll";
+const char *const TimeView::kVScrollName = "mmdm_time_view_vscroll";
+
 const char *row_filter_name(RowFilter filter) {
     for (const TheFilterNames &one : kTheFilters) {
         if (one.filter == filter)
@@ -128,470 +127,183 @@ std::string row_filter_names_text(const std::string &separator) {
     return text;
 }
 
-const char *const TimeView::kPlayName = "mmdm_time_view_play";
-const char *const TimeView::kFrameName = "mmdm_time_view_frame";
-const char *const TimeView::kRangeName = "mmdm_time_view_range";
-const char *const TimeView::kTimeName = "mmdm_time_view_time";
-const char *const TimeView::kFilterName = "mmdm_time_view_filter";
-const char *const TimeView::kFilterKeysName = "mmdm_time_view_filter_with_keys";
-const char *const TimeView::kFilterSelectedName = "mmdm_time_view_filter_selected";
-const char *const TimeView::kDataName = "mmdm_time_view_data";
-const char *const TimeView::kHScrollName = "mmdm_time_view_hscroll";
-const char *const TimeView::kVScrollName = "mmdm_time_view_vscroll";
-
-TimeGrid::TimeGrid(QWidget *parent) : QWidget(parent) {
-    setObjectName(QString::fromUtf8(object_name()));
-    setFocusPolicy(Qt::StrongFocus);
-    setAutoFillBackground(true);
+TimeRowsFilter::TimeRowsFilter(TimeView *view) : QSortFilterProxyModel(view), view_(view) {
+    setDynamicSortFilter(true);
 }
 
-void TimeGrid::set_rows(const std::vector<TimelineRow> &rows) {
-    rows_ = rows;
-    update();
+void TimeRowsFilter::refilter() {
+    beginFilterChange();
+    endFilterChange(QSortFilterProxyModel::Direction::Rows);
 }
 
-void TimeGrid::set_range(int start_frame, int end_frame) {
-    start_frame_ = start_frame;
-    end_frame_ = std::max(start_frame, end_frame);
-    update();
+bool TimeRowsFilter::filterAcceptsRow(int row, const QModelIndex &parent) const {
+    if (view_ == nullptr || parent.isValid())
+        return true;
+    return view_->row_is_drawn(row);
 }
 
-void TimeGrid::set_view(int px_per_frame, int scroll_frame, int scroll_row, int cursor_frame) {
-    px_per_frame_ = px_per_frame;
-    scroll_frame_ = scroll_frame;
-    scroll_row_ = scroll_row;
-    cursor_frame_ = cursor_frame;
-    line_x_ = x_of_frame(cursor_frame_);
-    update();
+TimeView::TimeView(QObject *parent) : QObject(parent) {
+    filter_model_ = new TimeRowsFilter(this);
+    the_node_report_ = new QTimer(this);
+    the_node_report_->setSingleShot(true);
+    the_node_report_->setInterval(50);
+    QObject::connect(the_node_report_, &QTimer::timeout, this, [this] { report_the_row_nodes(); });
 }
 
-void TimeGrid::set_marked(const std::vector<std::string> &marked, const std::string &the_main) {
-    marked_ = marked;
-    the_main_ = the_main;
-    update();
+TimeView::~TimeView() = default;
+
+void TimeView::set_the_rows_model(RowsModel *model) {
+    rows_model_ = model;
+    filter_model_->setSourceModel(model);
+    choose_the_rows();
 }
 
-int TimeGrid::rows_on_screen() const {
-    const int space = height() - kRulerHeight;
+QObject *TimeView::rows_model() { return filter_model_; }
+
+int TimeView::clamped_frame(int frame) const { return clamped(frame, start_, std::max(start_, end_)); }
+
+int TimeView::clamp_scroll_frame(int frame) const { return clamped(frame, start_, std::max(start_, end_)); }
+
+int TimeView::rows_on_screen() const {
+    const int space = grid_height_ - kRulerHeight;
     return space <= 0 ? 0 : space / kRowHeight;
 }
 
-int TimeGrid::columns_on_screen() const {
-    const int space = width() - kLabelWidth;
+int TimeView::columns_on_screen() const {
+    const int space = grid_width_ - kLabelWidth;
     return space <= 0 ? 0 : space / std::max(1, px_per_frame_);
 }
 
-int TimeGrid::x_of_frame(int frame) const { return kLabelWidth + (frame - scroll_frame_) * px_per_frame_; }
+int TimeView::last_scroll_row() const {
+    const int total = static_cast<int>(drawn_.size());
+    const int page = rows_on_screen();
+    if (page <= 0)
+        return std::max(0, total - 1);
+    return std::max(0, total - page);
+}
 
-int TimeGrid::frame_of_x(int x) const { return scroll_frame_ + floor_divide(x - kLabelWidth, px_per_frame_); }
+int TimeView::clamp_scroll_row(int row) const { return clamped(row, 0, last_scroll_row()); }
 
-int TimeGrid::row_at(int y) const {
+int TimeView::x_of_frame(int frame) const { return kLabelWidth + (frame - scroll_frame_) * px_per_frame_; }
+
+int TimeView::frame_of_x(int x) const { return scroll_frame_ + floor_divide(x - kLabelWidth, px_per_frame_); }
+
+int TimeView::row_at(int y) const {
     const int slot = floor_divide(y - kRulerHeight, kRowHeight);
     const int row = scroll_row_ + slot;
-    return row >= 0 && row < static_cast<int>(rows_.size()) ? row : -1;
+    return row >= 0 && row < static_cast<int>(drawn_.size()) ? row : -1;
 }
 
-const std::string &TimeGrid::identity_of_row(int row) const {
-    if (row < 0 || row >= static_cast<int>(rows_.size()))
+const std::string &TimeView::identity_of_row(int row) const {
+    if (row < 0 || row >= static_cast<int>(drawn_.size()))
         return kAnEmptyIdentity;
-    return rows_[static_cast<std::size_t>(row)].identity;
+    return drawn_[static_cast<std::size_t>(row)].identity;
 }
 
-bool TimeGrid::cell_of(int row, int frame) const {
-    if (row < 0 || row >= static_cast<int>(rows_.size()))
+bool TimeView::cell_of(int row, int frame) const {
+    if (row < 0 || row >= static_cast<int>(drawn_.size()))
         return false;
-    for (const FrameIndex one : rows_[static_cast<std::size_t>(row)].keys) {
+    for (const FrameIndex one : drawn_[static_cast<std::size_t>(row)].keys) {
         if (static_cast<int>(one) == frame)
             return true;
     }
     return false;
 }
 
-bool TimeGrid::row_is_marked(const std::string &identity) const {
-    return std::find(marked_.begin(), marked_.end(), identity) != marked_.end();
-}
-
-SelectionPaint TimeGrid::mark_of(const std::string &identity) const {
-    if (!row_is_marked(identity))
-        return SelectionPaint::None;
-    return identity == the_main_ ? SelectionPaint::Main : SelectionPaint::Member;
-}
-
-void TimeGrid::set_cell_clicked(std::function<void(const std::string &, int)> callback) {
-    cell_clicked_ = std::move(callback);
-}
-
-void TimeGrid::set_frame_clicked(std::function<void(int)> callback) { frame_clicked_ = std::move(callback); }
-
-void TimeGrid::set_delete_pressed(std::function<void()> callback) { delete_pressed_ = std::move(callback); }
-
-void TimeGrid::set_wheel_moved(std::function<void(int)> callback) { wheel_moved_ = std::move(callback); }
-
-bool TimeGrid::send_key(int key) {
-    if (key != Qt::Key_Delete)
+bool TimeView::row_is_drawn(int row) const {
+    if (row < 0 || static_cast<std::size_t>(row) >= drawn_mask_.size())
         return false;
-    ++delete_presses_;
-    if (delete_pressed_)
-        delete_pressed_();
-    return true;
+    return drawn_mask_[static_cast<std::size_t>(row)];
 }
 
-void TimeGrid::paintEvent(QPaintEvent *event) {
-    (void)event;
-    QPainter painter(this);
-    painter.fillRect(rect(), palette().base());
-    const QRect area(kLabelWidth, kRulerHeight, std::max(0, width() - kLabelWidth),
-                     std::max(0, height() - kRulerHeight));
-    painter.fillRect(area, palette().alternateBase());
+int TimeView::ruler_step() const { return the_ruler_step(px_per_frame_); }
 
-    const int first_column = scroll_frame_;
-    const int last_column = scroll_frame_ + std::max(0, columns_on_screen());
-    const int step = ruler_step(px_per_frame_);
-    painter.setPen(palette().color(QPalette::WindowText));
-    for (int frame = first_column - (first_column % step == 0 ? 0 : step); frame <= last_column + step; frame += step) {
-        if (frame < start_frame_ || frame > end_frame_)
-            continue;
-        const int x = x_of_frame(frame);
-        if (x < kLabelWidth)
-            continue;
-        painter.drawLine(x, 0, x, kRulerHeight);
-        painter.drawText(QRect(x + 2, 0, std::max(24, px_per_frame_ * step), kRulerHeight),
-                         Qt::AlignLeft | Qt::AlignVCenter, QString::number(frame));
-    }
-
-    const int shown = std::min(rows_on_screen(), static_cast<int>(rows_.size()) - scroll_row_);
-    for (int slot = 0; slot < shown; ++slot) {
-        const int row = scroll_row_ + slot;
-        const TimelineRow &one = rows_[static_cast<std::size_t>(row)];
-        const int y = kRulerHeight + slot * kRowHeight;
-        if (slot % 2 == 1)
-            painter.fillRect(QRect(0, y, width(), kRowHeight), palette().alternateBase().color().lighter(103));
-        const SelectionPaint mark = mark_of(one.identity);
-        const SelectionStyle style = selection_style(mark);
-        if (mark != SelectionPaint::None)
-            painter.fillRect(QRect(0, y, kLabelWidth, kRowHeight), style.fill);
-        QFont name_font = font();
-        name_font.setBold(style.bold);
-        painter.setFont(name_font);
-        painter.setPen(mark == SelectionPaint::None ? palette().color(QPalette::WindowText) : style.text);
-        const QString name =
-            QFontMetrics(name_font).elidedText(QString::fromStdString(one.name), Qt::ElideRight, kLabelWidth - 10);
-        painter.drawText(QRect(4, y, kLabelWidth - 8, kRowHeight), Qt::AlignLeft | Qt::AlignVCenter, name);
-        painter.setFont(font());
-        painter.setPen(palette().color(QPalette::Mid));
-        painter.drawLine(0, y + kRowHeight - 1, width(), y + kRowHeight - 1);
-    }
-    painter.setPen(palette().color(QPalette::Mid));
-    painter.drawLine(kLabelWidth - 1, 0, kLabelWidth - 1, height());
-
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(palette().color(QPalette::Link));
-    const int half = std::max(2, std::min(4, px_per_frame_ / 2));
-    for (int slot = 0; slot < shown; ++slot) {
-        const TimelineRow &one = rows_[static_cast<std::size_t>(scroll_row_ + slot)];
-        const int y = kRulerHeight + slot * kRowHeight + kRowHeight / 2;
-        for (const FrameIndex frame : one.keys) {
-            const int x = x_of_frame(static_cast<int>(frame));
-            if (x < kLabelWidth - 4 || x > width() + 4)
-                continue;
-            const QPoint diamond[4] = {QPoint(x, y - half), QPoint(x + half, y), QPoint(x, y + half),
-                                       QPoint(x - half, y)};
-            painter.drawPolygon(diamond, 4);
-        }
-    }
-
-    if (line_x_ >= kLabelWidth && line_x_ <= width()) {
-        painter.setBrush(Qt::NoBrush);
-        painter.setPen(QPen(palette().color(QPalette::Highlight), 2));
-        painter.drawLine(line_x_, 0, line_x_, height());
-    }
+TimeView::TimeBefore TimeView::the_before() const {
+    TimeBefore was;
+    was.frame = frame_;
+    was.start = start_;
+    was.end = end_;
+    was.fps = fps_;
+    was.playing = playing_;
+    was.px = px_per_frame_;
+    was.scroll_frame = scroll_frame_;
+    was.scroll_row = scroll_row_;
+    was.filter = filter_;
+    was.drawn_rows = drawn_.size();
+    was.drawn_keys = the_keys_of_the_drawn_rows();
+    return was;
 }
 
-void TimeGrid::mousePressEvent(QMouseEvent *event) {
-    if (event == nullptr) {
-        QWidget::mousePressEvent(event);
-        return;
-    }
-    const int frame = frame_of_x(static_cast<int>(event->position().x()));
-    const int row = row_at(static_cast<int>(event->position().y()));
-    if (row < 0) {
-        //   The name column is not a frame column: a press there scrubs nowhere.
-        if (static_cast<int>(event->position().x()) < kLabelWidth) {
-            event->accept();
-            return;
-        }
-        scrubbing_ = true;
-        dragged_frame_ = frame;
-        if (frame_clicked_)
-            frame_clicked_(clamped(frame, start_frame_, end_frame_));
-        event->accept();
-        return;
-    }
-    if (!cell_of(row, frame))
-        return;
-    if (cell_clicked_)
-        cell_clicked_(identity_of_row(row), frame);
-    event->accept();
+void TimeView::announce(const TimeBefore &was) {
+    const bool the_range_moved = was.start != start_ || was.end != end_ || was.fps != fps_;
+    const bool the_frame_moved = was.frame != frame_;
+    const bool the_switch_moved = was.playing != playing_;
+    const bool the_display_moved = was.px != px_per_frame_ || was.scroll_frame != scroll_frame_ ||
+                                   was.scroll_row != scroll_row_ || was.filter != filter_;
+    const int line_x = x_of_frame(frame_);
+    const bool the_line_moved = line_x != line_x_;
+    line_x_ = line_x;
+    if (the_frame_moved)
+        emit frame_changed();
+    if (the_line_moved)
+        emit line_x_changed();
+    if (the_range_moved)
+        emit range_changed();
+    if (the_switch_moved)
+        emit playing_changed();
+    if (the_display_moved)
+        emit display_changed();
+    //   The four lines answer with cells that enter from four sides: a range or an fps that moved while the frame
+    //   stood still still changes them, and so does a filter that let other rows through.
+    const bool the_rows_moved = was.drawn_rows != drawn_.size() || was.drawn_keys != the_keys_of_the_drawn_rows();
+    if (the_frame_moved || the_range_moved || the_rows_moved)
+        emit labels_changed();
+    if (the_rows_moved && the_node_report_ != nullptr)
+        the_node_report_->start();
 }
 
-void TimeGrid::mouseMoveEvent(QMouseEvent *event) {
-    if (event == nullptr || !scrubbing_) {
-        QWidget::mouseMoveEvent(event);
-        return;
-    }
-    report_a_dragged_frame(clamped(frame_of_x(static_cast<int>(event->position().x())), start_frame_, end_frame_));
-    event->accept();
-}
-
-void TimeGrid::mouseReleaseEvent(QMouseEvent *event) {
-    scrubbing_ = false;
-    QWidget::mouseReleaseEvent(event);
-}
-
-void TimeGrid::wheelEvent(QWheelEvent *event) {
-    if (event == nullptr) {
-        QWidget::wheelEvent(event);
-        return;
-    }
-    const int notches = event->angleDelta().y() / 120;
-    if (notches == 0) {
-        QWidget::wheelEvent(event);
-        return;
-    }
-    event->accept();
-    if (wheel_moved_)
-        wheel_moved_(notches);
-}
-
-void TimeGrid::keyPressEvent(QKeyEvent *event) {
-    if (event != nullptr && event->key() == Qt::Key_Delete) {
-        send_key(Qt::Key_Delete);
-        event->accept();
-        return;
-    }
-    QWidget::keyPressEvent(event);
-}
-
-void TimeGrid::report_a_dragged_frame(int frame) {
-    if (frame == dragged_frame_)
-        return;
-    dragged_frame_ = frame;
-    if (frame_clicked_)
-        frame_clicked_(frame);
-}
-
-TimeView::TimeView(QWidget *parent) : QWidget(parent) {
-    setObjectName(QString::fromUtf8("mmdm_time_view"));
-    setMinimumHeight(120);
-
-    QVBoxLayout *outer = new QVBoxLayout(this);
-    outer->setContentsMargins(6, 4, 6, 4);
-    outer->setSpacing(2);
-
-    QHBoxLayout *row = new QHBoxLayout();
-    row->setSpacing(6);
-    play_button_ = new QToolButton(this);
-    play_button_->setObjectName(QString::fromUtf8(kPlayName));
-    row->addWidget(play_button_);
-
-    frame_edit_ = new QLineEdit(this);
-    frame_edit_->setObjectName(QString::fromUtf8(kFrameName));
-    frame_edit_->setFixedWidth(76);
-    frame_edit_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    row->addWidget(frame_edit_);
-
-    range_label_ = new QLabel(this);
-    range_label_->setObjectName(QString::fromUtf8(kRangeName));
-    row->addWidget(range_label_);
-    time_label_ = new QLabel(this);
-    time_label_->setObjectName(QString::fromUtf8(kTimeName));
-    row->addWidget(time_label_);
-
-    row->addStretch(1);
-    for (const TheFilterNames &decl : kTheFilters) {
-        QToolButton *button = new QToolButton(this);
-        button->setObjectName(QString::fromUtf8(decl.object_name));
-        button->setCheckable(true);
-        filter_buttons_[static_cast<int>(decl.filter)] = button;
-        row->addWidget(button);
-    }
-    outer->addLayout(row);
-
-    QHBoxLayout *grid_row = new QHBoxLayout();
-    grid_row->setContentsMargins(0, 0, 0, 0);
-    grid_row->setSpacing(0);
-    grid_ = new TimeGrid(this);
-    grid_row->addWidget(grid_, 1);
-    vscroll_ = new QScrollBar(Qt::Vertical, this);
-    vscroll_->setObjectName(QString::fromUtf8(kVScrollName));
-    grid_row->addWidget(vscroll_);
-    outer->addLayout(grid_row, 1);
-
-    hscroll_ = new QScrollBar(Qt::Horizontal, this);
-    hscroll_->setObjectName(QString::fromUtf8(kHScrollName));
-    outer->addWidget(hscroll_);
-
-    data_label_ = new QLabel(this);
-    data_label_->setObjectName(QString::fromUtf8(kDataName));
-    outer->addWidget(data_label_);
-
-    QObject::connect(play_button_, &QToolButton::clicked, this, [this] {
-        if (play_pause_)
-            play_pause_();
-    });
-    QObject::connect(frame_edit_, &QLineEdit::returnPressed, this, [this] { submit_frame_text(frame_edit_->text()); });
-    for (int slot = 0; slot < 3; ++slot) {
-        QToolButton *button = filter_buttons_[slot];
-        if (button == nullptr)
-            continue;
-        QObject::connect(button, &QToolButton::clicked, this, [this, slot] { set_display(-1, -1, -1, slot); });
-    }
-    grid_->set_cell_clicked([this](const std::string &identity, int frame) {
-        if (cell_clicked_)
-            cell_clicked_(identity, frame);
-    });
-    grid_->set_frame_clicked([this](int frame) { land_a_frame(frame); });
-    grid_->set_delete_pressed([this] {
-        if (delete_pressed_)
-            delete_pressed_();
-    });
-    grid_->set_wheel_moved([this](int notches) {
-        const Qt::KeyboardModifiers held = QGuiApplication::keyboardModifiers();
-        if ((held & Qt::ControlModifier) != 0)
-            set_display(clamped(px_per_frame_ + notches, kMinPxPerFrame, kMaxPxPerFrame), -1, -1, -1);
-        else if ((held & Qt::ShiftModifier) != 0)
-            set_display(-1, scroll_frame_ - notches * 5, -1, -1);
-        else
-            set_display(-1, -1, scroll_row_ - notches, -1);
-    });
-    QObject::connect(hscroll_, &QScrollBar::valueChanged, this, [this](int value) {
-        if (syncing_scrollbars_)
-            return;
-        set_display(-1, value, -1, -1);
-    });
-    QObject::connect(vscroll_, &QScrollBar::valueChanged, this, [this](int value) {
-        if (syncing_scrollbars_)
-            return;
-        set_display(-1, -1, value, -1);
-    });
-    sync_filter_buttons();
-    retranslate();
-    sync_view();
-    refresh_labels();
-}
-
-TimeView::~TimeView() = default;
-
-void TimeView::set_frame_move_callback(std::function<void(int frame)> callback) { frame_move_ = std::move(callback); }
-
-void TimeView::set_play_pause_callback(std::function<void()> callback) { play_pause_ = std::move(callback); }
-
-void TimeView::set_cell_clicked(std::function<void(const std::string &, int)> callback) {
-    cell_clicked_ = std::move(callback);
-}
-
-void TimeView::set_delete_pressed(std::function<void()> callback) { delete_pressed_ = std::move(callback); }
-
-void TimeView::retranslate() {
-    if (play_button_ != nullptr) {
-        play_button_->setText(playing() ? mmdm::gui::tr("time_view.pause") : mmdm::gui::tr("time_view.play"));
-        play_button_->setToolTip(mmdm::gui::tr("time_view.play_tooltip"));
-    }
-    if (frame_edit_ != nullptr)
-        frame_edit_->setToolTip(mmdm::gui::tr("time_view.frame_tooltip"));
-    if (grid_ != nullptr)
-        grid_->setToolTip(mmdm::gui::tr("time_view.keys_tooltip"));
-    for (const TheFilterNames &decl : kTheFilters) {
-        QToolButton *button = filter_buttons_[static_cast<int>(decl.filter)];
-        if (button == nullptr)
-            continue;
-        button->setText(mmdm::gui::tr(decl.catalog_key));
-        button->setToolTip(mmdm::gui::tr("time_view.filter_all_tooltip"));
-    }
-    refresh_labels();
+void TimeView::set_range(int start_frame, int end_frame) {
+    const TimeBefore was = the_before();
+    start_ = start_frame;
+    end_ = std::max(start_frame, end_frame);
+    frame_ = clamped_frame(frame_);
+    scroll_frame_ = clamp_scroll_frame(scroll_frame_);
+    scroll_row_ = clamp_scroll_row(scroll_row_);
+    announce(was);
 }
 
 void TimeView::show_rows(const std::vector<TimelineRow> &rows, int start_frame, int end_frame, int cursor_frame,
                          bool playing, int fps) {
+    const TimeBefore was = the_before();
     playing_ = playing;
     fps_ = fps;
     all_rows_ = rows;
     start_ = start_frame;
     end_ = std::max(start_frame, end_frame);
-    frame_ = clamped(cursor_frame, start_, end_);
+    frame_ = clamped_frame(cursor_frame);
     choose_the_rows();
-    //   A refresh that lands the cursor on a new frame is the same frame change as a typed one, so the page turns with it.
     follow_the_cursor();
-    if (frame_edit_ != nullptr && !frame_edit_->hasFocus()) {
-        const QSignalBlocker blocker(*frame_edit_);
-        frame_edit_->setText(QString::number(frame_));
-    }
-    sync_view();
-    refresh_labels();
+    announce(was);
 }
 
 void TimeView::show_frame(int frame) {
-    frame_ = clamped(frame, start_, end_);
+    const TimeBefore was = the_before();
+    frame_ = clamped_frame(frame);
     follow_the_cursor();
-    if (frame_edit_ != nullptr && !frame_edit_->hasFocus()) {
-        const QSignalBlocker blocker(*frame_edit_);
-        frame_edit_->setText(QString::number(frame_));
-    }
-    sync_view();
-    refresh_labels();
-}
-
-void TimeView::set_range(int start_frame, int end_frame) {
-    start_ = start_frame;
-    end_ = std::max(start_frame, end_frame);
-    frame_ = clamped(frame_, start_, end_);
-    scroll_frame_ = clamp_scroll_frame(scroll_frame_);
-    sync_view();
-    refresh_labels();
+    announce(was);
 }
 
 void TimeView::set_marked(const std::vector<std::string> &marked, const std::string &the_main) {
+    const TimeBefore was = the_before();
     marked_ = marked;
     the_main_ = the_main;
-    if (grid_ != nullptr)
-        grid_->set_marked(marked_, the_main_);
     choose_the_rows();
+    announce(was);
 }
 
-void TimeView::choose_the_rows() {
-    const std::vector<std::string> standing = the_rows_the_selection_stands_on(marked_, the_main_);
-    std::vector<bool> under_the_selection;
-    if (filter_ == RowFilter::Selected)
-        under_the_selection = the_rows_with_their_ancestors(all_rows_, standing);
-    drawn_.clear();
-    for (std::size_t index = 0; index < all_rows_.size(); ++index) {
-        const TimelineRow &one = all_rows_[index];
-        bool show = false;
-        switch (filter_) {
-        case RowFilter::Selected:
-            show = under_the_selection[index];
-            break;
-        case RowFilter::WithKeys:
-            show = !one.keys.empty() || is_among(standing, one.identity);
-            break;
-        case RowFilter::All:
-            show = true;
-            break;
-        }
-        if (show)
-            drawn_.push_back(one);
-    }
-    scroll_row_ = clamp_scroll_row(scroll_row_);
-    if (grid_ != nullptr)
-        grid_->set_rows(drawn_);
-}
-
-void TimeView::sync_filter_buttons() {
-    for (const TheFilterNames &decl : kTheFilters) {
-        QToolButton *button = filter_buttons_[static_cast<int>(decl.filter)];
-        if (button != nullptr)
-            button->setChecked(decl.filter == filter_);
-    }
+void TimeView::retranslate() {
+    emit language_changed();
+    emit labels_changed();
 }
 
 TimeView::Display TimeView::display() const {
@@ -604,6 +316,7 @@ TimeView::Display TimeView::display() const {
 }
 
 int TimeView::set_display(int px_per_frame, int scroll_frame, int scroll_row, int filter) {
+    const TimeBefore was = the_before();
     int changed = 0;
     if (px_per_frame >= 0) {
         const int wanted = clamped(px_per_frame, kMinPxPerFrame, kMaxPxPerFrame);
@@ -622,7 +335,6 @@ int TimeView::set_display(int px_per_frame, int scroll_frame, int scroll_row, in
         if (wanted != filter_) {
             ++changed;
             filter_ = wanted;
-            sync_filter_buttons();
             choose_the_rows();
         }
     }
@@ -632,28 +344,46 @@ int TimeView::set_display(int px_per_frame, int scroll_frame, int scroll_row, in
             ++changed;
         scroll_row_ = wanted;
     }
-    sync_view();
-    refresh_labels();
+    announce(was);
     return changed;
 }
 
-int TimeView::last_scroll_row() const {
-    const int total = static_cast<int>(drawn_.size());
-    const int page = grid_ != nullptr ? grid_->rows_on_screen() : 0;
-    if (page <= 0)
-        return std::max(0, total - 1);
-    return std::max(0, total - page);
+void TimeView::choose_the_rows() {
+    const std::vector<std::string> standing = the_rows_the_selection_stands_on(marked_, the_main_);
+    std::vector<bool> under_the_selection;
+    if (filter_ == RowFilter::Selected)
+        under_the_selection = the_rows_with_their_ancestors(all_rows_, standing);
+    drawn_.clear();
+    drawn_mask_.assign(all_rows_.size(), false);
+    for (std::size_t index = 0; index < all_rows_.size(); ++index) {
+        const TimelineRow &one = all_rows_[index];
+        bool show = false;
+        switch (filter_) {
+        case RowFilter::Selected:
+            show = index < under_the_selection.size() && under_the_selection[index];
+            break;
+        case RowFilter::WithKeys:
+            show = !one.keys.empty() || is_among(standing, one.identity);
+            break;
+        case RowFilter::All:
+            show = true;
+            break;
+        }
+        if (!show)
+            continue;
+        drawn_mask_[index] = true;
+        drawn_.push_back(one);
+    }
+    scroll_row_ = clamp_scroll_row(scroll_row_);
+    if (filter_model_ != nullptr)
+        filter_model_->refilter();
 }
 
-int TimeView::clamp_scroll_frame(int frame) const { return clamped(frame, start_, std::max(start_, end_)); }
-
-int TimeView::clamp_scroll_row(int row) const { return clamped(row, 0, last_scroll_row()); }
-
 void TimeView::follow_the_cursor() {
-    if (grid_ == nullptr || frame_ == last_followed_frame_)
+    if (frame_ == last_followed_frame_)
         return;
     last_followed_frame_ = frame_;
-    const int columns = grid_->columns_on_screen();
+    const int columns = columns_on_screen();
     if (columns <= 0)
         return;
     if (frame_ >= scroll_frame_ && frame_ < scroll_frame_ + columns)
@@ -666,72 +396,150 @@ void TimeView::land_a_frame(int frame) {
         frame_move_(clamped(frame, start_, end_));
 }
 
-void TimeView::sync_view() {
-    if (grid_ == nullptr)
-        return;
-    grid_->set_range(start_, end_);
-    grid_->set_view(px_per_frame_, scroll_frame_, scroll_row_, frame_);
-    sync_scrollbars();
-}
-
-void TimeView::sync_scrollbars() {
-    syncing_scrollbars_ = true;
-    const int columns = grid_ != nullptr ? grid_->columns_on_screen() : 0;
-    if (hscroll_ != nullptr) {
-        hscroll_->setRange(start_, std::max(start_, end_));
-        hscroll_->setPageStep(std::max(1, columns));
-        hscroll_->setValue(scroll_frame_);
-    }
-    if (vscroll_ != nullptr) {
-        const int page = grid_ != nullptr ? grid_->rows_on_screen() : 0;
-        vscroll_->setRange(0, last_scroll_row());
-        vscroll_->setPageStep(std::max(1, page));
-        vscroll_->setValue(scroll_row_);
-    }
-    syncing_scrollbars_ = false;
-}
-
-void TimeView::resizeEvent(QResizeEvent *event) {
-    QWidget::resizeEvent(event);
-    sync_view();
-}
-
 TimeView::FrameSubmission TimeView::submit_frame_text(const QString &text) {
     FrameSubmission out;
     const QString trimmed = text.trimmed();
-    bool ok = false;
-    const int asked = trimmed.toInt(&ok);
-    if (trimmed.isEmpty() || !ok) {
+    bool is_a_number = false;
+    const int asked = trimmed.toInt(&is_a_number);
+    if (trimmed.isEmpty() || !is_a_number) {
         out.problem = "the frame box holds '" + trimmed.toStdString() +
                       "', and that is not a whole frame number; the cursor did not move";
         frame_text_error_ = out.problem;
-        refresh_labels();
+        emit labels_changed();
         return out;
     }
     out.ok = true;
-    out.frame = clamped(asked, start_, end_);
+    out.frame = clamped_frame(asked);
     frame_text_error_.clear();
     land_a_frame(out.frame);
+    emit labels_changed();
     return out;
 }
 
-QString TimeView::frame_text() const { return frame_edit_ != nullptr ? frame_edit_->text() : QString(); }
+void TimeView::submit_the_frame(const QString &text) { (void)submit_frame_text(text); }
 
-QString TimeView::frame_tip() { return mmdm::gui::tr("time_view.frame_tooltip"); }
+QString TimeView::frame_text() const { return QString::number(frame_); }
+
+void TimeView::play_pause_pressed() {
+    if (play_pause_)
+        play_pause_();
+}
+
+void TimeView::choose_the_filter(const QString &name) {
+    RowFilter named = filter_;
+    if (!row_filter_named(name.toStdString(), &named))
+        return;
+    if (named == filter_)
+        return;
+    const TimeBefore was = the_before();
+    filter_ = named;
+    choose_the_rows();
+    announce(was);
+}
+
+void TimeView::press_the_grid(double x, double y) {
+    const int at_x = static_cast<int>(x);
+    const int frame = frame_of_x(at_x);
+    const int row = row_at(static_cast<int>(y));
+    if (row < 0) {
+        //   The name column is not a frame column: a press there scrubs nowhere.
+        if (at_x < kLabelWidth)
+            return;
+        scrubbing_ = true;
+        dragged_frame_ = frame;
+        land_a_frame(clamped(frame, start_, end_));
+        return;
+    }
+    if (!cell_of(row, frame))
+        return;
+    if (cell_clicked_)
+        cell_clicked_(identity_of_row(row), frame);
+}
+
+void TimeView::drag_the_grid(double x) {
+    if (!scrubbing_)
+        return;
+    report_a_dragged_frame(clamped(frame_of_x(static_cast<int>(x)), start_, end_));
+}
+
+void TimeView::release_the_grid() { scrubbing_ = false; }
+
+void TimeView::report_a_dragged_frame(int frame) {
+    if (frame == dragged_frame_)
+        return;
+    dragged_frame_ = frame;
+    land_a_frame(frame);
+}
+
+void TimeView::wheel_the_grid(int notches, bool ctrl, bool shift) {
+    if (notches == 0)
+        return;
+    if (ctrl)
+        set_display(clamped(px_per_frame_ + notches, kMinPxPerFrame, kMaxPxPerFrame), -1, -1, -1);
+    else if (shift)
+        set_display(-1, scroll_frame_ - notches * 5, -1, -1);
+    else
+        set_display(-1, -1, scroll_row_ - notches, -1);
+}
+
+void TimeView::scroll_the_rows(int row) { set_display(-1, -1, row, -1); }
+
+void TimeView::set_the_grid_extent(int width, int height) {
+    if (width == grid_width_ && height == grid_height_)
+        return;
+    const TimeBefore was = the_before();
+    grid_width_ = width;
+    grid_height_ = height;
+    scroll_frame_ = clamp_scroll_frame(scroll_frame_);
+    scroll_row_ = clamp_scroll_row(scroll_row_);
+    announce(was);
+}
+
+void TimeView::note_a_row_node(bool built) {
+    row_nodes_ += built ? 1 : -1;
+    if (row_nodes_ < 0)
+        row_nodes_ = 0;
+    emit row_nodes_changed();
+    //   The scene builds and drops a delegate one at a time, so the line is said once the scene has settled: the wait
+    //   restarts on every change, so a whole rebuild is one line and a scene that stopped moving says nothing.
+    if (the_node_report_ != nullptr)
+        the_node_report_->start();
+}
+
+void TimeView::report_the_row_nodes() {
+    const int rows = static_cast<int>(drawn_.size());
+    const int keys = static_cast<int>(the_keys_of_the_drawn_rows());
+    if (row_nodes_ == reported_row_nodes_ && rows == reported_rows_ && keys == reported_keys_)
+        return;
+    reported_row_nodes_ = row_nodes_;
+    reported_rows_ = rows;
+    reported_keys_ = keys;
+    std::printf("%s\n", mmdm::log_line(mmdm::LogLevel::Ok, "time view: " + std::to_string(row_nodes_) +
+                                                               " row delegate(s) carry " +
+                                                               std::to_string(drawn_.size()) + " row(s) and " +
+                                                               std::to_string(the_keys_of_the_drawn_rows()) + " key(s)")
+                            .c_str());
+    std::fflush(stdout);
+}
+
+std::size_t TimeView::the_keys_of_the_drawn_rows() const {
+    std::size_t keys = 0;
+    for (const TimelineRow &one : drawn_)
+        keys += one.keys.size();
+    return keys;
+}
 
 TimeView::CellClick TimeView::click_cell(const std::string &identity, int frame) {
-    if (grid_ == nullptr)
-        return CellClick::Unknown;
     int row = -1;
-    for (int slot = 0; slot < grid_->visible_rows(); ++slot) {
-        if (grid_->identity_of_row(slot) == identity) {
+    for (int slot = 0; slot < static_cast<int>(drawn_.size()); ++slot) {
+        if (drawn_[static_cast<std::size_t>(slot)].identity == identity) {
             row = slot;
             break;
         }
     }
     if (row < 0)
         return CellClick::Unknown;
-    if (!grid_->cell_of(row, frame))
+    if (!cell_of(row, frame))
         return CellClick::Unknown;
     //   A row that names a group or a model speaks for the keys beneath it: on those rows a diamond says this frame has
     //   keys, so the click moves the cursor and selects no key.
@@ -744,9 +552,38 @@ TimeView::CellClick TimeView::click_cell(const std::string &identity, int frame)
     return CellClick::Selected;
 }
 
-bool TimeView::send_key(int key) { return grid_ != nullptr && grid_->send_key(key); }
+void TimeView::set_frame_move_callback(std::function<void(int frame)> callback) { frame_move_ = std::move(callback); }
 
-long long TimeView::delete_presses() const { return grid_ == nullptr ? 0 : grid_->delete_presses(); }
+void TimeView::set_play_pause_callback(std::function<void()> callback) { play_pause_ = std::move(callback); }
+
+void TimeView::set_cell_clicked(std::function<void(const std::string &, int)> callback) {
+    cell_clicked_ = std::move(callback);
+}
+
+void TimeView::set_delete_pressed(std::function<void()> callback) { delete_pressed_ = std::move(callback); }
+
+bool TimeView::send_key(int key) {
+    if (key != Qt::Key_Delete)
+        return false;
+    ++delete_presses_;
+    if (delete_pressed_)
+        delete_pressed_();
+    return true;
+}
+
+QString TimeView::filter_name_q() const { return QString::fromUtf8(row_filter_name(filter_)); }
+
+QString TimeView::play_label() const {
+    return playing_ ? mmdm::gui::tr("time_view.pause") : mmdm::gui::tr("time_view.play");
+}
+
+QString TimeView::filter_selected_label() const { return mmdm::gui::tr("time_view.filter_selected"); }
+
+QString TimeView::filter_keys_label() const { return mmdm::gui::tr("time_view.filter_with_keys"); }
+
+QString TimeView::filter_all_label() const { return mmdm::gui::tr("time_view.filter_all"); }
+
+QString TimeView::frame_tip() { return mmdm::gui::tr("time_view.frame_tooltip"); }
 
 std::string TimeView::range_text() const {
     return mmdm::gui::tr("time_view.range").arg(frame_).arg(start_).arg(end_).toStdString();
@@ -757,36 +594,16 @@ std::string TimeView::time_text() const {
     return mmdm::gui::tr("time_view.time").arg(seconds, 0, 'f', 1).arg(fps_).toStdString();
 }
 
-//   The one line under the grid: the frame the cursor stands on and what the frame cache holds. This session keeps no
-//   frame cache at all, so that cell has nothing to name and says none, which is the word the line had when nothing was
-//   cached; the two counts ride in the tooltip so that the line stays one line.
 std::string TimeView::data_text() const {
     return mmdm::gui::tr("time_view.data").arg(frame_).arg(QString::fromUtf8("none")).arg(QString()).toStdString();
 }
 
 std::string TimeView::data_counts_text() const {
-    std::size_t keys = 0;
-    for (const TimelineRow &one : drawn_)
-        keys += one.keys.size();
     return mmdm::gui::tr("time_view.data_rows")
         .arg(frame_)
         .arg(static_cast<qlonglong>(drawn_.size()))
-        .arg(static_cast<qlonglong>(keys))
+        .arg(static_cast<qlonglong>(the_keys_of_the_drawn_rows()))
         .toStdString();
-}
-
-void TimeView::refresh_labels() {
-    if (play_button_ != nullptr)
-        play_button_->setText(playing() ? mmdm::gui::tr("time_view.pause") : mmdm::gui::tr("time_view.play"));
-    if (range_label_ != nullptr)
-        range_label_->setText(QString::fromStdString(range_text()));
-    if (time_label_ != nullptr)
-        time_label_->setText(QString::fromStdString(time_text()));
-    if (data_label_ != nullptr) {
-        data_label_->setToolTip(QString::fromStdString(data_counts_text()));
-        data_label_->setText(frame_text_error_.empty() ? QString::fromStdString(data_text())
-                                                       : QString::fromStdString(frame_text_error_));
-    }
 }
 
 }

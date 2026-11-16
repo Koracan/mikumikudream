@@ -1,14 +1,19 @@
 #include "gui/viewport.h"
 
+#include "gui/window.h"
+
 #include "cpu_render/raster.h"
 #include "core/math.h"
 #include "session/phase_ledger.h"
 
 #include <QtCore/QElapsedTimer>
+#include <QtCore/QMetaObject>
 #include <QtCore/QString>
 #include <QtGui/QColor>
+#include <QtGui/QHoverEvent>
 #include <QtGui/QMouseEvent>
 #include <QtGui/QWheelEvent>
+#include <QtQuick/QQuickWindow>
 
 #include <cstddef>
 #include <string>
@@ -19,8 +24,7 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-std::string a_button_name(Qt::MouseButtons buttons) {
-    const Qt::MouseButton button = static_cast<Qt::MouseButton>(buttons.toInt() & ~Qt::NoButton);
+std::string a_button_name(Qt::MouseButton button) {
     if (button == Qt::LeftButton)
         return "left";
     if (button == Qt::RightButton)
@@ -30,7 +34,8 @@ std::string a_button_name(Qt::MouseButtons buttons) {
     return "none";
 }
 
-//   清屏色读的是 cpu 渲染器那一份常量：两条路画的是同一个背景，窗口里的一张与写出去的一张才不会差一层底色。
+//   The clear colour is the cpu renderer's own constant: both paths draw the same background, so the picture in the
+//   window and the one written to a file do not differ by a layer of it.
 QColor the_clear_colour() {
     return QColor(cpu_render::kBackgroundRed, cpu_render::kBackgroundGreen, cpu_render::kBackgroundBlue);
 }
@@ -45,8 +50,8 @@ RenderCoreWire the_wire_of(const Vec3 &from, const Vec3 &to, const float *colour
     return wire;
 }
 
-//   手柄线是算子按控件的逻辑像素摆的，而绘制处把屏幕线当设备像素折进 NDC：只把 x/y 换成设备像素，
-//   z 绘制处不读，也就不动。
+//   The handle wires are laid out by the calls in the item's logical pixels, and the drawing folds a screen line into
+//   NDC as device pixels: only x and y move to device pixels, because the drawing reads no z.
 RenderCoreWire the_handle_wire_of(const operators::HandleWire &handle, float ratio) {
     RenderCoreWire wire = the_wire_of(handle.from, handle.to, handle.colour);
     wire.from.x = handle.from.x * ratio;
@@ -58,21 +63,16 @@ RenderCoreWire the_handle_wire_of(const operators::HandleWire &handle, float rat
 
 }
 
-Viewport::Viewport(QWidget *parent) : QRhiWidget(parent) {
-    //   一块设备由控件自己建（QRhiWidget 的那一块）：这一条路没有第二台设备，也就没有回读。
-    setApi(QRhiWidget::Api::Direct3D11);
-    setObjectName(QString::fromUtf8("mmdm_viewport"));
-    setMinimumSize(64, 64);
-    setFocusPolicy(Qt::StrongFocus);
-    //   A move with no button held reaches this widget too: the drag a g or r key runs is driven by the pointer alone.
-    setMouseTracking(true);
+Viewport::Viewport(QQuickItem *parent) : QQuickRhiItem(parent) {
+    //   The render target is the scene graph's own: this path has no second device, so it reads nothing back.
+    setImplicitSize(64, 64);
+    setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton | Qt::MiddleButton);
+    setActiveFocusOnTab(true);
+    //   A move with no button held reaches this item too: the drag a g or r key runs is driven by the pointer alone.
+    setAcceptHoverEvents(true);
 }
 
 Viewport::~Viewport() = default;
-
-void Viewport::set_pointer_callback(std::function<void(const PointerEvent &)> callback) {
-    pointer_callback_ = std::move(callback);
-}
 
 void Viewport::take_the_batch(session::ViewportScene scene, const cpu_render::DisplayOptions &display,
                               const std::vector<operators::HandleWire> &handles, const std::string &key,
@@ -86,12 +86,14 @@ void Viewport::take_the_batch(session::ViewportScene scene, const cpu_render::Di
     frame_ = scene_.frame;
     instances_ = static_cast<int>(scene_.instances.size());
     ++handovers_;
-    //   交下来的是那一批字节，画出去在下一个回合：没有装配出来的那一批在这里就把理由留下，回合不必再猜一次。
+    //   What came down is the batch's bytes and the drawing is a later round: a batch that was not assembled leaves
+    //   its reason here, so the round does not guess one.
     if (!scene_.ok) {
+        std::lock_guard<std::mutex> guard(the_round_mutex_);
         report_.ok = false;
         report_.failure = scene_.error.empty() ? std::string("no batch was assembled for this beat") : scene_.error;
     }
-    resources_dirty_ = true;
+    ++batch_serial_;
     update();
 }
 
@@ -100,29 +102,47 @@ bool Viewport::holds_the_batch(const std::string &key, const ViewportSite &site)
            batch_site_.height == site.height;
 }
 
-//   设备像素那一对：有渲染目标时就是它自己那一对（窗口这一侧唯一的出处），没有时是控件这一对乘以这一屏的
-//   像素比（没有窗口的那一跑要的是同一对像素）。
 QSize Viewport::the_pixels() const {
-    if (const QRhiRenderTarget *target = renderTarget(); target != nullptr)
-        return target->pixelSize();
-    const qreal ratio = devicePixelRatioF();
+    const int across = target_across_.load();
+    const int down = target_down_.load();
+    if (across > 0 && down > 0)
+        return QSize(across, down);
+    const QQuickWindow *the_window = window();
+    const qreal ratio = the_window != nullptr ? the_window->devicePixelRatio() : 1.0;
     return QSize(qRound(width() * ratio), qRound(height() * ratio));
 }
 
-//   手柄与叠加层的尺寸写在控件的逻辑像素里，而绘制处是设备像素：两者之间只差这一个比例。
-float Viewport::the_device_ratio() const {
-    const QSize pixels = the_pixels();
-    if (width() <= 0 || pixels.width() <= 0)
-        return 1.0f;
-    return static_cast<float>(pixels.width()) / static_cast<float>(width());
+void Viewport::set_the_picture_canvas(const QSize &pixels) { picture_canvas_ = pixels; }
+
+QSize Viewport::the_picture_canvas() const { return picture_canvas_.isEmpty() ? the_pixels() : picture_canvas_; }
+
+QSize Viewport::the_canvas() const {
+    if (!picture_canvas_.isEmpty())
+        return picture_canvas_;
+    return QSize(static_cast<int>(width()), static_cast<int>(height()));
 }
 
-//   这一批交给绘制处的那一份：顶点、蒙皮属性、形态偏移、每拍的骨矩阵与形态权重、索引流与材质段，世界那几条线
-//   （网格与坐标轴）、手柄那几条屏幕线，与骨骼叠加层的事实。相机与像素对来自装配交下来的那一批，控件不另算。
-RenderCoreFrame Viewport::the_frame_of_the_batch() {
+//   How many target pixels one canvas pixel takes up: the handle wires are laid out in canvas pixels, and the drawing
+//   folds a screen line into NDC as target pixels.
+float Viewport::the_device_ratio_at(const QSize &pixels) const {
+    const QSize canvas = the_canvas();
+    if (canvas.width() <= 0 || pixels.width() <= 0)
+        return 1.0f;
+    return static_cast<float>(pixels.width()) / static_cast<float>(canvas.width());
+}
+
+RenderCoreFrame Viewport::the_frame_of_the_batch() { return the_frame_at(the_pixels()); }
+
+RenderCoreFrame Viewport::the_frame_of_the_picture() { return the_frame_at(the_picture_canvas()); }
+
+//   This batch as the drawing takes it: the vertices, the skin attributes, the morph offsets, one beat's bone
+//   matrices and morph weights, the index stream and the material segments, the lines in the world (the grid and the
+//   axes), the handle wires on the screen, and the bone overlay's facts. The camera and the pixel pair come from the
+//   batch that was handed down; this item computes neither.
+RenderCoreFrame Viewport::the_frame_at(const QSize &pixels) {
     RenderCoreFrame frame;
-    frame.pixels = the_pixels();
-    const float ratio = the_device_ratio();
+    frame.pixels = pixels;
+    const float ratio = the_device_ratio_at(pixels);
     frame.view_projection = mat4_mul(scene_.matrices.projection, scene_.matrices.view);
     frame.view = scene_.matrices.view;
     frame.eye = scene_.camera.eye;
@@ -170,150 +190,98 @@ RenderCoreFrame Viewport::the_frame_of_the_batch() {
     return frame;
 }
 
-void Viewport::reset_resources() {
-    resources_ready_ = false;
-    core_.release();
+Viewport::Report Viewport::report() const {
+    std::lock_guard<std::mutex> guard(the_round_mutex_);
+    return report_;
 }
 
-//   设备那一层（管线、采样器、贴图表）只属于一台设备与一个渲染目标：一批新几何不重建它们，只有设备或渲染目标
-//   真的换了才整套重来。贴图因此跨帧活着，不会每一拍重解一遍、重传一遍。
-bool Viewport::build_resources(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, RenderCoreCost *cost,
-                               std::string *failure) {
-    QRhi *graphics = rhi();
-    if (graphics == nullptr || renderTarget() == nullptr) {
-        *failure = "[FAIL] viewport: there is no device or no render target to build the drawing against";
-        return false;
-    }
-    RenderCoreDisplay display;
-    display.clear_colour = the_clear_colour();
-    if (!core_.prepare(graphics, renderTarget(), display, failure, cost))
-        return false;
-    resources_ready_ = true;
-    return upload_the_batch(cb, frame, cost, failure);
+Viewport::BeatCost Viewport::beat_cost() const {
+    std::lock_guard<std::mutex> guard(the_round_mutex_);
+    return beat_cost_;
 }
 
-bool Viewport::upload_the_batch(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, RenderCoreCost *cost,
-                                std::string *failure) {
-    RenderCore::Upload uploaded;
-    if (!core_.upload(cb, frame, &uploaded, failure, nullptr, cost))
-        return false;
-    resources_dirty_ = false;
-    return true;
+long long Viewport::beat_rounds() const {
+    std::lock_guard<std::mutex> guard(the_round_mutex_);
+    return beat_rounds_;
 }
 
-void Viewport::initialize(QRhiCommandBuffer *cb) {
+void Viewport::note_the_render_target(const QSize &pixels) {
+    target_across_.store(pixels.width());
+    target_down_.store(pixels.height());
+}
+
+void Viewport::note_the_report_is_rebuilt() {
+    std::lock_guard<std::mutex> guard(the_round_mutex_);
     report_ = Report();
-    reset_resources();
-    resources_dirty_ = true;
-    QRhi *graphics = rhi();
-    if (graphics == nullptr) {
-        report_.failure = "[FAIL] viewport: rhi() is nullptr - this platform brought no device up, so a batch of a beat"
-                          " has nowhere to be drawn";
-        return;
-    }
-    if (renderTarget() == nullptr) {
-        report_.failure = "[FAIL] viewport: renderTarget() is nullptr - the automatic render target of this widget did"
-                          " not come up, so a batch has nowhere to be drawn";
-        return;
-    }
-    //   设备那一层的代价（着色器与管线）付在这里，不在某一拍里：一条拍子不该为了一次性的事慢下来。
-    RenderCoreDisplay display;
-    display.clear_colour = the_clear_colour();
-    std::string failure;
-    if (!core_.prepare(graphics, renderTarget(), display, &failure)) {
-        report_.failure = failure;
-        return;
-    }
-    resources_ready_ = true;
-    //   第一批常常比设备先到：手里有就顺手传上去，没有就把这一笔留给第一个回合。
-    if (!scene_.ok)
-        return;
-    if (!upload_the_batch(cb, the_frame_of_the_batch(), nullptr, &failure)) {
-        report_.failure = failure;
-        resources_dirty_ = true;
-    }
 }
+
+void Viewport::note_the_drawing_failure(const std::string &failure) {
+    std::lock_guard<std::mutex> guard(the_round_mutex_);
+    report_.ok = false;
+    report_.failure = failure;
+}
+
+void Viewport::note_the_drawing_round(const RenderCoreCost &cost, double building_us, double round_us,
+                                      const QSize &pixels) {
+    double hand_over_us = 0.0;
+    {
+        std::lock_guard<std::mutex> guard(the_round_mutex_);
+        report_.ok = true;
+        report_.frames += 1;
+        report_.pixels = pixels;
+        report_.failure.clear();
+        beat_cost_.hand_over_us = building_us + cost.hand_over_us;
+        beat_cost_.upload_us = cost.upload_us;
+        beat_cost_.draw_us = cost.draw_us;
+        beat_cost_.round_us = round_us;
+        ++beat_rounds_;
+        hand_over_us = beat_cost_.hand_over_us;
+    }
+    const double upload_us = cost.upload_us;
+    const double draw_us = cost.draw_us;
+    QMetaObject::invokeMethod(
+        this, [this, hand_over_us, upload_us, draw_us] { this->note_the_phases(hand_over_us, upload_us, draw_us); },
+        Qt::QueuedConnection);
+}
+
+void Viewport::note_the_phases(double hand_over_us, double upload_us, double draw_us) {
+    values::phase_note_us(values::Phase::ViewportBeatHandOver, hand_over_us);
+    values::phase_note_us(values::Phase::ViewportBeatUpload, upload_us);
+    values::phase_note_us(values::Phase::ViewportBeatDraw, draw_us);
+}
+
+QQuickRhiItemRenderer *Viewport::createRenderer() { return new ViewportRenderer(this); }
 
 void Viewport::releaseResources() {
-    reset_resources();
-    resources_dirty_ = true;
+    QQuickRhiItem::releaseResources();
+    note_the_render_target(QSize());
+    std::lock_guard<std::mutex> guard(the_round_mutex_);
     report_.ok = false;
     report_.pixels = QSize();
     report_.failure = "[FAIL] viewport: the device handed its resources back, so this widget holds no drawing until"
                       " they are built again";
 }
 
-//   一个回合：有脏数据就传上去，然后画。画出去的就是这一批，控件不再拿一张 cpu 图冒充它。
-void Viewport::render(QRhiCommandBuffer *cb) {
-    QRhi *graphics = rhi();
-    QRhiRenderTarget *target = renderTarget();
-    if (graphics == nullptr || target == nullptr) {
-        report_.ok = false;
-        report_.failure = "[FAIL] viewport: this round arrived with no device or no render target, so the batch was not"
-                          " drawn";
-        return;
-    }
-    //   手里没有装配好的那一批（还没人交，或交下来的那一批没装配出来）：这一回合不画，理由已经在报告里。
-    if (!scene_.ok)
-        return;
-    const QSize pixels = target->pixelSize();
-    if (pixels.isEmpty()) {
-        report_.ok = false;
-        report_.failure =
-            "[FAIL] viewport: the render target stands on 0x0 pixels, so the batch has nowhere to be drawn";
-        return;
-    }
-    if (!core_.prepared_for(graphics, target)) {
-        reset_resources();
-        resources_dirty_ = true;
-    }
-    QElapsedTimer round_clock;
-    round_clock.start();
-    RenderCoreCost cost;
-    //   交接的第一半在这一侧：把这一批字节变成绘制处读的那一帧。第二半（把排队的更新送进设备）在核心那
-    //   两处 resourceUpdate 上，由它自己计，两半合成交接那一段。
-    QElapsedTimer hand_over_clock;
-    hand_over_clock.start();
-    RenderCoreFrame frame = the_frame_of_the_batch();
-    const double building_us = static_cast<double>(hand_over_clock.nsecsElapsed()) / 1000.0;
-    if (resources_dirty_) {
-        std::string failure;
-        const bool uploaded = resources_ready_ ? upload_the_batch(cb, frame, &cost, &failure)
-                                               : build_resources(cb, frame, &cost, &failure);
-        if (!uploaded) {
-            report_.ok = false;
-            report_.failure = failure;
-            return;
-        }
-    }
-    core_.draw(cb, frame, &cost);
-    report_.ok = true;
-    report_.frames += 1;
-    report_.pixels = pixels;
-    report_.failure.clear();
-    //   只有真画出去的那个回合计这三笔：没有绘制的一拍没有可分摊的价钱。
-    beat_cost_.hand_over_us = building_us + cost.hand_over_us;
-    beat_cost_.upload_us = cost.upload_us;
-    beat_cost_.draw_us = cost.draw_us;
-    beat_cost_.round_us = static_cast<double>(round_clock.nsecsElapsed()) / 1000.0;
-    ++beat_rounds_;
-    values::phase_note_us(values::Phase::ViewportBeatHandOver, beat_cost_.hand_over_us);
-    values::phase_note_us(values::Phase::ViewportBeatUpload, beat_cost_.upload_us);
-    values::phase_note_us(values::Phase::ViewportBeatDraw, beat_cost_.draw_us);
-}
-
+//   The item is made by the scene, so the window a pointer's call lands on is the one this run has: the event becomes
+//   the same call a key or a script makes, and nothing here writes the session itself.
 void Viewport::hand_over(const PointerEvent &event) {
     last_pointer_ = event;
     ++pointer_events_;
-    if (pointer_callback_)
-        pointer_callback_(event);
+    if (MainWindow *window = the_window_of_this_run())
+        window->the_pointer_arrived(event);
 }
 
 void Viewport::mousePressEvent(QMouseEvent *event) {
     if (event == nullptr) {
-        QRhiWidget::mousePressEvent(event);
+        QQuickRhiItem::mousePressEvent(event);
         return;
     }
+    //   A gesture's keys land on the item the hand last pressed, the same way the focus of a control moves.
+    forceActiveFocus(Qt::MouseFocusReason);
+    //   A widget library grabs the mouse implicitly; an item does not, and a drag that leaves the item still belongs
+    //   to it.
+    if (window() != nullptr)
+        grabMouse();
     PointerEvent one;
     one.phase = "press";
     one.button = a_button_name(event->button());
@@ -327,12 +295,31 @@ void Viewport::mousePressEvent(QMouseEvent *event) {
 
 void Viewport::mouseMoveEvent(QMouseEvent *event) {
     if (event == nullptr) {
-        QRhiWidget::mouseMoveEvent(event);
+        QQuickRhiItem::mouseMoveEvent(event);
         return;
     }
     PointerEvent one;
     one.phase = "move";
-    one.button = a_button_name(event->buttons());
+    one.button = a_button_name(
+        static_cast<Qt::MouseButton>(static_cast<int>(event->buttons()) & ~static_cast<int>(Qt::NoButton)));
+    one.x = event->position().x();
+    one.y = event->position().y();
+    one.shift = (event->modifiers() & Qt::ShiftModifier) != 0;
+    one.ctrl = (event->modifiers() & Qt::ControlModifier) != 0;
+    hand_over(one);
+    event->accept();
+}
+
+//   A hover is the widget library's mouse tracking: the same move with no button held, which is the one a g or r drag
+//   reads when the hand never pressed.
+void Viewport::hoverMoveEvent(QHoverEvent *event) {
+    if (event == nullptr) {
+        QQuickRhiItem::hoverMoveEvent(event);
+        return;
+    }
+    PointerEvent one;
+    one.phase = "move";
+    one.button = "none";
     one.x = event->position().x();
     one.y = event->position().y();
     one.shift = (event->modifiers() & Qt::ShiftModifier) != 0;
@@ -343,7 +330,7 @@ void Viewport::mouseMoveEvent(QMouseEvent *event) {
 
 void Viewport::mouseReleaseEvent(QMouseEvent *event) {
     if (event == nullptr) {
-        QRhiWidget::mouseReleaseEvent(event);
+        QQuickRhiItem::mouseReleaseEvent(event);
         return;
     }
     PointerEvent one;
@@ -354,12 +341,13 @@ void Viewport::mouseReleaseEvent(QMouseEvent *event) {
     one.shift = (event->modifiers() & Qt::ShiftModifier) != 0;
     one.ctrl = (event->modifiers() & Qt::ControlModifier) != 0;
     hand_over(one);
+    ungrabMouse();
     event->accept();
 }
 
 void Viewport::wheelEvent(QWheelEvent *event) {
     if (event == nullptr) {
-        QRhiWidget::wheelEvent(event);
+        QQuickRhiItem::wheelEvent(event);
         return;
     }
     PointerEvent one;
@@ -371,6 +359,144 @@ void Viewport::wheelEvent(QWheelEvent *event) {
     one.ctrl = (event->modifiers() & Qt::ControlModifier) != 0;
     hand_over(one);
     event->accept();
+}
+
+ViewportRenderer::ViewportRenderer(Viewport *viewport) : viewport_(viewport) {}
+
+ViewportRenderer::~ViewportRenderer() { reset_resources(); }
+
+void ViewportRenderer::reset_resources() {
+    resources_ready_ = false;
+    uploaded_batch_ = -1;
+    core_.release();
+}
+
+//   The device's layer (the pipeline, the samplers, the texture table) belongs to one device and one target: a new
+//   batch of geometry does not rebuild it, only a device or a target that really changed does. Textures therefore
+//   live across frames instead of being decoded and uploaded again on every beat.
+bool ViewportRenderer::build_resources(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, RenderCoreCost *cost,
+                                       std::string *failure) {
+    QRhi *graphics = rhi();
+    if (graphics == nullptr || renderTarget() == nullptr) {
+        *failure = "[FAIL] viewport: there is no device or no render target to build the drawing against";
+        return false;
+    }
+    RenderCoreDisplay display;
+    display.clear_colour = the_clear_colour();
+    if (!core_.prepare(graphics, renderTarget(), display, failure, cost))
+        return false;
+    resources_ready_ = true;
+    return upload_the_batch(cb, frame, cost, failure);
+}
+
+bool ViewportRenderer::upload_the_batch(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, RenderCoreCost *cost,
+                                        std::string *failure) {
+    RenderCore::Upload uploaded;
+    if (!core_.upload(cb, frame, &uploaded, failure, nullptr, cost))
+        return false;
+    uploaded_batch_ = batch_;
+    return true;
+}
+
+void ViewportRenderer::synchronize(QQuickRhiItem *item) {
+    viewport_ = static_cast<Viewport *>(item);
+    the_batch_is_ok_ = viewport_->scene_.ok;
+    const long long batch = viewport_->batch_serial_;
+    if (!the_batch_is_ok_)
+        return;
+    //   The batch crosses over here, on the thread that owns the item's data, and only when it is a different
+    //   batch or a different pair: a frame with nothing new to draw keeps the frame it already holds.
+    const QSize pixels = viewport_->the_pixels();
+    if (frame_built_ && batch == batch_ && pixels == frame_.pixels)
+        return;
+    QElapsedTimer hand_over_clock;
+    hand_over_clock.start();
+    frame_ = viewport_->the_frame_of_the_batch();
+    batch_ = batch;
+    frame_built_ = true;
+    building_us_ = static_cast<double>(hand_over_clock.nsecsElapsed()) / 1000.0;
+}
+
+//   Qt calls this once per frame, right before synchronize - not once per device, the way QRhiWidget did. The
+//   device's own layer (the pipelines, the samplers, the texture table) is therefore built only when it is not
+//   already this device's and this target's: a frame that finds it in hand touches nothing, and the scene
+//   graph's sync does no device work at all. Recording an upload from here would hand the render thread's own
+//   command buffer to the GUI thread once per frame, and the two would wait for each other.
+void ViewportRenderer::initialize(QRhiCommandBuffer *cb) {
+    QRhi *graphics = rhi();
+    QRhiRenderTarget *target = renderTarget();
+    viewport_->note_the_render_target(target != nullptr ? target->pixelSize() : QSize());
+    if (graphics == nullptr) {
+        viewport_->note_the_drawing_failure("[FAIL] viewport: rhi() is nullptr - this platform brought no device up, so"
+                                            " a batch of a beat has nowhere to be drawn");
+        return;
+    }
+    if (target == nullptr) {
+        viewport_->note_the_drawing_failure("[FAIL] viewport: renderTarget() is nullptr - the automatic render target"
+                                            " of this widget did not come up, so a batch has nowhere to be drawn");
+        return;
+    }
+    if (core_.prepared_for(graphics, target)) {
+        resources_ready_ = true;
+        return;
+    }
+    //   A device or a target that really changed: the old one's objects go, and the readings start over.
+    viewport_->note_the_report_is_rebuilt();
+    reset_resources();
+    RenderCoreDisplay display;
+    display.clear_colour = the_clear_colour();
+    std::string failure;
+    if (!core_.prepare(graphics, target, display, &failure)) {
+        viewport_->note_the_drawing_failure(failure);
+        return;
+    }
+    resources_ready_ = true;
+}
+
+//   One round: upload what is new and draw. What is drawn is this batch; the item no longer passes a cpu image off as
+//   it.
+void ViewportRenderer::render(QRhiCommandBuffer *cb) {
+    QRhi *graphics = rhi();
+    QRhiRenderTarget *target = renderTarget();
+    viewport_->note_the_render_target(target != nullptr ? target->pixelSize() : QSize());
+    if (graphics == nullptr || target == nullptr) {
+        viewport_->note_the_drawing_failure("[FAIL] viewport: this round arrived with no device or no render target, so"
+                                            " the batch was not drawn");
+        return;
+    }
+    //   No assembled batch in hand (nobody handed one over, or the one that came was not assembled): this round draws
+    //   nothing, and the reason is already in the report.
+    if (!the_batch_is_ok_)
+        return;
+    const QSize pixels = target->pixelSize();
+    if (pixels.isEmpty()) {
+        viewport_->note_the_drawing_failure(
+            "[FAIL] viewport: the render target stands on 0x0 pixels, so the batch has nowhere to be drawn");
+        return;
+    }
+    if (!core_.prepared_for(graphics, target))
+        reset_resources();
+    if (pixels != frame_.pixels) {
+        QElapsedTimer hand_over_clock;
+        hand_over_clock.start();
+        frame_ = viewport_->the_frame_of_the_batch();
+        building_us_ = static_cast<double>(hand_over_clock.nsecsElapsed()) / 1000.0;
+    }
+    QElapsedTimer round_clock;
+    round_clock.start();
+    RenderCoreCost cost;
+    if (batch_ != uploaded_batch_) {
+        std::string failure;
+        const bool uploaded = resources_ready_ ? upload_the_batch(cb, frame_, &cost, &failure)
+                                               : build_resources(cb, frame_, &cost, &failure);
+        if (!uploaded) {
+            viewport_->note_the_drawing_failure(failure);
+            return;
+        }
+    }
+    core_.draw(cb, frame_, &cost);
+    const double round_us = building_us_ + static_cast<double>(round_clock.nsecsElapsed()) / 1000.0;
+    viewport_->note_the_drawing_round(cost, building_us_, round_us, pixels);
 }
 
 }

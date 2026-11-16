@@ -1,8 +1,8 @@
-#include "gui_next/interface_panels.h"
+#include "gui/interface_panels.h"
 
-#include "gui_next/interface_support.h"
-#include "gui_next/language.h"
-#include "gui_next/window.h"
+#include "gui/interface_support.h"
+#include "gui/language.h"
+#include "gui/window.h"
 
 #include "io/json_writer.h"
 #include "operators/operator.h"

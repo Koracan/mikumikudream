@@ -1,9 +1,9 @@
-#include "gui_next/interface_properties.h"
+#include "gui/interface_properties.h"
 
-#include "gui_next/interface_support.h"
-#include "gui_next/language.h"
-#include "gui_next/properties_panel.h"
-#include "gui_next/window.h"
+#include "gui/interface_support.h"
+#include "gui/language.h"
+#include "gui/properties_panel.h"
+#include "gui/window.h"
 
 #include "core/gesture_override.h"
 #include "core/log_line.h"

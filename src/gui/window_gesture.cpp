@@ -2,6 +2,7 @@
 
 #include "gui/platform.h"
 #include "gui/window.h"
+
 #include "host/control_port.h"
 #include "host/control_port_declaration.h"
 #include "host/host_hooks.h"
@@ -12,7 +13,7 @@
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QTimer>
-#include <QtWidgets/QApplication>
+#include <QtGui/QGuiApplication>
 
 #include <cstdio>
 #include <cstdlib>
@@ -25,13 +26,12 @@ namespace gui {
 
 namespace {
 
-//   What one request means, answered here: the port owns the wire, and this window owns the session a request runs on,
-//   so the two things the port cannot do itself are done by this.
+//   What one request means, answered here: the port owns the wire, and this window owns the session a request runs
+//   on, so the two things the port cannot do itself are done by this.
 class TheWindowErrands final : public PortErrands {
   public:
     explicit TheWindowErrands(host::SessionHost &the_host) : the_host_(the_host) {}
 
-    //   One request is one outermost scope on this run's own turn: the calls it makes are that scope's steps.
     ScriptReport run_the_code(ScriptInterpreter &the_interpreter, const std::string &code) override {
         const operators::OperatorDoor::ScriptScope the_scope = the_host_.open_a_script_scope();
         return the_interpreter.run_fresh(code);
@@ -47,13 +47,78 @@ class TheWindowErrands final : public PortErrands {
     host::SessionHost &the_host_;
 };
 
+//   The port is drained on this window's own turn: one timer, one tick, one drain. A modal that is up holds the queue
+//   (a request waits for the person, exactly as a click does), so the same tick reads the window's dialog state.
+class TheDrain final {
+  public:
+    TheDrain(ControlPort &port, host::HostView &view) : port_(port), view_(view) {
+        QObject::connect(&timer_, &QTimer::timeout, &timer_, [this]() { tick(); });
+    }
+
+    void start() {
+        port_.attach_the_view(&view_);
+        timer_.start(control_port_poll_interval_ms());
+    }
+    void stop() { timer_.stop(); }
+
+  private:
+    void tick() {
+        port_.refresh_modal();
+        port_.drain_once();
+    }
+
+    ControlPort &port_;
+    host::HostView &view_;
+    QTimer timer_;
+};
+
+struct PortWish {
+    bool given = false;
+    bool none = false;
+    int port = 0;
+    std::string problem;
+};
+
+PortWish the_wish_this_line_names(int argc, char **argv) {
+    PortWish wish;
+    for (int at = 1; at < argc; at++) {
+        const std::string token = argv[at];
+        if (token == "--no-port") {
+            if (wish.none || wish.given) {
+                wish.problem = "--no-port came with another port flag; this run takes one";
+                return wish;
+            }
+            wish.none = true;
+            continue;
+        }
+        if (token != "--port") {
+            wish.problem = "'" + token + "' is not an argument of this gesture (it takes --port <n> and --no-port)";
+            return wish;
+        }
+        if (at + 1 >= argc) {
+            wish.problem = "--port needs a number after it (0 lets the system pick a free one)";
+            return wish;
+        }
+        const std::string value = argv[++at];
+        char *end = nullptr;
+        const long number = std::strtol(value.c_str(), &end, 10);
+        if (value.empty() || end == nullptr || *end != '\0' || number < 0 || number > 65535) {
+            wish.problem = "--port " + value + " is not a port number (0 to 65535)";
+            return wish;
+        }
+        wish.given = true;
+        wish.port = static_cast<int>(number);
+    }
+    return wish;
+}
+
 //   The one switch a person can leave behind: a file under the portable data root saying whether the port is on. No
 //   file is a new install, and a new install has it on.
 bool the_port_is_on(std::string *reason, std::string *source) {
     *source = "default";
     const DataDirs dirs = resolve_data_dirs();
     if (dirs.root.empty()) {
-        *reason = "no portable data root, so the switch has nowhere to live (the port stays on)";
+        *reason = "no data root, so the switch has nowhere to live (the port stays on)";
         return true;
     }
     const std::string path = dirs.root + "/config/" + control_port_preference_file_name();
@@ -121,74 +186,6 @@ std::string the_port_line(bool listening, const PortWireStart &wire, const std::
     return line;
 }
 
-//   The port is drained on this window's own turn: one timer, one tick, one drain. A modal that is up holds the
-//   queue (a request waits for the person, exactly as a click does), so the same tick reads the window's dialog state.
-class TheDrain final {
-  public:
-    TheDrain(ControlPort &port, host::HostView &view) : port_(port), view_(view) {
-        QObject::connect(&timer_, &QTimer::timeout, &timer_, [this]() { tick(); });
-    }
-
-    void start() {
-        port_.attach_the_view(&view_);
-        timer_.start(control_port_poll_interval_ms());
-    }
-    void stop() { timer_.stop(); }
-
-  private:
-    void tick() {
-        port_.refresh_modal();
-        port_.drain_once();
-    }
-
-    ControlPort &port_;
-    host::HostView &view_;
-    QTimer timer_;
-};
-
-}
-
-//   The two flags this gesture takes: a port to listen on (0 lets the system pick one) and the switch that says no
-//   port at all for this run. Anything else is refused by name, because a flag taken and silently ignored is worse
-//   than one refused.
-struct PortWish {
-    bool given = false;
-    bool none = false;
-    int port = 0;
-    std::string problem;
-};
-
-PortWish the_wish_this_line_names(int argc, char **argv) {
-    PortWish wish;
-    for (int at = 1; at < argc; at++) {
-        const std::string token = argv[at];
-        if (token == "--no-port") {
-            if (wish.none || wish.given) {
-                wish.problem = "--no-port came with another port flag; this run takes one";
-                return wish;
-            }
-            wish.none = true;
-            continue;
-        }
-        if (token != "--port") {
-            wish.problem = "'" + token + "' is not an argument of this gesture (it takes --port <n> and --no-port)";
-            return wish;
-        }
-        if (at + 1 >= argc) {
-            wish.problem = "--port needs a number after it (0 lets the system pick a free one)";
-            return wish;
-        }
-        const std::string value = argv[++at];
-        char *end = nullptr;
-        const long number = std::strtol(value.c_str(), &end, 10);
-        if (value.empty() || end == nullptr || *end != '\0' || number < 0 || number > 65535) {
-            wish.problem = "--port " + value + " is not a port number (0 to 65535)";
-            return wish;
-        }
-        wish.given = true;
-        wish.port = static_cast<int>(number);
-    }
-    return wish;
 }
 
 int the_window_runs(int argc, char **argv) {
@@ -203,9 +200,13 @@ int the_window_runs(int argc, char **argv) {
         std::fflush(stderr);
         return operators::kRefused;
     }
-    QApplication app(argc, argv);
+
+    qInstallMessageHandler(&MainWindow::print_the_qt_message);
+    QGuiApplication app(argc, argv);
+    QCoreApplication::setApplicationName("MikuMikuDream");
+    QCoreApplication::setApplicationVersion(MMDM_VERSION);
+
     MainWindow window;
-    window.show();
     app.processEvents();
 
     std::string reason;

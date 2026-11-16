@@ -1,9 +1,9 @@
 #pragma once
 
+#include <QtCore/QStringList>
+
 #include <string>
 #include <vector>
-
-class QWidget;
 
 namespace mmdm {
 namespace gui {
@@ -26,13 +26,13 @@ const FileDialogKind *the_file_dialog_kind(const std::string &name);
 //   call, the refusal that spells them all and the reading that counts them are the same list.
 std::string the_file_dialog_names(const char *separator);
 
-//   The one place a dialog is put on the display, and the one place the path it answered is judged usable: the path
-//   the person picked, or empty with the reason in *problem. A run with no display has nobody to ask, and says so by
-//   name instead of pretending the person cancelled.
-std::string ask_for_a_path(QWidget *parent, const FileDialogKind &kind, std::string *problem);
+//   The filters the dialog starts on, as the QML dialog takes them: the catalog's name for that kind of file and the
+//   one entry that shows everything.
+QStringList the_name_filters(const FileDialogKind &kind);
 
-//   An open kind needs a file that is really there, a save kind needs a directory to write into: this layer creates
-//   neither and leaves no half file behind.
+//   The one place the path a dialog answered is judged usable: a name the person picked, or false with the reason in
+//   *problem. An open kind needs a file that is really there, a save kind needs a directory to write into: this layer
+//   creates neither and leaves no half file behind.
 bool the_chosen_path_is_usable(const FileDialogKind &kind, const std::string &path, std::string *problem);
 
 }

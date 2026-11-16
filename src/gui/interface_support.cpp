@@ -1,10 +1,15 @@
 #include "gui/interface_support.h"
 
+#include "gui/viewport.h"
 #include "gui/window.h"
 
 #include "io/json_writer.h"
 
-#include <QtWidgets/QWidget>
+#include <QtCore/QPointF>
+#include <QtCore/QSizeF>
+#include <QtGui/QGuiApplication>
+#include <QtQuick/QQuickItem>
+#include <QtQuick/QQuickWindow>
 
 #include <string>
 
@@ -101,22 +106,44 @@ ViewportSite the_canvas_of_the_window(std::string *refusal) {
     MainWindow *window = the_window_of_this_run();
     const Viewport *viewport = window != nullptr ? window->viewport() : nullptr;
     if (viewport == nullptr) {
-        *refusal = "this run has no viewport widget, so a pointer stands on no pixels";
+        *refusal = "this run has no viewport, so a pointer stands on no pixels";
         return ViewportSite();
     }
-    const ViewportSite site = window->the_viewport_site();
+    //   The item answers the pair, not the window: it is the one thing that knows which pixels a pointer's own
+    //   coordinates are in, and a second answer in the window would be a second source of one fact.
+    const QSize canvas = viewport->the_canvas();
+    ViewportSite site;
+    site.width = canvas.width();
+    site.height = canvas.height();
     if (!site.known())
         *refusal = "this window's viewport carries no pixel pair yet (" + std::to_string(site.width) + "x" +
                    std::to_string(site.height) + ")";
     return site;
 }
 
-std::string a_widget_cell(const QWidget &widget) {
-    return std::string("{\"name\":") + json::quote(widget.objectName().toStdString()) +
-           ",\"class\":" + json::quote(widget.metaObject()->className()) +
-           ",\"visible\":" + (widget.isVisible() ? "true" : "false") + ",\"width\":" + std::to_string(widget.width()) +
-           ",\"height\":" + std::to_string(widget.height()) + "}";
+//   One item of the window as a roster cell: its name, the class the C++ side really sees, whether it is on screen,
+//   and the pair it occupies. A popup (a menu) carries no item geometry, so its pair is zero.
+std::string a_widget_cell(const std::string &name, const QObject &item) {
+    bool visible = false;
+    int width = 0;
+    int height = 0;
+    if (const QQuickItem *as_an_item = qobject_cast<const QQuickItem *>(&item)) {
+        visible = as_an_item->isVisible();
+        width = static_cast<int>(as_an_item->width());
+        height = static_cast<int>(as_an_item->height());
+    } else if (const QWindow *as_a_window = qobject_cast<const QWindow *>(&item)) {
+        visible = as_a_window->isVisible();
+        width = as_a_window->width();
+        height = as_a_window->height();
+    } else {
+        visible = item.property("visible").toBool();
+    }
+    return std::string("{\"name\":") + json::quote(name) + ",\"class\":" + json::quote(item.metaObject()->className()) +
+           ",\"visible\":" + (visible ? "true" : "false") + ",\"width\":" + std::to_string(width) +
+           ",\"height\":" + std::to_string(height) + "}";
 }
+
+std::string a_widget_cell(const QObject &item) { return a_widget_cell(item.objectName().toStdString(), item); }
 
 std::string a_quoted(const std::string &text) { return json::quote(text); }
 

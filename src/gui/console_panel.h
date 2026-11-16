@@ -1,24 +1,25 @@
 #pragma once
 
+#include <QtCore/QObject>
 #include <QtCore/QString>
 
 #include <functional>
 #include <string>
 
-class QDockWidget;
-class QLineEdit;
-class QPlainTextEdit;
-class QToolButton;
-class QWidget;
-
 namespace mmdm {
 namespace gui {
 
-//   The Python console's panel: one line at a time, the output above it, and the dock it lives in. This front end
-//   carries no interpreter yet, so a line that comes back refused is written here and no namespace is kept.
-class ConsolePanel {
+//   The Python console's panel: one line at a time and the output above it. The line comes in from the QML input, and
+//   what it produced is written back as one text cell.
+class ConsolePanel : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString outputText READ output_text_q NOTIFY output_changed)
+    Q_PROPERTY(QString prompt READ prompt_text NOTIFY language_changed)
+    Q_PROPERTY(QString hint READ hint_text NOTIFY language_changed)
+    Q_PROPERTY(QString runLabel READ run_label NOTIFY language_changed)
+
   public:
-    explicit ConsolePanel(QWidget *parent);
+    explicit ConsolePanel(QObject *parent = nullptr);
 
     static const char *const kDockName;
     static const char *const kOutputName;
@@ -26,27 +27,29 @@ class ConsolePanel {
     static const char *const kRunName;
     static const char *const kPromptName;
 
-    QDockWidget *dock() const { return dock_; }
-    bool visible() const;
+    bool visible() const { return visible_; }
     void set_visible(bool on);
-    //   The panel's close: the title bar is answered by the window's own call, so the console is switched off through
-    //   the View and not by Qt alone.
-    void set_close_callback(std::function<void()> callback);
     void retranslate();
     void append(const QString &line);
     std::string output_text() const;
     void set_line_entered(std::function<void(const std::string &)> callback);
-    void hand_the_typed_line_over();
+    void hand_the_typed_line_over(const QString &code);
     long long lines() const { return lines_; }
-    QLineEdit *input_widget() const { return input_; }
+
+    QString output_text_q() const { return QString::fromStdString(output_text()); }
+    QString prompt_text() const;
+    QString hint_text() const;
+    QString run_label() const;
+
+  signals:
+    void output_changed();
+    void language_changed();
 
   private:
-    QDockWidget *dock_ = nullptr;
-    QPlainTextEdit *output_ = nullptr;
-    QLineEdit *input_ = nullptr;
-    QToolButton *run_button_ = nullptr;
-    std::function<void(const std::string &)> line_entered_;
+    std::string output_;
+    bool visible_ = false;
     long long lines_ = 0;
+    std::function<void(const std::string &)> line_entered_;
 };
 
 }

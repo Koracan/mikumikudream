@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-class QWidget;
+class QObject;
 
 namespace mmdm {
 namespace gui {
@@ -28,9 +28,8 @@ operators::Operator a_call(const char *name, std::string summary, std::vector<op
     return op;
 }
 
-//   The same call with the data cell of its answer declared beside the parameters it takes: one expression registers the
-//   name, the sentence, the parameters, the shape of the answer's data and the implementation, so the shape has no
-//   second place to be written.
+//   The same call with the data cell of its answer declared beside the parameters it takes: one expression registers
+//   the name, the sentence, the parameters, the shape of the answer's data and the implementation.
 template <class Implementation>
 operators::Operator a_call_with_data(const char *name, std::string summary,
                                      std::vector<operators::OperatorParam> params, operators::AnswerData data,
@@ -41,8 +40,7 @@ operators::Operator a_call_with_data(const char *name, std::string summary,
 }
 
 //   The three calls of this layer a reader of the table may find by looking for what it can do rather than by knowing
-//   the name: the window itself, the shot, and the language. These three carry the one sentence that reader reads, so
-//   the sentence is an argument here and not something the doc of the table would have to invent.
+//   the name: the window itself, the shot, and the language.
 template <class Implementation>
 operators::Operator a_visible_call(const char *name, std::vector<operators::OperatorParam> params, std::string summary,
                                    Implementation implementation) {
@@ -51,7 +49,6 @@ operators::Operator a_visible_call(const char *name, std::vector<operators::Oper
     return op;
 }
 
-//   The same for one of those three, whose answer carries data as well.
 template <class Implementation>
 operators::Operator a_visible_call_with_data(const char *name, std::vector<operators::OperatorParam> params,
                                              std::string summary, operators::AnswerData data,
@@ -74,18 +71,19 @@ operators::AnswerWith<EditData, session::View> a_both_refusal(const EditData &ed
 //   sentence says so instead of a reading that would be about nothing.
 MainWindow *the_window_or_nothing(const std::string &name, operators::AnswerCommon &answer);
 
-//   The pixel pair this layer's calls stand on: the viewport widget's own, because the widget that draws is the one
-//   thing that knows how big it is. A run whose window has no viewport widget has none, and the sentence says so.
+//   The pixel pair this layer's calls stand on: the viewport item's own, because the item that draws is the one thing
+//   that knows how big it is. A run whose window has no viewport has none, and the sentence says so.
 ViewportSite the_canvas_of_the_window(std::string *refusal);
 
-std::string a_widget_cell(const QWidget &widget);
-//   The value a reading spelled for one cell, quoted exactly as the reading quoted it: this layer copies a cell out of
-//   an answer instead of keeping a second copy of what that answer means.
+//   One item of the window as a roster cell. The name is the one this window registered the item under, because a dock's
+//   frame is registered by name and does not carry it on the object itself.
+std::string a_widget_cell(const std::string &name, const QObject &item);
+std::string a_widget_cell(const QObject &item);
 std::string reading_value_cell(const std::string &text, const char *name);
 std::string a_quoted(const std::string &text);
 std::string an_integer(long long value);
 
-//   The four families the interface layer answers for. Each registration hook is one line in the table's installer.
+//   One hook per window surface: the calls a surface adds are registered by the file that owns that surface.
 void register_the_window_calls();
 void register_the_structure_calls();
 void register_the_time_calls();

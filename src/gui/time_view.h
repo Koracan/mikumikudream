@@ -1,24 +1,23 @@
 #pragma once
 
 #include "core/key_types.h"
-#include "gui/selection_paint.h"
+#include "gui/rows_model.h"
 
-#include <QtWidgets/QWidget>
+#include <QtCore/QObject>
+#include <QtCore/QSortFilterProxyModel>
+#include <QtCore/QString>
+
+class QTimer;
 
 #include <functional>
 #include <string>
 #include <vector>
 
-class QLabel;
-class QLineEdit;
-class QScrollBar;
-class QToolButton;
-
 namespace mmdm {
 namespace gui {
 
-//   The three ways the time view chooses which rows it shows. The names live here beside the widget, because the
-//   calls of this layer refuse an unknown one by naming these.
+//   The three ways the time view chooses which rows it shows. The names live here beside the panel, because the calls
+//   of this layer refuse an unknown one by naming these.
 enum class RowFilter { Selected, WithKeys, All };
 
 const char *row_filter_name(RowFilter filter);
@@ -26,7 +25,7 @@ bool row_filter_named(const std::string &name, RowFilter *out);
 std::string row_filter_names_text(const std::string &separator);
 
 //   One row the time view draws: which row of the structure view it is, the words beside it, the row it hangs under,
-//   and the frames it holds a key on. It is read off the row model, which is the one copy of that answer.
+//   and the frames it holds a key on.
 struct TimelineRow {
     std::string identity;
     std::string name;
@@ -34,80 +33,59 @@ struct TimelineRow {
     std::vector<FrameIndex> keys;
 };
 
-//   The cell half: one name column and one column per whole frame, a diamond where a row holds a key, a vertical line
-//   on the cursor. It holds no session: what it draws is handed in, and a click hands out which cell it landed on.
-class TimeGrid : public QWidget {
+class TimeView;
+
+//   The time view's own reading of the shared row table: the three ways it chooses rows are this view's cells, so they
+//   live on a filter over that one table instead of on a second copy of the rows. Which rows pass is the view's answer,
+//   because the chain a selected row hangs under is read off the rows the refresh handed in.
+class TimeRowsFilter : public QSortFilterProxyModel {
+    Q_OBJECT
   public:
-    explicit TimeGrid(QWidget *parent = nullptr);
+    explicit TimeRowsFilter(TimeView *view);
 
-    static const char *object_name() { return "mmdm_time_view_grid"; }
-
-    static constexpr int kLabelWidth = 168;
-    static constexpr int kRowHeight = 16;
-    static constexpr int kRulerHeight = 14;
-
-    void set_rows(const std::vector<TimelineRow> &rows);
-    void set_range(int start_frame, int end_frame);
-    void set_view(int px_per_frame, int scroll_frame, int scroll_row, int cursor_frame);
-    void set_marked(const std::vector<std::string> &marked, const std::string &the_main);
-
-    int visible_rows() const { return static_cast<int>(rows_.size()); }
-    int rows_on_screen() const;
-    int columns_on_screen() const;
-    int x_of_frame(int frame) const;
-    int frame_of_x(int x) const;
-    int row_at(int y) const;
-    const std::string &identity_of_row(int row) const;
-    bool cell_of(int row, int frame) const;
-    bool row_is_marked(const std::string &identity) const;
-    //   Which tier of the selection this row stands in: the same question the structure view asks of its own rows.
-    SelectionPaint mark_of(const std::string &identity) const;
-    int line_x() const { return line_x_; }
-
-    void set_cell_clicked(std::function<void(const std::string &, int)> callback);
-    void set_frame_clicked(std::function<void(int)> callback);
-    void set_delete_pressed(std::function<void()> callback);
-    void set_wheel_moved(std::function<void(int)> callback);
-    long long delete_presses() const { return delete_presses_; }
-    bool send_key(int key);
+    //   The rows moved (the selection, the keys or the filter changed) and the filter has to look at them again.
+    void refilter();
 
   protected:
-    void paintEvent(QPaintEvent *event) override;
-    void mousePressEvent(QMouseEvent *event) override;
-    void mouseMoveEvent(QMouseEvent *event) override;
-    void mouseReleaseEvent(QMouseEvent *event) override;
-    void wheelEvent(QWheelEvent *event) override;
-    void keyPressEvent(QKeyEvent *event) override;
+    bool filterAcceptsRow(int row, const QModelIndex &parent) const override;
 
   private:
-    void report_a_dragged_frame(int frame);
-
-    std::vector<TimelineRow> rows_;
-    std::vector<std::string> marked_;
-    std::string the_main_;
-    int px_per_frame_ = 8;
-    int scroll_frame_ = 0;
-    int scroll_row_ = 0;
-    int cursor_frame_ = 0;
-    int start_frame_ = 0;
-    int end_frame_ = 0;
-    int line_x_ = 0;
-    long long delete_presses_ = 0;
-    bool scrubbing_ = false;
-    int dragged_frame_ = 0;
-    std::function<void(const std::string &, int)> cell_clicked_;
-    std::function<void(int)> frame_clicked_;
-    std::function<void()> delete_pressed_;
-    std::function<void(int)> wheel_moved_;
+    TimeView *view_ = nullptr;
 };
 
-//   The time view: a play button, a frame number box, the frame and time readings, the row filter, the grid and its
-//   two scrollbars. Zoom, scroll and filter are this window's own state: they enter no undo step and no project file.
-class TimeView : public QWidget {
-  public:
-    explicit TimeView(QWidget *parent = nullptr);
-    ~TimeView() override;
+//   The time view: the play switch, the frame box, the two readings, the row filter and the grid the rows are drawn on.
+//   Zoom, scroll and filter are this window's own state: they enter no undo step and no project file. The grid itself is
+//   a scene: this object is what the row delegates read, and the coordinates a press lands on are worked out here, so the
+//   hit rules do not live in the drawing.
+class TimeView : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(int frame READ frame NOTIFY frame_changed)
+    Q_PROPERTY(bool playing READ playing NOTIFY playing_changed)
+    Q_PROPERTY(int startFrame READ start_frame NOTIFY range_changed)
+    Q_PROPERTY(int endFrame READ end_frame NOTIFY range_changed)
+    Q_PROPERTY(int fps READ fps NOTIFY range_changed)
+    Q_PROPERTY(QString filterName READ filter_name_q NOTIFY display_changed)
+    Q_PROPERTY(QObject *rowsModel READ rows_model CONSTANT)
+    Q_PROPERTY(int zoom READ zoom NOTIFY display_changed)
+    Q_PROPERTY(int scrollFrame READ scroll_frame NOTIFY display_changed)
+    Q_PROPERTY(int scrollRow READ scroll_row NOTIFY display_changed)
+    Q_PROPERTY(int rulerStep READ ruler_step NOTIFY display_changed)
+    Q_PROPERTY(int lineX READ line_x NOTIFY line_x_changed)
+    Q_PROPERTY(int labelWidth READ label_width CONSTANT)
+    Q_PROPERTY(int rowHeight READ row_height CONSTANT)
+    Q_PROPERTY(int rulerHeight READ ruler_height CONSTANT)
+    Q_PROPERTY(int rowNodes READ row_nodes NOTIFY row_nodes_changed)
+    Q_PROPERTY(QString rangeText READ range_text_q NOTIFY labels_changed)
+    Q_PROPERTY(QString timeText READ time_text_q NOTIFY labels_changed)
+    Q_PROPERTY(QString dataText READ data_text_q NOTIFY labels_changed)
+    Q_PROPERTY(QString dataCountsText READ data_counts_q NOTIFY labels_changed)
+    Q_PROPERTY(QString frameText READ frame_text NOTIFY frame_changed)
+    Q_PROPERTY(QString playLabel READ play_label NOTIFY playing_changed)
+    Q_PROPERTY(QString filterSelectedLabel READ filter_selected_label NOTIFY language_changed)
+    Q_PROPERTY(QString filterKeysLabel READ filter_keys_label NOTIFY language_changed)
+    Q_PROPERTY(QString filterAllLabel READ filter_all_label NOTIFY language_changed)
 
+  public:
     static const char *const kPlayName;
     static const char *const kFrameName;
     static const char *const kRangeName;
@@ -119,6 +97,9 @@ class TimeView : public QWidget {
     static const char *const kHScrollName;
     static const char *const kVScrollName;
 
+    static constexpr int kLabelWidth = 168;
+    static constexpr int kRowHeight = 16;
+    static constexpr int kRulerHeight = 14;
     static constexpr int kDefaultPxPerFrame = 8;
     static constexpr int kMinPxPerFrame = 3;
     static constexpr int kMaxPxPerFrame = 48;
@@ -130,14 +111,19 @@ class TimeView : public QWidget {
         RowFilter filter = RowFilter::Selected;
     };
 
+    explicit TimeView(QObject *parent = nullptr);
+    ~TimeView() override;
+
+    void set_the_rows_model(RowsModel *model);
+    QObject *rows_model();
+
     void set_range(int start_frame, int end_frame);
     int start_frame() const { return start_; }
     int end_frame() const { return end_; }
     int frame() const { return frame_; }
     bool playing() const { return playing_; }
+    int fps() const { return fps_; }
 
-    //   The rows on show, the frames the time view stands on, how fast the timeline runs, and the three cells this
-    //   window keeps: the caller hands all of that in, so the widget asks the session nothing.
     void show_rows(const std::vector<TimelineRow> &rows, int start_frame, int end_frame, int cursor_frame, bool playing,
                    int fps);
     void show_frame(int frame);
@@ -165,49 +151,108 @@ class TimeView : public QWidget {
     void set_cell_clicked(std::function<void(const std::string &, int)> callback);
     void set_delete_pressed(std::function<void()> callback);
     bool send_key(int key);
-    long long delete_presses() const;
+    long long delete_presses() const { return delete_presses_; }
 
-    TimeGrid *grid() const { return grid_; }
-    QLineEdit *frame_box() const { return frame_edit_; }
+    void set_marked(const std::vector<std::string> &marked, const std::string &the_main);
     const std::vector<TimelineRow> &rows() const { return drawn_; }
     const std::vector<std::string> &marked_rows() const { return marked_; }
     const std::string &the_main_mark() const { return the_main_; }
-    void set_marked(const std::vector<std::string> &marked, const std::string &the_main);
 
-    int line_x() const { return grid_ != nullptr ? grid_->line_x() : 0; }
+    int line_x() const { return line_x_; }
     std::string range_text() const;
     std::string time_text() const;
     std::string data_text() const;
-    //   The counts of the rows drawn and the keys they hold: the tail line says the frame alone, so the counts are the
-    //   line's tooltip.
     std::string data_counts_text() const;
     QString frame_tip();
 
-  protected:
-    void resizeEvent(QResizeEvent *event) override;
+    int zoom() const { return px_per_frame_; }
+    int scroll_frame() const { return scroll_frame_; }
+    int scroll_row() const { return scroll_row_; }
+    int label_width() const { return kLabelWidth; }
+    int row_height() const { return kRowHeight; }
+    int ruler_height() const { return kRulerHeight; }
+    int ruler_step() const;
+    int row_nodes() const { return row_nodes_; }
+    //   Which rows the filter lets through, by the row's place in the table the refresh handed in: the one question the
+    //   proxy and the readout both ask.
+    bool row_is_drawn(int row) const;
+
+    Q_INVOKABLE void submit_the_frame(const QString &text);
+    Q_INVOKABLE void play_pause_pressed();
+    Q_INVOKABLE void choose_the_filter(const QString &name);
+    Q_INVOKABLE void press_the_grid(double x, double y);
+    Q_INVOKABLE void drag_the_grid(double x);
+    Q_INVOKABLE void release_the_grid();
+    Q_INVOKABLE void wheel_the_grid(int notches, bool ctrl, bool shift);
+    Q_INVOKABLE void scroll_the_rows(int row);
+    Q_INVOKABLE void set_the_grid_extent(int width, int height);
+    Q_INVOKABLE void note_a_row_node(bool built);
+    void report_the_row_nodes();
+
+    QString filter_name_q() const;
+    QString range_text_q() const { return QString::fromStdString(range_text()); }
+    QString time_text_q() const { return QString::fromStdString(time_text()); }
+    QString data_text_q() const {
+        return QString::fromStdString(frame_text_error_.empty() ? data_text() : frame_text_error_);
+    }
+    QString data_counts_q() const { return QString::fromStdString(data_counts_text()); }
+    QString play_label() const;
+    QString filter_selected_label() const;
+    QString filter_keys_label() const;
+    QString filter_all_label() const;
+
+  signals:
+    void frame_changed();
+    void playing_changed();
+    void range_changed();
+    //   The four lines under the controls answer with cells that enter from more than one side: the frame, the range,
+    //   the fps, the rows the filter lets through and the language. Any of them moving is this one signal.
+    void labels_changed();
+    void display_changed();
+    void line_x_changed();
+    void language_changed();
+    void row_nodes_changed();
 
   private:
-    void refresh_labels();
-    void choose_the_rows();
-    void sync_filter_buttons();
-    void sync_view();
-    void sync_scrollbars();
-    void follow_the_cursor();
-    void land_a_frame(int frame);
+    //   The cells a refresh answers with, read before the refresh moves them: a signal leaves only for a cell that
+    //   really moved, so a refresh that changed nothing tells the scene nothing.
+    struct TimeBefore {
+        int frame = 0;
+        int start = 0;
+        int end = 0;
+        int fps = 0;
+        bool playing = false;
+        int px = kDefaultPxPerFrame;
+        int scroll_frame = 0;
+        int scroll_row = 0;
+        RowFilter filter = RowFilter::Selected;
+        std::size_t drawn_rows = 0;
+        std::size_t drawn_keys = 0;
+    };
+
+    TimeBefore the_before() const;
+    void announce(const TimeBefore &was);
+    int clamped_frame(int frame) const;
     int clamp_scroll_frame(int frame) const;
     int clamp_scroll_row(int row) const;
+    int rows_on_screen() const;
+    int columns_on_screen() const;
+    int x_of_frame(int frame) const;
+    int frame_of_x(int x) const;
+    int row_at(int y) const;
+    bool cell_of(int row, int frame) const;
+    const std::string &identity_of_row(int row) const;
+    void choose_the_rows();
+    void follow_the_cursor();
+    void land_a_frame(int frame);
+    void report_a_dragged_frame(int frame);
+    std::size_t the_keys_of_the_drawn_rows() const;
 
-    TimeGrid *grid_ = nullptr;
-    QToolButton *play_button_ = nullptr;
-    QLineEdit *frame_edit_ = nullptr;
-    QLabel *range_label_ = nullptr;
-    QLabel *time_label_ = nullptr;
-    QToolButton *filter_buttons_[3] = {nullptr, nullptr, nullptr};
-    QLabel *data_label_ = nullptr;
-    QScrollBar *hscroll_ = nullptr;
-    QScrollBar *vscroll_ = nullptr;
+    TimeRowsFilter *filter_model_ = nullptr;
+    RowsModel *rows_model_ = nullptr;
     std::vector<TimelineRow> all_rows_;
     std::vector<TimelineRow> drawn_;
+    std::vector<bool> drawn_mask_;
     std::vector<std::string> marked_;
     std::string the_main_;
     int start_ = 0;
@@ -219,8 +264,18 @@ class TimeView : public QWidget {
     int px_per_frame_ = kDefaultPxPerFrame;
     int scroll_frame_ = 0;
     int scroll_row_ = 0;
+    int grid_width_ = 0;
+    int grid_height_ = 0;
+    int line_x_ = 0;
     int last_followed_frame_ = -1;
-    bool syncing_scrollbars_ = false;
+    long long delete_presses_ = 0;
+    int row_nodes_ = 0;
+    int reported_row_nodes_ = 0;
+    int reported_rows_ = 0;
+    int reported_keys_ = 0;
+    QTimer *the_node_report_ = nullptr;
+    bool scrubbing_ = false;
+    int dragged_frame_ = 0;
     std::string frame_text_error_;
     std::function<void(int)> frame_move_;
     std::function<void()> play_pause_;

@@ -1,7 +1,7 @@
-#include "gui_next/interface_help.h"
+#include "gui/interface_help.h"
 
-#include "gui_next/interface_support.h"
-#include "gui_next/window.h"
+#include "gui/interface_support.h"
+#include "gui/window.h"
 
 #include "io/json_writer.h"
 #include "operators/operator.h"

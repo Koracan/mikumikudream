@@ -1,7 +1,7 @@
-#include "gui_next/menu_model.h"
+#include "gui/menu_model.h"
 
-#include "gui_next/keymap.h"
-#include "gui_next/language.h"
+#include "gui/keymap.h"
+#include "gui/language.h"
 
 #include <QtCore/QSortFilterProxyModel>
 

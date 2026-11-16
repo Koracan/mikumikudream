@@ -87,7 +87,7 @@ function(mmdm_setup_qt)
     set_property(TARGET "${_mmdm_qt_target}" PROPERTY MAP_IMPORTED_CONFIG_MINSIZEREL RELEASE)
   endforeach()
 
-  message(STATUS "[INFO] GUI 开启：mmdm_gui 与 mmdm_gui_next 链接 ${_root}（运行前把 ${_root}/bin 放进 PATH；"
+  message(STATUS "[INFO] GUI 开启：mmdm_gui 链接 ${_root}（运行前把 ${_root}/bin 放进 PATH；"
                  "用 qtbase 与 qtdeclarative，QML 模块从 ${_root}/qml 解析，动态链接是 Qt 的 LGPLv3 要求）")
   set(MMDM_QT_AVAILABLE ON PARENT_SCOPE)
 endfunction()

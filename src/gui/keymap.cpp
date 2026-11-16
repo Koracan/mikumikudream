@@ -1,14 +1,28 @@
 #include "gui/keymap.h"
 
+#include "gui/interface_support.h"
+#include "gui/window.h"
+
+#include "operators/answer.h"
+#include "operators/operator.h"
+
 #include <QtCore/QKeyCombination>
+#include <QtCore/QObject>
 #include <QtCore/QString>
+#include <QtGui/QKeyEvent>
 #include <QtGui/QKeySequence>
+#include <QtQuick/QQuickItem>
+#include <QtQuick/QQuickWindow>
 
 #include <cctype>
 
 namespace mmdm {
 namespace gui {
 namespace {
+
+using operators::Answer;
+using operators::AnswerData;
+using operators::DataType;
 
 struct NamedKey {
     const char *name;
@@ -52,6 +66,53 @@ Qt::KeyboardModifiers the_modifiers_of(const KeyRow &row) {
     if (row.alt)
         modifiers |= Qt::AltModifier;
     return modifiers;
+}
+
+//   The rows one reading spells, in the order the table holds them, as one JSON array: the window, the reading and a
+//   refusal of a combination all name the same landing and the same sentence.
+std::string the_keymap_text() {
+    std::string rows;
+    for (const KeyRow &row : the_keymap()) {
+        const char *landing = row.landing == KeyLanding::MenuRow
+                                  ? "menu_row"
+                                  : (row.landing == KeyLanding::ViewportKey ? "viewport_key" : "call");
+        rows += (rows.empty() ? "" : ",") + std::string("{\"combination\":") + a_quoted(key_combination_text(row)) +
+                ",\"key\":" + a_quoted(row.key) + ",\"ctrl\":" + (row.ctrl ? "true" : "false") +
+                ",\"shift\":" + (row.shift ? "true" : "false") + ",\"alt\":" + (row.alt ? "true" : "false") +
+                ",\"landing\":" + a_quoted(landing) + ",\"lands_on\":" + a_quoted(the_landing_name(row)) +
+                ",\"what\":" + a_quoted(row.what) + "}";
+    }
+    return "[" + rows + "]";
+}
+
+//   A menu of this window standing open is on top of the scene: it answers the arrows, the return and the escape of
+//   its own rows, so the table keeps out of the way while one of them is up. The menus are the window's own popups and
+//   the ones it registers by name.
+bool a_menu_of_this_window_is_open(const MainWindow &window) {
+    for (const char *menu : {"mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help"}) {
+        const QObject *found = window.the_widget_named(menu);
+        if (found != nullptr && found->property("visible").toBool())
+            return true;
+    }
+    return false;
+}
+
+//   A text input is an item that holds a cursor and a selection: every key it is handed is its own text, so the table
+//   answers nothing while one of them holds the keyboard. The two marks are the cursor's own position and the start of
+//   the selection, which no other item of this scene carries.
+bool the_item_holds_a_cursor(const QQuickItem *item) {
+    return item != nullptr && item->property("cursorPosition").isValid() && item->property("selectionStart").isValid();
+}
+
+const KeyRow *the_row_of_a_press(int key, Qt::KeyboardModifiers modifiers) {
+    return find_a_key_row(key, (modifiers & Qt::ControlModifier) != 0, (modifiers & Qt::ShiftModifier) != 0,
+                          (modifiers & Qt::AltModifier) != 0);
+}
+
+//   Whether this key is a press of this window at all, and whether the table may answer it: a dialog of this window is
+//   up, a menu of it stands open, or the keyboard is inside a text input, and the press belongs to somebody else.
+bool the_table_keeps_out(MainWindow &window, const QQuickWindow *the_window) {
+    return window.modal_is_up() || a_menu_of_this_window_is_open(window) || the_keyboard_is_in_a_text_input(the_window);
 }
 
 }
@@ -149,6 +210,80 @@ std::string keymap_text() {
     for (const KeyRow &row : the_keymap())
         text += (text.empty() ? "" : " / ") + key_combination_text(row);
     return text;
+}
+
+bool the_row_is_taken_from_the_focus(const KeyRow &row) {
+    const std::string name = row.key;
+    if (name.size() == 1)
+        return std::isalnum(static_cast<unsigned char>(name[0])) != 0;
+    return name == "space" || name == "escape" || name == "return";
+}
+
+bool the_keyboard_is_in_a_text_input(const QQuickWindow *window) {
+    const QQuickItem *focus = window != nullptr ? window->activeFocusItem() : nullptr;
+    while (focus != nullptr) {
+        if (the_item_holds_a_cursor(focus))
+            return true;
+        focus = focus->parentItem();
+    }
+    return false;
+}
+
+void run_the_key_row(MainWindow &window, const KeyRow &row) {
+    if (row.landing == KeyLanding::MenuRow) {
+        window.trigger(row.target);
+        return;
+    }
+    operators::Params params;
+    if (row.landing == KeyLanding::ViewportKey)
+        params["key"] = row.key;
+    operators::OperatorResult answer;
+    (void)window.call(the_landing_name(row), params, answer);
+}
+
+bool the_key_is_taken_before_the_focus(MainWindow &window, QObject *watched, QEvent *event) {
+    if (event == nullptr || event->type() != QEvent::KeyPress)
+        return false;
+    QQuickWindow *the_window = window.the_window();
+    if (the_window == nullptr || watched == nullptr)
+        return false;
+    QQuickItem *item = qobject_cast<QQuickItem *>(watched);
+    if (watched != the_window && (item == nullptr || item->window() != the_window))
+        return false;
+    if (the_table_keeps_out(window, the_window))
+        return false;
+    const QKeyEvent *press = static_cast<QKeyEvent *>(event);
+    const KeyRow *row = the_row_of_a_press(press->key(), press->modifiers());
+    if (row == nullptr || !the_row_is_taken_from_the_focus(*row))
+        return false;
+    event->accept();
+    run_the_key_row(window, *row);
+    return true;
+}
+
+bool the_key_is_taken_after_the_focus(MainWindow &window, int key, int modifiers) {
+    QQuickWindow *the_window = window.the_window();
+    if (the_window == nullptr || the_table_keeps_out(window, the_window))
+        return false;
+    const KeyRow *row = the_row_of_a_press(key, static_cast<Qt::KeyboardModifiers>(modifiers));
+    if (row == nullptr)
+        return false;
+    run_the_key_row(window, *row);
+    return true;
+}
+
+void register_the_keymap_calls() {
+    add_operator(
+        a_call("keymap", "which key this window sends where: the shortcut table it answers to", {},
+               [](const operators::Params &, const EditData &, const session::View &, const session::EditStack &) {
+                   Answer answer;
+                   MainWindow *window = the_window_or_nothing("keymap", answer);
+                   if (window == nullptr)
+                       return answer;
+                   answer.reading.shape = operators::AnswerShape::Text;
+                   answer.reading.text = the_keymap_text();
+                   return answer;
+               }));
 }
 
 }

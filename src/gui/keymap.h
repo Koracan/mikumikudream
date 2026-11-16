@@ -3,8 +3,14 @@
 #include <string>
 #include <vector>
 
+class QEvent;
+class QObject;
+class QQuickWindow;
+
 namespace mmdm {
 namespace gui {
+
+class MainWindow;
 
 //   Where a key's press lands: a row of this window's menus (the same entry a click on that row lands on), the
 //   viewport's own keyboard entry (the drags and the switches a gesture answers to), or one call with no parameters.
@@ -42,6 +48,25 @@ bool key_named(const std::string &name, int *key);
 std::string key_names_text();
 //   Every combination this window answers to, in one line: what a refusal spells so a reader sees what to press.
 std::string keymap_text();
+
+//   The rows the key entry takes before the item that holds the keyboard: a letter or a digit a search box would
+//   swallow, the space and the return a button would press, and the escape a popup would close with.
+bool the_row_is_taken_from_the_focus(const KeyRow &row);
+
+//   Whether the keyboard stands in a text input right now. Such an item holds every key it is given, so the table
+//   answers nothing while it has the focus.
+bool the_keyboard_is_in_a_text_input(const QQuickWindow *window);
+
+//   One row run by this window: the menu row it triggers, the viewport's key call, or a call by its name.
+void run_the_key_row(MainWindow &window, const KeyRow &row);
+
+//   The two halves of one press. The first is the filter every key of this window passes before the item that holds
+//   the keyboard (and answers true when the table took the press out of its hands); the second is what the scene asks
+//   when that item let a press go.
+bool the_key_is_taken_before_the_focus(MainWindow &window, QObject *watched, QEvent *event);
+bool the_key_is_taken_after_the_focus(MainWindow &window, int key, int modifiers);
+
+void register_the_keymap_calls();
 
 }
 }
