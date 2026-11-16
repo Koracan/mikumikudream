@@ -397,6 +397,66 @@ void StructureView::indicator_pressed(const QString &identity) { press_the_indic
 
 void StructureView::delete_pressed() { ++delete_keys_ignored_; }
 
+void StructureView::right_pressed() {
+    if (rows_model_ == nullptr || filter_ == nullptr || current_.empty())
+        return;
+    const int row = the_row_of(current_);
+    if (row < 0)
+        return;
+    const QModelIndex at = rows_model_->index(row, 0);
+    if (!at.data(RowsModel::HasChildrenRole).toBool())
+        return;
+    if (!at.data(RowsModel::ExpandedRole).toBool()) {
+        rows_model_->set_expanded(current_, true);
+        filter_->refilter();
+        emit changed();
+        return;
+    }
+    const int here = filter_->visible_index_of(row);
+    if (here < 0 || here + 1 >= filter_->rowCount())
+        return;
+    const QModelIndex child = filter_->index(here + 1, 0);
+    if (child.data(RowsModel::IndentRole).toInt() <= at.data(RowsModel::IndentRole).toInt())
+        return;
+    const std::string identity = child.data(RowsModel::IdentityRole).toString().toStdString();
+    if (identity.empty() || identity == current_)
+        return;
+    set_the_current_row(identity);
+    if (!the_row_is_a_group(identity))
+        notify_the_click(identity, ClickGesture::Replace);
+}
+
+void StructureView::left_pressed() {
+    if (rows_model_ == nullptr || filter_ == nullptr || current_.empty())
+        return;
+    const int row = the_row_of(current_);
+    if (row < 0)
+        return;
+    const QModelIndex at = rows_model_->index(row, 0);
+    if (at.data(RowsModel::HasChildrenRole).toBool() && at.data(RowsModel::ExpandedRole).toBool()) {
+        rows_model_->set_expanded(current_, false);
+        filter_->refilter();
+        emit changed();
+        return;
+    }
+    const int level = at.data(RowsModel::IndentRole).toInt();
+    const int here = filter_->visible_index_of(row);
+    if (level <= 0 || here < 0)
+        return;
+    for (int above = here - 1; above >= 0; --above) {
+        const QModelIndex parent = filter_->index(above, 0);
+        if (parent.data(RowsModel::IndentRole).toInt() >= level)
+            continue;
+        const std::string identity = parent.data(RowsModel::IdentityRole).toString().toStdString();
+        if (identity.empty() || identity == current_)
+            return;
+        set_the_current_row(identity);
+        if (!the_row_is_a_group(identity))
+            notify_the_click(identity, ClickGesture::Replace);
+        return;
+    }
+}
+
 int StructureView::current_visible_index() const {
     const int row = the_row_of(current_);
     return row >= 0 && filter_ != nullptr ? filter_->visible_index_of(row) : -1;

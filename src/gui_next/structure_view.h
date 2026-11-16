@@ -246,6 +246,8 @@ class StructureView : public QObject {
     Q_INVOKABLE void row_pressed(const QString &identity, int modifiers);
     Q_INVOKABLE void indicator_pressed(const QString &identity);
     Q_INVOKABLE void delete_pressed();
+    Q_INVOKABLE void left_pressed();
+    Q_INVOKABLE void right_pressed();
     Q_INVOKABLE void move_the_current_row(int delta);
     Q_INVOKABLE void note_the_list(QObject *item);
     Q_INVOKABLE void note_the_view(int panel_width, int content_x, int content_y);
