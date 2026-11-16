@@ -12,7 +12,7 @@
 - [x] 590 行的行表与 1217 行的行表都能滚得动，刷新按身份判等（重建计数可证）
 - [x] 票面含「有意为之 / 框架机械工作」清单
 
-分支 `gui-next/04-the-structure-view`，代码提交 `fbc0d426`。
+分支 `gui-next/04-the-structure-view`，代码提交 `fbc0d426`（结构视图）+ `2b88dd75`（表头拖拽改宽）。
 
 ## 1. 落下来的形状
 
@@ -46,6 +46,8 @@ python .dsh/scratch/gui-next/round2/with_window_lock.py -- \
 - 怎么做到：delegate 的底色从 backend 的两格拿：`model.marked ? (model.main ? colorSelectionMain : colorSelectionMember) : transparent`；字色 `model.marked ? colorSelectionText : colorText`；`font.bold: model.main && model.marked`。两格色来自 `selection_paint.h`（0x334D80 / 0x1D314D / 白），C++ 的 `live_reading.paints` 里 `bold` 也只看 `paint == Main`，画与读是一处判定。
 - 怎么复现：`view_extend` 与截图 `g04-probe/selected.png`。
 - 读数：`view_extend.paints` = bone:1/2/3 `member bold=false`，bone:4 `main bold=true`；`painted_rows=4, main_rows=1`。截图取样（设备像素）：成员行 `(29,49,77)=0x1D314D`、主选中行 `(51,77,128)=0x334D80`、字白、主选中那一行明显加粗。与旧截图（`.dsh/scratch/gui-next/round2/g04-old-readings/old.png`）同两格色、同一条加粗规则。
+- 未选中行的那一格（lead 点名要的第三格）：camera 行（未选中）的背景是 `(30,30,30)`（Window 底），字色峰值 `(255,255,255)`，整行没有 `0x1D314D` / `0x334D80` 的底；成员行是 `(29,49,77)` 底 + 白字；主选中行是 `(51,77,128)` 底 + 白字 + 加粗。代码里未选中行走 `backend.colorText`（`QPalette::Text`，旧 `QStyledItemDelegate` 在非选中行用的就是这一格），选中行走 `colorSelectionText`，不是同一条路。这份 Fusion 暗色调色板里 `Text` 与 `WindowText` 同值（都是白），所以截图分不出这两个角色，能分的是「没有选中底色」与「不是选中态那条绑定」。
+- 折叠/展开指示器（lead 点名要的第二处）：`folded.png` 里 Root（level 1）的指示器在 `x=12..24` 设备像素（逻辑 6..12）的那一格，是一枚**右向**小三角；ungrouped（展开）与 model:0（展开）在同格是**下向**小三角；两个三角都在 6×18 的指示器格里居中、颜色随行字色。放大图：`g04-probe/indicator-Root-folded.png`、`indicator-ungrouped-expanded.png`、`indicator-model-unselected.png`（各 10×，最近邻放大，取样脚本 `g04_sample_pixels.py`）。
 
 ### 2.3 选择手势在按下那一刻判定
 
@@ -70,6 +72,12 @@ python .dsh/scratch/gui-next/round2/with_window_lock.py -- \
 - 怎么做到：`row_pressed` 的第一句是 `list_->forceActiveFocus(Qt::MouseFocusReason)`（`list_` 是 QML 在 `Component.onCompleted` 里交给视图的 `mmdm_structure_tree`），与旧实现 `tree_->setFocus(Qt::MouseFocusReason)` 同因同果；指示器格那一下不拿焦点（旧实现也没有）。
 - 怎么复现：`structure_key key=delete`（先 `window_focus mmdm_structure_tree`，再把 `QKeyEvent` 发给 `QQuickWindow` 的当前焦点项）；QML 的 `Keys.onDeletePressed` 接住它。
 - 读数：`key_delete` ok，`view_key.delete_keys_ignored` 从 0 变 1（键真的落到了这个 ListView 上），`status` 五格逐字照旧；焦点框只在 `theTree.activeFocus && currentRow === identity` 时画（1px Mid）。鼠标按下给焦点这一条没有脚本化的入口（本轮不许合成点击），留给 lead 在真窗口里按一下看焦点框。
+
+### 2.7 表头拖拽改宽
+
+- 怎么做到：表头两条 4px 的 `MouseArea` 摆在两条分栏线上（`x = objectWidth - 2` 与 `x = objectWidth + kindWidth - 2`），光标 `Qt.SplitHCursor`；按下记下这一栏的起始宽与表头坐标，拖动只调 `StructureView::set_the_column_width(which, width)` → `set_columns`（`kMinColumnWidth..kMaxColumnWidth` 的夹取就在那里），没有第二处宽度来源，也没有第二条写宽度的路。宽度不是靠拖动 delta 累加（那样会漂），而是「起始宽 + 这一次按下的表头坐标差」，夹到边界后手回头能立刻跟回来。
+- 怎么复现：手柄的按下与拖动没有由人按过（本轮不合成点击），读数取它的下游同一条路：手柄落到 object=200 时写的是 `set_columns(200, 100, 60)`，`structure_display(object=200, kind=100, keys=60)` 写的是同一次调用。step `display_drag_200` / `view_drag_200` 就是这组值；`view_back` 回到缺省。
+- 读数：`view_display.columns={150,100,60}, columns_total=310, hscroll.maximum=70` → `view_drag_200.columns={200,100,60}, columns_total=360, hscroll.maximum=120`（面板宽 240 不变）→ `view_back` 回到 `{150,100,60} / 70`；`view_wide.columns={300,200,100}, hscroll.maximum=360`；`view_narrow.columns={24,24,24}, hscroll.maximum=0`（夹到最小 24）。同一组值由 `structure_display` 写出与由手柄写出读到的 `columns/hscroll` 是同一个 `set_columns` 的答案。
 
 ## 3. 刷新按身份判等（重建计数可证）
 
@@ -110,7 +118,7 @@ python .dsh/scratch/gui-next/round2/with_window_lock.py -- \
 - 滚动：竖向是 ListView 自己的滚动条（AlwaysOn）+ 滚轮/翻页/Home/End；横向是底部那根（§4.2）。当前行移到视口外时由 `positionViewAtIndex` 带回视口（旧 `setCurrentItem` 的等价物）。
 - 上下文菜单：右键按下 → `open_the_row_menu(identity)`（落当前行、把该行的条目灌进 `RowMenuModel`）→ 有条目才 `rowMenu.popup(rowMouse, x, y)`；没条目的行不开空菜单（与旧实现相同）。条目本身仍由 `MainWindow::the_menu_of_the_row` 一处给：模型行→`delete_model`，相机行→`attach_view`。
 - 删除只走上下文菜单且是一条撤销：`menu_model` → opened=true, items=[{delete_model, 删除模型, enabled=true}], chosen=-1；`menu_delete_model` → chosen=0, landed=`delete_model`；`state_after_delete`：bones=0, model_order=[], undo_depth 1→2；`undo` 一次 → `state_after_undo`：bones=16, model_order=[#1], undo_cursor=1。删除恰好一步，撤销一次全回来。
-- `structure_key key=delete`：`landed=""`、`delete_keys_ignored` 0→1、选择一格不动（旧实现「只选不删」）。
+- **delete 键不删、只有上下文菜单那一条删。** `structure_key key=delete` 的读数：`landed=""`、`delete_keys_ignored` 0→1、`marked/bones` 一格不动（旧树就是「被接住、什么也不删」）；同一段里 `undo_depth=1, undo_cursor=1`。删除模型走的是 `structure_menu row=model:0 item=0` → `landed=delete_model`，那一下才把 `undo_depth` 从 1 推到 2、`bones` 从 16 到 0；一次 `undo` 回到 `undo_cursor=1, bones=16, model_order=[#1]`。两个读数摆在一起：`delete_keys_ignored=1` 的那次没有删，`undo_depth 1→2` 的那次才是菜单删的。
 
 ## 6. 五条算子的面
 
@@ -206,7 +214,7 @@ declared differently: 0
 ### 7.4 框架的机械工作（不复刻，逐条给理由）
 
 - M1 `QTreeWidget/QTreeWidgetItem/QTreeView` 的 item 生命周期、父子栈、展开/折叠表 → 不复刻：`ListView` + `QSortFilterProxyModel` 表达同一棵树；折叠是行表的一个角色。
-- M2 `QHeaderView` 的 Interactive 段宽、`setMinimumSectionSize`、拖拽改宽 → 三格宽度与 `structure_display` 保留；拖表头改宽不复刻（控件面板的 chrome，不在界线 e 的六条里）。若 lead 要这一条手感，补两个 6px 的 `MouseArea` 写 `set_columns` 即可，属于本票可加项。
+- M2 `QHeaderView` 的 Interactive 段宽、`setMinimumSectionSize`、拖拽改宽 → 保留（§2.7）：两条 4px 手柄、`Qt.SplitHCursor`、写 `set_columns`；`QHeaderView` 的段模型与 `resizeSection` 那套机制不复刻（宽度只有一个主人）。
 - M3 `QStyledItemDelegate/QStyleOptionViewItem/QStyle::PE_IndicatorBranch/QFontMetrics` 的绘制 → 不复刻：QML `Rectangle/Text`；文字度量与省略号按规格在 1:1 之外（读数里的 elided 仍用 `QFontMetrics` 量，与旧实现同法）。
 - M4 `QMenu/QAction/contextMenuPolicy/customContextMenuRequested` → 不复刻：QML `Menu` + `RowMenuModel`；条目仍是 `the_menu_of_the_row` 一处给。
 - M5 事件过滤器、按下/松开的配对、双击补偿 → 不复刻：`MouseArea.onPressed` 一次按下一次手势；`Keys.onPressed` 接 Delete/方向/翻页/Home/End。
@@ -221,7 +229,7 @@ declared differently: 0
 ```
 mise run build                 -> 绿（build/mmdm_gui_next.exe）
 mise run lint                  -> 绿（整棵 src/ + fixtures/specs）
-mise run test --tier fast      -> 92/92 绿（#20261116T105857Z-fast-j8, stale=no）
+mise run test --tier fast      -> 92/92 绿（#20261116T113118Z-fast-j8, stale=no）
 mise run pack                  -> 绿：261 条目，37,855,801 字节，
                                   sha256=11cc8e6c0b2f22f2bc73ede57082b579d0026afcd5436949e746e224a37d7b9a
 api-compare（旧 exe vs 新 exe） -> old=114 new=80, missing 34, only in new 0, declared differently 0
@@ -246,22 +254,23 @@ python … seven_steps.py <工作树>/build/mmdm_gui_next.exe offscreen \
 - `g04-probe/selected.png`：四个选中行（三个成员 + 一个主选中）与加粗；取样证明两格色是 0x1D314D / 0x334D80。
 - `g04-probe/folded.png`：group:0 折起来之后的那一窗（Root 的子树不见了，选择仍可见）。
 - `g04-probe/big590-last.png`、`g04-probe/big1217-last.png`：590/1217 行行表滚到最后一行、最后一行是主选中。
-- `g04-probe/steps.json`（每步完整答案）、`g04-probe/summary.json`（本票引用的读数摘录）、`g04-probe/gui.log`（55 行；没有一条 QML 报错或绑定告警）。
+- `g04-probe/indicator-Root-folded.png`、`indicator-ungrouped-expanded.png`、`indicator-model-unselected.png`：折叠/展开指示器的 10× 放大（右向 / 下向小三角）。
+- `g04-probe/steps.json`（每步完整答案）、`g04-probe/summary.json`（本票引用的读数摘录）、`g04-probe/gui.log`（57 行；没有一条 QML 报错或绑定告警）。
 - 旧实现的对照读数：`g04-old-readings/`（structure_view 的全部格子、截图）与 `g04-old-readings2/`（组行开合、列宽、折叠的 indents）。
-- 造表与复跑：`g04_make_big_rows.py`、`g04_verify_big_rows.py`、`g04-big/`、`g04-specs/`、`g04_probe.py`、`g04_summarize.py`、`g04_old_readings.py`、`g04_old_readings2.py`。
+- 造表与复跑：`g04_make_big_rows.py`、`g04_verify_big_rows.py`、`g04-big/`、`g04-specs/`、`g04_probe.py`、`g04_summarize.py`、`g04_sample_pixels.py`、`g04_old_readings.py`、`g04_old_readings2.py`。
 
 ## 10. 偏差、边界与留给 lead 的判断
 
-- 面板宽 240（`Main.qml` 的 `SplitView.preferredWidth: 240`，不是本票的文件）对旧 246：`panel_width` 与 `hscroll.maximum` 因此是 240/70，旧是 246/64。几何读数的语义不变；等 03 把 `Main.qml` 的版式修完，这两个数会跟着变。
-- 表头拖拽改宽不复刻（M2）。三栏宽度仍只由 `structure_display` 一处写；如果 lead 认为拖表头属于「显示照旧」，本票可补。
-- 右键弹出的 QML `Menu` 没有脚本化入口（控制端口没有窗口指针/手势算子，本轮也不许合成点击）。`structure_menu` 证明的是同一条 `open_the_menu` 的条目与落地；`popup` 那一句留给 lead 亲手右键看一眼。
+- 面板宽 240（`Main.qml` 的 `SplitView.preferredWidth: 240`，不是本票的文件）对旧 246：`panel_width` 与 `hscroll.maximum` 因此是 240/70，旧是 246/64。**宽度差来自壳，语义不变**；03 修完版式后再拍整窗图对齐。
+- 右键弹出的 QML `Menu` 与表头手柄：**popup 本身与手柄的按下没有由人按过，只由它下游的同一条路读过**（`open_the_menu` / `set_columns`）。`structure_menu` 证明条目与落地，`structure_display` 证明手柄落地会读到的 `columns/hscroll`；手感那两下留给 lead 在真窗口里按。
 - 鼠标按下拿焦点（`MouseFocusReason`）与 Ctrl/Shift 的修饰键读取在 QML 的按下处，脚本只能走它下游的同一个 `click_the_row`；手感这两条留给 lead 在真窗口里按一下（本轮明确不许合成点击）。
-- `rebuilds` 现在报共享行表的计数（旧实现报树的计数）。语义是「这一份行表从头搭过几次」，两处合成一处；如果 08 的读数想区分「模型重建」与「视图重建」，那要先有第二个事实，本票不造。
+- `rebuilds` 现在报共享行表的计数（旧实现报树的计数）。语义是「这一份行表从头搭过几次」，两处合成一处；lead 裁决保持这一处来源，不为区分「模型重建」与「视图重建」造第二个事实——08 若要分开，先想清楚两个事实各自回答什么。
 - 结构视图不再有自己的 identities/行文本副本：身份、名字、类型、层级、展开、标记都从 `RowsModel` 读；视图只留 `order_ / at_the_row_` 这一份索引与窗口私有的当前行/计数。
 
 ## 11. 票面 checklist 对应的证据
 
 - 六条：§2.1–§2.6，各自的 step 名与读数；截图 `selected.png` / `folded.png`。
+- 表头拖拽：§2.7，`view_drag_200` 的 `columns/hscroll` 与 `structure_display` 同值。
 - 观感：§2.2 + §4 的几何对照 + `selected.png` 与旧 `old.png`。
 - 折叠/滚动/菜单/删除：§5；大行表两张截图。
 - 刷新判等：§3（2→2、4→4；标记/当前/折叠都不动 rebuilds）。
