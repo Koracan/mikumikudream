@@ -401,50 +401,56 @@ bool ViewportRenderer::upload_the_batch(QRhiCommandBuffer *cb, const RenderCoreF
 void ViewportRenderer::synchronize(QQuickRhiItem *item) {
     viewport_ = static_cast<Viewport *>(item);
     the_batch_is_ok_ = viewport_->scene_.ok;
-    batch_ = viewport_->batch_serial_;
-    building_us_ = 0.0;
-    frame_ = RenderCoreFrame();
+    const long long batch = viewport_->batch_serial_;
     if (!the_batch_is_ok_)
         return;
-    //   The batch crosses over here: synchronize runs on the drawing thread while this item's thread waits.
+    //   The batch crosses over here, on the thread that owns the item's data, and only when it is a different
+    //   batch or a different pair: a frame with nothing new to draw keeps the frame it already holds.
+    const QSize pixels = viewport_->the_pixels();
+    if (frame_built_ && batch == batch_ && pixels == frame_.pixels)
+        return;
     QElapsedTimer hand_over_clock;
     hand_over_clock.start();
     frame_ = viewport_->the_frame_of_the_batch();
+    batch_ = batch;
+    frame_built_ = true;
     building_us_ = static_cast<double>(hand_over_clock.nsecsElapsed()) / 1000.0;
 }
 
+//   Qt calls this once per frame, right before synchronize - not once per device, the way QRhiWidget did. The
+//   device's own layer (the pipelines, the samplers, the texture table) is therefore built only when it is not
+//   already this device's and this target's: a frame that finds it in hand touches nothing, and the scene
+//   graph's sync does no device work at all. Recording an upload from here would hand the render thread's own
+//   command buffer to the GUI thread once per frame, and the two would wait for each other.
 void ViewportRenderer::initialize(QRhiCommandBuffer *cb) {
-    viewport_->note_the_report_is_rebuilt();
-    viewport_->note_the_render_target(renderTarget() != nullptr ? renderTarget()->pixelSize() : QSize());
-    reset_resources();
     QRhi *graphics = rhi();
+    QRhiRenderTarget *target = renderTarget();
+    viewport_->note_the_render_target(target != nullptr ? target->pixelSize() : QSize());
     if (graphics == nullptr) {
         viewport_->note_the_drawing_failure("[FAIL] viewport: rhi() is nullptr - this platform brought no device up, so"
                                             " a batch of a beat has nowhere to be drawn");
         return;
     }
-    if (renderTarget() == nullptr) {
+    if (target == nullptr) {
         viewport_->note_the_drawing_failure("[FAIL] viewport: renderTarget() is nullptr - the automatic render target"
                                             " of this widget did not come up, so a batch has nowhere to be drawn");
         return;
     }
-    //   The device's own price (the shaders and the pipelines) is paid here and not inside a beat.
+    if (core_.prepared_for(graphics, target)) {
+        resources_ready_ = true;
+        return;
+    }
+    //   A device or a target that really changed: the old one's objects go, and the readings start over.
+    viewport_->note_the_report_is_rebuilt();
+    reset_resources();
     RenderCoreDisplay display;
     display.clear_colour = the_clear_colour();
     std::string failure;
-    if (!core_.prepare(graphics, renderTarget(), display, &failure)) {
+    if (!core_.prepare(graphics, target, display, &failure)) {
         viewport_->note_the_drawing_failure(failure);
         return;
     }
     resources_ready_ = true;
-    //   The first batch often arrives before the device does: whatever is in hand goes up now, and the rest is left to
-    //   the first round.
-    if (!the_batch_is_ok_)
-        return;
-    if (!upload_the_batch(cb, frame_, nullptr, &failure)) {
-        viewport_->note_the_drawing_failure(failure);
-        uploaded_batch_ = -1;
-    }
 }
 
 //   One round: upload what is new and draw. What is drawn is this batch; the item no longer passes a cpu image off as

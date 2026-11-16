@@ -182,6 +182,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     long long uploaded_batch_ = -1;
     //   The stretch spent turning the batch into the frame the drawing reads: it is measured where the frame is built
     //   and goes into the round's hand-over share.
+    bool frame_built_ = false;
     double building_us_ = 0.0;
     RenderCoreFrame frame_;
 };
