@@ -10,8 +10,11 @@
 #include <QtCore/QString>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QImage>
+#include <QtGui/QKeyEvent>
+#include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 
+#include <cctype>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -44,6 +47,75 @@ const std::vector<operators::DataField> &the_panel_cell_declaration() {
         {"viewport", DataType::Boolean},   {"timeline", DataType::Boolean}, {"structure", DataType::Boolean},
         {"properties", DataType::Boolean}, {"console", DataType::Boolean},  {"help", DataType::Boolean}};
     return cells;
+}
+
+struct NamedKey {
+    const char *name;
+    int key;
+};
+
+//   The names a key is spelled by besides one letter or one digit: a refusal lists them all, so this is the one place a
+//   name and a key code are the same fact here. The sign and the point are named too, because the cells of the
+//   properties panel hold decimal numbers and a keyboard driven from outside cannot type one of them without these two.
+const NamedKey kNamedKeys[] = {
+    {"backspace", Qt::Key_Backspace}, {"comma", Qt::Key_Comma},       {"delete", Qt::Key_Delete},
+    {"down", Qt::Key_Down},           {"end", Qt::Key_End},           {"enter", Qt::Key_Enter},
+    {"escape", Qt::Key_Escape},       {"home", Qt::Key_Home},         {"left", Qt::Key_Left},
+    {"minus", Qt::Key_Minus},         {"pagedown", Qt::Key_PageDown}, {"pageup", Qt::Key_PageUp},
+    {"period", Qt::Key_Period},       {"return", Qt::Key_Return},     {"right", Qt::Key_Right},
+    {"space", Qt::Key_Space},         {"tab", Qt::Key_Tab},           {"up", Qt::Key_Up},
+};
+
+int key_of_name(const std::string &name) {
+    if (name.size() == 1) {
+        const char lower = static_cast<char>(std::tolower(static_cast<unsigned char>(name[0])));
+        if (lower >= 'a' && lower <= 'z')
+            return Qt::Key_A + (lower - 'a');
+        if (lower >= '0' && lower <= '9')
+            return Qt::Key_0 + (lower - '0');
+    }
+    for (const NamedKey &row : kNamedKeys) {
+        if (name == row.name)
+            return row.key;
+    }
+    return 0;
+}
+
+bool key_named(const std::string &name, int *key) {
+    const int named = key_of_name(name);
+    if (named == 0)
+        return false;
+    if (key != nullptr)
+        *key = named;
+    return true;
+}
+
+std::string key_names_text() {
+    std::string names = "a single letter, a digit, or one of ";
+    bool first = true;
+    for (const NamedKey &row : kNamedKeys) {
+        names += (first ? "" : ", ") + std::string(row.name);
+        first = false;
+    }
+    return names;
+}
+
+//   The words a press of one key stands for: a plain key carries no text of its own, and a cell that holds the keyboard
+//   reads these to know what was typed into it.
+QString the_typed_text_of(int key, bool shift) {
+    if (key >= Qt::Key_A && key <= Qt::Key_Z) {
+        const char letter = static_cast<char>('a' + (key - Qt::Key_A));
+        return QString(QChar(shift ? static_cast<char>(letter - 'a' + 'A') : letter));
+    }
+    if (key >= Qt::Key_0 && key <= Qt::Key_9)
+        return QString(QChar(static_cast<char>('0' + (key - Qt::Key_0))));
+    if (key == Qt::Key_Period)
+        return QString::fromUtf8(".");
+    if (key == Qt::Key_Minus)
+        return QString::fromUtf8("-");
+    if (key == Qt::Key_Comma)
+        return QString::fromUtf8(",");
+    return QString();
 }
 
 }
@@ -167,6 +239,104 @@ void register_the_window_calls() {
                 ",\"visible\":" + (window->the_pane_is_shown(cell) ? "true" : "false") +
                 ",\"before\":" + the_panel_switches_text(view.panels()) +
                 ",\"after\":" + the_panel_switches_text(window->the_session().view().panels()) + "}";
+            return answer;
+        }));
+
+    add_operator(a_call_with_data(
+        "window_focus", "put the keyboard into one widget of this window",
+        {
+            {"widget", true,
+             "the name of the widget the keyboard goes to (the refusal of an unknown name lists the"
+             " names this window can hand it to right now)",
+             "", operators::ParamType::Text},
+        },
+        AnswerData{"the widget the keyboard went into", {{"focus", DataType::Text}}},
+        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            MainWindow *window = the_window_or_nothing("window_focus", answer);
+            if (window == nullptr)
+                return answer;
+            answer.reading.shape = operators::AnswerShape::Text;
+            const std::string name = operators::param_text(params, "widget");
+            std::string problem;
+            if (!window->set_the_focus_to(name, &problem)) {
+                answer.refuse("window_focus: refusing: " + problem + "; nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            answer.reading.text = std::string("{\"focus\":") + a_quoted(window->the_focus_name()) + "}";
+            return answer;
+        }));
+
+    //   One press handed to the item that holds the keyboard, and the answer says where it went and whether that item
+    //   took it. This call names no meaning of its own: which combination does what is the window's key entry, and it
+    //   answers no row of that table yet, so both cells that would name one are empty.
+    add_operator(a_call_with_data(
+        "window_key", "press one key with the modifiers held and answer the widget it landed on",
+        {
+            {"key", true,
+             "which key to press, by name (a single letter, or one of the named keys the refusal"
+             " lists)",
+             "", operators::ParamType::Text},
+            {"ctrl", false, "on = the control key is held down with this press", "", operators::ParamType::Switch},
+            {"shift", false, "on = the shift key is held down with this press", "", operators::ParamType::Switch},
+            {"alt", false, "on = the alt key is held down with this press", "", operators::ParamType::Switch},
+        },
+        AnswerData{"the key this call pressed, the focus it found and left, and what the press landed on",
+                   {{"key", DataType::Text},
+                    {"focus_before", DataType::Text},
+                    {"focus_after", DataType::Text},
+                    {"bound", DataType::Boolean, false, {}, "whether the shortcut table binds this key at all"},
+                    {"lands_on", DataType::Text},
+                    {"landed", DataType::Text, false, {}, "the call the press ran, empty when it ran none"},
+                    {"accepted", DataType::Boolean}}},
+        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            MainWindow *window = the_window_or_nothing("window_key", answer);
+            if (window == nullptr)
+                return answer;
+            answer.reading.shape = operators::AnswerShape::Text;
+            const std::string name = operators::param_text(params, "key");
+            int key = 0;
+            if (!key_named(name, &key)) {
+                answer.refuse("window_key: refusing: '" + name +
+                              "' is not a key this call can press"
+                              " (" +
+                              key_names_text() + "); nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            QQuickWindow *the_window = window->the_window();
+            if (the_window == nullptr) {
+                answer.refuse("window_key: refusing: this run has no window on a display to hand the key to;"
+                              " nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const bool ctrl = operators::param_text(params, "ctrl") == "on";
+            const bool shift = operators::param_text(params, "shift") == "on";
+            const bool alt = operators::param_text(params, "alt") == "on";
+            Qt::KeyboardModifiers modifiers;
+            if (ctrl)
+                modifiers |= Qt::ControlModifier;
+            if (shift)
+                modifiers |= Qt::ShiftModifier;
+            if (alt)
+                modifiers |= Qt::AltModifier;
+            const std::string focus_before = window->the_focus_name();
+            const std::string command_before = window->the_last_answer_command();
+            QObject *receiver = the_window->activeFocusItem();
+            if (receiver == nullptr)
+                receiver = the_window;
+            QKeyEvent press(QEvent::KeyPress, key, modifiers, the_typed_text_of(key, shift));
+            QCoreApplication::sendEvent(receiver, &press);
+            answer.reading.text =
+                std::string("{\"key\":") + a_quoted(name) + ",\"focus_before\":" + a_quoted(focus_before) +
+                ",\"focus_after\":" + a_quoted(window->the_focus_name()) + ",\"bound\":false,\"lands_on\":\"\"" +
+                ",\"landed\":" +
+                a_quoted(command_before == window->the_last_answer_command() ? std::string()
+                                                                             : window->the_last_answer_command()) +
+                ",\"accepted\":" + (press.isAccepted() ? "true" : "false") + "}";
             return answer;
         }));
 }
