@@ -1,5 +1,6 @@
 #include "gui_next/menu_model.h"
 
+#include "gui_next/keymap.h"
 #include "gui_next/language.h"
 
 #include <QtCore/QSortFilterProxyModel>
@@ -58,6 +59,9 @@ void MenuModel::build_from_the_table() {
         one.status_tip = an_action_tip(row.name).toStdString();
         one.checkable = the_row_holds_a_cell(row);
         one.enabled = true;
+        //   The combination a row carries is the keymap's own answer, so the menu and the keyboard read one table.
+        if (const KeyRow *key = find_a_key_row_of_a_menu_row(row.name))
+            one.shortcut_text = key_combination_text(*key);
         one.separator_before = row.separator_before;
         rows_.push_back(std::move(one));
     }

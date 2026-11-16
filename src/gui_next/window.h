@@ -10,6 +10,7 @@
 #include "gui_next/viewport.h"
 
 #include "gui_next/palette.h"
+#include "gui_next/window_gesture.h"
 #include "gpu_render/offscreen_frame.h"
 #include "host/host_hooks.h"
 #include "host/python_script.h"
@@ -79,6 +80,9 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     ~MainWindow() override;
 
     static const char *const kTheWindowName;
+
+    //   Where this window's own warnings go: the one line of Qt's own that a run without a console would lose.
+    static void print_the_qt_message(QtMsgType type, const QMessageLogContext &context, const QString &text);
 
     host::SessionHost &host() { return host_; }
 
@@ -172,6 +176,10 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     QQuickWindow *the_window() const { return window_.data(); }
     Q_INVOKABLE void register_named(const QString &name, QObject *item);
     Q_INVOKABLE void menu_row_triggered(const QString &name);
+    //   The scene's half of the key entry: a press the item that holds the keyboard let go, answered by the keymap
+    //   (true = the table took it). The other half is the filter every key of this window passes first.
+    Q_INVOKABLE bool key_pressed(int key, int modifiers);
+    bool eventFilter(QObject *watched, QEvent *event) override;
     Q_INVOKABLE void close_the_panel(const QString &name);
     Q_INVOKABLE void console_line_entered(const QString &code);
     Q_INVOKABLE void language_pressed();
@@ -281,10 +289,6 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
 MainWindow *the_window_of_this_run();
 void note_the_window(MainWindow &window);
 void forget_the_window(MainWindow &window);
-
-//   The product's own gesture: a double click opens this window, and while it is open the control port answers on the
-//   loopback address under the portable data root.
-int the_window_runs(int argc, char **argv);
 
 }
 }

@@ -1,5 +1,6 @@
 #include "gui_next/interface_support.h"
 
+#include "gui_next/keymap.h"
 #include "gui_next/window.h"
 
 #include "operators/answer.h"
@@ -14,7 +15,6 @@
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 
-#include <cctype>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -47,57 +47,6 @@ const std::vector<operators::DataField> &the_panel_cell_declaration() {
         {"viewport", DataType::Boolean},   {"timeline", DataType::Boolean}, {"structure", DataType::Boolean},
         {"properties", DataType::Boolean}, {"console", DataType::Boolean},  {"help", DataType::Boolean}};
     return cells;
-}
-
-struct NamedKey {
-    const char *name;
-    int key;
-};
-
-//   The names a key is spelled by besides one letter or one digit: a refusal lists them all, so this is the one place a
-//   name and a key code are the same fact here. The sign and the point are named too, because the cells of the
-//   properties panel hold decimal numbers and a keyboard driven from outside cannot type one of them without these two.
-const NamedKey kNamedKeys[] = {
-    {"backspace", Qt::Key_Backspace}, {"comma", Qt::Key_Comma},       {"delete", Qt::Key_Delete},
-    {"down", Qt::Key_Down},           {"end", Qt::Key_End},           {"enter", Qt::Key_Enter},
-    {"escape", Qt::Key_Escape},       {"home", Qt::Key_Home},         {"left", Qt::Key_Left},
-    {"minus", Qt::Key_Minus},         {"pagedown", Qt::Key_PageDown}, {"pageup", Qt::Key_PageUp},
-    {"period", Qt::Key_Period},       {"return", Qt::Key_Return},     {"right", Qt::Key_Right},
-    {"space", Qt::Key_Space},         {"tab", Qt::Key_Tab},           {"up", Qt::Key_Up},
-};
-
-int key_of_name(const std::string &name) {
-    if (name.size() == 1) {
-        const char lower = static_cast<char>(std::tolower(static_cast<unsigned char>(name[0])));
-        if (lower >= 'a' && lower <= 'z')
-            return Qt::Key_A + (lower - 'a');
-        if (lower >= '0' && lower <= '9')
-            return Qt::Key_0 + (lower - '0');
-    }
-    for (const NamedKey &row : kNamedKeys) {
-        if (name == row.name)
-            return row.key;
-    }
-    return 0;
-}
-
-bool key_named(const std::string &name, int *key) {
-    const int named = key_of_name(name);
-    if (named == 0)
-        return false;
-    if (key != nullptr)
-        *key = named;
-    return true;
-}
-
-std::string key_names_text() {
-    std::string names = "a single letter, a digit, or one of ";
-    bool first = true;
-    for (const NamedKey &row : kNamedKeys) {
-        names += (first ? "" : ", ") + std::string(row.name);
-        first = false;
-    }
-    return names;
 }
 
 //   The words a press of one key stands for: a plain key carries no text of its own, and a cell that holds the keyboard
@@ -325,15 +274,19 @@ void register_the_window_calls() {
                 modifiers |= Qt::AltModifier;
             const std::string focus_before = window->the_focus_name();
             const std::string command_before = window->the_last_answer_command();
-            QObject *receiver = the_window->activeFocusItem();
-            if (receiver == nullptr)
-                receiver = the_window;
+            //   The press goes to the window, not to the item that holds the keyboard: the window's own delivery (the
+            //   focused item first, then up the item chain) is the one a real key takes, so a call is a stand-in for a
+            //   press and never a side road around it.
             QKeyEvent press(QEvent::KeyPress, key, modifiers, the_typed_text_of(key, shift));
-            QCoreApplication::sendEvent(receiver, &press);
+            QCoreApplication::sendEvent(the_window, &press);
+            //   The two cells below read the window's one key table, not what this press happened to do: a combination
+            //   the table names is bound whether or not the item that holds the keyboard took the press for itself.
+            const KeyRow *row = find_a_key_row(key, ctrl, shift, alt);
             answer.reading.text =
                 std::string("{\"key\":") + a_quoted(name) + ",\"focus_before\":" + a_quoted(focus_before) +
-                ",\"focus_after\":" + a_quoted(window->the_focus_name()) + ",\"bound\":false,\"lands_on\":\"\"" +
-                ",\"landed\":" +
+                ",\"focus_after\":" + a_quoted(window->the_focus_name()) +
+                ",\"bound\":" + (row != nullptr ? "true" : "false") +
+                ",\"lands_on\":" + a_quoted(row != nullptr ? the_landing_name(*row) : "") + ",\"landed\":" +
                 a_quoted(command_before == window->the_last_answer_command() ? std::string()
                                                                              : window->the_last_answer_command()) +
                 ",\"accepted\":" + (press.isAccepted() ? "true" : "false") + "}";
