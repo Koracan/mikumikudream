@@ -27,13 +27,18 @@ set(MMDM_GUI_NEXT_GPU_RENDER_SOURCES
 add_executable(mmdm_gui_next ${MMDM_GUI_NEXT_SOURCES} ${MMDM_GUI_NEXT_GPU_RENDER_SOURCES})
 mmdm_apply_common_settings(mmdm_gui_next)
 
+#   The backend objects of this window carry Q_PROPERTY and signals, so the scene can read them without a C++ accessor
+#   per cell: moc has to run over them, and this is the one target in the tree that has any.
+set_target_properties(mmdm_gui_next PROPERTIES AUTOMOC ON)
+
 target_compile_definitions(mmdm_gui_next PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
 
 #   The QML sources travel inside the executable: the window must not depend on a path on disk.
+file(GLOB MMDM_GUI_NEXT_QML CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml")
 qt_add_resources(mmdm_gui_next "mmdm_gui_next_qml"
   PREFIX "/qml"
   BASE "${CMAKE_CURRENT_SOURCE_DIR}/qml"
-  FILES "${CMAKE_CURRENT_SOURCE_DIR}/qml/Main.qml"
+  FILES ${MMDM_GUI_NEXT_QML}
 )
 
 target_link_libraries(mmdm_gui_next PRIVATE

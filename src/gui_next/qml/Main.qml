@@ -1,5 +1,7 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
+import QtQuick.Dialogs
 
 ApplicationWindow {
     id: window
@@ -7,28 +9,161 @@ ApplicationWindow {
     visible: true
     width: 1280
     height: 800
-    title: qsTr("MikuMikuDream")
+    title: backend.title
+    color: backend.colorWindow
 
-    menuBar: MenuBar {
-        objectName: "mmdm_menubar"
-        Menu {
-            title: qsTr("&File")
-            MenuItem {
-                objectName: "mmdm_action_quit"
-                text: qsTr("&Quit")
-                onTriggered: window.close()
+    menuBar: ShellMenuBar {
+    }
+
+    SplitView {
+        id: theShell
+        anchors.fill: parent
+        orientation: Qt.Vertical
+
+        SplitView {
+            id: theColumns
+            orientation: Qt.Horizontal
+            SplitView.minimumHeight: 200
+
+            StructurePanel {
+                id: theStructure
+                SplitView.preferredWidth: 240
+                SplitView.minimumWidth: 120
+            }
+
+            SplitView {
+                id: theMiddle
+                objectName: "mmdm_central"
+                orientation: Qt.Vertical
+                SplitView.fillWidth: true
+                SplitView.minimumWidth: 240
+
+                property bool the_divider_is_placed: false
+
+                function place_the_divider() {
+                    if (the_divider_is_placed || height < 16)
+                        return;
+                    the_divider_is_placed = true;
+                    theViewport.SplitView.preferredHeight = height * 0.72;
+                    theTimeline.SplitView.preferredHeight = height * 0.28;
+                }
+
+                onHeightChanged: place_the_divider()
+                Component.onCompleted: backend.register_named("mmdm_central", theMiddle)
+
+                ViewportPanel {
+                    id: theViewport
+                    SplitView.minimumHeight: 80
+                }
+
+                TimeViewPanel {
+                    id: theTimeline
+                    SplitView.minimumHeight: 80
+                }
+            }
+
+            PropertiesPanel {
+                id: theProperties
+                SplitView.preferredWidth: 320
+                SplitView.minimumWidth: 200
+            }
+        }
+
+        ConsolePanel {
+            id: theConsole
+            visible: backend.consoleVisible
+            SplitView.preferredHeight: 200
+            SplitView.minimumHeight: 80
+        }
+
+        HelpPanel {
+            id: theHelp
+            visible: backend.helpVisible
+            SplitView.preferredHeight: 160
+            SplitView.minimumHeight: 60
+        }
+    }
+
+    footer: Rectangle {
+        id: theStatusBar
+        objectName: "mmdm_statusbar"
+        color: backend.colorWindow
+        implicitHeight: 26
+        Component.onCompleted: backend.register_named("mmdm_statusbar", theStatusBar)
+
+        RowLayout {
+            anchors.fill: parent
+            spacing: 6
+
+            Label {
+                objectName: "mmdm_status_text"
+                text: backend.statusText
+                color: backend.colorWindowText
+                elide: Text.ElideRight
+                leftPadding: 6
+                Layout.fillWidth: true
+            }
+
+            Label {
+                objectName: "mmdm_statusbar_port"
+                text: ""
+                color: backend.colorWindowText
+                Component.onCompleted: backend.register_named("mmdm_statusbar_port", this)
+            }
+
+            Button {
+                objectName: "mmdm_statusbar_language"
+                text: backend.languageText
+                flat: true
+                onClicked: backend.language_pressed()
+                Component.onCompleted: backend.register_named("mmdm_statusbar_language", this)
+            }
+
+            ProgressBar {
+                objectName: "mmdm_progress"
+                visible: false
+                from: 0
+                to: 1
+                value: 0
+                Layout.preferredWidth: 240
+                Component.onCompleted: backend.register_named("mmdm_progress", this)
+            }
+
+            Button {
+                objectName: "mmdm_progress_cancel"
+                visible: false
+                text: "Cancel"
+                onClicked: backend.progress_cancel_pressed()
+                Component.onCompleted: backend.register_named("mmdm_progress_cancel", this)
             }
         }
     }
 
-    Item {
-        objectName: "mmdm_shell_placeholder"
-        anchors.fill: parent
+    FileDialog {
+        id: theFileDialog
+        objectName: "mmdm_file_dialog"
+        Component.onCompleted: backend.register_named("mmdm_file_dialog", theFileDialog)
     }
 
-    footer: Label {
-        objectName: "mmdm_statusbar"
-        text: qsTr("Ready")
-        padding: 4
+    Connections {
+        target: backend
+
+        function onPane_requested(panel, pixels) {
+            if (panel === "viewport")
+                theViewport.SplitView.preferredHeight = pixels;
+            else if (panel === "timeline")
+                theTimeline.SplitView.preferredHeight = pixels;
+            else if (panel === "structure")
+                theStructure.SplitView.preferredWidth = pixels;
+            else if (panel === "properties")
+                theProperties.SplitView.preferredWidth = pixels;
+            else if (panel === "console")
+                theConsole.SplitView.preferredHeight = pixels;
+        }
+    }
+
+    Component.onCompleted: {
+        backend.register_named("mmdm_main_window", window);
+        backend.attach_window(window);
     }
 }
