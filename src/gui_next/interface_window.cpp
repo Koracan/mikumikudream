@@ -1,5 +1,6 @@
 #include "gui_next/interface_support.h"
 
+#include "gui_next/interface_panels.h"
 #include "gui_next/key_widgets.h"
 #include "gui_next/keymap.h"
 #include "gui_next/language.h"
@@ -33,25 +34,6 @@ using operators::AnswerData;
 using operators::AnswerWith;
 using operators::DataType;
 using operators::Params;
-
-//   The six panel cells as one object: the reading of the switches, and the two sides of a close, spell them the same
-//   way, and the declaration below is the same list once.
-std::string the_panel_switches_text(const session::AppViewFlags &panels) {
-    std::string cells;
-    for (const session::AppPanel panel : session::the_app_panels()) {
-        const bool *cell = session::the_panel_cell(&panels, panel);
-        cells += (cells.empty() ? "" : ",") + std::string("\"") + session::app_panel_name(panel) +
-                 "\":" + (cell != nullptr && *cell ? "true" : "false");
-    }
-    return "{" + cells + "}";
-}
-
-const std::vector<operators::DataField> &the_panel_cell_declaration() {
-    static const std::vector<operators::DataField> cells{
-        {"viewport", DataType::Boolean},   {"timeline", DataType::Boolean}, {"structure", DataType::Boolean},
-        {"properties", DataType::Boolean}, {"console", DataType::Boolean},  {"help", DataType::Boolean}};
-    return cells;
-}
 
 //   The words a press of one key stands for: a plain key carries no text of its own, and a cell that holds the keyboard
 //   reads these to know what was typed into it.

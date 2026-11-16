@@ -33,6 +33,9 @@ ApplicationWindow {
             id: theColumns
             orientation: Qt.Horizontal
             SplitView.minimumHeight: 200
+            //   The three lanes share one height with the console and the help pages: this one keeps what those two
+            //   leave, and never the other way round, so switching a page on takes its own pixels and not the picture's.
+            SplitView.fillHeight: true
 
             StructurePanel {
                 id: theStructure
@@ -166,28 +169,85 @@ ApplicationWindow {
         }
     }
 
+    //   The one question this window puts to a person: the answers are the call's own, so the buttons are built from
+    //   the cells the call filled in, and one of them is the answer the call comes back with.
+    Dialog {
+        id: theChoice
+        objectName: "mmdm_choice_dialog"
+        visible: backend.choiceDialog.up
+        title: backend.choiceDialog.question
+        modal: true
+        standardButtons: Dialog.NoButton
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(window.width - 120, 520)
+
+        onRejected: backend.choiceDialog.dismiss()
+
+        Component.onCompleted: backend.register_named("mmdm_choice_dialog", theChoice)
+
+        ColumnLayout {
+            spacing: 8
+
+            Label {
+                Layout.fillWidth: true
+                text: backend.choiceDialog.question
+                color: backend.colorText
+                wrapMode: Text.Wrap
+            }
+
+            Repeater {
+                model: backend.choiceDialog.options
+
+                delegate: Button {
+                    Layout.fillWidth: true
+                    text: modelData
+                    focus: index === 0
+                    onClicked: backend.choiceDialog.choose(index)
+                }
+            }
+        }
+    }
+
     FileDialog {
         id: theFileDialog
         objectName: "mmdm_file_dialog"
         Component.onCompleted: backend.register_named("mmdm_file_dialog", theFileDialog)
     }
 
+    //   One pane takes the pixels a call named and the length it shares is divided again around them: the split view
+    //   divides its panes on the layout it runs when it is first shown or resized, so the sizes it would write are
+    //   written here and the preferred cells are kept in step for the next one. What a pane declares as its floor is
+    //   honoured here as well, because the floor lives in this scene and nowhere else.
     Connections {
         target: backend
 
         function onPane_requested(panel, pixels) {
-            if (panel === "viewport") {
+            if (panel === "viewport" || panel === "timeline") {
                 theMiddle.the_divider_was_taken = true;
-                theViewport.SplitView.preferredHeight = pixels;
-            } else if (panel === "timeline") {
-                theMiddle.the_divider_was_taken = true;
-                theTimeline.SplitView.preferredHeight = pixels;
-            } else if (panel === "structure")
-                theStructure.SplitView.preferredWidth = pixels;
-            else if (panel === "properties")
-                theProperties.SplitView.preferredWidth = pixels;
-            else if (panel === "console")
-                theConsole.SplitView.preferredHeight = pixels;
+                const shared = theViewport.height + theTimeline.height;
+                const viewport = panel === "viewport" ? pane_pixels(theViewport, pixels, false)
+                                                      : shared - pane_pixels(theTimeline, pixels, false);
+                theViewport.SplitView.preferredHeight = viewport;
+                theTimeline.SplitView.preferredHeight = shared - viewport;
+                theViewport.height = viewport;
+                theTimeline.height = shared - viewport;
+            } else if (panel === "structure" || panel === "properties") {
+                const lane = panel === "structure" ? theStructure : theProperties;
+                const taken = pane_pixels(lane, pixels, true);
+                const change = taken - lane.width;
+                lane.SplitView.preferredWidth = taken;
+                lane.width = taken;
+                theMiddle.width = theMiddle.width - change;
+            } else if (panel === "console") {
+                const taken = pane_pixels(theConsole, pixels, false);
+                theConsole.SplitView.preferredHeight = taken;
+                theConsole.height = taken;
+            }
+        }
+
+        function pane_pixels(pane, pixels, horizontal) {
+            const floor = horizontal ? pane.SplitView.minimumWidth : pane.SplitView.minimumHeight;
+            return Math.max(pixels, floor);
         }
     }
 

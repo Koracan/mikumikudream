@@ -127,6 +127,7 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(the_run_has_a_r
     time_view_ = std::make_unique<TimeView>();
     properties_ = std::make_unique<PropertiesPanel>();
     console_ = std::make_unique<ConsolePanel>();
+    choice_ = std::make_unique<ChoiceDialog>();
     time_view_->set_the_rows_model(rows_model_.get());
 
     console_->set_line_entered([this](const std::string &code) { this->run_the_console_line(code); });
@@ -757,37 +758,63 @@ std::string MainWindow::run_the_row_menu_item(const std::string &name, const std
     return std::string();
 }
 
+namespace {
+
+//   The name each pane of this window is registered under, and which of its two lengths a divider hands it. The middle
+//   split divides a height and the two side lanes divide a width; the console takes a height at the bottom.
+const char *the_pane_name(session::AppPanel panel) {
+    switch (panel) {
+    case session::AppPanel::Viewport:
+        return "mmdm_viewport";
+    case session::AppPanel::Timeline:
+        return "mmdm_time_view";
+    case session::AppPanel::Structure:
+        return "mmdm_dock_structure";
+    case session::AppPanel::Properties:
+        return "mmdm_dock_properties";
+    case session::AppPanel::Console:
+        return "mmdm_dock_console";
+    case session::AppPanel::Help:
+        break;
+    }
+    return "";
+}
+
+bool the_pane_is_vertical(session::AppPanel panel) {
+    return panel == session::AppPanel::Viewport || panel == session::AppPanel::Timeline ||
+           panel == session::AppPanel::Console;
+}
+
+}
+
 MainWindow::PaneExtent MainWindow::the_pane_extent(session::AppPanel panel) const {
     PaneExtent extent;
-    const auto between = [](int total, int own_minimum, int other_minimum) {
+    const auto between = [](int total, int other_minimum) {
         PaneExtent out;
-        out.minimum = own_minimum;
+        out.minimum = 0;
         out.maximum = total - other_minimum;
         if (out.maximum < out.minimum)
             out.maximum = out.minimum;
         return out;
     };
-    const auto the_length = [](QQuickItem *item, bool vertical) {
-        if (item == nullptr)
-            return 0;
-        return static_cast<int>(vertical ? item->height() : item->width());
-    };
-    const auto the_parent_length = [&](const char *name, bool vertical) {
-        QQuickItem *item = qobject_cast<QQuickItem *>(the_widget_named(name));
-        if (item == nullptr || item->parentItem() == nullptr)
-            return 0;
-        return the_length(item->parentItem(), vertical);
-    };
+    const auto pixels_of = [this](session::AppPanel one) { return this->the_pane_pixels(one); };
     switch (panel) {
     case session::AppPanel::Viewport:
     case session::AppPanel::Timeline:
-        return between(the_parent_length("mmdm_viewport", true), 0, 0);
+        //   The two panes of the middle split share one length, so the range of either one is that length: the two
+        //   panes added up, which leaves the handle between them out of the sum already.
+        return between(pixels_of(session::AppPanel::Viewport) + pixels_of(session::AppPanel::Timeline), 0);
     case session::AppPanel::Structure:
-        return between(the_parent_length("mmdm_dock_structure", false), 0, 0);
     case session::AppPanel::Properties:
-        return between(the_parent_length("mmdm_dock_properties", false), 0, 0);
-    case session::AppPanel::Console:
-        return between(the_parent_length("mmdm_dock_console", true), 0, 0);
+    case session::AppPanel::Console: {
+        //   The shell divides its lanes along one length as well, and the pane hangs in a split of its own, so that
+        //   length is the one its frame stands on.
+        const QQuickItem *item = qobject_cast<QQuickItem *>(the_widget_named(the_pane_name(panel)));
+        if (item == nullptr || item->parentItem() == nullptr)
+            return extent;
+        const QQuickItem *split = item->parentItem();
+        return between(static_cast<int>(the_pane_is_vertical(panel) ? split->height() : split->width()), 0);
+    }
     case session::AppPanel::Help:
         break;
     }
@@ -795,27 +822,10 @@ MainWindow::PaneExtent MainWindow::the_pane_extent(session::AppPanel panel) cons
 }
 
 int MainWindow::the_pane_pixels(session::AppPanel panel) const {
-    const auto size_of = [&](const char *name, bool vertical) {
-        const QQuickItem *item = qobject_cast<QQuickItem *>(the_widget_named(name));
-        if (item == nullptr)
-            return 0;
-        return static_cast<int>(vertical ? item->height() : item->width());
-    };
-    switch (panel) {
-    case session::AppPanel::Viewport:
-        return size_of("mmdm_viewport", true);
-    case session::AppPanel::Timeline:
-        return size_of("mmdm_time_view", true);
-    case session::AppPanel::Structure:
-        return size_of("mmdm_dock_structure", false);
-    case session::AppPanel::Properties:
-        return size_of("mmdm_dock_properties", false);
-    case session::AppPanel::Console:
-        return size_of("mmdm_dock_console", true);
-    case session::AppPanel::Help:
-        break;
-    }
-    return 0;
+    const QQuickItem *item = qobject_cast<QQuickItem *>(the_widget_named(the_pane_name(panel)));
+    if (item == nullptr)
+        return 0;
+    return static_cast<int>(the_pane_is_vertical(panel) ? item->height() : item->width());
 }
 
 bool MainWindow::the_pane_is_shown(session::AppPanel panel) const {
@@ -829,6 +839,13 @@ bool MainWindow::put_the_pane_at(session::AppPanel panel, int pixels) {
         pixels > extent.maximum)
         return false;
     emit pane_requested(QString::fromUtf8(session::app_panel_name(panel)), pixels);
+    //   The scene divides its panes on the polish step of the frame, not on the line that hands the pixels over, so a
+    //   caller that reads the pane back has to run that step itself: without it the reading is the pixels from before.
+    for (QQuickItem *one = qobject_cast<QQuickItem *>(the_widget_named(the_pane_name(panel))); one != nullptr;
+         one = one->parentItem()) {
+        one->polish();
+        one->ensurePolished();
+    }
     return true;
 }
 
@@ -1013,25 +1030,27 @@ TheProjection MainWindow::the_projection_now() {
 
 //   One cell told to the scene, and the record of what it now shows written in the same place: a cell a row never tells
 //   stays at the value the scene was last told, which is what makes the self-test's whole-projection compare able to name
-//   a row that never says so.
+//   a row that never says so. The record is written before the scene is told, because a binding the tell re-runs reads
+//   that record: a signal sent first would hand every reader the cell from before the move.
 void MainWindow::tell_the_title(const TheProjection &, const TheProjection &now) {
+    published_.title = now.title;
     emit title_text_changed();
     if (window_ != nullptr)
         window_->setTitle(QString::fromStdString(now.title));
-    published_.title = now.title;
 }
 
 void MainWindow::tell_the_status(const TheProjection &, const TheProjection &now) {
-    emit status_text_changed();
     published_.status = now.status;
+    emit status_text_changed();
 }
 
 void MainWindow::tell_the_help(const TheProjection &, const TheProjection &now) {
-    emit help_text_changed();
     published_.help = now.help;
+    emit help_text_changed();
 }
 
 void MainWindow::tell_the_language(const TheProjection &, const TheProjection &now) {
+    published_.language = now.language;
     menu_model_->retranslate();
     rows_model_->retranslate();
     structure_->retranslate();
@@ -1039,18 +1058,17 @@ void MainWindow::tell_the_language(const TheProjection &, const TheProjection &n
     properties_->retranslate();
     console_->retranslate();
     emit language_changed();
-    published_.language = now.language;
 }
 
 void MainWindow::tell_the_panels(const TheProjection &, const TheProjection &now) {
-    console_->set_visible(now.console_shown);
-    emit panels_changed();
     published_.viewport_shown = now.viewport_shown;
     published_.timeline_shown = now.timeline_shown;
     published_.structure_shown = now.structure_shown;
     published_.properties_shown = now.properties_shown;
     published_.console_shown = now.console_shown;
     published_.help_shown = now.help_shown;
+    console_->set_visible(now.console_shown);
+    emit panels_changed();
 }
 
 void MainWindow::tell_the_rows(const TheProjection &, const TheProjection &now) {

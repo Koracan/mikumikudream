@@ -2,6 +2,7 @@
 
 #include "gui_next/action_table.h"
 #include "gui_next/console_panel.h"
+#include "gui_next/interface_dialogs.h"
 #include "gui_next/menu_model.h"
 #include "gui_next/properties_panel.h"
 #include "gui_next/rows_model.h"
@@ -127,6 +128,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     Q_PROPERTY(TimeView *timeView READ time_view CONSTANT)
     Q_PROPERTY(PropertiesPanel *propertiesPanel READ properties CONSTANT)
     Q_PROPERTY(ConsolePanel *consolePanel READ console CONSTANT)
+    Q_PROPERTY(ChoiceDialog *choiceDialog READ choice_dialog CONSTANT)
     Q_PROPERTY(QColor colorWindow READ color_window CONSTANT)
     Q_PROPERTY(QColor colorWindowText READ color_window_text CONSTANT)
     Q_PROPERTY(QColor colorText READ color_text CONSTANT)
@@ -168,6 +170,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     StructureView *structure() const { return structure_.get(); }
     PropertiesPanel *properties() const { return properties_.get(); }
     ConsolePanel *console() const { return console_.get(); }
+    ChoiceDialog *choice_dialog() const { return choice_.get(); }
 
     //   One call of this window: the door runs it and lands what it wrote, then the window catches up.
     operators::CallStatus call(const std::string &name, const operators::Params &params,
@@ -367,6 +370,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     std::unique_ptr<TimeView> time_view_;
     std::unique_ptr<PropertiesPanel> properties_;
     std::unique_ptr<ConsolePanel> console_;
+    std::unique_ptr<ChoiceDialog> choice_;
 
     QHash<QString, QPointer<QObject>> named_;
     QPointer<QQuickWindow> window_;
