@@ -67,3 +67,4 @@
 - [0063](0063-a-batch-is-named-by-what-it-is.md)：批的名字是这一批自己，不是这台机器交出过多少
 - [0064](0064-the-two-layers-reach-the-window-differently.md)：算子层够不到窗口，界面层够得到
 - [0065](0065-the-window-is-a-projection-not-a-copy.md)：窗口是会话的一次投影，收尾发布差量，全量重算退到自检
+- [0066](0066-identities-are-blake3-content-digests-stay-sha256.md)：身份是带版本标签的 BLAKE3-256，内容摘要仍是 SHA-256（SHA-NI 加速，scalar 兜底）
