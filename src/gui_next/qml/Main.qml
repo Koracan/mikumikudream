@@ -19,6 +19,15 @@ ApplicationWindow {
         id: theShell
         anchors.fill: parent
         orientation: Qt.Vertical
+        //   The second half of the key entry: a press the item that holds the keyboard let go arrives here, and the
+        //   window's own table answers it. A press the table does not name stays outside and does nothing. With no
+        //   item of the scene holding the keyboard, this one does, so the same entry answers there too.
+        focus: true
+
+        Keys.onPressed: (event) => {
+            if (backend.key_pressed(event.key, event.modifiers))
+                event.accepted = true
+        }
 
         SplitView {
             id: theColumns
