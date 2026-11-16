@@ -1011,17 +1011,27 @@ TheProjection MainWindow::the_projection_now() {
     return now;
 }
 
+//   One cell told to the scene, and the record of what it now shows written in the same place: a cell a row never tells
+//   stays at the value the scene was last told, which is what makes the self-test's whole-projection compare able to name
+//   a row that never says so.
 void MainWindow::tell_the_title(const TheProjection &, const TheProjection &now) {
     emit title_text_changed();
     if (window_ != nullptr)
         window_->setTitle(QString::fromStdString(now.title));
+    published_.title = now.title;
 }
 
-void MainWindow::tell_the_status(const TheProjection &, const TheProjection &) { emit status_text_changed(); }
+void MainWindow::tell_the_status(const TheProjection &, const TheProjection &now) {
+    emit status_text_changed();
+    published_.status = now.status;
+}
 
-void MainWindow::tell_the_help(const TheProjection &, const TheProjection &) { emit help_text_changed(); }
+void MainWindow::tell_the_help(const TheProjection &, const TheProjection &now) {
+    emit help_text_changed();
+    published_.help = now.help;
+}
 
-void MainWindow::tell_the_language(const TheProjection &, const TheProjection &) {
+void MainWindow::tell_the_language(const TheProjection &, const TheProjection &now) {
     menu_model_->retranslate();
     rows_model_->retranslate();
     structure_->retranslate();
@@ -1029,30 +1039,51 @@ void MainWindow::tell_the_language(const TheProjection &, const TheProjection &)
     properties_->retranslate();
     console_->retranslate();
     emit language_changed();
+    published_.language = now.language;
 }
 
 void MainWindow::tell_the_panels(const TheProjection &, const TheProjection &now) {
     console_->set_visible(now.console_shown);
     emit panels_changed();
+    published_.viewport_shown = now.viewport_shown;
+    published_.timeline_shown = now.timeline_shown;
+    published_.structure_shown = now.structure_shown;
+    published_.properties_shown = now.properties_shown;
+    published_.console_shown = now.console_shown;
+    published_.help_shown = now.help_shown;
 }
 
 void MainWindow::tell_the_rows(const TheProjection &, const TheProjection &now) {
     const values::RowModel &rows = operators::the_rows_of(host_.the_session().edit());
     rows_model_->show_rows(rows, now.marked, now.main);
     structure_->show_rows(rows, now.marked, now.main);
+    published_.rows = now.rows;
+    published_.marked = now.marked;
+    published_.main = now.main;
 }
 
 void MainWindow::tell_the_timeline(const TheProjection &, const TheProjection &now) {
     time_view_->set_marked(now.marked, now.main);
     time_view_->show_rows(the_timeline_rows(now), now.start_frame, now.end_frame, now.playhead, now.playing, now.fps);
+    published_.rows = now.rows;
+    published_.marked = now.marked;
+    published_.main = now.main;
+    published_.start_frame = now.start_frame;
+    published_.end_frame = now.end_frame;
+    published_.fps = now.fps;
+    published_.playhead = now.playhead;
+    published_.playing = now.playing;
 }
 
 void MainWindow::tell_the_menus(const TheProjection &, const TheProjection &now) {
     for (const TheProjection::Menu &cell : now.menus)
         menu_model_->set_the_cells(cell.name, cell.checked, cell.enabled);
+    published_.menus = now.menus;
 }
 
 void MainWindow::tell_the_readings(const TheProjection &, const TheProjection &now) {
+    published_.state_reading = now.state_reading;
+    published_.properties_reading = now.properties_reading;
     if (!now.properties_shown)
         return;
     properties_->refresh(now.state_reading, now.properties_reading);
@@ -1066,14 +1097,14 @@ void MainWindow::record_the_publish(long long micros) {
         ++publish_samples_;
 }
 
-//   The one publish: recompute the projection, compare it whole with the one published last, and tell the scene about
-//   the cells that moved. A publish does no device work, waits for no other thread and starts no event loop.
+//   The one publish: recompute the projection, compare it whole with the one the scene was told last, and tell the cells
+//   that moved. A publish does no device work, waits for no other thread and starts no event loop.
 void MainWindow::publish_the_projection() {
     if (publishing_)
         return;
     publishing_ = true;
     const long long the_clock_at_the_start = the_microseconds_now();
-    TheProjection now = the_projection_now();
+    const TheProjection now = the_projection_now();
     ++publishes_;
     for (const ThePublish &row : the_publish_table()) {
         if (!row.moved(published_, now))
@@ -1081,7 +1112,6 @@ void MainWindow::publish_the_projection() {
         ++notifies_;
         (this->*row.tell)(published_, now);
     }
-    published_ = std::move(now);
     publishing_ = false;
     record_the_publish(the_microseconds_now() - the_clock_at_the_start);
 }
