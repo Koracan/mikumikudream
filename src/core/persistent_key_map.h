@@ -132,7 +132,7 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentKeyMap {
 };
 
 template <class T, class Bytes> const Identity &PersistentKeyMap<T, Bytes>::identity() const {
-    static const Identity empty = merkle_identity("persistent-key-map.empty", nullptr, 0, std::string());
+    static const Identity empty = merkle_identity("persistent-key-map.empty", nullptr, 0, std::string_view());
     return root_ == nullptr ? empty : root_->identity;
 }
 

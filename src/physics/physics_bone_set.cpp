@@ -87,7 +87,7 @@ Identity the_physics_bone_set_key(const std::vector<PhysicsModelSource> &models,
         children.push_back(merkle_identity("session.physical-bone-set.asset", nullptr, 0, bytes.value()));
         children.push_back(model < graphs.size() ? graphs[model] : Identity{});
     }
-    return merkle_identity("session.physical-bone-set", children.data(), children.size(), std::string());
+    return merkle_identity("session.physical-bone-set", children.data(), children.size(), std::string_view());
 }
 
 PhysicsBoneSet physics_bone_set_of(const std::vector<PhysicsModelSource> &models,
