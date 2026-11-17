@@ -326,10 +326,6 @@ SELF_TEST_ONLY = {
     "test_02_dsh_root": "where this machine's checkout and assets are found (tools/dsh_root.py): the candidate order, the"
         " explicit overrides and git's own answers about this tree. It judges a fact about this checkout -- the roots it lands"
         " in -- not any product behaviour, so it belongs to the self-test tier and not to the fast one",
-    "test_03_fixture_provenance_pins": "the committed samples against the sha256s their provenance records: the register may"
-        " neither shrink nor grow silently and every byte is reconciled, and the module stays green with MMDM_EXE pointing at"
-        " a path that does not exist. It judges the test machine's assets, not the product, so it belongs to the self-test tier"
-        " and not to the fast one",
     "test_04_fixtures": "the committed samples under assets/fixtures (the register against the files both ways, the strict"
         " parsers, the spec writer's file set) plus the generator's own reading: every case reads bytes this repository ships,"
         " not a product behaviour. It judges the test machine's fixtures, so it belongs to the self-test tier and not to the"
@@ -359,25 +355,16 @@ SELF_TEST_ONLY = {
         " mise-tasks/fetch_saba_harness.py and vendor_refs): which recipe files are tracked, that the verifier is green on this"
         " machine, and that a doctored deployment is refused. It judges the build scripts and this machine's deployment, so it"
         " belongs to the self-test tier and not to the fast one",
-    "test_12_oracle": "the H2 collector scripts (scripts/mmd_oracle_collect.py, scripts/h2_compare.py and"
-        " scripts/h2_make_fake_oracle.py) driven with a fake export double: the control-group table, ours against oracle, and the"
-        " fake oracle the compare step is handed. Every case runs those scripts and reads the files they write, so the object"
-        " under test is the recorder, not the product",
+    "test_12_oracle": "the H2 collector and comparator (scripts/mmd_oracle_collect.py, scripts/h2_compare.py) driven with a"
+        " fake export double: the JSONL and provenance cells the collector writes, and the comparator's own output over that"
+        " same run. Every case runs those scripts and reads the files they write, so the object under test is the recorder,"
+        " not the product",
     "test_13_oracle_vertices": "the same recorder's default configuration: the two files it writes and the fact that its"
         " provenance carries no vertices cell (the vertex stream is a separate face). It runs the collector script against a fake"
         " matrix double, so it judges the recorder, not the product",
-    "test_15_oracle_samples": "the committed oracle samples under assets/oracle (the sample table against the files, the"
-        " layout and the manifest census): every case reads bytes this repository ships. It judges the test machine's assets,"
-        " not the product, so it belongs to the self-test tier and not to the fast one",
-    "test_17_vertex_oracle_samples": "the committed vertex-level oracle runs under assets/oracle (the buffer and length"
-        " bookkeeping of every run, and the one status.json record that names them): bytes this repository ships, not a product"
-        " behaviour",
     "test_21_collect_semantics": "the provenance cells the collector writes (kind, mode, switches, units, the path it read,"
         " its exit codes), judged on the bytes it leaves on disk against a fake export double: it judges the recorder script,"
         " not the product",
-    "test_22_clean_ik_truth_ingest": "the ingested clean-IK truth under assets/oracle (the read-side gate, the census"
-        " against status.json, and the recorded bytes themselves): it reads what this repository ships and recomputes the"
-        " witness, so it judges the test machine's assets, not the product",
     "test_23_append_fixture_shape": "the declared shape of the append fixture (assets/fixtures/append-keys.pmx and .vmd):"
         " an independent byte reader reads the parent bone, the rotation child and the translation child. It judges the"
         " fixture's shape, not the product",

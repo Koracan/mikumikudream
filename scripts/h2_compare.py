@@ -78,7 +78,7 @@ WINDOW_NOTE = (
 
 # 我们（dump_bones）的矩阵布局：行主序 4x4，平移在 (0,3)/(1,3)/(2,3) -> 下标 3/7/11。
 # MMDBridge 的 get_bone_matrix 给的是 D3DMATRIX（行向量约定，平移在最后一行 -> 下标 12/13/14），
-# 采集脚本已转置。见 assets/oracle/README.md 与票 09 的 Comments。
+# 采集脚本已转置。见票 09 的 Comments。
 TRANSLATION_INDEXES = (3, 7, 11)
 ROTATION_INDEXES = (0, 1, 2, 4, 5, 6, 8, 9, 10)
 
@@ -709,8 +709,8 @@ def parse_args(argv):
     parser.add_argument("--ours", default=None,
                         help="我们这一侧的 JSONL（mmdm dump_bones --format json 的产物）")
     parser.add_argument("--oracle", default=None,
-                        help="真实 MMD 采到的 oracle JSONL（默认 <repo>/assets/oracle/oracle.jsonl；"
-                             "不存在则 rc=3 且报告 NOT_EXECUTED）")
+                        help="真实 MMD 采到的 oracle JSONL（仓库里没有默认值；没给或给的路径不存在，"
+                             "都是 rc=3 且报告 NOT_EXECUTED）")
     parser.add_argument("--json", default="h2.json", help="机器可读结果（默认 h2.json）")
     parser.add_argument("--key", choices=("bone", "idx"), default="bone",
                         help="对齐键：bone（默认，PMX 原名）或 idx（骨名对不上时用）")
@@ -742,25 +742,6 @@ def parse_args(argv):
     parser.add_argument("--definitions", action="store_true", help="只打印三条判据的定义并退出 0")
     parser.add_argument("--quiet", action="store_true", help="不打印人类可读摘要")
     return parser.parse_args(argv)
-
-
-def _default_oracle_path():
-    return os.path.join(REPO_ROOT, "assets", "oracle", "oracle.jsonl")
-
-
-def _not_collected_note(oracle_path):
-    """缺数据时把原因找出来：assets/oracle/status.json 是我们自己放的机器可见标记。"""
-    notes = []
-    status_path = os.path.join(os.path.dirname(os.path.abspath(oracle_path)), "status.json")
-    if os.path.isfile(status_path):
-        try:
-            with open(status_path, "r", encoding="utf-8") as handle:
-                status = json.load(handle)
-            notes.append("assets/oracle/status.json: collected=%s reason=%s"
-                         % (status.get("collected"), status.get("reason")))
-        except (ValueError, OSError):
-            notes.append("assets/oracle/status.json 存在但读不了")
-    return notes
 
 
 def write_h2_json(path, payload, executed, verdict, reason, inputs, generated_at):
@@ -809,7 +790,7 @@ def main(argv=None):
         print("[FAIL] 缺少 --ours <ours.jsonl>（只想看判据定义时用 --definitions）", file=sys.stderr)
         return 2
 
-    oracle_path = args.oracle or _default_oracle_path()
+    oracle_path = args.oracle
     generated_at = args.generated_at or datetime.datetime.now(
         datetime.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
@@ -819,21 +800,24 @@ def main(argv=None):
 
     inputs = {
         "ours": {"path": os.path.abspath(args.ours), "sha256": sha256_file(args.ours)},
-        "oracle": {"path": os.path.abspath(oracle_path), "sha256": None},
+        "oracle": {"path": os.path.abspath(oracle_path) if oracle_path else None, "sha256": None},
     }
 
     # ---- 缺 oracle 数据：独立的 rc=3，报告 NOT_EXECUTED，绝不算 PASS
-    if not os.path.isfile(oracle_path):
-        reason = ("oracle 数据未采集：%s 不存在。采集需要在真实 MikuMikuDance 里跑 "
-                  "scripts/mmd_oracle_collect.py（MMDBridge 是 GUI 插件，本仓库的 CI / 测试环境"
-                  "无法驱动）。见 assets/oracle/README.md 与 docs/mmd-oracle-refresh.md。" % oracle_path)
-        payload = write_h2_json(args.json, {"criteria": [], "notes": _not_collected_note(oracle_path)},
-                                False, "NOT_EXECUTED", reason, inputs, generated_at)
+    if not oracle_path or not os.path.isfile(oracle_path):
+        if oracle_path:
+            reason = ("oracle 数据未采集：%s 不存在。采集需要在真实 MikuMikuDance 里跑 "
+                      "scripts/mmd_oracle_collect.py（MMDBridge 是 GUI 插件，本仓库的 CI / 测试环境"
+                      "无法驱动）。" % oracle_path)
+        else:
+            reason = ("没给 --oracle：仓库里没有默认的采集数据。采集需要在真实 MikuMikuDance 里跑 "
+                      "scripts/mmd_oracle_collect.py（MMDBridge 是 GUI 插件，本仓库的 CI / 测试环境"
+                      "无法驱动）。")
+        write_h2_json(args.json, {"criteria": [], "notes": []},
+                      False, "NOT_EXECUTED", reason, inputs, generated_at)
         if not args.quiet:
             print("[WARN] H2 NOT_EXECUTED（缺 oracle 数据，未采集）")
             print("[WARN] %s" % reason)
-            for note in payload["notes"]:
-                print("[WARN] %s" % note)
             print("[WARN] 结果写进 %s（h2_executed=false, summary.verdict=NOT_EXECUTED）" % args.json)
         return 3
 

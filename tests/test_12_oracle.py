@@ -1,13 +1,10 @@
 #!/usr/bin/env python3
-"""H2 oracle 采集与比较。
+"""H2 采集器与比较器的一跑。
 
-原来 real-dump-as-ours 那条用例末尾钉住 chain-hang.dump_bones.jsonl 的 sha256；
-那份合成基线是旧录制的产物，pin 只把这一棵树钉在上一版。现在只判这跑里的 ours/oracle 两侧真的不同、
-读到的 ours 就是 BASELINE 的当前字节。重新立 pin 的条件：某次采集重放，写在票面。
-
-票 05 削过：原来这里钉的是1 条英文句子断言（例如「the absolute values of frame 0 are not comparable」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+fake export 双跑一遍采集：判采集器写出的 JSONL（行数 / 帧 / 矩阵格）与 provenance 的格子，再把这份写出的
+JSONL 当 oracle 交给比较器，判比较器自己的输出。与真实 MMD 的对照数据不在仓库里，所以这里只有这一跑自比。
 """
-# SELF-TEST-MODULE: scripts/mmd_oracle_collect.py -- the H2 recorder, driven with a fake export double
+# SELF-TEST-MODULE: scripts/mmd_oracle_collect.py -- the H2 recorder and the comparator, driven with a fake export double
 import json
 import os
 import shutil
@@ -25,9 +22,6 @@ if TOOLS not in sys.path:
 import hashing  # noqa: E402
 
 SCRIPTS = os.path.join(ROOT, "scripts")
-ASSETS = os.path.join(ROOT, "assets", "oracle")
-SYNTHETIC = os.path.join(ASSETS, "synthetic")
-BASELINE = os.path.join(SYNTHETIC, "chain-hang.dump_bones.jsonl")
 FAKE_DIR = os.path.join(HERE, "fake_mmdbridge_for_tests")
 FAKE_MMD = os.path.join(FAKE_DIR, "run_fake_export.py")
 if FAKE_DIR not in sys.path:
@@ -37,27 +31,9 @@ import fake_mmd_scene as fake_scene  # noqa: E402
 import tmp_root
 COLLECTOR = os.path.join(SCRIPTS, "mmd_oracle_collect.py")
 COMPARE = os.path.join(SCRIPTS, "h2_compare.py")
-FAKE_ORACLE = os.path.join(SCRIPTS, "h2_make_fake_oracle.py")
 
 PYTHON = os.environ.get("MMDM_PYTHON") or sys.executable
 TMP = tmp_root.tmp_dir("t09")
-
-MODEL_ARGS = ["--amp", "0.6", "--tau", "1.5", "--freq", "1.0", "--bone", "リンク4", "--axis", "y"]
-COMPARE_ARGS = ["--bone", "リンク4", "--axis", "y"]
-
-CONTROL_GROUPS = [
-    ("identity", [], {"amplitude": "PASS", "decay_tau": "PASS", "dominant_frequency": "PASS"}, 0),
-    ("amp-10pct", ["--amp-scale", "1.1"],
-     {"amplitude": "PASS", "decay_tau": "PASS", "dominant_frequency": "PASS"}, 0),
-    ("amp-50pct", ["--amp-scale", "1.5"],
-     {"amplitude": "FAIL", "decay_tau": "PASS", "dominant_frequency": "PASS"}, 1),
-    ("tau-x1.2", ["--tau-scale", "1.2"],
-     {"amplitude": "PASS", "decay_tau": "PASS", "dominant_frequency": "PASS"}, 0),
-    ("tau-x2.0", ["--tau-scale", "2.0"],
-     {"amplitude": "PASS", "decay_tau": "FAIL", "dominant_frequency": "PASS"}, 1),
-    ("freq-x5", ["--freq-scale", "5.0"],
-     {"amplitude": "PASS", "decay_tau": "PASS", "dominant_frequency": "FAIL"}, 1),
-]
 
 
 def run(script, *args, env=None, cwd=None):
@@ -182,110 +158,6 @@ class OracleCollectorTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0)
         self.assertIn("ExportFPS=60.0 != 30", proc.stdout + proc.stderr)
         self.assertEqual(os.listdir(out), [], "when ExportFPS is not 30 it must not write any data")
-
-
-class H2CompareTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        os.makedirs(TMP, exist_ok=True)
-        cls.work = os.path.join(TMP, "compare")
-        shutil.rmtree(cls.work, ignore_errors=True)
-        os.makedirs(cls.work, exist_ok=True)
-        cls.ours = os.path.join(cls.work, "ours.jsonl")
-        cls.identity = os.path.join(cls.work, "identity.jsonl")
-        proc = run(FAKE_ORACLE, "--baseline", BASELINE, "--out", cls.ours, *MODEL_ARGS)
-        assert proc.returncode == 0, proc.stderr
-        proc = run(FAKE_ORACLE, "--baseline", BASELINE, "--out", cls.identity, *MODEL_ARGS)
-        assert proc.returncode == 0, proc.stderr
-
-    def compare(self, oracle, *extra):
-        out = os.path.join(self.work, "h2-%d.json" % len(os.listdir(self.work)))
-        proc = run(COMPARE, "--ours", self.ours, "--oracle", oracle, "--json", out,
-                   "--generated-at", "2026-01-01T00:00:00Z", *COMPARE_ARGS, *extra)
-        return proc, read_json(out) if os.path.isfile(out) else None
-
-    def test_h2_json_fields(self):
-        proc, payload = self.compare(self.identity)
-        self.assertEqual(payload["schema"], "mmdm.h2/1")
-        self.assertEqual(payload["generated_at"], "2026-01-01T00:00:00Z")
-        self.assertEqual(payload["tool"], "scripts/h2_compare.py")
-        self.assertEqual(len(payload["inputs"]["ours"]["sha256"]), 64)
-        self.assertEqual(len(payload["inputs"]["oracle"]["sha256"]), 64)
-        ours_sha = payload["inputs"]["ours"]["sha256"]
-        with open(self.ours, "rb") as handle:
-            self.assertEqual(hashing.sha256_bytes(handle.read()), ours_sha)
-        self.assertEqual(payload["alignment"]["key"], "bone")
-        self.assertEqual(payload["alignment"]["shift"], 0)
-        self.assertEqual(payload["alignment"]["matched_frames"], 61)
-        self.assertEqual(payload["alignment"]["first_frame"], 0)
-        self.assertEqual(payload["alignment"]["last_frame"], 60)
-        self.assertEqual(payload["alignment"]["selector"], "リンク4")
-        self.assertEqual(payload["signal"]["mode"], "pos")
-        self.assertEqual(payload["signal"]["axis"], "y")
-        self.assertEqual(payload["signal"]["fps"], 30.0)
-        self.assertEqual(len(payload["signal"]["ours_series"]), 51)
-        self.assertEqual(payload["window"]["frames_aligned"], 61, payload["window"])
-        self.assertEqual(payload["window"]["frames_dropped"], 10, payload["window"])
-        self.assertEqual(payload["window"]["frames_analyzed"], 51, payload["window"])
-        self.assertEqual(payload["window"]["first_analyzed_frame"], 10, payload["window"])
-        self.assertIs(payload["window"]["frame_zero_absolute_not_comparable"], True, payload["window"])
-        self.assertEqual([item["id"] for item in payload["criteria"]],
-                         ["amplitude", "decay_tau", "dominant_frequency"])
-        for criterion in payload["criteria"]:
-            for field in ("definition", "quantity", "rule", "thresholds", "ours", "oracle",
-                          "ratio", "verdict"):
-                self.assertIn(field, criterion, "%s is missing %s" % (criterion["id"], field))
-            self.assertIsNotNone(criterion["ours"])
-            self.assertIsNotNone(criterion["oracle"])
-        ranges = {item["id"]: item["thresholds"] for item in payload["criteria"]}
-        self.assertAlmostEqual(ranges["amplitude"][0], 0.8, places=9)
-        self.assertAlmostEqual(ranges["amplitude"][1], 1.2, places=9)
-        self.assertAlmostEqual(ranges["decay_tau"][0], 0.7, places=9)
-        self.assertAlmostEqual(ranges["decay_tau"][1], 1.3, places=9)
-        self.assertAlmostEqual(ranges["dominant_frequency"][0], 0.5, places=9)
-        self.assertAlmostEqual(ranges["dominant_frequency"][1], 2.0, places=9)
-
-    def test_real_dump_as_ours_fails_until_physics_lands(self):
-        out = os.path.join(self.work, "h2-real-ours.json")
-        proc = run(COMPARE, "--ours", BASELINE, "--oracle", self.ours, "--json", out,
-                   "--generated-at", "2026-01-01T00:00:00Z", *COMPARE_ARGS)
-        self.assertEqual(proc.returncode, 1,
-                         "real data as ours must FAIL right now; stdout=%r stderr=%r"
-                         % (proc.stdout, proc.stderr))
-        payload = read_json(out)
-        self.assertIs(payload["h2_executed"], True, "this group really made a verdict, it is not NOT_EXECUTED")
-        self.assertEqual(payload["summary"]["verdict"], "FAIL")
-        self.assertEqual(payload["summary"]["failed"], 1)
-        self.assertEqual(payload["window"]["frames_dropped"], 10, payload["window"])
-        with open(BASELINE, "rb") as handle:
-            self.assertEqual(payload["inputs"]["ours"]["sha256"],
-                             hashing.sha256_bytes(handle.read()),
-                             "the ours side must really be that real dump")
-        by_id = {item["id"]: item for item in payload["criteria"]}
-        self.assertEqual(by_id["amplitude"]["verdict"], "PASS")
-        self.assertAlmostEqual(by_id["amplitude"]["ratio"], 1.10976, places=4)
-        self.assertEqual(by_id["decay_tau"]["verdict"], "FAIL")
-        self.assertAlmostEqual(by_id["decay_tau"]["ours"], 10.9203, places=3)
-        self.assertAlmostEqual(by_id["decay_tau"]["ratio"], 0.188904, places=5)
-        self.assertAlmostEqual(by_id["dominant_frequency"]["ours"], 0.585938, places=6)
-        self.assertAlmostEqual(by_id["dominant_frequency"]["oracle"], 0.9375, places=6)
-        self.assertAlmostEqual(by_id["dominant_frequency"]["ratio"], 1.6, places=6)
-        self.assertEqual(by_id["dominant_frequency"]["verdict"], "PASS")
-        zero_out = os.path.join(self.work, "h2-real-ours-window0.json")
-        proc = run(COMPARE, "--ours", BASELINE, "--oracle", self.ours, "--json", zero_out, "--window", "0",
-                   "--generated-at", "2026-01-01T00:00:00Z", *COMPARE_ARGS)
-        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-        zero = read_json(zero_out)
-        self.assertEqual(zero["window"]["frames_dropped"], 0, zero["window"])
-        self.assertEqual(zero["summary"]["failed"], 2, zero["summary"])
-        zero_by_id = {item["id"]: item for item in zero["criteria"]}
-        self.assertEqual(zero_by_id["decay_tau"]["verdict"], "FAIL")
-        self.assertIsNone(zero_by_id["decay_tau"]["ratio"])
-        self.assertIn("not_measurable", zero_by_id["decay_tau"]["reason"])
-        self.assertIn("不衰减", zero_by_id["decay_tau"]["reason"])
-        self.assertEqual(zero_by_id["dominant_frequency"]["verdict"], "FAIL")
-        self.assertAlmostEqual(zero_by_id["dominant_frequency"]["ratio"], 2.125, places=3)
-        self.assertAlmostEqual(zero_by_id["dominant_frequency"]["ours"], 0.46875, places=6)
 
 
 if __name__ == "__main__":

@@ -32,11 +32,9 @@ def load_guard():
 
 
 TREE = {
-    "assets/oracle/.gitattributes": "* text eol=lf\n",
-    "assets/oracle/sample/oracle.jsonl": "{}\n",
-    "assets/oracle/sample/provenance.json": "{}\n",
     "licenses/.gitattributes": "* text eol=lf\n",
     "licenses/Qt-GPL-3.0.txt": "GPL\n",
+    "licenses/README.md": "LGPL\n",
     "profiles/.gitattributes": "stable.json text eol=lf\n",
     "profiles/stable.json": "{}\n",
     "scripts/.gitattributes": "* text eol=lf\nmmd_oracle_collect.py text eol=crlf\n",
@@ -102,18 +100,17 @@ class RecordedBytesEolTest(unittest.TestCase):
         bad, table = self.guard.problems(ROOT)
         self.assertEqual([], bad, "the real tree must be green:\n" + "\n".join(bad))
         for needle in ("scripts/mmd_oracle_collect.py", "profiles/stable.json",
-                       "tools/saba_harness/saba_dump.cpp"):
+                       "tools/saba_harness/saba_dump.cpp", "licenses/Qt-GPL-3.0.txt",
+                       "licenses/README.md"):
             self.assertIn(needle, table, "the hit table is missing a pinned target: %s" % needle)
-        self.assertTrue(any(path.startswith("assets/oracle/") and path.endswith("oracle.jsonl")
-                            for path in table), "the oracle asset is missing from the hit table")
 
     def test_ii_dropping_the_rule_reds_and_names_the_paths(self):
-        self._write("assets/oracle/.gitattributes", "# 规则被抽掉了\n")
+        self._write("licenses/.gitattributes", "# 规则被抽掉了\n")
         bad, _table = self.guard.problems(self.root)
         self.assertTrue(bad, "the rule was pulled out and it did not go red")
         joined = "\n".join(bad)
-        self.assertIn("assets/oracle/sample/oracle.jsonl", joined, "when red it must name the concrete path:\n" + joined)
-        self.assertIn("assets/oracle/sample/provenance.json", joined, joined)
+        self.assertIn("licenses/Qt-GPL-3.0.txt", joined, "when red it must name the concrete path:\n" + joined)
+        self.assertIn("licenses/README.md", joined, joined)
 
     def test_iii_a_stale_entry_reds(self):
         self.guard.RECORDED = list(self.guard.RECORDED) + [

@@ -4,7 +4,7 @@
 坏法落在源码的写法上，采集器换一种写法它就红，删 ②两条同族：默认跑那一份 switches 全 null（partial 那条已覆盖）、
 默认跑里不许出现任何带 vertex 的键（产品合法地写一个 "vertex_stream": null 就会红） ③「十二份历史 /1」那条钉的是
 资产清单的长度与名字 ④「读侧要把看过的字段与文件列出来」判的是诊断文本里的字段名与 "path=" ⑤v2 缺 switches 那一格
-与 v2 声明那一条是同一个判定函数的两条输入。留下的十条只判盘上那份 provenance 的格子与采集器的退出码。"""
+与 v2 声明那一条是同一个判定函数的两条输入。留下的八条只判盘上那份 provenance 的格子与采集器的退出码。"""
 # SELF-TEST-MODULE: scripts/mmd_oracle_collect.py -- the provenance cells it writes
 import contextlib
 import importlib.util
@@ -31,8 +31,6 @@ import hashing  # noqa: E402
 import oracle_common as oc  # noqa: E402
 
 COLLECTOR = os.path.join(ROOT, "scripts", "mmd_oracle_collect.py")
-ORACLE_ASSETS = os.path.join(ROOT, "assets", "oracle")
-FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 FAKE_DIR = os.path.join(HERE, "fake_mmdbridge_for_tests")
 FAKE_DOUBLE = os.path.join(FAKE_DIR, "mmdbridge.py")
 FAKE_RUNNER = os.path.join(FAKE_DIR, "run_fake_export.py")
@@ -46,8 +44,6 @@ import tmp_root
 TMP = tmp_root.tmp_dir("t27-collect-semantics")
 
 SWITCH_KEYS = ("physics_enabled", "morph_weights", "ik_tracks")
-
-LEGACY_V1_FILE = os.path.join(ORACLE_ASSETS, "single-body-drop", "provenance.json")
 
 
 def switch_problems(provenance, expected):
@@ -213,17 +209,7 @@ class SwitchCopyTest(unittest.TestCase):
         self.assertEqual(switch_problems(provenance, {"physics_enabled": None, "morph_weights": 1,
                                                       "ik_tracks": None}), [])
 
-class LegacyV1IsUnknownTest(unittest.TestCase):
-    def test_a_real_v1_file_reads_without_error_and_as_unknown(self):
-        provenance = oc.load_json(LEGACY_V1_FILE)
-        for key, value in oc.provenance_switches(provenance).items():
-            self.assertIs(value, oc.UNKNOWN, "%s has to be read as unknown and **must not** be faked with None" % key)
-        self.assertIs(oc.provenance_vertex_stream(provenance), oc.UNKNOWN)
-        problems, checked, files = oc.check_all_provenances(ORACLE_ASSETS, FIXTURES)
-        self.assertEqual(problems, [], "the read side has to **accept both** /1 and /2:\n  " + "\n  ".join(problems))
-        self.assertGreater(checked, 0, "not one provenance record was examined => this assertion is vacuous")
-        self.assertEqual(files, len(oc.iter_provenance_files(ORACLE_ASSETS)))
-
+class SwitchReadSideTest(unittest.TestCase):
     def test_a_v2_output_reads_as_declared_not_unknown(self):
         output_dir, proc = run_subprocess("v2-declared", {"sample": "fake",
                                                           "switches": {"physics_enabled": True,
@@ -236,7 +222,6 @@ class LegacyV1IsUnknownTest(unittest.TestCase):
                          {"physics_enabled": True, "morph_weights": 0, "ik_tracks": "off"},
                          "what the /2 file yields must be the **declared value**, not UNKNOWN")
         self.assertIsNone(oc.provenance_vertex_stream(provenance))
-
 
 
 def _config_of(output_dir):
@@ -296,11 +281,6 @@ class InputGateReadSideTest(unittest.TestCase):
 
     def test_incomplete_pins_are_not_dropped_from_the_ledger(self):
         self.assertEqual(oc.provenance_pins(self.BROKEN), [("model", None, None), ("motion", None, None)])
-
-    def test_the_gate_does_not_judge_v1_history(self):
-        legacy = oc.load_json(LEGACY_V1_FILE)
-        self.assertEqual(oc.check_provenance_inputs(legacy, source="single-body-drop"), [],
-                         "/1 is historical bookkeeping: the read side must not judge it retroactively by today's new rule")
 
 
 

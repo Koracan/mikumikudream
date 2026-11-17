@@ -1,6 +1,6 @@
 {
   "generator": "none: this file is a registry of the committed bytes, not an artifact of a run",
-  "note": "paths are logical (assets/fixtures/...); sha256 is over the bytes committed in this repository, and nothing writes this file any more -- the recipes that could rebuild these samples are gone, so no run can produce a second candidate value to reconcile them against: the committed bytes are the fact. For entries whose pollution is non-empty (registered historical negatives) the committed file keeps the frozen bytes: pollution.frozen_sha256 is what is committed (pinned by assets/oracle/**/provenance.json), and sha256 is what the retired writer produced for its recipe — the two differ for those entries since t24 fixed the camera interpolation in-group byte order, and those bytes are not regenerated",
+  "note": "paths are logical (assets/fixtures/...); sha256 is over the bytes committed in this repository, and nothing writes this file any more -- the recipes that could rebuild these samples are gone, so no run can produce a second candidate value to reconcile them against: the committed bytes are the fact. For entries whose pollution is non-empty (registered historical negatives) the committed file keeps the frozen bytes: pollution.frozen_sha256 is what is committed, and sha256 is what the retired writer produced for its recipe — the two differ for those entries since t24 fixed the camera interpolation in-group byte order, and those bytes are not regenerated",
   "fixtures": [
     {
       "path": "assets/fixtures/single-body-drop.pmx",

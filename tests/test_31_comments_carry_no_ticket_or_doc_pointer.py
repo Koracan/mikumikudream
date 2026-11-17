@@ -108,7 +108,7 @@ class NoTrackedTextFileNamesWhereTheHistoryLivesTest(unittest.TestCase):
         scanned = set(rel for rel, _text in files)
         for rel in ("AGENTS.md", "CMakeLists.txt",
                     "docs/adr/summary.md", "tests/test_31_comments_carry_no_ticket_or_doc_pointer.py",
-                    "tools/mmd_harness/README.md", "assets/oracle/.gitattributes"):
+                    "tools/mmd_harness/README.md", "assets/fixtures/.gitattributes"):
             self.assertIn(rel, scanned, "%s is not in the scanned list: the scanner missed its directory" % rel)
         inside = sorted(rel for rel in scanned if rel.startswith(OUT_OF_REACH + "/"))
         self.assertEqual(inside, [],

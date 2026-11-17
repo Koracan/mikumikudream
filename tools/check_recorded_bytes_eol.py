@@ -53,8 +53,6 @@ SABA_RECIPE = ("saba_dump.cpp", "saba_physics_stub.cpp", "CMakeLists.txt",
 #: 散文改得动，钉住它就把"改一段说明"变成"改一次 sha"。
 RECORDED = [
     # ---- ① 测试里被钉的对象 ----------------------------------------------------------------
-    dict(pattern="assets/oracle/**", expect="lf",
-         why="the oracle assets are recorded byte for byte (README / provenance.json / status.json) and the docs ask the reader to recompute them with sha256sum"),
     dict(pattern="licenses/**", expect="lf",
          why="THIRD_PARTY_NOTICES and licenses/README.md record the checked-out bytes; readers run sha256sum on them directly"),
     dict(pattern="profiles/stable.json", expect="lf",

@@ -1,8 +1,0 @@
-# oracle 资产是逐字节记账的（README / provenance.json / status.json 里都有 sha256），
-# 文档还会要读者 `sha256sum <path>` 复算 ⇒ 检出字节必须**跨机器确定**。
-#
-# 为什么是 `text eol=lf`（取代原来的 `-text`）：`-text` 只保 **blob** 的字节、不管检出，
-# 而且它在写侧是「生产者写什么就存什么」—— 谁哪天多写一个 CRLF，blob 就带着 CRLF 永久进历史。
-# `text eol=lf` 同时给两条保证：git add 时归一化（blob 永远 LF），检出永远 LF。
-# 见 ADR-0016。
-* text eol=lf

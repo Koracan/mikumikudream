@@ -28,8 +28,8 @@ MikuMikuDance v9.32 里**照解 IK**，而 `ikoff-nocam.vmd`（只去掉那 3 �
 ## 含相机段的 VMD（清单）
 
 下表列出**所有**含非空相机段的 VMD：违规的（模型动作里带相机帧）与合法的（相机动作单独成一份）
-都在这里，一眼可分。违规的那些就是「模型动作里带相机帧」的混装，它们的字节被 manifest 与
-**已入库的真值 provenance** 钉着，重造会同时动 manifest 与 provenance ⇒ 登记而不重造。
+都在这里，一眼可分。违规的那些就是「模型动作里带相机帧」的混装，它们的字节由 manifest 的
+冻结值钉着，重造会动那份登记 ⇒ 登记而不重造。
 **新样机不再允许这么写**：生成器会当场失败。
 
 | 文件 | 类 | 相机段 | 被相机段挡住的段（真实 MMD 读不到） |
@@ -50,9 +50,8 @@ MikuMikuDance v9.32 里**照解 IK**，而 `ikoff-nocam.vmd`（只去掉那 3 �
 上表里那些 model_motion 带相机段的（7 份老样机 + `ik-toggle-on.vmd` / `ik-toggle-off.vmd`）是**已知违规**，
 它们的字节**不许变**，判据是**按值锚定**、不是「等于生成器的输出」：
 
-* 它们的字节是**当时真正喂给 MMD 的字节** —— sha256 同时被 manifest 的 `pollution.frozen_sha256`
-  与已入库的真值 provenance（`assets/oracle/**/provenance.json`）钉着。重造会断掉「真值 ↔ 它当时
-  消费的输入」这条链；而且「相机段的**内容**是否也参与决定 MMD 的读取行为」至今**没有定论**
+* 它们的字节是**当时真正喂给 MMD 的字节** —— sha256 由 manifest 的 `pollution.frozen_sha256`
+  钉着。重造会把它从「当时真正喂给 MMD 的那一份」变成一份新的字节；而且「相机段的**内容**是否也参与决定 MMD 的读取行为」至今**没有定论**
   （`ikoff-goodcam` 实验已取消），所以连「重造不影响采集结果」这句话都不能说。
 * 判据是「**提交的字节 == 登记表里的冻结值**」：漂移照样被抓，锚是冻结常量，不是任何人此刻的输出。
 * ⚠️ 这 9 份**不是模板**：它们相机块里是**旧字节序**（`(x1, y1, x2, y2)`）。照抄它们的形状写新样机会写出
@@ -62,16 +61,8 @@ MikuMikuDance v9.32 里**照解 IK**，而 `ikoff-nocam.vmd`（只去掉那 3 �
 * 登记表（manifest 的 `pollution.frozen_sha256`）是**唯一活副本**：用例从它读，这里不另立一份哈希表
   （下面的清单由 `tests/test_54_fixture_channel_discipline.py` 与 manifest 逐条比对）。
 
-顺带钉住的一条（同样决定「真值是否还适用」）：`ik-toggle-on-nocam.vmd` / `ik-toggle-off-nocam.vmd`
-**不在**冻结名单里，但它们的字节**就是那两次采集真正消费的输入** ——
-与采集当时记下的 `motion.sha256` **逐字节相同**（= manifest 里这两条各自的 `sha256`）。
-真值「腿动 / 腿不动」对仓库样机适用，靠的就是这条字节同一性；字节一改，这条同一性就断
-（那时真值不再适用）⇒ 判它的是 `tests/test_22_clean_ik_truth_ingest.py` 的
-`CleanIkTruthPinTest`：读已入库的 `assets/oracle/<run>/provenance.json` 里采集当时记下的
-`motion.sha256`，与仓库里那份样机逐字节比 —— 正控绿，翻一位必红（反证就在同一个类里）。
-
-`camera-only.vmd` **不是**历史负例：它从未被 MMD 消费过（`assets/oracle/**` 与 `.dsh/ground/**`
-都搜不到它），也没有任何真值钉它的 sha256 ⇒ 它只是「相机动作单独成一份」这个合法用法的样本。
+`camera-only.vmd` **不是**历史负例：它不在冻结名单里（`pollution` 为空），没有任何冻结值钉它的
+sha256 ⇒ 它只是「相机动作单独成一份」这个合法用法的样本。
 
 ## 已知违规清单
 
