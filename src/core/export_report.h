@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/env.h"
+#include "core/path_text.h"
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -67,8 +68,8 @@ inline void report_export_commit(const std::string &path, long long bytes, const
     if (!export_report_to_stdout())
         return;
     std::error_code error;
-    const std::filesystem::path absolute = std::filesystem::absolute(std::filesystem::u8path(path), error);
-    const std::string reported = error ? path : absolute.u8string();
+    const std::filesystem::path absolute = std::filesystem::absolute(from_utf8(path), error);
+    const std::string reported = error ? path : to_utf8(absolute);
     export_report_emit(std::string("[COMMIT] export event=rename path=") + reported + " bytes=" +
                        std::to_string(bytes) + " sha256=" + sha256 + " events=" + std::to_string(events) + "\n");
     export_report_events() = 0;

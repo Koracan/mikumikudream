@@ -21,6 +21,19 @@ MSVC 与 SDK 的那四个工具路径每次 configure 之前由 `vswhere` 与一
 退出码不变 —— 一次 mise 升级不该把一次改动判红。别的平台上没有这段比较：编译器从 `PATH` 上取
 `cc` / `clang` / `gcc`。
 
+## C++20
+
+标准只在 `CMakeLists.txt` 一处（`CMAKE_CXX_STANDARD 20`），clang-cl 收 `-std:c++20`。`--version` 报的那个
+`(C++20)` 由 `src/runtime/version_text.cpp` 的 `static_assert` 钉住：标准改了而它没跟上，就编不过。
+
+C++17 下 clang-cl 默认带 `-fdelayed-template-parsing`（`-###` 里看得见）：模板体留到实例化才解析，写错的名字
+因此晚报、甚至不报。C++20 下它不再默认开启，模板体在定义处就解析。于是头文件里不能拿 Qt 的三个空宏
+`slots` / `signals` / `emit` 做标识符 —— 声明会被抹掉，报的是一句离原因很远的 `expected unqualified-id`。
+
+路径文本只有一条路：`src/core/path_text.h` 的 `from_utf8` / `to_utf8`（`u8path` 自 C++20 起 deprecated，
+`.string()` 给的是 ANSI 代码页，中文路径会在盘上找不到）。依赖通道与标准无关：`-std:` 只是 `FLAGS` 里的
+一个字，`deps = msvc` 与 `/showIncludes` 一字未动。
+
 ## 浮点：FMA 收缩关掉
 
 clang 默认把 `a * b + c` 合成一条 FMA，MSVC 的 `/fp:precise` 不会。同一份源码因此可能算出不同的浮点

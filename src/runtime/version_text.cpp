@@ -22,18 +22,20 @@ std::string bullet_version_text() {
     return buf;
 }
 
+static_assert(__cplusplus >= 202002L, "MikuMikuDream is built as C++20; the version line reports that");
+
 std::string compiler_text() {
 #if defined(__clang__)
     char buf[128];
-    std::snprintf(buf, sizeof(buf), "clang-cl %d.%d.%d (C++17)", __clang_major__, __clang_minor__,
+    std::snprintf(buf, sizeof(buf), "clang-cl %d.%d.%d (C++20)", __clang_major__, __clang_minor__,
                   __clang_patchlevel__);
     return buf;
 #elif defined(_MSC_VER)
     char buf[128];
-    std::snprintf(buf, sizeof(buf), "MSVC _MSC_VER=%d (C++17)", _MSC_VER);
+    std::snprintf(buf, sizeof(buf), "MSVC _MSC_VER=%d (C++20)", _MSC_VER);
     return buf;
 #else
-    return "non-MSVC (C++17)";
+    return "non-MSVC (C++20)";
 #endif
 }
 

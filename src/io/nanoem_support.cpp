@@ -1,6 +1,7 @@
 #include "io/nanoem_support.h"
 
 #include "core/model_asset.h"
+#include "core/path_text.h"
 
 #include <cstdio>
 #include <cstring>
@@ -149,7 +150,7 @@ std::string status_text(nanoem_status_t status) {
 
 bool read_binary_file(const std::string &path, std::vector<std::uint8_t> &out, std::string &error) {
     std::error_code ec;
-    const std::filesystem::path fs_path = std::filesystem::u8path(path);
+    const std::filesystem::path fs_path = from_utf8(path);
     if (!std::filesystem::exists(fs_path, ec)) {
         error = "file not found: " + path;
         return false;

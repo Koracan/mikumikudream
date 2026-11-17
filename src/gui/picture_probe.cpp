@@ -4,6 +4,7 @@
 #include "gui/viewport.h"
 #include "gui/window.h"
 
+#include "core/path_text.h"
 #include "cpu_render/png_writer.h"
 #include "gpu_render/gpu_frame.h"
 #include "gpu_render/offscreen_frame.h"
@@ -100,7 +101,7 @@ int the_picture_written(int argc, char **argv, const std::string &path, const QS
     if (!cpu_render::write_png_rgb8(path, picture.width, picture.height, picture.rgba8, &problem))
         return say_the_picture_cannot_be_written("the picture was drawn and not written:" + problem);
     std::error_code error;
-    const std::uintmax_t bytes = std::filesystem::file_size(std::filesystem::u8path(path), error);
+    const std::uintmax_t bytes = std::filesystem::file_size(from_utf8(path), error);
     const std::string sha256 = sha256_file(path, &problem);
     if (error || sha256.empty())
         return say_the_picture_cannot_be_written("the picture on disk cannot be read back (" + path + ": " +

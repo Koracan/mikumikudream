@@ -1,5 +1,7 @@
 #include "cpu_render/image_decode.h"
 
+#include "core/path_text.h"
+
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -314,7 +316,7 @@ bool decode_image_file(const std::string &path, DecodedImage *out, std::string *
     }
     *out = DecodedImage();
     *why = std::string();
-    std::ifstream file(std::filesystem::u8path(path), std::ios::binary);
+    std::ifstream file(from_utf8(path), std::ios::binary);
     if (!file) {
         *why = "the file " + quoted(path) + " is not there (it cannot be opened)";
         return false;

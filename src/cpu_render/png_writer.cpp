@@ -1,5 +1,7 @@
 #include "cpu_render/png_writer.h"
 
+#include "core/path_text.h"
+
 #include <array>
 #include <cstddef>
 #include <filesystem>
@@ -127,7 +129,7 @@ bool write_png_rgb8(const std::string &path, int width, int height, const std::v
     put_chunk(png, "IDAT", deflate_stored(raw));
     put_chunk(png, "IEND", {});
 
-    const std::filesystem::path fs_path = std::filesystem::u8path(path);
+    const std::filesystem::path fs_path = from_utf8(path);
     {
         std::ofstream stream(fs_path, std::ios::binary | std::ios::trunc);
         if (!stream) {

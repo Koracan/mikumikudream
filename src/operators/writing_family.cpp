@@ -6,6 +6,7 @@
 #include "core/file_ops.h"
 #include "core/log_line.h"
 #include "core/model_asset.h"
+#include "core/path_text.h"
 #include "core/project_value.h"
 #include "core/value_doors.h"
 #include "eval/vmd_draft.h"
@@ -93,7 +94,7 @@ std::vector<std::string> the_spec_names(const std::string &dir) {
     for (std::filesystem::directory_iterator it(root, error), end; !error && it != end; it.increment(error)) {
         if (!it->is_regular_file(error))
             continue;
-        const std::string name = it->path().filename().u8string();
+        const std::string name = to_utf8(it->path().filename());
         if (name.size() > 5 && name.compare(name.size() - 5, 5, ".spec") == 0)
             names.push_back(name);
     }
@@ -174,7 +175,7 @@ Answer save_project(const Params &params, const EditData &edit, const session::V
         answer.reading.text = answer.refusal;
         return answer;
     }
-    const std::filesystem::path target = std::filesystem::u8path(path);
+    const std::filesystem::path target = from_utf8(path);
     std::error_code error;
     const std::filesystem::path parent = target.parent_path();
     if (!parent.empty() && !std::filesystem::is_directory(parent, error)) {
@@ -243,7 +244,7 @@ Answer export_camera(const Params &params, const EditData &edit, const session::
         answer.reading.text = answer.refusal;
         return answer;
     }
-    const std::filesystem::path target = std::filesystem::u8path(path);
+    const std::filesystem::path target = from_utf8(path);
     std::error_code error;
     const std::filesystem::path parent = target.parent_path();
     if (!parent.empty() && !std::filesystem::is_directory(parent, error)) {

@@ -1,6 +1,7 @@
 #include "report/manifest.h"
 
 #include "core/file_ops.h"
+#include "core/path_text.h"
 #include "io/json_writer.h"
 #include "io/json_reader.h"
 #include "core/sha256.h"
@@ -28,7 +29,7 @@ void set_err(std::string *err, const std::string &message) {
         *err = message;
 }
 
-std::filesystem::path fs_path(const std::string &path) { return std::filesystem::u8path(path); }
+std::filesystem::path fs_path(const std::string &path) { return from_utf8(path); }
 
 std::string leaf_key(const std::string &dotted) {
     const std::size_t dot = dotted.rfind('.');
@@ -907,10 +908,10 @@ std::vector<std::string> manifest_path_candidates(const std::string &manifest_pa
     std::error_code ec;
     const std::filesystem::path parent = fs_path(manifest_path).parent_path();
     if (!parent.empty()) {
-        candidates.push_back(forward_slashes((parent / entry).lexically_normal().u8string()));
+        candidates.push_back(forward_slashes(to_utf8((parent / entry).lexically_normal())));
     }
     const std::filesystem::path cwd = std::filesystem::current_path(ec);
-    const std::string via_cwd = forward_slashes((cwd / entry).lexically_normal().u8string());
+    const std::string via_cwd = forward_slashes(to_utf8((cwd / entry).lexically_normal()));
     if (candidates.empty() || via_cwd != candidates.back())
         candidates.push_back(via_cwd);
     return candidates;

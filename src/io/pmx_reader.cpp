@@ -1,5 +1,6 @@
 #include "io/pmx_reader.h"
 
+#include "core/path_text.h"
 #include "io/nanoem_support.h"
 
 #include <atomic>
@@ -994,16 +995,16 @@ bool asset_key_of(const std::string &path, AssetKey *key, std::string *error) {
     //   One file named two ways is one file: the key carries the absolute, lexically normal path, and a model's record
     //   (which holds this very path, and is looked up by it) does not answer differently from another directory.
     std::error_code here_problem;
-    const std::filesystem::path walked = std::filesystem::u8path(path);
+    const std::filesystem::path walked = from_utf8(path);
     const std::filesystem::path absolute = std::filesystem::absolute(walked, here_problem);
     if (here_problem) {
         if (error != nullptr)
             *error = " cannot resolve '" + path + "': " + here_problem.message();
         return false;
     }
-    wanted.path = absolute.lexically_normal().make_preferred().u8string();
+    wanted.path = to_utf8(absolute.lexically_normal().make_preferred());
     std::error_code status;
-    const std::filesystem::path on_disk = std::filesystem::u8path(wanted.path);
+    const std::filesystem::path on_disk = from_utf8(wanted.path);
     const std::uintmax_t size = std::filesystem::file_size(on_disk, status);
     if (status) {
         if (error != nullptr)

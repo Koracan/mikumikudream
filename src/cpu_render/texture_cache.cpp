@@ -2,6 +2,8 @@
 
 #include "cpu_render/image_decode.h"
 
+#include "core/path_text.h"
+
 #include <filesystem>
 
 namespace mmdm {
@@ -24,9 +26,9 @@ std::string directory_of(const std::string &path) {
 
 std::string normalized(const std::string &path) {
     std::error_code error;
-    std::filesystem::path walked = std::filesystem::u8path(path);
+    std::filesystem::path walked = from_utf8(path);
     const std::filesystem::path absolute = walked.is_absolute() ? walked : std::filesystem::absolute(walked, error);
-    return slashed(absolute.lexically_normal().u8string());
+    return slashed(to_utf8(absolute.lexically_normal()));
 }
 
 } // namespace
@@ -35,7 +37,7 @@ std::string resolve_texture_path(const std::string &model_path, const std::strin
     if (texture_path.empty())
         return std::string();
     const std::string texture = slashed(texture_path);
-    const std::filesystem::path given = std::filesystem::u8path(texture);
+    const std::filesystem::path given = from_utf8(texture);
     if (given.is_absolute() || (texture.size() > 1 && texture[1] == ':'))
         return normalized(texture);
     return normalized(directory_of(model_path) + texture);
@@ -48,7 +50,7 @@ TextureCache &TextureCache::instance() {
 
 const TexturePixels &TextureCache::load(const std::string &absolute_path) {
     std::error_code error;
-    const std::filesystem::path on_disk = std::filesystem::u8path(absolute_path);
+    const std::filesystem::path on_disk = from_utf8(absolute_path);
     long long size = -1;
     long long modified = -1;
     if (std::filesystem::is_regular_file(on_disk, error)) {

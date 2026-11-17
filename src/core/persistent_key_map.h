@@ -88,7 +88,7 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentKeyMap {
     };
     struct Leaf : Node {
         Leaf() { this->leaf = true; }
-        std::array<Group, kKeyMapBranching> slots;
+        std::array<Group, kKeyMapBranching> groups;
         std::uint32_t present = 0;
     };
     struct Inner : Node {
@@ -142,7 +142,7 @@ template <class T, class Bytes> Identity PersistentKeyMap<T, Bytes>::leaf_identi
     for (std::size_t slot = 0; slot < kKeyMapBranching; slot++) {
         if ((leaf.present & (1u << slot)) == 0)
             continue;
-        const Group &group = leaf.slots[slot];
+        const Group &group = leaf.groups[slot];
         payload.size(group_size(group));
         const std::size_t first_at = payload.open_a_run();
         Bytes::write(payload, group.first);
@@ -158,8 +158,8 @@ template <class T, class Bytes> Identity PersistentKeyMap<T, Bytes>::leaf_identi
     return merkle_identity("persistent-key-map.leaf", nullptr, 0, payload.value());
 }
 
-//   Only the slots a node holds are hashed, plus the mask that says which slots those are: an absent slot costs
-//   nothing here, and the mask keeps two shapes with the same children in different slots from reading alike.
+//   Only the groups a node holds are hashed, plus the mask that says which groups those are: an absent slot costs
+//   nothing here, and the mask keeps two shapes with the same children in different groups from reading alike.
 template <class T, class Bytes> Identity PersistentKeyMap<T, Bytes>::inner_identity(const Inner &inner) {
     std::array<Identity, kKeyMapBranching> children;
     std::uint64_t present = 0;
@@ -180,9 +180,9 @@ std::shared_ptr<const typename PersistentKeyMap<T, Bytes>::Node>
 PersistentKeyMap<T, Bytes>::a_leaf(FrameIndex frame, const std::vector<T> &records) {
     auto leaf = std::make_shared<Leaf>();
     const std::size_t slot = slot_of(frame, 0);
-    leaf->slots[slot].first = records.front();
+    leaf->groups[slot].first = records.front();
     if (records.size() > 1)
-        leaf->slots[slot].rest = std::make_shared<const std::vector<T>>(records.begin() + 1, records.end());
+        leaf->groups[slot].rest = std::make_shared<const std::vector<T>>(records.begin() + 1, records.end());
     leaf->present = 1u << slot;
     leaf->identity = leaf_identity(*leaf);
     return leaf;
@@ -196,7 +196,7 @@ const T *PersistentKeyMap<T, Bytes>::find_in(const std::shared_ptr<const Node> &
     if (level == 0) {
         const auto &leaf = static_cast<const Leaf &>(*node);
         const std::size_t slot = slot_of(frame, 0);
-        return (leaf.present & (1u << slot)) != 0 ? &leaf.slots[slot].first : nullptr;
+        return (leaf.present & (1u << slot)) != 0 ? &leaf.groups[slot].first : nullptr;
     }
     return find_in(static_cast<const Inner &>(*node).children[slot_of(frame, level)], level - 1, frame);
 }
@@ -219,7 +219,7 @@ std::size_t PersistentKeyMap<T, Bytes>::count_in(const std::shared_ptr<const Nod
     if (level == 0) {
         const auto &leaf = static_cast<const Leaf &>(*node);
         const std::size_t slot = slot_of(frame, 0);
-        return (leaf.present & (1u << slot)) == 0 ? 0 : group_size(leaf.slots[slot]);
+        return (leaf.present & (1u << slot)) == 0 ? 0 : group_size(leaf.groups[slot]);
     }
     return count_in(static_cast<const Inner &>(*node).children[slot_of(frame, level)], level - 1, frame);
 }
@@ -235,7 +235,7 @@ PersistentKeyMap<T, Bytes>::set_in(const std::shared_ptr<const Node> &node, std:
         }
         const std::size_t slot = slot_of(frame, 0);
         auto leaf = std::make_shared<Leaf>(static_cast<const Leaf &>(*node));
-        Group &group = leaf->slots[slot];
+        Group &group = leaf->groups[slot];
         *delta = static_cast<std::ptrdiff_t>(records.size());
         if ((leaf->present & (1u << slot)) != 0) {
             *delta -= static_cast<std::ptrdiff_t>(group_size(group));
@@ -267,11 +267,11 @@ PersistentKeyMap<T, Bytes>::erase_in(const std::shared_ptr<const Node> &node, st
         const auto &leaf = static_cast<const Leaf &>(*node);
         if ((leaf.present & (1u << slot)) == 0)
             return node;
-        *removed = group_size(leaf.slots[slot]);
+        *removed = group_size(leaf.groups[slot]);
         auto next = std::make_shared<Leaf>(leaf);
         next->present &= ~(1u << slot);
-        next->slots[slot].first = T();
-        next->slots[slot].rest.reset();
+        next->groups[slot].first = T();
+        next->groups[slot].rest.reset();
         if (next->present == 0)
             return nullptr;
         next->identity = leaf_identity(*next);
@@ -311,7 +311,7 @@ const T *PersistentKeyMap<T, Bytes>::the_first_in(const std::shared_ptr<const No
         const auto &leaf = static_cast<const Leaf &>(*node);
         for (std::size_t slot = 0; slot < kKeyMapBranching; slot++) {
             if ((leaf.present & (1u << slot)) != 0)
-                return &leaf.slots[slot].first;
+                return &leaf.groups[slot].first;
         }
         return nullptr;
     }
@@ -331,7 +331,7 @@ const T *PersistentKeyMap<T, Bytes>::the_last_in(const std::shared_ptr<const Nod
         const auto &leaf = static_cast<const Leaf &>(*node);
         for (std::size_t slot = kKeyMapBranching; slot-- > 0;) {
             if ((leaf.present & (1u << slot)) != 0)
-                return &leaf.slots[slot].first;
+                return &leaf.groups[slot].first;
         }
         return nullptr;
     }
@@ -353,7 +353,7 @@ const T *PersistentKeyMap<T, Bytes>::at_or_before_in(const std::shared_ptr<const
         const auto &leaf = static_cast<const Leaf &>(*node);
         for (std::size_t at = slot + 1; at-- > 0;) {
             if ((leaf.present & (1u << at)) != 0)
-                return &leaf.slots[at].first;
+                return &leaf.groups[at].first;
         }
         return nullptr;
     }
@@ -377,7 +377,7 @@ const T *PersistentKeyMap<T, Bytes>::after_in(const std::shared_ptr<const Node> 
         const auto &leaf = static_cast<const Leaf &>(*node);
         for (std::size_t at = slot + 1; at < kKeyMapBranching; at++) {
             if ((leaf.present & (1u << at)) != 0)
-                return &leaf.slots[at].first;
+                return &leaf.groups[at].first;
         }
         return nullptr;
     }
@@ -443,7 +443,7 @@ void PersistentKeyMap<T, Bytes>::walk(const std::shared_ptr<const Node> &node, s
         for (std::size_t slot = 0; slot < kKeyMapBranching; slot++) {
             if ((leaf.present & (1u << slot)) == 0)
                 continue;
-            const Group &group = leaf.slots[slot];
+            const Group &group = leaf.groups[slot];
             out->push_back(group.first);
             if (group.rest != nullptr) {
                 for (const T &record : *group.rest)
@@ -474,7 +474,7 @@ void PersistentKeyMap<T, Bytes>::records_at(FrameIndex frame, Fn &&fn) const {
     const std::size_t slot = slot_of(frame, 0);
     if ((leaf.present & (1u << slot)) == 0)
         return;
-    const Group &group = leaf.slots[slot];
+    const Group &group = leaf.groups[slot];
     fn(group.first);
     if (group.rest != nullptr) {
         for (const T &record : *group.rest)
@@ -492,7 +492,7 @@ template <class T, class Bytes> template <class Fn> void PersistentKeyMap<T, Byt
                 for (std::size_t slot = 0; slot < kKeyMapBranching; slot++) {
                     if ((leaf.present & (1u << slot)) == 0)
                         continue;
-                    const Group &group = leaf.slots[slot];
+                    const Group &group = leaf.groups[slot];
                     visit(group.first);
                     if (group.rest != nullptr) {
                         for (const T &record : *group.rest)

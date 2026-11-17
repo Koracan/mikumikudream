@@ -5,6 +5,7 @@
 #include "core/export_report.h"
 #include "core/file_ops.h"
 #include "core/log_line.h"
+#include "core/path_text.h"
 #include "core/physics_profile.h"
 #include "core/progress.h"
 #include "core/switch.h"
@@ -187,10 +188,10 @@ std::string install_the_baked_product(const BakedProduct &product, const std::fi
         return "the product the bake wrote is an EMPTY file (0 bytes) - an empty product is not a product; NOT ONE"
                " BYTE WAS WRITTEN OUT";
     std::string problem;
-    if (!install_the_bytes(target.u8string(), bytes, &problem))
+    if (!install_the_bytes(to_utf8(target), bytes, &problem))
         return "the product could not take the target's name:" + problem;
     const std::string sha = sha256_of_bytes(bytes);
-    report_export_commit(target.u8string(), static_cast<long long>(bytes.size()), sha, events);
+    report_export_commit(to_utf8(target), static_cast<long long>(bytes.size()), sha, events);
     *bytes_out = static_cast<long long>(bytes.size());
     *sha_out = sha;
     return {};
@@ -361,7 +362,7 @@ Answer export_baked_vmd(const Params &params, const EditData &edit, const sessio
                       " carries that model's keys; nothing was written");
         return answer;
     }
-    const std::filesystem::path target = std::filesystem::u8path(resolved);
+    const std::filesystem::path target = from_utf8(resolved);
     std::error_code error;
     const std::filesystem::path parent = target.parent_path();
     if (!parent.empty() && !std::filesystem::is_directory(parent, error)) {
@@ -411,7 +412,7 @@ Answer export_baked_vmd(const Params &params, const EditData &edit, const sessio
     }
     std::error_code absolute_error;
     const std::filesystem::path absolute_target = std::filesystem::absolute(target, absolute_error);
-    const std::string scratch_key = (absolute_error ? target : absolute_target).u8string();
+    const std::string scratch_key = to_utf8(absolute_error ? target : absolute_target);
     const std::filesystem::path scratch =
         temp_root / ("mmdm-export-baked-vmd-" + sha256_of_text(scratch_key).substr(0, 16) + "-" + unique_suffix("run"));
     std::filesystem::remove_all(scratch, error);
@@ -423,7 +424,7 @@ Answer export_baked_vmd(const Params &params, const EditData &edit, const sessio
     }
     const std::filesystem::path model_motion = scratch / "model-motion.vmd";
     std::string write_error;
-    if (!write_the_bytes(model_motion.u8string(), motion.bytes, &write_error)) {
+    if (!write_the_bytes(to_utf8(model_motion), motion.bytes, &write_error)) {
         std::filesystem::remove_all(scratch, error);
         answer.refuse("export baked VMD: cannot write the temporary motion file " + io::quote(model_motion.string()) +
                       ":" + write_error + " (the temporary directory has been deleted; not one byte was written out)");

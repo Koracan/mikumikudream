@@ -31,7 +31,6 @@
 #include <map>
 #include <memory>
 #include <string>
-#include <tuple>
 #include <vector>
 
 class QQmlApplicationEngine;
@@ -90,19 +89,7 @@ struct TheProjection {
     std::string state_reading;
     std::string properties_reading;
 
-    //   This one line is the whole-struct compare the publish stands on. C++17 has no defaulted comparison, so a cell
-    //   added above has to be added here as well: the self-test compares whole projections and would not see a cell this
-    //   line forgets.
-    bool operator==(const TheProjection &other) const {
-        return std::tie(title, status, help, language, viewport_shown, timeline_shown, structure_shown,
-                        properties_shown, console_shown, help_shown, rows, marked, main, start_frame, end_frame, fps,
-                        playhead, playing, menus, state_reading, properties_reading) ==
-               std::tie(other.title, other.status, other.help, other.language, other.viewport_shown,
-                        other.timeline_shown, other.structure_shown, other.properties_shown, other.console_shown,
-                        other.help_shown, other.rows, other.marked, other.main, other.start_frame, other.end_frame,
-                        other.fps, other.playhead, other.playing, other.menus, other.state_reading,
-                        other.properties_reading);
-    }
+    bool operator==(const TheProjection &) const = default;
 };
 
 //   The one window this front end has: the host it stands on, the five panels it shows, the menu table it answers

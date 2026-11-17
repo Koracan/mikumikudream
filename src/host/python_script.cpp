@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "core/path_text.h"
 #include "io/json_writer.h"
 #include "operators/answer.h"
 
@@ -805,7 +806,7 @@ void the_script_directory_on_the_path(const std::string &path) {
 
 ScriptReport ScriptInterpreter::run_file(const std::string &path) {
     ScriptReport report;
-    std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
+    std::ifstream in(from_utf8(path), std::ios::binary);
     if (!in) {
         report.refused = true;
         report.exit_code = operators::kRefused;

@@ -2,6 +2,7 @@
 
 #include "core/camera.h"
 #include "core/log_line.h"
+#include "core/path_text.h"
 #include "cpu_render/png_writer.h"
 #include "cpu_render/renderer_registry.h"
 #include "cpu_render/vertex_format.h"
@@ -396,7 +397,7 @@ Answer the_frame_drawn_to_a_file(const Params &params, const EditData &edit, con
         return answer;
     }
     std::error_code error;
-    const std::uintmax_t bytes = std::filesystem::file_size(std::filesystem::u8path(path), error);
+    const std::uintmax_t bytes = std::filesystem::file_size(from_utf8(path), error);
     const std::string sha256 = sha256_file(path, &problem);
     if (error || sha256.empty()) {
         answer.refuse("render_frame: refusing: the picture on disk cannot be read back (" + io::quote(path) + ": " +

@@ -2,6 +2,7 @@
 
 #include "core/editor_camera.h"
 #include "core/log_line.h"
+#include "core/path_text.h"
 #include "eval/ik_apply.h"
 #include "eval/ik_constraint_graph.h"
 #include "eval/motion_edit.h"
@@ -375,7 +376,7 @@ BonesReading the_bones_of(const EditData &edit, const session::View &view, const
     const std::string digest = sha256_of_text(text);
     const std::string part_path = path + ".part";
     {
-        std::ofstream file(std::filesystem::u8path(part_path), std::ios::binary | std::ios::trunc);
+        std::ofstream file(from_utf8(part_path), std::ios::binary | std::ios::trunc);
         if (!file) {
             out.problem = "the bone exit " + json::quote(path) + ": the temporary file " + json::quote(part_path) +
                           " cannot be opened for writing - not one byte was written.";
@@ -385,17 +386,17 @@ BonesReading the_bones_of(const EditData &edit, const session::View &view, const
         file.close();
         if (!file) {
             std::error_code cleanup_error;
-            std::filesystem::remove(std::filesystem::u8path(part_path), cleanup_error);
+            std::filesystem::remove(from_utf8(part_path), cleanup_error);
             out.problem = "the bone exit " + json::quote(path) + ": writing to disk failed (the temporary file " +
                           json::quote(part_path) + " has been deleted - NO half product is left).";
             return out;
         }
     }
     std::error_code fs_error;
-    std::filesystem::rename(std::filesystem::u8path(part_path), std::filesystem::u8path(path), fs_error);
+    std::filesystem::rename(from_utf8(part_path), from_utf8(path), fs_error);
     if (fs_error) {
         std::error_code cleanup_error;
-        std::filesystem::remove(std::filesystem::u8path(part_path), cleanup_error);
+        std::filesystem::remove(from_utf8(part_path), cleanup_error);
         out.problem = "the bone exit " + json::quote(path) +
                       ": renaming the temporary file into the product failed: " + fs_error.message() +
                       " (the temporary file has been deleted - NO half product is left).";
