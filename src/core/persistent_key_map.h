@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -16,9 +17,6 @@ namespace mmdm {
 
 constexpr std::size_t kKeyMapBranching = 32;
 constexpr std::size_t kKeyMapShift = 5;
-//   32 bits of frame at five bits a level: seven levels, so a lookup, a write and an erase are at most seven nodes
-//   deep and a write rebuilds at most seven of them, whatever the track holds.
-constexpr std::size_t kKeyMapLevels = 7;
 
 //   The three records a frame reads out of one track, each the first record of its frame in canonical order: the
 //   last frame at or before it, the first frame after it, and the track's first frame. A side that has no record is
@@ -52,13 +50,13 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentKeyMap {
     //   How many records that frame carries: 0, 1, or more when a file repeated the frame.
     std::size_t count_at(FrameIndex frame) const;
 
-    //   The records a frame sits between, read straight off the frame path: at most seven levels of branching work,
-    //   whatever the track holds. A frame before the track's first has no record at or before it.
+    //   The records a frame sits between, read straight off the frame path: at most one level of branching work per
+    //   level the map built, never a walk over the keys. A frame before the track's first has no record at or
+    //   before it.
     KeyNeighbourhoodOf<T> neighbourhood_of(FrameIndex frame) const;
 
-    //   The first frame this map carries, found by walking the leftmost non-empty subtree (at most seven levels,
-    //   whatever the track holds -- never a walk over the keys). A map with no key answers with nothing, not with a
-    //   frame that could be one.
+    //   The first frame this map carries, found by walking the leftmost non-empty subtree, never a walk over the
+    //   keys. A map with no key answers with nothing, not with a frame that could be one.
     std::optional<FrameIndex> the_first_frame() const;
     //   The last frame it carries: a cell this map keeps beside its size, moved by the one write and the one erase
     //   below, so a reader answers without walking the track at all.
@@ -95,9 +93,26 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentKeyMap {
         std::array<std::shared_ptr<const Node>, kKeyMapBranching> children;
     };
 
-    PersistentKeyMap(std::shared_ptr<const Node> root, std::size_t size, std::optional<FrameIndex> last_frame)
-        : root_(std::move(root)), size_(size), last_frame_(last_frame) {}
+    PersistentKeyMap(std::shared_ptr<const Node> root, std::size_t height, std::size_t size,
+                     std::optional<FrameIndex> last_frame)
+        : root_(std::move(root)), height_(height), size_(size), last_frame_(last_frame) {}
 
+    //   The level a frame needs is the highest five-bit digit of its own number: frame zero needs none, and no frame
+    //   reaches past level six, because a frame is thirty-two bits.
+    static std::size_t the_level_of(FrameIndex frame) {
+        const std::uint32_t bits = static_cast<std::uint32_t>(frame);
+        return bits == 0 ? 0 : (static_cast<std::size_t>(std::bit_width(bits)) - 1) / kKeyMapShift;
+    }
+    //   The records one write puts at a frame: the caller's own run, so a single record costs no allocation.
+    struct Records {
+        const T *items = nullptr;
+        std::size_t count = 0;
+
+        const T &front() const { return *items; }
+    };
+    //   A frame that needs a level this map does not build is not in it, and every frame it does hold sorts below
+    //   that one: the leaf under the last level cannot tell the windows apart on its own.
+    bool reaches_the_level_of(FrameIndex frame) const { return the_level_of(frame) <= height_; }
     //   What the cell holds after one write: this frame when it is past the last one, the old answer otherwise. Past
     //   is the frame's own path order, not its sign, so a frame the path sorts high counts even when it is negative:
     //   the cell has to answer what a walk down the rightmost subtree answers.
@@ -112,7 +127,7 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentKeyMap {
     static std::size_t group_size(const Group &group) { return 1 + (group.rest == nullptr ? 0 : group.rest->size()); }
     static Identity leaf_identity(const Leaf &leaf);
     static Identity inner_identity(const Inner &inner);
-    static std::shared_ptr<const Node> a_leaf(FrameIndex frame, const std::vector<T> &records);
+    static std::shared_ptr<const Node> a_leaf(FrameIndex frame, Records records);
     static const T *find_in(const std::shared_ptr<const Node> &node, std::size_t level, FrameIndex frame);
     static const Node *the_node_at(const std::shared_ptr<const Node> &node, std::size_t level, FrameIndex frame);
     static std::size_t count_in(const std::shared_ptr<const Node> &node, std::size_t level, FrameIndex frame);
@@ -121,12 +136,17 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentKeyMap {
     static const T *the_first_in(const std::shared_ptr<const Node> &node, std::size_t level);
     static const T *the_last_in(const std::shared_ptr<const Node> &node, std::size_t level);
     static std::shared_ptr<const Node> set_in(const std::shared_ptr<const Node> &node, std::size_t level,
-                                              FrameIndex frame, const std::vector<T> &records, std::ptrdiff_t *delta);
+                                              FrameIndex frame, Records records, std::ptrdiff_t *delta);
     static std::shared_ptr<const Node> erase_in(const std::shared_ptr<const Node> &node, std::size_t level,
                                                 FrameIndex frame, std::size_t *removed);
     static void walk(const std::shared_ptr<const Node> &node, std::size_t level, std::vector<T> *out);
+    PersistentKeyMap with_records(FrameIndex frame, Records records) const;
 
     std::shared_ptr<const Node> root_;
+    //   The level the root stands at: the one the highest frame of this map needs, and no level above it. Nothing
+    //   below depends on it (a path is read at the absolute level of each digit), so it is a function of what the
+    //   map holds, and two maps with the same frames are built the same shape.
+    std::size_t height_ = 0;
     std::size_t size_ = 0;
     std::optional<FrameIndex> last_frame_;
 };
@@ -170,19 +190,25 @@ template <class T, class Bytes> Identity PersistentKeyMap<T, Bytes>::inner_ident
         present |= std::uint64_t{1} << slot;
         children[held++] = inner.children[slot]->identity;
     }
+    //   A node holding one child answers with that child's identity. The level a subtree hangs at is the level its
+    //   own frames put it at, so the chain above it says nothing the frames do not, and leaving the chain out is
+    //   what keeps one set of keys one identity whether it grew or shrank its way to that height.
+    if (held == 1)
+        return children[0];
     CanonicalBytes payload;
     payload.u64(present);
     return merkle_identity("persistent-key-map.node", children.data(), held, payload.value());
 }
 
 template <class T, class Bytes>
-std::shared_ptr<const typename PersistentKeyMap<T, Bytes>::Node>
-PersistentKeyMap<T, Bytes>::a_leaf(FrameIndex frame, const std::vector<T> &records) {
+std::shared_ptr<const typename PersistentKeyMap<T, Bytes>::Node> PersistentKeyMap<T, Bytes>::a_leaf(FrameIndex frame,
+                                                                                                    Records records) {
     auto leaf = std::make_shared<Leaf>();
     const std::size_t slot = slot_of(frame, 0);
     leaf->groups[slot].first = records.front();
-    if (records.size() > 1)
-        leaf->groups[slot].rest = std::make_shared<const std::vector<T>>(records.begin() + 1, records.end());
+    if (records.count > 1)
+        leaf->groups[slot].rest =
+            std::make_shared<const std::vector<T>>(records.items + 1, records.items + records.count);
     leaf->present = 1u << slot;
     leaf->identity = leaf_identity(*leaf);
     return leaf;
@@ -227,24 +253,25 @@ std::size_t PersistentKeyMap<T, Bytes>::count_in(const std::shared_ptr<const Nod
 template <class T, class Bytes>
 std::shared_ptr<const typename PersistentKeyMap<T, Bytes>::Node>
 PersistentKeyMap<T, Bytes>::set_in(const std::shared_ptr<const Node> &node, std::size_t level, FrameIndex frame,
-                                   const std::vector<T> &records, std::ptrdiff_t *delta) {
+                                   Records records, std::ptrdiff_t *delta) {
     if (level == 0) {
         if (node == nullptr) {
-            *delta = static_cast<std::ptrdiff_t>(records.size());
+            *delta = static_cast<std::ptrdiff_t>(records.count);
             return a_leaf(frame, records);
         }
         const std::size_t slot = slot_of(frame, 0);
         auto leaf = std::make_shared<Leaf>(static_cast<const Leaf &>(*node));
         Group &group = leaf->groups[slot];
-        *delta = static_cast<std::ptrdiff_t>(records.size());
+        *delta = static_cast<std::ptrdiff_t>(records.count);
         if ((leaf->present & (1u << slot)) != 0) {
             *delta -= static_cast<std::ptrdiff_t>(group_size(group));
         } else {
             leaf->present |= 1u << slot;
         }
         group.first = records.front();
-        group.rest =
-            records.size() > 1 ? std::make_shared<const std::vector<T>>(records.begin() + 1, records.end()) : nullptr;
+        group.rest = records.count > 1
+                         ? std::make_shared<const std::vector<T>>(records.items + 1, records.items + records.count)
+                         : nullptr;
         leaf->identity = leaf_identity(*leaf);
         return leaf;
     }
@@ -296,11 +323,11 @@ PersistentKeyMap<T, Bytes>::erase_in(const std::shared_ptr<const Node> &node, st
 }
 
 template <class T, class Bytes> const T *PersistentKeyMap<T, Bytes>::find(FrameIndex frame) const {
-    return find_in(root_, kKeyMapLevels - 1, frame);
+    return reaches_the_level_of(frame) ? find_in(root_, height_, frame) : nullptr;
 }
 
 template <class T, class Bytes> std::size_t PersistentKeyMap<T, Bytes>::count_at(FrameIndex frame) const {
-    return count_in(root_, kKeyMapLevels - 1, frame);
+    return reaches_the_level_of(frame) ? count_in(root_, height_, frame) : 0;
 }
 
 template <class T, class Bytes>
@@ -392,46 +419,81 @@ const T *PersistentKeyMap<T, Bytes>::after_in(const std::shared_ptr<const Node> 
 }
 
 template <class T, class Bytes> std::optional<FrameIndex> PersistentKeyMap<T, Bytes>::the_first_frame() const {
-    const T *first = the_first_in(root_, kKeyMapLevels - 1);
+    const T *first = the_first_in(root_, height_);
     return first == nullptr ? std::nullopt : std::optional<FrameIndex>(first->frame);
 }
 
 template <class T, class Bytes>
 KeyNeighbourhoodOf<T> PersistentKeyMap<T, Bytes>::neighbourhood_of(FrameIndex frame) const {
     KeyNeighbourhoodOf<T> out;
-    out.first = the_first_in(root_, kKeyMapLevels - 1);
+    out.first = the_first_in(root_, height_);
     if (frame < 0) {
         out.after = out.first;
         return out;
     }
-    out.at_or_before = at_or_before_in(root_, kKeyMapLevels - 1, frame);
-    out.after = after_in(root_, kKeyMapLevels - 1, frame);
+    if (!reaches_the_level_of(frame)) {
+        out.at_or_before = the_last_in(root_, height_);
+        return out;
+    }
+    out.at_or_before = at_or_before_in(root_, height_, frame);
+    out.after = after_in(root_, height_, frame);
     return out;
 }
 
 template <class T, class Bytes>
-PersistentKeyMap<T, Bytes> PersistentKeyMap<T, Bytes>::set(FrameIndex frame, const T &value) const {
-    const std::vector<T> one(1, value);
+PersistentKeyMap<T, Bytes> PersistentKeyMap<T, Bytes>::with_records(FrameIndex frame, Records records) const {
+    std::shared_ptr<const Node> root = root_;
+    std::size_t height = height_;
+    const std::size_t needed = the_level_of(frame);
+    if (root == nullptr) {
+        height = needed;
+    } else {
+        //   Every frame this map already holds is below the level the new one needs, so they all hang at slot zero of
+        //   every level above its own: growing hands the old root to that slot instead of walking it again.
+        while (height < needed) {
+            auto inner = std::make_shared<Inner>();
+            inner->children[0] = std::move(root);
+            inner->identity = inner_identity(*inner);
+            root = std::move(inner);
+            height++;
+        }
+    }
     std::ptrdiff_t delta = 0;
-    std::shared_ptr<const Node> root = set_in(root_, kKeyMapLevels - 1, frame, one, &delta);
-    return PersistentKeyMap(std::move(root), static_cast<std::size_t>(static_cast<std::ptrdiff_t>(size_) + delta),
+    root = set_in(root, height, frame, records, &delta);
+    return PersistentKeyMap(std::move(root), height,
+                            static_cast<std::size_t>(static_cast<std::ptrdiff_t>(size_) + delta),
                             the_last_after_writing(last_frame_, frame));
 }
 
 template <class T, class Bytes>
+PersistentKeyMap<T, Bytes> PersistentKeyMap<T, Bytes>::set(FrameIndex frame, const T &value) const {
+    const T one[1] = {value};
+    return with_records(frame, Records{one, 1});
+}
+
+template <class T, class Bytes>
 PersistentKeyMap<T, Bytes> PersistentKeyMap<T, Bytes>::erase(FrameIndex frame, std::size_t *removed) const {
+    if (removed != nullptr)
+        *removed = 0;
+    if (!reaches_the_level_of(frame))
+        return *this;
     std::size_t gone = 0;
-    std::shared_ptr<const Node> root = erase_in(root_, kKeyMapLevels - 1, frame, &gone);
+    std::shared_ptr<const Node> root = erase_in(root_, height_, frame, &gone);
     if (removed != nullptr)
         *removed = gone;
     if (gone == 0)
         return *this;
     std::optional<FrameIndex> last_frame = last_frame_;
     if (last_frame.has_value() && *last_frame == frame) {
-        const T *last = the_last_in(root, kKeyMapLevels - 1);
+        const T *last = the_last_in(root, height_);
         last_frame = last == nullptr ? std::nullopt : std::optional<FrameIndex>(last->frame);
     }
-    return PersistentKeyMap(std::move(root), size_ - gone, last_frame);
+    std::size_t height = last_frame.has_value() ? the_level_of(*last_frame) : 0;
+    //   The levels the last frame no longer reaches hold one child at slot zero and nothing else, and that child
+    //   already carries the identity this map reads at the top, so dropping them is a move, not a re-hash.
+    for (std::size_t level = height_; root != nullptr && level > height; level--)
+        root = static_cast<const Inner &>(*root).children[0];
+    return PersistentKeyMap(std::move(root), height, size_ - gone, last_frame);
 }
 
 template <class T, class Bytes>
@@ -460,14 +522,14 @@ void PersistentKeyMap<T, Bytes>::walk(const std::shared_ptr<const Node> &node, s
 template <class T, class Bytes> std::vector<T> PersistentKeyMap<T, Bytes>::to_a_sequence() const {
     std::vector<T> out;
     out.reserve(size_);
-    walk(root_, kKeyMapLevels - 1, &out);
+    walk(root_, height_, &out);
     return out;
 }
 
 template <class T, class Bytes>
 template <class Fn>
 void PersistentKeyMap<T, Bytes>::records_at(FrameIndex frame, Fn &&fn) const {
-    const Node *node = the_node_at(root_, kKeyMapLevels - 1, frame);
+    const Node *node = reaches_the_level_of(frame) ? the_node_at(root_, height_, frame) : nullptr;
     if (node == nullptr)
         return;
     const auto &leaf = static_cast<const Leaf &>(*node);
@@ -506,7 +568,7 @@ template <class T, class Bytes> template <class Fn> void PersistentKeyMap<T, Byt
                 go(inner.children[slot], level - 1, visit);
         }
     };
-    Visit::go(root_, kKeyMapLevels - 1, fn);
+    Visit::go(root_, height_, fn);
 }
 
 template <class T, class Bytes>
@@ -519,13 +581,7 @@ PersistentKeyMap<T, Bytes> PersistentKeyMap<T, Bytes>::from_a_sequence(std::vect
         std::size_t end = at;
         while (end < values.size() && values[end].frame == values[at].frame)
             end++;
-        const std::vector<T> group(values.begin() + static_cast<std::ptrdiff_t>(at),
-                                   values.begin() + static_cast<std::ptrdiff_t>(end));
-        std::ptrdiff_t delta = 0;
-        std::shared_ptr<const Node> root = set_in(map.root_, kKeyMapLevels - 1, values[at].frame, group, &delta);
-        map =
-            PersistentKeyMap(std::move(root), static_cast<std::size_t>(static_cast<std::ptrdiff_t>(map.size_) + delta),
-                             the_last_after_writing(map.last_frame_, values[at].frame));
+        map = map.with_records(values[at].frame, Records{values.data() + at, end - at});
         at = end;
     }
     return map;
