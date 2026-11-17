@@ -2,7 +2,7 @@
 #
 # 为什么用 add_subdirectory 而不是 find_package/install：
 #   上游静态构建**没有 install 规则**（install() 只写在 nanoem/CMakeLists.txt 的 if(BUILD_SHARED_LIBS) 里），
-#   所以只能把它当子目录编进来。ADR-0002「修订（2026-09-28）」已经把这一条钉死。
+#   所以只能把它当子目录编进来。
 #
 # 为什么不让上游的 flag 泄漏：
 #   上游根 CMakeLists.txt 的 nanoem_cmake_bootstrap 会在 MSVC 下把 /MD 改成 /MT 并往

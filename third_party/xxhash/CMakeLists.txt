@@ -1,4 +1,4 @@
-# vendored xxHash 0.8.3（BSD-2-Clause）：值的身份（ADR 0066）。
+# vendored xxHash 0.8.3（BSD-2-Clause）：值的身份。
 # 来源、pin 与逐文件 sha256 见同目录 PROVENANCE.txt，许可正文是同目录 LICENSE。
 #
 # 上游 xxhash.h 没有运行期派发（那一层是 xxh_x86dispatch.c，本目录没有 vendor 它）：这一版取哪条指令由

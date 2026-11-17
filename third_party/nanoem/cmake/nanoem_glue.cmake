@@ -2,7 +2,7 @@
 #
 # 上游 vendor/nanoem/CMakeLists.txt 假定自己在仓库根被 add_subdirectory，依赖根 CMakeLists.txt 里定义的
 # 这几个函数/变量。我们不复刻整份根 CMakeLists.txt —— 它会顺带 add_subdirectory(emapp/sapp/...)，
-# 而 emapp 是 MPL-2.0，不进本仓库（ADR-0002 修订）。这里只补 nanoem/ 子目录真正用到的部分。
+# 而 emapp 是 MPL-2.0，不进本仓库。这里只补 nanoem/ 子目录真正用到的部分。
 include_guard(GLOBAL)
 
 # 上游用它的返回值构造 NANOEM_* 前缀与构建类型；nanoem/CMakeLists.txt 本身不读它们。
