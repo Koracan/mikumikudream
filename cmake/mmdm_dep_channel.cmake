@@ -1,20 +1,7 @@
-# 01 依赖行只由编译器给：把 C 与 CXX 的依赖通道定成 msvc（ninja 规则里就是 deps = msvc 加
-# /showIncludes），本仓因此不需要改写编译器吐出来的依赖行。
-#
-# 落点是 CMAKE_PROJECT_INCLUDE：project() 的最后一步把它包含进来。那时平台模块
-# （Platform/Windows-MSVC.cmake 给 cl，Platform/Windows-Clang.cmake 给 clang-cl）已经跑完，
-# 而 ninja 生成器读的就是下面这两个变量；在 project() 之前 set 会被平台模块覆盖回 depfile 通道
-# （deps 退回 gcc，configure 一句都不说）。
-#
-# 这两个变量在 CMake 4.3 里没有文档 —— 于是这里做两件事：先确认这个 CMake 在 project() 之后仍然
-# 认得 depfile flags 那个名字，再把结果断言成 msvc 通道。断言之所以不是同义反复，靠的是前一件：
-# 名字被改掉时它先响。
-#
-# 这套落点唯一的边界条件：一门语言必须在**顶层** project() 里第一次 enable。CMAKE_PROJECT_INCLUDE 只在
-# 顶层 project() 的末尾被包含（按子项目名挂钩的是另一个变量 CMAKE_PROJECT_<name>_INCLUDE），而一门在
-# 子目录自己的 project() 里第一次打开的语言，会在那个作用域里被平台模块写成 depfile 通道，没有钩子回来
-# 改它：产物里只剩那一条规则是 deps = gcc，configure 一句都不说。C 因此在顶层 CMakeLists.txt 的
-# project(... LANGUAGES C CXX) 里声明；新加一门语言时照做，不要留给子目录去第一次 enable。
+# 依赖行交给编译器自己的 /showIncludes（ninja 规则里 deps = msvc）。
+# 必须经 CMAKE_PROJECT_INCLUDE 在 project() 最后一步注入：平台模块那时才跑完，
+# 在 project() 之前设会被它覆盖回 depfile 通道，且 configure 不会提示。
+# C 与 CXX 在顶层 project() 里第一次 enable；子目录里第一次 enable 的语言不经过这个钩子。
 
 foreach(_mmdm_lang C CXX)
   if(NOT DEFINED CMAKE_${_mmdm_lang}_COMPILER_LOADED)
@@ -40,6 +27,5 @@ foreach(_mmdm_lang C CXX)
 endforeach()
 unset(_mmdm_lang)
 
-# 只有这一段跑过才算注入过：cl 的平台模块本来就把那两个变量设成 msvc，所以"钩子没生效"与
-# "钩子生效"的构建产物一模一样。证词留给 cmake/mmdm_dep_channel_guard.cmake 去查。
+# guard 查这个变量：cl 的平台模块本来就把通道设成 msvc，只看变量值分不出钩子有没有跑。
 set(MMDM_DEP_CHANNEL_INJECTED ON)

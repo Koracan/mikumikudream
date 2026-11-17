@@ -1,7 +1,6 @@
 file(GLOB MMDM_HOST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 
-#   这个 Python 宿主不在这一层的库里：没有 Python 的前端一个字节都不该带上它，而它的文件放在这里是因为"一段脚本骑在
-#   谁身上"由这一层说。同一个目录，另一个 target —— 于是 lua 那个链接行由链它的前端决定。
+# python_*.cpp 不进 mmdm_host：没有 Python 的前端一个字节都不该带上它。
 list(FILTER MMDM_HOST_SOURCES EXCLUDE REGEX "python_")
 
 add_library(mmdm_host STATIC ${MMDM_HOST_SOURCES})
@@ -21,8 +20,7 @@ endif()
 
 find_package(Python3 COMPONENTS Development REQUIRED)
 
-#   一段脚本的解释器、它的名空间与它 import 的那个模块：解释器、捕获、结果格、解释器打断、入口表与拒绝表都在这一份里。
-#   前端不链它就没有 Python，链它的就有同一份行为 —— 两枚前端因此共用一个模块，没有第二份表。
+# 解释器与名空间只这一份，两枚前端共用。
 add_library(mmdm_python_host STATIC
   "${CMAKE_CURRENT_SOURCE_DIR}/python_script.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/python_host.cpp"
@@ -41,5 +39,4 @@ target_link_libraries(mmdm_python_host PUBLIC
   mmdm_operators
 )
 
-#   宿主那一层借 Python 只有一处：一段脚本是这一跑自己的事，而"这一段跑在哪一份会话上"由这一层的宿主说。
 target_link_libraries(mmdm_host PUBLIC mmdm_python_host)

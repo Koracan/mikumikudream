@@ -1,14 +1,9 @@
-# MikuMikuDream 顶层构建入口（票 01 拥有）。
-# 模块目录用存在性检查注册，每个模块自带 CMakeLists.txt，顶层不碰别人的目录。
 cmake_minimum_required(VERSION 3.20)
 
-# 票 01：依赖行走编译器自己的 /showIncludes（规则里就是 deps = msvc）。注入与断言在
-# cmake/mmdm_dep_channel.cmake —— 它由 project() 的最后一步包含，所以这行必须在 project() 之前；
-# 紧跟着的 guard 查"那一段真的跑过"，两处都失效时 configure 红，而不是静默退回 depfile 通道。
+# 依赖通道的注入挂在 project() 最后一步，故在 project() 之前设置；guard 确认那一步跑过。
 set(CMAKE_PROJECT_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/cmake/mmdm_dep_channel.cmake")
 
-# 票 04：C 也必须在这一句里第一次 enable —— 注入只挂在顶层 project() 的末尾，一门留给子目录去第一次
-# enable 的语言会静默退回 depfile 通道（见 cmake/mmdm_dep_channel.cmake 顶部）。
+# C 与 CXX 都在顶层 project() 里第一次 enable；注入只挂在这一次调用。
 project(MikuMikuDream VERSION 0.1.0 LANGUAGES C CXX)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/mmdm_dep_channel_guard.cmake")
 
@@ -19,23 +14,16 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# 运行时库：显式 /MD。cl 默认是 /MT，与 Bullet 的 /MD 混链会报一屏 LNK2038。
+# cl 默认 /MT；Qt、CPython 与 Bullet 是 /MD，混链报 LNK2038。
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
-# 票 12：这条不是「设了就算」—— mmdm_assert_md_runtime_library() 让「有人改回 /MT 或 /MDd」
-# 当场红（Debug 配置同样成立：这个变量与配置无关）。理由见那个函数的注释。
 mmdm_assert_md_runtime_library()
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "构建类型" FORCE)
 endif()
 
-# 每个 configure 都重写 <build>/compile_commands.json —— clangd（Zed 内置那个）的编译数据库。
-# clangd 不继承构建时的编译器环境（INCLUDE、VCINSTALLDIR 都不在），它只信数据库里每个 TU 的
-# 真实 flag / 宏 / include 路径；没有这份数据库，LSP 里每个 #include 都是 file not found。
-# 只碰 IDE 侧，不改任何编译与链接产物（exe 逐字节可复现那份判据不受影响）。
+# clangd 只认编译数据库；没有它，LSP 里每个 include 都找不到。
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-
-# 单配置生成器默认把 exe 放到 <build>/src/cli/；统一到 <build>/，即 build/mmdm.exe。
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 
 message(STATUS "MikuMikuDream ${PROJECT_VERSION} | ${CMAKE_BUILD_TYPE} | runtime=${CMAKE_MSVC_RUNTIME_LIBRARY}")
@@ -43,10 +31,6 @@ message(STATUS "MikuMikuDream ${PROJECT_VERSION} | ${CMAKE_BUILD_TYPE} | runtime
 add_subdirectory(third_party/bullet-2.76)
 add_subdirectory(third_party/xxhash)
 
-# 后续票的模块：目录/CMakeLists.txt 不存在就跳过（并行分支互不冲突，plan §2）。
-# 票 01：runtime = 运行期相对 exe 定位 CPython 运行时（mmdm.exe 与 mmdm_gui.exe 共用一份）。
-# cpu_render = 渲染器那一侧的声明（不链 Qt、不依赖会话）：这一版只有交错顶点格式那一处声明，
-#           装配（src/operators）与渲染那一侧读的因此是同一份。
 foreach(module core runtime io eval physics bake report fixtures cpu_render)
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/${module}/CMakeLists.txt")
     add_subdirectory("src/${module}")
@@ -55,19 +39,13 @@ foreach(module core runtime io eval physics bake report fixtures cpu_render)
   endif()
 endforeach()
 
-#  影子树：新会话层、新算子层、新宿主层。三个目标都进默认构建，于是编译器一定看过它们；三个也都进产品：
-#  宿主那一层链另外两层，命令行与界面层链这三个。
 add_subdirectory(src/session)
 add_subdirectory(src/operators)
 add_subdirectory(src/host)
-
-#   两个前端：命令行那一枚只认识新三层，界面层那一枚在 Qt 可用时才进来。
 add_subdirectory(src/cli)
 
-# ---- GUI（票 12）：Qt 由 MMDM_QT_ROOT 带进来；没设就整体跳过；设了但校验不过就是红 ----
 include(mmdm_qt)
 mmdm_setup_qt()
 if(MMDM_QT_AVAILABLE)
   add_subdirectory(src/gui)
 endif()
-

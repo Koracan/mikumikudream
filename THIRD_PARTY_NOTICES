@@ -1,44 +1,12 @@
-# THIRD_PARTY_NOTICES
+MikuMikuDream 第三方声明
 
-本仓库（MikuMikuDream）自身以 **MIT** 发布（见仓库根 `LICENSE`）。本文件是发布要求
-**随二进制发行包一起附上**的第三方声明：凡是本仓库 vendored、进了链接产物、或随发行包分发的第三方代码，
-都在下面逐条列出 —— **没有列在这里的东西，我们没有分发**。
+本文件随二进制发行包附上。MikuMikuDream 自身以 MIT 发布，见仓库根 LICENSE。
+下面只保留各第三方许可证要求的版权行与正文。版本 pin、来源、逐文件 sha256 与取回方式
+记在 third_party/<名称>/PROVENANCE.txt 或 licenses/README.md。
 
-## 怎么读这份文件
+Bullet 2.76（Zlib）
+静态链接进 mmdm.exe 与 mmdm_gui.exe。许可证正文（third_party/bullet-2.76/LICENSE）：
 
-每条 entry 的字段固定：
-
-1. **名称 + 版本 / commit pin**：照抄 `third_party/<lib>/PROVENANCE.txt` 或 `README.md` 里已经钉死的值，
-   不在这里另算一套。
-2. **SPDX 许可标识** + 该许可证正文文件**在本仓库内**的路径。
-3. 该许可证正文文件的 **sha256**。算法：对 `git cat-file blob <rev>:<path>` 的**字节**取 sha256
-   （也就是提交里的 blob，不是编辑器打开时的文本）。重算方式：
-   `git cat-file blob HEAD:<path> | sha256sum`。
-   本仓库的两棵 vendored 第三方目录各自带一份 `* -text` 的 `.gitattributes`
-   （`third_party/{bullet-2.76,nanoem}/.gitattributes`），所以 blob 的字节与其检出后的字节
-   相同 —— 直接 `sha256sum <path>` 也能对上（没有这一步，`core.autocrlf=true` 会让检出字节与 blob 不符）。
-4. **是否需要额外条款 / 边界**（nanoem 的 `emapp/` 边界就是这样一个例子）。
-
-覆盖的产物：`mmdm.exe` 与 `mmdm_gui.exe`。它们**静态链接** Bullet 2.76 与 nanoem。
-
-## 1. Bullet 2.76 — Zlib
-
-| 字段 | 值 |
-|---|---|
-| 名称 | Bullet Continuous Collision Detection and Physics Library（Bullet Physics SDK） |
-| 版本 / pin | **2.76**，官方源码 tarball。该版本没有可用的 git commit / tag 当锚点，**pin 就是 tarball 的 sha256**：<br>`bullet-2.76.tgz`，6193578 B，sha256 `99276578f52b59a9f3873ac1f654668d81029443644796daaeecbae1618385a3`<br>（照抄 `third_party/bullet-2.76/README.md` 的「来源」表） |
-| SPDX | `Zlib` |
-| 许可证文件（仓库内） | `third_party/bullet-2.76/LICENSE` —— zlib 正文（上游根 `LICENSE` 原样）<br>另有一版同义的 zlib 正文：`third_party/bullet-2.76/BulletLicense.txt` |
-| sha256 | `third_party/bullet-2.76/LICENSE` = `2a37da52f3f9134d50e5320f68854cfe2dea8708ff98336d08c60146d582eeb3`<br>`third_party/bullet-2.76/BulletLicense.txt` = `95ec743b1c2f071b207c5840d52ac44b9b0f2222eb814a6de6a10867e4bb6672` |
-| 打过补丁吗 | **逐字节一致，除两处登记在 `tools/verify_bullet_vendor.py` 的补丁**（该脚本的 `PATCHES` 表：一条一个 sha256 + 一行理由 + 补丁文件名，表外文件仍逐字节比，表内文件必须与上游不同）。<br>补丁本身留在仓库里，在官方 tarball 的 `src/` 根上 `git apply -p1` 得到与本目录逐字节相同的树 —— 校验器每次跑都判这一步（补丁被改坏、被删掉、或盘上的文件不再是它产出的字节，都算失败）。<br>第一处（`0001-clang-cl-unary-minus.diff`，`BulletDynamics/ConstraintSolver/btSequentialImpulseConstraintSolver.cpp`）：三个一元负号 `-x.m_appliedImpulse` 写成 `-static_cast<float>(x.m_appliedImpulse)` —— 显式写出 cl 本来就会选的那个 `float` 转换（实参 `btSimdScalar` 同时能转 `float` 与 `__m128`，clang 会判二义）。语义零变化，cl 编出来的对象与补丁前逐字节相同。<br>第二处（`0002-pair-cache-hash-rebuild.diff`，`BulletCollision/BroadphaseCollision/btOverlappingPairCache.cpp` 与同目录的 `.h`）：加一个 `btHashedOverlappingPairCache::rebuildHashTable()`（两个文件共 +36/−0）。理由是一个世界快照要把 broadphase 的 contact pair 数组整条写回（配对的内容与顺序都属于世界状态），而 `btHashedOverlappingPairCache` 的哈希索引是那条数组的私有索引：数组一旦重排，`findPair` 与 `removeOverlappingPair` 就会拿旧索引指到别的 pair 上。这个补丁只**加**一个重建索引的出口，不改 `addOverlappingPair` / `removeOverlappingPair` / `findPair` / `sortOverlappingPairs` / `growTables` 的一行，连续路径（从不重排数组的那条）逐字节不变。<br>两处改动都按 zlib 条款 2 在文件头留了「Altered」一句，zlib 条款 2 的「改动须明示」由本行与 `third_party/bullet-2.76/README.md` 承担。理由见 `third_party/bullet-2.76/README.md`。<br>其余 **293 个文件与 `bullet-2.76.tgz` 逐字节一致**（295 个文件减去登记的 2 处），MISSING / DIFFER / EXTRA / ORPHAN 全为 0。 |
-| vendored 范围 | `third_party/bullet-2.76/src/{LinearMath,BulletCollision,BulletDynamics}/**` + `src/` 根下 3 个头文件（`Bullet-C-Api.h`、`btBulletCollisionCommon.h`、`btBulletDynamicsCommon.h`）。<br>tarball 里的 `BulletSoftBody` / `BulletMultiThreaded` / `Extras` **没有** vendoring。 |
-| 链接方式 | 静态库 `bullet276`，115 个 `.cpp`（`third_party/bullet-2.76/CMakeLists.txt`） |
-| 额外条款 | **有**，见 §1.1（GIMPACT 是三方许可，我们选 zlib/libpng）。 |
-
-许可证正文（`third_party/bullet-2.76/LICENSE`，上游原样）：
-
-```text
-/*
 Bullet Continuous Collision Detection and Physics Library
 Copyright (c) 2003-2006 Erwin Coumans  http://continuousphysics.com/Bullet/
 
@@ -51,122 +19,18 @@ subject to the following restrictions:
 1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
-*/
-```
 
-上游在同一文件里另注（原样引用，不是我们的声明）：
-「All files in the Bullet/src folder are under this Zlib license. Optional Extras/GIMPACT and
-Extras/GIMPACTBullet is also under ZLib license.」
+上游在同一文件里另注：All files in the Bullet/src folder are under this Zlib license.
+Optional Extras/GIMPACT and Extras/GIMPACTBullet is also under ZLib license.
+按 zlib 条款 2，被改动的源文件在文件头标了 Altered；改动清单在 third_party/bullet-2.76/PROVENANCE.txt。
 
-### 1.1 内嵌组件：GIMPACT（`third_party/bullet-2.76/src/BulletCollision/Gimpact/`）
+GIMPACT 是 Bullet 2.76 内嵌的部分，上游给三选一许可：LGPL-2.1 或更新、BSD 风格、zlib/libpng。
+本项目选 zlib/libpng，正文即上面的 Bullet zlib 正文；LGPL 选项不采用。
 
-**这是 Bullet 2.76 里唯一带「多选一」许可的部分，必须单独说清。**
+nanoem（MIT）
+静态链接进 mmdm.exe 与 mmdm_gui.exe；只取上游的 nanoem/ 子目录，未取 MPL-2.0 的 emapp/ 等。
+许可证正文（third_party/nanoem/LICENSE.MIT）：
 
-Bullet 2.76 的 `src/BulletCollision/Gimpact/` 里共 38 个 `.h`/`.cpp` 文件
-（其中 11 个 `.cpp` 进了 `bullet276` 的源集合），分两类：
-
-- **19 个 `gim_*.h` / `gim_*.cpp`** —— GIMPACT 原生文件，文件头写的是**三方选择**许可：
-
-  > This library is free software; you can redistribute it and/or modify it under the terms of EITHER:
-  >   (1) The GNU Lesser General Public License ... either version 2.1 of the License, or (at your
-  >       option) any later version. The text of the GNU Lesser General Public License is included
-  >       with this library in the file GIMPACT-LICENSE-LGPL.TXT.
-  >   (2) The BSD-style license that is included with this library in the file GIMPACT-LICENSE-BSD.TXT.
-  >   (3) The zlib/libpng license that is included with this library in the file GIMPACT-LICENSE-ZLIB.TXT.
-
-  Copyright 行：`Copyright (c) 2006 Francisco Leon Najera. C.C. 80087371.` /
-  `email: projectileman@yahoo.com`
-
-- **另外 19 个 `btGImpact*.h` / `.cpp`** —— 直接内嵌 GIMPACT 的 **zlib 风格**正文（三条限制，
-  与 §1 的 Bullet zlib 正文同文），Copyright 行 `Copyright (c) 2007 Francisco Leon Najera.`。
-
-**我们选的是第 (3) 项：zlib/libpng。** 依据两条：① 三方许可是「选一」，我们明确选最松的一项；
-② Bullet 自己的根 `LICENSE` 写着「Optional Extras/GIMPACT and Extras/GIMPACTBullet is also under
-ZLib license」。因此 GIMPACT 的法律依据就是 §1 里已经完整重现的那份 zlib 正文，
-权威字节与 sha256 即 `third_party/bullet-2.76/LICENSE` 那一行。
-
-**已知的上游缺陷（照实记录，不是我们改的）**：GIMPACT 文件头指向的
-`GIMPACT-LICENSE-LGPL.TXT`、`GIMPACT-LICENSE-BSD.TXT`、`GIMPACT-LICENSE-ZLIB.TXT`
-**在官方 Bullet 2.76 tarball 里根本不存在**（实测：tarball 里的 license 只有 `BulletLicense.txt`、
-`LICENSE`，以及 `Extras/{vectormathlibrary,simdmathlibrary,CDTestFramework,AntTweakBar}`
-各自的 license）。所以我们既没有、也无法「原样 vendoring」这三份文件；
-本文件的作用就是把这个悬空引用用「已选 zlib/libpng + 重现 zlib 正文」的方式收口。
-
-**发布阻断项**：LGPL 选项**不被采用**。若将来有人改用 LGPL 形态的 GIMPACT（或把
-`GIMPACT-LICENSE-LGPL.TXT` 引进来），那就不再是「MIT 发布物 + 静态链接」能覆盖的组合，
-必须回到发布决定重新决策（LGPL 静态链接要求提供可重链接的目标文件，与现有发布方式冲突）。
-
-
-### 1.2 GIMPACT 是否真的进了产物？（tech lead 复核，2026-09-28：**这一版没有**）
-
-上面 §1.1 的选法（zlib/libpng）覆盖「万一进了产物」的情况。但**当前产物里根本没有 GIMPACT**，
-这是实测结论，不是推理：
-
-- 控制组（我们真正用到的 Bullet 类，靠 RTTI 类型名出现在 release 二进制里）：
-  `btRigidBody`、`btDiscreteDynamicsWorld`、`btCollisionDispatcher`、`btSequentialImpulseConstraintSolver` —— **都找得到**；
-- GIMPACT 侧（`src/BulletCollision/Gimpact/` 里的类）：
-  `btGImpactShapeInterface`、`btGImpactMeshShape`、`btGImpactCompoundShape` —— **一个都找不到**（`gim_box_set` 同样为 0）。
-
-原因：`bullet276` 是**静态库且不是 `/WHOLEARCHIVE`**，链接器只拉进被引用的成员；而 GIMPACT 的入口
-（`btGImpactCollisionAlgorithm`）在 `Extras/GIMPACTUtils/`，**我们根本没有 vendor `Extras/`**，所以没人能引用到它。
-
-**结论**：这一版的 `mmdm.exe` 不含 GIMPACT 代码（因此 §1.1 的许可选择在这一版上没有实际作用，但有备无患地保留了）。
-如果将来有人 vendor `Extras/` 或引用 GIMPACT 形状，§1.1 的 zlib 选法即生效；**改用 LGPL 形态则触发那条发布阻断项**。
-## 2. nanoem — MIT（**只取 `nanoem/` 子目录**）
-
-| 字段 | 值 |
-|---|---|
-| 名称 | nanoem（MMD 文件格式读写库） |
-| 版本 / pin | commit `30acffaa29f5d2eb9e997d69418f2e4b97b5894f`（`git describe` = `v34.10.0-134-g30acffa`，2025-03-03）<br>照抄 `third_party/nanoem/PROVENANCE.txt` 的「上游 commit」行与 `third_party/nanoem/README.md` |
-| SPDX | `MIT` |
-| 许可证文件（仓库内） | `third_party/nanoem/LICENSE.MIT`（nanoem 组件本体）<br>边界说明：`third_party/nanoem/LICENSE.md`（上游的许可总览，写明 `emapp/` 等组件是 MPL） |
-| sha256 | `third_party/nanoem/LICENSE.MIT` = `4b5a6584f84f1f49b9e43440674d1b85817172cfa3a41fda91e625b443acc037`<br>`third_party/nanoem/LICENSE.md` = `bb379cc488b532eb9acb6706d771811718ed8967dcf6a3e5e0f9783a5b1eb2e9`<br>（与 `PROVENANCE.txt` 文件清单里的值一致，独立重算过） |
-| vendored 范围 | **只有上游的 `nanoem/` 子目录**（63 个文件，含 `nanoem/ext/`、`nanoem/fuzz/`、`nanoem/test/`、`nanoem/proto/`），落在 `third_party/nanoem/vendor/nanoem/`；加上上游仓库根的两份 license（`LICENSE.MIT`、`LICENSE.md`）。<br>排除项全表见 `third_party/nanoem/PROVENANCE.txt` 的「排除了哪些路径」。 |
-| 链接方式 | 静态库 `nanoem`（`NANOEM_MINIMAL=ON`、`-DNANOEM_ENABLE_BULLET=OFF`、`-DNANOEM_ENABLE_NMD=OFF`），只用于**读侧**（2026-09-28 修订） |
-| 额外条款 | **无**（MIT 单许可）。但有一条**必须写明的边界**，见 §2.1。 |
-| 逐字节校验 | `tools/verify_nanoem_vendor.py`（对上游 `git archive` 的字节逐个比对） |
-
-### 2.1 边界：`emapp/`（以及 `win32/`、`macos/`、`glfw/`、`sapp/`）是 **MPL-2.0**，我们**没有** vendor、没有链接、没有分发
-
-上游 `LICENSE.md` 的原文是：
-
-> - nanoem component is licensed under [MIT/X11 License](LICENSE.MIT).
-> - emapp/win32/macos/glfw/sapp components are licensed under [Mozilla Public License](LICENSE.MPL).
-
-也就是说：**nanoem 这个上游仓库不是「一个 MIT 库」，而是「MIT 的核心 + MPL-2.0 的应用层」**。
-本仓库只取了 MIT 的那一半：
-
-- `emapp/`（以及 `sapp/`、`sandbox/`、`win32/`、`glfw/`、`macos/`、`rust/`）**不在本仓库里**，
-  也没有任何一行进产物。证据：`third_party/nanoem/PROVENANCE.txt` 的「排除了哪些路径 / 排除原因」，
-  以及 `third_party/nanoem/vendor/nanoem/` 下的文件清单（只有核心库的 63 个文件）。
-- 上游的 `LICENSE.MPL` **故意没有复制进来** —— 仓库里不出现它的副本，因为 MPL-2.0 覆盖的
-  那部分代码本身不存在于本仓库（`PROVENANCE.txt` 末行有这句话）。因此本文件里
-  **没有任何 MPL 义务**。
-- **不要把 `emapp/` 的「行为参考」误读成「引用了 MPL 代码」**： 修订写明它只作
-  行为参考、**不复制其代码**（MPL 是文件级 copyleft，搬进来之后「整个项目 MIT」就不再成立）。
-- **将来若引入 `emapp/`（或任何 MPL-2.0 文件），必须改按 MPL-2.0 处理**：被覆盖的文件要保留
-  MPL、提供其源码并允许替换/重链接。「MIT 发布」这个前提随之不再成立。
-  这属于的发布阻断项级别，不要顺手搬进来。
-- 同理，`third_party/nanoem/vendor/nanoem/ext/qt.cc` / `qt.h` 虽然进了 vendored 树，
-  但当前开关（`NANOEM_ENABLE_QT=OFF`）下**不参与编译**，不构成 Qt 依赖（见 §7）。
-
-### 2.2 内嵌组件：nanoem 自带的两份 MIT 代码（随 nanoem 一起 vendored 并参与链接）
-
-这两个不是独立库，是 nanoem 源码树里直接内置的第三方文件，**随 nanoem 一起进了产物**，
-所以在这里点名并保留各自的版权行：
-
-| 组件 | 路径（仓库内） | 版权行 | sha256 | 是否进产物 |
-|---|---|---|---|---|
-| Parson（JSON 解析，nanoem `ext/json.c` 用它） | `third_party/nanoem/vendor/nanoem/ext/parson/parson.c`<br>`third_party/nanoem/vendor/nanoem/ext/parson/parson.h` | `Copyright (c) 2012 - 2016 Krzysztof Gabis` | `parson.c` = `216de8767083b2a8163fd3b55ffa813b4f80718bcadd62f678dd0b4e0ad203f9`<br>`parson.h` = `3e918b8a2e62a7f3708ed9483378ec639f1b487f47f21f083c9bb3ec5864fd66` | 是（`NANOEM_ENABLE_JSON=ON`） |
-| khash（哈希表宏，header-only） | `third_party/nanoem/vendor/nanoem/khash.h` | `Copyright (c) 2008, 2009, 2011 by Attractive Chaos <attractor@live.co.uk>` | `41e778a9b0d79addccb83263667533ff2af81a8836da7edc6160dfade150968a` | 是（nanoem 内部 `#include`） |
-
-两者都是 **MIT**，与下面的正文同文（只有版权行不同），因此 §2 的 MIT 正文即为它们的许可正文；
-各自的版权行如上表所列。两份文件都由 `third_party/nanoem/.gitattributes`（`* -text`）保证字节不变。
-
-许可证正文（`third_party/nanoem/LICENSE.MIT`，上游原样；该文件在上游是 CRLF 换行，
-下面的重现按它的文本内容抄，权威字节以上面的 sha256 为准）：
-
-```text
 Copyright (c) 2015-2021 hkrn
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
@@ -174,31 +38,14 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-```
 
-## 3. saba — MIT（**语义参考**：未 vendor、未链接、未分发）
+随 nanoem 一并分发的内嵌组件，均为 MIT，正文即上面的正文：
+Parson（ext/parson/parson.c、ext/parson/parson.h）：Copyright (c) 2012 - 2016 Krzysztof Gabis
+khash（khash.h）：Copyright (c) 2008, 2009, 2011 by Attractive Chaos <attractor@live.co.uk>
 
-**这一节与上面两节的性质不同，请先读这段**：上面两节（Bullet / nanoem）是我们
-**vendor 进仓库、编进产物、随发行包分发**的第三方代码；saba **三样都没有**。
-它进这份文件的理由是另一条法律事实：MIT 的「保留版权与许可声明」义务跟着
-**「软件的副本或实质部分」**走，**不只跟二进制链接走** —— 我们的求值器（`src/eval/`）与物理步进
-（`src/physics/`）在**语义**上参照 saba 的实现改写，所以在**源码层面**保留它的声明。
-这一节**不**声称 saba 进了产物或发行包（见本节末）。
+saba（MIT）
+求值器的语义参考；未 vendor、未链接、未分发。按其 MIT 要求保留版权与许可声明：
 
-| 字段 | 值 |
-|---|---|
-| 名称 | saba（MMD 模型 / 动作求值器与查看器；我们只把它的**语义**当参考） |
-| 版本 / pin | 上游 clone `<vendor 根>/saba`（**在仓库外**；`<vendor 根>` 的解析见 `docs/build/vendor-refs.md`，那里是全机唯一一份 clone），commit `29b8efa8b31c8e746f9a88020fb0ad9dcdcf3332`（2023-09-21） |
-| SPDX | `MIT` |
-| 许可证文件（**仓库内**） | **无** —— saba **没有 vendoring**，所以仓库里没有它的 license 副本（这是它与上面两节最重要的区别）。上游文件是 clone 根目录的 `LICENCE`（英式拼写、无扩展名）：检出为 1104 B / CRLF，提交里的 blob 为 1083 B / LF。 |
-| sha256 | 上游 `LICENCE` 的**提交内字节**（LF）= `11a52e2589953f2ac9b552aefb4630a0a940d0472dd2dc04a39287fe111e2a32`<br>**这是仓库外文件的哈希，不是仓库内路径的哈希**；它只为把「我们引用的是哪一版许可正文」钉死。重算：`git -C .dsh/vendor/saba show 29b8efa8b31c8e746f9a88020fb0ad9dcdcf3332:LICENCE | sha256sum`<br>（别直接对检出文件跑 `sha256sum`：那个 clone 是 CRLF，会得到 `940b824d6b1a4dffbcb6a4faa4d7c84a60d7695ea892ad1a343653ed84aceaea` —— 正是本文件开头说的那个 autocrlf 坑。） |
-| 我们怎么用它 | **语义参考；未链接、未分发。** `saba` 出现在 `src/eval/**` 与 `src/physics/**` 共 **48 行**（按行计），多数带**源文件行号引用**。参照的面：求值顺序、VMD 贝塞尔取样、IK 迭代、付与（append）语义、变形层级。原样引用三处（**内容一字未改**，只去掉了源码注释的 `//`、markdown 粗体标记与行尾的冒号 / 句号）：<br>· `src/eval/motion_sampler.h:4`「语义来源（剥掉 saba 的 InvZ 镜像后照搬语义，见 plan §10）」<br>· `src/eval/motion_sampler.cpp:32`「saba 的 `VMDBezier::FindBezierX`：e = 1e-5 的二分（**VMDAnimation.cpp:77-99**）」<br>· `src/eval/skeleton_evaluator.cpp:3`「语义出处（**只搬语义，不搬坐标系**：saba 内部到处 InvZ 把 z 取反，我们一律 MMD 左手系）」 |
-| 「未复制代码文本」这句能写吗？ | **不能确定，所以本文件不写。** 本仓库**没有做过 saba ↔ `src/eval` 的逐行 / 结构比对**，因此**既不断言抄了、也不断言没抄**。能确定的只有三条事实：① **saba 的源代码树不在本仓库**（`git ls-files` 里没有它的任何源文件）；② **没有任何 target 链接 saba**（它只以 `saba_dump.exe` 的形式跑在仓库外，供 oracle 流程手工调用）；③ 上述 48 处的形态是**注释里的语义与行号引用** —— 那是「我们说明了来源」，不是「我们证明了没有抄」。**要收口这一条只有一条路：做一次逐行 / 结构比对，把结论写回本节。** |
-| 额外条款 | **无**（MIT 单许可）。saba 自己的 `license/` 目录里有 15 份第三方许可（`ImGuizmo`、`bullet`、`fcpp`、`glfw`、`gli`、`glm`、`glslang`、`googletest`、`imgui`、`json`、`lua`、`mgenplus`（SIL OFL 字体许可）、`sol2`、`spdlog`、`tinyobjloader`）。**因为我们没有 vendor saba，这些一律不适用于本产物**，也不进本文件。 |
-
-保留其 MIT 声明（上游 `LICENCE` 全文，原样；权威字节以上面的 sha256 为准）：
-
-```text
 The MIT License (MIT)
 
 Copyright (c) 2016-2017 benikabocha
@@ -220,220 +67,47 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
-```
 
-**与二进制分发的关系（别误读）**：本节**不改变**  关于二进制分发的结论，也**不**声称 saba 进了
-链接产物或发行包 —— saba 既不在 `mmdm.exe` 里，也不在发行包里。发行包附带本文件时，这一节的作用
-就是上面说的**源码层面归属声明**：读者能从这里知道求值器的语义来源是 saba，并按 MIT 的要求看到它的
-版权行与许可正文。
+xxHash 0.8.3（BSD-2-Clause）
+静态链接进 mmdm.exe 与 mmdm_gui.exe。许可证正文（third_party/xxhash/LICENSE）：
 
-## 4. 将来会加入（**现在还没有 vendor、没有链接、没有分发**）
+xxHash Library
+Copyright (c) 2012-2021 Yann Collet
+All rights reserved.
 
-这一节是**前瞻清单**，不是当前义务。里面的东西一旦真的进了链接产物，就要按上面的字段规格
-补成正式条目。
+BSD 2-Clause License (https://www.opensource.org/licenses/bsd-license.php)
 
-- **Qt 6 — LGPLv3**（GUI 里程碑）。届时：
-  - **必须动态链接**（静态链接 Qt 是发布阻断项）。发行包须附 LGPLv3 正文与 Qt 的版权声明，
-    并保证终端用户能替换 Qt 库（提供 Qt 版本 pin、允许替换 `.dll`）。
-  - 只能引入 LGPLv3 兼容的模块；GPL-only 的附加模块不得进入依赖（原文）。
-  - 版本要可复现地钉死（`aqtinstall` 的 Qt 版本进 pin）。
-  - 注意：`third_party/nanoem/vendor/nanoem/ext/qt.cc` 是 nanoem 里**可选的** Qt 胶水，
-    当前开关（`NANOEM_ENABLE_QT=OFF`）下**不参与编译**，所以它现在**不是** Qt 依赖，
-    也不构成任何 LGPL 义务。别把它误读成「已经在用 Qt 了」。
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
 
-## 5. 为什么**不**列 MikuMikuFormats（以及「saba 内 vendored 的那一堆」）
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
 
-发布要求 NOTICES「至少覆盖 saba（MIT）、MikuMikuFormats（CC0）、Bullet（zlib）、Qt（LGPLv3），
-以及 saba 内 vendored 的 glm / spdlog / sol2+lua / imgui / stb / tinyxfileloader 等」。
-这个清单在 2026-09-28 改过两次，**现在以本文件为准**（两次改动的两个「修订」段落）。逐条对账：
+* Redistributions in binary form must reproduce the above copyright notice, this
+  list of conditions and the following disclaimer in the documentation and/or
+  other materials provided with the distribution.
 
-- **saba（MIT）—— 已单列，见 §3**（不在这一节）。 的第一个修订段把它移出，
-  第二个修订段又把它加回：理由是 MIT 的声明义务跟着**在源码里的归属**走，而不只跟二进制链接走。
-- **saba 内 vendored 的 glm / spdlog / sol2+lua / imgui / stb / tinyxfileloader —— 一条都不用列。**
-  那些库只存在于 saba 自己的构建里；我们**没有 vendor saba，也没有分发它们**。
-  （saba 自己的 `license/` 目录那 15 份许可同理，见 §3 的最后一行。）
-- **MikuMikuFormats（CC0）—— 只读参考，不列。** 它**从未 vendor、从未链接**：只读参考的是
-  MMDBridge 的 `MikuMikuFormats/Pmx.h` / `Pmx.cpp` / `Vmd.h`（在别人的目录
-  我们自己在开发机上 clone 的 mmdbridge 里），用来交叉核对字段顺序与分支条件，且
-  `src/io/README.md` 明确写着「**没有直接复制代码**」（`src/io/pmx_file.h`、
-  `src/io/vmd_file.h` 的注释同）。另外 CC0 本身是公有领域贡献声明，即便真抄了也不产生署名义务 ——
-  但我们并没有抄。
-- **MikuMikuFormats 是否被「借」过代码**：本节只说「从未 vendor、从未链接」，依据是
-  `src/io/README.md` 与 `src/io/pmx_file.h` / `vmd_file.h` 的注释（「只读参考，没有直接复制代码」）。
-  **这是那几张票作者的自述，我没有独立复核**；同理也没有做过 MMDBridge ↔ `src/io` 的逐行比对。
-  与 §3 的 saba 条目一样，这里**只记来源与边界，不替没做的比对下结论**。
-- **收口状态（2026-09-28，tech lead 裁决后）**：曾经写在这一节的「待收口：saba 尚未单列」**已收口** ——
-  saba 现在按 **§3** 单列，其 MIT 声明已在本文件里完整保留。**仍未做的**只剩 §3 表里写明的
-  **saba ↔ `src/eval` 的逐行 / 结构比对**（从头没有做过，所以本文件既不声称抄了、也不声称没抄）。
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-## 6. 分发时的硬约束（本文件的用法）
+Qt 6.11.2（LGPL-3.0-only / GPL-3.0-only）
+mmdm_gui 动态链接 Qt 6 的 qtbase 模块，未修改 Qt 字节。随包附 licenses/Qt-LGPL-3.0.txt
+与 licenses/Qt-GPL-3.0.txt 全文，并保持 Qt6 DLL 可替换。源码获取途径见包内
+licenses/Qt-SOURCE-OFFER.txt。
 
-1. **任何二进制发行包必须附本文件**）。本文件自带全部 license 正文，
-   因此发行包不需要再带 `third_party/**` 下的 license 文件。
-2. **Qt 必须动态链接**；静态链接 Qt 是发布阻断项）。
-3. 依赖必须可复现地钉死：本文件里每一条的 pin（commit / tarball sha256）就是「分发的二进制」与
-   「仓库里的源码」对得上的依据。改了 vendoring 就同步改这里。
-4. 新增第三方代码时，**先补本文件再合并**：名称 + pin、SPDX、仓库内 license 路径 + sha256、
-   额外条款，四样缺一不可。
-## 7. Qt 6.11.2 — LGPL-3.0-only（**动态链接**；未 vendor 源码）
+CPython 3.14.6（PSF-2.0）
+随包分发官方 embeddable 包，未修改。许可与版权声明原样保留在 python/LICENSE.txt，
+同一份也在 licenses/Python-PSF-LICENSE.txt。
 
-**这一节取代 §4 里「Qt 6 — LGPLv3（将来会加入）」那一条的时态**（§4 的其余内容与上面所有条目
-一个字都没有改）：Qt 现在**已经进了链接产物**（GUI 目标 `mmdm_gui`，票 12），所以它从「前瞻清单」
-正式变成一条必须随发行包附上的第三方声明。写法照两个「修订」段的惯例：冲突明说、旧文不删。
-
-| 字段 | 值 |
-|---|---|
-| 名称 | Qt 6（官方 Windows 二进制包 6.11.2；我们只取 **qtbase** 这一份档案里的 Core / Gui / Widgets） |
-| 版本 / pin | **6.11.2**、arch **win64_msvc2022_64**、`--archives qtbase`。<br>安装走 `tools\fetch_qt.bat`，落到 `<repo>\.dsh\qt\6.11.2\msvc2022_64`（`.dsh` 被 gitignore，几百 MB 的二进制不进 git） |
-| SPDX | `LGPL-3.0-only`（qtbase 的模块级许可；附加条款见下面两行） |
-| 许可证文件（仓库内） | `licenses/Qt-LGPL-3.0.txt` —— GNU LESSER GENERAL PUBLIC LICENSE v3 全文，7651 B<br>`licenses/Qt-GPL-3.0.txt` —— GNU GENERAL PUBLIC LICENSE v3 全文，35147 B<br>两份都取自 qtbase v6.11.2 源码里的 `LICENSES/`（HTTP 来源见 `licenses/README.md`） |
-| sha256 | `licenses/Qt-LGPL-3.0.txt` = `da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768`<br>`licenses/Qt-GPL-3.0.txt` = `8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903`<br>复算：`sha256sum licenses/Qt-LGPL-3.0.txt`（`licenses/.gitattributes` 是 `* -text`，所以检出字节 == 提交里的字节）。**这两个值同时被 `tools/verify_qt.py` 钉住：改一个字，构建当场红。** |
-| 链接方式 | **动态链接**：`mmdm_gui` 链接 `Qt6Core.dll` / `Qt6Gui.dll` / `Qt6Widgets.dll` 的导入库。**任何静态链接 Qt 的做法都是发布阻断项**（包括打成单文件分发）。终端用户必须能替换这几个 DLL —— 发行包里它们与 exe 是分离的文件 |
-| 我们有没有改 Qt | **没有**（这是实测，不是声明）：`tools/verify_qt.py` 对 pin 列的 13 个文件（3 个 DLL、3 个导入库、Qt6 的 CMake 包与版本文件、offscreen 平台插件）**逐个 sha256** 与安装当时写下的记录比对，改一个字节就红；安装目录自己报的版本（`lib/cmake/Qt6*/Qt6*ConfigVersion.cmake`）也要与 pin 相等。若将来必须给 Qt 打补丁：改动**必须公开**（LGPL-3.0 §4 要求修改后的库按同一许可提供并说明改动），并同时更新本节与 `licenses/` |
-| 附加条款 / 边界 | ① 只引入 LGPLv3 兼容的模块（qtbase 的 Core/Gui/Widgets）；**GPL-only 的 Qt 附加模块不得进入依赖**（发布要求的原文）。② 本仓库**不 vendor** Qt 源码、也不把 Qt 二进制提交进 git，因此本节不附带 Qt 源码副本（获取路径见 §7.1）。③ Qt 自身内含第三方组件（FreeType / HarfBuzz / libpng / PCRE2 / zlib 等），它们的许可正文随 Qt 安装包一起分发（`<Qt>/` 树内）；本节只登记**我们链接进去的那一份义务**：LGPLv3 与 GPLv3 全文 + Qt 源码获取路径 |
-| 逐字节校验 | `tools/verify_qt.py`（13 个必需文件 + 2 份许可正文；`--self-test` 跑 14 条正控与反证） |
-| 安装器 pin | `aqtinstall` commit `7e5a5c3d95cf962cfc2f36c86ffa0d2c07f1a0d4`（= `3.3.1.dev79`，v3.3.0 + 79 commits），GitHub 归档 tarball 的 sha256 = `aaa608c6d6dad68b4071a4982bd71833039b76b823b4da8dcf0aeb6624bc7a57`。<br>**为什么钉 commit 而不是 `aqtinstall==3.3.0`**：PyPI 上最新的 3.3.0 **装不了 Qt 6.11.2**（它按版本名拼仓库目录，去找 `.../qt6_6112/qt6_6112/Updates.xml` → 404；Qt 6.11+ 只发布 `qt6_6112_msvc2022_64/` 这类按 arch 分的目录）。证据与命令见 `tools/fetch_qt.bat` 顶部与 `docs/build/qt-gui.md` §3 |
-
-### 7.1 Qt 源码获取路径（LGPL-3.0 §6 / §4 的「对应源码」）
-
-我们分发的 `mmdm_gui.exe` 链接的是 **qtbase 6.11.2**（Core / Gui / Widgets 都出自这一份）。
-对应源码可从下面任一路径取得，**我们用的就是这一份**：
-
-- tarball：`https://download.qt.io/official_releases/qt/6.11/6.11.2/submodules/qtbase-everywhere-src-6.11.2.tar.xz`
-  <br>官方 `md5sums.txt` 记的 md5 = `cb3b718e2e589b61bd781b4596604a5b`（同名 `.zip` 是 `8deb26a73e2d25907362e6f2be804471`）
-- git：tag `v6.11.2`，commit `ef55f427f2c8b410d34f8a7681020a3000cf6866`（`https://github.com/qt/qtbase`）
-- 本文件上面那两份许可正文就取自这个 tag 的 `LICENSES/{LGPL-3.0-only,GPL-3.0-only}.txt`（sha256 已记在上表）
-
-**承诺**：任何人索要 qtbase 6.11.2 的对应源码，按上面任一路径自取即可；若上游路径失效，发行包
-按的发布流程同时提供等价副本。**我们没有对 Qt 做任何修改**，因此不存在「必须公开的补丁」。
-
-### 7.2 发行包的最小附带集合（本节的使用方式）
-
-1. 本文件（`THIRD_PARTY_NOTICES`）；
-2. `licenses/Qt-LGPL-3.0.txt` 与 `licenses/Qt-GPL-3.0.txt`（要能被终端用户读到）；
-3. 实际链接的那几个 Qt DLL（`Qt6Core.dll` / `Qt6Gui.dll` / `Qt6Widgets.dll`），
-   放在 exe 旁边、**保持可替换** —— 这是 LGPLv3 对「用户能换库」的实际兑现方式。
-
-## 8. 参考源（**不进 git**）：在哪、怎么再生成、谁在跑（票 02 追加）
-
-> 本节是**追加**：上面 §1–§7 一个字未改。它回答的是「上面那些『逐字节校验』的**参考源**从哪来」——
-> 2026-09 的一次清理把 `.dsh/vendor/` 与 `.dsh/spike/` 删掉之后，三个 `tools/verify_*_vendor.py`
-> 一度全成了「参考源找不到就 FAIL」的死脚本，而**没有人发现**（没有任何测试跑它们）。
-> 现在它们的输入**可再生成**，并且**被测试流程实际调用**（`tests/test_02_vendor_verify.py`）。
-
-| vendored 代码 | 参考源（上游原始产物） | pin | 落在（`.dsh` 已 gitignore） |
-|---|---|---|---|
-| Bullet 2.76（§1） | 官方 tarball（Wayback Machine 的原始字节） | sha256 `99276578f52b59a9f3873ac1f654668d81029443644796daaeecbae1618385a3`（6193578 B） | `<vendor 根>/bullet/bullet-2.76.tgz` |
-| nanoem（§2） | 上游 clone | commit `30acffaa29f5d2eb9e997d69418f2e4b97b5894f` | `<vendor 根>/nanoem` |
-
-**一条命令从零取回并核 pin**：
-
-```bat
-cmd //c "tools\fetch_vendor_refs.bat"
-```
-
-（或每个脚本自己：`<python> tools\verify_<name>_vendor.py --fetch`。）**取回时就把 pin 核过**：
-nanoem 核 commit、bullet 核对下载字节的 sha256；任何一处不符
-**当场红**，不做「取回来再说」。`<vendor 根>` 的解析唯一实现在 `tools/vendor_refs.py`：
-`$MMDM_VENDOR_DIR` > `<anchor>/.dsh/vendor` > 祖先链上的 `.dsh/vendor`（**全机共用一份**）。
-细节（含「谁在跑」与四条反证）见 `docs/build/vendor-refs.md`。
-
-**为什么这些参考源不增加本文件的分发义务**：它们是**上游原始产物**，只在开发机上承担
-「我们没改过 vendored 字节」这个证明；既不进版本库、也不进发行包。上面 §1–§2 的许可义务仍按原样
-由 `third_party/*/LICENSE*` 与那些小节里的正文承担。
-
----
-
-## saba（oracle harness，票 26；**不随本仓库分发**）
-
-上游 saba（MIT；见其 `LICENCE`）只在开发机上被用来**构建一个测试用的独立 oracle**：`tools/saba_harness/**`
-是**我们写的**壳（进版本库），它按 pin 编译上游 saba 的一个只读子集（`src/` + `external/glm/include` +
-`external/spdlog/include`）。**上游字节既不进版本库、也不进发行包。**
-
-* pin：commit `29b8efa8b31c8e746f9a88020fb0ad9dcdcf3332`（tip `29b8efa`，2023-09-21），唯一之家是
-  `tools/verify_saba_harness.py` 的 `SABA_REV`；
-* 许可：上游 `LICENCE`（MIT）随子集落在 `<vendor 根>/saba/LICENCE`；
-* 取回/重建：`cmd //c "tools\fetch_saba_harness.bat"`；只校验：`<python> tools/verify_saba_harness.py`；
-* 与 §1–§2 一样**不增加本文件的分发义务**（上游字节不随仓库分发）；构建产物 `saba_dump.exe` 只用于测试。
-
----
-
-## 运行期依赖（**随发行包分发**：Qt / CPython / Microsoft Visual C++ runtime）
-
-上面 §1–§2 与 saba 那一节覆盖的是**链接进 exe 的 vendored 代码**。下面这三条不一样：它们是
-**随便携包（`.zip`）一起分发**的运行期依赖 —— 也就是说，分发动作发生在「把 DLL 放进包里」这一刻，
-而不是「链接」那一刻。三条都是**未修改的上游二进制**。
-
-判定与落地：`tools/pack_portable.py` 组装包时逐条收，`tools/check_portable.py` 逐条判 ——
-**缺一条就红**（包里出现了某个组件，而这里没有它的条目 ⇒ 这个文件的判据红）。
-每一节都写清了「分发依据 / 许可出处 / 源码或取回途径」；包内 `manifest.json` 的对应小节记录
-**逐文件的 sha256 与来源**（来源只写相对形态：构建机的绝对路径不许进包，见票 06 的用户故事 13）。
-
-### Qt 6.11.2（qtbase；LGPL-3.0-only **或** GPL-3.0-only）
-
-* 分发了什么：`Qt6Core.dll` / `Qt6Gui.dll` / `Qt6Widgets.dll` / `Qt6Network.dll` 与白名单里的插件
-  （`platforms/qwindows.dll`、`styles/qmodernwindowsstyle.dll`、`imageformats/{qgif,qico,qjpeg}.dll`、
-  `generic/qtuiotouchplugin.dll`、`tls/{qcertonlybackend,qschannelbackend}.dll`、
-  `networkinformation/qnetworklistmanager.dll`）。逐文件的 sha256 在包内 `manifest.json` 的 `qt` 一节。
-* 我们没有修改 qtbase 的任何字节；**动态链接**（发布要求的读法：随包分发 DLL 正是触发 LGPLv3
-  源码传递义务的那个动作，不是因为「我们改过 Qt」）。
-* 许可正文随包：`licenses/Qt-LGPL-3.0.txt`、`licenses/Qt-GPL-3.0.txt`；本仓库里它们的来源 URL 与
-  sha256 记在 `licenses/README.md`（`https://raw.githubusercontent.com/qt/qtbase/v6.11.2/LICENSES/...`）。
-* **源码获取途径**（LGPLv3 第 4 节的书面说明）：包内 `licenses/Qt-SOURCE-OFFER.txt` 同时给出
-  官方源码发布页与 git 地址，并声明我们只用 qtbase、未使用任何 GPL-only 模块及其核对方式。
-* 只用 qtbase 的判据：`tools/verify_qt.py` 的 `QT_ARCHIVES = ["qtbase"]`（configure 阶段硬判据）
-  与 `tools/deploy_qt.py` 的白名单（多收一个都会在打包时红）。
-
-### CPython 3.14.6（Python-2.0 / PSF-2.0）
-
-* 分发了什么：官方 Windows **embeddable** package（`python-3.14.6-embed-amd64.zip`，
-  sha256 `df901e84a896ff1ee720ad03377e0c8d8c2244fda79808aeeaff6316df1cb75c`，12570832 字节，
-  取自 <https://www.python.org/ftp/python/3.14.6/>；同一个哈希在发布页
-  <https://www.python.org/downloads/release/python-3146/> 的下载表里公布）。
-  包内摊成两处：`python3XX.dll` / `python3.dll` 在包根（exe 的导入项），其余（标准库
-  `python314.zip`、`python314._pth`、`*.pyd`、它自带的第三方 DLL 与 `LICENSE.txt`）在 `python/`。
-* **未修改**：`tools/python_embed.py` 只做 sha256 校验与搬运，不裁标准库、不加 pip。
-* 许可正文：PSF 的条件是**保留它自带的许可与版权声明** ⇒ `python/LICENSE.txt` 原样留在运行时里，
-  并且**同一份**（不是另抄一份）在 `licenses/Python-PSF-LICENSE.txt`。
-* 两件事分开写：**兼容性 pin = `3.14` 系列**（`tools/verify_python_pin.py` 的 `PIN_SERIES`；
-  同一系列里换 patch 放行）；**我们随附的这一份 = 3.14.6**（本节这一条，身份是上面那把 sha256）。
-* 版本对账：`python314.dll` 自己的 VERSIONINFO `FileVersion`（它自称的**完整版本**，事实）与 pin 的
-  **系列**比 —— 3.14.x 都放行，3.13 就红。
-
-* **如实记一处不完整**：这个包里的 python/ 还带着 CPython 官方 embeddable 包**自带的**第三方二进制
-  （libcrypto-3.dll / libssl-3.dll / sqlite3.dll / libffi-8.dll 等）。它们不是我们加的、也没有被改过；
-  官方为这个包发布了**机读 SBOM**（python-3.14.6-embed-amd64.zip.spdx.json，与归档同目录），逐条列了
-  这些组件的名字、版本、来源与 sha256。本轮的做法是在这里**指向它**，而不是把各自的许可全文再抄一份；
-  如果将来发行需要逐份全文，这是一处**明确的待办**，不是一件已经做完的事。
-
-### Microsoft Visual C++ runtime（Microsoft 可分发条款）
-
-* 分发了什么：`MSVCP140.dll`、`MSVCP140_1.dll`、`MSVCP140_2.dll`、`VCRUNTIME140.dll`、
-  `VCRUNTIME140_1.dll` —— 取自已安装 Visual Studio 的
-  `[VS]\VC\Redist\MSVC\<工具集版本>d\Microsoft.VC*CRT\`。包内 `manifest.json` 的 `crt` 一节记了
-  **来源目录（相对形态）、版本与 sha256**。
-* 分发依据：<https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files>
-  （可分发文件限 `[VS]\VC
-edist` 下那一份、**不许修改**、**不许**带 `debug_nonredist`；
-  同一条规则允许 app-local 部署）。
-* 版本规则：所取运行库**不旧于**工具集（主版本相同、次版本不低于）；`tools/deploy_crt.py` 判，判据是
-  运行库自己的 `FileVersion` 与工具集目录名对账。
-* **全包只留一份 CRT**：官方 embeddable CPython 自带 `vcruntime140*.dll`（14.42.x，比工具集那份旧）
-  ⇒ 打包时按版本**去重**，全包 `vcruntime*.dll` 每个名字恰好一份（票 04 的坑：同名不同副本
-  不可能都加载）。
-* **接手责任**：没有安装器 ⇒ 这些 DLL 的维护与安全更新由**发布者**承担；换工具链必须重新取一份。
-* 若将来许可收紧：如实改成「要求用户安装 VC++ Redistributable」，写进包内说明与 spec，**不许假装便携**。
-
-## 9. xxHash 0.8.3 — BSD-2-Clause（值的身份）
-
-| 字段 | 值 |
-|---|---|
-| 名称 | xxHash（本仓库只用 XXH3 的 128 位接口：同一批字节带两个种子各算一遍，拼出值身份的 256 位） |
-| 版本 / pin | tag `v0.8.3`，commit `e626a72bc2321cd320e953a0ccf1584cad60f363`；GitHub 归档 tarball `v0.8.3.tar.gz`，1147630 B，sha256 `aae608dfe8213dfd05d909a57718ef82f30722c392344583d3f39050c7f29a80`（照抄 `third_party/xxhash/PROVENANCE.txt`） |
-| SPDX | `BSD-2-Clause` |
-| 许可证文件（仓库内） | `third_party/xxhash/LICENSE` —— BSD 2-Clause 正文（上游根 `LICENSE` 原样） |
-| sha256 | `third_party/xxhash/LICENSE` = `6ffedbc0f7878612d2b23589f1ff2ab15633e1df7963a5d9fc750ec5500c7e7a`（提交里的 blob，重算：`git cat-file blob HEAD:third_party/xxhash/LICENSE | sha256sum`） |
-| vendored 范围 | `third_party/xxhash/vendor/` 下 2 个文件：`xxhash.h`、`xxhash.c`（上游的单文件 amalgamation）。**没有** vendor：`cli/`、`tests/`、`cmake/`、`xxh_x86dispatch.c/.h`（第二套运行期选路）、`xxhsum*`、上游 `CMakeLists.txt`、`README` 与 `doc/`。逐条理由在 `PROVENANCE.txt`。 |
-| 链接方式 | 静态库 `xxhash`（`third_party/xxhash/CMakeLists.txt`），只被 `mmdm_core` 链接；唯一的调用口是 `src/core/merkle.cpp` 的 `merkle_identity`（值的身份，见 ADR-0066）。运行期派发器没有 vendor，取哪条指令由构建决定：不传 `-mavx2` / `/arch:AVX2`，于是 x86-64 上走 SSE2——每台 x86-64 都有它；AVX2 只值约 3% 的一次编辑时间，却会在没有 AVX2 的机器上变成非法指令。 |
-| 额外条款 | 无。BSD-2-Clause 要求保留版权声明与许可正文：`LICENSE` 与本节就是那一份。 |
-| 逐字节校验 | 没有校验脚本：pin 是 tarball 的 sha256，`PROVENANCE.txt` 记着 3 个上游文件的逐个 sha256，取回与复算命令在同一条目里。 |
+Microsoft Visual C++ runtime（Microsoft 可分发条款）
+随包分发 MSVCP140.dll / VCRUNTIME140.dll 等，取自 Visual Studio 的 VC/Redist/MSVC，未修改。
+分发依据：https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files
+维护与安全更新由发布者承担。

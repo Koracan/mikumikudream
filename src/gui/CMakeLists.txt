@@ -1,5 +1,4 @@
-#   This directory asks for Qt itself: the versionless commands below read variables that Qt's package sets in the
-#   scope that called find_package, and cmake/mmdm_qt.cmake calls it inside a function.
+# Qt 的变量写在调用 find_package 的作用域里，故这里再调一次。
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2)
 if(NOT TARGET Qt6::Quick OR NOT TARGET Qt6::QuickControls2 OR NOT TARGET Qt6::Qml)
   message(FATAL_ERROR "src/gui is in the build but Quick / Qml / QuickControls2 are not: the Qt gate was bypassed"
@@ -8,8 +7,7 @@ endif()
 
 file(GLOB MMDM_GUI_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 
-#   The renderer table and --picture need the gpu grid that lives beside the window: those sources are listed one by
-#   one because they live in another directory (a GLOB sees this layer only).
+# gpu_render 在别的目录，GLOB 看不到，故逐条列出。
 set(MMDM_GUI_GPU_RENDER_SOURCES
   "${CMAKE_SOURCE_DIR}/src/gpu_render/gpu_frame.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/interface_layer_renderers.cpp"
@@ -22,13 +20,12 @@ set(MMDM_GUI_GPU_RENDER_SOURCES
 add_executable(mmdm_gui ${MMDM_GUI_SOURCES} ${MMDM_GUI_GPU_RENDER_SOURCES})
 mmdm_apply_common_settings(mmdm_gui)
 
-#   The backend objects of this window carry Q_PROPERTY and signals, so the scene can read them without a C++ accessor
-#   per cell: moc has to run over them, and this is the one target in the tree that has any.
+# 后端对象带 Q_PROPERTY 与信号，需要 moc。
 set_target_properties(mmdm_gui PROPERTIES AUTOMOC ON)
 
 target_compile_definitions(mmdm_gui PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
 
-#   The QML sources travel inside the executable: the window must not depend on a path on disk.
+# QML 编进 exe，不依赖磁盘路径。
 file(GLOB MMDM_GUI_QML CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml")
 qt_add_resources(mmdm_gui "mmdm_gui_qml"
   PREFIX "/qml"
@@ -44,16 +41,14 @@ target_link_libraries(mmdm_gui PRIVATE
   mmdm_host
 )
 
-#   RHI's headers (rhi/qrhi.h) live in Qt's private include path, so this target asks for it; it asks no platform
-#   capability.
+# RHI 头文件在 Qt 的私有 include 路径。
 if(NOT TARGET Qt6::GuiPrivate)
   get_filename_component(_mmdm_qt_cmake_dir "${Qt6_DIR}/.." ABSOLUTE)
   find_package(Qt6GuiPrivate REQUIRED PATHS "${_mmdm_qt_cmake_dir}/Qt6GuiPrivate" NO_DEFAULT_PATH)
 endif()
 target_link_libraries(mmdm_gui PRIVATE Qt6::GuiPrivate)
 
-#   The control port and the API document come from the host layer; the interpreter a request would run on is the
-#   embedded CPython, so the DLLs sit next to this exe.
+# 请求跑在嵌入的 CPython 上，DLL 放在 exe 旁。
 find_package(Python3 COMPONENTS Development REQUIRED)
 target_link_libraries(mmdm_gui PRIVATE mmdm_python_host Python3::Python)
 
@@ -64,7 +59,7 @@ if(NOT MMDM_PYTHON_ROOT OR NOT IS_DIRECTORY "${MMDM_PYTHON_ROOT}")
   message(FATAL_ERROR "需要 MMDM_PYTHON_ROOT（Python 安装前缀，用作解释器 home）。tools/build.py 会传，或自己 -DMMDM_PYTHON_ROOT=...")
 endif()
 
-#   语言目录：tr() 在 <exe 目录>/i18n/catalog.tsv 找它，同一份目录摆到 exe 旁边，不在这里再抄一份内容。
+# 语言目录整份摆到 exe 旁，tr() 按那个路径找。
 set(MMDM_I18N_CATALOG "${CMAKE_SOURCE_DIR}/i18n/catalog.tsv")
 if(CMAKE_RUNTIME_OUTPUT_DIRECTORY)
   set(MMDM_I18N_CATALOG_DEPLOYED "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/i18n/catalog.tsv")
@@ -79,8 +74,7 @@ add_custom_command(
 add_custom_target(mmdm_gui_i18n_catalog ALL DEPENDS "${MMDM_I18N_CATALOG_DEPLOYED}")
 add_dependencies(mmdm_gui mmdm_gui_i18n_catalog)
 
-#   菜单行按数据根下的相对路径指向一个脚本，而开发版的数据根就是 exe 所在目录：与 i18n 那份一样，
-#   整份目录摆到 exe 旁边（目录里可以有不落在菜单上的模块，所以搬的是目录，不是一张名单）。
+# python_scripts 目录整份摆到 exe 旁。
 set(MMDM_PYTHON_SCRIPTS_SOURCE "${CMAKE_SOURCE_DIR}/src/python_scripts")
 if(CMAKE_RUNTIME_OUTPUT_DIRECTORY)
   set(MMDM_PYTHON_SCRIPTS_DEPLOYED "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/python_scripts")

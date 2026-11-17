@@ -1,20 +1,7 @@
-# clangd（Zed 内置）的项目配置。路径相对本文件所在目录（仓库根）。
-#
-# 唯一必需的一件事：去哪读编译数据库。CMake 每个 configure 都生成它
-# （顶层 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)，见 CMakeLists.txt 同处注释）：
-#     mise run build            -> build/compile_commands.json
-#     mise run portable-build   -> build/portable-build/compile_commands.json（源文件相同）
-# 没跑过构建就没有这份数据库，clangd 只能猜 flag，满屏「file not found」——这是预期，
-# 不是配置坏了：先 mise run build 一次即可。
+# clangd 只认编译数据库：它由 CMake configure 写在仓库根的 build/。
 CompileFlags:
-  # 数据库的目录：相对路径相对本文件（仓库根）解析。不写这项时 clangd 默认会把源文件的
-  # 各级祖先目录、以及祖先下的 build/ 都搜一遍（本仓库的 build/ 恰好也能被搜到）——
-  # 写出来是为了「只有一个权威位置」。便携构建那份 build/portable-build/ 不参与，
-  # 它编的是同一批源文件，两份数据库等价。
   CompilationDatabase: build
-  # 交到 clangd 的每条命令 argv[0] 都是 cl.exe（MSVC 风格 /flag）。显式声明按 clang-cl
-  # 解释（/I->-I、/D->-D、/std:c++17->-std=c++17 那套换算）；clangd 自己也会从数据库里
-  # 认出 cl.exe，这行是双保险。target 同样按仓库的 x64 + MSVC 钉死。
+  # 数据库里的 argv[0] 是 cl.exe；按 clang-cl 解释 MSVC 风格 flag。
   Compiler: clang-cl
   Add:
     - --target=x86_64-pc-windows-msvc

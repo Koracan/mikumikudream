@@ -1,7 +1,3 @@
-# 与 third_party/{bullet-2.76,nanoem}/.gitattributes 同一条理由：
-# THIRD_PARTY_NOTICES 与 licenses/README.md 里记的 sha256 是「检出里的字节」，
-# 读者会直接 `sha256sum <path>` 复算 ⇒ 检出字节必须**跨机器确定**。
-#
-# `text eol=lf` 取代原来的 `* -text`：blob 与检出都恒为 LF（今天的工作树就是 LF ⇒ 零迁移），
-# 而 `-text` 不给出「谁写进去都会被归一化」这条保证。
+# 这里记的 sha256 按检出字节复算，检出必须跨机器确定。
+# text eol=lf 让 blob 与检出都恒为 LF。
 * text eol=lf
