@@ -27,8 +27,8 @@ void VectorElementBytes<BoneKeyframe>::write(CanonicalBytes &out, const BoneKeyf
     write_curve(out, value.irotation);
     out.flag(value.physics_simulation_enabled);
     out.i64(value.file_record);
-    out.bytes(value.raw_name_field);
-    out.bytes(value.raw_interpolation);
+    out.bytes(value.raw_name_field.data(), value.raw_name_field.size());
+    out.bytes(value.raw_interpolation.data(), value.raw_interpolation.size());
 }
 
 void VectorElementBytes<MorphKeyframe>::write(CanonicalBytes &out, const MorphKeyframe &value) {

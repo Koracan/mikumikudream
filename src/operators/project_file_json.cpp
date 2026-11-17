@@ -688,11 +688,13 @@ bool motion_from_json(const ObjReader &reader, const JsonNode &value, Motion *ou
             if (!key.get_bytes_hex("raw_name_field", &bytes, &found, message))
                 return false;
             if (found)
-                record.raw_name_field.assign(bytes.begin(), bytes.end());
+                record.raw_name_field.assign(reinterpret_cast<const std::uint8_t *>(bytes.data()),
+                                             reinterpret_cast<const std::uint8_t *>(bytes.data()) + bytes.size());
             if (!key.get_bytes_hex("raw_interpolation", &bytes, &found, message))
                 return false;
             if (found)
-                record.raw_interpolation.assign(bytes.begin(), bytes.end());
+                record.raw_interpolation.assign(reinterpret_cast<const std::uint8_t *>(bytes.data()),
+                                                reinterpret_cast<const std::uint8_t *>(bytes.data()) + bytes.size());
             parsed.keyframes.push_back(std::move(record));
         }
         out->bone_tracks.push_back(std::move(parsed));

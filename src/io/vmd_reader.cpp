@@ -288,14 +288,14 @@ std::vector<std::uint8_t> file_name_field(const std::vector<std::uint8_t> &raw, 
     return io::canonical_fixed_text_field(decoded, size, size);
 }
 
-void keep_raw_name_field(const std::vector<std::uint8_t> &raw, const std::string &decoded, const std::string &name,
-                         std::vector<std::uint8_t> &out) {
+std::vector<std::uint8_t> the_kept_raw_name_field(const std::vector<std::uint8_t> &raw, const std::string &decoded,
+                                                  const std::string &name) {
     const std::vector<std::uint8_t> field = file_name_field(raw, decoded, kRawNameFieldSize);
     if (field.size() != kRawNameFieldSize)
-        return;
+        return {};
     if (field == io::canonical_fixed_text_field(name, kRawNameFieldSize, kRawNameFieldSize))
-        return;
-    out = field;
+        return {};
+    return field;
 }
 
 void carry_raw_bone_record(const io::VmdFile &snapshot, bool snapshot_ok, std::size_t at, const std::string &name,
@@ -307,8 +307,10 @@ void carry_raw_bone_record(const io::VmdFile &snapshot, bool snapshot_ok, std::s
         mismatches++;
         return;
     }
-    keep_raw_name_field(record.raw_name_field, record.bone_name, name, keyframe.raw_name_field);
-    keyframe.raw_interpolation = record.raw_interpolation;
+    const std::vector<std::uint8_t> kept = the_kept_raw_name_field(record.raw_name_field, record.bone_name, name);
+    keyframe.raw_name_field.assign(kept.data(), kept.data() + kept.size());
+    keyframe.raw_interpolation.assign(record.raw_interpolation.data(),
+                                      record.raw_interpolation.data() + record.raw_interpolation.size());
 }
 
 void carry_raw_morph_record(const io::VmdFile &snapshot, bool snapshot_ok, std::size_t at, const std::string &name,
@@ -320,7 +322,9 @@ void carry_raw_morph_record(const io::VmdFile &snapshot, bool snapshot_ok, std::
         mismatches++;
         return;
     }
-    keep_raw_name_field(record.raw_name_field, record.morph_name, name, keyframe.raw_name_field);
+    const std::vector<std::uint8_t> kept = the_kept_raw_name_field(record.raw_name_field, record.morph_name, name);
+    if (!kept.empty())
+        keyframe.raw_name_field = kept;
 }
 
 void set_bone_track_name(BoneTrack &track, const std::string &name) { track.bone_name = name; }

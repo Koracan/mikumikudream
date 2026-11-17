@@ -42,7 +42,8 @@ class CanonicalBytes {
     void vec3(const Vec3 &value);
     void vec4(const Vec4 &value);
     void text(std::string_view value);
-    void bytes(const std::vector<std::uint8_t> &value);
+    void bytes(const std::uint8_t *data, std::size_t size);
+    void bytes(const std::vector<std::uint8_t> &value) { bytes(value.data(), value.size()); }
     void u32_stream(const std::vector<std::uint32_t> &value);
     void identity(const Identity &value) { take(value.bytes.data(), value.bytes.size()); }
 

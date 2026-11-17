@@ -93,9 +93,9 @@ void CanonicalBytes::text(std::string_view value) {
     close_the_run(at);
 }
 
-void CanonicalBytes::bytes(const std::vector<std::uint8_t> &value) {
+void CanonicalBytes::bytes(const std::uint8_t *data, std::size_t size) {
     const std::size_t at = open_a_run();
-    take(value.data(), value.size());
+    take(data, size);
     close_the_run(at);
 }
 
