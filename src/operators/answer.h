@@ -1,7 +1,6 @@
 #pragma once
 
 #include "session/edit_data.h"
-#include "session/edit_delta.h"
 #include "core/log_line.h"
 #include "session/undo.h"
 #include "session/view.h"
@@ -59,10 +58,6 @@ struct OperatorAnswerReading {
     std::string text;
 };
 
-//   The account of the writes one call made: one delta per write, in the order the call made them. It is not a cell of
-//   any value, so it rides on the answer and the landing hands it to the edit history.
-using WriteAccount = std::vector<EditDelta>;
-
 //   The half of an answer that is not written cells: what it read, what it has to say, what it left on disk, what it
 //   wrote, and whether it judged yes. A landing takes the cells away and this half is what the door hands on, so an
 //   answer that ran and a landed answer are the same type.
@@ -73,7 +68,6 @@ struct AnswerCommon {
     bool ok = true;
     bool refused = false;
     std::string refusal;
-    WriteAccount deltas;
 
     //   A refusal is these cells and nothing else: the answer is not ok, it says it refused, and its one line says why.
     void refuse(const std::string &why);

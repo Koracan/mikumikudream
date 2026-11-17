@@ -143,7 +143,6 @@ AnswerWith<EditData, session::View> the_pose_pinned(const Params &params, const 
         named.clear();
     const session::Selection &selection = view.selection();
     EditData landing = edit;
-    WriteAccount deltas;
     std::vector<std::string> notes;
     std::vector<std::string> warnings;
     std::string subject;
@@ -161,7 +160,6 @@ AnswerWith<EditData, session::View> the_pose_pinned(const Params &params, const 
         if (!written.ok)
             return refused(written.refusal);
         changed = written.edit().identity() != landing.identity();
-        deltas.insert(deltas.end(), written.deltas.begin(), written.deltas.end());
         landing = std::move(written.edit());
         notes.push_back(
             "frame " + std::to_string(static_cast<int>(at)) +
@@ -223,7 +221,6 @@ AnswerWith<EditData, session::View> the_pose_pinned(const Params &params, const 
             if (!outcome.warning.empty())
                 warnings.push_back(outcome.warning);
             changed = changed || outcome.changed;
-            deltas.insert(deltas.end(), outcome.deltas.begin(), outcome.deltas.end());
             notes.push_back(outcome.note +
                             (held ? " [the pose the gesture holds]" : " [the pose this motion's own sampling says]"));
             landing = outcome.value;
@@ -254,7 +251,6 @@ AnswerWith<EditData, session::View> the_pose_pinned(const Params &params, const 
                 if (!written.ok)
                     return refused(written.refusal);
                 changed = changed || written.edit().identity() != landing.identity();
-                deltas.insert(deltas.end(), written.deltas.begin(), written.deltas.end());
                 notes.push_back(
                     "frame " + std::to_string(static_cast<int>(at)) + " of morph '" + morph +
                     (held ? " takes the weight the gesture holds" : " takes the weight this frame's own keys say") +
@@ -283,7 +279,6 @@ AnswerWith<EditData, session::View> the_pose_pinned(const Params &params, const 
     answer.reading.shape = AnswerShape::Text;
     answer.reading.text = text;
     answer.edit() = std::move(landing);
-    answer.deltas = std::move(deltas);
     answer.view() = dropped;
     answer.log.assign(1, log_line(LogLevel::Ok, text));
     for (const std::string &warning : warnings)
@@ -325,13 +320,12 @@ AnswerWith<EditData, session::View> the_selected_key_deleted(const Params &param
     //   The view cell this call writes: the selected key goes with the key it named. It is the same write door
     //   select_model lands a cleared selection through, so "what a cleared selection is" stays in one place.
     const session::Selection the_selection_after = session::the_selection_cleared(view.selection());
-    const auto wrote = [&](EditData landing, WriteAccount deltas, const std::string &text) {
+    const auto wrote = [&](EditData landing, const std::string &text) {
         AnswerWith<EditData, session::View> answer;
         answer.reading.shape = AnswerShape::Text;
         answer.reading.text = text;
         answer.log.assign(1, log_line(LogLevel::Ok, text));
         answer.edit() = std::move(landing);
-        answer.deltas = std::move(deltas);
         answer.view() = session::write_the_selection(view, the_selection_after);
         return answer;
     };
@@ -347,9 +341,7 @@ AnswerWith<EditData, session::View> the_selected_key_deleted(const Params &param
         if (!written.landed())
             return refused("delete_key: refusing: the write door did not delete the key (row '" + asked + "', frame " +
                            std::to_string(frame) + "): " + written.problem + "; nothing was written");
-        WriteAccount deltas;
-        note_the_write(deltas, written);
-        return wrote(std::move(written.value), std::move(deltas),
+        return wrote(std::move(written.value),
                      "delete_key: the selected key (row '" + asked + "', frame " + std::to_string(frame) +
                          ") was deleted through motion_delete_camera_key: one key, one step, and the scene's"
                          " own track now holds " +
@@ -380,10 +372,8 @@ AnswerWith<EditData, session::View> the_selected_key_deleted(const Params &param
         if (!written.landed())
             return refused("delete_key: refusing: the write door did not delete the key (row '" + asked + "', frame " +
                            std::to_string(frame) + "): " + written.problem + "; nothing was written");
-        WriteAccount deltas;
-        note_the_write(deltas, written);
-        EditData landing = the_morph_track_dropped_if_empty(std::move(written.value), cells.index, morph, deltas);
-        return wrote(std::move(landing), std::move(deltas),
+        EditData landing = the_morph_track_dropped_if_empty(std::move(written.value), cells.index, morph);
+        return wrote(std::move(landing),
                      "delete_key: the selected key (row '" + asked + "', frame " + std::to_string(frame) +
                          ") was deleted through motion_restore_morph_record: one key, one step (the morph key"
                          " of '" +
@@ -403,10 +393,9 @@ AnswerWith<EditData, session::View> the_selected_key_deleted(const Params &param
         the_bone_key_written(edit, cells, op, BoneKeyEditKind::Delete, bone, frame, false, Vec3{}, false, Vec4{});
     if (!outcome.ok)
         return refused(outcome.refusal);
-    return wrote(outcome.value, outcome.deltas,
-                 "delete_key: the selected key (row '" + asked + "', frame " + std::to_string(frame) +
-                     ") was deleted through motion_delete_key: " + outcome.note + ", and one key is one step" +
-                     the_cells_this_call_wrote);
+    return wrote(outcome.value, "delete_key: the selected key (row '" + asked + "', frame " + std::to_string(frame) +
+                                    ") was deleted through motion_delete_key: " + outcome.note +
+                                    ", and one key is one step" + the_cells_this_call_wrote);
 }
 
 //   ---- one curve of one key that already exists ----------------------------------------------------------------

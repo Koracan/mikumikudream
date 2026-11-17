@@ -85,14 +85,12 @@ AnswerWith<EditData> the_controller_value_written(const Params &params, const Ed
             return a_refusal(edit, op + " (the name '" + name +
                                        "' is a bone, so its value is that bone's key): " + outcome.refusal);
         EditData landing = outcome.value;
-        WriteAccount deltas = outcome.deltas;
         bool dropped = false;
         const MotionValue *after = landing.motion_of(cells.index);
         if (after != nullptr && find_controller_track(*after, name) != nullptr) {
             WrittenEdit dropped_track = a_controller_track_dropped(landing, ControllerTrackDrop{cells.index, name});
             if (dropped_track.landed()) {
                 landing = std::move(dropped_track.value);
-                note_the_write(deltas, dropped_track);
                 dropped = true;
             }
         }
@@ -103,7 +101,7 @@ AnswerWith<EditData> the_controller_value_written(const Params &params, const Ed
                                                           std::to_string(frame) +
                                                           " already carries exactly this value; nothing was written and"
                                                           " no edit was recorded");
-        return an_answer(std::move(landing), std::move(deltas),
+        return an_answer(std::move(landing),
                          op + ": '" + name +
                              "' is a bone of this model, so its value lives in that bone's key"
                              " -- " +

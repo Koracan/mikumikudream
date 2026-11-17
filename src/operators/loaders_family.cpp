@@ -44,13 +44,13 @@ std::string joined(const std::vector<std::string> &lines) {
 //   An empty document that keeps this run's own physics shape: a project made inside a run is stepped by the profile,
 //   the substep count and the stepper the run already stands on; every other cell is a new document's own.
 //   The writes below build a document out of a file or out of the shape a call names; they are not edits of the value
-//   the session holds, so they make no account of their own: a load is one step, and the cells it wrote are the value.
+//   the session holds, so they make no step of their own: a load is one step, and the cells it wrote are the value.
 EditData the_empty_project_of_this_run(const ProjectValue &run) {
     const EditData fresh;
     const ProjectValue shaped =
         the_project_with_the_run_options(fresh.project(), fresh.project().viewport().camera_aspect,
                                          run.session().profile, run.session().substeps, run.session().physics);
-    return write_the_project(fresh, shaped, nullptr);
+    return write_the_project(fresh, shaped);
 }
 
 struct SessionShape {
@@ -137,7 +137,7 @@ EditData the_empty_session_of(const SessionShape &shape) {
         fresh.project(), TimelineValue(shape.start, kTimelineFPS, shape.end_named, shape.end));
     const ProjectValue shaped =
         the_project_with_the_run_options(timed, shape.aspect, shape.profile, shape.substeps, shape.physics);
-    return the_value_with_its_ends_settled(write_the_project(fresh, shaped, nullptr));
+    return the_value_with_its_ends_settled(write_the_project(fresh, shaped));
 }
 
 struct ProjectLoad {
@@ -179,12 +179,12 @@ ProjectLoad the_document_a_project_file_holds(const std::string &path) {
     const ProjectValue project(TimelineValue(start, kTimelineFPS, pinned, start), value.project().identity_cursor(),
                                doc.gravity, doc.objects, doc.viewport, doc.session, doc.unknown, doc.transform_unknown,
                                doc.timeline_unknown, doc.scene_unknown, doc.format, doc.end_record, doc.end_live);
-    value = write_the_project(value, project, nullptr);
+    value = write_the_project(value, project);
     if (!doc.scene_camera_keys.empty()) {
         CameraTrackWrite track;
         track.keys = PersistentVector<CameraKeyframe>::from_a_sequence(doc.scene_camera_keys);
         track.source = "project(" + path + ")";
-        value = write_the_camera_track(value, track, nullptr);
+        value = write_the_camera_track(value, track);
     }
     std::vector<std::string> unreadable;
     for (std::size_t index = 0; index < doc.models.size(); index++) {
@@ -213,7 +213,7 @@ ProjectLoad the_document_a_project_file_holds(const std::string &path) {
         add.has_an_identity = true;
         add.identity = record.identity;
         std::string add_error;
-        EditData landed = add_a_model(value, add, nullptr, &add_error);
+        EditData landed = add_a_model(value, add, &add_error);
         if (!add_error.empty()) {
             load.problem = "opening project " + io::quote(path) + " failed: scene.models[" + std::to_string(index) +
                            "] cannot be added:" + add_error;
@@ -235,7 +235,7 @@ ProjectLoad the_document_a_project_file_holds(const std::string &path) {
     const FrameIndex end = pinned ? static_cast<FrameIndex>(doc.end_record) : live;
     const ProjectValue timed =
         the_project_with_the_timeline(value.project(), TimelineValue(start, kTimelineFPS, pinned, end));
-    value = the_value_with_its_ends_settled(write_the_project(value, timed, nullptr));
+    value = the_value_with_its_ends_settled(write_the_project(value, timed));
     load.edit = std::move(value);
     return load;
 }
@@ -373,7 +373,6 @@ AnswerWith<EditData> the_motion_this_call_names(const Params &params, const Edit
                                  "opening motion " + io::quote(path) + " failed:" + written.problem +
                                      kTheFileWasNotRead);
     EditData landing = the_value_with_its_ends_settled(written.value);
-    note_the_write(answer.deltas, written);
     answer.edit() = landing;
     const ModelValue *landed = landing.model_at(standing.index);
     const std::size_t bone_keys = landed == nullptr ? 0 : landed->motion().bone_keyframe_count();
@@ -418,7 +417,6 @@ AnswerWith<EditData> the_camera_track_this_call_names(const Params &params, cons
     write.source = write.keys.empty() ? std::string() : ("camera(" + path + ")");
     WrittenEdit written = a_camera_track_written(edit, write);
     EditData landing = the_value_with_its_ends_settled(written.value);
-    note_the_write(answer.deltas, written);
     answer.edit() = landing;
     const FrameIndex end = the_timeline_end(landing);
     const std::string message =

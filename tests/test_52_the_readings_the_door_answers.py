@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""五族读数从算子调用口问出来的样子：存储的账、检查点带几笔、世界走到哪、摘要与它的作用域、十三个写算子各写了什么。
+"""四族读数从算子调用口问出来的样子：存储的账、世界走到哪、摘要与它的作用域、十三个写算子各写了什么。
 
-这五条原先住在进程内的器械里（一台探针一族，直接在会话语义上调）。产品现在就是那一层，而这五件事
-——"存储自己报的账"、"一次收尾压下的检查点带几笔"、"世界被走到哪、退到哪、丢掉之后重建成什么样"、
-"一个摘要说的是哪一份作用域"、"每一个写编辑数据的算子落地之后哪三格动了"——都答在算子自己的答案里，
-于是它们只剩一条路：这里。
+这四条原先住在进程内的器械里（一台探针一族，直接在会话语义上调）。产品现在就是那一层，而这四件事
+——"存储自己报的账"、"世界被走到哪、退到哪、丢掉之后重建成什么样"、"一个摘要说的是哪一份作用域"、
+"每一个写编辑数据的算子落地之后哪三格动了"——都答在算子自己的答案里，于是它们只剩一条路：这里。
 
 每条判据都从算子调用口进（一台无窗口宿主，一次请求是一段脚本、也就是一层最外层作用域），只读答案里
-自己那几格与产品写在盘上的东西。反证只改判据这一侧的读数：把某一格换成别处的值、把"动了"说成"没动"、
-把一笔说成零笔，判定都必须红并点名。
+自己那几格与产品写在盘上的东西。反证只改判据这一侧的读数：把某一格换成别处的值、把"动了"说成"没动"，判定都必须红并点名。
 
 判不了什么
 
@@ -18,8 +16,6 @@
 - 不判派生存储按格计的建设次数（row_model / rig 各算了几次）：账里只有字节与丢弃次数，没有次数。
 - 不判像素：pick 与 render_frame 的像素对来自视口控件那一侧，这里不写那一格。
 - 不判墙钟：世界那一族的 elapsed_ms 是计时那一格，判据只读它旁边那几个计数。
-- 不判"被删空的 morph 轨真的离开了动作"：轨的条数是进程内的格；这一侧读到的是产品自己说这一笔写了两次
-  （deltas=2）与那条轨上已经没有键。
 - 不判"这一条读数没有第二次写"这一类由答案类型保证的事：写面在编译期，门只剩 --api-json 那张表。
 """
 import json
@@ -127,51 +123,6 @@ STORE_AFTER = script('''
 after = call("derived_store")
 back = call("derived_store_budget", bytes=__DEFAULT__)
 say({"after": after, "back": back})
-''')
-
-ACCOUNT_OPEN = script(BUILD + '''
-before = cells()
-step = call("push_checkpoint", label="add_model")
-say({"before": before, "step": step, "after": cells()})
-''')
-ACCOUNT_VIEW_ONLY = script('''
-call("select_bone", index=0, model="#1")
-before = cells()
-step = call("push_checkpoint", label="nothing-moved")
-say({"before": before, "step": step, "after": cells()})
-''')
-ACCOUNT_NAMES = script('''
-bone = call("motion_set_key", bone="no-such-bone", frame=10, translation="0,0,0")
-morph = call("motion_set_morph_key", morph="no-such-morph", frame=20, weight=0.5)
-say({"bone": bone["refusal"], "morph": morph["refusal"]})
-''')
-
-
-def a_listed_name(refusal, marker):
-    """拒绝那一句自己列出的第一个名字：资产是这棵树里有的，名字从那一句里读，不在这里抄一份。"""
-    at = (refusal or "").find(marker)
-    if at < 0:
-        return ""
-    rest = refusal[at + len(marker):]
-    return rest.split("'")[0] if "'" in rest else ""
-ACCOUNT_KEY = script('''
-key = call("motion_set_key", bone=__BONE__, frame=10, translation="1,2,3", rotation="0,0,0,1")
-step = call("push_checkpoint", label="motion_set_key")
-landed = cells()
-undone = call("undo")
-back = cells()
-say({"key": key, "step": step, "landed": landed, "undone": undone, "back": back})
-''')
-ACCOUNT_MORPH = script('''
-key = call("motion_set_morph_key", morph=__MORPH__, frame=20, weight=0.5)
-step = call("push_checkpoint", label="motion_set_morph_key")
-rows = call("row_model")["data"]
-selected = call("select_key", row="morph:0", frame=20)
-deleted = call("delete_key")
-taken = call("push_checkpoint", label="delete_key")
-after = call("row_model")["data"]
-say({"key": key, "step": step, "rows_before": rows["morph_rows"], "selected": selected,
-     "deleted": deleted, "taken": taken, "rows_after": after["morph_rows"]})
 ''')
 
 WORLD_OPEN = script('''
@@ -320,20 +271,6 @@ def the_store_arm():
     return an_arm("store", build)
 
 
-def the_account_arm():
-    def build():
-        with Host("t432-the-checkpoint-deltas") as host:
-            opened = host.arm(ACCOUNT_OPEN.replace("__CHAIN__", repr(CHAIN)), "the opened session")
-            view_only = host.arm(ACCOUNT_VIEW_ONLY, "a call that writes the view alone")
-            names = host.arm(ACCOUNT_NAMES, "the two refusals that list their names")
-            bone = a_listed_name(names["bone"], "bones: '")
-            morph = a_listed_name(names["morph"], "morph(s): '")
-            key = host.arm(ACCOUNT_KEY.replace("__BONE__", repr(bone)), "one bone key")
-            morph_arm = host.arm(ACCOUNT_MORPH.replace("__MORPH__", repr(morph)), "one morph key")
-        return {"opened": opened, "view_only": view_only, "key": key, "morph": morph_arm}
-    return an_arm("account", build)
-
-
 def the_world_arm():
     def build():
         with Host("t432-the-world-walks") as host:
@@ -393,66 +330,6 @@ def store_problems(arm):
     if after["data"]["held_bytes"] != first["data"]["held_bytes"]:
         problems.append("a cap a store already stands under changed what it holds: %d byte(s) before, %d after"
                         % (first["data"]["held_bytes"], after["data"]["held_bytes"]))
-    return problems
-
-
-def account_problems(arm):
-    problems = []
-    opened, view_only = arm["opened"], arm["view_only"]
-    step = opened["step"]
-    if not step["ok"] or not isinstance(step["data"], dict):
-        problems.append("push_checkpoint answered no cells after one added model: %r"
-                        % (step.get("refusal") or step.get("data"),))
-    elif step["data"].get("deltas") != 1:
-        problems.append("the checkpoint of one added model carried %r delta(s) where add_model wrote one"
-                        % (step["data"].get("deltas"),))
-    elif step["data"].get("checkpoint") is not True:
-        problems.append("the checkpoint of one added model answered checkpoint=%r" % (step["data"].get("checkpoint"),))
-    quiet = view_only["step"]
-    if not quiet["ok"] or not isinstance(quiet["data"], dict):
-        problems.append("push_checkpoint after a call that wrote the view alone answered no cells: %r"
-                        % (quiet.get("refusal") or quiet.get("data"),))
-    else:
-        if quiet["data"].get("deltas") != 0:
-            problems.append("a call that writes the view alone notes no delta, and the checkpoint carried %r"
-                            % (quiet["data"].get("deltas"),))
-        if quiet["data"].get("checkpoint") is not False:
-            problems.append("a scope whose value did not move answered checkpoint=%r"
-                            % (quiet["data"].get("checkpoint"),))
-        if view_only["after"]["depth"] != view_only["before"]["depth"]:
-            problems.append("a scope whose value did not move pushed a step: depth %r -> %r"
-                            % (view_only["before"]["depth"], view_only["after"]["depth"]))
-    key = arm["key"]
-    if not key["key"]["ok"] or not key["step"]["ok"]:
-        problems.append("one bone key on this model was refused (%r), so the checkpoint it stands on is unjudged"
-                        % (key["key"].get("refusal"),))
-    else:
-        if key["step"]["data"].get("deltas") != 1:
-            problems.append("the checkpoint of one bone key carried %r delta(s) where that key wrote one"
-                            % (key["step"]["data"].get("deltas"),))
-        if key["landed"]["edit"] != key["landed"]["history"]:
-            problems.append("the value the scope landed is %r and the cell the checkpoint appended is %r: they are"
-                            " one value" % (str(key["landed"]["edit"])[:16], str(key["landed"]["history"])[:16]))
-        undone = key["undone"]["data"] or {}
-        if key["undone"]["ok"] and (undone.get("label") != "motion_set_key" or undone.get("deltas") != 1):
-            problems.append("the step an undo took back answered label=%r deltas=%r where it carried the key's one"
-                            " delta" % (undone.get("label"), undone.get("deltas")))
-        if key["back"]["edit"] == key["landed"]["edit"]:
-            problems.append("the undo did not put the value back: the edit data is still the one the key wrote")
-    morph = arm["morph"]
-    taken = morph["taken"]
-    if not morph["key"]["ok"] or not taken["ok"]:
-        problems.append("one morph key (or the checkpoint over it) was refused: %r"
-                        % (morph["key"].get("refusal") or taken.get("refusal"),))
-    else:
-        if morph["step"]["data"].get("deltas") != 1:
-            problems.append("the checkpoint of one morph key carried %r delta(s)" % (morph["step"]["data"].get("deltas"),))
-        if taken["data"].get("deltas") != 2:
-            problems.append("one call that takes a key and its emptied track away carried %r delta(s) where that is"
-                            " two writes" % (taken["data"].get("deltas"),))
-        if morph["key"]["ok"] and morph["rows_before"] < 1:
-            problems.append("the morph the key was written on holds no row in this scene: the two writes below are"
-                            " not about a row this session carries")
     return problems
 
 
@@ -628,28 +505,6 @@ class TheReadingsTheDoorAnswersTest(unittest.TestCase):
         red = store_problems(doctored)
         self.assertTrue(red, "a cap the account does not answer with was accepted")
         self.assertIn("budget", " ".join(red))
-
-    def test_the_checkpoint_carries_the_deltas_it_wrote(self):
-        arm = the_account_arm()
-        problems = account_problems(arm)
-        print("[T432] account: deltas=%r view-only=%r two-writes=%r"
-              % (arm["opened"]["step"]["data"].get("deltas"), arm["view_only"]["step"]["data"].get("deltas"),
-                 arm["morph"]["taken"]["data"].get("deltas")))
-        self.assertEqual(problems, [], "\n".join(problems))
-        doctored = json.loads(json.dumps(arm))
-        doctored["opened"]["step"]["data"]["deltas"] = 0
-        red = account_problems(doctored)
-        self.assertTrue(red, "a checkpoint that carried no delta for one added model was accepted")
-        self.assertIn("add_model", " ".join(red))
-        doctored = json.loads(json.dumps(arm))
-        doctored["view_only"]["step"]["data"]["deltas"] = 1
-        self.assertTrue(account_problems(doctored),
-                        "a view-only call that noted a delta was accepted")
-        doctored = json.loads(json.dumps(arm))
-        doctored["morph"]["taken"]["data"]["deltas"] = 1
-        red = account_problems(doctored)
-        self.assertTrue(red, "a call that wrote twice was read as one write")
-        self.assertIn("two writes", " ".join(red))
 
     def test_the_digest_names_the_scope_it_was_asked_for(self):
         arm = the_digest_arm()

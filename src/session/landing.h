@@ -45,16 +45,6 @@ template <class Given> struct the_pack_of<Given, std::void_t<decltype(std::declv
     static constexpr bool there = true;
 };
 
-//   The account of what the call wrote: one delta per write it made. An answer that names no cell wrote nothing, so it
-//   has none to hand over.
-template <class Given, class = void> struct the_account_of {
-    static constexpr bool there = false;
-};
-
-template <class Given> struct the_account_of<Given, std::void_t<decltype(std::declval<Given &>().deltas)>> {
-    static constexpr bool there = true;
-};
-
 }
 
 //   Landing: the cells the answer wrote come out of it and every other cell moves over from the session it lands on. An
@@ -65,11 +55,6 @@ template <class Given> Session land(Session &&onto, Given &&given) {
         Session landed(the_written_cells::the_landed_cell<EditData>(onto.edit_, given.cells),
                        the_written_cells::the_landed_cell<View>(onto.view_, given.cells),
                        the_written_cells::the_landed_cell<EditStack>(onto.history_, given.cells));
-        //   The account follows the value onto the history the landing stood on: noting a delta is an append to a value,
-        //   so this stays a whole replacement and the cells themselves are still moved instead of copied.
-        if constexpr (the_written_cells::the_account_of<Given>::there)
-            for (const auto &delta : given.deltas)
-                landed.history_.note_the_delta_of_this_scope(delta);
         return landed;
     } else {
         return std::move(onto);

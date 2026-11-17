@@ -39,7 +39,7 @@ python -c "import json;d=json.load(open('build/api.json'));print([o for o in d['
 一个 JSON object，键按固定顺序：`schema`、`version`、`exit_codes`、`python_module`、`operators`、`control_port`。
 它是手写 writer 拼出来的，缩进不统一（有的条目整条占一行），所以按 JSON 解析，不要按行切。
 
-- `schema`：形状号 `"mmdm.api/3"`。认它再解析：键名或含义变了，这个数才会变。
+- `schema`：形状号 `"mmdm.api/4"`。认它再解析：键名或含义变了，这个数才会变。
 - `version`：这份构建的版本字符串，与 `--version` 同一个字面量。
 - `exit_codes`：四条 `{name, code, outcomes, meaning}`，跨前端同一张表：`judged_yes` 0、`judged_no` 1、
   `refused` 2、`no_entry` 3。

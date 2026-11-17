@@ -28,29 +28,25 @@ std::string the_label_named(const Params &params) {
     return named.empty() ? std::string("checkpoint") : named;
 }
 
-//   One checkpoint: the value this session now holds goes on the history, with every delta written since the last
-//   cell. The value is the only judge: a scope that landed the value the cursor already names is not a step, and the
-//   deltas it noted are dropped with it rather than hanging on the next cell.
+//   One checkpoint: the value this session now holds goes on the history. The value is the only judge: a scope that
+//   landed the value the cursor already names is not a step.
 AnswerWith<session::EditStack> the_checkpoint_of_this_scope(const Params &params, const EditData &document,
                                                             const session::View &, const session::EditStack &history) {
     const std::string label = the_label_named(params);
-    const std::size_t noted = history.unclaimed_deltas();
     session::EditStack pushed = history;
     const bool appended = pushed.push_the_checkpoint(label, document);
     const std::size_t depth = pushed.depth();
     const std::size_t cursor = pushed.cursor();
-    const std::size_t deltas = appended ? noted : 0;
 
     AnswerWith<session::EditStack> answer;
     answer.history() = std::move(pushed);
     answer.reading.shape = AnswerShape::Text;
-    answer.reading.text =
-        std::string("{\"checkpoint\":") + (appended ? "true" : "false") + ",\"label\":" + json::quote(label) +
-        ",\"deltas\":" + json::integer(static_cast<long long>(deltas)) + "," + the_cursor_cells(depth, cursor) + "}";
+    answer.reading.text = std::string("{\"checkpoint\":") + (appended ? "true" : "false") +
+                          ",\"label\":" + json::quote(label) + "," + the_cursor_cells(depth, cursor) + "}";
     if (appended)
-        answer.log.assign(1, log_line(LogLevel::Ok, "push_checkpoint: '" + label + "' is one step of " +
-                                                        std::to_string(deltas) + " delta(s); depth " +
-                                                        std::to_string(depth) + ", cursor " + std::to_string(cursor)));
+        answer.log.assign(1,
+                          log_line(LogLevel::Ok, "push_checkpoint: '" + label + "' is one step of the history; depth " +
+                                                     std::to_string(depth) + ", cursor " + std::to_string(cursor)));
     else
         answer.log.assign(1, log_line(LogLevel::Ok, "push_checkpoint: the value this scope landed is the cell the"
                                                     " cursor already names, so it is not a step; no cell was"
@@ -93,7 +89,6 @@ AnswerWith<EditData, session::EditStack> a_step_of_the_cursor(bool undo_directio
     stepped.set_cursor(undo_direction ? cursor - 1 : cursor + 1);
     const std::size_t depth_after = stepped.depth();
     const std::size_t cursor_after = stepped.cursor();
-    const std::size_t deltas = entry->deltas.size();
     const std::string label = entry->label;
 
     AnswerWith<EditData, session::EditStack> answer;
@@ -101,13 +96,12 @@ AnswerWith<EditData, session::EditStack> a_step_of_the_cursor(bool undo_directio
     answer.history() = std::move(stepped);
     answer.reading.shape = AnswerShape::Text;
     answer.reading.text = std::string("{\"action\":\"") + action + "\",\"label\":" + json::quote(label) +
-                          ",\"deltas\":" + json::integer(static_cast<long long>(deltas)) +
                           ",\"landed_identity\":" + json::quote(answer.edit().identity().hex()) + "," +
                           the_cursor_cells(depth_after, cursor_after) + "}";
-    answer.log.assign(1, log_line(LogLevel::Ok, std::string(action) + " '" + label + "': " + std::to_string(deltas) +
-                                                    " delta(s); depth " + std::to_string(depth) + " -> " +
-                                                    std::to_string(depth_after) + ", cursor " + std::to_string(cursor) +
-                                                    " -> " + std::to_string(cursor_after)));
+    answer.log.assign(1,
+                      log_line(LogLevel::Ok, std::string(action) + " '" + label + "': depth " + std::to_string(depth) +
+                                                 " -> " + std::to_string(depth_after) + ", cursor " +
+                                                 std::to_string(cursor) + " -> " + std::to_string(cursor_after)));
     return answer;
 }
 
@@ -137,8 +131,8 @@ static_assert(writes_of_the_implementation<StepForwardWriter> == Writes{true, fa
 void register_the_history_family() {
     Operator checkpoint{kCheckpointOperatorName, OperatorVisibility::Visible};
     checkpoint.summary =
-        "append the edit data this session now holds to its history, with every delta written since the last"
-        " checkpoint. A value that did not move is not a step: nothing is appended and the answer says so. The door's"
+        "append the edit data this session now holds to its history. A value that did not move is not a step: nothing"
+        " is appended and the answer says so. The door's"
         " listener calls it once when an outermost scope closes, and a script may call it by name to make a step"
         " sooner. It writes the history and nothing else: push_checkpoint(label)";
     checkpoint.params = {OperatorParam{
@@ -146,14 +140,12 @@ void register_the_history_family() {
         "what this cell is called in the history; left out means 'checkpoint'. The scope close names it after the"
         " last call in the scope that wrote the edit data",
         "", ParamType::Text, false}};
-    checkpoint.answer_data = AnswerData{
-        "whether this scope became a step of the history, what it is called, how many deltas it carries, and where"
-        " the cursor stands",
-        {{"checkpoint", DataType::Boolean},
-         {"label", DataType::Text},
-         {"deltas", DataType::Integer},
-         {"undo_depth", DataType::Integer},
-         {"undo_cursor", DataType::Integer}}};
+    checkpoint.answer_data =
+        AnswerData{"whether this scope became a step of the history, what it is called, and where the cursor stands",
+                   {{"checkpoint", DataType::Boolean},
+                    {"label", DataType::Text},
+                    {"undo_depth", DataType::Integer},
+                    {"undo_cursor", DataType::Integer}}};
     checkpoint.set_the_history_implementation(HistoryWriterKey{}, the_checkpoint_of_this_scope);
     add_operator(checkpoint);
 
@@ -167,7 +159,6 @@ void register_the_history_family() {
         AnswerData{"which way the history's cursor moved, the cell it landed on, and where the cursor stands now",
                    {{"action", DataType::Text},
                     {"label", DataType::Text, true},
-                    {"deltas", DataType::Integer, true},
                     {"landed_identity", DataType::Text, true},
                     {"undo_depth", DataType::Integer, true},
                     {"undo_cursor", DataType::Integer, true},
@@ -184,7 +175,6 @@ void register_the_history_family() {
         AnswerData{"which way the history's cursor moved, the cell it landed on, and where the cursor stands now",
                    {{"action", DataType::Text},
                     {"label", DataType::Text, true},
-                    {"deltas", DataType::Integer, true},
                     {"landed_identity", DataType::Text, true},
                     {"undo_depth", DataType::Integer, true},
                     {"undo_cursor", DataType::Integer, true},

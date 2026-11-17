@@ -154,7 +154,6 @@ TakeoverStep GizmoMachine::the_frame_is_taken_over(const TakeoverRequest &reques
         return refuse("ik_takeover: the controller key of '" + controller + "' at frame " +
                       std::to_string(request.frame) + " could not be written: " + written.problem);
     result.edit = std::move(written.value);
-    note_the_write(result.deltas, written);
     result.ok = true;
     result.wrote_key = true;
     result.moved_bones = 1;

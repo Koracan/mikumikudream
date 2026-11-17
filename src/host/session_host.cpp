@@ -19,9 +19,8 @@ CheckpointOnClose::~CheckpointOnClose() { operators::OperatorDoor::instance().st
 
 void CheckpointOnClose::push(const std::string &label) {
     //   The value answers whether this scope is a step: the history compares the edit data the scope landed with the
-    //   cell its cursor names, appends nothing when they are one value, and drops the deltas a scope that changed
-    //   nothing noted. Calling it once per scope and letting that comparison judge keeps the rule in the one place
-    //   that also holds the deltas.
+    //   cell its cursor names and appends nothing when they are one value. Calling it once per scope and letting that
+    //   comparison judge keeps the rule in the one place that also holds the cells.
     operators::Params params;
     params["label"] = label;
     operators::OperatorResult answer;

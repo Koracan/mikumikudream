@@ -75,7 +75,6 @@ AnswerWith<EditData, session::View> the_model_file_added(const Params &params, c
     //   A model that comes back carrying an action can move where the keys end: the landing settles the document's end
     //   cells, so a save writes what this value holds.
     answer.edit() = the_value_with_its_ends_settled(landing);
-    note_the_write(answer.deltas, written);
     const ModelValue *appended = answer.edit().model_at(add.at);
     const int appended_identity = appended == nullptr ? 0 : appended->model_identity();
     answer.view() =
@@ -138,7 +137,6 @@ AnswerWith<EditData> the_model_taken_out(const Params &params, const EditData &e
                    " model instance(s) and its order is " + the_order_text(landing) +
                    ", every one of them keeping its own number, its motion, its transform and its constraint graph";
     message += kTheCellsThisCallLeftAlone;
-    note_the_write(answer.deltas, written);
     answer.reading.text = message;
     answer.log.assign(1, log_line(LogLevel::Ok, message));
     return answer;
@@ -189,7 +187,6 @@ AnswerWith<EditData> the_model_moved(const Params &params, const EditData &edit,
         "; the order before: " + before + "; the order after: " + the_order_text(landing) +
         "; every model keeps its own number, its motion, its transform and its own constraint graph" +
         kTheCellsThisCallLeftAlone;
-    note_the_write(answer.deltas, written);
     answer.reading.text = message;
     answer.log.assign(1, log_line(LogLevel::Ok, message));
     return answer;

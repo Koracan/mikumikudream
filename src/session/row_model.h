@@ -1,7 +1,6 @@
 #pragma once
 
 #include "session/edit_data.h"
-#include "session/edit_delta.h"
 #include "session/view.h"
 #include "core/model_asset.h"
 #include "session/asset_cache.h"
@@ -96,10 +95,6 @@ struct RowModel {
 //  这一份会话的全部行：镜头那一行在最前（level 0、parent 为空），随后每一份模型一棵树（模型行 level 0、
 //  parent 为空，它自己的行从 level 1 起，与只有一份模型时同一套）。0 份模型时只剩镜头那一行。
 RowModel build_row_model(const EditData &edit, const ParsedAssetCache &assets);
-//  一次写只挪一格：被写的那一行（同名的每一行，行按名字带帧号）与它上面那几行（组、模型行）的帧号；
-//  别的行与那几个计数一个字节不动。答 false 的两种情形：这一笔不是一次键的写，或者这一笔会改变"站着哪几行"
-//  （一条控制器轨出现或消失）、以及那一行今天不在行模型里 —— 那时读者照旧整份拼一遍。
-bool a_key_write_moves_the_rows(RowModel &model, const EditDelta &delta);
 //   这几行连同从模型行到它们的那条祖先链（模型 -> 组 -> 骨）：下标按行模型里的顺序给出，不重复。
 //   "祖先"只读 Row::parent，行身份与行序都不参与；读的就是那一串行，所以读者给行序或给整份行模型都行。
 std::vector<int> row_indices_with_ancestors(const std::vector<Row> &rows, const std::vector<std::string> &identities);

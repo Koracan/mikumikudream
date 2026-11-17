@@ -10,12 +10,10 @@
 namespace mmdm {
 namespace operators {
 
-//   What one write gate of the edit data hands back: the value after the write, the delta that says what it changed,
-//   and the reason it could not land. A gate is called here and nowhere else in this layer, so no write of the edit data
-//   can be made without the account of it travelling beside the value.
+//   What one write gate of the edit data hands back: the value after the write and the reason it could not land. A gate
+//   is called here and nowhere else in this layer, so no write of the edit data can land without handing back its value.
 struct WrittenEdit {
     EditData value;
-    EditDelta delta;
     std::string problem;
 
     bool landed() const { return problem.empty(); }
@@ -34,10 +32,6 @@ WrittenEdit a_project_written(const EditData &old, const ProjectValue &project);
 WrittenEdit a_model_added(const EditData &old, const ModelAddWrite &write);
 WrittenEdit a_model_removed(const EditData &old, std::size_t at);
 WrittenEdit a_model_moved(const EditData &old, std::size_t from, std::size_t to);
-
-//   The one road a gate's delta takes: the account the call carries grows by the delta that write left, and the value
-//   the write left stays where the caller holds it.
-void note_the_write(WriteAccount &account, WrittenEdit &written);
 
 }
 }

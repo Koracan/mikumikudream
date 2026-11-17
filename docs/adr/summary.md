@@ -10,7 +10,7 @@
 - [0006](0006-two-layers-one-table-one-refusal.md)：两层各自一个出口，拒绝只有一个码
 - [0007](0007-space-conventions.md)：坐标与单位随 MMD，极向量自带兜底
 - [0008](0008-controllers-the-graph-and-takeover.md)：转换只建约束，动过的帧才改由 IK 驱动
-- [0009](0009-the-undo-history-is-a-string-of-values.md)：撤销写回旧记录，收尾时攒成一格
+- [0009](0009-the-undo-history-is-a-string-of-values.md)：撤销写回旧记录，收尾时压成一格
 - [0010](0010-build-cache-and-runtime-location.md)：缓存按内容接 ccache，数据根贴着 exe
 - [0011](0011-what-a-criterion-may-read.md)：判据不看文档文本，PHILOSOPHY 在上
 - [0012](0012-test-tiers-and-judgement-discipline.md)：默认快档，块是调度单位，红不靠钟

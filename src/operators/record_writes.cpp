@@ -98,8 +98,7 @@ AnswerWith<EditData> the_morph_key_set(const Params &params, const EditData &edi
 }
 
 //   A bone track that loses its last key leaves the motion, for the same reason its morph twin does.
-EditData the_bone_track_dropped_if_empty(const EditData &edit, std::size_t model, const std::string &bone,
-                                         WriteAccount &deltas) {
+EditData the_bone_track_dropped_if_empty(const EditData &edit, std::size_t model, const std::string &bone) {
     const ModelValue *held = edit.model_at(model);
     const MotionValue *after = edit.motion_of(model);
     if (held == nullptr || after == nullptr)
@@ -114,7 +113,6 @@ EditData the_bone_track_dropped_if_empty(const EditData &edit, std::size_t model
     WrittenEdit written = a_motion_written(edit, write);
     if (!written.landed())
         return edit;
-    note_the_write(deltas, written);
     return std::move(written.value);
 }
 
@@ -183,11 +181,9 @@ AnswerWith<EditData> the_record_put_back(const Params &params, const EditData &e
     WrittenEdit written = a_bone_key_written(edit, write);
     if (!written.landed())
         return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
-    WriteAccount deltas;
-    note_the_write(deltas, written);
     EditData landing = std::move(written.value);
     if (!record.present)
-        landing = the_bone_track_dropped_if_empty(std::move(landing), cells.index, bone, deltas);
+        landing = the_bone_track_dropped_if_empty(std::move(landing), cells.index, bone);
     const std::string what =
         record.present
             ? ("put the record back (translation (" + io::vec3_text(record.bone.translation) + "), rotation (" +
@@ -195,7 +191,7 @@ AnswerWith<EditData> the_record_put_back(const Params &params, const EditData &e
                io::number_text(record.bone.rotation.z) + "," + io::number_text(record.bone.rotation.w) +
                "), file record " + std::to_string(record.bone.file_record) + " and its VMD block)")
             : std::string("removed the key (the recorded value had none at that frame)");
-    return an_answer(std::move(landing), std::move(deltas),
+    return an_answer(std::move(landing),
                      op + ": " + what + " of bone '" + bone + "' frame " + std::to_string(frame) + " of " +
                          the_model_cell(edit, cells.asset, cells.index) +
                          "; the record is the one the value one step back holds, and one key is one step" +
@@ -262,15 +258,13 @@ AnswerWith<EditData> the_morph_record_put_back(const Params &params, const EditD
     WrittenEdit written = a_morph_key_written(edit, write);
     if (!written.landed())
         return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
-    WriteAccount deltas;
-    note_the_write(deltas, written);
     EditData landing = std::move(written.value);
     if (!present)
-        landing = the_morph_track_dropped_if_empty(std::move(landing), cells.index, morph, deltas);
+        landing = the_morph_track_dropped_if_empty(std::move(landing), cells.index, morph);
     const std::string what = present ? ("put the record back (weight " + io::number_text(record.weight) +
                                         ", file record " + std::to_string(record.file_record) + ")")
                                      : std::string("removed the key (the recorded value had none at that frame)");
-    return an_answer(std::move(landing), std::move(deltas),
+    return an_answer(std::move(landing),
                      op + ": " + what + " of morph '" + morph + "' frame " + std::to_string(frame) + " of " +
                          the_model_cell(edit, cells.asset, cells.index) +
                          "; the record is the one the value one step back holds, and one key is one step" +

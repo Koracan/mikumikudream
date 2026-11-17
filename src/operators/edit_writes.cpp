@@ -111,7 +111,7 @@ std::string the_frame_refused(const std::string &op, FrameIndex frame) {
     return {};
 }
 
-AnswerWith<EditData> an_answer(EditData landing, WriteAccount deltas, const std::string &text) {
+AnswerWith<EditData> an_answer(EditData landing, const std::string &text) {
     AnswerWith<EditData> answer;
     answer.reading.shape = AnswerShape::Text;
     answer.reading.text = text;
@@ -119,14 +119,11 @@ AnswerWith<EditData> an_answer(EditData landing, WriteAccount deltas, const std:
     //   A key can move where the keys end, and the end is a cell of the value, not a consequence a save re-derives: every
     //   write of this family lands through the one settle, so the value a save writes is the value this call answered.
     answer.edit() = the_value_with_its_ends_settled(landing);
-    answer.deltas = std::move(deltas);
     return answer;
 }
 
 AnswerWith<EditData> an_answer(WrittenEdit written, const std::string &text) {
-    WriteAccount deltas;
-    note_the_write(deltas, written);
-    return an_answer(std::move(written.value), std::move(deltas), text);
+    return an_answer(std::move(written.value), text);
 }
 
 //   A call that ran and left the value where it stood: it is not ok-only, it says out loud that nothing moved, and the
@@ -292,7 +289,6 @@ BoneKeyOutcome the_bone_key_written(const EditData &edit, const ModelCells &cell
             return out;
         }
         out.value = std::move(written.value);
-        note_the_write(out.deltas, written);
         out.ok = true;
         out.changed = true;
         out.removed = true;
@@ -354,7 +350,6 @@ BoneKeyOutcome the_bone_key_written(const EditData &edit, const ModelCells &cell
             return out;
         }
         out.value = std::move(written.value);
-        note_the_write(out.deltas, written);
         out.ok = true;
         out.changed = true;
         out.note = "frame " + std::to_string(frame) + " had its one bone key of bone '" + bone +
@@ -381,7 +376,6 @@ BoneKeyOutcome the_bone_key_written(const EditData &edit, const ModelCells &cell
         return out;
     }
     out.value = std::move(written.value);
-    note_the_write(out.deltas, written);
     out.ok = true;
     out.changed = true;
     out.inserted = true;
@@ -403,7 +397,7 @@ AnswerWith<EditData> the_bone_key_answer(const EditData &edit, const BoneKeyOutc
     const std::string text = op + ": " + outcome.note + "; it is one key of " +
                              the_model_cell(edit, cells.asset, cells.index) + ", and one key is one step" +
                              kTheCellsThisCallLeftAlone;
-    AnswerWith<EditData> answer = an_answer(outcome.value, outcome.deltas, text);
+    AnswerWith<EditData> answer = an_answer(outcome.value, text);
     if (!outcome.warning.empty())
         answer.log.push_back(log_line(LogLevel::Warn, outcome.warning));
     return answer;
@@ -411,8 +405,7 @@ AnswerWith<EditData> the_bone_key_answer(const EditData &edit, const BoneKeyOutc
 
 //   A morph track that loses its last key leaves the motion: the action goes back to what it was before that key was
 //   written, and an empty track is not a thing the file had.
-EditData the_morph_track_dropped_if_empty(const EditData &edit, std::size_t model, const std::string &morph,
-                                          WriteAccount &deltas) {
+EditData the_morph_track_dropped_if_empty(const EditData &edit, std::size_t model, const std::string &morph) {
     const ModelValue *held = edit.model_at(model);
     const MotionValue *after = edit.motion_of(model);
     if (held == nullptr || after == nullptr)
@@ -427,7 +420,6 @@ EditData the_morph_track_dropped_if_empty(const EditData &edit, std::size_t mode
     WrittenEdit written = a_motion_written(edit, write);
     if (!written.landed())
         return edit;
-    note_the_write(deltas, written);
     return std::move(written.value);
 }
 

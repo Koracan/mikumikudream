@@ -166,9 +166,8 @@ AnswerWith<EditData> the_camera_key_that_lands(const Params &params, const EditD
                                      "; nothing was written and no edit was recorded");
     //   A camera key moves the end its keys reach, and the end lives in the document's own project cell: the one settle
     //   writes it, so a save writes the numbers this value already holds.
-    const bool replaced = written.delta.camera.had_key;
+    const bool replaced = held != nullptr;
     answer.edit() = the_value_with_its_ends_settled(written.value);
-    note_the_write(answer.deltas, written);
     const std::string message =
         "camera_set_key: frame " + std::to_string(request.key.frame) + " " + (replaced ? "replaced" : "added") +
         " one camera key (look_at (" + vec3_text(request.key.look_at) + "), angle (" + vec3_text(request.key.angle) +

@@ -301,7 +301,6 @@ AnswerWith<EditData> the_controllers_built(const Params &params, const EditData 
                                    " with nothing left to say it was there. Ask for force to replace it as ONE"
                                    " undoable action - nothing was written");
     EditData next = edit;
-    WriteAccount deltas;
     std::size_t created = 0;
     for (std::size_t index = 0; index < tracks.size(); index++) {
         if (kept[index] != 0)
@@ -311,7 +310,6 @@ AnswerWith<EditData> the_controllers_built(const Params &params, const EditData 
             if (!dropped.landed())
                 return a_refusal(edit, op + ": " + dropped.problem + " - nothing was written");
             next = std::move(dropped.value);
-            note_the_write(deltas, dropped);
         }
         ControllerKeyWrite write;
         write.model = model;
@@ -324,7 +322,6 @@ AnswerWith<EditData> the_controllers_built(const Params &params, const EditData 
         if (!made.landed())
             return a_refusal(edit, op + ": " + made.problem + " - nothing was written");
         next = std::move(made.value);
-        note_the_write(deltas, made);
         created += 1;
     }
     //   The graph the document carries is what the gesture and the solver read a controller's chain from, so the build
@@ -349,7 +346,6 @@ AnswerWith<EditData> the_controllers_built(const Params &params, const EditData 
             return a_refusal(edit, op + ": the graph this call built cannot be installed into this session:" +
                                        written_graph.problem + " - nothing was written");
         next = std::move(written_graph.value);
-        note_the_write(deltas, written_graph);
     }
     std::size_t replaces = 0;
     for (const char one : replaced)
@@ -370,7 +366,7 @@ AnswerWith<EditData> the_controllers_built(const Params &params, const EditData 
                               " this session held before";
     const std::string still = "the motion already carries every controller track this plan names and the document"
                               " already holds this graph, so nothing was written and no step was made";
-    const bool landed = !deltas.empty();
+    const bool landed = next.identity() != edit.identity();
     if (!hit || landed)
         store.hold_the_controller_graph(landed ? next.identity() : edit.identity(), model, asset->key.text(), text,
                                         built, controllers, tracks, derived, generated, chains);
@@ -395,7 +391,7 @@ AnswerWith<EditData> the_controllers_built(const Params &params, const EditData 
         answer.reading.text = data;
         return answer;
     }
-    AnswerWith<EditData> answer = an_answer(std::move(next), std::move(deltas), named + "; " + moved);
+    AnswerWith<EditData> answer = an_answer(std::move(next), named + "; " + moved);
     answer.reading.text = data;
     return answer;
 }

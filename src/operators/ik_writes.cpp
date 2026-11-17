@@ -69,7 +69,7 @@ AnswerWith<EditData> the_frame_taken_over(const Params &params, const EditData &
         " and the view and the undo history are the ones this session already had";
     if (!step.wrote_key)
         return an_answer_that_moved_nothing(edit, text);
-    return an_answer(std::move(step.edit), std::move(step.deltas), text);
+    return an_answer(std::move(step.edit), text);
 }
 
 //   Every controller the document's own graph drives, folded into plain FK on one value: the bone keys the solver
@@ -110,7 +110,7 @@ AnswerWith<EditData> the_controllers_folded(const Params &params, const EditData
         the_model_cell(edit, the_asset_of(edit, model), model);
     if (!fold.changed)
         return an_answer_that_moved_nothing(edit, text + " (nothing was changed and no step was made)");
-    return an_answer(std::move(fold.edit), std::move(fold.deltas), text);
+    return an_answer(std::move(fold.edit), text);
 }
 
 using TakeoverWrite = decltype(&the_frame_taken_over);
