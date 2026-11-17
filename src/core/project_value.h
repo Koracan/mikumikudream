@@ -5,7 +5,9 @@
 #include "core/persistent_key_map.h"
 #include "core/model_asset.h"
 
+#include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace mmdm {
@@ -54,7 +56,8 @@ class TimelineValue {
 constexpr Vec3 kDefaultGravity{0.0f, -98.0f, 0.0f};
 
 //   The rest of the document: the number pool's cursor, gravity, the object list, and the segments of the project
-//   file this version reads only to write them back.
+//   file this version reads only to write them back. It is a value: every reader gets a handle to one written body,
+//   and a copy of the document copies the handle, whatever the body holds.
 class ProjectValue {
   public:
     ProjectValue();
@@ -65,39 +68,43 @@ class ProjectValue {
                  std::string format, int end_record, int end_live);
 
     const Identity &identity() const { return identity_; }
-    const TimelineValue &timeline() const { return timeline_; }
-    int identity_cursor() const { return identity_cursor_; }
-    const Vec3 &gravity() const { return gravity_; }
-    const std::vector<SceneObject> &objects() const { return objects_; }
-    const ProjectViewport &viewport() const { return viewport_; }
-    const ProjectSessionOptions &session() const { return session_; }
-    const std::vector<ProjectUnknownMember> &unknown() const { return unknown_; }
-    const std::vector<ProjectUnknownMember> &transform_unknown() const { return transform_unknown_; }
-    const std::vector<ProjectUnknownMember> &timeline_unknown() const { return timeline_unknown_; }
-    const std::vector<ProjectUnknownMember> &scene_unknown() const { return scene_unknown_; }
+    const TimelineValue &timeline() const { return body_->timeline; }
+    int identity_cursor() const { return body_->identity_cursor; }
+    const Vec3 &gravity() const { return body_->gravity; }
+    const std::vector<SceneObject> &objects() const { return body_->objects; }
+    const ProjectViewport &viewport() const { return body_->viewport; }
+    const ProjectSessionOptions &session() const { return body_->session; }
+    const std::vector<ProjectUnknownMember> &unknown() const { return body_->unknown; }
+    const std::vector<ProjectUnknownMember> &transform_unknown() const { return body_->transform_unknown; }
+    const std::vector<ProjectUnknownMember> &timeline_unknown() const { return body_->timeline_unknown; }
+    const std::vector<ProjectUnknownMember> &scene_unknown() const { return body_->scene_unknown; }
     //   The file this session was opened from said it was written in this format, and its two end-of-timeline
     //   records: the numbers a save writes back are the ones that were read, not a recomputation of them.
-    const std::string &format() const { return format_; }
-    int end_record() const { return end_record_; }
-    int end_live() const { return end_live_; }
+    const std::string &format() const { return body_->format; }
+    int end_record() const { return body_->end_record; }
+    int end_live() const { return body_->end_live; }
 
   private:
+    struct Body {
+        TimelineValue timeline;
+        int identity_cursor = 0;
+        Vec3 gravity = kDefaultGravity;
+        std::vector<SceneObject> objects;
+        ProjectViewport viewport;
+        ProjectSessionOptions session;
+        std::vector<ProjectUnknownMember> unknown;
+        std::vector<ProjectUnknownMember> transform_unknown;
+        std::vector<ProjectUnknownMember> timeline_unknown;
+        std::vector<ProjectUnknownMember> scene_unknown;
+        std::string format;
+        int end_record = 0;
+        int end_live = 0;
+    };
+
     Identity compute() const;
 
     Identity identity_;
-    TimelineValue timeline_;
-    int identity_cursor_ = 0;
-    Vec3 gravity_ = kDefaultGravity;
-    std::vector<SceneObject> objects_;
-    ProjectViewport viewport_;
-    ProjectSessionOptions session_;
-    std::vector<ProjectUnknownMember> unknown_;
-    std::vector<ProjectUnknownMember> transform_unknown_;
-    std::vector<ProjectUnknownMember> timeline_unknown_;
-    std::vector<ProjectUnknownMember> scene_unknown_;
-    std::string format_;
-    int end_record_ = 0;
-    int end_live_ = 0;
+    std::shared_ptr<const Body> body_;
 };
 
 //   The same document with one of the two cells a session writes on its own changed (the resolved gravity and the

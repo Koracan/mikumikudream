@@ -39,7 +39,10 @@ Identity TimelineValue::compute() const {
     return merkle_identity("edit-data.timeline", nullptr, 0, payload.value());
 }
 
-ProjectValue::ProjectValue() { identity_ = compute(); }
+ProjectValue::ProjectValue() {
+    body_ = std::make_shared<const Body>();
+    identity_ = compute();
+}
 
 ProjectValue::ProjectValue(TimelineValue timeline, int identity_cursor, Vec3 gravity, std::vector<SceneObject> objects,
                            ProjectViewport viewport, ProjectSessionOptions session,
@@ -47,39 +50,49 @@ ProjectValue::ProjectValue(TimelineValue timeline, int identity_cursor, Vec3 gra
                            std::vector<ProjectUnknownMember> transform_unknown,
                            std::vector<ProjectUnknownMember> timeline_unknown,
                            std::vector<ProjectUnknownMember> scene_unknown, std::string format, int end_record,
-                           int end_live)
-    : timeline_(std::move(timeline)), identity_cursor_(identity_cursor), gravity_(gravity),
-      objects_(std::move(objects)), viewport_(std::move(viewport)), session_(std::move(session)),
-      unknown_(std::move(unknown)), transform_unknown_(std::move(transform_unknown)),
-      timeline_unknown_(std::move(timeline_unknown)), scene_unknown_(std::move(scene_unknown)),
-      format_(std::move(format)), end_record_(end_record), end_live_(end_live) {
+                           int end_live) {
+    auto body = std::make_shared<Body>();
+    body->timeline = std::move(timeline);
+    body->identity_cursor = identity_cursor;
+    body->gravity = gravity;
+    body->objects = std::move(objects);
+    body->viewport = std::move(viewport);
+    body->session = std::move(session);
+    body->unknown = std::move(unknown);
+    body->transform_unknown = std::move(transform_unknown);
+    body->timeline_unknown = std::move(timeline_unknown);
+    body->scene_unknown = std::move(scene_unknown);
+    body->format = std::move(format);
+    body->end_record = end_record;
+    body->end_live = end_live;
+    body_ = std::move(body);
     identity_ = compute();
 }
 
 Identity ProjectValue::compute() const {
-    const Identity children[1] = {timeline_.identity()};
+    const Identity children[1] = {body_->timeline.identity()};
     CanonicalBytes payload;
-    payload.i64(identity_cursor_);
-    payload.vec3(gravity_);
-    write_objects(payload, objects_);
+    payload.i64(body_->identity_cursor);
+    payload.vec3(body_->gravity);
+    write_objects(payload, body_->objects);
     //   The document's viewport carries the frame the cursor stands on and the aspect the call brings in; neither
     //   is an input of the document, so only what this version does not read goes in here.
-    write_unknown(payload, viewport_.unknown);
+    write_unknown(payload, body_->viewport.unknown);
     //   The session cells that change what a frame evaluates to are part of what this document is: a document run on
     //   another profile, on another substep count or with its stepper off answers with other bytes.
-    payload.text(session_.profile);
-    payload.i64(session_.substeps);
-    payload.flag(session_.physics);
-    write_unknown(payload, session_.unknown);
-    write_unknown(payload, unknown_);
-    write_unknown(payload, transform_unknown_);
-    write_unknown(payload, timeline_unknown_);
-    write_unknown(payload, scene_unknown_);
+    payload.text(body_->session.profile);
+    payload.i64(body_->session.substeps);
+    payload.flag(body_->session.physics);
+    write_unknown(payload, body_->session.unknown);
+    write_unknown(payload, body_->unknown);
+    write_unknown(payload, body_->transform_unknown);
+    write_unknown(payload, body_->timeline_unknown);
+    write_unknown(payload, body_->scene_unknown);
     //   The two end records are written down, so they are part of what this value is: a document that records another
     //   end is another document. The format tag is not: it is the writer's (a value that never came from a file holds
     //   an empty one), so hashing it would make the same project another document after its own save.
-    payload.i64(end_record_);
-    payload.i64(end_live_);
+    payload.i64(body_->end_record);
+    payload.i64(body_->end_live);
     return merkle_identity("edit-data.project", children, 1, payload.value());
 }
 
