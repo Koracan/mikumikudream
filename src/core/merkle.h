@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -42,9 +43,8 @@ class CanonicalBytes {
     void vec3(const Vec3 &value);
     void vec4(const Vec4 &value);
     void text(std::string_view value);
-    void bytes(const std::uint8_t *data, std::size_t size);
-    void bytes(const std::vector<std::uint8_t> &value) { bytes(value.data(), value.size()); }
-    void u32_stream(const std::vector<std::uint32_t> &value);
+    void bytes(std::span<const std::uint8_t> value);
+    void u32_stream(std::span<const std::uint32_t> value);
     void identity(const Identity &value) { take(value.bytes.data(), value.bytes.size()); }
 
     //   Asking for the room a head is going to take keeps the growth of that buffer out of every identity.
@@ -54,7 +54,7 @@ class CanonicalBytes {
     std::size_t open_a_run();
     void close_the_run(std::size_t at) { put_be64(data() + at, static_cast<std::uint64_t>(size_ - at - 8)); }
 
-    std::string_view value() const { return std::string_view(data(), size_); }
+    std::span<const char> value() const { return std::span<const char>(data(), size_); }
 
   private:
     //   The payload of one leaf is about 5 KB, so this buffer starts on the stack and moves to the heap once; a
@@ -93,6 +93,6 @@ class CanonicalBytes {
 //   The one place an identity is composed out of a label, the children's identities and the node's own bytes.
 //   Nothing else in this repository makes an identity out of parts.
 Identity merkle_identity(const char *label, const Identity *children, std::size_t child_count,
-                         std::string_view payload);
+                         std::span<const char> payload);
 
 }

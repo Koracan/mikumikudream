@@ -93,13 +93,13 @@ void CanonicalBytes::text(std::string_view value) {
     close_the_run(at);
 }
 
-void CanonicalBytes::bytes(const std::uint8_t *data, std::size_t size) {
+void CanonicalBytes::bytes(std::span<const std::uint8_t> value) {
     const std::size_t at = open_a_run();
-    take(data, size);
+    take(value.data(), value.size());
     close_the_run(at);
 }
 
-void CanonicalBytes::u32_stream(const std::vector<std::uint32_t> &value) {
+void CanonicalBytes::u32_stream(std::span<const std::uint32_t> value) {
     const std::size_t at = open_a_run();
     char *out = room(value.size() * 4);
     for (std::uint32_t word : value) {
@@ -110,7 +110,7 @@ void CanonicalBytes::u32_stream(const std::vector<std::uint32_t> &value) {
 }
 
 Identity merkle_identity(const char *label, const Identity *children, std::size_t child_count,
-                         std::string_view payload) {
+                         std::span<const char> payload) {
     const std::string_view name = label == nullptr ? std::string_view() : std::string_view(label);
     CanonicalBytes head;
     head.reserve(8 + name.size() + 8 + child_count * 32);
@@ -119,7 +119,7 @@ Identity merkle_identity(const char *label, const Identity *children, std::size_
     for (std::size_t i = 0; i < child_count; i++)
         head.identity(children[i]);
 
-    const std::string_view head_bytes = head.value();
+    const std::span<const char> head_bytes = head.value();
     XXH3_state_t *state = the_state();
     std::uint8_t wide[32];
     XXH3_128bits_reset(state);

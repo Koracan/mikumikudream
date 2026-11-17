@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <vector>
 
 namespace mmdm {
@@ -37,18 +38,18 @@ class RawRun {
     void assign(std::size_t count, std::uint8_t value) {
         blob_ = std::make_shared<const std::vector<std::uint8_t>>(count, value);
     }
-    void assign(const std::uint8_t *first, const std::uint8_t *last) {
-        blob_ = first == last ? nullptr : std::make_shared<const std::vector<std::uint8_t>>(first, last);
+    void assign(std::span<const std::uint8_t> run) {
+        blob_ = run.empty() ? nullptr : std::make_shared<const std::vector<std::uint8_t>>(run.begin(), run.end());
     }
     void clear() { blob_.reset(); }
 
     bool empty() const { return size() == 0; }
     std::size_t size() const { return blob_ == nullptr ? 0 : blob_->size(); }
-    const std::uint8_t *data() const { return blob_ == nullptr ? nullptr : blob_->data(); }
-    const std::uint8_t *begin() const { return data(); }
-    const std::uint8_t *end() const { return empty() ? data() : data() + size(); }
+    std::span<const std::uint8_t> view() const { return std::span<const std::uint8_t>(data(), size()); }
 
   private:
+    const std::uint8_t *data() const { return blob_ == nullptr ? nullptr : blob_->data(); }
+
     std::shared_ptr<const std::vector<std::uint8_t>> blob_;
 };
 

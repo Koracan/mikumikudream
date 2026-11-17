@@ -476,11 +476,11 @@ JsonNode motion_to_json(const Motion &motion) {
             add_member(&record, "file_record", j_int(key.file_record));
             if (!key.raw_name_field.empty()) {
                 add_bytes_hex(&record, "raw_name_field",
-                              std::string(key.raw_name_field.begin(), key.raw_name_field.end()));
+                              std::string(key.raw_name_field.view().begin(), key.raw_name_field.view().end()));
             }
             if (!key.raw_interpolation.empty()) {
                 add_bytes_hex(&record, "raw_interpolation",
-                              std::string(key.raw_interpolation.begin(), key.raw_interpolation.end()));
+                              std::string(key.raw_interpolation.view().begin(), key.raw_interpolation.view().end()));
             }
             keys.items.push_back(std::move(record));
         }
@@ -688,13 +688,13 @@ bool motion_from_json(const ObjReader &reader, const JsonNode &value, Motion *ou
             if (!key.get_bytes_hex("raw_name_field", &bytes, &found, message))
                 return false;
             if (found)
-                record.raw_name_field.assign(reinterpret_cast<const std::uint8_t *>(bytes.data()),
-                                             reinterpret_cast<const std::uint8_t *>(bytes.data()) + bytes.size());
+                record.raw_name_field.assign(
+                    std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t *>(bytes.data()), bytes.size()));
             if (!key.get_bytes_hex("raw_interpolation", &bytes, &found, message))
                 return false;
             if (found)
-                record.raw_interpolation.assign(reinterpret_cast<const std::uint8_t *>(bytes.data()),
-                                                reinterpret_cast<const std::uint8_t *>(bytes.data()) + bytes.size());
+                record.raw_interpolation.assign(
+                    std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t *>(bytes.data()), bytes.size()));
             parsed.keyframes.push_back(std::move(record));
         }
         out->bone_tracks.push_back(std::move(parsed));

@@ -308,9 +308,8 @@ void carry_raw_bone_record(const io::VmdFile &snapshot, bool snapshot_ok, std::s
         return;
     }
     const std::vector<std::uint8_t> kept = the_kept_raw_name_field(record.raw_name_field, record.bone_name, name);
-    keyframe.raw_name_field.assign(kept.data(), kept.data() + kept.size());
-    keyframe.raw_interpolation.assign(record.raw_interpolation.data(),
-                                      record.raw_interpolation.data() + record.raw_interpolation.size());
+    keyframe.raw_name_field.assign(kept);
+    keyframe.raw_interpolation.assign(record.raw_interpolation);
 }
 
 void carry_raw_morph_record(const io::VmdFile &snapshot, bool snapshot_ok, std::size_t at, const std::string &name,
