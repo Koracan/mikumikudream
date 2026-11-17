@@ -34,6 +34,7 @@ EXTRA_LINKED_EXES = {
     "mmdm_io_selftest.exe": "the selftest exe of src/io: it does not go into the package, but it is linked by the same link edge as the shipped products",
     "motion_sampler_key_order_test.exe": "the key-order selftest exe: a selftest inside src/eval, it does not go into the package",
     "hash_kernels_test.exe": "the hash-kernels selftest exe: the SHA-256 accelerator against the portable kernel, which is the one agreement no compiler checks; a selftest inside src/core, it does not go into the package",
+    "key_map_height_test.exe": "the frame-map selftest exe: the height of a key map is a function of the frames it holds, which no signature states; a selftest inside src/core, it does not go into the package",
 }
 
 
