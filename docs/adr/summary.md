@@ -2,69 +2,36 @@
 
 每条一句话，定论与理由以那一份原文为准。
 
-- [0001](0001-physics-purpose-and-start.md)：物理复原作者意图，预滚是初始化
-- [0002](0002-third-party-boundary.md)：读用 nanoem、写自研、求值从 saba 来
-- [0003](0003-qt-shell-and-own-kernel.md)：Qt 外壳，像 Blender 的实质是自研内核
-- [0004](0004-delivery-path.md)：只交未改的 PMX 与烘焙后的动作
-- [0005](0005-mit-and-binary-release.md)：MIT 发布，Qt 只能动态链接
-- [0006](0006-own-project-format.md)：自研文本 JSON，.pmm 永不写出
-- [0007](0007-operators-and-frontends.md)：算子只在会话上，命令行只剩入口；会话不持日志与缓存
-- [0008](0008-mmd-coordinates.md)：内部沿用 MMD 的坐标系与单位
-- [0009](0009-fk-ik-takeover.md)：FK→IK 只建约束，动过的帧才接管
-- [0010](0010-undo-and-transactions.md)：撤销按记录恢复，一次手势一个事务
-- [0011](0011-runtime-data-location.md)：运行时与数据都相对 exe 定位
-- [0012](0012-line-endings.md)：被记了字节的路径要有确定行尾
-- [0013](0013-window-holds-the-session.md)：窗口必须真能用，会话由宿主持有
-- [0014](0014-text-is-not-contract.md)：判据读行为与字节，不读那份文本
-- [0015](0015-test-tiers-and-blocks.md)：默认快档，调度单位是块
-- [0016](0016-exit-codes.md)：拒绝只有一个退出码
-- [0017](0017-agent-first.md)：agent 可以打断用户，出口是 kill
-- [0018](0018-control-port.md)：端口自有线程，忙是排队，线上只有两条请求与一种答案
-- [0019](0019-previews-and-the-beat.md)：两份预览只差一拍推不推世界，节拍走绝对日程
-- [0020](0020-judgement-discipline.md)：判据不随机器忙闲，只判事实
-- [0021](0021-digests-on-demand.md)：摘要只在被点名时算
-- [0022](0022-philosophy-above-adrs.md)：上位口径压在本目录之上
-- [0023](0023-render-and-assembly.md)：一份显示声明，cpu 是冻结的下限
-- [0024](0024-drag-and-candidate-pose.md)：拖动是覆盖，落笔只在回车
-- [0025](0025-build-and-toolchain.md)：编译缓存跨树共享，工具链当场解析
-- [0026](0026-interface-state-homes.md)：界面状态每一格恰好一档归属
-- [0027](0027-ik-graph.md)：约束图从模型派生或由控制器生成，每条自报来源，工程那份优先
-- [0028](0028-layout-and-row-model.md)：版式固定，两块视图读一份行模型，且只读当前模型那一支行
-- [0029](0029-controllers-are-what-you-grab.md)：控制器是唯一能拖的东西，模型自带的 IK 骨是其中一种，接管不另记账
-- [0030](0030-fixtures-are-registered-not-rebuilt.md)：已提交的样机只登记不重造，新的样机由规格文本写
-- [0031](0031-operating-constraints-lock-the-editing-surface-only.md)：操作约束只锁编辑面，不锁求值
-- [0032](0032-world-snapshots-keep-the-world.md)：世界快照只在世界没被销毁时成立
-- [0033](0033-who-skins.md)：蒙皮归渲染器，装配交出静置网格与骨矩阵流
-- [0034](0034-the-pool-and-its-identity.md)：号由池发且不回收，动作跟着实例，顺序是编辑数据，0 份模型是一份工程
-- [0035](0035-the-session-holds-no-model.md)：会话不持有模型的任何事实，开会话与装模型是两次调用，编译不红是硬线
-- [0036](0036-the-camera-track-keeps-its-own-door.md)：镜头轨归场景，不是池里的成员，导入导出各走各的门
-- [0037](0037-parallel-is-an-opt-in.md)：逐模型并行默认关闭，逐字节相同是它进门的前提，"更快"不进判据
-- [0038](0038-an-edit-that-misses-physics-keeps-the-world.md)：没碰到物理的编辑留住世界，判定由物理层的闭包回答
-- [0039](0039-the-frame-cache-forgets-one-model.md)：帧缓存仍是一帧一条，失效逐模型；碰到物理时整条作废，命中不当世界
-- [0040](0040-a-write-back-carries-with-its-own-pose.md)：写回行记着它算出来的那份姿态，换了一份姿态就按刚性增量搬过去
-- [0041](0041-a-drag-pushes-the-world.md)：拖动推着世界走，姿态通道只在世界被摆一遍的那一刻前进
-- [0042](0042-the-window-answers-the-session-in-two-halves.md)：窗口对会话的回应分成两半，会话与算子不知道窗口；没有点名这道门
-- [0043](0043-every-operator-call-has-one-door.md)：每一次算子调用只有一个口，窗口在口上听；两份预览都跑拍子
-- [0044](0044-the-scene-camera-is-grabbable.md)：场景相机有一行、进选择、抓得住；编辑只落在当前帧的镜头键上，视角附着时导航就是编辑它
-- [0045](0045-the-outline-is-an-editing-surface.md)：大纲点选先换当前模型，右键是菜单，删模型一条撤销
-- [0046](0046-the-pole-has-a-declared-direction.md)：极向量的方向是一条约定，门槛按链长判，兜底是背后偏下
-- [0047](0047-the-session-has-one-entry.md)：读写会话只有一条进路，界面只剩两种落点，脚本就是普通 Python
-- [0048](0048-what-a-new-project-resets.md)：新建项目换整层；会话内容与跑的方式重置，看的方式是机器偏好
-- [0049](0049-the-session-holds-only-inputs.md)：会话只装两份输入，派生住在宿主持有的存储里、会话只拿它的引用
-- [0050](0050-the-inputs-are-two-values.md)：编辑数据与视图是不可变持久值，身份是内容哈希
-- [0051](0051-what-a-derived-key-covers.md)：叶子按事实分，投影按读者取，世界要两把键
-- [0052](0052-the-world-is-a-resource.md)：世界是一份资源不是值，它交出来的单位是姿态
-- [0053](0053-live-preview-is-a-call-per-beat.md)：实时预览是每拍一次调用，渲染帧只给可复现的图
-- [0054](0054-an-operator-declares-what-it-writes.md)：算子的可写面是一组，派生存储由宿主唯一持有、会话只拿它的引用
-- [0055](0055-the-diagnostics-are-not-the-answer.md)：答案里只有值，派生账住在诊断读数里
-- [0056](0056-the-window-takes-one-step.md)：窗口的一步收成两条正交算子，走一拍与只刷控件
-- [0057](0057-the-record-stream-is-a-function-of-the-value.md)：键的次序只有一处（值），写出去的记录流是内容的函数，编辑史不进身份
-- [0058](0058-a-write-back-need-not-reproduce-the-source-bytes.md)：写回不再承诺与源文件逐字节相同，承诺同一内容同一字节、解析回来同一内容
-- [0059](0059-one-write-is-one-cell.md)：一次写进一格，装载动作也算一步，装载工程让历史从头开始
-- [0060](0060-the-operators-take-three-values-not-the-session.md)：算子收三份值与参数、交答案，会话面不再有落地点
-- [0061](0061-one-step-is-one-scope.md)：一步就是一层作用域，检查点是撤销史的唯一写者
-- [0062](0062-two-front-ends-one-table-one-grammar.md)：两枚前端一份表、一句语法，只有名字表不同
-- [0063](0063-a-batch-is-named-by-what-it-is.md)：批的名字是这一批自己，不是这台机器交出过多少
-- [0064](0064-the-two-layers-reach-the-window-differently.md)：算子层够不到窗口，界面层够得到
-- [0065](0065-the-window-is-a-projection-not-a-copy.md)：窗口是会话的一次投影，收尾发布差量，全量重算退到自检
-- [0066](0066-identities-are-xxh3-content-digests-stay-sha256.md)：身份是两次带种子的 XXH3-128 拼出的 256 位、不带版本（换哈希是接受的破坏性改动），节点只命名在场的子槽；内容摘要仍是 SHA-256（SHA-NI 加速，scalar 兜底）
+- [0001](0001-physics-reproduces-the-authors-intent.md)：物理只是手段，产物是纯 FK 与逐位确定性
+- [0002](0002-the-delivery-is-untouched-pmx-and-baked-motion.md)：对外只给原件与烘焙，许可宽松
+- [0003](0003-third-party-boundary.md)：读侧用 vendored 库，写出端必须自研
+- [0004](0004-qt-shell-and-own-kernel.md)：控件借 Qt，operator 与撤销自研
+- [0005](0005-own-project-format-and-line-endings.md)：工程是可迁移的文本 JSON，行尾按路径钉
+- [0006](0006-two-layers-one-table-one-refusal.md)：两层各自一个出口，拒绝只有一个码
+- [0007](0007-space-conventions.md)：坐标与单位随 MMD，极向量自带兜底
+- [0008](0008-controllers-the-graph-and-takeover.md)：转换只建约束，动过的帧才改由 IK 驱动
+- [0009](0009-the-undo-history-is-a-string-of-values.md)：撤销写回旧记录，收尾时攒成一格
+- [0010](0010-build-cache-and-runtime-location.md)：缓存按内容接 ccache，数据根贴着 exe
+- [0011](0011-what-a-criterion-may-read.md)：判据不看文档文本，PHILOSOPHY 在上
+- [0012](0012-test-tiers-and-judgement-discipline.md)：默认快档，块是调度单位，红不靠钟
+- [0013](0013-interrupt-and-the-control-port.md)：打断的代价按类处置，端口以 kill 为出口
+- [0014](0014-identities-and-content-digests.md)：身份拼自两个种子，摘要仍是 SHA-256
+- [0015](0015-render-members-and-skinning.md)：装配只交身份与骨矩阵流，蒙皮归渲染器
+- [0016](0016-the-drag-is-an-overlay-and-the-write-back-keeps-its-pose.md)：手势只改覆盖，写回按记下的那份姿态搬
+- [0017](0017-interface-state-homes-and-a-new-project.md)：三档归属定死，新建项目只换编辑数据
+- [0018](0018-the-row-model-and-the-outline.md)：行按身份寻址，两块视图共用一份森林
+- [0019](0019-operating-constraints-lock-the-editing-surface.md)：骨上的锁只挡编辑面，求值照旧
+- [0020](0020-the-window-is-a-projection.md)：菜单只是接线，一次只推一条正交命令
+- [0021](0021-the-world-is-one-resource-pushed-by-the-beat.md)：内存里只有一份，身份是键加路径
+- [0022](0022-when-the-world-is-kept-and-when-it-is-rebuilt.md)：键与路径决定重建还是重放尾段
+- [0023](0023-the-pool-and-the-session.md)：号只增不回收，模型的事实跟着模型
+- [0024](0024-the-scene-camera-and-the-camera-track.md)：镜头轨归场景，视角手势落在一台相机上
+- [0025](0025-parallel-is-an-opt-in.md)：并行的前提是逐字节相同，默认不开
+- [0026](0026-every-operator-call-has-one-door.md)：拒绝只有两条路，撤销层由口来收
+- [0027](0027-the-session-has-one-entry.md)：界面只经算子与脚本，手里没有会话
+- [0028](0028-the-session-holds-three-values.md)：编辑数据、视图、编辑史，一样都不多
+- [0029](0029-the-inputs-are-immutable-values.md)：写门是纯函数，键按叶子组合
+- [0030](0030-the-diagnostics-are-not-the-answer.md)：账与宿主事实另放一条读数，不进答案
+- [0031](0031-the-record-stream-is-a-function-of-the-value.md)：次序由值定，写回只承诺自洽
+- [0032](0032-a-batch-is-named-by-what-it-is.md)：批名只取这批的事实，不带计数器
+- [0033](0033-fixtures-are-registered-not-rebuilt.md)：登记册当事实，生成器只在写侧
