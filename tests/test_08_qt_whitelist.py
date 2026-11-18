@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""票 15：删了「删掉一个必需插件让整棵树判定红」——test_11_portable_package 的 proof_1 是同一件坏事（同一条 check_tree，带恢复后转绿的另一臂）。重新立的条件：白名单两向不再由 check_portable 的 forbid/required 两半覆盖。"""
 import os
 import shutil
 import sys
@@ -34,7 +33,7 @@ class TheWhitelistIsCrossCheckedTest(unittest.TestCase):
                       "every entry the whitelist has beyond windeployqt needs its reason written down in QT_EXTRA")
 
     def test_the_candidates_do_not_depend_on_the_machine_path(self):
-        """windeployqt 靠 PATH 解析依赖，候选清单随机器变（本机实测 13/14/15 三种）：判它只能先把 PATH 收成 pin 那份 Qt 的 bin"""
+        """windeployqt 靠 PATH 解析依赖，候选清单随机器的 Qt 而变：先把 PATH 收成 pin 那份 Qt 的 bin。"""
         qt_root = support.require_qt(self)
         exe = os.path.join(support.PORTABLE_EXE_DIR, common.GUI_BUILD_NAME)
         if not os.path.isfile(exe):

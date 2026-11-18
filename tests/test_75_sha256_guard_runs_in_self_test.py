@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: tests/run_all.py -- the sha256 anti-scatter guard on the tree the runner collects
-"""削过（票 20）：删了「干净副本是绿的」那条。它是后面四条注入的前提而不是判据（注入那条自带
-「先证明控制组是绿的」），删掉它省一次整份扫描。另外删了「读数里不许出现 cxx」那半句：那是拿输出的拼法当判据。"""
 import os
 import re
 import shutil

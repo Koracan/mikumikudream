@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""这份模块判的是读数文件本身（人读 + 机读孪生），所以其中「stdout 只许有那几行摘要 / --verbose 把
-转录留在 stdout」两条是搬运事实，照旧留着；原来那条 [FAIL] 行上逐字找首行理由的用例，现在读
-kind=case 的 status/reason；块死亡那一句 stdout 命名改读读数里的 [BLOCK-DEATH] 行（同一句已被搬进去）。
-
-票 17：删了 6 条。「手写一格 load 就红」「摘掉一条用例的 elapsed 就红」是弄坏内部读法的反证（把读数的字节造坏），红记在票 17 的注入表里；「失败与它的首行理由在那一行上可 grep」与「失败用例在 stdout 上带着它的首行理由被点名」是同一件；「类的 skip 落在那个类的每条用例上」与「类的 error 落在那个类的每条用例上」与「模块级 skip 落在那个模块的每条用例上」是同一件（哪一级的记账线；模块级那条留下）；「stage 那一行在真的跑过时留着它的 elapsed」与「run / block / stage 都带着自己的 elapsed」是同一件。留下的是读数文件的契约：一行一条用例、计数闭合、块死亡的现场、两份文件逐行一致。
-
-票 23：块场景文件名现在自带这一趟整跑的 run token（同名的就是同一件事），于是四条靠猜出那个路径搭现场的判据没有了对象：删掉「别的跑留下的场景不算本趟的账」（那份身份比对跟着删）、「死在写下任何东西之前的那一块不许拿到上一趟的 transcript」、「一个被人开着的落点不许弄死这一块」，以及只判 transcript 写不出去的那一条；「落点写不进去要点名」改成把整个落点目录换成一份普通文件——这样不需要知道文件名。"""
 # SELF-TEST-MODULE: tests/run_all.py -- the result file shape
 import json
 import os
@@ -513,7 +506,6 @@ class ADeadBlockLeavesAReadableSceneTest(unittest.TestCase):
         one = harness.run(repo, "-j", "1")
         first_body = harness.result_body(one)
         many = harness.run(repo, "-j", "2")
-        #   [BLOCK-DEATH] 那一行就在这份正文里，所以逐行比过之后不必再单独比一次那一行。
         self.assertEqual(harness.normalise(first_body), harness.normalise(harness.result_body(many)),
                          "apart from the [BLOCK] rows and the elapsed fields, the two runs have to agree,"
                          " the death scene included: it is a fact about that block, not about the job count")

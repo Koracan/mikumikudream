@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-# 这条模块只剩一件事：任何被跟踪的文本文件都不许写出过程记录的路径。src/ 下的文件整棵不在射程里，两个
-# 理由各自的归属写清楚：注释的卫生（票号、文档指针）跟着被改的文件走，住在 pre-commit 钩子里，不进任何档
-# 位；而那底下字符串字面量里写这条路径的那一半，换形之后不再由任何判据点名（判据不许读源码）。
-"""票 15：删了「每一种载体都被点名」——它与「把路径放回一个真实被跟踪文件后判据点名」是同一个判定函数的第二个样本。重新立的条件：出现一种载体（新的文件类型或写法）只有旧的一条能看见。
-
-第二轮（误咬表）：又删了豁免表 == 2 那条计数。重新立的条件：豁免表多出一件不靠计数判的事实。"""
 # SELF-TEST-MODULE: the tracked text tree -- no comment writes out a ticket number or a document pointer
 import os
 import re
@@ -22,7 +16,6 @@ def read(path):
 
 HISTORY_DIR_MARKER = re.compile(r"\.scratch(?![A-Za-z0-9_])")
 
-#: 两份都得写出这条路径才说得清自己：那份讲过程记录住哪的文档，以及本模块。
 MARKER_EXEMPT_FILES = ("docs/agents/issue-tracker.md",
                        "tests/test_31_comments_carry_no_ticket_or_doc_pointer.py")
 
@@ -40,16 +33,11 @@ def tracked_files(root):
 
 _SCANS = {}
 
-#: 判据不打开 src/ 下的文本）；注释那一半由 pre-commit 钩子按本次提交的文件判。
 OUT_OF_REACH = "src"
 
 
 def scan_tree(root):
-    """根下的点目录记的是过程记录，整棵跳过不扫；含 NUL 的是二进制，不是文本。
-
-    -> (读过的, 跳过的, 不在射程的, 二进制的)：四份去处合起来必须是 git 里那一整份清单，
-    于是"悄悄漏掉一份文件"没有第五种下落可藏。
-    """
+    """点目录与含 NUL 的文件分别归到跳过与二进制；四类去处合起来必须是 git 清单的全体。"""
     if root not in _SCANS:
         read_files, skipped, out_of_reach, binary = [], [], [], []
         for rel in tracked_files(root):
@@ -114,8 +102,6 @@ class NoTrackedTextFileNamesWhereTheHistoryLivesTest(unittest.TestCase):
         self.assertEqual(inside, [],
                          "these files under %r were read: a judgement does not open the source)"
                          % OUT_OF_REACH)
-        # 每一份被跟踪的文件只有四种去处：读过的、跳过的、不在射程的、二进制的。没有第五种，于是"悄悄漏掉一份"
-        # 也红；"整个目录没走到"由上面逐目录那一段点名。用文件数下界判它，是拿一个会随树生长的数说同一件事。
         opened = set(rel.split("/", 1)[0] for rel in scanned | set(binary))
         tops = sorted(set(rel.split("/", 1)[0] for rel in tracked if "/" in rel))
         for top in tops:

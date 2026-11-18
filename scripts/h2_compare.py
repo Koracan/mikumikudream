@@ -1,29 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""票 09 的 H2 比较器：把我们的 dump_bones JSONL 与真实 MMD 的 oracle JSONL 按宽容差对比。
+"""H2 比较器：把我们的 dump_bones JSONL 与真实 MMD 的 oracle JSONL 按宽容差对比。
 
-用法（PATH 上的 python 是坏的 mise shim，请用真解释器）：
-  <python> scripts/h2_compare.py --ours <ours.jsonl> [--oracle <oracle.jsonl>] [--json h2.json]
+PATH 上的 python 可能是坏的 mise shim，请用真解释器：
+  <python> h2_compare.py --ours <ours.jsonl> [--oracle <oracle.jsonl>] [--json h2.json]
 
-输入两侧 JSONL **同构**（票 04 的 dump_bones --format json；采集脚本 scripts/mmd_oracle_collect.py
-把 MMDBridge 的 D3DMATRIX 转置成同一布局后写出）：
-  {"frame":N,"bone":"<PMX 原名>","idx":<序号>,"m":[16 个数，行主序，平移在 3/7/11，MMD 左手系]}
-
-三条判据（票 09 的宽容差）与"同量级"的操作化定义见 --definitions，也逐条写进输出的
-criteria[].definition：
-
-  1. amplitude        振幅 ±20%：比值 = oracle/ours ∈ [0.8, 1.2]
-  2. decay_tau        衰减时间常数 ±30%：比值 = tau_oracle/tau_ours ∈ [0.7, 1.3]
-  3. dominant_frequency  主频"同量级"：比值 = f_oracle/f_ours ∈ [0.5, 2.0]
-
-退出码（票 09）：
-  0 = 三条判据全 PASS
-  1 = 有 FAIL
-  2 = 用法/数据错误（文件读不了、JSONL 坏、对齐后没有共同帧……）——不是判据结论
-  3 = **缺 oracle 数据（未采集）**；此时 h2.json 里 h2_executed=false、summary.verdict="NOT_EXECUTED"，
-      任何一条判据都**不允许**是 PASS。
-
-这是本票最重要的纪律：没采到数据 = NOT_EXECUTED（rc 3），绝不算 PASS。
+输入两侧 JSONL 同构，每行是 {"frame","bone","idx","m"}；m 为 16 个数的行主序矩阵，平移在 3/7/11。
+三条判据：振幅 ±20%、衰减时间常数 ±30%、主频比值在 0.5..2.0；定义见 --definitions。
+退出码：0 三条全 PASS / 1 有 FAIL / 2 用法或数据错误 / 3 缺 oracle 数据（h2_executed=false、
+        summary.verdict=NOT_EXECUTED），此时任何判据都不允许是 PASS。
 """
 import argparse
 import datetime
@@ -38,9 +23,9 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if os.path.join(REPO_ROOT, "tools") not in sys.path:
     sys.path.insert(0, os.path.join(REPO_ROOT, "tools"))
 
-import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节）
+import hashing  # noqa: E402
 
-# 振幅/τ/f 判据的默认容差（票面："振幅 ±20%、衰减时间常数 ±30%、主频同量级"）。
+
 DEFAULT_AMP_TOL = 0.20
 DEFAULT_TAU_TOL = 0.30
 DEFAULT_FREQ_MIN = 0.5
@@ -48,23 +33,11 @@ DEFAULT_FREQ_MAX = 2.0
 DEFAULT_SEGMENTS = 6
 DEFAULT_FPS = 30.0
 
-# ---- 稳态窗（票 03）----
-#
-# 为什么必须有这个窗：H2 的三条判据（振幅 / tau / 主频）都是**稳态量**，而窗口最前面那一段是**暂态**，
-# 两侧的暂态根本不是同一件事：
-#   * 我们这一侧从**起始帧的动画姿态 + 零速度**把世界建起来，并在**起始帧内就推进 N 个子步**，所以前几帧
-#     是"从静止被重力/约束拉起来"的暂态（起始帧的控制骨逐位等于作者写下的姿态，物理骨不是 FK 姿态）；
-#   * oracle 侧的帧 0 是 MMD **预览态**的采集历史量（实测：pendulum-free 的帧 0 已经带着 -1721 单位/s
-#     的速度、single-body-drop 的帧 0 已经落地静置）—— 它取决于用户从哪里开始拖、往哪个方向拖。
-#   => 帧 0 的**绝对量不可比**（这一条也写进 h2.json 与报告，见下面的 WINDOW_NOTE）。
-#   把暂态算进窗口，振幅会被暂态峰值污染、tau 的包络不再是指数衰减、主频会被暂态的宽频谱泄漏带走。
-#
-# 默认值 = **tau 判据自己的一段**：tau 把窗口等分成 --segments（默认 6）段做包络拟合，而第一段正是
-# 暂态所在的位置；所以默认丢掉 len(frames) // segments 帧（至少 1 帧，且至少留下 2 帧）。
-# 这样"丢多少"与"怎么拟合"用的是同一把尺子，不是拍脑袋的数字。
-# --window N 覆盖（--window 0 = 把暂态也算进来，等价于本票之前的行为）。
-DEFAULT_WINDOW = None          # None = 上面的 auto 规则；0 = 不丢暂态
-WINDOW_MIN_FRAMES = 2          # 丢完至少留这么多帧，否则判据在空窗口上会退化成"没有样本"
+# 稳态窗：三条判据都是稳态量，两侧帧 0 的绝对量不可比，必须丢掉最前面的暂态段。
+# 默认丢掉 tau 包络的第一段（count // segments，至少 1 帧，且至少留 WINDOW_MIN_FRAMES 帧）。
+# --window N 覆盖；0 = 不丢暂态。
+DEFAULT_WINDOW = None  # None = 自动规则
+WINDOW_MIN_FRAMES = 2  # 丢完至少留这么多帧
 
 WINDOW_NOTE = (
     "the absolute values of frame 0 are not comparable: our starting frame = the result of physics "
@@ -76,9 +49,7 @@ WINDOW_NOTE = (
     "transient is dropped (--window N overrides, --window 0 counts the transient in)."
 )
 
-# 我们（dump_bones）的矩阵布局：行主序 4x4，平移在 (0,3)/(1,3)/(2,3) -> 下标 3/7/11。
-# MMDBridge 的 get_bone_matrix 给的是 D3DMATRIX（行向量约定，平移在最后一行 -> 下标 12/13/14），
-# 采集脚本已转置。见票 09 的 Comments。
+# 行主序 4x4 的平移在下标 3/7/11；MMDBridge 的 D3DMATRIX 是行向量约定，采集脚本已转置。
 TRANSLATION_INDEXES = (3, 7, 11)
 ROTATION_INDEXES = (0, 1, 2, 4, 5, 6, 8, 9, 10)
 
@@ -89,13 +60,11 @@ class H2DataError(Exception):
     pass
 
 
-# --------------------------------------------------------------------------- IO
-
-sha256_file = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节）
+sha256_file = hashing.sha256_file  # 只算字节的那一份实现
 
 
 def read_jsonl(path):
-    """读同构 JSONL：一行一个 {"frame","bone","idx","m"}。返回 list[dict]。"""
+    """-> list[dict]，一行一条。"""
     samples = []
     with open(path, "r", encoding="utf-8") as handle:
         for lineno, raw in enumerate(handle, 1):
@@ -133,8 +102,6 @@ def read_jsonl(path):
     return samples
 
 
-# ----------------------------------------------------------------- signal model
-
 def translation(matrix):
     return [matrix[i] for i in TRANSLATION_INDEXES]
 
@@ -169,11 +136,7 @@ def swing_angle_degrees(tip, pivot, tip_ref, pivot_ref):
 
 
 def resample_uniform(frames, values, fps):
-    """把 (frames, values) 重采样到等间隔网格上（线性插值），喂给 FFT。
-
-    采集与 dump 都是逐帧稠密的，正常情况下这里什么都不做；有洞时用它兜底，
-    并在报告里留 note。
-    """
+    """有洞才插值；正常逐帧稠密时是 no-op。"""
     count = len(frames)
     if count < 2:
         return values, False
@@ -198,20 +161,12 @@ def resample_uniform(frames, values, fps):
     return out, True
 
 
-# --------------------------------------------------------------------- metrics
-
 def amplitude_of(values):
     return (max(values) - min(values)) / 2.0
 
 
 def decay_tau(frames, values, fps, segments):
-    """窗口包络 + 对数线性拟合得到的衰减时间常数（秒）。
-
-    定义：把区间等分成 segments 段；第 i 段取 A_i = (max-min)/2 作为包络值、
-    取段内帧号均值换算出 t_i = (mean_frame - frame0)/fps；对 ln(A_i) = a + b*t_i
-    做最小二乘；tau = -1/b。b >= 0（不衰减 / 在长）视为不可测。
-    返回 (tau, diagnostics)。
-    """
+    """-> (tau 秒, diagnostics)；包络分段做 ln(A) 的线性拟合，tau = -1/b，b >= 0 视为不可测。"""
     count = len(frames)
     if count < 3:
         return None, {"segments": segments, "points": 0, "slope": None, "r2": None,
@@ -257,7 +212,7 @@ def decay_tau(frames, values, fps, segments):
 
 
 def _fft(values):
-    """迭代 radix-2 FFT（len 必须是 2 的幂）。不依赖 numpy。"""
+    """迭代 radix-2 FFT，len 必须是 2 的幂；不依赖 numpy。"""
     count = len(values)
     data = list(values)
     j = 0
@@ -294,10 +249,7 @@ def _next_pow2(value):
 
 
 def dominant_frequency(values, fps):
-    """主频（Hz）：去均值 + Hann 窗 + 零填充到 >= 8N 的 2 的幂 + FFT 幅度谱的 argmax（k>=1）。
-
-    返回 (freq, diagnostics)。
-    """
+    """-> (freq Hz, diagnostics)：去均值 + Hann + 零填充 + FFT 幅度谱 argmax。"""
     count = len(values)
     diagnostics = {"samples": count, "fft_size": None, "bin": None, "peak_magnitude": None,
                    "mean_removed": None, "hann": True}
@@ -331,14 +283,8 @@ def dominant_frequency(values, fps):
     return best_bin * fps / size, diagnostics
 
 
-# ------------------------------------------------------------------- alignment
-
 def build_index(samples, key, shift):
-    """key='bone' -> {(frame, bone): matrix}；key='idx' -> {(frame, idx): matrix}。
-
-    shift 只作用于 oracle 侧：oracle 的帧号 f 对齐到我们的帧号 f + shift
-    （与 plan 第 10 节里 compare_pose_jsonl.py --shift -1 的约定同向）。
-    """
+    """-> {(frame, 标识): matrix}；shift 只作用于 oracle 侧，f 对齐到 f + shift。"""
     index = {}
     for row in samples:
         frame = row["frame"] + shift
@@ -350,10 +296,7 @@ def build_index(samples, key, shift):
 
 
 def auto_select_bone(samples):
-    """自动选骨：在我们这一侧的帧上，平移三轴 peak-to-peak 之和最大的那根骨。
-
-    平手时按 (idx, bone) 取最小，保证确定性（两次跑结果一样）。
-    """
+    """选平移 peak-to-peak 之和最大的骨；平手按 (idx, bone) 取最小，保证确定性。"""
     spans = {}
     order = {}
     for row in samples:
@@ -374,8 +317,6 @@ def auto_select_bone(samples):
             best = (candidate, ident)
     return best[1] if best else None
 
-
-# ------------------------------------------------------------------ h2 criterion
 
 def _criteria_definitions(args):
     return [
@@ -424,12 +365,7 @@ def _verdict(ratio, low, high):
 
 
 def resolve_window(args, count):
-    """稳态窗要丢掉最前面的多少帧（理由与默认值见 DEFAULT_WINDOW 上面那一段注释）。
-
-    --window 给了就用它（0 = 不丢暂态）；没给就 auto：丢掉 tau 包络的第一段 = count // segments（至少 1 帧）。
-    无论哪种口径，丢完都至少留 WINDOW_MIN_FRAMES 帧 —— 空窗口上三条判据都只是"没有样本"，
-    那是数据问题，不该伪装成判定结论。
-    """
+    """-> 丢掉的最前面帧数；没给 --window 就丢 tau 包络第一段，丢完至少留 WINDOW_MIN_FRAMES 帧。"""
     if args.window is not None:
         if args.window < 0:
             raise H2DataError("--window 不许是负数（0 = 不丢暂态），得到 %d" % args.window)
@@ -445,7 +381,7 @@ def resolve_window(args, count):
 
 
 def window_payload(args, window, aligned, first_analyzed, analyzed):
-    """h2.json 里的 window 段（票 03 加的**可选**扩展：老读者不看它也能工作，见 t09a4）。"""
+    """h2.json 里的 window 段，是可选扩展：老读者不看它也能工作。"""
     auto = args.window is None
     if auto:
         rule = ("auto：丢掉 tau 包络的第一段 = len(frames)//segments（segments=%d，至少 1 帧，至少留 %d 帧）"
@@ -501,8 +437,7 @@ def compare(args, ours_samples, oracle_samples):
             "两侧按 (frame, %s) 对齐后没有共同帧（选择器 %r，--shift %d）。"
             "骨名对不上时用 --key idx（配合 --bone-index），或核对 --shift。" % (key, selector, args.shift))
 
-    # --signal swing 还要支点骨在两侧都有：先把这些帧挑出来，**再**开稳态窗
-    # （否则窗口的第一帧可能没有支点，参考方向就没法算）。
+    # swing 要先挑出两侧都有支点骨的帧，再开稳态窗，否则首帧可能没支点。
     pivot_selector = None
     if args.signal == "swing":
         pivot_selector = args.pivot_bone_index if args.pivot_bone_index is not None else args.pivot_bone
@@ -514,9 +449,7 @@ def compare(args, ours_samples, oracle_samples):
         if not frames:
             raise H2DataError("支点骨 %r 在两侧没有共同帧" % (pivot_selector,))
 
-    # ---- 稳态窗（票 03 /）：丢掉最前面的暂态段，只在稳态上判定 ----
-    # alignment 记的是**对齐**的事实（两侧共有哪些帧），window 记的是**判定**用了哪一段：
-    # 两者分开记，免得把"丢了多少"读成"对齐少了多少"。
+    # alignment 记对齐到哪些帧，window 记判定用了哪一段，两者分开记。
     aligned_frames = len(frames)
     aligned_first, aligned_last = frames[0], frames[-1]
     window = resolve_window(args, aligned_frames)
@@ -545,7 +478,7 @@ def compare(args, ours_samples, oracle_samples):
     window_info = window_payload(args, window, aligned_frames, frames[0], len(frames))
 
     notes = []
-    # 帧 0 的绝对量不可比）：这句话必须出现在结果里（报告侧也在自己的输出里再写一遍）。
+    # 帧 0 绝对量不可比这句必须出现在结果里。
     notes.append(WINDOW_NOTE)
     axis_chosen = args.axis
     if args.signal == "pos":
@@ -565,7 +498,7 @@ def compare(args, ours_samples, oracle_samples):
         oracle_values = [position(oracle_index, frame)[axis] for frame in frames]
         unit = "MMD 世界单位（平移分量）"
     elif args.signal == "swing":
-        pivot = pivot_selector   # 共同帧与稳态窗都在上面处理过了
+        pivot = pivot_selector
         ours_tip0 = translation(ours_index[(frames[0], selector)])
         ours_piv0 = translation(ours_index[(frames[0], pivot)])
         oracle_tip0 = translation(oracle_index[(frames[0], selector)])
@@ -690,8 +623,6 @@ def compare(args, ours_samples, oracle_samples):
     }
 
 
-# ------------------------------------------------------------------------ main
-
 def _fmt(value, digits=6):
     if value is None:
         return "n/a"
@@ -803,7 +734,7 @@ def main(argv=None):
         "oracle": {"path": os.path.abspath(oracle_path) if oracle_path else None, "sha256": None},
     }
 
-    # ---- 缺 oracle 数据：独立的 rc=3，报告 NOT_EXECUTED，绝不算 PASS
+    # 缺 oracle 独立 rc=3，报告 NOT_EXECUTED，绝不算 PASS
     if not oracle_path or not os.path.isfile(oracle_path):
         if oracle_path:
             reason = ("oracle 数据未采集：%s 不存在。采集需要在真实 MikuMikuDance 里跑 "

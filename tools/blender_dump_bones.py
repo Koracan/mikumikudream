@@ -1,26 +1,19 @@
 #!/usr/bin/env python3
-r"""blender_dump_bones.py -- headless Blender + mmd_tools bone-world-matrix dumper (ticket 06).
+r"""Dump bone world matrices from headless Blender + mmd_tools as JSONL.
 
-导入 PMX（可选再导一个 VMD），逐帧把每根骨的世界矩阵 dump 成 JSONL，一行一个 (frame, bone) 样本：
+Each line is {"frame": MMD frame, "bone": name_j, "m": 16 row-major numbers}.
+mmd_tools' module name depends on where the extension is installed, so all known
+names are tried and the loaded one matched by suffix. Bone names use name_j and
+empty ones are dropped because mmd_tools invents dummy bones. The scene frame is
+set to 0 before importing a VMD so the frame numbers match.
 
-    {"frame": <MMD 帧号>, "bone": "<pose_bone.mmd_bone.name_j>", "m": [16 个数]}
-
-要点（都是既有实测，别重新发现）：
-  * mmd_tools 是扩展：模块名随**装在哪**变（extensions.blender.org 的在线仓库 = bl_ext.blender_org.mmd_tools，
-    用户扩展目录 = bl_ext.user_default.mmd_tools，老式 scripts/addons = mmd_tools），下面按后缀认。
-    不要用 --factory-startup（扩展不启用）。
-  * 骨名一律用 pose_bone.mmd_bone.name_j 并**过滤空值**（mmd_tools 会自造 dummy 骨）。
-  * 导入 VMD 之前先 scene.frame_set(0)：这样 Blender 帧号 == VMD 帧号（否则默认 +1）。
-  * m 是 Blender 坐标系与 Blender 单位下的原始矩阵（行主序）。MMD 空间的换算在比较脚本里做
-    （mmd_tools 的 PMX 导入用的是 Vector.xzy * scale，即 Blender = s * (x, z, y)）。
-
-用法：
+Usage:
   blender.exe --background --python tools/blender_dump_bones.py -- \
-      --pmx D:\...\那份第三方模型见证 [--vmd D:\...\baked.vmd] --out D:\...\out.jsonl \
-      --start 0 --end 100 [--scale 0.08] [--step 1] [--flip-y 1]
+      --pmx MODEL [--vmd MOTION] --out OUT.jsonl --start 0 --end 100 \
+      [--scale 0.08] [--step 1] [--flip-y 1]
 
-  --rest N     等价于不给 --vmd（静置姿态），用来算「形变矩阵」S = W(f) * W(rest)^-1。
-  --flip-y 1   故意把 Blender 的 y 取反：专供反证 —— 没有它就无法证明这个检查会真的失败。
+--flip-y negates the Blender y row and must make a comparison fail; without it
+there is no proof that the check can fail.
 """
 
 import argparse
@@ -30,11 +23,11 @@ import sys
 
 import bpy
 
-#: mmd_tools 装在哪，它的模块名就不一样（同一个扩展，三个来源三个名字）—— 全部试一遍。
+#: mmd_tools 装在哪，模块名就不一样，全部试一遍。
 MMD_TOOLS_MODULES = (
-    "bl_ext.blender_org.mmd_tools",   # extensions.blender.org 的在线仓库
-    "bl_ext.user_default.mmd_tools",  # 手动放进用户扩展目录
-    "mmd_tools",                      # 老式 scripts/addons
+    "bl_ext.blender_org.mmd_tools",
+    "bl_ext.user_default.mmd_tools",
+    "mmd_tools",
 )
 MODEL_TYPES = {"MESH", "ARMATURE", "MORPHS"}
 
@@ -69,7 +62,7 @@ def reset_scene():
 
 
 def enabled_mmd_tools():
-    """已经加载的 mmd_tools 模块名（没有就是 None）—— 按后缀认，不认死一个名字。"""
+    """已加载的 mmd_tools 模块名（没有就 None），按后缀认。"""
     for name in sorted(bpy.context.preferences.addons.keys()):
         if name.rsplit(".", 1)[-1] == "mmd_tools":
             return name
@@ -125,7 +118,7 @@ def main():
         if not os.path.isfile(args.vmd):
             log("vmd not found:", args.vmd)
             return 2
-        # 导入前把当前帧设到 0：mmd_tools 的帧号 = vmd 帧号 + scene.frame_current + margin。
+# 导入前把当前帧设到 0，否则 mmd_tools 的帧号会偏移。
         bpy.context.scene.frame_set(0)
         root = armature
         while root.parent is not None:
@@ -167,7 +160,6 @@ def main():
                 m = obj_world @ pb.matrix
                 values = [m[r][c] for r in range(4) for c in range(4)]
                 if args.flip_y:
-                    # 只翻 y 行：任何 y 非零的骨都会超差 —— 反证开关。
                     for c in range(4):
                         values[4 + c] = -values[4 + c]
                 handle.write(

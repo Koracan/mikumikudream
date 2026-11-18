@@ -1,14 +1,6 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: tests/run_all.py -- the whole-run lock
-"""两份整跑共用 build/test-tmp/<module>/：实测第二份会删掉第一份的产物，所以第二份必须启动即点名拒绝。
-
-判据只等可判事件，不取钟、不 sleep、不给任何时长参数：
-- 第一趟整跑把「锁已拿到、产物已写好」写成一行自报，经它继承来的句柄 0 交给这条判据（判据阻塞读那根管子）；
-- 第二趟整跑是一份进程，判据等它退出（communicate 阻塞），就它这一趟去判；
-- 陈旧锁那一例的产物由那一趟整跑自己写，判据等它退出再读它写了什么。
-事件真的不来时整块由 runner 的停滞检测收走并记未判定。
-票 18 削过：「一份活 pid 的手放锁被按名拒绝」与「第二份整跑被拒」是同一件坏事的第二个输入（且它要手放一份锁）。重新立的条件：锁的读数里出现「谁持有它、它是怎么来的」。
-"""
+"""第二份整跑必须启动即拒绝：两份共用临时目录时它会删掉第一份的产物。"""
 import json
 import os
 import socket
@@ -25,7 +17,7 @@ import run_all_harness as harness  # noqa: E402
 LOCK_RELATIVE = os.path.join("build", "test-tmp", "run-all.lock")
 PRODUCTS_RELATIVE = os.path.join("build", "test-tmp", "lock-holder")
 
-#   这一族的三份探头模块共用的那一半：读自己这一趟的锁、把读到的与自己的产物写下来、并经整跑继承来的句柄 0 自报。
+# 三份探头共用这一半：读自己的锁、写下读数，经继承的句柄 0 自报。
 _PROBE = r'''import json
 import os
 import socket

@@ -1,30 +1,4 @@
 #!/usr/bin/env python3
-"""票 05 的产物级守门判据：交付的三份产物（build/mmdm.exe、build/mmdm_gui.exe 与 build/portable-build/mmdm.exe）
-的字节里都不许出现 "TEST INJECTION" 这句自称（14 个字节）。
-
-拦的是哪件真事：产品在自己身上留下"这一跑是测试注入"这句话。判据靠它反认出一条反证臂，交付出去
-就成了产品对自己的假陈述 —— 用户手里那份 exe 说自己的运行是测试。喊得出这句话的只能是产品的字节，
-所以 A 臂读产物、不读源码文本：票 07 就是这么被 grep 骗过一次 —— 一句自报被拆成 "(this is a TEST" +
-" INJECTION, not a normal path)" 两段字面量，源码里那 14 个连续字节零命中，产物里那三处却一个不少。
-零命中这条验收的唯一权威读数就是这里。
-
-产品换一种同样正确的写法它为什么仍绿：它判的是产物里没有这一句自称（14 个字节），不判旋钮叫什么、
-不判哪一行、不判措辞长什么样。改名、改写、换一处措辞，只要不再自称测试注入就绿（C 臂就是这句话）。
-
-反证只能从外面伪造，产品里没有为它留任何开关：把这句话塞进一份副本 exe（盘上的字节），同一把尺子
-必红并点名文件与偏移量；B 臂塞进去，C 臂在同一个偏移塞一段同样合法的措辞，仍绿。三份产物各判一次：
-build/ 里那一对是两条编译路径（mmdm.exe 不链接 Qt，窗口那一份把界面层与它自己的自检一起链进去），
-build/portable-build/ 那一份是便携构建（MMDM_PORTABLE_BUILD=ON）产出，一处干净不证明另一处干净。
-
-票 11 把"注入名"那一半也接上了：名单是票 11 逐条判过、判成"为了让判据变红而留在产品里的错误逻辑分支"的那七个
-名字（$MMDM_PHYSICS_NO_WRITEBACK_GATE、_CONTINUE_RESETS、_SNAPSHOT_NUDGE、_NO_INERTIA_UPDATE、_SNAPSHOT_SKIP、
-_SNAPSHOT_LIFECYCLE、$MMDM_BAKE_NO_NONFINITE_GATE），三份产物的字节里一个都不许出现。判的是名字的字节，不是
-"产品里没有那条分支"：留下的旋钮（配置 / 外部模拟 / 只为取读数那三类）照样住在产物里，所以 C 臂拿一个留下的名字
-（$MMDM_PHYSICS_SNAPSHOT_INTERVAL）塞进同一个偏移，尺子必须不叫 —— 它只认判过的名单，不认所有 $MMDM_*。
-
-判不了什么：也不判"产品里没有为判据存在的分支" —— 那条由各票的删/留表守，这里只是最后一道粗糙的边界；一条
-"名字不在产物里、但那条分支还在"的注入它判不出来（名字与分支是两件事）。
-"""
 import os
 import re
 import unittest
@@ -39,10 +13,7 @@ TMP = tmp_root.tmp_dir("t379-the-artifact-claim")
 CLAIM = b"TEST INJECTION"
 ALLOWED = b"this export reads its own progress (a simulation of an outside world, not a normal path)"
 
-#   票 11 判成"错误逻辑分支"、连代码带臂一起删掉的那七个名字，加上票 10 删掉的那一对世界输入旋钮
-#   （$MMDM_TIMELINE_WORLD_INPUT_FROM_ENV 与它的 _FRAME）：那一族是产品里为判据留的注入，判据这一侧今天
-#   没有它，产物的字节里也不许出现它的名字。这份名单是三份产物字节的判据，也是"交付产物里不许出现任何一个
-#   注入名"那半句的守门人。
+# 产物字节里不许出现这些注入名：判的是名字的字节，不是产品里有没有那条分支。
 INJECTION_NAMES = (b"MMDM_PHYSICS_NO_WRITEBACK_GATE",
                    b"MMDM_PHYSICS_CONTINUE_RESETS",
                    b"MMDM_PHYSICS_SNAPSHOT_NUDGE",
@@ -53,12 +24,11 @@ INJECTION_NAMES = (b"MMDM_PHYSICS_NO_WRITEBACK_GATE",
                    b"MMDM_TIMELINE_WORLD_INPUT_FROM_ENV",
                    b"MMDM_TIMELINE_WORLD_INPUT_FROM_ENV_FRAME")
 
-#   留下来的旋钮之一（票 11 判成"只为取读数存在的切换"）：它就在产物字节里，C 臂用它证明这把尺子只认名单。
 KEPT_SWITCH = b"MMDM_PHYSICS_SNAPSHOT_INTERVAL"
 WINDOW = 64
 
 
-#   便携构建那一份住在自己的构建目录里；$MMDM_PACK_EXE_DIR 是 mise 与打包工具共用的那一个。
+# $MMDM_PACK_EXE_DIR 由 mise 与打包工具共用。
 PORTABLE_DIR_ENV = "MMDM_PACK_EXE_DIR"
 DEFAULT_PORTABLE_DIR = os.path.join("build", "portable-build")
 PAIR_FETCH = "mise run build"
@@ -66,14 +36,14 @@ PORTABLE_FETCH = "mise run portable-build"
 
 
 def pair_paths():
-    """build/ 里那一对：$MMDM_EXE 指到哪里，另一份就是它的兄弟。"""
+    """$MMDM_EXE 指向其中一份，另一份是它的兄弟。"""
     explicit = os.environ.get("MMDM_EXE")
     base = os.path.dirname(os.path.abspath(explicit)) if explicit else os.path.join(ROOT, "build")
     return [os.path.join(base, "mmdm.exe"), os.path.join(base, "mmdm_gui.exe")]
 
 
 def portable_path():
-    """便携构建那一份：$MMDM_PACK_EXE_DIR 指到哪里（默认 build/portable-build）。"""
+    """便携构建那一份由 $MMDM_PACK_EXE_DIR 指出。"""
     explicit = os.environ.get(PORTABLE_DIR_ENV)
     if explicit:
         base = os.path.abspath(os.path.join(ROOT, explicit))
@@ -83,7 +53,7 @@ def portable_path():
 
 
 def artifact_entries():
-    """三份产物 -> [(路径, 取回命令)]；$MMDM_EXE 已经指着便携那一份时不重复判。"""
+    """三份产物 -> [(路径, 取回命令)]；$MMDM_EXE 指着便携那份时不重复判。"""
     portable = portable_path()
     entries = [(path, PORTABLE_FETCH if path == portable else PAIR_FETCH) for path in pair_paths()]
     if portable not in [path for path, _fetch in entries]:

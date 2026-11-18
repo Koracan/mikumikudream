@@ -19,7 +19,7 @@ def _tail_line(text):
     return lines[-1] if lines else ""
 
 
-#: 模块源码里那一句「本模块把自己的用例划成块」的标记（注释形式，与 WINDOW-MODULE: 同族）。
+#: 模块声明自己把用例划成块的标记。
 # marker 只用来知道该问谁；缺这一句就是不并行，永远安全的那一边
 BLOCK_MODULE_MARK = "BLOCK-MODULE:"
 
@@ -84,7 +84,7 @@ def marker_comment_line(text):
     return None
 
 
-# 字节预筛只为省掉每块一次的全量 tokenize/ast.parse：百模块规模上是每块都要付的秒级常数
+# 字节预筛只为省掉每块一次全量解析。
 DECLARATION_TOKENS = (BLOCK_MODULE_MARK.encode("ascii"), BLOCK_PLAN_FUNCTION.encode("ascii"))
 
 

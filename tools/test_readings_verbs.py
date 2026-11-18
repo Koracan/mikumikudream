@@ -1,11 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""八个动词的输出与两个出口的渲染（verdict 那两行在 account 那一份里）。
-
-failures / modules / not-run（一份读数）与 timing / latest / find（几份读数）各自把记录说成人能读的
-几行：默认有界（十几行以内）、身份字段永不截断、第一行永远是身份。render / render_md 是两个出口
-（--md 印的是同一份报告的表格那一面）。
-"""
+"""八个动词的输出与两个出口的渲染：默认有界，身份字段永不截断，第一行永远是身份。"""
 
 import json
 import math
@@ -56,11 +51,7 @@ from test_readings_model import (
 )
 
 
-# ============================ 各动词的报告 ============================
-
-
 def make_verdict(paths, args):
-    """verdict PATH...：一行身份 + 一行计数（需求书 §二.1）。"""
     limit = limit_of(args)
     readings = [load_run(path) for path in bounded(paths, limit)]
     lines = []
@@ -77,7 +68,6 @@ def make_verdict(paths, args):
             lines.append("note: %s" % note)
         rows.append({"identity": report["identity"], "counts": report["counts"], "green": report["green"],
                      "truncated": report["truncated"], "format": report["format"],
-                     #   头部那一格（票 load/03）逐条带上：--json 的消费者要能直接读到那个词。
                      "header_verdict": report["header_verdict"],
                      "header_verdict_word": report["header_verdict_word"]})
         rc = max(rc, report["rc"])
@@ -104,11 +94,6 @@ def case_rows_in_order(readings):
 
 
 def transcript_tail(readings, module, count):
-    """那个模块的现场尾巴（--tail 才走这条路）。
-
-    优先人读那份挂着的转录（那是全文）；机读那份没有挂转录，但它带着**每一块自己那份转录的尾巴**
-    —— 写入端当场读下来的那一小截，有它就印它，没有才说「这份读数没有转录」并指一下孪生在哪。
-    """
     chunks = [chunk for chunk in readings["transcripts"] if chunk["module"] == module]
     if not chunks:
         recorded = [block for block in readings["blocks"]
@@ -140,7 +125,6 @@ def transcript_tail(readings, module, count):
 
 
 def make_failures(paths, args):
-    """failures PATH：红的那几条（fail / error），一行一条 + 原因一行；--tail 才展开现场。"""
     readings = load_run(paths[0])
     counts = run_counts(readings)
     green = is_green(readings)
@@ -177,13 +161,6 @@ def make_failures(paths, args):
 
 
 def module_rows_of(readings):
-    """每个模块一行所需的那笔账（module / block / case 三种记录 join 起来，只读不判）。
-
-    那个模块**自己那笔账**（模块记录上的五个计数与累计块耗时）在场时**以它为准**：它是写入端
-    「一处账」的渲染（与逐条 [CASE] 行同源）。老读数的模块记录没有这几格，那时这一层的退路是
-    自己数 case 行（`count_cases`），并把「这是我数的」写进 counts_source —— 两个来源都在 --json 里，
-    而它们不一样时由 module_count_mismatches 说出来（形状事实，不裁定谁对）。
-    """
     modules = {}
     order = []
     def cell_for(name):
@@ -248,7 +225,7 @@ def module_line(cell):
 
 
 def dash(value):
-    """缺的那一格写 -（与写入端人读那份同一口径：window_cold_start_budget=- 就是「这个模块没有预算」）。"""
+    """缺值印 -（人读那份同一口径：- 就是「没有预算」）。"""
     return "-" if value is None else value
 
 
@@ -265,7 +242,6 @@ def sort_modules(rows, sort):
 
 
 def make_modules(paths, args):
-    """modules PATH：每模块一行 —— cases / 五个计数 / 未跑 / blocks / rc / 累计块耗时 / 冷启 / 预算。"""
     readings = load_run(paths[0])
     counts = run_counts(readings)
     green = is_green(readings)
@@ -297,11 +273,6 @@ def make_modules(paths, args):
 
 
 def died_on_of(readings, block):
-    """这一块**死在哪一例**（票 load/02）：块记录自己的 died_on 那一格，或者人读那份的 [BLOCK-DEATH] 行。
-
-    两种孪生说同一件事（写入端一个 record() 渲染两次），所以两处都认；都没有就如实返回 None
-    （老读数里没有这一格 —— 那时只能从转录尾巴上看出它在跑哪一例）。
-    """
     if block.get("died_on") is not None:
         return block.get("died_on")
     for row in readings["block_deaths"]:
@@ -311,13 +282,11 @@ def died_on_of(readings, block):
 
 
 def scene_problems_of(readings, module, block):
-    """这一块自己交代的写盘失败（人读那份的 [BLOCK-SCENE] 行 / 机读那份的 scene_problems 格）。"""
     return [item["problem"] for item in readings["scene_problems"]
             if item["module"] == module and item["block"] == block]
 
 
 def dead_block_shape(readings, block):
-    """一块「没有用例」或「rc 非零」的形状**事实**（不给裁定：flaky 这个词不在这里出现）。"""
     parts = ["module=%s block=%s pid=%s rc=%s cases=%s elapsed=%s"
              % (block.get("module"), block.get("block"), block.get("pid"), block.get("rc"),
                 block.get("cases"), seconds_text(block.get("elapsed")))]
@@ -337,7 +306,6 @@ def dead_block_shape(readings, block):
 
 
 def make_not_run(paths, args):
-    """not-run PATH：这一档**没跑什么、为什么没跑**（档位关系 + per-item 的 skip/unknown 原因）。"""
     readings = load_run(paths[0])
     counts = run_counts(readings)
     green = is_green(readings)
@@ -387,8 +355,6 @@ def make_not_run(paths, args):
     for row in bounded(dead, limit):
         shape = dead_block_shape(readings, row)
         lines.append("block: %s" % shape)
-        #   结构化那几格也一并给：--json 的消费者要能**直接读到** died_on（一份读数里除了用例清单，
-        #   它是最有用的一格），而不是从上面那句话里啃出来。
         rows.append({"class": "block", "item": "%s/%s" % (row.get("module"), row.get("block")),
                      "reason": shape, "died_on": died_on_of(readings, row),
                      "dead": row.get("dead"), "rc": row.get("rc"), "cases": row.get("cases"),
@@ -398,8 +364,6 @@ def make_not_run(paths, args):
                      % (len(dead) - limit))
     scenes = readings["scene_problems"]
     if scenes:
-        #   「这一块没能把它自己的现场写全」是**缺件**，不是判决：它说的是「本来能读到的现场有一部分没
-        #   写下来」，所以它住在 not-run 这一节（那份缺失的清单本来就归这里）。
         lines.append("scene: %d block(s) could not write their scene in full (what they printed or which"
                      " case they were on may be missing; the runner names each one below)" % len(scenes))
         for item in bounded(scenes, limit):
@@ -416,14 +380,7 @@ def make_not_run(paths, args):
             "rows": rows, "tables": tables, "problems": readings["problems"]}
 
 
-# ============================ timing / latest / find ============================
-
-
 def discover_readings(directory, limit=None):
-    """一个结果目录里的读数，**新的在前**（按文件名里的 UTC 戳排：解析器不读时钟）。
-
-    同一个 run_id 的两份孪生只算一条：机读孪生优先（人读那份只在没有它时上场，比如老证据）。
-    """
     try:
         names = os.listdir(directory)
     except OSError as exc:
@@ -445,7 +402,6 @@ def discover_readings(directory, limit=None):
 
 
 def results_dir_of(argument):
-    """一个参数要么就是结果目录，要么是一棵树（那就认它下面的 build/test-results）。"""
     nested = os.path.join(argument, RESULTS_DIRNAME)
     if os.path.isdir(nested):
         return nested
@@ -453,11 +409,7 @@ def results_dir_of(argument):
 
 
 def expand_paths(arguments, limit=None, tier=None):
-    """参数里的目录 -> 那个目录里被收录的那些读数（同一个 run_id 的两份孪生只算一份）。
-
-    tier 非空时只留那一档的读数（按 header.tier 判，不按文件名猜），并且**先过滤再截断**：
-    否则 --limit 3 --tier self-test 会取最近三条再筛，一条也不剩。
-    """
+    """先按 --tier 过滤再按 --limit 截断，否则筛选后可能一条不剩。"""
     paths = []
     for argument in arguments:
         if not os.path.isdir(argument):
@@ -475,7 +427,6 @@ def expand_paths(arguments, limit=None, tier=None):
 
 
 def percentile(values, fraction):
-    """已排序的一份数值里的分位点（取最近的**上**界那一项；n=1 就是那一项）。"""
     if not values:
         return None
     index = max(0, min(len(values) - 1, math.ceil(fraction * len(values)) - 1))
@@ -483,7 +434,6 @@ def percentile(values, fraction):
 
 
 def make_timing(paths, args):
-    """timing PATH...：跨多趟按 case 名聚合耗时（中位 / 最大 / p90），另给 perf 记录一栏。"""
     limit = limit_of(args)
     expand = None if getattr(args, "all", False) else limit
     list_paths = expand_paths(paths, expand, tier=getattr(args, "tier", None))
@@ -508,7 +458,6 @@ def make_timing(paths, args):
                 cell["values"].append(float(row["elapsed"]))
         for row in reading["perfs"]:
             if row.get("module") is None:
-                #   整趟那一行（[PERF] 的第二个生产者）：它不属于任何一块，所以另起一栏，不与块那一行混排。
                 work_rows.append({"reading": ident["run_id"], "work": row.get("work"),
                                   "blocks": row.get("blocks"), "floor": row.get("floor")})
                 continue
@@ -577,7 +526,6 @@ def summary_row(path, tier=None):
 
 
 def make_latest(paths, args):
-    """latest TREE...：一棵树（或一个结果目录）最近的那几趟 —— 每棵树最新一趟 + commit + 脏不脏。"""
     limit = limit_of(args)
     tier = getattr(args, "tier", None)
     rows = []
@@ -623,7 +571,6 @@ def make_latest(paths, args):
 
 
 def make_find(paths, args):
-    """find [DIR...]：X 之前最近的一趟（--green 才是最近一趟绿的）。"""
     before = getattr(args, "before", None)
     want_green = bool(getattr(args, "green", False))
     tier = getattr(args, "tier", None)
@@ -663,9 +610,6 @@ def make_find(paths, args):
                          " that is green" if want_green else "", ", ".join(arguments))]}
 
 
-# ============================ 渲染 ============================
-
-
 def render(report, mode):
     if mode == "json":
         payload = dict(report)
@@ -677,7 +621,6 @@ def render(report, mode):
 
 
 def render_md(report):
-    """markdown 出口：第一行仍是身份那一行（在 markdown 里它渲染成一个标题）。"""
     lines = []
     if report.get("identity"):
         lines.append(identity_line(report["identity"]))

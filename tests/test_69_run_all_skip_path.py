@@ -35,9 +35,7 @@ class FakeCaseForClassLevelCalls(unittest.TestCase):
 
 class MissingThingStillSkipsTest(unittest.TestCase):
     def test_a_missing_portable_build_is_a_refusal_not_a_silent_skip(self):
-        """A run whose modules judge delivered artifacts cannot judge anything when the portable build is
-        absent: it refuses, names the directory and the command that puts it there, and judges nothing. A
-        skip would turn that whole class of coverage into zero while still printing a green line."""
+        """Portable build 缺失必须拒跑而不是 skip；skip 会让整类覆盖静默变成绿。"""
         os.makedirs(EMPTY_EXE_DIR, exist_ok=True)
         env = dict(os.environ)
         env["MMDM_PACK_EXE_DIR"] = EMPTY_EXE_DIR

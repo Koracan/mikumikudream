@@ -1,25 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""包内那台**窗口**：净化环境里真的跑它，再判它交回来的读数。
+"""包内那台窗口：净化环境里真的跑它，再判它交回来的读数。
 
-四件事住在这里，一件一条臂：
-
-  ① 菜单每一项都接在一处**真的存在**的落点上（读那个二进制自己报的菜单表 + 它的 --api-json）：
-     落在一次调用上的行，那名字必须在这次构建注册的算子表里；落在一份脚本上的行，那份脚本必须随包。
-  ② 一个脚本能走完用户拿到包之后走的那条路（导入模型 -> 导入动作 -> 擦洗 -> 存工程 -> 新建 -> 读工程），
-     每一条调用都答 ok，存读之后同一个值的内容摘要逐字回来。走的是与命令行同一句法：python -。
-  ③ 控件树在包里建得起来：那扇窗自己报的能力表里每个控件都在（present 为真），每条菜单行都印得出字，
-     每种语言各读一遍。
-  ④ 界面文案目录的键齐全：这张菜单表的每一行在包内那份目录里都有它那一种语言的文本，且没有多出来的键。
-
-这份工具**不落临时脚本**：它交给那个二进制读的一切代码都从标准输入进去（python -），所以判据这一侧没有一份
-自己的副本要跟产品同步。
-
-为什么单独一份：这四件事共用同一批"期望值来自资产清单"的读法（fixture_facts / model_facts），而它们与
-"包这棵树"（check_portable_tree）和"随包文本"（check_portable_docs）的红理由不同。
-
-这一份里的名字由 tools/check_portable.py（**唯一入口**）转发出去：判据与打包入口读的是
-check_portable 这个名字下面的名字，不是文件 —— 所以「随包判据只有一份入口」这条性质在。
+判四件事：菜单落点、用户走的那条路（导入、擦洗、存读）、控件树、界面文案目录。
+所有交给包内程序的代码都从标准输入进去（python -），这一侧不落临时脚本。
 """
 import io
 import json
@@ -29,31 +13,24 @@ import subprocess
 
 import portable_common as common
 
-#: 窗口路径走的是**入口名**（argv[1]），不是 flag 形态；名字只在**判据**这一侧写一份。
+#: 走 argv[1] 的入口名，不是 flag。
 WINDOW_PATH_ENTRY = "python"
-#: 入口名之后那一格说「脚本从标准输入来」（产品那一侧的唯一实现在 src/host/python_host.cpp）。
 WINDOW_PATH_STDIN = "-"
-#: 脚本自己的参数只能写在 -- 之后：一个写在它前面的词会被那个二进制点名拒绝（这条判据判的就是这件事）。
+#: 脚本自己的参数只能写在 -- 之后，写在前面的词会被产品拒绝。
 WINDOW_PATH_STRAY_ARGUMENT = "an-argument-before-the-dash-dash"
-#: 这条判据带进包外去的两份输入与一个产物。
 WINDOW_PATH_MODEL = "single-body-drop.pmx"
 WINDOW_PATH_MOTION = "single-body-drop.vmd"
 WINDOW_PATH_PROJECT = "window-path.project.json"
 WINDOW_PATH_TIMEOUT = 900
 FIXTURES_DIR = os.path.join(common.REPO_ROOT, "assets", "fixtures")
 
-#: 那一次调用读回来的机读表（capability_table）里，菜单表那一格的名字，以及控件表那一格。
 MENU_CELL = "menu"
 WIDGETS_CELL = "widgets"
-#: 那份能力表由一段走标准输入的脚本读回来，印在这个前缀后面的一行是它的 JSON。
 CAPABILITY_LINE_PREFIX = "[CAPABILITY] "
 
 
 def fixture_facts(fixtures=None):
-    """从**资产自己的清单**取这条判据的期望值。-> ({名字: {path, sha256, end_frame}}, [失败行])
-
-    末帧 = 那份 VMD 的 key_frames 里**所有**帧号的最大值（会话的"活末帧"就是从键重算出来的那个数）。
-    """
+    """期望值从资产清单取；末帧是 VMD 所有键帧的最大值。-> ({名字: {path, sha256, end_frame}}, [失败行])"""
     fixtures = fixtures or FIXTURES_DIR
     lines = []
     manifest_path = os.path.join(fixtures, "manifest.json")
@@ -93,7 +70,7 @@ def fixture_facts(fixtures=None):
 
 
 def model_facts(name=WINDOW_PATH_MODEL, fixtures=None):
-    """那条路关于**测试样机**的期望值，从**资产自己的清单**取。-> ({path, sha256, bones}, [失败行])"""
+    """测试样机的期望值从资产清单取。-> ({path, sha256, bones}, [失败行])"""
     fixtures = fixtures or FIXTURES_DIR
     path = os.path.join(fixtures, name)
     manifest_path = os.path.join(fixtures, "manifest.json")
@@ -124,12 +101,7 @@ def model_facts(name=WINDOW_PATH_MODEL, fixtures=None):
 
 
 def run_in_the_package(root, arguments, cwd=None, timeout=WINDOW_PATH_TIMEOUT, env=None, script=None):
-    """跑一次**包里那个** GUI（净化环境 + cwd 在包外）。-> (rc, 原始输出)
-
-    script 非空时它走**标准输入**：argv = [exe, python, -] + arguments，与命令行同一句法，而判据这一侧
-    不落任何临时脚本 —— 那段代码只有一份来源，就是这里。语言由调用方**点名**之后传进来
-    （见 common.render_env），这里不替谁猜一种。
-    """
+    """跑包内 GUI（净化环境 + cwd 在包外）；script 非空时走标准输入。-> (rc, 原始输出)"""
     root = os.path.abspath(root)
     exe = os.path.join(root, common.GUI_PACKAGE_NAME)
     if not os.path.isfile(exe):
@@ -148,13 +120,11 @@ def run_in_the_package(root, arguments, cwd=None, timeout=WINDOW_PATH_TIMEOUT, e
 
 
 def run_window_script(root, script, arguments=(), cwd=None, timeout=WINDOW_PATH_TIMEOUT, env=None):
-    """跑一次**包里那个** GUI 的 python 入口（净化环境 + cwd 在包外）：整段脚本走标准输入。-> (rc, 原始输出)"""
     return run_in_the_package(root, list(arguments), cwd=cwd, timeout=timeout, env=env,
                               script="import mmdm\n" + "".join(line + "\n" for line in script))
 
 
 def a_capability_line(blob):
-    """那段读能力表的脚本印出来的那条 JSON。没有 ⇒ None。"""
     found = None
     for line in str(blob).splitlines():
         if line.startswith(CAPABILITY_LINE_PREFIX):
@@ -162,9 +132,6 @@ def a_capability_line(blob):
     return found
 
 
-#: 读那张能力表的脚本：一段代码走标准输入（python -），每种语言各读一遍 —— 语言由窗口自己的 set_language
-#: 算子换，所以「每种语言一遍」是**一个进程里的几次调用**，不是一个进程一种语言（真窗口的冷启动是有预算的）。
-#: 判据这一侧因此没有一份脚本文件要跟产品同步。languages 里有 None 表示不点名语言（不调 set_language）。
 def capability_tables_script(languages):
     lines = ["import json", "import mmdm"]
     for language in languages:
@@ -176,11 +143,7 @@ def capability_tables_script(languages):
 
 
 def read_the_menu_tables(root, languages, timeout=WINDOW_PATH_TIMEOUT, work_root=None):
-    """那个二进制**自己**报的菜单表，每种语言各一份：一行一个动作（稳定名 / 菜单 / 落点 / 落点的命令 / 显示文本）。
-
-    -> ({语言: {rows, widgets, operators, languages}}, [失败行])，一个进程读完所有语言。它是这份文档唯一一份
-    菜单来源：包验收的 ①、③、④ 三条臂与随包 README 的那一节都读它（手抄一份就会漂，而它正是"用户看到的名字"）。
-    """
+    """一次进程读完所有语言的菜单表；包验收与 README 都读这一份。-> ({语言: 表}, [失败行])"""
     languages = tuple(languages)
     made = work_root is None
     if made:
@@ -227,7 +190,6 @@ def read_the_menu_tables(root, languages, timeout=WINDOW_PATH_TIMEOUT, work_root
 
 
 def read_the_menu_table(root, language=None, timeout=WINDOW_PATH_TIMEOUT, work_root=None):
-    """一条语言的那一份（`read_the_menu_tables` 的薄壳）：-> ({rows, widgets, ...}, [失败行])"""
     tables, lines = read_the_menu_tables(root, [language], timeout=timeout, work_root=work_root)
     if tables is None:
         return None, lines
@@ -235,11 +197,7 @@ def read_the_menu_table(root, language=None, timeout=WINDOW_PATH_TIMEOUT, work_r
 
 
 def packaged_actions(root, language, timeout=WINDOW_PATH_TIMEOUT):
-    """跑一次包里那个 GUI，把菜单表**用点名的那种语言**读回来。-> (rows, [失败行])
-
-    语言是**必填参数**：包要装每一种语言，而那次读的每个字节都会进包 —— 不点名就让它跟着构建机的
-    区域走，正是要消灭的那件事（所以这里不给默认值）。**它不判别的任何事**。
-    """
+    """语言必填：一次渲染只出一种语言，不能跟着构建机区域走。-> (rows, [失败行])"""
     if not str(language or "").strip():
         return [], ["[FAIL] packaged_actions() has to name the language: one render produces one language"]
     table, lines = read_the_menu_table(root, language=language, timeout=timeout)
@@ -254,7 +212,6 @@ def one_line(text, limit=400):
 
 
 def the_operators_the_product_declares(root, timeout=WINDOW_PATH_TIMEOUT, work_root=None):
-    """那个二进制**自己**报的出口（--api-json）：schema 与这次构建注册的算子名。-> (dict, [失败行])"""
     made = work_root is None
     if made:
         work_root, tried = common.work_dir_outside(common.REPO_ROOT, os.path.abspath(root))
@@ -280,11 +237,6 @@ def the_operators_the_product_declares(root, timeout=WINDOW_PATH_TIMEOUT, work_r
 
 
 def check_menu_wiring(root, timeout=WINDOW_PATH_TIMEOUT, work_root=None):
-    """臂①：菜单每一行都接在一处真的落点上。-> (rc, [行])
-
-    落在一次调用上的行：那个名字必须在这次构建注册的算子表里（菜单不是一本死名单）。
-    落在一份脚本上的行：那份脚本必须随包（菜单指向的用户点得到）。
-    """
     root = os.path.abspath(root)
     lines = []
 
@@ -337,7 +289,6 @@ def check_menu_wiring(root, timeout=WINDOW_PATH_TIMEOUT, work_root=None):
 
 
 def window_path_script(model, motion, project, scrub):
-    """臂②的脚本：用户拿到包之后走的那条路，一条调用一行，末了把每一步的答案印成一行 JSON。"""
     return """import json
 import sys
 
@@ -381,7 +332,6 @@ except Exception as exc:
 
 
 def check_window_path(root, work_root=None, timeout=WINDOW_PATH_TIMEOUT):
-    """臂②：那条路走一遍，判每一步 ok、盘上那个工程、以及存读之后逐字相同的那个值。-> (rc, [行], 原始输出)"""
     root = os.path.abspath(root)
     lines = []
 
@@ -462,11 +412,6 @@ def check_window_path(root, work_root=None, timeout=WINDOW_PATH_TIMEOUT):
 
 
 def check_window_path_entry_name(root, work_root=None, timeout=WINDOW_PATH_TIMEOUT):
-    """臂②的另一半：这一个是**入口名**而不是 flag，而且脚本自己的参数只能在 -- 之后。-> (rc, [行], 原始输出)
-
-    判两件事，各有一条会红的路径：① python <脚本> 跑得起来（一条无害的调用：读一次会话状态）；
-    ② 一个写在 -- 之前的词被**点名拒绝**（rc=2 且句子里有那个词）—— 那句法只有一种写法。
-    """
     root = os.path.abspath(root)
     lines = []
     blob = ""
@@ -507,7 +452,6 @@ def check_window_path_entry_name(root, work_root=None, timeout=WINDOW_PATH_TIMEO
 
 
 def check_catalog_keys(root, language=None, timeout=WINDOW_PATH_TIMEOUT):
-    """臂④：包内那份目录里，这张菜单表的每一行都有它那一种语言的文本，而且没有多出来的键。-> (rc, [行])"""
     root = os.path.abspath(root)
     lines = []
     catalog_rel = common.I18N_CATALOG_REL
@@ -553,18 +497,16 @@ def check_catalog_keys(root, language=None, timeout=WINDOW_PATH_TIMEOUT):
     return 0, lines
 
 
-#: 那张菜单表的四个菜单标题在目录里的键（窗口自己摆的顺序见 src/gui/action_table.cpp）。
 CATALOG_MENU_KEYS = ("menu.file", "menu.edit", "menu.view", "menu.help")
 
 
 def the_suffix_of(name):
-    """一个稳定名去掉前缀之后的那一段（目录里 action.<那一段> 就是它那句文本）。"""
     prefix = "mmdm_action_"
     return name[len(prefix):] if name.startswith(prefix) else name
 
 
 def catalog_rows(path):
-    """包内那份目录 -> {key: {lang: text}}（三个 TAB 分隔的字段、# 开头是注释、空行忽略）。"""
+    """包内目录 -> {key: {lang: text}}；三列用 TAB 分隔，# 开头是注释。"""
     table = {}
     with io.open(path, encoding="utf-8", errors="strict") as handle:
         for line in handle:
@@ -579,11 +521,6 @@ def catalog_rows(path):
 
 
 def check_the_capability_table(root, timeout=WINDOW_PATH_TIMEOUT):
-    """臂③：包里那棵控件树建得起来，而且每一行菜单都印得出字 —— 每种语言各读一遍。-> (rc, [行])
-
-    判两件事，各有一条会红的路径：① 能力表里每个控件的 present 都为真（控件树真的建起来了，而不是名字还在、
-    东西没了）；② 每条菜单行的显示文本非空（那种语言的目录里有它那一句）。
-    """
     root = os.path.abspath(root)
     lines = []
     languages = common.package_languages()

@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「laid out flat by frame number」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-票 19：删了 12 条（三条只 print 不判的「读数」用例、两条夹具前提（非规范块真的不同、两根钥的夹角）、四条反证（A/B/C 与它们的 pristine 臂）、两条与结构判据重复的载体检查）。留下的判每份夹具的声明形状各一条，加一条 IK 反证（live range 会缩，test_36 的前提）。重新立的条件：某份夹具的形状变了而读它的另一条判据没有前提。
-"""
 # SELF-TEST-MODULE: assets/fixtures -- the declared shape of every fixture
 import os
 import struct

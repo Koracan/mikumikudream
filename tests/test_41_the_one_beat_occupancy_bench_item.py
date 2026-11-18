@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""原来这里在 refusals 之外还逐字找一句「exe cannot be measured for this run」；
-现在同一件事读退出码与「结果目录是空的」（refusal_problems 已经判这两样）。
-票 19：删了 5 条反证（把声明的名字或标记改掉、把待测项写进档位表、把前提拒绝拆掉、把默认结果目录挪走）：坏法都落在副本里器械自己的声明上，正控留下；红路径记在票 19 的注入表。重新立的条件：待测项的声明面多出一处不由 registry.collected_items 收集的地方。
-"""
+"""一条 bench 待测项的声明、前提与结果落点的判据。"""
 # -*- coding: utf-8 -*-
 # SELF-TEST-MODULE: mise run bench -- the one-beat occupancy bench item (the bench machine face)
 """这一票加的那一条 bench 待测项：声明齐两半、不进任何测试档、缺一格机器前提就拒绝开跑、
@@ -45,10 +42,10 @@ import tmp_root                        # noqa: E402 —— 临时根只有那一
 import test_58_run_all_bench_machine_face as bench_face  # noqa: E402 —— 那棵假 bench 树只有那一份
 
 TMP = tmp_root.tmp_dir("t179-one-beat-occupancy")
-#   假树落在**这一族自己**的临时根下（那个 helper 住在另一个模块里，它自己的临时根换成这一族的）。
+# 假树必须落在本族自己的临时根下：helper 的默认根属于另一族。
 bench_face.TMP = TMP
 
-#: 这一票加的那一条待测项：它的模块名与它的名字（结果文件里那一行的键）。
+#: 待测项的模块名与它在结果文件里那一行的键。
 ITEM_MODULE = "one_beat_occupancy"
 ITEM_NAME = "one_beat_occupancy"
 
@@ -65,22 +62,21 @@ def write(path, text):
 
 
 def fake_bench(name):
-    """一棵假 bench 树：runner 的那几份零件 + 一条便宜的假待测项（跑得起来，不起窗口）。"""
+    """一棵假 bench 树：runner 的零件加一条不起窗口的便宜假待测项。"""
     return bench_face.make_fake_bench(name)
 
 
 def run_the_runner(root, *args):
-    """跑那棵树自己的 runner。-> (退出码, 它说的全部话)"""
+    """跑那棵树自己的 runner -> (退出码, 它说的全部话)"""
     return bench_face.run_runner(root, *args)
 
 
 def result_files(root):
-    """那棵树自己写下的结果文件（人读一份 + 机读一份）。"""
     return bench_face.result_files(os.path.join(root, bench_report.RESULTS_DIRNAME))
 
 
 def refusal_problems(rc, out, files):
-    """这一跑**拒绝开始**该长什么样。空 = 它真的拒绝了。"""
+    """空 = 这一跑真的拒绝了。"""
     problems = []
     if rc != bench_face.bench_exit("EXIT_PREMISE_MISSING"):
         problems.append("the run exited %s, expected the premise one (%s): a run whose machine premise"
@@ -98,7 +94,7 @@ def refusal_problems(rc, out, files):
 
 
 def results_dir_problems(root):
-    """一次 bench 跑的结果该落在哪里。空 = 落在 bench 的结果目录里。"""
+    """空 = 结果落在 bench 的结果目录里。"""
     problems = []
     files = result_files(root)
     if len(files) != 2:
@@ -108,7 +104,7 @@ def results_dir_problems(root):
 
 
 def tier_tables():
-    """测试机器的档位名单（每一本都按模块名索引）。"""
+    """测试机器的档位名单，每一本按模块名索引。"""
     return (("the full tier table", run_all_collect.FULL_TIER_ONLY),
             ("the self-test tier table", run_all_collect.SELF_TEST_ONLY),
             ("the window cold start budget table", window_ledger.WINDOW_COLD_START_BUDGETS),
@@ -125,8 +121,6 @@ def tier_problems(tables, module_name):
 
 
 class TheItemIsDeclaredOnBothHalvesTest(unittest.TestCase):
-    """声明的两半：标记点着这个名字，BENCH_ITEMS 那一项也点着它。"""
-
     def test_the_collection_is_green_and_both_halves_name_the_item(self):
         collected, _items, problems = registry.collected_items(ROOT)
         self.assertEqual(problems, [], "\n".join(problems))
@@ -142,8 +136,6 @@ class TheItemIsDeclaredOnBothHalvesTest(unittest.TestCase):
                       "the marker does not name the item: %s" % registry.marker_lines(text))
 
 class TheItemIsInNoTestTierTest(unittest.TestCase):
-    """bench 待测项不进任何一档：它不是测试模块。"""
-
     def test_no_test_tier_names_this_bench_item(self):
         problems = tier_problems(tier_tables(), ITEM_MODULE)
         self.assertEqual(problems, [], "\n".join(problems))
@@ -154,7 +146,7 @@ class TheItemIsInNoTestTierTest(unittest.TestCase):
                          "the bench item's module sits in the test tree, so the test machine would collect it")
 
 class ThePremiseIsHardTest(unittest.TestCase):
-    """机器前提是硬的：缺一格就拒绝开始（不量、不写结果文件、点名缺的是哪一格）。"""
+    """缺一格前提就拒绝开始：不量、不写结果文件、点名缺的是哪一格。"""
 
     def test_a_missing_premise_refuses_the_run_before_any_item_starts(self):
         results = os.path.join(TMP, "refused")
@@ -171,8 +163,6 @@ class ThePremiseIsHardTest(unittest.TestCase):
         self.assertEqual(files, [], "a refused run leaves no result file behind")
 
 class TheResultLandsInTheBenchResultsDirectoryTest(unittest.TestCase):
-    """一次 bench 跑的结果落在 bench 的结果目录里。"""
-
     def test_a_bench_run_leaves_its_two_files_in_the_bench_results_directory(self):
         root = fake_bench("results-dir")
         rc, out = run_the_runner(root)

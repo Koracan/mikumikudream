@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是4 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-削过（票 20）：20 条里删了 10 条。①四条「反证」是把采集器的源码里一段文字换成另一段再跑（write_mutated_collector），
-坏法落在源码的写法上，采集器换一种写法它就红，删 ②两条同族：默认跑那一份 switches 全 null（partial 那条已覆盖）、
-默认跑里不许出现任何带 vertex 的键（产品合法地写一个 "vertex_stream": null 就会红） ③「十二份历史 /1」那条钉的是
-资产清单的长度与名字 ④「读侧要把看过的字段与文件列出来」判的是诊断文本里的字段名与 "path=" ⑤v2 缺 switches 那一格
-与 v2 声明那一条是同一个判定函数的两条输入。留下的八条只判盘上那份 provenance 的格子与采集器的退出码。"""
 # SELF-TEST-MODULE: scripts/mmd_oracle_collect.py -- the provenance cells it writes
 import contextlib
 import importlib.util

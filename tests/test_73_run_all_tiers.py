@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: tests/run_all.py -- the tier registry and the scope it reports
-"""原来这里还判 --list 印出的 bucket 话术与 [RESULT] 里的 not-run 从句；现在同一件事读读数 header 的
-not-run / collected 格子与 kind=run 的计数。删掉的两条（fast --list 的 bucket 顺序、self-test --list
-不印 bucket）只剩 stdout 句子：bucket 的内容与顺序由 NotRunBucketsComeFromOneListTest 读 header 判。
---list 的模块清单本身仍判（它是三档双向覆盖那条结构判据的机器面）。
-票 18 削过：注册表的两条反证（编一个不存在的模块、空理由）、自检档那三条标记反证、bucket 的两条同族臂、--list 与计数那一条（与真树 --list 同一事实）、self-test 那一跑再报一次 not-run 的控制臂、normalize_pattern 的五条单元用例（判的是 runner 内部那个函数）、pattern 那两条窄跑臂、无后缀默认 pattern 的拒绝（与默认 pattern 被拒同一事实）、「DEFAULT_PATTERN 不在两侧漂移」（读 mise-tasks/test.py 的源码文本）。三档双向覆盖、注册表两向、分块这几条结构判据一条未动。重新立的条件：注册表与档位进 runner 自己写下的机读读数。
-"""
 import os
 import re
 import subprocess
@@ -27,8 +21,7 @@ PLACEHOLDER_MODULE = "unittest.loader"
 
 
 def parse_listing(stdout, files):
-    """--list 的机读面逐行读回来：每一行是一个 case id，行尾括号里是它的模块。
-    -> (runner 自报的 case 数, 列出来的模块, 行数, 占位行数)"""
+    """--list 的机读面逐行读回来：每行是一个 case id，行尾括号里是它的模块 -> (自报 case 数, 模块, 行数, 占位行数)"""
     reported = None
     modules, rows, placeholders = set(), 0, 0
     for line in stdout.splitlines():
@@ -53,8 +46,7 @@ def parse_listing(stdout, files):
 
 
 def count_problems(reported, rows, held, placeholders):
-    """自报的 case 数与它自己列出来的行同一源：自报数 == 行数，自报数 == 列出来的模块各自的 case 数之和
-    + 占位行数。两条都要，因为"模块自己有零个用例"不算一档 --list 会印出来的东西。"""
+    """自报数 == 行数，且 == 各模块 case 数之和加占位行数；两条都要。"""
     if reported is None:
         return ["--list printed no [INFO] <n> cases line: the runner did not say how many cases it counted"]
     problems = []
@@ -181,7 +173,6 @@ class ThreeTiersCoverEverythingTest(unittest.TestCase):
         files = set(run_all.module_names("test_*.py"))
         discovered = self.discovered()
         # 这一趟没 discovery 到的模块：自己不带用例的辅助模块与 import 不进来的模块都在这里。
-        # 它们各自在 --list 里留下什么由下面 count_problems 读行数判，不在这里按个数"原谅"。
         not_discovered = sorted(files - set(discovered))
         full = set(run_all.FULL_TIER_ONLY)
         self_test = set(run_all.SELF_TEST_ONLY)
@@ -220,7 +211,6 @@ class ThreeTiersCoverEverythingTest(unittest.TestCase):
                          "modules outside every tier: %s" % sorted(files - set(not_discovered) - union))
 
     def test_the_count_judge_reads_a_placeholder_line_as_the_one_case_it_counts(self):
-        """占位行是 runner 数进去的一个 case：三条自报数与 2 + 1 对得上，所以这一份读数是绿的"""
         stdout = """[INFO] 3 cases (tier=fast; 2 modules)
 test_a (test_aaa_light.Light.test_a)
 test_b (test_aaa_light.Light.test_b)
@@ -233,7 +223,6 @@ test_zzz_unimportable (unittest.loader._FailedTest.test_zzz_unimportable)
                          "two cases in the listed module plus the one placeholder line is what the runner counted")
 
     def test_the_count_judge_goes_red_when_the_count_names_a_line_it_did_not_print(self):
-        """自报数比印出来的行多一行：计数与行不再是同一源（那两个数各自点名）"""
         stdout = """[INFO] 3 cases (tier=fast; 1 module)
 test_a (test_aaa_light.Light.test_a)
 test_b (test_aaa_light.Light.test_b)
@@ -242,11 +231,6 @@ test_b (test_aaa_light.Light.test_b)
         problems = count_problems(reported, rows, 2, placeholders)
         self.assertTrue(problems, "a --list that counted one case more than it printed went green")
         self.assertEqual(len(problems), 2, "both invariants are broken by that reading: %s" % problems)
-
-    # 原来还判过 --list 印出的两句 bucket 话术及其先后（test_the_fast_tier_reports_the_full_and_self_test_buckets_in_order）
-    # 与 self-test --list 不印它（test_the_self_test_list_reports_no_buckets）。那是 runner 的 stdout 散文；
-    # bucket 的内容与顺序现在读 fast 那一跑读数 header 的 not-run 格子（NotRunBucketsComeFromOneListTest），
-    # 而 test_68_run_all_result_file_header 判 fast 那一格真的在读数里。若 --list 的形状本身进了产品面，再重新立。
 
 
 class SelfTestTierReportsNoScopeTest(unittest.TestCase):
@@ -278,7 +262,7 @@ def collected_modules(pattern):
 
 
 class PatternNormalisationTest(unittest.TestCase):
-    """少写 .py 的 pattern 静默收 0 个模块而 rc 仍是 0（看起来像绿），所以归一化要判"""
+    """少写 .py 的 pattern 静默收 0 个模块而 rc 仍是 0，所以归一化要判。"""
 
     def test_the_collected_modules_do_not_depend_on_the_suffix(self):
         want = collected_modules("test_02_dsh_root.py")

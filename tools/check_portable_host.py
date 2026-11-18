@@ -1,16 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""包内那个产品**当宿主**：净化环境里由**包外**的一台客户端驱得动它（两族）。
+"""判包内那个产品能不能被包外的客户端当宿主驱动。
 
-  * 窗口那一台起来自带控制端口（票 15 的第三/第四项）：本机 socket 发一条 JSON 请求、收一条 JSON 响应；
-  * 命令行那一份自己那条起会话的手势（票 07）：`--session start` / `--session stop`。
-
-两族同形（净化环境、cwd 在包外、跑的是一份副本、起不来 / 连不上 / 被拒 = 红），共用同一套"复制到
-包外 + 连那个端口 + 读那一行"的机器，所以住在一份里。样机的期望值只有一处读法（资产清单），那一份
-住在 check_portable_window.py —— 窗口那一族与这一族读的是同一份事实。
-
-这一份里的名字由 tools/check_portable.py（**唯一入口**）转发出去：判据与打包入口读的是
-`check_portable` 这个名字下面的名字，不是文件 —— 所以「随包判据只有一份入口」这条性质在。
+两族：GUI 自带控制端口，收一条 JSON 请求、回一条 JSON 响应；命令行那一份用 --session 起停宿主。两族同形：净化环境、cwd 在包外、跑副本、起不来或连不上就是红。
 """
 import json
 import os
@@ -30,34 +22,14 @@ from check_portable_window import (
 )
 
 
-# ============================ 包内那个 GUI 的控制端口（票 15 的第三/第四项） ============================
-#
-# 这一族与 check_window_path 同形，但驱动的是**另一条缝**：包里的 GUI 起来就监听一个本机端口，
-# 一个只用标准库 socket 的客户端发一条 JSON 请求（收一条 JSON 响应）。为什么它属于「包验收」：
-# 窗口路径判的是"净化环境里点得动菜单"，端口判的是"净化环境里**外部工具真的驱得动**"——
-# 用户拿到包之后第二个会做的事就是拿脚本连它。
-#
-# 三条纪律（与窗口路径同源，理由见上面那段）：
-#   ① 净化环境：**剥掉 PATH 上的 Qt 与 Python、清空所有 MMDM_\* 变量**，cwd 在仓库外。
-#      净化环境里没有 $MMDM_DATA_DIR，于是产品按「便携」那条路把数据根放在 **exe 旁边** ——
-#      那是**包里**。所以判据跑的是**包的一份副本**（复制到仓库外的工作区），绝不改包本身：
-#      偏好开关、端口文件与运行期目录全部落在那份副本里，判完删掉。
-#   ② 端口号永远是**产品报的那个**：默认那一档**不带 flag**（新装 = 没有偏好文件 + 系统挑一个
-#      空闲端口），判据从不假定某个固定端口是空的。注意那一行的 source 判的是「是谁决定的」：
-#      带上 --port 0 时它变成 command-line，而「新装默认开」那一档要判的是 default。
-#   ③ 跑不起来 / 连不上 / 请求被拒 ⇒ **红**（不是 skip）：这一族的整个意义就是"它真的能用"。
-
-#: stdout 那一行 [PORT] 的形状（产品自己印的 key=value，判据按它读）。
 PORT_LINE_RE = re.compile(r"^\[PORT\] (?P<fields>.*)$")
-#: 偏好开关那份文件 / 端口号那份文件（相对便携数据根；名字只在**判据**这一侧写一份，
-#: 产品那一份是 src/gui/control_port.cpp 的 control_port_preference_file_name()）。
 PORT_PREFERENCE_FILE = "control-port"
 PORT_PUBLISHED_FILE = "control-port.json"
 PORT_TIMEOUT = 180
 
 
 def port_line_fields(line):
-    """stdout 那一行 [PORT] -> {key: value}（双引号那一格原样留着，判据只比内容）。"""
+    """[PORT] 行 -> {key: value}；带引号那一格原样留着。"""
     match = PORT_LINE_RE.match(str(line).strip())
     if match is None:
         return None
@@ -71,13 +43,7 @@ def port_line_fields(line):
 
 
 def copy_package_outside(root, work_root):
-    """把一棵包树**复制**到仓库外的工作区里，返回那份副本的路径。
-
-    为什么必须复制而不是就地跑：净化环境里没有 $MMDM_DATA_DIR，于是产品按「便携」那条路把
-    数据根放在 exe 旁边 —— 也就是**包里**。就地跑会在包里写下 config/control-port.json 与
-    config/control-port（偏好开关），那是判据**改了被它判的东西**（还顺手破坏逐字节可复现：
-    多出来的运行期文件会进下一次 zip）。所以判据跑副本，判完删掉。
-    """
+    """跑包外副本：就地跑会把便携数据写进被测包。"""
     os.makedirs(work_root, exist_ok=True)
     copy = os.path.join(work_root, os.path.basename(os.path.abspath(root)))
     shutil.rmtree(copy, ignore_errors=True)
@@ -86,29 +52,20 @@ def copy_package_outside(root, work_root):
 
 
 def run_script_at(port, code, read_timeout=PORT_TIMEOUT):
-    """这条线上唯一那条请求：把这段代码交给宿主跑，读回那五格（status / result / stdout / stderr / message）。"""
+    """发一条 run_script 请求，读回那五格。"""
     return ask_json_at(port, {"type": "run_script", "code": code}, read_timeout=read_timeout)
 
 
 def operator_code(name, params):
-    """一条算子调用的代码：名字 + 逐字实参，答案里那一半数据（写算子没有这一半）放进 result。"""
     spelled = "".join(", %s=%r" % (key, value) for key, value in sorted((params or {}).items()))
     return "import mmdm\nresult = mmdm.invoke_operator(%r%s).get('data')" % (name, spelled)
 
 
-#: 会话状态那一条只读读数：判据要的那几格（有没有模型、几根骨、站在哪一帧、哪一份资产）。
 STATE_CODE = "import mmdm\nresult = mmdm.invoke_operator('state')['data']"
 
 
 def ask_json_at(port, request, read_timeout=PORT_TIMEOUT):
-    """一条请求一封答案：连上、发"紧凑 JSON + NUL"、**不半关**、读到 EOF（票 01 /）。
-
-    半关只是端口接受的**另一种**结束方式：它会把这**条等待答案的连接送进"半关 + 空闲"那个
-    会被环境按 120.0 s 拆掉的状态**，答案于是丢在传输里。请求的结束就是那个 NUL 字节。
-
-    两份前端（界面层那台宿主 / 命令行那台宿主）走的是**同一个**线形状，所以这一个函数是判据这一侧
-    的那一份实现（PackagedPort 与宿主那一族都引它）。
-    """
+    """发紧凑 JSON 加 NUL 并读到 EOF；不能半关，否则答案会丢在传输里。"""
     payload = json.dumps(request).encode("utf-8")
     sock = socket.create_connection(("127.0.0.1", port), timeout=read_timeout)
     try:
@@ -125,18 +82,13 @@ def ask_json_at(port, request, read_timeout=PORT_TIMEOUT):
 
 
 class PackagedPort(object):
-    """包内那个 GUI 在**净化环境**里跑起来的那一面：它的端口就是被驱动的那一面。
-
-    它跑的是**包的一份副本**（见 copy_package_outside）：净化环境里数据根跟着 exe 走，
-    判据必须能写偏好开关 / 端口文件而不碰包本身。cwd 在仓库外，也不在这棵副本里。
-    """
 
     def __init__(self, copy_root, work_root, argv=None, preference=None, env=None,
                  timeout=PORT_TIMEOUT):
         self.root = os.path.abspath(copy_root)
         self.work = os.path.abspath(work_root)
         os.makedirs(self.work, exist_ok=True)
-        #   便携数据根 = exe 旁边（净化环境里没有 $MMDM_DATA_DIR，产品走的就是这一条）。
+        # 净化环境里便携数据根就在 exe 旁边。
         self.data = self.root
         if preference is not None:
             self.write_preference(preference)
@@ -161,7 +113,6 @@ class PackagedPort(object):
                 return
             time.sleep(0.05)
 
-    # ---- 偏好开关与端口文件（都在那份副本的便携数据根里）----
     @property
     def preference_path(self):
         return os.path.join(self.data, "config", PORT_PREFERENCE_FILE)
@@ -182,7 +133,6 @@ class PackagedPort(object):
         except (OSError, ValueError):
             return None
 
-    # ---- 报出的那一行 ----
     @property
     def stdout_line(self):
         found = self._find_port_line()
@@ -195,7 +145,7 @@ class PackagedPort(object):
         try:
             for line in self.proc.stdout:
                 self.lines.append(line.rstrip("\n"))
-        except Exception:      # noqa: BLE001 —— 管道关了就是读完了
+        except Exception:      # noqa: BLE001
             pass
 
     def _find_port_line(self):
@@ -205,14 +155,12 @@ class PackagedPort(object):
                 return fields
         return None
 
-    # ---- 一次请求 ----
     def ask_json(self, request, read_timeout=PORT_TIMEOUT):
-        """这个端口上的一条请求：线形状只有一份实现（见 ask_json_at）。"""
         return ask_json_at(self.port, request, read_timeout)
 
     @staticmethod
     def connect_refused(port, timeout=5):
-        """连那个端口 ⇒ 必须是**看得见的**失败（抛 OSError），不是静默地把请求丢掉。"""
+        """连那个端口必须是看得见的失败：拒绝返回 True，有人应答返回 False。"""
         probe = socket.socket()
         probe.settimeout(timeout)
         try:
@@ -227,15 +175,14 @@ class PackagedPort(object):
         try:
             self.proc.terminate()
             self.proc.wait(timeout=30)
-        except Exception:      # noqa: BLE001 —— 关掉自己起的进程，失败就硬杀
+        except Exception:      # noqa: BLE001
             try:
                 self.proc.kill()
             except Exception:
                 pass
         self._reader.join(timeout=10)
         if self.proc.stdout is not None:
-            #   关掉它自己起的那个管道（不关的话 unittest 会报 ResourceWarning，而那会让整跑的输出
-            #   变脏 —— 判据自己的噪声不许盖住产品的结论）。
+            #  关掉自己起的管道，免得 unittest 报 ResourceWarning 弄脏输出。
             try:
                 self.proc.stdout.close()
             except Exception:  # noqa: BLE001
@@ -250,13 +197,7 @@ class PackagedPort(object):
 
 
 def check_control_port_in_purified_env(root, work_root=None, timeout=PORT_TIMEOUT):
-    """票 15 净化环境里：包里那个 GUI 的控制端口**默认开**、连得上、跑得通一条请求。
-
-    净化环境由 common.purified_env() 给（剥掉 PATH 上的 Qt 与 Python、清空所有 MMDM_* 变量），
-    cwd 在仓库外，跑的是**包的一份副本**（净化环境里数据根跟着 exe 走，就地跑会改包）。
-    **不带任何 flag**：那是"新装"那一档（没有偏好文件 ⇒ 默认开），端口号由系统挑一个空闲的。
-    -> (rc, [行])
-    """
+    """判净化环境里 GUI 端口默认开且能答一条请求；返回 (rc, [行])。"""
     root = os.path.abspath(root)
     lines = ["[INFO] control port: sanitized environment (PATH=%s; no MMDM_* at all); it runs a copy of the package and the criterion does not modify the package"
              % common.purified_env()["PATH"]]
@@ -328,12 +269,7 @@ def check_control_port_in_purified_env(root, work_root=None, timeout=PORT_TIMEOU
 
 
 def check_control_port_preference_off(root, work_root=None, timeout=PORT_TIMEOUT):
-    """票 15 偏好开关写成 off 之后，净化环境里**连不上**，而那是**看得见**的失败（点名原因）。
-
-    "看得见"判两样：① 那一行明说 listening=0 并点名是那份偏好文件；② 连那个端口真的被拒绝
-    （抛 OSError，而不是静默把请求丢掉）。控制组：1 号端口本来就通，那一臂不许靠它成立。
-    -> (rc, [行])
-    """
+    """判偏好开关写成 off 后连接被看得见地拒绝；返回 (rc, [行])。"""
     root = os.path.abspath(root)
     lines = []
     if not os.path.isfile(os.path.join(root, common.GUI_PACKAGE_NAME)):
@@ -355,9 +291,6 @@ def check_control_port_preference_off(root, work_root=None, timeout=PORT_TIMEOUT
     work_root = os.path.abspath(work_root)
     try:
         copy = copy_package_outside(root, work_root)
-        #   先原样开一次（拿到产品挑的那个号，并证明那个号上**有人**在听），再在**同一棵副本**里
-        #   把偏好开关写成 off 重开一次，断言那个号上**没有人在听** —— 于是"连不上"判的是产品，
-        #   不是碰巧，也不是"那个号本来就不通"。
         with PackagedPort(copy, work_root, timeout=timeout) as on_session:
             taken = on_session.port
             ok = note(isinstance(taken, int) and taken > 1,
@@ -369,9 +302,7 @@ def check_control_port_preference_off(root, work_root=None, timeout=PORT_TIMEOUT
                        "positive control: somebody really is listening on that port (so the failed connection below is the product behaviour): %s" % taken,
                        "the positive control broke down: nobody was listening on %s to begin with, so that arm judges nothing" % taken)
             on_session.close()
-            #   正控那一次是我们**硬结束**的（terminate），产品没走到"窗口正常关掉时删掉它"那一步，
-            #   于是它那份端口文件留在副本里。它是上一场的残留，不是这一场写的 ——
-            #   "关着就不写端口文件"这一条要判的是**这一场**，所以先把这块残留删掉。
+            # 硬结束会留下上一场的端口文件；判这一场之前先删掉。
             stale = os.path.join(copy, "config", PORT_PUBLISHED_FILE)
             if os.path.isfile(stale):
                 os.remove(stale)
@@ -407,41 +338,13 @@ def check_control_port_preference_off(root, work_root=None, timeout=PORT_TIMEOUT
     return 0, lines
 
 
-# ============================ 包内那个命令行程序当宿主（票 07） ============================
-#
-# 上面那一族驱动的是**窗口那一台**（GUI 起来自带端口）；这一族驱动的是**另一个入口**：解压出来的
-# 那个命令行程序自己那条起会话的手势（`--session start` / `--session stop`）。为什么它也属于
-# 「包验收」：用户拿到包之后常常**没有窗口也要一个会话**（脚本、外部 agent、自动化），而这条路要
-# 成立得同时满足两件只有在这一层才判得了的事：
-#
-#   ① 那个 exe 在净化环境里自己就是一台宿主 —— 不依赖本机装的 Qt / Python（PATH 上什么都没有）；
-#   ② 它的数据根是**包自己**那一份 —— 解压即用，不往 %LOCALAPPDATA% 里写（净化环境里没有
-#      $MMDM_DATA_DIR，产品按「便携」那条路把数据放在 exe 旁边）。
-#
-# 三条纪律与上面两族同源：
-#   * 净化环境（剥掉 PATH 上的 Qt 与 Python、清空全部 MMDM_*）、cwd 在包外、跑的是**包的一份副本**
-#     （数据根跟着 exe 走 ⇒ 就地跑会在包里写下 config/control-port.json，那是判据改了它判的东西）；
-#   * 期望值来自资产清单（assets/fixtures/manifest.json 的 counts.bones 与 sha256），不在这里手抄；
-#   * 起不来 / 连不上 / 装载不了 / 收不掉 ⇒ **红**（不是 skip）：这条判据的整个意义就是"它真的能用"。
-#
-# 判的是**会话读数与端口文件**（不看像素、不截图，一个 mmdm_gui.exe 都不起）。
-
-#: stdout 那一行 [SESSION] 的形状（产品自己印的 key=value；start / host / stop 三行同一个形状）。
 SESSION_LINE_RE = re.compile(r"^\[SESSION\] (?P<verb>[a-z]+) (?P<fields>.*)$")
-#: `--data-dir` 报出来的那个根（产品自己说的；判据拿它与那棵副本逐字比）。
 DATA_ROOT_LINE_RE = re.compile(r"^\[INFO\] data root: (.+)$", re.M)
-#: 这一族要起两个进程（start 一个、stop 一个，而宿主自己是第一个的子进程），界比上面两族宽一点。
+#: 这一族要起两个进程，所以界比上面两族宽。
 HOST_PATH_TIMEOUT = 600
-#: 判"那个端口还有人答应吗"的那一次连接：这台机器上连一个没人听的回环端口要 ~2 s 才回拒绝
-#: （不是立刻 RST），所以界给宽一点 —— 那不是放宽判据，是"等一个看得见的拒绝"。
+#: 连一个没人听的回环端口大约要两秒才回拒绝，不是立刻 RST，所以界放宽。
 PORT_PROBE_TIMEOUT = 10
 def packaged_script_problems(script, before_state, model, motion, brought, brought_motion, scrub):
-    """那条脚本臂的判定：那一段 Python 真的跑了，而且它读的是**这一台自己那份会话**。-> [点名的行]
-
-    纯函数（喂一份坏读数的人与正控读的是**同一个**判定）：每一条期望值都有自己的出处 —— 骨数与末帧
-    来自资产清单，擦洗那一帧由末帧算出来，而"它看见的就是这条端口上那份会话"由这个函数里那三条
-    对账（模型 / 动作 / 擦洗前后那一格）说。
-    """
     problems = []
     if script.get("status") != "ok":
         problems.append("a request did not run on the packaged host (status=%r message=%r): %s"
@@ -474,12 +377,6 @@ def packaged_script_problems(script, before_state, model, motion, brought, broug
 
 
 def the_packaged_script(model, motion, scrub):
-    """最后那条臂真的跑的那一段 Python：装载（模型 + 动作）-> 擦洗 -> 点名读数。
-
-    每一格的期望值都有出处：骨数与末帧来自**资产自己的清单**（check_portable_window 那一份读法），
-    擦洗到的那一帧由末帧算出来（与窗口那条路同一个算法），而"它读的是这一台自己那份会话"由随后
-    同一条端口上的读数对账 —— 这一段脚本自己不去盘上读任何东西。
-    """
     return ("import mmdm\n"
             + door_script(model, motion)
             + ("mmdm.invoke_operator('set_frame', frame=%d)\n"
@@ -492,12 +389,11 @@ def the_packaged_script(model, motion, scrub):
 
 
 def one_line(text, limit=400):
-    """一行摘要：判词里贴多行输出会把别的读数挤掉，判据判了什么就看不见了。"""
+    """把输出压成一行，免得挤掉别的判据读数。"""
     return " | ".join(line.strip() for line in (text or "").splitlines() if line.strip())[:limit]
 
 
 def printed_lines(text):
-    """一段脚本印出来的那些 'NAME value' 行 -> {NAME: value}（只读它自己印出来的那个形状）。"""
     found = {}
     for line in (text or "").splitlines():
         name, _, value = line.partition(" ")
@@ -507,11 +403,7 @@ def printed_lines(text):
 
 
 def session_lines(blob):
-    """那几行 [SESSION] ... -> [{"verb": ..., "fields": {...}, "raw": ...}]。
-
-    fields 只按 "key=value" 切：reason 那一格带引号与空格，于是它会被切成几段 —— 判据一个字节都
-    不读它（措辞只用来报，不用来判）。
-    """
+    """[SESSION] 行 -> [{verb, fields, raw}]；带引号的字段可能切开，只报不判。"""
     found = []
     for line in (blob or "").splitlines():
         match = SESSION_LINE_RE.match(line.strip())
@@ -528,9 +420,7 @@ def session_lines(blob):
 
 
 def as_count(value):
-    """那一格当一个计数读（JSON 里的数、那一行里那个数字串都收）；不是数就给 None ——
-    "缺了这一格"与"它是 0"不是同一件事，而这个函数就是那个区别的那一处实现。
-    """
+    """按计数读那一格；缺项或不是数就给 None，None 不是零。"""
     if isinstance(value, bool) or value is None:
         return None
     if isinstance(value, (int, float)):
@@ -544,13 +434,12 @@ def as_count(value):
 
 
 def reported_data_root(blob):
-    """`--data-dir` 报出来的那个根；找不到给 None（调用方按"它没说出来"处理，不猜）。"""
+    """返回 --data-dir 报出来的根；没说就是 None。"""
     match = DATA_ROOT_LINE_RE.search(blob or "")
     return match.group(1).strip() if match else None
 
 
 def run_the_packaged_cli(exe, argv, cwd, env=None, timeout=HOST_PATH_TIMEOUT):
-    """跑一次包里那个命令行程序（净化环境 + cwd 在包外）。-> (rc, stdout, stderr)"""
     try:
         proc = subprocess.run([exe] + list(argv), cwd=cwd,
                               env=env if env is not None else common.purified_env(),
@@ -562,30 +451,14 @@ def run_the_packaged_cli(exe, argv, cwd, env=None, timeout=HOST_PATH_TIMEOUT):
 
 
 def collect_the_host(cli, work_root, host, timeout=PORT_TIMEOUT):
-    """一条判据红了也不许在机器上留一台没人要的宿主：先礼（那条手势）后兵（**按身份**收）。
-
-    后兵不许按裸 pid：宿主走掉之后那个号会被回收给别人，于是那一枪落在**别人刚起的**一个健康子
-    进程上（这一族原来写的就是 `taskkill /F /PID <号>`）。这里只收**自己起的那个**：凭据记的是它
-    自己的创建时间，收之前重开那个号核对、动手落在**同一个句柄**上 —— 那一份实现只有一处
-    （tools/process_identity.py）。
-
-    -> (结局, 一句理由)：只有 COLLECTED 才意味着**动了手**（其余三种都什么都没做），调用方把这句话
-    原样报成一行读数。
-    """
+    """按身份收自己起的宿主，绝不按裸 pid（pid 会被回收）；返回 (结局, 理由)。"""
     run_the_packaged_cli(cli, ["--session", "stop"], work_root, timeout=timeout)
     return process_identity.collect(host)
 
 
 def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=None,
                                                 timeout=HOST_PATH_TIMEOUT):
-    """票 07 净化环境里：解压出来的那个命令行程序**真的能当宿主**。
-
-    整条路：`--session start`（后台宿主，终端立刻返回、印出端口与 pid）=> 经控制端口读一次**会话**
-    （装载包外带进来的那个测试样机：装载前后那一块会话读数的差）=> `--session stop`（**不带端口号**：
-    哪一台由数据根里那份端口文件说）=> 那个端口不再答应、那份文件不在了。
-
-    -> (rc, [行])
-    """
+    """判解压出来的命令行程序能不能经端口当宿主；返回 (rc, [行])。"""
     root = os.path.abspath(root)
     lines = ["[INFO] the windowless host: sanitized environment (PATH=%s; no MMDM_* at all); cwd outside the package and outside the repository; it runs a copy of the package and the criterion does not modify the package"
              % common.purified_env()["PATH"]]
@@ -603,8 +476,6 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
     lines += more
     if model is None:
         return 2, lines
-    #   那条脚本臂还要**动作**那一份样机（装载 -> 擦洗 -> 点名读数里"擦洗"要一条真的活范围）：
-    #   它的末帧与 sha256 同样只有一处读法（资产清单，与窗口那条路读的是同一份）。
     facts, more = fixture_facts(fixtures=fixtures)
     lines += more
     if facts is None:
@@ -637,8 +508,6 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
         shutil.copyfile(model["path"], brought)
         brought_motion = os.path.join(inbox, os.path.basename(motion["path"]))
         shutil.copyfile(motion["path"], brought_motion)
-        #   擦洗到哪一帧：由**末帧**算出来（与窗口那条路同一个算法），保证它落在活范围里且不是装载后
-        #   那一格 —— 于是"游标真的动了"是可判的。
         scrub = max(1, int(motion["end_frame"]) // 2)
         if scrub >= int(motion["end_frame"]):
             scrub = max(1, int(motion["end_frame"]) - 1)
@@ -646,7 +515,6 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
         lines.append("[INFO] the windowless host: working directory %s; the data root is the package's own copy (%s); the test model is carried in from outside the package (%d bones, sha256 %s)"
                      % (work_root, copy, model["bones"], model["sha256"][:12]))
 
-        #  ① 数据根是**包自己**那一份 —— "解压即用"那句话在判据这一侧就是这个读数。
         rc, blob, err = run_the_packaged_cli(cli, ["--data-dir"], work_root, timeout=timeout)
         raw += [blob, err]
         reported = reported_data_root(blob)
@@ -655,7 +523,6 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
              "the program (rc=%d) reports the data root %r while the copy of the package is %s -- a package whose data root is not its own is not 'unpack and use': %s"
              % (rc, reported, copy, one_line(err or blob)))
 
-        #  ② `--session start`：后台宿主，终端立刻返回，印出端口与 pid。
         start_rc, start_out, start_err = run_the_packaged_cli(cli, ["--session", "start"], work_root,
                                                              timeout=timeout)
         raw += [start_out, start_err]
@@ -664,11 +531,6 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
         start_fields = (start or {}).get("fields") or {}
         host_port = as_count(start_fields.get("port"))
         host_pid = as_count(start_fields.get("pid"))
-        #   收尾只收自己起的那一台：凭据说的是**它自己的创建时间**（在它自己的句柄上读到的），不是一个
-        #   号 —— 那个号现在归谁，收尾那一侧说了不算。凭什么认为记下的那一刻那个号指的是它：start 那一
-        #   行里的 pid 是**宿主自己**在它自己那根管子上印出来的（父进程原样转印，见
-        #   src/cli/session_host.cpp 里 --session host 印的那一行）。它已经不在 ⇒ 记不下来（None）：
-        #   没有可判的身份，收尾就什么都不做。
         host_record = (process_identity.of(
             host_pid, witness="the host printed this pid itself on its own pipe (the start line)")
             if host_pid else None)
@@ -681,8 +543,6 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
                           " the unpacked command line program cannot hold a session"
                           % (start_rc, one_line(start_out, 200), one_line(start_err, 300), missing))
         if start is not None:
-            #   那一行在（哪怕它不完整）才逐格判它 —— 一行都没有的时候上面那一句已经点名了原因，
-            #   再补两句"这一格是 None"只会把真正的读数挤掉。
             started_ok &= note(isinstance(host_port, int) and 1 <= host_port <= 65535
                                and isinstance(host_pid, int) and host_pid > 0
                                and start_fields.get("authentication") == "none",
@@ -699,7 +559,6 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
                                % (start_fields.get("protocol"), start_fields.get("address"),
                                   common.PORT_PROTOCOL, common.LOOPBACK_ADDRESS))
 
-        #  ③ 端口文件：那份文件与那一行说的是同一件事（"这个数据根上有没有宿主"读的就是它）。
         published = None
         if os.path.isfile(port_file):
             try:
@@ -722,7 +581,6 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
             lines.append("[FAIL] the windowless host: no host came up, so no reading could be taken over its port"
                          " (the raw run: %s)" % one_line(" / ".join(raw), 500))
         else:
-            #  ④ 这条线上那一条请求：它答得出，那五格就在。
             answer = run_script_at(host_port, "result = {'one': 1}", read_timeout=timeout)
             raw.append(json.dumps(answer, ensure_ascii=False))
             note(answer.get("status") == "ok" and answer.get("result") == {"one": 1},
@@ -731,8 +589,6 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
                  "one request did not go through: %s"
                  % one_line(json.dumps(answer, ensure_ascii=False), 220))
 
-            #  ⑤ 会话读数：装载那个测试样机**之前**这一格是空的，装载**之后**它按资产清单说的那个数
-            #     非空 —— 差分就是"真的把它装进会话了"，不是"那条请求答应了"。
             before = run_script_at(host_port, STATE_CODE, read_timeout=timeout)
             raw.append(json.dumps(before, ensure_ascii=False))
             before_state = before.get("result") if isinstance(before.get("result"), dict) else {}
@@ -770,10 +626,6 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
                  "the session names %r as its model while the criterion carried %s in: that is not the file this run fed it"
                  % (after_state.get("model_reference"), brought))
 
-            #  ⑤b 这条路里真的跑得动一条**脚本**：那一段 Python 装载（模型 + 动作）-> 擦洗 -> 点名读数，
-            #     它看见的是**这一台自己那份会话**。读数取自它自己印出来的那几行，再拿**同一条端口**先
-            #     后读回来的会话状态对一遍：装载那两格（骨数 / 末帧）有资产清单当出处，擦洗落在末帧算
-            #     出来的那一帧上、而脚本跑之前端口读到的是**另一格**（所以"游标真的动了"不是空话）。
             before_script = run_script_at(host_port, STATE_CODE, read_timeout=timeout)
             raw.append(json.dumps(before_script, ensure_ascii=False))
             before_script_state = (before_script.get("result")
@@ -794,7 +646,6 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
                  % (model["bones"], motion["end_frame"], scrub, before_script_state.get("frame")),
                  " | ".join(problems))
 
-        #  ⑥ 把它收掉：那条手势**不带端口号**（哪一台由数据根里那份端口文件说）。
         stop_rc, stop_out, stop_err = run_the_packaged_cli(cli, ["--session", "stop"], work_root,
                                                           timeout=timeout)
         raw += [stop_out, stop_err]
@@ -809,9 +660,6 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
         note(isinstance(host_port, int) and str(stop_fields.get("port", "")) == str(host_port),
              "the stop line names the port the start line printed (%s): both read the same file" % host_port,
              "the stop line names port=%r while the start line printed %r" % (stop_fields.get("port"), host_port))
-        #   它真的走了：那个端口不再答应（这一次连接必须**看得见地失败**），那份文件也不在了。
-        #   控制组：上面那几条请求都连在**同一个**端口上 —— 所以"连不上"这次是一个变化，不是碰巧，
-        #   也不是"那个端口本来就不通"。
         if host_port:
             refused, why = PackagedPort.connect_refused(host_port, timeout=PORT_PROBE_TIMEOUT)
             note(refused, "after that gesture nobody is listening on 127.0.0.1:%s any more (%s)" % (host_port, why),
@@ -821,7 +669,6 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
                  "the host is gone and %s is still there: a stale file sends the next reader to a port that no longer exists"
                  % port_file)
 
-        #  ⑦ 这一跑一个字节都没从仓库里读（cwd 在包外，输入是从包外带进去的那一份）。
         joined = "\n".join(raw).replace("\\", "/")
         note(common.REPO_ROOT.replace("\\", "/") not in joined,
              "nothing in this run names the repository: the host, the inputs and the data root are all outside it",

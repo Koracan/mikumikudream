@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是4 条英文句子断言（例如「the main-checkout candidate is unavailable」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-
-票 15：删了 5 条。git 给出意外形状那五条收成两条（不是仓库 / 输出不是两行），其余三条「git 不能跑」「锚不是树顶」「common dir 不叫 .git」是同一个「不猜」的第二个形状；「祖先链长度是 6」钉的是一个默认值，改深一层是合法改动；「第一个自动候选就是那个主检出」与「每条消息把主检出列在锚前」重复。重新立的条件：定位器多出一种会静默落到别的目录的坏法。
-
-第二轮（误咬表）：又删了 4 条（候选标签 main checkout 的措辞与顺序、git 的 rc=128/not a git repository、two lines、<anchor> 标签）。重新立的条件：定位多出一种只有消息文本能判的坏法。
-
-票 14（文本 / i18n）：删了首个候选里 main checkout 那半句标注；解析出来的路径与「找到没找到」仍在判。重新立的条件：候选表成为机器消费的产品面。"""
 # SELF-TEST-MODULE: tools/dsh_root.py -- the checkout and asset roots of this tree
 import contextlib
 import os

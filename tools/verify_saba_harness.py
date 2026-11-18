@@ -1,30 +1,14 @@
 #!/usr/bin/env python3
-"""saba oracle harness：**pin 只住在本文件**（与 tools/verify_*_vendor.py 同形状）。
+"""校验 saba oracle harness 的 pin、部署配方与构建产物。
 
-配方（**进 git**）：`tools/saba_harness/*` 的六份 —— saba_dump.cpp / saba_physics_stub.cpp / CMakeLists.txt /
-                   compare_bone_dumps.py / selftest.py / fidelity.py（同目录的 README.md 是散文：不进部署、
-                   也不逐字节比对）
-部署（**不进 git**）：`<vendor>/saba/**`          上游只读子集（src + external/glm + external/spdlog + LICENCE
-                                               + REVISION.txt）
-                     `<vendor>/saba-harness/**`  配方副本 + 构建产物 saba_dump.exe
-可选上游 clone：`<vendor>/saba-upstream`（`--fetch` 会建；也可用 `$MMDM_SABA_UPSTREAM` 指一个已有的干净 clone）
-
-校验分两层（强的在上）：
-  ① 永远要：`REVISION.txt` 点名的 revision == pin；配方文件齐；产物在；**部署的副本 == 仓库配方**
-     （**逐字节**比较 —— 两边的行尾都由 `tools/.gitattributes` 的 `text eol=crlf` 钉成确定的 CRLF）。
-     先前那种「按行尾归一化再比」的写法**已退休**（实测：它对行尾漂移是瞎的，而 raw 能红）。
-  ② 有上游 clone 时额外要：clone 的 HEAD == pin，且部署的 `src/` 与 clone 的 `src/` **逐字节相同**
-     （只信一个自述文件是不够的；这条能抓住「源码被改过」）。
-
-为什么这样切（2026-09 的事故）：一次清理把 `.dsh/vendor/saba-harness/` 整个删了，而那套 harness 的
-**源码与构建配方从来没进过 git** ⇒ 5 条 saba 交叉验证用例从此**静默跳过**（没人看见）。现在：
-  ① 配方进 git ⇒ 一台新机器用一条命令就能重建；② skip 理由里点名那条命令（规矩 2）；
-  ③ 「部署 == 配方」与「部署 src == 上游 src」两条都能红（规矩 1）。
-
+pin 只住在本文件，不另写一份。
 用法：
-  <python> tools/verify_saba_harness.py            # 校验（问题逐条 [FAIL]，rc=1）
-  <python> tools/verify_saba_harness.py --fetch    # 取回 + 部署 + 重建 + 校验
-  <python> tools/verify_saba_harness.py --status   # 只打印状态（rc 永远 0）
+  <python> tools/verify_saba_harness.py
+  <python> tools/verify_saba_harness.py --fetch
+  <python> tools/verify_saba_harness.py --status
+
+校验逐字节：部署的配方必须与仓库配方一致；有上游 clone 时，部署源码还必须与它的 src 一致。
+退出码：0 = 就位；1 = 有问题；--status 恒为 0。
 """
 import argparse
 import os
@@ -38,18 +22,17 @@ REPO_ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-import cmake_driver  # noqa: E402 —— 工具链解析只有一份实现
-import vendor_refs  # noqa: E402  —— vendor 根解析的**唯一**实现
+import cmake_driver  # noqa: E402
+import vendor_refs  # noqa: E402
 
-import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节）
+import hashing  # noqa: E402
 
-# ---------------------------------------------------------------- pin（唯一一份；改这里就是改所有地方）
 SABA_URL = "https://github.com/benikabocha/saba.git"
-SABA_REV = "29b8efa8b31c8e746f9a88020fb0ad9dcdcf3332"   # tip 29b8efa（2023-09-21）
+SABA_REV = "29b8efa8b31c8e746f9a88020fb0ad9dcdcf3332"
 
-SABA_UPSTREAM_DIRNAME = "saba-upstream"   # 只读 clone（带 .git；核 HEAD 与 src 字节）
-SABA_UPSTREAM_ENV = "MMDM_SABA_UPSTREAM"  # 也可以指一个已有的干净 clone
-SABA_SOURCE_DIRNAME = "saba"              # CMake 用的源码子集（无 .git）
+SABA_UPSTREAM_DIRNAME = "saba-upstream"
+SABA_UPSTREAM_ENV = "MMDM_SABA_UPSTREAM"
+SABA_SOURCE_DIRNAME = "saba"
 REVISION_FILENAME = "REVISION.txt"
 
 RECIPE_DIRNAME = "saba_harness"
@@ -62,7 +45,7 @@ SABA_EXTRA_FILES = ("LICENCE",)
 SHA_RE = re.compile(r"\b[0-9a-f]{40}\b")
 
 
-sha256_file = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节）
+sha256_file = hashing.sha256_file
 
 
 def recipe_dir():
@@ -86,7 +69,7 @@ def source_dir():
 
 
 def upstream_candidates():
-    """候选上游 clone（**按顺序**；全部都要出现在诊断里）。"""
+    """候选上游 clone 按查找顺序；全部都要出现在诊断里。"""
     found = []
     override = os.environ.get(SABA_UPSTREAM_ENV)
     if override:
@@ -106,7 +89,7 @@ def git_head(path):
 
 
 def tree_hashes(root):
-    """relpath -> sha256（只走文件；顺序稳定）。"""
+    """relpath -> sha256，只走文件，顺序稳定。"""
     out = {}
     for dirpath, _dirnames, filenames in os.walk(root):
         for name in filenames:
@@ -126,7 +109,7 @@ def tree_diff(a_root, b_root):
 
 
 def recorded_revision():
-    """从 REVISION.txt 里取 revision（第一个 40 位 hex）。返回 (sha|None, 路径, 首行)。"""
+    """从 REVISION.txt 取 revision：(sha 或 None, 路径, 首行)。"""
     path = os.path.join(source_dir(), REVISION_FILENAME)
     if not os.path.isfile(path):
         return None, path, ""
@@ -215,7 +198,6 @@ def deploy_saba_source(log=print):
 
 
 def deploy(log=print):
-    """只重新部署配方（改过 tools/saba_harness/** 之后跑这条；不 clone、不编译）。"""
     deploy_recipe(log=log)
     return verify()
 
@@ -233,12 +215,7 @@ def fetch(log=print):
 
 
 def build(log=print):
-    """按配方构建部署副本，并把 saba_dump.exe 放到 tests 认的那个位置。
-
-    构建目录是 <harness>/build（在被 gitignore 的 .dsh 下，不进版本库）。**源码与 CMakeLists
-    随部署分发，构建命令不随**：它住在这里，`mise run saba_harness_build` 调的就是这一个函数
-    —— 取回脚本与任务脚本不许各写一份 cmake 命令行。
-    """
+    """构建部署副本，并把 saba_dump.exe 放到判据认的那个位置。"""
     source = harness_dir()
     recipe = os.path.join(source, "CMakeLists.txt")
     if not os.path.isfile(recipe):
@@ -271,7 +248,6 @@ def build(log=print):
 
 
 def problems():
-    """校验：问题清单（空 = 一切就位）。每条都点名在判什么、期望什么、实际拿到什么。"""
     bad = []
     hint = vendor_refs.fetch_hint("saba-harness")
     for name in RECIPE_FILES:
@@ -284,7 +260,7 @@ def problems():
         bad.append("the revision of the saba source copy does not match: first line of %s is %s, the pin is %s" % (revision_path, first_line, SABA_REV))
     explicit = os.environ.get(SABA_UPSTREAM_ENV)
     if explicit and not git_head(os.path.abspath(explicit)):
-        # 规矩 2 的严格分支：**显式指定了却不可用 = 环境坏了 ⇒ 红**（不是「没有上游」）。
+        # 显式指定却不可用是环境坏了，必须红，不是没有上游。
         bad.append("$%s points at %s explicitly, but that is not a usable clone"
                    " (no .git there, or git cannot read a HEAD from it)"
                    % (SABA_UPSTREAM_ENV, os.path.abspath(explicit)))

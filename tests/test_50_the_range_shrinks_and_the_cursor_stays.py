@@ -1,33 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起一扇真显示窗口（一条连续走拍的控制端口）与一台无窗口宿主，所以它在
-#   tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-"""票 21：一条让实时范围缩小的编辑之后，谁把游标收进范围。
-
-射程：产品自报的读数（窗口那一拍的答案与它自己的 log、appearance、state 的 frame / start_frame / end_frame、
-set_frame 那一句拒绝）、盘上的字节（dump_bones 写下的姿态、render_frame 写下那张图）与窗口进程自己印在 stdout
-上的行。判据不读 src/ 下的任何文本，也不取时间。
-
-一条编辑：三帧键（0 / 10 / 20）写在一根骨上，游标站在最后一帧上；删掉最后一帧那条键，实时范围从 [0, 20] 缩到
-[0, 10]。之后照样要成立的三件事：
-
-一、窗口那一拍不打印"范围外"那一句：删完之后点一拍，拍子自己的答案与 appearance 都不带那一句，控件手里那一批
-   是真的那一帧（实例数不是 0、身份不是空串），窗口进程的 stdout 上也没有那一句。范围那一边的拒绝面没有消失：
-   一条点名范围外的 set_frame 仍旧按名拒绝，并且拒绝里写着同一刻 state 报的那两端。
-二、state 与那一帧的姿态都答得出：state 的 frame 落在 [start_frame, end_frame] 里，dump_bones 与 render_frame
-   都答得出来，而且姿态那几格字节就是 state 点的帧的那几格 —— 同一个问题在删之前问过两遍（0 与 10 各一份参照），
-   删完交出来的字节必须与 state 点的那一份逐字节相同。
-三、撤销之后与被删之前逐字节相同：姿态与那张图都回到删之前那两枚 sha256，state 的 frame 与编辑数据身份也回到删
-   之前那一份。游标不因为这笔编辑而移动（那是这一条判据里唯一一件关于游标的事：撤销之后它还站在原处）。
-
-判不了什么
-
-- 不判"夹到哪一端"：夹到范围的哪一头不是这条判据的事实，它判的是"交出来的字节是它自己点的那一帧的字节"，于是
-  换成另一头夹也照样绿（参照两份都取了）。
-- 不判 answer 里写着"夹过"的那一格：那是读数，不进判据（票面写明）。
-- 不判一拍走没走世界、交接了几次：那是票 08 的 test_420 的范围；这里只判那一拍交出去的那一批是真的。
-- 不判窗口控件里的像素：那是截图与视口那一族判据的范围。
-"""
+# WINDOW-MODULE: 本模块起一扇真显示窗口与一台无窗口宿主。
 import json
 import os
 import re
@@ -47,21 +20,20 @@ from windowless_host_support import PortOnAHostWithNoWindow     # noqa: E402
 TMP = tmp_root.tmp_dir("t428-the-range-shrinks-and-the-cursor-stays")
 
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
-#: 样机骨架里的"支点"：三帧键都写在它身上，最后一帧那条就是范围的上端。
+#: 支点骨：三帧键写在它身上，最后一帧那条是范围上端。
 BONE = "\u652f\u70b9"
 KEYS = (0, 10, 20)
 LAST = KEYS[-1]
-#: 删掉最后一帧那条键之后范围的上端：这份判据的参照在它上面取一份。
+#: 删掉末帧键后的范围上端，作为参照。
 KEPT = 10
-#: 产品的出界那一句的样子（拒绝面与"不许打印"共用这一条）。
+#: 产品出界那一句的样子。
 OUT_OF_RANGE = "is not in [start, end]"
-#: 那一批字节的身份那一格的形状（写它的一处是 src/operators/viewport_scene.cpp 的 text()；
-#: 读它的只有这一条判据：那一拍交的批是哪一帧、几个实例、几个顶点与索引）。
+#: 那批字节的身份格的形状：帧、实例数、顶点数与索引数。
 BATCH_IDENTITY = re.compile(r"^frame:(?P<frame>-?\d+)/start:(?P<start>-?\d+)/preview:(?P<preview>[a-z-]+)"
                             r"/edit:(?P<edit>[0-9a-f]{64})/instances:(?P<instances>\d+)"
                             r"/vertices:(?P<vertices>\d+)/indices:(?P<indices>\d+)$")
 LIVE_RANGE = re.compile(r"\[start, end\] = \[(?P<low>-?\d+), (?P<high>-?\d+)\]")
-#   画布是调用者的事：render_frame 画在调用者点名的那个像素对上（1280x800 正是票 02 之前无窗口那一跑站着的那一对）。
+# 画布由调用者点名。
 
 CALLS = """
 import hashlib
@@ -205,7 +177,7 @@ def texts_of(block):
 
 
 def line_problems(label, block):
-    """删完之后那一拍与它的读者都不许说出界那一句：窗口那一拍不是"报一句拒绝"的地方。"""
+    """那一拍与它的读者都不许说出界那一句。"""
     problems = []
     for text in texts_of(block):
         if OUT_OF_RANGE in text:
@@ -216,12 +188,7 @@ def line_problems(label, block):
 
 
 def batch_problems(label, block):
-    """窗口那一拍交出去的那一批是真的那一帧：实例数与身份都在。
-
-    只读那一拍自己的答案。appearance 答的是"版本"（frame / edit_identity / view_key / pose_sha256 /
-    physics_advanced），那一批字节的账在 viewport_ledger —— 再拿它们判一遍同一批事实，是同一个事实的第二个
-    来源，不是更严。
-    """
+    """那一拍交出去的那一批必须是真的那一帧：实例数与身份都在。"""
     beat = block.get("beat") or {}
     state = (block.get("state") or {}).get("data") or {}
     problems = []
@@ -233,8 +200,7 @@ def batch_problems(label, block):
         problems.append("%s: the beat handed over the batch of frame %r while the state of that same instant says"
                         " the session stands on %r: the picture and the answer name one frame"
                         % (label, frame, state.get("frame")))
-    #   那一批字节的身份是那一格（frame / start / preview / edit / 三个计数）：它是这一拍自己交的答案，
-    #   所以"装了一批没有"读它，不读另一个读数里同一件事的第二份。
+    # 身份格由这一拍自己交出；「装了一批没有」只读它，不读第二份来源。
     identity = str(data.get("picture") or "")
     if not identity.strip():
         problems.append("%s: the batch that beat handed over carries no identity (%r): the frame it was assembled"
@@ -254,7 +220,7 @@ def batch_problems(label, block):
 
 
 def refusal_problems(label, block):
-    """范围那一边的拒绝面还在：一条点名范围外的 set_frame 照样按名拒绝，拒绝里写着同一刻 state 摆的那两端。"""
+    """范围那一边的拒绝面还在：点名范围外的 set_frame 照样按名拒绝，拒绝里写着同一刻 state 摆的那两端。"""
     scrub = block.get("scrub") or {}
     state = (block.get("state") or {}).get("data") or {}
     problems = []
@@ -279,7 +245,7 @@ def refusal_problems(label, block):
 
 
 def pose_problems(label, block):
-    """state 与那一帧的姿态都答得出，而且是同一帧：交出来的字节就是 state 点的那一帧在删之前交的字节。"""
+    """state 与姿态都答得出，且交出的字节就是 state 点名那一帧的字节。"""
     after = block.get("after") or {}
     cells = after.get("cells") or {}
     frame, start, end = cells.get("frame"), cells.get("start"), cells.get("end")
@@ -318,7 +284,6 @@ def pose_problems(label, block):
 
 
 def undo_problems(label, block):
-    """撤销之后与被删之前相同：姿态、那张图与字节，以及三份值各自那一格（值是它、帧是它、史退了一格）。"""
     before = block.get("before") or {}
     back = block.get("back") or {}
     problems = []
@@ -328,7 +293,6 @@ def undo_problems(label, block):
         if before_cells.get(name) != back_cells.get(name):
             problems.append("%s: after the undo the state answers %s=%r where it answered %r before the key was"
                             " deleted" % (label, name, back_cells.get(name), before_cells.get(name)))
-    #   编辑史那一份也回到写之前：游标退一格，而它站着的那一格就是手上这一份值。
     if before_cells.get("cursor") is None or back_cells.get("cursor") is None:
         problems.append("%s: one of the two readings carries no undo cursor (%r -> %r): this arm judges the history"
                         " with it" % (label, before_cells.get("cursor"), back_cells.get("cursor")))
@@ -386,8 +350,6 @@ def the_window_run():
 
 
 class TheWindowBeatAnswersAtTheFrameItCanStandOnTest(unittest.TestCase):
-    """①：删掉最后一帧那条键之后，窗口那一拍不打印出界那一句，交出去的是真的那一帧。"""
-
     @classmethod
     def setUpClass(cls):
         cls.block = the_window_run()
@@ -413,8 +375,6 @@ class TheWindowBeatAnswersAtTheFrameItCanStandOnTest(unittest.TestCase):
 
 
 class TheStateAndThePoseAnswerTogetherTest(unittest.TestCase):
-    """②③：state 与那一帧的姿态都答得出、是同一帧，撤销之后与被删之前逐字节相同。"""
-
     @classmethod
     def setUpClass(cls):
         cls.block = the_bytes_run()
@@ -438,7 +398,7 @@ class TheStateAndThePoseAnswerTogetherTest(unittest.TestCase):
 
 
 class TheDoctoredReadingsGoRedTest(unittest.TestCase):
-    """反证：只在判据这一侧把读数改坏，每一条都必须红并点名。"""
+    """反证只改判据这一侧的读数。"""
 
     def test_a_beat_that_carries_the_range_sentence_is_red(self):
         block = json.loads(json.dumps(the_window_run()))["after"]
@@ -451,7 +411,6 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
 
     def test_a_batch_with_no_instance_is_red(self):
         block = json.loads(json.dumps(the_window_run()))["after"]
-        #   那一批字节的身份是那一格串：把实例数改成 0，"装了一批没有"必须红并点名。
         block["beat"]["data"]["picture"] = re.sub(r"instances:\d+", "instances:0",
                                                   str(block["beat"]["data"].get("picture") or ""))
         problems = batch_problems("a window whose beat handed over an empty batch", block)

@@ -1,19 +1,11 @@
 #!/usr/bin/env python
 #MISE description="内部算子清单（缺省读窗口程序 mmdm_gui.exe 的 --api-json）：渲染到 stdout，不打包也能读到与包里那份同一份"
-"""为什么缺省读的是窗口那个程序：包里那份文档就是从它的 --api-json 渲染的
-（tools/pack_portable.py 的 api_exit 读的就是包里那个 MikuMikuDream.exe）。两条出口的算子表并不相同
-（界面层那几条只在窗口程序里），所以拿命令行那份渲染出来的清单会比包里那份少一截 —— 那正是这条命令
-要防的漂移。--exe / $MMDM_EXE 可以点名别的程序，没有静默回退：缺省那个不在 / 起不来就具名拒绝，
-绝不退回命令行那份。
+"""渲染某一个程序的内部算子表到 stdout。
 
-它要的 Qt 环境复用 tools/verify_qt.py 的那一份解析（qt_root() 与 <qt>/bin 进 PATH），
-这里不写第二份。--api-json 在 QApplication 之前就返回（src/gui/main.cpp 里 main 那一支），
-所以这条命令不起窗口、很便宜。
+缺省读窗口程序 mmdm_gui.exe 的 --api-json；--exe / $MMDM_EXE 可点名别的程序，没有静默回退。
+stdout 只有文档；stderr 一行 [INFO] program=<程序的绝对路径>，指明这一趟读的是谁。
 
-stdout 只有那份文档；stderr 一行 [INFO] program=<那个程序的绝对路径>，判据读它就知道这一趟读的是谁。
-
-退出码：0 绿 / 2 缺省那个程序不在 / 3 Qt 不在（含显式给的根是坏的；候选与取回命令由 qt_root() 印出来）/
-        4 那个程序起不来或输出不是 JSON / 5 渲染拒绝（出口缺某一格等，点名那一条）。
+退出码：0 绿 / 2 缺省程序不在 / 3 Qt 不在 / 4 程序起不来或输出不是 JSON / 5 渲染拒绝。
 """
 import argparse
 import io
@@ -29,9 +21,9 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 sys.path.insert(0, HERE)
 
-import api_doc_internal  # noqa: E402 —— 那份文档的渲染与判据（形状只有那一份）
-import verify_qt  # noqa: E402 —— Qt 根的那一份解析（这里只借它，不写第二份）
-import portable_common as common  # noqa: E402 —— 窗口那个程序在构建目录里的名字
+import api_doc_internal  # noqa: E402
+import verify_qt  # noqa: E402
+import portable_common as common  # noqa: E402
 
 ENV_EXE = "MMDM_EXE"
 ENV_BUILD = "MMDM_BUILD"
@@ -51,16 +43,13 @@ def fail(message):
 
 
 def write_stdout(text):
-    """把那一串字节原样写到 stdout：文档的行尾是接口的一部分（恒 LF），文本层会把 LF 翻成 CRLF。"""
+    """文档行尾恒为 LF，是接口的一部分：必须写字节，不能走文本层（会把 LF 翻成 CRLF）。"""
     sys.stdout.buffer.write(text.encode("utf-8"))
     sys.stdout.buffer.flush()
 
 
 def default_program(environ=None):
-    """缺省读的那个程序：$MMDM_EXE，否则 <build>/mmdm_gui.exe（窗口那个，包里那份文档的来源）。
-
-    environ 给定则按给定那一份读（判据用它算期望值，不必改进程环境）。
-    """
+    """environ 给定就按它读，不改进程环境。"""
     values = os.environ if environ is None else environ
     named = values.get(ENV_EXE)
     if named:
@@ -72,22 +61,14 @@ def default_program(environ=None):
 
 
 def the_command_line(program):
-    """怎么启动那个程序：批处理替身（.cmd / .bat）要经 cmd 跑，并用 /d 关掉它的 AutoRun。
-
-    为什么关 AutoRun：那一条（本机的 cmd 里是切代码页）会把一行横幅混进出口，而出口的字节是要被
-    json 解析的。真的程序是 PE，不走这一支。
-    """
+    """/d 关掉 AutoRun：它会往 stdout 混进横幅，破坏要被 json 解析的输出。"""
     if os.path.splitext(program)[1].lower() in (".cmd", ".bat"):
         return [os.environ.get("COMSPEC") or "cmd.exe", "/d", "/c", program, "--api-json"]
     return [program, "--api-json"]
 
 
 def read_the_exit(program, qt_bin):
-    """跑一次 <program> --api-json -> (payload 或 None, 退出码)。
-
-    在一个临时目录里跑（读一次出口就是真跑一次那个程序）；Qt 的 bin 目录进 PATH（那个程序链着它，
-    而开发版的构建目录里没有那些 DLL）。起不来或输出不是 JSON -> 具名拒绝。
-    """
+    """-> (payload 或 None, 退出码)。Qt 的 bin 进 PATH：那个程序链着那些 DLL，开发版构建目录里没有。"""
     work = tempfile.mkdtemp(prefix="api-internal-")
     env = dict(os.environ)
     env["PATH"] = os.path.abspath(qt_bin) + os.pathsep + env.get("PATH", "")

@@ -1,28 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""票 02：一条"两个模型只动一个"的待测项被收集到，两臂的读数格都在。
-
-判的三样，一样也不读数的大小、不读时间：
-
-一、收集：benchmarks/ 的登记表里有这一条（标记那半与声明那半对得上、没有 declaration 问题）—— 用的是
-   benchmarks/registry.py 那一份收集器，不另立一份"谁有哪条待测项"的说法。
-二、这一条真跑一次（子进程，跑的就是 runner 那一条命令）：两臂各自那几格都在 —— 逐模型那几行、产品自己印的
-   那一句（合计在那句里）、装配那一格相位、`appearance` 的两个 skin 格、这一臂自己的 duration_ms 与前提
-   （场景里有几条实例、这一臂动了几次、写在哪根骨、哪一帧），九格相位也各有读数；这条读数的身份四格
-   （逐字命令行 / 哪一份预览 / 世界从哪一帧起）在、且是真的那一个命令行。
-三、答案里的逐模型那一段：行数等于这一臂自己报的实例数，三个合计各自等于那几行之和（合计读产品自己印的
-   那一句，逐模型读 `model_usage` 那一段 —— 两处都是产品自报的读数）。
-
-反证（不注入产品，只动这一份读数）：把一行删掉、把合计改大，同一条判据必红并点名是哪个臂的哪一格；同一份
-判据在真读数上是绿的。
-
-判不了什么
-
-- 不判任何一个数的大小：毫秒、次数、相位都不判（这一条待测项按票面只记不判，测试也不替它判）。
-- 不判两臂之差：今天分得开两臂的那一格是 `sampler_builds_per_model`（改动一份模型的键让它重绑），
-  `runtime_builds_per_model` 与 `skin_count_by_model` 要等 03/04 落地；这一条也不判它。
-- 不判这条读数与机器状态之间的关系：前提由 bench 的文件头记（被量的哪一份二进制、机器当时什么状态）。
-"""
 import json
 import os
 import subprocess
@@ -40,9 +17,9 @@ import run_bench                                         # noqa: E402 —— run
 import two_models_one_move as item                       # noqa: E402 —— 这一条待测项自己的名字与格名
 import tmp_root                                          # noqa: E402 —— 临时文件的唯一落点
 
-#: 两臂的读数前缀（待测项自己的常量：这条待测项改了臂名，这里跟着它走）。
+#: 两臂的读数前缀，跟着待测项自己的臂名走。
 ARMS = (item.ONE_MODEL, item.TWO_MODELS)
-#: 每一臂必须有读数的那些格（名字 + 这一条读数是什么，红了点名用）。相位与逐模型那一段另判。
+#: 每一臂必须有的读数格（名字 + 含义）；相位与逐模型那一段另判。
 ARM_CELLS = (
     ("instances", "how many instances the scene really holds"),
     ("edits", "how many edits this arm's beat made"),
@@ -56,15 +33,15 @@ ARM_CELLS = (
     ("viewport_assembly.calls", "how many times the assembly phase ran to hand that batch over"),
     ("viewport_assembly.ms", "how long that assembly phase took"),
 )
-#: 身份四格：一条读数缺了它就不许当回归读数用（runner 判这一件事，这里判它真的在）。
+#: 身份四格：缺了就不许当回归读数用。
 IDENTITY_CELLS = ("command", "preview", "start_frame")
-#: 两个合计（逐模型那几行的和就是它们）：蒙皮那一格属于 appearance 的读数，不在这一条里。
+#: 两个合计 = 逐模型那几行之和；蒙皮那格属于 appearance，不在此列。
 TOTALS = ("runtime_builds", "sampler_builds")
 ROW_CELLS = ("index",) + TOTALS
 
 
 def collected():
-    """登记表里这一条：-> (条目或 None, 问题列表)。"""
+    """登记表里这一条 -> (条目或 None, 问题列表)。"""
     items, problems = registry.collect(ROOT)
     found = None
     for entry in items.get(item.MODULE, []):
@@ -78,7 +55,7 @@ _RUN = []
 
 
 def the_run():
-    """这一条真跑一次（与 runner 跑它的那一条命令相同）-> 它交回的那一份读数（一次跑，两处读它）。"""
+    """按 runner 的命令真跑一次 -> 它交回的读数。"""
     if _RUN:
         return _RUN[0]
     proc = subprocess.run([sys.executable, os.path.join(ROOT, "benchmarks", "run_bench.py"),
@@ -114,7 +91,7 @@ def cell_problems(label, readings, cells):
 
 
 def rows_of(label, readings, problems):
-    """这一臂的逐模型那一段（产品给的 JSON）——读不出来是结论，不往下猜。"""
+    """读不出来就是结论，不往下猜。"""
     raw = readings.get(label + ".model_usage")
     try:
         rows = json.loads(raw or "null")
@@ -128,7 +105,6 @@ def rows_of(label, readings, problems):
 
 
 def row_problems(label, readings, instances):
-    """三：行数等于实例数，合计等于那几行之和。"""
     problems = []
     rows = rows_of(label, readings, problems)
     if not rows:
@@ -157,7 +133,7 @@ def row_problems(label, readings, instances):
 
 
 def cells_of(text):
-    """产品自己印的那几格（`名字=数字` / `名字=1,2`）:与待测项读数里那一句同一形状。"""
+    """产品自报的那几格是 名字=数字 / 名字=1,2 的形状。"""
     return dict(item.CELL.findall(text or ""))
 
 
@@ -170,7 +146,6 @@ class TheTwoModelBenchItemTest(unittest.TestCase):
         cls.readings = cls.payload.get("readings") or {}
 
     def test_the_item_is_collected(self):
-        """一：登记表里有这一条，标记与声明两半对得上，没有 declaration 问题。"""
         problems = list(self.declaration_problems)
         if self.entry is None:
             problems.append("the bench registry collects no item named %r in %r (it collects: %s)"
@@ -187,7 +162,6 @@ class TheTwoModelBenchItemTest(unittest.TestCase):
               % (item.ITEM, self.entry["where"]))
 
     def test_both_arms_carry_their_reading_cells(self):
-        """二：两臂各自那几格都在，九格相位也在，身份四格是真的。"""
         problems = []
         for arm in ARMS:
             problems += cell_problems(arm, self.readings, ARM_CELLS)
@@ -207,7 +181,6 @@ class TheTwoModelBenchItemTest(unittest.TestCase):
         print("[T296] B: %r -> %s" % (ARMS, {arm: [cell for cell, _what in ARM_CELLS][:4] for arm in ARMS}))
 
     def test_the_per_model_rows_are_the_instances_and_the_totals_are_their_sum(self):
-        """三：逐模型行数 = 实例数，合计 = 行之和（两处都是产品自报的读数）。"""
         problems = []
         for arm in ARMS:
             instances = self.readings.get(arm + ".instances")
@@ -222,7 +195,7 @@ class TheTwoModelBenchItemTest(unittest.TestCase):
 
 
 class TheReadingCellsCanGoRedTest(unittest.TestCase):
-    """反证：同一份判据喂一份弄坏的读数必须红（不注入产品，只动这一份读数）。"""
+    """反证只动读数副本，不注入产品。"""
 
     @classmethod
     def setUpClass(cls):

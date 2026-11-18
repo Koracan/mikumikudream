@@ -1,14 +1,9 @@
 #!/usr/bin/env python3
-"""生成「只改一处」的对照样本（票 02c）。
+"""生成只改一处的 PMX 对照样本。
 
-两个独立的旋钮，每个都只动一个变量，用来把「相关性」升格成「因果」：
-
-1. --width：只改头部某一处声明的索引宽度，并把所有用该宽度写的字段按新宽度重新编码。
-   （只改头部一个字节、不改数据，就是畸变样本 width-mismatch 的形状；本工具反过来
-     是「改宽度 + 改数据」，所以产物仍然自洽。）
-2. --morph-frame：给一份「没有形态、只有一个 表示枠」的样机补上
-   1 个顶点形态 + 1 个 表情 表示枠（真实 MMD 模型（那份第三方模型见证 / 初音ミク / 巡音ルカ）无一例外
-   都有这两样；我们这两份崩溃样机是全套样机里唯一没有的）。
+两个旋钮各只动一个变量，用来把相关性升格成因果。
+--width 按新宽度重新编码所有用该宽度写的字段，产物仍然自洽。
+--morph-frame 给一份没有形态与表情枠的样本补上各一项。
 
 用法：
   python tools/pmx_candidate_variants.py --out-dir DIR
@@ -39,7 +34,7 @@ def _text(s, enc):
 
 
 def add_morph_and_expression_frame(path, out_path, morph_name="にっこり"):
-    """补 1 个顶点形态 + 1 个 表情 表示枠（其余字节一个不动）。"""
+    """补 1 个顶点形态与 1 个表情枠，其余字节一个不动。"""
     data = open(path, "rb").read()
     parsed = P.parse(data, path)
     if not parsed.ok:
@@ -80,7 +75,6 @@ def main():
     args = ap.parse_args()
     os.makedirs(args.out_dir, exist_ok=True)
 
-    # 旋钮 1：顶点索引宽度（成对的反向对照）
     jobs = [
         ("collision-pair.pmx", 2, "collision-pair__vtxsize2.pmx"),
         ("collision-pair.pmx", 1, "collision-pair__vtxsize1.pmx"),
@@ -95,7 +89,6 @@ def main():
         open(os.path.join(args.out_dir, dst), "wb").write(out)
         print("%-40s %6d -> %6d  vertex_index_size -> %d" % (dst, len(data), len(out), size))
 
-    # 旋钮 2：形态 + 表情枠
     for src, dst in (("append-chain.pmx", "append-chain__fix-morphframe.pmx"),
                      ("single-leg-ik.pmx", "single-leg-ik__fix-morphframe.pmx")):
         before, after, counts = add_morph_and_expression_frame(

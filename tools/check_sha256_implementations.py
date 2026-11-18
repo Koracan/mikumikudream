@@ -1,35 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Python 那一半只有一份 sha256 实现 —— 这句话在这里判，理由是它判的不是 src/。
+"""Python 那一半的 sha256 只能有一份实现，这里判。
 
-唯一实现是 tools/hashing.py（只算字节、不提供归一化入口）。收编之前那三棵树里各自写了几十份
-sha256_of / sha256_file / sha256_of_bytes，于是「这一处该按字节还是按内容判」每次都要**重新隐式决定**；
-本脚本挡住它再长回来。三面十条：
-
-  A **未登记的裸调用**：扫描面上出现 hashlib.sha256(（或 from hashlib import sha256）而它既不在
-    tools/hashing.py、也不在下面的 EXEMPTIONS 里 ⇒ **红**，并点名 "文件:行: 行内容"。
-  B **登记的数量**：每条豁免登记了「允许几处」（count）。实测数与它不符 ⇒ **红**
-    —— 多了 = 又长出实现；少了 = 那条登记已经陈旧（「登记表在说谎」）。这一条是**双向**的。
-  C **登记的对象**：登记的文件必须在扫描面上**仍然存在**（且是文件）⇒ 不在 ⇒ **红**（陈旧条目）。
-  D **扫面为空**：一个文件都没扫到 ⇒ **红**（面没了，这一面的判据就在空转）。
-
-扫描面 = 盘上的文件，**不是 git 索引**。为什么用盘而不是索引：要挡的正是「新写一处实现、
-还没进 git」这种增长；git ls-files 会让它**隐形**。
-
-它**不**判的：源文件里的一次**调用**（喂那几个字节给唯一那份实现）不是第二份实现。
-
-C++ 那一半（src/ 下手写的那份算法）原来也在这里判：扫 src/ 下 300 多份 *.cpp / *.h，找那份算法自己的
-常量、那个类名、以及别的库的 sha256 形迹。判据不读源码之后那三样都不许再读，那一半改成链接集合里的
-事实，住在 tests/test_29_sha256_single_implementation.py：那份实现只被一个目标编译（mmdm_core），读到它
-声明的每个目标链接行上都有 mmdm_core 一条边。**那里判不了的**（票面登记的覆盖损失）：有人换一个名字手写
-一份同样的算法 —— 链接期看不见一个不同名的符号；同样，另一个库的 sha256（QCryptographicHash / OpenSSL）
-在同一份 Qt 链接行上看不出来。同名同符号的第二份由编译器与链接器当场拦（重复定义）。
+扫盘上的 .py 文件（不读 git 索引，才能挡住新写一处还没入库的实现），查裸调用、登记数量、登记对象与空扫描面。
+源文件里喂字节给唯一实现的那次调用不算第二份。
 
 用法：
   <python> tools/check_sha256_implementations.py             # 判据（rc=0 绿 / 1 红）
-  <python> tools/check_sha256_implementations.py --table     # 逐文件命中表（证据）
-  <python> tools/check_sha256_implementations.py --list      # 登记表（逐条 + 允许数）
-  <python> tools/check_sha256_implementations.py --root DIR  # 判另一棵树（tests 的注入路）
+  <python> tools/check_sha256_implementations.py --table     # 逐文件命中表
+  <python> tools/check_sha256_implementations.py --list      # 登记表
+  <python> tools/check_sha256_implementations.py --root DIR  # 判另一棵树
 """
 import argparse
 import os
@@ -39,16 +19,14 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
-#: 这一面的**唯一**实现（以及**判据本体**：它必须点名它要挡的东西才挡得住它）。
-#: 这两份不受数量约束：它们的命中就是那份实现／那条判据自己。
+#: 唯一实现与判据本体；它们的命中就是自己，不受数量约束。
 ALWAYS_ALLOWED = {
     "tools/hashing.py": "the single implementation on the Python surface (sha256_file / sha256_bytes, bytes only).",
     "tools/check_sha256_implementations.py": "the criterion itself: it has to spell hashlib.sha256( into the criterion and into the description, "
                                              "otherwise a reader cannot see what it is blocking (precedent: a criterion must name the thing it blocks).",
 }
 
-#: 扫描面里的**豁免**：每条都必须写 reason，并写清「允许几处」（count）。
-#: 这些**不是**"别的地方的实现"，而是**别的东西**（内存里的数、当场构造的 payload、别的解释器上的一行脚本）。
+#: 扫描面里的豁免：每个文件必须写 reason 与允许的命中数。
 EXEMPTIONS = [
     dict(
         path="tests/run_all_plan.py",
@@ -67,7 +45,6 @@ EXEMPTIONS = [
     ),
 ]
 
-#: 这一面扫哪几棵树、什么后缀、按哪些形迹判、红的时候用哪个标号与哪句话收尾。
 SURFACES = (
     dict(
         name="python",
@@ -91,12 +68,10 @@ def rel(path, root):
 
 
 def surfaces_text():
-    """那一行自报：这句话判的是哪几个面、各自扫哪儿。"""
     return " / ".join("%s: %s" % (surface["name"], ", ".join(surface["dirs"])) for surface in SURFACES)
 
 
 def hits_for(path, patterns):
-    """[(行号, 行内容, 哪一样形迹)]；读不了返回 None，二进制返回 []。"""
     try:
         with open(path, "rb") as handle:
             raw = handle.read()
@@ -115,7 +90,7 @@ def hits_for(path, patterns):
 
 
 def scan(root):
-    """-> (dict(path -> [(行号, 行内容, 形迹, 面)])，{面的名字: 真读过的文件数})。"""
+    """-> ({路径 -> [(行号, 行内容, 形迹)]}, {面名: 读过的文件数})。"""
     found = {}
     seen = {surface["name"]: 0 for surface in SURFACES}
     for surface in SURFACES:
@@ -150,8 +125,7 @@ def problems(root):
         for number, line, label, surface in found[path]:
             bad.append("%s: %s:%d: %s (%s) -- %s"
                        % (surface["verdict"], path, number, line[:120], label, surface["remedy"]))
-    # 登记表**双向**判：文件必须还在（C），而且它里面的命中数必须正好是登记的那个数（B）——
-    # 少了同样是红（"那条登记已经陈旧"），否则"把实现删掉"会让这条判据悄悄放行。
+    # 登记表双向判：文件必须还在，命中数必须正好等于登记数。
     for item in EXEMPTIONS:
         path = item["path"]
         target = os.path.join(root, path.replace("/", os.sep))

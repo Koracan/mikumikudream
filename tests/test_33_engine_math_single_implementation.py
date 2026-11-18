@@ -1,28 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""引擎数学只有一份：它被哪一个目标编译、读到它的目标只能靠链接拿到它。
-
-原来那一条读 src/ 下每一份 *.cpp / *.h，逐字找四族算式的形迹（btQuaternion(btVector3(1.0f,...) 那个
-基底、const double r[xyz][9] + 两次 mat_mul、转置取元 (k%3)*3+(k/3) 配 std::atan2、四元数到矩阵的
-out[0] = 1.0 - (yy + zz)），注册点之外出现一次就红。现在这四族的写法不再读，改判链接集合里的三件事：
-
-  A 双精度那一份的编译单元只被一个目标编译（mmdm_physics）。
-  B src/physics 下每一份源码都只有一个编译它的目标 —— 同一个源被两个目标编译，树里就有两份可以各自
-    漂移的实现（本仓真的发生过：src/cli/api_json.cpp 今天被三个目标编译）。
-  C 读到引擎数学头文件的每一个目标，链接行上都有那个库的显式一条边：头文件是 inline 的，每个读到它的
-    编译单元都会编出一份副本，所以「它有一个家」这句话在这里只能这么判 —— 一份声明文件加一条显式的边。
-
-判不了、因此不再判的：那四族算式在源码里的具体写法（乘积次序、取哪些元素、atan2 的符号），以及有人换一个
-名字手写一份同样的算式。链接期看不见一个不同名的符号；同名同符号的第二份由编译器与链接器当场拦下
-（重复定义），不由判据拦。算式本身对不对由物理那几条行为判据判。
-
-原来拦什么 / 现在由谁拦：
-  原来：src/ 全树逐字找上面那些形迹，第二份实现落在任何一处都点名 文件:行。
-  现在：compilers_of / header_dependents + targets_that_link（链接集合）拦「同一份实现被第二个目标编译」
-        与「读到它的目标没有那条链接边」；不同名的手写副本这里判不了，票面登记了这处损失。
-
-
-票 15：删了「这份读数走过了整棵树」——test_29_sha256_single_implementation 的同名那一条判的是同一份链接集合读数（MIN_UNITS / MIN_TARGETS / entry_of），一处就够。重新立的条件：两份读数不再读同一张 build graph。"""
 # SELF-TEST-MODULE: the build graph and the link set -- the engine maths has one home
 import os
 import sys
@@ -36,14 +13,12 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import build_link_set  # noqa: E402
 
-#: 双精度那一份算式住在这里，家只有一个库。
 DOUBLE_MATHS = "src/physics/physics_feasibility.cpp"
 MATHS_HEADER = "src/physics/math.h"
 PHYSICS_PREFIX = "src/physics/"
 PHYSICS_HOME = "mmdm_physics"
 MATHS_LIBRARY = "mmdm_physics.lib"
 
-#: 这条判据真的读了东西的下限（这一跑读了 400 多个编译单元、十来二十个目标）。
 MIN_UNITS = 150
 MIN_TARGETS = 10
 MIN_MODULE_UNITS = 5

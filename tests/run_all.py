@@ -242,10 +242,7 @@ def pre_stage(modules):
 
 
 def packed_artifacts_verdict(plan, args):
-    """The modules that judge delivered artifacts read the portable build, which the dev-build guard never
-    sees: the two live in different build directories, and only one of them is a target of this configuration.
-    So when such a module is in this run, the portable binaries are guarded here, after the packaging stage has
-    had its chance to put them there."""
+    """校验便携构建产物的模块读的是另一套构建目录；这类模块在场时先在这里守住那些产物。"""
     consumers = [name for name in plan if name in PACKAGE_STAGE_CONSUMERS]
     if not consumers:
         return None
@@ -359,7 +356,7 @@ def run_one_block(watch, slot, item, index, total, plans, sources, args, mmdm, m
                   run_token):
     name = item["module"]
     scene_path, transcript_path = block_scene_paths(slot, name, item["block"], run_token)
-    # 规划只在父进程做一次：每块重算整档划分要 0.48 s（实测），块只拿父进程规划依据的源码摘要
+    # 规划只在父进程做一次，块只拿父进程规划依据的源码摘要。
     argv = [sys.executable, os.path.join(HERE, "run_all.py"),
             "--mmdm", mmdm, "--mmdm_gui", mmdm_gui,
             "--pattern", args.pattern or DEFAULT_PATTERN, "--tier", args.tier,
@@ -375,9 +372,7 @@ def run_one_block(watch, slot, item, index, total, plans, sources, args, mmdm, m
     tree = BlockSubtree(index, name, item["block"], run_token)
     env = dict(os.environ)
     env["MMDM_EXE"] = mmdm
-    #   Only the modules that open a real window are pointed at the window executable: every other module keeps
-    #   judging the product the run was started with. A default path that is not on disk stays unset so a machine
-    #   without a Qt build still skips those modules instead of going red.
+    # 只有开真窗口的模块才指向窗口程序；默认路径不在盘上就不设，让没有 Qt 构建的机器跳过而不是变红。
     if name in window_ledger.WINDOW_COLD_START_BUDGETS and (args.mmdm_gui is not None or os.path.isfile(mmdm_gui)):
         env["MMDM_GUI_EXE"] = mmdm_gui
     env[BLOCK_JOB_ENV] = tree.job_name

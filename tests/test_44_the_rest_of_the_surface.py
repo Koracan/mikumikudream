@@ -1,19 +1,4 @@
 #!/usr/bin/env python3
-"""新的判据模块，还没有删过东西。射程：fixtures/specs/all-sections.spec 从零到落盘 —— 一条命令的退出码，以及
-盘上那两份字节里构图结构与动作结构的每一个段：骨（含 IK 链与付与）、形态（六种偏移各一）、显示枠、刚体、关节、
-软体（含锚点与钉住顶点），动作侧的骨键（含四条曲线）、形态键、IK 开关键与光照键。计数与字段由一个不 import 产品
-代码的字节读者读出来，期望值手抄自那份规格与 io 的段结构（src/io/pmx_file.h、src/io/vmd_file.h 的字段）。
-
-两件它判不到的事先说清楚。算子的写后复核（parse_* 读回 + compare_* 与规格逐字段比）与写入同源：同一个规格 POD
-既写又比，所以它判不出「写侧把规格读错了」——那一半由本模块的字节读者判。写后复核的覆盖面（每一格都在比）不在
-本模块判：那是 probe.cpp 自己的账，票面记了逐段的核对表。段名的未知词、枚举的未知词由本模块判（读数点名文件与
-行号），规格文本的措辞不判。
-
-反证打在哪两条上：把一个刚体的 shape 写成一个不存在的词（生成失败，读数点名文件、行与那张词表），以及把写出来
-的那份 pmx 的关节类型字节改一个数（字节读者读到的类型跟着变，说明它读的正是那一格，不是对着自己点头）。
-
-重新立的条件：规格语言长出新的一段（比如自阴影键、材质形态），或者某个段的字节布局换了次序时，这份账要跟着改。
-"""
 import os
 import shutil
 import struct
@@ -33,11 +18,10 @@ WORK = tmp_root.tmp_dir("t234-all-sections")
 SPECS = os.path.join(ROOT, "fixtures", "specs")
 SAMPLE = "all-sections"
 
-# 手抄自规格的段计数（规格里那几行是唯一来源，不由被测实现现算）。
+# 期望值手抄自规格，不由被测实现现算。
 COUNTS = {"vertices": 4, "indices": 6, "materials": 1, "bones": 11, "morphs": 6,
           "frames": 2, "rigid_bodies": 3, "joints": 2, "soft_bodies": 1, "textures": 0}
 
-# 手抄自规格的骨：父骨下标、flags、IK 目标/循环/角限、付与父骨与权重、IK 链（骨下标、是否限位、min、max）。
 BONES = [
     {"parent": -1, "flags": 0x001E, "ik": None, "append": None},
     {"parent": 0, "flags": 0x001E, "ik": None, "append": None},
@@ -58,11 +42,8 @@ BONES = [
     {"parent": 0, "flags": 0x0206, "ik": None, "append": (9, 1.0)},
 ]
 
-# 手抄自规格的形态：(类别, 类型, 偏移数)。类别 0=system 1=eyebrow 2=eye 3=mouth 4=other；
-# 类型 0=group 1=vertex 2=bone 3=uv 9=flip 10=impulse。
 MORPHS = [(2, 1, 1), (2, 0, 1), (1, 2, 1), (3, 3, 1), (4, 9, 1), (0, 10, 1)]
 
-# 手抄自规格的刚体：骨下标、组、掩码、形状（0=sphere 1=box 2=capsule）、尺寸、位置、质量、阻尼、反弹、摩擦、模式。
 RIGID_BODIES = [
     {"bone": 0, "group": 0, "mask": 65535, "shape": 0, "size": (0.5, 0.5, 0.5), "position": (0.0, 8.0, 0.0),
      "mass": 1.0, "move_damping": 0.5, "rotation_damping": 0.5, "restitution": 0.1, "friction": 0.5, "mode": 1},
@@ -72,7 +53,6 @@ RIGID_BODIES = [
      "mass": 0.0, "move_damping": 0.9, "rotation_damping": 0.9, "restitution": 0.0, "friction": 0.9, "mode": 0},
 ]
 
-# 手抄自规格的关节：类型（0=generic6dof_spring 5=hinge）、两个刚体、平移限位、旋转限位、两个弹簧。
 JOINTS = [
     {"type": 5, "a": 0, "b": 1, "translation": ((-0.1, -0.1, -0.1), (0.1, 0.1, 0.1)),
      "rotation_limit": ((-0.5, -0.5, -0.5), (0.5, 0.5, 0.5)), "spring": ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0))},
@@ -80,7 +60,6 @@ JOINTS = [
      "rotation_limit": ((-0.3, -0.3, -0.3), (0.3, 0.3, 0.3)), "spring": ((10.0, 10.0, 10.0), (5.0, 5.0, 5.0))},
 ]
 
-# 手抄自规格的软体。
 SOFT_BODY = {"shape": 0, "material": 0, "group": 3, "mask": 65532, "flags": 0x07, "blink_distance": 0,
              "cluster_count": 0, "total_mass": 5.0, "collision_margin": 0.1, "aero_model": 0,
              "anchors": [(0, 0, True), (1, 3, False)], "pinned": [1, 2]}
@@ -112,7 +91,7 @@ def f32(*values):
 
 
 class Cursor(object):
-    """字节读针：这个模块只按 io 的段结构走，不 import 任何产品代码。"""
+    """字节读针：按 io 的段结构读，不 import 产品代码。"""
 
     def __init__(self, data):
         self.data = data
@@ -770,8 +749,6 @@ class AnUnknownEnumIsRejectedWithItsLineTest(unittest.TestCase):
 
 
 class TheByteTheReaderReadsTest(unittest.TestCase):
-    """反证：字节读者读的正是关节类型的那一格 —— 改一个数，它读到的类型就跟着变。"""
-
     def test_flipping_the_joint_type_byte_changes_what_the_reader_reports(self):
         out = scratch("patch")
         rc, log = run_specs(SPECS, out)

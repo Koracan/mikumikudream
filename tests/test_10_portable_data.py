@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""第二轮（误咬表）：又删了 --data-dir 那句拒收参数的话。重新立的条件：那条出口有一格退出码能判。"""
 import os
 import shutil
 import subprocess

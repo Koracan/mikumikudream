@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""票 14：删了「新生成的 manifest 遵守通道纪律」（与提交的那一份是同一件坏事，提交的那一份才是要发的）、「README 指向 disciplines.md」、「disciplines.md 的表与字节对账」三条：后两条判的是随包/仓内文本怎么写、放在哪（归 04 与文档守护），纪律本身由 manifest 的两向不变量和它的三条反证判。重新立的条件：docs/ 那张表成为机器消费的产品面。
-
-第二轮（误咬表）：又删了 2 条（生成器日志那句、新夹具的计数）。重新立的条件：通道纪律多出一件不靠计数判的事实。
-
-票 06（fixture-dsl）：删了 FixtureChannelDisciplineTest 里唯一跑 exe 的那一半 —— setUpClass 里那次 generate_fixtures --output-dir 与它读的那份 fresh manifest 都是「样机还能被重造」的产物，配方退场之后那条路不存在了（这条命令现在只按规格写，见 test_42 / test_43）。留下来的判据全部只读 assets/fixtures/manifest.json 这一份登记册：纪律的两向不变量、9 份历史负例的冻结值，以及 -nocam 两对、camera-only 与「没有一个 vmd 混装骨键与相机键」的字节事实。重新立的条件：登记册不再是通道纪律的唯一读源。
-三条反证一条没删，读法改成对着登记册的深拷贝：每一条都先确认原样的登记册干净，再改一格，要求 invariant 红、并且红里点名那份文件。反证落在判据的输入上（登记册副本），不在产品上。
-同一刀删了三个没有调用者的东西：_camera_rows、_documented_violations（它们读的是已随生成器退场的 README / disciplines 那张表）与 TICK / re 两个只为它们存在的名字，以及 NEW_FIXTURES、MMDM、WORK 三个服务那一半的常量。重新立的条件：那张表重新成为机器消费的产品面。
-
-票 14（文本 / i18n）：删了第三条反证里那句 measures the ik segment；那一份文件被点名、problems 非空仍在判。重新立的条件：不变量把不符的那处报成一格。
-"""
 # SELF-TEST-MODULE: assets/fixtures/manifest.json -- the fixture channel discipline (the generator and its register)
 import copy
 import glob
@@ -199,11 +189,7 @@ def vmd_layout(data):
     }
 
 class FixtureChannelDisciplineTest(unittest.TestCase):
-    """射程：assets/fixtures/manifest.json 这一份登记册（只读：不跑 exe、不重造任何样机、不读 src/）
-    —— vmd 条目的类与段是否自洽（模型动作不许带相机/光照段、相机动作不许带模型通道、声明的段必须
-    真的在 tracks 里）、9 份历史负例的 pollution.frozen_sha256 与冻结的字节是否相等，以及 -nocam 两对、
-    camera-only 与「没有一个 vmd 混装骨键与相机键」的字节事实。它判不到「规格写出来的动作」：那一半在
-    DSL 那侧，由 test_42 / test_43 判。重新立的条件：登记册不再是通道纪律的唯一读源。"""
+    """只读登记册：不跑 exe、不重造样机、不读源码。"""
 
     @classmethod
     def setUpClass(cls):
@@ -216,7 +202,7 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
         self.fail("the registry has no " + name)
 
     def mutated(self, mutate):
-        """反证只改登记册的一份深拷贝：仓里那份 manifest 与任何一个样机字节都不动。"""
+        """反证只改登记册的一份深拷贝。"""
         manifest = copy.deepcopy(self.committed_manifest)
         self.assertEqual([], channel_problems(manifest), "precondition: the untouced registry has to be clean")
         mutate(manifest)

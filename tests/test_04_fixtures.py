@@ -1,19 +1,4 @@
 #!/usr/bin/env python3
-"""票 14：删了「生成器退出码与 ≥15 条 [OK]」「两次生成逐字节相同」「manifest 列出关键帧」三条：第一条的计数是布局假设、且生成失败会让同模块其余用例一起红；第二次生成与「提交的资产等于当前代码生成的字节」是同一件坏事；manifest 的帧数由相机段与 IK 段两条判。重新立的条件：生成器可以在不写盘的情况下失败。
-
-第二轮（误咬表）：又删了相机键与 IK 键的帧号那两条（钉 [0,15,30]）。重新立的条件：相机/IK 段多出一件不靠帧号判的事实。
-
-票 01（fixture-dsl）：删了 test_committed_assets_match_the_current_code 整条——「提交的字节 == 生成器此刻输出」的主语是「有人会重造这 41 份」，而样机从此只登记不重造。它守的两件事各自站起来：CommittedFixtureBytesTest 只读 assets/fixtures 下已提交的字节（登记册与文件两向、逐条 sha256、pollution 的历史负例对其 frozen_sha256、独立严格解析器读到文件尾），GeneratorOutputTest 只读 generate_fixtures 这一次写出的东西（文件集合、非空、magic、它自己那份 manifest 与自己的产物一致）。重新立的条件：已提交的字节重新成为生成器的产物（例如样机改由便携包里的拷贝供给）。
-同一刀删了 FIXTURES / NEW_PMX_VMD / NEW_VMD_ONLY / MALFORMED 四张名单：它们是「这批文件有哪些」的第二处来源，登记册（manifest）才是那一处，名单只判得出「生成器少写了一份」而判不出它写没写自己登记的东西。pmx 的清单、vmd 的清单、骨骼名那条的 pmx+vmd 配对现在都从登记册来。重新立的条件：被测文件集不再由登记册描述。
-
-同一刀删了 test_generator_malformed_width_samples_are_rejected 里的 skipTest（「先跑 generate_fixtures」）：畸变样本本来就在仓里，缺一份是检出坏了，不是「这台机器没有真值」；它现在只读已提交的字节，并带一条反证（隔壁那份没被扭曲的 2.1 软体样机必须照常解析）。重新立的条件：畸变样本不再是提交物。
-
-票 06（fixture-dsl）：GeneratorOutputTest 整条随「重造那 41 份」一起退场——它的主语是 generate_fixtures 这一次写出的产物，而配方、冻结锚、畸变样本的字节手术与 README 模板都删掉了，算子只剩「按规格写」一条路（那一半的判据是 test_42 与 test_43）。它守的六条里五条随产物形状消失（文件集合与它自己那份 manifest 两向、manifest 与产物一致、手写文件不由生成器产出、非空、magic），唯一也判得动已提交字节的那条（vmd 的骨名来自它的 pmx 或它的 CP932 前缀）改读 assets/fixtures，落进 CommittedFixtureBytesTest。重新立的条件：已提交的字节重新成为某个生成器的产物。
-同一刀里 run_generate 失去「不给 --spec-dir」那一形（那条路不存在了）；read_pmx_bones / read_vmd_names 跟挪走的那条判据一起留下。
-HAND_MAINTAINED 少了 README.template.md：模板与它那条拷贝命令随生成器退场，assets/fixtures 下人工维护的只剩 disciplines.md。
-同一刀新增两条判据，判的是算子入口的新事实（不是已提交的字节）：TheOperatorWritesOnlyWhatTheSpecsNameTest（一次跑只写规格里点名的样机，不写登记册、不写 README、不写畸变样本）与 TheDefaultSpecDirTest（不给 --spec-dir 时读的是 <exe dir>/fixtures/specs，缺这个目录时点名它并退出 1）。重新立的条件：算子重新有第二条「不按规格写」的路。
-
-票 14（文本 / i18n）：删了缺省 spec 目录那句 needle（when --spec-dir is absent）；退出 1、不留产物与「读数点名那条路径」留下。重新立的条件：读数把「这是缺省目录」报成一格。"""
 # SELF-TEST-MODULE: assets/fixtures -- the committed samples and the bytes the spec writer produces
 import json
 import os
@@ -43,8 +28,6 @@ HAND_MAINTAINED = ("disciplines.md",)
 SPECS = os.path.join(ROOT, "fixtures", "specs")
 MALFORMED_WIDTH_SAMPLES = ("malformed/width-mismatch.pmx", "malformed/old-soft-body-width-bug.pmx")
 
-# 票 02c 在真实 MMD 上量到：没有形态、或没有那一个 表情 显示枠的模型，载入后会卡在模型信息对话框上
-# 然后退出。渲染事实那 9 份 pmx（材质、绕序、toon、球面、着色）从来不带形态，所以不在这张名单里。
 MMD_LOADS_PMX = (
     "single-body-drop.pmx",
     "single-joint-pendulum.pmx",
@@ -78,7 +61,6 @@ def scratch(name):
 
 
 def spec_ids(spec_dir):
-    """规格里点名的 id（`fixture <id>` 那一行）：期望的文件集合由规格文本说，不由被测实现说。"""
     ids = []
     for name in sorted(os.listdir(spec_dir)):
         if not name.endswith(".spec"):
@@ -103,7 +85,6 @@ def load_manifest(fixtures_dir):
 
 
 def registry(fixtures_dir):
-    """登记册 -> (manifest, {相对 assets/fixtures 的路径: 条目})；fixtures 与 malformed 两段合在一起。"""
     manifest = load_manifest(fixtures_dir)
     entries = {}
     for entry in manifest["fixtures"] + manifest["malformed"]:
@@ -308,11 +289,6 @@ def load_strict_parser():
 
 
 class CommittedFixtureBytesTest(unittest.TestCase):
-    """射程：assets/fixtures 下已提交的那一批字节（登记册 fixtures 段 71 条 + malformed 段 5 条，
-    以及一份手写文件）—— 登记册与文件两向对账、逐条 sha256、pollution 的历史负例对其
-    frozen_sha256，外加每一对 pmx/vmd 的骨名（vmd 驱动的骨名必须是那份 pmx 的原名或它的 CP932
-    前缀，且不许用英文名）。它不跑生成器、不碰 exe、不读 src/：把 MMDM_EXE 指向一个不存在的路径，
-    这一组照样全绿。重新立的条件：已提交的字节不再是这批判据的主语（样机改由别处的拷贝供给）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -399,9 +375,6 @@ class CommittedFixtureBytesTest(unittest.TestCase):
 
 
 class TestStrictPmxSelfConsistency(unittest.TestCase):
-    """射程：登记册里 kind=pmx 的那 30 份已提交字节（不是生成器这一次的输出）—— 独立严格解析器
-    （tools/pmx_strict_parser.py，不引用产品代码）读到文件尾、头部声明的六个索引宽度真的被用着、
-    真实 MMD 载入前要求的那两件事实。重新立的条件：已提交的 pmx 不再是这批判据的主语。"""
 
     @classmethod
     def setUpClass(cls):
@@ -483,11 +456,6 @@ class TestStrictPmxSelfConsistency(unittest.TestCase):
 
 
 class TheOperatorWritesOnlyWhatTheSpecsNameTest(unittest.TestCase):
-    """射程：generate_fixtures --spec-dir fixtures/specs 这一次写出的文件集合 —— 它就是规格里
-    "fixture <id>" 点名的那几对 <id>.pmx / <id>.vmd，一样不多：登记册（manifest.json）、README.md、
-    malformed/ 与任何一份退场的配方都不在集合里。它判不到字节内容（那一半由 test_42 / test_43 的独立
-    字节读者判），也判不到写后复核的自报读数。重新立的条件：算子重新有一条「不按规格写」的路，那条路的
-    产物形状要另立一条判据。"""
 
     @classmethod
     def setUpClass(cls):
@@ -518,12 +486,6 @@ class TheOperatorWritesOnlyWhatTheSpecsNameTest(unittest.TestCase):
 
 
 class TheDefaultSpecDirTest(unittest.TestCase):
-    """射程：不给 --spec-dir 时算子读的目录就是 <exe dir>/fixtures/specs（与界面文案目录同一套「相对
-    可执行文件」的定位习惯）。两种现场都要说得出话：那个目录不在时退出 2（拒绝）、读数点名那条路径并说明它就是
-    不给 --spec-dir 时的缺省、输出目录里一份文件都不留；它在时这一次读的就是它（读数里
-    "[INFO] spec dir: <那条路径>"）且产物非空。那个目录在、但它里面有一份坏规格时，读数由规格解析器给
-    （文件:行: 记录: 问题，由 test_42 的拼错字段那条判），不在本组。本组不判规格写出的字节。重新立的
-    条件：缺省目录的定位方式换了（比如改由环境变量或安装目录决定）。"""
 
     @classmethod
     def setUpClass(cls):

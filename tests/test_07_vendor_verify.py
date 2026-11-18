@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是12 条英文句子断言（例如「VERDICT : byte for byte identical」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-
-票 15：删了 4 条。三个参考源的「验证器绿」收成一条（bullet，它把测得的摘要印在 pin 旁边）；「改 pin 让真 tarball 红」与「改 pin 让 nanoem 红」是同一件坏事；「显式 vendor 根缺这一份」与「显式 vendor 根不存在」是同一个「显式给了就必须红」。重新立的条件：某个参考源有一条只有旧的一条能判的取回路径。
-
-第二轮（误咬表）：又删了 3 条（tools 脚本里的 --fetch/import、VERDICT 行、DIFFER 行）。重新立的条件：验证器多出一格退出码之外的事实。
-
-票 14（文本 / i18n）：删了 [OK] reference source 那一句与两处 candidates searched；退出码、pin 与测得的 sha256、每条候选路径、取回命令都留下。重新立的条件：验证器多出一格退出码之外的事实。"""
 # SELF-TEST-MODULE: tools/vendor_refs.py -- the reference sources on this machine and the checks that pin them
 import contextlib
 import os
@@ -83,7 +76,6 @@ BULLET_DIFF = "0001-clang-cl-unary-minus.diff"
 
 
 def a_fake_repo_with_bullet():
-    """一份只装了 bullet 那棵树与它的补丁表的假仓库：补丁文件是这里唯一被改的东西。"""
     tree = os.path.join(TMP, "fake-bullet-repo")
     shutil.rmtree(tree, ignore_errors=True)
     os.makedirs(os.path.join(tree, "tools"))
@@ -135,7 +127,6 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
         self.assertIn(BULLET_DIFF, out, out)
 
     def test_a_patch_file_that_is_gone_is_red_and_names_it(self):
-        """表里登记了、盘上没有：那是"这条推导没人能重放"，不是"没有补丁"。"""
         tree, tarball = self.a_tree_and_its_tarball()
         os.remove(os.path.join(tree, "third_party", "bullet-2.76-patches", BULLET_DIFF))
         code, out = run_fake_bullet_verify(tree, tarball)

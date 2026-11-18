@@ -1,38 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""逐字节校验 vendored Bullet 2.76 与官方 tarball 一致：补丁表（PATCHES）之外的文件一个字节都不许差。
+"""逐字节校验 vendored Bullet 2.76 与官方 tarball 一致。
 
 用法（PATH 上的 python 是坏的 mise shim，请用真解释器）：
   <python> tools/verify_bullet_vendor.py [tarball] [vendor_dir]
-  <python> tools/verify_bullet_vendor.py --fetch    # 从零下载官方 tarball（下载完就核 sha256）再校验
+  <python> tools/verify_bullet_vendor.py --fetch
+官方 tarball 不进版本库，参考源按定位规则取回。
 
-官方 tarball **不进版本库**，走 tools/vendor_refs.py 的定位规则：
+补丁表之外的文件必须逐字节相同；补丁本身也要核：把 tarball 铺成树后打补丁，
+结果必须与 vendored 树逐字节一致。
 
-  <vendor 根>/bullet/bullet-2.76.tgz     pin 的 sha256 见下面的 TGZ_SHA256
-  取回：本脚本的 `--fetch`，或一条命令跑三个：`mise run fetch_vendor_refs`
-
-上游没有 2.76 的 tag（bulletphysics/bullet3 最早是 2.82），Ubuntu pool / launchpad / PyPI 全 404，
-Debian snapshot 最早是 `2.81-rev2613` 且是 `+dfsg` 重打包。**唯一**能拿到的原始 tarball 是 Wayback Machine 的
-`.../20160101164118id_/http://bullet.googlecode.com/files/bullet-2.76.tgz`
-（`id_` = 取原始字节、不要 archive.org 的包装页；必须跟随 302）。实测 6193578 B，
-sha256 = 99276578f52b59a9f3873ac1f654668d81029443644796daaeecbaeae1618385a3。
-
-补丁表：vendored 树默认逐字节等于 tarball。每条 = 相对路径 -> (打完补丁后的 sha256, 一行理由,
-补丁文件名)。**补丁文件本身也在这里判**：把 tarball 的字节铺成一棵树、按顺序 `git apply` 这些补丁，
-结果必须与 vendored 树逐字节相同 —— 补丁文件与仓库里的代码是同一条事实的两份，判据把它们钉在一起：
-
-  third_party/bullet-2.76-patches/<补丁文件名>   （`git apply -p1` 在 tarball 的 `src/` 根上打；
-                                                行尾按 `core.autocrlf=false` 落，见下面的 -c 参数）
-
-盘上的字节仍与上游相同 = 这张表已经过期；盘上有补丁文件但表里没有 = 孤儿补丁（两者都算失败，
-否则那张表就是废纸）。摘要行点名已登记补丁的个数与打上的补丁个数。
-
-校验范围 = tarball 里 bullet-2.76/src/ 下的：三个模块目录全部文件 + src/ 根目录的几个头文件
-（btBulletDynamicsCommon.h / btBulletCollisionCommon.h / Bullet-C-Api.h —— 第一版 vendoring 漏了它们，
-Bullet-C-API.cpp 因此编不过）。tarball 自带的构建脚本（CMakeLists.txt / Makefile.am）我们不复制、不校验；
-BulletSoftBody / BulletMultiThreaded 是刻意不 vendoring 的（冒烟配方只用三个模块）。
-
-输出只有几行摘要 + 一行 `[OK]`/`[FAIL]`；差异逐条打印（最多 20 条）。退出码 0 = 逐字节一致。
+输出只有几行摘要与一行 [OK]/[FAIL]，差异最多打 20 条。
+退出码：0 = 逐字节一致。
 """
 import argparse
 import os
@@ -43,26 +22,20 @@ import tarfile
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import vendor_refs  # noqa: E402 —— 参考源的定位/取回只有这一份实现
+import vendor_refs  # noqa: E402
 
-import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节）
+import hashing  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PATCH_DIR = os.path.join(REPO, "third_party", "bullet-2.76-patches")
-#   The orphan scan looks at patch files, not at everything in that directory: the directory carries its own
-#   .gitattributes (the patches have to be applied to LF bytes), and a file that is not a patch cannot be one.
 PATCH_SUFFIXES = (".diff", ".patch")
 
-# ---- pin（唯一来源；「改一个字符必须红」的反证打的就是它）----
 TGZ_SHA256 = "99276578f52b59a9f3873ac1f654668d81029443644796daaeecbae1618385a3"
 MODULES = ("LinearMath", "BulletCollision", "BulletDynamics")
 SRC_ROOT_SKIP = {"CMakeLists.txt", "Makefile.am"}
 TAR_PREFIX = "bullet-2.76"
 MAX_DIFF_LINES = 20
 
-# ---- 补丁表（唯一来源；相对路径 -> (打完补丁后的 sha256, 一行理由)）----
-# 只有 clang-cl 需要这一处：三个一元负号的实参是 btSimdScalar（它同时能转 float 与 __m128），
-# clang 在两条内建 operator- 之间判歧义；显式写出 cl 本来就会选的那个 float 转换。
 PATCHES = {
     "BulletDynamics/ConstraintSolver/btSequentialImpulseConstraintSolver.cpp": (
         "938867d0887e641e45fb4f8c9c4c93f9498046afc1169d3b56c0f5839754b1a0",
@@ -83,13 +56,12 @@ PATCHES = {
     ),
 }
 
-#   The diff is applied outside any repository, so git must not rewrite the line endings it is handed
-#   (this machine has core.autocrlf=true; the vendored tree is LF because of its own .gitattributes).
+# git apply runs outside a repository, so line endings must be pinned explicitly.
 GIT_APPLY = ("git", "-c", "core.autocrlf=false", "-c", "core.eol=lf", "apply", "-p1", "--whitespace=nowarn")
 
 
 def patch_the_reference(members, problems):
-    """打上登记过的补丁之后的那棵树：{相对路径: 字节}。判的不是"补丁看起来对"，是"字节对"。"""
+    """-> {相对路径: 字节}，即打完登记补丁后的那棵树。"""
     if not PATCHES:
         return dict(members)
     order = []
@@ -128,11 +100,10 @@ def patch_the_reference(members, problems):
         shutil.rmtree(root, ignore_errors=True)
 
 
-sha256_of = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节）
+sha256_of = hashing.sha256_file
 
 
 def resolve_reference(explicit, fetch, vendor_root_arg):
-    """决定用哪份 tarball：显式给的 > 盘上解析到的；`--fetch` 就先取回（取回时核 sha256）。"""
     if fetch:
         root = vendor_root_arg or vendor_refs.target_root()
         return vendor_refs.fetch_bullet(root, vendor_refs.URLS["bullet"], TGZ_SHA256)
@@ -184,8 +155,7 @@ def main(argv):
                 if top in MODULES or (len(parts) == 3 and top not in SRC_ROOT_SKIP):
                     members[rel] = tf.extractfile(m).read()
     except (tarfile.TarError, OSError) as exc:
-        # 坏输入（不是 gzip tar / 读不了）也要变成一条**干净的 FAIL**：这是"会失败的路"本身，
-        # 不许让脚本以 traceback 收场（那样的 rc 没有语义，也没人会去读）。
+        # 坏输入也要变成干净的 FAIL，不能让脚本以 traceback 收场。
         problems.append("the tarball cannot be opened (is it a gzip tar?): %s" % exc)
 
     patched = patch_the_reference(members, problems)

@@ -1,23 +1,10 @@
 # -*- coding: utf-8 -*-
-"""MikuMikuDance 进程驱动：启动、找窗、菜单命令、拖放载入、对话框、帧号框。
+"""MikuMikuDance 进程驱动：启动、找窗、菜单、拖放载入、对话框、帧号框。
 
-窗口与输入的底层在 win32.py；AVI 导出的步骤与还原记账在 runner.py。
-
-MMD 专属的 id 与序列住在这里（通用 Windows 陷阱住 docs/agents/windows-pitfalls.md）
-
-MENU 这张表是从**活着的菜单栏**上读出来的（CHS 版 v9.32 x64 + MMDBridge 1.2.4；
-用 tools/mmd_harness/__main__.py 的 menu 子命令可以随时重读一遍）。三条容易踩的：
-
-  * **205 = 工程文件（.pmm）打开**，不是「载入模型」。拿它去开 .pmx 会被 MMD 以
-    「このファイルはPolygon Movie Maker用ファイルではありません」拒掉（另一个 ticket 实测）。
-    载入 .pmx / .vmd 走 WM_DROPFILES（drop()），那是主窗口的 WS_EX_ACCEPTFILES 正门。
-  * **269「物理开/关」发 WM_COMMAND 没有效果**。菜单状态位不动，轨迹与物理打开逐位同类
-    （票 08 实测）。真正切世界的是 265（常开）与 272（关闭）。
-  * MMD 是**单实例**的：进程可能把请求转交给已经存在的窗口。所以窗口是按「类名 + pid」找的，
-    而且必须是我们自己那个 pid 的窗口（launch() 里就是这么判的）。
-
-帧号框（cid 554）用 WM_SETTEXT 填是**可以**的（主窗口上的控件）。MMD 自己的对话框不行：
-  见 win32.bound_set_text() 的注释与 docs/agents/windows-pitfalls.md。
+菜单 id 从活着的菜单栏读出；载入 .pmx / .vmd 走拖放，205 只认 .pmm 工程文件。
+命令 269 发出去没有效果，切换物理用 265（常开）和 272（关闭）。
+MMD 是单实例的，窗口按类名加进程 id 找，只认自己启动的那个进程。
+帧号框（554）可以用 WM_SETTEXT 填，MMD 自己的对话框不行。
 """
 import os
 import subprocess
@@ -28,11 +15,11 @@ from . import win32 as W
 MMD_CLASS = "Polygon Movie Maker"
 CLASS_DIALOG = "#32770"
 
-#: 菜单命令 id（见模块开头的说明）。字符串别名只是好读，值就是 MMD 的 id。
+#: 键是可读别名，值是 MMD 的菜单 id。
 MENU = {
     "quit": 200,
     "new": 204,
-    "open_project": 205,          # 工程文件 .pmm —— 不是载入模型
+    "open_project": 205,
     "import_pose": 202,
     "export_pose": 203,
     "save": 207,
@@ -46,7 +33,7 @@ MENU = {
     "physics_gravity": 266,
     "physics_about": 267,
     "physics_reset_bodies": 268,
-    "physics_toggle": 269,        # 发它没有效果（实测）
+    "physics_toggle": 269,
     "physics_follow_bone": 270,
     "physics_on_play": 271,
     "physics_off": 272,
@@ -56,7 +43,6 @@ MENU = {
     "physics_ground_body": 285,
 }
 
-#: 主窗口上的控件 id。
 FRAME_EDIT = 554      # 帧号输入框
 FRAME_GO = 553        # 它右边的「跳到」按钮
 PLAY_BUTTON = 408     # 播放 / 停止
@@ -65,21 +51,18 @@ AVI_START = 609
 AVI_END = 610
 AVI_FPS = 611
 
-#: 物理菜单里那几个 radio / check 的命令 id（状态位读法见 menu_state()）。
 PHYSICS_IDS = [269, 265, 270, 272, 271]
 
-#: shell 的「ファイルを開く」对话框里那个文件名 Edit。1001 那个是隐藏的输入法停放窗口，
-#: 对它 WM_SETTEXT 没有任何效果（实测）。
 SAVE_EDIT = 1148
 IME_PARKING_EDIT = 1001
 
 
 class MmdError(RuntimeError):
-    """MMD 没按预期走。错误里必须点名「拿到的实际值」，不许只写「失败了」。"""
+    """错误里必须点名实际拿到的值，不能只说失败。"""
 
 
 class MMD(object):
-    """一个 MikuMikuDance 进程。一次 run 一个进程，绝不复用（物理状态不跨 case 继承）。"""
+    """一次 run 一个进程，绝不复用：物理状态不跨 case 继承。"""
 
     def __init__(self, exe, log=print, wait=90.0):
         self.exe = os.path.abspath(exe)
@@ -89,19 +72,13 @@ class MMD(object):
         self.proc = None
         self.hwnd = None
 
-    # ---- 生命周期 ---------------------------------------------------------
     def other_windows(self):
-        """桌面上**别的** MMD 窗口（另一个 agent 的安装）。只用来报告，绝不碰它们。"""
+        """桌面上别的 MMD 窗口；只用来报告，绝不碰它们。"""
         return [h for h in W.top_windows(cls=MMD_CLASS, visible_only=False)
                 if W.pid_of(h) != (self.proc.pid if self.proc else None)]
 
     def refresh_hwnd(self, force=False):
-        """重新按「类名 + pid」找主窗口。
-
-        句柄不是永久的 ：实测过同一种坏法 —— 抓到窗口、它应了一声 WM_NULL，
-        几百毫秒后那个句柄就 IsWindow()==False（MMD 在启动期会重建主窗口 / 把进程交出去）。
-        所以每次投递之前都重新确认一遍，而不是拿着缓存句柄一路用到底。
-        """
+        """每次投递前重新找主窗口：MMD 启动期会重建窗口，缓存的句柄会失效。"""
         if not self.proc:
             return self.hwnd
         mine = W.top_windows(cls=MMD_CLASS, pid=self.proc.pid, visible_only=False)
@@ -117,18 +94,13 @@ class MMD(object):
         return self.hwnd
 
     def wait_ready(self, timeout=60.0, settle=2.0):
-        """等主窗口真的能收消息。
-
-        窗口句柄存在 ≠ 它能收消息 ：刚建出来的「Polygon Movie Maker」窗口在几百毫秒里
-        PostMessage 会失败（返回 0 且 last-error 没有信息）。判据是 SendMessageTimeout(WM_NULL)
-        有回应。
-        """
+        """句柄存在不等于能收消息；用 WM_NULL 有回应当判据。"""
         t0 = time.time()
         while time.time() - t0 < timeout:
             self.refresh_hwnd(force=True)
             if self.hwnd and W.u32.IsWindow(self.hwnd) and W.responsive(self.hwnd, 2000):
                 time.sleep(settle)
-                # settle 之后**再确认一次**：窗口可能刚刚被重建，缓存的句柄已经死了。
+
                 self.refresh_hwnd(force=True)
                 if (self.hwnd and W.u32.IsWindow(self.hwnd)
                         and W.class_name(self.hwnd) == MMD_CLASS):
@@ -142,12 +114,7 @@ class MMD(object):
                           bool(self.hwnd and W.u32.IsWindow(self.hwnd))))
 
     def launch(self, args=(), timeout=None, settle=2.0):
-        """起进程并在**只属于它的窗口**上找到主窗口。
-
-        args 是给 MMD 的命令行。不要把模型放上去 ：另一个 ticket 实测「命令行给模型」
-        会让模型载入但主窗口永远不可见、后续 WM_COMMAND 也没有反应（本票没有重测，
-        README 的「未验证」一节记着）。载入模型请用 drop()。
-        """
+        """起进程并找属于它的主窗口；模型不能放命令行上，要用 drop() 载入。"""
         timeout = self.wait if timeout is None else timeout
         self.proc = subprocess.Popen([self.exe, *[str(a) for a in args]], cwd=self.dir)
         t0 = time.time()
@@ -172,7 +139,6 @@ class MMD(object):
                 and self.hwnd is not None and bool(W.u32.IsWindow(self.hwnd)))
 
     def close(self, kill_after=20.0):
-        """先礼貌地 WM_CLOSE，收不掉再走 kill()（句柄，不是号；见下）。"""
         if self.proc is None or self.proc.poll() is not None:
             return
         if self.hwnd:
@@ -185,35 +151,27 @@ class MMD(object):
         self.kill()
 
     def kill(self):
-        """只收**我们自己启动的那个进程**，而且只按**句柄**收（`Popen.kill()`）。
-
-        这里不许出现一个号：号不是身份。`taskkill /PID <号>` 是按号找回来再动手 —— 那一台在我们
-        看到它活着之后、这一枪落到内核之前走掉的话，号会被收回去发给别人，于是收掉的是**别人刚起
-        的**那个健康进程；`taskkill /IM` 按映像名更会连带杀掉另一个 agent 的 MMD。`Popen` 手里那份
-        句柄指名的是我们自己起的那一个**进程对象**（`CreateProcess` 的返回），与号后来被回收给谁
-        无关 —— 它也是这条路上唯一说得出口的凭据。
-        """
+        """只收自己启动的进程，按句柄不按 pid：pid 会被回收，按映像名会误杀别的 agent 的 MMD。"""
         if self.proc is None or self.proc.poll() is not None:
             return
         self.proc.kill()
 
-    # ---- 菜单 -------------------------------------------------------------
     def command(self, id_or_name):
-        """PostMessage(WM_COMMAND, id)。菜单命令一律**投递**，不发：MMD 的处理器可能阻塞。"""
+        """菜单命令一律投递，因为 MMD 的处理器可能阻塞。"""
         cid = MENU[id_or_name] if isinstance(id_or_name, str) else int(id_or_name)
         if not W.post(self.hwnd, W.WM_COMMAND, cid, 0):
             raise MmdError("posting WM_COMMAND %d failed (is the window still there?)" % cid)
         return cid
 
     def command_to(self, dlg, cid, ctl=None):
-        """给对话框投一条 BN_CLICKED 命令（ctl 是控件句柄，可为 0）。"""
+        """给对话框投 BN_CLICKED 命令，ctl 是控件句柄，可为 0。"""
         return W.post(dlg, W.WM_COMMAND, int(cid) | (W.BN_CLICKED << 16), ctl or 0)
 
     def menu_lines(self):
         return W.dump_menu(self.hwnd)
 
     def menu_state(self, id_or_name):
-        """(文本, 状态位)。checked = state & MFS_CHECKED。"""
+        """返回 (文本, 状态位)，checked 由 MFS_CHECKED 判定。"""
         cid = MENU[id_or_name] if isinstance(id_or_name, str) else int(id_or_name)
         return W.menu_item(self.hwnd, cid)
 
@@ -225,12 +183,8 @@ class MMD(object):
                              "checked": bool((state or 0) & W.MFS_CHECKED)}
         return out
 
-    # ---- 载入文件 ---------------------------------------------------------
     def drop(self, paths):
-        """真拖放：把 .pmx / .vmd 交给主窗口（见 win32.send_dropfiles）。
-
-        每一步之前都重新确认窗口（refresh_hwnd），失败就退避重试 —— 启动期的窗口会换。
-        """
+        """把 .pmx / .vmd 拖给主窗口；每次都重新确认窗口，启动期窗口会换。"""
         last = None
         for attempt in range(6):
             self.refresh_hwnd(force=True)
@@ -250,19 +204,13 @@ class MMD(object):
         raise MmdError("WM_DROPFILES did not get into %r after 6 attempts: %s" % (paths, last))
 
     def open_project(self, path):
-        """205 只认 .pmm 工程文件。
-
-        拿它去开 .pmx/.vmd 会被 MMD 以「このファイルはPolygon Movie Maker用ファイルでは
-        ありません」拒掉（另一个 ticket 实测），而且弹出来的框会挡住后面的每一步。
-        这里先判一次扩展名，把那条弯路堵在本地。载入模型/动作走 drop()。
-        """
         if not str(path).lower().endswith(".pmm"):
             raise MmdError("205 opens a project file (.pmm), it does not load a model: %r."
                            "for a model or a motion use drop() (WM_DROPFILES)" % path)
         return self.command("open_project")
 
     def dialogs(self, timeout=0.0, title_contains=None, cls=CLASS_DIALOG, visible_only=True):
-        """我们自己进程的可见顶层对话框（不含主窗口）。"""
+        """自己进程的可见顶层对话框，不含主窗口。"""
         def scan():
             out = []
             for h in W.top_windows(cls=cls, pid=self.proc.pid, visible_only=visible_only):
@@ -297,14 +245,11 @@ class MMD(object):
         return None
 
     def click(self, hwnd):
-        """给控件投一次 BM_CLICK（不移动真实光标）。"""
+        """给控件投一次 BM_CLICK，不移动真实光标。"""
         return W.post(hwnd, W.BM_CLICK, 0, 0)
 
     def dismiss_messagebox(self, timeout=3.0, exclude_titles=()):
-        """点掉一个模态消息框，返回它的正文（读不到就 None）。
-
-        没有消息框时返回 None。正文从可见的 Static / Button 子控件拼出来。
-        """
+        """点掉一个模态框；返回从可见 Static / Button 子控件拼出的正文，没有则 None。"""
         candidates = [h for h in self.dialogs(timeout=timeout)
                       if W.text(h) not in exclude_titles]
         if not candidates:
@@ -324,7 +269,7 @@ class MMD(object):
         return body
 
     def dismiss_all_messageboxes(self, rounds=6, exclude_titles=()):
-        """把当前所有模态框点掉，返回每次的正文。载入模型后 MMD 会弹「モデル情報」等。"""
+        """点掉当前所有模态框，返回每次的正文。"""
         seen = []
         for _ in range(rounds):
             body = self.dismiss_messagebox(timeout=1.0, exclude_titles=exclude_titles)
@@ -334,13 +279,12 @@ class MMD(object):
             time.sleep(0.6)
         return seen
 
-    # ---- 帧号框 -----------------------------------------------------------
     def field_length(self, hwnd):
-        """WM_GETTEXTLENGTH：**打进去了没有**的判据（GetWindowText 读不到别的进程）。"""
+        """用 WM_GETTEXTLENGTH 判断字是否写进去了（GetWindowText 读不到别的进程）。"""
         return W.control_text_length(hwnd)
 
     def goto_frame(self, frame, settle=0.8):
-        """填帧号框（cdid 554）再点「跳到」（553）。返回 (是否写进去了, 字段长度)。"""
+        """填帧号框并点跳到，返回 (是否写进去, 字段长度)。"""
         edit = self.by_id(FRAME_EDIT)
         if edit is None:
             raise MmdError("the main window has no frame number box (cid %d)" % FRAME_EDIT)
@@ -354,7 +298,6 @@ class MMD(object):
         time.sleep(settle)
         return took, self.field_length(edit)
 
-    # ---- 播放 -------------------------------------------------------------
     def play(self, seconds, settle=1.5):
         button = self.by_id(PLAY_BUTTON)
         if button is None:

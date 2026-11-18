@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""两模型工程：产品自己存一份一模型的，再把那一段复制成第二份（同一份资产，两条实例）。
-
-盘上没有任何一份"两模型的工程文件"：它只能由产品自己的存盘长出来。存盘走会话那条路（无窗口宿主上的
-save_project，与窗口和脚本走的是同一条），第二份由这段文本手术从那一份里拼出来，拼法只此一处。
-"""
+"""盘上没有两模型的工程文件：它只能由产品自己存的那一份拼出来。"""
 import os
 import re
 import sys
@@ -36,7 +32,7 @@ def read_text(path):
 
 
 def model_segments(path):
-    """scene.models 数组里每一个模型对象的字节切片（按花括号深度切，字符串里的括号不算）。"""
+    """scene.models 中每个模型对象的字节切片：按花括号深度切，字符串里的括号不计。"""
     text = read_text(path)
     marker = '"models": ['
     at = text.find(marker)
@@ -73,9 +69,7 @@ def model_segments(path):
 
 
 def with_another_identity(segment, identity):
-    """把一段模型的身份换成给定的数：复制出来的那一份不许与原件共享身份（装载按名拒绝重号）。
-
-    没有身份那一段照原样回来：本函数只负责"换一个号"，"这一段有没有号"由读它的判据点名。"""
+    """把一段模型的身份换成给定的数：复制品不得与原件重号。"""
     found = IDENTITY.search(segment)
     if found is None:
         return segment
@@ -84,13 +78,8 @@ def with_another_identity(segment, identity):
 
 def save_one_model_project(project, report, exe, model, motion, profile="none", frame_cache=False,
                            scrub="0", cwd=None):
-    """产品自己存一份一模型工程 -> 那个路径（存盘的字节因此是"一模型工程"的唯一来源）。
-
-    report / profile / frame_cache / scrub / exe / cwd 是上一个无窗口驱动留下的调用形状：这一次存盘
-    走的是会话自己的门，用不上它们，留着只为调用方那一行不再变。
-    """
-    #   这一段 import 在函数里：宿主那一侧的模块反过来要 window_ledger 与窗口模块，
-    #   放模块顶上会让"谁先被 import"决定成败。
+    """产品自己存一份一模型工程 -> 那个路径；存盘字节是这一样本唯一的来源。"""
+    # 在函数里 import 是为了避开循环依赖：放在模块顶层会让先后决定成败。
     from control_port_support import run_code
     from windowless_host_support import PortOnAHostWithNoWindow
 
@@ -114,7 +103,6 @@ def save_one_model_project(project, report, exe, model, motion, profile="none", 
 
 
 def two_instances_of(project, target, shift=SHIFT, identity=SECOND_IDENTITY):
-    """同一份工程里放两份同样的模型：reference 一个字不改，只沿 x 挪开、只换身份。"""
     text = read_text(project)
     segments = model_segments(project)
     if len(segments) != 1:
@@ -135,10 +123,7 @@ def two_instances_of(project, target, shift=SHIFT, identity=SECOND_IDENTITY):
 
 
 def two_instance_project(target, exe, model, motion, sandbox, profile="none", frame_cache=False):
-    """一步到位：产品存一份一模型工程，再把它那一份模型拼成第二份 -> 两模型工程的路径。
-
-    sandbox = 这一趟自己的临时目录（存盘落在它下面：样本是证据，不是随包的资产）。
-    """
+    """产品存一份一模型工程再拼出第二份 -> 两模型工程的路径。"""
     os.makedirs(sandbox, exist_ok=True)
     one = os.path.join(sandbox, "one-model.project.json")
     report = os.path.join(sandbox, "one-model.timeline.json")

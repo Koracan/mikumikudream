@@ -1,18 +1,6 @@
-# 任务入口、环境默认值、宿主工具都声明在这一个文件里；入口自己的逻辑在 mise-tasks/（file task）。
-#
-# 分工：**需要分支与退出码的**住在 mise-tasks/；这里只留「谁先谁后」与「这个任务额外改哪几个变量」。
-# 参数原样透传给入口：
-#   mise run build -- -DNAME=VALUE     -> cmake configure 参数
-#   mise run pack                      -> 便携构建 + 判据 + 归档（Windows: zip / Linux: tar.gz）
-#
-# mise run test（mise-tasks/test.py，file task）只接 runner 参数；构建参数到这里一律点名拒绝
-# （它们属于 mise run build -- -DNAME=VALUE）。它自己按档决定建什么：
-#   不带参数 / --tier fast -> mise run build（快档没有一条判据消费便携包，那份构建是白付的）
-#   --tier full            -> mise run build 之后 mise run portable-build（两份都要：全量档
-#                            测的是 build\mmdm.exe，打包前置阶段喂的是便携那份）
-#   --tier self-test       -> mise run build（自检档的判据测的是仓库里非产品的那一半：测试机器 + 读数机器，
-#                            没有一条消费便携包，那份构建是白付的）
-#   --no-build             -> 一次 configure 都不跑（--mmdm <exe> 隐含它）
+# 任务入口、环境默认值、宿主工具都声明在这一个文件里；需要分支与退出码的入口逻辑在 mise-tasks/。
+# 参数原样透传给入口：mise run build -- -DNAME=VALUE 是 configure 参数，构建参数到测试入口一律被拒。
+# 测试入口按档决定建什么：fast / self-test 只建开发版；full 额外建便携版；--no-build 不 configure。
 
 [tools]
 ccache = "4.14.2"
@@ -20,50 +8,41 @@ clang = { version = "23.1.4", os = ["windows"] }
 clang-format = "23.1.3"
 cmake = "4.3.1"
 ninja = "1.13.2"
-# file task 的宿主解释器。它与 tools/verify_python_pin.py 的 PIN_SERIES 是同一条约束的两面：
-# 唯一来源仍是那个文件（tests/test_06_python_pin.py 钉住两边不漂），这里只保证任务脚本跑在同系列上。
+# file task 的宿主解释器，必须与 pin 认的系列一致。
 python = "3.14"
 
 [env]
-# 没人显式给 MMDM_QT_ROOT 时按 .dsh 的候选顺序自找并打印找到的是哪一份（见 mise-tasks/build.py）。
-# 新工作树里没有 .dsh（被 gitignore）而 Qt 全机只有主检出那一份，这一项免掉每个工作树各 export 一遍。
+# 没人给 MMDM_QT_ROOT 时按 .dsh 候选自找并打印找到哪一份，免得每个工作树各 export 一遍。
 MMDM_QT_AUTO = "1"
 
-# 工具链。cmake 与 ninja 从 [tools] 来（PATH 优先）；这两个旋钮只是显式覆盖，DEFAULTS 里 VS 自带那条
-# 老路径是最后的兜底。路径解析的唯一实现在 tools/cmake_driver.py。
+# 工具链：cmake 与 ninja 从 [tools] 来，这两个只是显式覆盖。
 MMDM_CMAKE = "${MMDM_CMAKE:-}"
 MMDM_NINJA = "${MMDM_NINJA:-}"
 
-# MSVC 工具目录与 Windows SDK 根：留空 = 由 vswhere 与注册表当场解析。设了 = 指另一份 VS / SDK
-# （判据用它造出「某一个值不在盘上」的现场）。
+# MSVC 工具目录与 Windows SDK 根：留空 = 由 vswhere 与注册表解析；设了 = 指另一份。
 MMDM_MSVC_ROOT = "${MMDM_MSVC_ROOT:-}"
 MMDM_WINSDK_ROOT = "${MMDM_WINSDK_ROOT:-}"
 
-# 嵌入 CPython 的前缀（ABI 就是它的；系列由 tools/verify_python_pin.py 钉住）。没显式给时由 mise 自己
-# 解析出那份工具 python —— tools = true 就是「这个值在**工具解析之后**才求值」，没有它模板只能看到
-# mise 启动前的进程环境。显式给的仍然优先。
+# 嵌入 CPython 的前缀；tools = true 让这个值在工具解析之后才求值，否则模板只看到启动前的环境。
 MMDM_PYTHON_ROOT = { value = "${MMDM_PYTHON_ROOT:-{{ tools.python.path }}}", tools = true }
 
-# 编译缓存（ccache）。auto = 盘上有 ccache 就用、没有就一行跳过（构建照常，取回命令写在那一行里）；
-# ccache = 点名，缺工具就失败（rc 10）；off = 这一次不用。实现与默认值只有一份：
-# tools/compiler_cache.py（CCACHE_BASEDIR、hash_dir 与启动器为什么就是 ccache 本体）。
+# 编译缓存：auto = 有 ccache 就用、没有就跳过；ccache = 点名，缺工具就失败；off = 不用。
 MMDM_COMPILER_CACHE = "${MMDM_COMPILER_CACHE:-auto}"
 MMDM_CCACHE_DIR = "${MMDM_CCACHE_DIR:-}"
 MMDM_CCACHE = "${MMDM_CCACHE:-}"
 
-# 构建开关。相对路径按项目根解析（mise 把任务的 cwd 定在配置所在目录）。
+# 构建开关：相对路径按项目根解析（任务的 cwd 就在配置目录）。
 MMDM_BUILD_DIR = "${MMDM_BUILD_DIR:-build}"
 MMDM_PORTABLE_BUILD = "${MMDM_PORTABLE_BUILD:-OFF}"
 MMDM_GUI_OFF = "${MMDM_GUI_OFF:-0}"
 MMDM_QT_ROOT = "${MMDM_QT_ROOT:-}"
 
-# 便携构建的产物目录（tools/pack_portable.py 与 portable-build 都认它）。
+# 便携构建的产物目录，打包与便携构建都认它。
 MMDM_PACK_EXE_DIR = "${MMDM_PACK_EXE_DIR:-build/portable-build}"
 
 # 手工验收通道的默认值（Blender 是外部工具，Qt 按 .dsh 寻址；不在时各自响亮 skip）。
 MMDM_BLENDER_EXE = '${MMDM_BLENDER_EXE:-D:\Koracan\Blender\Blender\blender-5.2.1-windows-x64\blender.exe}'
-#   注意：这一格是**相对**路径（树相对是它的用处：每棵树用自己的 build/）。把它交给 cwd 不同的子进程
-#   之前先 abspath —— 否则报 ENOENT（文件在，找不到）。
+# MMDM_GUI_EXE 是相对路径；交给 cwd 不同的子进程前先 abspath，否则报 ENOENT。
 MMDM_GUI_EXE = "${MMDM_GUI_EXE:-build/mmdm_gui.exe}"
 MMDM_SCREENSHOT_OUT = "${MMDM_SCREENSHOT_OUT:-build/screenshots/mmdm_gui.png}"
 MMDM_QT_OUT = "${MMDM_QT_OUT:-.dsh/qt}"
@@ -86,5 +65,5 @@ depends = ["portable-build"]
 run = "python tools/pack_portable.py"
 
 [tasks.readings]
-description = "测试读数的**读者**（只读：不改结果文件、不跑测试、不重算 pass/fail；参数透传给 tools/test_readings.py）"
+description = "测试读数的读者（只读：不改结果文件、不跑测试、不重算 pass/fail；参数透传给 tools/test_readings.py）"
 run = "python tools/test_readings.py"

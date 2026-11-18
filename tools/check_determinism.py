@@ -1,24 +1,11 @@
 #!/usr/bin/env python3
-"""确定性比较器（票 08）：同一个命令在**两个独立目录**里各跑一次，逐文件比 sha256。
-
-为什么需要它：plan §6.1 的硬要求 1 是「同一输入 + 同一二进制连跑两次 -> manifest 与全部产物逐位相同」。
-把这条要求做成一个**可复用**的工具，票 06/07/09 都能直接用，而不是每张票各写一遍目录对比。
-
-用法（PATH 上的 python 是坏的 mise shim，请用真解释器；脚本内部一律用 sys.executable）：
+"""同一个命令在两个独立目录各跑一次，逐文件比 sha256。
 
     <python> tools/check_determinism.py --workdir <绝对路径> -- <命令...>
 
-约定：
-  * 命令里可以写 {out}（该次运行的目录的绝对路径）与 {run}（1 或 2）；也可以不写，
-    因为两次运行的工作目录（cwd）**就是**各自的 run 目录。
-  * {out}/run1 与 {out}/run2 在开始前会被清空重建；运行后默认保留，便于人肉查看（--clean 收尾删除）。
-  * 逐文件比 sha256。**唯一**的豁免：--stamp 写出的时间戳字段（默认 generated_at_utc）。对 .json 文件，
-    去掉该字段后重新规范化序列化再比；只有「除该字段外逐位相同」才算通过，其它任何差异都报 FAIL。
-    豁免是有意的：plan §6.1 硬要求 1 明确说 generated_at_utc 不参与确定性比较。
-  * 打印差异清单；rc 0 = 逐文件相同（或只差豁免字段），rc 1 = 有差异 / 命令本身失败，rc 2 = 用法错误。
-
-反证（一个不会失败的检查不是证据）：tests/test_08_manifest.py 里用两个反例钉住它会真的报失败——
-（a）输出带纳秒时间戳的文件；（b）同一份 manifest 写两次但--stamp 字段**不在**豁免清单里。
+命令可用 {out}（运行目录）与 {run}（1 或 2）；两次运行的 cwd 就是各自的 run 目录。
+run1/run2 每次重建；逐文件比 sha256，唯一豁免是 JSON 里 --stamp 写出的时间戳字段（默认 generated_at_utc），
+去掉该字段重新规范化序列化后相同才算通过。rc：0 相同，1 有差异或命令失败，2 用法错。
 """
 import argparse
 import json
@@ -31,16 +18,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节）
+import hashing  # noqa: E402
 
 DEFAULT_IGNORED_FIELDS = ("generated_at_utc",)
 
 
-sha256_of = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节）
+sha256_of = hashing.sha256_file
 
 
 def walk_files(root):
-    """返回 {相对路径(正斜杠): 绝对路径}，按相对路径排序（输出才稳定）。"""
+    """-> {相对路径: 绝对路径}，按相对路径排序以保证输出稳定。"""
     found = {}
     for base, _dirs, files in os.walk(root):
         for name in files:
@@ -51,7 +38,6 @@ def walk_files(root):
 
 
 def drop_fields(value, fields):
-    """递归去掉 JSON 里的豁免字段（写侧只在顶层写 generated_at_utc，但递归更稳）。"""
     if isinstance(value, dict):
         return {k: drop_fields(v, fields) for k, v in value.items() if k not in fields}
     if isinstance(value, list):

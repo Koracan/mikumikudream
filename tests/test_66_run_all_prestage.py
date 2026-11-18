@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""原来这里在 stdout 上找 rc=7 与 not-run 那两句；现在读 stage 记录的 rc、header 的
-prestage / prestage-command 格子、verdict 格子与 kind=run 的计数。外部假 pack 自己打印的行
-（[FAKE-PACK] ...）照旧留着：那是外部工具的 stdout，被 runner 原样搬进读数转录。
-票 19：删了 3 条句子断言（「[STAGE] packaging happens exactly once」「prestage failed => …」「prestage = not run …」）：留下的是 stage 记录的 rc、header 的 prestage / prestage-command / verdict / collected 格子与 pack 调用次数。重新立的条件：prestage 的事实不再进任何格子。
-"""
 # SELF-TEST-MODULE: tests/run_all.py -- the shared packaging prestage
 import glob
 import os

@@ -1,20 +1,10 @@
 r"""编译缓存的唯一实现：开关怎么读、启动器在哪、给哪个环境、读数怎么取。
 
-两条一起才成立，缺一条就没有跨工作树命中（每一条的读数）：
+跨工作树命中要两条同时成立：CCACHE_NOHASHDIR=true（键里不带构建目录）和
+CCACHE_BASEDIR=<树根>（树内绝对路径抹成相对 cwd，两棵树的命令行字面才相同）。
+启动器就是 ccache 本体；两个变量每次调用都在环境里给，不靠守护进程。
 
-1. CCACHE_NOHASHDIR=true —— 键里不带构建目录，跨工作树的命中才可能（的那一半）。
-2. CCACHE_BASEDIR=<这棵树的根> —— 树内的绝对路径先抹成相对 cwd，于是两棵树的命令行字面相同：
-   -I..\src、-external:I..\third_party\bullet-2.76\src、..\src\main.cpp。clang 记的是「打开这个头
-   时用的拼法」，base_dir 把它抹成相对 cwd，所以这些依赖行在每棵树里字面相同，命中回放天然落回本树。
-
-启动器链上原来还在 ccache 外面套一段改依赖行拼法的 Python：cl 给按包含者所在目录找到的头一律印
-绝对路径。换成 clang-cl 之后它不再需要 —— clang 记拼法，base_dir 把拼法抹成相对 cwd，命中回放回的
-就是本树的拼法）。所以启动器就是 ccache 本体。
-
-两条都是每次调用的环境变量：没有守护进程，谁先起过服务都不影响这一棵。
-
-点名（MMDM_COMPILER_CACHE=ccache）而工具不在盘上、或者这个构建不许用缓存，都是
-CompilerCacheRefused（调用方失败）；auto 而工具不在盘上则响亮 skip：一行说清，构建照常。
+点名却用不上（工具不在盘上或构建不许用共享缓存）抛 CompilerCacheRefused；auto 而工具不在则响亮 skip。
 """
 import os
 import shutil
@@ -32,18 +22,16 @@ AUTO = "auto"
 CCACHE = "ccache"
 MODES = (OFF, AUTO, CCACHE)
 
-#: 版本只在 PIN 里写一次：缺工具时那句话点的取回命令也由它拼出来。
+#: 版本只写这一处，取回命令由它拼。
 PIN = "4.14.2"
 FETCH = "mise use -g ccache@" + PIN
 KNOWN_GOOD = "ccache %s / clang-cl on PATH (mise [tools])" % PIN
 
-#: 455 个翻译单元的第一份全量缓存实测 41 MB（ccache 自己那句 "size 41.0 MB, files 1073"）；
-#: 上限给到 10 G，够留好几套工具链，又不至于让它无声涨成几十 G。
 DEFAULT_MAX_SIZE = "10G"
 
 
 class CompilerCacheRefused(Exception):
-    """点了名却用不上：工具不在盘上，或这个构建不允许用共享缓存。"""
+    """点名却用不上：工具不在盘上，或这个构建不允许用共享缓存。"""
 
 
 def default_dir(environ=None):
@@ -51,7 +39,7 @@ def default_dir(environ=None):
 
 
 def parse_stats(text):
-    """ccache --print-stats 的制表符表 -> 三个数。取不到的一律当 0，不猜。"""
+    """制表符表 -> 三个数；取不到当 0，不猜。"""
     values = {}
     for line in (text or "").splitlines():
         name, _, value = line.partition("\t")
@@ -69,8 +57,7 @@ SNAPSHOT_NAME = "ccache-stats.json"
 
 
 def snapshot_path():
-    """上一次读数落在哪。读数要两次（这一次之前 / 之后），而问一次 ccache 要起一个进程 ——
-    所以「之前」那一次是上一次构建结尾存下来的，空构建一次都不用问。"""
+    """上一次读数落在哪；空构建一次都不用问 ccache。"""
     return machine_cache.path(SNAPSHOT_NAME)
 
 
@@ -106,7 +93,6 @@ def format_delta(readings):
 
 
 class Selection(object):
-    """这一次构建用不用缓存、用哪个、给它什么环境。"""
 
     def __init__(self, mode, launcher="", version="", cache_dir="", root="", note="", environ=None):
         self.mode = mode
@@ -127,7 +113,7 @@ class Selection(object):
 
     @property
     def environ(self):
-        """整份环境（`ccache --print-stats` 那种自己起的进程用）；构建那一步只要 `variables`。"""
+        """整份环境给 ccache 自己起的进程用；构建那一步只要 variables。"""
         env = dict(self.base_environ)
         env.update(self.variables)
         return env
@@ -137,10 +123,7 @@ class Selection(object):
         return bool(self.launcher)
 
     def cmake_flags(self):
-        """启动器就是缓存工具本身；空串是"不用启动器"。
-
-        必须每次显式传，否则上一次写进 CMakeCache 的值会留着。
-        """
+        """启动器就是缓存工具本身；每次都显式传，否则 CMakeCache 里的旧值会留着。"""
         launcher = self.launcher if self.enabled else ""
         return ["-DCMAKE_C_COMPILER_LAUNCHER=" + launcher,
                 "-DCMAKE_CXX_COMPILER_LAUNCHER=" + launcher]
@@ -167,9 +150,7 @@ class Selection(object):
 
 
 def _version(launcher, environ):
-    """启动器的版本。`ccache --version` 经 mise 的 shim 要 1.2 s（真二进制 0.1 s），而它每次构建
-    都问一遍只为打一行 —— 所以按启动器自己的身份（路径 + mtime + 大小）记在机器缓存里。
-    """
+    """按启动器身份（路径 + mtime + 大小）记版本：每次构建都问一遍只为打一行太慢。"""
     try:
         stat = os.stat(launcher)
     except OSError:
@@ -192,7 +173,7 @@ def _version(launcher, environ):
 
 
 def resolve(mode, root, cache_dir="", tool="", portable=False, environ=None):
-    """-> Selection。点名却用不上就抛 CompilerCacheRefused（判词自己带全「找过哪里 / 怎么取回」）。"""
+    """-> Selection；点名却用不上就抛 CompilerCacheRefused，判词带找过哪里与怎么取回。"""
     env = os.environ if environ is None else environ
     chosen = (mode or AUTO).strip().lower()
     if chosen not in MODES:

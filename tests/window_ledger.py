@@ -4,7 +4,7 @@ import os
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
-# 一次窗口调用 = 一次窗口程序的进程启动，worker 在 spawn 那条缝上数真的 launch 次数，超预算即作废该模块结论
+# 一次窗口调用算一次进程启动；worker 在 spawn 处数真实 launch，超预算即作废该模块的结论。
 WINDOW_COLD_START_BUDGETS = {
     "test_11_portable_package": (35, "the whole-package acceptance drives the packaged window program"
         " (MikuMikuDream.exe, the package's name for the same program) through five blocks, and every arm starts its"
@@ -68,9 +68,7 @@ WINDOW_HOST_REASONS = {
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事
 WINDOW_BINARY_NAME = "mmdm_gui.exe"
-# 包内那个 GUI 换了名字（打包器给它的入口名，见 tools/portable_common.py 的 GUI_PACKAGE_NAME）：
-# 同一个程序的两个名字都要数，否则包内那一族的窗口冷启从来不计入预算。两处拼法一致由
-# tests/run_all_collect.py 的 window_name_problems() 判，那里不 import 打包实现，只读它的 AST。
+# 包内那个 GUI 换了名字：同一个程序的两个名字都要数，否则包内那一族的窗口冷启不计入预算。
 WINDOW_PACKAGED_BINARY_NAME = "MikuMikuDream.exe"
 WINDOW_BINARY_NAMES = (WINDOW_BINARY_NAME, WINDOW_PACKAGED_BINARY_NAME)
 

@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""账：五个计数怎么从记录里读出来 —— 以及 verdict（一行身份 + 一行计数 + 一个退出码）。
+"""从记录里读出五个计数，给出一行身份、一行计数与一个退出码。
 
-判决**不重算**：计数只从那条 run 记录读，逐条判决只从 case 记录的 status 字段读。
-account_mismatches 把同一份文件里那两本账的形状差异说出来（老文件里真的出现过「run 说 failed=1、
-文件里 0 条 status=fail」）—— 只说事实，不裁定谁对。
+计数只从 run 记录读，逐条判决只从 case 记录的 status 读，不重算。
 """
 
 import os
@@ -34,11 +32,7 @@ from test_readings_model import (
 )
 
 
-# ============================ 账：从记录里数，不重算判决 ============================
-
-
 def run_counts(readings):
-    """那条 run 记录里的五个计数（文件说什么就是什么）。没有它就如实返回 None。"""
     if not readings["runs"]:
         return None
     row = readings["runs"][-1]
@@ -48,10 +42,6 @@ def run_counts(readings):
 
 
 def count_cases(readings, module=None):
-    """按记录里的 status 字段数一遍（**只**读记录，不解释任何用例的输出）。
-
-    not-run 与认不出来的 status 各自单独一类：它们**不进**那五个计数。
-    """
     counts = dict((word, 0) for word in COUNT_WORDS)
     counts["not-run"] = 0
     counts["unrecognised"] = 0
@@ -71,16 +61,10 @@ def count_cases(readings, module=None):
     return counts
 
 
-#: 计数词 -> 逐条 status 词（形状事实那一行要写清两个账各用哪个词）。
 COUNT_WORD_STATUS = dict((word, status) for status, word in STATUS_COUNT_WORD.items())
 
 
 def account_mismatches(readings):
-    """同一份文件里那两本账的**形状**差异：run 记录的数 vs 逐条 case 记录的数。
-
-    读者**不裁定**谁对、也不去猜那一条红的是什么：它只说两个数不一样。老读数里真的出现过
-    「run 说 failed=1，文件里 0 条 status=fail」—— 那是写入端把两处记账并成一处之前的事。
-    """
     counts = run_counts(readings)
     if counts is None:
         return []
@@ -103,13 +87,6 @@ def account_mismatches(readings):
 
 
 def module_count_mismatches(readings):
-    """模块记录**自己那笔账** vs 它逐条 case 行的账 —— 只在模块记录真的带那几个计数时才说。
-
-    与 account_mismatches 是同一类东西（**形状事实**：只说两个数不一样，不裁定谁对）。它值得单说，
-    是因为写入端那几个数与逐条 [CASE] 行是**同一份账**渲染出来的（一处账、两种渲染）——
-    谁把它们分开算，两边的数就会开始漂，而漂的正是「哪个模块红了几条」这件事。
-    老读数的模块记录没有那几个计数：那时这一层一个字也不说（读者自己数 case 行，并说清是它数的）。
-    """
     out = []
     for record in readings["modules"]:
         recorded = [(word, record.get(word)) for word in COUNT_WORDS if record.get(word) is not None]
@@ -125,19 +102,12 @@ def module_count_mismatches(readings):
 
 
 def not_passing(counts):
-    """这份计数里那三个「不绿」的词与它们的数（别的词一律不算）。"""
     if counts is None:
         return []
     return [(word, counts.get(word) or 0) for word in NOT_PASSING_WORDS if counts.get(word)]
 
 
 def is_green(readings):
-    """这份读数是不是全绿：run 记录的三个不绿计数都是 0，而且文件没被截断。**不重算判决**。
-
-    还有一格要说：头部的 verdict（票 load/03）—— 它说「这一次没有判定」（no-verdict）或者
-    「一个模块都没跑」（nothing-ran）时，计数长得再干净也不许叫绿：那是文件自己写下来的事实，而
-    「没有人判定过」与「判定为全绿」是两件事。（它说 product-red 时同理：红就是红，不看计数。）
-    """
     counts = run_counts(readings)
     if counts is None or readings["truncated"]:
         return False
@@ -148,12 +118,7 @@ def is_green(readings):
 
 
 def verdict(readings):
-    """一趟读数的判决**形状**：一行身份 + 一行计数 + 一个退出码（0 全绿 / 1 有非通过 / 2 用法错）。
-
-    「全绿」= 那条 run 记录里 failed / errored / unknown 三个计数都是 0（skipped 不算红：
-    runner 自己的判词是「一条 skip 不是失败」）。**不重算**：计数就是文件里那一条记录。
-    截断的读数**不能**说完美：它一律算非绿，并把「文件看起来被截断了」这条形状事实说出来。
-    """
+    """判决报告：退出码 0 全绿 / 1 有非通过 / 2 用法错。"""
     ident = identify(readings)
     counts = run_counts(readings)
     notes = []
@@ -173,9 +138,6 @@ def verdict(readings):
     if readings["header_retired"]:
         notes.append("this reading carries a cell the writer no longer emits: %s (kept: the reading predates"
                      " the change)" % ", ".join(readings["header_retired"]))
-    #   这一句是**有条件的**：这份文件自己记着 head / dirty 时它就是一份自带身份的读数（那两格是
-    #   那一次的答案）—— 那时这句话必须消失，否则一条**猜**的注脚会永远挂在一份不猜的读数上。
-    #   缺哪一格就点名哪一格（缺两格就是两格）。
     missing = [cell for cell in ("head", "dirty") if cell not in ident["header_claims"]]
     if missing:
         notes.append("the commit and the dirty flag are not recorded in this file (%s missing): what is shown"
@@ -188,7 +150,6 @@ def verdict(readings):
     raw_verdict, word = verdict_cell(readings)
     green = is_green(readings)
     if word in (RUN_VERDICT_NO_VERDICT, RUN_VERDICT_NOTHING_RAN):
-        #   「这一次没有判定」不是「判定为否」：这一格就是文件里写那件事的地方，照它的词说。
         notes.append("the header's verdict cell says %s (%s): %s, so this reading is not green -- the counts"
                      " alone would not tell that apart from a product red"
                      % (word, RUN_VERDICT_MEANING[word],
@@ -212,7 +173,6 @@ def verdict(readings):
         "rc": 0 if green else 1,
         "problems": readings["problems"],
         "notes": notes,
-        #   模块记录与它逐条 case 行的两个数（形状事实；老读数的模块记录没有那几个计数 => 空单子）。
         "module_mismatches": module_count_mismatches(readings),
         "truncated": readings["truncated"],
         "format": readings["format"],
@@ -231,11 +191,6 @@ def verdict(readings):
 
 
 def counts_line(counts, green, verdict=None):
-    """那一行计数。**文件没写那一格时与从前逐字相同**（老读数的一个字节都不动）。
-
-    写了就把头部那一格的**词**（连着它的意思）跟在后面：读输出的人不该为了分清「这一次没有判定」
-    与「判定为否」去数 unknown，也不该从计数里把那件事推出来 —— 文件里有一格就是写这件事的。
-    """
     if counts is None:
         return "counts: (none) => no run record: not green"
     body = " ".join("%s=%s" % (word, counts.get(word)) for word in COUNT_WORDS)
@@ -245,7 +200,6 @@ def counts_line(counts, green, verdict=None):
 
 
 def verdict_cell_note(verdict):
-    """头部那一格怎么念：认得的词连它的意思一起给；认不出来的写法原样给出来，并说读者不认识它。"""
     if not verdict or verdict[0] is None:
         return ""
     raw, word = verdict

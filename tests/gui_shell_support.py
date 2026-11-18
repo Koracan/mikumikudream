@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Where the window program is: the exe and the <Qt root>/bin it needs, in the order they are looked for.
-
-The search order, the candidates it reports and the skip sentence all live here; a reader of this module
-gets one GuiEnvironment and names no path of its own.
-"""
+"""窗口程序与其所需 Qt bin 目录的查找次序；调用方只拿一份窗口环境。"""
 import os
 import sys
 import unittest

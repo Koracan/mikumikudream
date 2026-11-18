@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""H2 采集器与比较器的一跑。
-
-fake export 双跑一遍采集：判采集器写出的 JSONL（行数 / 帧 / 矩阵格）与 provenance 的格子，再把这份写出的
-JSONL 当 oracle 交给比较器，判比较器自己的输出。与真实 MMD 的对照数据不在仓库里，所以这里只有这一跑自比。
-"""
+"""采集器与比较器的一跑：用假导出跑一遍采集，判写出的读数，再把这份读数交给比较器判它自己的输出；仓库里没有与真实 MMD 的对照数据，这里只自比。"""
 # SELF-TEST-MODULE: scripts/mmd_oracle_collect.py -- the H2 recorder and the comparator, driven with a fake export double
 import json
 import os

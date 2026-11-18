@@ -1,33 +1,10 @@
 #!/usr/bin/env python
 #MISE description="配置 + 构建开发版 -> build/mmdm(.exe)（Windows 是 clang-cl + MSVC/SDK 的五个值，Linux 是 g++；cmake/ninja 从 mise 来）"
-"""唯一那个构建入口：pin 校验 -> 工具链 -> GUI 开关守卫 -> configure -> build -> 产物点名。
+"""唯一的构建入口；便携构建与测试都走这里，不做第二个构建实现。
 
-别的入口（便携构建、测试）都 mise run build 过来，这里不做第二个构建实现。
-
-退出码是**接口**：调用方靠它决定能不能继续，所以每一路都有自己的码，不复用。
-    0 绿 / 1 工具链不在 / 2 configure 失败 / 3 build 失败 / 4 构建成功但产物不在 /
-    5 pin 校验器或 GUI 守卫不在 / 6 pin 不符（点名 found vs expected vs path）/
-    7 构建目录里 GUI 是开的而这次没有 Qt（拒绝静默关掉）/ 8 守卫自己失败 /
-    9 MMDM_QT_AUTO 的解析器坏了（不许猜，宁可拒绝）/
-    10 点了名要用编译缓存却用不上（工具不在盘上，或这一次构建不许用共享缓存）
-
-configure 可以被跳过：build 目录里已经有 CMakeCache.txt 与 build.ninja、且这次要传的每个 -D 都已经是
-缓存里的那个值时，只跑 `cmake --build`（它自己会在 CMakeLists 变时重跑 configure）。跳掉的是每次约
-3 s 的 configure；configure 失败这个码因此不会出现在这种构建里。
-
-configure 与 build 为什么是两个码：曾经 cmd 在一次链接失败后把 %ERRORLEVEL% 报成 -1，
-而 if errorlevel 1 的语义是「>= 1」⇒ -1 被当成成功 ⇒ 上一枚 exe 还在盘上、脚本还打了 [OK]。
-这里拿的是归一化成有符号的 returncode，并且每一步都判「产物在不在」。
-
- knobs（默认值全在 mise.toml 的 [env]，那里还留着为什么）：
-   MMDM_CMAKE / MMDM_NINJA / MMDM_MSVC_ROOT / MMDM_WINSDK_ROOT / MMDM_PYTHON_ROOT
-   MMDM_BUILD_DIR       二进制去哪（便携构建有自己那份目录）
-   MMDM_PORTABLE_BUILD  ON = 便携变体（编译期 home 烘成空串）
-   MMDM_GUI_OFF         1 = 声明这次要没有 GUI
-   MMDM_QT_AUTO         1 = 没人给 MMDM_QT_ROOT 时按 .dsh 候选自找
-   MMDM_COMPILER_CACHE  off / auto / ccache（默认 auto：盘上有就用，没有就一行跳过）
-   MMDM_CCACHE_DIR      ccache 的缓存目录
-   MMDM_CCACHE          ccache 可执行文件的路径（空 = 找 PATH）
+退出码：0 绿 / 1 工具链不在 / 2 configure 失败 / 3 build 失败 / 4 产物不在 /
+        5 前置工具不在 / 6 pin 不符 / 7 构建目录里 GUI 开着但这次没有 Qt /
+        8 守卫自己失败 / 9 MMDM_QT_AUTO 解析器坏了 / 10 点了编译缓存却用不上。
 """
 import os
 import re
@@ -40,9 +17,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
-import cmake_driver  # noqa: E402 —— 工具链解析与子进程环境只有一份实现
-import compiler_cache  # noqa: E402 —— 编译缓存的开关、启动器与读数只有一份实现
-import pinned_python  # noqa: E402 —— 「解释器在盘上且是 pin 认的系列」只有一份实现
+import cmake_driver  # noqa: E402
+import compiler_cache  # noqa: E402
+import pinned_python  # noqa: E402
 
 GUI_GUARD = os.path.join(ROOT, "tools", "gui_cache_guard.py")
 QT_RESOLVER = os.path.join(ROOT, "tools", "verify_qt.py")
@@ -70,10 +47,10 @@ EXIT_GUARD_FAILED = 8
 EXIT_QT_REFUSED = 9
 EXIT_CACHE_REFUSED = 10
 
-#: ninja 自己的记账：它变了就说明这一次真的跑过边。
+#: 它变了就说明这一次真的跑过边。
 NINJA_LOG = ".ninja_log"
 
-#: CMake 会把这两个 -D 的「程序名」换成绝对路径再写进缓存（见 cached_equals）。
+#: CMake 会把这两个 -D 的程序名换成绝对路径再写进缓存。
 COMPILER_DEFINES = ("CMAKE_C_COMPILER", "CMAKE_CXX_COMPILER")
 
 
@@ -82,7 +59,7 @@ def fail(message):
 
 
 def product_exe(build_dir):
-    """这个平台上的产品二进制：Windows 是 mmdm.exe，POSIX 是 mmdm。"""
+
     return os.path.join(build_dir, "mmdm.exe" if os.name == "nt" else "mmdm")
 
 
@@ -91,7 +68,7 @@ def env(name, default=""):
 
 
 def run_tool(argv):
-    """跑一个仓库里的工具并取它的退出码；**起不来**也算非零（判词要带真实那个码）。"""
+    """工具起不来也算非零。"""
     try:
         return subprocess.run(list(argv)).returncode
     except OSError as exc:
@@ -100,7 +77,7 @@ def run_tool(argv):
 
 
 def file_stamp(path):
-    """(mtime_ns, 大小)：没变就说明 ninja 这一次一条边都没跑。"""
+    """(mtime_ns, 大小)；没变就说明 ninja 没跑过边。"""
     try:
         stat = os.stat(path)
     except OSError:
@@ -109,7 +86,7 @@ def file_stamp(path):
 
 
 def cmake_cache_values(path):
-    """CMakeCache.txt 里那些 `NAME:TYPE=VALUE` 行 -> {NAME: VALUE}。读不成就给空（那就重新配置）。"""
+    """CMakeCache.txt 的 NAME:TYPE=VALUE 行 -> {NAME: VALUE}；读不成就给空。"""
     values = {}
     try:
         with open(path, encoding="utf-8", errors="replace") as handle:
@@ -126,17 +103,14 @@ def cmake_cache_values(path):
 
 
 def normalise_value(value):
-    """路径的两种写法（/ 与 \\、大小写）在 cmake 缓存里各写一遍，比较之前先抹平。"""
+    """比较前抹平路径写法与大小写：cmake 缓存里同一个路径可能有多种写法。"""
     return os.path.normcase(value.strip().strip('"').replace("/", "\\"))
 
 
 def cached_equals(name, stored, requested):
-    """缓存里的那个值是不是这一次请求的那一个。
+    """缓存值是不是这次请求的那一个；编译器按「名字此刻指向哪个文件」比。
 
-    CMake 把 -DCMAKE_C_COMPILER=clang-cl 代换成它在 PATH 上找到的那个文件的绝对路径再写进缓存，
-    所以这两个 -D 按「这个名字此刻指向哪个文件」比；不这么做的话每一次构建都会重新 configure。
-    找的时候先试 .exe：PATH 上 mise 的 .cmd shim 排在真的 clang-cl.exe 前面，而 CMake 认的是后者 ——
-    照 shutil.which 的默认顺序会把同一份编译器认成两个。
+    先试 .exe：PATH 上 mise 的 .cmd shim 排在真的 clang-cl.exe 前面，按默认顺序会把同一个编译器认成两个。
     """
     if normalise_value(stored) == normalise_value(requested):
         return True
@@ -147,7 +121,7 @@ def cached_equals(name, stored, requested):
 
 
 def requested_defines(argv):
-    """argv 里的 `-DNAME=VALUE` -> [(NAME, VALUE)]（`-DNAME` 的意思是置 ON）。"""
+    """argv 里的 -DNAME=VALUE -> [(NAME, VALUE)]；-DNAME 意为置 ON。"""
     wanted = []
     for item in argv:
         if not item.startswith("-D"):
@@ -158,15 +132,7 @@ def requested_defines(argv):
 
 
 def configure_reasons(build_dir, argv, extra):
-    """-> None 表示这一次不用 configure；否则一句话说明为什么还要。
-
-    两条就够：这棵树上有过一次 configure（CMakeCache.txt 与 build.ninja 都在），且这次要传的每个
-    `-D` 都已经是缓存里的那个值。CMakeLists 或某个 .cmake 变了不用这里管 —— `cmake --build` 自己会
-    重跑 configure（build.ninja 里就有那条规则），重跑时用的正是缓存里这些值。
-
-    extra 是这个入口**不解释**的那些参数（`mise run build -- …` 原样转给 cmake 的）：它们不会被比较，
-    所以只要出现一个，就老实回去 configure —— 一条捷径不该把看不懂的东西当作没看见。
-    """
+    """-> None 表示不用 configure，否则给一句话原因；看不懂的 extra 一律回去 configure。"""
     for item in extra:
         if not item.startswith("-D"):
             return "this run passes %r, which this shortcut does not judge" % item
@@ -186,12 +152,7 @@ def configure_reasons(build_dir, argv, extra):
 
 
 def resolve_auto_qt_root(python):
-    """MMDM_QT_AUTO=1 而没人显式给了 Qt 根时的自找。-> (根 or None, 退出码)
-
-    解析器的退出码是它自己的语义：0 = 打了那个根，3 = 一个候选都没有（干净克隆没装 Qt，
-    那不是失败，GUI 合法地缺席）。除此之外的一切 —— 解析器不在、崩了、或者退出 0 却一个字符
-    都没打 —— 都按「tools 树不自洽」拒绝（9）：悄悄产出一枚没有 GUI 的 exe 正是这个开关要防的事。
-    """
+    """-> (根 or None, 退出码)。解析器 rc=3 = 没有候选（GUI 合法缺席）；其余异常一律拒绝，不许猜。"""
     if not os.path.isfile(QT_RESOLVER):
         fail('MMDM_QT_AUTO=1 but the automatic Qt resolver is missing: "%s"' % QT_RESOLVER)
         return None, EXIT_QT_REFUSED
@@ -221,7 +182,7 @@ def resolve_auto_qt_root(python):
 
 
 def declared_clang_version(root):
-    """mise.toml [tools] 里声明的 clang 版本；读不到就给空串（那时没有可比的那一边）。"""
+    """读不到就给空串（那时没有可比的一边）。"""
     try:
         with open(os.path.join(root, "mise.toml"), "rb") as handle:
             declared = (tomllib.load(handle).get("tools") or {}).get("clang", "")
@@ -236,13 +197,11 @@ def maj_min(text):
 
 
 def compiler_version_note(compiler, declared):
-    """-> 一行 [WARN] 或 None。版本只是读数，不改变退出码。"""
+    """-> 一行 [WARN] 或 None；版本只是读数，不改退出码。"""
     wanted = maj_min(declared)
     if not wanted:
         return None
-    #   判据里的假 clang-cl 是一份文本，而 Windows 的加载器对一个不是 PE 的 .exe 会弹模态框（无人值守
-    #   整跑就挂在那里），所以先看那两个字节再决定要不要起它。.cmd / .bat 是 cmd 执行的，走得通。
-    #   POSIX 上没有这一眼可看：那边的可执行文件不以 MZ 开头。
+    # 先看 MZ 两个字节再决定起不起：非 PE 的 .exe 会让 Windows 加载器弹模态框，卡住无人值守整跑（POSIX 不查）。
     if os.name == "nt":
         try:
             with open(compiler, "rb") as handle:
@@ -268,12 +227,7 @@ def compiler_version_note(compiler, declared):
 
 
 def who_is_holding_the_products(build_dir, python):
-    """构建失败时**点名**是谁按着这份产物（一个还在跑的窗口就按着 build/mmdm_gui.exe）。-> [行]
-
-    链接器只会说「无法打开文件」—— 那句话不说**是谁**按着它，于是下一个人先怀疑源码坏了。
-    这个工具**只看不动**：它一个进程都不收（收那件事是整跑自己的活），报告本身也是有界的。
-    看不见就如实说看不见（它自己那句 could not look），不静默。
-    """
+    """-> [行]；只读不收进程，看不见就如实说，不静默。"""
     if not os.path.isfile(HOLDER_TOOL):
         return ["the holder tool is missing (%s), so nothing this host can see is named here"
                 % HOLDER_TOOL]
@@ -289,7 +243,7 @@ def who_is_holding_the_products(build_dir, python):
 
 
 def configure_argv(root, build_dir, toolchain, python_root, qt_root, portable, cache, extra):
-    """这一次 configure 会用的那一整条参数（也是判断「要不要 configure」的那一份）。"""
+    """这一条参数同时是「要不要 configure」判据的那一份。"""
     return [toolchain.cmake, "-S", root, "-B", build_dir, "-G", "Ninja",
             cmake_driver.define("CMAKE_MAKE_PROGRAM", toolchain.ninja),
             "-DCMAKE_BUILD_TYPE=Release",
@@ -318,8 +272,7 @@ def build_and_report(toolchain, cache, build_dir, root, python):
     if built.returncode != 0:
         fail("build failed (cmake --build rc=%d); %s was NOT rebuilt, do not trust a stale exe"
              % (built.returncode, product_exe(build_dir)))
-        #   一句「打不开」不够：一个被中断过的整跑会把它起过的窗口留在机器上，而那些窗口按着的
-        #   正是这棵树 build 目录里的产物。所以这里点名它看得见的那些（只读、有界）。
+
         for line in who_is_holding_the_products(build_dir, python):
             fail(line)
         return EXIT_BUILD
@@ -339,7 +292,7 @@ def main(argv):
     gui_off = env(ENV_GUI_OFF, "0")
     python_root = env(ENV_PYTHON_ROOT)
 
-    # --- 工具链（判词点名 cmake/ninja、编译器与 MSVC/SDK 的五个值各自在哪一步不在）---
+
     try:
         toolchain = cmake_driver.toolchain()
     except cmake_driver.ToolchainMissing as exc:

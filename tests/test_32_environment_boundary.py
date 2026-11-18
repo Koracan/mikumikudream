@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""原来这里判 [FAIL] / [RESULT] 两句 stdout 散文；现在同一件事读读数：kind=case 的 status/reason
-与 kind=run 的计数（边界那句话由 runner 搬进 fail 那条记录的 reason）。
-票 18 削过：「删掉一个键也要红」与「留下一个键要红」是同一件坏事的第二个输入（留下的正控仍按名点名键与模块）；三档结构判据一条未动。重新立的条件：环境边界那条读数再长出新的格子。
-"""
 # SELF-TEST-MODULE: tests/run_all.py -- the worker environment boundary
 import json
 import os

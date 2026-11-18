@@ -154,22 +154,15 @@ def created_on(handle):
     return (int(made.dwHighDateTime) << 32) | int(made.dwLowDateTime)
 
 
-#: watch() 的四种结局，调用方按**值**分（与 tools/process_identity.py 那四个刻意的同形）
-WATCHED = "watched"            #: 句柄在手里：那份句柄被触发就是"它结束了"
-GONE = "gone"                  #: 那个号上已经没有进程了（OpenProcess 的 ERROR_INVALID_PARAMETER）
-SOMEONE_ELSE = "someone-else"  #: 号上还有进程，但创建时间对不上：它原来指的那个早就结束了
-UNKNOWN = "unknown"            #: 拿不到句柄，也说不清为什么（不许我碰之类）
+#: watch() 的四种结局按值区分。
+WATCHED = "watched"
+GONE = "gone"
+SOMEONE_ELSE = "someone-else"
+UNKNOWN = "unknown"
 
 
 def watch(pid, created=None):
-    """趁它还在，拿住它**自己的句柄** -> (handle, 结局)。
-
-    "它还在不在"要判的是一件事件（这个进程对象结束了），判据自己打开的那份句柄就是这个事件的
-    载体：句柄收着，号不会被回收给别人，进程表那一刻写着什么与它无关。结局分四种，因为
-    "已经不在"（可以据此下结论）与"不许我碰"（下不了结论）不是同一件事：
-    WATCHED 拿到句柄 / GONE 那个号上没有进程 / SOMEONE_ELSE 号被回收成了别人 / UNKNOWN 说不清。
-    created 给了就在**同一个句柄**上核一次创建时间：对不上就是 SOMEONE_ELSE。
-    """
+    """拿住进程自己的句柄 -> (handle, 结局)：句柄保住号不被回收，四种结局区分「已不在」与「不许我碰」。created 在同一句柄上核创建时间，不符就是 SOMEONE_ELSE。"""
     if _kernel32 is None:
         return None, UNKNOWN
     handle = _kernel32.OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
@@ -183,11 +176,7 @@ def watch(pid, created=None):
 
 
 def wait_for_the_end(handle):
-    """等那份句柄被触发 —— 那是"这个进程结束了"这件事本身，不是某一刻的进程表，也不取时间。
-
-    不设界：那个事件没来（产品真的把它留下了）时，这一块由 runner 那道停滞检测收走并记未判定，
-    不由这里随手写一个秒数（判据不读负载）。
-    """
+    """等句柄被触发，即进程结束这件事本身，不取时间也不读进程表。不设界：事件不来时由 runner 的停滞检测收走。"""
     _kernel32.WaitForSingleObject(handle, INFINITE)
 
 

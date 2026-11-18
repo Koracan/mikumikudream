@@ -1,21 +1,5 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: tests/run_all.py -- the block mechanism) and its adversarial half
-"""原来这里在 stdout 上逐字找 runner 的几句解释（stall / mismatch / 多跑了别人的一条），
-现在同一件事读读数里的 kind=case 记录：status=unknown，reason 是 runner 自己搬进去的那句话；
-只在 stdout 上出现、读数没搬的命名（跨块预算那一句）不再判。若哪天这些理由只在 stdout 上有，先让 runner 搬进 reason 再重新立。
-
-票 20：42 条里删了 24 条，留下的 18 条是这一个机制能说清的几件事：分块全且不重（一条用例漏在块外 / 一条用例
-落在两个块里）、声明要纯、块数与 -j 无关、一个块只跑自己的用例、崩掉/卡住只毁自己那一块、预算跨块相加、
-父子两块对同一份声明的意见一致、以及成员的书写次序不是契约。删掉的是：
-①两条「gate 只读字节、不解析」（用猴子补丁数 ast.parse / tokenize 的调用次数）：换一种扫描实现就红
-②「runner 里不许有 BLOCKS_BY_MODULE 这张表」：它读 runner 的源码文本，改一个常量名就红
-③分块校验九条规则里的六条（空理由、重名、名字不是用例、写成字符串、缺 marker、缺声明函数）：同一条事实
-  「坏声明让整跑没判定并点名」一件坏事留一条，留下的两条正是结构判据要的「全且不重」，外加声明要纯
-④「-j 1 与 -j N 归一化后等价」（负载不改变结论）与 stall 模块那条控制臂重复
-⑤父子对账里「计划来自别的源码」与「worker 报了另一个块」（同一条事实的两个输入）
-⑥「把每块整体换序仍然绿」与「声明的次序本身仍被接受」（同一个事实，第三条还钉了 [CASE] 行按收集顺序出）
-这些要红都有一次真实注入（改 runner 的规划/汇报处，见票 20 的注入表）。
-"""
 import os
 import re
 import subprocess

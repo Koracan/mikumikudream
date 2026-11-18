@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""把库内样机上的对账逐条重测：我们这一侧走会话那条路（无窗口宿主上的 set_frame + dump_bones），
-另一侧是 saba 的 dump，两边由 compare_bone_dumps.py 按容差比。
-
-手工工具，不进任何一档：它要 .dsh/vendor/saba-harness 里那两个产物（mise run saba_harness_build）。
+"""手工对账工具：本侧在无窗口宿主上逐帧 set_frame + dump_bones，另一侧用 saba 的 dump，
+再由比较脚本按容差比。需要先构建 saba 那一侧的工具。
 """
 import argparse
 import json
@@ -42,7 +40,7 @@ def dual_read_block(curve=DUAL_READ_CURVE):
 
 
 def dual_read_motion(source, target):
-    """同一份动作、每一条骨键的内插块换成"行读与列读给出同一组参数"的那 64 字节。"""
+    """把每条骨键的插值块换成行读与列读等价的那 64 字节。"""
     data = bytearray(read_bytes(source))
     offset = 50
     count = struct.unpack_from("<I", data, offset)[0]
@@ -67,7 +65,6 @@ def saba_paths(repo):
 
 
 def ours(repo, model, motion, start, end, target):
-    """我们这一侧的骨骼读数：一台无窗口宿主，逐帧 set_frame 再 dump_bones。"""
     sys.path.insert(0, os.path.join(repo, "tests"))
     sys.path.insert(0, os.path.join(repo, "tools"))
     from control_port_support import run_code

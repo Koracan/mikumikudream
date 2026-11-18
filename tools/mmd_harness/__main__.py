@@ -1,19 +1,17 @@
 # -*- coding: utf-8 -*-
-"""tools/mmd_harness 的命令行入口（python -m mmd_harness <子命令>）。
+"""命令行入口（python -m mmd_harness <子命令>）。
 
-子命令一览（每个都有自己的 --help）：
-
-  doctor         解析并报告一份安装：身份、可用性、候选表（**不猜路径**）
-  menu           起一次 MMD，把活着的菜单栏 dump 出来（菜单 id 只从这里读）
-  fixture        生成合成夹具（.pmx + .vmd）到指定的工作目录（**永不写 assets/**）
-  install-check  只验部署/还原：装采集器 + 改插件 ini -> 立刻逐字节还原 + 打印哈希表（不需要 MMD）
-  run            一个 case 从头跑到尾，产物是 run.json + oracle.jsonl + provenance.json
+子命令（各有自己的 --help）：
+  doctor         解析并报告一份安装：身份、可用性、候选表
+  menu           起一次 MMD，dump 活着的菜单栏，菜单 id 只从这里读
+  fixture        生成合成夹具到指定的工作目录
+  install-check  部署采集器、立刻逐字节还原并打印哈希表（不需要 MMD）
+  run            跑完一个 case，产物是 run.json + oracle.jsonl + provenance.json
   oracle         读 oracle.jsonl：一根骨的轨迹 / 一帧区间 / 摘要
-  lock           拿桌面锁（父进程演示用）
-  lock-selftest  拿锁 -> 另一个进程来抢（必须**等**而不是抢到）-> 放锁 -> 那个进程再拿（必须立刻拿到）
+  lock           拿桌面锁，供演示或当 selftest 的子进程
+  lock-selftest  验证第二条路会等，以及放锁后立刻能拿到
 
-退出码：0 好；1 跑失败了；2 安装解析不了（显式给了却用不了 = RED；什么都没给且没找到 = 指名拒绝）；
-        3 lock-selftest 的子进程「没拿到锁」——那是它**应该**拿到的结果。
+退出码：0 成功；1 跑失败；2 安装解析不了；3 lock-selftest 的子进程没拿到锁（它应该没拿到）。
 """
 import argparse
 import json
@@ -93,7 +91,6 @@ def cmd_fixture(args):
 
 
 def cmd_install_check(args):
-    """不需要 MMD 的那一半：部署 -> 立刻还原 -> 哈希表。"""
     try:
         install = I.resolve(args.install)
     except I.InstallError as exc:
@@ -130,8 +127,6 @@ def cmd_install_check(args):
 
 
 def cmd_run(args):
-    # 夹具先生成再建 spec：--generate-fixture 时 --model/--motion 是**不必要**的
-    # （写进 <out>/fixture，绝不写 assets/）。
     if args.generate_fixture:
         info = F.write_fixture(os.path.join(args.out, "fixture"), name="mmd-harness-fixture",
                                bone=args.bone or "faller", frames=args.end + 1)
@@ -204,7 +199,6 @@ def _lock_report(lock, extra=None):
 
 
 def cmd_lock(args):
-    """拿一次锁（给人看现场用；也当 lock-selftest 的子进程）。"""
     lock = DL.DesktopLock(log=lambda m: print("[lock] %s" % m, flush=True))
     got = lock.acquire(timeout=args.wait_seconds)
     report = _lock_report(lock, {"pid": os.getpid()})
@@ -218,8 +212,7 @@ def cmd_lock(args):
 
 
 def cmd_lock_selftest(args):
-    """先证明「第二条路会等」，再证明「放锁之后立刻能拿到」。"""
-    module = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # tools/
+    module = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     child = [sys.executable, "-m", "mmd_harness", "lock",
              "--wait-seconds", str(args.wait_seconds)]
     env = dict(os.environ)

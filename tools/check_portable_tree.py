@@ -1,14 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""包这棵树的**形状**：清单双向对账 / 必需项 / 禁令 / 许可证。
-
-一棵解开的包树"该在的在不在、不该在的在不在" —— 这一族读的全是**盘上那棵树与清单**，不跑包里的
-程序。为什么单独一份：它判的是"装进去的东西对不对"，与"包里那个程序真的能用吗"（窗口 / 控制端口 /
-命令行宿主那几族）是两种判法：红的理由不同，改一处要看的落点也不同。
-
-这一份里的名字由 tools/check_portable.py（**唯一入口**）转发出去：判据与打包入口读的是
-`check_portable` 这个名字下面的名字，不是文件 —— 所以「随包判据只有一份入口」这条性质在。
-"""
+"""判包树的形状：清单双向对账、必需项、禁令、许可证。只读盘上那棵树与清单，不跑包内程序。"""
 import io
 import os
 import re
@@ -19,19 +11,13 @@ import portable_common as common
 import python_embed
 
 
-#: 开发构建**自己报**的「烘进去的那条 home」（`build/mmdm.exe --python-info` 的那一行）。便携变体的
-#: home 是空的），那一行会打 `(undefined)` —— 那种情况**不算**一份前缀。
+#: 开发构建自报的烘进去的 home；空 home 打成 (undefined)，不算一份前缀。
 BAKED_HOME_RE = re.compile(r"^\[INFO\] baked MMDM_PYTHON_HOME: (.+)$", re.M)
 NOT_A_PATH = ("(undefined)", "(none)")
 
 
 def declared_python_root(root=common.REPO_ROOT):
-    # 这台机器上"会被烘进 exe"的那条 CPython 前缀 —— 先问**构建**，再问环境，都没有才算拿不到。
-    #
-    # 为什么不能只读环境变量：判据不能只依赖"跑测试的人有没有设 MMDM_PYTHON_ROOT"（有人直接
-    # `python tests/run_all.py`、不走 mise，那就没有），而那条前缀**照样**会被构建烘进 exe。所以第一
-    # 优先是开发构建自己报的那条（问那个二进制，不猜），第二才是环境变量（mise 那条路就是它）。
-    # 两者都没有 ⇒ None：那时是真的没有可判的前缀，不是一根我们找不到、也没人知道的针。
+    # 先问构建自己报的前缀，再问环境变量：测试可能不走 mise，那条前缀照样会被烘进 exe。
     exe = os.path.join(root, "build", common.CLI_BUILD_NAME)
     if os.path.isfile(exe):
         try:
@@ -46,12 +32,11 @@ def declared_python_root(root=common.REPO_ROOT):
 
 
 def local_needles(root=common.REPO_ROOT):
-    """这台机器上"包里不该出现"的那些前缀（具体、可解释；见 portable_common.machine_path_needles）。"""
     return common.machine_path_needles(root=root, extra=[declared_python_root(root)])
 
 
 def check_manifest(root):
-    """清单本身：在不在、schema 对不对、files[] 的每一项在不在且对得上。-> (rc, [行], manifest)"""
+    """清单本身 -> (rc, [行], manifest 或 None)。"""
     lines = []
     path = os.path.join(root, common.MANIFEST_NAME)
     if not os.path.isfile(path):
@@ -91,14 +76,13 @@ def check_manifest(root):
 
 
 def check_tree_matches_manifest(root, manifest):
-    """包里的**文件集合**必须恰好等于清单（少一个、多一个都红）。-> (rc, [行])"""
     declared = {entry["path"] for entry in manifest["files"]}
     declared.add(common.MANIFEST_NAME)
     actual = set()
     for rel in common.walk_files(root):
         top = rel.split("/", 1)[0]
         if top in common.RUNTIME_DIRS:
-            continue          # 运行期自己建的数据目录不算"多出来的文件"
+            continue  # 运行期自己建的数据目录不算多出来的文件
         actual.add(rel)
     missing = sorted(declared - actual)
     extra = sorted(actual - declared)
@@ -136,7 +120,6 @@ def qml_module_problems(root):
 
 
 def check_required(root, manifest):
-    """必需组件：两个入口、运行时布局、Qt 白名单、CRT 文件集、许可。-> (rc, [行])"""
     lines = []
     required = [common.CLI_PACKAGE_NAME, common.GUI_PACKAGE_NAME]
     required += list(python_embed.package_runtime_paths())
@@ -152,7 +135,6 @@ def check_required(root, manifest):
         lines.append("[FAIL] the package is missing a required file: %s" % rel)
     problems = qml_module_problems(root)
     lines += problems
-    # 版本一致性：清单说的、顶层 CMakeLists 说的、exe 自己说的，三处必须一致（用户故事 7）。
     packaged_version = (manifest.get("package") or {}).get("version")
     project = common.project_version()
     exe_version, exe_blob = common.exe_version_line(
@@ -175,21 +157,13 @@ def check_required(root, manifest):
     return 0, lines
 
 
-#: Qt 插件的目录名（用来判「这一层里的文件是插件」）。
 PLUGIN_DIRS = frozenset(directory for directory, _names in common.QT_PLUGIN_WHITELIST)
 
 
 def is_qt_debug_binary(rel, base, whitelisted):
-    """这是不是 Qt 的 **debug** 变体？判据是"它是某个**发布名**加 d 后缀"。
-
-    为什么不用"以 d.dll 结尾"这种写法（**实测踩过**）：qcertonlybackend.dll / qschannelbackend.dll
-    也以 d.dll 结尾，那种写法会把真包判红。Qt 的 debug 命名是"发布名 + d"：
-    Qt6Cored.dll / qwindowsd.dll / qgifd.dll —— 于是把那个 d 去掉、看剩下的是不是一个发布名，
-    正面（是 debug）与反面（不是）都由**同一份白名单**决定。
-    """
+    """按"发布名 + d"判 Qt debug 变体；以 d.dll 结尾会误判 qcertonlybackend.dll 这类发布名。"""
     if not common.IS_WINDOWS:
-        #   这个平台上的 debug 变体是同一个名字在 .so 前面多一个 d（libQt6Cored.so.6）：把那个 d 去掉、
-        #   看剩下的是不是一个发布名。不叫 lib* 的东西不在这里判（判据只认运行库与插件那一族的命名）。
+        # Linux 的 debug 变体是 .so 前多一个 d；只认 lib* 这一族。
         if not base.startswith("lib") or ".so" not in base:
             return False
         suffix_at = base.index(".so")
@@ -204,13 +178,11 @@ def is_qt_debug_binary(rel, base, whitelisted):
         return True
     if base.startswith("qt6"):
         return True
-    # 插件那一层不再单独放宽：插件的 debug 变体正是"某个白名单名字 + d"（qwindowsd.dll），
-    # 上一步已经判掉。白名单之外的插件（例如 qsqlited.dll）由 QT_FORBIDDEN_DIRS 抓（sqldrivers/）。
+    # 白名单之外的插件由 QT_FORBIDDEN_DIRS 抓。
     return False
 
 
 def check_forbidden(root):
-    """不该在的东西：sqldrivers / translations / dxcompiler.dll / Qt 的 debug DLL。-> (rc, [行])"""
     hits = []
     whitelisted = {name.lower() for name in common.QT_LIBRARY_WHITELIST}
     for _directory, names in common.QT_PLUGIN_WHITELIST:
@@ -235,7 +207,6 @@ def check_forbidden(root):
 
 
 def check_no_machine_paths(root, needles=None):
-    """票 06 的用户故事 13 包里一个构建机的绝对路径都不许有。-> (rc, [行])"""
     needles = needles or local_needles()
     hits = common.scan_for_machine_paths(root, needles)
     if hits:
@@ -250,7 +221,6 @@ def check_no_machine_paths(root, needles=None):
 
 
 def check_licenses(root):
-    """许可与第三方声明：每个组件在 THIRD_PARTY_NOTICES 里都要有对应条目。-> (rc, [行])"""
     notices = os.path.join(root, "licenses", "THIRD_PARTY_NOTICES")
     if not os.path.isfile(notices):
         return 2, ["[FAIL] the package has no licenses/THIRD_PARTY_NOTICES"]

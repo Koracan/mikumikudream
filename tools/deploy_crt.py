@@ -1,39 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-r"""VC++ 运行库 app-local（票 04）：让没装 VC++ Redistributable 的机器也能跑。
+"""部署 app-local VC++ 运行库，让没装 Redistributable 的机器也能跑。
 
-## 分发依据（出处，不是「别人都这么干」）
+可再分发的运行库不得旧于构建用的工具集：版本取自各 DLL 自己的 VERSIONINFO，
+工具集版本取自构建用的工具路径。全包每个 vcruntime*.dll 文件名只留一份，
+优先保留版本更新的那份，因为同名副本不可能都被加载。
+找不到可分发的目录是响亮跳过，不是静默略过；记录里只写相对来源，机器路径不进包。
 
-  * Microsoft 的可分发条件与 app-local 部署走查：
-    <https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files>
-    要点三条：可分发文件**只**限 [VS]\\VC\\redist 下的那一份、**不许修改**、**不许**带
-    debug_nonredist；同一条规则允许把运行库放进应用自己的文件夹（app-local）。
-  * 本机实测与票面写的那条路径**不一致**，以实测为准 （票 04 自己说了「以 %VCToolsRedistDir%
-    下实际存在的那份为准」）：
-      - 票面写 x64\Microsoft.VC143.CRT\；
-      - 本机 %VCToolsRedistDir% = ...\VC\Redist\MSVC\14.51.36231\，它下面只有
-        x64\Microsoft.VC145.CRT\（VC143.CRT 只存在于 14.44.35112\ 里）；
-      - 工具链是 14.51.36231 ⇒ VC145 才是与它配套的那一份，用 VC143 就是**拿旧运行库去配新工具集**。
-    本文件把「来自哪个目录」连同 sha256 一起写进包内清单，并打印在日志里。
-  * **版本规则**：重新分发的运行库必须**不旧于**工具集（主版本相同、次版本不低于）。判据是运行库自己的
-    VERSIONINFO FileVersion（14.51.36247.0）与工具集的目录名（14.51.36231）对账 —— **两条独立来源**，
-    不是拿我们的期望去比我们的期望。
-  * **接手责任**（写进 docs/build/portable.md，别让它变成一句没人知道的口头约定）：没有安装器，
-    这些 DLL 的维护与安全更新由**发布者**承担 —— 每次换工具链都要重新取一份。
-  * **若将来许可收紧**：如实改成「要求用户安装 VC++ Redistributable」，写进包内说明与 spec，
-    **不许假装便携**。
-
-## 全包只留一份 CRT
-
-官方 embeddable CPython 包**自己就带着** vcruntime140.dll / vcruntime140_1.dll（实测 14.42.34438.0，
-比工具集那份旧）。exe 旁再放一份，两个**同名不同副本不可能都加载** ⇒ 全包只保留版本**更新**的那一份
-（与工具集匹配的那一份），其余删掉，并断言「每个具体文件名恰好一份」。
-
-## 用法
-
+用法：
     <python> tools/deploy_crt.py --print-info
-    <python> tools/deploy_crt.py --collect-into <暂存目录>
-    <python> tools/deploy_crt.py --dedupe <已组装的目录>
+    <python> tools/deploy_crt.py --collect-into DIR
+    <python> tools/deploy_crt.py --dedupe DIR
     <python> tools/deploy_crt.py --self-test
 """
 import argparse
@@ -45,15 +22,15 @@ import sys
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
-import portable_common as common   # noqa: E402
-import python_embed                # noqa: E402 —— DLL 的 VERSIONINFO 只有那一处实现
+import portable_common as common  # noqa: E402
+import python_embed  # noqa: E402
 
 REDIST_ENV = "VCToolsRedistDir"
 CACHE = "build/CMakeCache.txt"
 
 
 class CrtUnavailable(Exception):
-    """找不到可分发的 CRT 目录（没装 VS / 没有 Redist）⇒ **响亮 skip**（原因 + 全部候选 + 取回途径）。"""
+    """找不到可分发的 CRT 目录是响亮跳过，不是静默略过。"""
 
 
 def build_cache_path(root=common.REPO_ROOT):
@@ -72,17 +49,12 @@ def read_cache_entry(key, root=common.REPO_ROOT):
 
 
 def tool_path(root=common.REPO_ROOT):
-    """构建真的用过的那条 MSVC 工具路径。
-
-    先看 link.exe：编译器换成 clang-cl 之后 CMAKE_CXX_COMPILER 是 PATH 上的 shim，不在 VS 里，
-    而链接器仍然是 <VS>\\VC\\Tools\\MSVC\\<版本>\\bin\\Hostx64\\x64\\link.exe —— 它才是
-    「这一次构建用的是哪一套工具集」的那条路径。没有它才退回编译器路径（cl 的年月里编译器就在那里）。
-    """
+    """构建真正用过的那条 MSVC 工具路径；link.exe 优先，因为 clang-cl 换掉了编译器。"""
     return cache_entry("CMAKE_LINKER", root) or cache_entry("CMAKE_CXX_COMPILER", root)
 
 
 def cache_entry(name, root=common.REPO_ROOT):
-    """CMakeCache 里某一项的值，不关心它记成哪种 TYPE（:FILEPATH / :UNINITIALIZED / :STRING 都在用）。"""
+    """读 CMakeCache 里某项的值，不关心它记成哪种 TYPE。"""
     path = build_cache_path(root)
     if not os.path.isfile(path):
         return None
@@ -95,11 +67,7 @@ def cache_entry(name, root=common.REPO_ROOT):
 
 
 def toolset_version(root=common.REPO_ROOT):
-    """工具集版本（例如 14.51.36231）：从构建真的用过的那条工具路径里读。
-
-    为什么不用 _MSC_VER：那是「编译器自称的版本」（19.51），与 Redist 目录名（14.51）不是同一套编号；
-    而**目录名**才是「这一份运行库配哪一套工具集」的写法。同一条路径构建入口也用它（同源）。
-    """
+    """工具集版本取自构建用的工具路径，不用 _MSC_VER（编号不同）。"""
     if not common.IS_WINDOWS:
         return None
     compiler = tool_path(root)
@@ -124,13 +92,7 @@ def vs_root_from_compiler(root=common.REPO_ROOT):
 
 
 def redist_version_dirs(root=common.REPO_ROOT):
-    """Redist 的候选版本目录，每项是（标签, 路径），顺序 = 查找顺序。
-
-    ① $VCToolsRedistDir（显式 / 装了 VS 的会话里就有的那一条，**权威**）
-    ② 从构建用的编译器路径推出的 <VS>/VC/Redist/MSVC/<版本>（优先与工具集**同名**的那个，再退回
-       版本号最大的那几个）—— 理由：%VCToolsRedistDir% 只在 vcvars 的会话里才有，单独跑打包脚本时
-       它是空的，而「随手用别的那一份」正是本票要防的错。
-    """
+    """Redist 版本目录按查找顺序；显式环境变量是权威。"""
     found = []
     declared = os.environ.get(REDIST_ENV)
     if declared:
@@ -151,7 +113,6 @@ def redist_version_dirs(root=common.REPO_ROOT):
 
 
 def crt_dirs(root=common.REPO_ROOT):
-    """CRT 目录候选：<Redist 版本目录>/x64/Microsoft.VC*CRT。"""
     found = []
     for label, version_dir in redist_version_dirs(root):
         base = os.path.join(version_dir, "x64")
@@ -171,7 +132,7 @@ def render_candidates(cands):
 
 
 def require_crt_dir(root=common.REPO_ROOT):
-    """挑一个可用的 CRT 目录；一个都没有就抛 CrtUnavailable（**响亮 skip**）。"""
+    """挑一个可用的 CRT 目录；一个都没有就抛 CrtUnavailable。"""
     cands = crt_dirs(root)
     toolset = toolset_version(root)
     for label, path in cands:
@@ -192,13 +153,12 @@ def require_crt_dir(root=common.REPO_ROOT):
 
 
 def file_versions(crt_dir):
-    """-> {文件名: FileVersion 或 None}。判据来自 DLL 自己的 VERSIONINFO（独立读数）。"""
+    """-> {文件名: FileVersion 或 None}，读数来自 DLL 自己的 VERSIONINFO。"""
     return {name: python_embed.dll_file_version(os.path.join(crt_dir, name))
             for name in common.CRT_FILES}
 
 
 def parse_version(text):
-    """把 14.51.36247.0 这样的串解析成 (14, 51, 36247, 0)；读不出来就是 None。"""
     if not text:
         return None
     fields = []
@@ -213,7 +173,7 @@ def parse_version(text):
 
 
 def check_version_rule(versions, toolset):
-    """运行时库**不旧于**工具集（主版本相同、次版本不低于）。-> (rc, [行])。"""
+    """运行库不得旧于工具集（主版本相同、次版本不低于）。-> (rc, 行)。"""
     parsed_toolset = parse_version(toolset)
     if not toolset or parsed_toolset is None:
         return 2, ["[FAIL] cannot read the toolset version (from the CMAKE_CXX_COMPILER of %s): %r -- "
@@ -238,10 +198,7 @@ def check_version_rule(versions, toolset):
 
 
 def collect(package_root, root=common.REPO_ROOT):
-    """把 CRT 收进暂存目录（包根）。-> (rc, [行], [记录])。
-
-    记录里只有**相对**来源（<Redist>/x64/<CRT 目录名>/<文件>）—— 机器路径不许进包（票 06）。
-    """
+    """把 CRT 收进包根；记录只写相对来源，机器路径不许进包。"""
     if not common.IS_WINDOWS:
         return 0, ["[INFO] there is no app-local C/C++ runtime to collect on this platform: glibc and libstdc++ are the "
                    "distribution's, and a package that carries a second copy of them is a different (worse) promise "
@@ -272,7 +229,7 @@ def collect(package_root, root=common.REPO_ROOT):
 
 
 def vcruntime_copies(package_root):
-    """全包里所有 vcruntime*.dll（相对路径 -> 绝对路径）。"""
+    """全包所有 vcruntime*.dll：相对路径 -> 绝对路径。"""
     found = {}
     patterns = [pattern.lower() for pattern in common.CRT_SINGLETON_PATTERNS]
     for rel in common.walk_files(package_root):
@@ -283,7 +240,7 @@ def vcruntime_copies(package_root):
 
 
 def check_single_vcruntime(package_root):
-    """名字以 vcruntime 开头的 dll 里，**每个具体文件名**只许出现一次（同名不同副本不可能都加载）。"""
+    """每个 vcruntime*.dll 文件名只许出现一次：同名副本不可能都加载。"""
     if not common.IS_WINDOWS:
         return 0, ["[OK] nothing to deduplicate on this platform: the package carries no C/C++ runtime of its own "
                    "(there is exactly one of every library that is here)"]
@@ -343,7 +300,6 @@ def dedupe_vcruntime(package_root, prefer_dirs=()):
 
 
 def self_test(root=common.REPO_ROOT):
-    """正控 + 每条反证。返回 rc。"""
     import tempfile
     failures = []
 

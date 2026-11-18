@@ -1,11 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # SELF-TEST-MODULE: mise run bench -- the bench entry point and its runner CLI (the bench machine face)
-"""原来这里逐字钉住 bench 入口 / runner 的拒跑句子与 [INFO] / [OK] 话术；现在同一件事只判
-bench 自己的退出码表（EXIT_*）与结果文件（.txt + .jsonl 孪生里的格子与逐条记录），拒跑只判
-「结果目录是空的」。那些句子仍留在 stdout 给人读；--list 的件数是它自己的答案，照旧留着。
-票 19：删了 8 条（参数拒绝的另两条与退出码段那张源码表、把 runner 改成循环或线程池的两条空洞反证、缺一行前提那条与逐格弄坏那条同事实、身份空串那条与缺格那条同事实）；block_partition 跟着改成六块 17 条。重新立的条件：bench 入口多出一种它自己拒绝的坏参数形状。
-"""
 import json
 import os
 import re
@@ -234,7 +229,7 @@ def header_fields(body):
     return fields
 
 
-# runner 的退出码表唯一实现在 benchmarks/run_bench.py，这里是读它、不抄一份
+# 退出码表只读 runner 的实现，不在这里抄一份。
 EXIT_CODES = {}
 
 

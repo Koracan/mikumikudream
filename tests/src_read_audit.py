@@ -1,16 +1,5 @@
 #!/usr/bin/env python3
-"""The audit hook: a case that opens a file under <repo>/src is red, and the red names who opened what.
-
-The ban is absolute -- a judgement judges the product's behaviour, the readings the product reports
-and the bytes of its products, never the text of the sources the product was written from -- so this
-module holds no registry and no exemption list. It knows two things: where src/ is, and who opened
-the file. It is installed by run_all_worker.worker_main, the fresh process every tier and every
---pattern narrow run passes through before a single case is collected.
-
-Range, so nobody reads more into it than it does: it stops a slip, not malice. A subprocess a
-judgement starts is not seen (the read happens in another interpreter), and running a module
-directly instead of through the test machine's entry is out of range entirely.
-"""
+"""审计钩子：判据打开并读取源码下的文件时整跑红，红里点名是谁读了什么。它只拦误读，不管恶意，也看不见另一个解释器里的进程读取。"""
 import builtins
 import io
 import os
@@ -32,7 +21,6 @@ class SourceRead(AssertionError):
 
 
 class Watcher(object):
-    """Where src/ is, who opened it, and the case that was running when somebody did."""
 
     def __init__(self, root, src_name="src"):
         self.root = os.path.abspath(root)

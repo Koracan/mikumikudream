@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""原来这里还判 runner 的 stdout 点名了越预算的模块；现在同一件事读 kind=run 的 unknown 计数，
-模块名由读数里的 [MODULE] / kind=module 记录与 header 的 collected 担着。
-票 18 削过：八条把预算表 / 宿主表在进程里改一格（空理由、抽掉一条、挪一个模块、多一个类、只留标签）的反证 —— 那是弄坏一份声明的形状才红（裁定 A）；两条 WindowColdStartCounter 的单元用例判的是 runner 内部那个类的形状。坏法记成票面一次注入（改副本里的 window_ledger 一行）。重新立的条件：窗口冷启预算进 runner 自己写下的读数行（今天它在 [MODULE] 行里）。
-"""
 # SELF-TEST-MODULE: tests/run_all.py -- the window cold-start budget
 import os
 import re

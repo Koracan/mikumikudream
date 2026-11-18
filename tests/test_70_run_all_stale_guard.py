@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: tests/run_all.py -- the stale-binary guard
-"""原来这里逐字钉住 stale 拒跑那几句英文（refusing / conservative / tried ...），
-现在拒跑只判进程退出码（2）与「没有写出读数」，放行的跑只判读数 header 的 stale / stale_binary 格子；
-那些解释性句子仍留在 stderr 给人读。若哪一天拒跑也要机读理由，先让 runner 把它写进读数，再重新立。
-票 19：删了 14 条（同一件「陈旧就拒跑」的其它输入形状：嵌套源、markdown 单独、被 configure 消费的构建描述、图起不来与空图与静默空 depfile 的对照臂、foreign 不遮真陈旧、.cmd 假 ninja、逐目录 census、真图那一半），并把「are not newer than it / skipping / conservative / build graph」这些句子断言改成「stale 格非空」。重新立的条件：陈旧判定多出一种与图无关的机制。
-"""
 import json
 import os
 import re
@@ -212,10 +207,7 @@ class StaleBinaryGuardTest(unittest.TestCase):
     def test_suffix_census_forces_a_decision(self):
         self.assertEqual(tuple(run_all.NON_BUILD_SUFFIXES), (".md",),
                          "the exclusion set may only be this wide: one notch wider could let a build input through")
-        #  .py 那一格是 src/python_scripts 下的几份驱动脚本：它们作为文件交出去，不被编进任何产物，
-        #  图里没有它们（图那一档因此不会因为改一份脚本就说二进制陈旧）；退到保守那一档时它们算输入，
-        #  这是安全的一侧。
-        #  .qml 那一格是 Qt Quick 窗口的界面描述：它们与源码一样进产物，保守那一档当然算输入。
+        # .py 驱动脚本不进图，保守档算输入；.qml 界面描述进产物，两档都算输入。
         known = {".cpp", ".h", ".txt", ".md", ".cmake", ".gitattributes", ".py", ".qml"}
         unknown = {}
         for dirpath, _dirnames, filenames in os.walk(os.path.join(ROOT, "src")):
@@ -320,8 +312,6 @@ class PerBinaryStaleGuardTest(unittest.TestCase):
         self.assertIn("not a program that can be started", verdict(proc),
                       "the guard has to refuse it by name instead of handing it to the loader: %s" % verdict(proc))
         self.assertIn("ninja.exe", verdict(proc))
-        # 这一句留着的理由：它是「没有把非程序文件交给系统加载器」的哨兵——真交出去会弹模态框卡住整跑，
-        # 读数里没有别处能记这件事。它不是话术锚点。
         self.assertNotIn("cannot run it", blob,
                          "this file was really handed to the system loader -- that is the popup, not a verdict")
         self.assertNotIn("WinError", blob)
