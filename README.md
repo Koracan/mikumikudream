@@ -6,7 +6,7 @@ MikuMikuDream 是 MikuMikuDance 资产的编辑、预览与烘焙管线。
 
 ## 开发
 
-按 [docs/readme/setup.md](docs/readme/setup.md) 配好环境。之后
+按 [setup.md](docs/readme/setup.md) 配好环境。之后
 
 ```sh
 mise run build     # build/mmdm.exe 与 build/mmdm_gui.exe
