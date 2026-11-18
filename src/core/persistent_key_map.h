@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -112,7 +113,7 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentKeyMap {
     static std::size_t group_size(const Group &group) { return 1 + (group.rest == nullptr ? 0 : group.rest->size()); }
     static Identity leaf_identity(const Leaf &leaf);
     static Identity inner_identity(const Inner &inner);
-    static std::shared_ptr<const Node> a_leaf(FrameIndex frame, const std::vector<T> &records);
+    static std::shared_ptr<const Node> a_leaf(FrameIndex frame, std::span<const T> records);
     static const T *find_in(const std::shared_ptr<const Node> &node, std::size_t level, FrameIndex frame);
     static const Node *the_node_at(const std::shared_ptr<const Node> &node, std::size_t level, FrameIndex frame);
     static std::size_t count_in(const std::shared_ptr<const Node> &node, std::size_t level, FrameIndex frame);
@@ -121,7 +122,7 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentKeyMap {
     static const T *the_first_in(const std::shared_ptr<const Node> &node, std::size_t level);
     static const T *the_last_in(const std::shared_ptr<const Node> &node, std::size_t level);
     static std::shared_ptr<const Node> set_in(const std::shared_ptr<const Node> &node, std::size_t level,
-                                              FrameIndex frame, const std::vector<T> &records, std::ptrdiff_t *delta);
+                                              FrameIndex frame, std::span<const T> records, std::ptrdiff_t *delta);
     static std::shared_ptr<const Node> erase_in(const std::shared_ptr<const Node> &node, std::size_t level,
                                                 FrameIndex frame, std::size_t *removed);
     static void walk(const std::shared_ptr<const Node> &node, std::size_t level, std::vector<T> *out);
@@ -132,7 +133,7 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentKeyMap {
 };
 
 template <class T, class Bytes> const Identity &PersistentKeyMap<T, Bytes>::identity() const {
-    static const Identity empty = merkle_identity("persistent-key-map.empty", nullptr, 0, std::string());
+    static const Identity empty = merkle_identity("persistent-key-map.empty", nullptr, 0, {});
     return root_ == nullptr ? empty : root_->identity;
 }
 
@@ -177,7 +178,7 @@ template <class T, class Bytes> Identity PersistentKeyMap<T, Bytes>::inner_ident
 
 template <class T, class Bytes>
 std::shared_ptr<const typename PersistentKeyMap<T, Bytes>::Node>
-PersistentKeyMap<T, Bytes>::a_leaf(FrameIndex frame, const std::vector<T> &records) {
+PersistentKeyMap<T, Bytes>::a_leaf(FrameIndex frame, std::span<const T> records) {
     auto leaf = std::make_shared<Leaf>();
     const std::size_t slot = slot_of(frame, 0);
     leaf->groups[slot].first = records.front();
@@ -227,7 +228,7 @@ std::size_t PersistentKeyMap<T, Bytes>::count_in(const std::shared_ptr<const Nod
 template <class T, class Bytes>
 std::shared_ptr<const typename PersistentKeyMap<T, Bytes>::Node>
 PersistentKeyMap<T, Bytes>::set_in(const std::shared_ptr<const Node> &node, std::size_t level, FrameIndex frame,
-                                   const std::vector<T> &records, std::ptrdiff_t *delta) {
+                                   std::span<const T> records, std::ptrdiff_t *delta) {
     if (level == 0) {
         if (node == nullptr) {
             *delta = static_cast<std::ptrdiff_t>(records.size());
@@ -411,9 +412,9 @@ KeyNeighbourhoodOf<T> PersistentKeyMap<T, Bytes>::neighbourhood_of(FrameIndex fr
 
 template <class T, class Bytes>
 PersistentKeyMap<T, Bytes> PersistentKeyMap<T, Bytes>::set(FrameIndex frame, const T &value) const {
-    const std::vector<T> one(1, value);
+    const T one[1] = {value};
     std::ptrdiff_t delta = 0;
-    std::shared_ptr<const Node> root = set_in(root_, kKeyMapLevels - 1, frame, one, &delta);
+    std::shared_ptr<const Node> root = set_in(root_, kKeyMapLevels - 1, frame, std::span<const T>(one), &delta);
     return PersistentKeyMap(std::move(root), static_cast<std::size_t>(static_cast<std::ptrdiff_t>(size_) + delta),
                             the_last_after_writing(last_frame_, frame));
 }
@@ -519,10 +520,10 @@ PersistentKeyMap<T, Bytes> PersistentKeyMap<T, Bytes>::from_a_sequence(std::vect
         std::size_t end = at;
         while (end < values.size() && values[end].frame == values[at].frame)
             end++;
-        const std::vector<T> group(values.begin() + static_cast<std::ptrdiff_t>(at),
-                                   values.begin() + static_cast<std::ptrdiff_t>(end));
         std::ptrdiff_t delta = 0;
-        std::shared_ptr<const Node> root = set_in(map.root_, kKeyMapLevels - 1, values[at].frame, group, &delta);
+        std::shared_ptr<const Node> root =
+            set_in(map.root_, kKeyMapLevels - 1, values[at].frame,
+                   std::span<const T>(values.data() + at, static_cast<std::size_t>(end) - at), &delta);
         map =
             PersistentKeyMap(std::move(root), static_cast<std::size_t>(static_cast<std::ptrdiff_t>(map.size_) + delta),
                              the_last_after_writing(map.last_frame_, values[at].frame));

@@ -93,7 +93,7 @@ template <class T, class Bytes>
 const std::shared_ptr<const typename PersistentVector<T, Bytes>::Node> &PersistentVector<T, Bytes>::the_empty_leaf() {
     static const std::shared_ptr<const Node> leaf = [] {
         auto empty = std::make_shared<Leaf>();
-        empty->identity = merkle_identity("persistent-vector.leaf", nullptr, 0, std::string());
+        empty->identity = merkle_identity("persistent-vector.leaf", nullptr, 0, {});
         return std::shared_ptr<const Node>(empty);
     }();
     return leaf;
@@ -113,7 +113,7 @@ template <class T, class Bytes> Identity PersistentVector<T, Bytes>::inner_ident
     std::array<Identity, kVectorBranching> children;
     for (std::uint32_t i = 0; i < inner.count; i++)
         children[i] = inner.children[i]->identity;
-    return merkle_identity("persistent-vector.node", children.data(), inner.count, std::string());
+    return merkle_identity("persistent-vector.node", children.data(), inner.count, {});
 }
 
 template <class T, class Bytes>

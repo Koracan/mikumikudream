@@ -119,8 +119,8 @@ io::VmdBoneKey make_draft_bone_key(const std::string &bone_name, const BoneKeyfr
     key.curve[1] = to_vmd_curve(keyframe.iy);
     key.curve[2] = to_vmd_curve(keyframe.iz);
     key.curve[3] = to_vmd_curve(keyframe.irotation);
-    key.raw_name_field = keyframe.raw_name_field;
-    key.raw_interpolation = keyframe.raw_interpolation;
+    key.raw_name_field.assign(keyframe.raw_name_field.view().begin(), keyframe.raw_name_field.view().end());
+    key.raw_interpolation.assign(keyframe.raw_interpolation.view().begin(), keyframe.raw_interpolation.view().end());
     return key;
 }
 
