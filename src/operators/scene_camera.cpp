@@ -22,10 +22,10 @@ CameraParameters viewport_default_camera(FrameIndex frame) {
     return camera;
 }
 
-SceneCamera scene_camera_at(const PersistentVector<CameraKeyframe> &keys, const std::string &source_label,
+SceneCamera scene_camera_at(const PersistentKeyMap<CameraKeyframe> &keys, const std::string &source_label,
                             FrameIndex frame) {
     SceneCamera out;
-    const SampledCamera sampled = sample_camera(keys.to_a_sequence(), frame);
+    const SampledCamera sampled = sample_camera(keys, frame);
     if (sampled.has_keys) {
         out.camera = sampled.camera;
         out.from_track = true;

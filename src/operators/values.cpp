@@ -13,14 +13,8 @@ namespace operators {
 std::size_t the_camera_keys(const EditData &edit) { return edit.camera_keys().size(); }
 
 FrameIndex the_camera_track_end(const EditData &edit) {
-    FrameIndex last = 0;
-    bool any = false;
-    edit.camera_keys().for_each([&last, &any](const CameraKeyframe &key) {
-        if (!any || key.frame > last)
-            last = key.frame;
-        any = true;
-    });
-    return any ? last : 0;
+    const std::optional<FrameIndex> last = edit.camera_keys().the_last_frame();
+    return last.has_value() ? *last : 0;
 }
 
 namespace {

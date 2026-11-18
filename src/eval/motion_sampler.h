@@ -86,6 +86,6 @@ struct SampledCamera {
     CameraParameters camera;
 };
 
-SampledCamera sample_camera(const std::vector<CameraKeyframe> &keys, FrameIndex frame);
+SampledCamera sample_camera(const PersistentKeyMap<CameraKeyframe> &keys, FrameIndex frame);
 
 }

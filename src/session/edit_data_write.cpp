@@ -226,46 +226,28 @@ EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, st
                             std::string *problem) {
     if (removed != nullptr)
         *removed = 0;
-    //   The track is a sequence in the order the file carries it: the first record at that frame is the one this
-    //   write names, and the place it stands is the place an undo puts it back at.
-    const PersistentVector<CameraKeyframe> &keys = old.camera_keys();
-    std::vector<CameraKeyframe> rows = keys.to_a_sequence();
-    std::size_t at = rows.size();
-    for (std::size_t index = 0; index < rows.size(); index++) {
-        if (rows[index].frame == write.frame) {
-            at = index;
-            break;
-        }
-    }
-    const bool had_key = at < rows.size();
+    const PersistentKeyMap<CameraKeyframe> &keys = old.camera_keys();
+    PersistentKeyMap<CameraKeyframe> next;
     if (write.has_key) {
-        if (had_key) {
-            rows[at] = write.key;
-        } else {
-            //   A new key lands in frame order: the track the file carries is frame-sorted except for records the
-            //   file itself put out of order, and a write never reorders those.
-            std::size_t insert = 0;
-            while (insert < rows.size() && rows[insert].frame <= write.frame)
-                insert++;
-            rows.insert(rows.begin() + static_cast<std::ptrdiff_t>(insert), write.key);
-            at = insert;
-        }
-    } else if (had_key) {
-        rows.erase(rows.begin() + static_cast<std::ptrdiff_t>(at));
-        if (removed != nullptr)
-            *removed = 1;
+        next = keys.set(write.frame, write.key);
     } else {
-        refuse(problem, "the camera track has no key at frame " + std::to_string(write.frame) +
-                            ", so there is nothing to delete");
-        return old;
+        if (keys.find(write.frame) == nullptr) {
+            refuse(problem, "the camera track has no key at frame " + std::to_string(write.frame) +
+                                ", so there is nothing to delete");
+            return old;
+        }
+        std::size_t gone = 0;
+        next = keys.erase(write.frame, &gone);
+        if (removed != nullptr)
+            *removed = gone;
     }
-    return EditData(old.model_slots(), old.order(),
-                    CameraTrackValue(old.camera_source(), PersistentVector<CameraKeyframe>::from_a_sequence(rows)),
+    return EditData(old.model_slots(), old.order(), CameraTrackValue(old.camera_source(), std::move(next)),
                     old.project());
 }
 
 EditData write_the_camera_track(const EditData &old, const CameraTrackWrite &write) {
-    return EditData(old.model_slots(), old.order(), CameraTrackValue(write.source, write.keys), old.project());
+    return EditData(old.model_slots(), old.order(), CameraTrackValue(write.source, the_camera_key_map_of(write.keys)),
+                    old.project());
 }
 
 EditData write_the_project(const EditData &old, const ProjectValue &project) {

@@ -110,26 +110,6 @@ bool the_camera_key_this_call_names(const Params &params, CameraKeyRequest *out,
     return true;
 }
 
-//   The keys the track already carries at one frame. One is the key this call replaces; two is AMBIGUOUS, and the
-//   evaluator would silently pick the later one, so the call refuses instead of picking for anybody.
-std::size_t the_keys_at_frame(const EditData &edit, FrameIndex frame) {
-    std::size_t at = 0;
-    edit.camera_keys().for_each([frame, &at](const CameraKeyframe &key) {
-        if (key.frame == frame)
-            at++;
-    });
-    return at;
-}
-
-const CameraKeyframe *the_key_at_frame(const EditData &edit, FrameIndex frame) {
-    const CameraKeyframe *held = nullptr;
-    edit.camera_keys().for_each([frame, &held](const CameraKeyframe &key) {
-        if (held == nullptr && key.frame == frame)
-            held = &key;
-    });
-    return held;
-}
-
 AnswerWith<EditData> the_camera_key_that_lands(const Params &params, const EditData &edit, const session::View &,
                                                const session::EditStack &) {
     AnswerWith<EditData> answer;
@@ -138,7 +118,7 @@ AnswerWith<EditData> the_camera_key_that_lands(const Params &params, const EditD
     std::string refusal;
     if (!the_camera_key_this_call_names(params, &request, &refusal))
         return keep_the_document(std::move(answer), edit, refusal);
-    const std::size_t at = the_keys_at_frame(edit, request.key.frame);
+    const std::size_t at = edit.camera_keys().count_at(request.key.frame);
     if (at >= 2) {
         return keep_the_document(std::move(answer), edit,
                                  "camera_set_key: refusing: the camera track already carries " + std::to_string(at) +
@@ -146,7 +126,7 @@ AnswerWith<EditData> the_camera_key_that_lands(const Params &params, const EditD
                                      ": the key at this frame is AMBIGUOUS, the evaluator would silently pick the later"
                                      " one, so this operator refuses instead of picking for you - nothing was written");
     }
-    const CameraKeyframe *held = the_key_at_frame(edit, request.key.frame);
+    const CameraKeyframe *held = edit.camera_keys().find(request.key.frame);
     if (held != nullptr && the_same_key(*held, request.key)) {
         answer.edit() = edit;
         const std::string message = "camera_set_key: frame " + std::to_string(request.key.frame) +

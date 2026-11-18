@@ -424,14 +424,7 @@ EditData the_morph_track_dropped_if_empty(const EditData &edit, std::size_t mode
 }
 
 //   The camera track's own two readings: how many records stand at a frame, and where the nearest ones are.
-std::size_t camera_keys_at(const EditData &edit, FrameIndex frame) {
-    std::size_t count = 0;
-    edit.camera_keys().for_each([&count, frame](const CameraKeyframe &key) {
-        if (key.frame == frame)
-            count++;
-    });
-    return count;
-}
+std::size_t camera_keys_at(const EditData &edit, FrameIndex frame) { return edit.camera_keys().count_at(frame); }
 
 std::string camera_key_text(const CameraKeyframe &key) {
     return "frame " + std::to_string(key.frame) + " (look-at (" + io::vec3_text(key.look_at) + "), angle (" +
@@ -458,14 +451,9 @@ std::string camera_frames_text(const EditData &edit, std::size_t cap) {
 }
 
 std::string camera_neighbours_text(const EditData &edit, FrameIndex frame) {
-    FrameIndex previous = -1;
-    FrameIndex next = -1;
-    edit.camera_keys().for_each([&previous, &next, frame](const CameraKeyframe &key) {
-        if (key.frame <= frame && (previous < 0 || key.frame > previous))
-            previous = key.frame;
-        if (key.frame > frame && (next < 0 || key.frame < next))
-            next = key.frame;
-    });
+    const KeyNeighbourhoodOf<CameraKeyframe> near = edit.camera_keys().neighbourhood_of(frame);
+    const FrameIndex previous = near.at_or_before != nullptr ? near.at_or_before->frame : -1;
+    const FrameIndex next = near.after != nullptr ? near.after->frame : -1;
     return std::string("the nearest frames are ") +
            (previous >= 0 ? std::to_string(previous) : std::string("(none below)")) + " and " +
            (next >= 0 ? std::to_string(next) : std::string("(none above)"));

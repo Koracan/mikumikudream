@@ -316,11 +316,7 @@ AnswerWith<EditData> the_camera_key_written(const Params &params, const EditData
     wanted.distance = static_cast<float>(numbers.distance);
     wanted.fov = static_cast<int>(std::lround(numbers.fov));
     wanted.perspective = param_text(params, "perspective") != "off";
-    const CameraKeyframe *held = nullptr;
-    edit.camera_keys().for_each([&held, frame](const CameraKeyframe &key) {
-        if (held == nullptr && key.frame == static_cast<FrameIndex>(frame))
-            held = &key;
-    });
+    const CameraKeyframe *held = edit.camera_keys().find(static_cast<FrameIndex>(frame));
     if (held != nullptr && the_same_camera_key(*held, wanted))
         return an_answer_that_moved_nothing(edit, op + ": frame " + std::to_string(frame) +
                                                       " already carries exactly this key; nothing was written and no"

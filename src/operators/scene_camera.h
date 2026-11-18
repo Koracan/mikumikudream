@@ -20,7 +20,7 @@ struct SceneCamera {
     std::string source;
 };
 
-SceneCamera scene_camera_at(const PersistentVector<CameraKeyframe> &keys, const std::string &source_label,
+SceneCamera scene_camera_at(const PersistentKeyMap<CameraKeyframe> &keys, const std::string &source_label,
                             FrameIndex frame);
 
 std::string scene_camera_matrix_sha256(const CameraParameters &camera, float aspect);

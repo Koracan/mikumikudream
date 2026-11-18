@@ -182,7 +182,7 @@ ProjectLoad the_document_a_project_file_holds(const std::string &path) {
     value = write_the_project(value, project);
     if (!doc.scene_camera_keys.empty()) {
         CameraTrackWrite track;
-        track.keys = PersistentVector<CameraKeyframe>::from_a_sequence(doc.scene_camera_keys);
+        track.keys = doc.scene_camera_keys;
         track.source = "project(" + path + ")";
         value = write_the_camera_track(value, track);
     }
@@ -412,7 +412,7 @@ AnswerWith<EditData> the_camera_track_this_call_names(const Params &params, cons
                                  "opening the camera track of " + io::quote(path) + " failed:" + read.problem +
                                      kTheFileWasNotRead);
     CameraTrackWrite write;
-    write.keys = PersistentVector<CameraKeyframe>::from_a_sequence(read.camera.camera_keyframes);
+    write.keys = read.camera.camera_keyframes;
     write.source = write.keys.empty() ? std::string() : ("camera(" + path + ")");
     WrittenEdit written = a_camera_track_written(edit, write);
     EditData landing = the_value_with_its_ends_settled(written.value);
