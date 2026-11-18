@@ -41,7 +41,7 @@
 
 ## 用法
 
-    <python.exe> tools/verify_python_pin.py [--root <CPython 前缀>] [--exe <python.exe>]
+    <解释器> tools/verify_python_pin.py [--root <CPython 前缀>] [--exe <解释器>]
                                             [--expect X.Y[.Z]] [--print-pin] [--quiet]
 
 `--expect` 只给**反证**用（把它写成别的系列时应该红）；正常链路一律用 `PIN_SERIES`。
@@ -53,6 +53,8 @@ import glob
 import os
 import subprocess
 import sys
+
+import pinned_python  # 前缀里解释器叫什么只有一份实现
 
 # ---- pin（**唯一**来源）----
 # 只钉 major.minor：同一系列里换 patch 不换 ABI、也不换标准库的形状（本机实测：3.14.6 与 3.14.7 都过）。
@@ -97,13 +99,19 @@ def embeddable_bits(root):
     if not root:
         return []
     missing = []
-    if not os.path.isfile(os.path.join(root, "include", "Python.h")):
-        missing.append("include/Python.h")
-    if not glob.glob(os.path.join(root, "libs", "python3*.lib")):
-        missing.append("libs/python3*.lib")
-    if not (glob.glob(os.path.join(root, "python3*.dll"))
-            or glob.glob(os.path.join(root, "DLLs", "python3*.dll"))):
-        missing.append("python3*.dll")
+    if os.name == "nt":
+        if not os.path.isfile(os.path.join(root, "include", "Python.h")):
+            missing.append("include/Python.h")
+        if not glob.glob(os.path.join(root, "libs", "python3*.lib")):
+            missing.append("libs/python3*.lib")
+        if not (glob.glob(os.path.join(root, "python3*.dll"))
+                or glob.glob(os.path.join(root, "DLLs", "python3*.dll"))):
+            missing.append("python3*.dll")
+    else:
+        if not glob.glob(os.path.join(root, "include", "python3*", "Python.h")):
+            missing.append("include/python3*/Python.h")
+        if not glob.glob(os.path.join(root, "lib", "libpython3*.so*")):
+            missing.append("lib/libpython3*.so")
     return missing
 
 
@@ -119,7 +127,7 @@ def check(root=None, exe=None, expect=PIN_SERIES, quiet=False):
                        "the series the pin expects = %s. This used to fall back silently to one "
                        "particular machine's absolute path; that is not allowed any more (mise run build "
                        "passes that variable)." % expect_series]
-        exe = os.path.join(root, "python.exe")
+        exe = pinned_python.python_exe(root)
     exe = os.path.abspath(exe)
     if not os.path.isfile(exe):
         return 1, ["[FAIL] the interpreter to check was not found: %s (the series the pin expects = %s; "
@@ -161,7 +169,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="check that the embedded CPython belongs to the series "
                                          "the pin names (major.minor)")
     ap.add_argument("--root", default=None, help="the CPython prefix to check (default $MMDM_PYTHON_ROOT)")
-    ap.add_argument("--exe", default=None, help="use this interpreter directly (default <root>/python.exe)")
+    ap.add_argument("--exe", default=None,
+                    help="use this interpreter directly (default <root>/python.exe on Windows, "
+                         "<root>/bin/python3 elsewhere)")
     ap.add_argument("--expect", default=PIN_SERIES,
                     help="the expected series X.Y (X.Y.Z is accepted too, the criterion only compares "
                          "the first two segments); for the counter-evidence only")

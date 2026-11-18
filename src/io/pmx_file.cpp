@@ -1,5 +1,6 @@
 #include "io/pmx_file.h"
 
+#include "core/path_text.h"
 #include "io/byte_sink.h"
 #include "io/text_encoding.h"
 
@@ -445,7 +446,7 @@ bool write_pmx(const std::string &path, const PmxFile &model, std::string *err, 
     std::vector<std::uint8_t> bytes;
     if (!write_pmx_bytes(model, bytes, err, layout))
         return false;
-    std::ofstream file(std::filesystem::path(utf8_to_wide(path)), std::ios::binary | std::ios::trunc);
+    std::ofstream file(from_utf8(path), std::ios::binary | std::ios::trunc);
     if (!file) {
         if (err != nullptr)
             *err = "cannot open for writing: " + path;

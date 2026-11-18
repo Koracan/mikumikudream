@@ -18,8 +18,8 @@ MSVC 与 SDK 的那四个工具路径每次 configure 之前由 `vswhere` 与一
 依赖行由编译器自己的 `/showIncludes` 给出，注入挂在顶层 `project()` 的末尾。
 
 构建入口比较 `PATH` 上 `clang-cl` 自报的 maj.min 与 `[tools]` 里声明的那个；不一致只打一行 `[WARN]`，
-退出码不变 —— 一次 mise 升级不该把一次改动判红。别的平台上没有这段比较：编译器从 `PATH` 上取
-`cc` / `clang` / `gcc`。
+退出码不变 —— 一次 mise 升级不该把一次改动判红。别的平台上没有这段比较，也没有 MSVC / SDK 那套解析：
+编译器钉成 `gcc` / `g++` 这一对，由 `tools/cmake_driver.py` 显式交给 configure。
 
 ## C++20
 

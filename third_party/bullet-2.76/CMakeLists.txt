@@ -30,6 +30,9 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   # btSerializer.cpp 的 19 条 C++11 窄化是 2.76 自己的初始化写法（cl 不作声，clang 默认把它当错误）；
   # 这条选项只给 bullet276，仓库级 CMAKE_CXX_FLAGS 不动。
   target_compile_options(bullet276 PRIVATE -Wno-c++11-narrowing)
+elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  # 同一个原因，GCC 的拼法。
+  target_compile_options(bullet276 PRIVATE -Wno-narrowing)
 endif()
 
 message(STATUS "bullet276: ${BULLET276_SOURCE_COUNT} 个 .cpp -> STATIC bullet276")

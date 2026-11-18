@@ -90,7 +90,7 @@ Sample take_the_sample_name(const std::string &path, const std::vector<std::uint
 std::vector<std::string> the_spec_names(const std::string &dir) {
     std::vector<std::string> names;
     std::error_code error;
-    const std::filesystem::path root(io::utf8_to_wide(dir));
+    const std::filesystem::path root(from_utf8(dir));
     for (std::filesystem::directory_iterator it(root, error), end; !error && it != end; it.increment(error)) {
         if (!it->is_regular_file(error))
             continue;
@@ -315,7 +315,7 @@ Answer generate_fixtures(const Params &params, const EditData &, const session::
         return answer;
     }
     std::error_code error;
-    std::filesystem::create_directories(std::filesystem::path(io::utf8_to_wide(output_dir)), error);
+    std::filesystem::create_directories(from_utf8(output_dir), error);
     if (!directory_exists(output_dir)) {
         answer.refuse("generate_fixtures: refusing: the output directory " + io::quote(output_dir) +
                       " cannot be created" + (error ? (":" + system_error_text(error)) : std::string()) +

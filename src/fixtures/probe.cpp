@@ -1,5 +1,6 @@
 #include "fixtures/probe.h"
 
+#include "core/path_text.h"
 #include "io/text_encoding.h"
 
 #include <cstdio>
@@ -169,7 +170,7 @@ const std::size_t kMaxReasonableCount = 20'000'000;
 }
 
 bool read_file_bytes(const std::string &path, std::vector<std::uint8_t> &out, std::string *err) {
-    std::ifstream file(std::filesystem::path(io::utf8_to_wide(path)), std::ios::binary);
+    std::ifstream file(from_utf8(path), std::ios::binary);
     if (!file) {
         if (err != nullptr)
             *err = "cannot open: " + path;

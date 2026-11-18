@@ -49,7 +49,7 @@ endif()
 target_link_libraries(mmdm_gui PRIVATE Qt6::GuiPrivate)
 
 # 请求跑在嵌入的 CPython 上，DLL 放在 exe 旁。
-find_package(Python3 COMPONENTS Development REQUIRED)
+mmdm_find_python3()
 target_link_libraries(mmdm_gui PRIVATE mmdm_python_host Python3::Python)
 
 if(NOT MMDM_PYTHON_ROOT)

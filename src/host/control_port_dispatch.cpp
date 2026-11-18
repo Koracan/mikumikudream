@@ -23,13 +23,6 @@
 #include <utility>
 #include <vector>
 
-#ifdef _WIN32
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#else
-#error "the control port is implemented for Windows only (winsock2 is the wire there)"
-#endif
-
 #include "host/control_port_internal.h"
 
 namespace mmdm {

@@ -2,9 +2,11 @@
 #include "core/env.h"
 
 #include "core/app_paths.h"
+#include "core/path_text.h"
 
 #include <algorithm>
 #include <cctype>
+#include <filesystem>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -20,6 +22,20 @@ std::string lower(const std::string &text) {
     std::transform(out.begin(), out.end(), out.begin(),
                    [](unsigned char c) { return static_cast<char>(::tolower(c)); });
     return out;
+}
+
+std::string version_from_posix_lib_name(const std::string &name) {
+    const std::string prefix = "python3.";
+    const std::string lowered = lower(name);
+    if (lowered.compare(0, prefix.size(), prefix) != 0)
+        return std::string();
+    std::size_t i = prefix.size();
+    const std::size_t first = i;
+    while (i < lowered.size() && lowered[i] >= 0x30 && lowered[i] <= 0x39)
+        ++i;
+    if (i == first || i != lowered.size())
+        return std::string();
+    return "3." + lowered.substr(first, i - first);
 }
 
 std::string version_from_python3_name(const std::string &name) {
@@ -93,8 +109,23 @@ std::string runtime_version_in(const std::string &dir) {
     std::sort(versions.begin(), versions.end());
     return versions.front();
 #else
-    (void)dir;
-    return std::string();
+    std::error_code ec;
+    std::filesystem::directory_iterator entry(from_utf8(join(dir, "lib")), ec);
+    const std::filesystem::directory_iterator end;
+    std::vector<std::string> versions;
+    for (; !ec && entry != end; entry.increment(ec)) {
+        const std::string name = entry->path().filename().string();
+        const std::string version = version_from_posix_lib_name(name);
+        if (version.empty())
+            continue;
+        if (!file_exists(join(join(join(dir, "lib"), name), "os.py")))
+            continue;
+        versions.push_back(version);
+    }
+    if (versions.empty())
+        return std::string();
+    std::sort(versions.begin(), versions.end());
+    return versions.front();
 #endif
 }
 
@@ -116,8 +147,12 @@ Usability usable_home(const std::string &home, const std::string &expected_abi) 
     }
     result.version = runtime_version_in(home);
     if (result.version.empty()) {
+#ifdef _WIN32
         result.why =
             "the directory holds no python3XX.dll / python3XX._pth / python3XX.zip, so it cannot be the embedded prefix";
+#else
+        result.why = "the directory holds no lib/python3XX/os.py, so it cannot be a CPython prefix";
+#endif
         return result;
     }
     if (!expected_abi.empty() && result.version != expected_abi) {

@@ -11,7 +11,7 @@ target_link_libraries(mmdm PRIVATE
   mmdm_session
 )
 
-find_package(Python3 COMPONENTS Development REQUIRED)
+mmdm_find_python3()
 target_link_libraries(mmdm PRIVATE
   mmdm_python_host
   Python3::Python

@@ -31,7 +31,7 @@ inline std::uint32_t rotr(std::uint32_t value, int bits) { return (value >> bits
 
 #if MMDM_SHA_INTEL_EXTENSIONS
 
-#if defined(__clang__)
+#if defined(__clang__) || defined(__GNUC__)
 #define MMDM_SHA_KERNEL __attribute__((target("sha,ssse3,sse4.1")))
 #else
 #define MMDM_SHA_KERNEL

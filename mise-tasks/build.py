@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-#MISE description="配置 + 构建开发版 -> build/mmdm.exe（PATH 上的 clang-cl + mise 的 cmake/ninja；MSVC 与 SDK 的五个值当场解析）"
+#MISE description="配置 + 构建开发版 -> build/mmdm(.exe)（Windows 是 clang-cl + MSVC/SDK 的五个值，Linux 是 g++；cmake/ninja 从 mise 来）"
 """唯一那个构建入口：pin 校验 -> 工具链 -> GUI 开关守卫 -> configure -> build -> 产物点名。
 
 别的入口（便携构建、测试）都 mise run build 过来，这里不做第二个构建实现。
@@ -79,6 +79,11 @@ COMPILER_DEFINES = ("CMAKE_C_COMPILER", "CMAKE_CXX_COMPILER")
 
 def fail(message):
     print("[FAIL] " + message, file=sys.stderr)
+
+
+def product_exe(build_dir):
+    """这个平台上的产品二进制：Windows 是 mmdm.exe，POSIX 是 mmdm。"""
+    return os.path.join(build_dir, "mmdm.exe" if os.name == "nt" else "mmdm")
 
 
 def env(name, default=""):
@@ -237,13 +242,15 @@ def compiler_version_note(compiler, declared):
         return None
     #   判据里的假 clang-cl 是一份文本，而 Windows 的加载器对一个不是 PE 的 .exe 会弹模态框（无人值守
     #   整跑就挂在那里），所以先看那两个字节再决定要不要起它。.cmd / .bat 是 cmd 执行的，走得通。
-    try:
-        with open(compiler, "rb") as handle:
-            is_a_program = handle.read(2) == b"MZ"
-    except OSError:
-        return None
-    if not is_a_program and os.path.splitext(compiler)[1].lower() not in (".cmd", ".bat"):
-        return None
+    #   POSIX 上没有这一眼可看：那边的可执行文件不以 MZ 开头。
+    if os.name == "nt":
+        try:
+            with open(compiler, "rb") as handle:
+                is_a_program = handle.read(2) == b"MZ"
+        except OSError:
+            return None
+        if not is_a_program and os.path.splitext(compiler)[1].lower() not in (".cmd", ".bat"):
+            return None
     try:
         proc = subprocess.run([compiler, "--version"], capture_output=True, text=True,
                               encoding="utf-8", errors="replace")
@@ -284,12 +291,12 @@ def who_is_holding_the_products(build_dir, python):
 def configure_argv(root, build_dir, toolchain, python_root, qt_root, portable, cache, extra):
     """这一次 configure 会用的那一整条参数（也是判断「要不要 configure」的那一份）。"""
     return [toolchain.cmake, "-S", root, "-B", build_dir, "-G", "Ninja",
-            '-DCMAKE_MAKE_PROGRAM="%s"' % toolchain.ninja,
+            cmake_driver.define("CMAKE_MAKE_PROGRAM", toolchain.ninja),
             "-DCMAKE_BUILD_TYPE=Release",
-            '-DPython3_ROOT_DIR="%s"' % python_root,
-            '-DMMDM_PYTHON_ROOT="%s"' % python_root,
-            '-DMMDM_QT_ROOT="%s"' % qt_root,
-            '-DMMDM_PORTABLE_BUILD="%s"' % portable] + toolchain.compiler_args() \
+            cmake_driver.define("Python3_ROOT_DIR", python_root),
+            cmake_driver.define("MMDM_PYTHON_ROOT", python_root),
+            cmake_driver.define("MMDM_QT_ROOT", qt_root),
+            cmake_driver.define("MMDM_PORTABLE_BUILD", portable)] + toolchain.compiler_args() \
         + cache.cmake_flags() + list(extra)
 
 
@@ -310,14 +317,14 @@ def build_and_report(toolchain, cache, build_dir, root, python):
                 compiler_cache.delta(readings, after)))
     if built.returncode != 0:
         fail("build failed (cmake --build rc=%d); %s was NOT rebuilt, do not trust a stale exe"
-             % (built.returncode, os.path.join(build_dir, "mmdm.exe")))
+             % (built.returncode, product_exe(build_dir)))
         #   一句「打不开」不够：一个被中断过的整跑会把它起过的窗口留在机器上，而那些窗口按着的
         #   正是这棵树 build 目录里的产物。所以这里点名它看得见的那些（只读、有界）。
         for line in who_is_holding_the_products(build_dir, python):
             fail(line)
         return EXIT_BUILD
 
-    exe = os.path.join(build_dir, "mmdm.exe" if os.name == "nt" else "mmdm")
+    exe = product_exe(build_dir)
     if not os.path.isfile(exe):
         fail("build finished but %s is missing" % exe)
         return EXIT_NO_EXE

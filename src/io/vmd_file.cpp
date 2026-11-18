@@ -1,5 +1,6 @@
 #include "io/vmd_file.h"
 
+#include "core/path_text.h"
 #include "io/byte_sink.h"
 #include "io/text_encoding.h"
 
@@ -197,7 +198,7 @@ bool write_vmd(const std::string &path, const VmdFile &motion, std::string *err,
     std::vector<std::uint8_t> bytes;
     if (!write_vmd_bytes(motion, bytes, err, warnings))
         return false;
-    std::ofstream file(std::filesystem::path(utf8_to_wide(path)), std::ios::binary | std::ios::trunc);
+    std::ofstream file(from_utf8(path), std::ios::binary | std::ios::trunc);
     if (!file) {
         if (err != nullptr)
             *err = "cannot open for writing: " + path;
@@ -517,7 +518,7 @@ bool parse_vmd_bytes(const std::uint8_t *data, std::size_t size, VmdFile &out, s
 }
 
 bool read_vmd_file(const std::string &path, VmdFile &out, std::string *err, std::vector<std::string> *warnings) {
-    std::ifstream file(std::filesystem::path(utf8_to_wide(path)), std::ios::binary);
+    std::ifstream file(from_utf8(path), std::ios::binary);
     if (!file) {
         if (err != nullptr)
             *err = "cannot open for reading: " + path;

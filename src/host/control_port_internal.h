@@ -27,7 +27,34 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #else
-#error "the control port is implemented for Windows only (winsock2 is the wire there)"
+#include <arpa/inet.h>
+#include <cerrno>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+//  The port is written in winsock's names; the wire on POSIX is socket()'s own, and these are what those names mean
+//  here.
+using SOCKET = int;
+constexpr SOCKET INVALID_SOCKET = -1;
+constexpr int SD_SEND = SHUT_WR;
+constexpr int WSAEADDRINUSE = EADDRINUSE;
+constexpr int WSAEWOULDBLOCK = EWOULDBLOCK;
+constexpr int WSAENOBUFS = ENOBUFS;
+
+inline int closesocket(SOCKET socket) { return ::close(socket); }
+inline int WSAGetLastError() { return errno; }
+inline void WSASetLastError(int error) { errno = error; }
+#endif
+
+//  MSG_NOSIGNAL puts a dead peer into send()'s result, the way winsock already does, instead of raising SIGPIPE.
+#ifdef _WIN32
+constexpr int kSendFlags = 0;
+constexpr const char *kSocketErrorName = "Win32 error";
+#else
+constexpr int kSendFlags = MSG_NOSIGNAL;
+constexpr const char *kSocketErrorName = "errno";
 #endif
 
 namespace mmdm {

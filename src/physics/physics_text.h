@@ -1,15 +1,23 @@
 #pragma once
 
-#include <sal.h>
-
 #include <cstdarg>
 #include <cstdio>
 #include <string>
 #include <vector>
 
+// SAL is MSVC only; elsewhere the same printf check comes from the compiler's own format attribute.
+#if defined(_MSC_VER)
+#include <sal.h>
+#define MMDM_PRINTF_FORMAT _Printf_format_string_
+#elif defined(__GNUC__)
+#define MMDM_PRINTF_FORMAT __attribute__((format(printf, 1, 2)))
+#else
+#define MMDM_PRINTF_FORMAT
+#endif
+
 namespace mmdm {
 
-inline std::string format_text(_Printf_format_string_ const char *format, ...) {
+inline std::string format_text(MMDM_PRINTF_FORMAT const char *format, ...) {
     std::vector<char> buffer(256);
     for (;;) {
         va_list args;

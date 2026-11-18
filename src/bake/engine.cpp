@@ -1,6 +1,7 @@
 #include "bake/engine.h"
 
 #include "core/evaluation_model_sources.h"
+#include "core/path_text.h"
 #include "core/file_ops.h"
 #include "core/log_line.h"
 #include "core/project_value.h"
@@ -187,7 +188,7 @@ ManifestJointBoxSnapshot to_manifest_snapshot(const PhysicsFeasibilitySnapshot &
 }
 
 bool write_staging_file(const std::string &path, const void *data, std::size_t size, std::string *error) {
-    std::ofstream out(std::filesystem::path(io::utf8_to_wide(path)), std::ios::binary | std::ios::trunc);
+    std::ofstream out(from_utf8(path), std::ios::binary | std::ios::trunc);
     if (!out) {
         if (error != nullptr)
             *error = "cannot open the staging file '" + path + "' for writing";
@@ -206,7 +207,7 @@ bool write_staging_file(const std::string &path, const void *data, std::size_t s
 
 void remove_staging_file(const std::string &path) {
     std::error_code ignored;
-    std::filesystem::remove(std::filesystem::path(io::utf8_to_wide(path)), ignored);
+    std::filesystem::remove(from_utf8(path), ignored);
 }
 
 inline bool finite_of(float value) { return std::isfinite(value); }
@@ -960,7 +961,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     }
 
     std::error_code ec;
-    std::filesystem::create_directories(std::filesystem::path(io::utf8_to_wide(output_dir)), ec);
+    std::filesystem::create_directories(from_utf8(output_dir), ec);
     if (ec)
         return fail("cannot create output directory '" + output_dir + "': " + ec.message());
     const std::string vmd_name = file_stem(model_path) + "_baked.vmd";
@@ -1031,8 +1032,8 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     std::string hash_error;
 
     std::error_code install_error;
-    std::filesystem::rename(std::filesystem::path(io::utf8_to_wide(vmd_staging_path)),
-                            std::filesystem::path(io::utf8_to_wide(vmd_path)), install_error);
+    std::filesystem::rename(from_utf8(vmd_staging_path),
+                            from_utf8(vmd_path), install_error);
     if (install_error) {
         return fail_bake("cannot install the baked VMD as '" + vmd_path + "': renaming '" + vmd_staging_path +
                          "' failed: " + system_error_text(install_error));
@@ -1083,8 +1084,8 @@ BakedProduct bake_the_model(const BakeRequest &request) {
             return fail_bake(truth_error);
         }
         std::error_code truth_install_error;
-        std::filesystem::rename(std::filesystem::path(io::utf8_to_wide(truth_staging_path)),
-                                std::filesystem::path(io::utf8_to_wide(ground_truth_path)), truth_install_error);
+        std::filesystem::rename(from_utf8(truth_staging_path),
+                                from_utf8(ground_truth_path), truth_install_error);
         if (truth_install_error) {
             remove_staging_file(truth_staging_path);
             return fail_bake("cannot install the ground truth as '" + ground_truth_path + "': renaming '" +

@@ -30,7 +30,17 @@
 #include <ws2tcpip.h>
 #include <windows.h>
 #else
-#error "the session host is implemented for Windows only (a published port and process handles are the host there)"
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <signal.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <cerrno>
 #endif
 
 namespace mmdm {
@@ -64,7 +74,13 @@ const char *const kHostLineTag = "[SESSION] host ";
 const char *const kStartLineTag = "[SESSION] start ";
 const char *const kStopLineTag = "[SESSION] stop ";
 
-long long current_process_id() { return static_cast<long long>(GetCurrentProcessId()); }
+long long current_process_id() {
+#ifdef _WIN32
+    return static_cast<long long>(GetCurrentProcessId());
+#else
+    return static_cast<long long>(::getpid());
+#endif
+}
 
 void say(const std::string &line) {
     std::fputs((line + "\n").c_str(), stdout);
@@ -202,14 +218,23 @@ std::string port_file_body(const std::string &address, int port, long long pid) 
 }
 
 bool the_socket_library_is_up() {
+#ifdef _WIN32
     WSADATA startup;
     return ::WSAStartup(MAKEWORD(2, 2), &startup) == 0;
+#else
+    return true;
+#endif
 }
 
-void let_go_of_the_socket_library() { ::WSACleanup(); }
+void let_go_of_the_socket_library() {
+#ifdef _WIN32
+    ::WSACleanup();
+#endif
+}
 
 //   One question put to a port: a request it has no name for is answered by every control port of this version and by
 //   nothing else, so the shape of the answer is what tells a host of this version from anything else on that number.
+#ifdef _WIN32
 bool a_host_of_this_version_answers(int port, std::string *problem) {
     SOCKET sock = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (sock == INVALID_SOCKET) {
@@ -256,6 +281,57 @@ bool a_host_of_this_version_answers(int port, std::string *problem) {
     return true;
 }
 
+#else
+bool a_host_of_this_version_answers(int port, std::string *problem) {
+    const int sock = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (sock < 0) {
+        *problem = "no socket could be opened (errno " + std::to_string(errno) + ")";
+        return false;
+    }
+    sockaddr_in target{};
+    target.sin_family = AF_INET;
+    target.sin_port = htons(static_cast<unsigned short>(port));
+    ::inet_pton(AF_INET, control_port_loopback_address(), &target.sin_addr);
+    if (::connect(sock, reinterpret_cast<sockaddr *>(&target), sizeof(target)) != 0) {
+        *problem = "nothing is listening on " + std::string(control_port_loopback_address()) + ":" +
+                   std::to_string(port) + " (errno " + std::to_string(errno) + ")";
+        ::close(sock);
+        return false;
+    }
+    timeval timeout{};
+    const int timeout_ms = control_port_send_timeout_ms();
+    timeout.tv_sec = timeout_ms / 1000;
+    timeout.tv_usec = static_cast<suseconds_t>((timeout_ms % 1000) * 1000);
+    ::setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+    const std::string payload = std::string("{\"type\":\"no_such_request_type\"}") + std::string(1, '\0');
+    std::size_t sent = 0;
+    while (sent < payload.size()) {
+        const ssize_t wrote = ::send(sock, payload.data() + sent, payload.size() - sent, MSG_NOSIGNAL);
+        if (wrote <= 0)
+            break;
+        sent += static_cast<std::size_t>(wrote);
+    }
+    std::string body;
+    char buffer[2048];
+    for (;;) {
+        const ssize_t got = ::recv(sock, buffer, sizeof(buffer), 0);
+        if (got <= 0)
+            break;
+        body.append(buffer, static_cast<std::size_t>(got));
+        if (body.find('\0') != std::string::npos)
+            break;
+    }
+    ::close(sock);
+    std::string status;
+    if (!named_text_in(body, "status", &status) || status != "error") {
+        *problem = "what answered at " + std::string(control_port_loopback_address()) + ":" + std::to_string(port) +
+                   " is not one control port of this version";
+        return false;
+    }
+    return true;
+}
+#endif
+
 enum class Claimed { Mine, Taken, Failed };
 
 Claimed claim_the_port_file(const std::string &path, const std::string &body, std::string *problem) {
@@ -271,6 +347,7 @@ Claimed claim_the_port_file(const std::string &path, const std::string &body, st
     }
     //   One host per data root is a claim, not a look: the file is created with no sharing of the name, so two hosts
     //   that both looked first still cannot both take it.
+#ifdef _WIN32
     HANDLE handle = ::CreateFileA(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_NEW,
                                   FILE_ATTRIBUTE_NORMAL, nullptr);
     if (handle == INVALID_HANDLE_VALUE) {
@@ -289,6 +366,32 @@ Claimed claim_the_port_file(const std::string &path, const std::string &body, st
         *problem = "cannot write " + path;
         return Claimed::Failed;
     }
+#else
+    const int handle = ::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0644);
+    if (handle < 0) {
+        const int why = errno;
+        if (why == EEXIST)
+            return Claimed::Taken;
+        *problem = "cannot create " + path + " (errno " + std::to_string(why) + ")";
+        return Claimed::Failed;
+    }
+    std::size_t written = 0;
+    while (written < body.size()) {
+        const ssize_t put = ::write(handle, body.data() + written, body.size() - written);
+        if (put < 0 && errno == EINTR)
+            continue;
+        if (put <= 0)
+            break;
+        written += static_cast<std::size_t>(put);
+    }
+    const bool wrote = written == body.size();
+    ::close(handle);
+    if (!wrote) {
+        std::remove(path.c_str());
+        *problem = "cannot write " + path;
+        return Claimed::Failed;
+    }
+#endif
     return Claimed::Mine;
 }
 
@@ -305,6 +408,8 @@ bool remove_the_port_file(const std::string &path, int port, long long pid) {
 
 std::atomic<bool> stop_when_signalled{false};
 
+#ifdef _WIN32
+
 BOOL WINAPI leave_the_loop_on_a_signal(DWORD signal) {
     if (signal == CTRL_C_EVENT || signal == CTRL_BREAK_EVENT || signal == CTRL_CLOSE_EVENT) {
         stop_when_signalled.store(true);
@@ -312,6 +417,35 @@ BOOL WINAPI leave_the_loop_on_a_signal(DWORD signal) {
     }
     return FALSE;
 }
+
+#else
+
+static_assert(std::atomic<bool>::is_always_lock_free, "the handler below stores to this flag, so the store must be"
+                                                      " one instruction");
+
+void leave_the_loop_on_a_signal(int) { stop_when_signalled.store(true); }
+
+void catch_the_stop_signals() {
+    struct sigaction action{};
+    action.sa_handler = leave_the_loop_on_a_signal;
+    sigemptyset(&action.sa_mask);
+    action.sa_flags = SA_RESTART;
+    ::sigaction(SIGINT, &action, nullptr);
+    ::sigaction(SIGTERM, &action, nullptr);
+    ::sigaction(SIGHUP, &action, nullptr);
+}
+
+void let_go_of_the_stop_signals() {
+    struct sigaction action{};
+    action.sa_handler = SIG_DFL;
+    sigemptyset(&action.sa_mask);
+    action.sa_flags = SA_RESTART;
+    ::sigaction(SIGINT, &action, nullptr);
+    ::sigaction(SIGTERM, &action, nullptr);
+    ::sigaction(SIGHUP, &action, nullptr);
+}
+
+#endif
 
 //   One host: the port answers on this run's own turn, so the loop below is the host's clock and the wire thread only
 //   queues what came in.
@@ -367,18 +501,27 @@ int run_the_host(int wanted_port) {
     if (publishing == nullptr || std::string(publishing) != "silent")
         say(port_line(kHostLineTag, wire.address, wire.port, current_process_id()));
 
+#ifdef _WIN32
     ::SetConsoleCtrlHandler(leave_the_loop_on_a_signal, TRUE);
+#else
+    catch_the_stop_signals();
+#endif
     while (!stop_when_signalled.load()) {
         the_port.drain_once();
         std::this_thread::sleep_for(std::chrono::milliseconds(control_port_poll_interval_ms()));
     }
+#ifdef _WIN32
     ::SetConsoleCtrlHandler(leave_the_loop_on_a_signal, FALSE);
+#else
+    let_go_of_the_stop_signals();
+#endif
     the_port.stop();
     remove_the_port_file(path, wire.port, current_process_id());
     let_go_of_the_socket_library();
     return operators::kJudgedYes;
 }
 
+#ifdef _WIN32
 std::wstring this_executable() {
     std::vector<wchar_t> buffer(1024);
     for (;;) {
@@ -390,6 +533,40 @@ std::wstring this_executable() {
         buffer.resize(buffer.size() * 2);
     }
 }
+#else
+std::string the_target_of(const std::string &link) {
+    std::vector<char> buffer(1024);
+    for (;;) {
+        const ssize_t got = ::readlink(link.c_str(), buffer.data(), buffer.size());
+        if (got < 0)
+            return std::string();
+        if (static_cast<std::size_t>(got) < buffer.size())
+            return std::string(buffer.data(), static_cast<std::size_t>(got));
+        buffer.resize(buffer.size() * 2);
+    }
+}
+
+std::string this_executable() { return the_target_of("/proc/self/exe"); }
+
+bool the_image_of(long long pid, std::string *image) {
+    *image = the_target_of("/proc/" + std::to_string(pid) + "/exe");
+    return !image->empty();
+}
+
+//   A process has ended when its number is in no process list; the host this gesture ends is nobody's child here, so
+//   there is nothing to reap and nothing more to wait on than that.
+bool the_process_has_ended(long long pid, int milliseconds) {
+    int waited = 0;
+    for (;;) {
+        if (::kill(static_cast<pid_t>(pid), 0) != 0 && errno == ESRCH)
+            return true;
+        if (waited >= milliseconds)
+            return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        waited += 10;
+    }
+}
+#endif
 
 //   start puts one host in the background and prints where it answers: the child publishes its own line on a pipe this
 //   end read, so the number printed is the child's own reading and not a guess.
@@ -410,6 +587,11 @@ int start_the_host(int wanted_port) {
             return operators::kRefused;
         }
     }
+    //   The child's first line is where it answers; nothing else it may print is taken for that line.
+    std::string incoming;
+    long long published_port = 0;
+    long long published_pid = 0;
+#ifdef _WIN32
     const std::wstring exe = this_executable();
     if (exe.empty()) {
         refuse("--session start: this program's own path could not be read, so the host process cannot be started;"
@@ -474,10 +656,6 @@ int start_the_host(int wanted_port) {
     }
     ::CloseHandle(child.hThread);
 
-    //   The child's first line is where it answers; nothing else it may print is taken for that line.
-    std::string incoming;
-    long long published_port = 0;
-    long long published_pid = 0;
     DWORD waited = 0;
     while (waited < 5000 && published_port == 0) {
         char buffer[4096];
@@ -509,6 +687,102 @@ int start_the_host(int wanted_port) {
     }
     ::CloseHandle(read_end);
     ::CloseHandle(child.hProcess);
+#else
+    const std::string exe = this_executable();
+    if (exe.empty()) {
+        refuse("--session start: this program's own path could not be read, so the host process cannot be started;"
+               " nothing was done");
+        let_go_of_the_socket_library();
+        return operators::kRefused;
+    }
+
+    int pipe_ends[2] = {-1, -1};
+    if (::pipe(pipe_ends) != 0) {
+        refuse("--session start: the pipe the host publishes its port on could not be created; nothing was done");
+        let_go_of_the_socket_library();
+        return operators::kRefused;
+    }
+    const int nothing = ::open("/dev/null", O_RDWR);
+    if (nothing < 0) {
+        ::close(pipe_ends[0]);
+        ::close(pipe_ends[1]);
+        refuse("--session start: the null device could not be opened for the host process's own streams; nothing was"
+               " done");
+        let_go_of_the_socket_library();
+        return operators::kRefused;
+    }
+    //   The child's own streams are this end's pipe and the null device, so the only thing it says is the line the
+    //   gesture is waiting for.
+    const std::string port_text = std::to_string(wanted_port);
+    std::fflush(nullptr);
+    const pid_t child = ::fork();
+    if (child == 0) {
+        if (::dup2(nothing, STDIN_FILENO) < 0 || ::dup2(pipe_ends[1], STDOUT_FILENO) < 0 ||
+            ::dup2(nothing, STDERR_FILENO) < 0)
+            ::_exit(127);
+        if (pipe_ends[1] > STDERR_FILENO)
+            ::close(pipe_ends[1]);
+        if (pipe_ends[0] > STDERR_FILENO)
+            ::close(pipe_ends[0]);
+        if (nothing > STDERR_FILENO)
+            ::close(nothing);
+        //   A reader that goes away is a failed write on this end, not the end of the host process.
+        ::signal(SIGPIPE, SIG_IGN);
+        ::execl(exe.c_str(), exe.c_str(), "--session", "host", "--port", port_text.c_str(),
+                static_cast<char *>(nullptr));
+        ::_exit(127);
+    }
+    if (child < 0) {
+        const int why = errno;
+        ::close(pipe_ends[0]);
+        ::close(pipe_ends[1]);
+        ::close(nothing);
+        refuse("--session start: the host process could not be started (errno " + std::to_string(why) +
+               "); nothing was done");
+        let_go_of_the_socket_library();
+        return operators::kRefused;
+    }
+    ::close(pipe_ends[1]);
+    ::close(nothing);
+
+    const int read_end = pipe_ends[0];
+    int waited = 0;
+    while (waited < 5000 && published_port == 0) {
+        pollfd waiting{};
+        waiting.fd = read_end;
+        waiting.events = POLLIN;
+        const int ready = ::poll(&waiting, 1, 5);
+        waited += 5;
+        if (ready > 0) {
+            char buffer[4096];
+            const ssize_t got = ::read(read_end, buffer, sizeof(buffer));
+            if (got <= 0)
+                break;
+            incoming.append(buffer, static_cast<std::size_t>(got));
+            std::size_t begin = 0;
+            for (;;) {
+                const std::size_t end = incoming.find('\n', begin);
+                if (end == std::string::npos)
+                    break;
+                const std::string line = incoming.substr(begin, end - begin);
+                begin = end + 1;
+                if (line.compare(0, std::strlen(kHostLineTag), kHostLineTag) == 0 &&
+                    named_number_in(line, "port", &published_port) && named_number_in(line, "pid", &published_pid)) {
+                    break;
+                }
+                published_port = 0;
+            }
+            incoming.erase(0, begin);
+            continue;
+        }
+        if (ready < 0 && errno != EINTR)
+            break;
+        int child_status = 0;
+        if (::waitpid(child, &child_status, WNOHANG) == child)
+            break;
+    }
+    ::close(read_end);
+#endif
     let_go_of_the_socket_library();
     if (published_port == 0) {
         refuse("--session start: the host process did not publish its port within 5000 ms; nothing was done");
@@ -536,6 +810,7 @@ int stop_the_host() {
                " gesture could end; nothing was done");
         return operators::kRefused;
     }
+#ifdef _WIN32
     HANDLE process = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | SYNCHRONIZE, FALSE,
                                    static_cast<DWORD>(file.pid));
     if (process == nullptr) {
@@ -578,6 +853,48 @@ int stop_the_host() {
                ") could not be ended; nothing was done");
         return operators::kRefused;
     }
+#else
+    //   Absent and unreadable are two different facts: the first is a stale file and is named and removed, the second
+    //   is a process this program may not look at and is refused without touching the file.
+    const pid_t target = static_cast<pid_t>(file.pid);
+    const int probed = ::kill(target, 0);
+    const int why = probed == 0 ? 0 : errno;
+    if (why != 0 && why != ESRCH) {
+        refuse("--session stop: the port file " + file.path + " names pid " + std::to_string(file.pid) +
+               ", which cannot be read as a running process (errno " + std::to_string(why) + "); nothing was done");
+        return operators::kRefused;
+    }
+    if (why == ESRCH) {
+        const bool removed = std::remove(file.path.c_str()) == 0;
+        refuse("--session stop: the port file " + file.path + " named pid " + std::to_string(file.pid) +
+               ", which is not in the process list; that stale file was " +
+               (removed ? std::string("removed") : std::string("not removed")) +
+               " instead of being trusted; nothing was done");
+        return operators::kRefused;
+    }
+    //   A number in a file is a number: the process it names may be gone and its number taken by someone else, so the
+    //   one this gesture ends is the one whose image is this program and nobody else.
+    std::string image;
+    const std::string self = this_executable();
+    if (self.empty() || !the_image_of(file.pid, &image) || image != self) {
+        refuse("--session stop: the port file " + file.path + " names pid " + std::to_string(file.pid) +
+               ", which is not this program; this gesture ends only the background host this program starts; nothing"
+               " was done");
+        return operators::kRefused;
+    }
+
+    ::kill(target, SIGTERM);
+    bool gone = the_process_has_ended(file.pid, 10000);
+    if (!gone) {
+        ::kill(target, SIGKILL);
+        gone = the_process_has_ended(file.pid, 2000);
+    }
+    if (!gone) {
+        refuse("--session stop: the process this data root published (pid " + std::to_string(file.pid) +
+               ") could not be ended; nothing was done");
+        return operators::kRefused;
+    }
+#endif
     remove_the_port_file(file.path, file.port, file.pid);
     std::string line = kStopLineTag;
     line += "address=" + std::string(control_port_loopback_address());

@@ -2,11 +2,16 @@
 #include "core/env.h"
 
 #include "core/app_paths.h"
+#include "core/path_text.h"
 
 #include <cstdlib>
 
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <filesystem>
+#include <fstream>
+#include <unistd.h>
 #endif
 
 namespace mmdm {
@@ -37,11 +42,12 @@ std::string narrow(const std::wstring &wide) {
     return utf8;
 }
 
+#endif
+
 std::string env_value(const char *name) {
     const char *value = mmdm::environment(name);
     return (value != nullptr && *value != 0) ? std::string(value) : std::string();
 }
-#endif
 
 std::string join_path(const std::string &dir, const std::string &name) {
     if (dir.empty())
@@ -69,7 +75,17 @@ std::string user_data_root(std::string *where) {
     *where = "(none of those environment variables exist: %LOCALAPPDATA% / %USERPROFILE% / %TEMP%)";
     return std::string();
 #else
-    (void)where;
+    const std::string xdg = env_value("XDG_DATA_HOME");
+    if (!xdg.empty()) {
+        *where = "$XDG_DATA_HOME";
+        return join_path(xdg, "MikuMikuDream");
+    }
+    const std::string home = env_value("HOME");
+    if (!home.empty()) {
+        *where = "$HOME";
+        return join_path(join_path(home, ".local/share"), "MikuMikuDream");
+    }
+    *where = "(neither $XDG_DATA_HOME nor $HOME exists)";
     return std::string();
 #endif
 }
@@ -97,7 +113,11 @@ bool make_directory(const std::string &path, std::string *error) {
     *error = "cannot create the directory: " + path + " (Win32 error " + std::to_string(code) + ")";
     return false;
 #else
-    *error = "not Windows: not implemented";
+    std::error_code ec;
+    std::filesystem::create_directories(from_utf8(path), ec);
+    if (!ec || directory_exists(path))
+        return true;
+    *error = "cannot create the directory: " + path + " (" + ec.message() + ")";
     return false;
 #endif
 }
@@ -114,7 +134,7 @@ const char *const kDataSubdirs[3] = {"config", "projects", "cache"};
 bool executable_dir_is_writable(std::string *why) {
     const std::string dir = executable_dir();
     if (dir.empty()) {
-        *why = "cannot get the exe's own directory (GetModuleFileNameW did not give a full path)";
+        *why = "cannot get the exe's own directory";
         return false;
     }
     if (!directory_exists(dir)) {
@@ -138,8 +158,16 @@ bool executable_dir_is_writable(std::string *why) {
     CloseHandle(handle);
     return true;
 #else
-    *why = "not Windows: not implemented";
-    return false;
+    const std::string probe = join_path(dir, ".mmdm-write-probe-" + std::to_string(::getpid()));
+    std::ofstream stream(from_utf8(probe), std::ios::binary | std::ios::trunc);
+    if (!stream) {
+        *why = "cannot create the probe file next to the exe: " + probe;
+        return false;
+    }
+    stream.close();
+    std::error_code ec;
+    std::filesystem::remove(from_utf8(probe), ec);
+    return true;
 #endif
 }
 
@@ -198,7 +226,8 @@ DataDirs resolve_data_dirs() {
                           " (unpack the portable package somewhere writable and the data travel with it)";
             if (dirs.root.empty())
                 dirs.error =
-                    "not writable next to the exe, and no user directory was found either (%LOCALAPPDATA% and friends are all missing)";
+                    "not writable next to the exe, and no user directory was found either (the environment it comes"
+                    " from is missing)";
         }
     }
     if (forced_mode != kPortableDataMode && forced_mode != kUserDataMode && !forced_mode.empty() &&

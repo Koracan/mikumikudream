@@ -4,15 +4,25 @@
 
 #include <cstring>
 
+#ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#else
+#include <cerrno>
+#include <cstddef>
+#include <iconv.h>
+#endif
 
 namespace mmdm {
 namespace io {
 
-std::wstring utf8_to_wide(const std::string &utf8) {
+#ifdef _WIN32
+
+namespace {
+
+std::wstring widen(const std::string &utf8) {
     if (utf8.empty())
         return std::wstring();
     const int need =
@@ -29,8 +39,10 @@ std::wstring utf8_to_wide(const std::string &utf8) {
     return wide;
 }
 
+}
+
 std::string utf8_to_utf16le(const std::string &utf8) {
-    const std::wstring wide = utf8_to_wide(utf8);
+    const std::wstring wide = widen(utf8);
     std::string out(wide.size() * sizeof(wchar_t), '\0');
     if (!wide.empty())
         std::memcpy(&out[0], wide.data(), wide.size() * sizeof(wchar_t));
@@ -38,7 +50,7 @@ std::string utf8_to_utf16le(const std::string &utf8) {
 }
 
 std::string utf8_to_ansi(const std::string &utf8, unsigned int code_page) {
-    const std::wstring wide = utf8_to_wide(utf8);
+    const std::wstring wide = widen(utf8);
     if (wide.empty())
         return std::string();
     const int need =
@@ -88,6 +100,63 @@ std::string ansi_to_utf8(const std::string &raw, unsigned int code_page) {
     WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), &out[0], out_need, nullptr, nullptr);
     return out;
 }
+
+#else
+
+namespace {
+
+std::string code_page_name(unsigned int code_page) { return "CP" + std::to_string(code_page); }
+
+// iconv refuses bytes it cannot map; each one becomes '?', the way WideCharToMultiByte above substitutes its
+// replacement string instead of dropping the rest of the text. step is one whole input character.
+std::string convert(const char *from, const char *to, const std::string &raw, std::size_t step) {
+    iconv_t handle = iconv_open(to, from);
+    if (handle == reinterpret_cast<iconv_t>(-1))
+        return std::string();
+    std::string out;
+    out.reserve(raw.size());
+    char *cursor = const_cast<char *>(raw.data());
+    std::size_t left = raw.size();
+    char chunk[1024];
+    while (left > 0) {
+        char *written = chunk;
+        std::size_t room = sizeof(chunk);
+        if (iconv(handle, &cursor, &left, &written, &room) != static_cast<std::size_t>(-1)) {
+            out.append(chunk, static_cast<std::size_t>(written - chunk));
+            continue;
+        }
+        out.append(chunk, static_cast<std::size_t>(written - chunk));
+        if (errno == E2BIG)
+            continue;
+        if (errno != EILSEQ && errno != EINVAL)
+            break;
+        if (left < step)
+            break;
+        cursor += step;
+        left -= step;
+        out.push_back('?');
+    }
+    iconv_close(handle);
+    return out;
+}
+
+}
+
+std::string utf8_to_utf16le(const std::string &utf8) { return convert("UTF-8", "UTF-16LE", utf8, 1); }
+
+std::string utf8_to_ansi(const std::string &utf8, unsigned int code_page) {
+    const std::string target = code_page_name(code_page);
+    return convert("UTF-8", target.c_str(), utf8, 1);
+}
+
+std::string utf16le_to_utf8(const std::string &raw) { return convert("UTF-16LE", "UTF-8", raw, 2); }
+
+std::string ansi_to_utf8(const std::string &raw, unsigned int code_page) {
+    const std::string source = code_page_name(code_page);
+    return convert(source.c_str(), "UTF-8", raw, 1);
+}
+
+#endif
 
 std::size_t cp932_prefix_bytes(const std::string &cp932, std::size_t limit) {
     std::size_t length = 0;

@@ -1,6 +1,7 @@
 #include "operators/bytes_on_disk.h"
 
 #include "core/file_ops.h"
+#include "core/path_text.h"
 #include "io/text_encoding.h"
 
 #include <filesystem>
@@ -12,7 +13,7 @@ namespace operators {
 
 namespace {
 
-std::filesystem::path the_path_of(const std::string &path) { return std::filesystem::path(io::utf8_to_wide(path)); }
+std::filesystem::path the_path_of(const std::string &path) { return from_utf8(path); }
 
 }
 

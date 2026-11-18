@@ -31,9 +31,11 @@ function(mmdm_apply_common_settings target)
   if(MSVC)
     target_compile_options(${target} PRIVATE /utf-8)
   endif()
-  # clang 默认把 a*b+c 合成 FMA，与 cl 的 /fp:precise 算出不同字节；-Xclang 是 clang-cl 接受的形式。
+  # clang 与 gcc 默认把 a*b+c 合成 FMA，与 cl 的 /fp:precise 算出不同字节；-Xclang 是 clang-cl 接受的形式。
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     target_compile_options(${target} PRIVATE -Xclang -ffp-contract=off)
+  elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(${target} PRIVATE -ffp-contract=off)
   endif()
 endfunction()
 

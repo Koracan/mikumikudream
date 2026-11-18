@@ -10,8 +10,6 @@ class ByteSink;
 
 std::string utf8_to_utf16le(const std::string &utf8);
 
-std::wstring utf8_to_wide(const std::string &utf8);
-
 std::string utf8_to_ansi(const std::string &utf8, unsigned int code_page = 932);
 
 std::string utf16le_to_utf8(const std::string &raw);

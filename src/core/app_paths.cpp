@@ -1,11 +1,16 @@
 #include "core/app_paths.h"
 
+#include "core/path_text.h"
+
 #include <algorithm>
 #include <cstddef>
 #include <vector>
 
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <filesystem>
+#include <unistd.h>
 #endif
 
 namespace mmdm {
@@ -67,7 +72,22 @@ std::string executable_dir() {
         buffer.resize(buffer.size() * 2);
     }
 #else
-    return std::string();
+    std::vector<char> buffer(1024);
+    for (;;) {
+        const ssize_t written = ::readlink("/proc/self/exe", buffer.data(), buffer.size());
+        if (written < 0)
+            return std::string();
+        if (static_cast<std::size_t>(written) < buffer.size()) {
+            const std::string path(buffer.data(), static_cast<std::size_t>(written));
+            const std::size_t slash = path.find_last_of('/');
+            if (slash == std::string::npos)
+                return std::string();
+            return path.substr(0, slash == 0 ? 1 : slash);
+        }
+        if (buffer.size() >= 32768)
+            return std::string();
+        buffer.resize(buffer.size() * 2);
+    }
 #endif
 }
 
@@ -81,7 +101,8 @@ bool directory_exists(const std::string &path) {
     const DWORD attrs = GetFileAttributesW(wide.c_str());
     return attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0;
 #else
-    return false;
+    std::error_code ec;
+    return std::filesystem::is_directory(from_utf8(path), ec);
 #endif
 }
 
@@ -95,7 +116,8 @@ bool file_exists(const std::string &path) {
     const DWORD attrs = GetFileAttributesW(wide.c_str());
     return attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0;
 #else
-    return false;
+    std::error_code ec;
+    return std::filesystem::is_regular_file(from_utf8(path), ec);
 #endif
 }
 

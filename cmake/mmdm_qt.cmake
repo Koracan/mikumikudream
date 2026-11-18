@@ -6,14 +6,12 @@ set(MMDM_QT_ROOT "" CACHE PATH "Qt 安装根目录（来自 MMDM_QT_ROOT 环境�
 set(MMDM_QT_AVAILABLE OFF)
 
 function(mmdm_qt_python out_var)
-  if(DEFINED MMDM_PYTHON_ROOT AND EXISTS "${MMDM_PYTHON_ROOT}/python.exe")
-    set(${out_var} "${MMDM_PYTHON_ROOT}/python.exe" PARENT_SCOPE)
-  elseif(DEFINED ENV{MMDM_PYTHON_ROOT} AND EXISTS "$ENV{MMDM_PYTHON_ROOT}/python.exe")
-    set(${out_var} "$ENV{MMDM_PYTHON_ROOT}/python.exe" PARENT_SCOPE)
-  else()
+  mmdm_python_interpreter(_exe)
+  if(NOT _exe)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
-    set(${out_var} "${Python3_EXECUTABLE}" PARENT_SCOPE)
+    set(_exe "${Python3_EXECUTABLE}")
   endif()
+  set(${out_var} "${_exe}" PARENT_SCOPE)
 endfunction()
 
 function(mmdm_setup_qt)

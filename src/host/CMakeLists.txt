@@ -18,7 +18,7 @@ if(WIN32)
   target_link_libraries(mmdm_host PUBLIC ws2_32)
 endif()
 
-find_package(Python3 COMPONENTS Development REQUIRED)
+mmdm_find_python3()
 
 # 解释器与名空间只这一份，两枚前端共用。
 add_library(mmdm_python_host STATIC

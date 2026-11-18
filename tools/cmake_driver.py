@@ -11,7 +11,8 @@ MMDM_NINJA / MMDM_MSVC_ROOT / MMDM_WINSDK_ROOT）、VS 自带那条老路径（D
 目录由 vswhere 答，SDK 根由注册表答（KitsRoot10，WOW6432Node 下 InstallationFolder 作第二来源）。
 
 configure 与 build 仍然是两个进程、两个退出码 —— 「configure 失败」与「build 失败」在调用方那里不是
-同一件事。别的平台上没有这套解析：cmake / ninja 认 PATH，编译器从 PATH 上取 cc / clang / gcc。
+同一件事。别的平台上没有这套解析：cmake / ninja 认 PATH，编译器钉成 gcc / g++ 这一对，由这里显式交给
+configure（不靠 PATH 上谁叫 cc）。
 """
 import os
 import shutil
@@ -41,8 +42,9 @@ ENV_NAMES = {
 VSWHERE = r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe"
 VSWHERE_COMPONENT = "Microsoft.VisualStudio.Component.VC.Tools.x86.x64"
 
-#: POSIX 上「编译器在不在」的候选（Windows 上那一步是 PATH 上的 clang-cl）。
-POSIX_COMPILERS = ("cc", "clang", "gcc")
+#: POSIX 上的编译器对（Windows 上那一步是 PATH 上的 clang-cl）。显式钉死，不认 PATH 上的 cc。
+POSIX_C_COMPILER = "gcc"
+POSIX_CXX_COMPILER = "g++"
 
 #: Windows 上编译器的名字。mise 的 clang 包同时给 clang-cl.exe 与 shim，谁先出现由 PATH 决定。
 CLANG_CL = "clang-cl"
@@ -74,6 +76,14 @@ def _wrap_arg(arg):
 
 def _cmake_path(path):
     return path.replace("\\", "/")
+
+
+def define(name, value):
+    """一个 `-DNAME=VALUE`。Windows 上值包在引号里（那边整条命令行交给 cmd，含空格的值靠它），
+    POSIX 上 argv 原样送到 execve —— 值里多一个引号就是路径的一部分。"""
+    if os.name == "nt":
+        return '-D%s="%s"' % (name, value)
+    return "-D%s=%s" % (name, value)
 
 
 def _version_key(name):
@@ -285,7 +295,8 @@ class Toolchain:
         不做转义，一个反斜杠就是一条语法错误（\\W 是非法转义），而 Windows 自己认 / 拼的路径。
         """
         if os.name != "nt":
-            return []
+            return ["-DCMAKE_C_COMPILER=" + POSIX_C_COMPILER,
+                    "-DCMAKE_CXX_COMPILER=" + POSIX_CXX_COMPILER]
         return [
             "-DCMAKE_C_COMPILER=" + CLANG_CL,
             "-DCMAKE_CXX_COMPILER=" + CLANG_CL,
@@ -329,11 +340,14 @@ class Toolchain:
         return proc
 
     def compiler_present(self):
-        """-> (在不在, 判词)。PATH 上的 clang-cl 是 Windows 上唯一的编译器来源。"""
+        """-> (在不在, 判词)。Windows 上是 PATH 上的 clang-cl，POSIX 上是 g++（与 gcc 成对）。"""
         if os.name != "nt":
-            found = next((name for name in POSIX_COMPILERS if shutil.which(name)), None)
-            return bool(found), ("no C compiler on PATH (tried %s)" % " / ".join(POSIX_COMPILERS)
-                                 if not found else found)
+            found = shutil.which(POSIX_CXX_COMPILER, path=os.environ.get("PATH", "")) or ""
+            if not found:
+                return False, ("no %s on PATH (the POSIX pair is %s / %s)"
+                               % (POSIX_CXX_COMPILER, POSIX_C_COMPILER, POSIX_CXX_COMPILER))
+            self.compiler = found
+            return True, found
         found = shutil.which(CLANG_CL, path=os.environ.get("PATH", "")) or ""
         if not found:
             return False, ("no %s on PATH (mise installs it as the clang in mise.toml [tools])"

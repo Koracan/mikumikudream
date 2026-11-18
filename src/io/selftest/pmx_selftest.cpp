@@ -3,6 +3,7 @@
 #include "io/pmx_file.h"
 #include "mmd/names.h"
 
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <string>

@@ -18,13 +18,6 @@
 #include <utility>
 #include <vector>
 
-#ifdef _WIN32
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#else
-#error "the control port is implemented for Windows only (winsock2 is the wire there)"
-#endif
-
 #include "host/control_port_internal.h"
 
 namespace mmdm {
@@ -38,8 +31,14 @@ constexpr int kShutdownFlushTicks = 20;
 constexpr std::size_t kOverflowHeadBytes = 4096;
 
 void ControlPort::Impl::set_non_blocking(SOCKET socket) {
+#ifdef _WIN32
     u_long mode = 1;
     ::ioctlsocket(socket, FIONBIO, &mode);
+#else
+    const int flags = ::fcntl(socket, F_GETFL, 0);
+    if (flags != -1)
+        ::fcntl(socket, F_SETFL, flags | O_NONBLOCK);
+#endif
 }
 
 void ControlPort::Impl::stop_thread() {
@@ -69,6 +68,7 @@ void ControlPort::Impl::publish_startup_failure(const std::string &message) {
 }
 
 bool ControlPort::Impl::open_listener() {
+#ifdef _WIN32
     WSADATA startup;
     if (WSAStartup(MAKEWORD(2, 2), &startup) != 0) {
         publish_startup_failure(cannot_listen_message(wanted_port, "the socket library did not start "
@@ -76,6 +76,7 @@ bool ControlPort::Impl::open_listener() {
         return false;
     }
     winsock_ready = true;
+#endif
     const SOCKET opened = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (opened == INVALID_SOCKET) {
         publish_startup_failure(cannot_listen_message(wanted_port, "the socket could not be created"));
@@ -92,13 +93,18 @@ bool ControlPort::Impl::open_listener() {
         ::closesocket(opened);
         const std::string why = failure == WSAEADDRINUSE
                                     ? std::string("that port number is already in use")
-                                    : ("the socket refused to listen (Win32 error " + std::to_string(failure) + ")");
+                                    : ("the socket refused to listen (" + std::string(kSocketErrorName) + " " +
+                                       std::to_string(failure) + ")");
         publish_startup_failure(cannot_listen_message(wanted_port, why));
         return false;
     }
     sockaddr_in bound;
     std::memset(&bound, 0, sizeof(bound));
+#ifdef _WIN32
     int bound_size = sizeof(bound);
+#else
+    socklen_t bound_size = sizeof(bound);
+#endif
     ::getsockname(opened, reinterpret_cast<sockaddr *>(&bound), &bound_size);
     listener = opened;
     std::lock_guard<std::mutex> lock(mutex);
@@ -117,10 +123,12 @@ void ControlPort::Impl::close_all() {
             ::closesocket(client.socket);
     }
     clients.clear();
+#ifdef _WIN32
     if (winsock_ready) {
         WSACleanup();
         winsock_ready = false;
     }
+#endif
     std::lock_guard<std::mutex> lock(mutex);
     listening = false;
 }
@@ -178,7 +186,11 @@ void ControlPort::Impl::wire_tick() {
 void ControlPort::Impl::accept_new() {
     for (;;) {
         sockaddr_in peer;
+#ifdef _WIN32
         int peer_size = sizeof(peer);
+#else
+        socklen_t peer_size = sizeof(peer);
+#endif
         const SOCKET accepted = ::accept(listener, reinterpret_cast<sockaddr *>(&peer), &peer_size);
         if (accepted == INVALID_SOCKET)
             return;
@@ -219,7 +231,7 @@ void ControlPort::Impl::read_clients() {
 void ControlPort::Impl::read_client(Client &client) {
     char buffer[16384];
     for (;;) {
-        const int got = ::recv(client.socket, buffer, sizeof(buffer), 0);
+        const int got = static_cast<int>(::recv(client.socket, buffer, sizeof(buffer), 0));
         if (got > 0) {
             client.last_progress_ms = now_ms();
             if (client.overflow) {
@@ -290,7 +302,7 @@ void ControlPort::Impl::read_client(Client &client) {
 void ControlPort::Impl::drain_client(Client &client) {
     char buffer[16384];
     for (;;) {
-        const int got = ::recv(client.socket, buffer, sizeof(buffer), 0);
+        const int got = static_cast<int>(::recv(client.socket, buffer, sizeof(buffer), 0));
         if (got > 0) {
             client.last_progress_ms = now_ms();
             if (memchr(buffer, 0, static_cast<std::size_t>(got)) != nullptr) {
@@ -399,7 +411,7 @@ void ControlPort::Impl::write_clients() {
             const int chunk = static_cast<int>(left > 0x4000 ? 0x4000 : left);
             int sent = 0;
             if (!take_injected_send(&sent)) {
-                sent = ::send(client.socket, client.outgoing.data() + client.sent, chunk, 0);
+                sent = static_cast<int>(::send(client.socket, client.outgoing.data() + client.sent, chunk, kSendFlags));
             }
             if (sent > 0) {
                 client.sent += static_cast<std::size_t>(sent);
@@ -411,9 +423,9 @@ void ControlPort::Impl::write_clients() {
                     break;
                 std::fprintf(stderr,
                              "[WARN] control_port: a response could not be written (%lld of %lld bytes "
-                             "were on the wire, Win32 error %d); the connection was dropped\n",
+                             "were on the wire, %s %d); the connection was dropped\n",
                              static_cast<long long>(client.sent), static_cast<long long>(client.outgoing.size()),
-                             failure);
+                             kSocketErrorName, failure);
                 std::fflush(stderr);
                 client.dead = true;
                 break;

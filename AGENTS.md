@@ -7,7 +7,7 @@ MikuMikuDream: MikuMikuDance 的编辑、预览、烘焙管线，GUI + CLI。
 使用 mise 命令，会自动处理环境变量和前置要求
 
 ```bash
-mise run build              # 配置 + 构建开发版 -> build/mmdm.exe
+mise run build              # 配置 + 构建开发版 -> build/mmdm.exe（Windows）/ build/mmdm（Linux）
 mise run portable-build     # 只构建便携版，不打包
 mise run pack               # 便携构建 + zip 包
 ```
