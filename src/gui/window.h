@@ -317,7 +317,11 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     std::vector<TimelineRow> the_timeline_rows(const TheProjection &projection) const;
     std::vector<RowMenuItem> the_menu_of_the_row(const std::string &identity) const;
     std::string run_the_row_menu_item(const std::string &name, const std::string &identity);
-    bool land_a_field(const std::string &component, double value, const char *phase, std::string *problem);
+    bool land_a_field(const std::string &component, double value, const std::string &phase, std::string *problem);
+    //   A step of a cell: how many notches one arrow or one drag pixel went. A pose cell's step is the properties
+    //   call's own (the number is held as the candidate there); a weight and a framing number are held through the
+    //   doors of their own, so their step lands as the number the panel moved the cell to.
+    bool step_a_field(const std::string &component, double notches, std::string *problem);
     ScriptInterpreter &interpreter();
     void start_the_beat();
     void stop_the_beat();
