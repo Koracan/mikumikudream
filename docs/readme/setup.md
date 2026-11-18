@@ -1,0 +1,31 @@
+# 配置环境
+
+## 前置要求
+
+### 所有平台
+
+我们使用 mise 管理环境、运行任务。从[官方网站](https://mise.jdx.dev/installing-mise.html)安装。
+
+### Windows
+
+需要 [Visual Studio](https://visualstudio.microsoft.com) 2022 或更新版本（“生成工具”版就够，不必是完整 IDE），勾上“使用 C++ 的桌面开发”工作负载。
+
+### Linux
+
+```sh
+sudo apt install build-essential libicu-dev \
+    libglib2.0-0 libfontconfig1 libfreetype6 libxkbcommon-x11-0 libxcb-cursor0 \
+    libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
+    libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libgl1
+```
+
+## 其他依赖
+
+使用 mise task 一键补齐：
+
+```sh
+mise trust
+mise run setup
+```
+
+你可以使用 `mise run setup --plan` 查看 setup 的计划。
