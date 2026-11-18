@@ -72,7 +72,7 @@ class ThePackageHasExactlyTheWhitelistTest(unittest.TestCase):
         self.assertEqual(rc, 0, "\n".join(lines))
 
     def test_the_import_closure_covers_every_qt_dll(self):
-        tool, tried = common.find_dumpbin()
+        tool, tried = common.find_dependency_tool()
         if tool is None:
             self.fail("dumpbin was not found (the import table closure needs it): %s" % "; ".join(tried))
         rc, lines = deploy_qt.dependency_closure(self.stage, tool)

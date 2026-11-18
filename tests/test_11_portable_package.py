@@ -98,7 +98,7 @@ class TheManifestAndLayoutTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(info), "the generation-time fields have to live outside the package: %s" % info)
         data = common.read_json(info)
         self.assertIn("generated_at", data)
-        self.assertEqual(data["zip"]["sha256"], common.sha256_file(self.zip))
+        self.assertEqual(data["archive"]["sha256"], common.sha256_file(self.zip))
 
 
 class ThePackerRefusesToShipABrokenTreeTest(unittest.TestCase):
