@@ -6,6 +6,7 @@
         5 前置工具不在 / 6 pin 不符 / 7 构建目录里 GUI 开着但这次没有 Qt /
         8 守卫自己失败 / 9 MMDM_QT_AUTO 解析器坏了 / 10 点了编译缓存却用不上。
 """
+import glob
 import os
 import re
 import shutil
@@ -120,10 +121,55 @@ def cached_equals(name, stored, requested):
     return False
 
 
+#: CMake 的编译器探测产物：它 set() 下来的值用普通变量压过缓存里的同名 -D，链接规则照它写。
+DETECTION_GLOB = os.path.join("CMakeFiles", "*", "CMake*Compiler*.cmake")
+
+DETECTION_LINE = re.compile(r'^set\(\s*([A-Za-z0-9_]+)\s+"?([^"()]*)"?\s*\)$')
+
+
+def detected_values(build_dir):
+    """探测产物里的 NAME -> 值；读不成、没有探测产物都给空。"""
+    values = {}
+    for path in glob.glob(os.path.join(build_dir, DETECTION_GLOB)):
+        try:
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                for line in handle:
+                    match = DETECTION_LINE.match(line.strip())
+                    if match:
+                        values.setdefault(match.group(1), match.group(2))
+        except OSError:
+            continue
+    return values
+
+
+def drop_detection(build_dir):
+    """删掉探测产物，下一次 configure 才会按这一份工具链重新探测；只删这些 .cmake。"""
+    for path in glob.glob(os.path.join(build_dir, DETECTION_GLOB)):
+        try:
+            os.remove(path)
+        except OSError as exc:
+            fail("the stale compiler detection file could not be removed: %s (%s)" % (path, exc))
+            return False
+    return True
+
+
+def detection_moved(build_dir, argv):
+    """-> [NAME]：探测产物记的工具不是这一份；CMake 一直照它写链接规则，所以它必须先消失。"""
+    detected = detected_values(build_dir)
+    return [name for name, value in requested_defines(argv)
+            if name in detected and not cached_equals(name, detected[name], value)]
+
+
+def unquoted(item):
+    """抹掉 define() 与 _wrap_arg() 包在含空格的值外面的那层引号；引号不是值的一部分。"""
+    return item.strip().strip('"')
+
+
 def requested_defines(argv):
     """argv 里的 -DNAME=VALUE -> [(NAME, VALUE)]；-DNAME 意为置 ON。"""
     wanted = []
     for item in argv:
+        item = unquoted(item)
         if not item.startswith("-D"):
             continue
         name, separator, value = item[2:].partition("=")
@@ -143,11 +189,13 @@ def configure_reasons(build_dir, argv, extra):
     if not os.path.isfile(cache_path):
         return "no CMakeCache.txt yet"
     stored = cmake_cache_values(cache_path)
+    detected = detected_values(build_dir)
     for name, value in requested_defines(argv):
-        if name not in stored:
+        recorded = detected.get(name, stored.get(name))
+        if recorded is None:
             return "%s is not in the cache yet" % name
-        if not cached_equals(name, stored[name], value):
-            return "%s differs (cache %r, this run %r)" % (name, stored[name], value)
+        if not cached_equals(name, recorded, value):
+            return "%s differs (CMake holds %r, this run %r)" % (name, recorded, value)
     return None
 
 
@@ -353,6 +401,13 @@ def main(argv):
     if guard_rc != 0:
         fail('the GUI switch guard failed (rc=%d): "%s"' % (guard_rc, GUI_GUARD))
         return EXIT_GUARD_FAILED
+
+    moved = detection_moved(build_dir, configure)
+    if moved:
+        print("[INFO] CMake's compiler detection holds other tools (%s): dropping it, so this "
+              "configure detects them again" % ", ".join(moved))
+        if not drop_detection(build_dir):
+            return EXIT_CONFIGURE
 
     print("[INFO] configure %s -> %s (%s)" % (root, build_dir, stale))
     configured = toolchain.run(configure, cwd=root, extra_env=cache.variables)

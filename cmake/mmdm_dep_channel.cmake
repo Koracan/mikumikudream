@@ -8,9 +8,11 @@ foreach(_mmdm_lang C CXX)
   if(NOT DEFINED CMAKE_${_mmdm_lang}_COMPILER_LOADED)
     continue()
   endif()
-  # 依赖通道只有 MSVC 家族要换：cl 的平台模块已经把格式设成 msvc，GCC 家族走 CMake 自己的
-  # -MD / -MF 通道，这里一个字都不改。
-  if(NOT CMAKE_${_mmdm_lang}_DEPFILE_FORMAT STREQUAL "msvc")
+  # 只有 MSVC 前端要换：cl 与 clang-cl 认得 /showIncludes；GCC 家族保持 CMake 自己的 -MD / -MF。
+  # 判据不能用 CMAKE_<LANG>_DEPFILE_FORMAT：clang-cl 的那个是空的，按它会连 clang-cl 一起跳过，
+  # 而那条通道给 clang-cl 的 -clang:-MD 拼法 ccache 判成 unsupported_compiler_option，一条编译都不缓存。
+  if(NOT CMAKE_${_mmdm_lang}_COMPILER_ID STREQUAL "MSVC"
+     AND NOT CMAKE_${_mmdm_lang}_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
     continue()
   endif()
   if(NOT DEFINED CMAKE_DEPFILE_FLAGS_${_mmdm_lang})

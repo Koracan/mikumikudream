@@ -1,7 +1,8 @@
 # Windows 上的工具链：五个值每次 configure 当场解析
 
 构建入口不认识「这台机器上 VS 装在哪」。编译器、cmake、ninja 都从 `PATH` 上来（mise 的 `[tools]`），
-MSVC 与 SDK 的那四个工具路径每次 configure 之前由 `vswhere` 与一条注册表查询当场解析，**不落缓存**。
+MSVC 与 SDK 的那四个工具路径每次 configure 之前由 `vswhere` 与一条注册表查询当场解析。
+本仓不缓存它们；CMake 会把它们记进编译器探测产物，那一份见「configure 什么时候跑」。
 没有开发人员命令提示符这一步：不需要任何环境捕获，也不存在任何「读回来的环境」。
 
 ## 编译器与 cmake/ninja 从 mise 来
@@ -16,6 +17,11 @@ MSVC 与 SDK 的那四个工具路径每次 configure 之前由 `vswhere` 与一
 
 依赖通道的注入吃的是 CMake 4.3 的两个未文档化变量，所以 CMake 的版本是构建正确性的一部分，不能随手升。
 依赖行由编译器自己的 `/showIncludes` 给出，注入挂在顶层 `project()` 的末尾。
+
+换成 `/showIncludes` 的只有 MSVC 前端：`cl` 与 `clang-cl`。GCC 家族保持 CMake 自己的 `-MD` / `-MF`。
+判据是 `CMAKE_<LANG>_COMPILER_ID` 与 `CMAKE_<LANG>_COMPILER_FRONTEND_VARIANT` 两处，
+不是 `CMAKE_<LANG>_DEPFILE_FORMAT`：clang-cl 的那个变量是空的，按它判断会把 clang-cl 也放回 depfile 通道，
+而那条通道给 clang-cl 的 `-clang:-MD` 拼法 ccache 判成 `unsupported_compiler_option`，整条编译就不进缓存。
 
 构建入口比较 `PATH` 上 `clang-cl` 自报的 maj.min 与 `[tools]` 里声明的那个；不一致只打一行 `[WARN]`，
 退出码不变 —— 一次 mise 升级不该把一次改动判红。别的平台上没有这段比较，也没有 MSVC / SDK 那套解析：
@@ -86,7 +92,13 @@ configure 参数里另有 `-DCMAKE_C_COMPILER=clang-cl`、`-DCMAKE_CXX_COMPILER=
 只有两条同时成立时才会 configure：
 
 1. build 目录里已经有 `CMakeCache.txt` 与 `build.ninja`；
-2. 这一次要传的每个 `-D` 都等于缓存里那个值（路径按 `/\`、大小写抹平后比较）。
+2. 这一次要传的每个 `-D` 都等于 CMake 此刻会用的那个值（路径按 `/\`、大小写抹平后比较）。
+
+「CMake 此刻会用的值」不总是缓存里的那个：编译器探测把 `CMAKE_LINKER` / `CMAKE_AR` / `CMAKE_RC_COMPILER`
+/ `CMAKE_MT` 写进 `CMakeFiles/<版本>/CMake*Compiler.cmake`，那些 `set()` 是普通变量，压过缓存里的同名 `-D`，
+链接规则就照它们生成。所以换一份 VS（或原地升级工具集）时，只把 `-D` 改对不够：那几个文件在，
+`lib.exe` 与 `link.exe` 的旧路径就一直留在链接规则里。判据比的是这两处里探测产物优先，
+对不上就先把这些 `.cmake` 删掉，让这一次 configure 重新探测；`.obj` 与 `.ninja` 一个不碰。
 
 `CMakeLists.txt` 或某个 `.cmake` 变了不用这里管：`cmake --build` 自己会重跑 configure
 （`build.ninja` 里就有那条规则），重跑时用的正是缓存里这些值。任一 `-D` 对不上就一定重新 configure ——
