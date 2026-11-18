@@ -16,7 +16,11 @@ namespace cli {
 
 int run_a_script(const std::vector<std::string> &args) {
     if (args.empty()) {
-        std::cerr << log_line(LogLevel::Fail, "python needs a script path: python <script.py> [-- args...]") << "\n";
+        std::cerr
+            << log_line(
+                   LogLevel::Fail,
+                   "python needs a script path: python <script.py|-> [-- args...] ('-' reads the script from stdin)")
+            << "\n";
         return operators::kRefused;
     }
     const std::string script = args.front();

@@ -48,7 +48,8 @@ void print_the_usage(std::ostream &os) {
     const Row rows[] = {
         {"--version", "print the tool version"},
         {"--help", "this page: this command line's own gestures"},
-        {"python <script.py> [-- args...]", "run a script on a session of its own; its rc is this one"},
+        {"python <script.py|-> [-- args...]", "run a script on a session of its own (a lone '-' reads the script"
+                                              " from stdin); its rc is this one"},
         {"--python-info", "which CPython runtime this exe will use, and why"},
         {"--api-json", "the table as machine-readable JSON (reads it, runs nothing)"},
         {"--data-dir", "where portable data goes (creates it), and why"},

@@ -715,7 +715,8 @@ std::string one_line(const std::string &text) {
 ScriptArguments the_script_this_line_names(const std::vector<std::string> &args) {
     ScriptArguments named;
     if (args.empty()) {
-        named.problem = "python needs a script path: python <script.py> [-- args...]";
+        named.problem =
+            "python needs a script path: python <script.py|-> [-- args...] ('-' reads the script from stdin)";
         return named;
     }
     named.script = args.front();

@@ -277,8 +277,16 @@ MainWindow::~MainWindow() {
 
 //   A window that cannot be shown has to say which line of which file it stopped on; Qt's own warnings go to the
 //   debugger when there is no console, and a build machine's log is where they are needed.
-void MainWindow::print_the_qt_message(QtMsgType, const QMessageLogContext &, const QString &text) {
-    std::fprintf(stderr, "[FAIL] qt: %s\n", text.toUtf8().constData());
+void MainWindow::print_the_qt_message(QtMsgType type, const QMessageLogContext &, const QString &text) {
+    //   A warning is not a failure: Qt says this when it cannot find a font directory or a device layer for a window
+    //   that is meant to have neither (the offscreen way a script runs), and a caller reading the log must be able to
+    //   tell that apart from a line where the window stopped.
+    const char *level = "[FAIL]";
+    if (type == QtDebugMsg || type == QtInfoMsg)
+        level = "[INFO]";
+    else if (type == QtWarningMsg)
+        level = "[WARN]";
+    std::fprintf(stderr, "%s qt: %s\n", level, text.toUtf8().constData());
 }
 
 void MainWindow::load_the_scene() {
