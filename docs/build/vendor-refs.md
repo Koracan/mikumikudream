@@ -1,58 +1,31 @@
-# vendor 参考源的取回与校验
+# vendor 参考源
 
-## 1. 脚本、参考源与 pin
+## 0. 取回
 
-| 脚本 | 参考源 | pin | 落在哪 |
-|---|---|---|---|
-| `tools/verify_nanoem_vendor.py` | 上游 nanoem 的只读 clone | commit `30acffaa29f5d2eb9e997d69418f2e4b97b5894f` | `<vendor 根>/nanoem` |
-| `tools/verify_bullet_vendor.py` | 官方 Bullet 2.76 tarball（6193578 B） | sha256 `99276578f52b59a9f3873ac1f654668d81029443644796daaeecbae1618385a3` | `<vendor 根>/bullet/bullet-2.76.tgz` |
-| `tools/verify_saba_harness.py` | 上游 saba 的只读 clone（见 §5） | `SABA_REV` = `29b8efa8b31c8e746f9a88020fb0ad9dcdcf3332` | `<vendor 根>/saba-upstream`（clone）、`<vendor 根>/saba`（子集）、`<vendor 根>/saba-harness`（配方副本 + `saba_dump.exe`） |
+    mise run fetch_vendor_refs        # nanoem 的只读 clone + Bullet 2.76 tarball
+    mise run fetch_saba_harness       # saba oracle harness：取回 + 部署 + 编译 + 校验
 
-pin 只写在校验脚本里（nanoem → `NANOEM_SHA`；bullet → `TGZ_SHA256`；saba → `SABA_REV`）。`tools/vendor_refs.py` 只提供地址与机制。
+`--fetch` 时就把 pin 核过：nanoem 认 commit，bullet 认 tarball 的 sha256，不符当场红（rc 2/3），没有「取回来再说」。单取一份：`tools/verify_<name>_vendor.py --fetch`。pin 只写在各自的校验脚本里，`tools/vendor_refs.py` 给地址与机制。
 
-`<vendor 根>` 的解析只有一份实现（`tools/dsh_root.py`）：`$MMDM_VENDOR_DIR`（显式覆盖，最高）> `<主检出>/.dsh/vendor`（= `<git-common-dir>/..`，第一自动候选）> `<anchor>/.dsh/vendor` > 从 anchor 往上逐级找（上限 6）。参考源全机一份，不按工作树各存一份。`.dsh` 已 gitignore。
+参考源全机一份（`<主检出>/.dsh/vendor`，寻址见 `docs/agents/dsh-layout.md`），不按工作树各存一份。
 
-## 2. 换一台机器：从零取回（一条命令）
+## 1. 怎么证明盘上的是 pin 的那一份
 
-    mise run fetch_vendor_refs
+每次都真跑：nanoem 用 `git archive <pin>` 与 `third_party/nanoem/**` 逐字节比；bullet 解开后与 `third_party/bullet-2.76/src/**` 逐字节比。上游 HEAD 漂了不算 pin 不符，只打一行 `[WARN]` 留痕。
 
-它按顺序跑两个脚本的 `--fetch`，取回时就把 pin 核过。任何一步 pin 不符就当场红（rc 2/3），不做「取回来再说」。
-单独取一份也可以：
+## 2. 谁在跑
 
-    <python> tools\verify_nanoem_vendor.py --fetch
-    <python> tools\verify_bullet_vendor.py --fetch
+- 测试：`tests/test_07_vendor_verify.py` 在盘上时真跑两个校验脚本、断言 rc=0；不在盘上按跳过契约 skip（理由带全部候选与取回命令）。同文件另有几条反证：坏 sha256 的 tarball、改 pin 一个字符、改一个 vendored 字节、显式指了一个没有这份参考源的根，每条都必须红。
+- 通报：`THIRD_PARTY_NOTICES` 记每份 vendored 代码的 pin 与取回配方。
+- 手工：上游换了版本、或清理了 `.dsh` 之后，跑 §0 那条命令就复现。
 
-`--fetch` 之外的调用方式逐字兼容：位置参数 `[src_repo] [vendor_dir]` / `[tarball] [vendor_dir]`。
+## 3. saba oracle harness
 
-## 3. 怎么证明取回的是 pin 的那一份
+配方进 git（`tools/saba_harness/` 的源码与 `CMakeLists.txt`），产物不进（`saba_dump.exe` 是构建产物）。
 
-| 参考源 | 取回时（`--fetch`） | 校验时（每次都做） |
-|---|---|---|
-| nanoem | clone 里必须有 pin 的 commit（`git cat-file -e` + `rev-parse`），顺带打印上游 HEAD | `git -c core.autocrlf=false archive <pin> nanoem LICENSE.MIT LICENSE.md` 与 `third_party/nanoem/**` 逐字节比 |
-| bullet | 下载完立刻算 sha256，不符就删掉半成品并红 | 再对 `third_party/bullet-2.76/src/**` 逐字节比（295 文件） |
+    mise run fetch_saba_harness
+    <python> tools/verify_saba_harness.py [--deploy|--status]
 
-上游 HEAD 漂了不算 pin 不符；`--fetch` 在 HEAD ≠ pin 时打一行 `[WARN]` 留痕，但不改判据。
+校验两层：① 永远要：`REVISION.txt` 的 revision == pin、配方文件齐、产物在、部署的副本与仓库配方逐字节相同；② 有上游 clone 时：clone 的 HEAD == pin，部署的 `src/` 与 clone 逐字节相同。`$MMDM_SABA_UPSTREAM` 可以指一个已有的干净 clone；显式指定了却不可用就是红。
 
-## 4. 谁在跑
-
-- **测试**：`tests/test_07_vendor_verify.py` 在参考源盘上时真跑两个脚本，断言 rc=0 与摘要行；不在盘上时按 skip
-  契约 skip（理由带取回命令与全部候选路径，由 `[SKIP-CENSUS]` 打出来）。同文件另有几条不依赖网络的反证
-  （都真跑）：坏 sha256 的 tarball、改 pin 一个字符（临时副本）、改一个 vendored 字节、显式指了一个根却没有
-  这一份参考源，每条都必须红。
-- **文档 / 通报**：`THIRD_PARTY_NOTICES` 记录每份 vendored 代码的 pin 与取回配方；`third_party/*/README.md` 的「校验」小节写清怎么重跑。
-- **手工**：任何一次「上游换了版本」或「清理了 `.dsh`」之后，跑 §2 那条命令即可复现参考源。
-
-## 5. saba oracle harness（配方进 git，产物不进）
-
-配方进 git：`tools/saba_harness/` 的六份代码（`saba_dump.cpp`、`saba_physics_stub.cpp`、`CMakeLists.txt`、
-`compare_bone_dumps.py`、`selftest.py`、`fidelity.py`）；同目录的 `README.md` 是散文，不部署、也不比对；
-产物不进（`saba_dump.exe` 是构建产物）。
-
-    mise run fetch_saba_harness          :: 取回 + 部署 + 编译 + 校验
-    <python> tools\verify_saba_harness.py            :: 只校验
-    <python> tools\verify_saba_harness.py --deploy   :: 改过配方后只重新部署（不 clone、不编译）
-    <python> tools\verify_saba_harness.py --status   :: 只打印状态
-
-校验分两层：① 永远要：`REVISION.txt` 点名的 revision == pin；配方文件齐；产物在；部署的副本 == 仓库配方（逐字节比较 —— 两边的行尾都由 `tools/.gitattributes` 的 `text eol=crlf` 钉成确定的 CRLF）。② 有上游 clone 时再核：clone 的 HEAD == pin，且部署的 `src/` 与 clone 的 `src/` 逐字节相同。`$MMDM_SABA_UPSTREAM` 可以指一个已有的干净 clone；显式指定了却不可用就是红。
-
-跳过契约：`saba-harness` 登记在 `tools/vendor_refs.py` 的参考源表里，取回命令走 `FETCH_COMMANDS["saba-harness"]`；缺它时那几条用例按契约 skip（理由带全部候选路径与取回命令，由 `[SKIP-CENSUS]` 打出来）；`$MMDM_VENDOR_DIR` 显式指了却没有那份参考源就是红。守卫在 `tests/test_20_saba_harness_recipe.py`：配方必须被 git 跟踪、取回链路连通、沙箱里改一个部署字节必须红。
+缺它时那几条用例按跳过契约 skip（理由带全部候选与取回命令）；`$MMDM_VENDOR_DIR` 显式指了却没有这一份就是红。
