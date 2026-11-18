@@ -125,10 +125,17 @@ ViewportSite the_canvas_of_the_window(std::string *refusal) {
 //   and the pair it occupies. A popup (a menu) carries no item geometry, so its pair is zero.
 std::string a_widget_cell(const std::string &name, const QObject &item) {
     bool visible = false;
+    int x = 0;
+    int y = 0;
     int width = 0;
     int height = 0;
     if (const QQuickItem *as_an_item = qobject_cast<const QQuickItem *>(&item)) {
         visible = as_an_item->isVisible();
+        //   The corner is the scene's, because a pointer call aims with window pixels: a pair without its corner is a
+        //   size and not a place.
+        const QPointF corner = as_an_item->mapToScene(QPointF(0.0, 0.0));
+        x = static_cast<int>(corner.x());
+        y = static_cast<int>(corner.y());
         width = static_cast<int>(as_an_item->width());
         height = static_cast<int>(as_an_item->height());
     } else if (const QWindow *as_a_window = qobject_cast<const QWindow *>(&item)) {
@@ -139,7 +146,8 @@ std::string a_widget_cell(const std::string &name, const QObject &item) {
         visible = item.property("visible").toBool();
     }
     return std::string("{\"name\":") + json::quote(name) + ",\"class\":" + json::quote(item.metaObject()->className()) +
-           ",\"visible\":" + (visible ? "true" : "false") + ",\"width\":" + std::to_string(width) +
+           ",\"visible\":" + (visible ? "true" : "false") + ",\"x\":" + std::to_string(x) +
+           ",\"y\":" + std::to_string(y) + ",\"width\":" + std::to_string(width) +
            ",\"height\":" + std::to_string(height) + "}";
 }
 

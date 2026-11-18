@@ -13,14 +13,19 @@
 #include "session/view_write.h"
 
 #include <QtCore/QFileInfo>
+#include <QtCore/QPointF>
+#include <QtCore/QRectF>
 #include <QtCore/QString>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QImage>
 #include <QtGui/QKeyEvent>
+#include <QtGui/QMouseEvent>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -51,6 +56,54 @@ QString the_typed_text_of(int key, bool shift) {
     if (key == Qt::Key_Comma)
         return QString::fromUtf8(",");
     return QString();
+}
+
+//   The pixel a window pointer call names, spelled as the two numbers a reader sees beside the window: x first, then
+//   y. Anything else is no pixel, and the call says so instead of pressing at the origin.
+bool a_window_point(const std::string &text, QPointF *point) {
+    const std::size_t comma = text.find(',');
+    if (comma == std::string::npos)
+        return false;
+    const std::string x = text.substr(0, comma);
+    const std::string y = text.substr(comma + 1);
+    char *end = nullptr;
+    const double px = std::strtod(x.c_str(), &end);
+    if (end == x.c_str() || *end != '\0')
+        return false;
+    const double py = std::strtod(y.c_str(), &end);
+    if (end == y.c_str() || *end != '\0')
+        return false;
+    *point = QPointF(px, py);
+    return true;
+}
+
+//   The item a window pixel stands on, found the way the scene finds it: the topmost visible child that holds the point,
+//   down to the deepest one, so a press answers the control a hand would have hit and not the pane it hangs in.
+const QQuickItem *the_deepest_item_at(const QQuickItem &item, const QPointF &point) {
+    const QList<QQuickItem *> children = item.childItems();
+    for (auto child = children.crbegin(); child != children.crend(); ++child) {
+        const QQuickItem *one = *child;
+        if (!one->isVisible() || !one->isEnabled() || one->opacity() <= 0.0 || one->width() <= 0.0 ||
+            one->height() <= 0.0)
+            continue;
+        const QPointF inside = one->mapFromItem(&item, point);
+        if (one->clip() && !QRectF(0.0, 0.0, one->width(), one->height()).contains(inside))
+            continue;
+        if (!one->contains(inside))
+            continue;
+        return the_deepest_item_at(*one, inside);
+    }
+    return &item;
+}
+
+//   The name a press on an item is answered with: the item's own, or the nearest one up the tree that carries one. The
+//   text a field draws its number with is an item of the field and has no name of its own, so the answer is the field.
+std::string the_name_of(const QQuickItem *item) {
+    for (const QQuickItem *one = item; one != nullptr; one = one->parentItem()) {
+        if (!one->objectName().isEmpty())
+            return one->objectName().toStdString();
+    }
+    return std::string();
 }
 
 //   One row of the properties panel as the reading spells it: which cell it is, the number it shows, the words beside
@@ -407,6 +460,8 @@ void register_the_window_calls() {
                      {{"name", DataType::Text},
                       {"class", DataType::Text},
                       {"visible", DataType::Boolean},
+                      {"x", DataType::Integer},
+                      {"y", DataType::Integer},
                       {"width", DataType::Integer},
                       {"height", DataType::Integer}}}}},
         [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
@@ -580,6 +635,117 @@ void register_the_window_calls() {
                 a_quoted(command_before == window->the_last_answer_command() ? std::string()
                                                                              : window->the_last_answer_command()) +
                 ",\"accepted\":" + (press.isAccepted() ? "true" : "false") + "}";
+            return answer;
+        }));
+
+    //   The one door a script has to the item tree this window carries: the event is built at a window pixel and handed
+    //   to the window, whose own delivery finds the item a hand's press would find. No system input is sent and the
+    //   desktop pointer does not move, so an unattended run can press a control without touching the machine.
+    add_operator(a_call_with_data(
+        "window_pointer",
+        "send one real mouse event at one pixel of this window, into the item tree it carries: no system input is sent"
+        " and the desktop pointer does not move",
+        {
+            {"at", true, "the pixel the pointer is at, in window coordinates: two numbers, x then y, in logical pixels",
+             "", operators::ParamType::Text},
+            {"phase", true, "which phase of the pointer this is", "press,move,release", operators::ParamType::Text},
+            {"button", false, "which button this event is about (a move with no button held carries none)",
+             "left,middle,right", operators::ParamType::Text},
+            {"held", false, "on = that button stays down during a move", "", operators::ParamType::Switch},
+            {"ctrl", false, "on = the control key is held with this event", "", operators::ParamType::Switch},
+            {"shift", false, "on = the shift key is held with this event", "", operators::ParamType::Switch},
+            {"alt", false, "on = the alt key is held with this event", "", operators::ParamType::Switch},
+        },
+        AnswerData{"the pointer event this window's item tree received: the item it landed on, the pixel it stood on"
+                   " in both spellings, and where the keyboard stands after it",
+                   {{"item", DataType::Text},
+                    {"x", DataType::Number},
+                    {"y", DataType::Number},
+                    {"device_x", DataType::Integer},
+                    {"device_y", DataType::Integer},
+                    {"focus", DataType::Text}}},
+        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            MainWindow *window = the_window_or_nothing("window_pointer", answer);
+            if (window == nullptr)
+                return answer;
+            answer.reading.shape = operators::AnswerShape::Text;
+            QQuickWindow *the_scene = window->the_window();
+            if (the_scene == nullptr) {
+                answer.refuse("window_pointer: refusing: this run has no window on a display to hand the pointer to;"
+                              " nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const std::string spelling = operators::param_text(params, "at");
+            QPointF at;
+            if (!a_window_point(spelling, &at)) {
+                answer.refuse("window_pointer: refusing: '" + spelling +
+                              "' is not a pixel of this window (a pixel is two numbers, x then y, separated by a"
+                              " comma); nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const std::string phase = operators::param_text(params, "phase");
+            Qt::MouseButton button = Qt::LeftButton;
+            const std::string named = operators::param_text(params, "button");
+            if (named == "middle")
+                button = Qt::MiddleButton;
+            else if (named == "right")
+                button = Qt::RightButton;
+            else if (!named.empty() && named != "left") {
+                answer.refuse("window_pointer: refusing: '" + named +
+                              "' is not a button of a mouse (left, middle, right); nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            QEvent::Type type = QEvent::MouseMove;
+            Qt::MouseButton the_button = Qt::NoButton;
+            Qt::MouseButtons held = Qt::NoButton;
+            if (phase == "press") {
+                type = QEvent::MouseButtonPress;
+                the_button = button;
+                held = button;
+            } else if (phase == "release") {
+                type = QEvent::MouseButtonRelease;
+                the_button = button;
+            } else if (phase == "move") {
+                if (operators::param_text(params, "held") == "on")
+                    held = button;
+            } else {
+                answer.refuse("window_pointer: refusing: '" + phase +
+                              "' is not a phase of a pointer (press, move, release); nothing was done");
+                answer.reading.text = answer.refusal;
+                return answer;
+            }
+            Qt::KeyboardModifiers modifiers;
+            if (operators::param_text(params, "ctrl") == "on")
+                modifiers |= Qt::ControlModifier;
+            if (operators::param_text(params, "shift") == "on")
+                modifiers |= Qt::ShiftModifier;
+            if (operators::param_text(params, "alt") == "on")
+                modifiers |= Qt::AltModifier;
+            const QPointF global(the_scene->mapToGlobal(at.toPoint()));
+            QMouseEvent event(type, at, global, the_button, held, modifiers);
+            //   A phase is answered with the item that took it, which is the one holding the pointer after a press, the
+            //   one that held it before a release, and (a move with no button down, whose event the scene gives to no
+            //   one) the item the pixel stands on.
+            const QQuickItem *grabbed_before = the_scene->mouseGrabberItem();
+            QCoreApplication::sendEvent(the_scene, &event);
+            const QQuickItem *grabbed_after = the_scene->mouseGrabberItem();
+            const QQuickItem *landed = type == QEvent::MouseButtonPress ? grabbed_after : grabbed_before;
+            if (landed == nullptr && type == QEvent::MouseMove) {
+                const QQuickItem *content = the_scene->contentItem();
+                if (content != nullptr && content->contains(at))
+                    landed = the_deepest_item_at(*content, at);
+            }
+            const std::string item = landed != nullptr ? the_name_of(landed) : std::string();
+            const qreal ratio = the_scene->devicePixelRatio();
+            answer.reading.text = std::string("{\"item\":") + (item.empty() ? std::string("null") : a_quoted(item)) +
+                                  ",\"x\":" + json::number(at.x()) + ",\"y\":" + json::number(at.y()) +
+                                  ",\"device_x\":" + an_integer(static_cast<long long>(std::llround(at.x() * ratio))) +
+                                  ",\"device_y\":" + an_integer(static_cast<long long>(std::llround(at.y() * ratio))) +
+                                  ",\"focus\":" + a_quoted(window->the_focus_name()) + "}";
             return answer;
         }));
 }

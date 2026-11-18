@@ -40,6 +40,7 @@ Column {
 
         StepArrow {
             pointsLeft: true
+            name: "mmdm_prop_" + cell.component + "_left"
             the_cell_takes_it: cell.canType
             Layout.preferredWidth: implicitWidth
             Layout.fillHeight: true
@@ -92,6 +93,7 @@ Column {
             //   so none of the drag reaches the text and no selection starts under the pointer. A press that moved fewer
             //   pixels than one notch was a click, and a click is what puts the keyboard into the cell.
             MouseArea {
+                objectName: "mmdm_prop_" + cell.component + "_number"
                 anchors.fill: parent
                 enabled: !field.activeFocus && cell.canType
                 cursorShape: Qt.SizeHorCursor
@@ -127,6 +129,7 @@ Column {
 
         StepArrow {
             pointsLeft: false
+            name: "mmdm_prop_" + cell.component + "_right"
             the_cell_takes_it: cell.canType
             Layout.preferredWidth: implicitWidth
             Layout.fillHeight: true
