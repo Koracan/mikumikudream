@@ -1150,9 +1150,6 @@ void MainWindow::tell_the_rows(const TheProjection &, const TheProjection &now) 
 void MainWindow::tell_the_timeline(const TheProjection &, const TheProjection &now) {
     time_view_->set_marked(now.marked, now.main);
     time_view_->show_rows(the_timeline_rows(now), now.start_frame, now.end_frame, now.playhead, now.playing, now.fps);
-    published_.rows = now.rows;
-    published_.marked = now.marked;
-    published_.main = now.main;
     published_.start_frame = now.start_frame;
     published_.end_frame = now.end_frame;
     published_.fps = now.fps;
@@ -1191,11 +1188,16 @@ void MainWindow::publish_the_projection() {
     const unsigned long long the_cycles_at_the_start = the_cycles_this_thread_has_run();
     const TheProjection now = the_projection_now();
     ++publishes_;
+    //   Every question is asked of the record as this publish found it, before any row writes it: two rows that stand on
+    //   the same cells (the timeline draws the rows the selection picks) would otherwise hide a move from each other.
+    std::vector<const ThePublish *> moved;
     for (const ThePublish &row : the_publish_table()) {
-        if (!row.moved(published_, now))
-            continue;
+        if (row.moved(published_, now))
+            moved.push_back(&row);
+    }
+    for (const ThePublish *row : moved) {
         ++notifies_;
-        (this->*row.tell)(published_, now);
+        (this->*row->tell)(published_, now);
     }
     publishing_ = false;
     record_the_publish(the_microseconds_of_cpu_time(the_cycles_at_the_start, the_cycles_this_thread_has_run()));
