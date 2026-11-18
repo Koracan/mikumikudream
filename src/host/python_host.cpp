@@ -13,6 +13,8 @@
 #include "runtime/runtime_home.h"
 
 #ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
 #include <windows.h>
 #endif
 
@@ -79,6 +81,29 @@ std::FILE *open_script(const std::string &path) {
     fp = std::fopen(path.c_str(), "rb");
 #endif
     return fp;
+}
+
+//   '-' is the whole script on the standard input: a tool that hands a script over does not have to leave a file
+//   behind. The bytes are read before CPython starts, because after that the standard input belongs to it; the name a
+//   failure and a traceback carry is '<stdin>', which is where the bytes came from.
+const char kTheStandardInputName[] = "-";
+const char kTheStandardInputTracebackName[] = "<stdin>";
+
+bool the_script_comes_from_stdin(const std::string &script_path) { return script_path == kTheStandardInputName; }
+
+bool read_the_standard_input(std::string *out) {
+    if (out == nullptr)
+        return false;
+#ifdef _WIN32
+    //   Text mode would turn Ctrl-Z into the end of the script and CRLF into LF: a script is bytes, so they are read as
+    //   bytes and handed to the compiler unchanged.
+    _setmode(_fileno(stdin), _O_BINARY);
+#endif
+    char buffer[65536];
+    std::size_t got = 0;
+    while ((got = std::fread(buffer, 1, sizeof buffer, stdin)) > 0)
+        out->append(buffer, got);
+    return std::ferror(stdin) == 0;
 }
 
 bool pth_line(const std::string &raw, const std::string &base, std::vector<std::string> &entries, std::string &error) {
@@ -190,10 +215,21 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
         std::fprintf(stderr, "[WARN] %s\n", runtime.fallback_note.c_str());
     }
 
-    std::FILE *fp = open_script(script_path);
-    if (fp == nullptr) {
-        std::fprintf(stderr, "[FAIL] cannot open python script: %s\n", script_path.c_str());
-        return operators::kRefused;
+    const bool from_stdin = the_script_comes_from_stdin(script_path);
+    const std::string the_name = from_stdin ? std::string(kTheStandardInputTracebackName) : script_path;
+    std::string source;
+    std::FILE *fp = nullptr;
+    if (from_stdin) {
+        if (!read_the_standard_input(&source)) {
+            std::fprintf(stderr, "[FAIL] python script: cannot read %s from the standard input\n", script_path.c_str());
+            return operators::kRefused;
+        }
+    } else {
+        fp = open_script(script_path);
+        if (fp == nullptr) {
+            std::fprintf(stderr, "[FAIL] cannot open python script: %s\n", script_path.c_str());
+            return operators::kRefused;
+        }
     }
 
     std::vector<std::string> argv_strings;
@@ -209,20 +245,23 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
     config.parse_argv = 0;
     if (const std::string problem = prepare_python_config(&config, runtime); !problem.empty()) {
         std::fprintf(stderr, "[FAIL] %s\n", problem.c_str());
-        std::fclose(fp);
+        if (fp != nullptr)
+            std::fclose(fp);
         PyConfig_Clear(&config);
         return operators::kRefused;
     }
     PyStatus status = PyConfig_SetBytesArgv(&config, static_cast<int>(argv.size()), argv.data());
     if (PyStatus_Exception(status)) {
-        std::fclose(fp);
+        if (fp != nullptr)
+            std::fclose(fp);
         PyConfig_Clear(&config);
         Py_ExitStatusException(status);
     }
 
     if (const std::string register_problem = register_python_modules(); !register_problem.empty()) {
         std::fprintf(stderr, "[FAIL] %s\n", register_problem.c_str());
-        std::fclose(fp);
+        if (fp != nullptr)
+            std::fclose(fp);
         PyConfig_Clear(&config);
         return operators::kRefused;
     }
@@ -230,15 +269,36 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
     status = Py_InitializeFromConfig(&config);
     PyConfig_Clear(&config);
     if (PyStatus_Exception(status)) {
-        std::fclose(fp);
+        if (fp != nullptr)
+            std::fclose(fp);
         Py_ExitStatusException(status);
     }
 
     std::printf("[INFO] embedded CPython %s (home=%s)\n", Py_GetVersion(), runtime.home.c_str());
     std::fflush(stdout);
 
-    int rc = PyRun_SimpleFileExFlags(fp, script_path.c_str(), 0, nullptr);
-    std::fclose(fp);
+    int rc = 0;
+    if (from_stdin) {
+        //   One script body, compiled under the name the bytes came from: what a file gets from PyRun_SimpleFile, and
+        //   the same traceback shape, without a file that was never there.
+        PyObject *main_module = PyImport_AddModule("__main__");
+        PyObject *globals = main_module == nullptr ? nullptr : PyModule_GetDict(main_module);
+        PyObject *compiled =
+            globals == nullptr ? nullptr : Py_CompileString(source.c_str(), the_name.c_str(), Py_file_input);
+        if (compiled == nullptr) {
+            rc = -1;
+        } else {
+            PyObject *result = PyEval_EvalCode(compiled, globals, globals);
+            Py_DECREF(compiled);
+            if (result == nullptr)
+                rc = -1;
+            else
+                Py_DECREF(result);
+        }
+    } else {
+        rc = PyRun_SimpleFileExFlags(fp, the_name.c_str(), 0, nullptr);
+        std::fclose(fp);
+    }
     if (rc == -1) {
         const int refusal = uncaught_refusal_exit_code();
         if (PyErr_Occurred() != nullptr)
@@ -246,7 +306,7 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
         rc = refusal > 0 ? refusal : 1;
     }
     if (rc != 0)
-        std::fprintf(stderr, "[FAIL] python script failed: %s (exit %d)\n", script_path.c_str(), rc);
+        std::fprintf(stderr, "[FAIL] python script failed: %s (exit %d)\n", the_name.c_str(), rc);
 
     if (Py_FinalizeEx() < 0 && rc == 0)
         rc = 1;

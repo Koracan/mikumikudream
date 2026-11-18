@@ -36,14 +36,14 @@ std::string the_help_about_text() {
 //   The lines this front end takes on the command line, as the help panel shows them.
 std::string the_help_usage_text() {
     std::string text = "mmdm_gui (MikuMikuDream) - the interface layer\n\n";
-    text += "  python <script.py> [-- args...]  one Python file on this window's session\n";
+    text += "  python <script.py|-> [-- args...]  one Python script on this window's session ('-' reads it from"
+            " standard input)\n";
     text += "  --api-json     the operator table, the exit codes and the schema string, as JSON\n";
-    text += "  --self-test    one plain window, measured\n";
-    text += "  --smoke-test   the whole window tree, every key widget checked by name\n";
     text += "  --version      this program's version\n";
     text += "  --help         this text\n\n";
-    text += "A call of the interface layer is answered by the same door the readings come from: pass its name and its"
-            " parameters, and the answer says what it read or what it wrote.\n";
+    text += "Everything else this window can do is a name in its operator table: read it with --api-json, and call it"
+            " from a script. A call is answered by the same door the readings come from, so the answer says what it"
+            " read or what it wrote.\n";
     return text;
 }
 

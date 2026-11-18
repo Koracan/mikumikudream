@@ -67,11 +67,11 @@ from check_portable_tree import (
 )
 from check_portable_window import (
     WINDOW_PATH_ENTRY, WINDOW_PATH_STRAY_ARGUMENT, WINDOW_PATH_MODEL, WINDOW_PATH_MOTION,
-    WINDOW_PATH_PROJECT, WINDOW_PATH_TIMEOUT, FIXTURES_DIR, MENU_CELL, SMOKE_RE,
-    fixture_facts, model_facts, write_window_path_script, run_in_the_package, run_window_script,
+    WINDOW_PATH_PROJECT, WINDOW_PATH_TIMEOUT, FIXTURES_DIR, MENU_CELL,
+    fixture_facts, model_facts, run_in_the_package, run_window_script,
     window_path_script, read_the_menu_table, packaged_actions, check_menu_wiring, check_window_path,
     check_window_path_entry_name, catalog_rows, CATALOG_MENU_KEYS, the_suffix_of,
-    check_catalog_keys, check_the_smoke_test
+    check_catalog_keys, check_the_capability_table
 )
 from check_portable_host import (
     PORT_LINE_RE, PORT_PREFERENCE_FILE, PORT_PUBLISHED_FILE, PORT_TIMEOUT,
@@ -95,7 +95,7 @@ __all__ = [
     "BAKED_HOME_RE", "CATALOG_MENU_KEYS", "DATA_ROOT_LINE_RE", "FIXTURES_DIR", "HOST_PATH_TIMEOUT",
     "MENU_CELL", "NOT_A_PATH", "PLUGIN_DIRS", "PORT_LINE_RE",
     "PORT_PREFERENCE_FILE", "PORT_PROBE_TIMEOUT", "PORT_PUBLISHED_FILE", "PORT_TIMEOUT",
-    "PackagedPort", "README_PREFIX", "README_SUFFIX", "SESSION_LINE_RE", "SMOKE_RE",
+    "PackagedPort", "README_PREFIX", "README_SUFFIX", "SESSION_LINE_RE",
     "WINDOW_PATH_ENTRY", "WINDOW_PATH_MODEL", "WINDOW_PATH_MOTION", "WINDOW_PATH_PROJECT",
     "WINDOW_PATH_STRAY_ARGUMENT", "WINDOW_PATH_TIMEOUT", "as_count", "ask_json_at", "catalog_row",
     "catalog_rows", "check_api_doc", "check_api_internal_doc", "check_catalog_keys",
@@ -103,7 +103,7 @@ __all__ = [
     "check_control_port_in_purified_env", "check_control_port_preference_off", "check_forbidden", "check_licenses",
     "check_manifest", "check_menu_wiring", "check_no_machine_paths", "check_readme_language_scope",
     "check_readme_walkthrough", "check_readmes", "check_required", "check_skill_doc",
-    "check_the_smoke_test", "check_text_files",
+    "check_the_capability_table", "check_text_files",
     "check_the_windowless_host_in_a_purified_env", "check_tree", "check_tree_matches_manifest", "check_window_path",
     "packaged_script_problems", "printed_lines", "the_packaged_script",
     "check_window_path_entry_name", "collect_the_host", "copy_package_outside", "declared_python_root",
@@ -111,7 +111,7 @@ __all__ = [
     "package_catalog", "packaged_actions", "packaged_api_exit", "port_line_fields",
     "read_the_menu_table", "reported_data_root", "run_in_the_package", "run_the_packaged_cli",
     "run_window_script", "self_test", "session_lines", "strip_walkthrough_bullet", "the_suffix_of",
-    "window_path_script", "write_window_path_script",
+    "window_path_script",
 ]
 
 
@@ -163,7 +163,7 @@ def check_tree(root, dumpbin=True, needles=None):
     lines += more
     if rc != 0:
         return rc, lines, manifest
-    rc, more = check_the_smoke_test(root)
+    rc, more = check_the_capability_table(root)
     lines += more
     if rc != 0:
         return rc, lines, manifest

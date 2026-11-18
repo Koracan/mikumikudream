@@ -188,7 +188,9 @@ def the_hang_rate(exe, runs, calls, label, platform="windows"):
         try:
             for at in range(calls):
                 answer = window.call("'window'", timeout=20.0)
-                if answer.get("status") != "ok":
+                #   A call that came back is an answer whether it judged yes or no; only a call that did not come back
+                #   (the envelope's own status, or no answer at all) is the thing this verb counts.
+                if answer.get("status", "ok") != "ok" or not answer.get("ok", True):
                     hung += 1
                     print("run %d: call %d did not answer: %s" % (index, at, str(answer)[:120]))
                     break

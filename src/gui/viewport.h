@@ -88,16 +88,8 @@ class Viewport : public QQuickRhiItem {
 
     //   The batch this item holds as the frame a drawing round takes, at the pair the item draws at.
     RenderCoreFrame the_frame_of_the_batch();
-    //   The same batch as the frame a file gets: a run with no window on a display names the pair it wants written
-    //   (the canvas is the caller's number, not a cell of the session), and a run that names none gets the pair the
-    //   item draws at.
-    RenderCoreFrame the_frame_of_the_picture();
-    void set_the_picture_canvas(const QSize &pixels);
-    QSize the_picture_canvas() const;
-
     //   The canvas this run's calls stand on: the pair a pointer is measured in and the pair the handles are laid out
-    //   for. It is the item's logical pair, which is the space the pointer's own pixels are in; a run that writes a
-    //   picture into a file names the pair that file is drawn at, and then that pair is the canvas.
+    //   for. It is the item's logical pair, which is the space the pointer's own pixels are in.
     QSize the_canvas() const;
 
     //   The pair the item draws at: the render target's device pixels once there is one, and the item's logical pair
@@ -137,9 +129,6 @@ class Viewport : public QQuickRhiItem {
     int instances_ = 0;
     long long handovers_ = 0;
     long long pointer_events_ = 0;
-    //   The pair a file is written at, when the run that writes one names it: it is the caller's number and this item
-    //   is where the layer keeps it, so the beat and the file both read it from here.
-    QSize picture_canvas_;
     //   The batch a round has yet to see: the count moves with every hand-over, and the round that drew it remembers
     //   which one it staged.
     long long batch_serial_ = 0;
