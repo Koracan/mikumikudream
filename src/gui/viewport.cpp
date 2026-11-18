@@ -112,15 +112,7 @@ QSize Viewport::the_pixels() const {
     return QSize(qRound(width() * ratio), qRound(height() * ratio));
 }
 
-void Viewport::set_the_picture_canvas(const QSize &pixels) { picture_canvas_ = pixels; }
-
-QSize Viewport::the_picture_canvas() const { return picture_canvas_.isEmpty() ? the_pixels() : picture_canvas_; }
-
-QSize Viewport::the_canvas() const {
-    if (!picture_canvas_.isEmpty())
-        return picture_canvas_;
-    return QSize(static_cast<int>(width()), static_cast<int>(height()));
-}
+QSize Viewport::the_canvas() const { return QSize(static_cast<int>(width()), static_cast<int>(height())); }
 
 //   How many target pixels one canvas pixel takes up: the handle wires are laid out in canvas pixels, and the drawing
 //   folds a screen line into NDC as target pixels.
@@ -132,8 +124,6 @@ float Viewport::the_device_ratio_at(const QSize &pixels) const {
 }
 
 RenderCoreFrame Viewport::the_frame_of_the_batch() { return the_frame_at(the_pixels()); }
-
-RenderCoreFrame Viewport::the_frame_of_the_picture() { return the_frame_at(the_picture_canvas()); }
 
 //   This batch as the drawing takes it: the vertices, the skin attributes, the morph offsets, one beat's bone
 //   matrices and morph weights, the index stream and the material segments, the lines in the world (the grid and the

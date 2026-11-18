@@ -175,8 +175,10 @@ sha256），打包时调用它。`platforms/qoffscreen.dll` 必须在白名单�
 那批用例自己会：把 zip 解到仓库外、剥掉 PATH 上的 Qt/Python、清空所有 `MMDM_*` 变量、cwd 定在干净区，然后跑：
 
 - CLI：`--version` / `--python-info`（必须说 `python home source: portable`）/ `--data-dir`（数据根 = 解压位置）；
-- GUI：`--smoke-test`（整棵控件树）+ `--screenshot 640x480`（真的出图：PNG 的 IHDR 宽高等于请求的尺寸、颜色数 > 8、报告里 `nonblank=true`）；
-- 窗口路径：解压出来的 `MikuMikuDream.exe` 跑 `python <一份脚本> -- <参数...>`（与命令行同一句法，脚本自己的参数只在 `--` 之后）。
+- GUI：整段脚本从标准输入进去（`python -`），读一次 `capability_table`：每个控件 `present` 为真、每条菜单行
+  印得出字，每种语言各读一遍；
+- 窗口路径：解压出来的 `MikuMikuDream.exe` 跑 `python - -- <参数...>`（与命令行同一句法，整段脚本从标准输入来，
+  脚本自己的参数只在 `--` 之后）。
   它走完导入 PMX → 导入 VMD → 擦洗 → 存工程 → 新建 → 读工程，判三条：① 每一条调用都答 ok；② 会话里有模型有动作
   且活末帧 == 动作末帧；③ 存盘之前与读回来之后，同一个帧那个值的内容摘要逐字相同。输入
   （`assets/fixtures/single-body-drop.{pmx,vmd}`，按资产自己的清单核对 sha256）从包外带进去，cwd 在包外。
@@ -217,11 +219,11 @@ README 那一族 key 与动作清单 / 端口那份契约的双向对死在 `tes
 
 1. 菜单接得上：那个二进制自己报的菜单表里，每一行落在一次调用上的，那个算子名必须在同一次构建的
    `--api-json` 里；落在一份脚本上的，那份脚本必须随包（`check_menu_wiring()`）；
-2. 窗口路径：净化环境里那个二进制跑一份脚本（`MikuMikuDream.exe python <脚本.py> -- <参数...>`，与命令行同一
-   句法），走完导入模型 → 导入动作 → 擦洗 → 存工程 → 新建 → 读工程，每一条调用都答 ok，存读之后同一个
+2. 窗口路径：净化环境里那个二进制跑一段标准输入的脚本（`MikuMikuDream.exe python - -- <参数...>`，与命令行
+   同一句法），走完导入模型 → 导入动作 → 擦洗 → 存工程 → 新建 → 读工程，每一条调用都答 ok，存读之后同一个
    值的内容摘要逐字回来（`check_window_path()`）；
-3. 控件树：包里那个 exe 的 `--smoke-test` 真的把整棵控件树建起来，它自己那条汇总读数全绿
-   （`check_the_smoke_test()`）；
+3. 控件树：包里那个 exe 走一段标准输入的脚本读 `capability_table`，每个控件的 `present` 都为真、每条菜单行都
+   印得出字，每种语言各读一遍（`check_the_capability_table()`）；
 4. 入口名与句法：脚本走的是 `python` 这个入口名，一个写在 `--` 之前的词被点名拒绝
    （`check_window_path_entry_name()`）；
 5. 界面文案目录的键齐全：这张菜单表的每一行在包内那份 `i18n/catalog.tsv` 里都有它那一种语言的文本，
@@ -260,8 +262,8 @@ README 那一族 key 与动作清单 / 端口那份契约的双向对死在 `tes
 
 ## 包内 README 的「怎么用」那一节是**生成**的
 
-它不是人写的：打包时跑一次包里那个 `MikuMikuDream.exe --call capability_table`，把菜单表报出来的那一串
-（稳定名 + 显示文本）读回来。每一项的一句人话从界面文案目录 `i18n/catalog.tsv` 的
+它不是人写的：打包时把一段脚本从标准输入交给包里那个 `MikuMikuDream.exe`（`python -`），读一次
+`capability_table`，把菜单表报出来的那一串（稳定名 + 显示文本）读回来。每一项的一句人话从界面文案目录 `i18n/catalog.tsv` 的
 `readme.walkthrough.note.<稳定名去掉 mmdm_action_ 后缀>` 取（键是稳定名，不是中文），再拼成那一节。
 
 ## 反证

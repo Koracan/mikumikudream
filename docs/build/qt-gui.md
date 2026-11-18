@@ -58,17 +58,22 @@
 
 ```sh
     export PATH=<repo>/.dsh/qt/6.11.2/msvc2022_64/bin:PATH
-    build/mmdm_gui.exe --version       # 编译期 / 运行期的 Qt 版本（不建窗口）
-    build/mmdm_gui.exe --self-test     # 最小窗口自检（offscreen，320x200）
-    build/mmdm_gui.exe --smoke-test    # 无头冒烟：整棵控件树 + 按 objectName 的逐条断言（**验收**在这一条）
+    build/mmdm_gui.exe --version       # 这一份构建的版本串（不建窗口）
+    build/mmdm_gui.exe --api-json      # 算子表、退出码与 schema 串，JSON（不建窗口）
     build/mmdm_gui.exe                 # 不带参数 = **产品窗口**（真窗口；菜单就是真的）
 ```
+
+窗口能做什么、做成什么样，都由算子回答：`build/mmdm_gui.exe python -` 从标准输入读一段脚本，脚本里按名字调
+（`render_frame` 把这一帧画成 PNG，`screenshot` 抓整窗，`beat_viewport` 走一拍，`capability_table` 报控件与菜单）。
+命令行只有 `--help` / `--version` / `--api-json` / `python` / `--port` / `--no-port` 六件，没有别的入口。
 
 * 平台：`QT_QPA_PLATFORM` 为空时进程自己设 `offscreen`（无头）；要看真窗口由调用者显式 `export QT_QPA_PLATFORM=windows`。
 * SDK 布局下只依赖 `<Qt>/bin` 里的那几枚 DLL（动态链接）：把 `<Qt>/bin` 放进 `PATH` 即可，`plugins/` 与 `qml/` 按 Qt 自己的布局从安装根解析，不用额外设置。
 * `build/mmdm_gui.exe` 的 QML 源编在 exe 自己的 Qt 资源里（`src/gui/qml/`），Qt 自己的模块（`QtQuick`、`QtQuick.Controls` 及其 Fusion 样式）从 `<Qt>/qml` 解析。
 * 测试入口可以点名窗口程序：`mise run test --mmdm_gui <exe>`（缺省是 `build/mmdm_gui.exe`；只有`tests/window_ledger.py` 里登记为开真窗口的那些模块被重定向，其余模块仍测 `--mmdm` 那一份）。
 * 全部 flag 与用法文本的唯一来源是 `src/gui/main.cpp`：`build/mmdm_gui.exe --help`。
+* 「跑起来看它能不能画」不是一个 flag：`python -` 里调 `render_frame`（或 `screenshot`），画不出来它当场点名拒绝。
+* 发布耗时的读数还是 `MMDM_PUBLISH_READING=1`：窗口关掉时印一行 `[PUBLISH]`，与从前同一个形状。
 
 ## 界面语言
 
