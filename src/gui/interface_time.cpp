@@ -306,9 +306,8 @@ void register_the_time_calls() {
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            const int end = static_cast<int>(edit.camera_keys().size() > 0
-                                                 ? edit.camera_keys().at(edit.camera_keys().size() - 1).frame
-                                                 : edit.start_frame());
+            const std::optional<FrameIndex> camera_end = edit.camera_keys().the_last_frame();
+            const int end = static_cast<int>(camera_end.has_value() ? *camera_end : edit.start_frame());
             const int start = static_cast<int>(edit.start_frame());
             int frame = static_cast<int>(view.cursor()) + ticks;
             frame = frame < start ? start : (frame > end ? end : frame);

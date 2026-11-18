@@ -1,5 +1,6 @@
 #include "core/edit_values.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace mmdm {
@@ -62,6 +63,28 @@ void VectorElementBytes<CameraKeyframe>::write(CanonicalBytes &out, const Camera
     write_curve(out, value.irotation);
     write_curve(out, value.idistance);
     write_curve(out, value.ifov);
+}
+
+namespace {
+
+bool the_camera_key_order(const CameraKeyframe &a, const CameraKeyframe &b) {
+    if (a.frame != b.frame)
+        return a.frame < b.frame;
+    CanonicalBytes left;
+    CanonicalBytes right;
+    VectorElementBytes<CameraKeyframe>::write(left, a);
+    VectorElementBytes<CameraKeyframe>::write(right, b);
+    const std::span<const char> left_bytes = left.value();
+    const std::span<const char> right_bytes = right.value();
+    return std::lexicographical_compare(
+        left_bytes.begin(), left_bytes.end(), right_bytes.begin(), right_bytes.end(),
+        [](char one, char other) { return static_cast<unsigned char>(one) < static_cast<unsigned char>(other); });
+}
+
+}
+
+PersistentKeyMap<CameraKeyframe> the_camera_key_map_of(std::vector<CameraKeyframe> keys) {
+    return PersistentKeyMap<CameraKeyframe>::from_a_sequence(std::move(keys), the_camera_key_order);
 }
 
 void VectorElementBytes<BoneTrackValue>::write(CanonicalBytes &out, const BoneTrackValue &value) {
@@ -339,7 +362,7 @@ MotionValue the_motion_with_a_controller_key(const MotionValue &old, const std::
 
 CameraTrackValue::CameraTrackValue() { identity_ = compute(); }
 
-CameraTrackValue::CameraTrackValue(std::string source, PersistentVector<CameraKeyframe> keys)
+CameraTrackValue::CameraTrackValue(std::string source, PersistentKeyMap<CameraKeyframe> keys)
     : source_(std::move(source)), keys_(std::move(keys)) {
     identity_ = compute();
 }

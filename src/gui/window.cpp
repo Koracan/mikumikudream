@@ -1051,11 +1051,9 @@ TheProjection MainWindow::the_projection_now() {
                 now.end_frame = frame;
         }
     }
-    const PersistentVector<CameraKeyframe> &camera_keys = the.edit().camera_keys();
-    for (std::size_t index = 0; index < camera_keys.size(); ++index) {
-        if (static_cast<int>(camera_keys.at(index).frame) > now.end_frame)
-            now.end_frame = static_cast<int>(camera_keys.at(index).frame);
-    }
+    if (const std::optional<FrameIndex> camera_end = the.edit().camera_keys().the_last_frame();
+        camera_end.has_value() && static_cast<int>(*camera_end) > now.end_frame)
+        now.end_frame = static_cast<int>(*camera_end);
     if (timeline.end_pinned() && static_cast<int>(timeline.pinned_end()) > now.end_frame)
         now.end_frame = static_cast<int>(timeline.pinned_end());
     now.fps = the.edit().fps();

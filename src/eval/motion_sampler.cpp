@@ -56,14 +56,6 @@ float vmd_bezier_eval(const InterpolationCurve &curve, float time) {
 
 namespace {
 
-struct KeySpan {
-    std::size_t left = 0;
-    std::size_t right = 0;
-    std::size_t first = 0;
-    bool has_left = false;
-    bool has_right = false;
-};
-
 //   The interpolation a bone key pair carries: one bone's value at one frame, read off that bone's own track.
 //   Both the one-bone query and the whole-pose sample call this, so the curves and the slerp live in one place.
 SampledBoneMotion the_bone_motion_at(const PersistentKeyMap<BoneKeyframe> &keys, FrameIndex frame) {
@@ -110,34 +102,6 @@ bool the_ik_switch_at(const IkTrackValue &track, FrameIndex frame) {
     if (near.first == nullptr)
         return true;
     return near.at_or_before != nullptr ? near.at_or_before->enabled : near.first->enabled;
-}
-
-template <typename Keys> KeySpan locate_span_by_scan(const Keys &keys, FrameIndex frame) {
-    KeySpan span;
-    bool have_first = false;
-    FrameIndex first_frame = 0;
-    FrameIndex left_frame = 0;
-    FrameIndex right_frame = 0;
-    for (std::size_t i = 0; i < keys.size(); i++) {
-        const FrameIndex f = keys[i].frame;
-        if (!have_first || f < first_frame) {
-            have_first = true;
-            first_frame = f;
-            span.first = i;
-        }
-        if (f <= frame) {
-            if (!span.has_left || f >= left_frame) {
-                span.has_left = true;
-                left_frame = f;
-                span.left = i;
-            }
-        } else if (!span.has_right || f < right_frame) {
-            span.has_right = true;
-            right_frame = f;
-            span.right = i;
-        }
-    }
-    return span;
 }
 
 }
@@ -232,25 +196,17 @@ bool MotionSampler::ik_switch_at(FrameIndex frame, BoneIndex bone) const {
     return true;
 }
 
-SampledCamera sample_camera(const std::vector<CameraKeyframe> &keys, FrameIndex frame) {
+SampledCamera sample_camera(const PersistentKeyMap<CameraKeyframe> &keys, FrameIndex frame) {
     SampledCamera out;
     out.camera.frame = frame;
-    if (keys.empty()) {
+    const KeyNeighbourhoodOf<CameraKeyframe> near = keys.neighbourhood_of(frame);
+    if (near.first == nullptr) {
         return out;
     }
     out.has_keys = true;
 
-    const KeySpan span = locate_span_by_scan(keys, frame);
-    const CameraKeyframe *k0 = nullptr;
-    const CameraKeyframe *k1 = nullptr;
-    if (!span.has_left) {
-        k0 = &keys[span.first];
-    } else if (!span.has_right) {
-        k0 = &keys[span.left];
-    } else {
-        k0 = &keys[span.left];
-        k1 = &keys[span.right];
-    }
+    const CameraKeyframe *k0 = near.at_or_before != nullptr ? near.at_or_before : near.first;
+    const CameraKeyframe *k1 = near.at_or_before != nullptr ? near.after : nullptr;
 
     out.camera.perspective = k0->perspective;
 

@@ -132,23 +132,27 @@ MotionValue the_motion_with_an_ik_key(const MotionValue &old, const std::string 
 MotionValue the_motion_with_a_controller_key(const MotionValue &old, const std::string &name, FrameIndex frame,
                                              const ControllerKeyframe &key, bool has_key, std::size_t *removed);
 
-//   The scene camera's track: its keys and the file they came from. One scene has one track.
+//   The scene's own camera track: its keys by frame and the file they came from. One scene has one track.
 class CameraTrackValue {
   public:
     CameraTrackValue();
-    CameraTrackValue(std::string source, PersistentVector<CameraKeyframe> keys);
+    CameraTrackValue(std::string source, PersistentKeyMap<CameraKeyframe> keys);
 
     const Identity &identity() const { return identity_; }
     const std::string &source() const { return source_; }
-    const PersistentVector<CameraKeyframe> &keys() const { return keys_; }
+    const PersistentKeyMap<CameraKeyframe> &keys() const { return keys_; }
 
   private:
     Identity compute() const;
 
     Identity identity_;
     std::string source_;
-    PersistentVector<CameraKeyframe> keys_;
+    PersistentKeyMap<CameraKeyframe> keys_;
 };
+
+//   The camera track a sequence of records names: the frame is the path, and two records at one frame are decided by
+//   the bytes they carry, so the same records are the same track whatever order they arrived in.
+PersistentKeyMap<CameraKeyframe> the_camera_key_map_of(std::vector<CameraKeyframe> keys);
 
 //   One model's static half: where the instance stands in the world.
 class StaticValue {

@@ -111,7 +111,7 @@ EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, st
                             std::string *problem = nullptr);
 
 struct CameraTrackWrite {
-    PersistentVector<CameraKeyframe> keys;
+    std::vector<CameraKeyframe> keys;
     //   这一条轨从哪里读出来的：读者问"这帧镜头是谁说的"就是这一格。
     std::string source;
 };
