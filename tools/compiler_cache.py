@@ -6,6 +6,7 @@ CCACHE_BASEDIR=<树根>（树内绝对路径抹成相对 cwd，两棵树的命�
 
 点名却用不上（工具不在盘上或构建不许用共享缓存）抛 CompilerCacheRefused；auto 而工具不在则响亮 skip。
 """
+import ctypes
 import os
 import shutil
 import subprocess
@@ -28,6 +29,21 @@ FETCH = "mise use -g ccache@" + PIN
 KNOWN_GOOD = "ccache %s / clang-cl on PATH (mise [tools])" % PIN
 
 DEFAULT_MAX_SIZE = "10G"
+
+SEM_FAILCRITICALERRORS = 0x0001
+
+
+def _run(argv, environ):
+    """起一个别人点名的文件：它不是程序时在调用处抛 OSError，不在桌面上开一个等人来关的模态框。"""
+    kwargs = {"capture_output": True, "text": True, "encoding": "utf-8", "errors": "replace",
+              "env": environ}
+    if os.name != "nt":
+        return subprocess.run(argv, **kwargs)
+    previous = ctypes.windll.kernel32.SetErrorMode(SEM_FAILCRITICALERRORS)
+    try:
+        return subprocess.run(argv, **kwargs)
+    finally:
+        ctypes.windll.kernel32.SetErrorMode(previous)
 
 
 class CompilerCacheRefused(Exception):
@@ -138,8 +154,7 @@ class Selection(object):
         if not self.enabled:
             return None
         try:
-            proc = subprocess.run([self.launcher, "--print-stats"], capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace", env=self.environ)
+            proc = _run([self.launcher, "--print-stats"], self.environ)
         except OSError:
             return None
         if proc.returncode != 0:
@@ -162,8 +177,7 @@ def _version(launcher, environ):
             and isinstance(cached.get("version"), str)):
         return cached["version"]
     try:
-        proc = subprocess.run([launcher, "--version"], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", env=environ)
+        proc = _run([launcher, "--version"], environ)
     except OSError:
         return "?"
     first = (proc.stdout or "").strip().splitlines()

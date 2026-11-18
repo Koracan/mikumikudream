@@ -85,8 +85,7 @@ unsigned long long the_cycles_this_thread_has_run() {
 #else
     timespec now{};
     ::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now);
-    return static_cast<unsigned long long>(now.tv_sec) * 1000000000ULL +
-           static_cast<unsigned long long>(now.tv_nsec);
+    return static_cast<unsigned long long>(now.tv_sec) * 1000000000ULL + static_cast<unsigned long long>(now.tv_nsec);
 #endif
 }
 

@@ -139,6 +139,7 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", stale_exe=True, exe_mti
         shutil.copyfile(os.path.join(TOOLS, name_), os.path.join(repo, "tools", name_))
     for name_ in COPIED_TESTS:
         shutil.copyfile(os.path.join(HERE, name_), os.path.join(repo, "tests", name_))
+    harness.write_runner_tools(repo)
     fake = (FAKE_CMAKE.replace("__RC__", build_rc)
             .replace("__CONFIGURE_RC__", configure_rc))
     _write(os.path.join(repo, "bin", "cmake.bat"), fake)

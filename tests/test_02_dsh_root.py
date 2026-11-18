@@ -22,6 +22,7 @@ import vendor_refs       # noqa: E402
 import verify_qt         # noqa: E402
 
 QT_SUB = ("qt", verify_qt.QT_VERSION, verify_qt.QT_DIR_NAME)
+QT_PROBE = tuple(verify_qt.QT_PROBE_FILE.split("/"))
 RESOURCES = (
     ("tda", ("tda", "miku.pmx")),
     ("vendor", ("vendor",)),
@@ -79,7 +80,7 @@ def build_tree(base):
     for root in (main, wt):
         write(os.path.join(root, ".dsh", "tda", "miku.pmx"), b"fake pmx\n")
         os.makedirs(os.path.join(root, ".dsh", "vendor", "nanoem"), exist_ok=True)
-        os.makedirs(os.path.join(root, ".dsh", *QT_SUB, "bin"), exist_ok=True)
+        write(os.path.join(root, ".dsh", *QT_SUB, *QT_PROBE), b"fake qt core\n")
         write(os.path.join(root, ".dsh", "ground", "sample.vmd"), b"fake vmd\n")
     return main, wt
 
@@ -114,8 +115,7 @@ class WorktreeOutsideTheRepositoryTest(unittest.TestCase):
         explicit = os.path.join(self.base, "explicit")
         write(os.path.join(explicit, "tda", "miku.pmx"), b"explicit pmx\n")
         os.makedirs(os.path.join(explicit, "vendor", "nanoem"), exist_ok=True)
-        os.makedirs(os.path.join(explicit, "qt", verify_qt.QT_VERSION,
-                                 verify_qt.QT_DIR_NAME, "bin"), exist_ok=True)
+        write(os.path.join(explicit, *QT_SUB, *QT_PROBE), b"fake qt core\n")
         write(os.path.join(explicit, "ground", "sample.vmd"), b"explicit vmd\n")
         values = {
             dsh_root.MAIN_ROOT_ENV: self.main,

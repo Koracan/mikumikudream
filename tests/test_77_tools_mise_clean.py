@@ -118,6 +118,7 @@ def make_fake_repo(name, with_trees=True):
         shutil.copyfile(os.path.join(TOOLS, name_), os.path.join(repo, "tools", name_))
     for name_ in COPIED_TESTS:
         shutil.copyfile(os.path.join(HERE, name_), os.path.join(repo, "tests", name_))
+    harness.write_runner_tools(repo)
     if with_trees:
         for rel in KEEP_FILES + SCENE_FILES:
             write(os.path.join(repo, rel.replace("/", os.sep)))

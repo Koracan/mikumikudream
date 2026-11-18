@@ -200,9 +200,9 @@ void use_the_display_unless_the_machine_has_none() {
         return;
     if (the_machine_has_a_display())
         return;
-    std::fprintf(stderr,
-                 "[WARN] gui: this machine has no display (neither $DISPLAY nor $WAYLAND_DISPLAY), so this run draws on "
-                 "the offscreen platform and shows its window to nobody; set QT_QPA_PLATFORM to name another one\n");
+    std::fprintf(
+        stderr, "[WARN] gui: this machine has no display (neither $DISPLAY nor $WAYLAND_DISPLAY), so this run draws on "
+                "the offscreen platform and shows its window to nobody; set QT_QPA_PLATFORM to name another one\n");
     std::fflush(stderr);
     switch_to_the_offscreen_platform();
 }

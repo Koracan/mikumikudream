@@ -90,6 +90,7 @@ def build_fake_repo(name, exe_mtime, newest_src_mtime, nested=None, docs=None,
     for name, text in list(texts.items()):
         texts[name] = without_registries(text)
     harness.write_runner_family(os.path.join(repo, "tests"), harness.apply_edits(texts, edits))
+    harness.write_runner_tools(repo)
     with open(os.path.join(repo, "tests", "test_zzz_trivial_d3.py"), "w",
               encoding="utf-8", newline="\n") as handle:
         handle.write(TRIVIAL_TEST)

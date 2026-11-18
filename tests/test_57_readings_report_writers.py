@@ -17,6 +17,7 @@ if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 
 import run_all_collect            # noqa: E402
+import run_all_harness as harness  # noqa: E402
 import tmp_root                   # noqa: E402
 import test_readings as readings  # noqa: E402
 
@@ -286,7 +287,7 @@ class TheBlockRecordCarriesItsOwnSceneTest(unittest.TestCase):
                       "and it has to say where that came from: %s" % out)
 
 
-ENTRY_REPO_TOOLS = ("pinned_python.py", "verify_python_pin.py")
+ENTRY_REPO_TOOLS = ("pinned_python.py", "verify_python_pin.py") + tuple(harness.RUNNER_TOOL_PARTS)
 ENTRY_REPO_TESTS = ("run_all_collect.py", "window_ledger.py", "tmp_root.py", "not_judged.py")
 ENTRY_STEM = "20261001T100000Z-fast-j2"
 ENTRY_OTHER_STEM = "20261001T100500Z-pattern-j8"

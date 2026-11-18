@@ -1032,8 +1032,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     std::string hash_error;
 
     std::error_code install_error;
-    std::filesystem::rename(from_utf8(vmd_staging_path),
-                            from_utf8(vmd_path), install_error);
+    std::filesystem::rename(from_utf8(vmd_staging_path), from_utf8(vmd_path), install_error);
     if (install_error) {
         return fail_bake("cannot install the baked VMD as '" + vmd_path + "': renaming '" + vmd_staging_path +
                          "' failed: " + system_error_text(install_error));
@@ -1084,8 +1083,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
             return fail_bake(truth_error);
         }
         std::error_code truth_install_error;
-        std::filesystem::rename(from_utf8(truth_staging_path),
-                                from_utf8(ground_truth_path), truth_install_error);
+        std::filesystem::rename(from_utf8(truth_staging_path), from_utf8(ground_truth_path), truth_install_error);
         if (truth_install_error) {
             remove_staging_file(truth_staging_path);
             return fail_bake("cannot install the ground truth as '" + ground_truth_path + "': renaming '" +

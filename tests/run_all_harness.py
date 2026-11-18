@@ -196,12 +196,23 @@ RUNNER_PARTS = ("run_all.py", "run_all_graph.py", "run_all_collect.py", "run_all
                 "not_judged.py", "run_all_subtree.py", "window_ledger.py", "src_read_audit.py")
 
 
+#: runner 那一族自己 import 的 tools 模块：假树里没有它，一个 import 就让整块红。
+RUNNER_TOOL_PARTS = ("package_names.py",)
+
+
 def runner_family_texts():
     texts = {}
     for name in RUNNER_PARTS:
         with open(os.path.join(HERE, name), "r", encoding="utf-8") as handle:
             texts[name] = handle.read()
     return texts
+
+
+def write_runner_tools(repo):
+    tools_dir = os.path.join(repo, "tools")
+    os.makedirs(tools_dir, exist_ok=True)
+    for name in RUNNER_TOOL_PARTS:
+        shutil.copyfile(os.path.join(ROOT, "tools", name), os.path.join(tools_dir, name))
 
 
 def write_runner_family(tests_dir, texts):
@@ -249,6 +260,7 @@ def patch_repo(repo, edits):
         with open(os.path.join(tests_dir, name), "r", encoding="utf-8") as handle:
             texts[name] = handle.read()
     write_runner_family(tests_dir, apply_edits(texts, edits))
+    write_runner_tools(repo)
 
 
 PORTABLE_STUB = '''# the fake tree's packaging implementation: the artifact verdict asks it where the
@@ -284,6 +296,7 @@ def make_repo(name, modules, edits=(), ninja=("mmdm.exe",), gui_exe=False, src="
         os.makedirs(os.path.join(repo, part))
     texts = apply_edits(apply_registries(clear_registries(runner_family_texts()), registries), edits)
     write_runner_family(os.path.join(repo, "tests"), texts)
+    write_runner_tools(repo)
     for filename, text in modules.items():
         with open(os.path.join(repo, "tests", filename), "w",
                   encoding="utf-8", newline="\n") as handle:

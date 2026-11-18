@@ -294,7 +294,7 @@ class BuildDirGuiSwitchTest(unittest.TestCase):
 
 def make_qt_root(repo, base=None):
     root = os.path.join(base or repo, ".dsh", "qt", verify_qt.QT_VERSION, verify_qt.QT_DIR_NAME)
-    os.makedirs(os.path.join(root, "bin"), exist_ok=True)
+    _write(os.path.join(root, *verify_qt.QT_PROBE_FILE.split("/")), "fake qt core\n")
     return root.replace("\\", "/")
 
 
