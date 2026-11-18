@@ -1,12 +1,10 @@
 """Drive one real MikuMikuDream window through its control port, with no synthetic input.
 
-One window at a time, and this process takes a file lock so two runs cannot overlap. Never moves the
-pointer, never sends a keystroke: every step is an operator call, and the only picture it takes is the
-one the window writes about itself.
+One window at a time. Never moves the pointer, never sends a keystroke: every step is an operator call,
+and the only picture it takes is the one the window writes about itself.
 """
 
 import argparse
-import hashlib
 import json
 import os
 import socket
@@ -21,11 +19,11 @@ FIXTURES = os.path.join(REPO, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "content-rich.pmx")
 MOTION = os.path.join(FIXTURES, "append-keys.vmd")
 
-#   The two pictures every build must reproduce, byte for byte: an empty window and one posed at
-#   frame 12 of that motion, both at 756x543.
+#   One frame of two sessions every build must draw the same bytes: an empty one and one posed at frame 12
+#   of that motion, both at 756x543, drawn through the render_frame operator.
 BASELINE = {
-    "empty": "7e45e55a100c46d6dc4408f715aa05228283a73896e3ff5fec783780b3b18af7",
-    "posed": "8ad0c1cb2379595a40c4d65d02e2713982223a48651cccf62d8a896b6977a1a8",
+    "empty": "6dbc050f3c6bb9ffd08ba29edd89a4996167375450fdbee91b9f49d22c592f4a",
+    "posed": "8cad552d22db0dbcd62e17498a64e257069da7da667738b68a52bd4f2f9fb9a0",
 }
 
 
@@ -33,12 +31,20 @@ def a_quoted(text):
     return "'" + str(text).replace("\\", "/") + "'"
 
 
+def a_field(line, name):
+    """One name=value of a log line."""
+    for word in str(line).replace("'", " ").split():
+        if word.startswith(name + "="):
+            return word.split("=", 1)[1]
+    return ""
+
+
 class TheWindow:
     """One window process and the port it publishes."""
 
-    def __init__(self, exe, data_root=None, platform="windows", timeout=60.0):
+    def __init__(self, exe, platform="windows", timeout=60.0):
         self.exe = os.path.abspath(exe)
-        self.data_root = data_root or tempfile.mkdtemp(prefix="mmdm-window-")
+        self.data_root = tempfile.mkdtemp(prefix="mmdm-window-")
         env = dict(os.environ)
         env["MMDM_DATA_DIR"] = self.data_root
         env["QT_QPA_PLATFORM"] = platform
@@ -65,7 +71,7 @@ class TheWindow:
             raise SystemExit("the window never published a port; see " + self.log.name)
 
     def call(self, expression, timeout=120.0):
-        """One operator call through the port. Returns the envelope as a dict."""
+        """One operator call through the port. Returns the answer as a dict."""
         code = "import mmdm, json\n" \
                "print(json.dumps(mmdm.invoke_operator(" + expression + ")))"
         request = json.dumps({"type": "run_script", "code": code}, separators=(",", ":")).encode()
@@ -110,7 +116,7 @@ class TheWindow:
 
 
 def the_walk(exe, shots, platform="windows"):
-    """Open, import, select, scrub, play, type into a cell, close: seven operator calls, one window."""
+    """Open, import, select, scrub, play, type into a cell, close: one window, every step a call."""
     os.makedirs(shots, exist_ok=True)
     window = TheWindow(exe, platform=platform)
     failures = 0
@@ -141,8 +147,9 @@ def the_walk(exe, shots, platform="windows"):
 
 
 def the_pictures(exe, out, canvas="756x543", platform="windows"):
-    """Two pictures through the picture operator, compared against the baselines."""
+    """Two frames through the render_frame operator, compared against the baselines."""
     os.makedirs(out, exist_ok=True)
+    width, height = canvas.split("x")
     window = TheWindow(exe, platform=platform)
     failures = 0
     try:
@@ -153,13 +160,14 @@ def the_pictures(exe, out, canvas="756x543", platform="windows"):
             for expression in calls:
                 window.call(expression)
             path = os.path.join(out, name + ".png")
-            answer = window.call("'picture', path=" + a_quoted(path) + ", canvas=" + a_quoted(canvas))
-            data = answer.get("data", {}) or {}
-            got = str(data.get("sha256", ""))
+            answer = window.call("'render_frame', output=" + a_quoted(path) +
+                                 ", width=" + width + ", height=" + height)
+            log = (answer.get("log") or [""])[-1]
+            got, size = a_field(log, "sha256"), a_field(log, "bytes")
             want = BASELINE[name]
             same = got == want
             failures += 0 if same else 1
-            print("%-5s %s %s B %s" % (name, got or "(none)", data.get("bytes", "?"),
+            print("%-5s %s %s B %s" % (name, got or "(none)", size or "?",
                                        "same" if same else "DIFFERS from " + want))
     finally:
         window.close()
