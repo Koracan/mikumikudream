@@ -217,15 +217,19 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(the_run_has_a_r
                                  [this](const std::string &name, const std::string &identity) {
                                      return this->run_the_row_menu_item(name, identity);
                                  });
-    properties_->set_commit_callback([this](const std::string &component, double value, std::string *problem) {
-        return this->land_a_field(component, value, "commit", problem);
-    });
+    properties_->set_commit_callback(
+        [this](const std::string &component, double value, const std::string &phase, std::string *problem) {
+            return this->land_a_field(component, value, phase, problem);
+        });
     properties_->set_preview_callback([this](const std::string &component, double value, std::string *problem) {
         return this->land_a_field(component, value, "typing", problem);
     });
-    properties_->set_cancel_callback([this] {
+    properties_->set_step_callback([this](const std::string &component, double notches, std::string *problem) {
+        return this->step_a_field(component, notches, problem);
+    });
+    properties_->set_cancel_callback([this](const std::string &component) {
         operators::Params params;
-        params["component"] = properties_ != nullptr ? properties_->selected_morph() : std::string();
+        params["component"] = component;
         params["phase"] = "cancel";
         operators::OperatorResult answer;
         call("properties_field", params, answer);
@@ -745,8 +749,9 @@ std::string MainWindow::the_menu_titles() const {
 
 int MainWindow::rows_in_the_menu(const std::string &menu) const { return menu_model_->rows_in_the_menu(menu); }
 
-bool MainWindow::land_a_field(const std::string &component, double value, const char *phase, std::string *problem) {
-    const bool typing = std::string(phase) == "typing";
+bool MainWindow::land_a_field(const std::string &component, double value, const std::string &phase,
+                              std::string *problem) {
+    const bool typing = phase == "typing";
     operators::Params params;
     const char *entry = "properties_field";
     double confirmed = value;
@@ -784,6 +789,35 @@ bool MainWindow::land_a_field(const std::string &component, double value, const 
     if (show_it && properties_ != nullptr)
         properties_->show_the_confirmed(component, confirmed);
     return true;
+}
+
+//   A step lands on the door the cell already has: a pose cell is the properties call's step phase, which takes how
+//   many notches this is, and a weight or a framing number is the panel's own arithmetic handed to the door that holds
+//   that number. The panel is where a notch is added, so both roads move a cell by the one table it keeps.
+bool MainWindow::step_a_field(const std::string &component, double notches, std::string *problem) {
+    const bool a_pose_cell =
+        component != PropertiesPanel::the_morph_component() && !PropertiesPanel::is_a_camera_component(component);
+    if (a_pose_cell) {
+        operators::Params params;
+        params["component"] = component;
+        params["phase"] = "step";
+        params["text"] = io::number_text(notches);
+        operators::OperatorResult answer;
+        const operators::CallStatus status = call("properties_field", params, answer);
+        if (status != operators::CallStatus::Ran || !answer.ok) {
+            if (problem != nullptr)
+                *problem = answer.refusal.empty() ? operators::call_status_text(status, answer.ok) : answer.refusal;
+            return false;
+        }
+        return true;
+    }
+    double landed = 0.0;
+    if (properties_ == nullptr || !properties_->step_the_cell(component, notches, &landed)) {
+        if (problem != nullptr)
+            *problem = "the cell '" + component + "' holds no number a step could move";
+        return false;
+    }
+    return land_a_field(component, landed, "step", problem);
 }
 
 std::vector<RowMenuItem> MainWindow::the_menu_of_the_row(const std::string &identity) const {

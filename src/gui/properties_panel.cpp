@@ -203,6 +203,17 @@ double PropertiesPanel::the_angle_folded(double degrees) {
 
 std::string PropertiesPanel::the_morph_component() { return "morph"; }
 
+//   A pose number is a count inside one unit (a translation, a quaternion component) and a framing number is a whole
+//   degree or a whole unit, so the two kinds step by different notches. The weight is the one cell whose whole range is
+//   one unit, so it steps by the hundredth.
+double PropertiesPanel::the_notch_of(const std::string &component) {
+    if (component == the_morph_component())
+        return 0.01;
+    if (is_a_camera_component(component))
+        return 1.0;
+    return 0.01;
+}
+
 PropertiesPanel::PropertiesPanel(QObject *parent) : QObject(parent) {
     model_ = new PropertiesModel(this);
     std::vector<PropertiesModel::Row> rows;
@@ -236,11 +247,18 @@ void PropertiesPanel::set_preview_callback(std::function<bool(const std::string 
     preview_ = std::move(callback);
 }
 
-void PropertiesPanel::set_commit_callback(std::function<bool(const std::string &, double, std::string *)> callback) {
+void PropertiesPanel::set_commit_callback(
+    std::function<bool(const std::string &, double, const std::string &, std::string *)> callback) {
     commit_ = std::move(callback);
 }
 
-void PropertiesPanel::set_cancel_callback(std::function<void()> callback) { cancel_ = std::move(callback); }
+void PropertiesPanel::set_step_callback(std::function<bool(const std::string &, double, std::string *)> callback) {
+    step_ = std::move(callback);
+}
+
+void PropertiesPanel::set_cancel_callback(std::function<void(const std::string &)> callback) {
+    cancel_ = std::move(callback);
+}
 
 //   The summary is four cells of the state answer: which model the session stands on with its bone count, the frame it
 //   stands on against the last frame, the undo cursor against the depth with the selection beside it, and the bone count
@@ -463,12 +481,48 @@ void PropertiesPanel::cell_edited(const QString &component, const QString &text)
 void PropertiesPanel::cell_confirmed(const QString &component) {
     const std::string name = component.toStdString();
     std::string problem;
-    commit(name, a_number(field_text(name)), &problem);
+    commit(name, a_number(field_text(name)), "commit", &problem);
+}
+
+//   The keyboard left a cell without a Return: what can be confirmed is, and what cannot is cancelled. A number the
+//   door refuses (four rotation cells holding the zero quaternion, a scene with no bone under the cells) is one the
+//   hand cannot close at all, so the candidate is dropped and the picture stands on the keys it had; the sentence the
+//   refusal came with is what the panel says above its pages. The cell has already let the keyboard go by the time this
+//   arrives, so a refresh puts the number the keys hold back into it.
+void PropertiesPanel::cell_left(const QString &component) {
+    const std::string name = component.toStdString();
+    if (focused_ == name)
+        focused_.clear();
+    std::string problem;
+    if (commit(name, a_number(field_text(name)), "blur", &problem))
+        return;
+    cancel(name);
+}
+
+//   A step is one arrow or one notch of a drag: the panel is the one place the notches are added, and the window is
+//   what turns the number it landed on into a call. A step writes no key of its own, so it needs no phase of its own
+//   here: the number stands as the candidate until a Return or a click elsewhere closes it.
+void PropertiesPanel::cell_stepped(const QString &component, double notches) {
+    std::string refused;
+    const bool landed = step_ ? step_(component.toStdString(), notches, &refused) : false;
+    say_the_problem(landed ? std::string() : refused);
 }
 
 void PropertiesPanel::perspective_toggled(bool checked) {
     std::string problem;
-    commit("camera_perspective", checked ? 1.0 : 0.0, &problem);
+    commit("camera_perspective", checked ? 1.0 : 0.0, "commit", &problem);
+}
+
+bool PropertiesPanel::step_the_cell(const std::string &component, double notches, double *landed) {
+    const int row = model_->the_row_of(component);
+    const PropertiesModel::Row *cell = model_->the_row(row);
+    if (cell == nullptr || !cell->enabled)
+        return false;
+    const double next = a_number(cell->text) + notches * the_notch_of(component);
+    put_the_text(row, the_number_text(next), true);
+    if (landed != nullptr)
+        *landed = next;
+    return true;
 }
 
 bool PropertiesPanel::the_cell_holds_the_keyboard(const std::string &component) const {
@@ -480,9 +534,10 @@ bool PropertiesPanel::a_rotation_cell_holds_the_keyboard() const { return is_a_r
 //   What a field's call refused with is a cell of this panel like any other: it stands until a field call lands, so a
 //   number that did not land is never a silence. A preview is answered the same way, because a weight or a framing the
 //   candidate could not hold leaves the picture standing where it was.
-bool PropertiesPanel::commit(const std::string &component, double value, std::string *problem) {
+bool PropertiesPanel::commit(const std::string &component, double value, const std::string &phase,
+                             std::string *problem) {
     std::string refused;
-    const bool landed = commit_ ? commit_(component, value, problem != nullptr ? problem : &refused) : false;
+    const bool landed = commit_ ? commit_(component, value, phase, problem != nullptr ? problem : &refused) : false;
     say_the_problem(landed ? std::string() : (problem != nullptr ? *problem : refused));
     return landed;
 }
@@ -501,9 +556,9 @@ void PropertiesPanel::say_the_problem(const std::string &problem) {
     emit changed();
 }
 
-void PropertiesPanel::cancel() {
+void PropertiesPanel::cancel(const std::string &component) {
     if (cancel_)
-        cancel_();
+        cancel_(component);
 }
 
 }

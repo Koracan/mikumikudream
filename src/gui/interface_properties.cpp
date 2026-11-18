@@ -296,8 +296,30 @@ void register_the_properties_calls() {
                 answer.reading.text = std::string("{\"component\":") + a_quoted(component) + ",\"phase\":\"cancel\"}";
                 return answer;
             }
-            if (!text.empty() && phase != "commit" && phase != "blur")
+            //   A step is the arrow at one end of a cell and one notch of a drag: the text says how many notches to
+            //   add, the panel adds them to the number the cell holds, and the number it landed on is held below
+            //   exactly like a typed one. Nothing is added twice: the panel is the one place a notch is counted. This
+            //   call holds the seven pose cells and no others, so a weight or a framing number is refused here before
+            //   the cell is moved: those two are held by the doors of their own.
+            if (phase == "step") {
+                int axis = 0;
+                bool rotation = false;
+                if (!a_component_of_the_pose(component, &axis, &rotation)) {
+                    answer.refuse("properties_field: refusing: '" + component +
+                                  "' is not one of the seven pose cells, so this call holds no step of it; nothing was"
+                                  " done");
+                    answer.reading.text = answer.refusal;
+                    return answer;
+                }
+                if (!panel->step_the_cell(component, a_number_of(text, 0.0), nullptr)) {
+                    answer.refuse("properties_field: refusing: the cell '" + component +
+                                  "' holds no number a step could move; nothing was done");
+                    answer.reading.text = answer.refusal;
+                    return answer;
+                }
+            } else if (!text.empty() && phase != "commit" && phase != "blur") {
                 panel->type_into(component, text);
+            }
             //   The confirm is the one phase that closes the number: an Enter in the cell and the keyboard leaving it are
             //   the same confirm, and it holds the number as the rotation or the translation it landed. The Return that
             //   writes keys is keypose, which reads this candidate first.

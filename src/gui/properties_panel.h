@@ -99,6 +99,9 @@ class PropertiesPanel : public QObject {
     //   confirm writes the smaller spelling of the turn and the hand reads which one it landed. A weight outside [0, 1]
     //   has no equivalent inside and is clamped instead; an angle always has one, so this folds and does not clamp.
     static double the_angle_folded(double degrees);
+    //   One notch of a cell, the number one press of its arrow moves it by: the pose and the weight are counts inside
+    //   one unit, the camera's framing is whole degrees and whole units.
+    static double the_notch_of(const std::string &component);
 
     //   Which of the four pages the panel shows right now: a page whose subject the selection does not stand on is not
     //   on the panel at all, title and cells together.
@@ -137,8 +140,10 @@ class PropertiesPanel : public QObject {
     explicit PropertiesPanel(QObject *parent = nullptr);
 
     void set_preview_callback(std::function<bool(const std::string &, double, std::string *)> callback);
-    void set_commit_callback(std::function<bool(const std::string &, double, std::string *)> callback);
-    void set_cancel_callback(std::function<void()> callback);
+    void
+    set_commit_callback(std::function<bool(const std::string &, double, const std::string &, std::string *)> callback);
+    void set_step_callback(std::function<bool(const std::string &, double, std::string *)> callback);
+    void set_cancel_callback(std::function<void(const std::string &)> callback);
 
     //   The panel reads the two answers' own texts: the summary is the state's cells and the numbers are the properties
     //   of the selection, so the panel shows what those answers say instead of a second copy of them.
@@ -153,9 +158,14 @@ class PropertiesPanel : public QObject {
     //   What a confirm landed, shown in the cell it was typed in: the box's own six decimals, and past the gate that
     //   keeps a refresh out of a cell holding the keyboard, because this is that confirm and not a refresh.
     void show_the_confirmed(const std::string &component, double value);
-    bool commit(const std::string &component, double value, std::string *problem);
+    //   The one place a notch is added to a cell: the number the cell holds moves by the notches handed in, the cell
+    //   takes the number it landed on, and the caller hears which one that is. A cell nothing can be typed into has no
+    //   number to move.
+    bool step_the_cell(const std::string &component, double notches, double *landed);
+    bool commit(const std::string &component, double value, const std::string &phase, std::string *problem);
     bool preview(const std::string &component, double value, std::string *problem);
-    void cancel();
+    //   The candidate the cells were holding is dropped: the number that could not be confirmed never happened.
+    void cancel(const std::string &component);
 
     //   What the scene tells the panel about itself: the cell the keyboard went into (a refresh never rewrites that
     //   one, and the four rotation cells are one number, so one of them holding the keyboard freezes all four), the
@@ -163,6 +173,8 @@ class PropertiesPanel : public QObject {
     Q_INVOKABLE void note_the_focus(const QString &component, bool holds);
     Q_INVOKABLE void cell_edited(const QString &component, const QString &text);
     Q_INVOKABLE void cell_confirmed(const QString &component);
+    Q_INVOKABLE void cell_left(const QString &component);
+    Q_INVOKABLE void cell_stepped(const QString &component, double notches);
     Q_INVOKABLE void perspective_toggled(bool checked);
 
     QObject *model() { return model_; }
@@ -215,8 +227,9 @@ class PropertiesPanel : public QObject {
     bool perspective_ = false;
     PageVisibility visible_;
     std::function<bool(const std::string &, double, std::string *)> preview_;
-    std::function<bool(const std::string &, double, std::string *)> commit_;
-    std::function<void()> cancel_;
+    std::function<bool(const std::string &, double, const std::string &, std::string *)> commit_;
+    std::function<bool(const std::string &, double, std::string *)> step_;
+    std::function<void(const std::string &)> cancel_;
 };
 
 }
