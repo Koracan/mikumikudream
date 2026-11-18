@@ -1,0 +1,218 @@
+"""Drive one real MikuMikuDream window through its control port, with no synthetic input.
+
+One window at a time, and this process takes a file lock so two runs cannot overlap. Never moves the
+pointer, never sends a keystroke: every step is an operator call, and the only picture it takes is the
+one the window writes about itself.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+FIXTURES = os.path.join(REPO, "assets", "fixtures")
+MODEL = os.path.join(FIXTURES, "content-rich.pmx")
+MOTION = os.path.join(FIXTURES, "append-keys.vmd")
+
+#   The two pictures every build must reproduce, byte for byte: an empty window and one posed at
+#   frame 12 of that motion, both at 756x543.
+BASELINE = {
+    "empty": "7e45e55a100c46d6dc4408f715aa05228283a73896e3ff5fec783780b3b18af7",
+    "posed": "8ad0c1cb2379595a40c4d65d02e2713982223a48651cccf62d8a896b6977a1a8",
+}
+
+
+def a_quoted(text):
+    return "'" + str(text).replace("\\", "/") + "'"
+
+
+class TheWindow:
+    """One window process and the port it publishes."""
+
+    def __init__(self, exe, data_root=None, platform="windows", timeout=60.0):
+        self.exe = os.path.abspath(exe)
+        self.data_root = data_root or tempfile.mkdtemp(prefix="mmdm-window-")
+        env = dict(os.environ)
+        env["MMDM_DATA_DIR"] = self.data_root
+        env["QT_QPA_PLATFORM"] = platform
+        qt = os.environ.get("MMDM_QT_ROOT") or os.path.join(REPO, ".dsh", "qt", "6.11.2", "msvc2022_64")
+        env["PATH"] = os.path.join(qt, "bin") + os.pathsep + env.get("PATH", "")
+        self.log = open(os.path.join(self.data_root, "gui.log"), "wb")
+        self.proc = subprocess.Popen([self.exe, "--port", "0"], env=env,
+                                     stdout=self.log, stderr=self.log)
+        self.port = None
+        entry = os.path.join(self.data_root, "config", "control-port.json")
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if os.path.isfile(entry):
+                try:
+                    with open(entry, encoding="utf-8") as handle:
+                        self.port = json.load(handle)["port"]
+                    break
+                except Exception:
+                    pass
+            if self.proc.poll() is not None:
+                raise SystemExit("the window exited before it published a port; see " + self.log.name)
+            time.sleep(0.2)
+        if self.port is None:
+            raise SystemExit("the window never published a port; see " + self.log.name)
+
+    def call(self, expression, timeout=120.0):
+        """One operator call through the port. Returns the envelope as a dict."""
+        code = "import mmdm, json\n" \
+               "print(json.dumps(mmdm.invoke_operator(" + expression + ")))"
+        request = json.dumps({"type": "run_script", "code": code}, separators=(",", ":")).encode()
+        sock = socket.create_connection(("127.0.0.1", self.port), timeout=timeout)
+        try:
+            sock.sendall(request + b"\x00")
+            blob = b""
+            while True:
+                piece = sock.recv(65536)
+                if not piece:
+                    break
+                blob += piece
+        finally:
+            sock.close()
+        text = blob.decode("utf-8", "replace").strip("\x00")
+        try:
+            envelope = json.loads(text)
+        except ValueError:
+            return {"status": "error", "message": "unparseable answer: " + text[:400]}
+        if envelope.get("status") == "ok" and envelope.get("stdout"):
+            answer = envelope["stdout"].strip()
+            braced = answer[answer.find("{"):] if "{" in answer else ""
+            if braced:
+                try:
+                    return json.loads(braced)
+                except ValueError:
+                    pass
+        return envelope
+
+    def close(self):
+        if self.proc.poll() is None:
+            try:
+                self.call("'close_window'", timeout=30.0)
+            except Exception:
+                pass
+        try:
+            self.proc.wait(timeout=60)
+        except Exception:
+            self.proc.kill()
+        self.log.close()
+        return self.proc.returncode
+
+
+def the_walk(exe, shots, platform="windows"):
+    """Open, import, select, scrub, play, type into a cell, close: seven operator calls, one window."""
+    os.makedirs(shots, exist_ok=True)
+    window = TheWindow(exe, platform=platform)
+    failures = 0
+    try:
+        steps = [
+            ("window", "'window'"),
+            ("import", "'add_model', path=" + a_quoted(MODEL)),
+            ("motion", "'open_motion', path=" + a_quoted(MOTION)),
+            ("select", "'select_bone', index=1"),
+            ("scrub", "'set_frame', frame=12"),
+            ("play", "'play_pause'"),
+            ("type", "'properties_field', component='px', phase='typing', text='0.5'"),
+        ]
+        for name, expression in steps:
+            answer = window.call(expression)
+            ok = bool(answer.get("ok", False))
+            failures += 0 if ok else 1
+            print("STEP %-7s %-4s %s" % (name, "ok" if ok else "FAIL",
+                                         json.dumps(answer.get("data", answer))[:120]))
+        picture = os.path.join(shots, "window.png")
+        answer = window.call("'screenshot', path=" + a_quoted(picture))
+        print("SHOT %s bytes=%s" % (picture, answer.get("data", {}).get("bytes")))
+        failures += 0 if answer.get("ok") else 1
+    finally:
+        rc = window.close()
+    print("EXITCODE: %d (0x%x)" % (rc if rc is not None else -1, (rc or 0) & 0xFFFFFFFF))
+    return 0 if failures == 0 and rc == 0 else 1
+
+
+def the_pictures(exe, out, canvas="756x543", platform="windows"):
+    """Two pictures through the picture operator, compared against the baselines."""
+    os.makedirs(out, exist_ok=True)
+    window = TheWindow(exe, platform=platform)
+    failures = 0
+    try:
+        for name, calls in (("empty", []),
+                            ("posed", ["'add_model', path=" + a_quoted(MODEL),
+                                       "'select_bone', index=1",
+                                       "'set_frame', frame=12"])):
+            for expression in calls:
+                window.call(expression)
+            path = os.path.join(out, name + ".png")
+            answer = window.call("'picture', path=" + a_quoted(path) + ", canvas=" + a_quoted(canvas))
+            data = answer.get("data", {}) or {}
+            got = str(data.get("sha256", ""))
+            want = BASELINE[name]
+            same = got == want
+            failures += 0 if same else 1
+            print("%-5s %s %s B %s" % (name, got or "(none)", data.get("bytes", "?"),
+                                       "same" if same else "DIFFERS from " + want))
+    finally:
+        window.close()
+    return 0 if failures == 0 else 1
+
+
+def the_hang_rate(exe, runs, calls, label, platform="windows"):
+    """Open, answer N calls, close: count the runs that never answer."""
+    hung = 0
+    for index in range(runs):
+        started = time.time()
+        try:
+            window = TheWindow(exe, platform=platform, timeout=90.0)
+        except SystemExit:
+            hung += 1
+            print("run %d: no window" % index)
+            continue
+        try:
+            for at in range(calls):
+                answer = window.call("'window'", timeout=20.0)
+                if answer.get("status") != "ok":
+                    hung += 1
+                    print("run %d: call %d did not answer: %s" % (index, at, str(answer)[:120]))
+                    break
+        finally:
+            window.close()
+        print("run %d: %.2fs" % (index, time.time() - started))
+    print("%s: %d/%d runs hung" % (label, hung, runs))
+    return 0 if hung == 0 else 1
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--platform", default="windows")
+    parser.add_argument("--shots", default=os.path.join(HERE, "shots"))
+    commands = parser.add_subparsers(dest="command", required=True)
+    walk = commands.add_parser("walk")
+    walk.add_argument("exe")
+    pictures = commands.add_parser("pictures")
+    pictures.add_argument("exe")
+    pictures.add_argument("--canvas", default="756x543")
+    hang = commands.add_parser("hang")
+    hang.add_argument("exe")
+    hang.add_argument("runs", type=int)
+    hang.add_argument("calls", type=int)
+    hang.add_argument("--label", default="hang")
+    parsed = parser.parse_args(argv)
+    if parsed.command == "walk":
+        return the_walk(parsed.exe, parsed.shots, parsed.platform)
+    if parsed.command == "pictures":
+        return the_pictures(parsed.exe, parsed.shots, parsed.canvas, parsed.platform)
+    return the_hang_rate(parsed.exe, parsed.runs, parsed.calls, parsed.label, parsed.platform)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

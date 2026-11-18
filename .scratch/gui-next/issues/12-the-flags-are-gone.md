@@ -35,7 +35,7 @@
 
 ## 五、账
 
-- [ ] `mmdm.api/4` → `mmdm.api/5`（算子表长大了两条），`docs/agents/operator-usage.md` 那个数跟着改。
+- [x] ~~`mmdm.api/4` → `mmdm.api/5`~~ —— 见第七节：号不动。
 - [ ] `docs/build/portable.md`、`docs/build/qt-gui.md` 里对这四条旗子的说法删掉/改成算子与 `python -`；顺手清掉文档里已经不存在的 `--screenshot`。
 - [ ] `docs/adr/0020-the-window-is-a-projection.md` 里「全量重算退到自检：`--self-test` …」那句改成 `self_test` 算子。
 - [ ] `src/gui/interface_help.cpp` 的帮助行同步。
@@ -47,3 +47,10 @@
 - [ ] 七步真窗口 `EXITCODE: 0 (0x0)`；`hang_rate 5 3` → 0/5。
 - [ ] 快档与全量测试绿、`lint` 绿；`mise run pack` 绿（含迁移后的包内检查），并给出包里那份 `python -` 真的读通了的读数。
 - [ ] `mise run pack` 的条目数与改名后那次（299 / 36,060,289 B 上下）的差要能逐条解释。
+
+## 七、裁决与器具（tech lead，2026-11-18）
+
+- **两条新算子都是 Internal**（`OperatorVisibility::Internal`）：`picture` 不对外，因为用户已经有 `screenshot`，不会想用 `picture`；`self_test` 同理，是我们自己的门。所以 `--api-json` 的 Visible 表**一行都没变**。
+- **`mmdm.api/4` 不换号**（上一节那段作废）：这个号管的是文档的形状（有哪些段、键叫什么），加算子不改变键。只有动了文档的键才换号。
+- 器具跟着代码入库：`.scratch/gui-next/harness/window.py`（真窗口 + 控制端口，`walk` / `pictures` / `hang` 三个子命令）。原来那份放在 `.dsh/scratch/` 的器具被另一个会话清掉了——**证据类的东西从此只放跟踪的 `.scratch/**` 或票面里**。
+- `picture` 算子到位之后，像素证据经它跑：`python .scratch/gui-next/harness/window.py pictures build/mmdm_gui.exe`（两例与基线逐字节比对）。
