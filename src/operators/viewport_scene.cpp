@@ -36,17 +36,6 @@ Mat4 instance_matrix(const InstanceTransform &transform) {
     return matrix;
 }
 
-std::string sha256_of_the_bone_stream(const ViewportScene &scene) {
-    DigestBuilder digest;
-    for (const ViewportInstanceData &data : scene.instances) {
-        digest.text(data.beat.version);
-        digest.floats(reinterpret_cast<const float *>(data.beat.bone_matrices.data()),
-                      data.beat.bone_matrices.size() * sizeof(Mat4) / sizeof(float));
-        digest.floats(data.beat.morph_weights.data(), data.beat.morph_weights.size());
-    }
-    return digest.hex();
-}
-
 AssetIdentity asset_identity_of(const ModelAsset &asset) {
     AssetIdentity identity;
     identity.source_path = asset.key.path;
@@ -649,7 +638,6 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const 
     //   这一拍算版本读了多少行骨矩阵：这一批的读数与装配留给上传账的那一条记录读同一处。
     scene.version_bone_matrix_rows = version_rows;
     assembly.version_bone_matrix_rows = version_rows;
-    scene.bone_matrix_sha256 = sha256_of_the_bone_stream(scene);
     //   那条记录的三个读者：合计、按场景次序的那几行，以及"这拍写了几个实例的顶点流"那一格。
     assembly.skin_count = assembly.stream_writes.size();
     assembly.skin_by_model.clear();

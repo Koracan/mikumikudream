@@ -166,8 +166,8 @@ struct ViewportInstanceData {
 };
 
 //   这一批的名字：哪一帧、哪一份编辑数据、哪一份视图，加上交给设备的顶点与索引有多少。它答的是"现在窗口
-//   里这一批就是刚装出来的那一批吗"，不是"这些字节是什么" —— 后者是这一批自己的摘要（bone_matrix_sha256、
-//   每份实例的 beat.version、camera_matrix_sha256），读数里各自有格。所以这里没有一个计数器：机器走过几帧、
+//   里这一批就是刚装出来的那一批吗"，不是"这些字节是什么" —— 后者是这一批自己的摘要（每份实例的
+//   beat.version、camera_matrix_sha256），读数里各自有格。所以这里没有一个计数器：机器走过几帧、
 //   先走过哪些帧，都不是这一批的事实，同一份值在两种走法下必须给出同一个名字。
 struct ViewportBatchIdentity {
     int frame = 0;
@@ -203,7 +203,6 @@ struct ViewportScene {
     std::size_t morph_weight_bytes = 0;
     //   这一拍算版本读了多少行骨矩阵：逐实例的版本只读姿态动过的那几份，其余沿用上一批那一个串。
     std::size_t version_bone_matrix_rows = 0;
-    std::string bone_matrix_sha256;
     std::vector<std::string> log;
     //   这一批蒙了几次（装配那一半数出来的那一格）：姿态没变时它是 0。合计是逐模型那几格的和。
     std::size_t skin_count = 0;
