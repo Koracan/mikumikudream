@@ -200,6 +200,7 @@ int the_window_runs(int argc, char **argv) {
         std::fflush(stderr);
         return operators::kRefused;
     }
+    use_the_display_unless_the_machine_has_none();
 
     qInstallMessageHandler(&MainWindow::print_the_qt_message);
     QGuiApplication app(argc, argv);
@@ -221,10 +222,12 @@ int the_window_runs(int argc, char **argv) {
         reason = "--port " + std::to_string(wish.port) + " (asked for on the command line)";
     }
     ControlPort port;
+    //   The errands outlive the port: the port keeps the pointer and calls it on a later turn, so an errands
+    //   object scoped to the block below would be a dangling reference by the time the first request arrives.
+    TheWindowErrands errands(window.host());
     PortWireStart wire;
     std::string file;
     if (port_is_on) {
-        TheWindowErrands errands(window.host());
         port.use_the_errands(errands);
         wire = port.start_the_wire(wish.given ? wish.port : 0);
         if (wire.refused) {

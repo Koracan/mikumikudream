@@ -14,5 +14,10 @@ std::string the_platform_refusal();
 //   machine with no desktop still answers every reading.
 void start_on_the_offscreen_platform_unless_one_was_named();
 
+//   The window entry calls this first: with a display it keeps the platform the machine's session names, and with
+//   none it draws offscreen. Qt's own answer to "no display" is an abort, and a window nobody can see is still a
+//   session (the control port keeps answering), which is what a headless run of this package is for.
+void use_the_display_unless_the_machine_has_none();
+
 }
 }

@@ -161,9 +161,20 @@ std::string the_font_directory_this_machine_has() {
     return std::string();
 }
 
-void start_on_the_offscreen_platform_unless_one_was_named() {
-    if (!qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
-        return;
+namespace {
+
+//   Does this machine have a display to put a window on? Windows processes always run on a window station (a service
+//   session has one too), so that question has one answer there; on the other platforms the two variables below are
+//   how a session says where its display is.
+bool the_machine_has_a_display() {
+#ifdef _WIN32
+    return true;
+#else
+    return !an_environment_text("DISPLAY").empty() || !an_environment_text("WAYLAND_DISPLAY").empty();
+#endif
+}
+
+void switch_to_the_offscreen_platform() {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     //   The headless platform is the one that needs a directory named for it, and this program is the one that chose
     //   it, so this program points it at the fonts the machine has: a directory a caller set on purpose is never
@@ -174,6 +185,26 @@ void start_on_the_offscreen_platform_unless_one_was_named() {
     const std::string fonts = the_font_directory_this_machine_has();
     if (!fonts.empty())
         qputenv("QT_QPA_FONTDIR", QByteArray::fromStdString(fonts));
+}
+
+}
+
+void start_on_the_offscreen_platform_unless_one_was_named() {
+    if (!qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
+        return;
+    switch_to_the_offscreen_platform();
+}
+
+void use_the_display_unless_the_machine_has_none() {
+    if (!qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
+        return;
+    if (the_machine_has_a_display())
+        return;
+    std::fprintf(stderr,
+                 "[WARN] gui: this machine has no display (neither $DISPLAY nor $WAYLAND_DISPLAY), so this run draws on "
+                 "the offscreen platform and shows its window to nobody; set QT_QPA_PLATFORM to name another one\n");
+    std::fflush(stderr);
+    switch_to_the_offscreen_platform();
 }
 
 }
