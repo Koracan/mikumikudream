@@ -7,10 +7,10 @@
 
 | 项 | 值 | 唯一来源 |
 |---|---|---|
-| Qt | 6.11.2（arch win64_msvc2022_64、archives {qtbase, qtdeclarative}：Core / Gui / Widgets 来自 qtbase，Qml / Quick / Quick Controls 与其 qml/ 模块来自 qtdeclarative） | `mise run fetch_qt`（装）＋ `tools/verify_qt.py`（收） |
-| 安装位置 | `<repo>/.dsh/qt/6.11.2/msvc2022_64`（`.dsh` 已 gitignore） | `mise run fetch_qt` |
+| Qt | 6.11.2（arch：Windows `win64_msvc2022_64`、Linux `linux_gcc_64`；archives：Windows {qtbase, qtdeclarative}，Linux 多一份 icu —— 那一份 Qt 链的是 ICU 73，发行版给的是更高的 soname。Core / Gui / Widgets 来自 qtbase，Qml / Quick / Quick Controls 与其 qml/ 模块来自 qtdeclarative） | `mise run fetch_qt`（装）＋ `tools/verify_qt.py`（收） |
+| 安装位置 | `<repo>/.dsh/qt/6.11.2/msvc2022_64`（Windows）或 `.../gcc_64`（Linux），`.dsh` 已 gitignore | `mise run fetch_qt` |
 | 安装器 | aqtinstall commit `7e5a5c3d95cf962cfc2f36c86ffa0d2c07f1a0d4`（= `3.3.1.dev79`），GitHub 归档 tarball 的 sha256 `aaa608c6d6dad68b4071a4982bd71833039b76b823b4da8dcf0aeb6624bc7a57` | `mise run fetch_qt`（装）＋ `verify_qt.py`（只收这个） |
-| 运行时库 | /MD（`MultiThreadedDLL`），Debug 配置同样成立 | `cmake/mmdm_common.cmake` 的 `mmdm_assert_md_runtime_library()` |
+| 运行时库 | Windows 上 /MD（`MultiThreadedDLL`），Debug 配置同样成立；Linux 没有这一层 | `cmake/mmdm_common.cmake` 的 `mmdm_assert_md_runtime_library()` |
 | 许可正文 | `licenses/Qt-LGPL-3.0.txt`、`licenses/Qt-GPL-3.0.txt` 两份全文按 sha256 钉死 | `tools/verify_qt.py`（构建时校验，改一个字就红） |
 | 逐文件清单 | pin 列的每个必需文件 + sha256，记在安装目录的 `mmdm_qt_stamp.json` | `tools/verify_qt.py` |
 
@@ -25,11 +25,12 @@
 * 装到别处：`export MMDM_QT_OUT=<目录>`（默认 `<repo>/.dsh/qt`）；换解释器前缀：`export MMDM_PYTHON_ROOT=<前缀>`（同一个 MMDM_PYTHON_ROOT 构建入口也在用）。
 
 * 脚本自己钉死 `--arch` / `--archives` / `--index-url` 与 tarball 的 sha256；失败时按 rc 点名（缺 python / venv / pip / aqt / 安装 / 校验 / 下载 / 哈希…），照那行 `[FAIL]` 修。
+* Linux 上 Qt 的二进制不带你机器上的每一枚依赖：平台插件（`libqxcb.so`）与 Qt 库要发行版提供的 `libglib2.0-0`、`libfontconfig1`、`libfreetype6`、`libxkbcommon-x11-0`、`libxcb-cursor0` 与其余 `libxcb-*`。缺哪一枚，`mise run fetch_qt` 在装完后用 `ldd` 点名（`[FAIL] a platform plugin cannot load its shared libraries: …`）；那一行修掉窗口才起得来。
 
 ## 构建
 
 ```sh
-    export MMDM_QT_ROOT=<repo>/.dsh/qt/6.11.2/msvc2022_64
+    export MMDM_QT_ROOT=<repo>/.dsh/qt/6.11.2/msvc2022_64     # Linux 上是 .../gcc_64
     export MMDM_QT_AUTO=1                 # 没显式给 MMDM_QT_ROOT 时自找（工作树里没有 .dsh，Qt 只有主检出那一份）
     mise run build         # 透传成 -DMMDM_QT_ROOT；产出 build/mmdm_gui.exe（QML 场景编在它自己的 Qt 资源里）
     mise run test          # mise run build + 快档（tests/run_all.py --tier fast，默认）
@@ -38,9 +39,9 @@
     mise run test --no-build     # 我自己建好了：一份都不建，在盘上那份上测（守卫照旧生效）
 ```
 
-* `MMDM_QT_ROOT` 未设或空串则 GUI 整体跳过、退出码 0：`[INFO] 跳过 GUI：未设置 MMDM_QT_ROOT（缺钉死的 Qt 6.11.2 win64_msvc2022_64…）`，随后 `[OK] …mmdm.exe`。没有 GUI 的构建是合法的，不是失败。
+* `MMDM_QT_ROOT` 未设或空串则 GUI 整体跳过、退出码 0：`[INFO] 跳过 GUI：未设置 MMDM_QT_ROOT（缺的是钉死的 Qt 6.11.2 与它的 arch…）`，随后 `[OK] …mmdm.exe`。没有 GUI 的构建是合法的，不是失败。
 * 指向不存在的目录则 configure 红；指向存在但校验不过的目录则 configure 红（逐条 `[FAIL]`）。两种情况都不退化成「跳过 GUI」：路径写错必须当场看得见。
-* `MMDM_QT_AUTO=1` 表示未显式给 `MMDM_QT_ROOT` 时按 `.dsh` 的候选顺序自找（`tools/verify_qt.py --print-auto-root`：主检出的 `.dsh/qt/6.11.2/msvc2022_64` 是第一自动候选），找到就打印 `[INFO] MMDM_QT_AUTO=1: Qt found automatically = …` 再照常 configure；一个候选都没有则打印找过的候选、按「这次没有 GUI」继续（rc=0，不是失败）。显式给的 `MMDM_QT_ROOT` 永远优先，`MMDM_GUI_OFF=1` 仍然表示这次就是要没有 GUI。
+* `MMDM_QT_AUTO=1` 表示未显式给 `MMDM_QT_ROOT` 时按 `.dsh` 的候选顺序自找（`tools/verify_qt.py --print-auto-root`：主检出的 `.dsh/qt/6.11.2/<arch>` 是第一自动候选），找到就打印 `[INFO] MMDM_QT_AUTO=1: Qt found automatically = …` 再照常 configure；一个候选都没有则打印找过的候选、按「这次没有 GUI」继续（rc=0，不是失败）。显式给的 `MMDM_QT_ROOT` 永远优先，`MMDM_GUI_OFF=1` 仍然表示这次就是要没有 GUI。
 * 通过校验时 configure 打印 `[OK] Qt 校验通过：…` 再 `find_package(Qt6 COMPONENTS Core Gui Widgets Quick Qml QuickControls2)`；Debug 配置同样成立。
 * 开发构建与便携构建建的是同一扇窗 `build/mmdm_gui.exe`；包内因此只有一份 GUI。
 * `build/mmdm_gui.exe` 受陈旧守卫管（`tests/run_all.py`）：改过源码要先 `mise run build` 再跑测试，否则 rc=2。
@@ -57,18 +58,18 @@
 ## 跑 GUI 与自检
 
 ```sh
-    export PATH=<repo>/.dsh/qt/6.11.2/msvc2022_64/bin:PATH
-    build/mmdm_gui.exe --version       # 这一份构建的版本串（不建窗口）
-    build/mmdm_gui.exe --api-json      # 算子表、退出码与 schema 串，JSON（不建窗口）
-    build/mmdm_gui.exe                 # 不带参数 = **产品窗口**（真窗口；菜单就是真的）
+    export PATH=<repo>/.dsh/qt/6.11.2/msvc2022_64/bin:PATH   # Windows：Qt 的 DLL 从这里来（Linux 不需要：构建树 RPATH 已指向 Qt 的 lib）
+    build/mmdm_gui(.exe) --version       # 这一份构建的版本串（不建窗口）
+    build/mmdm_gui(.exe) --api-json      # 算子表、退出码与 schema 串，JSON（不建窗口）
+    build/mmdm_gui(.exe)                 # 不带参数 = **产品窗口**（真窗口；菜单就是真的）
 ```
 
 窗口能做什么、做成什么样，都由算子回答：`build/mmdm_gui.exe python -` 从标准输入读一段脚本，脚本里按名字调
 （`render_frame` 把这一帧画成 PNG，`screenshot` 抓整窗，`beat_viewport` 走一拍，`capability_table` 报控件与菜单）。
 命令行只有 `--help` / `--version` / `--api-json` / `python` / `--port` / `--no-port` 六件，没有别的入口。
 
-* 平台：`QT_QPA_PLATFORM` 为空时进程自己设 `offscreen`（无头）；要看真窗口由调用者显式 `export QT_QPA_PLATFORM=windows`。
-* SDK 布局下只依赖 `<Qt>/bin` 里的那几枚 DLL（动态链接）：把 `<Qt>/bin` 放进 `PATH` 即可，`plugins/` 与 `qml/` 按 Qt 自己的布局从安装根解析，不用额外设置。
+* 平台：`python` 那一入口在 `QT_QPA_PLATFORM` 为空时进程自己设 `offscreen`（无头）；产品窗口不带参数跑，用的是 Qt 自己挑的平台插件（Windows 是 `windows`，Linux 是 `xcb`，要显式点名就 `export QT_QPA_PLATFORM=xcb`）。
+* Windows 的 SDK 布局下只依赖 `<Qt>/bin` 里的那几枚 DLL（动态链接）：把 `<Qt>/bin` 放进 `PATH` 即可。Linux 上 `libQt6*.so.6` 由构建树与安装树的 RPATH 找到，`plugins/` 与 `qml/` 由 Qt 按安装根解析，不用额外设置。
 * `build/mmdm_gui.exe` 的 QML 源编在 exe 自己的 Qt 资源里（`src/gui/qml/`），Qt 自己的模块（`QtQuick`、`QtQuick.Controls` 及其 Fusion 样式）从 `<Qt>/qml` 解析。
 * 测试入口可以点名窗口程序：`mise run test --mmdm_gui <exe>`（缺省是 `build/mmdm_gui.exe`；只有`tests/window_ledger.py` 里登记为开真窗口的那些模块被重定向，其余模块仍测 `--mmdm` 那一份）。
 * 全部 flag 与用法文本的唯一来源是 `src/gui/main.cpp`：`build/mmdm_gui.exe --help`。

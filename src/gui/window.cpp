@@ -36,6 +36,7 @@
 #include <map>
 #include <utility>
 
+#ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -43,6 +44,9 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include <ctime>
+#endif
 
 namespace mmdm {
 namespace gui {
@@ -71,11 +75,19 @@ std::int64_t the_time_now_ns() {
 }
 
 //   The cycles this thread has run: the one counter Windows moves for a stretch shorter than its timer tick, which is
-//   where the user and kernel times a thread is given stand still.
+//   where the user and kernel times a thread is given stand still. POSIX has that counter in nanoseconds instead, so
+//   the same calibration below measures a rate of 1000 per microsecond and the two readers stay one implementation.
 unsigned long long the_cycles_this_thread_has_run() {
+#ifdef _WIN32
     unsigned long long cycles = 0;
     ::QueryThreadCycleTime(::GetCurrentThread(), &cycles);
     return cycles;
+#else
+    timespec now{};
+    ::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now);
+    return static_cast<unsigned long long>(now.tv_sec) * 1000000000ULL +
+           static_cast<unsigned long long>(now.tv_nsec);
+#endif
 }
 
 //   Windows publishes a thread's cycle count and no rate for it, so the two are put side by side once, before the first

@@ -347,9 +347,11 @@ std::unique_ptr<QRhi> make_verified_rhi(const RhiRequest &request, std::string *
     }
 
     const QRhi::Implementation impl = rhi_implementation(request.backend);
+    QRhiNullInitParams null_params;
+#ifdef Q_OS_WIN
     QRhiD3D11InitParams d3d11_params;
     QRhiD3D12InitParams d3d12_params;
-    QRhiNullInitParams null_params;
+#endif
 #if QT_CONFIG(vulkan) && __has_include(<vulkan/vulkan.h>)
     QRhiVulkanInitParams vulkan_params;
 #endif
@@ -357,12 +359,19 @@ std::unique_ptr<QRhi> make_verified_rhi(const RhiRequest &request, std::string *
     std::string unavailable;
 
     switch (impl) {
+#ifdef Q_OS_WIN
     case QRhi::D3D11:
         params = &d3d11_params;
         break;
     case QRhi::D3D12:
         params = &d3d12_params;
         break;
+#else
+    case QRhi::D3D11:
+    case QRhi::D3D12:
+        unavailable = request.name;
+        break;
+#endif
     case QRhi::Null:
         params = &null_params;
         break;
@@ -390,8 +399,8 @@ std::unique_ptr<QRhi> make_verified_rhi(const RhiRequest &request, std::string *
     if (!unavailable.empty()) {
         *failure += "[FAIL] viewport: --rhi " + request.name +
                     " backend cannot be created in this build / on this machine:" + unavailable +
-                    " (the headless probe only builds InitParams for D3D11/D3D12/Null; the"
-                    " config_qtbase.summary of the Qt here says Metal=no, and there is no <vulkan/vulkan.h>)."
+                    " (the headless probe builds InitParams only for the backends this platform has:"
+                    " D3D11/D3D12 on Windows, Null everywhere, Vulkan where Qt and its headers have it)."
                     " That does not mean usable: what the viewport requires is exactly the backend that was requested.";
     } else {
         rhi.reset(QRhi::create(impl, params, flags));

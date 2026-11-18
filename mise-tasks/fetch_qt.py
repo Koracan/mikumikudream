@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-#MISE description="取回钉住的 Qt（6.11.2 / win64_msvc2022_64 / qtbase + qtdeclarative，aqtinstall 也钉死）到 .dsh/qt"
+#MISE description="取回钉住的 Qt（6.11.2 / win64_msvc2022_64 或 linux_gcc_64 / qtbase + qtdeclarative，aqtinstall 也钉死）到 .dsh/qt"
 """从零取回**钉住的** Qt：安装什么（版本 / arch / archives / aqtinstall 的 commit + tarball sha256）
 全都住在 tools/verify_qt.py 这一份里，装完再由它判一次（stamp 与 pin 必须逐项相等）。
 
@@ -71,6 +71,31 @@ def already_installed(python, qt_root):
 
 def env_force():
     return os.environ.get(ENV_FORCE, "") not in ("", "0")
+
+
+def unloadable_platform_plugins(qt_root):
+    """Linux: the shared libraries the platform plugins cannot find (ldd's "not found" lines).
+
+    A window that will not open is most often the machine missing the xcb pieces, not a wrong Qt; naming them
+    beats Qt's own "could not load the Qt platform plugin xcb". A machine without ldd says nothing here.
+    """
+    if os.name == "nt":
+        return []
+    missing = []
+    for name in ("libqxcb.so", "libqoffscreen.so"):
+        path = os.path.join(qt_root, "plugins", "platforms", name)
+        if not os.path.isfile(path):
+            continue
+        try:
+            proc = subprocess.run(["ldd", path], capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace")
+        except OSError:
+            return []
+        for line in (proc.stdout or "").splitlines():
+            entry = "%s needs %s" % (name, line.strip()) if "not found" in line else ""
+            if entry and entry not in missing:
+                missing.append(entry)
+    return missing
 
 
 def installed_aqt_version(venv_python):
@@ -161,11 +186,12 @@ def main():
         fail("aqt is missing after pip install: %s" % aqt)
         return EXIT_NO_AQT
 
-    print("[INFO] aqt install-qt windows desktop %s %s --archives %s"
-          % (verify_qt.QT_VERSION, verify_qt.QT_ARCH, archives))
+    platform_name = "windows" if os.name == "nt" else "linux"
+    print("[INFO] aqt install-qt %s desktop %s %s --archives %s"
+          % (platform_name, verify_qt.QT_VERSION, verify_qt.QT_ARCH, archives))
     # aqt 会把 aqtinstall.log 写进 CWD：cwd 定在（被 gitignore 的）安装树里，仓库根保持干净。
     #   --archives 收的是多个 argv 元素：一个带空格的词会被当成一个不存在的档案名，而 aqt 可能照旧 rc=0。
-    argv = [aqt, "install-qt", "windows" if os.name == "nt" else "linux",
+    argv = [aqt, "install-qt", platform_name,
             "desktop", verify_qt.QT_VERSION, verify_qt.QT_ARCH, "--archives",
             *verify_qt.QT_ARCHIVES, "--outputdir", qt_out, "--timeout", "30"]
     if subprocess.run(argv, cwd=qt_out).returncode != 0:
@@ -181,6 +207,13 @@ def main():
         fail("the freshly installed Qt did not pass tools/verify_qt.py (rc=%d); no stamp was written"
              % rc)
         return EXIT_VERIFY
+
+    missing_libraries = unloadable_platform_plugins(qt_root)
+    for line in missing_libraries:
+        fail("a platform plugin cannot load its shared libraries: " + line)
+    if missing_libraries:
+        print("[WARN] the window cannot open until the distribution packages that provide those libraries are"
+              " installed; the rest of this install is fine", file=sys.stderr)
 
     print("[OK] Qt %s %s archives=%s installed at %s"
           % (verify_qt.QT_VERSION, verify_qt.QT_ARCH, archives, qt_root))

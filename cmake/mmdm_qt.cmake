@@ -23,15 +23,11 @@ function(mmdm_setup_qt)
   endif()
 
   if(_root STREQUAL "")
-    message(STATUS "[INFO] 跳过 GUI：未设置 MMDM_QT_ROOT（缺钉死的 Qt 6.11.2 win64_msvc2022_64）")
+    message(STATUS "[INFO] 跳过 GUI：未设置 MMDM_QT_ROOT（缺的是钉死的 Qt 6.11.2 与它的 arch，见 tools/verify_qt.py）")
     return()
   endif()
 
   # 到这里是调用者明确要 Qt；任何一步不过都必须红。
-  if(NOT MSVC)
-    message(FATAL_ERROR "MMDM_QT_ROOT=${_root} 要求 MSVC：钉死的 Qt 是 win64_msvc2022_64。"
-                        "非 MSVC 平台上没有 Qt 配方，请不要设 MMDM_QT_ROOT。")
-  endif()
   if(NOT IS_DIRECTORY "${_root}")
     message(FATAL_ERROR "MMDM_QT_ROOT 指向的不是一个目录：${_root}\n"
                         "这里不退回到跳过 GUI：路径写错必须当场看得见")
@@ -60,11 +56,14 @@ function(mmdm_setup_qt)
   list(PREPEND CMAKE_PREFIX_PATH "${_root}")
   find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Quick Qml QuickControls2)
   # Qt 的 Debug 导入库是 /MDd，本仓所有配置都是 /MD，混链报 LNK2038；映射到 Qt 的 RELEASE 变体。
-  foreach(_mmdm_qt_target Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Quick Qt6::Qml Qt6::QuickControls2)
-    set_property(TARGET "${_mmdm_qt_target}" PROPERTY MAP_IMPORTED_CONFIG_DEBUG RELEASE)
-    set_property(TARGET "${_mmdm_qt_target}" PROPERTY MAP_IMPORTED_CONFIG_RELWITHDEBINFO RELEASE)
-    set_property(TARGET "${_mmdm_qt_target}" PROPERTY MAP_IMPORTED_CONFIG_MINSIZEREL RELEASE)
-  endforeach()
+  # 这条只对 MSVC 有对象：Linux 的 Qt 只发布 Release 一份，没有 /MDd 这一层。
+  if(MSVC)
+    foreach(_mmdm_qt_target Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Quick Qt6::Qml Qt6::QuickControls2)
+      set_property(TARGET "${_mmdm_qt_target}" PROPERTY MAP_IMPORTED_CONFIG_DEBUG RELEASE)
+      set_property(TARGET "${_mmdm_qt_target}" PROPERTY MAP_IMPORTED_CONFIG_RELWITHDEBINFO RELEASE)
+      set_property(TARGET "${_mmdm_qt_target}" PROPERTY MAP_IMPORTED_CONFIG_MINSIZEREL RELEASE)
+    endforeach()
+  endif()
 
   message(STATUS "[INFO] GUI 开启：mmdm_gui 链接 ${_root}（运行前把 ${_root}/bin 放进 PATH；"
                  "QML 模块从 ${_root}/qml 解析，动态链接是 Qt 的 LGPLv3 要求）")

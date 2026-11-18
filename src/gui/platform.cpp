@@ -17,8 +17,22 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-//   Windows is the only target of this build, so the list separator is ';' and there is no second spelling to carry.
+//   The list separator and the plugin file name are the two things each platform spells its own way here.
+#ifdef _WIN32
 constexpr char kListSeparator = ';';
+constexpr char kTheDefaultPlatform[] = "windows";
+#else
+constexpr char kListSeparator = ':';
+constexpr char kTheDefaultPlatform[] = "xcb";
+#endif
+
+std::string the_plugin_file_name(const std::string &name) {
+#ifdef _WIN32
+    return "q" + name + ".dll";
+#else
+    return "libq" + name + ".so";
+#endif
+}
 
 std::string an_environment_text(const char *name) { return qgetenv(name).toStdString(); }
 
@@ -46,7 +60,9 @@ void add_once(std::vector<std::string> &dirs, const std::string &dir) {
     if (dir.empty())
         return;
     std::string native = dir;
+#ifdef _WIN32
     std::replace(native.begin(), native.end(), '/', '\\');
+#endif
     if (std::find(dirs.begin(), dirs.end(), native) == dirs.end())
         dirs.push_back(native);
 }
@@ -56,7 +72,7 @@ void add_once(std::vector<std::string> &dirs, const std::string &dir) {
 std::vector<std::string> the_platforms_asked_for(const std::string &raw) {
     std::vector<std::string> names;
     if (raw.empty()) {
-        names.push_back("windows");
+        names.push_back(kTheDefaultPlatform);
         return names;
     }
     for (const std::string &item : split(raw, kListSeparator)) {
@@ -94,7 +110,7 @@ std::vector<std::string> the_places_a_plugin_may_stand() {
 bool a_plugin_is_there(const std::vector<std::string> &names, const std::vector<std::string> &dirs) {
     for (const std::string &name : names)
         for (const std::string &dir : dirs)
-            if (mmdm::file_exists(dir + "/q" + name + ".dll"))
+            if (mmdm::file_exists(dir + "/" + the_plugin_file_name(name)))
                 return true;
     return false;
 }
@@ -117,7 +133,7 @@ std::string the_platform_refusal() {
             files += " or ";
         }
         asked += "'" + name + "'";
-        files += "q" + name + ".dll";
+        files += the_plugin_file_name(name);
     }
     std::string searched;
     for (const std::string &dir : dirs) {

@@ -70,14 +70,19 @@ import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节）
 # ============================ 钉死值（改这里就是改「接受什么」） ============================
 
 #: Qt 版本。安装目录里 lib/cmake/Qt6*/Qt6*ConfigVersion.cmake 必须也这么写，否则红。
+#: 两个平台是同一份版本：窗口的 QML 与 QQuickItem 装配不该因为平台换一套。
 QT_VERSION = "6.11.2"
-#: aqtinstall 的 arch 名字（命令行用这个）。
-QT_ARCH = "win64_msvc2022_64"
-#: aqtinstall 落盘的目录名（<outdir>/<version>/<这个>）。
-QT_DIR_NAME = "msvc2022_64"
+#: aqtinstall 的 arch 名字（命令行用这个）。两个平台的名字不是同一个规则，故按平台分开。
+QT_ARCH = "win64_msvc2022_64" if os.name == "nt" else "linux_gcc_64"
+#: aqtinstall 落盘的目录名（<outdir>/<version>/<这个>）。它与 QT_ARCH 不是同一个字符串。
+QT_DIR_NAME = "msvc2022_64" if os.name == "nt" else "gcc_64"
+#: 判定「这个根上真的有一份 Qt」的那一个文件：显式给的 MMDM_QT_ROOT 错了必须当场红。
+QT_PROBE_FILE = "bin/Qt6Core.dll" if os.name == "nt" else "lib/libQt6Core.so.6"
 #: 钉死的 archives 集合。qtbase 给 Core/Gui/Widgets/Network/OpenGL；qtdeclarative 给 Qml/Quick 与
-#: Quick Controls（含 Fusion 样式）的全部 DLL、cmake 包与 qml/ 模块。
-QT_ARCHIVES = ["qtbase", "qtdeclarative"]
+#: Quick Controls（含 Fusion 样式）的全部库、cmake 包与 qml/ 模块。
+#: Linux 多一个 icu：那一份 Qt 的二进制链的是 ICU 73，而发行版给的是更高的 soname，所以 rcc 与
+#: libQt6Core 只有把 Qt 自己随附的那三枚 libicu*.so.73 装进 <根>/lib 才起得来（RUNPATH 是 $ORIGIN/../lib）。
+QT_ARCHIVES = ["qtbase", "qtdeclarative"] if os.name == "nt" else ["icu", "qtbase", "qtdeclarative"]
 
 #: aqtinstall 的 pin 是一个 **git commit**，不是 PyPI 版本号。理由（2026-09 在本仓库实测）：
 #: PyPI 上最新的 3.3.0 **装不了 Qt 6.11.2** —— 它只按版本名拼仓库目录，于是去找
@@ -106,7 +111,7 @@ STAMP_SCHEMA = "mmdm.qt_stamp/1"
 #: 外加每个用到的 qml/ 模块的签名（qmldir 与它的 release 插件）。签名这一层就够了：模块的 .qml 文件是
 #: 同一份安装里随模块一起落的，而「这一份安装是谁」由下面的版本断言与 stamp 回答；把几百个 .qml 逐个钉
 #: 进来只会多一份会漂的清单。
-REQUIRED_FILES = [
+_REQUIRED_FILES_WINDOWS = [
     "bin/Qt6Core.dll",
     "bin/Qt6Gui.dll",
     "bin/Qt6Widgets.dll",
@@ -166,6 +171,73 @@ REQUIRED_FILES = [
     "qml/QtQuick/Controls/Fusion/impl/qtquickcontrols2fusionstyleimplplugin.dll",
 ]
 
+#: Linux 的同一份清单：链接期认不带版本号的 .so，运行期认 .so.6；qml 插件的文件名多了 lib 前缀。
+_REQUIRED_FILES_LINUX = [
+    "lib/libQt6Core.so.6",
+    "lib/libQt6Gui.so.6",
+    "lib/libQt6Widgets.so.6",
+    "lib/libQt6Network.so.6",
+    "lib/libQt6OpenGL.so.6",
+    "lib/libQt6Qml.so.6",
+    "lib/libQt6QmlMeta.so.6",
+    "lib/libQt6QmlModels.so.6",
+    "lib/libQt6QmlWorkerScript.so.6",
+    "lib/libQt6Quick.so.6",
+    "lib/libQt6QuickTemplates2.so.6",
+    "lib/libQt6QuickControls2.so.6",
+    "lib/libQt6QuickControls2Impl.so.6",
+    "lib/libQt6QuickControls2Basic.so.6",
+    "lib/libQt6QuickControls2BasicStyleImpl.so.6",
+    "lib/libQt6QuickControls2Fusion.so.6",
+    "lib/libQt6QuickControls2FusionStyleImpl.so.6",
+    "lib/libicui18n.so.73",
+    "lib/libicuuc.so.73",
+    "lib/libicudata.so.73",
+    "lib/libQt6Core.so",
+    "lib/libQt6Gui.so",
+    "lib/libQt6Widgets.so",
+    "lib/libQt6Qml.so",
+    "lib/libQt6Quick.so",
+    "lib/libQt6QuickControls2.so",
+    "lib/cmake/Qt6/Qt6Config.cmake",
+    "lib/cmake/Qt6/Qt6ConfigVersion.cmake",
+    "lib/cmake/Qt6Core/Qt6CoreConfig.cmake",
+    "lib/cmake/Qt6Core/Qt6CoreConfigVersion.cmake",
+    "lib/cmake/Qt6Gui/Qt6GuiConfig.cmake",
+    "lib/cmake/Qt6Widgets/Qt6WidgetsConfig.cmake",
+    "lib/cmake/Qt6Qml/Qt6QmlConfig.cmake",
+    "lib/cmake/Qt6Quick/Qt6QuickConfig.cmake",
+    "lib/cmake/Qt6QuickControls2/Qt6QuickControls2Config.cmake",
+    "plugins/platforms/libqoffscreen.so",
+    "plugins/platforms/libqxcb.so",
+    "qml/QtQml/qmldir",
+    "qml/QtQml/libqmlplugin.so",
+    "qml/QtQml/Models/qmldir",
+    "qml/QtQml/Models/libmodelsplugin.so",
+    "qml/QtQml/WorkerScript/qmldir",
+    "qml/QtQml/WorkerScript/libworkerscriptplugin.so",
+    "qml/QtQuick/qmldir",
+    "qml/QtQuick/libqtquick2plugin.so",
+    "qml/QtQuick/Window/qmldir",
+    "qml/QtQuick/Window/libquickwindowplugin.so",
+    "qml/QtQuick/Templates/qmldir",
+    "qml/QtQuick/Templates/libqtquicktemplates2plugin.so",
+    "qml/QtQuick/Controls/qmldir",
+    "qml/QtQuick/Controls/libqtquickcontrols2plugin.so",
+    "qml/QtQuick/Controls/impl/qmldir",
+    "qml/QtQuick/Controls/impl/libqtquickcontrols2implplugin.so",
+    "qml/QtQuick/Controls/Basic/qmldir",
+    "qml/QtQuick/Controls/Basic/libqtquickcontrols2basicstyleplugin.so",
+    "qml/QtQuick/Controls/Basic/impl/qmldir",
+    "qml/QtQuick/Controls/Basic/impl/libqtquickcontrols2basicstyleimplplugin.so",
+    "qml/QtQuick/Controls/Fusion/qmldir",
+    "qml/QtQuick/Controls/Fusion/libqtquickcontrols2fusionstyleplugin.so",
+    "qml/QtQuick/Controls/Fusion/impl/qmldir",
+    "qml/QtQuick/Controls/Fusion/impl/libqtquickcontrols2fusionstyleimplplugin.so",
+]
+
+REQUIRED_FILES = _REQUIRED_FILES_WINDOWS if os.name == "nt" else _REQUIRED_FILES_LINUX
+
 #: 发布包必须附的许可正文（仓库内路径 -> sha256）。校验它们是为了让「附全文」这件事有守卫：
 #: 改动或删掉这两份文件，构建当场红。sha256 的算法与 THIRD_PARTY_NOTICES 记的一致 —— 对**提交里的
 #: blob 字节**取 sha256（licenses/.gitattributes 里是 * -text，所以检出字节 == blob 字节）。
@@ -210,11 +282,11 @@ def qt_root_auto(anchor=None):
     构建那条路**只吃显式指定**（`--root` / `$MMDM_QT_ROOT`）——
     不许静默换一个 Qt，路径写错必须当场看得见。所以本函数只服务两件事：
     诊断消息（“其实就在这里”）与 GUI 那边的候选表。
-    存在性口径与 GUI 一致：`<根>/bin` 是目录。
+    存在性口径与 GUI 一致：`<根>/` + QT_PROBE_FILE 在。
     """
     anchor = os.path.abspath(anchor or REPO_ROOT)
     def has_bin(path):
-        return os.path.isdir(os.path.join(path, "bin"))
+        return os.path.isfile(os.path.join(path, QT_PROBE_FILE.replace("/", os.sep)))
     for label, path in qt_candidates(anchor):
         if has_bin(path):
             return path, label
@@ -237,15 +309,15 @@ def qt_root(anchor=None, say=None):
     say = say or (lambda text: print(text, file=sys.stderr))
     explicit = os.environ.get(ENV_QT_ROOT, "")
     if explicit:
-        if not os.path.isfile(os.path.join(explicit, "bin", "Qt6Core.dll")):
-            say('[FAIL] %s is set but "%s" has no bin/Qt6Core.dll' % (ENV_QT_ROOT, explicit))
+        if not os.path.isfile(os.path.join(explicit, QT_PROBE_FILE.replace("/", os.sep))):
+            say('[FAIL] %s is set but "%s" has no %s' % (ENV_QT_ROOT, explicit, QT_PROBE_FILE))
             say("[FAIL] an explicitly given path that is wrong must be loud, never a silent fallback")
             return None, QT_EXIT_QT_BROKEN
         return explicit, QT_EXIT_OK
     for _label, path in qt_candidates(anchor):
-        if os.path.isfile(os.path.join(path, "bin", "Qt6Core.dll")):
+        if os.path.isfile(os.path.join(path, QT_PROBE_FILE.replace("/", os.sep))):
             return path, QT_EXIT_OK
-    say("[FAIL] Qt %s / win64_%s not found. Candidates tried, in this order:" % (QT_VERSION, QT_DIR_NAME))
+    say("[FAIL] Qt %s / %s not found. Candidates tried, in this order:" % (QT_VERSION, QT_ARCH))
     say("[FAIL]  1) $%s -- not set here" % ENV_QT_ROOT)
     say("[FAIL]  %s" % dsh_root.render(qt_candidates(anchor)))
     say("[FAIL]  fetch it with: mise run fetch_qt, then point %s at that prefix" % ENV_QT_ROOT)
@@ -542,7 +614,7 @@ def self_test(base):
     os.remove(os.path.join(del_root, dropped.replace("/", os.sep)))
 
     byte_root, _b, _bp = clone("tamper-byte")
-    with open(os.path.join(byte_root, "bin", "Qt6Core.dll"), "ab") as fh:
+    with open(os.path.join(byte_root, QT_PROBE_FILE.replace("/", os.sep)), "ab") as fh:
         fh.write(b"X")
 
     inst_root, inst_stamp, inst_path = clone("tamper-install-version")
