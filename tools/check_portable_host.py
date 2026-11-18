@@ -239,11 +239,10 @@ def check_control_port_in_purified_env(root, work_root=None, timeout=PORT_TIMEOU
                        "the port number is the one the product reported: %s" % port,
                        "that line did not report a connectable port number: %r" % reported.get("port"))
             published = session.port_file
-            ok &= note(published is not None and int(published.get("port", 0)) == port
-                       and published.get("protocol") == common.PORT_PROTOCOL,
-                       "the %s in the portable data directory reports the same number and the protocol this wire"
-                       " speaks (%s): %s" % (PORT_PUBLISHED_FILE, common.PORT_PROTOCOL, port),
-                       "the portable data directory has no %s (or the number / the protocol does not match): %r"
+            ok &= note(published is not None and int(published.get("port", 0)) == port,
+                       "the %s in the portable data directory reports the same number: %s"
+                       % (PORT_PUBLISHED_FILE, port),
+                       "the portable data directory has no %s (or the number does not match): %r"
                        % (PORT_PUBLISHED_FILE, published))
             if isinstance(port, int) and port > 1:
                 response = run_script_at(port, "result = {'one': 1}")
@@ -534,7 +533,7 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
         host_record = (process_identity.of(
             host_pid, witness="the host printed this pid itself on its own pipe (the start line)")
             if host_pid else None)
-        missing = [name for name in ("address", "port", "protocol", "pid", "authentication")
+        missing = [name for name in ("address", "port", "pid", "authentication")
                    if name not in start_fields]
         started_ok = note(start_rc == 0 and start is not None and not missing,
                           "--session start started a host and printed its port and pid: %s"
@@ -551,13 +550,10 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
                                   start_fields.get("authentication")),
                                "the line does not carry a usable port/pid/authentication: %s"
                                % one_line(start.get("raw", "")))
-            started_ok &= note(start_fields.get("protocol") == common.PORT_PROTOCOL
-                               and start_fields.get("address") == common.LOOPBACK_ADDRESS,
-                               "the line reports the protocol this port speaks (%s) on the loopback address"
-                               % common.PORT_PROTOCOL,
-                               "the line says protocol=%r address=%r while the wire speaks %s on %s"
-                               % (start_fields.get("protocol"), start_fields.get("address"),
-                                  common.PORT_PROTOCOL, common.LOOPBACK_ADDRESS))
+            started_ok &= note(start_fields.get("address") == common.LOOPBACK_ADDRESS,
+                               "the line reports the loopback address",
+                               "the line says address=%r while the wire speaks on %s"
+                               % (start_fields.get("address"), common.LOOPBACK_ADDRESS))
 
         published = None
         if os.path.isfile(port_file):
@@ -568,7 +564,6 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
         agrees = (isinstance(published, dict)
                   and str(published.get("port", "")) == str(host_port or "")
                   and str(published.get("pid", "")) == str(host_pid or "")
-                  and published.get("protocol") == start_fields.get("protocol")
                   and published.get("address") == common.LOOPBACK_ADDRESS
                   and published.get("authentication") == "none")
         note(started_ok and agrees,

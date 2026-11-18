@@ -210,15 +210,7 @@ PhysicsProfileLoad load_from_text(const std::string &text, const std::string &di
     p.origin = origin;
     p.source_path = origin == PhysicsProfile::Origin::BuiltinDefault ? std::string() : display_path;
 
-    read_string(root, "profile", "schema", p.schema, result.errors);
-    if (const pjson::Value *schema = root.find("schema");
-        schema != nullptr && schema->is_string() && schema->text != kPhysicsProfileSchema) {
-        result.errors.push_back("schema must be \"" + std::string(kPhysicsProfileSchema) + "\", got \"" + schema->text +
-                                "\": that is an old profile version and this build wants the new "
-                                "one; an old profile file is refused by name, and there is no migration");
-    }
     read_string(root, "profile", "name", p.name, result.errors);
-    read_string(root, "profile", "version", p.version, result.errors);
 
     double frame_rate = 0.0;
     if (read_number(root, "profile", "frame_rate", frame_rate, result.errors))
@@ -318,8 +310,8 @@ PhysicsProfileLoad load_from_text(const std::string &text, const std::string &di
     }
 
     report_unknown_keys(root, "profile",
-                        {"schema", "name", "version", "frame_rate", "substeps", "gravity", "solver", "erp", "erp2",
-                         "sleeping", "additional_damping", "joints", "preroll"},
+                        {"name", "frame_rate", "substeps", "gravity", "solver", "erp", "erp2", "sleeping",
+                         "additional_damping", "joints", "preroll"},
                         result.log);
 
     if (result.errors.empty())
@@ -340,7 +332,7 @@ PhysicsProfileLoad load_physics_profile_file(const std::string &path) {
     if (result.errors.empty()) {
         result.log.insert(result.log.begin(),
                           log_line(LogLevel::Info, "physics profile: " + path + " (name '" + result.profile.name +
-                                                       "', schema " + result.profile.schema + ", substeps default " +
+                                                       "', substeps default " +
                                                        std::to_string(result.profile.substeps) + " allowed " +
                                                        result.profile.allowed_substeps_text() + ")"));
     }

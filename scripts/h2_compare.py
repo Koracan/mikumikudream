@@ -17,7 +17,6 @@ import math
 import os
 import sys
 
-SCHEMA = "mmdm.h2/1"
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 if os.path.join(REPO_ROOT, "tools") not in sys.path:
@@ -677,7 +676,6 @@ def parse_args(argv):
 
 def write_h2_json(path, payload, executed, verdict, reason, inputs, generated_at):
     payload.update({
-        "schema": SCHEMA,
         "generated_at": generated_at,
         "tool": "scripts/h2_compare.py",
         "h2_executed": executed,

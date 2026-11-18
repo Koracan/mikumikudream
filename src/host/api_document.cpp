@@ -4,6 +4,7 @@
 #include "host/python_module.h"
 #include "host/python_script.h"
 #include "io/json_writer.h"
+#include "mmdm_version.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
@@ -13,10 +14,6 @@
 
 namespace mmdm {
 namespace {
-
-//   This document's shape, named by the string a reader keys on: the sections below, and the number says so. Both
-//   front ends answer this one number: their documents hold the same sections, and only the table inside differs.
-const char kApiJsonSchema[] = "mmdm.api/4";
 
 std::string quoted(const std::string &value) { return json::quote(value); }
 
@@ -237,7 +234,6 @@ std::string a_field(const ControlPortField &field) {
 
 void append_the_control_port(std::string &out) {
     out += "{\n";
-    out += "    \"protocol\": " + quoted(control_port_protocol()) + ",\n";
     std::vector<std::string> requests;
     for (const ControlPortRequestDecl &request : control_port_requests())
         requests.push_back(a_request(request));
@@ -258,12 +254,10 @@ void append_the_control_port(std::string &out) {
 
 }
 
-const char *the_api_json_schema() { return kApiJsonSchema; }
-
 std::string the_api_json_text(const std::string &version) {
     std::string out;
     out += "{\n";
-    out += "  \"schema\": " + quoted(kApiJsonSchema) + ",\n";
+    out += "  \"schema\": " + quoted(MMDM_API_SCHEMA) + ",\n";
     out += "  \"version\": " + quoted(version) + ",\n";
     out += "  \"exit_codes\": ";
     append_the_exit_codes(out);

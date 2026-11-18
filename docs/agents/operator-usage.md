@@ -39,7 +39,7 @@ python -c "import json;d=json.load(open('build/api.json'));print([o for o in d['
 一个 JSON object，键按固定顺序：`schema`、`version`、`exit_codes`、`python_module`、`operators`、`control_port`。
 它是手写 writer 拼出来的，缩进不统一（有的条目整条占一行），所以按 JSON 解析，不要按行切。
 
-- `schema`：形状号 `"mmdm.api/4"`。认它再解析：键名或含义变了，这个数才会变。
+- `schema`：形状号。认它再解析：键名或含义变了，这个数才会变；号只声明在顶层 `CMakeLists.txt` 的 `MMDM_API_VERSION`。
 - `version`：这份构建的版本字符串，与 `--version` 同一个字面量。
 - `exit_codes`：四条 `{name, code, outcomes, meaning}`，跨前端同一张表：`judged_yes` 0、`judged_no` 1、
   `refused` 2、`no_entry` 3。
@@ -62,7 +62,7 @@ python -c "import json;d=json.load(open('build/api.json'));print([o for o in d['
     关键字（`output-dir` 这种带横线的走 `**{"output-dir": ...}`）。`type` 取 `text` / `integer` / `number` /
     `switch` / `integers` / `numbers`，就是 Python 侧传值要符合的类型。`values` 是闭集，空数组 = 自由取值，
     其中可能含 `"None"`（"留空"的拼写）。
-- `control_port`：`{protocol, requests[], response_fields[], limits, max_clients, poll_interval_ms}`。
+- `control_port`：`{requests[], response_fields[], limits, max_clients, poll_interval_ms}`。
   `requests` 每条 `{type, summary, required[], optional[], skips_the_queue, why}`，
   `response_fields` 每条 `{name, required, meaning}`，`limits` 是三个上限数字（请求字节数、两个超时毫秒）。
 

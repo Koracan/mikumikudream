@@ -17,8 +17,6 @@ namespace values {
 
 class AppSession;
 
-extern const char *const kRowModelSchema;
-
 //  Controller = 一个非骨控制器自己那一行（骨型控制器不进这一档：它仍然只是一行骨）。
 enum class RowKind { Model, Group, Bone, Morph, Camera, Ik, Controller };
 

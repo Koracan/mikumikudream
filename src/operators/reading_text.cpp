@@ -170,7 +170,6 @@ session::SessionStateCells the_cells_of(const values::AppState &state) {
     cells.selected_camera = state.selected_camera;
     cells.view_attached = state.view_attached;
     cells.bones = static_cast<long long>(state.bones);
-    cells.from_project = state.from_project;
     cells.project_path = state.project_path;
     cells.profile = state.profile;
     cells.profile_origin = state.profile_origin;
@@ -228,8 +227,7 @@ std::string the_state_text(const StateReading &state) {
 }
 
 std::string the_rows_text(const values::RowModel &rows) {
-    std::string body = field("schema", json::quote(values::kRowModelSchema));
-    body = joined(body, field("has_model", truth(rows.has_model)));
+    std::string body = field("has_model", truth(rows.has_model));
     body = joined(body, field("roots", strings_json(rows.roots)));
     std::string written;
     for (const values::Row &row : rows.rows)

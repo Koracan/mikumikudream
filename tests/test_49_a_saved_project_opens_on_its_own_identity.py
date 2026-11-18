@@ -61,7 +61,6 @@ def look(tag):
     doc = {"identity": identity(),
            "model_path": state.get("model_path"),
            "motion_path": state.get("motion_path"),
-           "from_project": state.get("from_project"),
            "save": {"point": state.get("save_point"), "dirty": state.get("dirty"),
                     "path": state.get("project_path")},
            "rows": call("row_model")["data"],
@@ -183,10 +182,6 @@ def a_probe_set(saved):
         a_probe(probes, name, path, baseline, shape, same)
 
     write("the file unchanged", "the-file-unchanged", plain, shape="absolute spellings")
-
-    rewritten = json.loads(json.dumps(plain))
-    rewritten["format"] = "mmdm.project/03"
-    write("the format tag rewritten", "the-format-tag-rewritten", rewritten, "the file unchanged")
 
     spelled_out = json.loads(json.dumps(plain))
     the_model(spelled_out)["reference"] = os.path.abspath(MODEL)

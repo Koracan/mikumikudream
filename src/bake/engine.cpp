@@ -17,6 +17,7 @@
 #include "io/text_encoding.h"
 #include "io/vmd_file.h"
 #include "io/vmd_reader.h"
+#include "mmdm_version.h"
 #include "core/progress.h"
 #include "physics/physics_driver.h"
 #include "physics/physics_inputs.h"
@@ -39,9 +40,6 @@
 #include <string>
 #include <vector>
 
-#ifndef MMDM_VERSION
-#define MMDM_VERSION "0.0.0"
-#endif
 #ifndef MMDM_BUILD_KIND
 #define MMDM_BUILD_KIND ""
 #endif
@@ -115,18 +113,6 @@ bool parse_int(const std::string &text, long long &out) {
 std::string build_kind_text() {
     const std::string kind = MMDM_BUILD_KIND;
     return kind.empty() ? std::string("unknown") : kind;
-}
-
-long long leading_int(const std::string &text) {
-    long long value = 0;
-    bool any = false;
-    for (char c : text) {
-        if (c < '0' || c > '9')
-            break;
-        value = value * 10 + (c - '0');
-        any = true;
-    }
-    return any ? value : 0;
 }
 
 std::string file_stem(const std::string &path) {
@@ -1105,13 +1091,6 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     manifest.timeline.end = end;
     manifest.timeline.frames = frame_count;
     manifest.physics.profile_name = profile.name;
-    long long profile_version = leading_int(profile.version);
-    if (profile_version < 1) {
-        warn("bake.profile_version_without_number: the profile version '" + profile.version +
-             "' has no leading integer; the manifest records 1 (the field is an integer by schema)");
-        profile_version = 1;
-    }
-    manifest.physics.profile_version = profile_version;
     manifest.physics.substeps = substeps;
     manifest.physics.gravity[0] = static_cast<double>(gravity.x);
     manifest.physics.gravity[1] = static_cast<double>(gravity.y);
@@ -1134,7 +1113,6 @@ BakedProduct bake_the_model(const BakeRequest &request) {
 
     manifest.physics_inputs.recorded = true;
     manifest.physics_inputs.profile_name = profile.name;
-    manifest.physics_inputs.profile_version = profile_version;
     manifest.physics_inputs.profile_sha256 = profile_sha;
     manifest.physics_inputs.profile_origin = profile.origin_name();
     manifest.physics_inputs.profile_source =
@@ -1204,11 +1182,11 @@ BakedProduct bake_the_model(const BakeRequest &request) {
         return fail_bake("cannot write '" + result.manifest_path + "': " + manifest_error);
     }
     const std::string &manifest_path = result.manifest_path;
-    std::snprintf(buffer, sizeof(buffer), "bake: wrote %s (schema %s)", manifest_path.c_str(), kManifestSchema);
+    std::snprintf(buffer, sizeof(buffer), "bake: wrote %s", manifest_path.c_str());
     info(buffer);
     std::snprintf(buffer, sizeof(buffer),
-                  "bake (model '%s', %zu bones, frames %lld..%lld, profile '%s' v%lld, %d substep(s), physics %s)",
-                  model.name.c_str(), bone_count, start, end, profile.name.c_str(), profile_version, substeps,
+                  "bake (model '%s', %zu bones, frames %lld..%lld, profile '%s', %d substep(s), physics %s)",
+                  model.name.c_str(), bone_count, start, end, profile.name.c_str(), substeps,
                   physics_on ? "on" : "off");
     result.log.push_back(log_line(LogLevel::Ok, buffer));
     result.ok = true;

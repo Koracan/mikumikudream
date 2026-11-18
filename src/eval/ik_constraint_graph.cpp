@@ -11,9 +11,6 @@
 namespace mmdm {
 namespace {
 
-const char kMagic[] = "mmdm.ik.constraint-graph/2";
-const char kMagicFamily[] = "mmdm.ik.constraint-graph/";
-
 std::string format_limit_degrees(const Vec3 &radians) { return ik_text_vec(ik_radians_to_degrees(radians)); }
 
 bool valid_single_line(const std::string &text) {
@@ -126,8 +123,6 @@ void ik_constraint_graph_capture_model(IkConstraintGraph &graph, const DeformSke
 
 std::string ik_constraint_graph_to_text(const IkConstraintGraph &graph) {
     std::string out;
-    out += kMagic;
-    out += "\n";
     out += "model.name=" + graph.model_name + "\n";
     out += "model.bone.count=" + std::to_string(graph.model_bone_count) + "\n";
     out += "constraint.count=" + std::to_string(graph.constraints.size()) + "\n";
@@ -162,7 +157,6 @@ std::string ik_constraint_graph_to_text(const IkConstraintGraph &graph) {
 bool ik_constraint_graph_from_text(const std::string &text, IkConstraintGraph &graph, std::string &error) {
     graph = IkConstraintGraph{};
     std::map<std::string, std::string> values;
-    std::string magic;
     std::size_t line_number = 0;
     for (const std::string &raw_line : ik_split(text, '\n')) {
         line_number++;
@@ -173,13 +167,7 @@ bool ik_constraint_graph_from_text(const std::string &text, IkConstraintGraph &g
             continue;
         const std::size_t equals = line.find('=');
         if (equals == std::string::npos) {
-            if (magic.empty() && values.empty() &&
-                line.compare(0, std::string(kMagicFamily).size(), kMagicFamily) == 0) {
-                magic = line;
-                continue;
-            }
-            error = "line " + std::to_string(line_number) + ": expected 'key=value' or the '" + std::string(kMagic) +
-                    "' magic line, got '" + line + "'";
+            error = "line " + std::to_string(line_number) + ": expected 'key=value', got '" + line + "'";
             return false;
         }
         const std::string key = ik_trim(line.substr(0, equals));
@@ -193,22 +181,6 @@ bool ik_constraint_graph_from_text(const std::string &text, IkConstraintGraph &g
             return false;
         }
     }
-    if (magic.empty()) {
-        error = "the file does not start with '" + std::string(kMagic) +
-                "' (this file is only recognized by this tool's own operators; it is not a PMX/VMD and no other "
-                "program should read it)";
-        return false;
-    }
-    if (magic != kMagic) {
-        error = "the magic of this file is '" + magic + "' but this build only reads '" + std::string(kMagic) +
-                "': version 1 of the constraint graph carried a per frame takeover account and one goal bone per "
-                "constraint, and version 2 has no home for that account (a frame is driven by a controller when this "
-                "motion carries that controller's key, so the account is gone). Dropping an account on the way in "
-                "would silently change which frames the fold drives, so reading a version 1 graph is refused by name "
-                "-- re-derive it with build_ik_graph and mark the frames again";
-        return false;
-    }
-
     std::set<std::string> consumed;
     const auto require = [&](const std::string &key, std::string &out) {
         const auto it = values.find(key);

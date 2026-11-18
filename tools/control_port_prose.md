@@ -13,8 +13,6 @@ a window in front of the session and a host with no window at all are both such 
 opens the port when it starts. Both of them serve the same two requests; there is no second half of
 this document for one kind of host.
 
-{{protocol}}
-
 The number the port listens on is not fixed, so the host reports it in two places at once, and both
 carry one and the same number: the line it prints on standard output when it starts, and a file it
 writes into the config directory of its data directory, called control-port.json. Read whichever one

@@ -10,7 +10,6 @@ namespace mmdm {
 //   that differs because the interface layer registers 39 names of its own.
 //
 //   The version is passed in: the executable knows which version it was built as, this layer does not.
-const char *the_api_json_schema();
 std::string the_api_json_text(const std::string &version);
 
 }

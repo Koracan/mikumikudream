@@ -50,7 +50,6 @@ AQTINSTALL_TARBALL_SHA256 = "aaa608c6d6dad68b4071a4982bd71833039b76b823b4da8dcf0
 AQTINSTALL_VERSION = "3.3.1.dev79"
 
 STAMP_NAME = "mmdm_qt_stamp.json"
-STAMP_SCHEMA = "mmdm.qt_stamp/1"
 
 #: 必需文件是最小充分集，QML 只钉模块签名，不逐个钉 .qml。
 _REQUIRED_FILES_WINDOWS = [
@@ -296,7 +295,6 @@ def build_stamp(root, archives, aqt_commit, aqt_version=AQTINSTALL_VERSION, pin_
         raise StampError("the version the install directory reports itself is %s while the pinned value is %s (%s)"
                          % (distinct, pin_version, ", ".join(sorted(versions)[:4])))
     stamp = {
-        "schema": STAMP_SCHEMA,
         "qt_version": pin_version,
         "qt_arch": QT_ARCH,
         "qt_dir_name": QT_DIR_NAME,
@@ -343,9 +341,6 @@ def verify(root, pin_version=QT_VERSION, pin_archives=None, pin_arch=QT_ARCH,
 
     failures = []
 
-    if stamp.get("schema") != STAMP_SCHEMA:
-        failures.append("[FAIL] the stamp schema=%r does not match the pinned value %r (this record was not written by this version of the script)"
-                        % (stamp.get("schema"), STAMP_SCHEMA))
     if stamp.get("qt_version") != pin_version:
         failures.append("[FAIL] the stamp qt_version=%r does not match the pinned value %r"
                         % (stamp.get("qt_version"), pin_version))

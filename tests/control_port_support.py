@@ -32,8 +32,6 @@ BONE = "\u68d2"
 PORT_LINE = re.compile(r"^\[PORT\] (?P<fields>.*)$")
 PREFERENCE_FILE = "control-port"
 PUBLISHED_FILE = "control-port.json"
-# 一个格子的意思变了协议版本就要跟着变，旧版本的意思不许改写
-PROTOCOL = "mmdm.control/8"
 # 注入出的模态对话框挂 n 毫秒后自己关：无头下没有用户去按它
 MODAL_INJECTION = "MMDM_CONTROL_PORT_MODAL"
 # $MMDM_EXPORT_HOLD 让导出停在第一条帧进度边界上：它是信号不是钟，那条缝不看钟、不设界

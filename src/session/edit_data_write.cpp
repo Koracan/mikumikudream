@@ -311,7 +311,7 @@ EditData add_a_model(const EditData &old, const ModelAddWrite &write, std::strin
     const ProjectValue project(old.project().timeline(), std::max(old.project().identity_cursor(), identity),
                                old.project().gravity(), old.project().objects(), old.project().viewport(),
                                old.project().session(), old.project().unknown(), old.project().transform_unknown(),
-                               old.project().timeline_unknown(), old.project().scene_unknown(), old.project().format(),
+                               old.project().timeline_unknown(), old.project().scene_unknown(),
                                old.project().end_record(), old.project().end_live());
     return with_the_order(old, order, slots, project);
 }

@@ -262,7 +262,7 @@ namespace {
 std::string the_bone_stream_version(const std::vector<const ModelAsset *> &models,
                                     const std::vector<ModelEvaluation> &results, std::size_t *rows_read) {
     DigestBuilder digest;
-    digest.text("mmdm.bone-matrix-stream/1");
+    digest.text("mmdm.bone-matrix-stream");
     std::vector<Mat4> rows;
     for (std::size_t i = 0; i < models.size(); i++) {
         if (i >= results.size())
@@ -283,7 +283,7 @@ std::string the_bone_stream_version(const std::vector<const ModelAsset *> &model
 std::string the_bone_stream_version_of_one(const ModelAsset &asset, const ModelEvaluation &result,
                                            std::size_t *rows_read) {
     DigestBuilder digest;
-    digest.text("mmdm.bone-matrix-stream/1");
+    digest.text("mmdm.bone-matrix-stream");
     std::vector<Mat4> rows;
     bone_matrix_stream(asset, result.bones, &rows);
     if (rows_read != nullptr)
@@ -468,7 +468,7 @@ std::string viewport_instance_index_sha256(const ViewportInstanceData &data) {
     return sha256_of_u32(data.still.indices.data(), data.still.indices.size());
 }
 
-const char *const kViewportSceneDigestVersion = "mmdm.viewport-digest/2";
+const char *const kViewportSceneDigestVersion = "mmdm.viewport-digest";
 
 //   视口作用域那一份摘要：静置网格（每实例的静置顶点流与索引流）加当拍的骨矩阵流与形态权重。
 //   版本在前：这一版算的是哪一批字节，由它自己说。

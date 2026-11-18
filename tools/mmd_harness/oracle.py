@@ -147,7 +147,7 @@ class Oracle(object):
                 "collector_path": prov.get("collector_path"),
                 "switches": prov.get("switches"),
                 "physics_reset": prov.get("physics_reset"),
-                "frames": prov.get("frames"), "schema": prov.get("schema")}
+                "frames": prov.get("frames")}
 
 
 def summarize(oracle, bone):

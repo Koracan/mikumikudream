@@ -55,7 +55,6 @@ struct AppState {
     //   同一组的形态下标（窗口那一侧的行身份读它；不进机读状态）。
     std::vector<int> selected_morph_indices;
     std::size_t bones = 0;
-    bool from_project = false;
     std::string project_path;
     std::string profile;
     std::string profile_origin;

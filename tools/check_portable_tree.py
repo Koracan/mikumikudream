@@ -46,9 +46,6 @@ def check_manifest(root):
         manifest = common.read_json(path)
     except (ValueError, OSError) as exc:
         return 2, ["[FAIL] %s is unreadable / is not JSON: %s" % (common.MANIFEST_NAME, exc)], None
-    if manifest.get("schema") != common.MANIFEST_SCHEMA:
-        return 2, ["[FAIL] the schema of %s is %r, expected %r"
-                   % (common.MANIFEST_NAME, manifest.get("schema"), common.MANIFEST_SCHEMA)], None
     files = manifest.get("files")
     if not isinstance(files, list) or not files:
         return 2, ["[FAIL] %s has no files[] (the manifest has to give the relative path and the sha256 of every file)"

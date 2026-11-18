@@ -106,7 +106,6 @@ class OracleCollectorTest(unittest.TestCase):
             self.assertAlmostEqual(link1[4], 1.0, places=6)
 
         provenance = read_json(provenance_path)
-        self.assertEqual(provenance["schema"], "mmdm.oracle.provenance/2")
         self.assertIs(provenance["manual_step"], True, "the manual step has to leave a trace")
         self.assertIs(provenance["collected"], True)
         self.assertEqual(provenance["frames"], {"start": 0, "end": 4})

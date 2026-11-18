@@ -2,13 +2,13 @@ file(GLOB MMDM_CLI_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
 
 add_executable(mmdm ${MMDM_CLI_SOURCES})
 mmdm_apply_common_settings(mmdm)
-
-target_compile_definitions(mmdm PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
+mmdm_attach_version_resource(mmdm "MikuMikuDream command line")
 
 target_link_libraries(mmdm PRIVATE
   mmdm_host
   mmdm_operators
   mmdm_session
+  mmdm_version
 )
 
 mmdm_find_python3()

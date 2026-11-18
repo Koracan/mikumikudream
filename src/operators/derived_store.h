@@ -481,8 +481,8 @@ inline bool DerivedStore::RowModelSlot::let_it_go() {
 inline long long DerivedStore::ProfileSlot::bytes() const {
     if (!holds)
         return 0;
-    return static_cast<long long>(name.size() + profile.schema.size() + profile.name.size() + profile.version.size() +
-                                  profile.source_path.size() + profile.allowed_substeps.size() * sizeof(int));
+    return static_cast<long long>(name.size() + profile.name.size() + profile.source_path.size() +
+                                  profile.allowed_substeps.size() * sizeof(int));
 }
 
 inline bool DerivedStore::ProfileSlot::let_it_go() {

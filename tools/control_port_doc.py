@@ -40,10 +40,9 @@ MARKER_PREFIX = prose_forms.MARKER_PREFIX
 MARKER_SUFFIX = prose_forms.MARKER_SUFFIX
 FIELD_TABLE_KEYS = ("response_fields",)
 NUMBER_KEYS = ("max_clients", "poll_interval_ms")
-MARKERS = ("protocol", "numbers", "requests") + FIELD_TABLE_KEYS
+MARKERS = ("numbers", "requests") + FIELD_TABLE_KEYS
 
 
-PROTOCOL_PREFIX = "protocol: "
 FIELD_TABLE_HEADER = "| field | required | what it means |"
 FIELD_TABLE_RULE = "|---|---|---|"
 NUMBER_TABLE_HEADER = "| number | value | what it decides |"
@@ -191,10 +190,6 @@ def marker_name(line):
     return prose_forms.block_marker_name(line)
 
 
-def _protocol_lines(payload):
-    return [PROTOCOL_PREFIX + str(control_port_block(payload).get("protocol", ""))]
-
-
 def _number_lines(payload):
     rows = []
     for name, value in sorted(control_port_numbers(payload).items()):
@@ -234,8 +229,6 @@ def _request_section_lines(payload):
 
 
 def _marker_lines(payload, name):
-    if name == "protocol":
-        return _protocol_lines(payload)
     if name == "numbers":
         return _number_lines(payload)
     if name == "requests":
@@ -388,18 +381,6 @@ def _prose_marker_problems(prose, payload):
 
 def _prose_table_problems(prose):
     return prose_forms.prose_table_problems(prose, "control-port", TABLE_HEADERS)
-
-
-def _protocol_problems(payload, text):
-    protocol = str(control_port_block(payload).get("protocol", ""))
-    if not protocol:
-        return ["control-port-protocol: the export reports no protocol at all, so the document cannot"
-                " carry one"]
-    found = text.count(protocol)
-    if found == 1:
-        return []
-    return ["control-port-protocol: the document carries the protocol %r %d times, expected exactly 1"
-            " (the one the export reports)" % (protocol, found)]
 
 
 def _answered_by(row):
@@ -564,7 +545,6 @@ def control_port_doc_problems(payload, text, prose=None):
     problems += _prose_table_problems(lines)
     problems += _prose_name_problems(lines, payload)
     problems += _prose_marker_problems(lines, payload)
-    problems += _protocol_problems(payload, text)
     problems += _request_problems(payload, text)
     problems += _field_table_problems(payload, text)
     problems += _number_problems(payload, text)

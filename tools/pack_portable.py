@@ -402,14 +402,6 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
     lines += more
     if rc != 0:
         return rc, lines, None
-    exe_version, exe_blob = common.exe_version_line(
-        exes[common.CLI_PACKAGE_NAME], env=with_library_env(dict(os.environ), library_dirs))
-    if exe_version != version:
-        return 2, lines + ["[FAIL] %s --version says %r while the project VERSION in the top-level CMakeLists is %r: %s"
-                           % (common.CLI_PACKAGE_NAME, exe_version, version,
-                              exe_blob.strip().replace("\n", " | "))], None
-    lines.append("[OK] the version agrees: project VERSION == %s --version == %s"
-                 % (common.CLI_PACKAGE_NAME, version))
     archive_rc, archive = 0, None
     try:
         archive = python_embed.require()
@@ -535,7 +527,6 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
                       "sha256": common.sha256_file(full), "component": components[rel]})
     commit, commit_time = git_info()
     manifest = {
-        "schema": common.MANIFEST_SCHEMA,
         "package": {"name": package_name(version), "version": version, "platform": common.MANIFEST_PLATFORM,
                     "build_type": "Release", "archive_root": package_name(version) + "/"},
         "tool": {"version": version, "version_line": "MikuMikuDream %s (tool version)" % version,
@@ -624,7 +615,6 @@ def run(stage_root, name, dist, stage_only=False, closure=True):
     if stage_only:
         return 0, lines
     build_info = {
-        "schema": common.BUILD_INFO_SCHEMA,
         "generated_at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "archive": {"name": archive_name, "size": os.path.getsize(archive_path), "sha256": digest},
         "stage": stage,

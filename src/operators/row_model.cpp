@@ -368,8 +368,7 @@ void register_the_rows_family() {
         " weight on it changes the picture";
     rows.answer_data = AnswerData{
         "the rows this session shows, in the order it shows them, with the counts of what they stand for",
-        {{"schema", DataType::Text},
-         {"has_model", DataType::Boolean},
+        {{"has_model", DataType::Boolean},
          {"roots", DataType::List, false, {}, "the identity of each top level row, in the order it stands in"},
          {"rows",
           DataType::List,

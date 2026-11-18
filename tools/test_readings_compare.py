@@ -46,7 +46,7 @@ from test_readings_model import (
 
 COMPARE_SHAPE_JSON = "json"
 COMPARE_SHAPE_PROSE = "prose"
-COMPARE_KEYS = ("format", "ignore", "equivalent", "note")
+COMPARE_KEYS = ("ignore", "equivalent", "note")
 COMPARE_IGNORE_KEYS = ("header", "elapsed", "block_rows", "skip_census_lines", "ran_lines")
 COMPARE_EQUIVALENT_WORDS = {"how": "line-for-line equivalent", "order": "sorted by module name"}
 

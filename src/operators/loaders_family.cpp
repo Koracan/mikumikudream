@@ -178,7 +178,7 @@ ProjectLoad the_document_a_project_file_holds(const std::string &path) {
     //   settled at the bottom, once every key is in.
     const ProjectValue project(TimelineValue(start, kTimelineFPS, pinned, start), value.project().identity_cursor(),
                                doc.gravity, doc.objects, doc.viewport, doc.session, doc.unknown, doc.transform_unknown,
-                               doc.timeline_unknown, doc.scene_unknown, doc.format, doc.end_record, doc.end_live);
+                               doc.timeline_unknown, doc.scene_unknown, doc.end_record, doc.end_live);
     value = write_the_project(value, project);
     if (!doc.scene_camera_keys.empty()) {
         CameraTrackWrite track;
@@ -305,10 +305,9 @@ AnswerWith<EditData> the_project_this_call_names(const Params &params, const Edi
     answer.edit() = std::move(load.edit);
     const EditData &opened = answer.edit();
     const std::string message =
-        "opening project " + io::quote(path) + ": format=" + io::quote(opened.project().format()) + ", " +
-        std::to_string(opened.models()) + " model instance(s), " + std::to_string(opened.camera_keys().size()) +
-        " camera key(s), frames " + std::to_string(opened.start_frame()) + ".." +
-        std::to_string(the_timeline_end(opened)) + " (" +
+        "opening project " + io::quote(path) + ": " + std::to_string(opened.models()) + " model instance(s), " +
+        std::to_string(opened.camera_keys().size()) + " camera key(s), frames " + std::to_string(opened.start_frame()) +
+        ".." + std::to_string(the_timeline_end(opened)) + " (" +
         (opened.project().timeline().end_pinned() ? "the end the file pinned" : "the end the keys reach") +
         "), standing at frame " + std::to_string(opened.project().viewport().frame) +
         "; this call wrote the edit data: the project path is this file and the save point is this value";

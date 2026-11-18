@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
-"""采集器写出的 provenance 的读侧门槛：形状与输入记账。只认 /1 与 /2 两种 schema；/1 读成 UNKNOWN，不用 null 冒充。"""
+"""采集器写出的 provenance 的读侧门槛：形状与输入记账。缺的格子读成 UNKNOWN，不用 null 冒充。"""
 import json
 
 _KINDS = ("model", "motion", "models", "motions")
 
-PROVENANCE_SCHEMA_V1 = "mmdm.oracle.provenance/1"
-PROVENANCE_SCHEMA_V2 = "mmdm.oracle.provenance/2"
-PROVENANCE_SCHEMAS = (PROVENANCE_SCHEMA_V1, PROVENANCE_SCHEMA_V2)
 SWITCH_KEYS = ("physics_enabled", "morph_weights", "ik_tracks")
 
 
@@ -23,13 +20,7 @@ class _UnknownSwitch(object):
 UNKNOWN = _UnknownSwitch()
 
 
-def provenance_schema(provenance):
-    return provenance.get("schema") if isinstance(provenance, dict) else None
-
-
 def provenance_switches(provenance):
-    if provenance_schema(provenance) != PROVENANCE_SCHEMA_V2:
-        return dict.fromkeys(SWITCH_KEYS, UNKNOWN)
     raw = provenance.get("switches")
     if not isinstance(raw, dict):
         return dict.fromkeys(SWITCH_KEYS, UNKNOWN)
@@ -37,8 +28,6 @@ def provenance_switches(provenance):
 
 
 def provenance_vertex_stream(provenance):
-    if provenance_schema(provenance) != PROVENANCE_SCHEMA_V2:
-        return UNKNOWN
     return provenance.get("vertex_stream")
 
 
@@ -67,25 +56,17 @@ def provenance_pins(provenance):
 
 
 def check_provenance_schema(provenance, source="<in-memory>"):
-    schema = provenance_schema(provenance)
-    if schema == PROVENANCE_SCHEMA_V2:
-        problems = []
-        if not isinstance(provenance.get("switches"), dict):
-            problems.append("%s has the /2 shape but **no** switches block: the switch values cannot be recorded, "
-                            "the collection run did not follow the discipline" % source)
-        if provenance.get("vertices") is not None and provenance.get("vertex_stream") is None:
-            problems.append("%s collected vertices but has no vertex_stream block: the phase / first-frame facts "
-                            "of the vertex stream were not recorded" % source)
-        return problems
-    if schema == PROVENANCE_SCHEMA_V1:
-        return []
-    return ["%s has an unrecognised schema=%r (the read side only knows %s)"
-            % (source, schema, " and ".join(PROVENANCE_SCHEMAS))]
+    problems = []
+    if not isinstance(provenance.get("switches"), dict):
+        problems.append("%s has **no** switches block: the switch values cannot be recorded, "
+                        "the collection run did not follow the discipline" % source)
+    if provenance.get("vertices") is not None and provenance.get("vertex_stream") is None:
+        problems.append("%s collected vertices but has no vertex_stream block: the phase / first-frame facts "
+                        "of the vertex stream were not recorded" % source)
+    return problems
 
 
 def check_provenance_inputs(provenance, source="<in-memory>"):
-    if provenance_schema(provenance) != PROVENANCE_SCHEMA_V2:
-        return []
     problems = []
     reset = provenance.get("physics_reset")
     if not isinstance(reset, bool):

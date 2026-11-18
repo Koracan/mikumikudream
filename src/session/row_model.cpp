@@ -18,8 +18,6 @@
 namespace mmdm {
 namespace values {
 
-const char *const kRowModelSchema = "mmdm_gui.row_model/6";
-
 namespace {
 
 const char *const kUngroupedTag = "ungrouped";
@@ -640,19 +638,18 @@ std::string row_model_json(const RowModel &model) {
     }
     rows += "]";
     std::string out =
-        std::string("{") + json::quote("schema") + ":" + json::quote(kRowModelSchema) + "," + json::quote("has_model") +
-        ":" + (model.has_model ? "true" : "false") + "," + json::quote("roots") + ":" + strings_json(model.roots) +
-        "," + json::quote("rows") + ":" + rows + "," + json::quote("rows_total") + ":" +
-        json::integer(static_cast<long long>(model.rows.size())) + "," + json::quote("groups") + ":" +
-        json::integer(static_cast<long long>(model.groups)) + "," + json::quote("bone_rows") + ":" +
-        json::integer(static_cast<long long>(model.bone_rows)) + "," + json::quote("morph_rows") + ":" +
-        json::integer(static_cast<long long>(model.morph_rows)) + "," + json::quote("camera_rows") + ":" +
-        json::integer(static_cast<long long>(model.camera_rows)) + "," + json::quote("ik_rows") + ":" +
-        json::integer(static_cast<long long>(model.ik_rows)) + "," + json::quote("controller_rows") + ":" +
-        json::integer(static_cast<long long>(model.controller_rows)) + "," + json::quote("ungrouped_bones") + ":" +
-        json::integer(static_cast<long long>(model.ungrouped_bones)) + "," + json::quote("duplicate_bone_items") + ":" +
-        json::integer(static_cast<long long>(model.duplicate_bone_items)) + "," +
-        json::quote("morph_items_under_display_frames") + ":" +
+        std::string("{") + json::quote("has_model") + ":" + (model.has_model ? "true" : "false") + "," +
+        json::quote("roots") + ":" + strings_json(model.roots) + "," + json::quote("rows") + ":" + rows + "," +
+        json::quote("rows_total") + ":" + json::integer(static_cast<long long>(model.rows.size())) + "," +
+        json::quote("groups") + ":" + json::integer(static_cast<long long>(model.groups)) + "," +
+        json::quote("bone_rows") + ":" + json::integer(static_cast<long long>(model.bone_rows)) + "," +
+        json::quote("morph_rows") + ":" + json::integer(static_cast<long long>(model.morph_rows)) + "," +
+        json::quote("camera_rows") + ":" + json::integer(static_cast<long long>(model.camera_rows)) + "," +
+        json::quote("ik_rows") + ":" + json::integer(static_cast<long long>(model.ik_rows)) + "," +
+        json::quote("controller_rows") + ":" + json::integer(static_cast<long long>(model.controller_rows)) + "," +
+        json::quote("ungrouped_bones") + ":" + json::integer(static_cast<long long>(model.ungrouped_bones)) + "," +
+        json::quote("duplicate_bone_items") + ":" + json::integer(static_cast<long long>(model.duplicate_bone_items)) +
+        "," + json::quote("morph_items_under_display_frames") + ":" +
         json::integer(static_cast<long long>(model.morph_items_under_display_frames)) + "}";
     return out;
 }

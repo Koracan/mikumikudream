@@ -1,7 +1,5 @@
 {
-  "schema": "mmdm.physics.profile/3",
   "name": "stable",
-  "version": "3.0.0",
   "frame_rate": 30,
   "substeps": {
     "default": 2,

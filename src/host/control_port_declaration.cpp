@@ -39,9 +39,6 @@ const std::vector<ControlPortField> &control_port_response_fields() {
     return kFields;
 }
 
-// 协议号是这条线读法的故事：格子意思变了必须换号，旧号的意思不许被悄悄改写。
-
-const char *control_port_protocol() { return "mmdm.control/8"; }
 const char *control_port_preference_file_name() { return "control-port"; }
 const char *control_port_published_file_name() { return "control-port.json"; }
 const char *control_port_loopback_address() { return "127.0.0.1"; }

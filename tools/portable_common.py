@@ -30,9 +30,6 @@ import hashing  # noqa: E402
 REPO_ROOT = dsh_root.REPO_ROOT
 
 
-MANIFEST_SCHEMA = "mmdm.portable_package/1"
-BUILD_INFO_SCHEMA = "mmdm.portable_build_info/1"
-
 IS_WINDOWS = os.name == "nt"
 PACKAGE_PLATFORM = "win64" if IS_WINDOWS else "linux-x64"
 MANIFEST_PLATFORM = "windows-x64" if IS_WINDOWS else "linux-x64"
@@ -840,7 +837,6 @@ def walkthrough_section(actions, language, path=None):
 
 
 LOOPBACK_ADDRESS = "127.0.0.1"
-PORT_PROTOCOL = "mmdm.control/8"
 
 
 CONTROL_PORT_PREFIX = "  - "

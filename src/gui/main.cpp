@@ -4,15 +4,12 @@
 #include "gui/script_entry.h"
 
 #include "host/api_document.h"
+#include "mmdm_version.h"
 #include "operators/answer.h"
 
 #include <cstdio>
 #include <string>
 #include <vector>
-
-#ifndef MMDM_VERSION
-#define MMDM_VERSION "0.0.0-unknown"
-#endif
 
 namespace {
 

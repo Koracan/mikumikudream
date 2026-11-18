@@ -7,6 +7,7 @@
 #include "host/control_port_declaration.h"
 #include "host/host_hooks.h"
 #include "io/json_writer.h"
+#include "mmdm_version.h"
 #include "operators/answer.h"
 #include "operators/door.h"
 #include "runtime/data_dirs.h"
@@ -161,7 +162,6 @@ bool write_the_published_file(const std::string &path, const PortWireStart &wire
     std::string body = "{";
     body += json::quote("address") + ":" + json::quote(wire.address);
     body += "," + json::quote("port") + ":" + json::integer(wire.port);
-    body += "," + json::quote("protocol") + ":" + json::quote(control_port_protocol());
     body += "," + json::quote("pid") + ":" + json::quote(std::to_string(QCoreApplication::applicationPid()));
     body += "," + json::quote("authentication") + ":" + json::quote("none");
     body += "," + json::quote("limits") + ":" + control_port_limits_json();
@@ -176,7 +176,6 @@ std::string the_port_line(bool listening, const PortWireStart &wire, const std::
     std::string line = "[PORT] listening=" + std::string(listening ? "1" : "0");
     line += " address=" + (listening ? wire.address : std::string(control_port_loopback_address()));
     line += " port=" + std::to_string(listening ? wire.port : 0);
-    line += " protocol=" + std::string(control_port_protocol());
     line += " pid=" + std::to_string(QCoreApplication::applicationPid());
     line += " authentication=none";
     line += " limits=" + control_port_limits_text();

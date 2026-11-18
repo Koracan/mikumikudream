@@ -107,7 +107,6 @@ std::vector<std::string> the_spec_names(const std::string &dir) {
 values::ProjectDocument the_project_document(const EditData &edit, const session::View &view, const std::string &path) {
     const ProjectValue &project = edit.project();
     values::ProjectDocument doc;
-    doc.format = project.format().empty() ? std::string(values::kProjectFormat) : project.format();
     doc.project_path = path;
     doc.fps = kTimelineFPS;
     doc.start_frame = static_cast<int>(edit.start_frame());
@@ -139,7 +138,6 @@ values::ProjectDocument the_project_document(const EditData &edit, const session
         written.motion = the_motion_a_draft_writes(held->motion());
         written.unknown = held->record().unknown();
         written.graph.present = held->graph().present();
-        written.graph.format = written.graph.present ? std::string(values::kProjectIkGraphFormat) : std::string();
         written.graph.source = held->graph().source();
         written.graph.bytes = held->graph().text();
         const std::string &source = held->record().source_path();

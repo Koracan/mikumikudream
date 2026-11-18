@@ -49,8 +49,7 @@ ProjectValue::ProjectValue(TimelineValue timeline, int identity_cursor, Vec3 gra
                            std::vector<ProjectUnknownMember> unknown,
                            std::vector<ProjectUnknownMember> transform_unknown,
                            std::vector<ProjectUnknownMember> timeline_unknown,
-                           std::vector<ProjectUnknownMember> scene_unknown, std::string format, int end_record,
-                           int end_live) {
+                           std::vector<ProjectUnknownMember> scene_unknown, int end_record, int end_live) {
     auto body = std::make_shared<Body>();
     body->timeline = std::move(timeline);
     body->identity_cursor = identity_cursor;
@@ -62,7 +61,6 @@ ProjectValue::ProjectValue(TimelineValue timeline, int identity_cursor, Vec3 gra
     body->transform_unknown = std::move(transform_unknown);
     body->timeline_unknown = std::move(timeline_unknown);
     body->scene_unknown = std::move(scene_unknown);
-    body->format = std::move(format);
     body->end_record = end_record;
     body->end_live = end_live;
     body_ = std::move(body);
@@ -89,8 +87,7 @@ Identity ProjectValue::compute() const {
     write_unknown(payload, body_->timeline_unknown);
     write_unknown(payload, body_->scene_unknown);
     //   The two end records are written down, so they are part of what this value is: a document that records another
-    //   end is another document. The format tag is not: it is the writer's (a value that never came from a file holds
-    //   an empty one), so hashing it would make the same project another document after its own save.
+    //   end is another document.
     payload.i64(body_->end_record);
     payload.i64(body_->end_live);
     return merkle_identity("edit-data.project", children, 1, payload.value());
@@ -99,7 +96,7 @@ Identity ProjectValue::compute() const {
 ProjectValue the_project_with_gravity(const ProjectValue &value, Vec3 gravity) {
     return ProjectValue(value.timeline(), value.identity_cursor(), gravity, value.objects(), value.viewport(),
                         value.session(), value.unknown(), value.transform_unknown(), value.timeline_unknown(),
-                        value.scene_unknown(), value.format(), value.end_record(), value.end_live());
+                        value.scene_unknown(), value.end_record(), value.end_live());
 }
 
 ProjectValue the_project_with_the_run_options(const ProjectValue &value, float camera_aspect,
@@ -112,15 +109,13 @@ ProjectValue the_project_with_the_run_options(const ProjectValue &value, float c
     session.physics = physics;
     return ProjectValue(value.timeline(), value.identity_cursor(), value.gravity(), value.objects(),
                         std::move(viewport), std::move(session), value.unknown(), value.transform_unknown(),
-                        value.timeline_unknown(), value.scene_unknown(), value.format(), value.end_record(),
-                        value.end_live());
+                        value.timeline_unknown(), value.scene_unknown(), value.end_record(), value.end_live());
 }
 
 ProjectValue the_project_with_the_timeline(const ProjectValue &value, TimelineValue timeline) {
     return ProjectValue(std::move(timeline), value.identity_cursor(), value.gravity(), value.objects(),
                         value.viewport(), value.session(), value.unknown(), value.transform_unknown(),
-                        value.timeline_unknown(), value.scene_unknown(), value.format(), value.end_record(),
-                        value.end_live());
+                        value.timeline_unknown(), value.scene_unknown(), value.end_record(), value.end_live());
 }
 
 }

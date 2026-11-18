@@ -36,3 +36,4 @@
 - [0032](0032-a-batch-is-named-by-what-it-is.md)：批名只取这批的事实，不带计数器
 - [0033](0033-fixtures-are-registered-not-rebuilt.md)：登记册当事实，生成器只在写侧
 - [0034](0034-the-height-of-a-frame-map-follows-its-frames.md)：帧映射的高度由内容决定，单孩子层不进身份
+- [0035](0035-only-the-operator-table-carries-a-version.md)：号只给算子表的形状，其余一律不带

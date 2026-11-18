@@ -464,8 +464,7 @@ std::string pick_candidates_json(const std::vector<PickCandidate> &candidates) {
 
 std::string pick_result_json(const PickResult &result) {
     std::string out = "{";
-    out += "\"schema\":\"mmdm_gui.pick.dump/3\"";
-    out += ",\"px\":" + json::number(result.px);
+    out += "\"px\":" + json::number(result.px);
     out += ",\"py\":" + json::number(result.py);
     out += ",\"width\":" + json::integer(result.width);
     out += ",\"height\":" + json::integer(result.height);

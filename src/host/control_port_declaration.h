@@ -25,7 +25,6 @@ const std::vector<ControlPortRequestDecl> &control_port_requests();
 
 const std::vector<ControlPortField> &control_port_response_fields();
 
-const char *control_port_protocol();
 constexpr const char *kControlPortSurface = "control_port";
 const char *control_port_preference_file_name();
 const char *control_port_published_file_name();

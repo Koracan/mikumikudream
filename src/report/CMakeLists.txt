@@ -6,4 +6,4 @@ mmdm_apply_common_settings(mmdm_report)
 
 target_include_directories(mmdm_report PUBLIC "${CMAKE_SOURCE_DIR}/src")
 
-target_link_libraries(mmdm_report PUBLIC mmdm_core mmdm_io mmdm_physics)
+target_link_libraries(mmdm_report PUBLIC mmdm_core mmdm_io mmdm_physics mmdm_version)

@@ -1,18 +1,14 @@
 #pragma once
 
 #include "core/physics_profile.h"
+#include "mmdm_version.h"
 
 #include <map>
 #include <string>
 #include <vector>
 
-#ifndef MMDM_TOOL_NAME
-#define MMDM_TOOL_NAME "MikuMikuDream"
-#endif
-
 namespace mmdm {
 
-inline constexpr const char *kManifestSchema = "mmdm.manifest/1";
 inline constexpr const char *kManifestFileName = "manifest.json";
 inline constexpr const char *kToolName = MMDM_TOOL_NAME;
 
@@ -56,7 +52,6 @@ struct ManifestTimeline {
 
 struct ManifestPhysics {
     std::string profile_name;
-    long long profile_version = 0;
     std::string profile_sha256;
     int substeps = 1;
     double gravity[3] = {0.0, -98.0, 0.0};
@@ -67,7 +62,6 @@ struct ManifestPhysics {
 struct ManifestPhysicsInputs {
     bool recorded = false;
     std::string profile_name;
-    long long profile_version = 0;
     std::string profile_sha256;
     std::string profile_origin;
     std::string profile_source;
@@ -114,7 +108,6 @@ struct ManifestStartPoseFeasibility {
 };
 
 struct Manifest {
-    std::string schema = kManifestSchema;
     ManifestTool tool;
     ManifestBullet bullet;
     ManifestConventions conventions;

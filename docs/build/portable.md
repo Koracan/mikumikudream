@@ -197,8 +197,7 @@ sha256），打包时调用它。`platforms/qoffscreen.dll` 必须在白名单�
 - 逃生口：`$MMDM_DATA_DIR`（直接指定数据根）与 `$MMDM_DATA_MODE=portable|user`（强制某一条路）。
 - `config/` 里还住着控制端口那两份：`control-port`（偏好开关，一行 `on` / `off`，不在 = 默认开）与
   `control-port.json`（GUI 起来时写的：端口号、绑定地址、pid、三条限额；窗口正常关掉时删掉，
-  崩了会留下，它里面记着 pid）。读法：端口号在启动那一行 stdout 与这个文件两处，两处是同一个数字；前一行也带着协议号，
-  与出口里那一格是同一个串。判据：`tests/test_381_the_wire_runs_one_request.py`。
+  崩了会留下，它里面记着 pid）。读法：端口号在启动那一行 stdout 与这个文件两处，两处是同一个数字。判据：`tests/test_381_the_wire_runs_one_request.py`。
 
 ## 净化环境验收（本地就能跑，不需要第二台干净机器）
 

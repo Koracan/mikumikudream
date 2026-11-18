@@ -67,7 +67,6 @@ values::AppState the_state_this_value_carries(const EditData &edit, const sessio
             state.current_model = standing;
 
             state.instances = edit.models();
-            state.from_project = !edit.project().format().empty();
             state.model_order = the_model_order(edit);
             state.has_model = standing.present;
             if (standing.present) {
@@ -366,7 +365,6 @@ void register_the_state_family() {
          {"selected_camera", DataType::Boolean},
          {"view_attached", DataType::Boolean},
          {"bones", DataType::Integer},
-         {"from_project", DataType::Boolean},
          {"project_path", DataType::Text},
          {"profile", DataType::Text},
          {"profile_origin", DataType::Text},

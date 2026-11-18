@@ -11,17 +11,8 @@
 namespace mmdm {
 namespace values {
 
-constexpr const char *kProjectFormatName = "mmdm.project";
-constexpr int kProjectFormatVersion = 3;
-constexpr const char *kProjectFormat = "mmdm.project/3";
-
-//   图 blob 的格式串不动：变的是它在文档里的位置（工程顶上一格 → 每份模型各一格），它装的那份字节、
-//   读它的那个解析器与它的对账（骨名 + 骨数）一个字节没变，只有把行李挪了地方。
-constexpr const char *kProjectIkGraphFormat = "mmdm.project.ikgraph/2";
-
 struct ProjectIkGraph {
     bool present = false;
-    std::string format;
     std::string source;
     std::string bytes;
     std::vector<ProjectUnknownMember> unknown;
@@ -39,7 +30,6 @@ struct ProjectModel {
 };
 
 struct ProjectDocument {
-    std::string format = kProjectFormat;
     std::string project_path;
     std::vector<ProjectModel> models;
     std::vector<SceneObject> objects;

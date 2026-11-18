@@ -76,9 +76,7 @@ struct ResolvedPhysicsInputs {
 inline std::uint64_t physics_inputs_digest_of(const PhysicsProfile &profile, const ResolvedPhysicsInputs &inputs) {
     std::uint64_t hash = kPhysicsDigestSeed;
     hash = digest_mix_text(hash, "physics-inputs");
-    hash = digest_mix_text(hash, profile.schema);
     hash = digest_mix_text(hash, profile.name);
-    hash = digest_mix_text(hash, profile.version);
     hash = digest_mix_text(hash, profile.origin_name());
     hash = digest_mix_text(hash, profile.source_path);
     hash = digest_mix_double(hash, inputs.frame_rate);

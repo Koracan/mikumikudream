@@ -245,10 +245,6 @@ bool validate_entries(const std::vector<ManifestEntry> &entries, const std::stri
 }
 
 bool validate_for_write(const Manifest &manifest, std::string *err) {
-    if (manifest.schema != kManifestSchema) {
-        set_err(err, "manifest schema must be '" + std::string(kManifestSchema) + "', got '" + manifest.schema + "'");
-        return false;
-    }
     if (!(manifest.timeline.fps > 0.0) || !std::isfinite(manifest.timeline.fps)) {
         set_err(err, "timeline.fps must be a positive finite number");
         return false;
@@ -260,10 +256,6 @@ bool validate_for_write(const Manifest &manifest, std::string *err) {
     }
     if (manifest.physics.profile_name.empty()) {
         set_err(err, "physics.profile_name must not be empty (plan section 6.1 requirement 3)");
-        return false;
-    }
-    if (manifest.physics.profile_version < 1) {
-        set_err(err, "physics.profile_version must be >= 1");
         return false;
     }
     if (!is_sha256_hex(manifest.physics.profile_sha256)) {
@@ -292,8 +284,8 @@ bool validate_for_write(const Manifest &manifest, std::string *err) {
                              inputs.profile_sha256 + "'");
             return false;
         }
-        if (inputs.substeps < 1 || inputs.profile_version < 1 || inputs.start_frame < 0 ||
-            inputs.preroll_blend_steps < 0 || inputs.preroll_hold_steps < 0) {
+        if (inputs.substeps < 1 || inputs.start_frame < 0 || inputs.preroll_blend_steps < 0 ||
+            inputs.preroll_hold_steps < 0) {
             set_err(err, "physics_inputs carries an out-of-range value");
             return false;
         }
@@ -345,7 +337,6 @@ std::string joint_box_snapshot_json(const ManifestJointBoxSnapshot &snapshot) {
 
 std::string physics_inputs_json(const ManifestPhysicsInputs &inputs) {
     return "{\"profile_name\":" + json::quote(inputs.profile_name) +
-           ",\"profile_version\":" + json::integer(inputs.profile_version) +
            ",\"profile_sha256\":" + json::quote(inputs.profile_sha256) +
            ",\"profile_origin\":" + json::quote(inputs.profile_origin) +
            ",\"profile_source\":" + json::quote(inputs.profile_source) +
@@ -519,8 +510,7 @@ bool make_entry(const std::string &role, const std::string &path, ManifestEntry 
 std::string manifest_json(const Manifest &manifest, bool stamp) {
     std::string out;
     out.reserve(1024);
-    out += "{\"schema\":" + json::quote(manifest.schema);
-    out += ",\"tool\":{\"name\":" + json::quote(manifest.tool.name) +
+    out += "{\"tool\":{\"name\":" + json::quote(manifest.tool.name) +
            ",\"version\":" + json::quote(manifest.tool.version) +
            ",\"build_kind\":" + json::quote(manifest.tool.build_kind) + "}";
     out += ",\"bullet\":{\"version\":" + json::quote(manifest.bullet.version) +
@@ -534,7 +524,6 @@ std::string manifest_json(const Manifest &manifest, bool stamp) {
            ",\"start\":" + json::integer(manifest.timeline.start) + ",\"end\":" + json::integer(manifest.timeline.end) +
            ",\"frames\":" + json::integer(manifest.timeline.frames) + "}";
     out += ",\"physics\":{\"profile_name\":" + json::quote(manifest.physics.profile_name) +
-           ",\"profile_version\":" + json::integer(manifest.physics.profile_version) +
            ",\"profile_sha256\":" + json::quote(manifest.physics.profile_sha256) +
            ",\"substeps\":" + json::integer(manifest.physics.substeps) + ",\"gravity\":[" +
            json::number(manifest.physics.gravity[0]) + "," + json::number(manifest.physics.gravity[1]) + "," +
@@ -620,15 +609,6 @@ bool read_manifest(const std::string &path, Manifest *out, std::string *err) {
     }
 
     Manifest manifest;
-    std::string schema;
-    if (!take_string(root, "schema", path, true, &schema, err))
-        return false;
-    if (schema != kManifestSchema) {
-        set_err(err, "manifest '" + path + "' has unsupported schema '" + schema + "': expected '" +
-                         std::string(kManifestSchema) + "'");
-        return false;
-    }
-    manifest.schema = schema;
 
     const Value *tool = nullptr;
     if (!take_object(root, "tool", path, true, &tool, err))
@@ -688,8 +668,6 @@ bool read_manifest(const std::string &path, Manifest *out, std::string *err) {
         return false;
     if (!take_string(*physics, "physics.profile_name", path, true, &manifest.physics.profile_name, err))
         return false;
-    if (!take_int(*physics, "physics.profile_version", path, true, &manifest.physics.profile_version, err))
-        return false;
     if (!take_string(*physics, "physics.profile_sha256", path, true, &manifest.physics.profile_sha256, err))
         return false;
     if (!is_sha256_hex(manifest.physics.profile_sha256)) {
@@ -734,14 +712,11 @@ bool read_manifest(const std::string &path, Manifest *out, std::string *err) {
             return false;
         }
         ManifestPhysicsInputs &out = manifest.physics_inputs;
-        long long version = 0;
         long long substeps = 0;
         long long start_frame = 0;
         long long blend = 0;
         long long hold = 0;
         if (!take_string(*effective, "physics_inputs.profile_name", path, true, &out.profile_name, err))
-            return false;
-        if (!take_int(*effective, "physics_inputs.profile_version", path, true, &version, err))
             return false;
         if (!take_string(*effective, "physics_inputs.profile_sha256", path, true, &out.profile_sha256, err))
             return false;
@@ -791,14 +766,12 @@ bool read_manifest(const std::string &path, Manifest *out, std::string *err) {
             set_err(err, "manifest '" + path + "' physics_inputs.profile_name must not be empty");
             return false;
         }
-        if (version < 1 || substeps < 1 || start_frame < 0 || blend < 0 || hold < 0) {
-            set_err(err, "manifest '" + path + "' physics_inputs carries an out-of-range value (profile_version " +
-                             std::to_string(version) + ", substeps " + std::to_string(substeps) + ", start_frame " +
-                             std::to_string(start_frame) + ", preroll " + std::to_string(blend) + "+" +
-                             std::to_string(hold) + ")");
+        if (substeps < 1 || start_frame < 0 || blend < 0 || hold < 0) {
+            set_err(err, "manifest '" + path + "' physics_inputs carries an out-of-range value (substeps " +
+                             std::to_string(substeps) + ", start_frame " + std::to_string(start_frame) + ", preroll " +
+                             std::to_string(blend) + "+" + std::to_string(hold) + ")");
             return false;
         }
-        out.profile_version = version;
         out.substeps = static_cast<int>(substeps);
         out.start_frame = start_frame;
         out.preroll_blend_steps = static_cast<int>(blend);

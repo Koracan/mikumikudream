@@ -8,6 +8,6 @@ target_include_directories(mmdm_runtime PUBLIC "${CMAKE_SOURCE_DIR}/src")
 
 target_link_libraries(mmdm_runtime PUBLIC mmdm_core bullet276)
 
-target_compile_definitions(mmdm_runtime PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
+target_link_libraries(mmdm_runtime PRIVATE mmdm_version)
 
 mmdm_apply_baked_python_home(mmdm_runtime)

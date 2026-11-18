@@ -3,6 +3,7 @@
 
 #include "host/api_document.h"
 #include "host/python_script.h"
+#include "mmdm_version.h"
 #include "operators/answer.h"
 #include "operators/families.h"
 #include "operators/registry.h"
@@ -14,10 +15,6 @@
 #include <iostream>
 #include <string>
 #include <vector>
-
-#ifndef MMDM_VERSION
-#define MMDM_VERSION "0.0.0-unknown"
-#endif
 
 namespace {
 

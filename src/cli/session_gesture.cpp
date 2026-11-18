@@ -105,7 +105,6 @@ std::string port_line(const char *tag, const std::string &address, int port, lon
     std::string line = tag;
     line += "address=" + address;
     line += " port=" + std::to_string(port);
-    line += " protocol=" + std::string(control_port_protocol());
     line += " pid=" + std::to_string(pid);
     line += " authentication=none";
     return line;
@@ -161,7 +160,6 @@ struct PortFile {
     std::string problem;
     int port = 0;
     long long pid = 0;
-    std::string protocol;
 };
 
 std::string port_file_path(const DataDirs &dirs) {
@@ -200,7 +198,6 @@ PortFile read_the_port_file() {
     std::string pid_text;
     if (named_text_in(body, "pid", &pid_text))
         file.pid = std::strtoll(pid_text.c_str(), nullptr, 10);
-    named_text_in(body, "protocol", &file.protocol);
     file.readable = true;
     return file;
 }
@@ -209,7 +206,6 @@ std::string port_file_body(const std::string &address, int port, long long pid) 
     std::string body = "{";
     body += json::quote("address") + ":" + json::quote(address);
     body += "," + json::quote("port") + ":" + json::integer(port);
-    body += "," + json::quote("protocol") + ":" + json::quote(control_port_protocol());
     body += "," + json::quote("pid") + ":" + json::quote(std::to_string(pid));
     body += "," + json::quote("authentication") + ":" + json::quote("none");
     body += "," + json::quote("limits") + ":" + control_port_limits_json();
@@ -899,7 +895,6 @@ int stop_the_host() {
     std::string line = kStopLineTag;
     line += "address=" + std::string(control_port_loopback_address());
     line += " port=" + std::to_string(file.port);
-    line += " protocol=" + std::string(control_port_protocol());
     line += " pid=" + std::to_string(file.pid);
     line += " authentication=none";
     line += " exit_code=0";

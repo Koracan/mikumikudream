@@ -486,7 +486,6 @@ RESULTS_DIRNAME = os.path.join("build", "test-results")
 STAGE_MARK = "[STAGE]"
 
 COMPARE_CONTRACT = {
-    "format": "mmdm-compare/1",
     "ignore": {
         "header": True,
         "elapsed": ["run", "block", "case"],

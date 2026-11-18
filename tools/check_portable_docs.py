@@ -238,9 +238,8 @@ def check_control_port_doc(root, payload=None):
     block = control_port_doc.control_port_block(payload)
     ops = control_port_doc.control_port_ops(payload)
     lines.append("[OK] %s == that exit (byte for byte + both-way set check: %d requests, %d of them control-class, "
-                 "%d field tables, protocol %s)"
+                 "%d field tables)"
                  % (control_port_doc.CONTROL_PORT_DOC_PATH, len(ops),
                     len([row for row in ops if row.get("control")]),
-                    len([key for key in control_port_doc.FIELD_TABLE_KEYS if block.get(key)]),
-                    block.get("protocol")))
+                    len([key for key in control_port_doc.FIELD_TABLE_KEYS if block.get(key)])))
     return 0, lines

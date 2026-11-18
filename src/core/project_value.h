@@ -65,7 +65,7 @@ class ProjectValue {
                  ProjectViewport viewport, ProjectSessionOptions session, std::vector<ProjectUnknownMember> unknown,
                  std::vector<ProjectUnknownMember> transform_unknown,
                  std::vector<ProjectUnknownMember> timeline_unknown, std::vector<ProjectUnknownMember> scene_unknown,
-                 std::string format, int end_record, int end_live);
+                 int end_record, int end_live);
 
     const Identity &identity() const { return identity_; }
     const TimelineValue &timeline() const { return body_->timeline; }
@@ -78,9 +78,8 @@ class ProjectValue {
     const std::vector<ProjectUnknownMember> &transform_unknown() const { return body_->transform_unknown; }
     const std::vector<ProjectUnknownMember> &timeline_unknown() const { return body_->timeline_unknown; }
     const std::vector<ProjectUnknownMember> &scene_unknown() const { return body_->scene_unknown; }
-    //   The file this session was opened from said it was written in this format, and its two end-of-timeline
-    //   records: the numbers a save writes back are the ones that were read, not a recomputation of them.
-    const std::string &format() const { return body_->format; }
+    //   The two end-of-timeline records: the numbers a save writes back are the ones that were read, not a
+    //   recomputation of them.
     int end_record() const { return body_->end_record; }
     int end_live() const { return body_->end_live; }
 
@@ -96,7 +95,6 @@ class ProjectValue {
         std::vector<ProjectUnknownMember> transform_unknown;
         std::vector<ProjectUnknownMember> timeline_unknown;
         std::vector<ProjectUnknownMember> scene_unknown;
-        std::string format;
         int end_record = 0;
         int end_live = 0;
     };

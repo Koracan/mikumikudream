@@ -81,7 +81,6 @@ bool project_write(const ProjectDocument &doc, std::string *out, std::string *er
         return fail(message);
 
     JsonNode root = j_object();
-    add_member(&root, "format", j_string(doc.format));
 
     JsonNode scene = j_object();
     JsonNode models = j_array();
@@ -99,7 +98,6 @@ bool project_write(const ProjectDocument &doc, std::string *out, std::string *er
         JsonNode graph = j_object();
         add_member(&graph, "present", j_bool(model.graph.present));
         if (model.graph.present) {
-            add_text_or_hex(&graph, "format", model.graph.format);
             add_text_or_hex(&graph, "source", model.graph.source);
             add_text_or_hex(&graph, "text", model.graph.bytes);
             add_member(&graph, "bytes", j_int(static_cast<long long>(model.graph.bytes.size())));
@@ -184,38 +182,6 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
     ProjectDocument doc;
     ObjReader top = at_path(root, "project");
 
-    std::string format;
-    if (!top.get_text("format", &format))
-        return fail("required field 'project.format' is missing");
-    const std::size_t slash = format.rfind('/');
-    if (slash == std::string::npos || format.compare(0, slash, kProjectFormatName) != 0) {
-        return fail("format='" + format + "' is not recognised (this program knows '" + kProjectFormatName +
-                    "/<version>')");
-    }
-    const std::string version_text = format.substr(slash + 1);
-    bool digits = !version_text.empty();
-    for (char c : version_text) {
-        if (c < '0' || c > '9')
-            digits = false;
-    }
-    if (!digits)
-        return fail("format='" + format + " the version in it is not a decimal integer");
-    const long long version = std::strtoll(version_text.c_str(), nullptr, 10);
-    if (version > kProjectFormatVersion) {
-        return fail(
-            "the format= of this project file is '" + format + "', which is NEWER than what this program knows ('" +
-            kProjectFormat + "' - version " + std::to_string(version) + " > " + std::to_string(kProjectFormatVersion) +
-            "): reading it is refused - reading a version this program does not know would silently drop the unknown fields it holds");
-    }
-    if (version < kProjectFormatVersion) {
-        return fail("the format= of this project file is '" + format +
-                    "', which is OLDER than what this build writes ('" + kProjectFormat + "', version " +
-                    std::to_string(version) + " < " + std::to_string(kProjectFormatVersion) +
-                    "): this build writes version " + std::to_string(kProjectFormatVersion) +
-                    " and there is no upgrade path from an older file, so reading it is refused by name");
-    }
-    doc.format = format;
-
     const JsonNode *scene_value = top.get_object("scene", nullptr);
     if (scene_value == nullptr)
         return fail("required field 'project.scene' is missing (or it is not an object)");
@@ -290,8 +256,6 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
         if (!graph.get_bool("present", &model.graph.present, &message))
             return fail(message);
         if (model.graph.present) {
-            if (!graph.get_text_or_hex("format", &model.graph.format, &message))
-                return fail(message);
             if (!graph.get_text_or_hex("source", &model.graph.source, &message))
                 return fail(message);
             const JsonNode *plain = graph.find("text");

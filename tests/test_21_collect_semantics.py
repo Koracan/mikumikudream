@@ -193,7 +193,6 @@ class SwitchCopyTest(unittest.TestCase):
         provenance = read_provenance(output_dir)
         self.assertEqual(switch_problems(provenance, self.SWITCHES), [],
                          "the switch values written in the configuration must appear verbatim in the provenance")
-        self.assertEqual(provenance["schema"], "mmdm.oracle.provenance/2")
 
     def test_partial_switches_fill_the_rest_with_null(self):
         output_dir, proc = run_subprocess("partial", {"sample": "fake",
@@ -269,7 +268,7 @@ class InputAccountingTest(unittest.TestCase):
 
 
 class InputGateReadSideTest(unittest.TestCase):
-    BROKEN = {"schema": "mmdm.oracle.provenance/2", "switches": {},
+    BROKEN = {"switches": {},
               "model": {"0": {"path": None, "sha256": None}},
               "motion": {"path": None, "sha256": None}}
 

@@ -7,8 +7,15 @@ set(CMAKE_PROJECT_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/cmake/mmdm_dep_channel.cm
 project(MikuMikuDream VERSION 0.1.0 LANGUAGES C CXX)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/mmdm_dep_channel_guard.cmake")
 
+# 算子表的形状号是唯一的对外承诺，它的唯一来源就是这一个数；其余都是它的读者。
+set(MMDM_API_VERSION 4)
+if(NOT MMDM_API_VERSION MATCHES "^[1-9][0-9]*$")
+  message(FATAL_ERROR "MMDM_API_VERSION 必须是正整数，现在是 '${MMDM_API_VERSION}'")
+endif()
+
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(mmdm_common)
+include(mmdm_version)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -26,7 +33,7 @@ endif()
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 
-message(STATUS "MikuMikuDream ${PROJECT_VERSION} | ${CMAKE_BUILD_TYPE} | runtime=${CMAKE_MSVC_RUNTIME_LIBRARY}")
+message(STATUS "MikuMikuDream ${PROJECT_VERSION} | mmdm.api/${MMDM_API_VERSION} | ${CMAKE_BUILD_TYPE} | runtime=${CMAKE_MSVC_RUNTIME_LIBRARY}")
 
 add_subdirectory(third_party/bullet-2.76)
 add_subdirectory(third_party/xxhash)

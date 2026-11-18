@@ -4,8 +4,6 @@
 
 namespace mmdm {
 
-const char *const kPhysicsProfileSchema = "mmdm.physics.profile/3";
-
 const char *PhysicsProfile::origin_name() const {
     switch (origin) {
     case Origin::BuiltinDefault:
@@ -46,9 +44,7 @@ double PhysicsProfile::step_seconds(int substeps_value) const {
 const PhysicsProfile &builtin_physics_profile() {
     static const PhysicsProfile profile = [] {
         PhysicsProfile p;
-        p.schema = kPhysicsProfileSchema;
         p.name = "stable";
-        p.version = "3.0.0";
         p.solver.split_impulse = false;
         p.origin = PhysicsProfile::Origin::BuiltinDefault;
         return p;
@@ -60,7 +56,7 @@ std::string builtin_profile_canonical_text(const PhysicsProfile &profile) {
     char buffer[1024];
     std::snprintf(
         buffer, sizeof(buffer),
-        "mmdm.builtin.physics.profile/3\nname=%s\nversion=%s\nframe_rate=%.9g\nsubsteps.default=%d\n"
+        "mmdm.builtin.physics.profile\nname=%s\nframe_rate=%.9g\nsubsteps.default=%d\n"
         "solver.iterations=%d\nsolver.split_impulse=%d\n"
         "solver.split_impulse_penetration_threshold=%.9g\nerp=%.9g\nerp2=%.9g\n"
         "sleeping.linear_threshold=%.9g\nsleeping.angular_threshold_deg=%.9g\n"
@@ -69,10 +65,10 @@ std::string builtin_profile_canonical_text(const PhysicsProfile &profile) {
         "additional_damping.angular_threshold_sqr=%.9g\n"
         "joints.disable_collisions_between_linked_bodies=%d\n"
         "preroll.blend_steps=%d\npreroll.hold_steps=%d\n",
-        profile.name.c_str(), profile.version.c_str(), static_cast<double>(profile.frame_rate), profile.substeps,
-        profile.solver.iterations, profile.solver.split_impulse ? 1 : 0,
-        static_cast<double>(profile.solver.split_impulse_penetration_threshold), static_cast<double>(profile.erp),
-        static_cast<double>(profile.erp2), static_cast<double>(profile.sleeping.linear_threshold),
+        profile.name.c_str(), static_cast<double>(profile.frame_rate), profile.substeps, profile.solver.iterations,
+        profile.solver.split_impulse ? 1 : 0, static_cast<double>(profile.solver.split_impulse_penetration_threshold),
+        static_cast<double>(profile.erp), static_cast<double>(profile.erp2),
+        static_cast<double>(profile.sleeping.linear_threshold),
         static_cast<double>(profile.sleeping.angular_threshold_deg), profile.sleeping.disable_deactivation ? 1 : 0,
         profile.additional_damping.enabled ? 1 : 0, static_cast<double>(profile.additional_damping.factor),
         static_cast<double>(profile.additional_damping.linear_threshold_sqr),

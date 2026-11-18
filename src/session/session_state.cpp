@@ -123,8 +123,6 @@ std::string cell_value(const SessionCellDecl &decl, const SessionState &state) {
         return flag(cells.view_attached);
     case SessionCell::Bones:
         return json::integer(cells.bones);
-    case SessionCell::FromProject:
-        return flag(cells.from_project);
     case SessionCell::ProjectPath:
         return json::quote(cells.project_path);
     case SessionCell::Profile:
@@ -273,7 +271,6 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::SelectedCamera, "selected_camera", SessionCellWhen::Always},
         {SessionCell::ViewAttached, "view_attached", SessionCellWhen::Always},
         {SessionCell::Bones, "bones", SessionCellWhen::Always},
-        {SessionCell::FromProject, "from_project", SessionCellWhen::Always},
         {SessionCell::ProjectPath, "project_path", SessionCellWhen::Always},
         {SessionCell::Profile, "profile", SessionCellWhen::Always},
         {SessionCell::ProfileOrigin, "profile_origin", SessionCellWhen::Always},

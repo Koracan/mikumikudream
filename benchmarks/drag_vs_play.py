@@ -194,8 +194,8 @@ def drag_vs_play():
     readings['drag_minus_play_ms_per_item'] = difference
     readings['note.evaluation'] = ('the two arms are compared on the cells they share; a dragged frame pays one'
                                    ' more cost that has no cell of its own - the evaluation with the candidate pose'
-                                   ' (the phase table is the operator layer reading, one more cell would bump the'
-                                   ' protocol number), so the drag arm reads low by that much. The harness.* cells'
+                                   ' (the phase table is the operator layer reading)'
+                                   ' so the drag arm reads low by that much. The harness.* cells'
                                    ' are the caller side round trip of one request around one dragged frame: each'
                                    ' such request carries one turn of the embedded interpreter, so those are the'
                                    ' harness, not the drag path')
@@ -229,8 +229,8 @@ BENCH_ITEMS = (
                ' the product counts itself) and the drag arm drives a run of dragged frames of one modal drag in'
                ' the export preview, where no beat joins it. Both arms read the same phase account (the phases'
                ' operator, through one request per reading), so the difference of the two is a same-run'
-               ' comparison; a drag frame own evaluation has no phase cell (one more cell would bump the'
-               ' control port protocol number), so the caller side round trip of a whole drag request - and of'
+               ' comparison; a drag frame own evaluation has no phase cell,'
+               ' so the caller side round trip of a whole drag request - and of'
                ' an empty request beside it - is recorded as well. Nothing is judged here: an'
                ' absolute reading is the reader to place, and the machine mood is in the numbers',
                '{"type": "run_script", "code": "import mmdm\\n'

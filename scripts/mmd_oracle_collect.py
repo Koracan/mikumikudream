@@ -34,7 +34,6 @@ import shutil
 MMD_FPS = 30.0
 DEFAULT_CONFIG_FILENAME = "mmd_oracle_collect.config.json"
 COLLECTOR_FILENAME = "mmd_oracle_collect.py"
-PROVENANCE_SCHEMA = "mmdm.oracle.provenance/2"
 VERTEX_STREAM_LAG_FRAMES = 1
 VERTEX_STREAM_FIRST_SAMPLE_IS_GARBAGE = True
 SWITCH_KEYS = ("physics_enabled", "morph_weights", "ik_tracks")
@@ -394,7 +393,6 @@ def _provenance(config, config_path, base_path, output_dir, objects, bones_by_ob
     collector_sha256 = _STATE.get("collector_sha256")
     collector_path = _STATE.get("collector_path")
     payload = {
-        "schema": PROVENANCE_SCHEMA,
         "manual_step": True,
         "collected": True,
         "collector": "scripts/mmd_oracle_collect.py",

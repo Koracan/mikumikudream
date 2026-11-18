@@ -53,7 +53,7 @@ ProjectValue the_project_with_its_ends(const ProjectValue &project, FrameIndex e
     const TimelineValue settled(timeline.start_frame(), timeline.fps(), timeline.end_pinned(), end_record);
     return ProjectValue(settled, project.identity_cursor(), project.gravity(), project.objects(), project.viewport(),
                         project.session(), project.unknown(), project.transform_unknown(), project.timeline_unknown(),
-                        project.scene_unknown(), project.format(), end_record, end_live);
+                        project.scene_unknown(), end_record, end_live);
 }
 
 EditData the_value_with_its_ends_settled(const EditData &edit) {

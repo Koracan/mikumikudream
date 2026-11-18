@@ -23,7 +23,7 @@ mmdm_apply_common_settings(mmdm_gui)
 # 后端对象带 Q_PROPERTY 与信号，需要 moc。
 set_target_properties(mmdm_gui PROPERTIES AUTOMOC ON)
 
-target_compile_definitions(mmdm_gui PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
+mmdm_attach_version_resource(mmdm_gui "MikuMikuDream window")
 
 # QML 编进 exe，不依赖磁盘路径。
 file(GLOB MMDM_GUI_QML CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml")
@@ -39,6 +39,7 @@ target_link_libraries(mmdm_gui PRIVATE
   Qt6::Quick
   Qt6::QuickControls2
   mmdm_host
+  mmdm_version
 )
 
 # RHI 头文件在 Qt 的私有 include 路径。

@@ -119,7 +119,7 @@ exe 同级的 `i18n/catalog.tsv`，界面在运行期读它（改文案只要重
 ```
 
 * 退出码：`0` 通过（打印 `[OK] Qt 校验通过：…`）、`2` 校验不过（逐条 `[FAIL]`）、`3` 用法 / 参数错。
-* 五组断言：① 安装根在、且含 `mmdm_qt_stamp.json`；② stamp 的 qt_version / qt_arch / archives / aqtinstall commit / 版本 / schema 与 pin 精确相等；③ 安装目录自己报的版本（`lib/cmake/Qt6*/Qt6*ConfigVersion.cmake`）也与 pin 相等（只改 stamp 逃不掉）；④ pin 列的每个文件都在、sha256 与 stamp 一致、stamp 的键集合与 pin 精确相等；⑤ 那两份许可正文的 sha256 与 pin 相等。
+* 五组断言：① 安装根在、且含 `mmdm_qt_stamp.json`；② stamp 的 qt_version / qt_arch / archives / aqtinstall commit / 版本与 pin 精确相等；③ 安装目录自己报的版本（`lib/cmake/Qt6*/Qt6*ConfigVersion.cmake`）也与 pin 相等（只改 stamp 逃不掉）；④ pin 列的每个文件都在、sha256 与 stamp 一致、stamp 的键集合与 pin 精确相等；⑤ 那两份许可正文的 sha256 与 pin 相等。
 * 构建期由 `cmake/mmdm_qt.cmake` 调用，把它的 rc 当唯一判据：非 0 则 `FATAL_ERROR`。
 
 ## 打包入口

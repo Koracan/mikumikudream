@@ -9,6 +9,8 @@ mmdm_apply_common_settings(mmdm_host)
 
 target_include_directories(mmdm_host PUBLIC "${CMAKE_SOURCE_DIR}/src")
 
+target_link_libraries(mmdm_host PRIVATE mmdm_version)
+
 target_link_libraries(mmdm_host PUBLIC
   mmdm_operators
   mmdm_session

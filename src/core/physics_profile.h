@@ -35,12 +35,8 @@ struct PhysicsPrerollSettings {
     int hold_steps = 200;
 };
 
-extern const char *const kPhysicsProfileSchema;
-
 struct PhysicsProfile {
-    std::string schema;
     std::string name;
-    std::string version;
 
     float frame_rate = 30.0f;
     int substeps = 2;
