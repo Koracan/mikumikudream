@@ -3,7 +3,7 @@
 # 分工：**需要分支与退出码的**住在 mise-tasks/；这里只留「谁先谁后」与「这个任务额外改哪几个变量」。
 # 参数原样透传给入口：
 #   mise run build -- -DNAME=VALUE     -> cmake configure 参数
-#   mise run pack                      -> 便携构建 + 判据 + zip
+#   mise run pack                      -> 便携构建 + 判据 + 归档（Windows: zip / Linux: tar.gz）
 #
 # mise run test（mise-tasks/test.py，file task）只接 runner 参数；构建参数到这里一律点名拒绝
 # （它们属于 mise run build -- -DNAME=VALUE）。它自己按档决定建什么：
@@ -81,7 +81,7 @@ env = { MMDM_BUILD_DIR = "{{ env.MMDM_PACK_EXE_DIR }}", MMDM_PORTABLE_BUILD = "O
 run = "mise run build"
 
 [tasks.pack]
-description = "便携构建 + 判据 + 打 zip -> build/portable-build/ 与 build/dist/"
+description = "便携构建 + 判据 + 打归档（Windows: .zip / Linux: .tar.gz）-> build/portable-build/ 与 build/dist/"
 depends = ["portable-build"]
 run = "python tools/pack_portable.py"
 

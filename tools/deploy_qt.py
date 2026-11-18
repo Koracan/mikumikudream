@@ -91,7 +91,7 @@ def require_qt(explicit=None, anchor=common.REPO_ROOT):
     """拿到可用的 Qt 安装根；拿不到就抛 QtUnavailable（**响亮 skip**），显式指定错就是红。"""
     root, why, cands = resolve_qt_root(explicit, anchor)
     if root is not None:
-        marker = os.path.join(root, "bin", "Qt6Core.dll")
+        marker = os.path.join(root, verify_qt.QT_PROBE_FILE.replace("/", os.sep))
         if not os.path.isfile(marker):
             message = ("the directory is on disk but %s is missing -- this does not look like an installed Qt root" % marker)
             if explicit or os.environ.get(QT_ROOT_ENV):
@@ -186,15 +186,19 @@ def qml_files_under(directory, prefix):
         names = sorted(os.listdir(directory))
     except OSError:
         return []
-    released = {name[:-5] + ".dll" for name in names if name.endswith("d.dll")}
     found = []
+    released = set()
+    if common.IS_WINDOWS:
+        released = {name[:-5] + ".dll" for name in names if name.endswith("d.dll")}
     for name in names:
         if not os.path.isfile(os.path.join(directory, name)):
             continue
-        if name.endswith(".dll") and name not in released:
+        if name.endswith(common.QML_PLUGIN_SUFFIX):
+            if common.IS_WINDOWS and name not in released:
+                continue      # 那一对里的 debug 变体
+        elif not (name.endswith(".qml") or name == "qmldir"):
             continue
-        if name.endswith(".qml") or name.endswith(".dll") or name == "qmldir":
-            found.append("%s/%s" % (prefix, name))
+        found.append("%s/%s" % (prefix, name))
     return found
 
 
@@ -222,7 +226,7 @@ def whitelist_paths(qt_root=None):
     literal (libraries, plugins, module signatures) come back - the package checks that need nothing from a
     Qt install read that form.
     """
-    found = list(common.QT_DLL_WHITELIST)
+    found = list(common.QT_LIBRARY_WHITELIST)
     for directory, names in common.QT_PLUGIN_WHITELIST:
         for name in names:
             found.append("%s/%s" % (directory, name))
@@ -239,18 +243,23 @@ def source_path(qt_root, rel):
     """
     if rel.startswith("qml/"):
         return os.path.join(qt_root, rel.replace("/", os.sep))
-    if "/" in rel:
-        return os.path.join(qt_root, "plugins", rel.replace("/", os.sep))
-    return os.path.join(qt_root, "bin", rel)
+    if common.IS_WINDOWS:
+        if "/" in rel:
+            return os.path.join(qt_root, "plugins", rel.replace("/", os.sep))
+        return os.path.join(qt_root, "bin", rel)
+    #   Linux：运行库在 <Qt 根>/lib，插件在 <Qt 根>/plugins —— 包内路径与那一层的名字一致。
+    return os.path.join(qt_root, rel.replace("/", os.sep))
 
 
 def source_label(rel):
     """来源的相对形态（**不许**出现构建机的绝对路径 —— 票 06 的用户故事 13）。"""
     if rel.startswith("qml/"):
         return "<Qt install root>/%s" % rel
-    if "/" in rel:
-        return "<Qt install root>/plugins/%s" % rel
-    return "<Qt install root>/bin/%s" % rel
+    if common.IS_WINDOWS:
+        if "/" in rel:
+            return "<Qt install root>/plugins/%s" % rel
+        return "<Qt install root>/bin/%s" % rel
+    return "<Qt install root>/%s" % rel
 
 
 def extra_reason(name):
@@ -268,6 +277,94 @@ def extra_reason(name):
     return None
 
 
+def _dependency_tool():
+    tool, tried = common.find_dependency_tool()
+    if tool is None:
+        raise AssertionError("[FAIL] no tool that reads import tables was found (%s): %s"
+                             % ("dumpbin" if common.IS_WINDOWS else common.DEPENDENCY_TOOL_LINUX,
+                                "; ".join(tried)))
+    return tool
+
+
+def _elf_closure(tool, starts, roots):
+    """从 starts 出发读导入表，把能在 roots 里解析到的名字逐层走完。-> (resolved {名字: 路径}, unresolved set)。"""
+    resolved, unresolved, queue, seen = {}, set(), list(starts), set()
+    while queue:
+        path = queue.pop()
+        key = os.path.abspath(path)
+        if key in seen:
+            continue
+        seen.add(key)
+        names, _blob = common.dependency_names(tool, path)
+        for name in names:
+            if name in resolved or name in unresolved:
+                continue
+            found = ""
+            for root in roots:
+                candidate = os.path.join(root, name)
+                if os.path.isfile(candidate):
+                    found = candidate
+                    break
+            if not found:
+                unresolved.add(name)
+                continue
+            resolved[name] = found
+            queue.append(found)
+    return resolved, unresolved
+
+
+def _qt_owned(name, roots):
+    """这个名字是不是**这一份 Qt** 的东西。
+
+    判据是**那份安装里真有一个同名文件**（roots 给的就是它的 lib 目录）：名字像不像 Qt 不算数 ——
+    这个包同时链着 Qt 自带的 ICU 73（随包走）与发行版的 ICU 74（nanoem 那一侧，属于系统）。
+    没有 Qt 安装可问的时候（判据在别人的机器上跑，那一份可能不在）只剩名字这一条，那时只认 libQt*：
+    ICU 是发行版真的会给的东西，按名字收进来就会把"系统库"判成"我们漏了"。
+    """
+    if roots:
+        return any(os.path.isfile(os.path.join(root, name)) for root in roots)
+    return name.startswith(("libQt6", "libQt5"))
+
+
+def closure_crosscheck(qt_root, exe):
+    """这个平台上的**双向**核对：导入表闭包 vs 白名单。-> (rc, [行])。
+
+    那边的 windeployqt 回答的是"Qt 认为这个程序需要什么"；这里同一件事由**导入表**回答：
+      * 从包内那个窗口程序出发，连同每一个白名单插件（它们是按名字加载的，所以从它们各自出发），
+        把能在 <Qt 根>/lib 里解析到的依赖走完；
+      * 走出来的每一个名字都得在白名单里 ⇒ 否则"Qt 需要的东西变了，白名单没跟上"；
+      * 白名单里的每一个运行库都得被走到 ⇒ 否则收了一个没有任何东西加载的文件。
+    插件与 QML 模块是**按名字加载**的，静态上看不出"谁需要它们"——它们由白名单逐个点名（与 Windows 那份
+    同一个做法），所以这一条只核运行库那一半。
+    """
+    tool = _dependency_tool()
+    roots = [os.path.join(qt_root, "lib")]
+    wanted = [rel for rel in whitelist_paths(qt_root)]
+    libs = {os.path.basename(rel): rel for rel in common.QT_LIBRARY_WHITELIST}
+    starts = [exe] + [source_path(qt_root, rel) for rel in wanted
+                      if rel.startswith("plugins/") and rel.endswith(common.QML_PLUGIN_SUFFIX)]
+    starts += [source_path(qt_root, rel) for rel in wanted
+               if rel.startswith("qml/") and rel.endswith(common.QML_PLUGIN_SUFFIX)]
+    resolved, _unresolved = _elf_closure(tool, [path for path in starts if os.path.isfile(path)], roots)
+    lines = ["[INFO] the import tables were read with %s (%s): %d .so files from the window program and the plugins, "
+             "%d names resolved inside %s" % (tool[0], tool[1], len(starts), len(resolved), roots[0])]
+    needed = {name for name in resolved if _qt_owned(name, roots)}
+    missing = sorted(needed - set(libs))
+    for name in missing:
+        lines.append("[FAIL] %s needs %s and the whitelist does not collect it -- Qt changed what it needs and somebody "
+                     "has to make the call (collect it, or write down why not)" % (os.path.basename(exe), name))
+    unused = sorted(set(libs) - needed)
+    for name in unused:
+        lines.append("[FAIL] the whitelist collects %s and not one program in the package loads it -- either the name is "
+                     "wrong, or that library is not needed at all" % name)
+    if missing or unused:
+        return 2, lines
+    lines.append("[OK] the two-way reconciliation holds: the window program and the %d plugins resolve %d Qt libraries, "
+                 "which is exactly the whitelist (every one of them is loaded)"
+                 % (len([rel for rel in wanted if rel.startswith("plugins/")]), len(needed)))
+    return 0, lines
+
+
 def crosscheck(qt_root, exe, base=None):
     """白名单 vs windeployqt 的**双向**核对。-> (rc, [行])。
 
@@ -278,6 +375,8 @@ def crosscheck(qt_root, exe, base=None):
     base 是"调用者的其余变量"（默认 = 真实环境）；判据要证明自己在**没有 Qt 的 PATH** 里也成立时
     传净化环境 —— 见 tests/test_08_qt_whitelist.py 的那条常规读数（票 15 Comments 的处置）。
     """
+    if not common.IS_WINDOWS:
+        return closure_crosscheck(qt_root, exe)
     listed, blob = windeployqt_candidates(qt_root, exe, base=base)
     lines = ["[INFO] windeployqt listed %d candidates (%s)" % (len(listed), windeployqt_path(qt_root))]
     if not listed:
@@ -324,6 +423,18 @@ def cli_is_qt_free(cli_exe, qt_root, base=None):
     判据不是"看一眼 CMakeLists"，而是问 windeployqt：它读导入表，不是 Qt 程序时会直说
     「does not seem to be a Qt executable.」。真的链了 Qt 就会列出候选 —— 那时这条红并点名。
     """
+    if not common.IS_WINDOWS:
+        tool = _dependency_tool()
+        names, blob = common.dependency_names(tool, cli_exe)
+        if not names and "Dynamic section" not in blob:
+            return 2, ["[FAIL] cannot read the import table of the CLI (%s): %s"
+                       % (cli_exe, blob.strip().splitlines()[-1] if blob.strip() else "(no output)")]
+        links_qt = sorted(name for name in names if name.startswith(("libQt6", "libQt5")))
+        if links_qt:
+            return 2, ["[FAIL] the CLI (%s) links Qt: it imports %s -- the CLI not linking Qt is one of the reasons the "
+                       "two exes are kept apart (the headless scenario)" % (cli_exe, ", ".join(links_qt))]
+        return 0, ["[OK] the CLI does not link Qt: %s imports %d names and not one of them is a Qt library (the reason for "
+                   "keeping the two exes apart holds)" % (os.path.basename(cli_exe), len(names))]
     listed, blob = windeployqt_candidates(qt_root, cli_exe, base=base)
     if listed:
         return 2, ["[FAIL] the CLI (%s) links Qt: windeployqt listed %s -- the CLI not linking Qt is one of the reasons the two exes are kept apart"
@@ -333,6 +444,19 @@ def cli_is_qt_free(cli_exe, qt_root, base=None):
                    " a Qt program either. %s" % (cli_exe, blob.strip().splitlines()[-1] if blob.strip() else "(没有输出)")]
     return 0, ["[OK] the CLI does not link Qt: windeployqt says outright that %s is not a Qt program (the reason for keeping the two exes apart holds)"
                % os.path.basename(cli_exe)]
+
+
+def generated_paths():
+    """由这个文件**生成**（不是从 Qt 安装里搬）的包内文件：这个平台上要一份 qt.conf。
+
+    Windows 不需要它：那边 Qt 在 exe 自己的目录里找插件，而 DLL 就在 exe 旁边。这个平台的布局是
+    lib/ + plugins/ + qml/，Qt 只有读了 qt.conf 才知道它们在哪（否则它去问**编译进去**的那个前缀）。
+    """
+    return () if common.IS_WINDOWS else (common.QT_CONF_NAME,)
+
+
+def qt_conf_text():
+    return common.QT_CONF_TEXT
 
 
 def collect(package_root, qt_root, verbose=True):
@@ -356,10 +480,27 @@ def collect(package_root, qt_root, verbose=True):
                         "size": os.path.getsize(target)})
         if verbose:
             lines.append("[INFO]   %s <- %s" % (rel, source_label(rel)))
+    for rel in generated_paths():
+        target = os.path.join(package_root, rel.replace("/", os.sep))
+        os.makedirs(os.path.dirname(target) or package_root, exist_ok=True)
+        with open(target, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(qt_conf_text())
+        records.append({"path": rel, "source": "generated:<the package layout>",
+                        "sha256": common.sha256_file(target), "size": os.path.getsize(target)})
+        if verbose:
+            lines.append("[INFO]   %s <- generated (it tells Qt where this package keeps plugins/ and qml/)" % rel)
     return 0, lines, records
 
 
-def dependency_closure(package_root, dumpbin, extra_roots=()):
+def _is_elf(path):
+    try:
+        with open(path, "rb") as handle:
+            return handle.read(4) == b"\x7fELF"
+    except OSError:
+        return False
+
+
+def dependency_closure(package_root, tool, extra_roots=()):
     """传递闭包：从包里的**每个** exe 出发，走过的每个非系统依赖都必须在包里。-> (rc, [行, ...])
 
     会失败的路径：把 `platforms/qwindows.dll` 从白名单里删掉 ⇒ 它不在包里，而 Qt6Gui 会
@@ -370,7 +511,9 @@ def dependency_closure(package_root, dumpbin, extra_roots=()):
     present = set()
     for rel in common.walk_files(package_root):
         present.add(os.path.basename(rel).lower())
-    lines = ["[INFO] the transitive closure: %d files in the package, dumpbin = %s" % (len(present), dumpbin)]
+    if not common.IS_WINDOWS:
+        return elf_dependency_closure(package_root, tool, extra_roots)
+    lines = ["[INFO] the transitive closure: %d files in the package, dumpbin = %s" % (len(present), tool[1])]
     missing = []
     queue = [rel for rel in common.walk_files(package_root) if rel.lower().endswith(".exe")]
     queue = [os.path.join(package_root, rel.replace("/", os.sep)) for rel in queue]
@@ -381,7 +524,7 @@ def dependency_closure(package_root, dumpbin, extra_roots=()):
         if key in seen:
             continue
         seen.add(key)
-        modules, blob = common.dumpbin_dependents(dumpbin, path)
+        modules, blob = common.dependency_names(tool, path)
         if not modules:
             return 2, lines + ["[FAIL] dumpbin cannot read the import table of %s: %s"
                                % (path, blob.strip().splitlines()[-1] if blob.strip() else "(没有输出)")]
@@ -397,6 +540,61 @@ def dependency_closure(package_root, dumpbin, extra_roots=()):
             lines.append("[FAIL] %s needs %s and the package does not have it (and it is not a system DLL)" % (owner, module))
         return 2, lines
     lines.append("[OK] the transitive closure is clean: every non-system dependency reached is in the package (%d files had their import table read)" % len(seen))
+    return 0, lines
+
+
+def elf_dependency_closure(package_root, tool, extra_roots=()):
+    """这个平台上的传递闭包：包里的每个 ELF 的导入项，要么在包里，要么是发行版的。-> (rc, [行])。
+
+    与 Windows 那一条的差别只有"什么算系统的东西"：那里是一张 DLL 名单，这里是**否定式**的
+    —— 只有"这一份 Qt 的东西"（ICU 也算）必须随包走，其余（libc / libstdc++ / libX11 …）属于发行版。
+    另外核一条 Windows 上不存在的事：两个入口的 RUNPATH 必须是 $ORIGIN 相对的那一种，否则包只在
+    装了同一份 Qt / CPython 的机器上跑得起来。
+    """
+    files = common.walk_files(package_root)
+    present = {os.path.basename(rel).lower() for rel in files}
+    roots = [root for root in extra_roots if root]
+    if not roots:
+        resolved, _why, _cands = resolve_qt_root()
+        if resolved:
+            roots = [os.path.join(resolved, "lib")]
+    lines = ["[INFO] the transitive closure: %d files in the package, the import tables are read with %s (%s)"
+             % (len(files), tool[0], tool[1])]
+    checked, missing = 0, []
+    for rel in files:
+        full = os.path.join(package_root, rel.replace("/", os.sep))
+        if not _is_elf(full):
+            continue
+        checked += 1
+        names, blob = common.dependency_names(tool, full)
+        if not names and "Dynamic section" not in blob:
+            #   一份**没有导入项**的 ELF（例如 libicudata：它只有数据）是正常的，读不出来才不是。
+            return 2, lines + ["[FAIL] cannot read the import table of %s: %s"
+                               % (rel, blob.strip().splitlines()[-1] if blob.strip() else "(no output)")]
+        for name in names:
+            if name.lower() in present:
+                continue
+            if _qt_owned(name, roots):
+                missing.append((rel, name))
+    if missing:
+        for rel, name in sorted(set(missing)):
+            lines.append("[FAIL] %s needs %s and the package does not have it (it belongs to the Qt install, not to the "
+                         "distribution)" % (rel, name))
+        return 2, lines
+    for rel in (common.CLI_PACKAGE_NAME, common.GUI_PACKAGE_NAME):
+        full = os.path.join(package_root, rel.replace("/", os.sep))
+        if not os.path.isfile(full):
+            continue
+        runpath = common.elf_runpath(tool, full)
+        absolute = [item for item in runpath.split(":") if item and not item.startswith("$ORIGIN")]
+        if not runpath:
+            return 2, lines + ["[FAIL] %s carries no RUNPATH: it would only find its libraries on a machine that happens to "
+                               "have the same Qt and CPython installed as the build machine" % rel]
+        if absolute:
+            return 2, lines + ["[FAIL] the RUNPATH of %s holds an absolute path: %s -- the package has to find its own "
+                               "libraries ($ORIGIN)" % (rel, ", ".join(absolute))]
+    lines.append("[OK] the transitive closure is clean: %d ELF files had their import table read, every non-distribution "
+                 "dependency is in the package, and both entry points find their libraries through $ORIGIN" % checked)
     return 0, lines
 
 

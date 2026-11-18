@@ -100,6 +100,8 @@ def toolset_version(root=common.REPO_ROOT):
     为什么不用 _MSC_VER：那是「编译器自称的版本」（19.51），与 Redist 目录名（14.51）不是同一套编号；
     而**目录名**才是「这一份运行库配哪一套工具集」的写法。同一条路径构建入口也用它（同源）。
     """
+    if not common.IS_WINDOWS:
+        return None
     compiler = tool_path(root)
     if not compiler:
         return None
@@ -240,6 +242,10 @@ def collect(package_root, root=common.REPO_ROOT):
 
     记录里只有**相对**来源（<Redist>/x64/<CRT 目录名>/<文件>）—— 机器路径不许进包（票 06）。
     """
+    if not common.IS_WINDOWS:
+        return 0, ["[INFO] there is no app-local C/C++ runtime to collect on this platform: glibc and libstdc++ are the "
+                   "distribution's, and a package that carries a second copy of them is a different (worse) promise "
+                   "-- docs/build/portable.md names the floor this package needs instead"], []
     try:
         crt_dir, label, cands, toolset = require_crt_dir(root)
     except CrtUnavailable as exc:
@@ -278,6 +284,9 @@ def vcruntime_copies(package_root):
 
 def check_single_vcruntime(package_root):
     """名字以 vcruntime 开头的 dll 里，**每个具体文件名**只许出现一次（同名不同副本不可能都加载）。"""
+    if not common.IS_WINDOWS:
+        return 0, ["[OK] nothing to deduplicate on this platform: the package carries no C/C++ runtime of its own "
+                   "(there is exactly one of every library that is here)"]
     lines = []
     counts = {}
     for rel in common.walk_files(package_root):
@@ -300,6 +309,8 @@ def check_single_vcruntime(package_root):
 
 
 def dedupe_vcruntime(package_root, prefer_dirs=()):
+    if not common.IS_WINDOWS:
+        return 0, ["[OK] nothing to deduplicate on this platform (no vcruntime*.dll is shipped)"]
     """全包同名只留**一份** vcruntime*.dll：同名之间比版本，留最新的那一份。-> (rc, [行])。
 
     会失败的路径：拿掉这一步 ⇒ 包里同时有 python/vcruntime140.dll（14.42）与包根的

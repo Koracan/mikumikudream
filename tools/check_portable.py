@@ -37,7 +37,7 @@
 ## 用法
 
     <python> tools/check_portable.py --root <解开的包树>
-    <python> tools/check_portable.py --root <树> --no-dumpbin      # 跳过导入表闭包（快一点）
+    <python> tools/check_portable.py --root <树> --no-closure     # 跳过导入表闭包（快一点）
     <python> tools/check_portable.py --root <树> --self-test       # 在**副本**上做每条反证
 """
 
@@ -63,7 +63,7 @@ import verify_qt           # noqa: E402
 from check_portable_tree import (
     BAKED_HOME_RE, NOT_A_PATH, declared_python_root, local_needles,
     check_manifest, check_tree_matches_manifest, check_required, PLUGIN_DIRS,
-    is_qt_debug_dll, check_forbidden, check_no_machine_paths, check_licenses
+    is_qt_debug_binary, check_forbidden, check_no_machine_paths, check_licenses
 )
 from check_portable_window import (
     WINDOW_PATH_ENTRY, WINDOW_PATH_STRAY_ARGUMENT, WINDOW_PATH_MODEL, WINDOW_PATH_MOTION,
@@ -107,7 +107,7 @@ __all__ = [
     "check_the_windowless_host_in_a_purified_env", "check_tree", "check_tree_matches_manifest", "check_window_path",
     "packaged_script_problems", "printed_lines", "the_packaged_script",
     "check_window_path_entry_name", "collect_the_host", "copy_package_outside", "declared_python_root",
-    "fixture_facts", "is_qt_debug_dll", "local_needles", "main", "model_facts", "one_line",
+    "fixture_facts", "is_qt_debug_binary", "local_needles", "main", "model_facts", "one_line",
     "package_catalog", "packaged_actions", "packaged_api_exit", "port_line_fields",
     "read_the_menu_table", "reported_data_root", "run_in_the_package", "run_the_packaged_cli",
     "run_window_script", "self_test", "session_lines", "strip_walkthrough_bullet", "the_suffix_of",
@@ -115,7 +115,7 @@ __all__ = [
 ]
 
 
-def check_tree(root, dumpbin=True, needles=None):
+def check_tree(root, closure=True, needles=None):
     """全部判据。-> (rc, [行], manifest 或 None)。**每一行都以 [OK]/[FAIL] 开头**。"""
     root = os.path.abspath(root)
     if not os.path.isdir(root):
@@ -143,10 +143,11 @@ def check_tree(root, dumpbin=True, needles=None):
         lines += more
         if rc != 0:
             return rc, lines, manifest
-    if dumpbin:
-        tool, tried = common.find_dumpbin()
+    if closure:
+        tool, tried = common.find_dependency_tool()
         if tool is None:
-            lines.append("[FAIL] dumpbin not found (the import table closure needs it): %s" % "; ".join(tried))
+            lines.append("[FAIL] the tool that reads import tables was not found (the closure needs it): %s"
+                         % "; ".join(tried))
             return 2, lines, manifest
         rc, more = deploy_qt.dependency_closure(root, tool)
         lines += more
@@ -234,7 +235,7 @@ def self_test(root, needles=None):
 
     base = tempfile.mkdtemp(prefix="mmdm-check-selftest-")
     try:
-        rc, lines, _manifest = check_tree(root, dumpbin=False, needles=needles)
+        rc, lines, _manifest = check_tree(root, closure=False, needles=needles)
         note(rc == 0, "positive control: the real package must be green (rc=%d)" % rc,
              " | ".join(line for line in lines if line.startswith("[FAIL]")))
         if rc != 0:
@@ -251,19 +252,23 @@ def self_test(root, needles=None):
         def probe(name, mutate, expect_needle, tag):
             tree = fresh(name)
             mutate(tree)
-            rc, lines, _manifest = check_tree(tree, dumpbin=False, needles=needles)
+            rc, lines, _manifest = check_tree(tree, closure=False, needles=needles)
             blob = "\n".join(lines)
             note(rc == 2 and expect_needle in blob,
                  "%s => red and names %r (rc=%d)" % (tag, expect_needle, rc),
                  " | ".join(line for line in lines if line.startswith("[FAIL]"))[:200])
 
         # 反证①：删掉一个必需 DLL（Qt 的平台插件 —— 少了它 GUI 起不来）
+        platform_plugin = [rel for rel in deploy_qt.whitelist_paths()
+                           if "platforms/" in rel and "offscreen" not in rel][0]
         probe("missing-dll", lambda tree: os.remove(
-            os.path.join(tree, "platforms", "qwindows.dll")), "platforms/qwindows.dll",
-            "counter-evidence 1: delete platforms/qwindows.dll")
+            os.path.join(tree, platform_plugin.replace("/", os.sep))), platform_plugin,
+            "counter-evidence 1: delete %s" % platform_plugin)
         # 反证①b：删掉一个核心 DLL
-        probe("missing-core", lambda tree: os.remove(os.path.join(tree, "Qt6Gui.dll")),
-              "Qt6Gui.dll", "counter-evidence 1b: delete Qt6Gui.dll")
+        offscreen_plugin = [rel for rel in deploy_qt.whitelist_paths() if "offscreen" in rel][0]
+        core_library = common.QT_LIBRARY_WHITELIST[1]
+        probe("missing-core", lambda tree: os.remove(os.path.join(tree, core_library.replace("/", os.sep))),
+              os.path.basename(core_library), "counter-evidence 1b: delete %s" % core_library)
         # 反证②：把构建机的绝对路径塞回包里（就是"MMDM_PYTHON_HOME 又变成绝对路径"那件事）
         needle = (needles or local_needles())[0]
 
@@ -286,13 +291,18 @@ def self_test(root, needles=None):
             common.write_json(manifest_file, manifest)
         probe("machine-path", inject, "the build machine absolute path", "counter-evidence 2: write a build machine absolute path into mmdm.exe")
         # 反证③：把包里的 python314.dll 改名（依赖的到底是不是包内那一份）
+        runtime_first = python_embed.package_runtime_paths()[0]
+        runtime_renamed = "python313.dll" if common.IS_WINDOWS else "libpython313.so.9"
+
         def rename_dll(tree):
-            os.replace(os.path.join(tree, python_embed.dll_name()),
-                       os.path.join(tree, "python313.dll"))
-        probe("renamed-dll", rename_dll, "python314.dll", "counter-evidence 3: rename python314.dll")
+            os.replace(os.path.join(tree, runtime_first.replace("/", os.sep)),
+                       os.path.join(tree, os.path.dirname(runtime_first.replace("/", os.sep)) or tree,
+                                    runtime_renamed))
+        probe("renamed-dll", rename_dll, os.path.basename(runtime_first),
+              "counter-evidence 3: rename %s" % runtime_first)
         # 反证④：改一个字节（清单的 sha256 立刻对不上）
         def flip(tree):
-            path = os.path.join(tree, "Qt6Core.dll")
+            path = os.path.join(tree, core_library.replace("/", os.sep))
             with open(path, "r+b") as handle:
                 handle.seek(1024)
                 byte = handle.read(1)
@@ -308,22 +318,25 @@ def self_test(root, needles=None):
                 handle.write(text.replace("Qt", "Qx"))
         probe("drop-notices", drop_notices, "THIRD_PARTY_NOTICES", "counter-evidence 5: change the Qt entry in the notices")
         # 反证⑥：多放一个白名单之外的 DLL（sqldrivers 那类）
+        extra_plugin = "qsqlite.dll" if common.IS_WINDOWS else "libqsqlite.so"
+
         def add_extra(tree):
             os.makedirs(os.path.join(tree, "sqldrivers"), exist_ok=True)
-            shutil.copyfile(os.path.join(tree, "Qt6Core.dll"),
-                            os.path.join(tree, "sqldrivers", "qsqlite.dll"))
-        probe("extra-file", add_extra, "qsqlite.dll", "counter-evidence 6: drop an extra sqldrivers/qsqlite.dll in")
+            shutil.copyfile(os.path.join(tree, core_library.replace("/", os.sep)),
+                            os.path.join(tree, "sqldrivers", extra_plugin))
+        probe("extra-file", add_extra, extra_plugin, "counter-evidence 6: drop an extra sqldrivers/%s in" % extra_plugin)
         # 反证⑦：删掉运行时的标准库（版本身份与隔离性都在 pth/zip 上）
-        probe("version-swap", lambda tree: os.remove(
-            os.path.join(tree, common.PYTHON_DIR, python_embed.zip_name())),
-            python_embed.zip_name(), "counter-evidence 7: delete the runtime standard library python314.zip")
+        stdlib_member = python_embed.package_runtime_paths()[1]
+        probe("version-swap", lambda tree: os.remove(os.path.join(tree, stdlib_member.replace("/", os.sep))),
+              os.path.basename(stdlib_member), "counter-evidence 7: delete %s" % stdlib_member)
         # 票 06 反证⑨：窗口路径判据在"那个 exe 跑不起来"时必须红（踩掉无头平台插件）
         tree = fresh("window-path-no-plugin")
-        os.remove(os.path.join(tree, "platforms", "qoffscreen.dll"))
+        os.remove(os.path.join(tree, offscreen_plugin.replace("/", os.sep)))
         rc, more, _blob = check_window_path(tree)
         blob = "\n".join(more)
         note(rc == 2 and "offscreen" in blob,
-             "counter-evidence 9: break platforms/qoffscreen.dll => the window path criterion goes red and names offscreen (rc=%d)" % rc,
+             "counter-evidence 9: break %s => the window path criterion goes red and names offscreen (rc=%d)"
+             % (offscreen_plugin, rc),
              " | ".join(line for line in more if line.startswith("[FAIL]"))[:240])
         # 票 06 反证⑩：README 的那一节少一条 ⇒ 红并点名那一项。
         #   那一节的来源是**这个二进制自己**报的菜单清单，所以这里删的正是判据要读的那一行。
@@ -365,7 +378,7 @@ def self_test(root, needles=None):
                 h.write("\n(an irrelevant comment: this line takes no part in any criterion)\n")
         tree = fresh("harmless")
         harmless(tree)
-        rc, lines, _manifest = check_tree(tree, dumpbin=False, needles=needles)
+        rc, lines, _manifest = check_tree(tree, closure=False, needles=needles)
         blob = "\n".join(lines)
         note(rc == 2 and "README.txt" in blob,
              "counter-evidence 8: change a **content** (README) without touching the manifest => the sha256 of the manifest has to catch it (rc=%d)" % rc,
@@ -382,14 +395,14 @@ def self_test(root, needles=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="the portable package criteria (tickets 06/09/10)")
     parser.add_argument("--root", required=True, help="an unpacked package tree")
-    parser.add_argument("--no-dumpbin", action="store_true", help="skip the import table closure")
+    parser.add_argument("--no-closure", action="store_true", help="skip the import table closure")
     parser.add_argument("--self-test", action="store_true", help="run every counter-evidence case on a copy")
     parser.add_argument("--quiet", action="store_true", help="only speak up on [FAIL]")
     args = parser.parse_args(argv)
 
     if args.self_test:
         return self_test(args.root)
-    rc, lines, _manifest = check_tree(args.root, dumpbin=not args.no_dumpbin)
+    rc, lines, _manifest = check_tree(args.root, closure=not args.no_closure)
     for line in lines:
         if args.quiet and line.startswith("[INFO]"):
             continue

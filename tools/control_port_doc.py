@@ -36,6 +36,7 @@ import json
 import os
 import re
 
+import package_names
 import prose_forms
 
 # ---- 包内那一份住在哪儿（与那份 Python API 文档、SKILL 同层）----
@@ -329,7 +330,7 @@ def doc_lines(payload, prose=None):
         if is_marker(line):
             out += _marker_lines(payload, marker_name(line))
         else:
-            out.append(prose_forms.expand_inline(payload, line))
+            out.append(package_names.fill_names(prose_forms.expand_inline(payload, line)))
     while out and not out[-1].strip():
         out.pop()
     return out

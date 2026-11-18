@@ -61,6 +61,7 @@
 import io
 import os
 
+import package_names
 import prose_forms
 
 #: 包内路径：与 README 同层的一个目录（docs/）。
@@ -687,7 +688,7 @@ def _expand(payload, lines, prose, keep=None):
         if not is_marker(line):
             #   行内那一处注入（`{{类:键}}`）是这一行里唯一会被换掉的东西（名字与数字都回填出口
             #   自己报的那一个），整段 marker 上面那一支已经处理完了（见 prose_forms.expand_inline）。
-            out.append(prose_forms.expand_inline(payload, line))
+            out.append(package_names.fill_names(prose_forms.expand_inline(payload, line)))
             index += 1
             continue
         out += _marker_lines(payload, marker_name(line), prose, keep)

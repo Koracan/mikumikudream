@@ -1,7 +1,7 @@
 # MikuMikuDream Python API
 
 Generated: the packager renders it from the --api-json export of the window program in this package
-(MikuMikuDream.exe), so every name below is one that binary really has. Do not edit it. The next
+(%gui), so every name below is one that binary really has. Do not edit it. The next
 build overwrites it.
 
 {{version}}
@@ -10,7 +10,7 @@ build overwrites it.
 ## The module
 
 The module is named {{module:mmdm}} and is embedded in both programs this package ships, so a script
-runs with mmdm.exe python script.py and nothing needs installing:
+runs with %cli python script.py and nothing needs installing:
 
 ```python
 import mmdm

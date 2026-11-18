@@ -129,8 +129,9 @@ def qml_module_problems(root):
                 if len(fields) == 2 and fields[0] == "plugin":
                     plugin = fields[1]
                     break
-        if plugin and not os.path.isfile(os.path.join(os.path.dirname(path), plugin + ".dll")):
-            problems.append("[FAIL] %s names the plugin %s and %s.dll is not next to it" % (rel, plugin, plugin))
+        plugin_file = common.QML_PLUGIN_PREFIX + plugin + common.QML_PLUGIN_SUFFIX
+        if plugin and not os.path.isfile(os.path.join(os.path.dirname(path), plugin_file)):
+            problems.append("[FAIL] %s names the plugin %s and %s is not next to it" % (rel, plugin, plugin_file))
     return problems
 
 
@@ -138,13 +139,10 @@ def check_required(root, manifest):
     """必需组件：两个入口、运行时布局、Qt 白名单、CRT 文件集、许可。-> (rc, [行])"""
     lines = []
     required = [common.CLI_PACKAGE_NAME, common.GUI_PACKAGE_NAME]
-    for name in python_embed.exe_root_members():
-        required.append(name)
-    required += ["%s/%s" % (common.PYTHON_DIR, python_embed.pth_name()),
-                 "%s/%s" % (common.PYTHON_DIR, python_embed.zip_name()),
-                 "%s/LICENSE.txt" % common.PYTHON_DIR]
-    required += list(common.QT_DLL_WHITELIST)
+    required += list(python_embed.package_runtime_paths())
+    required += list(common.QT_LIBRARY_WHITELIST)
     required += deploy_qt.whitelist_paths()
+    required += list(deploy_qt.generated_paths())
     required += list(common.CRT_FILES)
     required += [rel for rel, _source in common.LICENSE_ENTRIES]
     required += [entry["path"] for entry in common.PACKAGE_TEXT_FILES]
@@ -181,7 +179,7 @@ def check_required(root, manifest):
 PLUGIN_DIRS = frozenset(directory for directory, _names in common.QT_PLUGIN_WHITELIST)
 
 
-def is_qt_debug_dll(rel, base, whitelisted):
+def is_qt_debug_binary(rel, base, whitelisted):
     """这是不是 Qt 的 **debug** 变体？判据是"它是某个**发布名**加 d 后缀"。
 
     为什么不用"以 d.dll 结尾"这种写法（**实测踩过**）：qcertonlybackend.dll / qschannelbackend.dll
@@ -189,6 +187,16 @@ def is_qt_debug_dll(rel, base, whitelisted):
     Qt6Cored.dll / qwindowsd.dll / qgifd.dll —— 于是把那个 d 去掉、看剩下的是不是一个发布名，
     正面（是 debug）与反面（不是）都由**同一份白名单**决定。
     """
+    if not common.IS_WINDOWS:
+        #   这个平台上的 debug 变体是同一个名字在 .so 前面多一个 d（libQt6Cored.so.6）：把那个 d 去掉、
+        #   看剩下的是不是一个发布名。不叫 lib* 的东西不在这里判（判据只认运行库与插件那一族的命名）。
+        if not base.startswith("lib") or ".so" not in base:
+            return False
+        suffix_at = base.index(".so")
+        stem = base[len("lib"):suffix_at]
+        if not stem.endswith("d"):
+            return False
+        return ("lib" + stem[:-1] + base[suffix_at:]) in whitelisted
     if not base.endswith("d.dll"):
         return False
     release = base[:-5] + ".dll"
@@ -204,7 +212,7 @@ def is_qt_debug_dll(rel, base, whitelisted):
 def check_forbidden(root):
     """不该在的东西：sqldrivers / translations / dxcompiler.dll / Qt 的 debug DLL。-> (rc, [行])"""
     hits = []
-    whitelisted = {name.lower() for name in common.QT_DLL_WHITELIST}
+    whitelisted = {name.lower() for name in common.QT_LIBRARY_WHITELIST}
     for _directory, names in common.QT_PLUGIN_WHITELIST:
         for name in names:
             whitelisted.add(name.lower())
@@ -218,12 +226,12 @@ def check_forbidden(root):
         if base in [name.lower() for name in common.QT_FORBIDDEN_NAMES]:
             hits.append("%s (%s must not go into the package)" % (rel, base))
             continue
-        if is_qt_debug_dll(rel, base, whitelisted):
+        if is_qt_debug_binary(rel, base, whitelisted):
             hits.append("%s (a Qt debug DLL: %s must not go into the package)" % (rel, base))
     lines = ["[FAIL] things that must not be in the package: %s" % item for item in hits]
     if hits:
         return 2, lines
-    return 0, ["[OK] everything outside the whitelist is absent (sqldrivers / translations / dxcompiler / debug DLL)"]
+    return 0, ["[OK] everything outside the whitelist is absent (sqldrivers / translations / the forbidden names / debug builds)"]
 
 
 def check_no_machine_paths(root, needles=None):

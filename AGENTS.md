@@ -9,7 +9,7 @@ MikuMikuDream: MikuMikuDance 的编辑、预览、烘焙管线，GUI + CLI。
 ```bash
 mise run build              # 配置 + 构建开发版 -> build/mmdm.exe（Windows）/ build/mmdm（Linux）
 mise run portable-build     # 只构建便携版，不打包
-mise run pack               # 便携构建 + zip 包
+mise run pack               # 便携构建 + 归档（Windows: .zip / Linux: .tar.gz）
 ```
 
 任务的声明与全部环境变量默认值在 `mise.toml`；需要分支与退出码的入口逻辑在 `mise-tasks/`（mise 的 file task）。

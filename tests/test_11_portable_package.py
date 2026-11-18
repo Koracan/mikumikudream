@@ -335,11 +335,11 @@ class TheCounterProofSetTest(unittest.TestCase):
     def setUpClass(cls):
         cls.zip, cls.stage, _blob = package_parts(cls)
 
-    def assert_red_then_green(self, mutate, needle, dumpbin=False):
+    def assert_red_then_green(self, mutate, needle, closure=False):
         tmp, copy = copy_stage(self.stage)
         try:
             mutate(copy)
-            rc, lines, _manifest = check_portable.check_tree(copy, dumpbin=dumpbin)
+            rc, lines, _manifest = check_portable.check_tree(copy, closure=closure)
             blob = "\n".join(lines)
             self.assertEqual(rc, 2, "the counter-evidence has to be red: %s\n%s" % (needle, blob))
             self.assertIn(needle, blob, "the red has to name %r:\n%s" % (needle, blob))
@@ -347,7 +347,7 @@ class TheCounterProofSetTest(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
         tmp, copy = copy_stage(self.stage)
         try:
-            rc, lines, _manifest = check_portable.check_tree(copy, dumpbin=dumpbin)
+            rc, lines, _manifest = check_portable.check_tree(copy, closure=closure)
             self.assertEqual(rc, 0, "the untouched copy has to turn green:\n%s" % "\n".join(lines))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)

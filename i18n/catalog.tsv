@@ -265,22 +265,22 @@ readme.agent.skill	en	  copy the two documents that ship in the package into the
 readme.agent.skill	zh	  把包里那两份文档复制到你 harness 读 skill 的位置：docs/SKILL.md 与 docs/PYTHON-API.md。
 readme.agent.where	en	  the usual place for a skill is .agents/skills/ under your home directory, or .agents/skills/ under the working directory - follow whatever your harness actually does.
 readme.agent.where	zh	  那个位置常见是用户目录下的 .agents/skills/，或者工作目录下的 .agents/skills/ —— 以你 harness 的实际约定为准。
-readme.cli.data_dir	en	    mmdm.exe --data-dir         (where the data directory is and why; it creates it)
-readme.cli.data_dir	zh	    mmdm.exe --data-dir         （数据目录在哪、为什么；会把它建出来）
-readme.cli.help	en	    mmdm.exe --help
-readme.cli.help	zh	    mmdm.exe --help
-readme.cli.lead	en	The command line is mmdm.exe, for example:
-readme.cli.lead	zh	命令行用 mmdm.exe，例如：
-readme.cli.python_info	en	    mmdm.exe --python-info      (which CPython runtime it uses, and why)
-readme.cli.python_info	zh	    mmdm.exe --python-info      （会拿哪一份 CPython 运行时、为什么）
-readme.cli.version	en	    mmdm.exe --version
-readme.cli.version	zh	    mmdm.exe --version
-readme.contents.crt	en	  VC++ runtime                   app-local (in the package root): the target machine needs nothing installed
-readme.contents.crt	zh	  VC++ 运行库                     app-local（根目录），目标机器不用另装
+readme.cli.data_dir	en	    %cli --data-dir         (where the data directory is and why; it creates it)
+readme.cli.data_dir	zh	    %cli --data-dir         （数据目录在哪、为什么；会把它建出来）
+readme.cli.help	en	    %cli --help
+readme.cli.help	zh	    %cli --help
+readme.cli.lead	en	The command line is %cli, for example:
+readme.cli.lead	zh	命令行用 %cli，例如：
+readme.cli.python_info	en	    %cli --python-info      (which CPython runtime it uses, and why)
+readme.cli.python_info	zh	    %cli --python-info      （会拿哪一份 CPython 运行时、为什么）
+readme.cli.version	en	    %cli --version
+readme.cli.version	zh	    %cli --version
+readme.contents.crt	en	  C/C++ runtime                  app-local wherever it is not part of the system; on Linux it is the distribution's (glibc / libstdc++), and nothing has to be installed on either
+readme.contents.crt	zh	  C/C++ 运行库                   系统里没有的那一部分随包（app-local）；Linux 上它属于发行版（glibc / libstdc++）—— 两个平台都不需要另装
 readme.contents.docs	en	  docs/                           the documents that ship with the package: SKILL.md and PYTHON-API.md and CONTROL-PORT.md
 readme.contents.docs	zh	  docs/                           随包的文档：SKILL.md 与 PYTHON-API.md、以及 CONTROL-PORT.md
-readme.contents.entry_points	en	  MikuMikuDream.exe / mmdm.exe   the two entry points (GUI and CLI; the CLI does not link Qt)
-readme.contents.entry_points	zh	  MikuMikuDream.exe / mmdm.exe   两个入口（GUI 与 CLI；CLI 不链 Qt）
+readme.contents.entry_points	en	  %gui / %cli   the two entry points (GUI and CLI; the CLI does not link Qt)
+readme.contents.entry_points	zh	  %gui / %cli   两个入口（GUI 与 CLI；CLI 不链 Qt）
 readme.contents.heading	en	What is in the package
 readme.contents.heading	zh	包里有什么
 readme.contents.licenses	en	  licenses/                       licences and third-party notices; how to get the Qt sources: licenses/Qt-SOURCE-OFFER.txt
@@ -307,26 +307,26 @@ readme.control_port.note.not-a-security-boundary	en	it is not a security boundar
 readme.control_port.note.not-a-security-boundary	zh	它不是安全边界：它不挡任何东西，只是让同一个会话在本机可以被脚本驱动 —— 别拿它当隔离层
 readme.data.heading	en	Where the data lives (config / projects / cache)
 readme.data.heading	zh	数据放在哪（配置 / 工程 / 缓存）
-readme.data.readonly	en	  unpacked somewhere not writable (Program Files, say) => it falls back to %LOCALAPPDATA%\MikuMikuDream
-readme.data.readonly	zh	  解到不可写的地方（例如 Program Files）⇒ 自动落到 %LOCALAPPDATA%\MikuMikuDream
-readme.data.which	en	  in both cases mmdm.exe --data-dir tells you which one is in effect.
-readme.data.which	zh	  两种情况下 mmdm.exe --data-dir 都会告诉你现在生效的是哪一个。
+readme.data.readonly	en	  unpacked somewhere not writable (Program Files, say) => it falls back to the per-user data place (%LOCALAPPDATA%\MikuMikuDream on Windows, $XDG_DATA_HOME or ~/.local/share/MikuMikuDream on Linux)
+readme.data.readonly	zh	  解到不可写的地方（例如 Program Files）⇒ 自动落到每个用户各自的目录（Windows 是 %LOCALAPPDATA%\MikuMikuDream，Linux 是 $XDG_DATA_HOME 或 ~/.local/share/MikuMikuDream）
+readme.data.which	en	  in both cases %cli --data-dir tells you which one is in effect.
+readme.data.which	zh	  两种情况下 %cli --data-dir 都会告诉你现在生效的是哪一个。
 readme.data.writable	en	  unpacked somewhere writable  => the data sits next to the exe: config/ projects/ cache/
 readme.data.writable	zh	  解到可写的地方  ⇒ 数据就在 exe 旁边：config/ projects/ cache/
-readme.intro	en	Double-click MikuMikuDream.exe to open the window (it is an editor: the window holds a session of its own).
-readme.intro	zh	双击 MikuMikuDream.exe 打开界面
-readme.no_install	en	Nothing has to be installed: Qt, CPython and the VC++ runtime are all in the package.
-readme.no_install	zh	不需要安装任何东西：Qt、CPython、VC++ 运行库都在包里。
-readme.title	en	MikuMikuDream %version portable (Windows x64)
-readme.title	zh	MikuMikuDream %version 便携版（Windows x64）
+readme.intro	en	Double-click %gui to open the window, or run it from a terminal (it is an editor: the window holds a session of its own).
+readme.intro	zh	双击 %gui 打开界面，或者在终端里起它（它是一个编辑器：窗口自己持有一个会话）
+readme.no_install	en	Nothing has to be installed: Qt and CPython are both in the package.
+readme.no_install	zh	不需要安装任何东西：Qt 与 CPython 都在包里。
+readme.title	en	MikuMikuDream %version portable (%platform)
+readme.title	zh	MikuMikuDream %version 便携版（%platform）
 readme.walkthrough.heading	en	Installing a model and a motion (follow along)
 readme.walkthrough.heading	zh	怎么把一个模型和一段动作装上（照着做）
 readme.walkthrough.lead	en	  the name on each line below is the menu item itself: this section is generated at packaging time out of the menu listing this program reports itself.
 readme.walkthrough.lead	zh	  下面每一行的名字就是菜单里的那一项：这一节是打包时从包里这个程序自己的菜单清单里生成的
 readme.walkthrough.note.build_controllers	en	build the IK controllers of this model's arms and put their constraints in the session; after that a grabbed arm controller poses the arm (the solver's order is a separate open question - this only builds the graph)
 readme.walkthrough.note.build_controllers	zh	为这个模型的手臂造 IK 控制器、把约束装进会话；之后抓住手臂的控制器就能摆手（解算顺序是另一个仍未定的议题 —— 这一项只负责把图建起来）
-readme.walkthrough.note.export_baked_vmd	en	bake the current model's motion out as a VMD (byte-identical to what the command line mmdm.exe bake writes)
-readme.walkthrough.note.export_baked_vmd	zh	把当前模型那一份动作烘焙成 VMD 写出来（与命令行 mmdm.exe bake 的产物逐字节相同）
+readme.walkthrough.note.export_baked_vmd	en	bake the current model's motion out as a VMD (byte-identical to what the command line %cli bake writes)
+readme.walkthrough.note.export_baked_vmd	zh	把当前模型那一份动作烘焙成 VMD 写出来（与命令行 %cli bake 的产物逐字节相同）
 readme.walkthrough.note.help_about	en	version / Qt / platform / licences and where to get the sources
 readme.walkthrough.note.help_about	zh	版本 / Qt/ 平台 / 许可与源码获取路径
 readme.walkthrough.note.help_usage	en	show the same copy as the command line --help in the Help panel at the bottom of the window (scrollable, selectable), and that status-bar line takes the same text; under a headless (offscreen) run the panel does not light up - the conclusion goes to the status bar and the command log only

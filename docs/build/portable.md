@@ -1,17 +1,17 @@
 - 界面文案目录的键齐全：这张菜单表的每一行在包内那份 `i18n/catalog.tsv` 里都有它那一种语言的文本，
   而且没有多出来的键（`check_catalog_keys()`）；
-# 便携包：一条命令产出解压即用的 .zip
+# 便携包：一条命令产出解压即用的包（Windows 给 .zip，Linux 给 .tar.gz）
 
 ## 一条命令
 
-    set MMDM_QT_ROOT=<Qt 安装根>
+    set MMDM_QT_ROOT=<Qt 安装根>      （Linux 上 mise run fetch_qt 之后就自动找得到，不用设）
     mise run pack
 
-三件事缺一步都不产出 zip：① 校验嵌入 CPython 的 pin（`tools/verify_python_pin.py`）；② 建一次便携构建到 `build\portable-build\`（`MMDM_BUILD_DIR` + `MMDM_PORTABLE_BUILD=ON`，走 `mise run build`）；③ 组装、判、打 zip（判据是 `tools/check_portable.py`，打包脚本是 `tools/pack_portable.py`）。
+三件事缺一步都不产出归档：① 校验嵌入 CPython 的 pin（`tools/verify_python_pin.py`）；② 建一次便携构建到 `build\portable-build\`（`MMDM_BUILD_DIR` + `MMDM_PORTABLE_BUILD=ON`，走 `mise run build`）；③ 组装、判、打归档（判据是 `tools/check_portable.py`，打包脚本是 `tools/pack_portable.py`）。
 
 只建不打包（给判据 / 测试预热）：`mise run portable-build`
 
-产物：
+产物（Windows 是 `-win64-portable.zip`，Linux 是 `-linux-x64-portable.tar.gz`）：
 
     build\dist\MikuMikuDream-0.1.0-win64-portable.zip              发布物
     build\dist\MikuMikuDream-0.1.0-win64-portable.build-info.json  生成时间等（不进包）
@@ -23,7 +23,7 @@
 就是改变已有产物语义，每加一份都要同步改这张布局表与部署白名单（`docs/PYTHON-API.md`、`docs/SKILL.md`、
 `docs/CONTROL-PORT.md`、`docs/PYTHON-API-INTERNAL.md` 都是这样长出来的；白名单的两个方向都判）。
 
-## 包内布局（必需项）
+## 包内布局（必需项，Windows）
 
     MikuMikuDream.exe       GUI（用户双击的入口）
     mmdm.exe                CLI —— 不链 Qt（windeployqt 说它「不是 Qt 程序」，有判据）
@@ -44,6 +44,38 @@
     docs/PYTHON-API-INTERNAL.md  内部算子清单（**同一趟、同一个出口、同一个渲染函数，只留 Internal**；不是承诺）
     docs/SKILL.md           SKILL（**同一趟、同一个出口**渲染：指向 PYTHON-API.md 的行号指针，自己不含表）
     docs/CONTROL-PORT.md    控制端口协议说明（**同一趟、同一个出口**渲染；散文源在 tools/ 里，见下）
+
+## 包内布局（必需项，Linux）
+
+    MikuMikuDream            GUI（与 Windows 那一个同一个入口名，只是没有扩展名）
+    mmdm                     CLI —— 不链 Qt（导入表里没有任何 libQt6*，有判据）
+    lib/libQt6*.so.6  libicudata|icui18n|icuuc.so.73      运行库落在 lib/（Qt 在这个平台上的布局就是它）
+    plugins/platforms/libqxcb.so  plugins/platforms/libqoffscreen.so
+    plugins/xcbglintegrations/  plugins/imageformats/  plugins/generic/  plugins/tls/
+    qml/QtQml/ qml/QtQuick/ ...                           窗口 import 的那些 QML 模块（qmldir + .qml + lib*qmlplugin.so）
+    python/lib/libpython3.14.so.1.0
+    python/lib/python3.14/                                标准库（这个 CPython 前缀本身：产品把 <exe 目录>/python 当 home）
+    python/LICENSE.txt
+    qt.conf                 告诉 Qt 这个包的 plugins/ 与 qml/ 在哪（那个平台上的 Qt 否则只问编译进去的前缀）
+    licenses/ manifest.json README*.txt i18n/ docs/ mcp/ python_scripts/
+
+这一份里**没有** VC++ 运行库：那个平台的 C/C++ 运行库属于发行版（glibc / libstdc++），包里再塞一份是另一种
+（更坏的）承诺。它要求的是**发行版底线**：Ubuntu 24.04 / Debian 13 一档 —— libc、libstdc++、libxcb-*、
+libxkbcommon-x11-0、libxcb-cursor0、fontconfig/freetype、libGL，以及 ICU 74（nanoem 用系统那一份；
+Qt 自带的那一份 ICU 73 随包走，两条 ABI 互不相干）。
+
+运行时来源也换了一个形态：Windows 那一份是官方 embeddable 归档（sha256 钉死），这里没有那种东西 ——
+运行时就是**构建链自己那个 CPython 前缀**（$MMDM_PYTHON_ROOT，系列由 tools/verify_python_pin.py 钉住）：
+tools/python_embed.py 只收标准库与那份共享库，跳过 __pycache__（.pyc 里记着构建机的绝对路径）、
+site-packages / ensurepip / idlelib / tkinter / lib-dynload / sysconfigdata（每一条都在 STDLIB_DROPPED 里带理由）。
+
+两个入口的 RUNPATH 是 $ORIGIN:$ORIGIN/lib:$ORIGIN/python/lib（cmake/mmdm_common.cmake 在 MMDM_PORTABLE_BUILD
+时换掉构建树里那一串绝对路径）：包在哪台机器上解开，它就从自己旁边找库。于是构建目录里跑那两个 exe 要
+LD_LIBRARY_PATH（mise run pack 自己给），包里一格环境变量都不要。
+
+Qt 白名单的**双向核对**在这个平台上也还在，只是问的人换了：那边问 windeployqt --list relative，这里读**导入表**
+（readelf -d）—— 从窗口那个程序与每一个白名单插件出发，闭包里出现的每一个 Qt 库都必须在白名单里（否则 Qt 的
+需求变了），白名单里的每一个运行库也必须被走到（否则收了一个没人加载的文件）。
 
 ## 包内那四份文档都是**生成**的
 

@@ -15,7 +15,7 @@ MikuMikuDream edits MikuMikuDance data: models, motions, physics, baking. Drive 
 - With no arguments it prints its verbs and the exit codes it uses.
 - A call blocks until the host answers and never times out on its own; the way out of a run that will not end is `{{op:kill}}`.
 
-`<mikumikudream>/mmdm.exe` is the command-line program and `<mikumikudream>/MikuMikuDream.exe` the GUI; both take `-h`. Starting the GUI with no arguments opens a window with a session in it.
+`<mikumikudream>/%cli` is the command-line program and `<mikumikudream>/%gui` the GUI; both take `-h`. Starting the GUI with no arguments opens a window with a session in it.
 
 `run` is the verb you will use almost always: `mmdm-mcp run <code>` takes inline code, `mmdm-mcp run -` reads stdin (a shell that eats a bare `-` wants `--`), and `mmdm-mcp run --script <file>` reads a file. Import `{{module:mmdm}}` yourself. The script's stdout and stderr are the call's; a `{{field:result}}` global is printed as JSON. Print what you need, or put it in `{{field:result}}`.
 

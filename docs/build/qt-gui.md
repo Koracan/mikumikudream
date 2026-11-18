@@ -68,7 +68,7 @@
 （`render_frame` 把这一帧画成 PNG，`screenshot` 抓整窗，`beat_viewport` 走一拍，`capability_table` 报控件与菜单）。
 命令行只有 `--help` / `--version` / `--api-json` / `python` / `--port` / `--no-port` 六件，没有别的入口。
 
-* 平台：`python` 那一入口在 `QT_QPA_PLATFORM` 为空时进程自己设 `offscreen`（无头）；产品窗口不带参数跑，用的是 Qt 自己挑的平台插件（Windows 是 `windows`，Linux 是 `xcb`，要显式点名就 `export QT_QPA_PLATFORM=xcb`）。
+* 平台：`python` 那一入口在 `QT_QPA_PLATFORM` 为空时进程自己设 `offscreen`（无头）；产品窗口不带参数跑，用的是机器那个会话的平台插件（Windows 是 `windows`，Linux 是 `xcb`）；但那个平台上没有显示时（`$DISPLAY` 与 `$WAYLAND_DISPLAY` 都没有）它落到 `offscreen`，因为 Qt 自己对"没有显示"的回答是中止，而无头的会话仍然是会话。要显式点名就 `export QT_QPA_PLATFORM=xcb`（或 `offscreen`）。
 * Windows 的 SDK 布局下只依赖 `<Qt>/bin` 里的那几枚 DLL（动态链接）：把 `<Qt>/bin` 放进 `PATH` 即可。Linux 上 `libQt6*.so.6` 由构建树与安装树的 RPATH 找到，`plugins/` 与 `qml/` 由 Qt 按安装根解析，不用额外设置。
 * `build/mmdm_gui.exe` 的 QML 源编在 exe 自己的 Qt 资源里（`src/gui/qml/`），Qt 自己的模块（`QtQuick`、`QtQuick.Controls` 及其 Fusion 样式）从 `<Qt>/qml` 解析。
 * 测试入口可以点名窗口程序：`mise run test --mmdm_gui <exe>`（缺省是 `build/mmdm_gui.exe`；只有`tests/window_ledger.py` 里登记为开真窗口的那些模块被重定向，其余模块仍测 `--mmdm` 那一份）。
@@ -126,7 +126,7 @@ exe 同级的 `i18n/catalog.tsv`，界面在运行期读它（改文案只要重
 
 ```sh
     export MMDM_QT_ROOT=<Qt 安装根>
-    mise run pack                  # 便携构建 + 组装 + 判据 + zip（没有 MMDM_QT_ROOT 就没有 GUI）
+    mise run pack                  # 便携构建 + 组装 + 判据 + 归档（没有 Qt 就没有 GUI）
     mise run portable-build     # 只建不打包（给判据 / 测试预热）
 ```
 

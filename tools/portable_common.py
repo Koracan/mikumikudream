@@ -11,11 +11,14 @@ check_portable.py，还有测试）。两处各写一份的话，「包里少了
 `tools/deploy_qt.py` 里），CRT 文件集来自发布包自己的文档（`docs/build/portable.md` 有出处）。
 """
 import io
+import gzip
+import io
 import json
 import os
 import re
 import subprocess
 import sys
+import tarfile
 import zipfile
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -27,6 +30,7 @@ import control_port_doc  # noqa: E402 —— 包内那份控制端口文档的�
 import dsh_root  # noqa: E402 —— 仓库根（.dsh/ 寻址的唯一实现也认这个）
 import skill_doc     # noqa: E402 —— 包内那份 SKILL 的渲染与判据（与那份文档**同一趟**产出）
 
+import package_names  # noqa: E402
 import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节）
 
 REPO_ROOT = dsh_root.REPO_ROOT
@@ -38,13 +42,21 @@ MANIFEST_SCHEMA = "mmdm.portable_package/1"
 #: 与 zip 同级、**不进包**的构建信息（生成时间这类不参与可复现性的字段只住在这里）。
 BUILD_INFO_SCHEMA = "mmdm.portable_build_info/1"
 
-CLI_BUILD_NAME = "mmdm.exe"
-GUI_BUILD_NAME = "mmdm_gui.exe"
-#: 包内的名字：CLI 保持 mmdm.exe；GUI 改成**一个显而易见的入口** MikuMikuDream.exe（用户故事 2）。
-CLI_PACKAGE_NAME = "mmdm.exe"
-GUI_PACKAGE_NAME = "MikuMikuDream.exe"
-#: (构建目录里的名字, 包里的名字)，顺序 = 复制顺序。
-EXE_MAP = ((CLI_BUILD_NAME, CLI_PACKAGE_NAME), (GUI_BUILD_NAME, GUI_PACKAGE_NAME))
+IS_WINDOWS = os.name == "nt"
+#: 包名里那一段：它是**产物**的名字，不是一个判据（平台自己决定）。
+PACKAGE_PLATFORM = "win64" if IS_WINDOWS else "linux-x64"
+#: manifest 的 platform 那一格（同一件事的另一种写法：带上架构）。
+MANIFEST_PLATFORM = "windows-x64" if IS_WINDOWS else "linux-x64"
+#: 归档的形状按平台的习惯：Windows 给 zip，Linux 给 tar.gz（两者都是**逐字节可复现**的，见 write_archive）。
+ARCHIVE_SUFFIX = ".zip" if IS_WINDOWS else ".tar.gz"
+
+#: 那两个入口的名字只有一处定义（包内那几份生成的文档也从它回填，见 tools/package_names.py）。
+EXE_SUFFIX = package_names.EXE_SUFFIX
+CLI_BUILD_NAME = package_names.CLI_BUILD_NAME
+GUI_BUILD_NAME = package_names.GUI_BUILD_NAME
+CLI_PACKAGE_NAME = package_names.CLI_PACKAGE_NAME
+GUI_PACKAGE_NAME = package_names.GUI_PACKAGE_NAME
+EXE_MAP = package_names.EXE_MAP
 
 PYTHON_DIR = "python"
 MANIFEST_NAME = "manifest.json"
@@ -96,7 +108,7 @@ QT_QML_MODULE_SUBDIRS = {
 }
 
 #: 收哪些插件（目录 -> 文件名）。**逐条**列，不用通配：多收一个就等于没按白名单收。
-QT_PLUGIN_WHITELIST = (
+QT_PLUGIN_WHITELIST_WINDOWS = (
     # 两个平台插件，不是一个 
     #   qwindows.dll   —— 真窗口（用户双击起来的那条路）；
     #   qoffscreen.dll —— **无头**那条路：本仓的 GUI 在 QT_QPA_PLATFORM 为空时**自己**设 offscreen
@@ -112,6 +124,55 @@ QT_PLUGIN_WHITELIST = (
     ("tls", ("qcertonlybackend.dll", "qschannelbackend.dll")),
     ("networkinformation", ("qnetworklistmanager.dll",)),
 )
+
+#: 同一件事在 Linux 上：目录名是 <Qt 根>/plugins 下的那一层，包内落在 plugins/<目录>/。
+#: xcb 是真窗口（经 X11 / XWayland），offscreen 是无头那条路 —— 与 Windows 那两个插件一一对应；
+#: xcbglintegrations 的两个后端是 xcb 上 OpenGL 上下文那一条链（Qt 按名字加载它们，缺了就没有 GL）。
+QT_PLUGIN_WHITELIST_LINUX = (
+    ("plugins/platforms", ("libqxcb.so", "libqoffscreen.so")),
+    ("plugins/xcbglintegrations", ("libqxcb-glx-integration.so", "libqxcb-egl-integration.so")),
+    ("plugins/imageformats", ("libqgif.so", "libqico.so", "libqjpeg.so")),
+    ("plugins/generic", ("libqtuiotouchplugin.so",)),
+    ("plugins/tls", ("libqcertonlybackend.so", "libqopensslbackend.so")),
+)
+QT_PLUGIN_WHITELIST = QT_PLUGIN_WHITELIST_WINDOWS if IS_WINDOWS else QT_PLUGIN_WHITELIST_LINUX
+
+#: 同一张运行库表在 Linux 上的形态：**包内相对路径**（soname 就是导入表里那个名字），运行库落在 lib/ 里
+#: （那个平台的布局：共享库在 <Qt 根>/lib，插件在 <Qt 根>/plugins）。
+#: Qt6DBus / Qt6XcbQpa 是那个平台上的两个导入项（Linux 的 Qt6Core 链 DBus，xcb 平台插件链 XcbQpa）；
+#: ICU 三枚是这一份 Qt 自己的依赖（它链 73，发行版给的是另一条），所以要随包走。
+QT_SO_WHITELIST = (
+    "lib/libQt6Core.so.6", "lib/libQt6DBus.so.6", "lib/libQt6Gui.so.6",
+    "lib/libQt6Network.so.6", "lib/libQt6OpenGL.so.6",
+    "lib/libQt6Qml.so.6", "lib/libQt6QmlMeta.so.6", "lib/libQt6QmlModels.so.6",
+    "lib/libQt6QmlWorkerScript.so.6", "lib/libQt6Quick.so.6", "lib/libQt6QuickTemplates2.so.6",
+    "lib/libQt6QuickControls2.so.6", "lib/libQt6QuickControls2Impl.so.6",
+    "lib/libQt6QuickControls2Basic.so.6", "lib/libQt6QuickControls2BasicStyleImpl.so.6",
+    "lib/libQt6QuickControls2Fusion.so.6", "lib/libQt6QuickControls2FusionStyleImpl.so.6",
+    "lib/libQt6QuickLayouts.so.6",
+    "lib/libQt6QuickDialogs2.so.6", "lib/libQt6QuickDialogs2Utils.so.6",
+    "lib/libQt6QuickDialogs2QuickImpl.so.6",
+    "lib/libQt6LabsFolderListModel.so.6", "lib/libQt6XcbQpa.so.6",
+    "lib/libicuuc.so.73", "lib/libicui18n.so.73", "lib/libicudata.so.73",
+)
+
+#: 平台不是这里的一个分支开关，而是"收哪一张表"这一个事实（两张表的文件名不同：.dll / .so）。
+#: 判据与打包脚本只读下面这两个名字。
+QT_LIBRARY_WHITELIST = QT_DLL_WHITELIST if IS_WINDOWS else QT_SO_WHITELIST
+
+#: QML 模块插件的文件名：（前缀, 后缀）。qmldir 里写的是模块名（qtquickcontrols2plugin），
+#: 文件名由平台的后缀规则决定 —— 收集与判据都读这两格，不各写一份。
+QML_PLUGIN_PREFIX = "" if IS_WINDOWS else "lib"
+QML_PLUGIN_SUFFIX = ".dll" if IS_WINDOWS else ".so"
+
+#: 包根上那份 qt.conf（只有这个平台要）：Qt 找插件、QML 模块与库的那几条路是**编译进去**的前缀，
+#: 不带这份文件它就只会去问构建机那一份。Prefix 是相对**放它的那个目录**（= exe 所在目录）解析的。
+QT_CONF_NAME = "qt.conf"
+QT_CONF_TEXT = ("[Paths]\n"
+                "Prefix = .\n"
+                "Libraries = lib\n"
+                "Plugins = plugins\n"
+                "Qml2Imports = qml\n")
 
 #: 白名单里**windeployqt 不会列**的那些（它只列默认平台/默认插件集）。
 #: 交叉核对允许白名单比它多，但多出来的每一条都要在这里有理由 —— 否则红。
@@ -145,6 +206,11 @@ QT_QML_RUNTIME_REASON = (
     "package's GUI does. They come from the pinned install (tools/verify_qt.py). Measured: the staged package with these "
     "DLLs starts the QML window in a sanitized environment.")
 QT_EXTRA.update({name: QT_QML_RUNTIME_REASON for name in QT_QML_RUNTIME_DLLS})
+if not IS_WINDOWS:
+    # 这两张表回答的是"windeployqt 列了什么、我们没有收什么"——那个工具只存在于 Windows。
+    # Linux 上的同一件事由导入表闭包回答（tools/deploy_qt.crosscheck 的那一条分支），所以这里空着。
+    QT_EXTRA = {}
+    QT_DROPPED = {}
 
 #: windeployqt 会列出来、我们**明确不收**的东西 —— 每一条都要写清理由（否则下一个读的人只能猜）。
 #:
@@ -181,14 +247,17 @@ QT_DROPPED = {
 
 #: 包里**绝不许**出现的 Qt 文件/目录（白名单之外 + debug 构建的产物）。
 QT_FORBIDDEN_DIRS = ("sqldrivers", "translations", "qmltooling", "scenegraph", "assetimporters")
-QT_FORBIDDEN_NAMES = ("dxcompiler.dll", "d3dcompiler_47.dll")
+#: 按名字禁的东西：那两个是 windeployqt 在 Windows 上会带出来、而这一扇窗不用的编译器运行库。
+QT_FORBIDDEN_NAMES = ("dxcompiler.dll", "d3dcompiler_47.dll") if IS_WINDOWS else ()
 # ============================ VC++ 运行库（票 04） ============================
 
 #: app-local 的文件集（按实测依赖集合；出处见 docs/build/portable.md）。
+#: Linux 上是空的：那个平台的 C/C++ 运行库属于发行版（glibc / libstdc++），随包塞一份是**另一种**
+#: 维护责任，而且 glibc 的 ABI 本来就不许这样搬。包要求的发行版底线写在 docs/build/portable.md。
 CRT_FILES = ("MSVCP140.dll", "MSVCP140_1.dll", "MSVCP140_2.dll",
-             "VCRUNTIME140.dll", "VCRUNTIME140_1.dll")
+             "VCRUNTIME140.dll", "VCRUNTIME140_1.dll") if IS_WINDOWS else ()
 #: 全包只许有一份的族（同名不同副本不可能都加载 —— 票 04 的坑）。
-CRT_SINGLETON_PATTERNS = ("vcruntime*.dll",)
+CRT_SINGLETON_PATTERNS = ("vcruntime*.dll",) if IS_WINDOWS else ()
 
 #: Microsoft 的可分发条件（文档里必须带出处）。
 REDIST_DOC_URL = "https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files"
@@ -211,19 +280,27 @@ THIRD_PARTY_COMPONENTS = (
     ("Qt", ("Qt6", "platforms/", "styles/", "imageformats/", "generic/", "tls/",
             "networkinformation/")),
     ("CPython", ("python/", "python3", "python314")),
+) + ((
     ("Microsoft Visual C++ runtime", ("MSVCP140", "VCRUNTIME140", "vcruntime140")),
-)
+) if IS_WINDOWS else ())
 
-# ============================ 可复现 zip（票 08） ============================
+# ============================ 可复现归档（票 08） ============================
 
 #: 钉死的 mtime。zip 格式能表示的最小时间是 1980-01-01 00:00:00 —— 用常量而不是源码提交时间：
 #: 后者在**没有 git** 的机器上取不到，于是同一份源码会打出两个不同字节的包（「逐字节可复现」
-#: 要的是「任何人重跑都一样」，不是「这台机器上一样」）。
+#: 要的是「任何人重跑都一样」，不是「这台机器上一样」）。tar 的 mtime 是 1970 的秒数：0 就是它的
+#: 那个「最小可表示的时间」，同一个理由。
 ZIP_MTIME = (1980, 1, 1, 0, 0, 0)
 ZIP_COMPRESSION = zipfile.ZIP_DEFLATED
 ZIP_COMPRESS_LEVEL = 9
 #: 固定压缩级别之后，deflate 的输出只由输入字节决定（无时间戳、无内存地址、无字典外状态）。
 ZIP_CREATE_SYSTEM = 0   # MS-DOS：跨平台可复现的那一个取值
+
+#: tar.gz 的那几格：mtime 钉死、uid/gid 与属主名留空（谁打的包不改变字节）、
+#: mode 只由**可执行位**决定（包里的入口必须能直接起，其余 0644）。
+TAR_MTIME = 0
+TAR_MODE_FILE = 0o644
+TAR_MODE_EXEC = 0o755
 
 
 # ============================ 小工具 ============================
@@ -458,6 +535,45 @@ def walk_files(root):
     return sorted(found)
 
 
+def write_archive(root, out_path, names):
+    """按平台的习惯打包：Windows 给 zip，Linux 给 tar.gz。两者都是**逐字节可复现**的。
+
+    哪个平台打哪种包是一个**事实**（用户拿到它之后怎么解开），不是两条各写一遍的代码路径：
+    可复现那几件事（顺序、时间、压缩级别、元数据）两种格式各有一套常量，但都由这一个入口负责。
+    """
+    if IS_WINDOWS:
+        return write_zip(root, out_path, names)
+    return write_tar_gz(root, out_path, names)
+
+
+def write_tar_gz(root, out_path, names):
+    """把 root 下的 names 按**逐字节可复现**的方式打成 tar.gz。
+
+    钉死四件事：条目顺序（排序）、mtime（TAR_MTIME）、属主（0/0 与空名字）、mode（只看可执行位）。
+    gzip 头上那两格也钉死：mtime=0 且**不写文件名**（否则同一个包在两台机器上因路径不同而不同字节）。
+    不写目录条目：解压时目录自己会出现（与 zip 那一份同一个理由）。
+    """
+    out_path = os.path.abspath(out_path)
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    with open(out_path, "wb") as raw:
+        with gzip.GzipFile(fileobj=raw, mode="wb", compresslevel=ZIP_COMPRESS_LEVEL,
+                           mtime=0, filename="") as packed:
+            with tarfile.open(fileobj=packed, mode="w|", format=tarfile.PAX_FORMAT) as archive:
+                for rel in sorted(names):
+                    full = os.path.join(root, rel.replace("/", os.sep))
+                    info = tarfile.TarInfo(rel)
+                    info.size = os.path.getsize(full)
+                    info.mtime = TAR_MTIME
+                    info.uid = 0
+                    info.gid = 0
+                    info.uname = ""
+                    info.gname = ""
+                    info.mode = TAR_MODE_EXEC if os.stat(full).st_mode & 0o111 else TAR_MODE_FILE
+                    with open(full, "rb") as handle:
+                        archive.addfile(info, handle)
+    return sha256_file(out_path)
+
+
 def write_zip(root, out_path, names):
     """把 root 下的 names（相对路径，正斜杠）按**逐字节可复现**的方式打成 zip。
 
@@ -480,6 +596,17 @@ def write_zip(root, out_path, names):
             archive.writestr(info, data, compress_type=ZIP_COMPRESSION,
                              compresslevel=ZIP_COMPRESS_LEVEL)
     return sha256_file(out_path)
+
+
+def extract_archive(archive, dest):
+    """按后缀解压本仓库自己打的那种包（zip / tar.gz 里都没有目录条目）。返回文件相对路径列表。"""
+    os.makedirs(dest, exist_ok=True)
+    if archive.endswith(".zip"):
+        return extract_zip(archive, dest)
+    with tarfile.open(archive, "r:gz") as handle:
+        names = [member.name for member in handle.getmembers() if member.isfile()]
+        handle.extractall(dest)
+    return sorted(names)
 
 
 def extract_zip(archive, dest):
@@ -508,10 +635,11 @@ def project_version(root=REPO_ROOT):
 EXE_VERSION_RE = re.compile(r"MikuMikuDream\s+([0-9]+\.[0-9]+\.[0-9]+)\s+\(tool version\)")
 
 
-def exe_version_line(exe, timeout=120):
-    """跑一次 CLI 的 --version，返回 (版本 或 None, 原始输出)。"""
+def exe_version_line(exe, timeout=120, env=None):
+    """跑一次 CLI 的 --version，返回 (版本 或 None, 原始输出)。env 是给"在构建树里跑"那条路用的
+    （那里没有包内布局，见 tools/pack_portable.run_library_dirs）。"""
     try:
-        proc = subprocess.run([exe, "--version"], capture_output=True, text=True,
+        proc = subprocess.run([exe, "--version"], capture_output=True, text=True, env=env,
                               encoding="utf-8", errors="replace", timeout=timeout)
     except (OSError, subprocess.SubprocessError) as exc:
         return None, "cannot run %s: %s" % (exe, exc)
@@ -547,6 +675,9 @@ def machine_path_needles(root=REPO_ROOT, extra=()):
     add(os.environ.get("MMDM_QT_ROOT"))
     add(os.environ.get("VCToolsRedistDir"))
     add(os.environ.get("LOCALAPPDATA"))
+    #   这个平台上的"用户目录"是 $HOME（Windows 那边是 %LOCALAPPDATA% / %USERPROFILE%）：
+    #   我们烘进去的那条 home 一定在它下面，而 Qt / CPython 官方二进制带的是它们**自己**的构建路径。
+    add(os.environ.get("HOME"))
     # 只到**这台机器**的用户目录，不收到它的父目录（父目录 = 「C 盘的用户根」）
     # 实测：Qt 官方二进制里带的是 Qt 自己构建机的 PDB 路径（RSDS 记录里那条
     # C:/Users/qt/work/qt/...），收父目录会把它们全判成「我们的构建机路径」—— 库自己的
@@ -668,6 +799,60 @@ def find_dumpbin(root=REPO_ROOT):
     return None, tried
 
 
+#: 这个平台上读导入表的那个工具：(名字, 路径)。名字决定**怎么读**（两边的输出格式不同），
+#: 所以它跟着工具一起走，不靠调用方猜。
+DEPENDENCY_TOOL_LINUX = "readelf"
+ELF_NEEDED_RE = re.compile(r"\(NEEDED\)\s+Shared library: \[([^\]]+)\]")
+ELF_RUNPATH_RE = re.compile(r"\((?:RUNPATH|RPATH)\)\s+Library (?:runpath|rpath): \[([^\]]*)\]")
+
+
+def find_dependency_tool(root=REPO_ROOT):
+    """(工具名, 路径) 或 (None, 试过的候选)。
+
+    Windows 用 dumpbin（MSVC 那一套里读导入表的工具）；这个平台上用 readelf（binutils 是 g++ 的
+    前置，链接出来的每一样东西它都读得懂）。两处都只是"读"，判据本身在 tools/deploy_qt.py。
+    """
+    if IS_WINDOWS:
+        path, tried = find_dumpbin(root)
+        return (("dumpbin", path) if path else (None, tried))
+    import shutil as _shutil
+    tried = []
+    for label, path in (("$PATH", _shutil.which(DEPENDENCY_TOOL_LINUX)),
+                        ("/usr/bin", os.path.join("/usr/bin", DEPENDENCY_TOOL_LINUX))):
+        tried.append("%s -> %s" % (label, path or "(missing)"))
+        if path and os.path.isfile(path):
+            return (DEPENDENCY_TOOL_LINUX, path), tried
+    return None, tried
+
+
+def dependency_names(tool, path, timeout=180):
+    """一个 ELF / PE 的导入项名字。-> (名字列表, 原始输出)。tool 是 find_dependency_tool 给的那一对。"""
+    kind, exe = tool
+    if kind == "dumpbin":
+        return dumpbin_dependents(exe, path, timeout=timeout)
+    try:
+        proc = subprocess.run([exe, "-d", path], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=timeout)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return [], "cannot run %s: %s" % (exe, exc)
+    blob = (proc.stdout or "") + (proc.stderr or "")
+    return [match.group(1) for match in ELF_NEEDED_RE.finditer(blob)], blob
+
+
+def elf_runpath(tool, path, timeout=180):
+    """一个 ELF 的 RUNPATH / RPATH（没有就是空串）。判"包里那个入口能不能找到自己那几个库"用它。"""
+    kind, exe = tool
+    if kind != DEPENDENCY_TOOL_LINUX:
+        return ""
+    try:
+        proc = subprocess.run([exe, "-d", path], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    found = ELF_RUNPATH_RE.search(proc.stdout or "")
+    return found.group(1) if found else ""
+
+
 DEPENDENTS_RE = re.compile(r"^\s{4}([^\s]+\.(?:dll|exe|drv|ocx))\s*$", re.M | re.I)
 
 
@@ -696,12 +881,45 @@ KEEP_ENV = ("SystemRoot", "SystemDrive", "windir", "ComSpec", "PATHEXT", "NUMBER
             "APPDATA", "HOMEDRIVE", "HOMEPATH", "USERNAME", "TEMP", "TMP")
 
 
+#: 这个平台上的净化环境：**一个变量都不继承**（Windows 那边至少还有 SystemRoot 那几个，这里连它们
+#: 都没有）。PATH 只剩系统目录，Qt 与 CPython 都不在上面 —— 包里的程序必须从**自己那棵树**里找到它们。
+PURIFIED_PATH = "/usr/bin:/bin"
+
+_purified_home = []
+
+
+def purified_home():
+    """净化环境里那个可写的「用户目录」（惰性建一次，整个进程共用）。
+
+    为什么要给一个：产品在 exe 目录不可写时会落到用户目录（src/runtime/data_dirs.cpp），而净化环境里
+    连 $HOME 都没有的话那一条分支只能报错。给一个临时目录，等于把"机器上碰巧装的什么"换成
+    "这次运行为它准备的地方"——与 Windows 那边给 TEMP 是同一个道理。
+    """
+    if not _purified_home:
+        import tempfile
+        home = os.path.join(tempfile.gettempdir(), "mmdm-purified-home")
+        os.makedirs(home, exist_ok=True)
+        _purified_home.append(home)
+    return _purified_home[0]
+
+
 def purified_env(extra=None):
     """票 09 的净化环境 剥掉 PATH 上的 Qt / Python、清空所有 `MMDM_*`。
 
     extra 是**调用方自己**要加的东西（例如 $MMDM_FILE_DIALOG_ANSWERS 这条测试注入）——
     净化掉的是"机器上碰巧装了什么"，不是"这个测试要注入的东西"。
     """
+    if not IS_WINDOWS:
+        #   $HOME 与 $TMPDIR 都指向一个临时位置：产品在这两条路上写的东西（用户数据目录 / 临时文件）
+        #   必须落在包外，否则"解出来的包没被改动"这句话就没法判了。
+        #   PYTHONDONTWRITEBYTECODE：解释器一 import 就会把 __pycache__ 写进**包里的**标准库目录
+        #   （那里的 .pyc 也记着构建机的绝对路径）。判据判的是"这个包"，不许自己改动它；缓存在用户那里
+        #   照常写，这一条只是不动被测的那棵树。
+        env = {"PATH": PURIFIED_PATH, "HOME": purified_home(),
+               "TMPDIR": os.environ.get("TMPDIR") or "/tmp",
+               "PYTHONDONTWRITEBYTECODE": "1"}
+        env.update(extra or {})
+        return env
     env = {name: os.environ[name] for name in KEEP_ENV if name in os.environ}
     # PATH 只留 Windows 自己那两个目录：Qt（.dsh/qt/**/bin）与 CPython 都不在上面。
     env["PATH"] = r"C:\Windows\system32;C:\Windows"
@@ -783,14 +1001,18 @@ README_WALKTHROUGH_PREFIX = "  - "
 README_WALKTHROUGH_SEPARATOR = " —— "
 
 def readme_fills():
-    """README 那几句里的**具名格子**（%version / %qt / %cpython）填什么 —— 生成与判据读的是同一份。
+    """README 那几句里的**具名格子**（%version / %qt / %cpython / %gui / %cli）填什么 —— 生成与判据读的是同一份。
 
-    这三个事实各自只有**一个**来源（顶层 CMakeLists / tools/verify_qt.py / tools/python_embed.py）。
+    这五个事实各自只有**一个**来源（顶层 CMakeLists / tools/verify_qt.py / tools/python_embed.py / 本文件
+    的包内名字那两格）。%gui 与 %cli 是**产物在包里的名字**：它在两个平台上不一样（带不带 .exe），
+    所以散文里写死的那个名字在另一个平台上就是错的。
     """
     import python_embed
     import verify_qt
     return {"version": project_version() or "", "qt": verify_qt.QT_VERSION,
-            "cpython": python_embed.SHIPPED_VERSION}
+            "cpython": python_embed.SHIPPED_VERSION,
+            "platform": "Windows x64" if IS_WINDOWS else "Linux x64",
+            "gui": GUI_PACKAGE_NAME, "cli": CLI_PACKAGE_NAME}
 
 
 def catalog_text(key, language, path=None):

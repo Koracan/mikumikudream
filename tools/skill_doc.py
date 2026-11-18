@@ -53,6 +53,7 @@ import os
 import re
 
 import api_doc
+import package_names
 import prose_forms
 
 #: 包内路径：与那份文档同层、同一个目录（docs/）。
@@ -270,7 +271,7 @@ def skill_doc_lines(payload, doc_text, prose=None):
     那一个名字：那句人话里点着的名因此与出口对账，而不是抄在散文里。prose 给定则用给定那一份
     （判据的反证用它，不必去改磁盘上那份散文源）—— 与另外两个渲染器那个口子同形。
     """
-    out = [prose_forms.expand_inline(payload, line)
+    out = [package_names.fill_names(prose_forms.expand_inline(payload, line))
            for line in (prose_lines() if prose is None else prose)]
     while out and not out[-1].strip():
         out.pop()
