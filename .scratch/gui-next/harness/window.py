@@ -5,6 +5,7 @@ and the only picture it takes is the one the window writes about itself.
 """
 
 import argparse
+import io
 import json
 import os
 import socket
@@ -53,8 +54,9 @@ def the_main_checkout():
     common = os.path.join(gitdir, "commondir")
     if os.path.isfile(common):
         with io.open(common, encoding="utf-8") as handle:
-            return os.path.abspath(os.path.join(gitdir, handle.read().strip(), "..", ".."))
-    return os.path.abspath(os.path.join(gitdir, "..", ".."))
+            #   The common dir is the main checkout's .git, so the checkout is the directory that holds it.
+            return os.path.abspath(os.path.join(gitdir, handle.read().strip(), ".."))
+    return os.path.abspath(os.path.join(gitdir, "..", "..", ".."))
 
 
 def a_quoted(text):
