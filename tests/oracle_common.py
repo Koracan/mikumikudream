@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""采集器写出的 provenance 的读侧门槛：它是什么形状、它的输入记账够不够。
-
-只认 /1 与 /2 两种 schema；/1 是历史形状，读成 UNKNOWN，不用 null 冒充。
-"""
+"""采集器写出的 provenance 的读侧门槛：形状与输入记账。只认 /1 与 /2 两种 schema；/1 读成 UNKNOWN，不用 null 冒充。"""
 import json
 
 _KINDS = ("model", "motion", "models", "motions")

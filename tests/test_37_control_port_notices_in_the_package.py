@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""削过（票 12）：删掉的是「从 README 里抽掉一条通知就红」那一条反证。重新立：两向集合对账不再覆盖它。"""
 import os
 import sys
 import unittest
@@ -17,7 +16,6 @@ import portable_support as support       # noqa: E402
 
 
 class ThePackagedReadmeCarriesTheNoticesTest(unittest.TestCase):
-    # 包内 README 那一节是生成的，来源是包内界面文案目录的 readme.control_port.note.<id>。
     # 这一族需要打包产物：没有便携构建时响亮 skip，理由带全部候选路径与取回命令。
 
     @classmethod

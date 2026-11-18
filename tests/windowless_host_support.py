@@ -93,8 +93,7 @@ class PortOnAHostWithNoWindow(object):
         self.proc = host
         self.lines = []
         self.report = None
-        # 那一行是 --session start 这个前台进程印的（不是宿主自己），所以它从 start 那一行取：
-        # 与窗口那一台宿主的 stdout_line 是同一组格子。
+        # 那一行由 --session start 打印，不是宿主自己：从 start 那一行取。
         self.fields = dict(host.fields)
 
     @property

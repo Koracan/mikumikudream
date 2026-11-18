@@ -1,31 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""一条命令产出便携 zip（票 06，含 07/08 的落地）。
+"""一条命令产出便携归档：组装、判据、打包。
 
-## 做什么（顺序就是依赖顺序）
-
-  1. 两个 exe 从**便携构建**目录拿（`build/portable-build/`，由 `mise run portable-build` 先建）——
-     那一次构建不烘 `MMDM_PYTHON_HOME`（发布包里一个构建机绝对路径都不许有，用户故事 13）；
-  2. 官方 embeddable CPython：先校验 sha256（票 02 的那一份实现），再按**唯一一份**布局规则摊开
-     （`python_embed.stage_runtime`：python3XX.dll 去包根，其余进 python/）；
-  3. Qt：按白名单收，并先与 `windeployqt --list relative` 双向核对（票 03）；
-  4. VC++ 运行库：从可分发的 Redist 目录取，校验版本规则，然后**全包去重**（票 04）；
-  5. 许可与声明（票 07）：Qt 的两份全文 + 本仓库 LICENSE + THIRD_PARTY_NOTICES + CPython 自带的
-     LICENSE.txt（原样搬，不另抄） + 我们写的 Qt 源码获取途径；票 06 README 的"怎么用"那一节
-     按**这个二进制自己**报的 app_actions() 生成（读不回那份清单 / 少一句人话 ⇒ 打包红），
-     而 README 的其余散文与那一节的每一句说明按语言从界面文案目录 i18n/catalog.tsv 取
-     （票 02：一种语言一份 README，缺那一列 ⇒ 打包红，不回落英文）；
-  6. 写 `manifest.json`（每个文件的相对路径 + sha256 + 大小 + 组件），然后用
-     `tools/check_portable.py` 的**全部判据**判一遍暂存目录 —— 缺一个必需文件就在这里失败，
-     **不会**产出一个残缺的 zip；
-  7. 打 zip（票 08：固定顺序 / 固定 mtime / 固定压缩级别 / 固定元数据），并写一份**不在包里**的
-     `<name>.build-info.json`（生成时间这类不参与可复现性的字段只住在这里）。
-
-## 用法
+用法：
 
     <python> tools/pack_portable.py                       # 组装 + 判 + 打 zip
-    <python> tools/pack_portable.py --stage-only          # 只组装（给反证用）
-    <python> tools/pack_portable.py --from-stage          # 只判 + 打 zip（"暂存目录缺文件"那条反证走这里）
+    <python> tools/pack_portable.py --stage-only          # 只组装
+    <python> tools/pack_portable.py --from-stage          # 只判 + 打 zip
     <python> tools/pack_portable.py --print-info
 """
 import argparse
@@ -56,10 +37,7 @@ EXE_DIR_ENV = "MMDM_PACK_EXE_DIR"
 
 
 class PackUnavailable(Exception):
-    """缺构建产物 / 缺 Qt / 缺运行时归档 ⇒ **响亮 skip**（原因 + 全部候选 + 取回命令）。
-
-    按 spec 的用户故事 18：缺 Qt 或缺构建产物时打包用例要**响亮**跳过，而不是静默变绿。
-    """
+    """缺构建产物 / 缺 Qt / 缺运行时归档时抛出。"""
 
 
 def package_name(version):
@@ -74,7 +52,7 @@ def exe_dir_path(explicit=None, root=common.REPO_ROOT):
 
 
 def find_exes(exe_dir):
-    """-> ({包内名: 绝对路径}, [缺的])"""
+    """返回 ({包内名: 绝对路径}, [缺失的名字])。"""
     found, missing = {}, []
     for build_name, package_name_ in common.EXE_MAP:
         path = os.path.join(exe_dir, build_name)
@@ -86,13 +64,6 @@ def find_exes(exe_dir):
 
 
 def run_library_dirs(qt_root=None, python_prefix=None):
-    """在**构建目录里**跑那个程序时要给它的库目录。
-
-    包内那一份靠 $ORIGIN 找到自己的库（那是判据要证的事）；构建目录里没有 lib/，所以在那里跑它
-    （读出口、判"是不是便携构建"）得把 Qt 与 CPython 的库目录告诉加载器 —— Windows 是 PATH 上的
-    Qt bin，这个平台上是 LD_LIBRARY_PATH 上的两个 lib 目录。这不是给包开后门：判据在包里跑的时候
-    用的是净化环境，那里什么都没有。
-    """
     if common.IS_WINDOWS:
         return [os.path.join(qt_root, "bin")] if qt_root else []
     dirs = [os.path.join(qt_root, "lib")] if qt_root else []
@@ -102,7 +73,6 @@ def run_library_dirs(qt_root=None, python_prefix=None):
 
 
 def with_library_env(env, dirs):
-    """把 run_library_dirs() 给的那几个目录挂到 env 上（按平台的那一个变量）。"""
     if not dirs:
         return env
     joined = os.pathsep.join(os.path.abspath(directory) for directory in dirs)
@@ -114,11 +84,6 @@ def with_library_env(env, dirs):
 
 
 def check_portable_build(exe_dir, cli_path, library_dirs=()):
-    """跑一次 `--python-info`：确认这是**便携构建**（没有烘进去的 home）。-> (rc, [行])。
-
-    为什么要单独判这一条：机器路径扫描（check_portable）能抓住"包里出现了绝对路径"，但它给出的
-    诊断是"某个文件里出现了某个串"；这一条给出的是**原因**（"你拿开发构建的 exe 来打包了"）。
-    """
     try:
         proc = subprocess.run([cli_path, "--python-info"], capture_output=True, text=True,
                               env=with_library_env(dict(os.environ), library_dirs),
@@ -141,47 +106,22 @@ def check_portable_build(exe_dir, cli_path, library_dirs=()):
                % os.path.basename(cli_path)]
 
 
-#: README 的版式：那几句一行一行地摆（空串 = 一个空行），以及**哪几句是一节**。
-#: **文案一个字都不在这里** —— 每一句都住在 i18n/catalog.tsv（与窗口的界面文本同一份来源），按语言取。
 README_HEAD_KEYS = ("readme.intro", "readme.cli.lead", "readme.cli.help", "readme.cli.version",
                     "readme.cli.python_info", "readme.cli.data_dir")
 README_CONTENTS_KEYS = ("readme.contents.heading", "readme.contents.entry_points", "readme.contents.qt",
                         "readme.contents.python", "readme.contents.python_scripts", "readme.contents.crt",
                         "readme.contents.licenses", "readme.contents.docs", "readme.contents.mcp",
                         "readme.contents.manifest")
-#: agent 那一面那一节（票 06）：位置在清单那一节**之后**、数据那一节之前（见 readme_text）。
-#: 它说两件事：包里那个客户端目录（mcp/）进 PATH，以及包里那两份文档复制到 skill 安装位置。
-#: 位置那句话写的是**常见位置**（用户目录下与工作目录下的 .agents/skills/）并以 harness 的实际约定为准
-#: —— 各种 harness 找 skill 的地方不一样，写死一个路径就是把一种约定当成所有约定。
-#: 这一节**只点** SKILL 与 Python API 那两份文档的名字：控制端口那份文档的读者不是 SKILL 的读者
-#: （它的指路那一句在控制端口那一节里，见 common.CONTROL_PORT_DOC_KEY）。
 README_AGENT_KEYS = ("readme.agent.heading", "readme.agent.path", "readme.agent.skill", "readme.agent.where")
 README_DATA_KEYS = ("readme.data.heading", "readme.data.writable", "readme.data.readonly",
                     "readme.data.which")
 
 
 def readme_text(language, actions, control_port_ids):
-    """面向用户的 README，**点名一种语言**的那一份。
-
-    票 06 "怎么把一个模型和一段动作装上（照着做）"那一节的**显示文本**是**生成**出来的，来自
-    **包里那个二进制自己**报的 app_actions()（调用方先用 check_portable.packaged_actions() 跑一次
-    窗口探针把它读回来）—— 于是"文档里写的名字"与"菜单里印的名字"不可能漂成两份（手抄两份的话迟早
-    对不上，而"菜单是死项"这件事正是上一轮从包验收底下走过去的那一个）。
-
-    票 06 起它还多一节（README_AGENT_KEYS）：清单那一节之后说 agent 那一面怎么装（把包里的 mcp/ 放进
-    PATH、把包里那两份文档复制到 skill 安装位置），清单里也补上 docs/ 与 mcp/ 两行。
-
-    票 02 起，README 的**散文**（每一节的标题、每一句说明、每一条人话）从界面文案目录 i18n/catalog.tsv
-    的**这一种语言**那一列取 —— 与窗口里印的菜单名同一份来源。于是 README.txt（en）与
-    README.zh.txt（zh）真的是两种语言；缺一列不回落英文，打包时由 common.readme_language_problems()
-    点名（回落就等于两份 README 又变成同一份）。三个会变的事实（版本 / Qt / CPython）是目录里那三个
-    具名格子（%version / %qt / %cpython），填的是 common.readme_fills() 那一份。
-    """
     def line(key):
         return common.catalog_text(key, language)
 
     title = line("readme.title")
-    # 版式（各节之间的空行、标题下面那条等号线、行首）住在这里；段与段自己起行，读者用眼睛看。
     parts = [title,
              "=" * len(title),
              "",
@@ -247,7 +187,7 @@ def qt_source_offer_text(qt_version, whitelist):
 
 
 def copy_licenses(stage, archive):
-    """许可（票 07）。-> (rc, [行], [记录])。CPython 的 LICENSE.txt **从归档里原样取**（不另抄）。"""
+    """返回 (rc, [行], [记录])；CPython 的 LICENSE.txt 从归档原样取。"""
     lines, records = [], []
     python_member = python_embed.license_member(archive)
     python_license = os.path.join(stage, common.PYTHON_DIR, "LICENSE.txt")
@@ -271,35 +211,20 @@ def copy_licenses(stage, archive):
             shutil.copyfile(python_license, target)
             lines.append("[INFO]   %s <- python/%s (copied as it is, not copied a second time)" % (rel, python_member))
         else:
-            continue          # generated: 由调用方写
+            continue
         records.append({"path": rel, "source": source, "sha256": common.sha256_file(target),
                         "size": os.path.getsize(target)})
     return 0, lines, records
 
 
-# ============================ 随包文本文件（渲染出来的那一份 + 按字节搬的那些） ============================
-
-
 def qt_bin(qt_root):
-    """那一份 pin 的 Qt 里放动态库的目录（= run_library_dirs 的 Windows 那一半的输入）。
-
-    为什么要给这个目录：`--api-json` 从**窗口那个程序**读（它是那两份模块块的超集，见 api_exit），
-    而它链着 Qt —— 它在构建目录里跑的时候，自己的目录里没有那些动态库（包内那一份才有，那里是
-    deploy_qt 摆好的位置）。
-    """
     return run_library_dirs(qt_root)
 
 
 def api_exit(exe, library_dirs=None, timeout=300):
-    """跑一次**刚构建出来的窗口那个程序**的 --api-json（注册表的机器可读出口）。
+    """从刚构建出来的窗口程序读 --api-json；随包那几份文档都出自这同一次出口。
 
-    为什么读的是窗口那一份：它是**超集** —— 算子层那一块之外还报界面层那一块，所以"这一版有哪几层"
-    这句话只有它答得全（命令行那一份里界面层那一块整个缺席，于是随包那几份文档会漏掉包里真有的那一个
-    模块）。四份随包文本都从这一份渲染，判据那一侧对着的也是包里那个窗口程序。
-    为什么跑的是刚构建出来的那一个而不是手跑一次或某份旧的：文档与清单的每一行都从这里来；读了别的
-    构建的出口，就等于把上一个构建的声明打进这个包里。净化环境（语言钉死）+ cwd 在包外；
-    那个程序要的 Qt 的 bin 目录由调用方点名（不点名就只看 PATH 上有什么 —— 净化环境里没有 Qt）。
-    -> (payload 或 None, [行])
+    返回 (payload 或 None, [行])。
     """
     work, tried = common.work_dir_outside(common.REPO_ROOT)
     if work is None:
@@ -331,12 +256,7 @@ def api_exit(exe, library_dirs=None, timeout=300):
 
 
 def write_staging_attributes(stage_root, lines):
-    """给**暂存根**写一份 .gitattributes（`%s`），覆盖渲染出来的那份文本。
-
-    规则住在被管的那棵树**旁边**（不做仓库根通配 —— 那会一次动几百个文件的字节）。
-    判据用 `git check-attr text eol -- <包内那份文件>` 核它读到的正是 text=set / eol=lf。
-    这份文件住在**暂存根**（包树的上一层）⇒ 它不进包、不进 manifest。
-    """
+    """行尾规则写在暂存树旁边；那份规则文件不进包，也不进清单。"""
     os.makedirs(stage_root, exist_ok=True)
     path = os.path.join(stage_root, common.STAGING_ATTRIBUTES_NAME)
     with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
@@ -349,12 +269,7 @@ def write_staging_attributes(stage_root, lines):
 
 
 def copy_shipped_text_files(stage, lines):
-    """先把**按字节搬进来**的那些随包文本放进暂存目录 —— 必须在读菜单清单**之前**。
-
-    为什么：菜单名是按语言从那份目录里取的（tr()），所以读它的时候目录必须已经在包里；
-    否则 tr() 回落成 key，于是每一份 README 的菜单那一节都会印一串 key，而判据是拿同一个二进制
-    在**同一种语言**下报的菜单清单来对账的（那时它读到的是真名字）⇒ 红，而且红得莫名其妙。
-    """
+    """按字节搬的文本要在读菜单清单之前就位，否则 tr() 会回落成 key。"""
     rc = 0
     for entry in common.PACKAGE_TEXT_FILES:
         if not entry["origin"].startswith("repo:"):
@@ -367,22 +282,16 @@ def copy_shipped_text_files(stage, lines):
             continue
         target = os.path.join(stage, rel.replace("/", os.sep))
         os.makedirs(os.path.dirname(target), exist_ok=True)
-        #   copy2：那一份 shim 的可执行位就是"它能跑"这件事本身。
+        #   copy2 保住 shim 的可执行位，那是它能跑起来的前提。
         shutil.copy2(source, target)
         lines.append("[INFO] %s <- %s (copied as it is, before the menu listing is read)" % (rel, entry["origin"]))
     return rc
 
 
 def place_text_files(stage, stage_root, exe, lines, library_dirs=None):
-    """按 tools/portable_common.py 的 PACKAGE_TEXT_FILES 摆好随包的文本文件。-> (rc, [行], 记录)
+    """几份文档出自同一次读出口、同一趟产出，指针才不会指向别的文档。
 
-    四份文档在同**一趟**里从**同一份出口**产出 ：读一次 `--api-json`（payload）、渲染一次那份
-    Python API 文档（doc_text），SKILL 数的就是**这一串字节**的行号 —— 两处各读一次出口、各渲染一遍
-    的话，SKILL 里的行号可能指的是另一份文档（那正是"指针"这件事要挡住的那种错）。内部算子清单与
-    控制端口那两份也是这一趟的产物（只要 payload，前者还与那份文档同一个渲染函数、只换过滤器），
-    所以同一个包里的四份文档说的是同一个出口。
-    那一份出口是**窗口那个程序**的（exe 由调用方点名）：只有它报得出界面层那一块，于是"这一版有
-    哪几层"这句话在三份文档里与包里真有的东西一致；library_dirs 是它要加载的库目录（run_library_dirs）。
+    返回 (rc, [行], 记录)。
     """
     records = []
     payload = None
@@ -399,14 +308,11 @@ def place_text_files(stage, stage_root, exe, lines, library_dirs=None):
                 if payload is None:
                     return 2, lines, records
             doc_text = common.api_doc.api_doc_text(payload)
-            # 恒 LF：行尾是接口的一部分），所以写的时候就把 newline 定死。
             with io.open(target, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write(doc_text)
             lines.append("[INFO] %s <- generated:%s (%d bytes; the rendered result of that registry exit)"
                          % (rel, common.api_doc.GENERATED_API_JSON_DOC, len(doc_text.encode("utf-8"))))
         elif origin == "generated:" + api_doc_internal.GENERATED_API_JSON_INTERNAL_DOC:
-            #   内部算子清单：与那份文档同一份 payload、同一个渲染函数，只把过滤器换成内部那一半。
-            #   payload 已经读过就不再跑一次 --api-json，所以两份文档说的是同一个出口。
             if payload is None:
                 payload, more = api_exit(exe, library_dirs)
                 lines += more
@@ -420,9 +326,6 @@ def place_text_files(stage, stage_root, exe, lines, library_dirs=None):
                          % (rel, api_doc_internal.GENERATED_API_JSON_INTERNAL_DOC,
                             len(text.encode("utf-8")), common.api_doc.API_DOC_PATH))
         elif origin == "generated:" + skill_doc.GENERATED_SKILL_DOC:
-            # SKILL：同一趟、同一份出口、同一串文档字节。它自己不写第二份表，只写指针 —— 所以
-            #   **写出去之前先判一遍指针**（skill_doc 那一份判据）：行号数歪了就打包红、不产出包，
-            #   而不是打出一份"指错地方"的 SKILL 让它静默通过。
             if payload is None:
                 payload, more = api_exit(exe, library_dirs)
                 lines += more
@@ -444,9 +347,6 @@ def place_text_files(stage, stage_root, exe, lines, library_dirs=None):
                          % (rel, skill_doc.GENERATED_SKILL_DOC, len(text.encode("utf-8")),
                             common.api_doc.API_DOC_PATH, len(skill_doc.skill_pointers(text))))
         elif origin == "generated:" + control_port_doc.GENERATED_CONTROL_PORT_DOC:
-            #   控制端口那份文档：与上面两份**同一趟、同一份出口**（payload 已经读过就不再跑一次
-            #   --api-json）。正文由渲染器把出口那一块与并排的散文源合起来（tools/control_port_doc.py），
-            #   所以这里只写那一串字节。
             if payload is None:
                 payload, more = api_exit(exe, library_dirs)
                 lines += more
@@ -459,13 +359,10 @@ def place_text_files(stage, stage_root, exe, lines, library_dirs=None):
                          % (rel, control_port_doc.GENERATED_CONTROL_PORT_DOC, len(text.encode("utf-8")),
                             common.api_doc.API_DOC_PATH, skill_doc.SKILL_DOC_PATH))
         elif origin == "generated:readme":
-            # README 的**每一种语言**都在 assemble 那一步渲染好了（它要读菜单清单才能生成那一节）；
-            # 这里只把它记进清单与部署白名单（所以包内每一份语言版都在四处那张表里）。
             if not os.path.isfile(target):
                 return 2, lines + ["[FAIL] %s should be in the package but is not (the assemble step did not render it)" % rel], records
             lines.append("[INFO] %s <- generated:readme (the language copy; assemble already rendered it)" % rel)
         elif origin.startswith("repo:"):
-            # 搬它在读菜单清单之前就做完了（copy_shipped_text_files）：这里只核它还在。
             source = os.path.join(common.REPO_ROOT, origin.split(":", 1)[1].replace("/", os.sep))
             if not os.path.isfile(source):
                 return 2, lines + ["[FAIL] the repository has no %s (it has to ship with the package)" % source], records
@@ -486,10 +383,8 @@ def place_text_files(stage, stage_root, exe, lines, library_dirs=None):
 
 
 def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, library_dirs=()):
-    """组装暂存目录（**判据在 check_portable**，这里只负责放东西）。-> (rc, [行], manifest 或 None)"""
+    """组装暂存目录；判据在 check_portable。返回 (rc, [行], manifest 或 None)。"""
     lines = []
-    #   在构建树里跑那个 exe 要的库目录（包内那一份由 $ORIGIN 找到，构建树里没有）：
-    #   解析一次，后面每一处"跑构建树里那个程序"都用这一份。
     library_dirs = list(library_dirs) or run_library_dirs()
     version = common.project_version()
     if not version:
@@ -534,7 +429,7 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
     if qt_pin_rc != 0:
         return 2, lines + ["[FAIL] tools/verify_qt.py does not consider this Qt the pinned one (rc=%d): %s"
                            % (qt_pin_rc, qt_blob.strip().replace("\n", " | "))], None
-    # 交叉核对只拿 **GUI** 去问：CLI 按设计不链 Qt（问了会得到"不是 Qt 程序"，那不是错）。
+    # 交叉核对只问 GUI：CLI 按设计不链 Qt。
     rc, more = deploy_qt.crosscheck(qt_root, exes[common.GUI_PACKAGE_NAME])
     lines += more
     if rc != 0:
@@ -544,23 +439,18 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
     if rc != 0:
         return rc, lines, None
 
-    # ---- 1) 两个 exe ----
     for package_name_, source in sorted(exes.items()):
-        #   copy2：在这个平台上"可执行"是文件自己的一个位，丢掉它等于包里的入口起不来。
         shutil.copy2(source, os.path.join(stage, package_name_))
         lines.append("[INFO] %s <- %s" % (package_name_, source))
-    # ---- 2) 运行时（唯一的布局规则） ----
     at_root, in_python = python_embed.stage_runtime(stage, archive)
     if at_root:
         lines.append("[INFO] the runtime libraries that go next to the exe: %s" % ", ".join(at_root))
     lines.append("[INFO] the runtime goes into %s/ as it is (the product looks for <exe dir>/%s at run time): %d files"
                  % (common.PYTHON_DIR, common.PYTHON_DIR, len(in_python)))
-    # ---- 3) Qt ----
     rc, more, qt_records = deploy_qt.collect(stage, qt_root, verbose=verbose)
     lines += more
     if rc != 0:
         return rc, lines, None
-    # ---- 4) CRT + 去重 ----
     rc, more, crt_records = deploy_crt.collect(stage)
     if rc == 4:
         raise PackUnavailable("[SKIP] packaging needs the app-local VC++ runtime.\n  %s" % "\n  ".join(more))
@@ -571,13 +461,9 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
     lines += more
     if rc != 0:
         return rc, lines, None
-    # ---- 5) 随包文本里**按字节搬**的那些（必须先于读菜单清单） ----
-    #   界面文案目录就是这一族：菜单名按语言从它那里取，所以它在不在包里，决定了 README 的菜单
-    #   那一节是真名字还是一串 key。
     rc = copy_shipped_text_files(stage, lines)
     if rc != 0:
         return rc, lines, None
-    # ---- 6) 许可 + README + 源码获取途径 ----
     rc, more, license_records = copy_licenses(stage, archive)
     lines += more
     if rc != 0:
@@ -586,20 +472,9 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
     offer_path = os.path.join(stage, "licenses", "Qt-SOURCE-OFFER.txt")
     with io.open(offer_path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(offer)
-    # 票 06 README 的那一节从**这个二进制自己**报的菜单清单生成。读不回来 ⇒ **红**、不产出包：
-    #   那一节是"用户拿到包之后照着做"的那一页，名字必须与菜单里印的**逐字相同** ——
-    #   手抄两份的话迟早漂，而"菜单是死项"正是上一轮从包验收底下走过去的那一个。
-    # 每一种语言**各渲染一份**：语言是显式点名的（不点名就渲染 ⇒ 那份字节会跟着构建机的区域走，
-    #   而包要装的是**每一种**语言，读者按自己的区域选）。语言那份名单来自包内那份语言目录。
-    # 票 02：README 的**散文**（每一节的标题、每一句说明、每一条人话）按语言从**同一份界面文案目录**
-    #   取。缺一列 ⇒ 打包红：回落成英文就等于两份 README 又变成同一份（那正是这一票要消灭的那件事）。
     problems = common.readme_language_problems()
     if problems:
         return 2, lines + problems, None
-    # 控制端口那三条 notice 的**文字与 id 都住在目录里**（readme.control_port.note.<id>，两种语言各一句）：
-    #   控制端口**不是 .exe 的调用面**（没人拿 argv 去调它），所以那几条事实不再印在 --help 里，而由包里
-    #   这份 README 说给读者听。id 与端口那份契约（tests/test_92 的 NOTICE_IDS）由 tests/test_82 双向
-    #   对死；包这一侧由 tests/test_37_control_port_notices_in_the_package 判（README 里那几条 == 包内目录声明的那几条 == 契约那几条）。
     control_port_ids = common.control_port_note_ids()
     if not control_port_ids:
         return 2, lines + ["[FAIL] %s declares not a single %s key: the README of the package would not say the three facts "
@@ -626,9 +501,6 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
                      "app_actions() entries this binary reports itself, and it names the language when reading it and does not follow "
                      "the build machine region)"
                      % (readme_name, language, common.I18N_CATALOG_REL, len(actions)))
-    # ---- 7) 随包的文本文件收尾（渲染出来的那份文档 + 把每一条记进清单） ----
-    #   渲染的输入是**刚构建出来的窗口那个程序**的 --api-json（不是手跑一次，也不是上一份产物）：
-    #   只有它那一份报得出界面层那一块，所以"这一版有哪几层"这句话在三份文档里是**超集**那一份的答案。
     rc, more, text_records = place_text_files(stage, stage_root or os.path.dirname(stage),
                                            exes[common.GUI_PACKAGE_NAME], lines,
                                            library_dirs=run_library_dirs(qt_root))
@@ -636,7 +508,6 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
     if rc != 0:
         return rc, lines, None
 
-    # ---- 6) 清单 ----
     components = {}
     for name in exes:
         components[name] = "app"
@@ -692,7 +563,6 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
                 "toolset_version": deploy_crt.toolset_version()},
         "licenses": license_records + [{"path": "licenses/Qt-SOURCE-OFFER.txt"},
                                        {"path": common.README_NAME}],
-        # 随包文本文件：放法 + 理由 + 判据读的那份 sha（判据按它与包内字节对账）。
         "text_files": [dict(record, why=common.text_file_entry(record["path"])["why"])
                        for record in text_records],
         "files": files,
@@ -711,10 +581,6 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
 
 
 def python_runtime_source(qt_root):
-    """清单里 python 那一节的**来源**：Windows 是那份归档，这个平台是那个前缀。
-
-    两种形态说的是同一件事（"python/ 里那一套是从哪来的"），字段名保持一致，读的人不必学两套。
-    """
     if common.IS_WINDOWS:
         return {"kind": "embeddable-archive", "name": python_embed.ARCHIVE_NAME,
                 "sha256": python_embed.PUBLISHED_SHA256, "size": python_embed.PUBLISHED_SIZE,
@@ -727,7 +593,7 @@ def python_runtime_source(qt_root):
 
 
 def git_info(root=common.REPO_ROOT):
-    """(commit, committer date) —— 拿不到就是 (None, None)（不进判据，只进清单）。"""
+    """返回 (commit, committer date)；拿不到就是 (None, None)。"""
     def run(args):
         try:
             proc = subprocess.run(["git"] + args, cwd=root, capture_output=True, text=True,
@@ -741,16 +607,14 @@ def git_info(root=common.REPO_ROOT):
 
 
 def run(stage_root, name, dist, stage_only=False, closure=True):
-    """判（**全部判据**）+ 打归档。-> (rc, [行])"""
+    """先判全部判据再打归档；返回 (rc, [行])，判据不过就不出包。"""
     stage = os.path.join(stage_root, name)
     rc, lines, manifest = check_portable.check_tree(stage, closure=closure)
     if rc != 0:
         return rc, lines + ["[FAIL] a criterion did not hold => **no archive is produced** (a broken package is worse than no package)"]
     archive_name = name + common.ARCHIVE_SUFFIX
     archive_path = os.path.join(dist, archive_name)
-    #   打进归档的是**清单声明的那一批文件**（外加清单自己），不是"暂存目录里现在有什么"：
-    #   判据跑过之后，暂存目录里可能多了运行时自己写的东西（解释器的 __pycache__ 就是一个），
-    #   而归档对不上清单的包不该被打出来。
+    # 归档只收清单声明的文件：判据可能留下 __pycache__ 等运行期文件。
     declared = [entry["path"] for entry in manifest["files"]]
     names = [name + "/" + rel for rel in sorted(declared + [common.MANIFEST_NAME])]
     digest = common.write_archive(stage_root, archive_path, names)

@@ -1,23 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""构建失败时**点名**是谁按着这棵树 build 目录里的产物。
+"""构建失败时点名是谁按着这棵树的 build 产物。
 
-现场：一整跑被中断（Ctrl-C / 被杀）之后，它起过的窗口还在跑，而它**按住**
-`<tree>/build/mmdm_gui.exe` —— 下一次 `mise run build` 于是以
-`LINK : fatal error LNK1104: 无法打开文件"mmdm_gui.exe"` 失败。那句话只说了"打不开"，
-它没说**是谁**按着：于是下一个人先怀疑源码坏了（lead 今天就撞上：kill 掉八个孤儿之后 [OK]）。
-
-这个工具只做一件事：把"此刻有哪些进程**能**按着这份产物"如实列出来 —— 判的是**事实**，
-不是嫌疑：
-
-  * 映像路径就在这个 build 目录里的进程（一个正在跑的 `build/mmdm_gui.exe` 正是这样按住自己的；
-    别的树的那一枚在**别的目录**里，所以不会被点到这里来）；
-  * 命令行里点名了这个目录（或者其中一个产物的）进程 —— 起它的那一个人留下了字据。
-
-**不猜是哪一扇文件、也不动任何东西**：它只报它看得见的（pid + 映像路径 + 命令行），
-没有谁在跑就说"没看见"，看不见就说"看不见"（退出码 1，理由写出来）。
-
-退出码：0 = 看过了（报告在 stdout）/ 1 = 看不见（理由在 stdout）/ 2 = 用法错。
+只报看得见的事实：映像路径就在该 build 目录里的进程，或命令行点名了该目录的进程。
+不猜是哪一扇文件、不动任何进程。退出码：0 看过了 / 1 看不见 / 2 用法错。
 """
 import argparse
 import ctypes
@@ -56,11 +42,9 @@ else:
     _kernel32 = None
     _ntdll = None
 
-#: 命令行那一格（NtQueryInformationProcess 的 ProcessCommandLineInformation）。
 _COMMAND_LINE = 60
 
-#: 最多打印几条。这份报告会跟着构建失败那一句话一起被人读，所以它是**有界**的：
-#: 前几条点名（pid + 映像路径 + 命令行），其余只报个数。
+#: 报告最多打印几条（构建失败时随错误信息一起读）。
 HOLDER_SAMPLE = 8
 
 
@@ -83,11 +67,7 @@ class _UnicodeString(ctypes.Structure):
 
 
 def process_table():
-    """此刻进程表里的 (号, 父号) 两列。-> list[(pid, ppid)] | None（看不见 / 这台机器上没有进程表）
-
-    父号是**给别人用的**：收旧孤儿窗口那一层（`tools/build_dir_orphans.py`）要判"这个窗口的父进程
-    还在不在"，而这一列只有进程表说得出来 —— 它不去猜、也不另读一遍这台机器。
-    """
+    """-> list[(pid, ppid)] | None；父号给 build_dir_orphans 判父进程是否还在。"""
     if _kernel32 is None:
         return None
     snapshot = _kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
@@ -107,7 +87,6 @@ def process_table():
 
 
 def image_path(handle):
-    """那个句柄上那个进程的**映像路径**（读不到 -> ""）。"""
     size = ctypes.wintypes.DWORD(MAX_PATH)
     buffer = ctypes.create_unicode_buffer(MAX_PATH)
     if not _kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
@@ -116,7 +95,6 @@ def image_path(handle):
 
 
 def command_line(handle):
-    """那个进程的命令行（这台宿主不许我读 -> None；读得到但它是空的 -> ""）。"""
     needed = ctypes.wintypes.ULONG()
     _ntdll.NtQueryInformationProcess(handle, _COMMAND_LINE, None, 0, ctypes.byref(needed))
     size = max(int(needed.value), 4096)
@@ -132,7 +110,6 @@ def command_line(handle):
 
 
 def rows():
-    """此刻能看见的进程：(号, 父号, 映像路径, 命令行 or None)。-> list | None（看不见）"""
     if _kernel32 is None:
         return None
     table = process_table()
@@ -151,7 +128,6 @@ def rows():
 
 
 def names_it(text, wanted):
-    """这段文本（映像路径或命令行）里点到了这个目录 / 这一条路径吗？（大小写与分隔符不敏感）"""
     if not text:
         return False
     squashed = os.path.normcase(text).replace("/", "\\")
@@ -162,7 +138,6 @@ def names_it(text, wanted):
 
 
 def holders(build_dir, paths):
-    """看得见的那几条"能按着这些产物"的进程。-> (list[str], 看不见的理由 or None)"""
     if _kernel32 is None:
         return [], "this host is not Windows, so its process table cannot be read here"
     found = rows()
@@ -172,7 +147,6 @@ def holders(build_dir, paths):
     lines = []
     me = os.getpid()
     for pid, _parent, image, command in found:
-        #   自己不算：这一句命令行里就写着这个目录（那份报告不能把自己也点成嫌疑人）。
         if pid == me:
             continue
         if names_it(image, wanted) or names_it(command, wanted):

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""票 19：删了 1 条断言（探针自报的「15/15 检查通过」）：检查条数是器械的话术，留下的是它自己的退出码。重新立的条件：探针不再以退出码报它的结论。"""
 import os
 import subprocess
 import unittest

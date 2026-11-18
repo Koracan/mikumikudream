@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""原来这里判 [INFO] 那几句自报与 [UNKNOWN] 行上的死因；现在读 header 的 jobs 格子、
-kind=run 的计数与 kind=case 的 status/reason（死因由 runner 搬进 reason）。
---help 那一条原来只判隐藏参数不出现在用法里：用法是措辞，机器没有孪生，整条删掉。
-
-票 17：删了 4 条。「一个死掉的 worker 不会悄悄让整跑变小」与「崩掉的 worker 记成 unknown 并让整跑红」是同一件；「非数字的 --jobs 被拒」与「0 与负数被拒」是同一个参数闸的第二个样本；「clamp 的自报数的是工作项不是模块」与「工作项比 --jobs 少时被 clamp 且仍绿」是同一件；「自报怎么切都一致」判的是那行自报的措辞。重新立的条件：产品把「这一次怎么切的」做成读数里的一格。"""
 # SELF-TEST-MODULE: tests/run_all.py -- parallelism does not change the verdicts
 import os
 import re
@@ -153,12 +148,6 @@ class JobsArgumentTest(unittest.TestCase):
         proc = harness.run(self.repo, "--jobs", "99")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual(harness.header_cell(proc, "jobs"), "99 (planned concurrency 2)")
-
-
-
-
-# 原来这里还有 HelpSurfaceTest.test_the_shard_arguments_stay_out_of_help：判 --help 里不出现
-# 四个内部参数。--help 的文本是措辞，读数里没有孪生，整条删掉。若哪天 --help 有了机读面，再重新立。
 
 
 if __name__ == "__main__":

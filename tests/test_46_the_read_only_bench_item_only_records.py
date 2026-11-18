@@ -1,29 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # SELF-TEST-MODULE: mise run bench -- the read-only bench item records its slopes and judges none
-"""只读命令那条 bench 待测项（benchmarks/cost_vs_project_size.py 的 read_only_command_slope）从
-"拿墙钟斜率判产品"改成"只记不判"：三档规模（1x / 2x / 4x）各自的键数与毫秒、相邻两档的斜率照旧逐格
-转录，判词从这条读数里退场 —— 它不再抛、不再让那一条读数是 void、也不再让整趟跑退出码 11。
-
-射程：这一族判的是**读数机器**的两半 —— 这条待测项拼读数的那一处（喂它几个点，它吐出哪几格）以及
-bench 的 status 机器（交回读数 = measured / 退出码 0）。喂进去的是点（键数 / 毫秒），喂出来的是一条
-读数与一次真跑的 runner 判词；它不起窗口、不量墙钟、不读产品源码、也不看这台机器当时忙不忙。
-
-四条，各带一条会失败的路径（反证 = 同一条命令在注入那次跑里的红，记在票 01 的 Comments 里）：
-
-一，转录照旧：三档各自的键数与毫秒、相邻两档的斜率都在读数里，每档重复次数还是 4（读数自己说）。
-   把斜率那一格拆掉，这一条就红。
-二，只记不判：一组「规模翻倍、时长翻十倍」的读数（15038 键 127.6 ms -> 30076 键 1276 ms）喂进去，
-   读数照出、一个判词都不长，而那几个斜率逐格写在读数里。把老那条闸（0.5 微秒/键）塞回这把拼法里，
-   这一条就红 —— 那组数是上限的百倍往上，所以它绿不是因为数温和。
-三，整趟跑不再被判成"量不出来"：同一条读数交给真的 runner，它写 status=measured、退出码 0，结果
-   文件里那几行转录（每档的键数 / 毫秒、每一对相邻档的斜率）逐格在。
-四，什么时候该重新立：读数里那一格是一个**读数名**（只读遍历这一趟访问了几个键），不是一句散文；
-   绝对毫秒只记不判。把那格换成一句话、或者删掉，这一条就红。
-
-重新立的条件：产品能为一条只读遍历自报「这一趟访问了几个键」时，判据按那个计数重立（读数里的
-restand_on_reading 那一格就是它的名字），绝对毫秒继续只记录。
-"""
 import os
 import sys
 import unittest
@@ -40,24 +17,21 @@ import tmp_root                                       # noqa: E402 —— 临时
 import test_58_run_all_bench_machine_face as bench_face  # noqa: E402 —— 假 bench 树与 runner 的跑法只有那一份
 
 TMP = tmp_root.tmp_dir("t267-read-only-bench-item")
-#   假树落在**这一族自己**的临时根下（那个 helper 住在另一个模块里，它自己的临时根换成这一族的）。
+# 假树必须落在本族自己的临时根下：helper 的默认根属于另一族。
 bench_face.TMP = TMP
 
-#: 三档规模上的那三个点：(档名, 键数, duration_ms)。键数是样本自己的（73 键/轨 × 206 轨，1x / 2x / 4x
-#: 三档共享帧域 0..7191），毫秒是上一版那个形状的登记读数（notes-scale §6 那次真跑）。
+#: 三档的点：(档名, 键数, duration_ms)。毫秒是登记读数，不由本次量出来。
 BEFORE_SHAPE_POINTS = (("1x", 15038, 127.6), ("2x", 30076, 168.8), ("4x", 60152, 226.4))
-#: 反证那组：规模翻倍、时长翻十倍。它今天会把老那条闸判红（斜率是上限的百倍往上）。
+#: 反证那组：规模翻倍、时长翻十倍。
 TENFOLD_POINTS = (("1x", 15038, 127.6), ("2x", 30076, 1276.0), ("4x", 60152, 12760.0))
-#: 本票删掉的那条闸的上限（微秒 / 键）。它只住在这一份反证里：给读的人看这组数有多红。
 OLD_CEILING_US_PER_KEY = 0.5
-#: 读数里那两格元数据（轨道数与帧域）：它们从样本记录里来，判据只判它们照抄过来了。
+#: 轨道数与帧域两格只判照抄，不判其值。
 TRACKS = 206
 SPAN = 7191
 
 FAKE_ITEM_NAME = "read_only_tenfold"
 
-#: 假树里那一条待测项：它把**这条待测项自己的**读数拼法重放一遍（喂的是点，不是一次量）。
-#: 它存在只为一件事：让"这组读数会不会让整趟跑变成量不出来"由真的 runner 回答，而不是由读代码的人回答。
+#: 假待测项重放这条待测项的读数拼法，喂的是点而不是一次量；由真 runner 回答整趟是否算量不出来。
 FAKE_ITEM_MODULE = '''import sys
 
 sys.path.append(%(bench_dir)r)
@@ -90,12 +64,11 @@ BENCH_ITEMS = (
 
 
 def slope_between(earlier, later):
-    """两点 (键数, 毫秒) 之间的斜率（微秒 / 键）：判据自己算一遍，期望值不来自被测那一侧。"""
+    """两点 (键数, 毫秒) 间的斜率，单位微秒/键；判据自己算，不取被测那一侧的值。"""
     return (later[1] - earlier[1]) * 1000.0 / float(later[0] - earlier[0])
 
 
 def slope_cell(earlier_label, later_label):
-    """读数里相邻两档斜率那一格的名字。"""
     return "slope_us_per_key_%s_to_%s" % (earlier_label, later_label)
 
 
@@ -104,13 +77,12 @@ def adjacent_pairs(points):
 
 
 def readings_for(points):
-    """把一组点喂给这条待测项拼读数的那一处（一个括号都不起：喂的是点，不是那次量）。"""
+    """喂的是点，不起进程。"""
     return cost_vs_project_size.read_only_readings(points, cost_vs_project_size.READ_REPEATS,
                                                    TRACKS, SPAN)
 
 
 def fake_tree(name):
-    """一棵假 bench 树：runner 那几份零件 + 一条重放这条待测项读数拼法的假待测项。"""
     repo = bench_face.make_fake_bench(name)
     os.remove(os.path.join(repo, "benchmarks", "probe_items.py"))
     bench_face.write(os.path.join(repo, "benchmarks", "record_only_items.py"),
@@ -120,8 +92,6 @@ def fake_tree(name):
 
 
 class TheScalesAreStillTranscribedTest(unittest.TestCase):
-    """三档各自量、各自转录：键数、毫秒、相邻两档的斜率。"""
-
     def test_each_scale_keeps_its_keys_and_its_milliseconds(self):
         readings = readings_for(BEFORE_SHAPE_POINTS)
         for label, keys, milliseconds in BEFORE_SHAPE_POINTS:
@@ -152,8 +122,6 @@ class TheScalesAreStillTranscribedTest(unittest.TestCase):
 
 
 class TheSameNumbersAreRecordedAndNotJudgedTest(unittest.TestCase):
-    """规模翻倍、时长翻十倍：读数照出，一个判词都不长。"""
-
     def test_a_duration_that_grows_tenfold_is_recorded_without_a_verdict(self):
         try:
             readings = readings_for(TENFOLD_POINTS)
@@ -178,8 +146,6 @@ class TheSameNumbersAreRecordedAndNotJudgedTest(unittest.TestCase):
 
 
 class TheRunNoLongerRecordsThisItemAsUnmeasuredTest(unittest.TestCase):
-    """同一条读数交给真的 runner：status=measured、退出码 0、结果文件里转录逐格在。"""
-
     def test_a_run_of_the_tenfold_reading_is_measured_and_exits_zero(self):
         repo = fake_tree("read-only-record-only")
         rc, out = bench_face.run_runner(repo)
@@ -216,8 +182,6 @@ class TheRunNoLongerRecordsThisItemAsUnmeasuredTest(unittest.TestCase):
 
 
 class TheReadingSaysWhenToReStandTest(unittest.TestCase):
-    """重新立的条件是一格机读的名字，不是一句散文。"""
-
     def test_the_reading_names_the_reading_it_would_be_re_stood_on(self):
         readings = readings_for(BEFORE_SHAPE_POINTS)
         cell = cost_vs_project_size.RESTAND_CELL

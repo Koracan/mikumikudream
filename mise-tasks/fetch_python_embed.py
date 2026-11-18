@@ -1,15 +1,9 @@
 #!/usr/bin/env python
 #MISE description="取回并校验钉住的官方 embeddable CPython（版本 + sha256 来自 python.org 的发布页）"
-"""三样东西别混：
-  * **兼容性 pin 是一个系列**（major.minor），唯一来源是 tools/verify_python_pin.py，跑任何东西之前先过；
-  * **我们发哪一个归档**是事实不是 pin：tools/python_embed.py 里记着版本 + 发布页上的 sha256，
-    任何人可以自己去发布页读一遍，而不是相信一个数字；
-  * 落点 .dsh/embed/（被 gitignore：12 MB 的官方归档绝不许进版本库）。
+"""取回并校验钉住的 embeddable CPython；设了 $MMDM_PYTHON_EMBED_ZIP 就只校验那一份（离线机器）。
 
-设了 MMDM_PYTHON_EMBED_ZIP 就只校验**那一份**（离线/气隙机器），校验过再放进落点。
-
-退出码：0 绿 / 1 pinned CPython 不在或 pin 不符 / 5 校验器或工具不在 / 6 pin 不符 /
-        7 打不出 pin / 8 下载或校验没过（什么都没放下去）/ 10 建不了落点 / 11 拷不过去。
+退出码：0 绿 / 1 pinned CPython 不在 / 5 校验器或工具不在 / 6 pin 不符 / 7 打不出 pin /
+        8 下载或校验没过 / 10 建不了落点 / 11 拷不过去。
 """
 import os
 import shutil

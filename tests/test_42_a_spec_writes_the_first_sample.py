@@ -1,20 +1,4 @@
 #!/usr/bin/env python3
-"""新的判据模块。射程：一份 .spec 文本从零到落盘（generate_fixtures --spec-dir ... --output-dir ...
-的退出码与它自报的读数），以及盘上那两份字节 —— 一个不 import 产品代码的字节读者从 pmx 里读顶点数、索引数、
-材质数、一处材质色、顶点位置与索引绕序，从 vmd 里读骨键数、帧号与骨名。它不判规格文本的措辞。
-
-两件它判不到的事先说清楚。算子的写后复核（parse_* 读回 + compare_* 与规格逐字段比）与写入同源：同一个规格 POD
-既写又比，所以它判不出「写侧把规格读错了」——那一半由本模块的独立字节读者判。算子的「不覆盖」闸门读的是盘上
-上一次留下的字节，它判的是「这份规格不再等于盘上的事实」，不是写后复核。
-
-反证打在哪两条上：改掉规格里的一个材质色（写进新目录 → 字节读者的期望与实际对不上；写进旧目录 → 不覆盖闸门
-点名那份文件并退出非零），以及规格里拼错一个字段名（生成失败，读数点名文件与行）。源码文本那条禁 CJK 的规则
-不在这里判：它不进任何档位，由钩子、mise run lint 与自检档那次一次性假仓库判。
-
-重新立的条件：写后复核有了「写侧读错了规格」的独立来源（比如判据自己拿第二份实现读规格）时，上面那段射程
-说明可以删。
-票 15b 削过：四条读数措辞（「already on disk with the bytes this spec writes」「refusing to overwrite」「the file on disk is not what this spec writes」「no such spec dir」）；退出码、盘上的字节与点名的路径都留着。重新立的条件：这些读数变成具名格。
-"""
 import os
 import shutil
 import struct
@@ -34,8 +18,7 @@ WORK = tmp_root.tmp_dir("t232-spec")
 SPECS = os.path.join(ROOT, "fixtures", "specs")
 SAMPLE = "one-bone-block"
 
-# 这三格是规格里那三个符号名指向的名字（映射的唯一一张表在 src/mmd/names.h）：期望值来自那份资产，
-# 不由被测实现现造。
+# 期望值来自那份资产，不由被测实现现造。
 MODEL_NAME = "\u69cb\u9020\u30b0\u30eb\u30fc\u30d7"
 BONE_NAME = "\u30d6\u30ed\u30c3\u30af"
 MATERIAL_NAME = "\u6750\u8cea"
@@ -62,7 +45,7 @@ def f32(*values):
 
 
 def read_pmx_model(path):
-    """独立字节读者：只读这条判据要点名的那几格，不 import 产品代码。"""
+    """独立字节读者：只读要点名的那几格，不 import 产品代码。"""
     data = read_bytes(path)
     assert data[:4] == b"PMX ", "the magic number of %s is not PMX" % path
     encoding = data[9]
@@ -184,7 +167,7 @@ def read_pmx_model(path):
 
 
 def read_vmd_motion(path):
-    """独立字节读者：骨骼段（30 字节签名 + 20 字节模型名之后）。"""
+    """独立字节读者：骨骼段在 30 字节签名与 20 字节模型名之后。"""
     data = read_bytes(path)
     assert data[:25] == b"Vocaloid Motion Data 0002", "the signature of %s is not a VMD" % path
     model_name = data[30:50].split(b"\x00")[0].decode("cp932", "replace")

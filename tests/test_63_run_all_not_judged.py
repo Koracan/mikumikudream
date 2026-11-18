@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: tests/run_all_worker.py -- a criterion that says "I cannot judge this run" has its own cell
-"""判据抛 NotJudged 记 status=unknown 并整句留理由；同一用例的失败排在它前面，出口不许吃掉红。
-票 19：删了 4 条（TimedTextResult / block_case_verdicts 的内存单测）：同一件事由假仓库那三条整跑判（一行 unknown、理由整句、红不被吃掉）。重新立的条件：subTest 里抛 NotJudged 的那条路在整跑里没有落点。
-"""
+"""抛 NotJudged 记 status=unknown 并留理由；同一用例的失败优先，出口不许吃掉红。"""
 import io
 import os
 import sys

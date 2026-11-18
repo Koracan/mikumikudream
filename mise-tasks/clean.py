@@ -1,62 +1,14 @@
 #!/usr/bin/env python
 #MISE description="清理 .dsh/ 与 build/ 下的临时文件（白名单之外全删；默认只打印计划，--apply 才真的删）"
-"""清理两个被 gitignore 的现场（`.dsh/`、`build/`）：**白名单之外全删**。
+"""清理 .dsh/ 与 build/ 下的临时文件：白名单之外全删，默认只打印计划，--apply 才真的删。
 
-## 为什么是白名单，而不是"删我认识的那些垃圾"
+    mise run clean [--apply] [--keep GLOB]... [--purge GLOB]...
 
-一次会话会在 `.dsh/` 与 `build/` 里留下几十个探针脚本、日志、中间 jsonl 与半成品目录（累计几 GB）。
-按"认识的垃圾"删，下一次总会有新名字漏网；所以这里按**白名单**判：路径只有**在表里**才留下，
-别的一律删。代价是表写错就会删掉不该删的 —— 所以每条都带理由，表就是这份实现里最要紧的东西
-（`DSH_RESOURCE_REASONS` / `DSH_EXTRA_REASONS` / `BUILD_KEEP_DIRS` / `BUILD_KEEP_FILES` /
-`BUILD_KEEP_SUFFIXES`）。加一条比删一条容易，误删一条要重新下载几百 MB，甚至不可再生。
+白名单见本文件的几张表；带项目文件的目录与整跑正在用的东西不删。仓库外的路径只报一行，不动。
+顺带按身份收这一棵树自己的旧孤儿窗口。
 
-* `.dsh/` 那六个资源子路径的**名单来自 `tools/dsh_root.py` 的 SUBS**（`.dsh/<子路径>` 的六类资源
-  只有那一份实现），本文件只补"为什么不能删"；
-* `build/` 的规则分三类：CMake/ninja 自己的名字（删了 = 从零 configure + 全量重编译）、构建产物
-  （陈旧守卫判的就是 `build/*.exe` 旧没旧）、以及技术栈产物（`dist` 便携包、`portable-build` 那一份
-  便携构建树、`screenshots`、`test-results`、`bench-results`、`config`/`projects`/`cache` 三个
-  开发版自己的数据根、`.cache` LSP缓存
-  —— 其中 `build/projects/` 里是**手工存过的工程文件**，删了不可再生）。
-
-## 两条安全闸
-
-1. **默认只打印计划**：`--apply` 才真的删。这条入口永远不"顺手"删东西。
-2. **有人在整跑就拒绝**：`build/test-tmp/run-all.lock` 被一个活 pid 拿着 ⇒ rc=2，什么都不动
-   （那份整跑正在用 `build/test-tmp/<module>/` 里的东西）。判据是唯一实现 `tests/run_all_lock.py`；
-   拿不到它 ⇒ rc=4，宁可不判也不猜。
-
-范围只有**这个仓库**：`<repo>/.dsh`、`<repo>/build`，以及仓库里的 `$MMDM_BUILD_DIR` /
-`$MMDM_PACK_EXE_DIR`。白名单语义对着仓库外的目录跑就等于删别人的东西，所以那两个变量指到仓库外时
-只报一行、一根手指都不动它。
-
-## 多出来的那一节：这一棵树自己的**旧孤儿窗口**
-
-一整跑被中断（Ctrl-C / 被杀 / 崩）之后，它起过的窗口还活着，而父进程全死了 —— 那个窗口**按住**
-`<tree>/build/mmdm_gui.exe`，下一次 `mise run build` 于是以 LNK1104 失败（构建会点名是谁按着，
-但按着的那一个仍然得有人收）。所以这条入口顺带把**这一棵树自己的**那些收掉，并**逐条点名**
-（pid + 命令行）：
-
-* 形状三条缺一不可：命令行里那颗可执行文件的**路径**（abspath 比，**不按映像名**）落在这一棵树的
-  build/ 目录里、命令行**恰好**是 `--port 0`、父进程已经不在（父号不在进程表里，或者那个号已被
-  回收 ⇒ 真正的父进程早走了）；
-* 默认（只打计划）同样把它逐条印出来，让人先看见再决定；`--apply` 才按**身份**收（号 + 它自己
-  句柄上读到的创建时间，`tools/process_identity.py`）—— 别的树的、父进程还活着的、带项目文件或
-  具名端口的、判不出来的一律不碰；
-* 判形状与收那两个动作都住在 `tools/build_dir_orphans.py`（这一层只把它请过来、把它的报告原样
-  转印）。整跑在跑时这条入口照旧拒绝一切（rc=2），窗口那一步也一个都不动。
-
-## 用法
-
-    mise run clean                     # 计划（dry run）：留了什么、要删什么、各占多大
-    mise run clean --apply             # 真的删
-    mise run clean --keep build/mine   # 额外保留（glob，相对仓库根；可重复）
-    mise run clean --apply --purge build/dist/stage
-                                       # 连白名单里的这一条也删（故意的，所以要点名）
-
-退出码：0 计划 / 删完（含"没什么可删"）；1 参数被点名拒绝（不认识的 token、--keep/--purge 缺值、
-同一条路径既 --keep 又 --purge、--purge 的模式一个都没命中）；2 有整跑正持着锁；3 删除时有点名的
-路径失败（其余照删）；4 判不了"有没有整跑在跑"（`tests/run_all_lock.py` 拿不到）；
-5 有孤儿窗口被点名却**没收掉**（其余照收；删除也成功时给这个码）。
+退出码：0 计划或删完 / 1 参数被点名拒绝 / 2 有整跑持锁 / 3 删除有失败 / 4 判不了锁 /
+        5 有孤儿窗口没收到。
 """
 import fnmatch
 import os
@@ -69,15 +21,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
-import dsh_root  # noqa: E402 —— `.dsh/<子路径>` 的六类资源只有这一份名单（下面的表照它长）
+import dsh_root  # noqa: E402
 
 DSH_DIRNAME = ".dsh"
 BUILD_DIRNAME = "build"
 
 ENV_BUILD_DIR = "MMDM_BUILD_DIR"
 ENV_PACK_DIR = "MMDM_PACK_EXE_DIR"
-#: 与 mise.toml 的 `MMDM_PACK_EXE_DIR` 默认值、mise-tasks/test.py 的 `DEFAULT_PACK_EXE_DIR` 同一份。
-#: 只有在不经过 mise（判据直接起本脚本）时才用得上它。
+#: 不经 mise 直接起本脚本时才用得上。
 DEFAULT_PACK_DIR = os.path.join(BUILD_DIRNAME, "portable-build")
 
 EXIT_OK = 0
@@ -87,7 +38,7 @@ EXIT_DELETE_FAILED = 3
 EXIT_NO_LOCK_JUDGE = 4
 EXIT_WINDOWS_LEFT = 5
 
-#: 收这一棵树自己的孤儿窗口那一层（判形状 + 按身份收；只读的那一半在 tools/ 里）。
+
 ORPHAN_TOOL = os.path.join(ROOT, "tools", "build_dir_orphans.py")
 
 USAGE = """usage: mise run clean [--apply] [--keep GLOB]... [--purge GLOB]...
@@ -120,10 +71,7 @@ orphan windows of this tree (printed in both modes; collected only with --apply)
 """
 
 
-# ==================================== 白名单：`.dsh/` ====================================
-
-#: `.dsh/` 下**整棵保留**的六类资源 -> 为什么不能删。键就是 dsh_root 的那六个子路径常量，
-#: 所以"哪六类"这件事不在这里抄第二遍（tests/test_77_tools_mise_clean.py 双向判这张表与 SUBS 一致）。
+#: .dsh/ 下整棵保留的六类资源 -> 为什么不能删。
 DSH_RESOURCE_REASONS = {
     dsh_root.SUB_TDA:
         "the policy asset <repo>/.dsh/tda/miku.pmx: cases that need the full character go RED without"
@@ -147,7 +95,7 @@ DSH_RESOURCE_REASONS = {
         " the ingests and cannot be rebuilt from the repo -- ingest it, then `--purge` it",
 }
 
-#: `.dsh/` 下另外几条（不在 dsh_root 的六类里，但删了会疼）-> 理由。
+#: 不在六类里但删了会疼的几条 -> 理由。
 DSH_EXTRA_REASONS = {
     "wt":
         "the parallel worktrees live here (<repo>/.dsh/wt/<name>): deleting one throws away that tree's"
@@ -157,14 +105,11 @@ DSH_EXTRA_REASONS = {
         " reading them right now",
 }
 
-#: 显式覆盖（目录级那几个在 dsh_root.OVERRIDE_ENVS 里）指到**仓库里**时也算权威：用户指了它，
-#: 那它就不许被清理删掉。文件级的三个是同一个形状，写在这里。
+#: 显式覆盖指到仓库里时也算权威，不许被清理删掉。
 FILE_OVERRIDE_ENVS = ("MMDM_TDA_MIKU", "MMDM_LAMB_FILE", "MMDM_PYTHON_EMBED_ZIP")
 
 
-# ==================================== 白名单：`build/` ====================================
-
-#: CMake / ninja / 这份工程**自己的**目录名（任何一层）-> 理由。整棵保留。
+#: 整棵保留的目录名（任何一层）-> 理由。
 BUILD_KEEP_DIRS = {
     "CMakeFiles":
         "CMake's own bookkeeping and the per-target object files (deleting it means a cold configure"
@@ -201,7 +146,7 @@ BUILD_KEEP_DIRS = {
         "clangd LSP cache",
 }
 
-#: CMake / ninja 写的**文件**名（任何一层）-> 理由。整份保留。
+#: 整份保留的文件名（任何一层）-> 理由。
 BUILD_KEEP_FILES = {
     "CMakeCache.txt":
         "the configure cache (also the file the GUI-switch guard compares)",
@@ -223,12 +168,7 @@ BUILD_KEEP_FILES = {
         "ninja's build log: incremental builds and trustworthy relinks read it",
 }
 
-#: 构建树自己的形状只落在**它的根**那一层（CMake 的布局就在那儿：CMakeFiles/、src/、third_party/、
-#: dist/、根上的 exe 与那份缓存）。所以下面这三张名字表只认**距构建根一层以内**的条目 —— 一个被
-#: 误当成"构建树"的现场目录（例如某次判据复制的假 build/）因此整棵删得掉，而不是因为里面有个
-#: mmdm.exe 就半棵留下。嵌套的构建根（build/portable-build）会把自己那一层重置成第 0 层。
-#:
-#: 构建产物的后缀 -> 理由。名字来自 CMake 的 target 布局（exe 落在构建根）。
+#: 下面三张名字表只认距构建根一层以内的条目，避免假 build/ 因里面有个 exe 就半棵留下。
 BUILD_KEEP_SUFFIXES = {
     ".exe":
         "build products: mmdm.exe / mmdm_gui.exe and the per-target test exes (the stale guard judges"
@@ -246,15 +186,8 @@ BUILD_KEEP_SUFFIXES = {
 }
 
 
-# ==================================== 计划：走两棵树 ====================================
-
 class Keep(object):
-    """一条路径为什么留下。
-
-    `walk`：要不要继续往里判。两种用法：**嵌套的构建根**（`build/portable-build` 自己是另一棵 CMake
-    树，里面按同一张 build 表判 ⇒ `inherit=False`）与"被保留的目录里有人用 --purge 点了名"
-    （⇒ `inherit=True`：子节点默认跟着保留，只有点到名的才删）。
-    """
+    """一条路径为什么留下；walk 控制是否继续往里判，inherit 让子节点默认跟着保留。"""
 
     __slots__ = ("reason", "walk", "inherit")
 
@@ -265,7 +198,7 @@ class Keep(object):
 
 
 def match_any(rel, patterns):
-    """rel 命中哪个模式（返回那个模式，没有就是 None）。模式是**相对某一棵树**的 posix 路径 glob。"""
+    """返回命中的模式或 None；模式是相对某一棵树的 posix 路径 glob。"""
     for pattern in patterns:
         if fnmatch.fnmatch(rel, pattern):
             return pattern
@@ -273,10 +206,7 @@ def match_any(rel, patterns):
 
 
 def rebase(value, prefix):
-    """把仓库相对的路径 / 模式挪到某一棵树里：`build/dist/stage` + `build` -> `dist/stage`。
-
-    不在那棵树里（或者就是那棵树本身）=> None：那一条与这棵树无关。
-    """
+    """把仓库相对的路径挪到某一棵树里；不在那棵树里就给 None。"""
     value = value.replace("\\", "/").strip("/")
     prefix = prefix.replace("\\", "/").strip("/")
     if value == prefix or not value.startswith(prefix + "/"):
@@ -285,12 +215,12 @@ def rebase(value, prefix):
 
 
 def purge_inside(rel, purge):
-    """有没有 purge 模式指着 rel **里面**：有的话，一个整棵保留的目录也得走进去。"""
+    """purge 模式指着 rel 里面时，整棵保留的目录也得走进去。"""
     return any(pattern.startswith(rel + "/") for pattern in purge)
 
 
 def entry_bytes(path):
-    """这条路径占多少字节（目录递归；读不动的部分按 0 —— 大小只是给人看的，不参与判决）。"""
+    """读不动按 0；大小只给人看，不参与判决。"""
     try:
         if os.path.isfile(path) or os.path.islink(path):
             return os.path.getsize(path)
@@ -318,16 +248,10 @@ def human(size):
 
 
 def plan_tree(root, rule, purge):
-    """走一棵树 -> (kept, deleted, unreadable)。
+    """-> (kept, deleted, unreadable)。
 
-    * kept = [(树内相对路径, 理由)]；
-    * deleted = [(树内相对路径, 字节)]：**整棵删得掉的目录只报它自己这一条**（里面的东西不再逐条报，
-      字节也不重复计）；
-    * unreadable = [(路径, 为什么读不动)]：读不动就当**保留**（看不见的东西不在任何一份计划里），
-      并且它让祖先目录一起留下。
-
-    `rule(rel, depth)` 里的 depth 从构建根算起（第 0 层 = 根自己）；走到一个"嵌套的构建根"时，
-    它里面的那一层重新从 0 算 —— 否则 build/ 表会漏掉 portable-build/ 根上的那些名字。
+    deleted 里整棵删得掉的目录只报自己一条；unreadable 当保留并让祖先留下。depth 从构建根算起，
+    遇到嵌套构建根重新从 0 算。
     """
     def walk(path, rel, inherited, depth):
         purge_hit = match_any(rel, purge) if rel else None
@@ -336,7 +260,7 @@ def plan_tree(root, rule, purge):
         decision = rule(rel, depth) if rel else None
         if rel and decision is None and inherited is not None:
             if not purge_inside(rel, purge):
-                return [(rel, inherited)], [], []       # 继承保留：整棵留下，不往里走
+                return [(rel, inherited)], [], []
             decision = Keep(inherited, walk=True, inherit=True)
         elif rel and decision is not None and not decision.walk and purge_inside(rel, purge):
             decision = Keep(decision.reason, walk=True, inherit=True)
@@ -353,7 +277,7 @@ def plan_tree(root, rule, purge):
             return kept, [], [(rel or root, str(exc))]
         inner = decision.reason if (decision is not None and decision.inherit) else None
         deleted, unreadable, survivors = [], [], False
-        #   嵌套的构建根：它里面的那一层是这个新构建树的第 0 层
+
         inner_depth = 0 if (decision is not None and decision.walk and not decision.inherit) \
             else depth + 1
         for name in names:
@@ -376,10 +300,8 @@ def plan_tree(root, rule, purge):
     return walk(root, "", None, 0)
 
 
-# ==================================== 两棵树的白名单规则 ====================================
-
 def dsh_rule(extra_keep, keep_patterns, purge):
-    """`.dsh/` 的规则：六个资源子路径 + wt / skills + 指到仓库里的显式覆盖 + --keep。"""
+
     table = {}
     for sub in dsh_root.SUBS:
         table[sub] = DSH_RESOURCE_REASONS[sub]
@@ -401,7 +323,7 @@ def dsh_rule(extra_keep, keep_patterns, purge):
 
 
 def build_rule(nested_roots, keep_patterns):
-    """`build/` 的规则：构建树根那一层的布局 + 产物后缀 + 嵌套的构建根（那一份便携构建树）。"""
+
 
     def rule(rel, depth=0):
         hit = match_any(rel, keep_patterns)
@@ -410,7 +332,7 @@ def build_rule(nested_roots, keep_patterns):
         if rel in nested_roots:
             return Keep(nested_roots[rel], walk=True)
         if depth > 1:
-            return None                      # 构建树的形状只在自己那一层（见 BUILD_KEEP_DIRS 上面的注释）
+            return None
         name = rel.rsplit("/", 1)[-1]
         if name in BUILD_KEEP_DIRS:
             return Keep(BUILD_KEEP_DIRS[name])
@@ -425,20 +347,14 @@ def build_rule(nested_roots, keep_patterns):
     return rule
 
 
-# ==================================== 整跑锁 ====================================
-
 def lock_judge():
-    """谁正拿着整跑锁 -> (rc, 判词行)。0 = 没人拿着（或者盘上根本没有锁），非 0 = 拒绝的判词。
-
-    判据是唯一实现 `tests/run_all_lock.py`（锁文件的路径、活 pid 的判法都在那里）。拿不到它 ⇒ rc=4：
-    这条入口要用它回答"我能不能动 build/test-tmp/"，答不出来就不动。
-    """
+    """-> (rc, 判词行)；拿不到锁的实现就答不出来，给 rc=4。"""
     tests_dir = os.path.join(ROOT, "tests")
     if tests_dir not in sys.path:
         sys.path.insert(0, tests_dir)
     try:
         import run_all_lock
-    except ImportError as exc:  # noqa: BLE001 —— import 侧的任何失败都是"判不了"
+    except ImportError as exc:  # noqa: BLE001
         return EXIT_NO_LOCK_JUDGE, [
             "cannot judge whether a whole run is in progress: the lock implementation is missing (%s)"
             % exc,
@@ -458,8 +374,6 @@ def lock_judge():
     return EXIT_OK, []
 
 
-# ==================================== 范围、参数、报告 ====================================
-
 def path_in_repo(value):
     """环境变量给的那个路径 -> 仓库内的绝对路径；空 / 不在仓库里就是 None。"""
     if not value:
@@ -468,7 +382,7 @@ def path_in_repo(value):
     try:
         if os.path.commonpath([absolute, ROOT]) != ROOT:
             return None
-    except ValueError:                       # 不同盘符：commonpath 会抛
+    except ValueError:  # 不同盘符时 commonpath 会抛
         return None
     return absolute
 
@@ -477,20 +391,13 @@ def is_inside(path, root):
     return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
 
 
-#: 一棵嵌套的构建树为什么单独成一条：`build/portable-build` 自己是另一棵 CMake 树（它有自己的
-#: CMakeCache.txt 与 src/），所以目录要留、里面按同一张表判。谁嵌在谁里面由 roots() 算。
+#: 嵌套的构建树目录要留，里面按同一张表判。
 NESTED_TREE_REASON = ("another build tree (MMDM_BUILD_DIR / MMDM_PACK_EXE_DIR) is nested here: the"
                       " directory stays and its inside is judged by the same build table")
 
 
 def roots(notes):
-    """这次要清哪几棵树 -> [(树的名字, 绝对路径, 嵌套的构建树)]。仓库外的值只报一行。
-
-    `<repo>/build` **永远**在表里：`$MMDM_BUILD_DIR` 指到别处时它照样是打包与整跑的落点
-    （`build/dist`、`build/portable-build`、`build/test-tmp` 都硬编码在这儿），也照样是现场垃圾的家。
-    嵌在另一棵树里的候选（默认那份便携构建树就嵌在 `build/` 里）**不单独走** —— 它由父树的
-    "嵌套的构建根"那条规则判，否则同一条路径会被计划两次。
-    """
+    """-> [(名字, 绝对路径, 嵌套的构建树)]；仓库外的值只报一行，嵌套的不单独走。"""
     candidates = [os.path.join(ROOT, BUILD_DIRNAME)]
     for value in (os.environ.get(ENV_BUILD_DIR),):
         if path_in_repo(value) is not None:
@@ -523,7 +430,7 @@ def roots(notes):
 
 
 def overrides_in_repo():
-    """显式覆盖里指到**仓库内**的那些 -> {仓库相对路径（posix）: 理由}。目录级与文件级一视同仁。"""
+    """显式覆盖里指到仓库内的那些 -> {仓库相对路径（posix）: 理由}；目录级与文件级一视同仁。"""
     found = {}
     for name in list(dsh_root.OVERRIDE_ENVS.values()) + list(FILE_OVERRIDE_ENVS):
         path = path_in_repo(os.environ.get(name))
@@ -565,7 +472,7 @@ def parse_arguments(argv):
 
 
 def remove_path(path):
-    """删一条路径（文件或目录）。Windows 上一个只读文件就能让删除失败，所以清一次只读位再重试。"""
+    """Windows 上只读文件会让删除失败，所以先清只读位再重试。"""
     if not os.path.isdir(path) or os.path.islink(path):
         try:
             os.remove(path)
@@ -593,7 +500,7 @@ def remove_path(path):
 
 
 def apply_plan(deleted):
-    """真的删 -> [(路径, 为什么)]（其余照删）。"""
+    """-> 删不掉的路径及其原因（其余照删）。"""
     failures = []
     for rel, _size in deleted:
         try:
@@ -604,16 +511,7 @@ def apply_plan(deleted):
 
 
 def sweep_orphan_windows(build_trees, apply_delete):
-    """这一棵树自己的**旧孤儿窗口** -> (要转印的报告行, 没收掉的个数, 一句"看不见")。
-
-    判形状（程序在本树 build/ 下、命令行恰好 `--port 0`、父进程已经不在）与按身份收都在
-    `tools/build_dir_orphans.py` 里：这一层只把它请过来、把它的报告（`[ORPHAN]` / `[WARN]`
-    两个具名通道）原样转印 —— 于是"谁按着这份产物"（tools/build_dir_holders.py）与"哪几个是这一棵
-    树自己的孤儿窗口"两件事不各写一遍，而收窗口这条路只有一处实现。
-
-    工具不在 / 起不动 / 看不见进程表都**不是**这条入口的失败（它的主业是文件）：如实说一声，
-    其余照做 —— 但"看不见"要被人看见（判词走第一个调用方的 `[WARN]`）。
-    """
+    """-> (要转印的报告行, 没收掉的个数, 一句"看不见")；工具不在或看不见不算失败，但要说出来。"""
     if not os.path.isfile(ORPHAN_TOOL):
         return [], 0, ("the orphan window sweeper is not on this tree (%s), so this tree's windows were"
                        " left alone" % ORPHAN_TOOL)
@@ -657,8 +555,7 @@ def main(argv):
     print("[INFO] trees: %s" % ", ".join(path for _kind, path, _nested in trees))
     print("[INFO] the whitelist and its reasons are the tables in this file; everything else is deleted")
 
-    #   这一棵树自己的孤儿窗口：**先收机器上的，再删盘上的**，而且默认只打计划（逐条 pid + 命令行，
-    #   让人先看见再决定）。报告行由那个工具自己成形，这里只转印。
+    # 先收窗口再删盘上的文件；默认只打计划，报告行由那个工具成形，这里只转印。
     build_trees = [path for kind, path, _nested in trees if kind == BUILD_DIRNAME]
     window_lines, windows_left, window_why = sweep_orphan_windows(build_trees, apply_delete)
     if window_why:

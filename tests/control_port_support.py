@@ -38,7 +38,7 @@ PROTOCOL = "mmdm.control/8"
 MODAL_INJECTION = "MMDM_CONTROL_PORT_MODAL"
 # $MMDM_EXPORT_HOLD 让导出停在第一条帧进度边界上：它是信号不是钟，那条缝不看钟、不设界
 EXPORT_HOLD_INJECTION = "MMDM_EXPORT_HOLD"
-# 产品停住前写 <dir>/held，判据写 <dir>/go
+# 产品停住前写 held，判据写 go
 EXPORT_HOLD_HELD = "held"
 EXPORT_HOLD_GO = "go"
 PREMISE_NOT_MET = "the premise was not met"
@@ -50,7 +50,7 @@ INJECTED_SEND_ERROR = 10055
 LIMIT_FIELDS = ("max_request_bytes", "client_timeout_ms", "send_timeout_ms")
 # 这条限额管的是把整条请求送达，不是答案最多跑多久；措辞不判
 DELIVERY_NEEDLES = ("delivering the request", "not about how long")
-# 这三个 id 是端口契约：包里 README 按它们渲染，另两条判据拿它们对账
+# 这三个 id 是端口契约，不可改动。
 NOTICE_IDS = ("no-authentication", "loopback-only", "not-a-security-boundary")
 
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
@@ -121,22 +121,18 @@ def ask_the_wire(port, request):
 
 
 def a_run_request(code):
-    """The body of the one request this layer speaks: the code to run."""
     return {"type": RUN_SCRIPT, "code": code}
 
 
 def run_code(port, code):
-    """The one verb this layer speaks: run this code on the session, hand back the five cells."""
     return ask_the_wire(port, a_run_request(code))
 
 
 def a_kill_request():
-    """The other request this layer speaks: it carries nothing at all."""
     return {"type": KILL}
 
 
 def kill_the_wire(port):
-    """Stop what is running and hand back the same five cells (the kill round trip)."""
     return ask_the_wire(port, a_kill_request())
 
 
@@ -148,8 +144,7 @@ def a_hold_dir(root, label):
 
 
 def wait_for_a_reading(ask, satisfied, attempts=400, what="a reading"):
-    #   等一条读数要有个期限：等不到就是这一次的前提没成立，得红着说出来，不许把判据挂死在原地。
-    #   期限按**问几次**算，不读钟、也不睡 —— 每一次 ask() 自己就是一次往返，判据不拿时间当量。
+    # 等待按问几次算，不读钟也不睡。
     reading = ask()
     for _ in range(attempts):
         if satisfied(reading):

@@ -1,22 +1,5 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: mise run test -- the test entry point and its tier orchestration
-"""原来这里逐字钉住入口的 stdout 话术（[FAIL] / [OK] / rc=N / 分块用法 / 先 build 后 run 的先后），
-现在同一件事读机器面：入口自己的退出码表、它写下的 build/test-results/stub.txt（假 runner 的自报）、
-ran-tests.marker、configure-args.txt 与文件 mtime。删掉的三条是只剩句子的：build 失败消息里的 rc
-（同一条件由 test_build_failure_blocks_tests 的 rc=2 + 没有 marker 判）、--help 的用法文本（措辞，
-读数里没有孪生）、以及「先 build 后 run」的 stdout 先后（build 是否真的发生由 configure-args.txt 判）。
-若入口哪天写出自己的读数文件，这些句子再按读数格子重新立。
-
-票 20：34 条里删了 10 条。①「两个码表不许漂移」读的是 mise-tasks/test.py 的源码文本（三行 import 与两个常量
-字面量，外加一句 markdown 加粗的表格行）：映射本身由两条行为判据判（runner 的产品红是 3、没有判定是 7）
-②「rc=-1 也是失败」与「build 失败就没跑测试」是同一件坏事的第二个输入 ③「-j 也到 runner 而不到 build」与
-「--tier 也到 runner」同一个事实 ④build 参数「在 -- 之后」和「与 runner 参数混着写」是同一个拒绝规则的另两种写法
-⑤「匹配不到东西的 pattern 仍然放行」与「收窄的 pattern 原样到达 runner」同一个事实 ⑥「runner 参数穿过整条链」
-与 ③ 重复 ⑦「全量档测的是开发版那个 exe」与「全量档建了开发版再建便携版」在同一份 stub 读数里
-⑧「--no-build 在全量档里也不建便携版」与「--no-build 什么都不 configure」同一个事实 ⑨「--mmdm 蕴含 --no-build」
-的后半句（它不建默认那个 exe）与「--mmdm 原样到达 runner」是同一条 argv 断言的兩面。
-"""
-
 import os
 import re
 import shutil
@@ -200,7 +183,7 @@ def entry_env(repo, extra_env=None):
     env.pop("MMDM_QT_ROOT", None)
     env.pop("MMDM_GUI_OFF", None)
     env.pop("MMDM_DSH_ROOT", None)
-    # 假工具在假树的 bin 里；PATH 上它们排在本机 mise 的那几个前面（mise 把自己的工具追加在后面）。
+    # 假工具排在 PATH 前面：mise 把自己的工具追加在后面。
     env["PATH"] = os.path.join(repo, "bin") + os.pathsep + env.get("PATH", "")
     env["MMDM_BUILD_DIR"] = os.path.join(repo, "build")
     env["MMDM_CMAKE"] = os.path.join(repo, "bin", "cmake.bat")
@@ -287,9 +270,6 @@ class TestEntryPointFailureContractTest(unittest.TestCase):
         self.assertEqual(rc, 2, out)
         self.assertFalse(os.path.exists(marker), "the build failed yet the tests ran anyway: %s" % out)
 
-    # 原来这里还有 test_build_rc_is_reported_in_the_message：判失败消息里带着真实的 build rc。
-    # 那是入口的一句散文；同一条件（build 失败就没跑测试）由 test_build_failure_blocks_tests 的
-    # rc=2 + 没有 ran-tests.marker 判。若入口开始写自己的读数（带 build-rc 格子），再重新立。
 
     def test_a_bad_python_prefix_blocks_the_build_and_the_tests(self):
         repo, marker = make_fake_repo("py-pin-bad")
@@ -413,9 +393,6 @@ class TestEntryPointArgumentRoutingTest(unittest.TestCase):
         self.assertNotEqual(configure_args(repo, "build"), "",
                             "with no arguments it has to build first and then run the fast tier")
 
-    # 原来这里还有 test_help_prints_the_usage_without_building_or_running：判 --help 的两块用法文本。
-    # 用法是措辞，读数里没有孪生，整条删掉；「--help 什么都不建也不跑」由下面
-    # test_help_through_mise_builds_and_runs_nothing 的 marker / configure_order 判。
     def test_help_through_mise_builds_and_runs_nothing(self):
         # mise 自己会先截住 --help / -h。
         for args in (("--help",), ("-h",), ("--", "--help")):
@@ -529,8 +506,7 @@ class TestNoBuildDoesNotEatTheGuardTest(unittest.TestCase):
                          "there must be no build in the --no-build case either: %s" % out)
         self.assertEqual(rc, 3, out)
         self.assertEqual(result_body(out), "", "refusing to run means no result file may be written: %s" % out)
-        # 这两句留着是哨兵，不是话术：夹具里那个 ninja.exe 是文本，交给系统加载器就弹模态框
-        # （Wow64 事件 1109）卡住无人值守整跑；读数里没有别处能记「没碰加载器」这件事。
+        # 夹具里的 ninja.exe 是文本，交给系统加载器会弹模态框卡住整跑。
         self.assertIn("not a program that can be started", out,
                       "the guard has to refuse the non-program ninja by name: %s" % out)
         self.assertNotIn("cannot run it", out,

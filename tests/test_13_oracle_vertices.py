@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-
-第二轮（误咬表）：只留了「默认配置走既有假双」那一条（其余四条钉的是中文输出句与采样计数）。这个模块现在判的就是「默认配置仍然写出 oracle.jsonl 与 provenance.json、且 provenance 里没有 vertices 那一格」；重新立的条件：顶点出口多出一件盘上字节的事实。
-
-票 21a：输出目录从「恰好这两个文件」改成「这两个都在」（采集器合法地多写一件记账不再红）；「顶点没落盘」仍由 provenance 的 vertices 那一格判。"""
 # SELF-TEST-MODULE: scripts/mmd_oracle_collect.py -- the recorder's default configuration
 import contextlib
 import io

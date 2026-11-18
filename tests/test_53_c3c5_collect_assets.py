@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""票 14：删了「严格解析器读到文件尾」那一条——同一个新样机是否读得完由样机自检里的 EOF 判一次。重新立的条件：有一份样机产品读得完而严格解析器读不完。"""
 # SELF-TEST-MODULE: assets/fixtures -- the samples the C3/C5 cases collected
 import importlib.util
 import json

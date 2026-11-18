@@ -1,17 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""独立读侧：直接从 PMX 字节里读关节限位、它连接的两颗刚体、以及每颗刚体挂在哪根骨上。
+"""直接从 PMX 字节里读关节限位、连接的两颗刚体与每颗刚体挂在哪根骨上。
 
-骨段还读出父骨下标与「物理演算後」标志：判「物理碰得到哪些骨」要用层级（写回会沿层级传下去），
-那同样必须是**资产**口径、不能从产物反推。
-
-它是关节限位判据的**期望值来源**（资产本身），不经过产品：PMX 的关节段写的就是限位盒
-（规范里的 translation_limit_min / max），读它只要求按字节布局走一遍文件。
-
-只走到 joints 段为止（软体段在它后面，判据不需要），所以这里不实现软体。
-
-字节布局与 tools/pmx_strict_parser.py 的走法一致（那份是严格解析器 + 交叉校验；这份只取
-判据要用的字段，且**独立**，用来避免「被测实现的读侧同时决定期望值」）。
+骨段还读父骨下标与物理演算後标志；判物理能碰到哪些骨要用层级，只能按资产口径读。
+只读到 joints 段为止，不实现软体。
+这份读侧独立于产品，避免被测实现的读侧同时决定期望值。
 """
 import struct
 
@@ -26,7 +19,6 @@ SETTING_ORDER = (
     "rigidbody_index_size",
 )
 
-#: PMX 规范里的骨骼标志位（只用来跳过可变长的尾部数据）。
 BONE_TAIL_IS_BONE = 0x0001
 BONE_APPEND_ROTATE = 0x0100
 BONE_APPEND_MOVE = 0x0200
@@ -34,7 +26,7 @@ BONE_FIXED_AXIS = 0x0400
 BONE_LOCAL_AXIS = 0x0800
 BONE_EXTERNAL_PARENT = 0x2000
 BONE_IK = 0x0020
-#: 「物理演算後」变形：这一批骨的姿态由物理之后的第二遍求值决定，物理开关会改它们的输出。
+#: 物理演算後变形：这批骨的姿态由物理之后的第二遍求值决定。
 BONE_DEFORM_AFTER_PHYSICS = 0x1000
 
 MORPH_GROUP, MORPH_VERTEX, MORPH_BONE = 0, 1, 2
@@ -46,7 +38,7 @@ FRAME_TARGET_BONE, FRAME_TARGET_MORPH = 0, 1
 
 
 class PmxError(Exception):
-    """字节流在某个位置不符合 PMX 的布局（不是「读到别的值」，是读不下去）。"""
+    """字节流在这个位置读不下去（不是读到了别的值）。"""
 
 
 class _Reader(object):
@@ -56,7 +48,6 @@ class _Reader(object):
         self.at = 0
         self.widths = {}
 
-    # ---- 基本读取 ----
     def take(self, count):
         end = self.at + count
         if end > len(self.data):
@@ -101,7 +92,7 @@ class _Reader(object):
             value = self.i32()
         else:
             raise PmxError("%s: the index width %r=%d is not 1/2/4" % (self.path, slot, size))
-        # PMX 用「全 F」表示「无」（各宽度各写各的），读出来一律归一成 -1。
+        # PMX 用全 F 表示「无」（各宽度各写各的），读出来归一成 -1。
         return -1 if value == (1 << (8 * size)) - 1 else value
 
 
@@ -335,7 +326,7 @@ def _read_joints(r):
 
 
 def read(path):
-    """读一份 PMX 的骨（名字 + 静置原点）、刚体（挂在哪根骨上）与关节（限位盒）。"""
+    """读一份 PMX 的骨（名字+静置原点）、刚体（挂在哪根骨）、关节（限位盒）。"""
     with open(path, "rb") as handle:
         data = handle.read()
     r = _Reader(data, path)
@@ -354,7 +345,7 @@ def read(path):
 
 
 def scale_diagonal(model):
-    """模型的静置尺度：骨架静置原点的包围盒对角线（判据的余量按它定）。"""
+    """模型的静置尺度：骨架静置原点的包围盒对角线，判据余量按它定。"""
     axes = [0.0, 0.0, 0.0]
     if not model["bones"]:
         return 0.0

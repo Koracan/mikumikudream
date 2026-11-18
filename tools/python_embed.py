@@ -1,50 +1,23 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""钉死的官方 Windows embeddable CPython 包（票 02）。
+"""定位并校验便携包随附的 CPython 运行时。
 
-## 这是什么
+用法：
+    <python> tools/python_embed.py --print-pin
+    <python> tools/python_embed.py
+    <python> tools/python_embed.py --archive ARCHIVE
+    <python> tools/python_embed.py --fetch
+    <python> tools/python_embed.py --verify-extracted DIR
+    <python> tools/python_embed.py --print-info
+    <python> tools/python_embed.py --self-test
 
-便携包里那份 CPython 运行时**不是**本机安装的那一份（那是 402 MB 的前缀，而且装在开发机上），
-而是**官方为嵌入而做**的 Windows embeddable package。本文件是它在**这一侧的唯一定位与校验实现**。
-这里住着**两件必须分开的事**：
+兼容性 pin 是 verify_python_pin 里的系列（major.minor）；随附那份的版本与哈希是事实，不是判据。
+Windows 上运行时来自官方 embeddable 归档，本平台来自这条构建链自己用的 CPython 前缀。
+缺失的资源是响亮跳过；显式指定了却不在就是红。
+归档按官方布局原样解包，加工只发生在打包那一步。
+包内 DLL 放包根、标准库放 python/，与解包出来的平铺布局不同。
 
-  * **兼容性 pin = 系列**（major.minor）。来源只有一处：`tools/verify_python_pin.py` 的
-    `PIN_SERIES`（configure 阶段硬红）。本文件**不抄**那个字面量 —— 抄一份就会漂；文件名的
-    ABI（`python3XX.*` 里那个 `XX`）也由它算出来。同一系列里换 patch **不改变判据**。
-  * **我们随附的是哪一份 = 事实**：`SHIPPED_VERSION` + `PUBLISHED_SHA256`。那份归档的身份是
-    它自己的哈希（版本号只是它的可读名字），所以这一条是事实、不是 pin。
-  * 哈希从哪来：**python.org 官方发布页上公布的 sha256**（见 PUBLISHED_SHA256 的注释，带 URL 与
-    日期）。这是**独立来源**：文件自己的哈希当然等于它自己，那种「对账」是自证不算证据。
-  * 落在哪：`.dsh/embed/` —— 按 `docs/agents/dsh-layout.md` 属 **(b) 第三方、不能入库**
-    （12 MB 的官方归档不该进 git），缺失时**响亮 skip**（原因 + 找过的全部候选 + 取回命令）。
-
-## 包本身是权威（我们只搬运，不加工）
-
-官方 embeddable 的隔离性来自它自己的布局，本文件保持它原样：
-
-  * `python3XX.dll` / `python3.dll` 必须**改放到 exe 旁边**（包根）—— 这两个是 exe 的
-    **导入项**，Windows 的加载器不会去子目录里找它们；而且 `/DELAYLOAD` 走不通（实测
-    LNK1194：CPython 的 C-API 里有 `__imp_PyExc_*` 这类**数据**导入，延迟加载只覆盖函数）。
-    理由写在 `src/cli/CMakeLists.txt`。
-  * 其余一切（`python3XX.zip` 标准库、`python3XX._pth`、`*.pyd`、它自带的
-    那几个 DLL、**`LICENSE.txt`**）留在 `python/` 里 —— `._pth` 的相对行按**它
-    自己所在目录**解析，所以 `python3XX.zip` 与 `.` 两行指向的仍然是 `python/`。
-  * `LICENSE.txt` 必须留 ：PSF-2.0 的条件就是保留许可与版权声明（票 02 的明确要求）。
-  * 它自带的 `vcruntime140*.dll` **不删**：CRT 全包只能剩一份（同名不同副本不可能都加载），
-    去重由 `tools/deploy_crt.py` 按「版本更新的那一份」判，判据只有那一处。
-
-## 用法
-
-    <python> tools/python_embed.py --print-pin                  # 只打印版本，不碰盘
-    <python> tools/python_embed.py                             # 校验 .dsh/embed 里那份
-    <python> tools/python_embed.py --archive <zip>             # 校验指定的一份
-    <python> tools/python_embed.py --fetch                     # 下载（落 .dsh/embed）+ 校验
-    <python> tools/python_embed.py --verify-extracted <dir>    # 盘上解出来的那份：版本对账
-    <python> tools/python_embed.py --print-info                # 候选表与结论（不判红）
-    <python> tools/python_embed.py --self-test                 # 正控 + 每条反证（不需要网络）
-
-退出码：0 = 通过；1 = 校验未通过（打印每一条 [FAIL]）；3 = 用法/参数错；
-        4 = 本机没有这份资源（**响亮 skip** 那条路：原因 + 全部候选 + 取回命令）。
+退出码：0 = 通过；1 = 校验未通过；3 = 用法错误；4 = 本机没有这份资源（响亮跳过）。
 """
 import argparse
 import fnmatch
@@ -59,31 +32,21 @@ import zipfile
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
-import dsh_root                  # noqa: E402 —— .dsh/ 寻址的**唯一**实现
-import verify_python_pin as pin  # noqa: E402 —— pin 的**唯一**来源
+import dsh_root                  # noqa: E402
+import verify_python_pin as pin  # noqa: E402
 
-import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节）
+import hashing  # noqa: E402
 
-# ============================ 这个平台上的运行时来源 ============================
-#
-# Windows 上有一份**官方为嵌入而做**的归档，它的身份是那个 sha256（上面那几格）。
-# Linux 上没有这种东西：CPython 不发布 "embeddable" 包，发行版给的解释器又不是我们链接的那一份。
-# 那个平台上**唯一**说得通的一份是：这份构建链自己用的那个前缀（$MMDM_PYTHON_ROOT，mise 钉住的那一份，
-# 由 tools/verify_python_pin.py 判系列）。它的身份是它自己的 build-details.json 与那几枚文件的字节，
-# 所以下面这一段是"同一个问题在这个平台上的答案"，不是另一套判据。
+# Windows 上运行时来自官方 embeddable 归档，本平台来自这条构建链用的 CPython 前缀。
 
 IS_WINDOWS = os.name == "nt"
-#: 运行时的来源形态（写进清单，读的人不必猜这份包里的 python/ 是怎么来的）。
+#: 运行时的来源形态，写进清单供读的人判断。
 RUNTIME_SOURCE = "embeddable-archive" if IS_WINDOWS else "pinned-prefix"
 PREFIX_ENV = "MMDM_PYTHON_ROOT"
 
 
 def candidate_prefixes():
-    """本机候选的 CPython 前缀（顺序 = 查找顺序）。
-
-    第一优先是 $MMDM_PYTHON_ROOT（mise 给的那个，构建就是拿它链的）；没有它就用这个脚本自己的
-    解释器所在的那个前缀（有人不走 mise、直接 `python tools/pack_portable.py` 时就是这条路）。
-    """
+    """本机 CPython 前缀候选按查找顺序；显式环境变量优先，其次本脚本自己的前缀。"""
     found = []
     declared = os.environ.get(PREFIX_ENV)
     if declared:
@@ -93,7 +56,7 @@ def candidate_prefixes():
 
 
 def details(prefix):
-    """<prefix>/lib/pythonX.Y/build-details.json -> dict 或 None（这个平台上前缀自我声明的那一份事实）。"""
+    """<prefix>/lib/pythonX.Y/build-details.json -> dict 或 None。"""
     for version in os.listdir(os.path.join(prefix, "lib")) if os.path.isdir(os.path.join(prefix, "lib")) else ():
         path = os.path.join(prefix, "lib", version, "build-details.json")
         if not os.path.isfile(path):
@@ -107,7 +70,6 @@ def details(prefix):
 
 
 def version_from_details(found):
-    """build-details.json 里那个完整版本（3.14.10）；读不出来就是 None。"""
     info = ((found or {}).get("language") or {}).get("version_info") or {}
     if info.get("major") and info.get("minor"):
         return "%s.%s.%s" % (info["major"], info["minor"], info.get("micro", 0))
@@ -124,51 +86,31 @@ def _shipped_version():
     return pin.PIN_SERIES
 
 
-
-# ============================ 钉死值（改这里就是改「接受什么」） ============================
-
-#: 兼容性 pin = **系列**（major.minor）。**不写字面量**：tools/verify_python_pin.py 是唯一来源。
+#: 兼容性 pin 来自 verify_python_pin，不许复制字面量。
 SERIES = pin.PIN_SERIES
-#: 事实 我们**随附**的这一份官方 embeddable 归档是哪个版本。它不是 pin：那份归档的身份是下面
-#: 的 PUBLISHED_SHA256（版本号只是它的可读名字），判据只比系列。
+#: 随附的版本是事实不是 pin；身份由下面的哈希给出。
 SHIPPED_VERSION = _shipped_version()
-#: 包的形状：官方只出 amd64 / arm64 / win32 三种，我们只要 amd64（窗口与 exe 都是 x64）。
 ARCHIVE_NAME = "python-%s-embed-amd64.zip" % SHIPPED_VERSION if IS_WINDOWS else ""
-#: 取回地址（--fetch 用；也是 skip 理由里点名的那一条）。
 URL = "https://www.python.org/ftp/python/%s/%s" % (SHIPPED_VERSION, ARCHIVE_NAME) if IS_WINDOWS else ""
-#: 发布页 —— PUBLISHED_SHA256 就是从它的下载表里读到的（表里「Windows embeddable package (64-bit)」
-#: 那一行的 checksum 列）。写上它，下一个人才能**自己重读一遍**，而不是信这个文件里的一句话。
 RELEASE_PAGE = ("https://www.python.org/downloads/release/python-%s/" % SHIPPED_VERSION.replace(".", "")
                 if IS_WINDOWS else "")
 
-#: 独立来源的哈希 2026-09-30 从 RELEASE_PAGE 的下载表读到的 sha256（那页把它拆成四段、
-#: 中间夹 <wbr> 显示，拼起来就是下面这一串）。同一串也在 2026-09-30 从 python.org 的 FTP 上重新
-#: 下载后本地算过 sha256（两次独立取得、值相同），文件大小也与那一行公布的 12.0 MB 相符。
 PUBLISHED_SHA256 = "df901e84a896ff1ee720ad03377e0c8d8c2244fda79808aeeaff6316df1cb75c"
 PUBLISHED_SIZE = 12570832
-#: 归档成员数（实测 2026-09-30）：36 个。**只做提示**，判据用的是「必需成员在不在」——
-#: 官方多放一个文件不该让我们的构建变红（那是官方的事，不是我们的）。
+#: 成员数只做提示，判据是必需成员在不在。
 MEASURED_MEMBERS = 36
 
-#: .dsh/ 下的子路径（与 dsh_root.SUB_EMBED 同一份）。
 SUB = dsh_root.SUB_EMBED
-#: 文件级显式覆盖（与 $MMDM_TDA_MIKU / $MMDM_LAMB_FILE 同一形状）。
 FILE_ENV = "MMDM_PYTHON_EMBED_ZIP"
 
-#: 系列判据的唯一实现（`3.14.6` -> `3.14`）：与 pin 用**同一份**，不许在这里再写一遍。
 series_of = pin.series_of
 
 def abi():
-    """pin 的系列（major.minor），就是 python3XX.* 里那个 XX。
-
-    刻意不在这里写出版本号：pin 的唯一来源是 tools/verify_python_pin.py，抄一份就多一个会漂的
-    副本 —— tests/test_05_python_embed.py 有一条判据专门抓"别处也写了那个字面量"。
-    """
+    """pin 的系列，也就是 python3XX.* 里的那个 XX。"""
     return SERIES
 
 
 def abi_compact():
-    """文件名里的写法：3.14 -> 314。"""
     return abi().replace(".", "")
 
 
@@ -185,30 +127,22 @@ def zip_name():
 
 
 def exe_root_members():
-    """必须放到**exe 旁边**的成员（exe 的导入项；加载器不去子目录里找）。"""
+    """必须放到 exe 旁边的成员（exe 的导入项，加载器不找子目录）。"""
     return ("python3.dll", dll_name())
 
 
 def pth_required_lines():
-    """._pth 里必需有的行（官方包给的就是这两行；改它等于把标准库挪走）。"""
+    """._pth 里必需的行；改它等于把标准库挪走。"""
     return (zip_name(), ".")
 
 
 def shared_library_name():
-    """这个平台上那份共享库的文件名（CPython 3.12 起叫 libpythonX.Y.so.1.0）。
-
-    名字是**约定**（构建出来的 exe 的导入项里就是它），版本由 pin 的系列算出来。
-    """
+    """本平台那份共享库的文件名。"""
     return "libpython%s.so.1.0" % SERIES
 
 
 def package_runtime_paths():
-    """包里**必需**的那几样运行时文件（包内相对路径）—— 打包（stage_runtime）与判据共用这一份。
-
-    Windows：两个 DLL 在包根（导入项），标准库与 ._pth 在 python/ 里。
-    这个平台：共享库与标准库都在 python/lib/ 下（python/ 就是那个前缀本身：产品在运行时把
-    <exe 目录>/python 当 home，见 src/runtime/runtime_home.cpp 的 usable_home）。
-    """
+    """包里必需的运行时文件（包内相对路径），打包与判据共用。"""
     if IS_WINDOWS:
         return tuple(exe_root_members()) + ("%s/%s" % (PYTHON_DIR_NAME, pth_name()),
                                             "%s/%s" % (PYTHON_DIR_NAME, zip_name()),
@@ -218,8 +152,7 @@ def package_runtime_paths():
             "%s/LICENSE.txt" % PYTHON_DIR_NAME)
 
 
-#: 标准库目录里**不进包**的那些（名字 -> 理由）。按名字整目录 / 整文件地跳过，不按内容猜。
-#: __pycache__ 是硬理由：.pyc 里存着**绝对源路径**（编译时那条），而"包里不许有构建机路径"是判据。
+#: 标准库里不进包的那些；__pycache__ 含绝对源路径，会污染包。
 STDLIB_DROPPED = (
     ("__pycache__", "compiled bytecode keeps the absolute source path of the machine that compiled it, and a package may not hold build machine paths (the interpreter writes its own on first run)"),
     ("site-packages", "nothing is installed into this prefix for the package: the released runtime carries the standard library, not pip or whatever the build machine happened to have"),
@@ -236,7 +169,7 @@ STDLIB_DROPPED = (
 
 
 def locate_prefix(anchor=dsh_root.REPO_ROOT):
-    """（前缀 或 None, 为什么, 候选表）。**不抛**（与 locate 同一形状）。"""
+    """（前缀 或 None, 为什么, 候选表）；不抛。"""
     cands = candidate_prefixes()
     explicit = os.environ.get(PREFIX_ENV)
     for label, path in cands:
@@ -251,11 +184,7 @@ def locate_prefix(anchor=dsh_root.REPO_ROOT):
 
 
 def stdlib_dir_name(prefix):
-    """<prefix>/lib 下那个标准库目录的名字（pythonX.Y），拿不到就是空串。
-
-    它同时是"这是不是一个可以当 home 的前缀"的判据（产品那一条用的是 lib/pythonX.Y/os.py，
-    见 src/runtime/runtime_home.cpp）—— 两处读的是同一个事实。
-    """
+    """标准库目录名，同时也是这个前缀能不能当 home 的判据。"""
     lib = os.path.join(prefix, "lib")
     if not os.path.isdir(lib):
         return ""
@@ -267,7 +196,7 @@ def stdlib_dir_name(prefix):
 
 
 def prefix_libpython(prefix):
-    """<prefix>/lib 下那份共享库的**真实文件**（跳过 .so 那个链接），没有就是空串。"""
+    """<prefix>/lib 下那份真实的共享库文件（跳过 .so 链接），没有就空串。"""
     lib = os.path.join(prefix, "lib")
     wanted = "libpython%s.so." % SERIES
     if not os.path.isdir(lib):
@@ -280,26 +209,15 @@ def prefix_libpython(prefix):
 
 
 class PythonEmbedUnavailable(unittest.SkipTest):
-    """这份资源不在本机 / 没显式指定就找不到 ⇒ **响亮 skip**（原因 + 全部候选 + 取回命令）。
-
-    为什么是 skip 不是红：按 docs/agents/dsh-layout.md 的 §0.1，它属 (b) 类里的**工具链 / 参照源**。
-    干净克隆、没下过这份归档的机器**本来就该绿** —— 能判的都判了，剩下的是**响亮**的「这次没判」。
-    """
+    """这份资源不在本机且没显式指定就响亮跳过。"""
 
 
 class PythonEmbedBroken(AssertionError):
-    """**显式指定**了却不在 / 坏了 ⇒ **红**（不是 skip）：指定了就是权威，不回落到任何自动候选。"""
+    """显式指定了却不在或坏了就红，不回落到候选。"""
 
-
-# ============================ 定位（唯一实现：tools/dsh_root.py） ============================
 
 def archive_candidates(anchor=dsh_root.REPO_ROOT):
-    """找过的**全部**候选，每项是（标签, 绝对路径），顺序 = 查找顺序。
-
-    ① $MMDM_PYTHON_EMBED_ZIP（文件级显式覆盖，**权威**）
-    ② $MMDM_EMBED_DIR（目录级显式覆盖）下的 ARCHIVE_NAME
-    ③/④/⑤ tools/dsh_root.py 给的（主检出 > anchor > 祖先链）/.dsh/embed/ARCHIVE_NAME
-    """
+    """归档候选按查找顺序；文件级显式覆盖是权威。"""
     found = []
     explicit = os.environ.get(FILE_ENV)
     if explicit:
@@ -310,21 +228,17 @@ def archive_candidates(anchor=dsh_root.REPO_ROOT):
 
 
 def render_candidates(cands):
-    """候选表 -> 一行人话（逐条标存在 / 不存在）。"""
     return "; ".join("%s -> %s%s" % (label, path, "(exists)" if os.path.isfile(path) else "(missing)")
                      for label, path in cands)
 
 
 def fetch_command():
-    """取回命令（skip / 红的理由里必须带它）。"""
+    """取回命令，跳过与报错理由里都要带。"""
     return 'mise run fetch_python_embed'
 
 
 def locate(anchor=dsh_root.REPO_ROOT):
-    """（归档路径 或 None, 为什么, 候选表）。**不抛**。
-
-    显式指定了文件却不在 ⇒ why 里带着「环境坏了」，由 require() 判红。
-    """
+    """（归档路径 或 None, 为什么, 候选表）；不抛。"""
     cands = archive_candidates(anchor)
     explicit = os.environ.get(FILE_ENV)
     if explicit:
@@ -340,11 +254,7 @@ def locate(anchor=dsh_root.REPO_ROOT):
 
 
 def require(anchor=dsh_root.REPO_ROOT):
-    """定位 + 判「在不在」：拿到就返回路径；不在就按类抛（**显式指定** ⇒ 红，否则 ⇒ 响亮 skip）。
-
-    这个平台上"那一份"是**这个构建链自己的 CPython 前缀**（见文件头那一段），所以返回的是前缀路径；
-    Windows 上返回的是那份归档。
-    """
+    """定位并判在不在；本平台返回前缀，Windows 返回归档。"""
     if not IS_WINDOWS:
         prefix, why, cands = locate_prefix(anchor)
         if prefix is not None:
@@ -368,9 +278,7 @@ def require(anchor=dsh_root.REPO_ROOT):
         "a clean clone is supposed to be green.\n  %s" % (SHIPPED_VERSION, detail))
 
 
-# ============================ 校验（归档这一层） ============================
-
-sha256_file = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节）
+sha256_file = hashing.sha256_file
 
 
 def archive_members(path):
@@ -379,7 +287,6 @@ def archive_members(path):
 
 
 def missing_members(members):
-    """归档里该有的、却没有的成员（缺一个就是坏包）。"""
     have = set()
     for name in members:
         have.add(name.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1])
@@ -388,11 +295,7 @@ def missing_members(members):
 
 
 def check_prefix(prefix):
-    """一份 CPython 前缀能不能当这个包的运行时。-> (rc, [行])。
-
-    三条独立读数：标准库目录（lib/pythonX.Y/os.py 在不在）、那份共享库（libpythonX.Y.so.*）、
-    以及**pin 的系列**（tools/verify_python_pin.py 的实现，起一次那个解释器问它自称什么）。
-    """
+    """这份前缀能不能当包的运行时；-> (rc, 行)。"""
     if not os.path.isdir(prefix):
         return 1, ["[FAIL] the CPython prefix to ship was not found: %s (a (b)-class toolchain item: mise install "
                    "brings it, tools/verify_python_pin.py pins the series)" % prefix]
@@ -416,13 +319,7 @@ def check_prefix(prefix):
 
 
 def check_archive(path, expect_sha256=PUBLISHED_SHA256, expect_size=PUBLISHED_SIZE):
-    """->（rc, 要打印的行）。
-
-    rc=0 只表示**归档本身**通过（盘上解出来的那一份另有 check_extracted —— 那是两条不同的判据：
-    一条判「拿到的字节对不对」，一条判「解出来之后它自称是什么版本」）。
-
-    **这个平台上没有归档可判**：那份"运行时来源"是一个前缀，判据是 check_prefix（同一个入口，不同形态）。
-    """
+    """-> (rc, 行)，只判归档本身；本平台改走 check_prefix。"""
     if not IS_WINDOWS:
         return check_prefix(path)
     if not os.path.isfile(path):
@@ -437,8 +334,6 @@ def check_archive(path, expect_sha256=PUBLISHED_SHA256, expect_size=PUBLISHED_SI
             "[FAIL]   expected: %d bytes sha256=%s (from %s; the copy we ship is %s)"
             % (expect_size, expect_sha256, RELEASE_PAGE, SHIPPED_VERSION),
             "[FAIL]   different bytes mean it is **another** package and the build must not continue (this is not a version-number-looks-the-same issue)"]
-    # 事实与 pin 的交点 我们随附的这一份必须**属于 pin 的那个系列**（3.14.6 属于 3.14）：
-    #   这是两条不同的声明之间的唯一一条关系，也是"事实"与"判据"分开之后仍然要判的东西。
     if series_of(SHIPPED_VERSION) != SERIES:
         return 1, ["[FAIL] the copy we ship (%s) is not in the pinned series (%s): %s"
                    % (SHIPPED_VERSION, SERIES, path)]
@@ -459,19 +354,13 @@ def check_archive(path, expect_sha256=PUBLISHED_SHA256, expect_size=PUBLISHED_SI
     return 0, lines
 
 
-# ============================ 校验（盘上解出来的那一层） ============================
-
 def _ps_quote(path):
-    """PowerShell 单引号字符串（里面的单引号写两遍）。"""
+    """把路径写成 PowerShell 单引号字符串（里面的单引号写两遍）。"""
     return "'" + os.path.abspath(path).replace("'", "''") + "'"
 
 
 def dll_file_version(path):
-    """Windows 上读一个 DLL 的 VERSIONINFO FileVersion（**不看名字**，看二进制自己怎么自称）。
-
-    为什么用 PowerShell 而不是自己解析 PE：解析 PE 资源要写一堆字节序代码，而这里是**判据**、不是
-    产品代码；PowerShell 是每台 Windows 上都有的、能直接问到答案的东西。读不到返回 None（调用方点名）。
-    """
+    """用 PowerShell 读 DLL 的 VERSIONINFO FileVersion，不自己解析 PE；读不到返回 None。"""
     if not os.path.isfile(path):
         return None
     script = "(Get-Item -LiteralPath %s).VersionInfo.FileVersion" % _ps_quote(path)
@@ -487,22 +376,7 @@ def dll_file_version(path):
 
 
 def check_dll_version(dll_dir, expect=None):
-    """dll_dir/python3XX.dll 自称的**完整版本** vs pin 的**系列**。->（rc, 行）。
-
-    两条**独立**读数：
-      ① **DLL 自己**的 VERSIONINFO（python3XX.dll 的 FileVersion）—— 二进制自称的**完整版本**（事实）；
-      ② **pin 的系列**（tools/verify_python_pin.py 的 PIN_SERIES）—— 判据。
-    **系列**不同就是红：这正是「换掉运行时版本」那条反证要打的靶子。同一系列里换 patch **放行** ——
-    我们随附的是哪一份由归档自己的 sha256 定（check_archive），不由这条判据定。
-
-    「文件叫什么」与「版本是多少」是**两件事**，不许混 
-      * 文件名里的 ABI（python3XX.dll）由 **pin 的系列**决定 —— 那是「这一份运行时该长什么样」，
-        是**约定**，不是观测结果；
-      * 「DLL 自称多少」与「pin 期望哪个系列」才是两个读数。expect 只替换**期望**那一侧的值
-        （**只给 --self-test 的反证用**；正常链路一律走 pin）。
-      把期望也拿去算文件名的话，反证就退化成「找不到 python00.dll」—— 那是**另一条**判据
-      （文件名对不上），「换版本」那条判据根本没被走到（本模块的自证里**实测**踩过这个空转）。
-    """
+    """DLL 自称的完整版本与 pin 的系列对账；-> (rc, 行)。文件名由 pin 算，不由期望值算。"""
     seq = SERIES
     expect = expect if expect is not None else SERIES
     compact = abi_compact()
@@ -530,7 +404,7 @@ def check_dll_version(dll_dir, expect=None):
 
 
 def check_stdlib_layout(python_dir):
-    """python_dir 里的 python3XX._pth 与 python3XX.zip（隔离性与标准库）。->（rc, 行）。"""
+    """检查 ._pth 的行与标准库 zip；-> (rc, 行)。"""
     compact = abi_compact()
     pth = os.path.join(python_dir, "python%s._pth" % compact)
     if not os.path.isfile(pth):
@@ -550,11 +424,7 @@ def check_stdlib_layout(python_dir):
 
 
 def check_extracted(root, expect=None):
-    """**一份平铺的运行时**（dll 与 pth/zip 在同一个目录里）对账。->（rc, 行）。
-
-    用途：从归档里解出来的那一份（解出来就是平的），以及一切「这一层里什么都有」的检查。
-    **包内**不是这个形状（dll 在包根、stdlib 在 python/）⇒ 那一边用 check_package_runtime。
-    """
+    """对平铺的那份运行时对账；包内布局另用 check_package_runtime。"""
     rc, lines = check_dll_version(root, expect)
     if rc != 0:
         return rc, lines
@@ -563,12 +433,7 @@ def check_extracted(root, expect=None):
 
 
 def check_package_runtime(package_root, expect=None):
-    """**包内布局**：python3XX.dll 在包根、标准库与 ._pth 在 python/ 里。->（rc, 行）。
-
-    为什么单独一个入口（**实测**踩过）：一开始直接拿 check_extracted(包根) 去判，它报的是
-    「python/ 里没有 python314.dll」—— 判据本身没错，是**位置**搞错了：票 01 定下的布局就是
-    dll 必须在 exe 旁（导入项），而 ._pth 的相对行按它自己的目录解析。
-    """
+    """检查包内布局：DLL 在包根，标准库与 ._pth 在 python/。"""
     if not IS_WINDOWS:
         lines = []
         for rel in package_runtime_paths():
@@ -588,17 +453,12 @@ def check_package_runtime(package_root, expect=None):
 
 
 def check_extracted_version(root, expect):
-    """check_extracted 的**换期望值**入口（只给 --self-test 的反证用；正常链路一律走 pin）。
-
-    它**不动**模块级的 SERIES（那会连带改掉文件名的 ABI —— 见 check_extracted 的注释里那条实测）。
-    """
+    """换期望值的入口，只给反证用；不动模块级 pin。"""
     return check_extracted(root, expect=expect)
 
 
-# ============================ 解包 / 落盘（「哪个文件放哪一层」的唯一一处） ============================
-
 def unpack(archive, dest):
-    """把归档原样解到 dest（**不加工**：官方布局是权威）。返回成员名列表。"""
+    """把归档原样解到 dest；返回成员名列表。"""
     os.makedirs(dest, exist_ok=True)
     with zipfile.ZipFile(archive) as handle:
         members = sorted(handle.namelist())
@@ -607,21 +467,17 @@ def unpack(archive, dest):
     return members
 
 
-#: 包内运行时目录名（stage_runtime 的默认值与判据共用一处）。
+#: 包内运行时目录名，打包与判据共用。
 PYTHON_DIR_NAME = "python"
 
 
 def stdlib_dropped(name):
-    """标准库目录里这个名字（目录 / 文件）进不进包 —— 唯一的判据在 STDLIB_DROPPED（按 shell 通配比）。"""
+    """标准库里这个名字（目录/文件）是否不进包；按 STDLIB_DROPPED 通配匹配。"""
     return any(fnmatch.fnmatchcase(name, pattern) for pattern, _why in STDLIB_DROPPED)
 
 
 def stage_prefix_runtime(package_root, prefix, python_dir_name=PYTHON_DIR_NAME):
-    """把一个 CPython 前缀按包内布局收进 python/。-> (包根的相对路径, python/ 下的相对路径)（都已排序）。
-
-    布局只有这一处实现：<包根>/python 就是那个前缀（lib/libpythonX.Y.so.1.0 与 lib/pythonX.Y/ 都在它里面），
-    因为产品在运行期把 <exe 目录>/python 当 home，而 home 的判据是 lib/pythonX.Y/os.py。
-    """
+    """把一个 CPython 前缀按包内布局收进 python/；-> (包根相对路径, python/ 相对路径)。"""
     stdlib_name = stdlib_dir_name(prefix)
     libpython = prefix_libpython(prefix)
     if not stdlib_name or not libpython:
@@ -655,12 +511,7 @@ def stage_prefix_runtime(package_root, prefix, python_dir_name=PYTHON_DIR_NAME):
 
 
 def stage_runtime(package_root, archive, python_dir_name=PYTHON_DIR_NAME):
-    """把运行时按**包内布局**放好：exe_root_members() 去包根，其余全部进 python/。
-
-    这是「哪些文件放哪一层」的**唯一**一处实现（tools/pack_portable.py 与测试都调它）—— 两处各写
-    一份的话，python3XX.dll 迟早在某一处被放进 python/，而那种包**看起来**没问题。
-    返回两项：放到包根的相对路径列表、放到 python/ 的相对路径列表（都已排序）。
-    """
+    """把运行时按包内布局放好；-> (包根相对路径, python/ 相对路径)。"""
     if not IS_WINDOWS:
         return stage_prefix_runtime(package_root, archive, python_dir_name)
     tmp = package_root + ".unpack"
@@ -690,10 +541,7 @@ def stage_runtime(package_root, archive, python_dir_name=PYTHON_DIR_NAME):
 
 
 def license_member(source):
-    """随包那份 CPython 许可文字在这个来源里的相对位置（没有就是 None）。
-
-    Windows：归档里的成员名；这个平台：标准库目录里那一份（官方在 stdlib 里放的就是它）。
-    """
+    """随包 CPython 许可文字在来源里的相对位置，没有就 None。"""
     if IS_WINDOWS:
         members = archive_members(source)
         return "LICENSE.txt" if "LICENSE.txt" in members else None
@@ -702,10 +550,7 @@ def license_member(source):
 
 
 def fetch(archive, timeout=900):
-    """下载到 .dsh/embed/（curl -L --fail）。返回（rc, 行）。
-
-    这个平台上没有要下载的东西：运行时的来源是 mise 装的那份前缀（fetch 命令在那边是 mise install）。
-    """
+    """下载归档并校验；本平台没有要下载的东西。"""
     if not IS_WINDOWS:
         return 0, ["[INFO] there is nothing to fetch on this platform: the runtime is the pinned CPython prefix that "
                    "the build already links against (tools/verify_python_pin.py names the series; mise install brings it)"
@@ -723,7 +568,7 @@ def fetch(archive, timeout=900):
             os.remove(partial)
         return 1, ["[FAIL] the download failed (curl rc=%d): %s" % (proc.returncode, URL),
                    "[FAIL]   %s" % ((proc.stderr or "").strip() or "(no output)")]
-    # 校验通过才落成正式文件名：半个 / 坏的归档不许占着那个名字。
+    # 校验通过才落成正式文件名，半个或坏的归档不许占名字。
     rc, lines = check_archive(partial)
     if rc != 0:
         os.remove(partial)
@@ -735,7 +580,7 @@ def fetch(archive, timeout=900):
 
 
 def default_archive():
-    """--fetch 的落点：.dsh/embed/ 的**第一自动候选**（主检出优先，所以工作树也拿到同一份）。"""
+    """--fetch 的落点：第一自动候选。"""
     explicit_dir = os.environ.get("MMDM_EMBED_DIR")
     if explicit_dir:
         return os.path.join(os.path.abspath(explicit_dir), ARCHIVE_NAME)
@@ -746,10 +591,7 @@ def default_archive():
     return os.path.join(dsh_root.REPO_ROOT, ".dsh", SUB, ARCHIVE_NAME)
 
 
-# ============================ 自证（正控 + 每条反证） ============================
-
 def prefix_self_test(archive=None):
-    """这份前缀那几条判据的正控与反证。返回 rc（0 = 全部成立）。"""
     import tempfile
     failures = []
 
@@ -788,7 +630,6 @@ def prefix_self_test(archive=None):
 
 
 def self_test(archive=None):
-    """把上面每条判据的正控与反证都跑一遍。返回 rc（0 = 全部成立）。"""
     import tempfile
     if not IS_WINDOWS:
         return prefix_self_test(archive)
@@ -822,7 +663,7 @@ def self_test(archive=None):
     note(rc_missing == 1 and "mise run fetch_python_embed" in "\n".join(lines_missing),
          "the archive does not exist (rc=%d, and the reason carries the fetch-back command)" % rc_missing, lines_missing[0])
 
-    #: 反证用的「另一个系列」：本机 pin 是 3.14，3.13 是真实存在的邻居 ABI（python313.dll）。
+    #: 反证用的另一个系列，选真实存在的邻居 ABI。
     wrong_series = "3.13" if SERIES != "3.13" else "3.12"
     with tempfile.TemporaryDirectory(prefix="mmdm-embed-selftest-") as tmp:
         unpack(archive, tmp)
@@ -890,8 +731,6 @@ def self_test(archive=None):
     print("[OK] self-proof: the positive control and all 7 counter-evidence cases hold")
     return 0
 
-
-# ============================ CLI ============================
 
 def main(argv=None):
     parser = argparse.ArgumentParser(

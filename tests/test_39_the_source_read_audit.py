@@ -1,11 +1,6 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: tests/run_all_worker.py -- the audit hook that makes reading src/ red
-"""一个判据打开并读取 src/ 下的文件时整跑红，红里点名是谁读了哪一个文件的哪一行。
-
-判据自己走既有的假仓库族：一次性仓库里放一个故意读 src/ 的模块，跑真入口，读它留下的读数；
-把那一行去掉，同一套假仓库转绿。三档各跑一次，窄跑也跑一次 —— 钩子装在每一个 worker 进程里，
-所以档位与 --pattern 走的是同一条路。
-"""
+"""判据打开并读取源码文件时整跑红，红里点名是谁读了哪一个文件的哪一行。假仓库里放一个故意读源码的模块，跑真入口，读它留下的读数；去掉那一行同一套假仓库转绿。三档各跑一次，窄跑也跑一次：钩子装在每一个 worker 进程里。"""
 import os
 import sys
 import unittest
@@ -19,7 +14,6 @@ import run_all_harness as harness           # noqa: E402
 
 READING_MODULE = "test_aaa_reads_the_source.py"
 CLEAN_MODULE = "test_bbb_reads_the_test_tree.py"
-#  registry 表记的是模块名（runner 自己补 .py），文件名带后缀：两处各写对的那一半
 READING_NAME = READING_MODULE[: -len(".py")]
 CLEAN_NAME = CLEAN_MODULE[: -len(".py")]
 PROBE = "test_aaa_reads_the_source.ProbeTest.test_a_reads_a_source_file"
@@ -64,7 +58,7 @@ OUTSIDE_FILES = (("tests/a_fixture.txt", "a fixture of the criteria half\n"),
 
 
 def outside_module():
-    """读 tests/ tools/ i18n/ vendor/ build/ 与临时目录的模块：钩子不该碰它。"""
+    """钩子不应拦下只读测试数据与临时目录的模块。"""
     body = [HEADER]
     for index, (rel, text) in enumerate(OUTSIDE_FILES):
         body.append("    def test_c%d_reads_%s(self):"

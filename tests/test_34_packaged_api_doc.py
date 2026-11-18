@@ -1,18 +1,5 @@
 #!/usr/bin/env python3
-"""包内那三份文档只用三件事实判：这一趟打包把它渲染出来了、它进了包内清单、清单里那个 sha256 就是盘上那份字节。
-
-原来这里还判：版本字面量恰好出现一次、没有日期与机器路径、每份文档各一条行尾规则、每份文档
-各一节、参数表逐格双向对账、技能里每个指针落在标题上、每份文档各写一遍"它在清单里"。
-删的原因是那些判的都是"这份副本怎么写"：多一段、换个说法、章节换个次序都是合法的改动，而它们全会红。
-同样的对账在打包器自己的判定里（tools/check_portable.py 的 check_tree 走 check_api_doc /
-check_skill_doc / check_control_port_doc / check_text_files / check_required）：不合格的包根本打不出来，
-测试不再抄第二遍。重新立的条件：打包器不再做那几条对账，或者这些字节开始从打包器之外的地方进包。
-票 19：删了 3 条（「包内能找到目录」与「目录逐字节进了包」是同一件事、把 package_languages 打上补丁的那种反证、白名单两侧收成一条）。重新立的条件：那三份文本开始从打包器之外的地方进包。
-
-削过（票 15c）：删了 render_env(None) 那句 name the language；不点名语言是缺陷这件事仍由抛 ValueError 判。重新立的条件：异常带一个具名的原因码。
-"""
-# WINDOW-MODULE: 包内文档要对着包内那个窗口程序自己的 --api-json 判，它被起几次（正控与每条反证各一次），
-#   所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+# WINDOW-MODULE: 包内文档对着窗口程序自己的输出判，每条反证各起一次窗口。
 import io
 import os
 import shutil
@@ -37,7 +24,7 @@ import skill_doc     # noqa: E402
 VALID_TEXT = ("set", "unset")
 VALID_EOL = ("lf", "crlf")
 
-#: 打包那一趟从窗口程序的 --api-json 渲染出来的那三份文档。整份"它们在包里"的事实只判这一处。
+#: 那三份文档由打包那一趟渲染，包内事实只在这里判。
 DOCUMENTS = (
     common.api_doc.API_DOC_PATH,
     skill_doc.SKILL_DOC_PATH,
@@ -87,7 +74,6 @@ def rendered(payload):
 
 
 def written_problems(tree, payload):
-    """一、这条命令吐出了它们：在、非空、逐字节就是那个出口渲染的那一份。"""
     if payload is None:
         return ["[FAIL] emitted: the packaged binary answered no machine-readable exit, so no document"
                 " could be rendered from it"]
@@ -112,7 +98,6 @@ def written_problems(tree, payload):
 
 
 def listing_problems(tree):
-    """二、它们进了包内清单的两处：files（逐条记账）与 text_files（随包文本那一节）。"""
     manifest = manifest_of(tree)
     listed = {str(item.get("path", "")) for item in manifest.get("files") or []}
     texts = {str(item.get("path", "")) for item in manifest.get("text_files") or []}
@@ -127,7 +112,6 @@ def listing_problems(tree):
 
 
 def digest_problems(tree):
-    """三、它的 sha256 被记账：清单里那个摘要与盘上那份字节一致。"""
     manifest = manifest_of(tree)
     recorded = {str(item.get("path", "")): str(item.get("sha256", ""))
                 for item in manifest.get("files") or []}
@@ -230,7 +214,6 @@ class TheCatalogTravelsWithThePackageTest(unittest.TestCase):
 
 
 class TheShippedDocumentsTest(unittest.TestCase):
-    """那三份文档的三件事实，各一条判据：被这一趟写出来、进了清单、摘要与盘上字节一致。"""
 
     @classmethod
     def setUpClass(cls):
@@ -268,7 +251,6 @@ class TheShippedDocumentsTest(unittest.TestCase):
 
 
 class TheShippedDocumentsCounterProofTest(unittest.TestCase):
-    """三件事实各一条坏法，每条只落在自己那份副本上；故障之后原包装那一趟仍须是绿的。"""
 
     @classmethod
     def setUpClass(cls):

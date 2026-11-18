@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""测试读数的解析器（**读者**这一半）：把一趟结果文件的两种孪生读成几段可 grep、自带身份、有界的输出。
+"""一趟测试读数的只读读者：把两种孪生结果文件渲染成有界的输出。
 
 用法（薄壳是 mise run readings）：
 
@@ -12,50 +12,6 @@
     <python> tools/test_readings.py timing   build/test-results --limit 5
     <python> tools/test_readings.py latest   <一棵树或一个结果目录> ...
     <python> tools/test_readings.py find     build/test-results --before <run_id> --green
-
-## 它是什么、不是什么
-
-**是**：build/test-results/<UTC>-<tier>-j<N>.{jsonl,txt} 这两种孪生的读者。八个动词把一份**已经
-存在**的读数说清楚 —— 「这份读数属于哪棵树 / 哪个 commit / 哪个 exe」「和上一趟比到底变了什么」
-「红的那条是什么形状」。
-
-**不是**（本仓的边界，见需求书 §五）：
-
-  * **不改**任何文件（stdout 是它唯一的输出），也不触发任何跑测试；
-  * **不重算** pass/fail：五个计数**只**从文件里那条 run 记录读，逐条判决**只**从 case 记录的
-    status 字段读，逐条理由**只**从 reason 字段读。解析器不解释用例的输出，也不做任何二次判定；
-  * **永不裁定 flaky**：只给形状事实（rc / cases / 转录在不在），裁定留给人。
-
-## 身份那几格（这一层最值钱）
-
-树与 exe 从 header.exe 与结果文件路径读；commit / branch / 「脏不脏」**只读地问那棵树自己的 git**
-（git -C <tree> rev-parse --short HEAD、git rev-parse --abbrev-ref HEAD、git status --porcelain，
-一律带 --no-optional-locks ⇒ 连 index 都不刷新）。问不到就**如实说问不到** —— 不猜，也不拿当下这台
-机器的 HEAD 顶替那份读数那棵树自己的 HEAD。
-
-## 容忍未知（两条都要）
-
-  * 未知 kind（机读那份的 kind 值 / 人读那份的行首 [MARK]）与已知 kind 上的未知字段**报出来并
-    保留**：整条记录原样进 unknown_kinds，未知字段留在记录自己的字典里，谁都别想静默丢掉它。
-  * 头部是一个**自由键值袋**，解析器**不假定**它有哪些键：缺的按「缺」说（header_absent），多出来的
-    （例如写入端几小时前删掉的那一格 load）按「多」说（header_unexpected）。
-  * 格式**今天还没有**版本格：format_version 如实报 None（不编一个数），解析器改成钉住自己认得的
-    那批**字段名**。
-
-## 这一份住哪（按概念拆开的几份，入口只做 CLI 与再导出）
-
-读数的解析器是**读者**那半，按概念住在 tools/ 的这几份里；只有本文件是入口：
-
-  * tools/test_readings_model.py —— 这条读数是什么：词汇 / 记录字段表 / 人读那份的行标记 / 归一化；
-  * tools/test_readings_load.py —— 读两种孪生：load_run（.jsonl 或 .txt）、load_summary、twin_path；
-  * tools/test_readings_identity.py —— 身份：那棵树自己的 git（只读）、identify、身份那一行；
-  * tools/test_readings_account.py —— 账：五个计数怎么从记录里读出来、verdict（**不重算**判决）；
-  * tools/test_readings_compare.py —— compare：header.compare 那份契约 + 两份读数的结构化差异；
-  * tools/test_readings_verbs.py —— 八个动词的输出与两个出口的渲染（failures / modules / not-run /
-    timing / latest / find，verdict 那两行读 account）。
-
-下面这些名字是**对外的表面**（判据与别人 import 的就是它们），定义仍各自只有一处，本文件只把它们
-重新绑进自己的名字空间 —— 与 tests/run_all.py 对 tests/run_all_*.py 的处置同形。
 """
 
 import argparse
@@ -273,8 +229,6 @@ from test_readings_verbs import (
 )
 
 
-# ============================ CLI ============================
-
 VERB_HELP = {
     "verdict": "the identity line and the counts of one reading (two lines)",
     "failures": "the red cases (status=fail / status=error), one line each plus its reason line",
@@ -318,11 +272,7 @@ def build_parser():
 
 
 def add_common(parser, suppress=False):
-    """公共开关：写在动词前或动词后都认（默认值只在最外层设一次，子解析器不覆盖它）。
-
-    这一处就是「--json / --md / --limit / --all / --tail / --tier / --before / --green / --sort
-    在两侧都成立」的唯一实现 —— 两份各自解析一定会漂（tools/*.py 的 CLI 形状照 check_portable.py）。
-    """
+    """公共开关在动词前后都认；默认值只在最外层设一次。"""
     common = [
         ("--json", {"action": "store_true", "default": False,
                     "help": "dump the structured report as JSON (expands beyond the bounded default)"}),

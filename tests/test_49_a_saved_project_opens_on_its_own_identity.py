@@ -1,28 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""票 26：存盘再打开，身份要回到原处。
-
-一份工程存下去再打开，编辑数据的身份必须是存盘前那一刻的那一个（同一份内容同一份字节，
-解析回来是同一份内容）。这一条从算子调用口进，判四件事：
-
-一、存盘本身不动身份：建出来的那一份，存盘前后两次问，逐字节相同。
-二、存盘再打开回到原处：另起一个宿主打开那一份工程，身份与存盘前逐字节相同。四种内容各判一次：
-   绝对路径拼出来的、相对路径拼出来的、带一条镜头轨的、带一张约束图的。
-三、回来的确实是同一份内容：打开之后行表、姿态落盘与那张图与建出来的那一份逐字节相同（否则
-   "身份相同"可能是两份空读数）。
-四、不进身份的那几格改了也不动身份：工程文件的格式串、模型的 reference 拼法、动作的 source、
-   约束图的 source、以及工程文件站在哪个目录（镜头轨的 source 由它拼出来）。反面是同一台机器上的
-   对照，证明这条判据不是空转：动作里一个键的数值、重力、模型号、静态变换各改一处，身份必须变。
-
-反证（只在判据这一侧伪造读数）：把打开那一份的身份换成别处的、把一格内容改坏而身份不动、整份少一个
-形状、把一格"不该动"的说成动了、把一格"该动"的说成没动 —— 每一条都红并点名那一格。
-
-判不了什么
-
-- 不判窗口那一侧：这里问的是编辑数据的身份与三格字节，控件拿到的图不在这一条里。
-- 不判会话自己那几格历时读数（changes / dirty / undo_depth / project_path）：它们不是这把键的函数。
-- 不判"同一份内容两次存盘写出同一份字节"：那是写出口自己的判据；这里只判身份。
-"""
 import json
 import os
 import sys
@@ -48,8 +25,7 @@ CAMERA = os.path.join(FIXTURES, "camera-only.vmd")
 TMP = tmp_root.tmp_dir("t427-a-saved-project-identity")
 FRAME = 12
 HEX64 = 64
-#   画布是调用者的事：render_frame 画在调用者点名的那个像素对上（1280x800 正是票 02 之前无窗口那一跑
-#   站着的那一对，于是两张图的尺寸与那一趟逐字节一致）。
+# 画布由调用者点名；两张图的尺寸因此一致。
 CONTENT_CELLS = ("rows", "bones", "picture")
 SHAPES = (
     {"label": "absolute spellings", "slug": "absolute-spellings", "model": MODEL, "motion": MOTION,
@@ -195,7 +171,6 @@ def a_probe(probes, name, path, baseline=None, shape=None, same=True):
 
 
 def a_probe_set(saved):
-    """每一份探针工程只差一处：一条"不该动身份"的改动，或一条"该动"的对照。"""
     by_shape = dict((one["shape"], one["project"]) for one in saved)
     plain = read_json(by_shape["absolute spellings"])
     graph = read_json(by_shape["a constraint graph"])
@@ -286,7 +261,7 @@ def json_of(value):
 
 
 def the_reading(doc):
-    """一条读数里与"内容"有关的那几格：身份、行表，以及盘上那两个产物各算一个摘要。"""
+    """读数中与内容有关的几格：身份、行表、盘上两个产物的摘要。"""
     if not isinstance(doc, dict):
         return None
     out = {"identity": doc.get("identity"), "rows": doc.get("rows")}
@@ -329,7 +304,6 @@ def save_problems(arm):
 
 
 def save_point_problems(label, doc):
-    """保存之前：这一份值还没站在任何一次保存上，于是它比那枚保存点新。"""
     problems = []
     save = (doc or {}).get("save") or {}
     if save.get("dirty") is not True:
@@ -342,7 +316,6 @@ def save_point_problems(label, doc):
 
 
 def saved_point_problems(label, doc, project):
-    """保存之后：这一份值站在刚刚写下那一枚保存点上，而那枚保存点只在这一处。"""
     problems = []
     save = (doc or {}).get("save") or {}
     if save.get("dirty") is not False:
@@ -476,7 +449,7 @@ class ASavedProjectOpensOnItsOwnIdentityTest(unittest.TestCase):
 
 
 class TheDoctoredReadingsGoRedTest(unittest.TestCase):
-    """反证：只在判据这一侧伪造读数，每一条都必须红并点名。"""
+    """反证只改判据这一侧的读数。"""
 
     def setUp(self):
         self.arm = json.loads(json.dumps(the_run()))

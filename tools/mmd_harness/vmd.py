@@ -1,20 +1,10 @@
 # -*- coding: utf-8 -*-
-"""VMD 骨键的读写：把「插值块第 63 字节」当一等公民。
+"""VMD 骨键的读写，重点是插值块的第 63 字节。
 
-111 字节的骨记录布局：
-
-    0..14   15 字节 CP932 骨名
-    15..18  uint32 帧号
-    19..30  float32 平移 x, y, z（**相对静置位的偏移**）
-    31..46  float32 旋转 x, y, z, w
-    47..110 64 字节插值块      -> 「byte 63」= 记录偏移 110
-
-块的前 16 字节是四条贝塞尔曲线（通道*16 + k，k 取 0/4/8/12）；后 48 字节是 MMD 写的滑动副本，
-其中块内偏移 61 / 62 / 63 是本仓规范重建**恒写 0** 的三个。第三个就是实测到的那个字节：
-**MMD 自己的写侧给物理骨（被动态刚体驱动的骨）的键写 0x40、给非物理骨的键写 0**，
-而本仓写侧恒写 0。
-
-本模块只做字节；「这个字节有什么作用」是研究结论，不是这里的事。
+111 字节的骨记录：0..14 骨名（CP932），15..18 帧号，19..30 平移（相对静置位的偏移），
+31..46 旋转，47..110 插值块；第 63 字节在记录偏移 110。
+块的前 16 字节是四条贝塞尔曲线，后 48 字节是 MMD 的滑动副本，其中块内 61 / 62 / 63 恒写 0。
+MMD 的写侧给物理骨的键写 0x40、非物理骨写 0，本模块按传入值读写。
 """
 import os
 import struct
@@ -22,19 +12,18 @@ import struct
 BONE_STRIDE = 111
 BLOCK_AT = 47
 FLAG_IN_BLOCK = 63
-FLAG_AT = BLOCK_AT + FLAG_IN_BLOCK          # 110
+FLAG_AT = BLOCK_AT + FLAG_IN_BLOCK
 CANONICAL_ZERO_IN_BLOCK = (61, 62, 63)
 
-#: MMD 默认的线性骨曲线。
 LINEAR = ((20, 20, 107, 107),) * 4
 
 
 class VmdError(ValueError):
-    """不是 VMD / 骨名太长 / 值越界。"""
+    """不是 VMD、骨名太长或值越界。"""
 
 
 def canonical_block(curve):
-    """与 src/io/vmd_file.cpp 写出来的那 64 字节逐字节相同。"""
+    """与 C++ 写侧产出的 64 字节逐字节相同。"""
     xx1, xy1, xx2, xy2 = curve[0]
     yx1, yy1, yx2, yy2 = curve[1]
     zx1, zy1, zx2, zy2 = curve[2]
@@ -56,7 +45,6 @@ class Bone(object):
 
     @property
     def flag(self):
-        """插值块第 63 字节（记录偏移 110）。"""
         return self.block[FLAG_IN_BLOCK]
 
     def set_flag(self, value):
@@ -114,16 +102,13 @@ def build(vmd):
         out += bone.bytes()
     out += struct.pack("<i", vmd.morphs)
     out += struct.pack("<i", vmd.cameras)
-    # 形态 / 相机 / 属性段都不写（本仓的测试动作里没有它们）
+    # 形态 / 相机 / 属性段不写。
     return bytes(out)
 
 
 def make_bone_keys(out_path, bone, frames, pos, flag=0, ramp=(0.0, 0.0, 0.0),
                    root_bone="全ての親", root_frames=(), model_name=""):
-    """生成一份只有骨键的 VMD：bone 每帧一个键，root_bone 只打若干帧。
-
-    frames = 0 表示不给 bone 打键（对照臂）。ramp 会在键区间上线性加到 pos 上。
-    """
+    """bone 每帧一个键；frames=0 表示不打键，ramp 在线性加到 pos 上。"""
     bones = []
     span = max(1, frames - 1)
     for frame in range(frames):

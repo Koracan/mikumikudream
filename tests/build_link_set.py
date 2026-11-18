@@ -1,14 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""链接集合的读法：谁编译了哪一份源码、谁链了哪个库、哪个头文件是哪些目标的编译依赖。
+"""链接集合的读法：谁编译了哪份源码、谁链了哪个库、哪个头文件被哪些目标读到。
 
-只读 build/ 下那两份产物：CMake 写下的 build.ninja 与 ninja 自己记的依赖（-t deps）。它不打开
-src/ 下任何文件 —— 它读的是编译器与链接器已经作出的决定。
-
-判据拿它判「某一份实现被哪个目标编译」（compilers_of）、「某个库/工具链出现在哪些目标的链接行上」
-（targets_that_link）、「哪些目标编译时读到了这个头文件」（header_dependents）。空读数（没有构建产物、
-ninja 跑不动）不是跳过：没有这些事实，这类判据一条也判不了，所以它是红并点名找过的路径。
-"""
+读数只来自构建产物，不打开源码；空读数不是跳过，而是红并点名找过的路径。"""
 import os
 import sys
 
@@ -75,7 +69,6 @@ def key(path):
 
 
 def ninja_escape(path):
-    """写一句 build 边时要用的转义（反证往构建图里添一句真的边）。"""
     return path.replace("$", "$$").replace(":", "$:").replace(" ", "$ ")
 
 
@@ -91,7 +84,6 @@ def relative(path):
 
 
 def target_of_object(object_path):
-    """CMake 的产物目录把归属写在路径里：<dir>/CMakeFiles/<target>.dir/<...>.obj -> <target>"""
     lowered = object_path.replace("/", "\\").lower()
     at = lowered.find(TARGET_DIR_MARK)
     if at < 0:
@@ -191,12 +183,10 @@ class LinkSet(object):
                        dependencies if dependencies is not None else self._dependencies)
 
     def with_extra_lines(self, lines):
-        """在真实的 build.ninja 后面再添几句（反证就这么造一份「真的这么说」的构建图）。"""
         extra = "\n" + "\n".join(["# injected by a counter-proof"] + list(lines)) + "\n"
         return LinkSet.parse(self.text + extra, self.build_dir, self._dependencies)
 
     def with_extra_unit(self, source, target):
-        """反证：在同一份真实的构建图后面添一句「这个目标也编译这一份源码」。"""
         unit = source if os.path.isabs(source) else os.path.join(ROOT, source.replace("/", os.sep))
         return self.with_extra_lines([
             "build probe\\%s\\CMakeFiles\\%s.dir\\%s.obj: CXX_COMPILER__%s_unscanned_Release %s"
@@ -204,7 +194,6 @@ class LinkSet(object):
         ])
 
     def with_extra_include(self, source, header):
-        """让某个真实编译单元也读到某个头文件（反证的另一种：改的是编译依赖，不是源码）。"""
         wanted = key(os.path.join(ROOT, source.replace("/", os.sep)))
         if os.path.isabs(source):
             wanted = key(source)
@@ -224,7 +213,6 @@ class LinkSet(object):
         return merged
 
     def compilers_of(self, source):
-        """这份源码被哪几个目标编译（同一份实现被两个目标编译 = 树里有两份可各自漂移的实现）。"""
         wanted = source.replace("/", "\\").lower()
         found = set()
         for entry in self.objects.values():
@@ -289,7 +277,6 @@ class LinkSet(object):
         return self._dependencies
 
     def header_dependents(self, header):
-        """哪些目标的目标文件是读着这个头文件编出来的。"""
         wanted = key(os.path.join(ROOT, header.replace("/", os.sep)))
         found = set()
         for object_path, headers in self.dependencies().items():

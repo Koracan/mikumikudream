@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: scripts/githooks/pre-commit -- the two source rules the hook carries (comments, CJK literals)
-"""票 17：删了 2 条。「块注释里的票号也被拒」与「一行注释点名一份文档被拒且点名文件与行」是同一条规则的第二个样本；「把合并跳过那三行摘掉之后同一个合并被拒」是弄坏副本里那份钩子文本的反证（裁定 A：内部写法的反证删掉，红记在票 17 的注入表里）。重新立的条件：钩子把「这一次为什么让路」写成自己的读数（一句具名的自报），那时让路与不让路都能直接读。
-
-这里判钩子的两条规则：注释卫生，与「src/ 下的字符串字面量不带 CJK，唯一例外是 src/mmd/names.h」。两条都是钩子 + mise run lint 一份实现（scripts/lint/source_hygiene.py），钩子只判这次提交的文件，所以假仓库里那条带着 CJK 的旧文件必须一路活到最后一个用例。"""
+"""这里判钩子的两条规则：注释卫生，以及源码字符串字面量不带 CJK（唯一例外是名字表文件）。两条只有一份实现，钩子只判本次提交的文件，所以假仓库里带 CJK 的旧文件必须留到最后。"""
 import os
 import shutil
 import subprocess
@@ -71,7 +69,6 @@ def make_repo(name, hook=None):
                     os.path.join(lint_dir, "source_hygiene.py"))
     write(repo, ".gitattributes", "* text eol=lf\n")
     write(repo, "src/plain.cpp", "int plain(void) { return 2; }\n")
-    # 这条注释是规则搬进钩子之前的树留下的：它已经违例，而它不在后续那些提交里。
     write(repo, "src/untouched.h", "int untouched(void);\n// 票 12: the sweep that dropped this line\n")
     write(repo, "src/legacy.h", 'inline const char *kLegacyName = "全ての親";\n')
     git(repo, "add", "--", ".gitattributes", ".clang-format", "mise.toml",
@@ -113,7 +110,6 @@ class TheHookJudgesOnlyTheSourceFilesOfThisCommitTest(unittest.TestCase):
     def test_a_clean_commit_passes_silently_and_never_reads_the_untouched_file(self):
         repo = make_repo("clean", hook=hook_text())
         write(repo, "src/plain.cpp", "int plain(void) { return 2; }\n\nint second(void) { return 3; }\n")
-        # 范围与格式化那一份一致：本次提交里的 .md 与 src/ 下不叫 C/C++ 的文本都不判，哪怕它们写着同样的字。
         write(repo, "docs/notes.md", "the sweep that dropped it: 票 99\n")
         write(repo, "src/notes.txt", "// 票 99: not a C/C++ source, so this line is never read\n")
         rc, out = commit(repo, "clean: one more function, no pointer anywhere in it",
@@ -256,7 +252,6 @@ class TheMergeCommitIsSkippedByTheExistingConventionTest(unittest.TestCase):
         repo = make_repo(name)
         mainline = branch(repo)
         install(repo, hook)
-        # 侧枝是在这条规则不在的时候写下的：它带着一处违例，合并那一刻才回到主干这一侧。
         git(repo, "config", "--unset", "core.hooksPath")
         git(repo, "checkout", "-q", "-b", "side")
         write(repo, "src/side.cpp", "// 票 77: the side branch borrows the shape from here\nint side(void) { return 4; }\n")
@@ -264,8 +259,7 @@ class TheMergeCommitIsSkippedByTheExistingConventionTest(unittest.TestCase):
         assert rc == 0, out
         git(repo, "checkout", "-q", mainline)
         install(repo, hook)
-        # 普通 merge 走的是 git 的 pre-merge-commit（本仓不装），走 pre-commit 的是"合并后再 commit"这一步，
-        # 所以这里停在 --no-commit：MERGE_HEAD 在场，钩子照既有约定让路。
+        # git 的合并钩子是 pre-merge-commit（本仓不装）；pre-commit 只在合并后的那次 commit 上跑，所以这里停在 --no-commit。
         rc, out = git(repo, "merge", "--no-commit", "--no-ff", "side")
         assert rc == 0, out
         rc, out = git(repo, "commit", "-m", "merge side")

@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: mise run build -- the build entry point's own contract
-"""原来这里逐字钉住 [FAIL] / [OK] ...mmdm.exe / rc=N / [HOLDER] / 「resolver is missing」这些话术；
-现在同一件事读机器面：入口自己的退出码、盘上的产物与 CMakeCache 字节、以及假 cmake 自己打印的
-[fake cmake] configure / args= 行（外部工具的 stdout，例外保留）。票 17：又删了 5 条。「cmake 报负的 errorlevel 仍然算失败」与「有旧 exe 时构建失败不许报 OK」是同一个退出码闸的第二个样本；「那个 python 不是一个程序时在起它之前就具名红」与「前缀里没有 python 时 configure 之前就红」是同一道 pin 闸的第二个样本；「一个空的 knob 也能被那份 qt 标记挡住」是同一条拒绝的第二个样本；「resolver 什么都不打印就被拒」与「resolver 根本不在就被拒」与「resolver 自己失败就被拒」三条是同一件事的三个样本，留下进得去的那两条与「显式给的那个赢过 knob」。重新立的条件：这些闸各自多出一种「合法但不常见」的输入形状。只剩句子的四条删掉：
-「build 成功后才查 exe」与 test_success_without_exe_is_a_failure 同条件、「nothing is holding it」与
-「the holder tool is missing」两句没有读数孪生。若入口哪天写出自己的读数，这些句子再按格子重新立。
-票 04：跑两次构建只读一次编译器环境的那一格整条删掉 —— 那个旋钮与那份快照都不存在了；同一处
-换成「五个值里缺一个时，在 configure 之前点名失败」。假仓库的助手跟着造一份假 MSVC 工具目录与假 SDK 目录，
-假 cmake.bat 仍然只回显参数。
-"""
 import os
 import re
 import shutil
@@ -112,12 +103,11 @@ def break_pin_check(repo, series="3.13"):
 
 def build_env(repo, extra_env=None):
     env = dict(os.environ)
-    # MMDM_QT_AUTO 不动：mise.toml 把它设成 1，那正是被测的那条路。
+    # MMDM_QT_AUTO 不要动：它正是被测的那条路。
     env.pop("MMDM_QT_ROOT", None)
     env.pop("MMDM_GUI_OFF", None)
     env.pop("MMDM_DSH_ROOT", None)
-    # 假工具在假树的 bin 里；PATH 上它们排在本机 mise 的那几个前面（mise 把自己的工具追加在后面），
-    # 于是「先 PATH」的那条解析找到的是这一份。
+    # 假工具排在 PATH 前面：mise 把自己的工具追加在后面，先 PATH 找到的是假的那份。
     env["PATH"] = os.path.join(repo, "bin") + os.pathsep + env.get("PATH", "")
     env["MMDM_BUILD_DIR"] = os.path.join(repo, "build")
     env["MMDM_CMAKE"] = os.path.join(repo, "bin", "cmake.bat")
@@ -191,9 +181,6 @@ class BuildEntryPointExitCodeTest(unittest.TestCase):
         self.assertIn("%d.%d.%d" % sys.version_info[:3], out, "it has to name the version that was found")
         self.assertNotIn("[fake cmake] configure", out, "the pin did not pass, it must not go on to configure")
 
-    # 原来这里还有 test_the_script_checks_the_exe_after_a_successful_build：条件与
-    # test_success_without_exe_is_a_failure 相同（build rc=0 但没有产物），只多一句 [OK] 的反证。
-    # [OK] 是措辞，产物在不在由那条用例的 rc=4 判，整条删掉。
 
     def test_the_build_arguments_reach_cmake_untouched(self):
         repo = make_fake_repo("build-args", build_rc="0")
@@ -229,11 +216,6 @@ class BuildFailureNamesWhoHoldsTheProductsTest(unittest.TestCase):
                       "the failure has to name the process that is holding the product:\n%s" % out)
         self.assertIn(held, out, "and it has to name the product it judged")
 
-    # 原来这里还有 test_it_says_so_when_nothing_is_holding_it 与
-    # test_a_missing_holder_tool_is_named_instead_of_passing_silently：两条都只判一句 stdout 散文
-    # （「没看见谁按着」/「工具不见了」），机器面只剩 rc=3，而 rc=3 已由上面那条占用者用例判。
-    # 若把 holder 工具做成可机读的自报（例如 --json），这两条再按那份自报重新立。
-
 
 QT_IN_CACHE = "D:/fake-qt/6.11.2/msvc2022_64"
 
@@ -246,7 +228,7 @@ def write_cache(repo, entries):
 
 
 def compiler_cache_entries(repo):
-    """这一次 configure 会传的那几个编译器/工具 -D，按缓存的样子写出来（值取自假树此刻的解析）。"""
+    """这一次 configure 会传的那几个编译器/工具 -D，按缓存的样子写出来。"""
     toolchain = cmake_driver.toolchain(env=build_env(repo))
     entries = []
     for item in toolchain.compiler_args():
@@ -256,7 +238,7 @@ def compiler_cache_entries(repo):
 
 
 def up_to_date_cache(repo, portable="OFF"):
-    """一份「上一次 configure 已经跑过」的现场：build.ninja 在，缓存里正好是这次要传的那些 -D。"""
+    """一份上次 configure 已跑过的现场：缓存里正好是这次要传的那些 -D。"""
     _write(os.path.join(repo, "build", "build.ninja"), "# the ninja file a previous configure wrote\n")
     return write_cache(repo, [
         "CMAKE_MAKE_PROGRAM:FILEPATH=" + os.path.join(repo, "bin", "ninja.exe").replace("\\", "/"),
@@ -400,7 +382,7 @@ class ToolchainValueMissingTest(unittest.TestCase):
 
 @unittest.skipUnless(os.name == "nt", "the fake-toolchain chain only makes sense on Windows")
 class ConfigureSkipTest(unittest.TestCase):
-    """configure 的判定：缓存里已经是这次要传的那些 -D 就不再 configure，否则一定要。"""
+    """缓存里已经是这次要传的那些 -D 就不再 configure，否则一定要。"""
 
     def test_an_up_to_date_build_dir_is_not_configured_again(self):
         repo = make_fake_repo("configure-skip")
@@ -433,7 +415,7 @@ class ConfigureSkipTest(unittest.TestCase):
 
 
 class CompilerCacheSwitchTest(unittest.TestCase):
-    """开关的判决表：自动 / 点名 / 关掉 各自的下场。不需要 ccache，也不需要 Windows。"""
+    """开关的判决表：自动、点名、关掉各自的下场；不需要 ccache，也不需要 Windows。"""
 
     def test_auto_without_a_tool_skips_loudly_with_the_fetch_command(self):
         selection = compiler_cache.resolve("auto", HERE, environ={"PATH": "", "LOCALAPPDATA": TMP})
@@ -468,8 +450,7 @@ class CompilerCacheSwitchTest(unittest.TestCase):
 
 @unittest.skipUnless(os.name == "nt", "the compiler cache reaches cmake through the same fake-toolchain chain")
 class BuildEntryPointCompilerCacheTest(unittest.TestCase):
-    """编译缓存开关的三条事实：看场合开、点名却用不上就拒绝、关掉时把旧值清成空。
-    它们不需要真的 ccache：一个目录名当工具就够了。"""
+    """三条事实：看场合开、点名却用不上就拒绝、关掉时清掉旧值；不需要真的 ccache。"""
 
     def test_naming_the_cache_without_the_tool_refuses_before_configure(self):
         repo = make_fake_repo("cache-missing")

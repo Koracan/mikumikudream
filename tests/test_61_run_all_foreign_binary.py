@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""原来这里判 stderr 上那两句 foreign 解释与 [RESULT] 行里的 not-run 从句；
-现在同一件事读 header 的 not-run 格子 + kind=case 的 status；foreign 的解释仍留在 stderr 给人读。
-票 18 削过：「图里认得那个二进制时就照常判」是留下那一条的控制臂（同一事实的第二个输入），而留下那一条自己已断言同跑里另一个模块 passed=1。重新立的条件：foreign 那一条读数再长出新的格子。
-"""
 # SELF-TEST-MODULE: tests/run_all.py -- the foreign-binary watch
 import os
 import shutil

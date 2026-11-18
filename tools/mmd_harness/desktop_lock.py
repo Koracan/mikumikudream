@@ -1,18 +1,8 @@
 # -*- coding: utf-8 -*-
-"""桌面独占锁：真鼠标/键盘落到的是屏幕像素上任何一个窗口，所以「要有真输入的那一段」必须独占。
+"""桌面独占锁：真输入落到屏幕像素上的任意窗口，所以要独占那一段时间。
 
-两个 ticket（08 / 09）各自发明了一次同一把锁，这是那两处的**唯一实现**。
-
-协议（每一步都在日志里说清楚，别让它变成一条不能验证的规矩）：
-
-  * 锁文件 C:\\Users\\korac\\Blender\\mmd-desktop.lock，内容 "<pid> <UTC ISO8601>"，
-    用 O_CREAT|O_EXCL **独占创建** —— 创建成功就是拿到了；
-  * 拿不到就**退避重试**（2s 起、×1.5、上限 30s），**不抢**；
-  * 只有同时满足「时间戳比现在早 **20 分钟以上**」**且**「tasklist 里没有任何
-    MikuMikuDance*.exe」才当成**陈旧锁**接管，而且**接管要说出来**（日志 + 返回值里的 stolen）；
-  * 释放：删文件（release()），runner 把它放在 finally 里，绝不留锁在场；
-  * 时间戳的比较用 calendar.timegm 按 **UTC** 算 —— 拿本地时间减 UTC 时间戳会算出 8 小时的
-    假年龄，那会让人把一把活锁当陈旧的抢掉（另一个 ticket 踩过）。
+拿不到就退避重试，不抢；只有时间戳足够旧且没有 MMD 进程时才接管陈旧锁。
+年龄按 UTC 算；用本地时间减 UTC 时间戳会算出假年龄，把活锁当陈旧锁抢掉。
 """
 import calendar
 import os
@@ -29,7 +19,7 @@ BACKOFF_MAX = 30.0
 
 
 def parse_stamp(text):
-    """(owner, stamp, age_seconds)。解析不了 ⇒ age=None（**绝不**当成陈旧）。"""
+    """(owner, stamp, age_seconds)；解析不了时 age 为 None，绝不当成陈旧。"""
     try:
         owner, stamp = str(text).split()[:2]
         age = time.time() - calendar.timegm(time.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ"))
@@ -39,7 +29,7 @@ def parse_stamp(text):
 
 
 def mmd_running(ignore_pids=()):
-    """有没有 MikuMikuDance 在跑？**问不出来就当成「在跑」**（宁可等，不抢）。"""
+    """问不出来就当成在跑：宁可等，不抢。"""
     try:
         out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq " + MMD_IMAGE_FILTER],
                              capture_output=True, text=True, timeout=60).stdout
@@ -49,7 +39,6 @@ def mmd_running(ignore_pids=()):
         return False
     if not ignore_pids:
         return True
-    # tasklist 只给映像名，给不出「剩下的那些是不是我们自己的」；有 ignore_pids 时按 pid 列一遍。
     try:
         detail = subprocess.run(["tasklist", "/FO", "CSV", "/NH"],
                                 capture_output=True, text=True, timeout=60).stdout
@@ -64,7 +53,6 @@ def mmd_running(ignore_pids=()):
 
 
 class DesktopLock(object):
-    """拿不到就等；不抢；迟早要么拿到（可能是接管陈旧锁）要么明确放弃。"""
 
     def __init__(self, path=LOCK_PATH, stale_seconds=STALE_SECONDS, log=None):
         self.path = path
@@ -72,13 +60,12 @@ class DesktopLock(object):
         self.log = log or (lambda msg: None)
         self.held = False
         self.waits = 0
-        self.stolen = None            # 接管过陈旧锁时记 (owner, stamp, age)
+        self.stolen = None
         self.waited_seconds = 0.0
-        self.holder = None            # 放弃时对方是谁：(owner, stamp, age)
+        self.holder = None
 
-    # ---- 观测 -------------------------------------------------------------
     def peek(self):
-        """现在锁在谁手里？(owner, stamp, age)；没有锁就 None。"""
+        """当前持有者 (owner, stamp, age)，没有锁则 None。"""
         if not os.path.exists(self.path):
             return None
         try:
@@ -87,7 +74,6 @@ class DesktopLock(object):
         except OSError:
             return ("?", "?", None)
 
-    # ---- 拿 / 放 -----------------------------------------------------------
     def _try_create(self):
         try:
             fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
@@ -101,7 +87,7 @@ class DesktopLock(object):
         return True
 
     def acquire(self, timeout=900.0, ignore_pids=()):
-        """最多等 timeout 秒。返回 True/False；两条路径都把话说清楚（日志 + 计数字段）。"""
+        """最多等 timeout 秒；拿不到返回 False。"""
         started = time.time()
         delay = BACKOFF_MIN
         while True:
@@ -139,7 +125,7 @@ class DesktopLock(object):
             delay = min(delay * BACKOFF_FACTOR, BACKOFF_MAX)
 
     def release(self, log=None):
-        """删锁。**幂等**：没拿到 / 已经被删掉都不抛。"""
+        """删锁；没拿到或已经被删掉都不抛。"""
         say = log or self.log
         if not self.held:
             return False
@@ -163,7 +149,6 @@ class DesktopLock(object):
         return False
 
     def report(self):
-        """进 run.json 的那一小块。"""
         return {"path": self.path, "acquired": bool(self.held), "waits": self.waits,
                 "waited_seconds": round(self.waited_seconds, 1),
                 "stale_seconds": self.stale_seconds,

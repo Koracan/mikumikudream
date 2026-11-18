@@ -1,14 +1,8 @@
 #!/usr/bin/env python
 #MISE description="取回两份 vendor 参考源（nanoem / bullet-2.76），取回时逐份核 pin"
-"""参考源不进版本库（.dsh 被 gitignore），而一次清理把它们删掉过，于是两个校验脚本变成永远红的死脚本。
+"""取回两份 vendor 参考源，取回时逐份核 pin，不符是硬失败。
 
-落点由 tools/vendor_refs.py 解析（唯一实现）：
-    $MMDM_VENDOR_DIR  >  <本仓>/.dsh/vendor  >  祖先们的 <p>/.dsh/vendor
-
-pin 住在各自的 tools/verify_*_vendor.py（nanoem 的 commit 要在 clone 里、bullet 的 tarball sha256 要相等）。
-**取回的时候核**，不符是硬失败。
-
-退出码：0 绿 / 1 pinned CPython 不在或 pin 不符 / 5 校验器不在 / 2 nanoem / 3 bullet。
+退出码：0 绿 / 1 pinned CPython 不在或 pin 不符 / 2 nanoem / 3 bullet / 5 校验器不在。
 """
 import os
 import subprocess
@@ -26,7 +20,7 @@ EXIT_NANOEM = 2
 EXIT_BULLET = 3
 EXIT_NO_CHECKER = 5
 
-#: (取回脚本, 判词里的名字, 退出码)。顺序就是 print 的顺序。
+#: (取回脚本, 判词里的名字, 退出码)；顺序就是 print 的顺序。
 STEPS = (
     ("verify_nanoem_vendor.py", "nanoem", EXIT_NANOEM),
     ("verify_bullet_vendor.py", "bullet-2.76", EXIT_BULLET),

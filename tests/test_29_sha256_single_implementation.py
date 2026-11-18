@@ -1,33 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""sha256 只有一份实现 —— 这句话分成两半判，各自判它判得动的那一半。
-
-**Python 那一半**（tools/ + tests/ + scripts/ 下的 *.py）：判据是 tools/check_sha256_implementations.py，
-它是外部程序（下面那几条用例注入第二份实现，看它红并点名 文件:行）。那一份仍按文本扫，因为它扫的不是
-src/：唯一实现是 tools/hashing.py。
-
-**C++ 那一半**（src/ 下手写的那份算法）：原来也在那个脚本里扫 src/ 下三百多份 *.cpp / *.h（找那份算法
-自己的常量、那个类名、别的库的 sha256 形迹）。判据不读源码之后，那些形迹一律不读，改成链接集合里的
-两件事（TheOneImplementationHasOneCompiledHomeTest）：
-
-  A 那份实现的编译单元（src/core/sha256.cpp）只被一个目标编译（mmdm_core）。
-  B 读到它声明（src/core/sha256.h）的每个目标，链接行上都有 mmdm_core 的显式一条边：实现靠链接拿到，
-    不靠"某个可执行碰巧链了它"。
-
-判不了、因此不再判的：src/ 下另一个名字手写一份同样的算法（链接期看不见一个不同名的符号），以及另一个库
-的 sha256（QCryptographicHash / OpenSSL）长在哪里 —— 同一份 Qt 链接行上看不出来。同名同符号的第二份由
-编译器与链接器当场拦（重复定义），不由判据拦。这处覆盖损失登记在票面上。
-
-原来拦什么 / 现在由谁拦：
-  原来：【A】未登记裸调用；【E】src/ 下第二份手写实现 / 别的库的 sha256；【B】登记数与实测不符；
-        【C】登记的文件不在盘上；【D】扫面为空。
-  现在：Python 面的 A / B / C / D 原样由同一个外部程序拦（它不再扫 src/）；C++ 面的"只有一份"由
-        A / B 两条链接集合判据拦；'又照原样写一份'这件事在两个面上都还有形状，'换名手写一份'这处没有。
-
-
-票 15：删了「豁免项指向一个已删文件」——它与「豁免项对应的实现已经不在了」是同一个两向登记的第二次判决。重新立的条件：登记表多出一种只有旧的一条能点名的坏法。
-
-第二轮（误咬表）：又删了陈旧豁免那条（钉 [B] 那条消息格式）。重新立的条件：登记表多出一种只有消息才能点名的坏法。"""
 # SELF-TEST-MODULE: tools/check_sha256_implementations.py and the link set -- the one sha256 implementation
 import importlib.util
 import os
@@ -50,7 +22,6 @@ PY = sys.executable
 
 BARE = "hashlib." + "sha256("
 
-#: C++ 面：那份实现的编译单元、它的声明、它的家。
 IMPLEMENTATION_UNIT = "src/core/sha256.cpp"
 IMPLEMENTATION_HEADER = "src/core/sha256.h"
 IMPLEMENTATION_HOME = "mmdm_core"
@@ -92,8 +63,7 @@ def link_problems(links, header=IMPLEMENTATION_HEADER, home=IMPLEMENTATION_HOME,
     for target in readers:
         if target == home:
             continue
-        #   一条边的两种走法都算数：直接写在链接行上，或者顺着别人的链接行下来。静态库没有链接步骤，
-        #   而 MSVC 的静态链接本来就是传递的，所以判的是「能不能到」而不是「写没写在那一行」。
+        # 一条边包括顺着别人的链接行到达：静态库没有链接步骤，MSVC 的静态链接是传递的。
         linked = [os.path.basename(item).lower() for item in links.libraries_linked_by(target)]
         if library.lower() not in linked and library.lower() not in [
                 os.path.basename(item).lower() for item in links.library_closure(target)]:
@@ -104,7 +74,6 @@ def link_problems(links, header=IMPLEMENTATION_HEADER, home=IMPLEMENTATION_HOME,
 
 
 class Sha256SingleImplementationTest(unittest.TestCase):
-    """Python 那一半：外部程序在**副本**上判，第二份实现一注入就红并点名。"""
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -151,7 +120,6 @@ class Sha256SingleImplementationTest(unittest.TestCase):
         self.assertNotIn("[A]", out)
 
 class TheOneImplementationHasOneCompiledHomeTest(unittest.TestCase):
-    """C++ 那一半：链接集合说"这份实现只被一个目标编译"，其余读者只能链它。"""
 
     @classmethod
     def setUpClass(cls):

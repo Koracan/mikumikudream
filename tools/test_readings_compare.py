@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""compare：忽略哪些字段**由 header.compare 那份契约决定**（不让用户选，也不硬编码）。
+"""compare：忽略哪些字段由 header.compare 那份契约决定，不让用户选。
 
-契约不在（或两份的契约不是同一句）⇒ 读者不编一份忽略清单：照样把差异全列出来，但「等不等价」
-它答不了（equivalent=None）。契约没点到的行（[PERF] 是 hint、[STAGE] 的耗时）只在「契约外」那一类
-报出来，**不折进** value —— hint 不许把一次比较判红。
+契约不在或两份不一致时不编忽略清单：差异照列，等价答不了。
 """
 
 import json
@@ -46,34 +44,19 @@ from test_readings_model import (
 )
 
 
-# ============================ compare（忽略哪些字段由 header.compare 那份契约决定） ============================
-
-#: 头部那一格今天是一份声明的**一行 JSON**（写入端渲染的），老读数里是那一整句人话 —— 两种都读
-#: （老证据还在盘上、还在别人手里）。这一格是「怎么比两趟」的**中心定义**，读者不另编一份。
 COMPARE_SHAPE_JSON = "json"
 COMPARE_SHAPE_PROSE = "prose"
-#: 那一份 JSON 认得的键。**不认得的键报出来并保留**：写入端加了条款而读者还没跟上，是必须看得见的
-#: 事（一条硬编码忽略清单的读者在这里会装作没看见）。
 COMPARE_KEYS = ("format", "ignore", "equivalent", "note")
 COMPARE_IGNORE_KEYS = ("header", "elapsed", "block_rows", "skip_census_lines", "ran_lines")
-#: 等价那一句里**认得**的两个写法（写入端声明里的字面；与那条人话正则读的是同一对词）。
 COMPARE_EQUIVALENT_WORDS = {"how": "line-for-line equivalent", "order": "sorted by module name"}
 
-#: 哪种记录自己带耗时（契约的忽略从句只管带耗时的那些行）。
 KIND_HAS_ELAPSED = {"run": True, "stage": True, "module": False, "block": True, "block-death": False,
                     "perf": True, "case": True}
 
-#: 契约**没点名**、行里又带「会随现场变的格子」的那几种：它们的差异只报不折（与 hint 同一档）。
-#: [PERF] 是负载的函数（runner 自己说它是 hint，不是判决）；[BLOCK-DEATH] 的 output= 是捕获到的输出
-#: 尾巴。两者都不许把一次比较判红 —— 判决词只说证据（case / module / stage / 未跑集）。
 UNNAMED_VOLATILE_KINDS = ("perf", "block-death")
 
 
 def structured_compare_declaration(cell):
-    """那一格是**结构化声明**吗？-> (声明, 不认得的那些键) / None（不是 JSON，或形状不认识）。
-
-    形状不认识（例如没有 ignore 那一格）时退回人话那条路：读者不假装读懂了它没读懂的东西。
-    """
     text = str(cell or "").strip()
     if not text.startswith("{"):
         return None
@@ -89,11 +72,6 @@ def structured_compare_declaration(cell):
 
 
 def _equivalent_words(equivalent, contract, structured):
-    """等价那一句认得的那两个写法 -> (how 认得吗, order 认得吗)。
-
-    两种渲染都要给出同一对布尔（一句人话与一份 JSON 说的是同一件事）—— 认不出来的写法进 unmatched：
-    读者不装作读懂了它没读懂的那一句。
-    """
     if not structured:
         known = bool(contract["sorted_by_module"])
         return known, known
@@ -109,38 +87,12 @@ def _equivalent_words(equivalent, contract, structured):
 
 
 def compare_signature(contract):
-    """一份契约的**规范形态**（判两份读数带的是不是同一条契约）-> tuple。
-
-    两种渲染 —— 那一整句人话与那份 JSON —— 只要说的是同一件事就给出**同一个元组**：一份老读数与
-    一份新读数于是照样落在同一条契约上（「怎么比两趟」不该因为写法换了年代而变）。
-    """
     return (bool(contract["ignore_header"]), tuple(sorted(contract["elapsed_kinds"])),
             bool(contract["block_rows"]), bool(contract["skip_census_lines"]),
             bool(contract["ran_lines"]), tuple(contract["equivalent_words"]))
 
 
 def compare_contract(readings):
-    """读 header.compare 那份**契约**（「怎么比两趟」的中心定义）—— **不让用户选**。
-
-    那一格今天是**一份声明**（一行 JSON：把哪些东西不比、等价是什么意思写在键上，note 键里是同一份
-    声明渲染出来的人话）；老读数里是那一整句人话（正则认它）。两种都读，而忽略条款两边映射到
-    **同一组** clause 上（判据当场判这件事：同一份声明的两种渲染 -> 同一条契约）。
-
-    解析器认得出这几种从句：
-
-      * the [HEADER] section —— 整段头部不比；
-      * the elapsed fields on the [RUN] / [BLOCK] / [CASE] lines —— 这几行的耗时不比（认契约里真写的
-        那几种标记 / kind 名，不写死）；
-      * each module's [BLOCK] / [SKIP-CENSUS] lines —— [BLOCK] 行整行不比（pid 与耗时本来随调度变），
-        [SKIP-CENSUS] 行同理；
-      * the "Ran N tests in ...s" lines inside the module transcripts；
-      * line-for-line equivalent once sorted by module name —— 等价的判据（按模块名排过之后逐行相同）。
-
-    **契约没提到的行不会被偷偷放过**：它们单独一类报出来，不折进等价判词；契约里出现而解析器不认识的
-    东西（那一句里的标记 / 那份 JSON 里的键）进 unmatched，同样报出来。契约整格不在 => **什么都不
-    忽略**，compare 老实报出它能看见的每一条差异（这一条是反证：把契约拆掉，两条读数的耗时差异立刻
-    出现在输出里）。
-    """
     note = readings["header"].get("compare")
     contract = {"note": note, "source": "header.compare" if note else None, "shape": None,
                 "declaration": None, "ignore_header": False, "elapsed_kinds": [], "block_rows": False,
@@ -230,7 +182,6 @@ def kinds_present(readings):
 
 
 def contract_class(kind, field, contract):
-    """这条差异算不算进「两趟等价」：compared（算）/ ignored（契约折叠掉）/ uncovered（契约没提）。"""
     if kind == "block" and contract["block_rows"]:
         return "ignored"
     if kind in UNNAMED_VOLATILE_KINDS:
@@ -242,7 +193,7 @@ def contract_class(kind, field, contract):
     return "compared"
 
 
-#: 每种记录的**键**：哪几个字段一起认出一条记录；None = 按位置配（一趟只有一条的那种）。
+#: 每条记录的键字段；None = 按位置配。
 KEY_FIELDS_OF = {"run": None, "stage": ("name",), "module": ("module",),
                  "block": ("module", "block"), "block-death": ("module", "block"),
                  "perf": None, "case": ("case",)}
@@ -263,12 +214,9 @@ def _diff_fields(kind, key, left, right, contract, findings):
 
 
 def diff_readings(a, b):
-    """两份读数之间的**结构化差异**：相同的折叠成一个计数；只在一趟里存在的 case 单独一类。"""
     contract = compare_contract(a)
     other = compare_contract(b)
     problems = list(other["problems"])
-    #   两份带的是**同一条契约**吗：判的是规范形态（忽略条款那一组），而不是那句话的字节 ——
-    #   同一份声明的两种渲染（人话 / JSON）说的是同一条契约，一份老读数与一份新读数照样落在它上面。
     if contract["signature"] != other["signature"]:
         problems.append("the two readings carry different compare cells: the reader used the first one"
                         " (the contract has to be one contract, otherwise there is no centre to compare)"
@@ -292,16 +240,12 @@ def diff_readings(a, b):
         key_fields = KEY_FIELDS_OF[kind]
         if key_fields is None:
             if len(left_rows) != len(right_rows):
-                #   条数也**按契约**分类：一撮 hint（[PERF]）的条数是负载的函数，它不许把 value 翻成
-                #   different —— 否则同一段输出里「perf 行是 hint」与「perf 条数是变化」自相矛盾。
                 findings.append({"class": contract_class(kind, "record count", contract), "kind": kind,
                                  "row": kind, "field": "record count",
                                  "a": len(left_rows), "b": len(right_rows)})
             for index, (left, right) in enumerate(zip(left_rows, right_rows)):
                 _diff_fields(kind, "%s[%d]" % (kind, index), left, right, contract, findings)
             continue
-        #   一条记录的**键**是这几个字段拼出来的元组：块必须带上模块名（两个模块可以各有一个同名的
-        #   块，只用块名当键会把它们合成一条 —— 那正好是「静默丢掉一条差异」）。
         left_map = dict((record_key(kind, row), row) for row in left_rows)
         right_map = dict((record_key(kind, row), row) for row in right_rows)
         for key in sorted(set(left_map) | set(right_map), key=lambda value: str(value)):
@@ -360,8 +304,6 @@ def diff_readings(a, b):
             same += 1
     only_a = sorted(key for key in left_cases if key not in right_cases)
     only_b = sorted(key for key in right_cases if key not in left_cases)
-    #   契约不在（或两份的契约不是同一句）=> 读者**不编**一份忽略清单：它照样把差异全列出来，但
-    #   「等不等价」这个问题它答不了（equivalent=None）。这一条是「忽略哪些字段由契约决定」的边界。
     comparable = contract["source"] is not None and contract["signature"] == other["signature"]
     equivalent = (not compared) if comparable else None
     return {"verb": "compare",
@@ -384,7 +326,6 @@ def diff_readings(a, b):
 
 
 def transcript_shapes(readings):
-    """人读那份的转录形状：{(module, block): [行…]}（按契约剔掉跳过普查与 Ran 行）；机读那份 => None。"""
     if not readings["transcripts"] and not readings["transcript_prologue"]:
         return None
     shapes = {}
@@ -402,7 +343,6 @@ def transcript_shapes(readings):
 
 
 def cell_text(value, field=None):
-    """一格差异的两种读数；耗时那两格按秒渲染（不然浮点尾巴会占满一行）。"""
     if field in ("elapsed", "target"):
         return "none" if value is None else seconds_text(value)
     text = "none" if value is None else str(value)
@@ -414,24 +354,13 @@ def finding_line(item):
 
 
 def compare(a, b):
-    """库入口：两份**已经 load 过**的读数之间的结构化差异（CLI 的 compare 动词也读它）。
-
-    忽略哪些字段由 header.compare 那份契约决定，**不让用户选**；相同的折叠成计数；只在一趟里存在的
-    case 单独一类（only_in_a / only_in_b）。这一份与 diff_readings 是同一个实现的两面（一处来源）。
-    """
     return diff_readings(a, b)
 
 
-#: 跑档位收尾印 verdict 时**最多**带几条 note：那一段要的是「有界的一小段」，不是一份报告。
 VERDICT_NOTE_LINES = 4
 
 
 def verdict_lines(readings, notes_limit=None):
-    """一趟读数的两行：身份那一行 + 计数那一行（CLI 的 verdict 打印的就是它）。
-
-    notes_limit 非空时 note 收在这么多行以内（多了折成一句「还有几条」并说清去哪读全文）：跑档位
-    收尾那一次调用要的是一段**有界**的输出（2~6 行），而判词本身一个字也不许丢（折的那句指路）。
-    """
     report = verdict(readings)
     lines = [identity_line(report["identity"]), counts_line(report["counts"], report["green"])]
     notes = list(report["notes"])
@@ -446,7 +375,6 @@ def verdict_lines(readings, notes_limit=None):
 
 
 def make_compare(paths, args):
-    """compare A B：默认**只打印变化**，相同的折叠成一个计数，只在一趟里的 case 单独一类。"""
     a = load_run(paths[0])
     b = load_run(paths[1])
     diff = diff_readings(a, b)
@@ -477,13 +405,10 @@ def make_compare(paths, args):
         value = "different"
     lines.append("value: %s (%d case(s) identical and folded; %d case(s) only in a; %d only in b)"
                  % (value, diff["same_cases"], len(diff["only_in_a"]), len(diff["only_in_b"])))
-    #   hint 的条数变化**不是**变化：它单独一行说，绝不进 changed、也绝不翻 value —— 判决词只说证据
-    #   （case / module / stage / 未跑集），hint 只报形状。
     if diff["perf_counts"][0] != diff["perf_counts"][1]:
         lines.append("hints: [PERF] records %d -> %d (the runner calls a perf row a hint, not a verdict: it is"
                      " reported below and takes no part in the value)"
                      % (diff["perf_counts"][0], diff["perf_counts"][1]))
-        #   两个出口都要有它（--md 印的是这张表，不是 lines）：hint 是**一类**行，不是一条变化。
         rows.append({"class": "hint", "what": "[PERF] records", "a": diff["perf_counts"][0],
                      "b": diff["perf_counts"][1]})
     if diff["identities"][0]["run_id"] == diff["identities"][1]["run_id"]:

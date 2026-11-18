@@ -1,27 +1,21 @@
 #!/usr/bin/env python3
-"""compare_bake_blender.py -- ticket 06 的端到端验收比较器（无头 Blender vs MikuMikuDream）。
+"""比较无头 Blender 与 MikuMikuDream 的骨骼 dump。
 
-比什么：**形变矩阵**（也就是蒙皮真正用到的东西）
-    S(f) = W(f) * W(rest)^-1
-其中 W 是骨骼世界矩阵。为什么比 S 而不是直接比 W：mmd_tools 给每根骨一套固定的
-「骨骼轴」基底 K（骨名/朝向约定），Blender 的 W_bl = D * W_mmd * K；K 在 S 里被消掉
-（S_bl = D * S_mmd * D^-1），所以 S 是**只差一个全局坐标系变换**的可比量，而 W 不是。
-D 就是 mmd_tools 的 PMX 导入约定：Blender = s * (x, z, y)（Vector.xzy * scale，
-core/pmx/importer.py:127），s 默认 0.08。
-
-同时给出更直观的一条：骨骼头部的世界**位置**。位置只差一个 D：p_bl = s * (x, z, y)。
+比的是形变矩阵 S(f) = W(f) * W(rest)^-1，W 为骨骼世界矩阵。
+比 S 而不是比 W，是因为 mmd_tools 给每根骨固定的轴向基底会被 S 消掉，
+两边只差一个全局坐标变换；同时也比骨骼头部的世界位置。
+D 是 mmd_tools 的导入约定：Blender = s * (x, z, y)。
+位置也只差这个 D。
 
 用法：
   <python> tools/compare_bake_blender.py
-      --ours-rest  <dump_bones 无动作的 jsonl>
-      --ours-pose  <bake --ground-truth 的 jsonl（或 dump_bones 的产物）>
-      --blender-rest <blender_dump_bones.py 不带 --vmd 的 jsonl>
-      --blender-pose <blender_dump_bones.py 带烘出的 vmd 的 jsonl>
+      --ours-rest FILE --ours-pose FILE
+      --blender-rest FILE --blender-pose FILE
       [--tol 1e-5] [--scale 0.08] [--flip-y] [--max-report 10] [--exclude-bone REGEX]
 
-  --flip-y 是**反证开关**：把 Blender 那一侧的 y 行取反，必须大量超差（否则这个检查无效）。
-
-退出码：0 = 全部在容差内；1 = 有超差；2 = 用法/数据问题。
+--flip-y 把 Blender 的 y 行取反，必须大量超差，否则这条检查就是空的。
+退出码：0 = 都在容差内；1 = 有超差；2 = 用法或数据问题。
+两份 dump 必须覆盖相同帧并都使用 name_j 骨骼名。
 """
 
 import argparse
@@ -53,7 +47,7 @@ def load_jsonl(path):
 
 
 def rest_by_bone(samples, frames):
-    """静置姿态：任一帧都行（静止姿态与帧无关）；取最小帧号那一份。"""
+    """静置姿态与帧无关，取最小帧那一份。"""
     frame = min(frames)
     out = {}
     for (f, bone), m in samples.items():
@@ -74,7 +68,6 @@ def mat_mul(a, b):
 
 
 def mat_inverse(m):
-    """4x4 高斯-约当求逆（纯 Python，避免依赖 numpy）。"""
     a = [list(m[i * 4 : i * 4 + 4]) + [1.0 if i == j else 0.0 for j in range(4)] for i in range(4)]
     for col in range(4):
         pivot = max(range(col, 4), key=lambda r: abs(a[r][col]))
@@ -97,12 +90,11 @@ def mat_inverse(m):
 
 
 def swap_yz(vector3):
-    """mmd_tools 的 PMX 导入约定：Blender = (x, z, y)（.xzy）。"""
+    """mmd_tools 的 PMX 导入约定：Blender = (x, z, y)。"""
     return [vector3[0], vector3[2], vector3[1]]
 
 
 def d_matrix(scale):
-    """D：3x3 = scale * 交换 y/z，平移 0（行主序）。"""
     return [
         scale, 0.0, 0.0, 0.0,
         0.0, 0.0, scale, 0.0,

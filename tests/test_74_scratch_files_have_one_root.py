@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""票 19：删了 3 条（干净副本那条前提、豁免文件不见那条与豁免陈旧同规则 C、build tree probe 陈旧那条与前者同规则）：A/B/C 三条规则各留一条红路。重新立的条件：落点纪律多出第四条规则。"""
 # SELF-TEST-MODULE: tests/run_all.py -- the test tree's temp root (build/test-tmp) has exactly one implementation
 import ast
 import importlib.util

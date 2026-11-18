@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""票 19：删了 2 条（只缺一格那条与它上面那条同事实、dirty 回落那条与「回答来自这份读数自己那棵树」那条同事实）。重新立的条件：身份回落出现第三条来源。"""
 # SELF-TEST-MODULE: mise run test -- the writing side of the result files: the answer says who it is
 import glob
 import json
@@ -56,7 +55,7 @@ IDENTITY_CELLS = (
     ("cpu_count", "14"),
     ("stale_binary", "no"),
 )
-# 老读数那一整句人话是从一份真的老读数上抄下来的原样字节（那一句里少了一个空格）。
+# 那句人话是老读数的原样字节，含一个少掉的空格。
 LEGACY_CONTRACT = ("apart from the [HEADER] section, the elapsed fields on the [RUN] / [BLOCK] / [CASE] lines,"
                    " each module's [BLOCK] / [SKIP-CENSUS] lines, and the \"Ran N tests in ...s\" lines inside"
                    " the module transcripts, the two result files areline-for-line equivalent once sorted by"
@@ -349,7 +348,7 @@ class TheEntryPointPrintsTheVerdictTheReaderGaveTest(unittest.TestCase):
         write_text(os.path.join(repo, "fixture", "decoy.jsonl"), jsonl_text(other, run, modules, blocks, cases))
         write_text(os.path.join(repo, "fixture", "decoy.txt"), txt_text(other, run, modules, blocks, cases))
         write_text(os.path.join(repo, "tests", "run_all.py"), STUB_RUNNER)
-        # 假仓库必须自带一个 git 树：否则读者对老读数会往上问外面的真 checkout，两个时刻答案不同。
+        # 假仓库必须自带 git 树，否则读者会向上问到真 checkout。
         write_text(os.path.join(repo, "marker.txt"), "a tracked file of this fixture, so it has something"
                                                      " to be dirty about\n")
         write_text(os.path.join(repo, ".gitignore"), "build/\n__pycache__/\n")

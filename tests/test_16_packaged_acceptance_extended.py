@@ -1,22 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""包内验收的其余各面（净化环境、控制端口、语言渲染、shim 这条前门）。
-
-原来这里还判：包内那份 API 文档就是包内那个二进制渲染的那一份（连逐节、逐参数的名单一起）、
-部署白名单与包内文本双向对账、技能里每个指针落在它指的那一节标题上、缺了技能就红。
-那些判的都是同一句"这一份在包里、它就是那一份"，现在只判一处：tests/test_34_packaged_api_doc.py
-（被打包那一趟渲染出来、进了包内清单、清单里的摘要等于盘上字节），逐节与逐指针的那半直接不要了
-（一份文档换一种写法是合法改动）。重新立的条件：有人发现包内那三份文档从打包器之外的地方进包。
-
-票 03：help 那条原来还判 kind 列表里没有旧 session 家族，是旧物已删；今天只判每个可见名字的
-help 真的说它是 operator。重新立旧 kind 缺席的判据：产品把 kind 闭集报成格。
-
-
-票 13：删了 6 条。语言那一族的「README 的散文是那种语言」与它的反证（抽掉一行、点名语言与那个 key）判的是随包文本怎么写（归票 04）；「读数是一个 key 就红」是「清空目录让窗口渲染 key」的第二个反证；windeployqt 不吃机器 PATH 那条与 test_08_qt_whitelist 的 test_the_candidates_do_not_depend_on_the_machine_path 是同一件坏事；ps1 shim 到达同一个窗口、shim 导出的两批字节与 GUI/CLI 逐字节相同这两条各是已有判据的第二次判决。重新立的条件：某个 shim 不再被留下的那条覆盖，或随包文本有一个不靠措辞判的事实。
-
-第二轮（误咬表）：又删了 9 条（净化 PATH 逐字相等与它的翻转臂、len(steps)==8 的步骤布局、默认端口的结论句、偏好关掉那句 visible、proof_5、shim 的 PATH 相等、shim 依赖 PATH 那条、只断言准则命名入口的整树绿）。端口默认开只由三处同端口那条与 proof_4 判。重新立的条件：端口/窗口路径多出一件只有旧的一条能判的事实。"""
-# WINDOW-MODULE: 本模块把包内那扇窗口真的起起来（类级那一次、净化环境的控制端口、窗口路径），
-#   所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+# WINDOW-MODULE: 本模块起真窗口，需要窗口冷启动预算。
 import ast
 import io
 import json
@@ -251,7 +235,6 @@ def png_size(path):
 
 
 def operators_from_the_exit(payload):
-    """出口自己报的那张表：可见算子 -> 它声明的参数名（按声明次序）。"""
     return {str(entry.get("name", "")): [str(param.get("name", "")) for param in (entry.get("params") or [])]
             for entry in api_doc.visible_operators(payload)}
 
@@ -338,8 +321,7 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
                          "the exit declares %r takes %d value(s) (%s); this criterion handed %d"
                          % (name, len(declared), ", ".join(declared) or "none", len(values)))
         named = "".join(", %s=%r" % (param, value) for param, value in zip(declared, values))
-        # 那一段脚本的全局 result 才是答案带回来的那一格：光算一下 ['data'] 什么都不留下，
-        # 于是每一次读数都读成 {}（"真窗口答得出"就永远为假，而不是被它自己判出来）。
+        # 脚本要把结果写进全局 result；只算 ['data'] 会留下空读数。
         code = "import mmdm\nresult = mmdm.invoke_operator(%r%s)['data']\n" % (name, named)
         # 带 Windows 路径的代码走 stdin 不走命令行：msys 会把成对反斜杠并成一个。
         return self.call_ok(["run", "--"], stdin=code.encode("utf-8"))
@@ -362,9 +344,7 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
 
 
     def test_the_shim_reaches_that_window(self):
-        # 会话状态里没有「有没有窗口」那一格：要问宿主。这一份包装里那台上映的是真窗口（QPA=windows），
-        # 所以读窗口那条算子答得出它自己那几格；离屏空壳走的是**另一条路**——同一个名字按「要有窗口」
-        # 具名拒绝、rc 非零（不是"答一个空的 data"）。于是这里判那几格，不用「非空」把两种结局混成一句。
+        # 会话状态里没有「有没有窗口」那一格，要问宿主；真窗口与离屏空壳在同一算子名下给出不同结局，不能用「非空」混为一谈。
         _state_proc, state = self.call_operator("state")
         self.assertNotIn("has_window", state,
                          "the session state document still carries the window cell: %r" % state)
@@ -423,9 +403,6 @@ class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):
             run_bash_shim(tree, ["status"], self.work)
         self.assertIn("%s/%s" % (common.MCP_DIR, MCP_SHIM), str(caught.exception),
                       "the failure has to name the shim it looked for: %s" % caught.exception)
-        # 「放回去就绿」：用仍然存在的那个动词证明这扇前门真的驱动得动一台宿主 —— 一台后台宿主
-        # （数据根在包外）、run 一小段代码（rc=0 且那句 result 就在 stdout 上）、再按那条手势收掉它。
-        # 只要退出码的 --help 证明不了这件事。
         data = os.path.join(self.tmp, "host")
         os.makedirs(data, exist_ok=True)
         cli = os.path.join(self.stage, common.CLI_PACKAGE_NAME)

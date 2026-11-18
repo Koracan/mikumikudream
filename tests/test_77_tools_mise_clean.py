@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""原来这里逐字钉住 [OK] / [SUMMARY] / matched nothing / contradiction / whole run is in progress 这些句子；
-现在同一件事读机器面：入口的退出码与盘上还在不在（[DEL] / [KEEP] / [ORPHAN] 那几行是带字段的记录行，
-不是散文，照旧留着）。删掉的一条是 test_a_keep_that_matches_nothing_is_reported：它只有一句提示，
-没有读数孪生；若 clean 哪天写出自己的读数，再按格子重新立。
-
-票 20：25 条里删了 3 条。①「--purge 指到白名单目录里面」与「--purge 删掉一个白名单路径」是同一个事实 ②「每张
-白名单表里每一条都带理由」与「.dsh 资源白名单与 dsh_root.SUBS 两向对账」是同一个事实（后者已经把两张表都对上
-了，理由非空那一半留在它里面）③「重建要用的那四份 build 状态在表上」是拿今天这份表当判据：产品换一条同样正确的
-保白规则（比如用后缀而不是名字）它就红。
-"""
 # SELF-TEST-MODULE: mise run clean -- it judges the entry point that deletes things, not the product
 import importlib.util
 import os
@@ -241,8 +231,6 @@ class CleanArgumentsTest(unittest.TestCase):
         self.assertTrue(exists(repo, "build/_probe_facts/big.jsonl"), out)
         self.assertFalse(exists(repo, "build/tmp-probe/x.py"), out)
 
-    # test_a_keep_that_matches_nothing_is_reported 原来只判一句「--keep ... matched nothing」提示：
-    # 那是一句只有 stdout 才有的话，盘上没有孪生（dry run 什么都不删本来就绿）。整条删掉。
 
     def test_purge_deletes_a_whitelisted_path(self):
         repo = make_fake_repo("purge")
@@ -297,7 +285,7 @@ class CleanSafetyGateTest(unittest.TestCase):
         self.assertFalse(os.path.exists(target), out)
 
     def test_an_in_repo_build_dir_is_cleaned_alongside_build(self):
-        # dist / portable-build / test-tmp 都硬编码在 <repo>/build 下。
+        # 那几个目录都硬编码在构建目录下。
         repo = make_fake_repo("in-repo-build-dir")
         write(os.path.join(repo, "build2", "CMakeCache.txt"))
         write(os.path.join(repo, "build2", "src", "core", "mmdm_core.lib"))

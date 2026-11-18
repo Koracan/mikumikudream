@@ -1,28 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""每条算子的耗时与相位分布：一份可复跑的基准（取证工具，不是判据）。
+"""每条算子的耗时与相位分布：可复跑的取证基准，不是判据。
 
-这里跑的是**真资产**与一份与那次试用**同形状**的 268 条命令脚本（同帧、同骨、同算式）。它做四件事：
-
-1. 把那份脚本写到 --out（--script-name 决定文件名，--script-path 指向一份已经在那儿的），
-   --script-only 只做这一步就退：不起窗口、不出读数 —— 验收就是这样把新 API 那一份留在真资产旁边、
-   与那次试用那份并存的；
-2. **一条算子一条控制端口请求**地跑完，每条算子前后各读一次相位表（phases 算子），
-   记下这一次往返的墙钟与两次读的差；
-3. 把全部读数写成一份 JSON，并按 kind 打一张汇总表（条数 / 和 / 均值 / 最大，以及每一相的毫秒和）；
-4. --once：整个脚本作为**一条**请求跑一遍（那次试用与验收的那个形状），量它的总墙钟，
-   请求前后各读一次相位累计，再读一次会话状态说明这 268 条真的跑完了。
-
-为什么读数只取自这条缝：往返的墙钟是**调用方这一侧**量的（答案那五格里没有"这条请求跑了多久"这一格），
-相位累计是产品在旁边自己数的 —— 两者都出自**一次真跑**，这里一个都不自己算。
-
-相位读数的口径是**两次读的差**（本仓既有的成对读数形状）：读数只按**名字**取，不按位置；所以这里
-不假设那八个相位的顺序，也不假设一共只有八个键 —— 它按名字相减，名字不认识的照原样报出来。
-
-它**不进测试**：tests/ 里没有任何一条用例调它，它也不住在 tests/ 下。跑在验收与开发时。
-
-机器前提：数字都在**醒着的机器**上量；同一份 JSON 里记着跑它的这台机器（平台 / 核数），换机器
-读到的差异首先应当读成前提差异。
+用真资产跑一份 268 条命令的脚本：逐算子一条控制端口请求、前后各读一次相位表；
+--once 把整份脚本当一条请求跑；--script-only 只写脚本。
+墙钟在调用方这一侧量，相位累计由产品报出；相位差按名字算，不假设固定顺序或键数。
+机器前提（平台/核数）写进读数，数字随机器与负载移动。
 """
 import argparse
 import glob
@@ -42,33 +25,22 @@ REPO_ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-from door import door_codes  # noqa: E402 —— 开场那两次调用只有一份实现
-import dsh_root        # noqa: E402 —— .dsh/<子路径> 寻址的唯一实现
-import hashing         # noqa: E402 —— 文件 sha256 的唯一实现
-import verify_qt       # noqa: E402 —— Qt 安装根寻址的唯一实现
+from door import door_codes  # noqa: E402
+import dsh_root        # noqa: E402
+import hashing         # noqa: E402
+import verify_qt       # noqa: E402
 
-#: 那份脚本在 --out 里的名字（与那次试用里那份文件同名，形状也是它的形状）。
 SCRIPT_NAME = "complex_edits.py"
-#: 读数写成的 JSON 的名字。
 READINGS_NAME = "per-command-baseline.json"
 #: --once 那一跑读数写成的 JSON 的名字（与逐条那一份分开，两次跑互不覆盖）。
 ONCE_READINGS_NAME = "one-request-baseline.json"
-#: 一个请求最多等多久（真资产上单条命令可以是秒级）。
 DEFAULT_TIMEOUT_S = 1800.0
-#: 相位读数里那两格的名字（产品那边两条读数都报，这里一条不自己造）。
 CALLS_KEY = "calls"
 MS_KEY = "ms"
 
 
-# ============================ 那份 268 条命令的脚本 ============================
-
-
 def plan_complex():
-    """那次试用那 268 条命令，按顺序（同帧、同骨、同算式）。
-
-    返回 [{"code", "frame", "kind"}]：code 是交给会话的那一行调用，frame 是这一条命令站在的帧
-    （None = 它不切帧），kind 是分相汇总用来分组的那个稳定名。
-    """
+    """那 268 条命令，按顺序。-> [{"code", "frame", "kind"}]。"""
     cmds = []
 
     def add(code, frame, kind):
@@ -151,7 +123,6 @@ def plan_complex():
 
 
 def script_text(cmds):
-    """同一份计划写成一份可直接交给会话的 Python 脚本（与那次试用那份同一个骨架）。"""
     lines = ["import math", "import json", "import mmdm", "",
              'print("=== Complex Multi-Bone Edit Script (equivalent shape) ===")',
              "state = mmdm.invoke_operator('state')['data']",
@@ -164,15 +135,8 @@ def script_text(cmds):
     return "\n".join(lines) + "\n"
 
 
-# ============================ 控制端口那条缝 ============================
-
-
 def qt_bin_dir():
-    """把 Qt 的 bin 目录找出来（没有就返回 None，由调用方的 PATH 自己负责）。
-
-    优先读显式覆盖 $MMDM_QT_ROOT（那是权威），否则问 Qt 的定位器。窗口程序自己找不到 Qt6 的
-    DLL 时**一个字都不打印**就退出（rc=127），所以这一步不能猜。
-    """
+    """找 Qt 的 bin 目录（没有就返回 None）；先读显式覆盖 MMDM_QT_ROOT，避免窗口静默退出。"""
     explicit = os.environ.get("MMDM_QT_ROOT")
     roots = []
     if explicit:
@@ -194,7 +158,6 @@ def default_asset(sub, name):
 
 
 def exchange(port, payload, read_timeout):
-    """一条连接一条请求一条响应：请求以 NUL 结尾，**不半关**（响应也以 NUL 结尾）。"""
     sock = socket.create_connection(("127.0.0.1", port), timeout=read_timeout)
     try:
         sock.sendall(payload + b"\x00")
@@ -210,7 +173,6 @@ def exchange(port, payload, read_timeout):
 
 
 class Port(object):
-    """起一个窗口、在它自己那个数据根上说话。注入一律清掉：这份读数不许继承本机的开关。"""
 
     INJECTIONS = ("MMDM_CONTROL_PORT_MODAL", "MMDM_CONTROL_PORT_SEND_FAULT", "MMDM_UI_LANG",
                   "MMDM_UI_LANG_CLICKS", "MMDM_FILE_DIALOG_ANSWERS", "MMDM_DATA_MODE")
@@ -296,7 +258,6 @@ class Port(object):
 
 
 def phase_delta(before, after):
-    """两次累计读数之差：按**名字**相减，不假设顺序，也不假设只有八个键。"""
     delta = {}
     for name in sorted(set(before) | set(after)):
         was = before.get(name) if isinstance(before.get(name), dict) else {}
@@ -308,15 +269,11 @@ def phase_delta(before, after):
 
 
 def phase_sums(rows):
-    """一组命令的相位和（毫秒）：先把每条命令的差加起来，再按名字合。"""
     sums = {}
     for row in rows:
         for name, reading in (row.get("phases") or {}).items():
             sums[name] = sums.get(name, 0.0) + float(reading.get(MS_KEY) or 0.0)
     return {name: round(value, 3) for name, value in sorted(sums.items())}
-
-
-# ============================ 汇总 ============================
 
 
 def by_kind(rows):
@@ -353,20 +310,15 @@ def print_summary(rows, summary, phase_totals):
 
 
 def premise_text():
-    """机器前提（两种模式写进 JSON 的同一句）：数字随机器与负载移动，读的是两次跑之间的差。"""
     return ("measured on an awake machine: %s, %s, %d cpus (numbers move with the machine and with load -"
             " read a difference across two runs, not an absolute)"
             % (platform.platform(), platform.machine(), os.cpu_count() or 0))
 
 
 def script_facts(path):
-    """那份脚本的两个事实（票面要记的两格）：sha256 与行数。"""
     with open(path, encoding="utf-8") as handle:
         text = handle.read()
     return hashing.sha256_file(path), len(text.splitlines())
-
-
-# ============================ main ============================
 
 
 def parse_args(argv=None):
@@ -403,12 +355,6 @@ def parse_args(argv=None):
 
 
 def run_once(args, cmds, script_path, script_sha256, script_lines, model, motion):
-    """整个脚本作为**一条**请求跑一遍（那次试用与验收的形状），量它的总墙钟。
-
-    读数只有三个来源，一个都不自己造：这一次请求的墙钟（这里量的）、答案那五格（结果 / 两个流 /
-    一行人话）、会话状态那一条只读读数（commands / undo_depth 说明这 268 条真的跑完了）、以及相位表
-    （请求前后各读一次，差就是这一跑的分相分布）。
-    """
     out = os.path.abspath(args.out)
     started = time.time()
     document = {
@@ -476,7 +422,6 @@ def run_once(args, cmds, script_path, script_sha256, script_lines, model, motion
 
     answer = document["answer"]
     state = answer.get("state") if isinstance(answer.get("state"), dict) else {}
-    #   原始秒数先打，别的话都在它后面。
     print("[BASELINE] one request: wall_s %.3f" % (answer.get("wall_s") or 0.0))
     print("[BASELINE] status %s  message %s" % (answer.get("status"), answer.get("message") or "-"))
     print("[BASELINE] state.commands %s  state.undo_depth %s"
@@ -518,7 +463,6 @@ def main(argv=None):
     script_sha256, script_lines = script_facts(script_path)
 
     if args.script_only:
-        #   只写脚本：不起窗口、不出读数 —— 验收把这份脚本留在真资产旁边，与那次试用那份并存。
         print("[BASELINE] script      %s" % script_path)
         print("[BASELINE] script_sha256 %s" % script_sha256)
         print("[BASELINE] script_lines %d" % script_lines)

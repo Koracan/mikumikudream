@@ -267,9 +267,7 @@ common = types.SimpleNamespace(CLI_BUILD_NAME="mmdm.exe")
 def make_repo(name, modules, edits=(), ninja=("mmdm.exe",), gui_exe=False, src="// fake\n",
               registries=None, portable=True):
     repo = os.path.join(TMP, name)
-    #  A run that was killed mid-block leaves its fake tree behind, and on Windows a file in it can stay held
-    #  for a moment. Move such a tree aside instead of waiting for it: a criterion may not sleep, and a leftover
-    #  tree must not turn into a bare FileExistsError from makedirs three lines later.
+    # Windows 上被杀的块会留下暂时被占的假树；把它挪开而不是等待，判据不睡。
     for attempt in range(20):
         shutil.rmtree(repo, ignore_errors=True)
         if not os.path.exists(repo):

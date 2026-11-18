@@ -1,32 +1,11 @@
 # -*- coding: utf-8 -*-
-"""一个 case 从头跑到尾，并把全过程写进 run.json。
+"""跑一个 case，全过程写进 run.json；每次调用起一个新的 MMD 进程，物理状态不跨 case 继承。
 
-一次调用 = **一个全新的 MMD 进程**（物理状态不跨 case 继承）。步骤（每一步都记进 run.json）：
+步骤：解析安装 -> 部署采集器并改写插件 ini -> 起 MMD 并找本进程的窗口 ->
+拖放载入模型与动作 -> 设物理开关 -> 帧号框设到起始帧 -> 导出 AVI ->
+等采集器收工并搬出 AVI -> 逐字节还原安装 -> 读回 oracle 并写摘要。
 
-  1. 解析安装（显式路径，见 install.resolve）
-  2. 把采集器 scripts/mmd_oracle_collect.py + tools/hashing.py + 配置装进安装；改写插件 ini（UTF-16）
-  3. 起 MMD（不带命令行参数），找**属于这个 pid** 的主窗口
-  4. 拖放载入模型 -> 点掉「モデル情報」-> 拖放载入动作 -> 点掉它的框
-  5. 物理：on = 265（常开）/ off = 272；--hard-reset 走「272 再 265」；--reset-bodies 走 268
-  6. 帧号框设到 start 帧（可先播一段再回来）
-  7. 文件 -> 导出AVI（223）：保存框与「AVI导出设定」**用真鼠标键盘**填（见下）
-  8. 等采集器收工（oracle.jsonl + provenance.json），把 AVI 从安装里搬出来
-  9. **逐字节还原安装**（Deployment.restore），拿 hash_table() 当证据
- 10. 读回 oracle.jsonl（oracle.Oracle），把点名的骨的轨迹摘要写进 run.json
-
-为什么两个对话框必须用真输入 
-
-  Win32.bound_set_text()（WM_SETTEXT）**确实**能写进 MMD 自己的对话框（WM_GETTEXTLENGTH 0 -> 1），
-  但按「确定」的那一刻 MMD 立刻以 0xC0000094（整数除零）死掉（票 08 实测）。
-  所以这一段是唯一的真键鼠区间：动手之前先拿桌面锁，点之前先 WindowFromPoint 确认像素属于本进程，
-  点完立刻放锁。见 docs/agents/windows-pitfalls.md 与 desktop_lock.DesktopLock。
-
-不能做的两件事（都不是「小心一点」就能避免的）
-
-  * 不要用 taskkill /F /IM MikuMikuDance*.exe 收尾：同一个映像名下可能有另一个 agent 的 MMD。
-    这里只收**我们自己起的那一台**（mmd.MMD.kill：手里那份句柄，不是号）。
-  * 不要把模型放到命令行上：另一个 ticket 实测那样会让模型载入但主窗口永远不可见、
-    WM_COMMAND 没有反应（本票没有重测；README 的「未验证」一节记着）。
+导出时的两个对话框用真鼠标键盘填，真输入期间先拿桌面锁，点之前确认像素属于本进程。
 """
 import datetime
 import json
@@ -48,16 +27,15 @@ SAVE_DIALOG_TITLE = "导出AVI"          # shell 的保存框（标题里带这�
 AVI_SETTINGS_TITLE = "AVI导出设定"     # MMD 自己的导出设定框
 OVERWRITE_TITLE = "确认另存为"         # shell 的「要不要覆盖」框
 
-#: 采集器收工时那个框里会出现这些词之一（采集器自己写的文案）。
+#: 采集器收工框里会出现的词。
 COLLECTOR_HINTS = ("oracle", "采集")
 
 
 class CaseAborted(RuntimeError):
-    """没做成任何真输入就退出了（例如桌面锁拿不到）——**不是**采到了坏数据。"""
+    """没做成任何真输入就退出，与采到坏数据不同。"""
 
 
 class CaseSpec(object):
-    """一次 case 的全部入参。"""
 
     def __init__(self, case, model, motion, out_dir, install=None, physics="on",
                  start=0, end=30, fps=30, hard_reset=False, reset_bodies=False,
@@ -91,7 +69,7 @@ class CaseSpec(object):
 
 
 def make_log(logfile):
-    """日志同时进 stdout 与 <out>/run.log（人看的现场）。"""
+    """日志同时进 stdout 与运行目录下的 run.log。"""
     handle = open(logfile, "a", encoding="utf-8")
 
     def log(message):
@@ -119,9 +97,8 @@ def install_out(mmd):
     return os.path.join(os.path.dirname(mmd.exe), "out")
 
 
-# ------------------------------------------------------------------ 装 / 载入
 def deploy(spec, install, log, rec):
-    """把采集器、hashing.py、配置装进去，并改写插件 ini。返回 Deployment（调用方负责还原）。"""
+    """装好采集器与配置、改写插件 ini；返回 Deployment，由调用方还原。"""
     dep = I.Deployment(install, log)
     collector_src = os.path.join(spec.repo, "scripts", I.COLLECTOR_FILENAME)
     hashing_src = os.path.join(spec.repo, "tools", I.HASHING_FILENAME)
@@ -171,14 +148,10 @@ def deploy(spec, install, log, rec):
 
 
 def load_inputs(mmd, spec, log, rec):
-    """拖放模型 -> 点框 -> 拖放动作 -> 点框。"""
     rec["drops"] = []
     rec.setdefault("cross_process_alloc", {})
     mmd.drop([spec.model])
     time.sleep(3.0)
-    # 量一次「模型对话框还开着」的时候能不能往 MMD 里分配内存 
-    # 另一个 ticket 报的是「载入模型之后 VirtualAllocEx 开始被拒」。这里不传这句话，只量：
-    # 三个时刻的值都进 run.json 的 cross_process_alloc，读的人拿数说话。
     rec["cross_process_alloc"]["with_model_dialog_open"] = W.try_cross_process_alloc(mmd.proc.pid)
     body = mmd.dismiss_messagebox(timeout=12)
     rec["drops"].append({"path": spec.model, "dialog": body})
@@ -194,7 +167,7 @@ def load_inputs(mmd, spec, log, rec):
 
 
 def set_physics(mmd, spec, log, rec):
-    """物理开关：off = 272；on = 265（必要时先切），--hard-reset 走「272 再 265」。"""
+    """off = 272；on = 265（必要时先切）；--hard-reset 走 272 再 265。"""
     before = mmd.physics_states()
     rec["physics"] = {"mode": spec.physics, "menu_before": before}
     if spec.physics == "off":
@@ -221,10 +194,8 @@ def set_physics(mmd, spec, log, rec):
     log("the physics menu: %s" % {k: v["checked"] for k, v in rec["physics"]["menu_after"].items()})
 
 
-# ------------------------------------------------------------------ 真输入那一段
 def drive_save_dialog(mmd, dialog, target, log, rec, out_dir):
-    """shell 的保存框：文件名是 DirectUI 元素（带 id 1001 的 Edit 是隐藏的输入法停放窗口，
-    对它 WM_SETTEXT 没有效果），只能点进上面的 ComboBox 用**真键盘**打字。"""
+    """保存框的文件名是 DirectUI 元素，只能用真键盘打进 ComboBox。"""
     rec["save_dialog"] = mmd.dialog_snapshot(dialog)
     button = next((k for k in W.descendants(dialog)
                    if W.ctrl_id(k) == 1 and W.class_name(k) == "Button"), None)
@@ -292,10 +263,7 @@ def drive_save_dialog(mmd, dialog, target, log, rec, out_dir):
 
 
 def drive_avi_settings(mmd, dialog, spec, log, rec, out_dir):
-    """MMD 自己的「AVI导出设定」：三个框**逐字**打进去，再用 WM_GETTEXTLENGTH 核对。
-
-    这里的每一个字都是真键盘 （见模块开头：WM_SETTEXT 填这个框会让 MMD 以 0xC0000094 死掉）。
-    """
+    """三个框逐字用真键盘填，再用 WM_GETTEXTLENGTH 核对。"""
     rec["avi_dialog"] = mmd.dialog_snapshot(dialog)
     controls = {W.ctrl_id(k): k for k in W.descendants(dialog)}
     W.focus_window(dialog)
@@ -328,7 +296,7 @@ def drive_avi_settings(mmd, dialog, spec, log, rec, out_dir):
 
 
 def export_avi(mmd, spec, log, rec, lock):
-    """导出：拿锁 -> 223 -> 保存框 -> AVI 设定框 -> 放锁。全程真输入都在锁里。"""
+    """拿锁后做全部真输入，最后放锁。"""
     rec["export_steps"] = []
     rec["screenshots"] = spec.screenshots
     if not lock.acquire(timeout=spec.lock_timeout):
@@ -351,8 +319,7 @@ def export_avi(mmd, spec, log, rec, lock):
         target = os.path.join(install_out(mmd), "harness_%s.avi" % spec.case)
         drive_save_dialog(mmd, dialog, target, log, rec, spec.out_dir)
 
-        # 保存框关掉之后，shell 的「确认另存为」可能**晚一点**才冒出来（实测两种顺序都出现过）：
-        # 它是模态的，不答掉下一步的「AVI导出设定」永远不会出现。等它的同时顺手答。
+        # 确认另存为框可能晚一点出现；它是模态的，不答掉就等不到 AVI 设定框。
         settings = None
         deadline = time.time() + spec.export_timeout
         seen = []
@@ -395,7 +362,6 @@ def export_avi(mmd, spec, log, rec, lock):
 
 
 def wait_for_collector(mmd, spec, log, rec):
-    """等采集器收工：先看那个框，其次看产物齐了、RecWindow 没了。"""
     deadline = time.time() + spec.collector_timeout
     message = None
     while time.time() < deadline:
@@ -427,9 +393,8 @@ def wait_for_collector(mmd, spec, log, rec):
     return message
 
 
-# ------------------------------------------------------------------ 主流程
 def run_case(spec, log):
-    """跑一个 case，返回 run.json 的那份 dict。**任何**退出路径上安装都被还原。"""
+    """返回 run.json 的内容；任何退出路径上都还原安装。"""
     rec = {"case": spec.case, "started": _now(),
            "harness": {"version": HARNESS_VERSION, "module": __file__},
            "spec": spec.as_dict()}
@@ -485,9 +450,6 @@ def run_case(spec, log):
             log("aborted: %s" % aborted)
         else:
             wait_for_collector(mmd, spec, log, rec)
-            # 只搬**这次运行新出现**的文件 
-            # 早先的版本拿 listdir(out) 当「新文件」，把安装里原有的 31 个 AVI 一起搬走了 ——
-            # 那是数据损坏，不是交接。判据只能是「开工时清单里没有它」。
             after = set(os.listdir(install.out)) if os.path.isdir(install.out) else set()
             new_names = sorted(n for n in after - out_before
                                if os.path.isfile(os.path.join(install.out, n)))
@@ -503,17 +465,11 @@ def run_case(spec, log):
                     rec["avi"]["copied"].append(dst)
                 except OSError as exc:               # pragma: no cover
                     rec["avi"]["copy_errors"].append("%s: %s" % (name, exc))
-            # 这一次运行到底碰了安装里的哪些文件 
-            # 「渲染到 AVI 文件」写哪儿由 MMD 自己的保存框决定（输入法全角会把路径换成
-            # C：、Users、… 那种，落到 <MMD>/bak/<子目录>/ 下），所以必须当场记下来，
-            # 而不是假设它在 out/。
             rec["install_changes_during_run"] = dep.changes()
         mmd.close()
         if mmd.proc is not None:
             rec["mmd_exit_code"] = mmd.proc.returncode
     except Exception as exc:
-        # 失败也要留证据 ：run.json 是这一趟的现场记录，不是「成功才有」的装饰；
-        # 没有它，下一次只能靠重跑才知道当时窗口长什么样。
         rec["error"] = "%s: %s" % (type(exc).__name__, exc)
         rec["traceback"] = traceback.format_exc()
         log("failed: %s" % rec["error"])
@@ -543,7 +499,6 @@ def run_case(spec, log):
             else:
                 log("the install was restored byte for byte (all %d hashes identical)" % len(rec["install_hashes"]["files"]))
 
-    # 读回：采集器把 oracle.jsonl / provenance.json 直接写进 spec.out_dir
     rec["oracle"] = {"path": os.path.join(spec.out_dir, "oracle.jsonl"),
                      "provenance_path": os.path.join(spec.out_dir, "provenance.json"),
                      "rows": 0, "bones": [], "frame_span": None}

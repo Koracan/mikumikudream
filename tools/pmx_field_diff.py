@@ -1,20 +1,5 @@
 #!/usr/bin/env python3
-"""全字段 dump + 语义合法性审计 + 「崩溃组 vs 可载入组」对差（票 02c）。
-
-三件事：
-
-1. dump_fields(path)：把一份 PMX 的**每一个字段**读成扁平字典（键是路径，值是数值）。
-   解析完全交给 pmx_strict_parser（只按头部声明宽度读），并且在每段结束时断言
-   「当前位置 == 严格解析器给出的该段结束位置」—— 两套实现只要有一处不一致就会立刻炸，
-   所以这个 dump 不会静默漂移。
-
-2. semantic_audit(path)：结构合法之外还要查**语义**：
-   骨骼父子自指/成环/根骨 parent 是否为 -1、付与链成环、IK 自指、
-   刚体/关节索引与数值、NaN/Inf、重名、空表示枠、材质面数与纹理索引、纹理文件是否存在。
-
-3. --cross：给定「崩溃组」与「可载入组」，输出两张表：
-   A. 组内全一致、组间不同（嫌疑清单）
-   B. 语义审计里任何一份出现的红旗
+"""逐字段 dump、语义审计，以及崩溃组与可载入组的对差。
 
 用法：
   python tools/pmx_field_diff.py --fields FILE...
@@ -38,7 +23,7 @@ class Drift(Exception):
 
 
 class Cursor:
-    """按严格解析器的分段锚点，把每个字段都记下来；段末必须落回锚点。"""
+    """按严格解析器的分段锚点记录每个字段；段末必须落回锚点。"""
 
     def __init__(self, data, widths, enc, addUV, expect):
         self.d = data
@@ -362,8 +347,6 @@ def dump_fields(path):
     return c.v
 
 
-# ------------------------------------------------------------------ 语义审计
-
 def _finite(x):
     if isinstance(x, tuple):
         return all(_finite(y) for y in x)
@@ -373,14 +356,13 @@ def _finite(x):
 
 
 def semantic_audit(path, texture_dir=None):
-    """返回 (problems, facts)。problems 是红旗列表，facts 是要人工看的数字。"""
+    """-> (problems, facts)：红旗列表与要人工看的数字。"""
     f = dump_fields(path)
     problems = []
     facts = OrderedDict()
 
     base = texture_dir if texture_dir is not None else os.path.dirname(path)
 
-    # 1. 骨骼图
     nb = f["$.n_bones"]
     names = [f["bone%d.name" % i] for i in range(nb)]
     facts["bones"] = [(i, f["bone%d.name" % i], f["bone%d.parent" % i], f["bone%d.layer" % i],
@@ -412,7 +394,6 @@ def semantic_audit(path, texture_dir=None):
     if not roots:
         problems.append("no root bone with parent == -1 (MMD needs one root)")
 
-    # 付与链
     for i in range(nb):
         ap = f.get("bone%d.append_parent" % i)
         if ap is None:
@@ -432,7 +413,6 @@ def semantic_audit(path, texture_dir=None):
             if cur in seen and cur != -1:
                 problems.append("the append chain of bone[%d] %r is cyclic" % (i, names[i]))
 
-    # IK
     for i in range(nb):
         if not (f["bone%d.flags" % i] & 0x20):
             continue
@@ -459,7 +439,6 @@ def semantic_audit(path, texture_dir=None):
                 if any(a > b for a, b in zip(lo, hi)):
                     problems.append("bone[%d] %r IK link %d angle limit min > max: %r %r" % (i, names[i], k, lo, hi))
 
-    # 2. 刚体
     nr = f["$.n_rigid_bodies"]
     for i in range(nr):
         b = f["rb%d.bone" % i]
@@ -476,7 +455,6 @@ def semantic_audit(path, texture_dir=None):
         if f["rb%d.mass" % i] < 0:
             problems.append("rb[%d] mass=%r < 0" % (i, f["rb%d.mass" % i]))
 
-    # 3. 关节
     nj = f["$.n_joints"]
     for i in range(nj):
         if f["jt%d.type" % i] > 5:
@@ -489,7 +467,6 @@ def semantic_audit(path, texture_dir=None):
         if a == b:
             problems.append("jt[%d] both bodies point at the same rigid body (%d)" % (i, a))
 
-    # 4. 形态
     nmo = f["$.n_morphs"]
     for i in range(nmo):
         mt = f["morph%d.type" % i]
@@ -524,7 +501,6 @@ def semantic_audit(path, texture_dir=None):
                 if not 0 <= r < nr:
                     problems.append("morph[%d] Impulse rigid body %d out of range" % (i, r))
 
-    # 5. 表示枠
     nf = f["$.n_frames"]
     facts["frames"] = [(f["frame%d.name" % i], f["frame%d.special" % i], f["frame%d.n_elements" % i])
                        for i in range(nf)]
@@ -544,7 +520,6 @@ def semantic_audit(path, texture_dir=None):
                 if not 0 <= v < nmo:
                     problems.append("frame[%d] morph element %d out of range" % (i, v))
 
-    # 6. 材质 + 纹理
     nm = f["$.n_materials"]
     total = sum(f["mat%d.index_count" % i] for i in range(nm))
     facts["material_index_sum"] = total
@@ -563,7 +538,6 @@ def semantic_audit(path, texture_dir=None):
             if v != -1 and not 0 <= v < nt:
                 problems.append("mat[%d].%s=%d out of range (the texture count is %d)" % (i, key, v, nt))
 
-    # 7. NaN / Inf
     bad = [k for k, v in f.items() if isinstance(v, (float, tuple)) and not _finite(v)]
     if bad:
         problems.append("NaN/Inf fields: %r" % bad[:8])

@@ -1,21 +1,19 @@
 #!/usr/bin/env python3
-"""严格 PMX (2.0 / 2.1) 解析器 —— 票 02c。
+"""严格 PMX (2.0 / 2.1) 解析器。
 
-它**独立于 nanoem、独立于本仓库的 C++ 写侧**：布局直接按 PMX 规范实现，只相信
-文件头里声明的六个索引宽度字节。目的：在「真实 MMD 载入即崩溃」这类问题上，
-给出「哪一段、哪个字节偏移、哪个字段、宽度不一致」的可定位证据。
+它独立于 nanoem 与本仓的 C++ 写侧：布局按规范实现，只信文件头声明的六个索引宽度字节。
+它要给出哪一段、哪个字节偏移、哪个字段与宽度不一致的可定位证据。
+这份报告是宽度不一致问题的证据表。
 
-与其它读取器的区别（这正是它存在的理由）：
-  * 只按**头部声明的宽度**读每个索引，绝不按「读起来恰好合适」的宽度自适应；
-  * 解析结束位置必须**恰好等于文件长度**（多一个字节少一个字节都是错）；
-  * 每个索引字段必须 < 对应段的元素个数（含交叉引用）；
-  * 每个计数字段与实际元素个数一致；
-  * 对每个宽度槽位，按 1/2/4 各试一遍，报告哪种宽度下文件才自洽。
+索引只按声明宽度读，绝不按「读起来合适」自适应；解析必须恰好在文件末尾结束；
+每个索引都要小于对应段的元素数，每个计数都要与实际元素数一致；
+每个宽度槽位还要按 1/2/4 各试一遍，报告哪种宽度下文件自洽。
+宽度试验只改一个槽位，其余保持声明值。
 
 用法：
-  python tools/pmx_strict_parser.py FILE...            # 人类可读报告
-  python tools/pmx_strict_parser.py --json FILE...     # 机器可读（回归测试用）
-  python tools/pmx_strict_parser.py --expect-ok FILE...  # 自洽则退出码 0
+  python tools/pmx_strict_parser.py FILE...
+  python tools/pmx_strict_parser.py --json FILE...
+  python tools/pmx_strict_parser.py --expect-ok FILE...
 """
 from __future__ import annotations
 
@@ -28,7 +26,6 @@ from typing import Any
 MAGIC = b"PMX "
 SETTING_COUNT = 8
 
-# 头部六个索引宽度字节的名字，顺序与 PMX 规范一致。
 WIDTH_SLOTS = (
     "vertex_index_size",
     "texture_index_size",
@@ -63,7 +60,6 @@ SKINNING_SDEF = 3
 SKINNING_QDEF = 4
 SKINNING_TYPES = {0, 1, 2, 3, 4}
 
-# 段名（报告里用），顺序即文件里的顺序。
 SECTION_ORDER = [
     "model_info",
     "vertices",
@@ -100,17 +96,17 @@ class PmxError(Exception):
 
 @dataclass
 class IndexRef:
-    """一次索引读取的记录，用于事后做「值 < 元素个数」的交叉校验。"""
+    """一次索引读取的记录，用来事后核「值 < 元素个数」。"""
 
     section: str
     field: str
     offset: int
     raw: int
     value: int
-    slot: str            # 用哪个头部宽度写的（'vertex_index_size' / ...）
-    target: str          # 指向哪个段（'vertices' / 'bones' / ...）
-    nullable: bool       # -1 是否合法（PMX 里「无」写全 F）
-    label: str           # 人类可读的所属（例如 'bone[3] 左ひざ'）
+    slot: str
+    target: str
+    nullable: bool
+    label: str
 
 
 @dataclass
@@ -144,7 +140,6 @@ class Reader:
         self.out = Parsed(path=path, size=len(data))
         self.out.widths = dict(widths)
 
-    # ---- 基础读取 -----------------------------------------------------
     def need(self, k: int) -> None:
         if self.pos + k > self.n:
             raise PmxError(
@@ -204,7 +199,7 @@ class Reader:
 
 def parse(data: bytes, path: str = "", widths_override: dict[str, int] | None = None,
           validate_refs: bool = True) -> Parsed:
-    """按头部声明的宽度严格解析。任何异常都被转成 Parsed.errors，不向外抛。"""
+    """按声明宽度严格解析；异常都转成 Parsed.errors，不向外抛。"""
     r = Reader(data, {}, path)
     try:
         _parse_header(r)
@@ -215,7 +210,7 @@ def parse(data: bytes, path: str = "", widths_override: dict[str, int] | None = 
         _parse_body(r)
     except PmxError as e:
         r.out.errors.append(e.as_dict())
-    except Exception as e:  # noqa: BLE001 - 任何意外都要变成可定位的报告
+    except Exception as e:  # noqa: BLE001
         r.out.errors.append({
             "message": f"unexpected {type(e).__name__}: {e}",
             "offset": r.pos, "section": r.section, "field": "",
@@ -254,7 +249,7 @@ def _parse_header(r: Reader) -> None:
         widths[slot] = size
     r.widths = widths
     r.out.widths = dict(widths)
-    # magic(4) + version(4) + setting_count(1) + encoding(1) + additional_uv(1) + 6 widths = 17
+    # 头部各字段定长，所以宽度字节从偏移 11 开始。
     r.out.sections["header"] = [0, r.pos]
 
 
@@ -269,7 +264,6 @@ def _end(r: Reader, name: str) -> None:
 
 
 def _parse_body(r: Reader) -> None:
-    # --- 模型信息 ---
     _begin(r, "model_info")
     r.out.extra["model_name"] = r.text()
     r.out.extra["model_name_en"] = r.text()
@@ -277,13 +271,12 @@ def _parse_body(r: Reader) -> None:
     r.out.extra["model_comment_en"] = r.text()
     _end(r, "model_info")
 
-    # --- 顶点 ---
     _begin(r, "vertices")
     n = r.count("vertex_count")
     for i in range(n):
-        r.floats(3)                     # position
-        r.floats(3)                     # normal
-        r.floats(2)                     # uv
+        r.floats(3)
+        r.floats(3)
+        r.floats(2)
         r.floats(r.out.additional_uv * 4)
         at = r.pos
         skin = r.u8()
@@ -305,16 +298,15 @@ def _parse_body(r: Reader) -> None:
             r.index("bone_index_size", "bones", label, "vertex.bone[0]")
             r.index("bone_index_size", "bones", label, "vertex.bone[1]")
             r.f32()
-            r.floats(9)                 # C, R0, R1
-        else:  # QDEF
+            r.floats(9)
+        else:
             for k in range(4):
                 r.index("bone_index_size", "bones", label, f"vertex.bone[{k}]")
             r.floats(4)
-        r.f32()                         # edge
+        r.f32()
     r.out.counts["vertices"] = n
     _end(r, "vertices")
 
-    # --- 面索引 ---
     _begin(r, "indices")
     n = r.count("index_count")
     for i in range(n):
@@ -322,7 +314,6 @@ def _parse_body(r: Reader) -> None:
     r.out.counts["indices"] = n
     _end(r, "indices")
 
-    # --- 纹理表 ---
     _begin(r, "textures")
     n = r.count("texture_count")
     r.out.extra["textures"] = []
@@ -331,7 +322,6 @@ def _parse_body(r: Reader) -> None:
     r.out.counts["textures"] = n
     _end(r, "textures")
 
-    # --- 材质 ---
     _begin(r, "materials")
     n = r.count("material_count")
     r.out.extra["materials"] = []
@@ -339,22 +329,22 @@ def _parse_body(r: Reader) -> None:
         label = f"materials[{i}]"
         name = r.text()
         r.text()
-        r.floats(4)                     # diffuse
-        r.floats(3)                     # specular
-        r.f32()                         # specularity
-        r.floats(3)                     # ambient
-        r.u8()                          # draw flag
-        r.floats(4)                     # edge color
-        r.f32()                         # edge size
+        r.floats(4)
+        r.floats(3)
+        r.f32()
+        r.floats(3)
+        r.u8()
+        r.floats(4)
+        r.f32()
         diffuse_tex = r.index("texture_index_size", "textures", label, "material.diffuse_texture")
         sphere_tex = r.index("texture_index_size", "textures", label, "material.sphere_texture")
-        r.u8()                          # sphere mode
+        r.u8()
         common_toon = r.u8()
         if common_toon != 0:
-            toon = r.u8()               # 共享 toon：**1 字节**，不是 texture_index_size
+            toon = r.u8()               # 共享 toon 只有 1 字节，不是 texture_index_size。
         else:
             toon = r.index("texture_index_size", "textures", label, "material.toon_texture")
-        r.text()                        # memo
+        r.text()
         face_count = r.i32()
         r.out.extra["materials"].append({
             "name": name, "index_count": face_count,
@@ -364,7 +354,6 @@ def _parse_body(r: Reader) -> None:
     r.out.counts["materials"] = n
     _end(r, "materials")
 
-    # --- 骨骼 ---
     _begin(r, "bones")
     n = r.count("bone_count")
     r.out.extra["bone_names"] = []
@@ -372,9 +361,9 @@ def _parse_body(r: Reader) -> None:
         label = f"bones[{i}]"
         name = r.text()
         r.text()
-        r.floats(3)                     # position
+        r.floats(3)
         r.index("bone_index_size", "bones", label, "bone.parent")
-        r.i32()                         # layer
+        r.i32()
         flags = r.u16()
         if flags & BONE_FLAG_TAIL_IS_BONE:
             r.index("bone_index_size", "bones", label, "bone.tail")
@@ -391,19 +380,18 @@ def _parse_body(r: Reader) -> None:
             r.i32()
         if flags & BONE_FLAG_IK:
             r.index("bone_index_size", "bones", label, "bone.ik_target")
-            r.i32()                     # loop
-            r.f32()                     # angle limit
+            r.i32()
+            r.f32()
             links = r.count("ik_link_count", max_count=1_000_000)
             for k in range(links):
                 r.index("bone_index_size", "bones", label, f"bone.ik_link[{k}].bone")
-                if r.u8():              # angle limit flag
+                if r.u8():
                     r.floats(3)
                     r.floats(3)
         r.out.extra["bone_names"].append(name)
     r.out.counts["bones"] = n
     _end(r, "bones")
 
-    # --- 形态 ---
     _begin(r, "morphs")
     n = r.count("morph_count")
     r.out.extra["morphs"] = []
@@ -411,7 +399,7 @@ def _parse_body(r: Reader) -> None:
         label = f"morphs[{i}]"
         name = r.text()
         r.text()
-        r.u8()                          # category
+        r.u8()
         at = r.pos
         mtype = r.u8()
         if mtype not in MORPH_TYPES:
@@ -437,31 +425,30 @@ def _parse_body(r: Reader) -> None:
         elif mtype == MORPH_MATERIAL:
             for k in range(count):
                 r.index("material_index_size", "materials", label, f"morph.material[{k}].material")
-                r.u8()                  # calc mode
-                r.floats(4)             # diffuse
-                r.floats(3)             # specular
-                r.f32()                 # specularity
-                r.floats(3)             # ambient
-                r.floats(4)             # edge color
-                r.f32()                 # edge size
-                r.floats(4)             # texture coefficient
-                r.floats(4)             # sphere coefficient
-                r.floats(4)             # toon coefficient
+                r.u8()
+                r.floats(4)
+                r.floats(3)
+                r.f32()
+                r.floats(3)
+                r.floats(4)
+                r.f32()
+                r.floats(4)
+                r.floats(4)
+                r.floats(4)
         elif mtype == MORPH_FLIP:
             for k in range(count):
                 r.index("morph_index_size", "morphs", label, f"morph.flip[{k}].morph")
                 r.f32()
-        else:  # MORPH_IMPULSE
+        else:
             for k in range(count):
                 r.index("rigidbody_index_size", "rigid_bodies", label, f"morph.impulse[{k}].rb")
-                r.u8()                  # local flag
+                r.u8()
                 r.floats(3)
                 r.floats(3)
         r.out.extra["morphs"].append({"name": name, "type": mtype, "count": count})
     r.out.counts["morphs"] = n
     _end(r, "morphs")
 
-    # --- 表示枠 ---
     _begin(r, "frames")
     n = r.count("frame_count")
     r.out.extra["frames"] = []
@@ -469,7 +456,7 @@ def _parse_body(r: Reader) -> None:
         label = f"frames[{i}]"
         name = r.text()
         r.text()
-        r.u8()                          # special flag
+        r.u8()
         count = r.count("frame_element_count", max_count=8_000_000)
         for k in range(count):
             at = r.pos
@@ -485,7 +472,6 @@ def _parse_body(r: Reader) -> None:
     r.out.counts["frames"] = n
     _end(r, "frames")
 
-    # --- 刚体 ---
     _begin(r, "rigid_bodies")
     n = r.count("rigidbody_count")
     for i in range(n):
@@ -493,43 +479,41 @@ def _parse_body(r: Reader) -> None:
         r.text()
         r.text()
         r.index("bone_index_size", "bones", label, "rb.bone")
-        r.u8()                          # group
-        r.u16()                         # no-collision mask
-        r.u8()                          # shape
-        r.floats(3)                     # size
-        r.floats(3)                     # position
-        r.floats(3)                     # rotation
-        r.f32()                         # mass
-        r.f32()                         # move damping
-        r.f32()                         # rotation damping
-        r.f32()                         # restitution
-        r.f32()                         # friction
-        r.u8()                          # mode
+        r.u8()
+        r.u16()
+        r.u8()
+        r.floats(3)
+        r.floats(3)
+        r.floats(3)
+        r.f32()
+        r.f32()
+        r.f32()
+        r.f32()
+        r.f32()
+        r.u8()
     r.out.counts["rigid_bodies"] = n
     _end(r, "rigid_bodies")
 
-    # --- 关节 ---
     _begin(r, "joints")
     n = r.count("joint_count")
     for i in range(n):
         label = f"joints[{i}]"
         r.text()
         r.text()
-        r.u8()                          # type
+        r.u8()
         r.index("rigidbody_index_size", "rigid_bodies", label, "joint.rb_a")
         r.index("rigidbody_index_size", "rigid_bodies", label, "joint.rb_b")
-        r.floats(3)                     # position
-        r.floats(3)                     # rotation
-        r.floats(3)                     # translation limit min
-        r.floats(3)                     # translation limit max
-        r.floats(3)                     # rotation limit min
-        r.floats(3)                     # rotation limit max
-        r.floats(3)                     # spring translation
-        r.floats(3)                     # spring rotation
+        r.floats(3)
+        r.floats(3)
+        r.floats(3)
+        r.floats(3)
+        r.floats(3)
+        r.floats(3)
+        r.floats(3)
+        r.floats(3)
     r.out.counts["joints"] = n
     _end(r, "joints")
 
-    # --- 软体（仅 2.1）---
     _begin(r, "soft_bodies")
     if r.out.version >= 2.1:
         n = r.count("softbody_count")
@@ -537,26 +521,26 @@ def _parse_body(r: Reader) -> None:
             label = f"soft_bodies[{i}]"
             r.text()
             r.text()
-            r.u8()                      # shape
+            r.u8()
             r.index("material_index_size", "materials", label, "soft.material")
-            r.u8()                      # group
-            r.u16()                     # no-collision mask
-            r.u8()                      # flags
-            r.i32()                     # blink distance
-            r.i32()                     # cluster count
-            r.f32()                     # total mass
-            r.f32()                     # collision margin
-            r.i32()                     # aero model
-            r.floats(12)                # config
-            r.floats(6)                 # cluster
+            r.u8()
+            r.u16()
+            r.u8()
+            r.i32()
+            r.i32()
+            r.f32()
+            r.f32()
+            r.i32()
+            r.floats(12)
+            r.floats(6)
             for _ in range(4):
-                r.i32()                 # iteration
-            r.floats(3)                 # material
+                r.i32()
+            r.floats(3)
             anchors = r.count("softbody_anchor_count", max_count=8_000_000)
             for k in range(anchors):
                 r.index("rigidbody_index_size", "rigid_bodies", label, f"soft.anchor[{k}].rb")
                 r.index("vertex_index_size", "vertices", label, f"soft.anchor[{k}].vertex")
-                r.u8()                  # near mode
+                r.u8()
             pins = r.count("softbody_pin_count", max_count=8_000_000)
             for k in range(pins):
                 r.index("vertex_index_size", "vertices", label, f"soft.pin[{k}]")
@@ -645,11 +629,7 @@ def _cross_checks(r: Reader) -> None:
 
 
 def index_field_inventory(data: bytes, path: str = "") -> list[dict[str, Any]]:
-    """逐处列出「依赖某个头部宽度」的索引字段：段名 / 字段 / 偏移 / 声明宽度 / 实际宽度。
-
-    这是票 02c 的证据表：本函数按**声明宽度**解析并记录每一次索引读取的偏移，
-    所以只要文件在声明宽度下自洽，就等价于「每一处写入宽度 == 声明宽度」。
-    """
+    """逐处列出依赖某个头部宽度的索引字段：段名/字段/偏移/宽度。"""
     parsed = parse(data, path)
     out = []
     for ref in parsed.refs:
@@ -668,17 +648,12 @@ def index_field_inventory(data: bytes, path: str = "") -> list[dict[str, Any]]:
 
 
 def width_dependent_fields(data: bytes, slot: str, path: str = "") -> list[dict[str, Any]]:
-    """所有用 slot 这个头部宽度写的字段（按偏移排序）。"""
     return sorted([f for f in index_field_inventory(data, path) if f["slot"] == slot],
                   key=lambda f: f["offset"])
 
 
 def reencode_index_width(data: bytes, slot: str, new_size: int, path: str = "") -> bytes:
-    """把文件里所有用 slot 写的索引改成 new_size 字节（同时改头部那一个字节）。
-
-    用途：造「只改这一处」的对照样本（A/B），以及造负例。
-    原文件必须在当前声明宽度下自洽，否则拒绝。
-    """
+    """把 slot 写的所有索引改成 new_size 字节，同时改头部那一个字节；原文件必须自洽。"""
     if new_size not in (1, 2, 4):
         raise ValueError("index size must be 1, 2 or 4")
     parsed = parse(data, path)
@@ -709,15 +684,15 @@ def reencode_index_width(data: bytes, slot: str, new_size: int, path: str = "") 
 
 
 def _declared_widths(data: bytes) -> dict[str, int]:
-    """只读文件头的六个宽度字节（不做完整解析）。"""
+    """只读文件头六个宽度字节，不做完整解析。"""
     if len(data) < 24 or data[:4] != MAGIC:
         return {}
-    # 头部布局：magic(4) version(4) setting_count(1) encoding(1) additional_uv(1) => 宽度字节从 11 起
+    # 头部布局：宽度字节从偏移 11 开始。
     return {slot: data[11 + i] for i, slot in enumerate(WIDTH_SLOTS)}
 
 
 def analyze(path: str, data: bytes) -> dict[str, Any]:
-    """对一份文件给出完整报告：声明宽度下的解析结果 + 每个槽位 1/2/4 的宽度试验。"""
+    """一份文件的完整报告：声明宽度下的解析结果 + 每个槽位 1/2/4 试验。"""
     declared = _declared_widths(data)
     result = parse(data, path)
 

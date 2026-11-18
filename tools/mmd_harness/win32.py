@@ -1,21 +1,9 @@
 # -*- coding: utf-8 -*-
-"""MMD 窗口 / 输入层的**唯一实现**：ctypes + user32 / kernel32 / gdi32。
+"""MMD 窗口与输入层：ctypes 加 user32 / kernel32 / gdi32，不依赖 pywin32。
 
-不用 pywin32、不用 AutoHotkey（这台机器上都没有）。这一层只懂 Win32，不懂 MMD：
-菜单命令、对话框流程、AVI 导出的步骤在 mmd.py / runner.py。
-
-两条现场事实写进了代码，别绕过 
-
-1. **DPI 虚拟化**。本机显示缩放 2×。DPI-unaware 进程从 GetWindowRect 拿到的是**虚拟化坐标**
-   （一半），而 SetCursorPos 与截屏都用**物理像素** ⇒ 每一次合成点击都落在目标的一半处，
-   保存对话框永远不关。enable_dpi_awareness() 在 import 时执行；dpi_report() 把结果记进 run.json。
-   完整的现场描述见 docs/agents/windows-pitfalls.md。
-
-2. **归属检查**。真鼠标/键盘落到的是屏幕像素上任何一个窗口。一张桌面上可能有第二个 MMD
-   （另一个 agent 的私有安装），所以 click_window() 点击之前先 WindowFromPoint 确认那个像素
-   属于**我们的进程**（按 pid，不按窗口树 —— MMD 的对话框是顶层窗口，不是主窗口的子窗口）。
-
-真的鼠标/键盘只允许在 desktop_lock.DesktopLock 持有期间使用（runner.py 负责拿锁）。
+DPI 虚拟化会让 DPI-unaware 进程拿到一半的窗口坐标，而鼠标与截屏用物理像素；
+导入时就开启 DPI awareness，生效方式记进 dpi_report()。
+真鼠标键盘只允许在桌面锁持有期间使用。
 """
 import ctypes
 import ctypes.wintypes as w
@@ -27,7 +15,6 @@ u32 = ctypes.WinDLL("user32", use_last_error=True)
 k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 g32 = ctypes.WinDLL("gdi32", use_last_error=True)
 
-# ------------------------------------------------------------------ constants
 WM_SETTEXT = 0x000C
 WM_GETTEXT = 0x000D
 WM_GETTEXTLENGTH = 0x000E
@@ -72,7 +59,7 @@ WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, w.HWND, w.LPARAM)
 
 
 class MENUITEMINFO(ctypes.Structure):
-    """GetMenuItemInfoW 的入参（MIIM_STATE|MIIM_ID|MIIM_SUBMENU）。"""
+    """GetMenuItemInfoW 的入参结构。"""
     _fields_ = [("cbSize", w.UINT), ("fMask", w.UINT), ("fType", w.UINT),
                 ("fState", w.UINT), ("wID", w.UINT), ("hSubMenu", w.HMENU),
                 ("hbmpChecked", w.HBITMAP), ("hbmpUnchecked", w.HBITMAP),
@@ -88,7 +75,6 @@ class BITMAPINFOHEADER(ctypes.Structure):
                 ("biClrImportant", w.DWORD)]
 
 
-# ------------------------------------------------------------------ prototypes
 u32.EnumWindows.argtypes = [WNDPROC, w.LPARAM]
 u32.EnumChildWindows.argtypes = [w.HWND, WNDPROC, w.LPARAM]
 u32.GetWindowThreadProcessId.argtypes = [w.HWND, ctypes.POINTER(w.DWORD)]
@@ -165,12 +151,8 @@ g32.GetDIBits.argtypes = [ctypes.c_void_p, ctypes.c_void_p, w.UINT, w.UINT, ctyp
                           ctypes.POINTER(BITMAPINFOHEADER), w.UINT]
 
 
-# ------------------------------------------------------------------ DPI
 def enable_dpi_awareness():
-    """必须在任何窗口调用之前跑一次。返回真正生效的那一种（记进 provenance）。
-
-    顺序：PER_MONITOR_AWARE_V2（-4）-> SetProcessDPIAware() -> 都没成。
-    """
+    """必须在任何窗口调用前跑一次，返回真正生效的方式。"""
     try:
         if u32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)):
             return "SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)"
@@ -188,7 +170,7 @@ DPI_METHOD = enable_dpi_awareness()
 
 
 def dpi_report():
-    """给 run.json 的那一小块：分辨率和「我们自称 aware 的方式」。"""
+    """给 run.json 的分辨率与生效的 DPI 方式。"""
     pt = w.POINT()
     u32.GetCursorPos(ctypes.byref(pt))
     return {"awareness": DPI_METHOD,
@@ -197,7 +179,6 @@ def dpi_report():
             "cursor_px": [int(pt.x), int(pt.y)]}
 
 
-# ------------------------------------------------------------------ windows
 def class_name(hwnd):
     buf = ctypes.create_unicode_buffer(256)
     u32.GetClassNameW(hwnd, buf, 256)
@@ -205,7 +186,7 @@ def class_name(hwnd):
 
 
 def text(hwnd):
-    """窗口标题（顶层窗口）。别的进程的**子控件**文本多半读不到，见 control_text_length()。"""
+    """顶层窗口标题；别的进程的子控件文本多半读不到。"""
     n = int(u32.GetWindowTextLengthW(hwnd))
     buf = ctypes.create_unicode_buffer(n + 2)
     u32.GetWindowTextW(hwnd, buf, n + 2)
@@ -271,10 +252,7 @@ def descendants(hwnd, maxdepth=6):
 
 
 def control_text_length(hwnd):
-    """WM_GETTEXTLENGTH 是**不带指针**的消息 ⇒ 可以合法地读别的进程的控件文本。
-
-    这就是「我到底有没有把字写进 MMD 的编辑框」唯一的直接判据（GetWindowTextW 读不到）。
-    """
+    """WM_GETTEXTLENGTH 不带指针，可以读别的进程；这是判断字是否写进去的直接判据。"""
     return int(u32.SendMessageW(hwnd, WM_GETTEXTLENGTH, 0, None))
 
 
@@ -283,29 +261,17 @@ def post(hwnd, msg, wp=0, lp=0):
 
 
 def send_timed(hwnd, msg, wp, lp, timeout_ms=4000):
-    """带超时的跨进程 SendMessage。
-
-    要发送指针（WM_SETTEXT）时用这个：内核会替我们把字符串 marshal 进目标进程，
-    而 ABORTIFHUNG + 超时让我们不会卡在一个自己跑消息循环的对话框上。
-    **Post** 一个带指针的 WM_SETTEXT 是错的：那会把我们地址空间的指针交给对方。
-    """
+    """带指针的跨进程消息必须发（内核负责 marshal），不能投递。"""
     res = ctypes.c_size_t(0)
     return u32.SendMessageTimeoutW(hwnd, msg, wp, lp, 0x0002 | 0x0001, timeout_ms, ctypes.byref(res))
 
 
 def bound_set_text(hwnd, s, timeout_ms=4000):
-    """WM_SETTEXT（带超时）。
-
-    只对**主窗口上的控件**用（帧号框 554 就是这样填的，实测能进）。**绝不要**
-    用它去填 MMD **自己的对话框**：实测（票 08）WM_SETTEXT 确实写进去了
-    （WM_GETTEXTLENGTH 0 -> 1），但按「确定」的那一刻 MMD 以 0xC0000094 死掉。
-    见 docs/agents/windows-pitfalls.md。
-    """
+    """只用于主窗口上的控件；填 MMD 自己的对话框会让它崩溃。"""
     return send_timed(hwnd, WM_SETTEXT, 0,
                       ctypes.cast(ctypes.c_wchar_p(s), ctypes.c_void_p).value, timeout_ms)
 
 
-# ------------------------------------------------------------------ menu
 def menu_items(hmenu):
     """一个菜单的直接项：text / id / state / checked / submenu。"""
     out = []
@@ -324,11 +290,6 @@ def menu_items(hmenu):
 
 
 def dump_menu(hwnd, maxdepth=2):
-    """整条菜单栏的文本转储 —— 菜单 id **只**能从活着的菜单栏上读，不许猜。
-
-    tools/mmd_harness/__main__.py 的 menu 子命令打的就是它；mmd.MENU 那张表就是按它的
-    输出登记的（CHS 版 v9.32 x64 + MMDBridge 1.2.4）。
-    """
     lines = []
 
     def walk(hmenu, prefix, depth):
@@ -346,7 +307,7 @@ def dump_menu(hwnd, maxdepth=2):
 
 
 def menu_item(hwnd, command_id):
-    """按命令 id 找菜单项（走每个下拉），返回 (text, state)。找不到 (None, None)。"""
+    """按命令 id 找菜单项，返回 (text, state)；找不到返回 (None, None)。"""
     top = u32.GetMenu(hwnd)
     for i in range(u32.GetMenuItemCount(top)):
         sub = u32.GetSubMenu(top, i)
@@ -358,9 +319,8 @@ def menu_item(hwnd, command_id):
     return None, None
 
 
-# ------------------------------------------------------------------ real input
 def focus_window(hwnd, settle=0.4):
-    """把 hwnd 提到前台（AttachThreadInput 绕过前台锁），返回是否真的成了。"""
+    """把 hwnd 提到前台（AttachThreadInput 绕过前台锁），返回是否成功。"""
     target_thread = u32.GetWindowThreadProcessId(hwnd, None)
     current = k32.GetCurrentThreadId()
     fg = u32.GetForegroundWindow()
@@ -389,17 +349,13 @@ def click_at(x, y):
 
 
 def owner_at(x, y):
-    """那个（物理）像素现在是哪个窗口的？返回 (hwnd, pid, class)。"""
+    """返回物理像素上的 (hwnd, pid, class)。"""
     h = u32.WindowFromPoint(w.POINT(int(x), int(y)))
     return h, (pid_of(h) if h else None), (class_name(h) if h else None)
 
 
 def click_window(hwnd, pid=None, attempts=5):
-    """点一个控件的中心，但**只在那个像素确实属于我们自己的进程时**才点。
-
-    两个 agent 共用一张桌面时，SetCursorPos + 点击会落进前面那个 MMD 里。MMD 的对话框是
-    顶层窗口（不是主窗口的子窗口），所以判据是**进程 id**，不是窗口树。
-    """
+    """点控件中心前用 WindowFromPoint 确认像素属于本进程；对话框是顶层窗口，按 pid 判断。"""
     left, top, right, bottom = rect(hwnd)
     cx, cy = (left + right) // 2, (top + bottom) // 2
     last = None
@@ -441,11 +397,7 @@ def type_digits(text):
 
 
 def type_text(s):
-    """打字。走的是系统输入法上下文：输入法在中文态时字符可能被换成全角。
-
-    实测过（票 08）：文件名会歪成 C：、Users、… 那种，但流程能过。要判「打进去了没有」看
-    control_text_length()，不要看 GetWindowText。
-    """
+    """按系统输入法上下文打字；中文态可能变全角，是否写进去看 control_text_length()。"""
     typed = []
     for ch in str(s):
         res = u32.VkKeyScanW(ch)
@@ -467,11 +419,7 @@ def type_text(s):
 
 
 def screenshot_bmp(hwnd, path):
-    """把一个窗口的**屏幕矩形**抓成 BMP（物理像素）。
-
-    为什么要图：GetWindowText 读不到别的进程的控件文本，所以「这个对话框到底显示了什么」
-    只有一张图能直接回答。不用 Pillow：BitBlt + GetDIBits + 手写 BMP 头，全是 stdlib + ctypes。
-    """
+    """把窗口屏幕矩形抓成 BMP（物理像素），不依赖 Pillow。"""
     if not hwnd:
         return None
     u32.ShowWindow(hwnd, SW_SHOW)
@@ -513,7 +461,6 @@ def screenshot_bmp(hwnd, path):
         g32.DeleteDC(screen)
 
 
-# ------------------------------------------------------------------ drag & drop
 def pack_dropfiles(paths):
     """WM_DROPFILES 的载荷：DROPFILES 头 + 双 NUL 结尾的宽路径表。"""
     blob = b"".join(os.path.abspath(str(p)).encode("utf-16-le") + b"\x00\x00"
@@ -523,27 +470,14 @@ def pack_dropfiles(paths):
 
 
 def responsive(hwnd, timeout_ms=2000):
-    """目标线程还在泵消息吗？（SendMessageTimeout(WM_NULL)，带 ABORTIFHUNG）
-
-    为什么要问这一句 ：窗口句柄**存在**不等于它已经准备好收消息。刚启动的 MMD 会先建出
-    「Polygon Movie Maker」窗口，几百毫秒后才把消息循环 / D3D 跑起来；这时候投一条消息
-    会**失败**（PostMessageW 返回 0），而且失败不带任何有用的 last-error。投递之前先问一句，
-    失败时也拿它当「对方还没准备好」的判据。
-    """
+    """句柄存在不等于能收消息，用带 ABORTIFHUNG 的 WM_NULL 探一下。"""
     res = ctypes.c_size_t(0)
     ok = u32.SendMessageTimeoutW(hwnd, 0, 0, None, 0x0002, int(timeout_ms), ctypes.byref(res))
     return bool(ok)
 
 
 def send_dropfiles(hwnd, paths, attempts=6, pause=1.0):
-    """合成一次真拖放：GlobalAlloc 在**我们**的进程里，PostMessage 交出去。
-
-    不用 VirtualAllocEx 往 MMD 里写：MMD 在载入模型之后会**拒绝**跨进程分配
-    （另一个 ticket 的私有安装上实测；本票没有重测，见 README 的「未验证」一节）。
-    WM_DROPFILES 是内核替我们 marshal 的系统消息（wParam 是 HGLOBAL），所以这条路径不需要
-    目标进程里有一块可写内存 —— 它也是把 .pmx / .vmd 交给 MMD 最稳的办法：
-    主窗口带 WS_EX_ACCEPTFILES，而 205「ファイルを開く」只认 .pmm 工程文件。
-    """
+    """载荷在自己的进程里分配，内核随消息 marshal；不依赖目标进程的可写内存。"""
     data = pack_dropfiles(paths)
     last = None
     for attempt in range(attempts):
@@ -553,7 +487,7 @@ def send_dropfiles(hwnd, paths, attempts=6, pause=1.0):
         ptr = k32.GlobalLock(hmem)
         ctypes.memmove(ptr, data, len(data))
         k32.GlobalUnlock(hmem)
-        # 块由**接收方**释放（DragFinish 是 shell 的契约），所以这里不再 GlobalFree。
+
         if post(hwnd, WM_DROPFILES, ctypes.c_size_t(hmem), 0):
             return hmem
         last = {"attempt": attempt + 1, "hwnd": int(hwnd or 0),
@@ -564,7 +498,6 @@ def send_dropfiles(hwnd, paths, attempts=6, pause=1.0):
                        "the block is freed by the receiver, so every retry allocates again)" % (paths, last))
 
 
-# ------------------------------------------------------------------ 诊断：跨进程分配
 PROCESS_VM_OPERATION = 0x0008
 PROCESS_VM_WRITE = 0x0020
 PROCESS_VM_READ = 0x0010
@@ -576,13 +509,7 @@ _DIAG_ACCESS = (PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ | PROC
 
 
 def try_cross_process_alloc(pid, size=0x1000):
-    """能不能往那个进程里分配一块内存（VirtualAllocEx）？
-
-    这是**诊断**，不是部署手段：另一个 ticket 在它自己的私有安装上实测「MMD 载入模型之后开始
-    拒绝 VirtualAllocEx」，所以那边改成预先分配 + 复用。本 harness 的拖放走 WM_DROPFILES
-    （内核替我们 marshal HGLOBAL），**不依赖**这个能力；但把这一刻的实测值记进 run.json，
-    下一次就不必再靠传说。返回 {"ok":…, "address":…, "error":…, "last_error":…}。
-    """
+    """诊断：返回 {"ok", "address", "error", "last_error"}；拖放不依赖这个能力。"""
     k32.OpenProcess.restype = ctypes.c_void_p
     k32.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
     k32.VirtualAllocEx.restype = ctypes.c_void_p

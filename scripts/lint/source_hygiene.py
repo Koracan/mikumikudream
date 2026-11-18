@@ -1,22 +1,12 @@
 #!/usr/bin/env python3
-"""源码文本的两条卫生，一份实现：注释里不许出现票号与文档指针，字符串字面量里不许出现 CJK。
+"""源码文本的两条卫生：注释里不许出现票号与文档指针，字符串字面量里不许出现 CJK。
 
-扫两片文件，两条规则在两边都成立：src/ 的 C/C++ 源文件，与 fixtures/specs/ 下的 .spec 规格文本（规格是
-运行时被读的输入，里面每一段引号括起来的文本都是要进字节的字面量，所以 CJK 在那里同样没有家）。CJK 那一条
-只开一个文件：src/mmd/names.h——会原样进 PMX/VMD 字节的日文名的家。两个入口调同一份实现：pre-commit 钩子
-（判这次提交里的文件，读暂存 blob）与 mise run lint（判这两片目录下被追踪与新增的全部文件，读工作树）。
+  <python> source_hygiene.py --staged [路径...]
+  <python> source_hygiene.py --all [路径...]
 
-用法
-----
-  <python> scripts/lint/source_hygiene.py --staged [路径...]
-  <python> scripts/lint/source_hygiene.py --all [路径...]
-
-不带 --staged / --all 时，参数就是要点名的文件（自测用它造一次性现场）。退出码 0 = 干净；1 = 有命中
-（stdout 每行一条 path:line: 规则: 文本）；2 = 跑不起来（参数互斥、没有 git、读不到文件）——跑不起来必须
-红，因为空输出与"什么都没读到"在读数上分不开。
-
-边界：raw string（R"tag( ... )tag"）的正文注释与 CJK 两条都不看——里面嵌的是着色器源码，它自己的 // 注释
-还是注释；注释里的中文不管，那是本仓的惯例。
+不带选项时参数就是要点名的文件。退出码 0 = 干净；1 = 有命中（stdout 每行一条 path:line: 规则: 文本）；
+2 = 跑不起来（参数互斥、没有 git、读不到文件），空输出与"什么都没读到"在读数上分不开。
+raw string 的正文两条都不看：里面嵌的是着色器源码；注释里的中文不管。
 """
 import argparse
 import os
@@ -27,29 +17,28 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 
-#: src/ 下参与这两条规则的后缀：.c 与 .hpp 也算，别让它们成为新的藏身处。
+#: 参与规则的后缀：.c 与 .hpp 也算。
 SOURCE_SUFFIXES = (".c", ".cpp", ".h", ".hpp")
 
-#: 规格文本的家与后缀：它不是源码，但它里面的字面量同样按词法判。
+#: 规格文本不是源码，但里面的字面量同样按词法判。
 SPEC_ROOT = "fixtures/specs"
 SPEC_SUFFIXES = (".spec",)
 
-#: 文件级白名单：src/ 下唯一允许写 CJK 字面量的文件。表里多一行就是"又开了一个洞"。
+#: 唯一允许写 CJK 字面量的文件；表里多一行就是又开了一个洞。
 ALLOWED_FILES = ("src/mmd/names.h",)
 
-#: 整树那一遍的下界：扫到的文件少于这个数就红，免得"扫了个空"也算干净（src/ 现在有 300 多个）。
+#: 扫到的文件少于这个数就红，免得扫了个空也算干净。
 MIN_FILES_ALL = 50
 
 #: 规格那一片的下界：目录搬走或后缀改名时，读数不许悄悄变成"干净"。
 MIN_SPEC_FILES_ALL = 1
 
-#: CJK 与随它来的全角 / 标点形式。这张表是仓里 CJK 的唯一定义：哪一个码点算中日韩，只有这一处说。
+#: 仓里 CJK 的唯一定义：哪一个码点算中日韩，只有这一处说。
 CJK = re.compile(
     "[\u1100-\u11ff\u2e80-\u2eff\u3000-\u303f\u3040-\u30ff\u3100-\u318f"
     "\u31f0-\u31ff\u3200-\u32ff\u3400-\u4dbf\u4e00-\u9fff\ua960-\ua97f"
     "\uac00-\ud7af\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef\U00020000-\U0002fa1f]")
 
-#: 注释里点名不许出现的东西：票号、ADR 号、文档指针、轮次说法。
 MARK = re.compile(
     "\u7968\\s*[0-9A-Za-z/]*|ADR[-\\s]*[0-9]*|docs/|[.]scratch|\u00a7\\s*[0-9]+"
     "|GLOSSARY(-MAP)?[.]md|\u672c\u8f6e|\u4e0a\u4e00\u8f6e|\u5f53\u5e74|\u5f53\u65f6|\u90a3\u4e00\u8f6e")
@@ -58,18 +47,14 @@ CODE, COMMENT, STRING, RAWSTRING, CHAR = "code", "comment", "string", "rawstring
 
 
 def in_scope(path):
-    """这条规则管哪些文件：src/ 的 C/C++ 源文件，与 specs 目录下的规格文本。"""
+
     if path.startswith("src/") and path.endswith(SOURCE_SUFFIXES):
         return True
     return path.startswith(SPEC_ROOT + "/") and path.endswith(SPEC_SUFFIXES)
 
 
 def segments(text):
-    """把一段 C/C++ 文本切成 code / comment / string / rawstring / char，产出 (kind, start, end)。
-
-    词法是最省事的那种，边界写在这里：注释行与块注释、raw string（R"tag( ... )tag"）、"..." 与 '...'
-    （反斜杠转义生效）。没在行内收尾的字面量停在行尾，与产物无关，只影响这一行的判定。
-    """
+    """-> (kind, start, end)；没在行内收尾的字面量停在行尾，只影响这一行的判定。"""
     i, n = 0, len(text)
     while i < n:
         ch = text[i]

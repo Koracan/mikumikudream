@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""原来这里判 [INFO] 那一行 stdout 上的 perf=N 与「不能出现在 stdout」，
-现在同一件事读读数里的 kind=perf 记录（条数与逐格字段）；[INFO] 那句话仍留给人和入口读。
-
-票 20：删了 2 条。①「两种 INFO 变体（-j 95 被夹到 8 之后那一种）都带着同一条 perf 记录」与「一块一行」那条
-是同一个事实 ②「没有一块超时就只剩 work 那一行」与「同样的块在目标之下一条也不产出」重复。另外删掉了
-「[MODULE] / [BLOCK] 一定排在 [PERF] 那一行前面」这两句：那钉的是读数文件内部的行的次序，不是产品的行为。
-"""
 # SELF-TEST-MODULE: tests/run_all.py -- the PERF channel
 import json
 import os

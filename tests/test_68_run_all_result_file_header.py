@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""原来这里还判 [INFO] 行上的 pattern=...、[RESULT] 里的 no-verdict 从句与 [UNKNOWN] 行；
-现在同一件事读 header 的 pattern / verdict / not-run 格子与 kind=run / kind=case 记录。
-两条用例的 stdout 断言因此删掉，用例本身仍判同一批格子。
-票 19：删了 7 条（两条 pattern 自报的重复臂、一个常量两种拼法、四条把写入端声明改坏的反证）；block_partition 跟着改成五块 14 条。重新立的条件：头部的身份格多出一处不由这次跑自己量的来源。
-"""
 # SELF-TEST-MODULE: tests/run_all.py -- the shape and the identity of the run that leaves the reading
 import os
 import sys

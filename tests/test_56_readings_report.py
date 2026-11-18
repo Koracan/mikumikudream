@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""票 19：删了 8 条（txt 孪生的截断臂、两条 pattern 自报的重复臂、两条把四个词读成源码表的臂、块字段那张源码同步表、与它重复的未知字段臂、work 行输出的措辞臂、两份契约的拒绝臂、入口再导出的源码表）。留下的每一条判读者自己的读数与退出码。重新立的条件：读者对某种旧读数不再有任何机读出口。"""
 # SELF-TEST-MODULE: mise run test -- the reader of the result files it leaves behind
 import ast
 import glob
@@ -381,7 +380,6 @@ class TheWorkRowIsItsOwnShapeTest(unittest.TestCase):
         self.dir = fresh_dir("work-row")
         self.tree = os.path.join(TMP, "work-row-tree")
         self.run, self.modules, self.blocks, self.cases = green_run()
-        # 期望值按定义算：work 是两个块耗时之和（1.25+2.5），floor 是它除以 -j 2。
         self.work = {"work": 3.75, "blocks": 2, "floor": 1.875}
 
     def _cells(self):
@@ -410,7 +408,7 @@ class TheWorkRowIsItsOwnShapeTest(unittest.TestCase):
                              "%s carries exactly the one work row this fixture wrote: %r"
                              % (label, loaded["perfs"]))
             row = loaded["perfs"][0]
-            # 人读那份把耗时印到 0.1 s 一格（与 [BLOCK] 的 elapsed 同一口径），机读那份留真数。
+            # 人读那份把耗时印到 0.1 s 一格，机读那份留真数。
             self.assertAlmostEqual(row["work"], 3.75, delta=0.05, msg="%s: %r" % (label, row))
             self.assertEqual(row["blocks"], 2, "%s: the block count is an int: %r" % (label, row))
             self.assertAlmostEqual(row["floor"], 1.875, delta=0.05, msg="%s: %r" % (label, row))

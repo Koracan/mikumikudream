@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""票 17：删了 3 条。「这个样本的逐格数值就是声明的那一套」（骨名/付与率/关键帧精确值）是「夹具带得住这个形状」那条的逐格版，合法地重做一次样本就会红；三条字节反证里只留「把回転付与子的那把钥匙变成单位（那一段的期望值就不再是非单位）」一条，另两条（付与率归零、把父骨的钥匙抄进子骨）是同一件坏事的另外两个样本。重新立的条件：夹具的生成器把「这次样本是哪一版」写进 manifest 的一个格子。"""
 # SELF-TEST-MODULE: assets/fixtures -- the declared shape of the append fixture
 import json
 import math

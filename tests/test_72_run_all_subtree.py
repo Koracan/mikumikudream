@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: tests/run_all.py -- a killed run takes the subtree it started with it
-"""票 17：删了 2 条。「判据看之前就已经结束的那个进程」与「一个已经不存在的号读成已走」是同一个等待出口的第二个样本；「把 hold 摘掉之后那棵树按身份被收走」与「把 hold 摘掉之后同一个场景点名幸存者」是同一件反证在第二个家族上的重演。重新立的条件：那个等待出口多出一种「号还在但进程已经不是它」的形状。"""
-# WINDOW-MODULE: 本模块起一扇真窗口当那个「被块交下来的进程」（它真的开着 build/mmdm_gui.exe），
-#   所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+"""整跑被杀后它起的子树跟着走；判的是事件，不是某一刻的进程表。"""
+# WINDOW-MODULE: 本模块起一扇真窗口充当被块交下来的进程。
 """整跑被杀之后，它起的子树跟着走。判的是事件，不是某一刻的进程表。
 
 射程：判"整跑被杀之后，它起的窗口还在不在"。两件可判事件：判据在窗口还活着的时候拿住它自己的
@@ -42,7 +41,7 @@ INJECTION = ("            assigned = bool(_kernel32.AssignProcessToJobObject(sel
 
 def the_window(label):
     environment = gui_environment()
-    # 绝对路径：这一格要交给别的进程，mise.toml 那一格缺省是相对串 build/mmdm_gui.exe，原样传就是 ENOENT
+    # 这一格要交给别的进程，必须用绝对路径：相对路径会 ENOENT。
     exe = os.path.abspath(environment.exe)
     qt_bin = os.path.abspath(environment.qt_bin)
     if not os.path.isfile(exe):
@@ -57,13 +56,7 @@ def the_window(label):
 
 
 def its_end(pid, created):
-    """那个进程结束了吗 —— 等的是一件事件：它**自己的句柄**被触发，不是某一刻的进程表。
-
-    三种"它已经不在了"都答"不在了"，而且都不等：那个号上没有进程了（判据去看的时候它已经结束）、
-    号被回收成了别人（创建时间对不上）、或者等到了那份句柄被触发。拿不到句柄又说不清为什么
-    （不许我碰）时走"这一次判不了"，不当绿，也不当红。
-    不设界：事件真的不来时这一块由 runner 那道停滞检测收走并记未判定）。
-    """
+    """等的是自己的句柄被触发，不是某一刻的进程表；不设时间界，事件不来由停滞检测收走。"""
     if created is None or created < 0:
         raise NotJudged(
             "the arm could not read the creation time of the window it opened (it said created=%s),"
@@ -83,7 +76,7 @@ def its_end(pid, created):
 
 
 def collect_by_identity(pid, what):
-    """先拿住它自己的句柄，再按身份收，收成了再等那份句柄被触发（它结束了，不是"它不在表里"）。"""
+    """先拿住句柄再按身份收，收成后等句柄触发；判的是结束而不是不在表里。"""
     handle, _state = run_all_subtree.watch(pid)
     try:
         verdict, reason = process_identity.collect(process_identity.of(pid, witness=what))
@@ -236,7 +229,7 @@ class TheOutcome(object):
         self.took_them_away = []
 
     def says_still_there(self):
-        """证人那句话里那扇窗口还在吗（`window=<号>` = 它自己那一刻看着它还在）"""
+        """证人那句话里那扇窗口还在吗，括号里的号是它自己那一刻看着它还在。"""
         for chunk in self.survived.split():
             name, _, value = chunk.partition("=")
             if name == "window":
@@ -258,19 +251,12 @@ class TheOutcome(object):
 
 
 def still_running(outcome, watch, watched):
-    """那扇窗口还在吗 —— 判的是两件**事件**，不是某一刻的进程表。
-
-    反证那一臂（块没被挂上作业对象）里没有任何东西会来收那扇窗口：证人自己那句 `window=<号>`
-    就是现场（它报出那句话的时刻那个进程还在），所以那里不去等一个按构造不会到来的事件。
-    其余各臂：判据在窗口**还活着**的时候拿住了它自己的句柄，于是"它结束了"就是那份句柄被触发
-    这件事本身。事件真的没来时这一块由 runner 那道停滞检测收走并记未判定）—— 这里
-    不写秒数，也不回头去看进程表那一刻写着什么。
-    """
+    """判的是事件，不是某一刻的进程表；反证臂不等待按构造不会到来的事件。"""
     if outcome.held is False:
         return outcome.says_still_there()
     if watch is None:
         if watched in (run_all_subtree.GONE, run_all_subtree.SOMEONE_ELSE):
-            #   判据去看的时候那个号上已经不是它了：那扇窗口不是被留下的（`GONE` 就是"它已经结束"）
+            # 去看时那个号上已经不是它了：那扇窗口不是被留下的，GONE 就是它已经结束。
             return False
         raise NotJudged(
             "pid %d (%s) was named by the arm while it was up, but this host would not let this"
@@ -352,8 +338,7 @@ def collect_the_survivors(outcome):
 
 class ANumberThatIsAlreadyGoneTest(unittest.TestCase):
 
-    #   一个 Windows 永远发不出来的号（号的计数器按 4 递增，走到它要起五亿个进程）：它代表
-    #   "判据去看的那一刻，那个号上已经没有进程了" —— 窗口比判据先走掉就是这一格。
+    # 选一个 Windows 发不出来的 pid 表示去看时那个号上已经没有它。
     NO_SUCH_PROCESS = 0x7FFFFFF0
 
     def test_a_number_that_names_no_process_reads_as_gone(self):

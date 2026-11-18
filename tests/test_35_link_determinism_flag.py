@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""票 15：删了「cache 与图对 GUI 的意见一致」——cache 里有没有 GUI 由 test_i 的两条（两个 exe 的链接边都在）与「图比构建描述新」判，这一条是同一件事实的第二个来源。重新立的条件：图可以在 cache 说没有 GUI 时仍然有一条 GUI 链接边。
-
-第二轮（误咬表）：又删了空图那条（钉 has no target 这句话）。重新立的条件：空图的形状有一格读数能判。
-
-票 21a：删了「红的理由行数 == 链接边数、每行点名一个 exe」——判的是判据自己那份报告的措辞与形状；拔掉开关就红仍由 test_iii 判、每条边都带开关由 test_i 判。重新立的条件：problems 不再逐边给出。"""
 # SELF-TEST-MODULE: build/build.ninja -- every link edge carries the deterministic-link flag
 import os
 import re
@@ -25,7 +20,6 @@ BUILD_DIR = os.path.join(ROOT, "build")
 GRAPH_NAME = "build.ninja"
 RULES_REL = os.path.join("CMakeFiles", "rules.ninja")
 
-# CMake 把开关原样写进 LINK_FLAGS（实测 build.ninja：/machine:x64 /INCREMENTAL:NO /subsystem:console /Brepro）
 SWITCH = "/brepro"
 LINK_TOOL = re.compile(r"(?<![A-Za-z0-9_.])link\.exe\b", re.IGNORECASE)
 EXE_NAME = re.compile(r"[A-Za-z0-9_.+-]+\.exe", re.IGNORECASE)
@@ -176,7 +170,7 @@ def graph_problems(graph_text, rules_text, expected):
     for name, _rule, flags, _tools in edges:
         if not has_switch(flags):
             problems.append("the link line of %s has no %s (the LINK_FLAGS it got: %s)" % (name, SWITCH, brief(flags)))
-    # CMake 在 Ninja 下会把静态库的链接选项静默丢掉（实测），所以这条臂今天在树上触发不到
+    # CMake 在 Ninja 下会静默丢掉静态库的链接选项，这条臂在树上触发不到。
     for name, rule, flags, tools in non_link_edges_with_switch(graph_text, rules_text):
         problems.append("%s is not a link.exe edge (rule %s calls %s) yet it carries %s: the link switch landed "
                         "where there is no link step, which is meaningless for %s (LINK_FLAGS=%r)"

@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「the positive control and all 4 counter-evidence cases hold」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-票 20：又删了 2 条。①工具的 --self-test 那条只判工具自己那段反证跑得通，是被测实现自证，删 ②版本规则那条里 "CRT" 这个标签的拼法（label.upper()）不是产品面，删掉那半句、版本规则留下。"""
 import os
 import shutil
 import sys

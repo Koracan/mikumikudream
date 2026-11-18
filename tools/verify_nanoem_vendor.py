@@ -1,23 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""逐字节校验 vendored nanoem 与上游钉死 commit 的 nanoem/ 子目录完全一致。
+"""逐字节校验 vendored nanoem 与上游钉死 commit 一致。
 
 用法（PATH 上的 python 是坏的 mise shim，请用真解释器）：
   <python> tools/verify_nanoem_vendor.py [src_repo] [vendor_dir]
-  <python> tools/verify_nanoem_vendor.py --fetch      # 从零把参考源取回来（取回时就核 pin）再校验
+  <python> tools/verify_nanoem_vendor.py --fetch
 
-参考源**不进版本库**（`.dsh` 已 gitignore），走 tools/vendor_refs.py 的定位规则
-（`$MMDM_VENDOR_DIR` > `<anchor>/.dsh/vendor` > 祖先的 `.dsh/vendor`）：
+比较的是 git archive 的字节，不是 clone 工作树的字节：工作树行尾随机器设置变，归档字节不变。
 
-  <vendor 根>/nanoem    只读 clone，pin 的 commit 见下面的 NANOEM_SHA
-  取回：本脚本的 `--fetch`，或一条命令跑三个：`mise run fetch_vendor_refs`
-
-对比的是 `git archive <sha> nanoem` 打出来的**字节**，不是源 clone 工作树里的字节：
-clone 所在机器的 core.autocrlf=true，工作树里的文本文件是 CRLF，而 blob 是 LF。
-第三方的逐字节断言必须落在稍后会进版本库的那些字节上（plan §7）。
-
-输出只有几行摘要 + 一行 `[OK]`/`[FAIL]`；差异逐条打印（最多 20 条）。
-退出码：0 = 逐字节一致；1 = 不一致 / 参考源不在（消息里带取回命令）；2 = 参数错误。
+输出只有几行摘要与一行 [OK]/[FAIL]，差异最多打 20 条。
+退出码：0 = 逐字节一致；1 = 不一致或参考源不在；2 = 参数错误。
+参考源不在本机时按跳过处理，理由里带取回命令。
 """
 import argparse
 import io
@@ -27,17 +20,15 @@ import sys
 import tarfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import vendor_refs  # noqa: E402 —— 参考源的定位/取回只有这一份实现
+import vendor_refs  # noqa: E402
 
-import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节）
+import hashing  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# ---- pin（唯一来源；「改一个字符必须红」的反证打的就是它）----
 NANOEM_SHA = "30acffaa29f5d2eb9e997d69418f2e4b97b5894f"
-# 上游仓库里我们复制过来的路径：MIT 的 nanoem/ 子目录 + 两份许可证。
 ARCHIVE_PATHS = ["nanoem", "LICENSE.MIT", "LICENSE.md"]
-LOCAL_PREFIX = "vendor"  # 归档里的 nanoem/<rel> 落在 <vendor_dir>/vendor/nanoem/<rel>
+LOCAL_PREFIX = "vendor"
 MAX_DIFF_LINES = 20
 
 
@@ -63,7 +54,6 @@ def archive_files(src_repo):
 
 
 def resolve_reference(explicit, fetch, vendor_root_arg):
-    """决定用哪份参考源 clone：显式给的 > 盘上解析到的；`--fetch` 就先取回（取回时核 pin）。"""
     if fetch:
         root = vendor_root_arg or vendor_refs.target_root()
         return vendor_refs.fetch_nanoem(root, NANOEM_SHA)

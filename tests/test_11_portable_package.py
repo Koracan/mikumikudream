@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""削过（票 13）：原来这里还判随包文本怎么写（Qt 源码要约的四个词、README 的五个词、README 走查里删一段要红）、GUI smoke 的 key widgets=15/15、自检的三截输出（--version / --python-info / --data-dir）、窗口路径那三条与「缺插件的 smoke」。随包文本的写法归票 04；自检后两截分别由 test_01_python_home 与 test_10_portable_data 判；窗口路径由 test_16_packaged_acceptance_extended 判（带自己的正控与反证）；缺一个平台插件与那条窗口路径的反证是同一件坏事；再打一次包比摘要与 TheZipIsByteReproducibleTest 那一条重复。留下的是包里的事实：清单、sha256、白名单两向、字节可复现、许可与四个反证。重新立的条件：包里有一件事实不再由上面任何一条判。
-
-第二轮（误咬表）：又删了 3 条（三处版本号那句 `MikuMikuDream <v> (tool version)`、zip 的 1980 纪元、proof_12 的合成读数）。重新立的条件：包里某件事实不再由整树判定 + 六条反证判。
-
-票 21a：删了「git check-ignore -v 的输出里含 build」那一句（判的是那条规则写在哪一段、长什么样）；「产物被忽略」仍由 check-ignore 的退出码与 git status 判。重新立的条件：要判产物落在哪个目录段。"""
-# WINDOW-MODULE: 整包验收的每一条臂各起一份包内那扇真窗口的副本（净化环境、窗口路径、控制端口），
-#   所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+# WINDOW-MODULE: 每条臂各起一份包内真窗口副本，需要窗口冷启动预算。
 import json
 import os
 import re
@@ -171,8 +165,6 @@ class TheZipIsByteReproducibleTest(unittest.TestCase):
             self.assertEqual(os.path.getsize(full), entry["size"], entry["path"])
 
 
-#  这条算子的答案里那几格：字节、sha256、尺寸，以及"颜色数"与"不是一整片单色"这两格。
-#  它们收住那句话（所以没有 ^：那几格前面是"写成哪个路径"的人话，后面必须是行尾）。
 SHOT_CELLS = re.compile(
     r"\((?P<bytes>\d+) bytes, sha256 (?P<sha256>[0-9a-f]{64}), (?P<width>\d+)x(?P<height>\d+); "
     r".*colors=(?P<colors>\d+) nonblank=(?P<nonblank>true|false)\)$")
@@ -221,9 +213,7 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
 
 
 
-    #   抓一张窗口图只有一条路：真窗口上的 screenshot 算子。这一臂因此要一个真窗口（离屏那一跑没有窗口层）。
-    #   读数那一半是那个算子自己交回来的 JSON（路径、宽高、字节数），图画那一半由本文件自己解码 PNG 判：
-    #   同一份事实读两次，不靠产品自报的那句话。
+    # 截图只有真窗口上的 screenshot 算子一条路，离屏那一跑没有窗口层。
     def test_the_gui_really_renders_a_picture(self):
         shot = os.path.join(self.clean, "shot.png")
         if os.path.exists(shot):

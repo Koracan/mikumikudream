@@ -24,7 +24,7 @@ FIXTURES = os.path.join(TMP, "fixtures")
 
 CONTRACT = run_all_collect.COMPARE_NOTE
 
-# 一段输出的默认上界来自需求书（十几行以内），不是从被测实现读出来的
+# 一段输出的默认上界写死，不从被测实现读出来。
 DEFAULT_OUTPUT_LINES = 15
 
 

@@ -1,28 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""票 10: 检查点是编辑史的唯一写者。
-
-What this judges
-----------------
-一条不变量，两个臂，都是产品自报的读数：
-
-一、一段脚本（一层最外层作用域）不管写几次只有一个检查点。脚本里那几条写都是内层调用（深度 2 起），它们收尾
-   时一格都不压；推的是这一段自己的收尾。脚本里"值已经动过、游标站着那一格还没动"是看得见的：编辑数据的身份
-   与史游标那一格的身份在那一刻不同，收尾之后又相同 —— 写编辑数据的算子一个格子都不写史。
-二、身份没动时不推。一条脚本把一份值写出去再写回进来时那一份（净变化为零），深度与游标一格不动；把推检查点
-   那条算子按名喊一次，它自己的答案说 checkpoint=false。
-
-反证只改判据这一侧的读数：把"写之后脚本里读到的深度"改成涨了的、把收尾之后的深度改成涨两格的、把净变化为零
-那一条改成涨了一格 —— 判定都必须红并点名。
-
-判不了什么
-----------
-- 不判"一段脚本里再开一段脚本"那种嵌套：第二层脚本作用域只有窗口的控制台算子开得起来，无窗口宿主上没有它。
-  本模块判的是同一条脚本里那几层调用的收尾，而它们收尾时都不是最外层。
-- 不判历史上的上限淘汰（要一千步以上）。
-- 撤销之后三份值一起回来那一条不在本模块：test_50 那条判据本来就是"撤销之后姿态、画面与字节与写之前相同"，
-  它在这一票里长出了第三份（史）那几格。
-"""
 import json
 import os
 import sys
@@ -56,7 +33,6 @@ OPEN = (
 )
 MARK = "T431 "
 WRITES = 3
-#: 这一段脚本写三次，每一次之后在脚本里读一次深度与那一对身份。
 WRITES_SCRIPT = '''
 import json
 import mmdm
@@ -75,7 +51,7 @@ except BaseException as exc:
     refused = str(exc)
 print(%r + json.dumps({"seen": seen, "refused": refused}))
 '''
-#: 净变化为零的一段：写出去再写回进来时那一份。
+#: 净变化为零：写出去再写回进来时那一份。
 NET_ZERO_SCRIPT = '''
 import json
 import mmdm
@@ -87,7 +63,6 @@ print(%r + json.dumps({"state": mmdm.invoke_operator('state')['data'],
 '''
 
 
-#: 一层收尾之后，游标走一格回来、再走一格回去，第三次按名拒绝：三件事都是产品自报的那几格。
 UNDO_REDO_SCRIPT = '''
 import json
 import mmdm
@@ -155,7 +130,6 @@ _ARMS = {}
 
 
 def the_scoped_arm():
-    """一段脚本写三次：进来时那一格、脚本里读到的三次、收尾之后那一格。"""
     if "scoped" in _ARMS:
         return _ARMS["scoped"]
     port = opened("t431-one-script-one-checkpoint")
@@ -170,12 +144,11 @@ def the_scoped_arm():
 
 
 def the_net_zero_arm():
-    """一段脚本净变化为零：它开头的值与它结尾的值是同一份。"""
     if "zero" in _ARMS:
         return _ARMS["zero"]
     port = opened("t431-a-value-that-did-not-move")
     try:
-        #   先把这一份值写成它自己的一格：净变化为零说的是"这一段的开头与结尾是同一份值"，不是"从没有键到有键"。
+        # 净变化为零指开头与结尾是同一份值，不是从没有键到有键。
         ran(run(port, "mmdm.invoke_operator('edit_pose', component='py', value=2.25)"), "edit_pose")
         arm = {"before": state(port)}
         arm["witness"] = printed(run(port, NET_ZERO_SCRIPT % MARK))
@@ -187,7 +160,6 @@ def the_net_zero_arm():
 
 
 def the_undo_redo_arm():
-    """一层收尾之后：撤销走一格、重做走回来、再重做按名拒绝。"""
     if "redo" in _ARMS:
         return _ARMS["redo"]
     port = opened("t431-undo-and-redo")
@@ -240,7 +212,6 @@ def redo_problems(arm):
 
 
 def scope_problems(arm):
-    """一：写三次只推一次，而每一次写之后脚本里读到的都是进来那一格。"""
     problems = []
     before, after, witness = arm["before"], arm["after"], arm["witness"]
     entered = int(before["undo_depth"])
@@ -270,7 +241,6 @@ def scope_problems(arm):
 
 
 def unchanged_problems(arm):
-    """二：净变化为零的一段不是一步，按名喊一次检查点也说它没压。"""
     problems = []
     before, after = arm["before"], arm["after"]
     if int(after["undo_depth"]) != int(before["undo_depth"]):
@@ -306,7 +276,6 @@ class TheCheckpointWritesTheHistoryTest(unittest.TestCase):
                  unchanged["witness"].get("checkpoint")))
         self.assertEqual(problems, [], "\n".join(problems))
 
-        #   反证一：写编辑数据的那一条算子自己推了检查点（脚本里第二次写之后那一格涨了）-> 红。
         doctored = dict(scoped)
         doctored["witness"] = {"seen": [dict(step) for step in scoped["witness"]["seen"]]}
         doctored["witness"]["seen"][1]["depth"] = int(scoped["before"]["undo_depth"]) + 1
@@ -315,7 +284,6 @@ class TheCheckpointWritesTheHistoryTest(unittest.TestCase):
         self.assertIn("after write 2", " | ".join(red))
         print("[T431] C: %s" % red[0][:240])
 
-        #   反证二：一层作用域推了两格 -> 红。
         twice = dict(scoped)
         twice["after"] = dict(scoped["after"])
         twice["after"]["undo_depth"] = int(scoped["before"]["undo_depth"]) + 2
@@ -338,7 +306,6 @@ class TheCheckpointWritesTheHistoryTest(unittest.TestCase):
         self.assertTrue(red, "a redo that walked one cell too far was accepted")
         self.assertIn("cursor", " ".join(red))
 
-        #   反证三：值没动也推了一格 -> 红。
         doctored = dict(unchanged)
         doctored["after"] = dict(unchanged["after"])
         doctored["after"]["undo_depth"] = int(unchanged["before"]["undo_depth"]) + 1

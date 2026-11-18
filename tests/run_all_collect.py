@@ -443,7 +443,6 @@ def default_pattern_verdict(given, normalized, checked_at):
 
 DEFAULT_JOBS_CAP = 8
 
-# 360 s 是实测锚：绿快档最重块 119.6 s（3 倍余量），全量档最重块 266.6 s（1.35 倍）；时长随负载走，不许当读数
 STALL_TIMEOUT_ENV = "MMDM_TEST_STALL_TIMEOUT"
 STALL_TIMEOUT_SECONDS = 360.0
 
@@ -694,13 +693,12 @@ def self_test_registry_problems():
     return problems
 
 
-# 档位表不许只靠注释自己说：下面四条判据从表与源码里**算**出来对不上就点名模块。
 FULL_TIER_CLASSES = {
     "portable": "its evidence is a portable-build product (an exe under build/portable-build, or the package staged from it)",
     "slow": "it needs no portable product: it is simply too slow for the fast tier",
 }
 
-# 只认**要盘上真产物**的调用：import 不算，命名用的常量（$MMDM_PACK_EXE_DIR 那一族）不算
+# 只认要盘上真产物的调用：import 与命名常量不算。
 PORTABLE_PRODUCT_MODULES = ("portable_support", "check_portable", "check_portable_host", "pack_portable")
 PORTABLE_PRODUCT_CALLS = (
     "require_portable_build", "portable_build_available", "portable_build_reason",
@@ -716,13 +714,13 @@ PORTABLE_ABSENCE_JUDGES = {
         " contract: what it needs is the absence of those products, not the products",
 }
 
-# 起窗口程序的那三个起手：谁叫到它们（直接叫，或经 tests/ 与 tools/ 里的函数叫）谁就开了一扇窗口
+# 起窗口程序的那三个起手：直接或经一层函数调用到就算开了一扇窗口。
 WINDOW_PROGRAM_STARTERS = ("Port", "PackagedPort", "gui_environment", "run_in_the_package",
                           "packaged_api_exit")
 
 
 def module_sources():
-    """tests/ 与 tools/ 的模块级 AST：判据看调用图，不看文本（换一种写法、改一次名都不许骗过它）。"""
+    """看模块级 AST 的调用图，而不是文本。"""
     sources = {}
     for directory in (HERE, os.path.join(ROOT, "tools")):
         for path in glob.glob(os.path.join(directory, "*.py")):
@@ -764,7 +762,7 @@ def module_body(sources, module, definition):
 
 
 def called_definitions(sources, module, definition):
-    """这个函数体叫到、而且**在本仓里有定义**的那些函数（名字解析只看 import，不按同名乱连）。"""
+    """函数体叫到且本仓有定义的函数；名字解析只看 import。"""
     _tree, definitions, imported = sources[module]
     found = set()
     for call in module_calls(module_body(sources, module, definition)):
@@ -783,7 +781,7 @@ def called_definitions(sources, module, definition):
 
 
 def window_starter_of(sources, module):
-    """这个模块真的叫到的那个窗口起手（直接或经一层 tests/ 与 tools/ 的定义）→ 名字；没叫到 None。"""
+    """模块叫到的窗口起手 → 名字；没叫到 None。"""
     seen = set()
     pending = [(module, None)]
     while pending:
@@ -800,7 +798,7 @@ def window_starter_of(sources, module):
 
 
 def portable_helpers_of(sources, module):
-    """这个模块叫到的、需要便携构建真产物的那些助手 → ["portable_support.package_once", ...]。"""
+    """模块叫到的、需要真产物的助手名列表。"""
     _tree, _definitions, imported = sources[module]
     found = set()
     for call in module_calls(module_body(sources, module, None)):

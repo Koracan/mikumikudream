@@ -1,37 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""票 03：**被记账的文本对象必须有确定的行尾**（机器判，判据是 git 自己）。
+"""被记账的文本对象必须有确定的行尾（判据是 git 自己）。
 
-背景）：根因不是"某个人写错了"，而是
-「**没有规则的地方也允许被记账**」——同一份内容在不同 core.autocrlf 下检出的**字节不同**，
-于是按 sha256 记账的守护红/绿取决于**机器**。票 01 把今天被记账的路径都补上了规则；
-只有这道守卫能让它**不再复发**。
-
-判据（对清单里匹配到的每一个受控文件，跑 git check-attr text eol -- <path>）：
-  * text 属性必须**不是** unspecified（那表示**没有任何规则**）⇒ 红，并告诉它该加哪种；
-  * text=set 时 eol 必须是 lf / crlf（只有 text 而没有 eol = "blob 归一化 + 检出随 autocrlf"，
-    仍然平台相关）⇒ 红；
-  * text=unset（-text / binary）⇒ 绿：检出字节 == blob 字节，是确定的；
-  * 期望值（每条登记写的 lf / crlf / bytes）与实际不符也红 —— 这条把"规则被人改成另一种"也抓住。
-
-清单（RECORDED）是**手维护**的：每条写清为什么、以及期望值；每条都必须**匹配到至少一个**受控文件
-（匹配不到 ⇒ 红：陈旧条目，或者那一面被人挪走了）。
-
-诚实标注局限（别当没有）
-  * **新增一口 pin 不会自动进这份清单** —— 靠"改 pin 必须同时加清单条目"这条文档规则 + 上面的陈旧检查兜底。
-    这是一块**手维护面**，本脚本**不假装**它是自动的。
-  * 清单只管**文本对象**。二进制（*.pmx / *.vmd 等）要么由 binary / -text 规则保护，要么由 git 自己的
-    二进制探测（检出 == blob）保证；它们不是这条不变量要管的东西。
-  * 清单里**跳过 .gitattributes 自己**：没有任何守护记它的 sha256，而且它是规则的载体
-    （给它加规则会让"规则从哪来"变成循环）。它自己的字节由 map 需要时另说。
-  * 反过来，**清单里没有的路径不受保护**：它是"今天被记账的那一面"，不是"全仓行尾政策"的全集
-    （全集的权威是各棵树的.gitattributes， 的规则表）。
+对清单里每个受控文件跑 git check-attr，检查 text/eol 属性与登记值是否一致；清单每条都必须匹配到受控文件。
 
 用法：
   <python> tools/check_recorded_bytes_eol.py              # 判据（rc=0 绿 / 1 红）
   <python> tools/check_recorded_bytes_eol.py --list       # 清单（逐条 + 期望值 + 命中数）
   <python> tools/check_recorded_bytes_eol.py --table      # 逐文件属性表（证据）
-  <python> tools/check_recorded_bytes_eol.py --root DIR   # 判另一棵树（tests 的注入路）
+  <python> tools/check_recorded_bytes_eol.py --root DIR   # 判另一棵树
 """
 import argparse
 import fnmatch
@@ -42,17 +19,13 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
-#: 被逐字节比对 / 记账的配方文件（tools/saba_harness/ 下）。散文（README.md）不在其中：它按 lf 检出，
-#: 不是被钉的字节。
+#: 被逐字节比对的配方文件；散文不按字节钉住。
 SABA_RECIPE = ("saba_dump.cpp", "saba_physics_stub.cpp", "CMakeLists.txt",
                "compare_bone_dumps.py", "selftest.py", "fidelity.py")
 
-#: 被记账的路径清单。pattern 用 fnmatch 语法（以 /** 结尾表示"这一棵子树"）。
-#: expect: lf / crlf / bytes（bytes = -text / binary，检出字节 == blob）。
-#: 被钉的文本只有两种形状：机器读的数据（json）与逐字节比对的配方（代码）。散文（*.md）不进这张表 ——
-#: 散文改得动，钉住它就把"改一段说明"变成"改一次 sha"。
+#: 被记账的路径清单。pattern 用 fnmatch 语法（以 /** 结尾表示这一棵子树）。
+#: expect: lf / crlf / bytes；散文不进这张表。
 RECORDED = [
-    # ---- ① 测试里被钉的对象 ----------------------------------------------------------------
     dict(pattern="licenses/**", expect="lf",
          why="THIRD_PARTY_NOTICES and licenses/README.md record the checked-out bytes; readers run sha256sum on them directly"),
     dict(pattern="profiles/stable.json", expect="lf",
@@ -69,10 +42,8 @@ RECORDED = [
 ] + [
     dict(pattern="assets/fixtures/**", expect=None,
          why="the stored sample models: manifest.json / README.md are text (lf), *.pmx / *.vmd are binary (binary)"),
-    # ---- ② 文档里给读者的复算配方指向的路径 ------------------------------------------------
     dict(pattern="third_party/**", expect="bytes",
          why="THIRD_PARTY_NOTICES records a sha256 per file (the bullet blob is CRLF and has to be compared byte for byte with the official tarball)"),
-    # ---- ③ 源码与判据所在的树 --------------------------------------------------------------
     dict(pattern="src/**", expect="lf",
          why="src/ is read verbatim: diagnostics, instrument self-reports and string literals are the input of "
              "criteria and readings, and that is a byte-for-byte comparison, so the checkout has to be fixed "
@@ -92,7 +63,6 @@ RECORDED = [
              "(PER_FILE below)"),
 ]
 
-#: 每条登记允许"逐文件强制 expect"（None = 只要求 text 不是 unspecified）。
 PER_FILE = [
     dict(pattern="assets/fixtures/*.pmx", expect="bytes",
          why="binary products have to be stored as they are (assets/fixtures/.gitattributes *.pmx binary)"),
@@ -131,7 +101,6 @@ def is_gitattributes(path):
 
 
 def check_attrs(root, paths, chunk=200):
-    """{path: (text, eol)}；git 自己说的，不是猜的。"""
     table = {}
     for start in range(0, len(paths), chunk):
         batch = paths[start:start + chunk]
@@ -158,7 +127,7 @@ def expected_for(path):
 
 
 def problems(root):
-    """"(问题清单, 命中表)。空问题清单 = 绿。"""
+    """-> (问题清单, 命中表)。空清单 = 绿。"""
     bad, table = [], {}
     if not RECORDED:
         return ["[D] the registry is empty: this criterion spins on nothing (the registry has to spell out the recorded side entry by entry)"], table

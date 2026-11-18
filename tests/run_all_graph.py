@@ -10,7 +10,6 @@ BUILD_DESCRIPTION_NAMES = ("cmakelists.txt",)
 BUILD_DESCRIPTION_SUFFIXES = (".cmake",)
 NINJA_STAMP = "build.ninja"
 
-#  某一个目录下的一份源码改了，这些产物就要重建：它们的读数里带着那一份源码的结论。
 SOURCE_DIR_OWNERS = {
     "bake": (
         "mmdm.exe", "mmdm_gui.exe",

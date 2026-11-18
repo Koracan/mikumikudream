@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""票 18 削过：真 MMD 默认块那一条（默认块是回文的，判不出顺序，且它钉的是那两个文件的 sha256 —— 冻结的旧录制 pin）、两条只判这份文件里两个 Python 打包函数判别力的自检、写侧「默认组等于金标」那一条（与「六组都按 mmd_tools 顺序」同一事实）；两个真文件的 sha256 断言也从留下的那一条里去掉了。
-
-票 03 换了 B 段的输入，射程跟着换：那 24 字节不再由生成器的 7 份老样机供给（它们的相机键是配方写出来的，配方与整套重造机制一起退场），改由 fixtures/specs/camera-track.spec 写出来的一份相机 vmd 供给 —— 相机段从这一票起有规格可写，六个组在规格里逐键显式写出。所以本文件的射程是：这份规格写出的三个相机键、每键 24 字节里六组各四字节，是否就是 mmd_tools 的打包次序（x1,x2,y1,y2）。削掉的是「那一批老样机的相机键」：它们不再有写侧，判据对着它们点头等于对着历史点头。
-
-期望值仍是本文件里手抄的那张曲线表（语义次序 x1,y1,x2,y2，与 io 的 VmdBezier 同序），不是从规格里读出来的：读出来就判不出写侧把数挪了格子。反证打在规格上 —— 改掉 camera-track.spec 里某组曲线的一个数，写出来的那四字节就不再等于这张表，读数点名第几个键、哪一组、组内第几字节。规格写出的另外 37 字节（距离、位置、旋转、视角、投影）与键的次序不在这里判，由 test_43_the_camera_section_enters_the_spec.py 判。
-
-重新立的条件：有一批新的相机段字节需要一个写侧判据，或 mmd_tools 的次序变了。"""
 
 import os
 import shutil
@@ -55,16 +48,13 @@ DEFAULT_CURVE = (20, 20, 107, 107)
 SPECS = os.path.join(ROOT, "fixtures", "specs")
 CAMERA_SPEC = "camera-track"
 
-# 这张表手抄自 fixtures/specs/camera-track.spec 的三个相机键、每键六组，次序是 VmdBezier 自己的
-# (x1, y1, x2, y2)（规格与 io 的格子同序）；转置成文件里的 (x1, x2, y1, y2) 正是下面 mmd_tools_pack 与这条
-# 判据要判的事。不从规格里读：读出来就判不出写侧把数挪了格子。
+# 曲线表手抄在本文件，按 (x1, y1, x2, y2) 记；不从规格读，否则判不出写侧挪格。
 CAMERA_TRACK_CURVES = [
     [DEFAULT_CURVE, DEFAULT_CURVE, DEFAULT_CURVE, DEFAULT_CURVE, (12, 44, 88, 100), DEFAULT_CURVE],
     [(8, 12, 96, 100), (30, 5, 118, 90), DEFAULT_CURVE, (64, 8, 95, 96), (12, 44, 88, 100), (100, 2, 8, 120)],
     [DEFAULT_CURVE, DEFAULT_CURVE, (40, 60, 60, 40), DEFAULT_CURVE, (126, 1, 1, 126), DEFAULT_CURVE],
 ]
 
-# io 的 VmdCameraChannel 那六格：读数的组名就是它们。
 GROUP_NAMES = ("x", "y", "z", "rotation", "distance", "fov")
 
 
@@ -157,7 +147,6 @@ class CameraInterpByteOrderTest(unittest.TestCase):
         self.assertEqual(semantic_groups_of(keys[1]["interp"])[0], (0, 127, 127, 0))
 
 class OurCameraWriterTest(unittest.TestCase):
-    """B. 我们的写侧（走 generate_fixtures 这一条算子，输入是 fixtures/specs 的那一份相机规格）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -180,7 +169,6 @@ class OurCameraWriterTest(unittest.TestCase):
 
 
 class TheIoRoundTripTest(unittest.TestCase):
-    """D. 读写互为逆（写 -> load_motion_file 读 -> 逐字段相同），由 io 自检钉。"""
 
     @unittest.skipUnless(os.path.isfile(IO_SELFTEST), "it needs build/mmdm_io_selftest.exe")
     def test_io_selftest_camera_write_read_round_trip_is_green(self):

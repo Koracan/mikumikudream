@@ -5,10 +5,10 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
-import package_names  # noqa: E402 —— 入口名的唯一来源在 tools/，先把它所在目录放进搜索路径
+import package_names  # noqa: E402
 
 
-# 一次窗口调用 = 一次窗口程序的进程启动，worker 在 spawn 那条缝上数真的 launch 次数，超预算即作废该模块结论
+# 一次窗口调用算一次进程启动；worker 在 spawn 处数真实 launch，超预算即作废该模块的结论。
 WINDOW_COLD_START_BUDGETS = {
     "test_11_portable_package": (35, "the whole-package acceptance drives the packaged window program"
         " (MikuMikuDream.exe, the package's name for the same program) through five blocks, and every arm starts its"
@@ -71,7 +71,7 @@ WINDOW_HOST_REASONS = {
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事。
-# 构建目录里那个与包里那个是同一个程序的两个入口名；名字取自打包那一侧的唯一来源，两处不再各写一份。
+# 构建目录与包里的两个入口名取自打包那一侧的唯一来源。
 WINDOW_BINARY_NAME = package_names.GUI_BUILD_NAME
 WINDOW_PACKAGED_BINARY_NAME = package_names.GUI_PACKAGE_NAME
 WINDOW_BINARY_NAMES = (WINDOW_BINARY_NAME, WINDOW_PACKAGED_BINARY_NAME)

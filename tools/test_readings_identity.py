@@ -1,19 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""身份：这份读数属于哪棵树、哪个 commit、脏不脏、哪个 exe —— 以及是哪一份字节。
+"""一趟读数的身份：树、commit、脏不脏、exe、哪一份字节。
 
-取值有**两处来源，优先文件**：
-
-  * 文件自己记着的那几格（header 的 run_id / checkout / head / dirty / branch / exe_sha256 /
-    exe_mtime / cpu_count / stale_binary）就是身份的取值 —— 它们是**那一次**的答案，写入端在写的
-    时候就记下了（树可能早就不在了、exe 可能被重新建过，那时再去问那棵树，问到的是今天的它）；
-  * 缺的那几格才去问那棵树自己的 git（老读数一条都没有这几格）：`git --no-optional-locks -C <tree>`
-    （连 index 都不刷新）。问不到就如实说问不到 —— 不猜，也不拿当下这台机器的 HEAD 顶替。
-
-「这份文件没记 head / dirty，所以看到的是那棵树**今天**的样子」这句话是**有条件的**：文件里记了
-那两格就不再出现（一份自带身份的读数不该再带着一句「这是猜的」），缺哪一格就点名哪一格。
-
-identity_line 是**每一段输出的第一行**（#run_id tier tree@commit exe + 括号里身份那几格）。
+优先用文件里记下的那几格；缺的才只读地问那棵树自己的 git，问不到就如实说。
 """
 
 import os
@@ -33,16 +22,11 @@ from test_readings_model import (
 )
 
 
-# ============================ 身份：树 / commit / 脏不脏 ============================
-
 _GIT_CACHE = {}
 
 
 def _git(tree, args):
-    """只读地问**那棵树自己的** git。-> (stdout 或 None, 失败原因或 "")
-
-    一律带 --no-optional-locks：git status 平时会顺手刷新 index（那是**写**），读者不写任何东西。
-    """
+    """只读地问那棵树的 git：带 --no-optional-locks，免得刷新 index。"""
     key = (tree, tuple(args))
     if key in _GIT_CACHE:
         return _GIT_CACHE[key]
@@ -64,11 +48,6 @@ def _git(tree, args):
 
 
 def tree_of_exe(exe):
-    """从 header 的 exe 那格推回去那棵树：<tree>/build/mmdm.exe -> <tree>。
-
-    只在**路径分量**上找构建目录那一段（build / build-*），找不到就如实返回 None
-    —— 猜一棵树比说「猜不出来」危险得多。
-    """
     if exe is None:
         return None
     raw = str(exe).strip()
@@ -88,7 +67,6 @@ def tree_of_exe(exe):
 
 
 def git_identity(tree):
-    """那棵树的 commit / 分支 / 脏不脏（都是只读查询）。-> dict（问不到就带着原因说不知道）。"""
     out = {"tree": tree, "commit": None, "branch": None, "dirty": None,
            "dirty_lines": None, "notes": []}
     if not tree:
@@ -118,12 +96,10 @@ def git_identity(tree):
     return out
 
 
-#: 文件里记了的那几格 -> 身份里的哪一格（**优先文件**：它是那一次的答案）。
 IDENTITY_FILE_CELLS = (("head", "commit"), ("branch", "branch"), ("dirty", "dirty"))
 
 
 def _file_identity_cells(header):
-    """这份读数**自己记着**的身份那几格 -> {身份里的名字: 值}（没记的不出现）。"""
     found = {}
     for cell, name in IDENTITY_FILE_CELLS:
         if cell == "dirty":
@@ -139,11 +115,6 @@ def _file_identity_cells(header):
 
 
 def identify(readings):
-    """一趟读数的身份：run_id / tier / exe / tree / commit / branch / 脏不脏 / 哪一份字节。**从不猜**。
-
-    **文件记着的就用文件里的**（那是那一次的答案）；缺的那几格才去问那棵树自己的 git —— 那是老读数
-    唯一的路，也是「问不到就如实说问不到」的那条路。
-    """
     header = readings["header"]
     run = readings["runs"][0] if readings["runs"] else {}
     exe = header.get("exe")
@@ -164,7 +135,6 @@ def identify(readings):
         "tree_source": ("header.checkout" if header.get("checkout")
                         else ("derived from header.exe" if tree else "unknown")),
         "checkout": header.get("checkout"),
-        #   哪一份**字节**被量了（文件里记着的那一份摘要；老读数没有这一格 => None，不猜）。
         "exe_sha256": header.get("exe_sha256"),
         "exe_mtime": header.get("exe_mtime"),
         "cpu_count": header_int(readings, "cpu_count"),
@@ -185,8 +155,6 @@ def identify(readings):
             ident["%s_source" % name] = "header.%s (the file itself records it)" % cell
     if exe is None:
         ident["notes"].append("the header carries no exe cell: the exe and the build directory cannot be named")
-    #   只有**文件没记**的那几格才去问那棵树：那是一句「问不到就如实说问不到」的退路，
-    #   不是身份的来源（问到的是那棵树今天的名字，不是这份读数那一次的名字）。
     if len(recorded) < len(IDENTITY_FILE_CELLS):
         git = git_identity(tree)
         ident["notes"].extend(git["notes"])
@@ -208,13 +176,6 @@ def _tier_of_name(stem):
 
 
 def identity_line(ident):
-    """一段输出的**第一行**：#run_id tier tree@commit exe，后面括号里带上身份那几格。
-
-    身份字段（tree / commit / exe / run_id / tier / 模块名 / case 全名 / reason / 摘要）**永不截断**；
-    会被截的只有「为什么问不到」那种注解。括号里那几格**只印这份文件真的记着的那几个**（老读数的
-    第一行因此与从前逐字相同）：一份自带身份的读数于是当场就说清 exe 是哪一份**字节**、是在几核的
-    机器上跑的、当时那份 exe 是不是陈旧的 —— 那三件都是**读**来的，不是问今天的机器问出来的。
-    """
     tree = ident.get("tree") or "(tree unknown)"
     commit = ident.get("commit") or "(commit unknown)"
     exe = ident.get("exe") or "(no exe cell)"

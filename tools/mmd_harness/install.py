@@ -1,23 +1,7 @@
 # -*- coding: utf-8 -*-
-"""MMD 安装目录：解析、部署采集器、**逐字节还原**（含证据表）。
+"""MMD 安装：解析安装目录、部署采集器、逐字节还原。
 
-这一层只碰三类文件：
-
-  * <MMD>/mmdbridge_scripts/  —— 采集器 + 它的伴生文件 hashing.py + 配置 json
-  * <MMD>/mmdbridge_settings/<exe>.ini —— MMDBridge 插件设置（**UTF-16**，带 BOM）
-  * <MMD>/out/                —— MMD 自己写 AVI 的地方（我们只删「本次跑出来的那些」）
-
-安装路径**从不猜** 
-
-  * 给了 --install 或 $MMDM_MMD_INSTALL ⇒ 只认它。它用不了就是 **RED**：
-    报出「哪一条不满足」，**不回落**到任何别的安装（本仓其它显式路径覆盖是同一条规矩）。
-  * 什么都没给 ⇒ 按下面 SEARCH 的顺序找一遍；一条都没找到就**指名拒绝**（把找过的地方列全）。
-
-还原是**逐字节**的，而且在**每一条错误路径上**都发生 
-
-  Deployment 是上下文管理器，runner 把它放在 finally 里；它记住开工前每个文件的**原字节**，
-  跑完（无论成不成）写回去、删掉本次**新出现**的文件与目录（包括 MMD 内嵌 Python 给
-  hashing.py 生成的 __pycache__/），然后 hash_table() / verify() 给出「前后逐条哈希」的证据。
+解析从不猜路径；显式给了安装目录就只用那一个，没给才按候选表找。
 """
 import json
 import os
@@ -25,27 +9,22 @@ import shutil
 import sys
 
 TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
-TOOLS_DIR = os.path.dirname(TOOLS_DIR)              # <repo>/tools
-REPO_ROOT = os.path.dirname(TOOLS_DIR)              # <repo>
+TOOLS_DIR = os.path.dirname(TOOLS_DIR)
+REPO_ROOT = os.path.dirname(TOOLS_DIR)
 if TOOLS_DIR not in sys.path:
     sys.path.insert(0, TOOLS_DIR)
-import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节）
+import hashing  # noqa: E402
 
-#: sha256 的**唯一**实现是 tools/hashing.py（由 tools/check_sha256_implementations.py 挡着）。
-#: 这一层不做第二个口径、也不做归一化：这里要判的就是「部署副本 == 仓库那一份」的**字节**。
 sha256_bytes = hashing.sha256_bytes
 sha256_file = hashing.sha256_file
 
-#: 显式覆盖（最高、权威）。
 ENV_VAR = "MMDM_MMD_INSTALL"
 
-#: 什么都没给时的候选（按顺序找，找到一条可用的就用那条并**说清楚是哪一条**）。
 SEARCH = [
     r"C:\Users\korac\Blender\MikuMikuDance",
     r"D:\Koracan\Blender\MikuMikuDance",
 ]
 
-#: 装 MMDBridge 的那棵树里可能的可执行文件名（按顺序取第一个存在的）。
 EXE_CANDIDATES = [
     "MikuMikuDance_CHS.exe",
     "MikuMikuDance.exe",
@@ -60,29 +39,25 @@ HASHING_FILENAME = "hashing.py"
 COLLECTOR_FILENAME = "mmd_oracle_collect.py"
 CONFIG_FILENAME = "mmd_oracle_collect.config.json"
 
-#: 插件设置里我们必须写进去的那几个键。
 PLUGIN_KEYS = ("ScriptName", "StartFrame", "EndFrame", "ScriptCallSetting", "ExportFPS")
 
-#: MMD 自己会写文件，而且写哪儿由**它自己的保存框**决定 
-#: 「渲染到 AVI 文件」只可能写一个 .avi，所以带这个后缀的文件一律**逐字节**记下来，
-#: 跑完如果变了就还回去 —— 否则「安装逐字节还原」在一个我们没盯住的目录里就不成立。
+#: MMD 的保存框决定写文件的位置，按后缀守护才能逐字节还原。
 GUARD_SUFFIXES = (".avi",)
-#: 单个被守护文件的上限；超过它只记 (size, sha256)，还原不了就**报出来**（不许静默）。
+#: 超过上限只记 (size, sha256)，还原不了就报出来。
 GUARD_SIZE_CAP = 64 << 20
-#: 观测清单最多记多少个文件。
 WATCH_FILE_CAP = 20000
 
 
 class InstallError(RuntimeError):
-    """解析不出可用的安装（显式给了却用不了 = RED；什么都没给且没找到 = 指名拒绝）。"""
+    """显式给的安装用不了，或没给且没找到；错误里说清是哪一种。"""
 
 
 class DeployError(RuntimeError):
-    """部署/还原阶段的问题（例如插件 ini 不在 ⇒ 那台 MMD 从没跑过 MMDBridge 插件）。"""
+    """部署或还原阶段的问题。"""
 
 
 def _is_file(path):
-    """真的读一次（属性可以撒谎，见 docs/agents/test-disciplines.md §3.4）。"""
+    """真读一次：属性可能撒谎。"""
     try:
         with open(path, "rb") as handle:
             handle.read(1)
@@ -100,13 +75,11 @@ def _is_dir(path):
 
 
 class MmdInstall(object):
-    """一个 MMD 安装的几个固定位置 + 身份（进 run.json 的那一份）。"""
 
     def __init__(self, root, exe_name=""):
         self.root = os.path.abspath(root)
         self.exe_name = exe_name or self._pick_exe()
 
-    # ---- 位置 -------------------------------------------------------------
     def _pick_exe(self):
         for name in EXE_CANDIDATES:
             if _is_file(os.path.join(self.root, name)):
@@ -133,9 +106,8 @@ class MmdInstall(object):
     def out(self):
         return os.path.join(self.root, OUT_DIRNAME)
 
-    # ---- 可用性 -----------------------------------------------------------
     def problems(self):
-        """逐条说出「为什么不 usable」。空列表 = 可用。"""
+        """逐条说出不可用的原因，空列表表示可用。"""
         bad = []
         if not _is_dir(self.root):
             bad.append("%s is not a readable directory" % self.root)
@@ -154,7 +126,7 @@ class MmdInstall(object):
         return bad
 
     def deploy_problems(self):
-        """部署前的检查（比 usable 更细：我们要改的那几个文件必须在）。"""
+        """部署前的检查：要改的那几个文件必须在。"""
         bad = list(self.problems())
         if _is_dir(self.root) and not _is_file(self.settings_ini):
             bad.append("no plugin setting %s: this MMD has never run the MMDBridge plugin, "
@@ -162,9 +134,7 @@ class MmdInstall(object):
                        % self.settings_ini)
         return bad
 
-    # ---- 身份 -------------------------------------------------------------
     def identity(self):
-        """「这一份 run.json 是关于哪一份安装的」：路径 + 我们真读到的字节的 sha256。"""
         ident = {"root": self.root, "exe_name": self.exe_name,
                  "exe_path": self.exe, "d3d9_path": os.path.join(self.root, "d3d9.dll")}
         for key, path in (("exe_sha256", ident["exe_path"]),
@@ -177,7 +147,6 @@ class MmdInstall(object):
 
 
 def candidates():
-    """什么都没给时找过的**全部**候选（按顺序；每条都带存在/不存在，供拒绝理由逐条打印）。"""
     out = []
     here = os.getcwd()
     for root in SEARCH:
@@ -188,10 +157,7 @@ def candidates():
 
 
 def resolve(path=None):
-    """给出一个可用的 MmdInstall，或在**指名**的错误里说清楚为什么给不出来。
-
-    path 为 None 时才看环境变量与候选表；显式给了（参数或环境变量）就**只看它**。
-    """
+    """给出可用的 MmdInstall；显式给了就只用那一个，找不到时在错误里列全候选。"""
     explicit = path or os.environ.get(ENV_VAR) or None
     if explicit:
         install = MmdInstall(explicit)
@@ -212,7 +178,7 @@ def resolve(path=None):
         tried.append("%s: %s -> %s" % (label, root, "usable" if not bad else ", ".join(bad)))
         if not bad:
             self_label = label
-            install.found_via = self_label        # 说清楚是哪一条候选命中的，不猜
+            install.found_via = self_label
             return install
     raise InstallError(
         "no MMD install was given and none was found (**nothing was guessed**: below is every place that was searched, "
@@ -220,22 +186,21 @@ def resolve(path=None):
         "\nplease give one explicitly: --install <MMD dir> or set %s=<MMD dir>" % ENV_VAR)
 
 
-# ------------------------------------------------------------------ 部署 / 还原
 class Deployment(object):
-    """把文件装进安装目录，并在**任何**退出路径上把它还原成开工时的样子。
+    """把文件装进安装目录，任何退出路径都还原成开工时的字节。
 
     用法：
         with Deployment(install, log) as dep:
-            dep.replace(dep.install.scripts + "\\mmd_oracle_collect.py", data)
-        dep.verify()        # 还原之后逐条核
+            dep.replace(path, data)
+        dep.verify()
     """
 
     def __init__(self, install, log=print, guard_suffixes=GUARD_SUFFIXES):
         self.install = install
         self.log = log
         self.guard_suffixes = tuple(s.lower() for s in guard_suffixes)
-        self._files = {}          # 绝对路径 -> 原字节（None = 当时不存在）
-        self._dir_trees = []      # 逐字节记账的目录
+        self._files = {}          # 绝对路径 -> 原字节（None = 文件不存在）
+        self._dir_trees = []
         self._dirs_before = set()
         self._out_before = None   # out/ 的名字清单（AVI 交接也用它）
         self._guarded = {}        # 被守护后缀的文件（.avi）-> 原字节 / None = 超限
@@ -244,15 +209,9 @@ class Deployment(object):
         self._watch_capped = False
         self.snapshot()
 
-    # ---- 记账 -------------------------------------------------------------
     def _watch_dirs(self):
-        """MMD 自己会写的地方。
-
-        为什么要有这一层 ：安装目录里**我们装进去的那几个文件**远不是一次运行会碰到的全部 ——
-        MMD 的「渲染到 AVI 文件」写哪儿由它自己的保存框决定，而那个框的文件名是 DirectUI 元素，
-        输入法在中文态会把路径换成全角（实测落到 <MMD>/bak/<某个子目录>/C：、Users、…avi）。
-        所以：安装根与 out/ 只看这一层，bak / UserFile / proj 递归看。
-        """
+        """MMD 的保存框可能把 AVI 写进根目录下的任意子目录，输入法全角还会改文件名；
+        根与 out/ 只看一层，bak / UserFile / proj 递归看。"""
         root = self.install.root
         dirs = [(root, False), (self.install.out, False)]
         for name in ("bak", "UserFile", "proj"):
@@ -265,7 +224,7 @@ class Deployment(object):
                 continue
             for base, dirs, files in os.walk(tree):
                 if not recursive:
-                    dirs[:] = []          # 只看这一层
+                    dirs[:] = []
                 for name in files:
                     yield os.path.join(base, name)
 
@@ -314,12 +273,7 @@ class Deployment(object):
             self._watch[full] = (st.st_size, st.st_mtime_ns)
 
     def changes(self):
-        """开工到现在，被观测的地方**多了 / 改了 / 少了**哪些文件（名字级，开销很小）。
-
-        比的是 (大小, 修改时间)，**不是字节** —— 所以被守护后缀的文件被还回去之后仍然会出现在
-        modified 里（时间戳变成了还原那一刻）。它到底是不是逐字节回去了，看 hash_table() 的
-        guarded_files 逐条 identical；两件事分开报，不互相冒充。
-        """
+        """按 (大小, 修改时间) 比较，不看字节；逐字节结论看 hash_table()。"""
         added, modified, removed = [], [], []
         for path, (size, mtime) in self._watch.items():
             if not os.path.exists(path):
@@ -345,9 +299,8 @@ class Deployment(object):
         else:
             self._files[path] = None
 
-    # ---- 写 ---------------------------------------------------------------
     def replace(self, path, data):
-        """覆盖（或新建）一个文件；写之前先把原字节记住。"""
+        """覆盖或新建文件，写之前记住原字节。"""
         path = os.path.abspath(path)
         self._remember(path)
         with open(path, "wb") as handle:
@@ -359,9 +312,8 @@ class Deployment(object):
         with open(source, "rb") as handle:
             return self.replace(path, handle.read())
 
-    # ---- 还 ---------------------------------------------------------------
     def restore(self):
-        """逐字节还原。**幂等**：再跑一次什么都不做（除了把新出现的东西再删一遍）。"""
+        """逐字节还原；重复调用是幂等的。"""
         restored, removed = [], []
         for path, blob in self._files.items():
             if blob is None:
@@ -377,7 +329,6 @@ class Deployment(object):
                     with open(path, "wb") as handle:
                         handle.write(blob)
                     restored.append(path)
-        # 本次新出现的文件（含 MMD 内嵌 Python 生成的 __pycache__/*.pyc）
         for tree, existed in self._dir_trees:
             if not existed or not _is_dir(tree):
                 continue
@@ -392,15 +343,14 @@ class Deployment(object):
                     if full not in self._dirs_before and not os.listdir(full):
                         os.rmdir(full)
                         removed.append(full)
-        # MMD 自己写的那些：观测清单里**多出来**的文件一律删掉（它本来不在场）
         for path in self.changes()["added"]:
             if os.path.isfile(path):
                 os.remove(path)
                 removed.append(path)
-        # 被守护后缀（.avi）：字节变了就还回去。只还，不删 —— 新出现的那种已经被上一步删掉了 
+        # 只还原被守护文件，不删新出现的（上一步已删）。
         guarded_restored = []
         for path, blob in self._guarded.items():
-            if blob is None:                       # 超限：只能报，不能还（unrecoverable 会说）
+            if blob is None:
                 continue
             if not os.path.exists(path):
                 with open(path, "wb") as handle:
@@ -424,9 +374,8 @@ class Deployment(object):
             self.log("deleted the %d files that appeared this time" % len(removed))
         return {"restored": restored, "removed": removed, "guarded_restored": guarded_restored}
 
-    # ---- 证据 -------------------------------------------------------------
     def hash_table(self):
-        """逐条「开工前 / 现在」的哈希表 —— 这就是「还原成逐字节」的那张证据。"""
+        """返回每个文件开工前与现在的字节哈希对照。"""
         rows = []
         for path in sorted(self._files):
             blob = self._files[path]
@@ -480,7 +429,7 @@ class Deployment(object):
                 if _is_dir(self.install.out) else None}
 
     def verify(self):
-        """还原彻底与否的判据：空列表 = 逐字节还原（含 MMD 自己写的那些）。"""
+        """空列表 = 逐字节还原，含 MMD 自己写的那些。"""
         table = self.hash_table()
         bad = [row["path"] for row in table["files"] if not row["identical"]]
         bad += ["guarded:" + row["path"] for row in table["guarded_files"] if not row["identical"]]
@@ -489,11 +438,7 @@ class Deployment(object):
         return bad
 
     def unrecoverable(self):
-        """还原不回去的那些 —— **要报，不许静默**。
-
-        两种：超过 GUARD_SIZE_CAP 而被守护后缀的文件（只有哈希），以及被改过却不在守护后缀里的文件
-        （例如 MMD 的保存框把名字写歪成别的扩展名）。
-        """
+        """还原不回去的文件：只有哈希的超限文件，以及改过却不在守护后缀里的文件。"""
         out = []
         for path, (size, digest) in sorted(self._guarded_meta.items()):
             if not os.path.exists(path):
@@ -506,7 +451,6 @@ class Deployment(object):
                             % ", ".join(self.guard_suffixes)})
         return out
 
-    # ---- 上下文 -----------------------------------------------------------
     def __enter__(self):
         return self
 
@@ -520,16 +464,15 @@ class Deployment(object):
         return False
 
 
-# ------------------------------------------------------------------ 插件 ini（UTF-16）
 def ini_codec(data):
-    """MMD 的插件 ini 是带 BOM 的 UTF-16LE。返回 (解码方式, 编码方式)。"""
+    """插件 ini 带 BOM 的 UTF-16LE；返回 (解码方式, 编码方式)。"""
     if data[:2] == b"\xff\xfe":
         return "utf-16", "utf-16"
     return "utf-16-le", "utf-16-le"
 
 
 def read_plugin_settings(path):
-    """读 <exe>.ini 的 [Settings]（不猜：只抄文件里已有的键值）。"""
+    """只抄 [Settings] 里已有的键值。"""
     with open(path, "rb") as handle:
         data = handle.read()
     dec, _enc = ini_codec(data)
@@ -546,11 +489,7 @@ def read_plugin_settings(path):
 
 
 def patch_plugin_ini(data, settings, required=PLUGIN_KEYS):
-    """把 [Settings] 里的几个键改成我们要的值，**其余字节原样**。
-
-    行尾是 CRLF（MMD 写的），所以按 CRLF 切、按 CRLF 拼；键不在 [Settings] 里 ⇒ 抛，
-    绝不在别的段里瞎写（那份 ini 的其它段是 MMD 自己的本地化/编码设置）。
-    """
+    """只改 [Settings] 里的键，其余字节原样；按 CRLF 切拼，缺键就抛。"""
     dec, enc = ini_codec(data)
     text = data.decode(dec)
     lines = text.split("\r\n")
@@ -578,10 +517,7 @@ def collector_config(output_dir, sample, model, motion, switches, operator, note
                      mmdbridge_version="1.2.4",
                      mmd_version="MikuMikuDance v9.32 x64 (MMDBridge build)",
                      physics_reset=True):
-    """采集器配置。model_path / motion_path 是**必填**：采集器会把两者的 sha256 写进 provenance。
-
-    switches 会被采集器**原样**抄进 provenance（它不猜），所以这里写的是我们真的做了什么。
-    """
+    """model_path / motion_path 必填：采集器会哈希它们；switches 原样进 provenance。"""
     return {
         "output_dir": os.path.abspath(output_dir),
         "sample": sample,
@@ -606,15 +542,12 @@ def config_bytes(config):
 
 
 def copy_out(path, destination):
-    """把安装目录里的产物搬出来（然后从安装里删掉，见 Deployment.restore 的 out/ 那一手）。"""
     tmp = destination + ".part"
     shutil.copyfile(path, tmp)
     os.replace(tmp, destination)
     return destination
 
 
-#: 桌面锁 + 真输入的说明在这里被引用，免得读者去翻 runner：
-#: 见 desktop_lock.DesktopLock 与 runner.drive_avi_export()。
 __all__ = ["MmdInstall", "Deployment", "InstallError", "DeployError", "resolve",
            "sha256_bytes", "sha256_file", "patch_plugin_ini", "read_plugin_settings",
            "collector_config", "config_bytes", "copy_out", "candidates", "ENV_VAR",

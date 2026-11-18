@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""The door a criterion opens its session through: an empty project, one model appended, a motion on it.
-
-The order of those three calls lives in tools/door.py; this module only hands it to a criterion under the
-name a criterion reads (door / door_script / door_calls), so a criterion writes one line and names no call
-of its own.
-"""
+"""给判据开会话的那扇门：空工程、追加一份模型、挂一段运动。模块只按判据读的名字交出调用序列。"""
 import os
 import sys
 
@@ -22,10 +17,5 @@ def call(the_operator, **params):
 
 
 def door_calls(model, motion=None):
-    """The same order written as the argument list of one mmdm.invoke_operator call per line.
-
-    That argument list is the shape a script line takes (operator name, then its parameters
-    by name), so a criterion reads the same order here as it writes into a script file.
-    """
     return [", ".join(["%r" % name] + ["%s=%r" % (key, value) for key, value in sorted(params.items())])
             for name, params in door(model, motion)]

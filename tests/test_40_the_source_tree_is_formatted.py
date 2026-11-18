@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: scripts/githooks/pre-commit -- the commits the hook never formatted
-"""已提交的 src/ 树是不是格式化的。
-
-判的是 HEAD 里那批字节，不是工作树：钩子管正常路径，这条判据管绕过钩子的路径（--no-verify、
-机器提交、别人搬进来的合并内容）。所以「我刚改了文件、还没提交、钩子还没跑」不该让它红——
-那是唯一不算缺陷的那种情形，而一条结论取决于「你什么时候跑的」判据，与一条读负载的判据是同
-一类缺陷）。绿的那一跑说出它看了多少个文件；短了（HEAD 里没有 src/ 的 C/C++ 源、git
-读不动）就点名红，不借绿。
-票 19：删了 1 条（「git 读不动就红」与「HEAD 里没有 src/ 源就红」是同一件事：留下后者）与 1 条 summary 措辞断言（「clang-format <pin>」这句拼法）。重新立的条件：拒跑那条要机读理由时先让 runner 把它写进读数。
-"""
 import os
 import re
 import shutil
@@ -29,8 +20,7 @@ SOURCE_SUFFIXES = (".c", ".cpp", ".h", ".hpp")
 CONFIG_NAME = ".clang-format"
 PIN_SECTION = "tools"
 PIN_KEY = "clang-format"
-# PATH 上的 clang-format 在 mise 下是一个 .EXE 垫片，它转手调 .cmd，于是命令行落进 cmd.exe 的 8191 个
-# 字符。按这个预算切批：路径数不再是判据的成本，进程数才是。
+# mise 下的 clang-format 是转调 .cmd 的 .EXE 垫片，命令行受 cmd.exe 的 8191 字符限制；按进程数切批。
 COMMAND_LINE_BUDGET = 6000
 SURFACE_FLOOR = 200
 VIOLATION = re.compile(r"^(?P<path>.+?):(?P<line>[0-9]+):(?P<column>[0-9]+): (?:warning|error): (?P<text>.+)$")
@@ -40,7 +30,7 @@ UNFORMATTED = "int plain(void) {\n    return 2;\n}\n"
 
 
 class Report(object):
-    """一条判词：problems 空即绿；summary 说这一趟到底看了多少个文件。"""
+    """一条判词：problems 空即绿；summary 说这一趟看了多少个文件。"""
 
     def __init__(self, problems=(), summary="", files=0):
         self.problems = list(problems)
@@ -68,7 +58,7 @@ def git_env():
     env = dict(os.environ)
     for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX"):
         env.pop(key, None)
-    # 一次性仓库不许往上发现别的仓库：那条「git 读不动就红」的用例要的是真的没有仓库，不是这台机器的布局。
+    # 一次性仓库不许向上发现别的仓库，否则「git 读不动就红」判的是机器布局。
     env["GIT_CEILING_DIRECTORIES"] = THROWAWAY
     return env
 
@@ -78,7 +68,7 @@ def git(repo, *args):
 
 
 def pinned_version(repo):
-    """版本那一格读的是资产（mise.toml 的 [tools]），不读被测工具自己说的话。"""
+    """版本读资产里的 pin，不读被测工具自报的版本。"""
     path = os.path.join(repo, "mise.toml")
     try:
         with open(path, encoding="utf-8") as handle:
@@ -152,11 +142,7 @@ def head_blobs(repo, names):
 
 
 def materialize(root, blobs):
-    """把 HEAD 的 blob 原样写到仓外那份拷贝上，再读回来比一遍。
-
-    比这一遍是因为格式化器只认路径：判据要么把字节交给某个文件，要么不判。这一比就把那条通道钉住
-    了——写出去的若是被归一化过的字节，红里会说是拷贝不是 blob，而不是把它栽给那棵树。
-    """
+    """写到仓外拷贝再读回比一遍：格式化器认路径，只有交给文件才能判。"""
     shutil.rmtree(root, ignore_errors=True)
     for name in sorted(blobs):
         path = os.path.join(root, name.replace("/", os.sep))
@@ -192,7 +178,6 @@ def head_name(repo):
 
 
 def judge(repo, work, env=None):
-    """判一份已提交的树。repo 是树，work 是放 HEAD 那份拷贝的空目录。"""
     env = dict(os.environ) if env is None else env
     pin, problem = pinned_version(repo)
     if problem is not None:
@@ -221,8 +206,7 @@ def judge(repo, work, env=None):
     for part in chunks(names):
         processes += 1
         proc = subprocess.run([tool, "--dry-run", "--Werror", style] + part, cwd=work, env=env, capture_output=True)
-        # 判词只读 stderr：每一条格式化诊断都在那一侧，而 stdout 上是垫片自己的话（这台机器上是它那一行
-        # chcp）。把 stdout 算进判词，绿就会被包装器的一句话翻成红。
+        # 判词只读 stderr：格式化诊断在 stderr，stdout 上是垫片的 chcp 话，算进去会把绿翻成红。
         lines = [line.strip() for line in decode(proc.stderr).splitlines() if line.strip()]
         current, record, named_here = None, False, 0
         for line in lines:
@@ -289,8 +273,7 @@ def throwaway_repo(name):
     for key, value in (("user.email", "format@example.invalid"), ("user.name", "format demo"),
                        ("core.autocrlf", "false"), ("commit.gpgsign", "false")):
         git(repo, "config", key, value)
-    # 行尾规则钉在树里：没有它，Windows 上的 autocrlf 会把提交进去的字节换成 CRLF，而这个判据数的是
-    # blob 的字节，红的原因就成了机器的设置而不是那棵树。
+    # 行尾规则要钉在树里：否则 Windows 的 autocrlf 会把 blob 字节换成 CRLF，红的会是机器设置。
     write_text(repo, ".gitattributes", "* text eol=lf\n")
     write_text(repo, "src/plain.cpp", FORMATTED)
     git(repo, "add", "--", ".gitattributes", CONFIG_NAME, "mise.toml", "src/plain.cpp")
@@ -301,8 +284,7 @@ def throwaway_repo(name):
 
 
 def work_of(repo):
-    """HEAD 那份拷贝落在这棵树里面：PATH 上的 clang-format 是 mise 的垫片，它按 cwd 找配置，落在树外就
-    只剩一句「没有激活的工具」。"""
+    """拷贝落在树内：PATH 上的 clang-format 垫片按 cwd 找配置，树外就找不到。"""
     return os.path.join(repo, "committed-copy")
 
 
@@ -318,7 +300,6 @@ def judge_fixture(repo):
 
 
 def working_copy_reds(repo, rel):
-    """那份没提交的改动在同一个格式化器眼里到底算不算违例（这条用例的正控）。"""
     tool = tool_on_path(fixture_env(repo))
     proc = subprocess.run([tool, "--dry-run", "--Werror", "--style=file:" + os.path.join(repo, CONFIG_NAME), rel],
                           cwd=repo, env=fixture_env(repo), capture_output=True)
@@ -326,7 +307,6 @@ def working_copy_reds(repo, rel):
 
 
 def write_stub(folder, reported):
-    """一个只回答 --version 的 clang-format：这条臂判的是版本那一句，不是格式。"""
     shutil.rmtree(folder, ignore_errors=True)
     os.makedirs(folder)
     if os.name == "nt":
