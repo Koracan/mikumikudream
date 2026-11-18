@@ -206,6 +206,94 @@ def the_pictures(exe, out, canvas="756x543", platform="windows"):
     return 0 if failures == 0 else 1
 
 
+def the_draws(exe, out, model, canvas, draws, device, platform="windows"):
+    """One scene drawn N times through render_frame: which draws differ from the first, and by how much on disk."""
+    os.makedirs(out, exist_ok=True)
+    width, height = canvas.split("x")
+    window = TheWindow(exe, platform=platform)
+    hashes = []
+    failures = 0
+    try:
+        for expression in ("'window'", "'add_model', path=" + a_quoted(model)):
+            answer = window.call(expression)
+            failures += 0 if answer.get("ok") else 1
+        sizes = []
+        for at in range(draws):
+            path = os.path.join(out, "draw-%02d.png" % at)
+            answer = window.call("'render_frame', output=" + a_quoted(path) + ", width=" + width +
+                                 ", height=" + height + ", device=" + a_quoted(device))
+            if not answer.get("ok"):
+                failures += 1
+                print("draw %-2d FAILED %s" % (at, json.dumps(answer)[:200]))
+                continue
+            log = (answer.get("log") or [""])[-1]
+            hashes.append(a_field(log, "sha256"))
+            sizes.append(os.path.getsize(path))
+            print("draw %-2d %s %s B" % (at, hashes[-1] or "(none)", sizes[-1]))
+    finally:
+        window.close()
+    if not hashes:
+        return 1
+    distinct = sorted(set(hashes))
+    print("%s %s %s: %d draws, %d of them differ from the first, %d distinct sha256" %
+          (canvas, device, os.path.basename(model), draws, sum(1 for one in hashes if one != hashes[0]),
+           len(distinct)))
+    for at in range(1, len(hashes)):
+        if hashes[at] != hashes[0]:
+            print("  draw %-2d differs: %s against %s, %+d B on disk" %
+                  (at, hashes[at], hashes[0], sizes[at] - sizes[0]))
+    return 0 if failures == 0 and len(distinct) == 1 else 1
+
+
+def an_exclusive_open(path):
+    """Hold a file so that no other process can open it, the way a scanner or a sync client does for a moment."""
+    if os.name != "nt":
+        raise SystemExit("the exclusive open is a Windows sharing mode; this verb is Windows only")
+    import ctypes
+    from ctypes import wintypes
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateFileW.restype = wintypes.HANDLE
+    kernel32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+                                     wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    handle = kernel32.CreateFileW(path, 0x80000000, 0, None, 3, 0, None)
+    if handle == ctypes.c_void_p(-1).value:
+        raise SystemExit("the file '" + path + "' cannot be opened exclusively")
+    return lambda: kernel32.CloseHandle(wintypes.HANDLE(handle))
+
+
+def the_locked_texture(exe, model, texture, beats, platform="windows"):
+    """One texture unreadable while the model is drawn, then readable: the picture must stop drawing the marker."""
+    release = an_exclusive_open(texture)
+    window = TheWindow(exe, platform=platform)
+    failures = 0
+    try:
+        for at in range(beats):  # the first upload happens inside a beat, so it lands on the locked file
+            window.call("'beat_viewport'", timeout=60.0)
+        answer = window.call("'add_model', path=" + a_quoted(model))
+        failures += 0 if answer.get("ok") else 1
+        for at in range(beats):
+            window.call("'beat_viewport'", timeout=60.0)
+        while_locked = window.call("'viewport_ledger'")
+        locked_segments = (while_locked.get("data") or {}).get("marker_segments")
+        print("while locked: marker_segments=%s" % locked_segments)
+        for line in (while_locked.get("log") or []):
+            if "magenta" in line:
+                print("  " + line[:200])
+        release()
+        for at in range(beats):
+            window.call("'beat_viewport'", timeout=60.0)
+        after = window.call("'viewport_ledger'")
+        released_segments = (after.get("data") or {}).get("marker_segments")
+        print("after release: marker_segments=%s" % released_segments)
+    finally:
+        window.close()
+    judged = failures == 0 and locked_segments and released_segments == 0
+    print("%s: the window %s" % (os.path.basename(texture),
+                                 "drew the marker while the file was held and dropped it when it was free"
+                                 if judged else "did not answer the held file (see the two readings above)"))
+    return 0 if judged else 1
+
+
 def the_hang_rate(exe, runs, calls, label, platform="windows"):
     """Open, answer N calls, close: count the runs that never answer."""
     hung = 0
@@ -243,6 +331,17 @@ def main(argv):
     pictures = commands.add_parser("pictures")
     pictures.add_argument("exe")
     pictures.add_argument("--canvas", default="756x543")
+    draws = commands.add_parser("draws")
+    draws.add_argument("exe")
+    draws.add_argument("--model", default=MODEL)
+    draws.add_argument("--canvas", default="1280x800")
+    draws.add_argument("--draws", type=int, default=8)
+    draws.add_argument("--device", default="gpu")
+    locked = commands.add_parser("locked")
+    locked.add_argument("exe")
+    locked.add_argument("--model", default=MODEL)
+    locked.add_argument("--texture", required=True)
+    locked.add_argument("--beats", type=int, default=4)
     hang = commands.add_parser("hang")
     hang.add_argument("exe")
     hang.add_argument("runs", type=int)
@@ -253,6 +352,11 @@ def main(argv):
         return the_walk(parsed.exe, parsed.shots, parsed.platform)
     if parsed.command == "pictures":
         return the_pictures(parsed.exe, parsed.shots, parsed.canvas, parsed.platform)
+    if parsed.command == "draws":
+        return the_draws(parsed.exe, parsed.shots, parsed.model, parsed.canvas, parsed.draws, parsed.device,
+                         parsed.platform)
+    if parsed.command == "locked":
+        return the_locked_texture(parsed.exe, parsed.model, parsed.texture, parsed.beats, parsed.platform)
     return the_hang_rate(parsed.exe, parsed.runs, parsed.calls, parsed.label, parsed.platform)
 
 

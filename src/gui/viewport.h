@@ -63,6 +63,10 @@ class Viewport : public QQuickRhiItem {
         //   The pair those rounds drew at, in device pixels - the render target's own, not the item's logical pair.
         QSize pixels;
         std::string failure;
+        //   最近一次上传里画成 1x1 品红的那几段材质（贴图解不开），以及核心为它们说的那几行：一块品红是一个
+        //   读数，不是一个说不清的画面。
+        std::size_t marker_segments = 0;
+        std::vector<std::string> notes;
     };
     //   What the last drawing round cost in microseconds, as this item and the render core measured it: the batch
     //   handed to the core and committed there, the bytes staged for it, the frame recorded into the target, and the
@@ -114,6 +118,7 @@ class Viewport : public QQuickRhiItem {
 
     //   What the drawing round leaves behind, written on the thread that draws and read by the calls of this window.
     void note_the_render_target(const QSize &pixels);
+    void note_the_marker_materials(std::size_t segments, const std::vector<std::string> &notes);
     void note_the_report_is_rebuilt();
     void note_the_drawing_failure(const std::string &failure);
     void note_the_drawing_round(const RenderCoreCost &cost, double building_us, double round_us, const QSize &pixels);

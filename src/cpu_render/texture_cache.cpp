@@ -64,7 +64,8 @@ const TexturePixels &TextureCache::load(const std::string &absolute_path) {
 
     std::lock_guard<std::mutex> held(mutex_);
     Entry &entry = entries_[absolute_path];
-    if (entry.size == size && entry.modified == modified && (entry.pixels.ok || !entry.pixels.problem.empty()))
+    //   解不开是这一次尝试的结论，不是这个文件的事实：同一份文件下一次再问一遍。留下的只有像素。
+    if (entry.size == size && entry.modified == modified && entry.pixels.ok)
         return entry.pixels;
 
     entry.size = size;
