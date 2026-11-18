@@ -7,6 +7,9 @@ Item {
 
     property bool pointsLeft: true
     property bool the_cell_takes_it: true
+    property string name: ""
+
+    objectName: arrow.name
 
     signal stepped()
 
