@@ -39,13 +39,22 @@ def the_qt_root():
 
 
 def the_main_checkout():
-    """The main checkout a worktree belongs to, read off its git common dir."""
-    common = os.path.join(REPO, ".git", "commondir")
+    """The main checkout a worktree belongs to: a plain checkout is its own, a linked one names its git dir in .git."""
+    dot_git = os.path.join(REPO, ".git")
+    if os.path.isdir(dot_git):
+        return REPO
+    if not os.path.isfile(dot_git):
+        return REPO
+    with io.open(dot_git, encoding="utf-8") as handle:
+        line = handle.read().strip()
+    if not line.startswith("gitdir:"):
+        return REPO
+    gitdir = os.path.abspath(os.path.join(REPO, line.split(":", 1)[1].strip()))
+    common = os.path.join(gitdir, "commondir")
     if os.path.isfile(common):
         with io.open(common, encoding="utf-8") as handle:
-            target = handle.read().strip()
-        return os.path.abspath(os.path.join(REPO, ".git", target, "..", ".."))
-    return REPO
+            return os.path.abspath(os.path.join(gitdir, handle.read().strip(), "..", ".."))
+    return os.path.abspath(os.path.join(gitdir, "..", ".."))
 
 
 def a_quoted(text):
