@@ -1,8 +1,11 @@
 #include "gui/platform.h"
 
 #include <QtCore/QByteArray>
+#include <QtCore/QFileInfo>
 #include <QtCore/QLibraryInfo>
+#include <QtCore/QStandardPaths>
 #include <QtCore/QString>
+#include <QtCore/QStringList>
 #include <QtCore/qtenvironmentvariables.h>
 
 #include <algorithm>
@@ -130,9 +133,31 @@ std::string the_platform_refusal() {
            "); nothing was done";
 }
 
+//   Qt 6 ships no fonts, and the headless platform looks for them in a directory next to the executable: a package
+//   need not carry one, and a scene laid out with no text at all is not the scene this program draws. The fonts a
+//   person already has are the machine's own, and Qt names that directory on every platform it builds for.
+std::string the_font_directory_this_machine_has() {
+    const QStringList places = QStandardPaths::standardLocations(QStandardPaths::FontsLocation);
+    for (const QString &one : places) {
+        if (QFileInfo(one).isDir())
+            return one.toStdString();
+    }
+    return std::string();
+}
+
 void start_on_the_offscreen_platform_unless_one_was_named() {
-    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
-        qputenv("QT_QPA_PLATFORM", "offscreen");
+    if (!qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
+        return;
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    //   The headless platform is the one that needs a directory named for it, and this program is the one that chose
+    //   it, so this program points it at the fonts the machine has: a directory a caller set on purpose is never
+    //   overridden, and a named platform is left alone. The platforms whose font database already reads the machine's
+    //   own fonts ignore this name, so it decides nothing where it is not the missing piece.
+    if (!qEnvironmentVariableIsEmpty("QT_QPA_FONTDIR"))
+        return;
+    const std::string fonts = the_font_directory_this_machine_has();
+    if (!fonts.empty())
+        qputenv("QT_QPA_FONTDIR", QByteArray::fromStdString(fonts));
 }
 
 }
