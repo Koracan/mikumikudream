@@ -200,6 +200,12 @@ void Viewport::note_the_render_target(const QSize &pixels) {
     target_down_.store(pixels.height());
 }
 
+void Viewport::note_the_marker_materials(std::size_t segments, const std::vector<std::string> &notes) {
+    std::lock_guard<std::mutex> guard(the_round_mutex_);
+    report_.marker_segments = segments;
+    report_.notes = notes;
+}
+
 void Viewport::note_the_report_is_rebuilt() {
     std::lock_guard<std::mutex> guard(the_round_mutex_);
     report_ = Report();
@@ -382,8 +388,10 @@ bool ViewportRenderer::build_resources(QRhiCommandBuffer *cb, const RenderCoreFr
 bool ViewportRenderer::upload_the_batch(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, RenderCoreCost *cost,
                                         std::string *failure) {
     RenderCore::Upload uploaded;
-    if (!core_.upload(cb, frame, &uploaded, failure, nullptr, cost))
+    std::vector<std::string> notes;
+    if (!core_.upload(cb, frame, &uploaded, failure, &notes, cost))
         return false;
+    viewport_->note_the_marker_materials(uploaded.marker_segments, notes);
     uploaded_batch_ = batch_;
     return true;
 }

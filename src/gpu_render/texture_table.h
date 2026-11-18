@@ -38,6 +38,7 @@ class TextureTable {
     TextureTable &operator=(const TextureTable &) = delete;
 
     bool prepare(QRhi *graphics, std::string *failure);
+    //   解不开的一格画成 1x1 品红，并带着那一句为什么；它不进这张表，下一次问的是同一份文件。
     Lookup acquire(QRhiResourceUpdateBatch *batch, const std::string &model_path, const std::string &texture_path,
                    std::string *failure);
     void release();
@@ -50,12 +51,6 @@ class TextureTable {
     QRhiSampler *ramp_sampler() const { return ramp_sampler_; }
 
   private:
-    struct Entry {
-        QRhiTexture *texture = nullptr;
-        std::string problem;
-        bool marker = false;
-    };
-
     bool upload_the_built_in_textures(QRhiResourceUpdateBatch *batch, std::string *failure);
     void release_textures();
 
@@ -66,7 +61,7 @@ class TextureTable {
     QRhiTexture *magenta_ = nullptr;
     QRhiTexture *ramp_ = nullptr;
     bool built_ins_uploaded_ = false;
-    std::map<std::string, Entry> entries_;
+    std::map<std::string, QRhiTexture *> entries_;
 };
 
 } // namespace gui

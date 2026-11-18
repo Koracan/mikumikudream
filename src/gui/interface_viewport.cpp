@@ -222,6 +222,13 @@ void register_the_viewport_calls() {
                     {"draws", DataType::Integer},
                     {"drawn", DataType::Boolean},
                     {"draw_failure", DataType::Text},
+                    {"marker_segments",
+                     DataType::Integer,
+                     true,
+                     {},
+                     "how many material segments the last staged batch drew with the 1x1 magenta marker, which is"
+                     " what a material whose texture cannot be decoded looks like; the lines saying which file and"
+                     " why ride along with this answer"},
                     {"cost_rounds", DataType::Integer},
                     {"round_us", DataType::Number, true, {}, "the last drawing round as a whole, in microseconds"},
                     {"hand_over_us",
@@ -264,6 +271,7 @@ void register_the_viewport_calls() {
                 a_quoted(std::to_string(report.pixels.width()) + "x" + std::to_string(report.pixels.height())) +
                 ",\"draws\":" + an_integer(report.frames) + ",\"drawn\":" + (report.ok ? "true" : "false") +
                 ",\"draw_failure\":" + a_quoted(report.failure) +
+                ",\"marker_segments\":" + an_integer(static_cast<long long>(report.marker_segments)) +
                 ",\"cost_rounds\":" + an_integer(viewport->beat_rounds()) +
                 ",\"round_us\":" + json::number(cost.round_us) +
                 ",\"hand_over_us\":" + json::number(cost.hand_over_us) +
@@ -271,6 +279,8 @@ void register_the_viewport_calls() {
                 ",\"device_pixel_ratio\":" + json::number(ratio) + ",\"last_phase\":" + a_quoted(pointer.phase) +
                 ",\"mouse_tracking\":" + (viewport->acceptHoverEvents() ? "true" : "false") +
                 ",\"cursor\":" + an_integer(view.cursor()) + "}";
+            for (const std::string &note : report.notes)
+                answer.log.push_back(note);
             return answer;
         }));
 

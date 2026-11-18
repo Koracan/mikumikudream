@@ -322,7 +322,12 @@ bool decode_image_file(const std::string &path, DecodedImage *out, std::string *
         return false;
     }
     std::vector<std::uint8_t> data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    const bool the_read_failed = file.bad();
     file.close();
+    if (the_read_failed) {
+        *why = "the file " + quoted(path) + " could not be read to its end (the read failed part way)";
+        return false;
+    }
     if (data.empty()) {
         *why = "the file " + quoted(path) + " is empty";
         return false;

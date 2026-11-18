@@ -954,8 +954,11 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         segments += segment_count_of(instance);
     //   材质段那一族：身份（每一份实例的资产几何）没变就留着上一拍那一份 uniform 缓冲与逐段的着色资源。
     //   逐段的着色资源里还接着这一份实例的骨矩阵流与形态权重，那两条缓冲新建过就一并重建。
+    //   上一拍画过品红的也算没命中：那一格是"这一次没读到"，这一拍要再问一遍，读到了就画回贴图。
+    const bool the_last_batch_drew_a_marker = markers_in_the_last_batch_ > 0;
     const bool the_materials_hit = material_buffer_ != nullptr && material_resources_.size() == segments &&
-                                   asset_geometry_ids_ == current_asset_geometry_ids && !a_beat_buffer_was_created;
+                                   asset_geometry_ids_ == current_asset_geometry_ids && !a_beat_buffer_was_created &&
+                                   !the_last_batch_drew_a_marker;
     if (!the_materials_hit) {
         for (QRhiShaderResourceBindings *resources : material_resources_)
             delete resources;
@@ -1017,6 +1020,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                 if (texture.texture == nullptr)
                     return false;
                 uniform[5] = texture.marker ? 1.0f : 0.0f;
+                tally.marker_segments += texture.marker ? 1 : 0;
                 //   球面：乘算与加算各有一格，取样点由视空间法线定。subtexture 那一格各家实现的算式互相矛盾
                 //   （没有出处），这一版按无球面画，并在这一帧末尾按份数报一句。挂了球面图却解不开的也按无球面
                 //   画，并留一行点名理由：深色材质乘上品红标记会把它压成一团近黑，"这一块坏了"就不再可见。
@@ -1136,6 +1140,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
     if (the_materials_hit)
         skipped.push_back("the material segments hit (the asset geometry did not change)");
     asset_geometry_ids_ = current_asset_geometry_ids;
+    markers_in_the_last_batch_ = tally.marker_segments;
 
     const std::vector<float> wires = wire_stream(frame.in_the_world);
     //   世界线那一族：显示声明（网格与坐标轴那两个开关）没变就留着上一拍那一份。

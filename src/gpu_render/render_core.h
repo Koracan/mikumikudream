@@ -143,6 +143,8 @@ class RenderCore {
         //   每拍变的那一半：骨矩阵流与形态权重。这一批每拍真的动的是这两格。
         std::size_t bone_matrix_bytes = 0;
         std::size_t morph_weight_bytes = 0;
+        //   这一拍有几段材质画的是 1x1 品红（贴图解不开）：它只在这一拍是一个事实，不是表里的一行。
+        std::size_t marker_segments = 0;
         //   这一拍新建了几个缓冲、传了多少字节、凭什么跳过。
         values::UploadFacts facts;
     };
@@ -229,6 +231,8 @@ class RenderCore {
     std::vector<std::size_t> asset_geometry_ids_;
     //   上一拍世界线那一族的身份。
     std::size_t world_line_identity_ = 0;
+    //   上一拍画过的品红有几段：不为零，这一拍就再去问一遍那几个文件，逐段的着色资源不命中。
+    std::size_t markers_in_the_last_batch_ = 0;
     bool ready_ = false;
 };
 

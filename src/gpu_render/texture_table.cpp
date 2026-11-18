@@ -41,11 +41,8 @@ QImage rendered_ramp() {
 TextureTable::~TextureTable() { release(); }
 
 void TextureTable::release_textures() {
-    for (auto &entry : entries_) {
-        //   解不开的那几格指向两张 1x1 标记：它们由下面那几行删，这里删一次就是第二次 delete。
-        if (entry.second.texture != white_ && entry.second.texture != magenta_ && entry.second.texture != ramp_)
-            delete entry.second.texture;
-    }
+    for (auto &entry : entries_)
+        delete entry.second;
     entries_.clear();
     delete white_;
     white_ = nullptr;
@@ -141,20 +138,15 @@ TextureTable::Lookup TextureTable::acquire(QRhiResourceUpdateBatch *batch, const
     const std::string absolute = cpu_render::resolve_texture_path(model_path, texture_path);
     const auto known = entries_.find(absolute);
     if (known != entries_.end()) {
-        lookup.texture = known->second.texture;
-        lookup.problem = known->second.problem;
+        lookup.texture = known->second;
         return lookup;
     }
-    Entry entry;
     const cpu_render::TexturePixels &pixels = cpu_render::TextureCache::instance().load(absolute);
     if (!pixels.ok) {
-        entry.texture = magenta_;
-        entry.problem = pixels.problem;
-        entry.marker = true;
-        lookup.texture = entry.texture;
-        lookup.problem = entry.problem;
+        //   解不开的那一格不进表：下一个文件要是能读了，这一格就该画回贴图。表里只有解开的贴图。
+        lookup.texture = magenta_;
+        lookup.problem = pixels.problem;
         lookup.marker = true;
-        entries_.emplace(absolute, entry);
         return lookup;
     }
     QRhiTexture *texture = graphics_->newTexture(QRhiTexture::RGBA8, QSize(pixels.width, pixels.height));
@@ -168,9 +160,8 @@ TextureTable::Lookup TextureTable::acquire(QRhiResourceUpdateBatch *batch, const
         const QImage picture = picture_of(pixels);
         batch->uploadTexture(texture, picture);
     }
-    entry.texture = texture;
     lookup.texture = texture;
-    entries_.emplace(absolute, entry);
+    entries_.emplace(absolute, texture);
     return lookup;
 }
 
