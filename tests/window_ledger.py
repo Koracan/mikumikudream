@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 import os
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import package_names  # noqa: E402 —— 入口名的唯一来源在 tools/，先把它所在目录放进搜索路径
 
 
 # 一次窗口调用 = 一次窗口程序的进程启动，worker 在 spawn 那条缝上数真的 launch 次数，超预算即作废该模块结论
@@ -66,12 +70,10 @@ WINDOW_HOST_REASONS = {
         " the product's own exe takes",
 }
 
-# 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事
-WINDOW_BINARY_NAME = "mmdm_gui.exe"
-# 包内那个 GUI 换了名字（打包器给它的入口名，见 tools/portable_common.py 的 GUI_PACKAGE_NAME）：
-# 同一个程序的两个名字都要数，否则包内那一族的窗口冷启从来不计入预算。两处拼法一致由
-# tests/run_all_collect.py 的 window_name_problems() 判，那里不 import 打包实现，只读它的 AST。
-WINDOW_PACKAGED_BINARY_NAME = "MikuMikuDream.exe"
+# 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事。
+# 构建目录里那个与包里那个是同一个程序的两个入口名；名字取自打包那一侧的唯一来源，两处不再各写一份。
+WINDOW_BINARY_NAME = package_names.GUI_BUILD_NAME
+WINDOW_PACKAGED_BINARY_NAME = package_names.GUI_PACKAGE_NAME
 WINDOW_BINARY_NAMES = (WINDOW_BINARY_NAME, WINDOW_PACKAGED_BINARY_NAME)
 
 COLD_START_COMMAND_SAMPLE = 12

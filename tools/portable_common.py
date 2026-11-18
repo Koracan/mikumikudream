@@ -814,7 +814,7 @@ def find_dependency_tool(root=REPO_ROOT):
     """
     if IS_WINDOWS:
         path, tried = find_dumpbin(root)
-        return (("dumpbin", path) if path else (None, tried))
+        return (("dumpbin", path) if path else (None, tried)), tried
     import shutil as _shutil
     tried = []
     for label, path in (("$PATH", _shutil.which(DEPENDENCY_TOOL_LINUX)),

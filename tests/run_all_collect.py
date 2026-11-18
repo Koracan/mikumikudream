@@ -24,7 +24,6 @@ from window_ledger import (  # noqa: E402,F401
     WINDOW_HOST_REASONS,
     WINDOWLESS_HOST_MODULES,
     WINDOW_MODULE_MARK,
-    WINDOW_PACKAGED_BINARY_NAME,
     declared_window_modules,
     host_distribution_problems,
 )
@@ -691,7 +690,6 @@ def self_test_registry_problems():
     problems.extend(full_tier_class_problems())
     problems.extend(portable_tier_problems())
     problems.extend(window_budget_problems())
-    problems.extend(window_name_problems())
     problems.extend(tier_partition_problems())
     return problems
 
@@ -879,30 +877,6 @@ def window_budget_problems():
                             " with the number of cold starts it may spend and the reason for that number)"
                             % (module, starter))
     return problems
-
-
-def window_name_problems():
-    """数窗口的钩子认两个名字（构建目录里那一个与包里那一个）：两处拼法一致由这里判，读 AST 不 import。"""
-    tree = module_sources().get("portable_common", (None, {}, {}))[0]
-    if tree is None:
-        return []
-    declared = None
-    for node in tree.body:
-        if not isinstance(node, ast.Assign):
-            continue
-        if not any(isinstance(target, ast.Name) and target.id == "GUI_PACKAGE_NAME"
-                   for target in node.targets):
-            continue
-        if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
-            declared = node.value.value
-    if declared is None:
-        return ["tools/portable_common.py declares no GUI_PACKAGE_NAME: the packaged window program's name is what"
-                " the cold-start counter counts, so it has to be there"]
-    if declared != WINDOW_PACKAGED_BINARY_NAME:
-        return ["the packaged window program is called %r in tools/portable_common.py and %r in"
-                " tests/window_ledger.py: the cold-start counter has to count the same program the packer ships"
-                " (the counted names are %s)" % (declared, WINDOW_PACKAGED_BINARY_NAME, list(WINDOW_BINARY_NAMES))]
-    return []
 
 
 def tier_partition_problems():
