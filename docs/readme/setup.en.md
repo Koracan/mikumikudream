@@ -8,7 +8,11 @@ We use mise to manage environment and run tasks. Install it from the [official w
 
 ### Windows
 
-Install [Visual Studio](https://visualstudio.microsoft.com) 2022 or newer (the Build Tools edition is enough, this does not need the full IDE) and select the "Desktop development with C++" workload.
+Install Visual Studio 2022 or newer (the Build Tools edition is enough, this does not need the full IDE) and select the "Desktop development with C++" workload. You can download it from the [official website](https://visualstudio.microsoft.com) or by winget:
+
+```powershell
+winget install Microsoft.VisualStudio.BuildTools --force --override "--wait --passive --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --add Microsoft.VisualStudio.Component.Windows11SDK" # Depending on your system, you might need to change Windows11SDK to Windows10SDK
+```
 
 ### Linux
 
