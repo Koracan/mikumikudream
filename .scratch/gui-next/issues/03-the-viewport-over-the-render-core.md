@@ -258,3 +258,5 @@ Qt 的 `QQuickRhiItemNode::sync()` 在每次同步里都调 `m_renderer->initial
 - `pictures.py <exe> <dir> 756x543`：empty `7e45e55a…`、posed `8ad0c1cb…`，两例 1,232,225 B 与基线逐字节相同。
 - 七步 1,2,3,4,7 全 ok，`EXITCODE: 0 (0x0)`；截图 `verify-g03-seven/viewport.png`。
 - 快档 92/92；`api-compare` 仍然 `only in the new front end: 0` / `declared differently: 0`。
+
+> 号码注记（2026-11-18）：ADR 目录被重编成 0001–0034 一段连续号。本文里旧的 `0064`（两层各自怎么够到窗口）与 `0065`（窗口是投影不是副本）现在在 `docs/adr/0020-the-window-is-a-projection.md`；旧的 `0063`（批的名字）在 `0032`；旧的 `0066`（身份是 XXH3）在 `0014`。以 `docs/adr/summary.md` 为准。

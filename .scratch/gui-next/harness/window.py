@@ -27,6 +27,27 @@ BASELINE = {
 }
 
 
+def the_qt_root():
+    """Where Qt lives: this checkout's .dsh, else the main checkout's (a worktree has none of its own)."""
+    version = ("6.11.2", "msvc2022_64")
+    for root in (REPO, the_main_checkout()):
+        if root:
+            candidate = os.path.join(root, ".dsh", "qt", version[0], version[1])
+            if os.path.isdir(candidate):
+                return candidate
+    return os.path.join(REPO, ".dsh", "qt", version[0], version[1])
+
+
+def the_main_checkout():
+    """The main checkout a worktree belongs to, read off its git common dir."""
+    common = os.path.join(REPO, ".git", "commondir")
+    if os.path.isfile(common):
+        with io.open(common, encoding="utf-8") as handle:
+            target = handle.read().strip()
+        return os.path.abspath(os.path.join(REPO, ".git", target, "..", ".."))
+    return REPO
+
+
 def a_quoted(text):
     return "'" + str(text).replace("\\", "/") + "'"
 
@@ -48,7 +69,7 @@ class TheWindow:
         env = dict(os.environ)
         env["MMDM_DATA_DIR"] = self.data_root
         env["QT_QPA_PLATFORM"] = platform
-        qt = os.environ.get("MMDM_QT_ROOT") or os.path.join(REPO, ".dsh", "qt", "6.11.2", "msvc2022_64")
+        qt = os.environ.get("MMDM_QT_ROOT") or the_qt_root()
         env["PATH"] = os.path.join(qt, "bin") + os.pathsep + env.get("PATH", "")
         self.log = open(os.path.join(self.data_root, "gui.log"), "wb")
         self.proc = subprocess.Popen([self.exe, "--port", "0"], env=env,
@@ -190,7 +211,7 @@ def the_hang_rate(exe, runs, calls, label, platform="windows"):
                 answer = window.call("'window'", timeout=20.0)
                 #   A call that came back is an answer whether it judged yes or no; only a call that did not come back
                 #   (the envelope's own status, or no answer at all) is the thing this verb counts.
-                if answer.get("status", "ok") != "ok" or not answer.get("ok", True):
+                if answer.get("status", "ok") != "ok" or ("ok" not in answer and "status" not in answer):
                     hung += 1
                     print("run %d: call %d did not answer: %s" % (index, at, str(answer)[:120]))
                     break

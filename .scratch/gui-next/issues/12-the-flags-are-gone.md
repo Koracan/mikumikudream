@@ -186,3 +186,5 @@
 
 两条都是 `mise run test --tier ...` 自己建的那一份产物，跑完自报 `dirty=no, stale=no`，tip 是 `0f07ffcb`（之后只改过这一页）。`test_11_portable_package` 的窗口冷启动是
 `35 / 预算 35`，与基线同一格。
+
+> 号码注记（2026-11-18）：ADR 目录被重编成 0001–0034 一段连续号。本文里旧的 `0064`（两层各自怎么够到窗口）与 `0065`（窗口是投影不是副本）现在在 `docs/adr/0020-the-window-is-a-projection.md`；旧的 `0063`（批的名字）在 `0032`；旧的 `0066`（身份是 XXH3）在 `0014`。以 `docs/adr/summary.md` 为准。
