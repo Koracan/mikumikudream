@@ -10,7 +10,7 @@ Every step is an operator call through the control port; the only input that is 
   3. the selected key's diamond is the measured red, every other key keeps the link colour, and a row that names a
      group selects no key at all;
   4. the selected key is the session's cell, not a copy the scene keeps: a click on another row and a click on
-     another frame move it, and the red follows.
+     another frame move it, and the red follows; a key is not a frame, so neither click moves the playhead.
 
 Run it from the repository root:
 
@@ -359,7 +359,7 @@ def main(argv):
                                                      (other_centre[1] - 1) * grid.ratio))})
         judge("a press on another frame's key moves the selection to it",
               [after.get("selected_key_row"), after.get("selected_key_frame")], ["bone:8", 0])
-        judge("the playhead followed it", after["frame"], 0)
+        judge("the playhead stayed where it stood", after["frame"], started["frame"])
         judge("the red follows: the key just pressed is red, the one it left is not",
               [moves[-1]["red"] == SELECTED, moves[-1]["red_before"] != SELECTED], [True, True])
 

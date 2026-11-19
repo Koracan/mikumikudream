@@ -81,6 +81,9 @@
 | 一格的矩形（门） | `time_cell(row=bone:8, frame=20, to_row=bone:8, to_frame=20)` → `[[bone:8,20]]`、光标 20 |
 | 日志 | gui.log 131 行，0 条 `[FAIL]` |
 
+票 30 起，点键不再挪播放头（改帧的只剩视图头、框选与 scrub）；上表「起点在空格」那一行的起点帧 10，现在由拖动前一句显式的
+`set_frame` 摆好，判据的意思没有变。
+
 截图（本地，重跑上面那条命令即可）：`build/readings/27/the_band_during.png`（拖动中）、`the_rectangle.png`（松手后六个红菱形）、`the_shift_block.png`（同一条路的两次点击）、`the_one_row_rectangle.png`、`the_one_column_rectangle.png`、`the_sparse_rectangle.png`、`the_aggregate_rectangle.png`、`the_outside_drag.png`、`the_threshold.png`，各带 `_at_2x` 的网格裁切。
 
 ### 验收

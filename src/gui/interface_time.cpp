@@ -467,8 +467,6 @@ void register_the_time_calls() {
                 selection = session::the_selection_after_a_key_click(selection, clicked, range, mode, extend);
             }
             session::View next = session::write_the_selection(view, selection);
-            if (landed == TimeView::CellClick::Selected)
-                next = session::write_the_cursor(next, frame);
             answer.view() = next;
             answer.reading.text = std::string("{\"row\":") + a_quoted(identity) + ",\"frame\":" + an_integer(frame) +
                                   ",\"aggregate\":" + (landed == TimeView::CellClick::Aggregate ? "true" : "false") +
