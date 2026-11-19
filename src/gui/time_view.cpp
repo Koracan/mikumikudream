@@ -168,7 +168,18 @@ QObject *TimeView::rows_model() { return filter_model_; }
 
 int TimeView::clamped_frame(int frame) const { return clamped(frame, start_, std::max(start_, end_)); }
 
-int TimeView::clamp_scroll_frame(int frame) const { return clamped(frame, start_, std::max(start_, end_)); }
+//   The last frame column the grid can start on: the one where the grid's last column is the last frame, which is
+//   what the end of a bar means. A grid with no room yet cannot say, so the whole range is its answer.
+int TimeView::last_scroll_frame() const {
+    const int columns = columns_on_screen();
+    if (columns <= 0)
+        return std::max(start_, end_);
+    return start_ + std::max(0, end_ - start_ - columns + 1);
+}
+
+int TimeView::clamp_scroll_frame(int frame) const {
+    return clamped(frame, start_, std::max(start_, last_scroll_frame()));
+}
 
 int TimeView::rows_on_screen() const {
     const int space = grid_height_ - kRulerHeight;
@@ -195,8 +206,35 @@ int TimeView::x_of_frame(int frame) const { return kLabelWidth + (frame - scroll
 int TimeView::frame_of_x(int x) const { return scroll_frame_ + floor_divide(x - kLabelWidth, px_per_frame_); }
 
 //   The diamond TimeRow draws: half its width and half its height, one number because the shape is a square turned
-//   on its corner.
-int TimeView::diamond_half() const { return std::max(2, std::min(4, px_per_frame_ / 2)); }
+//   on its corner. The row gives the size and the cell caps it: a diamond wider than its column would paint over the
+//   key beside it, and then a pixel you see on one diamond would pick the other one.
+int TimeView::diamond_half() const { return std::max(2, std::min(kRowHeight / 3, px_per_frame_ / 2)); }
+
+double TimeView::row_bar_position() const {
+    const int total = static_cast<int>(drawn_.size());
+    return total > 0 ? static_cast<double>(scroll_row_) / total : 0.0;
+}
+
+double TimeView::row_bar_size() const {
+    const int total = static_cast<int>(drawn_.size());
+    const int page = rows_on_screen();
+    if (total <= 0 || page <= 0)
+        return 1.0;
+    return std::min(1.0, static_cast<double>(page) / total);
+}
+
+double TimeView::frame_bar_position() const {
+    const int frames = end_ - start_ + 1;
+    return frames > 0 ? static_cast<double>(scroll_frame_ - start_) / frames : 0.0;
+}
+
+double TimeView::frame_bar_size() const {
+    const int frames = end_ - start_ + 1;
+    const int columns = columns_on_screen();
+    if (frames <= 0 || columns <= 0)
+        return 1.0;
+    return std::min(1.0, static_cast<double>(columns) / frames);
+}
 
 //   The key a press lands on: the nearest key of this row whose diamond reaches the pixel, measured in the same
 //   Manhattan distance the drawn shape has, plus one pixel so a pixel of rounding at the edge still counts.
@@ -321,6 +359,7 @@ TimeView::TimeBefore TimeView::the_before() const {
     was.scroll_row = scroll_row_;
     was.filter = filter_;
     was.grid_height = grid_height_;
+    was.grid_width = grid_width_;
     was.drawn_rows = drawn_.size();
     was.drawn_keys = the_keys_of_the_drawn_rows();
     return was;
@@ -330,8 +369,13 @@ void TimeView::announce(const TimeBefore &was) {
     const bool the_range_moved = was.start != start_ || was.end != end_ || was.fps != fps_;
     const bool the_frame_moved = was.frame != frame_;
     const bool the_switch_moved = was.playing != playing_;
+    //   The two bars read the display too: their handles stand on how many rows the filter let through, how many of
+    //   them fit, how many frames the range spans and how many columns the grid holds, so a display that moved any of
+    //   those moved the bars.
     const bool the_display_moved = was.px != px_per_frame_ || was.scroll_frame != scroll_frame_ ||
-                                   was.scroll_row != scroll_row_ || was.filter != filter_;
+                                   was.scroll_row != scroll_row_ || was.filter != filter_ ||
+                                   was.drawn_rows != drawn_.size() || was.grid_width != grid_width_ ||
+                                   was.grid_height != grid_height_;
     //   The list the scene builds is one page of the rows the filter lets through: a page that moved, by the scroll row or
     //   by the room the grid has, builds it again even though no row entered or left the filter.
     if ((was.scroll_row != scroll_row_ || was.grid_height != grid_height_) && filter_model_ != nullptr)
@@ -645,6 +689,16 @@ void TimeView::wheel_the_grid(int notches, bool ctrl, bool shift) {
         set_display(-1, scroll_frame_ - notches * 5, -1, -1);
     else
         set_display(-1, -1, scroll_row_ - notches, -1);
+}
+
+void TimeView::slide_to_row(double position) {
+    const int total = static_cast<int>(drawn_.size());
+    set_display(-1, -1, static_cast<int>(std::lround(position * total)), -1);
+}
+
+void TimeView::slide_to_frame(double position) {
+    const int frames = end_ - start_ + 1;
+    set_display(-1, start_ + static_cast<int>(std::lround(position * frames)), -1, -1);
 }
 
 void TimeView::set_the_grid_extent(int width, int height) {

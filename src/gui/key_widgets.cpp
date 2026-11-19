@@ -16,6 +16,8 @@ const std::vector<KeyWidget> &the_key_widgets() {
         {"mmdm_time_view_grid", "time view content: the frame columns and the diamonds"},
         {"mmdm_time_view_frame", "time view: the frame number box"},
         {"mmdm_time_view_play", "time view: the play / pause button"},
+        {"mmdm_time_view_vscroll", "time view: the bar that scrolls the rows"},
+        {"mmdm_time_view_hscroll", "time view: the bar that scrolls the frame columns"},
         {"mmdm_dock_structure", "panel: structure view (dock)"},
         {"mmdm_structure_tree", "panel content: the structure view tree"},
         {"mmdm_dock_properties", "panel: properties (dock)"},

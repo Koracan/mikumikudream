@@ -20,10 +20,14 @@ from control_port_support import (  # noqa: E402 —— starting the window / se
 from door import door_script  # noqa: E402 —— 开场那两次调用只有一份实现
 from registry import bench_item  # noqa: E402 —— the item declaration: one implementation
 
-#: 每一条待测项跑的那一段代码：那一条**只读点名读数**放进 result —— 那格数据里就带着会话状态
-#: （读数的身份那三格从它取）。改这一段就必须改声明里的那一格 command（两者逐字相同）。
+#: 每一条待测项跑的那一段代码：那一条**只读点名读数**放进 result。改这一段就必须改声明里的那一格
+#: command（两者逐字相同）。身份那三格不在这份数据里，由同一次会话上的 state 读数给（见 _reading）。
 APPEARANCE_CODE = "import mmdm\nresult = mmdm.invoke_operator('appearance')['data']"
 EVIDENCE_CODE = "import mmdm\nresult = mmdm.invoke_operator('evidence')['data']"
+
+#: 身份那三格（哪一份预览、世界在哪一帧、从哪一帧起）来自会话自己的 state 读数：appearance / evidence
+#: 的答案只带它们各自那一份内容，不再带会话状态。
+STATE_CODE = "import mmdm\nresult = mmdm.invoke_operator('state')['data']"
 
 #: 装进会话的那一段（夹具样机 + 动作）：每条读数都从**同一个**装载好的会话上取，
 #: 所以两条读数之间差的是「读什么」，不是「会话里有什么」。会话起的那一份窗口二进制由
@@ -47,7 +51,8 @@ def _reading(label, code):
         if answer.get("status") != "ok":
             raise AssertionError("%s did not run: %s"
                                  % (code, json.dumps(answer, ensure_ascii=False)[:400]))
-        state = answer.get("result") if isinstance(answer.get("result"), dict) else {}
+        state_answer = run_code(port.port, STATE_CODE)
+        state = state_answer.get("result") if isinstance(state_answer.get("result"), dict) else {}
         return {"command": json.dumps(a_run_request(code)),
                 "preview": state.get("preview"),
                 "world_frame": "cursor frame %s (the world's own position is not a reading)"

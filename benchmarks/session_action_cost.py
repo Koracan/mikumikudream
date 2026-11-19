@@ -61,7 +61,7 @@ PHASE_NAMES = ("edit_digest", "motion_encode", "viewport_assembly", "evaluation_
 #: 是必须的 —— 挪游标那条路按规格什么都不算，世界只在有人点名要一个需要它的读数时才走过去，所以
 #: "这个括号的耗时花在哪一相上"只有把点名那一步包进来才量得到；到第 500 帧时，这个括号的耗时真的是
 #: 相里那一步（连续重放到这一帧 + 装配）。
-READ_COMMAND = "mmdm.invoke_operator('set_frame', frame=500)['data']\nmmdm.invoke_operator('appearance')['data']"
+READ_COMMAND = "mmdm.invoke_operator('set_frame', frame=500)\nmmdm.invoke_operator('appearance')['data']"
 #: 那个括号把游标与世界都带到这一帧上（READ_COMMAND 里那个 500）：读数要看得出来量的就是这一笔。
 MAGNITUDE_FRAME = 500
 #: 计时是毫秒，而 Python 那一层的固定开销也在毫秒量级 ⇒ 太短的命令没有分辨力，先点名它。
@@ -74,7 +74,7 @@ MAGNITUDE_SLACK_MS = 50.0
 #: 这条待测项逐字发出去的那一行请求（声明里那一格 command 与它逐字相同；runner 的身份检查
 #: —— 跑的那一行与声明里那一行对不上 ⇒ 这条读数标 invalid —— 就是这两份文本不许漂的那道闸）。
 #: 那一段代码跑完把会话状态放进 result：这条读数的身份那几格从同一封答案里取。
-MAGNITUDE_COMMAND = ('{"type": "run_script", "code": "import mmdm\\nmmdm.invoke_operator(\'set_frame\', frame=500)[\'data\']\\n'
+MAGNITUDE_COMMAND = ('{"type": "run_script", "code": "import mmdm\\nmmdm.invoke_operator(\'set_frame\', frame=500)\\n'
                      'result = mmdm.invoke_operator(\'appearance\')[\'data\']"}')
 
 #: 反证那一枪：把一个**弄坏的读数**喂给控制臂（判据必须红并点名那两个数）。取值 = 待测项名。
@@ -118,6 +118,12 @@ def world_block(port):
     """世界自己的那本诊断账。位置本身不是任何读者说得出的格，这一条答的是"它真的走过没有"。"""
     block = run_code(port.port,
                      "import mmdm\nresult = mmdm.invoke_operator('world_diagnostics')['data']").get("result")
+    return block if isinstance(block, dict) else {}
+
+
+def state_block(port):
+    """会话自己的状态读数：这一次落在哪一帧、哪一份预览、世界从哪一帧起。"""
+    block = run_code(port.port, "import mmdm\nresult = mmdm.invoke_operator('state')['data']").get("result")
     return block if isinstance(block, dict) else {}
 
 
@@ -176,7 +182,7 @@ def open_the_session(port):
         answer = ask(port, code)
         if answer.get("status") != "ok":
             raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
-    ask(port, "mmdm.invoke_operator('select_bone', index=0)['data']")
+    ask(port, "mmdm.invoke_operator('select_bone', index=0)")
     return model, motion
 
 
@@ -212,7 +218,7 @@ def command_phase_magnitude():
     fault = os.environ.get(FAULT_ENV) == MAGNITUDE_ITEM
     #   同一条红线：声明里那一行、发出去的那一行、判据里那个括号，是同一件事。
     spelled = json.loads(MAGNITUDE_COMMAND)["code"]
-    wanted = ("import mmdm\nmmdm.invoke_operator('set_frame', frame=500)['data']\n"
+    wanted = ("import mmdm\nmmdm.invoke_operator('set_frame', frame=500)\n"
               "result = mmdm.invoke_operator('appearance')['data']")
     if spelled != wanted:
         raise AssertionError("the command line this item declares is not the bracket this criterion"
@@ -221,8 +227,10 @@ def command_phase_magnitude():
     try:
         open_the_session(port)
         before = phase_block(port)
+        world_before = world_block(port)
         answer, duration_ms = send(port, MAGNITUDE_COMMAND)
         after = phase_block(port)
+        world_after = world_block(port)
         #   括号量完了才读这一格：它答的是"那个括号里的 set_frame 真的把世界走过一遍没有"。
         world = world_block(port)
         if answer.get("status") != "ok":
@@ -230,7 +238,8 @@ def command_phase_magnitude():
         delta = delta_of(before, after)
         total = phase_sum_ms(delta)
         duration = int(round(duration_ms))
-        state = phase_of(answer)
+        state = state_block(port)
+        world_steps = int(world_after.get("steps") or 0) - int(world_before.get("steps") or 0)
         print("[BENCH] the bracket %r: duration_ms=%r sum_ms=%.3f (sum over duration = %.3f)"
               % (READ_COMMAND, duration, total, total / float(duration or 1)))
         for name in PHASE_NAMES:
@@ -249,12 +258,11 @@ def command_phase_magnitude():
     if state.get("frame") != MAGNITUDE_FRAME:
         problems.append("%s: the cursor stands on frame %r, not on the %d this bracket moves it to"
                         % (label, state.get("frame"), MAGNITUDE_FRAME))
-    if world.get("hit") is not False or (world.get("substeps") or 0) <= 0:
-        problems.append("%s: the bracket left the world with %r substep(s), its last read %s (%s says %r):"
-                        " a frame the cache answers is not the replay + assembly this bracket is supposed"
-                        " to pay for"
-                        % (label, world.get("substeps"), "a hit" if world.get("hit") else "a miss",
-                           WORLD_READING, world))
+    if world_steps <= 0:
+        problems.append("%s: the world took %d step(s) across this bracket (%s reads %r before and %r"
+                        " after): a frame the cache answers is not the replay + assembly this bracket is"
+                        " supposed to pay for"
+                        % (label, world_steps, WORLD_READING, world_before, world_after))
     missing = sorted(set(PHASE_NAMES) - (set(before) & set(after)))
     if missing:
         problems.append("%s: the phase block carries no reading for %s (the sum this criterion divides"
@@ -284,6 +292,7 @@ def command_phase_magnitude():
     print("[BENCH] counter-proof arm: red as it must be -- %s" % fold("\n".join(counter)))
 
     readings = {"duration_ms": duration, "phase_sum_ms": total,
+                "world_steps": world_steps,
                 "phase_sum_over_duration": round(total / float(duration or 1), 3),
                 "control_arm": control,
                 "counter_proof_arm": "red as it must be -- " + fold("\n".join(counter), 400)}
@@ -293,9 +302,10 @@ def command_phase_magnitude():
     return {"command": MAGNITUDE_COMMAND,
             "guest_exe": os.path.abspath(gui_environment().exe),
             "preview": state.get("preview"),
-            "world_frame": "cursor frame %s; the world's own reading: %r rebuild(s), %r substep(s), hit=%r"
-                           % (state.get("frame"), world.get("rebuilds"), world.get("substeps"),
-                              world.get("hit")),
+            "world_frame": "cursor frame %s; the world's own account across the bracket: %d step(s), %r"
+                           " substep(s) in the last read, hit=%r"
+                           % (state.get("frame"), world_steps, world_after.get("substeps"),
+                              world_after.get("hit")),
             "start_frame": state.get("start_frame"),
             "readings": readings}
 
@@ -308,7 +318,7 @@ BENCH_ITEMS = (
                "one session action's own duration_ms (the control port's account of what the caller"
                " waited for) against the nine phase readings of op=phases over the same bracket"
                " (sum of their ms)",
-               '{"type": "run_script", "code": "import mmdm\\nmmdm.invoke_operator(\'set_frame\', frame=500)[\'data\']'
+               '{"type": "run_script", "code": "import mmdm\\nmmdm.invoke_operator(\'set_frame\', frame=500)'
                '\\nresult = mmdm.invoke_operator(\'appearance\')[\'data\']"}',
                command_phase_magnitude),
 )

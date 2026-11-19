@@ -60,6 +60,11 @@ class TimeView : public QObject {
     Q_PROPERTY(int zoom READ zoom NOTIFY display_changed)
     Q_PROPERTY(int scrollFrame READ scroll_frame NOTIFY display_changed)
     Q_PROPERTY(int scrollRow READ scroll_row NOTIFY display_changed)
+    Q_PROPERTY(int diamondHalf READ diamond_half NOTIFY display_changed)
+    Q_PROPERTY(double rowBarPosition READ row_bar_position NOTIFY display_changed)
+    Q_PROPERTY(double rowBarSize READ row_bar_size NOTIFY display_changed)
+    Q_PROPERTY(double frameBarPosition READ frame_bar_position NOTIFY display_changed)
+    Q_PROPERTY(double frameBarSize READ frame_bar_size NOTIFY display_changed)
     Q_PROPERTY(int rulerStep READ ruler_step NOTIFY display_changed)
     Q_PROPERTY(int lineX READ line_x NOTIFY line_x_changed)
     Q_PROPERTY(bool bandActive READ band_active NOTIFY band_changed)
@@ -166,6 +171,17 @@ class TimeView : public QObject {
     int zoom() const { return px_per_frame_; }
     int scroll_frame() const { return scroll_frame_; }
     int scroll_row() const { return scroll_row_; }
+    int diamond_half() const;
+    //   The two bars read these: the handle's leading edge and its length, both as a fraction of the track, on the
+    //   one convention a scrollbar has (the edge runs from 0 to 1 minus the length). The rows and the frames get the
+    //   same pair, so a bar never carries an arithmetic of its own.
+    double row_bar_position() const;
+    double row_bar_size() const;
+    double frame_bar_position() const;
+    double frame_bar_size() const;
+    //   The far end of either axis: the last row, and the last frame with the last column still in the grid. One
+    //   answer per axis, because both the bar's travel and the wheel's clamp are read off it.
+    int last_scroll_frame() const;
     int label_width() const { return kLabelWidth; }
     int row_height() const { return kRowHeight; }
     int ruler_height() const { return kRulerHeight; }
@@ -182,6 +198,10 @@ class TimeView : public QObject {
     Q_INVOKABLE void drag_the_grid(double x, double y);
     Q_INVOKABLE void release_the_grid(double x, double y);
     Q_INVOKABLE void wheel_the_grid(int notches, bool ctrl, bool shift);
+    //   The one door a bar has: it hands the view where its handle stands and the view writes the scroll row or the
+    //   first frame from it. A bar is a requester, never a second writer.
+    Q_INVOKABLE void slide_to_row(double position);
+    Q_INVOKABLE void slide_to_frame(double position);
     Q_INVOKABLE void set_the_grid_extent(int width, int height);
     Q_INVOKABLE void note_a_row_node(bool built);
     void report_the_row_nodes();
@@ -225,6 +245,7 @@ class TimeView : public QObject {
         int scroll_row = 0;
         RowFilter filter = RowFilter::Selected;
         int grid_height = 0;
+        int grid_width = 0;
         std::size_t drawn_rows = 0;
         std::size_t drawn_keys = 0;
     };
@@ -239,7 +260,6 @@ class TimeView : public QObject {
     int x_of_frame(int frame) const;
     int frame_of_x(int x) const;
     int row_at(int y) const;
-    int diamond_half() const;
     int key_at(int row, double x, double y) const;
     int the_row_on_screen(int y) const;
     int the_frame_on_screen(int x) const;

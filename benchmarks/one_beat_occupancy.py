@@ -128,7 +128,8 @@ def load_script(model_path, motion_path):
     """把一台空窗口装到"这一臂 + 实时预览"的那几行（逐字，读数里逐格点名）。"""
     return "\n".join(["import mmdm"]
                      + [code for _name, code in door_codes(model_path, motion_path)]
-                     + ["result = mmdm.invoke_operator(%s)['data']" % call("set_preview", name="real-time")])
+                     + ["mmdm.invoke_operator(%s)" % call("set_preview", name="real-time"),
+                        "result = mmdm.invoke_operator('state')['data']"])
 
 
 def run_script(port, code, what):
