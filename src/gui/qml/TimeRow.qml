@@ -44,7 +44,7 @@ Item {
         anchors.fill: parent
 
         property int theZoom: backend.timeView.zoom
-        property int theHalf: backend.timeView.diamondHalf
+        property int theHalf: backend.timeView.diamondPaintHalf
         property int theScrollFrame: backend.timeView.scrollFrame
         property int theLabelWidth: backend.timeView.labelWidth
         property int theLineX: backend.timeView.lineX
