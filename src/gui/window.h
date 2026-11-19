@@ -325,7 +325,6 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     void build_the_menu_rows();
     void the_one_row_of_the_table(const MenuAction &row, bool *checkable, bool *checked) const;
     void shut_the_panel(session::AppPanel panel);
-    std::vector<TimelineRow> the_timeline_rows(const TheProjection &projection) const;
     std::vector<RowMenuItem> the_menu_of_the_row(const std::string &identity) const;
     std::string run_the_row_menu_item(const std::string &name, const std::string &identity);
     bool land_a_field(const std::string &component, double value, const std::string &phase, std::string *problem);

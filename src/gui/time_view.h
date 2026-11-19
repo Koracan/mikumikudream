@@ -1,6 +1,5 @@
 #pragma once
 
-#include "core/key_types.h"
 #include "gui/rows_model.h"
 
 #include <QtCore/QObject>
@@ -25,21 +24,11 @@ const char *row_filter_name(RowFilter filter);
 bool row_filter_named(const std::string &name, RowFilter *out);
 std::string row_filter_names_text(const std::string &separator);
 
-//   One row the time view draws: which row of the structure view it is, the words beside it, the row it hangs under,
-//   and the frames it holds a key on.
-struct TimelineRow {
-    std::string identity;
-    std::string name;
-    std::string parent;
-    bool aggregate = false;
-    std::vector<FrameIndex> keys;
-};
-
 class TimeView;
 
 //   The time view's own reading of the shared row table: the three ways it chooses rows are this view's cells, so they
 //   live on a filter over that one table instead of on a second copy of the rows. Which rows pass is the view's answer,
-//   because the chain a selected row hangs under is read off the rows the refresh handed in.
+//   because the chain a selected row hangs under is read off that same table.
 class TimeRowsFilter : public QSortFilterProxyModel {
     Q_OBJECT
   public:
@@ -127,8 +116,7 @@ class TimeView : public QObject {
     bool playing() const { return playing_; }
     int fps() const { return fps_; }
 
-    void show_rows(const std::vector<TimelineRow> &rows, int start_frame, int end_frame, int cursor_frame, bool playing,
-                   int fps);
+    void show_rows(int start_frame, int end_frame, int cursor_frame, bool playing, int fps);
     void show_frame(int frame);
     void retranslate();
 
@@ -158,7 +146,11 @@ class TimeView : public QObject {
     long long delete_presses() const { return delete_presses_; }
 
     void set_marked(const std::vector<std::string> &marked, const std::string &the_main);
-    const std::vector<TimelineRow> &rows() const { return drawn_; }
+    //   The rows this view shows, in the table's own order: how many the filter let through, and the identity the table
+    //   gives the row one slot of that list stands on. A row's keys, its aggregate mark and the words beside it are read
+    //   off that same table, so this is the filter's answer and not a second copy of any row.
+    int drawn_count() const { return static_cast<int>(drawn_.size()); }
+    const std::string &drawn_identity(int slot) const;
     const std::vector<std::string> &marked_rows() const { return marked_; }
     const std::string &the_main_mark() const { return the_main_; }
 
@@ -190,7 +182,6 @@ class TimeView : public QObject {
     Q_INVOKABLE void drag_the_grid(double x, double y);
     Q_INVOKABLE void release_the_grid(double x, double y);
     Q_INVOKABLE void wheel_the_grid(int notches, bool ctrl, bool shift);
-    Q_INVOKABLE void scroll_the_rows(int row);
     Q_INVOKABLE void set_the_grid_extent(int width, int height);
     Q_INVOKABLE void note_a_row_node(bool built);
     void report_the_row_nodes();
@@ -233,6 +224,7 @@ class TimeView : public QObject {
         int scroll_frame = 0;
         int scroll_row = 0;
         RowFilter filter = RowFilter::Selected;
+        int grid_height = 0;
         std::size_t drawn_rows = 0;
         std::size_t drawn_keys = 0;
     };
@@ -254,7 +246,10 @@ class TimeView : public QObject {
     int the_last_row_on_screen() const;
     int the_last_frame_on_screen() const;
     bool cell_of(int row, int frame) const;
+    //   The row of the table a slot of this view's list stands on, -1 for a slot the list does not have.
+    int table_row_of(int slot) const;
     const std::string &identity_of_row(int row) const;
+    const std::vector<int> &keys_of_row(int row) const;
     void choose_the_rows();
     void follow_the_cursor();
     void land_a_frame(int frame);
@@ -263,9 +258,11 @@ class TimeView : public QObject {
 
     TimeRowsFilter *filter_model_ = nullptr;
     RowsModel *rows_model_ = nullptr;
-    std::vector<TimelineRow> all_rows_;
-    std::vector<TimelineRow> drawn_;
-    std::vector<bool> drawn_mask_;
+    //   The rows the filter let through, by their place in the shared table, in that table's order; and, per table row,
+    //   the place it took in that list or -1 for a row the filter dropped. The list is what both the grid and a press
+    //   ask: the grid draws the page it names from scroll_row_ on, and a press reads the slot back out of the same two.
+    std::vector<int> drawn_;
+    std::vector<int> drawn_at_;
     std::vector<std::string> marked_;
     std::string the_main_;
     int start_ = 0;

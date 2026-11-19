@@ -157,7 +157,7 @@ std::string the_time_view_cells(const TimeView &view) {
     const TimeView::Display display = view.display();
     return std::string("{\"frame\":") + an_integer(view.frame()) +
            ",\"start_frame\":" + an_integer(view.start_frame()) + ",\"end_frame\":" + an_integer(view.end_frame()) +
-           ",\"rows\":" + an_integer(static_cast<long long>(view.rows().size())) +
+           ",\"rows\":" + an_integer(static_cast<long long>(view.drawn_count())) +
            ",\"filter\":" + a_quoted(row_filter_name(display.filter)) +
            ",\"zoom\":" + an_integer(display.px_per_frame) + ",\"scroll_frame\":" + an_integer(display.scroll_frame) +
            ",\"scroll_row\":" + an_integer(display.scroll_row) + ",\"line_x\":" + an_integer(view.line_x()) + "}";

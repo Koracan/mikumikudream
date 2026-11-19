@@ -625,22 +625,6 @@ QVariantMap MainWindow::dock_titles() const {
     return titles;
 }
 
-std::vector<TimelineRow> MainWindow::the_timeline_rows(const TheProjection &projection) const {
-    std::vector<TimelineRow> out;
-    out.reserve(projection.rows.size());
-    for (const TheProjection::Row &row : projection.rows) {
-        TimelineRow one;
-        one.identity = row.identity;
-        one.name = row.name;
-        one.parent = row.parent;
-        one.aggregate = row.aggregate;
-        for (const int frame : row.keys)
-            one.keys.push_back(static_cast<FrameIndex>(frame));
-        out.push_back(std::move(one));
-    }
-    return out;
-}
-
 //   A panel's close was asked for: the panel it stands for is switched off by the call the View menu row makes, so
 //   the View is written and the refresh that follows reads the panel as closed.
 void MainWindow::the_panel_was_closed(session::AppPanel panel) {
@@ -1198,7 +1182,7 @@ void MainWindow::tell_the_rows(const TheProjection &, const TheProjection &now) 
 
 void MainWindow::tell_the_timeline(const TheProjection &, const TheProjection &now) {
     time_view_->set_marked(now.marked, now.main);
-    time_view_->show_rows(the_timeline_rows(now), now.start_frame, now.end_frame, now.playhead, now.playing, now.fps);
+    time_view_->show_rows(now.start_frame, now.end_frame, now.playhead, now.playing, now.fps);
     published_.start_frame = now.start_frame;
     published_.end_frame = now.end_frame;
     published_.fps = now.fps;

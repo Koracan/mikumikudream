@@ -287,6 +287,9 @@ Rectangle {
                 clip: true
                 interactive: false
                 cacheBuffer: 0
+                //   This list holds one page of the rows, as many as the grid takes from the scroll row on, so it never
+                //   scrolls: the row at the top is the page's first row, and the time view's own row math stays the only
+                //   place a pixel is turned back into a row or a frame.
                 model: backend.timeView.rowsModel
                 delegate: TimeRow {
                     theName: model.name
@@ -295,27 +298,6 @@ Rectangle {
                     theMain: model.main
                     theAggregate: model.aggregate
                     theSelectedFrames: model.selectedKeyFrames
-                }
-
-                property bool the_scroll_is_ours: false
-
-                function show_the_scroll_row() {
-                    const wanted = backend.timeView.scrollRow * backend.timeView.rowHeight;
-                    if (Math.abs(contentY - wanted) < 0.5)
-                        return;
-                    the_scroll_is_ours = true;
-                    contentY = wanted;
-                    the_scroll_is_ours = false;
-                }
-
-                onContentYChanged: if (!the_scroll_is_ours)
-                    backend.timeView.scroll_the_rows(Math.round(contentY / backend.timeView.rowHeight))
-
-                Connections {
-                    target: backend.timeView
-                    function onDisplay_changed() {
-                        theRows.show_the_scroll_row();
-                    }
                 }
 
                 ScrollBar.vertical: ScrollBar {
