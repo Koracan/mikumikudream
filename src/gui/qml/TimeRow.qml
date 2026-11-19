@@ -6,6 +6,7 @@ Item {
     property var theKeyFrames: []
     property bool theMarked: false
     property bool theMain: false
+    property int theSelectedFrame: -1
 
     width: ListView.view ? ListView.view.width : 0
     height: backend.timeView.rowHeight
@@ -42,11 +43,15 @@ Item {
         property int theZoom: backend.timeView.zoom
         property int theScrollFrame: backend.timeView.scrollFrame
         property int theLabelWidth: backend.timeView.labelWidth
+        property int theLineX: backend.timeView.lineX
         property var theKeys: theRow.theKeyFrames
+        property int theSelectedFrame: theRow.theSelectedFrame
 
         onTheZoomChanged: requestPaint()
         onTheScrollFrameChanged: requestPaint()
+        onTheLineXChanged: requestPaint()
         onTheKeysChanged: requestPaint()
+        onTheSelectedFrameChanged: requestPaint()
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
 
@@ -57,22 +62,10 @@ Item {
             const labelWidth = theLabelWidth;
             const zoom = theZoom;
             const scrollFrame = theScrollFrame;
+            const lineX = theLineX;
+            const selectedFrame = theSelectedFrame;
             const half = Math.max(2, Math.min(4, Math.floor(zoom / 2)));
             const keys = theKeys || [];
-            ctx.fillStyle = backend.colorLink;
-            for (let at = 0; at < keys.length; ++at) {
-                const x = labelWidth + (keys[at] - scrollFrame) * zoom;
-                if (x < labelWidth - 4 || x > width + 4)
-                    continue;
-                const y = height / 2;
-                ctx.beginPath();
-                ctx.moveTo(x, y - half);
-                ctx.lineTo(x + half, y);
-                ctx.lineTo(x, y + half);
-                ctx.lineTo(x - half, y);
-                ctx.closePath();
-                ctx.fill();
-            }
             ctx.lineWidth = 1;
             ctx.strokeStyle = backend.colorMid;
             ctx.beginPath();
@@ -83,6 +76,26 @@ Item {
             ctx.moveTo(labelWidth - 0.5, 0);
             ctx.lineTo(labelWidth - 0.5, height);
             ctx.stroke();
+            //   The playhead crosses this row too: the ground the row paints is the one thing that would hide it, so the
+            //   row paints it again over that ground and before its own keys.
+            if (lineX >= labelWidth && lineX <= width) {
+                ctx.fillStyle = backend.colorHighlight;
+                ctx.fillRect(lineX, 0, 2, height);
+            }
+            for (let at = 0; at < keys.length; ++at) {
+                const x = labelWidth + (keys[at] - scrollFrame) * zoom;
+                if (x < labelWidth - 4 || x > width + 4)
+                    continue;
+                ctx.fillStyle = keys[at] === selectedFrame ? backend.colorSelectedKey : backend.colorLink;
+                const y = height / 2;
+                ctx.beginPath();
+                ctx.moveTo(x, y - half);
+                ctx.lineTo(x + half, y);
+                ctx.lineTo(x, y + half);
+                ctx.lineTo(x - half, y);
+                ctx.closePath();
+                ctx.fill();
+            }
         }
     }
 }

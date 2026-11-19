@@ -1,6 +1,7 @@
 #pragma once
 
 #include "session/row_model.h"
+#include "session/view.h"
 
 #include <QtCore/QAbstractListModel>
 #include <QtCore/QString>
@@ -29,6 +30,7 @@ class RowsModel : public QAbstractListModel {
         MainRole,
         HasChildrenRole,
         KeyFramesRole,
+        SelectedKeyFrameRole,
     };
 
     explicit RowsModel(QObject *parent = nullptr);
@@ -37,7 +39,8 @@ class RowsModel : public QAbstractListModel {
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
-    void show_rows(const values::RowModel &rows, const std::vector<std::string> &marked, const std::string &the_main);
+    void show_rows(const values::RowModel &rows, const std::vector<std::string> &marked, const std::string &the_main,
+                   const session::SelectedKey &the_key);
     void retranslate();
 
     long long rebuilds() const { return rebuilds_; }
@@ -63,6 +66,7 @@ class RowsModel : public QAbstractListModel {
         bool marked = false;
         bool main = false;
         std::vector<int> key_frames;
+        int selected_key_frame = -1;
     };
 
     std::vector<Cell> cells_;

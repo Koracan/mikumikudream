@@ -25,7 +25,7 @@ using operators::AnswerWith;
 using operators::DataType;
 using operators::Params;
 
-std::string the_time_view_text(const TimeView &view) {
+std::string the_time_view_text(const TimeView &view, const session::SelectedKey &the_key) {
     const TimeView::Display display = view.display();
     std::string drawn;
     for (const TimelineRow &one : view.rows())
@@ -36,7 +36,10 @@ std::string the_time_view_text(const TimeView &view) {
            ",\"rows\":" + an_integer(static_cast<long long>(view.rows().size())) +
            ",\"start\":" + an_integer(view.start_frame()) + ",\"end\":" + an_integer(view.end_frame()) +
            ",\"frame\":" + an_integer(view.frame()) + ",\"playing\":" + (view.playing() ? "true" : "false") +
-           ",\"line_x\":" + an_integer(view.line_x()) + ",\"drawn\":[" + drawn + "]}";
+           ",\"line_x\":" + an_integer(view.line_x()) + ",\"drawn\":[" + drawn + "]" +
+           ",\"selected_key_present\":" + (the_key.present ? "true" : "false") +
+           ",\"selected_key_row\":" + a_quoted(the_key.row) + ",\"selected_key_frame\":" + an_integer(the_key.frame) +
+           "}";
 }
 
 const std::vector<operators::DataField> &the_time_view_declaration() {
@@ -51,7 +54,19 @@ const std::vector<operators::DataField> &the_time_view_declaration() {
         {"frame", DataType::Integer},
         {"playing", DataType::Boolean},
         {"line_x", DataType::Integer},
-        {"drawn", DataType::List, false, {}, "the identity of each row the grid draws"}};
+        {"drawn", DataType::List, false, {}, "the identity of each row the grid draws"},
+        {"selected_key_present",
+         DataType::Boolean,
+         false,
+         {},
+         "whether the session holds a selected key, which is the one diamond the grid paints in the selected"
+         " colour"},
+        {"selected_key_row",
+         DataType::Text,
+         false,
+         {},
+         "the row of the selected key, by the identity the row model gives it (empty when none is held)"},
+        {"selected_key_frame", DataType::Integer, false, {}, "the frame of the selected key, -1 when none is held"}};
     return cells;
 }
 
@@ -66,7 +81,7 @@ void register_the_time_calls() {
         AnswerData{
             "the rows, the columns and the keys the time view shows, with the cells it is scrolled and zoomed by",
             the_time_view_declaration()},
-        [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
+        [](const Params &, const EditData &, const session::View &session_view, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("time_view", answer);
             if (window == nullptr)
@@ -78,7 +93,7 @@ void register_the_time_calls() {
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            answer.reading.text = the_time_view_text(*view);
+            answer.reading.text = the_time_view_text(*view, session_view.selection().key);
             return answer;
         }));
 
@@ -100,7 +115,7 @@ void register_the_time_calls() {
         AnswerData{
             "the rows, the columns and the keys the time view shows, with the cells it is scrolled and zoomed by",
             the_time_view_declaration()},
-        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+        [](const Params &params, const EditData &, const session::View &session_view, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("time_display", answer);
             if (window == nullptr)
@@ -140,7 +155,7 @@ void register_the_time_calls() {
                 filter = static_cast<int>(parsed);
             }
             view->set_display(zoom, scroll, scroll_row, filter);
-            answer.reading.text = the_time_view_text(*view);
+            answer.reading.text = the_time_view_text(*view, session_view.selection().key);
             return answer;
         }));
 

@@ -80,6 +80,7 @@ struct TheProjection {
     std::vector<Row> rows;
     std::vector<std::string> marked;
     std::string main;
+    session::SelectedKey selected_key;
     int start_frame = 0;
     int end_frame = 0;
     int fps = 0;
@@ -129,6 +130,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     Q_PROPERTY(QColor colorBase READ color_base CONSTANT)
     Q_PROPERTY(QColor colorAlternateBase READ color_alternate_base CONSTANT)
     Q_PROPERTY(QColor colorRowBand READ color_row_band CONSTANT)
+    Q_PROPERTY(QColor colorSelectedKey READ color_selected_key CONSTANT)
     Q_PROPERTY(QColor colorSelectionMain READ color_selection_main CONSTANT)
     Q_PROPERTY(QColor colorSelectionMember READ color_selection_member CONSTANT)
     Q_PROPERTY(QColor colorSelectionText READ color_selection_text CONSTANT)
@@ -303,6 +305,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     QColor color_base() const { return the_application_colour(QPalette::Base); }
     QColor color_alternate_base() const { return the_application_colour(QPalette::AlternateBase); }
     QColor color_row_band() const { return the_row_band_colour(); }
+    QColor color_selected_key() const { return the_selected_key_fill(); }
     QColor color_selection_main() const { return the_selection_fill(true); }
     QColor color_selection_member() const { return the_selection_fill(false); }
     QColor color_selection_text() const { return the_selection_text(); }

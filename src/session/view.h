@@ -21,6 +21,7 @@ struct SelectedKey {
     bool present = false;
     std::string row;
     FrameIndex frame = -1;
+    bool operator==(const SelectedKey &) const = default;
 };
 
 //   What is selected. The model is named by its number in the pool, not by the slot it happens to stand in, so a

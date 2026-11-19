@@ -14,6 +14,9 @@ QColor the_application_colour(QPalette::ColorGroup group, QPalette::ColorRole ro
 QColor the_selection_fill(bool the_main_row);
 QColor the_selection_text();
 
+//  一个被选中的键画成什么。角色里同样没有这个颜色，selection_paint.h 是它唯一的家。
+QColor the_selected_key_fill();
+
 //   The band a timeline draws every other row in. The role the old grid read it at was AlternateBase; this window's
 //   dark palette derives that role from the accent, so it is a saturated blue and not the half step above the canvas
 //   the row bands are for. The band is therefore the canvas one step up, and the step is one the eye is meant to catch:
