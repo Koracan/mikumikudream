@@ -45,7 +45,7 @@
 ## 判据
 
 - [x] `mise run bench` 在干净的 main 上 **exit 0**，每条待测项 `status=measured` 且 `invalid=-`；给整跑的读数文件片段。
-- [x] 七条各自的处置写进票面：修 / 删（主语已不存在的就直接删）/ 报缺陷。
+- [x] 九条各自的处置写进票面：修 / 删（主语已不存在的就直接删）/ 报缺陷。
 - [x] 若判定 `export_baked_vmd` 是产品缺陷：给出最小复现（算子调用 + 输出字节数 + 期望），并单独立票；**不许**把那条待测项改成能过。
 - [x] 不新增算子；`benchmarks/` 之外尽量不动。
 
@@ -57,4 +57,4 @@ runner 与 registry 的判据、`src/`（除非上面那条「产品坏了」—
 
 一次整跑（干净 main + 本票，20261119T170744Z-bench）：12 item(s), 12 measured, 0 void, 0 invalid, elapsed 175.640s，exit 0。人读与机读两份都逐条是 status=measured / invalid=-。
 
-合并 34 之后（integrate，13 条）：见那边那次跑。
+合并 34 之后（integrate，13 条，20261119T171152Z-bench）：13 item(s), 13 measured, 0 void, 0 invalid, elapsed 183.689s，exit 0。
