@@ -134,11 +134,150 @@ const std::vector<operators::DataField> &the_time_view_declaration() {
     return cells;
 }
 
+const char *the_phase_name(TimeView::Gesture::Phase phase) {
+    switch (phase) {
+    case TimeView::Gesture::Phase::Press:
+        return "press";
+    case TimeView::Gesture::Phase::Drag:
+        return "drag";
+    case TimeView::Gesture::Phase::Release:
+        return "release";
+    case TimeView::Gesture::Phase::None:
+        break;
+    }
+    return "none";
+}
+
+const char *the_region_name(TimeView::Gesture::Region region) {
+    switch (region) {
+    case TimeView::Gesture::Region::Names:
+        return "names";
+    case TimeView::Gesture::Region::Ruler:
+        return "ruler";
+    case TimeView::Gesture::Region::Grid:
+        return "grid";
+    case TimeView::Gesture::Region::Outside:
+        break;
+    }
+    return "outside";
+}
+
+//   A row the gesture names, or the null a row it does not name is written as: an empty identity is no row at all.
+std::string a_named_row(const std::string &identity) {
+    return identity.empty() ? std::string("null") : a_quoted(identity);
+}
+
+std::string a_counted_key(int frame, int number) { return frame >= 0 ? an_integer(number) : std::string("null"); }
+
+//   The gesture this view holds, as the one answer a script reads: where the press landed, where the pointer stands now,
+//   what those two cells name, the diamond the press is on and the rectangle the two cells cover. It says nothing about
+//   what the gesture means - that is the script's call, made from this.
+std::string the_gesture_text(const TimeView &view) {
+    const TimeView::Gesture &gesture = view.gesture();
+    const std::string from_row = gesture.names_a_row() ? view.drawn_identity(gesture.from_slot) : std::string();
+    const std::string to_row = gesture.to_slot >= 0 ? view.drawn_identity(gesture.to_slot) : std::string();
+    const QRect band = gesture.band_rect;
+    return std::string("{\"phase\":") + a_quoted(the_phase_name(gesture.phase)) +
+           ",\"region\":" + a_quoted(the_region_name(gesture.region)) +
+           ",\"pointer\":" + a_quoted(the_region_name(gesture.pointer)) + ",\"from_row\":" + a_named_row(from_row) +
+           ",\"from_frame\":" + an_integer(gesture.from_frame) + ",\"to_row\":" + a_named_row(to_row) +
+           ",\"to_frame\":" + an_integer(gesture.to_frame) +
+           ",\"aggregate\":" + (gesture.aggregate ? "true" : "false") +
+           ",\"has_key\":" + (gesture.has_key ? "true" : "false") +
+           ",\"key_frame\":" + a_counted_key(gesture.key_frame, gesture.key_frame) +
+           ",\"key_x\":" + a_counted_key(gesture.key_frame, gesture.key_x) +
+           ",\"key_y\":" + a_counted_key(gesture.key_frame, gesture.key_y) +
+           ",\"ctrl\":" + (gesture.ctrl ? "true" : "false") + ",\"shift\":" + (gesture.shift ? "true" : "false") +
+           ",\"band\":" + (gesture.band ? "true" : "false") + ",\"band_x\":" + an_integer(band.x()) +
+           ",\"band_y\":" + an_integer(band.y()) + ",\"band_width\":" + an_integer(band.width()) +
+           ",\"band_height\":" + an_integer(band.height()) + "}";
+}
+
+const std::vector<operators::DataField> &the_gesture_declaration() {
+    static const std::vector<operators::DataField> cells{
+        {"phase",
+         DataType::Text,
+         false,
+         {},
+         "which end of the gesture this is: press (the pointer went down), drag (it moved while held) or release (it"
+         " came up); none until the pointer has been on the grid"},
+        {"region",
+         DataType::Text,
+         false,
+         {},
+         "where the press landed: grid (a row of the drawn page), ruler (the frame ruler above the rows), names (the"
+         " name column on the left) or outside (not this grid at all). It is the press's region, because that is what"
+         " the gesture is"},
+        {"pointer",
+         DataType::Text,
+         false,
+         {},
+         "where the pointer stands now, in the same names as region: a drag off the grid keeps the shape of the gesture"
+         " it started"},
+        {"from_row",
+         DataType::Text,
+         false,
+         {},
+         "the row the press landed on, by the identity the row model gives it; null when the press named no row (the"
+         " ruler, the name column, or the room under the last row)"},
+        {"from_frame",
+         DataType::Integer,
+         false,
+         {},
+         "the frame column the press landed on, clamped into the timeline the way every cell of this grid is"},
+        {"to_row",
+         DataType::Text,
+         false,
+         {},
+         "the row the pointer stands on now, clamped to the page the grid draws; null when there is no drawn row"},
+        {"to_frame", DataType::Integer, false, {}, "the frame column the pointer stands on now, clamped to that page"},
+        {"aggregate",
+         DataType::Boolean,
+         false,
+         {},
+         "whether the pressed row folds the rows under it (a model or a display-frame group): its diamond is hollow and"
+         " names no key of its own"},
+        {"has_key", DataType::Boolean, false, {}, "whether the pressed cell holds a key"},
+        {"key_frame",
+         DataType::Integer,
+         false,
+         {},
+         "the frame of the diamond the press stands on, null when the pixel is on no diamond (a blank cell)"},
+        {"key_x",
+         DataType::Integer,
+         false,
+         {},
+         "that diamond's centre across the grid, in pixels; null when there is none"},
+        {"key_y",
+         DataType::Integer,
+         false,
+         {},
+         "that diamond's centre down the grid, in pixels; null when there is none"},
+        {"ctrl", DataType::Boolean, false, {}, "whether the press carried the control key"},
+        {"shift", DataType::Boolean, false, {}, "whether the press carried the shift key"},
+        {"band",
+         DataType::Boolean,
+         false,
+         {},
+         "whether the pointer has been more than the threshold away from where it went down: the one fact that tells a"
+         " click from a rectangle once it has come back"},
+        {"band_x",
+         DataType::Integer,
+         false,
+         {},
+         "the left pixel of the rectangle the two cells cover, 0 when there is none"},
+        {"band_y", DataType::Integer, false, {}, "the top pixel of that rectangle, 0 when there is none"},
+        {"band_width", DataType::Integer, false, {}, "the width of that rectangle in pixels, 0 when there is none"},
+        {"band_height", DataType::Integer, false, {}, "the height of that rectangle in pixels, 0 when there is none"}};
+    return cells;
+}
+
 }
 
 //   The six calls of this window's time surface: what it shows, how it is drawn, the key it takes, the frame box, the
-//   diamond a call lands on, and the playback. Every one of them is the old front end's own sentence, parameter for
-//   parameter; the widget behind them is this tree's.
+//   gesture the pointer is making, and the playback. Every one of them is the old front end's own sentence, parameter
+//   for parameter; the widget behind them is this tree's, and the gesture is the one call that answers and writes
+//   nothing.
 void register_the_time_calls() {
     add_operator(a_call_with_data(
         "time_view", "the rows, the columns and the keys the time view shows", {},
@@ -301,176 +440,27 @@ void register_the_time_calls() {
         }));
 
     add_operator(a_call_with_data(
-        "time_cell",
-        "click one cell of the time view: a key's diamond selects it, a blank cell clears the key set; or name a"
-        " rectangle's other corner and let go of a drag there",
-        {
-            {"row", true,
-             "which row's key to click, by the identity the row model gives it (bone:<index>,"
-             " ik:<index>, morph:<index>, camera:0, model:0, group:<display frame index>,"
-             " group:ungrouped, group:morph.<category>; a row of a later model carries that model's"
-             " prefix, model:1/bone:3)",
-             "", operators::ParamType::Text},
-            {"frame", true, "the frame the diamond stands on, as a whole number", "", operators::ParamType::Integer},
-            {"ctrl", false,
-             "on = a control click: add this key to the selected set, or take it out when it is already selected;"
-             " off = the plain click (the default)",
-             "", operators::ParamType::Switch},
-            {"shift", false,
-             "on = a shift click: add every key that exists in the block of rows and frames between the selected"
-             " set's anchor and this cell; off = this one cell (the default)",
-             "", operators::ParamType::Switch},
-            {"blank", false,
-             "on = the pointer landed on no diamond (a blank cell, an aggregate row's hollow mark, or the room under"
-             " the last row with an empty --row): the key set is cleared and the cursor stays where it stood; off ="
-             " the click names a key's diamond (the default). A pointer needs it because a diamond is centred on its"
-             " cell's left edge, so a press just right of the key still lands in the key's own cell and the row and"
-             " frame cannot tell the two apart",
-             "", operators::ParamType::Switch},
-            {"to_row", false,
-             "the row the rectangle's other corner stands on, by the same identities --row takes; giving it (with"
-             " --to_frame) turns the call into the drag the pointer makes over the grid: every key that exists in"
-             " the rows and frames between the two corners is selected, and the cell the drag let go on becomes"
-             " the anchor. Neither corner has to hold a key, and a corner on an aggregate row contributes none",
-             "", operators::ParamType::Text},
-            {"to_frame", false,
-             "the frame the rectangle's other corner stands on, as a whole number; it belongs with --to_row", "",
-             operators::ParamType::Integer},
-        },
-        AnswerData{"the cell this call clicked: its row, its frame, and whether that frame folds a whole group",
-                   {{"row", DataType::Text}, {"frame", DataType::Integer}, {"aggregate", DataType::Boolean}}},
-        [](const Params &params, const EditData &edit, const session::View &view, const session::EditStack &) {
-            AnswerWith<session::View> answer;
-            answer.view() = view;
+        "time_gesture",
+        "the gesture the pointer is making over the time view, answered and not acted on: where the press landed, where"
+        " the pointer stands now, what those two cells name, the diamond under the press and the rectangle they cover",
+        {},
+        AnswerData{
+            "the gesture this view holds: its two cells, the diamond under the press and the rectangle between them",
+            the_gesture_declaration()},
+        [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            MainWindow *window = the_window_or_nothing("time_gesture", answer);
+            if (window == nullptr)
+                return answer;
             answer.reading.shape = operators::AnswerShape::Text;
-            MainWindow *window = the_window_of_this_run();
-            TimeView *time_view = window != nullptr ? window->time_view() : nullptr;
-            if (time_view == nullptr) {
-                answer.refuse("time_cell: this run has no time view, so there is no cell to click;"
+            const TimeView *view = window->time_view();
+            if (view == nullptr) {
+                answer.refuse("time_gesture: this window has no time view widget, so there is no gesture to answer;"
                               " nothing was done");
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            const std::string identity = operators::param_text(params, "row");
-            int frame = 0;
-            const std::string bad = operators::param_integer(params, "time_cell", "frame", &frame);
-            if (!bad.empty()) {
-                answer.refuse(bad + "; nothing was done");
-                answer.reading.text = answer.refusal;
-                return answer;
-            }
-            mmdm::Switch ctrl_switch = mmdm::Switch::Off;
-            mmdm::Switch shift_switch = mmdm::Switch::Off;
-            mmdm::Switch blank_switch = mmdm::Switch::Off;
-            for (const std::pair<const char *, mmdm::Switch *> one :
-                 {std::make_pair("ctrl", &ctrl_switch), std::make_pair("shift", &shift_switch),
-                  std::make_pair("blank", &blank_switch)}) {
-                const std::string text = operators::param_text(params, one.first);
-                if (text.empty())
-                    continue;
-                if (!mmdm::parse_switch(text, one.second)) {
-                    answer.refuse(std::string("time_cell: refusing: --") + one.first + " takes " +
-                                  mmdm::switch_expectation() + " (got '" + text + "'); nothing was done");
-                    answer.reading.text = answer.refusal;
-                    return answer;
-                }
-            }
-            const bool ctrl = ctrl_switch == mmdm::Switch::On;
-            const bool shift = shift_switch == mmdm::Switch::On;
-            const bool blank = blank_switch == mmdm::Switch::On;
-            //   A blank press under the last row names no row at all: there is no cell there, so the set goes and the
-            //   anchor names the frame alone.
-            if (blank && identity.empty()) {
-                session::Selection selection = view.selection();
-                selection.keys.keys.clear();
-                selection.keys.anchor = session::SelectedKey{std::string(), static_cast<FrameIndex>(frame)};
-                answer.view() = session::write_the_selection(view, selection);
-                answer.reading.text =
-                    std::string("{\"row\":\"\",\"frame\":") + an_integer(frame) + ",\"aggregate\":false}";
-                return answer;
-            }
-            const values::RowModel &rows = operators::the_rows_of(edit);
-            if (find_row(rows, identity) == nullptr) {
-                answer.refuse("time_cell: refusing: the row '" + identity + "' is not in this session's row model (" +
-                              std::to_string(rows.rows.size()) + " row(s)); nothing was done");
-                answer.reading.text = answer.refusal;
-                return answer;
-            }
-            const bool a_rectangle =
-                operators::param_named(params, "to_row") || operators::param_named(params, "to_frame");
-            const std::string to_row = operators::param_text(params, "to_row");
-            int to_frame = 0;
-            if (a_rectangle) {
-                if (to_row.empty() || !operators::param_named(params, "to_frame")) {
-                    answer.refuse("time_cell: refusing: a rectangle is named by --to_row and --to_frame together, and"
-                                  " one of them is missing; nothing was done");
-                    answer.reading.text = answer.refusal;
-                    return answer;
-                }
-                const std::string bad_to = operators::param_integer(params, "time_cell", "to_frame", &to_frame);
-                if (!bad_to.empty()) {
-                    answer.refuse(bad_to + "; nothing was done");
-                    answer.reading.text = answer.refusal;
-                    return answer;
-                }
-                if (find_row(rows, to_row) == nullptr) {
-                    answer.refuse("time_cell: refusing: the row '" + to_row + "' is not in this session's row model (" +
-                                  std::to_string(rows.rows.size()) + " row(s)); nothing was done");
-                    answer.reading.text = answer.refusal;
-                    return answer;
-                }
-            }
-            if (a_rectangle) {
-                const session::SelectedKey from{identity, static_cast<FrameIndex>(frame)};
-                const session::SelectedKey to{to_row, static_cast<FrameIndex>(to_frame)};
-                const std::vector<session::SelectedKey> range = values::the_keys_between(rows, from, to);
-                const session::Selection selection = session::the_selection_after_a_key_click(
-                    view.selection(), to, range, values::SelectMode::Replace, true);
-                session::View next = session::write_the_selection(view, selection);
-                next = session::write_the_cursor(next, to_frame);
-                answer.view() = next;
-                const values::Row *from_row = find_row(rows, identity);
-                const bool the_row_folds = from_row->identity.kind == values::RowKind::Model ||
-                                           from_row->identity.kind == values::RowKind::Group;
-                answer.reading.text = std::string("{\"row\":") + a_quoted(identity) +
-                                      ",\"frame\":" + an_integer(frame) +
-                                      ",\"aggregate\":" + (the_row_folds ? "true" : "false") + "}";
-                return answer;
-            }
-            const TimeView::CellClick landed = time_view->click_cell(identity, frame, blank);
-            if (landed == TimeView::CellClick::Unknown) {
-                answer.refuse("time_cell: refusing: the row '" + identity +
-                              "' is not one the time view draws with its filter; nothing was done");
-                answer.reading.text = answer.refusal;
-                return answer;
-            }
-            session::Selection selection = view.selection();
-            const session::SelectedKey clicked{identity, static_cast<FrameIndex>(frame)};
-            if (landed == TimeView::CellClick::Aggregate || landed == TimeView::CellClick::Blank) {
-                selection.keys.keys.clear();
-                selection.keys.anchor = clicked;
-            } else {
-                values::SelectMode mode = values::SelectMode::Replace;
-                bool extend = false;
-                if (ctrl)
-                    mode = selection.keys.holds(clicked) ? values::SelectMode::Remove : values::SelectMode::Add;
-                else if (shift) {
-                    mode = values::SelectMode::Add;
-                    extend = true;
-                }
-                std::vector<session::SelectedKey> range(1, clicked);
-                if (extend) {
-                    range = values::the_keys_between(rows, selection.keys.anchor, clicked);
-                    if (range.empty())
-                        range.push_back(clicked);
-                }
-                selection = session::the_selection_after_a_key_click(selection, clicked, range, mode, extend);
-            }
-            session::View next = session::write_the_selection(view, selection);
-            answer.view() = next;
-            answer.reading.text = std::string("{\"row\":") + a_quoted(identity) + ",\"frame\":" + an_integer(frame) +
-                                  ",\"aggregate\":" + (landed == TimeView::CellClick::Aggregate ? "true" : "false") +
-                                  "}";
+            answer.reading.text = the_gesture_text(*view);
             return answer;
         }));
 

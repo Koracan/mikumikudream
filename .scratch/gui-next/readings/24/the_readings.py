@@ -5,10 +5,12 @@ Every step is an operator call through the control port; the only input that is 
 
   1. a press on a bone row's diamond still selects that key: selected_key_present is true, the row and frame are the
      diamond's, the playhead follows it, and the diamond is the measured red;
-  2. a press on a model row's diamond is the same click the time_cell operator makes: selected_key_present is false,
-     the row and frame name the diamond that was clicked, the playhead stays where it stood (ticket 29), and nothing
-     turns red - not the key the press left, not the diamond it landed on, which is hollow;
-  3. the two doors leave one selected key, and a bone row's diamond still turns red.
+  2. a press on a model row's diamond is a blank click: selected_key_present is false, the key set and the anchor it
+     extends from are empty (a hollow diamond names no cell of its own, so there is no anchor to extend from), the
+     playhead stays where it stood (ticket 29), and nothing turns red - not the key the press left, not the diamond it
+     landed on, which is hollow;
+  3. select_key refuses the model row by name and leaves the set where it stood, and a bone row's diamond still turns
+     red.
 
 Run it from the repository root, once per build:
 
@@ -89,6 +91,12 @@ def a_crop(picture, box, out, scale=1):
         shot = shot.resize((shot.width * scale, shot.height * scale), Image.NEAREST)
     shot.save(out)
     return out
+
+
+def the_key_words(answer):
+    return " ".join([str(line) for line in (answer.get("log") or [])] +
+                    [str(answer.get("text") or ""), str(answer.get("stderr") or ""),
+                     str(answer.get("refusal") or ""), str(answer.get("message") or "")])
 
 
 def the_key_triple(shown):
@@ -215,8 +223,8 @@ def main(argv):
               % (red_on_bone, inside_the_model, model_ground, len(fails_before), len(fails_after)))
         judge("the model row's diamond is the row the press found", the_item(answer), "mmdm_time_view_grid")
         judge("the press leaves the playhead where it stood", aggregated["frame"], 0)
-        judge("the model row's diamond selects no key, though its row and frame name the diamond clicked",
-              the_key_triple(aggregated), [False, "model:0", 20])
+        judge("the model row's diamond selects no key, and leaves no anchor for a shift click to extend from",
+              the_key_triple(aggregated), [False, "", -1])
         judge("the key it left is red no longer", red_on_bone, LINK)
         judge("the model row's own diamond is hollow: its inside is the row's ground", inside_the_model, model_ground)
         judge("the press added no failure line", fails_after[len(fails_before):], [])
@@ -226,7 +234,7 @@ def main(argv):
                             "red_before": still_red, "red_after": red_on_bone, "inside_the_diamond": inside_the_model,
                             "row_ground": model_ground, "failure_lines": fails_after}
 
-        print("== three: the two doors give one answer, and a bone row still turns red")
+        print("== three: a key call on the model row is refused, and a bone row still turns red")
         bone_8 = (grid.x_of_frame(0, shown), grid.y_of_row(grid.row_of(shown, "bone:8")))
         pointer(window, "press_the_key_of_bone_8", bone_8, "press")
         pointer(window, "release_the_key_of_bone_8", bone_8, "release")
@@ -238,12 +246,14 @@ def main(argv):
         judge("a second bone row's diamond still selects its key", the_key_triple(bone_again), [True, "bone:8", 0])
         judge("its diamond is the measured red", [abs(a - b) <= 1 for a, b in zip(red_on_bone_8, SELECTED)],
               [True, True, True])
-        the_door = call(window, "the_model_rows_diamond", "'time_cell', row='model:0', frame=20")
-        from_the_door = the_time_view(window, "time_view_after_the_door")
-        print("  time_cell on model:0 at frame 20: aggregate=%s, selected key: %s"
-              % (json.dumps((the_door.get("data") or {}).get("aggregate")), json.dumps(the_key_triple(from_the_door))))
-        judge("the door and the pointer leave the same selected key",
-              the_key_triple(from_the_door), numbers["model"]["triple"])
+        refused = call(window, "the_model_rows_diamond_by_select_key", "'select_key', row='model:0', frame=20")
+        from_the_key = the_time_view(window, "time_view_after_the_folded_row_select_key")
+        print("  select_key on model:0 at frame 20: %s; selected key: %s"
+              % (the_key_words(refused)[:160], json.dumps(the_key_triple(from_the_key))))
+        judge("select_key refuses the model row by name: it stands for no key of its own",
+              [refused.get("ok"), "aggregate row" in the_key_words(refused)], [None, True])
+        judge("the refusal leaves the set where it stood, on the bone row's key",
+              the_key_triple(from_the_key), the_key_triple(bone_again))
         numbers["bone_8"] = {"at": list(bone_8), "triple": the_key_triple(bone_again), "red": red_on_bone_8}
         NUMBERS["numbers"] = numbers
     finally:

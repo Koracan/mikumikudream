@@ -1,7 +1,7 @@
 """Ticket 25's readings in one real window: a key set picked with ctrl and shift, and a delete that leaves it alone.
 
 Every step is an operator call through the control port; the only picture is the one the window writes about itself.
-The two doors are the pointer's own time_cell (ctrl/shift) and select_key (mode, one key a call). The fixture is the rich model
+The two doors are the pointer's own gesture chain (ctrl/shift) and select_key (mode, one key a call). The fixture is the rich model
 with its two keyed bones; three bones get a key on frames 10, 20 and 30 so a row x frame block has more than one row
 and more than one frame in it.
 
@@ -96,13 +96,20 @@ def the_undo_depth(window, name):
     return (call(window, name, "'state'").get("data") or {}).get("undo_depth")
 
 
+THE_GRID = None
+THE_SHOWN = None
+
+
 def the_cell(window, name, row, frame, ctrl=False, shift=False):
+    """One press and let-go on that cell's diamond: what picks the key is the chain the window runs, not this file."""
+    at = THE_GRID.cell_of(THE_SHOWN, row, frame)
     extra = ""
     if ctrl:
         extra += ", ctrl='on'"
     if shift:
         extra += ", shift='on'"
-    return call(window, name, "'time_cell', row=%s, frame=%d%s" % (a_quoted(row), frame, extra))
+    call(window, name + "_press", "'window_pointer', at='%g,%g', phase='press'%s" % (at[0], at[1], extra))
+    return call(window, name + "_release", "'window_pointer', at='%g,%g', phase='release'" % (at[0], at[1]))
 
 
 def the_pixel(picture, at):
@@ -203,6 +210,8 @@ def main(argv):
         grid.note_the_picture(shot)
         shown = the_time_view(window, "time_view_before_any_pick")
         grid.note_the_zoom(shown)
+        global THE_GRID, THE_SHOWN
+        THE_GRID, THE_SHOWN = grid, shown
         print("  the grid stands at %(x)d,%(y)d and is %(width)dx%(height)d at DPR %(ratio)d; it draws %(drawn)s"
               % dict(grid.box, ratio=grid.ratio, drawn=shown["drawn"]))
         judge("the row model draws the aggregate rows and the three keyed bones",

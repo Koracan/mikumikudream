@@ -53,6 +53,11 @@ Selection the_selection_after_a_morph_click(const Selection &old, const std::str
 Selection the_selection_after_a_camera_click(const Selection &old, values::SelectMode mode);
 //   The selection cleared, on the model it already stood on: the reorder door lands here.
 Selection the_selection_cleared(const Selection &old);
+//   The key set and the anchor it extends from, both gone: the keys are one cell of the selection and this is the
+//   door that empties it. Every other mark of the selection - the bones, the controller, the morphs, the camera, the
+//   model it stands on - is left as it is.
+Selection the_keys_cleared(const Selection &old);
+
 //   A click on nothing: the bones, the controller and the scene camera go; the morphs and the model stay.
 Selection the_selection_without_its_marks(const Selection &old);
 //   The selection standing on another model: bones belong to one model, so the set goes with the model it named.

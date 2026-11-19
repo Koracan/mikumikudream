@@ -184,6 +184,9 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
 
     std::string run_the_console_line(const std::string &code);
     ScriptReport run_a_script_under_the_data_root(const std::string &relative_path);
+    //   The one thing this window does with a gesture of the time view: it hands the gesture to the script this program
+    //   carries, which reads time_gesture and decides what to write. The window decides nothing itself.
+    void run_the_time_gesture();
 
     //   One publish, and the one entry a scope close, a click and the refresh call all take: the projection is recomputed,
     //   compared whole with the one this window published last, and only the cells that moved are told to the scene.
