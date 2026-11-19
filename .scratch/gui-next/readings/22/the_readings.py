@@ -366,10 +366,11 @@ def main(argv):
         print("== five: a diamond that speaks for a whole row of keys selects no key")
         started = after
         aggregate = (grid.x_of_frame(20, shown), grid.y_of_row(grid.row_of(shown, "model:0")))
-        answer = call(window, "the_model_rows_diamond", "'time_cell', row='model:0', frame=20")
+        answer = pointer(window, "the_model_rows_diamond_press", aggregate, "press")
+        pointer(window, "the_model_rows_diamond_release", aggregate, "release")
         call(window, "screenshot_aggregate", "'screenshot', path=" + a_quoted(shot))
         after = the_time_view(window, "time_view_after_the_model_rows_diamond")
-        moves.append({"press": "time_cell on model:0 at frame 20 (a diamond that folds a whole model)",
+        moves.append({"press": "a pointer press on model:0 at frame 20 (a diamond that folds a whole model)",
                       "before": [started.get("selected_key_row"), started.get("selected_key_frame")],
                       "after": [after.get("selected_key_present"), after.get("selected_key_row"),
                                 after.get("selected_key_frame")],
@@ -377,11 +378,10 @@ def main(argv):
                       "red": the_pixel(shot, (aggregate[0] * grid.ratio, (aggregate[1] - 1) * grid.ratio)),
                       "red_before": the_pixel(shot, (frame_zero[0] * grid.ratio, (frame_zero[1] - 1) * grid.ratio))})
         print("  the three moves: %s" % json.dumps(moves))
-        judge("the diamond that folds a whole model answers that it folded one",
-              (answer.get("data") or {}).get("aggregate"), True)
-        judge("it holds no key, though its row and frame name the diamond that was clicked",
+        judge("the press landed on the time view's grid", the_item(answer), "mmdm_time_view_grid")
+        judge("it holds no key: a hollow diamond leaves the set and the anchor it extends from empty",
               [after.get("selected_key_present"), after.get("selected_key_row"), after.get("selected_key_frame")],
-              [False, "model:0", 20])
+              [False, "", -1])
         judge("nothing is red afterwards, and the key it left is red no longer",
               [moves[-1]["red"] != SELECTED, moves[-1]["red_before"] != SELECTED], [True, True])
         NUMBERS["moves"] = moves

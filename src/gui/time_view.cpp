@@ -287,15 +287,15 @@ int TimeView::the_frame_on_screen(int x) const {
     return clamped(frame_of_x(x), scroll_frame_, std::max(scroll_frame_, the_last_frame_on_screen()));
 }
 
-QRect TimeView::band_rect() const {
-    if (!band_active_)
-        return QRect();
-    const int from_row = std::min(band_from_row_, band_to_row_);
-    const int to_row = std::max(band_from_row_, band_to_row_);
-    const int from_frame = std::min(band_from_frame_, band_to_frame_);
-    const int to_frame = std::max(band_from_frame_, band_to_frame_);
-    const int the_left = kLabelWidth + (from_frame - scroll_frame_) * px_per_frame_;
-    const int the_right = kLabelWidth + (to_frame + 1 - scroll_frame_) * px_per_frame_;
+QRect TimeView::band_rect() const { return band_active_ ? gesture_.band_rect : QRect(); }
+
+QRect TimeView::the_band_between(int from_slot, int to_slot, int from_frame, int to_frame) const {
+    const int from_row = std::min(from_slot, to_slot);
+    const int to_row = std::max(from_slot, to_slot);
+    const int the_from_frame = std::min(from_frame, to_frame);
+    const int the_to_frame = std::max(from_frame, to_frame);
+    const int the_left = kLabelWidth + (the_from_frame - scroll_frame_) * px_per_frame_;
+    const int the_right = kLabelWidth + (the_to_frame + 1 - scroll_frame_) * px_per_frame_;
     const int the_top = kRulerHeight + (from_row - scroll_row_) * kRowHeight;
     const int the_bottom = kRulerHeight + (to_row + 1 - scroll_row_) * kRowHeight;
     const int left = clamped(the_left, kLabelWidth, std::max(kLabelWidth, grid_width_));
@@ -576,108 +576,97 @@ void TimeView::choose_the_filter(const QString &name) {
     announce(was);
 }
 
-//   A press only remembers where it started: what it means is decided when the pointer comes up, so that a press
-//   that turns into a drag never writes a click first.
+//   A press records where it landed and nothing else: what it means is decided when the pointer comes up, so a press
+//   that turns into a drag never writes a click first. The answer is read back out of gesture(), and the script behind
+//   this window is what acts on it.
+TimeView::Gesture::Region TimeView::region_of(double x, double y) const {
+    if (x < 0.0 || y < 0.0 || x >= grid_width_ || y >= grid_height_)
+        return Gesture::Region::Outside;
+    if (static_cast<int>(x) < kLabelWidth)
+        return Gesture::Region::Names;
+    if (static_cast<int>(y) < kRulerHeight)
+        return Gesture::Region::Ruler;
+    return Gesture::Region::Grid;
+}
+
+void TimeView::note_the_pointer(double x, double y) {
+    gesture_.pointer = region_of(x, y);
+    gesture_.to_slot = drawn_.empty() ? -1 : the_row_on_screen(static_cast<int>(y));
+    gesture_.to_frame = clamped(the_frame_on_screen(static_cast<int>(x)), start_, end_);
+    const double the_way_x = x - gesture_.press_x;
+    const double the_way_y = y - gesture_.press_y;
+    gesture_.beyond = the_way_x * the_way_x + the_way_y * the_way_y > kTheBandThreshold * kTheBandThreshold;
+    gesture_.band = gesture_.band || gesture_.beyond;
+    //   Under the last row there is no cell to band over: the room below the rows is a blank press either way. The
+    //   rectangle is the page's own pixels, so it follows the pointer to the grid's edge and stops there.
+    gesture_.band_rect = gesture_.names_a_row() && gesture_.to_slot >= 0
+                             ? the_band_between(gesture_.from_slot, gesture_.to_slot,
+                                                the_frame_on_screen(static_cast<int>(gesture_.press_x)),
+                                                the_frame_on_screen(static_cast<int>(x)))
+                             : QRect();
+}
+
+void TimeView::note_the_press(double x, double y, int modifiers) {
+    gesture_ = Gesture();
+    gesture_.phase = Gesture::Phase::Press;
+    gesture_.ctrl = (modifiers & Qt::ControlModifier) != 0;
+    gesture_.shift = (modifiers & Qt::ShiftModifier) != 0;
+    gesture_.region = region_of(x, y);
+    gesture_.press_x = x;
+    gesture_.press_y = y;
+    if (gesture_.region == Gesture::Region::Grid)
+        gesture_.from_slot = row_at(static_cast<int>(y));
+    gesture_.from_frame = clamped(frame_of_x(static_cast<int>(x)), start_, end_);
+    if (gesture_.names_a_row()) {
+        gesture_.aggregate = rows_model_ != nullptr && rows_model_->row_is_aggregate(table_row_of(gesture_.from_slot));
+        gesture_.has_key = cell_of(gesture_.from_slot, gesture_.from_frame);
+        const int key = key_at(gesture_.from_slot, x, y);
+        if (key >= 0) {
+            gesture_.key_frame = key;
+            gesture_.key_x = x_of_frame(key);
+            gesture_.key_y = kRulerHeight + (gesture_.from_slot - scroll_row_) * kRowHeight + kRowHeight / 2;
+        }
+    }
+    note_the_pointer(x, y);
+}
+
 void TimeView::press_the_grid(double x, double y, int modifiers) {
-    const int at_x = static_cast<int>(x);
-    band_pressing_ = false;
-    scrubbing_ = false;
-    if (at_x < kLabelWidth)
-        return;
-    band_pressing_ = true;
-    band_moved_ = false;
-    band_active_ = false;
-    band_press_x_ = x;
-    band_press_y_ = y;
-    band_from_row_ = row_at(static_cast<int>(y));
-    band_from_frame_ = frame_of_x(at_x);
-    band_to_row_ = band_from_row_;
-    band_to_frame_ = band_from_frame_;
-    band_modifiers_ = modifiers;
+    //   A press records where it landed and calls nobody: what it means is decided when the pointer moves or lets go.
+    if (band_active_) {
+        band_active_ = false;
+        emit band_changed();
+    }
+    note_the_press(x, y, modifiers);
 }
 
 void TimeView::drag_the_grid(double x, double y) {
-    if (!band_pressing_)
+    if (!gesture_.pressing())
         return;
-    //   The ruler is the one row a drag scrubs: it moves the frame on every step, as a hand expects.
-    if (band_press_y_ < kRulerHeight) {
-        if (x < kLabelWidth)
-            return;
-        if (!scrubbing_) {
-            scrubbing_ = true;
-            dragged_frame_ = clamped(frame_of_x(static_cast<int>(band_press_x_)), start_, end_);
-        }
-        report_a_dragged_frame(clamped(frame_of_x(static_cast<int>(x)), start_, end_));
-        return;
+    const int was_slot = gesture_.to_slot;
+    const int was_frame = gesture_.to_frame;
+    gesture_.phase = Gesture::Phase::Drag;
+    note_the_pointer(x, y);
+    const bool the_band_now = gesture_.beyond && gesture_.names_a_row();
+    const bool the_cells_moved = gesture_.to_slot != was_slot || gesture_.to_frame != was_frame;
+    if (the_band_now != band_active_ || (the_band_now && the_cells_moved)) {
+        band_active_ = the_band_now;
+        emit band_changed();
     }
-    //   Under the last row there is no cell to band over: that press is a blank one either way.
-    if (band_from_row_ < 0)
-        return;
-    const double the_way_x = x - band_press_x_;
-    const double the_way_y = y - band_press_y_;
-    const bool the_pointer_left_the_press =
-        the_way_x * the_way_x + the_way_y * the_way_y > kTheBandThreshold * kTheBandThreshold;
-    band_moved_ = band_moved_ || the_pointer_left_the_press;
-    const int row = the_row_on_screen(static_cast<int>(y));
-    const int frame = the_frame_on_screen(static_cast<int>(x));
-    if (row == band_to_row_ && frame == band_to_frame_ && the_pointer_left_the_press == band_active_)
-        return;
-    band_to_row_ = row;
-    band_to_frame_ = frame;
-    band_active_ = the_pointer_left_the_press;
-    emit band_changed();
+    if (gesture_happened_)
+        gesture_happened_();
 }
 
 void TimeView::release_the_grid(double x, double y) {
-    if (!band_pressing_)
+    if (!gesture_.pressing())
         return;
-    band_pressing_ = false;
-    const bool was_scrubbing = scrubbing_;
-    scrubbing_ = false;
+    gesture_.phase = Gesture::Phase::Release;
+    note_the_pointer(x, y);
     const bool the_band_was_drawn = band_active_;
     band_active_ = false;
     if (the_band_was_drawn)
         emit band_changed();
-    if (was_scrubbing)
-        return;
-    if (!band_moved_) {
-        const int at_x = static_cast<int>(band_press_x_);
-        if (band_press_y_ < kRulerHeight) {
-            land_a_frame(clamped(frame_of_x(at_x), start_, end_));
-            return;
-        }
-        if (band_from_row_ < 0) {
-            //   Under the last row there is no cell: the room is blank, so the press clears the key set and names no
-            //   row.
-            if (cell_clicked_)
-                cell_clicked_(std::string(), clamped(frame_of_x(at_x), start_, end_), band_modifiers_, true);
-            return;
-        }
-        const int key_frame = key_at(band_from_row_, band_press_x_, band_press_y_);
-        if (key_frame >= 0) {
-            if (cell_clicked_)
-                cell_clicked_(identity_of_row(band_from_row_), key_frame, band_modifiers_, false);
-            return;
-        }
-        //   The cell's own frame, not a diamond's: a blank cell and an aggregate row's hollow diamond alike name the
-        //   cell the press stood in, and the door clears the key set from it.
-        if (cell_clicked_)
-            cell_clicked_(identity_of_row(band_from_row_), clamped(frame_of_x(at_x), start_, end_), band_modifiers_,
-                          true);
-        return;
-    }
-    const int row = the_row_on_screen(static_cast<int>(y));
-    const int frame = the_frame_on_screen(static_cast<int>(x));
-    band_to_row_ = row;
-    band_to_frame_ = frame;
-    if (cell_dragged_)
-        cell_dragged_(identity_of_row(band_from_row_), band_from_frame_, identity_of_row(row), frame);
-}
-void TimeView::report_a_dragged_frame(int frame) {
-    if (frame == dragged_frame_)
-        return;
-    dragged_frame_ = frame;
-    land_a_frame(frame);
+    if (gesture_happened_)
+        gesture_happened_();
 }
 
 void TimeView::wheel_the_grid(int notches, bool ctrl, bool shift) {
@@ -748,36 +737,11 @@ std::size_t TimeView::the_keys_of_the_drawn_rows() const {
     return keys;
 }
 
-TimeView::CellClick TimeView::click_cell(const std::string &identity, int frame, bool blank) {
-    int row = -1;
-    for (int slot = 0; slot < drawn_count(); ++slot) {
-        if (identity_of_row(slot) == identity) {
-            row = slot;
-            break;
-        }
-    }
-    if (row < 0)
-        return CellClick::Unknown;
-    //   A row that names a group or a model speaks for the keys beneath it: its diamond says this frame has keys and
-    //   names no key of its own, so it is the same click as a blank cell.
-    if (rows_model_ != nullptr && rows_model_->row_is_aggregate(table_row_of(row)))
-        return CellClick::Aggregate;
-    if (blank || !cell_of(row, frame))
-        return CellClick::Blank;
-    return CellClick::Selected;
-}
-
 void TimeView::set_frame_move_callback(std::function<void(int frame)> callback) { frame_move_ = std::move(callback); }
 
 void TimeView::set_play_pause_callback(std::function<void()> callback) { play_pause_ = std::move(callback); }
 
-void TimeView::set_cell_clicked(std::function<void(const std::string &, int, int, bool)> callback) {
-    cell_clicked_ = std::move(callback);
-}
-
-void TimeView::set_cell_dragged(std::function<void(const std::string &, int, const std::string &, int)> callback) {
-    cell_dragged_ = std::move(callback);
-}
+void TimeView::set_gesture_callback(std::function<void()> callback) { gesture_happened_ = std::move(callback); }
 
 void TimeView::set_delete_pressed(std::function<void()> callback) { delete_pressed_ = std::move(callback); }
 

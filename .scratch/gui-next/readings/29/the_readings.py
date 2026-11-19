@@ -7,7 +7,7 @@ Every step is an operator call through the control port; the only input that is 
      the left half lands on the frame before the key when the frame is read by floor, which is the defect this
      ticket removes (that is what the before run of this same script shows);
   2. a pixel outside the diamond but inside the same cell's rectangle selects no key: the press clears the key set
-     and leaves the playhead where it stood;
+     (and the anchor with it, because the key set is one cell) and leaves the playhead where it stood;
   3. a blank cell of a drawn row clears a set of three keys, moves no playhead, and leaves the row marks alone;
   4. an aggregate row's diamond is hollow: its centre is the row's ground and its outline is the key colour, while a
      key's diamond is solid;
@@ -271,7 +271,8 @@ def main(argv):
         judge("a press outside the diamond selects no key, even inside the cell's rectangle",
               the_held(window, "held_after_outside"), [])
         judge("a press outside the diamond leaves the playhead where it stood", after["frame"], 5)
-        judge("the cell it stood in is still the anchor", the_triple(after), [False, "bone:7", 10])
+        judge("the empty set leaves no anchor either: the key set and the anchor it extends from go together",
+              the_triple(after), [False, "", -1])
 
         print("== three: a blank cell clears a set of three keys and moves no playhead")
         a_click(window, "the_key_of_bone_7_at_10", grid.at(shown, "bone:7", 10))
@@ -296,7 +297,7 @@ def main(argv):
         judge("the blank press leaves no key in the set", the_held(window, "held_after_the_blank"), [])
         judge("the blank press leaves the playhead where it stood", after["frame"], 5)
         judge("the blank press leaves the row marks alone", marked_after, marked_before)
-        judge("the blank cell is the anchor", the_triple(after), [False, "bone:8", 5])
+        judge("the blank press leaves no anchor behind it", the_triple(after), [False, "", -1])
         numbers["blank"] = {"at": list(blank), "ground": ground, "triple": the_triple(after),
                             "frame": after["frame"], "marked": marked_after}
 
@@ -314,7 +315,7 @@ def main(argv):
                  json.dumps(the_triple(after))))
         judge("the room under the last row clears the key set", the_held(window, "held_after_under"), [])
         judge("the room under the last row moves no playhead", after["frame"], 5)
-        judge("the room under the last row names no row", the_triple(after), [False, "", 12])
+        judge("the room under the last row names no row and leaves no anchor", the_triple(after), [False, "", -1])
         numbers["under_the_rows"] = {"at": list(under), "triple": the_triple(after), "frame": after["frame"]}
 
         print("== four: an aggregate row's diamond is hollow, a key's diamond is solid")
@@ -358,7 +359,7 @@ def main(argv):
         judge("the hollow press leaves no key in the set", the_held(window, "held_after_the_hollow"), [])
         judge("the hollow press leaves the playhead where it stood", after["frame"], 5)
         judge("the hollow press leaves the row marks alone", marked_after, marked_before)
-        judge("the hollow diamond is the cell the press names", the_triple(after), [False, "model:0", 20])
+        judge("the hollow diamond names no key and leaves no anchor either", the_triple(after), [False, "", -1])
         numbers["hollow_click"] = {"at": list(model), "triple": the_triple(after), "frame": after["frame"],
                                    "marked": marked_after}
 

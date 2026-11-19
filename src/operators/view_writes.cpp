@@ -451,6 +451,25 @@ AnswerWith<View> the_key_this_call_names(const Params &params, const EditData &e
     return the_view_this_call_wrote(std::move(answer), written, message);
 }
 
+//   The key set and the anchor it extends from, gone in one write: a key set is a set, so emptying it is one call and
+//   not one remove per key. Every other mark of the selection stays, and so does the cursor, because a pick is not a
+//   move.
+AnswerWith<View> the_key_set_this_call_empties(const Params &, const EditData &edit, const View &view,
+                                               const session::EditStack &) {
+    AnswerWith<View> answer;
+    const std::size_t held = view.selection().keys.keys.size();
+    const Selection next = session::the_keys_cleared(view.selection());
+    const View written = session::write_the_selection(view, next);
+    const std::string message =
+        "clear_key_selection: the key selection went from " + std::to_string(held) +
+        " key(s) to none, and the anchor a"
+        " shift click extends from went with it; the cursor stays on frame " +
+        std::to_string(the_display_frame(edit, view)) +
+        ", and the bones, the controller, the morphs, the scene camera and the model the selection stands on are the"
+        " ones this session already had. A key set is not an edit: no undo entry, not a byte of a project file";
+    return the_view_this_call_wrote(std::move(answer), written, message);
+}
+
 //   The model itself and no bone: the selection keeps the model it stands on and every mark goes.
 AnswerWith<View> the_model_the_selection_stands_on(const Params &, const EditData &edit, const View &view,
                                                    const session::EditStack &) {
@@ -690,6 +709,7 @@ using DiscardCandidateWrite = decltype(&the_candidate_pose_thrown_away);
 using MoveViewWrite = decltype(&the_camera_this_call_moves);
 using PlayPauseWrite = decltype(&the_playback_this_call_turns);
 using SelectBoneWrite = decltype(&the_bone_this_call_names);
+using ClearKeySelectionWrite = decltype(&the_key_set_this_call_empties);
 using SelectKeyWrite = decltype(&the_key_this_call_names);
 using SelectModelWrite = decltype(&the_model_the_selection_stands_on);
 using SelectRowWrite = decltype(&the_row_this_call_names);
@@ -704,6 +724,7 @@ static_assert(writes_of_the_implementation<DiscardCandidateWrite> == Writes{fals
 static_assert(writes_of_the_implementation<MoveViewWrite> == Writes{false, true, false});
 static_assert(writes_of_the_implementation<PlayPauseWrite> == Writes{false, true, false});
 static_assert(writes_of_the_implementation<SelectBoneWrite> == Writes{false, true, false});
+static_assert(writes_of_the_implementation<ClearKeySelectionWrite> == Writes{false, true, false});
 static_assert(writes_of_the_implementation<SelectKeyWrite> == Writes{false, true, false});
 static_assert(writes_of_the_implementation<SelectModelWrite> == Writes{false, true, false});
 static_assert(writes_of_the_implementation<SelectRowWrite> == Writes{false, true, false});
@@ -716,6 +737,7 @@ static_assert(!touches_the_state_of_the_implementation<DiscardCandidateWrite>);
 static_assert(!touches_the_state_of_the_implementation<MoveViewWrite>);
 static_assert(!touches_the_state_of_the_implementation<PlayPauseWrite>);
 static_assert(!touches_the_state_of_the_implementation<SelectBoneWrite>);
+static_assert(!touches_the_state_of_the_implementation<ClearKeySelectionWrite>);
 static_assert(!touches_the_state_of_the_implementation<SelectKeyWrite>);
 static_assert(!touches_the_state_of_the_implementation<SelectModelWrite>);
 static_assert(!touches_the_state_of_the_implementation<SelectRowWrite>);
@@ -851,6 +873,14 @@ void register_the_view_writes() {
                       " out. The default is replace",
                       values::select_mode_list(), ParamType::Text, false}};
     add_operator(key);
+
+    Operator clear = a_view_write("clear_key_selection", OperatorVisibility::Visible, the_key_set_this_call_empties);
+    clear.summary =
+        "empty the time view's key selection: clear_key_selection(). A key set is a set, so emptying it is one call and"
+        " not one remove per key: the set goes and the anchor a shift click extends from goes with it. The bones, the"
+        " controller, the morphs, the scene camera and the model the selection stands on do not move, and neither does"
+        " the cursor; a selection is not an edit, so no undo entry is written and not one byte of a project file";
+    add_operator(clear);
 
     Operator model = a_view_write("select_model", OperatorVisibility::Visible, the_model_the_selection_stands_on);
     model.summary =

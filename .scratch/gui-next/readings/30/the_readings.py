@@ -4,7 +4,7 @@ Every step is an operator call through the control port; the only input that is 
 (window_pointer), and the only picture is the one the window writes about itself.
 
   1. a pointer press on a solid diamond selects that key and leaves the playhead where it stood;
-  2. the time_cell call that press makes does the same on its own, plain and control clicked;
+  2. the key call the press lands on (select_key) leaves the same set, and a control press adds a key;
   3. the ruler moves the playhead to the frame under it and leaves the key set alone;
   4. the drag across the rows is the box, and it is the one press on the rows that still lands the playhead.
 
@@ -160,21 +160,26 @@ def main(argv):
         NUMBERS["key_click"] = {"at": list(grid.at(shown, "bone:7", 20)), "frame": after["frame"],
                                 "held": the_pairs(window, "held_after_the_other_key")}
 
-        print("== two: the time_cell call on its own does the same, plain and control clicked")
+        print("== two: the press and the key call it lands on leave the same key set and the same playhead")
         call(window, "set_frame_5_again", "'set_frame', frame=5")
-        call(window, "the_key_of_bone_8_at_20", "'time_cell', row='bone:8', frame=20")
+        call(window, "the_key_of_bone_8_at_20", "'select_key', row='bone:8', frame=20")
         plain = the_time_view(window, "time_view_after_the_call")
-        call(window, "the_key_of_bone_8_at_30", "'time_cell', row='bone:8', frame=30, ctrl='on'")
-        added = the_time_view(window, "time_view_after_the_ctrl_call")
-        print("  time_cell bone:8@20 -> held %s, playhead %s; then ctrl bone:8@30 -> held %s, playhead %s"
-              % (json.dumps(pairs_of(plain)), plain["frame"],
+        a_click(window, "the_key_of_bone_8_at_20_by_the_pointer", grid.at(shown, "bone:8", 20))
+        pressed = the_time_view(window, "time_view_after_the_pointer")
+        a_click(window, "the_key_of_bone_8_at_30_by_the_pointer", grid.at(shown, "bone:8", 30), ctrl=True)
+        added = the_time_view(window, "time_view_after_the_ctrl_click")
+        print("  select_key bone:8@20 -> held %s, playhead %s; the pointer -> held %s; ctrl -> held %s, playhead %s"
+              % (json.dumps(pairs_of(plain)), plain["frame"], json.dumps(pairs_of(pressed)),
                  json.dumps(pairs_of(added)), added["frame"]))
         judge("the plain call holds the key and leaves the playhead", [pairs_of(plain),
                                                                        plain["frame"]], [[["bone:8", 20]], 5])
+        judge("the press on that diamond leaves the same set and the same playhead",
+              [pairs_of(pressed), pressed["frame"]], [pairs_of(plain), plain["frame"]])
         judge("the control click adds a key and still leaves the playhead",
               [pairs_of(added), added["frame"]],
               [[["bone:8", 20], ["bone:8", 30]], 5])
         NUMBERS["calls"] = {"plain": {"frame": plain["frame"], "held": pairs_of(plain)},
+                            "pressed": {"frame": pressed["frame"], "held": pairs_of(pressed)},
                             "ctrl": {"frame": added["frame"], "held": pairs_of(added)}}
 
         print("== three: the ruler moves the playhead and leaves the key set alone")

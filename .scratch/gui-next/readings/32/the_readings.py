@@ -3,13 +3,14 @@
   1. the promise: --api-json says the pick leaves the cursor where it stands, and the build before this ticket said
      it moved it; the block of keys is gone from the shape and is the caller's own set;
   2. one pick: select_key holds the key it names and leaves the playhead on the frame it stood on;
-  3. the two doors: select_key's mode and the time view's click leave the same set and the same playhead, for
-     replace, add and remove;
+  3. the two doors: select_key's mode and a press on a diamond (the gesture chain ticket 33 hands to a script) leave
+     the same set and the same playhead, for replace, add and remove;
   4. a block of keys: the band a drag lays and the same block added key by key are one set (the operator writes one
      key a call, and the caller pays one call per key);
   5. the frame still moves on the calls that name one - set_frame and the frame box - and the key set stays.
 
-Every step is an operator call through the control port; there is no other input.
+Every step is an operator call through the control port, or one pointer event through window_pointer; there is no other
+input.
 
 Run it from the repository root, once per build:
 
@@ -35,6 +36,10 @@ BONES = (7, 8, 9)
 FRAMES = (10, 20, 30)
 STANDING = 5
 
+LABEL_WIDTH = 168
+RULER_HEIGHT = 14
+ROW_HEIGHT = 16
+
 READING = []
 CHECKS = []
 NUMBERS = {}
@@ -55,6 +60,50 @@ def judge(what, got, want):
 
 def the_time_view(window, name):
     return call(window, name, "'time_view'")["data"]
+
+
+def a_widget(answer, name):
+    for row in answer.get("data", {}).get("roster", []):
+        if row.get("name") == name:
+            return row
+    return {}
+
+
+THE_GRID = None
+
+
+def pointer(window, name, at, phase, held=False, ctrl=False):
+    extra = ""
+    if held:
+        extra += ", held='on'"
+    if ctrl:
+        extra += ", ctrl='on'"
+    return call(window, name, "'window_pointer', at='%g,%g', phase='%s'%s" % (at[0], at[1], phase, extra))
+
+
+def the_cell(window, name, row, frame, ctrl=False):
+    """One press and let-go on that cell's diamond: the chain the window runs is what picks the key."""
+    at = THE_GRID.cell_point(row, frame)
+    pointer(window, name + "_press", at, "press", ctrl=ctrl)
+    return pointer(window, name + "_release", at, "release")
+
+
+class TheGrid:
+    def __init__(self, window):
+        self.box = a_widget(call(window, "widgets", "'widgets'"), "mmdm_time_view_grid")
+        self.zoom = None
+        self.scroll = None
+        self.drawn = None
+
+    def note_the_view(self, shown):
+        self.zoom = shown["zoom"]
+        self.scroll = shown["scroll"]
+        self.drawn = shown["drawn"]
+
+    def cell_point(self, identity, frame):
+        row = self.drawn.index(identity)
+        return (self.box["x"] + LABEL_WIDTH + (frame - self.scroll) * self.zoom,
+                self.box["y"] + RULER_HEIGHT + row * ROW_HEIGHT + ROW_HEIGHT // 2)
 
 
 def pairs_of(shown):
@@ -103,13 +152,14 @@ def the_help_of(entry, name):
 
 
 #: The three ways one key changes the set, each as the same change through the two doors: select_key names the mode,
-#: a click on a diamond names ctrl. The start is the selection each door begins from.
+#: a pointer press on a diamond names ctrl (the gesture chain of ticket 33 reads it). The start is the selection each
+#: door begins from, and the cell is the diamond the pointer presses.
 THE_PICKS = (
-    ("replace", (), "'select_key', row='bone:7', frame=10", "'time_cell', row='bone:7', frame=10"),
+    ("replace", (), "'select_key', row='bone:7', frame=10", ("bone:7", 10, False)),
     ("add", ("'select_key', row='bone:7', frame=10",), "'select_key', row='bone:8', frame=20, mode='add'",
-     "'time_cell', row='bone:8', frame=20, ctrl='on'"),
+     ("bone:8", 20, True)),
     ("remove", ("'select_key', row='bone:7', frame=10", "'select_key', row='bone:8', frame=20, mode='add'"),
-     "'select_key', row='bone:7', frame=10, mode='remove'", "'time_cell', row='bone:7', frame=10, ctrl='on'"),
+     "'select_key', row='bone:7', frame=10, mode='remove'", ("bone:7", 10, True)),
 )
 
 
@@ -159,8 +209,8 @@ def main(argv):
         judge("the promise itself changed", was["summary"] == summary, False)
         judge("the shape shrank by the block of keys", [one["name"] for one in was["params"]],
               ["row", "frame", "mode", "extend"])
-        judge("the schema number moved with the shape", [was_table["schema"], table["schema"]],
-              ["mmdm.api/4", "mmdm.api/5"])
+        judge("the schema number moved with the shape", [was_table["schema"] != table["schema"], table["schema"]],
+              [True, "mmdm.api/6"])
         num["before"] = {"schema": was_table["schema"], "summary": was["summary"],
                          "params": [one["name"] for one in was["params"]]}
     NUMBERS["the_promise"] = num
@@ -180,6 +230,9 @@ def main(argv):
         shown = the_time_view(window, "time_view_before_any_pick")
         judge("the playhead stands on 5 to begin with", shown["frame"], STANDING)
         judge("no key is selected to begin with", pairs_of(shown), [])
+        global THE_GRID
+        THE_GRID = TheGrid(window)
+        THE_GRID.note_the_view(shown)
 
         print("== two: one pick holds the key it names and leaves the playhead")
         first = call(window, "pick_bone_7_at_10", "'select_key', row='bone:7', frame=10")
@@ -203,7 +256,7 @@ def main(argv):
 
         print("== three: the two doors leave the same set and the same playhead")
         by_key_states = {}
-        for name, start, through_key, through_cell in THE_PICKS:
+        for name, start, through_key, through_pointer in THE_PICKS:
             for at, one in enumerate(start):
                 call(window, "%s_start_%d" % (name, at), one)
             call(window, "%s_standing_%d" % (name, STANDING), "'set_frame', frame=%d" % STANDING)
@@ -212,9 +265,9 @@ def main(argv):
             for at, one in enumerate(start):
                 call(window, "%s_start_again_%d" % (name, at), one)
             call(window, "%s_standing_again_%d" % (name, STANDING), "'set_frame', frame=%d" % STANDING)
-            call(window, "%s_through_the_cell" % name, through_cell)
-            by_cell = the_time_view(window, "time_view_%s_through_the_cell" % name)
-            print("  %-8s select_key %s / playhead %s | time_cell %s / playhead %s"
+            the_cell(window, "%s_through_the_pointer" % name, *through_pointer)
+            by_cell = the_time_view(window, "time_view_%s_through_the_pointer" % name)
+            print("  %-8s select_key %s / playhead %s | pointer %s / playhead %s"
                   % (name, json.dumps(pairs_of(by_key)), by_key["frame"],
                      json.dumps(pairs_of(by_cell)), by_cell["frame"]))
             judge("the two doors agree on the %s pick" % name,
@@ -222,11 +275,15 @@ def main(argv):
             judge("neither door moves the playhead on the %s pick" % name,
                   [by_key["frame"], by_cell["frame"]], [STANDING, STANDING])
             NUMBERS["the_" + name + "_pick"] = {"select_key": {"held": pairs_of(by_key), "frame": by_key["frame"]},
-                                                "time_cell": {"held": pairs_of(by_cell), "frame": by_cell["frame"]}}
+                                                "pointer": {"held": pairs_of(by_cell), "frame": by_cell["frame"]}}
             by_key_states[name] = by_key
 
         print("== four: the band a drag lays, and the same block added key by key, are one set")
-        call(window, "the_band", "'time_cell', row='bone:7', frame=10, to_row='bone:9', to_frame=30")
+        a = THE_GRID.cell_point("bone:7", 10)
+        d = THE_GRID.cell_point("bone:9", 30)
+        pointer(window, "the_band_press", a, "press")
+        pointer(window, "the_band_move", d, "move", held=True)
+        pointer(window, "the_band_release", d, "release")
         banded = the_time_view(window, "time_view_after_the_band")
         call(window, "standing_before_the_adds", "'set_frame', frame=%d" % STANDING)
         for at, one in enumerate(the_calls_that_add_the_band()):

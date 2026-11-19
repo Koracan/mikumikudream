@@ -174,18 +174,19 @@ def pointer(window, name, at, phase, held=False):
     return call(window, name, "'window_pointer', at='%g,%g', phase='%s'%s" % (at[0], at[1], phase, extra))
 
 
+THE_GRID = None
+
+
 def the_cell(window, name, row, frame, ctrl=False, shift=False):
+    """One press and let-go on that cell's diamond: the chain the window runs is what picks the key."""
+    at = THE_GRID.cell_point(row, frame)
     extra = ""
     if ctrl:
         extra += ", ctrl='on'"
     if shift:
         extra += ", shift='on'"
-    return call(window, name, "'time_cell', row=%s, frame=%d%s" % (a_quoted(row), frame, extra))
-
-
-def the_band_call(window, name, row, frame, to_row, to_frame):
-    return call(window, name, "'time_cell', row=%s, frame=%d, to_row=%s, to_frame=%d"
-                % (a_quoted(row), frame, a_quoted(to_row), to_frame))
+    call(window, name + "_press", "'window_pointer', at='%g,%g', phase='press'%s" % (at[0], at[1], extra))
+    return call(window, name + "_release", "'window_pointer', at='%g,%g', phase='release'" % (at[0], at[1]))
 
 
 def main(argv):
@@ -213,6 +214,8 @@ def main(argv):
         grid.note_the_picture(shot)
         shown = the_time_view(window, "time_view_before")
         grid.note_the_view(shown)
+        global THE_GRID
+        THE_GRID = grid
         rows_before = the_row_keys(window, "row_model_before")
         print("  the grid stands at %(x)d,%(y)d and is %(width)dx%(height)d at DPR %(ratio)d; it draws %(drawn)s"
               % dict(grid.box, ratio=grid.ratio, drawn=shown["drawn"]))
@@ -550,10 +553,16 @@ def main(argv):
                                 "blank_frame_before": before_blank.get("frame"),
                                 "blank_frame_after": after_blank_round.get("frame")}
 
-        print("== eight: the door's rectangle is a rectangle even with one cell")
-        the_band_call(window, "one_cell_rectangle", "bone:8", 20, "bone:8", 20)
+        print("== eight: a rectangle whose two corners are one cell is still a rectangle")
+        the_cell(window, "pick_bone_9_on_10_before_the_one_cell_rectangle", "bone:9", 10)
+        one = grid.cell_point("bone:8", 20)
+        pointer(window, "one_cell_press", one, "press")
+        pointer(window, "one_cell_away", grid.cell_point("bone:9", 30), "move", held=True)
+        pointer(window, "one_cell_back", one, "move", held=True)
+        pointer(window, "one_cell_release", one, "release")
         one_cell = the_time_view(window, "time_view_after_the_one_cell_rectangle")
-        print("  one cell=%s" % json.dumps(as_pairs(one_cell.get("selected_keys"))))
+        print("  one cell=%s, playhead %s" % (json.dumps(as_pairs(one_cell.get("selected_keys"))),
+                                              one_cell.get("frame")))
         judge("a one-cell rectangle replaces the set with that cell's key and puts the cursor on its frame",
               [as_pairs(one_cell.get("selected_keys")), one_cell.get("frame")], [[["bone:8", 20]], 20])
         numbers["one_cell_rectangle"] = {"held": as_pairs(one_cell.get("selected_keys")), "frame": one_cell.get("frame")}

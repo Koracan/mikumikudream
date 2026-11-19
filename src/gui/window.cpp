@@ -194,26 +194,7 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(the_run_has_a_r
         call("set_frame", params, answer);
     });
     time_view_->set_play_pause_callback([this] { this->trigger("mmdm_action_play_pause"); });
-    time_view_->set_cell_clicked([this](const std::string &identity, int frame, int modifiers, bool blank) {
-        operators::Params params;
-        params["row"] = identity;
-        params["frame"] = std::to_string(frame);
-        params["ctrl"] = (modifiers & Qt::ControlModifier) != 0 ? "on" : "off";
-        params["shift"] = (modifiers & Qt::ShiftModifier) != 0 ? "on" : "off";
-        params["blank"] = blank ? "on" : "off";
-        operators::OperatorResult answer;
-        call("time_cell", params, answer);
-    });
-    time_view_->set_cell_dragged(
-        [this](const std::string &from_row, int from_frame, const std::string &to_row, int to_frame) {
-            operators::Params params;
-            params["row"] = from_row;
-            params["frame"] = std::to_string(from_frame);
-            params["to_row"] = to_row;
-            params["to_frame"] = std::to_string(to_frame);
-            operators::OperatorResult answer;
-            call("time_cell", params, answer);
-        });
+    time_view_->set_gesture_callback([this] { this->run_the_time_gesture(); });
     time_view_->set_delete_pressed([this] {
         operators::Params params;
         operators::OperatorResult answer;
@@ -472,6 +453,29 @@ ScriptReport MainWindow::run_a_script_under_the_data_root(const std::string &rel
         report = interpreter().run_file(path);
     }
     return report;
+}
+
+//   The gesture's script is this program's own: it ships beside the executable, which is where a build puts every
+//   script of src/python_scripts, and not under the data root, where a person's own scripts live.
+void MainWindow::run_the_time_gesture() {
+    const std::string path = mmdm::executable_dir() + "/python_scripts/time_view_gesture.py";
+    ScriptReport report;
+    if (!mmdm::file_exists(path)) {
+        report.refused = true;
+        report.exit_code = operators::kRefused;
+        report.refusal = "the time view's gesture script is not beside this program (" + path +
+                         "), so the gesture was answered and nothing acted on it";
+        report.text = report.refusal;
+    } else {
+        const operators::OperatorDoor::ScriptScope the_scope = host_.open_a_script_scope();
+        report = interpreter().run_file(path);
+    }
+    if (report.refused || !report.ran || report.exit_code != operators::kJudgedYes) {
+        const std::string said = the_text_of_a_report(report);
+        std::fprintf(stderr, "[FAIL] %s\n", said.c_str());
+        std::fflush(stderr);
+        say("failed: " + said);
+    }
 }
 
 std::string MainWindow::the_path_asked_for(const std::string &kind_name, std::string *problem) {
@@ -1178,6 +1182,9 @@ void MainWindow::tell_the_rows(const TheProjection &, const TheProjection &now) 
     published_.rows = now.rows;
     published_.marked = now.marked;
     published_.main = now.main;
+    //   The key set is a cell of this same publish row: the row delegates paint their keys red from it, so a publish that
+    //   forgot to take it would leave a key red after the set was emptied.
+    published_.selected_keys = now.selected_keys;
 }
 
 void MainWindow::tell_the_timeline(const TheProjection &, const TheProjection &now) {
