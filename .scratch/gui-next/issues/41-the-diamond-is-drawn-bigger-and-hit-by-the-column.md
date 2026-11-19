@@ -20,7 +20,6 @@
 - [x] 画与命中的两个数各有名字、都在一处算：`TimeView::diamond_paint_half()` 与 `TimeView::diamond_hit_half()`；QML 只读 `backend.timeView.diamondPaintHalf`，自己不算任何 half（脚本扫源码判定）。
 - [x] 票面写清「最外一圈点不动」以及为什么这比「允许重叠」好（下面「代价」一节）。
 - [x] `readings/16`–`32` 与 `35` 全过；像素基线 `6dbc050f…` / `8cad552d…` 不变；`readings/35` 的相应期望按新尺寸改了（下面注明）。
-
 ## 不许碰
 
 行与键的唯一来源（票 31）、命中语义（票 29，本票只把「命中多大」从菱形换成列）、`select_key`（票 32）、滚动条与隔行底（票 35）。

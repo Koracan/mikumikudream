@@ -100,14 +100,14 @@ values::GizmoHandleFamilyReading the_families_to_draw(const EditData &edit, cons
     const ModelAsset *asset = model < edit.models() ? the_asset_of(edit, model) : nullptr;
     if (asset != nullptr) {
         const DeformSkeleton &skeleton = asset->skeleton;
-        for (const BoneIndex bone : view.selection().bones) {
+        view.selection().bones.for_each([&](const BoneIndex bone) {
             if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size())
-                continue;
+                return;
             const Bone &one = skeleton.bones[static_cast<std::size_t>(bone)];
             reading.selected += 1;
             reading.can_translate += session::the_bone_can_be_translated(one) ? 1 : 0;
             reading.can_rotate += session::the_bone_can_be_rotated(one) ? 1 : 0;
-        }
+        });
     }
     const bool the_controller_carries_no_bit = view.selection().bones.empty() && !view.selection().controller.empty();
     reading.translate_drawn = the_controller_carries_no_bit || reading.can_translate > 0;
@@ -278,9 +278,7 @@ Identity the_drag_key_of(const session::GizmoGesture &gesture, const session::Vi
     payload.flag(gesture.camera_drag_start.perspective);
     payload.vec3(gesture.camera_drag_start.eye);
     payload.i64(view.selection().model_identity);
-    payload.size(view.selection().bones.size());
-    for (BoneIndex bone : view.selection().bones)
-        payload.i64(bone);
+    payload.identity(view.selection().bones.identity());
     payload.text(view.selection().controller);
     payload.flag(view.attached());
     payload.flag(view.editor_camera().active);

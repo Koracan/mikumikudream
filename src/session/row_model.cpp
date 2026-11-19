@@ -586,8 +586,9 @@ SelectionRows selection_rows_of(const EditData &edit, const session::Selection &
     std::string controller_row;
     std::string morph_row;
     if (has_model) {
-        for (const BoneIndex bone : selection.bones)
+        selection.bones.for_each([&](const BoneIndex bone) {
             out.members.push_back(row_identity_text(RowKind::Bone, bone, std::string(), which));
+        });
         if (!selection.controller.empty()) {
             const Row *found = the_row_named(model, RowKind::Controller, which, selection.controller);
             if (found != nullptr) {
@@ -595,13 +596,13 @@ SelectionRows selection_rows_of(const EditData &edit, const session::Selection &
                 out.members.push_back(controller_row);
             }
         }
-        for (const std::string &name : selection.morphs) {
+        selection.morphs.for_each([&](const std::string &name) {
             const Row *found = the_row_named(model, RowKind::Morph, which, name);
             if (found == nullptr)
-                continue;
+                return;
             out.members.push_back(found->identity.text());
             morph_row = found->identity.text();
-        }
+        });
     }
     if (selection.on_the_scene_camera) {
         const std::string camera_row = row_identity_text(RowKind::Camera, 0, std::string(), 0);

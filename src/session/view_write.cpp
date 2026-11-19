@@ -1,6 +1,6 @@
 #include "session/view_write.h"
 
-#include <algorithm>
+#include <utility>
 
 namespace mmdm {
 namespace session {
@@ -79,13 +79,19 @@ View write_the_framing_handed_back(const View &old, const EditorCamera &camera) 
 
 namespace {
 
-void add_the_key(std::vector<SelectedKey> &keys, const SelectedKey &key) {
-    keys.erase(std::remove(keys.begin(), keys.end(), key), keys.end());
-    keys.push_back(key);
+//   One element last and once: one the set already holds moves to the end, a new one joins it there.
+template <class T, class Bytes>
+PersistentVector<T, Bytes> the_one_last(const PersistentVector<T, Bytes> &values, const T &value, std::size_t at) {
+    if (at == values.size())
+        return values.push_back(value);
+    if (at + 1 == values.size())
+        return values;
+    return values.erase(at).push_back(value);
 }
 
-void remove_the_key(std::vector<SelectedKey> &keys, const SelectedKey &key) {
-    keys.erase(std::remove(keys.begin(), keys.end(), key), keys.end());
+template <class T, class Bytes>
+PersistentVector<T, Bytes> the_one_gone(const PersistentVector<T, Bytes> &values, std::size_t at) {
+    return at == values.size() ? values : values.erase(at);
 }
 
 }
@@ -93,27 +99,25 @@ void remove_the_key(std::vector<SelectedKey> &keys, const SelectedKey &key) {
 Selection the_selection_after_a_key_click(const Selection &old, const SelectedKey &clicked,
                                           const std::vector<SelectedKey> &range, values::SelectMode mode, bool extend) {
     Selection next = old;
-    std::vector<SelectedKey> &keys = next.keys.keys;
+    SelectedKeys keys = old.keys.keys;
     if (extend) {
         if (mode == values::SelectMode::Replace)
-            keys.clear();
-        for (const SelectedKey &key : range) {
-            if (mode == values::SelectMode::Remove)
-                remove_the_key(keys, key);
-            else
-                add_the_key(keys, key);
-        }
+            keys = SelectedKeys();
+        for (const SelectedKey &key : range)
+            keys = mode == values::SelectMode::Remove ? the_one_gone(keys, keys.index_of(key))
+                                                      : the_one_last(keys, key, keys.index_of(key));
+        //   The clicked key is the main one whatever the block did: it is the cell this click stands on, and the anchor
+        //   the next range starts from. A click that is not a block has already left it last or taken it out.
+        if (const std::size_t at = keys.index_of(clicked); at != keys.size())
+            keys = the_one_last(keys, clicked, at);
     } else if (mode == values::SelectMode::Replace) {
-        keys.assign(1, clicked);
+        keys = SelectedKeys().push_back(clicked);
     } else if (mode == values::SelectMode::Add) {
-        add_the_key(keys, clicked);
+        keys = the_one_last(keys, clicked, keys.index_of(clicked));
     } else {
-        remove_the_key(keys, clicked);
+        keys = the_one_gone(keys, keys.index_of(clicked));
     }
-    //   The clicked key is the main one whatever the mode did: it is the cell this click stands on, and the anchor the
-    //   next range starts from.
-    if (next.keys.holds(clicked))
-        add_the_key(keys, clicked);
+    next.keys.keys = std::move(keys);
     next.keys.anchor = clicked;
     return next;
 }
@@ -123,22 +127,18 @@ Selection the_selection_after_a_bone_click(const Selection &old, BoneIndex bone,
         return old;
     Selection next = old;
     next.controller.clear();
-    next.morphs.clear();
+    next.morphs = PersistentVector<std::string>();
     next.on_the_scene_camera = false;
-    const auto found = std::find(next.bones.begin(), next.bones.end(), bone);
     switch (mode) {
     case values::SelectMode::Replace:
-        next.bones.assign(1, bone);
+        next.bones = PersistentVector<BoneIndex>().push_back(bone);
         return next;
     case values::SelectMode::Add:
         //   A bone already in the set clicked again only becomes the main one: the set never grows a second copy.
-        if (found != next.bones.end())
-            next.bones.erase(found);
-        next.bones.push_back(bone);
+        next.bones = the_one_last(next.bones, bone, next.bones.index_of(bone));
         return next;
     case values::SelectMode::Remove:
-        if (found != next.bones.end())
-            next.bones.erase(found);
+        next.bones = the_one_gone(next.bones, next.bones.index_of(bone));
         return next;
     }
     return next;
@@ -156,8 +156,8 @@ Selection the_selection_after_a_controller_click(const Selection &old, const std
         return next;
     case values::SelectMode::Replace:
     case values::SelectMode::Add:
-        next.bones.clear();
-        next.morphs.clear();
+        next.bones = PersistentVector<BoneIndex>();
+        next.morphs = PersistentVector<std::string>();
         next.on_the_scene_camera = false;
         next.controller = name;
         return next;
@@ -169,25 +169,21 @@ Selection the_selection_after_a_morph_click(const Selection &old, const std::str
     if (name.empty())
         return old;
     Selection next = old;
-    const auto found = std::find(next.morphs.begin(), next.morphs.end(), name);
     switch (mode) {
     case values::SelectMode::Remove:
-        if (found != next.morphs.end())
-            next.morphs.erase(found);
+        next.morphs = the_one_gone(next.morphs, next.morphs.index_of(name));
         return next;
     case values::SelectMode::Replace:
-        next.bones.clear();
+        next.bones = PersistentVector<BoneIndex>();
         next.controller.clear();
         next.on_the_scene_camera = false;
-        next.morphs.assign(1, name);
+        next.morphs = PersistentVector<std::string>().push_back(name);
         return next;
     case values::SelectMode::Add:
-        next.bones.clear();
+        next.bones = PersistentVector<BoneIndex>();
         next.controller.clear();
         next.on_the_scene_camera = false;
-        if (found != next.morphs.end())
-            next.morphs.erase(found);
-        next.morphs.push_back(name);
+        next.morphs = the_one_last(next.morphs, name, next.morphs.index_of(name));
         return next;
     }
     return next;
@@ -199,9 +195,9 @@ Selection the_selection_after_a_camera_click(const Selection &old, values::Selec
         next.on_the_scene_camera = false;
         return next;
     }
-    next.bones.clear();
+    next.bones = PersistentVector<BoneIndex>();
     next.controller.clear();
-    next.morphs.clear();
+    next.morphs = PersistentVector<std::string>();
     next.on_the_scene_camera = true;
     return next;
 }
@@ -214,7 +210,7 @@ Selection the_keys_cleared(const Selection &old) {
 
 Selection the_selection_without_its_marks(const Selection &old) {
     Selection next = old;
-    next.bones.clear();
+    next.bones = PersistentVector<BoneIndex>();
     next.controller.clear();
     next.on_the_scene_camera = false;
     return next;
@@ -234,7 +230,7 @@ Selection the_selection_on_the_model(const Selection &old, int model_identity) {
 
 Selection the_selection_with_one_bone(const Selection &old, BoneIndex bone) {
     Selection next = old;
-    next.bones.assign(1, bone);
+    next.bones = PersistentVector<BoneIndex>().push_back(bone);
     return next;
 }
 

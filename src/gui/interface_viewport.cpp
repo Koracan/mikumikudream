@@ -879,8 +879,8 @@ void register_the_viewport_calls() {
                 const std::size_t selected =
                     operators::the_index_of_the_model(edit, stepped.selection().model_identity);
                 request.selected_model = selected < edit.models() ? selected : 0;
-                for (const BoneIndex bone : stepped.selection().bones)
-                    request.selected_bones.push_back(bone);
+                stepped.selection().bones.for_each(
+                    [&](const BoneIndex bone) { request.selected_bones.push_back(bone); });
                 request.selected_controller = stepped.selection().controller;
                 request.main_bone = stepped.selection().main_bone();
                 request.camera_selected = stepped.selection().on_the_scene_camera;

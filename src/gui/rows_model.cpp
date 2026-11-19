@@ -97,8 +97,8 @@ QHash<int, QByteArray> RowsModel::roleNames() const {
 void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::string> &marked,
                           const std::string &the_main, const session::KeySelection &the_keys) {
     std::set<std::pair<std::string, int>> held;
-    for (const session::SelectedKey &key : the_keys.keys)
-        held.insert({key.row, static_cast<int>(key.frame)});
+    the_keys.keys.for_each(
+        [&](const session::SelectedKey &key) { held.insert({key.row, static_cast<int>(key.frame)}); });
     std::vector<Cell> next;
     next.reserve(rows.rows.size());
     for (const values::Row &row : rows.rows) {
