@@ -41,7 +41,7 @@ PanelFrame {
                 Label {
                     objectName: "mmdm_properties_state"
                     width: parent.width
-                    padding: 6
+                    padding: backend.panelInset
                     wrapMode: Text.Wrap
                     color: backend.colorWindowText
                     visible: text.length > 0
@@ -54,7 +54,7 @@ PanelFrame {
                 Label {
                     objectName: "mmdm_prop_problem_line"
                     width: parent.width
-                    padding: 6
+                    padding: backend.panelInset
                     wrapMode: Text.Wrap
                     color: backend.colorWindowText
                     visible: text.length > 0
@@ -71,7 +71,8 @@ PanelFrame {
 
                     Label {
                         objectName: "mmdm_prop_pose_line"
-                        width: parent.width
+                        x: backend.panelInset
+                        width: parent.width - 2 * backend.panelInset
                         wrapMode: Text.Wrap
                         color: backend.colorWindowText
                         text: panel.view.poseLine
@@ -110,7 +111,8 @@ PanelFrame {
 
                     Label {
                         objectName: "mmdm_prop_morph_line"
-                        width: parent.width
+                        x: backend.panelInset
+                        width: parent.width - 2 * backend.panelInset
                         wrapMode: Text.Wrap
                         color: backend.colorWindowText
                         text: panel.view.morphLine
@@ -140,7 +142,8 @@ PanelFrame {
 
                     Label {
                         objectName: "mmdm_prop_camera_line"
-                        width: parent.width
+                        x: backend.panelInset
+                        width: parent.width - 2 * backend.panelInset
                         wrapMode: Text.Wrap
                         color: backend.colorWindowText
                         text: panel.view.cameraLine
@@ -163,6 +166,7 @@ PanelFrame {
                         id: perspective
                         objectName: "mmdm_prop_camera_perspective"
                         text: panel.view.perspectiveLabel
+                        leftPadding: backend.panelInset
                         visible: cameraPage.visible
                         onClicked: panel.view.perspective_toggled(checked)
                         Component.onCompleted: backend.register_named("mmdm_prop_camera_perspective", perspective)

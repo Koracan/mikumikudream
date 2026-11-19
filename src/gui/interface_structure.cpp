@@ -172,9 +172,10 @@ void register_the_structure_calls() {
             const MainWindow *window = the_window_of_this_run();
             const StructureView *view = window != nullptr ? window->structure() : nullptr;
             if (view != nullptr) {
-                reading = view->live_reading();
+                reading = view->live_reading(window->panel_inset());
             } else {
                 reading.missing = the_cells_only_a_window_has();
+                reading.first_column_x = MainWindow::kPanelInset;
             }
             answer.reading.text =
                 the_live_reading_text(reading, view != nullptr, view != nullptr ? view->top_level_rows() : 0);
