@@ -106,7 +106,7 @@ print("PREMISE", platform.platform(), os.cpu_count(), "cpu(s)")
 import mmdm
 
 #   这一段是这一跑自己的会话：入口只收一份脚本，模型与动作由脚本自己装进去（那两条调用的开销不量）。
-mmdm.invoke_operator('set_profile', name='@PROFILE@')
+mmdm.invoke_operator('set_profile', profile='@PROFILE@')
 mmdm.invoke_operator('add_model', path=sys.argv[1])
 mmdm.invoke_operator('select_row', row='model:0')
 mmdm.invoke_operator('open_motion', path=sys.argv[2])
@@ -120,8 +120,8 @@ def measured(label, function, *args):
 
 print("SESSION", mmdm.invoke_operator('state')['data']["frame"], mmdm.invoke_operator('state')['data']["end_frame"])
 for _repeat in range(@REPEATS@):
-    measured("select_bone", lambda value: mmdm.invoke_operator('select_bone', index=value)['data'], @BONE@)
-    measured("same_frame_set_frame", lambda value: mmdm.invoke_operator('set_frame', frame=value)['data'], @FRAME@)
+    measured("select_bone", lambda value: mmdm.invoke_operator('select_bone', index=value), @BONE@)
+    measured("same_frame_set_frame", lambda value: mmdm.invoke_operator('set_frame', frame=value), @FRAME@)
     measured("appearance", lambda: mmdm.invoke_operator('appearance')['data'])
 """
 IN_PROCESS_SCRIPT = (IN_PROCESS_TEMPLATE.replace("@REPEATS@", str(REPEATS))
@@ -138,8 +138,8 @@ SESSION_MARK = "SESSION "
 ORDINARY_LABEL = "select_bone"
 SAME_FRAME_LABEL = "same_frame_set_frame"
 APPEARANCE_LABEL = "appearance"
-COMMANDS = ((ORDINARY_LABEL, "mmdm.invoke_operator('select_bone', index=%d)['data']" % ORDINARY_BONE),
-            (SAME_FRAME_LABEL, "mmdm.invoke_operator('set_frame', frame=%d)['data']" % ORDINARY_FRAME),
+COMMANDS = ((ORDINARY_LABEL, "mmdm.invoke_operator('select_bone', index=%d)" % ORDINARY_BONE),
+            (SAME_FRAME_LABEL, "mmdm.invoke_operator('set_frame', frame=%d)" % ORDINARY_FRAME),
             (APPEARANCE_LABEL, "mmdm.invoke_operator('%s')['data']" % APPEARANCE_COMMAND))
 
 #: 那两条路的名字（判词的针：抽掉一份账时，判词必须念出是哪一条路）。
@@ -494,8 +494,8 @@ BENCH_ITEMS = (
                " this run by its counter-proof arm)",
                #   这一格必须是字面量（收集器读 AST、不 import 本模块），而且要与 COMMANDS 拼出来的那一行
                #   逐字相同 —— 本条目真的跑了哪几条命令由 identity 那一格当场对账。
-               "mmdm.invoke_operator('select_bone', index=2)['data']"
-               " | mmdm.invoke_operator('set_frame', frame=0)['data']"
+               "mmdm.invoke_operator('select_bone', index=2)"
+               " | mmdm.invoke_operator('set_frame', frame=0)"
                " | mmdm.invoke_operator('appearance')['data']",
                ordinary_command_in_process_cost),
 )

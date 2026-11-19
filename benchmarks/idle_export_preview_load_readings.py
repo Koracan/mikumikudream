@@ -8,11 +8,12 @@ pointer, key or operator input between the readings. The identity cells name the
 sha256), the verbatim commands, the preview, the frames the world stands on and the window binary the reading
 came from (that binary's sha256 is one premise of the run's header, and is not copied here a second time).
 
-The first reading brackets a span of no input. The phase table is read, the window's own beat clock is read, the
-bench waits STANDSTILL_SECONDS, and both are read again. The reading is the delta of the skipped beats next to the
-delta of the window's own beat count, with the deltas of assembly, hand-over and world advance beside them. The clock
-is read through beat_viewport, the one operator that asks for the picture now: it pumps one beat of its own, so one such
-pump falls on each side of the phase bracket and both deltas count the same span.
+The first reading brackets a span of no input. The phase table is read, the picture in hand is read, the bench
+waits STANDSTILL_SECONDS, and both are read again. The reading is the delta of the skipped beats next to the delta of
+the window's own draw and world-move counters, with the deltas of assembly, hand-over and world advance beside them.
+The picture is read through beat_viewport, the one operator that asks for the picture now: it pumps one beat of its
+own, so one such pump falls on each side of the phase bracket and both sides read the same span, whose own identity
+is the picture string it answers (frame / start / preview / edit identity / instances / vertices / indices).
 
 The second reading calls refresh_widgets a few times inside one script and times every call with the script's own
 clock. Between calls it reads the phase table, so every sample carries the assemblies that refresh did or did not
@@ -21,8 +22,7 @@ where they are (zero) rather than as the one beat such a call used to kick. The 
 request is a separate cell, not one of the per-call numbers.
 
 The third reading brackets each call between two phase reads inside one script. A script runs synchronously on the
-window's thread, so no beat of the window's own clock can fire inside a bracket: the assembly delta is the call's
-own. The calls are a few that write the session (the frame family and the selection) next to one that reads and
+window's thread, so no beat can fire inside a bracket: the assembly delta is the call's own. The calls are a few that write the session (the frame family and the selection) next to one that reads and
 asks for the picture.
 
 Nothing here is a criterion. There is no threshold, no stored baseline and no comparison with another run; nothing
@@ -68,7 +68,7 @@ PREVIEW = "export"
 
 #: The session the readings are taken on: the fixture model and motion, loaded through the door every item uses.
 LOAD_COMMAND = ("import mmdm\n" + door_script(FIXTURE_MODEL, FIXTURE_MOTION)
-                + "result = mmdm.invoke_operator('set_preview', name=%r)['data']\n" % PREVIEW)
+                + "mmdm.invoke_operator('set_preview', name=%r)\n" % PREVIEW)
 
 #: How long the no-input span is. The window's own beat count says how many beats really fell inside it.
 STANDSTILL_SECONDS = 1.0
@@ -78,8 +78,6 @@ REFRESH_SAMPLES = 5
 #: The phase cells every bracket records (the beat's own cells and the assembly it guards).
 BRACKET_PHASES = ("viewport_beat_skipped", "viewport_assembly", "viewport_beat_hand_over",
                   "real_time_world_advance", "viewport_beat_upload", "viewport_beat_draw")
-
-CLOCK_CELLS = ("beat_count", "schedule_lag_ms")
 
 #: The calls the third reading brackets: (label, what it does to the session, the verbatim call expression).
 CALLS = (
@@ -153,18 +151,21 @@ def ms_of(block, name):
     return float(value)
 
 
-def beat_clock(port):
-    #   钟那两格住在画面那一侧：beat_viewport 答它们；它自己泵一拍，所以两头各一次，两头的读数落在同一把尺上。
-    clock = run_operator(port, "beat_viewport").get("beat_clock")
-    if not isinstance(clock, dict):
-        raise AssertionError("the picture's own reading carries no beat_clock block: this item reads the window's"
-                             " own beat count from there and has no other reader for it")
-    for name in CLOCK_CELLS:
-        value = clock.get(name)
-        if isinstance(value, bool) or not isinstance(value, int):
-            raise AssertionError("the window's beat clock reports %s=%r: the two clock cells are what this item"
-                                 " reads the span against" % (name, value))
-    return dict((name, clock[name]) for name in CLOCK_CELLS)
+def picture_reading(port):
+    #   画面那一侧：beat_viewport 答这一拍的画面身份与它自己的计数（它自己泵一拍，所以两头各一次）。
+    picture = run_operator(port, "beat_viewport")
+    for name in ("picture", "frame", "draws", "world_moves"):
+        value = picture.get(name)
+        if name == "picture":
+            if not isinstance(value, str) or not value:
+                raise AssertionError("the beat_viewport reading carries no picture identity: the span has no"
+                                     " picture to be the one already in hand: %s"
+                                     % fold(json.dumps(picture, ensure_ascii=False)))
+        elif isinstance(value, bool) or not isinstance(value, int):
+            raise AssertionError("the picture's own reading reports %s=%r: this item reads the span against the"
+                                 " window's draw and world-move counters" % (name, value))
+    return dict((name, picture[name]) for name in ("picture", "frame", "draws", "world_moves",
+                                                   "assembled", "drawn"))
 
 
 def missing_cells(block):
@@ -190,12 +191,12 @@ def checked_bracket(where, before, after):
 
 def standstill(port):
     before = phase_block(port)
-    clock_before = beat_clock(port)
+    picture_before = picture_reading(port)
     time.sleep(STANDSTILL_SECONDS)
     after = phase_block(port)
-    clock_after = beat_clock(port)
+    picture_after = picture_reading(port)
     return {"before": before, "after": after,
-            "clock_before": clock_before, "clock_after": clock_after,
+            "picture_before": picture_before, "picture_after": picture_after,
             "delta": checked_bracket("the standstill span", before, after)}
 
 
@@ -310,33 +311,29 @@ def idle_export_preview_load_readings():
             raise AssertionError("the window opened no control port at all: %s"
                                  % " | ".join(port.lines[-6:]))
         run_script(port, LOAD_COMMAND, "the fixture session")
-        picture = run_operator(port, "beat_viewport")
+        picture_reading(port)
         state = run_operator(port, "state")
         if state.get("preview") != PREVIEW:
             raise AssertionError("this session reports the preview %r: these readings are the idle export"
                                  " preview's (no pointer, no key, no play)" % state.get("preview"))
-        if picture.get("identity") is None or picture.get("batch_sha256") is None:
-            raise AssertionError("the beat_viewport reading carries no picture identity: the span has no picture to be"
-                                 " the one already in hand: %s" % fold(json.dumps(picture, ensure_ascii=False)))
         span = standstill(port)
         refresh = refresh_readings(port)
         calls = call_readings(port)
         platform = (port.environment or {}).get("QT_QPA_PLATFORM")
 
-    clock = span["clock_before"]
-    beats = span["clock_after"]["beat_count"] - clock["beat_count"]
-    skipped = span["delta"]["viewport_beat_skipped"]["calls"]
+    first, last = span["picture_before"], span["picture_after"]
+    draws = last["draws"] - first["draws"]
+    moves = last["world_moves"] - first["world_moves"]
     readings = {"standstill.window_seconds": STANDSTILL_SECONDS,
-                "standstill.picture_identity": picture.get("identity"),
-                "standstill.picture_batch_sha256": picture.get("batch_sha256"),
-                "standstill.picture_frame": picture.get("frame"),
-                "standstill.picture_camera_matrix_sha256": picture.get("camera_matrix_sha256"),
-                "standstill.beat_count.before": clock["beat_count"],
-                "standstill.beat_count.after": span["clock_after"]["beat_count"],
-                "standstill.beat_count.delta": beats,
-                "standstill.schedule_lag_ms.before": clock["schedule_lag_ms"],
-                "standstill.schedule_lag_ms.after": span["clock_after"]["schedule_lag_ms"],
-                "standstill.skipped_per_window_beat": (round(skipped / float(beats), 6) if beats else None),
+                "standstill.picture_identity": first["picture"],
+                "standstill.picture_frame": first["frame"],
+                "standstill.picture_identity_after": last["picture"],
+                "standstill.draws.before": first["draws"],
+                "standstill.draws.after": last["draws"],
+                "standstill.draws.delta": draws,
+                "standstill.world_moves.before": first["world_moves"],
+                "standstill.world_moves.after": last["world_moves"],
+                "standstill.world_moves.delta": moves,
                 "refresh.samples": len(refresh["samples"]),
                 "refresh.round_trip_ms": refresh["round_trip_ms"],
                 "refresh.script": refresh["script"].replace("\n", " | "),
@@ -345,9 +342,10 @@ def idle_export_preview_load_readings():
                 "item_argv": self_command("idle_export_preview_load_readings"),
                 "phases.source": ("the phases operator of one real window, read twice around a no-input span and"
                                   " around every call bracket of the same session"),
-                "clock.source": ("the beat_viewport reading of that same window and session: the window's own two beat"
-                                 " clock cells and the beat count this span is read against (it pumps one beat of"
-                                 " its own, and one such pump sits on each side of the phase bracket)"),
+                "picture.source": ("the beat_viewport reading of that same window and session: the picture string it"
+                                   " answers (frame / start / preview / edit identity / instances / vertices /"
+                                   " indices) and the window's own draw and world-move counters (it pumps one beat"
+                                   " of its own, and one such pump sits on each side of the phase bracket)"),
                 "state.source": ("the state operator of that same window and session: the preview and the frame"
                                  " cells each call bracket starts and ends on"),
                 "door.name.source": ("the operator cell every answer came back with (the name the door answered"
@@ -393,10 +391,10 @@ def idle_export_preview_load_readings():
         readings["%s_sha256" % label] = cells["sha256"]
     readings["load_command"] = LOAD_COMMAND.replace("\n", " | ")
 
-    note("standstill %ss: window beats %+d, skipped %+d, assembly %+d, hand-over %+d (skipped per beat %s)"
-         % (STANDSTILL_SECONDS, beats, skipped, span["delta"]["viewport_assembly"]["calls"],
-            span["delta"]["viewport_beat_hand_over"]["calls"],
-            readings["standstill.skipped_per_window_beat"]))
+    note("standstill %ss: draws %+d, world moves %+d, skipped %+d, assembly %+d, hand-over %+d"
+         % (STANDSTILL_SECONDS, draws, moves, span["delta"]["viewport_beat_skipped"]["calls"],
+            span["delta"]["viewport_assembly"]["calls"],
+            span["delta"]["viewport_beat_hand_over"]["calls"]))
     note("refresh_widgets x%d: min %.6f ms, median %.6f ms, mean %.6f ms, max %.6f ms; assemblies %+d"
          % (len(refresh["samples"]), summary["min"], summary["median"], summary["mean"], summary["max"],
             readings["refresh.assembly_calls"]))
