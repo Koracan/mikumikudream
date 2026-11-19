@@ -39,7 +39,7 @@ MOTION = os.path.join(REPO, "assets", "fixtures", "append-keys.vmd")
 #   The inset this ticket puts the two panels' content on: one number for the whole window (MainWindow::kPanelInset),
 #   which a script cannot ask the scene for, so the reading states it here.
 THE_INSET = 8
-THE_ARROW = 12
+THE_ARROW = 18
 THE_GAP = 2
 
 READING = []
@@ -155,9 +155,10 @@ def the_structure_numbers(shot, widgets, structure, ratio):
     columns = structure["columns"]
     indentation = structure["indentation"]
     header_top = tree["y"] - 21
-    #   The band of a row starts past the row's own fold cell, so the symbol a level draws is not read as its name.
+    #   The band of a row starts at the row's own name, past the fold band the level draws, so the symbol is not read
+    #   as the name.
     def a_name_band(row, level):
-        return (dock["x"] + inset + (level + 1) * indentation, tree["y"] + 18 * row + 2,
+        return (dock["x"] + inset + (level + 1) * indentation + 3, tree["y"] + 18 * row + 2,
                 dock["x"] + columns["object"] - 1, tree["y"] + 18 * row + 16)
 
     numbers = {

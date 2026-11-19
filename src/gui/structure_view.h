@@ -112,6 +112,7 @@ class StructureView : public QObject {
     static const char *tree_object_name() { return "mmdm_structure_tree"; }
 
     static constexpr int kIndentation = 6;
+    static constexpr int kIndicatorBand = 16;
     static constexpr int kRowHeight = 18;
     static constexpr int kDefaultObjectWidth = 150;
     static constexpr int kDefaultKindWidth = 100;

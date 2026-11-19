@@ -28,7 +28,7 @@ Item {
             y: chevron.height / 2 - chevron.the_reach / 2 - height / 2
             color: chevron.ink
             antialiasing: true
-            rotation: 45
+            rotation: -45
         }
 
         Rectangle {
@@ -38,7 +38,7 @@ Item {
             y: chevron.height / 2 + chevron.the_reach / 2 - height / 2
             color: chevron.ink
             antialiasing: true
-            rotation: -45
+            rotation: 45
         }
     }
 }

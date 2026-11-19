@@ -218,17 +218,23 @@ PanelFrame {
                                                              : backend.colorSelectionMember)
                     }
 
-                    Text {
+                    //   The band is as wide as the gap between the cell and the name, so a press anywhere in it folds the
+                    //   row and a press on the name still selects it; the mark stands on the cell's centre, two pixels
+                    //   right of the band's.
+                    Item {
                         id: indicator
-                        x: backend.panelInset + model.indent * panel.view.indentation
-                        width: panel.view.indentation
+                        objectName: "mmdm_structure_indicator"
+                        x: nameText.x - width
+                        width: 16
                         height: parent.height
                         visible: model.hasChildren
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                        text: model.expanded ? "\u25BE" : "\u25B8"
-                        font.pixelSize: 8
-                        color: model.marked ? backend.colorSelectionText : backend.colorText
+
+                        Chevron {
+                            x: 4
+                            y: (parent.height - height) / 2
+                            pointsDown: model.expanded
+                            ink: model.expanded ? backend.colorWindowText : backend.colorDisabledText
+                        }
                     }
 
                     Text {
@@ -284,9 +290,8 @@ PanelFrame {
 
                         onPressed: (mouse) => {
                             if (mouse.button === Qt.LeftButton) {
-                                const left = model.indent * panel.view.indentation
-                                const right = (model.indent + 1) * panel.view.indentation
-                                if (model.hasChildren && mouse.x >= left && mouse.x < right)
+                                if (model.hasChildren && mouse.x >= indicator.x
+                                        && mouse.x < indicator.x + indicator.width)
                                     panel.view.indicator_pressed(model.identity)
                                 else
                                     panel.view.row_pressed(model.identity, mouse.modifiers)
