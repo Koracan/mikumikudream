@@ -33,3 +33,24 @@
 
 `Chevron.qml`（用户刚调过常数：`thickness 1`、尺寸 `10`）、属性格的手感与确认规则、时间视图五件、面板开合、算子表里与这四件无关的行。
 
+
+## 落地记录
+
+改前 `ff9043e3`、改后本分支，真窗口 1280×800、DPR 2；读数脚本 `.scratch/gui-next/readings/21/the_readings.py`（22 条，一条命令重跑）。
+
+| 判据 | 改前 | 改后 |
+| --- | --- | --- |
+| 三个对话框各开一次：`Cannot set` | 4 行 | **0 行** |
+| 三个对话框各取消一次：`^[FAIL]` | 3 行 | **0 行** |
+| 取消时那句 | `[FAIL] … refusing: … (the person cancelled)` | `nothing was imported: the person cancelled` |
+| 再成功选一次 | 导入成功 | 导入成功（`adding model … model 1`） |
+| 外进程占剪贴板后粘贴 / 应用内复制回读 | 通 | 通（`0.375` 进格，应用拷的覆盖外部放的 `9.876`） |
+| `Retrying to obtain clipboard` | 票面原文 | 0 行 |
+| 未聚焦 move 的 `cursor` | 无此格 | `SizeHorCursor` |
+| 聚焦 move 的 `cursor` | 无此格 | `IBeamCursor` |
+
+没做到：第 3 件的「改前」没能当场复现——那行依赖另一个进程恰好占着剪贴板，本轮用「整段持锁 + 应用粘贴」也走不到 Qt 的重试循环（走了缓存/own-data）。改前证据是票面原文那一行，改后这一跑是 0 行；那张表是**精确文本一行**，没有放宽成忽略所有 Qt 警告。
+
+一处设计改动：脚本判断「人取消了」靠 `data.path` 是否为空、以及答案文本，没有新字段、没有第三种收尾。`close_window.py` 加了守卫——选了「保存」又取消文件框、`state.dirty` 仍真时留在窗口里，不因为取消变成了正常答案就把未保存的窗口关掉。
+
+顺带死的代码已删：`ArgFrom::Path` 这条分派、`ActionArg::dialog_kind`、`the_chosen_path_is_usable`（路径能不能用是导入算子自己的判断）。
