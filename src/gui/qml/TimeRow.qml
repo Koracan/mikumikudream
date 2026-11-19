@@ -63,6 +63,7 @@ Item {
             const zoom = theZoom;
             const scrollFrame = theScrollFrame;
             const lineX = theLineX;
+            const lineWidth = 2;
             const selectedFrames = theSelectedFrames || [];
             const half = Math.max(2, Math.min(4, Math.floor(zoom / 2)));
             const keys = theKeys || [];
@@ -80,7 +81,7 @@ Item {
             //   row paints it again over that ground and before its own keys.
             if (lineX >= labelWidth && lineX <= width) {
                 ctx.fillStyle = backend.colorHighlight;
-                ctx.fillRect(lineX, 0, 2, height);
+                ctx.fillRect(lineX - lineWidth / 2, 0, lineWidth, height);
             }
             for (let at = 0; at < keys.length; ++at) {
                 const x = labelWidth + (keys[at] - scrollFrame) * zoom;
