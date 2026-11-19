@@ -77,6 +77,7 @@ class TheWindow:
     def __init__(self, exe, platform="windows", timeout=60.0, data_root=None):
         self.exe = os.path.abspath(exe)
         self.data_root = data_root or tempfile.mkdtemp(prefix="mmdm-window-")
+        os.makedirs(self.data_root, exist_ok=True)
         env = dict(os.environ)
         env["MMDM_DATA_DIR"] = self.data_root
         env["QT_QPA_PLATFORM"] = platform
