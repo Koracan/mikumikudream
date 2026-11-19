@@ -199,7 +199,7 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(the_run_has_a_r
         params["row"] = identity;
         params["frame"] = std::to_string(frame);
         operators::OperatorResult answer;
-        call("select_key", params, answer);
+        call("time_cell", params, answer);
     });
     time_view_->set_delete_pressed([this] {
         operators::Params params;

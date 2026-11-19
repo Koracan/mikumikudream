@@ -547,8 +547,6 @@ TimeView::CellClick TimeView::click_cell(const std::string &identity, int frame)
         land_a_frame(frame);
         return CellClick::Aggregate;
     }
-    if (cell_clicked_)
-        cell_clicked_(identity, frame);
     return CellClick::Selected;
 }
 
