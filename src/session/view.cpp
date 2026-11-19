@@ -5,23 +5,22 @@
 namespace mmdm {
 namespace session {
 
+void SelectedKeyBytes::write(CanonicalBytes &out, const SelectedKey &value) {
+    out.text(value.row);
+    out.i64(value.frame);
+}
+
 namespace {
 
+//   Each set goes in as the identity it carries: a view is a value of values, and the elements under a set are
+//   already hashed into it, so no write here walks a set.
 void write_the_selection(CanonicalBytes &out, const Selection &selection) {
     out.i64(selection.model_identity);
-    out.size(selection.bones.size());
-    for (BoneIndex bone : selection.bones)
-        out.i64(bone);
+    out.identity(selection.bones.identity());
     out.text(selection.controller);
-    out.size(selection.morphs.size());
-    for (const std::string &morph : selection.morphs)
-        out.text(morph);
+    out.identity(selection.morphs.identity());
     out.flag(selection.on_the_scene_camera);
-    out.size(selection.keys.keys.size());
-    for (const SelectedKey &key : selection.keys.keys) {
-        out.text(key.row);
-        out.i64(key.frame);
-    }
+    out.identity(selection.keys.keys.identity());
     out.text(selection.keys.anchor.row);
     out.i64(selection.keys.anchor.frame);
 }

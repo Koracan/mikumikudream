@@ -54,8 +54,8 @@ values::AppState the_state_this_value_carries(const EditData &edit, const sessio
             state.selected_bone = view.selection().main_bone();
             state.selected_bone_name = the_main_bone_name(view, asset);
             state.selected_bones = the_selected_bone_names(view, asset);
-            for (const BoneIndex bone : view.selection().bones)
-                state.selected_bone_indices.push_back(static_cast<int>(bone));
+            view.selection().bones.for_each(
+                [&](const BoneIndex bone) { state.selected_bone_indices.push_back(static_cast<int>(bone)); });
             const std::vector<int> morph_indices = the_selected_morph_indices(view, asset);
             state.selected_morph_indices = morph_indices;
             state.selected_morphs = the_morph_names_of(morph_indices, asset);

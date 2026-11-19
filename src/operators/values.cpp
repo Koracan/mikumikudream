@@ -213,10 +213,10 @@ std::vector<std::string> the_selected_bone_names(const session::View &view, cons
     if (standing == nullptr)
         return names;
     const DeformSkeleton &skeleton = standing->skeleton;
-    for (const BoneIndex bone : view.selection().bones) {
+    view.selection().bones.for_each([&](const BoneIndex bone) {
         if (static_cast<std::size_t>(bone) < skeleton.bones.size())
             names.push_back(skeleton.bones[static_cast<std::size_t>(bone)].name);
-    }
+    });
     return names;
 }
 
@@ -224,14 +224,14 @@ std::vector<int> the_selected_morph_indices(const session::View &view, const Mod
     std::vector<int> indices;
     if (standing == nullptr)
         return indices;
-    for (const std::string &name : view.selection().morphs) {
+    view.selection().morphs.for_each([&](const std::string &name) {
         for (std::size_t index = 0; index < standing->morphs.size(); ++index) {
             if (standing->morphs[index].name != name)
                 continue;
             indices.push_back(static_cast<int>(index));
             break;
         }
-    }
+    });
     return indices;
 }
 

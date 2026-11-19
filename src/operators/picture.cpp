@@ -153,8 +153,7 @@ std::string the_batch_of_this_picture(const EditData &edit, const session::View 
     request.overlay = view.overlay();
     const std::size_t selected = the_index_of_the_model(edit, view.selection().model_identity);
     request.selected_model = selected < edit.models() ? selected : 0;
-    for (const BoneIndex bone : view.selection().bones)
-        request.selected_bones.push_back(bone);
+    view.selection().bones.for_each([&](const BoneIndex bone) { request.selected_bones.push_back(bone); });
     request.selected_controller = view.selection().controller;
     request.main_bone = view.selection().main_bone();
     request.camera_selected = view.selection().on_the_scene_camera;

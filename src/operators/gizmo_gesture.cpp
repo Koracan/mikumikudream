@@ -417,10 +417,10 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
     }
     const Vec3 gesture_axis = rotates ? values::gizmo_rotation_axis(gesture.drag_request) : Vec3{};
     std::vector<SkippedBone> skipped;
-    for (BoneIndex bone : view.selection().bones) {
+    view.selection().bones.for_each([&](const BoneIndex bone) {
         if (bone < 0 || static_cast<std::size_t>(bone) >= evaluated_bones.bones.size() ||
             static_cast<std::size_t>(bone) >= skeleton.bones.size())
-            continue;
+            return;
         const Bone &one = skeleton.bones[static_cast<std::size_t>(bone)];
         const Quat parent_world = gizmo_detail::the_parent_world_rotation(edit, view, frame, bone);
         const session::GestureScope scope =
@@ -431,7 +431,7 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
             one_skipped.why = scope;
             one_skipped.own_axis = values::gizmo_world_axis(session::the_fixed_axis_of(one), parent_world);
             skipped.push_back(std::move(one_skipped));
-            continue;
+            return;
         }
         GizmoDragBone entry;
         entry.bone = bone;
@@ -441,7 +441,7 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
         if (bone == selected)
             gesture.drag_main = gesture.drag_bones.size();
         gesture.drag_bones.push_back(entry);
-    }
+    });
     if (gesture.drag_bones.empty()) {
         result.ok = false;
         if (!skipped.empty()) {

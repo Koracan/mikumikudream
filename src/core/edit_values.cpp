@@ -16,8 +16,6 @@ void write_curve(CanonicalBytes &out, const InterpolationCurve &curve) {
 
 }
 
-void VectorElementBytes<int>::write(CanonicalBytes &out, const int &value) { out.i64(value); }
-
 void VectorElementBytes<BoneKeyframe>::write(CanonicalBytes &out, const BoneKeyframe &value) {
     out.i64(value.frame);
     out.vec3(value.translation);

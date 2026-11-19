@@ -178,12 +178,13 @@ AnswerWith<EditData, session::View> the_pose_pinned(const Params &params, const 
         if (!named.empty()) {
             bones.push_back(named);
         } else {
-            for (const BoneIndex one : selection.bones) {
+            selection.bones.for_each([&](const BoneIndex one) {
                 if (one >= 0 && static_cast<std::size_t>(one) < cells.asset->skeleton.bones.size())
                     bones.push_back(cells.asset->skeleton.bones[static_cast<std::size_t>(one)].name);
-            }
+            });
         }
-        const std::vector<std::string> morphs = named.empty() ? selection.morphs : std::vector<std::string>();
+        const std::vector<std::string> morphs =
+            named.empty() ? selection.morphs.to_a_sequence() : std::vector<std::string>();
         //   A controller's key is its own value, written by the door that owns controllers: this Return writes the
         //   three subjects a row of the panel stands on, and saying so is better than "no row is selected".
         if (bones.empty() && morphs.empty() && !selection.controller.empty())
@@ -294,7 +295,7 @@ AnswerWith<EditData> the_selected_key_deleted(const Params &, const EditData &ed
                                               const session::EditStack &) {
     const std::string op = "delete_key";
     const auto refused = [&](const std::string &why) { return a_refusal(edit, why); };
-    const std::vector<session::SelectedKey> &selected = view.selection().keys.keys;
+    const std::vector<session::SelectedKey> selected = view.selection().keys.keys.to_a_sequence();
     if (selected.empty())
         return refused("delete_key: refusing: NO KEY IS SELECTED - keys are selected by clicking their diamonds in the"
                        " time view, and only the keys that are selected would be deleted (never a whole bone); nothing"
