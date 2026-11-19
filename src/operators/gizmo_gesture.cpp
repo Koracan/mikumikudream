@@ -220,17 +220,30 @@ bool begin_camera_drag(const EditData &edit, const View &view, GizmoGesture &ges
     return true;
 }
 
+//   The pose a drag writes into: the candidate this model already holds, placed on this frame, so the channel a drag
+//   of the other kind left there is still held when this one moves its own. Another model's candidate is dropped:
+//   its bone numbers are another skeleton's.
+GestureOverride the_candidate_a_drag_holds(const View &view, const GizmoGesture &gesture) {
+    const int identity = view.selection().model_identity;
+    const GestureOverride held = view.candidate().belongs_to(identity) ? view.candidate() : GestureOverride{};
+    return held.placed_on(static_cast<FrameIndex>(gesture.frame), identity);
+}
+
 bool hold_the_controller_candidate(const EditData &edit, const View &view, GizmoGesture &gesture, View &next,
                                    GestureStep &result) {
     const bool rotates = values::gizmo_handle_is_rotate(gesture.drag_spec.handle);
-    GestureOverride candidate =
-        GestureOverride{}.placed_on(static_cast<FrameIndex>(gesture.frame), view.selection().model_identity);
+    GestureOverride candidate = the_candidate_a_drag_holds(view, gesture);
     GestureOverrideController entry;
+    if (const GestureOverrideController *held = candidate.controller_at(gesture.drag_controller.name); held != nullptr)
+        entry = *held;
     entry.name = gesture.drag_controller.name;
-    entry.has_position = !rotates;
-    entry.position = gesture.controller_value.translate;
-    entry.has_rotation = rotates;
-    entry.rotation = gesture.controller_value.rotate;
+    if (rotates) {
+        entry.has_rotation = true;
+        entry.rotation = gesture.controller_value.rotate;
+    } else {
+        entry.has_position = true;
+        entry.position = gesture.controller_value.translate;
+    }
     candidate.put_controller(entry);
     next = session::write_the_candidate(next, candidate);
     (void)edit;
@@ -472,15 +485,19 @@ bool hold_the_candidate_pose(const EditData &edit, const View &view, GizmoGestur
             "[FAIL] gizmo: this drag frame has no bone selected - a candidate pose belongs to the selected group";
         return false;
     }
-    GestureOverride candidate =
-        GestureOverride{}.placed_on(static_cast<FrameIndex>(gesture.frame), view.selection().model_identity);
+    GestureOverride candidate = the_candidate_a_drag_holds(view, gesture);
     for (const GizmoBoneKey &one : gesture.group) {
         GestureOverrideBone entry;
+        if (const GestureOverrideBone *held = candidate.at(one.bone); held != nullptr)
+            entry = *held;
         entry.bone = static_cast<BoneIndex>(one.bone);
-        entry.has_translation = !rotates;
-        entry.translation = one.transform.translate;
-        entry.has_rotation = rotates;
-        entry.rotation = one.transform.rotate;
+        if (rotates) {
+            entry.has_rotation = true;
+            entry.rotation = one.transform.rotate;
+        } else {
+            entry.has_translation = true;
+            entry.translation = one.transform.translate;
+        }
         candidate.put(entry);
     }
     next = session::write_the_candidate(next, candidate);
