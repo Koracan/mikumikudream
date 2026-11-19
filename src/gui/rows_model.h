@@ -30,7 +30,7 @@ class RowsModel : public QAbstractListModel {
         MainRole,
         HasChildrenRole,
         KeyFramesRole,
-        SelectedKeyFrameRole,
+        SelectedKeyFramesRole,
     };
 
     explicit RowsModel(QObject *parent = nullptr);
@@ -40,7 +40,7 @@ class RowsModel : public QAbstractListModel {
     QHash<int, QByteArray> roleNames() const override;
 
     void show_rows(const values::RowModel &rows, const std::vector<std::string> &marked, const std::string &the_main,
-                   const session::SelectedKey &the_key);
+                   const session::KeySelection &the_keys);
     void retranslate();
 
     long long rebuilds() const { return rebuilds_; }
@@ -66,7 +66,7 @@ class RowsModel : public QAbstractListModel {
         bool marked = false;
         bool main = false;
         std::vector<int> key_frames;
-        int selected_key_frame = -1;
+        std::vector<int> selected_key_frames;
     };
 
     std::vector<Cell> cells_;

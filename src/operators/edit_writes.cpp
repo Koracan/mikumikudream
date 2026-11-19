@@ -587,9 +587,11 @@ void register_the_edit_writes_family() {
     add_operator(pose);
 
     Operator selected = a_write("delete_key", the_selected_key_deleted);
-    selected.summary = "delete the one key this session has selected, and nothing else: a bone key goes through"
-                       " motion_delete_key, a morph key through motion_restore_morph_record and a camera key of the"
-                       " scene's track through motion_delete_camera_key: delete_key";
+    selected.summary = "delete every key this session has selected, and nothing else: each row goes through its own"
+                       " writer - a bone key through motion_delete_key, a morph key through"
+                       " motion_restore_morph_record and a camera key of the scene's track through"
+                       " motion_delete_camera_key - and one call is one step. The view is not written: the selected"
+                       " keys and the rest of the selection stay where they are: delete_key";
     add_operator(selected);
 
     Operator curve = a_write("set_key_curve", the_key_curve_rewritten);

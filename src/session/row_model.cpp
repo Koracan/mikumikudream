@@ -541,6 +541,40 @@ const Row *the_row_named(const RowModel &model, RowKind kind, int slot, const st
 
 }
 
+std::vector<session::SelectedKey> the_keys_between(const RowModel &model, const session::SelectedKey &anchor,
+                                                   const session::SelectedKey &target) {
+    std::vector<session::SelectedKey> out;
+    int first_row = -1;
+    int last_row = -1;
+    for (std::size_t at = 0; at < model.rows.size(); ++at) {
+        const std::string identity = model.rows[at].identity.text();
+        if (identity == anchor.row)
+            first_row = static_cast<int>(at);
+        if (identity == target.row)
+            last_row = static_cast<int>(at);
+    }
+    if (last_row < 0)
+        return out;
+    if (first_row < 0)
+        return {target};
+    const int from_row = first_row < last_row ? first_row : last_row;
+    const int to_row = first_row < last_row ? last_row : first_row;
+    const FrameIndex from_frame = anchor.frame < target.frame ? anchor.frame : target.frame;
+    const FrameIndex to_frame = anchor.frame < target.frame ? target.frame : anchor.frame;
+    for (int at = from_row; at <= to_row; ++at) {
+        const Row &row = model.rows[static_cast<std::size_t>(at)];
+        if (row.identity.kind == RowKind::Model || row.identity.kind == RowKind::Group)
+            continue;
+        const std::string identity = row.identity.text();
+        for (const FrameIndex frame : row.key_frames) {
+            if (frame < from_frame || frame > to_frame)
+                continue;
+            out.push_back(session::SelectedKey{identity, frame});
+        }
+    }
+    return out;
+}
+
 SelectionRows selection_rows_of(const EditData &edit, const session::Selection &selection, const RowModel &model) {
     SelectionRows out;
     const bool has_model = edit.models() != 0;

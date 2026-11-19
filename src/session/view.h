@@ -15,13 +15,29 @@
 namespace mmdm {
 namespace session {
 
-//   The key the row model last picked: which row and which frame. It is not an edit and it does not enter a
-//   project file, but it is what the next write acts on, so it belongs to the view.
+//   One key the row model picked: which row and which frame.
 struct SelectedKey {
-    bool present = false;
     std::string row;
     FrameIndex frame = -1;
     bool operator==(const SelectedKey &) const = default;
+};
+
+//   The keys the time view picked, in the order they were picked and once each, with the cell the last click landed
+//   on. A shift click lays a block from that anchor to the cell it hits, so the anchor is a cell of this value and not
+//   of the widget. It is not an edit and it does not enter a project file, but it is what the next write acts on.
+struct KeySelection {
+    std::vector<SelectedKey> keys;
+    SelectedKey anchor;
+
+    bool present() const { return !keys.empty(); }
+    bool holds(const SelectedKey &key) const {
+        for (const SelectedKey &one : keys) {
+            if (one == key)
+                return true;
+        }
+        return false;
+    }
+    bool operator==(const KeySelection &) const = default;
 };
 
 //   What is selected. The model is named by its number in the pool, not by the slot it happens to stand in, so a
@@ -32,7 +48,7 @@ struct Selection {
     std::string controller;
     std::vector<std::string> morphs;
     bool on_the_scene_camera = false;
-    SelectedKey key;
+    KeySelection keys;
 
     bool empty() const { return bones.empty() && controller.empty() && morphs.empty() && !on_the_scene_camera; }
     BoneIndex main_bone() const { return bones.empty() ? -1 : bones.back(); }

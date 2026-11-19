@@ -77,6 +77,47 @@ View write_the_framing_handed_back(const View &old, const EditorCamera &camera) 
                 old.display(), old.overlay(), old.playing(), old.gesture());
 }
 
+namespace {
+
+void add_the_key(std::vector<SelectedKey> &keys, const SelectedKey &key) {
+    keys.erase(std::remove(keys.begin(), keys.end(), key), keys.end());
+    keys.push_back(key);
+}
+
+void remove_the_key(std::vector<SelectedKey> &keys, const SelectedKey &key) {
+    keys.erase(std::remove(keys.begin(), keys.end(), key), keys.end());
+}
+
+}
+
+Selection the_selection_after_a_key_click(const Selection &old, const SelectedKey &clicked,
+                                          const std::vector<SelectedKey> &range, values::SelectMode mode, bool extend) {
+    Selection next = old;
+    std::vector<SelectedKey> &keys = next.keys.keys;
+    if (extend) {
+        if (mode == values::SelectMode::Replace)
+            keys.clear();
+        for (const SelectedKey &key : range) {
+            if (mode == values::SelectMode::Remove)
+                remove_the_key(keys, key);
+            else
+                add_the_key(keys, key);
+        }
+    } else if (mode == values::SelectMode::Replace) {
+        keys.assign(1, clicked);
+    } else if (mode == values::SelectMode::Add) {
+        add_the_key(keys, clicked);
+    } else {
+        remove_the_key(keys, clicked);
+    }
+    //   The clicked key is the main one whatever the mode did: it is the cell this click stands on, and the anchor the
+    //   next range starts from.
+    if (next.keys.holds(clicked))
+        add_the_key(keys, clicked);
+    next.keys.anchor = clicked;
+    return next;
+}
+
 Selection the_selection_after_a_bone_click(const Selection &old, BoneIndex bone, values::SelectMode mode) {
     if (bone < 0)
         return old;

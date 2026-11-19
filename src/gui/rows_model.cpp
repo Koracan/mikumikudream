@@ -3,6 +3,7 @@
 #include "gui/language.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace mmdm {
 namespace gui {
@@ -71,8 +72,12 @@ QVariant RowsModel::data(const QModelIndex &index, int role) const {
             frames.push_back(frame);
         return frames;
     }
-    case SelectedKeyFrameRole:
-        return cell.selected_key_frame;
+    case SelectedKeyFramesRole: {
+        QVariantList frames;
+        for (const int frame : cell.selected_key_frames)
+            frames.push_back(frame);
+        return frames;
+    }
     default:
         return QVariant();
     }
@@ -83,11 +88,14 @@ QHash<int, QByteArray> RowsModel::roleNames() const {
             {KindTextRole, "kindText"},   {IndentRole, "indent"},
             {ExpandedRole, "expanded"},   {MarkedRole, "marked"},
             {MainRole, "main"},           {HasChildrenRole, "hasChildren"},
-            {KeyFramesRole, "keyFrames"}, {SelectedKeyFrameRole, "selectedKeyFrame"}};
+            {KeyFramesRole, "keyFrames"}, {SelectedKeyFramesRole, "selectedKeyFrames"}};
 }
 
 void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::string> &marked,
-                          const std::string &the_main, const session::SelectedKey &the_key) {
+                          const std::string &the_main, const session::KeySelection &the_keys) {
+    std::set<std::pair<std::string, int>> held;
+    for (const session::SelectedKey &key : the_keys.keys)
+        held.insert({key.row, static_cast<int>(key.frame)});
     std::vector<Cell> next;
     next.reserve(rows.rows.size());
     for (const values::Row &row : rows.rows) {
@@ -100,10 +108,11 @@ void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::s
         cell.expanded = folded_.count(cell.identity) == 0;
         cell.marked = std::find(marked.begin(), marked.end(), cell.identity) != marked.end();
         cell.main = cell.identity == the_main;
-        for (const FrameIndex frame : row.key_frames)
+        for (const FrameIndex frame : row.key_frames) {
             cell.key_frames.push_back(static_cast<int>(frame));
-        if (the_key.present && cell.identity == the_key.row)
-            cell.selected_key_frame = static_cast<int>(the_key.frame);
+            if (held.count({cell.identity, static_cast<int>(frame)}) != 0)
+                cell.selected_key_frames.push_back(static_cast<int>(frame));
+        }
         next.push_back(std::move(cell));
     }
     for (std::size_t at = 0; at < next.size(); ++at) {
@@ -148,8 +157,8 @@ void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::s
             moved.push_back(HasChildrenRole);
         if (now.key_frames != was.key_frames)
             moved.push_back(KeyFramesRole);
-        if (now.selected_key_frame != was.selected_key_frame)
-            moved.push_back(SelectedKeyFrameRole);
+        if (now.selected_key_frames != was.selected_key_frames)
+            moved.push_back(SelectedKeyFramesRole);
         cells_[at] = now;
         if (!moved.isEmpty()) {
             const QModelIndex at_the_row = index(static_cast<int>(at), 0);

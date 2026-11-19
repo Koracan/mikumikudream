@@ -6,7 +6,7 @@ Item {
     property var theKeyFrames: []
     property bool theMarked: false
     property bool theMain: false
-    property int theSelectedFrame: -1
+    property var theSelectedFrames: []
 
     width: ListView.view ? ListView.view.width : 0
     height: backend.timeView.rowHeight
@@ -45,13 +45,13 @@ Item {
         property int theLabelWidth: backend.timeView.labelWidth
         property int theLineX: backend.timeView.lineX
         property var theKeys: theRow.theKeyFrames
-        property int theSelectedFrame: theRow.theSelectedFrame
+        property var theSelectedFrames: theRow.theSelectedFrames
 
         onTheZoomChanged: requestPaint()
         onTheScrollFrameChanged: requestPaint()
         onTheLineXChanged: requestPaint()
         onTheKeysChanged: requestPaint()
-        onTheSelectedFrameChanged: requestPaint()
+        onTheSelectedFramesChanged: requestPaint()
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
 
@@ -63,7 +63,7 @@ Item {
             const zoom = theZoom;
             const scrollFrame = theScrollFrame;
             const lineX = theLineX;
-            const selectedFrame = theSelectedFrame;
+            const selectedFrames = theSelectedFrames || [];
             const half = Math.max(2, Math.min(4, Math.floor(zoom / 2)));
             const keys = theKeys || [];
             ctx.lineWidth = 1;
@@ -86,7 +86,7 @@ Item {
                 const x = labelWidth + (keys[at] - scrollFrame) * zoom;
                 if (x < labelWidth - 4 || x > width + 4)
                     continue;
-                ctx.fillStyle = keys[at] === selectedFrame ? backend.colorSelectedKey : backend.colorLink;
+                ctx.fillStyle = selectedFrames.indexOf(keys[at]) >= 0 ? backend.colorSelectedKey : backend.colorLink;
                 const y = height / 2;
                 ctx.beginPath();
                 ctx.moveTo(x, y - half);

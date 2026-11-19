@@ -80,7 +80,7 @@ struct TheProjection {
     std::vector<Row> rows;
     std::vector<std::string> marked;
     std::string main;
-    session::SelectedKey selected_key;
+    session::KeySelection selected_keys;
     int start_frame = 0;
     int end_frame = 0;
     int fps = 0;

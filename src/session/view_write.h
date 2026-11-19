@@ -38,6 +38,12 @@ View write_the_playback(const View &old, bool playing);
 //   is the one the caller sampled, in one value.
 View write_the_framing_handed_back(const View &old, const EditorCamera &camera);
 
+//   The key set after one click: the clicked cell and the block a shift click lays from the anchor, under the same
+//   three modes the row selection speaks. The anchor becomes the clicked cell, so the next range starts where this
+//   one ended. Order is the pick order, once each, and the clicked key is the main one (the last).
+Selection the_selection_after_a_key_click(const Selection &old, const SelectedKey &clicked,
+                                          const std::vector<SelectedKey> &range, values::SelectMode mode, bool extend);
+
 //   The selection after one click, as a function of the selection before it: a click names a bone, a controller, a
 //   morph or the scene camera, and the mode says whether it replaces the set, joins it or leaves it.
 Selection the_selection_after_a_bone_click(const Selection &old, BoneIndex bone, values::SelectMode mode);
