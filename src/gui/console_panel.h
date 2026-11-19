@@ -33,7 +33,7 @@ class ConsolePanel : public QObject {
     void append(const QString &line);
     std::string output_text() const;
     void set_line_entered(std::function<void(const std::string &)> callback);
-    void hand_the_typed_line_over(const QString &code);
+    Q_INVOKABLE void hand_the_typed_line_over(const QString &code);
     long long lines() const { return lines_; }
 
     QString output_text_q() const { return QString::fromStdString(output_text()); }

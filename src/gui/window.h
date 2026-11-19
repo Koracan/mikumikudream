@@ -273,7 +273,6 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     Q_INVOKABLE bool key_pressed(int key, int modifiers);
     bool eventFilter(QObject *watched, QEvent *event) override;
     Q_INVOKABLE void close_the_panel(const QString &name);
-    Q_INVOKABLE void console_line_entered(const QString &code);
     Q_INVOKABLE void language_pressed();
     Q_INVOKABLE void progress_cancel_pressed();
 

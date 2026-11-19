@@ -1401,8 +1401,6 @@ void MainWindow::menu_row_triggered(const QString &name) { trigger(name.toStdStr
 
 void MainWindow::close_the_panel(const QString &name) { the_panel_was_closed(the_cell_of_a_dock(name.toStdString())); }
 
-void MainWindow::console_line_entered(const QString &code) { run_the_console_line(code.toStdString()); }
-
 void MainWindow::language_pressed() {
     operators::Params params;
     params["language"] = language_code(the_language() == Language::Chinese ? Language::English : Language::Chinese);
