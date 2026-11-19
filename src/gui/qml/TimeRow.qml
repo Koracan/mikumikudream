@@ -41,13 +41,11 @@ Item {
 
         property int theZoom: backend.timeView.zoom
         property int theScrollFrame: backend.timeView.scrollFrame
-        property int theLineX: backend.timeView.lineX
         property int theLabelWidth: backend.timeView.labelWidth
         property var theKeys: theRow.theKeyFrames
 
         onTheZoomChanged: requestPaint()
         onTheScrollFrameChanged: requestPaint()
-        onTheLineXChanged: requestPaint()
         onTheKeysChanged: requestPaint()
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
@@ -85,15 +83,6 @@ Item {
             ctx.moveTo(labelWidth - 0.5, 0);
             ctx.lineTo(labelWidth - 0.5, height);
             ctx.stroke();
-            const lineX = theLineX;
-            if (lineX >= labelWidth && lineX <= width) {
-                ctx.strokeStyle = backend.colorHighlight;
-                ctx.lineWidth = 2;
-                ctx.beginPath();
-                ctx.moveTo(lineX, 0);
-                ctx.lineTo(lineX, height);
-                ctx.stroke();
-            }
         }
     }
 }

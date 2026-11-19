@@ -15,7 +15,8 @@ QColor the_selection_text();
 
 //   The band a timeline draws every other row in. The role the old grid read it at was AlternateBase; this window's
 //   dark palette derives that role from the accent, so it is a saturated blue and not the half step above the canvas
-//   the row bands are for. The band is therefore the canvas one step up, at the factor the old grid used.
+//   the row bands are for. The band is therefore the canvas one step up, and the step is one the eye is meant to catch:
+//   on a canvas this dark a hundredth of it is a single unit of 255, which reads as the canvas itself.
 QColor the_row_band_colour();
 
 //   What a checked control is painted with. The fill is the palette's Accent role: that is the role the platform's own
