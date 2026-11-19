@@ -6,13 +6,13 @@ import QtQuick
 Item {
     id: chevron
 
-    property int thickness: 2
+    property int thickness: 1
     property bool pointsDown: false
     property bool pointsLeft: false
     property color ink: backend.colorWindowText
 
-    implicitWidth: 12
-    implicitHeight: 12
+    implicitWidth: 10
+    implicitHeight: 10
 
     readonly property real the_reach: Math.max(1, height / 2 - 2.5)
     readonly property real the_arm: Math.SQRT2 * the_reach + thickness
