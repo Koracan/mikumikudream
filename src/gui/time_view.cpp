@@ -70,21 +70,22 @@ bool is_among(const std::vector<std::string> &identities, const std::string &ide
 
 //   These rows together with the chain that runs from the model row down to them: the chain is read off each row's own
 //   parent cell, so a row the selection names brings what it hangs under and nothing else comes with it.
-std::vector<bool> the_rows_with_their_ancestors(const std::vector<TimelineRow> &rows,
-                                                const std::vector<std::string> &identities) {
-    std::vector<bool> wanted(rows.size(), false);
+std::vector<bool> the_rows_with_their_ancestors(const RowsModel &rows, const std::vector<std::string> &identities) {
+    std::vector<bool> wanted(static_cast<std::size_t>(rows.rows()), false);
     for (const std::string &identity : identities) {
         std::string cursor = identity;
         while (!cursor.empty()) {
-            const auto found = std::find_if(rows.begin(), rows.end(),
-                                            [&cursor](const TimelineRow &one) { return one.identity == cursor; });
-            if (found == rows.end())
+            int at = -1;
+            for (int row = 0; row < rows.rows(); ++row) {
+                if (rows.identity_of(row) == cursor) {
+                    at = row;
+                    break;
+                }
+            }
+            if (at < 0 || wanted[static_cast<std::size_t>(at)])
                 break;
-            const std::size_t at = static_cast<std::size_t>(found - rows.begin());
-            if (wanted[at])
-                break;
-            wanted[at] = true;
-            cursor = found->parent;
+            wanted[static_cast<std::size_t>(at)] = true;
+            cursor = rows.parent_of(at);
         }
     }
     return wanted;
@@ -200,22 +201,20 @@ int TimeView::diamond_half() const { return std::max(2, std::min(4, px_per_frame
 //   The key a press lands on: the nearest key of this row whose diamond reaches the pixel, measured in the same
 //   Manhattan distance the drawn shape has, plus one pixel so a pixel of rounding at the edge still counts.
 int TimeView::key_at(int row, double x, double y) const {
-    if (row < 0 || row >= static_cast<int>(drawn_.size()))
-        return -1;
-    const TimelineRow &one = drawn_[static_cast<std::size_t>(row)];
-    if (one.aggregate)
+    const int source = table_row_of(row);
+    if (source < 0 || rows_model_ == nullptr || rows_model_->row_is_aggregate(source))
         return -1;
     const double reach = diamond_half() + 1.0;
     const double centre_y = kRulerHeight + (row - scroll_row_) * kRowHeight + kRowHeight / 2.0;
     int best = -1;
     double best_distance = 0.0;
-    for (const FrameIndex frame : one.keys) {
-        const double centre_x = x_of_frame(static_cast<int>(frame));
+    for (const int frame : keys_of_row(row)) {
+        const double centre_x = x_of_frame(frame);
         const double distance = std::abs(x - centre_x) + std::abs(y - centre_y);
         if (distance > reach)
             continue;
-        if (best < 0 || distance < best_distance || (distance == best_distance && static_cast<int>(frame) < best)) {
-            best = static_cast<int>(frame);
+        if (best < 0 || distance < best_distance || (distance == best_distance && frame < best)) {
+            best = frame;
             best_distance = distance;
         }
     }
@@ -268,26 +267,44 @@ QRect TimeView::band_rect() const {
     return QRect(left, top, std::max(0, right - left), std::max(0, bottom - top));
 }
 
+int TimeView::table_row_of(int slot) const {
+    if (slot < 0 || slot >= static_cast<int>(drawn_.size()))
+        return -1;
+    return drawn_[static_cast<std::size_t>(slot)];
+}
+
 const std::string &TimeView::identity_of_row(int row) const {
-    if (row < 0 || row >= static_cast<int>(drawn_.size()))
+    const int source = table_row_of(row);
+    if (source < 0 || rows_model_ == nullptr)
         return kAnEmptyIdentity;
-    return drawn_[static_cast<std::size_t>(row)].identity;
+    return rows_model_->identity_of(source);
+}
+
+const std::string &TimeView::drawn_identity(int slot) const { return identity_of_row(slot); }
+
+const std::vector<int> &TimeView::keys_of_row(int row) const {
+    static const std::vector<int> none;
+    const int source = table_row_of(row);
+    if (source < 0 || rows_model_ == nullptr)
+        return none;
+    return rows_model_->key_frames_of(source);
 }
 
 bool TimeView::cell_of(int row, int frame) const {
-    if (row < 0 || row >= static_cast<int>(drawn_.size()))
-        return false;
-    for (const FrameIndex one : drawn_[static_cast<std::size_t>(row)].keys) {
-        if (static_cast<int>(one) == frame)
+    for (const int one : keys_of_row(row)) {
+        if (one == frame)
             return true;
     }
     return false;
 }
 
+//   The page is the one thing both sides ask: the rows the filter let through, from scroll_row_ on, as many as the grid
+//   holds. The list the scene builds carries exactly these rows, so it never scrolls and can hold no offset of its own.
 bool TimeView::row_is_drawn(int row) const {
-    if (row < 0 || static_cast<std::size_t>(row) >= drawn_mask_.size())
+    if (row < 0 || static_cast<std::size_t>(row) >= drawn_at_.size())
         return false;
-    return drawn_mask_[static_cast<std::size_t>(row)];
+    const int slot = drawn_at_[static_cast<std::size_t>(row)];
+    return slot >= scroll_row_ && slot < scroll_row_ + rows_on_screen();
 }
 
 int TimeView::ruler_step() const { return the_ruler_step(px_per_frame_); }
@@ -303,6 +320,7 @@ TimeView::TimeBefore TimeView::the_before() const {
     was.scroll_frame = scroll_frame_;
     was.scroll_row = scroll_row_;
     was.filter = filter_;
+    was.grid_height = grid_height_;
     was.drawn_rows = drawn_.size();
     was.drawn_keys = the_keys_of_the_drawn_rows();
     return was;
@@ -314,6 +332,10 @@ void TimeView::announce(const TimeBefore &was) {
     const bool the_switch_moved = was.playing != playing_;
     const bool the_display_moved = was.px != px_per_frame_ || was.scroll_frame != scroll_frame_ ||
                                    was.scroll_row != scroll_row_ || was.filter != filter_;
+    //   The list the scene builds is one page of the rows the filter lets through: a page that moved, by the scroll row or
+    //   by the room the grid has, builds it again even though no row entered or left the filter.
+    if ((was.scroll_row != scroll_row_ || was.grid_height != grid_height_) && filter_model_ != nullptr)
+        filter_model_->refilter();
     const int line_x = x_of_frame(frame_);
     const bool the_line_moved = line_x != line_x_;
     line_x_ = line_x;
@@ -346,12 +368,10 @@ void TimeView::set_range(int start_frame, int end_frame) {
     announce(was);
 }
 
-void TimeView::show_rows(const std::vector<TimelineRow> &rows, int start_frame, int end_frame, int cursor_frame,
-                         bool playing, int fps) {
+void TimeView::show_rows(int start_frame, int end_frame, int cursor_frame, bool playing, int fps) {
     const TimeBefore was = the_before();
     playing_ = playing;
     fps_ = fps;
-    all_rows_ = rows;
     start_ = start_frame;
     end_ = std::max(start_frame, end_frame);
     frame_ = clamped_frame(cursor_frame);
@@ -425,19 +445,20 @@ int TimeView::set_display(int px_per_frame, int scroll_frame, int scroll_row, in
 void TimeView::choose_the_rows() {
     const std::vector<std::string> standing = the_rows_the_selection_stands_on(marked_, the_main_);
     std::vector<bool> under_the_selection;
-    if (filter_ == RowFilter::Selected)
-        under_the_selection = the_rows_with_their_ancestors(all_rows_, standing);
+    if (rows_model_ != nullptr && filter_ == RowFilter::Selected)
+        under_the_selection = the_rows_with_their_ancestors(*rows_model_, standing);
+    const int rows = rows_model_ != nullptr ? rows_model_->rows() : 0;
     drawn_.clear();
-    drawn_mask_.assign(all_rows_.size(), false);
-    for (std::size_t index = 0; index < all_rows_.size(); ++index) {
-        const TimelineRow &one = all_rows_[index];
+    drawn_at_.assign(static_cast<std::size_t>(rows), -1);
+    for (int index = 0; index < rows; ++index) {
         bool show = false;
         switch (filter_) {
         case RowFilter::Selected:
-            show = index < under_the_selection.size() && under_the_selection[index];
+            show = static_cast<std::size_t>(index) < under_the_selection.size() &&
+                   under_the_selection[static_cast<std::size_t>(index)];
             break;
         case RowFilter::WithKeys:
-            show = !one.keys.empty() || is_among(standing, one.identity);
+            show = !rows_model_->key_frames_of(index).empty() || is_among(standing, rows_model_->identity_of(index));
             break;
         case RowFilter::All:
             show = true;
@@ -445,8 +466,8 @@ void TimeView::choose_the_rows() {
         }
         if (!show)
             continue;
-        drawn_mask_[index] = true;
-        drawn_.push_back(one);
+        drawn_at_[static_cast<std::size_t>(index)] = static_cast<int>(drawn_.size());
+        drawn_.push_back(index);
     }
     scroll_row_ = clamp_scroll_row(scroll_row_);
     if (filter_model_ != nullptr)
@@ -626,8 +647,6 @@ void TimeView::wheel_the_grid(int notches, bool ctrl, bool shift) {
         set_display(-1, -1, scroll_row_ - notches, -1);
 }
 
-void TimeView::scroll_the_rows(int row) { set_display(-1, -1, row, -1); }
-
 void TimeView::set_the_grid_extent(int width, int height) {
     if (width == grid_width_ && height == grid_height_)
         return;
@@ -668,15 +687,17 @@ void TimeView::report_the_row_nodes() {
 
 std::size_t TimeView::the_keys_of_the_drawn_rows() const {
     std::size_t keys = 0;
-    for (const TimelineRow &one : drawn_)
-        keys += one.keys.size();
+    if (rows_model_ == nullptr)
+        return keys;
+    for (const int source : drawn_)
+        keys += rows_model_->key_frames_of(source).size();
     return keys;
 }
 
 TimeView::CellClick TimeView::click_cell(const std::string &identity, int frame, bool blank) {
     int row = -1;
-    for (int slot = 0; slot < static_cast<int>(drawn_.size()); ++slot) {
-        if (drawn_[static_cast<std::size_t>(slot)].identity == identity) {
+    for (int slot = 0; slot < drawn_count(); ++slot) {
+        if (identity_of_row(slot) == identity) {
             row = slot;
             break;
         }
@@ -685,7 +706,7 @@ TimeView::CellClick TimeView::click_cell(const std::string &identity, int frame,
         return CellClick::Unknown;
     //   A row that names a group or a model speaks for the keys beneath it: its diamond says this frame has keys and
     //   names no key of its own, so it is the same click as a blank cell.
-    if (drawn_[static_cast<std::size_t>(row)].aggregate)
+    if (rows_model_ != nullptr && rows_model_->row_is_aggregate(table_row_of(row)))
         return CellClick::Aggregate;
     if (blank || !cell_of(row, frame))
         return CellClick::Blank;

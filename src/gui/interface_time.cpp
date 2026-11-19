@@ -53,13 +53,13 @@ std::string the_time_view_text(const TimeView &view, const session::KeySelection
                                const values::RowModel &rows) {
     const TimeView::Display display = view.display();
     std::string drawn;
-    for (const TimelineRow &one : view.rows())
-        drawn += (drawn.empty() ? "" : ",") + a_quoted(one.identity);
+    for (int slot = 0; slot < view.drawn_count(); ++slot)
+        drawn += (drawn.empty() ? "" : ",") + a_quoted(view.drawn_identity(slot));
     const session::SelectedKey main = the_keys.present() ? the_keys.keys.back() : the_keys.anchor;
     return std::string("{\"zoom\":") + an_integer(display.px_per_frame) +
            ",\"scroll\":" + an_integer(display.scroll_frame) + ",\"scroll_row\":" + an_integer(display.scroll_row) +
            ",\"filter\":" + a_quoted(row_filter_name(display.filter)) +
-           ",\"rows\":" + an_integer(static_cast<long long>(view.rows().size())) +
+           ",\"rows\":" + an_integer(static_cast<long long>(view.drawn_count())) +
            ",\"start\":" + an_integer(view.start_frame()) + ",\"end\":" + an_integer(view.end_frame()) +
            ",\"frame\":" + an_integer(view.frame()) + ",\"playing\":" + (view.playing() ? "true" : "false") +
            ",\"line_x\":" + an_integer(view.line_x()) + ",\"band_active\":" + (view.band_active() ? "true" : "false") +
@@ -96,7 +96,12 @@ const std::vector<operators::DataField> &the_time_view_declaration() {
         {"band_y", DataType::Integer, false, {}, "the top pixel of that rectangle in the grid, 0 when none is drawn"},
         {"band_width", DataType::Integer, false, {}, "the width of that rectangle in pixels, 0 when none is drawn"},
         {"band_height", DataType::Integer, false, {}, "the height of that rectangle in pixels, 0 when none is drawn"},
-        {"drawn", DataType::List, false, {}, "the identity of each row the grid draws"},
+        {"drawn",
+         DataType::List,
+         false,
+         {},
+         "the identity of each row this view's filter lets through, in the row table's order: the grid draws the page of"
+         " them that fits from scroll_row on"},
         {"selected_key_present",
          DataType::Boolean,
          false,

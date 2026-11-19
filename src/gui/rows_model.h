@@ -47,6 +47,9 @@ class RowsModel : public QAbstractListModel {
     long long rebuilds() const { return rebuilds_; }
     int rows() const { return static_cast<int>(cells_.size()); }
     const std::string &identity_of(int row) const;
+    const std::string &parent_of(int row) const;
+    const std::vector<int> &key_frames_of(int row) const;
+    bool row_is_aggregate(int row) const;
     bool row_is_marked(int row) const;
     bool row_is_the_main(int row) const;
     bool row_is_expanded(int row) const;
@@ -59,6 +62,7 @@ class RowsModel : public QAbstractListModel {
     struct Cell {
         std::string identity;
         std::string name;
+        std::string parent;
         values::RowClass kind = values::RowClass::Model;
         std::string kind_text;
         int indent = 0;

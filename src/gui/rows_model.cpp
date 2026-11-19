@@ -105,6 +105,7 @@ void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::s
         Cell cell;
         cell.identity = row.identity.text();
         cell.name = row.name;
+        cell.parent = row.parent;
         cell.kind = values::row_class_of(row);
         cell.kind_text = mmdm::gui::tr(the_kind_key(cell.kind)).toStdString();
         cell.indent = row.level;
@@ -190,6 +191,24 @@ const std::string &RowsModel::identity_of(int row) const {
     if (row < 0 || row >= static_cast<int>(cells_.size()))
         return empty;
     return cells_[static_cast<std::size_t>(row)].identity;
+}
+
+const std::string &RowsModel::parent_of(int row) const {
+    static const std::string empty;
+    if (row < 0 || row >= static_cast<int>(cells_.size()))
+        return empty;
+    return cells_[static_cast<std::size_t>(row)].parent;
+}
+
+const std::vector<int> &RowsModel::key_frames_of(int row) const {
+    static const std::vector<int> empty;
+    if (row < 0 || row >= static_cast<int>(cells_.size()))
+        return empty;
+    return cells_[static_cast<std::size_t>(row)].key_frames;
+}
+
+bool RowsModel::row_is_aggregate(int row) const {
+    return row >= 0 && row < static_cast<int>(cells_.size()) && cells_[static_cast<std::size_t>(row)].aggregate;
 }
 
 bool RowsModel::row_is_marked(int row) const {
