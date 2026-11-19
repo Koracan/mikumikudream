@@ -10,120 +10,147 @@ Rectangle {
     border.color: backend.colorMid
     Component.onCompleted: backend.register_named("mmdm_time_view", panel)
 
+    //   A press that lands on nothing a control put here gives this panel the keyboard: it is what takes the keyboard out
+    //   of the frame box (whose unconfirmed number is confirmed on the way out) and it is what leaves the arrow keys to
+    //   the frame instead of to the structure tree that held them.
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton
+        onPressed: () => panel.forceActiveFocus()
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 4
         spacing: 4
 
-        Flow {
+        RowLayout {
             id: theControls
             Layout.fillWidth: true
             Layout.preferredHeight: implicitHeight
             spacing: 6
 
-            Button {
-                id: thePlay
-                objectName: "mmdm_time_view_play"
-                text: backend.timeView.playLabel
-                onClicked: backend.timeView.play_pause_pressed()
-                Component.onCompleted: backend.register_named("mmdm_time_view_play", thePlay)
-            }
+            Flow {
+                id: theReadings
+                Layout.fillWidth: true
+                Layout.preferredHeight: implicitHeight
+                spacing: 6
 
-            TextField {
-                id: theFrame
-                objectName: "mmdm_time_view_frame"
-                width: 80
-                horizontalAlignment: TextInput.AlignRight
-                validator: IntValidator {
+                Button {
+                    id: thePlay
+                    objectName: "mmdm_time_view_play"
+                    text: backend.timeView.playLabel
+                    onClicked: backend.timeView.play_pause_pressed()
+                    Component.onCompleted: backend.register_named("mmdm_time_view_play", thePlay)
                 }
-                onAccepted: backend.timeView.submit_the_frame(text)
-                Component.onCompleted: backend.register_named("mmdm_time_view_frame", theFrame)
 
-                Binding {
-                    target: theFrame
-                    property: "text"
-                    value: backend.timeView.frameText
-                    when: !theFrame.activeFocus
-                    restoreMode: Binding.RestoreBindingOrValue
-                }
-            }
-
-            Label {
-                objectName: "mmdm_time_view_range"
-                width: Math.min(implicitWidth, 200)
-                text: backend.timeView.rangeText
-                color: backend.colorWindowText
-                elide: Text.ElideRight
-            }
-
-            Label {
-                objectName: "mmdm_time_view_time"
-                width: Math.min(implicitWidth, 170)
-                text: backend.timeView.timeText
-                color: backend.colorWindowText
-                elide: Text.ElideRight
-            }
-
-            ButtonGroup {
-                id: theFilterGroup
-                exclusive: true
-            }
-
-            //   The three filters are one control in three states, so its look stands here once and every state is painted
-            //   from the same pair of roles: the checked fill with the ink the platform puts on it, and the canvas with its
-            //   hairline for a row that is not the chosen one.
-            Repeater {
-                model: [
-                    {
-                        filter: "selected",
-                        name: "mmdm_time_view_filter",
-                        label: backend.timeView.filterSelectedLabel
-                    },
-                    {
-                        filter: "with_keys",
-                        name: "mmdm_time_view_filter_with_keys",
-                        label: backend.timeView.filterKeysLabel
-                    },
-                    {
-                        filter: "all",
-                        name: "mmdm_time_view_filter_all",
-                        label: backend.timeView.filterAllLabel
+                TextField {
+                    id: theFrame
+                    objectName: "mmdm_time_view_frame"
+                    width: 80
+                    horizontalAlignment: TextInput.AlignRight
+                    validator: IntValidator {
                     }
-                ]
-
-                delegate: Button {
-                    id: theFilter
-                    required property var modelData
-
-                    objectName: theFilter.modelData.name
-                    text: theFilter.modelData.label
-                    checkable: true
-                    ButtonGroup.group: theFilterGroup
-                    onClicked: backend.timeView.choose_the_filter(theFilter.modelData.filter)
-                    Component.onCompleted: backend.register_named(theFilter.objectName, theFilter)
+                    onEditingFinished: {
+                        backend.timeView.submit_the_frame(text);
+                        text = backend.timeView.frameText;
+                    }
+                    onActiveFocusChanged: if (theFrame.activeFocus)
+                        theFrame.selectAll()
+                    Component.onCompleted: backend.register_named("mmdm_time_view_frame", theFrame)
 
                     Binding {
-                        target: theFilter
-                        property: "checked"
-                        value: backend.timeView.filterName === theFilter.modelData.filter
+                        target: theFrame
+                        property: "text"
+                        value: backend.timeView.frameText
+                        when: !theFrame.activeFocus
                         restoreMode: Binding.RestoreBindingOrValue
                     }
+                }
 
-                    background: Rectangle {
-                        implicitWidth: 80
-                        implicitHeight: 24
-                        radius: 2
-                        color: theFilter.checked ? backend.colorCheckFill : backend.colorBase
-                        border.width: theFilter.checked ? 0 : 1
-                        border.color: backend.colorButton
-                    }
+                Label {
+                    objectName: "mmdm_time_view_range"
+                    width: Math.min(implicitWidth, 200)
+                    text: backend.timeView.rangeText
+                    color: backend.colorWindowText
+                    elide: Text.ElideRight
+                }
 
-                    contentItem: Text {
-                        text: theFilter.text
-                        font: theFilter.font
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                        color: theFilter.checked ? backend.colorCheckText : backend.colorText
+                Label {
+                    objectName: "mmdm_time_view_time"
+                    width: Math.min(implicitWidth, 170)
+                    text: backend.timeView.timeText
+                    color: backend.colorWindowText
+                    elide: Text.ElideRight
+                }
+            }
+
+            Row {
+                id: theFilters
+                Layout.preferredWidth: implicitWidth
+                spacing: 6
+
+                ButtonGroup {
+                    id: theFilterGroup
+                    exclusive: true
+                }
+
+                //   The three filters are one control in three states, so its look stands here once and every state is
+                //   painted from the same pair of roles: the checked fill with the ink the platform puts on it, and the
+                //   canvas with its hairline for a row that is not the chosen one.
+                Repeater {
+                    model: [
+                        {
+                            filter: "selected",
+                            name: "mmdm_time_view_filter",
+                            label: backend.timeView.filterSelectedLabel
+                        },
+                        {
+                            filter: "with_keys",
+                            name: "mmdm_time_view_filter_with_keys",
+                            label: backend.timeView.filterKeysLabel
+                        },
+                        {
+                            filter: "all",
+                            name: "mmdm_time_view_filter_all",
+                            label: backend.timeView.filterAllLabel
+                        }
+                    ]
+
+                    delegate: Button {
+                        id: theFilter
+                        required property var modelData
+
+                        objectName: theFilter.modelData.name
+                        text: theFilter.modelData.label
+                        checkable: true
+                        ButtonGroup.group: theFilterGroup
+                        onClicked: backend.timeView.choose_the_filter(theFilter.modelData.filter)
+                        Component.onCompleted: backend.register_named(theFilter.objectName, theFilter)
+
+                        Binding {
+                            target: theFilter
+                            property: "checked"
+                            value: backend.timeView.filterName === theFilter.modelData.filter
+                            restoreMode: Binding.RestoreBindingOrValue
+                        }
+
+                        background: Rectangle {
+                            implicitWidth: 80
+                            implicitHeight: 24
+                            radius: 2
+                            color: theFilter.checked ? backend.colorCheckFill : backend.colorBase
+                            border.width: theFilter.checked ? 0 : 1
+                            border.color: backend.colorButton
+                        }
+
+                        contentItem: Text {
+                            text: theFilter.text
+                            font: theFilter.font
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            color: theFilter.checked ? backend.colorCheckText : backend.colorText
+                        }
                     }
                 }
             }
@@ -159,21 +186,18 @@ Rectangle {
                 color: backend.colorMid
             }
 
-            Rectangle {
-                x: backend.timeView.lineX
-                y: 0
-                width: 2
-                height: theGrid.height
-                visible: backend.timeView.lineX >= backend.timeView.labelWidth && backend.timeView.lineX <= theGrid.width
-                color: backend.colorHighlight
-            }
-
             MouseArea {
                 id: thePointer
                 anchors.fill: parent
                 acceptedButtons: Qt.LeftButton
-                onPressed: backend.timeView.press_the_grid(mouse.x, mouse.y)
-                onPositionChanged: if (pressed) backend.timeView.drag_the_grid(mouse.x)
+                onPressed: (mouse) => {
+                    panel.forceActiveFocus();
+                    backend.timeView.press_the_grid(mouse.x, mouse.y);
+                }
+                onPositionChanged: (mouse) => {
+                    if (pressed)
+                        backend.timeView.drag_the_grid(mouse.x);
+                }
                 onReleased: backend.timeView.release_the_grid()
                 onWheel: function (wheel) {
                     const notches = wheel.angleDelta.y / 120;
@@ -191,7 +215,6 @@ Rectangle {
 
                 property int theZoom: backend.timeView.zoom
                 property int theScrollFrame: backend.timeView.scrollFrame
-                property int theLineX: backend.timeView.lineX
                 property int theStart: backend.timeView.startFrame
                 property int theEnd: backend.timeView.endFrame
                 property int theStep: backend.timeView.rulerStep
@@ -199,7 +222,6 @@ Rectangle {
 
                 onTheZoomChanged: requestPaint()
                 onTheScrollFrameChanged: requestPaint()
-                onTheLineXChanged: requestPaint()
                 onTheStartChanged: requestPaint()
                 onTheEndChanged: requestPaint()
                 onTheStepChanged: requestPaint()
@@ -237,15 +259,6 @@ Rectangle {
                     ctx.moveTo(labelWidth - 0.5, 0);
                     ctx.lineTo(labelWidth - 0.5, height);
                     ctx.stroke();
-                    const lineX = theLineX;
-                    if (lineX >= labelWidth && lineX <= width) {
-                        ctx.strokeStyle = backend.colorHighlight;
-                        ctx.lineWidth = 2;
-                        ctx.beginPath();
-                        ctx.moveTo(lineX, 0);
-                        ctx.lineTo(lineX, height);
-                        ctx.stroke();
-                    }
                 }
             }
 
@@ -293,6 +306,18 @@ Rectangle {
                     policy: ScrollBar.AsNeeded
                     Component.onCompleted: backend.register_named("mmdm_time_view_vscroll", theVScroll)
                 }
+            }
+
+            //   The playhead is one line and it is drawn once: the rows and the ruler are paint of their own, and a line
+            //   each of them drew was a line the row bands and the selection could cover, so the seams were where the
+            //   strokes met rather than where the frames do.
+            Rectangle {
+                x: backend.timeView.lineX
+                y: 0
+                width: 2
+                height: theGrid.height
+                visible: backend.timeView.lineX >= backend.timeView.labelWidth && backend.timeView.lineX <= theGrid.width
+                color: backend.colorHighlight
             }
         }
 
