@@ -2,17 +2,10 @@
 
 #include "gui/language.h"
 
-#include <QtCore/QDir>
-#include <QtCore/QFileInfo>
 #include <QtCore/QString>
 
 namespace mmdm {
 namespace gui {
-namespace {
-
-std::string quoted(const std::string &text) { return "'" + text + "'"; }
-
-}
 
 const std::vector<FileDialogKind> &the_file_dialog_kinds() {
     static const std::vector<FileDialogKind> kinds = {
@@ -44,33 +37,6 @@ QStringList the_name_filters(const FileDialogKind &kind) {
     const QString named =
         tr(kind.filter_key) + QString::fromUtf8(" (") + QString::fromUtf8(kind.globs) + QString::fromUtf8(")");
     return QStringList{named, tr("dialog.filter.all") + QString::fromUtf8(" (*)")};
-}
-
-bool the_chosen_path_is_usable(const FileDialogKind &kind, const std::string &path, std::string *problem) {
-    const auto fail = [&](const std::string &why) {
-        if (problem != nullptr)
-            *problem = std::string("the '") + kind.name + "' dialog answered " + quoted(path) + ": " + why +
-                       "; nothing was done";
-        return false;
-    };
-    if (path.empty())
-        return fail("an empty path names no file");
-    const QFileInfo answered(QString::fromUtf8(path.c_str()));
-    if (kind.saving) {
-        const QDir directory = answered.absoluteDir();
-        if (!directory.exists())
-            return fail("the directory to write into is not there (" + quoted(directory.absolutePath().toStdString()) +
-                        "), and this layer does not create one");
-        if (answered.exists() && answered.isDir())
-            return fail("that name is a directory, so nothing can be written into it");
-        return true;
-    }
-    if (!answered.exists())
-        return fail("there is no file with that name (a typo, or the file was moved)");
-    if (!answered.isFile())
-        return fail("that is not a regular file (a directory may not pass itself off as a model, a motion or a"
-                    " project)");
-    return true;
 }
 
 }

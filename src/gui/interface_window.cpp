@@ -13,10 +13,13 @@
 #include "session/view_write.h"
 
 #include <QtCore/QFileInfo>
+#include <QtCore/QMetaEnum>
 #include <QtCore/QPointF>
 #include <QtCore/QRectF>
 #include <QtCore/QString>
+#include <QtGui/QCursor>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QHoverEvent>
 #include <QtGui/QImage>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QMouseEvent>
@@ -56,6 +59,14 @@ QString the_typed_text_of(int key, bool shift) {
     if (key == Qt::Key_Comma)
         return QString::fromUtf8(",");
     return QString();
+}
+
+//   The pointer's own shape, under the name Qt's enum gives it: the reading a script compares against, since no picture
+//   of a window carries the pointer that would be drawn over it.
+std::string the_cursor_shape_text(const QCursor &cursor) {
+    const QMetaEnum shapes = QMetaEnum::fromType<Qt::CursorShape>();
+    const char *name = shapes.valueToKey(static_cast<int>(cursor.shape()));
+    return name != nullptr ? std::string(name) : std::string();
 }
 
 //   The pixel a window pointer call names, spelled as the two numbers a reader sees beside the window: x first, then
@@ -657,13 +668,19 @@ void register_the_window_calls() {
             {"alt", false, "on = the alt key is held with this event", "", operators::ParamType::Switch},
         },
         AnswerData{"the pointer event this window's item tree received: the item it landed on, the pixel it stood on"
-                   " in both spellings, and where the keyboard stands after it",
+                   " in both spellings, where the keyboard stands after it, and the shape the pointer carries there",
                    {{"item", DataType::Text},
                     {"x", DataType::Number},
                     {"y", DataType::Number},
                     {"device_x", DataType::Integer},
                     {"device_y", DataType::Integer},
-                    {"focus", DataType::Text}}},
+                    {"focus", DataType::Text},
+                    {"cursor",
+                     DataType::Text,
+                     false,
+                     {},
+                     "the shape the pointer takes under this pixel, named as Qt names it (IBeamCursor over a field that"
+                     " holds the keyboard, SizeHorCursor over a number to drag)"}}},
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("window_pointer", answer);
@@ -741,11 +758,19 @@ void register_the_window_calls() {
             }
             const std::string item = landed != nullptr ? the_name_of(landed) : std::string();
             const qreal ratio = the_scene->devicePixelRatio();
+            //   The scene takes the pointer's shape from the item under it, and it takes it on a hover: a move with no
+            //   button held is the event that carries one, so this call hands the scene the hover a hand would, at the
+            //   same pixel, and reads the shape the window then carries.
+            if (type == QEvent::MouseMove && held == Qt::NoButton) {
+                QHoverEvent hover(QEvent::HoverMove, at, global, at, modifiers);
+                QCoreApplication::sendEvent(the_scene, &hover);
+            }
             answer.reading.text = std::string("{\"item\":") + (item.empty() ? std::string("null") : a_quoted(item)) +
                                   ",\"x\":" + json::number(at.x()) + ",\"y\":" + json::number(at.y()) +
                                   ",\"device_x\":" + an_integer(static_cast<long long>(std::llround(at.x() * ratio))) +
                                   ",\"device_y\":" + an_integer(static_cast<long long>(std::llround(at.y() * ratio))) +
-                                  ",\"focus\":" + a_quoted(window->the_focus_name()) + "}";
+                                  ",\"focus\":" + a_quoted(window->the_focus_name()) +
+                                  ",\"cursor\":" + a_quoted(the_cursor_shape_text(the_scene->cursor())) + "}";
             return answer;
         }));
 }

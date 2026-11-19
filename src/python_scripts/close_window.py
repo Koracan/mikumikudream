@@ -18,6 +18,9 @@ def close_after_asking():
         return
     if option == "save":
         mmdm.invoke_operator("trigger_action", action=SAVE_ROW)
+        if mmdm.invoke_operator("state")["data"]["dirty"]:
+            print("the window stays open: the project was not saved")
+            return
     mmdm.invoke_operator("close_window")
 
 

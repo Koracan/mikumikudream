@@ -175,7 +175,8 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     std::string trigger(const std::string &row_name, std::string *problem = nullptr);
 
     //   One file dialog, named by the kind this build declares, put on the display by the one place that does that,
-    //   with this window's modal bookkeeping around it (the control port holds its queue while a dialog is up).
+    //   with this window's modal bookkeeping around it (the control port holds its queue while a dialog is up). An
+    //   empty answer with an empty *problem is the person cancelling: a fact about the dialog, not a failure.
     std::string the_path_asked_for(const std::string &kind, std::string *problem);
 
     std::string run_the_console_line(const std::string &code);
