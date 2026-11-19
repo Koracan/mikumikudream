@@ -137,7 +137,7 @@ void register_the_dialog_calls() {
     add_operator(a_call_with_data(
         "ask_path",
         "ask the person for one path through the file dialog this build puts on the display, and answer the path they"
-        " picked",
+        " picked (an empty path when they cancelled, which is an answer and not a refusal: nothing was done)",
         {
             {"kind", true,
              "which kind of file dialog to ask for (this build declares the kinds listed here; the table of them also"
@@ -161,7 +161,7 @@ void register_the_dialog_calls() {
             }
             std::string why;
             const std::string path = window->the_path_asked_for(kind, &why);
-            if (path.empty()) {
+            if (!why.empty()) {
                 answer.refuse("ask_path: refusing: " + why);
                 answer.reading.text = answer.refusal;
                 return answer;

@@ -74,9 +74,9 @@ def a_field(line, name):
 class TheWindow:
     """One window process and the port it publishes."""
 
-    def __init__(self, exe, platform="windows", timeout=60.0):
+    def __init__(self, exe, platform="windows", timeout=60.0, data_root=None):
         self.exe = os.path.abspath(exe)
-        self.data_root = tempfile.mkdtemp(prefix="mmdm-window-")
+        self.data_root = data_root or tempfile.mkdtemp(prefix="mmdm-window-")
         env = dict(os.environ)
         env["MMDM_DATA_DIR"] = self.data_root
         env["QT_QPA_PLATFORM"] = platform

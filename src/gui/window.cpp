@@ -292,16 +292,38 @@ MainWindow::~MainWindow() {
 
 //   A window that cannot be shown has to say which line of which file it stopped on; Qt's own warnings go to the
 //   debugger when there is no console, and a build machine's log is where they are needed.
+namespace {
+
+//   Qt's own lines that say nothing about this window: the exact text Qt writes and why it is not news. The table is
+//   this narrow on purpose - every other text Qt writes is still printed, whatever its level.
+struct QtLineThatIsNotNews {
+    const char *text;
+    const char *why;
+};
+
+const QtLineThatIsNotNews kQtLinesThatAreNotNews[] = {
+    {"Retrying to obtain clipboard.",
+     "another process holds the clipboard open and Qt retries on its own; the copy or paste the person asked for still"
+     " happens, and this line says only that it took one more try"},
+};
+
+}
+
 void MainWindow::print_the_qt_message(QtMsgType type, const QMessageLogContext &, const QString &text) {
     //   A warning is not a failure: Qt says this when it cannot find a font directory or a device layer for a window
     //   that is meant to have neither (the offscreen way a script runs), and a caller reading the log must be able to
     //   tell that apart from a line where the window stopped.
+    const QByteArray said = text.toUtf8();
+    for (const QtLineThatIsNotNews &one : kQtLinesThatAreNotNews) {
+        if (said == one.text)
+            return;
+    }
     const char *level = "[FAIL]";
     if (type == QtDebugMsg || type == QtInfoMsg)
         level = "[INFO]";
     else if (type == QtWarningMsg)
         level = "[WARN]";
-    std::fprintf(stderr, "%s qt: %s\n", level, text.toUtf8().constData());
+    std::fprintf(stderr, "%s qt: %s\n", level, said.constData());
 }
 
 void MainWindow::load_the_scene() {
@@ -464,7 +486,6 @@ std::string MainWindow::the_path_asked_for(const std::string &kind_name, std::st
     dialog->setProperty("title", mmdm::gui::tr(kind->caption_key));
     dialog->setProperty("nameFilters", the_name_filters(*kind));
     dialog->setProperty("fileMode", kind->saving ? 1 : 0);
-    dialog->setProperty("selectedFile", QUrl());
 
     //   The dialog answers through the event loop, so the wait is one nested loop around it, exactly as the modal
     //   dialog of the widget tree was: the control port holds its queue while a_dialog_is_up_ says a dialog is up.
@@ -478,22 +499,13 @@ std::string MainWindow::the_path_asked_for(const std::string &kind_name, std::st
     QObject::disconnect(rejected);
     note_a_dialog_opened(false);
 
-    //   The dialog's own verdict says whether a path was picked: a dismissed dialog leaves its last answer behind.
+    //   The dialog's own verdict says whether a path was picked: a dismissed dialog leaves its last answer behind, and
+    //   an empty answer is the person saying no, which is one of the two things a dialog is for - not a failure.
     const bool answered_yes = dialog->property("result").toInt() == 1;
     const QUrl picked = answered_yes ? dialog->property("selectedFile").toUrl() : QUrl();
-    const std::string path = picked.isEmpty() ? std::string()
-                                              : (picked.isLocalFile() ? picked.toLocalFile().toStdString()
-                                                                      : picked.toString().toStdString());
-    if (path.empty()) {
-        if (problem != nullptr)
-            *problem = std::string("the '") + kind->name +
-                       "' dialog came back with no path (the person cancelled), so there is nothing to hand on;"
-                       " nothing was done";
+    if (picked.isEmpty())
         return std::string();
-    }
-    if (!the_chosen_path_is_usable(*kind, path, problem))
-        return std::string();
-    return path;
+    return picked.isLocalFile() ? picked.toLocalFile().toStdString() : picked.toString().toStdString();
 }
 
 std::string MainWindow::trigger(const std::string &row_name, std::string *problem) {
@@ -545,18 +557,6 @@ std::string MainWindow::trigger(const std::string &row_name, std::string *proble
             }
         } else if (arg.from == ArgFrom::PhysicsSwitch) {
             value = host_.the_session().edit().project().session().physics ? "off" : "on";
-        } else if (arg.from == ArgFrom::Path) {
-            std::string why;
-            value = the_path_asked_for(arg.dialog_kind, &why);
-            if (value.empty()) {
-                const std::string said = row_name + ": refusing: " + why;
-                if (problem != nullptr)
-                    *problem = said;
-                std::fprintf(stderr, "[FAIL] %s\n", said.c_str());
-                std::fflush(stderr);
-                say("failed: " + said);
-                return said;
-            }
         }
         params[arg.name] = value;
         if (arg.name == "panel")

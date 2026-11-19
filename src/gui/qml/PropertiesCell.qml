@@ -19,6 +19,10 @@ Column {
     //   The pixels one notch of a drag is worth.
     readonly property int the_pixels_of_a_notch: 4
 
+    //   Whether this cell holds the keyboard: the item the window hands keys to, not the focus intent (which survives
+    //   the window losing the foreground) and not the activation (which a window behind another one does not have).
+    readonly property bool the_keyboard_is_here: field.Window.activeFocusItem === field
+
     width: parent ? parent.width : 0
     height: visible ? implicitHeight : 0
     spacing: 4
@@ -94,8 +98,8 @@ Column {
             MouseArea {
                 objectName: "mmdm_prop_" + cell.component + "_number"
                 anchors.fill: parent
-                enabled: !field.activeFocus && cell.canType
-                cursorShape: Qt.SizeHorCursor
+                enabled: !cell.the_keyboard_is_here && cell.canType
+                cursorShape: cell.the_keyboard_is_here ? Qt.IBeamCursor : Qt.SizeHorCursor
 
                 property real the_press_at: 0
                 property int the_notches_sent: 0
