@@ -139,13 +139,11 @@ class TimeView : public QObject {
     QString frame_text() const;
     std::string frame_text_error() const { return frame_text_error_; }
 
-    enum class CellClick { Unknown, Blank, Aggregate, Selected };
-    CellClick click_cell(const std::string &identity, int frame, bool blank = false);
-
     void set_frame_move_callback(std::function<void(int frame)> callback);
     void set_play_pause_callback(std::function<void()> callback);
-    void set_cell_clicked(std::function<void(const std::string &, int, int, bool)> callback);
-    void set_cell_dragged(std::function<void(const std::string &, int, const std::string &, int)> callback);
+    //   The one thing this view does with a gesture it has recorded: it tells the window, which runs the gesture's
+    //   script. The view decides nothing itself - what a press means is the script's call, made from the answer below.
+    void set_gesture_callback(std::function<void()> callback);
     void set_delete_pressed(std::function<void()> callback);
     bool send_key(int key);
     long long delete_presses() const { return delete_presses_; }
@@ -162,6 +160,37 @@ class TimeView : public QObject {
     int line_x() const { return line_x_; }
     bool band_active() const { return band_active_; }
     QRect band_rect() const;
+
+    //   One gesture of the pointer over the grid, as this view holds it: where the press landed, where the pointer
+    //   stands now, what the two cells name and what the diamonds under the press are. Every cell of it is read off the
+    //   page the grid draws, so a press and the diamonds under it cannot disagree. Recording one writes this view and
+    //   nothing else, and it is answered as it stands: an answer nothing acts on leaves the session where it was.
+    struct Gesture {
+        enum class Phase { None, Press, Drag, Release };
+        enum class Region { Outside, Names, Ruler, Grid };
+        Phase phase = Phase::None;
+        Region region = Region::Outside;  // where the press landed
+        Region pointer = Region::Outside; // where the pointer stands now
+        bool ctrl = false;
+        bool shift = false;
+        double press_x = 0.0;
+        double press_y = 0.0;
+        int from_slot = -1; // the row the press landed on, -1 when it landed on none
+        int from_frame = 0;
+        int to_slot = -1; // the row the pointer stands on, clamped to the page the grid shows
+        int to_frame = 0;
+        bool aggregate = false; // the pressed row folds the rows under it, so its diamond is hollow
+        bool has_key = false;   // the pressed cell holds a key
+        int key_frame = -1;     // the diamond the press stands on, -1 when the pixel is on none
+        int key_x = 0;          // that diamond's centre, in the grid's pixels
+        int key_y = 0;
+        bool band = false;   // the pointer has been more than the threshold away from the press at some point
+        bool beyond = false; // it is more than the threshold away right now, which is what the grid draws
+        QRect band_rect;     // the rectangle the two cells cover, in the grid's pixels
+        bool pressing() const { return phase == Phase::Press || phase == Phase::Drag; }
+        bool names_a_row() const { return from_slot >= 0; }
+    };
+    const Gesture &gesture() const { return gesture_; }
     std::string range_text() const;
     std::string time_text() const;
     std::string data_text() const;
@@ -263,7 +292,13 @@ class TimeView : public QObject {
     int x_of_frame(int frame) const;
     int frame_of_x(int x) const;
     int row_at(int y) const;
+    //   The diamond a pixel of one row stands on: the nearest key whose diamond reaches it, -1 when none does. It is
+    //   the one hit rule the press and the answer both read.
     int key_at(int row, double x, double y) const;
+    Gesture::Region region_of(double x, double y) const;
+    void note_the_press(double x, double y, int modifiers);
+    void note_the_pointer(double x, double y);
+    QRect the_band_between(int from_slot, int to_slot, int from_frame, int to_frame) const;
     int the_row_on_screen(int y) const;
     int the_frame_on_screen(int x) const;
     int the_last_row_on_screen() const;
@@ -307,23 +342,12 @@ class TimeView : public QObject {
     int reported_rows_ = 0;
     int reported_keys_ = 0;
     QTimer *the_node_report_ = nullptr;
-    bool scrubbing_ = false;
-    int dragged_frame_ = 0;
-    bool band_pressing_ = false;
-    bool band_moved_ = false;
+    Gesture gesture_;
     bool band_active_ = false;
-    double band_press_x_ = 0.0;
-    double band_press_y_ = 0.0;
-    int band_from_row_ = 0;
-    int band_from_frame_ = 0;
-    int band_to_row_ = 0;
-    int band_to_frame_ = 0;
-    int band_modifiers_ = 0;
     std::string frame_text_error_;
     std::function<void(int)> frame_move_;
     std::function<void()> play_pause_;
-    std::function<void(const std::string &, int, int, bool)> cell_clicked_;
-    std::function<void(const std::string &, int, const std::string &, int)> cell_dragged_;
+    std::function<void()> gesture_happened_;
     std::function<void()> delete_pressed_;
 };
 

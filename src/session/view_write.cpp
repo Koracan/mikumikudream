@@ -206,6 +206,12 @@ Selection the_selection_after_a_camera_click(const Selection &old, values::Selec
     return next;
 }
 
+Selection the_keys_cleared(const Selection &old) {
+    Selection next = old;
+    next.keys = KeySelection{};
+    return next;
+}
+
 Selection the_selection_without_its_marks(const Selection &old) {
     Selection next = old;
     next.bones.clear();
