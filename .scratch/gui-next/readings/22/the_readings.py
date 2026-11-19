@@ -244,11 +244,13 @@ def main(argv):
 
         print("== two: the playhead is still one line")
         rows_holding_a_key = []
+        the_kind_of = {}
         row_model = call(window, "row_model", "'row_model'")["data"]["rows"]
         for identity in shown["drawn"]:
             for one in row_model:
                 if one["identity"] == identity and shown["frame"] in one["key_frames"]:
                     rows_holding_a_key.append(identity)
+                    the_kind_of[identity] = one.get("kind")
         call(window, "frame_12", "'set_frame', frame=12")
         alone_shot = os.path.join(shots, "the_line_alone.png")
         call(window, "screenshot_line_alone", "'screenshot', path=" + a_quoted(alone_shot))
@@ -271,10 +273,26 @@ def main(argv):
         with_keys = the_runs_of_a_colour(shot, x_from_20, x_to_20, y_from, y_to, [line_colour])
         print("  at frame 20 four key(s) stand on it (%s); the line's own colour then holds %s"
               % (rows_holding_a_key, json.dumps({x: one for x, one in with_keys.items() if one["pixels"]})))
-        judge("with keys on it, the line is broken only by them: one run more than the keys laid on it",
-              sorted({one["runs"] for one in with_keys.values() if one["pixels"]}), [1 + len(rows_holding_a_key)])
+        #   A solid key hides the line for its whole height; an aggregate row's mark is hollow, so the line still
+        #   runs through its inside and is interrupted only where the outline crosses the column twice.
+        solid_rows = [one for one in rows_holding_a_key if the_kind_of.get(one) not in ("model", "group")]
+        hollow_rows = [one for one in rows_holding_a_key if the_kind_of.get(one) in ("model", "group")]
+        expected_runs = 1 + len(solid_rows) + 2 * len(hollow_rows)
+        line_column = (grid.box["x"] + shown["line_x"]) * grid.ratio + 1
+        through = {one: the_pixel(shot, (line_column, grid.y_of_row(grid.row_of(shown, one)) * grid.ratio))
+                   for one in rows_holding_a_key}
+        print("  solid rows %s hide the line, hollow rows %s let it through: %s; expected %d run(s)"
+              % (solid_rows, hollow_rows, json.dumps(through), expected_runs))
+        judge("the line is hidden by each solid key and shows through each hollow mark",
+              [through[one] == line_colour for one in hollow_rows] + [through[one] != line_colour
+                                                                      for one in solid_rows],
+              [True] * len(rows_holding_a_key))
+        judge("with keys on it, the line is broken by each solid key and by both vertices of each hollow mark",
+              sorted({one["runs"] for one in with_keys.values() if one["pixels"]}), [expected_runs])
         numbers["line"] = {"line_x_at_12": line_x, "colour": line_colour, "alone": alone,
-                           "keys_on_the_line_at_20": rows_holding_a_key, "with_keys": with_keys}
+                           "keys_on_the_line_at_20": rows_holding_a_key, "solid_rows": solid_rows,
+                           "hollow_rows": hollow_rows, "expected_runs": expected_runs,
+                           "line_at_each_row_centre": through, "with_keys": with_keys}
         a_crop(alone_shot, (x_from - 30, y_from, x_to + 30, y_to),
                os.path.join(shots, "the_line_through_the_rows_at_2x.png"), 2)
         call(window, "frame_20_again", "'set_frame', frame=20")

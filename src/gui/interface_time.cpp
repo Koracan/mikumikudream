@@ -300,6 +300,13 @@ void register_the_time_calls() {
              "on = a shift click: add every key that exists in the block of rows and frames between the selected"
              " set's anchor and this cell; off = this one cell (the default)",
              "", operators::ParamType::Switch},
+            {"blank", false,
+             "on = the pointer landed on no diamond (a blank cell, an aggregate row's hollow mark, or the room under"
+             " the last row with an empty --row): the key set is cleared and the cursor stays where it stood; off ="
+             " the click names a key's diamond (the default). A pointer needs it because a diamond is centred on its"
+             " cell's left edge, so a press just right of the key still lands in the key's own cell and the row and"
+             " frame cannot tell the two apart",
+             "", operators::ParamType::Switch},
         },
         AnswerData{"the cell this call clicked: its row, its frame, and whether that frame folds a whole group",
                    {{"row", DataType::Text}, {"frame", DataType::Integer}, {"aggregate", DataType::Boolean}}},
@@ -325,8 +332,10 @@ void register_the_time_calls() {
             }
             mmdm::Switch ctrl_switch = mmdm::Switch::Off;
             mmdm::Switch shift_switch = mmdm::Switch::Off;
+            mmdm::Switch blank_switch = mmdm::Switch::Off;
             for (const std::pair<const char *, mmdm::Switch *> one :
-                 {std::make_pair("ctrl", &ctrl_switch), std::make_pair("shift", &shift_switch)}) {
+                 {std::make_pair("ctrl", &ctrl_switch), std::make_pair("shift", &shift_switch),
+                  std::make_pair("blank", &blank_switch)}) {
                 const std::string text = operators::param_text(params, one.first);
                 if (text.empty())
                     continue;
@@ -339,6 +348,18 @@ void register_the_time_calls() {
             }
             const bool ctrl = ctrl_switch == mmdm::Switch::On;
             const bool shift = shift_switch == mmdm::Switch::On;
+            const bool blank = blank_switch == mmdm::Switch::On;
+            //   A blank press under the last row names no row at all: there is no cell there, so the set goes and the
+            //   anchor names the frame alone.
+            if (blank && identity.empty()) {
+                session::Selection selection = view.selection();
+                selection.keys.keys.clear();
+                selection.keys.anchor = session::SelectedKey{std::string(), static_cast<FrameIndex>(frame)};
+                answer.view() = session::write_the_selection(view, selection);
+                answer.reading.text =
+                    std::string("{\"row\":\"\",\"frame\":") + an_integer(frame) + ",\"aggregate\":false}";
+                return answer;
+            }
             const values::RowModel &rows = operators::the_rows_of(edit);
             if (find_row(rows, identity) == nullptr) {
                 answer.refuse("time_cell: refusing: the row '" + identity + "' is not in this session's row model (" +
@@ -346,7 +367,7 @@ void register_the_time_calls() {
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            const TimeView::CellClick landed = time_view->click_cell(identity, frame);
+            const TimeView::CellClick landed = time_view->click_cell(identity, frame, blank);
             if (landed == TimeView::CellClick::Unknown) {
                 answer.refuse("time_cell: refusing: the row '" + identity +
                               "' is not one the time view draws with its filter; nothing was done");

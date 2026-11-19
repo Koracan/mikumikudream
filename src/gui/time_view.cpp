@@ -488,7 +488,7 @@ void TimeView::drag_the_grid(double x, double y) {
         const int frame = clamped(frame_of_x(static_cast<int>(x)), start_, end_);
         if (!scrubbing_) {
             scrubbing_ = true;
-            dragged_frame_ = frame;
+            dragged_frame_ = clamped(frame_of_x(static_cast<int>(pressed_x_)), start_, end_);
         }
         report_a_dragged_frame(frame);
         return;
@@ -515,18 +515,23 @@ void TimeView::release_the_grid() {
         return;
     }
     const int row = row_at(y);
-    if (row < 0)
+    if (row < 0) {
+        //   Under the last row there is no cell: the room is blank, so the press clears the key set the same way and
+        //   names no row.
+        if (cell_clicked_)
+            cell_clicked_(std::string(), clamped(frame_of_x(x), start_, end_), pressed_modifiers_, true);
         return;
+    }
     const int key_frame = key_at(row, pressed_x_, pressed_y_);
     if (key_frame >= 0) {
         if (cell_clicked_)
-            cell_clicked_(identity_of_row(row), key_frame, pressed_modifiers_);
+            cell_clicked_(identity_of_row(row), key_frame, pressed_modifiers_, false);
         return;
     }
     //   The cell's own frame, not a diamond's: a blank cell and an aggregate row's hollow diamond alike name the cell
     //   the press stood in, and the door clears the key set from it.
     if (cell_clicked_)
-        cell_clicked_(identity_of_row(row), clamped(frame_of_x(x), start_, end_), pressed_modifiers_);
+        cell_clicked_(identity_of_row(row), clamped(frame_of_x(x), start_, end_), pressed_modifiers_, true);
 }
 
 void TimeView::report_a_dragged_frame(int frame) {
@@ -594,7 +599,7 @@ std::size_t TimeView::the_keys_of_the_drawn_rows() const {
     return keys;
 }
 
-TimeView::CellClick TimeView::click_cell(const std::string &identity, int frame) {
+TimeView::CellClick TimeView::click_cell(const std::string &identity, int frame, bool blank) {
     int row = -1;
     for (int slot = 0; slot < static_cast<int>(drawn_.size()); ++slot) {
         if (drawn_[static_cast<std::size_t>(slot)].identity == identity) {
@@ -608,7 +613,7 @@ TimeView::CellClick TimeView::click_cell(const std::string &identity, int frame)
     //   names no key of its own, so it is the same click as a blank cell.
     if (drawn_[static_cast<std::size_t>(row)].aggregate)
         return CellClick::Aggregate;
-    if (!cell_of(row, frame))
+    if (blank || !cell_of(row, frame))
         return CellClick::Blank;
     return CellClick::Selected;
 }
@@ -617,7 +622,7 @@ void TimeView::set_frame_move_callback(std::function<void(int frame)> callback) 
 
 void TimeView::set_play_pause_callback(std::function<void()> callback) { play_pause_ = std::move(callback); }
 
-void TimeView::set_cell_clicked(std::function<void(const std::string &, int, int)> callback) {
+void TimeView::set_cell_clicked(std::function<void(const std::string &, int, int, bool)> callback) {
     cell_clicked_ = std::move(callback);
 }
 

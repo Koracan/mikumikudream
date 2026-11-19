@@ -148,11 +148,11 @@ class TimeView : public QObject {
     std::string frame_text_error() const { return frame_text_error_; }
 
     enum class CellClick { Unknown, Blank, Aggregate, Selected };
-    CellClick click_cell(const std::string &identity, int frame);
+    CellClick click_cell(const std::string &identity, int frame, bool blank = false);
 
     void set_frame_move_callback(std::function<void(int frame)> callback);
     void set_play_pause_callback(std::function<void()> callback);
-    void set_cell_clicked(std::function<void(const std::string &, int, int)> callback);
+    void set_cell_clicked(std::function<void(const std::string &, int, int, bool)> callback);
     void set_delete_pressed(std::function<void()> callback);
     bool send_key(int key);
     long long delete_presses() const { return delete_presses_; }
@@ -290,7 +290,7 @@ class TimeView : public QObject {
     std::string frame_text_error_;
     std::function<void(int)> frame_move_;
     std::function<void()> play_pause_;
-    std::function<void(const std::string &, int, int)> cell_clicked_;
+    std::function<void(const std::string &, int, int, bool)> cell_clicked_;
     std::function<void()> delete_pressed_;
 };
 

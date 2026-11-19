@@ -194,12 +194,13 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(the_run_has_a_r
         call("set_frame", params, answer);
     });
     time_view_->set_play_pause_callback([this] { this->trigger("mmdm_action_play_pause"); });
-    time_view_->set_cell_clicked([this](const std::string &identity, int frame, int modifiers) {
+    time_view_->set_cell_clicked([this](const std::string &identity, int frame, int modifiers, bool blank) {
         operators::Params params;
         params["row"] = identity;
         params["frame"] = std::to_string(frame);
         params["ctrl"] = (modifiers & Qt::ControlModifier) != 0 ? "on" : "off";
         params["shift"] = (modifiers & Qt::ShiftModifier) != 0 ? "on" : "off";
+        params["blank"] = blank ? "on" : "off";
         operators::OperatorResult answer;
         call("time_cell", params, answer);
     });

@@ -6,8 +6,8 @@ Every step is an operator call through the control port; the only input that is 
   1. a press on a bone row's diamond still selects that key: selected_key_present is true, the row and frame are the
      diamond's, the playhead follows it, and the diamond is the measured red;
   2. a press on a model row's diamond is the same click the time_cell operator makes: selected_key_present is false,
-     the row and frame name the diamond that was clicked, the playhead moves to its frame, and nothing turns red -
-     not the key the press left, not the diamond it landed on;
+     the row and frame name the diamond that was clicked, the playhead stays where it stood (ticket 29), and nothing
+     turns red - not the key the press left, not the diamond it landed on, which is hollow;
   3. the two doors leave one selected key, and a bone row's diamond still turns red.
 
 Run it from the repository root, once per build:
@@ -205,24 +205,26 @@ def main(argv):
         call(window, "screenshot_after_the_model_press", "'screenshot', path=" + a_quoted(shot))
         aggregated = the_time_view(window, "time_view_after_the_model_press")
         red_on_bone = the_pixel(shot, grid.diamond_top(bone_7))
-        red_on_model = the_pixel(shot, grid.diamond_top(model))
+        inside_the_model = the_pixel(shot, (model[0] * grid.ratio, model[1] * grid.ratio))
+        model_ground = the_pixel(shot, (grid.x_of_frame(2, shown) * grid.ratio, model[1] * grid.ratio))
         print("  the press landed on %s; selected key: %s; the playhead stands on %s"
               % (json.dumps(the_item(answer)), json.dumps(the_key_triple(aggregated)),
                  aggregated["frame"]))
-        print("  the key the press left at frame 20 is %s; the model row's own diamond is %s; %d -> %d failure line(s)"
-              % (red_on_bone, red_on_model, len(fails_before), len(fails_after)))
+        print("  the key the press left at frame 20 is %s; the model row's own diamond is %s (row ground %s);"
+              " %d -> %d failure line(s)"
+              % (red_on_bone, inside_the_model, model_ground, len(fails_before), len(fails_after)))
         judge("the model row's diamond is the row the press found", the_item(answer), "mmdm_time_view_grid")
-        judge("the press moved the playhead to the diamond's frame", aggregated["frame"], 20)
+        judge("the press leaves the playhead where it stood", aggregated["frame"], 0)
         judge("the model row's diamond selects no key, though its row and frame name the diamond clicked",
               the_key_triple(aggregated), [False, "model:0", 20])
         judge("the key it left is red no longer", red_on_bone, LINK)
-        judge("the model row's own diamond is not red", red_on_model, LINK)
+        judge("the model row's own diamond is hollow: its inside is the row's ground", inside_the_model, model_ground)
         judge("the press added no failure line", fails_after[len(fails_before):], [])
         judge("no line of the run is a failure", fails_after, [])
         a_crop(shot, grid.diamond_box(model), os.path.join(shots, "the_models_diamond_at_4x.png"), 4)
         numbers["model"] = {"at": list(model), "triple": the_key_triple(aggregated), "frame": aggregated["frame"],
-                            "red_before": still_red, "red_after": red_on_bone, "red_on_the_diamond": red_on_model,
-                            "failure_lines": fails_after}
+                            "red_before": still_red, "red_after": red_on_bone, "inside_the_diamond": inside_the_model,
+                            "row_ground": model_ground, "failure_lines": fails_after}
 
         print("== three: the two doors give one answer, and a bone row still turns red")
         bone_8 = (grid.x_of_frame(0, shown), grid.y_of_row(grid.row_of(shown, "bone:8")))
