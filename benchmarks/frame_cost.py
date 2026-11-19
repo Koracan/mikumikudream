@@ -65,7 +65,7 @@ MODULE = os.path.splitext(os.path.basename(__file__))[0]
 ITEM_NAME = "frame_cost"
 SCRIPT_NAME = "frame-cost.py"
 
-#: 轮数与每轮每次臂的调用次数：7 个轮中位数再取中位数（4 轮同时被扰动才动），每轮 21 次够让中位数落在
+#: 轮数与每条臂每轮的调用次数：7 个轮中位数再取中位数（4 轮同时被扰动才动），每轮 21 次够让中位数落在
 #: 真实量到的一次调用上。两条合起来让拆解表在别的活同时在跑时仍然读得出来。
 ROUNDS = 7
 CALLS_PER_ROUND = 21
