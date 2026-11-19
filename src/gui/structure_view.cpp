@@ -14,11 +14,11 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-//   The text a row draws inside its own column: the column's right edge minus the space the row already spent on its
-//   levels and on the three pixels between the symbol and the name. A name wider than this is elided, and the reading
-//   says so by the metric alone.
-int the_text_width_of(int level, int name_advance, int object_column) {
-    const int left = (level + 1) * StructureView::kIndentation + 3;
+//   The text a row draws inside its own column: the column's right edge minus the panel's inset, the space the row
+//   already spent on its levels and the three pixels between the symbol and the name. A name wider than this is elided,
+//   and the reading says so by the metric alone.
+int the_text_width_of(int level, int name_advance, int object_column, int panel_inset) {
+    const int left = panel_inset + (level + 1) * StructureView::kIndentation + 3;
     const int room = std::max(0, object_column - left - 3);
     return std::min(room, name_advance);
 }
@@ -501,7 +501,7 @@ RowMenu StructureView::open_the_menu(const std::string &identity, int item) {
     return answer;
 }
 
-StructureView::LiveReading StructureView::live_reading() const {
+StructureView::LiveReading StructureView::live_reading(int panel_inset) const {
     LiveReading out;
     if (rows_model_ == nullptr) {
         out.missing = {"rows",    "identities", "folded",  "current", "marked",  "paints",
@@ -553,7 +553,7 @@ StructureView::LiveReading StructureView::live_reading() const {
     out.columns = columns_;
     out.columns_total = columns_total();
     out.panel_width = panel_width_;
-    out.first_column_x = 0;
+    out.first_column_x = panel_inset;
     out.hscroll.minimum = 0;
     out.hscroll.maximum = std::max(0, columns_total() - panel_width_);
     out.hscroll.page_step = panel_width_;
@@ -584,8 +584,8 @@ StructureView::LiveReading StructureView::live_reading() const {
     const QString name = at.data(RowsModel::NameRole).toString();
     const int advance =
         (paint_of(current_) == SelectionPaint::Main ? bold_metrics : normal_metrics).horizontalAdvance(name);
-    const int width = the_text_width_of(level, advance, columns_.object);
-    out.text_rect = QRect(out.current_indent + 3, y, width, kRowHeight);
+    const int width = the_text_width_of(level, advance, columns_.object, panel_inset);
+    out.text_rect = QRect(panel_inset + out.current_indent + 3, y, width, kRowHeight);
     if (width <= 0)
         out.missing.push_back("text_rect");
     return out;

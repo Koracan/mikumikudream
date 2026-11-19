@@ -25,7 +25,7 @@ Rectangle {
                 id: theTitle
                 text: frame.title
                 color: backend.colorText
-                leftPadding: 6
+                leftPadding: backend.panelInset
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }

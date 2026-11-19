@@ -23,8 +23,8 @@ PanelFrame {
         clip: true
 
         Label {
-            x: 3
-            width: Math.max(0, panel.view.objectWidth - 6)
+            x: backend.panelInset
+            width: Math.max(0, panel.view.objectWidth - 2 * backend.panelInset)
             height: parent.height
             verticalAlignment: Text.AlignVCenter
             text: panel.view.objectColumnLabel
@@ -33,8 +33,8 @@ PanelFrame {
         }
 
         Label {
-            x: panel.view.objectWidth + 3
-            width: Math.max(0, panel.view.kindWidth - 6)
+            x: panel.view.objectWidth + backend.panelInset
+            width: Math.max(0, panel.view.kindWidth - 2 * backend.panelInset)
             height: parent.height
             verticalAlignment: Text.AlignVCenter
             text: panel.view.kindColumnLabel
@@ -43,8 +43,8 @@ PanelFrame {
         }
 
         Label {
-            x: panel.view.objectWidth + panel.view.kindWidth + 3
-            width: Math.max(0, panel.view.keysWidth - 6)
+            x: panel.view.objectWidth + panel.view.kindWidth + backend.panelInset
+            width: Math.max(0, panel.view.keysWidth - 2 * backend.panelInset)
             height: parent.height
             verticalAlignment: Text.AlignVCenter
             text: panel.view.keysColumnLabel
@@ -220,7 +220,7 @@ PanelFrame {
 
                     Text {
                         id: indicator
-                        x: model.indent * panel.view.indentation
+                        x: backend.panelInset + model.indent * panel.view.indentation
                         width: panel.view.indentation
                         height: parent.height
                         visible: model.hasChildren
@@ -233,7 +233,7 @@ PanelFrame {
 
                     Text {
                         id: nameText
-                        x: (model.indent + 1) * panel.view.indentation + 3
+                        x: backend.panelInset + (model.indent + 1) * panel.view.indentation + 3
                         width: Math.max(0, panel.view.objectWidth - x)
                         height: parent.height
                         verticalAlignment: Text.AlignVCenter
@@ -247,8 +247,8 @@ PanelFrame {
                     }
 
                     Text {
-                        x: panel.view.objectWidth + 3
-                        width: Math.max(0, panel.view.kindWidth - 6)
+                        x: panel.view.objectWidth + backend.panelInset
+                        width: Math.max(0, panel.view.kindWidth - 2 * backend.panelInset)
                         height: parent.height
                         verticalAlignment: Text.AlignVCenter
                         text: model.kindText
@@ -257,8 +257,8 @@ PanelFrame {
                     }
 
                     Text {
-                        x: panel.view.objectWidth + panel.view.kindWidth + 3
-                        width: Math.max(0, panel.view.keysWidth - 6)
+                        x: panel.view.objectWidth + panel.view.kindWidth + backend.panelInset
+                        width: Math.max(0, panel.view.keysWidth - 2 * backend.panelInset)
                         height: parent.height
                         verticalAlignment: Text.AlignVCenter
                         text: model.keyFrames.length
