@@ -17,7 +17,9 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: (index - backend.timeView.scrollRow) % 2 === 1 ? backend.colorRowBand : "transparent"
+        //   The band is the row's own place in the whole list, not its place in this page: the page starts at the
+        //   scroll row, so the two are one coordinate only when they are added.
+        color: (index + backend.timeView.scrollRow) % 2 === 1 ? backend.colorRowBand : "transparent"
     }
 
     Rectangle {
@@ -42,6 +44,7 @@ Item {
         anchors.fill: parent
 
         property int theZoom: backend.timeView.zoom
+        property int theHalf: backend.timeView.diamondHalf
         property int theScrollFrame: backend.timeView.scrollFrame
         property int theLabelWidth: backend.timeView.labelWidth
         property int theLineX: backend.timeView.lineX
@@ -50,6 +53,7 @@ Item {
         property bool theAggregate: theRow.theAggregate
 
         onTheZoomChanged: requestPaint()
+        onTheHalfChanged: requestPaint()
         onTheScrollFrameChanged: requestPaint()
         onTheLineXChanged: requestPaint()
         onTheKeysChanged: requestPaint()
@@ -68,7 +72,7 @@ Item {
             const lineX = theLineX;
             const lineWidth = 2;
             const selectedFrames = theSelectedFrames || [];
-            const half = Math.max(2, Math.min(4, Math.floor(zoom / 2)));
+            const half = theHalf;
             const keys = theKeys || [];
             ctx.lineWidth = 1;
             ctx.strokeStyle = backend.colorMid;

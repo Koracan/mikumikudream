@@ -23,12 +23,14 @@
 #include <QtGui/QImage>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QMouseEvent>
+#include <QtGui/QWheelEvent>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -666,12 +668,17 @@ void register_the_window_calls() {
     //   desktop pointer does not move, so an unattended run can press a control without touching the machine.
     add_operator(a_call_with_data(
         "window_pointer",
-        "send one real mouse event at one pixel of this window, into the item tree it carries: no system input is sent"
-        " and the desktop pointer does not move",
+        "send one real mouse event at one pixel of this window, into the item tree it carries: a press, a move, a"
+        " release or a turn of the wheel; no system input is sent and the desktop pointer does not move",
         {
             {"at", true, "the pixel the pointer is at, in window coordinates: two numbers, x then y, in logical pixels",
              "", operators::ParamType::Text},
-            {"phase", true, "which phase of the pointer this is", "press,move,release", operators::ParamType::Text},
+            {"phase", true,
+             "which phase of the pointer this is: a wheel phase turns the wheel at that pixel by 'notches' and"
+             " carries no button",
+             "press,move,release,wheel", operators::ParamType::Text},
+            {"notches", false, "how many notches the wheel turns, positive away from the person (the wheel phase)", "",
+             operators::ParamType::Integer},
             {"button", false, "which button this event is about (a move with no button held carries none)",
              "left,middle,right", operators::ParamType::Text},
             {"held", false, "on = that button stays down during a move", "", operators::ParamType::Switch},
@@ -731,6 +738,7 @@ void register_the_window_calls() {
             QEvent::Type type = QEvent::MouseMove;
             Qt::MouseButton the_button = Qt::NoButton;
             Qt::MouseButtons held = Qt::NoButton;
+            int notches = 1;
             if (phase == "press") {
                 type = QEvent::MouseButtonPress;
                 the_button = button;
@@ -741,9 +749,19 @@ void register_the_window_calls() {
             } else if (phase == "move") {
                 if (operators::param_text(params, "held") == "on")
                     held = button;
+            } else if (phase == "wheel") {
+                type = QEvent::Wheel;
+                if (operators::param_named(params, "notches")) {
+                    const std::string problem = operators::param_integer(params, "window_pointer", "notches", &notches);
+                    if (!problem.empty()) {
+                        answer.refuse(problem + "; nothing was done");
+                        answer.reading.text = answer.refusal;
+                        return answer;
+                    }
+                }
             } else {
                 answer.refuse("window_pointer: refusing: '" + phase +
-                              "' is not a phase of a pointer (press, move, release); nothing was done");
+                              "' is not a phase of a pointer (press, move, release, wheel); nothing was done");
                 answer.reading.text = answer.refusal;
                 return answer;
             }
@@ -755,15 +773,22 @@ void register_the_window_calls() {
             if (operators::param_text(params, "alt") == "on")
                 modifiers |= Qt::AltModifier;
             const QPointF global(the_scene->mapToGlobal(at.toPoint()));
-            QMouseEvent event(type, at, global, the_button, held, modifiers);
+            //   The wheel carries no button and its own delta, so it is an event of its own kind: one notch is the one
+            //   step a wheel's own angle delta names, which is the step the grid counts its rows in.
+            QWheelEvent turning(at, global, QPoint(), QPoint(0, notches * 120), held, modifiers, Qt::NoScrollPhase,
+                                false);
+            std::optional<QMouseEvent> pressed;
+            if (type != QEvent::Wheel)
+                pressed.emplace(type, at, global, the_button, held, modifiers);
+            QEvent *event = type == QEvent::Wheel ? static_cast<QEvent *>(&turning) : static_cast<QEvent *>(&*pressed);
             //   A phase is answered with the item that took it, which is the one holding the pointer after a press, the
-            //   one that held it before a release, and (a move with no button down, whose event the scene gives to no
-            //   one) the item the pixel stands on.
+            //   one that held it before a release, and (a move with no button down and a wheel, whose events the scene
+            //   gives to no one) the item the pixel stands on.
             const QQuickItem *grabbed_before = the_scene->mouseGrabberItem();
-            QCoreApplication::sendEvent(the_scene, &event);
+            QCoreApplication::sendEvent(the_scene, event);
             const QQuickItem *grabbed_after = the_scene->mouseGrabberItem();
             const QQuickItem *landed = type == QEvent::MouseButtonPress ? grabbed_after : grabbed_before;
-            if (landed == nullptr && type == QEvent::MouseMove) {
+            if (landed == nullptr && (type == QEvent::MouseMove || type == QEvent::Wheel)) {
                 const QQuickItem *content = the_scene->contentItem();
                 if (content != nullptr && content->contains(at))
                     landed = the_deepest_item_at(*content, at);
