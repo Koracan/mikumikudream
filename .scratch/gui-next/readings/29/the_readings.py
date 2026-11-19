@@ -144,6 +144,7 @@ class TheGrid:
         self.ratio = None
         self.zoom = None
         self.half = None
+        self.paint = None
 
     def note_the_picture(self, picture):
         from PIL import Image
@@ -151,6 +152,8 @@ class TheGrid:
 
     def note_the_zoom(self, shown):
         self.zoom = shown["zoom"]
+        #   The half a press takes is the column's; the ink of the mark is the row's, and it is measured off the
+        #   picture below rather than worked out here a second time.
         self.half = max(2, min(4, self.zoom // 2))
 
     def x_of_frame(self, frame, shown):
@@ -171,9 +174,24 @@ class TheGrid:
     def the_ruler(self, shown, frame):
         return (self.x_of_frame(frame, shown), self.box["y"] + RULER_HEIGHT // 2)
 
+    def note_the_paint(self, picture, shown, identity, frame):
+        """How far the painted mark reaches, read off its own ink: half the height of the key's diamond, in pixels."""
+        from PIL import Image
+        im = Image.open(picture).convert("RGB")
+        x = int(self.x_of_frame(frame, shown) * self.ratio)
+        y = int(self.y_of_row(self.row_of(shown, identity)) * self.ratio)
+        ground = list(im.getpixel((max(0, x - 20 * self.ratio), y)))
+
+        def mine(rgb):
+            return (sum(abs(a - b) for a, b in zip(rgb, LINK)) <
+                    sum(abs(a - b) for a, b in zip(rgb, ground)))
+
+        down = [one for one in range(max(0, y - ROW_HEIGHT), y + ROW_HEIGHT) if mine(im.getpixel((x, one)))]
+        self.paint = int(round((max(down) - min(down) + 1) / (2.0 * self.ratio))) if down else self.half
+
     def diamond_box(self, centre):
         r = self.ratio
-        h = self.half
+        h = self.paint
         return ((centre[0] - h) * r, (centre[1] - h) * r, (centre[0] + h) * r, (centre[1] + h) * r)
 
     def the_pixel_of(self, picture, at):
@@ -207,6 +225,7 @@ def main(argv):
         grid.note_the_picture(shot)
         shown = the_time_view(window, "time_view_before_any_click")
         grid.note_the_zoom(shown)
+        grid.note_the_paint(shot, shown, "bone:7", 10)
         print("  the grid stands at %(x)d,%(y)d and is %(width)dx%(height)d at DPR %(ratio)d; it draws %(drawn)s"
               % dict(grid.box, ratio=grid.ratio, drawn=shown["drawn"]))
         judge("the row model draws the two aggregate rows and the two keyed bones",
@@ -219,7 +238,8 @@ def main(argv):
                30 in rows.get("bone:8", [])],
               [True] * 7)
         numbers = {"grid": {k: grid.box[k] for k in ("x", "y", "width", "height")}, "ratio": grid.ratio,
-                   "zoom": shown["zoom"], "scroll": shown["scroll"], "half": grid.half, "drawn": shown["drawn"]}
+                   "zoom": shown["zoom"], "scroll": shown["scroll"], "half": grid.half, "paint": grid.paint,
+                   "drawn": shown["drawn"]}
 
         print("== one: four points of the diamond of bone:7 on frame 10 all select that key")
         centre = grid.at(shown, "bone:7", 10)

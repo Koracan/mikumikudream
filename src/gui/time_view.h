@@ -60,7 +60,7 @@ class TimeView : public QObject {
     Q_PROPERTY(int zoom READ zoom NOTIFY display_changed)
     Q_PROPERTY(int scrollFrame READ scroll_frame NOTIFY display_changed)
     Q_PROPERTY(int scrollRow READ scroll_row NOTIFY display_changed)
-    Q_PROPERTY(int diamondHalf READ diamond_half NOTIFY display_changed)
+    Q_PROPERTY(int diamondPaintHalf READ diamond_paint_half NOTIFY display_changed)
     Q_PROPERTY(double rowBarPosition READ row_bar_position NOTIFY display_changed)
     Q_PROPERTY(double rowBarSize READ row_bar_size NOTIFY display_changed)
     Q_PROPERTY(double frameBarPosition READ frame_bar_position NOTIFY display_changed)
@@ -200,7 +200,10 @@ class TimeView : public QObject {
     int zoom() const { return px_per_frame_; }
     int scroll_frame() const { return scroll_frame_; }
     int scroll_row() const { return scroll_row_; }
-    int diamond_half() const;
+    //   The diamond is drawn by the row and hit by the column: two numbers, each with its own name, both worked out
+    //   here so that the drawing and the press cannot drift apart.
+    int diamond_paint_half() const;
+    int diamond_hit_half() const;
     //   The two bars read these: the handle's leading edge and its length, both as a fraction of the track, on the
     //   one convention a scrollbar has (the edge runs from 0 to 1 minus the length). The rows and the frames get the
     //   same pair, so a bar never carries an arithmetic of its own.

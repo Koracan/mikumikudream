@@ -205,10 +205,16 @@ int TimeView::x_of_frame(int frame) const { return kLabelWidth + (frame - scroll
 
 int TimeView::frame_of_x(int x) const { return scroll_frame_ + floor_divide(x - kLabelWidth, px_per_frame_); }
 
-//   The diamond TimeRow draws: half its width and half its height, one number because the shape is a square turned
-//   on its corner. The row gives the size and the cell caps it: a diamond wider than its column would paint over the
-//   key beside it, and then a pixel you see on one diamond would pick the other one.
-int TimeView::diamond_half() const { return std::max(2, std::min(kRowHeight / 3, px_per_frame_ / 2)); }
+//   The diamond TimeRow draws: half its width and half its height, one number because the shape is a square turned on
+//   its corner. The row gives the size, so a dense row of keys is a chain of marks rather than a row of specks.
+int TimeView::diamond_paint_half() const { return kRowHeight / 3; }
+
+//   The diamond a press takes: the mark's size, capped by the column it stands in. The cap is what keeps the press off
+//   the neighbour: a mark wider than its column paints over the key beside it, and the outer ring of that paint belongs
+//   to the neighbour's column, so a press there picks the neighbour or nothing at all. That ring is the price of a mark
+//   that stays readable when the columns are narrow, and it is cheaper than letting the two marks overlap: an overlap
+//   would leave no pixel between two dense keys to press on.
+int TimeView::diamond_hit_half() const { return std::min(diamond_paint_half(), px_per_frame_ / 2); }
 
 double TimeView::row_bar_position() const {
     const int total = static_cast<int>(drawn_.size());
@@ -236,13 +242,16 @@ double TimeView::frame_bar_size() const {
     return std::min(1.0, static_cast<double>(columns) / frames);
 }
 
-//   The key a press lands on: the nearest key of this row whose diamond reaches the pixel, measured in the same
-//   Manhattan distance the drawn shape has, plus one pixel so a pixel of rounding at the edge still counts.
+//   The key a press lands on: the nearest key of this row whose hit reaches the pixel, measured in the same
+//   Manhattan distance the drawn shape has. The reach is the hit's, not the paint's, so a marked pixel that stands
+//   outside its own column names the key of the column it stands in, or no key at all.
 int TimeView::key_at(int row, double x, double y) const {
     const int source = table_row_of(row);
     if (source < 0 || rows_model_ == nullptr || rows_model_->row_is_aggregate(source))
         return -1;
-    const double reach = diamond_half() + 1.0;
+    //   Half a pixel: a row's own centre can sit between two device pixels, and the pixel a hand clicks on the line
+    //   between two columns still belongs to one of them.
+    const double reach = diamond_hit_half() + 0.5;
     const double centre_y = kRulerHeight + (row - scroll_row_) * kRowHeight + kRowHeight / 2.0;
     int best = -1;
     double best_distance = 0.0;
