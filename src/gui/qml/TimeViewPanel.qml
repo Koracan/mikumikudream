@@ -266,6 +266,18 @@ Rectangle {
                 }
             }
 
+            //   The playhead is one line drawn once and the rows stand over it: a row's ground is opaque on the rows that
+            //   take the band, so a row paints the line again over that ground and before its own keys. What this
+            //   rectangle still covers is the ruler and the room under the last row.
+            Rectangle {
+                x: backend.timeView.lineX
+                y: 0
+                width: 2
+                height: theGrid.height
+                visible: backend.timeView.lineX >= backend.timeView.labelWidth && backend.timeView.lineX <= theGrid.width
+                color: backend.colorHighlight
+            }
+
             ListView {
                 id: theRows
                 objectName: "mmdm_time_view_rows"
@@ -281,6 +293,7 @@ Rectangle {
                     theKeyFrames: model.keyFrames
                     theMarked: model.marked
                     theMain: model.main
+                    theSelectedFrame: model.selectedKeyFrame
                 }
 
                 property bool the_scroll_is_ours: false
@@ -310,18 +323,6 @@ Rectangle {
                     policy: ScrollBar.AsNeeded
                     Component.onCompleted: backend.register_named("mmdm_time_view_vscroll", theVScroll)
                 }
-            }
-
-            //   The playhead is one line and it is drawn once: the rows and the ruler are paint of their own, and a line
-            //   each of them drew was a line the row bands and the selection could cover, so the seams were where the
-            //   strokes met rather than where the frames do.
-            Rectangle {
-                x: backend.timeView.lineX
-                y: 0
-                width: 2
-                height: theGrid.height
-                visible: backend.timeView.lineX >= backend.timeView.labelWidth && backend.timeView.lineX <= theGrid.width
-                color: backend.colorHighlight
             }
         }
 

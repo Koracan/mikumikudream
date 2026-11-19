@@ -1011,7 +1011,8 @@ namespace {
 //   The cells two rows of the publish table share: the rows of the table with the selection they are drawn with, and the
 //   playhead the clock moves between two scopes.
 bool the_rows_moved(const TheProjection &was, const TheProjection &now) {
-    return was.rows != now.rows || was.marked != now.marked || was.main != now.main;
+    return was.rows != now.rows || was.marked != now.marked || was.main != now.main ||
+           was.selected_key != now.selected_key;
 }
 
 bool the_playhead_moved(const TheProjection &was, const TheProjection &now) {
@@ -1075,6 +1076,7 @@ TheProjection MainWindow::the_projection_now() {
     const values::SelectionRows selected = values::selection_rows_of(the.edit(), the.view().selection(), rows);
     now.marked = selected.members;
     now.main = selected.main;
+    now.selected_key = the.view().selection().key;
 
     const TimelineValue &timeline = the.edit().project().timeline();
     now.start_frame = static_cast<int>(timeline.start_frame());
@@ -1172,7 +1174,7 @@ void MainWindow::tell_the_panels(const TheProjection &, const TheProjection &now
 
 void MainWindow::tell_the_rows(const TheProjection &, const TheProjection &now) {
     const values::RowModel &rows = operators::the_rows_of(host_.the_session().edit());
-    rows_model_->show_rows(rows, now.marked, now.main);
+    rows_model_->show_rows(rows, now.marked, now.main, now.selected_key);
     structure_->show_rows(rows, now.marked, now.main);
     published_.rows = now.rows;
     published_.marked = now.marked;

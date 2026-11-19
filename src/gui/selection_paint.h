@@ -28,5 +28,9 @@ inline SelectionStyle selection_style(SelectionPaint paint) {
     return style;
 }
 
+//  一个键被选中时它的菱形画成什么：与上面两档一样是用户从 MMD 里量出来的一个值，不是任何角色的颜色，
+//  数值照抄 224,32,64。
+inline QColor selected_key_fill() { return QColor(0xE0, 0x20, 0x40); }
+
 }
 }

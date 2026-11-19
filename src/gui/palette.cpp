@@ -20,6 +20,8 @@ QColor the_selection_fill(bool the_main_row) {
 
 QColor the_selection_text() { return selection_style(SelectionPaint::Member).text; }
 
+QColor the_selected_key_fill() { return selected_key_fill(); }
+
 QColor the_row_band_colour() { return the_application_colour(QPalette::Base).lighter(125); }
 
 CheckPaint the_check_paint() {
