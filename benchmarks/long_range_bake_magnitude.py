@@ -99,6 +99,11 @@ SUBSTEPS = 2
 #: 反证臂喂进去的那个形状：那条围栏当初点名要抓的量级回归（例如 3000 帧突然跑成十分钟）。
 REGRESSION_MINUTES = 10
 
+#: 等一次烘焙报出 finished 的上界（秒）：export_baked_vmd 只是**起**这一趟，产品在 worker 里逐帧写，
+#: 完成由 export_progress 的 finished 格里报出来。7191 帧在这台机器上约 12 秒；给到 300 秒是「它能慢，
+#: 但不能永远不回来」的那条上界 —— 不回来时双臂的判词点名它，而不是把整条待测项挂死。
+EXPORT_TIMEOUT_SECONDS = 300
+
 ITEM_NAME = "long_range_bake_magnitude"
 
 #: 一条臂那一个进程（`mmdm python` 跑的就是它）：开工程 → 推进世界到 N → 写出烘焙后的 VMD，然后把三半的
@@ -117,12 +122,22 @@ advanced = time.perf_counter()
 world = mmdm.invoke_operator("world_diagnostics")["data"]
 export_began = time.perf_counter()
 mmdm.invoke_operator("export_baked_vmd", path=out)
+progress = {}
+export_deadline = time.perf_counter() + @EXPORT_TIMEOUT@
+while time.perf_counter() < export_deadline:
+    progress = mmdm.invoke_operator("export_progress")["data"]
+    if progress.get("finished"):
+        break
+    time.sleep(0.01)
 exported = time.perf_counter()
 state = mmdm.invoke_operator("state")["data"]
 print("ARM " + json.dumps({
     "open_ms": (opened - began) * 1000.0,
     "advance_ms": (advanced - opened) * 1000.0,
     "export_ms": (exported - export_began) * 1000.0,
+    "export_finished": progress.get("finished"),
+    "export_ok": progress.get("ok"),
+    "export_problem": progress.get("problem"),
     "baked_bytes": os.path.getsize(out) if os.path.isfile(out) else -1,
     "frame": state["frame"],
     "world": world,
@@ -198,7 +213,7 @@ def arm_script(scratch):
     os.makedirs(scratch, exist_ok=True)
     path = os.path.join(scratch, "arm.py")
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(ARM_SCRIPT)
+        handle.write(ARM_SCRIPT.replace("@EXPORT_TIMEOUT@", str(EXPORT_TIMEOUT_SECONDS)))
     return path
 
 
@@ -241,6 +256,8 @@ def one_arm(name, end, scratch, script):
             "argv": argv, "command": " ".join(argv), "state": arm, "world": arm.get("world"),
             "process_ms": process_ms,
             "open_ms": arm["open_ms"], "export_ms": arm["export_ms"],
+            "export_finished": arm.get("export_finished"), "export_ok": arm.get("export_ok"),
+            "export_problem": arm.get("export_problem"),
             "baked_bytes": arm["baked_bytes"]}
 
 
@@ -267,6 +284,13 @@ def premise_problems(arm, end):
         problems.append("%s: after moving the cursor to frame %d the world's own reading is %r: a read the"
                         " frame cache answers took no substep, so the advance clock below would be the"
                         " clock of a world that never walked" % (arm["name"], end, world))
+    if not arm.get("export_finished"):
+        problems.append("%s: the export never reported finished within %d s (its last state said ok=%r"
+                        " problem=%r), so this arm never measured a completed bake"
+                        % (arm["name"], EXPORT_TIMEOUT_SECONDS, arm.get("export_ok"),
+                           arm.get("export_problem")))
+    if arm.get("export_problem"):
+        problems.append("%s: the export reported a problem: %r" % (arm["name"], arm.get("export_problem")))
     if arm["baked_bytes"] is not None and arm["baked_bytes"] <= 0:
         problems.append("%s: the baked VMD it wrote holds %r byte(s)" % (arm["name"], arm["baked_bytes"]))
     return problems
