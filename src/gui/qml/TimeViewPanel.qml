@@ -270,7 +270,7 @@ Rectangle {
             //   take the band, so a row paints the line again over that ground and before its own keys. What this
             //   rectangle still covers is the ruler and the room under the last row.
             Rectangle {
-                x: backend.timeView.lineX
+                x: backend.timeView.lineX - width / 2
                 y: 0
                 width: 2
                 height: theGrid.height
