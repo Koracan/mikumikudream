@@ -6,6 +6,7 @@ Rectangle {
     id: panel
     objectName: "mmdm_time_view"
     color: backend.colorWindow
+    readonly property int theBarWidth: 10
     border.width: 1
     border.color: backend.colorMid
     Component.onCompleted: backend.register_named("mmdm_time_view", panel)
@@ -299,13 +300,6 @@ Rectangle {
                     theAggregate: model.aggregate
                     theSelectedFrames: model.selectedKeyFrames
                 }
-
-                ScrollBar.vertical: ScrollBar {
-                    id: theVScroll
-                    objectName: "mmdm_time_view_vscroll"
-                    policy: ScrollBar.AsNeeded
-                    Component.onCompleted: backend.register_named("mmdm_time_view_vscroll", theVScroll)
-                }
             }
 
             Rectangle {
@@ -318,6 +312,37 @@ Rectangle {
                 color: Qt.rgba(backend.colorHighlight.r, backend.colorHighlight.g, backend.colorHighlight.b, 0.15)
                 border.width: 1
                 border.color: backend.colorHighlight
+            }
+
+            //   The two bars answer the view and never write it: a drag hands the view where the handle stands and the
+            //   view's own display call is what moves the rows and the columns. They lie over the grid, so a page that
+            //   fits loses no room to them.
+            TimeScrollBar {
+                id: theRowBar
+                objectName: "mmdm_time_view_vscroll"
+                vertical: true
+                x: theGrid.width - width
+                y: backend.timeView.rulerHeight
+                width: panel.theBarWidth
+                height: Math.max(0, theGrid.height - backend.timeView.rulerHeight - width)
+                start: backend.timeView.rowBarPosition
+                handleSize: backend.timeView.rowBarSize
+                onSlid: (position) => backend.timeView.slide_to_row(position)
+                Component.onCompleted: backend.register_named("mmdm_time_view_vscroll", theRowBar)
+            }
+
+            TimeScrollBar {
+                id: theFrameBar
+                objectName: "mmdm_time_view_hscroll"
+                vertical: false
+                x: backend.timeView.labelWidth
+                y: theGrid.height - height
+                width: Math.max(0, theGrid.width - backend.timeView.labelWidth - panel.theBarWidth)
+                height: panel.theBarWidth
+                start: backend.timeView.frameBarPosition
+                handleSize: backend.timeView.frameBarSize
+                onSlid: (position) => backend.timeView.slide_to_frame(position)
+                Component.onCompleted: backend.register_named("mmdm_time_view_hscroll", theFrameBar)
             }
         }
 
