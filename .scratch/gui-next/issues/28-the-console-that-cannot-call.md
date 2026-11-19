@@ -30,7 +30,7 @@
 控制台的输出格式与提示语、时间视图、属性格、面板开合、算子表（`console` 算子本来就有，不新增）。
 
 
-## 落地记录（分支 `gui-next/28-the-console-that-cannot-call`，从 `integrate` 起，已 rebase 到 `43c4d824`）
+## 落地记录（分支 `gui-next/28-the-console-that-cannot-call`，从 `integrate` 起，已 rebase 到 `80844fab`（票 27 合进来之后））
 
 ### 一、那一行：标 Q_INVOKABLE，并删掉第二个名字
 
@@ -84,8 +84,9 @@
 - `mise run build` 绿；`mise run test --tier fast` passed 89 / failed 0；`mise run lint` 退出码 0。
 - `window.py walk`：七步全 ok，`EXITCODE: 0 (0x0)`。
 - `window.py pictures`：`empty 6dbc050f3c6bb9ff… same`、`posed 8cad552d22db0dbc… same`（1232225 B each）。
-- 旧读数各跑一遍（跑进 `build/readings/N`，`python .scratch/gui-next/readings/N/the_readings.py build/mmdm_gui.exe build/readings/N`）：16 的 22 条、17 的 20 条、18 的 201 条、19 的 16 条、20 的 11 条、21 的 22 条、22 的 21 条、23 的 25 条、24 的 16 条、25 的 25 条、26 的 8 条，各 0 失败、`EXITCODE: 0 (0x0)`。27 还没落地（没有 `readings/27/`），按票面跳过。
+- 旧读数各跑一遍（跑进 `build/readings/N`，`python .scratch/gui-next/readings/N/the_readings.py build/mmdm_gui.exe build/readings/N`）：16 的 22 条、17 的 20 条、18 的 201 条、19 的 16 条、20 的 11 条、21 的 22 条、22 的 21 条、23 的 25 条、24 的 16 条、25 的 25 条、26 的 8 条、27 的 47 条，各 0 失败、`EXITCODE: 0 (0x0)`。
   21 的数据根要给 `build`（它要用部署在那里的 `python_scripts/`），这是它自己头注释里就写了的跑法。
+  这一遍跑在合并后的树上（`integrate` = 票 27 + 本票，`80844fab`），不是只跑在本分支上。
 
 ### 五、这一票的改动面
 
