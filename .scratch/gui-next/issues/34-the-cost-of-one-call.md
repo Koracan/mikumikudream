@@ -38,6 +38,13 @@ set_frame            16.9 µs/call
 
 如果你的读数与这个差一个量级，先怀疑量法（计时包含了什么、有没有把窗口往返算进去），别急着报退化。
 
+
+## 会话必须是标准的那一份（用户定的）
+
+标准模型 `miku.pmx` + 标准动作 `lamb-long.vmd`，用 `tests/ground_truth.py` 的 `require_miku()` / `require_lamb()` 取（别另写一份路径）。它们不在仓库里（legal），拿不到就按 bench 契约走「前提缺 / invalid」，不许静默跳过、不许换夹具凑数。两个文件的路径与 sha256 进读数。
+
+`assets/fixtures/content-rich.pmx` + `append-keys.vmd` 那对**不用**：它们是为小读数做的，键少骨少，量不出真实会话的门。
+
 ## 判据
 
 - [ ] `mise run bench` 里这条待测项跑通，两份结果文件里都有它，`duration_ms` 在。
