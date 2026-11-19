@@ -1,7 +1,7 @@
 """Ticket 25's readings in one real window: a key set picked with ctrl and shift, and a delete that leaves it alone.
 
 Every step is an operator call through the control port; the only picture is the one the window writes about itself.
-The two doors are the pointer's own time_cell (ctrl/shift) and select_key (mode/extend). The fixture is the rich model
+The two doors are the pointer's own time_cell (ctrl/shift) and select_key (mode, one key a call). The fixture is the rich model
 with its two keyed bones; three bones get a key on frames 10, 20 and 30 so a row x frame block has more than one row
 and more than one frame in it.
 
@@ -269,13 +269,18 @@ def main(argv):
         judge("the key outside the block keeps the link colour", outside_pixel, LINK)
         the_grid_crop(grid, shot, os.path.join(shots, "the_shift_block_at_2x.png"))
         a_crop(shot, grid.diamond_box(d), os.path.join(shots, "the_shift_target_at_4x.png"), 4)
+        #   select_key writes one key a call, so the same block is the anchor and then one add per other key: the set a
+        #   caller works out is the set the pointer door laid.
         call(window, "the_doors_anchor", "'select_key', row='bone:7', frame=20")
-        the_door = call(window, "the_same_block_through_select_key", "'select_key', row='bone:9', frame=30, extend='on'")
-        from_the_door = the_time_view(window, "time_view_after_select_key_extend")
-        judge("select_key with extend lays the same block the pointer door laid",
+        door_answers = [call(window, "the_same_block_through_select_key_%d" % at,
+                             "'select_key', row='%s', frame=%d, mode='add'" % (one[0], one[1]))
+                        for at, one in enumerate(expected[1:])]
+        from_the_door = the_time_view(window, "time_view_after_select_key_adds")
+        judge("the same block added key by key through select_key is the block the pointer door laid",
               as_pairs(from_the_door.get("selected_keys")), expected)
         numbers["shift"] = {"A": list(a), "D": list(d), "held": as_pairs(block.get("selected_keys")),
-                            "pixels": pixels, "outside": outside_pixel, "door_ok": the_door.get("ok")}
+                            "pixels": pixels, "outside": outside_pixel,
+                            "door_ok": [one.get("ok") for one in door_answers]}
 
         print("== three: a set across different rows and frames, one reading")
         the_cell(window, "pick_7_10", "bone:7", 10)
