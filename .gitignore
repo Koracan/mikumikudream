@@ -4,3 +4,11 @@ __pycache__/
 *.pyc
 /__*/
 .cache
+#   A reading is a script you can run again: its pictures, its json and its logs are the run's own waste, and they are
+#   the one thing in this tree that grows without saying anything new.
+.scratch/**/readings/**/*.png
+.scratch/**/readings/**/*.json
+.scratch/**/readings/**/*.log
+.scratch/**/readings/**/*.jsonl
+.scratch/**/readings/**/*.txt
+.scratch/**/shots/**
