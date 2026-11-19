@@ -109,6 +109,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     Q_PROPERTY(bool consoleVisible READ console_is_shown NOTIFY panels_changed)
     Q_PROPERTY(bool helpVisible READ help_is_shown NOTIFY panels_changed)
     Q_PROPERTY(QString helpText READ help_text_q NOTIFY help_text_changed)
+    Q_PROPERTY(int panelInset READ panel_inset CONSTANT)
     Q_PROPERTY(QObject *rowsModel READ rows_model_object CONSTANT)
     Q_PROPERTY(QObject *menuModel READ menu_model_object CONSTANT)
     Q_PROPERTY(StructureView *structureView READ structure CONSTANT)
@@ -138,6 +139,10 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     ~MainWindow() override;
 
     static const char *const kTheWindowName;
+
+    //   The one margin a panel keeps from its own frame: its title, its column headers and its rows all stand on it.
+    static constexpr int kPanelInset = 8;
+    int panel_inset() const { return kPanelInset; }
 
     //   Where this window's own warnings go: the one line of Qt's own that a run without a console would lose.
     static void print_the_qt_message(QtMsgType type, const QMessageLogContext &context, const QString &text);

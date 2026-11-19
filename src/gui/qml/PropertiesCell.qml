@@ -16,8 +16,7 @@ Column {
     property string cellText: ""
     property bool canType: true
 
-    //   The margin the cell keeps inside the panel, and the pixels one notch of a drag is worth.
-    readonly property int the_inset: 6
+    //   The pixels one notch of a drag is worth.
     readonly property int the_pixels_of_a_notch: 4
 
     width: parent ? parent.width : 0
@@ -25,8 +24,8 @@ Column {
     spacing: 4
 
     Label {
-        x: cell.the_inset
-        width: parent.width - 2 * cell.the_inset
+        x: backend.panelInset
+        width: parent.width - 2 * backend.panelInset
         text: cell.rowLabel
         visible: cell.rowLabel.length > 0
         wrapMode: Text.Wrap
@@ -34,8 +33,8 @@ Column {
     }
 
     RowLayout {
-        x: cell.the_inset
-        width: parent.width - 2 * cell.the_inset
+        x: backend.panelInset
+        width: parent.width - 2 * backend.panelInset
         spacing: 2
 
         StepArrow {
