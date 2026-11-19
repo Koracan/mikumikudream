@@ -226,11 +226,11 @@ class Session(object):
 
 def open_document(session, model, motion=None, physics="off"):
     """开场：空工程 -> 追加这一份模型 -> 物理按这一档的声明 -> （要动作时）装上它。-> 骨行。"""
-    session.run("mmdm.invoke_operator('new_project')['data']")
-    session.run("mmdm.invoke_operator('add_model', path=%r)['data']" % model)
-    session.run("mmdm.invoke_operator('switch_physics', on=%r)['data']" % physics)
+    session.run("mmdm.invoke_operator('new_project')")
+    session.run("mmdm.invoke_operator('add_model', path=%r)" % model)
+    session.run("mmdm.invoke_operator('switch_physics', on=%r)" % physics)
     if motion is not None:
-        session.run("mmdm.invoke_operator('open_motion', path=%r)['data']" % motion)
+        session.run("mmdm.invoke_operator('open_motion', path=%r)" % motion)
     return session.rows()
 
 
