@@ -39,6 +39,7 @@ ApplicationWindow {
 
             StructurePanel {
                 id: theStructure
+                visible: backend.structureVisible
                 SplitView.preferredWidth: 240
                 SplitView.minimumWidth: 120
             }
@@ -83,17 +84,20 @@ ApplicationWindow {
 
                 ViewportPanel {
                     id: theViewport
+                    visible: backend.viewportVisible
                     SplitView.minimumHeight: 80
                 }
 
                 TimeViewPanel {
                     id: theTimeline
+                    visible: backend.timelineVisible
                     SplitView.minimumHeight: 80
                 }
             }
 
             PropertiesPanel {
                 id: theProperties
+                visible: backend.propertiesVisible
                 SplitView.preferredWidth: 320
                 SplitView.minimumWidth: 200
             }

@@ -23,6 +23,7 @@ const std::vector<KeyWidget> &the_key_widgets() {
         {"mmdm_statusbar", "status bar"},
         {"mmdm_dock_console", "panel: Python console (hidden by default)"},
         {"mmdm_console_output", "panel content: the console output"},
+        {"mmdm_dock_help", "panel: help page (hidden by default)"},
     };
     return keys;
 }
