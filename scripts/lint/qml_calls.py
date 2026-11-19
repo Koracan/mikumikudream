@@ -139,6 +139,44 @@ def the_objects():
     return objects
 
 
+def without_comments(text):
+    """QML 的注释换成空格（换行留住）：被注掉的那个调用不是调用，行号也还得对得上。"""
+    out = list(text)
+    at, size = 0, len(text)
+    quote = ""
+    while at < size:
+        one = text[at]
+        if quote:
+            if one == "\\":
+                at += 2
+                continue
+            if one == quote:
+                quote = ""
+            at += 1
+            continue
+        if one in "\"'":
+            quote = one
+            at += 1
+            continue
+        if one == "/" and at + 1 < size and text[at + 1] == "/":
+            while at < size and text[at] != "\n":
+                out[at] = " "
+                at += 1
+            continue
+        if one == "/" and at + 1 < size and text[at + 1] == "*":
+            while at < size and not (text[at] == "*" and at + 1 < size and text[at + 1] == "/"):
+                if text[at] != "\n":
+                    out[at] = " "
+                at += 1
+            for _ in range(2):
+                if at < size:
+                    out[at] = " "
+                    at += 1
+            continue
+        at += 1
+    return "".join(out)
+
+
 def problems_of(path, text, classes, objects, invokable_on_window):
     """一份 QML 里每一处 backend 调用的判定：(行号, 规则, 文本)。"""
     out = []
@@ -200,13 +238,13 @@ def main(argv):
             raise RuntimeError("only %d .qml file(s) under %s were found (this scene is not that small): a scan"
                                " that read nothing is not a clean tree" % (len(paths), QML))
         if args.all and len(objects) < MIN_OBJECTS:
-            raise RuntimeError("only %d object propert%s of the backend were resolved (it carries more than"
-                               " that): a scan that resolved nothing is not a clean tree"
+            raise RuntimeError("only %d propert%s of the backend were read (it carries more than that): a scan"
+                               " that read nothing is not a clean tree"
                                % (len(objects), "y" if len(objects) == 1 else "ies"))
         calls = 0
         hits = []
         for path in paths:
-            text = read(path)
+            text = without_comments(read(path))
             calls += len(ON_A_PROPERTY.findall(text)) + len(ON_BACKEND.findall(text))
             for line, rule, said in problems_of(path, text, classes, objects, invokable_on_window):
                 hits.append("%s:%d: %s: %s" % (path, line, rule, said))
