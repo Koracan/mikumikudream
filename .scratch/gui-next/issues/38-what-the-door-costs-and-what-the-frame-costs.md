@@ -74,6 +74,10 @@ invalid=-、elapsed 8.1s、72 格读数）。拆解表（一帧向前走，physi
 世界重建（`reset_physics` 之后在 real-time 走一帧，不种 pre-roll）：2.56 ms。export 往回跳的 86.2 ms 是
 世界被重建、profile 的 pre-roll（blend 20 + hold 200，共 220 步）又跑了一遍。
 
+合并 main 之后在同一棵树上又整跑过一次（`20261119T180329Z-bench`：14 items、14 measured、0 invalid、
+exit 0）：门 10.5 µs、换帧 1234.2 / 1250.9 µs、同一帧 103.3 / 146.3 µs、0→300 306.5 / 311.3 ms、
+300→0 1.3 / 86.6 ms —— 与上表同量级。
+
 ## 三问的答案
 
 1. 换帧的 1.1 ms 花在哪。物理（2 substeps 加写回折叠）786 µs，64%；求值 322 µs，26%；世界的 identity
