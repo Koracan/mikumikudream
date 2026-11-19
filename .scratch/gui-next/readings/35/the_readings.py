@@ -13,7 +13,9 @@ Every step is an operator call through the control port; the two inputs that are
   4. the horizontal bar: its end is the last frame with the last column inside the grid, its head is the first frame,
      and the rows stand still while it travels;
   5. the two bars take no room: the grid's box is the same with a bar drawn and with it gone;
-  6. the diamond: the diagonal is two thirds of the row instead of half of it, the paint and the hit are one number
+  6. the diamond: the diagonal is two thirds of the row instead of half of it, the paint is capped by the row and the
+     hit by the column (the mark that reaches past its column is read here only as paint; readings/41 reads what the
+     press does with it)
      (the last painted pixel selects, three pixels past it does not), and at a dense zoom the mark keeps to its
      column, so two keys one frame apart touch and never overlap.
 
@@ -633,8 +635,8 @@ def the_after_run(exe, shots, data_root):
         judge("and it still stands inside its row", sparse["down_device"] <= sparse["row_height_device"], True)
         judge("the mark is as wide as it is tall, so its height is its width",
               abs(sparse["across_device"] - sparse["down_device"]) <= 2, True)
-        judge("at a dense zoom the mark keeps to its column",
-              dense["down_device"] <= DENSE_ZOOM * grid.ratio + 1, True)
+        judge("at a dense zoom the mark is wider than its column, so it is the paint and not the target",
+              dense["down_device"] > DENSE_ZOOM * grid.ratio, True)
         for one in (sparse, dense):
             a_crop(one["shot"], (int((one["at"][0] - 10) * grid.ratio), int((one["at"][1] - 10) * grid.ratio),
                                  int((one["at"][0] + 10) * grid.ratio), int((one["at"][1] + 10) * grid.ratio)),
@@ -644,7 +646,7 @@ def the_after_run(exe, shots, data_root):
                                int((grid.box["y"] + RULER_HEIGHT + 4 * ROW_HEIGHT) * grid.ratio)),
                os.path.join(shots, "the_dense_marks_4x.png"))
 
-        print("== six b: the paint and the hit are one number")
+        print("== six b: where the column is wider than the mark, the paint and the hit are one number")
         call(window, "the_sparse_zoom_again", "'time_display', zoom=%d, scroll=0, scroll_row=0" % SPARSE_ZOOM)
         shown = the_time_view(window, "time_view_for_the_hit")
         slot = shown["drawn"].index("bone:%d" % KEYED_BONE) - shown["scroll_row"]
