@@ -7,12 +7,17 @@ select_key、set_frame、motion_set_key，外加只读的 time_view 当基线。
 python 入口里：脚本用 time.perf_counter() 逐次夹住每一次 mmdm.invoke_operator，控口那一侧的往返不进读数
 （那是 socket 与轮询的固定开销，会把每次调用抬到毫秒量级，量到的就不是算子门了）。
 
+set_frame 那一臂量的是**门**：physics 关、光标已经站在那一帧上。这一帧本来就要算的活（求值、物理、世界
+的 identity）不属于这条警告，它们在 benchmarks/frame_cost.py 的拆解表里各自有一格；把物理开着量同一次
+调用，警告响的是那一帧的活而不是产品自己的开销。
+
 口径：ROUNDS 轮 × 每轮 CALLS_PER_ROUND 次，**每次调用单独计时**，取该轮中位数，再取 ROUNDS 个中位数的
 中位数。轮中位数扔掉一轮里的长尾（调度、别的进程、解释器的周期回收），7 个中位数的中位数要 4 轮同时被
 扰动才会动，所以一条待测项不必靠更多轮去压噪。每轮 51 次是奇数（中位数是真实量到的一次调用），够宽，
 一轮里少数被打断的调用挪不动它；四个算子的全部调用（7 x 51 x 4）仍然只花几百毫秒。
 
-WARNING_US 是警告线，不是判决：超过它的算子打一行 [WARN]，这条待测项仍然 status=measured，其余读数照出。
+WARNING_US 是警告线，不是判决：超过它的那一臂打一行 [WARN]，这条待测项仍然 status=measured，其余读数
+照出。它只对门响 —— 也就是 set_frame 的 physics-off-同一帧那一臂；其余几臂照旧进表、照旧记数，不警告。
 
 这条警告自己有一条反证臂：同一次跑里再量一个**故意慢**的对照（一次计时里连调 SLOW_CONTROL_CALLS 次
 motion_set_key），它必须越过警告线并让同一个 warning_line() 说话；不说就红 —— 否则「警告会响」这件事
@@ -66,8 +71,12 @@ WARMUP_CALLS = 20
 SLOW_CONTROL_CALLS = 100
 SLOW_CONTROL_LABEL = "the slow control (%d motion_set_key calls per timed call)" % SLOW_CONTROL_CALLS
 
-#: 表里的算子（顺序就是读数里的顺序）；time_view 是只读基线，其余三条是脚本会循环调的动作。
-OPERATORS = ("select_key", "set_frame", "motion_set_key", "time_view")
+#: 门的名字：physics 关、光标已经站在那一帧上。警告线只对这条臂响，别的臂是这一帧的活。
+DOOR_LABEL = "set_frame (door: physics off, same frame)"
+
+#: 表里的算子（顺序就是读数里的顺序）；time_view 是只读基线，其余三条是脚本会循环调的动作，
+#: set_frame 那一格是门（physics off、同一帧）。
+OPERATORS = ("select_key", DOOR_LABEL, "motion_set_key", "time_view")
 
 #: 被量二进制里那段脚本：开场 -> 找一个带键的骨行 -> 四个算子各量一遍 -> 故意慢的对照。脚本自己计时
 #: （perf_counter 逐次夹住 invoke_operator），把每轮中位数与中位数之中位数一起交回。
@@ -111,9 +120,9 @@ def call_slow(index):
                              translation=[0.02 + inner * 1e-6, 0.0, 0.0])
 
 
-OPERATORS = (('select_key', call_select_key), ('set_frame', call_set_frame),
-             ('motion_set_key', call_motion_set_key), ('time_view', call_time_view),
-             ('@SLOW_LABEL@', call_slow))
+OPERATORS = (('select_key', call_select_key), ('motion_set_key', call_motion_set_key),
+             ('time_view', call_time_view), ('@SLOW_LABEL@', call_slow),
+             ('@DOOR_LABEL@', call_set_frame))
 
 
 def median(values):
@@ -151,6 +160,14 @@ result = {'rounds': @ROUNDS@, 'calls_per_round': @CALLS@, 'warmup_calls': @WARMU
           'row': {'identity': row, 'bone': bone['name'], 'frame': frame},
           'operators': {}}
 for name, call in OPERATORS:
+    if name == '@DOOR_LABEL@':
+        #   The door is the physics cell off on the frame the cursor already stands on: what a move of this
+        #   frame costs (evaluation, physics, the world identity) belongs to the frame, not to the call.
+        mmdm.invoke_operator('switch_physics', on=False)
+        mmdm.invoke_operator('set_frame', frame=frame)
+        result['operators'][name] = measure(call, @WARMUP@)
+        mmdm.invoke_operator('switch_physics', on=True)
+        continue
     result['operators'][name] = measure(call, 1 if call is call_slow else @WARMUP@)
 print('RESULT ' + json.dumps(result, ensure_ascii=False))
 '''
@@ -173,6 +190,7 @@ def declared_command(item_name=ITEM_NAME):
 def measure_script(model, motion):
     """这一段脚本（开场调用插进来，常量替换成具名常量）：写进这一跑的临时根里。"""
     return (MEASURE_SCRIPT.replace("@OPENING@", door_script(model, motion))
+            .replace("@DOOR_LABEL@", DOOR_LABEL)
             .replace("@SLOW_LABEL@", SLOW_CONTROL_LABEL)
             .replace("@SLOW_CALLS@", str(SLOW_CONTROL_CALLS))
             .replace("@ROUNDS@", str(ROUNDS))
@@ -256,8 +274,11 @@ def warning_line(name, microseconds):
 
 
 def table_row(name, microseconds):
-    return ("[BENCH]   %-14s %10.3f us   over %.1f us: %s"
-            % (name, microseconds, WARNING_US, "yes" if microseconds > WARNING_US else "no"))
+    if name == DOOR_LABEL:
+        return ("[BENCH]   %-14s %10.3f us   the door: over %.1f us: %s"
+                % (name, microseconds, WARNING_US, "yes" if microseconds > WARNING_US else "no"))
+    return ("[BENCH]   %-14s %10.3f us   (recorded; the %.1f us line is the door's, not this arm's)"
+            % (name, microseconds, WARNING_US))
 
 
 def one_call_cost():
@@ -288,7 +309,7 @@ def one_call_cost():
              session.get("start_frame"), session.get("end_frame")))
     for name in OPERATORS:
         print(table_row(name, values[name]))
-    warnings = [warning_line(name, values[name]) for name in OPERATORS]
+    warnings = [warning_line(DOOR_LABEL, values[DOOR_LABEL])]
     warnings = [line for line in warnings if line]
     for line in warnings:
         print(line)
@@ -299,7 +320,7 @@ def one_call_cost():
         raise AssertionError("this item's warning arm is broken: the deliberately slow control measured"
                              " %.3f us per timed call and the %.1f us warning stayed silent, so nothing in"
                              " this run proves the warning can fire" % (slow_us, WARNING_US))
-    print(slow_warning)
+    print("[BENCH] the warning arm, the line it would print: " + slow_warning)
 
     readings = {
         "duration_ms": round(values["select_key"] / 1000.0, 6),
@@ -313,6 +334,9 @@ def one_call_cost():
                       % (ROUNDS, CALLS_PER_ROUND)),
         "table": " | ".join(table_row(name, values[name]) for name in OPERATORS),
         "warned": " | ".join(warnings) or "none",
+        "warning_covers": ("the door only: set_frame with the physics cell off on the frame the cursor already"
+                           " stands on (%r); the other arms are this frame's own work and are recorded, never"
+                           " warned" % DOOR_LABEL),
         "warning_arm": ("green (the deliberately slow control measured %.3f us per timed call and the same"
                         " warning_line() named it)" % slow_us),
         "session.profile": session.get("profile"),
@@ -346,7 +370,7 @@ def one_call_cost():
         readings["round_medians_us.%s" % name] = " / ".join("%.3f" % value
                                                             for value in record["round_medians_us"])
         readings["min_us.%s" % name] = record["min_us"]
-        readings["over_20us.%s" % name] = "yes" if values[name] > WARNING_US else "no"
+    readings["door.over_20us"] = "yes" if values[DOOR_LABEL] > WARNING_US else "no"
 
     return {"command": declared_command(),
             "guest_exe": exe,
@@ -362,14 +386,16 @@ def one_call_cost():
 # BENCH-ITEM: one_call_cost -- what one operator call costs when a script loops it, median of medians over rounds of separately timed calls on the real miku.pmx + lamb-long.vmd session
 BENCH_ITEMS = (
     bench_item("one_call_cost",
-               "the per-call overhead a script pays when it loops one operator (select_key, set_frame,"
-               " motion_set_key, and the read-only time_view as the floor), measured in the product's"
+               "the per-call overhead a script pays when it loops one operator (select_key, set_frame"
+               " as the door - physics off, same frame -, motion_set_key, and the read-only time_view as"
+               " the floor), measured in the product's"
                " own python entry on the real session (miku.pmx + lamb-long.vmd, their paths and sha256"
                " in the readings): 7 rounds of 51 calls, every call timed on its own, the median of each"
-               " round and then the median of those medians. One operator over 20 us prints a warning"
+               " round and then the median of those medians. The door over 20 us prints a warning"
                " line and keeps status=measured (an absolute magnitude on this machine, never a"
-               " verdict); the same run also times a deliberately slow control so that the warning is"
-               " proven to fire",
+               " verdict; the physics and the evaluation a frame move pays are this frame's work and are"
+               " recorded by the frame_cost item, never warned here); the same run also times a"
+               " deliberately slow control so that the warning is proven to fire",
                #   这一格必须是字面量（收集器读 AST、不 import 本模块）：机器会变的那几格写占位符，
                #   真的那条命令行在读数格 real_command 里，asset.* 两格是那份资产的身份。
                "<the window binary> python <scratch>/one-call-cost.py -- <miku.pmx> <lamb-long.vmd>",
