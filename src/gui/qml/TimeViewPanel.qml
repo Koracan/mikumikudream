@@ -202,7 +202,7 @@ Rectangle {
                     if (pressed)
                         backend.timeView.drag_the_grid(mouse.x, mouse.y);
                 }
-                onReleased: backend.timeView.release_the_grid()
+                onReleased: (mouse) => backend.timeView.release_the_grid(mouse.x, mouse.y)
                 onWheel: function (wheel) {
                     const notches = wheel.angleDelta.y / 120;
                     backend.timeView.wheel_the_grid(notches,
@@ -324,6 +324,18 @@ Rectangle {
                     policy: ScrollBar.AsNeeded
                     Component.onCompleted: backend.register_named("mmdm_time_view_vscroll", theVScroll)
                 }
+            }
+
+            Rectangle {
+                id: theBand
+                visible: backend.timeView.bandActive
+                x: backend.timeView.bandRect.x
+                y: backend.timeView.bandRect.y
+                width: backend.timeView.bandRect.width
+                height: backend.timeView.bandRect.height
+                color: Qt.rgba(backend.colorHighlight.r, backend.colorHighlight.g, backend.colorHighlight.b, 0.15)
+                border.width: 1
+                border.color: backend.colorHighlight
             }
         }
 

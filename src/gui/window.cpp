@@ -204,6 +204,16 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(the_run_has_a_r
         operators::OperatorResult answer;
         call("time_cell", params, answer);
     });
+    time_view_->set_cell_dragged(
+        [this](const std::string &from_row, int from_frame, const std::string &to_row, int to_frame) {
+            operators::Params params;
+            params["row"] = from_row;
+            params["frame"] = std::to_string(from_frame);
+            params["to_row"] = to_row;
+            params["to_frame"] = std::to_string(to_frame);
+            operators::OperatorResult answer;
+            call("time_cell", params, answer);
+        });
     time_view_->set_delete_pressed([this] {
         operators::Params params;
         operators::OperatorResult answer;
@@ -1403,8 +1413,6 @@ bool MainWindow::key_pressed(int key, int modifiers) { return the_key_is_taken_a
 void MainWindow::menu_row_triggered(const QString &name) { trigger(name.toStdString()); }
 
 void MainWindow::close_the_panel(const QString &name) { the_panel_was_closed(the_cell_of_a_dock(name.toStdString())); }
-
-void MainWindow::console_line_entered(const QString &code) { run_the_console_line(code.toStdString()); }
 
 void MainWindow::language_pressed() {
     operators::Params params;

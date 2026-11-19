@@ -163,6 +163,13 @@ std::string the_time_view_cells(const TimeView &view) {
            ",\"scroll_row\":" + an_integer(display.scroll_row) + ",\"line_x\":" + an_integer(view.line_x()) + "}";
 }
 
+//   The console panel's own cells: the text it has appended and how many lines its own input let through. The count is
+//   the panel's door and not the operator's, so a line that only reached the operator is in the text and not in it.
+std::string the_console_cells(const ConsolePanel &panel) {
+    return std::string("{\"output\":") + a_quoted(panel.output_text()) + ",\"lines\":" + an_integer(panel.lines()) +
+           "}";
+}
+
 //   The roster: every key item this window carries right now, as its own cell. The class is the one the item really is
 //   (a QML type's own C++ name), and an item that is not in the scene is not on the roster at all.
 std::string the_widget_roster(MainWindow &window) {
@@ -412,8 +419,9 @@ void register_the_window_calls() {
         "widgets",
         "what the widgets of this window hold right now: the properties panel's four pages and every row with whether"
         " it can be typed into, the two lines it prints, its camera's numbers and the sentence its last field call"
-        " refused with, the time view's frame, zoom, scroll and row filter, and the roster of the key widgets the window"
-        " carries. It reads no picture and walks no beat",
+        " refused with, the time view's frame, zoom, scroll and row filter, the console panel's output and how many"
+        " lines it let through, and the roster of the key widgets the window carries. It reads no picture and walks no"
+        " beat",
         {},
         AnswerData{"what each widget of this window holds right now, read off those widgets",
                    {{"refreshes", DataType::Integer},
@@ -465,6 +473,7 @@ void register_the_window_calls() {
                       {"scroll_frame", DataType::Integer},
                       {"scroll_row", DataType::Integer},
                       {"line_x", DataType::Integer}}},
+                    {"console", DataType::Object, false, {{"output", DataType::Text}, {"lines", DataType::Integer}}},
                     {"roster",
                      DataType::List,
                      false,
@@ -485,14 +494,17 @@ void register_the_window_calls() {
                 window->properties() != nullptr ? the_panel_cells(*window->properties()) : std::string("null");
             const std::string time_view =
                 window->time_view() != nullptr ? the_time_view_cells(*window->time_view()) : std::string("null");
+            const std::string console =
+                window->console() != nullptr ? the_console_cells(*window->console()) : std::string("null");
             answer.reading.text = std::string("{\"refreshes\":") + an_integer(window->refreshes()) +
                                   ",\"properties\":" + panel + ",\"time_view\":" + time_view +
-                                  ",\"roster\":" + the_widget_roster(*window) + "}";
+                                  ",\"console\":" + console + ",\"roster\":" + the_widget_roster(*window) + "}";
             answer.log.assign(1, log_line(LogLevel::Ok,
                                           "widgets: what the panels of this window hold right now (the properties"
-                                          " panel's pages and rows, the time view's frame, zoom and filter, and the"
-                                          " key widget roster); this is a reading: not one accounting line was"
-                                          " written, no picture was taken and no beat was walked"));
+                                          " panel's pages and rows, the time view's frame, zoom and filter, the"
+                                          " console panel's output and line count, and the key widget roster); this is"
+                                          " a reading: not one accounting line was written, no picture was taken and"
+                                          " no beat was walked"));
             return answer;
         }));
 
