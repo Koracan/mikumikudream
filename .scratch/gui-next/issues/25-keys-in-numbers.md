@@ -84,3 +84,5 @@
 - `readings/16`–`24` 重跑全过：16 22 条、17 20 条、18 201 条、19 16 条、20 11 条、21 22 条、22 21 条、23 25 条、24 16 条，各 0 失败。输出在 `build/readings/N`，入库截图没有动。
 - 算子表没有新增（`select_key` 只加 `mode`/`extend` 两个参数并同步声明；`time_cell` 只加 `ctrl`/`shift`）。
 - 测试适配：`tests/test_52_the_readings_the_door_answers.py` 里"delete_key 必须移动 picture key"的那条特例删掉——那句话的主语已不存在，delete_key 现在与别的编辑写者一样只写编辑数据。
+
+票 32 又改了 `select_key` 的形状：它不再有 `extend`，也不再挪光标。本页「`select_key(..., extend='on')` 从同一个锚点铺出同一组」那条读数，按新形状改成「先 `replace` 锚点、其余逐键 `add`」，仍是同一组 6 个键、同一个主键；`readings/25` 已照此改，25 条仍全过。
