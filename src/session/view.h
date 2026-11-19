@@ -5,6 +5,7 @@
 #include "core/gesture_override.h"
 #include "core/editor_camera.h"
 #include "core/merkle.h"
+#include "core/persistent_vector.h"
 #include "session/gizmo_gesture.h"
 #include "session/session_state.h"
 
@@ -21,38 +22,40 @@ struct SelectedKey {
     FrameIndex frame = -1;
     bool operator==(const SelectedKey &) const = default;
 };
+//   How one selected key is written into bytes: the row it names and the frame it stands on.
+struct SelectedKeyBytes {
+    static void write(CanonicalBytes &out, const SelectedKey &value);
+};
+using SelectedKeys = PersistentVector<SelectedKey, SelectedKeyBytes>;
 
 //   The keys the time view picked, in the order they were picked and once each, with the cell the last click landed
 //   on. A shift click lays a block from that anchor to the cell it hits, so the anchor is a cell of this value and not
 //   of the widget. It is not an edit and it does not enter a project file, but it is what the next write acts on.
 struct KeySelection {
-    std::vector<SelectedKey> keys;
+    SelectedKeys keys;
     SelectedKey anchor;
 
     bool present() const { return !keys.empty(); }
-    bool holds(const SelectedKey &key) const {
-        for (const SelectedKey &one : keys) {
-            if (one == key)
-                return true;
-        }
-        return false;
-    }
+    //   The key the last click landed on: the last one picked, or the anchor when the set holds none.
+    const SelectedKey &main() const { return keys.empty() ? anchor : keys.at(keys.size() - 1); }
+    bool holds(const SelectedKey &key) const { return keys.index_of(key) != keys.size(); }
     bool operator==(const KeySelection &) const = default;
 };
 
 //   What is selected. The model is named by its number in the pool, not by the slot it happens to stand in, so a
-//   reorder leaves the selection on the same model.
+//   reorder leaves the selection on the same model. Every set here carries the identity of what it holds, so a view
+//   reads one value per set instead of writing the elements out again.
 struct Selection {
     int model_identity = 0;
-    std::vector<BoneIndex> bones;
+    PersistentVector<BoneIndex> bones;
     std::string controller;
-    std::vector<std::string> morphs;
+    PersistentVector<std::string> morphs;
     bool on_the_scene_camera = false;
     KeySelection keys;
 
     bool empty() const { return bones.empty() && controller.empty() && morphs.empty() && !on_the_scene_camera; }
-    BoneIndex main_bone() const { return bones.empty() ? -1 : bones.back(); }
-    std::string main_morph() const { return morphs.empty() ? std::string() : morphs.back(); }
+    BoneIndex main_bone() const { return bones.empty() ? -1 : bones.at(bones.size() - 1); }
+    std::string main_morph() const { return morphs.empty() ? std::string() : morphs.at(morphs.size() - 1); }
 };
 
 //   Which of the window's panes are shown. A panel has no scroll position here: that belongs to the window.

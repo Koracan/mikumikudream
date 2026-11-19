@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -20,6 +21,15 @@ constexpr std::size_t kVectorShift = 5;
 //   path instead of every leaf under it.
 template <class T> struct VectorElementBytes;
 
+//   A number and a text are the byte convention itself, so the two element types that need no decision of their own
+//   are written here and every vector of them answers an identity without a writer elsewhere.
+template <> struct VectorElementBytes<int> {
+    static void write(CanonicalBytes &out, const int &value) { out.i64(value); }
+};
+template <> struct VectorElementBytes<std::string> {
+    static void write(CanonicalBytes &out, const std::string &value) { out.text(value); }
+};
+
 //   An immutable, structurally shared 32-way vector. Every node carries its own identity, made when the node is
 //   made; there is no way to change a byte of a node afterwards, and no way to hand a node an identity.
 template <class T, class Bytes = VectorElementBytes<T>> class PersistentVector {
@@ -31,9 +41,16 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentVector {
     std::size_t size() const { return size_; }
     bool empty() const { return size_ == 0; }
     const Identity &identity() const { return root_->identity; }
+    //   A sequence is what its identity is, so two of them are the same value when their identities are.
+    bool operator==(const PersistentVector &other) const {
+        return size_ == other.size_ && root_->identity == other.root_->identity;
+    }
+    bool operator!=(const PersistentVector &other) const { return !(*this == other); }
 
     //   Precondition: index < size().
     const T &at(std::size_t index) const;
+    //   The position of the first element equal to this one: size() when the vector holds none.
+    std::size_t index_of(const T &value) const;
 
     PersistentVector set(std::size_t index, const T &value) const;
     PersistentVector push_back(const T &value) const;
@@ -165,6 +182,17 @@ PersistentVector<T, Bytes>::set_in(const std::shared_ptr<const Node> &node, std:
     inner->children[child] = set_in(static_cast<const Inner &>(*node).children[child], level - 1, index, value);
     inner->identity = inner_identity(*inner);
     return inner;
+}
+
+template <class T, class Bytes> std::size_t PersistentVector<T, Bytes>::index_of(const T &value) const {
+    std::size_t at = 0;
+    std::size_t found = size_;
+    for_each([&](const T &one) {
+        if (found == size_ && one == value)
+            found = at;
+        at++;
+    });
+    return found;
 }
 
 template <class T, class Bytes>

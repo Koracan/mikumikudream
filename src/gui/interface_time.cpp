@@ -27,25 +27,25 @@ using operators::AnswerWith;
 using operators::DataType;
 using operators::Params;
 
-std::string the_keys_json(const std::vector<session::SelectedKey> &keys) {
+std::string the_keys_json(const session::SelectedKeys &keys) {
     std::string out;
-    for (const session::SelectedKey &key : keys) {
+    keys.for_each([&](const session::SelectedKey &key) {
         out += (out.empty() ? "" : ",") + std::string("{\"row\":") + a_quoted(key.row) +
                ",\"frame\":" + an_integer(key.frame) + "}";
-    }
+    });
     return "[" + out + "]";
 }
 
 //   The keys the grid paints red: the ones the selection holds that the motion still has. A held key whose motion
 //   row went away is still a cell of the value, but there is no diamond to paint.
-std::vector<session::SelectedKey> the_selected_keys_the_rows_have(const session::KeySelection &the_keys,
-                                                                  const values::RowModel &rows) {
-    std::vector<session::SelectedKey> out;
-    for (const session::SelectedKey &key : the_keys.keys) {
+session::SelectedKeys the_selected_keys_the_rows_have(const session::KeySelection &the_keys,
+                                                      const values::RowModel &rows) {
+    session::SelectedKeys out;
+    the_keys.keys.for_each([&](const session::SelectedKey &key) {
         const values::Row *row = values::find_row(rows, key.row);
         if (row != nullptr && values::row_holds_a_key(*row, static_cast<int>(key.frame)))
-            out.push_back(key);
-    }
+            out = out.push_back(key);
+    });
     return out;
 }
 
@@ -55,7 +55,7 @@ std::string the_time_view_text(const TimeView &view, const session::KeySelection
     std::string drawn;
     for (int slot = 0; slot < view.drawn_count(); ++slot)
         drawn += (drawn.empty() ? "" : ",") + a_quoted(view.drawn_identity(slot));
-    const session::SelectedKey main = the_keys.present() ? the_keys.keys.back() : the_keys.anchor;
+    const session::SelectedKey main = the_keys.main();
     return std::string("{\"zoom\":") + an_integer(display.px_per_frame) +
            ",\"scroll\":" + an_integer(display.scroll_frame) + ",\"scroll_row\":" + an_integer(display.scroll_row) +
            ",\"filter\":" + a_quoted(row_filter_name(display.filter)) +
