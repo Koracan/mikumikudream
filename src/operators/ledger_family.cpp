@@ -189,6 +189,16 @@ Answer the_cap_of_the_store(const Params &params, const EditData &, const sessio
     return answer;
 }
 
+//   The cheapest call that still goes through the door: it reads none of the three values, writes none of them, and
+//   answers one line. What one call costs when the call is the only thing it does.
+Answer the_no_op(const Params &, const EditData &, const session::View &, const session::EditStack &) {
+    Answer answer;
+    answer.reading.shape = AnswerShape::Text;
+    answer.reading.text = "no_op: the call reached the door and did nothing";
+    answer.log.assign(1, log_line(LogLevel::Ok, "no_op: nothing was read of the three values and nothing was written"));
+    return answer;
+}
+
 //   The face and the form are read off the implementations, never written in a declaration: these lines are what
 //   proves it. The cap and the world's reset move a cell of the store and still take four parameters, because the cell
 //   they move is the store's and not the layer's state.
@@ -200,6 +210,8 @@ static_assert(!touches_the_state_of_the_implementation<decltype(&the_account_of_
 static_assert(!touches_the_state_of_the_implementation<decltype(&the_cap_of_the_store)>);
 static_assert(!touches_the_state_of_the_implementation<decltype(&the_account_of_the_world)>);
 static_assert(!touches_the_state_of_the_implementation<decltype(&the_world_thrown_away)>);
+static_assert(writes_of_the_implementation<decltype(&the_no_op)>.empty());
+static_assert(!touches_the_state_of_the_implementation<decltype(&the_no_op)>);
 
 template <class Implementation>
 Operator a_ledger_reading(const char *name, OperatorVisibility visibility, Implementation run) {
@@ -307,6 +319,12 @@ void register_the_ledger_family() {
          {"moves", DataType::Integer},
          {"elapsed_ms", DataType::Number}}};
     add_operator(world_diagnostics);
+
+    Operator no_op = a_ledger_reading("no_op", OperatorVisibility::Internal, the_no_op);
+    no_op.summary =
+        "reach the door and return: this call reads no cell of the three values, writes none, and answers one line."
+        " It is what one call costs when the call itself is the only thing the call does";
+    add_operator(no_op);
 
     Operator reset_physics = a_ledger_reading("reset_physics", OperatorVisibility::Visible, the_world_thrown_away);
     reset_physics.summary =
