@@ -4,6 +4,7 @@
 #include "gui/rows_model.h"
 
 #include <QtCore/QObject>
+#include <QtCore/QRect>
 #include <QtCore/QSortFilterProxyModel>
 #include <QtCore/QString>
 
@@ -71,6 +72,8 @@ class TimeView : public QObject {
     Q_PROPERTY(int scrollRow READ scroll_row NOTIFY display_changed)
     Q_PROPERTY(int rulerStep READ ruler_step NOTIFY display_changed)
     Q_PROPERTY(int lineX READ line_x NOTIFY line_x_changed)
+    Q_PROPERTY(bool bandActive READ band_active NOTIFY band_changed)
+    Q_PROPERTY(QRect bandRect READ band_rect NOTIFY band_changed)
     Q_PROPERTY(int labelWidth READ label_width CONSTANT)
     Q_PROPERTY(int rowHeight READ row_height CONSTANT)
     Q_PROPERTY(int rulerHeight READ ruler_height CONSTANT)
@@ -149,6 +152,7 @@ class TimeView : public QObject {
     void set_frame_move_callback(std::function<void(int frame)> callback);
     void set_play_pause_callback(std::function<void()> callback);
     void set_cell_clicked(std::function<void(const std::string &, int, int)> callback);
+    void set_cell_dragged(std::function<void(const std::string &, int, const std::string &, int)> callback);
     void set_delete_pressed(std::function<void()> callback);
     bool send_key(int key);
     long long delete_presses() const { return delete_presses_; }
@@ -159,6 +163,8 @@ class TimeView : public QObject {
     const std::string &the_main_mark() const { return the_main_; }
 
     int line_x() const { return line_x_; }
+    bool band_active() const { return band_active_; }
+    QRect band_rect() const;
     std::string range_text() const;
     std::string time_text() const;
     std::string data_text() const;
@@ -181,8 +187,8 @@ class TimeView : public QObject {
     Q_INVOKABLE void play_pause_pressed();
     Q_INVOKABLE void choose_the_filter(const QString &name);
     Q_INVOKABLE void press_the_grid(double x, double y, int modifiers);
-    Q_INVOKABLE void drag_the_grid(double x);
-    Q_INVOKABLE void release_the_grid();
+    Q_INVOKABLE void drag_the_grid(double x, double y);
+    Q_INVOKABLE void release_the_grid(double x, double y);
     Q_INVOKABLE void wheel_the_grid(int notches, bool ctrl, bool shift);
     Q_INVOKABLE void scroll_the_rows(int row);
     Q_INVOKABLE void set_the_grid_extent(int width, int height);
@@ -210,6 +216,7 @@ class TimeView : public QObject {
     void labels_changed();
     void display_changed();
     void line_x_changed();
+    void band_changed();
     void language_changed();
     void row_nodes_changed();
 
@@ -240,6 +247,10 @@ class TimeView : public QObject {
     int x_of_frame(int frame) const;
     int frame_of_x(int x) const;
     int row_at(int y) const;
+    int the_row_on_screen(int y) const;
+    int the_frame_on_screen(int x) const;
+    int the_last_row_on_screen() const;
+    int the_last_frame_on_screen() const;
     bool cell_of(int row, int frame) const;
     const std::string &identity_of_row(int row) const;
     void choose_the_rows();
@@ -276,10 +287,21 @@ class TimeView : public QObject {
     QTimer *the_node_report_ = nullptr;
     bool scrubbing_ = false;
     int dragged_frame_ = 0;
+    bool band_pressing_ = false;
+    bool band_moved_ = false;
+    bool band_active_ = false;
+    double band_press_x_ = 0.0;
+    double band_press_y_ = 0.0;
+    int band_from_row_ = 0;
+    int band_from_frame_ = 0;
+    int band_to_row_ = 0;
+    int band_to_frame_ = 0;
+    int band_modifiers_ = 0;
     std::string frame_text_error_;
     std::function<void(int)> frame_move_;
     std::function<void()> play_pause_;
     std::function<void(const std::string &, int, int)> cell_clicked_;
+    std::function<void(const std::string &, int, const std::string &, int)> cell_dragged_;
     std::function<void()> delete_pressed_;
 };
 

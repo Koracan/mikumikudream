@@ -62,7 +62,10 @@ std::string the_time_view_text(const TimeView &view, const session::KeySelection
            ",\"rows\":" + an_integer(static_cast<long long>(view.rows().size())) +
            ",\"start\":" + an_integer(view.start_frame()) + ",\"end\":" + an_integer(view.end_frame()) +
            ",\"frame\":" + an_integer(view.frame()) + ",\"playing\":" + (view.playing() ? "true" : "false") +
-           ",\"line_x\":" + an_integer(view.line_x()) + ",\"drawn\":[" + drawn + "]" +
+           ",\"line_x\":" + an_integer(view.line_x()) + ",\"band_active\":" + (view.band_active() ? "true" : "false") +
+           ",\"band_x\":" + an_integer(view.band_rect().x()) + ",\"band_y\":" + an_integer(view.band_rect().y()) +
+           ",\"band_width\":" + an_integer(view.band_rect().width()) +
+           ",\"band_height\":" + an_integer(view.band_rect().height()) + ",\"drawn\":[" + drawn + "]" +
            ",\"selected_key_present\":" + (the_keys.present() ? "true" : "false") +
            ",\"selected_key_row\":" + a_quoted(main.row) + ",\"selected_key_frame\":" + an_integer(main.frame) +
            ",\"selected_keys\":" + the_keys_json(the_keys.keys) +
@@ -83,6 +86,16 @@ const std::vector<operators::DataField> &the_time_view_declaration() {
         {"frame", DataType::Integer},
         {"playing", DataType::Boolean},
         {"line_x", DataType::Integer},
+        {"band_active",
+         DataType::Boolean,
+         false,
+         {},
+         "whether a rectangle is being dragged over the grid right now: it is drawn while the pointer is held and"
+         " gone once it lets go, and the selection it names is written on the let-go"},
+        {"band_x", DataType::Integer, false, {}, "the left pixel of that rectangle in the grid, 0 when none is drawn"},
+        {"band_y", DataType::Integer, false, {}, "the top pixel of that rectangle in the grid, 0 when none is drawn"},
+        {"band_width", DataType::Integer, false, {}, "the width of that rectangle in pixels, 0 when none is drawn"},
+        {"band_height", DataType::Integer, false, {}, "the height of that rectangle in pixels, 0 when none is drawn"},
         {"drawn", DataType::List, false, {}, "the identity of each row the grid draws"},
         {"selected_key_present",
          DataType::Boolean,
@@ -283,7 +296,9 @@ void register_the_time_calls() {
         }));
 
     add_operator(a_call_with_data(
-        "time_cell", "click the key one row of the time view stands on at this frame",
+        "time_cell",
+        "click the key one row of the time view stands on at this frame, or name a rectangle's other corner and let"
+        " go of a drag there",
         {
             {"row", true,
              "which row's key to click, by the identity the row model gives it (bone:<index>,"
@@ -300,6 +315,15 @@ void register_the_time_calls() {
              "on = a shift click: add every key that exists in the block of rows and frames between the selected"
              " set's anchor and this cell; off = this one cell (the default)",
              "", operators::ParamType::Switch},
+            {"to_row", false,
+             "the row the rectangle's other corner stands on, by the same identities --row takes; giving it (with"
+             " --to_frame) turns the call into the drag the pointer makes over the grid: every key that exists in"
+             " the rows and frames between the two corners is selected, and the cell the drag let go on becomes"
+             " the anchor. Neither corner has to hold a key, and a corner on an aggregate row contributes none",
+             "", operators::ParamType::Text},
+            {"to_frame", false,
+             "the frame the rectangle's other corner stands on, as a whole number; it belongs with --to_row", "",
+             operators::ParamType::Integer},
         },
         AnswerData{"the cell this call clicked: its row, its frame, and whether that frame folds a whole group",
                    {{"row", DataType::Text}, {"frame", DataType::Integer}, {"aggregate", DataType::Boolean}}},
@@ -344,6 +368,47 @@ void register_the_time_calls() {
                 answer.refuse("time_cell: refusing: the row '" + identity + "' is not in this session's row model (" +
                               std::to_string(rows.rows.size()) + " row(s)); nothing was done");
                 answer.reading.text = answer.refusal;
+                return answer;
+            }
+            const bool a_rectangle =
+                operators::param_named(params, "to_row") || operators::param_named(params, "to_frame");
+            const std::string to_row = operators::param_text(params, "to_row");
+            int to_frame = 0;
+            if (a_rectangle) {
+                if (to_row.empty() || !operators::param_named(params, "to_frame")) {
+                    answer.refuse("time_cell: refusing: a rectangle is named by --to_row and --to_frame together, and"
+                                  " one of them is missing; nothing was done");
+                    answer.reading.text = answer.refusal;
+                    return answer;
+                }
+                const std::string bad_to = operators::param_integer(params, "time_cell", "to_frame", &to_frame);
+                if (!bad_to.empty()) {
+                    answer.refuse(bad_to + "; nothing was done");
+                    answer.reading.text = answer.refusal;
+                    return answer;
+                }
+                if (find_row(rows, to_row) == nullptr) {
+                    answer.refuse("time_cell: refusing: the row '" + to_row + "' is not in this session's row model (" +
+                                  std::to_string(rows.rows.size()) + " row(s)); nothing was done");
+                    answer.reading.text = answer.refusal;
+                    return answer;
+                }
+            }
+            if (a_rectangle) {
+                const session::SelectedKey from{identity, static_cast<FrameIndex>(frame)};
+                const session::SelectedKey to{to_row, static_cast<FrameIndex>(to_frame)};
+                const std::vector<session::SelectedKey> range = values::the_keys_between(rows, from, to);
+                const session::Selection selection = session::the_selection_after_a_key_click(
+                    view.selection(), to, range, values::SelectMode::Replace, true);
+                session::View next = session::write_the_selection(view, selection);
+                next = session::write_the_cursor(next, to_frame);
+                answer.view() = next;
+                const values::Row *from_row = find_row(rows, identity);
+                const bool the_row_folds = from_row->identity.kind == values::RowKind::Model ||
+                                           from_row->identity.kind == values::RowKind::Group;
+                answer.reading.text = std::string("{\"row\":") + a_quoted(identity) +
+                                      ",\"frame\":" + an_integer(frame) +
+                                      ",\"aggregate\":" + (the_row_folds ? "true" : "false") + "}";
                 return answer;
             }
             const TimeView::CellClick landed = time_view->click_cell(identity, frame);

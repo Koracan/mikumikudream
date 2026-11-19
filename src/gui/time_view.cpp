@@ -15,6 +15,10 @@ namespace {
 
 int clamped(int value, int low, int high) { return value < low ? low : (value > high ? high : value); }
 
+//   A press that stays this close to its first pixel is a click, not a drag: the rectangle only appears once the
+//   pointer really moved.
+constexpr double kTheBandThreshold = 4.0;
+
 int floor_divide(int value, int by) {
     if (by <= 0)
         return 0;
@@ -192,6 +196,46 @@ int TimeView::row_at(int y) const {
     const int slot = floor_divide(y - kRulerHeight, kRowHeight);
     const int row = scroll_row_ + slot;
     return row >= 0 && row < static_cast<int>(drawn_.size()) ? row : -1;
+}
+
+int TimeView::the_last_row_on_screen() const {
+    int last = row_at(grid_height_ - 1);
+    if (last < 0)
+        last = scroll_row_ + std::max(0, rows_on_screen() - 1);
+    return std::min(last, static_cast<int>(drawn_.size()) - 1);
+}
+
+int TimeView::the_last_frame_on_screen() const {
+    if (grid_width_ <= kLabelWidth)
+        return scroll_frame_;
+    return frame_of_x(grid_width_ - 1);
+}
+
+int TimeView::the_row_on_screen(int y) const {
+    const int row = scroll_row_ + floor_divide(y - kRulerHeight, kRowHeight);
+    return clamped(row, scroll_row_, std::max(scroll_row_, the_last_row_on_screen()));
+}
+
+int TimeView::the_frame_on_screen(int x) const {
+    return clamped(frame_of_x(x), scroll_frame_, std::max(scroll_frame_, the_last_frame_on_screen()));
+}
+
+QRect TimeView::band_rect() const {
+    if (!band_active_)
+        return QRect();
+    const int from_row = std::min(band_from_row_, band_to_row_);
+    const int to_row = std::max(band_from_row_, band_to_row_);
+    const int from_frame = std::min(band_from_frame_, band_to_frame_);
+    const int to_frame = std::max(band_from_frame_, band_to_frame_);
+    const int the_left = kLabelWidth + (from_frame - scroll_frame_) * px_per_frame_;
+    const int the_right = kLabelWidth + (to_frame + 1 - scroll_frame_) * px_per_frame_;
+    const int the_top = kRulerHeight + (from_row - scroll_row_) * kRowHeight;
+    const int the_bottom = kRulerHeight + (to_row + 1 - scroll_row_) * kRowHeight;
+    const int left = clamped(the_left, kLabelWidth, std::max(kLabelWidth, grid_width_));
+    const int right = clamped(the_right, kLabelWidth, std::max(kLabelWidth, grid_width_));
+    const int top = clamped(the_top, kRulerHeight, std::max(kRulerHeight, grid_height_));
+    const int bottom = clamped(the_bottom, kRulerHeight, std::max(kRulerHeight, grid_height_));
+    return QRect(left, top, std::max(0, right - left), std::max(0, bottom - top));
 }
 
 const std::string &TimeView::identity_of_row(int row) const {
@@ -450,19 +494,66 @@ void TimeView::press_the_grid(double x, double y, int modifiers) {
         land_a_frame(clamped(frame, start_, end_));
         return;
     }
-    if (!cell_of(row, frame))
+    if (at_x < kLabelWidth)
         return;
-    if (cell_clicked_)
-        cell_clicked_(identity_of_row(row), frame, modifiers);
+    band_pressing_ = true;
+    band_moved_ = false;
+    band_active_ = false;
+    band_press_x_ = x;
+    band_press_y_ = y;
+    band_from_row_ = row;
+    band_from_frame_ = frame;
+    band_to_row_ = row;
+    band_to_frame_ = frame;
+    band_modifiers_ = modifiers;
 }
 
-void TimeView::drag_the_grid(double x) {
-    if (!scrubbing_)
+void TimeView::drag_the_grid(double x, double y) {
+    if (scrubbing_) {
+        report_a_dragged_frame(clamped(frame_of_x(static_cast<int>(x)), start_, end_));
         return;
-    report_a_dragged_frame(clamped(frame_of_x(static_cast<int>(x)), start_, end_));
+    }
+    if (!band_pressing_)
+        return;
+    const double the_way_x = x - band_press_x_;
+    const double the_way_y = y - band_press_y_;
+    const bool the_pointer_left_the_press =
+        the_way_x * the_way_x + the_way_y * the_way_y > kTheBandThreshold * kTheBandThreshold;
+    band_moved_ = band_moved_ || the_pointer_left_the_press;
+    const int row = the_row_on_screen(static_cast<int>(y));
+    const int frame = the_frame_on_screen(static_cast<int>(x));
+    if (row == band_to_row_ && frame == band_to_frame_ && the_pointer_left_the_press == band_active_)
+        return;
+    band_to_row_ = row;
+    band_to_frame_ = frame;
+    band_active_ = the_pointer_left_the_press;
+    emit band_changed();
 }
 
-void TimeView::release_the_grid() { scrubbing_ = false; }
+void TimeView::release_the_grid(double x, double y) {
+    if (scrubbing_) {
+        scrubbing_ = false;
+        return;
+    }
+    if (!band_pressing_)
+        return;
+    band_pressing_ = false;
+    const int row = the_row_on_screen(static_cast<int>(y));
+    const int frame = the_frame_on_screen(static_cast<int>(x));
+    const bool the_band_was_drawn = band_active_;
+    band_to_row_ = row;
+    band_to_frame_ = frame;
+    band_active_ = false;
+    if (the_band_was_drawn)
+        emit band_changed();
+    if (!band_moved_) {
+        if (cell_of(band_from_row_, band_from_frame_) && cell_clicked_)
+            cell_clicked_(identity_of_row(band_from_row_), band_from_frame_, band_modifiers_);
+        return;
+    }
+    if (cell_dragged_)
+        cell_dragged_(identity_of_row(band_from_row_), band_from_frame_, identity_of_row(row), frame);
+}
 
 void TimeView::report_a_dragged_frame(int frame) {
     if (frame == dragged_frame_)
@@ -556,6 +647,10 @@ void TimeView::set_play_pause_callback(std::function<void()> callback) { play_pa
 
 void TimeView::set_cell_clicked(std::function<void(const std::string &, int, int)> callback) {
     cell_clicked_ = std::move(callback);
+}
+
+void TimeView::set_cell_dragged(std::function<void(const std::string &, int, const std::string &, int)> callback) {
+    cell_dragged_ = std::move(callback);
 }
 
 void TimeView::set_delete_pressed(std::function<void()> callback) { delete_pressed_ = std::move(callback); }
