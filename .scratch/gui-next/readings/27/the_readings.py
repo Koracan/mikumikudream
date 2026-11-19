@@ -503,6 +503,7 @@ def main(argv):
         pointer(window, "round_release", key, "release")
         after_round = the_time_view(window, "time_view_after_the_round_trip")
         the_cell(window, "pick_bone_7_on_10", "bone:7", 10)
+        call(window, "set_frame_10_before_the_blank_round_trip", "'set_frame', frame=10")
         before_blank = the_time_view(window, "time_view_before_the_blank_round_trip")
         blank = grid.cell_point("bone:7", 25)
         pointer(window, "blank_round_press", blank, "press")
