@@ -71,6 +71,8 @@ Rectangle {
                 Label {
                     objectName: "mmdm_time_view_range"
                     width: Math.min(implicitWidth, 200)
+                    height: thePlay.height
+                    verticalAlignment: Text.AlignVCenter
                     text: backend.timeView.rangeText
                     color: backend.colorWindowText
                     elide: Text.ElideRight
@@ -79,6 +81,8 @@ Rectangle {
                 Label {
                     objectName: "mmdm_time_view_time"
                     width: Math.min(implicitWidth, 170)
+                    height: thePlay.height
+                    verticalAlignment: Text.AlignVCenter
                     text: backend.timeView.timeText
                     color: backend.colorWindowText
                     elide: Text.ElideRight

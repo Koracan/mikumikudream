@@ -13,14 +13,13 @@ Item {
 
     signal stepped()
 
-    implicitWidth: 12
+    implicitWidth: 16
     implicitHeight: 20
 
-    Text {
+    Chevron {
         anchors.centerIn: parent
-        text: arrow.pointsLeft ? "\u25C2" : "\u25B8"
-        font.pixelSize: 11
-        color: arrow.the_cell_takes_it ? backend.colorWindowText : backend.colorMid
+        pointsLeft: arrow.pointsLeft
+        ink: arrow.the_cell_takes_it ? backend.colorWindowText : backend.colorMid
     }
 
     MouseArea {
