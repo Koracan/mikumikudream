@@ -7,6 +7,7 @@
 #include <QtCore/QTimer>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 namespace mmdm {
@@ -187,6 +188,35 @@ int TimeView::clamp_scroll_row(int row) const { return clamped(row, 0, last_scro
 int TimeView::x_of_frame(int frame) const { return kLabelWidth + (frame - scroll_frame_) * px_per_frame_; }
 
 int TimeView::frame_of_x(int x) const { return scroll_frame_ + floor_divide(x - kLabelWidth, px_per_frame_); }
+
+//   The diamond TimeRow draws: half its width and half its height, one number because the shape is a square turned
+//   on its corner.
+int TimeView::diamond_half() const { return std::max(2, std::min(4, px_per_frame_ / 2)); }
+
+//   The key a press lands on: the nearest key of this row whose diamond reaches the pixel, measured in the same
+//   Manhattan distance the drawn shape has, plus one pixel so a pixel of rounding at the edge still counts.
+int TimeView::key_at(int row, double x, double y) const {
+    if (row < 0 || row >= static_cast<int>(drawn_.size()))
+        return -1;
+    const TimelineRow &one = drawn_[static_cast<std::size_t>(row)];
+    if (one.aggregate)
+        return -1;
+    const double reach = diamond_half() + 1.0;
+    const double centre_y = kRulerHeight + (row - scroll_row_) * kRowHeight + kRowHeight / 2.0;
+    int best = -1;
+    double best_distance = 0.0;
+    for (const FrameIndex frame : one.keys) {
+        const double centre_x = x_of_frame(static_cast<int>(frame));
+        const double distance = std::abs(x - centre_x) + std::abs(y - centre_y);
+        if (distance > reach)
+            continue;
+        if (best < 0 || distance < best_distance || (distance == best_distance && static_cast<int>(frame) < best)) {
+            best = static_cast<int>(frame);
+            best_distance = distance;
+        }
+    }
+    return best;
+}
 
 int TimeView::row_at(int y) const {
     const int slot = floor_divide(y - kRulerHeight, kRowHeight);
@@ -437,32 +467,67 @@ void TimeView::choose_the_filter(const QString &name) {
     announce(was);
 }
 
+//   A press only remembers where it started: what it means is decided when the pointer comes up, so that a press
+//   that turns into a drag never writes a click first.
 void TimeView::press_the_grid(double x, double y, int modifiers) {
-    const int at_x = static_cast<int>(x);
-    const int frame = frame_of_x(at_x);
-    const int row = row_at(static_cast<int>(y));
-    if (row < 0) {
-        //   The name column is not a frame column: a press there scrubs nowhere.
-        if (at_x < kLabelWidth)
+    pressed_ = true;
+    pressed_x_ = x;
+    pressed_y_ = y;
+    pressed_modifiers_ = modifiers;
+    moved_ = false;
+    scrubbing_ = false;
+}
+
+void TimeView::drag_the_grid(double x, double y) {
+    if (!pressed_)
+        return;
+    //   The ruler is the one row a drag scrubs: it moves the frame on every step, as a hand expects.
+    if (pressed_y_ < kRulerHeight) {
+        if (x < kLabelWidth)
             return;
-        scrubbing_ = true;
-        dragged_frame_ = frame;
-        land_a_frame(clamped(frame, start_, end_));
+        const int frame = clamped(frame_of_x(static_cast<int>(x)), start_, end_);
+        if (!scrubbing_) {
+            scrubbing_ = true;
+            dragged_frame_ = frame;
+        }
+        report_a_dragged_frame(frame);
         return;
     }
-    if (!cell_of(row, frame))
+    if (std::abs(x - pressed_x_) > kDragThreshold || std::abs(y - pressed_y_) > kDragThreshold)
+        moved_ = true;
+}
+
+void TimeView::release_the_grid() {
+    if (!pressed_)
         return;
+    pressed_ = false;
+    const bool was_scrubbing = scrubbing_;
+    scrubbing_ = false;
+    if (was_scrubbing || moved_)
+        return;
+    const int x = static_cast<int>(pressed_x_);
+    const int y = static_cast<int>(pressed_y_);
+    //   The name column is not a frame column: a press there does nothing.
+    if (x < kLabelWidth)
+        return;
+    if (y < kRulerHeight) {
+        land_a_frame(clamped(frame_of_x(x), start_, end_));
+        return;
+    }
+    const int row = row_at(y);
+    if (row < 0)
+        return;
+    const int key_frame = key_at(row, pressed_x_, pressed_y_);
+    if (key_frame >= 0) {
+        if (cell_clicked_)
+            cell_clicked_(identity_of_row(row), key_frame, pressed_modifiers_);
+        return;
+    }
+    //   The cell's own frame, not a diamond's: a blank cell and an aggregate row's hollow diamond alike name the cell
+    //   the press stood in, and the door clears the key set from it.
     if (cell_clicked_)
-        cell_clicked_(identity_of_row(row), frame, modifiers);
+        cell_clicked_(identity_of_row(row), clamped(frame_of_x(x), start_, end_), pressed_modifiers_);
 }
-
-void TimeView::drag_the_grid(double x) {
-    if (!scrubbing_)
-        return;
-    report_a_dragged_frame(clamped(frame_of_x(static_cast<int>(x)), start_, end_));
-}
-
-void TimeView::release_the_grid() { scrubbing_ = false; }
 
 void TimeView::report_a_dragged_frame(int frame) {
     if (frame == dragged_frame_)
@@ -539,14 +604,12 @@ TimeView::CellClick TimeView::click_cell(const std::string &identity, int frame)
     }
     if (row < 0)
         return CellClick::Unknown;
-    if (!cell_of(row, frame))
-        return CellClick::Unknown;
-    //   A row that names a group or a model speaks for the keys beneath it: on those rows a diamond says this frame has
-    //   keys, so the click moves the cursor and selects no key.
-    if (identity.rfind("group:", 0) == 0 || identity.rfind("model:", 0) == 0 || identity == "model:0") {
-        land_a_frame(frame);
+    //   A row that names a group or a model speaks for the keys beneath it: its diamond says this frame has keys and
+    //   names no key of its own, so it is the same click as a blank cell.
+    if (drawn_[static_cast<std::size_t>(row)].aggregate)
         return CellClick::Aggregate;
-    }
+    if (!cell_of(row, frame))
+        return CellClick::Blank;
     return CellClick::Selected;
 }
 

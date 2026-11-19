@@ -206,6 +206,10 @@ RowClass row_class_of(const Row &row) {
     return RowClass::Model;
 }
 
+bool row_is_aggregate(const Row &row) {
+    return row.identity.kind == RowKind::Model || row.identity.kind == RowKind::Group;
+}
+
 std::string row_identity_text(RowKind kind, int index, const std::string &tag, int model) {
     if (kind == RowKind::Model)
         return std::string("model:") + std::to_string(model);

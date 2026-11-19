@@ -31,6 +31,7 @@ class RowsModel : public QAbstractListModel {
         HasChildrenRole,
         KeyFramesRole,
         SelectedKeyFramesRole,
+        AggregateRole,
     };
 
     explicit RowsModel(QObject *parent = nullptr);
@@ -63,6 +64,7 @@ class RowsModel : public QAbstractListModel {
         int indent = 0;
         bool has_children = false;
         bool expanded = true;
+        bool aggregate = false;
         bool marked = false;
         bool main = false;
         std::vector<int> key_frames;

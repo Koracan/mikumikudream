@@ -51,10 +51,11 @@ struct TheProjection {
         std::string parent;
         int indent = 0;
         values::RowClass kind = values::RowClass::Model;
+        bool aggregate = false;
         std::vector<int> keys;
         bool operator==(const Row &other) const {
             return identity == other.identity && name == other.name && parent == other.parent &&
-                   indent == other.indent && kind == other.kind && keys == other.keys;
+                   indent == other.indent && kind == other.kind && aggregate == other.aggregate && keys == other.keys;
         }
     };
     //   One row of this window's menus: the two cells the session answers.

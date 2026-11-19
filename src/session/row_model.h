@@ -72,6 +72,9 @@ enum class RowClass {
 };
 
 RowClass row_class_of(const Row &row);
+//   The rows that fold the keys beneath them: a model row and a display group stand for every key under them, so a
+//   diamond on one says "this frame has keys" and never names a key of its own.
+bool row_is_aggregate(const Row &row);
 
 struct RowModel {
     bool has_model = false;

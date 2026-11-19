@@ -30,6 +30,7 @@ struct TimelineRow {
     std::string identity;
     std::string name;
     std::string parent;
+    bool aggregate = false;
     std::vector<FrameIndex> keys;
 };
 
@@ -103,6 +104,9 @@ class TimeView : public QObject {
     static constexpr int kDefaultPxPerFrame = 8;
     static constexpr int kMinPxPerFrame = 3;
     static constexpr int kMaxPxPerFrame = 48;
+    //   How far a press may travel before it is a drag and not a click: the band (a later step) owns what a drag
+    //   does, and this number is the one both steps ask.
+    static constexpr int kDragThreshold = 4;
 
     struct Display {
         int px_per_frame = kDefaultPxPerFrame;
@@ -143,7 +147,7 @@ class TimeView : public QObject {
     QString frame_text() const;
     std::string frame_text_error() const { return frame_text_error_; }
 
-    enum class CellClick { Unknown, Aggregate, Selected };
+    enum class CellClick { Unknown, Blank, Aggregate, Selected };
     CellClick click_cell(const std::string &identity, int frame);
 
     void set_frame_move_callback(std::function<void(int frame)> callback);
@@ -181,7 +185,7 @@ class TimeView : public QObject {
     Q_INVOKABLE void play_pause_pressed();
     Q_INVOKABLE void choose_the_filter(const QString &name);
     Q_INVOKABLE void press_the_grid(double x, double y, int modifiers);
-    Q_INVOKABLE void drag_the_grid(double x);
+    Q_INVOKABLE void drag_the_grid(double x, double y);
     Q_INVOKABLE void release_the_grid();
     Q_INVOKABLE void wheel_the_grid(int notches, bool ctrl, bool shift);
     Q_INVOKABLE void scroll_the_rows(int row);
@@ -240,6 +244,8 @@ class TimeView : public QObject {
     int x_of_frame(int frame) const;
     int frame_of_x(int x) const;
     int row_at(int y) const;
+    int diamond_half() const;
+    int key_at(int row, double x, double y) const;
     bool cell_of(int row, int frame) const;
     const std::string &identity_of_row(int row) const;
     void choose_the_rows();
@@ -274,6 +280,11 @@ class TimeView : public QObject {
     int reported_rows_ = 0;
     int reported_keys_ = 0;
     QTimer *the_node_report_ = nullptr;
+    bool pressed_ = false;
+    double pressed_x_ = 0.0;
+    double pressed_y_ = 0.0;
+    int pressed_modifiers_ = 0;
+    bool moved_ = false;
     bool scrubbing_ = false;
     int dragged_frame_ = 0;
     std::string frame_text_error_;

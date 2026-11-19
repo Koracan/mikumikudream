@@ -622,6 +622,7 @@ std::vector<TimelineRow> MainWindow::the_timeline_rows(const TheProjection &proj
         one.identity = row.identity;
         one.name = row.name;
         one.parent = row.parent;
+        one.aggregate = row.aggregate;
         for (const int frame : row.keys)
             one.keys.push_back(static_cast<FrameIndex>(frame));
         out.push_back(std::move(one));
@@ -1071,6 +1072,7 @@ TheProjection MainWindow::the_projection_now() {
         one.parent = row.parent;
         one.indent = row.level;
         one.kind = values::row_class_of(row);
+        one.aggregate = values::row_is_aggregate(row);
         for (const FrameIndex frame : row.key_frames)
             one.keys.push_back(static_cast<int>(frame));
         now.rows.push_back(std::move(one));

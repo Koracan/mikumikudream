@@ -6,6 +6,7 @@ Item {
     property var theKeyFrames: []
     property bool theMarked: false
     property bool theMain: false
+    property bool theAggregate: false
     property var theSelectedFrames: []
 
     width: ListView.view ? ListView.view.width : 0
@@ -46,12 +47,14 @@ Item {
         property int theLineX: backend.timeView.lineX
         property var theKeys: theRow.theKeyFrames
         property var theSelectedFrames: theRow.theSelectedFrames
+        property bool theAggregate: theRow.theAggregate
 
         onTheZoomChanged: requestPaint()
         onTheScrollFrameChanged: requestPaint()
         onTheLineXChanged: requestPaint()
         onTheKeysChanged: requestPaint()
         onTheSelectedFramesChanged: requestPaint()
+        onTheAggregateChanged: requestPaint()
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
 
@@ -87,7 +90,6 @@ Item {
                 const x = labelWidth + (keys[at] - scrollFrame) * zoom;
                 if (x < labelWidth - 4 || x > width + 4)
                     continue;
-                ctx.fillStyle = selectedFrames.indexOf(keys[at]) >= 0 ? backend.colorSelectedKey : backend.colorLink;
                 const y = height / 2;
                 ctx.beginPath();
                 ctx.moveTo(x, y - half);
@@ -95,7 +97,15 @@ Item {
                 ctx.lineTo(x, y + half);
                 ctx.lineTo(x - half, y);
                 ctx.closePath();
-                ctx.fill();
+                //   An aggregate row's diamond is a derived mark and not a key, so it is drawn hollow: the shape says
+                //   it cannot be picked, and the colour channel stays free to say which keys are selected.
+                if (theAggregate) {
+                    ctx.strokeStyle = backend.colorLink;
+                    ctx.stroke();
+                } else {
+                    ctx.fillStyle = selectedFrames.indexOf(keys[at]) >= 0 ? backend.colorSelectedKey : backend.colorLink;
+                    ctx.fill();
+                }
             }
         }
     }

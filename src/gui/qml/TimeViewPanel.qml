@@ -200,7 +200,7 @@ Rectangle {
                 }
                 onPositionChanged: (mouse) => {
                     if (pressed)
-                        backend.timeView.drag_the_grid(mouse.x);
+                        backend.timeView.drag_the_grid(mouse.x, mouse.y);
                 }
                 onReleased: backend.timeView.release_the_grid()
                 onWheel: function (wheel) {
@@ -293,6 +293,7 @@ Rectangle {
                     theKeyFrames: model.keyFrames
                     theMarked: model.marked
                     theMain: model.main
+                    theAggregate: model.aggregate
                     theSelectedFrames: model.selectedKeyFrames
                 }
 

@@ -283,7 +283,7 @@ void register_the_time_calls() {
         }));
 
     add_operator(a_call_with_data(
-        "time_cell", "click the key one row of the time view stands on at this frame",
+        "time_cell", "click one cell of the time view: a key's diamond selects it, a blank cell clears the key set",
         {
             {"row", true,
              "which row's key to click, by the identity the row model gives it (bone:<index>,"
@@ -348,16 +348,14 @@ void register_the_time_calls() {
             }
             const TimeView::CellClick landed = time_view->click_cell(identity, frame);
             if (landed == TimeView::CellClick::Unknown) {
-                answer.refuse("time_cell: refusing: the row '" + identity + "' holds no key on frame " +
-                              std::to_string(frame) +
-                              ", so there is no diamond there; nothing was"
-                              " done");
+                answer.refuse("time_cell: refusing: the row '" + identity +
+                              "' is not one the time view draws with its filter; nothing was done");
                 answer.reading.text = answer.refusal;
                 return answer;
             }
             session::Selection selection = view.selection();
             const session::SelectedKey clicked{identity, static_cast<FrameIndex>(frame)};
-            if (landed == TimeView::CellClick::Aggregate) {
+            if (landed == TimeView::CellClick::Aggregate || landed == TimeView::CellClick::Blank) {
                 selection.keys.keys.clear();
                 selection.keys.anchor = clicked;
             } else {
@@ -378,7 +376,8 @@ void register_the_time_calls() {
                 selection = session::the_selection_after_a_key_click(selection, clicked, range, mode, extend);
             }
             session::View next = session::write_the_selection(view, selection);
-            next = session::write_the_cursor(next, frame);
+            if (landed == TimeView::CellClick::Selected)
+                next = session::write_the_cursor(next, frame);
             answer.view() = next;
             answer.reading.text = std::string("{\"row\":") + a_quoted(identity) + ",\"frame\":" + an_integer(frame) +
                                   ",\"aggregate\":" + (landed == TimeView::CellClick::Aggregate ? "true" : "false") +

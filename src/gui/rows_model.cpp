@@ -78,6 +78,8 @@ QVariant RowsModel::data(const QModelIndex &index, int role) const {
             frames.push_back(frame);
         return frames;
     }
+    case AggregateRole:
+        return cell.aggregate;
     default:
         return QVariant();
     }
@@ -88,7 +90,8 @@ QHash<int, QByteArray> RowsModel::roleNames() const {
             {KindTextRole, "kindText"},   {IndentRole, "indent"},
             {ExpandedRole, "expanded"},   {MarkedRole, "marked"},
             {MainRole, "main"},           {HasChildrenRole, "hasChildren"},
-            {KeyFramesRole, "keyFrames"}, {SelectedKeyFramesRole, "selectedKeyFrames"}};
+            {KeyFramesRole, "keyFrames"}, {SelectedKeyFramesRole, "selectedKeyFrames"},
+            {AggregateRole, "aggregate"}};
 }
 
 void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::string> &marked,
@@ -106,6 +109,7 @@ void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::s
         cell.kind_text = mmdm::gui::tr(the_kind_key(cell.kind)).toStdString();
         cell.indent = row.level;
         cell.expanded = folded_.count(cell.identity) == 0;
+        cell.aggregate = values::row_is_aggregate(row);
         cell.marked = std::find(marked.begin(), marked.end(), cell.identity) != marked.end();
         cell.main = cell.identity == the_main;
         for (const FrameIndex frame : row.key_frames) {
@@ -155,6 +159,8 @@ void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::s
             moved.push_back(MainRole);
         if (now.has_children != was.has_children)
             moved.push_back(HasChildrenRole);
+        if (now.aggregate != was.aggregate)
+            moved.push_back(AggregateRole);
         if (now.key_frames != was.key_frames)
             moved.push_back(KeyFramesRole);
         if (now.selected_key_frames != was.selected_key_frames)
