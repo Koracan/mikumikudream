@@ -7,6 +7,8 @@
 #include "operators/values.h"
 #include "session/view_write.h"
 
+#include "core/switch.h"
+
 #include <QtCore/QString>
 #include <QtGui/QKeyEvent>
 
@@ -25,11 +27,35 @@ using operators::AnswerWith;
 using operators::DataType;
 using operators::Params;
 
-std::string the_time_view_text(const TimeView &view, const session::SelectedKey &the_key) {
+std::string the_keys_json(const std::vector<session::SelectedKey> &keys) {
+    std::string out;
+    for (const session::SelectedKey &key : keys) {
+        out += (out.empty() ? "" : ",") + std::string("{\"row\":") + a_quoted(key.row) +
+               ",\"frame\":" + an_integer(key.frame) + "}";
+    }
+    return "[" + out + "]";
+}
+
+//   The keys the grid paints red: the ones the selection holds that the motion still has. A held key whose motion
+//   row went away is still a cell of the value, but there is no diamond to paint.
+std::vector<session::SelectedKey> the_selected_keys_the_rows_have(const session::KeySelection &the_keys,
+                                                                  const values::RowModel &rows) {
+    std::vector<session::SelectedKey> out;
+    for (const session::SelectedKey &key : the_keys.keys) {
+        const values::Row *row = values::find_row(rows, key.row);
+        if (row != nullptr && values::row_holds_a_key(*row, static_cast<int>(key.frame)))
+            out.push_back(key);
+    }
+    return out;
+}
+
+std::string the_time_view_text(const TimeView &view, const session::KeySelection &the_keys,
+                               const values::RowModel &rows) {
     const TimeView::Display display = view.display();
     std::string drawn;
     for (const TimelineRow &one : view.rows())
         drawn += (drawn.empty() ? "" : ",") + a_quoted(one.identity);
+    const session::SelectedKey main = the_keys.present() ? the_keys.keys.back() : the_keys.anchor;
     return std::string("{\"zoom\":") + an_integer(display.px_per_frame) +
            ",\"scroll\":" + an_integer(display.scroll_frame) + ",\"scroll_row\":" + an_integer(display.scroll_row) +
            ",\"filter\":" + a_quoted(row_filter_name(display.filter)) +
@@ -37,9 +63,12 @@ std::string the_time_view_text(const TimeView &view, const session::SelectedKey 
            ",\"start\":" + an_integer(view.start_frame()) + ",\"end\":" + an_integer(view.end_frame()) +
            ",\"frame\":" + an_integer(view.frame()) + ",\"playing\":" + (view.playing() ? "true" : "false") +
            ",\"line_x\":" + an_integer(view.line_x()) + ",\"drawn\":[" + drawn + "]" +
-           ",\"selected_key_present\":" + (the_key.present ? "true" : "false") +
-           ",\"selected_key_row\":" + a_quoted(the_key.row) + ",\"selected_key_frame\":" + an_integer(the_key.frame) +
-           "}";
+           ",\"selected_key_present\":" + (the_keys.present() ? "true" : "false") +
+           ",\"selected_key_row\":" + a_quoted(main.row) + ",\"selected_key_frame\":" + an_integer(main.frame) +
+           ",\"selected_keys\":" + the_keys_json(the_keys.keys) +
+           ",\"selected_keys_shown\":" + the_keys_json(the_selected_keys_the_rows_have(the_keys, rows)) +
+           ",\"selected_key_anchor_row\":" + a_quoted(the_keys.anchor.row) +
+           ",\"selected_key_anchor_frame\":" + an_integer(the_keys.anchor.frame) + "}";
 }
 
 const std::vector<operators::DataField> &the_time_view_declaration() {
@@ -59,14 +88,31 @@ const std::vector<operators::DataField> &the_time_view_declaration() {
          DataType::Boolean,
          false,
          {},
-         "whether the session holds a selected key, which is the one diamond the grid paints in the selected"
-         " colour"},
+         "whether the session holds any selected key: a held key whose motion row went away is still held, but only"
+         " the keys the rows still have are painted"},
         {"selected_key_row",
          DataType::Text,
          false,
          {},
-         "the row of the selected key, by the identity the row model gives it (empty when none is held)"},
-        {"selected_key_frame", DataType::Integer, false, {}, "the frame of the selected key, -1 when none is held"}};
+         "the row of the main selected key (the last one picked, or the anchor when the set is empty), by the"
+         " identity the row model gives it"},
+        {"selected_key_frame",
+         DataType::Integer,
+         false,
+         {},
+         "the frame of the main selected key, -1 when none is held"},
+        {"selected_keys", DataType::List, false, {}, "the selected keys the session holds, in pick order, once each"},
+        {"selected_keys_shown",
+         DataType::List,
+         false,
+         {},
+         "the selected keys the grid paints red: those of selected_keys that the row still has a key on"},
+        {"selected_key_anchor_row",
+         DataType::Text,
+         false,
+         {},
+         "the row of the cell the last key click landed on, which a shift click extends from"},
+        {"selected_key_anchor_frame", DataType::Integer, false, {}, "the frame of that anchor, -1 when there is none"}};
     return cells;
 }
 
@@ -81,7 +127,7 @@ void register_the_time_calls() {
         AnswerData{
             "the rows, the columns and the keys the time view shows, with the cells it is scrolled and zoomed by",
             the_time_view_declaration()},
-        [](const Params &, const EditData &, const session::View &session_view, const session::EditStack &) {
+        [](const Params &, const EditData &edit, const session::View &session_view, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("time_view", answer);
             if (window == nullptr)
@@ -93,7 +139,8 @@ void register_the_time_calls() {
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            answer.reading.text = the_time_view_text(*view, session_view.selection().key);
+            answer.reading.text =
+                the_time_view_text(*view, session_view.selection().keys, operators::the_rows_of(edit));
             return answer;
         }));
 
@@ -115,7 +162,7 @@ void register_the_time_calls() {
         AnswerData{
             "the rows, the columns and the keys the time view shows, with the cells it is scrolled and zoomed by",
             the_time_view_declaration()},
-        [](const Params &params, const EditData &, const session::View &session_view, const session::EditStack &) {
+        [](const Params &params, const EditData &edit, const session::View &session_view, const session::EditStack &) {
             Answer answer;
             MainWindow *window = the_window_or_nothing("time_display", answer);
             if (window == nullptr)
@@ -155,7 +202,8 @@ void register_the_time_calls() {
                 filter = static_cast<int>(parsed);
             }
             view->set_display(zoom, scroll, scroll_row, filter);
-            answer.reading.text = the_time_view_text(*view, session_view.selection().key);
+            answer.reading.text =
+                the_time_view_text(*view, session_view.selection().keys, operators::the_rows_of(edit));
             return answer;
         }));
 
@@ -244,6 +292,14 @@ void register_the_time_calls() {
              " prefix, model:1/bone:3)",
              "", operators::ParamType::Text},
             {"frame", true, "the frame the diamond stands on, as a whole number", "", operators::ParamType::Integer},
+            {"ctrl", false,
+             "on = a control click: add this key to the selected set, or take it out when it is already selected;"
+             " off = the plain click (the default)",
+             "", operators::ParamType::Switch},
+            {"shift", false,
+             "on = a shift click: add every key that exists in the block of rows and frames between the selected"
+             " set's anchor and this cell; off = this one cell (the default)",
+             "", operators::ParamType::Switch},
         },
         AnswerData{"the cell this call clicked: its row, its frame, and whether that frame folds a whole group",
                    {{"row", DataType::Text}, {"frame", DataType::Integer}, {"aggregate", DataType::Boolean}}},
@@ -267,6 +323,22 @@ void register_the_time_calls() {
                 answer.reading.text = answer.refusal;
                 return answer;
             }
+            mmdm::Switch ctrl_switch = mmdm::Switch::Off;
+            mmdm::Switch shift_switch = mmdm::Switch::Off;
+            for (const std::pair<const char *, mmdm::Switch *> one :
+                 {std::make_pair("ctrl", &ctrl_switch), std::make_pair("shift", &shift_switch)}) {
+                const std::string text = operators::param_text(params, one.first);
+                if (text.empty())
+                    continue;
+                if (!mmdm::parse_switch(text, one.second)) {
+                    answer.refuse(std::string("time_cell: refusing: --") + one.first + " takes " +
+                                  mmdm::switch_expectation() + " (got '" + text + "'); nothing was done");
+                    answer.reading.text = answer.refusal;
+                    return answer;
+                }
+            }
+            const bool ctrl = ctrl_switch == mmdm::Switch::On;
+            const bool shift = shift_switch == mmdm::Switch::On;
             const values::RowModel &rows = operators::the_rows_of(edit);
             if (find_row(rows, identity) == nullptr) {
                 answer.refuse("time_cell: refusing: the row '" + identity + "' is not in this session's row model (" +
@@ -284,9 +356,27 @@ void register_the_time_calls() {
                 return answer;
             }
             session::Selection selection = view.selection();
-            selection.key.present = landed == TimeView::CellClick::Selected;
-            selection.key.row = identity;
-            selection.key.frame = frame;
+            const session::SelectedKey clicked{identity, static_cast<FrameIndex>(frame)};
+            if (landed == TimeView::CellClick::Aggregate) {
+                selection.keys.keys.clear();
+                selection.keys.anchor = clicked;
+            } else {
+                values::SelectMode mode = values::SelectMode::Replace;
+                bool extend = false;
+                if (ctrl)
+                    mode = selection.keys.holds(clicked) ? values::SelectMode::Remove : values::SelectMode::Add;
+                else if (shift) {
+                    mode = values::SelectMode::Add;
+                    extend = true;
+                }
+                std::vector<session::SelectedKey> range(1, clicked);
+                if (extend) {
+                    range = values::the_keys_between(rows, selection.keys.anchor, clicked);
+                    if (range.empty())
+                        range.push_back(clicked);
+                }
+                selection = session::the_selection_after_a_key_click(selection, clicked, range, mode, extend);
+            }
             session::View next = session::write_the_selection(view, selection);
             next = session::write_the_cursor(next, frame);
             answer.view() = next;

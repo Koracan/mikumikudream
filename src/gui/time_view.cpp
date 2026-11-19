@@ -437,7 +437,7 @@ void TimeView::choose_the_filter(const QString &name) {
     announce(was);
 }
 
-void TimeView::press_the_grid(double x, double y) {
+void TimeView::press_the_grid(double x, double y, int modifiers) {
     const int at_x = static_cast<int>(x);
     const int frame = frame_of_x(at_x);
     const int row = row_at(static_cast<int>(y));
@@ -453,7 +453,7 @@ void TimeView::press_the_grid(double x, double y) {
     if (!cell_of(row, frame))
         return;
     if (cell_clicked_)
-        cell_clicked_(identity_of_row(row), frame);
+        cell_clicked_(identity_of_row(row), frame, modifiers);
 }
 
 void TimeView::drag_the_grid(double x) {
@@ -554,7 +554,7 @@ void TimeView::set_frame_move_callback(std::function<void(int frame)> callback) 
 
 void TimeView::set_play_pause_callback(std::function<void()> callback) { play_pause_ = std::move(callback); }
 
-void TimeView::set_cell_clicked(std::function<void(const std::string &, int)> callback) {
+void TimeView::set_cell_clicked(std::function<void(const std::string &, int, int)> callback) {
     cell_clicked_ = std::move(callback);
 }
 

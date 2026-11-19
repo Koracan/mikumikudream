@@ -194,10 +194,12 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(the_run_has_a_r
         call("set_frame", params, answer);
     });
     time_view_->set_play_pause_callback([this] { this->trigger("mmdm_action_play_pause"); });
-    time_view_->set_cell_clicked([this](const std::string &identity, int frame) {
+    time_view_->set_cell_clicked([this](const std::string &identity, int frame, int modifiers) {
         operators::Params params;
         params["row"] = identity;
         params["frame"] = std::to_string(frame);
+        params["ctrl"] = (modifiers & Qt::ControlModifier) != 0 ? "on" : "off";
+        params["shift"] = (modifiers & Qt::ShiftModifier) != 0 ? "on" : "off";
         operators::OperatorResult answer;
         call("time_cell", params, answer);
     });
@@ -1012,7 +1014,7 @@ namespace {
 //   playhead the clock moves between two scopes.
 bool the_rows_moved(const TheProjection &was, const TheProjection &now) {
     return was.rows != now.rows || was.marked != now.marked || was.main != now.main ||
-           was.selected_key != now.selected_key;
+           was.selected_keys != now.selected_keys;
 }
 
 bool the_playhead_moved(const TheProjection &was, const TheProjection &now) {
@@ -1076,7 +1078,7 @@ TheProjection MainWindow::the_projection_now() {
     const values::SelectionRows selected = values::selection_rows_of(the.edit(), the.view().selection(), rows);
     now.marked = selected.members;
     now.main = selected.main;
-    now.selected_key = the.view().selection().key;
+    now.selected_keys = the.view().selection().keys;
 
     const TimelineValue &timeline = the.edit().project().timeline();
     now.start_frame = static_cast<int>(timeline.start_frame());
@@ -1174,7 +1176,7 @@ void MainWindow::tell_the_panels(const TheProjection &, const TheProjection &now
 
 void MainWindow::tell_the_rows(const TheProjection &, const TheProjection &now) {
     const values::RowModel &rows = operators::the_rows_of(host_.the_session().edit());
-    rows_model_->show_rows(rows, now.marked, now.main, now.selected_key);
+    rows_model_->show_rows(rows, now.marked, now.main, now.selected_keys);
     structure_->show_rows(rows, now.marked, now.main);
     published_.rows = now.rows;
     published_.marked = now.marked;

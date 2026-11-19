@@ -196,7 +196,7 @@ Rectangle {
                 acceptedButtons: Qt.LeftButton
                 onPressed: (mouse) => {
                     panel.forceActiveFocus();
-                    backend.timeView.press_the_grid(mouse.x, mouse.y);
+                    backend.timeView.press_the_grid(mouse.x, mouse.y, mouse.modifiers);
                 }
                 onPositionChanged: (mouse) => {
                     if (pressed)
@@ -293,7 +293,7 @@ Rectangle {
                     theKeyFrames: model.keyFrames
                     theMarked: model.marked
                     theMain: model.main
-                    theSelectedFrame: model.selectedKeyFrame
+                    theSelectedFrames: model.selectedKeyFrames
                 }
 
                 property bool the_scroll_is_ours: false

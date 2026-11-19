@@ -148,7 +148,7 @@ class TimeView : public QObject {
 
     void set_frame_move_callback(std::function<void(int frame)> callback);
     void set_play_pause_callback(std::function<void()> callback);
-    void set_cell_clicked(std::function<void(const std::string &, int)> callback);
+    void set_cell_clicked(std::function<void(const std::string &, int, int)> callback);
     void set_delete_pressed(std::function<void()> callback);
     bool send_key(int key);
     long long delete_presses() const { return delete_presses_; }
@@ -180,7 +180,7 @@ class TimeView : public QObject {
     Q_INVOKABLE void submit_the_frame(const QString &text);
     Q_INVOKABLE void play_pause_pressed();
     Q_INVOKABLE void choose_the_filter(const QString &name);
-    Q_INVOKABLE void press_the_grid(double x, double y);
+    Q_INVOKABLE void press_the_grid(double x, double y, int modifiers);
     Q_INVOKABLE void drag_the_grid(double x);
     Q_INVOKABLE void release_the_grid();
     Q_INVOKABLE void wheel_the_grid(int notches, bool ctrl, bool shift);
@@ -279,7 +279,7 @@ class TimeView : public QObject {
     std::string frame_text_error_;
     std::function<void(int)> frame_move_;
     std::function<void()> play_pause_;
-    std::function<void(const std::string &, int)> cell_clicked_;
+    std::function<void(const std::string &, int, int)> cell_clicked_;
     std::function<void()> delete_pressed_;
 };
 

@@ -460,10 +460,7 @@ def edit_problems(arm):
             problems.append("%r ran and moved no cell of the edit data" % (item["name"],))
         if not item["history_same"]:
             problems.append("%r wrote a cell of the history itself" % (item["name"],))
-        if item["name"] == "delete_key":
-            if not item["view_moved"]:
-                problems.append("delete_key takes the selected key away and left the view's picture key where it stood")
-        elif item["view_moved"]:
+        if item["view_moved"]:
             problems.append("%r moved the view's picture key where its face says the view is not written" % (item["name"],))
     if arm["physics"][0] is not True or arm["physics"][1] is not False:
         problems.append("switch_physics off left the document's physics cell at %r -> %r" % tuple(arm["physics"]))

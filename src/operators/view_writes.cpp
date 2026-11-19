@@ -395,8 +395,9 @@ AnswerWith<View> the_bone_this_call_names(const Params &params, const EditData &
                                     the_bone_selected_message(edit, written, asset, model, index, SelectMode::Replace));
 }
 
-//   One key by row and frame: the cursor moves to the frame that key stands on and the selection names that one key,
-//   which is what the key-writing calls act on.
+//   One key by row and frame: the cursor moves to the frame that key stands on and the key set takes it in, which is
+//   what the key-writing calls act on. A shift click extends that set over the rows and frames between the anchor and
+//   this cell instead of naming one key.
 AnswerWith<View> the_key_this_call_names(const Params &params, const EditData &edit, const View &view,
                                          const session::EditStack &) {
     AnswerWith<View> answer;
@@ -428,16 +429,37 @@ AnswerWith<View> the_key_this_call_names(const Params &params, const EditData &e
                              "select_key: refusing: the row '" + asked + "' has no key at frame " +
                                  std::to_string(frame) + " (its keys are on " +
                                  std::to_string(found->key_frames.size()) + " frame(s)); nothing was done");
-    Selection next = view.selection();
-    next.key.present = true;
-    next.key.row = asked;
-    next.key.frame = static_cast<FrameIndex>(frame);
+    values::SelectMode mode = values::SelectMode::Replace;
+    const std::string mode_text = param_text(params, "mode");
+    if (!mode_text.empty() && !values::parse_select_mode(mode_text, &mode))
+        return keep_the_view(std::move(answer), view,
+                             "select_key: refusing: --mode must be one of " + values::select_mode_list() + " (got '" +
+                                 mode_text + "'); nothing was done");
+    mmdm::Switch extend_switch = mmdm::Switch::Off;
+    const std::string extend_text = param_text(params, "extend");
+    if (!extend_text.empty() && !mmdm::parse_switch(extend_text, &extend_switch))
+        return keep_the_view(std::move(answer), view,
+                             "select_key: refusing: --extend takes " + mmdm::switch_expectation() + " (got '" +
+                                 extend_text + "'); nothing was done");
+    const bool extend = extend_switch == mmdm::Switch::On;
+    const session::SelectedKey clicked{asked, static_cast<FrameIndex>(frame)};
+    std::vector<session::SelectedKey> range(1, clicked);
+    if (extend) {
+        range = values::the_keys_between(rows, view.selection().keys.anchor, clicked);
+        if (range.empty())
+            range.push_back(clicked);
+    }
+    Selection next = session::the_selection_after_a_key_click(view.selection(), clicked, range, mode, extend);
     View written = session::write_the_selection(view, next);
     written = session::write_the_cursor(written, static_cast<FrameIndex>(frame));
     const std::string message =
         "select_key: the key the row '" + asked + "' holds at frame " + std::to_string(frame) +
-        " is the selected key and the cursor stands on that frame (the selection is the view's own: no undo entry, not"
-        " a byte of a project file); the edit data and the history are the ones this session already had";
+        " was selected with mode " + values::select_mode_name(mode) +
+        (extend ? " from the anchor the selection held (a block of rows and frames)" : std::string()) +
+        ": the key selection holds " + std::to_string(next.keys.keys.size()) +
+        (next.keys.keys.size() == 1 ? " key, and it is the main one" : " keys, and the last clicked is the main one") +
+        "; the cursor stands on that frame (the selection is the view's own: no undo entry, not a byte of a project"
+        " file); the edit data and the history are the ones this session already had";
     return the_view_this_call_wrote(std::move(answer), std::move(written), message);
 }
 
@@ -816,9 +838,11 @@ void register_the_view_writes() {
 
     Operator key = a_view_write("select_key", OperatorVisibility::Visible, the_key_this_call_names);
     key.summary =
-        "select the one key that row holds at that frame and move the cursor to it: select_key(row, frame). The"
-        " selected key is the view's own (no undo entry, not a byte of a project file), and it is what the key-writing"
-        " calls act on - a click on a diamond in the time view is this same call";
+        "select the key that row holds at that frame and move the cursor to it: select_key(row, frame, mode, extend)."
+        " The selected keys are the view's own (no undo entry, not a byte of a project file), and they are what the"
+        " key-writing calls act on - a click on a diamond in the time view is this same call. The mode says whether"
+        " this key replaces the set, joins it or leaves it; extend lays the whole block of rows and frames between the"
+        " anchor the selection holds and this cell, so a shift click is one call";
     key.params = {
         OperatorParam{"row", true,
                       "the row the key belongs to, by the identity the row model gives it (bone:<bone index>,"
@@ -827,7 +851,17 @@ void register_the_view_writes() {
                       "", ParamType::Text, false},
         OperatorParam{"frame", true,
                       "the frame the key stands on, as a whole number; the row has to have a key on exactly that frame",
-                      "", ParamType::Integer, false}};
+                      "", ParamType::Integer, false},
+        OperatorParam{"mode", false,
+                      "how this click changes the key set: replace clears the set and selects this key, add puts it"
+                      " into the set (an existing copy moves to the main place and is not doubled), remove takes it"
+                      " out. The default is replace",
+                      values::select_mode_list(), ParamType::Text, false},
+        OperatorParam{"extend", false,
+                      "on = add every key that exists in the block of rows and frames between the selection's anchor"
+                      " and this cell, and make this cell the anchor; off = this one cell, as the mode says. The"
+                      " default is off",
+                      "", ParamType::Switch, false}};
     add_operator(key);
 
     Operator model = a_view_write("select_model", OperatorVisibility::Visible, the_model_the_selection_stands_on);

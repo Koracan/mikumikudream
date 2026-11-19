@@ -105,6 +105,12 @@ const Row *find_row(const RowModel &model, const std::string &identity_text);
 //  这一行在这一帧有没有一条键：行模型自己记的那一串帧号里认，不去读动作。
 bool row_holds_a_key(const Row &row, int frame);
 
+//   The keys two cells enclose: the rows between them in this model's order and the frames between their frames, one
+//   entry per key that exists there. A row that folds the keys beneath it (a model row, a group row) is not a key of
+//   its own and is left out. An anchor this model no longer carries makes the block the target cell alone.
+std::vector<session::SelectedKey> the_keys_between(const RowModel &model, const session::SelectedKey &anchor,
+                                                   const session::SelectedKey &target);
+
 //  一份选择站在哪几行：整组选中的行身份，以及当家的那一行。
 struct SelectionRows {
     std::vector<std::string> members;

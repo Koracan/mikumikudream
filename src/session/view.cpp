@@ -17,9 +17,13 @@ void write_the_selection(CanonicalBytes &out, const Selection &selection) {
     for (const std::string &morph : selection.morphs)
         out.text(morph);
     out.flag(selection.on_the_scene_camera);
-    out.flag(selection.key.present);
-    out.text(selection.key.row);
-    out.i64(selection.key.frame);
+    out.size(selection.keys.keys.size());
+    for (const SelectedKey &key : selection.keys.keys) {
+        out.text(key.row);
+        out.i64(key.frame);
+    }
+    out.text(selection.keys.anchor.row);
+    out.i64(selection.keys.anchor.frame);
 }
 
 void write_the_transform(CanonicalBytes &out, const values::GizmoTransform &transform) {
