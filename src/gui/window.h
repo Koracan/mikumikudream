@@ -119,6 +119,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     Q_PROPERTY(ChoiceDialog *choiceDialog READ choice_dialog CONSTANT)
     Q_PROPERTY(QColor colorWindow READ color_window CONSTANT)
     Q_PROPERTY(QColor colorWindowText READ color_window_text CONSTANT)
+    Q_PROPERTY(QColor colorDisabledText READ color_disabled_text CONSTANT)
     Q_PROPERTY(QColor colorText READ color_text CONSTANT)
     Q_PROPERTY(QColor colorMid READ color_mid CONSTANT)
     Q_PROPERTY(QColor colorButton READ color_button CONSTANT)
@@ -291,6 +292,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
 
     QColor color_window() const { return the_application_colour(QPalette::Window); }
     QColor color_window_text() const { return the_application_colour(QPalette::WindowText); }
+    QColor color_disabled_text() const { return the_application_colour(QPalette::Disabled, QPalette::WindowText); }
     QColor color_text() const { return the_application_colour(QPalette::Text); }
     QColor color_mid() const { return the_application_colour(QPalette::Mid); }
     QColor color_button() const { return the_application_colour(QPalette::Button); }

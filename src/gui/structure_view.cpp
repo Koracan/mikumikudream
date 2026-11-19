@@ -578,7 +578,8 @@ StructureView::LiveReading StructureView::live_reading(int panel_inset) const {
     const int y = placed * kRowHeight - content_y_;
     out.current_indent = (level + 1) * kIndentation;
     if (at.data(RowsModel::HasChildrenRole).toBool())
-        out.indicator_rect = QRect(level * kIndentation, y, kIndentation, kRowHeight);
+        out.indicator_rect =
+            QRect(panel_inset + (level + 1) * kIndentation + 3 - kIndicatorBand, y, kIndicatorBand, kRowHeight);
     else
         out.missing.push_back("indicator_rect");
     const QString name = at.data(RowsModel::NameRole).toString();
