@@ -175,9 +175,8 @@ AnswerWith<EditData, View> pose_component_written(const Params &params, const Ed
                                       " follow); no key, no undo entry, no replay, nothing in the project file" +
                                       projection_clause(projection));
     }
-    const BoneKeyOutcome written =
-        bone_key_written(edit, cells, "motion_set_key", BoneKeyEditKind::Set, bone_name, frame, holds_translation,
-                         translation, holds_rotation, vec4(rotation));
+    BoneKeyOutcome written = bone_key_written(edit, cells, "motion_set_key", BoneKeyEditKind::Set, bone_name, frame,
+                                              holds_translation, translation, holds_rotation, vec4(rotation));
     if (!written.ok)
         return a_component_refusal(edit, view, what + " was refused:" + written.refusal);
     const View dropped = candidate_dropped(view);
@@ -187,7 +186,7 @@ AnswerWith<EditData, View> pose_component_written(const Params &params, const Ed
                              std::to_string(static_cast<int>(frame)) + " written into the motion (" + written.note +
                              "); one key is one step, the candidate the gesture held is gone, and the undo history is"
                              " the one this session already had";
-    AnswerWith<EditData, View> answer = a_component_answer(written.value, dropped, text);
+    AnswerWith<EditData, View> answer = a_component_answer(std::move(*written.value), dropped, text);
     if (!written.warning.empty())
         answer.log.push_back(log_line(LogLevel::Warn, written.warning));
     return answer;

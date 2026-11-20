@@ -77,10 +77,10 @@ AnswerWith<EditData> bone_key_set(const Params &params, const EditData &edit, co
     }
     int frame = 0;
     (void)param_integer(params, op, "frame", &frame);
-    const BoneKeyOutcome outcome =
+    BoneKeyOutcome outcome =
         bone_key_written(edit, cells, op, BoneKeyEditKind::Set, param_text(params, "bone"),
                          static_cast<FrameIndex>(frame), has_translation, translation, has_rotation, rotation);
-    return bone_key_answer(edit, outcome, cells, op);
+    return bone_key_answer(edit, std::move(outcome), cells, op);
 }
 
 AnswerWith<EditData> bone_key_deleted(const Params &params, const EditData &edit, const session::View &view,
@@ -92,10 +92,9 @@ AnswerWith<EditData> bone_key_deleted(const Params &params, const EditData &edit
         return a_refusal(edit, model_refused(op, why));
     int frame = 0;
     (void)param_integer(params, op, "frame", &frame);
-    const BoneKeyOutcome outcome =
-        bone_key_written(edit, cells, op, BoneKeyEditKind::Delete, param_text(params, "bone"),
-                         static_cast<FrameIndex>(frame), false, Vec3{}, false, Vec4{});
-    return bone_key_answer(edit, outcome, cells, op);
+    BoneKeyOutcome outcome = bone_key_written(edit, cells, op, BoneKeyEditKind::Delete, param_text(params, "bone"),
+                                              static_cast<FrameIndex>(frame), false, Vec3{}, false, Vec4{});
+    return bone_key_answer(edit, std::move(outcome), cells, op);
 }
 
 namespace {
@@ -215,8 +214,8 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, const Edit
                 sample.rotate = read.anim_rotate;
                 held = true;
             }
-            const BoneKeyOutcome outcome = bone_key_written(landing, cells, op, BoneKeyEditKind::Set, bone, at, true,
-                                                            sample.translate, true, vec4(sample.rotate));
+            BoneKeyOutcome outcome = bone_key_written(landing, cells, op, BoneKeyEditKind::Set, bone, at, true,
+                                                      sample.translate, true, vec4(sample.rotate));
             if (!outcome.ok)
                 return refused(outcome.refusal);
             if (!outcome.warning.empty())
@@ -224,7 +223,8 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, const Edit
             changed = changed || outcome.changed;
             notes.push_back(outcome.note +
                             (held ? " [the pose the gesture holds]" : " [the pose this motion's own sampling says]"));
-            landing = outcome.value;
+            if (outcome.changed)
+                landing = std::move(*outcome.value);
         }
         if (!morphs.empty()) {
             SampledMotion sampled;
@@ -407,11 +407,11 @@ AnswerWith<EditData> selected_key_deleted(const Params &, const EditData &edit, 
         if (cells.model == nullptr || cells.motion == nullptr || cells.asset == nullptr)
             return refused("delete_key: refusing: the selected key (" + where +
                            ") names a model with no skeleton or no action this scene can reach; nothing was done");
-        const BoneKeyOutcome outcome = bone_key_written(landing, cells, op, BoneKeyEditKind::Delete, one.name,
-                                                        one.key.frame, false, Vec3{}, false, Vec4{});
+        BoneKeyOutcome outcome = bone_key_written(landing, cells, op, BoneKeyEditKind::Delete, one.name, one.key.frame,
+                                                  false, Vec3{}, false, Vec4{});
         if (!outcome.ok)
             return refused(outcome.refusal);
-        landing = outcome.value;
+        landing = std::move(*outcome.value);
         notes.push_back("bone '" + one.name + "' at frame " + std::to_string(one.key.frame));
     }
     const std::string count = std::to_string(plan.size());

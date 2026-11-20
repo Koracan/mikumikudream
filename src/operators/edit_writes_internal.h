@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -61,7 +62,9 @@ std::string model_refused(const std::string &op, const std::string &why);
 struct BoneKeyOutcome {
     bool ok = false;
     std::string refusal;
-    EditData value;
+    //   The value the write landed, and nothing at all before it lands: an EditData built to be overwritten is a whole
+    //   project body allocated for no reader.
+    std::optional<EditData> value;
     bool changed = false;
     bool inserted = false;
     bool removed = false;
@@ -73,7 +76,7 @@ struct BoneKeyOutcome {
 BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, const std::string &op,
                                 BoneKeyEditKind kind, const std::string &bone, FrameIndex frame, bool has_translation,
                                 const Vec3 &translation, bool has_rotation, const Vec4 &rotation);
-AnswerWith<EditData> bone_key_answer(const EditData &edit, const BoneKeyOutcome &outcome, const ModelCells &cells,
+AnswerWith<EditData> bone_key_answer(const EditData &edit, BoneKeyOutcome outcome, const ModelCells &cells,
                                      const std::string &op);
 
 //   A track that loses its last key leaves the action: these two make that write when there is one.

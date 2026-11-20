@@ -78,13 +78,13 @@ AnswerWith<EditData> controller_value_written(const Params &params, const EditDa
                                    "). A write never creates a controller track -- an empty shell nobody named is"
                                    " exactly what this refuses; nothing was written");
     if (place.kind == ControllerKind::Bone) {
-        const BoneKeyOutcome outcome =
+        BoneKeyOutcome outcome =
             bone_key_written(edit, cells, op, BoneKeyEditKind::Set, name, static_cast<FrameIndex>(frame), has_position,
                              position, has_rotation, rotation);
         if (!outcome.ok)
             return a_refusal(edit, op + " (the name '" + name +
                                        "' is a bone, so its value is that bone's key): " + outcome.refusal);
-        EditData landing = outcome.value;
+        EditData landing = outcome.changed ? std::move(*outcome.value) : edit;
         bool dropped = false;
         const MotionValue *after = landing.motion_of(cells.index);
         if (after != nullptr && find_controller_track(*after, name) != nullptr) {

@@ -8,6 +8,7 @@
 
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace mmdm {
@@ -78,6 +79,11 @@ struct Answer : AnswerCommon {};
 
 //   A call that wrote those cells and only those: the face is the template's arguments.
 template <class... Written> struct AnswerWith : AnswerCommon {
+    AnswerWith() = default;
+    //   The cells a call lands on, built once where the answer is made: an answer that hands back a value it already
+    //   has would otherwise default-construct a second one only to overwrite it.
+    explicit AnswerWith(Written... written) : cells(std::move(written)...) {}
+
     std::tuple<Written...> cells;
 
     EditData &edit() { return cell_of<EditData>(cells); }

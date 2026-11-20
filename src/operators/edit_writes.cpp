@@ -114,13 +114,12 @@ std::string frame_refused(const std::string &op, FrameIndex frame) {
 }
 
 AnswerWith<EditData> an_answer(EditData landing, std::string text) {
-    AnswerWith<EditData> answer;
-    answer.reading.shape = AnswerShape::Text;
-    answer.reading.text = std::move(text);
-    answer.log.assign(1, log_line(LogLevel::Ok, answer.reading.text));
     //   A key can move where the keys end, and the end is a cell of the value, not a consequence a save re-derives: every
     //   write of this family lands through the one settle, so the value a save writes is the value this call answered.
-    answer.edit() = value_with_its_ends_settled(std::move(landing));
+    AnswerWith<EditData> answer(value_with_its_ends_settled(std::move(landing)));
+    answer.reading.shape = AnswerShape::Text;
+    answer.log.assign(1, log_line(LogLevel::Ok, text));
+    answer.reading.text = std::move(text);
     return answer;
 }
 
@@ -131,18 +130,19 @@ AnswerWith<EditData> an_answer(WrittenEdit written, std::string text) {
 //   A call that ran and left the value where it stood: it is not ok-only, it says out loud that nothing moved, and the
 //   identity it hands back is the one it was given, so the scope that runs it pushes no step.
 AnswerWith<EditData> an_answer_that_moved_nothing(const EditData &edit, const std::string &text) {
-    AnswerWith<EditData> answer;
+    AnswerWith<EditData> answer(edit);
     answer.reading.shape = AnswerShape::Text;
     answer.reading.text = text;
     answer.log.assign(1, log_line(LogLevel::Warn, text));
-    answer.edit() = edit;
     return answer;
 }
 
 AnswerWith<EditData> a_refusal(const EditData &edit, const std::string &why) {
-    AnswerWith<EditData> answer;
+    AnswerWith<EditData> answer(edit);
     answer.reading.shape = AnswerShape::Text;
-    return keep_the_document(std::move(answer), edit, why);
+    answer.refuse(why);
+    answer.reading.text = answer.refusal;
+    return answer;
 }
 
 bool model_of_this_call(const Params &params, const EditData &edit, const session::View &view, ModelCells *cells,
@@ -197,7 +197,6 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
                                 BoneKeyEditKind kind, const std::string &bone, FrameIndex frame, bool has_translation,
                                 const Vec3 &translation, bool has_rotation, const Vec4 &rotation) {
     BoneKeyOutcome out;
-    out.value = edit;
     const DeformSkeleton &skeleton = cells.asset->skeleton;
     const BoneIndex bone_index = skeleton.find(bone);
     if (bone_index < 0) {
@@ -407,7 +406,7 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
     return out;
 }
 
-AnswerWith<EditData> bone_key_answer(const EditData &edit, const BoneKeyOutcome &outcome, const ModelCells &cells,
+AnswerWith<EditData> bone_key_answer(const EditData &edit, BoneKeyOutcome outcome, const ModelCells &cells,
                                      const std::string &op) {
     if (!outcome.ok)
         return a_refusal(edit, outcome.refusal);
@@ -421,7 +420,7 @@ AnswerWith<EditData> bone_key_answer(const EditData &edit, const BoneKeyOutcome 
     text.literal(model_cell(edit, cells.asset, cells.index));
     text.literal(", and one key is one step");
     text.literal(kTheCellsThisCallLeftAlone);
-    AnswerWith<EditData> answer = an_answer(outcome.value, text.take());
+    AnswerWith<EditData> answer = an_answer(std::move(*outcome.value), text.take());
     if (!outcome.warning.empty())
         answer.log.push_back(log_line(LogLevel::Warn, outcome.warning));
     return answer;
