@@ -2,8 +2,9 @@
 # -*- coding: utf-8 -*-
 """一条脚本循环里**一次算子调用**的逐次开销：median of medians，超阈值打警告、不判红。
 
-量的是一场真实会话（标准模型 miku.pmx + 标准动作 lamb-long.vmd，路径与 sha256 进读数）上的四个算子：
-select_key、set_frame、motion_set_key，外加只读的 time_view 当基线。会话与计时都在被量二进制自己的
+量的是一场真实会话（标准模型 miku.pmx + 标准动作 lamb-long.vmd，路径与 sha256 进读数）上的五个算子：
+no_op（到了门就回来的空调用：一次调用自己的开销，任何读数的地板）、select_key、set_frame、motion_set_key，
+外加只读的 time_view 当读数算子的参照。会话与计时都在被量二进制自己的
 python 入口里：脚本用 time.perf_counter() 逐次夹住每一次 mmdm.invoke_operator，控口那一侧的往返不进读数
 （那是 socket 与轮询的固定开销，会把每次调用抬到毫秒量级，量到的就不是算子门了）。
 
@@ -14,7 +15,7 @@ set_frame 那一臂量的是**门**：physics 关、光标已经站在那一帧�
 口径：ROUNDS 轮 × 每轮 CALLS_PER_ROUND 次，**每次调用单独计时**，取该轮中位数，再取 ROUNDS 个中位数的
 中位数。轮中位数扔掉一轮里的长尾（调度、别的进程、解释器的周期回收），7 个中位数的中位数要 4 轮同时被
 扰动才会动，所以一条待测项不必靠更多轮去压噪。每轮 51 次是奇数（中位数是真实量到的一次调用），够宽，
-一轮里少数被打断的调用挪不动它；四个算子的全部调用（7 x 51 x 4）仍然只花几百毫秒。
+一轮里少数被打断的调用挪不动它；五个算子的全部调用（7 x 51 x 5）仍然只花几百毫秒。
 
 WARNING_US 是警告线，不是判决：超过它的那一臂打一行 [WARN]，这条待测项仍然 status=measured，其余读数
 照出。它只对门响 —— 也就是 set_frame 的 physics-off-同一帧那一臂；其余几臂照旧进表、照旧记数，不警告。
@@ -74,11 +75,12 @@ SLOW_CONTROL_LABEL = "the slow control (%d motion_set_key calls per timed call)"
 #: 门的名字：physics 关、光标已经站在那一帧上。警告线只对这条臂响，别的臂是这一帧的活。
 DOOR_LABEL = "set_frame (door: physics off, same frame)"
 
-#: 表里的算子（顺序就是读数里的顺序）；time_view 是只读基线，其余三条是脚本会循环调的动作，
-#: set_frame 那一格是门（physics off、同一帧）。
-OPERATORS = ("select_key", DOOR_LABEL, "motion_set_key", "time_view")
+#: 表里的算子（顺序就是读数里的顺序）；no_op 是地板（到了门就回来，不读不写），time_view 是读数算子的参照
+#: （它读时间线、装配自己的 data cell），set_frame 那一格是门（physics off、同一帧），其余两条是脚本会
+#: 循环调的动作。
+OPERATORS = ("no_op", "select_key", DOOR_LABEL, "motion_set_key", "time_view")
 
-#: 被量二进制里那段脚本：开场 -> 找一个带键的骨行 -> 四个算子各量一遍 -> 故意慢的对照。脚本自己计时
+#: 被量二进制里那段脚本：开场 -> 找一个带键的骨行 -> 五个算子各量一遍 -> 故意慢的对照。脚本自己计时
 #: （perf_counter 逐次夹住 invoke_operator），把每轮中位数与中位数之中位数一起交回。
 MEASURE_SCRIPT = '''import json
 import sys
@@ -95,6 +97,10 @@ if not keyed:
 bone = keyed[0]
 row = bone['identity']
 frame = bone['key_frames'][0]
+
+
+def call_no_op(index):
+    return mmdm.invoke_operator('no_op')
 
 
 def call_select_key(index):
@@ -120,9 +126,9 @@ def call_slow(index):
                              translation=[0.02 + inner * 1e-6, 0.0, 0.0])
 
 
-OPERATORS = (('select_key', call_select_key), ('motion_set_key', call_motion_set_key),
-             ('time_view', call_time_view), ('@SLOW_LABEL@', call_slow),
-             ('@DOOR_LABEL@', call_set_frame))
+OPERATORS = (('no_op', call_no_op), ('select_key', call_select_key),
+             ('motion_set_key', call_motion_set_key), ('time_view', call_time_view),
+             ('@SLOW_LABEL@', call_slow), ('@DOOR_LABEL@', call_set_frame))
 
 
 def median(values):
@@ -386,9 +392,10 @@ def one_call_cost():
 # BENCH-ITEM: one_call_cost -- what one operator call costs when a script loops it, median of medians over rounds of separately timed calls on the real miku.pmx + lamb-long.vmd session
 BENCH_ITEMS = (
     bench_item("one_call_cost",
-               "the per-call overhead a script pays when it loops one operator (select_key, set_frame"
-               " as the door - physics off, same frame -, motion_set_key, and the read-only time_view as"
-               " the floor), measured in the product's"
+               "the per-call overhead a script pays when it loops one operator (no_op as the floor - it"
+               " reaches the door and returns -, select_key, set_frame as the door - physics off, same"
+               " frame -, motion_set_key, and the read-only time_view as the reading's reference), measured"
+               " in the product's"
                " own python entry on the real session (miku.pmx + lamb-long.vmd, their paths and sha256"
                " in the readings): 7 rounds of 51 calls, every call timed on its own, the median of each"
                " round and then the median of those medians. The door over 20 us prints a warning"

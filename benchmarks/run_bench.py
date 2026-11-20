@@ -37,6 +37,7 @@ traceback 走 [TRANSCRIPT] 块。一条待测项一行是这份文件的形状�
     14 本 runner 自己的参数被点名拒绝
 """
 import argparse
+import fnmatch
 import json
 import os
 import subprocess
@@ -107,9 +108,13 @@ GUEST_EXE_KEY = "guest_exe"
 COMPARE_NOTE = ("nothing to compare this time: bench keeps absolute readings only and judges nothing"
                 " against a stored baseline)")
 
-USAGE = """usage: python benchmarks/run_bench.py [--mmdm EXE] [--results DIR] [--label TEXT] [--list]
+USAGE = """usage: python benchmarks/run_bench.py [--mmdm EXE] [--results DIR] [--label TEXT] [--pattern GLOB] [--list]
    --mmdm EXE       the binary being measured; its sha256 is one premise in the file header
                     (default %s)
+   --pattern GLOB   keep only the items the glob matches, written as the item's name, its module, its
+                    module file, or module:name (e.g. one_call_cost, one_call_cost.py, 'one_*'): the
+                    same narrowing tests get. A glob that matches nothing is refused by name, never
+                    run as if it had kept something; leaving it out runs every collected item
    --results DIR    where the two result files land (default %s)
    --label TEXT     the label in the result file name (default %s)
    --list           list the collected benchmark items and exit (nothing runs, nothing is written)
@@ -153,6 +158,7 @@ def parse_arguments(argv):
     ap.add_argument("--mmdm", default=None)
     ap.add_argument("--results", default=None)
     ap.add_argument("--label", default=None)
+    ap.add_argument("--pattern", default=None)
     ap.add_argument("--list", action="store_true", dest="list_only")
     ap.add_argument("--_item", default=None, dest="one_item")
     try:
@@ -161,7 +167,7 @@ def parse_arguments(argv):
         return "refuse", ["an argument could not be parsed: %s" % " ".join(argv)]
     if extras:
         return "refuse", ["%r is not an argument of the bench runner (its whole surface is:"
-                          " --mmdm EXE --results DIR --label TEXT --list)" % extras[0]]
+                          " --mmdm EXE --results DIR --label TEXT --pattern GLOB --list)" % extras[0]]
     if known.list_only and (known.mmdm is not None or known.results is not None
                             or known.label is not None):
         return "refuse", ["--list only collects and reports the items: it takes no --mmdm /"
@@ -363,14 +369,38 @@ def _say(payload):
     print(ITEM_LINE + " " + json.dumps(payload, ensure_ascii=False), flush=True)
 
 
-def list_main(collected):
+#   The four spellings of one item a glob may name it by: the name it is declared with, its module, the
+#   module file, and module:name (the same pair the hidden --_item takes).
+def the_names_of(entry):
+    return (entry["name"], entry["module"], entry["module"] + ".py", "%s:%s" % (entry["module"], entry["name"]))
+
+
+def item_matches(pattern, entry):
+    return any(fnmatch.fnmatchcase(candidate, pattern) for candidate in the_names_of(entry))
+
+
+def keep_the_pattern(collected, pattern):
+    """-> (留下的条目, 拒绝的话或空串)。一个都没留下是参数问题：不许把它当「跑了」交差。"""
+    if not pattern:
+        return collected, ""
+    kept = [entry for entry in collected if item_matches(pattern, entry)]
+    if kept:
+        return kept, ""
+    return [], ("--pattern %r matches no collected benchmark item (collected: %s)"
+                % (pattern, ", ".join(entry["name"] for entry in collected)))
+
+
+def list_main(collected, pattern=None):
     """收集到的待测项逐条列出来（不跑、不写文件）。-> 退出码。"""
     for entry in collected:
         print("[ITEM] %s (%s) -- %s" % (entry["name"], entry["module"], entry["why"]))
         print("[ITEM]   command: %s" % entry["command"])
         print("[ITEM]   declared at %s" % entry["where"])
-    print("[INFO] %d benchmark item(s) collected from %s"
-          % (len(collected), os.path.join(ROOT, registry.BENCH_DIRNAME)))
+    kept = "%d benchmark item(s)" % len(collected)
+    if pattern:
+        kept = "%d benchmark item(s) of the %r pattern" % (len(collected), pattern)
+    print("[INFO] %s collected from %s"
+          % (kept, os.path.join(ROOT, registry.BENCH_DIRNAME)))
     return EXIT_OK
 
 
@@ -393,6 +423,12 @@ def whole_run(args):
     collected, rc = collect_items()
     if rc != EXIT_OK:
         return rc
+    collected, refused = keep_the_pattern(collected, args.pattern)
+    if refused:
+        fail(refused)
+        return EXIT_BAD_ARGUMENTS
+    if args.pattern:
+        info("--pattern %r keeps %d of the collected item(s)" % (args.pattern, len(collected)))
     exe = os.path.abspath(args.mmdm or DEFAULT_EXE)
     rows, absent = _premises(exe)
     if absent:
@@ -479,6 +515,7 @@ def _header(rows, collected, args):
               ("benchmarks", os.path.join(ROOT, registry.BENCH_DIRNAME)),
               ("collected", "%d item(s): %s" % (len(collected),
                                                 ", ".join(entry["name"] for entry in collected))),
+              ("pattern", args.pattern or "none: every collected item ran"),
               ("results", os.path.abspath(args.results or DEFAULT_RESULTS))]
     header += premises.header(rows)
     header += [("premises", "complete: every machine premise was measured for this run (a run that is"
@@ -521,7 +558,13 @@ def main(argv):
         return item_main(module_name, item_name)
     if payload.list_only:
         collected, rc = collect_items()
-        return list_main(collected) if rc == EXIT_OK else rc
+        if rc != EXIT_OK:
+            return rc
+        collected, refused = keep_the_pattern(collected, payload.pattern)
+        if refused:
+            fail(refused)
+            return EXIT_BAD_ARGUMENTS
+        return list_main(collected, payload.pattern)
     return whole_run(payload)
 
 

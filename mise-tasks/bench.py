@@ -28,7 +28,7 @@ EXE_NAME = "mmdm.exe" if os.name == "nt" else "mmdm"
 
 
 TASK_FLAGS = ("--no-build",)
-RUNNER_FLAGS_WITH_VALUE = ("--mmdm", "--results", "--label")
+RUNNER_FLAGS_WITH_VALUE = ("--mmdm", "--results", "--label", "--pattern")
 RUNNER_FLAGS = ("--list",)
 HELP_FLAGS = ("-h", "--help", "/?")
 
@@ -36,7 +36,7 @@ HELP_FLAGS = ("-h", "--help", "/?")
 PASSTHROUGH_EXIT_CODES = tuple(range(10, 15))
 
 BUILD_HINT = "mise run build -- -DNAME=VALUE"
-RUNNER_FLAG_LIST = ("--mmdm EXE  --results DIR  --label TEXT  --list")
+RUNNER_FLAG_LIST = ("--mmdm EXE  --results DIR  --label TEXT  --pattern GLOB  --list")
 
 EXIT_OK = 0
 EXIT_NO_PYTHON = 1
@@ -53,6 +53,9 @@ USAGE = """usage: mise run bench [task argument]... [runner argument]...
                            (**implies --no-build** and says so when it fires)
      --results DIR         where the two result files land (default <repo>/build/bench-results)
      --label TEXT          the label in the result file name (default bench)
+     --pattern GLOB        run only the matching items, named by item, module, module file or
+                           module:name (the same narrowing the test entry has); a glob that matches
+                           nothing is refused by name instead of running as an empty pass
      --list                list the collected benchmark items and exit (nothing runs)
    build arguments are refused by name -- this task decides *whether* to build, it never takes
    configure arguments (mise strips the `--` separator, so `mise run bench -- -DNAME=VALUE`
