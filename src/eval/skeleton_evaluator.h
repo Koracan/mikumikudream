@@ -59,9 +59,7 @@ struct ModelEvaluation {
 
 class SkeletonEvaluator {
   public:
-    static constexpr double kStepSecondsAuto = -1.0;
-    explicit SkeletonEvaluator(PhysicsStepper *stepper = nullptr, int substeps = 1,
-                               std::string profile_name = std::string(), double step_seconds = kStepSecondsAuto);
+    SkeletonEvaluator();
     ~SkeletonEvaluator();
 
     static constexpr FrameIndex kStartFrameAuto = -1;
@@ -201,11 +199,6 @@ class SkeletonEvaluator {
     const std::vector<EvalWarning> &warnings() const { return warnings_; }
     void add_warning(const std::string &code, const std::string &message);
 
-    bool physics_advanced() const { return stepper_ != nullptr; }
-    int substeps() const { return substeps_; }
-    double step_seconds() const;
-    const std::string &profile_name() const { return profile_; }
-
   private:
     FrameIndex resolve_start_frame(FrameIndex frame);
     //   The rows the per-model fan-out writes: sized before a round, so no job grows a vector another job reads
@@ -253,10 +246,6 @@ class SkeletonEvaluator {
     std::unique_ptr<Resident> resident_;
     void keep_the_state(const std::vector<EvaluationModelSource> &models, PoseSet &poses);
 
-    PhysicsStepper *stepper_ = nullptr;
-    int substeps_ = 1;
-    double step_seconds_ = kStepSecondsAuto;
-    std::string profile_;
     FrameIndex start_frame_ = kStartFrameAuto;
     bool start_frame_explicit_ = false;
     std::vector<EvalWarning> warnings_;

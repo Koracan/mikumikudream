@@ -16,11 +16,9 @@
 #include "io/pmx_reader.h"
 #include "io/text_encoding.h"
 #include "io/vmd_file.h"
-#include "io/vmd_reader.h"
 #include "mmdm_version.h"
 #include "core/progress.h"
 #include "physics/physics_driver.h"
-#include "physics/physics_inputs.h"
 #include "physics/physics_profile_load.h"
 #include "physics/physics_stepper_factory.h"
 #include "report/manifest.h"
@@ -34,6 +32,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <numeric>
@@ -258,36 +257,44 @@ std::string non_finite_eval_error(const EvalOutput &out, const char *pass) {
 //   action value it samples, where the model stands, and the pose table the pass fills. The two per-call tables the
 //   evaluator and the stepper take are built here out of those three, and nowhere else in this layer.
 EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, InstanceTransform transform,
-                          PoseSet &poses, PhysicsStepper *stepper, const ResolvedPhysicsInputs &inputs,
-                          const std::string &profile_name, long long start, long long end, bool want_worlds,
-                          bool report_progress = false) {
+                          PoseSet &poses, PhysicsStepper *stepper, const PhysicsProfile &profile, int substeps,
+                          long long seed, long long to, long long keep_from,
+                          const std::function<void(FrameIndex, const std::vector<LocalPose> &)> &keep_the_frame,
+                          bool want_worlds, bool report_progress = false) {
     EvalOutput out;
     const DeformSkeleton &skeleton = asset.skeleton;
     const std::size_t bone_count = skeleton.bones.size();
-    out.poses.assign(static_cast<std::size_t>(end - start + 1), std::vector<LocalPose>(bone_count));
+    const long long walk_count = to - seed + 1;
+    out.poses.assign(static_cast<std::size_t>(walk_count), std::vector<LocalPose>(bone_count));
     if (want_worlds)
-        out.worlds.assign(static_cast<std::size_t>(end - start + 1), std::vector<Mat4>(bone_count));
-    SkeletonEvaluator evaluator(stepper, inputs.substeps, profile_name, inputs.step_seconds);
-    evaluator.set_start_frame(static_cast<FrameIndex>(start));
-    const long long total_frames = end - start + 1;
+        out.worlds.assign(static_cast<std::size_t>(walk_count), std::vector<Mat4>(bone_count));
+    const FrameStep step = the_step_of_the_profile(profile, substeps);
+    SkeletonEvaluator evaluator;
+    evaluator.set_start_frame(static_cast<FrameIndex>(seed));
     NullPhysicsStepper null_stepper;
     PhysicsStepper &physics = stepper != nullptr ? *stepper : null_stepper;
-    PhysicsDriverConfig config;
-    config.frames = static_cast<int>(total_frames);
-    config.start_frame = static_cast<FrameIndex>(start);
-    config.inputs = inputs;
     const std::vector<EvaluationModelSource> models = {{&asset, &motion, transform}};
-    config.drive_frame = [&evaluator, &poses, &models](FrameIndex frame) {
+    FrameWalk walk;
+    walk.first = static_cast<FrameIndex>(seed);
+    walk.last = static_cast<FrameIndex>(to);
+    walk.keep_from = static_cast<FrameIndex>(keep_from);
+    walk.step = step;
+    walk.the_pose_of_the_frame = [&evaluator, &poses, &models](FrameIndex frame) {
         evaluator.evaluate(models, poses, frame, GestureOverride{});
     };
-    config.on_frame_end = [&](FrameIndex frame, int, double) {
+    walk.the_frame_is_walked = [&](FrameIndex frame, FrameStep) {
         if (report_progress) {
-            report_operator_progress(static_cast<long long>(frame) - start + 1, total_frames);
+            report_operator_progress(static_cast<long long>(frame) - seed + 1, walk_count);
         }
+        //   The rows a frame's write-back wrote are the world's answer for that frame: the pose this pass reads is the
+        //   settled one, the way a reader of the picture reads it. A frame the world advanced no step on wrote nothing
+        //   back, and its pose stays the animation one.
+        if (physics.last_frame_advanced())
+            evaluator.republish_the_physics_pass(models, poses);
         if (evaluator.results().empty())
             return;
         const std::vector<BonePose> &bones = evaluator.results()[0].bones;
-        const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - start);
+        const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - seed);
         std::vector<LocalPose> &row = out.poses[at];
         for (std::size_t i = 0; i < bone_count && i < bones.size(); i++) {
             const BonePose &bone = bones[i];
@@ -320,8 +327,12 @@ EvalOutput evaluate_range(const ModelAsset &asset, const MotionValue &motion, In
                 out.worlds[at][i] = bone.world;
         }
     };
+    walk.keep_the_frame = [&out, &keep_the_frame, seed](FrameIndex frame) {
+        const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - seed);
+        keep_the_frame(frame, out.poses[at]);
+    };
     const std::vector<PhysicsModelSource> physics_models = {{&asset, &motion, transform}};
-    drive_physics(physics, physics_models, poses, config);
+    walk_the_frames(physics, physics_models, poses, walk);
     out.warnings = evaluator.warnings();
     const PhysicsRunReport &report = physics.report(physics_models, poses);
     out.stepper_warnings = report.warnings;
@@ -520,36 +531,23 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     const std::string ground_truth_path = request.ground_truth;
 
     ModelAsset model;
-    MotionValue motion;
     std::string error;
     LoadStats load_stats;
     if (!load_model_file(model_path, model, error, &load_stats)) {
         return fail("cannot read model '" + model_path + "': " + error);
     }
-    const std::string motion_path = request.motion;
-    Motion camera_motion;
-    bool has_motion = false;
-    std::size_t source_bone_keys = 0;
-    if (!motion_path.empty()) {
-        MotionLoadStats motion_stats;
-        Motion loaded_motion;
-        std::vector<LoadWarning> motion_warnings;
-        if (!load_motion_file(motion_path, model, loaded_motion, camera_motion, &motion_warnings, error,
-                              &motion_stats)) {
-            return fail("cannot read motion '" + motion_path + "': " + error);
-        }
-        motion = value_of_a_loaded_motion(loaded_motion);
-        has_motion = true;
-        source_bone_keys = motion.bone_keyframe_count();
-    }
+    const MotionValue &motion = request.motion;
+    const bool has_motion = !motion.empty();
+    const std::size_t source_bone_keys = motion.bone_keyframe_count();
 
     char buffer[1024];
     std::snprintf(buffer, sizeof(buffer),
-                  "bake: model '%s' (%zu bones, %zu rigid bodies, %zu joints)%s, motion '%s' (%zu bone keys, "
+                  "bake: model '%s' (%zu bones, %zu rigid bodies, %zu joints)%s, motion %s (%zu bone keys, "
                   "%zu morph keys)",
                   model.name.c_str(), model.skeleton.bones.size(), model.rigid_bodies.size(), model.joints.size(),
-                  has_motion ? "" : " and no motion (rest pose)", motion_path.empty() ? "(none)" : motion_path.c_str(),
-                  source_bone_keys, motion.morph_keyframe_count());
+                  has_motion ? "" : " and no motion (rest pose)",
+                  has_motion ? motion.identity().hex().c_str() : "(none)", source_bone_keys,
+                  motion.morph_keyframe_count());
     info(buffer);
     for (const LoadWarning &warning : model.warnings) {
         warn(warning.code + ": " + warning.message);
@@ -671,107 +669,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     if (bone_count == 0)
         return fail("bake: model '" + model_path + "' has no bones, there is nothing to bake");
 
-    std::unique_ptr<PhysicsStepper> stepper;
-    if (physics_on)
-        stepper = make_bullet_physics_stepper(profile, gravity);
-    const ResolvedPhysicsInputs inputs =
-        physics_on ? resolve_physics_inputs(profile, substeps, gravity, gravity_source.c_str())
-                   : resolve_physics_inputs_without_physics(substeps);
-    PoseSet poses;
-    const EvalOutput ground_truth = evaluate_range(model, motion, InstanceTransform{}, poses, stepper.get(), inputs,
-                                                   profile.name, seed, to, !ground_truth_path.empty(), true);
-    if (!ground_truth.non_finite.empty()) {
-        return fail(non_finite_eval_error(ground_truth, "the baked frames"));
-    }
     const DeformSkeleton &skeleton = model.skeleton;
-
-    std::snprintf(buffer, sizeof(buffer),
-                  "bake: evaluated frames %lld..%lld (%lld frames), of which the write window %lld..%lld (%lld frames) "
-                  "is kept, x %zu bones | physics %s (profile '%s', %d substep(s), %lld step(s), gravity "
-                  "%.6g/%.6g/%.6g)",
-                  seed, to, walk_count, from, to, frame_count, bone_count,
-                  physics_on ? "on"
-                             : "OFF: no stepper was supplied, so physics driven bones stay at their animated pose",
-                  profile.name.c_str(), substeps, ground_truth.physics_steps, static_cast<double>(gravity.x),
-                  static_cast<double>(gravity.y), static_cast<double>(gravity.z));
-    info(buffer);
-    if (profile.preroll.blend_steps > 0 || profile.preroll.hold_steps > 0) {
-        std::snprintf(buffer, sizeof(buffer),
-                      "bake: seed frame %lld -- the physics world is seeded at the modeling rest pose, eases "
-                      "over %d physics step(s) with zero velocity at both ends to THIS frame's animated pose, "
-                      "holds %d step(s) (%s), and only then does this frame advance its own %d substep(s) like "
-                      "every other visible frame: the pre-roll is part of the world seed and never shows up in "
-                      "the frame numbers, so the delivered frame %lld is still the first visible frame",
-                      seed, profile.preroll.blend_steps, profile.preroll.hold_steps,
-                      preroll_source == "override" ? "overridden on the command line" : "from the profile", substeps,
-                      seed);
-    } else {
-        std::snprintf(buffer, sizeof(buffer),
-                      "bake: seed frame %lld -- the physics world is rebuilt here from THIS frame's animated "
-                      "pose with zero velocities, and this frame then advances its substeps like every other "
-                      "visible frame: every visible frame advances N substeps, so the delivered frame %lld is the "
-                      "first one that already carries physics",
-                      seed, seed);
-    }
-    info(buffer);
-    for (const std::string &line : ground_truth.stepper_warnings)
-        result.log.push_back(line);
-    for (const EvalWarning &warning : ground_truth.warnings) {
-        warn(warning.code + ": " + warning.message);
-    }
-
-    if (physics_on) {
-        const auto family_text = [](const char *family_label, const JointBoxFamily &family, bool angular) {
-            const char *axis_name = family.worst_axis == 0 ? "x" : (family.worst_axis == 1 ? "y" : "z");
-            char text[320];
-            if (family.violating == 0) {
-                std::snprintf(text, sizeof(text), "%s %d/%d in range", family_label, family.judged, family.judged);
-                return std::string(text);
-            }
-            if (angular) {
-                std::snprintf(text, sizeof(text), "%s %d/%d out of range (worst joint '%s' axis %s by %.3f degrees)",
-                              family_label, family.violating, family.judged, family.worst_joint.c_str(), axis_name,
-                              family.worst_excess * 180.0 / 3.14159265358979323846);
-            } else {
-                std::snprintf(text, sizeof(text), "%s %d/%d out of range (worst joint '%s' axis %s by %.6f MMD units)",
-                              family_label, family.violating, family.judged, family.worst_joint.c_str(), axis_name,
-                              family.worst_excess);
-            }
-            return std::string(text);
-        };
-        std::string feasibility_worst;
-        const auto snapshot_report = [&](const char *label, const PhysicsFeasibilitySnapshot &snapshot) {
-            const std::string line =
-                std::string("bake: start pose feasibility (zero tolerance, the boxes come from the asset), ") + label +
-                " frame " + std::to_string(snapshot.frame) + ": " +
-                family_text("translation", snapshot.boxes.translation, false) + " | " +
-                family_text("angular", snapshot.boxes.angular, true);
-            info(line);
-            if (snapshot.boxes.translation.violating > 0 || snapshot.boxes.angular.violating > 0) {
-                if (!feasibility_worst.empty())
-                    feasibility_worst += " | ";
-                feasibility_worst += std::string(label) + ": " +
-                                     family_text("translation", snapshot.boxes.translation, false) + ", " +
-                                     family_text("angular", snapshot.boxes.angular, true);
-            }
-        };
-        if (ground_truth.preroll_end.recorded) {
-            snapshot_report("pre-roll end frame", ground_truth.preroll_end);
-        }
-        if (ground_truth.start_frame.recorded) {
-            snapshot_report("visible start frame", ground_truth.start_frame);
-        }
-        if (!feasibility_worst.empty()) {
-            warn("bake.start_pose_infeasible: at least one joint is outside its own limit box at zero "
-                 "tolerance -- " +
-                 feasibility_worst +
-                 ". A WARNING, never a failure: an infeasible start pose is the motion's or the model's "
-                 "business, and the pre-roll is never extended automatically. The two box families are judged "
-                 "separately on purpose: the translation box covers the joints whose two bodies follow bones, "
-                 "the angular box covers the joints that contain a physics-and-bone-position-aligned body, and "
-                 "the angular reading would report a flood of false positives for the first family.");
-        }
-    }
 
     std::vector<Vec3> rest_offset(bone_count);
     for (std::size_t i = 0; i < bone_count; i++) {
@@ -871,7 +769,6 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     }
 
     std::vector<std::vector<BakedKey>> baked(bone_count);
-    std::size_t dense_bones = 0;
     std::size_t sparse_bones = 0;
     std::size_t empty_bones = 0;
     std::size_t sparse_keys_out = 0;
@@ -907,6 +804,12 @@ BakedProduct bake_the_model(const BakeRequest &request) {
         sparse_keys_out += keys.size();
     }
 
+    std::size_t dense_bones = 0;
+    for (std::size_t i = 0; i < bone_count; i++) {
+        if (dense[i].any())
+            dense_bones++;
+    }
+
     std::vector<BoneIndex> write_order(bone_count);
     std::iota(write_order.begin(), write_order.end(), 0);
     std::stable_sort(write_order.begin(), write_order.end(), [&skeleton](BoneIndex a, BoneIndex b) {
@@ -917,27 +820,31 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     std::vector<char> written(bone_count, 0);
     for (BoneIndex ordered : write_order) {
         const std::size_t i = static_cast<std::size_t>(ordered);
-        if (!dense[i].any())
-            continue;
-        std::vector<BakedKey> &keys = baked[i];
-        dense_bones++;
-        keys.resize(static_cast<std::size_t>(frame_count));
-        const BoneAppend &append = skeleton.bones[i].append;
-        const std::size_t append_parent = append.parent >= 0 ? static_cast<std::size_t>(append.parent) : 0;
-        const bool read_written_parent = append.parent >= 0 && append_parent < bone_count &&
-                                         dense[append_parent].any() && written[append_parent] != 0;
-        if (eats_append(skeleton, i)) {
+        if (dense[i].any() && eats_append(skeleton, i))
             written_append[i].resize(static_cast<std::size_t>(walk_count));
-        }
-        for (long long f = from; f <= to; f++) {
-            const std::size_t at = static_cast<std::size_t>(f - seed);
-            const std::size_t out_at = static_cast<std::size_t>(f - from);
-            const LocalPose &truth = ground_truth.poses[at][i];
-            keys[out_at].frame = static_cast<FrameIndex>(f);
+    }
+
+    //   The frame the write window keeps, written as keys the moment the walk has walked it: the pose of that frame
+    //   is the one the driver just handed back, so the bake never walks the frames twice and never keeps a pose of
+    //   its own besides the keys it writes here.
+    const auto write_the_keys_of_the_frame = [&](FrameIndex frame, const std::vector<LocalPose> &pose_of_the_frame) {
+        const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - seed);
+        const std::size_t out_at = static_cast<std::size_t>(static_cast<long long>(frame) - from);
+        for (BoneIndex ordered : write_order) {
+            const std::size_t i = static_cast<std::size_t>(ordered);
+            if (!dense[i].any())
+                continue;
+            const BoneAppend &append = skeleton.bones[i].append;
+            const std::size_t append_parent = append.parent >= 0 ? static_cast<std::size_t>(append.parent) : 0;
+            const bool read_written_parent = append.parent >= 0 && append_parent < bone_count &&
+                                             dense[append_parent].any() && written[append_parent] != 0;
+            const LocalPose &truth = pose_of_the_frame[i];
+            BakedKey key;
+            key.frame = frame;
             Vec3 append_translate = truth.append_translate;
             Quat append_rotate = truth.append_rotate;
             if (read_written_parent) {
-                const LocalPose &parent_truth = ground_truth.poses[at][append_parent];
+                const LocalPose &parent_truth = pose_of_the_frame[append_parent];
                 AppendSourcePose source;
                 source.anim_translate = baked[append_parent][out_at].pos;
                 source.anim_rotate = baked[append_parent][out_at].rot;
@@ -954,17 +861,118 @@ BakedProduct bake_the_model(const BakeRequest &request) {
                 append_translate = append_translate_from(source, append);
                 append_rotate = append_rotate_from(source, append);
             }
-            keys[out_at].pos = key_space_translate(truth.translate, truth.base_translate, append_translate);
-            keys[out_at].rot = key_space_rotation(truth.rotate, append_rotate, truth.base_rotate);
+            key.pos = key_space_translate(truth.translate, truth.base_translate, append_translate);
+            key.rot = key_space_rotation(truth.rotate, append_rotate, truth.base_rotate);
             for (int channel = 0; channel < 4; channel++)
-                keys[out_at].curve[channel] = io::VmdBezier{};
+                key.curve[channel] = io::VmdBezier{};
+            baked[i].push_back(key);
             if (!written_append[i].empty()) {
                 written_append[i][at].translate = append_translate;
                 written_append[i][at].rotate = append_rotate;
             }
+            written[i] = 1;
         }
-        written[i] = 1;
+    };
+
+    std::unique_ptr<PhysicsStepper> stepper;
+    if (physics_on)
+        stepper = make_bullet_physics_stepper(profile, gravity);
+    PoseSet poses;
+    const EvalOutput ground_truth =
+        evaluate_range(model, motion, InstanceTransform{}, poses, stepper.get(), profile, substeps, seed, to, from,
+                       write_the_keys_of_the_frame, !ground_truth_path.empty(), true);
+    if (!ground_truth.non_finite.empty()) {
+        return fail(non_finite_eval_error(ground_truth, "the baked frames"));
     }
+
+    std::snprintf(buffer, sizeof(buffer),
+                  "bake: evaluated frames %lld..%lld (%lld frames), of which the write window %lld..%lld (%lld frames) "
+                  "is kept, x %zu bones | physics %s (profile '%s', %d substep(s), %lld step(s), gravity "
+                  "%.6g/%.6g/%.6g)",
+                  seed, to, walk_count, from, to, frame_count, bone_count,
+                  physics_on ? "on"
+                             : "OFF: no stepper was supplied, so physics driven bones stay at their animated pose",
+                  profile.name.c_str(), substeps, ground_truth.physics_steps, static_cast<double>(gravity.x),
+                  static_cast<double>(gravity.y), static_cast<double>(gravity.z));
+    info(buffer);
+    if (profile.preroll.blend_steps > 0 || profile.preroll.hold_steps > 0) {
+        std::snprintf(buffer, sizeof(buffer),
+                      "bake: seed frame %lld -- the physics world is seeded at the modeling rest pose, eases "
+                      "over %d physics step(s) with zero velocity at both ends to THIS frame's animated pose, "
+                      "holds %d step(s) (%s), and only then does this frame advance its own %d substep(s) like "
+                      "every other visible frame: the pre-roll is part of the world seed and never shows up in "
+                      "the frame numbers, so the delivered frame %lld is still the first visible frame",
+                      seed, profile.preroll.blend_steps, profile.preroll.hold_steps,
+                      preroll_source == "override" ? "overridden on the command line" : "from the profile", substeps,
+                      seed);
+    } else {
+        std::snprintf(buffer, sizeof(buffer),
+                      "bake: seed frame %lld -- the physics world is rebuilt here from THIS frame's animated "
+                      "pose with zero velocities, and this frame then advances its substeps like every other "
+                      "visible frame: every visible frame advances N substeps, so the delivered frame %lld is the "
+                      "first one that already carries physics",
+                      seed, seed);
+    }
+    info(buffer);
+    for (const std::string &line : ground_truth.stepper_warnings)
+        result.log.push_back(line);
+    for (const EvalWarning &warning : ground_truth.warnings) {
+        warn(warning.code + ": " + warning.message);
+    }
+
+    if (physics_on) {
+        const auto family_text = [](const char *family_label, const JointBoxFamily &family, bool angular) {
+            const char *axis_name = family.worst_axis == 0 ? "x" : (family.worst_axis == 1 ? "y" : "z");
+            char text[320];
+            if (family.violating == 0) {
+                std::snprintf(text, sizeof(text), "%s %d/%d in range", family_label, family.judged, family.judged);
+                return std::string(text);
+            }
+            if (angular) {
+                std::snprintf(text, sizeof(text), "%s %d/%d out of range (worst joint '%s' axis %s by %.3f degrees)",
+                              family_label, family.violating, family.judged, family.worst_joint.c_str(), axis_name,
+                              family.worst_excess * 180.0 / 3.14159265358979323846);
+            } else {
+                std::snprintf(text, sizeof(text), "%s %d/%d out of range (worst joint '%s' axis %s by %.6f MMD units)",
+                              family_label, family.violating, family.judged, family.worst_joint.c_str(), axis_name,
+                              family.worst_excess);
+            }
+            return std::string(text);
+        };
+        std::string feasibility_worst;
+        const auto snapshot_report = [&](const char *label, const PhysicsFeasibilitySnapshot &snapshot) {
+            const std::string line =
+                std::string("bake: start pose feasibility (zero tolerance, the boxes come from the asset), ") + label +
+                " frame " + std::to_string(snapshot.frame) + ": " +
+                family_text("translation", snapshot.boxes.translation, false) + " | " +
+                family_text("angular", snapshot.boxes.angular, true);
+            info(line);
+            if (snapshot.boxes.translation.violating > 0 || snapshot.boxes.angular.violating > 0) {
+                if (!feasibility_worst.empty())
+                    feasibility_worst += " | ";
+                feasibility_worst += std::string(label) + ": " +
+                                     family_text("translation", snapshot.boxes.translation, false) + ", " +
+                                     family_text("angular", snapshot.boxes.angular, true);
+            }
+        };
+        if (ground_truth.preroll_end.recorded) {
+            snapshot_report("pre-roll end frame", ground_truth.preroll_end);
+        }
+        if (ground_truth.start_frame.recorded) {
+            snapshot_report("visible start frame", ground_truth.start_frame);
+        }
+        if (!feasibility_worst.empty()) {
+            warn("bake.start_pose_infeasible: at least one joint is outside its own limit box at zero "
+                 "tolerance -- " +
+                 feasibility_worst +
+                 ". A WARNING, never a failure: an infeasible start pose is the motion's or the model's "
+                 "business, and the pre-roll is never extended automatically. The two box families are judged "
+                 "separately on purpose: the translation box covers the joints whose two bodies follow bones, "
+                 "the angular box covers the joints that contain a physics-and-bone-position-aligned body, and "
+                 "the angular reading would report a flood of false positives for the first family.");
+        }
+    }
+
     std::snprintf(buffer, sizeof(buffer),
                   "bake: key layout: %zu of %zu bones need per-frame keys (physics driver %zu, physics child "
                   "%zu, ik link %zu, deform-after-physics %zu, append %zu, source keys outside the write window %zu; "
@@ -1190,15 +1198,12 @@ BakedProduct bake_the_model(const BakeRequest &request) {
         manifest.feasibility.start_frame = to_manifest_snapshot(ground_truth.start_frame);
     }
 
+    //   The one input of this run is a file: the model. The action is a value the session hands over, so it has no
+    //   path to record, and the manifest names it by the identity of the bytes it was sampled from.
     ManifestEntry entry;
     if (!make_entry("model", model_path, &entry, &error))
         return fail_bake("manifest: " + error);
     manifest.inputs.push_back(entry);
-    if (has_motion) {
-        if (!make_entry("motion", motion_path, &entry, &error))
-            return fail_bake("manifest: " + error);
-        manifest.inputs.push_back(entry);
-    }
     entry.role = "baked_motion";
     entry.sha256 = vmd_sha;
     entry.bytes = vmd_bytes;
@@ -1209,7 +1214,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     bake_op.name = "bake";
     bake_op.params["model"] = forward_slashes(model_path);
     if (has_motion)
-        bake_op.params["motion"] = forward_slashes(motion_path);
+        bake_op.params["motion_identity"] = motion.identity().hex();
     bake_op.params["profile"] = profile.name;
     bake_op.params["profile_origin"] = profile.origin_name();
     bake_op.params["substeps"] = std::to_string(substeps);
