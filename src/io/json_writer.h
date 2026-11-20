@@ -1,9 +1,9 @@
 #pragma once
 
+#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <string>
 #include <string_view>
 
@@ -185,12 +185,13 @@ template <class Sink> void append_number(Sink &sink, double value) {
         return;
     }
     char buffer[64];
-    const int written = std::snprintf(buffer, sizeof(buffer), "%.9g", value);
-    if (written <= 0) {
+    const std::to_chars_result written =
+        std::to_chars(buffer, buffer + sizeof(buffer), value, std::chars_format::general, 9);
+    if (written.ec != std::errc()) {
         sink.push('0');
         return;
     }
-    sink.append(buffer, static_cast<std::size_t>(written));
+    sink.append(buffer, static_cast<std::size_t>(written.ptr - buffer));
 }
 
 }

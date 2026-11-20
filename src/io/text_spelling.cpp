@@ -1,15 +1,11 @@
 #include "io/text_spelling.h"
 
-#include <cstdio>
+#include "io/json_writer.h"
 
 namespace mmdm {
 namespace io {
 
-std::string number_text(double value) {
-    char buffer[64];
-    std::snprintf(buffer, sizeof(buffer), "%.9g", value);
-    return std::string(buffer);
-}
+std::string number_text(double value) { return json::number(value); }
 
 std::string vec3_text(const Vec3 &value) {
     return number_text(value.x) + ", " + number_text(value.y) + ", " + number_text(value.z);
