@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <new>
 #include <string>
 #include <utility>
 #include <vector>
@@ -70,9 +71,22 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentVector {
         std::uint32_t count = 0;
         bool leaf = false;
     };
+    //   A leaf holds exactly the elements it counts: the slots past count are raw storage and hold no object, so a
+    //   write builds count elements and not kVectorBranching of them.
     struct Leaf : Node {
         Leaf() { this->leaf = true; }
-        std::array<T, kVectorBranching> elements;
+        ~Leaf() override {
+            T *held = elements();
+            for (std::uint32_t i = 0; i < this->count; i++)
+                held[i].~T();
+        }
+        Leaf(const Leaf &) = delete;
+        Leaf &operator=(const Leaf &) = delete;
+
+        T *elements() { return std::launder(reinterpret_cast<T *>(storage)); }
+        const T *elements() const { return std::launder(reinterpret_cast<const T *>(storage)); }
+
+        alignas(T) unsigned char storage[sizeof(T) * kVectorBranching];
     };
     struct Inner : Node {
         std::array<std::shared_ptr<const Node>, kVectorBranching> children;
@@ -85,6 +99,7 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentVector {
         return (index >> (kVectorShift * level)) & (kVectorBranching - 1);
     }
     static const std::shared_ptr<const Node> &the_empty_leaf();
+    static void leaf_puts(Leaf &leaf, const T &value);
     static Identity leaf_identity(const Leaf &leaf);
     static Identity inner_identity(const Inner &inner);
     static std::shared_ptr<const Node> a_subtree(std::size_t level, const T &value);
@@ -116,11 +131,17 @@ const std::shared_ptr<const typename PersistentVector<T, Bytes>::Node> &Persiste
     return leaf;
 }
 
+template <class T, class Bytes> void PersistentVector<T, Bytes>::leaf_puts(Leaf &leaf, const T &value) {
+    ::new (static_cast<void *>(leaf.elements() + leaf.count)) T(value);
+    leaf.count++;
+}
+
 template <class T, class Bytes> Identity PersistentVector<T, Bytes>::leaf_identity(const Leaf &leaf) {
     CanonicalBytes payload;
+    const T *const held = leaf.elements();
     for (std::uint32_t i = 0; i < leaf.count; i++) {
         const std::size_t at = payload.open_a_run();
-        Bytes::write(payload, leaf.elements[i]);
+        Bytes::write(payload, held[i]);
         payload.close_the_run(at);
     }
     return merkle_identity("persistent-vector.leaf", nullptr, 0, payload.value());
@@ -138,8 +159,7 @@ std::shared_ptr<const typename PersistentVector<T, Bytes>::Node>
 PersistentVector<T, Bytes>::a_subtree(std::size_t level, const T &value) {
     if (level == 0) {
         auto leaf = std::make_shared<Leaf>();
-        leaf->elements[0] = value;
-        leaf->count = 1;
+        leaf_puts(*leaf, value);
         leaf->identity = leaf_identity(*leaf);
         return leaf;
     }
@@ -157,14 +177,14 @@ const T &PersistentVector<T, Bytes>::first_of(const std::shared_ptr<const Node> 
         held = static_cast<const Inner *>(held)->children[0].get();
         level--;
     }
-    return static_cast<const Leaf *>(held)->elements[0];
+    return static_cast<const Leaf *>(held)->elements()[0];
 }
 
 template <class T, class Bytes> const T &PersistentVector<T, Bytes>::at(std::size_t index) const {
     const Node *held = root_.get();
     for (std::size_t level = height_; level > 0; level--)
         held = static_cast<const Inner *>(held)->children[child_of(index, level)].get();
-    return static_cast<const Leaf *>(held)->elements[index & (kVectorBranching - 1)];
+    return static_cast<const Leaf *>(held)->elements()[index & (kVectorBranching - 1)];
 }
 
 template <class T, class Bytes>
@@ -172,8 +192,11 @@ std::shared_ptr<const typename PersistentVector<T, Bytes>::Node>
 PersistentVector<T, Bytes>::set_in(const std::shared_ptr<const Node> &node, std::size_t level, std::size_t index,
                                    const T &value) {
     if (node->leaf) {
-        auto leaf = std::make_shared<Leaf>(static_cast<const Leaf &>(*node));
-        leaf->elements[index & (kVectorBranching - 1)] = value;
+        const Leaf &old = static_cast<const Leaf &>(*node);
+        const std::uint32_t at = static_cast<std::uint32_t>(index & (kVectorBranching - 1));
+        auto leaf = std::make_shared<Leaf>();
+        for (std::uint32_t i = 0; i < old.count; i++)
+            leaf_puts(*leaf, i == at ? value : old.elements()[i]);
         leaf->identity = leaf_identity(*leaf);
         return leaf;
     }
@@ -215,9 +238,11 @@ PersistentVector<T, Bytes>::push_in(const std::shared_ptr<const Node> &node, std
     if (node->leaf) {
         if (node->count >= kVectorBranching)
             return nullptr;
-        auto leaf = std::make_shared<Leaf>(static_cast<const Leaf &>(*node));
-        leaf->elements[leaf->count] = value;
-        leaf->count++;
+        const Leaf &old = static_cast<const Leaf &>(*node);
+        auto leaf = std::make_shared<Leaf>();
+        for (std::uint32_t i = 0; i < old.count; i++)
+            leaf_puts(*leaf, old.elements()[i]);
+        leaf_puts(*leaf, value);
         leaf->identity = leaf_identity(*leaf);
         return leaf;
     }
@@ -238,8 +263,7 @@ PersistentVector<T, Bytes>::push_in(const std::shared_ptr<const Node> &node, std
 template <class T, class Bytes> PersistentVector<T, Bytes> PersistentVector<T, Bytes>::push_back(const T &value) const {
     if (size_ == 0) {
         auto leaf = std::make_shared<Leaf>();
-        leaf->elements[0] = value;
-        leaf->count = 1;
+        leaf_puts(*leaf, value);
         leaf->identity = leaf_identity(*leaf);
         return PersistentVector(leaf, 0, 1);
     }
@@ -257,11 +281,13 @@ template <class T, class Bytes>
 std::shared_ptr<const typename PersistentVector<T, Bytes>::Node>
 PersistentVector<T, Bytes>::erase_in(const std::shared_ptr<const Node> &node, std::size_t level, std::size_t index) {
     if (node->leaf) {
-        auto leaf = std::make_shared<Leaf>(static_cast<const Leaf &>(*node));
-        const std::size_t at = index & (kVectorBranching - 1);
-        for (std::size_t i = at; i + 1 < leaf->count; i++)
-            leaf->elements[i] = std::move(leaf->elements[i + 1]);
-        leaf->count--;
+        const Leaf &old = static_cast<const Leaf &>(*node);
+        const std::uint32_t at = static_cast<std::uint32_t>(index & (kVectorBranching - 1));
+        auto leaf = std::make_shared<Leaf>();
+        for (std::uint32_t i = 0; i < old.count; i++) {
+            if (i != at)
+                leaf_puts(*leaf, old.elements()[i]);
+        }
         leaf->identity = leaf_identity(*leaf);
         return leaf;
     }
@@ -298,8 +324,9 @@ template <class T, class Bytes>
 void PersistentVector<T, Bytes>::collect(const std::shared_ptr<const Node> &node, std::vector<T> *out) {
     if (node->leaf) {
         const auto &leaf = static_cast<const Leaf &>(*node);
+        const T *const held = leaf.elements();
         for (std::uint32_t i = 0; i < leaf.count; i++)
-            out->push_back(leaf.elements[i]);
+            out->push_back(held[i]);
         return;
     }
     const auto &inner = static_cast<const Inner &>(*node);
@@ -323,8 +350,9 @@ template <class Fn>
 void PersistentVector<T, Bytes>::visit(const std::shared_ptr<const Node> &node, Fn &fn) {
     if (node->leaf) {
         const auto &leaf = static_cast<const Leaf &>(*node);
+        const T *const held = leaf.elements();
         for (std::uint32_t i = 0; i < leaf.count; i++)
-            fn(leaf.elements[i]);
+            fn(held[i]);
         return;
     }
     const auto &inner = static_cast<const Inner &>(*node);
@@ -341,8 +369,7 @@ PersistentVector<T, Bytes> PersistentVector<T, Bytes>::from_a_sequence(const std
         auto leaf = std::make_shared<Leaf>();
         const std::size_t taken = values.size() - at < kVectorBranching ? values.size() - at : kVectorBranching;
         for (std::size_t i = 0; i < taken; i++)
-            leaf->elements[i] = values[at + i];
-        leaf->count = static_cast<std::uint32_t>(taken);
+            leaf_puts(*leaf, values[at + i]);
         leaf->identity = leaf_identity(*leaf);
         level.push_back(std::move(leaf));
     }
