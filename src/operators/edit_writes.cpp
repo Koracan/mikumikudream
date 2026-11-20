@@ -260,6 +260,9 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
             (has_rotation && (before.rotation.x != key.rotation.x || before.rotation.y != key.rotation.y ||
                               before.rotation.z != key.rotation.z || before.rotation.w != key.rotation.w));
         if (!moved) {
+            //   The write that lands the values the key already carries is answered with the value it came in with: a
+            //   replace that changed nothing is not a refusal, and every ok answer carries the value it stands on.
+            out.value = edit;
             out.ok = true;
             out.changed = false;
             return out;
