@@ -6,7 +6,7 @@ Every step is an operator call through the control port; the only input that is 
   1. a pointer press on a solid diamond selects that key and leaves the playhead where it stood;
   2. the key call the press lands on (select_key) leaves the same set, and a control press adds a key;
   3. the ruler moves the playhead to the frame under it and leaves the key set alone;
-  4. the drag across the rows is the box, and it is the one press on the rows that still lands the playhead.
+  4. the drag across the rows is the box, and it leaves the playhead where it stood as well.
 
 Run it from the repository root, once per build:
 
@@ -202,7 +202,7 @@ def main(argv):
                             "held": held_before}
         call(window, "set_frame_5_once_more", "'set_frame', frame=5")
 
-        print("== four: the drag across the rows is the box, and it still lands the playhead")
+        print("== four: the drag across the rows is the box, and it lands no playhead")
         start = grid.at(shown, "bone:7", 10)
         end = grid.at(shown, "bone:8", 20)
         pointer(window, "the_box_press", start, "press")
@@ -211,7 +211,7 @@ def main(argv):
         after = the_time_view(window, "time_view_after_the_box")
         print("  the box from bone:7@10 to bone:8@20: playhead %s, held %s"
               % (after["frame"], json.dumps(the_pairs(window, "held_after_the_box"))))
-        judge("the box lands the playhead on the frame it let go on", after["frame"], 20)
+        judge("the box leaves the playhead on 5, the frame it stood on before the press", after["frame"], 5)
         judge("the box holds the keys of the block it covers", the_pairs(window, "held_after_the_box"),
               [["bone:7", 10], ["bone:7", 20], ["bone:8", 10], ["bone:8", 20]])
         NUMBERS["box"] = {"frame": after["frame"], "held": the_pairs(window, "held_after_the_box")}

@@ -295,6 +295,7 @@ class TimeView : public QObject {
     //   The diamond a pixel of one row stands on: the nearest key whose diamond reaches it, -1 when none does. It is
     //   the one hit rule the press and the answer both read.
     int key_at(int row, double x, double y) const;
+    bool a_diamond_reaches(double x, double y) const;
     Gesture::Region region_of(double x, double y) const;
     void note_the_press(double x, double y, int modifiers);
     void note_the_pointer(double x, double y);
