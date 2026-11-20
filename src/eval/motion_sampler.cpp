@@ -122,10 +122,6 @@ MotionSampler::MotionSampler(const ModelAsset &asset, const MotionValue &motion)
         }
         morph_track_morph_.push_back(index);
     });
-
-    ik_track_bone_.reserve(motion.ik_tracks().size());
-    motion.ik_tracks().for_each(
-        [this](const IkTrackValue &track) { ik_track_bone_.push_back(asset_.skeleton.find(track.bone_name)); });
 }
 
 void MotionSampler::sample(FrameIndex frame, SampledMotion &out) const {
@@ -167,12 +163,16 @@ void MotionSampler::sample(FrameIndex frame, SampledMotion &out) const {
         out.morph_weights[static_cast<std::size_t>(morph)] = weight;
     });
 
-    std::size_t ik_at = 0;
+    ik_switches_at(asset_, motion, frame, out.ik);
+}
+
+void ik_switches_at(const ModelAsset &asset, const MotionValue &motion, FrameIndex frame, SampledIk &out) {
+    out.resize(asset);
     motion.ik_tracks().for_each([&](const IkTrackValue &track) {
-        const BoneIndex bone = ik_track_bone_[ik_at++];
+        const BoneIndex bone = asset.skeleton.find(track.bone_name);
         if (bone < 0)
             return;
-        out.ik_enabled[static_cast<std::size_t>(bone)] = the_ik_switch_at(track, frame) ? 1 : 0;
+        out.enabled[static_cast<std::size_t>(bone)] = the_ik_switch_at(track, frame) ? 1 : 0;
     });
 }
 
@@ -184,16 +184,6 @@ SampledBoneMotion MotionSampler::bone_at(FrameIndex frame, BoneIndex bone) const
             return the_bone_motion_at(motion_.bone_tracks().at(at).keyframes, frame);
     }
     return SampledBoneMotion{};
-}
-
-bool MotionSampler::ik_switch_at(FrameIndex frame, BoneIndex bone) const {
-    if (bone < 0 || static_cast<std::size_t>(bone) >= asset_.skeleton.bones.size())
-        return false;
-    for (std::size_t at = 0; at < ik_track_bone_.size(); at++) {
-        if (ik_track_bone_[at] == bone)
-            return the_ik_switch_at(motion_.ik_tracks().at(at), frame);
-    }
-    return true;
 }
 
 SampledCamera sample_camera(const PersistentKeyMap<CameraKeyframe> &keys, FrameIndex frame) {
@@ -245,10 +235,10 @@ SampledCamera sample_camera(const PersistentKeyMap<CameraKeyframe> &keys, FrameI
     return out;
 }
 
-bool ik_switch_on(const SampledMotion &sampled, BoneIndex ik_bone) {
-    if (ik_bone < 0 || static_cast<std::size_t>(ik_bone) >= sampled.ik_enabled.size())
+bool ik_switch_on(const SampledIk &switches, BoneIndex ik_bone) {
+    if (ik_bone < 0 || static_cast<std::size_t>(ik_bone) >= switches.enabled.size())
         return false;
-    return sampled.ik_enabled[static_cast<std::size_t>(ik_bone)] != 0;
+    return switches.enabled[static_cast<std::size_t>(ik_bone)] != 0;
 }
 
 const ControllerTrackValue *find_controller_track(const MotionValue &motion, const std::string &name) {

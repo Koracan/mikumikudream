@@ -228,10 +228,9 @@ BoneKeyOutcome the_bone_key_written(const EditData &edit, const ModelCells &cell
 
     //   The model's own IK decides this frame's local rotation on the links it drives: a key written there could not
     //   carry the pose a reader sees, so the write is refused and the IK bone's own handle is named instead.
-    MotionSampler sampler(*cells.asset, *cells.motion);
-    SampledMotion sampled;
-    sampler.sample(frame, sampled);
-    const BoneIndex driver = ik_bone_driving(skeleton, sampled, bone_index);
+    SampledIk ik;
+    ik_switches_at(*cells.asset, *cells.motion, frame, ik);
+    const BoneIndex driver = ik_bone_driving(skeleton, ik, bone_index);
     if (driver >= 0) {
         const BoneIk &ik = skeleton.bones[static_cast<std::size_t>(driver)].ik;
         const std::string driver_name = skeleton.bones[static_cast<std::size_t>(driver)].name;
@@ -361,7 +360,7 @@ BoneKeyOutcome the_bone_key_written(const EditData &edit, const ModelCells &cell
 
     BoneKeyframe key = the_key_from_the_neighbours(track, frame);
     //   A half the call left out keeps the motion's own value at that frame, which is the pose the insert is pinning.
-    const SampledBoneMotion sample = sampler.bone_at(frame, bone_index);
+    const SampledBoneMotion sample = MotionSampler(*cells.asset, *cells.motion).bone_at(frame, bone_index);
     key.translation = has_translation ? translation : sample.translate;
     key.rotation = has_rotation ? rotation : the_vec4(sample.rotate);
     BoneKeyWrite write;

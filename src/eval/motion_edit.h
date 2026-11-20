@@ -11,6 +11,7 @@
 
 namespace mmdm {
 
+struct SampledIk;
 struct SampledMotion;
 class MotionSampler;
 struct MorphKeyEdit;
@@ -103,7 +104,7 @@ struct IkSwitchConcession {
 IkSwitchConcession ik_switch_concession(FrameIndex frame, bool on_at_frame, bool on_at_restore);
 
 // 这一帧这条骨上的旋转键会被哪一条模型自带 IK 盖掉（写入者守门用的是同一处判定）；-1 = 没有。
-BoneIndex ik_bone_driving(const DeformSkeleton &skeleton, const SampledMotion &sampled, BoneIndex bone);
+BoneIndex ik_bone_driving(const DeformSkeleton &skeleton, const SampledIk &switches, BoneIndex bone);
 
 // 一笔 IK 开关的撤销项：这一帧那条骨原来有没有记录、值是什么。
 struct IkSwitchRestore {

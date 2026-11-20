@@ -222,14 +222,15 @@ IkSwitchReading read_ik_switch(const ModelAsset &asset, const MotionValue &motio
     if (const IkTrackValue *track = the_ik_track_named(motion, bone))
         out.has_key = track->keyframes.count_at(frame) != 0;
     if (index >= 0) {
-        MotionSampler sampler(asset, motion);
-        out.enabled = sampler.ik_switch_at(frame, index);
+        SampledIk switches;
+        ik_switches_at(asset, motion, frame, switches);
+        out.enabled = ik_switch_on(switches, index);
     }
     return out;
 }
 
-BoneIndex ik_bone_driving(const DeformSkeleton &skeleton, const SampledMotion &sampled, BoneIndex bone) {
-    const auto ik_on = [&sampled](BoneIndex index) { return ik_switch_on(sampled, index); };
+BoneIndex ik_bone_driving(const DeformSkeleton &skeleton, const SampledIk &switches, BoneIndex bone) {
+    const auto ik_on = [&switches](BoneIndex index) { return ik_switch_on(switches, index); };
     return ik_local_owner(skeleton, ik_on, bone, 0).ik_bone;
 }
 

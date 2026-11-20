@@ -22,19 +22,29 @@ struct SampledBoneMotion {
     Quat rotate;
 };
 
+struct SampledIk {
+    std::vector<char> enabled;
+
+    void resize(const ModelAsset &asset) { enabled.assign(asset.skeleton.bones.size(), 1); }
+};
+
 struct SampledMotion {
     std::vector<SampledBoneMotion> bones;
     std::vector<float> morph_weights;
-    std::vector<char> ik_enabled;
+    SampledIk ik;
 
     void resize(const ModelAsset &asset) {
         bones.assign(asset.skeleton.bones.size(), SampledBoneMotion{});
         morph_weights.assign(asset.morphs.size(), 0.0f);
-        ik_enabled.assign(asset.skeleton.bones.size(), 1);
+        ik.resize(asset);
     }
 };
 
-bool ik_switch_on(const SampledMotion &sampled, BoneIndex ik_bone);
+bool ik_switch_on(const SampledIk &switches, BoneIndex ik_bone);
+
+//   The IK switches alone: the one cell an answer about "does the model's own IK drive this bone" reads, filled from
+//   the IK tracks without sampling a bone or a morph.
+void ik_switches_at(const ModelAsset &asset, const MotionValue &motion, FrameIndex frame, SampledIk &out);
 
 // 非骨控制器的值：与骨键同义（相对捕获位置 rest 的偏移，活在父骨的空间里）。
 struct SampledController {
@@ -69,16 +79,14 @@ class MotionSampler {
     //   The whole pose: every track the motion carries is sampled.
     void sample(FrameIndex frame, SampledMotion &out) const;
 
-    //   One bone and one IK switch: only the track that carries that bone is sampled.
+    //   One bone: only the track that carries that bone is sampled.
     SampledBoneMotion bone_at(FrameIndex frame, BoneIndex bone) const;
-    bool ik_switch_at(FrameIndex frame, BoneIndex bone) const;
 
   private:
     const ModelAsset &asset_;
     const MotionValue &motion_;
     std::vector<int> bone_track_bone_;
     std::vector<int> morph_track_morph_;
-    std::vector<int> ik_track_bone_;
 };
 
 struct SampledCamera {

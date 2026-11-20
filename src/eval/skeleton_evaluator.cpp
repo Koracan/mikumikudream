@@ -533,7 +533,7 @@ struct Runtime {
 
     void solve_ik_for(BoneIndex ik_bone) {
         const std::size_t ki = static_cast<std::size_t>(ik_bone);
-        if (!sampled.ik_enabled[ki])
+        if (!sampled.ik.enabled[ki])
             return;
         const IkChain *chain = nullptr;
         for (const IkChain &candidate : ik_chains) {

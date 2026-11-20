@@ -321,7 +321,7 @@ ControllerFold GizmoMachine::the_controllers_are_collapsed(std::size_t model, co
             ik_bone = constraint.goal_bone;
         else if (constraint.goal_kind == IkGoalKind::kController)
             ik_bone = skeleton.find(constraint.goal_controller);
-        if (ik_bone >= 0 && !ik_switch_on(samples.at(frame), ik_bone))
+        if (ik_bone >= 0 && !ik_switch_on(samples.at(frame).ik, ik_bone))
             return ik_bone;
         return -1;
     };
@@ -343,8 +343,8 @@ ControllerFold GizmoMachine::the_controllers_are_collapsed(std::size_t model, co
             for (std::size_t bone : bones_to_fold(skeleton, constraint)) {
                 if (bone >= skeleton.bones.size())
                     continue;
-                const BoneIndex owner = ik_bone_driving(skeleton, samples.at(frame), static_cast<BoneIndex>(bone));
-                if (owner >= 0 && ik_switch_on(samples.at(frame), owner))
+                const BoneIndex owner = ik_bone_driving(skeleton, samples.at(frame).ik, static_cast<BoneIndex>(bone));
+                if (owner >= 0 && ik_switch_on(samples.at(frame).ik, owner))
                     blocking.insert(owner);
             }
         }
