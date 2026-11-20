@@ -36,9 +36,9 @@ constexpr float kDiffuse = 0.85f;
 // 灰模的基色。灰模不读材质段的任何字段：它回答的是形状与剪影，贴图、球面、toon 与剔除是 gpu 那一份的事。
 constexpr float kGrey = 0.5f;
 
-Vec3 the_light() {
-    static const Vec3 light = normalize(vec3(0.35f, 0.80f, -0.45f));
-    return light;
+Vec3 light() {
+    static const Vec3 direction = normalize(vec3(0.35f, 0.80f, -0.45f));
+    return direction;
 }
 
 float clamped(float value) { return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value); }
@@ -150,7 +150,7 @@ void draw_triangle(Canvas &canvas, const ScreenVertex &a, const ScreenVertex &b,
     const int x1 = static_cast<int>(std::ceil(max_x > right ? right : max_x));
     const int y0 = static_cast<int>(std::floor(min_y < 0.0f ? 0.0f : min_y));
     const int y1 = static_cast<int>(std::ceil(max_y > bottom ? bottom : max_y));
-    const Vec3 light = the_light();
+    const Vec3 lamp = light();
     for (int y = y0; y <= y1; y++) {
         const float py = static_cast<float>(y) + 0.5f;
         for (int x = x0; x <= x1; x++) {
@@ -168,7 +168,7 @@ void draw_triangle(Canvas &canvas, const ScreenVertex &a, const ScreenVertex &b,
             const Vec3 normal =
                 (v0.normal * (w0 * v0.inverse_w) + v1.normal * (w1 * v1.inverse_w) + v2.normal * (w2 * v2.inverse_w)) *
                 scale;
-            const float lambert = std::fabs(dot(normalize(normal), light));
+            const float lambert = std::fabs(dot(normalize(normal), lamp));
             const float factor = kAmbient + kDiffuse * lambert;
             canvas.put(x, y, z, kGrey * factor, kGrey * factor, kGrey * factor);
         }

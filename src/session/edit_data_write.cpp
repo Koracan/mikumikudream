@@ -13,8 +13,8 @@ bool refuse(std::string *problem, const std::string &text) {
     return false;
 }
 
-bool the_slot_of(const EditData &old, std::size_t position, std::size_t *slot, const ModelValue **model,
-                 std::string *problem) {
+bool slot_of(const EditData &old, std::size_t position, std::size_t *slot, const ModelValue **model,
+             std::string *problem) {
     if (position >= old.models()) {
         refuse(problem, "there is no model " + std::to_string(position) + ": this value holds " +
                             std::to_string(old.models()) + " model(s)");
@@ -29,7 +29,7 @@ bool the_slot_of(const EditData &old, std::size_t position, std::size_t *slot, c
     return true;
 }
 
-template <class Track, class Matches> std::size_t the_track(const PersistentVector<Track> &tracks, Matches matches) {
+template <class Track, class Matches> std::size_t track(const PersistentVector<Track> &tracks, Matches matches) {
     for (std::size_t i = 0; i < tracks.size(); i++) {
         if (matches(tracks.at(i)))
             return i;
@@ -37,31 +37,31 @@ template <class Track, class Matches> std::size_t the_track(const PersistentVect
     return tracks.size();
 }
 
-MotionValue the_motion_with(const MotionValue &motion, PersistentVector<BoneTrackValue> bone_tracks,
-                            PersistentVector<MorphTrackValue> morph_tracks, PersistentVector<IkTrackValue> ik_tracks,
-                            PersistentVector<ControllerTrackValue> controller_tracks) {
+MotionValue motion_with(const MotionValue &motion, PersistentVector<BoneTrackValue> bone_tracks,
+                        PersistentVector<MorphTrackValue> morph_tracks, PersistentVector<IkTrackValue> ik_tracks,
+                        PersistentVector<ControllerTrackValue> controller_tracks) {
     return MotionValue(motion.target_model_name(), motion.preferred_fps(), motion.raw_model_name_field(),
                        std::move(bone_tracks), std::move(morph_tracks), std::move(ik_tracks),
                        std::move(controller_tracks));
 }
 
-MotionValue the_motion_with_morphs(const MotionValue &motion, PersistentVector<MorphTrackValue> morph_tracks) {
-    return the_motion_with(motion, motion.bone_tracks(), std::move(morph_tracks), motion.ik_tracks(),
-                           motion.controller_tracks());
+MotionValue motion_with_morphs(const MotionValue &motion, PersistentVector<MorphTrackValue> morph_tracks) {
+    return motion_with(motion, motion.bone_tracks(), std::move(morph_tracks), motion.ik_tracks(),
+                       motion.controller_tracks());
 }
 
-MotionValue the_motion_with_ik(const MotionValue &motion, PersistentVector<IkTrackValue> ik_tracks) {
-    return the_motion_with(motion, motion.bone_tracks(), motion.morph_tracks(), std::move(ik_tracks),
-                           motion.controller_tracks());
+MotionValue motion_with_ik(const MotionValue &motion, PersistentVector<IkTrackValue> ik_tracks) {
+    return motion_with(motion, motion.bone_tracks(), motion.morph_tracks(), std::move(ik_tracks),
+                       motion.controller_tracks());
 }
 
-MotionValue the_motion_with_controllers(const MotionValue &motion,
-                                        PersistentVector<ControllerTrackValue> controller_tracks) {
-    return the_motion_with(motion, motion.bone_tracks(), motion.morph_tracks(), motion.ik_tracks(),
-                           std::move(controller_tracks));
+MotionValue motion_with_controllers(const MotionValue &motion,
+                                    PersistentVector<ControllerTrackValue> controller_tracks) {
+    return motion_with(motion, motion.bone_tracks(), motion.morph_tracks(), motion.ik_tracks(),
+                       std::move(controller_tracks));
 }
 
-ModelValue the_model_with(const ModelValue &model, MotionValue motion) {
+ModelValue model_with(const ModelValue &model, MotionValue motion) {
     return ModelValue(model.model_identity(), model.static_half(), std::move(motion), model.graph(), model.record());
 }
 
@@ -72,19 +72,18 @@ EditData write_a_bone_key(const EditData &old, const BoneKeyWrite &write, std::s
         *removed = 0;
     std::size_t slot = 0;
     const ModelValue *model = nullptr;
-    if (!the_slot_of(old, write.model, &slot, &model, problem))
+    if (!slot_of(old, write.model, &slot, &model, problem))
         return old;
     const MotionValue &motion = model->motion();
-    const BoneTrackValue *held_track = the_bone_track_named(motion, write.bone);
+    const BoneTrackValue *held_track = bone_track_named(motion, write.bone);
     const bool had_key = held_track != nullptr && held_track->keyframes.find(write.frame) != nullptr;
     if (!write.has_key && !had_key) {
         refuse(problem, "bone '" + write.bone + "' has no key at frame " + std::to_string(write.frame) +
                             ", so there is nothing to delete");
         return old;
     }
-    const MotionValue next =
-        the_motion_with_a_bone_key(motion, write.bone, write.frame, write.key, write.has_key, removed);
-    return old.with_the_model_at(slot, the_model_with(*model, next));
+    const MotionValue next = motion_with_a_bone_key(motion, write.bone, write.frame, write.key, write.has_key, removed);
+    return old.with_the_model_at(slot, model_with(*model, next));
 }
 
 EditData write_a_morph_key(const EditData &old, const MorphKeyWrite &write, std::size_t *removed,
@@ -93,11 +92,11 @@ EditData write_a_morph_key(const EditData &old, const MorphKeyWrite &write, std:
         *removed = 0;
     std::size_t slot = 0;
     const ModelValue *model = nullptr;
-    if (!the_slot_of(old, write.model, &slot, &model, problem))
+    if (!slot_of(old, write.model, &slot, &model, problem))
         return old;
     const PersistentVector<MorphTrackValue> &tracks = model->motion().morph_tracks();
     const std::size_t track_index =
-        the_track(tracks, [&](const MorphTrackValue &track) { return track.morph_name == write.morph; });
+        track(tracks, [&](const MorphTrackValue &track) { return track.morph_name == write.morph; });
     MorphTrackValue track = track_index < tracks.size() ? tracks.at(track_index) : MorphTrackValue{};
     const bool track_created = track_index >= tracks.size();
     const bool had_key = track.keyframes.find(write.frame) != nullptr;
@@ -113,7 +112,7 @@ EditData write_a_morph_key(const EditData &old, const MorphKeyWrite &write, std:
     }
     const PersistentVector<MorphTrackValue> new_tracks =
         track_created ? tracks.push_back(track) : tracks.set(track_index, track);
-    return old.with_the_model_at(slot, the_model_with(*model, the_motion_with_morphs(model->motion(), new_tracks)));
+    return old.with_the_model_at(slot, model_with(*model, motion_with_morphs(model->motion(), new_tracks)));
 }
 
 EditData write_an_ik_switch(const EditData &old, const IkSwitchWrite &write, std::size_t *removed,
@@ -122,11 +121,11 @@ EditData write_an_ik_switch(const EditData &old, const IkSwitchWrite &write, std
         *removed = 0;
     std::size_t slot = 0;
     const ModelValue *model = nullptr;
-    if (!the_slot_of(old, write.model, &slot, &model, problem))
+    if (!slot_of(old, write.model, &slot, &model, problem))
         return old;
     const PersistentVector<IkTrackValue> &tracks = model->motion().ik_tracks();
     const std::size_t track_index =
-        the_track(tracks, [&](const IkTrackValue &track) { return track.bone_name == write.bone; });
+        track(tracks, [&](const IkTrackValue &track) { return track.bone_name == write.bone; });
     IkTrackValue track = track_index < tracks.size() ? tracks.at(track_index) : IkTrackValue{};
     const bool track_created = track_index >= tracks.size();
     const bool had_key = track.keyframes.find(write.frame) != nullptr;
@@ -142,7 +141,7 @@ EditData write_an_ik_switch(const EditData &old, const IkSwitchWrite &write, std
     }
     const PersistentVector<IkTrackValue> new_tracks =
         track_created ? tracks.push_back(track) : tracks.set(track_index, track);
-    return old.with_the_model_at(slot, the_model_with(*model, the_motion_with_ik(model->motion(), new_tracks)));
+    return old.with_the_model_at(slot, model_with(*model, motion_with_ik(model->motion(), new_tracks)));
 }
 
 EditData write_a_controller_key(const EditData &old, const ControllerKeyWrite &write, std::size_t *removed,
@@ -151,11 +150,11 @@ EditData write_a_controller_key(const EditData &old, const ControllerKeyWrite &w
         *removed = 0;
     std::size_t slot = 0;
     const ModelValue *model = nullptr;
-    if (!the_slot_of(old, write.model, &slot, &model, problem))
+    if (!slot_of(old, write.model, &slot, &model, problem))
         return old;
     const PersistentVector<ControllerTrackValue> &tracks = model->motion().controller_tracks();
     const std::size_t track_index =
-        the_track(tracks, [&](const ControllerTrackValue &track) { return track.name == write.name; });
+        track(tracks, [&](const ControllerTrackValue &track) { return track.name == write.name; });
     const bool had_track = track_index < tracks.size();
     if (!had_track && !write.has_track) {
         refuse(problem,
@@ -182,28 +181,27 @@ EditData write_a_controller_key(const EditData &old, const ControllerKeyWrite &w
     }
     const PersistentVector<ControllerTrackValue> new_tracks =
         had_track ? tracks.set(track_index, track) : tracks.push_back(track);
-    return old.with_the_model_at(slot,
-                                 the_model_with(*model, the_motion_with_controllers(model->motion(), new_tracks)));
+    return old.with_the_model_at(slot, model_with(*model, motion_with_controllers(model->motion(), new_tracks)));
 }
 
 EditData drop_the_controller_track_named(const EditData &old, const ControllerTrackDrop &write, std::string *problem) {
     std::size_t slot = 0;
     const ModelValue *model = nullptr;
-    if (!the_slot_of(old, write.model, &slot, &model, problem))
+    if (!slot_of(old, write.model, &slot, &model, problem))
         return old;
-    const ControllerTrackValue *held = the_controller_track_named(model->motion(), write.name);
+    const ControllerTrackValue *held = controller_track_named(model->motion(), write.name);
     if (held == nullptr) {
         refuse(problem, "controller '" + write.name + "' is not in this model's action, so there is no track to drop");
         return old;
     }
-    const MotionValue next = the_motion_without_the_controller_track_named(model->motion(), write.name);
-    return old.with_the_model_at(slot, the_model_with(*model, next));
+    const MotionValue next = motion_without_the_controller_track_named(model->motion(), write.name);
+    return old.with_the_model_at(slot, model_with(*model, next));
 }
 
 EditData write_the_motion(const EditData &old, const MotionWrite &write, std::string *problem) {
     std::size_t slot = 0;
     const ModelValue *model = nullptr;
-    if (!the_slot_of(old, write.model, &slot, &model, problem))
+    if (!slot_of(old, write.model, &slot, &model, problem))
         return old;
     const ModelRecord record(model->record().source_path(), model->record().reference(), write.motion_source,
                              model->record().unknown());
@@ -214,7 +212,7 @@ EditData write_the_motion(const EditData &old, const MotionWrite &write, std::st
 EditData write_the_graph(const EditData &old, const GraphWrite &write, std::string *problem) {
     std::size_t slot = 0;
     const ModelValue *model = nullptr;
-    if (!the_slot_of(old, write.model, &slot, &model, problem))
+    if (!slot_of(old, write.model, &slot, &model, problem))
         return old;
     const GraphValue before = model->graph();
     const GraphValue after = write.present ? GraphValue(write.text, write.source, write.origin) : GraphValue();
@@ -246,7 +244,7 @@ EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, st
 }
 
 EditData write_the_camera_track(const EditData &old, const CameraTrackWrite &write) {
-    return EditData(old.model_slots(), old.order(), CameraTrackValue(write.source, the_camera_key_map_of(write.keys)),
+    return EditData(old.model_slots(), old.order(), CameraTrackValue(write.source, camera_key_map_of(write.keys)),
                     old.project());
 }
 
@@ -256,7 +254,7 @@ EditData write_the_project(const EditData &old, const ProjectValue &project) {
 
 namespace {
 
-PersistentVector<int> the_order_with_a_slot(const PersistentVector<int> &order, std::size_t at, int slot) {
+PersistentVector<int> order_with_a_slot(const PersistentVector<int> &order, std::size_t at, int slot) {
     std::vector<int> slots = order.to_a_sequence();
     slots.insert(slots.begin() + static_cast<std::ptrdiff_t>(at), slot);
     return PersistentVector<int>::from_a_sequence(slots);
@@ -289,7 +287,7 @@ EditData add_a_model(const EditData &old, const ModelAddWrite &write, std::strin
                             write.model.record());
     const std::size_t slot = old.model_slots().size();
     const PersistentVector<ModelValue> slots = old.model_slots().push_back(landed);
-    const PersistentVector<int> order = the_order_with_a_slot(old.order(), write.at, static_cast<int>(slot));
+    const PersistentVector<int> order = order_with_a_slot(old.order(), write.at, static_cast<int>(slot));
     const ProjectValue project(old.project().timeline(), std::max(old.project().identity_cursor(), identity),
                                old.project().gravity(), old.project().objects(), old.project().viewport(),
                                old.project().session(), old.project().unknown(), old.project().transform_unknown(),

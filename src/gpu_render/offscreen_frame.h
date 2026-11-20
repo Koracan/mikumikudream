@@ -38,7 +38,7 @@ class OffscreenFrame final : public OffscreenSession {
     struct Target;
     cpu_render::RenderImage draw_the_batch_with(const RhiRequest &backend, const RenderCoreFrame &frame);
     //   Which device and which target size the pictures are rendered with: the one place that keeps or rebuilds.
-    bool the_device_and_the_target_for(const RhiRequest &backend, const QSize &pixels, std::string *failure);
+    bool device_and_the_target_for(const RhiRequest &backend, const QSize &pixels, std::string *failure);
     bool open_the_target(const QSize &pixels, std::string *failure);
     void give_everything_back();
 

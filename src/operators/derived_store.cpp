@@ -15,13 +15,13 @@
 namespace mmdm {
 namespace operators {
 
-bool StateStamp::the_same_version(const StateStamp &other) const {
+bool StateStamp::same_version(const StateStamp &other) const {
     return edit_version == other.edit_version && view == other.view && undo_depth == other.undo_depth &&
            undo_cursor == other.undo_cursor && history_cell == other.history_cell;
 }
 
-bool DerivedStore::the_state_still_answers(const StateStamp &now) const {
-    return state.holds && state.stamp.the_same_version(now);
+bool DerivedStore::state_still_answers(const StateStamp &now) const {
+    return state.holds && state.stamp.same_version(now);
 }
 
 void DerivedStore::hold_the_state(const StateStamp &now, values::AppState snapshot) {
@@ -31,7 +31,7 @@ void DerivedStore::hold_the_state(const StateStamp &now, values::AppState snapsh
     state.changes += 1;
 }
 
-bool DerivedStore::the_rows_still_answer(const Identity &edit_version, const std::string &assets) const {
+bool DerivedStore::rows_still_answer(const Identity &edit_version, const std::string &assets) const {
     return row_model.holds && row_model.edit_version == edit_version && row_model.assets == assets;
 }
 
@@ -43,8 +43,8 @@ void DerivedStore::hold_the_rows(const Identity &edit_version, const std::string
     row_model.builds += 1;
 }
 
-const values::TimelineFrameState *DerivedStore::the_frame_recorded_at(FrameIndex frame,
-                                                                      const Identity &edit_version) const {
+const values::TimelineFrameState *DerivedStore::frame_recorded_at(FrameIndex frame,
+                                                                  const Identity &edit_version) const {
     const auto seen = frames.find(frame);
     if (seen == frames.end() || !seen->second.present || seen->second.identity.edit_version != edit_version)
         return nullptr;
@@ -57,8 +57,7 @@ void DerivedStore::note_the_frame_recorded_at(FrameIndex frame, values::Timeline
     frames[frame] = std::move(entry);
 }
 
-const EditProductEvidence *DerivedStore::the_product_evidence_for(std::size_t model,
-                                                                  const Identity &edit_version) const {
+const EditProductEvidence *DerivedStore::product_evidence_for(std::size_t model, const Identity &edit_version) const {
     if (model >= product_evidence.size())
         return nullptr;
     const ProductEvidenceSlot &slot = product_evidence[model];
@@ -75,17 +74,17 @@ void DerivedStore::note_the_product_evidence(std::size_t model, const Identity &
     slot.holds = true;
 }
 
-bool DerivedStore::the_pose_stands_at(const Identity &edit_version, const Identity &frame_key, FrameIndex frame) const {
+bool DerivedStore::pose_stands_at(const Identity &edit_version, const Identity &frame_key, FrameIndex frame) const {
     return rig.holds && rig.edit_version == edit_version && rig.frame_key == frame_key && rig.frame == frame;
 }
 
-const std::vector<ModelEvaluation> &DerivedStore::the_pose_at(const EditData &edit, const session::View &view,
-                                                              FrameIndex frame) {
+const std::vector<ModelEvaluation> &DerivedStore::pose_at(const EditData &edit, const session::View &view,
+                                                          FrameIndex frame) {
     bind_the_assets(edit);
     const std::string &profile_name = edit.project().session().profile;
     const int substeps = edit.project().session().substeps;
     if (rig.machine == nullptr || rig.profile != profile_name || rig.substeps != substeps) {
-        const PhysicsProfile &profile = the_resolved_profile(edit);
+        const PhysicsProfile &profile = resolved_profile(edit);
         //   The machine this cell holds is the bones' own: no physics stepper is handed to it, so a physics driven bone
         //   stays at its animated pose. The world is a machine of its own, with its own history, and it is not this cell.
         rig.machine =
@@ -96,7 +95,7 @@ const std::vector<ModelEvaluation> &DerivedStore::the_pose_at(const EditData &ed
     }
     const Identity edit_version = edit.identity();
     const Identity frame_key = view.frame_key();
-    if (!the_pose_stands_at(edit_version, frame_key, frame)) {
+    if (!pose_stands_at(edit_version, frame_key, frame)) {
         values::PhaseTimer timer(values::Phase::EvaluationReplay);
         rig.machine->evaluate(evaluation_model_sources_of(edit, assets), rig.poses, frame, view.candidate());
         rig.edit_version = edit_version;
@@ -149,14 +148,14 @@ void fold_the_readings(const IkApplyReadings &one, IkApplyReadings *into) {
 void DerivedStore::solve_the_controller_half(const EditData &edit, const session::View &view, FrameIndex frame) {
     rig.ik = IkApplyReadings{};
     rig.solved = true;
-    ik_half_runs += 1;
+    ik_half_run_count += 1;
     if (rig.machine == nullptr)
         return;
     std::vector<ModelEvaluation> &poses = rig.machine->pose_for_the_ik_half();
     const std::vector<EvaluationModelSource> models = evaluation_model_sources_of(edit, assets);
     bool the_pose_moved = false;
     for (std::size_t model = 0; model < poses.size() && model < models.size(); model++) {
-        const IkConstraintGraph *graph = the_carried_graph(edit, model);
+        const IkConstraintGraph *graph = carried_graph(edit, model);
         if (graph == nullptr)
             continue;
         const ModelAsset *asset = models[model].asset;
@@ -164,7 +163,7 @@ void DerivedStore::solve_the_controller_half(const EditData &edit, const session
         if (asset == nullptr || motion == nullptr)
             continue;
         //   The sampler the beat sampled this model with: borrowed, never built a second time for one frame.
-        const MotionSampler *sampler = rig.machine->the_sampler_of_the_beat(model);
+        const MotionSampler *sampler = rig.machine->sampler_of_the_beat(model);
         const IkApplyReadings one = apply_controller_ik(*graph, models[model].model_identity, *asset, *motion, frame,
                                                         view.candidate(), poses[model], sampler);
         if (!one.ran)
@@ -179,7 +178,7 @@ void DerivedStore::solve_the_controller_half(const EditData &edit, const session
         rig.machine->publish_the_pose_the_world_reads(models, rig.poses);
 }
 
-const SkeletonEvaluator *DerivedStore::the_rig_machine() const { return rig.machine.get(); }
+const SkeletonEvaluator *DerivedStore::rig_machine() const { return rig.machine.get(); }
 
 bool DerivedStore::WorldSlot::hold_the_write_back(const PoseSet &poses, FrameIndex frame) {
     written_back.clear();
@@ -203,14 +202,11 @@ void DerivedStore::WorldSlot::let_the_write_back_go() {
     settled_frame = -1;
 }
 
-bool DerivedStore::the_gesture_step_answers(const Identity &edit_version, const Identity &drag,
-                                            FrameIndex frame) const {
+bool DerivedStore::gesture_step_answers(const Identity &edit_version, const Identity &drag, FrameIndex frame) const {
     return gesture.holds && gesture.edit_version == edit_version && gesture.drag == drag && gesture.frame == frame;
 }
 
-const session::GizmoGesture *DerivedStore::the_held_gesture_step() const {
-    return gesture.holds ? &gesture.step : nullptr;
-}
+const session::GizmoGesture *DerivedStore::held_gesture_step() const { return gesture.holds ? &gesture.step : nullptr; }
 
 void DerivedStore::hold_the_gesture_step(const Identity &edit_version, const Identity &drag, FrameIndex frame,
                                          session::GizmoGesture step) {
@@ -228,7 +224,7 @@ void DerivedStore::note_the_gesture_step_hit() {
     gesture.hits += 1;
 }
 
-const IkConstraintGraph *DerivedStore::the_graph_parsed_for(const Identity &identity) const {
+const IkConstraintGraph *DerivedStore::graph_parsed_for(const Identity &identity) const {
     for (const ParsedGraphSlot &slot : parsed_graphs) {
         if (slot.holds && slot.identity == identity)
             return &slot.graph;
@@ -252,7 +248,7 @@ void DerivedStore::note_the_graph_parsed_for(const Identity &identity, IkConstra
     parsed_graphs.push_back(std::move(fresh));
 }
 
-const DerivedStore::DerivedGraphSlot *DerivedStore::the_graph_derived_from(const std::string &asset_key) const {
+const DerivedStore::DerivedGraphSlot *DerivedStore::graph_derived_from(const std::string &asset_key) const {
     for (const DerivedGraphSlot &slot : derived_graphs) {
         if (slot.holds && slot.asset_key == asset_key)
             return &slot;
@@ -279,7 +275,7 @@ void DerivedStore::note_the_graph_derived_from(const std::string &asset_key, std
     derived_graphs.push_back(std::move(fresh));
 }
 
-bool DerivedStore::the_controller_graph_answers(const Identity &edit_version, std::size_t model) const {
+bool DerivedStore::controller_graph_answers(const Identity &edit_version, std::size_t model) const {
     return controller_graph.holds && controller_graph.edit_version == edit_version && controller_graph.model == model;
 }
 
@@ -301,7 +297,7 @@ void DerivedStore::hold_the_controller_graph(const Identity &edit_version, std::
     controller_graph.builds += 1;
 }
 
-bool DerivedStore::the_end_still_answers(const Identity &edit_version) const {
+bool DerivedStore::end_still_answers(const Identity &edit_version) const {
     return timeline_end.holds && timeline_end.edit_version == edit_version;
 }
 
@@ -316,24 +312,24 @@ void DerivedStore::hold_the_end(const Identity &edit_version, FrameIndex end) {
 void DerivedStore::settle() {
     if (held_bytes() <= budget_bytes)
         return;
-    for (const ADroppedCell &cell : the_order_a_cap_drops_them()) {
+    for (const ADroppedCell &cell : order_a_cap_drops_them()) {
         while (held_bytes() > budget_bytes && cell.let_one_go(*this))
             dropped.*(cell.dropped) += 1;
     }
 }
 
-DerivedStore &the_derived_store() {
+DerivedStore &derived_store() {
     static DerivedStore store;
     return store;
 }
 
 void bind_the_assets(const EditData &edit) {
-    DerivedStore &derived = the_derived_store();
+    DerivedStore &derived = derived_store();
     for (std::size_t index = 0; index < edit.models(); index++) {
         const ModelValue *model = edit.model_at(index);
         if (model == nullptr || model->record().source_path().empty())
             continue;
-        if (derived.assets.the_asset_parsed_for(model->record().source_path()) != nullptr)
+        if (derived.assets.asset_parsed_for(model->record().source_path()) != nullptr)
             continue;
         AssetKey key;
         std::string problem;
@@ -343,21 +339,21 @@ void bind_the_assets(const EditData &edit) {
     }
 }
 
-const ModelAsset *the_asset_of(const EditData &edit, std::size_t index) {
-    return asset_of_the_model(edit, the_derived_store().assets, index);
+const ModelAsset *asset_of(const EditData &edit, std::size_t index) {
+    return asset_of_the_model(edit, derived_store().assets, index);
 }
 
-FrameIndex the_end_of_the_timeline(const EditData &edit) {
-    DerivedStore &derived = the_derived_store();
-    if (derived.the_end_still_answers(edit.identity()))
-        return derived.the_held_end();
-    const FrameIndex end = the_timeline_end(edit);
+FrameIndex end_of_the_timeline(const EditData &edit) {
+    DerivedStore &derived = derived_store();
+    if (derived.end_still_answers(edit.identity()))
+        return derived.held_end();
+    const FrameIndex end = timeline_end(edit);
     derived.hold_the_end(edit.identity(), end);
     return end;
 }
 
-const PhysicsProfile &the_resolved_profile(const EditData &edit) {
-    DerivedStore &derived = the_derived_store();
+const PhysicsProfile &resolved_profile(const EditData &edit) {
+    DerivedStore &derived = derived_store();
     const std::string &name = edit.project().session().profile;
     DerivedStore::ProfileSlot &slot = derived.profile;
     if (slot.holds && slot.name == name)

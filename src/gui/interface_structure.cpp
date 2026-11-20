@@ -29,12 +29,12 @@ using operators::Params;
 
 std::string selection_text_of(const StructureView &view) {
     std::string marked;
-    for (const std::string &identity : view.the_marked_rows())
+    for (const std::string &identity : view.marked_rows())
         marked += (marked.empty() ? "" : ",") + identity;
     return marked;
 }
 
-std::vector<std::string> the_cells_only_a_window_has() {
+std::vector<std::string> cells_only_a_window_has() {
     return {"rows",    "identities", "folded",  "current", "marked",  "paints",
             "indents", "indicator",  "presses", "columns", "hscroll", "elided"};
 }
@@ -51,7 +51,7 @@ std::string a_rect_of(const QRect &rect) {
            ",\"width\":" + an_integer(rect.width()) + ",\"height\":" + an_integer(rect.height()) + "}";
 }
 
-std::string the_live_reading_text(const StructureView::LiveReading &reading, bool has_window, int top_level) {
+std::string live_reading_text(const StructureView::LiveReading &reading, bool has_window, int top_level) {
     std::string paints;
     for (const StructureView::PaintedRow &one : reading.paints) {
         const char *const tier = one.paint == SelectionPaint::Main     ? "main"
@@ -169,16 +169,16 @@ void register_the_structure_calls() {
             Answer answer;
             answer.reading.shape = operators::AnswerShape::Text;
             StructureView::LiveReading reading;
-            const MainWindow *window = the_window_of_this_run();
+            const MainWindow *window = window_of_this_run();
             const StructureView *view = window != nullptr ? window->structure() : nullptr;
             if (view != nullptr) {
                 reading = view->live_reading(window->panel_inset());
             } else {
-                reading.missing = the_cells_only_a_window_has();
+                reading.missing = cells_only_a_window_has();
                 reading.first_column_x = MainWindow::kPanelInset;
             }
             answer.reading.text =
-                the_live_reading_text(reading, view != nullptr, view != nullptr ? view->top_level_rows() : 0);
+                live_reading_text(reading, view != nullptr, view != nullptr ? view->top_level_rows() : 0);
             answer.log.assign(
                 1, log_line(LogLevel::Ok,
                             std::string("structure_view: the live structure view holds ") +
@@ -205,7 +205,7 @@ void register_the_structure_calls() {
                    {{"object", DataType::Integer}, {"kind", DataType::Integer}, {"keys", DataType::Integer}}},
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
-            MainWindow *window = the_window_or_nothing("structure_display", answer);
+            MainWindow *window = window_or_nothing("structure_display", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
@@ -254,7 +254,7 @@ void register_the_structure_calls() {
                     {"status", DataType::Text}}},
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
-            MainWindow *window = the_window_or_nothing("structure_key", answer);
+            MainWindow *window = window_or_nothing("structure_key", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
@@ -266,9 +266,9 @@ void register_the_structure_calls() {
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            const std::string before = window->the_last_answer_command();
+            const std::string before = window->last_answer_command();
             window->set_the_focus_to(StructureView::tree_object_name(), nullptr);
-            QObject *tree = window->the_widget_named(StructureView::tree_object_name());
+            QObject *tree = window->widget_named(StructureView::tree_object_name());
             if (tree == nullptr) {
                 answer.refuse("structure_key: this window has no structure view widget; nothing was"
                               " done");
@@ -276,13 +276,12 @@ void register_the_structure_calls() {
                 return answer;
             }
             QKeyEvent press(QEvent::KeyPress, Qt::Key_Delete, Qt::NoModifier);
-            QObject *receiver = window->the_window() != nullptr ? static_cast<QObject *>(window->the_window()) : tree;
+            QObject *receiver = window->window() != nullptr ? static_cast<QObject *>(window->window()) : tree;
             QCoreApplication::sendEvent(receiver, &press);
             answer.reading.text =
                 std::string("{\"key\":") + a_quoted(key) + ",\"landed\":" +
-                a_quoted(before == window->the_last_answer_command() ? std::string()
-                                                                     : window->the_last_answer_command()) +
-                ",\"status\":" + a_quoted(window->the_status_text()) + "}";
+                a_quoted(before == window->last_answer_command() ? std::string() : window->last_answer_command()) +
+                ",\"status\":" + a_quoted(window->status_text()) + "}";
             return answer;
         }));
 
@@ -314,7 +313,7 @@ void register_the_structure_calls() {
                     {"landed", DataType::Text}}},
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
-            MainWindow *window = the_window_or_nothing("structure_menu", answer);
+            MainWindow *window = window_or_nothing("structure_menu", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
@@ -401,7 +400,7 @@ void register_the_structure_calls() {
             answer.reading.shape = operators::AnswerShape::Text;
             const std::string identity = operators::param_text(params, "row");
             values::RowIdentity parsed;
-            MainWindow *window = the_window_or_nothing("structure_row", answer);
+            MainWindow *window = window_or_nothing("structure_row", answer);
             if (window == nullptr)
                 return answer;
             if (!values::parse_row_identity(identity, &parsed)) {
@@ -426,7 +425,7 @@ void register_the_structure_calls() {
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            const values::RowModel &rows = operators::the_rows_of(edit);
+            const values::RowModel &rows = operators::rows_of(edit);
             const values::Row *row = find_row(rows, parsed);
             if (row == nullptr) {
                 answer.refuse("structure_row: refusing: the row '" + identity +
@@ -451,12 +450,12 @@ void register_the_structure_calls() {
                                       ",\"folded\":true,\"folded_rows\":[" + folded + "]" +
                                       ",\"indicator_presses\":" + an_integer(structure->indicator_presses()) +
                                       ",\"indicator_toggles\":" + an_integer(structure->indicator_toggles()) +
-                                      ",\"current\":" + a_quoted(structure->the_current_row()) +
+                                      ",\"current\":" + a_quoted(structure->current_row()) +
                                       ",\"selected\":" + a_quoted(selection_text_of(*structure)) + "}";
                 return answer;
             }
             const std::vector<std::pair<std::string, values::SelectMode>> touched =
-                structure->the_rows_this_click_names(identity, gesture);
+                structure->rows_this_click_names(identity, gesture);
             structure->set_the_current_row(identity);
             std::string refused;
             for (const std::pair<std::string, values::SelectMode> &one : touched) {
@@ -470,7 +469,7 @@ void register_the_structure_calls() {
                 refused = landed.refusal.empty() ? operators::call_status_text(status, landed.ok) : landed.refusal;
                 break;
             }
-            const session::Selection &selection = window->the_session().view().selection();
+            const session::Selection &selection = window->session().view().selection();
             const values::SelectionRows marks = values::selection_rows_of(edit, selection, rows);
             std::string marked;
             for (const std::string &one : marks.members)
@@ -482,7 +481,7 @@ void register_the_structure_calls() {
                                   ",\"morphs\":" + an_integer(static_cast<long long>(selection.morphs.size())) +
                                   ",\"camera\":" + (selection.on_the_scene_camera ? "true" : "false") +
                                   ",\"main\":" + a_quoted(marks.main) + ",\"marked\":[" + marked + "]" +
-                                  ",\"current\":" + a_quoted(structure->the_current_row()) +
+                                  ",\"current\":" + a_quoted(structure->current_row()) +
                                   ",\"refused\":" + a_quoted(refused) + "}";
             if (!refused.empty())
                 answer.refuse(refused);

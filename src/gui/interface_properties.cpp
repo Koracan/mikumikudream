@@ -52,7 +52,7 @@ bool a_component_of_the_pose(const std::string &component, int *axis, bool *rota
     return false;
 }
 
-double the_size_of(const Quat &q) {
+double size_of(const Quat &q) {
     return std::sqrt(static_cast<double>(q.x) * q.x + static_cast<double>(q.y) * q.y + static_cast<double>(q.z) * q.z +
                      static_cast<double>(q.w) * q.w);
 }
@@ -69,7 +69,7 @@ struct ThePoseHeld {
 
 //   One number of the cells as the hand left it. An empty cell reads as zero, which is the number four cells of a
 //   rotation mean once one of them has been cleared.
-double the_cell_number(const PropertiesPanel &panel, const char *component) {
+double cell_number(const PropertiesPanel &panel, const char *component) {
     return a_number_of(panel.field_text(component), 0.0);
 }
 
@@ -78,21 +78,20 @@ double the_cell_number(const PropertiesPanel &panel, const char *component) {
 //   (keypose) is what writes the keys, and the confirm is the one moment four cells have to be one rotation. It is the
 //   fixed axis that is projected on every press and not only on the confirm: dropping the swing changes the rotation the
 //   picture shows, while a quaternion and its unit spelling are the one rotation and can wait for the confirm.
-std::string the_pose_candidate_held(const PropertiesPanel &panel, const EditData &edit, const session::View &view,
-                                    const std::string &component, bool confirming, session::View *out,
-                                    ThePoseHeld *pose) {
-    const ModelAsset *asset = operators::gizmo_detail::the_standing_asset(edit, view);
+std::string pose_candidate_held(const PropertiesPanel &panel, const EditData &edit, const session::View &view,
+                                const std::string &component, bool confirming, session::View *out, ThePoseHeld *pose) {
+    const ModelAsset *asset = operators::gizmo_detail::standing_asset(edit, view);
     const BoneIndex bone = view.selection().main_bone();
     if (asset == nullptr || bone < 0 || static_cast<std::size_t>(bone) >= asset->skeleton.bones.size())
         return "no bone is selected, so there is no pose field to hold";
-    const FrameIndex frame = operators::the_frame_this_session_stands_on(edit, view);
+    const FrameIndex frame = operators::frame_this_session_stands_on(edit, view);
     int axis = 0;
     bool rotation = false;
     if (!a_component_of_the_pose(component, &axis, &rotation))
         return "'" + component + "' is not one of the seven pose cells";
     const Quat the_rotation_cells{
-        static_cast<float>(the_cell_number(panel, "rx")), static_cast<float>(the_cell_number(panel, "ry")),
-        static_cast<float>(the_cell_number(panel, "rz")), static_cast<float>(the_cell_number(panel, "rw"))};
+        static_cast<float>(cell_number(panel, "rx")), static_cast<float>(cell_number(panel, "ry")),
+        static_cast<float>(cell_number(panel, "rz")), static_cast<float>(cell_number(panel, "rw"))};
     GestureOverrideBone entry;
     entry.bone = bone;
     if (rotation) {
@@ -109,7 +108,7 @@ std::string the_pose_candidate_held(const PropertiesPanel &panel, const EditData
             //   Typing holds the number as it stands: a quaternion and its unit spelling are the same rotation, so the
             //   picture is the one the confirm lands, and the cells stay as editable as they were typed.
             entry.rotation = turn;
-        } else if (the_size_of(turn) < kTheShortestRotation) {
+        } else if (size_of(turn) < kTheShortestRotation) {
             return "the four rotation cells hold the zero quaternion, which is no rotation at all";
         } else {
             entry.rotation = quat_normalize(turn);
@@ -118,8 +117,8 @@ std::string the_pose_candidate_held(const PropertiesPanel &panel, const EditData
     } else {
         entry.has_translation = true;
         entry.translation =
-            Vec3{static_cast<float>(the_cell_number(panel, "px")), static_cast<float>(the_cell_number(panel, "py")),
-                 static_cast<float>(the_cell_number(panel, "pz"))};
+            Vec3{static_cast<float>(cell_number(panel, "px")), static_cast<float>(cell_number(panel, "py")),
+                 static_cast<float>(cell_number(panel, "pz"))};
     }
     pose->rotation = entry.has_rotation ? entry.rotation : the_rotation_cells;
     GestureOverride candidate = view.candidate();
@@ -133,13 +132,13 @@ std::string the_pose_candidate_held(const PropertiesPanel &panel, const EditData
 
 //   Whether the projection left nothing of the typed rotation: the 180-degree branch, where the scalar and the
 //   component along the axis are both zero and no twist about that axis exists.
-bool the_projection_kept_nothing(const session::FixedAxisProjection &projection) {
+bool projection_kept_nothing(const session::FixedAxisProjection &projection) {
     return projection.kept_degrees == 0.0 && projection.dropped_degrees >= 180.0;
 }
 
 //   The cells that say what the fixed-axis projection did: whether it happened, the axis it happened about, and how
 //   many degrees the key kept and how many it dropped. A number outside the rotation cells reports the zeros.
-std::string the_projection_cells(const ThePoseHeld &pose) {
+std::string projection_cells(const ThePoseHeld &pose) {
     const session::FixedAxisProjection &projection = pose.projection;
     return std::string(",\"projection\":") + (projection.applied ? "true" : "false") + ",\"fixed_axis\":[" +
            json::number(projection.axis.x) + "," + json::number(projection.axis.y) + "," +
@@ -147,19 +146,19 @@ std::string the_projection_cells(const ThePoseHeld &pose) {
            ",\"dropped_degrees\":" + json::number(projection.dropped_degrees);
 }
 
-std::string the_rotation_cells(const Quat &rotation) {
+std::string rotation_cells(const Quat &rotation) {
     return std::string(",\"rotation\":[") + json::number(rotation.x) + "," + json::number(rotation.y) + "," +
            json::number(rotation.z) + "," + json::number(rotation.w) + "]";
 }
 
 //   The one log line a projection earns. The 180-degree branch kept nothing about that axis, and this line says so
 //   instead of leaving a reader with a zero in a cell.
-std::string the_projection_line(BoneIndex bone, const session::FixedAxisProjection &projection) {
+std::string projection_line(BoneIndex bone, const session::FixedAxisProjection &projection) {
     return "properties_field: bone #" + std::to_string(bone) + " turns only around its fixed axis (" +
            io::vec3_text(projection.axis) + "): the typed rotation was projected onto it, " +
            io::number_text(projection.kept_degrees) + " deg kept and " + io::number_text(projection.dropped_degrees) +
            " deg of swing dropped" +
-           (the_projection_kept_nothing(projection)
+           (projection_kept_nothing(projection)
                 ? "; that rotation was 180 degrees off the axis, so the candidate holds no rotation about it"
                 : "");
 }
@@ -232,12 +231,12 @@ void register_the_properties_calls() {
             answer.edit() = edit;
             answer.view() = view;
             answer.reading.shape = operators::AnswerShape::Text;
-            MainWindow *window = the_window_of_this_run();
+            MainWindow *window = window_of_this_run();
             PropertiesPanel *panel = window != nullptr ? window->properties() : nullptr;
             const std::string component = operators::param_text(params, "component");
             const std::string phase = operators::param_text(params, "phase");
             bool known = false;
-            for (const std::string &one : PropertiesPanel::the_components()) {
+            for (const std::string &one : PropertiesPanel::components()) {
                 if (one == component)
                     known = true;
             }
@@ -278,7 +277,7 @@ void register_the_properties_calls() {
                     panel->type_into(component, text);
                 ThePoseHeld pose;
                 session::View held;
-                const std::string problem = the_pose_candidate_held(*panel, edit, view, component, false, &held, &pose);
+                const std::string problem = pose_candidate_held(*panel, edit, view, component, false, &held, &pose);
                 if (!problem.empty()) {
                     answer.refuse("properties_field: refusing: " + problem + "; nothing was held");
                     answer.reading.text = answer.refusal;
@@ -287,8 +286,7 @@ void register_the_properties_calls() {
                 answer.view() = std::move(held);
                 answer.reading.text = std::string("{\"component\":") + a_quoted(component) +
                                       ",\"phase\":\"typing\",\"text\":" + a_quoted(panel->field_text(component)) +
-                                      the_rotation_cells(pose.rotation) + the_projection_cells(pose) +
-                                      ",\"held\":true}";
+                                      rotation_cells(pose.rotation) + projection_cells(pose) + ",\"held\":true}";
                 return answer;
             }
             if (phase == "cancel") {
@@ -327,8 +325,7 @@ void register_the_properties_calls() {
             const bool confirming = phase == "commit" || phase == "blur";
             ThePoseHeld pose;
             session::View held;
-            const std::string problem =
-                the_pose_candidate_held(*panel, edit, view, component, confirming, &held, &pose);
+            const std::string problem = pose_candidate_held(*panel, edit, view, component, confirming, &held, &pose);
             if (!problem.empty()) {
                 answer.refuse("properties_field: refusing: " + problem + "; nothing was held");
                 answer.reading.text = answer.refusal;
@@ -339,12 +336,11 @@ void register_the_properties_calls() {
                 show_the_confirmed_pose(*panel, component, pose, a_number_of(value_text, 0.0));
             answer.reading.text = std::string("{\"component\":") + a_quoted(component) +
                                   ",\"phase\":" + a_quoted(phase) + ",\"value\":" + a_quoted(value_text) +
-                                  ",\"frame\":" + an_integer(operators::the_frame_this_session_stands_on(edit, view)) +
-                                  the_rotation_cells(pose.rotation) + the_projection_cells(pose) + ",\"held\":true}";
+                                  ",\"frame\":" + an_integer(operators::frame_this_session_stands_on(edit, view)) +
+                                  rotation_cells(pose.rotation) + projection_cells(pose) + ",\"held\":true}";
             if (pose.projection.applied)
-                answer.log.assign(1,
-                                  log_line(the_projection_kept_nothing(pose.projection) ? LogLevel::Warn : LogLevel::Ok,
-                                           the_projection_line(view.selection().main_bone(), pose.projection)));
+                answer.log.assign(1, log_line(projection_kept_nothing(pose.projection) ? LogLevel::Warn : LogLevel::Ok,
+                                              projection_line(view.selection().main_bone(), pose.projection)));
             return answer;
         }));
 }

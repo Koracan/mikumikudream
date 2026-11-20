@@ -34,7 +34,7 @@ constexpr float kFoldReplayAngleTolerance = 1.0e-4f;
 
 std::vector<FrameIndex> keyed_frames_of(const MotionValue &motion, const std::string &name) {
     std::vector<FrameIndex> frames;
-    if (const BoneTrackValue *track = the_bone_track_named(motion, name))
+    if (const BoneTrackValue *track = bone_track_named(motion, name))
         track->keyframes.for_each([&frames](const BoneKeyframe &key) { frames.push_back(key.frame); });
     if (const ControllerTrackValue *track = find_controller_track(motion, name))
         track->keyframes.for_each([&frames](const ControllerKeyframe &key) { frames.push_back(key.frame); });
@@ -155,8 +155,8 @@ struct IntendedIkSwitch {
 //   One IK switch record on the value, with the writer's own checks: the bone has to carry IK, the frame has to be a
 //   frame, and a frame with two records is ambiguous and refused. A record that already says the same thing is no
 //   write.
-bool the_ik_switch_is_written(EditData &probe, const ModelAsset &asset, std::size_t model, const std::string &bone,
-                              FrameIndex frame, bool enabled, bool *changed, std::string *problem) {
+bool ik_switch_is_written(EditData &probe, const ModelAsset &asset, std::size_t model, const std::string &bone,
+                          FrameIndex frame, bool enabled, bool *changed, std::string *problem) {
     *changed = false;
     const BoneIndex index = asset.skeleton.find(bone);
     if (index < 0) {
@@ -176,7 +176,7 @@ bool the_ik_switch_is_written(EditData &probe, const ModelAsset &asset, std::siz
         *problem = "model " + std::to_string(model) + " names no motion";
         return false;
     }
-    const IkTrackValue *track = the_ik_track_named(*motion, bone);
+    const IkTrackValue *track = ik_track_named(*motion, bone);
     const std::size_t at = track != nullptr ? track->keyframes.count_at(frame) : 0;
     if (at >= 2) {
         *problem = "'" + bone + "' has " + std::to_string(at) + " switch records at frame " + std::to_string(frame) +
@@ -204,7 +204,7 @@ bool the_ik_switch_is_written(EditData &probe, const ModelAsset &asset, std::siz
 
 } // namespace
 
-ControllerFold GizmoMachine::the_controllers_are_collapsed(std::size_t model, const EditData &edit) const {
+ControllerFold GizmoMachine::controllers_are_collapsed(std::size_t model, const EditData &edit) const {
     ControllerFold result;
     result.edit = edit;
     const auto fail = [&result, &edit](const std::string &why) {
@@ -222,13 +222,13 @@ ControllerFold GizmoMachine::the_controllers_are_collapsed(std::size_t model, co
                     std::to_string(edit.models()) +
                     " model instance(s)) - the fold works on the graph of the model it names, and an out of range"
                     " index is not read as model 0; nothing was written");
-    const IkConstraintGraph *document_graph = the_carried_graph(edit, model);
+    const IkConstraintGraph *document_graph = carried_graph(edit, model);
     if (document_graph == nullptr || document_graph->constraints.empty())
         return fail("collapse_controllers: this session holds no constraint graph for model " + std::to_string(model) +
                     " (build_controllers or build_ik_graph first), so no controller drives any chain - nothing was"
                     " written");
     const IkConstraintGraph &graph = *document_graph;
-    const ModelAsset *asset = the_asset_of(edit, model);
+    const ModelAsset *asset = asset_of(edit, model);
     const MotionValue *motion = edit.motion_of(model);
     if (asset == nullptr || motion == nullptr)
         return fail("collapse_controllers: model " + std::to_string(model) + " names no parsed asset or no motion");
@@ -260,7 +260,7 @@ ControllerFold GizmoMachine::the_controllers_are_collapsed(std::size_t model, co
     std::map<FrameIndex, std::vector<BonePose>> source_poses;
     {
         const std::vector<EvaluationModelSource> source_table =
-            evaluation_model_sources_of(edit, the_derived_store().assets);
+            evaluation_model_sources_of(edit, derived_store().assets);
         SkeletonEvaluator evaluator(nullptr, 1, std::string());
         PoseSet poses;
         for (const auto &entry : driven) {
@@ -285,7 +285,7 @@ ControllerFold GizmoMachine::the_controllers_are_collapsed(std::size_t model, co
     SkeletonEvaluator scratch_evaluator(nullptr, 1, std::string());
     PoseSet scratch_poses;
     const auto evaluate_scratch = [&](FrameIndex frame, std::vector<BonePose> &out, std::string &why) {
-        const std::vector<EvaluationModelSource> table = evaluation_model_sources_of(probe, the_derived_store().assets);
+        const std::vector<EvaluationModelSource> table = evaluation_model_sources_of(probe, derived_store().assets);
         scratch_evaluator.evaluate(table, scratch_poses, frame, GestureOverride{});
         if (scratch_evaluator.results().size() <= model ||
             scratch_evaluator.results()[model].bones.size() != skeleton.bones.size()) {
@@ -358,7 +358,7 @@ ControllerFold GizmoMachine::the_controllers_are_collapsed(std::size_t model, co
                 continue;
             bool changed = false;
             std::string why;
-            if (!the_ik_switch_is_written(probe, model_asset, model, name, concession.off_frame, false, &changed, &why))
+            if (!ik_switch_is_written(probe, model_asset, model, name, concession.off_frame, false, &changed, &why))
                 return fail("collapse_controllers: the fold would have to switch the model's own IK " +
                             ik_bone_label(skeleton, ik_bone) + " OFF at frame " +
                             std::to_string(static_cast<int>(concession.off_frame)) +
@@ -368,8 +368,8 @@ ControllerFold GizmoMachine::the_controllers_are_collapsed(std::size_t model, co
                 ik_switches_written += 1;
             if (concession.restore_frame <= max_frame) {
                 bool restored = false;
-                if (!the_ik_switch_is_written(probe, model_asset, model, name, concession.restore_frame,
-                                              concession.restore_enabled, &restored, &why))
+                if (!ik_switch_is_written(probe, model_asset, model, name, concession.restore_frame,
+                                          concession.restore_enabled, &restored, &why))
                     return fail("collapse_controllers: the fold would have to put the model's own IK " +
                                 ik_bone_label(skeleton, ik_bone) + " back at frame " +
                                 std::to_string(static_cast<int>(concession.restore_frame)) +

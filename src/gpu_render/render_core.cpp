@@ -392,7 +392,7 @@ constexpr const char *kDirect3D11BackendName = "D3D11";
 //   后端名由产品已有的判断给（rhi_backend_name），这里不另开一个开关。
 //   这一条注入只为反证：让那一格报出别的名字，好证明"不是 Direct3D11 就退回每拍新建"这条前提在起作用
 //   （默认空 = 不注入，报的就是这台设备自己的名字）。
-std::string the_backend_name(QRhi *graphics) {
+std::string backend_name(QRhi *graphics) {
     const char *forced = mmdm::environment("MMDM_VIEWPORT_BACKEND_NAME");
     if (forced != nullptr && *forced != 0)
         return forced;
@@ -732,7 +732,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
     std::vector<std::string> skipped;
     //   这一条前提写在代码旁边：可覆写的缓冲（容量不变就复用）只在 Direct3D11 那一格成立，
     //   别的后端退回每拍新建。后端名是产品已有的判断给的那一格，这里不另开一个开关。
-    const bool the_updatable_buffer_holds = the_backend_name(graphics_) == kDirect3D11BackendName;
+    const bool the_updatable_buffer_holds = backend_name(graphics_) == kDirect3D11BackendName;
     //   这一拍每一份实例的资产几何身份（材质段那一族拿它当自己的身份）。
     std::vector<std::size_t> current_asset_geometry_ids;
     current_asset_geometry_ids.reserve(frame.instances.size());

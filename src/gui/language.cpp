@@ -54,7 +54,7 @@ bool a_language_code_the_catalog_takes(const std::string &code) {
     return true;
 }
 
-std::string the_catalog_path() {
+std::string catalog_path() {
     const QString given = qEnvironmentVariable(kCatalogEnv).trimmed();
     if (!given.isEmpty())
         return given.toStdString();
@@ -73,8 +73,8 @@ struct Records {
     void read_the_catalog() {
         catalog.candidate = QString::fromUtf8(qgetenv(kCatalogEnv)).trimmed().isEmpty()
                                 ? std::string(kCatalogSubdir) + "/" + kCatalogName
-                                : the_catalog_path();
-        QFile file(QString::fromStdString(the_catalog_path()));
+                                : catalog_path();
+        QFile file(QString::fromStdString(catalog_path()));
         if (!file.open(QIODevice::ReadOnly)) {
             catalog.problem = "cannot open " + catalog.candidate;
             return;
@@ -105,7 +105,7 @@ struct Records {
             catalog.problem = std::to_string(unusable) + " unusable line(s) in " + catalog.candidate;
     }
 
-    QString the_line_for(const std::string &key) const {
+    QString line_for(const std::string &key) const {
         if (key.empty())
             return QString();
         const char *const first = language == Language::Chinese ? "zh" : "en";
@@ -119,7 +119,7 @@ struct Records {
     }
 };
 
-Records &the_records() {
+Records &records() {
     static Records records = [] {
         Records built;
         std::string asked = qEnvironmentVariable(kLanguageEnv).trimmed().toStdString();
@@ -132,18 +132,18 @@ Records &the_records() {
     return records;
 }
 
-std::string the_name_behind(const std::string &name, const char *const prefix) {
+std::string name_behind(const std::string &name, const char *const prefix) {
     const std::string head = prefix;
     return name.rfind(head, 0) == 0 ? name.substr(head.size()) : name;
 }
 
 }
 
-Language the_language() { return the_records().language; }
+Language language() { return records().language; }
 
 const char *language_code(Language language) { return language == Language::Chinese ? "zh" : "en"; }
 
-void choose_the_language(Language language) { the_records().language = language; }
+void choose_the_language(Language language) { records().language = language; }
 
 std::vector<std::string> supported_languages() { return {"en", "zh"}; }
 
@@ -158,27 +158,25 @@ bool a_language_is_named(const std::string &code, Language *out) {
     return false;
 }
 
-QString tr(const std::string &key) { return the_records().the_line_for(key); }
+QString tr(const std::string &key) { return records().line_for(key); }
 
-bool the_catalog_holds(const std::string &key, const std::string &language) {
-    const auto &table = the_records().table;
+bool catalog_holds(const std::string &key, const std::string &language) {
+    const auto &table = records().table;
     return table.find(std::make_pair(key, lower_ascii(language))) != table.end();
 }
 
 QString tr(const char *key) { return tr(std::string(key != nullptr ? key : "")); }
 
-QString an_action_label(const std::string &name) { return tr("action." + the_name_behind(name, "mmdm_action_")); }
+QString an_action_label(const std::string &name) { return tr("action." + name_behind(name, "mmdm_action_")); }
 
-QString an_action_tip(const std::string &name) { return tr("action_tip." + the_name_behind(name, "mmdm_action_")); }
+QString an_action_tip(const std::string &name) { return tr("action_tip." + name_behind(name, "mmdm_action_")); }
 
-QString a_menu_title(const std::string &object_name) {
-    return tr("menu." + the_name_behind(object_name, "mmdm_menu_"));
-}
+QString a_menu_title(const std::string &object_name) { return tr("menu." + name_behind(object_name, "mmdm_menu_")); }
 
-const CatalogRecord &the_catalog() { return the_records().catalog; }
+const CatalogRecord &catalog() { return records().catalog; }
 
 std::string catalog_notice() {
-    const CatalogRecord &record = the_records().catalog;
+    const CatalogRecord &record = records().catalog;
     if (record.problem.empty())
         return std::string();
     if (!record.loaded)

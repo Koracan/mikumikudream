@@ -80,7 +80,7 @@ struct PortWish {
     std::string problem;
 };
 
-PortWish the_wish_this_line_names(int argc, char **argv) {
+PortWish wish_this_line_names(int argc, char **argv) {
     PortWish wish;
     for (int at = 1; at < argc; at++) {
         const std::string token = argv[at];
@@ -115,7 +115,7 @@ PortWish the_wish_this_line_names(int argc, char **argv) {
 
 //   The one switch a person can leave behind: a file under the portable data root saying whether the port is on. No
 //   file is a new install, and a new install has it on.
-bool the_port_is_on(std::string *reason, std::string *source) {
+bool port_is_on(std::string *reason, std::string *source) {
     *source = "default";
     const DataDirs dirs = resolve_data_dirs();
     if (dirs.root.empty()) {
@@ -142,7 +142,7 @@ bool the_port_is_on(std::string *reason, std::string *source) {
     return true;
 }
 
-std::string the_published_path() {
+std::string published_path() {
     const DataDirs dirs = resolve_data_dirs();
     if (dirs.root.empty())
         return std::string();
@@ -171,8 +171,8 @@ bool write_the_published_file(const std::string &path, const PortWireStart &wire
     return output.good();
 }
 
-std::string the_port_line(bool listening, const PortWireStart &wire, const std::string &file, const std::string &source,
-                          const std::string &reason) {
+std::string port_line(bool listening, const PortWireStart &wire, const std::string &file, const std::string &source,
+                      const std::string &reason) {
     std::string line = "[PORT] listening=" + std::string(listening ? "1" : "0");
     line += " address=" + (listening ? wire.address : std::string(control_port_loopback_address()));
     line += " port=" + std::to_string(listening ? wire.port : 0);
@@ -187,14 +187,14 @@ std::string the_port_line(bool listening, const PortWireStart &wire, const std::
 
 }
 
-int the_window_runs(int argc, char **argv) {
-    const PortWish wish = the_wish_this_line_names(argc, argv);
+int window_runs(int argc, char **argv) {
+    const PortWish wish = wish_this_line_names(argc, argv);
     if (!wish.problem.empty()) {
         std::fprintf(stderr, "[FAIL] mmdm_gui: %s; nothing was done\n", wish.problem.c_str());
         std::fflush(stderr);
         return operators::kRefused;
     }
-    if (const std::string refusal = the_platform_refusal(); !refusal.empty()) {
+    if (const std::string refusal = platform_refusal(); !refusal.empty()) {
         std::fprintf(stderr, "%s\n", refusal.c_str());
         std::fflush(stderr);
         return operators::kRefused;
@@ -211,9 +211,9 @@ int the_window_runs(int argc, char **argv) {
 
     std::string reason;
     std::string source;
-    bool port_is_on = the_port_is_on(&reason, &source);
+    bool port_on = port_is_on(&reason, &source);
     if (wish.none) {
-        port_is_on = false;
+        port_on = false;
         source = "command-line";
         reason = "--no-port turned it off for this run";
     } else if (wish.given) {
@@ -226,7 +226,7 @@ int the_window_runs(int argc, char **argv) {
     TheWindowErrands errands(window.host());
     PortWireStart wire;
     std::string file;
-    if (port_is_on) {
+    if (port_on) {
         port.use_the_errands(errands);
         wire = port.start_the_wire(wish.given ? wish.port : 0);
         if (wire.refused) {
@@ -234,7 +234,7 @@ int the_window_runs(int argc, char **argv) {
             std::fflush(stderr);
             return wire.exit_code;
         }
-        file = the_published_path();
+        file = published_path();
         if (!file.empty() && !write_the_published_file(file, wire)) {
             std::fprintf(stderr,
                          "[WARN] the port file %s could not be written: this window answers on the loopback address,"
@@ -243,11 +243,11 @@ int the_window_runs(int argc, char **argv) {
             std::fflush(stderr);
         }
     }
-    std::fputs((the_port_line(port_is_on, wire, file, source, reason) + "\n").c_str(), stdout);
+    std::fputs((port_line(port_on, wire, file, source, reason) + "\n").c_str(), stdout);
     std::fflush(stdout);
 
     TheDrain drain(port, window);
-    if (port_is_on)
+    if (port_on)
         drain.start();
     const int code = app.exec();
     drain.stop();

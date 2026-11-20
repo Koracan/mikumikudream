@@ -44,7 +44,7 @@ void note_the_written_paths(const json::Value &value, const std::string &path, T
 
 //   The path of the innermost list a declared element path hangs under, element step included: 'a[].b' -> 'a[]',
 //   'a[].b[].c' -> 'a[].b[]'. A path that names no element carries nothing to look for.
-std::string the_element_prefix_of_a_path(const std::string &path) {
+std::string element_prefix_of_a_path(const std::string &path) {
     const std::size_t at = path.rfind("[]");
     return at == std::string::npos ? std::string() : path.substr(0, at + 2);
 }
@@ -60,7 +60,7 @@ bool an_element_was_written(const std::string &element, const TheWritten &writte
 }
 
 //   A key the answer holds with nothing in it is still that key: what it will hold is not this answer's business.
-bool the_kind_fits(DataType type, const json::Value &value) {
+bool kind_fits(DataType type, const json::Value &value) {
     if (value.is_null())
         return true;
     switch (type) {
@@ -80,7 +80,7 @@ bool the_kind_fits(DataType type, const json::Value &value) {
     return false;
 }
 
-std::string the_kind_written(const json::Value &value) {
+std::string kind_written(const json::Value &value) {
     switch (value.kind) {
     case json::Value::Kind::Null:
         return "nothing";
@@ -100,13 +100,13 @@ std::string the_kind_written(const json::Value &value) {
 
 }
 
-std::vector<DataPath> the_paths_of_the_declaration(const AnswerData &data) {
+std::vector<DataPath> paths_of_the_declaration(const AnswerData &data) {
     std::vector<DataPath> out;
     note_the_paths(data.fields, std::string(), &out);
     return out;
 }
 
-bool the_data_cell_is_reconciled() {
+bool data_cell_is_reconciled() {
     static const bool the_switch = [] {
         const char *const value = environment("MMDM_DATA_CHECK");
         return value != nullptr && value[0] != '\0' && std::string(value) != "0";
@@ -139,13 +139,13 @@ std::string data_cell_problem(const Operator &op, const std::string &reading_tex
     std::vector<std::string> said;
     const bool checked_kinds = op.answer_data.one_key_two_kinds[0] == '\0';
     std::map<std::string, DataType> declared_types;
-    for (const DataPath &one : the_paths_of_the_declaration(op.answer_data)) {
+    for (const DataPath &one : paths_of_the_declaration(op.answer_data)) {
         declared_types[one.path] = one.type;
         if (written.count(one.path) != 0)
             continue;
         if (one.optional)
             continue;
-        const std::string element = the_element_prefix_of_a_path(one.path);
+        const std::string element = element_prefix_of_a_path(one.path);
         if (!element.empty() && !an_element_was_written(element, written))
             continue;
         said.push_back("the declaration names '" + one.path + "' and the answer did not write it");
@@ -159,9 +159,9 @@ std::string data_cell_problem(const Operator &op, const std::string &reading_tex
         if (!checked_kinds)
             continue;
         for (const json::Value *value : one.second) {
-            if (the_kind_fits(declared->second, *value))
+            if (kind_fits(declared->second, *value))
                 continue;
-            said.push_back("the answer wrote '" + one.first + "' as " + the_kind_written(*value) +
+            said.push_back("the answer wrote '" + one.first + "' as " + kind_written(*value) +
                            " and the declaration names " + data_type_name(declared->second));
             break;
         }

@@ -230,7 +230,7 @@ void round_trip_file(const std::filesystem::path &out_dir, const std::string &pa
     check(loaded, label + ": load_motion_file (" + read_error + ")");
     if (!loaded)
         return;
-    motion = mmdm::the_value_of_a_loaded_motion(loaded_motion);
+    motion = mmdm::value_of_a_loaded_motion(loaded_motion);
     std::vector<std::pair<int, std::string>> bone_records;
     motion.bone_tracks().for_each([&bone_records](const mmdm::BoneTrackValue &track) {
         track.keyframes.for_each([&bone_records, &track](const mmdm::BoneKeyframe &key) {

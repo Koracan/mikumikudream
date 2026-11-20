@@ -35,7 +35,7 @@ template <> struct VectorElementBytes<std::string> {
 //   made; there is no way to change a byte of a node afterwards, and no way to hand a node an identity.
 template <class T, class Bytes = VectorElementBytes<T>> class PersistentVector {
   public:
-    PersistentVector() : root_(the_empty_leaf()), height_(0), size_(0) {}
+    PersistentVector() : root_(empty_leaf()), height_(0), size_(0) {}
 
     static PersistentVector from_a_sequence(const std::vector<T> &values);
 
@@ -98,7 +98,7 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentVector {
     static std::size_t child_of(std::size_t index, std::size_t level) {
         return (index >> (kVectorShift * level)) & (kVectorBranching - 1);
     }
-    static const std::shared_ptr<const Node> &the_empty_leaf();
+    static const std::shared_ptr<const Node> &empty_leaf();
     static void leaf_puts(Leaf &leaf, const T &value);
     static Identity leaf_identity(const Leaf &leaf);
     static Identity inner_identity(const Inner &inner);
@@ -122,7 +122,7 @@ template <class T, class Bytes = VectorElementBytes<T>> class PersistentVector {
 };
 
 template <class T, class Bytes>
-const std::shared_ptr<const typename PersistentVector<T, Bytes>::Node> &PersistentVector<T, Bytes>::the_empty_leaf() {
+const std::shared_ptr<const typename PersistentVector<T, Bytes>::Node> &PersistentVector<T, Bytes>::empty_leaf() {
     static const std::shared_ptr<const Node> leaf = [] {
         auto empty = std::make_shared<Leaf>();
         empty->identity = merkle_identity("persistent-vector.leaf", nullptr, 0, {});

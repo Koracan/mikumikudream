@@ -410,8 +410,8 @@ struct FinishedAnswer {
 
 ScriptAnswer script_answer_of(const mmdm::ScriptReport &report);
 std::string script_answer_json(const ScriptAnswer &answer);
-std::string the_interrupted_line(ScriptKiller killer);
-std::string the_dropped_from_the_queue_line(ScriptKiller killer);
+std::string interrupted_line(ScriptKiller killer);
+std::string dropped_from_the_queue_line(ScriptKiller killer);
 bool a_new_shape_request_in_a_head(const std::string &head);
 const JsonValue *member_of(const JsonValue &object, const std::string &name);
 long long now_ms();

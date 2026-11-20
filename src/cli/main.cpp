@@ -81,7 +81,7 @@ int run_the_data_dir_gesture() {
 
 // The old spelling is named here so a person who still types it is told where it went instead of reading a mistyped
 // flag for a missing feature.
-int the_old_script_spelling(const std::string &first) {
+int old_script_spelling(const std::string &first) {
     const std::string gone = first == "--python" ? std::string("'--python <script.py>'") : "'-b --python <script.py>'";
     std::cerr << mmdm::log_line(mmdm::LogLevel::Fail,
                                 gone + " is gone: a script runs as 'python <script.py> [-- args...]'")
@@ -137,7 +137,7 @@ int run_the_command_line(const std::vector<std::string> &args) {
     if (first == "--api-json") {
         if (!one_flag)
             return a_flag_that_takes_nothing_else(first, args[1]);
-        std::cout << mmdm::the_api_json_text(MMDM_VERSION);
+        std::cout << mmdm::api_json_text(MMDM_VERSION);
         std::cout.flush();
         return mmdm::operators::kJudgedYes;
     }
@@ -154,7 +154,7 @@ int run_the_command_line(const std::vector<std::string> &args) {
     if (first == "--session")
         return mmdm::cli::run_the_session_gesture(std::vector<std::string>(args.begin() + 1, args.end()));
     if (first == "-b" || first == "--batch" || first == "--python")
-        return the_old_script_spelling(first);
+        return old_script_spelling(first);
     if (!first.empty() && first[0] == '-') {
         std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "unknown global option: " + first) << "\n";
         return mmdm::operators::kRefused;

@@ -18,7 +18,7 @@ class HostView {
 
     //  The pixel pair this request would draw into: a host with a window asks the window, a host without one hands over
     //  the canvas it was given.
-    virtual mmdm::ViewportSite the_viewport_site() const = 0;
+    virtual mmdm::ViewportSite viewport_site() const = 0;
 };
 
 class QueueDrainer {

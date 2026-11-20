@@ -11,6 +11,7 @@
 #include "gui/viewport.h"
 
 #include "gui/palette.h"
+#include "gui/selection_paint.h"
 #include "gui/window_gesture.h"
 #include "gpu_render/offscreen_frame.h"
 #include "host/host_hooks.h"
@@ -158,9 +159,9 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     //   pixel pair one request would draw into. That pair is the viewport's own canvas and not a second reading of the
     //   item's geometry: the host port still declares the question, so this window answers it from the one canvas.
     bool modal_is_up() override;
-    ViewportSite the_viewport_site() const override;
+    ViewportSite viewport_site() const override;
     void note_a_dialog_opened(bool opened) { a_dialog_is_up_ = opened; }
-    const session::Session &the_session() const { return host_.the_session(); }
+    const session::Session &session() const { return host_.session(); }
 
     Viewport *viewport() const;
     TimeView *time_view() const { return time_view_.get(); }
@@ -180,7 +181,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     //   One file dialog, named by the kind this build declares, put on the display by the one place that does that,
     //   with this window's modal bookkeeping around it (the control port holds its queue while a dialog is up). An
     //   empty answer with an empty *problem is the person cancelling: a fact about the dialog, not a failure.
-    std::string the_path_asked_for(const std::string &kind, std::string *problem);
+    std::string path_asked_for(const std::string &kind, std::string *problem);
 
     std::string run_the_console_line(const std::string &code);
     ScriptReport run_a_script_under_the_data_root(const std::string &relative_path);
@@ -198,7 +199,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     //   The judge the old mechanism left behind: the cells a publish would tell right now, named by the publish table.
     //   Empty says the scene holds every fact of the session. A difference the table cannot name is published under the
     //   one name below, because that is a cell of the projection with no row to tell anyone about it.
-    std::vector<std::string> the_unpublished_cells();
+    std::vector<std::string> unpublished_cells();
     static const char *const kACellNoRowNames;
 
     //   What a publish costs this thread, measured between its first and its last line: recorded in a ring, never judged.
@@ -211,15 +212,15 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
         long long median_us = 0;
         long long p95_us = 0;
     };
-    PublishTiming the_publish_timing() const;
-    std::vector<long long> the_publish_samples_us() const;
+    PublishTiming publish_timing() const;
+    std::vector<long long> publish_samples_us() const;
 
-    std::string the_status_text() const;
+    std::string status_text() const;
     void say(const std::string &text);
-    const std::string &the_last_answer_text() const { return last_answer_text_; }
-    const std::string &the_last_answer_command() const { return last_answer_command_; }
+    const std::string &last_answer_text() const { return last_answer_text_; }
+    const std::string &last_answer_command() const { return last_answer_command_; }
 
-    void the_pointer_arrived(const PointerEvent &event);
+    void pointer_arrived(const PointerEvent &event);
 
     long long refreshes() const { return publishes_; }
     long long beats() const { return beats_; }
@@ -227,7 +228,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     int beat_lag_ms() const { return beat_lag_ms_; }
     long long beats_dropped() const { return beat_drops_; }
     void beat_once();
-    void the_beat_arrived();
+    void beat_arrived();
 
     //   The pane a divider call names: how many pixels it may take and how many it has now. The two panes of the
     //   central split share one length, so each has a range and not a number.
@@ -235,33 +236,33 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
         int minimum = 0;
         int maximum = 0;
     };
-    PaneExtent the_pane_extent(session::AppPanel panel) const;
-    int the_pane_pixels(session::AppPanel panel) const;
-    bool the_pane_is_shown(session::AppPanel panel) const;
+    PaneExtent pane_extent(session::AppPanel panel) const;
+    int pane_pixels(session::AppPanel panel) const;
+    bool pane_is_shown(session::AppPanel panel) const;
     bool put_the_pane_at(session::AppPanel panel, int pixels);
 
     //   The panels this window carries, by the name a call names one, and the cell that name stands for.
-    static std::string the_dock_names_text(const std::string &separator);
-    session::AppPanel the_cell_of_a_dock(const std::string &name) const;
+    static std::string dock_names_text(const std::string &separator);
+    session::AppPanel cell_of_a_dock(const std::string &name) const;
     //   How many times this panel's close was asked for (a deferred close is one request, counted once).
-    long long the_closes_of(session::AppPanel panel) const;
-    void the_panel_was_closed(session::AppPanel panel);
+    long long closes_of(session::AppPanel panel) const;
+    void panel_was_closed(session::AppPanel panel);
 
     //   Which item the keyboard goes to, by name. The names are the roster this window can hand it to right now.
-    QObject *the_widget_named(const std::string &name) const;
-    std::vector<std::string> the_focusable_names() const;
+    QObject *widget_named(const std::string &name) const;
+    std::vector<std::string> focusable_names() const;
     bool set_the_focus_to(const std::string &name, std::string *problem);
-    std::string the_focus_name() const;
+    std::string focus_name() const;
     session::View show_the_help(const std::string &payload);
 
     //   The menu rows this window built, in the order the menus hold them.
-    const std::vector<std::string> &the_rows() const { return rows_; }
-    const MenuRow *the_row(const std::string &name) const;
-    std::string the_menu_titles() const;
+    const std::vector<std::string> &rows() const { return rows_; }
+    const MenuRow *row(const std::string &name) const;
+    std::string menu_title_lines() const;
     int rows_in_the_menu(const std::string &menu) const;
     void set_the_row_tick(const std::string &name, bool on);
-    bool the_row_tick(const std::string &name) const;
-    bool the_row_can_act(const MenuAction &row) const;
+    bool row_tick(const std::string &name) const;
+    bool row_can_act(const MenuAction &row) const;
 
     void note_the_call(const operators::OperatorCallEvent &the_call) override;
     void note_the_scope_closed(const operators::OperatorScopeReport &the_scope) override;
@@ -269,7 +270,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     //   The QML side of this window: it hands the scene over once, registers every item a call may name, and calls
     //   these entries back. Nothing here climbs the object tree to find something.
     Q_INVOKABLE void attach_window(QQuickWindow *window);
-    QQuickWindow *the_window() const { return window_.data(); }
+    QQuickWindow *window() const { return window_.data(); }
     Q_INVOKABLE void register_named(const QString &name, QObject *item);
     Q_INVOKABLE void menu_row_triggered(const QString &name);
     //   The scene's half of the key entry: a press the item that holds the keyboard let go, answered by the keymap
@@ -296,24 +297,24 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
     bool console_is_shown() const { return published_.console_shown; }
     bool help_is_shown() const { return published_.help_shown; }
 
-    QColor color_window() const { return the_application_colour(QPalette::Window); }
-    QColor color_window_text() const { return the_application_colour(QPalette::WindowText); }
-    QColor color_disabled_text() const { return the_application_colour(QPalette::Disabled, QPalette::WindowText); }
-    QColor color_text() const { return the_application_colour(QPalette::Text); }
-    QColor color_mid() const { return the_application_colour(QPalette::Mid); }
-    QColor color_button() const { return the_application_colour(QPalette::Button); }
-    QColor color_link() const { return the_application_colour(QPalette::Link); }
-    QColor color_highlight() const { return the_application_colour(QPalette::Highlight); }
-    QColor color_highlighted_text() const { return the_application_colour(QPalette::HighlightedText); }
-    QColor color_base() const { return the_application_colour(QPalette::Base); }
-    QColor color_alternate_base() const { return the_application_colour(QPalette::AlternateBase); }
-    QColor color_row_band() const { return the_row_band_colour(); }
-    QColor color_selected_key() const { return the_selected_key_fill(); }
-    QColor color_selection_main() const { return the_selection_fill(true); }
-    QColor color_selection_member() const { return the_selection_fill(false); }
-    QColor color_selection_text() const { return the_selection_text(); }
-    QColor color_check_fill() const { return the_check_paint().fill; }
-    QColor color_check_text() const { return the_check_paint().text; }
+    QColor color_window() const { return application_colour(QPalette::Window); }
+    QColor color_window_text() const { return application_colour(QPalette::WindowText); }
+    QColor color_disabled_text() const { return application_colour(QPalette::Disabled, QPalette::WindowText); }
+    QColor color_text() const { return application_colour(QPalette::Text); }
+    QColor color_mid() const { return application_colour(QPalette::Mid); }
+    QColor color_button() const { return application_colour(QPalette::Button); }
+    QColor color_link() const { return application_colour(QPalette::Link); }
+    QColor color_highlight() const { return application_colour(QPalette::Highlight); }
+    QColor color_highlighted_text() const { return application_colour(QPalette::HighlightedText); }
+    QColor color_base() const { return application_colour(QPalette::Base); }
+    QColor color_alternate_base() const { return application_colour(QPalette::AlternateBase); }
+    QColor color_row_band() const { return row_band_colour(); }
+    QColor color_selected_key() const { return selected_key_fill(); }
+    QColor color_selection_main() const { return selection_fill(true); }
+    QColor color_selection_member() const { return selection_fill(false); }
+    QColor color_selection_text() const { return selection_text(); }
+    QColor color_check_fill() const { return check_paint().fill; }
+    QColor color_check_text() const { return check_paint().text; }
 
   signals:
     void title_text_changed();
@@ -326,9 +327,9 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
   private:
     void load_the_scene();
     void build_the_menu_rows();
-    void the_one_row_of_the_table(const MenuAction &row, bool *checkable, bool *checked) const;
+    void one_row_of_the_table(const MenuAction &row, bool *checkable, bool *checked) const;
     void shut_the_panel(session::AppPanel panel);
-    std::vector<RowMenuItem> the_menu_of_the_row(const std::string &identity) const;
+    std::vector<RowMenuItem> menu_of_the_row(const std::string &identity) const;
     std::string run_the_row_menu_item(const std::string &name, const std::string &identity);
     bool land_a_field(const std::string &component, double value, const std::string &phase, std::string *problem);
     //   A step of a cell: how many notches one arrow or one drag pixel went. A pose cell's step is the properties
@@ -342,7 +343,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
 
     //   The publish: the whole projection of this instant, the one write per cell of the table below, and the reading of
     //   what it cost. A publish adds no device work, waits for no other thread and starts no event loop of its own.
-    TheProjection the_projection_now();
+    TheProjection projection_now();
     void publish_the_projection();
     void record_the_publish(long long micros);
 
@@ -354,7 +355,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
         bool (*moved)(const TheProjection &was, const TheProjection &now);
         void (MainWindow::*tell)(const TheProjection &was, const TheProjection &now);
     };
-    static const std::vector<ThePublish> &the_publish_table();
+    static const std::vector<ThePublish> &publish_table();
     void tell_the_title(const TheProjection &was, const TheProjection &now);
     void tell_the_status(const TheProjection &was, const TheProjection &now);
     void tell_the_help(const TheProjection &was, const TheProjection &now);
@@ -415,7 +416,7 @@ class MainWindow : public QObject, public host::HostView, private operators::Ope
 
 //   The window this run has: the calls of this layer read it out of the environment, because the scene is not one of
 //   the three values and a call cannot be handed it.
-MainWindow *the_window_of_this_run();
+MainWindow *window_of_this_run();
 void note_the_window(MainWindow &window);
 void forget_the_window(MainWindow &window);
 

@@ -23,7 +23,7 @@ namespace {
 
 std::string cell(const char *name, std::size_t value) { return std::string(" ") + name + "=" + std::to_string(value); }
 
-RenderCoreFrame the_frame_of(const cpu_render::RenderRequest &request, const mmdm::values::BoneOverlayFacts &bones) {
+RenderCoreFrame frame_of(const cpu_render::RenderRequest &request, const mmdm::values::BoneOverlayFacts &bones) {
     RenderCoreFrame frame;
     frame.pixels = QSize(request.width, request.height);
     frame.view_projection = mat4_mul(request.projection, request.view);
@@ -142,8 +142,7 @@ bool OffscreenFrame::open_the_target(const QSize &pixels, std::string *failure) 
     return true;
 }
 
-bool OffscreenFrame::the_device_and_the_target_for(const RhiRequest &backend, const QSize &pixels,
-                                                   std::string *failure) {
+bool OffscreenFrame::device_and_the_target_for(const RhiRequest &backend, const QSize &pixels, std::string *failure) {
     if (graphics_ == nullptr || backend_.name != backend.name) {
         //   另一块设备是另一个世界：目标、管线与那些缓冲都跟着它走。
         give_everything_back();
@@ -174,14 +173,14 @@ std::string OffscreenFrame::make_sure_the_device_stands(const RhiRequest &backen
 
 cpu_render::RenderImage OffscreenFrame::draw(const RhiRequest &backend, const cpu_render::RenderRequest &request,
                                              const mmdm::values::BoneOverlayFacts &bones) {
-    return draw_the_batch_with(backend, the_frame_of(request, bones));
+    return draw_the_batch_with(backend, frame_of(request, bones));
 }
 
 cpu_render::RenderImage OffscreenFrame::draw_the_batch(const RenderCoreFrame &frame) {
     cpu_render::RenderImage image;
     RhiRequest backend;
     std::string refusal;
-    if (!the_backend_this_run_asks_for(&backend, &refusal)) {
+    if (!backend_this_run_asks_for(&backend, &refusal)) {
         image.problem = refusal;
         return image;
     }
@@ -197,7 +196,7 @@ cpu_render::RenderImage OffscreenFrame::draw_the_batch_with(const RhiRequest &ba
                         std::to_string(pixels.width()) + "x" + std::to_string(pixels.height());
         return image;
     }
-    if (!the_device_and_the_target_for(backend, pixels, &failure)) {
+    if (!device_and_the_target_for(backend, pixels, &failure)) {
         image.problem = failure;
         return image;
     }

@@ -12,7 +12,7 @@ namespace gui {
 //   module: the language named in the environment, or the system locale's language when nothing was named.
 enum class Language { English, Chinese };
 
-Language the_language();
+Language language();
 const char *language_code(Language language);
 void choose_the_language(Language language);
 bool a_language_is_named(const std::string &code, Language *out);
@@ -25,7 +25,7 @@ QString tr(const std::string &key);
 
 //   Whether the loaded catalog carries a line for this key in this language. tr() falls back to English and then to
 //   the key itself, so it cannot answer this: a missing line is exactly what the fallback hides.
-bool the_catalog_holds(const std::string &key, const std::string &language);
+bool catalog_holds(const std::string &key, const std::string &language);
 
 //   A menu entry's label and status text, from the stable name of the entry (mmdm_action_new_project -> action.new_project).
 QString an_action_label(const std::string &name);
@@ -42,7 +42,7 @@ struct CatalogRecord {
     std::string problem;
 };
 
-const CatalogRecord &the_catalog();
+const CatalogRecord &catalog();
 std::string catalog_notice();
 
 }

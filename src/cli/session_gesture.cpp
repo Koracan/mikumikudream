@@ -213,7 +213,7 @@ std::string port_file_body(const std::string &address, int port, long long pid) 
     return body;
 }
 
-bool the_socket_library_is_up() {
+bool socket_library_is_up() {
 #ifdef _WIN32
     WSADATA startup;
     return ::WSAStartup(MAKEWORD(2, 2), &startup) == 0;
@@ -446,7 +446,7 @@ void let_go_of_the_stop_signals() {
 //   One host: the port answers on this run's own turn, so the loop below is the host's clock and the wire thread only
 //   queues what came in.
 int run_the_host(int wanted_port) {
-    if (!the_socket_library_is_up()) {
+    if (!socket_library_is_up()) {
         refuse("--session host: the socket library did not start (WSAStartup failed), so no port can be published;"
                " nothing was done");
         return operators::kRefused;
@@ -530,7 +530,7 @@ std::wstring this_executable() {
     }
 }
 #else
-std::string the_target_of(const std::string &link) {
+std::string target_of(const std::string &link) {
     std::vector<char> buffer(1024);
     for (;;) {
         const ssize_t got = ::readlink(link.c_str(), buffer.data(), buffer.size());
@@ -542,16 +542,16 @@ std::string the_target_of(const std::string &link) {
     }
 }
 
-std::string this_executable() { return the_target_of("/proc/self/exe"); }
+std::string this_executable() { return target_of("/proc/self/exe"); }
 
-bool the_image_of(long long pid, std::string *image) {
-    *image = the_target_of("/proc/" + std::to_string(pid) + "/exe");
+bool image_of(long long pid, std::string *image) {
+    *image = target_of("/proc/" + std::to_string(pid) + "/exe");
     return !image->empty();
 }
 
 //   A process has ended when its number is in no process list; the host this gesture ends is nobody's child here, so
 //   there is nothing to reap and nothing more to wait on than that.
-bool the_process_has_ended(long long pid, int milliseconds) {
+bool process_has_ended(long long pid, int milliseconds) {
     int waited = 0;
     for (;;) {
         if (::kill(static_cast<pid_t>(pid), 0) != 0 && errno == ESRCH)
@@ -567,7 +567,7 @@ bool the_process_has_ended(long long pid, int milliseconds) {
 //   start puts one host in the background and prints where it answers: the child publishes its own line on a pipe this
 //   end read, so the number printed is the child's own reading and not a guess.
 int start_the_host(int wanted_port) {
-    if (!the_socket_library_is_up()) {
+    if (!socket_library_is_up()) {
         refuse("--session start: the socket library did not start (WSAStartup failed), so this program cannot ask"
                " whether a host is already serving this data root; nothing was done");
         return operators::kRefused;
@@ -872,7 +872,7 @@ int stop_the_host() {
     //   one this gesture ends is the one whose image is this program and nobody else.
     std::string image;
     const std::string self = this_executable();
-    if (self.empty() || !the_image_of(file.pid, &image) || image != self) {
+    if (self.empty() || !image_of(file.pid, &image) || image != self) {
         refuse("--session stop: the port file " + file.path + " names pid " + std::to_string(file.pid) +
                ", which is not this program; this gesture ends only the background host this program starts; nothing"
                " was done");
@@ -880,10 +880,10 @@ int stop_the_host() {
     }
 
     ::kill(target, SIGTERM);
-    bool gone = the_process_has_ended(file.pid, 10000);
+    bool gone = process_has_ended(file.pid, 10000);
     if (!gone) {
         ::kill(target, SIGKILL);
-        gone = the_process_has_ended(file.pid, 2000);
+        gone = process_has_ended(file.pid, 2000);
     }
     if (!gone) {
         refuse("--session stop: the process this data root published (pid " + std::to_string(file.pid) +

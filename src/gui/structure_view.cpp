@@ -17,7 +17,7 @@ namespace {
 //   The text a row draws inside its own column: the column's right edge minus the panel's inset, the space the row
 //   already spent on its levels and the three pixels between the symbol and the name. A name wider than this is elided,
 //   and the reading says so by the metric alone.
-int the_text_width_of(int level, int name_advance, int object_column, int panel_inset) {
+int text_width_of(int level, int name_advance, int object_column, int panel_inset) {
     const int left = panel_inset + (level + 1) * StructureView::kIndentation + 3;
     const int room = std::max(0, object_column - left - 3);
     return std::min(room, name_advance);
@@ -188,12 +188,12 @@ void StructureView::retranslate() {
     emit changed();
 }
 
-int StructureView::the_row_of(const std::string &identity) const {
+int StructureView::row_of(const std::string &identity) const {
     const auto found = at_the_row_.find(identity);
     return found == at_the_row_.end() ? -1 : found->second;
 }
 
-bool StructureView::the_row_is_a_group(const std::string &identity) const {
+bool StructureView::row_is_a_group(const std::string &identity) const {
     values::RowIdentity parsed;
     return values::parse_row_identity(identity, &parsed) && parsed.kind == values::RowKind::Group;
 }
@@ -252,7 +252,7 @@ std::vector<std::string> StructureView::folded_rows() const {
 bool StructureView::press_the_indicator(const std::string &identity) {
     if (rows_model_ == nullptr)
         return false;
-    const int row = the_row_of(identity);
+    const int row = row_of(identity);
     if (row < 0)
         return false;
     const QModelIndex at = rows_model_->index(row, 0);
@@ -303,7 +303,7 @@ StructureView::ClickGesture StructureView::a_click_gesture_of(int modifiers) {
     return ClickGesture::Replace;
 }
 
-std::vector<std::string> StructureView::the_range_between(const std::string &anchor, const std::string &target) const {
+std::vector<std::string> StructureView::range_between(const std::string &anchor, const std::string &target) const {
     std::vector<std::string> out;
     int from = -1;
     int to = -1;
@@ -330,7 +330,7 @@ std::vector<std::string> StructureView::the_range_between(const std::string &anc
 }
 
 std::vector<std::pair<std::string, values::SelectMode>>
-StructureView::the_rows_this_click_names(const std::string &identity, ClickGesture gesture) const {
+StructureView::rows_this_click_names(const std::string &identity, ClickGesture gesture) const {
     std::vector<std::pair<std::string, values::SelectMode>> out;
     values::RowIdentity target;
     if (!values::parse_row_identity(identity, &target))
@@ -348,7 +348,7 @@ StructureView::the_rows_this_click_names(const std::string &identity, ClickGestu
     const bool have_anchor = values::parse_row_identity(current_, &anchor);
     const bool a_bone = target.kind == values::RowKind::Bone || target.kind == values::RowKind::Ik;
     if (gesture == ClickGesture::Extend && a_bone && have_anchor && anchor.model == target.model) {
-        for (const std::string &one : the_range_between(current_, identity))
+        for (const std::string &one : range_between(current_, identity))
             out.emplace_back(one, values::SelectMode::Add);
         out.emplace_back(identity, values::SelectMode::Add);
         return out;
@@ -360,7 +360,7 @@ StructureView::the_rows_this_click_names(const std::string &identity, ClickGestu
 void StructureView::notify_the_click(const std::string &identity, ClickGesture gesture) {
     if (!row_clicked_)
         return;
-    for (const std::pair<std::string, values::SelectMode> &one : the_rows_this_click_names(identity, gesture))
+    for (const std::pair<std::string, values::SelectMode> &one : rows_this_click_names(identity, gesture))
         row_clicked_(one.first, one.second);
 }
 
@@ -371,15 +371,15 @@ void StructureView::set_the_current_row(const std::string &identity) {
     emit changed();
     const int index = current_visible_index();
     if (index >= 0)
-        emit the_current_row_moved(index);
+        emit current_row_moved(index);
 }
 
 void StructureView::click_the_row(const std::string &identity, ClickGesture gesture) {
-    if (the_row_is_a_group(identity)) {
+    if (row_is_a_group(identity)) {
         press_the_indicator(identity);
         return;
     }
-    const std::vector<std::pair<std::string, values::SelectMode>> rows = the_rows_this_click_names(identity, gesture);
+    const std::vector<std::pair<std::string, values::SelectMode>> rows = rows_this_click_names(identity, gesture);
     set_the_current_row(identity);
     if (!row_clicked_)
         return;
@@ -402,7 +402,7 @@ void StructureView::delete_pressed() { ++delete_keys_ignored_; }
 void StructureView::fold_the_current_row(bool folded) {
     if (rows_model_ == nullptr || filter_ == nullptr || current_.empty())
         return;
-    const int row = the_row_of(current_);
+    const int row = row_of(current_);
     if (row < 0)
         return;
     const QModelIndex at = rows_model_->index(row, 0);
@@ -418,7 +418,7 @@ void StructureView::right_pressed() { fold_the_current_row(true); }
 void StructureView::left_pressed() { fold_the_current_row(false); }
 
 int StructureView::current_visible_index() const {
-    const int row = the_row_of(current_);
+    const int row = row_of(current_);
     return row >= 0 && filter_ != nullptr ? filter_->visible_index_of(row) : -1;
 }
 
@@ -435,8 +435,8 @@ void StructureView::move_the_current_row(int delta) {
         return;
     current_ = identity;
     emit changed();
-    emit the_current_row_moved(next);
-    if (!the_row_is_a_group(identity))
+    emit current_row_moved(next);
+    if (!row_is_a_group(identity))
         notify_the_click(identity, ClickGesture::Replace);
 }
 
@@ -450,7 +450,7 @@ void StructureView::note_the_view(int panel_width, int content_x, int content_y)
 
 bool StructureView::open_the_row_menu(const QString &identity) {
     const std::string id = identity.toStdString();
-    if (the_row_of(id) < 0 || !items_of_)
+    if (row_of(id) < 0 || !items_of_)
         return false;
     set_the_current_row(id);
     menu_identity_ = id;
@@ -483,7 +483,7 @@ QString StructureView::choose_the_menu_item(int item) {
 RowMenu StructureView::open_the_menu(const std::string &identity, int item) {
     RowMenu answer;
     answer.identity = identity;
-    answer.found = the_row_of(identity) >= 0;
+    answer.found = row_of(identity) >= 0;
     if (!answer.found || !items_of_)
         return answer;
     set_the_current_row(identity);
@@ -564,7 +564,7 @@ StructureView::LiveReading StructureView::live_reading(int panel_inset) const {
         out.missing.push_back("current");
         return out;
     }
-    const int row = the_row_of(current_);
+    const int row = row_of(current_);
     const bool visible = row >= 0 && (filter_ == nullptr || filter_->row_is_visible(row));
     if (row < 0 || !visible) {
         out.missing.push_back("current_indent");
@@ -585,7 +585,7 @@ StructureView::LiveReading StructureView::live_reading(int panel_inset) const {
     const QString name = at.data(RowsModel::NameRole).toString();
     const int advance =
         (paint_of(current_) == SelectionPaint::Main ? bold_metrics : normal_metrics).horizontalAdvance(name);
-    const int width = the_text_width_of(level, advance, columns_.object, panel_inset);
+    const int width = text_width_of(level, advance, columns_.object, panel_inset);
     out.text_rect = QRect(panel_inset + out.current_indent + 3, y, width, kRowHeight);
     if (width <= 0)
         out.missing.push_back("text_rect");

@@ -30,7 +30,7 @@ struct ScriptArguments {
     std::vector<std::string> script_args;
     std::string problem;
 };
-ScriptArguments the_script_this_line_names(const std::vector<std::string> &args);
+ScriptArguments script_this_line_names(const std::vector<std::string> &args);
 
 //   One script file, or '-' for the bytes on the standard input: the rc is the exit code the run ends on, a failure
 //   names '<stdin>' when the script came from there, and sys.argv[0] is the word the caller wrote.

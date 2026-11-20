@@ -55,7 +55,7 @@ CameraGizmoFacts camera_gizmo_of(const CameraParameters &camera, float aspect, b
 //   看着的那台相机自己"。视口用的是编辑器相机（鼠标一拨它就启用）时你站在外面，才有"它在哪里、朝哪边"可看；
 //   视口就是场景相机自己时（视角附着着它是其中一种）你在它里面，画出来的只是贴着画面边的一圈，也没有一个
 //   像素可点。
-bool the_camera_gizmo_is_drawn(const EditorCamera &editor, bool view_attached, bool overlay);
+bool camera_gizmo_is_drawn(const EditorCamera &editor, bool view_attached, bool overlay);
 
 //   视锥的那八条线段：眼点到四个角，四个角围成的那一圈。它们是叠加层里过深度的那一半（session/bone_overlay.h）。
 std::vector<cpu_render::LineSegment> camera_frustum_lines(const CameraGizmoFacts &gizmo);

@@ -192,7 +192,7 @@ struct JointRowShape {
     std::string note;
 };
 
-JointRowShape the_row_of_a_joint(const Joint &joint);
+JointRowShape row_of_a_joint(const Joint &joint);
 
 inline JointType spec_joint_type(int type_byte) {
     switch (type_byte) {
@@ -266,7 +266,7 @@ struct BulletPhysicsStepper::Impl {
     bool preroll_end_boxes_built = false;
     bool start_frame_boxes_built = false;
     std::uint64_t joint_assets = 0;
-    JointBoxStatic joint_geometry;
+    JointBoxStatic joint_geometry_cache;
     bool joint_geometry_holds = false;
     long long joint_geometry_builds = 0;
     long long joint_geometry_reuses = 0;
@@ -372,8 +372,8 @@ struct BulletPhysicsStepper::Impl {
                const Vec3 &gravity, PhysicsRunReport &report);
     void build_ground(PhysicsRunReport &report);
     void build_the_host_index();
-    bool the_channel_poses_the_model(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
-                                     std::size_t model) const;
+    bool channel_poses_the_model(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
+                                 std::size_t model) const;
     bool is_a_host_bone(std::size_t model, std::size_t bone) const;
     btTransform pose_a_refresh_would_write(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
                                            std::size_t model, std::size_t bone, bool posed) const;
@@ -391,7 +391,7 @@ struct BulletPhysicsStepper::Impl {
     void capture_box_poses(const std::vector<PhysicsModelSource> &models, JointBoxBodies &out) const;
     void reach_the_preroll_end(const std::vector<PhysicsModelSource> &models);
     void reach_the_start_frame(const std::vector<PhysicsModelSource> &models);
-    const JointBoxStatic &the_joint_geometry(const std::vector<PhysicsModelSource> &models);
+    const JointBoxStatic &joint_geometry(const std::vector<PhysicsModelSource> &models);
     const JointBoxSnapshot &built_boxes(const std::vector<PhysicsModelSource> &models, PhysicsBoxPoint point);
     PhysicsFeasibilitySnapshot feasibility(const std::vector<PhysicsModelSource> &models, PhysicsBoxPoint point);
     void build_body(const std::vector<PhysicsModelSource> &models, const PhysicsProfile &profile,

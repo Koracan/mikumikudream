@@ -86,7 +86,7 @@ bool a_standard_category(MorphCategory category) {
 }
 
 //   The camera lane is the scene's own track: a top-level row beside each model's own row, belonging to none of them.
-values::Row the_camera_row(const EditData &edit) {
+values::Row camera_row(const EditData &edit) {
     values::Row camera;
     camera.identity = values::RowIdentity{values::RowKind::Camera, 0, std::string(), 0};
     camera.name = "camera";
@@ -282,10 +282,10 @@ std::vector<values::Row> a_model_tree(const EditData &edit, int which, const Mod
 //   The other half of the key: the identity of every asset these rows were spelled from, in model order. It is the
 //   file on disk (path, bytes, when it was written) and not the value that named it, and a model this run could not
 //   parse spells none - so a file that appears or is replaced under the same path moves this cell.
-std::string the_asset_cell_of(const EditData &edit) {
+std::string asset_cell_of(const EditData &edit) {
     std::string cell;
     for (std::size_t index = 0; index < edit.models(); index++) {
-        const ModelAsset *asset = the_asset_of(edit, index);
+        const ModelAsset *asset = asset_of(edit, index);
         if (index != 0)
             cell += "|";
         cell += asset != nullptr ? asset->key.text() : std::string("-");
@@ -295,25 +295,25 @@ std::string the_asset_cell_of(const EditData &edit) {
 
 }
 
-const values::RowModel &the_rows_of(const EditData &edit) {
-    DerivedStore &derived = the_derived_store();
+const values::RowModel &rows_of(const EditData &edit) {
+    DerivedStore &derived = derived_store();
     //   The assets are bound before the key is read: a file that changed under this value is not a change of the
     //   value, and only this step notices it.
     bind_the_assets(edit);
-    const std::string assets = the_asset_cell_of(edit);
+    const std::string assets = asset_cell_of(edit);
     const Identity version = edit.identity();
-    if (!derived.the_rows_still_answer(version, assets)) {
+    if (!derived.rows_still_answer(version, assets)) {
         values::RowModel rows;
         {
             values::PhaseTimer timer(values::Phase::RowModel);
             rows.has_model = edit.models() != 0;
-            values::Row camera = the_camera_row(edit);
+            values::Row camera = camera_row(edit);
             rows.roots.push_back(camera.identity.text());
             rows.rows.push_back(std::move(camera));
             ++rows.camera_rows;
             for (std::size_t which = 0; which < edit.models(); ++which) {
                 std::vector<values::Row> tree =
-                    a_model_tree(edit, static_cast<int>(which), the_asset_of(edit, which), rows);
+                    a_model_tree(edit, static_cast<int>(which), asset_of(edit, which), rows);
                 if (tree.empty())
                     continue;
                 rows.roots.push_back(tree.front().identity.text());
@@ -328,12 +328,11 @@ const values::RowModel &the_rows_of(const EditData &edit) {
 
 namespace {
 
-Answer the_rows_this_value_shows(const Params &, const EditData &edit, const session::View &,
-                                 const session::EditStack &) {
-    const values::RowModel &rows = the_rows_of(edit);
+Answer rows_this_value_shows(const Params &, const EditData &edit, const session::View &, const session::EditStack &) {
+    const values::RowModel &rows = rows_of(edit);
     Answer answer;
     answer.reading.shape = AnswerShape::RowModel;
-    answer.reading.text = the_rows_text(rows);
+    answer.reading.text = rows_text(rows);
     answer.log.assign(
         1,
         log_line(LogLevel::Ok, "row_model: " + std::to_string(rows.rows.size()) + " row(s) over " +
@@ -349,14 +348,14 @@ Answer the_rows_this_value_shows(const Params &, const EditData &edit, const ses
 
 //   The face and the purity are read off the implementation, never written in a declaration: these two lines are what
 //   proves it.
-static_assert(writes_of_the_implementation<decltype(&the_rows_this_value_shows)>.empty());
-static_assert(!touches_the_state_of_the_implementation<decltype(&the_rows_this_value_shows)>);
+static_assert(writes_of_the_implementation<decltype(&rows_this_value_shows)>.empty());
+static_assert(!touches_the_state_of_the_implementation<decltype(&rows_this_value_shows)>);
 
 }
 
 void register_the_rows_family() {
     Operator rows{"row_model", OperatorVisibility::Visible};
-    rows.set_the_implementation(the_rows_this_value_shows);
+    rows.set_the_implementation(rows_this_value_shows);
     rows.summary =
         "the row model of this session, read now: one row per model / display-frame group / ungrouped group / morph"
         " category / morph / camera / ik bone / controller (the controllers group holds the controllers that are not"

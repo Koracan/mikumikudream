@@ -8,9 +8,9 @@ namespace mmdm {
 namespace {
 
 //   One streaming state per thread: an identity call never recurses, so a call allocates nothing.
-XXH3_state_t *the_state() {
-    thread_local XXH3_state_t *state = XXH3_createState();
-    return state;
+XXH3_state_t *state() {
+    thread_local XXH3_state_t *handle = XXH3_createState();
+    return handle;
 }
 
 //   XXH3 hands back 128 bits and an identity is 256, so the same bytes are hashed twice under two seeds.
@@ -120,18 +120,18 @@ Identity merkle_identity(const char *label, const Identity *children, std::size_
         head.identity(children[i]);
 
     const std::span<const char> head_bytes = head.value();
-    XXH3_state_t *state = the_state();
+    XXH3_state_t *handle = state();
     std::uint8_t wide[32];
-    XXH3_128bits_reset(state);
-    XXH3_128bits_update(state, head_bytes.data(), head_bytes.size());
+    XXH3_128bits_reset(handle);
+    XXH3_128bits_update(handle, head_bytes.data(), head_bytes.size());
     if (!payload.empty())
-        XXH3_128bits_update(state, payload.data(), payload.size());
-    write_16(wide, XXH3_128bits_digest(state));
-    XXH3_128bits_reset_withSeed(state, kSecondSeed);
-    XXH3_128bits_update(state, head_bytes.data(), head_bytes.size());
+        XXH3_128bits_update(handle, payload.data(), payload.size());
+    write_16(wide, XXH3_128bits_digest(handle));
+    XXH3_128bits_reset_withSeed(handle, kSecondSeed);
+    XXH3_128bits_update(handle, head_bytes.data(), head_bytes.size());
     if (!payload.empty())
-        XXH3_128bits_update(state, payload.data(), payload.size());
-    write_16(wide + 16, XXH3_128bits_digest(state));
+        XXH3_128bits_update(handle, payload.data(), payload.size());
+    write_16(wide + 16, XXH3_128bits_digest(handle));
 
     Identity out;
     std::memcpy(out.bytes.data(), wide, out.bytes.size());

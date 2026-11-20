@@ -38,7 +38,7 @@ namespace operators {
 
 namespace {
 
-std::string the_default_spec_dir() { return executable_dir() + "/fixtures/specs"; }
+std::string default_spec_dir() { return executable_dir() + "/fixtures/specs"; }
 
 std::string joined_path(const std::string &dir, const std::string &name) {
     if (dir.empty())
@@ -47,7 +47,7 @@ std::string joined_path(const std::string &dir, const std::string &name) {
     return (last == '/' || last == '\\') ? dir + name : dir + "/" + name;
 }
 
-std::vector<std::uint8_t> the_bytes_of(const std::string &text) {
+std::vector<std::uint8_t> bytes_of(const std::string &text) {
     return std::vector<std::uint8_t>(text.begin(), text.end());
 }
 
@@ -87,7 +87,7 @@ Sample take_the_sample_name(const std::string &path, const std::vector<std::uint
     return sample;
 }
 
-std::vector<std::string> the_spec_names(const std::string &dir) {
+std::vector<std::string> spec_names(const std::string &dir) {
     std::vector<std::string> names;
     std::error_code error;
     const std::filesystem::path root(from_utf8(dir));
@@ -104,7 +104,7 @@ std::vector<std::string> the_spec_names(const std::string &dir) {
 
 //   The project document this value writes: every cell comes from the three values, so a save is the value's own
 //   statement about itself and never a second copy of what some host remembered.
-values::ProjectDocument the_project_document(const EditData &edit, const session::View &view, const std::string &path) {
+values::ProjectDocument project_document(const EditData &edit, const session::View &view, const std::string &path) {
     const ProjectValue &project = edit.project();
     values::ProjectDocument doc;
     doc.project_path = path;
@@ -113,13 +113,13 @@ values::ProjectDocument the_project_document(const EditData &edit, const session
     //   The two end numbers are what a load reads back: the end this document stands on, and the end its keys reach.
     //   They are equal when the end follows the keys and differ when the document pinned it, which is the whole of how
     //   a pinned end travels through a file.
-    doc.end_record = the_timeline_end(edit);
-    doc.end_live = the_live_end_of(edit);
+    doc.end_record = timeline_end(edit);
+    doc.end_live = live_end_of(edit);
     doc.scene_camera_keys = edit.camera_keys().to_a_sequence();
     doc.objects = project.objects();
     doc.gravity = project.gravity();
     doc.viewport = project.viewport();
-    const int displayed = the_display_frame(edit, view);
+    const int displayed = display_frame(edit, view);
     doc.viewport.frame = displayed < 0 ? edit.start_frame() : static_cast<FrameIndex>(displayed);
     doc.session = project.session();
     doc.unknown = project.unknown();
@@ -135,7 +135,7 @@ values::ProjectDocument the_project_document(const EditData &edit, const session
         values::ProjectModel &written = doc.models[index];
         written.identity = held->model_identity();
         written.transform = held->static_half().transform();
-        written.motion = the_motion_a_draft_writes(held->motion());
+        written.motion = motion_a_draft_writes(held->motion());
         written.unknown = held->record().unknown();
         written.graph.present = held->graph().present();
         written.graph.source = held->graph().source();
@@ -150,13 +150,13 @@ values::ProjectDocument the_project_document(const EditData &edit, const session
 }
 
 //   The one sentence a refusal and a log line both read.
-std::string the_unusable_target(const std::string &what, const std::string &path, const std::filesystem::path &parent) {
+std::string unusable_target(const std::string &what, const std::string &path, const std::filesystem::path &parent) {
     return what + " " + io::quote(path) + ": the DIRECTORY to write into does not exist:" + io::quote(parent.string()) +
            " - create the directory first, then write; this layer does NOT create the directory for you, and leaves NO"
            " half product behind.";
 }
 
-std::string the_target_is_a_directory(const std::string &what, const std::string &path) {
+std::string target_is_a_directory(const std::string &what, const std::string &path) {
     return what + " " + io::quote(path) +
            ": the target is already a DIRECTORY, so nothing can be written into it - the product path must point at a"
            " file (this layer does not guess which one you meant).";
@@ -177,17 +177,17 @@ Answer save_project(const Params &params, const EditData &edit, const session::V
     std::error_code error;
     const std::filesystem::path parent = target.parent_path();
     if (!parent.empty() && !std::filesystem::is_directory(parent, error)) {
-        answer.refuse(the_unusable_target("saving project", path, parent));
+        answer.refuse(unusable_target("saving project", path, parent));
         answer.reading.text = answer.refusal;
         return answer;
     }
     if (std::filesystem::is_directory(target, error)) {
-        answer.refuse(the_target_is_a_directory("saving project", path));
+        answer.refuse(target_is_a_directory("saving project", path));
         answer.reading.text = answer.refusal;
         return answer;
     }
-    const std::size_t written_model = the_current_model(edit, view).index;
-    values::ProjectDocument doc = the_project_document(edit, view, path);
+    const std::size_t written_model = current_model(edit, view).index;
+    values::ProjectDocument doc = project_document(edit, view, path);
     std::string text;
     std::string problem;
     if (!values::project_write(doc, &text, &problem)) {
@@ -196,7 +196,7 @@ Answer save_project(const Params &params, const EditData &edit, const session::V
         answer.reading.text = answer.refusal;
         return answer;
     }
-    const std::vector<std::uint8_t> bytes = the_bytes_of(text);
+    const std::vector<std::uint8_t> bytes = bytes_of(text);
     if (!install_the_bytes(path, bytes, &problem)) {
         answer.refuse("saving project " + io::quote(path) + " failed:" + problem);
         answer.reading.text = answer.refusal;
@@ -246,12 +246,12 @@ Answer export_camera(const Params &params, const EditData &edit, const session::
     std::error_code error;
     const std::filesystem::path parent = target.parent_path();
     if (!parent.empty() && !std::filesystem::is_directory(parent, error)) {
-        answer.refuse(the_unusable_target("export camera", path, parent));
+        answer.refuse(unusable_target("export camera", path, parent));
         answer.reading.text = answer.refusal;
         return answer;
     }
     if (std::filesystem::is_directory(target, error)) {
-        answer.refuse(the_target_is_a_directory("export camera", path));
+        answer.refuse(target_is_a_directory("export camera", path));
         answer.reading.text = answer.refusal;
         return answer;
     }
@@ -303,7 +303,7 @@ Answer generate_fixtures(const Params &params, const EditData &, const session::
     }
     std::string spec_dir = param_text(params, "spec-dir");
     if (spec_dir.empty())
-        spec_dir = the_default_spec_dir();
+        spec_dir = default_spec_dir();
     if (!directory_exists(spec_dir)) {
         answer.refuse("generate_fixtures: refusing: no spec dir - this call reads the .spec files of " + spec_dir +
                       (param_named(params, "spec-dir")
@@ -320,7 +320,7 @@ Answer generate_fixtures(const Params &params, const EditData &, const session::
                       "; nothing was written");
         return answer;
     }
-    const std::vector<std::string> names = the_spec_names(spec_dir);
+    const std::vector<std::string> names = spec_names(spec_dir);
     if (names.empty()) {
         answer.refuse("generate_fixtures: refusing: no .spec file in " + spec_dir +
                       " (the directory holds the spec texts, one per fixture); nothing was written");

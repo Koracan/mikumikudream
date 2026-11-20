@@ -10,7 +10,7 @@ std::vector<cpu_render::Renderer> interface_layer_renderers() {
     gpu.name = cpu_render::kGpuRendererName;
     //   这一格只交画法：设备、目标与核心在窗口手里，这一格按那台设备画（画不出来时它自己那句具名理由说了算）。
     gpu.render = [](const cpu_render::RenderRequest &request) { return gui::draw_the_frame_with_the_gpu(request); };
-    gpu.why_it_cannot_draw_now = [] { return gui::the_gpu_cannot_draw_now(); };
+    gpu.why_it_cannot_draw_now = [] { return gui::gpu_cannot_draw_now(); };
     return {gpu};
 }
 

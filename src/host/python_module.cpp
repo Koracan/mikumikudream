@@ -175,8 +175,8 @@ bool is_a_number_value(PyObject *item) {
 
 //   One value, spelled the way the parameter's type spells values: the kinds a type takes have their canonical text
 //   here, and a kind it does not take is the sentence the operator layer answers with.
-bool the_canonical_text_of(const std::string &operator_name, const operators::OperatorParam &spec, PyObject *value,
-                           std::string *out, std::string *problem) {
+bool canonical_text_of(const std::string &operator_name, const operators::OperatorParam &spec, PyObject *value,
+                       std::string *out, std::string *problem) {
     const operators::NativeValueKind kind = kind_of(value);
     const std::string what = kind == operators::NativeValueKind::NumberList && PySequence_Size(value) == 0
                                  ? "an empty " + kind_name(value)
@@ -271,7 +271,7 @@ bool params_from_kwargs(const std::string &operator_name, PyObject *kwargs, oper
         }
         std::string body;
         std::string problem;
-        if (!the_canonical_text_of(operator_name, *spec, value, &body, &problem)) {
+        if (!canonical_text_of(operator_name, *spec, value, &body, &problem)) {
             operators::OperatorResult refused;
             refused.refuse(problem);
             raise_refusal(g_invalid_params_error, operator_name, refused);
@@ -451,7 +451,7 @@ namespace {
 
 //  One interpreter interrupt makes json.loads fail: that is "this run was interrupted", not "the text this product
 //  produced is not JSON", and it is never cleared away.
-bool the_interpreter_was_interrupted() { return PyErr_ExceptionMatches(PyExc_KeyboardInterrupt); }
+bool interpreter_was_interrupted() { return PyErr_ExceptionMatches(PyExc_KeyboardInterrupt); }
 
 //  This version embeds one module: asking the person is done by that module's own calls and not by a second module, so
 //  this name is absent in every front end rather than missing in one run.

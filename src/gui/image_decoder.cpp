@@ -38,7 +38,7 @@ bool decode_with_the_image_stack(const std::string &path, cpu_render::DecodedIma
 
 }
 
-cpu_render::HostImageDecoder the_image_decoder() { return decode_with_the_image_stack; }
+cpu_render::HostImageDecoder image_decoder() { return decode_with_the_image_stack; }
 
 }
 }

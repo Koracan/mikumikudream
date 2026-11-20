@@ -169,8 +169,8 @@ class SkeletonEvaluator {
     };
     //   The skin of one row: kept when that row was made from the pose this model was last skinned for (the kept
     //   one is the pose, the morph weights and the instance it was made for), made and kept otherwise.
-    SkinnedModel the_skin_of(std::size_t model_index, const ModelEvaluation &row, const ModelAsset &asset,
-                             const InstanceTransform &transform);
+    SkinnedModel skin_of(std::size_t model_index, const ModelEvaluation &row, const ModelAsset &asset,
+                         const InstanceTransform &transform);
     //   The skin door of this evaluator: the result row of this model, skinned if the kept one is another pose's.
     void skin(const std::vector<EvaluationModelSource> &models, const PoseSet &poses, std::size_t model_index);
 
@@ -192,7 +192,7 @@ class SkeletonEvaluator {
     void note_the_pose_the_half_wrote(std::size_t model_index);
     //   这一拍求值这份模型用的那一份采样器（求值刚跑完时它就在）：IK 半边借它读控制器值，只读，不改这一层留着的
     //   状态。空指针 = 这份模型这一拍还没被采过，调用方得自己建一份。
-    const MotionSampler *the_sampler_of_the_beat(std::size_t model_index) const {
+    const MotionSampler *sampler_of_the_beat(std::size_t model_index) const {
         if (model_index >= samplers_.size() || samplers_[model_index] == nullptr)
             return nullptr;
         return &samplers_[model_index]->sampler;
@@ -215,12 +215,11 @@ class SkeletonEvaluator {
     void merge_the_warnings();
     //   The frame the per-model workers sample (the beat's own, unless a counter-proof arm asks otherwise).
     //   The trip the physics write-back leaves behind, with the skin pass on its tail: one round.
-    void the_trip_after_the_write_back(const std::vector<EvaluationModelSource> &models, const PoseSet &poses,
-                                       SkinTheModels skin, std::size_t skin_model);
+    void trip_after_the_write_back(const std::vector<EvaluationModelSource> &models, const PoseSet &poses,
+                                   SkinTheModels skin, std::size_t skin_model);
     //   Whether the trip above has to build this model's pose again instead of keeping the one that is resident.
-    bool the_fk_pass_has_to_run(std::size_t index, const PoseSet &poses,
-                                const std::vector<EvaluationModelSource> &models,
-                                const GestureOverride &candidate) const;
+    bool fk_pass_has_to_run(std::size_t index, const PoseSet &poses, const std::vector<EvaluationModelSource> &models,
+                            const GestureOverride &candidate) const;
 
     //   What a sampler is bound to: the parsed asset by address (one shared, immutable object), the motion value it
     //   borrowed (by address, since it reads through that reference) and the action by its own identity, so an edit
@@ -246,7 +245,7 @@ class SkeletonEvaluator {
     };
     MotionSampler &sampler_for(std::size_t model_index, const EvaluationModelSource &source);
     std::vector<std::unique_ptr<SamplerCache>> samplers_;
-    bool the_samplers_hold(const std::vector<EvaluationModelSource> &models) const;
+    bool samplers_hold(const std::vector<EvaluationModelSource> &models) const;
 
     //   The state the last evaluation left (its per-model runtime). The physics-only pass runs on it, and a
     //   trip on the same models keeps it: this is where a beat stops rebuilding what it could keep.

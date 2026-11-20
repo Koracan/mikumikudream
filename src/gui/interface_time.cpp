@@ -27,7 +27,7 @@ using operators::AnswerWith;
 using operators::DataType;
 using operators::Params;
 
-std::string the_keys_json(const session::SelectedKeys &keys) {
+std::string keys_json(const session::SelectedKeys &keys) {
     std::string out;
     keys.for_each([&](const session::SelectedKey &key) {
         out += (out.empty() ? "" : ",") + std::string("{\"row\":") + a_quoted(key.row) +
@@ -38,8 +38,7 @@ std::string the_keys_json(const session::SelectedKeys &keys) {
 
 //   The keys the grid paints red: the ones the selection holds that the motion still has. A held key whose motion
 //   row went away is still a cell of the value, but there is no diamond to paint.
-session::SelectedKeys the_selected_keys_the_rows_have(const session::KeySelection &the_keys,
-                                                      const values::RowModel &rows) {
+session::SelectedKeys selected_keys_the_rows_have(const session::KeySelection &the_keys, const values::RowModel &rows) {
     session::SelectedKeys out;
     the_keys.keys.for_each([&](const session::SelectedKey &key) {
         const values::Row *row = values::find_row(rows, key.row);
@@ -49,8 +48,7 @@ session::SelectedKeys the_selected_keys_the_rows_have(const session::KeySelectio
     return out;
 }
 
-std::string the_time_view_text(const TimeView &view, const session::KeySelection &the_keys,
-                               const values::RowModel &rows) {
+std::string time_view_text(const TimeView &view, const session::KeySelection &the_keys, const values::RowModel &rows) {
     const TimeView::Display display = view.display();
     std::string drawn;
     for (int slot = 0; slot < view.drawn_count(); ++slot)
@@ -68,13 +66,13 @@ std::string the_time_view_text(const TimeView &view, const session::KeySelection
            ",\"band_height\":" + an_integer(view.band_rect().height()) + ",\"drawn\":[" + drawn + "]" +
            ",\"selected_key_present\":" + (the_keys.present() ? "true" : "false") +
            ",\"selected_key_row\":" + a_quoted(main.row) + ",\"selected_key_frame\":" + an_integer(main.frame) +
-           ",\"selected_keys\":" + the_keys_json(the_keys.keys) +
-           ",\"selected_keys_shown\":" + the_keys_json(the_selected_keys_the_rows_have(the_keys, rows)) +
+           ",\"selected_keys\":" + keys_json(the_keys.keys) +
+           ",\"selected_keys_shown\":" + keys_json(selected_keys_the_rows_have(the_keys, rows)) +
            ",\"selected_key_anchor_row\":" + a_quoted(the_keys.anchor.row) +
            ",\"selected_key_anchor_frame\":" + an_integer(the_keys.anchor.frame) + "}";
 }
 
-const std::vector<operators::DataField> &the_time_view_declaration() {
+const std::vector<operators::DataField> &time_view_declaration() {
     static const std::vector<operators::DataField> cells{
         {"zoom", DataType::Integer},
         {"scroll", DataType::Integer},
@@ -134,7 +132,7 @@ const std::vector<operators::DataField> &the_time_view_declaration() {
     return cells;
 }
 
-const char *the_phase_name(TimeView::Gesture::Phase phase) {
+const char *phase_name(TimeView::Gesture::Phase phase) {
     switch (phase) {
     case TimeView::Gesture::Phase::Press:
         return "press";
@@ -148,7 +146,7 @@ const char *the_phase_name(TimeView::Gesture::Phase phase) {
     return "none";
 }
 
-const char *the_region_name(TimeView::Gesture::Region region) {
+const char *region_name(TimeView::Gesture::Region region) {
     switch (region) {
     case TimeView::Gesture::Region::Names:
         return "names";
@@ -172,14 +170,14 @@ std::string a_counted_key(int frame, int number) { return frame >= 0 ? an_intege
 //   The gesture this view holds, as the one answer a script reads: where the press landed, where the pointer stands now,
 //   what those two cells name, the diamond the press is on and the rectangle the two cells cover. It says nothing about
 //   what the gesture means - that is the script's call, made from this.
-std::string the_gesture_text(const TimeView &view) {
+std::string gesture_text(const TimeView &view) {
     const TimeView::Gesture &gesture = view.gesture();
     const std::string from_row = gesture.names_a_row() ? view.drawn_identity(gesture.from_slot) : std::string();
     const std::string to_row = gesture.to_slot >= 0 ? view.drawn_identity(gesture.to_slot) : std::string();
     const QRect band = gesture.band_rect;
-    return std::string("{\"phase\":") + a_quoted(the_phase_name(gesture.phase)) +
-           ",\"region\":" + a_quoted(the_region_name(gesture.region)) +
-           ",\"pointer\":" + a_quoted(the_region_name(gesture.pointer)) + ",\"from_row\":" + a_named_row(from_row) +
+    return std::string("{\"phase\":") + a_quoted(phase_name(gesture.phase)) +
+           ",\"region\":" + a_quoted(region_name(gesture.region)) +
+           ",\"pointer\":" + a_quoted(region_name(gesture.pointer)) + ",\"from_row\":" + a_named_row(from_row) +
            ",\"from_frame\":" + an_integer(gesture.from_frame) + ",\"to_row\":" + a_named_row(to_row) +
            ",\"to_frame\":" + an_integer(gesture.to_frame) +
            ",\"aggregate\":" + (gesture.aggregate ? "true" : "false") +
@@ -193,7 +191,7 @@ std::string the_gesture_text(const TimeView &view) {
            ",\"band_height\":" + an_integer(band.height()) + "}";
 }
 
-const std::vector<operators::DataField> &the_gesture_declaration() {
+const std::vector<operators::DataField> &gesture_declaration() {
     static const std::vector<operators::DataField> cells{
         {"phase",
          DataType::Text,
@@ -283,10 +281,10 @@ void register_the_time_calls() {
         "time_view", "the rows, the columns and the keys the time view shows", {},
         AnswerData{
             "the rows, the columns and the keys the time view shows, with the cells it is scrolled and zoomed by",
-            the_time_view_declaration()},
+            time_view_declaration()},
         [](const Params &, const EditData &edit, const session::View &session_view, const session::EditStack &) {
             Answer answer;
-            MainWindow *window = the_window_or_nothing("time_view", answer);
+            MainWindow *window = window_or_nothing("time_view", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
@@ -296,8 +294,7 @@ void register_the_time_calls() {
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            answer.reading.text =
-                the_time_view_text(*view, session_view.selection().keys, operators::the_rows_of(edit));
+            answer.reading.text = time_view_text(*view, session_view.selection().keys, operators::rows_of(edit));
             return answer;
         }));
 
@@ -318,10 +315,10 @@ void register_the_time_calls() {
         },
         AnswerData{
             "the rows, the columns and the keys the time view shows, with the cells it is scrolled and zoomed by",
-            the_time_view_declaration()},
+            time_view_declaration()},
         [](const Params &params, const EditData &edit, const session::View &session_view, const session::EditStack &) {
             Answer answer;
-            MainWindow *window = the_window_or_nothing("time_display", answer);
+            MainWindow *window = window_or_nothing("time_display", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
@@ -359,8 +356,7 @@ void register_the_time_calls() {
                 filter = static_cast<int>(parsed);
             }
             view->set_display(zoom, scroll, scroll_row, filter);
-            answer.reading.text =
-                the_time_view_text(*view, session_view.selection().keys, operators::the_rows_of(edit));
+            answer.reading.text = time_view_text(*view, session_view.selection().keys, operators::rows_of(edit));
             return answer;
         }));
 
@@ -376,7 +372,7 @@ void register_the_time_calls() {
                     {"landed", DataType::Text, false, {}, "the call the press ran, empty when it ran none"}}},
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
-            MainWindow *window = the_window_or_nothing("time_key", answer);
+            MainWindow *window = window_or_nothing("time_key", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
@@ -394,15 +390,13 @@ void register_the_time_calls() {
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            const std::string before = window->the_last_answer_command();
+            const std::string before = window->last_answer_command();
             const long long presses_before = view->delete_presses();
             view->send_key(Qt::Key_Delete);
             answer.reading.text =
                 std::string("{\"key\":") + a_quoted(key) +
                 ",\"presses\":" + an_integer(view->delete_presses() - presses_before) + ",\"landed\":" +
-                a_quoted(before == window->the_last_answer_command() ? std::string()
-                                                                     : window->the_last_answer_command()) +
-                "}";
+                a_quoted(before == window->last_answer_command() ? std::string() : window->last_answer_command()) + "}";
             return answer;
         }));
 
@@ -418,7 +412,7 @@ void register_the_time_calls() {
             AnswerWith<session::View> answer;
             answer.view() = view;
             answer.reading.shape = operators::AnswerShape::Text;
-            MainWindow *window = the_window_of_this_run();
+            MainWindow *window = window_of_this_run();
             TimeView *time_view = window != nullptr ? window->time_view() : nullptr;
             if (time_view == nullptr) {
                 answer.refuse("time_frame: this run has no time view, so there is no frame box;"
@@ -446,10 +440,10 @@ void register_the_time_calls() {
         {},
         AnswerData{
             "the gesture this view holds: its two cells, the diamond under the press and the rectangle between them",
-            the_gesture_declaration()},
+            gesture_declaration()},
         [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
-            MainWindow *window = the_window_or_nothing("time_gesture", answer);
+            MainWindow *window = window_or_nothing("time_gesture", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
@@ -460,7 +454,7 @@ void register_the_time_calls() {
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            answer.reading.text = the_gesture_text(*view);
+            answer.reading.text = gesture_text(*view);
             return answer;
         }));
 
@@ -489,7 +483,7 @@ void register_the_time_calls() {
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            const std::optional<FrameIndex> camera_end = edit.camera_keys().the_last_frame();
+            const std::optional<FrameIndex> camera_end = edit.camera_keys().last_frame();
             const int end = static_cast<int>(camera_end.has_value() ? *camera_end : edit.start_frame());
             const int start = static_cast<int>(edit.start_frame());
             int frame = static_cast<int>(view.cursor()) + ticks;

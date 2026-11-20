@@ -159,8 +159,8 @@ void BulletPhysicsStepper::Impl::build_the_host_index() {
     }
 }
 
-bool BulletPhysicsStepper::Impl::the_channel_poses_the_model(const std::vector<PhysicsModelSource> &models,
-                                                             const PoseSet &poses, std::size_t model) const {
+bool BulletPhysicsStepper::Impl::channel_poses_the_model(const std::vector<PhysicsModelSource> &models,
+                                                         const PoseSet &poses, std::size_t model) const {
     if (model >= models.size() || model >= bone_pose.size() || model >= poses.size())
         return false;
     return poses.at(model).aligned(models[model].asset->skeleton.bones.size());
@@ -408,7 +408,7 @@ void BulletPhysicsStepper::Impl::build_joint(const std::vector<PhysicsModelSourc
                                              const PhysicsProfile &profile, std::size_t model_index, int joint_index) {
     const ModelAsset &model = *models[model_index].asset;
     const Joint &joint = model.joints[static_cast<std::size_t>(joint_index)];
-    const bullet_stepper_detail::JointRowShape row = bullet_stepper_detail::the_row_of_a_joint(joint);
+    const bullet_stepper_detail::JointRowShape row = bullet_stepper_detail::row_of_a_joint(joint);
 
     const std::string label = format_text("model %zu '%s' joint %d '%s'", model_index, model.name.c_str(), joint_index,
                                           (joint.name.empty() ? joint.name_en : joint.name).c_str());

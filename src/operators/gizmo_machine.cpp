@@ -18,39 +18,39 @@ namespace operators {
 
 namespace gizmo_detail {
 
-FrameIndex the_frame_the_gesture_stands_on(const EditData &edit, const session::View &view) {
+FrameIndex frame_the_gesture_stands_on(const EditData &edit, const session::View &view) {
     if (view.gesture().frame >= 0)
         return static_cast<FrameIndex>(view.gesture().frame);
     const int recorded = edit.project().viewport().frame;
     if (recorded >= 0)
         return static_cast<FrameIndex>(recorded);
-    return the_frame_this_session_stands_on(edit, view);
+    return frame_this_session_stands_on(edit, view);
 }
 
-const SkeletonEvaluator &the_machine_at(const EditData &edit, const session::View &view, FrameIndex frame) {
-    DerivedStore &derived = the_derived_store();
-    derived.the_pose_at(edit, view, frame);
-    return *derived.the_rig_machine();
+const SkeletonEvaluator &machine_at(const EditData &edit, const session::View &view, FrameIndex frame) {
+    DerivedStore &derived = derived_store();
+    derived.pose_at(edit, view, frame);
+    return *derived.rig_machine();
 }
 
-const std::vector<ModelEvaluation> &the_pose_before_write_back(const EditData &edit, const session::View &view,
-                                                               FrameIndex frame) {
-    return the_machine_at(edit, view, frame).poses_before_write_back();
+const std::vector<ModelEvaluation> &pose_before_write_back(const EditData &edit, const session::View &view,
+                                                           FrameIndex frame) {
+    return machine_at(edit, view, frame).poses_before_write_back();
 }
 
-std::size_t the_model_the_selection_stands_on(const EditData &edit, const session::View &view) {
-    return the_current_model(edit, view).index;
+std::size_t model_the_selection_stands_on(const EditData &edit, const session::View &view) {
+    return current_model(edit, view).index;
 }
 
-const ModelAsset *the_standing_asset(const EditData &edit, const session::View &view) {
-    const std::size_t model = the_model_the_selection_stands_on(edit, view);
-    return model < edit.models() ? the_asset_of(edit, model) : nullptr;
+const ModelAsset *standing_asset(const EditData &edit, const session::View &view) {
+    const std::size_t model = model_the_selection_stands_on(edit, view);
+    return model < edit.models() ? asset_of(edit, model) : nullptr;
 }
 
-Quat the_parent_world_rotation(const EditData &edit, const session::View &view, FrameIndex frame, BoneIndex bone) {
-    const std::size_t model = the_model_the_selection_stands_on(edit, view);
-    const ModelAsset *asset = model < edit.models() ? the_asset_of(edit, model) : nullptr;
-    const std::vector<ModelEvaluation> &poses = the_pose_before_write_back(edit, view, frame);
+Quat parent_world_rotation(const EditData &edit, const session::View &view, FrameIndex frame, BoneIndex bone) {
+    const std::size_t model = model_the_selection_stands_on(edit, view);
+    const ModelAsset *asset = model < edit.models() ? asset_of(edit, model) : nullptr;
+    const std::vector<ModelEvaluation> &poses = pose_before_write_back(edit, view, frame);
     if (asset == nullptr || model >= poses.size() || bone < 0)
         return Quat{};
     const ModelEvaluation &evaluated = poses[model];
@@ -65,8 +65,8 @@ Quat the_parent_world_rotation(const EditData &edit, const session::View &view, 
     return quat_normalize(quat_mul(quat_from_mat4(pose.world), quat_conjugate(quat_from_mat4(pose.local))));
 }
 
-bool the_pixel_ray(const EditData &edit, const session::View &view, const ViewportSite &site, FrameIndex frame,
-                   float px, float py, session::Ray *out, std::string *error) {
+bool pixel_ray(const EditData &edit, const session::View &view, const ViewportSite &site, FrameIndex frame, float px,
+               float py, session::Ray *out, std::string *error) {
     if (!site.known()) {
         if (error != nullptr)
             *error = "[FAIL] gizmo: the pixels used for picking are " + std::to_string(site.width) + "x" +
@@ -76,7 +76,7 @@ bool the_pixel_ray(const EditData &edit, const session::View &view, const Viewpo
         return false;
     }
     const float aspect = site.aspect();
-    const CameraParameters camera = the_camera_the_viewport_looks_through(edit, view, frame).camera;
+    const CameraParameters camera = camera_the_viewport_looks_through(edit, view, frame).camera;
     if (!viewport_pixel_ray(camera, aspect, site.width, site.height, px, py, out, error)) {
         if (error != nullptr)
             *error = "[FAIL] gizmo: no ray for pixel (" + json::number(px) + ", " + json::number(py) + "): " + *error;
@@ -85,19 +85,19 @@ bool the_pixel_ray(const EditData &edit, const session::View &view, const Viewpo
     return true;
 }
 
-Vec3 the_world_translation(const Mat4 &matrix) { return Vec3{matrix.m[3], matrix.m[7], matrix.m[11]}; }
+Vec3 world_translation(const Mat4 &matrix) { return Vec3{matrix.m[3], matrix.m[7], matrix.m[11]}; }
 
-std::string the_transform_text(const Mat4 &matrix) {
+std::string transform_text(const Mat4 &matrix) {
     std::string out;
     for (int i = 0; i < 16; i++)
         out += (i == 0 ? "" : ",") + json::number(matrix.m[i]);
     return out;
 }
 
-values::GizmoHandleFamilyReading the_families_to_draw(const EditData &edit, const session::View &view) {
+values::GizmoHandleFamilyReading families_to_draw(const EditData &edit, const session::View &view) {
     values::GizmoHandleFamilyReading reading;
-    const std::size_t model = the_model_the_selection_stands_on(edit, view);
-    const ModelAsset *asset = model < edit.models() ? the_asset_of(edit, model) : nullptr;
+    const std::size_t model = model_the_selection_stands_on(edit, view);
+    const ModelAsset *asset = model < edit.models() ? asset_of(edit, model) : nullptr;
     if (asset != nullptr) {
         const DeformSkeleton &skeleton = asset->skeleton;
         view.selection().bones.for_each([&](const BoneIndex bone) {
@@ -105,8 +105,8 @@ values::GizmoHandleFamilyReading the_families_to_draw(const EditData &edit, cons
                 return;
             const Bone &one = skeleton.bones[static_cast<std::size_t>(bone)];
             reading.selected += 1;
-            reading.can_translate += session::the_bone_can_be_translated(one) ? 1 : 0;
-            reading.can_rotate += session::the_bone_can_be_rotated(one) ? 1 : 0;
+            reading.can_translate += session::bone_can_be_translated(one) ? 1 : 0;
+            reading.can_rotate += session::bone_can_be_rotated(one) ? 1 : 0;
         });
     }
     const bool the_controller_carries_no_bit = view.selection().bones.empty() && !view.selection().controller.empty();
@@ -116,8 +116,8 @@ values::GizmoHandleFamilyReading the_families_to_draw(const EditData &edit, cons
     return reading;
 }
 
-bool the_hit_request_of(const EditData &edit, const session::View &view, FrameIndex frame, const ViewportSite &site,
-                        values::GizmoHandleMode mode, values::GizmoHitRequest *out, std::string *error) {
+bool hit_request_of(const EditData &edit, const session::View &view, FrameIndex frame, const ViewportSite &site,
+                    values::GizmoHandleMode mode, values::GizmoHitRequest *out, std::string *error) {
     if (!site.known()) {
         if (error != nullptr)
             *error = "[FAIL] gizmo: the pixels used for the handles are " + std::to_string(site.width) + "x" +
@@ -131,11 +131,11 @@ bool the_hit_request_of(const EditData &edit, const session::View &view, FrameIn
                      " that bone, pick/select a bone first and only then read the handles";
         return false;
     }
-    const std::size_t model = the_model_the_selection_stands_on(edit, view);
-    const ModelAsset *asset = model < edit.models() ? the_asset_of(edit, model) : nullptr;
-    const std::vector<ModelEvaluation> &rows = the_pose_before_write_back(edit, view, frame);
+    const std::size_t model = model_the_selection_stands_on(edit, view);
+    const ModelAsset *asset = model < edit.models() ? asset_of(edit, model) : nullptr;
+    const std::vector<ModelEvaluation> &rows = pose_before_write_back(edit, view, frame);
     const CameraViewProjection matrices =
-        camera_view_projection(the_camera_the_viewport_looks_through(edit, view, frame).camera, site.aspect());
+        camera_view_projection(camera_the_viewport_looks_through(edit, view, frame).camera, site.aspect());
     values::GizmoHitRequest request;
     request.view = matrices.view;
     request.projection = matrices.projection;
@@ -174,7 +174,7 @@ bool the_hit_request_of(const EditData &edit, const session::View &view, FrameIn
             *error = "[FAIL] gizmo hit: the selected bone index " + std::to_string(selected) + " is out of range";
         return false;
     }
-    request.pivot = the_world_translation(rows[model].bones[static_cast<std::size_t>(selected)].world);
+    request.pivot = world_translation(rows[model].bones[static_cast<std::size_t>(selected)].world);
     if (view.gesture().grab_spec.space == values::GizmoSpace::Local) {
         const BoneIndex parent = skeleton.bones[static_cast<std::size_t>(selected)].parent;
         if (parent >= 0 && static_cast<std::size_t>(parent) < rows[model].bones.size())
@@ -184,11 +184,11 @@ bool the_hit_request_of(const EditData &edit, const session::View &view, FrameIn
     return true;
 }
 
-values::GizmoHandleGeometry the_handle_geometry_of(const EditData &edit, const session::View &view, FrameIndex frame,
-                                                   const ViewportSite &site, values::GizmoHandleMode mode) {
+values::GizmoHandleGeometry handle_geometry_of(const EditData &edit, const session::View &view, FrameIndex frame,
+                                               const ViewportSite &site, values::GizmoHandleMode mode) {
     values::GizmoHitRequest request;
     std::string why;
-    if (!the_hit_request_of(edit, view, frame, site, mode, &request, &why)) {
+    if (!hit_request_of(edit, view, frame, site, mode, &request, &why)) {
         values::GizmoHandleGeometry failed;
         failed.error = why;
         return failed;
@@ -196,7 +196,7 @@ values::GizmoHandleGeometry the_handle_geometry_of(const EditData &edit, const s
     return values::gizmo_handle_geometry(request);
 }
 
-session::GizmoGesture the_gesture_after_the_drag_let_go(const session::GizmoGesture &gesture) {
+session::GizmoGesture gesture_after_the_drag_let_go(const session::GizmoGesture &gesture) {
     session::GizmoGesture next = gesture;
     next.dragging = false;
     next.modal_dragging = false;
@@ -231,8 +231,8 @@ void write_a_drag_spec(CanonicalBytes &out, const session::GizmoDragSpec &spec) 
 
 } // namespace
 
-Identity the_drag_key_of(const session::GizmoGesture &gesture, const session::View &view, const ViewportSite &site,
-                         float px, float py) {
+Identity drag_key_of(const session::GizmoGesture &gesture, const session::View &view, const ViewportSite &site,
+                     float px, float py) {
     CanonicalBytes payload;
     payload.i64(site.width);
     payload.i64(site.height);
@@ -302,7 +302,7 @@ Identity the_drag_key_of(const session::GizmoGesture &gesture, const session::Vi
 
 } // namespace gizmo_detail
 
-GizmoMachine &the_gizmo_machine() {
+GizmoMachine &gizmo_machine() {
     static GizmoMachine the_machine;
     return the_machine;
 }

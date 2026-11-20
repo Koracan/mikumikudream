@@ -5,7 +5,7 @@ namespace values {
 
 const ModelAsset *asset_of_the_model(const EditData &edit, const ParsedAssetCache &assets, std::size_t position) {
     const ModelValue *model = edit.model_at(position);
-    return model == nullptr ? nullptr : assets.the_asset_parsed_for(model->record().source_path());
+    return model == nullptr ? nullptr : assets.asset_parsed_for(model->record().source_path());
 }
 
 std::vector<const ModelAsset *> model_assets_of(const EditData &edit, const ParsedAssetCache &assets) {

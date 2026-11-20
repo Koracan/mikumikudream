@@ -288,8 +288,8 @@ std::vector<std::uint8_t> file_name_field(const std::vector<std::uint8_t> &raw, 
     return io::canonical_fixed_text_field(decoded, size, size);
 }
 
-std::vector<std::uint8_t> the_kept_raw_name_field(const std::vector<std::uint8_t> &raw, const std::string &decoded,
-                                                  const std::string &name) {
+std::vector<std::uint8_t> kept_raw_name_field(const std::vector<std::uint8_t> &raw, const std::string &decoded,
+                                              const std::string &name) {
     const std::vector<std::uint8_t> field = file_name_field(raw, decoded, kRawNameFieldSize);
     if (field.size() != kRawNameFieldSize)
         return {};
@@ -307,7 +307,7 @@ void carry_raw_bone_record(const io::VmdFile &snapshot, bool snapshot_ok, std::s
         mismatches++;
         return;
     }
-    const std::vector<std::uint8_t> kept = the_kept_raw_name_field(record.raw_name_field, record.bone_name, name);
+    const std::vector<std::uint8_t> kept = kept_raw_name_field(record.raw_name_field, record.bone_name, name);
     keyframe.raw_name_field.assign(kept);
     keyframe.raw_interpolation.assign(record.raw_interpolation);
 }
@@ -321,7 +321,7 @@ void carry_raw_morph_record(const io::VmdFile &snapshot, bool snapshot_ok, std::
         mismatches++;
         return;
     }
-    const std::vector<std::uint8_t> kept = the_kept_raw_name_field(record.raw_name_field, record.morph_name, name);
+    const std::vector<std::uint8_t> kept = kept_raw_name_field(record.raw_name_field, record.morph_name, name);
     if (!kept.empty())
         keyframe.raw_name_field = kept;
 }

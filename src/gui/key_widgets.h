@@ -13,7 +13,7 @@ struct KeyWidget {
     const char *what;
 };
 
-const std::vector<KeyWidget> &the_key_widgets();
+const std::vector<KeyWidget> &key_widgets();
 
 }
 }

@@ -22,7 +22,7 @@ namespace {
 
 //   A bone this model's own skeleton says is an IK bone, but this session carries no constraint graph for it: the
 //   gesture has an IK bone to grab and nothing that says which chain it drives.
-std::string the_ik_off_without_a_graph_text(const DeformSkeleton &skeleton, BoneIndex bone, FrameIndex frame) {
+std::string ik_off_without_a_graph_text(const DeformSkeleton &skeleton, BoneIndex bone, FrameIndex frame) {
     return "gizmo: refusing to key " + ik_bone_label(skeleton, bone) + " at frame " + std::to_string(frame) +
            ": this motion has that IK SWITCHED OFF at this frame (the judgement is motion_sampler.h's ik_switch_on -"
            " the only implementation of 'is this IK enabled at this frame'), and a bone only drives its chain while"
@@ -32,18 +32,18 @@ std::string the_ik_off_without_a_graph_text(const DeformSkeleton &skeleton, Bone
 }
 
 bool has_a_key_at(const MotionValue &motion, const std::string &bone, FrameIndex frame) {
-    const BoneTrackValue *track = the_bone_track_named(motion, bone);
+    const BoneTrackValue *track = bone_track_named(motion, bone);
     return track != nullptr && track->keyframes.count_at(frame) != 0;
 }
 
 } // namespace
 
-TakeoverSubject GizmoMachine::the_takeover_subject_of(const EditData &edit, std::size_t model,
-                                                      const std::string &bone_name, FrameIndex frame) const {
+TakeoverSubject GizmoMachine::takeover_subject_of(const EditData &edit, std::size_t model, const std::string &bone_name,
+                                                  FrameIndex frame) const {
     TakeoverSubject subject;
     if (model >= edit.models() || edit.model_at(model) == nullptr)
         return subject;
-    const ModelAsset *asset = the_asset_of(edit, model);
+    const ModelAsset *asset = asset_of(edit, model);
     const MotionValue *motion = edit.motion_of(model);
     if (asset == nullptr || motion == nullptr)
         return subject;
@@ -58,7 +58,7 @@ TakeoverSubject GizmoMachine::the_takeover_subject_of(const EditData &edit, std:
     SampledIk switches;
     ik_switches_at(*asset, *motion, frame, switches);
     subject.ik_on_at_frame = ik_switch_on(switches, bone);
-    const GraphCell carried = the_constraint_graph_of(edit, model);
+    const GraphCell carried = constraint_graph_of(edit, model);
     if (carried.graph != nullptr) {
         std::size_t constraint = 0;
         BoneIndex resolved = -1;
@@ -72,13 +72,13 @@ TakeoverSubject GizmoMachine::the_takeover_subject_of(const EditData &edit, std:
     if (!subject.ik_on_at_frame) {
         subject.ik_off_message = subject.is_graph_chain ? ik_takeover_ik_off_message(skeleton, *carried.graph,
                                                                                      subject.constraint, bone, frame)
-                                                        : the_ik_off_without_a_graph_text(skeleton, bone, frame);
+                                                        : ik_off_without_a_graph_text(skeleton, bone, frame);
     }
     return subject;
 }
 
-TakeoverStep GizmoMachine::the_frame_is_taken_over(const TakeoverRequest &request, const EditData &edit,
-                                                   const session::View &) const {
+TakeoverStep GizmoMachine::frame_is_taken_over(const TakeoverRequest &request, const EditData &edit,
+                                               const session::View &) const {
     TakeoverStep result;
     result.edit = edit;
     const auto refuse = [&result](const std::string &why) {
@@ -92,7 +92,7 @@ TakeoverStep GizmoMachine::the_frame_is_taken_over(const TakeoverRequest &reques
         return refuse("ik_takeover: model index " + std::to_string(request.model) +
                       " is out of range: the session has " + std::to_string(edit.models()) + " model instance(s)");
     }
-    const ModelAsset *asset = the_asset_of(edit, request.model);
+    const ModelAsset *asset = asset_of(edit, request.model);
     const MotionValue *motion = edit.motion_of(request.model);
     if (asset == nullptr || motion == nullptr) {
         return refuse("ik_takeover: model index " + std::to_string(request.model) +
@@ -104,7 +104,7 @@ TakeoverStep GizmoMachine::the_frame_is_taken_over(const TakeoverRequest &reques
                       "] (the session motion's max frame): extending a motion's span is a separate operation -"
                       " nothing was written");
     }
-    const GraphCell carried = the_constraint_graph_of(edit, request.model);
+    const GraphCell carried = constraint_graph_of(edit, request.model);
     if (carried.graph == nullptr || carried.graph->constraints.empty()) {
         return refuse("ik_takeover: this model carries NO constraint graph: the graph is the model's own edit data"
                       " (its text), and the parsed graph is what reading that text gives. Derive one with"

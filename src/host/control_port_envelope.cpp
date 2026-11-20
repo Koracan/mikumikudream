@@ -198,7 +198,7 @@ namespace {
 //  一行里点名两件事实：最后抛出来的那个异常，与抛出它的那一帧。异常那一行在最后一帧之后，
 //  消息自己带换行时它只是那一段的第一行。
 
-std::string the_raised_line(const std::string &traceback) {
+std::string raised_line(const std::string &traceback) {
     std::string position;
     std::string after_position;
     std::string last_line;
@@ -244,7 +244,7 @@ ScriptAnswer script_answer_of(const mmdm::ScriptReport &report) {
     if (!report.traceback.empty()) {
         answer.ok = false;
         answer.result_json = report.result_json.empty() ? std::string("{}") : report.result_json;
-        answer.message = the_raised_line(report.traceback);
+        answer.message = raised_line(report.traceback);
         answer.standard_output = report.text;
         answer.standard_error = report.stderr_text;
         return answer;
@@ -265,14 +265,14 @@ ScriptAnswer script_answer_of(const mmdm::ScriptReport &report) {
 
 //  一行点名是谁打断的：与脚本自己抛异常时那一行（异常类型 + 抛出位置）分开，两种答案读起来不一样。
 
-std::string the_interrupted_line(ScriptKiller killer) {
+std::string interrupted_line(ScriptKiller killer) {
     const std::string by = killer == ScriptKiller::Kill ? std::string("a kill") : std::string("an interrupt");
     return "this run was interrupted by " + by +
            ": an interpreter interrupt was raised while it was running and the run stopped on that, so this "
            "is not a failure of the script's own (the traceback in stderr ends where the interrupt stopped it)";
 }
 
-std::string the_dropped_from_the_queue_line(ScriptKiller killer) {
+std::string dropped_from_the_queue_line(ScriptKiller killer) {
     const std::string by = killer == ScriptKiller::Kill ? std::string("a kill") : std::string("an interrupt");
     return "this request was dropped from the queue by " + by +
            " before it could run; its code never ran, so this error is not the script's own fault";

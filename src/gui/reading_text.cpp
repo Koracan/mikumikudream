@@ -6,7 +6,7 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-std::size_t the_value_start(const std::string &text, const char *name) {
+std::size_t value_start(const std::string &text, const char *name) {
     const std::string key = std::string("\"") + name + "\":";
     const std::size_t at = text.find(key);
     return at == std::string::npos ? std::string::npos : at + key.size();
@@ -14,7 +14,7 @@ std::size_t the_value_start(const std::string &text, const char *name) {
 
 //   The value ends at the first comma or closing brace outside a nested object; a cell this layer reads is never
 //   itself an object, but a section is, so the walk counts braces.
-std::size_t the_value_end(const std::string &text, std::size_t from) {
+std::size_t value_end(const std::string &text, std::size_t from) {
     int depth = 0;
     for (std::size_t at = from; at < text.size(); ++at) {
         const char c = text[at];
@@ -33,16 +33,16 @@ std::size_t the_value_end(const std::string &text, std::size_t from) {
 
 }
 
-std::string the_section(const std::string &text, const char *name) {
-    const std::size_t from = the_value_start(text, name);
+std::string section(const std::string &text, const char *name) {
+    const std::size_t from = value_start(text, name);
     if (from == std::string::npos)
         return std::string();
-    const std::size_t to = the_value_end(text, from);
+    const std::size_t to = value_end(text, from);
     return text.substr(from, to - from);
 }
 
 std::string text_cell(const std::string &text, const char *name) {
-    const std::size_t from = the_value_start(text, name);
+    const std::size_t from = value_start(text, name);
     if (from == std::string::npos || from >= text.size() || text[from] != '"')
         return std::string();
     const std::size_t to = text.find('"', from + 1);
@@ -50,14 +50,14 @@ std::string text_cell(const std::string &text, const char *name) {
 }
 
 std::string number_cell(const std::string &text, const char *name) {
-    const std::size_t from = the_value_start(text, name);
+    const std::size_t from = value_start(text, name);
     if (from == std::string::npos)
         return std::string();
-    const std::size_t to = the_value_end(text, from);
+    const std::size_t to = value_end(text, from);
     return text.substr(from, to - from);
 }
 
-bool has_cell(const std::string &text, const char *name) { return the_value_start(text, name) != std::string::npos; }
+bool has_cell(const std::string &text, const char *name) { return value_start(text, name) != std::string::npos; }
 
 bool truth_cell(const std::string &text, const char *name) { return number_cell(text, name) == "true"; }
 

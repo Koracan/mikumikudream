@@ -12,7 +12,7 @@ namespace operators {
 
 namespace {
 
-CallStatus the_gate(const std::string &name, const Params &params, const Operator **the_operator, std::string *reason) {
+CallStatus gate(const std::string &name, const Params &params, const Operator **the_operator, std::string *reason) {
     *the_operator = Registry::instance().find(name);
     if (*the_operator == nullptr) {
         *reason = "unknown operator: " + name;
@@ -161,7 +161,7 @@ void OperatorDoor::shut_the_scope(bool tell_the_listeners) {
         say_the_scope_closed(the_scope);
     //   The store is settled once per outermost scope and not once per call: what one call left is weighed together
     //   with what the calls beside it left.
-    the_derived_store().settle();
+    derived_store().settle();
 }
 
 void OperatorDoor::say_the_scope_closed(const OperatorScopeReport &the_scope) {
@@ -182,7 +182,7 @@ void OperatorDoor::say_the_call(const OperatorCallEvent &the_call) {
 CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &params, session::Session &the_session,
                                       OperatorResult &out, const Operator *&the_operator) {
     std::string reason;
-    CallStatus status = the_gate(name, params, &the_operator, &reason);
+    CallStatus status = gate(name, params, &the_operator, &reason);
     if (status == CallStatus::Ran && !the_operator->has_an_implementation()) {
         reason = no_implementation_text(name);
         status = CallStatus::FlagScopeRefused;
@@ -199,12 +199,12 @@ CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &par
         out.refuse(reason);
         return status;
     }
-    LandedAnswer landed = the_operator->implementation_(params, std::move(the_session), the_state());
+    LandedAnswer landed = the_operator->implementation_(params, std::move(the_session), state());
     the_session = std::move(landed.the_session);
     out = std::move(landed.answer);
     //   What the answer wrote against the cell it declared: the door is the one place every answer passes, so a key
     //   written without a declaration and a declaration with no key behind it are both said here and nowhere else.
-    if (the_data_cell_is_reconciled()) {
+    if (data_cell_is_reconciled()) {
         if (const std::string why = data_cell_problem(*the_operator, out.reading.text, out.refused); !why.empty())
             out.log.push_back(log_line(LogLevel::Warn, why));
     }

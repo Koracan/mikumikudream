@@ -120,7 +120,7 @@ bool whole_number(const std::string &text, int *out) {
 }
 
 //  镜头那一行是场景自己的轨：它是顶级行，与每一份模型的模型行平级，不属于池里的任何一份。
-Row the_camera_row(const EditData &edit) {
+Row camera_row(const EditData &edit) {
     Row camera;
     camera.identity = RowIdentity{RowKind::Camera, 0, std::string(), 0};
     camera.name = "camera";
@@ -460,7 +460,7 @@ RowModel build_row_model(const EditData &edit, const ParsedAssetCache &assets) {
     RowModel model;
     model.has_model = edit.models() != 0;
     //  镜头那一行是场景自己的轨：它站在顶级，与每一份模型的模型行平级。
-    Row camera = the_camera_row(edit);
+    Row camera = camera_row(edit);
     model.roots.push_back(camera.identity.text());
     model.rows.push_back(std::move(camera));
     ++model.camera_rows;
@@ -525,7 +525,7 @@ bool row_holds_a_key(const Row &row, int frame) {
 namespace {
 
 //  选择站在哪一份模型上：那一格是模型自己的身份，行身份写的是它在池里的位置，两者只有第一份重合。
-int the_slot_of_the_model(const EditData &edit, int model_identity) {
+int slot_of_the_model(const EditData &edit, int model_identity) {
     for (std::size_t which = 0; which < edit.models(); ++which) {
         const ModelValue *model = edit.model_at(which);
         if (model != nullptr && model->model_identity() == model_identity)
@@ -535,7 +535,7 @@ int the_slot_of_the_model(const EditData &edit, int model_identity) {
 }
 
 //  这一份模型里属于这一组名字的那几行（控制器与形态的身份是名字，行身份是号）：按选择里的名字逐个找它自己那一行。
-const Row *the_row_named(const RowModel &model, RowKind kind, int slot, const std::string &name) {
+const Row *row_named(const RowModel &model, RowKind kind, int slot, const std::string &name) {
     for (const Row &row : model.rows) {
         if (row.identity.kind == kind && row.identity.model == slot && row.name == name)
             return &row;
@@ -545,8 +545,8 @@ const Row *the_row_named(const RowModel &model, RowKind kind, int slot, const st
 
 }
 
-std::vector<session::SelectedKey> the_keys_between(const RowModel &model, const session::SelectedKey &anchor,
-                                                   const session::SelectedKey &target) {
+std::vector<session::SelectedKey> keys_between(const RowModel &model, const session::SelectedKey &anchor,
+                                               const session::SelectedKey &target) {
     std::vector<session::SelectedKey> out;
     int first_row = -1;
     int last_row = -1;
@@ -582,7 +582,7 @@ std::vector<session::SelectedKey> the_keys_between(const RowModel &model, const 
 SelectionRows selection_rows_of(const EditData &edit, const session::Selection &selection, const RowModel &model) {
     SelectionRows out;
     const bool has_model = edit.models() != 0;
-    const int which = has_model ? the_slot_of_the_model(edit, selection.model_identity) : 0;
+    const int which = has_model ? slot_of_the_model(edit, selection.model_identity) : 0;
     std::string controller_row;
     std::string morph_row;
     if (has_model) {
@@ -590,14 +590,14 @@ SelectionRows selection_rows_of(const EditData &edit, const session::Selection &
             out.members.push_back(row_identity_text(RowKind::Bone, bone, std::string(), which));
         });
         if (!selection.controller.empty()) {
-            const Row *found = the_row_named(model, RowKind::Controller, which, selection.controller);
+            const Row *found = row_named(model, RowKind::Controller, which, selection.controller);
             if (found != nullptr) {
                 controller_row = found->identity.text();
                 out.members.push_back(controller_row);
             }
         }
         selection.morphs.for_each([&](const std::string &name) {
-            const Row *found = the_row_named(model, RowKind::Morph, which, name);
+            const Row *found = row_named(model, RowKind::Morph, which, name);
             if (found == nullptr)
                 return;
             out.members.push_back(found->identity.text());

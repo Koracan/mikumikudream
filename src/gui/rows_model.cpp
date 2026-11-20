@@ -9,7 +9,7 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-const char *the_kind_key(values::RowClass one) {
+const char *kind_key(values::RowClass one) {
     switch (one) {
     case values::RowClass::Model:
         return "structure.kind.model";
@@ -107,7 +107,7 @@ void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::s
         cell.name = row.name;
         cell.parent = row.parent;
         cell.kind = values::row_class_of(row);
-        cell.kind_text = mmdm::gui::tr(the_kind_key(cell.kind)).toStdString();
+        cell.kind_text = mmdm::gui::tr(kind_key(cell.kind)).toStdString();
         cell.indent = row.level;
         cell.expanded = folded_.count(cell.identity) == 0;
         cell.aggregate = values::row_is_aggregate(row);
@@ -177,7 +177,7 @@ void RowsModel::show_rows(const values::RowModel &rows, const std::vector<std::s
 
 void RowsModel::retranslate() {
     for (std::size_t at = 0; at < cells_.size(); ++at) {
-        const std::string text = mmdm::gui::tr(the_kind_key(cells_[at].kind)).toStdString();
+        const std::string text = mmdm::gui::tr(kind_key(cells_[at].kind)).toStdString();
         if (text == cells_[at].kind_text)
             continue;
         cells_[at].kind_text = text;

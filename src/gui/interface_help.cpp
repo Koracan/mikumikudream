@@ -24,7 +24,7 @@ using operators::DataType;
 using operators::Params;
 
 //   What this build is: the versions it was built with and the front end that holds this window.
-std::string the_help_about_text() {
+std::string help_about_text() {
     std::string text = "MikuMikuDream mmdm_gui\n";
     text += std::string("  Qt: build ") + QT_VERSION_STR + " / runtime " + qVersion() + "\n";
     text += "  platform: " + QGuiApplication::platformName().toStdString() + "\n";
@@ -34,7 +34,7 @@ std::string the_help_about_text() {
 }
 
 //   The lines this front end takes on the command line, as the help panel shows them.
-std::string the_help_usage_text() {
+std::string help_usage_text() {
     std::string text = "mmdm_gui (MikuMikuDream) - the interface layer\n\n";
     text += "  python <script.py|-> [-- args...]  one Python script on this window's session ('-' reads it from"
             " standard input)\n";
@@ -74,7 +74,7 @@ void register_the_help_calls() {
                    " of it is this layer's to declare"},
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
-            MainWindow *window = the_window_or_nothing("console", answer);
+            MainWindow *window = window_or_nothing("console", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
@@ -88,10 +88,10 @@ void register_the_help_calls() {
                    {{"help", DataType::Text}, {"bytes", DataType::Integer}, {"payload", DataType::Text}}},
         [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
             AnswerWith<session::View> answer = a_view_write(view, std::string());
-            MainWindow *window = the_window_or_nothing("help_about", answer);
+            MainWindow *window = window_or_nothing("help_about", answer);
             if (window == nullptr)
                 return answer;
-            return a_help_page(answer, *window, "about", the_help_about_text());
+            return a_help_page(answer, *window, "about", help_about_text());
         }));
 
     add_operator(a_call_with_data(
@@ -100,10 +100,10 @@ void register_the_help_calls() {
                    {{"help", DataType::Text}, {"bytes", DataType::Integer}, {"payload", DataType::Text}}},
         [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
             AnswerWith<session::View> answer = a_view_write(view, std::string());
-            MainWindow *window = the_window_or_nothing("help_usage", answer);
+            MainWindow *window = window_or_nothing("help_usage", answer);
             if (window == nullptr)
                 return answer;
-            return a_help_page(answer, *window, "usage", the_help_usage_text());
+            return a_help_page(answer, *window, "usage", help_usage_text());
         }));
 }
 

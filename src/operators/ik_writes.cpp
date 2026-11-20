@@ -20,7 +20,7 @@ namespace operators {
 
 namespace {
 
-std::string the_names(const std::vector<std::string> &names) {
+std::string names(const std::vector<std::string> &names) {
     std::string text;
     for (const std::string &name : names)
         text += (text.empty() ? "" : ", ") + name;
@@ -31,8 +31,8 @@ std::string the_names(const std::vector<std::string> &names) {
 //   own semantics), so the call writes that key and touches nothing else. Which chain the grab is about, whether this
 //   frame can be taken over at all, and the words each refusal uses are the machine's: the gesture asks it the same
 //   questions, and two answers to them would part company.
-AnswerWith<EditData> the_frame_taken_over(const Params &params, const EditData &edit, const session::View &view,
-                                          const session::EditStack &) {
+AnswerWith<EditData> frame_taken_over(const Params &params, const EditData &edit, const session::View &view,
+                                      const session::EditStack &) {
     const std::string op = "ik_takeover";
     const std::string chain = param_text(params, "chain");
     if (chain.empty() || chain == reserved_none_text())
@@ -49,18 +49,18 @@ AnswerWith<EditData> the_frame_taken_over(const Params &params, const EditData &
                                    param_text(params, "frame") + "'");
     std::size_t model = 0;
     std::string why;
-    if (!the_model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &why))
+    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &why))
         return a_refusal(edit, op + ": " + why + "; nothing was written");
     TakeoverRequest request;
     request.model = model;
     request.chain = chain;
     request.frame = static_cast<FrameIndex>(frame);
-    TakeoverStep step = the_gizmo_machine().the_frame_is_taken_over(request, edit, view);
+    TakeoverStep step = gizmo_machine().frame_is_taken_over(request, edit, view);
     if (!step.ok)
         return a_refusal(edit, step.problem);
     const std::string text =
         op + ": frame " + std::to_string(frame) + " is driven by the controller '" + step.controller + "' on " +
-        the_model_cell(edit, the_asset_of(edit, model), model) +
+        model_cell(edit, asset_of(edit, model), model) +
         "; that controller's own key is the whole record -- the constraint graph was not touched, and neither was any"
         " file on disk; " +
         (step.wrote_key ? std::string("that key was written on this frame, and one key is one step,")
@@ -76,14 +76,14 @@ AnswerWith<EditData> the_frame_taken_over(const Params &params, const EditData &
 //   answers, the model's own IK switches the fold has to concede, and the controller keys it drops go together, so one
 //   landing is one step. The fold itself - which frames are driven, whether the frame's own IK leaves the chain alone,
 //   whether the written keys replay - is the machine's, and the gesture asks it the same question.
-AnswerWith<EditData> the_controllers_folded(const Params &params, const EditData &edit, const session::View &view,
-                                            const session::EditStack &) {
+AnswerWith<EditData> controllers_folded(const Params &params, const EditData &edit, const session::View &view,
+                                        const session::EditStack &) {
     const std::string op = "collapse_controllers";
     std::size_t model = 0;
     std::string why;
-    if (!the_model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &why))
+    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &why))
         return a_refusal(edit, op + ": " + why + "; nothing was done");
-    ControllerFold fold = the_gizmo_machine().the_controllers_are_collapsed(model, edit);
+    ControllerFold fold = gizmo_machine().controllers_are_collapsed(model, edit);
     if (!fold.ok)
         return a_refusal(edit, fold.problem);
     std::string skipped;
@@ -92,29 +92,29 @@ AnswerWith<EditData> the_controllers_folded(const Params &params, const EditData
     const std::string text =
         op + ": " + std::to_string(fold.folded_frames) + " of " + std::to_string(fold.driven_frames) +
         " frame(s) the graph's controllers drove were folded into plain FK (" + std::to_string(fold.solves) +
-        " solve(s), " + std::to_string(fold.bone_keys) + " link key(s) on [" + the_names(fold.bones) +
+        " solve(s), " + std::to_string(fold.bone_keys) + " link key(s) on [" + names(fold.bones) +
         "], worst residual " + io::number_text(fold.worst_residual) + ", requested_goal=(" +
         io::number_text(fold.requested_goal.x) + "," + io::number_text(fold.requested_goal.y) + "," +
         io::number_text(fold.requested_goal.z) +
         ") requested_distance=" + io::number_text(fold.worst_requested_distance) + "), and in the SAME transaction " +
-        std::to_string(fold.controller_keys) + " controller key(s) of [" + the_names(fold.controllers) +
+        std::to_string(fold.controller_keys) + " controller key(s) of [" + names(fold.controllers) +
         "] were dropped, so no controller of this graph says anything about the folded frames any more; " +
         std::to_string(fold.constraints) + " constraint(s) were read, " +
         std::to_string(fold.driven_frames - fold.folded_frames) + " driven frame(s) were left alone" +
         (skipped.empty() ? std::string() : " (" + skipped + ")") +
-        "; the model's own IK switches this fold conceded are on [" + the_names(fold.ik_bones) + "], and the " +
+        "; the model's own IK switches this fold conceded are on [" + names(fold.ik_bones) + "], and the " +
         std::to_string(fold.replay_samples) + " frame(s) it replayed land " + io::number_text(fold.worst_replay) +
         " MMD units from the pose it solved. Collapsing again changes no byte (the folded frames are no longer driven);"
         " one undo step puts the bone keys, the switches and the controller keys back together, and the view and the undo"
         " history are otherwise the ones this session already had | " +
-        the_model_cell(edit, the_asset_of(edit, model), model);
+        model_cell(edit, asset_of(edit, model), model);
     if (!fold.changed)
         return an_answer_that_moved_nothing(edit, text + " (nothing was changed and no step was made)");
     return an_answer(std::move(fold.edit), text);
 }
 
-using TakeoverWrite = decltype(&the_frame_taken_over);
-using FoldWrite = decltype(&the_controllers_folded);
+using TakeoverWrite = decltype(&frame_taken_over);
+using FoldWrite = decltype(&controllers_folded);
 
 //   The face and the form are read off the implementations and never written in a declaration: either of these two may
 //   write the edit data, and neither writes the view or the history nor touches a cell of this layer's state.
@@ -132,7 +132,7 @@ template <class Implementation> Operator a_rule_write(const char *name, Implemen
 }
 
 void register_the_takeover_writes() {
-    Operator takeover = a_rule_write("ik_takeover", the_frame_taken_over);
+    Operator takeover = a_rule_write("ik_takeover", frame_taken_over);
     takeover.summary = "make sure the graph's controllers carry their own key on the frames you name: that key IS 'this"
                        " frame is IK driven'";
     takeover.params = {
@@ -143,7 +143,7 @@ void register_the_takeover_writes() {
                       "", ParamType::Text, false}};
     add_operator(takeover);
 
-    Operator fold = a_rule_write("collapse_controllers", the_controllers_folded);
+    Operator fold = a_rule_write("collapse_controllers", controllers_folded);
     fold.summary =
         "collapse every controller this session's constraint graph drives into plain FK, in ONE transaction: at each"
         " frame where one of the graph's controllers carries a key, the goal is read from the controller's own value (a"

@@ -18,21 +18,21 @@ namespace operators {
 
 namespace {
 
-std::string the_cursor_cells(std::size_t depth, std::size_t cursor) {
+std::string cursor_cells(std::size_t depth, std::size_t cursor) {
     return "\"undo_depth\":" + json::integer(static_cast<long long>(depth)) +
            ",\"undo_cursor\":" + json::integer(static_cast<long long>(cursor));
 }
 
-std::string the_label_named(const Params &params) {
+std::string label_named(const Params &params) {
     const std::string named = param_text(params, "label");
     return named.empty() ? std::string("checkpoint") : named;
 }
 
 //   One checkpoint: the value this session now holds goes on the history. The value is the only judge: a scope that
 //   landed the value the cursor already names is not a step.
-AnswerWith<session::EditStack> the_checkpoint_of_this_scope(const Params &params, const EditData &document,
-                                                            const session::View &, const session::EditStack &history) {
-    const std::string label = the_label_named(params);
+AnswerWith<session::EditStack> checkpoint_of_this_scope(const Params &params, const EditData &document,
+                                                        const session::View &, const session::EditStack &history) {
+    const std::string label = label_named(params);
     session::EditStack pushed = history;
     const bool appended = pushed.push_the_checkpoint(label, document);
     const std::size_t depth = pushed.depth();
@@ -42,7 +42,7 @@ AnswerWith<session::EditStack> the_checkpoint_of_this_scope(const Params &params
     answer.history() = std::move(pushed);
     answer.reading.shape = AnswerShape::Text;
     answer.reading.text = std::string("{\"checkpoint\":") + (appended ? "true" : "false") +
-                          ",\"label\":" + json::quote(label) + "," + the_cursor_cells(depth, cursor) + "}";
+                          ",\"label\":" + json::quote(label) + "," + cursor_cells(depth, cursor) + "}";
     if (appended)
         answer.log.assign(1,
                           log_line(LogLevel::Ok, "push_checkpoint: '" + label + "' is one step of the history; depth " +
@@ -97,7 +97,7 @@ AnswerWith<EditData, session::EditStack> a_step_of_the_cursor(bool undo_directio
     answer.reading.shape = AnswerShape::Text;
     answer.reading.text = std::string("{\"action\":\"") + action + "\",\"label\":" + json::quote(label) +
                           ",\"landed_identity\":" + json::quote(answer.edit().identity().hex()) + "," +
-                          the_cursor_cells(depth_after, cursor_after) + "}";
+                          cursor_cells(depth_after, cursor_after) + "}";
     answer.log.assign(1,
                       log_line(LogLevel::Ok, std::string(action) + " '" + label + "': depth " + std::to_string(depth) +
                                                  " -> " + std::to_string(depth_after) + ", cursor " +
@@ -105,19 +105,19 @@ AnswerWith<EditData, session::EditStack> a_step_of_the_cursor(bool undo_directio
     return answer;
 }
 
-AnswerWith<EditData, session::EditStack> the_step_back(const Params &, const EditData &document, const session::View &,
-                                                       const session::EditStack &history) {
+AnswerWith<EditData, session::EditStack> step_back(const Params &, const EditData &document, const session::View &,
+                                                   const session::EditStack &history) {
     return a_step_of_the_cursor(true, document, history);
 }
 
-AnswerWith<EditData, session::EditStack> the_step_forward(const Params &, const EditData &document,
-                                                          const session::View &, const session::EditStack &history) {
+AnswerWith<EditData, session::EditStack> step_forward(const Params &, const EditData &document, const session::View &,
+                                                      const session::EditStack &history) {
     return a_step_of_the_cursor(false, document, history);
 }
 
-using CheckpointWriter = decltype(&the_checkpoint_of_this_scope);
-using StepBackWriter = decltype(&the_step_back);
-using StepForwardWriter = decltype(&the_step_forward);
+using CheckpointWriter = decltype(&checkpoint_of_this_scope);
+using StepBackWriter = decltype(&step_back);
+using StepForwardWriter = decltype(&step_forward);
 
 //   The face and the form are read off the implementations, never written in a declaration: these lines are what
 //   proves it. The checkpoint writes the history alone; undo and redo write the edit data and the history, and none
@@ -146,7 +146,7 @@ void register_the_history_family() {
                     {"label", DataType::Text},
                     {"undo_depth", DataType::Integer},
                     {"undo_cursor", DataType::Integer}}};
-    checkpoint.set_the_history_implementation(HistoryWriterKey{}, the_checkpoint_of_this_scope);
+    checkpoint.set_the_history_implementation(HistoryWriterKey{}, checkpoint_of_this_scope);
     add_operator(checkpoint);
 
     Operator undo{"undo", OperatorVisibility::Visible};
@@ -163,7 +163,7 @@ void register_the_history_family() {
                     {"undo_depth", DataType::Integer, true},
                     {"undo_cursor", DataType::Integer, true},
                     {"landed", DataType::Boolean, true, {}, "said by a refusal: false is the only value it holds"}}};
-    undo.set_the_history_implementation(HistoryWriterKey{}, the_step_back);
+    undo.set_the_history_implementation(HistoryWriterKey{}, step_back);
     add_operator(undo);
 
     Operator redo{"redo", OperatorVisibility::Visible};
@@ -179,7 +179,7 @@ void register_the_history_family() {
                     {"undo_depth", DataType::Integer, true},
                     {"undo_cursor", DataType::Integer, true},
                     {"landed", DataType::Boolean, true, {}, "said by a refusal: false is the only value it holds"}}};
-    redo.set_the_history_implementation(HistoryWriterKey{}, the_step_forward);
+    redo.set_the_history_implementation(HistoryWriterKey{}, step_forward);
     add_operator(redo);
 }
 

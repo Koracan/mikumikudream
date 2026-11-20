@@ -14,7 +14,7 @@ namespace session {
 //   The view a session is born with: a front end with a real window stands on the real-time preview and on the frame
 //   the document starts at; a front end with no window is the export rule. The two defaults are here and nowhere else,
 //   so the window and the command line are born the same way.
-View the_birth_view(FrameIndex start_frame, bool a_real_window);
+View birth_view(FrameIndex start_frame, bool a_real_window);
 
 View write_the_cursor(const View &old, FrameIndex frame);
 View write_the_selection(const View &old, const Selection &selection);
@@ -41,29 +41,28 @@ View write_the_framing_handed_back(const View &old, const EditorCamera &camera);
 //   The key set after one click: the clicked cell and the block a shift click lays from the anchor, under the same
 //   three modes the row selection speaks. The anchor becomes the clicked cell, so the next range starts where this
 //   one ended. Order is the pick order, once each, and the clicked key is the main one (the last).
-Selection the_selection_after_a_key_click(const Selection &old, const SelectedKey &clicked,
-                                          const std::vector<SelectedKey> &range, values::SelectMode mode, bool extend);
+Selection selection_after_a_key_click(const Selection &old, const SelectedKey &clicked,
+                                      const std::vector<SelectedKey> &range, values::SelectMode mode, bool extend);
 
 //   The selection after one click, as a function of the selection before it: a click names a bone, a controller, a
 //   morph or the scene camera, and the mode says whether it replaces the set, joins it or leaves it.
-Selection the_selection_after_a_bone_click(const Selection &old, BoneIndex bone, values::SelectMode mode);
-Selection the_selection_after_a_controller_click(const Selection &old, const std::string &name,
-                                                 values::SelectMode mode);
-Selection the_selection_after_a_morph_click(const Selection &old, const std::string &name, values::SelectMode mode);
-Selection the_selection_after_a_camera_click(const Selection &old, values::SelectMode mode);
+Selection selection_after_a_bone_click(const Selection &old, BoneIndex bone, values::SelectMode mode);
+Selection selection_after_a_controller_click(const Selection &old, const std::string &name, values::SelectMode mode);
+Selection selection_after_a_morph_click(const Selection &old, const std::string &name, values::SelectMode mode);
+Selection selection_after_a_camera_click(const Selection &old, values::SelectMode mode);
 //   The selection cleared, on the model it already stood on: the reorder door lands here.
-Selection the_selection_cleared(const Selection &old);
+Selection selection_cleared(const Selection &old);
 //   The key set and the anchor it extends from, both gone: the keys are one cell of the selection and this is the
 //   door that empties it. Every other mark of the selection - the bones, the controller, the morphs, the camera, the
 //   model it stands on - is left as it is.
-Selection the_keys_cleared(const Selection &old);
+Selection keys_cleared(const Selection &old);
 
 //   A click on nothing: the bones, the controller and the scene camera go; the morphs and the model stay.
-Selection the_selection_without_its_marks(const Selection &old);
+Selection selection_without_its_marks(const Selection &old);
 //   The selection standing on another model: bones belong to one model, so the set goes with the model it named.
-Selection the_selection_on_the_model(const Selection &old, int model_identity);
+Selection selection_on_the_model(const Selection &old, int model_identity);
 //   The set narrowed to one bone (the key pose door names the bone it writes): the model does not move.
-Selection the_selection_with_one_bone(const Selection &old, BoneIndex bone);
+Selection selection_with_one_bone(const Selection &old, BoneIndex bone);
 
 }
 }

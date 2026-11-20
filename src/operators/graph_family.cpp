@@ -42,7 +42,7 @@ struct DocumentGraph {
     std::string text;
 };
 
-DocumentGraph the_graph_the_document_holds(const EditData &edit, std::size_t model) {
+DocumentGraph graph_the_document_holds(const EditData &edit, std::size_t model) {
     DocumentGraph out;
     const GraphValue *carried = edit.graph_of(model);
     if (carried == nullptr || !carried->present())
@@ -52,7 +52,7 @@ DocumentGraph the_graph_the_document_holds(const EditData &edit, std::size_t mod
     return out;
 }
 
-const char *the_document_cell(const DocumentGraph &held, const std::string &derived) {
+const char *document_cell(const DocumentGraph &held, const std::string &derived) {
     if (!held.holds)
         return kTheDocumentHoldsNoGraph;
     return held.text == derived ? kTheDocumentHoldsThisGraph : kTheDocumentHoldsAnotherGraph;
@@ -78,9 +78,9 @@ std::string a_json_cell(const char *name, const std::string &value) { return jso
 
 //   The one sentence a build's log line reads: which model, how many constraints, and the fact that the value stood
 //   still.
-std::string the_build_line(const EditData &edit, std::size_t model, const ModelAsset &asset, std::size_t constraints,
-                           std::size_t bytes, bool hit, const char *document) {
-    return the_model_cell(edit, &asset, model) + ": " + std::to_string(constraints) + " constraint(s) in " +
+std::string build_line(const EditData &edit, std::size_t model, const ModelAsset &asset, std::size_t constraints,
+                       std::size_t bytes, bool hit, const char *document) {
+    return model_cell(edit, &asset, model) + ": " + std::to_string(constraints) + " constraint(s) in " +
            std::to_string(bytes) + " byte(s) of this layer's store (" +
            (hit ? "the cell answered this call" : "the cell was built now") + "); the document's own graph cell is " +
            document + " and not one cell of it was written";
@@ -88,8 +88,8 @@ std::string the_build_line(const EditData &edit, std::size_t model, const ModelA
 
 //   The derivation the model's own PMX IK carries, put in the store's derived-graph cell: the cell's key is the file's
 //   own identity, so one file is derived once however many calls ask about it.
-Answer the_graph_derived(const Params &params, const EditData &edit, const session::View &view,
-                         const session::EditStack &) {
+Answer graph_derived(const Params &params, const EditData &edit, const session::View &view,
+                     const session::EditStack &) {
     Answer answer;
     answer.reading.shape = AnswerShape::Text;
     if (edit.models() == 0) {
@@ -100,23 +100,22 @@ Answer the_graph_derived(const Params &params, const EditData &edit, const sessi
     }
     std::size_t model = 0;
     std::string refusal;
-    if (!the_model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model,
-                                &refusal)) {
+    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal)) {
         answer.refuse("build_ik_graph: refusing: " + refusal + "; nothing was done");
         answer.reading.text = answer.refusal;
         return answer;
     }
     bind_the_assets(edit);
-    const ModelAsset *asset = the_asset_of(edit, model);
+    const ModelAsset *asset = asset_of(edit, model);
     if (asset == nullptr) {
         answer.refuse("build_ik_graph: refusing: the model this call names names no file this session parsed, so there"
                       " is no skeleton to derive a constraint graph from; nothing was written");
         answer.reading.text = answer.refusal;
         return answer;
     }
-    DerivedStore &store = the_derived_store();
+    DerivedStore &store = derived_store();
     const std::string key = asset->key.text();
-    const DerivedStore::DerivedGraphSlot *held = store.the_graph_derived_from(key);
+    const DerivedStore::DerivedGraphSlot *held = store.graph_derived_from(key);
     const bool hit = held != nullptr && held->graph != nullptr;
     std::string text;
     if (hit) {
@@ -138,7 +137,7 @@ Answer the_graph_derived(const Params &params, const EditData &edit, const sessi
         text = ik_constraint_graph_to_text(built);
         store.note_the_graph_derived_from(key, text, std::make_shared<const IkConstraintGraph>(std::move(built)));
     }
-    const DocumentGraph document = the_graph_the_document_holds(edit, model);
+    const DocumentGraph document = graph_the_document_holds(edit, model);
     const bool differs = document.holds && document.text != text;
     if (differs && param_text(params, "force") != "on") {
         answer.refuse("build_ik_graph: refusing: the graph the document holds for '" + asset->name +
@@ -148,7 +147,7 @@ Answer the_graph_derived(const Params &params, const EditData &edit, const sessi
         answer.reading.text = answer.refusal;
         return answer;
     }
-    const DerivedStore::DerivedGraphSlot *slot = store.the_graph_derived_from(key);
+    const DerivedStore::DerivedGraphSlot *slot = store.graph_derived_from(key);
     if (slot == nullptr || slot->graph == nullptr) {
         answer.refuse("build_ik_graph: refusing: the derivation could not be held in this layer's store; nothing was"
                       " written");
@@ -157,22 +156,22 @@ Answer the_graph_derived(const Params &params, const EditData &edit, const sessi
     }
     const std::string message =
         "build_ik_graph: " +
-        the_build_line(edit, model, *asset, slot->graph->constraints.size(), slot->bytes(), hit,
-                       the_document_cell(document, text)) +
+        build_line(edit, model, *asset, slot->graph->constraints.size(), slot->bytes(), hit,
+                   document_cell(document, text)) +
         "; the derived graph travels in this layer's store and is never one of the three values";
     answer.reading.text =
-        "{" + a_json_cell("model", json::quote(the_model_identity_cell(edit, model))) + "," +
+        "{" + a_json_cell("model", json::quote(model_identity_cell(edit, model))) + "," +
         a_json_cell("model_name", json::quote(asset->name)) + "," +
         a_json_cell("source", json::quote(kTheGraphComesFromTheModel)) + "," +
         a_json_cell("hit", hit ? "true" : "false") + "," +
         a_json_cell("constraints", json::integer(static_cast<long long>(slot->graph->constraints.size()))) + "," +
         a_json_cell("stored_bytes", json::integer(slot->bytes())) + "," +
-        a_json_cell("document", json::quote(the_document_cell(document, text))) + "}";
+        a_json_cell("document", json::quote(document_cell(document, text))) + "}";
     answer.log.assign(1, log_line(LogLevel::Ok, message));
     return answer;
 }
 
-bool the_same_position(const Vec3 &left, const Vec3 &right) {
+bool same_position(const Vec3 &left, const Vec3 &right) {
     return left.x == right.x && left.y == right.y && left.z == right.z;
 }
 
@@ -180,25 +179,24 @@ bool the_same_position(const Vec3 &left, const Vec3 &right) {
 //   controller tracks that come with them. The build is the two writes that make the controllers usable - one track per
 //   controller, then the graph the document's own cell carries - and they land together, so one undo step takes both back.
 //   The store's own cell answers a second call on the same value and model.
-AnswerWith<EditData> the_controllers_built(const Params &params, const EditData &edit, const session::View &view,
-                                           const session::EditStack &) {
+AnswerWith<EditData> controllers_built(const Params &params, const EditData &edit, const session::View &view,
+                                       const session::EditStack &) {
     const std::string op = "build_controllers";
     if (edit.models() == 0)
         return a_refusal(edit, op + ": refusing: this scene holds 0 model instance(s), so there is no skeleton to"
                                     " recognize a chain in; nothing was written");
     std::size_t model = 0;
     std::string refusal;
-    if (!the_model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model,
-                                &refusal))
+    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal))
         return a_refusal(edit, op + ": refusing: " + refusal + "; nothing was done");
     bind_the_assets(edit);
-    const ModelAsset *asset = the_asset_of(edit, model);
+    const ModelAsset *asset = asset_of(edit, model);
     const ModelValue *held_model = edit.model_at(model);
     if (asset == nullptr || held_model == nullptr)
         return a_refusal(edit, op + ": refusing: the model this call names names no file this session parsed, so there"
                                     " is no skeleton to recognize a chain in; nothing was written");
-    DerivedStore &store = the_derived_store();
-    const bool hit = store.the_controller_graph_answers(edit.identity(), model);
+    DerivedStore &store = derived_store();
+    const bool hit = store.controller_graph_answers(edit.identity(), model);
     std::string text;
     std::vector<std::string> controllers;
     std::vector<ControllerTrack> tracks;
@@ -277,7 +275,7 @@ AnswerWith<EditData> the_controllers_built(const Params &params, const EditData 
                                        "' with " + std::to_string(existing->keyframes.size()) +
                                        " key(s). Generation never writes keys and never drops them: replacing that"
                                        " track would change the action - nothing was written");
-        if (existing->parent_bone == wanted.parent_bone && the_same_position(existing->rest, wanted.rest)) {
+        if (existing->parent_bone == wanted.parent_bone && same_position(existing->rest, wanted.rest)) {
             kept[index] = 1;
             continue;
         }
@@ -292,7 +290,7 @@ AnswerWith<EditData> the_controllers_built(const Params &params, const EditData 
                                  "). Ask for force to replace it as ONE undoable action - nothing was written");
         replaced[index] = 1;
     }
-    const DocumentGraph document = the_graph_the_document_holds(edit, model);
+    const DocumentGraph document = graph_the_document_holds(edit, model);
     const bool differs = document.holds && document.text != text;
     if (differs && param_text(params, "force") != "on")
         return a_refusal(edit, op + ": refusing: the graph the document holds for '" + asset->name +
@@ -351,7 +349,7 @@ AnswerWith<EditData> the_controllers_built(const Params &params, const EditData 
     for (const char one : replaced)
         replaces += one != 0 ? 1 : 0;
     const std::string named =
-        op + ": " + the_model_cell(edit, asset, model) + ": " + std::to_string(built->constraints.size()) +
+        op + ": " + model_cell(edit, asset, model) + ": " + std::to_string(built->constraints.size()) +
         " constraint(s) (" + (hit ? "the cell answered this call" : "the cell was built now") + "), " +
         std::to_string(generated) + " generated over " + std::to_string(chains) + " recognized chain(s) and " +
         std::to_string(derived) + " from the model's own IK untouched, and the plan names the controller(s) " +
@@ -371,9 +369,9 @@ AnswerWith<EditData> the_controllers_built(const Params &params, const EditData 
         store.hold_the_controller_graph(landed ? next.identity() : edit.identity(), model, asset->key.text(), text,
                                         built, controllers, tracks, derived, generated, chains);
     const DerivedStore::ControllerGraphSlot &cell = store.controller_graph;
-    const DocumentGraph after = the_graph_the_document_holds(landed ? next : edit, model);
+    const DocumentGraph after = graph_the_document_holds(landed ? next : edit, model);
     const std::string data =
-        "{" + a_json_cell("model", json::quote(the_model_identity_cell(edit, model))) + "," +
+        "{" + a_json_cell("model", json::quote(model_identity_cell(edit, model))) + "," +
         a_json_cell("model_name", json::quote(asset->name)) + "," +
         a_json_cell("source", json::quote(kTheGraphComesFromTheControllers)) + "," +
         a_json_cell("hit", hit ? "true" : "false") + "," +
@@ -385,7 +383,7 @@ AnswerWith<EditData> the_controllers_built(const Params &params, const EditData 
         a_json_cell("created", json::integer(static_cast<long long>(created))) + "," +
         a_json_cell("replaced", json::integer(static_cast<long long>(replaces))) + "," +
         a_json_cell("stored_bytes", json::integer(cell.bytes())) + "," +
-        a_json_cell("document", json::quote(the_document_cell(after, text))) + "}";
+        a_json_cell("document", json::quote(document_cell(after, text))) + "}";
     if (!landed) {
         AnswerWith<EditData> answer = an_answer_that_moved_nothing(edit, named + "; " + still);
         answer.reading.text = data;
@@ -399,10 +397,10 @@ AnswerWith<EditData> the_controllers_built(const Params &params, const EditData 
 //   The face and the purity are read off the implementations, never written in a declaration: these lines are what
 //   proves it. Reading a graph writes nothing; a controller build writes the edit data and nothing else, and neither
 //   touches a cell of this layer's state.
-static_assert(writes_of_the_implementation<decltype(&the_graph_derived)>.empty());
-static_assert(writes_of_the_implementation<decltype(&the_controllers_built)> == Writes{true, false, false});
-static_assert(!touches_the_state_of_the_implementation<decltype(&the_graph_derived)>);
-static_assert(!touches_the_state_of_the_implementation<decltype(&the_controllers_built)>);
+static_assert(writes_of_the_implementation<decltype(&graph_derived)>.empty());
+static_assert(writes_of_the_implementation<decltype(&controllers_built)> == Writes{true, false, false});
+static_assert(!touches_the_state_of_the_implementation<decltype(&graph_derived)>);
+static_assert(!touches_the_state_of_the_implementation<decltype(&controllers_built)>);
 
 template <class Implementation>
 Operator a_graph_reading(const char *name, OperatorVisibility visibility, Implementation run) {
@@ -414,7 +412,7 @@ Operator a_graph_reading(const char *name, OperatorVisibility visibility, Implem
 }
 
 void register_the_graph_family() {
-    Operator build_ik_graph = a_graph_reading("build_ik_graph", OperatorVisibility::Internal, the_graph_derived);
+    Operator build_ik_graph = a_graph_reading("build_ik_graph", OperatorVisibility::Internal, graph_derived);
     build_ik_graph.summary =
         "derive this model's IK constraint graph from its own PMX IK and hold it in this layer's store, then answer what"
         " the derivation carries: which model, how many constraints, how many bytes the store's cell holds, whether the"
@@ -442,8 +440,7 @@ void register_the_graph_family() {
          {"document", DataType::Text}}};
     add_operator(build_ik_graph);
 
-    Operator build_controllers =
-        a_graph_reading("build_controllers", OperatorVisibility::Visible, the_controllers_built);
+    Operator build_controllers = a_graph_reading("build_controllers", OperatorVisibility::Visible, controllers_built);
     build_controllers.summary =
         "derive this model's arm chains into a constraint graph and install it: one constraint per recognized chain"
         " (source=controller), the two controller tracks that come with it written into this model's motion, and the"

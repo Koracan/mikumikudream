@@ -16,7 +16,7 @@ using operators::DataType;
 
 //   The rows, in the order the menus show them. Every row names one landing and the arguments that landing takes;
 //   the switches among them name the target, not the state, so a row is read the same way whatever the window shows.
-const std::vector<MenuAction> &the_table() {
+const std::vector<MenuAction> &table() {
     static const std::vector<MenuAction> rows = {
         {"mmdm_action_new_project", "mmdm_menu_file", Landing::Call, "new_project", false, {}},
         {"mmdm_action_import_pmx", "mmdm_menu_file", Landing::Script, "python_scripts/import_model.py", false, {}},
@@ -149,22 +149,22 @@ const std::vector<MenuAction> &the_table() {
 
 }
 
-const std::vector<MenuAction> &the_menu_actions() { return the_table(); }
+const std::vector<MenuAction> &menu_actions() { return table(); }
 
 const MenuAction *find_a_menu_action(const std::string &name) {
-    for (const MenuAction &row : the_table()) {
+    for (const MenuAction &row : table()) {
         if (row.name == name)
             return &row;
     }
     return nullptr;
 }
 
-bool the_row_holds_a_cell(const MenuAction &row) {
+bool row_holds_a_cell(const MenuAction &row) {
     return row.command == "set_preview" || row.command == "switch_physics" || row.command == "render_display" ||
            row.command == "attach_view" || row.command == "switch_panel";
 }
 
-const std::vector<MenuTitle> &the_menus() {
+const std::vector<MenuTitle> &menus() {
     static const std::vector<MenuTitle> menus = {
         {"mmdm_menu_file", "menu.file"},
         {"mmdm_menu_edit", "menu.edit"},
@@ -187,14 +187,14 @@ void register_the_actions_calls() {
                    {{"action", DataType::Text}, {"command", DataType::Text}, {"landed", DataType::Text}}},
         [](const operators::Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
-            MainWindow *window = the_window_or_nothing("trigger_action", answer);
+            MainWindow *window = window_or_nothing("trigger_action", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
             const std::string name = operators::param_text(params, "action");
             if (find_a_menu_action(name) == nullptr) {
                 std::string known;
-                for (const MenuAction &row : the_menu_actions())
+                for (const MenuAction &row : menu_actions())
                     known += (known.empty() ? "" : ", ") + row.name;
                 answer.refuse("trigger_action: refusing: '" + name + "' is not a name this window knows (" + known +
                               "); nothing was done");
@@ -209,7 +209,7 @@ void register_the_actions_calls() {
                 return answer;
             }
             answer.reading.text = std::string("{\"action\":") + a_quoted(name) +
-                                  ",\"command\":" + a_quoted(window->the_last_answer_command()) +
+                                  ",\"command\":" + a_quoted(window->last_answer_command()) +
                                   ",\"landed\":" + a_quoted(landed) + "}";
             return answer;
         }));

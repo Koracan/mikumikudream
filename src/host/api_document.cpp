@@ -101,7 +101,7 @@ std::string a_field(const operators::DataField &field) {
     return out + "}";
 }
 
-std::string the_data_cell(const operators::AnswerData &data) {
+std::string data_cell(const operators::AnswerData &data) {
     std::string out = "{\"purpose\": " + quoted(data.purpose);
     out += ", \"shapeless\": " + quoted(data.shapeless);
     out += ", \"one_key_two_kinds\": " + quoted(data.one_key_two_kinds);
@@ -133,7 +133,7 @@ void append_the_operators(std::string &out) {
         out += "      \"visible\": " + boolean(op->declaration.visibility == operators::OperatorVisibility::Visible) +
                ",\n";
         out += "      \"writes\": " + writes_json(op->declaration.writes) + ",\n";
-        out += "      \"data\": " + the_data_cell(op->answer_data) + ",\n";
+        out += "      \"data\": " + data_cell(op->answer_data) + ",\n";
         out += "      \"params\": ";
         append_the_params(out, *op);
         out += "\n    }";
@@ -254,7 +254,7 @@ void append_the_control_port(std::string &out) {
 
 }
 
-std::string the_api_json_text(const std::string &version) {
+std::string api_json_text(const std::string &version) {
     std::string out;
     out += "{\n";
     out += "  \"schema\": " + quoted(MMDM_API_SCHEMA) + ",\n";

@@ -51,13 +51,13 @@ QHash<int, QByteArray> MenuModel::roleNames() const {
 void MenuModel::build_from_the_table() {
     beginResetModel();
     rows_.clear();
-    for (const MenuAction &row : the_menu_actions()) {
+    for (const MenuAction &row : menu_actions()) {
         MenuRow one;
         one.name = row.name;
         one.menu = row.menu;
         one.label = an_action_label(row.name).toStdString();
         one.status_tip = an_action_tip(row.name).toStdString();
-        one.checkable = the_row_holds_a_cell(row);
+        one.checkable = row_holds_a_cell(row);
         one.enabled = true;
         //   The combination a row carries is the keymap's own answer, so the menu and the keyboard read one table.
         if (const KeyRow *key = find_a_key_row_of_a_menu_row(row.name))

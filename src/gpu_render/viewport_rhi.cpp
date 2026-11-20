@@ -209,7 +209,7 @@ RhiArgs resolve_rhi_request(const std::string &cli_name, bool cli_given, const s
     return args;
 }
 
-bool the_backend_this_run_asks_for(RhiRequest *request, std::string *failure) {
+bool backend_this_run_asks_for(RhiRequest *request, std::string *failure) {
     const char *from_env = mmdm::environment("MMDM_RHI_BACKEND");
     const std::string name = from_env == nullptr ? std::string() : std::string(from_env);
     const RhiArgs resolved = resolve_rhi_request(std::string(), false, name, from_env != nullptr);

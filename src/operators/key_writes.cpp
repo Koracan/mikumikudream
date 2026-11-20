@@ -24,7 +24,7 @@ namespace operators {
 
 namespace {
 
-InterpolationCurve *the_curve_slot(BoneKeyframe &key, BoneCurveChannel channel) {
+InterpolationCurve *curve_slot(BoneKeyframe &key, BoneCurveChannel channel) {
     switch (channel) {
     case BoneCurveChannel::TranslationX:
         return &key.ix;
@@ -38,20 +38,20 @@ InterpolationCurve *the_curve_slot(BoneKeyframe &key, BoneCurveChannel channel) 
     return &key.ix;
 }
 
-bool the_same_curve(const InterpolationCurve &left, const InterpolationCurve &right) {
+bool same_curve(const InterpolationCurve &left, const InterpolationCurve &right) {
     return left.x1 == right.x1 && left.y1 == right.y1 && left.x2 == right.x2 && left.y2 == right.y2;
 }
 
 }
 
 //   ---- one bone key: set, delete and the pose the motion's own sampling says -----------------------------------
-AnswerWith<EditData> the_bone_key_set(const Params &params, const EditData &edit, const session::View &view,
-                                      const session::EditStack &) {
+AnswerWith<EditData> bone_key_set(const Params &params, const EditData &edit, const session::View &view,
+                                  const session::EditStack &) {
     const std::string op = "motion_set_key";
     ModelCells cells;
     std::string why;
-    if (!the_model_of_this_call(params, edit, view, &cells, &why))
-        return a_refusal(edit, the_model_refused(op, why));
+    if (!model_of_this_call(params, edit, view, &cells, &why))
+        return a_refusal(edit, model_refused(op, why));
     const std::string translation_text = param_text(params, "translation");
     const std::string rotation_text = param_text(params, "rotation");
     const bool has_translation = !translation_text.empty();
@@ -78,36 +78,36 @@ AnswerWith<EditData> the_bone_key_set(const Params &params, const EditData &edit
     int frame = 0;
     (void)param_integer(params, op, "frame", &frame);
     const BoneKeyOutcome outcome =
-        the_bone_key_written(edit, cells, op, BoneKeyEditKind::Set, param_text(params, "bone"),
-                             static_cast<FrameIndex>(frame), has_translation, translation, has_rotation, rotation);
-    return the_bone_key_answer(edit, outcome, cells, op);
+        bone_key_written(edit, cells, op, BoneKeyEditKind::Set, param_text(params, "bone"),
+                         static_cast<FrameIndex>(frame), has_translation, translation, has_rotation, rotation);
+    return bone_key_answer(edit, outcome, cells, op);
 }
 
-AnswerWith<EditData> the_bone_key_deleted(const Params &params, const EditData &edit, const session::View &view,
-                                          const session::EditStack &) {
+AnswerWith<EditData> bone_key_deleted(const Params &params, const EditData &edit, const session::View &view,
+                                      const session::EditStack &) {
     const std::string op = "motion_delete_key";
     ModelCells cells;
     std::string why;
-    if (!the_model_of_this_call(params, edit, view, &cells, &why))
-        return a_refusal(edit, the_model_refused(op, why));
+    if (!model_of_this_call(params, edit, view, &cells, &why))
+        return a_refusal(edit, model_refused(op, why));
     int frame = 0;
     (void)param_integer(params, op, "frame", &frame);
     const BoneKeyOutcome outcome =
-        the_bone_key_written(edit, cells, op, BoneKeyEditKind::Delete, param_text(params, "bone"),
-                             static_cast<FrameIndex>(frame), false, Vec3{}, false, Vec4{});
-    return the_bone_key_answer(edit, outcome, cells, op);
+        bone_key_written(edit, cells, op, BoneKeyEditKind::Delete, param_text(params, "bone"),
+                         static_cast<FrameIndex>(frame), false, Vec3{}, false, Vec4{});
+    return bone_key_answer(edit, outcome, cells, op);
 }
 
 namespace {
 
 //   Whether the gesture candidate is about this frame and this model: it names both, so a stale one is not read here.
-bool the_candidate_is_on_this_frame(const session::View &view, const ModelCells &cells, FrameIndex at) {
+bool candidate_is_on_this_frame(const session::View &view, const ModelCells &cells, FrameIndex at) {
     return view.candidate().belongs_to_the_frame(at) && cells.model != nullptr &&
            view.candidate().belongs_to(cells.model->model_identity());
 }
 
 //   The index a morph name stands on in this model, -1 when the model carries none.
-int the_morph_named(const ModelAsset &asset, const std::string &name) {
+int morph_named(const ModelAsset &asset, const std::string &name) {
     for (std::size_t at = 0; at < asset.morphs.size(); ++at) {
         if (asset.morphs[at].name == name)
             return static_cast<int>(at);
@@ -121,8 +121,8 @@ int the_morph_named(const ModelAsset &asset, const std::string &name) {
 //   gesture candidate holds is written as the numbers the candidate shows, and a row it does not hold as the motion's own
 //   sampling at that frame. Three subjects, three writers: a bone key, a morph key, and the scene camera's own key when
 //   the camera row is the selection.
-AnswerWith<EditData, session::View> the_pose_pinned(const Params &params, const EditData &edit,
-                                                    const session::View &view, const session::EditStack &history) {
+AnswerWith<EditData, session::View> pose_pinned(const Params &params, const EditData &edit, const session::View &view,
+                                                const session::EditStack &history) {
     const std::string op = "keypose";
     const auto refused = [&](const std::string &why) {
         AnswerWith<EditData, session::View> answer;
@@ -135,7 +135,7 @@ AnswerWith<EditData, session::View> the_pose_pinned(const Params &params, const 
     int frame = 0;
     (void)param_integer(params, op, "frame", &frame);
     const FrameIndex at =
-        frame < 0 ? static_cast<FrameIndex>(the_display_frame(edit, view)) : static_cast<FrameIndex>(frame);
+        frame < 0 ? static_cast<FrameIndex>(display_frame(edit, view)) : static_cast<FrameIndex>(frame);
     //   Which rows this Return writes: the one bone the call names, or every row the selection stands on. The camera is
     //   one per scene and never stands beside a bone, so it is a row of its own.
     std::string named = param_text(params, "bone");
@@ -150,13 +150,13 @@ AnswerWith<EditData, session::View> the_pose_pinned(const Params &params, const 
 
     if (named.empty() && selection.on_the_scene_camera) {
         subject = "the scene's own camera track";
-        const values::SceneCamera scene = the_scene_camera_at(edit, view, at);
+        const values::SceneCamera scene = scene_camera_at(edit, view, at);
         CameraParameters framing = scene.camera;
         framing.frame = at;
         //   A framing a gesture holds is the one this Return lands: it is the framing the picture shows, so the key
         //   written here is exactly it. With no candidate the track's own framing at this frame is the one written.
         const bool held = scene.source == "candidate";
-        AnswerWith<EditData> written = the_camera_key_written(the_framing_as_a_key(framing), landing, view, history);
+        AnswerWith<EditData> written = camera_key_written(framing_as_a_key(framing), landing, view, history);
         if (!written.ok)
             return refused(written.refusal);
         changed = written.edit().identity() != landing.identity();
@@ -171,9 +171,9 @@ AnswerWith<EditData, session::View> the_pose_pinned(const Params &params, const 
                            " is the selection)");
         ModelCells cells;
         std::string why;
-        if (!the_model_of_this_call(params, edit, view, &cells, &why))
-            return refused(the_model_refused(op, why));
-        subject = the_model_cell(edit, cells.asset, cells.index);
+        if (!model_of_this_call(params, edit, view, &cells, &why))
+            return refused(model_refused(op, why));
+        subject = model_cell(edit, cells.asset, cells.index);
         std::vector<std::string> bones;
         if (!named.empty()) {
             bones.push_back(named);
@@ -198,10 +198,10 @@ AnswerWith<EditData, session::View> the_pose_pinned(const Params &params, const 
                            " that carries keys); NOTHING was written and the undo stack did not move");
         //   The pose this frame evaluates to, read once: it is the motion and the candidate together, so a row the
         //   gesture holds is written as the numbers it shows. A row it does not hold falls back to the sampling.
-        const bool the_candidate_is_here = the_candidate_is_on_this_frame(view, cells, at);
+        const bool the_candidate_is_here = candidate_is_on_this_frame(view, cells, at);
         const std::vector<ModelEvaluation> *poses = nullptr;
         if (the_candidate_is_here)
-            poses = &gizmo_detail::the_pose_before_write_back(edit, view, at);
+            poses = &gizmo_detail::pose_before_write_back(edit, view, at);
         MotionSampler sampler(*cells.asset, *cells.motion);
         for (const std::string &bone : bones) {
             const BoneIndex index = cells.asset->skeleton.find(bone);
@@ -215,8 +215,8 @@ AnswerWith<EditData, session::View> the_pose_pinned(const Params &params, const 
                 sample.rotate = read.anim_rotate;
                 held = true;
             }
-            const BoneKeyOutcome outcome = the_bone_key_written(landing, cells, op, BoneKeyEditKind::Set, bone, at,
-                                                                true, sample.translate, true, the_vec4(sample.rotate));
+            const BoneKeyOutcome outcome = bone_key_written(landing, cells, op, BoneKeyEditKind::Set, bone, at, true,
+                                                            sample.translate, true, vec4(sample.rotate));
             if (!outcome.ok)
                 return refused(outcome.refusal);
             if (!outcome.warning.empty())
@@ -230,7 +230,7 @@ AnswerWith<EditData, session::View> the_pose_pinned(const Params &params, const 
             SampledMotion sampled;
             sampler.sample(at, sampled);
             for (const std::string &morph : morphs) {
-                const int index = the_morph_named(*cells.asset, morph);
+                const int index = morph_named(*cells.asset, morph);
                 if (index < 0)
                     return refused(op + ": refusing: morph '" + morph + "' is not in model '" + cells.asset->name +
                                    "' (" + std::to_string(cells.asset->morphs.size()) +
@@ -247,8 +247,8 @@ AnswerWith<EditData, session::View> the_pose_pinned(const Params &params, const 
                 key["morph"] = morph;
                 key["frame"] = std::to_string(static_cast<int>(at));
                 key["weight"] = io::number_text(weight);
-                key["model"] = the_model_identity_cell(edit, cells.index);
-                AnswerWith<EditData> written = the_morph_key_set(key, landing, view, history);
+                key["model"] = model_identity_cell(edit, cells.index);
+                AnswerWith<EditData> written = morph_key_set(key, landing, view, history);
                 if (!written.ok)
                     return refused(written.refusal);
                 changed = changed || written.edit().identity() != landing.identity();
@@ -291,8 +291,8 @@ AnswerWith<EditData, session::View> the_pose_pinned(const Params &params, const 
 //   One call deletes the whole set and is one step of the history. It writes no view cell: the set the user picked is
 //   still the set the view holds, and the grid paints a selected key only where the motion still has one, so a deleted
 //   key stops being red without the selection being taken away. Deleting a key is not choosing another one.
-AnswerWith<EditData> the_selected_key_deleted(const Params &, const EditData &edit, const session::View &view,
-                                              const session::EditStack &) {
+AnswerWith<EditData> selected_key_deleted(const Params &, const EditData &edit, const session::View &view,
+                                          const session::EditStack &) {
     const std::string op = "delete_key";
     const auto refused = [&](const std::string &why) { return a_refusal(edit, why); };
     const std::vector<session::SelectedKey> selected = view.selection().keys.keys.to_a_sequence();
@@ -335,7 +335,7 @@ AnswerWith<EditData> the_selected_key_deleted(const Params &, const EditData &ed
                            " CAMERA key. IK and controller keys have no writer here, so nothing was done rather than"
                            " deleting something else");
         planned.model = static_cast<std::size_t>(planned.identity.model);
-        const ModelAsset *asset = the_asset_of(edit, planned.model);
+        const ModelAsset *asset = asset_of(edit, planned.model);
         const MotionValue *motion = edit.motion_of(planned.model);
         if (asset == nullptr || motion == nullptr)
             return refused("delete_key: refusing: the selected key (row '" + asked +
@@ -343,11 +343,11 @@ AnswerWith<EditData> the_selected_key_deleted(const Params &, const EditData &ed
         if (planned.identity.kind == values::RowKind::Morph) {
             if (planned.identity.index < 0 || static_cast<std::size_t>(planned.identity.index) >= asset->morphs.size())
                 return refused("delete_key: refusing: the selected key names a morph of " +
-                               the_model_cell(edit, asset, planned.model) +
+                               model_cell(edit, asset, planned.model) +
                                ", and this action carries no such morph any more; nothing was done");
             planned.name = asset->morphs[static_cast<std::size_t>(planned.identity.index)].name;
             planned.writer = PlannedKey::Writer::Morph;
-            const MorphTrackValue *track = the_morph_track_named(*motion, planned.name);
+            const MorphTrackValue *track = morph_track_named(*motion, planned.name);
             if (track == nullptr || track->keyframes.count_at(one.frame) == 0)
                 return refused("delete_key: refusing: the selected key (row '" + asked + "', frame " +
                                std::to_string(one.frame) +
@@ -356,11 +356,11 @@ AnswerWith<EditData> the_selected_key_deleted(const Params &, const EditData &ed
             if (planned.identity.index < 0 ||
                 static_cast<std::size_t>(planned.identity.index) >= asset->skeleton.bones.size())
                 return refused("delete_key: refusing: the selected key names a bone of " +
-                               the_model_cell(edit, asset, planned.model) +
+                               model_cell(edit, asset, planned.model) +
                                ", and this model carries no such bone any more; nothing was done");
             planned.name = asset->skeleton.bones[static_cast<std::size_t>(planned.identity.index)].name;
             planned.writer = PlannedKey::Writer::Bone;
-            const BoneTrackValue *track = the_bone_track_named(*motion, planned.name);
+            const BoneTrackValue *track = bone_track_named(*motion, planned.name);
             if (track == nullptr || track->keyframes.count_at(one.frame) == 0)
                 return refused("delete_key: refusing: the selected key (row '" + asked + "', frame " +
                                std::to_string(one.frame) +
@@ -395,7 +395,7 @@ AnswerWith<EditData> the_selected_key_deleted(const Params &, const EditData &ed
             if (!written.landed())
                 return refused("delete_key: refusing: the write door did not delete the key (" + where +
                                "): " + written.problem + "; nothing was written");
-            landing = the_morph_track_dropped_if_empty(std::move(written.value), one.model, one.name);
+            landing = morph_track_dropped_if_empty(std::move(written.value), one.model, one.name);
             notes.push_back("morph '" + one.name + "' at frame " + std::to_string(one.key.frame));
             continue;
         }
@@ -403,12 +403,12 @@ AnswerWith<EditData> the_selected_key_deleted(const Params &, const EditData &ed
         cells.index = one.model;
         cells.model = landing.model_at(one.model);
         cells.motion = landing.motion_of(one.model);
-        cells.asset = the_asset_of(landing, one.model);
+        cells.asset = asset_of(landing, one.model);
         if (cells.model == nullptr || cells.motion == nullptr || cells.asset == nullptr)
             return refused("delete_key: refusing: the selected key (" + where +
                            ") names a model with no skeleton or no action this scene can reach; nothing was done");
-        const BoneKeyOutcome outcome = the_bone_key_written(landing, cells, op, BoneKeyEditKind::Delete, one.name,
-                                                            one.key.frame, false, Vec3{}, false, Vec4{});
+        const BoneKeyOutcome outcome = bone_key_written(landing, cells, op, BoneKeyEditKind::Delete, one.name,
+                                                        one.key.frame, false, Vec3{}, false, Vec4{});
         if (!outcome.ok)
             return refused(outcome.refusal);
         landing = outcome.value;
@@ -423,8 +423,8 @@ AnswerWith<EditData> the_selected_key_deleted(const Params &, const EditData &ed
                          " the grid paints a selected key only where the motion still has one");
 }
 //   ---- one curve of one key that already exists ----------------------------------------------------------------
-AnswerWith<EditData> the_key_curve_rewritten(const Params &params, const EditData &edit, const session::View &view,
-                                             const session::EditStack &) {
+AnswerWith<EditData> key_curve_rewritten(const Params &params, const EditData &edit, const session::View &view,
+                                         const session::EditStack &) {
     const std::string op = "set_key_curve";
     const std::string bone = param_text(params, "bone");
     if (bone.empty() || bone == "None")
@@ -458,8 +458,8 @@ AnswerWith<EditData> the_key_curve_rewritten(const Params &params, const EditDat
     (void)param_integer(params, op, "frame", &frame);
     ModelCells cells;
     std::string why;
-    if (!the_model_of_this_call(params, edit, view, &cells, &why))
-        return a_refusal(edit, the_model_refused(op, why));
+    if (!model_of_this_call(params, edit, view, &cells, &why))
+        return a_refusal(edit, model_refused(op, why));
     const BoneIndex index = cells.asset->skeleton.find(bone);
     if (index < 0)
         return a_refusal(edit, op + ": refusing: bone '" + bone + "' is not in model '" + cells.asset->name + "' (" +
@@ -470,7 +470,7 @@ AnswerWith<EditData> the_key_curve_rewritten(const Params &params, const EditDat
         return a_refusal(edit, op + ": refusing: frame " + std::to_string(frame) +
                                    " is negative: the timeline has no position below zero, so no key stands there --"
                                    " nothing was written");
-    const BoneTrackValue *track = the_bone_track_named(*cells.motion, bone);
+    const BoneTrackValue *track = bone_track_named(*cells.motion, bone);
     const std::size_t at = track != nullptr ? track->keyframes.count_at(static_cast<FrameIndex>(frame)) : 0;
     if (at >= 2)
         return a_refusal(edit, op + ": refusing: bone '" + bone + "' has " + std::to_string(at) + " records at frame " +
@@ -487,8 +487,8 @@ AnswerWith<EditData> the_key_curve_rewritten(const Params &params, const EditDat
                                    " does that) -- nothing was written");
     }
     BoneKeyframe key = *track->keyframes.find(static_cast<FrameIndex>(frame));
-    InterpolationCurve &slot = *the_curve_slot(key, channel);
-    if (the_same_curve(slot, wanted))
+    InterpolationCurve &slot = *curve_slot(key, channel);
+    if (same_curve(slot, wanted))
         return a_refusal(edit, op + ": refusing: channel " + channel_name + " of bone '" + bone + "' frame " +
                                    std::to_string(frame) + " already carries exactly these four numbers (" +
                                    curve_text(wanted) +
@@ -508,18 +508,18 @@ AnswerWith<EditData> the_key_curve_rewritten(const Params &params, const EditDat
         return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
     return an_answer(std::move(written),
                      op + ": channel " + channel_name + " now carries (" + curve_text(wanted) + ") on bone '" + bone +
-                         "' frame " + std::to_string(frame) + " (" + the_model_cell(edit, cells.asset, cells.index) +
+                         "' frame " + std::to_string(frame) + " (" + model_cell(edit, cells.asset, cells.index) +
                          "); the key's VMD block " + (had_raw_block ? "was dropped" : "was not there") +
                          ", so the export writes the canonical encoding of this curve and undo puts the"
                          " recorded key back whole" +
                          kTheCellsThisCallLeftAlone);
 }
 
-using BoneKeySetWriter = decltype(&the_bone_key_set);
-using BoneKeyDeleteWriter = decltype(&the_bone_key_deleted);
-using PoseWriter = decltype(&the_pose_pinned);
-using KeyDeleteWriter = decltype(&the_selected_key_deleted);
-using CurveWriter = decltype(&the_key_curve_rewritten);
+using BoneKeySetWriter = decltype(&bone_key_set);
+using BoneKeyDeleteWriter = decltype(&bone_key_deleted);
+using PoseWriter = decltype(&pose_pinned);
+using KeyDeleteWriter = decltype(&selected_key_deleted);
+using CurveWriter = decltype(&key_curve_rewritten);
 static_assert(writes_of_the_implementation<BoneKeySetWriter> == Writes{true, false, false});
 static_assert(writes_of_the_implementation<BoneKeyDeleteWriter> == Writes{true, false, false});
 //   The one bone-key writer whose face carries the view too: the Return lands the keys and drops the candidate it read.

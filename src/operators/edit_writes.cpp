@@ -101,7 +101,7 @@ std::string curve_text(const InterpolationCurve &curve) {
     return buffer;
 }
 
-std::string the_frame_refused(const std::string &op, FrameIndex frame) {
+std::string frame_refused(const std::string &op, FrameIndex frame) {
     if (frame < 0)
         return op + ": refusing: frame " + std::to_string(frame) +
                " is negative: the timeline has no position below zero -- nothing was written";
@@ -120,7 +120,7 @@ AnswerWith<EditData> an_answer(EditData landing, std::string text) {
     answer.log.assign(1, log_line(LogLevel::Ok, answer.reading.text));
     //   A key can move where the keys end, and the end is a cell of the value, not a consequence a save re-derives: every
     //   write of this family lands through the one settle, so the value a save writes is the value this call answered.
-    answer.edit() = the_value_with_its_ends_settled(landing);
+    answer.edit() = value_with_its_ends_settled(landing);
     return answer;
 }
 
@@ -145,18 +145,18 @@ AnswerWith<EditData> a_refusal(const EditData &edit, const std::string &why) {
     return keep_the_document(std::move(answer), edit, why);
 }
 
-bool the_model_of_this_call(const Params &params, const EditData &edit, const session::View &view, ModelCells *cells,
-                            std::string *refusal) {
+bool model_of_this_call(const Params &params, const EditData &edit, const session::View &view, ModelCells *cells,
+                        std::string *refusal) {
     std::size_t index = 0;
     std::string why;
-    if (!the_model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &index, &why)) {
+    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &index, &why)) {
         *refusal = why;
         return false;
     }
     cells->index = index;
     cells->model = edit.model_at(index);
     cells->motion = edit.motion_of(index);
-    cells->asset = the_asset_of(edit, index);
+    cells->asset = asset_of(edit, index);
     if (cells->model == nullptr || cells->motion == nullptr || cells->asset == nullptr) {
         *refusal = "model " + std::to_string(index) +
                    " names no skeleton and no action this scene can reach: this"
@@ -167,13 +167,13 @@ bool the_model_of_this_call(const Params &params, const EditData &edit, const se
     return true;
 }
 
-std::string the_model_refused(const std::string &op, const std::string &why) {
+std::string model_refused(const std::string &op, const std::string &why) {
     return op + ": refusing: " + why + "; nothing was written";
 }
 
 //   The record a key carries: two halves, the frame it lands on, the curves an inserted key takes from its neighbours
 //   and the file record it no longer has (an edited key is not the file's own record any more).
-BoneKeyframe the_key_from_the_neighbours(const BoneTrackValue *track, FrameIndex frame) {
+BoneKeyframe key_from_the_neighbours(const BoneTrackValue *track, FrameIndex frame) {
     BoneKeyframe key;
     key.frame = frame;
     key.file_record = -1;
@@ -191,12 +191,11 @@ BoneKeyframe the_key_from_the_neighbours(const BoneTrackValue *track, FrameIndex
     return key;
 }
 
-Vec4 the_vec4(const Quat &rotation) { return Vec4{rotation.x, rotation.y, rotation.z, rotation.w}; }
+Vec4 vec4(const Quat &rotation) { return Vec4{rotation.x, rotation.y, rotation.z, rotation.w}; }
 
-BoneKeyOutcome the_bone_key_written(const EditData &edit, const ModelCells &cells, const std::string &op,
-                                    BoneKeyEditKind kind, const std::string &bone, FrameIndex frame,
-                                    bool has_translation, const Vec3 &translation, bool has_rotation,
-                                    const Vec4 &rotation) {
+BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, const std::string &op,
+                                BoneKeyEditKind kind, const std::string &bone, FrameIndex frame, bool has_translation,
+                                const Vec3 &translation, bool has_rotation, const Vec4 &rotation) {
     BoneKeyOutcome out;
     out.value = edit;
     const DeformSkeleton &skeleton = cells.asset->skeleton;
@@ -208,11 +207,11 @@ BoneKeyOutcome the_bone_key_written(const EditData &edit, const ModelCells &cell
                       " nothing was written";
         return out;
     }
-    if (const std::string outside = the_frame_refused(op, frame); !outside.empty()) {
+    if (const std::string outside = frame_refused(op, frame); !outside.empty()) {
         out.refusal = outside;
         return out;
     }
-    const BoneTrackValue *track = the_bone_track_named(*cells.motion, bone);
+    const BoneTrackValue *track = bone_track_named(*cells.motion, bone);
     const std::size_t at = track != nullptr ? track->keyframes.count_at(frame) : 0;
     if (at >= 2) {
         std::string records;
@@ -379,11 +378,11 @@ BoneKeyOutcome the_bone_key_written(const EditData &edit, const ModelCells &cell
         return out;
     }
 
-    key = the_key_from_the_neighbours(track, frame);
+    key = key_from_the_neighbours(track, frame);
     //   A half the call left out keeps the motion's own value at that frame, which is the pose the insert is pinning.
     const SampledBoneMotion sample = MotionSampler(*cells.asset, *cells.motion).bone_at(frame, bone_index);
     key.translation = has_translation ? translation : sample.translate;
-    key.rotation = has_rotation ? rotation : the_vec4(sample.rotate);
+    key.rotation = has_rotation ? rotation : vec4(sample.rotate);
     BoneKeyWrite write;
     write.model = cells.index;
     write.bone = bone;
@@ -408,8 +407,8 @@ BoneKeyOutcome the_bone_key_written(const EditData &edit, const ModelCells &cell
     return out;
 }
 
-AnswerWith<EditData> the_bone_key_answer(const EditData &edit, const BoneKeyOutcome &outcome, const ModelCells &cells,
-                                         const std::string &op) {
+AnswerWith<EditData> bone_key_answer(const EditData &edit, const BoneKeyOutcome &outcome, const ModelCells &cells,
+                                     const std::string &op) {
     if (!outcome.ok)
         return a_refusal(edit, outcome.refusal);
     if (!outcome.changed)
@@ -419,7 +418,7 @@ AnswerWith<EditData> the_bone_key_answer(const EditData &edit, const BoneKeyOutc
     text.literal(": ");
     text.literal(outcome.note);
     text.literal("; it is one key of ");
-    text.literal(the_model_cell(edit, cells.asset, cells.index));
+    text.literal(model_cell(edit, cells.asset, cells.index));
     text.literal(", and one key is one step");
     text.literal(kTheCellsThisCallLeftAlone);
     AnswerWith<EditData> answer = an_answer(outcome.value, text.take());
@@ -430,17 +429,17 @@ AnswerWith<EditData> the_bone_key_answer(const EditData &edit, const BoneKeyOutc
 
 //   A morph track that loses its last key leaves the motion: the action goes back to what it was before that key was
 //   written, and an empty track is not a thing the file had.
-EditData the_morph_track_dropped_if_empty(const EditData &edit, std::size_t model, const std::string &morph) {
+EditData morph_track_dropped_if_empty(const EditData &edit, std::size_t model, const std::string &morph) {
     const ModelValue *held = edit.model_at(model);
     const MotionValue *after = edit.motion_of(model);
     if (held == nullptr || after == nullptr)
         return edit;
-    const MorphTrackValue *track = the_morph_track_named(*after, morph);
+    const MorphTrackValue *track = morph_track_named(*after, morph);
     if (track == nullptr || !track->keyframes.empty())
         return edit;
     MotionWrite write;
     write.model = model;
-    write.motion = the_motion_without_the_morph_track_named(*after, morph);
+    write.motion = motion_without_the_morph_track_named(*after, morph);
     write.motion_source = held->record().motion_source();
     WrittenEdit written = a_motion_written(edit, write);
     if (!written.landed())
@@ -484,7 +483,7 @@ std::string camera_neighbours_text(const EditData &edit, FrameIndex frame) {
            (next >= 0 ? std::to_string(next) : std::string("(none above)"));
 }
 
-bool the_same_camera_key(const CameraKeyframe &left, const CameraKeyframe &right) {
+bool same_camera_key(const CameraKeyframe &left, const CameraKeyframe &right) {
     return left.frame == right.frame && left.look_at.x == right.look_at.x && left.look_at.y == right.look_at.y &&
            left.look_at.z == right.look_at.z && left.angle.x == right.angle.x && left.angle.y == right.angle.y &&
            left.angle.z == right.angle.z && left.distance == right.distance && left.fov == right.fov &&
@@ -502,7 +501,7 @@ bool the_same_camera_key(const CameraKeyframe &left, const CameraKeyframe &right
 
 //   The three numbers a camera key is given, parsed off the two triples and the two singles; the refusal names the
 //   parameter it could not read.
-std::string the_camera_numbers_read(const Params &params, CameraNumbers *numbers) {
+std::string camera_numbers_read(const Params &params, CameraNumbers *numbers) {
     const std::string op = "motion_set_camera_key";
     std::string why;
     if (!ik_parse_triple(param_text(params, "look_at"), numbers->look_at, why))
@@ -519,7 +518,7 @@ std::string the_camera_numbers_read(const Params &params, CameraNumbers *numbers
 
 namespace {
 
-std::string the_flag_scope_refusal(const std::string &op, const Params &params, const char *what) {
+std::string flag_scope_refusal(const std::string &op, const Params &params, const char *what) {
     for (const char *key : {"model", "motion", "output"}) {
         if (!param_text(params, key).empty())
             return op + ": --" + key +
@@ -539,15 +538,15 @@ std::string motion_set_key_rules(const Params &params) {
 }
 
 std::string motion_set_morph_key_rules(const Params &params) {
-    return the_flag_scope_refusal("motion_set_morph_key", params, "morph");
+    return flag_scope_refusal("motion_set_morph_key", params, "morph");
 }
 
 std::string motion_restore_record_rules(const Params &params) {
-    return the_flag_scope_refusal("motion_restore_record", params, "bone");
+    return flag_scope_refusal("motion_restore_record", params, "bone");
 }
 
 std::string motion_restore_morph_record_rules(const Params &params) {
-    return the_flag_scope_refusal("motion_restore_morph_record", params, "morph");
+    return flag_scope_refusal("motion_restore_morph_record", params, "morph");
 }
 
 std::string motion_set_camera_key_rules(const Params &params) {
@@ -573,7 +572,7 @@ template <class Implementation> Operator a_write(const char *name, Implementatio
 }
 
 void register_the_edit_writes_family() {
-    Operator set_key = a_write("motion_set_key", the_bone_key_set);
+    Operator set_key = a_write("motion_set_key", bone_key_set);
     set_key.summary = "insert or replace one bone key at (--bone, --frame), leaving every other key untouched: a"
                       " component the call leaves out keeps the motion's own sampled value, and a key an existing"
                       " frame already carries is replaced whole";
@@ -588,14 +587,14 @@ void register_the_edit_writes_family() {
     set_key.rules_of_the_call = motion_set_key_rules;
     add_operator(set_key);
 
-    Operator delete_key_row = a_write("motion_delete_key", the_bone_key_deleted);
+    Operator delete_key_row = a_write("motion_delete_key", bone_key_deleted);
     delete_key_row.summary = "delete one bone key at (--bone, --frame), leaving every other key untouched: deleting the"
                              " last key of a track takes the track with it";
     delete_key_row.params = {a_param("bone", true, "the bone name, matched the way MMD matches it", ParamType::Text),
                              a_param("frame", true, "the frame whose key is deleted", ParamType::Integer)};
     add_operator(delete_key_row);
 
-    Operator pose = a_write("keypose", the_pose_pinned);
+    Operator pose = a_write("keypose", pose_pinned);
     pose.summary = "write this frame's keys for every row the selection holds: keypose(bone, frame). A row the gesture"
                    " candidate holds is written as the numbers that candidate shows, and a row it does not hold as the"
                    " motion's (or the camera track's) own value at that frame; a bone, a morph and the scene camera are"
@@ -611,7 +610,7 @@ void register_the_edit_writes_family() {
                 ParamType::Integer)};
     add_operator(pose);
 
-    Operator selected = a_write("delete_key", the_selected_key_deleted);
+    Operator selected = a_write("delete_key", selected_key_deleted);
     selected.summary = "delete every key this session has selected, and nothing else: each row goes through its own"
                        " writer - a bone key through motion_delete_key, a morph key through"
                        " motion_restore_morph_record and a camera key of the scene's track through"
@@ -619,7 +618,7 @@ void register_the_edit_writes_family() {
                        " keys and the rest of the selection stay where they are: delete_key";
     add_operator(selected);
 
-    Operator curve = a_write("set_key_curve", the_key_curve_rewritten);
+    Operator curve = a_write("set_key_curve", key_curve_rewritten);
     curve.summary = "rewrite ONE interpolation curve of ONE bone key that already exists: the four numbers of that"
                     " channel, one channel at a time. The key drops the VMD interpolation block it was read with, and"
                     " writing exactly the four numbers it already carries is refused whole";
@@ -634,7 +633,7 @@ void register_the_edit_writes_family() {
                             ParamType::Text)};
     add_operator(curve);
 
-    Operator morph = a_write("motion_set_morph_key", the_morph_key_set);
+    Operator morph = a_write("motion_set_morph_key", morph_key_set);
     morph.summary = "insert or replace one morph key at (--morph, --frame), leaving every other key untouched: a name"
                     " this model does not carry is refused by name, because a write never creates a morph";
     morph.params = {
@@ -647,7 +646,7 @@ void register_the_edit_writes_family() {
     morph.rules_of_the_call = motion_set_morph_key_rules;
     add_operator(morph);
 
-    Operator recorded = a_write("motion_restore_record", the_record_put_back);
+    Operator recorded = a_write("motion_restore_record", record_put_back);
     recorded.summary = "put one recorded bone key back exactly as it was recorded: the record is the one the value one"
                        " step back on the history holds, so a key a step took away comes back with its VMD block";
     recorded.params = {
@@ -659,7 +658,7 @@ void register_the_edit_writes_family() {
     recorded.rules_of_the_call = motion_restore_record_rules;
     add_operator(recorded);
 
-    Operator morph_record = a_write("motion_restore_morph_record", the_morph_record_put_back);
+    Operator morph_record = a_write("motion_restore_morph_record", morph_record_put_back);
     morph_record.summary = "put one recorded morph key back exactly as it was recorded: the record is the one the value"
                            " one step back holds, and the key is removed when that value had none";
     morph_record.params = {
@@ -671,7 +670,7 @@ void register_the_edit_writes_family() {
     morph_record.rules_of_the_call = motion_restore_morph_record_rules;
     add_operator(morph_record);
 
-    Operator camera = a_write("motion_set_camera_key", the_camera_key_written);
+    Operator camera = a_write("motion_set_camera_key", camera_key_written);
     camera.summary = "insert or replace one camera key of the scene's track: the whole key (look-at, angle, distance,"
                      " field of view, perspective), linear curves, a whole degree of field of view";
     camera.params = {
@@ -691,13 +690,13 @@ void register_the_edit_writes_family() {
     camera.rules_of_the_call = motion_set_camera_key_rules;
     add_operator(camera);
 
-    Operator camera_delete = a_write("motion_delete_camera_key", the_camera_key_deleted);
+    Operator camera_delete = a_write("motion_delete_camera_key", camera_key_deleted);
     camera_delete.summary = "delete one camera key of this scene's track at (--frame), leaving every other camera key"
                             " untouched: a frame with two records is ambiguous and refused";
     camera_delete.params = {a_param("frame", true, "the frame whose camera key is deleted", ParamType::Integer)};
     add_operator(camera_delete);
 
-    Operator controller = a_write("set_controller_value", the_controller_value_written);
+    Operator controller = a_write("set_controller_value", controller_value_written);
     controller.summary = "write one frame of a controller's value: when the name is a bone of this model the value is"
                          " that bone's key (one bone, one source - a same-named controller track is dropped),"
                          " otherwise it is the controller's own key in its own track";
@@ -709,7 +708,7 @@ void register_the_edit_writes_family() {
         a_param("model", false, "which model this call writes into", ParamType::Text)};
     add_operator(controller);
 
-    Operator profile = a_write("set_profile", the_profile_put);
+    Operator profile = a_write("set_profile", profile_put);
     profile.summary = "put this session on the profile this call names: the name lands in the document's own cell,"
                       " together with the substep count the profile resolves to and whether the stepper runs; a name"
                       " that cannot be resolved is refused by name";
@@ -719,7 +718,7 @@ void register_the_edit_writes_family() {
                               ParamType::Text)};
     add_operator(profile);
 
-    Operator physics = a_write("switch_physics", the_physics_switched);
+    Operator physics = a_write("switch_physics", physics_switched);
     physics.summary =
         "switch the document's physics cell in place: on runs the named profile, off runs none. Asking for"
         " the state it already has changes nothing and is not an error, and the profile's name is always"

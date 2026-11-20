@@ -3,7 +3,7 @@
 namespace mmdm {
 namespace operators {
 
-State &the_state() {
+State &state() {
     static State state;
     return state;
 }

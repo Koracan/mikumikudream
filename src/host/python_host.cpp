@@ -89,7 +89,7 @@ std::FILE *open_script(const std::string &path) {
 const char kTheStandardInputName[] = "-";
 const char kTheStandardInputTracebackName[] = "<stdin>";
 
-bool the_script_comes_from_stdin(const std::string &script_path) { return script_path == kTheStandardInputName; }
+bool script_comes_from_stdin(const std::string &script_path) { return script_path == kTheStandardInputName; }
 
 bool read_the_standard_input(std::string *out) {
     if (out == nullptr)
@@ -215,7 +215,7 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
         std::fprintf(stderr, "[WARN] %s\n", runtime.fallback_note.c_str());
     }
 
-    const bool from_stdin = the_script_comes_from_stdin(script_path);
+    const bool from_stdin = script_comes_from_stdin(script_path);
     const std::string the_name = from_stdin ? std::string(kTheStandardInputTracebackName) : script_path;
     std::string source;
     std::FILE *fp = nullptr;

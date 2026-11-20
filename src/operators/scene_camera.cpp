@@ -122,7 +122,7 @@ CameraGizmoFacts camera_gizmo_of(const CameraParameters &camera, float aspect, b
     return out;
 }
 
-bool the_camera_gizmo_is_drawn(const EditorCamera &editor, bool view_attached, bool overlay) {
+bool camera_gizmo_is_drawn(const EditorCamera &editor, bool view_attached, bool overlay) {
     return overlay && editor.active && !view_attached;
 }
 

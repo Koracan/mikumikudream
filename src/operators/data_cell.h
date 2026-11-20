@@ -17,11 +17,11 @@ struct DataPath {
     bool optional = false;
 };
 
-std::vector<DataPath> the_paths_of_the_declaration(const AnswerData &data);
+std::vector<DataPath> paths_of_the_declaration(const AnswerData &data);
 
 //   Whether this run reconciles the answers it makes against their declarations. A run that says nothing pays for
 //   nothing: the reconciliation reads the answer's text a second time, and no ordinary run does that.
-bool the_data_cell_is_reconciled();
+bool data_cell_is_reconciled();
 
 //   The declaration against what the answer really wrote: empty when they agree, otherwise the paths that are
 //   missing, written and not declared, or written as a kind of value the declaration does not name. An answer whose

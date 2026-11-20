@@ -67,7 +67,7 @@ using operators::DataType;
 using operators::Params;
 
 //   The answers a comma-separated list names, in the order it names them: an empty piece names no answer at all.
-std::vector<std::string> the_answers_in(const std::string &declared) {
+std::vector<std::string> answers_in(const std::string &declared) {
     std::vector<std::string> options;
     std::size_t start = 0;
     while (start <= declared.size()) {
@@ -102,12 +102,12 @@ void register_the_dialog_calls() {
                    {{"question", DataType::Text}, {"answer", DataType::Text}}},
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
-            MainWindow *window = the_window_or_nothing("ask_choice", answer);
+            MainWindow *window = window_or_nothing("ask_choice", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
             const std::string question = operators::param_text(params, "question");
-            const std::vector<std::string> options = the_answers_in(operators::param_text(params, "options"));
+            const std::vector<std::string> options = answers_in(operators::param_text(params, "options"));
             if (question.empty() || options.empty()) {
                 answer.refuse("ask_choice: refusing: "
                               "a question with no answer of its own is refused; nothing was asked");
@@ -120,7 +120,7 @@ void register_the_dialog_calls() {
                 return answer;
             }
             ChoiceDialog *dialog = window->choice_dialog();
-            if (dialog == nullptr || window->the_widget_named("mmdm_choice_dialog") == nullptr) {
+            if (dialog == nullptr || window->widget_named("mmdm_choice_dialog") == nullptr) {
                 answer.refuse("ask_choice: refusing: this window's scene carries no question dialog, so nobody could be"
                               " asked; nothing was done");
                 answer.reading.text = answer.refusal;
@@ -142,25 +142,25 @@ void register_the_dialog_calls() {
             {"kind", true,
              "which kind of file dialog to ask for (this build declares the kinds listed here; the table of them also"
              " holds the filter each one starts on)",
-             the_file_dialog_names(","), operators::ParamType::Text},
+             file_dialog_names(","), operators::ParamType::Text},
         },
         AnswerData{"the kind of dialog this call put and the path the person picked",
                    {{"kind", DataType::Text}, {"path", DataType::Text}}},
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
-            MainWindow *window = the_window_or_nothing("ask_path", answer);
+            MainWindow *window = window_or_nothing("ask_path", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
             const std::string kind = operators::param_text(params, "kind");
-            if (the_file_dialog_kind(kind) == nullptr) {
+            if (file_dialog_kind(kind) == nullptr) {
                 answer.refuse("ask_path: refusing: '" + kind + "' is not a kind of file dialog this build declares (" +
-                              the_file_dialog_names(", ") + "); nothing was done");
+                              file_dialog_names(", ") + "); nothing was done");
                 answer.reading.text = answer.refusal;
                 return answer;
             }
             std::string why;
-            const std::string path = window->the_path_asked_for(kind, &why);
+            const std::string path = window->path_asked_for(kind, &why);
             if (!why.empty()) {
                 answer.refuse("ask_path: refusing: " + why);
                 answer.reading.text = answer.refusal;

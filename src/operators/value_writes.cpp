@@ -21,8 +21,8 @@ namespace mmdm {
 namespace operators {
 
 //   ---- one controller's value: the name decides whether it lives in a bone key or in its own track ---------------
-AnswerWith<EditData> the_controller_value_written(const Params &params, const EditData &edit, const session::View &view,
-                                                  const session::EditStack &) {
+AnswerWith<EditData> controller_value_written(const Params &params, const EditData &edit, const session::View &view,
+                                              const session::EditStack &) {
     const std::string op = "set_controller_value";
     const std::string name = param_text(params, "name");
     if (name.empty() || name == "None")
@@ -65,8 +65,8 @@ AnswerWith<EditData> the_controller_value_written(const Params &params, const Ed
                                    " edit that never happened; nothing was written");
     ModelCells cells;
     std::string why;
-    if (!the_model_of_this_call(params, edit, view, &cells, &why))
-        return a_refusal(edit, the_model_refused(op, why));
+    if (!model_of_this_call(params, edit, view, &cells, &why))
+        return a_refusal(edit, model_refused(op, why));
     const ControllerPlace place = locate_controller(cells.asset->skeleton, *cells.motion, name);
     if (place.kind == ControllerKind::Missing)
         return a_refusal(edit, op + ": refusing: '" + name + "' is not a bone of model '" + cells.asset->name + "' (" +
@@ -79,8 +79,8 @@ AnswerWith<EditData> the_controller_value_written(const Params &params, const Ed
                                    " exactly what this refuses; nothing was written");
     if (place.kind == ControllerKind::Bone) {
         const BoneKeyOutcome outcome =
-            the_bone_key_written(edit, cells, op, BoneKeyEditKind::Set, name, static_cast<FrameIndex>(frame),
-                                 has_position, position, has_rotation, rotation);
+            bone_key_written(edit, cells, op, BoneKeyEditKind::Set, name, static_cast<FrameIndex>(frame), has_position,
+                             position, has_rotation, rotation);
         if (!outcome.ok)
             return a_refusal(edit, op + " (the name '" + name +
                                        "' is a bone, so its value is that bone's key): " + outcome.refusal);
@@ -109,7 +109,7 @@ AnswerWith<EditData> the_controller_value_written(const Params &params, const Ed
                              (dropped ? std::string("; the controller track that also carried that name was"
                                                     " DROPPED (one bone has one source: the bone key)")
                                       : std::string()) +
-                             " of " + the_model_cell(edit, cells.asset, cells.index) + ", and one key is one step" +
+                             " of " + model_cell(edit, cells.asset, cells.index) + ", and one key is one step" +
                              kTheCellsThisCallLeftAlone);
     }
     if (has_rotation && rotation_is_degenerate(rotation))
@@ -167,13 +167,13 @@ AnswerWith<EditData> the_controller_value_written(const Params &params, const Ed
                          std::to_string(frame) + " now carries one key (position (" + io::vec3_text(key.position) +
                          "), rotation (" + io::number_text(key.rotation.x) + "," + io::number_text(key.rotation.y) +
                          "," + io::number_text(key.rotation.z) + "," + io::number_text(key.rotation.w) + ")) of " +
-                         the_model_cell(edit, cells.asset, cells.index) + ", and one key is one step" +
+                         model_cell(edit, cells.asset, cells.index) + ", and one key is one step" +
                          kTheCellsThisCallLeftAlone);
 }
 
 //   ---- the document's own two physics cells: the profile name and whether the stepper runs ---------------------
-AnswerWith<EditData> the_profile_put(const Params &params, const EditData &edit, const session::View &,
-                                     const session::EditStack &) {
+AnswerWith<EditData> profile_put(const Params &params, const EditData &edit, const session::View &,
+                                 const session::EditStack &) {
     const std::string op = "set_profile";
     const std::string named = param_text(params, "profile");
     const bool physics = named != kTheNoPhysicsSpelling;
@@ -187,9 +187,9 @@ AnswerWith<EditData> the_profile_put(const Params &params, const EditData &edit,
                                        " cannot be used:" + joined(loaded.errors) + "; nothing was written");
         substeps = loaded.profile.substeps;
         if (loaded.declares_gravity)
-            project = the_project_with_gravity(project, loaded.gravity);
+            project = project_with_gravity(project, loaded.gravity);
     }
-    project = the_project_with_the_run_options(project, project.viewport().camera_aspect, profile, substeps, physics);
+    project = project_with_the_run_options(project, project.viewport().camera_aspect, profile, substeps, physics);
     WrittenEdit written = a_project_written(edit, project);
     if (written.value.identity() == edit.identity())
         return an_answer_that_moved_nothing(
@@ -203,8 +203,8 @@ AnswerWith<EditData> the_profile_put(const Params &params, const EditData &edit,
                          kTheCellsThisCallLeftAlone);
 }
 
-AnswerWith<EditData> the_physics_switched(const Params &params, const EditData &edit, const session::View &,
-                                          const session::EditStack &) {
+AnswerWith<EditData> physics_switched(const Params &params, const EditData &edit, const session::View &,
+                                      const session::EditStack &) {
     const std::string op = "switch_physics";
     const std::string named = param_text(params, "on");
     Switch wanted = Switch::Off;
@@ -230,10 +230,9 @@ AnswerWith<EditData> the_physics_switched(const Params &params, const EditData &
                                        " were); nothing was done");
         substeps = loaded.profile.substeps;
         if (loaded.declares_gravity)
-            project = the_project_with_gravity(project, loaded.gravity);
+            project = project_with_gravity(project, loaded.gravity);
     }
-    project =
-        the_project_with_the_run_options(project, project.viewport().camera_aspect, options.profile, substeps, on);
+    project = project_with_the_run_options(project, project.viewport().camera_aspect, options.profile, substeps, on);
     return an_answer(a_project_written(edit, project),
                      op + ": physics is " + (on ? "on" : "off") + " (the profile " + io::quote(options.profile) +
                          " at " + std::to_string(substeps) +
@@ -243,9 +242,9 @@ AnswerWith<EditData> the_physics_switched(const Params &params, const EditData &
                          kTheCellsThisCallLeftAlone);
 }
 
-using ControllerWriter = decltype(&the_controller_value_written);
-using ProfileWriter = decltype(&the_profile_put);
-using PhysicsWriter = decltype(&the_physics_switched);
+using ControllerWriter = decltype(&controller_value_written);
+using ProfileWriter = decltype(&profile_put);
+using PhysicsWriter = decltype(&physics_switched);
 static_assert(writes_of_the_implementation<ControllerWriter> == Writes{true, false, false});
 static_assert(writes_of_the_implementation<ProfileWriter> == Writes{true, false, false});
 static_assert(writes_of_the_implementation<PhysicsWriter> == Writes{true, false, false});

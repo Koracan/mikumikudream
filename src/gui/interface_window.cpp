@@ -47,7 +47,7 @@ using operators::Params;
 
 //   The words a press of one key stands for: a plain key carries no text of its own, and a cell that holds the keyboard
 //   reads these to know what was typed into it.
-QString the_typed_text_of(int key, bool shift) {
+QString typed_text_of(int key, bool shift) {
     if (key >= Qt::Key_A && key <= Qt::Key_Z) {
         const char letter = static_cast<char>('a' + (key - Qt::Key_A));
         return QString(QChar(shift ? static_cast<char>(letter - 'a' + 'A') : letter));
@@ -65,7 +65,7 @@ QString the_typed_text_of(int key, bool shift) {
 
 //   The pointer's own shape, under the name Qt's enum gives it: the reading a script compares against, since no picture
 //   of a window carries the pointer that would be drawn over it.
-std::string the_cursor_shape_text(const QCursor &cursor) {
+std::string cursor_shape_text(const QCursor &cursor) {
     const QMetaEnum shapes = QMetaEnum::fromType<Qt::CursorShape>();
     const char *name = shapes.valueToKey(static_cast<int>(cursor.shape()));
     return name != nullptr ? std::string(name) : std::string();
@@ -92,7 +92,7 @@ bool a_window_point(const std::string &text, QPointF *point) {
 
 //   The item a window pixel stands on, found the way the scene finds it: the topmost visible child that holds the point,
 //   down to the deepest one, so a press answers the control a hand would have hit and not the pane it hangs in.
-const QQuickItem *the_deepest_item_at(const QQuickItem &item, const QPointF &point) {
+const QQuickItem *deepest_item_at(const QQuickItem &item, const QPointF &point) {
     const QList<QQuickItem *> children = item.childItems();
     for (auto child = children.crbegin(); child != children.crend(); ++child) {
         const QQuickItem *one = *child;
@@ -104,14 +104,14 @@ const QQuickItem *the_deepest_item_at(const QQuickItem &item, const QPointF &poi
             continue;
         if (!one->contains(inside))
             continue;
-        return the_deepest_item_at(*one, inside);
+        return deepest_item_at(*one, inside);
     }
     return &item;
 }
 
 //   The name a press on an item is answered with: the item's own, or the nearest one up the tree that carries one. The
 //   text a field draws its number with is an item of the field and has no name of its own, so the answer is the field.
-std::string the_name_of(const QQuickItem *item) {
+std::string name_of(const QQuickItem *item) {
     for (const QQuickItem *one = item; one != nullptr; one = one->parentItem()) {
         if (!one->objectName().isEmpty())
             return one->objectName().toStdString();
@@ -132,7 +132,7 @@ std::string a_cell_row(const PropertiesPanel::Cell &cell, bool with_the_enabled_
 //   The properties panel's own cells: which of its four pages it shows, the seven pose rows with the one bit that says
 //   whether a row can be typed into, the two lines it prints, the camera's numbers, and the sentence the last field call
 //   refused with. Every one of them is read off the panel as it stands.
-std::string the_panel_cells(const PropertiesPanel &panel) {
+std::string panel_cells(const PropertiesPanel &panel) {
     const PropertiesPanel::LiveFields live = panel.live_fields();
     std::string values;
     for (const PropertiesPanel::Cell &cell : live.values)
@@ -155,7 +155,7 @@ std::string the_panel_cells(const PropertiesPanel &panel) {
 
 //   The time view's own cells: the frames it spans, the rows it shows, and the three window-private cells it is scrolled
 //   and zoomed by. The filter is the name of the one it shows by, which is the same name a call of this layer takes.
-std::string the_time_view_cells(const TimeView &view) {
+std::string time_view_cells(const TimeView &view) {
     const TimeView::Display display = view.display();
     return std::string("{\"frame\":") + an_integer(view.frame()) +
            ",\"start_frame\":" + an_integer(view.start_frame()) + ",\"end_frame\":" + an_integer(view.end_frame()) +
@@ -167,17 +167,17 @@ std::string the_time_view_cells(const TimeView &view) {
 
 //   The console panel's own cells: the text it has appended and how many lines its own input let through. The count is
 //   the panel's door and not the operator's, so a line that only reached the operator is in the text and not in it.
-std::string the_console_cells(const ConsolePanel &panel) {
+std::string console_cells(const ConsolePanel &panel) {
     return std::string("{\"output\":") + a_quoted(panel.output_text()) + ",\"lines\":" + an_integer(panel.lines()) +
            "}";
 }
 
 //   The roster: every key item this window carries right now, as its own cell. The class is the one the item really is
 //   (a QML type's own C++ name), and an item that is not in the scene is not on the roster at all.
-std::string the_widget_roster(MainWindow &window) {
+std::string widget_roster(MainWindow &window) {
     std::string out = "[";
-    for (const KeyWidget &key : the_key_widgets()) {
-        QObject *item = window.the_widget_named(key.name);
+    for (const KeyWidget &key : key_widgets()) {
+        QObject *item = window.widget_named(key.name);
         if (item == nullptr)
             continue;
         out += (out.size() > 1 ? "," : "");
@@ -188,9 +188,9 @@ std::string the_widget_roster(MainWindow &window) {
 
 //   The menu table as one object: how many entries each menu holds, separators included, which is the count a reader of
 //   the window's own menus sees.
-std::string the_menu_table_text(MainWindow &window) {
+std::string menu_table_text(MainWindow &window) {
     std::string out = "{";
-    for (const MenuTitle &one : the_menus())
+    for (const MenuTitle &one : menus())
         out += (out.size() > 1 ? "," : "") + a_quoted(one.object_name) + ":" +
                an_integer(window.rows_in_the_menu(one.object_name));
     return out + "}";
@@ -198,10 +198,10 @@ std::string the_menu_table_text(MainWindow &window) {
 
 //   The menu this window builds, row by row: the stable name, the menu it stands in, the operator or the script it lands
 //   on, the words it shows in the language this run speaks, and the combination the one key table gives it.
-std::string the_menu_rows_text(MainWindow &window) {
+std::string menu_rows_text(MainWindow &window) {
     std::string out = "[";
-    for (const MenuAction &row : the_menu_actions()) {
-        const MenuRow *shown = window.the_row(row.name);
+    for (const MenuAction &row : menu_actions()) {
+        const MenuRow *shown = window.row(row.name);
         out += (out.size() > 1 ? "," : "");
         out += std::string("{\"name\":") + a_quoted(row.name) + ",\"menu\":" + a_quoted(row.menu) +
                ",\"landing\":" + a_quoted(row.landing == Landing::Call ? "call" : "script") +
@@ -215,14 +215,14 @@ std::string the_menu_rows_text(MainWindow &window) {
 //   What this window can do: the key items it carries, the languages it speaks, the calls this build registers and the
 //   menu it builds. It is the window's own table read once, so a reader can judge that every row names a call this build
 //   really answers.
-std::string the_capability_text(MainWindow &window) {
+std::string capability_text(MainWindow &window) {
     std::string widgets = "[";
     bool first = true;
-    for (const KeyWidget &key : the_key_widgets()) {
+    for (const KeyWidget &key : key_widgets()) {
         widgets += first ? "" : ",";
         first = false;
         widgets += std::string("{\"name\":") + a_quoted(key.name) + ",\"what\":" + a_quoted(key.what) +
-                   ",\"present\":" + (window.the_widget_named(key.name) != nullptr ? "true" : "false") + "}";
+                   ",\"present\":" + (window.widget_named(key.name) != nullptr ? "true" : "false") + "}";
     }
     widgets += "]";
     std::string languages;
@@ -233,7 +233,7 @@ std::string the_capability_text(MainWindow &window) {
         calls += (calls.empty() ? "" : ",") + a_quoted(one);
     return std::string("{\"widgets\":") + widgets + ",\"languages\":[" + languages +
            "],\"operators\":" + an_integer(static_cast<long long>(operators::Registry::instance().names().size())) +
-           ",\"calls\":[" + calls + "],\"menu\":" + the_menu_rows_text(window) + "}";
+           ",\"calls\":[" + calls + "],\"menu\":" + menu_rows_text(window) + "}";
 }
 
 }
@@ -257,7 +257,7 @@ void register_the_window_calls() {
                     {"bytes", DataType::Integer}}},
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
-            MainWindow *window = the_window_or_nothing("screenshot", answer);
+            MainWindow *window = window_or_nothing("screenshot", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
@@ -267,7 +267,7 @@ void register_the_window_calls() {
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            QQuickWindow *the_window = window->the_window();
+            QQuickWindow *the_window = window->window();
             if (the_window == nullptr) {
                 answer.refuse("screenshot: refusing: this run has no window on a display; nothing was written");
                 answer.reading.text = answer.refusal;
@@ -293,11 +293,11 @@ void register_the_window_calls() {
         AnswerData{"whether this window is closed now", {{"closed", DataType::Boolean}}},
         [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
-            MainWindow *window = the_window_or_nothing("close_window", answer);
+            MainWindow *window = window_or_nothing("close_window", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
-            QQuickWindow *the_window = window->the_window();
+            QQuickWindow *the_window = window->window();
             if (the_window == nullptr) {
                 answer.refuse("close_window: refusing: this run has no window on a display; nothing was done");
                 answer.reading.text = answer.refusal;
@@ -318,7 +318,7 @@ void register_the_window_calls() {
             {"dock", true,
              "which dock to close by its title bar (one name per dock: the structure view, the properties, the help"
              " text and the console)",
-             MainWindow::the_dock_names_text(","), operators::ParamType::Text},
+             MainWindow::dock_names_text(","), operators::ParamType::Text},
         },
         AnswerData{"which dock was closed, how it was closed and the panel cells on both sides of it",
                    {{"dock", DataType::Text},
@@ -328,35 +328,35 @@ void register_the_window_calls() {
                     {"closes_before", DataType::Integer},
                     {"closes_after", DataType::Integer},
                     {"visible", DataType::Boolean},
-                    {"before", DataType::Object, false, the_panel_cell_declaration()},
-                    {"after", DataType::Object, false, the_panel_cell_declaration()}}},
+                    {"before", DataType::Object, false, panel_cell_declaration()},
+                    {"after", DataType::Object, false, panel_cell_declaration()}}},
         [](const Params &params, const EditData &, const session::View &view, const session::EditStack &) {
             //   The write face this row declares is the view's, as it was before the click and is again after it: the
             //   cell that really moves is written by the switch_panel call the close waits for, and this answer hands
             //   the view back untouched.
             AnswerWith<session::View> answer = a_view_write(view, std::string());
-            MainWindow *window = the_window_or_nothing("dock_close", answer);
+            MainWindow *window = window_or_nothing("dock_close", answer);
             if (window == nullptr)
                 return answer;
             const std::string name = operators::param_text(params, "dock");
             if (name != "structure" && name != "properties" && name != "help" && name != "console") {
                 answer.refuse("dock_close: refusing: this window carries no dock named '" + name + "' (" +
-                              MainWindow::the_dock_names_text(", ") + "); nothing was done");
+                              MainWindow::dock_names_text(", ") + "); nothing was done");
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            const session::AppPanel cell = window->the_cell_of_a_dock(name);
-            const bool was_visible = window->the_pane_is_shown(cell);
-            const long long closes_before = window->the_closes_of(cell);
+            const session::AppPanel cell = window->cell_of_a_dock(name);
+            const bool was_visible = window->pane_is_shown(cell);
+            const long long closes_before = window->closes_of(cell);
             window->close_the_panel(QString::fromStdString(name));
-            const long long closes_after = window->the_closes_of(cell);
+            const long long closes_after = window->closes_of(cell);
             answer.reading.text =
                 std::string("{\"dock\":") + a_quoted(name) + ",\"panel\":" + a_quoted(session::app_panel_name(cell)) +
                 ",\"how\":\"button\",\"was_visible\":" + (was_visible ? "true" : "false") +
                 ",\"closes_before\":" + an_integer(closes_before) + ",\"closes_after\":" + an_integer(closes_after) +
-                ",\"visible\":" + (window->the_pane_is_shown(cell) ? "true" : "false") +
-                ",\"before\":" + the_panel_switches_text(view.panels()) +
-                ",\"after\":" + the_panel_switches_text(window->the_session().view().panels()) + "}";
+                ",\"visible\":" + (window->pane_is_shown(cell) ? "true" : "false") +
+                ",\"before\":" + panel_switches_text(view.panels()) +
+                ",\"after\":" + panel_switches_text(window->session().view().panels()) + "}";
             return answer;
         }));
 
@@ -391,27 +391,27 @@ void register_the_window_calls() {
              {"rows", DataType::Integer}}},
         [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
-            MainWindow *window = the_window_or_nothing("window", answer);
+            MainWindow *window = window_or_nothing("window", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
-            const QQuickWindow *the_scene = window->the_window();
+            const QQuickWindow *the_scene = window->window();
             std::string refusal;
-            const ViewportSite canvas = the_canvas_of_the_window(&refusal);
+            const ViewportSite canvas = canvas_of_the_window(&refusal);
             answer.reading.text =
                 std::string("{\"name\":") + a_quoted(MainWindow::kTheWindowName) +
                 ",\"title\":" + a_quoted(window->title_text().toStdString()) +
                 ",\"visible\":" + (the_scene != nullptr && the_scene->isVisible() ? "true" : "false") +
                 ",\"width\":" + an_integer(the_scene != nullptr ? the_scene->width() : 0) +
                 ",\"height\":" + an_integer(the_scene != nullptr ? the_scene->height() : 0) +
-                ",\"focus\":" + a_quoted(window->the_focus_name()) + ",\"has_window\":" +
+                ",\"focus\":" + a_quoted(window->focus_name()) + ",\"has_window\":" +
                 (QGuiApplication::platformName() != QString::fromUtf8("offscreen") ? "true" : "false") +
                 ",\"platform\":" + a_quoted(QGuiApplication::platformName().toStdString()) +
                 ",\"viewport_width\":" + an_integer(canvas.width) +
                 ",\"viewport_height\":" + an_integer(canvas.height) +
-                ",\"time_view_height\":" + an_integer(window->the_pane_pixels(session::AppPanel::Timeline)) +
-                ",\"menus\":" + the_menu_table_text(*window) +
-                ",\"rows\":" + an_integer(static_cast<long long>(window->the_rows().size())) + "}";
+                ",\"time_view_height\":" + an_integer(window->pane_pixels(session::AppPanel::Timeline)) +
+                ",\"menus\":" + menu_table_text(*window) +
+                ",\"rows\":" + an_integer(static_cast<long long>(window->rows().size())) + "}";
             return answer;
         }));
 
@@ -488,19 +488,19 @@ void register_the_window_calls() {
                       {"height", DataType::Integer}}}}},
         [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
-            MainWindow *window = the_window_or_nothing("widgets", answer);
+            MainWindow *window = window_or_nothing("widgets", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
             const std::string panel =
-                window->properties() != nullptr ? the_panel_cells(*window->properties()) : std::string("null");
+                window->properties() != nullptr ? panel_cells(*window->properties()) : std::string("null");
             const std::string time_view =
-                window->time_view() != nullptr ? the_time_view_cells(*window->time_view()) : std::string("null");
+                window->time_view() != nullptr ? time_view_cells(*window->time_view()) : std::string("null");
             const std::string console =
-                window->console() != nullptr ? the_console_cells(*window->console()) : std::string("null");
+                window->console() != nullptr ? console_cells(*window->console()) : std::string("null");
             answer.reading.text = std::string("{\"refreshes\":") + an_integer(window->refreshes()) +
                                   ",\"properties\":" + panel + ",\"time_view\":" + time_view +
-                                  ",\"console\":" + console + ",\"roster\":" + the_widget_roster(*window) + "}";
+                                  ",\"console\":" + console + ",\"roster\":" + widget_roster(*window) + "}";
             answer.log.assign(1, log_line(LogLevel::Ok,
                                           "widgets: what the panels of this window hold right now (the properties"
                                           " panel's pages and rows, the time view's frame, zoom and filter, the"
@@ -519,41 +519,41 @@ void register_the_window_calls() {
                                     {{"refreshes", DataType::Integer}, {"status", DataType::Text}}},
                          [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
                              Answer answer;
-                             MainWindow *window = the_window_or_nothing("refresh_widgets", answer);
+                             MainWindow *window = window_or_nothing("refresh_widgets", answer);
                              if (window == nullptr)
                                  return answer;
                              window->catch_up();
                              answer.reading.shape = operators::AnswerShape::Text;
                              answer.reading.text = std::string("{\"refreshes\":") + an_integer(window->refreshes()) +
-                                                   ",\"status\":" + a_quoted(window->the_status_text()) + "}";
+                                                   ",\"status\":" + a_quoted(window->status_text()) + "}";
                              return answer;
                          }));
 
-    add_operator(a_call_with_data(
-        "window_focus", "put the keyboard into one widget of this window",
-        {
-            {"widget", true,
-             "the name of the widget the keyboard goes to (the refusal of an unknown name lists the"
-             " names this window can hand it to right now)",
-             "", operators::ParamType::Text},
-        },
-        AnswerData{"the widget the keyboard went into", {{"focus", DataType::Text}}},
-        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
-            Answer answer;
-            MainWindow *window = the_window_or_nothing("window_focus", answer);
-            if (window == nullptr)
-                return answer;
-            answer.reading.shape = operators::AnswerShape::Text;
-            const std::string name = operators::param_text(params, "widget");
-            std::string problem;
-            if (!window->set_the_focus_to(name, &problem)) {
-                answer.refuse("window_focus: refusing: " + problem + "; nothing was done");
-                answer.reading.text = answer.refusal;
-                return answer;
-            }
-            answer.reading.text = std::string("{\"focus\":") + a_quoted(window->the_focus_name()) + "}";
-            return answer;
-        }));
+    add_operator(
+        a_call_with_data("window_focus", "put the keyboard into one widget of this window",
+                         {
+                             {"widget", true,
+                              "the name of the widget the keyboard goes to (the refusal of an unknown name lists the"
+                              " names this window can hand it to right now)",
+                              "", operators::ParamType::Text},
+                         },
+                         AnswerData{"the widget the keyboard went into", {{"focus", DataType::Text}}},
+                         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+                             Answer answer;
+                             MainWindow *window = window_or_nothing("window_focus", answer);
+                             if (window == nullptr)
+                                 return answer;
+                             answer.reading.shape = operators::AnswerShape::Text;
+                             const std::string name = operators::param_text(params, "widget");
+                             std::string problem;
+                             if (!window->set_the_focus_to(name, &problem)) {
+                                 answer.refuse("window_focus: refusing: " + problem + "; nothing was done");
+                                 answer.reading.text = answer.refusal;
+                                 return answer;
+                             }
+                             answer.reading.text = std::string("{\"focus\":") + a_quoted(window->focus_name()) + "}";
+                             return answer;
+                         }));
 
     add_operator(a_call_with_data(
         "capability_table",
@@ -579,11 +579,11 @@ void register_the_window_calls() {
                       {"shortcut", DataType::Text}}}}},
         [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
-            MainWindow *window = the_window_or_nothing("capability_table", answer);
+            MainWindow *window = window_or_nothing("capability_table", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
-            answer.reading.text = the_capability_text(*window);
+            answer.reading.text = capability_text(*window);
             return answer;
         }));
 
@@ -611,7 +611,7 @@ void register_the_window_calls() {
                     {"accepted", DataType::Boolean}}},
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
-            MainWindow *window = the_window_or_nothing("window_key", answer);
+            MainWindow *window = window_or_nothing("window_key", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
@@ -625,7 +625,7 @@ void register_the_window_calls() {
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            QQuickWindow *the_window = window->the_window();
+            QQuickWindow *the_window = window->window();
             if (the_window == nullptr) {
                 answer.refuse("window_key: refusing: this run has no window on a display to hand the key to;"
                               " nothing was done");
@@ -642,23 +642,23 @@ void register_the_window_calls() {
                 modifiers |= Qt::ShiftModifier;
             if (alt)
                 modifiers |= Qt::AltModifier;
-            const std::string focus_before = window->the_focus_name();
-            const std::string command_before = window->the_last_answer_command();
+            const std::string focus_before = window->focus_name();
+            const std::string command_before = window->last_answer_command();
             //   The press goes to the window, not to the item that holds the keyboard: the window's own delivery (the
             //   focused item first, then up the item chain) is the one a real key takes, so a call is a stand-in for a
             //   press and never a side road around it.
-            QKeyEvent press(QEvent::KeyPress, key, modifiers, the_typed_text_of(key, shift));
+            QKeyEvent press(QEvent::KeyPress, key, modifiers, typed_text_of(key, shift));
             QCoreApplication::sendEvent(the_window, &press);
             //   The two cells below read the window's one key table, not what this press happened to do: a combination
             //   the table names is bound whether or not the item that holds the keyboard took the press for itself.
             const KeyRow *row = find_a_key_row(key, ctrl, shift, alt);
             answer.reading.text =
                 std::string("{\"key\":") + a_quoted(name) + ",\"focus_before\":" + a_quoted(focus_before) +
-                ",\"focus_after\":" + a_quoted(window->the_focus_name()) +
+                ",\"focus_after\":" + a_quoted(window->focus_name()) +
                 ",\"bound\":" + (row != nullptr ? "true" : "false") +
-                ",\"lands_on\":" + a_quoted(row != nullptr ? the_landing_name(*row) : "") + ",\"landed\":" +
-                a_quoted(command_before == window->the_last_answer_command() ? std::string()
-                                                                             : window->the_last_answer_command()) +
+                ",\"lands_on\":" + a_quoted(row != nullptr ? landing_name(*row) : "") + ",\"landed\":" +
+                a_quoted(command_before == window->last_answer_command() ? std::string()
+                                                                         : window->last_answer_command()) +
                 ",\"accepted\":" + (press.isAccepted() ? "true" : "false") + "}";
             return answer;
         }));
@@ -702,11 +702,11 @@ void register_the_window_calls() {
                      " holds the keyboard, SizeHorCursor over a number to drag)"}}},
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
-            MainWindow *window = the_window_or_nothing("window_pointer", answer);
+            MainWindow *window = window_or_nothing("window_pointer", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
-            QQuickWindow *the_scene = window->the_window();
+            QQuickWindow *the_scene = window->window();
             if (the_scene == nullptr) {
                 answer.refuse("window_pointer: refusing: this run has no window on a display to hand the pointer to;"
                               " nothing was done");
@@ -791,9 +791,9 @@ void register_the_window_calls() {
             if (landed == nullptr && (type == QEvent::MouseMove || type == QEvent::Wheel)) {
                 const QQuickItem *content = the_scene->contentItem();
                 if (content != nullptr && content->contains(at))
-                    landed = the_deepest_item_at(*content, at);
+                    landed = deepest_item_at(*content, at);
             }
-            const std::string item = landed != nullptr ? the_name_of(landed) : std::string();
+            const std::string item = landed != nullptr ? name_of(landed) : std::string();
             const qreal ratio = the_scene->devicePixelRatio();
             //   The scene takes the pointer's shape from the item under it, and it takes it on a hover: a move with no
             //   button held is the event that carries one, so this call hands the scene the hover a hand would, at the
@@ -806,8 +806,8 @@ void register_the_window_calls() {
                                   ",\"x\":" + json::number(at.x()) + ",\"y\":" + json::number(at.y()) +
                                   ",\"device_x\":" + an_integer(static_cast<long long>(std::llround(at.x() * ratio))) +
                                   ",\"device_y\":" + an_integer(static_cast<long long>(std::llround(at.y() * ratio))) +
-                                  ",\"focus\":" + a_quoted(window->the_focus_name()) +
-                                  ",\"cursor\":" + a_quoted(the_cursor_shape_text(the_scene->cursor())) + "}";
+                                  ",\"focus\":" + a_quoted(window->focus_name()) +
+                                  ",\"cursor\":" + a_quoted(cursor_shape_text(the_scene->cursor())) + "}";
             return answer;
         }));
 }

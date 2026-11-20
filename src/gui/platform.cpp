@@ -26,7 +26,7 @@ constexpr char kListSeparator = ':';
 constexpr char kTheDefaultPlatform[] = "xcb";
 #endif
 
-std::string the_plugin_file_name(const std::string &name) {
+std::string plugin_file_name(const std::string &name) {
 #ifdef _WIN32
     return "q" + name + ".dll";
 #else
@@ -69,7 +69,7 @@ void add_once(std::vector<std::string> &dirs, const std::string &dir) {
 
 //   Qt splits QT_QPA_PLATFORM on ';' and each name on ':' (the options after the colon are not part of the name), so the
 //   check reads the same syntax Qt will read.
-std::vector<std::string> the_platforms_asked_for(const std::string &raw) {
+std::vector<std::string> platforms_asked_for(const std::string &raw) {
     std::vector<std::string> names;
     if (raw.empty()) {
         names.push_back(kTheDefaultPlatform);
@@ -89,7 +89,7 @@ std::vector<std::string> the_platforms_asked_for(const std::string &raw) {
     return names;
 }
 
-std::vector<std::string> the_places_a_plugin_may_stand() {
+std::vector<std::string> places_a_plugin_may_stand() {
     std::vector<std::string> dirs;
     for (const std::string &path : split(an_environment_text("QT_QPA_PLATFORM_PLUGIN_PATH"), kListSeparator))
         add_once(dirs, trimmed(path));
@@ -110,19 +110,19 @@ std::vector<std::string> the_places_a_plugin_may_stand() {
 bool a_plugin_is_there(const std::vector<std::string> &names, const std::vector<std::string> &dirs) {
     for (const std::string &name : names)
         for (const std::string &dir : dirs)
-            if (mmdm::file_exists(dir + "/" + the_plugin_file_name(name)))
+            if (mmdm::file_exists(dir + "/" + plugin_file_name(name)))
                 return true;
     return false;
 }
 
 }
 
-std::string the_platform_refusal() {
+std::string platform_refusal() {
     const std::string raw = an_environment_text("QT_QPA_PLATFORM");
-    const std::vector<std::string> names = the_platforms_asked_for(raw);
+    const std::vector<std::string> names = platforms_asked_for(raw);
     if (names.empty())
         return std::string();
-    const std::vector<std::string> dirs = the_places_a_plugin_may_stand();
+    const std::vector<std::string> dirs = places_a_plugin_may_stand();
     if (a_plugin_is_there(names, dirs))
         return std::string();
     std::string asked;
@@ -133,7 +133,7 @@ std::string the_platform_refusal() {
             files += " or ";
         }
         asked += "'" + name + "'";
-        files += the_plugin_file_name(name);
+        files += plugin_file_name(name);
     }
     std::string searched;
     for (const std::string &dir : dirs) {
@@ -152,7 +152,7 @@ std::string the_platform_refusal() {
 //   Qt 6 ships no fonts, and the headless platform looks for them in a directory next to the executable: a package
 //   need not carry one, and a scene laid out with no text at all is not the scene this program draws. The fonts a
 //   person already has are the machine's own, and Qt names that directory on every platform it builds for.
-std::string the_font_directory_this_machine_has() {
+std::string font_directory_this_machine_has() {
     const QStringList places = QStandardPaths::standardLocations(QStandardPaths::FontsLocation);
     for (const QString &one : places) {
         if (QFileInfo(one).isDir())
@@ -166,7 +166,7 @@ namespace {
 //   Does this machine have a display to put a window on? Windows processes always run on a window station (a service
 //   session has one too), so that question has one answer there; on the other platforms the two variables below are
 //   how a session says where its display is.
-bool the_machine_has_a_display() {
+bool machine_has_a_display() {
 #ifdef _WIN32
     return true;
 #else
@@ -182,7 +182,7 @@ void switch_to_the_offscreen_platform() {
     //   own fonts ignore this name, so it decides nothing where it is not the missing piece.
     if (!qEnvironmentVariableIsEmpty("QT_QPA_FONTDIR"))
         return;
-    const std::string fonts = the_font_directory_this_machine_has();
+    const std::string fonts = font_directory_this_machine_has();
     if (!fonts.empty())
         qputenv("QT_QPA_FONTDIR", QByteArray::fromStdString(fonts));
 }
@@ -198,7 +198,7 @@ void start_on_the_offscreen_platform_unless_one_was_named() {
 void use_the_display_unless_the_machine_has_none() {
     if (!qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
         return;
-    if (the_machine_has_a_display())
+    if (machine_has_a_display())
         return;
     std::fprintf(
         stderr, "[WARN] gui: this machine has no display (neither $DISPLAY nor $WAYLAND_DISPLAY), so this run draws on "

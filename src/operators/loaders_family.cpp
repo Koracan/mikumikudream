@@ -45,11 +45,11 @@ std::string joined(const std::vector<std::string> &lines) {
 //   the substep count and the stepper the run already stands on; every other cell is a new document's own.
 //   The writes below build a document out of a file or out of the shape a call names; they are not edits of the value
 //   the session holds, so they make no step of their own: a load is one step, and the cells it wrote are the value.
-EditData the_empty_project_of_this_run(const ProjectValue &run) {
+EditData empty_project_of_this_run(const ProjectValue &run) {
     const EditData fresh;
     const ProjectValue shaped =
-        the_project_with_the_run_options(fresh.project(), fresh.project().viewport().camera_aspect,
-                                         run.session().profile, run.session().substeps, run.session().physics);
+        project_with_the_run_options(fresh.project(), fresh.project().viewport().camera_aspect, run.session().profile,
+                                     run.session().substeps, run.session().physics);
     return write_the_project(fresh, shaped);
 }
 
@@ -65,7 +65,7 @@ struct SessionShape {
 
 //   The shape a call names, written over the cells an empty document already carries: a cell the call leaves out keeps
 //   the default that document has. The profile is read here because the substep count and the stepper are its answers.
-std::string the_shape_this_call_names(const Params &params, SessionShape *shape) {
+std::string shape_this_call_names(const Params &params, SessionShape *shape) {
     const ProjectValue fresh;
     shape->start = fresh.timeline().start_frame();
     shape->end = shape->start;
@@ -131,13 +131,13 @@ std::string the_shape_this_call_names(const Params &params, SessionShape *shape)
     return {};
 }
 
-EditData the_empty_session_of(const SessionShape &shape) {
+EditData empty_session_of(const SessionShape &shape) {
     const EditData fresh;
-    const ProjectValue timed = the_project_with_the_timeline(
+    const ProjectValue timed = project_with_the_timeline(
         fresh.project(), TimelineValue(shape.start, kTimelineFPS, shape.end_named, shape.end));
     const ProjectValue shaped =
-        the_project_with_the_run_options(timed, shape.aspect, shape.profile, shape.substeps, shape.physics);
-    return the_value_with_its_ends_settled(write_the_project(fresh, shaped));
+        project_with_the_run_options(timed, shape.aspect, shape.profile, shape.substeps, shape.physics);
+    return value_with_its_ends_settled(write_the_project(fresh, shaped));
 }
 
 struct ProjectLoad {
@@ -148,7 +148,7 @@ struct ProjectLoad {
 //   The document a project file holds. Every reference the file names is read before the value is handed back: a file
 //   this call cannot read refuses the whole load, because taking the readable ones would silently drop models from the
 //   scene it says it has.
-ProjectLoad the_document_a_project_file_holds(const std::string &path) {
+ProjectLoad document_a_project_file_holds(const std::string &path) {
     ProjectLoad load;
     std::vector<std::uint8_t> bytes;
     std::string read_error;
@@ -197,10 +197,10 @@ ProjectLoad the_document_a_project_file_holds(const std::string &path) {
                                   : values::project_resolve_reference(path, record.motion_source);
         cells.unknown = record.unknown;
         cells.transform = record.transform;
-        cells.motion = the_value_of_a_loaded_motion(record.motion);
+        cells.motion = value_of_a_loaded_motion(record.motion);
         if (record.graph.present)
             cells.graph = GraphValue(record.graph.bytes, record.graph.source, kTheGraphCameInWithTheProject);
-        const ModelFileRead read = the_model_a_file_holds(cells);
+        const ModelFileRead read = model_a_file_holds(cells);
         if (read.asset == nullptr) {
             unreadable.push_back("scene.models[" + std::to_string(index) + "] reference " +
                                  io::quote(record.reference) + " (resolved to " + io::quote(cells.path) +
@@ -231,20 +231,20 @@ ProjectLoad the_document_a_project_file_holds(const std::string &path) {
     }
     //   The end is decided once every key is in: the keys' reach decides it unless the file pinned it, and both
     //   numbers go in through the one settle every write that can move a key goes through.
-    const FrameIndex live = the_live_end_of(value);
+    const FrameIndex live = live_end_of(value);
     const FrameIndex end = pinned ? static_cast<FrameIndex>(doc.end_record) : live;
     const ProjectValue timed =
-        the_project_with_the_timeline(value.project(), TimelineValue(start, kTimelineFPS, pinned, end));
-    value = the_value_with_its_ends_settled(write_the_project(value, timed));
+        project_with_the_timeline(value.project(), TimelineValue(start, kTimelineFPS, pinned, end));
+    value = value_with_its_ends_settled(write_the_project(value, timed));
     load.edit = std::move(value);
     return load;
 }
 
-AnswerWith<EditData> the_new_project(const Params &, const EditData &edit, const session::View &,
-                                     const session::EditStack &, State &state) {
+AnswerWith<EditData> new_project(const Params &, const EditData &edit, const session::View &,
+                                 const session::EditStack &, State &state) {
     AnswerWith<EditData> answer;
     answer.reading.shape = AnswerShape::Text;
-    const EditData fresh = the_empty_project_of_this_run(edit.project());
+    const EditData fresh = empty_project_of_this_run(edit.project());
     state.project_path.clear();
     state.save_point.identity = fresh.identity();
     answer.edit() = fresh;
@@ -260,15 +260,15 @@ AnswerWith<EditData> the_new_project(const Params &, const EditData &edit, const
     return answer;
 }
 
-AnswerWith<EditData> the_session_this_call_names(const Params &params, const EditData &edit, const session::View &,
-                                                 const session::EditStack &, State &state) {
+AnswerWith<EditData> session_this_call_names(const Params &params, const EditData &edit, const session::View &,
+                                             const session::EditStack &, State &state) {
     AnswerWith<EditData> answer;
     answer.reading.shape = AnswerShape::Text;
     SessionShape shape;
-    const std::string problem = the_shape_this_call_names(params, &shape);
+    const std::string problem = shape_this_call_names(params, &shape);
     if (!problem.empty())
         return keep_the_document(std::move(answer), edit, problem);
-    const EditData opened = the_empty_session_of(shape);
+    const EditData opened = empty_session_of(shape);
     state.project_path.clear();
     state.save_point.identity = opened.identity();
     answer.edit() = opened;
@@ -286,8 +286,8 @@ AnswerWith<EditData> the_session_this_call_names(const Params &params, const Edi
     return answer;
 }
 
-AnswerWith<EditData> the_project_this_call_names(const Params &params, const EditData &edit, const session::View &,
-                                                 const session::EditStack &, State &state) {
+AnswerWith<EditData> project_this_call_names(const Params &params, const EditData &edit, const session::View &,
+                                             const session::EditStack &, State &state) {
     AnswerWith<EditData> answer;
     answer.reading.shape = AnswerShape::Text;
     const std::string path = param_text(params, "path");
@@ -295,7 +295,7 @@ AnswerWith<EditData> the_project_this_call_names(const Params &params, const Edi
         return keep_the_document(std::move(answer), edit,
                                  "open_project: refusing: this call names no path, and a project is read from a file -"
                                  " name one (nothing was read, and the project that is open is kept as it was)");
-    ProjectLoad load = the_document_a_project_file_holds(path);
+    ProjectLoad load = document_a_project_file_holds(path);
     if (!load.problem.empty())
         return keep_the_document(std::move(answer), edit,
                                  load.problem + " (the project that is open is kept as it was: not one of its cells"
@@ -307,7 +307,7 @@ AnswerWith<EditData> the_project_this_call_names(const Params &params, const Edi
     const std::string message =
         "opening project " + io::quote(path) + ": " + std::to_string(opened.models()) + " model instance(s), " +
         std::to_string(opened.camera_keys().size()) + " camera key(s), frames " + std::to_string(opened.start_frame()) +
-        ".." + std::to_string(the_timeline_end(opened)) + " (" +
+        ".." + std::to_string(timeline_end(opened)) + " (" +
         (opened.project().timeline().end_pinned() ? "the end the file pinned" : "the end the keys reach") +
         "), standing at frame " + std::to_string(opened.project().viewport().frame) +
         "; this call wrote the edit data: the project path is this file and the save point is this value";
@@ -329,8 +329,8 @@ constexpr const char *kTheFileWasNotRead =
 
 //   A VMD's bone and morph keys, into the motion of the model the selection stands on. The asset is the one the store
 //   parsed for that model, so the file's tracks are matched against the skeleton this value was built on.
-AnswerWith<EditData> the_motion_this_call_names(const Params &params, const EditData &edit, const session::View &view,
-                                                const session::EditStack &) {
+AnswerWith<EditData> motion_this_call_names(const Params &params, const EditData &edit, const session::View &view,
+                                            const session::EditStack &) {
     AnswerWith<EditData> answer;
     answer.reading.shape = AnswerShape::Text;
     const std::string path = param_text(params, "path");
@@ -339,7 +339,7 @@ AnswerWith<EditData> the_motion_this_call_names(const Params &params, const Edit
                                  "open_motion: refusing: this call names no path, and a motion is read from a file -"
                                  " name one (nothing was added: the model the selection stands on keeps the motion it"
                                  " already had)");
-    const session::CurrentModel standing = the_current_model(edit, view);
+    const session::CurrentModel standing = current_model(edit, view);
     if (!standing.present)
         return keep_the_document(
             std::move(answer), edit,
@@ -352,38 +352,37 @@ AnswerWith<EditData> the_motion_this_call_names(const Params &params, const Edit
                         " model, the one cell a motion lands on (click the row of the model these keys belong to, or"
                         " import that .pmx, and the selection stands on it again)")) +
                 "; nothing was changed (not one key was written and the undo stack did not move)");
-    const ModelAsset *asset = the_asset_of(edit, standing.index);
+    const ModelAsset *asset = asset_of(edit, standing.index);
     if (asset == nullptr)
         return keep_the_document(std::move(answer), edit,
                                  "opening motion " + io::quote(path) + " failed: the model " +
                                      std::to_string(standing.index) + " of this scene has no asset this run parsed" +
                                      kTheFileWasNotRead);
-    const MotionFileRead read = the_halves_a_motion_file_holds(path, asset);
+    const MotionFileRead read = halves_a_motion_file_holds(path, asset);
     if (!read.problem.empty())
         return keep_the_document(std::move(answer), edit,
                                  "opening motion " + io::quote(path) + " failed:" + read.problem + kTheFileWasNotRead);
     MotionWrite write;
     write.model = standing.index;
-    write.motion = the_value_of_a_loaded_motion(read.motion);
+    write.motion = value_of_a_loaded_motion(read.motion);
     write.motion_source = path;
     WrittenEdit written = a_motion_written(edit, write);
     if (!written.landed())
         return keep_the_document(std::move(answer), edit,
                                  "opening motion " + io::quote(path) + " failed:" + written.problem +
                                      kTheFileWasNotRead);
-    EditData landing = the_value_with_its_ends_settled(written.value);
+    EditData landing = value_with_its_ends_settled(written.value);
     answer.edit() = landing;
     const ModelValue *landed = landing.model_at(standing.index);
     const std::size_t bone_keys = landed == nullptr ? 0 : landed->motion().bone_keyframe_count();
     const std::size_t morph_keys = landed == nullptr ? 0 : landed->motion().morph_keyframe_count();
-    const FrameIndex end = the_timeline_end(landing);
+    const FrameIndex end = timeline_end(landing);
     const std::string message =
         "opening motion " + io::quote(path) + ": model " + std::to_string(standing.index) + " (" +
-        the_model_identity_cell(landing, standing.index) + ", " +
-        io::quote(the_model_reference(landing, standing.index)) + ") frame " + std::to_string(landing.start_frame()) +
-        ".." + std::to_string(end) + " (" + std::to_string(end + 1) +
-        " frames; the end frame is the LIVE range); bone keys " + std::to_string(bone_keys) + " / morph keys " +
-        std::to_string(morph_keys) + " landed on that model; the " +
+        model_identity_cell(landing, standing.index) + ", " + io::quote(model_reference(landing, standing.index)) +
+        ") frame " + std::to_string(landing.start_frame()) + ".." + std::to_string(end) + " (" +
+        std::to_string(end + 1) + " frames; the end frame is the LIVE range); bone keys " + std::to_string(bone_keys) +
+        " / morph keys " + std::to_string(morph_keys) + " landed on that model; the " +
         std::to_string(read.camera.camera_keyframes.size()) +
         " camera key(s) in the file were NOT loaded (a camera track belongs to the scene, not to a model, and this"
         " door does not touch it); the other " +
@@ -396,8 +395,8 @@ AnswerWith<EditData> the_motion_this_call_names(const Params &params, const Edit
 
 //   A VMD's camera track, onto the scene: the file is read with no model behind it, because a camera key belongs to the
 //   scene and this call has to work in one that holds no model at all.
-AnswerWith<EditData> the_camera_track_this_call_names(const Params &params, const EditData &edit, const session::View &,
-                                                      const session::EditStack &) {
+AnswerWith<EditData> camera_track_this_call_names(const Params &params, const EditData &edit, const session::View &,
+                                                  const session::EditStack &) {
     AnswerWith<EditData> answer;
     answer.reading.shape = AnswerShape::Text;
     const std::string path = param_text(params, "path");
@@ -406,7 +405,7 @@ AnswerWith<EditData> the_camera_track_this_call_names(const Params &params, cons
                                  "open_camera: refusing: it has to name the .vmd whose camera track this scene takes"
                                  " (an unnamed import would write nothing and a green exit code would then be read as"
                                  " a track that landed); nothing was done");
-    const MotionFileRead read = the_halves_a_motion_file_holds(path, nullptr);
+    const MotionFileRead read = halves_a_motion_file_holds(path, nullptr);
     if (!read.problem.empty())
         return keep_the_document(std::move(answer), edit,
                                  "opening the camera track of " + io::quote(path) + " failed:" + read.problem +
@@ -415,9 +414,9 @@ AnswerWith<EditData> the_camera_track_this_call_names(const Params &params, cons
     write.keys = read.camera.camera_keyframes;
     write.source = write.keys.empty() ? std::string() : ("camera(" + path + ")");
     WrittenEdit written = a_camera_track_written(edit, write);
-    EditData landing = the_value_with_its_ends_settled(written.value);
+    EditData landing = value_with_its_ends_settled(written.value);
     answer.edit() = landing;
-    const FrameIndex end = the_timeline_end(landing);
+    const FrameIndex end = timeline_end(landing);
     const std::string message =
         "opening the camera track of " + io::quote(path) + ": " + std::to_string(landing.camera_keys().size()) +
         " camera key(s) landed on the SCENE (frame " + std::to_string(landing.start_frame()) + ".." +
@@ -436,20 +435,20 @@ AnswerWith<EditData> the_camera_track_this_call_names(const Params &params, cons
 
 //   The face and the purity are read off the implementations, never written in a declaration: these lines are what
 //   proves it.
-static_assert(writes_of_the_implementation<decltype(&the_new_project)> == Writes{true, false, false});
-static_assert(writes_of_the_implementation<decltype(&the_session_this_call_names)> == Writes{true, false, false});
-static_assert(writes_of_the_implementation<decltype(&the_project_this_call_names)> == Writes{true, false, false});
-static_assert(writes_of_the_implementation<decltype(&the_motion_this_call_names)> == Writes{true, false, false});
-static_assert(writes_of_the_implementation<decltype(&the_camera_track_this_call_names)> == Writes{true, false, false});
+static_assert(writes_of_the_implementation<decltype(&new_project)> == Writes{true, false, false});
+static_assert(writes_of_the_implementation<decltype(&session_this_call_names)> == Writes{true, false, false});
+static_assert(writes_of_the_implementation<decltype(&project_this_call_names)> == Writes{true, false, false});
+static_assert(writes_of_the_implementation<decltype(&motion_this_call_names)> == Writes{true, false, false});
+static_assert(writes_of_the_implementation<decltype(&camera_track_this_call_names)> == Writes{true, false, false});
 //   A loader writes this layer's state (the project path and the save point), so the state is a parameter of each and
 //   a pure implementation could not stand in for it.
-static_assert(touches_the_state_of_the_implementation<decltype(&the_new_project)>);
-static_assert(touches_the_state_of_the_implementation<decltype(&the_session_this_call_names)>);
-static_assert(touches_the_state_of_the_implementation<decltype(&the_project_this_call_names)>);
+static_assert(touches_the_state_of_the_implementation<decltype(&new_project)>);
+static_assert(touches_the_state_of_the_implementation<decltype(&session_this_call_names)>);
+static_assert(touches_the_state_of_the_implementation<decltype(&project_this_call_names)>);
 //   The two motion loaders write no cell of this layer's state: a file brings keys into the value and moves neither the
 //   project path nor the save point, so a state-taking implementation could not stand in for either of them.
-static_assert(!touches_the_state_of_the_implementation<decltype(&the_motion_this_call_names)>);
-static_assert(!touches_the_state_of_the_implementation<decltype(&the_camera_track_this_call_names)>);
+static_assert(!touches_the_state_of_the_implementation<decltype(&motion_this_call_names)>);
+static_assert(!touches_the_state_of_the_implementation<decltype(&camera_track_this_call_names)>);
 
 template <class Implementation> Operator a_loader(const char *name, OperatorVisibility visibility, Implementation run) {
     Operator op{name, visibility};
@@ -460,12 +459,12 @@ template <class Implementation> Operator a_loader(const char *name, OperatorVisi
 }
 
 void register_the_loaders_family() {
-    Operator fresh = a_loader("new_project", OperatorVisibility::Visible, the_new_project);
+    Operator fresh = a_loader("new_project", OperatorVisibility::Visible, new_project);
     fresh.summary = "clear the session to an empty project: 0 model instance(s), 0 camera key(s), this run's physics"
                     " shape, the project path cleared and the save point at the new value";
     add_operator(fresh);
 
-    Operator opened = a_loader("open_session", OperatorVisibility::Internal, the_session_this_call_names);
+    Operator opened = a_loader("open_session", OperatorVisibility::Internal, session_this_call_names);
     opened.summary =
         "open the session this run's own declaration names: an empty project shaped by the profile / start / end /"
         " substeps / camera aspect cells, with no model in it (a model is added by its own operator afterwards)."
@@ -485,14 +484,14 @@ void register_the_loaders_family() {
                       "", ParamType::Number, false}};
     add_operator(opened);
 
-    Operator project = a_loader("open_project", OperatorVisibility::Visible, the_project_this_call_names);
+    Operator project = a_loader("open_project", OperatorVisibility::Visible, project_this_call_names);
     project.summary = "open a project file as the session: open_project(path). Every model reference the file names is"
                       " read; a reference this call cannot read refuses the whole load";
     project.params = {
         OperatorParam{"path", true, "the project file to open as the session", "", ParamType::Text, false}};
     add_operator(project);
 
-    Operator motion = a_loader("open_motion", OperatorVisibility::Visible, the_motion_this_call_names);
+    Operator motion = a_loader("open_motion", OperatorVisibility::Visible, motion_this_call_names);
     motion.summary = "load a VMD's bone and morph keys into the current model: the models around it keep their own"
                      " motions, and the camera keys the file carries are left out and counted (a camera track belongs"
                      " to the scene and has its own door, open_camera). One call is one step: undo takes the load back"
@@ -503,7 +502,7 @@ void register_the_loaders_family() {
                                    "", ParamType::Text, false}};
     add_operator(motion);
 
-    Operator camera = a_loader("open_camera", OperatorVisibility::Visible, the_camera_track_this_call_names);
+    Operator camera = a_loader("open_camera", OperatorVisibility::Visible, camera_track_this_call_names);
     camera.summary = "open the camera track of a VMD as this scene's camera track: the keys land on the SCENE, which is"
                      " what the viewport and the pick sample, so this works in a scene that holds no model at all and"
                      " not one key of any model is touched. A scene has one camera track, so this one replaces the"

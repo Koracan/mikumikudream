@@ -65,7 +65,7 @@ ApplicationWindow {
 
                 //   The one switch the reset of a divider needs: give up the taken pixels and divide by proportion
                 //   again.
-                function the_divider_goes_back_to_its_default() {
+                function divider_goes_back_to_its_default() {
                     the_divider_was_taken = false;
                     place_the_divider();
                 }

@@ -107,8 +107,8 @@ void judge_the_height_falls_with_the_highest_frame() {
     expect(shrunk.find(0) != nullptr && shrunk.find(0)->mark == 1, "the record that stayed is still found");
     expect(shrunk.find(64) == nullptr, "a frame above the height the map fell back to is not found");
     expect(shrunk.find(1024) == nullptr, "the frame that went is not found");
-    expect(shrunk.the_first_frame().has_value() && *shrunk.the_first_frame() == 0, "the first frame is the one left");
-    expect(shrunk.the_last_frame().has_value() && *shrunk.the_last_frame() == 0, "the last frame is the one left");
+    expect(shrunk.first_frame().has_value() && *shrunk.first_frame() == 0, "the first frame is the one left");
+    expect(shrunk.last_frame().has_value() && *shrunk.last_frame() == 0, "the last frame is the one left");
     const mmdm::KeyNeighbourhoodOf<Record> far = shrunk.neighbourhood_of(2000);
     expect(far.at_or_before != nullptr && far.at_or_before->frame == 0 && far.after == nullptr,
            "a frame past the whole map sits after everything it holds");
@@ -116,7 +116,7 @@ void judge_the_height_falls_with_the_highest_frame() {
     const Map empty = shrunk.erase(0);
     expect(empty.identity() == Map().identity(), "erasing the last frame lands on the empty value");
     expect(empty.size() == 0 && empty.to_a_sequence().empty(), "the empty value holds nothing");
-    expect(!empty.the_first_frame().has_value() && !empty.the_last_frame().has_value(),
+    expect(!empty.first_frame().has_value() && !empty.last_frame().has_value(),
            "the empty value answers with no frame");
     expect(empty.find(0) == nullptr && empty.count_at(0) == 0, "the empty value finds nothing");
     expect(empty.erase(0).identity() == empty.identity(), "erasing from the empty value changes nothing");

@@ -48,7 +48,7 @@ struct VSOutput
     float3 color    : TEXCOORD0;
 };
 
-float3 the_colour(float slot, float3 stroke, float3 middle, float3 solid)
+float3 colour(float slot, float3 stroke, float3 middle, float3 solid)
 {
     if (slot > 2.5)
         return stroke;
@@ -76,7 +76,7 @@ VSOutput main(VSInput input)
         at = input.ends.xy + input.corner.xy;
     }
     output.clip_pos = mul(pixels, float4(at, 0.0, 1.0));
-    output.color = the_colour(input.corner.z, stroke, middle, solid);
+    output.color = colour(input.corner.z, stroke, middle, solid);
     return output;
 }
 )Hlsl";
@@ -542,8 +542,8 @@ bool BoneOverlayLayer::build_the_template(float scale) {
     return !template_vertices_.empty();
 }
 
-std::uint64_t BoneOverlayLayer::the_identity_of(const mmdm::values::BoneOverlayFacts &facts, const QSize &pixels,
-                                                float scale, const Mat4 &view_projection) const {
+std::uint64_t BoneOverlayLayer::identity_of(const mmdm::values::BoneOverlayFacts &facts, const QSize &pixels,
+                                            float scale, const Mat4 &view_projection) const {
     std::uint64_t hash = 1469598103934665603ull;
     const int width = pixels.width();
     const int height = pixels.height();
@@ -721,7 +721,7 @@ void BoneOverlayLayer::record_the_beat(QRhiResourceUpdateBatch *batch, const mmd
         build_the_template(scale);
         holds_a_stream_ = false;
     }
-    const std::uint64_t identity = the_identity_of(facts, pixels, scale, view_projection);
+    const std::uint64_t identity = identity_of(facts, pixels, scale, view_projection);
     if (holds_a_stream_ && identity_ == identity)
         return;
     Stream stream;

@@ -69,11 +69,11 @@ operators::AnswerWith<EditData, session::View> a_both_refusal(const EditData &ed
 
 //   The window this call reads. A run with no window (a call made before one is built) has nothing to read, and the
 //   sentence says so instead of a reading that would be about nothing.
-MainWindow *the_window_or_nothing(const std::string &name, operators::AnswerCommon &answer);
+MainWindow *window_or_nothing(const std::string &name, operators::AnswerCommon &answer);
 
 //   The pixel pair this layer's calls stand on: the viewport item's own, because the item that draws is the one thing
 //   that knows how big it is. A run whose window has no viewport has none, and the sentence says so.
-ViewportSite the_canvas_of_the_window(std::string *refusal);
+ViewportSite canvas_of_the_window(std::string *refusal);
 
 //   One item of the window as a roster cell. The name is the one this window registered the item under, because a dock's
 //   frame is registered by name and does not carry it on the object itself.

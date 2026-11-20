@@ -224,7 +224,7 @@ Identity View::compute_picture_key() const {
     return merkle_identity("view.picture", nullptr, 0, payload.value());
 }
 
-const bool *the_panel_cell(const AppViewFlags *flags, AppPanel panel) {
+const bool *panel_cell(const AppViewFlags *flags, AppPanel panel) {
     switch (panel) {
     case AppPanel::Viewport:
         return &flags->viewport;
@@ -242,8 +242,8 @@ const bool *the_panel_cell(const AppViewFlags *flags, AppPanel panel) {
     return nullptr;
 }
 
-bool *the_panel_cell(AppViewFlags *flags, AppPanel panel) {
-    return const_cast<bool *>(the_panel_cell(static_cast<const AppViewFlags *>(flags), panel));
+bool *panel_cell(AppViewFlags *flags, AppPanel panel) {
+    return const_cast<bool *>(panel_cell(static_cast<const AppViewFlags *>(flags), panel));
 }
 
 const char *app_panel_name(AppPanel panel) {
@@ -264,14 +264,14 @@ const char *app_panel_name(AppPanel panel) {
     return "";
 }
 
-const std::vector<AppPanel> &the_app_panels() {
+const std::vector<AppPanel> &app_panels() {
     static const std::vector<AppPanel> panels = {AppPanel::Viewport,   AppPanel::Timeline, AppPanel::Structure,
                                                  AppPanel::Properties, AppPanel::Console,  AppPanel::Help};
     return panels;
 }
 
 bool app_panel_from_name(const std::string &name, AppPanel *out) {
-    for (AppPanel panel : the_app_panels()) {
+    for (AppPanel panel : app_panels()) {
         if (name == app_panel_name(panel)) {
             if (out != nullptr)
                 *out = panel;
@@ -283,7 +283,7 @@ bool app_panel_from_name(const std::string &name, AppPanel *out) {
 
 std::string app_panel_names_text(const std::string &separator) {
     std::string text;
-    for (AppPanel panel : the_app_panels()) {
+    for (AppPanel panel : app_panels()) {
         if (!text.empty())
             text += separator;
         text += app_panel_name(panel);
@@ -291,10 +291,10 @@ std::string app_panel_names_text(const std::string &separator) {
     return text;
 }
 
-std::string the_view_flags_text(const AppViewFlags &views) {
+std::string view_flags_text(const AppViewFlags &views) {
     std::string text;
-    for (AppPanel panel : the_app_panels()) {
-        const bool *cell = the_panel_cell(&views, panel);
+    for (AppPanel panel : app_panels()) {
+        const bool *cell = panel_cell(&views, panel);
         if (cell == nullptr)
             continue;
         if (!text.empty())

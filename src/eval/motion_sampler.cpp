@@ -58,7 +58,7 @@ namespace {
 
 //   The interpolation a bone key pair carries: one bone's value at one frame, read off that bone's own track.
 //   Both the one-bone query and the whole-pose sample call this, so the curves and the slerp live in one place.
-SampledBoneMotion the_bone_motion_at(const PersistentKeyMap<BoneKeyframe> &keys, FrameIndex frame) {
+SampledBoneMotion bone_motion_at(const PersistentKeyMap<BoneKeyframe> &keys, FrameIndex frame) {
     SampledBoneMotion out;
     const KeyNeighbourhoodOf<BoneKeyframe> near = keys.neighbourhood_of(frame);
     if (near.first == nullptr)
@@ -97,7 +97,7 @@ SampledBoneMotion the_bone_motion_at(const PersistentKeyMap<BoneKeyframe> &keys,
 
 //   That IK track's switch at that frame; a track with no key at all says on, which is what a motion that never
 //   wrote that switch means.
-bool the_ik_switch_at(const IkTrackValue &track, FrameIndex frame) {
+bool ik_switch_at(const IkTrackValue &track, FrameIndex frame) {
     const KeyNeighbourhoodOf<IkKeyframe> near = track.keyframes.neighbourhood_of(frame);
     if (near.first == nullptr)
         return true;
@@ -133,7 +133,7 @@ void MotionSampler::sample(FrameIndex frame, SampledMotion &out) const {
         const BoneIndex bone = bone_track_bone_[bone_at++];
         if (bone < 0)
             return;
-        const SampledBoneMotion value = the_bone_motion_at(track.keyframes, frame);
+        const SampledBoneMotion value = bone_motion_at(track.keyframes, frame);
         if (!value.has_keys)
             return;
         out.bones[static_cast<std::size_t>(bone)] = value;
@@ -172,7 +172,7 @@ void ik_switches_at(const ModelAsset &asset, const MotionValue &motion, FrameInd
         const BoneIndex bone = asset.skeleton.find(track.bone_name);
         if (bone < 0)
             return;
-        out.enabled[static_cast<std::size_t>(bone)] = the_ik_switch_at(track, frame) ? 1 : 0;
+        out.enabled[static_cast<std::size_t>(bone)] = ik_switch_at(track, frame) ? 1 : 0;
     });
 }
 
@@ -181,7 +181,7 @@ SampledBoneMotion MotionSampler::bone_at(FrameIndex frame, BoneIndex bone) const
         return SampledBoneMotion{};
     for (std::size_t at = 0; at < bone_track_bone_.size(); at++) {
         if (bone_track_bone_[at] == bone)
-            return the_bone_motion_at(motion_.bone_tracks().at(at).keyframes, frame);
+            return bone_motion_at(motion_.bone_tracks().at(at).keyframes, frame);
     }
     return SampledBoneMotion{};
 }
@@ -242,7 +242,7 @@ bool ik_switch_on(const SampledIk &switches, BoneIndex ik_bone) {
 }
 
 const ControllerTrackValue *find_controller_track(const MotionValue &motion, const std::string &name) {
-    return the_controller_track_named(motion, name);
+    return controller_track_named(motion, name);
 }
 
 bool sample_controller_track(const MotionValue &motion, const std::string &name, FrameIndex frame,

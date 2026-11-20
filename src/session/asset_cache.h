@@ -20,7 +20,7 @@ class ParsedAssetCache {
     //   The one door every load path of this session shares. nullptr plus an error when the file cannot be parsed.
     std::shared_ptr<const ModelAsset> asset_for(const AssetKey &key, std::string *error, LoadStats *stats);
     //   The read door: the asset this session already parsed for that path, or null. It parses nothing.
-    const ModelAsset *the_asset_parsed_for(const std::string &path) const;
+    const ModelAsset *asset_parsed_for(const std::string &path) const;
     long long parses() const { return parses_; }
     long long hits() const { return hits_; }
     std::size_t asset_count() const { return slots_.size(); }

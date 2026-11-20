@@ -110,7 +110,7 @@ std::string rotation_norm_warning(const Vec4 &q) {
 namespace {
 
 bool a_bone_key_at_frame(const MotionValue &motion, const std::string &bone, FrameIndex frame) {
-    const BoneTrackValue *track = the_bone_track_named(motion, bone);
+    const BoneTrackValue *track = bone_track_named(motion, bone);
     return track != nullptr && track->keyframes.count_at(frame) != 0;
 }
 
@@ -183,29 +183,29 @@ ControllerReading read_controller_value(const ModelAsset &asset, const MotionVal
     return out;
 }
 
-MotionValue the_motion_with_the_controller_restore(const MotionValue &old, const ControllerKeyRestore &restore,
-                                                   bool *ok, std::string &error) {
+MotionValue motion_with_the_controller_restore(const MotionValue &old, const ControllerKeyRestore &restore, bool *ok,
+                                               std::string &error) {
     if (ok != nullptr)
         *ok = true;
     MotionValue motion = old;
     if (!restore.track_present) {
-        motion = the_motion_without_the_controller_track_named(motion, restore.name);
+        motion = motion_without_the_controller_track_named(motion, restore.name);
         return motion;
     }
-    const ControllerTrackValue *held = the_controller_track_named(motion, restore.name);
+    const ControllerTrackValue *held = controller_track_named(motion, restore.name);
     ControllerTrackValue track = held != nullptr ? *held : ControllerTrackValue{};
     track.name = restore.name;
     track.parent_bone = restore.parent_bone;
     track.rest = restore.rest;
     if (held == nullptr)
-        track.keyframes = PersistentKeyMap<ControllerKeyframe>::from_a_sequence(
-            restore.keys, the_frame_key_order<ControllerKeyframe>);
+        track.keyframes =
+            PersistentKeyMap<ControllerKeyframe>::from_a_sequence(restore.keys, frame_key_order<ControllerKeyframe>);
     if (restore.frame >= 0) {
         std::size_t removed = 0;
         track.keyframes = restore.record_present ? track.keyframes.set(restore.frame, restore.record)
                                                  : track.keyframes.erase(restore.frame, &removed);
     }
-    motion = the_motion_with_that_controller_track(motion, track);
+    motion = motion_with_that_controller_track(motion, track);
     return motion;
 }
 
@@ -219,7 +219,7 @@ IkSwitchReading read_ik_switch(const ModelAsset &asset, const MotionValue &motio
     const BoneIndex index = asset.skeleton.find(bone);
     out.bone_found = index >= 0;
     out.is_ik_bone = index >= 0 && asset.skeleton.bones[static_cast<std::size_t>(index)].ik.enabled;
-    if (const IkTrackValue *track = the_ik_track_named(motion, bone))
+    if (const IkTrackValue *track = ik_track_named(motion, bone))
         out.has_key = track->keyframes.count_at(frame) != 0;
     if (index >= 0) {
         SampledIk switches;
@@ -245,8 +245,8 @@ IkSwitchConcession ik_switch_concession(FrameIndex frame, bool on_at_frame, bool
     return out;
 }
 
-MotionValue the_motion_with_the_ik_switch_restore(const MotionValue &old, const IkSwitchRestore &restore, bool *ok,
-                                                  std::string &error) {
+MotionValue motion_with_the_ik_switch_restore(const MotionValue &old, const IkSwitchRestore &restore, bool *ok,
+                                              std::string &error) {
     if (ok != nullptr)
         *ok = true;
     if (restore.record_present && restore.record.frame != restore.frame) {
@@ -258,17 +258,17 @@ MotionValue the_motion_with_the_ik_switch_restore(const MotionValue &old, const 
         return old;
     }
     MotionValue motion = old;
-    const IkTrackValue *track = the_ik_track_named(motion, restore.bone);
+    const IkTrackValue *track = ik_track_named(motion, restore.bone);
     if (track == nullptr && !restore.record_present)
         return motion;
     std::size_t removed = 0;
-    motion = the_motion_with_an_ik_key(motion, restore.bone, restore.frame, restore.record, restore.record_present,
-                                       &removed);
+    motion =
+        motion_with_an_ik_key(motion, restore.bone, restore.frame, restore.record, restore.record_present, &removed);
     if (restore.record_present || !restore.drop_track_if_empty)
         return motion;
-    track = the_ik_track_named(motion, restore.bone);
+    track = ik_track_named(motion, restore.bone);
     if (track != nullptr && track->keyframes.empty())
-        motion = the_motion_without_the_ik_track_named(motion, restore.bone);
+        motion = motion_without_the_ik_track_named(motion, restore.bone);
     return motion;
 }
 

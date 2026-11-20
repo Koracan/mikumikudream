@@ -30,7 +30,7 @@ std::string vec3_text(const Vec3 &value) {
     return json::number(value.x) + "," + json::number(value.y) + "," + json::number(value.z);
 }
 
-bool the_same_key(const CameraKeyframe &left, const CameraKeyframe &right) {
+bool same_key(const CameraKeyframe &left, const CameraKeyframe &right) {
     return left.frame == right.frame && left.look_at.x == right.look_at.x && left.look_at.y == right.look_at.y &&
            left.look_at.z == right.look_at.z && left.angle.x == right.angle.x && left.angle.y == right.angle.y &&
            left.angle.z == right.angle.z && left.distance == right.distance && left.fov == right.fov &&
@@ -55,7 +55,7 @@ struct CameraKeyRequest {
 //   One camera key read off the parameters, with every refusal the old writer answered a request with. A missing
 //   parameter is the door's own refusal (the parameter table is the one declaration of what a key needs); these are
 //   the values that fit the type but cannot be a key.
-bool the_camera_key_this_call_names(const Params &params, CameraKeyRequest *out, std::string *refusal) {
+bool camera_key_this_call_names(const Params &params, CameraKeyRequest *out, std::string *refusal) {
     int frame = 0;
     if (const std::string problem = param_integer(params, "camera_set_key", "frame", &frame); !problem.empty()) {
         *refusal = "camera_set_key: refusing: --frame must be a whole number (got '" + param_text(params, "frame") +
@@ -110,13 +110,13 @@ bool the_camera_key_this_call_names(const Params &params, CameraKeyRequest *out,
     return true;
 }
 
-AnswerWith<EditData> the_camera_key_that_lands(const Params &params, const EditData &edit, const session::View &,
-                                               const session::EditStack &) {
+AnswerWith<EditData> camera_key_that_lands(const Params &params, const EditData &edit, const session::View &,
+                                           const session::EditStack &) {
     AnswerWith<EditData> answer;
     answer.reading.shape = AnswerShape::Text;
     CameraKeyRequest request;
     std::string refusal;
-    if (!the_camera_key_this_call_names(params, &request, &refusal))
+    if (!camera_key_this_call_names(params, &request, &refusal))
         return keep_the_document(std::move(answer), edit, refusal);
     const std::size_t at = edit.camera_keys().count_at(request.key.frame);
     if (at >= 2) {
@@ -127,7 +127,7 @@ AnswerWith<EditData> the_camera_key_that_lands(const Params &params, const EditD
                                      " one, so this operator refuses instead of picking for you - nothing was written");
     }
     const CameraKeyframe *held = edit.camera_keys().find(request.key.frame);
-    if (held != nullptr && the_same_key(*held, request.key)) {
+    if (held != nullptr && same_key(*held, request.key)) {
         answer.edit() = edit;
         const std::string message = "camera_set_key: frame " + std::to_string(request.key.frame) +
                                     " already carries exactly this key; nothing was written and no edit was recorded";
@@ -147,14 +147,14 @@ AnswerWith<EditData> the_camera_key_that_lands(const Params &params, const EditD
     //   A camera key moves the end its keys reach, and the end lives in the document's own project cell: the one settle
     //   writes it, so a save writes the numbers this value already holds.
     const bool replaced = held != nullptr;
-    answer.edit() = the_value_with_its_ends_settled(written.value);
+    answer.edit() = value_with_its_ends_settled(written.value);
     const std::string message =
         "camera_set_key: frame " + std::to_string(request.key.frame) + " " + (replaced ? "replaced" : "added") +
         " one camera key (look_at (" + vec3_text(request.key.look_at) + "), angle (" + vec3_text(request.key.angle) +
         "), distance " + json::number(request.key.distance) + ", field of view " + std::to_string(request.key.fov) +
         " whole degree(s), perspective " + (request.key.perspective ? "on" : "off") +
         "); the six curves are VMD's linear ones, and the end this document stands on is now frame " +
-        std::to_string(the_timeline_end(answer.edit())) +
+        std::to_string(timeline_end(answer.edit())) +
         "; this call wrote the edit data and nothing else: the view, which is where the selection stands, and the undo"
         " history are the ones this session already had";
     answer.reading.text = message;
@@ -164,14 +164,14 @@ AnswerWith<EditData> the_camera_key_that_lands(const Params &params, const EditD
 
 //   The face and the purity are read off the implementation, never written in a declaration: these lines are what
 //   proves it. This call writes one camera key of the edit data, and not one cell of the state beside the three values.
-static_assert(writes_of_the_implementation<decltype(&the_camera_key_that_lands)> == Writes{true, false, false});
-static_assert(!touches_the_state_of_the_implementation<decltype(&the_camera_key_that_lands)>);
+static_assert(writes_of_the_implementation<decltype(&camera_key_that_lands)> == Writes{true, false, false});
+static_assert(!touches_the_state_of_the_implementation<decltype(&camera_key_that_lands)>);
 
 }
 
 void register_the_camera_family() {
     Operator camera_set_key{"camera_set_key", OperatorVisibility::Visible};
-    camera_set_key.set_the_implementation(the_camera_key_that_lands);
+    camera_set_key.set_the_implementation(camera_key_that_lands);
     camera_set_key.summary =
         "write one camera key of the scene's own track: camera_set_key(frame, look_at, angle, distance, fov,"
         " perspective). One key is the whole framing (six numbers), the six curves are VMD's linear ones and the field"

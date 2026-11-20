@@ -82,8 +82,8 @@ class BoneOverlayLayer {
     bool build_the_template(float scale);
     void build_the_stream(const mmdm::values::BoneOverlayFacts &facts, const QSize &pixels, float scale,
                           const Mat4 &view_projection, Stream *stream) const;
-    std::uint64_t the_identity_of(const mmdm::values::BoneOverlayFacts &facts, const QSize &pixels, float scale,
-                                  const Mat4 &view_projection) const;
+    std::uint64_t identity_of(const mmdm::values::BoneOverlayFacts &facts, const QSize &pixels, float scale,
+                              const Mat4 &view_projection) const;
     bool ensure_the_vertex_buffer(std::size_t floats);
     bool ensure_the_record_buffer(std::size_t records);
     bool ensure_the_frustum_buffer(std::size_t floats);

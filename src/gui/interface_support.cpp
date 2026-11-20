@@ -69,8 +69,8 @@ operators::AnswerWith<EditData, session::View> a_both_refusal(const EditData &ed
     return answer;
 }
 
-MainWindow *the_window_or_nothing(const std::string &name, operators::AnswerCommon &answer) {
-    MainWindow *window = the_window_of_this_run();
+MainWindow *window_or_nothing(const std::string &name, operators::AnswerCommon &answer) {
+    MainWindow *window = window_of_this_run();
     if (window == nullptr) {
         answer.reading.shape = operators::AnswerShape::Text;
         answer.refuse(name + ": this run has no window, so there is no widget tree to read; nothing was done");
@@ -102,8 +102,8 @@ std::string reading_value_cell(const std::string &text, const char *name) {
     return text.substr(from);
 }
 
-ViewportSite the_canvas_of_the_window(std::string *refusal) {
-    MainWindow *window = the_window_of_this_run();
+ViewportSite canvas_of_the_window(std::string *refusal) {
+    MainWindow *window = window_of_this_run();
     const Viewport *viewport = window != nullptr ? window->viewport() : nullptr;
     if (viewport == nullptr) {
         *refusal = "this run has no viewport, so a pointer stands on no pixels";
@@ -111,7 +111,7 @@ ViewportSite the_canvas_of_the_window(std::string *refusal) {
     }
     //   The item answers the pair, not the window: it is the one thing that knows which pixels a pointer's own
     //   coordinates are in, and a second answer in the window would be a second source of one fact.
-    const QSize canvas = viewport->the_canvas();
+    const QSize canvas = viewport->canvas();
     ViewportSite site;
     site.width = canvas.width();
     site.height = canvas.height();

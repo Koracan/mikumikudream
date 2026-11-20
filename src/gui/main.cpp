@@ -63,7 +63,7 @@ int print_the_help() {
 }
 
 int print_the_api_json() {
-    const std::string text = mmdm::the_api_json_text(MMDM_VERSION);
+    const std::string text = mmdm::api_json_text(MMDM_VERSION);
     std::fwrite(text.data(), 1, text.size(), stdout);
     std::fflush(stdout);
     return mmdm::operators::kJudgedYes;
@@ -75,11 +75,11 @@ int main(int argc, char **argv) {
     mmdm::gui::install_the_operators();
     const std::vector<std::string> args(argv + 1, argv + argc);
     if (args.empty())
-        return mmdm::gui::the_window_runs(argc, argv);
+        return mmdm::gui::window_runs(argc, argv);
     const std::string &first = args.front();
     const bool one_flag = args.size() == 1;
     if (first == "--port" || first == "--no-port")
-        return mmdm::gui::the_window_runs(argc, argv);
+        return mmdm::gui::window_runs(argc, argv);
     if (first == "--help" || first == "-h")
         return print_the_help();
     if (first == "--version" || first == "-v") {

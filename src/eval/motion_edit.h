@@ -76,8 +76,8 @@ struct ControllerKeyRestore {
 
 //   One action in, one action out: the restore of a controller track landed on the motion it names.
 //   A refusal hands the same motion back and says why in ok/error.
-MotionValue the_motion_with_the_controller_restore(const MotionValue &motion, const ControllerKeyRestore &restore,
-                                                   bool *ok, std::string &error);
+MotionValue motion_with_the_controller_restore(const MotionValue &motion, const ControllerKeyRestore &restore, bool *ok,
+                                               std::string &error);
 
 //   \u6a21\u578b\u81ea\u5e26 IK \u7684\u5f00\u5173\uff08Motion::ik_tracks\uff09\uff1a\u4e00\u6b21\u8bfb\u3001\u4e00\u6b21\u5199\uff0c\u90fd\u662f\u8fd9\u4e00\u4efd\u3002
 struct IkSwitchReading {
@@ -116,8 +116,8 @@ struct IkSwitchRestore {
     bool drop_track_if_empty = false;
 };
 
-MotionValue the_motion_with_the_ik_switch_restore(const MotionValue &motion, const IkSwitchRestore &restore, bool *ok,
-                                                  std::string &error);
+MotionValue motion_with_the_ik_switch_restore(const MotionValue &motion, const IkSwitchRestore &restore, bool *ok,
+                                              std::string &error);
 
 constexpr double kRotationDegenerateNorm = 1.0e-6;
 constexpr double kRotationNormWarningDelta = 1.0e-3;

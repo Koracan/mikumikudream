@@ -211,20 +211,20 @@ void BulletPhysicsStepper::Impl::reach_the_start_frame(const std::vector<Physics
     start_frame_boxes_built = false;
 }
 
-const JointBoxStatic &BulletPhysicsStepper::Impl::the_joint_geometry(const std::vector<PhysicsModelSource> &models) {
+const JointBoxStatic &BulletPhysicsStepper::Impl::joint_geometry(const std::vector<PhysicsModelSource> &models) {
     static const JointBoxStatic none;
     if (!built)
         return none;
     const std::uint64_t assets = joint_box_assets_digest(models);
     if (joint_geometry_holds && assets == joint_assets) {
         ++joint_geometry_reuses;
-        return joint_geometry;
+        return joint_geometry_cache;
     }
-    joint_geometry = joint_box_static_geometry(models);
+    joint_geometry_cache = joint_box_static_geometry(models);
     joint_assets = assets;
     joint_geometry_holds = true;
     ++joint_geometry_builds;
-    return joint_geometry;
+    return joint_geometry_cache;
 }
 
 const JointBoxSnapshot &BulletPhysicsStepper::Impl::built_boxes(const std::vector<PhysicsModelSource> &models,
@@ -234,7 +234,7 @@ const JointBoxSnapshot &BulletPhysicsStepper::Impl::built_boxes(const std::vecto
     JointBoxSnapshot &boxes = start ? start_frame_boxes : preroll_end_boxes;
     bool &built_boxes = start ? start_frame_boxes_built : preroll_end_boxes_built;
     if (!built_boxes) {
-        boxes = joint_box_snapshot(the_joint_geometry(models), poses);
+        boxes = joint_box_snapshot(joint_geometry(models), poses);
         built_boxes = true;
         ++box_snapshots;
     }
@@ -283,7 +283,7 @@ void BulletPhysicsStepper::Impl::walk_bone_poses(const std::vector<PhysicsModelS
                                                  bool the_whole_storage) {
     for (std::size_t model = 0; model < models.size() && model < bone_pose.size(); ++model) {
         const DeformSkeleton &skeleton = models[model].asset->skeleton;
-        const bool posed = the_channel_poses_the_model(models, poses, model);
+        const bool posed = channel_poses_the_model(models, poses, model);
         const auto write_one = [&](std::size_t bone) {
             bone_pose[model][bone] = pose_a_refresh_would_write(models, poses, model, bone, posed);
             if (posed) {

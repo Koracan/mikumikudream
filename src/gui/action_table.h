@@ -30,19 +30,19 @@ struct MenuAction {
     std::vector<ActionArg> args;
 };
 
-const std::vector<MenuAction> &the_menu_actions();
+const std::vector<MenuAction> &menu_actions();
 const MenuAction *find_a_menu_action(const std::string &name);
 
 //   Whether this row stands in a cell of some value rather than being a one-shot order: the rows that say what the
 //   viewport shows, how the preview starts, and which panel docks are up. Only those carry a tick.
-bool the_row_holds_a_cell(const MenuAction &row);
+bool row_holds_a_cell(const MenuAction &row);
 
 //   The four menus, in the order the menu bar shows them, and the object name each one answers to.
 struct MenuTitle {
     const char *object_name;
     const char *catalog_key;
 };
-const std::vector<MenuTitle> &the_menus();
+const std::vector<MenuTitle> &menus();
 
 //   The call a script makes to run one row of this table the way a click on it does.
 void register_the_actions_calls();

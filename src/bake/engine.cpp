@@ -522,7 +522,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
                               &motion_stats)) {
             return fail("cannot read motion '" + motion_path + "': " + error);
         }
-        motion = the_value_of_a_loaded_motion(loaded_motion);
+        motion = value_of_a_loaded_motion(loaded_motion);
         has_motion = true;
         source_bone_keys = motion.bone_keyframe_count();
     }

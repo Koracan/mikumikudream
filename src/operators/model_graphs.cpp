@@ -20,36 +20,36 @@ constexpr const char *kTheGraphComesFromNowhere = "none";
 
 }
 
-const IkConstraintGraph *the_carried_graph(const EditData &edit, std::size_t model) {
+const IkConstraintGraph *carried_graph(const EditData &edit, std::size_t model) {
     const GraphValue *carried = edit.graph_of(model);
     if (carried == nullptr || !carried->present())
         return nullptr;
-    DerivedStore &derived = the_derived_store();
+    DerivedStore &derived = derived_store();
     const Identity key = carried->identity();
-    if (derived.the_graph_parsed_for(key) == nullptr) {
+    if (derived.graph_parsed_for(key) == nullptr) {
         IkConstraintGraph parsed;
         std::string problem;
         if (!ik_constraint_graph_from_text(carried->text(), parsed, problem))
             return nullptr;
         derived.note_the_graph_parsed_for(key, std::move(parsed));
     }
-    return derived.the_graph_parsed_for(key);
+    return derived.graph_parsed_for(key);
 }
 
-GraphCell the_constraint_graph_of(const EditData &edit, std::size_t model) {
+GraphCell constraint_graph_of(const EditData &edit, std::size_t model) {
     GraphCell out;
     if (const GraphValue *carried = edit.graph_of(model); carried != nullptr && carried->present()) {
-        out.graph = the_carried_graph(edit, model);
+        out.graph = carried_graph(edit, model);
         out.text = carried->text();
         out.source = carried->origin().empty() ? std::string(kTheGraphComesFromNowhere) : carried->origin();
         return out;
     }
-    const ModelAsset *asset = the_asset_of(edit, model);
+    const ModelAsset *asset = asset_of(edit, model);
     if (asset == nullptr)
         return out;
-    DerivedStore &derived = the_derived_store();
+    DerivedStore &derived = derived_store();
     const std::string key = asset->key.text();
-    if (derived.the_graph_derived_from(key) == nullptr) {
+    if (derived.graph_derived_from(key) == nullptr) {
         std::vector<IkConstraint> constraints;
         IkDeriveReport report;
         std::string problem;
@@ -64,7 +64,7 @@ GraphCell the_constraint_graph_of(const EditData &edit, std::size_t model) {
         }
         derived.note_the_graph_derived_from(key, std::move(text), std::move(made));
     }
-    const DerivedStore::DerivedGraphSlot *slot = derived.the_graph_derived_from(key);
+    const DerivedStore::DerivedGraphSlot *slot = derived.graph_derived_from(key);
     if (slot == nullptr || slot->graph == nullptr)
         return out;
     out.graph = slot->graph.get();

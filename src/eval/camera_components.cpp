@@ -12,7 +12,7 @@ std::string number_text(double value) {
     return std::string(buffer);
 }
 
-float *the_axis_of(Vec3 *value, int axis) {
+float *axis_of(Vec3 *value, int axis) {
     float *const axes[3] = {&value->x, &value->y, &value->z};
     return axes[axis];
 }
@@ -69,12 +69,12 @@ bool set_camera_component(CameraParameters *camera, int slot, double value, std:
     case CameraComponent::LookAtX:
     case CameraComponent::LookAtY:
     case CameraComponent::LookAtZ:
-        *the_axis_of(&camera->look_at, component.axis) = static_cast<float>(value);
+        *axis_of(&camera->look_at, component.axis) = static_cast<float>(value);
         break;
     case CameraComponent::AngleX:
     case CameraComponent::AngleY:
     case CameraComponent::AngleZ:
-        *the_axis_of(&camera->angle, component.axis) = static_cast<float>(value);
+        *axis_of(&camera->angle, component.axis) = static_cast<float>(value);
         break;
     case CameraComponent::Distance:
         camera->distance = static_cast<float>(value);

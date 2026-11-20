@@ -260,28 +260,28 @@ struct TimelineReading {
     int camera_end = -1;
 };
 
-std::string the_state_text(const StateReading &state);
-std::string the_evidence_text(const EvidenceReading &evidence);
-std::string the_appearance_text(const AppearanceReading &appearance);
-std::string the_properties_text(const PropertiesReading &properties);
-std::string the_handles_text(const HandlesReading &handles);
+std::string state_text(const StateReading &state);
+std::string evidence_text(const EvidenceReading &evidence);
+std::string appearance_text(const AppearanceReading &appearance);
+std::string properties_text(const PropertiesReading &properties);
+std::string handles_text(const HandlesReading &handles);
 //   The segments that drawing of the handles is made of: the two families the reading says are drawn, one segment per
 //   candidate (a ring for a handle that turns, the tip square for one that slides). A family the reading says is not
 //   drawn contributes nothing.
-std::vector<HandleWire> the_handle_wires(const HandlesReading &handles);
-std::string the_controller_value_text(const ControllerValueReading &value);
-std::string the_ik_graph_text(const IkGraphReading &graph);
-std::string the_model_usage_text(const ModelUsageReading &usage);
-std::string the_bones_text(const BonesReading &bones);
-std::string the_export_progress_text(const ExportProgress &progress);
+std::vector<HandleWire> handle_wires(const HandlesReading &handles);
+std::string controller_value_text(const ControllerValueReading &value);
+std::string ik_graph_text(const IkGraphReading &graph);
+std::string model_usage_text(const ModelUsageReading &usage);
+std::string bones_text(const BonesReading &bones);
+std::string export_progress_text(const ExportProgress &progress);
 //   The one sentence a log line and a refusal both read: the cells of the answer in prose, said once.
-std::string the_export_progress_line(const ExportProgress &progress);
-std::string the_render_device_text(const RenderDeviceChoice &device);
-std::string the_digest_text(const DigestReading &digest);
-std::string the_timeline_text(const TimelineReading &timeline);
+std::string export_progress_line(const ExportProgress &progress);
+std::string render_device_text(const RenderDeviceChoice &device);
+std::string digest_text(const DigestReading &digest);
+std::string timeline_text(const TimelineReading &timeline);
 //   What the row model answers: the panel's rows in the order it shows them, each with its identity, its level, its
 //   parent, the frames it holds a key on, and (for a morph row) whether a weight on it changes the picture.
-std::string the_rows_text(const values::RowModel &rows);
+std::string rows_text(const values::RowModel &rows);
 
 }
 }

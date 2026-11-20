@@ -99,7 +99,7 @@ PickDecision decide_pick_core(const std::vector<PickCandidate> &candidates) {
     return best;
 }
 
-bool the_bone_can_be_handled(const ModelAsset &asset, std::size_t bone) {
+bool bone_can_be_handled(const ModelAsset &asset, std::size_t bone) {
     if (bone >= asset.skeleton.bones.size())
         return false;
     const Bone &candidate = asset.skeleton.bones[bone];
@@ -115,17 +115,17 @@ bool the_bone_can_be_handled(const ModelAsset &asset, std::size_t bone) {
     return true;
 }
 
-bool the_bone_can_be_translated(const Bone &bone) { return bone.movable; }
+bool bone_can_be_translated(const Bone &bone) { return bone.movable; }
 
-bool the_bone_can_be_rotated(const Bone &bone) { return bone.rotateable; }
+bool bone_can_be_rotated(const Bone &bone) { return bone.rotateable; }
 
-Vec3 the_fixed_axis_of(const Bone &bone) {
+Vec3 fixed_axis_of(const Bone &bone) {
     return bone.has_fixed_axis ? normalize(bone.fixed_axis) : Vec3{0.0f, 0.0f, 0.0f};
 }
 
 FixedAxisProjection project_onto_the_fixed_axis(const Bone &bone, const Quat &rotation) {
     FixedAxisProjection out;
-    const Vec3 axis = the_fixed_axis_of(bone);
+    const Vec3 axis = fixed_axis_of(bone);
     if (length(axis) <= 0.0f) {
         out.rotation = rotation;
         return out;
@@ -160,24 +160,24 @@ namespace {
 //  要么差得很远；差的这一点是 PMX 里那几个 float 归一化之后剩下的。
 constexpr float kTheSameAxisCosine = 1.0f - 1.0e-4f;
 
-bool the_two_axes_are_one_line(const Vec3 &one, const Vec3 &other) {
+bool two_axes_are_one_line(const Vec3 &one, const Vec3 &other) {
     return std::fabs(dot(normalize(one), normalize(other))) >= kTheSameAxisCosine;
 }
 
 } // namespace
 
-GestureScope the_gesture_scope_of(const Bone &bone, bool the_gesture_rotates, const Vec3 &the_key_axis) {
-    if (!(the_gesture_rotates ? the_bone_can_be_rotated(bone) : the_bone_can_be_translated(bone)))
+GestureScope gesture_scope_of(const Bone &bone, bool the_gesture_rotates, const Vec3 &the_key_axis) {
+    if (!(the_gesture_rotates ? bone_can_be_rotated(bone) : bone_can_be_translated(bone)))
         return GestureScope::BitsSayNo;
-    const Vec3 fixed = the_fixed_axis_of(bone);
+    const Vec3 fixed = fixed_axis_of(bone);
     if (the_gesture_rotates && length(fixed) > 0.0f && length(the_key_axis) > 0.0f &&
-        !the_two_axes_are_one_line(fixed, the_key_axis))
+        !two_axes_are_one_line(fixed, the_key_axis))
         return GestureScope::AnotherAxis;
     return GestureScope::Applies;
 }
 
-bool the_gesture_applies_to(const Bone &bone, bool the_gesture_rotates, const Vec3 &the_key_axis) {
-    return the_gesture_scope_of(bone, the_gesture_rotates, the_key_axis) == GestureScope::Applies;
+bool gesture_applies_to(const Bone &bone, bool the_gesture_rotates, const Vec3 &the_key_axis) {
+    return gesture_scope_of(bone, the_gesture_rotates, the_key_axis) == GestureScope::Applies;
 }
 
 namespace {
@@ -205,7 +205,7 @@ values::BoneOverlayFacts bone_overlay_facts_of(int model_identity, const ModelAs
     std::vector<char> drawn(skeleton.size(), 0);
     std::size_t drawn_count = 0;
     for (std::size_t at = 0; at < skeleton.size(); at++) {
-        drawn[at] = the_bone_can_be_handled(asset, at) ? 1 : 0;
+        drawn[at] = bone_can_be_handled(asset, at) ? 1 : 0;
         drawn_count += drawn[at] != 0 ? 1 : 0;
     }
     facts.refusal = values::bone_overlay_refusal(drawn_count);
@@ -251,9 +251,9 @@ values::BoneOverlayFacts bone_overlay_facts_of(int model_identity, const ModelAs
         values::BoneOverlayBoneFacts one;
         one.bone = static_cast<int>(at);
         one.head = bone_head_of(evaluation, at);
-        one.movable = the_bone_can_be_translated(bone);
+        one.movable = bone_can_be_translated(bone);
         //   与旋转手势读同一处事实：资产真的写下了一根轴（零向量不算写下），才有那个叉。
-        one.fixed_axis = length(the_fixed_axis_of(bone)) > 0.0f;
+        one.fixed_axis = length(fixed_axis_of(bone)) > 0.0f;
         one.ik_bone = bone.ik.enabled;
         one.ik_link = ik_link[at] != 0;
         //  朝子骨的那一点：PMX 的连接骨就是这一根骨的尾。子骨本身不在这一层时那一端没有标记盖住，
@@ -370,8 +370,8 @@ PickResult pick_bone(int model_identity, const ModelAsset &asset, const MotionVa
         candidate.bone = static_cast<int>(i);
         candidate.sequence = static_cast<int>(i);
         candidate.name = bone.name;
-        candidate.shape = values::marker_shape_of(the_bone_can_be_translated(bone));
-        candidate.pickable = the_bone_can_be_handled(asset, i);
+        candidate.shape = values::marker_shape_of(bone_can_be_translated(bone));
+        candidate.pickable = bone_can_be_handled(asset, i);
         //   标记在屏幕上恒定的那个半径：画那一份读的也是它，于是"画出来的"与"点得到的"是同一个数。
         candidate.marker_radius = values::kOuterRadiusLogicalPixels;
         candidate.marker_reach = candidate.marker_radius;

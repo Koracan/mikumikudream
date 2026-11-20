@@ -10,7 +10,7 @@ namespace {
 //   Canonical order inside one track: frame ascending, and two records at one frame decided by the record they came
 //   from (a key an edit wrote carries no record, and comes after the ones a file carried). The same keys therefore
 //   give the same value however they were reached.
-template <class Key> bool the_canonical_order(const Key &a, const Key &b) {
+template <class Key> bool canonical_order(const Key &a, const Key &b) {
     if (a.frame != b.frame)
         return a.frame < b.frame;
     const bool a_from_a_file = a.file_record >= 0;

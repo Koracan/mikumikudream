@@ -16,7 +16,7 @@ namespace mmdm {
 
 namespace bullet_stepper_detail {
 
-JointRowShape the_row_of_a_joint(const Joint &joint) {
+JointRowShape row_of_a_joint(const Joint &joint) {
     JointRowShape shape;
     const bool byte_available = joint.type_byte >= 0 && joint.type_byte <= 5;
     if (!byte_available) {
@@ -188,7 +188,7 @@ void BulletPhysicsStepper::Impl::build_joint_rows(const std::vector<PhysicsModel
                        find_body(model_index, joint.rigid_body_b) == nullptr) {
                 entry.note = "referenced rigid body was skipped (invalid shape)";
             } else {
-                const bullet_stepper_detail::JointRowShape shape = bullet_stepper_detail::the_row_of_a_joint(joint);
+                const bullet_stepper_detail::JointRowShape shape = bullet_stepper_detail::row_of_a_joint(joint);
                 entry.mapping = shape.mapping;
                 entry.approximate = shape.approximate;
                 entry.note = shape.note;

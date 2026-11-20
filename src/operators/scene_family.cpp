@@ -23,8 +23,8 @@ namespace operators {
 
 namespace {
 
-std::string the_order_text(const EditData &edit) {
-    const std::vector<std::string> order = the_model_order(edit);
+std::string order_text(const EditData &edit) {
+    const std::vector<std::string> order = model_order(edit);
     std::string text;
     for (const std::string &identity : order)
         text += (text.empty() ? "" : ",") + identity;
@@ -45,8 +45,8 @@ constexpr const char *kTheSelectionStoodOnTheNewModel =
     "; the selection now stands on the model this call appended (that is the whole of the view it wrote: no bone and no"
     " morph of it is selected), and the undo history is the one this session already had";
 
-AnswerWith<EditData, session::View> the_model_file_added(const Params &params, const EditData &edit,
-                                                         const session::View &view, const session::EditStack &) {
+AnswerWith<EditData, session::View> model_file_added(const Params &params, const EditData &edit,
+                                                     const session::View &view, const session::EditStack &) {
     AnswerWith<EditData, session::View> answer;
     answer.reading.shape = AnswerShape::Text;
     const std::string path = param_text(params, "path");
@@ -57,7 +57,7 @@ AnswerWith<EditData, session::View> the_model_file_added(const Params &params, c
     ModelFileCells cells;
     cells.path = path;
     cells.reference = path;
-    const ModelFileRead read = the_model_a_file_holds(cells);
+    const ModelFileRead read = model_a_file_holds(cells);
     if (read.asset == nullptr)
         return keep_both(std::move(answer), edit, view,
                          "adding model " + io::quote(path) + " failed:" + read.problem +
@@ -74,16 +74,16 @@ AnswerWith<EditData, session::View> the_model_file_added(const Params &params, c
     const EditData &landing = written.value;
     //   A model that comes back carrying an action can move where the keys end: the landing settles the document's end
     //   cells, so a save writes what this value holds.
-    answer.edit() = the_value_with_its_ends_settled(landing);
+    answer.edit() = value_with_its_ends_settled(landing);
     const ModelValue *appended = answer.edit().model_at(add.at);
     const int appended_identity = appended == nullptr ? 0 : appended->model_identity();
     answer.view() =
-        session::write_the_selection(view, session::the_selection_on_the_model(view.selection(), appended_identity));
+        session::write_the_selection(view, session::selection_on_the_model(view.selection(), appended_identity));
     const std::string message =
         "adding model " + io::quote(path) + ": it is model " + std::to_string(add.at) + " (identity " +
-        the_model_identity_cell(landing, add.at) + ", " + std::to_string(read.asset->skeleton.bones.size()) +
+        model_identity_cell(landing, add.at) + ", " + std::to_string(read.asset->skeleton.bones.size()) +
         " bones); the scene now holds " + std::to_string(landing.models()) + " model instance(s) and its order is " +
-        the_order_text(landing) +
+        order_text(landing) +
         "; the models that were there keep their own identity, motion, transform and constraint graph, and the new one"
         " stands at the end of the order" +
         kTheSelectionStoodOnTheNewModel;
@@ -92,8 +92,8 @@ AnswerWith<EditData, session::View> the_model_file_added(const Params &params, c
     return answer;
 }
 
-AnswerWith<EditData> the_model_taken_out(const Params &params, const EditData &edit, const session::View &view,
-                                         const session::EditStack &) {
+AnswerWith<EditData> model_taken_out(const Params &params, const EditData &edit, const session::View &view,
+                                     const session::EditStack &) {
     AnswerWith<EditData> answer;
     answer.reading.shape = AnswerShape::Text;
     if (edit.models() == 0)
@@ -102,16 +102,15 @@ AnswerWith<EditData> the_model_taken_out(const Params &params, const EditData &e
                                  " is a legal scene, not a missing model); nothing was done");
     std::size_t model = 0;
     std::string refusal;
-    if (!the_model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model,
-                                &refusal))
+    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal))
         return keep_the_document(std::move(answer), edit, "delete_model: refusing: " + refusal + "; nothing was done");
     const ModelValue *going = edit.model_at(model);
     if (going == nullptr)
         return keep_the_document(std::move(answer), edit,
                                  "delete_model: refusing: no model of this scene stands at position " +
                                      std::to_string(model) + "; nothing was done");
-    const std::string identity = the_model_identity_cell(edit, model);
-    const std::string reference = the_model_reference(edit, model);
+    const std::string identity = model_identity_cell(edit, model);
+    const std::string reference = model_reference(edit, model);
     const std::size_t bone_keys = going->motion().bone_keyframe_count();
     const std::size_t morph_keys = going->motion().morph_keyframe_count();
     const bool had_a_graph = going->graph().present();
@@ -122,7 +121,7 @@ AnswerWith<EditData> the_model_taken_out(const Params &params, const EditData &e
                                      "; nothing was done");
     const EditData &landing = written.value;
     //   Taking a model out can shorten where the keys end, so the landing settles the document's end cells as well.
-    answer.edit() = the_value_with_its_ends_settled(landing);
+    answer.edit() = value_with_its_ends_settled(landing);
     std::string message = "delete_model: took model " + std::to_string(model) + " (identity " + identity +
                           (reference.empty() ? std::string() : (", reference " + io::quote(reference))) +
                           ") out of the scene together with its motion (bone keys " + std::to_string(bone_keys) +
@@ -134,7 +133,7 @@ AnswerWith<EditData> the_model_taken_out(const Params &params, const EditData &e
                    " empty - an empty scene is still a project, which saves and opens";
     else
         message += "; the scene now holds " + std::to_string(landing.models()) +
-                   " model instance(s) and its order is " + the_order_text(landing) +
+                   " model instance(s) and its order is " + order_text(landing) +
                    ", every one of them keeping its own number, its motion, its transform and its constraint graph";
     message += kTheCellsThisCallLeftAlone;
     answer.reading.text = message;
@@ -142,8 +141,8 @@ AnswerWith<EditData> the_model_taken_out(const Params &params, const EditData &e
     return answer;
 }
 
-AnswerWith<EditData> the_model_moved(const Params &params, const EditData &edit, const session::View &view,
-                                     const session::EditStack &) {
+AnswerWith<EditData> model_moved(const Params &params, const EditData &edit, const session::View &view,
+                                 const session::EditStack &) {
     AnswerWith<EditData> answer;
     answer.reading.shape = AnswerShape::Text;
     if (!param_named(params, "identity"))
@@ -153,10 +152,10 @@ AnswerWith<EditData> the_model_moved(const Params &params, const EditData &edit,
                                  " done");
     std::size_t from = 0;
     std::string refusal;
-    if (!the_model_a_call_names(edit, view, true, param_text(params, "identity"), &from, &refusal))
+    if (!model_a_call_names(edit, view, true, param_text(params, "identity"), &from, &refusal))
         return keep_the_document(std::move(answer), edit, "move_model: refusing: " + refusal + "; nothing was done");
-    const std::string identity = the_model_identity_cell(edit, from);
-    const std::string before = the_order_text(edit);
+    const std::string identity = model_identity_cell(edit, from);
+    const std::string before = order_text(edit);
     int to = 0;
     (void)param_integer(params, "move_model", "to", &to);
     if (to < 0)
@@ -184,7 +183,7 @@ AnswerWith<EditData> the_model_moved(const Params &params, const EditData &edit,
     answer.edit() = landing;
     const std::string message =
         "move_model: identity " + identity + " moved from " + std::to_string(from) + " to " + std::to_string(to) +
-        "; the order before: " + before + "; the order after: " + the_order_text(landing) +
+        "; the order before: " + before + "; the order after: " + order_text(landing) +
         "; every model keeps its own number, its motion, its transform and its own constraint graph" +
         kTheCellsThisCallLeftAlone;
     answer.reading.text = message;
@@ -194,14 +193,14 @@ AnswerWith<EditData> the_model_moved(const Params &params, const EditData &edit,
 
 //   The face and the purity are read off the implementations, never written in a declaration: these lines are what
 //   proves it.
-static_assert(writes_of_the_implementation<decltype(&the_model_file_added)> == Writes{true, true, false});
-static_assert(writes_of_the_implementation<decltype(&the_model_taken_out)> == Writes{true, false, false});
-static_assert(writes_of_the_implementation<decltype(&the_model_moved)> == Writes{true, false, false});
+static_assert(writes_of_the_implementation<decltype(&model_file_added)> == Writes{true, true, false});
+static_assert(writes_of_the_implementation<decltype(&model_taken_out)> == Writes{true, false, false});
+static_assert(writes_of_the_implementation<decltype(&model_moved)> == Writes{true, false, false});
 //   These three write no cell of this layer's state: a model file is read, a scene is reordered, and not one cell of
 //   the state beside the three values moves.
-static_assert(!touches_the_state_of_the_implementation<decltype(&the_model_file_added)>);
-static_assert(!touches_the_state_of_the_implementation<decltype(&the_model_taken_out)>);
-static_assert(!touches_the_state_of_the_implementation<decltype(&the_model_moved)>);
+static_assert(!touches_the_state_of_the_implementation<decltype(&model_file_added)>);
+static_assert(!touches_the_state_of_the_implementation<decltype(&model_taken_out)>);
+static_assert(!touches_the_state_of_the_implementation<decltype(&model_moved)>);
 
 template <class Implementation>
 Operator a_scene_operator(const char *name, OperatorVisibility visibility, Implementation run) {
@@ -213,7 +212,7 @@ Operator a_scene_operator(const char *name, OperatorVisibility visibility, Imple
 }
 
 void register_the_scene_family() {
-    Operator add = a_scene_operator("add_model", OperatorVisibility::Visible, the_model_file_added);
+    Operator add = a_scene_operator("add_model", OperatorVisibility::Visible, model_file_added);
     add.summary = "append one model file to the scene: the file is read through the same asset cache a project load"
                   " reads its models through, the model joins the end of the scene's order with its own number, and"
                   " the models that were there keep their identity, their motion and their graph. The selection is"
@@ -225,7 +224,7 @@ void register_the_scene_family() {
                                 "", ParamType::Text, false}};
     add_operator(add);
 
-    Operator remove = a_scene_operator("delete_model", OperatorVisibility::Visible, the_model_taken_out);
+    Operator remove = a_scene_operator("delete_model", OperatorVisibility::Visible, model_taken_out);
     remove.summary = "take one model instance out of the scene: its motion, its transform and its own constraint graph"
                      " go with it, the models after it move up by one position and keep their own numbers, and the"
                      " number of the one that was taken out is retired: delete_model(model)";
@@ -236,7 +235,7 @@ void register_the_scene_family() {
                                    "", ParamType::Text, false}};
     add_operator(remove);
 
-    Operator move = a_scene_operator("move_model", OperatorVisibility::Visible, the_model_moved);
+    Operator move = a_scene_operator("move_model", OperatorVisibility::Visible, model_moved);
     move.summary = "move one model instance to another position in the scene's order: the order is edit data, so one"
                    " call is one step, and nothing but the order moves - every model keeps its own number, its"
                    " motion, its transform and its own constraint graph. A move to the position the model already"

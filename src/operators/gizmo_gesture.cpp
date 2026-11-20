@@ -47,8 +47,8 @@ struct ModelHere {
 };
 
 //   The key-space half of a pose: one definition, because the drag, the candidate and the written key all read it.
-Vec3 the_key_space_translation(const BonePose &pose) { return pose.anim_translate; }
-Quat the_key_space_rotation(const BonePose &pose) { return pose.anim_rotate; }
+Vec3 key_space_translation(const BonePose &pose) { return pose.anim_translate; }
+Quat key_space_rotation(const BonePose &pose) { return pose.anim_rotate; }
 
 //   One selected bone this gesture does not apply to, and which rule said so.
 struct SkippedBone {
@@ -57,24 +57,24 @@ struct SkippedBone {
     Vec3 own_axis;
 };
 
-std::size_t the_model_index(const EditData &edit, const View &view) {
-    return gizmo_detail::the_model_the_selection_stands_on(edit, view);
+std::size_t model_index(const EditData &edit, const View &view) {
+    return gizmo_detail::model_the_selection_stands_on(edit, view);
 }
 
-ModelHere the_model(const EditData &edit, const View &view) {
+ModelHere model(const EditData &edit, const View &view) {
     ModelHere out;
-    out.index = the_model_index(edit, view);
+    out.index = model_index(edit, view);
     out.value = edit.model_at(out.index);
-    out.asset = out.index < edit.models() ? the_asset_of(edit, out.index) : nullptr;
+    out.asset = out.index < edit.models() ? asset_of(edit, out.index) : nullptr;
     return out;
 }
 
-const ModelEvaluation *the_model_pose(const std::vector<ModelEvaluation> &poses, std::size_t model) {
+const ModelEvaluation *model_pose(const std::vector<ModelEvaluation> &poses, std::size_t model) {
     return model < poses.size() ? &poses[model] : nullptr;
 }
 
-std::string the_model_out_of_range_text(const EditData &edit, const View &view) {
-    const std::size_t index = the_model_index(edit, view);
+std::string model_out_of_range_text(const EditData &edit, const View &view) {
+    const std::size_t index = model_index(edit, view);
     if (index >= edit.models())
         return "[FAIL] gizmo: this session stands on no model (nothing is selected, and a gesture works on the model"
                " the selection stands on): the scene has " +
@@ -83,20 +83,20 @@ std::string the_model_out_of_range_text(const EditData &edit, const View &view) 
            std::to_string(edit.models()) + " model instance(s)";
 }
 
-FrameIndex the_frame_of(const EditData &edit, const View &view) {
-    return gizmo_detail::the_frame_the_gesture_stands_on(edit, view);
+FrameIndex frame_of(const EditData &edit, const View &view) {
+    return gizmo_detail::frame_the_gesture_stands_on(edit, view);
 }
 
 //   The pointer landed on the frame the session stands on; a gesture nobody landed on stays where the document put it.
 void land_on_the_displayed_frame(const EditData &edit, const View &view, GizmoGesture &gesture) {
-    const int displayed = the_display_frame(edit, view);
+    const int displayed = display_frame(edit, view);
     if (displayed >= 0)
         gesture.frame = displayed;
 }
 
 bool ensure_frame(const EditData &edit, const View &view, GizmoGesture &gesture, FrameIndex *frame) {
     if (gesture.frame < 0)
-        gesture.frame = static_cast<int>(the_frame_of(edit, view));
+        gesture.frame = static_cast<int>(frame_of(edit, view));
     *frame = static_cast<FrameIndex>(gesture.frame);
     return true;
 }
@@ -104,12 +104,12 @@ bool ensure_frame(const EditData &edit, const View &view, GizmoGesture &gesture,
 //   The pose this frame shows, through the store: the world is a cache and the gesture's candidate enters the frame
 //   key, so a step that lands no new candidate costs one comparison.
 void evaluate_at(const EditData &edit, const View &view, FrameIndex frame) {
-    the_world_stands_on_the_frame(edit, view, frame);
+    world_stands_on_the_frame(edit, view, frame);
 }
 
 std::string pose_digest_at(const EditData &edit, const View &view, FrameIndex frame, int bone,
                            std::string *bone_world) {
-    const std::vector<ModelEvaluation> &rows = gizmo_detail::the_pose_before_write_back(edit, view, frame);
+    const std::vector<ModelEvaluation> &rows = gizmo_detail::pose_before_write_back(edit, view, frame);
     Sha256 hash;
     for (const ModelEvaluation &row : rows) {
         for (const BonePose &pose : row.bones)
@@ -117,10 +117,10 @@ std::string pose_digest_at(const EditData &edit, const View &view, FrameIndex fr
     }
     if (bone_world != nullptr) {
         Mat4 world = Mat4{};
-        const std::size_t model = the_model_index(edit, view);
+        const std::size_t model = model_index(edit, view);
         if (model < rows.size() && bone >= 0 && static_cast<std::size_t>(bone) < rows[model].bones.size())
             world = rows[model].bones[static_cast<std::size_t>(bone)].world;
-        *bone_world = gizmo_detail::the_transform_text(world);
+        *bone_world = gizmo_detail::transform_text(world);
     }
     return hash.hex_digest();
 }
@@ -131,7 +131,7 @@ Vec3 camera_forward(const CameraParameters &camera, float aspect) {
     return normalize(mat4_transform_direction(world, Vec3{0.0f, 0.0f, 1.0f}));
 }
 
-bool the_gesture_may_begin(const View &view, GestureStep &result) {
+bool gesture_may_begin(const View &view, GestureStep &result) {
     if (!view.playing())
         return true;
     result.ok = false;
@@ -142,23 +142,22 @@ bool the_gesture_may_begin(const View &view, GestureStep &result) {
     return false;
 }
 
-CameraParameters the_framing_now(const EditData &edit, const View &view, FrameIndex frame) {
-    return the_scene_camera_at(edit, view, frame).camera;
+CameraParameters framing_now(const EditData &edit, const View &view, FrameIndex frame) {
+    return scene_camera_at(edit, view, frame).camera;
 }
 
 bool controller_position_at(const EditData &edit, const View &view, FrameIndex frame, const std::string &name,
                             Vec3 *out) {
-    const ModelHere model = the_model(edit, view);
-    const ModelEvaluation *evaluated =
-        the_model_pose(gizmo_detail::the_machine_at(edit, view, frame).results(), model.index);
-    if (model.asset == nullptr || model.value == nullptr || evaluated == nullptr)
+    const ModelHere here = model(edit, view);
+    const ModelEvaluation *evaluated = model_pose(gizmo_detail::machine_at(edit, view, frame).results(), here.index);
+    if (here.asset == nullptr || here.value == nullptr || evaluated == nullptr)
         return false;
-    return controller_world_position(model.value->model_identity(), *model.asset, model.value->motion(), *evaluated,
-                                     frame, view.candidate(), name, out);
+    return controller_world_position(here.value->model_identity(), *here.asset, here.value->motion(), *evaluated, frame,
+                                     view.candidate(), name, out);
 }
 
 //   One drag bone's key-space numbers: the world delta each bone reads through its own parent's rotation.
-GizmoKeySpace the_key_space_of(const GizmoDragOutcome &outcome, const GizmoDragBone &bone) {
+GizmoKeySpace key_space_of(const GizmoDragOutcome &outcome, const GizmoDragBone &bone) {
     return values::gizmo_key_space(bone.key_space, outcome, bone.parent_world);
 }
 
@@ -177,7 +176,7 @@ GizmoBoneKey a_moved_bone(const EditData &edit, const View &view, const GizmoDra
     GizmoBoneKey entry;
     entry.bone = dragged.bone;
     entry.transform = transform;
-    const ModelAsset *asset = gizmo_detail::the_standing_asset(edit, view);
+    const ModelAsset *asset = gizmo_detail::standing_asset(edit, view);
     if (asset != nullptr && entry.bone >= 0 && static_cast<std::size_t>(entry.bone) < asset->skeleton.bones.size())
         entry.bone_name = asset->skeleton.bones[static_cast<std::size_t>(entry.bone)].name;
     return entry;
@@ -185,10 +184,10 @@ GizmoBoneKey a_moved_bone(const EditData &edit, const View &view, const GizmoDra
 
 bool begin_camera_drag(const EditData &edit, const View &view, GizmoGesture &gesture, const ViewportSite &site,
                        const GizmoDragSpec &spec, const Ray &ray, GestureStep &result) {
-    if (!the_gesture_may_begin(view, result))
+    if (!gesture_may_begin(view, result))
         return false;
-    const FrameIndex frame = static_cast<FrameIndex>(gesture.frame >= 0 ? gesture.frame : the_frame_of(edit, view));
-    gesture.camera_drag_start = the_framing_now(edit, view, frame);
+    const FrameIndex frame = static_cast<FrameIndex>(gesture.frame >= 0 ? gesture.frame : frame_of(edit, view));
+    gesture.camera_drag_start = framing_now(edit, view, frame);
     gesture.drags_the_camera = true;
     gesture.drag_spec = spec;
     gesture.drag_request = GizmoDragRequest{};
@@ -200,7 +199,7 @@ bool begin_camera_drag(const EditData &edit, const View &view, GizmoGesture &ges
     gesture.drag_request.basis = Quat{};
     gesture.drag_request.start_ray = ray;
     gesture.drag_request.view_forward =
-        camera_forward(the_camera_the_viewport_looks_through(edit, view, frame).camera, site.aspect());
+        camera_forward(camera_the_viewport_looks_through(edit, view, frame).camera, site.aspect());
     gesture.transform =
         GizmoTransform{gesture.camera_drag_start.look_at, quat_from_euler_xyz(gesture.camera_drag_start.angle)};
     gesture.drag_start = gesture.transform;
@@ -223,7 +222,7 @@ bool begin_camera_drag(const EditData &edit, const View &view, GizmoGesture &ges
 //   The pose a drag writes into: the candidate this model already holds, placed on this frame, so the channel a drag
 //   of the other kind left there is still held when this one moves its own. Another model's candidate is dropped:
 //   its bone numbers are another skeleton's.
-GestureOverride the_candidate_a_drag_holds(const View &view, const GizmoGesture &gesture) {
+GestureOverride candidate_a_drag_holds(const View &view, const GizmoGesture &gesture) {
     const int identity = view.selection().model_identity;
     const GestureOverride held = view.candidate().belongs_to(identity) ? view.candidate() : GestureOverride{};
     return held.placed_on(static_cast<FrameIndex>(gesture.frame), identity);
@@ -232,7 +231,7 @@ GestureOverride the_candidate_a_drag_holds(const View &view, const GizmoGesture 
 bool hold_the_controller_candidate(const EditData &edit, const View &view, GizmoGesture &gesture, View &next,
                                    GestureStep &result) {
     const bool rotates = values::gizmo_handle_is_rotate(gesture.drag_spec.handle);
-    GestureOverride candidate = the_candidate_a_drag_holds(view, gesture);
+    GestureOverride candidate = candidate_a_drag_holds(view, gesture);
     GestureOverrideController entry;
     if (const GestureOverrideController *held = candidate.controller_at(gesture.drag_controller.name); held != nullptr)
         entry = *held;
@@ -253,18 +252,18 @@ bool hold_the_controller_candidate(const EditData &edit, const View &view, Gizmo
 
 bool begin_controller_drag(const EditData &edit, const View &view, GizmoGesture &gesture, const ViewportSite &site,
                            const GizmoDragSpec &spec, const Ray &ray, GestureStep &result) {
-    if (!the_gesture_may_begin(view, result))
+    if (!gesture_may_begin(view, result))
         return false;
     gesture.drags_the_camera = false;
-    const ModelHere model = the_model(edit, view);
-    if (model.asset == nullptr || model.value == nullptr) {
+    const ModelHere here = model(edit, view);
+    if (here.asset == nullptr || here.value == nullptr) {
         result.ok = false;
-        result.problem = the_model_out_of_range_text(edit, view);
+        result.problem = model_out_of_range_text(edit, view);
         return false;
     }
-    const FrameIndex frame = static_cast<FrameIndex>(gesture.frame >= 0 ? gesture.frame : the_frame_of(edit, view));
+    const FrameIndex frame = static_cast<FrameIndex>(gesture.frame >= 0 ? gesture.frame : frame_of(edit, view));
     const std::string name = view.selection().controller;
-    const ControllerReading reading = read_controller_value(*model.asset, model.value->motion(), name, frame);
+    const ControllerReading reading = read_controller_value(*here.asset, here.value->motion(), name, frame);
     if (reading.place.kind != ControllerKind::Controller) {
         result.ok = false;
         result.problem = "[FAIL] gizmo: the selected controller '" + name +
@@ -289,12 +288,11 @@ bool begin_controller_drag(const EditData &edit, const View &view, GizmoGesture 
     gesture.drag_controller.key_space = GizmoTransform{
         reading.value, Quat{reading.rotation.x, reading.rotation.y, reading.rotation.z, reading.rotation.w}};
     gesture.drag_controller.pivot = pivot;
-    const ControllerTrackValue *track = find_controller_track(model.value->motion(), name);
+    const ControllerTrackValue *track = find_controller_track(here.value->motion(), name);
     const BoneIndex parent = (track != nullptr && !track->parent_bone.empty())
-                                 ? model.asset->skeleton.find(track->parent_bone)
+                                 ? here.asset->skeleton.find(track->parent_bone)
                                  : static_cast<BoneIndex>(-1);
-    const ModelEvaluation *evaluated =
-        the_model_pose(gizmo_detail::the_machine_at(edit, view, frame).results(), model.index);
+    const ModelEvaluation *evaluated = model_pose(gizmo_detail::machine_at(edit, view, frame).results(), here.index);
     gesture.drag_controller.parent_world = Quat{};
     gesture.drag_controller.parent_origin = Vec3{};
     if (parent >= 0 && evaluated != nullptr && static_cast<std::size_t>(parent) < evaluated->bones.size()) {
@@ -317,7 +315,7 @@ bool begin_controller_drag(const EditData &edit, const View &view, GizmoGesture 
     gesture.drag_request.start = gesture.drag_start;
     gesture.drag_request.start_ray = ray;
     gesture.drag_request.view_forward =
-        camera_forward(the_camera_the_viewport_looks_through(edit, view, frame).camera, site.aspect());
+        camera_forward(camera_the_viewport_looks_through(edit, view, frame).camera, site.aspect());
     if (spec.space == values::GizmoSpace::Local)
         gesture.drag_request.basis = gesture.drag_controller.parent_world;
     gesture.dragging = true;
@@ -329,7 +327,7 @@ bool begin_controller_drag(const EditData &edit, const View &view, GizmoGesture 
 
 //   The names of the selected bones this gesture does not apply to, and why: the bits a bone carries, or the one fixed
 //   axis a bone writes down for itself.
-std::string the_skipped_text(bool rotates, const std::vector<SkippedBone> &skipped, const Vec3 &axis) {
+std::string skipped_text(bool rotates, const std::vector<SkippedBone> &skipped, const Vec3 &axis) {
     std::string by_bits;
     std::string by_axis;
     for (const SkippedBone &one : skipped) {
@@ -352,7 +350,7 @@ std::string the_skipped_text(bool rotates, const std::vector<SkippedBone> &skipp
 
 bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gesture, const ViewportSite &site,
                      const GizmoDragSpec &spec, const Ray &ray, GestureStep &result) {
-    if (!the_gesture_may_begin(view, result))
+    if (!gesture_may_begin(view, result))
         return false;
     gesture.drags_the_camera = false;
     if (view.selection().bones.empty()) {
@@ -365,18 +363,18 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
         result.problem = "[FAIL] gizmo: the session has no model instance";
         return false;
     }
-    const FrameIndex frame = static_cast<FrameIndex>(gesture.frame >= 0 ? gesture.frame : the_frame_of(edit, view));
-    const std::vector<ModelEvaluation> &edit_poses = gizmo_detail::the_pose_before_write_back(edit, view, frame);
-    const ModelHere model = the_model(edit, view);
-    const ModelEvaluation *evaluated = the_model_pose(edit_poses, model.index);
-    if (model.asset == nullptr || evaluated == nullptr) {
+    const FrameIndex frame = static_cast<FrameIndex>(gesture.frame >= 0 ? gesture.frame : frame_of(edit, view));
+    const std::vector<ModelEvaluation> &edit_poses = gizmo_detail::pose_before_write_back(edit, view, frame);
+    const ModelHere here = model(edit, view);
+    const ModelEvaluation *evaluated = model_pose(edit_poses, here.index);
+    if (here.asset == nullptr || evaluated == nullptr) {
         result.ok = false;
-        result.problem = the_model_out_of_range_text(edit, view);
+        result.problem = model_out_of_range_text(edit, view);
         return false;
     }
     const ModelEvaluation &evaluated_bones = *evaluated;
     const int selected = view.selection().main_bone();
-    const DeformSkeleton &skeleton = model.asset->skeleton;
+    const DeformSkeleton &skeleton = here.asset->skeleton;
     if (selected < 0 || static_cast<std::size_t>(selected) >= evaluated_bones.bones.size() ||
         static_cast<std::size_t>(selected) >= skeleton.bones.size()) {
         result.ok = false;
@@ -394,11 +392,11 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
     gesture.drag_request.space = spec.space;
     gesture.drag_request.constraint = spec.constraint;
     gesture.drag_request.snap = spec.snap;
-    gesture.drag_request.pivot = gizmo_detail::the_world_translation(pose.world);
-    gesture.drag_request.start = GizmoTransform{the_key_space_translation(pose), the_key_space_rotation(pose)};
+    gesture.drag_request.pivot = gizmo_detail::world_translation(pose.world);
+    gesture.drag_request.start = GizmoTransform{key_space_translation(pose), key_space_rotation(pose)};
     gesture.drag_request.start_ray = ray;
     gesture.drag_request.view_forward =
-        camera_forward(the_camera_the_viewport_looks_through(edit, view, frame).camera, site.aspect());
+        camera_forward(camera_the_viewport_looks_through(edit, view, frame).camera, site.aspect());
     if (spec.space == values::GizmoSpace::Local) {
         if (selected_bone.parent >= 0 &&
             static_cast<std::size_t>(selected_bone.parent) < evaluated_bones.bones.size()) {
@@ -409,10 +407,10 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
     if (rotates) {
         bool named = false;
         values::gizmo_rotation_axis(gesture.drag_request, &named);
-        const Vec3 fixed_axis = session::the_fixed_axis_of(selected_bone);
+        const Vec3 fixed_axis = session::fixed_axis_of(selected_bone);
         if (!named && length(fixed_axis) > 0.0f) {
-            gesture.drag_request.turn_around = values::gizmo_world_axis(
-                fixed_axis, gizmo_detail::the_parent_world_rotation(edit, view, frame, selected));
+            gesture.drag_request.turn_around =
+                values::gizmo_world_axis(fixed_axis, gizmo_detail::parent_world_rotation(edit, view, frame, selected));
         }
     }
     const Vec3 gesture_axis = rotates ? values::gizmo_rotation_axis(gesture.drag_request) : Vec3{};
@@ -422,21 +420,21 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
             static_cast<std::size_t>(bone) >= skeleton.bones.size())
             return;
         const Bone &one = skeleton.bones[static_cast<std::size_t>(bone)];
-        const Quat parent_world = gizmo_detail::the_parent_world_rotation(edit, view, frame, bone);
+        const Quat parent_world = gizmo_detail::parent_world_rotation(edit, view, frame, bone);
         const session::GestureScope scope =
-            session::the_gesture_scope_of(one, rotates, values::gizmo_key_axis(gesture_axis, parent_world));
+            session::gesture_scope_of(one, rotates, values::gizmo_key_axis(gesture_axis, parent_world));
         if (scope != session::GestureScope::Applies) {
             SkippedBone one_skipped;
             one_skipped.name = one.name;
             one_skipped.why = scope;
-            one_skipped.own_axis = values::gizmo_world_axis(session::the_fixed_axis_of(one), parent_world);
+            one_skipped.own_axis = values::gizmo_world_axis(session::fixed_axis_of(one), parent_world);
             skipped.push_back(std::move(one_skipped));
             return;
         }
         GizmoDragBone entry;
         entry.bone = bone;
         const BonePose &bone_pose = evaluated_bones.bones[static_cast<std::size_t>(bone)];
-        entry.key_space = GizmoTransform{the_key_space_translation(bone_pose), the_key_space_rotation(bone_pose)};
+        entry.key_space = GizmoTransform{key_space_translation(bone_pose), key_space_rotation(bone_pose)};
         entry.parent_world = parent_world;
         if (bone == selected)
             gesture.drag_main = gesture.drag_bones.size();
@@ -446,7 +444,7 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
         result.ok = false;
         if (!skipped.empty()) {
             result.problem = std::string("[FAIL] gizmo: refusing to start a ") + (rotates ? "rotate" : "translate") +
-                             " gesture: " + the_skipped_text(rotates, skipped, gesture_axis) +
+                             " gesture: " + skipped_text(rotates, skipped, gesture_axis) +
                              " - this gesture would move nothing; NOTHING was written and the undo stack did not"
                              " move.";
         } else {
@@ -485,7 +483,7 @@ bool hold_the_candidate_pose(const EditData &edit, const View &view, GizmoGestur
             "[FAIL] gizmo: this drag frame has no bone selected - a candidate pose belongs to the selected group";
         return false;
     }
-    GestureOverride candidate = the_candidate_a_drag_holds(view, gesture);
+    GestureOverride candidate = candidate_a_drag_holds(view, gesture);
     for (const GizmoBoneKey &one : gesture.group) {
         GestureOverrideBone entry;
         if (const GestureOverrideBone *held = candidate.at(one.bone); held != nullptr)
@@ -504,8 +502,8 @@ bool hold_the_candidate_pose(const EditData &edit, const View &view, GizmoGestur
     return true;
 }
 
-bool the_controller_drag_moved(const EditData &edit, const View &view, GizmoGesture &gesture,
-                               const GizmoDragOutcome &outcome, View &next, GestureStep &result) {
+bool controller_drag_moved(const EditData &edit, const View &view, GizmoGesture &gesture,
+                           const GizmoDragOutcome &outcome, View &next, GestureStep &result) {
     const GizmoKeySpace key_space =
         values::gizmo_key_space(gesture.drag_controller.key_space, outcome, gesture.drag_controller.parent_world);
     gesture.controller_value = key_space.transform;
@@ -526,8 +524,8 @@ bool the_controller_drag_moved(const EditData &edit, const View &view, GizmoGest
     return true;
 }
 
-bool the_camera_drag_moved(const EditData &edit, const View &view, GizmoGesture &gesture,
-                           const GizmoDragOutcome &outcome, View &next, GestureStep &result) {
+bool camera_drag_moved(const EditData &edit, const View &view, GizmoGesture &gesture, const GizmoDragOutcome &outcome,
+                       View &next, GestureStep &result) {
     CameraParameters camera = gesture.camera_drag_start;
     if (outcome.rotates) {
         const Quat turned =
@@ -566,23 +564,23 @@ GestureStep press(const EditData &edit, const View &view, GizmoGesture gesture, 
     GestureStep result;
     result.view = view;
     View next = session::write_the_gesture(view, gesture);
-    const FrameIndex frame = static_cast<FrameIndex>(gesture.frame >= 0 ? gesture.frame : the_frame_of(edit, view));
+    const FrameIndex frame = static_cast<FrameIndex>(gesture.frame >= 0 ? gesture.frame : frame_of(edit, view));
     gesture.frame = static_cast<int>(frame);
     evaluate_at(edit, next, frame);
     Ray ray;
     std::string error;
-    if (!gizmo_detail::the_pixel_ray(edit, next, site, frame, px, py, &ray, &error)) {
+    if (!gizmo_detail::pixel_ray(edit, next, site, frame, px, py, &ray, &error)) {
         result.ok = false;
         result.problem = error;
         return result;
     }
-    const CameraParameters looking = the_camera_the_viewport_looks_through(edit, next, frame).camera;
-    const Vec3 scene_look_at = the_scene_camera_at(edit, next, frame).camera.look_at;
+    const CameraParameters looking = camera_the_viewport_looks_through(edit, next, frame).camera;
+    const Vec3 scene_look_at = scene_camera_at(edit, next, frame).camera.look_at;
     const session::CameraGazePick gaze =
         session::pick_the_camera_gaze(looking, scene_look_at, site.width, site.height, px, py);
-    const bool gizmo_drawn = values::the_camera_gizmo_is_drawn(view.editor_camera(), view.attached(), view.overlay());
+    const bool gizmo_drawn = values::camera_gizmo_is_drawn(view.editor_camera(), view.attached(), view.overlay());
     if (gaze.inside && gizmo_drawn) {
-        next = session::write_the_selection(next, session::the_selection_after_a_camera_click(next.selection(), mode));
+        next = session::write_the_selection(next, session::selection_after_a_camera_click(next.selection(), mode));
         if (armed) {
             if (!begin_camera_drag(edit, next, gesture, site, gesture.drag_spec, ray, result)) {
                 next = session::write_the_gesture(next, gesture);
@@ -599,24 +597,23 @@ GestureStep press(const EditData &edit, const View &view, GizmoGesture gesture, 
     if (edit.models() == 0) {
         if (mode != values::SelectMode::Add) {
             //   A scene with no model has no pickable marker, so the click lands on nothing.
-            next = session::write_the_selection(next, session::the_selection_without_its_marks(next.selection()));
+            next = session::write_the_selection(next, session::selection_without_its_marks(next.selection()));
         }
         next = session::write_the_gesture(next, gesture);
         result.view = next;
         result.ok = true;
         return result;
     }
-    const ModelHere model = the_model(edit, next);
-    const ModelEvaluation *evaluated =
-        the_model_pose(gizmo_detail::the_pose_before_write_back(edit, next, frame), model.index);
-    if (model.asset == nullptr || model.value == nullptr || evaluated == nullptr) {
+    const ModelHere here = model(edit, next);
+    const ModelEvaluation *evaluated = model_pose(gizmo_detail::pose_before_write_back(edit, next, frame), here.index);
+    if (here.asset == nullptr || here.value == nullptr || evaluated == nullptr) {
         result.ok = false;
-        result.problem = the_model_out_of_range_text(edit, next);
+        result.problem = model_out_of_range_text(edit, next);
         return result;
     }
     const session::PickResult pick =
-        session::pick_bone(model.index, *model.asset, model.value->motion(), *evaluated, looking, site.width,
-                           site.height, px, py, frame, view.candidate());
+        session::pick_bone(here.index, *here.asset, here.value->motion(), *evaluated, looking, site.width, site.height,
+                           px, py, frame, view.candidate());
     if (!pick.error.empty()) {
         result.ok = false;
         result.problem = pick.error;
@@ -624,12 +621,12 @@ GestureStep press(const EditData &edit, const View &view, GizmoGesture gesture, 
     }
     if (pick.decision.hit && !pick.decision.controller.empty()) {
         next = session::write_the_selection(
-            next, session::the_selection_after_a_controller_click(next.selection(), pick.decision.controller, mode));
+            next, session::selection_after_a_controller_click(next.selection(), pick.decision.controller, mode));
     } else if (pick.decision.hit) {
         next = session::write_the_selection(
-            next, session::the_selection_after_a_bone_click(next.selection(), pick.decision.bone, mode));
+            next, session::selection_after_a_bone_click(next.selection(), pick.decision.bone, mode));
     } else if (mode != values::SelectMode::Add) {
-        next = session::write_the_selection(next, session::the_selection_without_its_marks(next.selection()));
+        next = session::write_the_selection(next, session::selection_without_its_marks(next.selection()));
     }
     if (!armed) {
         next = session::write_the_gesture(next, gesture);
@@ -660,8 +657,8 @@ GestureStep press(const EditData &edit, const View &view, GizmoGesture gesture, 
 
 } // namespace
 
-GestureStep GizmoMachine::the_gesture_begins(const GestureBegin &request, const EditData &edit, const View &view,
-                                             const session::EditStack &) const {
+GestureStep GizmoMachine::gesture_begins(const GestureBegin &request, const EditData &edit, const View &view,
+                                         const session::EditStack &) const {
     GestureStep result;
     result.view = view;
     GizmoGesture gesture = view.gesture();
@@ -677,15 +674,15 @@ GestureStep GizmoMachine::the_gesture_begins(const GestureBegin &request, const 
     if (gesture.drag_armed)
         return press(edit, starting, gesture, request.at.site, request.at.px, request.at.py, true, request.at.mode);
     if (!starting.selection().empty() && gesture.grab_armed) {
-        const values::GizmoHandleHit hit = the_handle_under_the_pointer(request.at, edit, starting);
+        const values::GizmoHandleHit hit = handle_under_the_pointer(request.at, edit, starting);
         if (hit.ok && hit.hit) {
             gesture.grab_spec = request.grab_spec;
             gesture.grab_spec.handle = hit.handle;
             View next = starting;
             std::string error;
             Ray ray;
-            if (!gizmo_detail::the_pixel_ray(edit, next, request.at.site, frame, request.at.px, request.at.py, &ray,
-                                             &error)) {
+            if (!gizmo_detail::pixel_ray(edit, next, request.at.site, frame, request.at.px, request.at.py, &ray,
+                                         &error)) {
                 next = session::write_the_gesture(next, gesture);
                 result.view = next;
                 result.ok = false;
@@ -707,8 +704,8 @@ GestureStep GizmoMachine::the_gesture_begins(const GestureBegin &request, const 
     return press(edit, starting, gesture, request.at.site, request.at.px, request.at.py, false, request.at.mode);
 }
 
-GestureStep GizmoMachine::the_gesture_begins_a_modal_drag(const ModalDrag &request, const EditData &edit,
-                                                          const View &view, const session::EditStack &) const {
+GestureStep GizmoMachine::gesture_begins_a_modal_drag(const ModalDrag &request, const EditData &edit, const View &view,
+                                                      const session::EditStack &) const {
     GestureStep result;
     result.view = view;
     GizmoGesture gesture = view.gesture();
@@ -723,7 +720,7 @@ GestureStep GizmoMachine::the_gesture_begins_a_modal_drag(const ModalDrag &reque
     evaluate_at(edit, starting, frame);
     Ray ray;
     std::string error;
-    if (!gizmo_detail::the_pixel_ray(edit, starting, request.site, frame, request.px, request.py, &ray, &error)) {
+    if (!gizmo_detail::pixel_ray(edit, starting, request.site, frame, request.px, request.py, &ray, &error)) {
         result.ok = false;
         result.problem = error;
         result.view = starting;
@@ -756,8 +753,8 @@ GestureStep GizmoMachine::the_gesture_begins_a_modal_drag(const ModalDrag &reque
     return result;
 }
 
-GestureStep GizmoMachine::the_gesture_moves(const GestureAt &request, const EditData &edit, const View &view,
-                                            const session::EditStack &) const {
+GestureStep GizmoMachine::gesture_moves(const GestureAt &request, const EditData &edit, const View &view,
+                                        const session::EditStack &) const {
     GestureStep result;
     result.view = view;
     GizmoGesture gesture = view.gesture();
@@ -768,25 +765,24 @@ GestureStep GizmoMachine::the_gesture_moves(const GestureAt &request, const Edit
             " gizmo)";
         return result;
     }
-    const int live = the_display_frame(edit, view);
-    if (live >= 0 && live != the_frame_of(edit, view) && !view.candidate().holds()) {
+    const int live = display_frame(edit, view);
+    if (live >= 0 && live != frame_of(edit, view) && !view.candidate().holds()) {
         gesture.dragging = false;
         result.view = session::write_the_gesture(view, gesture);
         result.ok = false;
         result.problem = "[FAIL] gizmo: this drag was cancelled by a frame change (the session stands at frame " +
-                         std::to_string(live) + ", the drag stood on frame " +
-                         std::to_string(the_frame_of(edit, view)) +
+                         std::to_string(live) + ", the drag stood on frame " + std::to_string(frame_of(edit, view)) +
                          "): a candidate pose belongs to the frame it was on; NOTHING was written";
         return result;
     }
     land_on_the_displayed_frame(edit, view, gesture);
     FrameIndex frame = 0;
     ensure_frame(edit, view, gesture, &frame);
-    const Identity drag_key = gizmo_detail::the_drag_key_of(gesture, view, request.site, request.px, request.py);
+    const Identity drag_key = gizmo_detail::drag_key_of(gesture, view, request.site, request.px, request.py);
     const Identity edit_version = edit.identity();
-    DerivedStore &store = the_derived_store();
-    if (store.the_gesture_step_answers(edit_version, drag_key, frame)) {
-        const GizmoGesture *held = store.the_held_gesture_step();
+    DerivedStore &store = derived_store();
+    if (store.gesture_step_answers(edit_version, drag_key, frame)) {
+        const GizmoGesture *held = store.held_gesture_step();
         if (held != nullptr) {
             gesture = *held;
             store.note_the_gesture_step_hit();
@@ -801,7 +797,7 @@ GestureStep GizmoMachine::the_gesture_moves(const GestureAt &request, const Edit
     }
     Ray ray;
     std::string error;
-    if (!gizmo_detail::the_pixel_ray(edit, view, request.site, frame, request.px, request.py, &ray, &error)) {
+    if (!gizmo_detail::pixel_ray(edit, view, request.site, frame, request.px, request.py, &ray, &error)) {
         result.ok = false;
         result.problem = error;
         return result;
@@ -814,17 +810,17 @@ GestureStep GizmoMachine::the_gesture_moves(const GestureAt &request, const Edit
     }
     View next = view;
     if (gesture.drags_the_camera) {
-        if (!the_camera_drag_moved(edit, view, gesture, outcome, next, result))
+        if (!camera_drag_moved(edit, view, gesture, outcome, next, result))
             return result;
     } else if (gesture.drags_a_controller) {
-        if (!the_controller_drag_moved(edit, view, gesture, outcome, next, result))
+        if (!controller_drag_moved(edit, view, gesture, outcome, next, result))
             return result;
     } else {
         gesture.group.clear();
         bool snapped_any = outcome.snapped;
         GizmoTransform main_transform;
         for (std::size_t i = 0; i < gesture.drag_bones.size(); i++) {
-            const GizmoKeySpace key_space = the_key_space_of(outcome, gesture.drag_bones[i]);
+            const GizmoKeySpace key_space = key_space_of(outcome, gesture.drag_bones[i]);
             snapped_any = snapped_any || key_space.snapped;
             if (i == gesture.drag_main)
                 main_transform = key_space.transform;
@@ -852,8 +848,8 @@ GestureStep GizmoMachine::the_gesture_moves(const GestureAt &request, const Edit
     return result;
 }
 
-GestureStep GizmoMachine::the_gesture_ends(const GestureAt &request, const EditData &edit, const View &view,
-                                           const session::EditStack &) const {
+GestureStep GizmoMachine::gesture_ends(const GestureAt &request, const EditData &edit, const View &view,
+                                       const session::EditStack &) const {
     GestureStep result;
     result.view = view;
     GizmoGesture gesture = view.gesture();
@@ -864,13 +860,12 @@ GestureStep GizmoMachine::the_gesture_ends(const GestureAt &request, const EditD
     }
     gesture.dragging = false;
     gesture.modal_dragging = false;
-    const int live = the_display_frame(edit, view);
-    if (live >= 0 && live != the_frame_of(edit, view) && !view.candidate().holds()) {
+    const int live = display_frame(edit, view);
+    if (live >= 0 && live != frame_of(edit, view) && !view.candidate().holds()) {
         result.view = session::write_the_gesture(view, gesture);
         result.ok = false;
         result.problem = "[FAIL] gizmo: this drag was cancelled by a frame change (the session stands at frame " +
-                         std::to_string(live) + ", the drag stood on frame " +
-                         std::to_string(the_frame_of(edit, view)) +
+                         std::to_string(live) + ", the drag stood on frame " + std::to_string(frame_of(edit, view)) +
                          "): a candidate pose belongs to the frame it was on, so this drag leaves none;"
                          " NOTHING was written";
         return result;
@@ -892,8 +887,8 @@ GestureStep GizmoMachine::the_gesture_ends(const GestureAt &request, const EditD
     return result;
 }
 
-GestureStep GizmoMachine::the_gesture_is_cancelled(const EditData &edit, const View &view,
-                                                   const session::EditStack &) const {
+GestureStep GizmoMachine::gesture_is_cancelled(const EditData &edit, const View &view,
+                                               const session::EditStack &) const {
     GestureStep result;
     result.view = view;
     if (!view.gesture().dragging && !view.candidate().holds()) {
@@ -902,9 +897,9 @@ GestureStep GizmoMachine::the_gesture_is_cancelled(const EditData &edit, const V
             "[FAIL] gizmo: no drag is in progress and no candidate pose is held - there is nothing to cancel";
         return result;
     }
-    View next = session::write_the_gesture(view, gizmo_detail::the_gesture_after_the_drag_let_go(view.gesture()));
+    View next = session::write_the_gesture(view, gizmo_detail::gesture_after_the_drag_let_go(view.gesture()));
     next = session::write_the_candidate(next, GestureOverride{});
-    const FrameIndex frame = the_frame_of(edit, next);
+    const FrameIndex frame = frame_of(edit, next);
     evaluate_at(edit, next, frame);
     result.view = next;
     result.ok = true;
@@ -912,13 +907,12 @@ GestureStep GizmoMachine::the_gesture_is_cancelled(const EditData &edit, const V
     return result;
 }
 
-values::GizmoHandleHit GizmoMachine::the_handle_under_the_pointer(const GestureAt &request, const EditData &edit,
-                                                                  const View &view) const {
+values::GizmoHandleHit GizmoMachine::handle_under_the_pointer(const GestureAt &request, const EditData &edit,
+                                                              const View &view) const {
     values::GizmoHitRequest hit_request;
     std::string why;
-    const FrameIndex frame = the_frame_of(edit, view);
-    if (!gizmo_detail::the_hit_request_of(edit, view, frame, request.site, view.gesture().grab_mode, &hit_request,
-                                          &why)) {
+    const FrameIndex frame = frame_of(edit, view);
+    if (!gizmo_detail::hit_request_of(edit, view, frame, request.site, view.gesture().grab_mode, &hit_request, &why)) {
         values::GizmoHandleHit failed;
         failed.error = why;
         return failed;
@@ -926,19 +920,18 @@ values::GizmoHandleHit GizmoMachine::the_handle_under_the_pointer(const GestureA
     return values::gizmo_hit_handle(hit_request, request.px, request.py);
 }
 
-values::GizmoHandleDrawing GizmoMachine::the_handles_to_draw(const GestureAt &request, const EditData &edit,
-                                                             const View &view) const {
+values::GizmoHandleDrawing GizmoMachine::handles_to_draw(const GestureAt &request, const EditData &edit,
+                                                         const View &view) const {
     values::GizmoHandleDrawing out;
-    out.reading = gizmo_detail::the_families_to_draw(edit, view);
-    const FrameIndex frame = the_frame_of(edit, view);
+    out.reading = gizmo_detail::families_to_draw(edit, view);
+    const FrameIndex frame = frame_of(edit, view);
     if (out.reading.translate_drawn) {
         out.translate =
-            gizmo_detail::the_handle_geometry_of(edit, view, frame, request.site, values::GizmoHandleMode::Translate);
+            gizmo_detail::handle_geometry_of(edit, view, frame, request.site, values::GizmoHandleMode::Translate);
         out.reading.translate_drawn = out.translate.ok;
     }
     if (out.reading.rotate_drawn) {
-        out.rotate =
-            gizmo_detail::the_handle_geometry_of(edit, view, frame, request.site, values::GizmoHandleMode::Rotate);
+        out.rotate = gizmo_detail::handle_geometry_of(edit, view, frame, request.site, values::GizmoHandleMode::Rotate);
         out.reading.rotate_drawn = out.rotate.ok;
     }
     out.reading.families_drawn = (out.reading.translate_drawn ? 1 : 0) + (out.reading.rotate_drawn ? 1 : 0);

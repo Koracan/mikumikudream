@@ -210,8 +210,8 @@ class StructureView : public QObject {
     long long delete_keys_ignored() const { return delete_keys_ignored_; }
     bool press_the_indicator(const std::string &identity);
     std::vector<std::string> identities() const { return order_; }
-    std::string the_current_row() const { return current_; }
-    const std::vector<std::string> &the_marked_rows() const { return marked_; }
+    std::string current_row() const { return current_; }
+    const std::vector<std::string> &marked_rows() const { return marked_; }
 
     enum class ClickGesture { Replace, Add, Remove, Extend };
 
@@ -222,8 +222,8 @@ class StructureView : public QObject {
     //   replaces. Never the keyboard's global state.
     static ClickGesture a_click_gesture_of(int modifiers);
 
-    std::vector<std::pair<std::string, values::SelectMode>> the_rows_this_click_names(const std::string &identity,
-                                                                                      ClickGesture gesture) const;
+    std::vector<std::pair<std::string, values::SelectMode>> rows_this_click_names(const std::string &identity,
+                                                                                  ClickGesture gesture) const;
     void click_the_row(const std::string &identity, ClickGesture gesture);
     void set_the_current_row(const std::string &identity);
 
@@ -262,12 +262,12 @@ class StructureView : public QObject {
     void changed();
     void columns_changed();
     void language_changed();
-    void the_current_row_moved(int visible_index);
+    void current_row_moved(int visible_index);
 
   private:
-    int the_row_of(const std::string &identity) const;
-    bool the_row_is_a_group(const std::string &identity) const;
-    std::vector<std::string> the_range_between(const std::string &anchor, const std::string &target) const;
+    int row_of(const std::string &identity) const;
+    bool row_is_a_group(const std::string &identity) const;
+    std::vector<std::string> range_between(const std::string &anchor, const std::string &target) const;
     void notify_the_click(const std::string &identity, ClickGesture gesture);
     void fold_the_current_row(bool folded);
 

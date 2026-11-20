@@ -33,7 +33,7 @@ namespace gui {
 void install_the_renderers() {
     for (const cpu_render::Renderer &renderer : interface_layer_renderers())
         (void)cpu_render::RendererRegistry::instance().add(renderer);
-    cpu_render::set_host_image_decoder(the_image_decoder());
+    cpu_render::set_host_image_decoder(image_decoder());
 }
 
 void install_the_operators() {

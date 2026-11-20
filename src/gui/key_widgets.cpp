@@ -3,7 +3,7 @@
 namespace mmdm {
 namespace gui {
 
-const std::vector<KeyWidget> &the_key_widgets() {
+const std::vector<KeyWidget> &key_widgets() {
     static const std::vector<KeyWidget> keys = {
         {"mmdm_menubar", "menu bar"},
         {"mmdm_menu_file", "File menu"},

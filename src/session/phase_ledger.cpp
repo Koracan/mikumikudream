@@ -40,7 +40,7 @@ const char *const kPhaseNames[kPhaseCount] = {
 
 int index_of(Phase phase) { return static_cast<int>(phase); }
 
-bool the_index_stands(Phase phase) {
+bool index_stands(Phase phase) {
     const int index = index_of(phase);
     return index >= 0 && index < kPhaseCount;
 }
@@ -58,7 +58,7 @@ void note_into(Accumulator &one, Phase phase, double us) {
 
 }
 
-const char *phase_name(Phase phase) { return the_index_stands(phase) ? kPhaseNames[index_of(phase)] : ""; }
+const char *phase_name(Phase phase) { return index_stands(phase) ? kPhaseNames[index_of(phase)] : ""; }
 
 PhaseTotals phase_totals() {
     const Accumulator &one = accumulator();
@@ -76,9 +76,7 @@ void phase_totals_reset() {
     }
 }
 
-int phase_sample_count(Phase phase) {
-    return the_index_stands(phase) ? accumulator().recent[index_of(phase)].count : 0;
-}
+int phase_sample_count(Phase phase) { return index_stands(phase) ? accumulator().recent[index_of(phase)].count : 0; }
 
 std::string phase_totals_json(int samples_wanted) {
     const Accumulator &one = accumulator();
@@ -109,7 +107,7 @@ std::string phase_totals_json(int samples_wanted) {
 }
 
 void phase_note_us(Phase phase, double us) {
-    if (!the_index_stands(phase))
+    if (!index_stands(phase))
         return;
     note_into(accumulator(), phase, us);
 }
@@ -118,7 +116,7 @@ PhaseTimer::PhaseTimer(Phase phase) : phase_(phase), began_(std::chrono::steady_
 
 PhaseTimer::~PhaseTimer() {
     const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - began_).count();
-    if (!the_index_stands(phase_))
+    if (!index_stands(phase_))
         return;
     note_into(accumulator(), phase_, us);
 }

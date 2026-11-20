@@ -39,9 +39,9 @@ class PropertiesModel : public QAbstractListModel {
     void show_rows(std::vector<Row> rows);
 
     int rows() const { return static_cast<int>(rows_.size()); }
-    const Row *the_row(int row) const;
+    const Row *row(int row) const;
     //   The row one component stands on, or -1: a component this table does not carry is not a cell of this panel.
-    int the_row_of(const std::string &component) const;
+    int row_of(const std::string &component) const;
     //   The words and the number one cell holds, and the write that moves them. A write says which roles moved, so a
     //   delegate that stands on one of them is told once.
     void put_the_text(int row, const std::string &text);
@@ -87,10 +87,10 @@ class PropertiesPanel : public QObject {
     static int minimum_width() { return 320; }
 
     //   The seven pose cells, then the two rows that are not a pose: the morph weight and the scene camera's numbers.
-    static const std::vector<std::string> &the_components();
-    static std::string the_field_object_name(const std::string &component);
+    static const std::vector<std::string> &components();
+    static std::string field_object_name(const std::string &component);
     static bool is_a_camera_component(const std::string &component);
-    static std::string the_morph_component();
+    static std::string morph_component();
     //   The number a person reads turned back into the number the data layer stores: the inverse of the conversion the
     //   panel applies to every cell it fills. A call that writes a field starts from what the cell shows, so the door is
     //   handed the data layer's own spelling.
@@ -98,10 +98,10 @@ class PropertiesPanel : public QObject {
     //   The one turn a camera angle is spelled by, in the degrees the cell shows: 200 and -160 are the same heading, so a
     //   confirm writes the smaller spelling of the turn and the hand reads which one it landed. A weight outside [0, 1]
     //   has no equivalent inside and is clamped instead; an angle always has one, so this folds and does not clamp.
-    static double the_angle_folded(double degrees);
+    static double angle_folded(double degrees);
     //   One notch of a cell, the number one press of its arrow moves it by: the pose and the weight are counts inside
     //   one unit, the camera's framing is whole degrees and whole units.
-    static double the_notch_of(const std::string &component);
+    static double notch_of(const std::string &component);
 
     //   Which of the four pages the panel shows right now: a page whose subject the selection does not stand on is not
     //   on the panel at all, title and cells together.
@@ -197,13 +197,13 @@ class PropertiesPanel : public QObject {
   signals:
     void changed();
     //   One cell's words moved by something other than the keyboard inside it: a refresh, or the confirm a call landed.
-    void the_cell_was_written(const QString &component, const QString &text);
+    void cell_was_written(const QString &component, const QString &text);
 
   private:
     void refresh_the_lines();
     void refresh_the_cells(const std::string &the_properties_reading);
     void show_a_number(const std::string &component, double value);
-    bool the_cell_holds_the_keyboard(const std::string &component) const;
+    bool cell_holds_the_keyboard(const std::string &component) const;
     bool a_rotation_cell_holds_the_keyboard() const;
     void say_the_problem(const std::string &problem);
     void put_the_text(int row, const std::string &text, bool tell_the_scene);

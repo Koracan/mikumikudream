@@ -142,7 +142,7 @@ std::string row_json(const values::Row &row) {
     return "{" + body + "}";
 }
 
-session::SessionStateCells the_cells_of(const values::AppState &state) {
+session::SessionStateCells cells_of(const values::AppState &state) {
     session::SessionStateCells cells;
     cells.has_model = state.has_model;
     cells.has_motion = state.has_motion;
@@ -189,8 +189,8 @@ session::SessionStateCells the_cells_of(const values::AppState &state) {
 
 }
 
-std::string the_state_text(const StateReading &state) {
-    const session::SessionStateCells cells = the_cells_of(state.value);
+std::string state_text(const StateReading &state) {
+    const session::SessionStateCells cells = cells_of(state.value);
     //   The surface names the caller and not this session: it is not one of the call's parameters, so it stays empty
     //   here and the seam that asked is the one that knows it.
     const session::SessionState answer{std::string(), cells};
@@ -210,7 +210,7 @@ std::string the_state_text(const StateReading &state) {
     return text.take();
 }
 
-std::string the_rows_text(const values::RowModel &rows) {
+std::string rows_text(const values::RowModel &rows) {
     std::string body = field("has_model", truth(rows.has_model));
     body = joined(body, field("roots", strings_json(rows.roots)));
     std::string written;
@@ -232,7 +232,7 @@ std::string the_rows_text(const values::RowModel &rows) {
     return "{" + body + "}";
 }
 
-std::string the_evidence_text(const EvidenceReading &evidence) {
+std::string evidence_text(const EvidenceReading &evidence) {
     std::string body = field("model", json::integer(static_cast<long long>(evidence.model)));
     body = joined(body, field("model_identity", json::quote(evidence.model_identity)));
     body = joined(body, field("bones", json::integer(static_cast<long long>(evidence.bones))));
@@ -246,14 +246,14 @@ std::string the_evidence_text(const EvidenceReading &evidence) {
     return "{" + body + "}";
 }
 
-std::string the_digest_text(const DigestReading &digest) {
+std::string digest_text(const DigestReading &digest) {
     std::string body = field("scope", json::quote(digest.scope));
     body = joined(body, field("value", json::quote(digest.value)));
     body = joined(body, field("frame", json::integer(digest.frame)));
     return "{" + body + "}";
 }
 
-std::string the_timeline_text(const TimelineReading &timeline) {
+std::string timeline_text(const TimelineReading &timeline) {
     std::string body = field("start_frame", json::integer(timeline.start_frame));
     body = joined(body, field("end_frame", json::integer(timeline.end_frame)));
     body = joined(body, field("fps", json::integer(timeline.fps)));
@@ -264,7 +264,7 @@ std::string the_timeline_text(const TimelineReading &timeline) {
     return "{" + body + "}";
 }
 
-std::string the_appearance_text(const AppearanceReading &appearance) {
+std::string appearance_text(const AppearanceReading &appearance) {
     std::string body = field("frame", json::integer(appearance.frame));
     body = joined(body, field("edit_identity", json::quote(appearance.edit_identity)));
     body = joined(body, field("view_key", json::quote(appearance.view_key)));
@@ -273,7 +273,7 @@ std::string the_appearance_text(const AppearanceReading &appearance) {
     return "{" + body + "}";
 }
 
-std::string the_properties_text(const PropertiesReading &properties) {
+std::string properties_text(const PropertiesReading &properties) {
     std::string body = field("pose", pose_cell(properties.pose));
     body = joined(body, field("computed_pose", pose_cell(properties.computed)));
     body = joined(body, field("morph", morph_cell(properties.morph)));
@@ -283,7 +283,7 @@ std::string the_properties_text(const PropertiesReading &properties) {
 
 namespace {
 
-const float *the_colour_of_a_handle(values::GizmoHandle handle) {
+const float *colour_of_a_handle(values::GizmoHandle handle) {
     switch (handle) {
     case values::GizmoHandle::TranslateX:
     case values::GizmoHandle::RotateX:
@@ -319,7 +319,7 @@ void append_the_family(const values::GizmoHandleGeometry &family, bool it_turns,
     for (const values::GizmoHitCandidate &candidate : family.candidates) {
         if (candidate.degenerate)
             continue;
-        const float *colour = the_colour_of_a_handle(candidate.handle);
+        const float *colour = colour_of_a_handle(candidate.handle);
         if (candidate.radius > 0.0f) {
             constexpr int kRingSegments = 48;
             constexpr float kTurn = 2.0f * kPi;
@@ -351,14 +351,14 @@ void append_the_family(const values::GizmoHandleGeometry &family, bool it_turns,
 
 }
 
-std::vector<HandleWire> the_handle_wires(const HandlesReading &handles) {
+std::vector<HandleWire> handle_wires(const HandlesReading &handles) {
     std::vector<HandleWire> wires;
     append_the_family(handles.translate, false, &wires);
     append_the_family(handles.rotate, true, &wires);
     return wires;
 }
 
-std::string the_handles_text(const HandlesReading &handles) {
+std::string handles_text(const HandlesReading &handles) {
     const values::GizmoHandleFamilyReading &reading = handles.reading;
     const ViewCameraReading &view = handles.view;
     const CameraGizmoReading &camera = handles.camera;
@@ -397,7 +397,7 @@ std::string the_handles_text(const HandlesReading &handles) {
     return "{" + body + "}";
 }
 
-std::string the_controller_value_text(const ControllerValueReading &value) {
+std::string controller_value_text(const ControllerValueReading &value) {
     const double at[3] = {value.value.x, value.value.y, value.value.z};
     const double rotation[4] = {value.rotation.x, value.rotation.y, value.rotation.z, value.rotation.w};
     const double rest[3] = {value.rest.x, value.rest.y, value.rest.z};
@@ -417,7 +417,7 @@ std::string the_controller_value_text(const ControllerValueReading &value) {
     return "{" + body + "}";
 }
 
-std::string the_ik_graph_text(const IkGraphReading &graph) {
+std::string ik_graph_text(const IkGraphReading &graph) {
     std::string body = field("has_model", truth(graph.has_model));
     body = joined(body, field("model", json::integer(static_cast<long long>(graph.model))));
     body = joined(body, field("model_identity", json::quote(graph.model_identity)));
@@ -435,7 +435,7 @@ std::string the_ik_graph_text(const IkGraphReading &graph) {
     return "{" + body + "}";
 }
 
-std::string the_model_usage_text(const ModelUsageReading &usage) {
+std::string model_usage_text(const ModelUsageReading &usage) {
     std::string body = field("model_usage_rows", json::quote(usage.rows));
     body = joined(body, field("columns", json::quote(usage.columns)));
     body = joined(body, field("runtime_builds", json::integer(usage.runtime_builds)));
@@ -447,7 +447,7 @@ std::string the_model_usage_text(const ModelUsageReading &usage) {
     return "{" + body + "}";
 }
 
-std::string the_bones_text(const BonesReading &bones) {
+std::string bones_text(const BonesReading &bones) {
     std::string body = field("ok", truth(bones.ok));
     body = joined(body, field("frame", json::integer(bones.frame)));
     body = joined(body, field("bones", json::integer(static_cast<long long>(bones.bones))));
@@ -458,7 +458,7 @@ std::string the_bones_text(const BonesReading &bones) {
     return "{" + body + "}";
 }
 
-std::string the_export_progress_text(const ExportProgress &progress) {
+std::string export_progress_text(const ExportProgress &progress) {
     std::string body = field("running", truth(progress.running()));
     body = joined(body, field("started", truth(progress.started)));
     body = joined(body, field("finished", truth(progress.finished)));
@@ -483,7 +483,7 @@ std::string the_export_progress_text(const ExportProgress &progress) {
     return "{" + body + "}";
 }
 
-std::string the_export_progress_line(const ExportProgress &progress) {
+std::string export_progress_line(const ExportProgress &progress) {
     if (!progress.started)
         return "no export has been started in this run";
     std::string text =
@@ -506,7 +506,7 @@ std::string the_export_progress_line(const ExportProgress &progress) {
     return text;
 }
 
-std::string the_render_device_text(const RenderDeviceChoice &device) {
+std::string render_device_text(const RenderDeviceChoice &device) {
     return "{" + field("device", json::quote(device.device)) + "}";
 }
 

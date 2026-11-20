@@ -112,20 +112,20 @@ struct A_pure_form {};
 struct An_impure_form {};
 
 template <class Implementation>
-auto the_call_form(int)
+auto call_form(int)
     -> decltype(std::declval<Implementation &>()(std::declval<const Params &>(), std::declval<const EditData &>(),
                                                  std::declval<const session::View &>(),
                                                  std::declval<const session::EditStack &>()),
                 A_pure_form{});
 
 template <class Implementation>
-auto the_call_form(long)
+auto call_form(long)
     -> decltype(std::declval<Implementation &>()(std::declval<const Params &>(), std::declval<const EditData &>(),
                                                  std::declval<const session::View &>(),
                                                  std::declval<const session::EditStack &>(), std::declval<State &>()),
                 An_impure_form{});
 
-template <class Implementation, class Form = decltype(the_call_form<Implementation>(0))> struct the_answer_of;
+template <class Implementation, class Form = decltype(call_form<Implementation>(0))> struct the_answer_of;
 
 template <class Implementation> struct the_answer_of<Implementation, A_pure_form> {
     using type = decltype(std::declval<Implementation &>()(
@@ -154,7 +154,7 @@ struct LandedAnswer {
     AnswerCommon answer;
 };
 
-template <class AnswerType> LandedAnswer the_landed_answer(AnswerType answer, session::Session &&onto) {
+template <class AnswerType> LandedAnswer landed_answer(AnswerType answer, session::Session &&onto) {
     session::Session landed = session::land(std::move(onto), std::move(answer));
     return LandedAnswer{std::move(landed), std::move(static_cast<AnswerCommon &>(answer))};
 }
@@ -208,9 +208,9 @@ struct Operator {
         implementation_ = [run = std::move(the_implementation)](const Params &params, session::Session &&onto,
                                                                 State &state) {
             if constexpr (touches_the_state_of_the_implementation<Implementation>)
-                return the_landed_answer(run(params, onto.edit(), onto.view(), onto.history(), state), std::move(onto));
+                return landed_answer(run(params, onto.edit(), onto.view(), onto.history(), state), std::move(onto));
             else
-                return the_landed_answer(run(params, onto.edit(), onto.view(), onto.history()), std::move(onto));
+                return landed_answer(run(params, onto.edit(), onto.view(), onto.history()), std::move(onto));
         };
     }
 

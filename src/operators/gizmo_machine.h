@@ -124,45 +124,45 @@ class GizmoMachine {
   public:
     //   The pointer went down. Armed, the drag begins on what the click picked; a handle under the pointer is grabbed
     //   first when the grab is armed. Nothing is armed: this is a pick and only the selection moves.
-    GestureStep the_gesture_begins(const GestureBegin &request, const EditData &edit, const session::View &view,
-                                   const session::EditStack &history) const;
+    GestureStep gesture_begins(const GestureBegin &request, const EditData &edit, const session::View &view,
+                               const session::EditStack &history) const;
     //   A keyboard drag begins where the pointer stands: no handle, no pick, the selection is the subject.
-    GestureStep the_gesture_begins_a_modal_drag(const ModalDrag &request, const EditData &edit,
-                                                const session::View &view, const session::EditStack &history) const;
+    GestureStep gesture_begins_a_modal_drag(const ModalDrag &request, const EditData &edit, const session::View &view,
+                                            const session::EditStack &history) const;
     //   The pointer moved while the drag is held: the drag math, the key-space conversion, the candidate pose, and the
     //   frame evaluated with that candidate.
-    GestureStep the_gesture_moves(const GestureAt &request, const EditData &edit, const session::View &view,
-                                  const session::EditStack &history) const;
+    GestureStep gesture_moves(const GestureAt &request, const EditData &edit, const session::View &view,
+                              const session::EditStack &history) const;
     //   The pointer let go: the drag ends and the candidate stays where the drag put it, until Return writes it or Esc
     //   drops it.
-    GestureStep the_gesture_ends(const GestureAt &request, const EditData &edit, const session::View &view,
-                                 const session::EditStack &history) const;
+    GestureStep gesture_ends(const GestureAt &request, const EditData &edit, const session::View &view,
+                             const session::EditStack &history) const;
     //   Esc: the drag and the candidate both go; no key is written.
-    GestureStep the_gesture_is_cancelled(const EditData &edit, const session::View &view,
-                                         const session::EditStack &history) const;
+    GestureStep gesture_is_cancelled(const EditData &edit, const session::View &view,
+                                     const session::EditStack &history) const;
 
     //   A reading: which handle the pointer is over. It writes nothing, so asking does not move the gesture on.
-    values::GizmoHandleHit the_handle_under_the_pointer(const GestureAt &request, const EditData &edit,
-                                                        const session::View &view) const;
+    values::GizmoHandleHit handle_under_the_pointer(const GestureAt &request, const EditData &edit,
+                                                    const session::View &view) const;
     //   A reading: the two families of handles, drawn where this frame puts them.
-    values::GizmoHandleDrawing the_handles_to_draw(const GestureAt &request, const EditData &edit,
-                                                   const session::View &view) const;
+    values::GizmoHandleDrawing handles_to_draw(const GestureAt &request, const EditData &edit,
+                                               const session::View &view) const;
 
     //   Which chain one grabbed IK bone would take over, and why this frame cannot take it over when it cannot.
-    TakeoverSubject the_takeover_subject_of(const EditData &edit, std::size_t model, const std::string &bone_name,
-                                            FrameIndex frame) const;
+    TakeoverSubject takeover_subject_of(const EditData &edit, std::size_t model, const std::string &bone_name,
+                                        FrameIndex frame) const;
     //   Take the frame over: the controller's own key, sampled at that frame. Nothing is written when the chain does
     //   not resolve, when this frame has that IK switched off, or when the controller already carries a key.
-    TakeoverStep the_frame_is_taken_over(const TakeoverRequest &request, const EditData &edit,
-                                         const session::View &view) const;
+    TakeoverStep frame_is_taken_over(const TakeoverRequest &request, const EditData &edit,
+                                     const session::View &view) const;
 
     //   Fold every controller-driven chain of one model into plain FK keys: the bone keys, the model's own IK switch
     //   keys the fold has to concede, and the controller keys it drops, all on one value. The written keys are replayed
     //   before they are handed out, so a fold that would not reproduce the solved pose writes nothing.
-    ControllerFold the_controllers_are_collapsed(std::size_t model, const EditData &edit) const;
+    ControllerFold controllers_are_collapsed(std::size_t model, const EditData &edit) const;
 };
 
-GizmoMachine &the_gizmo_machine();
+GizmoMachine &gizmo_machine();
 
 }
 }

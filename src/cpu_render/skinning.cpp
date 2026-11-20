@@ -7,7 +7,7 @@ namespace mmdm {
 namespace cpu_render {
 namespace {
 
-const Mat4 &the_identity() {
+const Mat4 &identity() {
     static const Mat4 kIdentity;
     return kIdentity;
 }
@@ -16,7 +16,7 @@ const Mat4 &the_identity() {
 //   第二处"没有骨"的判断。流本身不在时才是那一个静态的单位矩阵。
 const Mat4 &row_of(const SkinSource &source, int bone) {
     if (source.bone_matrices == nullptr)
-        return the_identity();
+        return identity();
     if (bone < 0 || static_cast<std::size_t>(bone) >= source.bone_count)
         return source.bone_matrices[source.bone_count];
     return source.bone_matrices[bone];

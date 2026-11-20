@@ -29,7 +29,7 @@ struct ADigestScope {
     ScopeReport scope;
 };
 
-const std::vector<ADigestScope> &the_scopes_of_the_digest() {
+const std::vector<ADigestScope> &scopes_of_the_digest() {
     static const std::vector<ADigestScope> table = {
         {"edit_data",
          "the whole edit data of this session: every model's source bytes, vertices, indices, morphs, bones and"
@@ -47,9 +47,9 @@ const std::vector<ADigestScope> &the_scopes_of_the_digest() {
     return table;
 }
 
-std::string the_names_of_the_scopes(const char *separator) {
+std::string names_of_the_scopes(const char *separator) {
     std::string out;
-    for (const ADigestScope &scope : the_scopes_of_the_digest()) {
+    for (const ADigestScope &scope : scopes_of_the_digest()) {
         if (!out.empty())
             out += separator;
         out += scope.name;
@@ -57,18 +57,18 @@ std::string the_names_of_the_scopes(const char *separator) {
     return out;
 }
 
-std::string the_help_of_the_scopes() {
+std::string help_of_the_scopes() {
     std::string out = "which bytes of this session to digest (a content digest is sha256, 64 hex digits, and the"
                       " edit_data scope answers this version's identity instead - 64 hex digits that are not sha256;"
                       " the values are a closed set: " +
-                      the_names_of_the_scopes(" / ") + "). ";
-    for (const ADigestScope &scope : the_scopes_of_the_digest())
+                      names_of_the_scopes(" / ") + "). ";
+    for (const ADigestScope &scope : scopes_of_the_digest())
         out += std::string(scope.name) + " = " + scope.help + ". ";
     return out + "A name outside that set is refused by name rather than guessed";
 }
 
-bool the_scope_this_call_names(const std::string &name, ScopeReport *scope) {
-    for (const ADigestScope &one : the_scopes_of_the_digest()) {
+bool scope_this_call_names(const std::string &name, ScopeReport *scope) {
+    for (const ADigestScope &one : scopes_of_the_digest()) {
         if (name != one.name)
             continue;
         *scope = one.scope;
@@ -88,7 +88,7 @@ const std::string *a_pinned_param(const Params &params, const char *name) {
     return &found->second;
 }
 
-std::string the_frame_text_of(int frame) {
+std::string frame_text_of(int frame) {
     return frame < 0 ? std::string("(no frame has been evaluated yet)") : std::to_string(frame);
 }
 
@@ -104,7 +104,7 @@ bool a_sha256_shape(const std::string &text) {
     return true;
 }
 
-std::string the_pin_problem(const std::string &what, const std::string &asked, const std::string &said) {
+std::string pin_problem(const std::string &what, const std::string &asked, const std::string &said) {
     return "refusing: " + what + " says " + asked + " but this session says " + said +
            " - the digest of a request is always the digest of the bytes this session is on (the frame, the start"
            " frame and the preview are what those bytes are made of), so ask for the session's own value or make the"
@@ -120,7 +120,7 @@ struct BytesOfOneScope {
     std::string problem;
 };
 
-BytesOfOneScope the_bytes_of_one_scope(ScopeReport scope, const EditData &edit) {
+BytesOfOneScope bytes_of_one_scope(ScopeReport scope, const EditData &edit) {
     BytesOfOneScope out;
     switch (scope) {
     case ScopeReport::EditData:
@@ -145,7 +145,7 @@ struct DigestOfACall {
     std::string refusal;
 };
 
-DigestOfACall the_digest_of_a_call(const Params &params, const EditData &edit, const session::View &view) {
+DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const session::View &view) {
     DigestOfACall out;
     //   The refusal names the operator the digest is computed by, not the name this call came in on: one implementation
     //   answers both, and a line that named whichever name was asked would be two sources for one sentence.
@@ -154,25 +154,25 @@ DigestOfACall the_digest_of_a_call(const Params &params, const EditData &edit, c
     if (named == nullptr) {
         out.ok = false;
         out.refusal = op + ": refusing: --scope is required and it names which bytes to digest (it declares: " +
-                      the_names_of_the_scopes(" / ") + "); nothing was computed";
+                      names_of_the_scopes(" / ") + "); nothing was computed";
         return out;
     }
     ScopeReport scope = ScopeReport::EditData;
-    if (!the_scope_this_call_names(*named, &scope)) {
+    if (!scope_this_call_names(*named, &scope)) {
         out.ok = false;
         out.refusal =
             op + ": refusing: '" + *named +
-            "' is not one of the scopes this operator digests (--scope declares: " + the_names_of_the_scopes(" / ") +
+            "' is not one of the scopes this operator digests (--scope declares: " + names_of_the_scopes(" / ") +
             ") - an unknown name is refused by name rather than guessed; nothing was computed";
         return out;
     }
-    const int standing = the_display_frame(edit, view);
+    const int standing = display_frame(edit, view);
     if (const std::string *pin = a_pinned_param(params, "frame")) {
         int frame = 0;
         (void)param_integer(params, op, "frame", &frame);
         if (frame != standing) {
             out.ok = false;
-            out.refusal = op + ": " + the_pin_problem("--frame", *pin, the_frame_text_of(standing));
+            out.refusal = op + ": " + pin_problem("--frame", *pin, frame_text_of(standing));
             return out;
         }
     }
@@ -181,18 +181,18 @@ DigestOfACall the_digest_of_a_call(const Params &params, const EditData &edit, c
         (void)param_integer(params, op, "start_frame", &start);
         if (start != static_cast<int>(edit.start_frame())) {
             out.ok = false;
-            out.refusal = op + ": " + the_pin_problem("--start_frame", *pin, std::to_string(edit.start_frame()));
+            out.refusal = op + ": " + pin_problem("--start_frame", *pin, std::to_string(edit.start_frame()));
             return out;
         }
     }
     if (const std::string *pin = a_pinned_param(params, "preview")) {
         if (*pin != view.preview()) {
             out.ok = false;
-            out.refusal = op + ": " + the_pin_problem("--preview", *pin, view.preview());
+            out.refusal = op + ": " + pin_problem("--preview", *pin, view.preview());
             return out;
         }
     }
-    const BytesOfOneScope bytes = the_bytes_of_one_scope(scope, edit);
+    const BytesOfOneScope bytes = bytes_of_one_scope(scope, edit);
     if (!bytes.problem.empty()) {
         out.ok = false;
         out.refusal =
@@ -216,7 +216,7 @@ DigestOfACall the_digest_of_a_call(const Params &params, const EditData &edit, c
     return out;
 }
 
-std::string the_line_of_the_digest(const DigestReading &digest) {
+std::string line_of_the_digest(const DigestReading &digest) {
     return "content_digest: scope=" + digest.scope + " value=" + digest.value +
            " (named by this request; the 64 hex digits are the sha256 of the bytes of that scope, except the"
            " edit-data scope: it answers this version's identity, 64 hex digits that are not sha256, so a version"
@@ -226,40 +226,40 @@ std::string the_line_of_the_digest(const DigestReading &digest) {
 Answer an_answer_of_the_digest(const DigestOfACall &computed, AnswerShape shape) {
     Answer answer;
     answer.reading.shape = shape;
-    answer.reading.text = the_digest_text(computed.cells);
+    answer.reading.text = digest_text(computed.cells);
     if (!computed.ok)
         answer.refuse(computed.refusal);
     else
-        answer.log.assign(1, log_line(LogLevel::Ok, the_line_of_the_digest(computed.cells)));
+        answer.log.assign(1, log_line(LogLevel::Ok, line_of_the_digest(computed.cells)));
     return answer;
 }
 
 //   The reading-shaped face of the content digest: the scope, the value and the frame of it.
-Answer the_digest(const Params &params, const EditData &edit, const session::View &view, const session::EditStack &) {
-    return an_answer_of_the_digest(the_digest_of_a_call(params, edit, view), AnswerShape::Digest);
+Answer digest(const Params &params, const EditData &edit, const session::View &view, const session::EditStack &) {
+    return an_answer_of_the_digest(digest_of_a_call(params, edit, view), AnswerShape::Digest);
 }
 
 //   The operator's own face: one scope's bytes reduced to 64 hex digits, said in its one line.
-Answer the_content_digest(const Params &params, const EditData &edit, const session::View &view,
-                          const session::EditStack &) {
-    return an_answer_of_the_digest(the_digest_of_a_call(params, edit, view), AnswerShape::Text);
+Answer content_digest(const Params &params, const EditData &edit, const session::View &view,
+                      const session::EditStack &) {
+    return an_answer_of_the_digest(digest_of_a_call(params, edit, view), AnswerShape::Text);
 }
 
 //   The timeline itself: the span the document's own cell carries, the end derived from the keys of every motion and
 //   the camera track, and the track beside it. Nothing here assembles a picture or moves the cursor.
-Answer the_timeline(const Params &, const EditData &edit, const session::View &, const session::EditStack &) {
+Answer timeline(const Params &, const EditData &edit, const session::View &, const session::EditStack &) {
     const TimelineValue &timeline = edit.project().timeline();
     TimelineReading reading;
     reading.start_frame = static_cast<int>(edit.start_frame());
-    reading.end_frame = static_cast<int>(the_end_of_the_timeline(edit));
+    reading.end_frame = static_cast<int>(end_of_the_timeline(edit));
     reading.fps = timeline.fps();
     reading.end_pinned = timeline.end_pinned();
     reading.pinned_end = static_cast<int>(timeline.pinned_end());
-    reading.camera_keys = the_camera_keys(edit);
-    reading.camera_end = reading.camera_keys == 0 ? -1 : static_cast<int>(the_camera_track_end(edit));
+    reading.camera_keys = camera_keys(edit);
+    reading.camera_end = reading.camera_keys == 0 ? -1 : static_cast<int>(camera_track_end(edit));
     Answer answer;
     answer.reading.shape = AnswerShape::Timeline;
-    answer.reading.text = the_timeline_text(reading);
+    answer.reading.text = timeline_text(reading);
     answer.log.assign(
         1,
         log_line(LogLevel::Ok,
@@ -280,12 +280,12 @@ Answer the_timeline(const Params &, const EditData &edit, const session::View &,
 
 //   The face and the form are read off the implementations, never written in a declaration: these lines are what
 //   proves it.
-static_assert(writes_of_the_implementation<decltype(&the_digest)>.empty());
-static_assert(writes_of_the_implementation<decltype(&the_content_digest)>.empty());
-static_assert(writes_of_the_implementation<decltype(&the_timeline)>.empty());
-static_assert(!touches_the_state_of_the_implementation<decltype(&the_digest)>);
-static_assert(!touches_the_state_of_the_implementation<decltype(&the_content_digest)>);
-static_assert(!touches_the_state_of_the_implementation<decltype(&the_timeline)>);
+static_assert(writes_of_the_implementation<decltype(&digest)>.empty());
+static_assert(writes_of_the_implementation<decltype(&content_digest)>.empty());
+static_assert(writes_of_the_implementation<decltype(&timeline)>.empty());
+static_assert(!touches_the_state_of_the_implementation<decltype(&digest)>);
+static_assert(!touches_the_state_of_the_implementation<decltype(&content_digest)>);
+static_assert(!touches_the_state_of_the_implementation<decltype(&timeline)>);
 
 template <class Implementation>
 Operator a_digest_reading(const char *name, OperatorVisibility visibility, Implementation run) {
@@ -296,10 +296,9 @@ Operator a_digest_reading(const char *name, OperatorVisibility visibility, Imple
 
 //   Both names of the content digest declare the same four parameters: the scope, and the three cells a request may
 //   pin the answer to.
-std::vector<OperatorParam> the_params_of_a_digest() {
+std::vector<OperatorParam> params_of_a_digest() {
     std::vector<OperatorParam> params;
-    params.push_back(
-        OperatorParam{"scope", true, the_help_of_the_scopes(), the_names_of_the_scopes(","), ParamType::Text});
+    params.push_back(OperatorParam{"scope", true, help_of_the_scopes(), names_of_the_scopes(","), ParamType::Text});
     params.push_back(OperatorParam{"frame", false,
                                    "the frame this digest is about, as a whole number, or left out for the frame this"
                                    " session stands on. It is a pin: a frame this session does not stand on is"
@@ -325,36 +324,38 @@ std::vector<OperatorParam> the_params_of_a_digest() {
 }
 
 void register_the_digest_family() {
-    Operator digest = a_digest_reading("digest", OperatorVisibility::Visible, the_digest);
-    digest.summary = "the digest of one scope of this session: the edit data, the batch of bytes the viewport would"
-                     " upload, or one frame of it. Two of the scopes are content digests (sha256, 64 hex digits); the"
-                     " edit-data scope answers this version's identity instead, 64 hex digits that are not sha256."
-                     " The answer names the scope, the 64 hex digits and the frame it is about; a request that pins a"
-                     " frame, a start frame or a preview to something this session is not on is refused by name";
-    digest.params = the_params_of_a_digest();
-    digest.answer_data =
+    Operator digest_op = a_digest_reading("digest", OperatorVisibility::Visible, digest);
+    digest_op.summary =
+        "the digest of one scope of this session: the edit data, the batch of bytes the viewport would"
+        " upload, or one frame of it. Two of the scopes are content digests (sha256, 64 hex digits); the"
+        " edit-data scope answers this version's identity instead, 64 hex digits that are not sha256."
+        " The answer names the scope, the 64 hex digits and the frame it is about; a request that pins a"
+        " frame, a start frame or a preview to something this session is not on is refused by name";
+    digest_op.params = params_of_a_digest();
+    digest_op.answer_data =
         AnswerData{"the scope of this session's bytes the digest was taken over, the digest itself, and the"
                    " frame it is about",
                    {{"scope", DataType::Text}, {"value", DataType::Text}, {"frame", DataType::Integer}}};
-    add_operator(digest);
+    add_operator(digest_op);
 
-    Operator content_digest = a_digest_reading("content_digest", OperatorVisibility::Visible, the_content_digest);
-    content_digest.summary = "compute the digest of one scope of this session in its one line: the same scopes the"
-                             " digest reading answers with (the edit-data scope is this version's identity, 64 hex"
-                             " digits that are not sha256; the other two are sha256 content digests)";
-    content_digest.params = the_params_of_a_digest();
-    content_digest.answer_data =
+    Operator content_digest_op = a_digest_reading("content_digest", OperatorVisibility::Visible, content_digest);
+    content_digest_op.summary = "compute the digest of one scope of this session in its one line: the same scopes the"
+                                " digest reading answers with (the edit-data scope is this version's identity, 64 hex"
+                                " digits that are not sha256; the other two are sha256 content digests)";
+    content_digest_op.params = params_of_a_digest();
+    content_digest_op.answer_data =
         AnswerData{"the scope of this session's bytes the digest was taken over, the digest itself, and the"
                    " frame it is about",
                    {{"scope", DataType::Text}, {"value", DataType::Text}, {"frame", DataType::Integer}}};
-    add_operator(content_digest);
+    add_operator(content_digest_op);
 
-    Operator timeline = a_digest_reading("timeline", OperatorVisibility::Internal, the_timeline);
-    timeline.summary = "the timeline this session holds, read now: where it starts, where it ends (the right edge the"
-                       " time view is drawn to), how fast it runs, whether its end was pinned and to which frame, and"
-                       " the camera track beside it (how many keys it holds and where the last one stands). The end is"
-                       " derived from the keys of every motion and the camera track";
-    timeline.answer_data =
+    Operator timeline_op = a_digest_reading("timeline", OperatorVisibility::Internal, timeline);
+    timeline_op.summary =
+        "the timeline this session holds, read now: where it starts, where it ends (the right edge the"
+        " time view is drawn to), how fast it runs, whether its end was pinned and to which frame, and"
+        " the camera track beside it (how many keys it holds and where the last one stands). The end is"
+        " derived from the keys of every motion and the camera track";
+    timeline_op.answer_data =
         AnswerData{"the span this session's timeline carries, where its end comes from, and the camera track beside it",
                    {{"start_frame", DataType::Integer},
                     {"end_frame", DataType::Integer},
@@ -363,7 +364,7 @@ void register_the_digest_family() {
                     {"pinned_end", DataType::Integer},
                     {"camera_keys", DataType::Integer},
                     {"camera_end", DataType::Integer}}};
-    add_operator(timeline);
+    add_operator(timeline_op);
 }
 
 }

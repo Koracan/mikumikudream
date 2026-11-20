@@ -14,7 +14,7 @@ namespace mmdm {
 namespace operators {
 
 using session::the_written_cells::the_carries;
-using session::the_written_cells::the_cell_of;
+using session::the_written_cells::cell_of;
 
 //   Which of the three values a call wrote. An empty face writes none of them.
 struct Writes {
@@ -80,9 +80,9 @@ struct Answer : AnswerCommon {};
 template <class... Written> struct AnswerWith : AnswerCommon {
     std::tuple<Written...> cells;
 
-    EditData &edit() { return the_cell_of<EditData>(cells); }
-    session::View &view() { return the_cell_of<session::View>(cells); }
-    session::EditStack &history() { return the_cell_of<session::EditStack>(cells); }
+    EditData &edit() { return cell_of<EditData>(cells); }
+    session::View &view() { return cell_of<session::View>(cells); }
+    session::EditStack &history() { return cell_of<session::EditStack>(cells); }
 };
 
 using OperatorResult = AnswerCommon;

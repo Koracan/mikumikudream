@@ -14,17 +14,17 @@
 namespace mmdm {
 namespace gui {
 
-std::string the_panel_switches_text(const session::AppViewFlags &panels) {
+std::string panel_switches_text(const session::AppViewFlags &panels) {
     std::string cells;
-    for (const session::AppPanel panel : session::the_app_panels()) {
-        const bool *cell = session::the_panel_cell(&panels, panel);
+    for (const session::AppPanel panel : session::app_panels()) {
+        const bool *cell = session::panel_cell(&panels, panel);
         cells += (cells.empty() ? "" : ",") + json::quote(session::app_panel_name(panel)) + ":" +
                  (cell != nullptr && *cell ? "true" : "false");
     }
     return "{" + cells + "}";
 }
 
-const std::vector<operators::DataField> &the_panel_cell_declaration() {
+const std::vector<operators::DataField> &panel_cell_declaration() {
     static const std::vector<operators::DataField> cells{
         {"viewport", operators::DataType::Boolean},  {"timeline", operators::DataType::Boolean},
         {"structure", operators::DataType::Boolean}, {"properties", operators::DataType::Boolean},
@@ -65,15 +65,15 @@ void register_the_panel_calls() {
             return answer;
         }));
 
-    add_operator(a_call_with_data(
-        "panel_switches", "which of the panels this window shows", {},
-        AnswerData{"one true-or-false cell per panel this window can show", the_panel_cell_declaration()},
-        [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
-            Answer answer;
-            answer.reading.shape = operators::AnswerShape::Switches;
-            answer.reading.text = the_panel_switches_text(view.panels());
-            return answer;
-        }));
+    add_operator(
+        a_call_with_data("panel_switches", "which of the panels this window shows", {},
+                         AnswerData{"one true-or-false cell per panel this window can show", panel_cell_declaration()},
+                         [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
+                             Answer answer;
+                             answer.reading.shape = operators::AnswerShape::Switches;
+                             answer.reading.text = panel_switches_text(view.panels());
+                             return answer;
+                         }));
 
     add_operator(a_call_with_data(
         "playback", "how the playback stands: whether it runs, the frame it stands on and the speed it runs at", {},
@@ -83,7 +83,7 @@ void register_the_panel_calls() {
             Answer answer;
             answer.reading.shape = operators::AnswerShape::Switches;
             answer.reading.text = std::string("{\"playing\":") + (view.playing() ? "true" : "false") +
-                                  ",\"frame\":" + an_integer(operators::the_display_frame(edit, view)) + "}";
+                                  ",\"frame\":" + an_integer(operators::display_frame(edit, view)) + "}";
             return answer;
         }));
 
@@ -101,13 +101,13 @@ void register_the_panel_calls() {
                    {{"language", DataType::Text}, {"menus", DataType::Text}}},
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
-            MainWindow *window = the_window_or_nothing("set_language", answer);
+            MainWindow *window = window_or_nothing("set_language", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
             const std::string code = operators::param_text(params, "language");
-            Language language = Language::English;
-            if (!a_language_is_named(code, &language)) {
+            Language chosen = Language::English;
+            if (!a_language_is_named(code, &chosen)) {
                 std::string names;
                 for (const std::string &one : supported_languages())
                     names += (names.empty() ? "" : ", ") + one;
@@ -116,10 +116,10 @@ void register_the_panel_calls() {
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            choose_the_language(language);
+            choose_the_language(chosen);
             window->retranslate();
-            answer.reading.text = std::string("{\"language\":") + a_quoted(language_code(the_language())) +
-                                  ",\"menus\":" + a_quoted(window->the_menu_titles()) + "}";
+            answer.reading.text = std::string("{\"language\":") + a_quoted(language_code(language())) +
+                                  ",\"menus\":" + a_quoted(window->menu_title_lines()) + "}";
             return answer;
         }));
 
@@ -142,7 +142,7 @@ void register_the_panel_calls() {
                     {"maximum", DataType::Integer}}},
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
-            MainWindow *window = the_window_or_nothing("divider", answer);
+            MainWindow *window = window_or_nothing("divider", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
@@ -167,8 +167,8 @@ void register_the_panel_calls() {
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            const MainWindow::PaneExtent extent = window->the_pane_extent(panel);
-            const int before = window->the_pane_pixels(panel);
+            const MainWindow::PaneExtent extent = window->pane_extent(panel);
+            const int before = window->pane_pixels(panel);
             if (!window->put_the_pane_at(panel, pixels)) {
                 answer.refuse("divider: refusing: " + std::to_string(pixels) +
                               " pixels is outside what"
@@ -180,7 +180,7 @@ void register_the_panel_calls() {
                 return answer;
             }
             answer.reading.text = std::string("{\"panel\":") + a_quoted(name) + ",\"before\":" + an_integer(before) +
-                                  ",\"after\":" + an_integer(window->the_pane_pixels(panel)) +
+                                  ",\"after\":" + an_integer(window->pane_pixels(panel)) +
                                   ",\"minimum\":" + an_integer(extent.minimum) +
                                   ",\"maximum\":" + an_integer(extent.maximum) + "}";
             return answer;

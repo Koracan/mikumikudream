@@ -111,8 +111,8 @@ bool row_holds_a_key(const Row &row, int frame);
 //   The keys two cells enclose: the rows between them in this model's order and the frames between their frames, one
 //   entry per key that exists there. A row that folds the keys beneath it (a model row, a group row) is not a key of
 //   its own and is left out. An anchor this model no longer carries makes the block the target cell alone.
-std::vector<session::SelectedKey> the_keys_between(const RowModel &model, const session::SelectedKey &anchor,
-                                                   const session::SelectedKey &target);
+std::vector<session::SelectedKey> keys_between(const RowModel &model, const session::SelectedKey &anchor,
+                                               const session::SelectedKey &target);
 
 //  一份选择站在哪几行：整组选中的行身份，以及当家的那一行。
 struct SelectionRows {

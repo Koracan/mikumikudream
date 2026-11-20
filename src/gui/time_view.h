@@ -155,7 +155,7 @@ class TimeView : public QObject {
     int drawn_count() const { return static_cast<int>(drawn_.size()); }
     const std::string &drawn_identity(int slot) const;
     const std::vector<std::string> &marked_rows() const { return marked_; }
-    const std::string &the_main_mark() const { return the_main_; }
+    const std::string &main_mark() const { return the_main_; }
 
     int line_x() const { return line_x_; }
     bool band_active() const { return band_active_; }
@@ -282,7 +282,7 @@ class TimeView : public QObject {
         std::size_t drawn_keys = 0;
     };
 
-    TimeBefore the_before() const;
+    TimeBefore before() const;
     void announce(const TimeBefore &was);
     int clamped_frame(int frame) const;
     int clamp_scroll_frame(int frame) const;
@@ -299,11 +299,11 @@ class TimeView : public QObject {
     Gesture::Region region_of(double x, double y) const;
     void note_the_press(double x, double y, int modifiers);
     void note_the_pointer(double x, double y);
-    QRect the_band_between(int from_slot, int to_slot, int from_frame, int to_frame) const;
-    int the_row_on_screen(int y) const;
-    int the_frame_on_screen(int x) const;
-    int the_last_row_on_screen() const;
-    int the_last_frame_on_screen() const;
+    QRect band_between(int from_slot, int to_slot, int from_frame, int to_frame) const;
+    int row_on_screen(int y) const;
+    int frame_on_screen(int x) const;
+    int last_row_on_screen() const;
+    int last_frame_on_screen() const;
     bool cell_of(int row, int frame) const;
     //   The row of the table a slot of this view's list stands on, -1 for a slot the list does not have.
     int table_row_of(int slot) const;
@@ -313,7 +313,7 @@ class TimeView : public QObject {
     void follow_the_cursor();
     void land_a_frame(int frame);
     void report_a_dragged_frame(int frame);
-    std::size_t the_keys_of_the_drawn_rows() const;
+    std::size_t keys_of_the_drawn_rows() const;
 
     TimeRowsFilter *filter_model_ = nullptr;
     RowsModel *rows_model_ = nullptr;

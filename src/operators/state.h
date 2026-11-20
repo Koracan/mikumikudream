@@ -23,7 +23,7 @@ struct State {
 
 //   The one instance: this layer holds it, one per process, and the door hands it to the implementations whose
 //   signature asks for it.
-State &the_state();
+State &state();
 
 }
 }

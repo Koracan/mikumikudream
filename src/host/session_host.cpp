@@ -49,10 +49,10 @@ namespace {
 
 session::Session a_session_born_here(bool a_real_window) {
     EditData edit;
-    session::View birth = session::the_birth_view(edit.start_frame(), a_real_window);
+    session::View birth = session::birth_view(edit.start_frame(), a_real_window);
     //   A session is born saved: the save point is the identity of the edit data it was born with, so a window nobody
     //   has touched yet is not dirty and its title wears no star.
-    operators::the_state().save_point.identity = edit.identity();
+    operators::state().save_point.identity = edit.identity();
     return session::Session(std::move(edit), std::move(birth), session::EditStack());
 }
 

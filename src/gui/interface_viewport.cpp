@@ -53,7 +53,7 @@ double a_number_of(const std::string &text, double fallback) {
 
 //   The three handles of each drag, one per letter: the axis a key locks a drag to is the handle of that drag that
 //   stands on it.
-values::GizmoHandle the_handle_along_the_axis(char axis, bool rotate) {
+values::GizmoHandle handle_along_the_axis(char axis, bool rotate) {
     if (axis == 'y')
         return rotate ? values::GizmoHandle::RotateY : values::GizmoHandle::TranslateY;
     if (axis == 'z')
@@ -63,8 +63,8 @@ values::GizmoHandle the_handle_along_the_axis(char axis, bool rotate) {
 
 //   Whether the bone the drag stands on turns around its own fixed axis: such a bone answers a turn in no other
 //   direction, so a letter cannot lock a rotation of it to one.
-bool the_selection_turns_around_a_fixed_axis(const EditData &edit, const session::View &view) {
-    const ModelAsset *asset = operators::gizmo_detail::the_standing_asset(edit, view);
+bool selection_turns_around_a_fixed_axis(const EditData &edit, const session::View &view) {
+    const ModelAsset *asset = operators::gizmo_detail::standing_asset(edit, view);
     const int selected = view.selection().main_bone();
     if (asset == nullptr || selected < 0 || static_cast<std::size_t>(selected) >= asset->skeleton.bones.size())
         return false;
@@ -89,14 +89,14 @@ bool a_component_of_the_pose(const std::string &component, int *axis, bool *rota
 //   camera becomes the one the picture is drawn through, so what the pointer does is what the window shows. Attached,
 //   that is the scene camera: the step is held as that camera's candidate framing, which the picture and the camera row
 //   both read, and camera_set_key is the door that lands it as this frame's key.
-AnswerWith<session::View> the_navigation_answered(AnswerWith<session::View> answer, const EditData &edit,
-                                                  const session::View &view, EditorCameraGesture gesture, float dx,
-                                                  float dy, int steps, int height = 0) {
+AnswerWith<session::View> navigation_answered(AnswerWith<session::View> answer, const EditData &edit,
+                                              const session::View &view, EditorCameraGesture gesture, float dx,
+                                              float dy, int steps, int height = 0) {
     const std::string which = mmdm::editor_camera_gesture_name(gesture);
     answer.reading.shape = operators::AnswerShape::Text;
     if (view.attached()) {
-        const FrameIndex frame = operators::the_frame_this_session_stands_on(edit, view);
-        CameraParameters camera = operators::the_scene_camera_at(edit, view, frame).camera;
+        const FrameIndex frame = operators::frame_this_session_stands_on(edit, view);
+        CameraParameters camera = operators::scene_camera_at(edit, view, frame).camera;
         switch (gesture) {
         case EditorCameraGesture::Orbit:
             camera = values::scene_camera_orbit(camera, dx, dy);
@@ -124,10 +124,10 @@ AnswerWith<session::View> the_navigation_answered(AnswerWith<session::View> answ
     }
     //   The first gesture seats the editor camera on the framing the picture already had (this frame's scene camera),
     //   so the step is the gesture's own and the eye does not jump.
-    const FrameIndex frame = operators::the_frame_this_session_stands_on(edit, view);
+    const FrameIndex frame = operators::frame_this_session_stands_on(edit, view);
     EditorCamera camera = view.editor_camera().active
                               ? view.editor_camera()
-                              : editor_camera_from(operators::the_scene_camera_at(edit, view, frame).camera);
+                              : editor_camera_from(operators::scene_camera_at(edit, view, frame).camera);
     EditorCameraStep step;
     switch (gesture) {
     case EditorCameraGesture::Orbit:
@@ -152,7 +152,7 @@ AnswerWith<session::View> the_navigation_answered(AnswerWith<session::View> answ
 //   The picture this viewport draws is the part of the window it fills: the target it draws into lives on the thread
 //   the scene graph draws on and hands nothing back, so the window's own grab is taken once and cropped to the item.
 //   That is the same picture a person sees, and it asks the drawing thread for nothing.
-QImage the_picture_of_the_viewport(const Viewport &viewport) {
+QImage picture_of_the_viewport(const Viewport &viewport) {
     QQuickWindow *the_window = viewport.window();
     if (the_window == nullptr)
         return QImage();
@@ -182,7 +182,7 @@ void register_the_viewport_calls() {
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             answer.reading.shape = operators::AnswerShape::Text;
-            MainWindow *window = the_window_or_nothing("viewport_picture_shot", answer);
+            MainWindow *window = window_or_nothing("viewport_picture_shot", answer);
             Viewport *viewport = window != nullptr ? window->viewport() : nullptr;
             if (viewport == nullptr) {
                 answer.refuse("viewport_picture_shot: this window has no viewport widget; nothing was written");
@@ -190,7 +190,7 @@ void register_the_viewport_calls() {
                 return answer;
             }
             const std::string path = operators::param_text(params, "path");
-            const QImage picture = the_picture_of_the_viewport(*viewport);
+            const QImage picture = picture_of_the_viewport(*viewport);
             const bool written =
                 !picture.isNull() && !path.empty() && picture.save(QString::fromStdString(path), "PNG");
             if (!written) {
@@ -244,7 +244,7 @@ void register_the_viewport_calls() {
                     {"cursor", DataType::Integer}}},
         [](const Params &, const EditData &, const session::View &view, const session::EditStack &) {
             Answer answer;
-            MainWindow *window = the_window_or_nothing("viewport_ledger", answer);
+            MainWindow *window = window_or_nothing("viewport_ledger", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
@@ -296,11 +296,11 @@ void register_the_viewport_calls() {
                     {"camera_gizmo_problem", DataType::Text}}},
         [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer = a_reading(std::string());
-            MainWindow *window = the_window_or_nothing("camera_gizmo", answer);
+            MainWindow *window = window_or_nothing("camera_gizmo", answer);
             if (window == nullptr)
                 return answer;
             std::string no_canvas;
-            const ViewportSite canvas = the_canvas_of_the_window(&no_canvas);
+            const ViewportSite canvas = canvas_of_the_window(&no_canvas);
             if (!canvas.known()) {
                 answer.refuse("camera_gizmo: refusing: " + no_canvas + "; nothing was read");
                 answer.reading.text = answer.refusal;
@@ -339,7 +339,7 @@ void register_the_viewport_calls() {
                     {"world", DataType::List, false, {}, "three numbers: the world position of the bone"}}},
         [](const Params &params, const EditData &edit, const session::View &view, const session::EditStack &) {
             Answer answer = a_reading(std::string());
-            MainWindow *window = the_window_or_nothing("pixel_of", answer);
+            MainWindow *window = window_or_nothing("pixel_of", answer);
             if (window == nullptr)
                 return answer;
             answer.reading.shape = operators::AnswerShape::Text;
@@ -351,13 +351,13 @@ void register_the_viewport_calls() {
                 return answer;
             }
             std::string no_canvas;
-            const ViewportSite site = the_canvas_of_the_window(&no_canvas);
+            const ViewportSite site = canvas_of_the_window(&no_canvas);
             if (!site.known()) {
                 answer.refuse("pixel_of: refusing: " + no_canvas + "; nothing was read");
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            const operators::BonePixel where = operators::the_pixel_of_a_bone(edit, view, site, bone);
+            const operators::BonePixel where = operators::pixel_of_a_bone(edit, view, site, bone);
             if (!where.ok) {
                 answer.refuse("pixel_of: refusing: " + where.refusal + "; nothing was read");
                 answer.reading.text = answer.refusal;
@@ -441,7 +441,7 @@ void register_the_viewport_calls() {
                     answer.reading.text = answer.refusal;
                     return answer;
                 }
-                return the_navigation_answered(answer, edit, view, EditorCameraGesture::Zoom, 0.0f, 0.0f, steps);
+                return navigation_answered(answer, edit, view, EditorCameraGesture::Zoom, 0.0f, 0.0f, steps);
             }
             if (button != "middle") {
                 answer.view() = view;
@@ -478,7 +478,7 @@ void register_the_viewport_calls() {
             int height = 0;
             if (shift) {
                 std::string no_canvas;
-                const ViewportSite canvas = the_canvas_of_the_window(&no_canvas);
+                const ViewportSite canvas = canvas_of_the_window(&no_canvas);
                 if (!canvas.known()) {
                     answer.refuse("view_mouse: refusing: a pan is measured in pixels and " + no_canvas +
                                   "; nothing was done");
@@ -489,9 +489,9 @@ void register_the_viewport_calls() {
             }
             gesture.pointer_x = x;
             gesture.pointer_y = y;
-            return the_navigation_answered(answer, edit, session::write_the_gesture(view, gesture),
-                                           shift ? EditorCameraGesture::Pan : EditorCameraGesture::Orbit, dx, dy, 0,
-                                           height);
+            return navigation_answered(answer, edit, session::write_the_gesture(view, gesture),
+                                       shift ? EditorCameraGesture::Pan : EditorCameraGesture::Orbit, dx, dy, 0,
+                                       height);
         }));
 
     add_operator(a_call_with_data(
@@ -534,7 +534,7 @@ void register_the_viewport_calls() {
                 return answer;
             }
             std::string no_canvas;
-            const ViewportSite site = the_canvas_of_the_window(&no_canvas);
+            const ViewportSite site = canvas_of_the_window(&no_canvas);
             if (!site.known()) {
                 answer.refuse("gizmo_mouse: refusing: " + no_canvas +
                               ", so a pointer stands nowhere; nothing was done");
@@ -547,14 +547,14 @@ void register_the_viewport_calls() {
             at.site = site;
             at.mode =
                 operators::param_text(params, "ctrl") == "on" ? values::SelectMode::Add : values::SelectMode::Replace;
-            const operators::GizmoMachine &machine = operators::the_gizmo_machine();
+            const operators::GizmoMachine &machine = operators::gizmo_machine();
             operators::GestureStep step;
             if (phase == "press" && view.gesture().modal_dragging) {
                 //   The drag a g or r key runs is not picked by a press: the left button ends it where the pose stands
                 //   (the keys are the only writer) and the right one drops it. Neither picks a bone nor grabs a handle.
                 step = operators::param_text(params, "button") == "right"
-                           ? machine.the_gesture_is_cancelled(edit, view, history)
-                           : machine.the_gesture_ends(at, edit, view, history);
+                           ? machine.gesture_is_cancelled(edit, view, history)
+                           : machine.gesture_ends(at, edit, view, history);
             } else if (phase == "press") {
                 //   A press is the one a mouse makes: a gizmo handle under the pointer is grabbed first, and a press
                 //   that hits no handle picks. It never arms a drag of its own: the drag of the gizmo is the one a key
@@ -565,15 +565,15 @@ void register_the_viewport_calls() {
                 begin.grab_spec = view.gesture().grab_spec;
                 begin.drag_spec = view.gesture().drag_spec;
                 begin.grab_armed = !view.selection().empty() && [&machine, &at, &edit, &view] {
-                    const values::GizmoHandleHit hit = machine.the_handle_under_the_pointer(at, edit, view);
+                    const values::GizmoHandleHit hit = machine.handle_under_the_pointer(at, edit, view);
                     return hit.ok && hit.hit;
                 }();
                 begin.drag_armed = false;
-                step = machine.the_gesture_begins(begin, edit, view, history);
+                step = machine.gesture_begins(begin, edit, view, history);
             } else if (phase == "move") {
-                step = machine.the_gesture_moves(at, edit, view, history);
+                step = machine.gesture_moves(at, edit, view, history);
             } else {
-                step = machine.the_gesture_ends(at, edit, view, history);
+                step = machine.gesture_ends(at, edit, view, history);
             }
             answer.view() = step.view;
             answer.reading.text = std::string("{\"phase\":") + a_quoted(phase) +
@@ -613,7 +613,7 @@ void register_the_viewport_calls() {
         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             answer.reading.shape = operators::AnswerShape::Text;
-            MainWindow *window = the_window_or_nothing("viewport_pointer", answer);
+            MainWindow *window = window_or_nothing("viewport_pointer", answer);
             Viewport *widget = window != nullptr ? window->viewport() : nullptr;
             if (widget == nullptr) {
                 answer.refuse("viewport_pointer: this window has no viewport widget, so a pointer stands nowhere;"
@@ -697,8 +697,8 @@ void register_the_viewport_calls() {
             answer.reading.shape = operators::AnswerShape::Text;
             const std::string key = operators::param_text(params, "key");
             std::string no_canvas;
-            const ViewportSite site = the_canvas_of_the_window(&no_canvas);
-            const operators::GizmoMachine &machine = operators::the_gizmo_machine();
+            const ViewportSite site = canvas_of_the_window(&no_canvas);
+            const operators::GizmoMachine &machine = operators::gizmo_machine();
             if (key == "g" || key == "r") {
                 if (!site.known()) {
                     answer.refuse("viewport_key: refusing: " + no_canvas +
@@ -722,7 +722,7 @@ void register_the_viewport_calls() {
                 drag.spec.constraint = values::GizmoConstraint::View;
                 drag.spec.handle = key == "g" ? values::GizmoHandle::TranslateXY : values::GizmoHandle::RotateView;
                 drag.site = site;
-                const MainWindow *window = the_window_of_this_run();
+                const MainWindow *window = window_of_this_run();
                 if (window != nullptr && window->viewport() != nullptr) {
                     drag.px = window->viewport()->last_pointer().x;
                     drag.py = window->viewport()->last_pointer().y;
@@ -730,9 +730,8 @@ void register_the_viewport_calls() {
                 //   A second g or r is the other drag, not a second one on top of the first: the one that runs is
                 //   dropped, with the candidate pose it holds, before this one begins.
                 const session::View standing =
-                    view.gesture().dragging ? machine.the_gesture_is_cancelled(edit, view, history).view : view;
-                const operators::GestureStep step =
-                    machine.the_gesture_begins_a_modal_drag(drag, edit, standing, history);
+                    view.gesture().dragging ? machine.gesture_is_cancelled(edit, view, history).view : view;
+                const operators::GestureStep step = machine.gesture_begins_a_modal_drag(drag, edit, standing, history);
                 answer.view() = step.view;
                 answer.reading.text = std::string("{\"key\":") + a_quoted(key) +
                                       ",\"gesture\":" + a_quoted(key == "g" ? "translate" : "rotate") +
@@ -740,7 +739,7 @@ void register_the_viewport_calls() {
                 return answer;
             }
             if (key == "escape") {
-                const operators::GestureStep step = machine.the_gesture_is_cancelled(edit, view, history);
+                const operators::GestureStep step = machine.gesture_is_cancelled(edit, view, history);
                 answer.view() = step.view;
                 answer.reading.text = std::string("{\"key\":\"escape\",\"cancelled\":true,\"candidate\":"
                                                   "false}");
@@ -760,24 +759,23 @@ void register_the_viewport_calls() {
                 const session::GizmoGesture &gesture = view.gesture();
                 const bool rotates = values::gizmo_handle_is_rotate(gesture.drag_spec.handle);
                 const bool locks = gesture.modal_dragging && site.known() &&
-                                   !(rotates && the_selection_turns_around_a_fixed_axis(edit, view));
+                                   !(rotates && selection_turns_around_a_fixed_axis(edit, view));
                 if (!locks) {
                     answer.reading.text = std::string("{\"key\":") + a_quoted(key) + ",\"locked\":false}";
                     return answer;
                 }
-                const session::View dropped = machine.the_gesture_is_cancelled(edit, view, history).view;
+                const session::View dropped = machine.gesture_is_cancelled(edit, view, history).view;
                 operators::ModalDrag drag;
                 drag.spec.space = values::GizmoSpace::World;
                 drag.spec.constraint = values::GizmoConstraint::Axis;
-                drag.spec.handle = the_handle_along_the_axis(static_cast<char>(key[0]), rotates);
+                drag.spec.handle = handle_along_the_axis(static_cast<char>(key[0]), rotates);
                 drag.site = site;
-                const MainWindow *window = the_window_of_this_run();
+                const MainWindow *window = window_of_this_run();
                 if (window != nullptr && window->viewport() != nullptr) {
                     drag.px = window->viewport()->last_pointer().x;
                     drag.py = window->viewport()->last_pointer().y;
                 }
-                const operators::GestureStep step =
-                    machine.the_gesture_begins_a_modal_drag(drag, edit, dropped, history);
+                const operators::GestureStep step = machine.gesture_begins_a_modal_drag(drag, edit, dropped, history);
                 answer.view() = step.view;
                 answer.reading.text = std::string("{\"key\":") + a_quoted(key) +
                                       ",\"locked\":true,\"gesture\":" + a_quoted(rotates ? "rotate" : "translate") +
@@ -825,7 +823,7 @@ void register_the_viewport_calls() {
             std::string walked = "idle";
             if (view.playing()) {
                 const int start = static_cast<int>(edit.start_frame());
-                const int end = static_cast<int>(operators::the_end_of_the_timeline(edit));
+                const int end = static_cast<int>(operators::end_of_the_timeline(edit));
                 int frame = static_cast<int>(view.cursor()) + 1;
                 if (frame > end)
                     frame = start;
@@ -833,7 +831,7 @@ void register_the_viewport_calls() {
                 walked = "walked";
             }
             answer.view() = stepped;
-            MainWindow *window = the_window_of_this_run();
+            MainWindow *window = window_of_this_run();
             Viewport *viewport = window != nullptr ? window->viewport() : nullptr;
             if (viewport == nullptr) {
                 answer.refuse("beat_viewport: refusing: this window has no viewport widget, so the batch of this"
@@ -841,7 +839,7 @@ void register_the_viewport_calls() {
                 answer.reading.text = answer.refusal;
                 return answer;
             }
-            const QSize pixels = viewport->the_canvas();
+            const QSize pixels = viewport->canvas();
             ViewportSite site;
             site.width = pixels.width();
             site.height = pixels.height();
@@ -857,13 +855,13 @@ void register_the_viewport_calls() {
             operators::WorldBeat advanced;
             if (!stepped.playing()) {
                 const values::PhaseTimer advancing(values::Phase::RealTimeWorldAdvance);
-                advanced = operators::the_world_advances_one_beat(edit, stepped);
+                advanced = operators::world_advances_one_beat(edit, stepped);
             }
             //   The gate: the key is every input this beat's assembly reads - the edit data the picture stands on, the
             //   view's own picture projection, the canvas the batch is laid out for, and how far the world has moved: a
             //   world that took a step hands over a picture the item does not hold, even when every cell of the view
             //   stands still.
-            const long long world_moves = operators::the_world_account().moves;
+            const long long world_moves = operators::world_account().moves;
             const std::string batch =
                 edit.identity().hex() + "/" + stepped.picture_key().hex() + "/" + an_integer(world_moves);
             const bool nothing_to_assemble = viewport->holds_the_batch(batch, site);
@@ -876,8 +874,7 @@ void register_the_viewport_calls() {
                 request.overlay = stepped.overlay();
                 //   The overlay belongs to the model the selection stands on, and the selection names it by its
                 //   identity while assembly wants its position: the one door that turns the one into the other.
-                const std::size_t selected =
-                    operators::the_index_of_the_model(edit, stepped.selection().model_identity);
+                const std::size_t selected = operators::index_of_the_model(edit, stepped.selection().model_identity);
                 request.selected_model = selected < edit.models() ? selected : 0;
                 stepped.selection().bones.for_each(
                     [&](const BoneIndex bone) { request.selected_bones.push_back(bone); });
@@ -892,8 +889,8 @@ void register_the_viewport_calls() {
                 }
                 std::vector<operators::HandleWire> wires;
                 if (stepped.display().gizmo) {
-                    wires = operators::the_handle_wires(
-                        operators::the_handles_of(edit, stepped, static_cast<FrameIndex>(scene.frame), site));
+                    wires = operators::handle_wires(
+                        operators::handles_of(edit, stepped, static_cast<FrameIndex>(scene.frame), site));
                 }
                 viewport->take_the_batch(scene, stepped.display(), wires, batch, site);
             }

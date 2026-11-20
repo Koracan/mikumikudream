@@ -34,7 +34,7 @@ struct ModelFileRead {
 //   The one road from a model file to a model value: the file is read through the store's one asset cache, so a file
 //   this run already parsed is parsed once however many models stand for it, and every caller that puts a model into a
 //   value comes through here.
-ModelFileRead the_model_a_file_holds(const ModelFileCells &cells);
+ModelFileRead model_a_file_holds(const ModelFileCells &cells);
 
 }
 }

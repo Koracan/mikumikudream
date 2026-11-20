@@ -25,7 +25,7 @@ void add_the_ancestors(const DeformSkeleton &skeleton, BoneIndex bone, std::vect
 
 //   The bones one morph can move: the offsets it carries itself and the bones of the morphs its groups pull in (a
 //   group is a reference to another morph, so the walk keeps the ones it has already read).
-void the_bones_a_morph_moves(const ModelAsset &asset, int morph, std::vector<char> *bones, std::set<int> *seen) {
+void bones_a_morph_moves(const ModelAsset &asset, int morph, std::vector<char> *bones, std::set<int> *seen) {
     if (morph < 0 || !seen->insert(morph).second || static_cast<std::size_t>(morph) >= asset.morphs.size())
         return;
     const Morph &one = asset.morphs[static_cast<std::size_t>(morph)];
@@ -35,10 +35,10 @@ void the_bones_a_morph_moves(const ModelAsset &asset, int morph, std::vector<cha
             (*bones)[bone] = 1;
     }
     for (const MorphGroupOffset &group : one.groups)
-        the_bones_a_morph_moves(asset, group.morph, bones, seen);
+        bones_a_morph_moves(asset, group.morph, bones, seen);
 }
 
-std::vector<BoneIndex> the_bones_named(const DeformSkeleton &skeleton, const std::vector<std::string> &names) {
+std::vector<BoneIndex> bones_named(const DeformSkeleton &skeleton, const std::vector<std::string> &names) {
     std::vector<BoneIndex> out;
     out.reserve(names.size());
     for (const std::string &name : names)
@@ -53,7 +53,7 @@ void sort_and_drop_the_repeats(std::vector<std::string> *names) {
 
 }
 
-Identity the_physics_bone_set_key(const std::vector<PhysicsModelSource> &models, const std::vector<Identity> &graphs) {
+Identity physics_bone_set_key(const std::vector<PhysicsModelSource> &models, const std::vector<Identity> &graphs) {
     std::vector<Identity> children;
     children.reserve(models.size() * 2);
     for (std::size_t model = 0; model < models.size(); model++) {
@@ -107,8 +107,8 @@ PhysicsBoneSet physics_bone_set_of(const std::vector<PhysicsModelSource> &models
             add_the_ancestors(skeleton, body.bone, &in, &grew);
         const PhysicsGraphSource empty;
         const PhysicsGraphSource &graph = model < graphs.size() ? graphs[model] : empty;
-        const std::vector<BoneIndex> writes = the_bones_named(skeleton, graph.writes);
-        const std::vector<BoneIndex> reads = the_bones_named(skeleton, graph.reads);
+        const std::vector<BoneIndex> writes = bones_named(skeleton, graph.writes);
+        const std::vector<BoneIndex> reads = bones_named(skeleton, graph.reads);
         while (grew) {
             grew = false;
             for (std::size_t bone = 0; bone < skeleton.bones.size(); bone++) {
@@ -136,7 +136,7 @@ PhysicsBoneSet physics_bone_set_of(const std::vector<PhysicsModelSource> &models
         for (std::size_t morph = 0; morph < asset->morphs.size(); morph++) {
             std::vector<char> moved(skeleton.bones.size(), 0);
             std::set<int> seen;
-            the_bones_a_morph_moves(*asset, static_cast<int>(morph), &moved, &seen);
+            bones_a_morph_moves(*asset, static_cast<int>(morph), &moved, &seen);
             bool moves_the_world = false;
             for (std::size_t bone = 0; bone < moved.size() && !moves_the_world; bone++)
                 moves_the_world = moved[bone] != 0 && in[bone] != 0;

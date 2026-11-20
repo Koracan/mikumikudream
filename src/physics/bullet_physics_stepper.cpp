@@ -364,7 +364,7 @@ void BulletPhysicsStepper::build_bone_report(const std::vector<PhysicsModelSourc
     if (impl_ != nullptr) {
         const bool built = impl_->built;
         for (std::size_t model = 0; model < impl_->bone_pose.size(); ++model) {
-            const bool posed = built && impl_->the_channel_poses_the_model(models, poses, model);
+            const bool posed = built && impl_->channel_poses_the_model(models, poses, model);
             for (std::size_t bone = 0; bone < impl_->bone_pose[model].size(); ++bone) {
                 PhysicsBonePose entry;
                 entry.model = model;

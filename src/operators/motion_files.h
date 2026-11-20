@@ -17,7 +17,7 @@ struct MotionFileRead {
 
 //   The one road from a .vmd to those halves, so that both loaders read a file the same way: the asset is the one the
 //   store parsed for the model the keys land on, and a call that loads the camera half has none to name.
-MotionFileRead the_halves_a_motion_file_holds(const std::string &path, const ModelAsset *asset);
+MotionFileRead halves_a_motion_file_holds(const std::string &path, const ModelAsset *asset);
 
 }
 }

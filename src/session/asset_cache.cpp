@@ -17,7 +17,7 @@ std::string ParsedAssetCache::key_of(std::size_t asset_id) const {
     return std::string();
 }
 
-const ModelAsset *ParsedAssetCache::the_asset_parsed_for(const std::string &path) const {
+const ModelAsset *ParsedAssetCache::asset_parsed_for(const std::string &path) const {
     for (const Slot &slot : slots_) {
         if (slot.key.path == path)
             return slot.asset.get();

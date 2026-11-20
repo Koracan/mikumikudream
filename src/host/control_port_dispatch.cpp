@@ -64,7 +64,7 @@ ClearedWork ControlPort::Impl::clear_the_running_one_and_the_queue(ScriptKiller 
     for (const PendingRequest &queued : cleared) {
         ScriptAnswer dropped;
         dropped.ok = false;
-        dropped.message = the_dropped_from_the_queue_line(killer);
+        dropped.message = dropped_from_the_queue_line(killer);
         deliver_on_wire(queued.sequence, script_answer_json(dropped) + std::string(1, '\0'));
     }
     return work;
@@ -185,7 +185,7 @@ void ControlPort::Impl::run_the_code_request(const PendingRequest &item) {
     if (report.interrupted) {
         std::lock_guard<std::mutex> lock(mutex);
         answer.ok = false;
-        answer.message = the_interrupted_line(killed_by);
+        answer.message = interrupted_line(killed_by);
     }
     finish_a_code_request(item, script_answer_json(answer) + std::string(1, '\0'));
 }

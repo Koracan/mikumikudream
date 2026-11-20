@@ -36,11 +36,11 @@ std::string a_button_name(Qt::MouseButton button) {
 
 //   The clear colour is the cpu renderer's own constant: both paths draw the same background, so the picture in the
 //   window and the one written to a file do not differ by a layer of it.
-QColor the_clear_colour() {
+QColor clear_colour() {
     return QColor(cpu_render::kBackgroundRed, cpu_render::kBackgroundGreen, cpu_render::kBackgroundBlue);
 }
 
-RenderCoreWire the_wire_of(const Vec3 &from, const Vec3 &to, const float *colour) {
+RenderCoreWire wire_of(const Vec3 &from, const Vec3 &to, const float *colour) {
     RenderCoreWire wire;
     wire.from = from;
     wire.to = to;
@@ -52,8 +52,8 @@ RenderCoreWire the_wire_of(const Vec3 &from, const Vec3 &to, const float *colour
 
 //   The handle wires are laid out by the calls in the item's logical pixels, and the drawing folds a screen line into
 //   NDC as device pixels: only x and y move to device pixels, because the drawing reads no z.
-RenderCoreWire the_handle_wire_of(const operators::HandleWire &handle, float ratio) {
-    RenderCoreWire wire = the_wire_of(handle.from, handle.to, handle.colour);
+RenderCoreWire handle_wire_of(const operators::HandleWire &handle, float ratio) {
+    RenderCoreWire wire = wire_of(handle.from, handle.to, handle.colour);
     wire.from.x = handle.from.x * ratio;
     wire.from.y = handle.from.y * ratio;
     wire.to.x = handle.to.x * ratio;
@@ -102,7 +102,7 @@ bool Viewport::holds_the_batch(const std::string &key, const ViewportSite &site)
            batch_site_.height == site.height;
 }
 
-QSize Viewport::the_pixels() const {
+QSize Viewport::pixels() const {
     const int across = target_across_.load();
     const int down = target_down_.load();
     if (across > 0 && down > 0)
@@ -112,27 +112,27 @@ QSize Viewport::the_pixels() const {
     return QSize(qRound(width() * ratio), qRound(height() * ratio));
 }
 
-QSize Viewport::the_canvas() const { return QSize(static_cast<int>(width()), static_cast<int>(height())); }
+QSize Viewport::canvas() const { return QSize(static_cast<int>(width()), static_cast<int>(height())); }
 
 //   How many target pixels one canvas pixel takes up: the handle wires are laid out in canvas pixels, and the drawing
 //   folds a screen line into NDC as target pixels.
-float Viewport::the_device_ratio_at(const QSize &pixels) const {
-    const QSize canvas = the_canvas();
-    if (canvas.width() <= 0 || pixels.width() <= 0)
+float Viewport::device_ratio_at(const QSize &pixels) const {
+    const QSize painted = canvas();
+    if (painted.width() <= 0 || pixels.width() <= 0)
         return 1.0f;
-    return static_cast<float>(pixels.width()) / static_cast<float>(canvas.width());
+    return static_cast<float>(pixels.width()) / static_cast<float>(painted.width());
 }
 
-RenderCoreFrame Viewport::the_frame_of_the_batch() { return the_frame_at(the_pixels()); }
+RenderCoreFrame Viewport::frame_of_the_batch() { return frame_at(pixels()); }
 
 //   This batch as the drawing takes it: the vertices, the skin attributes, the morph offsets, one beat's bone
 //   matrices and morph weights, the index stream and the material segments, the lines in the world (the grid and the
 //   axes), the handle wires on the screen, and the bone overlay's facts. The camera and the pixel pair come from the
 //   batch that was handed down; this item computes neither.
-RenderCoreFrame Viewport::the_frame_at(const QSize &pixels) {
+RenderCoreFrame Viewport::frame_at(const QSize &pixels) {
     RenderCoreFrame frame;
     frame.pixels = pixels;
-    const float ratio = the_device_ratio_at(pixels);
+    const float ratio = device_ratio_at(pixels);
     frame.view_projection = mat4_mul(scene_.matrices.projection, scene_.matrices.view);
     frame.view = scene_.matrices.view;
     frame.eye = scene_.camera.eye;
@@ -172,9 +172,9 @@ RenderCoreFrame Viewport::the_frame_at(const QSize &pixels) {
     frame.world_line_identity = cpu_render::world_line_identity_of(display_);
     frame.batch_identity = scene_.identity;
     for (const cpu_render::LineSegment &segment : cpu_render::overlay_segments(display_))
-        frame.in_the_world.push_back(the_wire_of(segment.from, segment.to, segment.colour));
+        frame.in_the_world.push_back(wire_of(segment.from, segment.to, segment.colour));
     for (const operators::HandleWire &handle : handles_)
-        frame.on_the_screen.push_back(the_handle_wire_of(handle, ratio));
+        frame.on_the_screen.push_back(handle_wire_of(handle, ratio));
     frame.bone_overlay = scene_.bone_overlay;
     frame.bone_overlay_scale = ratio;
     return frame;
@@ -263,8 +263,8 @@ void Viewport::releaseResources() {
 void Viewport::hand_over(const PointerEvent &event) {
     last_pointer_ = event;
     ++pointer_events_;
-    if (MainWindow *window = the_window_of_this_run())
-        window->the_pointer_arrived(event);
+    if (MainWindow *window = window_of_this_run())
+        window->pointer_arrived(event);
 }
 
 void Viewport::mousePressEvent(QMouseEvent *event) {
@@ -378,7 +378,7 @@ bool ViewportRenderer::build_resources(QRhiCommandBuffer *cb, const RenderCoreFr
         return false;
     }
     RenderCoreDisplay display;
-    display.clear_colour = the_clear_colour();
+    display.clear_colour = clear_colour();
     if (!core_.prepare(graphics, renderTarget(), display, failure, cost))
         return false;
     resources_ready_ = true;
@@ -404,12 +404,12 @@ void ViewportRenderer::synchronize(QQuickRhiItem *item) {
         return;
     //   The batch crosses over here, on the thread that owns the item's data, and only when it is a different
     //   batch or a different pair: a frame with nothing new to draw keeps the frame it already holds.
-    const QSize pixels = viewport_->the_pixels();
+    const QSize pixels = viewport_->pixels();
     if (frame_built_ && batch == batch_ && pixels == frame_.pixels)
         return;
     QElapsedTimer hand_over_clock;
     hand_over_clock.start();
-    frame_ = viewport_->the_frame_of_the_batch();
+    frame_ = viewport_->frame_of_the_batch();
     batch_ = batch;
     frame_built_ = true;
     building_us_ = static_cast<double>(hand_over_clock.nsecsElapsed()) / 1000.0;
@@ -442,7 +442,7 @@ void ViewportRenderer::initialize(QRhiCommandBuffer *cb) {
     viewport_->note_the_report_is_rebuilt();
     reset_resources();
     RenderCoreDisplay display;
-    display.clear_colour = the_clear_colour();
+    display.clear_colour = clear_colour();
     std::string failure;
     if (!core_.prepare(graphics, target, display, &failure)) {
         viewport_->note_the_drawing_failure(failure);
@@ -477,7 +477,7 @@ void ViewportRenderer::render(QRhiCommandBuffer *cb) {
     if (pixels != frame_.pixels) {
         QElapsedTimer hand_over_clock;
         hand_over_clock.start();
-        frame_ = viewport_->the_frame_of_the_batch();
+        frame_ = viewport_->frame_of_the_batch();
         building_us_ = static_cast<double>(hand_over_clock.nsecsElapsed()) / 1000.0;
     }
     QElapsedTimer round_clock;

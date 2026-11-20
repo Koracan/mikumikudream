@@ -56,13 +56,13 @@ void reap_the_finished_flights(ExportTable &table) {
     }
 }
 
-std::shared_ptr<ExportFlight> the_one_in_flight(ExportTable &table) {
+std::shared_ptr<ExportFlight> one_in_flight(ExportTable &table) {
     std::lock_guard<std::mutex> lock(table.mutex);
     reap_the_finished_flights(table);
     return table.flying.empty() ? nullptr : table.flying.back();
 }
 
-ExportProgress the_last_report(ExportTable &table) {
+ExportProgress last_report(ExportTable &table) {
     std::lock_guard<std::mutex> lock(table.mutex);
     reap_the_finished_flights(table);
     if (!table.last)
@@ -85,7 +85,7 @@ bool ask_the_flights_to_stop(ExportTable &table) {
     return asked;
 }
 
-std::string the_cancel_landing(const ExportProgress &report) {
+std::string cancel_landing(const ExportProgress &report) {
     if (report.frame_last <= 0)
         return "before frame 1 of " + std::to_string(report.frame_total);
     if (report.stages > 0 && !report.stage.empty() && report.frame_last >= report.frame_total) {
@@ -96,8 +96,8 @@ std::string the_cancel_landing(const ExportProgress &report) {
     return "at frame " + std::to_string(report.frame_last) + " of " + std::to_string(report.frame_total);
 }
 
-std::string the_cancelled_verdict(const ExportFlight &flight, const ExportProgress &report) {
-    return "export baked VMD " + io::quote(report.product_path) + ": CANCELLED " + the_cancel_landing(report) +
+std::string cancelled_verdict(const ExportFlight &flight, const ExportProgress &report) {
+    return "export baked VMD " + io::quote(report.product_path) + ": CANCELLED " + cancel_landing(report) +
            " (a cancel was asked for while the bake was running) - NOTHING WAS INSTALLED: the target " +
            io::quote(report.product_path) +
            (flight.target_existed ? " was not written by a single byte (the file that was already there still holds"
@@ -138,7 +138,7 @@ void fold_the_export_event(const std::shared_ptr<ExportFlight> &flight, const Op
         return;
     report.cancelled = true;
     report.cancel_frame = report.frame_last;
-    report.problem = the_cancelled_verdict(*flight, report);
+    report.problem = cancelled_verdict(*flight, report);
 }
 
 void mark_the_cancel(const std::shared_ptr<ExportFlight> &flight) {
@@ -149,7 +149,7 @@ void mark_the_cancel(const std::shared_ptr<ExportFlight> &flight) {
     report.cancelled = true;
     report.finished = true;
     report.cancel_frame = report.frame_last;
-    report.problem = the_cancelled_verdict(*flight, report);
+    report.problem = cancelled_verdict(*flight, report);
 }
 
 void note_the_flight_failed(const std::shared_ptr<ExportFlight> &flight, const std::filesystem::path &scratch,
@@ -253,20 +253,20 @@ void run_the_export(const std::shared_ptr<ExportFlight> &flight, const BakeReque
 //   The bake's arguments, one per cell: the motion this call materialised, the range the timeline ends at, and the
 //   profile the document's own cell names. A document with the physics cell off bakes the plain FK motion whatever
 //   profile it names.
-BakeRequest the_bake_request(const EditData &edit, const std::string &model_source, const std::string &motion_path,
-                             const std::string &scratch) {
+BakeRequest bake_request(const EditData &edit, const std::string &model_source, const std::string &motion_path,
+                         const std::string &scratch) {
     BakeRequest request;
     request.model = model_source;
     request.motion = motion_path;
     request.output_dir = scratch;
     request.start = std::to_string(static_cast<int>(edit.start_frame()));
-    request.end = std::to_string(static_cast<int>(the_timeline_end(edit)));
+    request.end = std::to_string(static_cast<int>(timeline_end(edit)));
     const ProjectSessionOptions &options = edit.project().session();
     if (!options.physics) {
         request.physics = Switch::Off;
         return request;
     }
-    const PhysicsProfile &profile = the_resolved_profile(edit);
+    const PhysicsProfile &profile = resolved_profile(edit);
     request.physics = Switch::On;
     request.profile = profile.is_named_file() ? profile.source_path : options.profile;
     std::string digest_error;
@@ -281,14 +281,14 @@ Answer export_progress(const Params &, const EditData &, const session::View &, 
                        State &state) {
     Answer answer;
     answer.reading.shape = AnswerShape::ExportProgress;
-    const ExportProgress report = the_last_report(state.exports);
-    answer.reading.text = the_export_progress_text(report);
+    const ExportProgress report = last_report(state.exports);
+    answer.reading.text = export_progress_text(report);
     if (!report.started) {
         answer.refuse("export_progress: refusing: no export has been started in this run, so there is no progress of"
                       " one to read; nothing was read and nothing was written");
         return answer;
     }
-    answer.log.assign(1, log_line(LogLevel::Ok, "export_progress: " + the_export_progress_line(report) +
+    answer.log.assign(1, log_line(LogLevel::Ok, "export_progress: " + export_progress_line(report) +
                                                     "; this is a reading: not one accounting line was written"));
     return answer;
 }
@@ -298,8 +298,8 @@ Answer cancel_export(const Params &, const EditData &, const session::View &, co
     Answer answer;
     answer.reading.shape = AnswerShape::ExportProgress;
     const bool asked = ask_the_flights_to_stop(state.exports);
-    const ExportProgress report = the_last_report(state.exports);
-    answer.reading.text = the_export_progress_text(report);
+    const ExportProgress report = last_report(state.exports);
+    answer.reading.text = export_progress_text(report);
     if (!asked) {
         answer.refuse("cancel export: refusing: the export is not under way in this run (no bake is running), so there"
                       " is nothing to cancel; nothing was done");
@@ -311,7 +311,7 @@ Answer cancel_export(const Params &, const EditData &, const session::View &, co
                     " frame boundary, installs nothing (the file that was already there keeps its bytes), deletes its"
                     " temporary directory as it winds down, and the reading export_progress says where the cancel"
                     " landed; this run stays busy until that bake reaches its own end. " +
-                        the_export_progress_line(report)));
+                        export_progress_line(report)));
     return answer;
 }
 
@@ -320,13 +320,13 @@ Answer export_baked_vmd(const Params &params, const EditData &edit, const sessio
     Answer answer;
     answer.reading.shape = AnswerShape::ExportProgress;
     ExportTable &table = state.exports;
-    const ExportProgress carried = the_last_report(table);
-    answer.reading.text = the_export_progress_text(carried);
-    if (the_one_in_flight(table) != nullptr) {
+    const ExportProgress carried = last_report(table);
+    answer.reading.text = export_progress_text(carried);
+    if (one_in_flight(table) != nullptr) {
         answer.refuse("export baked VMD: an export is ALREADY RUNNING (the previous one has not finished) - only one"
                       " at a time, two bakes would land in the same temporary directory and trample the first"
                       " product. Read export_progress for where it stands (" +
-                      the_export_progress_line(carried) +
+                      export_progress_line(carried) +
                       "), or ask cancel_export to stop it, and come back once it has finished.");
         return answer;
     }
@@ -338,8 +338,7 @@ Answer export_baked_vmd(const Params &params, const EditData &edit, const sessio
     }
     std::size_t model = 0;
     std::string refusal;
-    if (!the_model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model,
-                                &refusal)) {
+    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal)) {
         answer.refuse("export baked VMD: refusing: " + refusal + "; nothing was written");
         return answer;
     }
@@ -388,7 +387,7 @@ Answer export_baked_vmd(const Params &params, const EditData &edit, const sessio
         return answer;
     }
     bind_the_assets(edit);
-    const ModelAsset *asset = the_asset_of(edit, model);
+    const ModelAsset *asset = asset_of(edit, model);
     if (asset == nullptr) {
         answer.refuse("export baked VMD: refusing: the source file model " + std::to_string(model) +
                       " records cannot be read as a model (" + io::quote(model_source) + "); nothing was written out.");
@@ -397,7 +396,7 @@ Answer export_baked_vmd(const Params &params, const EditData &edit, const sessio
     const MotionReproduction motion =
         reproduce_motion(held->motion(), asset->name, std::vector<CameraKeyframe>(), std::vector<std::uint8_t>());
     if (!motion.ok) {
-        answer.refuse("export baked VMD: encoding the motion of " + the_model_cell(edit, asset, model) +
+        answer.refuse("export baked VMD: encoding the motion of " + model_cell(edit, asset, model) +
                       " into VMD failed:" + motion.error +
                       " (the only encoder is reproduce_motion) - not one byte"
                       " was written out.");
@@ -430,7 +429,7 @@ Answer export_baked_vmd(const Params &params, const EditData &edit, const sessio
                       ":" + write_error + " (the temporary directory has been deleted; not one byte was written out)");
         return answer;
     }
-    const BakeRequest request = the_bake_request(edit, model_source, model_motion.string(), scratch.string());
+    const BakeRequest request = bake_request(edit, model_source, model_motion.string(), scratch.string());
     const std::shared_ptr<ExportFlight> flight = std::make_shared<ExportFlight>();
     flight->target_existed = target_existed;
     {
@@ -438,7 +437,7 @@ Answer export_baked_vmd(const Params &params, const EditData &edit, const sessio
         ExportProgress &report = flight->report;
         report.started = true;
         report.frame_total =
-            static_cast<long long>(the_timeline_end(edit)) - static_cast<long long>(edit.start_frame()) + 1;
+            static_cast<long long>(timeline_end(edit)) - static_cast<long long>(edit.start_frame()) + 1;
         report.product_path = resolved;
         report.scratch = scratch.string();
     }
@@ -469,13 +468,13 @@ Answer export_baked_vmd(const Params &params, const EditData &edit, const sessio
         table.flying.push_back(flight);
         table.last = flight;
     }
-    const ExportProgress started = the_last_report(table);
-    answer.reading.text = the_export_progress_text(started);
+    const ExportProgress started = last_report(table);
+    answer.reading.text = export_progress_text(started);
     answer.log.assign(
         1,
         log_line(LogLevel::Ok,
                  "export baked VMD " + io::quote(resolved) + ": STARTED on a worker thread for " +
-                     the_model_cell(edit, asset, model) +
+                     model_cell(edit, asset, model) +
                      " - this call answered as soon as the bake began and does NOT wait for it: the flight covers " +
                      std::to_string(started.frame_total) + " frame(s) and the product " + io::quote(resolved) +
                      " is not there yet; the motion handed to the bake is THAT MODEL'S OWN MOTION (materialised " +

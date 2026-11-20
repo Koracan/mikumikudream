@@ -17,14 +17,14 @@ namespace mmdm {
 namespace gui {
 
 int run_a_script(int argc, char **argv, const std::vector<std::string> &args) {
-    const ScriptArguments named = the_script_this_line_names(args);
+    const ScriptArguments named = script_this_line_names(args);
     if (!named.problem.empty()) {
         std::fprintf(stderr, "[FAIL] %s; nothing was done\n", named.problem.c_str());
         std::fflush(stderr);
         return operators::kRefused;
     }
     start_on_the_offscreen_platform_unless_one_was_named();
-    if (const std::string refusal = the_platform_refusal(); !refusal.empty()) {
+    if (const std::string refusal = platform_refusal(); !refusal.empty()) {
         std::fprintf(stderr, "%s\n", refusal.c_str());
         std::fflush(stderr);
         return operators::kRefused;

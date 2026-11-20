@@ -91,14 +91,14 @@ class Viewport : public QQuickRhiItem {
     const session::ViewportScene &scene() const { return scene_; }
 
     //   The batch this item holds as the frame a drawing round takes, at the pair the item draws at.
-    RenderCoreFrame the_frame_of_the_batch();
+    RenderCoreFrame frame_of_the_batch();
     //   The canvas this run's calls stand on: the pair a pointer is measured in and the pair the handles are laid out
     //   for. It is the item's logical pair, which is the space the pointer's own pixels are in.
-    QSize the_canvas() const;
+    QSize canvas() const;
 
     //   The pair the item draws at: the render target's device pixels once there is one, and the item's logical pair
     //   times its window's pixel ratio before that (a run with no window draws its picture on an offscreen device).
-    QSize the_pixels() const;
+    QSize pixels() const;
 
   protected:
     QQuickRhiItemRenderer *createRenderer() override;
@@ -112,8 +112,8 @@ class Viewport : public QQuickRhiItem {
   private:
     friend class ViewportRenderer;
 
-    RenderCoreFrame the_frame_at(const QSize &pixels);
-    float the_device_ratio_at(const QSize &pixels) const;
+    RenderCoreFrame frame_at(const QSize &pixels);
+    float device_ratio_at(const QSize &pixels) const;
     void hand_over(const PointerEvent &event);
 
     //   What the drawing round leaves behind, written on the thread that draws and read by the calls of this window.

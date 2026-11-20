@@ -28,13 +28,13 @@ struct KeyRow {
     const char *what = "";
 };
 
-const std::vector<KeyRow> &the_keymap();
+const std::vector<KeyRow> &keymap();
 
 //   The one call the viewport's own keys go to: a row of that landing hands it the key's own name as its "key".
-const char *const the_viewport_key_call_name();
+const char *const viewport_key_call_name();
 
 //   The name a press of this row lands on: the menu row it runs, the viewport's keyboard call, or a call by its name.
-const char *the_landing_name(const KeyRow &row);
+const char *landing_name(const KeyRow &row);
 
 //   The row a combination is, or null: the window's key entry, the key call and the reading all ask this one.
 const KeyRow *find_a_key_row(int key, bool ctrl, bool shift, bool alt);
@@ -51,11 +51,11 @@ std::string keymap_text();
 
 //   The rows the key entry takes before the item that holds the keyboard: a letter or a digit a search box would
 //   swallow, the space and the return a button would press, and the escape a popup would close with.
-bool the_row_is_taken_from_the_focus(const KeyRow &row);
+bool row_is_taken_from_the_focus(const KeyRow &row);
 
 //   Whether the keyboard stands in a text input right now. Such an item holds every key it is given, so the table
 //   answers nothing while it has the focus.
-bool the_keyboard_is_in_a_text_input(const QQuickWindow *window);
+bool keyboard_is_in_a_text_input(const QQuickWindow *window);
 
 //   One row run by this window: the menu row it triggers, the viewport's key call, or a call by its name.
 void run_the_key_row(MainWindow &window, const KeyRow &row);
@@ -63,8 +63,8 @@ void run_the_key_row(MainWindow &window, const KeyRow &row);
 //   The two halves of one press. The first is the filter every key of this window passes before the item that holds
 //   the keyboard (and answers true when the table took the press out of its hands); the second is what the scene asks
 //   when that item let a press go.
-bool the_key_is_taken_before_the_focus(MainWindow &window, QObject *watched, QEvent *event);
-bool the_key_is_taken_after_the_focus(MainWindow &window, int key, int modifiers);
+bool key_is_taken_before_the_focus(MainWindow &window, QObject *watched, QEvent *event);
+bool key_is_taken_after_the_focus(MainWindow &window, int key, int modifiers);
 
 void register_the_keymap_calls();
 

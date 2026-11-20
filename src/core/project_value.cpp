@@ -93,14 +93,14 @@ Identity ProjectValue::compute() const {
     return merkle_identity("edit-data.project", children, 1, payload.value());
 }
 
-ProjectValue the_project_with_gravity(const ProjectValue &value, Vec3 gravity) {
+ProjectValue project_with_gravity(const ProjectValue &value, Vec3 gravity) {
     return ProjectValue(value.timeline(), value.identity_cursor(), gravity, value.objects(), value.viewport(),
                         value.session(), value.unknown(), value.transform_unknown(), value.timeline_unknown(),
                         value.scene_unknown(), value.end_record(), value.end_live());
 }
 
-ProjectValue the_project_with_the_run_options(const ProjectValue &value, float camera_aspect,
-                                              const std::string &profile, int substeps, bool physics) {
+ProjectValue project_with_the_run_options(const ProjectValue &value, float camera_aspect, const std::string &profile,
+                                          int substeps, bool physics) {
     ProjectViewport viewport = value.viewport();
     viewport.camera_aspect = camera_aspect;
     ProjectSessionOptions session = value.session();
@@ -112,7 +112,7 @@ ProjectValue the_project_with_the_run_options(const ProjectValue &value, float c
                         value.timeline_unknown(), value.scene_unknown(), value.end_record(), value.end_live());
 }
 
-ProjectValue the_project_with_the_timeline(const ProjectValue &value, TimelineValue timeline) {
+ProjectValue project_with_the_timeline(const ProjectValue &value, TimelineValue timeline) {
     return ProjectValue(std::move(timeline), value.identity_cursor(), value.gravity(), value.objects(),
                         value.viewport(), value.session(), value.unknown(), value.transform_unknown(),
                         value.timeline_unknown(), value.scene_unknown(), value.end_record(), value.end_live());

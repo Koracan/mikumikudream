@@ -19,16 +19,16 @@ struct FileDialogKind {
     bool saving;
 };
 
-const std::vector<FileDialogKind> &the_file_dialog_kinds();
-const FileDialogKind *the_file_dialog_kind(const std::string &name);
+const std::vector<FileDialogKind> &file_dialog_kinds();
+const FileDialogKind *file_dialog_kind(const std::string &name);
 
 //   The names of the kinds in the table's order, joined by the separator the reader wants: the values cell of the
 //   call, the refusal that spells them all and the reading that counts them are the same list.
-std::string the_file_dialog_names(const char *separator);
+std::string file_dialog_names(const char *separator);
 
 //   The filters the dialog starts on, as the QML dialog takes them: the catalog's name for that kind of file and the
 //   one entry that shows everything.
-QStringList the_name_filters(const FileDialogKind &kind);
+QStringList name_filters(const FileDialogKind &kind);
 
 }
 }

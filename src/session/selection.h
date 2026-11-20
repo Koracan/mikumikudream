@@ -25,15 +25,15 @@ bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width,
 //  视口里操作得动的那一根骨：可见、可操作，且不是物理骨骼（挂在动态刚体上的宿主骨由物理驱动，人挪它不算数）。
 //  骨骼叠加层画哪几根与视口点得中哪一根读的是这一处，于是"画出来的"与"点得到的"永远是同一组骨；
 //  结构视图不读它：要选一根被滤掉的骨，走那条路。
-bool the_bone_can_be_handled(const ModelAsset &asset, std::size_t bone);
+bool bone_can_be_handled(const ModelAsset &asset, std::size_t bone);
 
 //  能平移 / 能旋转：PMX 写在骨上的两个操作许可位。它们只说编辑面，求值、付与、IK、物理写回与 VMD 编码都不读，
 //  所以"动作与物理真的动了这根骨"不因为这两位而改变。
-bool the_bone_can_be_translated(const Bone &bone);
-bool the_bone_can_be_rotated(const Bone &bone);
+bool bone_can_be_translated(const Bone &bone);
+bool bone_can_be_rotated(const Bone &bone);
 
 //  骨自己写下的那一根固定轴，方向在它的键空间里（没有写下它时是零向量）。旋转手势只许绕它转。
-Vec3 the_fixed_axis_of(const Bone &bone);
+Vec3 fixed_axis_of(const Bone &bone);
 
 //  数值输入打下去的那一份旋转折到骨自己写下的那一根轴上：q = swing * twist，留下绕那一根的 twist（写进键里
 //  的那一份），丢掉的是 swing。没有写下固定轴的骨原样返回（applied=false，一个字节都不改）。这一处读的就是
@@ -50,10 +50,10 @@ FixedAxisProjection project_onto_the_fixed_axis(const Bone &bone, const Quat &ro
 //  这一门手势对这一根骨成不成立：平移读"能平移"、旋转读"能旋转"，旋转还要绕 the_key_axis 那一根（键空间；
 //  零向量 = 这一次手势没点名轴，谁都可以）。骨写下了固定轴而这一根不是同一条线时不成立。两条手势入口与属性
 //  面板的数值输入都从这里问，视口点选不问它（它读的是上面那条可操作，一根骨可以既点得中又不能平移）。
-bool the_gesture_applies_to(const Bone &bone, bool the_gesture_rotates, const Vec3 &the_key_axis = Vec3{});
+bool gesture_applies_to(const Bone &bone, bool the_gesture_rotates, const Vec3 &the_key_axis = Vec3{});
 //  它不成立的时候是哪一条说的：骨自己写下的位，还是骨只绕它自己写下的那一根轴转。
 enum class GestureScope { Applies, BitsSayNo, AnotherAxis };
-GestureScope the_gesture_scope_of(const Bone &bone, bool the_gesture_rotates, const Vec3 &the_key_axis);
+GestureScope gesture_scope_of(const Bone &bone, bool the_gesture_rotates, const Vec3 &the_key_axis);
 
 //  叠加层的事实：画出来的骨就是上面那一组（同一处过滤），形状、颜色与尺寸由 session/bone_overlay.h 说。
 //  selected 与 main 是骨架里的号；不在这一层里的那几根不算标成选中，主选中也一样。

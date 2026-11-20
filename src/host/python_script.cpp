@@ -50,11 +50,11 @@ struct ScriptStreamFrame {
 std::deque<ScriptStreamFrame> g_frames;
 int g_stream_pause = 0;
 
-ScriptStreamFrame *the_frame() { return g_frames.empty() ? nullptr : &g_frames.back(); }
+ScriptStreamFrame *frame() { return g_frames.empty() ? nullptr : &g_frames.back(); }
 
-std::string the_text() { return the_frame() == nullptr ? std::string() : the_frame()->text; }
+std::string text() { return frame() == nullptr ? std::string() : frame()->text; }
 
-std::string the_errors() { return the_frame() == nullptr ? std::string() : the_frame()->errors; }
+std::string errors() { return frame() == nullptr ? std::string() : frame()->errors; }
 
 PyObject *append_value_as_utf8(PyObject *value, std::string *out) {
     PyObject *unicode = PyUnicode_Check(value) ? Py_NewRef(value) : PyObject_Str(value);
@@ -97,9 +97,9 @@ PyObject *script_stdout_write(PyObject *, PyObject *args) {
         return nullptr;
     std::string piece;
     const bool counted = text_of_one_write(value, &piece);
-    ScriptStreamFrame *frame = g_stream_pause == 0 ? the_frame() : nullptr;
-    if (counted && frame != nullptr)
-        frame->text += piece;
+    ScriptStreamFrame *stream = g_stream_pause == 0 ? frame() : nullptr;
+    if (counted && stream != nullptr)
+        stream->text += piece;
     if (g_script_stdout_sink != nullptr && g_script_stdout_sink != Py_None) {
         PyObject *forwarded = PyObject_CallMethod(g_script_stdout_sink, "write", "O", value);
         if (forwarded == nullptr) {
@@ -206,10 +206,10 @@ PyObject *script_stderr_write(PyObject *, PyObject *args) {
         return nullptr;
     std::string piece;
     const bool counted = text_of_one_write(value, &piece);
-    ScriptStreamFrame *frame = g_stream_pause == 0 ? the_frame() : nullptr;
-    if (counted && frame != nullptr)
-        frame->errors += piece;
-    if (frame == nullptr && g_script_stderr_original != nullptr && g_script_stderr_original != Py_None) {
+    ScriptStreamFrame *stream = g_stream_pause == 0 ? frame() : nullptr;
+    if (counted && stream != nullptr)
+        stream->errors += piece;
+    if (stream == nullptr && g_script_stderr_original != nullptr && g_script_stderr_original != Py_None) {
         PyObject *written = PyObject_CallMethod(g_script_stderr_original, "write", "O", value);
         if (written == nullptr) {
             PyErr_Clear();
@@ -422,7 +422,7 @@ namespace {
 
 const std::size_t kResultDepthLimit = 128;
 
-std::string the_type_of(PyObject *value) {
+std::string type_of(PyObject *value) {
     const char *name = value == nullptr ? nullptr : Py_TYPE(value)->tp_name;
     return name == nullptr ? std::string("a value of no named type") : std::string(name);
 }
@@ -520,7 +520,7 @@ bool write_json(PyObject *value, const std::string &path, std::size_t depth, std
         bool first = true;
         while (PyDict_Next(value, &position, &key, &item)) {
             if (!PyUnicode_Check(key)) {
-                *problem = "an object at " + path + " has a key of type " + the_type_of(key) +
+                *problem = "an object at " + path + " has a key of type " + type_of(key) +
                            ", and JSON object keys are strings";
                 return false;
             }
@@ -543,7 +543,7 @@ bool write_json(PyObject *value, const std::string &path, std::size_t depth, std
         *out += "}";
         return true;
     }
-    *problem = "the value at " + path + " is of type " + the_type_of(value) + ", which has no JSON text";
+    *problem = "the value at " + path + " is of type " + type_of(value) + ", which has no JSON text";
     return false;
 }
 
@@ -649,8 +649,8 @@ ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::s
             if (shown != nullptr) {
                 const char *body = PyUnicode_AsUTF8(shown);
                 if (body != nullptr) {
-                    if (ScriptStreamFrame *frame = the_frame())
-                        frame->text += std::string(body) + "\n";
+                    if (ScriptStreamFrame *stream = frame())
+                        stream->text += std::string(body) + "\n";
                 }
                 Py_DECREF(shown);
             } else {
@@ -663,7 +663,7 @@ ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::s
             std::string headline;
             const int refusal_code = classify_pending(&headline, &report.traceback);
             report.ran = true;
-            report.text = the_text();
+            report.text = text();
             if (refusal_code > 0) {
                 report.refused = true;
                 report.exit_code = refusal_code;
@@ -675,9 +675,9 @@ ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::s
             Py_DECREF(object);
             report.ran = true;
             report.exit_code = operators::kJudgedYes;
-            report.text = the_text();
+            report.text = text();
         }
-        report.stderr_text = the_errors();
+        report.stderr_text = errors();
     }
     if (!report.traceback.empty())
         report.stderr_text += report.traceback;
@@ -712,7 +712,7 @@ std::string one_line(const std::string &text) {
 
 //   The one reading of 'python <script.py> [-- args...]': the first word is the file, the words after a '--' are that
 //   file's own, and anything else is refused by name. Two front ends run scripts, so this sentence is written once.
-ScriptArguments the_script_this_line_names(const std::vector<std::string> &args) {
+ScriptArguments script_this_line_names(const std::vector<std::string> &args) {
     ScriptArguments named;
     if (args.empty()) {
         named.problem =
@@ -765,7 +765,7 @@ namespace {
 
 //  目录里允许有不落在菜单上的模块（被别的脚本 import）：那一段脚本自己所在的目录要能在 sys.path 上，
 //  否则"放在那里"对它没有用。已经在那里的不插第二次。
-void the_script_directory_on_the_path(const std::string &path) {
+void script_directory_on_the_path(const std::string &path) {
     const std::size_t slash = path.find_last_of("/\\");
     if (slash == std::string::npos || slash == 0)
         return;
@@ -822,7 +822,7 @@ ScriptReport ScriptInterpreter::run_file(const std::string &path) {
     if (host_ == nullptr)
         host_ = std::make_unique<PythonHost>();
     if (host_->ok())
-        the_script_directory_on_the_path(path);
+        script_directory_on_the_path(path);
     return run_source(code, path, true);
 }
 

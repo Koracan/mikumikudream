@@ -12,17 +12,17 @@
 namespace mmdm {
 namespace operators {
 
-std::size_t the_camera_keys(const EditData &edit) { return edit.camera_keys().size(); }
+std::size_t camera_keys(const EditData &edit) { return edit.camera_keys().size(); }
 
-FrameIndex the_camera_track_end(const EditData &edit) {
-    const std::optional<FrameIndex> last = edit.camera_keys().the_last_frame();
+FrameIndex camera_track_end(const EditData &edit) {
+    const std::optional<FrameIndex> last = edit.camera_keys().last_frame();
     return last.has_value() ? *last : 0;
 }
 
 namespace {
 
-FrameIndex the_live_end(const EditData &edit) {
-    FrameIndex live = the_camera_track_end(edit);
+FrameIndex live_end(const EditData &edit) {
+    FrameIndex live = camera_track_end(edit);
     for (std::size_t model = 0; model < edit.models(); model++) {
         const MotionValue *motion = edit.motion_of(model);
         if (motion != nullptr)
@@ -33,18 +33,18 @@ FrameIndex the_live_end(const EditData &edit) {
 
 }
 
-FrameIndex the_live_end_of(const EditData &edit) {
+FrameIndex live_end_of(const EditData &edit) {
     const FrameIndex start = edit.start_frame();
-    const FrameIndex live = the_live_end(edit);
+    const FrameIndex live = live_end(edit);
     return live > start ? live : start;
 }
 
-FrameIndex the_timeline_end(const EditData &edit) {
+FrameIndex timeline_end(const EditData &edit) {
     const TimelineValue &timeline = edit.project().timeline();
-    return timeline.end_pinned() ? timeline.pinned_end() : the_live_end_of(edit);
+    return timeline.end_pinned() ? timeline.pinned_end() : live_end_of(edit);
 }
 
-ProjectValue the_project_with_its_ends(const ProjectValue &project, FrameIndex end_record, FrameIndex end_live) {
+ProjectValue project_with_its_ends(const ProjectValue &project, FrameIndex end_record, FrameIndex end_live) {
     const TimelineValue &timeline = project.timeline();
     const TimelineValue settled(timeline.start_frame(), timeline.fps(), timeline.end_pinned(), end_record);
     return ProjectValue(settled, project.identity_cursor(), project.gravity(), project.objects(), project.viewport(),
@@ -52,40 +52,39 @@ ProjectValue the_project_with_its_ends(const ProjectValue &project, FrameIndex e
                         project.scene_unknown(), end_record, end_live);
 }
 
-EditData the_value_with_its_ends_settled(const EditData &edit) {
+EditData value_with_its_ends_settled(const EditData &edit) {
     //   The two end cells are the arithmetic of the write this settles, not a second write of the call: this one only
     //   says where the keys of that write begin and end.
-    return write_the_project(edit,
-                             the_project_with_its_ends(edit.project(), the_timeline_end(edit), the_live_end_of(edit)));
+    return write_the_project(edit, project_with_its_ends(edit.project(), timeline_end(edit), live_end_of(edit)));
 }
 
-int the_display_frame(const EditData &edit, const session::View &view) {
+int display_frame(const EditData &edit, const session::View &view) {
     const FrameIndex cursor = view.cursor();
     if (cursor < 0)
         return static_cast<int>(cursor);
     const FrameIndex start = edit.start_frame();
     if (cursor < start)
         return static_cast<int>(start);
-    const FrameIndex end = the_timeline_end(edit);
+    const FrameIndex end = timeline_end(edit);
     return static_cast<int>(cursor > end ? end : cursor);
 }
 
-FrameIndex the_frame_this_session_stands_on(const EditData &edit, const session::View &view) {
-    const int displayed = the_display_frame(edit, view);
+FrameIndex frame_this_session_stands_on(const EditData &edit, const session::View &view) {
+    const int displayed = display_frame(edit, view);
     return static_cast<FrameIndex>(displayed >= 0 ? displayed : static_cast<int>(edit.start_frame()));
 }
 
-values::SceneCamera the_scene_camera_at(const EditData &edit, const session::View &view, FrameIndex frame) {
+values::SceneCamera scene_camera_at(const EditData &edit, const session::View &view, FrameIndex frame) {
     if (const GestureOverrideCamera *candidate = view.candidate().camera_at();
         candidate != nullptr && candidate->camera.frame == frame)
         return values::SceneCamera{candidate->camera, false, "candidate"};
     return values::scene_camera_at(edit.camera_keys(), edit.camera_source(), frame);
 }
 
-values::SceneCamera the_camera_the_viewport_looks_through(const EditData &edit, const session::View &view,
-                                                          FrameIndex frame) {
+values::SceneCamera camera_the_viewport_looks_through(const EditData &edit, const session::View &view,
+                                                      FrameIndex frame) {
     if (view.attached() || !view.editor_camera().active)
-        return the_scene_camera_at(edit, view, frame);
+        return scene_camera_at(edit, view, frame);
     values::SceneCamera out;
     out.camera = editor_camera_parameters(view.editor_camera(), frame);
     out.from_track = false;
@@ -93,7 +92,7 @@ values::SceneCamera the_camera_the_viewport_looks_through(const EditData &edit, 
     return out;
 }
 
-std::size_t the_index_of_the_model(const EditData &edit, int identity) {
+std::size_t index_of_the_model(const EditData &edit, int identity) {
     for (std::size_t index = 0; index < edit.models(); index++) {
         const ModelValue *model = edit.model_at(index);
         if (model != nullptr && model->model_identity() == identity)
@@ -102,28 +101,28 @@ std::size_t the_index_of_the_model(const EditData &edit, int identity) {
     return edit.models();
 }
 
-std::string the_model_identity_cell(const EditData &edit, std::size_t index) {
+std::string model_identity_cell(const EditData &edit, std::size_t index) {
     const ModelValue *model = edit.model_at(index);
     return model == nullptr ? std::string() : model_identity_text(model->model_identity());
 }
 
-std::string the_model_reference(const EditData &edit, std::size_t index) {
+std::string model_reference(const EditData &edit, std::size_t index) {
     const ModelValue *held = edit.model_at(index);
     if (held == nullptr)
         return std::string();
     return held->record().reference().empty() ? held->record().source_path() : held->record().reference();
 }
 
-std::vector<std::string> the_model_order(const EditData &edit) {
+std::vector<std::string> model_order(const EditData &edit) {
     std::vector<std::string> order;
     order.reserve(edit.models());
     for (std::size_t index = 0; index < edit.models(); index++)
-        order.push_back(the_model_identity_cell(edit, index));
+        order.push_back(model_identity_cell(edit, index));
     return order;
 }
 
-session::CurrentModel the_current_model(const EditData &edit, const session::View &view) {
-    const std::size_t index = the_index_of_the_model(edit, view.selection().model_identity);
+session::CurrentModel current_model(const EditData &edit, const session::View &view) {
+    const std::size_t index = index_of_the_model(edit, view.selection().model_identity);
     session::CurrentModel cell;
     cell.present = index < edit.models();
     cell.index = index;
@@ -149,7 +148,7 @@ bool identity_shaped(const std::string &text) {
     return value > 0;
 }
 
-std::string the_identities_of(const std::vector<std::string> &order) {
+std::string identities_of(const std::vector<std::string> &order) {
     std::string out;
     for (const std::string &identity : order)
         out += (out.empty() ? "" : ",") + identity;
@@ -158,21 +157,21 @@ std::string the_identities_of(const std::vector<std::string> &order) {
 
 }
 
-bool the_model_a_call_names(const EditData &edit, const session::View &view, bool written, const std::string &text,
-                            std::size_t *index, std::string *refusal) {
+bool model_a_call_names(const EditData &edit, const session::View &view, bool written, const std::string &text,
+                        std::size_t *index, std::string *refusal) {
     if (index == nullptr || refusal == nullptr)
         return false;
     refusal->clear();
-    const std::vector<std::string> order = the_model_order(edit);
+    const std::vector<std::string> order = model_order(edit);
     const bool names_a_model = written && text != "None";
     if (!names_a_model) {
-        const session::CurrentModel standing = the_current_model(edit, view);
+        const session::CurrentModel standing = current_model(edit, view);
         if (standing.present) {
             *index = standing.index;
             return true;
         }
         *refusal = "nobody named a model and this scene has no current model (it holds " +
-                   std::to_string(order.size()) + " model instance(s): " + the_identities_of(order) + ")";
+                   std::to_string(order.size()) + " model instance(s): " + identities_of(order) + ")";
         return false;
     }
     for (std::size_t at = 0; at < order.size(); at++) {
@@ -185,22 +184,22 @@ bool the_model_a_call_names(const EditData &edit, const session::View &view, boo
         *refusal = "'" + text +
                    "' is not a model identity: a model is named the way the readings write it down (#3), and a"
                    " position is not an identity (this scene holds " +
-                   std::to_string(order.size()) + " model instance(s): " + the_identities_of(order) + ")";
+                   std::to_string(order.size()) + " model instance(s): " + identities_of(order) + ")";
         return false;
     }
     *refusal = "no model of this scene carries the identity " + text + " (the scene holds " +
-               std::to_string(order.size()) + " model instance(s): " + the_identities_of(order) + ")";
+               std::to_string(order.size()) + " model instance(s): " + identities_of(order) + ")";
     return false;
 }
 
-std::string the_model_cell(const EditData &edit, const ModelAsset *asset, std::size_t index) {
+std::string model_cell(const EditData &edit, const ModelAsset *asset, std::size_t index) {
     if (asset == nullptr)
         return std::string("no model");
     io::TextBuilder text;
     text.literal("model ");
     text.integer(static_cast<long long>(index));
     text.literal(" (identity ");
-    text.literal(the_model_identity_cell(edit, index));
+    text.literal(model_identity_cell(edit, index));
     text.literal(", name ");
     if (asset->name.empty()) {
         text.literal("(unnamed)");
@@ -213,7 +212,7 @@ std::string the_model_cell(const EditData &edit, const ModelAsset *asset, std::s
     return text.take();
 }
 
-std::string the_main_bone_name(const session::View &view, const ModelAsset *standing) {
+std::string main_bone_name(const session::View &view, const ModelAsset *standing) {
     const session::Selection &selection = view.selection();
     if (standing == nullptr || selection.bones.empty())
         return std::string();
@@ -223,7 +222,7 @@ std::string the_main_bone_name(const session::View &view, const ModelAsset *stan
     return standing->skeleton.bones[static_cast<std::size_t>(bone)].name;
 }
 
-std::vector<std::string> the_selected_bone_names(const session::View &view, const ModelAsset *standing) {
+std::vector<std::string> selected_bone_names(const session::View &view, const ModelAsset *standing) {
     std::vector<std::string> names;
     if (standing == nullptr)
         return names;
@@ -235,7 +234,7 @@ std::vector<std::string> the_selected_bone_names(const session::View &view, cons
     return names;
 }
 
-std::vector<int> the_selected_morph_indices(const session::View &view, const ModelAsset *standing) {
+std::vector<int> selected_morph_indices(const session::View &view, const ModelAsset *standing) {
     std::vector<int> indices;
     if (standing == nullptr)
         return indices;
@@ -250,7 +249,7 @@ std::vector<int> the_selected_morph_indices(const session::View &view, const Mod
     return indices;
 }
 
-std::vector<std::string> the_morph_names_of(const std::vector<int> &indices, const ModelAsset *standing) {
+std::vector<std::string> morph_names_of(const std::vector<int> &indices, const ModelAsset *standing) {
     std::vector<std::string> names;
     if (standing == nullptr)
         return names;
@@ -259,7 +258,7 @@ std::vector<std::string> the_morph_names_of(const std::vector<int> &indices, con
     return names;
 }
 
-std::vector<std::string> the_candidate_bone_names(const session::View &view, const ModelAsset *standing) {
+std::vector<std::string> candidate_bone_names(const session::View &view, const ModelAsset *standing) {
     std::vector<std::string> names;
     if (standing == nullptr)
         return names;
@@ -275,7 +274,7 @@ std::vector<std::string> the_candidate_bone_names(const session::View &view, con
     return names;
 }
 
-std::vector<std::string> the_candidate_morph_names(const session::View &view) {
+std::vector<std::string> candidate_morph_names(const session::View &view) {
     std::vector<std::string> names;
     const GestureOverride &candidate = view.candidate();
     if (!candidate.belongs_to(view.selection().model_identity))

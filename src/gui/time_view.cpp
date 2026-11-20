@@ -42,7 +42,7 @@ const std::string kAnEmptyIdentity;
 
 //   How many frames stand between two numbers of the ruler: the columns get a number each while they are wide, ten frames
 //   apart at the default zoom, and coarser still when they are narrow, so that two numbers never land on each other.
-int the_ruler_step(int px_per_frame) {
+int ruler_step_for(int px_per_frame) {
     if (px_per_frame >= 24)
         return 1;
     if (px_per_frame >= 12)
@@ -54,8 +54,8 @@ int the_ruler_step(int px_per_frame) {
 
 //   The rows the two selection-shaped filters stand on: the marked rows, and, with nothing marked, the one row the main
 //   mark names (the model row of the model the session stands on).
-std::vector<std::string> the_rows_the_selection_stands_on(const std::vector<std::string> &marked,
-                                                          const std::string &the_main) {
+std::vector<std::string> rows_the_selection_stands_on(const std::vector<std::string> &marked,
+                                                      const std::string &the_main) {
     if (!marked.empty())
         return marked;
     std::vector<std::string> out;
@@ -70,7 +70,7 @@ bool is_among(const std::vector<std::string> &identities, const std::string &ide
 
 //   These rows together with the chain that runs from the model row down to them: the chain is read off each row's own
 //   parent cell, so a row the selection names brings what it hangs under and nothing else comes with it.
-std::vector<bool> the_rows_with_their_ancestors(const RowsModel &rows, const std::vector<std::string> &identities) {
+std::vector<bool> rows_with_their_ancestors(const RowsModel &rows, const std::vector<std::string> &identities) {
     std::vector<bool> wanted(static_cast<std::size_t>(rows.rows()), false);
     for (const std::string &identity : identities) {
         std::string cursor = identity;
@@ -274,31 +274,31 @@ int TimeView::row_at(int y) const {
     return row >= 0 && row < static_cast<int>(drawn_.size()) ? row : -1;
 }
 
-int TimeView::the_last_row_on_screen() const {
+int TimeView::last_row_on_screen() const {
     int last = row_at(grid_height_ - 1);
     if (last < 0)
         last = scroll_row_ + std::max(0, rows_on_screen() - 1);
     return std::min(last, static_cast<int>(drawn_.size()) - 1);
 }
 
-int TimeView::the_last_frame_on_screen() const {
+int TimeView::last_frame_on_screen() const {
     if (grid_width_ <= kLabelWidth)
         return scroll_frame_;
     return frame_of_x(grid_width_ - 1);
 }
 
-int TimeView::the_row_on_screen(int y) const {
+int TimeView::row_on_screen(int y) const {
     const int row = scroll_row_ + floor_divide(y - kRulerHeight, kRowHeight);
-    return clamped(row, scroll_row_, std::max(scroll_row_, the_last_row_on_screen()));
+    return clamped(row, scroll_row_, std::max(scroll_row_, last_row_on_screen()));
 }
 
-int TimeView::the_frame_on_screen(int x) const {
-    return clamped(frame_of_x(x), scroll_frame_, std::max(scroll_frame_, the_last_frame_on_screen()));
+int TimeView::frame_on_screen(int x) const {
+    return clamped(frame_of_x(x), scroll_frame_, std::max(scroll_frame_, last_frame_on_screen()));
 }
 
 QRect TimeView::band_rect() const { return band_active_ ? gesture_.band_rect : QRect(); }
 
-QRect TimeView::the_band_between(int from_slot, int to_slot, int from_frame, int to_frame) const {
+QRect TimeView::band_between(int from_slot, int to_slot, int from_frame, int to_frame) const {
     const int from_row = std::min(from_slot, to_slot);
     const int to_row = std::max(from_slot, to_slot);
     const int the_from_frame = std::min(from_frame, to_frame);
@@ -354,9 +354,9 @@ bool TimeView::row_is_drawn(int row) const {
     return slot >= scroll_row_ && slot < scroll_row_ + rows_on_screen();
 }
 
-int TimeView::ruler_step() const { return the_ruler_step(px_per_frame_); }
+int TimeView::ruler_step() const { return ruler_step_for(px_per_frame_); }
 
-TimeView::TimeBefore TimeView::the_before() const {
+TimeView::TimeBefore TimeView::before() const {
     TimeBefore was;
     was.frame = frame_;
     was.start = start_;
@@ -370,7 +370,7 @@ TimeView::TimeBefore TimeView::the_before() const {
     was.grid_height = grid_height_;
     was.grid_width = grid_width_;
     was.drawn_rows = drawn_.size();
-    was.drawn_keys = the_keys_of_the_drawn_rows();
+    was.drawn_keys = keys_of_the_drawn_rows();
     return was;
 }
 
@@ -404,7 +404,7 @@ void TimeView::announce(const TimeBefore &was) {
         emit display_changed();
     //   The four lines answer with cells that enter from four sides: a range or an fps that moved while the frame
     //   stood still still changes them, and so does a filter that let other rows through.
-    const bool the_rows_moved = was.drawn_rows != drawn_.size() || was.drawn_keys != the_keys_of_the_drawn_rows();
+    const bool the_rows_moved = was.drawn_rows != drawn_.size() || was.drawn_keys != keys_of_the_drawn_rows();
     if (the_frame_moved || the_range_moved || the_rows_moved)
         emit labels_changed();
     if (the_rows_moved && the_node_report_ != nullptr)
@@ -412,7 +412,7 @@ void TimeView::announce(const TimeBefore &was) {
 }
 
 void TimeView::set_range(int start_frame, int end_frame) {
-    const TimeBefore was = the_before();
+    const TimeBefore was = before();
     start_ = start_frame;
     end_ = std::max(start_frame, end_frame);
     frame_ = clamped_frame(frame_);
@@ -422,7 +422,7 @@ void TimeView::set_range(int start_frame, int end_frame) {
 }
 
 void TimeView::show_rows(int start_frame, int end_frame, int cursor_frame, bool playing, int fps) {
-    const TimeBefore was = the_before();
+    const TimeBefore was = before();
     playing_ = playing;
     fps_ = fps;
     start_ = start_frame;
@@ -434,14 +434,14 @@ void TimeView::show_rows(int start_frame, int end_frame, int cursor_frame, bool 
 }
 
 void TimeView::show_frame(int frame) {
-    const TimeBefore was = the_before();
+    const TimeBefore was = before();
     frame_ = clamped_frame(frame);
     follow_the_cursor();
     announce(was);
 }
 
 void TimeView::set_marked(const std::vector<std::string> &marked, const std::string &the_main) {
-    const TimeBefore was = the_before();
+    const TimeBefore was = before();
     marked_ = marked;
     the_main_ = the_main;
     choose_the_rows();
@@ -463,7 +463,7 @@ TimeView::Display TimeView::display() const {
 }
 
 int TimeView::set_display(int px_per_frame, int scroll_frame, int scroll_row, int filter) {
-    const TimeBefore was = the_before();
+    const TimeBefore was = before();
     int changed = 0;
     if (px_per_frame >= 0) {
         const int wanted = clamped(px_per_frame, kMinPxPerFrame, kMaxPxPerFrame);
@@ -496,10 +496,10 @@ int TimeView::set_display(int px_per_frame, int scroll_frame, int scroll_row, in
 }
 
 void TimeView::choose_the_rows() {
-    const std::vector<std::string> standing = the_rows_the_selection_stands_on(marked_, the_main_);
+    const std::vector<std::string> standing = rows_the_selection_stands_on(marked_, the_main_);
     std::vector<bool> under_the_selection;
     if (rows_model_ != nullptr && filter_ == RowFilter::Selected)
-        under_the_selection = the_rows_with_their_ancestors(*rows_model_, standing);
+        under_the_selection = rows_with_their_ancestors(*rows_model_, standing);
     const int rows = rows_model_ != nullptr ? rows_model_->rows() : 0;
     drawn_.clear();
     drawn_at_.assign(static_cast<std::size_t>(rows), -1);
@@ -579,7 +579,7 @@ void TimeView::choose_the_filter(const QString &name) {
         return;
     if (named == filter_)
         return;
-    const TimeBefore was = the_before();
+    const TimeBefore was = before();
     filter_ = named;
     choose_the_rows();
     announce(was);
@@ -609,19 +609,19 @@ bool TimeView::a_diamond_reaches(double x, double y) const {
 
 void TimeView::note_the_pointer(double x, double y) {
     gesture_.pointer = region_of(x, y);
-    gesture_.to_slot = drawn_.empty() ? -1 : the_row_on_screen(static_cast<int>(y));
-    gesture_.to_frame = clamped(the_frame_on_screen(static_cast<int>(x)), start_, end_);
+    gesture_.to_slot = drawn_.empty() ? -1 : row_on_screen(static_cast<int>(y));
+    gesture_.to_frame = clamped(frame_on_screen(static_cast<int>(x)), start_, end_);
     const double the_way_x = x - gesture_.press_x;
     const double the_way_y = y - gesture_.press_y;
     gesture_.beyond = the_way_x * the_way_x + the_way_y * the_way_y > kTheBandThreshold * kTheBandThreshold;
     gesture_.band = gesture_.band || gesture_.beyond;
     //   Under the last row there is no cell to band over: the room below the rows is a blank press either way. The
     //   rectangle is the page's own pixels, so it follows the pointer to the grid's edge and stops there.
-    gesture_.band_rect = gesture_.names_a_row() && gesture_.to_slot >= 0
-                             ? the_band_between(gesture_.from_slot, gesture_.to_slot,
-                                                the_frame_on_screen(static_cast<int>(gesture_.press_x)),
-                                                the_frame_on_screen(static_cast<int>(x)))
-                             : QRect();
+    gesture_.band_rect =
+        gesture_.names_a_row() && gesture_.to_slot >= 0
+            ? band_between(gesture_.from_slot, gesture_.to_slot, frame_on_screen(static_cast<int>(gesture_.press_x)),
+                           frame_on_screen(static_cast<int>(x)))
+            : QRect();
 }
 
 void TimeView::note_the_press(double x, double y, int modifiers) {
@@ -634,7 +634,7 @@ void TimeView::note_the_press(double x, double y, int modifiers) {
     gesture_.press_y = y;
     if (gesture_.region == Gesture::Region::Grid)
         gesture_.from_slot = row_at(static_cast<int>(y));
-    gesture_.from_frame = the_frame_on_screen(static_cast<int>(x));
+    gesture_.from_frame = frame_on_screen(static_cast<int>(x));
     if (gesture_.names_a_row()) {
         gesture_.aggregate = rows_model_ != nullptr && rows_model_->row_is_aggregate(table_row_of(gesture_.from_slot));
         gesture_.has_key = cell_of(gesture_.from_slot, gesture_.from_frame);
@@ -711,7 +711,7 @@ void TimeView::slide_to_frame(double position) {
 void TimeView::set_the_grid_extent(int width, int height) {
     if (width == grid_width_ && height == grid_height_)
         return;
-    const TimeBefore was = the_before();
+    const TimeBefore was = before();
     grid_width_ = width;
     grid_height_ = height;
     scroll_frame_ = clamp_scroll_frame(scroll_frame_);
@@ -732,7 +732,7 @@ void TimeView::note_a_row_node(bool built) {
 
 void TimeView::report_the_row_nodes() {
     const int rows = static_cast<int>(drawn_.size());
-    const int keys = static_cast<int>(the_keys_of_the_drawn_rows());
+    const int keys = static_cast<int>(keys_of_the_drawn_rows());
     if (row_nodes_ == reported_row_nodes_ && rows == reported_rows_ && keys == reported_keys_)
         return;
     reported_row_nodes_ = row_nodes_;
@@ -741,12 +741,12 @@ void TimeView::report_the_row_nodes() {
     std::printf("%s\n", mmdm::log_line(mmdm::LogLevel::Ok, "time view: " + std::to_string(row_nodes_) +
                                                                " row delegate(s) carry " +
                                                                std::to_string(drawn_.size()) + " row(s) and " +
-                                                               std::to_string(the_keys_of_the_drawn_rows()) + " key(s)")
+                                                               std::to_string(keys_of_the_drawn_rows()) + " key(s)")
                             .c_str());
     std::fflush(stdout);
 }
 
-std::size_t TimeView::the_keys_of_the_drawn_rows() const {
+std::size_t TimeView::keys_of_the_drawn_rows() const {
     std::size_t keys = 0;
     if (rows_model_ == nullptr)
         return keys;
@@ -803,7 +803,7 @@ std::string TimeView::data_counts_text() const {
     return mmdm::gui::tr("time_view.data_rows")
         .arg(frame_)
         .arg(static_cast<qlonglong>(drawn_.size()))
-        .arg(static_cast<qlonglong>(the_keys_of_the_drawn_rows()))
+        .arg(static_cast<qlonglong>(keys_of_the_drawn_rows()))
         .toStdString();
 }
 
