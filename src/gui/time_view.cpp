@@ -166,15 +166,15 @@ void TimeView::set_the_rows_model(RowsModel *model) {
 
 QObject *TimeView::rows_model() { return filter_model_; }
 
-int TimeView::clamped_frame(int frame) const { return clamped(frame, start_, std::max(start_, end_)); }
+int TimeView::end_frame() const { return std::max(start_, std::max(max_key_frame_, frame_)); }
 
 //   The last frame column the grid can start on: the one where the grid's last column is the last frame, which is
 //   what the end of a bar means. A grid with no room yet cannot say, so the whole range is its answer.
 int TimeView::last_scroll_frame() const {
     const int columns = columns_on_screen();
     if (columns <= 0)
-        return std::max(start_, end_);
-    return start_ + std::max(0, end_ - start_ - columns + 1);
+        return end_frame();
+    return start_ + std::max(0, end_frame() - start_ - columns + 1);
 }
 
 int TimeView::clamp_scroll_frame(int frame) const {
@@ -230,12 +230,12 @@ double TimeView::row_bar_size() const {
 }
 
 double TimeView::frame_bar_position() const {
-    const int frames = end_ - start_ + 1;
+    const int frames = end_frame() - start_ + 1;
     return frames > 0 ? static_cast<double>(scroll_frame_ - start_) / frames : 0.0;
 }
 
 double TimeView::frame_bar_size() const {
-    const int frames = end_ - start_ + 1;
+    const int frames = end_frame() - start_ + 1;
     const int columns = columns_on_screen();
     if (frames <= 0 || columns <= 0)
         return 1.0;
@@ -256,6 +256,8 @@ int TimeView::key_at(int row, double x, double y) const {
     int best = -1;
     double best_distance = 0.0;
     for (const int frame : keys_of_row(row)) {
+        if (frame < start_)
+            continue;
         const double centre_x = x_of_frame(frame);
         const double distance = std::abs(x - centre_x) + std::abs(y - centre_y);
         if (distance > reach)
@@ -360,7 +362,7 @@ TimeView::TimeBefore TimeView::before() const {
     TimeBefore was;
     was.frame = frame_;
     was.start = start_;
-    was.end = end_;
+    was.end = end_frame();
     was.fps = fps_;
     was.playing = playing_;
     was.px = px_per_frame_;
@@ -375,7 +377,7 @@ TimeView::TimeBefore TimeView::before() const {
 }
 
 void TimeView::announce(const TimeBefore &was) {
-    const bool the_range_moved = was.start != start_ || was.end != end_ || was.fps != fps_;
+    const bool the_range_moved = was.start != start_ || was.end != end_frame() || was.fps != fps_;
     const bool the_frame_moved = was.frame != frame_;
     const bool the_switch_moved = was.playing != playing_;
     //   The two bars read the display too: their handles stand on how many rows the filter let through, how many of
@@ -411,31 +413,26 @@ void TimeView::announce(const TimeBefore &was) {
         the_node_report_->start();
 }
 
-void TimeView::set_range(int start_frame, int end_frame) {
-    const TimeBefore was = before();
-    start_ = start_frame;
-    end_ = std::max(start_frame, end_frame);
-    frame_ = clamped_frame(frame_);
-    scroll_frame_ = clamp_scroll_frame(scroll_frame_);
-    scroll_row_ = clamp_scroll_row(scroll_row_);
-    announce(was);
-}
-
-void TimeView::show_rows(int start_frame, int end_frame, int cursor_frame, bool playing, int fps) {
+void TimeView::show_rows(int start_frame, int max_key_frame, int cursor_frame, bool playing, int fps) {
     const TimeBefore was = before();
     playing_ = playing;
     fps_ = fps;
     start_ = start_frame;
-    end_ = std::max(start_frame, end_frame);
-    frame_ = clamped_frame(cursor_frame);
+    max_key_frame_ = max_key_frame;
+    frame_ = std::max(cursor_frame, start_);
+    //   The grid begins where the timeline begins: a new start frame moves the page even though the cursor already
+    //   stands past it, and a page that stayed left of it would paint the frames this session no longer begins at.
+    scroll_frame_ = clamp_scroll_frame(scroll_frame_);
     choose_the_rows();
     follow_the_cursor();
     announce(was);
 }
 
+//   The cursor is bounded on the left by the start frame and by nothing on the right: a frame past every key is a frame
+//   the grid grows a column for, so a refresh that brings one in moves the right end with it.
 void TimeView::show_frame(int frame) {
     const TimeBefore was = before();
-    frame_ = clamped_frame(frame);
+    frame_ = std::max(frame, start_);
     follow_the_cursor();
     announce(was);
 }
@@ -541,7 +538,7 @@ void TimeView::follow_the_cursor() {
 
 void TimeView::land_a_frame(int frame) {
     if (frame_move_)
-        frame_move_(clamped(frame, start_, end_));
+        frame_move_(std::max(frame, start_));
 }
 
 TimeView::FrameSubmission TimeView::submit_frame_text(const QString &text) {
@@ -557,7 +554,7 @@ TimeView::FrameSubmission TimeView::submit_frame_text(const QString &text) {
         return out;
     }
     out.ok = true;
-    out.frame = clamped_frame(asked);
+    out.frame = std::max(asked, start_);
     frame_text_error_.clear();
     land_a_frame(out.frame);
     emit labels_changed();
@@ -567,6 +564,31 @@ TimeView::FrameSubmission TimeView::submit_frame_text(const QString &text) {
 void TimeView::submit_the_frame(const QString &text) { (void)submit_frame_text(text); }
 
 QString TimeView::frame_text() const { return QString::number(frame_); }
+
+TimeView::FrameSubmission TimeView::submit_start_text(const QString &text) {
+    FrameSubmission out;
+    const QString trimmed = text.trimmed();
+    bool is_a_number = false;
+    const int asked = trimmed.toInt(&is_a_number);
+    if (trimmed.isEmpty() || !is_a_number) {
+        out.problem = "the start box holds '" + trimmed.toStdString() +
+                      "', and that is not a whole frame number; the start frame did not move";
+        frame_text_error_ = out.problem;
+        emit labels_changed();
+        return out;
+    }
+    out.ok = true;
+    out.frame = asked;
+    frame_text_error_.clear();
+    if (start_move_)
+        start_move_(asked);
+    emit labels_changed();
+    return out;
+}
+
+void TimeView::submit_the_start(const QString &text) { (void)submit_start_text(text); }
+
+QString TimeView::start_text() const { return QString::number(start_); }
 
 void TimeView::play_pause_pressed() {
     if (play_pause_)
@@ -610,7 +632,7 @@ bool TimeView::a_diamond_reaches(double x, double y) const {
 void TimeView::note_the_pointer(double x, double y) {
     gesture_.pointer = region_of(x, y);
     gesture_.to_slot = drawn_.empty() ? -1 : row_on_screen(static_cast<int>(y));
-    gesture_.to_frame = clamped(frame_on_screen(static_cast<int>(x)), start_, end_);
+    gesture_.to_frame = clamped(frame_on_screen(static_cast<int>(x)), start_, end_frame());
     const double the_way_x = x - gesture_.press_x;
     const double the_way_y = y - gesture_.press_y;
     gesture_.beyond = the_way_x * the_way_x + the_way_y * the_way_y > kTheBandThreshold * kTheBandThreshold;
@@ -704,7 +726,7 @@ void TimeView::slide_to_row(double position) {
 }
 
 void TimeView::slide_to_frame(double position) {
-    const int frames = end_ - start_ + 1;
+    const int frames = end_frame() - start_ + 1;
     set_display(-1, start_ + static_cast<int>(std::lround(position * frames)), -1, -1);
 }
 
@@ -750,12 +772,18 @@ std::size_t TimeView::keys_of_the_drawn_rows() const {
     std::size_t keys = 0;
     if (rows_model_ == nullptr)
         return keys;
-    for (const int source : drawn_)
-        keys += rows_model_->key_frames_of(source).size();
+    for (const int source : drawn_) {
+        for (const int frame : rows_model_->key_frames_of(source)) {
+            if (frame >= start_)
+                ++keys;
+        }
+    }
     return keys;
 }
 
 void TimeView::set_frame_move_callback(std::function<void(int frame)> callback) { frame_move_ = std::move(callback); }
+
+void TimeView::set_start_move_callback(std::function<void(int frame)> callback) { start_move_ = std::move(callback); }
 
 void TimeView::set_play_pause_callback(std::function<void()> callback) { play_pause_ = std::move(callback); }
 
@@ -786,8 +814,12 @@ QString TimeView::filter_all_label() const { return mmdm::gui::tr("time_view.fil
 
 QString TimeView::frame_tip() { return mmdm::gui::tr("time_view.frame_tooltip"); }
 
+QString TimeView::start_label() const { return mmdm::gui::tr("time_view.start"); }
+
+QString TimeView::start_tip() const { return mmdm::gui::tr("time_view.start_tooltip"); }
+
 std::string TimeView::range_text() const {
-    return mmdm::gui::tr("time_view.range").arg(frame_).arg(start_).arg(end_).toStdString();
+    return mmdm::gui::tr("time_view.range").arg(frame_).arg(start_).arg(end_frame()).toStdString();
 }
 
 std::string TimeView::time_text() const {

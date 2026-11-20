@@ -84,7 +84,7 @@ struct TheProjection {
     std::string main;
     session::KeySelection selected_keys;
     int start_frame = 0;
-    int end_frame = 0;
+    int max_key_frame = 0;
     int fps = 0;
     int playhead = 0;
     bool playing = false;

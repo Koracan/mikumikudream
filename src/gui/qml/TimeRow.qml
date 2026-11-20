@@ -46,6 +46,7 @@ Item {
         property int theZoom: backend.timeView.zoom
         property int theHalf: backend.timeView.diamondPaintHalf
         property int theScrollFrame: backend.timeView.scrollFrame
+        property int theStartFrame: backend.timeView.startFrame
         property int theLabelWidth: backend.timeView.labelWidth
         property int theLineX: backend.timeView.lineX
         property var theKeys: theRow.theKeyFrames
@@ -55,6 +56,7 @@ Item {
         onTheZoomChanged: requestPaint()
         onTheHalfChanged: requestPaint()
         onTheScrollFrameChanged: requestPaint()
+        onTheStartFrameChanged: requestPaint()
         onTheLineXChanged: requestPaint()
         onTheKeysChanged: requestPaint()
         onTheSelectedFramesChanged: requestPaint()
@@ -91,6 +93,9 @@ Item {
                 ctx.fillRect(lineX - lineWidth / 2, 0, lineWidth, height);
             }
             for (let at = 0; at < keys.length; ++at) {
+                //   The grid begins at the start frame: a key before it is still in the motion and is not drawn.
+                if (keys[at] < theStartFrame)
+                    continue;
                 const x = labelWidth + (keys[at] - scrollFrame) * zoom;
                 if (x < labelWidth - 4 || x > width + 4)
                     continue;
