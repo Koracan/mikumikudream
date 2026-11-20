@@ -1,12 +1,16 @@
 #include "operators/frame_family.h"
 
+#include "core/project_value.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
 #include "operators/values.h"
 #include "operators/world.h"
+#include "operators/write_gates.h"
 #include "session/view.h"
 #include "session/view_write.h"
+
+#include <limits>
 
 namespace mmdm {
 namespace operators {
@@ -59,6 +63,55 @@ void write_the_step_data(OperatorData &data, FrameIndex from, long long asked, b
     if (clamped)
         data.key("clamped").truth(true);
     write_the_move_data(data, frame, start, max_key, moved, read, account);
+}
+
+//   The start frame's own answer: the frame the timeline now begins at, the frame the cursor stands on afterwards (a
+//   cursor that stood before the new start frame is brought along), and whether this call moved anything.
+void write_the_start_frame_data(OperatorData &data, FrameIndex start, FrameIndex frame, bool moved) {
+    data.key("start_frame").integer(static_cast<long long>(start));
+    data.key("frame").integer(static_cast<long long>(frame));
+    if (moved)
+        data.key("written").truth(true);
+    else
+        data.key("no_op").truth(true);
+}
+
+//   The one writable end of the timeline. The document's own cell is written, and the cursor is brought along in the
+//   same write when it stood before the new start frame: the view is moved so that the session never stands on a frame
+//   its timeline no longer begins at. The undo step this makes carries the document and not the cursor.
+AnswerWith<EditData, session::View> start_frame_written(const Params &params, OperatorData data, const EditData &edit,
+                                                        const session::View &view, const session::EditStack &) {
+    const std::string op = "set_start_frame";
+    const long long asked = param_integer(params, "frame");
+    const long long most = static_cast<long long>(std::numeric_limits<FrameIndex>::max());
+    if (asked < 0 || asked > most) {
+        AnswerWith<EditData, session::View> answer;
+        answer.edit() = edit;
+        answer.view() = view;
+        answer.refuse(op + ": refusing: the start frame " + std::to_string(asked) +
+                      " is not a frame this timeline can hold (the range is 0 to " + std::to_string(most) +
+                      "); nothing was written, and both the start frame and the cursor are kept as they were");
+        return answer;
+    }
+    const FrameIndex start = static_cast<FrameIndex>(asked);
+    const TimelineValue &timeline = edit.project().timeline();
+    const FrameIndex standing = static_cast<FrameIndex>(display_frame(edit, view));
+    AnswerWith<EditData, session::View> answer;
+    answer.edit() = edit;
+    answer.view() = view;
+    if (start == timeline.start_frame()) {
+        write_the_start_frame_data(data, start, standing, false);
+        return answer;
+    }
+    WrittenEdit written =
+        a_project_written(edit, project_with_the_timeline(edit.project(), TimelineValue(start, timeline.fps())));
+    answer.edit() = std::move(written.value);
+    if (standing < start) {
+        answer.view() = session::write_the_cursor(view, start);
+        world_stands_on_the_frame(answer.edit(), answer.view(), start);
+    }
+    write_the_start_frame_data(data, start, standing < start ? start : standing, true);
+    return answer;
 }
 
 //   One move of the frame cursor, and the world brought to the frame it lands on. The world is a cache: it changes what
@@ -120,6 +173,10 @@ static_assert(writes_of_the_implementation<decltype(&cursor_stands_on_the_frame)
 static_assert(writes_of_the_implementation<decltype(&cursor_steps_from_where_it_stands)> == Writes{false, true, false});
 static_assert(!touches_the_state_of_the_implementation<decltype(&cursor_stands_on_the_frame)>);
 static_assert(!touches_the_state_of_the_implementation<decltype(&cursor_steps_from_where_it_stands)>);
+//   The start frame is the one writer of this family whose face carries the document as well: raising it brings the
+//   cursor along in the same write.
+static_assert(writes_of_the_implementation<decltype(&start_frame_written)> == Writes{true, true, false});
+static_assert(!touches_the_state_of_the_implementation<decltype(&start_frame_written)>);
 
 template <class Implementation>
 Operator a_frame_write(const char *name, OperatorVisibility visibility, Implementation run) {
@@ -167,6 +224,27 @@ void register_the_frame_family() {
         write_the_step_data(data, 0, 0, false, 0, 0, 0, false, WorldRead{}, WorldAccount{});
     };
     add_operator(step_frame);
+
+    Operator set_start_frame = a_frame_write("set_start_frame", OperatorVisibility::Visible, start_frame_written);
+    set_start_frame.summary =
+        "move the one writable end of the timeline: set_start_frame(frame). It writes the document's own start frame (one"
+        " undo step, and the project file carries it), and a cursor that stood before the new start frame is brought to"
+        " it in the same write, so the session never stands on a frame its timeline no longer begins at. The range is 0"
+        " to the largest frame number: anything else is refused by name and neither the start frame nor the cursor"
+        " moves. Keys before the new start frame stay in the motion (they are hidden, not deleted). Its data answers the"
+        " start frame, the frame the cursor stands on afterwards and whether this call moved anything (written, or no_op"
+        " when the timeline already began there)";
+    set_start_frame.params = {
+        OperatorParam{"frame", true,
+                      "the frame this session begins at, as a whole number from 0 to the largest frame number (a frame"
+                      " outside that range is refused rather than clamped)",
+                      "", ParamType::Integer, false}};
+    set_start_frame.declares_the_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_the_start_frame_data(data, 0, 0, true);
+        write_the_start_frame_data(data, 0, 0, false);
+    };
+    add_operator(set_start_frame);
 }
 
 }

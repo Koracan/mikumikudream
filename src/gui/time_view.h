@@ -78,6 +78,9 @@ class TimeView : public QObject {
     Q_PROPERTY(QString dataText READ data_text_q NOTIFY labels_changed)
     Q_PROPERTY(QString dataCountsText READ data_counts_q NOTIFY labels_changed)
     Q_PROPERTY(QString frameText READ frame_text NOTIFY frame_changed)
+    Q_PROPERTY(QString startText READ start_text NOTIFY range_changed)
+    Q_PROPERTY(QString startLabel READ start_label NOTIFY language_changed)
+    Q_PROPERTY(QString startTip READ start_tip NOTIFY language_changed)
     Q_PROPERTY(QString playLabel READ play_label NOTIFY playing_changed)
     Q_PROPERTY(QString filterSelectedLabel READ filter_selected_label NOTIFY language_changed)
     Q_PROPERTY(QString filterKeysLabel READ filter_keys_label NOTIFY language_changed)
@@ -140,8 +143,13 @@ class TimeView : public QObject {
     FrameSubmission submit_frame_text(const QString &text);
     QString frame_text() const;
     std::string frame_text_error() const { return frame_text_error_; }
+    //   The start box takes the same two answers the frame box does, and decides nothing the door decides: it parses the
+    //   text and hands the number on, so a frame the timeline cannot hold is refused by the call and not by this box.
+    FrameSubmission submit_start_text(const QString &text);
+    QString start_text() const;
 
     void set_frame_move_callback(std::function<void(int frame)> callback);
+    void set_start_move_callback(std::function<void(int frame)> callback);
     void set_play_pause_callback(std::function<void()> callback);
     //   The one thing this view does with a gesture it has recorded: it tells the window, which runs the gesture's
     //   script. The view decides nothing itself - what a press means is the script's call, made from the answer below.
@@ -198,6 +206,8 @@ class TimeView : public QObject {
     std::string data_text() const;
     std::string data_counts_text() const;
     QString frame_tip();
+    QString start_label() const;
+    QString start_tip() const;
 
     int zoom() const { return px_per_frame_; }
     int scroll_frame() const { return scroll_frame_; }
@@ -226,6 +236,7 @@ class TimeView : public QObject {
     bool row_is_drawn(int row) const;
 
     Q_INVOKABLE void submit_the_frame(const QString &text);
+    Q_INVOKABLE void submit_the_start(const QString &text);
     Q_INVOKABLE void play_pause_pressed();
     Q_INVOKABLE void choose_the_filter(const QString &name);
     Q_INVOKABLE void press_the_grid(double x, double y, int modifiers);
@@ -348,6 +359,7 @@ class TimeView : public QObject {
     bool band_active_ = false;
     std::string frame_text_error_;
     std::function<void(int)> frame_move_;
+    std::function<void(int)> start_move_;
     std::function<void()> play_pause_;
     std::function<void()> gesture_happened_;
     std::function<void()> delete_pressed_;

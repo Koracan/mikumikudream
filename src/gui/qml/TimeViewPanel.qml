@@ -45,6 +45,43 @@ Rectangle {
                     Component.onCompleted: backend.register_named("mmdm_time_view_play", thePlay)
                 }
 
+                Label {
+                    objectName: "mmdm_time_view_start_label"
+                    text: backend.timeView.startLabel
+                    height: thePlay.height
+                    verticalAlignment: Text.AlignVCenter
+                    color: backend.colorWindowText
+                }
+
+                TextField {
+                    id: theStart
+                    objectName: "mmdm_time_view_start"
+                    width: 80
+                    horizontalAlignment: TextInput.AlignRight
+                    validator: IntValidator {
+                    }
+                    onEditingFinished: {
+                        backend.timeView.submit_the_start(text);
+                        text = backend.timeView.startText;
+                    }
+                    onActiveFocusChanged: if (theStart.activeFocus)
+                        theStart.selectAll()
+                    ToolTip.text: backend.timeView.startTip
+                    ToolTip.visible: theStartHover.hovered
+                    HoverHandler {
+                        id: theStartHover
+                    }
+                    Component.onCompleted: backend.register_named("mmdm_time_view_start", theStart)
+
+                    Binding {
+                        target: theStart
+                        property: "text"
+                        value: backend.timeView.startText
+                        when: !theStart.activeFocus
+                        restoreMode: Binding.RestoreBindingOrValue
+                    }
+                }
+
                 TextField {
                     id: theFrame
                     objectName: "mmdm_time_view_frame"

@@ -286,6 +286,13 @@ void write_the_time_frame_data(OperatorData &data, const std::string &text, long
     data.key("frame").integer(frame);
 }
 
+//   One text typed into the start box, and the frame the box handed on: what the timeline's start frame became is a
+//   reading's answer, because the cell's write lands on a later turn of this window's own publish.
+void write_the_time_start_data(OperatorData &data, const std::string &text, long long frame) {
+    data.key("text").text(text);
+    data.key("frame").integer(frame);
+}
+
 //   How far the playback was advanced and where it landed inside the track.
 void write_the_play_data(OperatorData &data, long long ticks, long long frame, long long start, long long end) {
     data.key("ticks").integer(ticks);
@@ -445,6 +452,36 @@ void register_the_time_calls() {
             }
             answer.view() = session::write_the_cursor(view, submitted.frame);
             write_the_time_frame_data(data, text, submitted.frame);
+            return answer;
+        }));
+
+    add_operator(a_call_with_data(
+        "time_start",
+        "type into the start box of the time view and answer the words it held and the frame it handed on",
+        {
+            {"text", true, "the text the start box holds, unchanged (the refusal quotes it back)", "",
+             operators::ParamType::Text},
+        },
+        [](io::DataSink &sink) {
+            OperatorData data(sink);
+            write_the_time_start_data(data, std::string(), 0);
+        },
+        [](const Params &params, OperatorData data, const EditData &, const session::View &,
+           const session::EditStack &) {
+            Answer answer;
+            MainWindow *window = window_of_this_run();
+            TimeView *time_view = window != nullptr ? window->time_view() : nullptr;
+            if (time_view == nullptr) {
+                answer.refuse("time_start: this run has no time view, so there is no start box; nothing was done");
+                return answer;
+            }
+            const std::string text{operators::param_text(params, "text")};
+            const TimeView::FrameSubmission submitted = time_view->submit_start_text(QString::fromStdString(text));
+            if (!submitted.ok) {
+                answer.refuse("time_start: refusing: " + submitted.problem);
+                return answer;
+            }
+            write_the_time_start_data(data, text, submitted.frame);
             return answer;
         }));
 
