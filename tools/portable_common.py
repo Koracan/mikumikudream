@@ -317,6 +317,34 @@ def render_env(language, extra=None):
     return purified_env(values)
 
 
+SCRIPT_DIR = "src/python_scripts"
+
+#   The scripts are the directory: a script written tomorrow ships without anyone listing it here. Only the reason is
+#   written by name, because a reason cannot be derived; a name this table does not know still gets one, which says what
+#   the directory as a whole is for.
+SCRIPT_REASONS = {
+    "save_project.py": "the built-in script behind the File menu's save row and the save branch of the close-the-window flow: it reads where the session already writes, asks for a path only when there is none, and then calls the save_project operator",
+    "close_window.py": "the built-in script behind the File menu's quit row: it reads the save point, asks the one question the three answers belong to, runs the save row when the answer is save, and closes the window otherwise",
+    "time_view_gesture.py": "the built-in script behind the time view's pointer: the window answers the gesture the pointer makes and hands that answer to this script, which decides what the gesture means -- a release on the ruler moves the cursor, a release on the grid takes the block between the pointer's row and the anchor or the one key it stands on (a plain click replaces the set, control adds that key or takes it out again, shift takes the block), and a band takes every key the rectangle covers",
+    "import_model.py": "the built-in script behind the File menu's import-model row: it asks for a model path through the one dialog and, when the person cancelled, prints that nothing was imported and calls no operator at all; otherwise it calls add_model",
+    "import_motion.py": "the built-in script behind the File menu's import-motion row: it asks for a motion path through the one dialog and, when the person cancelled, prints that nothing was imported and calls no operator at all; otherwise it calls open_motion",
+    "open_project.py": "the built-in script behind the File menu's open-project row: it asks for a project path through the one dialog and, when the person cancelled, prints that nothing was opened and calls no operator at all; otherwise it calls open_project",
+    "export_baked_vmd.py": "the built-in script behind the File menu's export row: it asks where to write through the one dialog and, when the person cancelled, prints that nothing was exported and calls no operator at all; otherwise it calls export_baked_vmd",
+    "timeline_probe.py": "the timeline driver an unattended run uses: it walks the cursor over a few frames, starts the playback, lets two beats go by, reads the playback cell and puts the cursor back",
+    "gizmo_probe.py": "the gizmo driver an unattended run uses: it selects a bone, reads where that bone lands on the screen, presses there, drags one step, lets go and reads the pixel again",
+    "gizmo_window.py": "the same gizmo drive with a flush named after each edit: it is the arm that reads the picture the window hands over after every step",
+}
+
+SCRIPT_REASON = ("a built-in script of this tree: the window runs it or a menu row names it as a path under the data"
+                 " root, and it decides what to do entirely out of operator calls, so a run prints the same per-call"
+                 " facts as any other script")
+
+
+def built_in_scripts():
+    root = os.path.join(REPO_ROOT, SCRIPT_DIR)
+    return sorted(name for name in os.listdir(root) if name.endswith(".py"))
+
+
 PACKAGE_TEXT_FILES = (
     dict(path=api_doc.API_DOC_PATH, origin="generated:" + api_doc.GENERATED_API_JSON_DOC,
          component="docs",
@@ -346,34 +374,10 @@ PACKAGE_TEXT_FILES = (
     dict(path=I18N_CATALOG_REL, origin="repo:" + I18N_CATALOG_REL, component="app",
          why="the interface text catalog: tr() looks for it at <exe dir>/i18n/catalog.tsv, and the text of every language in the package lives in that one file"
              "(at run time the user region picks from it); without it every menu item in the window becomes a key -- worse than not shipping it."),
-) + (
-    dict(path="python_scripts/save_project.py",
-         origin="repo:src/python_scripts/save_project.py", component="app",
-         why="the built-in script behind the File menu's save row and the save branch of the close-the-window flow: it reads where the session already writes, asks for a path only when there is none, and then calls the save_project operator. Shipped byte for byte, in the directory the menu row names as a path under the data root."),
-    dict(path="python_scripts/close_window.py",
-         origin="repo:src/python_scripts/close_window.py", component="app",
-         why="the built-in script behind the File menu's quit row: it reads the save point, asks the one question the three answers belong to, runs the save row when the answer is save, and closes the window otherwise. Shipped byte for byte, in the directory the menu row names as a path under the data root."),
-    dict(path="python_scripts/import_model.py",
-         origin="repo:src/python_scripts/import_model.py", component="app",
-         why="the built-in script behind the File menu's import-model row: it asks for a model path through the one dialog and, when the person cancelled, prints that nothing was imported and calls no operator at all; otherwise it calls add_model. Shipped byte for byte, in the directory the menu row names as a path under the data root."),
-    dict(path="python_scripts/import_motion.py",
-         origin="repo:src/python_scripts/import_motion.py", component="app",
-         why="the built-in script behind the File menu's import-motion row: it asks for a motion path through the one dialog and, when the person cancelled, prints that nothing was imported and calls no operator at all; otherwise it calls open_motion. Shipped byte for byte, in the directory the menu row names as a path under the data root."),
-    dict(path="python_scripts/open_project.py",
-         origin="repo:src/python_scripts/open_project.py", component="app",
-         why="the built-in script behind the File menu's open-project row: it asks for a project path through the one dialog and, when the person cancelled, prints that nothing was opened and calls no operator at all; otherwise it calls open_project. Shipped byte for byte, in the directory the menu row names as a path under the data root."),
-    dict(path="python_scripts/export_baked_vmd.py",
-         origin="repo:src/python_scripts/export_baked_vmd.py", component="app",
-         why="the built-in script behind the File menu's export row: it asks where to write through the one dialog and, when the person cancelled, prints that nothing was exported and calls no operator at all; otherwise it calls export_baked_vmd. Shipped byte for byte, in the directory the menu row names as a path under the data root."),
-    dict(path="python_scripts/timeline_probe.py",
-         origin="repo:src/python_scripts/timeline_probe.py", component="app",
-         why="the timeline driver an unattended run uses: it walks the cursor over a few frames, starts the playback, lets two beats go by, reads the playback cell and puts the cursor back. Every step is an operator call, so the run prints the same per-call facts as any other script. Shipped byte for byte, in the directory the data root carries."),
-    dict(path="python_scripts/gizmo_probe.py",
-         origin="repo:src/python_scripts/gizmo_probe.py", component="app",
-         why="the gizmo driver an unattended run uses: it selects a bone, reads where that bone lands on the screen, presses there, drags one step, lets go and reads the pixel again. Every step is an operator call. Shipped byte for byte, in the directory the data root carries."),
-    dict(path="python_scripts/gizmo_window.py",
-         origin="repo:src/python_scripts/gizmo_window.py", component="app",
-         why="the same gizmo drive with a flush named after each edit: it is the arm that reads the picture the window hands over after every step. Shipped byte for byte, in the directory the data root carries."),
+) + tuple(
+    dict(path="python_scripts/" + name, origin="repo:%s/%s" % (SCRIPT_DIR, name), component="app",
+         why=SCRIPT_REASONS.get(name, SCRIPT_REASON))
+    for name in built_in_scripts()
 ) + tuple(
     dict(path=readme_name(language), origin="generated:readme", component="app",
          why="the %s language copy of the README: the interface text is split per language and the reader picks the one for their region"
