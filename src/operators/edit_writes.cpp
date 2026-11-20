@@ -4,7 +4,7 @@
 
 #include "session/edit_data_write.h"
 #include "core/edit_values.h"
-#include "eval/ik_cli_text.h"
+#include "core/log_line.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
 #include "eval/vmd_draft.h"
@@ -444,21 +444,18 @@ bool same_camera_key(const CameraKeyframe &left, const CameraKeyframe &right) {
            left.ifov.x2 == right.ifov.x2 && left.ifov.y2 == right.ifov.y2;
 }
 
-//   The three numbers a camera key is given, parsed off the two triples and the two singles; the refusal names the
-//   parameter it could not read.
-std::string camera_numbers_read(const Params &params, CameraNumbers *numbers) {
-    const std::string op = "motion_set_camera_key";
-    std::string why;
-    if (!ik_parse_triple(param_text(params, "look_at"), numbers->look_at, why))
-        return op + ": refusing: --look_at needs x,y,z (" + why + "); nothing was written";
-    if (!ik_parse_triple(param_text(params, "angle"), numbers->angle, why))
-        return op + ": refusing: --angle needs x,y,z in radians (" + why + "); nothing was written";
-    (void)param_number(params, op, "distance", &numbers->distance);
-    (void)param_number(params, op, "fov", &numbers->fov);
-    const std::string perspective = param_text(params, "perspective");
-    if (!perspective.empty() && perspective != "on" && perspective != "off")
-        return op + ": refusing: --perspective must be on or off (got '" + perspective + "'); nothing was written";
-    return {};
+//   The six numbers a camera key is given, read off the declaration that already refused every other kind: the three
+//   of a triple and the three singles. Not naming the perspective names the perspective camera, which is this call's
+//   default.
+void camera_numbers_read(const Params &params, CameraNumbers *numbers) {
+    const NumbersView look_at = param_numbers(params, "look_at");
+    const NumbersView angle = param_numbers(params, "angle");
+    numbers->look_at =
+        Vec3{static_cast<float>(look_at[0]), static_cast<float>(look_at[1]), static_cast<float>(look_at[2])};
+    numbers->angle = Vec3{static_cast<float>(angle[0]), static_cast<float>(angle[1]), static_cast<float>(angle[2])};
+    numbers->distance = param_number(params, "distance");
+    numbers->fov = param_number(params, "fov");
+    numbers->perspective = param_named(params, "perspective") ? param_switch(params, "perspective") : true;
 }
 
 namespace {
@@ -474,7 +471,7 @@ std::string flag_scope_refusal(const std::string &op, const Params &params, cons
 }
 
 std::string motion_set_key_rules(const Params &params) {
-    if (!param_text(params, "translation").empty() || !param_text(params, "rotation").empty())
+    if (!param_numbers(params, "translation").empty() || !param_numbers(params, "rotation").empty())
         return {};
     return "motion_set_key: refusing to run because --translation and --rotation were both omitted (or given with an"
            " empty value): the operator would rewrite the key at (--bone, --frame) with no new value at all, and the"
@@ -504,8 +501,8 @@ std::string motion_set_camera_key_rules(const Params &params) {
     return {};
 }
 
-OperatorParam a_param(const char *name, bool required, const char *help, ParamType type) {
-    return OperatorParam{name, required, help, "", type};
+OperatorParam a_param(const char *name, bool required, const char *help, ParamType type, std::uint8_t count = 0) {
+    return OperatorParam{name, required, help, "", type, count};
 }
 
 template <class Implementation> Operator a_write(const char *name, Implementation run) {
@@ -535,8 +532,8 @@ void register_the_edit_writes_family() {
                 "the frame to key: any non-negative frame below the absurd bound. A frame past the motion's last key"
                 " extends the motion there",
                 ParamType::Integer),
-        a_param("translation", false, "x,y,z in MMD units, written exactly as given", ParamType::Numbers),
-        a_param("rotation", false, "x,y,z,w quaternion in VMD order, written exactly as given", ParamType::Numbers)};
+        a_param("translation", false, "x,y,z in MMD units, written exactly as given", ParamType::Numbers, 3),
+        a_param("rotation", false, "x,y,z,w quaternion in VMD order, written exactly as given", ParamType::Numbers, 4)};
     set_key.rules_of_the_call = motion_set_key_rules;
     set_key.declares_the_data = [](io::DataSink &sink) {
         BoneKeyOutcome moved;
@@ -610,7 +607,7 @@ void register_the_edit_writes_family() {
                     OperatorParam{"channel", true, "which of the key's four curves is written", kBoneCurveChannelNames,
                                   ParamType::Text},
                     a_param("curve", true, "the four whole numbers x1,y1,x2,y2 of that channel's curve, each in 0..255",
-                            ParamType::Numbers),
+                            ParamType::Numbers, 4),
                     a_param("model", false,
                             "which model this call writes into, by the identity the readings report (#3)",
                             ParamType::Text)};
@@ -692,15 +689,14 @@ void register_the_edit_writes_family() {
                      " was inserted or replaced";
     camera.params = {
         a_param("frame", true, "the frame to key", ParamType::Integer),
-        a_param("look_at", true, "the point the camera looks at, three comma separated numbers", ParamType::Numbers),
-        a_param("angle", true, "the camera's own rotation in radians, three comma separated numbers",
-                ParamType::Numbers),
+        a_param("look_at", true, "the point the camera looks at, three numbers", ParamType::Numbers, 3),
+        a_param("angle", true, "the camera's own rotation in radians, three numbers", ParamType::Numbers, 3),
         a_param("distance", true, "the MMD camera's distance (NEGATIVE means the eye stands in front of the point)",
                 ParamType::Number),
         a_param("fov", true, "the field of view in degrees, rounded to the whole degrees a VMD key holds",
                 ParamType::Number),
-        OperatorParam{"perspective", false, "on for the perspective camera and off for the orthographic one", "on,off",
-                      ParamType::Switch},
+        OperatorParam{"perspective", false, "true for the perspective camera and false for the orthographic one",
+                      "true,false", ParamType::Switch},
         a_param("model", false, "not accepted by the window: the camera track belongs to the scene", ParamType::Text),
         a_param("motion", false, "not accepted by the window: the camera track belongs to the scene", ParamType::Text),
         a_param("output", false, "not accepted by the window: it leaves saving to the host", ParamType::Text)};
@@ -733,8 +729,8 @@ void register_the_edit_writes_family() {
     controller.params = {
         a_param("name", true, "the controller (or the bone) whose value is written", ParamType::Text),
         a_param("frame", true, "the frame to write, as a whole number", ParamType::Integer),
-        a_param("position", false, "x,y,z: the value relative to the captured rest position", ParamType::Numbers),
-        a_param("rotation", false, "x,y,z,w quaternion in VMD order", ParamType::Numbers),
+        a_param("position", false, "x,y,z: the value relative to the captured rest position", ParamType::Numbers, 3),
+        a_param("rotation", false, "x,y,z,w quaternion in VMD order", ParamType::Numbers, 4),
         a_param("model", false, "which model this call writes into", ParamType::Text)};
     controller.declares_the_data = [](io::DataSink &sink) {
         OperatorData data(sink);
@@ -767,8 +763,8 @@ void register_the_edit_writes_family() {
         " the state it already has changes nothing and is not an error, and the profile's name is always"
         " the real name; no_op when the document's physics cell already stood where the call puts it, written when it"
         " turned";
-    physics.params = {
-        a_param("on", true, "on = the named physics profile, off = no physics (pure FK/IK)", ParamType::Switch)};
+    physics.params = {OperatorParam{"on", true, "true = the named physics profile, false = no physics (pure FK/IK)",
+                                    "true,false", ParamType::Switch}};
     physics.declares_the_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_the_physics_data(data, true, std::string(), 0, true);

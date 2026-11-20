@@ -81,18 +81,17 @@ void write_the_fold_data(OperatorData &data, const ControllerFold &fold) {
 AnswerWith<EditData> frame_taken_over(const Params &params, OperatorData data, const EditData &edit,
                                       const session::View &view, const session::EditStack &) {
     const std::string op = "ik_takeover";
-    const std::string chain = param_text(params, "chain");
+    const std::string chain{param_text(params, "chain")};
     if (chain.empty() || chain == reserved_none_text())
         return a_refusal(edit, op + ": refusing: the interactive entry needs --chain <the controller you grabbed>: name"
                                     " the IK bone itself (or the constraint's name / index). Without it there is no way"
                                     " to tell which chain this gesture is about");
-    if (param_text(params, "frame").empty())
-        return a_refusal(edit, op + ": refusing: the interactive entry needs --frame <N> (the frame the user is on)");
-    int frame = 0;
-    (void)param_integer(params, op, "frame", &frame);
+    if (!param_named(params, "frame"))
+        return a_refusal(edit, op + ": the interactive entry needs --frame <N> (the frame the user is on)");
+    const long long frame = param_integer(params, "frame");
     if (frame < 0)
-        return a_refusal(edit, op + ": refusing: --frame must be an integer in [0, 2147483647], got '" +
-                                   param_text(params, "frame") + "'");
+        return a_refusal(edit,
+                         op + ": --frame must be an integer in [0, 2147483647], got '" + std::to_string(frame) + "'");
     std::size_t model = 0;
     std::string why;
     if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &why))

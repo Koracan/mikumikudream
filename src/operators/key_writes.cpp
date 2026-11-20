@@ -1,7 +1,7 @@
 #include "operators/edit_writes_internal.h"
 
 #include "session/edit_data_write.h"
-#include "eval/ik_cli_text.h"
+#include "core/log_line.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
 #include "eval/vmd_draft.h"
@@ -108,38 +108,23 @@ AnswerWith<EditData> bone_key_set(const Params &params, OperatorData data, const
     std::string why;
     if (!model_of_this_call(params, edit, view, &cells, &why))
         return a_refusal(edit, model_refused(op, why));
-    const std::string translation_text = param_text(params, "translation");
-    const std::string rotation_text = param_text(params, "rotation");
-    const bool has_translation = !translation_text.empty();
-    const bool has_rotation = !rotation_text.empty();
-    Vec3 translation;
-    Vec4 rotation;
-    std::string problem;
-    if (has_translation && !ik_parse_triple(translation_text, translation, problem))
-        return a_refusal(edit, op + ": refusing: --translation needs x,y,z (" + problem + "); nothing was written");
-    if (has_rotation) {
-        const std::vector<std::string> parts = ik_split(rotation_text, ',');
-        if (parts.size() != 4)
-            return a_refusal(edit, op + ": refusing: --rotation expects four comma separated numbers (x,y,z,w), got '" +
-                                       rotation_text + "'; nothing was written");
-        double values[4] = {0.0, 0.0, 0.0, 0.0};
-        for (std::size_t i = 0; i < 4; i++) {
-            if (!ik_parse_float(parts[i], values[i]))
-                return a_refusal(edit, op + ": refusing: --rotation expects a number, got '" + ik_trim(parts[i]) +
-                                           "' (in '" + rotation_text + "'); nothing was written");
-        }
-        rotation = Vec4{static_cast<float>(values[0]), static_cast<float>(values[1]), static_cast<float>(values[2]),
-                        static_cast<float>(values[3])};
-    }
-    int frame = 0;
-    (void)param_integer(params, op, "frame", &frame);
-    BoneKeyOutcome outcome =
-        bone_key_written(edit, cells, op, BoneKeyEditKind::Set, param_text(params, "bone"),
+    const NumbersView translation_numbers = param_numbers(params, "translation");
+    const NumbersView rotation_numbers = param_numbers(params, "rotation");
+    const bool has_translation = !translation_numbers.empty();
+    const bool has_rotation = !rotation_numbers.empty();
+    const Vec3 translation{static_cast<float>(translation_numbers[0]), static_cast<float>(translation_numbers[1]),
+                           static_cast<float>(translation_numbers[2])};
+    const Vec4 rotation{static_cast<float>(rotation_numbers[0]), static_cast<float>(rotation_numbers[1]),
+                        static_cast<float>(rotation_numbers[2]), static_cast<float>(rotation_numbers[3])};
+    const long long frame = param_integer(params, "frame");
+    const BoneKeyOutcome outcome =
+        bone_key_written(edit, cells, op, BoneKeyEditKind::Set, std::string(param_text(params, "bone")),
                          static_cast<FrameIndex>(frame), has_translation, translation, has_rotation, rotation);
     if (!outcome.ok)
         return a_refusal(edit, outcome.refusal);
     if (data.writing())
-        write_the_key_data(*data.sink, param_text(params, "bone"), static_cast<FrameIndex>(frame), outcome);
+        write_the_key_data(*data.sink, std::string(param_text(params, "bone")), static_cast<FrameIndex>(frame),
+                           outcome);
     return an_answer(std::move(*outcome.value));
 }
 
@@ -150,9 +135,8 @@ AnswerWith<EditData> bone_key_deleted(const Params &params, OperatorData data, c
     std::string why;
     if (!model_of_this_call(params, edit, view, &cells, &why))
         return a_refusal(edit, model_refused(op, why));
-    int frame = 0;
-    (void)param_integer(params, op, "frame", &frame);
-    const std::string bone = param_text(params, "bone");
+    const long long frame = param_integer(params, "frame");
+    const std::string bone{param_text(params, "bone")};
     BoneKeyOutcome outcome = bone_key_written(edit, cells, op, BoneKeyEditKind::Delete, bone,
                                               static_cast<FrameIndex>(frame), false, Vec3{}, false, Vec4{});
     if (!outcome.ok)
@@ -205,13 +189,12 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
         return refused("keypose: refusing: the PLAYBACK is RUNNING - the frame a key would land on is whichever frame"
                        " the playback has walked to by then, so it is not the frame you picked (stop the playback"
                        " first); NOTHING was written and the undo stack did not move");
-    int frame = 0;
-    (void)param_integer(params, op, "frame", &frame);
+    const long long frame = param_integer(params, "frame");
     const FrameIndex at =
         frame < 0 ? static_cast<FrameIndex>(display_frame(edit, view)) : static_cast<FrameIndex>(frame);
     //   Which rows this Return writes: the one bone the call names, or every row the selection stands on. The camera is
     //   one per scene and never stands beside a bone, so it is a row of its own.
-    std::string named = param_text(params, "bone");
+    std::string named{param_text(params, "bone")};
     if (named == "None")
         named.clear();
     const session::Selection &selection = view.selection();
@@ -309,11 +292,12 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
                 const bool held = candidate != nullptr && candidate->holds();
                 if (held)
                     weight = candidate->weight;
+                const Operator &morph_op = operator_named("motion_set_morph_key");
                 Params key;
-                key["morph"] = morph;
-                key["frame"] = std::to_string(static_cast<int>(at));
-                key["weight"] = io::number_text(weight);
-                key["model"] = model_identity_cell(edit, cells.index);
+                put_param(key, morph_op, "morph", morph);
+                put_param(key, morph_op, "frame", static_cast<long long>(at));
+                put_param(key, morph_op, "weight", weight);
+                put_param(key, morph_op, "model", model_identity_cell(edit, cells.index));
                 AnswerWith<EditData> written = morph_key_set(key, OperatorData{}, landing, view, history);
                 if (!written.ok)
                     return refused(written.error);
@@ -465,36 +449,29 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
 AnswerWith<EditData> key_curve_rewritten(const Params &params, OperatorData data, const EditData &edit,
                                          const session::View &view, const session::EditStack &) {
     const std::string op = "set_key_curve";
-    const std::string bone = param_text(params, "bone");
+    const std::string bone{param_text(params, "bone")};
     if (bone.empty() || bone == "None")
         return a_refusal(edit, "set_key_curve: refusing: it has to name the bone whose key is rewritten -- a curve"
                                " belongs to one bone's own key, and an unnamed write would have no target; nothing was"
                                " done");
-    const std::string channel_name = param_text(params, "channel");
+    const std::string channel_name{param_text(params, "channel")};
     BoneCurveChannel channel = BoneCurveChannel::TranslationX;
     if (!bone_curve_channel_from_name(channel_name, &channel))
         return a_refusal(edit, "set_key_curve: refusing: '" + channel_name + "' is not one of the four channels (" +
                                    std::string(kBoneCurveChannelNames) +
                                    ") - one channel one curve, and a key has no fifth one; nothing was done");
-    const std::string curve = param_text(params, "curve");
-    const std::vector<std::string> parts = ik_split(curve, ',');
-    if (parts.size() != 4)
-        return a_refusal(edit, "set_key_curve: refusing: the curve needs four comma separated whole numbers"
-                               " (x1,y1,x2,y2), got '" +
-                                   curve + "'; nothing was done");
+    const NumbersView curve = param_numbers(params, "curve");
     std::uint8_t values[4] = {0, 0, 0, 0};
     for (std::size_t i = 0; i < 4; i++) {
-        long long number = 0;
-        if (!ik_parse_int(parts[i], number) || number < 0 || number > 255)
+        const double number = curve[i];
+        if (number < 0.0 || number > 255.0 || number != static_cast<double>(static_cast<long long>(number)))
             return a_refusal(edit, "set_key_curve: refusing: the curve's numbers are whole numbers in 0..255 (the VMD"
-                                   " format's quantisation), and '" +
-                                       ik_trim(parts[i]) + "' is not one of them (in '" + curve +
-                                       "'); nothing was done");
+                                   " format's quantisation), and " +
+                                       io::number_text(number) + " is not one of them; nothing was done");
         values[i] = static_cast<std::uint8_t>(number);
     }
     const InterpolationCurve wanted{values[0], values[1], values[2], values[3]};
-    int frame = 0;
-    (void)param_integer(params, op, "frame", &frame);
+    const long long frame = param_integer(params, "frame");
     ModelCells cells;
     std::string why;
     if (!model_of_this_call(params, edit, view, &cells, &why))

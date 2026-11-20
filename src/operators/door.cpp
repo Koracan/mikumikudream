@@ -224,7 +224,7 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, ses
         if (a_listener_reads_the_call(listeners_, name, writes, status, depth)) {
             OperatorCallEvent the_call;
             the_call.name = name;
-            the_call.params = params;
+            the_call.params = &params;
             the_call.writes = writes;
             the_call.depth = depth;
             the_call.status = status;

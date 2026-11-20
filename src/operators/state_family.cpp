@@ -331,15 +331,13 @@ Answer state_of_the_session(const Params &, OperatorData data, const EditData &e
 Answer phase_ledger(const Params &params, OperatorData data, const EditData &, const session::View &,
                     const session::EditStack &) {
     Answer answer;
-    int samples = 0;
-    const std::string bad = param_integer(params, "phases", "samples", &samples);
-    if (!bad.empty() || samples < 0) {
-        answer.refuse(bad.empty() ? "phases: refusing: 'samples' is how many of each phase's latest durations to"
-                                    " answer and cannot be below zero; nothing was read"
-                                  : bad + "; nothing was read");
+    const long long samples = param_integer(params, "samples");
+    if (samples < 0) {
+        answer.refuse("phases: refusing: 'samples' is how many of each phase's latest durations to answer and cannot be"
+                      " below zero; nothing was read");
         return answer;
     }
-    write_the_phases_data(data, values::phase_totals(), samples);
+    write_the_phases_data(data, values::phase_totals(), static_cast<int>(samples));
     return answer;
 }
 
@@ -376,7 +374,7 @@ Answer product_of_one_model(const Params &params, OperatorData data, const EditD
 //   can bring that name up right now.
 Answer render_device_this_run_asks_for(const Params &params, OperatorData data, const EditData &, const session::View &,
                                        const session::EditStack &) {
-    const std::string device = param_text(params, "device");
+    const std::string device{param_text(params, "device")};
     const std::string why = cpu_render::RendererRegistry::instance().why_not_available(device);
     Answer answer;
     if (!why.empty()) {

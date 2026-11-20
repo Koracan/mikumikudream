@@ -79,12 +79,12 @@ void write_the_path_data(OperatorData data, const std::string &kind, const std::
 }
 
 //   The answers a comma-separated list names, in the order it names them: an empty piece names no answer at all.
-std::vector<std::string> answers_in(const std::string &declared) {
+std::vector<std::string> answers_in(std::string_view declared) {
     std::vector<std::string> options;
     std::size_t start = 0;
     while (start <= declared.size()) {
         const std::size_t comma = declared.find(',', start);
-        const std::string one = declared.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+        const std::string one{declared.substr(start, comma == std::string::npos ? std::string::npos : comma - start)};
         if (!one.empty())
             options.push_back(one);
         if (comma == std::string::npos)
@@ -119,7 +119,7 @@ void register_the_dialog_calls() {
             MainWindow *window = window_or_nothing("ask_choice", answer);
             if (window == nullptr)
                 return answer;
-            const std::string question = operators::param_text(params, "question");
+            const std::string question{operators::param_text(params, "question")};
             const std::vector<std::string> options = answers_in(operators::param_text(params, "options"));
             if (question.empty() || options.empty()) {
                 answer.refuse("ask_choice: refusing: "
@@ -164,7 +164,7 @@ void register_the_dialog_calls() {
             MainWindow *window = window_or_nothing("ask_path", answer);
             if (window == nullptr)
                 return answer;
-            const std::string kind = operators::param_text(params, "kind");
+            const std::string kind{operators::param_text(params, "kind")};
             if (file_dialog_kind(kind) == nullptr) {
                 answer.refuse("ask_path: refusing: '" + kind + "' is not a kind of file dialog this build declares (" +
                               file_dialog_names(", ") + "); nothing was done");

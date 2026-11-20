@@ -3,62 +3,13 @@
 #include "core/switch.h"
 
 #include <algorithm>
-#include <cstdlib>
 
 namespace mmdm {
 namespace operators {
 
 namespace {
 
-bool is_reserved_none(const std::string &value) { return value == reserved_none_text(); }
-
-std::string trimmed(const std::string &value) {
-    const std::size_t first = value.find_first_not_of(" \t");
-    if (first == std::string::npos)
-        return {};
-    const std::size_t last = value.find_last_not_of(" \t");
-    return value.substr(first, last - first + 1);
-}
-
-bool is_whole_number(const std::string &value) {
-    if (value.empty())
-        return false;
-    std::size_t i = (value[0] == '+' || value[0] == '-') ? 1 : 0;
-    if (i >= value.size())
-        return false;
-    for (; i < value.size(); ++i) {
-        if (value[i] < '0' || value[i] > '9')
-            return false;
-    }
-    return true;
-}
-
-bool is_number(const std::string &value) {
-    if (value.empty() || value.front() == ' ' || value.back() == ' ')
-        return false;
-    char *end = nullptr;
-    std::strtod(value.c_str(), &end);
-    return end != nullptr && *end == '\0';
-}
-
-bool is_number_list(const std::string &value, bool whole_only) {
-    std::size_t start = 0;
-    while (start <= value.size()) {
-        const std::size_t comma = value.find(',', start);
-        const std::string item =
-            trimmed(value.substr(start, comma == std::string::npos ? std::string::npos : comma - start));
-        if (item.empty())
-            return false;
-        if (whole_only ? !is_whole_number(item) : !is_number(item))
-            return false;
-        if (comma == std::string::npos)
-            return true;
-        start = comma + 1;
-    }
-    return false;
-}
-
-std::string type_expectation(ParamType type) {
+std::string type_expectation(ParamType type, std::uint8_t count) {
     switch (type) {
     case ParamType::Text:
         return "text";
@@ -67,39 +18,81 @@ std::string type_expectation(ParamType type) {
     case ParamType::Number:
         return "a number";
     case ParamType::Switch:
-        return switch_expectation();
+        return "a bool";
     case ParamType::Integers:
-        return "integers separated by commas";
     case ParamType::Numbers:
-        return "numbers separated by commas";
+        return count == 0 ? std::string("a list of numbers") : "a list of " + std::to_string(count) + " numbers";
     }
     return "text";
 }
 
-std::string not_this_type(const std::string &operator_name, const std::string &param_name, ParamType type,
-                          const std::string &value) {
-    return "operator '" + operator_name + "': refusing: --" + param_name + " must be " + type_expectation(type) +
-           " (got '" + value + "'); nothing was done";
+const OperatorParam *declared_param(const Operator &op, std::string_view name) {
+    for (const OperatorParam &spec : op.params) {
+        if (spec.name == name)
+            return &spec;
+    }
+    return nullptr;
 }
 
-bool text_fits(ParamType type, const std::string &value) {
-    if (is_reserved_none(value))
-        return false;
-    switch (type) {
-    case ParamType::Integer:
-        return is_whole_number(value);
-    case ParamType::Number:
-        return is_number(value);
-    case ParamType::Switch:
-        return parse_switch(value, nullptr);
-    case ParamType::Integers:
-        return is_number_list(value, true);
-    case ParamType::Numbers:
-        return is_number_list(value, false);
-    case ParamType::Text:
-        return true;
+//   The one entry a name stands for, appended when the call does not carry it yet: the name written into it is the
+//   declaration's own, so a Params never holds a key of its own and a text value is a view of what the caller handed.
+ParamValue *slot_of(Params &params, const OperatorParam &spec) {
+    for (std::uint8_t at = 0; at < params.count; at++) {
+        if (params.entries[at].name == spec.name)
+            return &params.entries[at].value;
     }
-    return true;
+    if (params.count >= kParamsAtMost)
+        return nullptr;
+    GivenParam &entry = params.entries[params.count++];
+    entry.name = spec.name;
+    return &entry.value;
+}
+
+void store_text(Params &params, const Operator &op, std::string_view name, std::string_view value) {
+    const OperatorParam *spec = declared_param(op, name);
+    if (spec == nullptr)
+        return;
+    if (spec->type != ParamType::Text)
+        return;
+    if (ParamValue *slot = slot_of(params, *spec); slot != nullptr)
+        *slot = value;
+}
+
+//   A number is stored as the alternative the declaration names: a whole number that a number parameter carries becomes
+//   that number, and a number an integer parameter carries is cut to a whole one, which is what it always was.
+void store_number(Params &params, const Operator &op, std::string_view name, long long whole, double real) {
+    const OperatorParam *spec = declared_param(op, name);
+    if (spec == nullptr)
+        return;
+    ParamValue *slot = slot_of(params, *spec);
+    if (slot == nullptr)
+        return;
+    if (spec->type == ParamType::Integer)
+        *slot = whole;
+    else if (spec->type == ParamType::Number)
+        *slot = real;
+}
+
+void store_flag(Params &params, const Operator &op, std::string_view name, bool value) {
+    const OperatorParam *spec = declared_param(op, name);
+    if (spec == nullptr)
+        return;
+    if (spec->type != ParamType::Switch)
+        return;
+    if (ParamValue *slot = slot_of(params, *spec); slot != nullptr)
+        *slot = value;
+}
+
+void store_list(Params &params, const Operator &op, std::string_view name, const Numbers &value) {
+    const OperatorParam *spec = declared_param(op, name);
+    if (spec == nullptr)
+        return;
+    if (spec->type != ParamType::Integers && spec->type != ParamType::Numbers)
+        return;
+    if (spec->count != 0 && spec->count != value.count)
+        return;
+    if (ParamValue *slot = slot_of(params, *spec); slot != nullptr)
+        *slot = value;
 }
 
 }
@@ -109,7 +102,13 @@ Registry &Registry::instance() {
     return registry;
 }
 
-bool Registry::add(const Operator &op) { return ops_.emplace(op.name, op).second; }
+bool Registry::add(const Operator &op) {
+    //   A call carries twelve parameters and no more, so a declaration that outgrows that is refused here rather than
+    //   losing a value at the door.
+    if (op.params.size() > kParamsAtMost)
+        return false;
+    return ops_.emplace(op.name, op).second;
+}
 
 const Operator *Registry::find(const std::string &name) const {
     const auto it = ops_.find(name);
@@ -147,101 +146,146 @@ const char *param_type_name(ParamType type) {
 
 std::string native_kind_problem(const std::string &operator_name, const std::string &param_name, ParamType type,
                                 NativeValueKind kind, const std::string &what) {
-    //  A str is the canonical text of every parameter, and nothing names a value here: both are always taken.
-    if (kind == NativeValueKind::ReservedNone)
-        return {};
-    if (kind == NativeValueKind::Text)
+    if (kind == NativeValueKind::Text && type == ParamType::Text)
         return {};
     bool fits = false;
     switch (type) {
     case ParamType::Text:
         break;
     case ParamType::Integer:
-        fits = kind == NativeValueKind::WholeNumber || kind == NativeValueKind::Switch;
+        fits = kind == NativeValueKind::WholeNumber;
         break;
     case ParamType::Number:
-        fits =
-            kind == NativeValueKind::WholeNumber || kind == NativeValueKind::Number || kind == NativeValueKind::Switch;
+        fits = kind == NativeValueKind::WholeNumber || kind == NativeValueKind::Number;
         break;
     case ParamType::Switch:
-        fits = kind == NativeValueKind::Switch || kind == NativeValueKind::WholeNumber;
+        fits = kind == NativeValueKind::Switch;
         break;
     case ParamType::Integers:
-        fits = kind == NativeValueKind::NumberList;
-        break;
     case ParamType::Numbers:
         fits = kind == NativeValueKind::NumberList;
         break;
     }
     if (fits)
         return {};
-    return "operator '" + operator_name + "': refusing: --" + param_name + " must be " + type_expectation(type) +
+    return "operator '" + operator_name + "': refusing: --" + param_name + " must be " + type_expectation(type, 0) +
            " (got " + what + "); nothing was done";
 }
 
-std::string param_text_problem(const std::string &operator_name, const std::string &param_name, ParamType type,
-                               const std::string &value) {
-    if (type == ParamType::Text)
-        return {};
-    if (is_reserved_none(value))
-        return {};
-    if (text_fits(type, value))
-        return {};
-    return not_this_type(operator_name, param_name, type, value);
+std::string numbers_problem(const std::string &operator_name, const std::string &param_name, std::uint8_t wanted,
+                            std::uint8_t got) {
+    return "operator '" + operator_name + "': refusing: --" + param_name + " must be a list of " +
+           std::to_string(wanted) + " numbers (got a list of " + std::to_string(got) + "); nothing was done";
 }
 
-const std::string &param_text(const Params &params, const std::string &param_name) {
-    static const std::string empty;
-    const auto it = params.find(param_name);
-    return it == params.end() ? empty : it->second;
+const Operator &operator_named(std::string_view name) {
+    static const Operator nothing{"", OperatorVisibility::Internal};
+    const Operator *found = Registry::instance().find(std::string(name));
+    return found == nullptr ? nothing : *found;
 }
 
-bool param_named(const Params &params, const std::string &param_name) {
-    return params.find(param_name) != params.end();
+std::string_view param_text(const Params &params, std::string_view param_name) {
+    for (std::uint8_t at = 0; at < params.count; at++) {
+        if (params.entries[at].name != param_name)
+            continue;
+        const std::string_view *text = std::get_if<std::string_view>(&params.entries[at].value);
+        return text == nullptr ? std::string_view() : *text;
+    }
+    return std::string_view();
 }
 
-std::string param_integer(const Params &params, const std::string &operator_name, const std::string &param_name,
-                          int *out) {
-    const auto it = params.find(param_name);
-    *out = 0;
-    if (it == params.end())
-        return {};
-    if (!text_fits(ParamType::Integer, it->second))
-        return not_this_type(operator_name, param_name, ParamType::Integer, it->second);
-    *out = static_cast<int>(std::strtol(it->second.c_str(), nullptr, 10));
-    return {};
+long long param_integer(const Params &params, std::string_view param_name) {
+    for (std::uint8_t at = 0; at < params.count; at++) {
+        if (params.entries[at].name != param_name)
+            continue;
+        const long long *number = std::get_if<long long>(&params.entries[at].value);
+        return number == nullptr ? 0 : *number;
+    }
+    return 0;
 }
 
-std::string param_number(const Params &params, const std::string &operator_name, const std::string &param_name,
-                         double *out) {
-    const auto it = params.find(param_name);
-    *out = 0.0;
-    if (it == params.end())
-        return {};
-    if (!text_fits(ParamType::Number, it->second))
-        return not_this_type(operator_name, param_name, ParamType::Number, it->second);
-    *out = std::strtod(it->second.c_str(), nullptr);
-    return {};
+double param_number(const Params &params, std::string_view param_name) {
+    for (std::uint8_t at = 0; at < params.count; at++) {
+        if (params.entries[at].name != param_name)
+            continue;
+        const double *number = std::get_if<double>(&params.entries[at].value);
+        return number == nullptr ? 0.0 : *number;
+    }
+    return 0.0;
+}
+
+bool param_switch(const Params &params, std::string_view param_name) {
+    for (std::uint8_t at = 0; at < params.count; at++) {
+        if (params.entries[at].name != param_name)
+            continue;
+        const bool *flag = std::get_if<bool>(&params.entries[at].value);
+        return flag != nullptr && *flag;
+    }
+    return false;
+}
+
+NumbersView param_numbers(const Params &params, std::string_view param_name) {
+    for (std::uint8_t at = 0; at < params.count; at++) {
+        if (params.entries[at].name != param_name)
+            continue;
+        const Numbers *list = std::get_if<Numbers>(&params.entries[at].value);
+        return list == nullptr ? NumbersView() : NumbersView{list->value.data(), list->count};
+    }
+    return NumbersView();
+}
+
+bool param_named(const Params &params, std::string_view param_name) {
+    for (std::uint8_t at = 0; at < params.count; at++) {
+        if (params.entries[at].name == param_name)
+            return true;
+    }
+    return false;
+}
+
+void put_param(Params &params, const Operator &op, std::string_view param_name, std::string_view value) {
+    store_text(params, op, param_name, value);
+}
+
+void put_param(Params &params, const Operator &op, std::string_view param_name, const char *value) {
+    store_text(params, op, param_name, value);
+}
+
+void put_param(Params &params, const Operator &op, std::string_view param_name, const std::string &value) {
+    store_text(params, op, param_name, value);
+}
+
+void put_param(Params &params, const Operator &op, std::string_view param_name, long long value) {
+    store_number(params, op, param_name, value, static_cast<double>(value));
+}
+
+void put_param(Params &params, const Operator &op, std::string_view param_name, int value) {
+    store_number(params, op, param_name, value, static_cast<double>(value));
+}
+
+void put_param(Params &params, const Operator &op, std::string_view param_name, double value) {
+    store_number(params, op, param_name, static_cast<long long>(value), value);
+}
+
+void put_param(Params &params, const Operator &op, std::string_view param_name, bool value) {
+    store_flag(params, op, param_name, value);
+}
+
+void put_param(Params &params, const Operator &op, std::string_view param_name, const Numbers &value) {
+    store_list(params, op, param_name, value);
 }
 
 std::string validate_params(const Operator &op, const Params &params) {
-    for (const auto &entry : params) {
-        bool declared = false;
-        for (const auto &spec : op.params)
-            declared = declared || spec.name == entry.first;
-        if (!declared)
-            return "operator '" + op.name + "' has no parameter --" + entry.first;
+    for (std::uint8_t at = 0; at < params.count; at++) {
+        if (declared_param(op, params.entries[at].name) == nullptr)
+            return "operator '" + op.name + "' has no parameter --" + std::string(params.entries[at].name);
+        for (std::uint8_t other = static_cast<std::uint8_t>(at + 1); other < params.count; other++) {
+            if (params.entries[at].name == params.entries[other].name)
+                return "operator '" + op.name + "' was given --" + std::string(params.entries[at].name) + " twice";
+        }
     }
-    for (const auto &spec : op.params) {
-        if (spec.required && params.count(spec.name) == 0)
+    for (const OperatorParam &spec : op.params) {
+        if (spec.required && !param_named(params, spec.name))
             return "operator '" + op.name + "' requires --" + spec.name;
-    }
-    for (const auto &spec : op.params) {
-        const auto it = params.find(spec.name);
-        if (it == params.end())
-            continue;
-        if (const std::string why = param_text_problem(op.name, spec.name, spec.type, it->second); !why.empty())
-            return why;
     }
     return {};
 }

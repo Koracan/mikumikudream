@@ -362,7 +362,7 @@ Answer export_baked_vmd(const Params &params, OperatorData data, const EditData 
         answer.refuse("export baked VMD: refusing: " + refusal + "; nothing was written");
         return answer;
     }
-    const std::string resolved = param_text(params, "path");
+    const std::string resolved{param_text(params, "path")};
     if (resolved.empty()) {
         answer.refuse("export baked VMD: refusing: this call names no path, and the product is written to a file -"
                       " name one (nothing was written)");

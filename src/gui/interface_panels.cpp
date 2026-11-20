@@ -112,7 +112,7 @@ void register_the_panel_calls() {
             MainWindow *window = window_or_nothing("set_language", answer);
             if (window == nullptr)
                 return answer;
-            const std::string code = operators::param_text(params, "language");
+            const std::string code{operators::param_text(params, "language")};
             Language chosen = Language::English;
             if (!a_language_is_named(code, &chosen)) {
                 std::string names;
@@ -148,7 +148,7 @@ void register_the_panel_calls() {
             MainWindow *window = window_or_nothing("divider", answer);
             if (window == nullptr)
                 return answer;
-            const std::string name = operators::param_text(params, "panel");
+            const std::string name{operators::param_text(params, "panel")};
             session::AppPanel panel = session::AppPanel::Viewport;
             if (!session::app_panel_from_name(name, &panel)) {
                 answer.refuse("divider: refusing: '" + name + "' is not a panel (" +
@@ -160,12 +160,7 @@ void register_the_panel_calls() {
                               " of this window divides it; nothing was done");
                 return answer;
             }
-            int pixels = 0;
-            const std::string bad = operators::param_integer(params, "divider", "pixels", &pixels);
-            if (!bad.empty()) {
-                answer.refuse(bad + "; nothing was done");
-                return answer;
-            }
+            const int pixels = static_cast<int>(operators::param_integer(params, "pixels"));
             const MainWindow::PaneExtent extent = window->pane_extent(panel);
             const int before = window->pane_pixels(panel);
             if (!window->put_the_pane_at(panel, pixels)) {

@@ -73,31 +73,27 @@ std::string shape_this_call_names(const Params &params, SessionShape *shape) {
     shape->physics = fresh.session().physics;
     shape->aspect = fresh.viewport().camera_aspect;
 
-    int start = shape->start;
-    (void)param_integer(params, "open_session", "start", &start);
+    const long long start = param_integer(params, "start");
     if (start < 0)
         return "open_session: refusing: the start frame " + std::to_string(start) +
                " is negative, and a timeline counts whole frames from 0; nothing was opened";
-    shape->start = start;
-    shape->end = start;
+    shape->start = static_cast<FrameIndex>(start);
+    shape->end = shape->start;
     if (param_named(params, "end")) {
-        int end = 0;
-        (void)param_integer(params, "open_session", "end", &end);
+        const long long end = param_integer(params, "end");
         if (end < start)
             return "open_session: refusing: the end frame " + std::to_string(end) +
                    " is earlier than the start frame " + std::to_string(start) + "; nothing was opened";
         shape->end_named = true;
-        shape->end = end;
+        shape->end = static_cast<FrameIndex>(end);
     }
-    double aspect = shape->aspect;
-    if (param_named(params, "camera_aspect"))
-        (void)param_number(params, "open_session", "camera_aspect", &aspect);
+    const double aspect = param_named(params, "camera_aspect") ? param_number(params, "camera_aspect") : shape->aspect;
     if (!(aspect > 0.0))
         return "open_session: refusing: the camera aspect " + std::to_string(aspect) +
                " is not a width over height (it must be greater than 0); nothing was opened";
     shape->aspect = static_cast<float>(aspect);
     if (param_named(params, "profile")) {
-        const std::string named = param_text(params, "profile");
+        const std::string named{param_text(params, "profile")};
         if (named == kTheNoPhysicsSpelling)
             shape->physics = false;
         else if (!named.empty())
@@ -105,13 +101,12 @@ std::string shape_this_call_names(const Params &params, SessionShape *shape) {
     }
     const bool substeps_named = param_named(params, "substeps");
     if (substeps_named) {
-        int substeps = 0;
-        (void)param_integer(params, "open_session", "substeps", &substeps);
+        const long long substeps = param_integer(params, "substeps");
         if (substeps <= 0)
             return "open_session: refusing: " + std::to_string(substeps) +
                    " substep(s) per frame is not a count, and the substep count is part of the physical"
                    " discretisation; nothing was opened";
-        shape->substeps = substeps;
+        shape->substeps = static_cast<int>(substeps);
     }
     if (!shape->physics)
         return {};
@@ -294,7 +289,7 @@ AnswerWith<EditData> session_this_call_names(const Params &params, OperatorData 
 AnswerWith<EditData> project_this_call_names(const Params &params, OperatorData data, const EditData &edit,
                                              const session::View &, const session::EditStack &, State &state) {
     AnswerWith<EditData> answer;
-    const std::string path = param_text(params, "path");
+    const std::string path{param_text(params, "path")};
     if (path.empty())
         return keep_the_document(std::move(answer), edit,
                                  "open_project: refusing: this call names no path, and a project is read from a file -"
@@ -346,7 +341,7 @@ void write_the_loaded_camera_data(OperatorData data, const std::string &path, co
 AnswerWith<EditData> motion_this_call_names(const Params &params, OperatorData data, const EditData &edit,
                                             const session::View &view, const session::EditStack &) {
     AnswerWith<EditData> answer;
-    const std::string path = param_text(params, "path");
+    const std::string path{param_text(params, "path")};
     if (path.empty())
         return keep_the_document(std::move(answer), edit,
                                  "open_motion: refusing: this call names no path, and a motion is read from a file -"
@@ -399,7 +394,7 @@ AnswerWith<EditData> motion_this_call_names(const Params &params, OperatorData d
 AnswerWith<EditData> camera_track_this_call_names(const Params &params, OperatorData data, const EditData &edit,
                                                   const session::View &, const session::EditStack &) {
     AnswerWith<EditData> answer;
-    const std::string path = param_text(params, "path");
+    const std::string path{param_text(params, "path")};
     if (path.empty())
         return keep_the_document(std::move(answer), edit,
                                  "open_camera: refusing: it has to name the .vmd whose camera track this scene takes"

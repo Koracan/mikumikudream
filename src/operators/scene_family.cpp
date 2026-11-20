@@ -68,7 +68,7 @@ void write_the_model_moved_data(OperatorData data, const std::string &identity, 
 AnswerWith<EditData, session::View> model_file_added(const Params &params, OperatorData data, const EditData &edit,
                                                      const session::View &view, const session::EditStack &) {
     AnswerWith<EditData, session::View> answer;
-    const std::string path = param_text(params, "path");
+    const std::string path{param_text(params, "path")};
     if (path.empty())
         return keep_both(std::move(answer), edit, view,
                          "add_model: refusing: this call names no path, and a model is read from a file - name one"
@@ -147,8 +147,7 @@ AnswerWith<EditData> model_moved(const Params &params, OperatorData data, const 
     if (!model_a_call_names(edit, view, true, param_text(params, "identity"), &from, &refusal))
         return keep_the_document(std::move(answer), edit, "move_model: refusing: " + refusal + "; nothing was done");
     const std::string identity = model_identity_cell(edit, from);
-    int to = 0;
-    (void)param_integer(params, "move_model", "to", &to);
+    const long long to = param_integer(params, "to");
     if (to < 0)
         return keep_the_document(std::move(answer), edit,
                                  "move_model: refusing: the position " + std::to_string(to) +

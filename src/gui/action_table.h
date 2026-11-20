@@ -9,14 +9,17 @@ namespace gui {
 //   Where a menu row lands: on a call of the one table, or on a script this run carries.
 enum class Landing { Call, Script };
 
-//   One argument of a menu row, and where its value comes from: a literal in the table, the frame the cursor stands
-//   on, or the opposite of the cell this row names (a row says the target, not the state it stands in today).
-enum class ArgFrom { Literal, PanelSwitch, DisplaySwitch, PhysicsSwitch, Frame };
+//   One argument of a menu row, and where its value comes from: a literal in the table, a whole number in the table, the
+//   frame the cursor stands on, or the opposite of the cell this row names (a row says the target, not the state it
+//   stands in today).
+enum class ArgFrom { Literal, Whole, PanelSwitch, DisplaySwitch, PhysicsSwitch, Frame };
 
 struct ActionArg {
     std::string name;
     ArgFrom from = ArgFrom::Literal;
+    //   The text a literal carries; a whole number carries its own field and leaves this empty.
     std::string value;
+    long long whole = 0;
 };
 
 //   One row of this window's menus: the name it answers to, the menu it stands in, where it lands, and what it hands

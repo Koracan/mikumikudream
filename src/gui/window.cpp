@@ -189,7 +189,7 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
     console_->set_line_entered([this](const std::string &code) { this->run_the_console_line(code); });
     time_view_->set_frame_move_callback([this](int frame) {
         operators::Params params;
-        params["frame"] = std::to_string(frame);
+        operators::put_param(params, "set_frame", "frame", frame);
         operators::OperatorResult answer;
         call("set_frame", params, answer);
     });
@@ -202,8 +202,8 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
     });
     structure_->set_row_clicked([this](const std::string &identity, values::SelectMode mode) {
         operators::Params params;
-        params["row"] = identity;
-        params["mode"] = select_mode_name(mode);
+        operators::put_param(params, "select_row", "row", identity);
+        operators::put_param(params, "select_row", "mode", select_mode_name(mode));
         operators::OperatorResult answer;
         call("select_row", params, answer);
     });
@@ -223,8 +223,8 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
     });
     properties_->set_cancel_callback([this](const std::string &component) {
         operators::Params params;
-        params["component"] = component;
-        params["phase"] = "cancel";
+        operators::put_param(params, "properties_field", "component", component);
+        operators::put_param(params, "properties_field", "phase", "cancel");
         operators::OperatorResult answer;
         call("properties_field", params, answer);
     });
@@ -550,11 +550,13 @@ std::string MainWindow::trigger(const std::string &row_name, std::string *proble
     const session::View &view = host_.session().view();
     std::string panel;
     for (const ActionArg &arg : row->args) {
-        std::string value;
+        //   A row says the target and not the state it stands in, so a switch lands as the opposite of the cell.
         if (arg.from == ArgFrom::Literal) {
-            value = arg.value;
+            operators::put_param(params, row->command, arg.name, arg.value);
+        } else if (arg.from == ArgFrom::Whole) {
+            operators::put_param(params, row->command, arg.name, arg.whole);
         } else if (arg.from == ArgFrom::Frame) {
-            value = std::to_string(view.cursor());
+            operators::put_param(params, row->command, arg.name, static_cast<long long>(view.cursor()));
         } else if (arg.from == ArgFrom::DisplaySwitch) {
             bool on = false;
             if (arg.name == "gizmo")
@@ -565,19 +567,19 @@ std::string MainWindow::trigger(const std::string &row_name, std::string *proble
                 on = view.display().axes;
             else if (arg.name == "overlay")
                 on = view.overlay();
-            value = on ? "off" : "on";
+            operators::put_param(params, row->command, arg.name, !on);
         } else if (arg.from == ArgFrom::PanelSwitch) {
             session::AppPanel which = session::AppPanel::Viewport;
             if (session::app_panel_from_name(panel, &which)) {
                 const bool *cell = session::panel_cell(&view.panels(), which);
-                value = cell != nullptr && *cell ? "off" : "on";
+                if (cell != nullptr)
+                    operators::put_param(params, row->command, arg.name, !*cell);
             }
         } else if (arg.from == ArgFrom::PhysicsSwitch) {
-            value = host_.session().edit().project().session().physics ? "off" : "on";
+            operators::put_param(params, row->command, arg.name, !host_.session().edit().project().session().physics);
         }
-        params[arg.name] = value;
         if (arg.name == "panel")
-            panel = value;
+            panel = arg.value;
     }
     operators::OperatorResult answer;
     const operators::CallStatus status = call(row->command, params, answer);
@@ -647,8 +649,8 @@ void MainWindow::shut_the_panel(session::AppPanel panel) {
     if (cell == nullptr || !*cell)
         return;
     operators::Params params;
-    params["panel"] = session::app_panel_name(panel);
-    params["on"] = "off";
+    operators::put_param(params, "switch_panel", "panel", session::app_panel_name(panel));
+    operators::put_param(params, "switch_panel", "on", false);
     operators::OperatorResult answer;
     call("switch_panel", params, answer);
 }
@@ -760,10 +762,11 @@ bool MainWindow::land_a_field(const std::string &component, double value, const 
     bool show_it = false;
     if (component == PropertiesPanel::morph_component()) {
         entry = "edit_morph";
-        params["morph"] = properties_ != nullptr ? properties_->selected_morph() : std::string();
+        operators::put_param(params, entry, "morph",
+                             properties_ != nullptr ? properties_->selected_morph() : std::string());
         confirmed = std::clamp(value, kTheWeightLow, kTheWeightHigh);
-        params["weight"] = io::number_text(confirmed);
-        params["phase"] = "preview";
+        operators::put_param(params, entry, "weight", confirmed);
+        operators::put_param(params, entry, "phase", "preview");
         show_it = !typing;
     } else if (PropertiesPanel::is_a_camera_component(component)) {
         entry = "edit_camera";
@@ -772,14 +775,14 @@ bool MainWindow::land_a_field(const std::string &component, double value, const 
                 confirmed = PropertiesPanel::angle_folded(value);
             show_it = true;
         }
-        params["component"] = component;
-        params["value"] = io::number_text(PropertiesPanel::as_stored(component, confirmed));
-        params["phase"] = "preview";
+        operators::put_param(params, entry, "component", component);
+        operators::put_param(params, entry, "value", PropertiesPanel::as_stored(component, confirmed));
+        operators::put_param(params, entry, "phase", "preview");
     } else {
-        params["component"] = component;
-        params["phase"] = phase;
+        operators::put_param(params, entry, "component", component);
+        operators::put_param(params, entry, "phase", phase);
         if (!typing)
-            params["text"] = std::to_string(value);
+            operators::put_param(params, entry, "text", io::number_text(value));
     }
     operators::OperatorResult answer;
     const operators::CallStatus status = call(entry, params, answer);
@@ -801,9 +804,9 @@ bool MainWindow::step_a_field(const std::string &component, double notches, std:
         component != PropertiesPanel::morph_component() && !PropertiesPanel::is_a_camera_component(component);
     if (a_pose_cell) {
         operators::Params params;
-        params["component"] = component;
-        params["phase"] = "step";
-        params["text"] = io::number_text(notches);
+        operators::put_param(params, "properties_field", "component", component);
+        operators::put_param(params, "properties_field", "phase", "step");
+        operators::put_param(params, "properties_field", "text", io::number_text(notches));
         operators::OperatorResult answer;
         const operators::CallStatus status = call("properties_field", params, answer);
         if (status != operators::CallStatus::Ran || !answer.ok) {
@@ -853,7 +856,7 @@ std::string MainWindow::run_the_row_menu_item(const std::string &name, const std
         if (model == nullptr)
             return std::string();
         operators::Params params;
-        params["model"] = "#" + std::to_string(model->model_identity());
+        operators::put_param(params, kDeleteModelName, "model", model_identity_text(model->model_identity()));
         operators::OperatorResult answer;
         call(kDeleteModelName, params, answer);
         return last_answer_command_;
@@ -1306,21 +1309,21 @@ void MainWindow::pointer_arrived(const PointerEvent &event) {
     if (the_gizmo && (event.phase == "move" || event.phase == "release") && !gesture.dragging)
         return;
     operators::Params params;
-    params["phase"] = event.phase;
-    params["x"] = std::to_string(event.x);
-    params["y"] = std::to_string(event.y);
+    operators::put_param(params, name, "phase", event.phase);
+    operators::put_param(params, name, "x", event.x);
+    operators::put_param(params, name, "y", event.y);
     if (the_gizmo) {
         if (event.ctrl)
-            params["ctrl"] = "on";
+            operators::put_param(params, name, "ctrl", true);
         if (event.button == "left" || event.button == "right")
-            params["button"] = event.button;
+            operators::put_param(params, name, "button", event.button);
     } else {
         if (!event.button.empty())
-            params["button"] = event.button;
+            operators::put_param(params, name, "button", event.button);
         if (event.steps != 0)
-            params["steps"] = std::to_string(event.steps);
+            operators::put_param(params, name, "steps", event.steps);
         if (event.shift)
-            params["shift"] = "on";
+            operators::put_param(params, name, "shift", true);
     }
     operators::OperatorResult answer;
     call(name, params, answer);
@@ -1408,7 +1411,8 @@ void MainWindow::close_the_panel(const QString &name) { panel_was_closed(cell_of
 
 void MainWindow::language_pressed() {
     operators::Params params;
-    params["language"] = language_code(language() == Language::Chinese ? Language::English : Language::Chinese);
+    operators::put_param(params, "set_language", "language",
+                         language_code(language() == Language::Chinese ? Language::English : Language::Chinese));
     operators::OperatorResult answer;
     call("set_language", params, answer);
 }

@@ -2,8 +2,6 @@
 
 #include "session/edit_data_write.h"
 #include "core/project_value.h"
-#include "core/switch.h"
-#include "eval/ik_cli_text.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
 #include "operators/derived_store.h"
@@ -75,40 +73,19 @@ void write_the_physics_data(OperatorData &data, bool on, const std::string &prof
 AnswerWith<EditData> controller_value_written(const Params &params, OperatorData data, const EditData &edit,
                                               const session::View &view, const session::EditStack &) {
     const std::string op = "set_controller_value";
-    const std::string name = param_text(params, "name");
+    const std::string name{param_text(params, "name")};
     if (name.empty() || name == "None")
         return a_refusal(edit, "set_controller_value: refusing: it has to name the controller (or the bone) whose value"
                                " is written -- an unnamed write would have no target; nothing was done");
-    int frame = 0;
-    (void)param_integer(params, op, "frame", &frame);
-    bool has_position = false;
-    Vec3 position;
-    const std::string position_text = param_text(params, "position");
-    if (!position_text.empty() && position_text != "None") {
-        std::string why;
-        if (!ik_parse_triple(position_text, position, why))
-            return a_refusal(edit, op + ": refusing: the position needs x,y,z in MMD units (" + why +
-                                       "); nothing was written");
-        has_position = true;
-    }
-    bool has_rotation = false;
-    Vec4 rotation;
-    const std::string rotation_text = param_text(params, "rotation");
-    if (!rotation_text.empty() && rotation_text != "None") {
-        const std::vector<std::string> parts = ik_split(rotation_text, ',');
-        if (parts.size() != 4)
-            return a_refusal(edit, op + ": refusing: the rotation needs four comma separated numbers (x,y,z,w), got '" +
-                                       rotation_text + "'; nothing was written");
-        double values[4] = {0.0, 0.0, 0.0, 0.0};
-        for (std::size_t i = 0; i < 4; i++) {
-            if (!ik_parse_float(parts[i], values[i]))
-                return a_refusal(edit, op + ": refusing: the rotation expects a number, got '" + ik_trim(parts[i]) +
-                                           "' (in '" + rotation_text + "'); nothing was written");
-        }
-        rotation = Vec4{static_cast<float>(values[0]), static_cast<float>(values[1]), static_cast<float>(values[2]),
-                        static_cast<float>(values[3])};
-        has_rotation = true;
-    }
+    const long long frame = param_integer(params, "frame");
+    const NumbersView position_numbers = param_numbers(params, "position");
+    const NumbersView rotation_numbers = param_numbers(params, "rotation");
+    const bool has_position = !position_numbers.empty();
+    const bool has_rotation = !rotation_numbers.empty();
+    const Vec3 position{static_cast<float>(position_numbers[0]), static_cast<float>(position_numbers[1]),
+                        static_cast<float>(position_numbers[2])};
+    const Vec4 rotation{static_cast<float>(rotation_numbers[0]), static_cast<float>(rotation_numbers[1]),
+                        static_cast<float>(rotation_numbers[2]), static_cast<float>(rotation_numbers[3])};
     if (!has_position && !has_rotation)
         return a_refusal(edit, op +
                                    ": refusing: name the position and/or the rotation to write -- a call that names"
@@ -209,7 +186,7 @@ AnswerWith<EditData> controller_value_written(const Params &params, OperatorData
 AnswerWith<EditData> profile_put(const Params &params, OperatorData data, const EditData &edit, const session::View &,
                                  const session::EditStack &) {
     const std::string op = "set_profile";
-    const std::string named = param_text(params, "profile");
+    const std::string named{param_text(params, "profile")};
     const bool physics = named != kTheNoPhysicsSpelling;
     const std::string profile = (named.empty() || !physics) ? std::string(kTheDefaultProfileName) : named;
     ProjectValue project = edit.project();
@@ -235,13 +212,8 @@ AnswerWith<EditData> profile_put(const Params &params, OperatorData data, const 
 AnswerWith<EditData> physics_switched(const Params &params, OperatorData data, const EditData &edit,
                                       const session::View &, const session::EditStack &) {
     const std::string op = "switch_physics";
-    const std::string named = param_text(params, "on");
-    Switch wanted = Switch::Off;
-    if (!parse_switch(named, &wanted))
-        return a_refusal(edit, op + ": refusing: --on takes " + switch_expectation() + " (got '" + named +
-                                   "'); nothing was done");
+    const bool on = param_switch(params, "on");
     const ProjectSessionOptions &options = edit.project().session();
-    const bool on = wanted == Switch::On;
     if (options.physics == on) {
         write_the_physics_data(data, on, options.profile, options.substeps, false);
         return an_answer_that_moved_nothing(edit);

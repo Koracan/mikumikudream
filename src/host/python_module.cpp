@@ -9,7 +9,6 @@
 #include <string>
 #include <vector>
 
-#include "core/switch.h"
 #include "operators/door.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
@@ -43,18 +42,19 @@ const char kModuleDoc[] = "mmdm: the session-side entry to MikuMikuDream operato
                           "\n"
                           "invoke_operator(name, **params) -> dict{'ok', 'data', 'error'}\n"
                           "  Runs one operator on the session this front end holds (a script run by\n"
-                          "  'mmdm python' gets a session of its own). A parameter's value is taken as the\n"
-                          "  type its declaration names (--api-json reports it per parameter: text /\n"
-                          "  integer / number / switch / integers / numbers). A str is the canonical\n"
-                          "  spelling of that type, and a native value of a kind that type takes is written\n"
-                          "  out for it (a bool for a switch is on/off, a list of numbers for a comma\n"
-                          "  separated one); a value of any other kind is REFUSED by name\n"
-                          "  (InvalidParamsError, rc=2) instead of being str()ed into the parameter. Raises\n"
-                          "  TypeError/KeyError for a bad call, RuntimeError when the answer is not ok; that\n"
-                          "  RuntimeError carries the result dict in .result. A call that never ran is one of\n"
-                          "  the four named refusals below and exits 2; a call that ran and answered ok=false\n"
-                          "  (a refusal of the operator's own, or its failure) is a plain RuntimeError that\n"
-                          "  exits 1, and str(exc) is its error:\n"
+                          "  'mmdm python' gets a session of its own). A parameter takes the real type its\n"
+                          "  declaration names (--api-json reports it per parameter: text / integer /\n"
+                          "  number / switch / integers / numbers): a str for text, an int for integer,\n"
+                          "  an int or a float for number, a bool for switch, and a list or a tuple of\n"
+                          "  numbers for integers / numbers. None means the parameter is not given at all,\n"
+                          "  and a value of any other kind is REFUSED by name (InvalidParamsError, rc=2)\n"
+                          "  instead of being converted or str()ed into the parameter. Raises\n"
+                          "  TypeError/KeyError for a bad call, RuntimeError when the operator reports\n"
+                          "  failure; the RuntimeError carries the result dict in .result. REFUSALS (nothing\n"
+                          "  was done) are subclasses carrying .exit_code == the CLI's rc for that same\n"
+                          "  refusal, with str(exc) being the very [FAIL] line the front end writes and\n"
+                          "  .result the same ok=false dict; uncaught, they also exit the script with that\n"
+                          "  code:\n"
                           "    FlagScopeError          (RuntimeError) the operator does NOT accept this\n"
                           "                            flag combination (rc=2; core/flag_scope.h)\n"
                           "    InvalidParamsError   (KeyError)     validate_params refused the call\n"
@@ -154,87 +154,102 @@ operators::NativeValueKind kind_of(PyObject *value) {
     return operators::NativeValueKind::Other;
 }
 
-bool number_text(PyObject *value, std::string *out) {
-    PyObject *text = PyFloat_Check(value) ? PyObject_Repr(value) : PyObject_Str(value);
-    if (text == nullptr)
-        return false;
-    const char *body = PyUnicode_AsUTF8(text);
-    Py_DECREF(text);
-    if (body == nullptr)
-        return false;
-    *out = body;
-    return true;
-}
-
 bool is_a_number_value(PyObject *item) {
     if (PyBool_Check(item))
         return false;
     return PyLong_Check(item) || PyFloat_Check(item);
 }
 
-//   One value, spelled the way the parameter's type spells values: the kinds a type takes have their canonical text
-//   here, and a kind it does not take is the sentence the operator layer answers with.
-bool canonical_text_of(const std::string &operator_name, const operators::OperatorParam &spec, PyObject *value,
-                       std::string *out, std::string *problem) {
+void refuse_the_call(PyObject *type, const std::string &operator_name, const std::string &problem) {
+    operators::OperatorResult refused;
+    refused.refuse(problem);
+    raise_refusal(type, operator_name, refused);
+}
+
+double a_number(PyObject *item) {
+    const double number = PyFloat_Check(item) ? PyFloat_AsDouble(item) : static_cast<double>(PyLong_AsLongLong(item));
+    return number;
+}
+
+//   One value, converted into the alternative its declaration names, once: no value is spelled into text here and no
+//   text is parsed back, so a kind the declaration does not take is refused by name rather than converted.
+bool a_parameter_of_the_call(const std::string &operator_name, const operators::Operator &op,
+                             const operators::OperatorParam &spec, PyObject *value, operators::Params &out) {
     const operators::NativeValueKind kind = kind_of(value);
     const std::string what = kind == operators::NativeValueKind::NumberList && PySequence_Size(value) == 0
                                  ? "an empty " + kind_name(value)
                                  : kind_name(value);
-    *problem = operators::native_kind_problem(operator_name, spec.name, spec.type, kind, what);
-    if (!problem->empty())
+    if (const std::string problem = operators::native_kind_problem(operator_name, spec.name, spec.type, kind, what);
+        !problem.empty()) {
+        refuse_the_call(g_invalid_params_error, operator_name, problem);
         return false;
-    switch (kind) {
-    case operators::NativeValueKind::ReservedNone:
-        *out = "None";
-        return true;
-    case operators::NativeValueKind::Text: {
-        const char *body = PyUnicode_AsUTF8(value);
+    }
+    switch (spec.type) {
+    case operators::ParamType::Text: {
+        Py_ssize_t size = 0;
+        const char *body = PyUnicode_AsUTF8AndSize(value, &size);
         if (body == nullptr)
             return false;
-        *out = body;
+        operators::put_param(out, op, spec.name, std::string_view(body, static_cast<std::size_t>(size)));
         return true;
     }
-    case operators::NativeValueKind::Switch:
-        *out = switch_canonical_text(PyObject_IsTrue(value) == 1 ? Switch::On : Switch::Off);
+    case operators::ParamType::Integer: {
+        const long long whole = PyLong_AsLongLong(value);
+        if (PyErr_Occurred() != nullptr)
+            return false;
+        operators::put_param(out, op, spec.name, whole);
         return true;
-    case operators::NativeValueKind::WholeNumber:
-    case operators::NativeValueKind::Number:
-        return number_text(value, out);
-    case operators::NativeValueKind::NumberList: {
+    }
+    case operators::ParamType::Number: {
+        const double number = a_number(value);
+        if (PyErr_Occurred() != nullptr)
+            return false;
+        operators::put_param(out, op, spec.name, number);
+        return true;
+    }
+    case operators::ParamType::Switch:
+        operators::put_param(out, op, spec.name, value == Py_True);
+        return true;
+    case operators::ParamType::Integers:
+    case operators::ParamType::Numbers: {
         const Py_ssize_t count = PySequence_Size(value);
-        std::string joined;
-        for (Py_ssize_t i = 0; i < count; ++i) {
-            PyObject *item = PySequence_GetItem(value, i);
+        if ((spec.count != 0 && count != spec.count) || count > 4) {
+            refuse_the_call(g_invalid_params_error, operator_name,
+                            operators::numbers_problem(operator_name, spec.name, spec.count == 0 ? 4 : spec.count,
+                                                       static_cast<std::uint8_t>(count)));
+            return false;
+        }
+        operators::Numbers numbers;
+        for (Py_ssize_t at = 0; at < count; ++at) {
+            PyObject *item = PySequence_GetItem(value, at);
             if (item == nullptr)
                 return false;
             const bool usable = is_a_number_value(item);
-            std::string text;
-            const bool rendered = usable && number_text(item, &text);
+            const double number = usable ? a_number(item) : 0.0;
             Py_DECREF(item);
-            if (!rendered) {
-                *problem = operators::native_kind_problem(operator_name, spec.name, spec.type,
-                                                          operators::NativeValueKind::Other,
-                                                          "a " + kind_name(value) + " that is not all numbers");
+            if (!usable || PyErr_Occurred() != nullptr) {
+                refuse_the_call(g_invalid_params_error, operator_name,
+                                operators::native_kind_problem(operator_name, spec.name, spec.type,
+                                                               operators::NativeValueKind::Other,
+                                                               "a " + kind_name(value) + " that is not all numbers"));
                 return false;
             }
-            if (i != 0)
-                joined += ",";
-            joined += text;
+            numbers.value[static_cast<std::size_t>(at)] = number;
+            numbers.count = static_cast<std::uint8_t>(at + 1);
         }
-        *out = joined;
+        operators::put_param(out, op, spec.name, numbers);
         return true;
     }
-    case operators::NativeValueKind::Other:
-        break;
     }
-    *out = std::string();
-    return false;
+    return true;
 }
 
 bool params_from_kwargs(const std::string &operator_name, PyObject *kwargs, operators::Params &out) {
     if (kwargs == nullptr)
         return true;
     const operators::Operator *op = operators::Registry::instance().find(operator_name);
+    if (op == nullptr)
+        return true;
     PyObject *key = nullptr;
     PyObject *value = nullptr;
     Py_ssize_t pos = 0;
@@ -243,40 +258,29 @@ bool params_from_kwargs(const std::string &operator_name, PyObject *kwargs, oper
             PyErr_SetString(PyExc_TypeError, "parameter names must be str");
             return false;
         }
-        const char *name = PyUnicode_AsUTF8(key);
+        Py_ssize_t name_size = 0;
+        const char *name = PyUnicode_AsUTF8AndSize(key, &name_size);
         if (name == nullptr)
             return false;
+        const std::string_view given(name, static_cast<std::size_t>(name_size));
         const operators::OperatorParam *spec = nullptr;
-        if (op != nullptr) {
-            for (const operators::OperatorParam &param : op->params) {
-                if (param.name == name) {
-                    spec = &param;
-                    break;
-                }
+        for (const operators::OperatorParam &param : op->params) {
+            if (param.name == given) {
+                spec = &param;
+                break;
             }
         }
         if (spec == nullptr) {
-            PyObject *text = PyObject_Str(value);
-            if (text == nullptr)
-                return false;
-            const char *body = PyUnicode_AsUTF8(text);
-            if (body == nullptr) {
-                Py_DECREF(text);
-                return false;
-            }
-            out[name] = body;
-            Py_DECREF(text);
-            continue;
-        }
-        std::string body;
-        std::string problem;
-        if (!canonical_text_of(operator_name, *spec, value, &body, &problem)) {
-            operators::OperatorResult refused;
-            refused.refuse(problem);
-            raise_refusal(g_invalid_params_error, operator_name, refused);
+            refuse_the_call(g_invalid_params_error, operator_name,
+                            "operator '" + operator_name + "' has no parameter --" + std::string(given));
             return false;
         }
-        out[name] = body;
+        //   None is this call not naming the parameter at all: an optional one stays as it is, and a required one is
+        //   refused by the door it always was.
+        if (value == Py_None)
+            continue;
+        if (!a_parameter_of_the_call(operator_name, *op, *spec, value, out))
+            return false;
     }
     return true;
 }

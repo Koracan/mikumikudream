@@ -500,7 +500,7 @@ void register_the_window_calls() {
             MainWindow *window = window_or_nothing("screenshot", answer);
             if (window == nullptr)
                 return answer;
-            const std::string path = operators::param_text(params, "path");
+            const std::string path{operators::param_text(params, "path")};
             if (path.empty()) {
                 answer.refuse("screenshot: refusing: the path is empty; nothing was written");
                 return answer;
@@ -574,7 +574,7 @@ void register_the_window_calls() {
             MainWindow *window = window_or_nothing("dock_close", answer);
             if (window == nullptr)
                 return answer;
-            const std::string name = operators::param_text(params, "dock");
+            const std::string name{operators::param_text(params, "dock")};
             if (name != "structure" && name != "properties" && name != "help" && name != "console") {
                 answer.refuse("dock_close: refusing: this window carries no dock named '" + name + "' (" +
                               MainWindow::dock_names_text(", ") + "); nothing was done");
@@ -744,7 +744,7 @@ void register_the_window_calls() {
             MainWindow *window = window_or_nothing("window_focus", answer);
             if (window == nullptr)
                 return answer;
-            const std::string name = operators::param_text(params, "widget");
+            const std::string name{operators::param_text(params, "widget")};
             std::string problem;
             if (!window->set_the_focus_to(name, &problem)) {
                 answer.refuse("window_focus: refusing: " + problem + "; nothing was done");
@@ -793,9 +793,12 @@ void register_the_window_calls() {
              "which key to press, by name (a single letter, or one of the named keys the refusal"
              " lists)",
              "", operators::ParamType::Text},
-            {"ctrl", false, "on = the control key is held down with this press", "", operators::ParamType::Switch},
-            {"shift", false, "on = the shift key is held down with this press", "", operators::ParamType::Switch},
-            {"alt", false, "on = the alt key is held down with this press", "", operators::ParamType::Switch},
+            {"ctrl", false, "true = the control key is held down with this press", "true,false",
+             operators::ParamType::Switch},
+            {"shift", false, "true = the shift key is held down with this press", "true,false",
+             operators::ParamType::Switch},
+            {"alt", false, "true = the alt key is held down with this press", "true,false",
+             operators::ParamType::Switch},
         },
         [](io::DataSink &sink) {
             OperatorData data(sink);
@@ -807,7 +810,7 @@ void register_the_window_calls() {
             MainWindow *window = window_or_nothing("window_key", answer);
             if (window == nullptr)
                 return answer;
-            const std::string name = operators::param_text(params, "key");
+            const std::string name{operators::param_text(params, "key")};
             int key = 0;
             if (!key_named(name, &key)) {
                 answer.refuse("window_key: refusing: '" + name +
@@ -822,9 +825,9 @@ void register_the_window_calls() {
                               " nothing was done");
                 return answer;
             }
-            const bool ctrl = operators::param_text(params, "ctrl") == "on";
-            const bool shift = operators::param_text(params, "shift") == "on";
-            const bool alt = operators::param_text(params, "alt") == "on";
+            const bool ctrl = operators::param_switch(params, "ctrl");
+            const bool shift = operators::param_switch(params, "shift");
+            const bool alt = operators::param_switch(params, "alt");
             Qt::KeyboardModifiers modifiers;
             if (ctrl)
                 modifiers |= Qt::ControlModifier;
@@ -872,10 +875,12 @@ void register_the_window_calls() {
              operators::ParamType::Integer},
             {"button", false, "which button this event is about (a move with no button held carries none)",
              "left,middle,right", operators::ParamType::Text},
-            {"held", false, "on = that button stays down during a move", "", operators::ParamType::Switch},
-            {"ctrl", false, "on = the control key is held with this event", "", operators::ParamType::Switch},
-            {"shift", false, "on = the shift key is held with this event", "", operators::ParamType::Switch},
-            {"alt", false, "on = the alt key is held with this event", "", operators::ParamType::Switch},
+            {"held", false, "true = that button stays down during a move", "true,false", operators::ParamType::Switch},
+            {"ctrl", false, "true = the control key is held with this event", "true,false",
+             operators::ParamType::Switch},
+            {"shift", false, "true = the shift key is held with this event", "true,false",
+             operators::ParamType::Switch},
+            {"alt", false, "true = the alt key is held with this event", "true,false", operators::ParamType::Switch},
         },
         [](io::DataSink &sink) {
             OperatorData data(sink);
@@ -893,7 +898,7 @@ void register_the_window_calls() {
                               " nothing was done");
                 return answer;
             }
-            const std::string spelling = operators::param_text(params, "at");
+            const std::string spelling{operators::param_text(params, "at")};
             QPointF at;
             if (!a_window_point(spelling, &at)) {
                 answer.refuse("window_pointer: refusing: '" + spelling +
@@ -901,9 +906,9 @@ void register_the_window_calls() {
                               " comma); nothing was done");
                 return answer;
             }
-            const std::string phase = operators::param_text(params, "phase");
+            const std::string phase{operators::param_text(params, "phase")};
             Qt::MouseButton button = Qt::LeftButton;
-            const std::string named = operators::param_text(params, "button");
+            const std::string named{operators::param_text(params, "button")};
             if (named == "middle")
                 button = Qt::MiddleButton;
             else if (named == "right")
@@ -925,28 +930,23 @@ void register_the_window_calls() {
                 type = QEvent::MouseButtonRelease;
                 the_button = button;
             } else if (phase == "move") {
-                if (operators::param_text(params, "held") == "on")
+                if (operators::param_switch(params, "held"))
                     held = button;
             } else if (phase == "wheel") {
                 type = QEvent::Wheel;
-                if (operators::param_named(params, "notches")) {
-                    const std::string problem = operators::param_integer(params, "window_pointer", "notches", &notches);
-                    if (!problem.empty()) {
-                        answer.refuse(problem + "; nothing was done");
-                        return answer;
-                    }
-                }
+                if (operators::param_named(params, "notches"))
+                    notches = static_cast<int>(operators::param_integer(params, "notches"));
             } else {
                 answer.refuse("window_pointer: refusing: '" + phase +
                               "' is not a phase of a pointer (press, move, release, wheel); nothing was done");
                 return answer;
             }
             Qt::KeyboardModifiers modifiers;
-            if (operators::param_text(params, "ctrl") == "on")
+            if (operators::param_switch(params, "ctrl"))
                 modifiers |= Qt::ControlModifier;
-            if (operators::param_text(params, "shift") == "on")
+            if (operators::param_switch(params, "shift"))
                 modifiers |= Qt::ShiftModifier;
-            if (operators::param_text(params, "alt") == "on")
+            if (operators::param_switch(params, "alt"))
                 modifiers |= Qt::AltModifier;
             const QPointF global(the_scene->mapToGlobal(at.toPoint()));
             //   The wheel carries no button and its own delta, so it is an event of its own kind: one notch is the one

@@ -82,7 +82,8 @@ void register_the_help_calls() {
             MainWindow *window = window_or_nothing("console", answer);
             if (window == nullptr)
                 return answer;
-            write_the_console_data(data, window->run_the_console_line(operators::param_text(params, "code")));
+            write_the_console_data(data,
+                                   window->run_the_console_line(std::string(operators::param_text(params, "code"))));
             return answer;
         });
     console.declares_the_data = [](io::DataSink &sink) { write_the_console_data(OperatorData(sink), std::string()); };

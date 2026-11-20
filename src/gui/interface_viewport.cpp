@@ -401,7 +401,7 @@ void register_the_viewport_calls() {
                 answer.refuse("viewport_picture_shot: this window has no viewport widget; nothing was written");
                 return answer;
             }
-            const std::string path = operators::param_text(params, "path");
+            const std::string path{operators::param_text(params, "path")};
             const QImage picture = picture_of_the_viewport(*viewport);
             const bool written =
                 !picture.isNull() && !path.empty() && picture.save(QString::fromStdString(path), "PNG");
@@ -515,12 +515,7 @@ void register_the_viewport_calls() {
             MainWindow *window = window_or_nothing("pixel_of", answer);
             if (window == nullptr)
                 return answer;
-            int bone = 0;
-            const std::string bad = operators::param_integer(params, "pixel_of", "bone", &bone);
-            if (!bad.empty()) {
-                answer.refuse(bad + "; nothing was read");
-                return answer;
-            }
+            const int bone = static_cast<int>(operators::param_integer(params, "bone"));
             std::string no_canvas;
             const ViewportSite site = canvas_of_the_window(&no_canvas);
             if (!site.known()) {
@@ -548,9 +543,9 @@ void register_the_viewport_calls() {
             {"steps", false, "how many wheel notches this event is (the wheel phase only; it may be negative)", "",
              operators::ParamType::Integer},
             {"shift", false,
-             "on = the shift key is held down with this event (shift + middle pans, plain middle"
+             "true = the shift key is held down with this event (shift + middle pans, plain middle"
              " orbits)",
-             "", operators::ParamType::Switch},
+             "true,false", operators::ParamType::Switch},
         },
         [](io::DataSink &sink) {
             OperatorData data(sink);
@@ -563,7 +558,7 @@ void register_the_viewport_calls() {
            const session::EditStack &) {
             AnswerWith<session::View> answer;
             answer.view() = view;
-            const std::string phase = operators::param_text(params, "phase");
+            const std::string phase{operators::param_text(params, "phase")};
             if (phase != "press" && phase != "move" && phase != "release" && phase != "wheel") {
                 answer.refuse("view_mouse: refusing: '" + phase +
                               "' is not a phase of the pointer"
@@ -571,15 +566,12 @@ void register_the_viewport_calls() {
                               " was done");
                 return answer;
             }
-            const std::string button = operators::param_text(params, "button");
-            const bool shift = operators::param_text(params, "shift") == "on";
+            const std::string button{operators::param_text(params, "button")};
+            const bool shift = operators::param_switch(params, "shift");
             if (phase == "wheel") {
-                int steps = 0;
-                const std::string bad = operators::param_integer(params, "view_mouse", "steps", &steps);
-                if (!bad.empty() || steps == 0) {
-                    answer.refuse(bad.empty() ? "view_mouse: refusing: a wheel event of 0 notches moves"
-                                                " nothing; nothing was done"
-                                              : bad + "; nothing was done");
+                const int steps = static_cast<int>(operators::param_integer(params, "steps"));
+                if (steps == 0) {
+                    answer.refuse("view_mouse: refusing: a wheel event of 0 notches moves nothing; nothing was done");
                     return answer;
                 }
                 return navigation_answered(answer, data, edit, view, EditorCameraGesture::Zoom, 0.0f, 0.0f, steps);
@@ -592,8 +584,8 @@ void register_the_viewport_calls() {
             //   itself, a move is the step away from it and advances it, a release clears it. An item's own last
             //   pointer is not that anchor: the same four phases then answer the same way for a script and for a window.
             session::GizmoGesture gesture = view.gesture();
-            const float x = static_cast<float>(a_number_of(operators::param_text(params, "x"), 0.0));
-            const float y = static_cast<float>(a_number_of(operators::param_text(params, "y"), 0.0));
+            const float x = static_cast<float>(operators::param_number(params, "x"));
+            const float y = static_cast<float>(operators::param_number(params, "y"));
             if (phase != "move") {
                 gesture.pointer_held = phase == "press";
                 gesture.pointer_x = x;
@@ -634,9 +626,9 @@ void register_the_viewport_calls() {
             {"x", true, "the pixel the pointer is at, horizontal", "", operators::ParamType::Number},
             {"y", true, "the pixel the pointer is at, vertical", "", operators::ParamType::Number},
             {"ctrl", false,
-             "on = the control key is held down with this event (a press on a bone then adds it to"
+             "true = the control key is held down with this event (a press on a bone then adds it to"
              " the selection instead of replacing the selection with it)",
-             "", operators::ParamType::Switch},
+             "true,false", operators::ParamType::Switch},
             {"button", false,
              "which button this press is about: left ends the drag a g or r key runs and keeps its pose,"
              " right cancels it. A press with neither is the left one; the button is read only while such"
@@ -652,7 +644,7 @@ void register_the_viewport_calls() {
             AnswerWith<EditData, session::View> answer;
             answer.edit() = edit;
             answer.view() = view;
-            const std::string phase = operators::param_text(params, "phase");
+            const std::string phase{operators::param_text(params, "phase")};
             if (phase != "press" && phase != "move" && phase != "release") {
                 answer.refuse("gizmo_mouse: refusing: '" + phase +
                               "' is not a phase of a gesture"
@@ -668,11 +660,10 @@ void register_the_viewport_calls() {
                 return answer;
             }
             operators::GestureAt at;
-            at.px = static_cast<float>(a_number_of(operators::param_text(params, "x"), 0.0));
-            at.py = static_cast<float>(a_number_of(operators::param_text(params, "y"), 0.0));
+            at.px = static_cast<float>(operators::param_number(params, "x"));
+            at.py = static_cast<float>(operators::param_number(params, "y"));
             at.site = site;
-            at.mode =
-                operators::param_text(params, "ctrl") == "on" ? values::SelectMode::Add : values::SelectMode::Replace;
+            at.mode = operators::param_switch(params, "ctrl") ? values::SelectMode::Add : values::SelectMode::Replace;
             const operators::GizmoMachine &machine = operators::gizmo_machine();
             operators::GestureStep step;
             if (phase == "press" && view.gesture().modal_dragging) {
@@ -721,10 +712,12 @@ void register_the_viewport_calls() {
             {"y", true, "the pixel the pointer is at, vertical", "", operators::ParamType::Number},
             {"button", false, "which button this event is about (a move with no button held carries none)",
              "left,middle,right", operators::ParamType::Text},
-            {"held", false, "on = that button stays down during a move", "", operators::ParamType::Switch},
-            {"ctrl", false, "on = the control key is held with this event", "", operators::ParamType::Switch},
-            {"shift", false, "on = the shift key is held with this event", "", operators::ParamType::Switch},
-            {"alt", false, "on = the alt key is held with this event", "", operators::ParamType::Switch},
+            {"held", false, "true = that button stays down during a move", "true,false", operators::ParamType::Switch},
+            {"ctrl", false, "true = the control key is held with this event", "true,false",
+             operators::ParamType::Switch},
+            {"shift", false, "true = the shift key is held with this event", "true,false",
+             operators::ParamType::Switch},
+            {"alt", false, "true = the alt key is held with this event", "true,false", operators::ParamType::Switch},
         },
         [](io::DataSink &sink) {
             OperatorData data(sink);
@@ -740,9 +733,9 @@ void register_the_viewport_calls() {
                               " nothing was done");
                 return answer;
             }
-            const std::string phase = operators::param_text(params, "phase");
+            const std::string phase{operators::param_text(params, "phase")};
             Qt::MouseButton button = Qt::LeftButton;
-            const std::string named = operators::param_text(params, "button");
+            const std::string named{operators::param_text(params, "button")};
             if (named == "middle")
                 button = Qt::MiddleButton;
             else if (named == "right")
@@ -763,7 +756,7 @@ void register_the_viewport_calls() {
                 type = QEvent::MouseButtonRelease;
                 the_button = button;
             } else if (phase == "move") {
-                if (operators::param_text(params, "held") == "on")
+                if (operators::param_switch(params, "held"))
                     held = button;
             } else {
                 answer.refuse("viewport_pointer: refusing: '" + phase +
@@ -771,14 +764,13 @@ void register_the_viewport_calls() {
                 return answer;
             }
             Qt::KeyboardModifiers modifiers;
-            if (operators::param_text(params, "ctrl") == "on")
+            if (operators::param_switch(params, "ctrl"))
                 modifiers |= Qt::ControlModifier;
-            if (operators::param_text(params, "shift") == "on")
+            if (operators::param_switch(params, "shift"))
                 modifiers |= Qt::ShiftModifier;
-            if (operators::param_text(params, "alt") == "on")
+            if (operators::param_switch(params, "alt"))
                 modifiers |= Qt::AltModifier;
-            const QPointF at(a_number_of(operators::param_text(params, "x"), 0.0),
-                             a_number_of(operators::param_text(params, "y"), 0.0));
+            const QPointF at(operators::param_number(params, "x"), operators::param_number(params, "y"));
             const QPointF global = widget->mapToGlobal(at);
             QMouseEvent event(type, at, global, the_button, held, modifiers);
             QCoreApplication::sendEvent(widget, &event);
@@ -807,7 +799,7 @@ void register_the_viewport_calls() {
             AnswerWith<EditData, session::View> answer;
             answer.edit() = edit;
             answer.view() = view;
-            const std::string key = operators::param_text(params, "key");
+            const std::string key{operators::param_text(params, "key")};
             std::string no_canvas;
             const ViewportSite site = canvas_of_the_window(&no_canvas);
             const operators::GizmoMachine &machine = operators::gizmo_machine();

@@ -134,7 +134,7 @@ std::string frame_the_call_names(const Params &params) {
 //   The device this call names: without one this run draws with the cpu raster. A name is not checked here - the table
 //   below is the one place that answers whether this build carries it.
 std::string device_this_call_names(const Params &params) {
-    const std::string named = param_text(params, "device");
+    const std::string named{param_text(params, "device")};
     return named.empty() ? std::string(cpu_render::kCpuRendererName) : named;
 }
 
@@ -266,9 +266,9 @@ Answer pick_under_a_pixel(const Params &params, OperatorData data, const EditDat
     }
     reading.width = canvas.width;
     reading.height = canvas.height;
-    (void)param_number(params, "pick", "x", &reading.x);
-    (void)param_number(params, "pick", "y", &reading.y);
-    const std::string the_model_named = param_text(params, "model");
+    reading.x = param_number(params, "x");
+    reading.y = param_number(params, "y");
+    const std::string the_model_named{param_text(params, "model")};
     std::size_t model = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, param_named(params, "model"), the_model_named, &model, &refusal)) {
@@ -348,7 +348,7 @@ Answer pick_under_a_pixel(const Params &params, OperatorData data, const EditDat
 Answer frame_drawn_to_a_file(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
                              const session::EditStack &) {
     Answer answer;
-    const std::string path = param_text(params, "output");
+    const std::string path{param_text(params, "output")};
     const std::string device = device_this_call_names(params);
     //   表里没有那一格就是具名拒绝：这一版没有它，就说没有它，不悄悄退回 cpu。
     const cpu_render::RendererRegistry &table = cpu_render::RendererRegistry::instance();
@@ -439,18 +439,10 @@ ViewportSite canvas_a_call_names(const Params &params, const std::string &op, st
     ViewportSite site;
     const bool named_width = param_named(params, "width");
     const bool named_height = param_named(params, "height");
-    if (named_width) {
-        if (const std::string bad = param_integer(params, op, "width", &site.width); !bad.empty()) {
-            *refusal = bad;
-            return ViewportSite();
-        }
-    }
-    if (named_height) {
-        if (const std::string bad = param_integer(params, op, "height", &site.height); !bad.empty()) {
-            *refusal = bad;
-            return ViewportSite();
-        }
-    }
+    if (named_width)
+        site.width = static_cast<int>(param_integer(params, "width"));
+    if (named_height)
+        site.height = static_cast<int>(param_integer(params, "height"));
     if (!named_width || !named_height) {
         *refusal = op + ": refusing: this call names no canvas (" +
                    (named_width ? std::string() : std::string("width")) +

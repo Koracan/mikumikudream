@@ -22,7 +22,7 @@ void CheckpointOnClose::push(const std::string &label) {
     //   cell its cursor names and appends nothing when they are one value. Calling it once per scope and letting that
     //   comparison judge keeps the rule in the one place that also holds the cells.
     operators::Params params;
-    params["label"] = label;
+    operators::put_param(params, operators::kCheckpointOperatorName, "label", label);
     operators::OperatorResult answer;
     (void)the_host_.call(operators::kCheckpointOperatorName, params, answer);
 }

@@ -65,8 +65,7 @@ void write_the_step_data(OperatorData &data, FrameIndex from, long long asked, b
 //   the next read costs and nothing this answer carries.
 AnswerWith<session::View> cursor_stands_on_the_frame(const Params &params, OperatorData data, const EditData &edit,
                                                      const session::View &view, const session::EditStack &) {
-    int asked = 0;
-    (void)param_integer(params, "set_frame", "frame", &asked);
+    const long long asked = param_integer(params, "frame");
     const FrameIndex frame = static_cast<FrameIndex>(asked);
     const FrameIndex start = edit.start_frame();
     const FrameIndex end = timeline_end(edit);
@@ -92,8 +91,7 @@ AnswerWith<session::View> cursor_stands_on_the_frame(const Params &params, Opera
 AnswerWith<session::View> cursor_steps_from_where_it_stands(const Params &params, OperatorData data,
                                                             const EditData &edit, const session::View &view,
                                                             const session::EditStack &) {
-    int frames = 0;
-    (void)param_integer(params, "step_frame", "frames", &frames);
+    const long long frames = param_integer(params, "frames");
     if (frames == 0) {
         AnswerWith<session::View> answer;
         answer.view() = view;

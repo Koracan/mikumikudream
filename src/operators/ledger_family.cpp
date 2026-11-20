@@ -124,17 +124,12 @@ Answer account_of_the_store(const Params &, OperatorData data, const EditData &,
 Answer cap_of_the_store(const Params &params, OperatorData data, const EditData &, const session::View &,
                         const session::EditStack &) {
     DerivedStore &store = derived_store();
-    const std::string written = param_text(params, "bytes");
-    int bytes = 0;
-    const std::string problem = param_integer(params, "derived_store_budget", "bytes", &bytes);
-    if (!problem.empty() || bytes <= 0) {
+    const long long bytes = param_integer(params, "bytes");
+    if (bytes <= 0) {
         Answer answer;
-        answer.refuse("derived_store_budget: refusing: " +
-                      (problem.empty() ? "a cap of '" + written +
-                                             "' bytes is not one - the store settles to a positive whole number of"
-                                             " bytes, and a store with no cap is not this store"
-                                       : problem) +
-                      "; nothing was done");
+        answer.refuse("derived_store_budget: refusing: a cap of '" + std::to_string(bytes) +
+                      "' bytes is not one - the store settles to a positive whole number of bytes, and a store with no"
+                      " cap is not this store; nothing was done");
         return answer;
     }
     store.budget_bytes = bytes;

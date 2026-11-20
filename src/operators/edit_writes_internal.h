@@ -100,8 +100,9 @@ struct CameraNumbers {
     Vec3 angle;
     double distance = 0.0;
     double fov = 0.0;
+    bool perspective = true;
 };
-std::string camera_numbers_read(const Params &params, CameraNumbers *numbers);
+void camera_numbers_read(const Params &params, CameraNumbers *numbers);
 
 struct RecordedKey {
     bool present = false;

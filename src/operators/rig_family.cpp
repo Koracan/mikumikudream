@@ -640,20 +640,10 @@ Answer value_of_one_controller(const Params &params, OperatorData data, const Ed
         answer.refuse("controller_value: refusing: " + refusal + "; nothing was read");
         return answer;
     }
-    FrameIndex frame = frame_this_session_stands_on(edit, view);
-    const std::string frame_text = param_text(params, "frame");
-    if (!frame_text.empty() && frame_text != "None") {
-        int asked = 0;
-        const std::string problem = param_integer(params, "controller_value", "frame", &asked);
-        if (!problem.empty()) {
-            answer.refuse("controller_value: the frame '" + frame_text +
-                          "' is not a whole number (or None for the frame this session stands on); nothing was read");
-            return answer;
-        }
-        frame = static_cast<FrameIndex>(asked);
-    }
+    const FrameIndex frame = param_named(params, "frame") ? static_cast<FrameIndex>(param_integer(params, "frame"))
+                                                          : frame_this_session_stands_on(edit, view);
     bind_the_assets(edit);
-    const std::string name = param_text(params, "name");
+    const std::string name{param_text(params, "name")};
     write_the_controller_reading_data(data, controller_value_of(edit, view, model, name, frame));
     return answer;
 }
@@ -709,7 +699,8 @@ Answer bones_of_one_frame(const Params &params, OperatorData data, const EditDat
     Answer answer;
     bind_the_assets(edit);
     const BonesReading reading =
-        bones_of(edit, view, param_text(params, "output"), param_text(params, "model"), param_text(params, "format"));
+        bones_of(edit, view, std::string(param_text(params, "output")), std::string(param_text(params, "model")),
+                 std::string(param_text(params, "format")));
     if (!reading.ok) {
         answer.refuse("dump_bones: " + reading.problem);
         return answer;

@@ -289,11 +289,7 @@ void register_the_structure_calls() {
             int keys = 0;
             for (const std::pair<const char *, int *> one :
                  {std::make_pair("object", &object), std::make_pair("kind", &kind), std::make_pair("keys", &keys)}) {
-                const std::string bad = operators::param_integer(params, "structure_display", one.first, one.second);
-                if (!bad.empty()) {
-                    answer.refuse(bad + "; nothing was done");
-                    return answer;
-                }
+                *one.second = static_cast<int>(operators::param_integer(params, one.first));
                 if (*one.second < 0) {
                     answer.refuse(std::string("structure_display: refusing: the width of the ") + one.first +
                                   " column is " + std::to_string(*one.second) +
@@ -322,7 +318,7 @@ void register_the_structure_calls() {
             MainWindow *window = window_or_nothing("structure_key", answer);
             if (window == nullptr)
                 return answer;
-            const std::string key = operators::param_text(params, "key");
+            const std::string key{operators::param_text(params, "key")};
             if (key != "delete") {
                 answer.refuse("structure_key: refusing: '" + key +
                               "' is not a key this view judges"
@@ -377,7 +373,7 @@ void register_the_structure_calls() {
                               " no row to right-click; nothing was done");
                 return answer;
             }
-            const std::string identity = operators::param_text(params, "row");
+            const std::string identity{operators::param_text(params, "row")};
             values::RowIdentity parsed;
             if (!values::parse_row_identity(identity, &parsed)) {
                 answer.refuse("structure_menu: refusing: '" + identity + "' is not a row identity (" +
@@ -386,12 +382,10 @@ void register_the_structure_calls() {
             }
             int item = -1;
             if (operators::param_named(params, "item")) {
-                const std::string bad = operators::param_integer(params, "structure_menu", "item", &item);
-                if (!bad.empty() || item < 0) {
-                    answer.refuse(bad.empty() ? "structure_menu: refusing: " + std::to_string(item) +
-                                                    " is not a position of a menu item (the first one"
-                                                    " is 0); nothing was done"
-                                              : bad + "; nothing was done");
+                item = static_cast<int>(operators::param_integer(params, "item"));
+                if (item < 0) {
+                    answer.refuse("structure_menu: refusing: " + std::to_string(item) +
+                                  " is not a position of a menu item (the first one is 0); nothing was done");
                     return answer;
                 }
             }
@@ -431,7 +425,7 @@ void register_the_structure_calls() {
         [](const Params &params, OperatorData data, const EditData &edit, const session::View &,
            const session::EditStack &) {
             Answer answer;
-            const std::string identity = operators::param_text(params, "row");
+            const std::string identity{operators::param_text(params, "row")};
             values::RowIdentity parsed;
             MainWindow *window = window_or_nothing("structure_row", answer);
             if (window == nullptr)
@@ -442,7 +436,7 @@ void register_the_structure_calls() {
                 return answer;
             }
             StructureView::ClickGesture gesture = StructureView::ClickGesture::Replace;
-            const std::string gesture_text = operators::param_text(params, "mode");
+            const std::string gesture_text{operators::param_text(params, "mode")};
             if (!gesture_text.empty() && !StructureView::a_click_gesture_named(gesture_text, &gesture)) {
                 answer.refuse("structure_row: refusing: '" + gesture_text +
                               "' is not a way a click changes the selection (the ways are " +
@@ -488,8 +482,8 @@ void register_the_structure_calls() {
             std::string refused;
             for (const std::pair<std::string, values::SelectMode> &one : touched) {
                 operators::Params row_params;
-                row_params["row"] = one.first;
-                row_params["mode"] = select_mode_name(one.second);
+                operators::put_param(row_params, "select_row", "row", one.first);
+                operators::put_param(row_params, "select_row", "mode", select_mode_name(one.second));
                 operators::OperatorResult landed;
                 const operators::CallStatus status = window->call("select_row", row_params, landed);
                 if (status == operators::CallStatus::Ran && landed.ok)

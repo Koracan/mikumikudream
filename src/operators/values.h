@@ -57,7 +57,7 @@ session::CurrentModel current_model(const EditData &edit, const session::View &v
 //   model holds no selection, and a bone index the skeleton does not carry is not a name.
 //   Which model a call names: written the way the readings write it down (#3), or nothing for the model the selection
 //   stands on. A position is not an identity, so nothing here reads one as another.
-bool model_a_call_names(const EditData &edit, const session::View &view, bool written, const std::string &text,
+bool model_a_call_names(const EditData &edit, const session::View &view, bool written, std::string_view text,
                         std::size_t *index, std::string *refusal);
 //   The answer's cell for "which model this is": the position, the identity and the name, all of one model.
 std::string model_cell(const EditData &edit, const ModelAsset *asset, std::size_t index);

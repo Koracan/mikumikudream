@@ -361,14 +361,10 @@ void register_the_time_calls() {
                   std::make_pair("scroll_row", &scroll_row)}) {
                 if (!operators::param_named(params, one.first))
                     continue;
-                const std::string bad = operators::param_integer(params, "time_display", one.first, one.second);
-                if (!bad.empty()) {
-                    answer.refuse(bad + "; nothing was done");
-                    return answer;
-                }
+                *one.second = static_cast<int>(operators::param_integer(params, one.first));
             }
             if (operators::param_named(params, "filter")) {
-                const std::string name = operators::param_text(params, "filter");
+                const std::string name{operators::param_text(params, "filter")};
                 RowFilter parsed = RowFilter::Selected;
                 if (!row_filter_named(name, &parsed)) {
                     answer.refuse("time_display: refusing: '" + name + "' is not a row filter (" +
@@ -399,7 +395,7 @@ void register_the_time_calls() {
             MainWindow *window = window_or_nothing("time_key", answer);
             if (window == nullptr)
                 return answer;
-            const std::string key = operators::param_text(params, "key");
+            const std::string key{operators::param_text(params, "key")};
             if (key != "delete") {
                 answer.refuse("time_key: refusing: '" + key +
                               "' is not a key this view judges (the"
@@ -441,7 +437,7 @@ void register_the_time_calls() {
                               " nothing was done");
                 return answer;
             }
-            const std::string text = operators::param_text(params, "text");
+            const std::string text{operators::param_text(params, "text")};
             const TimeView::FrameSubmission submitted = time_view->submit_frame_text(QString::fromStdString(text));
             if (!submitted.ok) {
                 answer.refuse("time_frame: refusing: " + submitted.problem);
@@ -492,11 +488,9 @@ void register_the_time_calls() {
            const session::EditStack &) {
             AnswerWith<session::View> answer;
             answer.view() = view;
-            int ticks = 0;
-            const std::string bad = operators::param_integer(params, "play", "ticks", &ticks);
-            if (!bad.empty() || ticks <= 0) {
-                answer.refuse(bad.empty() ? "play: refusing: 0 ticks advance nothing; nothing was done"
-                                          : bad + "; nothing was done");
+            const int ticks = static_cast<int>(operators::param_integer(params, "ticks"));
+            if (ticks <= 0) {
+                answer.refuse("play: refusing: 0 ticks advance nothing; nothing was done");
                 return answer;
             }
             const std::optional<FrameIndex> camera_end = edit.camera_keys().last_frame();

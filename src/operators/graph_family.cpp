@@ -145,7 +145,7 @@ Answer graph_derived(const Params &params, OperatorData data, const EditData &ed
     }
     const DocumentGraph document = graph_the_document_holds(edit, model);
     const bool differs = document.holds && document.text != text;
-    if (differs && param_text(params, "force") != "on") {
+    if (differs && !param_switch(params, "force")) {
         answer.refuse("build_ik_graph: refusing: the graph the document holds for '" + asset->name +
                       "' is not the one a derivation from it produces. This call derives and stores its own result and"
                       " writes no cell of the value, so it will not answer as if the document stood on that graph - ask"
@@ -271,7 +271,7 @@ AnswerWith<EditData> controllers_built(const Params &params, OperatorData data, 
             kept[index] = 1;
             continue;
         }
-        if (param_text(params, "force") != "on")
+        if (!param_switch(params, "force"))
             return a_refusal(edit,
                              op + ": refusing: the motion already holds a controller named '" + wanted.name +
                                  "' captured in a different place (parent bone '" +
@@ -284,7 +284,7 @@ AnswerWith<EditData> controllers_built(const Params &params, OperatorData data, 
     }
     const DocumentGraph document = graph_the_document_holds(edit, model);
     const bool differs = document.holds && document.text != text;
-    if (differs && param_text(params, "force") != "on")
+    if (differs && !param_switch(params, "force"))
         return a_refusal(edit, op + ": refusing: the graph the document holds for '" + asset->name +
                                    "' is not the one a derivation from it plus these generated chains produces."
                                    " Something was changed after the last derivation, and this call would replace it"
@@ -382,9 +382,9 @@ void register_the_graph_family() {
         " constraints, stored_bytes and document";
     build_ik_graph.params = {
         OperatorParam{"force", false,
-                      "on = read the derivation even when the graph the document holds is not the one a derivation"
-                      " produces; off = the default: that graph is refused by name",
-                      "on,off", ParamType::Switch},
+                      "true = read the derivation even when the graph the document holds is not the one a derivation"
+                      " produces; false = the default: that graph is refused by name",
+                      "true,false", ParamType::Switch},
         OperatorParam{"model", false,
                       "which model this call is about, by the identity the readings report (#3); left out (or None)"
                       " means the model this session is on. A position is not an identity, and a name no model of this"
@@ -411,9 +411,9 @@ void register_the_graph_family() {
         " document, and no_op when the motion already carried every track and the document already held this graph";
     build_controllers.params = {
         OperatorParam{"force", false,
-                      "on = read the build even when the graph the document holds is not the one this build produces;"
-                      " off = the default: that graph is refused by name",
-                      "on,off", ParamType::Switch},
+                      "true = read the build even when the graph the document holds is not the one this build produces;"
+                      " false = the default: that graph is refused by name",
+                      "true,false", ParamType::Switch},
         OperatorParam{"model", false,
                       "which model this call is about, by the identity the readings report (#3); left out (or None)"
                       " means the model this session is on. A position is not an identity, and a name no model of this"

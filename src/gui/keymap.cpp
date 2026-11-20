@@ -240,7 +240,7 @@ void run_the_key_row(MainWindow &window, const KeyRow &row) {
     }
     operators::Params params;
     if (row.landing == KeyLanding::ViewportKey)
-        params["key"] = row.key;
+        operators::put_param(params, landing_name(row), "key", row.key);
     operators::OperatorResult answer;
     (void)window.call(landing_name(row), params, answer);
 }

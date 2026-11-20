@@ -54,15 +54,6 @@ int identity_at(const EditData &edit, std::size_t position) {
     return held == nullptr ? 0 : held->model_identity();
 }
 
-//   A switch is a target when it is named, and a name that is not one of the two is refused by name; no name at all is
-//   what turns a cell around.
-bool a_named_switch(const Params &params, const char *name, mmdm::Switch *value) {
-    const std::string text = param_text(params, name);
-    if (text.empty())
-        return false;
-    return mmdm::parse_switch(text, value);
-}
-
 //   What a playback would take away from under the pointer: the drag that is still held open, or the candidate pose a
 //   gesture still holds. Both live in the view, so this question is answered off the view and not off a counter.
 std::string gesture_in_the_way(const EditData &edit, const View &view) {
@@ -232,15 +223,9 @@ void write_the_display_data(OperatorData data, bool gizmo, bool grid, bool axes,
 AnswerWith<View> view_attachment_this_call_names(const Params &params, OperatorData data, const EditData &edit,
                                                  const View &view, const session::EditStack &) {
     AnswerWith<View> answer;
-    const std::string text = param_text(params, "attached");
-    mmdm::Switch wanted = mmdm::Switch::Off;
-    if (!text.empty() && !mmdm::parse_switch(text, &wanted))
-        return keep_the_view(std::move(answer), view,
-                             "attach_view: refusing: --attached takes " + mmdm::switch_expectation() + " (got '" +
-                                 text + "'); nothing was done");
     const bool named = param_named(params, "attached");
     const bool was = view.attached();
-    const bool now = named ? wanted == mmdm::Switch::On : !was;
+    const bool now = named ? param_switch(params, "attached") : !was;
     if (now == was) {
         write_the_attachment_data(data, now, display_frame(edit, view), std::string(), false);
         return view_this_call_wrote(std::move(answer), view);
@@ -277,7 +262,7 @@ AnswerWith<View> camera_this_call_moves(const Params &params, OperatorData data,
                                         const session::EditStack &) {
     AnswerWith<View> answer;
     EditorCameraGesture gesture = EditorCameraGesture::Orbit;
-    const std::string asked = param_text(params, "gesture");
+    const std::string asked{param_text(params, "gesture")};
     if (!mmdm::editor_camera_gesture_from(asked, &gesture))
         return keep_the_view(std::move(answer), view,
                              "move_view: refusing: --gesture '" + asked + "' is not one of " +
@@ -311,20 +296,14 @@ AnswerWith<View> camera_this_call_moves(const Params &params, OperatorData data,
         return keep_the_view(std::move(answer), view,
                              "move_view: refusing: --gesture zoom needs --steps (the wheel notch count); nothing was"
                              " done");
-    double dx = 0.0;
-    double dy = 0.0;
-    int steps = 0;
     std::string no_canvas;
     const ViewportSite canvas = canvas_a_call_names(params, "move_view", &no_canvas);
     if (!no_canvas.empty())
         return keep_the_view(std::move(answer), view, no_canvas);
     const int height = canvas.height;
-    if (const std::string bad = param_number(params, "move_view", "dx", &dx); !bad.empty())
-        return keep_the_view(std::move(answer), view, bad);
-    if (const std::string bad = param_number(params, "move_view", "dy", &dy); !bad.empty())
-        return keep_the_view(std::move(answer), view, bad);
-    if (const std::string bad = param_integer(params, "move_view", "steps", &steps); !bad.empty())
-        return keep_the_view(std::move(answer), view, bad);
+    const double dx = param_number(params, "dx");
+    const double dy = param_number(params, "dy");
+    const long long steps = param_integer(params, "steps");
     if (wanted.steps && steps == 0)
         return keep_the_view(std::move(answer), view,
                              "move_view: refusing: --steps 0 scrolls nowhere (a zero notch count is not a dolly);"
@@ -401,13 +380,11 @@ AnswerWith<View> playback_this_call_turns(const Params &params, OperatorData dat
 AnswerWith<View> bone_this_call_names(const Params &params, OperatorData data, const EditData &edit, const View &view,
                                       const session::EditStack &) {
     AnswerWith<View> answer;
-    int index = 0;
-    if (const std::string bad = param_integer(params, "select_bone", "index", &index); !bad.empty())
-        return keep_the_view(std::move(answer), view, bad);
+    const long long index = param_integer(params, "index");
     if (index < 0)
         return keep_the_view(std::move(answer), view,
                              "operator 'select_bone': refusing: --index must be a non-negative integer (got '" +
-                                 param_text(params, "index") + "'); nothing was done");
+                                 std::to_string(index) + "'); nothing was done");
     if (edit.models() == 0)
         return keep_the_view(std::move(answer), view,
                              "selected bone #" + std::to_string(index) +
@@ -447,14 +424,12 @@ AnswerWith<View> key_this_call_names(const Params &params, OperatorData data, co
                                      const session::EditStack &) {
     AnswerWith<View> answer;
     values::RowIdentity identity;
-    const std::string text = param_text(params, "row");
+    const std::string text{param_text(params, "row")};
     if (!values::parse_row_identity(text, &identity))
         return keep_the_view(std::move(answer), view,
                              "select_key: refusing: '" + text + "' is not a row identity (" +
                                  values::row_identity_syntax_text() + "); nothing was done");
-    int frame = 0;
-    if (const std::string bad = param_integer(params, "select_key", "frame", &frame); !bad.empty())
-        return keep_the_view(std::move(answer), view, bad);
+    const long long frame = param_integer(params, "frame");
     const std::string asked = identity.text();
     const values::RowModel &rows = rows_of(edit);
     const values::Row *found = values::find_row(rows, identity);
@@ -475,7 +450,7 @@ AnswerWith<View> key_this_call_names(const Params &params, OperatorData data, co
                                  std::to_string(frame) + " (its keys are on " +
                                  std::to_string(found->key_frames.size()) + " frame(s)); nothing was done");
     values::SelectMode mode = values::SelectMode::Replace;
-    const std::string mode_text = param_text(params, "mode");
+    const std::string mode_text{param_text(params, "mode")};
     if (!mode_text.empty() && !values::parse_select_mode(mode_text, &mode))
         return keep_the_view(std::move(answer), view,
                              "select_key: refusing: --mode must be one of " + values::select_mode_list() + " (got '" +
@@ -529,13 +504,13 @@ AnswerWith<View> row_this_call_names(const Params &params, OperatorData data, co
                                      const session::EditStack &) {
     AnswerWith<View> answer;
     values::RowIdentity identity;
-    const std::string text = param_text(params, "row");
+    const std::string text{param_text(params, "row")};
     if (!values::parse_row_identity(text, &identity))
         return keep_the_view(std::move(answer), view,
                              "select_row: refusing: --row '" + text + "' is not a row identity (" +
                                  values::row_identity_syntax_text() + "); nothing was done");
     SelectMode mode = SelectMode::Replace;
-    const std::string mode_text = param_text(params, "mode");
+    const std::string mode_text{param_text(params, "mode")};
     if (!mode_text.empty() && !values::parse_select_mode(mode_text, &mode))
         return keep_the_view(std::move(answer), view,
                              "select_row: refusing: --mode must be one of " + values::select_mode_list() + " (got '" +
@@ -630,7 +605,7 @@ AnswerWith<View> row_this_call_names(const Params &params, OperatorData data, co
 AnswerWith<View> preview_this_call_names(const Params &params, OperatorData data, const EditData &, const View &view,
                                          const session::EditStack &) {
     AnswerWith<View> answer;
-    const std::string name = param_text(params, "name");
+    const std::string name{param_text(params, "name")};
     if (name != session::kPreviewExport && name != session::kPreviewRealTime)
         return keep_the_view(std::move(answer), view,
                              "set_preview: '" + name + "' is not one of the two previews ('" + session::kPreviewExport +
@@ -650,16 +625,12 @@ AnswerWith<View> panel_this_call_puts_in_place(const Params &params, OperatorDat
                                                const View &view, const session::EditStack &) {
     AnswerWith<View> answer;
     AppPanel panel = AppPanel::Viewport;
-    const std::string which = param_text(params, "panel");
+    const std::string which{param_text(params, "panel")};
     if (!session::app_panel_from_name(which, &panel))
         return keep_the_view(std::move(answer), view,
                              "switch_panel: refusing: --panel '" + which + "' is not one of " +
                                  session::app_panel_names_text(" / ") + "; nothing was done");
-    mmdm::Switch value = mmdm::Switch::Off;
-    if (!mmdm::parse_switch(param_text(params, "on"), &value))
-        return keep_the_view(std::move(answer), view,
-                             "switch_panel: refusing: --on takes " + mmdm::switch_expectation() + " (got '" +
-                                 param_text(params, "on") + "'); nothing was done");
+    const bool value = param_switch(params, "on");
     AppViewFlags panels = view.panels();
     bool *flag = session::panel_cell(&panels, panel);
     if (flag == nullptr)
@@ -667,7 +638,7 @@ AnswerWith<View> panel_this_call_puts_in_place(const Params &params, OperatorDat
                              "view " + io::quote(session::app_panel_name(panel)) +
                                  " has no cell in this session (that is a defect, not a typo)");
     const bool was = *flag;
-    *flag = value == mmdm::Switch::On;
+    *flag = value;
     write_the_panel_data(data, panel, panels, *flag != was);
     return view_this_call_wrote(std::move(answer), session::write_the_panels(view, panels));
 }
@@ -681,24 +652,16 @@ AnswerWith<View> display_this_call_shows(const Params &params, OperatorData data
     AnswerWith<View> answer;
     cpu_render::DisplayOptions wanted = view.display();
     bool overlay = view.overlay();
-    bool named = false;
-    mmdm::Switch value = mmdm::Switch::On;
-    if (a_named_switch(params, "gizmo", &value)) {
-        wanted.gizmo = value == mmdm::Switch::On;
-        named = true;
-    }
-    if (a_named_switch(params, "grid", &value)) {
-        wanted.grid = value == mmdm::Switch::On;
-        named = true;
-    }
-    if (a_named_switch(params, "axes", &value)) {
-        wanted.axes = value == mmdm::Switch::On;
-        named = true;
-    }
-    if (a_named_switch(params, "overlay", &value)) {
-        overlay = value == mmdm::Switch::On;
-        named = true;
-    }
+    if (param_named(params, "gizmo"))
+        wanted.gizmo = param_switch(params, "gizmo");
+    if (param_named(params, "grid"))
+        wanted.grid = param_switch(params, "grid");
+    if (param_named(params, "axes"))
+        wanted.axes = param_switch(params, "axes");
+    if (param_named(params, "overlay"))
+        overlay = param_switch(params, "overlay");
+    const bool named = param_named(params, "gizmo") || param_named(params, "grid") || param_named(params, "axes") ||
+                       param_named(params, "overlay");
     if (!named)
         return keep_the_view(std::move(answer), view,
                              "render_display: refusing: it has to name at least one of --gizmo / --grid / --axes /"
@@ -791,10 +754,10 @@ void register_the_view_writes() {
         " camera's source when it moved, and no_op when the view already stood where the call asks it to; written says"
         " the attachment turned";
     attach.params = {OperatorParam{"attached", false,
-                                   "on = the viewport looks through the scene camera's framing of this frame and the"
-                                   " mouse gestures write it, off = it goes back to the editor camera seated on that"
+                                   "true = the viewport looks through the scene camera's framing of this frame and the"
+                                   " mouse gestures write it, false = it goes back to the editor camera seated on that"
                                    " same framing; not naming it turns the cell around",
-                                   "", ParamType::Switch, false}};
+                                   "true,false", ParamType::Switch}};
     attach.declares_the_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_the_attachment_data(data, false, 0, std::string(), true);
@@ -994,9 +957,9 @@ void register_the_view_writes() {
         OperatorParam{"panel", true, "which panel this is about (the values cell lists the cells a panel can be)",
                       session::app_panel_names_text(","), ParamType::Text, false},
         OperatorParam{"on", true,
-                      "on = show that panel, off = hide it - the target, not a change: asking for the state it already"
-                      " has is not an error",
-                      "", ParamType::Switch, false}};
+                      "true = show that panel, false = hide it - the target, not a change: asking for the state it"
+                      " already has is not an error",
+                      "true,false", ParamType::Switch}};
     panel.declares_the_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_the_panel_data(data, AppPanel::Viewport, AppViewFlags{}, true);
@@ -1014,26 +977,27 @@ void register_the_view_writes() {
         " when every switch the call names already stood where it puts them, written when at least one of them turned";
     display.params = {
         OperatorParam{"gizmo", false,
-                      "on = draw the handles over the selected bone, off = leave them out, and not naming it leaves the"
-                      " switch as it is; name at least one of the four",
-                      "", ParamType::Switch},
+                      "true = draw the handles over the selected bone, false = leave them out, and not naming it leaves"
+                      " the switch as it is; name at least one of the four",
+                      "true,false", ParamType::Switch},
         OperatorParam{"grid", false,
-                      "on = draw the world grid, off = leave it out, and not naming it leaves the switch as it is; name"
-                      " at least one of the four",
-                      "", ParamType::Switch},
-        OperatorParam{"axes", false,
-                      "on = draw the three world axes (red x, green y, blue z), off = leave them out, and not naming it"
-                      " leaves the switch as it is; name at least one of the four",
-                      "", ParamType::Switch},
+                      "true = draw the world grid, false = leave it out, and not naming it leaves the switch as it is;"
+                      " name at least one of the four",
+                      "true,false", ParamType::Switch},
+        OperatorParam{
+            "axes", false,
+            "true = draw the three world axes (red x, green y, blue z), false = leave them out, and not naming"
+            " it leaves the switch as it is; name at least one of the four",
+            "true,false", ParamType::Switch},
         OperatorParam{
             "overlay", false,
-            "on = draw the overlay layer of the selected model (one bone marker per bone - a circle for a bone"
+            "true = draw the overlay layer of the selected model (one bone marker per bone - a circle for a bone"
             " that cannot translate, a square for one that can, both facing the camera - a line to each child"
             " and the IK bone's gap filled - together with the scene camera's gizmo, the frustum at its eye"
-            " and the gaze dot at its look-at), off = leave both out (it is off unless somebody names it), and"
-            " not naming it leaves the switch as it is; the gpu renderer draws it, the cpu renderer does not;"
-            " name at least one of the four",
-            "", ParamType::Switch}};
+            " and the gaze dot at its look-at), false = leave both out (it is false unless somebody names it),"
+            " and not naming it leaves the switch as it is; the gpu renderer draws it, the cpu renderer does"
+            " not; name at least one of the four",
+            "true,false", ParamType::Switch}};
     display.declares_the_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_the_display_data(data, false, false, false, false, true);

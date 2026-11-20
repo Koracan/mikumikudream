@@ -1,7 +1,7 @@
 #include "operators/camera_family.h"
 
 #include "session/edit_data_write.h"
-#include "eval/ik_cli_text.h"
+#include "core/key_types.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
@@ -47,18 +47,13 @@ struct CameraKeyRequest {
 };
 
 //   One camera key read off the parameters, with every refusal the old writer answered a request with. A missing
-//   parameter is the door's own refusal (the parameter table is the one declaration of what a key needs); these are
-//   the values that fit the type but cannot be a key.
+//   parameter is the door's own refusal (the parameter table is the one declaration of what a key needs), and a value of
+//   the wrong kind was refused where it was converted; these are the values that fit the declaration but cannot be a key.
 bool camera_key_this_call_names(const Params &params, CameraKeyRequest *out, std::string *refusal) {
-    int frame = 0;
-    if (const std::string problem = param_integer(params, "camera_set_key", "frame", &frame); !problem.empty()) {
-        *refusal = "camera_set_key: refusing: --frame must be a whole number (got '" + param_text(params, "frame") +
-                   "'); nothing was done";
-        return false;
-    }
+    const long long frame = param_integer(params, "frame");
     if (frame < 0) {
         *refusal = "camera_set_key: refusing: --frame must be a non-negative whole number (got '" +
-                   param_text(params, "frame") + "'); nothing was done";
+                   std::to_string(frame) + "'); nothing was done";
         return false;
     }
     if (frame > kTheFarthestCameraFrame) {
@@ -67,32 +62,18 @@ bool camera_key_this_call_names(const Params &params, CameraKeyRequest *out, std
                    "]: a camera key lands on a frame that can be walked to; nothing was done";
         return false;
     }
-    std::string why;
-    if (!ik_parse_triple(param_text(params, "look_at"), out->key.look_at, why)) {
-        *refusal = "camera_set_key: refusing: --look_at needs x,y,z (" + why + "); nothing was written";
-        return false;
-    }
-    if (!ik_parse_triple(param_text(params, "angle"), out->key.angle, why)) {
-        *refusal = "camera_set_key: refusing: --angle needs x,y,z in radians (" + why + "); nothing was written";
-        return false;
-    }
-    double distance = 0.0;
-    if (!ik_parse_float(param_text(params, "distance"), distance)) {
-        *refusal = "camera_set_key: refusing: --distance expects a number, got '" + param_text(params, "distance") +
-                   "'; nothing was done";
-        return false;
-    }
-    double fov = 0.0;
-    if (!ik_parse_float(param_text(params, "fov"), fov)) {
-        *refusal = "camera_set_key: refusing: --fov expects a number of degrees, got '" + param_text(params, "fov") +
-                   "'; nothing was done";
-        return false;
-    }
-    const std::string perspective = param_text(params, "perspective");
+    const NumbersView look_at = param_numbers(params, "look_at");
+    const NumbersView angle = param_numbers(params, "angle");
+    const double distance = param_number(params, "distance");
+    const double fov = param_number(params, "fov");
+    out->key.look_at =
+        Vec3{static_cast<float>(look_at[0]), static_cast<float>(look_at[1]), static_cast<float>(look_at[2])};
+    out->key.angle = Vec3{static_cast<float>(angle[0]), static_cast<float>(angle[1]), static_cast<float>(angle[2])};
     out->key.frame = static_cast<FrameIndex>(frame);
     out->key.distance = static_cast<float>(distance);
     out->key.fov = degrees_without_the_fraction(static_cast<float>(fov));
-    out->key.perspective = perspective != "off";
+    //   Not naming the perspective names the perspective camera: that is the default this call has always had.
+    out->key.perspective = param_named(params, "perspective") ? param_switch(params, "perspective") : true;
     if (!std::isfinite(out->key.distance) || !std::isfinite(static_cast<float>(fov)) ||
         !std::isfinite(out->key.look_at.x) || !std::isfinite(out->key.look_at.y) ||
         !std::isfinite(out->key.look_at.z) || !std::isfinite(out->key.angle.x) || !std::isfinite(out->key.angle.y) ||
@@ -191,8 +172,9 @@ void register_the_camera_family() {
                       ParamType::Number},
         OperatorParam{"fov", true, "the field of view in degrees; the key carries it as whole degrees", "",
                       ParamType::Number},
-        OperatorParam{"perspective", false, "on (the default) for the perspective camera, off for the orthographic one",
-                      "on,off", ParamType::Switch}};
+        OperatorParam{"perspective", false,
+                      "true (the default) for the perspective camera, false for the orthographic one", "true,false",
+                      ParamType::Switch}};
     camera_set_key.declares_the_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_the_camera_key_facts(data, CameraKeyframe{}, 0, false, true);

@@ -14,7 +14,9 @@ namespace operators {
 //   and the answer the door handed back.
 struct OperatorCallEvent {
     std::string name;
-    Params params;
+    //   The parameters of the call as the door ran it: a view of them, because the text of a call is valid only while
+    //   the call runs and a listener hears about it inside that call.
+    const Params *params = nullptr;
     Writes writes;
     int depth = 0;
     CallStatus status = CallStatus::Ran;

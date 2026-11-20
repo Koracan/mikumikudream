@@ -142,7 +142,7 @@ namespace {
 
 //   An identity is written one way: a '#' and a positive whole number. A bare number is a position, and a position is
 //   not an identity.
-bool identity_shaped(const std::string &text) {
+bool identity_shaped(std::string_view text) {
     if (text.size() < 2 || text[0] != '#')
         return false;
     long long value = 0;
@@ -166,7 +166,7 @@ std::string identities_of(const std::vector<std::string> &order) {
 
 }
 
-bool model_a_call_names(const EditData &edit, const session::View &view, bool written, const std::string &text,
+bool model_a_call_names(const EditData &edit, const session::View &view, bool written, std::string_view text,
                         std::size_t *index, std::string *refusal) {
     if (index == nullptr || refusal == nullptr)
         return false;
@@ -193,13 +193,13 @@ bool model_a_call_names(const EditData &edit, const session::View &view, bool wr
     }
     const std::vector<std::string> order = model_order(edit);
     if (!identity_shaped(text)) {
-        *refusal = "'" + text +
+        *refusal = "'" + std::string(text) +
                    "' is not a model identity: a model is named the way the readings write it down (#3), and a"
                    " position is not an identity (this scene holds " +
                    std::to_string(order.size()) + " model instance(s): " + identities_of(order) + ")";
         return false;
     }
-    *refusal = "no model of this scene carries the identity " + text + " (the scene holds " +
+    *refusal = "no model of this scene carries the identity " + std::string(text) + " (the scene holds " +
                std::to_string(order.size()) + " model instance(s): " + identities_of(order) + ")";
     return false;
 }

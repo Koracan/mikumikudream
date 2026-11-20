@@ -226,8 +226,8 @@ void register_the_properties_calls() {
             answer.view() = view;
             MainWindow *window = window_of_this_run();
             PropertiesPanel *panel = window != nullptr ? window->properties() : nullptr;
-            const std::string component = operators::param_text(params, "component");
-            const std::string phase = operators::param_text(params, "phase");
+            const std::string component{operators::param_text(params, "component")};
+            const std::string phase{operators::param_text(params, "phase")};
             bool known = false;
             for (const std::string &one : PropertiesPanel::components()) {
                 if (one == component)
@@ -256,10 +256,10 @@ void register_the_properties_calls() {
                 answer.refuse("properties_field: this run has no properties panel; nothing was done");
                 return answer;
             }
-            const std::string text = operators::param_text(params, "text");
+            const std::string text{operators::param_text(params, "text")};
             //   A caller may name the words it is typing; the window's own preview names none, so the cell keeps what
             //   the hand put there instead of a number formatted back into it.
-            const bool text_was_named = params.find("text") != params.end();
+            const bool text_was_named = operators::param_named(params, "text");
             //   Typing holds the number as it stands, so the picture follows the hand on every press: this call writes no
             //   key, no delta and no step, and the number it holds is closed by the confirm.
             if (phase == "typing") {

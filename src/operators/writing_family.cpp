@@ -274,7 +274,7 @@ std::string joined_text(const std::vector<std::string> &lines) {
 Answer save_project(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
                     const session::EditStack &history, State &state) {
     Answer answer;
-    const std::string path = param_text(params, "path");
+    const std::string path{param_text(params, "path")};
     if (path.empty())
         return refused_answer(answer, "save_project: refusing: this call names no path, and a project is written to"
                                       " a file - name one (nothing was written)");
@@ -307,7 +307,7 @@ Answer save_project(const Params &params, OperatorData data, const EditData &edi
 Answer export_camera(const Params &params, OperatorData data, const EditData &edit, const session::View &,
                      const session::EditStack &, State &) {
     Answer answer;
-    const std::string path = param_text(params, "path");
+    const std::string path{param_text(params, "path")};
     if (path.empty())
         return refused_answer(answer, "export camera: refusing: this call names no path, and a camera track is"
                                       " written to a file - name one (nothing was written)");
@@ -347,11 +347,11 @@ Answer export_camera(const Params &params, OperatorData data, const EditData &ed
 Answer generate_fixtures(const Params &params, OperatorData data, const EditData &, const session::View &,
                          const session::EditStack &, State &) {
     Answer answer;
-    const std::string output_dir = param_text(params, "output-dir");
+    const std::string output_dir{param_text(params, "output-dir")};
     if (output_dir.empty())
         return refused_answer(answer, "generate_fixtures: refusing: this call names no output directory, and the"
                                       " samples are written into one - name it (nothing was written)");
-    std::string spec_dir = param_text(params, "spec-dir");
+    std::string spec_dir{param_text(params, "spec-dir")};
     if (spec_dir.empty())
         spec_dir = default_spec_dir();
     if (!directory_exists(spec_dir))

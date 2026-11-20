@@ -75,15 +75,22 @@ bool scope_this_call_names(const std::string &name, ScopeReport *scope) {
     return false;
 }
 
-//   A parameter this call pinned: one that is there and says something. An empty value and the reserved word for
+//   A text parameter this call pinned: one that is there and says something. An empty value and the reserved word for
 //   "nothing" both mean the call left the pin out, and then the session's own cell is what the answer is about.
-const std::string *a_pinned_param(const Params &params, const char *name) {
-    const auto found = params.find(name);
-    if (found == params.end())
-        return nullptr;
-    if (found->second.empty() || found->second == reserved_none_text())
-        return nullptr;
-    return &found->second;
+bool a_pinned_text(const Params &params, const char *name, std::string *out) {
+    const std::string_view text = param_text(params, name);
+    if (text.empty() || text == reserved_none_text())
+        return false;
+    *out = text;
+    return true;
+}
+
+//   A number this call pinned: naming it at all is the pin, because a number has no word for "nothing".
+bool a_pinned_number(const Params &params, const char *name, long long *out) {
+    if (!param_named(params, name))
+        return false;
+    *out = param_integer(params, name);
+    return true;
 }
 
 std::string frame_text_of(int frame) {
@@ -184,53 +191,45 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
     //   The refusal names the operator the digest is computed by, not the name this call came in on: one implementation
     //   answers both, and a line that named whichever name was asked would be two sources for one sentence.
     const std::string op = "content_digest";
-    const std::string *named = a_pinned_param(params, "scope");
-    if (named == nullptr) {
+    std::string named;
+    if (!a_pinned_text(params, "scope", &named)) {
         out.ok = false;
         out.refusal = op + ": refusing: --scope is required and it names which bytes to digest (it declares: " +
                       names_of_the_scopes(" / ") + "); nothing was computed";
         return out;
     }
     ScopeReport scope = ScopeReport::EditData;
-    if (!scope_this_call_names(*named, &scope)) {
+    if (!scope_this_call_names(named, &scope)) {
         out.ok = false;
         out.refusal =
-            op + ": refusing: '" + *named +
+            op + ": refusing: '" + named +
             "' is not one of the scopes this operator digests (--scope declares: " + names_of_the_scopes(" / ") +
             ") - an unknown name is refused by name rather than guessed; nothing was computed";
         return out;
     }
     const int standing = display_frame(edit, view);
-    if (const std::string *pin = a_pinned_param(params, "frame")) {
-        int frame = 0;
-        (void)param_integer(params, op, "frame", &frame);
-        if (frame != standing) {
-            out.ok = false;
-            out.refusal = op + ": " + pin_problem("--frame", *pin, frame_text_of(standing));
-            return out;
-        }
+    long long pin = 0;
+    if (a_pinned_number(params, "frame", &pin) && pin != standing) {
+        out.ok = false;
+        out.refusal = op + ": " + pin_problem("--frame", std::to_string(pin), frame_text_of(standing));
+        return out;
     }
-    if (const std::string *pin = a_pinned_param(params, "start_frame")) {
-        int start = 0;
-        (void)param_integer(params, op, "start_frame", &start);
-        if (start != static_cast<int>(edit.start_frame())) {
-            out.ok = false;
-            out.refusal = op + ": " + pin_problem("--start_frame", *pin, std::to_string(edit.start_frame()));
-            return out;
-        }
+    if (a_pinned_number(params, "start_frame", &pin) && pin != static_cast<long long>(edit.start_frame())) {
+        out.ok = false;
+        out.refusal = op + ": " + pin_problem("--start_frame", std::to_string(pin), std::to_string(edit.start_frame()));
+        return out;
     }
-    if (const std::string *pin = a_pinned_param(params, "preview")) {
-        if (*pin != view.preview()) {
-            out.ok = false;
-            out.refusal = op + ": " + pin_problem("--preview", *pin, view.preview());
-            return out;
-        }
+    std::string pinned_preview;
+    if (a_pinned_text(params, "preview", &pinned_preview) && pinned_preview != view.preview()) {
+        out.ok = false;
+        out.refusal = op + ": " + pin_problem("--preview", pinned_preview, view.preview());
+        return out;
     }
     const BytesOfOneScope bytes = bytes_of_one_scope(scope, edit);
     if (!bytes.problem.empty()) {
         out.ok = false;
         out.refusal =
-            op + ": the " + *named + " digest cannot be computed (" + bytes.problem + "); nothing was computed";
+            op + ": the " + named + " digest cannot be computed (" + bytes.problem + "); nothing was computed";
         return out;
     }
     if (!a_sha256_shape(bytes.value)) {
@@ -238,12 +237,12 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
         out.refusal = op +
                       ": the digest sources handed back something that is not a 64 digit lowercase hex value"
                       " for the scope '" +
-                      *named + "' (" + (bytes.value.empty() ? std::string("an empty value") : bytes.value) +
+                      named + "' (" + (bytes.value.empty() ? std::string("an empty value") : bytes.value) +
                       ") - a value that is not 64 lowercase hex digits is not a digest this operator hands out, so it"
                       " is refused instead of being handed out";
         return out;
     }
-    out.cells.scope = *named;
+    out.cells.scope = named;
     out.cells.value = bytes.value;
     if (scope != ScopeReport::EditData)
         out.cells.frame = standing;

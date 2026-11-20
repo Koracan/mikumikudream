@@ -120,9 +120,8 @@ ModelCells model_under_the_selection(const EditData &edit, const View &view) {
 AnswerWith<EditData, View> pose_component_written(const Params &params, OperatorData data, const EditData &edit,
                                                   const View &view, const session::EditStack &) {
     const bool lands = param_text(params, "phase") != "preview";
-    const std::string component = param_text(params, "component");
-    double value = 0.0;
-    (void)param_number(params, "edit_pose", "value", &value);
+    const std::string component{param_text(params, "component")};
+    const double value = param_number(params, "value");
     const std::string what =
         std::string(lands ? "change number (" : "preview number (") + component + " = " + io::number_text(value) + ")";
     if (edit.models() == 0)
@@ -221,9 +220,8 @@ AnswerWith<EditData, View> pose_component_written(const Params &params, Operator
 AnswerWith<EditData, View> camera_number_written(const Params &params, OperatorData data, const EditData &edit,
                                                  const View &view, const session::EditStack &history) {
     const bool lands = param_text(params, "phase") != "preview";
-    const std::string component = param_text(params, "component");
-    double value = 0.0;
-    (void)param_number(params, "edit_camera", "value", &value);
+    const std::string component{param_text(params, "component")};
+    const double value = param_number(params, "value");
     const std::string what = std::string(lands ? "write a camera number (" : "hold a camera number (") + component +
                              " = " + io::number_text(value) + ")";
     if (lands && view.playing())
@@ -267,13 +265,11 @@ AnswerWith<EditData, View> camera_number_written(const Params &params, OperatorD
 AnswerWith<EditData, View> morph_weight_written(const Params &params, OperatorData data, const EditData &edit,
                                                 const View &view, const session::EditStack &history) {
     const bool lands = param_text(params, "phase") == "commit";
-    const std::string morph = param_text(params, "morph");
-    double weight = 0.0;
-    (void)param_number(params, "edit_morph", "weight", &weight);
+    const std::string morph{param_text(params, "morph")};
+    const double asked = param_number(params, "weight");
     //   A weight outside [0, 1] is not a larger weight, it is not a weight: the evaluation reads the held number as it
     //   is, so holding 5 would draw a five-times mesh no key could ever say. Every phase lands the nearer end of the
     //   slider's range instead, and the answer names the number that was typed beside the one held.
-    const double asked = weight;
     const std::string what = std::string(lands ? "key morph weight (" : "hold morph weight (") + io::quote(morph) +
                              " = " + io::number_text(asked) + ")";
     if (edit.models() == 0)
@@ -286,7 +282,7 @@ AnswerWith<EditData, View> morph_weight_written(const Params &params, OperatorDa
                                    "edit_morph: refusing: " + what +
                                        ": a morph weight that is not a finite number has no nearer end to be"
                                        " held at; NOTHING was held and the undo stack did not move");
-    weight = std::clamp(asked, 0.0, 1.0);
+    const double weight = std::clamp(asked, 0.0, 1.0);
     const bool clamped = weight != asked;
     ModelCells cells;
     std::string why;
@@ -304,11 +300,12 @@ AnswerWith<EditData, View> morph_weight_written(const Params &params, OperatorDa
                 " is a separate operation; NOTHING was held and the undo stack did not move");
     const FrameIndex frame = frame_the_number_lands_on(edit, view);
     if (lands) {
+        const Operator &morph_op = operator_named("motion_set_morph_key");
         Params key;
-        key["morph"] = morph;
-        key["frame"] = std::to_string(static_cast<int>(frame));
-        key["weight"] = io::number_text(weight);
-        key["model"] = model_identity_cell(edit, cells.index);
+        put_param(key, morph_op, "morph", morph);
+        put_param(key, morph_op, "frame", static_cast<long long>(frame));
+        put_param(key, morph_op, "weight", weight);
+        put_param(key, morph_op, "model", model_identity_cell(edit, cells.index));
         AnswerWith<EditData> written = morph_key_set(key, data, edit, view, history);
         if (!written.ok)
             return a_component_refusal(edit, view, written.error);

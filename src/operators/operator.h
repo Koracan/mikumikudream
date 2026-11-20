@@ -6,16 +6,18 @@
 #include "operators/state.h"
 #include "session/landing.h"
 
+#include <array>
+#include <cstdint>
 #include <functional>
-#include <map>
 #include <string>
+#include <string_view>
+#include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace mmdm {
 namespace operators {
-
-using Params = std::map<std::string, std::string>;
 
 enum class ParamType {
     Text,
@@ -28,36 +30,112 @@ enum class ParamType {
 
 const char *param_type_name(ParamType type);
 
-std::string param_text_problem(const std::string &operator_name, const std::string &param_name, ParamType type,
-                               const std::string &value);
+struct Operator;
 
-//   The kind of value a caller has in hand before it spells one (a script's value, say): a str is already the canonical
-//   text of a parameter, and every other kind has to be one the declared type takes, or the call is refused by name
-//   instead of being stringified into the parameter.
+//   Every list a parameter declares is three or four numbers long and the declaration says which, so the value carries
+//   at most four.
+struct Numbers {
+    std::array<double, 4> value{};
+    std::uint8_t count = 0;
+};
+
+static_assert(sizeof(Numbers) == 40);
+static_assert(std::is_trivially_copyable_v<Numbers>);
+
+//   One parameter's value, in the alternative its declaration names: monostate is "not given". Text is a view into what
+//   the caller handed the boundary, so it is valid only while the call runs, and for the synchronous listener event the
+//   door says inside that call; a reader that keeps it past the call copies it into a std::string.
+using ParamValue = std::variant<std::monostate, std::string_view, long long, double, bool, Numbers>;
+
+//   What one call gave one parameter: the name it was resolved to (a view into the operator's own declaration, which
+//   lives for the process) and the value the declaration says it is.
+struct GivenParam {
+    std::string_view name;
+    ParamValue value;
+};
+
+//   The table's widest declaration is nine parameters, and a call cannot carry more than this: a declaration that
+//   outgrows it is refused when it registers, not at the door.
+inline constexpr std::uint8_t kParamsAtMost = 12;
+
+//   One call's parameters: no key is owned here (a name is a view, and a text value is a view), so a copy of this
+//   allocates nothing and copies no text.
+struct Params {
+    std::array<GivenParam, kParamsAtMost> entries{};
+    std::uint8_t count = 0;
+};
+
+static_assert(std::is_trivially_copyable_v<ParamValue>,
+              "every alternative is trivial, so a copied call is a copy of plain bytes");
+static_assert(std::is_trivially_copyable_v<Params>);
+
+//   The numbers a list parameter carries, as the call gave them: a view into that value, valid while the call's
+//   parameters are. A number the call did not give reads as zero, the way every missing parameter does.
+struct NumbersView {
+    const double *value = nullptr;
+    std::uint8_t count = 0;
+
+    std::size_t size() const { return count; }
+    bool empty() const { return count == 0; }
+    double operator[](std::size_t at) const { return at < count ? value[at] : 0.0; }
+};
+
+std::string_view param_text(const Params &params, std::string_view param_name);
+long long param_integer(const Params &params, std::string_view param_name);
+double param_number(const Params &params, std::string_view param_name);
+bool param_switch(const Params &params, std::string_view param_name);
+NumbersView param_numbers(const Params &params, std::string_view param_name);
+bool param_named(const Params &params, std::string_view param_name);
+
+//   The kind of value a caller has in hand before the boundary converts it (a script's value, say): only the kind the
+//   declared type takes is carried, and any other is refused by name instead of being stringified into the parameter.
 enum class NativeValueKind { Text, ReservedNone, WholeNumber, Number, Switch, NumberList, Other };
 
 std::string native_kind_problem(const std::string &operator_name, const std::string &param_name, ParamType type,
                                 NativeValueKind kind, const std::string &what);
 
-const std::string &param_text(const Params &params, const std::string &param_name);
-std::string param_integer(const Params &params, const std::string &operator_name, const std::string &param_name,
-                          int *out);
-std::string param_number(const Params &params, const std::string &operator_name, const std::string &param_name,
-                         double *out);
-bool param_named(const Params &params, const std::string &param_name);
+//   A list whose length is not the one its declaration names: the arity lives in the declaration, and this is the one
+//   sentence a call that breaks it is refused with.
+std::string numbers_problem(const std::string &operator_name, const std::string &param_name, std::uint8_t wanted,
+                            std::uint8_t got);
+
+//   The declaration a name stands for: the one source every front fills a call against, and the reason a Params never
+//   spells a name of its own. A name the table does not carry answers an empty declaration, so what it fills is refused
+//   by the door as the unknown operator it is.
+const Operator &operator_named(std::string_view name);
+
+//   The one way a front fills a call: the name is resolved against the declaration (so the key is the declaration's own
+//   name and outlives nothing), and the value is stored as the alternative the declaration names. A name the declaration
+//   does not carry is not carried, and neither is a value whose kind it does not take.
+void put_param(Params &params, const Operator &op, std::string_view param_name, std::string_view value);
+void put_param(Params &params, const Operator &op, std::string_view param_name, const char *value);
+void put_param(Params &params, const Operator &op, std::string_view param_name, const std::string &value);
+void put_param(Params &params, const Operator &op, std::string_view param_name, long long value);
+void put_param(Params &params, const Operator &op, std::string_view param_name, int value);
+void put_param(Params &params, const Operator &op, std::string_view param_name, double value);
+void put_param(Params &params, const Operator &op, std::string_view param_name, bool value);
+void put_param(Params &params, const Operator &op, std::string_view param_name, const Numbers &value);
+
+//   The same fill for a front that knows the call by its name: the declaration is resolved here, and a name the table
+//   does not carry fills nothing, so the door refuses the unknown call it always refused.
+template <class Value>
+void put_param(Params &params, std::string_view operator_name, std::string_view param_name, Value value) {
+    put_param(params, operator_named(operator_name), param_name, value);
+}
 
 struct OperatorParam {
     OperatorParam(std::string param_name, bool param_required, std::string param_help, std::string param_values,
-                  ParamType param_type, bool param_repeatable = false)
+                  ParamType param_type, std::uint8_t param_count = 0)
         : name(std::move(param_name)), required(param_required), help(std::move(param_help)),
-          values(std::move(param_values)), type(param_type), repeatable(param_repeatable) {}
+          values(std::move(param_values)), type(param_type), count(param_count) {}
 
     std::string name;
     bool required = false;
     std::string help;
     std::string values;
     ParamType type;
-    bool repeatable = false;
+    //   How many numbers a list parameter is; 0 for every other type.
+    std::uint8_t count = 0;
 };
 
 enum class OperatorVisibility { Visible, Internal };

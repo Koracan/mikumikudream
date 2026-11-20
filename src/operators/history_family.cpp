@@ -17,7 +17,7 @@ namespace operators {
 namespace {
 
 std::string label_named(const Params &params) {
-    const std::string named = param_text(params, "label");
+    const std::string named{param_text(params, "label")};
     return named.empty() ? std::string("checkpoint") : named;
 }
 

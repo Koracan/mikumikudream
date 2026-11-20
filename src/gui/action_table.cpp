@@ -38,12 +38,7 @@ const std::vector<MenuAction> &table() {
 
         {"mmdm_action_undo", "mmdm_menu_edit", Landing::Call, "undo", false, {}},
         {"mmdm_action_redo", "mmdm_menu_edit", Landing::Call, "redo", false, {}},
-        {"mmdm_action_keypose",
-         "mmdm_menu_edit",
-         Landing::Call,
-         "keypose",
-         false,
-         {{"bone", ArgFrom::Literal, "None"}, {"frame", ArgFrom::Frame, ""}}},
+        {"mmdm_action_keypose", "mmdm_menu_edit", Landing::Call, "keypose", false, {{"frame", ArgFrom::Frame, ""}}},
         {"mmdm_action_build_controllers", "mmdm_menu_edit", Landing::Call, "build_controllers", true, {}},
 
         {"mmdm_action_view_viewport",
@@ -120,25 +115,25 @@ const std::vector<MenuAction> &table() {
          Landing::Call,
          "step_frame",
          true,
-         {{"frames", ArgFrom::Literal, "-1"}}},
+         {{"frames", ArgFrom::Whole, "", -1}}},
         {"mmdm_action_step_forward_one",
          "mmdm_menu_view",
          Landing::Call,
          "step_frame",
          false,
-         {{"frames", ArgFrom::Literal, "1"}}},
+         {{"frames", ArgFrom::Whole, "", 1}}},
         {"mmdm_action_step_back_ten",
          "mmdm_menu_view",
          Landing::Call,
          "step_frame",
          false,
-         {{"frames", ArgFrom::Literal, "-10"}}},
+         {{"frames", ArgFrom::Whole, "", -10}}},
         {"mmdm_action_step_forward_ten",
          "mmdm_menu_view",
          Landing::Call,
          "step_frame",
          false,
-         {{"frames", ArgFrom::Literal, "10"}}},
+         {{"frames", ArgFrom::Whole, "", 10}}},
         {"mmdm_action_view_console",
          "mmdm_menu_view",
          Landing::Call,
@@ -197,7 +192,7 @@ void register_the_actions_calls() {
             MainWindow *window = window_or_nothing("trigger_action", answer);
             if (window == nullptr)
                 return answer;
-            const std::string name = operators::param_text(params, "action");
+            const std::string name{operators::param_text(params, "action")};
             if (find_a_menu_action(name) == nullptr) {
                 std::string known;
                 for (const MenuAction &row : menu_actions())

@@ -1,7 +1,7 @@
 #include "operators/edit_writes_internal.h"
 
 #include "session/edit_data_write.h"
-#include "eval/ik_cli_text.h"
+#include "core/log_line.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
 #include "operators/derived_store.h"
@@ -111,7 +111,7 @@ AnswerWith<EditData> morph_key_set(const Params &params, OperatorData data, cons
     std::string why;
     if (!model_of_this_call(params, edit, view, &cells, &why))
         return a_refusal(edit, model_refused(op, why));
-    const std::string morph = param_text(params, "morph");
+    const std::string morph{param_text(params, "morph")};
     bool carries = false;
     for (const Morph &one : cells.asset->morphs)
         carries = carries || one.name == morph;
@@ -121,12 +121,10 @@ AnswerWith<EditData> morph_key_set(const Params &params, OperatorData data, cons
                                    " morph(s): " + morph_name_list(cells.asset) +
                                    "); refusing instead of writing a key nothing can reach (VMD tracks are matched by"
                                    " name, and creating a morph is a separate operation)");
-    int frame = 0;
-    (void)param_integer(params, op, "frame", &frame);
+    const long long frame = param_integer(params, "frame");
     if (const std::string outside = frame_refused(op, static_cast<FrameIndex>(frame)); !outside.empty())
         return a_refusal(edit, outside);
-    double weight = 0.0;
-    (void)param_number(params, op, "weight", &weight);
+    const double weight = param_number(params, "weight");
     if (!std::isfinite(weight))
         return a_refusal(edit, op + ": refusing: the weight is not a finite number, and a morph key has to carry one --"
                                     " nothing was written");
@@ -206,8 +204,7 @@ std::string recorded_value_refused(const std::string &op, std::size_t model, con
 AnswerWith<EditData> record_put_back(const Params &params, OperatorData data, const EditData &edit,
                                      const session::View &view, const session::EditStack &history) {
     const std::string op = "motion_restore_record";
-    int frame = 0;
-    (void)param_integer(params, op, "frame", &frame);
+    const long long frame = param_integer(params, "frame");
     if (frame < 0)
         return a_refusal(edit, op + ": refusing: --frame must be an integer in [0, 2147483647], got '" +
                                    std::to_string(frame) + "'; nothing was written");
@@ -215,7 +212,7 @@ AnswerWith<EditData> record_put_back(const Params &params, OperatorData data, co
     std::string why;
     if (!model_of_this_call(params, edit, view, &cells, &why))
         return a_refusal(edit, model_refused(op, why));
-    const std::string bone = param_text(params, "bone");
+    const std::string bone{param_text(params, "bone")};
     const BoneIndex index = cells.asset->skeleton.find(bone);
     if (index < 0)
         return a_refusal(edit, op + ": refusing: bone '" + bone + "' is not in model '" + cells.asset->name + "' (" +
@@ -269,8 +266,7 @@ AnswerWith<EditData> record_put_back(const Params &params, OperatorData data, co
 AnswerWith<EditData> morph_record_put_back(const Params &params, OperatorData data, const EditData &edit,
                                            const session::View &view, const session::EditStack &history) {
     const std::string op = "motion_restore_morph_record";
-    int frame = 0;
-    (void)param_integer(params, op, "frame", &frame);
+    const long long frame = param_integer(params, "frame");
     if (frame < 0)
         return a_refusal(edit, op + ": refusing: --frame must be an integer in [0, 2147483647], got '" +
                                    std::to_string(frame) + "'; nothing was written");
@@ -278,7 +274,7 @@ AnswerWith<EditData> morph_record_put_back(const Params &params, OperatorData da
     std::string why;
     if (!model_of_this_call(params, edit, view, &cells, &why))
         return a_refusal(edit, model_refused(op, why));
-    const std::string morph = param_text(params, "morph");
+    const std::string morph{param_text(params, "morph")};
     if (morph.empty() || morph == "None")
         return a_refusal(edit, op + ": refusing: it has to name the morph whose key is put back -- a morph key is"
                                     " keyed by the morph's own name; nothing was written");
@@ -335,31 +331,27 @@ AnswerWith<EditData> morph_record_put_back(const Params &params, OperatorData da
 
 //   ---- the scene's own camera track ---------------------------------------------------------------------------
 Params framing_as_a_key(const CameraParameters &framing) {
+    const Operator &op = operator_named("motion_set_camera_key");
     Params key;
-    key["frame"] = std::to_string(static_cast<int>(framing.frame));
-    key["look_at"] = io::number_text(framing.look_at.x) + "," + io::number_text(framing.look_at.y) + "," +
-                     io::number_text(framing.look_at.z);
-    key["angle"] = io::number_text(framing.angle.x) + "," + io::number_text(framing.angle.y) + "," +
-                   io::number_text(framing.angle.z);
-    key["distance"] = io::number_text(framing.distance);
-    key["fov"] = io::number_text(framing.fov_degrees);
-    key["perspective"] = framing.perspective ? "on" : "off";
+    put_param(key, op, "frame", static_cast<long long>(framing.frame));
+    put_param(key, op, "look_at", Numbers{{framing.look_at.x, framing.look_at.y, framing.look_at.z, 0.0}, 3});
+    put_param(key, op, "angle", Numbers{{framing.angle.x, framing.angle.y, framing.angle.z, 0.0}, 3});
+    put_param(key, op, "distance", framing.distance);
+    put_param(key, op, "fov", framing.fov_degrees);
+    put_param(key, op, "perspective", framing.perspective);
     return key;
 }
 
 AnswerWith<EditData> camera_key_written(const Params &params, OperatorData data, const EditData &edit,
                                         const session::View &, const session::EditStack &) {
     const std::string op = "motion_set_camera_key";
-    int frame = 0;
-    (void)param_integer(params, op, "frame", &frame);
+    const long long frame = param_integer(params, "frame");
     if (frame < 0 || frame > kTheCameraFrameBound)
         return a_refusal(edit, op + ": refusing: frame " + std::to_string(frame) + " is outside [0, " +
                                    std::to_string(kTheCameraFrameBound) +
                                    "]: a camera key lands on a frame that can be walked to; nothing was written");
     CameraNumbers numbers;
-    const std::string problem = camera_numbers_read(params, &numbers);
-    if (!problem.empty())
-        return a_refusal(edit, problem);
+    camera_numbers_read(params, &numbers);
     if (!std::isfinite(static_cast<float>(numbers.distance)) || !std::isfinite(static_cast<float>(numbers.fov)) ||
         !std::isfinite(numbers.look_at.x) || !std::isfinite(numbers.look_at.y) || !std::isfinite(numbers.look_at.z) ||
         !std::isfinite(numbers.angle.x) || !std::isfinite(numbers.angle.y) || !std::isfinite(numbers.angle.z))
@@ -377,7 +369,7 @@ AnswerWith<EditData> camera_key_written(const Params &params, OperatorData data,
     wanted.angle = numbers.angle;
     wanted.distance = static_cast<float>(numbers.distance);
     wanted.fov = static_cast<int>(std::lround(numbers.fov));
-    wanted.perspective = param_text(params, "perspective") != "off";
+    wanted.perspective = numbers.perspective;
     const CameraKeyframe *held = edit.camera_keys().find(static_cast<FrameIndex>(frame));
     if (held != nullptr && same_camera_key(*held, wanted)) {
         write_the_camera_key_data(data, wanted, false, false);
@@ -397,8 +389,7 @@ AnswerWith<EditData> camera_key_written(const Params &params, OperatorData data,
 AnswerWith<EditData> camera_key_deleted(const Params &params, OperatorData data, const EditData &edit,
                                         const session::View &, const session::EditStack &) {
     const std::string op = "motion_delete_camera_key";
-    int frame = 0;
-    (void)param_integer(params, op, "frame", &frame);
+    const long long frame = param_integer(params, "frame");
     if (frame < 0)
         return a_refusal(edit, op + ": refusing: frame " + std::to_string(frame) +
                                    " is negative: the camera track has no position below zero -- nothing was written");
