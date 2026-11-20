@@ -35,6 +35,15 @@ std::string no_implementation_text(const std::string &name) {
     return "operator '" + name + "': refusing: this name carries no implementation; nothing was done";
 }
 
+bool a_listener_reads_the_call(const std::vector<OperatorCallListener *> &listeners, const std::string &name,
+                               const Writes &writes, CallStatus status, int depth) {
+    for (const OperatorCallListener *listener : listeners) {
+        if (listener->reads_the_call(name, writes, status, depth))
+            return true;
+    }
+    return false;
+}
+
 class ListenerIsRunning {
   public:
     explicit ListenerIsRunning(int &running) : running_(running) { ++running_; }
@@ -163,8 +172,11 @@ void OperatorDoor::say_the_scope_closed(const OperatorScopeReport &the_scope) {
 
 void OperatorDoor::say_the_call(const OperatorCallEvent &the_call) {
     ListenerIsRunning a_listener_is_running{a_listener_is_running_};
-    for (OperatorCallListener *listener : listeners_)
+    for (OperatorCallListener *listener : listeners_) {
+        if (!listener->reads_the_call(the_call.name, the_call.writes, the_call.status, the_call.depth))
+            continue;
         listener->note_the_call(the_call);
+    }
 }
 
 CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &params, session::Session &the_session,
@@ -215,11 +227,12 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, ses
         if (status == CallStatus::Ran && !out.refused && the_operator != nullptr &&
             the_operator->declaration.writes.document)
             the_scope_.last_write = name;
-        if (!listeners_.empty()) {
+        const Writes writes = the_operator == nullptr ? Writes{} : the_operator->declaration.writes;
+        if (a_listener_reads_the_call(listeners_, name, writes, status, depth)) {
             OperatorCallEvent the_call;
             the_call.name = name;
             the_call.params = params;
-            the_call.writes = the_operator == nullptr ? Writes{} : the_operator->declaration.writes;
+            the_call.writes = writes;
             the_call.depth = depth;
             the_call.status = status;
             the_call.answer = out;
