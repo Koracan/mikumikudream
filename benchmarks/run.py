@@ -140,6 +140,9 @@ def parse(argv):
             payload[key] = inline
             continue
         if token.startswith("--"):
+            if payload["name"] is None:
+                return "refuse", ["the item name comes first: mise run bench <name> [--key value]...",
+                                  "  runner flags may sit on either side of the name"]
             body = token[2:]
             if "=" in body:
                 key, value = body.split("=", 1)
