@@ -147,7 +147,7 @@ AnswerWith<EditData> camera_key_that_lands(const Params &params, const EditData 
     //   A camera key moves the end its keys reach, and the end lives in the document's own project cell: the one settle
     //   writes it, so a save writes the numbers this value already holds.
     const bool replaced = held != nullptr;
-    answer.edit() = value_with_its_ends_settled(written.value);
+    answer.edit() = value_with_its_ends_settled(std::move(written.value));
     const std::string message =
         "camera_set_key: frame " + std::to_string(request.key.frame) + " " + (replaced ? "replaced" : "added") +
         " one camera key (look_at (" + vec3_text(request.key.look_at) + "), angle (" + vec3_text(request.key.angle) +

@@ -8,6 +8,7 @@
 #include "session/undo.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace mmdm {
 namespace operators {
@@ -52,10 +53,18 @@ ProjectValue project_with_its_ends(const ProjectValue &project, FrameIndex end_r
                         project.scene_unknown(), end_record, end_live);
 }
 
-EditData value_with_its_ends_settled(const EditData &edit) {
+EditData value_with_its_ends_settled(EditData edit) {
     //   The two end cells are the arithmetic of the write this settles, not a second write of the call: this one only
     //   says where the keys of that write begin and end.
-    return write_the_project(edit, project_with_its_ends(edit.project(), timeline_end(edit), live_end_of(edit)));
+    const ProjectValue &project = edit.project();
+    const FrameIndex end_live = live_end_of(edit);
+    const FrameIndex end_record = project.timeline().end_pinned() ? project.timeline().pinned_end() : end_live;
+    //   Those three cells are the whole difference this write would make, so a value that already says them is the
+    //   settled value: it comes back as it came in instead of being rebuilt into the same identity.
+    if (end_record == project.end_record() && end_live == project.end_live() &&
+        project.timeline().pinned_end() == end_record)
+        return std::move(edit);
+    return write_the_project(edit, project_with_its_ends(project, end_record, end_live));
 }
 
 int display_frame(const EditData &edit, const session::View &view) {

@@ -371,7 +371,7 @@ AnswerWith<EditData> motion_this_call_names(const Params &params, const EditData
         return keep_the_document(std::move(answer), edit,
                                  "opening motion " + io::quote(path) + " failed:" + written.problem +
                                      kTheFileWasNotRead);
-    EditData landing = value_with_its_ends_settled(written.value);
+    EditData landing = value_with_its_ends_settled(std::move(written.value));
     answer.edit() = landing;
     const ModelValue *landed = landing.model_at(standing.index);
     const std::size_t bone_keys = landed == nullptr ? 0 : landed->motion().bone_keyframe_count();
@@ -414,7 +414,7 @@ AnswerWith<EditData> camera_track_this_call_names(const Params &params, const Ed
     write.keys = read.camera.camera_keyframes;
     write.source = write.keys.empty() ? std::string() : ("camera(" + path + ")");
     WrittenEdit written = a_camera_track_written(edit, write);
-    EditData landing = value_with_its_ends_settled(written.value);
+    EditData landing = value_with_its_ends_settled(std::move(written.value));
     answer.edit() = landing;
     const FrameIndex end = timeline_end(landing);
     const std::string message =
