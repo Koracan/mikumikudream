@@ -55,8 +55,9 @@ TakeoverSubject GizmoMachine::the_takeover_subject_of(const EditData &edit, std:
     subject.is_ik_bone = skeleton.bones[static_cast<std::size_t>(bone)].ik.enabled;
     if (!subject.is_ik_bone)
         return subject;
-    MotionSampler sampler(*asset, *motion);
-    subject.ik_on_at_frame = sampler.ik_switch_at(frame, bone);
+    SampledIk switches;
+    ik_switches_at(*asset, *motion, frame, switches);
+    subject.ik_on_at_frame = ik_switch_on(switches, bone);
     const GraphCell carried = the_constraint_graph_of(edit, model);
     if (carried.graph != nullptr) {
         std::size_t constraint = 0;
@@ -117,8 +118,9 @@ TakeoverStep GizmoMachine::the_frame_is_taken_over(const TakeoverRequest &reques
     if (!ik_takeover_resolve_subject(*carried.graph, skeleton, request.chain, constraint, ik_bone, error)) {
         return refuse("ik_takeover: " + error + " (nothing was written)");
     }
-    MotionSampler sampler(*asset, *motion);
-    if (!sampler.ik_switch_at(request.frame, ik_bone)) {
+    SampledIk switches;
+    ik_switches_at(*asset, *motion, request.frame, switches);
+    if (!ik_switch_on(switches, ik_bone)) {
         return refuse(ik_takeover_ik_off_message(skeleton, *carried.graph, constraint, ik_bone, request.frame));
     }
     const IkConstraint &chain = carried.graph->constraints[constraint];
@@ -140,7 +142,7 @@ TakeoverStep GizmoMachine::the_frame_is_taken_over(const TakeoverRequest &reques
         result.wrote_key = false;
         return result;
     }
-    const SampledBoneMotion value = sampler.bone_at(request.frame, controller_bone);
+    const SampledBoneMotion value = MotionSampler(*asset, *motion).bone_at(request.frame, controller_bone);
     BoneKeyWrite write;
     write.model = request.model;
     write.bone = controller;

@@ -244,7 +244,7 @@ IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, int model_id
         }
         entry.has_value = true;
 
-        if (a_switch_can_be_off && !ik_switch_on(sampled, base.end_bone)) {
+        if (a_switch_can_be_off && !ik_switch_on(sampled.ik, base.end_bone)) {
             entry.switched_off = true;
             ++out.switched_off;
             out.entries.push_back(std::move(entry));

@@ -27,13 +27,14 @@ void CheckpointOnClose::push(const std::string &label) {
     (void)the_host_.call(operators::kCheckpointOperatorName, params, answer);
 }
 
-void CheckpointOnClose::note_the_call(const operators::OperatorCallEvent &the_call) {
-    //   A call that is its own outermost scope: the door is still at depth one here, so this call is the scope. Only
-    //   a face that can write the edit data can have moved it; an answer of any other shape is not a step.
-    if (the_call.depth != 1 || the_call.status != operators::CallStatus::Ran || !the_call.writes.document)
-        return;
-    push(the_call.name);
+bool CheckpointOnClose::reads_the_call(const std::string &, const operators::Writes &writes,
+                                       operators::CallStatus status, int depth) const {
+    //   A call that is its own outermost scope: the door is still at depth one here, so such a call is the scope. Only
+    //   a face that can write the edit data can have moved it; a call of any other shape is not a step.
+    return depth == 1 && status == operators::CallStatus::Ran && writes.document;
 }
+
+void CheckpointOnClose::note_the_call(const operators::OperatorCallEvent &the_call) { push(the_call.name); }
 
 void CheckpointOnClose::note_the_scope_closed(const operators::OperatorScopeReport &the_scope) {
     //   A script: the one-call scope pushed on its own broadcast above, so only a scope that was not one call pushes

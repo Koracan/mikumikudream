@@ -32,6 +32,8 @@ class CheckpointOnClose final : public operators::OperatorCallListener {
     CheckpointOnClose(const CheckpointOnClose &) = delete;
     CheckpointOnClose &operator=(const CheckpointOnClose &) = delete;
 
+    bool reads_the_call(const std::string &name, const operators::Writes &writes, operators::CallStatus status,
+                        int depth) const override;
     void note_the_call(const operators::OperatorCallEvent &the_call) override;
     void note_the_scope_closed(const operators::OperatorScopeReport &the_scope) override;
 

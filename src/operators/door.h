@@ -37,6 +37,11 @@ struct OperatorScopeReport {
 class OperatorCallListener {
   public:
     virtual ~OperatorCallListener() = default;
+
+    //   Whether this listener reads this call at all: the door copies the parameters and the whole answer into the
+    //   event only for a call one listener says it reads, and a listener that reads none of them never sees one.
+    virtual bool reads_the_call(const std::string &, const Writes &, CallStatus, int) const { return false; }
+
     virtual void note_the_call(const OperatorCallEvent &the_call) = 0;
     virtual void note_the_scope_closed(const OperatorScopeReport &the_scope) {}
 };

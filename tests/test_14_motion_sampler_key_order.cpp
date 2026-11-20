@@ -189,9 +189,9 @@ int main() {
     check(std::fabs(c_post - 2.0f) < 1e-4f, "晚于全部键时用帧号最大的键：C.x == 2.0（帧 20 的键）");
 
     sampler.sample(5, out);
-    const bool ik5 = out.ik_enabled[kIk] != 0;
+    const bool ik5 = out.ik.enabled[kIk] != 0;
     sampler.sample(15, out);
-    const bool ik15 = out.ik_enabled[kIk] != 0;
+    const bool ik15 = out.ik.enabled[kIk] != 0;
     std::printf("帧 5 / 15：IK = %s / %s（按文件顺序的参考解 = %s / %s）\n", ik5 ? "开" : "关", ik15 ? "开" : "关",
                 file_order_ik_enabled(track_ik.keyframes, 5) ? "开" : "关",
                 file_order_ik_enabled(track_ik.keyframes, 15) ? "开" : "关");
@@ -247,8 +247,8 @@ int main() {
           "同帧重复键（形态轨）：帧 15 的 MT 权重 == 0.25 —— 左端取靠前的 0.25，不是 0.75");
 
     sampler.sample(15, out);
-    std::printf("帧 15：ik2 = %s（左端两条同帧键，开与关）\n", out.ik_enabled[kIk2] != 0 ? "开" : "关");
-    check(out.ik_enabled[kIk2] != 0,
+    std::printf("帧 15：ik2 = %s（左端两条同帧键，开与关）\n", out.ik.enabled[kIk2] != 0 ? "开" : "关");
+    check(out.ik.enabled[kIk2] != 0,
           "同帧重复键（IK 开关轨）：帧 15 的 ik2 == 开 —— 左端取靠前那条，且 IK 是阶跃不是插值");
 
     if (failures == 0) {
