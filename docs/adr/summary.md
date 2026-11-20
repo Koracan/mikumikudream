@@ -38,3 +38,4 @@
 - [0034](0034-the-height-of-a-frame-map-follows-its-frames.md)：帧映射的高度由内容决定，单孩子层不进身份
 - [0035](0035-only-the-operator-table-carries-a-version.md)：号只给算子表的形状，其余一律不带
 - [0036](0036-the-frame-range-has-one-end.md)：帧范围只有一个端点，烘焙的写窗口不是它的种子
+- [0037](0037-bench-is-a-reading-system-not-a-test.md)：项只交原始样本，统计只在分析器一处，没有 FAIL
