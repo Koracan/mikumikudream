@@ -70,12 +70,22 @@ struct IkSwitchWrite {
 EditData write_an_ik_switch(const EditData &old, const IkSwitchWrite &write, std::size_t *removed = nullptr,
                             std::string *problem = nullptr);
 
-//   A whole action loaded from a file: the keys alone, because the action does not remember the file.
+//   A whole action replacing the one a model carries: the keys alone, because the action does not remember the file.
 struct MotionWrite {
     std::size_t model = 0;
     MotionValue motion;
 };
 EditData write_the_motion(const EditData &old, const MotionWrite &write, std::string *problem = nullptr);
+
+//   A whole action folded into the one a model carries: every key moves by the same amount, and a track is matched by
+//   its name, so a key that lands where an old key stands replaces that record. A shift that would carry a key past the
+//   highest frame a frame number holds refuses the whole action: not one key of it lands.
+struct MotionMergeWrite {
+    std::size_t model = 0;
+    MotionValue motion;
+    FrameIndex shift = 0;
+};
+EditData merge_the_motion(const EditData &old, const MotionMergeWrite &write, std::string *problem = nullptr);
 
 struct GraphWrite {
     std::size_t model = 0;
@@ -111,12 +121,16 @@ struct CameraKeyWrite {
 EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, std::size_t *removed = nullptr,
                             std::string *problem = nullptr);
 
+//   A file's camera keys folded onto the track the scene carries, by the same rules the models' actions are folded by:
+//   every key moves by the same amount and a key that lands at a frame the track already has replaces that record.
 struct CameraTrackWrite {
     std::vector<CameraKeyframe> keys;
     //   这一条轨从哪里读出来的：读者问"这帧镜头是谁说的"就是这一格。
     std::string source;
+    FrameIndex shift = 0;
 };
 EditData write_the_camera_track(const EditData &old, const CameraTrackWrite &write);
+EditData merge_the_camera_track(const EditData &old, const CameraTrackWrite &write, std::string *problem = nullptr);
 
 //   The document's other segments: the number pool's cursor, the timeline span, gravity, the object list, and the
 //   segments this version only writes back.

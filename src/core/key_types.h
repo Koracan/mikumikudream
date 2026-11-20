@@ -94,6 +94,20 @@ struct ControllerKeyframe {
     Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
 };
 
+//   The canonical order of one track's records: frame ascending, and two records at one frame decided by the record
+//   they came from (a key an edit wrote carries none and comes after the ones a file carried).
+template <class Key> bool frame_key_order(const Key &a, const Key &b) { return a.frame < b.frame; }
+
+template <class Key> bool canonical_key_order(const Key &a, const Key &b) {
+    if (a.frame != b.frame)
+        return a.frame < b.frame;
+    const bool a_from_a_file = a.file_record >= 0;
+    const bool b_from_a_file = b.file_record >= 0;
+    if (a_from_a_file != b_from_a_file)
+        return a_from_a_file;
+    return a.file_record < b.file_record;
+}
+
 struct InstanceTransform {
     Vec3 translation;
     Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};

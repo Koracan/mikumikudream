@@ -1,6 +1,8 @@
 #include "session/edit_data_write.h"
 
 #include <algorithm>
+#include <limits>
+#include <optional>
 #include <utility>
 
 namespace mmdm {
@@ -208,6 +210,26 @@ EditData write_the_motion(const EditData &old, const MotionWrite &write, std::st
     return old.with_the_model_at(slot, std::move(landed));
 }
 
+EditData merge_the_motion(const EditData &old, const MotionMergeWrite &write, std::string *problem) {
+    std::size_t slot = 0;
+    const ModelValue *model = nullptr;
+    if (!slot_of(old, write.model, &slot, &model, problem))
+        return old;
+    if (const std::optional<FrameIndex> stuck = the_shift_pushing_a_key_out_of_range(write.motion, write.shift);
+        stuck.has_value()) {
+        const long long landed = static_cast<long long>(*stuck) + static_cast<long long>(write.shift);
+        refuse(problem, "at frame " + std::to_string(write.shift) + " every key of this action moves by " +
+                            std::to_string(write.shift) + " frames, and its key at frame " + std::to_string(*stuck) +
+                            " would land at frame " + std::to_string(landed) +
+                            ", past the highest frame a frame number holds (" +
+                            std::to_string(std::numeric_limits<FrameIndex>::max()) + ")");
+        return old;
+    }
+    const MotionValue landed = motion_merged_at_the_shift(model->motion(), write.motion, write.shift);
+    const ModelValue next(model->model_identity(), model->static_half(), landed, model->graph(), model->record());
+    return old.with_the_model_at(slot, next);
+}
+
 EditData write_the_graph(const EditData &old, const GraphWrite &write, std::string *problem) {
     std::size_t slot = 0;
     const ModelValue *model = nullptr;
@@ -245,6 +267,23 @@ EditData write_a_camera_key(const EditData &old, const CameraKeyWrite &write, st
 EditData write_the_camera_track(const EditData &old, const CameraTrackWrite &write) {
     return EditData(old.model_slots(), old.order(), CameraTrackValue(write.source, camera_key_map_of(write.keys)),
                     old.project());
+}
+
+EditData merge_the_camera_track(const EditData &old, const CameraTrackWrite &write, std::string *problem) {
+    if (const std::optional<FrameIndex> stuck = the_shift_pushing_a_camera_key_out_of_range(write.keys, write.shift);
+        stuck.has_value()) {
+        const long long landed = static_cast<long long>(*stuck) + static_cast<long long>(write.shift);
+        refuse(problem, "at frame " + std::to_string(write.shift) + " every camera key of this file moves by " +
+                            std::to_string(write.shift) + " frames, and its key at frame " + std::to_string(*stuck) +
+                            " would land at frame " + std::to_string(landed) +
+                            ", past the highest frame a frame number holds (" +
+                            std::to_string(std::numeric_limits<FrameIndex>::max()) + ")");
+        return old;
+    }
+    const PersistentKeyMap<CameraKeyframe> keys =
+        camera_keys_merged_at_the_shift(old.camera_keys(), write.keys, write.shift);
+    const std::string source = write.keys.empty() ? old.camera_source() : write.source;
+    return EditData(old.model_slots(), old.order(), CameraTrackValue(source, keys), old.project());
 }
 
 EditData write_the_project(const EditData &old, const ProjectValue &project) {
