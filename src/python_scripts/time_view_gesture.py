@@ -57,7 +57,8 @@ def a_block_from_the_anchor(clicked):
 
 def a_click(gesture):
     if gesture['aggregate'] or gesture['key_frame'] is None:
-        call('clear_key_selection')
+        if not gesture['ctrl'] and not gesture['shift']:
+            call('clear_key_selection')
         return
     clicked = (gesture['from_row'], gesture['key_frame'])
     if gesture['ctrl']:
@@ -74,10 +75,14 @@ def a_rectangle(gesture):
     if gesture['from_row'] is not None:
         keys = the_block(the_rows(), (gesture['from_row'], gesture['from_frame']),
                          (gesture['to_row'], gesture['to_frame']))
-    call('clear_key_selection')
+    held = []
+    if gesture['ctrl'] or gesture['shift']:
+        held = the_held_keys()
+    else:
+        call('clear_key_selection')
     for key in keys:
-        add_the_key(key)
-    call('set_frame', frame=gesture['to_frame'])
+        if key not in held:
+            add_the_key(key)
 
 
 def the_ruler(gesture):

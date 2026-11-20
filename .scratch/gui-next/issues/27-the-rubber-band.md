@@ -81,8 +81,13 @@
 | 一格的矩形（门） | `time_cell(row=bone:8, frame=20, to_row=bone:8, to_frame=20)` → `[[bone:8,20]]`、光标 20 |
 | 日志 | gui.log 131 行，0 条 `[FAIL]` |
 
-票 30 起，点键不再挪播放头（改帧的只剩视图头、框选与 scrub）；上表「起点在空格」那一行的起点帧 10，现在由拖动前一句显式的
+票 30 起，点键不再挪播放头；上表「起点在空格」那一行的起点帧 10，现在由拖动前一句显式的
 `set_frame` 摆好，判据的意思没有变。
+
+票 42 第 2 条取代了本页「写完后光标落在松开那一帧（与 shift 点击一致）」：框选**不改当前帧**，松手不挪播放头。于是上面
+「改帧的只剩视图头、框选与 scrub」里的「框选」也去掉——改帧的只剩视图头与 scrub。`readings/27` 的三条期望按新规则改：
+第一段「光标停在松手那一帧」改成「与按下前的帧相同」（判据主语从 30 改成那次按下之前的读数）；第七段「空白起手、越过阈值、
+拖回原处」的光标从 10 → 25 改成 10 → 10；第八段「一格的矩形把光标放到它的帧」改成「光标停在原处」。47 条判据条数不变，全过。
 
 截图（本地，重跑上面那条命令即可）：`build/readings/27/the_band_during.png`（拖动中）、`the_rectangle.png`（松手后六个红菱形）、`the_shift_block.png`（同一条路的两次点击）、`the_one_row_rectangle.png`、`the_one_column_rectangle.png`、`the_sparse_rectangle.png`、`the_aggregate_rectangle.png`、`the_outside_drag.png`、`the_threshold.png`，各带 `_at_2x` 的网格裁切。
 

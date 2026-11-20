@@ -292,7 +292,8 @@ def main(argv):
               [["bone:7", 10] in as_pairs(after.get("selected_keys")), is_link(pixels["bone:7@10"])], [False, True])
         judge("the cell the drag let go on is the anchor", [after.get("selected_key_anchor_row"),
                                                             after.get("selected_key_anchor_frame")], ["bone:9", 30])
-        judge("the cursor stands on the frame the drag let go on", after.get("frame"), 30)
+        judge("the rectangle moves no frame: it stands where it stood before the press",
+              [before_drag.get("frame"), after.get("frame")], [before_drag.get("frame")] * 2)
         numbers["rectangle"] = {"A": list(a), "D": list(d), "band": band, "band_during": band_cells(during),
                                 "border": border, "playhead": playhead, "fill": fill, "before_fill": before_fill,
                                 "inside_key_during": inside_key, "held_during": as_pairs(during.get("selected_keys")),
@@ -537,9 +538,9 @@ def main(argv):
               [as_pairs(after_round.get("selected_keys")),
                [after_round.get("selected_key_anchor_row"), after_round.get("selected_key_anchor_frame")]],
               [as_pairs(plain.get("selected_keys")), ["bone:8", 20]])
-        judge("a blank start that crossed the threshold comes back as an empty rectangle that moves the cursor",
+        judge("a blank start that crossed the threshold comes back as an empty rectangle that moves no cursor",
               [as_pairs(after_blank_round.get("selected_keys")), before_blank.get("frame"), after_blank_round.get("frame")],
-              [[], 10, 25])
+              [[], 10, 10])
         judge("no click left a rectangle behind", after_wobble.get("band_active"), False)
         judge("no click left an empty selection behind", after_wobble.get("selected_key_present"), True)
         numbers["threshold"] = {"plain": as_pairs(plain.get("selected_keys")),
@@ -555,6 +556,7 @@ def main(argv):
 
         print("== eight: a rectangle whose two corners are one cell is still a rectangle")
         the_cell(window, "pick_bone_9_on_10_before_the_one_cell_rectangle", "bone:9", 10)
+        before_the_one_cell = the_time_view(window, "time_view_before_the_one_cell_rectangle")
         one = grid.cell_point("bone:8", 20)
         pointer(window, "one_cell_press", one, "press")
         pointer(window, "one_cell_away", grid.cell_point("bone:9", 30), "move", held=True)
@@ -563,8 +565,9 @@ def main(argv):
         one_cell = the_time_view(window, "time_view_after_the_one_cell_rectangle")
         print("  one cell=%s, playhead %s" % (json.dumps(as_pairs(one_cell.get("selected_keys"))),
                                               one_cell.get("frame")))
-        judge("a one-cell rectangle replaces the set with that cell's key and puts the cursor on its frame",
-              [as_pairs(one_cell.get("selected_keys")), one_cell.get("frame")], [[["bone:8", 20]], 20])
+        judge("a one-cell rectangle replaces the set with that cell's key and keeps the cursor where it stood",
+              [as_pairs(one_cell.get("selected_keys")), one_cell.get("frame")],
+              [[["bone:8", 20]], before_the_one_cell.get("frame")])
         numbers["one_cell_rectangle"] = {"held": as_pairs(one_cell.get("selected_keys")), "frame": one_cell.get("frame")}
         NUMBERS["numbers"] = numbers
     finally:
