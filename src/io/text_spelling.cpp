@@ -1,6 +1,7 @@
 #include "io/text_spelling.h"
 
 #include "io/json_writer.h"
+#include "io/text_builder.h"
 
 namespace mmdm {
 namespace io {
@@ -8,7 +9,13 @@ namespace io {
 std::string number_text(double value) { return json::number(value); }
 
 std::string vec3_text(const Vec3 &value) {
-    return number_text(value.x) + ", " + number_text(value.y) + ", " + number_text(value.z);
+    TextBuilder out;
+    out.number(value.x);
+    out.literal(", ");
+    out.number(value.y);
+    out.literal(", ");
+    out.number(value.z);
+    return out.take();
 }
 
 std::string quote(const std::string &text) { return std::string("'") + text + "'"; }
