@@ -592,10 +592,19 @@ TimeView::Gesture::Region TimeView::region_of(double x, double y) const {
     if (x < 0.0 || y < 0.0 || x >= grid_width_ || y >= grid_height_)
         return Gesture::Region::Outside;
     if (static_cast<int>(x) < kLabelWidth)
-        return Gesture::Region::Names;
+        return a_diamond_reaches(x, y) ? Gesture::Region::Grid : Gesture::Region::Names;
     if (static_cast<int>(y) < kRulerHeight)
         return Gesture::Region::Ruler;
     return Gesture::Region::Grid;
+}
+
+//   The leftmost column's diamond is painted on that column's own left edge, so half of it stands over the names
+//   column. That half names the same key as the half on the grid's side, so a pixel it reaches is a pixel of the grid;
+//   every other pixel of the names column stays the names column, where a press does nothing.
+bool TimeView::a_diamond_reaches(double x, double y) const {
+    if (static_cast<int>(x) >= kLabelWidth || static_cast<int>(y) < kRulerHeight)
+        return false;
+    return key_at(row_at(static_cast<int>(y)), x, y) >= 0;
 }
 
 void TimeView::note_the_pointer(double x, double y) {
@@ -625,7 +634,7 @@ void TimeView::note_the_press(double x, double y, int modifiers) {
     gesture_.press_y = y;
     if (gesture_.region == Gesture::Region::Grid)
         gesture_.from_slot = row_at(static_cast<int>(y));
-    gesture_.from_frame = clamped(frame_of_x(static_cast<int>(x)), start_, end_);
+    gesture_.from_frame = the_frame_on_screen(static_cast<int>(x));
     if (gesture_.names_a_row()) {
         gesture_.aggregate = rows_model_ != nullptr && rows_model_->row_is_aggregate(table_row_of(gesture_.from_slot));
         gesture_.has_key = cell_of(gesture_.from_slot, gesture_.from_frame);

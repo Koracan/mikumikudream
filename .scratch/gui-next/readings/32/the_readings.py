@@ -295,8 +295,8 @@ def main(argv):
         judge("the keys added one by one are the same block", pairs_of(added), pairs_of(banded))
         judge("and the same key of them is the main one",
               [the_main_of(added), the_anchor_of(added)], [the_main_of(banded), the_anchor_of(banded)])
-        judge("the nine adds leave the playhead on 5 where the band landed it on 30",
-              [added["frame"], banded["frame"]], [STANDING, 30])
+        judge("neither the band nor the nine adds moves the playhead: both leave it on 5",
+              [added["frame"], banded["frame"]], [STANDING, STANDING])
         refused = call(window, "the_block_as_one_parameter", "'select_key', row='bone:9', frame=30, extend='on'")
         print("  select_key with extend: %s" % the_words(refused)[:180])
         judge("a block named as one parameter is refused by name: the shape has no extend",

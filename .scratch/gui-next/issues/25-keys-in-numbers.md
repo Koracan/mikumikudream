@@ -86,3 +86,5 @@
 - 测试适配：`tests/test_52_the_readings_the_door_answers.py` 里"delete_key 必须移动 picture key"的那条特例删掉——那句话的主语已不存在，delete_key 现在与别的编辑写者一样只写编辑数据。
 
 票 32 又改了 `select_key` 的形状：它不再有 `extend`，也不再挪光标。本页「`select_key(..., extend='on')` 从同一个锚点铺出同一组」那条读数，按新形状改成「先 `replace` 锚点、其余逐键 `add`」，仍是同一组 6 个键、同一个主键；`readings/25` 已照此改，25 条仍全过。
+
+票 42 第 3 条收窄了本页「`time_cell(row, frame, ctrl, shift)` 走同一个 `session::the_selection_after_a_key_click`：… 聚合行仍清空键集合并把锚点留在那一格」里那句清空：清空现在只属于**无修饰**的那一次点击，带 ctrl 或 shift 点空白格、空心菱形、行下空处**什么都不做**（`readings/42` 第三节三条读数）。`select_key` 与键集合的形状一个字没动，本页 25 条判据照旧全过。

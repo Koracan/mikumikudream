@@ -9,8 +9,8 @@
   3. the chain it feeds decides what the rules say: a solid diamond picks its key and moves no frame; ctrl toggles;
      shift lays the block from the anchor; a blank cell and a hollow diamond clear the set (and the anchor with it); the
      ruler moves the frame on a click and follows every step of a drag; the name column does nothing; a rectangle
-     replaces the set with every key that exists inside it and lands the playhead on the cell it let go on; the
-     threshold decides between a click and a rectangle;
+     replaces the set with every key that exists inside it and moves no frame; the threshold decides between a click
+     and a rectangle;
   4. clear_key_selection empties the set and the anchor in one call, moves neither the frame nor the row marks nor the
      undo depth, is not an edit, and no undo brings the keys back;
   5. the table: the schema moved with the shape, time_cell is gone, and clear_key_selection and time_gesture are in it
@@ -404,6 +404,7 @@ def main(argv):
         judge("a press in the name column changes nothing",
               [held_of(after_the_name), after_the_name["frame"]],
               [held_of(before_the_name), before_the_name["frame"]])
+        before_the_band = the_time_view(window, "time_view_before_the_band")
         pointer(window, "the_band_press", grid.at("bone:7", 10), "press")
         pointer(window, "the_band_move", grid.at("bone:9", 30), "move", held=True)
         pointer(window, "the_band_release", grid.at("bone:9", 30), "release")
@@ -412,17 +413,19 @@ def main(argv):
               held_of(banded),
               [["bone:7", 10], ["bone:7", 20], ["bone:7", 30], ["bone:8", 10], ["bone:8", 20], ["bone:8", 30],
                ["bone:9", 10], ["bone:9", 20], ["bone:9", 30]])
-        judge("the rectangle leaves the frame on the cell it let go on, and that cell is the anchor",
-              [banded["frame"], [banded.get("selected_key_anchor_row"), banded.get("selected_key_anchor_frame")],
-               banded.get("selected_key_frame")], [30, ["bone:9", 30], 30])
+        judge("the rectangle moves no frame, and the cell it let go on is the anchor",
+              [banded["frame"], before_the_band["frame"],
+               [banded.get("selected_key_anchor_row"), banded.get("selected_key_anchor_frame")],
+               banded.get("selected_key_frame")],
+              [before_the_band["frame"]] * 2 + [["bone:9", 30], 30])
         pointer(window, "the_click_press", grid.at("bone:7", 10), "press")
         just_pressed = the_time_view(window, "time_view_just_pressed")
         pointer(window, "the_click_release", grid.at("bone:7", 10), "release")
         clicked = the_time_view(window, "time_view_after_the_click")
         judge("a press alone draws no rectangle and writes no selection",
               [just_pressed.get("band_active"), held_of(just_pressed)], [False, held_of(banded)])
-        judge("a press and a let-go on one pixel is the click", [held_of(clicked), clicked["frame"]],
-              [[["bone:7", 10]], 30])
+        judge("a press and a let-go on one pixel is the click, and it moves no frame either",
+              [held_of(clicked), clicked["frame"]], [[["bone:7", 10]], before_the_band["frame"]])
         NUMBERS["the_chain"] = {"pick": held_of(picked), "ctrl": held_of(added), "shift": held_of(the_block),
                                 "blank": held_of(cleared), "ruler": ruler_click["frame"],
                                 "scrub": steps, "band": held_of(banded), "click": held_of(clicked),
