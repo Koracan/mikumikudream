@@ -261,7 +261,7 @@ ControllerFold GizmoMachine::controllers_are_collapsed(std::size_t model, const 
     {
         const std::vector<EvaluationModelSource> source_table =
             evaluation_model_sources_of(edit, derived_store().assets);
-        SkeletonEvaluator evaluator(nullptr, 1, std::string());
+        SkeletonEvaluator evaluator;
         PoseSet poses;
         for (const auto &entry : driven) {
             const FrameIndex frame = entry.first;
@@ -282,7 +282,7 @@ ControllerFold GizmoMachine::controllers_are_collapsed(std::size_t model, const 
     //   The shadow value: the writes land on a copy, so "what is this frame after that key" is asked of the value the
     //   answer will carry and the session's own value is not touched until the whole fold has been replayed.
     EditData probe = edit;
-    SkeletonEvaluator scratch_evaluator(nullptr, 1, std::string());
+    SkeletonEvaluator scratch_evaluator;
     PoseSet scratch_poses;
     const auto evaluate_scratch = [&](FrameIndex frame, std::vector<BonePose> &out, std::string &why) {
         const std::vector<EvaluationModelSource> table = evaluation_model_sources_of(probe, derived_store().assets);

@@ -84,11 +84,10 @@ const std::vector<ModelEvaluation> &DerivedStore::pose_at(const EditData &edit, 
     const std::string &profile_name = edit.project().session().profile;
     const int substeps = edit.project().session().substeps;
     if (rig.machine == nullptr || rig.profile != profile_name || rig.substeps != substeps) {
-        const PhysicsProfile &profile = resolved_profile(edit);
-        //   The machine this cell holds is the bones' own: no physics stepper is handed to it, so a physics driven bone
-        //   stays at its animated pose. The world is a machine of its own, with its own history, and it is not this cell.
-        rig.machine =
-            std::make_unique<SkeletonEvaluator>(nullptr, substeps, profile_name, profile.step_seconds(substeps));
+        //   The machine this cell holds is the bones' own: it never drives a world, so a physics driven bone stays at
+        //   its animated pose until the world the driver walked hands its write-back back. The world is a machine of
+        //   its own, with its own history, and it is not this cell.
+        rig.machine = std::make_unique<SkeletonEvaluator>();
         rig.profile = profile_name;
         rig.substeps = substeps;
         rig.holds = false;

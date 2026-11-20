@@ -4,6 +4,7 @@
 #include "operators/derived_store.h"
 #include "operators/model_graphs.h"
 #include "physics/physics_bone_set.h"
+#include "physics/physics_driver.h"
 #include "physics/physics_inputs.h"
 #include "physics/physics_stepper_factory.h"
 #include "operators/values.h"
@@ -141,34 +142,6 @@ void write_back_folds_into_the_pose(const EditData &edit, const session::View &v
         store.rig.poses.at(rows[at].model).bones[rows[at].bone] = the_frame_kept[at];
 }
 
-//   One frame of the world. The pose of that frame is in the channel by now, and the world reads that channel to place
-//   its bodies and writes back into it; the substep count and the seconds one substep takes are the document's cells.
-//   The rows that write-back wrote are the world's answer for this frame, and the pose this store hands out for it is
-//   folded onto them - but only when the world's own account says this frame was settled: a world that advanced no step
-//   wrote nothing back, and that frame's pose stays the animation one.
-void world_steps_one_frame(const EditData &edit, const session::View &view,
-                           const std::vector<PhysicsModelSource> &models, FrameIndex frame) {
-    DerivedStore &store = derived_store();
-    DerivedStore::WorldSlot &world = store.world;
-    const ProjectSessionOptions &options = edit.project().session();
-    const int substeps = options.substeps > 0 ? options.substeps : 1;
-    const double step_seconds = resolved_profile(edit).step_seconds(substeps);
-    world.stepper->begin_frame(models, store.rig.poses, frame);
-    for (int substep = 0; substep < substeps; substep++) {
-        PhysicsStepContext context;
-        context.frame = frame;
-        context.substep_index = substep;
-        context.substep_count = substeps;
-        context.step_seconds = step_seconds;
-        world.stepper->substep(models, store.rig.poses, context);
-    }
-    world.stepper->end_frame(models, store.rig.poses, frame);
-    world.substeps += substeps;
-    world.moves += substeps;
-    if (world.stepper->last_frame_advanced() && world.hold_the_write_back(store.rig.poses, frame))
-        write_back_folds_into_the_pose(edit, view, frame);
-}
-
 //   The world this value asks for, built at that frame. The stepper is made once and kept; a rebuild is a request the
 //   next frame's begin_frame performs, so nothing is built twice and nothing is built that no frame reads.
 void world_is_built_again(const EditData &edit, const WorldKey &wanted, FrameIndex seed_frame, bool starts_over) {
@@ -271,10 +244,23 @@ WorldRead world_stands_on_the_frame(const EditData &edit, const session::View &v
     const bool the_tail_came_from_a_snapshot = read.restored >= 0;
     if (the_tail_came_from_a_snapshot)
         world.snapshot_restores += 1;
-    for (FrameIndex at = read.walked_from; at <= frame; at++) {
-        store.pose_at(edit, view, at);
-        world_steps_one_frame(edit, view, models, at);
-    }
+    //   The frames between the one the world stands on and the one this read asks for, walked by the one driver a bake
+    //   walks too. The pose of every frame goes into the channel first (the world places its bodies on it), and the rows
+    //   its write-back wrote are folded into that frame's pose - only when its own account says the frame settled: a
+    //   world that advanced no step wrote nothing back, and that frame's pose stays the animation one.
+    FrameWalk walk;
+    walk.first = read.walked_from;
+    walk.last = frame;
+    walk.keep_from = read.walked_from;
+    walk.step = the_step_of_the_profile(resolved_profile(edit), edit.project().session().substeps);
+    walk.the_pose_of_the_frame = [&store, &edit, &view](FrameIndex at) { store.pose_at(edit, view, at); };
+    walk.keep_the_frame = [&store, &edit, &view, &world, &walk](FrameIndex at) {
+        world.substeps += walk.step.substeps;
+        world.moves += walk.step.substeps;
+        if (world.stepper->last_frame_advanced() && world.hold_the_write_back(store.rig.poses, at))
+            write_back_folds_into_the_pose(edit, view, at);
+    };
+    walk_the_frames(*world.stepper, models, store.rig.poses, walk);
     read.replayed = the_tail_came_from_a_snapshot ? static_cast<long long>(frame - read.walked_from) + 1 : 0;
     world.replayed_frames += read.replayed;
     world.built_on = wanted;

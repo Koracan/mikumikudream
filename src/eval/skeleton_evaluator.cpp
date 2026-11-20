@@ -781,14 +781,9 @@ struct SkeletonEvaluator::Resident {
     }
 };
 
-SkeletonEvaluator::SkeletonEvaluator(PhysicsStepper *stepper, int substeps, std::string profile_name,
-                                     double step_seconds)
-    : resident_(std::make_unique<Resident>()), stepper_(stepper), substeps_(substeps > 0 ? substeps : 1),
-      step_seconds_(step_seconds), profile_(std::move(profile_name)),
-      workers_(std::make_unique<ModelWorkers>(model_threads_from_the_environment())) {
-    if (stepper_ != nullptr)
-        stepper_->set_substeps(substeps_);
-}
+SkeletonEvaluator::SkeletonEvaluator()
+    : resident_(std::make_unique<Resident>()),
+      workers_(std::make_unique<ModelWorkers>(model_threads_from_the_environment())) {}
 
 SkeletonEvaluator::~SkeletonEvaluator() = default;
 
@@ -802,12 +797,6 @@ FrameIndex SkeletonEvaluator::resolve_start_frame(FrameIndex frame) {
         start_frame_ = frame;
     }
     return start_frame_;
-}
-
-double SkeletonEvaluator::step_seconds() const {
-    if (step_seconds_ > 0.0)
-        return step_seconds_;
-    return resolve_physics_inputs_without_physics(substeps_).step_seconds;
 }
 
 void SkeletonEvaluator::add_warning(const std::string &code, const std::string &message) {
@@ -1047,14 +1036,6 @@ void SkeletonEvaluator::evaluate(const std::vector<EvaluationModelSource> &model
         }
     }
 
-    if (stepper_ == nullptr) {
-        add_warning("eval.physics_not_advanced",
-                    format_text("physics: no PhysicsStepper was supplied, so the physical world is not advanced "
-                                "(profile '%s', %d substep(s), step_seconds=%.9g): physics driven bones stay at their "
-                                "animated pose and deform-after-physics bones get no physical second deformation",
-                                profile_.c_str(), substeps_, step_seconds()));
-    }
-
     keep_the_state(models, poses);
     std::vector<Slot> &slots = resident_->slots;
     before_write_back_.resize(slots.size());
@@ -1066,30 +1047,6 @@ void SkeletonEvaluator::evaluate(const std::vector<EvaluationModelSource> &model
         slot.runtime->publish_pose(frame);
 
     resolve_start_frame(frame);
-
-    NullPhysicsStepper null_stepper;
-    PhysicsStepper *stepper = stepper_ != nullptr ? stepper_ : &null_stepper;
-    //   The world reads the same three things this call reads, one row per model: what it needs is its own row
-    //   shape, so the table it is called with is built here rather than kept anywhere.
-    std::vector<PhysicsModelSource> physics;
-    physics.reserve(models.size());
-    for (const EvaluationModelSource &model : models) {
-        PhysicsModelSource row;
-        row.asset = model.asset;
-        row.motion = model.motion;
-        row.transform = model.transform;
-        physics.push_back(row);
-    }
-    stepper->begin_frame(physics, poses, frame);
-    for (int substep = 0; substep < substeps_; substep++) {
-        PhysicsStepContext context;
-        context.frame = frame;
-        context.substep_index = substep;
-        context.substep_count = substeps_;
-        context.step_seconds = step_seconds();
-        stepper->substep(physics, poses, context);
-    }
-    stepper->end_frame(physics, poses, frame);
 
     trip_after_the_write_back(models, poses, which_models, skin_model);
     resident_frame_ = frame;

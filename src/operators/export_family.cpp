@@ -8,7 +8,6 @@
 #include "core/physics_profile.h"
 #include "core/progress.h"
 #include "core/switch.h"
-#include "eval/vmd_draft.h"
 #include "io/nanoem_support.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
@@ -318,14 +317,15 @@ bool bake_window(const Params &params, const EditData &edit, BakeWindow *window,
     return true;
 }
 
-//   The bake's arguments, one per cell: the motion this call materialised, the seed the world is built at with the
-//   window its product keeps, and the profile the document's own cell names. A document with the physics cell off bakes
-//   the plain FK motion whatever profile it names.
-BakeRequest bake_request(const EditData &edit, const std::string &model_source, const std::string &motion_path,
+//   The bake's arguments, one per cell: the action value this session holds (handed over by copy, so the worker
+//   samples memory the session can no longer move under it), the seed the world is built at with the window its
+//   product keeps, and the profile the document's own cell names. A document with the physics cell off bakes the plain
+//   FK motion whatever profile it names.
+BakeRequest bake_request(const EditData &edit, const std::string &model_source, const MotionValue &motion,
                          const std::string &scratch, const std::string &product_name, const BakeWindow &window) {
     BakeRequest request;
     request.model = model_source;
-    request.motion = motion_path;
+    request.motion = motion;
     request.output_dir = scratch;
     request.product_name = product_name;
     request.seed = std::to_string(static_cast<int>(edit.start_frame()));
@@ -374,13 +374,13 @@ void write_the_export_progress_data(OperatorData data, const ExportProgress &rep
     data.key("problem").text(report.problem);
 }
 
-//   A flight this call has just started: the progress cell as it stands, plus the motion that was handed to the bake -
-//   that model's own motion, materialised by the one encoder, and no camera key at all.
-void write_the_export_started_data(OperatorData data, const ExportProgress &report, std::size_t motion_bytes,
-                                   const std::string &motion_sha256) {
+//   A flight this call has just started: the progress cell as it stands, plus the action that was handed to the bake -
+//   that model's own motion, by its content identity and its key count, and no camera key at all.
+void write_the_export_started_data(OperatorData data, const ExportProgress &report, const MotionValue &motion) {
     write_the_export_progress_data(data, report);
-    data.key("motion_bytes").integer(static_cast<long long>(motion_bytes));
-    data.key("motion_sha256").text(motion_sha256);
+    data.key("motion_identity").text(motion.identity().hex());
+    data.key("motion_keys")
+        .integer(static_cast<long long>(motion.bone_keyframe_count() + motion.morph_keyframe_count()));
 }
 
 Answer export_progress(const Params &, OperatorData data, const EditData &, const session::View &,
@@ -502,15 +502,6 @@ Answer export_baked_vmd(const Params &params, OperatorData data, const EditData 
                       " records cannot be read as a model (" + io::quote(model_source) + "); nothing was written out.");
         return answer;
     }
-    const MotionReproduction motion =
-        reproduce_motion(held->motion(), asset->name, std::vector<CameraKeyframe>(), std::vector<std::uint8_t>());
-    if (!motion.ok) {
-        answer.refuse("export baked VMD: encoding the motion of " + model_cell(edit, asset, model) +
-                      " into VMD failed:" + motion.error +
-                      " (the only encoder is reproduce_motion) - not one byte"
-                      " was written out.");
-        return answer;
-    }
     const std::filesystem::path temp_root = std::filesystem::temp_directory_path(error);
     if (error) {
         answer.refuse("export baked VMD: cannot get the system temporary directory (" + system_error_text(error) +
@@ -530,16 +521,8 @@ Answer export_baked_vmd(const Params &params, OperatorData data, const EditData 
                       system_error_text(error) + " (not one byte was written out)");
         return answer;
     }
-    const std::filesystem::path model_motion = scratch / "model-motion.vmd";
-    std::string write_error;
-    if (!write_the_bytes(to_utf8(model_motion), motion.bytes, &write_error)) {
-        std::filesystem::remove_all(scratch, error);
-        answer.refuse("export baked VMD: cannot write the temporary motion file " + io::quote(model_motion.string()) +
-                      ":" + write_error + " (the temporary directory has been deleted; not one byte was written out)");
-        return answer;
-    }
     const BakeRequest request =
-        bake_request(edit, model_source, model_motion.string(), scratch.string(), product_name, window);
+        bake_request(edit, model_source, held->motion(), scratch.string(), product_name, window);
     const std::shared_ptr<ExportFlight> flight = std::make_shared<ExportFlight>();
     flight->target_existed = target_existed;
     {
@@ -577,7 +560,7 @@ Answer export_baked_vmd(const Params &params, OperatorData data, const EditData 
         table.flying.push_back(flight);
         table.last = flight;
     }
-    write_the_export_started_data(data, last_report(table), motion.bytes.size(), sha256_of_bytes(motion.bytes));
+    write_the_export_started_data(data, last_report(table), held->motion());
     return answer;
 }
 
@@ -654,7 +637,7 @@ void register_the_export_family() {
                                        "", ParamType::Integer, false}};
     export_now.declares_the_data = [](io::DataSink &sink) {
         OperatorData data(sink);
-        write_the_export_started_data(data, ExportProgress{}, 0, std::string());
+        write_the_export_started_data(data, ExportProgress{}, MotionValue{});
     };
     add_operator(export_now);
 }
