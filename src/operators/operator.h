@@ -39,7 +39,7 @@ enum class NativeValueKind { Text, ReservedNone, WholeNumber, Number, Switch, Nu
 std::string native_kind_problem(const std::string &operator_name, const std::string &param_name, ParamType type,
                                 NativeValueKind kind, const std::string &what);
 
-std::string param_text(const Params &params, const std::string &param_name);
+const std::string &param_text(const Params &params, const std::string &param_name);
 std::string param_integer(const Params &params, const std::string &operator_name, const std::string &param_name,
                           int *out);
 std::string param_number(const Params &params, const std::string &operator_name, const std::string &param_name,

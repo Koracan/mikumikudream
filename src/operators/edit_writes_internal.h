@@ -43,8 +43,8 @@ std::string the_frame_refused(const std::string &op, FrameIndex frame);
 Vec4 the_vec4(const Quat &rotation);
 
 //   The answer of a call that wrote the edit data: the value and the one line it says.
-AnswerWith<EditData> an_answer(EditData landing, const std::string &text);
-AnswerWith<EditData> an_answer(WrittenEdit written, const std::string &text);
+AnswerWith<EditData> an_answer(EditData landing, std::string text);
+AnswerWith<EditData> an_answer(WrittenEdit written, std::string text);
 AnswerWith<EditData> an_answer_that_moved_nothing(const EditData &edit, const std::string &text);
 AnswerWith<EditData> a_refusal(const EditData &edit, const std::string &why);
 

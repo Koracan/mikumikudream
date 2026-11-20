@@ -1,5 +1,7 @@
 #include "operators/edit_writes.h"
 
+#include "io/text_builder.h"
+
 #include "operators/edit_writes_internal.h"
 
 #include "session/edit_data_write.h"
@@ -111,19 +113,19 @@ std::string the_frame_refused(const std::string &op, FrameIndex frame) {
     return {};
 }
 
-AnswerWith<EditData> an_answer(EditData landing, const std::string &text) {
+AnswerWith<EditData> an_answer(EditData landing, std::string text) {
     AnswerWith<EditData> answer;
     answer.reading.shape = AnswerShape::Text;
-    answer.reading.text = text;
-    answer.log.assign(1, log_line(LogLevel::Ok, text));
+    answer.reading.text = std::move(text);
+    answer.log.assign(1, log_line(LogLevel::Ok, answer.reading.text));
     //   A key can move where the keys end, and the end is a cell of the value, not a consequence a save re-derives: every
     //   write of this family lands through the one settle, so the value a save writes is the value this call answered.
     answer.edit() = the_value_with_its_ends_settled(landing);
     return answer;
 }
 
-AnswerWith<EditData> an_answer(WrittenEdit written, const std::string &text) {
-    return an_answer(std::move(written.value), text);
+AnswerWith<EditData> an_answer(WrittenEdit written, std::string text) {
+    return an_answer(std::move(written.value), std::move(text));
 }
 
 //   A call that ran and left the value where it stood: it is not ok-only, it says out loud that nothing moved, and the
@@ -357,10 +359,23 @@ BoneKeyOutcome the_bone_key_written(const EditData &edit, const ModelCells &cell
         out.value = std::move(written.value);
         out.ok = true;
         out.changed = true;
-        out.note = "frame " + std::to_string(frame) + " had its one bone key of bone '" + bone +
-                   "' rewritten (translation (" + io::vec3_text(key.translation) + "), rotation (" +
-                   io::number_text(key.rotation.x) + "," + io::number_text(key.rotation.y) + "," +
-                   io::number_text(key.rotation.z) + "," + io::number_text(key.rotation.w) + "))";
+        io::TextBuilder note;
+        note.literal("frame ");
+        note.integer(static_cast<long long>(frame));
+        note.literal(" had its one bone key of bone '");
+        note.literal(bone);
+        note.literal("' rewritten (translation (");
+        note.literal(io::vec3_text(key.translation));
+        note.literal("), rotation (");
+        note.number(key.rotation.x);
+        note.literal(",");
+        note.number(key.rotation.y);
+        note.literal(",");
+        note.number(key.rotation.z);
+        note.literal(",");
+        note.number(key.rotation.w);
+        note.literal("))");
+        out.note = note.take();
         return out;
     }
 
@@ -399,10 +414,15 @@ AnswerWith<EditData> the_bone_key_answer(const EditData &edit, const BoneKeyOutc
         return a_refusal(edit, outcome.refusal);
     if (!outcome.changed)
         return an_answer_that_moved_nothing(edit, outcome.note);
-    const std::string text = op + ": " + outcome.note + "; it is one key of " +
-                             the_model_cell(edit, cells.asset, cells.index) + ", and one key is one step" +
-                             kTheCellsThisCallLeftAlone;
-    AnswerWith<EditData> answer = an_answer(outcome.value, text);
+    io::TextBuilder text;
+    text.literal(op);
+    text.literal(": ");
+    text.literal(outcome.note);
+    text.literal("; it is one key of ");
+    text.literal(the_model_cell(edit, cells.asset, cells.index));
+    text.literal(", and one key is one step");
+    text.literal(kTheCellsThisCallLeftAlone);
+    AnswerWith<EditData> answer = an_answer(outcome.value, text.take());
     if (!outcome.warning.empty())
         answer.log.push_back(log_line(LogLevel::Warn, outcome.warning));
     return answer;

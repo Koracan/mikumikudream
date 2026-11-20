@@ -208,9 +208,10 @@ std::string param_text_problem(const std::string &operator_name, const std::stri
     return not_this_type(operator_name, param_name, type, value);
 }
 
-std::string param_text(const Params &params, const std::string &param_name) {
+const std::string &param_text(const Params &params, const std::string &param_name) {
+    static const std::string empty;
     const auto it = params.find(param_name);
-    return it == params.end() ? std::string() : it->second;
+    return it == params.end() ? empty : it->second;
 }
 
 bool param_named(const Params &params, const std::string &param_name) {

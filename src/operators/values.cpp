@@ -1,5 +1,7 @@
 #include "operators/values.h"
 
+#include "io/text_builder.h"
+
 #include "session/edit_data_write.h"
 #include "core/editor_camera.h"
 
@@ -194,8 +196,21 @@ bool the_model_a_call_names(const EditData &edit, const session::View &view, boo
 std::string the_model_cell(const EditData &edit, const ModelAsset *asset, std::size_t index) {
     if (asset == nullptr)
         return std::string("no model");
-    return "model " + std::to_string(index) + " (identity " + the_model_identity_cell(edit, index) + ", name " +
-           (asset->name.empty() ? std::string("(unnamed)") : ("'" + asset->name + "'")) + ")";
+    io::TextBuilder text;
+    text.literal("model ");
+    text.integer(static_cast<long long>(index));
+    text.literal(" (identity ");
+    text.literal(the_model_identity_cell(edit, index));
+    text.literal(", name ");
+    if (asset->name.empty()) {
+        text.literal("(unnamed)");
+    } else {
+        text.literal("'");
+        text.literal(asset->name);
+        text.literal("'");
+    }
+    text.literal(")");
+    return text.take();
 }
 
 std::string the_main_bone_name(const session::View &view, const ModelAsset *standing) {
