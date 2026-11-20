@@ -1,3 +1,1 @@
-# 这里记的 sha256 按检出字节复算，检出必须跨机器确定。
-# text eol=lf 让 blob 与检出都恒为 LF。
 * text eol=lf

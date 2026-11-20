@@ -1,4 +1,1 @@
-# stable.json 的 sha256 会进 manifest.json 的 physics.profile_sha256
-# （判据用的就是真实那一份）⇒ 同一个烘焙产物在不同检出配置下必须给出同一份 manifest，
-# 所以检出字节必须跨机器确定：text eol=lf = blob 恒为 LF + 检出恒为 LF。
 stable.json text eol=lf

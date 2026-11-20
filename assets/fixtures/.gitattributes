@@ -1,12 +1,6 @@
-# 二进制产物必须原样入库：core.autocrlf=true 会「帮忙」把 LF 换成 CRLF，
-# 那样票 03 按 manifest.json 的 sha256 对账就会全错。
 *.pmx binary
 *.vmd binary
-# 这些文本**被记账**或被用例逐行读（manifest.json 的 sha 进 README 与测试；README 给读者的复算配方
-# 指向它；disciplines.md 的表格由 tests/test_54_fixture_channel_discipline.py 与 manifest 逐条对账）：
-# `text eol=lf` 让 blob 与检出都恒为 LF；原来的 `-text` 只保 blob，不管检出）。
 manifest.json text eol=lf
 README.md text eol=lf
 disciplines.md text eol=lf
-# 生成 README.md 的散文模板：生成器读它、不写它（tests/test_04_fixtures.py 的 HAND_MAINTAINED）。
 README.template.md text eol=lf

@@ -1,12 +1,1 @@
-# **谁被记了字节，就给谁一条"确定行尾"的规则**，规则住在这棵树**旁边**，不做仓库根
-# 通配（那会一次动几百个文件的检出字节）。形状与 scripts/ / tools/ / i18n/ 一样。
-#
-# 为什么 mcp/ 必须有这一条：**bash 那一份 shim 的字节就是它的可执行性** —— 一个 CRLF 的 bash 脚本
-# 会在第一个换行处断掉（$'\r': command not found），于是"放进 PATH 就能用"当场变成"放进 PATH
-# 就用不了"。而 core.autocrlf=true 来自**系统级** gitconfig（这台机器上就是 true）：没有规则时同一份
-# 内容在别的 checkout 上检出成 CRLF。判据（tests/test_97_mcp_skeleton.py）跑的是**包内那份副本**，
-# 于是规则的输入必须跨机器确定。
-#
-# 拼法：text eol=lf = blob 恒为 LF（git add 时归一化）+ 检出恒为 LF（换机器也确定）。历史零改动：
-# 这三份文件的 blob 本来就是 LF。
 * text eol=lf
