@@ -37,6 +37,7 @@
 #include <iostream>
 #include <memory>
 #include <numeric>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -355,8 +356,23 @@ struct DenseReasons {
     bool ik_link = false;
     bool after_physics = false;
     bool append = false;
-    bool any() const { return physics_driver || physics_child || ik_link || after_physics || append; }
+    //   A bone that would otherwise keep its own keys, except that a source key lies outside the write window: the
+    //   window would then cut the curve that key bends, so this bone's frames are sampled instead.
+    bool source_outside_window = false;
+    bool any() const {
+        return physics_driver || physics_child || ik_link || after_physics || append || source_outside_window;
+    }
 };
+
+//   Whether a track carries a key the write window does not hold. One track's records stand in frame order, so its
+//   first and its last are the only two that can lie outside.
+template <class T> bool a_key_lies_outside_the_window(const PersistentKeyMap<T> &keys, long long from, long long to) {
+    const std::optional<FrameIndex> first = keys.first_frame();
+    const std::optional<FrameIndex> last = keys.last_frame();
+    if (!first.has_value() || !last.has_value())
+        return false;
+    return static_cast<long long>(*first) < from || static_cast<long long>(*last) > to;
+}
 
 float axis_value(const Vec3 &value, int axis) {
     switch (axis) {
@@ -629,20 +645,28 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     }
     const std::string substeps_source = request.substeps.empty() ? std::string("profile") : std::string("override");
 
-    long long start = 0;
-    long long end = has_motion ? static_cast<long long>(motion.max_frame()) : 0;
-    if (!request.start.empty() && !parse_int(request.start, start)) {
-        return fail("--start must be an integer, got '" + request.start + "'");
+    long long seed = 0;
+    if (!request.seed.empty() && !parse_int(request.seed, seed))
+        return fail("the seed frame must be an integer, got '" + request.seed + "'");
+    long long to = has_motion ? static_cast<long long>(motion.max_frame()) : 0;
+    if (!request.to.empty() && !parse_int(request.to, to))
+        return fail("the right bound of the write window must be an integer, got '" + request.to + "'");
+    long long from = seed;
+    if (!request.from.empty() && !parse_int(request.from, from))
+        return fail("the left bound of the write window must be an integer, got '" + request.from + "'");
+    if (seed < 0 || from < 0 || to < 0)
+        return fail("the seed frame and the write window must not be negative");
+    if (from < seed) {
+        return fail("the write window (" + std::to_string(from) + ".." + std::to_string(to) +
+                    ") begins before the seed frame (" + std::to_string(seed) +
+                    "): the world is built there and walked forward, so no earlier frame can be written");
     }
-    if (!request.end.empty() && !parse_int(request.end, end)) {
-        return fail("--end must be an integer, got '" + request.end + "'");
+    if (to < from) {
+        return fail("the write window ends (" + std::to_string(to) + ") before it begins (" + std::to_string(from) +
+                    ")");
     }
-    if (start < 0 || end < 0)
-        return fail("--start/--end must not be negative");
-    if (end < start) {
-        return fail("--end (" + std::to_string(end) + ") is before --start (" + std::to_string(start) + ")");
-    }
-    const long long frame_count = end - start + 1;
+    const long long walk_count = to - seed + 1;
+    const long long frame_count = to - from + 1;
     const std::size_t bone_count = model.skeleton.bones.size();
     if (bone_count == 0)
         return fail("bake: model '" + model_path + "' has no bones, there is nothing to bake");
@@ -655,16 +679,17 @@ BakedProduct bake_the_model(const BakeRequest &request) {
                    : resolve_physics_inputs_without_physics(substeps);
     PoseSet poses;
     const EvalOutput ground_truth = evaluate_range(model, motion, InstanceTransform{}, poses, stepper.get(), inputs,
-                                                   profile.name, start, end, !ground_truth_path.empty(), true);
+                                                   profile.name, seed, to, !ground_truth_path.empty(), true);
     if (!ground_truth.non_finite.empty()) {
         return fail(non_finite_eval_error(ground_truth, "the baked frames"));
     }
     const DeformSkeleton &skeleton = model.skeleton;
 
     std::snprintf(buffer, sizeof(buffer),
-                  "bake: evaluated frames %lld..%lld (%lld frames) x %zu bones | physics %s (profile '%s', %d "
-                  "substep(s), %lld step(s), gravity %.6g/%.6g/%.6g)",
-                  start, end, frame_count, bone_count,
+                  "bake: evaluated frames %lld..%lld (%lld frames), of which the write window %lld..%lld (%lld frames) "
+                  "is kept, x %zu bones | physics %s (profile '%s', %d substep(s), %lld step(s), gravity "
+                  "%.6g/%.6g/%.6g)",
+                  seed, to, walk_count, from, to, frame_count, bone_count,
                   physics_on ? "on"
                              : "OFF: no stepper was supplied, so physics driven bones stay at their animated pose",
                   profile.name.c_str(), substeps, ground_truth.physics_steps, static_cast<double>(gravity.x),
@@ -672,21 +697,21 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     info(buffer);
     if (profile.preroll.blend_steps > 0 || profile.preroll.hold_steps > 0) {
         std::snprintf(buffer, sizeof(buffer),
-                      "bake: start frame %lld -- the physics world is seeded at the modeling rest pose, eases "
+                      "bake: seed frame %lld -- the physics world is seeded at the modeling rest pose, eases "
                       "over %d physics step(s) with zero velocity at both ends to THIS frame's animated pose, "
                       "holds %d step(s) (%s), and only then does this frame advance its own %d substep(s) like "
                       "every other visible frame: the pre-roll is part of the world seed and never shows up in "
                       "the frame numbers, so the delivered frame %lld is still the first visible frame",
-                      start, profile.preroll.blend_steps, profile.preroll.hold_steps,
+                      seed, profile.preroll.blend_steps, profile.preroll.hold_steps,
                       preroll_source == "override" ? "overridden on the command line" : "from the profile", substeps,
-                      start);
+                      seed);
     } else {
         std::snprintf(buffer, sizeof(buffer),
-                      "bake: start frame %lld -- the physics world is rebuilt here from THIS frame's animated "
+                      "bake: seed frame %lld -- the physics world is rebuilt here from THIS frame's animated "
                       "pose with zero velocities, and this frame then advances its substeps like every other "
                       "visible frame: every visible frame advances N substeps, so the delivered frame %lld is the "
                       "first one that already carries physics",
-                      start, start);
+                      seed, seed);
     }
     info(buffer);
     for (const std::string &line : ground_truth.stepper_warnings)
@@ -850,6 +875,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     std::size_t sparse_bones = 0;
     std::size_t empty_bones = 0;
     std::size_t sparse_keys_out = 0;
+    std::size_t outside_bones = 0;
     for (std::size_t i = 0; i < bone_count; i++) {
         std::vector<BakedKey> &keys = baked[i];
         if (dense[i].any())
@@ -859,8 +885,13 @@ BakedProduct bake_the_model(const BakeRequest &request) {
             empty_bones++;
             continue;
         }
-        sparse_bones++;
         const BoneTrackValue &source = motion.bone_tracks().at(static_cast<std::size_t>(track));
+        if (a_key_lies_outside_the_window(source.keyframes, from, to)) {
+            dense[i].source_outside_window = true;
+            outside_bones++;
+            continue;
+        }
+        sparse_bones++;
         source.keyframes.for_each([&keys](const BoneKeyframe &keyframe) {
             BakedKey key;
             key.frame = keyframe.frame;
@@ -896,19 +927,20 @@ BakedProduct bake_the_model(const BakeRequest &request) {
         const bool read_written_parent = append.parent >= 0 && append_parent < bone_count &&
                                          dense[append_parent].any() && written[append_parent] != 0;
         if (eats_append(skeleton, i)) {
-            written_append[i].resize(static_cast<std::size_t>(frame_count));
+            written_append[i].resize(static_cast<std::size_t>(walk_count));
         }
-        for (long long f = start; f <= end; f++) {
-            const std::size_t at = static_cast<std::size_t>(f - start);
+        for (long long f = from; f <= to; f++) {
+            const std::size_t at = static_cast<std::size_t>(f - seed);
+            const std::size_t out_at = static_cast<std::size_t>(f - from);
             const LocalPose &truth = ground_truth.poses[at][i];
-            keys[at].frame = static_cast<FrameIndex>(f);
+            keys[out_at].frame = static_cast<FrameIndex>(f);
             Vec3 append_translate = truth.append_translate;
             Quat append_rotate = truth.append_rotate;
             if (read_written_parent) {
                 const LocalPose &parent_truth = ground_truth.poses[at][append_parent];
                 AppendSourcePose source;
-                source.anim_translate = baked[append_parent][at].pos;
-                source.anim_rotate = baked[append_parent][at].rot;
+                source.anim_translate = baked[append_parent][out_at].pos;
+                source.anim_rotate = baked[append_parent][out_at].rot;
                 source.base_translate = parent_truth.base_translate;
                 source.base_rotate = parent_truth.base_rotate;
                 source.initial_translate = rest_offset[append_parent];
@@ -922,10 +954,10 @@ BakedProduct bake_the_model(const BakeRequest &request) {
                 append_translate = append_translate_from(source, append);
                 append_rotate = append_rotate_from(source, append);
             }
-            keys[at].pos = key_space_translate(truth.translate, truth.base_translate, append_translate);
-            keys[at].rot = key_space_rotation(truth.rotate, append_rotate, truth.base_rotate);
+            keys[out_at].pos = key_space_translate(truth.translate, truth.base_translate, append_translate);
+            keys[out_at].rot = key_space_rotation(truth.rotate, append_rotate, truth.base_rotate);
             for (int channel = 0; channel < 4; channel++)
-                keys[at].curve[channel] = io::VmdBezier{};
+                keys[out_at].curve[channel] = io::VmdBezier{};
             if (!written_append[i].empty()) {
                 written_append[i][at].translate = append_translate;
                 written_append[i][at].rotate = append_rotate;
@@ -935,22 +967,26 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     }
     std::snprintf(buffer, sizeof(buffer),
                   "bake: key layout: %zu of %zu bones need per-frame keys (physics driver %zu, physics child "
-                  "%zu, ik link %zu, deform-after-physics %zu, append %zu; categories overlap) | %zu FK bones "
-                  "keep the source motion's own %zu sparse keys | %zu bones have no keys at all (rest pose)",
+                  "%zu, ik link %zu, deform-after-physics %zu, append %zu, source keys outside the write window %zu; "
+                  "categories overlap) | %zu FK bones keep the source motion's own %zu sparse keys | %zu bones have no "
+                  "keys at all (rest pose)",
                   dense_bones, bone_count, count_physics_driver, count_physics_child, count_ik_link,
-                  count_after_physics, count_append, sparse_bones, sparse_keys_out, empty_bones);
+                  count_after_physics, count_append, outside_bones, sparse_bones, sparse_keys_out, empty_bones);
     info(buffer);
     if (!motion.ik_tracks().empty()) {
         warn("bake.ik_keys_replaced: the source motion carries " + std::to_string(motion.ik_tracks().size()) +
-             " IK on/off tracks; the bake does not copy them -- it writes a single IK-off key at frame 0 for "
-             "every IK bone, because the baked bone values are already the solved ones");
+             " IK on/off tracks; the bake does not copy them -- it writes a single IK-off key at frame " +
+             std::to_string(from) +
+             ", the first frame the product carries, for every IK bone, because the baked "
+             "bone values are already the solved ones");
     }
 
     std::error_code ec;
     std::filesystem::create_directories(from_utf8(output_dir), ec);
     if (ec)
         return fail("cannot create output directory '" + output_dir + "': " + ec.message());
-    const std::string vmd_name = file_stem(model_path) + "_baked.vmd";
+    const std::string vmd_name =
+        request.product_name.empty() ? file_stem(model_path) + "_baked.vmd" : request.product_name;
     const std::string vmd_path = join_path(output_dir, vmd_name);
     const std::string vmd_staging_path = vmd_path + "." + unique_suffix("staging");
     auto fail_bake = [&](const std::string &message) {
@@ -970,7 +1006,17 @@ BakedProduct bake_the_model(const BakeRequest &request) {
                 file.bone_keys.push_back(out);
             }
         }
-        motion.morph_tracks().for_each([&file](const MorphTrackValue &track) {
+        motion.morph_tracks().for_each([&file, from, to](const MorphTrackValue &track) {
+            if (a_key_lies_outside_the_window(track.keyframes, from, to)) {
+                for (long long frame = from; frame <= to; frame++) {
+                    io::VmdMorphKey out;
+                    out.morph_name = track.morph_name;
+                    out.frame = static_cast<std::uint32_t>(frame);
+                    out.weight = morph_weight_at(track, static_cast<FrameIndex>(frame));
+                    file.morph_keys.push_back(out);
+                }
+                return;
+            }
             track.keyframes.for_each([&file, &track](const MorphKeyframe &key) {
                 io::VmdMorphKey out;
                 out.morph_name = track.morph_name;
@@ -981,7 +1027,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
         });
         if (!ik_bone_names.empty()) {
             io::VmdIkKey ik;
-            ik.frame = 0;
+            ik.frame = static_cast<std::uint32_t>(from);
             ik.visible = true;
             for (const std::string &name : ik_bone_names) {
                 io::VmdIkEnable entry;
@@ -1047,9 +1093,9 @@ BakedProduct bake_the_model(const BakeRequest &request) {
             return fail_bake("internal error: --ground-truth was requested but no world matrices were captured");
         }
         std::string text;
-        text.reserve(static_cast<std::size_t>(frame_count * static_cast<long long>(bone_count)) * 256);
-        for (long long frame = start; frame <= end; frame++) {
-            const std::size_t at = static_cast<std::size_t>(frame - start);
+        text.reserve(static_cast<std::size_t>(walk_count * static_cast<long long>(bone_count)) * 256);
+        for (long long frame = seed; frame <= to; frame++) {
+            const std::size_t at = static_cast<std::size_t>(frame - seed);
             for (std::size_t i = 0; i < bone_count; i++) {
                 text += "{\"frame\":";
                 text += json::integer(frame);
@@ -1087,8 +1133,8 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     manifest.bullet.version = "2.76";
     manifest.bullet.bt_bullet_version = BT_BULLET_VERSION;
     manifest.timeline.fps = static_cast<double>(kTimelineFPS);
-    manifest.timeline.start = start;
-    manifest.timeline.end = end;
+    manifest.timeline.start = from;
+    manifest.timeline.end = to;
     manifest.timeline.frames = frame_count;
     manifest.physics.profile_name = profile.name;
     manifest.physics.substeps = substeps;
@@ -1096,7 +1142,7 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     manifest.physics.gravity[1] = static_cast<double>(gravity.y);
     manifest.physics.gravity[2] = static_cast<double>(gravity.z);
     manifest.physics.has_start_frame = true;
-    manifest.physics.start_frame = start;
+    manifest.physics.start_frame = seed;
 
     std::string profile_sha = profile_source_sha256(profile, &hash_error);
     if (profile_sha.empty()) {
@@ -1123,8 +1169,8 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     manifest.physics_inputs.gravity[1] = static_cast<double>(gravity.y);
     manifest.physics_inputs.gravity[2] = static_cast<double>(gravity.z);
     manifest.physics_inputs.gravity_source = gravity_source;
-    manifest.physics_inputs.start_frame = start;
-    manifest.physics_inputs.start_frame_source = "invocation";
+    manifest.physics_inputs.start_frame = seed;
+    manifest.physics_inputs.start_frame_source = "session_start_frame";
     manifest.physics_inputs.preroll_blend_steps = profile.preroll.blend_steps;
     manifest.physics_inputs.preroll_hold_steps = profile.preroll.hold_steps;
     manifest.physics_inputs.preroll_source = preroll_source;
@@ -1171,8 +1217,9 @@ BakedProduct bake_the_model(const BakeRequest &request) {
         bake_op.params["preroll"] =
             std::to_string(profile.preroll.blend_steps) + "," + std::to_string(profile.preroll.hold_steps);
     }
-    bake_op.params["start"] = std::to_string(start);
-    bake_op.params["end"] = std::to_string(end);
+    bake_op.params["seed"] = std::to_string(seed);
+    bake_op.params["from"] = std::to_string(from);
+    bake_op.params["to"] = std::to_string(to);
     bake_op.params["physics"] = physics_on ? "on" : "off";
     manifest.operators.push_back(bake_op);
 
@@ -1185,8 +1232,9 @@ BakedProduct bake_the_model(const BakeRequest &request) {
     std::snprintf(buffer, sizeof(buffer), "bake: wrote %s", manifest_path.c_str());
     info(buffer);
     std::snprintf(buffer, sizeof(buffer),
-                  "bake (model '%s', %zu bones, frames %lld..%lld, profile '%s', %d substep(s), physics %s)",
-                  model.name.c_str(), bone_count, start, end, profile.name.c_str(), substeps,
+                  "bake (model '%s', %zu bones, write window %lld..%lld from a seed at frame %lld, profile '%s', %d "
+                  "substep(s), physics %s)",
+                  model.name.c_str(), bone_count, from, to, seed, profile.name.c_str(), substeps,
                   physics_on ? "on" : "off");
     result.log.push_back(log_line(LogLevel::Ok, buffer));
     result.ok = true;
