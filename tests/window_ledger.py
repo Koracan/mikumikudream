@@ -27,11 +27,11 @@ WINDOW_COLD_START_BUDGETS = {
         " block hands down to the run: that process is what the killed run has to collect, and the criterion reads its"
         " end by identity (its own handle) instead of starting a second window. One launch in one run (measured"
         " 2026-11-15); a second window would mean the criterion judged a process the block never opened"),
-    "test_83_the_start_frame_becomes_writable": (1, "the second arm types into the start box of the window's own time"
+    "test_85_the_start_frame_becomes_writable": (1, "the second arm types into the start box of the window's own time"
         " view and reads the ruler's first column back: one port carries the session, the keys and the three typings,"
         " because the cell and the publish it lands on belong to one window. The operator criteria of that module run"
         " on a host with no window and cost no window at all"),
-    "test_82_the_time_view_ends_at_the_max_key_frame": (1, "ONE control port carries the whole string (a session, three"
+    "test_84_the_time_view_ends_at_the_max_key_frame": (1, "ONE control port carries the whole string (a session, three"
         " keys, the frame push and the doctored project file) because the right end, the scroll page and the playhead line"
         " belong to one time view, and the properties panel's second cell comes out of that same window's publish. A"
         " second launch would be another widget and another publish"),
@@ -49,12 +49,12 @@ WINDOW_HOST_CLASSES = {
 }
 
 WINDOW_HOST_REASONS = {
-    "test_83_the_start_frame_becomes_writable": "[window-run] the criterion is the start box itself: what it types,"
+    "test_85_the_start_frame_becomes_writable": "[window-run] the criterion is the start box itself: what it types,"
         " where the ruler begins to draw afterwards and which frame the cursor is on are cells of the window's own time"
         " view, and the cell's write lands through that window's publish (the widgets call reads the scene's items). A"
         " host with no window has no start box to type into, so this row stays on the window host and pays for its one"
         " launch; the four operator criteria of the module read a host with no window",
-    "test_82_the_time_view_ends_at_the_max_key_frame": "[window-run] what it judges is the window's own time view: its"
+    "test_84_the_time_view_ends_at_the_max_key_frame": "[window-run] what it judges is the window's own time view: its"
         " right end, the page it is scrolled to and the playhead line are read off the widget the scene built, and the"
         " properties panel's second cell is what that same window's publish shows (the widgets call walks the scene's own"
         " items and the roster's geometry). A host with no window has no time view and no panel at all, so this row stays"
