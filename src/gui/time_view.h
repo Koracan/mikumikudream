@@ -114,9 +114,11 @@ class TimeView : public QObject {
     void set_the_rows_model(RowsModel *model);
     QObject *rows_model();
 
-    void set_range(int start_frame, int end_frame);
     int start_frame() const { return start_; }
-    int end_frame() const { return end_; }
+    //   The right end of the grid is one cell of this view's own, computed and never stored: it is the largest of the
+    //   start frame, the last frame the keys reach and the frame the cursor stands on, so a cursor past every key
+    //   still has a column to stand in.
+    int end_frame() const;
     int frame() const { return frame_; }
     bool playing() const { return playing_; }
     int fps() const { return fps_; }
@@ -284,7 +286,6 @@ class TimeView : public QObject {
 
     TimeBefore before() const;
     void announce(const TimeBefore &was);
-    int clamped_frame(int frame) const;
     int clamp_scroll_frame(int frame) const;
     int clamp_scroll_row(int row) const;
     int rows_on_screen() const;
@@ -325,7 +326,7 @@ class TimeView : public QObject {
     std::vector<std::string> marked_;
     std::string the_main_;
     int start_ = 0;
-    int end_ = 0;
+    int max_key_frame_ = 0;
     int frame_ = 0;
     int fps_ = 0;
     bool playing_ = false;

@@ -1021,7 +1021,7 @@ bool rows_moved(const TheProjection &was, const TheProjection &now) {
 }
 
 bool playhead_moved(const TheProjection &was, const TheProjection &now) {
-    return rows_moved(was, now) || was.start_frame != now.start_frame || was.end_frame != now.end_frame ||
+    return rows_moved(was, now) || was.start_frame != now.start_frame || was.max_key_frame != now.max_key_frame ||
            was.fps != now.fps || was.playhead != now.playhead || was.playing != now.playing;
 }
 
@@ -1086,7 +1086,7 @@ TheProjection MainWindow::projection_now() {
 
     const TimelineValue &timeline = the.edit().project().timeline();
     now.start_frame = static_cast<int>(timeline.start_frame());
-    now.end_frame = static_cast<int>(operators::max_key_frame(the.edit()));
+    now.max_key_frame = static_cast<int>(operators::max_key_frame(the.edit()));
     now.fps = the.edit().fps();
     now.playhead = static_cast<int>(the.view().cursor());
     now.playing = the.view().playing();
@@ -1183,9 +1183,9 @@ void MainWindow::tell_the_rows(const TheProjection &, const TheProjection &now) 
 
 void MainWindow::tell_the_timeline(const TheProjection &, const TheProjection &now) {
     time_view_->set_marked(now.marked, now.main);
-    time_view_->show_rows(now.start_frame, now.end_frame, now.playhead, now.playing, now.fps);
+    time_view_->show_rows(now.start_frame, now.max_key_frame, now.playhead, now.playing, now.fps);
     published_.start_frame = now.start_frame;
-    published_.end_frame = now.end_frame;
+    published_.max_key_frame = now.max_key_frame;
     published_.fps = now.fps;
     published_.playhead = now.playhead;
     published_.playing = now.playing;
