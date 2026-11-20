@@ -29,12 +29,11 @@ template <class Cell, class... Written> Cell &cell_of(std::tuple<Written...> &ce
     return std::get<the_rank_of<Cell, Written...>::value>(cells);
 }
 
-//   The cell a landing keeps: the answer's own when it wrote it, the one the landing stood on otherwise.
-template <class Cell, class... Written> Cell landed_cell(Cell &onto, std::tuple<Written...> &cells) {
+//   The cell a landing keeps: the answer's own when it wrote it, the one the landing stood on otherwise, which is the
+//   one it already holds and nothing is moved over it.
+template <class Cell, class... Written> void land_the_cell(Cell &onto, std::tuple<Written...> &cells) {
     if constexpr (the_carries<Cell, Written...>)
-        return std::move(std::get<the_rank_of<Cell, Written...>::value>(cells));
-    else
-        return std::move(onto);
+        onto = std::move(std::get<the_rank_of<Cell, Written...>::value>(cells));
 }
 
 template <class Given, class = void> struct the_pack_of {
@@ -47,17 +46,14 @@ template <class Given> struct the_pack_of<Given, std::void_t<decltype(std::declv
 
 }
 
-//   Landing: the cells the answer wrote come out of it and every other cell moves over from the session it lands on. An
-//   answer that wrote nothing lands by handing that session back. That session is an rvalue reference, so a landing
-//   cannot copy the session it replaces.
-template <class Given> Session land(Session &&onto, Given &&given) {
+//   Landing: the cells the answer wrote come out of it into the session it lands on, and every other cell is the one that
+//   session already holds. The session is landed where it stands, so a call moves the cells it wrote and not the session
+//   itself around them; an answer that wrote nothing writes no cell at all.
+template <class Given> void land(Session &onto, Given &&given) {
     if constexpr (the_written_cells::the_pack_of<Given>::there) {
-        Session landed(the_written_cells::landed_cell<EditData>(onto.edit_, given.cells),
-                       the_written_cells::landed_cell<View>(onto.view_, given.cells),
-                       the_written_cells::landed_cell<EditStack>(onto.history_, given.cells));
-        return landed;
-    } else {
-        return std::move(onto);
+        the_written_cells::land_the_cell(onto.edit_, given.cells);
+        the_written_cells::land_the_cell(onto.view_, given.cells);
+        the_written_cells::land_the_cell(onto.history_, given.cells);
     }
 }
 

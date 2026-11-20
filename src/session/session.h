@@ -18,7 +18,7 @@ class Session {
     const EditStack &history() const;
 
   private:
-    template <class Given> friend Session land(Session &&onto, Given &&given);
+    template <class Given> friend void land(Session &onto, Given &&given);
 
     EditData edit_;
     View view_;

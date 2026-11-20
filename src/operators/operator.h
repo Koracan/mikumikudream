@@ -147,16 +147,11 @@ constexpr Writes writes_of_the_implementation = writes_of<typename the_answer_of
 template <class Implementation>
 constexpr bool touches_the_state_of_the_implementation = the_answer_of<Implementation>::touches_the_state;
 
-//   What one implementation hands the door: the session its answer landed on, and the half of that answer which is not
-//   cells. Which cells there were is gone from here on: the type of the answer stops at this pair.
-struct LandedAnswer {
-    session::Session the_session;
-    AnswerCommon answer;
-};
-
-template <class AnswerType> LandedAnswer landed_answer(AnswerType answer, session::Session &&onto) {
-    session::Session landed = session::land(std::move(onto), std::move(answer));
-    return LandedAnswer{std::move(landed), std::move(static_cast<AnswerCommon &>(answer))};
+//   The cells of an answer are landed where they belong, on the session the call came in on, and what is left is the
+//   half of that answer which is not cells. Which cells there were is gone from here on: the type stops at this one.
+template <class AnswerType> AnswerCommon landed_answer(AnswerType answer, session::Session &onto) {
+    session::land(onto, std::move(answer));
+    return std::move(static_cast<AnswerCommon &>(answer));
 }
 
 //   One operator: the parameters it declares, the rules and the pre-refusal that run before any implementation, and
@@ -205,16 +200,16 @@ struct Operator {
 
     template <class Implementation> void install_the_implementation(Implementation the_implementation) {
         declaration.writes = writes_of_the_implementation<Implementation>;
-        implementation_ = [run = std::move(the_implementation)](const Params &params, session::Session &&onto,
+        implementation_ = [run = std::move(the_implementation)](const Params &params, session::Session &onto,
                                                                 State &state) {
             if constexpr (touches_the_state_of_the_implementation<Implementation>)
-                return landed_answer(run(params, onto.edit(), onto.view(), onto.history(), state), std::move(onto));
+                return landed_answer(run(params, onto.edit(), onto.view(), onto.history(), state), onto);
             else
-                return landed_answer(run(params, onto.edit(), onto.view(), onto.history()), std::move(onto));
+                return landed_answer(run(params, onto.edit(), onto.view(), onto.history()), onto);
         };
     }
 
-    std::function<LandedAnswer(const Params &, session::Session &&, State &)> implementation_;
+    std::function<AnswerCommon(const Params &, session::Session &, State &)> implementation_;
 };
 
 std::string validate_params(const Operator &op, const Params &params);

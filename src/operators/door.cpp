@@ -199,9 +199,7 @@ CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &par
         out.refuse(reason);
         return status;
     }
-    LandedAnswer landed = the_operator->implementation_(params, std::move(the_session), state());
-    the_session = std::move(landed.the_session);
-    out = std::move(landed.answer);
+    out = the_operator->implementation_(params, the_session, state());
     //   What the answer wrote against the cell it declared: the door is the one place every answer passes, so a key
     //   written without a declaration and a declaration with no key behind it are both said here and nowhere else.
     if (data_cell_is_reconciled()) {
