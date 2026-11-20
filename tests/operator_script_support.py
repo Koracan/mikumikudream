@@ -1,4 +1,4 @@
-"""从命令行跑一条算子的脚本：名字与参数交给脚本，它按算子的结论退出（0 成了 / 1 跑了但判定否 / 2 拒绝），答案每行写到 stdout，拒绝只在 stderr 留一句。"""
+"""从命令行跑一条算子的脚本：名字与参数交给脚本，它按算子的结论退出（0 成了 / 1 跑了但判定否 / 2 拒绝），答案的 data 写到 stdout，error 只在 stderr 留一句。"""
 import json
 import os
 import subprocess
@@ -10,21 +10,23 @@ TMP = tmp_root.tmp_dir("operator-script")
 SCRIPT = (
     "import json, sys\n"
     "import mmdm\n"
+    "def say(answer):\n"
+    "    print(json.dumps(answer['data'], ensure_ascii=False, sort_keys=True))\n"
+    "    if answer['error']:\n"
+    "        sys.stderr.write(answer['error'] + chr(10))\n"
     "try:\n"
     "    answer = mmdm.invoke_operator(sys.argv[1], **json.loads(sys.argv[2]))\n"
     "except BaseException as exc:\n"
     "    code = getattr(exc, 'exit_code', None)\n"
-    "    if not isinstance(code, int):\n"
-    "        for line in ((getattr(exc, 'result', None) or {}).get('log') or []):\n"
-    "            print(line)\n"
-    "        code = 1\n"
-    "    sys.stderr.write(str(exc) + chr(10))\n"
-    "    sys.exit(code)\n"
-    "for line in answer['log']:\n"
-    "    print(line)\n"
+    "    result = getattr(exc, 'result', None)\n"
+    "    if isinstance(result, dict):\n"
+    "        say(result)\n"
+    "    else:\n"
+    "        sys.stderr.write(str(exc) + chr(10))\n"
+    "    sys.exit(code if isinstance(code, int) else 1)\n"
+    "say(answer)\n"
     "sys.exit(0 if answer['ok'] else 1)\n"
 )
-
 
 def script_path():
     os.makedirs(TMP, exist_ok=True)

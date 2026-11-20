@@ -1,22 +1,22 @@
 #include "operators/state_family.h"
 
-#include "core/log_line.h"
 #include "cpu_render/renderer_registry.h"
 #include "eval/vmd_draft.h"
 #include "io/vmd_file.h"
+#include "operators/answer.h"
 #include "operators/derived_store.h"
+#include "operators/frame_cells.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
-#include "operators/answer.h"
-#include "operators/reading_text.h"
 #include "operators/values.h"
 #include "report/digest.h"
-#include "operators/frame_cells.h"
+#include "session/app_state.h"
 #include "session/phase_ledger.h"
 #include "session/session_state.h"
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -118,24 +118,166 @@ values::AppState state_this_value_carries(const EditData &edit, const session::V
     return state;
 }
 
-EvidenceReading evidence_of(const EditData &edit, std::size_t model) {
+//   The state's cells beside the save point this layer's own state carries: the value at which the document on disk
+//   stands, and what makes the answer dirty or not.
+struct StateCells {
+    values::AppState value;
+    Identity save_point;
+};
+
+//   The value as the cells the session layer names: which of them are written, under what name and in what order is
+//   that layer's business, so this is only the filling.
+session::SessionStateCells session_cells_of(const values::AppState &value) {
+    session::SessionStateCells cells;
+    cells.has_model = value.has_model;
+    cells.has_motion = value.has_motion;
+    cells.model_path = value.model_path;
+    cells.motion_path = value.motion_path;
+    cells.model_name = value.model_name;
+    cells.frame = value.frame;
+    cells.cursor = value.cursor;
+    cells.start_frame = value.start_frame;
+    cells.end_frame = value.end_frame;
+    cells.undo_depth = static_cast<long long>(value.undo_depth);
+    cells.undo_cursor = static_cast<long long>(value.undo_cursor);
+    cells.edit_identity = value.edit_identity;
+    cells.history_cell_identity = value.history_cell_identity;
+    cells.selected_bone = value.selected_bone;
+    cells.selected_bone_name = value.selected_bone_name;
+    cells.current_model = value.current_model;
+    cells.model_identity = value.model_identity;
+    cells.model_reference = value.model_reference;
+    cells.instances = static_cast<long long>(value.instances);
+    cells.model_order = value.model_order;
+    cells.selected_bones = value.selected_bones;
+    cells.selected_morphs = value.selected_morphs;
+    cells.selected_morph = value.selected_morph;
+    cells.selected_camera = value.selected_camera;
+    cells.view_attached = value.view_attached;
+    cells.bones = static_cast<long long>(value.bones);
+    cells.project_path = value.project_path;
+    cells.profile = value.profile;
+    cells.profile_origin = value.profile_origin;
+    cells.substeps = value.substeps;
+    cells.step_seconds = value.step_seconds;
+    cells.gravity = value.gravity;
+    cells.physics = value.physics;
+    cells.preview = value.preview;
+    cells.dirty = value.dirty;
+    cells.render_device = value.render_device;
+    cells.gesture_bones = value.gesture_bones;
+    cells.candidate_poses = value.candidate_poses;
+    cells.gesture_morphs = value.gesture_morphs;
+    cells.candidate_morphs = value.candidate_morphs;
+    return cells;
+}
+
+//   The cells of a state, written by the layer that knows them, and the save point this layer's own state carries
+//   beside them. The surface names the caller and not this session, so it is empty here.
+void write_the_state_data(OperatorData &data, const StateCells &state) {
+    if (data.writing()) {
+        const session::SessionStateCells cells = session_cells_of(state.value);
+        session::session_state_cells_into(session::SessionState{std::string_view(), cells}, *data.sink);
+    }
+    data.key("save_point").text(state.save_point.hex());
+}
+
+//   One phase's cell: how many times it ran and how long it took in milliseconds.
+void write_the_phases_data(OperatorData &data, const values::PhaseTotals &totals, int samples) {
+    for (int phase = 0; phase < values::kPhaseCount; phase++) {
+        data.key(values::phase_name(static_cast<values::Phase>(phase)));
+        data.begin_object();
+        data.key("calls").integer(totals.phase[phase].calls);
+        data.key("ms").number(totals.phase[phase].ms);
+        if (samples > 0) {
+            data.key("samples_us").begin_array();
+            for (const double us : values::phase_recent_us(static_cast<values::Phase>(phase), samples))
+                data.number(us);
+            data.end_array();
+        }
+        data.end_object();
+    }
+}
+
+//   The version this session's picture is at, computed here and not read off any batch: the value, the view's picture
+//   key, and what the notebook says the pose of that frame was. Which batch the widget holds, and whether that batch is
+//   this version, is the interface layer's own comparison.
+struct AppearanceCells {
+    int frame = -1;
+    std::string edit_identity;
+    std::string view_key;
+    std::string pose_sha256;
+    bool physics_advanced = false;
+};
+
+void write_the_appearance_data(OperatorData &data, const AppearanceCells &cells) {
+    data.key("frame").integer(cells.frame);
+    data.key("edit_identity").text(cells.edit_identity);
+    data.key("view_key").text(cells.view_key);
+    data.key("pose_sha256").text(cells.pose_sha256);
+    data.key("physics_advanced").truth(cells.physics_advanced);
+}
+
+AppearanceCells appearance_version(const EditData &edit, const session::View &view) {
+    const DerivedStore &derived = derived_store();
+    AppearanceCells cells;
+    const int displayed = display_frame(edit, view);
+    cells.frame = displayed >= 0 ? displayed : static_cast<int>(edit.start_frame());
+    cells.edit_identity = edit.identity().hex();
+    cells.view_key = view.picture_key().hex();
+    if (const values::TimelineFrameState *record =
+            derived.frame_recorded_at(static_cast<FrameIndex>(cells.frame), edit.identity())) {
+        cells.pose_sha256 = record->pose_sha256;
+        cells.physics_advanced = record->physics_advanced;
+    }
+    return cells;
+}
+
+//   The product one model's motion encodes to right now, named by this request.
+struct EvidenceCells {
+    std::size_t model = 0;
+    std::string model_identity;
+    std::size_t bones = 0;
+    bool product_ok = false;
+    std::size_t product_bytes = 0;
+    std::string product_sha256;
+    std::size_t bone_keys = 0;
+    std::size_t morph_keys = 0;
+    std::size_t camera_keys = 0;
+    std::string problem;
+};
+
+void write_the_evidence_data(OperatorData &data, const EvidenceCells &cells) {
+    data.key("model").integer(static_cast<long long>(cells.model));
+    data.key("model_identity").text(cells.model_identity);
+    data.key("bones").integer(static_cast<long long>(cells.bones));
+    data.key("product_ok").truth(cells.product_ok);
+    data.key("product_bytes").integer(static_cast<long long>(cells.product_bytes));
+    data.key("product_sha256").text(cells.product_sha256);
+    data.key("bone_keys").integer(static_cast<long long>(cells.bone_keys));
+    data.key("morph_keys").integer(static_cast<long long>(cells.morph_keys));
+    data.key("camera_keys").integer(static_cast<long long>(cells.camera_keys));
+    data.key("problem").text(cells.problem);
+}
+
+EvidenceCells evidence_of(const EditData &edit, std::size_t model) {
     DerivedStore &derived = derived_store();
     const Identity key = edit.identity();
-    EvidenceReading reading;
-    reading.model = model;
-    reading.model_identity = model_identity_cell(edit, model);
+    EvidenceCells cells;
+    cells.model = model;
+    cells.model_identity = model_identity_cell(edit, model);
     const ModelAsset *asset = asset_of(edit, model);
-    reading.bones = asset != nullptr ? asset->skeleton.bones.size() : 0;
+    cells.bones = asset != nullptr ? asset->skeleton.bones.size() : 0;
     const EditProductEvidence *held = derived.product_evidence_for(model, key);
     if (held != nullptr) {
-        reading.product_ok = held->ok;
-        reading.product_bytes = held->bytes;
-        reading.product_sha256 = held->sha256;
-        reading.bone_keys = held->bone_keys;
-        reading.morph_keys = held->morph_keys;
-        reading.camera_keys = held->camera_keys;
-        reading.problem = held->problem;
-        return reading;
+        cells.product_ok = held->ok;
+        cells.product_bytes = held->bytes;
+        cells.product_sha256 = held->sha256;
+        cells.bone_keys = held->bone_keys;
+        cells.morph_keys = held->morph_keys;
+        cells.camera_keys = held->camera_keys;
+        cells.problem = held->problem;
+        return cells;
     }
     values::PhaseTimer timer(values::Phase::MotionEncode);
     EditProductEvidence product;
@@ -161,150 +303,88 @@ EvidenceReading evidence_of(const EditData &edit, std::size_t model) {
         }
     }
     derived.note_the_product_evidence(model, key, product);
-    reading.product_ok = product.ok;
-    reading.product_bytes = product.bytes;
-    reading.product_sha256 = product.sha256;
-    reading.bone_keys = product.bone_keys;
-    reading.morph_keys = product.morph_keys;
-    reading.camera_keys = product.camera_keys;
-    reading.problem = product.problem;
-    return reading;
-}
-
-//   The version this session's picture is at, computed here and not read off any batch: the value, the view's picture
-//   key, and what the notebook says the pose of that frame was. Which batch the widget holds, and whether that batch is
-//   this version, is the interface layer's own comparison.
-AppearanceReading appearance_version(const EditData &edit, const session::View &view) {
-    const DerivedStore &derived = derived_store();
-    AppearanceReading reading;
-    const int displayed = display_frame(edit, view);
-    reading.frame = displayed >= 0 ? displayed : static_cast<int>(edit.start_frame());
-    reading.edit_identity = edit.identity().hex();
-    reading.view_key = view.picture_key().hex();
-    if (const values::TimelineFrameState *record =
-            derived.frame_recorded_at(static_cast<FrameIndex>(reading.frame), edit.identity())) {
-        reading.pose_sha256 = record->pose_sha256;
-        reading.physics_advanced = record->physics_advanced;
-    }
-    return reading;
+    cells.product_ok = product.ok;
+    cells.product_bytes = product.bytes;
+    cells.product_sha256 = product.sha256;
+    cells.bone_keys = product.bone_keys;
+    cells.morph_keys = product.morph_keys;
+    cells.camera_keys = product.camera_keys;
+    cells.problem = product.problem;
+    return cells;
 }
 
 //   The state: the cells the three values decide, plus the three cells of this layer's own state (the save point, the
 //   project path, and whether the value moved since that save point). The state cells are read here and not kept in
 //   the snapshot, so the snapshot answers only what the three values decide.
-Answer state_of_the_session(const Params &, const EditData &edit, const session::View &view,
+Answer state_of_the_session(const Params &, OperatorData data, const EditData &edit, const session::View &view,
                             const session::EditStack &history, State &state) {
-    StateReading reading;
-    reading.value = state_this_value_carries(edit, view, history);
-    reading.save_point = state.save_point.identity;
-    reading.value.project_path = state.project_path;
-    reading.value.dirty = edit.identity() != state.save_point.identity;
+    StateCells cells;
+    cells.value = state_this_value_carries(edit, view, history);
+    cells.save_point = state.save_point.identity;
+    cells.value.project_path = state.project_path;
+    cells.value.dirty = edit.identity() != state.save_point.identity;
+    write_the_state_data(data, cells);
     Answer answer;
-    answer.reading.shape = AnswerShape::State;
-    answer.reading.text = state_text(reading);
-    answer.log.assign(1, log_line(LogLevel::Ok, std::string("state: the live state of this session, read now (") +
-                                                    (reading.value.dirty ? "the value moved since the last save"
-                                                                         : "the value stands at the last save") +
-                                                    "); this is a reading: it wrote nothing"));
     return answer;
 }
 
-Answer phase_ledger(const Params &params, const EditData &, const session::View &, const session::EditStack &) {
-    const values::PhaseTotals totals = values::phase_totals();
-    long long calls = 0;
-    for (int phase = 0; phase < values::kPhaseCount; phase++)
-        calls += totals.phase[phase].calls;
+Answer phase_ledger(const Params &params, OperatorData data, const EditData &, const session::View &,
+                    const session::EditStack &) {
     Answer answer;
-    answer.reading.shape = AnswerShape::Text;
     int samples = 0;
     const std::string bad = param_integer(params, "phases", "samples", &samples);
     if (!bad.empty() || samples < 0) {
         answer.refuse(bad.empty() ? "phases: refusing: 'samples' is how many of each phase's latest durations to"
                                     " answer and cannot be below zero; nothing was read"
                                   : bad + "; nothing was read");
-        answer.reading.text = answer.refusal;
         return answer;
     }
-    answer.reading.text = values::phase_totals_json(samples);
-    answer.log.assign(
-        1, log_line(LogLevel::Ok, std::string("phases: ") + std::to_string(values::kPhaseCount) + " phase(s), " +
-                                      std::to_string(calls) +
-                                      " call(s) so far, each with a call count and a total in milliseconds" +
-                                      (samples > 0 ? ", plus the latest durations of each phase in microseconds" : "") +
-                                      "; this is a reading: it wrote nothing"));
+    write_the_phases_data(data, values::phase_totals(), samples);
     return answer;
 }
 
-Answer picture(const Params &, const EditData &edit, const session::View &view, const session::EditStack &) {
-    const AppearanceReading reading = appearance_version(edit, view);
+Answer picture(const Params &, OperatorData data, const EditData &edit, const session::View &view,
+               const session::EditStack &) {
+    write_the_appearance_data(data, appearance_version(edit, view));
     Answer answer;
-    answer.reading.shape = AnswerShape::Appearance;
-    answer.reading.text = appearance_text(reading);
-    answer.log.assign(
-        1, log_line(LogLevel::Ok,
-                    "appearance: the version this session's picture is at, computed now (this reading assembles"
-                    " nothing and holds no batch): frame " +
-                        std::to_string(reading.frame) + ", edit_identity " + reading.edit_identity + ", view_key " +
-                        reading.view_key + ", pose_sha256 " +
-                        (reading.pose_sha256.empty() ? std::string("-") : reading.pose_sha256) + ", physics " +
-                        (reading.physics_advanced ? "advanced" : "not advanced") +
-                        "; which batch the widget holds and whether it is this version is the interface layer's own"
-                        " reading"));
     return answer;
 }
 
-Answer product_of_one_model(const Params &params, const EditData &edit, const session::View &view,
+Answer product_of_one_model(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
                             const session::EditStack &) {
     Answer answer;
-    answer.reading.shape = AnswerShape::Evidence;
     std::size_t model = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal)) {
         answer.refuse("evidence: refusing: " + refusal + "; nothing was read");
-        answer.reading.text = evidence_text(EvidenceReading{});
         return answer;
     }
     bind_the_assets(edit);
-    const EvidenceReading reading = evidence_of(edit, model);
-    answer.reading.text = evidence_text(reading);
+    const EvidenceCells cells = evidence_of(edit, model);
+    write_the_evidence_data(data, cells);
     const ModelAsset *asset = asset_of(edit, model);
-    if (!reading.product_ok) {
+    if (!cells.product_ok) {
         answer.refuse("evidence: the product the motion of " + model_cell(edit, asset, model) +
-                      " encodes to right now cannot be produced (" + reading.problem + "); nothing was done");
+                      " encodes to right now cannot be produced (" + cells.problem + "); nothing was done");
         return answer;
     }
-    answer.log.assign(
-        1,
-        log_line(LogLevel::Ok,
-                 "evidence: " + model_cell(edit, asset, model) + " encodes to " +
-                     std::to_string(reading.product_bytes) + " bytes, sha256=" + reading.product_sha256 + " (" +
-                     std::to_string(reading.bones) + " bones, " + std::to_string(reading.bone_keys) + " bone key(s), " +
-                     std::to_string(reading.morph_keys) + " morph key(s), " + std::to_string(reading.camera_keys) +
-                     " camera key(s); a model's product carries no camera track, and one version of"
-                     " that motion is encoded once"));
     return answer;
 }
 
 //   The renderer this run draws its frames with: the cell belongs to the front end, so the answer carries the name
 //   and this layer keeps none. What is checked here is the fact only the renderer table can answer - whether this build
 //   can bring that name up right now.
-Answer render_device_this_run_asks_for(const Params &params, const EditData &, const session::View &,
+Answer render_device_this_run_asks_for(const Params &params, OperatorData data, const EditData &, const session::View &,
                                        const session::EditStack &) {
-    RenderDeviceChoice reading;
-    reading.device = param_text(params, "device");
+    const std::string device = param_text(params, "device");
+    const std::string why = cpu_render::RendererRegistry::instance().why_not_available(device);
     Answer answer;
-    answer.reading.shape = AnswerShape::RenderDevice;
-    answer.reading.text = render_device_text(reading);
-    const std::string why = cpu_render::RendererRegistry::instance().why_not_available(reading.device);
     if (!why.empty()) {
-        answer.refuse("set_render_device: refusing: choosing '" + reading.device + "' would not be honoured - " + why +
+        answer.refuse("set_render_device: refusing: choosing '" + device + "' would not be honoured - " + why +
                       " - nothing was done, and this layer holds no cell for the device to keep");
         return answer;
     }
-    answer.log.assign(
-        1, log_line(LogLevel::Ok, "set_render_device: this run asks for '" + reading.device +
-                                      "'; the front end keeps the cell and this layer holds none - it is not an edit"
-                                      " (no undo entry, no dirty bit) and it does not travel with the project"));
+    data.key("device").text(device);
     return answer;
 }
 
@@ -333,197 +413,41 @@ Operator a_state_reading(const char *name, OperatorVisibility visibility, Implem
 
 void register_the_state_family() {
     Operator state = a_state_reading("state", OperatorVisibility::Visible, state_of_the_session);
-    state.summary = "the live state of this session, read now: not a cached copy of a previous call";
-    state.answer_data = AnswerData{
-        "the cells this session's three values decide, one key per cell, plus the save point this layer's own state"
-        " holds beside them",
-        {{"surface", DataType::Text},
-         {"has_model", DataType::Boolean},
-         {"has_motion", DataType::Boolean},
-         {"model_path", DataType::Text, true},
-         {"motion_path", DataType::Text, true},
-         {"model_name", DataType::Text, true},
-         {"frame", DataType::Integer},
-         {"cursor", DataType::Integer},
-         {"start_frame", DataType::Integer},
-         {"end_frame", DataType::Integer},
-         {"undo_depth", DataType::Integer},
-         {"undo_cursor", DataType::Integer},
-         {"edit_identity", DataType::Text},
-         {"history_cell_identity", DataType::Text},
-         {"selected_bone", DataType::Integer},
-         {"selected_bone_name", DataType::Text},
-         {"model_index", DataType::Integer, true},
-         {"model_identity", DataType::Text, true},
-         {"model_reference", DataType::Text, true},
-         {"instances", DataType::Integer},
-         {"model_order", DataType::List, false, {}, "the identity of each model instance, in scene order"},
-         {"selected_bones", DataType::List},
-         {"selected_morphs", DataType::List},
-         {"selected_morph", DataType::Text},
-         {"selected_camera", DataType::Boolean},
-         {"view_attached", DataType::Boolean},
-         {"bones", DataType::Integer},
-         {"project_path", DataType::Text},
-         {"profile", DataType::Text},
-         {"profile_origin", DataType::Text},
-         {"substeps", DataType::Integer},
-         {"step_seconds", DataType::Number},
-         {"gravity", DataType::List, false, {}, "three numbers: the gravity this project carries"},
-         {"physics", DataType::Boolean},
-         {"preview", DataType::Text},
-         {"dirty", DataType::Boolean},
-         {"render_device", DataType::Text},
-         {"gesture_bones", DataType::List},
-         {"candidate_poses", DataType::Integer},
-         {"gesture_morphs", DataType::List},
-         {"candidate_morphs", DataType::Integer},
-         {"save_point", DataType::Text, false, {}, "the identity of the value the document on disk stands at"}}};
+    state.summary = "the live state of this session, read now: not a cached copy of a previous call. Its data carries"
+                    " the cells this session's three values decide, one key per cell, plus the save point this layer's"
+                    " own state holds beside them";
+    state.declares_the_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        StateCells named;
+        named.value.current_model.present = true;
+        write_the_state_data(data, named);
+        write_the_state_data(data, StateCells{});
+    };
     add_operator(state);
 
     Operator phases = a_state_reading("phases", OperatorVisibility::Internal, phase_ledger);
     phases.summary = "how long each phase of this session's work has taken so far, read off the one ledger every host"
-                     " keeps: a call count and a total in milliseconds per phase";
+                     " keeps: one object per phase with calls and ms, plus samples_us - the last durations it was asked"
+                     " for through (--samples), oldest first, which is what a median or a p95 is read from";
     phases.params = {OperatorParam{"samples", false,
                                    "how many of each phase's latest durations to answer, oldest first (the"
                                    " ledger caps them; left out answers none)",
                                    "", ParamType::Integer, false}};
-    phases.answer_data = AnswerData{
-        "one key per phase of this session's work, each carrying how many times it ran and how long it took",
-        {
-            {"edit_digest",
-             DataType::Object,
-             false,
-             {{"calls", DataType::Integer},
-              {"ms", DataType::Number},
-              {"samples_us",
-               DataType::List,
-               true,
-               {},
-               "the latest durations of this phase, in microseconds, oldest first: a mean cannot answer a median"}}},
-            {"motion_encode",
-             DataType::Object,
-             false,
-             {{"calls", DataType::Integer},
-              {"ms", DataType::Number},
-              {"samples_us",
-               DataType::List,
-               true,
-               {},
-               "the latest durations of this phase, in microseconds, oldest first: a mean cannot answer a median"}}},
-            {"viewport_assembly",
-             DataType::Object,
-             false,
-             {{"calls", DataType::Integer},
-              {"ms", DataType::Number},
-              {"samples_us",
-               DataType::List,
-               true,
-               {},
-               "the latest durations of this phase, in microseconds, oldest first: a mean cannot answer a median"}}},
-            {"evaluation_replay",
-             DataType::Object,
-             false,
-             {{"calls", DataType::Integer},
-              {"ms", DataType::Number},
-              {"samples_us",
-               DataType::List,
-               true,
-               {},
-               "the latest durations of this phase, in microseconds, oldest first: a mean cannot answer a median"}}},
-            {"state",
-             DataType::Object,
-             false,
-             {{"calls", DataType::Integer},
-              {"ms", DataType::Number},
-              {"samples_us",
-               DataType::List,
-               true,
-               {},
-               "the latest durations of this phase, in microseconds, oldest first: a mean cannot answer a median"}}},
-            {"row_model",
-             DataType::Object,
-             false,
-             {{"calls", DataType::Integer},
-              {"ms", DataType::Number},
-              {"samples_us",
-               DataType::List,
-               true,
-               {},
-               "the latest durations of this phase, in microseconds, oldest first: a mean cannot answer a median"}}},
-            {"outline_and_live_range",
-             DataType::Object,
-             false,
-             {{"calls", DataType::Integer},
-              {"ms", DataType::Number},
-              {"samples_us",
-               DataType::List,
-               true,
-               {},
-               "the latest durations of this phase, in microseconds, oldest first: a mean cannot answer a median"}}},
-            {"real_time_world_advance",
-             DataType::Object,
-             false,
-             {{"calls", DataType::Integer},
-              {"ms", DataType::Number},
-              {"samples_us",
-               DataType::List,
-               true,
-               {},
-               "the latest durations of this phase, in microseconds, oldest first: a mean cannot answer a median"}}},
-            {"viewport_beat_skipped",
-             DataType::Object,
-             false,
-             {{"calls", DataType::Integer},
-              {"ms", DataType::Number},
-              {"samples_us",
-               DataType::List,
-               true,
-               {},
-               "the latest durations of this phase, in microseconds, oldest first: a mean cannot answer a median"}}},
-            {"viewport_beat_hand_over",
-             DataType::Object,
-             false,
-             {{"calls", DataType::Integer},
-              {"ms", DataType::Number},
-              {"samples_us",
-               DataType::List,
-               true,
-               {},
-               "the latest durations of this phase, in microseconds, oldest first: a mean cannot answer a median"}}},
-            {"viewport_beat_upload",
-             DataType::Object,
-             false,
-             {{"calls", DataType::Integer},
-              {"ms", DataType::Number},
-              {"samples_us",
-               DataType::List,
-               true,
-               {},
-               "the latest durations of this phase, in microseconds, oldest first: a mean cannot answer a median"}}},
-            {"viewport_beat_draw",
-             DataType::Object,
-             false,
-             {{"calls", DataType::Integer},
-              {"ms", DataType::Number},
-              {"samples_us",
-               DataType::List,
-               true,
-               {},
-               "the latest durations of this phase, in microseconds, oldest first: a mean cannot answer a median"}}},
-        }};
+    phases.declares_the_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_the_phases_data(data, values::PhaseTotals{}, 0);
+        write_the_phases_data(data, values::PhaseTotals{}, 1);
+    };
     add_operator(phases);
 
     Operator appearance = a_state_reading("appearance", OperatorVisibility::Visible, picture);
     appearance.summary = "the picture in hand: the batch of bytes the last assembly handed over, with the frame it was"
                          " assembled for and whether it is the version this session is at. This reading assembles"
                          " nothing";
-    appearance.answer_data = AnswerData{"the version this session's picture is at, computed now from the three values",
-                                        {{"frame", DataType::Integer},
-                                         {"edit_identity", DataType::Text},
-                                         {"view_key", DataType::Text},
-                                         {"pose_sha256", DataType::Text},
-                                         {"physics_advanced", DataType::Boolean}}};
+    appearance.declares_the_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_the_appearance_data(data, AppearanceCells{});
+    };
     add_operator(appearance);
 
     Operator evidence = a_state_reading("evidence", OperatorVisibility::Visible, product_of_one_model);
@@ -535,18 +459,10 @@ void register_the_state_family() {
                                      " report (#3); left out means the model the selection stands"
                                      " on",
                                      "", ParamType::Text, false}};
-    evidence.answer_data = AnswerData{
-        "the product the motion of one model encodes to right now, and how many keys of each kind it carries",
-        {{"model", DataType::Integer},
-         {"model_identity", DataType::Text},
-         {"bones", DataType::Integer},
-         {"product_ok", DataType::Boolean},
-         {"product_bytes", DataType::Integer},
-         {"product_sha256", DataType::Text},
-         {"bone_keys", DataType::Integer},
-         {"morph_keys", DataType::Integer},
-         {"camera_keys", DataType::Integer},
-         {"problem", DataType::Text}}};
+    evidence.declares_the_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_the_evidence_data(data, EvidenceCells{});
+    };
     add_operator(evidence);
 
     Operator device =
@@ -559,8 +475,10 @@ void register_the_state_family() {
                                    " a name this build of the program does not carry, or cannot bring up right now,"
                                    " is refused by name",
                                    session::render_device_names_text(","), ParamType::Text, false}};
-    device.answer_data =
-        AnswerData{"the renderer this run is asked to draw its frames with", {{"device", DataType::Text}}};
+    device.declares_the_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        data.key("device").text(std::string());
+    };
     add_operator(device);
 }
 

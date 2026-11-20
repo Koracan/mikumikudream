@@ -21,8 +21,7 @@ namespace gui {
 namespace {
 
 using operators::Answer;
-using operators::AnswerData;
-using operators::DataType;
+using operators::OperatorData;
 
 struct NamedKey {
     const char *name;
@@ -68,21 +67,26 @@ Qt::KeyboardModifiers modifiers_of(const KeyRow &row) {
     return modifiers;
 }
 
-//   The rows one reading spells, in the order the table holds them, as one JSON array: the window, the reading and a
-//   refusal of a combination all name the same landing and the same sentence.
-std::string keymap_json_text() {
-    std::string rows;
+//   The rows one reading spells, in the order the table holds them: the window, the reading and a refusal of a
+//   combination all name the same landing and the same sentence.
+void write_the_keymap_data(OperatorData data) {
+    data.key("rows").begin_array();
     for (const KeyRow &row : keymap()) {
         const char *landing = row.landing == KeyLanding::MenuRow
                                   ? "menu_row"
                                   : (row.landing == KeyLanding::ViewportKey ? "viewport_key" : "call");
-        rows += (rows.empty() ? "" : ",") + std::string("{\"combination\":") + a_quoted(key_combination_text(row)) +
-                ",\"key\":" + a_quoted(row.key) + ",\"ctrl\":" + (row.ctrl ? "true" : "false") +
-                ",\"shift\":" + (row.shift ? "true" : "false") + ",\"alt\":" + (row.alt ? "true" : "false") +
-                ",\"landing\":" + a_quoted(landing) + ",\"lands_on\":" + a_quoted(landing_name(row)) +
-                ",\"what\":" + a_quoted(row.what) + "}";
+        data.begin_object();
+        data.key("combination").text(key_combination_text(row));
+        data.key("key").text(row.key);
+        data.key("ctrl").truth(row.ctrl);
+        data.key("shift").truth(row.shift);
+        data.key("alt").truth(row.alt);
+        data.key("landing").text(landing);
+        data.key("lands_on").text(landing_name(row));
+        data.key("what").text(row.what);
+        data.end_object();
     }
-    return "[" + rows + "]";
+    data.end_array();
 }
 
 //   A menu of this window standing open is on top of the scene: it answers the arrows, the return and the escape of
@@ -273,17 +277,23 @@ bool key_is_taken_after_the_focus(MainWindow &window, int key, int modifiers) {
 }
 
 void register_the_keymap_calls() {
-    add_operator(
-        a_call("keymap", "which key this window sends where: the shortcut table it answers to", {},
-               [](const operators::Params &, const EditData &, const session::View &, const session::EditStack &) {
+    operators::Operator the_keymap =
+        a_call("keymap",
+               "which key this window sends where: the shortcut table it answers to. Its data is the table"
+               " itself, one row per combination: the keys it is made of, the landing it names and the call"
+               " or menu row it lands on",
+               {},
+               [](const operators::Params &, OperatorData data, const EditData &, const session::View &,
+                  const session::EditStack &) {
                    Answer answer;
                    MainWindow *window = window_or_nothing("keymap", answer);
                    if (window == nullptr)
                        return answer;
-                   answer.reading.shape = operators::AnswerShape::Text;
-                   answer.reading.text = keymap_json_text();
+                   write_the_keymap_data(data);
                    return answer;
-               }));
+               });
+    the_keymap.declares_the_data = [](io::DataSink &sink) { write_the_keymap_data(OperatorData(sink)); };
+    add_operator(the_keymap);
 }
 
 }

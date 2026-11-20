@@ -14,37 +14,8 @@ namespace mmdm {
 namespace operators {
 
 //   What the state reading answers: the cells the three values decide, plus the save point the layer's own state
-//   carries beside them (the value at which the document on disk stands, and what makes the answer dirty or not).
-struct StateReading {
-    values::AppState value;
-    Identity save_point;
-};
-
-//   What the evidence reading answers: the product one model's motion encodes to right now, named by this request.
-struct EvidenceReading {
-    std::size_t model = 0;
-    std::string model_identity;
-    std::size_t bones = 0;
-    bool product_ok = false;
-    std::size_t product_bytes = 0;
-    std::string product_sha256;
-    std::size_t bone_keys = 0;
-    std::size_t morph_keys = 0;
-    std::size_t camera_keys = 0;
-    std::string problem;
-};
-
 //   What the appearance reading answers: the version this session's picture is at, computed now from the three values
 //   (the value, the view's picture key, and the notebook's pose watermark of that frame). Which batch the widget holds
-//   and whether that batch is this version are the interface layer's own cells: this reading answers no batch.
-struct AppearanceReading {
-    int frame = -1;
-    std::string edit_identity;
-    std::string view_key;
-    std::string pose_sha256;
-    bool physics_advanced = false;
-};
-
 //   One bone's seven cells at one frame, as the properties panel shows them: the translation and the rotation the keys
 //   carry, and the two permission bits that bone holds. A frame nobody computed is not this shape's answer.
 struct PoseReading {
@@ -235,53 +206,15 @@ struct ExportProgress {
 };
 
 //   What a render device call answers: the device this run is asked to draw its frames with. The cell itself is the
-//   front end's, so the answer is where the name goes and this layer keeps no copy of it.
-struct RenderDeviceChoice {
-    std::string device;
-};
-
 //   What the two digest readings answer: one scope of this session's bytes reduced to the 64 hex digits of its
-//   sha256, and the frame the answer is about.
-struct DigestReading {
-    std::string scope;
-    std::string value;
-    int frame = -1;
-};
-
 //   What the timeline reading answers: the span the document's own cell carries and the end derived from the keys of
-//   every motion and the camera track, beside where the camera track itself ends.
-struct TimelineReading {
-    int start_frame = 0;
-    int end_frame = 0;
-    int fps = 0;
-    bool end_pinned = false;
-    int pinned_end = 0;
-    std::size_t camera_keys = 0;
-    int camera_end = -1;
-};
-
-std::string state_text(const StateReading &state);
-std::string evidence_text(const EvidenceReading &evidence);
-std::string appearance_text(const AppearanceReading &appearance);
-std::string properties_text(const PropertiesReading &properties);
-std::string handles_text(const HandlesReading &handles);
 //   The segments that drawing of the handles is made of: the two families the reading says are drawn, one segment per
 //   candidate (a ring for a handle that turns, the tip square for one that slides). A family the reading says is not
 //   drawn contributes nothing.
 std::vector<HandleWire> handle_wires(const HandlesReading &handles);
-std::string controller_value_text(const ControllerValueReading &value);
-std::string ik_graph_text(const IkGraphReading &graph);
-std::string model_usage_text(const ModelUsageReading &usage);
-std::string bones_text(const BonesReading &bones);
-std::string export_progress_text(const ExportProgress &progress);
 //   The one sentence a log line and a refusal both read: the cells of the answer in prose, said once.
-std::string export_progress_line(const ExportProgress &progress);
-std::string render_device_text(const RenderDeviceChoice &device);
-std::string digest_text(const DigestReading &digest);
-std::string timeline_text(const TimelineReading &timeline);
 //   What the row model answers: the panel's rows in the order it shows them, each with its identity, its level, its
 //   parent, the frames it holds a key on, and (for a morph row) whether a weight on it changes the picture.
-std::string rows_text(const values::RowModel &rows);
 
 }
 }

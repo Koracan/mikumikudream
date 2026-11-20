@@ -5,8 +5,9 @@ FRAMES = (0, 1, 2, 30)
 
 def call(name, **params):
     answer = mmdm.invoke_operator(name, **params)
-    for line in answer['log']:
-        print(line)
+    print(answer['data'])
+    if answer['error']:
+        print(answer['error'])
     return answer
 
 

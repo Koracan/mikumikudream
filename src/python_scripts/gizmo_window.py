@@ -6,8 +6,9 @@ DRAG = 20.0
 
 def call(name, **params):
     answer = mmdm.invoke_operator(name, **params)
-    for line in answer['log']:
-        print(line)
+    print(answer['data'])
+    if answer['error']:
+        print(answer['error'])
     return answer
 
 

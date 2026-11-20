@@ -1,7 +1,6 @@
 #include "operators/loaders_family.h"
 
 #include "session/edit_data_write.h"
-#include "core/log_line.h"
 #include "core/model_asset.h"
 #include "core/project_value.h"
 #include "core/value_doors.h"
@@ -240,30 +239,46 @@ ProjectLoad document_a_project_file_holds(const std::string &path) {
     return load;
 }
 
-AnswerWith<EditData> new_project(const Params &, const EditData &edit, const session::View &,
+//   The facts every loader of a whole document answers with: the counts it used to spell out, and the timeline it stands
+//   on. A loader of keys instead writes the counts of the keys it landed and of the ones it left out.
+void write_the_document_data(OperatorData data, const EditData &value) {
+    data.key("instances").integer(static_cast<long long>(value.models()));
+    data.key("camera_keys").integer(static_cast<long long>(value.camera_keys().size()));
+    data.key("start_frame").integer(static_cast<long long>(value.start_frame()));
+    data.key("end_frame").integer(static_cast<long long>(timeline_end(value)));
+    data.key("end_pinned").truth(value.project().timeline().end_pinned());
+}
+
+void write_the_new_project_data(OperatorData data, const EditData &fresh) {
+    write_the_document_data(data, fresh);
+    data.key("profile").text(fresh.project().session().profile);
+    data.key("physics").truth(fresh.project().session().physics);
+}
+
+void write_the_opened_session_data(OperatorData data, const EditData &opened) {
+    write_the_document_data(data, opened);
+    data.key("profile").text(opened.project().session().profile);
+    data.key("substeps").integer(opened.project().session().substeps);
+    data.key("physics").truth(opened.project().session().physics);
+}
+
+void write_the_opened_project_data(OperatorData data, const std::string &path, const EditData &opened) {
+    data.key("path").text(path);
+    write_the_document_data(data, opened);
+}
+
+AnswerWith<EditData> new_project(const Params &, OperatorData data, const EditData &edit, const session::View &,
                                  const session::EditStack &, State &state) {
-    AnswerWith<EditData> answer;
-    answer.reading.shape = AnswerShape::Text;
     const EditData fresh = empty_project_of_this_run(edit.project());
     state.project_path.clear();
     state.save_point.identity = fresh.identity();
-    answer.edit() = fresh;
-    const std::string message =
-        "new project: an empty project is open (0 model instance(s), 0 camera key(s), the timeline at frame " +
-        std::to_string(fresh.start_frame()) + ", the profile " + io::quote(fresh.project().session().profile) +
-        " with its stepper " + (fresh.project().session().physics ? "on" : "off") +
-        "); this call wrote the edit data and nothing else: the project path is cleared, the save point is this new"
-        " value (so the session stands at its save point), and the view and the undo history are the ones this"
-        " session already had";
-    answer.reading.text = message;
-    answer.log.assign(1, log_line(LogLevel::Ok, message));
-    return answer;
+    write_the_new_project_data(data, fresh);
+    return AnswerWith<EditData>(fresh);
 }
 
-AnswerWith<EditData> session_this_call_names(const Params &params, const EditData &edit, const session::View &,
-                                             const session::EditStack &, State &state) {
+AnswerWith<EditData> session_this_call_names(const Params &params, OperatorData data, const EditData &edit,
+                                             const session::View &, const session::EditStack &, State &state) {
     AnswerWith<EditData> answer;
-    answer.reading.shape = AnswerShape::Text;
     SessionShape shape;
     const std::string problem = shape_this_call_names(params, &shape);
     if (!problem.empty())
@@ -271,25 +286,14 @@ AnswerWith<EditData> session_this_call_names(const Params &params, const EditDat
     const EditData opened = empty_session_of(shape);
     state.project_path.clear();
     state.save_point.identity = opened.identity();
+    write_the_opened_session_data(data, opened);
     answer.edit() = opened;
-    const std::string message =
-        "open session: an empty project shaped by the cells this call named is open (0 model instance(s), 0 camera"
-        " key(s), frames " +
-        std::to_string(shape.start) + ".." + std::to_string(shape.end) +
-        (shape.end_named ? " (a pinned end: this timeline owns it)" : " (the end is derived from the keys)") +
-        ", the profile " + io::quote(shape.profile) + " with its stepper " + (shape.physics ? "on" : "off") + " at " +
-        std::to_string(shape.substeps) +
-        " substep(s) per frame); this call wrote the edit data and nothing else: the project path is cleared, the save"
-        " point is this new value, and the view and the undo history are the ones this session already had";
-    answer.reading.text = message;
-    answer.log.assign(1, log_line(LogLevel::Ok, message));
     return answer;
 }
 
-AnswerWith<EditData> project_this_call_names(const Params &params, const EditData &edit, const session::View &,
-                                             const session::EditStack &, State &state) {
+AnswerWith<EditData> project_this_call_names(const Params &params, OperatorData data, const EditData &edit,
+                                             const session::View &, const session::EditStack &, State &state) {
     AnswerWith<EditData> answer;
-    answer.reading.shape = AnswerShape::Text;
     const std::string path = param_text(params, "path");
     if (path.empty())
         return keep_the_document(std::move(answer), edit,
@@ -303,24 +307,9 @@ AnswerWith<EditData> project_this_call_names(const Params &params, const EditDat
     state.project_path = path;
     state.save_point.identity = load.edit.identity();
     answer.edit() = std::move(load.edit);
-    const EditData &opened = answer.edit();
-    const std::string message =
-        "opening project " + io::quote(path) + ": " + std::to_string(opened.models()) + " model instance(s), " +
-        std::to_string(opened.camera_keys().size()) + " camera key(s), frames " + std::to_string(opened.start_frame()) +
-        ".." + std::to_string(timeline_end(opened)) + " (" +
-        (opened.project().timeline().end_pinned() ? "the end the file pinned" : "the end the keys reach") +
-        "), standing at frame " + std::to_string(opened.project().viewport().frame) +
-        "; this call wrote the edit data: the project path is this file and the save point is this value";
-    answer.reading.text = message;
-    answer.log.assign(1, log_line(LogLevel::Ok, message));
+    write_the_opened_project_data(data, path, answer.edit());
     return answer;
 }
-
-//   What the two motion loaders say about the cells they leave alone: a file that brings keys in moves neither the
-//   project path nor the save point, so the sentence is written once instead of twice.
-constexpr const char *kTheCellsTheseLoadersLeftAlone =
-    "; this call wrote the edit data and nothing else: the project path and the save point are the ones this session"
-    " already had, and so are the view and the undo history";
 
 //   A file that cannot be read is refused before anything is written, and the sentence has to say so: the motion or the
 //   camera track the value carries is the one it carried when the call came in.
@@ -329,10 +318,34 @@ constexpr const char *kTheFileWasNotRead =
 
 //   A VMD's bone and morph keys, into the motion of the model the selection stands on. The asset is the one the store
 //   parsed for that model, so the file's tracks are matched against the skeleton this value was built on.
-AnswerWith<EditData> motion_this_call_names(const Params &params, const EditData &edit, const session::View &view,
-                                            const session::EditStack &) {
+void write_the_loaded_motion_data(OperatorData data, const std::string &path, std::size_t model,
+                                  const std::string &identity, std::size_t bone_keys, std::size_t morph_keys,
+                                  std::size_t skipped_camera_keys, const EditData &landing) {
+    data.key("path").text(path);
+    data.key("model").integer(static_cast<long long>(model));
+    data.key("identity").text(identity);
+    data.key("bone_keys").integer(static_cast<long long>(bone_keys));
+    data.key("morph_keys").integer(static_cast<long long>(morph_keys));
+    data.key("skipped_camera_keys").integer(static_cast<long long>(skipped_camera_keys));
+    data.key("start_frame").integer(static_cast<long long>(landing.start_frame()));
+    data.key("end_frame").integer(static_cast<long long>(timeline_end(landing)));
+    data.key("instances").integer(static_cast<long long>(landing.models()));
+}
+
+void write_the_loaded_camera_data(OperatorData data, const std::string &path, const EditData &landing,
+                                  std::size_t skipped_bone_keys, std::size_t skipped_morph_keys) {
+    data.key("path").text(path);
+    data.key("camera_keys").integer(static_cast<long long>(landing.camera_keys().size()));
+    data.key("start_frame").integer(static_cast<long long>(landing.start_frame()));
+    data.key("end_frame").integer(static_cast<long long>(timeline_end(landing)));
+    data.key("skipped_bone_keys").integer(static_cast<long long>(skipped_bone_keys));
+    data.key("skipped_morph_keys").integer(static_cast<long long>(skipped_morph_keys));
+    data.key("instances").integer(static_cast<long long>(landing.models()));
+}
+
+AnswerWith<EditData> motion_this_call_names(const Params &params, OperatorData data, const EditData &edit,
+                                            const session::View &view, const session::EditStack &) {
     AnswerWith<EditData> answer;
-    answer.reading.shape = AnswerShape::Text;
     const std::string path = param_text(params, "path");
     if (path.empty())
         return keep_the_document(std::move(answer), edit,
@@ -376,29 +389,16 @@ AnswerWith<EditData> motion_this_call_names(const Params &params, const EditData
     const ModelValue *landed = landing.model_at(standing.index);
     const std::size_t bone_keys = landed == nullptr ? 0 : landed->motion().bone_keyframe_count();
     const std::size_t morph_keys = landed == nullptr ? 0 : landed->motion().morph_keyframe_count();
-    const FrameIndex end = timeline_end(landing);
-    const std::string message =
-        "opening motion " + io::quote(path) + ": model " + std::to_string(standing.index) + " (" +
-        model_identity_cell(landing, standing.index) + ", " + io::quote(model_reference(landing, standing.index)) +
-        ") frame " + std::to_string(landing.start_frame()) + ".." + std::to_string(end) + " (" +
-        std::to_string(end + 1) + " frames; the end frame is the LIVE range); bone keys " + std::to_string(bone_keys) +
-        " / morph keys " + std::to_string(morph_keys) + " landed on that model; the " +
-        std::to_string(read.camera.camera_keyframes.size()) +
-        " camera key(s) in the file were NOT loaded (a camera track belongs to the scene, not to a model, and this"
-        " door does not touch it); the other " +
-        std::to_string(landing.models() - 1) + " model instance(s) keep their own motion" +
-        kTheCellsTheseLoadersLeftAlone;
-    answer.reading.text = message;
-    answer.log.assign(1, log_line(LogLevel::Ok, message));
+    write_the_loaded_motion_data(data, path, standing.index, model_identity_cell(landing, standing.index), bone_keys,
+                                 morph_keys, read.camera.camera_keyframes.size(), landing);
     return answer;
 }
 
 //   A VMD's camera track, onto the scene: the file is read with no model behind it, because a camera key belongs to the
 //   scene and this call has to work in one that holds no model at all.
-AnswerWith<EditData> camera_track_this_call_names(const Params &params, const EditData &edit, const session::View &,
-                                                  const session::EditStack &) {
+AnswerWith<EditData> camera_track_this_call_names(const Params &params, OperatorData data, const EditData &edit,
+                                                  const session::View &, const session::EditStack &) {
     AnswerWith<EditData> answer;
-    answer.reading.shape = AnswerShape::Text;
     const std::string path = param_text(params, "path");
     if (path.empty())
         return keep_the_document(std::move(answer), edit,
@@ -416,20 +416,8 @@ AnswerWith<EditData> camera_track_this_call_names(const Params &params, const Ed
     WrittenEdit written = a_camera_track_written(edit, write);
     EditData landing = value_with_its_ends_settled(std::move(written.value));
     answer.edit() = landing;
-    const FrameIndex end = timeline_end(landing);
-    const std::string message =
-        "opening the camera track of " + io::quote(path) + ": " + std::to_string(landing.camera_keys().size()) +
-        " camera key(s) landed on the SCENE (frame " + std::to_string(landing.start_frame()) + ".." +
-        std::to_string(end) + "; the track is the scene's, not a model's, so not one key of the " +
-        std::to_string(landing.models()) +
-        " model instance(s) here was touched and every one of them keeps its own motion); the " +
-        std::to_string(read.motion.bone_keyframe_count()) + " bone key(s) and " +
-        std::to_string(read.motion.morph_keyframe_count()) +
-        " morph key(s) in the file were NOT loaded (a bone and a morph belong to one model instance, and the door for"
-        " those is open_motion)" +
-        kTheCellsTheseLoadersLeftAlone;
-    answer.reading.text = message;
-    answer.log.assign(1, log_line(LogLevel::Ok, message));
+    write_the_loaded_camera_data(data, path, landing, read.motion.bone_keyframe_count(),
+                                 read.motion.morph_keyframe_count());
     return answer;
 }
 
@@ -461,14 +449,20 @@ template <class Implementation> Operator a_loader(const char *name, OperatorVisi
 void register_the_loaders_family() {
     Operator fresh = a_loader("new_project", OperatorVisibility::Visible, new_project);
     fresh.summary = "clear the session to an empty project: 0 model instance(s), 0 camera key(s), this run's physics"
-                    " shape, the project path cleared and the save point at the new value";
+                    " shape, the project path cleared and the save point at the new value. Its data is the document it"
+                    " stands on: instances, camera_keys, start_frame, end_frame, end_pinned, profile and physics";
+    fresh.declares_the_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_the_new_project_data(data, EditData{});
+    };
     add_operator(fresh);
 
     Operator opened = a_loader("open_session", OperatorVisibility::Internal, session_this_call_names);
     opened.summary =
         "open the session this run's own declaration names: an empty project shaped by the profile / start / end /"
         " substeps / camera aspect cells, with no model in it (a model is added by its own operator afterwards)."
-        " A cell the call leaves out keeps the default an empty document has";
+        " A cell the call leaves out keeps the default an empty document has. Its data is the document it stands on:"
+        " instances, camera_keys, start_frame, end_frame, end_pinned, profile, substeps and physics";
     opened.params = {
         OperatorParam{"profile", false,
                       "the physics profile this session opens on: a profile name, a .json path, or 'none' (the"
@@ -482,38 +476,58 @@ void register_the_loaders_family() {
         OperatorParam{"substeps", false, "how many physics substeps one frame runs", "", ParamType::Integer, false},
         OperatorParam{"camera_aspect", false, "the width over height the scene camera of this session is laid out by",
                       "", ParamType::Number, false}};
+    opened.declares_the_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_the_opened_session_data(data, EditData{});
+    };
     add_operator(opened);
 
     Operator project = a_loader("open_project", OperatorVisibility::Visible, project_this_call_names);
     project.summary = "open a project file as the session: open_project(path). Every model reference the file names is"
-                      " read; a reference this call cannot read refuses the whole load";
+                      " read; a reference this call cannot read refuses the whole load. Its data is the document it"
+                      " stands on: path, instances, camera_keys, start_frame, end_frame and end_pinned";
     project.params = {
         OperatorParam{"path", true, "the project file to open as the session", "", ParamType::Text, false}};
+    project.declares_the_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_the_opened_project_data(data, std::string(), EditData{});
+    };
     add_operator(project);
 
     Operator motion = a_loader("open_motion", OperatorVisibility::Visible, motion_this_call_names);
     motion.summary = "load a VMD's bone and morph keys into the current model: the models around it keep their own"
                      " motions, and the camera keys the file carries are left out and counted (a camera track belongs"
                      " to the scene and has its own door, open_camera). One call is one step: undo takes the load back"
-                     " and lands on the value the model carried before it: open_motion(path)";
+                     " and lands on the value the model carried before it: open_motion(path). Its data says what"
+                     " landed: path, model, identity, bone_keys, morph_keys, start_frame, end_frame, instances, and"
+                     " skipped_camera_keys for the keys of the file this door does not load";
     motion.params = {OperatorParam{"path", true,
                                    "the VMD whose bone and morph keys land on the model this scene is on; the camera"
                                    " keys it carries are left out, and the answer names how many",
                                    "", ParamType::Text, false}};
+    motion.declares_the_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_the_loaded_motion_data(data, std::string(), 0, std::string(), 0, 0, 0, EditData{});
+    };
     add_operator(motion);
 
     Operator camera = a_loader("open_camera", OperatorVisibility::Visible, camera_track_this_call_names);
     camera.summary = "open the camera track of a VMD as this scene's camera track: the keys land on the SCENE, which is"
                      " what the viewport and the pick sample, so this works in a scene that holds no model at all and"
                      " not one key of any model is touched. A scene has one camera track, so this one replaces the"
-                     " track that was there (the answer names the frames it now covers). A file that also carries bone"
-                     " and morph keys drops them and the answer names how many - the door for those is open_motion."
-                     " One call is one step: undo puts back the camera track the value carried before it:"
-                     " open_camera(path)";
+                     " track that was there. A file that also carries bone and morph keys drops them and the answer"
+                     " counts them - the door for those is open_motion. One call is one step: undo puts back the camera"
+                     " track the value carried before it: open_camera(path). Its data says what landed: path,"
+                     " camera_keys, start_frame, end_frame, instances, and skipped_bone_keys / skipped_morph_keys for"
+                     " the keys of the file this door does not load";
     camera.params = {OperatorParam{"path", true,
                                    "the VMD whose camera track this scene takes; the file's bone and morph keys are"
                                    " left out, and the answer names how many of each",
                                    "", ParamType::Text, false}};
+    camera.declares_the_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_the_loaded_camera_data(data, std::string(), EditData{}, 0, 0);
+    };
     add_operator(camera);
 }
 

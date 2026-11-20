@@ -1,7 +1,6 @@
 #include "operators/edit_writes_internal.h"
 
 #include "session/edit_data_write.h"
-#include "core/log_line.h"
 #include "eval/ik_cli_text.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
@@ -17,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace mmdm {
@@ -42,6 +42,62 @@ bool same_curve(const InterpolationCurve &left, const InterpolationCurve &right)
     return left.x1 == right.x1 && left.y1 == right.y1 && left.x2 == right.x2 && left.y2 == right.y2;
 }
 
+}
+
+//   The key one delete took away: the bone it belonged to, the frame, and how many keys the track it left behind holds.
+void write_the_deleted_bone_key_data(OperatorData &data, const std::string &bone, FrameIndex frame,
+                                     std::size_t keys_left) {
+    data.key("bone").text(bone);
+    data.key("frame").integer(static_cast<long long>(frame));
+    data.key("keys_left").integer(static_cast<long long>(keys_left));
+}
+
+//   The rows one Return wrote, one small object each: which subject the row is, its name, the frame and whether the
+//   numbers written were the ones the gesture held.
+void write_the_pinned_rows_data(OperatorData &data, const std::vector<RowWritten> &rows, bool changed) {
+    data.key("rows").begin_array();
+    for (const RowWritten &row : rows) {
+        data.begin_object();
+        data.key("kind").text(row.kind);
+        data.key("name").text(row.name);
+        data.key("frame").integer(static_cast<long long>(row.frame));
+        data.key("held").truth(row.held);
+        data.end_object();
+    }
+    data.end_array();
+    if (changed)
+        data.key("written").truth(true);
+    else
+        data.key("no_op").truth(true);
+}
+
+//   The rows one delete took away, one small object each.
+void write_the_deleted_rows_data(OperatorData &data, const std::vector<RowWritten> &rows) {
+    data.key("rows").begin_array();
+    for (const RowWritten &row : rows) {
+        data.begin_object();
+        data.key("kind").text(row.kind);
+        data.key("name").text(row.name);
+        data.key("frame").integer(static_cast<long long>(row.frame));
+        data.end_object();
+    }
+    data.end_array();
+}
+
+//   One curve write: the channel it rewrote, the four numbers it landed and whether the key had to drop the VMD block it
+//   was read with.
+void write_the_curve_data(OperatorData &data, const std::string &bone, FrameIndex frame, const std::string &channel,
+                          const InterpolationCurve &curve, bool dropped_block) {
+    data.key("bone").text(bone);
+    data.key("frame").integer(static_cast<long long>(frame));
+    data.key("channel").text(channel);
+    data.key("curve").begin_array();
+    data.integer(static_cast<long long>(curve.x1));
+    data.integer(static_cast<long long>(curve.y1));
+    data.integer(static_cast<long long>(curve.x2));
+    data.integer(static_cast<long long>(curve.y2));
+    data.end_array();
+    data.key("dropped_block").truth(dropped_block);
 }
 
 //   ---- one bone key: set, delete and the pose the motion's own sampling says -----------------------------------
@@ -84,11 +140,11 @@ AnswerWith<EditData> bone_key_set(const Params &params, OperatorData data, const
         return a_refusal(edit, outcome.refusal);
     if (data.writing())
         write_the_key_data(*data.sink, param_text(params, "bone"), static_cast<FrameIndex>(frame), outcome);
-    return an_answer_with_no_text(std::move(*outcome.value));
+    return an_answer(std::move(*outcome.value));
 }
 
-AnswerWith<EditData> bone_key_deleted(const Params &params, const EditData &edit, const session::View &view,
-                                      const session::EditStack &) {
+AnswerWith<EditData> bone_key_deleted(const Params &params, OperatorData data, const EditData &edit,
+                                      const session::View &view, const session::EditStack &) {
     const std::string op = "motion_delete_key";
     ModelCells cells;
     std::string why;
@@ -96,9 +152,16 @@ AnswerWith<EditData> bone_key_deleted(const Params &params, const EditData &edit
         return a_refusal(edit, model_refused(op, why));
     int frame = 0;
     (void)param_integer(params, op, "frame", &frame);
-    BoneKeyOutcome outcome = bone_key_written(edit, cells, op, BoneKeyEditKind::Delete, param_text(params, "bone"),
+    const std::string bone = param_text(params, "bone");
+    BoneKeyOutcome outcome = bone_key_written(edit, cells, op, BoneKeyEditKind::Delete, bone,
                                               static_cast<FrameIndex>(frame), false, Vec3{}, false, Vec4{});
-    return bone_key_answer(edit, std::move(outcome), cells, op);
+    if (!outcome.ok)
+        return a_refusal(edit, outcome.refusal);
+    const MotionValue *after = outcome.value->motion_of(cells.index);
+    const BoneTrackValue *track = after == nullptr ? nullptr : bone_track_named(*after, bone);
+    write_the_deleted_bone_key_data(data, bone, static_cast<FrameIndex>(frame),
+                                    track == nullptr ? 0 : track->keyframes.size());
+    return an_answer(std::move(*outcome.value));
 }
 
 namespace {
@@ -118,22 +181,29 @@ int morph_named(const ModelAsset &asset, const std::string &name) {
     return -1;
 }
 
+//   A call that wrote neither cell: the answer hands back the two values as they came in.
+AnswerWith<EditData, session::View> both_as_they_came(EditData edit, session::View view) {
+    AnswerWith<EditData, session::View> answer;
+    answer.edit() = std::move(edit);
+    answer.view() = std::move(view);
+    return answer;
+}
+
 }
 
 //   The keys this frame stands on, written down: every row the selection holds, each as one key of this frame. A row the
 //   gesture candidate holds is written as the numbers the candidate shows, and a row it does not hold as the motion's own
 //   sampling at that frame. Three subjects, three writers: a bone key, a morph key, and the scene camera's own key when
 //   the camera row is the selection.
-AnswerWith<EditData, session::View> pose_pinned(const Params &params, const EditData &edit, const session::View &view,
-                                                const session::EditStack &history) {
+AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorData data, const EditData &edit,
+                                                const session::View &view, const session::EditStack &history) {
     const std::string op = "keypose";
     const auto refused = [&](const std::string &why) {
-        AnswerWith<EditData, session::View> answer;
-        return keep_both(std::move(answer), edit, view, why);
+        return keep_both(AnswerWith<EditData, session::View>{}, edit, view, why);
     };
     if (view.playing())
-        return refused("key pose: the PLAYBACK is RUNNING - the frame a key would land on is whichever frame the"
-                       " playback has walked to by then, so it is not the frame you picked (stop the playback"
+        return refused("keypose: refusing: the PLAYBACK is RUNNING - the frame a key would land on is whichever frame"
+                       " the playback has walked to by then, so it is not the frame you picked (stop the playback"
                        " first); NOTHING was written and the undo stack did not move");
     int frame = 0;
     (void)param_integer(params, op, "frame", &frame);
@@ -146,37 +216,32 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, const Edit
         named.clear();
     const session::Selection &selection = view.selection();
     EditData landing = edit;
-    std::vector<std::string> notes;
-    std::vector<std::string> warnings;
-    std::string subject;
+    std::vector<RowWritten> rows;
     bool changed = false;
 
     if (named.empty() && selection.on_the_scene_camera) {
-        subject = "the scene's own camera track";
         const values::SceneCamera scene = scene_camera_at(edit, view, at);
         CameraParameters framing = scene.camera;
         framing.frame = at;
         //   A framing a gesture holds is the one this Return lands: it is the framing the picture shows, so the key
         //   written here is exactly it. With no candidate the track's own framing at this frame is the one written.
         const bool held = scene.source == "candidate";
-        AnswerWith<EditData> written = camera_key_written(framing_as_a_key(framing), landing, view, history);
+        AnswerWith<EditData> written =
+            camera_key_written(framing_as_a_key(framing), OperatorData{}, landing, view, history);
         if (!written.ok)
-            return refused(written.refusal);
+            return refused(written.error);
         changed = written.edit().identity() != landing.identity();
         landing = std::move(written.edit());
-        notes.push_back(
-            "frame " + std::to_string(static_cast<int>(at)) +
-            (held ? " takes the framing the gesture holds" : " takes the framing this frame's own keys say"));
+        rows.push_back(RowWritten{"camera", std::string(), at, held});
     } else {
         if (edit.models() == 0)
-            return refused("key pose: this scene holds no model - a bone key and a morph key are written into one"
-                           " model's motion, and there is none here (a scene camera key is written when the camera row"
-                           " is the selection)");
+            return refused("keypose: refusing: this scene holds no model - a bone key and a morph key are written into"
+                           " one model's motion, and there is none here (a scene camera key is written when the camera"
+                           " row is the selection)");
         ModelCells cells;
         std::string why;
         if (!model_of_this_call(params, edit, view, &cells, &why))
             return refused(model_refused(op, why));
-        subject = model_cell(edit, cells.asset, cells.index);
         std::vector<std::string> bones;
         if (!named.empty()) {
             bones.push_back(named);
@@ -195,10 +260,10 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, const Edit
                            "', whose key is written by set_controller_value; this Return writes bone keys, morph keys"
                            " and the scene camera's key; nothing was written");
         if (bones.empty() && morphs.empty())
-            return refused("key pose: NO ROW IS SELECTED YET - the selection IS the write target, so there is no row to"
-                           " write the pose seen on this frame into (click a bone in the viewport, or click a bone row,"
-                           " a morph row or the camera row in the structure view; the model row is the MODEL, not a row"
-                           " that carries keys); NOTHING was written and the undo stack did not move");
+            return refused("keypose: refusing: NO ROW IS SELECTED YET - the selection IS the write target, so there is"
+                           " no row to write the pose seen on this frame into (click a bone in the viewport, or click a"
+                           " bone row, a morph row or the camera row in the structure view; the model row is the"
+                           " MODEL, not a row that carries keys); NOTHING was written and the undo stack did not move");
         //   The pose this frame evaluates to, read once: it is the motion and the candidate together, so a row the
         //   gesture holds is written as the numbers it shows. A row it does not hold falls back to the sampling.
         const bool the_candidate_is_here = candidate_is_on_this_frame(view, cells, at);
@@ -223,8 +288,7 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, const Edit
             if (!outcome.ok)
                 return refused(outcome.refusal);
             changed = changed || outcome.changed;
-            notes.push_back(outcome.note +
-                            (held ? " [the pose the gesture holds]" : " [the pose this motion's own sampling says]"));
+            rows.push_back(RowWritten{"bone", bone, at, held});
             if (outcome.changed)
                 landing = std::move(*outcome.value);
         }
@@ -250,51 +314,29 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, const Edit
                 key["frame"] = std::to_string(static_cast<int>(at));
                 key["weight"] = io::number_text(weight);
                 key["model"] = model_identity_cell(edit, cells.index);
-                AnswerWith<EditData> written = morph_key_set(key, landing, view, history);
+                AnswerWith<EditData> written = morph_key_set(key, OperatorData{}, landing, view, history);
                 if (!written.ok)
-                    return refused(written.refusal);
+                    return refused(written.error);
                 changed = changed || written.edit().identity() != landing.identity();
-                notes.push_back(
-                    "frame " + std::to_string(static_cast<int>(at)) + " of morph '" + morph +
-                    (held ? " takes the weight the gesture holds" : " takes the weight this frame's own keys say") +
-                    " (weight " + io::number_text(weight) + ")");
+                rows.push_back(RowWritten{"morph", morph, at, held});
                 landing = std::move(written.edit());
             }
         }
     }
-    if (!changed) {
-        AnswerWith<EditData, session::View> answer;
-        answer.reading.shape = AnswerShape::Text;
-        answer.reading.text = op + ": nothing was written (" + joined(notes) +
-                              "); the keys already carried these values, so no step was made";
-        answer.log.assign(1, log_line(LogLevel::Warn, answer.reading.text));
-        answer.edit() = edit;
-        answer.view() = view;
-        return answer;
-    }
+    write_the_pinned_rows_data(data, rows, changed);
+    if (!changed)
+        return both_as_they_came(edit, view);
     //   The candidate these keys now carry is gone: what the picture shows is what the keys say, and a Return is the one
     //   moment the gesture stops being a gesture.
-    const session::View dropped = session::write_the_candidate(view, GestureOverride{});
-    const std::string text = op + ": " + joined(notes) + "; " + subject +
-                             ", and one Return is one step; the candidate the gesture held is gone and the undo history"
-                             " is the one this session already had";
-    AnswerWith<EditData, session::View> answer;
-    answer.reading.shape = AnswerShape::Text;
-    answer.reading.text = text;
-    answer.edit() = std::move(landing);
-    answer.view() = dropped;
-    answer.log.assign(1, log_line(LogLevel::Ok, text));
-    for (const std::string &warning : warnings)
-        answer.log.push_back(log_line(LogLevel::Warn, warning));
-    return answer;
+    return both_as_they_came(std::move(landing), session::write_the_candidate(view, GestureOverride{}));
 }
 
 //   ---- every key the view has selected is deleted by the writer its row names ---------------------------------
 //   One call deletes the whole set and is one step of the history. It writes no view cell: the set the user picked is
 //   still the set the view holds, and the grid paints a selected key only where the motion still has one, so a deleted
 //   key stops being red without the selection being taken away. Deleting a key is not choosing another one.
-AnswerWith<EditData> selected_key_deleted(const Params &, const EditData &edit, const session::View &view,
-                                          const session::EditStack &) {
+AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, const EditData &edit,
+                                          const session::View &view, const session::EditStack &) {
     const std::string op = "delete_key";
     const auto refused = [&](const std::string &why) { return a_refusal(edit, why); };
     const std::vector<session::SelectedKey> selected = view.selection().keys.keys.to_a_sequence();
@@ -372,7 +414,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, const EditData &edit, 
     }
 
     EditData landing = edit;
-    std::vector<std::string> notes;
+    std::vector<RowWritten> rows;
     for (const PlannedKey &one : plan) {
         const std::string where = "row '" + one.identity.text() + "', frame " + std::to_string(one.key.frame);
         if (one.writer == PlannedKey::Writer::Camera) {
@@ -384,7 +426,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, const EditData &edit, 
                 return refused("delete_key: refusing: the write door did not delete the key (" + where +
                                "): " + written.problem + "; nothing was written");
             landing = std::move(written.value);
-            notes.push_back("the scene camera at frame " + std::to_string(one.key.frame));
+            rows.push_back(RowWritten{"camera", std::string(), one.key.frame, false});
             continue;
         }
         if (one.writer == PlannedKey::Writer::Morph) {
@@ -398,7 +440,7 @@ AnswerWith<EditData> selected_key_deleted(const Params &, const EditData &edit, 
                 return refused("delete_key: refusing: the write door did not delete the key (" + where +
                                "): " + written.problem + "; nothing was written");
             landing = morph_track_dropped_if_empty(std::move(written.value), one.model, one.name);
-            notes.push_back("morph '" + one.name + "' at frame " + std::to_string(one.key.frame));
+            rows.push_back(RowWritten{"morph", one.name, one.key.frame, false});
             continue;
         }
         ModelCells cells;
@@ -414,19 +456,14 @@ AnswerWith<EditData> selected_key_deleted(const Params &, const EditData &edit, 
         if (!outcome.ok)
             return refused(outcome.refusal);
         landing = std::move(*outcome.value);
-        notes.push_back("bone '" + one.name + "' at frame " + std::to_string(one.key.frame));
+        rows.push_back(RowWritten{"bone", one.name, one.key.frame, false});
     }
-    const std::string count = std::to_string(plan.size());
-    return an_answer(std::move(landing),
-                     op + ": " + count + (plan.size() == 1 ? " selected key was" : " selected keys were") +
-                         " deleted (" + joined(notes) + ") through the writer each row names; one call is one step" +
-                         kTheCellsThisCallLeftAlone +
-                         "; the selected keys, the bones, the morphs, the controllers and the model stay selected, and"
-                         " the grid paints a selected key only where the motion still has one");
+    write_the_deleted_rows_data(data, rows);
+    return an_answer(std::move(landing));
 }
 //   ---- one curve of one key that already exists ----------------------------------------------------------------
-AnswerWith<EditData> key_curve_rewritten(const Params &params, const EditData &edit, const session::View &view,
-                                         const session::EditStack &) {
+AnswerWith<EditData> key_curve_rewritten(const Params &params, OperatorData data, const EditData &edit,
+                                         const session::View &view, const session::EditStack &) {
     const std::string op = "set_key_curve";
     const std::string bone = param_text(params, "bone");
     if (bone.empty() || bone == "None")
@@ -508,13 +545,8 @@ AnswerWith<EditData> key_curve_rewritten(const Params &params, const EditData &e
     WrittenEdit written = a_bone_key_written(edit, write);
     if (!written.landed())
         return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
-    return an_answer(std::move(written),
-                     op + ": channel " + channel_name + " now carries (" + curve_text(wanted) + ") on bone '" + bone +
-                         "' frame " + std::to_string(frame) + " (" + model_cell(edit, cells.asset, cells.index) +
-                         "); the key's VMD block " + (had_raw_block ? "was dropped" : "was not there") +
-                         ", so the export writes the canonical encoding of this curve and undo puts the"
-                         " recorded key back whole" +
-                         kTheCellsThisCallLeftAlone);
+    write_the_curve_data(data, bone, static_cast<FrameIndex>(frame), channel_name, wanted, had_raw_block);
+    return an_answer(std::move(written));
 }
 
 using BoneKeySetWriter = decltype(&bone_key_set);

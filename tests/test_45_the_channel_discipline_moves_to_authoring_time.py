@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import json
 import os
 import re
 import shutil
@@ -40,6 +41,14 @@ def run_specs(spec_dir, out_dir):
     proc = operator_script_support.run(MMDM, "generate_fixtures",
                                        {"spec-dir": spec_dir, "output-dir": out_dir})
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
+
+
+def answer_data(log):
+    """答案的 data：脚本把它当成一行 JSON 写到 stdout，诊断都走 stderr。"""
+    for line in log.splitlines():
+        if line.startswith("{"):
+            return json.loads(line)
+    raise AssertionError("the run printed no data at all:\n%s" % log)
 
 def read_bytes(path):
     with open(path, "rb") as handle:
@@ -115,11 +124,10 @@ class TheSpecsInTheRepositoryDeclareWhatTheyWriteTest(unittest.TestCase):
 
     def test_every_declared_control_is_green_and_each_writes_its_motion(self):
         self.assertEqual(0, self.rc, "the committed spec dir did not generate:\n%s" % self.log)
-        read_counts = re.findall(r"(\d+) spec\(s\) read from", self.log)
-        self.assertTrue(read_counts, "the reading does not count the specs it read:\n%s" % self.log)
-        self.assertEqual(int(read_counts[-1]), len(DECLARED),
-                         "the reading counted %s specs, the committed spec dir holds %d:\n%s"
-                         % (read_counts[-1], len(DECLARED), self.log))
+        specs = answer_data(self.log)["specs"]
+        self.assertEqual(len(specs), len(DECLARED),
+                         "the answer counted %d specs, the committed spec dir holds %d:\n%s"
+                         % (len(specs), len(DECLARED), self.log))
         for name in sorted(DECLARED):
             path = os.path.join(self.out, name + ".vmd")
             self.assertTrue(os.path.isfile(path), "the motion is missing: " + name + ".vmd")

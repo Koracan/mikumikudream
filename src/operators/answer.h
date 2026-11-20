@@ -95,41 +95,17 @@ struct OperatorData {
     }
 };
 
-enum class AnswerShape {
-    None,
-    Text,
-    State,
-    RowModel,
-    Switches,
-    Handles,
-    Timeline,
-    Properties,
-    Appearance,
-    Evidence,
-    Digest,
-    ExportProgress,
-    RenderDevice,
-};
-
-//   The reading half of an answer: the shape it answers with and the text of it.
-struct OperatorAnswerReading {
-    AnswerShape shape = AnswerShape::None;
-    std::string text;
-};
-
 //   The half of an answer that is not written cells: what it read, what it has to say, what it left on disk, what it
 //   wrote, and whether it judged yes. A landing takes the cells away and this half is what the door hands on, so an
 //   answer that ran and a landed answer are the same type.
 struct AnswerCommon {
-    OperatorAnswerReading reading;
-    //   Where this answer's typed values were written, as the door handed it to the implementation.
+    //   Where this answer's typed values were written, as the door handed it to the implementation. It is the same
+    //   object the front end will hand over, so the C++ answer and the Python answer are one shape.
     OperatorData data;
-    std::vector<std::string> log;
     bool ok = true;
-    bool refused = false;
-    std::string refusal;
+    //   Why this call is not ok: the door's own refusal before it ran, or what the run itself found. Empty when ok.
+    std::string error;
 
-    //   A refusal is these cells and nothing else: the answer is not ok, it says it refused, and its one line says why.
     void refuse(const std::string &why);
 };
 
@@ -200,7 +176,6 @@ std::string call_status_text(CallStatus status, bool ok);
 
 //   The name of one end of a call, as the table spells it.
 const char *call_status_name(CallStatus status);
-std::string first_fail_text(const std::vector<std::string> &log);
 
 }
 }

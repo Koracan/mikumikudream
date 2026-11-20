@@ -1,12 +1,10 @@
 #include "operators/picture.h"
 
 #include "core/camera.h"
-#include "core/log_line.h"
 #include "core/path_text.h"
 #include "cpu_render/png_writer.h"
 #include "cpu_render/renderer_registry.h"
 #include "cpu_render/vertex_format.h"
-#include "io/json_writer.h"
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
@@ -74,29 +72,40 @@ struct PickReading {
     std::string problem;
 };
 
-std::string pick_text(const PickReading &reading) {
-    std::string text = "{\"frame\":" + json::integer(reading.frame);
-    text += ",\"pixel\":{\"x\":" + json::number(reading.x) + ",\"y\":" + json::number(reading.y) + "}";
-    text += ",\"viewport\":{\"width\":" + json::integer(reading.width) +
-            ",\"height\":" + json::integer(reading.height) + "}";
-    text += ",\"model_index\":" + json::integer(reading.model);
-    text += ",\"model_identity\":" + json::quote(reading.model_identity);
-    text += ",\"model_name\":" + json::quote(reading.model_name);
-    text += ",\"hit\":" + std::string(reading.hit ? "true" : "false");
-    text += ",\"handle\":" + json::quote(reading.handle);
-    text += ",\"shape\":" + json::quote(reading.shape);
-    text += ",\"bone\":" + json::integer(reading.bone);
-    text += ",\"bone_name\":" + json::quote(reading.bone_name);
-    text += ",\"controller\":" + json::quote(reading.controller);
-    text += ",\"t\":" + (reading.t >= 0.0 ? json::number(reading.t) : std::string("null"));
-    text += ",\"depth\":" + json::number(reading.depth);
-    text += ",\"pixel_distance\":" + json::number(reading.pixel_distance);
-    text += ",\"marker_reach\":" + json::number(reading.marker_reach);
-    text += ",\"candidates\":" + json::integer(static_cast<long long>(reading.candidates));
-    text += ",\"hits\":" + json::integer(static_cast<long long>(reading.hits));
-    text += ",\"camera_source\":" + json::quote(reading.camera_source);
-    text += ",\"problem\":" + json::quote(reading.problem) + "}";
-    return text;
+//   What one pick read: the pixel it was asked about, the model it is about, the handle that pixel is under (or that
+//   nothing is) and the candidate that decided it. The depth of a pick that hit is the camera-space depth of the marker
+//   that won, read off the winning candidate, and the parameter along the handle is the one the choice was made on.
+void write_the_pick_data(OperatorData data, const PickReading &reading) {
+    data.key("frame").integer(reading.frame);
+    data.key("pixel").begin_object().key("x").number(reading.x).key("y").number(reading.y).end_object();
+    data.key("viewport")
+        .begin_object()
+        .key("width")
+        .integer(reading.width)
+        .key("height")
+        .integer(reading.height)
+        .end_object();
+    data.key("model_index").integer(reading.model);
+    data.key("model_identity").text(reading.model_identity);
+    data.key("model_name").text(reading.model_name);
+    data.key("hit").truth(reading.hit);
+    data.key("handle").text(reading.handle);
+    data.key("shape").text(reading.shape);
+    data.key("bone").integer(reading.bone);
+    data.key("bone_name").text(reading.bone_name);
+    data.key("controller").text(reading.controller);
+    data.key("t");
+    if (reading.t >= 0.0)
+        data.number(reading.t);
+    else
+        data.null();
+    data.key("depth").number(reading.depth);
+    data.key("pixel_distance").number(reading.pixel_distance);
+    data.key("marker_reach").number(reading.marker_reach);
+    data.key("candidates").integer(static_cast<long long>(reading.candidates));
+    data.key("hits").integer(static_cast<long long>(reading.hits));
+    data.key("camera_source").text(reading.camera_source);
+    data.key("problem").text(reading.problem);
 }
 
 //   The candidate the decision came out of: the same bone (or the same controller) and a marker the pixel is inside,
@@ -210,36 +219,48 @@ cpu_render::RenderRequest request_of(const session::ViewportScene &scene, int wi
     return request;
 }
 
-//   The line the answer prints: the file, the pixels, which renderer drew them, which device it came up on, and what
-//   this run built to draw them. The device cells are the drawn frame's own; the renderer names the table's entry.
-std::string frame_line(const session::ViewportScene &scene, const cpu_render::RenderRequest &request,
-                       const cpu_render::RenderImage &image, const cpu_render::Renderer &renderer,
-                       const std::string &path, std::uintmax_t bytes, const std::string &sha256) {
-    const std::string backend = image.backend.empty() ? renderer.backend : image.backend;
-    const std::string adapter = image.adapter.empty() ? renderer.adapter : image.adapter;
+//   What one drawn frame left: the file on disk, the pixels it holds, the frame and the batch it was drawn from, which
+//   renderer drew it and what that run built. The lines the renderer itself says go to notes, because they are its words
+//   and not this value's numbers.
+void write_the_rendered_frame_data(OperatorData data, const session::ViewportScene &scene,
+                                   const cpu_render::RenderRequest &request, const cpu_render::RenderImage &image,
+                                   const cpu_render::Renderer &renderer, const std::string &path, std::uintmax_t bytes,
+                                   const std::string &sha256) {
     const cpu_render::RenderFacts &facts = image.facts;
-    return "render_frame: path=" + io::quote(path) + " bytes=" + std::to_string(bytes) + " sha256=" + sha256 +
-           " width=" + std::to_string(image.width) + " height=" + std::to_string(image.height) +
-           " frame=" + std::to_string(scene.frame) + " models=" + std::to_string(request.instances.size()) +
-           " camera=" + scene.camera_source + " renderer=" + renderer.name + " backend=" + backend +
-           " adapter=" + io::quote(adapter) + " devices=" + std::to_string(facts.devices) +
-           " targets=" + std::to_string(facts.targets) + " pipelines=" + std::to_string(facts.pipelines) +
-           " static_geometry_uploads=" + std::to_string(facts.static_geometry_uploads) +
-           " bone_overlay_beats=" + std::to_string(facts.bone_overlay_beats) +
-           " bone_overlay_rebuilds=" + std::to_string(facts.bone_overlay_rebuilds) +
-           " bone_overlay_capacity_bytes=" + std::to_string(facts.bone_overlay_capacity_bytes) +
-           "; a picture is a product on disk and not a cell: this call wrote none of the three values";
+    data.key("outputs").begin_array().begin_object();
+    data.key("role").text("png");
+    data.key("path").text(path);
+    data.key("bytes").integer(static_cast<long long>(bytes));
+    data.key("sha256").text(sha256);
+    data.end_object().end_array();
+    data.key("width").integer(image.width);
+    data.key("height").integer(image.height);
+    data.key("frame").integer(scene.frame);
+    data.key("models").integer(static_cast<long long>(request.instances.size()));
+    data.key("camera").text(scene.camera_source);
+    data.key("renderer").text(renderer.name);
+    data.key("backend").text(image.backend.empty() ? renderer.backend : image.backend);
+    data.key("adapter").text(image.adapter.empty() ? renderer.adapter : image.adapter);
+    data.key("devices").integer(static_cast<long long>(facts.devices));
+    data.key("targets").integer(static_cast<long long>(facts.targets));
+    data.key("pipelines").integer(static_cast<long long>(facts.pipelines));
+    data.key("static_geometry_uploads").integer(static_cast<long long>(facts.static_geometry_uploads));
+    data.key("bone_overlay_beats").integer(static_cast<long long>(facts.bone_overlay_beats));
+    data.key("bone_overlay_rebuilds").integer(static_cast<long long>(facts.bone_overlay_rebuilds));
+    data.key("bone_overlay_capacity_bytes").integer(static_cast<long long>(facts.bone_overlay_capacity_bytes));
+    data.key("notes").begin_array();
+    for (const std::string &note : image.log)
+        data.text(note);
+    data.end_array();
 }
 
-Answer pick_under_a_pixel(const Params &params, const EditData &edit, const session::View &view,
+Answer pick_under_a_pixel(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
                           const session::EditStack &) {
     Answer answer;
-    answer.reading.shape = AnswerShape::Text;
     PickReading reading;
     std::string no_canvas;
     const ViewportSite canvas = canvas_a_call_names(params, "pick", &no_canvas);
     if (!no_canvas.empty()) {
-        answer.reading.text = pick_text(reading);
         answer.refuse(no_canvas);
         return answer;
     }
@@ -251,7 +272,6 @@ Answer pick_under_a_pixel(const Params &params, const EditData &edit, const sess
     std::size_t model = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, param_named(params, "model"), the_model_named, &model, &refusal)) {
-        answer.reading.text = pick_text(reading);
         answer.refuse("pick: refusing: " + refusal + "; nothing was read");
         return answer;
     }
@@ -261,7 +281,6 @@ Answer pick_under_a_pixel(const Params &params, const EditData &edit, const sess
     const ModelAsset *asset = asset_of(edit, model);
     const MotionValue *motion = edit.motion_of(model);
     if (asset == nullptr || motion == nullptr) {
-        answer.reading.text = pick_text(reading);
         answer.refuse("pick: refusing: the model this call names (" + reading.model_identity +
                       ") names no file this session parsed, so there is no skeleton a pixel could be put under;"
                       " nothing was read");
@@ -272,7 +291,6 @@ Answer pick_under_a_pixel(const Params &params, const EditData &edit, const sess
     reading.frame = static_cast<int>(frame);
     const std::vector<ModelEvaluation> &poses = pose_the_picture_stands_on(edit, view, frame);
     if (model >= poses.size() || poses[model].bones.size() != asset->skeleton.bones.size()) {
-        answer.reading.text = pick_text(reading);
         answer.refuse("pick: refusing: the pose this frame answers does not line up with the skeleton of " +
                       model_cell(edit, asset, model) + " (" +
                       std::to_string(model < poses.size() ? poses[model].bones.size() : 0) + " bone(s) against " +
@@ -289,7 +307,6 @@ Answer pick_under_a_pixel(const Params &params, const EditData &edit, const sess
         reading.height, static_cast<float>(reading.x), static_cast<float>(reading.y), frame, view.candidate());
     if (!pick.ok) {
         reading.problem = pick.error;
-        answer.reading.text = pick_text(reading);
         answer.refuse("pick: refusing: " + pick.error);
         return answer;
     }
@@ -324,36 +341,19 @@ Answer pick_under_a_pixel(const Params &params, const EditData &edit, const sess
         reading.pixel_distance = won->pixel_distance;
         reading.marker_reach = won->marker_reach;
     }
-    answer.reading.text = pick_text(reading);
-    const std::string line =
-        std::string("pick: pixel (") + json::number(reading.x) + ", " + json::number(reading.y) + ") of a " +
-        pixel_pair(reading.width, reading.height) + " viewport on frame " + std::to_string(reading.frame) + " of " +
-        model_cell(edit, asset, model) +
-        (reading.hit ? (std::string(": the ") +
-                        (reading.controller.empty() ? ("bone '" + reading.bone_name + "'")
-                                                    : ("controller '" + reading.controller + "'")) +
-                        " holds it (" + reading.shape + ", depth " + json::number(reading.depth) + ", " +
-                        std::to_string(reading.hits) + " marker(s) under the pixel of " +
-                        std::to_string(reading.candidates) + " that can be picked)")
-                     : std::string(": no marker holds this pixel (") + std::to_string(reading.candidates) +
-                           " can be picked, none of them under it) - an empty pixel is an answer and not a"
-                           " failure") +
-        "; this is a reading: it wrote no cell and moved no selection";
-    answer.log.assign(1, log_line(LogLevel::Ok, line));
+    write_the_pick_data(data, reading);
     return answer;
 }
 
-Answer frame_drawn_to_a_file(const Params &params, const EditData &edit, const session::View &view,
+Answer frame_drawn_to_a_file(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
                              const session::EditStack &) {
     Answer answer;
-    answer.reading.shape = AnswerShape::Text;
     const std::string path = param_text(params, "output");
     const std::string device = device_this_call_names(params);
     //   表里没有那一格就是具名拒绝：这一版没有它，就说没有它，不悄悄退回 cpu。
     const cpu_render::RendererRegistry &table = cpu_render::RendererRegistry::instance();
     if (const std::string why = table.why_not_available(device); !why.empty()) {
         answer.refuse("render_frame cannot draw with '" + device + "': " + why + "; nothing was done");
-        answer.reading.text = answer.refusal;
         return answer;
     }
     const cpu_render::Renderer *renderer = table.find(device);
@@ -361,7 +361,6 @@ Answer frame_drawn_to_a_file(const Params &params, const EditData &edit, const s
     const ViewportSite canvas = canvas_a_call_names(params, "render_frame", &no_canvas);
     if (!no_canvas.empty()) {
         answer.refuse(no_canvas);
-        answer.reading.text = answer.refusal;
         return answer;
     }
     const int width = canvas.width;
@@ -370,13 +369,11 @@ Answer frame_drawn_to_a_file(const Params &params, const EditData &edit, const s
         answer.refuse("render_frame: refusing: no side of a picture is longer than " +
                       std::to_string(values::kMaxScreenshotSide) + " pixels, and this call stands on " +
                       pixel_pair(width, height) + "; nothing was drawn");
-        answer.reading.text = answer.refusal;
         return answer;
     }
     session::ViewportScene scene;
     if (const std::string why = batch_of_this_picture(edit, view, width, height, &scene); !why.empty()) {
         answer.refuse(why);
-        answer.reading.text = answer.refusal;
         return answer;
     }
     std::vector<std::vector<const char *>> texture_tables;
@@ -385,14 +382,12 @@ Answer frame_drawn_to_a_file(const Params &params, const EditData &edit, const s
     if (!image.ok) {
         answer.refuse("render_frame: refusing: the picture was not drawn:" +
                       (image.problem.empty() ? std::string(" the renderer drew nothing") : image.problem));
-        answer.reading.text = answer.refusal;
         return answer;
     }
     std::string problem;
     if (!cpu_render::write_png_rgb8(path, image.width, image.height, image.rgba8, &problem)) {
         answer.refuse("render_frame: refusing: the picture was drawn and not written:" + problem +
                       "; nothing was written to disk");
-        answer.reading.text = answer.refusal;
         return answer;
     }
     std::error_code error;
@@ -401,14 +396,9 @@ Answer frame_drawn_to_a_file(const Params &params, const EditData &edit, const s
     if (error || sha256.empty()) {
         answer.refuse("render_frame: refusing: the picture on disk cannot be read back (" + io::quote(path) + ": " +
                       (error ? error.message() : problem) + ")");
-        answer.reading.text = answer.refusal;
         return answer;
     }
-    const std::string line = frame_line(scene, request, image, *renderer, path, bytes, sha256);
-    answer.reading.text = line;
-    answer.log.assign(1, log_line(LogLevel::Ok, line));
-    for (const std::string &drawn : image.log)
-        answer.log.push_back(drawn);
+    write_the_rendered_frame_data(data, scene, request, image, *renderer, path, bytes, sha256);
     return answer;
 }
 
@@ -505,28 +495,10 @@ void register_the_picture_family() {
                       " means the model the selection stands on. A position is not an identity, and a name no model of"
                       " this scene carries is refused by name",
                       "", ParamType::Text}};
-    pick.answer_data = AnswerData{
-        "the pixel this call asked about, the handle under it (or that nothing is), and the candidate that decided it",
-        {{"frame", DataType::Integer},
-         {"pixel", DataType::Object, false, {{"x", DataType::Number}, {"y", DataType::Number}}},
-         {"viewport", DataType::Object, false, {{"width", DataType::Integer}, {"height", DataType::Integer}}},
-         {"model_index", DataType::Integer},
-         {"model_identity", DataType::Text},
-         {"model_name", DataType::Text},
-         {"hit", DataType::Boolean},
-         {"handle", DataType::Text, false, {}, "which family of handle holds the pixel: a marker, or the gaze dot"},
-         {"shape", DataType::Text},
-         {"bone", DataType::Integer},
-         {"bone_name", DataType::Text},
-         {"controller", DataType::Text},
-         {"t", DataType::Number, false, {}, "the parameter along the handle, absent when nothing was hit"},
-         {"depth", DataType::Number},
-         {"pixel_distance", DataType::Number},
-         {"marker_reach", DataType::Number},
-         {"candidates", DataType::Integer},
-         {"hits", DataType::Integer},
-         {"camera_source", DataType::Text},
-         {"problem", DataType::Text}}};
+    pick.declares_the_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_the_pick_data(data, PickReading{});
+    };
     add_operator(pick);
 
     Operator frame = a_picture_operator("render_frame", OperatorVisibility::Visible, frame_drawn_to_a_file);
@@ -550,6 +522,12 @@ void register_the_picture_family() {
                       " outside this one run",
                       renderers_this_build_carries(), ParamType::Text}};
     frame.rules_of_the_call = frame_the_call_names;
+    frame.declares_the_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_the_rendered_frame_data(data, session::ViewportScene{}, cpu_render::RenderRequest{},
+                                      cpu_render::RenderImage{}, cpu_render::Renderer{}, std::string(), 0,
+                                      std::string());
+    };
     add_operator(frame);
 }
 

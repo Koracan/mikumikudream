@@ -7,24 +7,14 @@
 namespace mmdm {
 namespace operators {
 
-namespace {
-
-constexpr const char *kFailPrefix = "[FAIL] ";
-constexpr std::size_t kFailPrefixLength = 7;
-
-}
-
 void AnswerCommon::refuse(const std::string &why) {
     ok = false;
-    refused = true;
-    refusal = why;
-    log.assign(1, log_line(LogLevel::Fail, why));
+    error = why;
 }
 
 AnswerWith<EditData> keep_the_document(AnswerWith<EditData> answer, const EditData &edit, const std::string &why) {
     answer.edit() = edit;
     answer.refuse(why);
-    answer.reading.text = answer.refusal;
     return answer;
 }
 
@@ -33,14 +23,11 @@ AnswerWith<EditData, session::View> keep_both(AnswerWith<EditData, session::View
     answer.edit() = edit;
     answer.view() = view;
     answer.refuse(why);
-    answer.reading.text = answer.refusal;
     return answer;
 }
 
 int exit_code_of(CallStatus status, const AnswerCommon &answer) {
     if (status != CallStatus::Ran)
-        return kRefused;
-    if (answer.refused)
         return kRefused;
     return answer.ok ? kJudgedYes : kJudgedNo;
 }
@@ -75,14 +62,6 @@ const char *call_status_name(CallStatus status) {
         return "ContextRefused";
     }
     return "Unknown";
-}
-
-std::string first_fail_text(const std::vector<std::string> &log) {
-    for (const std::string &line : log) {
-        if (line.compare(0, kFailPrefixLength, kFailPrefix) == 0)
-            return line.substr(kFailPrefixLength);
-    }
-    return std::string();
 }
 
 }

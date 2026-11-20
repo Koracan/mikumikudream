@@ -236,7 +236,7 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
         self.assertEqual((width, height), (int(reported["width"]), int(reported["height"])),
                          "the size in the PNG header must equal the size the operator reports (producing an"
                          " image is not 'the process did not crash'): %r" % reported)
-        self.assertEqual(int(reported["bytes"]), os.path.getsize(shot),
+        self.assertEqual(int(reported["outputs"][0]["bytes"]), os.path.getsize(shot),
                          "the byte count the operator reports is not the file's: %r" % reported)
         self.assertGreater(png_colours(shot), 8,
                            "too few colours, the picture is basically flat: %s" % shot)

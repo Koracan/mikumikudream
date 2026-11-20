@@ -6,5 +6,6 @@ if not path:
     print('nothing was imported: the person cancelled')
 else:
     answer = mmdm.invoke_operator('open_motion', path=path)
-    for line in answer['log']:
-        print(line)
+    print(answer['data'])
+    if answer['error']:
+        print(answer['error'])

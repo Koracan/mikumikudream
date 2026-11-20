@@ -302,7 +302,7 @@ def call(name, **params):
     answer = mmdm.invoke_operator(name, **params)
     steps.append({"name": name, "ok": bool(answer["ok"]),
                   "data": answer.get("data") or {},
-                  "said": (answer["log"] or [""])[-1]})
+                  "said": answer["error"]})
     return answer
 
 
@@ -381,7 +381,7 @@ def check_window_path(root, work_root=None, timeout=WINDOW_PATH_TIMEOUT):
         note(not refused,
              "every call of that path answered ok (import the model, import the motion, scrub, save the project,"
              " new, open the project): %d call(s)" % len(steps),
-             "these calls did not answer ok (the log line is above): %s" % ", ".join(refused))
+             "these calls did not answer ok (its error is in the report line above): %s" % ", ".join(refused))
         note(os.path.isfile(project),
              "the project the window saved is on disk, outside the package: %s" % project,
              "the save the menu offers left no project on disk: %s" % project)

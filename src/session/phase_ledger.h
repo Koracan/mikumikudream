@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <string>
+#include <vector>
 
 namespace mmdm {
 
@@ -57,6 +58,10 @@ void phase_note_us(Phase phase, double us);
 
 //   How many samples of one phase the ledger holds right now.
 int phase_sample_count(Phase phase);
+
+//   The last that many durations of one phase in microseconds, oldest first: what a reader that wants a median asks
+//   for, and never more than the ledger holds.
+std::vector<double> phase_recent_us(Phase phase, int wanted);
 
 class PhaseTimer {
   public:

@@ -11,6 +11,7 @@
 #include "core/log_line.h"
 #include "core/project_value.h"
 #include "gpu_render/gpu_frame.h"
+#include "io/data_sink_text.h"
 #include "io/text_spelling.h"
 #include "operators/registry.h"
 #include "operators/row_model.h"
@@ -372,15 +373,16 @@ void MainWindow::build_the_menu_rows() {
         rows_.push_back(row.name);
 }
 
+//   One call of this window: the answer's typed values are written into a sink this scope owns, and what is left of
+//   them is the text the panels and the last answer hand on. The window learns no key of any answer that way.
 operators::CallStatus MainWindow::call(const std::string &name, const operators::Params &params,
                                        operators::OperatorResult &answer) {
-    const operators::CallStatus status = host_.call(name, params, answer);
+    io::TextSink sink;
+    const operators::CallStatus status = host_.call(name, params, answer, &sink);
     last_answer_command_ = name;
-    last_answer_text_ = answer.reading.text;
-    if (!answer.ok) {
-        const std::string why =
-            answer.refusal.empty() ? (answer.log.empty() ? std::string() : answer.log.front()) : answer.refusal;
-        std::fprintf(stderr, "[FAIL] %s\n", why.c_str());
+    last_answer_text_ = sink.take();
+    if (!answer.ok && !answer.error.empty()) {
+        std::fprintf(stderr, "[FAIL] %s\n", answer.error.c_str());
         std::fflush(stderr);
     }
     return status;
@@ -579,7 +581,7 @@ std::string MainWindow::trigger(const std::string &row_name, std::string *proble
     }
     operators::OperatorResult answer;
     const operators::CallStatus status = call(row->command, params, answer);
-    std::string said = answer.ok ? answer.reading.text : (answer.refusal.empty() ? std::string() : answer.refusal);
+    std::string said = answer.ok ? last_answer_text_ : answer.error;
     if (status != operators::CallStatus::Ran) {
         said = operators::call_status_text(status, answer.ok);
         std::fprintf(stderr, "[FAIL] %s: %s\n", row->command.c_str(), said.c_str());
@@ -783,7 +785,7 @@ bool MainWindow::land_a_field(const std::string &component, double value, const 
     const operators::CallStatus status = call(entry, params, answer);
     if (status != operators::CallStatus::Ran || !answer.ok) {
         if (problem != nullptr)
-            *problem = answer.refusal.empty() ? operators::call_status_text(status, answer.ok) : answer.refusal;
+            *problem = answer.error.empty() ? operators::call_status_text(status, answer.ok) : answer.error;
         return false;
     }
     if (show_it && properties_ != nullptr)
@@ -806,7 +808,7 @@ bool MainWindow::step_a_field(const std::string &component, double notches, std:
         const operators::CallStatus status = call("properties_field", params, answer);
         if (status != operators::CallStatus::Ran || !answer.ok) {
             if (problem != nullptr)
-                *problem = answer.refusal.empty() ? operators::call_status_text(status, answer.ok) : answer.refusal;
+                *problem = answer.error.empty() ? operators::call_status_text(status, answer.ok) : answer.error;
             return false;
         }
         return true;
@@ -1119,10 +1121,12 @@ TheProjection MainWindow::projection_now() {
 
     operators::OperatorResult state;
     operators::OperatorResult selection;
-    if (host_.call("state", operators::Params(), state) == operators::CallStatus::Ran)
-        now.state_reading = state.reading.text;
-    if (host_.call("properties", operators::Params(), selection) == operators::CallStatus::Ran)
-        now.properties_reading = selection.reading.text;
+    io::TextSink state_sink;
+    io::TextSink properties_sink;
+    if (host_.call("state", operators::Params(), state, &state_sink) == operators::CallStatus::Ran)
+        now.state_reading = state_sink.take();
+    if (host_.call("properties", operators::Params(), selection, &properties_sink) == operators::CallStatus::Ran)
+        now.properties_reading = properties_sink.take();
     now.title =
         (mmdm::gui::tr("window.title") + (truth_cell(now.state_reading, "dirty") ? QString::fromUtf8(" *") : QString()))
             .toStdString();

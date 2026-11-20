@@ -1,9 +1,10 @@
 #pragma once
 
 #include "core/model_asset.h"
-#include "io/text_builder.h"
+#include "io/data_sink.h"
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace mmdm {
@@ -14,14 +15,6 @@ enum class SessionCellWhen {
     //   说的是当前那一份模型的几格（"有哪一份"、它的身份、路径、名字）：0 份模型的会话里这一档缺席
     //   （不是报一个越界的 0，也不是报第 0 份的数）。
     WhenTheCurrentModelIsNamed,
-    WhenEvidenceIsNamed,
-    WhenAppearanceIsNamed,
-    WhenDigestIsNamed,
-    WhenTheDigestIsAboutAFrame,
-    WhenTheIkGraphIsNamed,
-    WhenTheControllerValueIsNamed,
-    //   逐模型的重建 / 绑定 / 蒙皮那几格：只在那条读数被点名时出现（与 evidence / appearance / digest 同一族）。
-    WhenModelUsageIsNamed,
 };
 
 enum class SessionCell {
@@ -36,7 +29,6 @@ enum class SessionCell {
     Cursor,
     StartFrame,
     EndFrame,
-    LoadEnd,
     UndoDepth,
     UndoCursor,
     //   值那一半与格子那一半各自的身份：两者相等就是"手上的值就是游标站着的那一格"（不变量本身）。
@@ -62,8 +54,6 @@ enum class SessionCell {
     SelectedCamera,
     //   视角附着那一格：视口用的是场景相机这一帧的取景（View 菜单那一行读同一格）。
     ViewAttached,
-    //   手里那张画面是按哪一台相机装的（与装配自己那一行报的是同一个摘要）。
-    UploadCameraMatrixSha256,
     Bones,
     ProjectPath,
     Profile,
@@ -77,45 +67,8 @@ enum class SessionCell {
     RenderDevice,
     GestureBones,
     CandidatePoses,
-    ProductBytes,
-    ProductSha256,
-    EvidenceModel,
-    EvidenceModelIdentity,
-    EvidenceBones,
-    EvidenceBoneKeys,
-    EvidenceMorphKeys,
-    EvidenceCameraKeys,
-    UploadIdentity,
-    UploadBatchSha256,
-    UploadFrame,
-    UploadVertices,
-    UploadIndices,
-    DigestScope,
-    DigestValue,
-    DigestFrame,
-    DigestsComputed,
-    IkGraphConstraints,
-    IkGraphDerived,
-    IkGraphGenerated,
-    IkGraphDrivenFrames,
-    IkGraphSource,
-    ControllerKind,
-    ControllerName,
-    ControllerFrame,
-    ControllerKey,
-    ControllerValue,
-    ControllerRotation,
-    ControllerParent,
-    ControllerRest,
-    ControllerShadowed,
-    ControllerMotionEmpty,
     GestureMorphs,
     CandidateMorphs,
-    ModelUsageRows,
-    ModelUsageColumns,
-    //   Not a cell: a reader that writes a cell of its own into the state's text says here that no cell of the session's
-    //   table is left out.
-    NotACell,
 };
 
 struct SessionCellDecl {
@@ -148,7 +101,6 @@ struct SessionStateCells {
     long long cursor = -1;
     long long start_frame = 0;
     long long end_frame = 0;
-    long long load_end = 0;
     long long undo_depth = 0;
     long long undo_cursor = 0;
     //   编辑数据的身份与撤销史游标所站那一格值的身份（都是 sha256 的十六进制）：两个相等就是不变量成立。
@@ -189,85 +141,13 @@ struct SessionStateCells {
     long long candidate_morphs = 0;
 };
 
-struct SessionEvidence {
-    long long product_bytes = 0;
-    std::string product_sha256;
-    long long model = 0;
-    std::string model_identity;
-    long long bones = 0;
-    long long bone_keys = 0;
-    long long morph_keys = 0;
-    long long camera_keys = 0;
-};
-
-struct SessionAppearance {
-    std::string identity;
-    std::string batch_sha256;
-    std::string camera_matrix_sha256;
-    long long frame = 0;
-    long long vertices = 0;
-    long long indices = 0;
-};
-
-struct SessionDigest {
-    std::string scope;
-    std::string value;
-    long long frame = -1;
-    //   这一趟算了几份内容摘要（一帧的全模型摘要算一份）：默认路径上是 0，只有点名要它的请求才让它长。
-    long long content_digests = 0;
-};
-
-struct SessionIkGraph {
-    long long constraints = 0;
-    // 几条从模型派生、几条由控制器生成：每一条约束自己报，这两格是它们的计数。
-    long long derived = 0;
-    long long generated = 0;
-    // 这一份动作里有几帧由这张图的控制器驱动（= 那一帧有没有那个控制器的键）。
-    long long driven_frames = 0;
-    std::string source;
-};
-
-// 一条 model_usage 读数的那两格：逐模型的重建 / 绑定那几行（产品自己的 JSON）与它旁边印的那一句（合计在那一句里）。
-// 两者都由 operators/model_usage_cells.h 生成，这里只是把它们交给答案，不另存第二份。
-struct SessionModelUsage {
-    std::string rows;
-    std::string columns;
-};
-
-// 一条 controller_value 读数的那几格：一个名字此刻是谁、值住在哪、这一帧的值是多少。
-struct SessionControllerValue {
-    std::string kind; // bone / controller / missing
-    std::string name;
-    long long frame = 0;
-    bool key = false;
-    Vec3 value;
-    Vec4 rotation;
-    std::string parent;
-    Vec3 rest;
-    // 名字是骨、动作里又有一条同名控制器轨道：两处来源，读的是骨键那一份。
-    bool shadowed = false;
-    // 这份动作一个键都没有（控制器键也算键）。
-    bool motion_empty = true;
-};
-
 struct SessionState {
-    std::string surface;
+    std::string_view surface;
     const SessionStateCells &cells;
-    const SessionEvidence *evidence = nullptr;
-    const SessionAppearance *appearance = nullptr;
-    const SessionDigest *digest = nullptr;
-    const SessionIkGraph *ik_graph = nullptr;
-    const SessionControllerValue *controller = nullptr;
-    const SessionModelUsage *model_usage = nullptr;
 };
 
-//   The cells of the state, without the braces: a reader that appends a cell of its own writes it into the same builder
-//   instead of cutting the finished text open, and the left_out cell is the one that reader means to write itself.
-void session_state_cells_into(const SessionState &state, io::TextBuilder &out, SessionCell left_out);
-
-std::string session_state_text(const SessionState &state, SessionCell left_out);
-
-std::string session_state_text(const SessionState &state);
+//   The cells of the state, written into the sink as they stand: this layer's table is the only place that knows them.
+void session_state_cells_into(const SessionState &state, io::DataSink &out);
 
 } // namespace session
 }

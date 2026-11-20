@@ -62,8 +62,8 @@ SessionHost::SessionHost(bool a_real_window)
     : the_session_(a_session_born_here(a_real_window)), the_checkpoint_(*this) {}
 
 operators::CallStatus SessionHost::call(const std::string &name, const operators::Params &params,
-                                        operators::OperatorResult &answer) {
-    return operators::OperatorDoor::instance().call(name, params, the_session_, answer);
+                                        operators::OperatorResult &answer, io::DataSink *sink) {
+    return operators::OperatorDoor::instance().call(name, params, the_session_, answer, sink);
 }
 
 operators::OperatorDoor::ScriptScope SessionHost::open_a_script_scope() {

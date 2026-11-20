@@ -4,7 +4,6 @@
 #include "session/edit_data.h"
 #include "core/export_report.h"
 #include "core/file_ops.h"
-#include "core/log_line.h"
 #include "core/path_text.h"
 #include "core/physics_profile.h"
 #include "core/progress.h"
@@ -277,57 +276,78 @@ BakeRequest bake_request(const EditData &edit, const std::string &model_source, 
     return request;
 }
 
-Answer export_progress(const Params &, const EditData &, const session::View &, const session::EditStack &,
-                       State &state) {
+//   Where one export stands, as the numbers the window's progress row is written from: whether a bake is running, the
+//   frames it delivered, the stage it is inside, whether it finished, was cancelled or failed, the product once one
+//   landed, the temporary directory, and the problem when it did not.
+void write_the_export_progress_data(OperatorData data, const ExportProgress &report) {
+    data.key("running").truth(report.running());
+    data.key("started").truth(report.started);
+    data.key("finished").truth(report.finished);
+    data.key("ok").truth(report.ok);
+    data.key("cancelled").truth(report.cancelled);
+    data.key("frames").integer(report.frames);
+    data.key("frame_first").integer(report.frame_first);
+    data.key("frame_last").integer(report.frame_last);
+    data.key("frame_total").integer(report.frame_total);
+    data.key("per_frame").truth(report.per_frame);
+    data.key("monotone").truth(report.monotone);
+    data.key("stages").integer(report.stages);
+    data.key("stage").text(report.stage);
+    data.key("stage_step").integer(report.stage_step);
+    data.key("stage_steps").integer(report.stage_steps);
+    data.key("cancel_frame").integer(report.cancel_frame);
+    data.key("product").text(report.product_path);
+    data.key("bytes").integer(report.product_bytes);
+    data.key("sha256").text(report.product_sha256);
+    data.key("scratch").text(report.scratch);
+    data.key("problem").text(report.problem);
+}
+
+//   A flight this call has just started: the progress cell as it stands, plus the motion that was handed to the bake -
+//   that model's own motion, materialised by the one encoder, and no camera key at all.
+void write_the_export_started_data(OperatorData data, const ExportProgress &report, std::size_t motion_bytes,
+                                   const std::string &motion_sha256) {
+    write_the_export_progress_data(data, report);
+    data.key("motion_bytes").integer(static_cast<long long>(motion_bytes));
+    data.key("motion_sha256").text(motion_sha256);
+}
+
+Answer export_progress(const Params &, OperatorData data, const EditData &, const session::View &,
+                       const session::EditStack &, State &state) {
     Answer answer;
-    answer.reading.shape = AnswerShape::ExportProgress;
     const ExportProgress report = last_report(state.exports);
-    answer.reading.text = export_progress_text(report);
     if (!report.started) {
         answer.refuse("export_progress: refusing: no export has been started in this run, so there is no progress of"
                       " one to read; nothing was read and nothing was written");
         return answer;
     }
-    answer.log.assign(1, log_line(LogLevel::Ok, "export_progress: " + export_progress_line(report) +
-                                                    "; this is a reading: not one accounting line was written"));
+    write_the_export_progress_data(data, report);
     return answer;
 }
 
-Answer cancel_export(const Params &, const EditData &, const session::View &, const session::EditStack &,
-                     State &state) {
+Answer cancel_export(const Params &, OperatorData data, const EditData &, const session::View &,
+                     const session::EditStack &, State &state) {
     Answer answer;
-    answer.reading.shape = AnswerShape::ExportProgress;
     const bool asked = ask_the_flights_to_stop(state.exports);
-    const ExportProgress report = last_report(state.exports);
-    answer.reading.text = export_progress_text(report);
     if (!asked) {
         answer.refuse("cancel export: refusing: the export is not under way in this run (no bake is running), so there"
                       " is nothing to cancel; nothing was done");
         return answer;
     }
-    answer.log.assign(
-        1, log_line(LogLevel::Ok,
-                    "cancel export: the flight that is running was asked to stop - the worker notices it at the next"
-                    " frame boundary, installs nothing (the file that was already there keeps its bytes), deletes its"
-                    " temporary directory as it winds down, and the reading export_progress says where the cancel"
-                    " landed; this run stays busy until that bake reaches its own end. " +
-                        export_progress_line(report)));
+    write_the_export_progress_data(data, last_report(state.exports));
     return answer;
 }
 
-Answer export_baked_vmd(const Params &params, const EditData &edit, const session::View &view,
+Answer export_baked_vmd(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
                         const session::EditStack &, State &state) {
     Answer answer;
-    answer.reading.shape = AnswerShape::ExportProgress;
     ExportTable &table = state.exports;
     const ExportProgress carried = last_report(table);
-    answer.reading.text = export_progress_text(carried);
     if (one_in_flight(table) != nullptr) {
         answer.refuse("export baked VMD: an export is ALREADY RUNNING (the previous one has not finished) - only one"
                       " at a time, two bakes would land in the same temporary directory and trample the first"
-                      " product. Read export_progress for where it stands (" +
-                      export_progress_line(carried) +
-                      "), or ask cancel_export to stop it, and come back once it has finished.");
+                      " product. Read export_progress for where it stands, or ask cancel_export to stop it, and come"
+                      " back once it has finished.");
         return answer;
     }
     if (edit.models() == 0) {
@@ -468,25 +488,7 @@ Answer export_baked_vmd(const Params &params, const EditData &edit, const sessio
         table.flying.push_back(flight);
         table.last = flight;
     }
-    const ExportProgress started = last_report(table);
-    answer.reading.text = export_progress_text(started);
-    answer.log.assign(
-        1,
-        log_line(LogLevel::Ok,
-                 "export baked VMD " + io::quote(resolved) + ": STARTED on a worker thread for " +
-                     model_cell(edit, asset, model) +
-                     " - this call answered as soon as the bake began and does NOT wait for it: the flight covers " +
-                     std::to_string(started.frame_total) + " frame(s) and the product " + io::quote(resolved) +
-                     " is not there yet; the motion handed to the bake is THAT MODEL'S OWN MOTION (materialised " +
-                     std::to_string(motion.bytes.size()) + " bytes sha256=" + sha256_of_bytes(motion.bytes) +
-                     ", the single encoder reproduce_motion) - its bone and morph keys and no camera key at all,"
-                     " because the scene's camera track is the scene's and has its own door (export_camera); the"
-                     " product is installed by ONE rename when the bake finishes, and until then the file that is"
-                     " already there keeps its bytes; * this export CAN BE CANCELLED: a cancel is noticed at the next"
-                     " frame boundary, nothing half-written is left on disk, and the file that was already there is"
-                     " untouched byte for byte *; the reading export_progress answers the frames, the stage, whether"
-                     " it is finished, the product path and any problem, and a second export while this one runs is"
-                     " refused by name"));
+    write_the_export_started_data(data, last_report(table), motion.bytes.size(), sha256_of_bytes(motion.bytes));
     return answer;
 }
 
@@ -517,15 +519,10 @@ void register_the_export_family() {
                        " byte count and sha256 once one landed, the temporary directory, and the problem when it did"
                        " not. It writes nothing, and the window's progress row is written from this one answer. With"
                        " no export started in this run it is refused by name";
-    progress.answer_data = AnswerData{
-        "where the export this run is running - or the one it ran last - stands, read now",
-        {{"running", DataType::Boolean},      {"started", DataType::Boolean},    {"finished", DataType::Boolean},
-         {"ok", DataType::Boolean},           {"cancelled", DataType::Boolean},  {"frames", DataType::Integer},
-         {"frame_first", DataType::Integer},  {"frame_last", DataType::Integer}, {"frame_total", DataType::Integer},
-         {"per_frame", DataType::Boolean},    {"monotone", DataType::Boolean},   {"stages", DataType::Integer},
-         {"stage", DataType::Text},           {"stage_step", DataType::Integer}, {"stage_steps", DataType::Integer},
-         {"cancel_frame", DataType::Integer}, {"product", DataType::Text},       {"bytes", DataType::Integer},
-         {"sha256", DataType::Text},          {"scratch", DataType::Text},       {"problem", DataType::Text}}};
+    progress.declares_the_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_the_export_progress_data(data, ExportProgress{});
+    };
     add_operator(progress);
 
     Operator cancel = an_export_operator("cancel_export", OperatorVisibility::Internal, cancel_export);
@@ -534,15 +531,10 @@ void register_the_export_family() {
                      " as it winds down, while the reading export_progress names where the cancel landed; this run is"
                      " free for another export right away. With no export running there is nothing to cancel, and the"
                      " call is refused by name";
-    cancel.answer_data = AnswerData{
-        "where the export this run is running - or the one it ran last - stands, read now",
-        {{"running", DataType::Boolean},      {"started", DataType::Boolean},    {"finished", DataType::Boolean},
-         {"ok", DataType::Boolean},           {"cancelled", DataType::Boolean},  {"frames", DataType::Integer},
-         {"frame_first", DataType::Integer},  {"frame_last", DataType::Integer}, {"frame_total", DataType::Integer},
-         {"per_frame", DataType::Boolean},    {"monotone", DataType::Boolean},   {"stages", DataType::Integer},
-         {"stage", DataType::Text},           {"stage_step", DataType::Integer}, {"stage_steps", DataType::Integer},
-         {"cancel_frame", DataType::Integer}, {"product", DataType::Text},       {"bytes", DataType::Integer},
-         {"sha256", DataType::Text},          {"scratch", DataType::Text},       {"problem", DataType::Text}}};
+    cancel.declares_the_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_the_export_progress_data(data, ExportProgress{});
+    };
     add_operator(cancel);
 
     Operator export_now = an_export_operator("export_baked_vmd", OperatorVisibility::Visible, export_baked_vmd);
@@ -555,15 +547,10 @@ void register_the_export_family() {
                                        " left out means the model the selection stands on",
                                        "", ParamType::Text, false},
                          OperatorParam{"path", true, "where to write the baked VMD", "", ParamType::Text, false}};
-    export_now.answer_data = AnswerData{
-        "where the export this run is running - or the one it ran last - stands, read now",
-        {{"running", DataType::Boolean},      {"started", DataType::Boolean},    {"finished", DataType::Boolean},
-         {"ok", DataType::Boolean},           {"cancelled", DataType::Boolean},  {"frames", DataType::Integer},
-         {"frame_first", DataType::Integer},  {"frame_last", DataType::Integer}, {"frame_total", DataType::Integer},
-         {"per_frame", DataType::Boolean},    {"monotone", DataType::Boolean},   {"stages", DataType::Integer},
-         {"stage", DataType::Text},           {"stage_step", DataType::Integer}, {"stage_steps", DataType::Integer},
-         {"cancel_frame", DataType::Integer}, {"product", DataType::Text},       {"bytes", DataType::Integer},
-         {"sha256", DataType::Text},          {"scratch", DataType::Text},       {"problem", DataType::Text}}};
+    export_now.declares_the_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_the_export_started_data(data, ExportProgress{}, 0, std::string());
+    };
     add_operator(export_now);
 }
 

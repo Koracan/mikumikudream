@@ -4,12 +4,12 @@
 #include "operators/answer.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
+#include "report/manifest.h"
+#include "session/view.h"
 
 #include <string>
 #include <utility>
 #include <vector>
-
-class QObject;
 
 namespace mmdm {
 namespace gui {
@@ -28,14 +28,14 @@ operators::Operator a_call(const char *name, std::string summary, std::vector<op
     return op;
 }
 
-//   The same call with the data cell of its answer declared beside the parameters it takes: one expression registers
-//   the name, the sentence, the parameters, the shape of the answer's data and the implementation.
-template <class Implementation>
+//   The same call with the data cell of its answer declared by the answer's own writer: the declaration runs the
+//   writer that spells the answer, so what --api-json publishes and what a call writes cannot drift apart.
+template <class Declaration, class Implementation>
 operators::Operator a_call_with_data(const char *name, std::string summary,
-                                     std::vector<operators::OperatorParam> params, operators::AnswerData data,
+                                     std::vector<operators::OperatorParam> params, Declaration declares_the_data,
                                      Implementation implementation) {
     operators::Operator op = a_call(name, std::move(summary), std::move(params), std::move(implementation));
-    op.answer_data = std::move(data);
+    op.declares_the_data = std::move(declares_the_data);
     return op;
 }
 
@@ -49,37 +49,42 @@ operators::Operator a_visible_call(const char *name, std::vector<operators::Oper
     return op;
 }
 
-template <class Implementation>
+template <class Declaration, class Implementation>
 operators::Operator a_visible_call_with_data(const char *name, std::vector<operators::OperatorParam> params,
-                                             std::string summary, operators::AnswerData data,
+                                             std::string summary, Declaration declares_the_data,
                                              Implementation implementation) {
     operators::Operator op = a_visible_call(name, std::move(params), std::move(summary), std::move(implementation));
-    op.answer_data = std::move(data);
+    op.declares_the_data = std::move(declares_the_data);
     return op;
 }
 
-operators::Answer a_reading(const std::string &text);
-operators::Answer a_refusal(const std::string &why);
-operators::AnswerWith<session::View> a_view_write(const session::View &view, const std::string &text);
+//   The view a call hands back untouched: a call of this layer that moves a panel or a dock writes no cell of the view
+//   it stood on, and the answer still carries that view so a landing has it.
+operators::AnswerWith<session::View> a_view_write(const session::View &view);
+//   The two-argument spelling the other surfaces of this layer still call; the sentence it takes is not written.
+operators::AnswerWith<session::View> a_view_write(const session::View &view, const std::string &);
 operators::AnswerWith<session::View> a_view_refusal(const session::View &view, const std::string &why);
-operators::AnswerWith<EditData, session::View> a_both_write(const EditData &edit, const session::View &view,
-                                                            const std::string &text);
-operators::AnswerWith<EditData, session::View> a_both_refusal(const EditData &edit, const session::View &view,
-                                                              const std::string &why);
 
 //   The window this call reads. A run with no window (a call made before one is built) has nothing to read, and the
-//   sentence says so instead of a reading that would be about nothing.
+//   refusal says so instead of an answer that would be about nothing.
 MainWindow *window_or_nothing(const std::string &name, operators::AnswerCommon &answer);
 
 //   The pixel pair this layer's calls stand on: the viewport item's own, because the item that draws is the one thing
-//   that knows how big it is. A run whose window has no viewport has none, and the sentence says so.
+//   that knows how big it is. A run whose window has no viewport has none, and the refusal says so.
 ViewportSite canvas_of_the_window(std::string *refusal);
 
-//   One item of the window as a roster cell. The name is the one this window registered the item under, because a dock's
-//   frame is registered by name and does not carry it on the object itself.
-std::string a_widget_cell(const std::string &name, const QObject &item);
-std::string a_widget_cell(const QObject &item);
-std::string reading_value_cell(const std::string &text, const char *name);
+//   The six panel cells, written where the caller stands: the switches reading writes them at the top of its data and a
+//   dock's close writes the pair of them under 'before' and 'after', so the six names have one writer.
+void write_the_panel_switches(operators::OperatorData &data, const session::AppViewFlags &panels);
+
+//   One file this call left on disk: what it is for, where it stands, how many bytes and which digest. The entry is the
+//   manifest's own, so a reader compares an answer with a manifest without converting anything.
+void write_the_output(operators::OperatorData &data, const ManifestEntry &file);
+void write_the_outputs(operators::OperatorData &data, const std::vector<ManifestEntry> &files);
+//   One PNG this window left on disk, and the pair of pixels the picture it holds is.
+void write_the_picture_file_data(operators::OperatorData &data, const ManifestEntry &file, long long width,
+                                 long long height);
+
 std::string a_quoted(const std::string &text);
 std::string an_integer(long long value);
 

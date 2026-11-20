@@ -11,8 +11,13 @@ namespace gui {
 namespace {
 
 using operators::Answer;
-using operators::AnswerData;
-using operators::DataType;
+using operators::OperatorData;
+
+//   What one row of the menu did: the name a caller asked for and the call that row ran.
+void write_the_action_data(OperatorData data, const std::string &action, const std::string &command) {
+    data.key("action").text(action);
+    data.key("command").text(command);
+}
 
 //   The rows, in the order the menus show them. Every row names one landing and the arguments that landing takes;
 //   the switches among them name the target, not the state, so a row is read the same way whatever the window shows.
@@ -175,22 +180,23 @@ const std::vector<MenuTitle> &menus() {
 }
 
 void register_the_actions_calls() {
-    add_operator(a_call_with_data(
-        "trigger_action", "trigger one row of this window's menu by its stable name, the way a click does",
+    operators::Operator action = a_call(
+        "trigger_action",
+        "trigger one row of this window's menu by its stable name, the way a click does: its data names the row a"
+        " caller asked for and the call that row ran (what that call answered is the answer of the row's own call, not"
+        " of this one); the row's stable name is the action the answer carries",
         {
             {"action", true,
              "the stable name of the action to trigger (or of a panel switch); the refusal of an"
              " unknown name lists every name this window knows",
              "", operators::ParamType::Text},
         },
-        AnswerData{"the menu row this call triggered, the call it ran and what that call answered",
-                   {{"action", DataType::Text}, {"command", DataType::Text}, {"landed", DataType::Text}}},
-        [](const operators::Params &params, const EditData &, const session::View &, const session::EditStack &) {
+        [](const operators::Params &params, OperatorData data, const EditData &, const session::View &,
+           const session::EditStack &) {
             Answer answer;
             MainWindow *window = window_or_nothing("trigger_action", answer);
             if (window == nullptr)
                 return answer;
-            answer.reading.shape = operators::AnswerShape::Text;
             const std::string name = operators::param_text(params, "action");
             if (find_a_menu_action(name) == nullptr) {
                 std::string known;
@@ -198,21 +204,21 @@ void register_the_actions_calls() {
                     known += (known.empty() ? "" : ", ") + row.name;
                 answer.refuse("trigger_action: refusing: '" + name + "' is not a name this window knows (" + known +
                               "); nothing was done");
-                answer.reading.text = answer.refusal;
                 return answer;
             }
             std::string problem;
-            const std::string landed = window->trigger(name, &problem);
+            (void)window->trigger(name, &problem);
             if (!problem.empty()) {
                 answer.refuse(problem);
-                answer.reading.text = answer.refusal;
                 return answer;
             }
-            answer.reading.text = std::string("{\"action\":") + a_quoted(name) +
-                                  ",\"command\":" + a_quoted(window->last_answer_command()) +
-                                  ",\"landed\":" + a_quoted(landed) + "}";
+            write_the_action_data(data, name, window->last_answer_command());
             return answer;
-        }));
+        });
+    action.declares_the_data = [](io::DataSink &sink) {
+        write_the_action_data(OperatorData(sink), std::string(), std::string());
+    };
+    add_operator(action);
 }
 
 }

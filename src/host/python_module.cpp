@@ -41,7 +41,7 @@ void raise_refusal(PyObject *type, const std::string &name, const operators::Ope
 
 const char kModuleDoc[] = "mmdm: the session-side entry to MikuMikuDream operators.\n"
                           "\n"
-                          "invoke_operator(name, **params) -> dict{'operator', 'ok', 'log'}\n"
+                          "invoke_operator(name, **params) -> dict{'ok', 'data', 'error'}\n"
                           "  Runs one operator on the session this front end holds (a script run by\n"
                           "  'mmdm python' gets a session of its own). A parameter's value is taken as the\n"
                           "  type its declaration names (--api-json reports it per parameter: text /\n"
@@ -50,20 +50,19 @@ const char kModuleDoc[] = "mmdm: the session-side entry to MikuMikuDream operato
                           "  out for it (a bool for a switch is on/off, a list of numbers for a comma\n"
                           "  separated one); a value of any other kind is REFUSED by name\n"
                           "  (InvalidParamsError, rc=2) instead of being str()ed into the parameter. Raises\n"
-                          "  TypeError/KeyError for a bad call, RuntimeError when the operator reports\n"
-                          "  failure; the RuntimeError carries the result dict in .result. REFUSALS (nothing\n"
-                          "  was done) are subclasses carrying .exit_code == the CLI's rc for that same\n"
-                          "  refusal, with str(exc) being the very [FAIL] line the front end writes and\n"
-                          "  .result the same ok=false dict; uncaught, they also exit the script with that\n"
-                          "  code:\n"
+                          "  TypeError/KeyError for a bad call, RuntimeError when the answer is not ok; that\n"
+                          "  RuntimeError carries the result dict in .result. A call that never ran is one of\n"
+                          "  the four named refusals below and exits 2; a call that ran and answered ok=false\n"
+                          "  (a refusal of the operator's own, or its failure) is a plain RuntimeError that\n"
+                          "  exits 1, and str(exc) is its error:\n"
                           "    FlagScopeError          (RuntimeError) the operator does NOT accept this\n"
                           "                            flag combination (rc=2; core/flag_scope.h)\n"
                           "    InvalidParamsError   (KeyError)     validate_params refused the call\n"
                           "                            (unknown --param / missing required one; rc=2)\n"
                           "    UnknownOperatorError (KeyError)     no operator has that name (rc=2)\n"
                           "    ContextRefusedError  (RuntimeError) the operator's own rule refused this\n"
-                          "                            call before anything ran (rc=2), or the run itself\n"
-                          "                            refused: it ran and its answer says nothing was done\n";
+                          "                            call before anything ran (rc=2); the run itself\n"
+                          "                            refusing is a plain RuntimeError (rc=1)\n";
 
 const char kRefusalTypes[] = "class FlagScopeError(RuntimeError):\n"
                              "    \"\"\"The operator does NOT accept this flag combination.\"\"\"\n"
@@ -81,10 +80,9 @@ const char kRefusalTypes[] = "class FlagScopeError(RuntimeError):\n"
                              "    separate name because it is the operator's own judgement, not a bad\n"
                              "    parameter and not an unknown name.\n"
                              "\n"
-                             "    The same class and the same code also carry the other way a call is\n"
-                             "    refused: it ran, and its own answer says nothing was done (the refusal\n"
-                             "    that answer carries is what str(exc) returns). One refusal, one code, one\n"
-                             "    name - where it was decided is not the caller's business.\n"
+                             "    A call that ran and then answered ok=false is a plain RuntimeError\n"
+                             "    with rc=1: nothing was done either way, but this class stays the answer\n"
+                             "    to 'the call never happened'.\n"
                              "    \"\"\"\n"
                              "\n"
                              "    exit_code = 2\n"
@@ -283,69 +281,32 @@ bool params_from_kwargs(const std::string &operator_name, PyObject *kwargs, oper
     return true;
 }
 
-PyObject *make_result_dict(const std::string &name, const operators::OperatorResult &result, bool answer_ran = false,
-                           PyObject *written = nullptr) {
+PyObject *make_result_dict(const operators::OperatorResult &result, PyObject *written) {
     PyObject *dict = PyDict_New();
-    if (dict == nullptr)
+    if (dict == nullptr) {
+        Py_XDECREF(written);
         return nullptr;
-    PyObject *log = PyList_New(0);
-    if (log == nullptr) {
+    }
+    //   The answer is its three keys and nothing else: whether it judged yes, the object the call wrote while it ran,
+    //   and why it is not ok. The object handed over is the one the sink built, so no text was made and no number was
+    //   spelled and read back.
+    PyObject *data = written != nullptr ? written : PyDict_New();
+    const int placed_data = data == nullptr ? -1 : PyDict_SetItemString(dict, "data", data);
+    Py_XDECREF(data);
+    PyObject *error = PyUnicode_FromString(result.error.c_str());
+    const int placed_error = error == nullptr ? -1 : PyDict_SetItemString(dict, "error", error);
+    Py_XDECREF(error);
+    if (placed_data != 0 || placed_error != 0 ||
+        PyDict_SetItemString(dict, "ok", result.ok ? Py_True : Py_False) != 0) {
         Py_DECREF(dict);
         return nullptr;
-    }
-    for (const auto &line : result.log) {
-        PyObject *item = PyUnicode_FromString(line.c_str());
-        if (item == nullptr || PyList_Append(log, item) != 0) {
-            Py_XDECREF(item);
-            Py_DECREF(log);
-            Py_DECREF(dict);
-            return nullptr;
-        }
-        Py_DECREF(item);
-    }
-    PyObject *py_name = PyUnicode_FromString(name.c_str());
-    if (py_name == nullptr) {
-        Py_DECREF(log);
-        Py_DECREF(dict);
-        return nullptr;
-    }
-    PyDict_SetItemString(dict, "operator", py_name);
-    PyDict_SetItemString(dict, "ok", result.ok ? Py_True : Py_False);
-    PyDict_SetItemString(dict, "log", log);
-    Py_DECREF(py_name);
-    Py_DECREF(log);
-    if (written != nullptr) {
-        //   The answer was written into this sink while the call ran: the object handed over is the one it built, so no
-        //   text was made and no number was spelled and read back.
-        const int placed = PyDict_SetItemString(dict, "data", written);
-        Py_DECREF(written);
-        if (placed != 0) {
-            Py_DECREF(dict);
-            return nullptr;
-        }
-        return dict;
-    }
-    if (answer_ran && !result.reading.text.empty() && result.reading.text.front() == '{') {
-        //  A reading whose text is one JSON object is handed over as a dict as well; prose answers carry no data cell,
-        //  because the sentence is already in the log and inventing a shape for it would be a second spelling of it.
-        //  A text that opens an object and does not close it is this front end's own bug, so it is refused.
-        //  The answer's object is built here and not through json.loads: this layer wrote the text, so it reads it with
-        //  the same grammar and without an intermediate tree (measured at about half the time of json.loads).
-        std::string problem;
-        PyObject *data = host::json_to_python(result.reading.text.data(), result.reading.text.size(), &problem);
-        if (data == nullptr) {
-            Py_DECREF(dict);
-            return nullptr;
-        }
-        PyDict_SetItemString(dict, "data", data);
-        Py_DECREF(data);
     }
     return dict;
 }
 
 void raise_operator_failure(const std::string &name, const operators::OperatorResult &result) {
-    std::string message = "operator '" + name + "' failed (" + std::to_string(result.log.size()) + " log lines)";
-    PyObject *dict = make_result_dict(name, result);
+    const std::string message = "operator '" + name + "' failed: " + result.error;
+    PyObject *dict = make_result_dict(result, nullptr);
     PyObject *exc = PyObject_CallFunction(PyExc_RuntimeError, "s", message.c_str());
     if (exc != nullptr && dict != nullptr) {
         if (PyObject_SetAttrString(exc, "result", dict) != 0)
@@ -356,9 +317,9 @@ void raise_operator_failure(const std::string &name, const operators::OperatorRe
     Py_XDECREF(dict);
 }
 
-void raise_refusal(PyObject *type, const std::string &name, const operators::OperatorResult &result) {
-    const std::string line = result.log.empty() ? std::string("refusal") : result.log.front();
-    PyObject *dict = make_result_dict(name, result);
+void raise_refusal(PyObject *type, const std::string &, const operators::OperatorResult &result) {
+    const std::string line = result.error.empty() ? std::string("refusal") : result.error;
+    PyObject *dict = make_result_dict(result, nullptr);
     PyObject *exc = PyObject_CallFunction(type, "s", line.c_str());
     if (exc != nullptr && dict != nullptr) {
         if (PyObject_SetAttrString(exc, "result", dict) != 0)
@@ -404,10 +365,6 @@ PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
     case operators::CallStatus::Ran:
         break;
     }
-    if (answer.refused) {
-        raise_refusal(g_context_refused_error, name, answer);
-        return nullptr;
-    }
     if (!answer.ok) {
         raise_operator_failure(name, answer);
         return nullptr;
@@ -415,7 +372,7 @@ PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
     PyObject *data = written.wrote() ? written.take() : nullptr;
     if (written.wrote() && data == nullptr)
         return nullptr;
-    return make_result_dict(name, answer, true, data);
+    return make_result_dict(answer, data);
 }
 
 PyMethodDef kMethods[] = {

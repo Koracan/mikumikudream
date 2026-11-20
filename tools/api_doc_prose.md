@@ -28,8 +28,7 @@ operator's own section below spells them, without the leading dashes. A name tha
 therefore goes through a dictionary: `**{"output-dir": "build/fixtures"}`. A value is converted to the
 type the declaration names (a bool for a switch is on/off, a list of numbers for a comma separated
 one), and a value of any other kind is refused by name (InvalidParamsError) instead of being str()ed
-into the parameter. The answer is the result dict: operator name, ok, log, and data when the
-declaration says its answer carries data.
+into the parameter. The answer is the result dict: ok, data, and error (empty when ok).
 
 Which parameters are honoured and whether this session can run the operator are both settled before
 anything runs: a front end with no window, or one whose session cannot run that operator, is refused
@@ -52,10 +51,18 @@ One table for every front end: match on the name column instead of remembering a
 
 ### Refusals
 
-A refusal means nothing was done: no file, no output directory, no edit, no undo record. Each one is
-an exception whose message is the line the command line prints and whose exit_code is the code below,
-carrying the same ok=false result. Uncaught, it ends the process with that code; caught, it leaves the
-exit code to the script.
+Nothing was done whenever the answer is not ok: no file, no output directory, no edit, no undo record.
+Where it was decided is what the number says, and the table below is the only place that spells
+one of them:
+
+```
+the call never ran           -> the named refusal rows of the table
+the call ran, answered false -> the judged-no row, a plain RuntimeError
+```
+
+Both carry the same result dict, the message is the error, and exit_code is the number the
+command line returns. Uncaught, it ends the process with that code; caught, it leaves the exit
+code to the script.
 
 {{module_refusals}}
 
@@ -71,13 +78,13 @@ which is not a refusal and serves none of its requests.
 An operator call returns a python dict.
 
 ```python
-{"operator": "state", "ok": True, "log": ["[OK] the session stands on frame 7"], "data": {"frame": 7}}
+{"ok": True, "data": {"frame": 7}, "error": ""}
 ```
 
-operator is the name the call was made with, filled in by the module and not read out of the answer.
-ok is true when the call ran and judged yes, and false when it refused;
-log is this run's own account, one line per thing it did, and a refusal puts its one line there.
-data is optional dict and differs between operators.
+ok is true when the call ran and judged yes, and false when it refused or failed. data is the object
+this call wrote: one dict, empty when the call carries no facts, and its keys are the data line of that
+operator's section below. error is why the answer is not ok, and it is empty when ok. Those three are
+the whole answer: no log, no echo of the operator name, nothing to parse.
 
 ### The data line of one operator
 

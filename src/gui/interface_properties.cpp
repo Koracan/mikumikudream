@@ -6,10 +6,7 @@
 #include "gui/window.h"
 
 #include "core/gesture_override.h"
-#include "core/log_line.h"
 #include "core/math.h"
-#include "io/json_writer.h"
-#include "io/text_spelling.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/values.h"
 #include "session/selection.h"
@@ -27,9 +24,8 @@ namespace {
 
 using operators::add_operator;
 using operators::Answer;
-using operators::AnswerData;
 using operators::AnswerWith;
-using operators::DataType;
+using operators::OperatorData;
 using operators::Params;
 
 double a_number_of(const std::string &text, double fallback) {
@@ -130,39 +126,6 @@ std::string pose_candidate_held(const PropertiesPanel &panel, const EditData &ed
     return std::string();
 }
 
-//   Whether the projection left nothing of the typed rotation: the 180-degree branch, where the scalar and the
-//   component along the axis are both zero and no twist about that axis exists.
-bool projection_kept_nothing(const session::FixedAxisProjection &projection) {
-    return projection.kept_degrees == 0.0 && projection.dropped_degrees >= 180.0;
-}
-
-//   The cells that say what the fixed-axis projection did: whether it happened, the axis it happened about, and how
-//   many degrees the key kept and how many it dropped. A number outside the rotation cells reports the zeros.
-std::string projection_cells(const ThePoseHeld &pose) {
-    const session::FixedAxisProjection &projection = pose.projection;
-    return std::string(",\"projection\":") + (projection.applied ? "true" : "false") + ",\"fixed_axis\":[" +
-           json::number(projection.axis.x) + "," + json::number(projection.axis.y) + "," +
-           json::number(projection.axis.z) + "],\"kept_degrees\":" + json::number(projection.kept_degrees) +
-           ",\"dropped_degrees\":" + json::number(projection.dropped_degrees);
-}
-
-std::string rotation_cells(const Quat &rotation) {
-    return std::string(",\"rotation\":[") + json::number(rotation.x) + "," + json::number(rotation.y) + "," +
-           json::number(rotation.z) + "," + json::number(rotation.w) + "]";
-}
-
-//   The one log line a projection earns. The 180-degree branch kept nothing about that axis, and this line says so
-//   instead of leaving a reader with a zero in a cell.
-std::string projection_line(BoneIndex bone, const session::FixedAxisProjection &projection) {
-    return "properties_field: bone #" + std::to_string(bone) + " turns only around its fixed axis (" +
-           io::vec3_text(projection.axis) + "): the typed rotation was projected onto it, " +
-           io::number_text(projection.kept_degrees) + " deg kept and " + io::number_text(projection.dropped_degrees) +
-           " deg of swing dropped" +
-           (projection_kept_nothing(projection)
-                ? "; that rotation was 180 degrees off the axis, so the candidate holds no rotation about it"
-                : "");
-}
-
 //   The cells a pose confirm writes back: a rotation is one number in four cells, and making it unit (or projecting it
 //   onto the fixed axis) moves all four, so the whole quaternion is shown and not only the cell that was typed. A
 //   translation cell is its own number and shows the one it landed.
@@ -178,15 +141,67 @@ void show_the_confirmed_pose(PropertiesPanel &panel, const std::string &componen
     panel.show_the_confirmed("rw", pose.rotation.w);
 }
 
+//   The rotation the candidate holds and what the bone's fixed axis did with it: whether it was projected, the axis it
+//   was projected onto, and the degrees of the typed rotation the axis kept and the swing it dropped. A typed rotation
+//   180 degrees off the axis keeps none of itself, which is written as kept_degrees 0 with dropped_degrees at least 180.
+void write_the_pose_cells(OperatorData data, const ThePoseHeld &pose) {
+    data.key("rotation").begin_array();
+    data.number(pose.rotation.x);
+    data.number(pose.rotation.y);
+    data.number(pose.rotation.z);
+    data.number(pose.rotation.w);
+    data.end_array();
+    data.key("projection").truth(pose.projection.applied);
+    data.key("fixed_axis").begin_array();
+    data.number(pose.projection.axis.x);
+    data.number(pose.projection.axis.y);
+    data.number(pose.projection.axis.z);
+    data.end_array();
+    data.key("kept_degrees").number(pose.projection.kept_degrees);
+    data.key("dropped_degrees").number(pose.projection.dropped_degrees);
+}
+
+//   The typing phase holds the cell as it stands: the text the hand put there, and the candidate that text makes.
+void write_the_held_text_data(OperatorData data, const std::string &component, const std::string &text,
+                              const ThePoseHeld &pose) {
+    data.key("component").text(component);
+    data.key("phase").text("typing");
+    data.key("text").text(text);
+    data.key("held").truth(true);
+    write_the_pose_cells(data, pose);
+}
+
+//   Every phase that closes the number holds it as the rotation or the translation it landed, on the frame it landed on.
+void write_the_held_number_data(OperatorData data, const std::string &component, const std::string &phase,
+                                const std::string &value, FrameIndex frame, const ThePoseHeld &pose) {
+    data.key("component").text(component);
+    data.key("phase").text(phase);
+    data.key("value").text(value);
+    data.key("frame").integer(static_cast<long long>(frame));
+    data.key("held").truth(true);
+    write_the_pose_cells(data, pose);
+}
+
+//   The cancel drops the candidate: there is no rotation to name and nothing is held.
+void write_the_cancel_data(OperatorData data, const std::string &component) {
+    data.key("component").text(component);
+    data.key("phase").text("cancel");
+}
+
 }
 
 void register_the_properties_calls() {
-    add_operator(a_call_with_data(
+    operators::Operator field = a_call(
         "properties_field",
         "drive one field of the properties panel through one phase of editing and answer what it holds. Every phase but"
         " typing and cancel holds the cell's number as the gesture candidate: the Enter a cell takes, or the keyboard"
         " leaving it, confirms what was typed and writes no key, and one Return (keypose) is what writes the keys of"
-        " every selected row",
+        " every selected row. Its data names the field and the phase it was driven in, the text or the number the cell"
+        " holds (text, value), the frame that number was held on, and the rotation the candidate holds with what the"
+        " bone's fixed axis did with it: projection is whether it was projected, fixed_axis the axis it was cast onto,"
+        " kept_degrees how much of the typed rotation that axis kept, dropped_degrees how much swing went off it (a"
+        " rotation 180 degrees off the axis keeps none: kept_degrees 0 with dropped_degrees at least 180), and held"
+        " whether this call held the number as the candidate",
         {
             {"component", true,
              "which field of the panel to drive: one of the seven pose components, morph for the"
@@ -204,33 +219,11 @@ void register_the_properties_calls() {
              " phase)",
              "", operators::ParamType::Text},
         },
-        AnswerData{
-            "the field this call drove, the part of editing it was in, and what the field holds",
-            {{"component", DataType::Text},
-             {"phase", DataType::Text},
-             {"text", DataType::Text, true, {}, "the text the field holds, said by the typing phase"},
-             {"value", DataType::Text, true, {}, "the number the field holds once it was written"},
-             {"frame", DataType::Integer, true},
-             {"rotation",
-              DataType::List,
-              true,
-              {},
-              "the rotation the candidate holds as x, y, z, w: the typed numbers while they are being typed, and"
-              " the one rotation they are once they are confirmed"},
-             {"projection",
-              DataType::Boolean,
-              true,
-              {},
-              "whether a fixed-axis bone turned the rotation onto its own axis"},
-             {"fixed_axis", DataType::List, true, {}, "the axis of that bone, as x, y, z"},
-             {"kept_degrees", DataType::Number, true, {}, "how much of the typed rotation the axis kept"},
-             {"dropped_degrees", DataType::Number, true, {}, "how much of it went off the axis"},
-             {"held", DataType::Boolean, true, {}, "whether this call held the number as the gesture candidate"}}},
-        [](const Params &params, const EditData &edit, const session::View &view, const session::EditStack &) {
+        [](const Params &params, OperatorData data, const EditData &edit, const session::View &view,
+           const session::EditStack &) {
             AnswerWith<EditData, session::View> answer;
             answer.edit() = edit;
             answer.view() = view;
-            answer.reading.shape = operators::AnswerShape::Text;
             MainWindow *window = window_of_this_run();
             PropertiesPanel *panel = window != nullptr ? window->properties() : nullptr;
             const std::string component = operators::param_text(params, "component");
@@ -244,7 +237,6 @@ void register_the_properties_calls() {
                 answer.refuse("properties_field: refusing: '" + component +
                               "' is not a field of the"
                               " panel; nothing was done");
-                answer.reading.text = answer.refusal;
                 return answer;
             }
             static const char *const kThePhases[] = {"typing", "step", "commit", "blur", "cancel", "toggle"};
@@ -258,12 +250,10 @@ void register_the_properties_calls() {
                               "' is not a part of editing"
                               " (typing, step, commit, blur, cancel,"
                               " toggle); nothing was done");
-                answer.reading.text = answer.refusal;
                 return answer;
             }
             if (panel == nullptr) {
                 answer.refuse("properties_field: this run has no properties panel; nothing was done");
-                answer.reading.text = answer.refusal;
                 return answer;
             }
             const std::string text = operators::param_text(params, "text");
@@ -280,18 +270,15 @@ void register_the_properties_calls() {
                 const std::string problem = pose_candidate_held(*panel, edit, view, component, false, &held, &pose);
                 if (!problem.empty()) {
                     answer.refuse("properties_field: refusing: " + problem + "; nothing was held");
-                    answer.reading.text = answer.refusal;
                     return answer;
                 }
                 answer.view() = std::move(held);
-                answer.reading.text = std::string("{\"component\":") + a_quoted(component) +
-                                      ",\"phase\":\"typing\",\"text\":" + a_quoted(panel->field_text(component)) +
-                                      rotation_cells(pose.rotation) + projection_cells(pose) + ",\"held\":true}";
+                write_the_held_text_data(data, component, panel->field_text(component), pose);
                 return answer;
             }
             if (phase == "cancel") {
                 answer.view() = session::write_the_candidate(view, GestureOverride());
-                answer.reading.text = std::string("{\"component\":") + a_quoted(component) + ",\"phase\":\"cancel\"}";
+                write_the_cancel_data(data, component);
                 return answer;
             }
             //   A step is the arrow at one end of a cell and one notch of a drag: the text says how many notches to
@@ -306,13 +293,11 @@ void register_the_properties_calls() {
                     answer.refuse("properties_field: refusing: '" + component +
                                   "' is not one of the seven pose cells, so this call holds no step of it; nothing was"
                                   " done");
-                    answer.reading.text = answer.refusal;
                     return answer;
                 }
                 if (!panel->step_the_cell(component, a_number_of(text, 0.0), nullptr)) {
                     answer.refuse("properties_field: refusing: the cell '" + component +
                                   "' holds no number a step could move; nothing was done");
-                    answer.reading.text = answer.refusal;
                     return answer;
                 }
             } else if (!text.empty() && phase != "commit" && phase != "blur") {
@@ -328,21 +313,23 @@ void register_the_properties_calls() {
             const std::string problem = pose_candidate_held(*panel, edit, view, component, confirming, &held, &pose);
             if (!problem.empty()) {
                 answer.refuse("properties_field: refusing: " + problem + "; nothing was held");
-                answer.reading.text = answer.refusal;
                 return answer;
             }
             answer.view() = std::move(held);
             if (confirming)
                 show_the_confirmed_pose(*panel, component, pose, a_number_of(value_text, 0.0));
-            answer.reading.text = std::string("{\"component\":") + a_quoted(component) +
-                                  ",\"phase\":" + a_quoted(phase) + ",\"value\":" + a_quoted(value_text) +
-                                  ",\"frame\":" + an_integer(operators::frame_this_session_stands_on(edit, view)) +
-                                  rotation_cells(pose.rotation) + projection_cells(pose) + ",\"held\":true}";
-            if (pose.projection.applied)
-                answer.log.assign(1, log_line(projection_kept_nothing(pose.projection) ? LogLevel::Warn : LogLevel::Ok,
-                                              projection_line(view.selection().main_bone(), pose.projection)));
+            write_the_held_number_data(data, component, phase, value_text,
+                                       operators::frame_this_session_stands_on(edit, view), pose);
             return answer;
-        }));
+        });
+    field.declares_the_data = [](io::DataSink &sink) {
+        const OperatorData data(sink);
+        const ThePoseHeld nothing;
+        write_the_held_text_data(data, std::string(), std::string(), nothing);
+        write_the_held_number_data(data, std::string(), std::string(), std::string(), 0, nothing);
+        write_the_cancel_data(data, std::string());
+    };
+    add_operator(field);
 }
 
 }

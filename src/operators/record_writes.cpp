@@ -1,7 +1,6 @@
 #include "operators/edit_writes_internal.h"
 
 #include "session/edit_data_write.h"
-#include "core/log_line.h"
 #include "eval/ik_cli_text.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
@@ -13,14 +12,100 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace mmdm {
 namespace operators {
 
+//   One morph key: the morph, the frame, the weight it now carries and whether the frame gained the key or had it
+//   rewritten. A weight the frame already carried moved nothing.
+void write_the_morph_key_data(OperatorData &data, const std::string &morph, FrameIndex frame, double weight,
+                              bool changed, bool inserted) {
+    data.key("morph").text(morph);
+    data.key("frame").integer(static_cast<long long>(frame));
+    data.key("weight").number(weight);
+    if (!changed) {
+        data.key("no_op").truth(true);
+        return;
+    }
+    data.key("written").truth(true);
+    data.key("action").text(inserted ? "inserted" : "replaced");
+}
+
+//   One recorded bone key: the record the value one step back holds, put back whole - both halves, the VMD block's own
+//   number, and the removal when that value had no key at the frame.
+void write_the_restored_bone_data(OperatorData &data, const std::string &bone, FrameIndex frame,
+                                  const RecordedKey &record) {
+    data.key("bone").text(bone);
+    data.key("frame").integer(static_cast<long long>(frame));
+    if (!record.present) {
+        data.key("action").text("removed");
+        return;
+    }
+    data.key("written").truth(true);
+    data.key("translation").begin_array();
+    data.number(record.bone.translation.x);
+    data.number(record.bone.translation.y);
+    data.number(record.bone.translation.z);
+    data.end_array();
+    data.key("rotation").begin_array();
+    data.number(record.bone.rotation.x);
+    data.number(record.bone.rotation.y);
+    data.number(record.bone.rotation.z);
+    data.number(record.bone.rotation.w);
+    data.end_array();
+    data.key("file_record").integer(static_cast<long long>(record.bone.file_record));
+}
+
+//   One recorded morph key, the same way round.
+void write_the_restored_morph_data(OperatorData &data, const std::string &morph, FrameIndex frame,
+                                   const RecordedKey &record) {
+    data.key("morph").text(morph);
+    data.key("frame").integer(static_cast<long long>(frame));
+    if (!record.present) {
+        data.key("action").text("removed");
+        return;
+    }
+    data.key("written").truth(true);
+    data.key("weight").number(record.morph.weight);
+    data.key("file_record").integer(static_cast<long long>(record.morph.file_record));
+}
+
+//   One camera key of the scene's own track, as the six numbers a key carries - a key is the whole framing, so a call
+//   that named one number writes all six.
+void write_the_camera_key_data(OperatorData &data, const CameraKeyframe &key, bool changed, bool inserted) {
+    data.key("frame").integer(static_cast<long long>(key.frame));
+    data.key("look_at").begin_array();
+    data.number(key.look_at.x);
+    data.number(key.look_at.y);
+    data.number(key.look_at.z);
+    data.end_array();
+    data.key("angle").begin_array();
+    data.number(key.angle.x);
+    data.number(key.angle.y);
+    data.number(key.angle.z);
+    data.end_array();
+    data.key("distance").number(key.distance);
+    data.key("fov").integer(static_cast<long long>(key.fov));
+    data.key("perspective").truth(key.perspective);
+    if (!changed) {
+        data.key("no_op").truth(true);
+        return;
+    }
+    data.key("written").truth(true);
+    data.key("action").text(inserted ? "inserted" : "replaced");
+}
+
+//   One camera key taken away, and how many keys the track it left behind holds.
+void write_the_deleted_camera_key_data(OperatorData &data, FrameIndex frame, std::size_t keys_left) {
+    data.key("frame").integer(static_cast<long long>(frame));
+    data.key("keys_left").integer(static_cast<long long>(keys_left));
+}
+
 //   ---- one morph key -----------------------------------------------------------------------------------------
-AnswerWith<EditData> morph_key_set(const Params &params, const EditData &edit, const session::View &view,
-                                   const session::EditStack &) {
+AnswerWith<EditData> morph_key_set(const Params &params, OperatorData data, const EditData &edit,
+                                   const session::View &view, const session::EditStack &) {
     const std::string op = "motion_set_morph_key";
     ModelCells cells;
     std::string why;
@@ -73,11 +158,10 @@ AnswerWith<EditData> morph_key_set(const Params &params, const EditData &edit, c
         key.weight = static_cast<float>(weight);
         key.file_record = -1;
     }
-    if (!changed)
-        return an_answer_that_moved_nothing(edit, op + ".unchanged: morph '" + morph + "' frame " +
-                                                      std::to_string(frame) +
-                                                      " already carried exactly this weight; nothing was written and"
-                                                      " no edit was recorded");
+    if (!changed) {
+        write_the_morph_key_data(data, morph, static_cast<FrameIndex>(frame), key.weight, false, false);
+        return an_answer_that_moved_nothing(edit);
+    }
     MorphKeyWrite write;
     write.model = cells.index;
     write.morph = morph;
@@ -87,14 +171,8 @@ AnswerWith<EditData> morph_key_set(const Params &params, const EditData &edit, c
     WrittenEdit written = a_morph_key_written(edit, write);
     if (!written.landed())
         return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
-    return an_answer(std::move(written), op + ": " +
-                                             (at == 0 ? std::string("frame ") + std::to_string(frame) +
-                                                            " now carries one new morph key of '" + morph + "'"
-                                                      : std::string("frame ") + std::to_string(frame) +
-                                                            " had its one morph key of '" + morph + "' rewritten") +
-                                             " (weight " + io::number_text(key.weight) + ") of " +
-                                             model_cell(edit, cells.asset, cells.index) + "; one key is one step" +
-                                             kTheCellsThisCallLeftAlone);
+    write_the_morph_key_data(data, morph, static_cast<FrameIndex>(frame), key.weight, true, at == 0);
+    return an_answer(std::move(written));
 }
 
 //   A bone track that loses its last key leaves the motion, for the same reason its morph twin does.
@@ -125,8 +203,8 @@ std::string recorded_value_refused(const std::string &op, std::size_t model, con
            " model(s)), so the record this call names cannot be read out of it; nothing was written";
 }
 
-AnswerWith<EditData> record_put_back(const Params &params, const EditData &edit, const session::View &view,
-                                     const session::EditStack &history) {
+AnswerWith<EditData> record_put_back(const Params &params, OperatorData data, const EditData &edit,
+                                     const session::View &view, const session::EditStack &history) {
     const std::string op = "motion_restore_record";
     int frame = 0;
     (void)param_integer(params, op, "frame", &frame);
@@ -184,22 +262,12 @@ AnswerWith<EditData> record_put_back(const Params &params, const EditData &edit,
     EditData landing = std::move(written.value);
     if (!record.present)
         landing = bone_track_dropped_if_empty(std::move(landing), cells.index, bone);
-    const std::string what =
-        record.present
-            ? ("put the record back (translation (" + io::vec3_text(record.bone.translation) + "), rotation (" +
-               io::number_text(record.bone.rotation.x) + "," + io::number_text(record.bone.rotation.y) + "," +
-               io::number_text(record.bone.rotation.z) + "," + io::number_text(record.bone.rotation.w) +
-               "), file record " + std::to_string(record.bone.file_record) + " and its VMD block)")
-            : std::string("removed the key (the recorded value had none at that frame)");
-    return an_answer(std::move(landing),
-                     op + ": " + what + " of bone '" + bone + "' frame " + std::to_string(frame) + " of " +
-                         model_cell(edit, cells.asset, cells.index) +
-                         "; the record is the one the value one step back holds, and one key is one step" +
-                         kTheCellsThisCallLeftAlone);
+    write_the_restored_bone_data(data, bone, static_cast<FrameIndex>(frame), record);
+    return an_answer(std::move(landing));
 }
 
-AnswerWith<EditData> morph_record_put_back(const Params &params, const EditData &edit, const session::View &view,
-                                           const session::EditStack &history) {
+AnswerWith<EditData> morph_record_put_back(const Params &params, OperatorData data, const EditData &edit,
+                                           const session::View &view, const session::EditStack &history) {
     const std::string op = "motion_restore_morph_record";
     int frame = 0;
     (void)param_integer(params, op, "frame", &frame);
@@ -237,11 +305,11 @@ AnswerWith<EditData> morph_record_put_back(const Params &params, const EditData 
                                    " records at frame " + std::to_string(frame) +
                                    " in the value the history holds. The slot to restore into is AMBIGUOUS, so this"
                                    " operator refuses instead of picking for you -- nothing was written");
-    const bool present = was_at == 1;
-    MorphKeyframe record;
-    if (present)
-        record = *was_track->keyframes.find(static_cast<FrameIndex>(frame));
-    if (!present) {
+    RecordedKey record;
+    record.present = was_at == 1;
+    if (record.present)
+        record.morph = *was_track->keyframes.find(static_cast<FrameIndex>(frame));
+    if (!record.present) {
         const MorphTrackValue *now = morph_track_named(*cells.motion, morph);
         if (now == nullptr || now->keyframes.count_at(static_cast<FrameIndex>(frame)) == 0)
             return a_refusal(edit, op + ": refusing: morph '" + morph + "' has no key at frame " +
@@ -253,22 +321,16 @@ AnswerWith<EditData> morph_record_put_back(const Params &params, const EditData 
     write.model = cells.index;
     write.morph = morph;
     write.frame = static_cast<FrameIndex>(frame);
-    write.has_key = present;
-    write.key = record;
+    write.has_key = record.present;
+    write.key = record.morph;
     WrittenEdit written = a_morph_key_written(edit, write);
     if (!written.landed())
         return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
     EditData landing = std::move(written.value);
-    if (!present)
+    if (!record.present)
         landing = morph_track_dropped_if_empty(std::move(landing), cells.index, morph);
-    const std::string what = present ? ("put the record back (weight " + io::number_text(record.weight) +
-                                        ", file record " + std::to_string(record.file_record) + ")")
-                                     : std::string("removed the key (the recorded value had none at that frame)");
-    return an_answer(std::move(landing),
-                     op + ": " + what + " of morph '" + morph + "' frame " + std::to_string(frame) + " of " +
-                         model_cell(edit, cells.asset, cells.index) +
-                         "; the record is the one the value one step back holds, and one key is one step" +
-                         kTheCellsThisCallLeftAlone);
+    write_the_restored_morph_data(data, morph, static_cast<FrameIndex>(frame), record);
+    return an_answer(std::move(landing));
 }
 
 //   ---- the scene's own camera track ---------------------------------------------------------------------------
@@ -285,8 +347,8 @@ Params framing_as_a_key(const CameraParameters &framing) {
     return key;
 }
 
-AnswerWith<EditData> camera_key_written(const Params &params, const EditData &edit, const session::View &,
-                                        const session::EditStack &) {
+AnswerWith<EditData> camera_key_written(const Params &params, OperatorData data, const EditData &edit,
+                                        const session::View &, const session::EditStack &) {
     const std::string op = "motion_set_camera_key";
     int frame = 0;
     (void)param_integer(params, op, "frame", &frame);
@@ -317,10 +379,10 @@ AnswerWith<EditData> camera_key_written(const Params &params, const EditData &ed
     wanted.fov = static_cast<int>(std::lround(numbers.fov));
     wanted.perspective = param_text(params, "perspective") != "off";
     const CameraKeyframe *held = edit.camera_keys().find(static_cast<FrameIndex>(frame));
-    if (held != nullptr && same_camera_key(*held, wanted))
-        return an_answer_that_moved_nothing(edit, op + ": frame " + std::to_string(frame) +
-                                                      " already carries exactly this key; nothing was written and no"
-                                                      " edit was recorded");
+    if (held != nullptr && same_camera_key(*held, wanted)) {
+        write_the_camera_key_data(data, wanted, false, false);
+        return an_answer_that_moved_nothing(edit);
+    }
     CameraKeyWrite write;
     write.frame = static_cast<FrameIndex>(frame);
     write.has_key = true;
@@ -328,16 +390,12 @@ AnswerWith<EditData> camera_key_written(const Params &params, const EditData &ed
     WrittenEdit written = a_camera_key_written(edit, write);
     if (!written.landed())
         return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
-    return an_answer(
-        std::move(written),
-        op + ": frame " + std::to_string(frame) + " " + (at == 0 ? std::string("added") : std::string("replaced")) +
-            " one camera key of this scene's own track (" + camera_key_text(wanted) +
-            "); the six curves are VMD's linear ones and the field of view landed as " + std::to_string(wanted.fov) +
-            " whole degree(s), and one key is one step" + kTheCellsThisCallLeftAlone);
+    write_the_camera_key_data(data, wanted, true, at == 0);
+    return an_answer(std::move(written));
 }
 
-AnswerWith<EditData> camera_key_deleted(const Params &params, const EditData &edit, const session::View &,
-                                        const session::EditStack &) {
+AnswerWith<EditData> camera_key_deleted(const Params &params, OperatorData data, const EditData &edit,
+                                        const session::View &, const session::EditStack &) {
     const std::string op = "motion_delete_camera_key";
     int frame = 0;
     (void)param_integer(params, op, "frame", &frame);
@@ -348,10 +406,8 @@ AnswerWith<EditData> camera_key_deleted(const Params &params, const EditData &ed
     if (at == 0)
         return a_refusal(edit, op + ": refusing: this session's camera track has no key at frame " +
                                    std::to_string(frame) + " (" + std::to_string(edit.camera_keys().size()) +
-                                   " key(s) at frames " + camera_frames_text(edit) + "; " +
-                                   camera_neighbours_text(edit, static_cast<FrameIndex>(frame)) +
-                                   "), so there is nothing to delete -- refusing instead of exiting 0 on a deletion"
-                                   " that never happened");
+                                   " key(s) on the track), so there is nothing to delete -- refusing instead of"
+                                   " exiting 0 on a deletion that never happened");
     if (at > 1)
         return a_refusal(edit, op + ": refusing: the camera track holds " + std::to_string(at) + " records at frame " +
                                    std::to_string(frame) +
@@ -363,10 +419,8 @@ AnswerWith<EditData> camera_key_deleted(const Params &params, const EditData &ed
     WrittenEdit written = a_camera_key_written(edit, write);
     if (!written.landed())
         return a_refusal(edit, op + ": refusing: " + written.problem + "; nothing was written");
-    return an_answer(std::move(written), op + ": this scene's camera track lost its key at frame " +
-                                             std::to_string(frame) + " (the track now holds " +
-                                             std::to_string(edit.camera_keys().size() - 1) +
-                                             " key(s)), and that one key is one step" + kTheCellsThisCallLeftAlone);
+    write_the_deleted_camera_key_data(data, static_cast<FrameIndex>(frame), edit.camera_keys().size() - 1);
+    return an_answer(std::move(written));
 }
 
 using MorphKeyWriter = decltype(&morph_key_set);

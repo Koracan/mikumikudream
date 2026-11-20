@@ -11,9 +11,10 @@ def close_after_asking():
         mmdm.invoke_operator("close_window")
         return
     asked = mmdm.invoke_operator("ask_choice", question=QUESTION, options=ANSWERS)
-    for line in asked["log"]:
-        print(line)
-    option = asked["data"]["option"]
+    print(asked["data"])
+    if asked["error"]:
+        print(asked["error"])
+    option = asked["data"]["answer"]
     if option == "cancel":
         return
     if option == "save":

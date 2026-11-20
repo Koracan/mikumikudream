@@ -80,46 +80,6 @@ void append_the_params(std::string &out, const operators::Operator &op) {
     out += "      ]";
 }
 
-//   One field of a data cell, at any depth, as the one line a reader parses: the key it is written under, the kind
-//   of value it carries, whether an answer may leave it out, its one sentence, and the fields inside it.
-std::string a_field(const operators::DataField &field) {
-    std::string out = "{\"name\": " + quoted(field.name);
-    out += ", \"type\": " + quoted(operators::data_type_name(field.type));
-    out += ", \"optional\": " + boolean(field.optional);
-    out += ", \"help\": " + quoted(field.help);
-    out += ", \"fields\": ";
-    if (field.fields.empty()) {
-        out += "[]";
-    } else {
-        out += "[";
-        for (std::size_t i = 0; i < field.fields.size(); ++i) {
-            if (i != 0)
-                out += ", ";
-            out += a_field(field.fields[i]);
-        }
-        out += "]";
-    }
-    return out + "}";
-}
-
-std::string data_cell(const operators::AnswerData &data) {
-    std::string out = "{\"purpose\": " + quoted(data.purpose);
-    out += ", \"shapeless\": " + quoted(data.shapeless);
-    out += ", \"one_key_two_kinds\": " + quoted(data.one_key_two_kinds);
-    out += ", \"fields\": ";
-    if (data.fields.empty()) {
-        out += "[]}";
-        return out;
-    }
-    out += "[\n";
-    for (std::size_t i = 0; i < data.fields.size(); ++i) {
-        out += "        " + a_field(data.fields[i]);
-        out += (i + 1 == data.fields.size()) ? "\n" : ",\n";
-    }
-    out += "      ]}";
-    return out;
-}
-
 //   One key of a declared shape, at any depth: the name, the kind, and the fields inside it.
 struct DeclaredNode {
     std::string name;
@@ -220,7 +180,7 @@ void append_the_operators(std::string &out) {
         out += "      \"visible\": " + boolean(op->declaration.visibility == operators::OperatorVisibility::Visible) +
                ",\n";
         out += "      \"writes\": " + writes_json(op->declaration.writes) + ",\n";
-        out += "      \"data\": " + (op->declares_the_data ? declared_cell(*op) : data_cell(op->answer_data)) + ",\n";
+        out += "      \"data\": " + declared_cell(*op) + ",\n";
         out += "      \"params\": ";
         append_the_params(out, *op);
         out += "\n    }";
@@ -240,11 +200,10 @@ struct ExitCodeRow {
 
 const ExitCodeRow kExitCodes[] = {
     {"judged_yes", operators::kJudgedYes, "Ran (judged yes)", "it ran and the judgement was yes"},
-    {"judged_no", operators::kJudgedNo, "Ran (judged no)",
-     "it ran, and the judgement was no (a script that crashed on its own is this one too)"},
-    {"refused", operators::kRefused,
-     "Ran (refused) | UnknownOperator | InvalidParams | FlagScopeRefused | ContextRefused",
-     "it was refused: nothing was done"},
+    {"judged_no", operators::kJudgedNo, "Ran (ok=false)",
+     "it ran, and its answer is ok=false: it refused, or it failed (a script that crashed on its own is this one too)"},
+    {"never_ran", operators::kRefused, "UnknownOperator | InvalidParams | FlagScopeRefused | ContextRefused",
+     "the call never ran: this front end refused it before anything was executed, so nothing was done"},
     {"no_entry", operators::kNoSuchName, "the names this front end has", "this front end has no such name"},
 };
 

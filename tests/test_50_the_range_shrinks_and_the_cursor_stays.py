@@ -44,11 +44,11 @@ import mmdm
 def call(operator, **params):
     try:
         answer = mmdm.invoke_operator(operator, **params)
-        return {"ok": True, "data": answer.get("data"), "log": answer.get("log") or []}
+        return {"ok": True, "data": answer.get("data"), "error": answer.get("error") or ""}
     except Exception as exc:
         held = getattr(exc, "result", None)
         return {"ok": False, "text": str(exc)[:900],
-                "log": (held or {}).get("log") if isinstance(held, dict) else None}
+                "error": (held or {}).get("error") if isinstance(held, dict) else None}
 
 
 def sha(path):
@@ -171,7 +171,7 @@ def texts_of(block):
         answer = block.get(name)
         if isinstance(answer, dict):
             out.append(str(answer.get("text") or ""))
-            out += [str(line) for line in (answer.get("log") or [])]
+            out.append(str(answer.get("error") or ""))
     out += [str(line) for line in (block.get("lines") or [])]
     return [line for line in out if line.strip()]
 
@@ -402,8 +402,8 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
 
     def test_a_beat_that_carries_the_range_sentence_is_red(self):
         block = json.loads(json.dumps(the_window_run()))["after"]
-        block["appearance"]["log"] = ["[FAIL] appearance: [FAIL] timeline: frame %d %s = [0, %d]"
-                                      % (LAST, OUT_OF_RANGE, KEPT)]
+        block["appearance"]["error"] = ("appearance: timeline: frame %d %s = [0, %d]"
+                                        % (LAST, OUT_OF_RANGE, KEPT))
         problems = line_problems("a window that prints the sentence", block)
         self.assertTrue(problems, "a beat whose answer carries the out-of-range sentence went green")
         self.assertIn(OUT_OF_RANGE, "\n".join(problems))

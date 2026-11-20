@@ -457,7 +457,7 @@ class TheWholeSurfaceLandsOnDiskTest(unittest.TestCase):
     def test_the_command_ends_green_and_names_each_file(self):
         self.assertEqual(0, self.rc, "the spec dir did not generate:\n%s" % self.log)
         for name in (SAMPLE + ".pmx", SAMPLE + ".vmd"):
-            self.assertIn("[OK] " + name, self.log, "the reading does not name " + name + ":\n%s" % self.log)
+            self.assertIn(name, self.log, "the answer does not name " + name + ":\n%s" % self.log)
             path = os.path.join(self.out, name)
             self.assertTrue(os.path.isfile(path), "the artifact is missing: " + name)
             self.assertGreater(os.path.getsize(path), 0, "the artifact is empty: " + name)

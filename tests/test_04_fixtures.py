@@ -54,6 +54,14 @@ def run_generate(out_dir, spec_dir=None):
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
+def answer_data(log):
+    """答案的 data：脚本把它当成一行 JSON 写到 stdout，拒绝与诊断都走 stderr。"""
+    for line in log.splitlines():
+        if line.startswith("{"):
+            return json.loads(line)
+    return {}
+
+
 def scratch(name):
     path = os.path.join(WORK, name)
     shutil.rmtree(path, ignore_errors=True)
@@ -494,22 +502,26 @@ class TheDefaultSpecDirTest(unittest.TestCase):
         cls.rc, cls.log = run_generate(cls.out)
 
     def test_the_run_never_invents_a_spec_dir_of_its_own(self):
-        printed = self.log.replace(os.sep, "/")
-        self.assertIn(self.default.replace(os.sep, "/"), printed,
-                      "the reading does not name <exe dir>/fixtures/specs (%s):\n%s" % (self.default, self.log))
+        named = str(answer_data(self.log).get("spec_dir") or "") or self.log
+        self.assertIn(self.default.replace(os.sep, "/"), named.replace(os.sep, "/").replace("\\\\", "/"),
+                      "the answer does not name <exe dir>/fixtures/specs (%s):\n%s" % (self.default, self.log))
 
     def test_a_missing_default_spec_dir_is_named_and_leaves_nothing_behind(self):
         written = tree(self.out)
         if os.path.isdir(self.default):
             self.assertEqual(0, self.rc, "the default spec dir %s exists, yet the run came back red:\n%s"
                              % (self.default, self.log))
-            self.assertIn("[INFO] spec dir: " + self.default.replace(os.sep, "/"), self.log.replace(os.sep, "/"),
-                          "the run read another directory than the one beside the executable:\n%s" % self.log)
+            self.assertEqual(str(answer_data(self.log).get("spec_dir") or "").replace(os.sep, "/"),
+                             self.default.replace(os.sep, "/"),
+                             "the run read another directory than the one beside the executable:\n%s" % self.log)
             self.assertTrue(written, "the run wrote not one file into " + self.out)
             print("[INFO] default spec dir present: %s -> rc=%d, %d file(s) written"
                   % (self.default, self.rc, len(written)))
             return
-        self.assertEqual(2, self.rc, "the default spec dir is absent and the run came back green:\n%s" % self.log)
+        self.assertEqual(1, self.rc,
+                         "the default spec dir is absent and the run did not answer ok=false (rc=1):\n%s" % self.log)
+        self.assertIn(self.default.replace(os.sep, "/"), self.log.replace(os.sep, "/").replace("\\\\", "/"),
+                      "the refusal does not name the directory it looked in:\n%s" % self.log)
         self.assertEqual([], written,
                          "a run that could not find its spec dir still wrote files: " + ", ".join(written))
         print("[INFO] default spec dir absent: %s -> rc=%d, nothing written, the reading names it"

@@ -1,12 +1,10 @@
 #include "operators/digest_family.h"
 
-#include "core/log_line.h"
 #include "core/switch.h"
+#include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
-#include "operators/answer.h"
-#include "operators/reading_text.h"
 #include "operators/values.h"
 
 #include <cstddef>
@@ -138,9 +136,45 @@ BytesOfOneScope bytes_of_one_scope(ScopeReport scope, const EditData &edit) {
     return out;
 }
 
+//   One digest's cells: the scope of this session's bytes it was taken over, the digest itself and the frame it is
+//   about (-1 when the scope is the edit data, which is no frame).
+struct DigestCells {
+    std::string scope;
+    std::string value;
+    int frame = -1;
+};
+
+//   The timeline's cells: the span the document's own cell carries and the end derived from the keys of every motion
+//   and the camera track, beside the camera track itself.
+struct TimelineCells {
+    int start_frame = 0;
+    int end_frame = 0;
+    int fps = 0;
+    bool end_pinned = false;
+    int pinned_end = 0;
+    std::size_t camera_keys = 0;
+    int camera_end = -1;
+};
+
+void write_the_digest_data(OperatorData &data, const DigestCells &cells) {
+    data.key("scope").text(cells.scope);
+    data.key("value").text(cells.value);
+    data.key("frame").integer(cells.frame);
+}
+
+void write_the_timeline_data(OperatorData &data, const TimelineCells &cells) {
+    data.key("start_frame").integer(cells.start_frame);
+    data.key("end_frame").integer(cells.end_frame);
+    data.key("fps").integer(cells.fps);
+    data.key("end_pinned").truth(cells.end_pinned);
+    data.key("pinned_end").integer(cells.pinned_end);
+    data.key("camera_keys").integer(static_cast<long long>(cells.camera_keys));
+    data.key("camera_end").integer(cells.camera_end);
+}
+
 //   One call's digest answer, filled once and said by both names this family answers to.
 struct DigestOfACall {
-    DigestReading cells;
+    DigestCells cells;
     bool ok = true;
     std::string refusal;
 };
@@ -216,65 +250,43 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
     return out;
 }
 
-std::string line_of_the_digest(const DigestReading &digest) {
-    return "content_digest: scope=" + digest.scope + " value=" + digest.value +
-           " (named by this request; the 64 hex digits are the sha256 of the bytes of that scope, except the"
-           " edit-data scope: it answers this version's identity, 64 hex digits that are not sha256, so a version"
-           " that is still this one costs nothing to name)";
-}
-
-Answer an_answer_of_the_digest(const DigestOfACall &computed, AnswerShape shape) {
+Answer an_answer_of_the_digest(const DigestOfACall &computed, OperatorData data) {
     Answer answer;
-    answer.reading.shape = shape;
-    answer.reading.text = digest_text(computed.cells);
-    if (!computed.ok)
+    if (!computed.ok) {
         answer.refuse(computed.refusal);
-    else
-        answer.log.assign(1, log_line(LogLevel::Ok, line_of_the_digest(computed.cells)));
+        return answer;
+    }
+    write_the_digest_data(data, computed.cells);
     return answer;
 }
 
 //   The reading-shaped face of the content digest: the scope, the value and the frame of it.
-Answer digest(const Params &params, const EditData &edit, const session::View &view, const session::EditStack &) {
-    return an_answer_of_the_digest(digest_of_a_call(params, edit, view), AnswerShape::Digest);
+Answer digest(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
+              const session::EditStack &) {
+    return an_answer_of_the_digest(digest_of_a_call(params, edit, view), data);
 }
 
-//   The operator's own face: one scope's bytes reduced to 64 hex digits, said in its one line.
-Answer content_digest(const Params &params, const EditData &edit, const session::View &view,
+//   The operator's own face: one scope's bytes reduced to 64 hex digits.
+Answer content_digest(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
                       const session::EditStack &) {
-    return an_answer_of_the_digest(digest_of_a_call(params, edit, view), AnswerShape::Text);
+    return an_answer_of_the_digest(digest_of_a_call(params, edit, view), data);
 }
 
 //   The timeline itself: the span the document's own cell carries, the end derived from the keys of every motion and
 //   the camera track, and the track beside it. Nothing here assembles a picture or moves the cursor.
-Answer timeline(const Params &, const EditData &edit, const session::View &, const session::EditStack &) {
-    const TimelineValue &timeline = edit.project().timeline();
-    TimelineReading reading;
-    reading.start_frame = static_cast<int>(edit.start_frame());
-    reading.end_frame = static_cast<int>(end_of_the_timeline(edit));
-    reading.fps = timeline.fps();
-    reading.end_pinned = timeline.end_pinned();
-    reading.pinned_end = static_cast<int>(timeline.pinned_end());
-    reading.camera_keys = camera_keys(edit);
-    reading.camera_end = reading.camera_keys == 0 ? -1 : static_cast<int>(camera_track_end(edit));
+Answer timeline(const Params &, OperatorData data, const EditData &edit, const session::View &,
+                const session::EditStack &) {
+    const TimelineValue &timeline_value = edit.project().timeline();
+    TimelineCells cells;
+    cells.start_frame = static_cast<int>(edit.start_frame());
+    cells.end_frame = static_cast<int>(end_of_the_timeline(edit));
+    cells.fps = timeline_value.fps();
+    cells.end_pinned = timeline_value.end_pinned();
+    cells.pinned_end = static_cast<int>(timeline_value.pinned_end());
+    cells.camera_keys = camera_keys(edit);
+    cells.camera_end = cells.camera_keys == 0 ? -1 : static_cast<int>(camera_track_end(edit));
+    write_the_timeline_data(data, cells);
     Answer answer;
-    answer.reading.shape = AnswerShape::Timeline;
-    answer.reading.text = timeline_text(reading);
-    answer.log.assign(
-        1,
-        log_line(LogLevel::Ok,
-                 "timeline: this session's timeline starts at " + std::to_string(reading.start_frame) + ", runs at " +
-                     std::to_string(reading.fps) + " frame(s) per second, and is laid out to frame " +
-                     std::to_string(reading.end_frame) +
-                     " (the right edge the time view is drawn to; the end is derived from the keys of every motion"
-                     " and the camera track, and it answers again while the value stands where it stood). Its end is " +
-                     (reading.end_pinned ? "pinned to frame " + std::to_string(reading.pinned_end)
-                                         : std::string("not pinned")) +
-                     (reading.camera_keys == 0
-                          ? std::string(" and the camera track holds no key")
-                          : " and the camera track holds " + std::to_string(reading.camera_keys) +
-                                " key(s), the last of them at frame " + std::to_string(reading.camera_end)) +
-                     "; this is a reading: it wrote nothing"));
     return answer;
 }
 
@@ -332,21 +344,21 @@ void register_the_digest_family() {
         " The answer names the scope, the 64 hex digits and the frame it is about; a request that pins a"
         " frame, a start frame or a preview to something this session is not on is refused by name";
     digest_op.params = params_of_a_digest();
-    digest_op.answer_data =
-        AnswerData{"the scope of this session's bytes the digest was taken over, the digest itself, and the"
-                   " frame it is about",
-                   {{"scope", DataType::Text}, {"value", DataType::Text}, {"frame", DataType::Integer}}};
+    digest_op.declares_the_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_the_digest_data(data, DigestCells{});
+    };
     add_operator(digest_op);
 
     Operator content_digest_op = a_digest_reading("content_digest", OperatorVisibility::Visible, content_digest);
-    content_digest_op.summary = "compute the digest of one scope of this session in its one line: the same scopes the"
-                                " digest reading answers with (the edit-data scope is this version's identity, 64 hex"
-                                " digits that are not sha256; the other two are sha256 content digests)";
+    content_digest_op.summary = "compute the digest of one scope of this session: the same scopes the digest reading"
+                                " answers with (the edit-data scope is this version's identity, 64 hex digits that are"
+                                " not sha256; the other two are sha256 content digests)";
     content_digest_op.params = params_of_a_digest();
-    content_digest_op.answer_data =
-        AnswerData{"the scope of this session's bytes the digest was taken over, the digest itself, and the"
-                   " frame it is about",
-                   {{"scope", DataType::Text}, {"value", DataType::Text}, {"frame", DataType::Integer}}};
+    content_digest_op.declares_the_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_the_digest_data(data, DigestCells{});
+    };
     add_operator(content_digest_op);
 
     Operator timeline_op = a_digest_reading("timeline", OperatorVisibility::Internal, timeline);
@@ -355,15 +367,10 @@ void register_the_digest_family() {
         " time view is drawn to), how fast it runs, whether its end was pinned and to which frame, and"
         " the camera track beside it (how many keys it holds and where the last one stands). The end is"
         " derived from the keys of every motion and the camera track";
-    timeline_op.answer_data =
-        AnswerData{"the span this session's timeline carries, where its end comes from, and the camera track beside it",
-                   {{"start_frame", DataType::Integer},
-                    {"end_frame", DataType::Integer},
-                    {"fps", DataType::Integer},
-                    {"end_pinned", DataType::Boolean},
-                    {"pinned_end", DataType::Integer},
-                    {"camera_keys", DataType::Integer},
-                    {"camera_end", DataType::Integer}}};
+    timeline_op.declares_the_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_the_timeline_data(data, TimelineCells{});
+    };
     add_operator(timeline_op);
 }
 

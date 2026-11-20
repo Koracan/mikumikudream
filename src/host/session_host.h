@@ -1,5 +1,6 @@
 #pragma once
 
+#include "io/data_sink.h"
 #include "operators/answer.h"
 #include "operators/door.h"
 #include "operators/operator.h"
@@ -57,8 +58,10 @@ class SessionHost {
     SessionHost(SessionHost &&) = delete;
     SessionHost &operator=(SessionHost &&) = delete;
 
+    //   The sink is the front end's own: it exists before the call and this host hands it to the door, so the answer's
+    //   typed values land where the caller that will read them put them. A caller with no reader passes none.
     operators::CallStatus call(const std::string &name, const operators::Params &params,
-                               operators::OperatorResult &answer);
+                               operators::OperatorResult &answer, io::DataSink *sink = &io::null_sink());
 
     //   A script stands on this host's session: the scope the script opens here is the one the door lands the calls
     //   made inside it on, so the front end that runs a script never reaches for the session itself.

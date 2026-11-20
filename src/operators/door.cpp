@@ -1,6 +1,5 @@
 #include "operators/door.h"
 
-#include "operators/data_cell.h"
 #include "operators/derived_store.h"
 #include "operators/registry.h"
 #include "operators/state.h"
@@ -203,12 +202,6 @@ CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &par
     const OperatorData data(*sink);
     out = the_operator->implementation_(params, the_session, state(), data);
     out.data = data;
-    //   What the answer wrote against the cell it declared: the door is the one place every answer passes, so a key
-    //   written without a declaration and a declaration with no key behind it are both said here and nowhere else.
-    if (data_cell_is_reconciled()) {
-        if (const std::string why = data_cell_problem(*the_operator, out.reading.text, out.refused); !why.empty())
-            out.log.push_back(log_line(LogLevel::Warn, why));
-    }
     return CallStatus::Ran;
 }
 
@@ -223,10 +216,9 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, ses
         ++the_scope_.calls;
         if (depth > the_scope_.deepest)
             the_scope_.deepest = depth;
-        //   A refused answer did nothing, whatever its type may write: the name this scope would name a checkpoint
-        //   after is the last call that wrote the edit data and did not refuse.
-        if (status == CallStatus::Ran && !out.refused && the_operator != nullptr &&
-            the_operator->declaration.writes.document)
+        //   An answer that is not ok did nothing, whatever its type may write: the name this scope would name a
+        //   checkpoint after is the last call that wrote the edit data and judged yes.
+        if (status == CallStatus::Ran && out.ok && the_operator != nullptr && the_operator->declaration.writes.document)
             the_scope_.last_write = name;
         const Writes writes = the_operator == nullptr ? Writes{} : the_operator->declaration.writes;
         if (a_listener_reads_the_call(listeners_, name, writes, status, depth)) {

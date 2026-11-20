@@ -6,5 +6,6 @@ if not path:
     print('nothing was opened: the person cancelled')
 else:
     answer = mmdm.invoke_operator('open_project', path=path)
-    for line in answer['log']:
-        print(line)
+    print(answer['data'])
+    if answer['error']:
+        print(answer['error'])

@@ -6,13 +6,11 @@
 #include "gui/language.h"
 #include "gui/window.h"
 
-#include "io/json_writer.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
 #include "session/view_write.h"
 
-#include <QtCore/QFileInfo>
 #include <QtCore/QMetaEnum>
 #include <QtCore/QPointF>
 #include <QtCore/QRectF>
@@ -32,6 +30,7 @@
 #include <cstdlib>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace mmdm {
@@ -40,9 +39,8 @@ namespace {
 
 using operators::add_operator;
 using operators::Answer;
-using operators::AnswerData;
 using operators::AnswerWith;
-using operators::DataType;
+using operators::OperatorData;
 using operators::Params;
 
 //   The words a press of one key stands for: a plain key carries no text of its own, and a cell that holds the keyboard
@@ -63,8 +61,8 @@ QString typed_text_of(int key, bool shift) {
     return QString();
 }
 
-//   The pointer's own shape, under the name Qt's enum gives it: the reading a script compares against, since no picture
-//   of a window carries the pointer that would be drawn over it.
+//   The pointer's own shape, under the name Qt's enum gives it: no picture of a window carries the pointer that would
+//   be drawn over it.
 std::string cursor_shape_text(const QCursor &cursor) {
     const QMetaEnum shapes = QMetaEnum::fromType<Qt::CursorShape>();
     const char *name = shapes.valueToKey(static_cast<int>(cursor.shape()));
@@ -119,121 +117,362 @@ std::string name_of(const QQuickItem *item) {
     return std::string();
 }
 
-//   One row of the properties panel as the reading spells it: which cell it is, the number it shows, the words beside
-//   it and (for a pose cell) whether it can be typed into.
-std::string a_cell_row(const PropertiesPanel::Cell &cell, bool with_the_enabled_bit) {
-    std::string row = std::string("{\"component\":") + a_quoted(cell.component) +
-                      ",\"value\":" + json::number(cell.value) + ",\"text\":" + a_quoted(cell.text);
+//   One item of this window as the roster names it: its name, the class the C++ side really sees, whether it is on
+//   screen and the pair it occupies. A popup (a menu) carries no item geometry, so its pair is zero.
+struct WidgetCell {
+    std::string name;
+    std::string klass;
+    bool visible = false;
+    int x = 0;
+    int y = 0;
+    int width = 0;
+    int height = 0;
+};
+
+WidgetCell a_widget_cell(const std::string &name, const QObject &item) {
+    WidgetCell cell;
+    cell.name = name;
+    cell.klass = item.metaObject()->className();
+    if (const QQuickItem *as_an_item = qobject_cast<const QQuickItem *>(&item)) {
+        cell.visible = as_an_item->isVisible();
+        //   The corner is the scene's, because a pointer call aims with window pixels: a pair without its corner is a
+        //   size and not a place.
+        const QPointF corner = as_an_item->mapToScene(QPointF(0.0, 0.0));
+        cell.x = static_cast<int>(corner.x());
+        cell.y = static_cast<int>(corner.y());
+        cell.width = static_cast<int>(as_an_item->width());
+        cell.height = static_cast<int>(as_an_item->height());
+    } else if (const QWindow *as_a_window = qobject_cast<const QWindow *>(&item)) {
+        cell.visible = as_a_window->isVisible();
+        cell.width = as_a_window->width();
+        cell.height = as_a_window->height();
+    } else {
+        cell.visible = item.property("visible").toBool();
+    }
+    return cell;
+}
+
+void write_the_widget_cell(OperatorData &data, const WidgetCell &cell) {
+    data.begin_object();
+    data.key("name").text(cell.name);
+    data.key("class").text(cell.klass);
+    data.key("visible").truth(cell.visible);
+    data.key("x").integer(cell.x);
+    data.key("y").integer(cell.y);
+    data.key("width").integer(cell.width);
+    data.key("height").integer(cell.height);
+    data.end_object();
+}
+
+//   One row of the properties panel: which cell it is, the number it shows, the words beside it and (for a pose cell)
+//   whether it can be typed into.
+void write_a_cell_row(OperatorData &data, const PropertiesPanel::Cell &cell, bool with_the_enabled_bit) {
+    data.begin_object();
+    data.key("component").text(cell.component);
+    data.key("value").number(cell.value);
+    data.key("text").text(cell.text);
     if (with_the_enabled_bit)
-        row += ",\"enabled\":" + std::string(cell.enabled ? "true" : "false");
-    return row + "}";
+        data.key("enabled").truth(cell.enabled);
+    data.end_object();
 }
 
 //   The properties panel's own cells: which of its four pages it shows, the seven pose rows with the one bit that says
 //   whether a row can be typed into, the two lines it prints, the camera's numbers, and the sentence the last field call
-//   refused with. Every one of them is read off the panel as it stands.
-std::string panel_cells(const PropertiesPanel &panel) {
-    const PropertiesPanel::LiveFields live = panel.live_fields();
-    std::string values;
+//   refused with.
+void write_the_properties_panel(OperatorData &data, const PropertiesPanel::LiveFields &live) {
+    data.key("visible").begin_object();
+    data.key("bone").truth(live.visible.bone);
+    data.key("transform").truth(live.visible.transform);
+    data.key("morph").truth(live.visible.morph);
+    data.key("camera").truth(live.visible.camera);
+    data.end_object();
+    data.key("rows").integer(static_cast<long long>(live.values.size()));
+    data.key("values").begin_array();
     for (const PropertiesPanel::Cell &cell : live.values)
-        values += (values.empty() ? "" : ",") + a_cell_row(cell, true);
-    std::string camera_values;
+        write_a_cell_row(data, cell, true);
+    data.end_array();
+    data.key("pose_line").text(live.pose_line);
+    data.key("morph").begin_object();
+    data.key("name").text(live.morph);
+    data.key("weight").number(live.morph_weight);
+    data.key("enabled").truth(live.morph_enabled);
+    data.key("text").text(live.morph_text);
+    data.end_object();
+    data.key("camera").begin_object();
+    data.key("line").text(live.camera_line);
+    data.key("perspective").truth(live.camera_perspective);
+    data.key("values").begin_array();
     for (const PropertiesPanel::Cell &cell : live.camera_values)
-        camera_values += (camera_values.empty() ? "" : ",") + a_cell_row(cell, false);
-    return std::string("{\"visible\":{\"bone\":") + (live.visible.bone ? "true" : "false") +
-           ",\"transform\":" + (live.visible.transform ? "true" : "false") +
-           ",\"morph\":" + (live.visible.morph ? "true" : "false") +
-           ",\"camera\":" + (live.visible.camera ? "true" : "false") +
-           "},\"rows\":" + an_integer(static_cast<long long>(live.values.size())) + ",\"values\":[" + values +
-           "],\"pose_line\":" + a_quoted(live.pose_line) + ",\"morph\":{\"name\":" + a_quoted(live.morph) +
-           ",\"weight\":" + json::number(live.morph_weight) +
-           ",\"enabled\":" + (live.morph_enabled ? "true" : "false") + ",\"text\":" + a_quoted(live.morph_text) +
-           "},\"camera\":{\"line\":" + a_quoted(live.camera_line) +
-           ",\"perspective\":" + (live.camera_perspective ? "true" : "false") + ",\"values\":[" + camera_values +
-           "]},\"problem\":" + a_quoted(live.problem) + "}";
+        write_a_cell_row(data, cell, false);
+    data.end_array();
+    data.end_object();
+    data.key("problem").text(live.problem);
+}
+
+PropertiesPanel::LiveFields live_fields_with_a_row() {
+    PropertiesPanel::LiveFields live;
+    live.values.push_back(PropertiesPanel::Cell{});
+    live.camera_values.push_back(PropertiesPanel::Cell{});
+    return live;
 }
 
 //   The time view's own cells: the frames it spans, the rows it shows, and the three window-private cells it is scrolled
-//   and zoomed by. The filter is the name of the one it shows by, which is the same name a call of this layer takes.
-std::string time_view_cells(const TimeView &view) {
+//   and zoomed by.
+struct TimeViewCells {
+    long long frame = 0;
+    long long start_frame = 0;
+    long long end_frame = 0;
+    long long rows = 0;
+    std::string filter;
+    long long zoom = 0;
+    long long scroll_frame = 0;
+    long long scroll_row = 0;
+    long long line_x = 0;
+};
+
+void write_the_time_view_cells(OperatorData &data, const TimeViewCells &cells) {
+    data.key("frame").integer(cells.frame);
+    data.key("start_frame").integer(cells.start_frame);
+    data.key("end_frame").integer(cells.end_frame);
+    data.key("rows").integer(cells.rows);
+    data.key("filter").text(cells.filter);
+    data.key("zoom").integer(cells.zoom);
+    data.key("scroll_frame").integer(cells.scroll_frame);
+    data.key("scroll_row").integer(cells.scroll_row);
+    data.key("line_x").integer(cells.line_x);
+}
+
+TimeViewCells time_view_cells_of(const TimeView &view) {
     const TimeView::Display display = view.display();
-    return std::string("{\"frame\":") + an_integer(view.frame()) +
-           ",\"start_frame\":" + an_integer(view.start_frame()) + ",\"end_frame\":" + an_integer(view.end_frame()) +
-           ",\"rows\":" + an_integer(static_cast<long long>(view.drawn_count())) +
-           ",\"filter\":" + a_quoted(row_filter_name(display.filter)) +
-           ",\"zoom\":" + an_integer(display.px_per_frame) + ",\"scroll_frame\":" + an_integer(display.scroll_frame) +
-           ",\"scroll_row\":" + an_integer(display.scroll_row) + ",\"line_x\":" + an_integer(view.line_x()) + "}";
+    TimeViewCells cells;
+    cells.frame = view.frame();
+    cells.start_frame = view.start_frame();
+    cells.end_frame = view.end_frame();
+    cells.rows = static_cast<long long>(view.drawn_count());
+    cells.filter = row_filter_name(display.filter);
+    cells.zoom = display.px_per_frame;
+    cells.scroll_frame = display.scroll_frame;
+    cells.scroll_row = display.scroll_row;
+    cells.line_x = view.line_x();
+    return cells;
 }
 
 //   The console panel's own cells: the text it has appended and how many lines its own input let through. The count is
 //   the panel's door and not the operator's, so a line that only reached the operator is in the text and not in it.
-std::string console_cells(const ConsolePanel &panel) {
-    return std::string("{\"output\":") + a_quoted(panel.output_text()) + ",\"lines\":" + an_integer(panel.lines()) +
-           "}";
+struct ConsoleCells {
+    std::string output;
+    long long lines = 0;
+};
+
+void write_the_console_cells(OperatorData &data, const ConsoleCells &cells) {
+    data.key("output").text(cells.output);
+    data.key("lines").integer(cells.lines);
 }
 
-//   The roster: every key item this window carries right now, as its own cell. The class is the one the item really is
-//   (a QML type's own C++ name), and an item that is not in the scene is not on the roster at all.
-std::string widget_roster(MainWindow &window) {
-    std::string out = "[";
-    for (const KeyWidget &key : key_widgets()) {
-        QObject *item = window.widget_named(key.name);
-        if (item == nullptr)
-            continue;
-        out += (out.size() > 1 ? "," : "");
-        out += a_widget_cell(key.name, *item);
-    }
-    return out + "]";
-}
-
-//   The menu table as one object: how many entries each menu holds, separators included, which is the count a reader of
-//   the window's own menus sees.
-std::string menu_table_text(MainWindow &window) {
-    std::string out = "{";
+//   The menu table: how many entries each menu holds, separators included, which is the count a reader of the window's
+//   own menus sees.
+std::vector<std::pair<std::string, long long>> menu_counts(const MainWindow *window) {
+    std::vector<std::pair<std::string, long long>> out;
     for (const MenuTitle &one : menus())
-        out += (out.size() > 1 ? "," : "") + a_quoted(one.object_name) + ":" +
-               an_integer(window.rows_in_the_menu(one.object_name));
-    return out + "}";
+        out.emplace_back(one.object_name, window != nullptr ? window->rows_in_the_menu(one.object_name) : 0);
+    return out;
 }
 
 //   The menu this window builds, row by row: the stable name, the menu it stands in, the operator or the script it lands
 //   on, the words it shows in the language this run speaks, and the combination the one key table gives it.
-std::string menu_rows_text(MainWindow &window) {
-    std::string out = "[";
+struct MenuRowFacts {
+    std::string name;
+    std::string menu;
+    std::string landing;
+    std::string command;
+    std::string label;
+    std::string shortcut;
+};
+
+std::vector<MenuRowFacts> menu_row_facts(const MainWindow *window) {
+    std::vector<MenuRowFacts> out;
     for (const MenuAction &row : menu_actions()) {
-        const MenuRow *shown = window.row(row.name);
-        out += (out.size() > 1 ? "," : "");
-        out += std::string("{\"name\":") + a_quoted(row.name) + ",\"menu\":" + a_quoted(row.menu) +
-               ",\"landing\":" + a_quoted(row.landing == Landing::Call ? "call" : "script") +
-               ",\"command\":" + a_quoted(row.command) +
-               ",\"label\":" + a_quoted(an_action_label(row.name).toStdString()) +
-               ",\"shortcut\":" + a_quoted(shown != nullptr ? shown->shortcut_text : std::string()) + "}";
+        MenuRowFacts facts;
+        facts.name = row.name;
+        facts.menu = row.menu;
+        facts.landing = row.landing == Landing::Call ? "call" : "script";
+        facts.command = row.command;
+        facts.label = an_action_label(row.name).toStdString();
+        const MenuRow *shown = window != nullptr ? window->row(row.name) : nullptr;
+        facts.shortcut = shown != nullptr ? shown->shortcut_text : std::string();
+        out.push_back(std::move(facts));
     }
-    return out + "]";
+    return out;
+}
+
+void write_the_menu_rows(OperatorData &data, const std::vector<MenuRowFacts> &rows) {
+    data.begin_array();
+    for (const MenuRowFacts &row : rows) {
+        data.begin_object();
+        data.key("name").text(row.name);
+        data.key("menu").text(row.menu);
+        data.key("landing").text(row.landing);
+        data.key("command").text(row.command);
+        data.key("label").text(row.label);
+        data.key("shortcut").text(row.shortcut);
+        data.end_object();
+    }
+    data.end_array();
+}
+
+//   One key item this window carries, and whether this window has it at all.
+struct KeyWidgetFacts {
+    std::string name;
+    std::string what;
+    bool present = false;
+};
+
+void write_the_key_widgets(OperatorData &data, const std::vector<KeyWidgetFacts> &widgets) {
+    data.begin_array();
+    for (const KeyWidgetFacts &one : widgets) {
+        data.begin_object();
+        data.key("name").text(one.name);
+        data.key("what").text(one.what);
+        data.key("present").truth(one.present);
+        data.end_object();
+    }
+    data.end_array();
 }
 
 //   What this window can do: the key items it carries, the languages it speaks, the calls this build registers and the
 //   menu it builds. It is the window's own table read once, so a reader can judge that every row names a call this build
 //   really answers.
-std::string capability_text(MainWindow &window) {
-    std::string widgets = "[";
-    bool first = true;
-    for (const KeyWidget &key : key_widgets()) {
-        widgets += first ? "" : ",";
-        first = false;
-        widgets += std::string("{\"name\":") + a_quoted(key.name) + ",\"what\":" + a_quoted(key.what) +
-                   ",\"present\":" + (window.widget_named(key.name) != nullptr ? "true" : "false") + "}";
-    }
-    widgets += "]";
-    std::string languages;
-    for (const std::string &one : supported_languages())
-        languages += (languages.empty() ? "" : ",") + a_quoted(one);
-    std::string calls;
-    for (const std::string &one : operators::Registry::instance().names())
-        calls += (calls.empty() ? "" : ",") + a_quoted(one);
-    return std::string("{\"widgets\":") + widgets + ",\"languages\":[" + languages +
-           "],\"operators\":" + an_integer(static_cast<long long>(operators::Registry::instance().names().size())) +
-           ",\"calls\":[" + calls + "],\"menu\":" + menu_rows_text(window) + "}";
+void write_the_capability_data(OperatorData &data, const std::vector<KeyWidgetFacts> &widgets,
+                               const std::vector<std::string> &languages, const std::vector<std::string> &calls,
+                               const std::vector<MenuRowFacts> &menu_rows) {
+    data.key("widgets");
+    write_the_key_widgets(data, widgets);
+    data.key("languages").begin_array();
+    for (const std::string &one : languages)
+        data.text(one);
+    data.end_array();
+    data.key("operators").integer(static_cast<long long>(calls.size()));
+    data.key("calls").begin_array();
+    for (const std::string &one : calls)
+        data.text(one);
+    data.end_array();
+    data.key("menu");
+    write_the_menu_rows(data, menu_rows);
+}
+
+//   This window, read now: what it is called, whether it is shown, how big it is, what holds the focus, the menu it
+//   carries and how many rows the session stands on.
+struct WindowFacts {
+    std::string name;
+    std::string title;
+    bool visible = false;
+    long long width = 0;
+    long long height = 0;
+    std::string focus;
+    bool has_window = false;
+    std::string platform;
+    long long viewport_width = 0;
+    long long viewport_height = 0;
+    long long time_view_height = 0;
+    std::vector<std::pair<std::string, long long>> menus;
+    long long rows = 0;
+};
+
+void write_the_window_data(OperatorData &data, const WindowFacts &facts) {
+    data.key("name").text(facts.name);
+    data.key("title").text(facts.title);
+    data.key("visible").truth(facts.visible);
+    data.key("width").integer(facts.width);
+    data.key("height").integer(facts.height);
+    data.key("focus").text(facts.focus);
+    data.key("has_window").truth(facts.has_window);
+    data.key("platform").text(facts.platform);
+    data.key("viewport_width").integer(facts.viewport_width);
+    data.key("viewport_height").integer(facts.viewport_height);
+    data.key("time_view_height").integer(facts.time_view_height);
+    data.key("menus").begin_object();
+    for (const std::pair<std::string, long long> &one : facts.menus)
+        data.key(one.first).integer(one.second);
+    data.end_object();
+    data.key("rows").integer(facts.rows);
+}
+
+//   One dock's close: which dock, which panel it is, how it was closed, the panel cells on both sides of it and the
+//   counters of the close.
+struct DockCloseFacts {
+    std::string dock;
+    std::string panel;
+    bool was_visible = false;
+    long long closes_before = 0;
+    long long closes_after = 0;
+    bool visible = false;
+    session::AppViewFlags before;
+    session::AppViewFlags after;
+};
+
+void write_the_dock_close_data(OperatorData &data, const DockCloseFacts &facts) {
+    data.key("dock").text(facts.dock);
+    data.key("panel").text(facts.panel);
+    data.key("how").text("button");
+    data.key("was_visible").truth(facts.was_visible);
+    data.key("closes_before").integer(facts.closes_before);
+    data.key("closes_after").integer(facts.closes_after);
+    data.key("visible").truth(facts.visible);
+    data.key("before").begin_object();
+    write_the_panel_switches(data, facts.before);
+    data.end_object();
+    data.key("after").begin_object();
+    write_the_panel_switches(data, facts.after);
+    data.end_object();
+}
+
+//   One key pressed into the window: the press, the focus it found and left, the row of the key table it is bound by,
+//   the call it landed on and whether the item that holds the keyboard took it.
+struct KeyPressFacts {
+    std::string key;
+    std::string focus_before;
+    std::string focus_after;
+    bool bound = false;
+    std::string lands_on;
+    std::string landed;
+    bool accepted = false;
+};
+
+void write_the_key_press_data(OperatorData &data, const KeyPressFacts &facts) {
+    data.key("key").text(facts.key);
+    data.key("focus_before").text(facts.focus_before);
+    data.key("focus_after").text(facts.focus_after);
+    data.key("bound").truth(facts.bound);
+    data.key("lands_on").text(facts.lands_on);
+    data.key("landed").text(facts.landed);
+    data.key("accepted").truth(facts.accepted);
+}
+
+//   One pointer event handed to the item tree: the item it landed on, the pixel it stood on in both spellings, where
+//   the keyboard stands after it, and the shape the pointer carries there.
+struct WindowPointerFacts {
+    bool on_an_item = false;
+    std::string item;
+    double x = 0.0;
+    double y = 0.0;
+    long long device_x = 0;
+    long long device_y = 0;
+    std::string focus;
+    std::string cursor;
+};
+
+void write_the_window_pointer_data(OperatorData &data, const WindowPointerFacts &facts) {
+    data.key("item");
+    if (facts.on_an_item)
+        data.text(facts.item);
+    else
+        data.null();
+    data.key("x").number(facts.x);
+    data.key("y").number(facts.y);
+    data.key("device_x").integer(facts.device_x);
+    data.key("device_y").integer(facts.device_y);
+    data.key("focus").text(facts.focus);
+    data.key("cursor").text(facts.cursor);
 }
 
 }
@@ -250,27 +489,25 @@ void register_the_window_calls() {
         },
         "grab the whole window and write it as a PNG: the answer names the size, the colours and the byte count of"
         " what it wrote",
-        AnswerData{"the PNG this call wrote and how big it is",
-                   {{"path", DataType::Text},
-                    {"width", DataType::Integer},
-                    {"height", DataType::Integer},
-                    {"bytes", DataType::Integer}}},
-        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+        [](io::DataSink &sink) {
+            OperatorData data(sink);
+            write_the_picture_file_data(data, ManifestEntry{"window_screenshot", std::string(), std::string(), 0}, 0,
+                                        0);
+        },
+        [](const Params &params, OperatorData data, const EditData &, const session::View &,
+           const session::EditStack &) {
             Answer answer;
             MainWindow *window = window_or_nothing("screenshot", answer);
             if (window == nullptr)
                 return answer;
-            answer.reading.shape = operators::AnswerShape::Text;
             const std::string path = operators::param_text(params, "path");
             if (path.empty()) {
                 answer.refuse("screenshot: refusing: the path is empty; nothing was written");
-                answer.reading.text = answer.refusal;
                 return answer;
             }
             QQuickWindow *the_window = window->window();
             if (the_window == nullptr) {
                 answer.refuse("screenshot: refusing: this run has no window on a display; nothing was written");
-                answer.reading.text = answer.refusal;
                 return answer;
             }
             //   The scene draws into its own render target, so the grab is asked of the window itself: what comes back
@@ -278,33 +515,37 @@ void register_the_window_calls() {
             const QImage shot = the_window->grabWindow();
             if (shot.isNull() || !shot.save(QString::fromStdString(path), "PNG")) {
                 answer.refuse("screenshot: refusing: '" + path + "' cannot be written as a PNG; nothing was written");
-                answer.reading.text = answer.refusal;
                 return answer;
             }
-            const QFileInfo written(QString::fromStdString(path));
-            answer.reading.text =
-                std::string("{\"path\":") + a_quoted(path) + ",\"width\":" + an_integer(shot.width()) +
-                ",\"height\":" + an_integer(shot.height()) + ",\"bytes\":" + an_integer(written.size()) + "}";
+            ManifestEntry file;
+            std::string why;
+            if (!make_entry("window_screenshot", path, &file, &why)) {
+                answer.refuse("screenshot: refusing: the PNG on disk cannot be read back (" + path + ": " + why +
+                              "); nothing was read");
+                return answer;
+            }
+            write_the_picture_file_data(data, file, shot.width(), shot.height());
             return answer;
         }));
 
     add_operator(a_call_with_data(
         "close_window", "ask the person whether to close this window, and close it when they say yes", {},
-        AnswerData{"whether this window is closed now", {{"closed", DataType::Boolean}}},
-        [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
+        [](io::DataSink &sink) {
+            OperatorData data(sink);
+            data.key("closed").truth(false);
+        },
+        [](const Params &, OperatorData data, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = window_or_nothing("close_window", answer);
             if (window == nullptr)
                 return answer;
-            answer.reading.shape = operators::AnswerShape::Text;
             QQuickWindow *the_window = window->window();
             if (the_window == nullptr) {
                 answer.refuse("close_window: refusing: this run has no window on a display; nothing was done");
-                answer.reading.text = answer.refusal;
                 return answer;
             }
             the_window->close();
-            answer.reading.text = std::string("{\"closed\":") + (the_window->isVisible() ? "false" : "true") + "}";
+            data.key("closed").truth(!the_window->isVisible());
             return answer;
         }));
 
@@ -320,21 +561,16 @@ void register_the_window_calls() {
              " text and the console)",
              MainWindow::dock_names_text(","), operators::ParamType::Text},
         },
-        AnswerData{"which dock was closed, how it was closed and the panel cells on both sides of it",
-                   {{"dock", DataType::Text},
-                    {"panel", DataType::Text},
-                    {"how", DataType::Text},
-                    {"was_visible", DataType::Boolean},
-                    {"closes_before", DataType::Integer},
-                    {"closes_after", DataType::Integer},
-                    {"visible", DataType::Boolean},
-                    {"before", DataType::Object, false, panel_cell_declaration()},
-                    {"after", DataType::Object, false, panel_cell_declaration()}}},
-        [](const Params &params, const EditData &, const session::View &view, const session::EditStack &) {
-            //   The write face this row declares is the view's, as it was before the click and is again after it: the
-            //   cell that really moves is written by the switch_panel call the close waits for, and this answer hands
-            //   the view back untouched.
-            AnswerWith<session::View> answer = a_view_write(view, std::string());
+        [](io::DataSink &sink) {
+            OperatorData data(sink);
+            DockCloseFacts facts;
+            write_the_dock_close_data(data, facts);
+        },
+        [](const Params &params, OperatorData data, const EditData &, const session::View &view,
+           const session::EditStack &) {
+            //   The write face this row declares is the view's: the cell that really moves is written by the
+            //   switch_panel call the close waits for, and this answer hands the view back untouched.
+            AnswerWith<session::View> answer = a_view_write(view);
             MainWindow *window = window_or_nothing("dock_close", answer);
             if (window == nullptr)
                 return answer;
@@ -342,21 +578,20 @@ void register_the_window_calls() {
             if (name != "structure" && name != "properties" && name != "help" && name != "console") {
                 answer.refuse("dock_close: refusing: this window carries no dock named '" + name + "' (" +
                               MainWindow::dock_names_text(", ") + "); nothing was done");
-                answer.reading.text = answer.refusal;
                 return answer;
             }
             const session::AppPanel cell = window->cell_of_a_dock(name);
-            const bool was_visible = window->pane_is_shown(cell);
-            const long long closes_before = window->closes_of(cell);
+            DockCloseFacts facts;
+            facts.dock = name;
+            facts.panel = session::app_panel_name(cell);
+            facts.was_visible = window->pane_is_shown(cell);
+            facts.closes_before = window->closes_of(cell);
             window->close_the_panel(QString::fromStdString(name));
-            const long long closes_after = window->closes_of(cell);
-            answer.reading.text =
-                std::string("{\"dock\":") + a_quoted(name) + ",\"panel\":" + a_quoted(session::app_panel_name(cell)) +
-                ",\"how\":\"button\",\"was_visible\":" + (was_visible ? "true" : "false") +
-                ",\"closes_before\":" + an_integer(closes_before) + ",\"closes_after\":" + an_integer(closes_after) +
-                ",\"visible\":" + (window->pane_is_shown(cell) ? "true" : "false") +
-                ",\"before\":" + panel_switches_text(view.panels()) +
-                ",\"after\":" + panel_switches_text(window->session().view().panels()) + "}";
+            facts.closes_after = window->closes_of(cell);
+            facts.visible = window->pane_is_shown(cell);
+            facts.before = view.panels();
+            facts.after = window->session().view().panels();
+            write_the_dock_close_data(data, facts);
             return answer;
         }));
 
@@ -367,51 +602,36 @@ void register_the_window_calls() {
         "window", {},
         "this window, read now: its title, whether it is shown, its size, what holds the focus, the menu it carries"
         " and how many rows the session stands on",
-        AnswerData{
-            "this window's own cells: what it is called, whether it is shown, how big it is, what holds the focus,"
-            " the menu it carries and how many rows the session stands on",
-            {{"name", DataType::Text},
-             {"title", DataType::Text},
-             {"visible", DataType::Boolean},
-             {"width", DataType::Integer},
-             {"height", DataType::Integer},
-             {"focus", DataType::Text},
-             {"has_window", DataType::Boolean},
-             {"platform", DataType::Text},
-             {"viewport_width", DataType::Integer},
-             {"viewport_height", DataType::Integer},
-             {"time_view_height", DataType::Integer},
-             {"menus",
-              DataType::Object,
-              false,
-              {{"mmdm_menu_file", DataType::Integer},
-               {"mmdm_menu_edit", DataType::Integer},
-               {"mmdm_menu_view", DataType::Integer},
-               {"mmdm_menu_help", DataType::Integer}}},
-             {"rows", DataType::Integer}}},
-        [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
+        [](io::DataSink &sink) {
+            OperatorData data(sink);
+            WindowFacts facts;
+            facts.name = MainWindow::kTheWindowName;
+            facts.menus = menu_counts(nullptr);
+            write_the_window_data(data, facts);
+        },
+        [](const Params &, OperatorData data, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = window_or_nothing("window", answer);
             if (window == nullptr)
                 return answer;
-            answer.reading.shape = operators::AnswerShape::Text;
             const QQuickWindow *the_scene = window->window();
             std::string refusal;
             const ViewportSite canvas = canvas_of_the_window(&refusal);
-            answer.reading.text =
-                std::string("{\"name\":") + a_quoted(MainWindow::kTheWindowName) +
-                ",\"title\":" + a_quoted(window->title_text().toStdString()) +
-                ",\"visible\":" + (the_scene != nullptr && the_scene->isVisible() ? "true" : "false") +
-                ",\"width\":" + an_integer(the_scene != nullptr ? the_scene->width() : 0) +
-                ",\"height\":" + an_integer(the_scene != nullptr ? the_scene->height() : 0) +
-                ",\"focus\":" + a_quoted(window->focus_name()) + ",\"has_window\":" +
-                (QGuiApplication::platformName() != QString::fromUtf8("offscreen") ? "true" : "false") +
-                ",\"platform\":" + a_quoted(QGuiApplication::platformName().toStdString()) +
-                ",\"viewport_width\":" + an_integer(canvas.width) +
-                ",\"viewport_height\":" + an_integer(canvas.height) +
-                ",\"time_view_height\":" + an_integer(window->pane_pixels(session::AppPanel::Timeline)) +
-                ",\"menus\":" + menu_table_text(*window) +
-                ",\"rows\":" + an_integer(static_cast<long long>(window->rows().size())) + "}";
+            WindowFacts facts;
+            facts.name = MainWindow::kTheWindowName;
+            facts.title = window->title_text().toStdString();
+            facts.visible = the_scene != nullptr && the_scene->isVisible();
+            facts.width = the_scene != nullptr ? the_scene->width() : 0;
+            facts.height = the_scene != nullptr ? the_scene->height() : 0;
+            facts.focus = window->focus_name();
+            facts.has_window = QGuiApplication::platformName() != QString::fromUtf8("offscreen");
+            facts.platform = QGuiApplication::platformName().toStdString();
+            facts.viewport_width = canvas.width;
+            facts.viewport_height = canvas.height;
+            facts.time_view_height = window->pane_pixels(session::AppPanel::Timeline);
+            facts.menus = menu_counts(window);
+            facts.rows = static_cast<long long>(window->rows().size());
+            write_the_window_data(data, facts);
             return answer;
         }));
 
@@ -425,165 +645,141 @@ void register_the_window_calls() {
         " lines it let through, and the roster of the key widgets the window carries. It reads no picture and walks no"
         " beat",
         {},
-        AnswerData{"what each widget of this window holds right now, read off those widgets",
-                   {{"refreshes", DataType::Integer},
-                    {"properties",
-                     DataType::Object,
-                     false,
-                     {{"visible",
-                       DataType::Object,
-                       false,
-                       {{"bone", DataType::Boolean},
-                        {"transform", DataType::Boolean},
-                        {"morph", DataType::Boolean},
-                        {"camera", DataType::Boolean}}},
-                      {"rows", DataType::Integer},
-                      {"values",
-                       DataType::List,
-                       false,
-                       {{"component", DataType::Text},
-                        {"value", DataType::Number},
-                        {"text", DataType::Text},
-                        {"enabled", DataType::Boolean}}},
-                      {"pose_line", DataType::Text},
-                      {"morph",
-                       DataType::Object,
-                       false,
-                       {{"name", DataType::Text},
-                        {"weight", DataType::Number},
-                        {"text", DataType::Text},
-                        {"enabled", DataType::Boolean}}},
-                      {"camera",
-                       DataType::Object,
-                       false,
-                       {{"line", DataType::Text},
-                        {"perspective", DataType::Boolean},
-                        {"values",
-                         DataType::List,
-                         false,
-                         {{"component", DataType::Text}, {"value", DataType::Number}, {"text", DataType::Text}}}}},
-                      {"problem", DataType::Text}}},
-                    {"time_view",
-                     DataType::Object,
-                     false,
-                     {{"frame", DataType::Integer},
-                      {"start_frame", DataType::Integer},
-                      {"end_frame", DataType::Integer},
-                      {"rows", DataType::Integer},
-                      {"filter", DataType::Text},
-                      {"zoom", DataType::Integer},
-                      {"scroll_frame", DataType::Integer},
-                      {"scroll_row", DataType::Integer},
-                      {"line_x", DataType::Integer}}},
-                    {"console", DataType::Object, false, {{"output", DataType::Text}, {"lines", DataType::Integer}}},
-                    {"roster",
-                     DataType::List,
-                     false,
-                     {{"name", DataType::Text},
-                      {"class", DataType::Text},
-                      {"visible", DataType::Boolean},
-                      {"x", DataType::Integer},
-                      {"y", DataType::Integer},
-                      {"width", DataType::Integer},
-                      {"height", DataType::Integer}}}}},
-        [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
+        [](io::DataSink &sink) {
+            OperatorData data(sink);
+            data.key("refreshes").integer(0);
+            data.key("properties").begin_object();
+            write_the_properties_panel(data, live_fields_with_a_row());
+            data.end_object();
+            data.key("time_view").begin_object();
+            write_the_time_view_cells(data, TimeViewCells{});
+            data.end_object();
+            data.key("console").begin_object();
+            write_the_console_cells(data, ConsoleCells{});
+            data.end_object();
+            data.key("roster").begin_array();
+            write_the_widget_cell(data, WidgetCell{});
+            data.end_array();
+        },
+        [](const Params &, OperatorData data, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = window_or_nothing("widgets", answer);
             if (window == nullptr)
                 return answer;
-            answer.reading.shape = operators::AnswerShape::Text;
-            const std::string panel =
-                window->properties() != nullptr ? panel_cells(*window->properties()) : std::string("null");
-            const std::string time_view =
-                window->time_view() != nullptr ? time_view_cells(*window->time_view()) : std::string("null");
-            const std::string console =
-                window->console() != nullptr ? console_cells(*window->console()) : std::string("null");
-            answer.reading.text = std::string("{\"refreshes\":") + an_integer(window->refreshes()) +
-                                  ",\"properties\":" + panel + ",\"time_view\":" + time_view +
-                                  ",\"console\":" + console + ",\"roster\":" + widget_roster(*window) + "}";
-            answer.log.assign(1, log_line(LogLevel::Ok,
-                                          "widgets: what the panels of this window hold right now (the properties"
-                                          " panel's pages and rows, the time view's frame, zoom and filter, the"
-                                          " console panel's output and line count, and the key widget roster); this is"
-                                          " a reading: not one accounting line was written, no picture was taken and"
-                                          " no beat was walked"));
+            data.key("refreshes").integer(window->refreshes());
+            data.key("properties");
+            if (window->properties() != nullptr) {
+                data.begin_object();
+                write_the_properties_panel(data, window->properties()->live_fields());
+                data.end_object();
+            } else {
+                data.null();
+            }
+            data.key("time_view");
+            if (window->time_view() != nullptr) {
+                data.begin_object();
+                write_the_time_view_cells(data, time_view_cells_of(*window->time_view()));
+                data.end_object();
+            } else {
+                data.null();
+            }
+            data.key("console");
+            if (window->console() != nullptr) {
+                ConsoleCells cells;
+                cells.output = window->console()->output_text();
+                cells.lines = window->console()->lines();
+                data.begin_object();
+                write_the_console_cells(data, cells);
+                data.end_object();
+            } else {
+                data.null();
+            }
+            data.key("roster").begin_array();
+            for (const KeyWidget &key : key_widgets()) {
+                QObject *item = window->widget_named(key.name);
+                if (item == nullptr)
+                    continue;
+                write_the_widget_cell(data, a_widget_cell(key.name, *item));
+            }
+            data.end_array();
             return answer;
         }));
 
     //   The one name the old front end's scripts call after a write: it forces a publish and the publish says only what
     //   moved. A window that already holds the session is told nothing at all, and the count is the same count the
     //   widgets reading answers with.
-    add_operator(
-        a_call_with_data("refresh_widgets", "force one publish of this window and answer how many it has made", {},
-                         AnswerData{"how many times this window has caught up with the session, and its status line",
-                                    {{"refreshes", DataType::Integer}, {"status", DataType::Text}}},
-                         [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
-                             Answer answer;
-                             MainWindow *window = window_or_nothing("refresh_widgets", answer);
-                             if (window == nullptr)
-                                 return answer;
-                             window->catch_up();
-                             answer.reading.shape = operators::AnswerShape::Text;
-                             answer.reading.text = std::string("{\"refreshes\":") + an_integer(window->refreshes()) +
-                                                   ",\"status\":" + a_quoted(window->status_text()) + "}";
-                             return answer;
-                         }));
+    add_operator(a_call_with_data(
+        "refresh_widgets", "force one publish of this window and answer how many it has made", {},
+        [](io::DataSink &sink) {
+            OperatorData data(sink);
+            data.key("refreshes").integer(0);
+            data.key("status").text(std::string());
+        },
+        [](const Params &, OperatorData data, const EditData &, const session::View &, const session::EditStack &) {
+            Answer answer;
+            MainWindow *window = window_or_nothing("refresh_widgets", answer);
+            if (window == nullptr)
+                return answer;
+            window->catch_up();
+            data.key("refreshes").integer(window->refreshes());
+            data.key("status").text(window->status_text());
+            return answer;
+        }));
 
-    add_operator(
-        a_call_with_data("window_focus", "put the keyboard into one widget of this window",
-                         {
-                             {"widget", true,
-                              "the name of the widget the keyboard goes to (the refusal of an unknown name lists the"
-                              " names this window can hand it to right now)",
-                              "", operators::ParamType::Text},
-                         },
-                         AnswerData{"the widget the keyboard went into", {{"focus", DataType::Text}}},
-                         [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
-                             Answer answer;
-                             MainWindow *window = window_or_nothing("window_focus", answer);
-                             if (window == nullptr)
-                                 return answer;
-                             answer.reading.shape = operators::AnswerShape::Text;
-                             const std::string name = operators::param_text(params, "widget");
-                             std::string problem;
-                             if (!window->set_the_focus_to(name, &problem)) {
-                                 answer.refuse("window_focus: refusing: " + problem + "; nothing was done");
-                                 answer.reading.text = answer.refusal;
-                                 return answer;
-                             }
-                             answer.reading.text = std::string("{\"focus\":") + a_quoted(window->focus_name()) + "}";
-                             return answer;
-                         }));
+    add_operator(a_call_with_data(
+        "window_focus", "put the keyboard into one widget of this window",
+        {
+            {"widget", true,
+             "the name of the widget the keyboard goes to (the refusal of an unknown name lists the"
+             " names this window can hand it to right now)",
+             "", operators::ParamType::Text},
+        },
+        [](io::DataSink &sink) {
+            OperatorData data(sink);
+            data.key("focus").text(std::string());
+        },
+        [](const Params &params, OperatorData data, const EditData &, const session::View &,
+           const session::EditStack &) {
+            Answer answer;
+            MainWindow *window = window_or_nothing("window_focus", answer);
+            if (window == nullptr)
+                return answer;
+            const std::string name = operators::param_text(params, "widget");
+            std::string problem;
+            if (!window->set_the_focus_to(name, &problem)) {
+                answer.refuse("window_focus: refusing: " + problem + "; nothing was done");
+                return answer;
+            }
+            data.key("focus").text(window->focus_name());
+            return answer;
+        }));
 
     add_operator(a_call_with_data(
         "capability_table",
-        "what this window can do: the widgets it carries, the languages it speaks, the operators it registers and the menu it builds",
+        "what this window can do: the widgets it carries, the languages it speaks, the operators it registers and the"
+        " menu it builds",
         {},
-        AnswerData{"what this window can do: its widgets, its languages, the operator names it registers and the menu"
-                   " it builds",
-                   {{"widgets",
-                     DataType::List,
-                     false,
-                     {{"name", DataType::Text}, {"what", DataType::Text}, {"present", DataType::Boolean}}},
-                    {"languages", DataType::List, false, {}, "the language code of each language this build has"},
-                    {"operators", DataType::Integer},
-                    {"calls", DataType::List, false, {}, "the name of every operator this build registers"},
-                    {"menu",
-                     DataType::List,
-                     false,
-                     {{"name", DataType::Text},
-                      {"menu", DataType::Text},
-                      {"landing", DataType::Text},
-                      {"command", DataType::Text},
-                      {"label", DataType::Text},
-                      {"shortcut", DataType::Text}}}}},
-        [](const Params &, const EditData &, const session::View &, const session::EditStack &) {
+        [](io::DataSink &sink) {
+            OperatorData data(sink);
+            std::vector<KeyWidgetFacts> widgets(1);
+            write_the_capability_data(data, widgets, supported_languages(), operators::Registry::instance().names(),
+                                      menu_row_facts(nullptr));
+        },
+        [](const Params &, OperatorData data, const EditData &, const session::View &, const session::EditStack &) {
             Answer answer;
             MainWindow *window = window_or_nothing("capability_table", answer);
             if (window == nullptr)
                 return answer;
-            answer.reading.shape = operators::AnswerShape::Text;
-            answer.reading.text = capability_text(*window);
+            std::vector<KeyWidgetFacts> widgets;
+            for (const KeyWidget &key : key_widgets()) {
+                KeyWidgetFacts one;
+                one.name = key.name;
+                one.what = key.what;
+                one.present = window->widget_named(key.name) != nullptr;
+                widgets.push_back(std::move(one));
+            }
+            write_the_capability_data(data, widgets, supported_languages(), operators::Registry::instance().names(),
+                                      menu_row_facts(window));
             return answer;
         }));
 
@@ -601,20 +797,16 @@ void register_the_window_calls() {
             {"shift", false, "on = the shift key is held down with this press", "", operators::ParamType::Switch},
             {"alt", false, "on = the alt key is held down with this press", "", operators::ParamType::Switch},
         },
-        AnswerData{"the key this call pressed, the focus it found and left, and what the press landed on",
-                   {{"key", DataType::Text},
-                    {"focus_before", DataType::Text},
-                    {"focus_after", DataType::Text},
-                    {"bound", DataType::Boolean, false, {}, "whether the shortcut table binds this key at all"},
-                    {"lands_on", DataType::Text},
-                    {"landed", DataType::Text, false, {}, "the call the press ran, empty when it ran none"},
-                    {"accepted", DataType::Boolean}}},
-        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+        [](io::DataSink &sink) {
+            OperatorData data(sink);
+            write_the_key_press_data(data, KeyPressFacts{});
+        },
+        [](const Params &params, OperatorData data, const EditData &, const session::View &,
+           const session::EditStack &) {
             Answer answer;
             MainWindow *window = window_or_nothing("window_key", answer);
             if (window == nullptr)
                 return answer;
-            answer.reading.shape = operators::AnswerShape::Text;
             const std::string name = operators::param_text(params, "key");
             int key = 0;
             if (!key_named(name, &key)) {
@@ -622,14 +814,12 @@ void register_the_window_calls() {
                               "' is not a key this call can press"
                               " (" +
                               key_names_text() + "); nothing was done");
-                answer.reading.text = answer.refusal;
                 return answer;
             }
             QQuickWindow *the_window = window->window();
             if (the_window == nullptr) {
                 answer.refuse("window_key: refusing: this run has no window on a display to hand the key to;"
                               " nothing was done");
-                answer.reading.text = answer.refusal;
                 return answer;
             }
             const bool ctrl = operators::param_text(params, "ctrl") == "on";
@@ -642,7 +832,9 @@ void register_the_window_calls() {
                 modifiers |= Qt::ShiftModifier;
             if (alt)
                 modifiers |= Qt::AltModifier;
-            const std::string focus_before = window->focus_name();
+            KeyPressFacts facts;
+            facts.key = name;
+            facts.focus_before = window->focus_name();
             const std::string command_before = window->last_answer_command();
             //   The press goes to the window, not to the item that holds the keyboard: the window's own delivery (the
             //   focused item first, then up the item chain) is the one a real key takes, so a call is a stand-in for a
@@ -652,14 +844,13 @@ void register_the_window_calls() {
             //   The two cells below read the window's one key table, not what this press happened to do: a combination
             //   the table names is bound whether or not the item that holds the keyboard took the press for itself.
             const KeyRow *row = find_a_key_row(key, ctrl, shift, alt);
-            answer.reading.text =
-                std::string("{\"key\":") + a_quoted(name) + ",\"focus_before\":" + a_quoted(focus_before) +
-                ",\"focus_after\":" + a_quoted(window->focus_name()) +
-                ",\"bound\":" + (row != nullptr ? "true" : "false") +
-                ",\"lands_on\":" + a_quoted(row != nullptr ? landing_name(*row) : "") + ",\"landed\":" +
-                a_quoted(command_before == window->last_answer_command() ? std::string()
-                                                                         : window->last_answer_command()) +
-                ",\"accepted\":" + (press.isAccepted() ? "true" : "false") + "}";
+            facts.focus_after = window->focus_name();
+            facts.bound = row != nullptr;
+            facts.lands_on = row != nullptr ? landing_name(*row) : std::string();
+            facts.landed =
+                command_before == window->last_answer_command() ? std::string() : window->last_answer_command();
+            facts.accepted = press.isAccepted();
+            write_the_key_press_data(data, facts);
             return answer;
         }));
 
@@ -686,31 +877,20 @@ void register_the_window_calls() {
             {"shift", false, "on = the shift key is held with this event", "", operators::ParamType::Switch},
             {"alt", false, "on = the alt key is held with this event", "", operators::ParamType::Switch},
         },
-        AnswerData{"the pointer event this window's item tree received: the item it landed on, the pixel it stood on"
-                   " in both spellings, where the keyboard stands after it, and the shape the pointer carries there",
-                   {{"item", DataType::Text},
-                    {"x", DataType::Number},
-                    {"y", DataType::Number},
-                    {"device_x", DataType::Integer},
-                    {"device_y", DataType::Integer},
-                    {"focus", DataType::Text},
-                    {"cursor",
-                     DataType::Text,
-                     false,
-                     {},
-                     "the shape the pointer takes under this pixel, named as Qt names it (IBeamCursor over a field that"
-                     " holds the keyboard, SizeHorCursor over a number to drag)"}}},
-        [](const Params &params, const EditData &, const session::View &, const session::EditStack &) {
+        [](io::DataSink &sink) {
+            OperatorData data(sink);
+            write_the_window_pointer_data(data, WindowPointerFacts{});
+        },
+        [](const Params &params, OperatorData data, const EditData &, const session::View &,
+           const session::EditStack &) {
             Answer answer;
             MainWindow *window = window_or_nothing("window_pointer", answer);
             if (window == nullptr)
                 return answer;
-            answer.reading.shape = operators::AnswerShape::Text;
             QQuickWindow *the_scene = window->window();
             if (the_scene == nullptr) {
                 answer.refuse("window_pointer: refusing: this run has no window on a display to hand the pointer to;"
                               " nothing was done");
-                answer.reading.text = answer.refusal;
                 return answer;
             }
             const std::string spelling = operators::param_text(params, "at");
@@ -719,7 +899,6 @@ void register_the_window_calls() {
                 answer.refuse("window_pointer: refusing: '" + spelling +
                               "' is not a pixel of this window (a pixel is two numbers, x then y, separated by a"
                               " comma); nothing was done");
-                answer.reading.text = answer.refusal;
                 return answer;
             }
             const std::string phase = operators::param_text(params, "phase");
@@ -732,7 +911,6 @@ void register_the_window_calls() {
             else if (!named.empty() && named != "left") {
                 answer.refuse("window_pointer: refusing: '" + named +
                               "' is not a button of a mouse (left, middle, right); nothing was done");
-                answer.reading.text = answer.refusal;
                 return answer;
             }
             QEvent::Type type = QEvent::MouseMove;
@@ -755,14 +933,12 @@ void register_the_window_calls() {
                     const std::string problem = operators::param_integer(params, "window_pointer", "notches", &notches);
                     if (!problem.empty()) {
                         answer.refuse(problem + "; nothing was done");
-                        answer.reading.text = answer.refusal;
                         return answer;
                     }
                 }
             } else {
                 answer.refuse("window_pointer: refusing: '" + phase +
                               "' is not a phase of a pointer (press, move, release, wheel); nothing was done");
-                answer.reading.text = answer.refusal;
                 return answer;
             }
             Qt::KeyboardModifiers modifiers;
@@ -793,7 +969,6 @@ void register_the_window_calls() {
                 if (content != nullptr && content->contains(at))
                     landed = deepest_item_at(*content, at);
             }
-            const std::string item = landed != nullptr ? name_of(landed) : std::string();
             const qreal ratio = the_scene->devicePixelRatio();
             //   The scene takes the pointer's shape from the item under it, and it takes it on a hover: a move with no
             //   button held is the event that carries one, so this call hands the scene the hover a hand would, at the
@@ -802,12 +977,17 @@ void register_the_window_calls() {
                 QHoverEvent hover(QEvent::HoverMove, at, global, at, modifiers);
                 QCoreApplication::sendEvent(the_scene, &hover);
             }
-            answer.reading.text = std::string("{\"item\":") + (item.empty() ? std::string("null") : a_quoted(item)) +
-                                  ",\"x\":" + json::number(at.x()) + ",\"y\":" + json::number(at.y()) +
-                                  ",\"device_x\":" + an_integer(static_cast<long long>(std::llround(at.x() * ratio))) +
-                                  ",\"device_y\":" + an_integer(static_cast<long long>(std::llround(at.y() * ratio))) +
-                                  ",\"focus\":" + a_quoted(window->focus_name()) +
-                                  ",\"cursor\":" + a_quoted(cursor_shape_text(the_scene->cursor())) + "}";
+            WindowPointerFacts facts;
+            facts.on_an_item = landed != nullptr;
+            if (landed != nullptr)
+                facts.item = name_of(landed);
+            facts.x = at.x();
+            facts.y = at.y();
+            facts.device_x = static_cast<long long>(std::llround(at.x() * ratio));
+            facts.device_y = static_cast<long long>(std::llround(at.y() * ratio));
+            facts.focus = window->focus_name();
+            facts.cursor = cursor_shape_text(the_scene->cursor());
+            write_the_window_pointer_data(data, facts);
             return answer;
         }));
 }

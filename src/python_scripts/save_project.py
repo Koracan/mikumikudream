@@ -8,4 +8,6 @@ if not path:
     print('nothing was saved: the person cancelled')
 else:
     answer = mmdm.invoke_operator('save_project', path=path)
-    print(answer['log'][0])
+    print(answer['data'])
+    if answer['error']:
+        print(answer['error'])

@@ -1,12 +1,10 @@
 #include "operators/row_model.h"
 
-#include "core/log_line.h"
 #include "eval/motion_edit.h"
+#include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
-#include "operators/answer.h"
-#include "operators/reading_text.h"
 #include "session/phase_ledger.h"
 
 #include <algorithm>
@@ -328,21 +326,83 @@ const values::RowModel &rows_of(const EditData &edit) {
 
 namespace {
 
-Answer rows_this_value_shows(const Params &, const EditData &edit, const session::View &, const session::EditStack &) {
-    const values::RowModel &rows = rows_of(edit);
+//   The rows this value shows, as the values they are: the roots in the order they stand in, then every row with its
+//   identity, its kind, its name, its level, its parent, whether it is a special frame, whether a weight on it changes
+//   the picture (said by morph rows alone; null on any other), the frames it holds a key on, and the counts of what the
+//   rows stand for.
+void write_the_rows_data(OperatorData &data, const values::RowModel &rows) {
+    data.key("has_model").truth(rows.has_model);
+    data.key("roots").begin_array();
+    for (const std::string &root : rows.roots)
+        data.text(root);
+    data.end_array();
+    data.key("rows").begin_array();
+    for (const values::Row &row : rows.rows) {
+        data.begin_object();
+        data.key("identity").text(row.identity.text());
+        data.key("kind").text(values::row_kind_name(row.identity.kind));
+        data.key("name").text(row.name);
+        data.key("level").integer(row.level);
+        data.key("parent").text(row.parent);
+        data.key("special").truth(row.special);
+        data.key("changes_the_picture");
+        switch (row.picture) {
+        case values::MorphPicture::Changes:
+            data.truth(true);
+            break;
+        case values::MorphPicture::DoesNotChange:
+            data.truth(false);
+            break;
+        case values::MorphPicture::NotAMorph:
+            data.null();
+            break;
+        }
+        data.key("key_frames").begin_array();
+        for (const FrameIndex frame : row.key_frames)
+            data.integer(static_cast<long long>(frame));
+        data.end_array();
+        data.end_object();
+    }
+    data.end_array();
+    data.key("rows_total").integer(static_cast<long long>(rows.rows.size()));
+    data.key("groups").integer(static_cast<long long>(rows.groups));
+    data.key("bone_rows").integer(static_cast<long long>(rows.bone_rows));
+    data.key("morph_rows").integer(static_cast<long long>(rows.morph_rows));
+    data.key("camera_rows").integer(static_cast<long long>(rows.camera_rows));
+    data.key("ik_rows").integer(static_cast<long long>(rows.ik_rows));
+    data.key("controller_rows").integer(static_cast<long long>(rows.controller_rows));
+    data.key("ungrouped_bones").integer(static_cast<long long>(rows.ungrouped_bones));
+    data.key("duplicate_bone_items").integer(static_cast<long long>(rows.duplicate_bone_items));
+    data.key("morph_items_under_display_frames").integer(static_cast<long long>(rows.morph_items_under_display_frames));
+}
+
+//   The rows the declaration is written from: one morph row and one bone row, so the cell a morph row alone says is
+//   declared beside the null every other row writes there.
+values::RowModel a_declared_row_model() {
+    values::RowModel rows;
+    rows.has_model = true;
+    values::Row morph;
+    morph.identity = values::RowIdentity{values::RowKind::Morph, 0, std::string(), 0};
+    morph.name = "morph";
+    morph.level = 2;
+    morph.parent = "model:0";
+    morph.picture = values::MorphPicture::Changes;
+    morph.key_frames.push_back(0);
+    values::Row bone;
+    bone.identity = values::RowIdentity{values::RowKind::Bone, 0, std::string(), 0};
+    bone.name = "bone";
+    bone.level = 2;
+    bone.key_frames.push_back(0);
+    rows.roots.push_back(morph.identity.text());
+    rows.rows.push_back(std::move(morph));
+    rows.rows.push_back(std::move(bone));
+    return rows;
+}
+
+Answer rows_this_value_shows(const Params &, OperatorData data, const EditData &edit, const session::View &,
+                             const session::EditStack &) {
+    write_the_rows_data(data, rows_of(edit));
     Answer answer;
-    answer.reading.shape = AnswerShape::RowModel;
-    answer.reading.text = rows_text(rows);
-    answer.log.assign(
-        1,
-        log_line(LogLevel::Ok, "row_model: " + std::to_string(rows.rows.size()) + " row(s) over " +
-                                   std::to_string(rows.roots.size()) + " root row(s) (" + std::to_string(rows.groups) +
-                                   " group(s), " + std::to_string(rows.bone_rows) + " bone(s), " +
-                                   std::to_string(rows.morph_rows) + " morph(s), " + std::to_string(rows.camera_rows) +
-                                   " camera row, " + std::to_string(rows.ik_rows) + " ik row(s), " +
-                                   std::to_string(rows.controller_rows) +
-                                   " controller row(s)); every morph row says whether a weight on it changes the"
-                                   " picture; this is a reading: it wrote nothing"));
     return answer;
 }
 
@@ -365,31 +425,10 @@ void register_the_rows_family() {
         " carry its prefix (model:1/bone:3) while the first model's keep the spelling they always had (bone:3). Rows"
         " are addressed by identity, not by visible position, and each morph row answers, for its own kind, whether a"
         " weight on it changes the picture";
-    rows.answer_data = AnswerData{
-        "the rows this session shows, in the order it shows them, with the counts of what they stand for",
-        {{"has_model", DataType::Boolean},
-         {"roots", DataType::List, false, {}, "the identity of each top level row, in the order it stands in"},
-         {"rows",
-          DataType::List,
-          false,
-          {{"identity", DataType::Text},
-           {"kind", DataType::Text},
-           {"name", DataType::Text},
-           {"level", DataType::Integer},
-           {"parent", DataType::Text},
-           {"special", DataType::Boolean},
-           {"changes_the_picture", DataType::Boolean, false, {}, "said by a morph row alone; null on any other"},
-           {"key_frames", DataType::List, false, {}, "the frame of each key the row holds"}}},
-         {"rows_total", DataType::Integer},
-         {"groups", DataType::Integer},
-         {"bone_rows", DataType::Integer},
-         {"morph_rows", DataType::Integer},
-         {"camera_rows", DataType::Integer},
-         {"ik_rows", DataType::Integer},
-         {"controller_rows", DataType::Integer},
-         {"ungrouped_bones", DataType::Integer},
-         {"duplicate_bone_items", DataType::Integer},
-         {"morph_items_under_display_frames", DataType::Integer}}};
+    rows.declares_the_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_the_rows_data(data, a_declared_row_model());
+    };
     add_operator(rows);
 }
 

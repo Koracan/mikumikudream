@@ -193,8 +193,8 @@ class TheFirstSampleLandsOnDiskTest(unittest.TestCase):
 
     def test_the_command_ends_green_and_names_each_file(self):
         self.assertEqual(0, self.rc, "the spec dir did not generate:\n%s" % self.log)
-        self.assertIn("[OK] one-bone-block.pmx", self.log, "the reading does not name the model:\n%s" % self.log)
-        self.assertIn("[OK] one-bone-block.vmd", self.log, "the reading does not name the motion:\n%s" % self.log)
+        self.assertIn("one-bone-block.pmx", self.log, "the answer does not name the model:\n%s" % self.log)
+        self.assertIn("one-bone-block.vmd", self.log, "the answer does not name the motion:\n%s" % self.log)
         for name in ("one-bone-block.pmx", "one-bone-block.vmd"):
             path = os.path.join(self.out, name)
             self.assertTrue(os.path.isfile(path), "the artifact is missing: " + name)

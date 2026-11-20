@@ -1,9 +1,7 @@
 #include "operators/camera_family.h"
 
 #include "session/edit_data_write.h"
-#include "core/log_line.h"
 #include "eval/ik_cli_text.h"
-#include "io/json_writer.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
 #include "operators/registry.h"
@@ -25,10 +23,6 @@ namespace {
 constexpr int kTheFarthestCameraFrame = 2147483647;
 
 int degrees_without_the_fraction(float degrees) { return static_cast<int>(std::lround(degrees)); }
-
-std::string vec3_text(const Vec3 &value) {
-    return json::number(value.x) + "," + json::number(value.y) + "," + json::number(value.z);
-}
 
 bool same_key(const CameraKeyframe &left, const CameraKeyframe &right) {
     return left.frame == right.frame && left.look_at.x == right.look_at.x && left.look_at.y == right.look_at.y &&
@@ -110,10 +104,29 @@ bool camera_key_this_call_names(const Params &params, CameraKeyRequest *out, std
     return true;
 }
 
-AnswerWith<EditData> camera_key_that_lands(const Params &params, const EditData &edit, const session::View &,
-                                           const session::EditStack &) {
+//   What one camera key wrote: the six numbers the key holds, whether this call wrote it at all, and where the
+//   document's end stands afterwards. A frame that already carried exactly these numbers writes no_op instead of an
+//   action, because a replace that lands the same six numbers makes no step.
+void write_the_camera_key_facts(OperatorData data, const CameraKeyframe &key, FrameIndex end, bool replaced,
+                                bool moved) {
+    data.key("frame").integer(static_cast<long long>(key.frame));
+    data.key("look_at").begin_array().number(key.look_at.x).number(key.look_at.y).number(key.look_at.z).end_array();
+    data.key("angle").begin_array().number(key.angle.x).number(key.angle.y).number(key.angle.z).end_array();
+    data.key("distance").number(key.distance);
+    data.key("fov").integer(key.fov);
+    data.key("perspective").truth(key.perspective);
+    if (!moved) {
+        data.key("no_op").truth(true);
+        return;
+    }
+    data.key("written").truth(true);
+    data.key("action").text(replaced ? "replaced" : "inserted");
+    data.key("end_frame").integer(static_cast<long long>(end));
+}
+
+AnswerWith<EditData> camera_key_that_lands(const Params &params, OperatorData data, const EditData &edit,
+                                           const session::View &, const session::EditStack &) {
     AnswerWith<EditData> answer;
-    answer.reading.shape = AnswerShape::Text;
     CameraKeyRequest request;
     std::string refusal;
     if (!camera_key_this_call_names(params, &request, &refusal))
@@ -128,11 +141,8 @@ AnswerWith<EditData> camera_key_that_lands(const Params &params, const EditData 
     }
     const CameraKeyframe *held = edit.camera_keys().find(request.key.frame);
     if (held != nullptr && same_key(*held, request.key)) {
+        write_the_camera_key_facts(data, request.key, timeline_end(edit), true, false);
         answer.edit() = edit;
-        const std::string message = "camera_set_key: frame " + std::to_string(request.key.frame) +
-                                    " already carries exactly this key; nothing was written and no edit was recorded";
-        answer.reading.text = message;
-        answer.log.assign(1, log_line(LogLevel::Warn, message));
         return answer;
     }
     CameraKeyWrite write;
@@ -148,17 +158,7 @@ AnswerWith<EditData> camera_key_that_lands(const Params &params, const EditData 
     //   writes it, so a save writes the numbers this value already holds.
     const bool replaced = held != nullptr;
     answer.edit() = value_with_its_ends_settled(std::move(written.value));
-    const std::string message =
-        "camera_set_key: frame " + std::to_string(request.key.frame) + " " + (replaced ? "replaced" : "added") +
-        " one camera key (look_at (" + vec3_text(request.key.look_at) + "), angle (" + vec3_text(request.key.angle) +
-        "), distance " + json::number(request.key.distance) + ", field of view " + std::to_string(request.key.fov) +
-        " whole degree(s), perspective " + (request.key.perspective ? "on" : "off") +
-        "); the six curves are VMD's linear ones, and the end this document stands on is now frame " +
-        std::to_string(timeline_end(answer.edit())) +
-        "; this call wrote the edit data and nothing else: the view, which is where the selection stands, and the undo"
-        " history are the ones this session already had";
-    answer.reading.text = message;
-    answer.log.assign(1, log_line(LogLevel::Ok, message));
+    write_the_camera_key_facts(data, request.key, timeline_end(answer.edit()), replaced, true);
     return answer;
 }
 
@@ -177,7 +177,10 @@ void register_the_camera_family() {
         " perspective). One key is the whole framing (six numbers), the six curves are VMD's linear ones and the field"
         " of view lands as whole degrees; a key at that frame is replaced whole and a track that already carries two"
         " keys at that frame is refused by name, because the evaluator would silently pick the later one. The camera"
-        " track belongs to the scene and not to any model";
+        " track belongs to the scene and not to any model. Its data says what happened: frame, look_at, angle,"
+        " distance, fov and perspective are the key it wrote, action is inserted or replaced, end_frame is where the"
+        " document ends afterwards, and no_op means the frame already carried exactly these six numbers, so nothing was"
+        " written and no step was made";
     camera_set_key.params = {
         OperatorParam{"frame", true, "the frame to write the camera key at, as a whole number", "", ParamType::Integer},
         OperatorParam{"look_at", true, "x,y,z: the point the camera looks at (the MMD camera's own units)", "",
@@ -190,6 +193,11 @@ void register_the_camera_family() {
                       ParamType::Number},
         OperatorParam{"perspective", false, "on (the default) for the perspective camera, off for the orthographic one",
                       "on,off", ParamType::Switch}};
+    camera_set_key.declares_the_data = [](io::DataSink &sink) {
+        OperatorData data(sink);
+        write_the_camera_key_facts(data, CameraKeyframe{}, 0, false, true);
+        write_the_camera_key_facts(data, CameraKeyframe{}, 0, true, false);
+    };
     add_operator(camera_set_key);
 }
 

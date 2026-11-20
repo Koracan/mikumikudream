@@ -5,101 +5,39 @@
 
 #include "io/json_writer.h"
 
-#include <QtCore/QPointF>
 #include <QtCore/QSizeF>
-#include <QtGui/QGuiApplication>
-#include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 
 #include <string>
+#include <vector>
 
 namespace mmdm {
 namespace gui {
 
-operators::Answer a_reading(const std::string &text) {
-    operators::Answer answer;
-    answer.reading.shape = operators::AnswerShape::Text;
-    answer.reading.text = text;
-    return answer;
-}
-
-operators::Answer a_refusal(const std::string &why) {
-    operators::Answer answer;
-    answer.reading.shape = operators::AnswerShape::Text;
-    answer.refuse(why);
-    answer.reading.text = answer.refusal;
-    return answer;
-}
-
-operators::AnswerWith<session::View> a_view_write(const session::View &view, const std::string &text) {
+operators::AnswerWith<session::View> a_view_write(const session::View &view) {
     operators::AnswerWith<session::View> answer;
     answer.view() = view;
-    answer.reading.shape = operators::AnswerShape::Text;
-    answer.reading.text = text;
     return answer;
+}
+
+operators::AnswerWith<session::View> a_view_write(const session::View &view, const std::string &) {
+    return a_view_write(view);
 }
 
 operators::AnswerWith<session::View> a_view_refusal(const session::View &view, const std::string &why) {
     operators::AnswerWith<session::View> answer;
     answer.view() = view;
-    answer.reading.shape = operators::AnswerShape::Text;
     answer.refuse(why);
-    answer.reading.text = answer.refusal;
-    return answer;
-}
-
-operators::AnswerWith<EditData, session::View> a_both_write(const EditData &edit, const session::View &view,
-                                                            const std::string &text) {
-    operators::AnswerWith<EditData, session::View> answer;
-    answer.edit() = edit;
-    answer.view() = view;
-    answer.reading.shape = operators::AnswerShape::Text;
-    answer.reading.text = text;
-    return answer;
-}
-
-operators::AnswerWith<EditData, session::View> a_both_refusal(const EditData &edit, const session::View &view,
-                                                              const std::string &why) {
-    operators::AnswerWith<EditData, session::View> answer;
-    answer.edit() = edit;
-    answer.view() = view;
-    answer.reading.shape = operators::AnswerShape::Text;
-    answer.refuse(why);
-    answer.reading.text = answer.refusal;
     return answer;
 }
 
 MainWindow *window_or_nothing(const std::string &name, operators::AnswerCommon &answer) {
     MainWindow *window = window_of_this_run();
     if (window == nullptr) {
-        answer.reading.shape = operators::AnswerShape::Text;
         answer.refuse(name + ": this run has no window, so there is no widget tree to read; nothing was done");
-        answer.reading.text = answer.refusal;
         return nullptr;
     }
     return window;
-}
-
-std::string reading_value_cell(const std::string &text, const char *name) {
-    const std::string key = std::string("\"") + name + "\":";
-    const std::size_t at = text.find(key);
-    if (at == std::string::npos)
-        return "null";
-    std::size_t from = at + key.size();
-    int depth = 0;
-    for (std::size_t index = from; index < text.size(); ++index) {
-        const char c = text[index];
-        if (c == '{' || c == '[')
-            ++depth;
-        else if (c == '}' || c == ']') {
-            if (depth == 0)
-                return text.substr(from, index - from);
-            --depth;
-        } else if (c == ',' && depth == 0) {
-            return text.substr(from, index - from);
-        }
-    }
-    return text.substr(from);
 }
 
 ViewportSite canvas_of_the_window(std::string *refusal) {
@@ -121,37 +59,35 @@ ViewportSite canvas_of_the_window(std::string *refusal) {
     return site;
 }
 
-//   One item of the window as a roster cell: its name, the class the C++ side really sees, whether it is on screen,
-//   and the pair it occupies. A popup (a menu) carries no item geometry, so its pair is zero.
-std::string a_widget_cell(const std::string &name, const QObject &item) {
-    bool visible = false;
-    int x = 0;
-    int y = 0;
-    int width = 0;
-    int height = 0;
-    if (const QQuickItem *as_an_item = qobject_cast<const QQuickItem *>(&item)) {
-        visible = as_an_item->isVisible();
-        //   The corner is the scene's, because a pointer call aims with window pixels: a pair without its corner is a
-        //   size and not a place.
-        const QPointF corner = as_an_item->mapToScene(QPointF(0.0, 0.0));
-        x = static_cast<int>(corner.x());
-        y = static_cast<int>(corner.y());
-        width = static_cast<int>(as_an_item->width());
-        height = static_cast<int>(as_an_item->height());
-    } else if (const QWindow *as_a_window = qobject_cast<const QWindow *>(&item)) {
-        visible = as_a_window->isVisible();
-        width = as_a_window->width();
-        height = as_a_window->height();
-    } else {
-        visible = item.property("visible").toBool();
+void write_the_panel_switches(operators::OperatorData &data, const session::AppViewFlags &panels) {
+    for (const session::AppPanel panel : session::app_panels()) {
+        const bool *cell = session::panel_cell(&panels, panel);
+        data.key(session::app_panel_name(panel)).truth(cell != nullptr && *cell);
     }
-    return std::string("{\"name\":") + json::quote(name) + ",\"class\":" + json::quote(item.metaObject()->className()) +
-           ",\"visible\":" + (visible ? "true" : "false") + ",\"x\":" + std::to_string(x) +
-           ",\"y\":" + std::to_string(y) + ",\"width\":" + std::to_string(width) +
-           ",\"height\":" + std::to_string(height) + "}";
 }
 
-std::string a_widget_cell(const QObject &item) { return a_widget_cell(item.objectName().toStdString(), item); }
+void write_the_output(operators::OperatorData &data, const ManifestEntry &file) {
+    data.begin_object();
+    data.key("role").text(file.role);
+    data.key("path").text(file.path);
+    data.key("bytes").integer(file.bytes);
+    data.key("sha256").text(file.sha256);
+    data.end_object();
+}
+
+void write_the_outputs(operators::OperatorData &data, const std::vector<ManifestEntry> &files) {
+    data.key("outputs").begin_array();
+    for (const ManifestEntry &file : files)
+        write_the_output(data, file);
+    data.end_array();
+}
+
+void write_the_picture_file_data(operators::OperatorData &data, const ManifestEntry &file, long long width,
+                                 long long height) {
+    data.key("width").integer(width);
+    data.key("height").integer(height);
+    write_the_outputs(data, std::vector<ManifestEntry>{file});
+}
 
 std::string a_quoted(const std::string &text) { return json::quote(text); }
 

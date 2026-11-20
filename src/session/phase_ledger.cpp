@@ -106,6 +106,19 @@ std::string phase_totals_json(int samples_wanted) {
     return out;
 }
 
+std::vector<double> phase_recent_us(Phase phase, int wanted) {
+    std::vector<double> out;
+    if (!index_stands(phase) || wanted <= 0)
+        return out;
+    const Recent &ring = accumulator().recent[index_of(phase)];
+    const int bound = wanted < kPhaseSamples ? wanted : kPhaseSamples;
+    const int held = bound < ring.count ? bound : ring.count;
+    out.reserve(static_cast<std::size_t>(held));
+    for (int at = 0; at < held; at++)
+        out.push_back(ring.us[(ring.at - held + at + kPhaseSamples) % kPhaseSamples]);
+    return out;
+}
+
 void phase_note_us(Phase phase, double us) {
     if (!index_stands(phase))
         return;
