@@ -318,7 +318,14 @@ def matrix_output(docs, options):
     return preamble, (headers, rows, numeric), payload["notes"], payload
 
 
+def short_stamp(doc):
+    utc = shown((doc.run or {}).get("utc"))
+    return utc.split("T", 1)[1] if "T" in utc else utc
+
+
 def column_names(docs):
+    #   Two runs of the same item carry the same label, so a colliding column is stamped with the run's own time:
+    #   a table whose headers are file paths is one nobody reads.
     labels = [shown((doc.run or {}).get("label")) for doc in docs]
     labels = [os.path.basename(doc.path) if label == "-" else label
               for label, doc in zip(labels, docs)]
@@ -326,7 +333,7 @@ def column_names(docs):
     for label, doc in zip(labels, docs):
         name = label
         if labels.count(label) > 1:
-            name = "%s (%s)" % (label, os.path.basename(doc.path))
+            name = "%s@%s" % (label, short_stamp(doc))
         if name in names:
             name = "%s (%s)" % (name, doc.path)
         names.append(name)
