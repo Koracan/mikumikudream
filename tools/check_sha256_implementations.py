@@ -35,14 +35,6 @@ EXEMPTIONS = [
                " the digest of any recorded file, and the planner has to stay importable in the fake repos the runner"
                "'s own criteria build (those trees hold no tools/ at all, so it cannot reach the one implementation).",
     ),
-    dict(
-        path="tests/test_50_the_range_shrinks_and_the_cursor_stays.py",
-        count=1,
-        reason="the digest is taken inside the **script payload** this module hands to the embedded interpreter: tools/hashing.py is"
-               " not importable there, and the two files it hashes are the ones the product just wrote on disk (the pose dump and"
-               " the picture) -- the same objects sha256_file reads. Every digest this module takes in its own process goes"
-               " through tools/hashing.py.",
-    ),
 ]
 
 SURFACES = (

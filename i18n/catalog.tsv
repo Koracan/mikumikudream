@@ -107,10 +107,10 @@ action_tip.step_back_one	en	View: move the cursor back one frame (clamped to the
 action_tip.step_back_one	zh	View：游标后退一帧（到头就停在首帧）；不推进物理世界
 action_tip.step_back_ten	en	View: move the cursor back ten frames (clamped to the first frame); the world is not run
 action_tip.step_back_ten	zh	View：游标后退十帧（到头就停在首帧）；不推进物理世界
-action_tip.step_forward_one	en	View: move the cursor forward one frame (clamped to the last frame); the world is not run
-action_tip.step_forward_one	zh	View：游标前进一帧（到头就停在末帧）；不推进物理世界
-action_tip.step_forward_ten	en	View: move the cursor forward ten frames (clamped to the last frame); the world is not run
-action_tip.step_forward_ten	zh	View：游标前进十帧（到头就停在末帧）；不推进物理世界
+action_tip.step_forward_one	en	View: move the cursor forward one frame (only the first frame clamps a step); the world is not run
+action_tip.step_forward_one	zh	View：游标前进一帧（只有首帧会钳住单步）；不推进物理世界
+action_tip.step_forward_ten	en	View: move the cursor forward ten frames (only the first frame clamps a step); the world is not run
+action_tip.step_forward_ten	zh	View：游标前进十帧（只有首帧会钳住单步）；不推进物理世界
 action_tip.undo	en	Edit: undo (one outermost scope = one step: a call, or a script)
 action_tip.undo	zh	Edit：撤销（一层最外层作用域 = 一步：一次调用，或一段脚本）
 action_tip.view_attach	en	View: look through the scene camera's own framing of this frame and let the middle button, Shift+middle button and the wheel write that camera - its angle, its look-at and its distance - holding a candidate until Return lands one camera key; turning it off hands the framing back to the editor camera without a jump
@@ -251,8 +251,8 @@ prop.selected_bone	en	Selected bone #%1 '%2'
 prop.selected_bone	zh	选中骨 #%1 '%2'
 prop.state.bones	en	bones: %1
 prop.state.bones	zh	骨：%1
-prop.state.frame	en	frame %1 / last frame %2
-prop.state.frame	zh	第 %1 帧 / 末帧 %2
+prop.state.frame	en	frame %1 / max key frame %2
+prop.state.frame	zh	第 %1 帧 / 最大有键帧 %2
 prop.state.model	en	model: %1
 prop.state.model	zh	模型：%1
 prop.state.undo	en	undo %1/%2; %3
@@ -353,10 +353,10 @@ readme.walkthrough.note.step_back_one	en	move the cursor back one frame (it stop
 readme.walkthrough.note.step_back_one	zh	游标后退一帧（到头就停在首帧）；不推进物理世界
 readme.walkthrough.note.step_back_ten	en	move the cursor back ten frames (it stops at the first frame); the world is not run
 readme.walkthrough.note.step_back_ten	zh	游标后退十帧（到头就停在首帧）；不推进物理世界
-readme.walkthrough.note.step_forward_one	en	move the cursor forward one frame (it stops at the last frame); the world is not run
-readme.walkthrough.note.step_forward_one	zh	游标前进一帧（到头就停在末帧）；不推进物理世界
-readme.walkthrough.note.step_forward_ten	en	move the cursor forward ten frames (it stops at the last frame); the world is not run
-readme.walkthrough.note.step_forward_ten	zh	游标前进十帧（到头就停在末帧）；不推进物理世界
+readme.walkthrough.note.step_forward_one	en	move the cursor forward one frame (only the first frame clamps a step); the world is not run
+readme.walkthrough.note.step_forward_one	zh	游标前进一帧（只有首帧会钳住单步）；不推进物理世界
+readme.walkthrough.note.step_forward_ten	en	move the cursor forward ten frames (only the first frame clamps a step); the world is not run
+readme.walkthrough.note.step_forward_ten	zh	游标前进十帧（只有首帧会钳住单步）；不推进物理世界
 readme.walkthrough.note.undo	en	undo the last edit (one outermost scope = one step: a call, or a script; scrubbing does not enter the undo stack)
 readme.walkthrough.note.undo	zh	退掉上一次编辑（一层最外层作用域 = 一步：一次调用，或一段脚本；擦洗不进撤销栈）
 readme.walkthrough.note.view_attach	en	attach the viewport to the scene camera: the picture then follows the camera track's own framing, the three mouse gestures write that camera instead of the editor camera, and Return lands this frame's framing as one camera key

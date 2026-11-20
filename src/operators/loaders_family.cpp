@@ -54,8 +54,6 @@ EditData empty_project_of_this_run(const ProjectValue &run) {
 
 struct SessionShape {
     FrameIndex start = 0;
-    bool end_named = false;
-    FrameIndex end = 0;
     std::string profile;
     int substeps = 0;
     bool physics = true;
@@ -67,7 +65,6 @@ struct SessionShape {
 std::string shape_this_call_names(const Params &params, SessionShape *shape) {
     const ProjectValue fresh;
     shape->start = fresh.timeline().start_frame();
-    shape->end = shape->start;
     shape->profile = fresh.session().profile;
     shape->substeps = fresh.session().substeps;
     shape->physics = fresh.session().physics;
@@ -78,15 +75,6 @@ std::string shape_this_call_names(const Params &params, SessionShape *shape) {
         return "open_session: refusing: the start frame " + std::to_string(start) +
                " is negative, and a timeline counts whole frames from 0; nothing was opened";
     shape->start = static_cast<FrameIndex>(start);
-    shape->end = shape->start;
-    if (param_named(params, "end")) {
-        const long long end = param_integer(params, "end");
-        if (end < start)
-            return "open_session: refusing: the end frame " + std::to_string(end) +
-                   " is earlier than the start frame " + std::to_string(start) + "; nothing was opened";
-        shape->end_named = true;
-        shape->end = static_cast<FrameIndex>(end);
-    }
     const double aspect = param_named(params, "camera_aspect") ? param_number(params, "camera_aspect") : shape->aspect;
     if (!(aspect > 0.0))
         return "open_session: refusing: the camera aspect " + std::to_string(aspect) +
@@ -127,11 +115,10 @@ std::string shape_this_call_names(const Params &params, SessionShape *shape) {
 
 EditData empty_session_of(const SessionShape &shape) {
     const EditData fresh;
-    const ProjectValue timed = project_with_the_timeline(
-        fresh.project(), TimelineValue(shape.start, kTimelineFPS, shape.end_named, shape.end));
+    const ProjectValue timed = project_with_the_timeline(fresh.project(), TimelineValue(shape.start, kTimelineFPS));
     const ProjectValue shaped =
         project_with_the_run_options(timed, shape.aspect, shape.profile, shape.substeps, shape.physics);
-    return value_with_its_ends_settled(write_the_project(fresh, shaped));
+    return write_the_project(fresh, shaped);
 }
 
 struct ProjectLoad {
@@ -164,15 +151,10 @@ ProjectLoad document_a_project_file_holds(const std::string &path) {
     }
     EditData value;
     const FrameIndex start = static_cast<FrameIndex>(doc.start_frame);
-    //   The two end numbers are the whole of what a file says about the timeline's end, and a saved document writes
-    //   them as "the end it stands on" and "the end its keys reach": they are equal when the end follows the keys, so
-    //   they differ exactly when this document pinned its end, and then the first one is the pinned frame.
-    const bool pinned = doc.end_record != doc.end_live;
-    //   The file's own start frame goes in here so that every number read below is read against it; the end is
-    //   settled at the bottom, once every key is in.
-    const ProjectValue project(TimelineValue(start, kTimelineFPS, pinned, start), value.project().identity_cursor(),
-                               doc.gravity, doc.objects, doc.viewport, doc.session, doc.unknown, doc.transform_unknown,
-                               doc.timeline_unknown, doc.scene_unknown, doc.end_record, doc.end_live);
+    //   The file's own start frame goes in here so that every number read below is read against it.
+    const ProjectValue project(TimelineValue(start, kTimelineFPS), value.project().identity_cursor(), doc.gravity,
+                               doc.objects, doc.viewport, doc.session, doc.unknown, doc.transform_unknown,
+                               doc.timeline_unknown, doc.scene_unknown);
     value = write_the_project(value, project);
     if (!doc.scene_camera_keys.empty()) {
         CameraTrackWrite track;
@@ -223,13 +205,6 @@ ProjectLoad document_a_project_file_holds(const std::string &path) {
                        " readable would be a silent downgrade of the scene)";
         return load;
     }
-    //   The end is decided once every key is in: the keys' reach decides it unless the file pinned it, and both
-    //   numbers go in through the one settle every write that can move a key goes through.
-    const FrameIndex live = live_end_of(value);
-    const FrameIndex end = pinned ? static_cast<FrameIndex>(doc.end_record) : live;
-    const ProjectValue timed =
-        project_with_the_timeline(value.project(), TimelineValue(start, kTimelineFPS, pinned, end));
-    value = value_with_its_ends_settled(write_the_project(value, timed));
     load.edit = std::move(value);
     return load;
 }
@@ -240,8 +215,7 @@ void write_the_document_data(OperatorData data, const EditData &value) {
     data.key("instances").integer(static_cast<long long>(value.models()));
     data.key("camera_keys").integer(static_cast<long long>(value.camera_keys().size()));
     data.key("start_frame").integer(static_cast<long long>(value.start_frame()));
-    data.key("end_frame").integer(static_cast<long long>(timeline_end(value)));
-    data.key("end_pinned").truth(value.project().timeline().end_pinned());
+    data.key("max_key_frame").integer(static_cast<long long>(max_key_frame(value)));
 }
 
 void write_the_new_project_data(OperatorData data, const EditData &fresh) {
@@ -323,7 +297,7 @@ void write_the_loaded_motion_data(OperatorData data, const std::string &path, st
     data.key("morph_keys").integer(static_cast<long long>(morph_keys));
     data.key("skipped_camera_keys").integer(static_cast<long long>(skipped_camera_keys));
     data.key("start_frame").integer(static_cast<long long>(landing.start_frame()));
-    data.key("end_frame").integer(static_cast<long long>(timeline_end(landing)));
+    data.key("max_key_frame").integer(static_cast<long long>(max_key_frame(landing)));
     data.key("instances").integer(static_cast<long long>(landing.models()));
 }
 
@@ -332,7 +306,7 @@ void write_the_loaded_camera_data(OperatorData data, const std::string &path, co
     data.key("path").text(path);
     data.key("camera_keys").integer(static_cast<long long>(landing.camera_keys().size()));
     data.key("start_frame").integer(static_cast<long long>(landing.start_frame()));
-    data.key("end_frame").integer(static_cast<long long>(timeline_end(landing)));
+    data.key("max_key_frame").integer(static_cast<long long>(max_key_frame(landing)));
     data.key("skipped_bone_keys").integer(static_cast<long long>(skipped_bone_keys));
     data.key("skipped_morph_keys").integer(static_cast<long long>(skipped_morph_keys));
     data.key("instances").integer(static_cast<long long>(landing.models()));
@@ -379,7 +353,7 @@ AnswerWith<EditData> motion_this_call_names(const Params &params, OperatorData d
         return keep_the_document(std::move(answer), edit,
                                  "opening motion " + io::quote(path) + " failed:" + written.problem +
                                      kTheFileWasNotRead);
-    EditData landing = value_with_its_ends_settled(std::move(written.value));
+    EditData landing = std::move(written.value);
     answer.edit() = landing;
     const ModelValue *landed = landing.model_at(standing.index);
     const std::size_t bone_keys = landed == nullptr ? 0 : landed->motion().bone_keyframe_count();
@@ -409,7 +383,7 @@ AnswerWith<EditData> camera_track_this_call_names(const Params &params, Operator
     write.keys = read.camera.camera_keyframes;
     write.source = write.keys.empty() ? std::string() : ("camera(" + path + ")");
     WrittenEdit written = a_camera_track_written(edit, write);
-    EditData landing = value_with_its_ends_settled(std::move(written.value));
+    EditData landing = std::move(written.value);
     answer.edit() = landing;
     write_the_loaded_camera_data(data, path, landing, read.motion.bone_keyframe_count(),
                                  read.motion.morph_keyframe_count());
@@ -445,7 +419,7 @@ void register_the_loaders_family() {
     Operator fresh = a_loader("new_project", OperatorVisibility::Visible, new_project);
     fresh.summary = "clear the session to an empty project: 0 model instance(s), 0 camera key(s), this run's physics"
                     " shape, the project path cleared and the save point at the new value. Its data is the document it"
-                    " stands on: instances, camera_keys, start_frame, end_frame, end_pinned, profile and physics";
+                    " stands on: instances, camera_keys, start_frame, max_key_frame, profile and physics";
     fresh.declares_the_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_the_new_project_data(data, EditData{});
@@ -454,10 +428,10 @@ void register_the_loaders_family() {
 
     Operator opened = a_loader("open_session", OperatorVisibility::Internal, session_this_call_names);
     opened.summary =
-        "open the session this run's own declaration names: an empty project shaped by the profile / start / end /"
+        "open the session this run's own declaration names: an empty project shaped by the profile / start /"
         " substeps / camera aspect cells, with no model in it (a model is added by its own operator afterwards)."
         " A cell the call leaves out keeps the default an empty document has. Its data is the document it stands on:"
-        " instances, camera_keys, start_frame, end_frame, end_pinned, profile, substeps and physics";
+        " instances, camera_keys, start_frame, max_key_frame, profile, substeps and physics";
     opened.params = {
         OperatorParam{"profile", false,
                       "the physics profile this session opens on: a profile name, a .json path, or 'none' (the"
@@ -465,9 +439,6 @@ void register_the_loaders_family() {
                       "", ParamType::Text, false},
         OperatorParam{"start", false, "the start frame of the timeline this session opens", "", ParamType::Integer,
                       false},
-        OperatorParam{"end", false,
-                      "the end frame of the timeline this session opens (a pinned end: the timeline owns it)", "",
-                      ParamType::Integer, false},
         OperatorParam{"substeps", false, "how many physics substeps one frame runs", "", ParamType::Integer, false},
         OperatorParam{"camera_aspect", false, "the width over height the scene camera of this session is laid out by",
                       "", ParamType::Number, false}};
@@ -480,7 +451,7 @@ void register_the_loaders_family() {
     Operator project = a_loader("open_project", OperatorVisibility::Visible, project_this_call_names);
     project.summary = "open a project file as the session: open_project(path). Every model reference the file names is"
                       " read; a reference this call cannot read refuses the whole load. Its data is the document it"
-                      " stands on: path, instances, camera_keys, start_frame, end_frame and end_pinned";
+                      " stands on: path, instances, camera_keys, start_frame and max_key_frame";
     project.params = {
         OperatorParam{"path", true, "the project file to open as the session", "", ParamType::Text, false}};
     project.declares_the_data = [](io::DataSink &sink) {
@@ -494,8 +465,8 @@ void register_the_loaders_family() {
                      " motions, and the camera keys the file carries are left out and counted (a camera track belongs"
                      " to the scene and has its own door, open_camera). One call is one step: undo takes the load back"
                      " and lands on the value the model carried before it: open_motion(path). Its data says what"
-                     " landed: path, model, identity, bone_keys, morph_keys, start_frame, end_frame, instances, and"
-                     " skipped_camera_keys for the keys of the file this door does not load";
+                     " landed: path, model, identity, bone_keys, morph_keys, start_frame, max_key_frame, instances,"
+                     " and skipped_camera_keys for the keys of the file this door does not load";
     motion.params = {OperatorParam{"path", true,
                                    "the VMD whose bone and morph keys land on the model this scene is on; the camera"
                                    " keys it carries are left out, and the answer names how many",
@@ -513,8 +484,8 @@ void register_the_loaders_family() {
                      " track that was there. A file that also carries bone and morph keys drops them and the answer"
                      " counts them - the door for those is open_motion. One call is one step: undo puts back the camera"
                      " track the value carried before it: open_camera(path). Its data says what landed: path,"
-                     " camera_keys, start_frame, end_frame, instances, and skipped_bone_keys / skipped_morph_keys for"
-                     " the keys of the file this door does not load";
+                     " camera_keys, start_frame, max_key_frame, instances, and skipped_bone_keys /"
+                     " skipped_morph_keys for the keys of the file this door does not load";
     camera.params = {OperatorParam{"path", true,
                                    "the VMD whose camera track this scene takes; the file's bone and morph keys are"
                                    " left out, and the answer names how many of each",

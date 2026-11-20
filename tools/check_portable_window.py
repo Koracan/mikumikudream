@@ -387,11 +387,12 @@ def check_window_path(root, work_root=None, timeout=WINDOW_PATH_TIMEOUT):
              "the save the menu offers left no project on disk: %s" % project)
         opened = found.get("opened") or {}
         note(opened.get("has_model") and opened.get("has_motion")
-             and int(opened.get("end_frame") or 0) == motion["end_frame"],
-             "the project came back holding the model and the motion (end frame %s, the one the motion's own keys"
-             " give: %d)" % (opened.get("end_frame"), motion["end_frame"]),
-             "the project came back with has_model=%r has_motion=%r end_frame=%r, and the motion's keys end at %d"
-             % (opened.get("has_model"), opened.get("has_motion"), opened.get("end_frame"), motion["end_frame"]))
+             and int(opened.get("max_key_frame") or 0) == motion["end_frame"],
+             "the project came back holding the model and the motion (max key frame %s, the one the motion's own"
+             " keys give: %d)" % (opened.get("max_key_frame"), motion["end_frame"]),
+             "the project came back with has_model=%r has_motion=%r max_key_frame=%r, and the motion's keys end"
+             " at %d"
+             % (opened.get("has_model"), opened.get("has_motion"), opened.get("max_key_frame"), motion["end_frame"]))
         note(found.get("before") and found.get("before") == found.get("back"),
              "the same frame after saving and rewinding digests to the same 64 hex digits (%s)" % found.get("before"),
              "the value changed on the way to disk and back: before=%r back=%r"

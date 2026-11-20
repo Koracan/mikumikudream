@@ -187,8 +187,8 @@ void register_the_ledger_family() {
     derived_store_budget.summary =
         "set the cap this layer's store settles to: bytes = the cap in bytes (a positive whole number; 0 and negative"
         " are refused by name). A cap over the store drops whole cells the cheapest to rebuild first - the resolved"
-        " profile, where the timeline ends, the frame notebook, then a model's product evidence - and the store settles"
-        " when the call's scope closes. It writes none of the three values; written says the cap moved";
+        " profile, where the keys of one leaf reach, the frame notebook, then a model's product evidence - and the store"
+        " settles when the call's scope closes. It writes none of the three values; written says the cap moved";
     derived_store_budget.params = {OperatorParam{"bytes", true,
                                                  "the cap in bytes, a positive whole number; 0 and negative are refused"
                                                  " by name",

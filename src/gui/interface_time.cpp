@@ -493,8 +493,7 @@ void register_the_time_calls() {
                 answer.refuse("play: refusing: 0 ticks advance nothing; nothing was done");
                 return answer;
             }
-            const std::optional<FrameIndex> camera_end = edit.camera_keys().last_frame();
-            const int end = static_cast<int>(camera_end.has_value() ? *camera_end : edit.start_frame());
+            const int end = static_cast<int>(operators::max_key_frame(edit));
             const int start = static_cast<int>(edit.start_frame());
             int frame = static_cast<int>(view.cursor()) + ticks;
             frame = frame < start ? start : (frame > end ? end : frame);

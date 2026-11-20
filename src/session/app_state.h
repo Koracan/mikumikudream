@@ -27,11 +27,9 @@ struct AppState {
     //   场景的顺序（每一份的身份，位置序）：顺序是编辑数据，所以在读数里它自己是一格，不由下标反推。
     std::vector<std::string> model_order;
     int frame = -1;
-    //   游标问的那一帧：范围把它收进来时与 frame 相同，缩小之后两格不同（读它们的人看得见"夹过"）。
-    int cursor = -1;
     int start_frame = 0;
-    int end_frame = 0;
-    int load_end_frame = 0;
+    //   镜头轨与全部模型的键里最大的那个帧号（算出来的，不是编辑数据的一格）。
+    int max_key_frame = 0;
     std::size_t undo_depth = 0;
     std::size_t undo_cursor = 0;
     //   手上的值那一份的身份与撤销史游标所站那一格的身份：两个相等就是不变量（值变了就必须有格子）。

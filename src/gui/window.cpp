@@ -15,6 +15,7 @@
 #include "io/text_spelling.h"
 #include "operators/registry.h"
 #include "operators/row_model.h"
+#include "operators/values.h"
 #include "runtime/data_dirs.h"
 #include "session/view_write.h"
 
@@ -1085,18 +1086,7 @@ TheProjection MainWindow::projection_now() {
 
     const TimelineValue &timeline = the.edit().project().timeline();
     now.start_frame = static_cast<int>(timeline.start_frame());
-    now.end_frame = static_cast<int>(timeline.start_frame());
-    for (const TheProjection::Row &row : now.rows) {
-        for (const int frame : row.keys) {
-            if (frame > now.end_frame)
-                now.end_frame = frame;
-        }
-    }
-    if (const std::optional<FrameIndex> camera_end = the.edit().camera_keys().last_frame();
-        camera_end.has_value() && static_cast<int>(*camera_end) > now.end_frame)
-        now.end_frame = static_cast<int>(*camera_end);
-    if (timeline.end_pinned() && static_cast<int>(timeline.pinned_end()) > now.end_frame)
-        now.end_frame = static_cast<int>(timeline.pinned_end());
+    now.end_frame = static_cast<int>(operators::max_key_frame(the.edit()));
     now.fps = the.edit().fps();
     now.playhead = static_cast<int>(the.view().cursor());
     now.playing = the.view().playing();

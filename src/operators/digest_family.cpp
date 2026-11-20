@@ -151,14 +151,12 @@ struct DigestCells {
     int frame = -1;
 };
 
-//   The timeline's cells: the span the document's own cell carries and the end derived from the keys of every motion
-//   and the camera track, beside the camera track itself.
+//   The timeline's cells: the start frame the document's own cell carries, the frame rate, and the last frame the
+//   keys of every motion and of the camera track reach, beside the camera track itself.
 struct TimelineCells {
     int start_frame = 0;
-    int end_frame = 0;
     int fps = 0;
-    bool end_pinned = false;
-    int pinned_end = 0;
+    int max_key_frame = 0;
     std::size_t camera_keys = 0;
     int camera_end = -1;
 };
@@ -171,10 +169,8 @@ void write_the_digest_data(OperatorData &data, const DigestCells &cells) {
 
 void write_the_timeline_data(OperatorData &data, const TimelineCells &cells) {
     data.key("start_frame").integer(cells.start_frame);
-    data.key("end_frame").integer(cells.end_frame);
     data.key("fps").integer(cells.fps);
-    data.key("end_pinned").truth(cells.end_pinned);
-    data.key("pinned_end").integer(cells.pinned_end);
+    data.key("max_key_frame").integer(cells.max_key_frame);
     data.key("camera_keys").integer(static_cast<long long>(cells.camera_keys));
     data.key("camera_end").integer(cells.camera_end);
 }
@@ -271,17 +267,16 @@ Answer content_digest(const Params &params, OperatorData data, const EditData &e
     return an_answer_of_the_digest(digest_of_a_call(params, edit, view), data);
 }
 
-//   The timeline itself: the span the document's own cell carries, the end derived from the keys of every motion and
-//   the camera track, and the track beside it. Nothing here assembles a picture or moves the cursor.
+//   The timeline itself: the start frame and the frame rate the document's own cell carries, the last frame the keys
+//   of every motion and of the camera track reach, and the track beside it. Nothing here assembles a picture or moves
+//   the cursor.
 Answer timeline(const Params &, OperatorData data, const EditData &edit, const session::View &,
                 const session::EditStack &) {
     const TimelineValue &timeline_value = edit.project().timeline();
     TimelineCells cells;
-    cells.start_frame = static_cast<int>(edit.start_frame());
-    cells.end_frame = static_cast<int>(end_of_the_timeline(edit));
+    cells.start_frame = static_cast<int>(timeline_value.start_frame());
     cells.fps = timeline_value.fps();
-    cells.end_pinned = timeline_value.end_pinned();
-    cells.pinned_end = static_cast<int>(timeline_value.pinned_end());
+    cells.max_key_frame = static_cast<int>(max_key_frame(edit));
     cells.camera_keys = camera_keys(edit);
     cells.camera_end = cells.camera_keys == 0 ? -1 : static_cast<int>(camera_track_end(edit));
     write_the_timeline_data(data, cells);
@@ -362,10 +357,10 @@ void register_the_digest_family() {
 
     Operator timeline_op = a_digest_reading("timeline", OperatorVisibility::Internal, timeline);
     timeline_op.summary =
-        "the timeline this session holds, read now: where it starts, where it ends (the right edge the"
-        " time view is drawn to), how fast it runs, whether its end was pinned and to which frame, and"
-        " the camera track beside it (how many keys it holds and where the last one stands). The end is"
-        " derived from the keys of every motion and the camera track";
+        "the timeline this session holds, read now: where it starts, how fast it runs, and the last frame"
+        " the keys reach (the right edge the time view is drawn to), beside the camera track (how many"
+        " keys it holds and where the last one stands). The last frame is derived from the keys of every"
+        " motion and of the camera track and is never earlier than the start frame";
     timeline_op.declares_the_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_the_timeline_data(data, TimelineCells{});

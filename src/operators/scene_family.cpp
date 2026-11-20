@@ -90,9 +90,7 @@ AnswerWith<EditData, session::View> model_file_added(const Params &params, Opera
         return keep_both(std::move(answer), edit, view,
                          "adding model " + io::quote(path) + " failed:" + written.problem +
                              " (the scene is untouched: not one byte was written)");
-    //   A model that comes back carrying an action can move where the keys end: the landing settles the document's end
-    //   cells, so a save writes what this value holds.
-    answer.edit() = value_with_its_ends_settled(std::move(written.value));
+    answer.edit() = std::move(written.value);
     const EditData &landing = answer.edit();
     const ModelValue *appended = answer.edit().model_at(add.at);
     const int appended_identity = appended == nullptr ? 0 : appended->model_identity();
@@ -128,8 +126,7 @@ AnswerWith<EditData> model_taken_out(const Params &params, OperatorData data, co
         return keep_the_document(std::move(answer), edit,
                                  "delete_model: model " + std::to_string(model) + " was refused:" + written.problem +
                                      "; nothing was done");
-    //   Taking a model out can shorten where the keys end, so the landing settles the document's end cells as well.
-    answer.edit() = value_with_its_ends_settled(std::move(written.value));
+    answer.edit() = std::move(written.value);
     write_the_model_removed_data(data, model, identity, bone_keys, morph_keys, had_a_graph, answer.edit());
     return answer;
 }

@@ -85,10 +85,10 @@ bool camera_key_this_call_names(const Params &params, CameraKeyRequest *out, std
     return true;
 }
 
-//   What one camera key wrote: the six numbers the key holds, whether this call wrote it at all, and where the
-//   document's end stands afterwards. A frame that already carried exactly these numbers writes no_op instead of an
-//   action, because a replace that lands the same six numbers makes no step.
-void write_the_camera_key_facts(OperatorData data, const CameraKeyframe &key, FrameIndex end, bool replaced,
+//   What one camera key wrote: the six numbers the key holds, whether this call wrote it at all, and the last frame
+//   the keys reach afterwards. A frame that already carried exactly these numbers writes no_op instead of an action,
+//   because a replace that lands the same six numbers makes no step.
+void write_the_camera_key_facts(OperatorData data, const CameraKeyframe &key, FrameIndex max_key, bool replaced,
                                 bool moved) {
     data.key("frame").integer(static_cast<long long>(key.frame));
     data.key("look_at").begin_array().number(key.look_at.x).number(key.look_at.y).number(key.look_at.z).end_array();
@@ -102,7 +102,7 @@ void write_the_camera_key_facts(OperatorData data, const CameraKeyframe &key, Fr
     }
     data.key("written").truth(true);
     data.key("action").text(replaced ? "replaced" : "inserted");
-    data.key("end_frame").integer(static_cast<long long>(end));
+    data.key("max_key_frame").integer(static_cast<long long>(max_key));
 }
 
 AnswerWith<EditData> camera_key_that_lands(const Params &params, OperatorData data, const EditData &edit,
@@ -122,7 +122,7 @@ AnswerWith<EditData> camera_key_that_lands(const Params &params, OperatorData da
     }
     const CameraKeyframe *held = edit.camera_keys().find(request.key.frame);
     if (held != nullptr && same_key(*held, request.key)) {
-        write_the_camera_key_facts(data, request.key, timeline_end(edit), true, false);
+        write_the_camera_key_facts(data, request.key, max_key_frame(edit), true, false);
         answer.edit() = edit;
         return answer;
     }
@@ -135,11 +135,9 @@ AnswerWith<EditData> camera_key_that_lands(const Params &params, OperatorData da
         return keep_the_document(std::move(answer), edit,
                                  "camera_set_key: refusing: " + written.problem +
                                      "; nothing was written and no edit was recorded");
-    //   A camera key moves the end its keys reach, and the end lives in the document's own project cell: the one settle
-    //   writes it, so a save writes the numbers this value already holds.
     const bool replaced = held != nullptr;
-    answer.edit() = value_with_its_ends_settled(std::move(written.value));
-    write_the_camera_key_facts(data, request.key, timeline_end(answer.edit()), replaced, true);
+    answer.edit() = std::move(written.value);
+    write_the_camera_key_facts(data, request.key, max_key_frame(answer.edit()), replaced, true);
     return answer;
 }
 
@@ -159,9 +157,9 @@ void register_the_camera_family() {
         " of view lands as whole degrees; a key at that frame is replaced whole and a track that already carries two"
         " keys at that frame is refused by name, because the evaluator would silently pick the later one. The camera"
         " track belongs to the scene and not to any model. Its data says what happened: frame, look_at, angle,"
-        " distance, fov and perspective are the key it wrote, action is inserted or replaced, end_frame is where the"
-        " document ends afterwards, and no_op means the frame already carried exactly these six numbers, so nothing was"
-        " written and no step was made";
+        " distance, fov and perspective are the key it wrote, action is inserted or replaced, max_key_frame is the"
+        " last frame the keys reach afterwards, and no_op means the frame already carried exactly these six numbers, so"
+        " nothing was written and no step was made";
     camera_set_key.params = {
         OperatorParam{"frame", true, "the frame to write the camera key at, as a whole number", "", ParamType::Integer},
         OperatorParam{"look_at", true, "x,y,z: the point the camera looks at (the MMD camera's own units)", "",

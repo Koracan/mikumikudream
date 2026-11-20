@@ -297,14 +297,29 @@ void DerivedStore::hold_the_controller_graph(const Identity &edit_version, std::
     controller_graph.builds += 1;
 }
 
-bool DerivedStore::end_still_answers(const Identity &edit_version) const {
-    return timeline_end.holds && timeline_end.edit_version == edit_version;
+FrameIndex DerivedStore::max_key_frame_of_a_motion(std::size_t model, const MotionValue &motion) {
+    if (model_max_key_frames.size() <= model)
+        model_max_key_frames.resize(model + 1);
+    MaxKeyFrameSlot &slot = model_max_key_frames[model];
+    const Identity &leaf = motion.identity();
+    if (slot.holds && slot.leaf == leaf)
+        return slot.frame;
+    slot.leaf = leaf;
+    slot.frame = motion.max_frame();
+    slot.holds = true;
+    return slot.frame;
 }
 
-void DerivedStore::hold_the_end(const Identity &edit_version, FrameIndex end) {
-    timeline_end.end = end;
-    timeline_end.edit_version = edit_version;
-    timeline_end.holds = true;
+FrameIndex DerivedStore::max_key_frame_of_the_camera(const PersistentKeyMap<CameraKeyframe> &keys) {
+    MaxKeyFrameSlot &slot = camera_max_key_frame;
+    const Identity &leaf = keys.identity();
+    if (slot.holds && slot.leaf == leaf)
+        return slot.frame;
+    const std::optional<FrameIndex> last = keys.last_frame();
+    slot.leaf = leaf;
+    slot.frame = last.has_value() ? *last : 0;
+    slot.holds = true;
+    return slot.frame;
 }
 
 //   The order the cells go in is the table's, and the table is in the header beside the cells: this loop knows one thing
@@ -343,13 +358,9 @@ const ModelAsset *asset_of(const EditData &edit, std::size_t index) {
     return asset_of_the_model(edit, derived_store().assets, index);
 }
 
-FrameIndex end_of_the_timeline(const EditData &edit) {
-    DerivedStore &derived = derived_store();
-    if (derived.end_still_answers(edit.identity()))
-        return derived.held_end();
-    const FrameIndex end = timeline_end(edit);
-    derived.hold_the_end(edit.identity(), end);
-    return end;
+FrameIndex max_key_frame_of_the_model(const EditData &edit, std::size_t model) {
+    const MotionValue *motion = edit.motion_of(model);
+    return motion == nullptr ? 0 : derived_store().max_key_frame_of_a_motion(model, *motion);
 }
 
 const PhysicsProfile &resolved_profile(const EditData &edit) {

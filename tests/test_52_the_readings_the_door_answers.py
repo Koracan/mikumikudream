@@ -37,7 +37,7 @@ def cells():
     state = mmdm.invoke_operator("state")["data"]
     look = mmdm.invoke_operator("appearance")["data"]
     return {"edit": state["edit_identity"], "history": state["history_cell_identity"],
-            "view": look["view_key"], "depth": state["undo_depth"], "cursor": state["cursor"]}
+            "view": look["view_key"], "depth": state["undo_depth"], "frame": state["frame"]}
 
 
 def say(payload):
@@ -86,7 +86,7 @@ def script(body):
 
 BUILD = '''
 call("new_project")
-call("open_session", start=0, end=30)
+call("open_session", start=0)
 call("add_model", path=__CHAIN__)
 call("select_row", row="model:0")
 '''
@@ -110,14 +110,13 @@ say({"after": after, "back": back})
 WORLD_OPEN = script('''
 fresh = call("world_diagnostics")
 call("new_project")
-past_the_end = call("set_frame", frame=10)
-call("open_session", start=0, end=30)
+call("open_session", start=0)
 call("add_model", path=__CHAIN__)
 stood = call("world_diagnostics")
 call("set_preview", name="real-time")
 nothing = call("reset_physics")
 call("set_preview", name="export")
-say({"fresh": fresh, "past_the_end": past_the_end, "stood": stood, "nothing": nothing})
+say({"fresh": fresh, "stood": stood, "nothing": nothing})
 ''')
 WORLD_WALK = script('''
 call("set_frame", frame=10)
@@ -125,8 +124,8 @@ tenth = call("world_diagnostics")
 in_export = call("reset_physics")
 call("set_frame", frame=5)
 rewound = call("world_diagnostics")
-refused = call("set_frame", frame=9999)
-say({"tenth": tenth, "in_export": in_export, "rewound": rewound, "refused": refused, "cursor": cells()})
+refused = call("set_frame", frame=-1)
+say({"tenth": tenth, "in_export": in_export, "rewound": rewound, "refused": refused, "standing": cells()})
 ''')
 WORLD_FILL = script('''
 call("state")
@@ -150,7 +149,7 @@ hit = call("world_diagnostics")
 call("step_frame", frames=1)
 stepped = call("world_diagnostics")
 say({"reset": reset, "dropped": dropped, "went": went, "rebuilt": rebuilt, "hit": hit, "stepped": stepped,
-     "cursor": cells()})
+     "standing": cells()})
 ''')
 
 EDITS = script('''
@@ -227,10 +226,10 @@ edit = call("digest", scope="edit_data")
 again = call("digest", scope="edit_data")
 content = call("content_digest", scope="edit_data")
 batch = call("digest", scope="viewport_batch")
-call("open_session", start=10, end=20)
-pinned = call("timeline")["data"]
+call("open_session", start=10)
+opened = call("timeline")["data"]
 say({"fresh": fresh, "timeline": timeline, "edit": edit, "again": again, "content": content, "batch": batch,
-     "pinned": pinned})
+     "opened": opened})
 ''')
 
 _ARMS = {}
@@ -322,9 +321,6 @@ def world_problems(arm):
     if fresh.get("world_builds") != 0 or fresh.get("steps") != 0:
         problems.append("a session nobody moved holds no world, and this one answers world_builds=%r steps=%r"
                         % (fresh.get("world_builds"), fresh.get("steps")))
-    if first["past_the_end"]["ok"] or "[0, 0]" not in first["past_the_end"]["refusal"]:
-        problems.append("a new project's timeline ends on its start frame, and set_frame(10) answered %r"
-                        % (first["past_the_end"].get("refusal") or "yes",))
     tenth = walk["tenth"]["data"] or {}
     if tenth.get("world_builds") != 1:
         problems.append("the first move built the world %r time(s) where it builds once"
@@ -332,8 +328,8 @@ def world_problems(arm):
     if not isinstance(tenth.get("steps"), int) or tenth["steps"] <= 0 or tenth.get("substeps", 0) <= 0:
         problems.append("the world walked the segment and took substeps, and this reading answers steps=%r"
                         " substeps=%r" % (tenth.get("steps"), tenth.get("substeps")))
-    if walk["cursor"]["cursor"] != 5:
-        problems.append("the rewind put the cursor on %r where it named frame 5" % (walk["cursor"]["cursor"],))
+    if walk["standing"]["frame"] != 5:
+        problems.append("the rewind put the cursor on %r where it named frame 5" % (walk["standing"]["frame"],))
     rewound = walk["rewound"]["data"] or {}
     if rewound.get("snapshot_restores") != 1:
         problems.append("a frame behind the world was reached from a snapshot %r time(s) where the ring puts it back"
@@ -345,9 +341,9 @@ def world_problems(arm):
         problems.append("the snapshot answered the rewind, and the world was built again: %r -> %r"
                         % (tenth.get("world_builds"), rewound.get("world_builds")))
     if walk["refused"]["ok"]:
-        problems.append("a frame past the timeline's end was accepted")
-    if "is not in [start, end]" not in walk["refused"]["refusal"]:
-        problems.append("the refusal of a frame past the end does not name the segment: %r"
+        problems.append("a frame before the start frame was accepted")
+    if "earlier than the start frame" not in walk["refused"]["refusal"]:
+        problems.append("the refusal of a frame before the start frame does not name the start frame: %r"
                         % (walk["refused"]["refusal"],))
     if walk["in_export"]["ok"] or "'export'" not in walk["in_export"]["refusal"] \
             or "'real-time'" not in walk["in_export"]["refusal"]:
@@ -397,8 +393,9 @@ def world_problems(arm):
                         " substeps=%r" % (hit.get("hit"), hit.get("substeps")))
     if hit.get("world_builds") != rebuilt.get("world_builds"):
         problems.append("a hit built the world again: %r -> %r" % (rebuilt.get("world_builds"), hit.get("world_builds")))
-    if again["cursor"]["cursor"] != 12:
-        problems.append("step_frame moved the cursor to %r where one frame on from 11 is 12" % (again["cursor"]["cursor"],))
+    if again["standing"]["frame"] != 12:
+        problems.append("step_frame moved the cursor to %r where one frame on from 11 is 12"
+                        % (again["standing"]["frame"],))
     if not stepped.get("substeps"):
         problems.append("one frame on is one frame of the world, and its account took %r substep(s)"
                         % (stepped.get("substeps"),))
@@ -424,19 +421,18 @@ def digest_problems(arm):
     if arm["batch"]["ok"] or not arm["batch"]["refusal"]:
         problems.append("the digest of a batch this layer cannot assemble was answered instead of refused")
     timeline = arm["timeline"] or {}
-    if timeline.get("start_frame") != 0 or timeline.get("end_frame") != 0:
-        problems.append("the timeline of a new project starts and ends at %r/%r where a new project stands on its"
-                        " start frame" % (timeline.get("start_frame"), timeline.get("end_frame")))
-    if timeline.get("end_pinned") is not False:
-        problems.append("the new project's end is pinned=%r" % (timeline.get("end_pinned"),))
+    if timeline.get("start_frame") != 0 or timeline.get("max_key_frame") != 0:
+        problems.append("the timeline of a new project starts at %r and its keys reach %r where a new project stands"
+                        " on its start frame" % (timeline.get("start_frame"), timeline.get("max_key_frame")))
     if timeline.get("camera_keys") != 0:
         problems.append("the new project's camera track holds %r key(s)" % (timeline.get("camera_keys"),))
     if not isinstance(timeline.get("fps"), int) or timeline["fps"] <= 0:
         problems.append("the timeline answers %r frame(s) per second" % (timeline.get("fps"),))
-    pinned = arm["pinned"] or {}
-    if pinned.get("end_pinned") is not True or pinned.get("pinned_end") != 20:
-        problems.append("the session this call opened names its end at frame 20, and the timeline answers"
-                        " end_pinned=%r pinned_end=%r" % (pinned.get("end_pinned"), pinned.get("pinned_end")))
+    opened = arm["opened"] or {}
+    if opened.get("start_frame") != 10 or opened.get("max_key_frame") != 10:
+        problems.append("the session this call opened starts at frame 10 and carries no key, so its keys reach that"
+                        " same frame, and the timeline answers start_frame=%r max_key_frame=%r"
+                        % (opened.get("start_frame"), opened.get("max_key_frame")))
     return problems
 
 
@@ -501,10 +497,10 @@ class TheReadingsTheDoorAnswersTest(unittest.TestCase):
         doctored["batch"]["ok"] = True
         self.assertTrue(digest_problems(doctored), "a batch this layer cannot assemble was accepted")
         doctored = json.loads(json.dumps(arm))
-        doctored["pinned"]["pinned_end"] = 0
+        doctored["opened"]["max_key_frame"] = 0
         red = digest_problems(doctored)
-        self.assertTrue(red, "a pinned end the call named was read as unpinned")
-        self.assertIn("pinned", " ".join(red))
+        self.assertTrue(red, "a session with no key that reaches another frame than its start was accepted")
+        self.assertIn("max_key_frame", " ".join(red))
 
     def test_the_world_is_walked_rewound_and_reset(self):
         arm = the_world_arm()

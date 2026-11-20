@@ -14,26 +14,21 @@
 namespace mmdm {
 namespace operators {
 
-//   The arithmetic the three values carry and the readouts read the same way: where the timeline ends, which frame
-//   the session stands on, which model is current, and the names a selection or a candidate holds.
-FrameIndex timeline_end(const EditData &edit);
-//   The project cell with the document's end put in: the end it stands on, the end its keys reach, and the timeline's
-//   own end cell are one fact, so they are written together. A write that can move where the keys end lands through
-//   this, and the file a save writes says the same numbers this value holds.
-ProjectValue project_with_its_ends(const ProjectValue &project, FrameIndex end_record, FrameIndex end_live);
-//   The value a write hands back once it may have moved where the keys end: the same value with its project cell
-//   settled to the ends its keys now give. Every writer that can move a key goes through this, so a save writes the
-//   numbers the value holds; a value whose ends already say this comes back with the identity it had.
-EditData value_with_its_ends_settled(EditData edit);
-//   The end the keys alone reach: the last key of the camera track and of every motion, and never earlier than the
-//   start frame. A timeline that pinned its end stands on the pinned frame instead, so this is the other half of the
-//   document's own two end numbers.
-FrameIndex live_end_of(const EditData &edit);
+//   The arithmetic the three values carry and the readouts read the same way: where the keys reach, which frame the
+//   session stands on, which model is current, and the names a selection or a candidate holds.
+//   The last frame the camera track and every motion carry, and never earlier than the start frame: it is derived
+//   from the keys and remembered per leaf, so reading it costs one comparison per model and one last-frame query per
+//   track it recomputes.
+FrameIndex max_key_frame(const EditData &edit);
 //   The camera track's span: how many keys it holds, and the frame its last one stands on (0 for a track that holds
-//   none). The track is one of the two things the timeline's end is derived from.
+//   none).
 std::size_t camera_keys(const EditData &edit);
 FrameIndex camera_track_end(const EditData &edit);
 int display_frame(const EditData &edit, const session::View &view);
+//   One beat of the playback: the cursor walks one frame on, and a playback that has reached the last frame the keys
+//   reach stops there instead of wrapping to the start. The command that starts the playback and the window's beat
+//   share this one rule.
+session::View playback_beat(const EditData &edit, const session::View &view);
 //   The scene camera's framing at one frame: the camera track, with the candidate a gesture is holding laid over it.
 //   The handles reading, the picture and the assembly are all laid out by this one camera, so the frame that is drawn,
 //   the frame that is picked and the frame that is assembled cannot part company over a camera gesture in flight.

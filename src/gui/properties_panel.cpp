@@ -272,7 +272,7 @@ void PropertiesPanel::refresh_the_lines() {
     const QString bones_cell =
         has_model ? QString::number(integer_cell(state_reading_, "bones", 0)) : mmdm::gui::tr("prop.none");
     const long long frame = integer_cell(state_reading_, "frame", -1);
-    const long long end = integer_cell(state_reading_, "end_frame", -1);
+    const long long max_key = integer_cell(state_reading_, "max_key_frame", -1);
     const long long cursor = integer_cell(state_reading_, "undo_cursor", 0);
     const long long depth = integer_cell(state_reading_, "undo_depth", 0);
     const long long bone = integer_cell(state_reading_, "selected_bone", -1);
@@ -282,7 +282,7 @@ void PropertiesPanel::refresh_the_lines() {
                                        .arg(bone)
                                        .arg(QString::fromStdString(text_cell(state_reading_, "selected_bone_name")));
     state_text_ = (mmdm::gui::tr("prop.state.model").arg(model_cell) + QChar('\n') +
-                   mmdm::gui::tr("prop.state.frame").arg(frame).arg(end) + QChar('\n') +
+                   mmdm::gui::tr("prop.state.frame").arg(frame).arg(max_key) + QChar('\n') +
                    mmdm::gui::tr("prop.state.undo").arg(cursor).arg(depth).arg(selected) + QChar('\n') +
                    mmdm::gui::tr("prop.state.bones").arg(bones_cell))
                       .toStdString();

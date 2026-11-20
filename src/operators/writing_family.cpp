@@ -170,8 +170,8 @@ void write_the_fixtures_data(OperatorData data, const std::string &spec_dir, con
     data.end_array();
 }
 
-//   What a saved project says about itself: the file it left, the keys and the two end numbers the file carries, and the
-//   history it did not touch.
+//   What a saved project says about itself: the file it left, the keys the file carries, and the history it did not
+//   touch.
 void write_the_saved_project_data(OperatorData data, const std::string &path, const values::ProjectDocument &doc,
                                   std::size_t bytes, const std::string &sha256, const std::string &reference,
                                   const session::EditStack &history) {
@@ -179,8 +179,6 @@ void write_the_saved_project_data(OperatorData data, const std::string &path, co
     data.key("instances").integer(static_cast<long long>(doc.models.size()));
     data.key("reference").text(reference);
     data.key("camera_keys").integer(static_cast<long long>(doc.scene_camera_keys.size()));
-    data.key("end_record").integer(doc.end_record);
-    data.key("end_live").integer(doc.end_live);
     data.key("undo_depth").integer(static_cast<long long>(history.depth()));
     data.key("undo_cursor").integer(static_cast<long long>(history.cursor()));
 }
@@ -207,11 +205,6 @@ values::ProjectDocument project_document(const EditData &edit, const session::Vi
     doc.project_path = path;
     doc.fps = kTimelineFPS;
     doc.start_frame = static_cast<int>(edit.start_frame());
-    //   The two end numbers are what a load reads back: the end this document stands on, and the end its keys reach.
-    //   They are equal when the end follows the keys and differ when the document pinned it, which is the whole of how
-    //   a pinned end travels through a file.
-    doc.end_record = timeline_end(edit);
-    doc.end_live = live_end_of(edit);
     doc.scene_camera_keys = edit.camera_keys().to_a_sequence();
     doc.objects = project.objects();
     doc.gravity = project.gravity();
@@ -455,8 +448,8 @@ Operator a_writing_operator(const char *name, OperatorVisibility visibility, Imp
 void register_the_writing_family() {
     Operator save = a_writing_operator("save_project", OperatorVisibility::Visible, save_project);
     save.summary = "write the session to a project file: save_project(path). Its data is the file it left and what that"
-                   " file says: outputs (role project, path, bytes, sha256), instances, reference, camera_keys,"
-                   " end_record, end_live, and the undo_depth / undo_cursor a save does not move";
+                   " file says: outputs (role project, path, bytes, sha256), instances, reference, camera_keys, and the"
+                   " undo_depth / undo_cursor a save does not move";
     save.params = {OperatorParam{"path", true, "where to write the project file", "", ParamType::Text, false}};
     save.declares_the_data = [](io::DataSink &sink) {
         OperatorData data(sink);

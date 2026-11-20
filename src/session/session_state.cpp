@@ -41,14 +41,11 @@ void cell_value(const SessionCellDecl &decl, const SessionState &state, io::Data
     case SessionCell::Frame:
         out.integer(cells.frame);
         return;
-    case SessionCell::Cursor:
-        out.integer(cells.cursor);
-        return;
     case SessionCell::StartFrame:
         out.integer(cells.start_frame);
         return;
-    case SessionCell::EndFrame:
-        out.integer(cells.end_frame);
+    case SessionCell::MaxKeyFrame:
+        out.integer(cells.max_key_frame);
         return;
     case SessionCell::UndoDepth:
         out.integer(cells.undo_depth);
@@ -176,9 +173,8 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::MotionPath, "motion_path", SessionCellWhen::WhenTheCurrentModelIsNamed},
         {SessionCell::ModelName, "model_name", SessionCellWhen::WhenTheCurrentModelIsNamed},
         {SessionCell::Frame, "frame", SessionCellWhen::Always},
-        {SessionCell::Cursor, "cursor", SessionCellWhen::Always},
         {SessionCell::StartFrame, "start_frame", SessionCellWhen::Always},
-        {SessionCell::EndFrame, "end_frame", SessionCellWhen::Always},
+        {SessionCell::MaxKeyFrame, "max_key_frame", SessionCellWhen::Always},
         {SessionCell::UndoDepth, "undo_depth", SessionCellWhen::Always},
         {SessionCell::UndoCursor, "undo_cursor", SessionCellWhen::Always},
         {SessionCell::EditIdentity, "edit_identity", SessionCellWhen::Always},

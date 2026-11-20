@@ -355,7 +355,7 @@ def packaged_script_problems(script, before_state, model, motion, brought, broug
         problems.append("the script printed bones=%r while the asset manifest says %s: that script is not"
                         " reading this host's session" % (printed.get("BONES"), model["bones"]))
     if as_count(printed.get("END")) != int(motion["end_frame"]):
-        problems.append("the script printed end_frame=%r while the asset manifest says %s for the motion this"
+        problems.append("the script printed max_key_frame=%r while the asset manifest says %s for the motion this"
                         " criterion carried in" % (printed.get("END"), motion["end_frame"]))
     if os.path.normcase(str(printed.get("MODEL", ""))) != os.path.normcase(brought):
         problems.append("the script read the model %r while the criterion carried %s in: the script and this"
@@ -382,7 +382,7 @@ def the_packaged_script(model, motion, scrub):
                "answer = mmdm.invoke_operator('state')['data']\n"
                "print('BONES', answer['bones'])\n"
                "print('FRAME', answer['frame'])\n"
-               "print('END', answer['end_frame'])\n"
+               "print('END', answer['max_key_frame'])\n"
                "print('MODEL', answer['model_reference'])\n"
                "print('MOTION', answer['motion_path'])\n" % scrub))
 
@@ -636,7 +636,7 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
                                                brought_motion, scrub)
             note(not problems,
                  "the packaged command line program ran a script over that same port, and that script's own"
-                 " reading is this host's session (bones %s and end frame %s from the asset manifest, cursor"
+                 " reading is this host's session (bones %s and max key frame %s from the asset manifest, cursor"
                  " scrubbed to frame %d, and the port stood on frame %s before it ran)"
                  % (model["bones"], motion["end_frame"], scrub, before_script_state.get("frame")),
                  " | ".join(problems))

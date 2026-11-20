@@ -25,8 +25,7 @@ void write_objects(CanonicalBytes &out, const std::vector<SceneObject> &objects)
 
 TimelineValue::TimelineValue() { identity_ = compute(); }
 
-TimelineValue::TimelineValue(FrameIndex start_frame, int fps, bool end_pinned, FrameIndex pinned_end)
-    : start_frame_(start_frame), fps_(fps), end_pinned_(end_pinned), pinned_end_(pinned_end) {
+TimelineValue::TimelineValue(FrameIndex start_frame, int fps) : start_frame_(start_frame), fps_(fps) {
     identity_ = compute();
 }
 
@@ -34,8 +33,6 @@ Identity TimelineValue::compute() const {
     CanonicalBytes payload;
     payload.i64(start_frame_);
     payload.i64(fps_);
-    payload.flag(end_pinned_);
-    payload.i64(pinned_end_);
     return merkle_identity("edit-data.timeline", nullptr, 0, payload.value());
 }
 
@@ -49,7 +46,7 @@ ProjectValue::ProjectValue(TimelineValue timeline, int identity_cursor, Vec3 gra
                            std::vector<ProjectUnknownMember> unknown,
                            std::vector<ProjectUnknownMember> transform_unknown,
                            std::vector<ProjectUnknownMember> timeline_unknown,
-                           std::vector<ProjectUnknownMember> scene_unknown, int end_record, int end_live) {
+                           std::vector<ProjectUnknownMember> scene_unknown) {
     auto body = std::make_shared<Body>();
     body->timeline = std::move(timeline);
     body->identity_cursor = identity_cursor;
@@ -61,8 +58,6 @@ ProjectValue::ProjectValue(TimelineValue timeline, int identity_cursor, Vec3 gra
     body->transform_unknown = std::move(transform_unknown);
     body->timeline_unknown = std::move(timeline_unknown);
     body->scene_unknown = std::move(scene_unknown);
-    body->end_record = end_record;
-    body->end_live = end_live;
     body_ = std::move(body);
     identity_ = compute();
 }
@@ -86,17 +81,13 @@ Identity ProjectValue::compute() const {
     write_unknown(payload, body_->transform_unknown);
     write_unknown(payload, body_->timeline_unknown);
     write_unknown(payload, body_->scene_unknown);
-    //   The two end records are written down, so they are part of what this value is: a document that records another
-    //   end is another document.
-    payload.i64(body_->end_record);
-    payload.i64(body_->end_live);
     return merkle_identity("edit-data.project", children, 1, payload.value());
 }
 
 ProjectValue project_with_gravity(const ProjectValue &value, Vec3 gravity) {
     return ProjectValue(value.timeline(), value.identity_cursor(), gravity, value.objects(), value.viewport(),
                         value.session(), value.unknown(), value.transform_unknown(), value.timeline_unknown(),
-                        value.scene_unknown(), value.end_record(), value.end_live());
+                        value.scene_unknown());
 }
 
 ProjectValue project_with_the_run_options(const ProjectValue &value, float camera_aspect, const std::string &profile,
@@ -109,13 +100,13 @@ ProjectValue project_with_the_run_options(const ProjectValue &value, float camer
     session.physics = physics;
     return ProjectValue(value.timeline(), value.identity_cursor(), value.gravity(), value.objects(),
                         std::move(viewport), std::move(session), value.unknown(), value.transform_unknown(),
-                        value.timeline_unknown(), value.scene_unknown(), value.end_record(), value.end_live());
+                        value.timeline_unknown(), value.scene_unknown());
 }
 
 ProjectValue project_with_the_timeline(const ProjectValue &value, TimelineValue timeline) {
     return ProjectValue(std::move(timeline), value.identity_cursor(), value.gravity(), value.objects(),
                         value.viewport(), value.session(), value.unknown(), value.transform_unknown(),
-                        value.timeline_unknown(), value.scene_unknown(), value.end_record(), value.end_live());
+                        value.timeline_unknown(), value.scene_unknown());
 }
 
 }

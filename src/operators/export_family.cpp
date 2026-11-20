@@ -259,7 +259,7 @@ BakeRequest bake_request(const EditData &edit, const std::string &model_source, 
     request.motion = motion_path;
     request.output_dir = scratch;
     request.start = std::to_string(static_cast<int>(edit.start_frame()));
-    request.end = std::to_string(static_cast<int>(timeline_end(edit)));
+    request.end = std::to_string(static_cast<int>(max_key_frame(edit)));
     const ProjectSessionOptions &options = edit.project().session();
     if (!options.physics) {
         request.physics = Switch::Off;
@@ -457,7 +457,7 @@ Answer export_baked_vmd(const Params &params, OperatorData data, const EditData 
         ExportProgress &report = flight->report;
         report.started = true;
         report.frame_total =
-            static_cast<long long>(timeline_end(edit)) - static_cast<long long>(edit.start_frame()) + 1;
+            static_cast<long long>(max_key_frame(edit)) - static_cast<long long>(edit.start_frame()) + 1;
         report.product_path = resolved;
         report.scratch = scratch.string();
     }

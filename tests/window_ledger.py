@@ -23,18 +23,15 @@ WINDOW_COLD_START_BUDGETS = {
         " program itself prints, so every arm has to ask that program again: the class-level payload plus the arms"
         " that doctor the package and ask again. 4 launches in one run of this module (measured 2026-11-15); the"
         " number is the bound"),
-    "test_50_the_range_shrinks_and_the_cursor_stays": (1, "the beat after the edit that shrinks the live range:"
-        " ONE real-display control port carries the whole string (the three keys written, physics on, the live"
-        " preview, one beat, the last key deleted, one beat, the named scrub and the undo) because the beat that"
-        " must not print the range sentence is that window's own clock and its own viewport batch, and the batch"
-        " it hands over is one session's own history - a second launch would be another clock, another world and"
-        " another batch. The host with no window is an mmdm.exe run (--session start), which costs no window at"
-        " all and is where the byte products (the pose dump and the rendered picture) live. Every counter-proof is"
-        " arithmetic over those two runs' readings doctored in memory and starts no window"),
     "test_72_run_all_subtree": (1, "the subtree arm starts the real window program exactly once, as the process the"
         " block hands down to the run: that process is what the killed run has to collect, and the criterion reads its"
         " end by identity (its own handle) instead of starting a second window. One launch in one run (measured"
         " 2026-11-15); a second window would mean the criterion judged a process the block never opened"),
+    "test_81_the_max_key_frame_is_the_last_key": (1, "the playback arm: ONE real-display control port carries the whole"
+        " string (a session, two keys, the play command and eight beats) because the beat that has to stop at the last"
+        " key is that window's own clock, and the frame it stops on is that window's own viewport batch. A second"
+        " launch would be another clock and another session. Every other arm (the readings, the saved file, the old"
+        " file and the key-count comparison) runs on a host with no window, which costs no window at all"),
 }
 
 WINDOWLESS_HOST_MODULES = {}
@@ -57,13 +54,11 @@ WINDOW_HOST_REASONS = {
         " --api-json of that program is the independent source the document is reconciled against, and an arm that"
         " doctors the package has to ask that program again rather than trust the first answer. A host with no"
         " window has no such program to ask, so this row stays on the window host and pays for its launches",
-    "test_50_the_range_shrinks_and_the_cursor_stays": "[window-run] what it judges is that window's own beat:"
-        " after an edit that shrinks the live range, the batch the beat hands over (its frame, its instance count"
-        " and its identity), the picture in hand, and that the window process prints no out-of-range sentence -"
-        " beat_viewport and the viewport widget exist only in the program that links the interface layer, so a"
-        " host with no window has no beat to judge. The byte products of that same edit are read on a host with"
-        " no window (an mmdm.exe run, which costs this row no window). Every counter-proof is arithmetic over"
-        " those two runs' readings doctored in memory and starts no window",
+    "test_81_the_max_key_frame_is_the_last_key": "[window-run] one arm judges the window's own beat: the playback"
+        " has to walk the cursor and stop at the last key, and the frame it stops on is the batch that beat assembled"
+        " (beat_viewport and the viewport widget exist only in the program that links the interface layer). A host"
+        " with no window has no beat to judge, so this row stays on the window host and pays for its one launch; the"
+        " seven other criteria of that module read a host with no window",
     "test_72_run_all_subtree": "[window-run] it needs a real window process to kill: the run it judges has to hand a"
         " process down to a block and then be killed, and the only process whose survival is a defect is the real"
         " window program (it holds build/mmdm_gui.exe open). A stand-in process would prove nothing about the lock"

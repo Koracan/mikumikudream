@@ -110,11 +110,7 @@ std::string frame_refused(const std::string &op, FrameIndex frame) {
     return {};
 }
 
-AnswerWith<EditData> an_answer(EditData landing) {
-    //   A key can move where the keys end, and the end is a cell of the value, not a consequence a save re-derives: every
-    //   write of this family lands through the one settle, so the value a save writes is the value this call answered.
-    return AnswerWith<EditData>(value_with_its_ends_settled(std::move(landing)));
-}
+AnswerWith<EditData> an_answer(EditData landing) { return AnswerWith<EditData>(std::move(landing)); }
 
 AnswerWith<EditData> an_answer(WrittenEdit written) { return an_answer(std::move(written.value)); }
 

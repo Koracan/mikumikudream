@@ -29,18 +29,16 @@ struct ProjectSessionOptions {
     std::vector<ProjectUnknownMember> unknown;
 };
 
-//   The span of the timeline: where it starts, how fast it runs, and whether its end was pinned. The end itself
-//   is derived from the keys and the camera track, so it is not here.
+//   The span of the timeline: where it starts and how fast it runs. Where its keys reach is derived from the keys
+//   and the camera track, so it is not here.
 class TimelineValue {
   public:
     TimelineValue();
-    TimelineValue(FrameIndex start_frame, int fps, bool end_pinned, FrameIndex pinned_end);
+    TimelineValue(FrameIndex start_frame, int fps);
 
     const Identity &identity() const { return identity_; }
     FrameIndex start_frame() const { return start_frame_; }
     int fps() const { return fps_; }
-    bool end_pinned() const { return end_pinned_; }
-    FrameIndex pinned_end() const { return pinned_end_; }
 
   private:
     Identity compute() const;
@@ -48,8 +46,6 @@ class TimelineValue {
     Identity identity_;
     FrameIndex start_frame_ = 0;
     int fps_ = kTimelineFPS;
-    bool end_pinned_ = false;
-    FrameIndex pinned_end_ = 0;
 };
 
 //   The gravity a document starts from: MMD's units write -9.8 as -9.8 x 10 (one unit is about 8cm).
@@ -64,8 +60,7 @@ class ProjectValue {
     ProjectValue(TimelineValue timeline, int identity_cursor, Vec3 gravity, std::vector<SceneObject> objects,
                  ProjectViewport viewport, ProjectSessionOptions session, std::vector<ProjectUnknownMember> unknown,
                  std::vector<ProjectUnknownMember> transform_unknown,
-                 std::vector<ProjectUnknownMember> timeline_unknown, std::vector<ProjectUnknownMember> scene_unknown,
-                 int end_record, int end_live);
+                 std::vector<ProjectUnknownMember> timeline_unknown, std::vector<ProjectUnknownMember> scene_unknown);
 
     const Identity &identity() const { return identity_; }
     const TimelineValue &timeline() const { return body_->timeline; }
@@ -78,10 +73,6 @@ class ProjectValue {
     const std::vector<ProjectUnknownMember> &transform_unknown() const { return body_->transform_unknown; }
     const std::vector<ProjectUnknownMember> &timeline_unknown() const { return body_->timeline_unknown; }
     const std::vector<ProjectUnknownMember> &scene_unknown() const { return body_->scene_unknown; }
-    //   The two end-of-timeline records: the numbers a save writes back are the ones that were read, not a
-    //   recomputation of them.
-    int end_record() const { return body_->end_record; }
-    int end_live() const { return body_->end_live; }
 
   private:
     struct Body {
@@ -95,8 +86,6 @@ class ProjectValue {
         std::vector<ProjectUnknownMember> transform_unknown;
         std::vector<ProjectUnknownMember> timeline_unknown;
         std::vector<ProjectUnknownMember> scene_unknown;
-        int end_record = 0;
-        int end_live = 0;
     };
 
     Identity compute() const;
@@ -106,7 +95,7 @@ class ProjectValue {
 };
 
 //   The same document with one of the two cells a session writes on its own changed (the resolved gravity and the
-//   span of the timeline the load measured): a value is replaced, never edited in place.
+//   span of the timeline a call names): a value is replaced, never edited in place.
 ProjectValue project_with_gravity(const ProjectValue &value, Vec3 gravity);
 ProjectValue project_with_the_timeline(const ProjectValue &value, TimelineValue timeline);
 //   The run's own options land in the document's own two segments: the viewport (the aspect a call brings in) and

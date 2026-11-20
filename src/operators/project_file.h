@@ -36,8 +36,6 @@ struct ProjectDocument {
     std::vector<CameraKeyframe> scene_camera_keys;
     int fps = kTimelineFPS;
     int start_frame = 0;
-    int end_record = 0;
-    int end_live = 0;
     Vec3 gravity{0.0f, -98.0f, 0.0f};
     ProjectViewport viewport;
     ProjectSessionOptions session;

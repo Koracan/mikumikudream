@@ -82,9 +82,8 @@ values::AppState state_this_value_carries(const EditData &edit, const session::V
 
             const ProjectSessionOptions &options = edit.project().session();
             state.start_frame = static_cast<int>(edit.start_frame());
-            state.end_frame = static_cast<int>(end_of_the_timeline(edit));
+            state.max_key_frame = static_cast<int>(max_key_frame(edit));
             state.frame = display_frame(edit, view);
-            state.cursor = static_cast<int>(view.cursor());
 
             state.gesture_bones = candidate_bone_names(view, asset);
             state.candidate_poses = static_cast<int>(state.gesture_bones.size());
@@ -135,9 +134,8 @@ session::SessionStateCells session_cells_of(const values::AppState &value) {
     cells.motion_path = value.motion_path;
     cells.model_name = value.model_name;
     cells.frame = value.frame;
-    cells.cursor = value.cursor;
     cells.start_frame = value.start_frame;
-    cells.end_frame = value.end_frame;
+    cells.max_key_frame = value.max_key_frame;
     cells.undo_depth = static_cast<long long>(value.undo_depth);
     cells.undo_cursor = static_cast<long long>(value.undo_cursor);
     cells.edit_identity = value.edit_identity;

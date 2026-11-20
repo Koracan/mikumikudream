@@ -24,11 +24,10 @@ enum class SessionCell {
     ModelPath,
     MotionPath,
     ModelName,
-    //   会话站着的那一帧；游标那一格是它问的那一帧，两者只在范围缩小时不同（越界的那一格）。
+    //   会话站着的那一帧。
     Frame,
-    Cursor,
     StartFrame,
-    EndFrame,
+    MaxKeyFrame,
     UndoDepth,
     UndoCursor,
     //   值那一半与格子那一半各自的身份：两者相等就是"手上的值就是游标站着的那一格"（不变量本身）。
@@ -98,9 +97,8 @@ struct SessionStateCells {
     std::string motion_path;
     std::string model_name;
     long long frame = -1;
-    long long cursor = -1;
     long long start_frame = 0;
-    long long end_frame = 0;
+    long long max_key_frame = 0;
     long long undo_depth = 0;
     long long undo_cursor = 0;
     //   编辑数据的身份与撤销史游标所站那一格值的身份（都是 sha256 的十六进制）：两个相等就是不变量成立。

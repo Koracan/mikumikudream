@@ -2,10 +2,12 @@
 
 #include "io/text_builder.h"
 
+#include "operators/derived_store.h"
 #include "session/edit_data_write.h"
 #include "core/editor_camera.h"
 
 #include "session/undo.h"
+#include "session/view_write.h"
 
 #include <algorithm>
 #include <utility>
@@ -20,51 +22,14 @@ FrameIndex camera_track_end(const EditData &edit) {
     return last.has_value() ? *last : 0;
 }
 
-namespace {
-
-FrameIndex live_end(const EditData &edit) {
-    FrameIndex live = camera_track_end(edit);
+FrameIndex max_key_frame(const EditData &edit) {
+    FrameIndex reach = edit.start_frame();
     for (std::size_t model = 0; model < edit.models(); model++) {
-        const MotionValue *motion = edit.motion_of(model);
-        if (motion != nullptr)
-            live = std::max(live, motion->max_frame());
+        const FrameIndex last = max_key_frame_of_the_model(edit, model);
+        reach = last > reach ? last : reach;
     }
-    return live;
-}
-
-}
-
-FrameIndex live_end_of(const EditData &edit) {
-    const FrameIndex start = edit.start_frame();
-    const FrameIndex live = live_end(edit);
-    return live > start ? live : start;
-}
-
-FrameIndex timeline_end(const EditData &edit) {
-    const TimelineValue &timeline = edit.project().timeline();
-    return timeline.end_pinned() ? timeline.pinned_end() : live_end_of(edit);
-}
-
-ProjectValue project_with_its_ends(const ProjectValue &project, FrameIndex end_record, FrameIndex end_live) {
-    const TimelineValue &timeline = project.timeline();
-    const TimelineValue settled(timeline.start_frame(), timeline.fps(), timeline.end_pinned(), end_record);
-    return ProjectValue(settled, project.identity_cursor(), project.gravity(), project.objects(), project.viewport(),
-                        project.session(), project.unknown(), project.transform_unknown(), project.timeline_unknown(),
-                        project.scene_unknown(), end_record, end_live);
-}
-
-EditData value_with_its_ends_settled(EditData edit) {
-    //   The two end cells are the arithmetic of the write this settles, not a second write of the call: this one only
-    //   says where the keys of that write begin and end.
-    const ProjectValue &project = edit.project();
-    const FrameIndex end_live = live_end_of(edit);
-    const FrameIndex end_record = project.timeline().end_pinned() ? project.timeline().pinned_end() : end_live;
-    //   Those three cells are the whole difference this write would make, so a value that already says them is the
-    //   settled value: it comes back as it came in instead of being rebuilt into the same identity.
-    if (end_record == project.end_record() && end_live == project.end_live() &&
-        project.timeline().pinned_end() == end_record)
-        return std::move(edit);
-    return write_the_project(edit, project_with_its_ends(project, end_record, end_live));
+    const FrameIndex camera = derived_store().max_key_frame_of_the_camera(edit.camera_keys());
+    return camera > reach ? camera : reach;
 }
 
 int display_frame(const EditData &edit, const session::View &view) {
@@ -72,10 +37,18 @@ int display_frame(const EditData &edit, const session::View &view) {
     if (cursor < 0)
         return static_cast<int>(cursor);
     const FrameIndex start = edit.start_frame();
-    if (cursor < start)
-        return static_cast<int>(start);
-    const FrameIndex end = timeline_end(edit);
-    return static_cast<int>(cursor > end ? end : cursor);
+    return static_cast<int>(cursor < start ? start : cursor);
+}
+
+session::View playback_beat(const EditData &edit, const session::View &view) {
+    if (!view.playing())
+        return view;
+    const FrameIndex reach = max_key_frame(edit);
+    const FrameIndex standing = frame_this_session_stands_on(edit, view);
+    if (standing >= reach)
+        return session::write_the_playback(view, false);
+    const session::View moved = session::write_the_cursor(view, standing + 1);
+    return standing + 1 >= reach ? session::write_the_playback(moved, false) : moved;
 }
 
 FrameIndex frame_this_session_stands_on(const EditData &edit, const session::View &view) {

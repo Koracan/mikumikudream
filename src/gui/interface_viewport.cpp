@@ -905,17 +905,8 @@ void register_the_viewport_calls() {
            const session::EditStack &) {
             AnswerWith<session::View> answer;
             answer.view() = view;
-            session::View stepped = view;
-            std::string walked = "idle";
-            if (view.playing()) {
-                const int start = static_cast<int>(edit.start_frame());
-                const int end = static_cast<int>(operators::end_of_the_timeline(edit));
-                int frame = static_cast<int>(view.cursor()) + 1;
-                if (frame > end)
-                    frame = start;
-                stepped = session::write_the_cursor(view, frame);
-                walked = "walked";
-            }
+            const session::View stepped = operators::playback_beat(edit, view);
+            const std::string walked = !view.playing() ? "idle" : (stepped.playing() ? "walked" : "stopped");
             answer.view() = stepped;
             MainWindow *window = window_of_this_run();
             Viewport *viewport = window != nullptr ? window->viewport() : nullptr;

@@ -33,11 +33,11 @@ long long frames_walked(const WorldRead &read, FrameIndex frame) {
 //   moved at all, and the provenance of the world read that brought this frame in - whether it was a hit, how many
 //   substeps it took, how many times the world has been built over the stepper's life, the frame it came from and how
 //   many frames it walked.
-void write_the_move_data(OperatorData &data, FrameIndex frame, FrameIndex start, FrameIndex end, bool moved,
+void write_the_move_data(OperatorData &data, FrameIndex frame, FrameIndex start, FrameIndex max_key, bool moved,
                          const WorldRead &read, const WorldAccount &account) {
     data.key("frame").integer(static_cast<long long>(frame));
     data.key("start_frame").integer(static_cast<long long>(start));
-    data.key("end_frame").integer(static_cast<long long>(end));
+    data.key("max_key_frame").integer(static_cast<long long>(max_key));
     if (moved)
         data.key("written").truth(true);
     else
@@ -50,15 +50,15 @@ void write_the_move_data(OperatorData &data, FrameIndex frame, FrameIndex start,
 }
 
 //   A relative move beside the absolute one: the frame it started from, the frame it asked for, and whether the
-//   timeline's own segment clamped that request to one of its ends.
+//   start frame clamped that request.
 void write_the_step_data(OperatorData &data, FrameIndex from, long long asked, bool clamped, FrameIndex frame,
-                         FrameIndex start, FrameIndex end, bool moved, const WorldRead &read,
+                         FrameIndex start, FrameIndex max_key, bool moved, const WorldRead &read,
                          const WorldAccount &account) {
     data.key("from_frame").integer(static_cast<long long>(from));
     data.key("asked_frame").integer(asked);
     if (clamped)
         data.key("clamped").truth(true);
-    write_the_move_data(data, frame, start, end, moved, read, account);
+    write_the_move_data(data, frame, start, max_key, moved, read, account);
 }
 
 //   One move of the frame cursor, and the world brought to the frame it lands on. The world is a cache: it changes what
@@ -68,21 +68,21 @@ AnswerWith<session::View> cursor_stands_on_the_frame(const Params &params, Opera
     const long long asked = param_integer(params, "frame");
     const FrameIndex frame = static_cast<FrameIndex>(asked);
     const FrameIndex start = edit.start_frame();
-    const FrameIndex end = timeline_end(edit);
-    if (frame < start || frame > end) {
+    const FrameIndex max_key = max_key_frame(edit);
+    if (frame < start) {
         AnswerWith<session::View> answer;
         answer.view() = view;
-        answer.refuse("set_frame: refusing: frame " + std::to_string(frame) + " is not in [start, end] = [" +
-                      std::to_string(start) + ", " + std::to_string(end) +
-                      "] (the timeline has only that segment, and an out-of-range scrub must not be silently clamped);"
-                      " nothing was done");
+        answer.refuse("set_frame: refusing: frame " + std::to_string(frame) + " is earlier than the start frame " +
+                      std::to_string(start) +
+                      " (the timeline begins there, and a scrub before it must not be silently clamped); nothing was"
+                      " done");
         return answer;
     }
     const bool moved = display_frame(edit, view) != asked;
     AnswerWith<session::View> answer;
     answer.view() = view_standing_on(view, frame, moved);
     const WorldRead read = world_stands_on_the_frame(edit, answer.view(), frame);
-    write_the_move_data(data, frame, start, end, moved, read, world_account());
+    write_the_move_data(data, frame, start, max_key, moved, read, world_account());
     return answer;
 }
 
@@ -100,21 +100,17 @@ AnswerWith<session::View> cursor_steps_from_where_it_stands(const Params &params
         return answer;
     }
     const FrameIndex start = edit.start_frame();
-    const FrameIndex end = timeline_end(edit);
+    const FrameIndex max_key = max_key_frame(edit);
     const FrameIndex before = frame_this_session_stands_on(edit, view);
     const long long asked = static_cast<long long>(before) + static_cast<long long>(frames);
-    long long target = asked;
-    if (target < start)
-        target = start;
-    if (target > end)
-        target = end;
+    const long long target = asked < static_cast<long long>(start) ? static_cast<long long>(start) : asked;
     const bool clamped = target != asked;
     const FrameIndex frame = static_cast<FrameIndex>(target);
     const bool moved = display_frame(edit, view) != static_cast<int>(frame);
     AnswerWith<session::View> answer;
     answer.view() = view_standing_on(view, frame, moved);
     const WorldRead read = world_stands_on_the_frame(edit, answer.view(), frame);
-    write_the_step_data(data, before, asked, clamped, frame, start, end, moved, read, world_account());
+    write_the_step_data(data, before, asked, clamped, frame, start, max_key, moved, read, world_account());
     return answer;
 }
 
@@ -138,8 +134,9 @@ void register_the_frame_family() {
     Operator set_frame = a_frame_write("set_frame", OperatorVisibility::Visible, cursor_stands_on_the_frame);
     set_frame.summary =
         "scrub the session to a frame: set_frame(frame). It writes the view (where the cursor stands, and the candidate"
-        " pose a cursor move drops) and brings the world to that frame; a frame outside the timeline's own segment is"
-        " refused by name rather than silently clamped. Its data answers the frame, the segment, whether the view moved"
+        " pose a cursor move drops) and brings the world to that frame; the start frame is the only bound, so a frame"
+        " past the last key is a legal frame, and a frame before the start frame is refused by name rather than silently"
+        " clamped. Its data answers the frame, the start frame, the last frame the keys reach, whether the view moved"
         " (written, or no_op when it already stood there) and what the world read cost: hit, substeps, world_builds,"
         " came_from_frame and walked_frames";
     set_frame.params = {
@@ -153,15 +150,16 @@ void register_the_frame_family() {
 
     Operator step_frame = a_frame_write("step_frame", OperatorVisibility::Visible, cursor_steps_from_where_it_stands);
     step_frame.summary =
-        "move the cursor by a relative number of frames: step_frame(frames). A step past either end is clamped to the"
-        " first / last frame and the answer says so (clamped, with the frame it asked for), and zero is refused by name."
-        " It brings the world to the frame it lands on, writes the view and nothing else, and answers the same frame"
-        " and world cells set_frame answers, written when the cursor moved and no_op when it already stood on the"
-        " frame the step lands on, which is what a step clamped at an end does";
+        "move the cursor by a relative number of frames: step_frame(frames). The start frame is the only end a step is"
+        " clamped to: a step back before it lands on it and the answer says so (clamped, with the frame it asked for),"
+        " a step past the last key is not clamped at all, and zero is refused by name. It brings the world to the frame"
+        " it lands on, writes the view and nothing else, and answers the same frame and world cells set_frame answers,"
+        " written when the cursor moved and no_op when it already stood on the frame the step lands on, which is what a"
+        " step clamped at the start frame does";
     step_frame.params = {OperatorParam{"frames", true,
                                        "how many frames to move the cursor by, as a whole number (negative moves back);"
-                                       " a step past either end is clamped to the first / last frame and says so, and"
-                                       " zero is refused by name",
+                                       " a step back past the start frame is clamped to it and says so, and zero is"
+                                       " refused by name",
                                        "", ParamType::Integer, false}};
     step_frame.declares_the_data = [](io::DataSink &sink) {
         OperatorData data(sink);

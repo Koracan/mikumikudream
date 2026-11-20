@@ -198,11 +198,12 @@ struct DerivedStore {
         long long bytes() const;
         bool let_it_go();
     };
-    //   Where the timeline ends: a walk over the keys of every motion and the camera track, so the edit data the walk
-    //   was made on is the whole of its key.
-    struct TimelineEndSlot {
-        Identity edit_version;
-        FrameIndex end = 0;
+    //   Where one leaf's keys reach: the last frame of a motion's four track lists, or of the camera track, memoised
+    //   by the identity of that leaf. A key written into another model leaves this cell alone, and the cell is a
+    //   last-frame query per track rather than a walk over the keys.
+    struct MaxKeyFrameSlot {
+        Identity leaf;
+        FrameIndex frame = 0;
         bool holds = false;
 
         long long bytes() const;
@@ -280,7 +281,10 @@ struct DerivedStore {
     //   One slot per model, in scene order.
     std::vector<ProductEvidenceSlot> product_evidence;
     ProfileSlot profile;
-    TimelineEndSlot timeline_end;
+    //   One slot per model, in scene order, and one for the scene's camera track: the two kinds of leaf the last frame
+    //   a key stands on is read from.
+    std::vector<MaxKeyFrameSlot> model_max_key_frames;
+    MaxKeyFrameSlot camera_max_key_frame;
     RowModelSlot row_model;
 
     StateSnapshot state;
@@ -364,15 +368,18 @@ struct DerivedStore {
                                session::GizmoGesture step);
     void note_the_gesture_step_hit();
 
-    bool end_still_answers(const Identity &edit_version) const;
-    void hold_the_end(const Identity &edit_version, FrameIndex end);
-    FrameIndex held_end() const { return timeline_end.end; }
+    //   One leaf's last key frame: the cell answers while that leaf's identity stands, and a read of the leaf is a
+    //   last-frame query per track.
+    FrameIndex max_key_frame_of_a_motion(std::size_t model, const MotionValue &motion);
+    FrameIndex max_key_frame_of_the_camera(const PersistentKeyMap<CameraKeyframe> &keys);
+    long long bytes_of_the_max_key_frames() const;
+    bool let_a_max_key_frame_go();
 
     //   What a cap has dropped so far, one counter per cell: the price a settle charged, which no answer of the three
     //   values can say.
     struct DroppedCells {
         long long profile = 0;
-        long long timeline_end = 0;
+        long long max_key_frame = 0;
         long long parsed_graphs = 0;
         long long derived_graphs = 0;
         long long controller_graph = 0;
@@ -409,8 +416,8 @@ struct DerivedStore {
         long long DroppedCells::*dropped;
     };
     //   The order a cap drops cells in, the cheapest to rebuild first. This table is the only place that order is
-    //   written: a gesture step is one drag and one candidate, a name resolves in one lookup, a walk to where the
-    //   timeline ends is one pass over the value's keys, a parsed graph is one parse of a text, a derived graph is one
+    //   written: a gesture step is one drag and one candidate, a name resolves in one lookup, a leaf's last key
+    //   frame is one last-frame query per track, a parsed graph is one parse of a text, a derived graph is one
     //   pass over an asset's skeleton, a controller graph is that pass plus one plan over the same skeleton, a row model
     //   is one pass over the value and the files its records name, a frame notebook entry and the pose table are one
     //   evaluation each, and a product is an encode of a motion. The assembly goes before the pose table because
@@ -554,8 +561,8 @@ inline bool DerivedStore::ControllerGraphSlot::let_it_go() {
     return true;
 }
 
-inline long long DerivedStore::TimelineEndSlot::bytes() const {
-    return holds ? static_cast<long long>(sizeof(Identity) + sizeof(FrameIndex)) : 0;
+inline long long DerivedStore::MaxKeyFrameSlot::bytes() const {
+    return holds ? static_cast<long long>(sizeof(*this)) : 0;
 }
 
 inline long long DerivedStore::WorldSlot::bytes() const {
@@ -587,11 +594,26 @@ inline bool DerivedStore::GestureSlot::let_it_go() {
     return true;
 }
 
-inline bool DerivedStore::TimelineEndSlot::let_it_go() {
+inline bool DerivedStore::MaxKeyFrameSlot::let_it_go() {
     if (!holds)
         return false;
-    *this = TimelineEndSlot{};
+    *this = MaxKeyFrameSlot{};
     return true;
+}
+
+inline long long DerivedStore::bytes_of_the_max_key_frames() const {
+    long long bytes = camera_max_key_frame.bytes();
+    for (const MaxKeyFrameSlot &slot : model_max_key_frames)
+        bytes += slot.bytes();
+    return bytes;
+}
+
+inline bool DerivedStore::let_a_max_key_frame_go() {
+    for (MaxKeyFrameSlot &slot : model_max_key_frames) {
+        if (slot.let_it_go())
+            return true;
+    }
+    return camera_max_key_frame.let_it_go();
 }
 
 inline long long DerivedStore::bytes_of_the_frames() const {
@@ -662,7 +684,7 @@ inline long long DerivedStore::Account::total() const {
 inline DerivedStore::Account DerivedStore::account() const {
     return {{CellAccount{"gesture", gesture.bytes(), dropped.gesture},
              CellAccount{"profile", profile.bytes(), dropped.profile},
-             CellAccount{"timeline_end", timeline_end.bytes(), dropped.timeline_end},
+             CellAccount{"max_key_frame", bytes_of_the_max_key_frames(), dropped.max_key_frame},
              CellAccount{"parsed_graphs", bytes_of_the_parsed_graphs(), dropped.parsed_graphs},
              CellAccount{"derived_graphs", bytes_of_the_derived_graphs(), dropped.derived_graphs},
              CellAccount{"controller_graph", controller_graph.bytes(), dropped.controller_graph},
@@ -677,7 +699,7 @@ inline const std::array<DerivedStore::ADroppedCell, kDroppableCellCount> &Derive
     static const std::array<ADroppedCell, kDroppableCellCount> table = {{
         {[](DerivedStore &store) { return store.gesture.let_it_go(); }, &DroppedCells::gesture},
         {[](DerivedStore &store) { return store.profile.let_it_go(); }, &DroppedCells::profile},
-        {[](DerivedStore &store) { return store.timeline_end.let_it_go(); }, &DroppedCells::timeline_end},
+        {[](DerivedStore &store) { return store.let_a_max_key_frame_go(); }, &DroppedCells::max_key_frame},
         {[](DerivedStore &store) { return store.let_a_parsed_graph_go(); }, &DroppedCells::parsed_graphs},
         {[](DerivedStore &store) { return store.let_a_derived_graph_go(); }, &DroppedCells::derived_graphs},
         {[](DerivedStore &store) { return store.controller_graph.let_it_go(); }, &DroppedCells::controller_graph},
@@ -701,9 +723,9 @@ void bind_the_assets(const EditData &edit);
 const ModelAsset *asset_of(const EditData &edit, std::size_t index);
 //   The physics profile the document's own cell names, resolved once per name it spells.
 const PhysicsProfile &resolved_profile(const EditData &edit);
-//   Where the timeline ends, walked from the value the store holds no answer for: the walk reads the keys of every
-//   motion, the camera track, the start frame and the pin, so the edit data is the whole of its key.
-FrameIndex end_of_the_timeline(const EditData &edit);
+//   Where the keys of one model reach: read off that model's own motion identity through the store's cell, so a
+//   write into one model recomputes that model alone and a read is one comparison per model.
+FrameIndex max_key_frame_of_the_model(const EditData &edit, std::size_t model);
 
 }
 }

@@ -125,8 +125,6 @@ bool project_write(const ProjectDocument &doc, std::string *out, std::string *er
     JsonNode timeline = j_object();
     add_member(&timeline, "fps", j_int(doc.fps));
     add_member(&timeline, "start", j_int(doc.start_frame));
-    add_member(&timeline, "end", j_int(doc.end_record));
-    add_member(&timeline, "end_live", j_int(doc.end_live));
     add_unknowns(&timeline, doc.timeline_unknown);
     add_member(&scene, "timeline", std::move(timeline));
 
@@ -355,6 +353,8 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
     ObjReader timeline = child(scene, "timeline", *timeline_value);
     {
         std::string message;
+        //   The two end members an older file carries are read as known and thrown away: an unknown one would be
+        //   written back, growing a stale range into a file this version writes without one.
         static const std::vector<std::string> timeline_keys = {"fps", "start", "end", "end_live"};
         doc.timeline_unknown = collect_unknown(*timeline_value, timeline_keys);
         long long number = 0;
@@ -364,12 +364,6 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
         if (!timeline.get_int("start", &number, &message))
             return fail(message);
         doc.start_frame = static_cast<int>(number);
-        if (!timeline.get_int("end", &number, &message))
-            return fail(message);
-        doc.end_record = static_cast<int>(number);
-        if (!timeline.get_int("end_live", &number, &message))
-            return fail(message);
-        doc.end_live = static_cast<int>(number);
     }
 
     const JsonNode *physics_value = scene.get_object("physics", nullptr);
