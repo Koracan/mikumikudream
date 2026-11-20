@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""票 04：动作不再记来路。五条判据各自读一次算子调用口的答案与它写出的字节。"""
+"""票 04：动作不再记来路。五条判据各自读一次算子调用口的答案与它写出的字节；导入时那条警告读的是答案里的 warnings 那一格。"""
 import json
 import os
 import sys
@@ -102,6 +102,11 @@ out["before"] = {"has_motion": state().get("has_motion"), "has_path_cell": "moti
 opened = call("open_motion", path=__VMD_A__)
 out["import"] = {"ok": opened["ok"], "data": opened["data"],
                  "text": opened.get("text") or opened.get("error") or ""}
+# 一份头里的名字与骨名都对得上的动作：这条导入没有警告，那一格是空数组。
+a_session(__MODEL__)
+out["clean"] = call("open_motion", path=__VMD_OK__)
+a_session(__MODEL__)
+call("open_motion", path=__VMD_A__)
 after = state()
 out["after"] = {"has_motion": after.get("has_motion"), "has_path_cell": "motion_path" in after,
                 "max_key_frame": after.get("max_key_frame"), "model_name": after.get("model_name")}
@@ -178,6 +183,7 @@ def script_of(prefix):
     body = body.replace("__VMD_A__", repr(os.path.join(TMP, prefix + "motion-a.vmd")))
     body = body.replace("__VMD_B__", repr(os.path.join(TMP, prefix + "motion-b.vmd")))
     body = body.replace("__CAMERA_VMD__", repr(CAMERA_MOTION))
+    body = body.replace("__VMD_OK__", repr(MODEL_MOTION))
     body = body.replace("__OTHER_NAME__", repr(OTHER_NAME))
     body = body.replace("__OLD_SOURCE__", repr(os.path.join(MODEL_MOTION)))
     body = body.replace("__OLD_FIELD__", repr("616e6f746865722d6d6f64656c000000"))
@@ -271,6 +277,17 @@ def readout_problems(door):
     return problems
 
 
+def warnings_of(data):
+    warnings = data.get("warnings")
+    if not isinstance(warnings, list):
+        return None
+    return warnings
+
+
+def warning_codes(data):
+    return [warning.get("code") for warning in (warnings_of(data) or []) if isinstance(warning, dict)]
+
+
 def mismatched_motion_problems(door):
     problems = []
     opened = door.get("import") or {}
@@ -278,6 +295,25 @@ def mismatched_motion_problems(door):
     if opened.get("ok") is not True:
         problems.append("为别的模型录的动作读不进来：%r" % (opened.get("text"),))
         return problems
+    warnings = warnings_of(data)
+    if warnings is None:
+        problems.append("导入的答案里没有 warnings 那一格：%r" % (sorted(data),))
+    else:
+        codes = warning_codes(data)
+        if "vmd.target_model_name_mismatch" not in codes:
+            problems.append("头里写着别的模型的名字，答案的 warnings 里却没有 vmd.target_model_name_mismatch（只有 %r）"
+                            % (codes,))
+        if "vmd.bone_tracks_not_in_model" not in codes:
+            problems.append("有一条骨轨的名字这份模型上没有，答案的 warnings 里却没有 "
+                            "vmd.bone_tracks_not_in_model（只有 %r）" % (codes,))
+        for warning in warnings:
+            if not isinstance(warning, dict) or not warning.get("code") or not warning.get("message"):
+                problems.append("warnings 里有一项不是一个带 code 与 message 的对象：%r" % (warning,))
+    clean = warnings_of((door.get("clean") or {}).get("data") or {})
+    if clean is None:
+        problems.append("名字与骨名都对得上的那份动作，答案里也没有 warnings 那一格")
+    elif clean != []:
+        problems.append("名字与骨名都对得上的那份动作，答案的 warnings 是 %r，而它该是空数组" % (clean,))
     if data.get("bone_keys") != 2:
         problems.append("文件里两条骨轨（其中一条的名字这份模型上没有），导入的答案说数进来 %r 条"
                         % (data.get("bone_keys"),))
@@ -392,8 +428,9 @@ class TheMotionForgetsItsSourceTest(unittest.TestCase):
     def test_a_motion_recorded_for_another_model_still_lands_its_tracks(self):
         problems = mismatched_motion_problems(self.door)
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T482] mismatch: keys=%r max=%r" % ((self.door["import"].get("data") or {}).get("bone_keys"),
-                                                   (self.door["import"].get("data") or {}).get("max_key_frame")))
+        import_data = self.door["import"].get("data") or {}
+        print("[T482] mismatch: keys=%r max=%r warnings=%r"
+              % (import_data.get("bone_keys"), import_data.get("max_key_frame"), warning_codes(import_data)))
 
     def test_the_exported_header_is_the_models_own_name(self):
         problems = header_problems(self.door)
@@ -441,6 +478,14 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
         self.assertTrue(problems, "把名字对不上的轨道丢掉的导入被接受了")
         self.assertIn("数进来", " ".join(problems))
         print("[T482] counter-proof (tracks dropped): %s" % problems[-1][:220])
+
+    def test_a_reading_that_swallows_the_warning_is_red(self):
+        door = json.loads(json.dumps(the_door_arm()))
+        door["import"]["data"]["warnings"] = []
+        problems = mismatched_motion_problems(door)
+        self.assertTrue(problems, "把导入的警告吞掉的答案被接受了")
+        self.assertIn("target_model_name_mismatch", " ".join(problems))
+        print("[T482] counter-proof (the warning swallowed): %s" % problems[-1][:220])
 
     def test_a_header_taken_from_the_file_is_red(self):
         door = json.loads(json.dumps(the_door_arm()))
