@@ -17,7 +17,7 @@ import tmp_root                                               # noqa: E402
 from control_port_support import run_code                      # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow    # noqa: E402
 
-TMP = tmp_root.tmp_dir("t483-importing-merges-at-the-current-frame")
+TMP = tmp_root.tmp_dir("t485-importing-merges-at-the-current-frame")
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 MOTION = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.vmd")
 CAMERA = os.path.join(ROOT, "assets", "fixtures", "camera-only.vmd")
@@ -36,7 +36,7 @@ CAMERA_FRAMES = (0, 15, 30)
 LATER_DISTANCE = -77.5
 #: 一份键在起始帧就能落地、抬到 100 帧就落地的动作：第 40 帧那个键会被推到 32 位帧号之外。
 HUGE_FRAME = 2147483600
-MARK = "[T483] "
+MARK = "[T485] "
 
 CALLS = """
 import json
@@ -254,7 +254,7 @@ def the_door_arm():
     a_motion_with_a_later_value(MOTION_B, SECOND_FRAME, LATER_TRANSLATION)
     a_camera_with_a_later_distance(CAMERA_B, CAMERA_FRAMES[1], LATER_DISTANCE)
     a_motion_with_a_far_key(HUGE, HUGE_FRAME)
-    host = PortOnAHostWithNoWindow(label="t483-door")
+    host = PortOnAHostWithNoWindow(label="t485-door")
     try:
         block = ran(host, script_of(), "the door arm")
     finally:
@@ -449,36 +449,36 @@ class ImportingMergesAtTheCurrentFrameTest(unittest.TestCase):
     def test_the_keys_land_at_the_current_frame(self):
         problems = shifted_problems(self.door)
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T483] shift: keys=%r data=%r" % (frames_of(self.door["shift_keys"]),
+        print("[T485] shift: keys=%r data=%r" % (frames_of(self.door["shift_keys"]),
                                                 (self.door["shift"] or {}).get("data")))
 
     def test_a_second_import_keeps_the_first(self):
         problems = both_imports_problems(self.door)
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T483] two: keys=%r" % (frames_of(self.door["two_keys"]),))
+        print("[T485] two: keys=%r" % (frames_of(self.door["two_keys"]),))
 
     def test_a_collision_takes_the_later_import(self):
         problems = collision_problems(self.door)
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T483] collision: keys=%r at_40=%r" % (frames_of(self.door["collide_keys"]),
+        print("[T485] collision: keys=%r at_40=%r" % (frames_of(self.door["collide_keys"]),
                                                      translation_at(self.door["collide_keys"], SECOND_FRAME)))
 
     def test_the_camera_track_is_shifted_and_merged(self):
         problems = camera_problems(self.door)
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T483] camera: first=%r both=%r" % ([pair[0] for pair in self.door["camera_first_keys"]],
+        print("[T485] camera: first=%r both=%r" % ([pair[0] for pair in self.door["camera_first_keys"]],
                                                    [pair[0] for pair in self.door["camera_second_keys"]]))
 
     def test_one_undo_goes_back_to_before_the_import(self):
         problems = undo_problems(self.door)
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T483] undo: before=%r after=%r" % ((self.door["undo_before"] or {}).get("edit_identity"),
+        print("[T485] undo: before=%r after=%r" % ((self.door["undo_before"] or {}).get("edit_identity"),
                                                    (self.door["undo_after"] or {}).get("edit_identity")))
 
     def test_a_shift_out_of_the_frame_range_is_refused_whole(self):
         problems = range_problems(self.door)
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T483] range: refused=%r keys=%r" % ((self.door["range_refused"] or {}).get("ok"),
+        print("[T485] range: refused=%r keys=%r" % ((self.door["range_refused"] or {}).get("ok"),
                                                     frames_of(self.door["range_keys"])))
 
 
@@ -492,7 +492,7 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
         problems = shifted_problems(door)
         self.assertTrue(problems, "键留在源文件自己的帧上被接受了")
         self.assertIn("该从 100 起", " ".join(problems))
-        print("[T483] counter-proof (keys not shifted): %s" % problems[-1][:220])
+        print("[T485] counter-proof (keys not shifted): %s" % problems[-1][:220])
 
     def test_a_shift_the_answer_does_not_report_is_red(self):
         door = json.loads(json.dumps(the_door_arm()))
@@ -500,7 +500,7 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
         problems = shifted_problems(door)
         self.assertTrue(problems, "答案报的平移量不是这一趟挪的帧数被接受了")
         self.assertIn("平移量", " ".join(problems))
-        print("[T483] counter-proof (the shift not reported): %s" % problems[-1][:220])
+        print("[T485] counter-proof (the shift not reported): %s" % problems[-1][:220])
 
     def test_a_second_import_that_wipes_the_first_is_red(self):
         door = json.loads(json.dumps(the_door_arm()))
@@ -508,7 +508,7 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
         problems = both_imports_problems(door)
         self.assertTrue(problems, "第二份把第一份删掉的导入被接受了")
         self.assertIn("第二份不删掉第一份", " ".join(problems))
-        print("[T483] counter-proof (the first import wiped): %s" % problems[-1][:220])
+        print("[T485] counter-proof (the first import wiped): %s" % problems[-1][:220])
 
     def test_a_collision_that_keeps_the_older_value_is_red(self):
         door = json.loads(json.dumps(the_door_arm()))
@@ -518,7 +518,7 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
         problems = collision_problems(door)
         self.assertTrue(problems, "撞在同一帧上却留着旧值的导入被接受了")
         self.assertIn("后导入那份", " ".join(problems))
-        print("[T483] counter-proof (the older value kept): %s" % problems[-1][:220])
+        print("[T485] counter-proof (the older value kept): %s" % problems[-1][:220])
 
     def test_a_collision_that_takes_the_whole_motion_is_red(self):
         door = json.loads(json.dumps(the_door_arm()))
@@ -526,7 +526,7 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
         problems = collision_problems(door)
         self.assertTrue(problems, "整份替换掉旧动作的导入被接受了")
         self.assertIn("键落在", " ".join(problems))
-        print("[T483] counter-proof (the whole motion replaced): %s" % problems[-1][:220])
+        print("[T485] counter-proof (the whole motion replaced): %s" % problems[-1][:220])
 
     def test_a_camera_track_that_replaces_the_old_one_is_red(self):
         door = json.loads(json.dumps(the_door_arm()))
@@ -534,7 +534,7 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
         problems = camera_problems(door)
         self.assertTrue(problems, "第二次导入镜头轨把第一次整份换掉的被接受了")
         self.assertIn("两份都该在", " ".join(problems))
-        print("[T483] counter-proof (the camera track replaced): %s" % problems[-1][:220])
+        print("[T485] counter-proof (the camera track replaced): %s" % problems[-1][:220])
 
     def test_an_undo_that_stays_where_it_was_is_red(self):
         door = json.loads(json.dumps(the_door_arm()))
@@ -543,7 +543,7 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
         problems = undo_problems(door)
         self.assertTrue(problems, "撤销一次却停在导入之后的读数被接受了")
         self.assertIn("导入之前", " ".join(problems))
-        print("[T483] counter-proof (undo stayed where it was): %s" % problems[-1][:220])
+        print("[T485] counter-proof (undo stayed where it was): %s" % problems[-1][:220])
 
     def test_a_refused_import_that_lands_anyway_is_red(self):
         door = json.loads(json.dumps(the_door_arm()))
@@ -551,7 +551,7 @@ class TheDoctoredReadingsGoRedTest(unittest.TestCase):
         problems = range_problems(door)
         self.assertTrue(problems, "把推出帧号的导入判成跑通的读数被接受了")
         self.assertIn("被接受了", " ".join(problems))
-        print("[T483] counter-proof (the refused import landed): %s" % problems[-1][:220])
+        print("[T485] counter-proof (the refused import landed): %s" % problems[-1][:220])
 
 
 if __name__ == "__main__":
