@@ -164,10 +164,13 @@ void note_the_flight_failed(const std::shared_ptr<ExportFlight> &flight, const s
     std::filesystem::remove_all(scratch, error);
 }
 
-//   The product the bake wrote takes the target's name in one rename: it is read back here, because what lands is
-//   those bytes and not the bake's word for them.
+//   The product the bake wrote takes the target's name in one rename, and the manifest that describes it lands beside
+//   it under the same name: both are read back here, because what lands is those bytes and not the bake's word for
+//   them. The manifest goes first, so the last thing that lands is the product itself; a product whose manifest did
+//   not land is not a product, and the manifest this call just wrote is taken back with it.
 std::string install_the_baked_product(const BakedProduct &product, const std::filesystem::path &target,
-                                      long long events, long long *bytes_out, std::string *sha_out) {
+                                      const std::filesystem::path &manifest_target, long long events,
+                                      long long *bytes_out, std::string *sha_out) {
     if (!product.ok) {
         return std::string("the bake did not run to a product (the verdict of the library call is negative: ") +
                (product.problem.empty() ? std::string("it named no reason") : product.problem) +
@@ -176,6 +179,11 @@ std::string install_the_baked_product(const BakedProduct &product, const std::fi
     if (product.vmd_path.empty()) {
         return "the bake reports success, yet it did NOT NAME which product it wrote - without that name there is"
                " nothing to install, and success is not reported; NOT ONE BYTE WAS WRITTEN OUT";
+    }
+    if (product.manifest_path.empty()) {
+        return "the bake reports success, yet it did NOT NAME the manifest that travels with its product - without it"
+               " the product does not say what it was baked from, so it is not installed; NOT ONE BYTE WAS WRITTEN"
+               " OUT";
     }
     std::vector<std::uint8_t> bytes;
     std::string read_error;
@@ -186,9 +194,25 @@ std::string install_the_baked_product(const BakedProduct &product, const std::fi
     if (bytes.empty())
         return "the product the bake wrote is an EMPTY file (0 bytes) - an empty product is not a product; NOT ONE"
                " BYTE WAS WRITTEN OUT";
+    std::vector<std::uint8_t> manifest_bytes;
+    if (!nanoem_support::read_binary_file(product.manifest_path, manifest_bytes, read_error)) {
+        return "the bake reports success, yet its manifest " + io::quote(product.manifest_path) +
+               " cannot be read back:" + read_error + "; NOT ONE BYTE WAS WRITTEN OUT";
+    }
+    if (manifest_bytes.empty())
+        return "the manifest the bake wrote is an EMPTY file (0 bytes) - a product without its manifest is not"
+               " installed; NOT ONE BYTE WAS WRITTEN OUT";
     std::string problem;
-    if (!install_the_bytes(to_utf8(target), bytes, &problem))
-        return "the product could not take the target's name:" + problem;
+    if (!install_the_bytes(to_utf8(manifest_target), manifest_bytes, &problem))
+        return "the manifest could not take its name " + io::quote(to_utf8(manifest_target)) + ":" + problem +
+               " (the product itself was not installed either)";
+    if (!install_the_bytes(to_utf8(target), bytes, &problem)) {
+        std::error_code cleanup_error;
+        std::filesystem::remove(manifest_target, cleanup_error);
+        return "the product could not take the target's name:" + problem +
+               " (the manifest this call had just written has been removed, so the two never disagree about which"
+               " file the document describes)";
+    }
     const std::string sha = sha256_of_bytes(bytes);
     report_export_commit(to_utf8(target), static_cast<long long>(bytes.size()), sha, events);
     *bytes_out = static_cast<long long>(bytes.size());
@@ -198,7 +222,8 @@ std::string install_the_baked_product(const BakedProduct &product, const std::fi
 
 //   The worker's wrap-up: one verdict into the record, the temporary directory gone, none of the three values touched.
 void wrap_the_export_up(const std::shared_ptr<ExportFlight> &flight, const BakedProduct &product,
-                        const std::filesystem::path &scratch, const std::filesystem::path &target) {
+                        const std::filesystem::path &scratch, const std::filesystem::path &target,
+                        const std::filesystem::path &manifest_target) {
     std::error_code cleanup_error;
     if (flight->cancel.load()) {
         mark_the_cancel(flight);
@@ -212,8 +237,8 @@ void wrap_the_export_up(const std::shared_ptr<ExportFlight> &flight, const Baked
         std::lock_guard<std::mutex> lock(flight->mutex);
         if (flight->report.finished)
             return;
-        problem =
-            install_the_baked_product(product, target, flight->report.frames + flight->report.stages, &bytes, &sha);
+        problem = install_the_baked_product(product, target, manifest_target,
+                                            flight->report.frames + flight->report.stages, &bytes, &sha);
     }
     if (problem.empty()) {
         std::lock_guard<std::mutex> lock(flight->mutex);
@@ -233,7 +258,8 @@ void wrap_the_export_up(const std::shared_ptr<ExportFlight> &flight, const Baked
 }
 
 void run_the_export(const std::shared_ptr<ExportFlight> &flight, const BakeRequest &request,
-                    const std::filesystem::path &scratch, const std::filesystem::path &target) {
+                    const std::filesystem::path &scratch, const std::filesystem::path &target,
+                    const std::filesystem::path &manifest_target) {
     set_operator_progress_sink([flight](const OperatorProgress &event) { fold_the_export_event(flight, event); });
     BakedProduct product;
     try {
@@ -246,20 +272,65 @@ void run_the_export(const std::shared_ptr<ExportFlight> &flight, const BakeReque
         product.problem = "an exception was thrown INSIDE THE WORKER THREAD: (not a std::exception)";
     }
     clear_operator_progress_sink();
-    wrap_the_export_up(flight, product, scratch, target);
+    wrap_the_export_up(flight, product, scratch, target, manifest_target);
 }
 
-//   The bake's arguments, one per cell: the motion this call materialised, the range the timeline ends at, and the
-//   profile the document's own cell names. A document with the physics cell off bakes the plain FK motion whatever
-//   profile it names.
+//   The window this call writes, off its two optional cells: the left bound defaults to the session's start frame and
+//   the right one to the largest frame any key reaches. The seed is not one of them - the world is always built at the
+//   start frame - so a window may cut the product short but never move where its values come from.
+struct BakeWindow {
+    FrameIndex first = 0;
+    FrameIndex last = 0;
+};
+
+//   A window a bake may run: inside the frames a frame number can hold, at or after the start frame, and with the end
+//   no earlier than the beginning. None of the three is moved into range: a window this layer cannot run is refused by
+//   name before anything on disk is touched.
+bool bake_window(const Params &params, const EditData &edit, BakeWindow *window, std::string *refusal) {
+    constexpr long long kFarthestFrame = 2147483647;
+    const long long start = static_cast<long long>(edit.start_frame());
+    long long first = start;
+    long long last = static_cast<long long>(max_key_frame(edit));
+    if (param_named(params, "first_frame"))
+        first = param_integer(params, "first_frame");
+    if (param_named(params, "last_frame"))
+        last = param_integer(params, "last_frame");
+    if (first < start) {
+        *refusal = "the write window cannot begin at frame " + std::to_string(first) +
+                   ", which is before this session's start frame " + std::to_string(start) +
+                   " (the bake's world is seeded there and walked forward, so no earlier frame has a value to write)";
+        return false;
+    }
+    if (first > kFarthestFrame || last < 0 || last > kFarthestFrame) {
+        *refusal = "the write window first_frame..last_frame must be whole numbers in [0, " +
+                   std::to_string(kFarthestFrame) + "], got " + std::to_string(first) + ".." + std::to_string(last);
+        return false;
+    }
+    if (last < first) {
+        *refusal = "the write window cannot end at frame " + std::to_string(last) +
+                   ", which is before the frame it"
+                   " begins at (" +
+                   std::to_string(first) + ")";
+        return false;
+    }
+    window->first = static_cast<FrameIndex>(first);
+    window->last = static_cast<FrameIndex>(last);
+    return true;
+}
+
+//   The bake's arguments, one per cell: the motion this call materialised, the seed the world is built at with the
+//   window its product keeps, and the profile the document's own cell names. A document with the physics cell off bakes
+//   the plain FK motion whatever profile it names.
 BakeRequest bake_request(const EditData &edit, const std::string &model_source, const std::string &motion_path,
-                         const std::string &scratch) {
+                         const std::string &scratch, const std::string &product_name, const BakeWindow &window) {
     BakeRequest request;
     request.model = model_source;
     request.motion = motion_path;
     request.output_dir = scratch;
-    request.start = std::to_string(static_cast<int>(edit.start_frame()));
-    request.end = std::to_string(static_cast<int>(max_key_frame(edit)));
+    request.product_name = product_name;
+    request.seed = std::to_string(static_cast<int>(edit.start_frame()));
+    request.from = std::to_string(static_cast<int>(window.first));
+    request.to = std::to_string(static_cast<int>(window.last));
     const ProjectSessionOptions &options = edit.project().session();
     if (!options.physics) {
         request.physics = Switch::Off;
@@ -381,7 +452,25 @@ Answer export_baked_vmd(const Params &params, OperatorData data, const EditData 
                       " carries that model's keys; nothing was written");
         return answer;
     }
+    BakeWindow window;
+    std::string window_refusal;
+    if (!bake_window(params, edit, &window, &window_refusal)) {
+        answer.refuse("export baked VMD: refusing: " + window_refusal +
+                      "; nothing was written and no temporary"
+                      " directory was made");
+        return answer;
+    }
     const std::filesystem::path target = from_utf8(resolved);
+    //   The manifest that travels with the product: the product's own name in the same directory, so two products in
+    //   one directory never share one manifest, and a reader who finds the VMD finds what it was baked from beside it.
+    const std::size_t last_slash = resolved.find_last_of("/\\");
+    const std::size_t last_dot = resolved.find_last_of('.');
+    const std::string product_stem =
+        last_dot != std::string::npos && (last_slash == std::string::npos || last_dot > last_slash)
+            ? resolved.substr(0, last_dot)
+            : resolved;
+    const std::filesystem::path manifest_target = from_utf8(product_stem + ".manifest.json");
+    const std::string product_name = resolved.substr(last_slash == std::string::npos ? 0 : last_slash + 1);
     std::error_code error;
     const std::filesystem::path parent = target.parent_path();
     if (!parent.empty() && !std::filesystem::is_directory(parent, error)) {
@@ -449,22 +538,22 @@ Answer export_baked_vmd(const Params &params, OperatorData data, const EditData 
                       ":" + write_error + " (the temporary directory has been deleted; not one byte was written out)");
         return answer;
     }
-    const BakeRequest request = bake_request(edit, model_source, model_motion.string(), scratch.string());
+    const BakeRequest request =
+        bake_request(edit, model_source, model_motion.string(), scratch.string(), product_name, window);
     const std::shared_ptr<ExportFlight> flight = std::make_shared<ExportFlight>();
     flight->target_existed = target_existed;
     {
         std::lock_guard<std::mutex> lock(flight->mutex);
         ExportProgress &report = flight->report;
         report.started = true;
-        report.frame_total =
-            static_cast<long long>(max_key_frame(edit)) - static_cast<long long>(edit.start_frame()) + 1;
+        report.frame_total = static_cast<long long>(window.last) - static_cast<long long>(edit.start_frame()) + 1;
         report.product_path = resolved;
         report.scratch = scratch.string();
     }
     try {
-        flight->worker = std::thread([flight, request, scratch, target]() {
+        flight->worker = std::thread([flight, request, scratch, target, manifest_target]() {
             try {
-                run_the_export(flight, request, scratch, target);
+                run_the_export(flight, request, scratch, target, manifest_target);
             } catch (const std::exception &caught) {
                 note_the_flight_failed(
                     flight, scratch, std::string("an exception was thrown INSIDE THE WORKER THREAD:") + caught.what());
@@ -539,14 +628,30 @@ void register_the_export_family() {
 
     Operator export_now = an_export_operator("export_baked_vmd", OperatorVisibility::Visible, export_baked_vmd);
     export_now.summary =
-        "bake the motion of the model this call names and write it as a VMD: the product carries that model's bones"
-        " and shapes and no camera key at all (the scene's camera track has its own door, export_camera). Left out"
-        " (or None) means the current model: export_baked_vmd(model, path)";
+        "bake the motion of the model this call names and write it as a VMD, with the manifest that says what it was"
+        " baked from beside it (path's own name with .manifest.json): the product carries that model's bones and"
+        " shapes and no camera key at all (the scene's camera track has its own door, export_camera). The product"
+        " carries the frames first_frame..last_frame, which default to this session's start frame and the largest"
+        " frame any key reaches; the world is always seeded at the start frame and walked to last_frame, so cutting"
+        " the product short changes which frames are written, never where their values come from. Left out (or None)"
+        " means the current model: export_baked_vmd(model, path, first_frame, last_frame)";
     export_now.params = {OperatorParam{"model", false,
                                        "which model this call is about, by the identity the readings report (#3);"
                                        " left out means the model the selection stands on",
                                        "", ParamType::Text, false},
-                         OperatorParam{"path", true, "where to write the baked VMD", "", ParamType::Text, false}};
+                         OperatorParam{"path", true, "where to write the baked VMD", "", ParamType::Text, false},
+                         OperatorParam{"first_frame", false,
+                                       "the first frame the product carries, as a whole number no earlier than this"
+                                       " session's start frame; left out means the start frame itself. A frame before"
+                                       " the start frame is refused by name, because the world is seeded there and"
+                                       " walked forward",
+                                       "", ParamType::Integer, false},
+                         OperatorParam{"last_frame", false,
+                                       "the last frame the product carries, as a whole number no earlier than"
+                                       " first_frame; left out means the largest frame any key reaches. A frame past"
+                                       " that one is a normal frame with no key, and a frame before first_frame is"
+                                       " refused by name",
+                                       "", ParamType::Integer, false}};
     export_now.declares_the_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_the_export_started_data(data, ExportProgress{}, 0, std::string());

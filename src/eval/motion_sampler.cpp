@@ -135,23 +135,7 @@ void MotionSampler::sample(FrameIndex frame, SampledMotion &out) const {
         const int morph = morph_track_morph_[morph_at++];
         if (morph < 0)
             return;
-        const KeyNeighbourhoodOf<MorphKeyframe> near = track.keyframes.neighbourhood_of(frame);
-        if (near.first == nullptr)
-            return;
-
-        float weight = 0.0f;
-        if (near.at_or_before == nullptr) {
-            weight = near.first->weight;
-        } else if (near.after == nullptr) {
-            weight = near.at_or_before->weight;
-        } else {
-            const MorphKeyframe &k0 = *near.at_or_before;
-            const MorphKeyframe &k1 = *near.after;
-            const float range = static_cast<float>(k1.frame - k0.frame);
-            const float time = range > 0.0f ? (static_cast<float>(frame) - static_cast<float>(k0.frame)) / range : 0.0f;
-            weight = k0.weight + (k1.weight - k0.weight) * time;
-        }
-        out.morph_weights[static_cast<std::size_t>(morph)] = weight;
+        out.morph_weights[static_cast<std::size_t>(morph)] = morph_weight_at(track, frame);
     });
 
     ik_switches_at(asset_, motion, frame, out.ik);
@@ -224,6 +208,21 @@ SampledCamera sample_camera(const PersistentKeyMap<CameraKeyframe> &keys, FrameI
         static_cast<float>(k0->fov) + (static_cast<float>(k1->fov) - static_cast<float>(k0->fov)) * yf;
     out.camera.eye = camera_eye(out.camera.look_at, out.camera.angle, out.camera.distance);
     return out;
+}
+
+float morph_weight_at(const MorphTrackValue &track, FrameIndex frame) {
+    const KeyNeighbourhoodOf<MorphKeyframe> near = track.keyframes.neighbourhood_of(frame);
+    if (near.first == nullptr)
+        return 0.0f;
+    if (near.at_or_before == nullptr)
+        return near.first->weight;
+    if (near.after == nullptr)
+        return near.at_or_before->weight;
+    const MorphKeyframe &k0 = *near.at_or_before;
+    const MorphKeyframe &k1 = *near.after;
+    const float range = static_cast<float>(k1.frame - k0.frame);
+    const float time = range > 0.0f ? (static_cast<float>(frame) - static_cast<float>(k0.frame)) / range : 0.0f;
+    return k0.weight + (k1.weight - k0.weight) * time;
 }
 
 bool ik_switch_at(const IkTrackValue &track, FrameIndex frame) {

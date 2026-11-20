@@ -11,11 +11,17 @@ struct BakeRequest {
     std::string model;
     std::string motion;
     std::string output_dir;
+    //   The name the product takes on where the caller installs it; the manifest records the same name, so the two
+    //   never disagree about which file the document describes. Empty means a name derived from the model's.
+    std::string product_name;
     std::string profile;
     std::string profile_sha256;
     std::string substeps;
-    std::string start;
-    std::string end;
+    //   Three frames, never one: the seed is where the world is built and the walk begins, and from/to are the window
+    //   the product keeps - the walk ends at to.
+    std::string seed;
+    std::string from;
+    std::string to;
     std::string gravity;
     std::string preroll;
     std::string ground_truth;

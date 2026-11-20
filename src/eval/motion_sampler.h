@@ -50,6 +50,10 @@ void ik_switches_at(const ModelAsset &asset, const MotionValue &motion, FrameInd
 //   switch means.
 bool ik_switch_at(const IkTrackValue &track, FrameIndex frame);
 
+//   One morph track's weight at one frame, off that track's own keys: the whole-pose sample and a writer that has to
+//   name the weight of a frame read the same curve here.
+float morph_weight_at(const MorphTrackValue &track, FrameIndex frame);
+
 // 非骨控制器的值：与骨键同义（相对捕获位置 rest 的偏移，活在父骨的空间里）。
 struct SampledController {
     bool has_keys = false;
