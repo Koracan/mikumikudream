@@ -17,7 +17,7 @@ BUILD_ARG_PREFIXES = ("-D", "--D", "/D")
 
 
 def fail(message):
-    print("[FAIL] " + message, file=sys.stderr)
+    print("[USAGE] " + message, file=sys.stderr)
 
 
 def info(message):

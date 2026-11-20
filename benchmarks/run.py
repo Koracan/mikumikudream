@@ -52,7 +52,7 @@ exit codes: 0 the run finished (even when the item crashed or timed out) / 2 usa
 
 
 def fail(message):
-    print("[FAIL] " + message, file=sys.stderr)
+    print("[USAGE] " + message, file=sys.stderr)
 
 
 def item_timeout():

@@ -12,12 +12,12 @@ ANALYZER = os.path.join(ROOT, "benchmarks", "analyze.py")
 
 def main(argv):
     if not os.path.isfile(ANALYZER):
-        print("[FAIL] benchmarks/analyze.py is not in this tree", file=sys.stderr)
+        print("[USAGE] benchmarks/analyze.py is not in this tree", file=sys.stderr)
         return 2
     try:
         return subprocess.run([sys.executable, ANALYZER] + list(argv), cwd=ROOT).returncode
     except OSError as exc:
-        print("[FAIL] cannot start the analyzer (%s)" % exc, file=sys.stderr)
+        print("[USAGE] cannot start the analyzer (%s)" % exc, file=sys.stderr)
         return 2
 
 
