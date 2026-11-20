@@ -1,6 +1,6 @@
 # Spec：帧范围只有起始帧，末尾由键算出
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem Statement
 
